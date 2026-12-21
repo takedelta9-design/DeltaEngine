@@ -1328,29 +1328,34 @@ impl Renderer {
         static SHOW_INF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let near_res = if self.shadows && cam_agl < 120.0 && *SHOW_NEAR.get_or_init(|| std::env::var("NO_NEAR").is_err()) {
             Some(self.near.draw(q, &mut e, &self.casters, &near::Scene {
-                cam, sun: self.sun.get().normalize(), gen: self.pgen.get(), debris: p_debris, always: self.force_shadow.get() || self.birds.borrow().as_ref().is_some_and(|b| b.low) || crowd.as_deref().is_some_and(|m| m.shadow_turn()), trees, props, flora, land: &self.tess, grass: grass_on.then_some(&self.grass_args),
+                cam, sun: self.sun.get().normalize(), gen: self.pgen.get(), debris: p_debris, anew: self.force_shadow.get(), movers: self.birds.borrow().as_ref().is_some_and(|b| b.low) || crowd.as_deref().is_some_and(|m| m.shadow_turn()), trees, props, flora, land: &self.tess, grass: grass_on.then_some(&self.grass_args),
             }))
         } else {
             self.near.off(q);
             None
         };
+        if let (Some((wide, mats)), Some(h)) = (near_res, &self.homes) {
+            h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
+            if wide == near::Wide::Anew {
+                h.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+        }
+        // the land and the houses are in the wide map: it is put by before anything that moves comes into it
+        if near_res.is_some_and(|(wide, _)| wide == near::Wide::Anew) {
+            self.near.keep(&mut e, self.sun.get().normalize());
+        }
+        let near_res = near_res.map(|(wide, mats)| (wide != near::Wide::Kept, mats));
+        if let (Some((wide, mats)), Some(r)) = (near_res, self.rooms.as_ref().filter(|_| self.homes.is_some())) {
+            r.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
+            if wide {
+                r.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+        }
         if let (Some((wide, mats)), Some(b)) = (near_res, self.birds.borrow().as_ref()) {
             if b.low {
                 b.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
                 if wide {
                     b.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
-                }
-            }
-        }
-        if let (Some((wide, mats)), Some(h)) = (near_res, &self.homes) {
-            h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
-            if wide {
-                h.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
-            }
-            if let Some(r) = &self.rooms {
-                r.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
-                if wide {
-                    r.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
                 }
             }
         }

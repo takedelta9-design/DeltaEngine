@@ -3,6 +3,10 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## Not yet in a version
+- The shadows close by: land, plants, stones and houses are no longer drawn again into the wide shadow map each time somebody walks past or a bird flies low, only those who move are. Built and checked
+  without the graphics card; what it saves is still to be measured (Timing page, "close range shadows")
+
 ## 0.10.0 (2026-12-21)
 - **It can be heard**: wind that comes in gusts, leaves where trees stand, rain (dull under a roof), surf, rivers, crickets on warm nights; steps that sound like grass, leaves, earth, stone, sand, snow, wood or
   water, your own and those of people near you; doors, things that fall, bodies that hit the ground; ten birds and sixteen kinds of animals call from where they are. All of it is worked out while you play, there

@@ -7,6 +7,28 @@ const NRES: u32 = 2048; // sun maps
 const HRES: u32 = 1024; // maps of hidden sky
 const R: [f32; 3] = [18.0, 64.0, 14.0]; // half width of the sun maps in metres
 const TREES: u32 = 256; // trees per variant in a map (as in neartree.wgsl)
+const TURNS: u32 = 30; // so often the kept wide map is used before the land is drawn anew: a stone may have rolled meanwhile
+// what happens to the wide map in a frame
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Wide {
+    Kept,   // it stays as it is
+    Movers, // the land as it was drawn before, and those who move are drawn into it again
+    Anew,   // all of it is drawn; what stands still has to be followed by `Near::keep`
+}
+// changed: the map lies elsewhere or the light is another; kept: there is a map of the land to go back to; turns: how often that was done
+fn wide_now(anew: bool, changed: bool, movers: bool, kept: bool, turns: u32) -> Wide {
+    if anew || changed || movers && (!kept || turns >= TURNS) {
+        Wide::Anew
+    } else if movers {
+        Wide::Movers
+    } else {
+        Wide::Kept
+    }
+}
+// by night nothing is drawn as the sun sees it
+fn lit(sun: Vec3) -> bool {
+    sun.y > -0.01
+}
 pub struct Near {
     pub sun: wgpu::TextureView,
     pub sky: wgpu::TextureView,
@@ -17,6 +39,9 @@ pub struct Near {
     hgt_l: Vec<wgpu::TextureView>,
     key: std::cell::Cell<[f32; 7]>,
     empty_cleared: std::cell::Cell<[bool; 2]>,
+    sun_t: wgpu::Texture,
+    still: wgpu::Texture, // the wide map without people and animals
+    kept: std::cell::Cell<Option<u32>>, // whether `still` holds the map of now, and how often it was used
 }
 pub struct Scene<'a> {
     pub cam: &'a Cam,
@@ -24,7 +49,8 @@ pub struct Scene<'a> {
     pub gen: f32,
     pub debris: f32,
     pub flora: Option<&'a flora::Flora>,
-    pub always: bool, // draw the wide map even if nothing has changed
+    pub anew: bool,   // draw the wide map even if nothing has changed
+    pub movers: bool, // somebody has moved in the wide map
     pub trees: bool,
     pub props: Option<&'a props::Props>,
     pub land: &'a tess::Tess,
@@ -33,7 +59,7 @@ pub struct Scene<'a> {
 impl Near {
     pub fn new(gpu: &Gpu) -> Near {
         let d = &gpu.device;
-        let mk = |label, n: u32, layers: u32, format| {
+        let mk = |label, n: u32, layers: u32, format, more: wgpu::TextureUsages| {
             let t = d.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d { width: n, height: n, depth_or_array_layers: layers },
@@ -41,28 +67,52 @@ impl Near {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | more,
                 view_formats: &[],
             });
             let all = t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
             let one: Vec<_> = (0..layers)
                 .map(|l| t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: l, array_layer_count: Some(1), ..Default::default() }))
                 .collect();
-            (all, one)
+            (t, all, one)
         };
-        let (sun, sun_l) = mk("near sun", NRES, 3, wgpu::TextureFormat::Depth32Float);
-        let (hgt, hgt_l) = mk("near heights", HRES, 2, wgpu::TextureFormat::R16Float);
-        let (sky, sky_l) = mk("near sky", HRES, 2, wgpu::TextureFormat::R8Unorm);
+        let (none, copied) = (wgpu::TextureUsages::empty(), wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST);
+        let (sun_t, sun, sun_l) = mk("near sun", NRES, 3, wgpu::TextureFormat::Depth32Float, copied);
+        let (_, hgt, hgt_l) = mk("near heights", HRES, 2, wgpu::TextureFormat::R16Float, none);
+        let (_, sky, sky_l) = mk("near sky", HRES, 2, wgpu::TextureFormat::R8Unorm, none);
+        let still = d.create_texture(&wgpu::TextureDescriptor {
+            label: Some("near sun, still"),
+            size: wgpu::Extent3d { width: NRES, height: NRES, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: copied,
+            view_formats: &[],
+        });
         let ub = d.create_buffer(&wgpu::BufferDescriptor { label: Some("near maps"), size: 256, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Near { sun, sky, ub, sun_l, sky_l, hgt, hgt_l, key: Default::default(), empty_cleared: std::cell::Cell::new([false; 2]) }
+        Near { sun, sky, ub, sun_l, sky_l, hgt, hgt_l, key: Default::default(), empty_cleared: std::cell::Cell::new([false; 2]), sun_t, still, kept: Default::default() }
     }
     pub fn off(&self, q: &wgpu::Queue) {
         if self.key.replace([0.0; 7]) != [0.0; 7] {
             q.write_buffer(&self.ub, 240, bytemuck::cast_slice(&[0.0f32; 4]));
         }
     }
-    // places the maps ahead of the camera; returns whether the wide one has to be drawn and the layer 0/1 sun matrices
-    fn aim(&self, q: &wgpu::Queue, s: &Scene) -> (bool, [Mat4; 2]) {
+    fn copy(&self, e: &mut wgpu::CommandEncoder, back: bool) {
+        let at = |texture, z| wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z }, aspect: wgpu::TextureAspect::All };
+        let (map, still) = (at(&self.sun_t, 1), at(&self.still, 0));
+        let (from, to) = if back { (still, map) } else { (map, still) };
+        e.copy_texture_to_texture(from, to, wgpu::Extent3d { width: NRES, height: NRES, depth_or_array_layers: 1 });
+    }
+    // the wide map holds everything that stands still, and nobody yet: it is put by for the frames in which only somebody moved
+    pub fn keep(&self, e: &mut wgpu::CommandEncoder, sun: Vec3) {
+        if lit(sun) {
+            self.copy(e, false);
+        }
+        self.kept.set(Some(0));
+    }
+    // places the maps ahead of the camera; returns what has to be done to the wide one and the layer 0/1 sun matrices
+    fn aim(&self, q: &wgpu::Queue, s: &Scene) -> (Wide, [Mat4; 2]) {
         let (cam, sun) = (s.cam, s.sun);
         let flat = Vec3::new(cam.fwd.x, 0.0, cam.fwd.z).normalize_or_zero();
         let (rl, mut u) = (Vec3::Y.cross(sun).normalize(), [0.0f32; 64]);
@@ -97,15 +147,26 @@ impl Near {
         u[60..64].copy_from_slice(&[1.0, s.grass.is_some() as u32 as f32, 0.0, 0.0]);
         q.write_buffer(&self.ub, 0, bytemuck::cast_slice(&u));
         let old = self.key.replace(key);
-        (s.always || old != key, mats)
+        let wide = wide_now(s.anew, old != key, s.movers, self.kept.get().is_some(), self.kept.get().unwrap_or(0));
+        (wide, mats)
     }
     pub fn sun_layer(&self, k: usize) -> &wgpu::TextureView {
         &self.sun_l[k]
     }
-    pub fn draw(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, cast: &Casters, s: &Scene) -> (bool, [Mat4; 2]) {
+    pub fn draw(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, cast: &Casters, s: &Scene) -> (Wide, [Mat4; 2]) {
         let (wide, mats) = self.aim(q, s);
         let color = |view, c| Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(c), store: wgpu::StoreOp::Store } });
-        let sun_up = s.sun.y > -0.01;
+        let sun_up = lit(s.sun);
+        match wide {
+            Wide::Anew => self.kept.set(None),
+            Wide::Movers => {
+                if sun_up {
+                    self.copy(e, true);
+                }
+                self.kept.set(self.kept.get().map(|n| n + 1));
+            }
+            Wide::Kept => {}
+        }
         if sun_up {
             if let Some(args) = s.grass {
                 q.write_buffer(&cast.grass_args, 0, bytemuck::cast_slice(&[108u32, 0, 0, 0, 36, 0, 0, 0]));
@@ -115,7 +176,7 @@ impl Near {
             }
         }
         for k in 0..3 {
-            if k == 1 && !wide {
+            if k == 1 && wide != Wide::Anew {
                 continue;
             }
             if k == 2 && !sun_up {
@@ -282,5 +343,23 @@ impl Casters {
             p.set_bind_group(0, &self.bg_grass[i], &[]);
             p.draw_indirect(&self.grass_args, i as u64 * 16);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wide_map_is_drawn_anew_only_when_it_must() {
+        // nobody about: only when it lies elsewhere or the light has changed
+        assert_eq!(wide_now(false, false, false, true, 0), Wide::Kept);
+        assert_eq!(wide_now(false, true, false, true, 0), Wide::Anew);
+        // somebody walks: the land is taken from the kept map, if there is one and it is not old
+        assert_eq!(wide_now(false, false, true, true, 0), Wide::Movers);
+        assert_eq!(wide_now(false, false, true, false, 0), Wide::Anew);
+        assert_eq!(wide_now(false, false, true, true, TURNS), Wide::Anew);
+        assert_eq!(wide_now(false, true, true, true, 0), Wide::Anew);
+        // stills draw everything
+        assert_eq!(wide_now(true, false, false, true, 0), Wide::Anew);
     }
 }

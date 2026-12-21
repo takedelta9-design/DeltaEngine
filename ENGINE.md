@@ -272,6 +272,9 @@ it by itself; only a jump of more than 1.6 degrees counts. **Whoever adds a slid
   half width (2 and 6 cm per texel), hold debris, plants and the stems of all trees around (neartree.wgsl finds them, also behind the camera);
   their shadows soften with the height they fall from. A third, 14 m half width, holds grass (the first two of its three lists): it shades the ground and debris, and, more
   softly, the blades themselves. A top-down height map of the debris gives the sky each bit of ground loses (propsao.wgsl). `NO_NEAR=1` turns all off.
+- The wide one (64 m) is drawn in two steps: what stands still (land, debris, plants, stems, houses), put by in a map of its own (`Near::keep`, 16 MB), then loose things, birds and people. When only somebody
+  moved (`Wide::Movers`: every fourth picture with people near, every one with birds low) the kept map is copied back and those are drawn into it again; the height map and the sky stay. All of it is
+  drawn anew when the map or the sun moves, a slider that counts in `pgen` changes, or after 30 such turns. **Whoever adds something that moves draws it after `keep`, or it leaves its shadow behind.**
 - To rebuild: `python tools/fetch_scans.py`, `tools/props_mesh.py` (inside Blender), `python tools/props_tex.py` -> `assets/props`.
 
 ## People (`creator.bat`; human.rs, creator.rs, studio.rs, human.wgsl, refine.wgsl, scatter.wgsl)
