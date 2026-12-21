@@ -15,7 +15,11 @@ pub struct Near {
     sun_l: Vec<wgpu::TextureView>,
     sky_l: Vec<wgpu::TextureView>,
     hgt_l: Vec<wgpu::TextureView>,
+    sun_t: wgpu::Texture,
+    still: wgpu::Texture, // the wide map without people, birds and houses: they are drawn anew over a copy of it
     key: std::cell::Cell<[f32; 7]>,
+    moves: std::cell::Cell<f32>, // Props::moves when the wide map was drawn
+    sky_key: std::cell::Cell<[[f32; 8]; 2]>, // what the maps of hidden sky were drawn for
     empty_cleared: std::cell::Cell<[bool; 2]>,
 }
 pub struct Scene<'a> {
@@ -24,7 +28,8 @@ pub struct Scene<'a> {
     pub gen: f32,
     pub debris: f32,
     pub flora: Option<&'a flora::Flora>,
-    pub always: bool, // draw the wide map even if nothing has changed
+    pub fresh: bool, // draw all of it even if nothing has changed
+    pub always: bool, // somebody walks or flies in the wide map: it needs a clean start
     pub trees: bool,
     pub props: Option<&'a props::Props>,
     pub land: &'a tess::Tess,
@@ -33,7 +38,7 @@ pub struct Scene<'a> {
 impl Near {
     pub fn new(gpu: &Gpu) -> Near {
         let d = &gpu.device;
-        let mk = |label, n: u32, layers: u32, format| {
+        let mk = |label, n: u32, layers: u32, format, more| {
             let t = d.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d { width: n, height: n, depth_or_array_layers: layers },
@@ -41,28 +46,30 @@ impl Near {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | more,
                 view_formats: &[],
             });
             let all = t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
             let one: Vec<_> = (0..layers)
                 .map(|l| t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: l, array_layer_count: Some(1), ..Default::default() }))
                 .collect();
-            (all, one)
+            (all, one, t)
         };
-        let (sun, sun_l) = mk("near sun", NRES, 3, wgpu::TextureFormat::Depth32Float);
-        let (hgt, hgt_l) = mk("near heights", HRES, 2, wgpu::TextureFormat::R16Float);
-        let (sky, sky_l) = mk("near sky", HRES, 2, wgpu::TextureFormat::R8Unorm);
+        let (copy, none) = (wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST, wgpu::TextureUsages::empty());
+        let (sun, sun_l, sun_t) = mk("near sun", NRES, 3, wgpu::TextureFormat::Depth32Float, copy);
+        let (_, _, still) = mk("near sun, wide, without people", NRES, 1, wgpu::TextureFormat::Depth32Float, copy);
+        let (hgt, hgt_l, _) = mk("near heights", HRES, 2, wgpu::TextureFormat::R16Float, none);
+        let (sky, sky_l, _) = mk("near sky", HRES, 2, wgpu::TextureFormat::R8Unorm, none);
         let ub = d.create_buffer(&wgpu::BufferDescriptor { label: Some("near maps"), size: 256, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Near { sun, sky, ub, sun_l, sky_l, hgt, hgt_l, key: Default::default(), empty_cleared: std::cell::Cell::new([false; 2]) }
+        Near { sun, sky, ub, sun_l, sky_l, hgt, hgt_l, sun_t, still, moves: Default::default(), sky_key: Default::default(), key: Default::default(), empty_cleared: std::cell::Cell::new([false; 2]) }
     }
     pub fn off(&self, q: &wgpu::Queue) {
         if self.key.replace([0.0; 7]) != [0.0; 7] {
             q.write_buffer(&self.ub, 240, bytemuck::cast_slice(&[0.0f32; 4]));
         }
     }
-    // places the maps ahead of the camera; returns whether the wide one has to be drawn and the layer 0/1 sun matrices
-    fn aim(&self, q: &wgpu::Queue, s: &Scene) -> (bool, [Mat4; 2]) {
+    // places the maps ahead of the camera; returns whether the wide one has to be drawn, the layer 0/1 sun matrices and the middles of the maps
+    fn aim(&self, q: &wgpu::Queue, s: &Scene) -> (bool, [Mat4; 2], [[f32; 2]; 2]) {
         let (cam, sun) = (s.cam, s.sun);
         let flat = Vec3::new(cam.fwd.x, 0.0, cam.fwd.z).normalize_or_zero();
         let (rl, mut u) = (Vec3::Y.cross(sun).normalize(), [0.0f32; 64]);
@@ -97,13 +104,33 @@ impl Near {
         u[60..64].copy_from_slice(&[1.0, s.grass.is_some() as u32 as f32, 0.0, 0.0]);
         q.write_buffer(&self.ub, 0, bytemuck::cast_slice(&u));
         let old = self.key.replace(key);
-        (s.always || old != key, mats)
+        (s.fresh || old != key, mats, [[u[48], u[49]], [u[52], u[53]]])
     }
     pub fn sun_layer(&self, k: usize) -> &wgpu::TextureView {
         &self.sun_l[k]
     }
+    fn sky_keys(&self, k: usize, new: [f32; 8]) -> [f32; 8] {
+        let mut all = self.sky_key.get();
+        let old = std::mem::replace(&mut all[k], new);
+        self.sky_key.set(all);
+        old
+    }
+    // the wide sun map as it is without people: put away, or taken out again
+    fn copy(&self, e: &mut wgpu::CommandEncoder, back: bool) {
+        let at = |texture, z| wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z }, aspect: wgpu::TextureAspect::All };
+        let (map, still) = (at(&self.sun_t, 1), at(&self.still, 0));
+        let (from, to) = if back { (still, map) } else { (map, still) };
+        e.copy_texture_to_texture(from, to, wgpu::Extent3d { width: NRES, height: NRES, depth_or_array_layers: 1 });
+    }
+    // returns whether people and houses have to be drawn into the wide map as well, and the sun's matrices of both
     pub fn draw(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, cast: &Casters, s: &Scene) -> (bool, [Mat4; 2]) {
-        let (wide, mats) = self.aim(q, s);
+        let (mut wide, mats, mid) = self.aim(q, s);
+        let moves = s.props.map_or(0.0, |p| p.moves());
+        // things that somebody moved show in it no later than people do
+        wide |= s.always && self.moves.get() != moves;
+        if wide {
+            self.moves.set(moves);
+        }
         let color = |view, c| Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(c), store: wgpu::StoreOp::Store } });
         let sun_up = s.sun.y > -0.01;
         if sun_up {
@@ -116,16 +143,29 @@ impl Near {
         }
         for k in 0..3 {
             if k == 1 && !wide {
+                if s.always && sun_up {
+                    self.copy(e, true);
+                }
                 continue;
             }
+            // The sky that things hide does not know the sun and stays as it is until the map moves on, the things change, or the eye comes much
+            // closer (small things are left out from afar)
+            let sky = if k < 2 {
+                let c = s.cam.pos;
+                let near = |v: f32| (v * 0.5).round();
+                let key = if s.props.is_none() { [0.0; 8] } else { [mid[k][0], mid[k][1], s.gen + 1.0, s.debris, moves, near(c.x), near(c.y), near(c.z)] };
+                self.sky_keys(k, key) != key || s.fresh
+            } else {
+                false
+            };
             if k == 2 && !sun_up {
                 continue;
             }
             if k < 2 {
-                if let Some(p) = s.props {
+                if let Some(p) = s.props.filter(|_| sun_up || sky) {
                     p.near_pick(q, e, k);
                 }
-                if let Some(f) = s.flora {
+                if let Some(f) = s.flora.filter(|_| sun_up) {
                     f.pick(q, e, k);
                 }
                 if s.trees && sun_up {
@@ -164,6 +204,12 @@ impl Near {
             } else if k == 2 {
                 continue;
             }
+            if k == 1 && sun_up {
+                self.copy(e, false);
+            }
+            if s.props.is_some() && !sky {
+                continue;
+            }
             if s.props.is_none() {
                 let mut cl = self.empty_cleared.get();
                 if cl[k] {
@@ -194,7 +240,7 @@ impl Near {
                 }
             }
         }
-        (wide, mats)
+        (wide || s.always, mats)
     }
 }
 

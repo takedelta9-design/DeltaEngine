@@ -116,6 +116,7 @@ pub struct Props {
     slots: wgpu::Buffer,
     whole: u32,                  // so many meshes grow by themselves; after them come the halves of broken branches
     many: std::cell::Cell<usize>, // how many of all of them are drawn: the halves only when there are some
+    moves: std::cell::RefCell<(f32, Vec<u32>)>, // counts how often something taken or loose has changed; the loose ones as they are
     swept: std::cell::Cell<(glam::IVec2, glam::IVec2, usize, usize, [u32; 2])>, // for which cells the taken places were emptied, how many; how many loose ones there were; the making of the land that was for
 }
 pub struct Shared<'a> {
@@ -458,7 +459,7 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
             ],
         });
 
-        Some(Props { imp, bg_imp, vb, ib, args0, sargs0, args, pipes, bg_gen, bg_pick, bg_clamp, draw, bg_draw, pre, shadow, bg_shadow, nargs, pipe_npick, bg_npick, bg_nclamp, nsun, ntop, nsky, bg_nsun, bg_ntop, bg_nsky, pipe_spick, bg_spick, bg_sclamp, shargs, stop, sunder, pdrift, pipe_near, bg_near, near_q, near_out, near_long, info_cpu, box_cpu, form_cpu, slots, whole, many: std::cell::Cell::new(whole as usize), swept: Default::default() })
+        Some(Props { moves: Default::default(), imp, bg_imp, vb, ib, args0, sargs0, args, pipes, bg_gen, bg_pick, bg_clamp, draw, bg_draw, pre, shadow, bg_shadow, nargs, pipe_npick, bg_npick, bg_nclamp, nsun, ntop, nsky, bg_nsun, bg_ntop, bg_nsky, pipe_spick, bg_spick, bg_sclamp, shargs, stop, sunder, pdrift, pipe_near, bg_near, near_q, near_out, near_long, info_cpu, box_cpu, form_cpu, slots, whole, many: std::cell::Cell::new(whole as usize), swept: Default::default() })
     }
     // Gather exact world-space solid debris colliders (branches/wood, logs, stumps, rocks, boulders) around `at` directly from GPU `slots`.
     pub fn near_solids(&self, gpu: &Gpu, at: glam::Vec2, radius: f32) -> Vec<Debris> {
@@ -542,10 +543,20 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
             let p = *at - *rot * g.mid;
             w.copy_from_slice(&[p.x.to_bits(), p.y.to_bits(), p.z.to_bits(), g.mesh | g.look[1] << 20 | 1 << 28, g.scale.to_bits(), half(rot.x, rot.y), g.look[0], half(rot.z, rot.w)]);
         }
+        {
+            let mut m = self.moves.borrow_mut();
+            if m.1 != words || was.2 != taken.len() || was.4 != made {
+                m.0 += 1.0;
+                m.1.clone_from(&words);
+            }
+        }
         if !words.is_empty() {
             q.write_buffer(&self.slots, SLOTS as u64 * 32, bytemuck::cast_slice(&words));
         }
         self.swept.set((here(0), here(SLOTS - 1), taken.len(), n, made));
+    }
+    pub fn moves(&self) -> f32 {
+        self.moves.borrow().0
     }
     // once per frame, before the shadow maps: cells that came into reach get their things
     pub fn place(&self, e: &mut wgpu::CommandEncoder) {

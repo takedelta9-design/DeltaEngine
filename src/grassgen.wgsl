@@ -5,7 +5,7 @@
 @group(0) @binding(37) var<storage, read_write> gcell: array<vec4<u32>>;
 @compute @workgroup_size(256)
 fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let slot = gid.x;
+    let slot = patch_slot(gid.x);
     if (slot >= GL * GN * GN) { return; }
     let level = grass_level(slot);
     let csz = grass_size(level);
