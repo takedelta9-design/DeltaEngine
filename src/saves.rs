@@ -6,6 +6,7 @@ use super::creator::act::hands;
 use super::creator::goods::{self, Look, Place};
 use super::creator::stage::{Item, Shape};
 use super::creator::Scene;
+use super::hunger::Hunger;
 use super::*;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -52,6 +53,7 @@ pub struct Save {
     pub clock: Option<f64>, // hours since the midnight before the first day
     pub known: Vec<(u32, f32)>, // the people of the towns the player has talked to, and what they think of them
     pub gone: Vec<u64>, // the animals that have died
+    pub hunger: Option<Hunger>, // games from before there was hunger do not say
     pub person: String,
     pub when: Option<SystemTime>,
 }
@@ -117,6 +119,7 @@ impl Save {
         self.at = [at.x, at.y, sc.world_facing() as f64];
         self.high = Some(sc.act.ground());
         self.person = sc.text();
+        self.hunger = Some(sc.hunger);
         let h = &sc.act.hands;
         let (keep, houses) = sc.stage.worth_keeping();
         self.houses = houses;
@@ -150,6 +153,7 @@ impl Save {
         self.houses.iter().for_each(|h| o += &format!("house {h}\n"));
         self.clock.iter().for_each(|c| o += &format!("clock {c:.4}\n"));
         self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
+        self.hunger.iter().for_each(|h| o += &format!("hunger {} {}\n", h.kcal, h.starved));
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
         self.person.lines().for_each(|l| o += &format!("person {l}\n"));
@@ -187,6 +191,7 @@ impl Save {
                 "house" => s.houses.push(v.trim().parse().ok()?),
                 "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
                 "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
+                "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
                 "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
                 "person" => s.person += &format!("{v}\n"),
                 _ => {}
@@ -250,6 +255,7 @@ impl Save {
     pub fn touched(&self, sc: &mut Scene) {
         sc.stage.taken = self.taken.iter().map(|t| props::Taken { slot: t.0, tag: t.1, cell: t.2 }).collect();
         sc.stage.stores.kept = self.houses.clone();
+        sc.hunger = self.hunger.map_or(Hunger::default(), |h| Hunger::kept(h.kcal, h.starved));
     }
     // everything there was, to where it was. They have to stand there already
     pub fn things(&self, sc: &mut Scene) {
@@ -377,6 +383,19 @@ mod tests {
         let mut again = Save { id: s.id.clone(), ..b.clone() };
         again.scene(&u.sc);
         assert_eq!(again.taken, s.taken);
+    }
+    // hunger is written down and read again; a game from before there was any begins like a new one
+    #[test]
+    fn saves_hunger() {
+        let s = Save { world: "42".into(), hunger: Some(Hunger { kcal: 731.25, starved: 3.5 }), ..Default::default() };
+        let text = s.text();
+        assert_eq!(Save::read(&text).unwrap().hunger, s.hunger);
+        let old: String = text.lines().filter(|l| !l.starts_with("hunger")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(Save::read(&old).expect("it still opens").hunger, None);
+        // saved a moment before the end: there is time to find something
+        let h = Hunger::kept(0.0, 47.99);
+        assert!(!h.dead() && h.left() > 5.0);
+        assert_eq!(Hunger::kept(-5.0, -1.0), Hunger { kcal: 0.0, starved: 0.0 });
     }
     // three in a row: the newest counts, and if that one broke, the one before it
     #[test]

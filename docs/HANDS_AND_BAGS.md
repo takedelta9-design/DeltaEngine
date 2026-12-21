@@ -24,6 +24,9 @@ the inventory in `src/ui_bag.rs`, the three real bags in `src/bags.rs`. Decided 
   another bag only when it is empty. A bag on the back takes longer to get at than one in the hand.
 - **Looking through a bag** (V / cross down, or in the inventory) kneels down and digs. What is ordered meanwhile is done afterwards.
 - **Weight slows them down.** On the back it counts 70 %. Over a limit that grows with strength they no longer run, later they only walk.
+- **Eating** is in the list of places of every food, wherever it lies within reach, and takes a free hand (or the one that holds it). It is never the best place: nobody eats by a double click. A full
+  stomach is 2,400 kcal and lasts a day of the game, half as long for who runs. Below a quarter they run slower, with nothing left they do not run and bear less, after 48 hours of that they die.
+  All numbers are in `src/hunger.rs`.
 - **Left- or right-handed** is chosen in the character creator ("Survivor"), with the strength. The weak hand lifts less and works slower.
 
 ## Buttons
@@ -54,7 +57,7 @@ tried in both halves side by side and one above the other. Still missing: a seco
 - **Aiming by handedness:** which shoulder a gun goes to, which side one leans out on, how badly the weak hand aims. `Traits::skill` is ready for it.
 - **Health for each limb:** the body picture in the inventory has 13 parts that can each show an injury. A hurt arm could lift less (`Traits::one`), a hurt leg
   walk slower.
-- **Metabolism:** food and water are things already (tin, bottle); what is missing is hunger, thirst, tiredness, warmth, and eating with a free hand.
+- **Metabolism:** there is hunger, and food can be eaten; what is missing is a movement for eating, thirst, tiredness, warmth, food that spoils, and cooking.
 - **Weapons:** left mouse / RT shoves as long as there is no attack. Throwing what is in the hand would be near.
 - **Steep ground:** holding on to a tree steadies against shoves; slipping on slopes is not in the game yet, so there it does nothing so far.
 - **Saving:** what is where is not kept between two runs of the game.

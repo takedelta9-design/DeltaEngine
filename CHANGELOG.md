@@ -3,6 +3,11 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## Not in a version yet
+- **Hunger, and food that can be eaten**: a full stomach lasts a day of the game, which is an hour of playing; running uses twice as much. "Eat" stands in the list of places of every food in the inventory (right
+  click, or A on the controller), takes a few seconds and a free hand, and uses the whole thing up. Hungry, you run slower; starving, you cannot run and things weigh on you sooner; after two days of starving you
+  die. The inventory shows how full you are, and a sign on the screen says when you are hungry. It is saved; games from before begin three quarters full
+
 ## 0.10.0 (2026-12-21)
 - **It can be heard**: wind that comes in gusts, leaves where trees stand, rain (dull under a roof), surf, rivers, crickets on warm nights; steps that sound like grass, leaves, earth, stone, sand, snow, wood or
   water, your own and those of people near you; doors, things that fall, bodies that hit the ground; ten birds and sixteen kinds of animals call from where they are. All of it is worked out while you play, there

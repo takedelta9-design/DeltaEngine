@@ -467,6 +467,8 @@ What the player may do with things and why: `docs/HANDS_AND_BAGS.md` (the rules,
 - `Item.place` in `stage.rs` is the one truth about where a thing is: loose, in a hand, on the back, or in a bag. `hands::sacks` makes the visible bags follow it.
 - `hands.rs`: one order at a time per person (`order(scene, thing, to)`), further ones wait. It finds where to stand, walks there, reaches, lifts, carries, puts down, changes
   hands, drags, holds on and shoves. `act.rs` still owns the legs.
+- `hunger.rs`: how full the player is (`Scene::hunger`), what that does to them, when they die. Only rules; `App::hunger` in `main.rs` lets the time pass, `To::Eat` in `hands.rs` eats, and `Page::Dead` in
+  `pause.rs` is the end. A dead player is never saved. Tests: `hunger_`, `goods_food`, `goods_hunger`, `saves_hunger`, `bag_eating` need no files; `hands_eat` needs the assets, no card.
 - `ui_bag.rs`: the inventory, drawn into any rectangle so that it also fits half a screen. It never changes anything by itself, it only gives orders to `hands.rs`.
 - Tests: `goods_` (rules), `hands_` (every movement with things; prints jolts as `WORST`), `hands_sacks` (the real bags round all places), `bag_` (the inventory, pictures in
   `out/ui`).
@@ -518,6 +520,7 @@ afterwards. That takes the other hand free and ground that is not too steep; pus
   taken out of the forest, the person. Not in it: other people, birds, tracks.
 - Loading: the place decides the origin (`world::set_org`) and the trees (`grove::choose`) before anything is worked out; things come back when the debris is ready (`hands::put_back`, without movement).
 - `high` is the height of the feet (a floor, a bridge); games without it start on the land. What was taken and which houses were searched is set in the loader (`Save::touched`), before anything is filled.
+- `hunger <kcal> <hours starved>`: without that line they begin three quarters full. Whoever is loaded has at least six hours of the game left to find food.
 - A person changed in the creator after the save comes as they are in the creator (`person_now`).
 
 ### The dry run (`dry_run.rs`)
