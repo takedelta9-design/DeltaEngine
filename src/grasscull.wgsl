@@ -13,7 +13,7 @@ var<workgroup> wg_base: array<u32, 4>;
 fn gcull(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
     if (lid.x < 4u) { atomicStore(&wg_cnt[lid.x], 0u); }
     workgroupBarrier();
-    let slot = gid.x;
+    let slot = patch_slot(gid.x);
     var bucket = 3u;
     var slot_off = 0u;
     var fmask = 0u;

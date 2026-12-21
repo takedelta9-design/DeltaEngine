@@ -60,6 +60,7 @@ mod fsr;
 mod atlas;
 mod making;
 mod measure;
+mod blades;
 mod pause;
 mod saves;
 mod weather;
@@ -415,7 +416,8 @@ struct Renderer {
     pipe_gcull: wgpu::ComputePipeline,
     bg_gcull: wgpu::BindGroup,
     grass_args: wgpu::Buffer,
-    ggen_state: std::cell::Cell<Option<([i32; 2], f32, u32)>>,
+    ggen_state: std::cell::Cell<[Option<(glam::IVec2, f32)>; GRASS_L as usize]>, // each grid: its first cell, and the land it was made for
+    grass_patch: [wgpu::Buffer; 2],
     ao_views: [wgpu::TextureView; 2],
     mist_views: [wgpu::TextureView; 2],
     pipe_mist: wgpu::RenderPipeline,
@@ -1249,23 +1251,41 @@ impl Renderer {
             // with the coarsest)
             let grids = (0..GRASS_L).filter(|&l| 0.0625 * (1u32 << l) as f32 * (GRASS_N / 2) as f32 > cam_agl * 0.95).count() as u32;
             if grids > 0 {
-                let gcam_q = [(gl.cam_pos[0] * 16.0).floor() as i32, (gl.cam_pos[2] * 16.0).floor() as i32];
                 let lgen = self.lgen.get();
-                let need_ggen = !matches!(self.ggen_state.get(), Some((q0, g0, n0)) if q0 == gcam_q && g0 == lgen && grids <= n0);
+                let v3 = |v: [f32; 4], k: f32| Vec3::new(v[0], v[1], v[2]) * k;
+                let view = blades::View { eye: v3(gl.cam_pos, 1.0), fwd: v3(gl.cam_fwd, 1.0), right: v3(gl.cam_right, gl.cam_right[3]), up: v3(gl.cam_up, gl.cam_up[3]), tall: 2.1 * self.params.borrow().get("grass_height") };
+                // cells that came into reach
+                let (mut fresh, mut have) = (Vec::with_capacity(blades::MOST), self.ggen_state.get());
+                for l in blades::all_levels(grids) {
+                    let now = blades::base(l, view.eye);
+                    blades::entered(l, have[l].filter(|h| h.1 == lgen).map(|h| h.0), now, &mut fresh);
+                    have[l] = Some((now, lgen));
+                }
+                self.ggen_state.set(have);
+                // cells that can be in the picture
+                let low = view.low(&|x, z| world::land_abs(x, z).0);
+                let seen: Vec<_> = blades::all_levels(grids).filter_map(|l| view.patch(l, low)).collect();
+                let [fresh_n, seen_n] = [(&fresh, 0), (&seen, 1)].map(|(l, k)| {
+                    let (words, groups) = blades::pack(l);
+                    q.write_buffer(&self.grass_patch[k], 0, bytemuck::cast_slice(&words));
+                    groups
+                });
                 q.write_buffer(&self.grass_args, 0, bytemuck::cast_slice(&[108u32, 0, 0, 0, 36, 0, 0, 0, 12, 0, 0, 0, 24, 0, 0, 0]));
                 let mut p = e.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("grass cells"), timestamp_writes: None });
-                if need_ggen {
+                if fresh_n > 0 {
                     p.set_pipeline(&self.pipe_ggen);
                     p.set_bind_group(0, &self.bg_ggen, &[]);
-                    p.dispatch_workgroups(grids * GRASS_N * GRASS_N / 256, 1, 1);
-                    self.ggen_state.set(Some((gcam_q, lgen, grids)));
+                    p.dispatch_workgroups(fresh_n, 1, 1);
                 }
+                drop(p);
+                self.prof.mark(&mut e, "grass, new cells");
+                let mut p = e.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("grass cull"), timestamp_writes: None });
                 p.set_pipeline(&self.pipe_gcull);
                 p.set_bind_group(0, &self.bg_gcull, &[]);
-                p.dispatch_workgroups(grids * GRASS_N * GRASS_N / 256, 1, 1);
+                p.dispatch_workgroups(seen_n, 1, 1);
             }
         }
-        self.prof.mark(&mut e, "grass cells + cull");
+        self.prof.mark(&mut e, "grass, picking");
         sync_pass(&mut e, "grass cells + cull");
         // Prepare Player + Hero NPCs + time-sliced Crowd Impostor atlas bakes before close-range shadows
         let fov_y = p_fov;
@@ -1322,19 +1342,20 @@ impl Renderer {
             b.prepare(q, &Cam { pos: own, fwd: cam.fwd }, seen);
             b.flock(q, &mut e, seen);
         }
+        self.prof.mark(&mut e, "people, getting ready");
         // sun shadows and hidden sky at close range (world-only first so world shadow seeding never self-shadows characters)
         static SHOW_NEAR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         static SHOW_FAR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         static SHOW_INF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let near_res = if self.shadows && cam_agl < 120.0 && *SHOW_NEAR.get_or_init(|| std::env::var("NO_NEAR").is_err()) {
             Some(self.near.draw(q, &mut e, &self.casters, &near::Scene {
-                cam, sun: self.sun.get().normalize(), gen: self.pgen.get(), debris: p_debris, always: self.force_shadow.get() || self.birds.borrow().as_ref().is_some_and(|b| b.low) || crowd.as_deref().is_some_and(|m| m.shadow_turn()), trees, props, flora, land: &self.tess, grass: grass_on.then_some(&self.grass_args),
+                cam, sun: self.sun.get().normalize(), gen: self.pgen.get(), debris: p_debris, fresh: self.force_shadow.get(), always: self.birds.borrow().as_ref().is_some_and(|b| b.low) || crowd.as_deref().is_some_and(|m| m.shadow_turn()), trees, props, flora, land: &self.tess, grass: grass_on.then_some(&self.grass_args),
             }))
         } else {
             self.near.off(q);
             None
         };
-        if let (Some((wide, mats)), Some(b)) = (near_res, self.birds.borrow().as_ref()) {
+        if let (Some((wide, mats)), Some(b)) = (near_res.filter(|_| sun_up), self.birds.borrow().as_ref()) {
             if b.low {
                 b.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
                 if wide {
@@ -1342,7 +1363,7 @@ impl Renderer {
                 }
             }
         }
-        if let (Some((wide, mats)), Some(h)) = (near_res, &self.homes) {
+        if let (Some((wide, mats)), Some(h)) = (near_res.filter(|_| sun_up), &self.homes) {
             h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             if wide {
                 h.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
@@ -2644,7 +2665,9 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             })
         })
         .collect();
-    let gcull_mod = shader(&gpu, "grasscull", &format!("{}\n{}\n{}", GROUND, include_str!("occl.wgsl"), include_str!("grasscull.wgsl")));
+    // the cells to make and the cells to look at in this picture (blades.rs)
+    let grass_patch = [0; 2].map(|_| d.create_buffer(&wgpu::BufferDescriptor { label: Some("grass patches"), size: 16 * (1 + 2 * blades::MOST as u64), usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
+    let gcull_mod = shader(&gpu, "grasscull", &format!("{}\n{}\n{}\n{}", GROUND, include_str!("grasspatch.wgsl"), include_str!("occl.wgsl"), include_str!("grasscull.wgsl")));
     let pipe_gcull = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("grass cull"), layout: None, module: &gcull_mod, entry_point: Some("gcull"), compilation_options: Default::default(), cache: None });
     let bg_gcull = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("grass cull"),
@@ -2660,9 +2683,10 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             wgpu::BindGroupEntry { binding: 48, resource: prev_buf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 49, resource: wgpu::BindingResource::TextureView(&hiz_views[0]) },
             wgpu::BindGroupEntry { binding: 51, resource: wgpu::BindingResource::TextureView(&hiz_views[1]) },
+            wgpu::BindGroupEntry { binding: 200, resource: grass_patch[1].as_entire_binding() },
         ],
     });
-    let ggen_mod = shader(&gpu, "grassgen", &format!("{}\n{}", GROUND, include_str!("grassgen.wgsl")));
+    let ggen_mod = shader(&gpu, "grassgen", &format!("{}\n{}\n{}", GROUND, include_str!("grasspatch.wgsl"), include_str!("grassgen.wgsl")));
     let pipe_ggen = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("grass cells"), layout: None, module: &ggen_mod, entry_point: Some("ggen"), compilation_options: Default::default(), cache: None });
     let bg_ggen = landmap::bind(d, &wgpu::BindGroupDescriptor {
         label: Some("grass cells"),
@@ -2670,6 +2694,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: g_buf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 37, resource: grass_cells.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 200, resource: grass_patch[0].as_entire_binding() },
         ],
     });
     // ---- far field: canopy map (baked from the instances on the first frame) and the march pipeline
@@ -3341,7 +3366,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, rt_sun, how_ground: Default::default(),
-        canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: std::cell::Cell::new(None), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
+        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
         pipe_tree, bg_tree, msaa, resolve, hdr_tex, hdr_view, depth, frame_rb, bpr, msaa_n,
         params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, taa, rays, pipe_down, pipe_up, bloom_views, bg_bloom, bg_bloom_hdr, bg_bloom_up, post_view,
     }
@@ -4040,6 +4065,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
         }
         // out of the measuring, with the sliders as they were
+        fn where_we_are(&self) -> String {
+            let (at, size) = (world::to_abs(self.pos), self.r.as_ref().map_or([0; 4], |r| [r.w, r.h, r.rw, r.rh]));
+            format!(
+                "DELTAENGINE {}, {}\nworld {}, at {:.0} {:.0}, {:.1} m over the ground, looking {:.0} degrees {}; hour {:.1}; {} x {} drawn at {} x {}, rays {}",
+                front::VERSION, self.gpu_name, self.front.world(), at.x, at.z, self.pos.y - ground(self.pos.x, self.pos.z), self.pitch.to_degrees().abs(), if self.pitch < 0.0 { "down" } else { "up" }, self.folk.hour(),
+                size[0], size[1], size[2], size[3], if rays::ON.load(std::sync::atomic::Ordering::Relaxed) { "on" } else { "off" }
+            )
+        }
         fn end_measure(&mut self) -> Option<measure::Measure> {
             let m = self.measure.take()?;
             self.params = m.was();
@@ -4649,13 +4682,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 r.how_ground.set(how);
                             }
                             None => {
-                                let at = world::to_abs(self.pos);
-                                let head = format!(
-                                    "DELTAENGINE {}, {}\nworld {}, at {:.0} {:.0}, {:.1} m over the ground, looking {:.0} degrees {}; {} x {} drawn at {} x {}, rays {}",
-                                    front::VERSION, self.gpu_name, self.front.world(), at.x, at.z, self.pos.y - ground(self.pos.x, self.pos.z), self.pitch.to_degrees().abs(), if self.pitch < 0.0 { "down" } else { "up" },
-                                    r.w, r.h, r.rw, r.rh, if rays::ON.load(std::sync::atomic::Ordering::Relaxed) { "on" } else { "off" }
-                                );
-                                let done = std::fs::create_dir_all("out").and_then(|_| std::fs::write("out/ground_parts.txt", m.table(&head)));
+                                let table = m.table("");
+                                let head = self.where_we_are();
+                                let done = std::fs::create_dir_all("out").and_then(|_| std::fs::write("out/ground_parts.txt", format!("{head}{table}")));
                                 self.end_measure();
                                 self.toast(done.map_or_else(|e| format!("out/ground_parts.txt could not be written: {e}"), |_| "Measured: out/ground_parts.txt".into()), ui_kit::PLAYER_COLORS[0]);
                             }
@@ -5142,6 +5171,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                     if proto_act.toggle_drawer {
                         self.set_debug(false);
+                    }
+                    if proto_act.write_timing {
+                        let head = self.where_we_are();
+                        let text = format!("{head}\n{}\n", self.ui_state.timing.text());
+                        use std::io::Write;
+                        let done = std::fs::create_dir_all("out").and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open("out/timing.txt")).and_then(|mut f| f.write_all(text.as_bytes()));
+                        self.toast(done.map_or_else(|e| format!("out/timing.txt could not be written: {e}"), |_| "Written down: out/timing.txt".into()), ui_kit::PLAYER_COLORS[0]);
                     }
                     if proto_act.measure {
                         self.workshop = false;

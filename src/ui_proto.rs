@@ -99,6 +99,7 @@ pub struct ProtoActions {
     pub rumble_slot: Option<(usize, f32, f32, f32)>,
     pub toggle_drawer: bool,
     pub measure: bool, // what the ground costs here (measure.rs)
+    pub write_timing: bool, // the numbers of the Timing page into a file
 }
 
 const INK: [f32; 4] = [0.93, 0.91, 0.88, 0.96];
@@ -820,8 +821,12 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
 
                 // ---------------- TAB 3: TIMING (frame times and where they go)
                 3 => {
-                    if ui.button("t_measure", Rect::new(body_r.x, body_r.y, body_r.w, 26.0), "What does the ground cost here?  (30 s)", BRASS, false) {
+                    let half = (body_r.w - 8.0) * 0.5;
+                    if ui.button("t_measure", Rect::new(body_r.x, body_r.y, half, 26.0), "Ground cost  (30 s)", BRASS, false) {
                         act.measure = true;
+                    }
+                    if ui.button("t_write", Rect::new(body_r.x + half + 8.0, body_r.y, half, 26.0), "Write to a file", BRASS, false) {
+                        act.write_timing = true;
                     }
                     draw_timing_tab(ui, Rect::new(body_r.x, body_r.y + 34.0, body_r.w, body_r.h - 34.0));
                 }

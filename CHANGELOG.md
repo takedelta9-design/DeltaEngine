@@ -3,6 +3,13 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.10.1 (2026-12-21)
+- Less work for the graphics card, above all from above and in towns; how much it brings has not been measured yet:
+  - only the grass that can be in the picture is looked through, a fifth of it from above, and only the strip she walks into is made
+  - the sky that stones and sticks hide is worked out again when something has changed, no longer in every picture
+  - people who walk no longer have all trees, stones and plants around them drawn anew for their shadow, and houses throw none at night
+- Debug, Timing: **Write to a file** adds the numbers of the page to `out/timing.txt`, with the place and the hour. The parts are named more finely
+
 ## 0.10.0 (2026-12-21)
 - **It can be heard**: wind that comes in gusts, leaves where trees stand, rain (dull under a roof), surf, rivers, crickets on warm nights; steps that sound like grass, leaves, earth, stone, sand, snow, wood or
   water, your own and those of people near you; doors, things that fall, bodies that hit the ground; ten birds and sixteen kinds of animals call from where they are. All of it is worked out while you play, there
