@@ -1,5 +1,8 @@
 // Real-time octahedral-impostor forest: millions of trees, GPU generated, GPU culled, one indirect draw.
 // Headless: renders to a texture, benchmarks frame times and records a fly-through video.
+#[cfg(test)]
+#[macro_use] // (before the others: they use its needs!)
+mod needs;
 mod above;
 mod creator;
 mod daylight;
@@ -5943,6 +5946,7 @@ mod world_interaction_tests {
 
     #[test]
     fn shaders_compile_cleanly() {
+        needs!(Card);
         let gpu = init_gpu();
         let _grass = shader(&gpu, "grass test", &format!("{}\n{}", GROUND, include_str!("grass.wgsl")));
         let _props = shader(&gpu, "props test", &format!("{}\n{}", include_str!("propscom.wgsl").replace("PROPS_N", "45").replace("PROPS_CAP", "256"), include_str!("props.wgsl")));
@@ -5961,6 +5965,7 @@ mod world_interaction_tests {
 
     #[test]
     fn hillside_running_and_obstacles() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         // Locate a genuine hillside (slope 0.22..0.40) on dry land
         let mut hill_pt = glam::Vec2::ZERO;
@@ -6112,6 +6117,7 @@ mod world_interaction_tests {
 
     #[test]
     fn ui_isolation_and_preview() {
+        needs!(Card);
         // 1) Verify zero gameplay-to-UI input bleed when menu is closed, even with active gamepad sticks & buttons
         let gpu = init_gpu();
         let dummy = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -6191,6 +6197,7 @@ mod world_interaction_tests {
 
     #[test]
     fn ragdoll_collider_refresh_never_panics() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let gpu = init_gpu();
         let (mut sc, _st) = creator::Scene::new_world(gpu, 640, 360, None).expect("creator scene");
@@ -6242,6 +6249,7 @@ mod world_interaction_tests {
 
     #[test]
     fn mobility_pro_full_304_coverage() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let gpu = init_gpu();
         let (mut sc, _st) = creator::Scene::new_world(gpu, 640, 360, None).expect("creator scene");
@@ -6386,6 +6394,7 @@ mod world_interaction_tests {
 
     #[test]
     fn npc_spawner_walk_and_euphoria_collisions() {
+        needs!(Assets, Card);
         let params = Params::default();
         set_world(&params);
         let gpu = init_gpu();
@@ -6587,6 +6596,7 @@ mod world_interaction_tests {
     // The fighting stance while strafing: the legs go on as they were, nothing jumps, and it comes and goes with the key
     #[test]
     fn guard_over_strafing() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let run = |guard: bool| {
             let (mut sc, _st) = creator::Scene::new_world(init_gpu(), 64, 64, None).expect("human assets must exist");
@@ -6631,6 +6641,7 @@ mod world_interaction_tests {
     // what each part of a crowd costs, and how far off the ground its feet are drawn
     #[test]
     fn npc_cost() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let (mut player, st) = creator::Scene::new_world(init_gpu(), 1280, 720, None).expect("human assets must exist");
         let mut spot = glam::Vec2::ZERO;
@@ -6694,6 +6705,7 @@ mod world_interaction_tests {
     // the same person as a mesh and as a picture: outline, colour, feet and the place where the shadow begins
     #[test]
     fn npc_lod_same() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let (w, h) = (640u32, 640u32);
         let (mut player, st) = creator::Scene::new_world(init_gpu(), w, h, None).expect("human assets must exist");
@@ -6825,6 +6837,7 @@ mod world_interaction_tests {
 
     #[test]
     fn npc_crowd_100_impostors_and_dynamic_lod() {
+        needs!(Assets, Card);
         let params = Params::default();
         set_world(&params);
         let gpu = init_gpu();
@@ -7015,6 +7028,7 @@ mod world_interaction_tests {
 
     #[test]
     fn vulkan_rt_clouds_reflections_and_underwater() {
+        needs!(Assets, Library, Card);
         let atlas = std::env::var("ATLAS_DIR").unwrap_or_else(|_| grove::here().dir.clone());
         if !std::path::Path::new(&format!("{}/meta.json", atlas)).exists() {
             println!("skipping RT visual test: {} missing", atlas);

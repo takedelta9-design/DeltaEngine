@@ -334,6 +334,7 @@ mod tests {
     // a game with things in all places is written, read and put into another one: all is where it was
     #[test]
     fn saves_round_trip() {
+        needs!(Assets);
         dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed); // no card is needed for this
         let mut t = Try::new();
         t.sc.stage.afresh();

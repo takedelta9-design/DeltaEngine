@@ -31,7 +31,7 @@ pub struct Panel {
 
 impl Panel {
     pub fn new() -> Self {
-        let font = ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/consola.ttf"]
+        let font = super::ui_gpu::FONTS
             .iter()
             .find_map(|p| std::fs::read(p).ok())
             .and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok());

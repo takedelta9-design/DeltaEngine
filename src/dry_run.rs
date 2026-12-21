@@ -7,6 +7,7 @@ pub static ON: AtomicBool = AtomicBool::new(false);
 
 #[test]
 fn dry_run() {
+    needs!(Assets, Library);
     ON.store(true, Relaxed);
     let t0 = Instant::now();
     let gpu = init_gpu();

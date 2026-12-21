@@ -1554,6 +1554,7 @@ mod fit_tests {
 
     #[test]
     fn size_changes_projection_and_height_remains_adjustable() {
+        needs!(Assets);
         let d = Data::load("assets/humans/body.bin");
         let mut r = d.recipe();
         let lift = d.sliders.iter().position(|s| s.group=="breast" && s.name=="move").unwrap();

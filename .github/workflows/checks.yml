@@ -1,0 +1,43 @@
+# Builds the game and runs its tests on Linux, without a graphics card. Tests that need assets/, library/ or a card say SKIPPED there (src/needs.rs).
+name: checks
+on:
+  push:
+permissions:
+  contents: read
+concurrency: # a newer push to the same branch makes the older run pointless
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: What the build needs of the system
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev fonts-dejavu-core
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            worldsim/target
+          key: checks-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: checks-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}-
+      - name: Build the game
+        run: cargo build --release --locked
+      - name: Test the game
+        run: cargo test --release --locked 2>&1 | tee tests.log
+      - name: Test the world simulation
+        run: cargo test --release --locked --manifest-path worldsim/Cargo.toml
+      - name: List what was skipped
+        if: always()
+        run: |
+          if [ -f tests.log ]; then
+            { echo "### Skipped: $(grep -c SKIPPED tests.log)"; grep -o 'SKIPPED .*' tests.log | sort | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY" || true
+          fi

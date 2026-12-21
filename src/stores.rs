@@ -330,6 +330,7 @@ mod tests {
     // what there is in a thousand houses: enough food, few weapons, nothing that does not fit
     #[test]
     fn houses_hold_things() {
+        needs!(Assets);
         let Some(t) = towns::get().or_else(|| { towns::load(&|_| ()); towns::get() }) else { return };
         let all = things::all();
         let step = (t.solids.len() / 900).max(1);

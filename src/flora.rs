@@ -456,6 +456,7 @@ mod tests {
     // the programs of the impostors are sound: all of them are put together without a world (SOFT=1: without the graphics card)
     #[test]
     fn plant_programs() {
+        needs!(Card);
         let gpu = &init_gpu();
         let d = &gpu.device;
         let (views, com, draw) = (include_str!("propscom.wgsl"), include_str!("floracom.wgsl"), include_str!("flora.wgsl"));

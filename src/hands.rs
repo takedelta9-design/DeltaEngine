@@ -1503,6 +1503,7 @@ mod tests {
     }
     #[test]
     fn hands_take_and_put() {
+        needs!(Assets);
         let mut t = Try::new();
         for what in ["Tin of beans", "Water bottle", "Torch", "Hand axe", "Crowbar", "Toolbox", "Sling", "Backpack", "Duffle", "Crate", "Generator"] {
             for turned in [0.3, 1.4] {
@@ -1543,6 +1544,7 @@ mod tests {
     }
     #[test]
     fn hands_shove() {
+        needs!(Assets);
         let mut t = Try::new();
         for (what, ahead) in [("Crate", 0.8), ("Generator", 0.8), ("Hand axe", 0.6)] {
             clear(&mut t);
@@ -1571,6 +1573,7 @@ mod tests {
     // what lies anywhere around them is walked up to and taken
     #[test]
     fn hands_all_around() {
+        needs!(Assets);
         let mut t = Try::new();
         let mut bad = 0;
         for (far, n) in [(0.7, 8), (1.2, 8), (1.8, 6)] {
@@ -1599,6 +1602,7 @@ mod tests {
     // Nothing of it may jump, neither the bag nor an arm
     #[test]
     fn hands_sacks() {
+        needs!(Assets);
         let mut t = Try::new();
         clear(&mut t);
         t.begin("bags");
@@ -1672,6 +1676,7 @@ mod tests {
     // strength and the better hand are kept with the person
     #[test]
     fn hands_traits_kept() {
+        needs!(Assets);
         let mut t = Try::new();
         t.sc.c.traits = Traits { strength: 7.5, left: true };
         let saved = t.sc.text();
@@ -1685,6 +1690,7 @@ mod tests {
     }
     #[test]
     fn hands_twitch() {
+        needs!(Assets);
         let mut t = Try::new();
         for (what, turned) in [("Torch", 1.4), ("Hand axe", 0.3), ("Crowbar", 1.4)] {
             clear(&mut t);
@@ -1711,6 +1717,7 @@ mod tests {
     }
     #[test]
     fn hands_pack_and_swap() {
+        needs!(Assets);
         let mut t = Try::new();
         clear(&mut t);
         t.begin("packing");
@@ -1752,6 +1759,7 @@ mod tests {
     }
     #[test]
     fn hands_drag_and_hold() {
+        needs!(Assets);
         let mut t = Try::new();
         for (what, strength, go_to) in [("Generator", 3.0, -1.0f32), ("Generator", 3.0, 1.0), ("Generator", 2.5, -1.0), ("Generator", 1.0, -1.0)] {
             clear(&mut t);
