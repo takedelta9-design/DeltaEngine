@@ -15,6 +15,7 @@ pub mod book;
 mod ills;
 pub mod map;
 pub mod roads;
+pub mod senses;
 pub mod town;
 pub mod trades;
 mod work;
