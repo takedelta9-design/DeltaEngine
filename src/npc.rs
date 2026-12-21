@@ -26,6 +26,7 @@ const CHANGE: f32 = 5.0; // metres over which a mesh turns into a picture
 const FARTHEST: f32 = 165.0;
 const PHYS_ENTER_DIST: f32 = 12.0;
 const PHYS_EXIT_DIST: f32 = 14.5;
+const MOST_FOLK: usize = 3; // of the townspeople, as long as nobody falls
 
 #[derive(Clone, Copy)]
 struct ImpSnap {
@@ -68,6 +69,9 @@ pub struct Npc {
     rng: u32,
     last_slope: (Vec2, [u32; 7], Vec2),
     pub desc: String,
+    pub folk: Option<Box<crate::folk::Body>>, // somebody of the town, with a day of their own
+    pub hidden: bool, // on a storey that is cut away
+    growing: bool, // their hair is
 }
 
 impl Npc {
@@ -150,6 +154,9 @@ impl Npc {
         if self.was_down {
             self.was_down = false;
             self.home = self.scene.place;
+            if let Some(f) = &mut self.folk {
+                f.shaken();
+            }
         }
 
         let me = self.scene.place;
@@ -159,6 +166,14 @@ impl Npc {
             self.recover_wait = (self.recover_wait - dt).max(0.0);
             let look_dir = (player_head - head).normalize_or(Vec3::Z);
             self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.5, look_dir));
+            return;
+        }
+
+        if self.folk.is_some() {
+            let r = self.rnd();
+            let mut f = self.folk.take().unwrap();
+            f.drive(&mut self.scene, dt, (player_pos, player_head), all_pos, r);
+            self.folk = Some(f);
             return;
         }
 
@@ -270,6 +285,17 @@ impl Npc {
     }
 }
 
+type Growth = (u32, Box<dyn FnOnce() -> crate::creator::Grown + Send>);
+// the thread that grows the hair of those who come near
+struct Grower(std::sync::mpsc::Sender<Growth>, std::sync::mpsc::Receiver<(u32, crate::creator::Grown)>);
+impl Grower {
+    fn new() -> Grower {
+        let (tx, jobs) = std::sync::mpsc::channel::<Growth>();
+        let (out, rx) = std::sync::mpsc::channel();
+        let _ = std::thread::Builder::new().name("hair".into()).spawn(move || jobs.into_iter().all(|(id, f)| out.send((id, f())).is_ok()));
+        Grower(tx, rx)
+    }
+}
 pub struct NpcManager {
     pub npcs: Vec<Npc>,
     pub wander: bool,
@@ -297,6 +323,9 @@ pub struct NpcManager {
     jobs: Vec<(usize, f32, u32, Vec3, f32)>,
     bake_list: Vec<BakeJob>,
     insts: Vec<ImpInst>,
+    grower: Option<Grower>,
+    pub at_once: bool, // for the tests: nobody waits for their hair
+    pub took: [f32; 6], // milliseconds of the last step: who is what, the player, the others, bumping, the physics, the skin
 }
 
 impl Default for NpcManager {
@@ -327,6 +356,9 @@ impl Default for NpcManager {
             jobs: Vec::new(),
             bake_list: Vec::new(),
             insts: Vec::new(),
+            grower: None,
+            at_once: cfg!(test),
+            took: [0.0; 6],
         }
     }
 }
@@ -359,7 +391,7 @@ impl NpcManager {
         }
         let mut out = Vec::new();
         for n in &self.npcs {
-            if let Some(slot) = n.hero_slot {
+            if let Some(slot) = n.hero_slot.filter(|_| !n.hidden) {
                 if cam_pos.distance_squared(n.scene.world_hips()) < 160.0 * 160.0 {
                     out.push((&n.scene, &self.hero_pool[slot]));
                 }
@@ -373,7 +405,7 @@ impl NpcManager {
             return count;
         }
         for n in &self.npcs {
-            if n.hero_slot.is_some() {
+            if n.hero_slot.is_some() && !n.hidden {
                 let hips = n.scene.world_hips();
                 if cam_pos.distance_squared(hips) < 160.0 * 160.0 {
                     out[count] = [hips.x, n.scene.act.ground(), hips.z, n.scene.world_yaw()];
@@ -548,6 +580,9 @@ impl NpcManager {
                 rng: seed ^ 0x9E37_79B9,
                 last_slope: (Vec2::splat(f32::NAN), [0; 7], Vec2::ZERO),
                 desc: last_desc.clone(),
+                folk: None,
+                hidden: false,
+                growing: false,
             };
             others.push(at);
             let my_idx = others.len() - 1;
@@ -567,6 +602,64 @@ impl NpcManager {
         } else {
             let (h, imp) = self.counts();
             Ok(format!("Spawned {} NPCs  ({} total: {} hero · {} imp)", spawned, self.npcs.len(), h, imp))
+        }
+    }
+
+    // somebody of the town, who stands or sits somewhere already
+    pub fn add(&mut self, player: &mut Scene, mut sc: Scene, folk: crate::folk::Body, yaw: f32) -> bool {
+        let Some(imp_slot) = self.free_imp_slots.pop() else { return false };
+        let id = self.next_id;
+        self.next_id += 1;
+        sc.stage.trunks = player.stage.trunks.clone();
+        sc.stage.debris = player.stage.debris.clone();
+        (sc.stage.trunks_dirty, sc.stage.debris_dirty) = (true, true);
+        sc.stage.bodies = player.stage.bodies;
+        let (at, seed) = (sc.place, worldsim::grid::hash(folk.who) | 1);
+        let _ = yaw;
+        self.npcs.push(Npc {
+            id,
+            scene: sc,
+            hero_slot: None,
+            imp_slot,
+            in_phys: false,
+            snap: [ImpSnap::default(); 2],
+            curr_snap: 0,
+            blend_t: 1.0,
+            blend_dur: 0.16,
+            age_since_bake: 99.0,
+            level: 0,
+            mix: 0.0,
+            bones: vec![],
+            home: at,
+            goal: None,
+            gait: 0,
+            wait: 0.0,
+            stuck: 0.0,
+            last_pos: at,
+            emote_cd: 5.0,
+            hit_cd: 0.0,
+            recover_wait: 0.0,
+            was_down: false,
+            rng: seed,
+            last_slope: (Vec2::splat(f32::NAN), [0; 7], Vec2::ZERO),
+            desc: folk.name.clone(),
+            folk: Some(Box::new(folk)),
+            hidden: false,
+            growing: false,
+        });
+        true
+    }
+    pub fn remove(&mut self, player: &mut Scene, st: &Studio, id: u32) {
+        let Some(k) = self.npcs.iter().position(|n| n.id == id) else { return };
+        let mut n = self.npcs.remove(k);
+        n.scene.stage.clear_body_from_host(&mut player.stage);
+        n.scene.demote_impostor();
+        if let Some(o) = n.hero_slot.and_then(|s| self.slot_owner.get_mut(s)) {
+            *o = None;
+        }
+        self.free_imp_slots.push(n.imp_slot);
+        if let Some(imp) = st.impostors.borrow_mut().as_mut() {
+            imp.lod.forget_one(id);
         }
     }
 
@@ -634,18 +727,18 @@ impl NpcManager {
     }
 
     // The player shoves whoever stands right before them, with so many newtons. Was there anybody?
-    pub fn shoved(&mut self, player: &mut Scene, newton: f32) -> bool {
+    pub fn shoved(&mut self, player: &mut Scene, newton: f32) -> Option<u32> {
         let way = player.world_facing();
         let f = Vec2::new(way.sin(), way.cos());
         let (me, hips) = (player.place, player.world_hips());
         let off = |n: &Npc| n.scene.place - me;
         let there = |n: &&mut Npc| { let d = off(n); n.in_phys && d.length() < 1.25 && d.normalize_or_zero().dot(f) > 0.55 && (n.scene.world_hips().y - hips.y).abs() < 1.1 };
-        let Some(n) = self.npcs.iter_mut().filter(there).min_by(|a, b| off(a).length().total_cmp(&off(b).length())) else { return false };
+        let Some(n) = self.npcs.iter_mut().filter(there).min_by(|a, b| off(a).length().total_cmp(&off(b).length())) else { return None };
         let d = (off(n).normalize_or_zero() + f).normalize_or(f);
         let mr = (player.world_mass() / n.scene.world_mass().max(45.0)).clamp(0.80, 1.45);
         n.scene.world_shove(PART_CHEST, (Vec3::new(d.x, 0.0, d.y) + Vec3::Y * 0.05).normalize() * newton * mr, 0.24);
         (n.hit_cd, n.goal) = (0.35, None);
-        true
+        Some(n.id)
     }
 
     pub fn status_summary(&self) -> String {
@@ -693,7 +786,7 @@ impl NpcManager {
                 hero_chosen += 1;
                 continue;
             }
-            if upright_chosen >= upright_budget {
+            if upright_chosen >= upright_budget || self.npcs[i].hidden {
                 continue;
             }
             let max_d = if self.npcs[i].hero_slot.is_some() { HERO_EXIT_DIST } else { HERO_ENTER_DIST };
@@ -716,9 +809,28 @@ impl NpcManager {
         }
 
         // Now promote newly selected Heroes into free slots (lazily allocating CharGpu up to MAX_HERO_SLOTS).
-        for &(i, _, _, _) in &self.order {
+        while let Some((id, g)) = self.grower.as_ref().and_then(|g| g.1.try_recv().ok()) {
+            if let Some(n) = self.npcs.iter_mut().find(|n| n.id == id) {
+                (n.scene.grown, n.growing) = (Some(g), false);
+            }
+        }
+        let mut done = false;
+        for &(i, busy, _, _) in &self.order {
             if !self.want[i] || self.npcs[i].hero_slot.is_some() {
                 continue;
+            }
+            // one at a time, and with hair that has been grown elsewhere: this may take a moment, and they are a mesh as long
+            if !busy && !self.at_once {
+                let n = &mut self.npcs[i];
+                if n.scene.grown.is_none() {
+                    if !std::mem::replace(&mut n.growing, true) {
+                        let _ = self.grower.get_or_insert_with(Grower::new).0.send((n.id, Box::new(n.scene.growth())));
+                    }
+                    continue;
+                }
+                if std::mem::replace(&mut done, true) {
+                    continue;
+                }
             }
             let slot = match self.slot_owner.iter().position(|o| o.is_none()) {
                 Some(s) => s,
@@ -752,7 +864,15 @@ impl NpcManager {
             if phys_chosen >= MAX_PHYS_NPCS {
                 break;
             }
-            let max_d = if self.npcs[i].in_phys { PHYS_EXIT_DIST } else { PHYS_ENTER_DIST };
+            if self.npcs[i].scene.settle.is_some() {
+                continue; // whoever sits or lies is held by the chair
+            }
+            // (people of the town who mind their own business need a body only where the player could run into them)
+            let own = self.npcs[i].folk.is_some();
+            if own && !busy && phys_chosen >= MOST_FOLK {
+                continue;
+            }
+            let max_d = match (self.npcs[i].in_phys, own) { (true, false) => PHYS_EXIT_DIST, (false, false) => PHYS_ENTER_DIST, (true, true) => 5.5, (false, true) => 4.0 };
             if busy || d2 <= max_d * max_d {
                 self.want[i] = true;
                 phys_chosen += 1;
@@ -776,13 +896,17 @@ impl NpcManager {
     // - Hero / Physics-Bubble NPCs run full IK + shared 60 Hz Rapier active ragdolls + GTA Euphoria collisions.
     // - Impostor crowd NPCs run ultra-lightweight Mobility Pro locomotion (~0.005 ms each) every frame!
     pub fn step_all(&mut self, player: &mut Scene, st: &Studio, cam_pos: Vec3, dt: f32) -> f32 {
+        player.stage.others.clear();
         if self.npcs.is_empty() {
             player.step_world(dt);
             return 0.0;
         }
 
+        let mut t0 = std::time::Instant::now();
+        let mut lap = || std::mem::replace(&mut t0, std::time::Instant::now()).elapsed().as_secs_f32() * 1000.0;
         // Update dynamic Hero Pool & Rapier Physics Bubble
         self.update_lods(player, st, cam_pos);
+        self.took[0] = lap();
 
         // 1. Autonomous AI steering for all NPCs
         let p_pos = player.place;
@@ -795,16 +919,35 @@ impl NpcManager {
 
         // 2. Animation pre-pass: full Rig/IK for Hero/Phys NPCs, ultra-fast Mover step for Impostors
         player.step_pre_phys(dt);
-        for npc in &mut self.npcs {
-            if npc.hero_slot.is_some() || npc.in_phys {
+        self.took[1] = lap();
+        // (whoever is worked out bone by bone takes a millisecond or two: they share the processor)
+        worldsim::each(&mut self.npcs, |npc| {
+            let sits = npc.scene.settle.is_some();
+            if (npc.hero_slot.is_some() || npc.in_phys) && !sits {
                 npc.scene.step_pre_phys(dt);
+                npc.scene.floor = npc.scene.act_ground(); // (they may be let go in the next moment, and stand on it then)
             } else {
                 npc.scene.step_crowd_light(dt);
+                if sits && npc.hero_slot.is_some() {
+                    npc.scene.pose_for_impostor();
+                }
             }
-        }
+            // out of the walls
+            let light = !(npc.hero_slot.is_some() || npc.in_phys) && !sits;
+            if light && npc.folk.as_ref().is_some_and(|f| !f.push) {
+                let o = crate::towns::out(npc.scene.place, npc.scene.floor, 0.19, 1.6, 0.35);
+                if o != Vec2::ZERO {
+                    npc.scene.world_shove_mover(o);
+                }
+            }
+        });
+        self.took[2] = lap();
+        // through the doors
+        player.stage.others.extend(self.npcs.iter().filter(|n| n.folk.is_some() && !n.in_phys && n.scene.settle.is_none()).map(|n| Vec3::new(n.scene.place.x, n.scene.floor, n.scene.place.y)));
 
         // 3. Solid separation + 4-tier GTA Euphoria stumble/fall collisions
         let player_impact = self.resolve_person_collisions(player, dt);
+        self.took[3] = lap();
 
         // 4. Shared 60 Hz Rapier phys::World tick (Player + ONLY Physics-Bubble NPCs <= 6!)
         if self.npcs.iter().any(|n| n.in_phys) {
@@ -820,17 +963,19 @@ impl NpcManager {
         }
 
         // 5. Skinning & cloth ONLY for Player + Hero NPCs (use zero-chain fast cloth on Heroes in large crowds > 8)
-        player.step_post_phys(dt);
+        self.took[4] = lap();
         let large_crowd = self.npcs.len() > 8;
-        for npc in &mut self.npcs {
-            if npc.hero_slot.is_some() {
+        let npcs = &mut self.npcs;
+        worldsim::both(|| player.step_post_phys(dt), || worldsim::each(npcs, |npc| {
+            if npc.hero_slot.is_some() && npc.scene.settle.is_none() {
                 if large_crowd {
                     npc.scene.step_post_phys_crowd();
                 } else {
                     npc.scene.step_post_phys(dt);
                 }
             }
-        }
+        }));
+        self.took[5] = lap();
 
         player_impact
     }
@@ -887,7 +1032,7 @@ impl NpcManager {
         let as_if = self.as_if;
         let reach = self.reach;
         for (i, npc) in self.npcs.iter_mut().enumerate() {
-            if npc.hero_slot.is_some() {
+            if npc.hero_slot.is_some() || npc.hidden {
                 npc.mix = 0.0;
                 npc.level = 0;
                 continue;
@@ -982,7 +1127,7 @@ impl NpcManager {
             }
             let sc = &mut npc.scene;
             // (who is held by physics has his feet where they belong already)
-            let slope = if npc.in_phys {
+            let slope = if npc.in_phys || npc.folk.as_ref().is_some_and(|f| f.house.is_some()) {
                 Vec2::ZERO
             } else if sc.place.distance_squared(npc.last_slope.0) <= 0.0016 && npc.last_slope.1 == wk {
                 npc.last_slope.2
@@ -1093,7 +1238,7 @@ impl NpcManager {
             let p_mass = player.world_mass();
             let p_place = player.place;
             for npc in &mut self.npcs {
-                if p_place.distance_squared(npc.scene.place) > 2.25 || !npc.scene.on_their_feet() {
+                if p_place.distance_squared(npc.scene.place) > 2.25 || !npc.scene.on_their_feet() || npc.scene.settle.is_some() {
                     continue;
                 }
                 let p_hips = player.world_hips();

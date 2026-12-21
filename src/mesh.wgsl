@@ -169,7 +169,7 @@ fn fs_mesh_depth(in: MV) -> FO {
     let duy = dpdy(in.uv);
     let qx = dpdx(in.wp);
     let qy = dpdy(in.wp);
-    let fade = fade_alpha(in.pos.xy, min(in.from_, in.misc.x));
+    let fade = fade_alpha(in.pos.xy, min(in.from_, in.misc.x) * cut_k(in.wp));
     if (fade <= 0.0) { discard; }
     let is_leaf = in.col.a > 0.002;
     var leaf_a = 1.0;

@@ -77,7 +77,9 @@ pub fn view(s: &Scene) -> View {
     let items = &s.stage.items;
     let h = &s.act.hands;
     let flat = |p: glam::Vec3| glam::Vec2::new(p.x, p.z).distance(s.place);
-    let near = |i: &Item| i.place == Place::Loose && flat(i.at) < REACH && (i.at.y - s.act.ground()).abs() < 1.6;
+    use crate::creator::stores;
+    let here = stores::room_of(s.place, s.act.ground());
+    let near = |i: &Item| i.place == Place::Loose && flat(i.at) < REACH && (i.at.y - s.act.ground()).abs() < 2.1 && (i.home.is_none() || i.home == here);
     let mut lie: Vec<Row> = (0..items.len()).filter(|i| near(&items[*i])).map(|i| row(items, i, flat(items[i].at))).collect();
     lie.sort_by(|a, b| a.far.total_cmp(&b.far));
     // what nobody lifts is left out, it would only be in the way
@@ -94,6 +96,11 @@ pub fn view(s: &Scene) -> View {
     open.extend(held[0].map(|b| (b, "in the left hand", true)));
     open.extend(held[1].filter(|b| held[0] != Some(*b)).map(|b| (b, "in the right hand", true)));
     open.extend(lie.iter().filter_map(|r| if let Thing::Item(i) = r.what { Some((i, "on the ground", false)) } else { None }));
+    // the furniture they stand at, the nearest first; the one they have just opened before all others
+    let mut stands: Vec<(f32, usize)> = (0..items.len()).filter(|i| stores::open_to(&items[*i], here, s.place, s.act.ground())).map(|i| (if s.act.hands.at == Some(i) { -1.0 } else { stores::front(&items[i], s.place, 0.0).0 }, i)).collect();
+    stands.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let own = open.iter().take_while(|o| o.2).count();
+    open.splice(own..own, stands.iter().map(|x| (x.1, STANDS, false)));
     let mut zones = Vec::new();
     for (b, sub, mine) in open {
         if let Some(k) = items[b].kind.bag {
@@ -129,7 +136,7 @@ impl View {
             To::Back => "On the back".into(),
             To::Ground => "Put down".into(),
             To::Open => "Look through it".into(),
-            To::Bag(_) => self.zones.iter().find(|z| z.to == to).map_or("Bag".into(), |z| format!("{}{}", z.name, if z.mine { "" } else { " on the ground" })),
+            To::Bag(_) => self.zones.iter().find(|z| z.to == to).map_or("Bag".into(), |z| format!("{}{}", z.name, if z.mine || z.sub == STANDS { "" } else { " on the ground" })),
         }
     }
     // Where it could go, the best place first: what lies there goes into a bag, what is in a bag into the hand, what is in the hand into a bag
@@ -241,6 +248,7 @@ struct Node {
     top: bool,  // the first of its part: the shoulder buttons jump from one of these to the next
 }
 
+const STANDS: &str = "in front of them";
 // a small drawing of it
 fn icon(ui: &mut UiCtx, l: Look, x: f32, y: f32, a: f32) {
     let c = soft(rgba(214, 202, 180, 0.80), a);
@@ -256,6 +264,16 @@ fn icon(ui: &mut UiCtx, l: Look, x: f32, y: f32, a: f32) {
         Look::Sling => &[([4.0, 8.0, 10.0, 7.0, 2.5], c), ([5.0, 3.0, 1.5, 6.0, 0.7], d), ([11.5, 3.0, 1.5, 6.0, 0.7], d)],
         Look::Pack => &[([4.0, 3.0, 10.0, 12.0, 3.0], c), ([6.0, 9.0, 6.0, 4.0, 1.2], hole)],
         Look::Duffle => &[([2.0, 7.0, 14.0, 8.0, 3.5], c), ([6.0, 4.0, 6.0, 1.5, 0.7], d), ([6.0, 4.0, 1.5, 4.0, 0.5], d), ([10.5, 4.0, 1.5, 4.0, 0.5], d)],
+        Look::Thing(k) => match crate::things::all().get(k as usize).map_or("", |m| m.kind.as_str()) {
+            "food" => &[([5.0, 6.0, 8.0, 9.0, 2.5], c), ([6.5, 3.0, 5.0, 3.5, 1.0], d)],
+            "tool" => &[([2.0, 8.0, 13.0, 2.0, 1.0], d), ([11.0, 4.5, 4.0, 8.0, 1.0], c)],
+            "weapon" => &[([1.5, 7.0, 15.0, 2.2, 0.8], c), ([2.0, 8.5, 5.0, 4.0, 1.2], d)],
+            "medicine" => &[([3.0, 4.0, 12.0, 11.0, 2.0], d), ([7.8, 5.5, 2.4, 8.0, 0.4], c), ([5.0, 8.3, 8.0, 2.4, 0.4], c)],
+            "clothes" => &[([5.0, 4.0, 8.0, 11.0, 1.2], c), ([2.0, 4.5, 3.5, 6.0, 1.0], d), ([12.5, 4.5, 3.5, 6.0, 1.0], d)],
+            "book" => &[([4.0, 3.0, 10.0, 12.0, 1.0], c), ([5.5, 5.0, 7.0, 1.4, 0.4], hole), ([5.5, 7.4, 4.5, 1.2, 0.4], hole)],
+            "material" => &[([2.5, 9.0, 13.0, 5.5, 1.0], c), ([4.5, 4.5, 9.0, 4.0, 1.0], d)],
+            _ => &[([4.0, 4.0, 10.0, 11.0, 2.0], c), ([6.0, 6.0, 6.0, 3.0, 0.8], hole)],
+        },
         Look::Forest(_) => &[([2.0, 9.0, 14.0, 2.5, 1.2], c), ([6.0, 5.0, 2.0, 5.0, 1.0], d), ([11.0, 10.0, 2.0, 5.0, 1.0], d)],
     };
     for (r, c) in parts {
@@ -800,7 +818,7 @@ mod tests {
         let v = view(s);
         println!("{v:#?}");
         assert!(v.hands[1].as_ref().is_some_and(|r| r.name == "Duffle") && v.hands[0].as_ref().is_some_and(|r| r.name == "Hand axe"));
-        assert!(v.back.is_some() && v.zones.len() == 3 && v.zones[0].rows.len() == 4 && v.zones[1].rows.len() == 2);
+        assert!(v.back.is_some() && v.zones.iter().map(|z| (z.name.as_str(), z.rows.len())).eq([("Backpack", 4), ("Duffle", 2), ("Crate", 0), ("Ground", 3)]));
         let may = |t: Thing, to: To| hands::may(s, t, to);
         for i in [tin, axe, gen, bag, pack] {
             println!("{}: {:?}", s.stage.items[i].kind.name, v.choices(Thing::Item(i), &may));

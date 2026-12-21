@@ -61,6 +61,7 @@ impl View {
     }
 }
 
+const BUNDLE: u32 = 8192;
 // a head of hair, a pair of brows or of lashes on the GPU
 pub struct Hairs {
     pub fit: usize,
@@ -76,8 +77,13 @@ pub struct Hairs {
     last_finish: std::cell::Cell<Option<[f32; 2]>>,
 }
 impl Hairs {
-    fn range(&self, cut: usize, n: u32) -> std::ops::Range<u32> {
-        self.cuts[cut].0..self.cuts[cut].0 + self.cuts[cut].1 * n
+    // the first n of them, a bundle at a time: the list of triangles is that of one bundle
+    fn draw(&self, p: &mut wgpu::RenderPass<'_>, cut: usize, n: u32) {
+        p.set_index_buffer(self.ib.slice(..), wgpu::IndexFormat::Uint32);
+        let (from, long) = self.cuts[cut];
+        for k in 0..n.div_ceil(BUNDLE) {
+            p.draw_indexed(from..from + long * (n - k * BUNDLE).min(BUNDLE), (k * BUNDLE * self.per * 2) as i32, 0..1);
+        }
     }
 }
 // what moves the hair, as comb.wgsl reads it
@@ -105,9 +111,9 @@ pub struct CharGpu {
     cage: wgpu::Buffer,
     fine_bgs: [(wgpu::BindGroup, u32); 3],
     body_bg: wgpu::BindGroup,
-    fit_vb: wgpu::Buffer,
+    pub fit_vb: wgpu::Buffer,
     paint: wgpu::Buffer,
-    air: wgpu::Buffer,
+    pub air: wgpu::Buffer,
     shadow: wgpu::TextureView,
     bg: wgpu::BindGroup,
     sun_bg: wgpu::BindGroup,
@@ -179,9 +185,10 @@ pub struct Studio {
     out_view: wgpu::TextureView,
     tex_layout: wgpu::BindGroupLayout,
     tex_cache: std::cell::RefCell<std::collections::HashMap<String, Tex>>,
+    ribbon_cache: std::cell::RefCell<std::collections::HashMap<usize, (wgpu::Buffer, [(u32, u32); 2])>>,
     pressed: std::cell::RefCell<std::collections::HashMap<String, wgpu::TextureView>>,
     strand_layout: wgpu::BindGroupLayout,
-    levels: [human::Level; 2],
+    levels: std::sync::Arc<[human::Level; 2]>,
     paint: wgpu::Buffer, // a colour over the skin, for the views that show more than skin
     marks: wgpu::Buffer,
     sheet: wgpu::Texture,
@@ -584,7 +591,7 @@ struct VO {
         } else {
             None
         });
-        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, samples: Default::default(), day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: [l1, l2], paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, cloth, stage, impostors, prep_scratch: Default::default() }
+        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, samples: Default::default(), day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, cloth, stage, impostors, prep_scratch: Default::default() }
     }
 
     // Create a lightweight per-NPC GPU state sharing all compiled pipelines, topology, and screen-size MRTs.
@@ -688,6 +695,9 @@ struct VO {
     pub fn paint(&self, c: &[[f32; 4]]) {
         self.gpu.queue.write_buffer(&self.paint, 0, bytemuck::cast_slice(&self.levels[1].apply(&self.levels[0].apply(c))));
     }
+    pub fn paint_ready(&self, cg: &CharGpu, fine: &[[f32; 4]]) {
+        self.gpu.queue.write_buffer(&cg.paint, 0, bytemuck::cast_slice(fine));
+    }
     pub fn paint_extra(&self, cg: &CharGpu, c: &[[f32; 4]]) {
         self.gpu.queue.write_buffer(&cg.paint, 0, bytemuck::cast_slice(&self.levels[1].apply(&self.levels[0].apply(c))));
     }
@@ -696,11 +706,15 @@ struct VO {
         self.gpu.queue.write_texture(self.sheet.as_image_copy(), px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w), rows_per_image: Some(h) }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
     }
     // the triangles of n strands with so many points each: all points, then every second one
-    fn ribbons(&self, n: usize, per: usize) -> (wgpu::Buffer, [(u32, u32); 2]) {
-        let mut ix: Vec<u32> = Vec::with_capacity(n * per * 9);
+    // (the same for everybody: it is made once for each number of points)
+    fn ribbons(&self, per: usize) -> (wgpu::Buffer, [(u32, u32); 2]) {
+        if let Some(r) = self.ribbon_cache.borrow().get(&per) {
+            return r.clone();
+        }
+        let mut ix: Vec<u32> = vec![];
         let cuts = [1, 2].map(|step| {
             let from = ix.len() as u32;
-            for k in 0..n {
+            for k in 0..BUNDLE as usize {
                 for a in (0..per - 1).step_by(step) {
                     let (a, b) = (((k * per + a) * 2) as u32, ((k * per + a + step) * 2) as u32);
                     ix.extend([a, a + 1, b, b, a + 1, b + 1]);
@@ -708,7 +722,9 @@ struct VO {
             }
             (from, ((per - 1) / step * 6) as u32)
         });
-        (self.gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("strands"), contents: bytemuck::cast_slice(&ix), usage: wgpu::BufferUsages::INDEX }), cuts)
+        let r = (self.gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("strands"), contents: bytemuck::cast_slice(&ix), usage: wgpu::BufferUsages::INDEX }), cuts);
+        self.ribbon_cache.borrow_mut().insert(per, r.clone());
+        r
     }
     fn bind(&self, l: &wgpu::BindGroupLayout, b: &[&wgpu::Buffer]) -> wgpu::BindGroup {
         self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("strands"), layout: l, entries: &b.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect::<Vec<_>>() })
@@ -721,14 +737,17 @@ struct VO {
         self.hairs_with_vb(d, fit, at, &cg.fit_vb)
     }
     fn hairs_with_vb(&self, d: &Data, fit: usize, at: &[Vec3], fit_vb: &wgpu::Buffer) -> Hairs {
-        let s = crate::strands::grow(d, fit, at, &png(&format!("{}{}", DIR, d.fits[fit].tex)));
+        self.hairs_from(d, fit, crate::strands::grow(d, fit, at, &png(&format!("{}{}", DIR, d.fits[fit].tex))), fit_vb)
+    }
+    // the same, once they have been grown (on another thread)
+    pub fn hairs_from(&self, d: &Data, fit: usize, s: crate::strands::Strands, fit_vb: &wgpu::Buffer) -> Hairs {
         let dv = &self.gpu.device;
         let buf = |b: &[u8], u: wgpu::BufferUsages| dv.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("strands"), contents: b, usage: u });
         let n = s.p.len() / s.per;
         let points = buf(bytemuck::cast_slice(&s.p), wgpu::BufferUsages::STORAGE);
         let out = dv.create_buffer(&wgpu::BufferDescriptor { label: Some("strands placed"), size: s.p.len().max(1) as u64 * 32, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
         let info = buf(bytemuck::cast_slice(&[s.per as u32, s.kind, s.width.to_bits(), d.fits[fit].v0 as u32, s.p.len() as u32, 0, 0, 0]), wgpu::BufferUsages::UNIFORM);
-        let (ib, cuts) = self.ribbons(n, s.per);
+        let (ib, cuts) = self.ribbons(s.per);
         Hairs { fit, place: self.bind(&self.lie.get_bind_group_layout(0), &[&points, fit_vb, &self.fit_ib, &out, &info]), show: self.bind(&self.strand_layout, &[&out, &info]), cuts, n: std::cell::Cell::new(n as u32), per: s.per as u32, guides: 0, hang: None, ib, groom: None, last_finish: std::cell::Cell::new(None) }
     }
     // a head of hair
@@ -739,7 +758,9 @@ struct VO {
         self.style_with_air(d, style, &cg.air)
     }
     fn style_with_air(&self, d: &Data, style: &groom::Style, air: &wgpu::Buffer) -> Hairs {
-        let g = Groom::new(d, *style);
+        self.style_from(Groom::new(d, *style), air)
+    }
+    pub fn style_from(&self, g: Groom, air: &wgpu::Buffer) -> Hairs {
         let dv = &self.gpu.device;
         let (per, n) = (g.size.1, g.room());
         let (st, to) = (wgpu::BufferUsages::STORAGE, wgpu::BufferUsages::COPY_DST);
@@ -748,20 +769,23 @@ struct VO {
         let buf = |l: &str, size: u64, u: wgpu::BufferUsages| dv.create_buffer(&wgpu::BufferDescriptor { label: Some(l), size, usage: u, mapped_at_creation: false });
         let (kids, rest, out, guide) = (buf("strands", n as u64 * 64, st | to), buf("guide hairs at rest", (gp + info.guides as u64) * 16, st | to), buf("strands placed", (n * per) as u64 * 32, st), buf("guide hairs", gp * 80, st | wgpu::BufferUsages::COPY_SRC));
         let ub = dv.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("style"), contents: bytemuck::bytes_of(&info), usage: wgpu::BufferUsages::UNIFORM | to });
-        let (ib, cuts) = self.ribbons(n, per);
+        let (ib, cuts) = self.ribbons(per);
         Hairs { fit: usize::MAX, place: self.bind(&self.move_layout, &[&kids, &rest, &out, &ub, &guide, air]), show: self.bind(&self.strand_layout, &[&out, &ub]), cuts, n: std::cell::Cell::new(n as u32), per: per as u32, guides: info.guides, hang: Some(guide), ib, groom: Some((std::cell::RefCell::new(g), rest, kids, ub)), last_finish: std::cell::Cell::new(None) }
     }
     pub fn picture(&self, name: &str) -> Tex {
         if let Some(cached) = self.tex_cache.borrow().get(name) {
             return cached.clone();
         }
+        ahead().lock().unwrap().seen.insert(name.to_string());
+        #[cfg(test)]
+        let _t = Late(name.to_string(), std::time::Instant::now());
         let d = &self.gpu.device;
         if name.ends_with(".bc7") {
             // a base skin: its colours, and the slope of its surface, which every colour of the same person shares
             let who = name.trim_end_matches(".bc7").rsplit('_').next().unwrap();
             return self.keep(name, &self.pressed(name, wgpu::TextureFormat::Bc7RgbaUnormSrgb), Some(&self.pressed(&format!("skinrelief_{}.bc5", who), wgpu::TextureFormat::Bc5RgUnorm)));
         }
-        let (mut px, mut w, mut h) = png(&format!("{}{}", DIR, name));
+        let (mut px, mut w, mut h) = ahead().lock().unwrap().pngs.remove(name).unwrap_or_else(|| png(&format!("{}{}", DIR, name)));
         let levels = 32 - w.max(h).leading_zeros();
         let t = d.create_texture(&wgpu::TextureDescriptor {
             label: Some(name),
@@ -824,7 +848,7 @@ struct VO {
         if let Some(v) = self.pressed.borrow().get(name) {
             return v.clone();
         }
-        let f = std::fs::read(format!("{}{}", DIR, name)).unwrap_or_else(|e| panic!("{}{}: {}", DIR, name, e));
+        let f = ahead().lock().unwrap().files.remove(name).unwrap_or_else(|| std::fs::read(format!("{}{}", DIR, name)).unwrap_or_else(|e| panic!("{}{}: {}", DIR, name, e)));
         let n = |i: usize| u32::from_le_bytes(f[i..i + 4].try_into().unwrap());
         assert!(&f[..4] == b"SK4K", "{} is not a packed skin", name);
         let (levels, side) = (n(4), n(8));
@@ -1050,8 +1074,7 @@ struct VO {
             p.set_pipeline(&self.pipes[8]);
             for h in s.hairs.iter().filter(|h| h.guides > 0 && !doll) {
                 p.set_bind_group(3, &h.show, &[]);
-                p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-                p.draw_indexed(h.range(1, drawn(h).min(24000)), 0, 0..1); // its shade is soft: fewer, thicker strands do
+                h.draw(&mut p, 1, drawn(h).min(24000)); // its shade is soft: fewer, thicker strands do
             }
         }
         {
@@ -1076,8 +1099,7 @@ struct VO {
                     p.set_pipeline(&self.pipes[7]);
                     for h in s.hairs.iter().filter(|_| !doll) {
                         p.set_bind_group(3, &h.show, &[]);
-                        p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-                        p.draw_indexed(h.range(if h.guides > 0 { cut } else { 0 }, drawn(h)), 0, 0..1);
+                        h.draw(&mut p, if h.guides > 0 { cut } else { 0 }, drawn(h));
                     }
                     p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);
                 }
@@ -1487,8 +1509,7 @@ struct VO {
         p.set_pipeline(&self.pipes[8]);
         for h in s.hairs.iter().filter(|h| h.guides > 0 && !prep.doll) {
             p.set_bind_group(3, &h.show, &[]);
-            p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(h.range(1, drawn(h).min(18000)), 0, 0..1);
+            h.draw(&mut p, 1, drawn(h).min(18000));
         }
     }
 
@@ -1551,8 +1572,7 @@ struct VO {
             p.set_pipeline(&self.pipes[8]);
             for h in s.hairs.iter().filter(|h| h.guides > 0 && !prep.doll) {
                 p.set_bind_group(3, &h.show, &[]);
-                p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-                p.draw_indexed(h.range(1, drawn(h).min(24000)), 0, 0..1);
+                h.draw(&mut p, 1, drawn(h).min(24000));
             }
         }
         {
@@ -1585,8 +1605,7 @@ struct VO {
                     p.set_pipeline(&self.pipes[7]);
                     for h in s.hairs.iter().filter(|_| !prep.doll) {
                         p.set_bind_group(3, &h.show, &[]);
-                        p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-                        p.draw_indexed(h.range(if h.guides > 0 { prep.cut } else { 0 }, drawn(h)), 0, 0..1);
+                        h.draw(&mut p, if h.guides > 0 { prep.cut } else { 0 }, drawn(h));
                     }
                     p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);
                 }
@@ -1962,8 +1981,7 @@ struct VO {
         p.set_pipeline(&self.pipes[8]);
         for h in s.hairs.iter().filter(|h| h.guides > 0 && !prep.doll) {
             p.set_bind_group(3, &h.show, &[]);
-            p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(h.range(1, drawn(h).min(12000)), 0, 0..1);
+            h.draw(&mut p, 1, drawn(h).min(12000));
         }
     }
 
@@ -2059,8 +2077,7 @@ struct VO {
             p.set_pipeline(&self.pipes[8]);
             for h in sc.hairs.iter().filter(|h| h.guides > 0 && !pr.doll) {
                 p.set_bind_group(3, &h.show, &[]);
-                p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-                p.draw_indexed(h.range(1, drawn(h).min(max_hair)), 0, 0..1);
+                h.draw(&mut p, 1, drawn(h).min(max_hair));
             }
         };
 
@@ -2115,8 +2132,7 @@ struct VO {
                         p.set_pipeline(&self.pipes[7]);
                         for h in sc.hairs.iter().filter(|_| !pr.doll) {
                             p.set_bind_group(3, &h.show, &[]);
-                            p.set_index_buffer(h.ib.slice(..), wgpu::IndexFormat::Uint32);
-                            p.draw_indexed(h.range(if h.guides > 0 { pr.cut } else { 0 }, drawn(h)), 0, 0..1);
+                            h.draw(p, if h.guides > 0 { pr.cut } else { 0 }, drawn(h));
                         }
                         p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);
                     }
@@ -2250,4 +2266,48 @@ fn look_at(eye: Vec3, at: Vec3) -> Mat4 {
 fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     let k = 1.0 / (fov * 0.5).tan();
     Mat4::from_cols(Vec4::X * k / aspect, Vec4::Y * k, Vec4::new(0.0, 0.0, far / (near - far), -1.0), Vec4::new(0.0, 0.0, near * far / (near - far), 0.0))
+}
+
+static LEVELS: std::sync::OnceLock<std::sync::Arc<[human::Level; 2]>> = std::sync::OnceLock::new();
+// a colour for every point of the cage, as the fine skin needs it
+pub fn finer(c: &[[f32; 4]]) -> Option<Vec<[f32; 4]>> {
+    let l = LEVELS.get()?;
+    Some(l[1].apply(&l[0].apply(c)))
+}
+// Pictures another thread has read for the one that draws, each of them once: the disk and the unpacking would hold up the picture
+#[derive(Default)]
+struct Ahead {
+    files: std::collections::HashMap<String, Vec<u8>>,
+    pngs: std::collections::HashMap<String, (Vec<u8>, u32, u32)>,
+    seen: std::collections::HashSet<String>,
+}
+fn ahead() -> &'static std::sync::Mutex<Ahead> {
+    static ALL: std::sync::OnceLock<std::sync::Mutex<Ahead>> = std::sync::OnceLock::new();
+    ALL.get_or_init(Default::default)
+}
+pub fn read_ahead(name: &str) {
+    let mut l = vec![name.to_string()];
+    if let Some(who) = name.strip_suffix(".bc7").and_then(|n| n.rsplit('_').next()) {
+        l.push(format!("skinrelief_{who}.bc5"));
+    }
+    for n in l {
+        if !ahead().lock().unwrap().seen.insert(n.clone()) {
+            continue;
+        }
+        let path = format!("{DIR}{n}");
+        if n.ends_with(".png") {
+            let p = png(&path);
+            ahead().lock().unwrap().pngs.insert(n, p);
+        } else if let Ok(f) = std::fs::read(path) {
+            ahead().lock().unwrap().files.insert(n, f);
+        }
+    }
+}
+#[cfg(test)]
+struct Late(String, std::time::Instant);
+#[cfg(test)]
+impl Drop for Late {
+    fn drop(&mut self) {
+        println!("PICTURE {} {:.0} ms", self.0, self.1.elapsed().as_secs_f32() * 1000.0);
+    }
 }

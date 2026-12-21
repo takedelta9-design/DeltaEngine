@@ -166,7 +166,7 @@ fn fs_flora_pre(in: FV) -> @location(0) vec4<f32> {
     let a = fl_leaf(in.uv, u32(in.env.x + 0.5), in.year, in.env.y, dpdx(in.uv) * s, dpdy(in.uv) * s).c.a;
     let k = smoothstep(4.0, 30.0, length(in.wp));
     let cover = smoothstep(mix(0.30, 0.14, k), mix(0.62, 0.40, k), a);
-    let fade = fade_alpha(in.pos.xy, in.misc.x);
+    let fade = fade_alpha(in.pos.xy, in.misc.x * cut_k(in.wp));
     if (fade <= 0.0 || cover <= 0.0) { discard; }
     return vec4<f32>(0.0, 0.0, 0.0, cover * fade);
 }

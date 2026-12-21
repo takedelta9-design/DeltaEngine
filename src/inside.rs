@@ -1,0 +1,246 @@
+// The houses somebody is near to: their plans (houses.rs), made when the first person comes, what is solid in them, and their doors.
+//   - towns.rs asks here for floors, walls and furniture, so everybody who walks, climbs or looks finds them
+//   - every door has an angle of its own. Hands move the one the player is at (stage.rs, act.rs); all of them are pushed by whoever walks into them,
+//     and fall shut again when nobody is there, if they were shut before
+use crate::houses::{self, Plan};
+use crate::towns::{self, Solid};
+use crate::world;
+use glam::{DVec2, Quat, Vec2, Vec3};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
+
+pub struct Made {
+    pub plan: Plan,
+    solid: Vec<(Vec3, Vec3)>, // walls, floors, steps, furniture
+    lo: Vec3,
+    hi: Vec3,
+}
+impl Made {
+    fn new(plan: Plan) -> Made {
+        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
+        let (lo, hi) = solid.iter().fold((Vec3::MAX, Vec3::MIN), |a, b| (a.0.min(b.0), a.1.max(b.1)));
+        Made { plan, solid, lo, hi }
+    }
+    // Places as the house counts them, heights over its floor. The highest floor there that is not above `most`
+    pub fn top(&self, p: Vec2, most: f32) -> Option<f32> {
+        if p.x < self.lo.x || p.x > self.hi.x || p.y < self.lo.z || p.y > self.hi.z {
+            return None;
+        }
+        self.solid.iter().filter(|b| b.1.y <= most && p.x >= b.0.x && p.x <= b.1.x && p.y >= b.0.z && p.y <= b.1.z).map(|b| b.1.y).max_by(f32::total_cmp)
+    }
+    pub fn out(&self, p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
+        if p.x < self.lo.x - r || p.x > self.hi.x + r || p.y < self.lo.z - r || p.y > self.hi.z + r {
+            return Vec2::ZERO;
+        }
+        let mut q = p;
+        for (lo, hi) in self.solid.iter().filter(|b| b.1.y > y + step && b.0.y < y + tall) {
+            let (a, b) = (Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z));
+            let d = q - q.clamp(a, b);
+            let l = d.length();
+            if l >= r {
+                continue;
+            }
+            if l > 1e-5 {
+                q += d * (r / l - 1.0);
+            } else {
+                let s = [(q.x - a.x, Vec2::new(a.x - r, q.y)), (b.x - q.x, Vec2::new(b.x + r, q.y)), (q.y - a.y, Vec2::new(q.x, a.y - r)), (b.y - q.y, Vec2::new(q.x, b.y + r))];
+                q = s.iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
+            }
+        }
+        q - p
+    }
+    pub fn hit(&self, o: Vec3, d: Vec3, far: f32) -> Option<f32> {
+        let i = d.recip();
+        let through = |lo: Vec3, hi: Vec3, far: f32| {
+            let (x, y) = ((lo - o) * i, (hi - o) * i);
+            let (a, e) = (x.min(y).max_element(), x.max(y).min_element());
+            (a < e && a < far && e > 0.0).then_some(a)
+        };
+        through(self.lo, self.hi, far)?;
+        let mut best = None;
+        for (lo, hi) in &self.solid {
+            if let Some(t) = through(*lo, *hi, best.unwrap_or(far)).filter(|t| *t > 0.0) {
+                best = Some(t);
+            }
+        }
+        best
+    }
+}
+type Plans = Vec<OnceLock<Box<Made>>>;
+fn plans() -> Option<&'static Plans> {
+    static ALL: OnceLock<Plans> = OnceLock::new();
+    let t = towns::get()?;
+    Some(ALL.get_or_init(|| t.solids.iter().map(|_| OnceLock::new()).collect()))
+}
+static NEWS: AtomicU32 = AtomicU32::new(0);
+// grows whenever a house gets its rooms: then the walls of the physics are out of date
+pub fn news() -> u32 {
+    NEWS.load(Relaxed)
+}
+// the plan of a house, if it was needed before
+pub fn plan_of(k: u32) -> Option<&'static Made> {
+    plans()?.get(k as usize)?.get().map(|b| &**b)
+}
+pub fn make(k: u32) -> Option<&'static Made> {
+    let s = &towns::get()?.solids[k as usize];
+    let i = s.inner?;
+    let c = &plans()?[k as usize];
+    if c.get().is_none() {
+        let floor = s.floor();
+        let ground = |x: f32, z: f32| { let p = s.at + s.turn(Vec2::new(x, z)).as_dvec2(); world::land_abs(p.x, p.y).0 - floor };
+        let _ = c.set(Box::new(Made::new(houses::plan(&i, &ground))));
+        NEWS.fetch_add(1, Relaxed);
+    }
+    c.get().map(|b| &**b)
+}
+// how far a place is from the walls of a house, 0 in it
+pub fn gap(s: &Solid, p: DVec2) -> f32 {
+    let q = s.mine(p).abs() - s.half;
+    q.max(Vec2::ZERO).length()
+}
+// the houses closer than r, the nearest first. Bridges are none
+pub fn near(p: DVec2, r: f32) -> Vec<(f32, u32)> {
+    let mut l: Vec<(f32, u32)> = towns::near(p, r).iter().filter(|s| s.inner.is_some()).map(|s| (gap(s, p), s.k)).filter(|s| s.0 < r).collect();
+    l.sort_by(|a, b| a.0.total_cmp(&b.0));
+    l
+}
+// where somebody is whose feet are there (as the simulation counts): which house, which storey, which of its rooms
+pub fn at(p: Vec2, y: f32) -> Option<(u32, usize, Option<usize>)> {
+    let a = world::to_abs2(p);
+    towns::get()?.at(a).find_map(|s| {
+        let (m, i, q) = (plan_of(s.k)?, s.inner?, s.mine(a));
+        let h = y - s.floor();
+        (q.x.abs() < s.half.x - 0.05 && q.y.abs() < s.half.y - 0.05 && h > -0.4 && y < s.eave).then(|| {
+            let st = m.plan.storey(h, i.high).min(i.storeys as usize - 1);
+            (s.k, st, m.plan.room_at(q, st))
+        })
+    })
+}
+// for the physics: the walls of the houses with rooms near a place, as boxes: middle, half its size, turned
+pub fn boxes(p: Vec2, r: f32) -> Vec<(Vec3, Vec3, Quat)> {
+    let a = world::to_abs2(p);
+    let mut o = vec![];
+    for (_, k) in near(a, r) {
+        let (Some(m), Some(t)) = (plan_of(k), towns::get()) else { continue };
+        let s = &t.solids[k as usize];
+        let (q, rot) = (s.mine(a), Quat::from_rotation_y(-s.along.y.atan2(s.along.x)));
+        for (lo, hi) in &m.solid {
+            let d = q - q.clamp(Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z));
+            if d.length_squared() < r * r {
+                let (c, h) = ((*lo + *hi) * 0.5, (*hi - *lo) * 0.5);
+                let w = s.place(Vec2::new(c.x, c.z));
+                o.push((Vec3::new(w.x, c.y + s.floor(), w.y), h, rot));
+            }
+        }
+    }
+    o
+}
+
+// ---------------------------------------------------------------- doors
+pub type Key = (u32, u16); // which house, which of its gates
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Leaf {
+    pub angle: f32, // open, towards `away` or the other way
+    pub speed: f32,
+    pub lever: f32,
+    pub held: bool,
+    rest: f32, // seconds nobody touched it
+}
+impl Leaf {
+    pub fn touch(&mut self, held: bool) {
+        self.held = held;
+        if held {
+            self.rest = 0.0;
+        }
+    }
+}
+static LEAVES: OnceLock<Mutex<HashMap<Key, Leaf>>> = OnceLock::new();
+fn leaves() -> std::sync::MutexGuard<'static, HashMap<Key, Leaf>> {
+    LEAVES.get_or_init(Default::default).lock().unwrap()
+}
+pub fn leaf(k: Key) -> Leaf {
+    let begin = || Leaf { angle: plan_of(k.0).and_then(|m| m.plan.gates.get(k.1 as usize)).map_or(0.0, |g| g.ajar), ..Default::default() };
+    leaves().get(&k).copied().unwrap_or_else(begin)
+}
+pub fn set_leaf(k: Key, l: Leaf) {
+    leaves().insert(k, l);
+}
+// where a gate is as the simulation counts: its hinge, along, away, the height of its floor
+pub fn gate(k: Key) -> Option<(Vec2, Vec2, Vec2, f32)> {
+    let (m, s) = (plan_of(k.0)?, &towns::get()?.solids[k.0 as usize]);
+    let g = m.plan.gates.get(k.1 as usize)?;
+    Some((s.place(g.hinge), s.turn(g.along), s.turn(g.away), s.floor() + g.storey as f32 * s.inner?.high))
+}
+// the door somebody is at: the nearest one on their storey
+pub fn door_at(p: Vec2, y: f32) -> Option<Key> {
+    let a = world::to_abs2(p);
+    let mut best = (2.6f32, None);
+    for (_, k) in near(a, 2.6) {
+        let (Some(m), Some(t)) = (plan_of(k), towns::get()) else { continue };
+        let s = &t.solids[k as usize];
+        let (q, h) = (s.mine(a), y - s.floor());
+        for (n, g) in m.plan.gates.iter().enumerate() {
+            let d = g.mid().distance(q);
+            if d < best.0 && (h - g.storey as f32 * s.inner.unwrap().high).abs() < 0.7 {
+                best = (d, Some((k, n as u16)));
+            }
+        }
+    }
+    best.1
+}
+const FAT: f32 = 0.27; // half as wide as somebody who pushes a leaf
+// all doors near the people for one picture. who: their feet
+pub fn swing(dt: f32, who: &[Vec3]) {
+    let Some(t) = towns::get() else { return };
+    let mut all: Vec<Key> = leaves().iter().filter(|l| !l.1.held && (l.1.angle != 0.0 || l.1.speed != 0.0)).map(|l| *l.0).collect();
+    for p in who {
+        let a = world::to_abs2(Vec2::new(p.x, p.z));
+        for (_, k) in near(a, 1.5) {
+            let Some(m) = plan_of(k) else { continue };
+            let q = t.solids[k as usize].mine(a);
+            all.extend(m.plan.gates.iter().enumerate().filter(|g| g.1.mid().distance(q) < 1.8).map(|g| (k, g.0 as u16)));
+        }
+    }
+    all.sort();
+    all.dedup();
+    for k in all {
+        let (Some((hinge, along, away, y)), Some(m)) = (gate(k), plan_of(k.0)) else { continue };
+        let ajar = m.plan.gates[k.1 as usize].ajar;
+        let mut l = leaf(k);
+        if l.held {
+            continue;
+        }
+        let was = l;
+        l.rest += dt;
+        l.lever *= (-dt * 16.0).exp();
+        let close = who.iter().any(|p| (p.y - y).abs() < 1.2 && Vec2::new(p.x, p.z).distance_squared(hinge) < 1.7);
+        // left alone, it falls shut again
+        let want = if ajar == 0.0 && l.rest > 2.5 && !close && l.angle != 0.0 { (-0.9 * (l.angle * 2.0).clamp(-1.0, 1.0) - l.speed) * 2.0 } else { -2.2 * l.speed };
+        l.speed += want * dt;
+        l.angle += l.speed * dt;
+        if l.angle * was.angle < 0.0 || l.angle.abs() < 0.004 && l.speed.abs() < 0.05 {
+            (l.angle, l.speed) = (0.0, 0.0);
+        }
+        // whoever walks into it pushes it ahead of them
+        for p in who.iter().filter(|p| (p.y - y).abs() < 1.2) {
+            for _ in 0..4 {
+                let (s, c) = l.angle.sin_cos();
+                let (way, face) = (along * c + away * s, along * s - away * c);
+                let d = Vec2::new(p.x, p.z) - hinge;
+                let (x, z) = (d.dot(way), d.dot(face));
+                if x < 0.05 || x > crate::creator::stage::LEAF.0 + 0.1 || z.abs() > FAT {
+                    break;
+                }
+                l.angle = (l.angle + ((FAT - z.abs()) / x.max(0.3)).min(8.0 * dt) * z.signum()).clamp(-1.75, 1.75);
+                l.rest = 0.0;
+            }
+        }
+        if l.angle.abs() >= 1.75 {
+            (l.angle, l.speed) = (l.angle.clamp(-1.75, 1.75), 0.0);
+        }
+        if l.angle != was.angle || l.speed != was.speed || l.lever.abs() > 0.001 {
+            set_leaf(k, l);
+        }
+    }
+}

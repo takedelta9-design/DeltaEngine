@@ -26,7 +26,8 @@ Assets that must exist: `../treegen/out/world4` (`treegen bake-world2 out/world4
 the CC0 scans once, `python tools/bake_materials.py` packs them; the list of scans and authors is `assets/materials.json`).
 
 ## Controls
-On foot: WASD, Shift run, X walk or jog, Space jump / leap over / climb, H hop, C crouch. **E** take, drag, hold on, let go; **G** put down; **F** into the other
+Seen from above (`above.rs`): she faces, reaches and aims where the pointer or the right stick points, the wheel zooms. Debug has the view over the shoulder.
+On foot: WASD, Shift run, X walk or jog, Space jump / leap over / climb, H hop, C crouch. **E** talk, open, take, drag, hold on, let go; **G** put down; **F** into the other
 hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
 B mannequin, R reset, F3 what is being played. Controller: A jump, B crouch, X use (held: put down), Y other hand, LT stance, RT shove, LB strafe, L3 run, cross left inventory, Back the map,
 cross down look through the bag, Menu the pause. P and O: people.
@@ -549,7 +550,33 @@ It does not show what a picture looks like.
   and the next wall are. `cell_tree`, `flgen`, `pgen`, `ggen` leave them free, `sbake` puts trodden earth there. The ground's own programs do not call it, so they need not be compiled anew.
 - **Solid**: `top`, `out`, `hit` are asked by stage.rs for feet, bodies and the camera; `near` gives the walls to the physics (`set_walls`). All of them look only at the square of 32 m one is in.
 - Checks: `towns_stand` (WORLD=, no card) holds walls, card and list against each other and looks for bridges under water; `OUT=<folder> homes_by_hand` draws four pictures on the processor.
-- Missing: rooms, opening doors, fields, graves, light in the windows, coarser houses far away.
+- Missing: fields, graves, light in the windows. A house far away is a painted box, nothing cheaper exists yet.
+
+### Houses inside (2026-12-21, 0.9.0; `houses.rs`, `inside.rs`, `rooms.rs`, `rooms.wgsl`)
+- `houses.rs` turns the size, the trade and the number of a house into a plan: rooms, doors, stairs, windows, furniture. Nothing is stored; it takes under a millisecond. Windows and the front door are where `homes.wgsl` paints them.
+- `inside.rs` keeps the plans of those near somebody, says what is solid in them, and moves the doors. `rooms.rs` draws the nearest 64 out of their parts; the others stay the painted box. Both use the same paint.
+- From above, the house she is in is opened (`cut2` in rooms.wgsl): the roof and the storeys over her go, walls she stands behind sink to table height. The eye and the shadows are told by the same numbers.
+- `things.rs`: the models of `library/things` (`tools/things.py` packs them), 42 pieces of furniture and 95 things, all drawn by `rooms.wgsl`. `goods.rs` has weight, size and hands for those that can be carried.
+- `stores.rs`: what is in a cupboard, by room and trade, from the number of the house. A container is a thing of the stage that nobody takes away (`Place::Stands`). A house where something was touched goes into the saved game whole.
+- Checks: `houses_can_be_walked`, `houses_can_be_entered`, `ways_can_be_walked`, `houses_hold_things` (WORLD=).
+
+### The townspeople (2026-12-21, 0.9.0; `folk.rs`, `paths.rs`, `settle.rs`, `ui_talk.rs`, `worldsim/src/people/folk.rs`)
+- **The plan comes first**: from their work, age and home everybody has a day (`Town::plan`), so where somebody is follows from the hour alone (`Dweller::now`). Only those within 78 m get a body, at most 34, and only adults.
+- A thread (`Errands`) chooses the seat or bed, finds the way (`paths.rs`: a grid of 10 cm in the rooms, streets outside) and makes the body with its hair, clothes and pictures. The main thread only takes over what is ready.
+- `settle.rs` sits them down and lays them down: the bones end exactly on the seat. Seated people are not in the physics.
+- **Physics** only for those the player could run into: three of them within 4 m, more if somebody falls. The rest walk by their feet alone. The legs, skins and hair of all are worked out on all threads (`worldsim::each`).
+- **Friends and feuds** are not kept: `Book::bond` works them out from the two of them, the same from both sides. What somebody says is written in `worldsim/src/people/folk.rs`, the panel is `ui_talk.rs`. The save keeps the hour
+  and what those the player met think of them.
+- A day has 24 hours of 150 s (`HOUR`), the sun goes with it. Debug: people off, sun off, the hour.
+- Checks: `town_day`, `town_lives` (PLACE, HOUR, SECS, SAY), `people_sit_and_lie`, `talk_panel`; in worldsim `people_talk`. About 5 ms a frame with 30 people about, on 16 threads.
+
+### Animals (2026-12-21, 0.9.0; `worldsim/src/beasts.rs`, `beasts/*.rs`, `fauna.rs`, `beastfar.wgsl`; the rules and results: `docs/ANIMALS.md`)
+- The last part of making a world: 300 years in steps of half an hour, about 150,000 animals one by one. `beasts::make` writes `animals.bin`. In `worldsim/`, `cargo run --release animals <folder>` does it for a world of before.
+  It uses the numbers of people.bin: make the animals again whenever the people are made again.
+- `fauna.rs` puts those of the patches within 1.4 km into the game with their number, kind, herd, age and sex. They stand near the houses if they are farm animals. A world without the file has animals by climate (`MANNERS`).
+- `think` and `one` are what they do: graze, go with the herd, flee, stalk, chase, feed. Each has its own `fit`; hunters choose who runs badly, cats creep close and give up soon, wolves run longer. `beasts_live` (WORLD=) counts how hunts end.
+- Those who die while somebody plays are kept by number in the save (`gone`).
+- The models are read and given to the card on a thread of their own.
 
 ### The map of the people (2026-12-20; `atlas.rs`, `atlas.wgsl`; the land: `worldsim/src/people/map.rs`)
 - M opens it. The first time a thread reads people.bin and `map.bin` (the land without people, 4096 x 4096 in BC1, and the light on it); a world without them, or with older ones, gets them then (`people::run`).
@@ -558,6 +585,20 @@ It does not show what a picture looks like.
 - Close up the water's edge comes from the heights of the world (`edge`), not from the picture. Homes and businesses show from 18 m a pixel on.
 - The words are set once per page (`set`, `flow`); clickable is what has a `To` or a day. "Go there" sets `visit`; main.rs puts the player on a street there (`towns::arrive`).
 - `OUT=<folder> WORLD=<folder> cargo test --release atlas_by_hand` draws fourteen views on Windows' own renderer (the processor, never the card). Look at them after changing anything here.
+
+## Pictures on the card (2026-12-21, 0.9.0; `tex.rs`, `fsr.rs`)
+- `tex::blocks` puts block-compressed arrays on the card; `tex::bc7` (mode 6, about 18 ms for 2048 x 2048) and `tex::bc4` make them on the CPU.
+  Birds, animals (`Kind::make` in birds.rs), plants (flora.rs) and the AO atlas of the trees are always compressed (colour off by about 1 of 255,
+  normals by 1 to 4). The tree albedo and normal/depth atlases only with Textures = Half: thin branches smear visibly in BC7.
+- Textures = Half (`tex::HALF`, from `settings.half` or env `TEXTURES=half`) leaves out the first level of the ground materials, props and rooms,
+  and `SHEET` in common.wgsl becomes 1024 (`shader()` replaces it). About 1.3 GB less.
+- `MemoryHints::Manual` with blocks of 32 to 64 MB: wgpu's default blocks left a lot held and unused.
+- When FSR opens the card it also asks for `VK_AMD_memory_overallocation_behavior` (ALLOWED): with another program on the card (a music model held
+  3.7 GB) the driver moves things to system memory instead of failing. With the built-in upscaler the card is opened the usual way, without it.
+- Measured with the film copy (1080p, rays, from above, 17 m): whole game 6.28 GB used at Full, 4.43 GB at Half. Biggest: land cache 578 MB,
+  ground materials 546 (Full), albedo atlas 444 (Full), tree for rays 246 to 299, prop views 175, relief cache 171, flora views 153.
+- Frame on the card in the largest town at noon, from above, 17 people: 44 ms. Grass cells + cull 9.2, close range shadows 7.2, rebuild over
+  time (FSR 4) 7.1, player and people 5.9, ground 4.3, caches + sea 3.2. At night (4 people outside): 35 ms. Not worked on yet.
 
 ## Compiled shaders (`pipes.rs`)
 

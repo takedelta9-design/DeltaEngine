@@ -91,6 +91,8 @@ pub struct Hands {
     pub struck: Option<f32>,       // the shove arrives in this very moment: how hard (N), for whoever stands there
     pub chore: Option<Chore>,
     pub mine: bool, // a player's: looks out for things to use
+    pub at: Option<usize>,    // and that is the one they stand at
+    pub looks: Option<usize>, // they have just opened this piece of furniture: the inventory should come up
     frame: u32,
 }
 
@@ -420,6 +422,10 @@ pub fn hint(s: &Scene) -> Option<(&'static str, String, bool)> {
         }
     };
     match s.act.near? {
+        Thing::Item(i) if s.stage.items[i].place == Place::Stands => {
+            let n = goods::inside(&s.stage.items, i).count();
+            Some(("Look into", format!("{}{}", s.stage.items[i].kind.name.to_lowercase(), if s.stage.items[i].seen && n == 0 { " (empty)" } else { "" }), true))
+        }
         Thing::Item(i) => Some(thing(&s.stage.items[i], goods::weight(&s.stage.items, i))),
         Thing::Grown(slot) => s.stage.debris.iter().find(|d| d.slot == slot).and_then(|d| s.stage.as_item(d)).map(|i| thing(&i, i.kind.kg)),
         Thing::Door => Some(("Open", "the door".into(), true)),
@@ -439,6 +445,13 @@ impl Act {
     }
     pub(super) fn take(&mut self, s: &mut Scene, t: Thing, hand: Option<usize>) {
         let i = match t {
+            // furniture is looked into: the inventory shows what is there
+            Thing::Item(i) if s.stage.items[i].place == Place::Stands => {
+                self.log.push(format!("looks into the {}", name(s, i)));
+                s.stage.items[i].seen = true;
+                (self.hands.looks, self.hands.at) = (Some(i), Some(i));
+                return;
+            }
             Thing::Item(i) => i,
             Thing::Grown(slot) => {
                 let Some(it) = s.stage.debris.iter().find(|d| d.slot == slot).and_then(|d| s.stage.as_item(d)) else { return };
@@ -568,10 +581,17 @@ impl Act {
         let t = &s.c.traits;
         let (place, kg) = (items[i].place, goods::weight(items, i));
         let open = self.hands.open();
+        let out_of_reach = |b: usize| items[b].place == Place::Stands && !super::super::stores::open_to(&items[b], super::super::stores::room_of(s.place, self.high), s.place, self.high);
+        if matches!(place, Place::Stands | Place::Gone) {
+            return Err("that stays where it is".into());
+        }
+        if matches!(place, Place::In(b) if out_of_reach(b)) {
+            return Err("too far off".into());
+        }
         match to {
             To::Bag(b) => {
-                if items[b].loose() && v2(items[b].at).distance(s.place) > 2.2 {
-                    return Err("the bag is too far off".into());
+                if out_of_reach(b) || items[b].loose() && v2(items[b].at).distance(s.place) > 2.2 {
+                    return Err(format!("the {} is too far off", items[b].kind.name.to_lowercase()));
                 }
                 goods::fits(items, i, b)?;
             }
@@ -598,7 +618,7 @@ impl Act {
                 match place {
                     Place::Hand | Place::Back => return Ok(Step::Open),
                     Place::In(_) => return Ok(Step::Via(some_of(t, open)?)),
-                    Place::Loose => {}
+                    _ => {}
                 }
             }
             _ => {}
@@ -656,6 +676,7 @@ impl Act {
                 Step::Via(k)
             }
             (_, To::Open) => Step::Open,
+            (Place::Stands | Place::Gone, _) => return Err("that stays where it is".into()),
         })
     }
     fn start_chore(&mut self, s: &mut Scene, i: usize, to: To) -> Result<(), String> {
@@ -704,6 +725,7 @@ impl Act {
         }
         // where it comes out
         let from = match was {
+            Place::In(b) if s.stage.items[b].place == Place::Stands => At::new(super::super::stores::into(&s.stage.items[b], s.place, self.high), s.stage.items[b].rot),
             Place::In(b) => { let b = &s.stage.items[b]; At::new(b.shown.0 + Vec3::Y * 0.1, b.shown.1) }
             _ => At::new(s.stage.items[i].shown.0, s.stage.items[i].shown.1),
         };
@@ -1382,7 +1404,18 @@ impl Act {
             let r = d.length();
             if r > 1.9 || p.y < self.high - 0.7 || p.y > most { f32::MAX } else { r + 0.9 * (1.0 - d.normalize_or_zero().dot(see)) }
         };
-        let mut all: Vec<(f32, Thing)> = s.stage.items.iter().enumerate().filter(|(_, i)| i.loose()).map(|(k, i)| (score(grip_of(i)), Thing::Item(k))).collect();
+        // in a house: what is in the same room, not what lies behind the wall
+        let here = super::super::stores::room_of(s.place, self.high);
+        if self.hands.at.is_some_and(|i| !super::super::stores::open_to(&s.stage.items[i], here, s.place, self.high)) {
+            self.hands.at = None;
+        }
+        let mut all: Vec<(f32, Thing)> = s.stage.items.iter().enumerate().filter(|(_, i)| i.loose() && (i.home.is_none() || i.home == here)).map(|(k, i)| (score(grip_of(i)), Thing::Item(k))).collect();
+        for (k, i) in s.stage.items.iter().enumerate().filter(|(_, i)| i.place == Place::Stands && v2(i.at).distance(me) < 3.0) {
+            if super::super::stores::open_to(i, here, me, self.high) {
+                let p = super::super::stores::front(i, me, self.high + 0.9).1;
+                all.push((score(Vec3::new(p.x, p.y.max(self.high + 0.3), p.z)) + 0.30, Thing::Item(k)));
+            }
+        }
         if s.stage.world_mode {
             // what grew there: only when nothing better is at hand. What nobody could move is left out
             for d in s.stage.debris.iter().filter(|d| v2(d.pos).distance(me) < 1.9 + d.radius) {

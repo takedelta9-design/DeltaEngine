@@ -8,7 +8,7 @@ const DT: f32 = 1.0 / 60.0;
 
 pub(crate) struct Try {
     pub(crate) sc: Scene,
-    _st: studio::Studio,
+    pub(crate) _st: studio::Studio,
     pub(crate) spot: Vec2,
     last: String,
     prev: Option<Vec<Vec3>>,
@@ -749,4 +749,65 @@ fn sticks_pile_up() {
     assert!(broke == 300 && n == of.len() && n == s.items.len() - had && n <= 122 && s.grown.len() == n && s.taken.len() == 300);
     let far = s.items[had..].iter().map(|i| (i.at.z - t.spot.y) / 0.9).fold(f32::MAX, f32::min);
     assert!(far > 200.0, "the oldest ones go first, {far}");
+}
+// somebody walks from the street in through the front door, and stands on the floor inside. N=<so many houses>
+#[test]
+fn houses_can_be_entered() {
+    let mut t = Try::new();
+    crate::towns::load(&|_| ());
+    let Some(w) = crate::towns::get() else { return };
+    let ask = |n: &str, d: usize| std::env::var(n).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let all: Vec<_> = w.solids.iter().filter(|s| s.inner.is_some()).collect();
+    if let Ok(k) = std::env::var("HOUSE") {
+        let s = &w.solids[k.parse::<usize>().unwrap()];
+        for j in 0..8 {
+            println!("RESULT {}", (0..10).map(|i| { let p = s.at + s.turn((Vec2::new(i as f32 / 9.0, j as f32 / 7.0) * 2.0 - 1.0) * s.half).as_dvec2(); format!("{:6.2}", crate::world::land_abs(p.x, p.y).0 - s.floor()) }).collect::<String>());
+        }
+    }
+    // how far the ground is over the floors
+    let mut over: Vec<f32> = all.iter().step_by((all.len() / 600).max(1)).map(|s| {
+        let n = (s.half * 2.0).ceil();
+        let mut most = f32::MIN;
+        for i in 0..=n.x as i32 { for j in 0..=n.y as i32 {
+            let q = Vec2::new(i as f32 / n.x, j as f32 / n.y) * 2.0 * s.half - s.half;
+            let p = s.at + s.turn(q).as_dvec2();
+            most = most.max(crate::world::land_abs(p.x, p.y).0);
+        } }
+        most - s.floor()
+    }).collect();
+    over.sort_by(f32::total_cmp);
+    println!("RESULT ground over the floor: median {:.2} m, one in ten {:.2}, one in fifty {:.2}, most {:.2}", over[over.len() / 2], over[over.len() * 9 / 10], over[over.len() * 49 / 50], over[over.len() - 1]);
+    let (n, mut bad) = (ask("N", 24), 0);
+    for s in all.iter().skip(ask("FROM", 7)).step_by((all.len() / n).max(1)) {
+        let i = s.inner.unwrap();
+        let m = crate::inside::make(s.k).unwrap();
+        let g = m.plan.gates.iter().find(|g| g.outer).unwrap();
+        let mid = g.hinge + g.along * 0.44;
+        let at = |q: Vec2| crate::world::to_local2(s.at) + s.turn(q);
+        let start = at(mid - Vec2::Y * 4.0);
+        let to = s.turn(Vec2::Y);
+        t.spot = start;
+        t.begin("");
+        t.sc.place_world(start, to.x.atan2(to.y));
+        t.go(Vec2::ZERO, None, 1, 0.4);
+        let mut far = f32::MAX;
+        for _ in 0..70 {
+            // straight at the door, and 1.5 m in
+            let q = s.mine(crate::world::to_abs2(t.sc.place));
+            let aim = if q.y < -s.half.y - 0.3 { mid - Vec2::Y * 0.2 } else { mid + Vec2::Y * 1.6 };
+            far = q.y + s.half.y;
+            if far > 1.0 {
+                break;
+            }
+            t.go(s.turn((aim - q).normalize_or_zero()), None, 1, 0.1);
+        }
+        let y = t.sc.act.ground() - s.floor();
+        let ok = far > 0.6 && y.abs() < 0.08;
+        bad += !ok as usize;
+        if !ok {
+            let drop = -(crate::world::terrain_h(at(mid - Vec2::Y * 0.6).x, at(mid - Vec2::Y * 0.6).y) - s.floor());
+            println!("RESULT house {} trade {} ({:.0} x {:.0} m, {} storeys, the door {drop:.2} m over the ground): they got {far:.2} m in, feet {y:.2} over the floor, {}", s.k, i.trade, s.half.x * 2.0, s.half.y * 2.0, i.storeys, t.last);
+        }
+    }
+    println!("RESULT {bad} of {n} houses cannot be entered");
 }

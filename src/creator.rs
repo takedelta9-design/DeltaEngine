@@ -15,12 +15,16 @@ mod workbench;
 pub mod stage;
 #[path = "goods.rs"]
 pub mod goods;
+#[path = "stores.rs"]
+pub mod stores;
 #[path = "act.rs"]
 pub mod act;
 #[path = "moves.rs"]
 pub mod moves;
 #[path = "bags.rs"]
 pub mod bags;
+#[path = "settle.rs"]
+pub mod settle;
 use crate::human::motion::{Bank, Mover, Want, GAITS};
 use crate::human::{self, Data, Person, Recipe, Rest, Rig, Soft, MACROS, MOVES, PARTS, SOFT};
 use crate::studio::{write_png, Hairs, Studio, Tex, View, DIR};
@@ -95,7 +99,46 @@ pub struct Scene {
     pub imp_hair: Vec<Vec<Vec3>>, // lightweight head-local guide strands for crowd impostor baking
     imp_hair_ready: bool,         // lazily populated on first impostor bake
     pub imp_cloth: Vec<([f32; 3], f32)>, // cached per-vertex impostor clothing (rgb, outward_offset_m)
+    pub grown: Option<Grown>, // hair that is ready to be given to the card
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
+    pub settle: Option<settle::Settle>, // sitting or lying on something
+}
+// the colour of the skin under the hair: that of a strand, as human.wgsl has it, in the shade of the others
+fn scalp_tint(c: &Person) -> [f32; 3] {
+    let (k, red, grey) = (c.hair_dark, c.hair_red, c.hair_grey);
+    let tint = [(0.44, 0.10, 0.62), (0.67, 0.55, 0.63), (1.08, 1.15, 0.65)].map(|(m, r, g): (f32, f32, f32)| {
+        let c = (-((k * k * 13.0 + k * 2.6 + 0.22) * m + red * 1.25 * 0.40 * r) * 0.95).exp();
+        (c + (g - c) * grey) * 0.40
+    });
+    // between the hairs it is skin in the shade, not paint: less colour than the hair, or the edge looks like a rash
+    let dull = tint[0] * 0.35 + tint[1] * 0.45 + tint[2] * 0.20;
+    tint.map(|c| c + (dull - c) * 0.45)
+}
+// somebody's hair, grown and waiting for the card (Scene::growth)
+pub struct Grown {
+    groom: Option<groom::Groom>,
+    scalp: Option<Vec<f32>>,
+    fine: Option<Vec<[f32; 4]>>, // the colour that makes on the skin
+    fits: Vec<(usize, crate::strands::Strands)>,
+}
+// What everybody is made from. It can go to another thread: making somebody takes a dozen milliseconds
+#[derive(Clone)]
+pub struct Stock {
+    d: std::sync::Arc<Data>,
+    rig: std::sync::Arc<Rig>,
+    bank: Option<std::sync::Arc<Bank>>,
+    tailor: std::sync::Arc<cloth::Tailor>,
+    hang: Vec<usize>,
+    lists: Lists,
+    ball: Vec<std::ops::Range<u32>>,
+    cornea: Vec<std::ops::Range<u32>>,
+}
+// what is known about somebody who is to be made
+#[derive(Clone, Copy, Debug)]
+pub struct Looks {
+    pub woman: bool,
+    pub age: f32,
+    pub kin: u32, // the same number: the same origin
 }
 pub struct Trace {
     pub doing: &'static str,
@@ -147,7 +190,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().flat_map(|f| (0..4).map(move |k| [f[k].min(f[(k + 1) % 4]), f[k].max(f[(k + 1) % 4])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], hero_ready: true };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], grown: None, hero_ready: true, settle: None };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -232,14 +275,18 @@ impl Scene {
         self.hairs.retain(|h| h.groom.as_ref().is_none_or(|g| Some(g.0.borrow().size) == size));
         if let Some(s) = &want {
             if !self.hairs.iter().any(|h| h.fit == usize::MAX) {
-                let h = match cg {
-                    Some(c) => st.style_for(&self.d, s, c),
-                    None => st.style(&self.d, s),
+                let h = match (cg, self.grown.as_mut().and_then(|g| g.groom.take())) {
+                    (Some(c), Some(g)) => st.style_from(g, &c.air),
+                    (Some(c), None) => st.style_for(&self.d, s, c),
+                    _ => st.style(&self.d, s),
                 };
                 self.hairs.push(h);
             }
         }
-        self.scalp = want.map_or(vec![], |s| groom::scalp(&self.d, &s, &self.rest, &self.c.dabs));
+        self.scalp = match self.grown.as_mut().and_then(|g| g.scalp.take()) {
+            Some(s) => s,
+            None => want.map_or(vec![], |s| groom::scalp(&self.d, &s, &self.rest, &self.c.dabs)),
+        };
         self.planted = roots;
         self.cut = want;
         self.said.1 = u32::MAX;
@@ -255,15 +302,7 @@ impl Scene {
         let key = if parts { 1 + part.map_or(0, |p| p as u32 + 1) } else if soft { 100 + self.made } else { 1 << 30 | hair[0] << 16 | hair[1] << 8 | hair[2] };
         if key != self.said.1 {
             self.said.1 = key;
-            // the colour of a strand, as human.wgsl has it, in the shade of the others
-            let (k, red, grey) = (self.c.hair_dark, self.c.hair_red, self.c.hair_grey);
-            let tint = [(0.44, 0.10, 0.62), (0.67, 0.55, 0.63), (1.08, 1.15, 0.65)].map(|(m, r, g): (f32, f32, f32)| {
-                let c = (-((k * k * 13.0 + k * 2.6 + 0.22) * m + red * 1.25 * 0.40 * r) * 0.95).exp();
-                (c + (g - c) * grey) * 0.40
-            });
-            // between the hairs it is skin in the shade, not paint: less colour than the hair, or the edge looks like a rash
-            let dull = tint[0] * 0.35 + tint[1] * 0.45 + tint[2] * 0.20;
-            let tint = tint.map(|c| c + (dull - c) * 0.45);
+            let tint = scalp_tint(&self.c);
             let col = [[0.75, 0.24, 0.16], [0.14, 0.34, 0.75], [0.78, 0.52, 0.10], [0.50, 0.20, 0.62], [0.12, 0.52, 0.30], [0.10, 0.50, 0.58]];
             let give = if soft && !parts { self.soft.as_ref().map_or_else(|| vec![0.0; self.d.nb], |s| s.give(self.d.nb)) } else { vec![] };
             let c: Vec<[f32; 4]> = (0..self.d.nb).map(|v| {
@@ -279,7 +318,9 @@ impl Scene {
                 }
             }).collect();
             let painted = self.cloth.over(c);
+            let fine = self.grown.as_mut().and_then(|g| g.fine.take());
             match cg {
+                Some(t) if fine.is_some() && !parts && !soft => st.paint_ready(t, &fine.unwrap()),
                 Some(t) => st.paint_extra(t, &painted),
                 None => st.paint(&painted),
             }
@@ -481,9 +522,11 @@ impl Scene {
         self.hairdo_target(st, cg);
         for &(f, _) in &self.worn {
             if matches!(self.d.fits[f].kind.as_str(), "eyebrows" | "eyelashes") && !self.hairs.iter().any(|h| h.fit == f) {
-                let h = match cg {
-                    Some(c) => st.hairs_for(&self.d, f, &self.rest.fit, c),
-                    None => st.hairs(&self.d, f, &self.rest.fit),
+                let done = self.grown.as_mut().and_then(|g| { let i = g.fits.iter().position(|x| x.0 == f)?; Some(g.fits.swap_remove(i).1) });
+                let h = match (cg, done) {
+                    (Some(c), Some(s)) => st.hairs_from(&self.d, f, s, &c.fit_vb),
+                    (Some(c), None) => st.hairs_for(&self.d, f, &self.rest.fit, c),
+                    _ => st.hairs(&self.d, f, &self.rest.fit),
                 };
                 self.hairs.push(h);
             }
@@ -590,9 +633,15 @@ impl Scene {
         (self.seed >> 8) as f32 / 16777216.0
     }
     fn random(&mut self) {
+        self.random_as(None);
+    }
+    fn random_as(&mut self, who: Option<Looks>) {
         let mut r = self.d.recipe();
         r.m[0] = (self.rnd() > 0.5) as i32 as f32;
         r.m[1] = 25.0 + 50.0 * self.rnd() * self.rnd();
+        if let Some(w) = who {
+            (r.m[0], r.m[1]) = (!w.woman as i32 as f32, w.age.clamp(20.0, 80.0));
+        }
         for k in [2, 3, 4, 9] {
             let bell = (self.rnd() + self.rnd() + self.rnd()) / 3.0;
             // heights of real adults: +-7 cm around the middle of their sex
@@ -604,6 +653,7 @@ impl Scene {
         r.m[5] = 0.4 + 0.5 * self.rnd();
         r.m[10] = 0.3 + 0.5 * self.rnd();
         let race = (self.rnd() * 3.0) as usize;
+        let race = who.map_or(race, |w| w.kin as usize % 3);
         for k in 0..3 {
             r.m[6 + k] = if k == race { 1.0 } else { 0.3 * self.rnd() * self.rnd() };
         }
@@ -862,10 +912,30 @@ impl Scene {
     // Spawn a lightweight randomized crowd NPC sharing immutable Data, Rig, Bank, and Tailor with the player.
     // Allocates ZERO per-NPC GPU buffers (no CharGpu, no GPU Hairs, no Soft, no skull_map, no Piece::new) until promoted to a Hero Slot!
     pub fn new_random_npc_crowd(template: &mut Scene, st: &Studio, seed: u32) -> Scene {
+        let mut s = Scene::from_stock(&template.stock(), seed, None);
+        s.finish(st);
+        s
+    }
+    pub fn stock(&mut self) -> Stock {
+        let tailor = self.cloth.tailor_shared(&self.d, &self.c);
+        Stock { d: self.d.clone(), rig: self.rig.clone(), bank: self.bank.clone(), tailor, hang: self.hang.clone(), lists: self.lists.clone(), ball: self.ball.clone(), cornea: self.cornea.clone() }
+    }
+    // the picture their skin needs
+    pub fn skin_file(&self) -> &str {
+        &self.lists.skins[self.c.skin % self.lists.skins.len()]
+    }
+    // what only the thread that draws can do: ONLY the skin texture (instant HashMap hit in Studio::picture)
+    pub fn finish(&mut self, st: &Studio) {
+        let name = self.skin_file().to_string();
+        let pic = st.picture(&name);
+        self.pics.push((name, pic));
+        self.skin = 0;
+    }
+    pub fn from_stock(template: &Stock, seed: u32, who: Option<Looks>) -> Scene {
         let d = std::sync::Arc::clone(&template.d);
         let rig = std::sync::Arc::clone(&template.rig);
         let bank = template.bank.as_ref().map(std::sync::Arc::clone);
-        let shared_tailor = template.cloth.tailor_shared(&template.d, &template.c);
+        let shared_tailor = template.tailor.clone();
         let c = Person {
             base: d.recipe(),
             own: Default::default(),
@@ -949,14 +1019,16 @@ impl Scene {
             imp_hair: vec![],
             imp_hair_ready: false,
             imp_cloth: vec![],
+            grown: None,
             hero_ready: false,
+            settle: None,
         };
         s.cloth.set_tailor(shared_tailor);
         // Mix seed a few times so sequential spawns diverge completely
         for _ in 0..5 {
             let _ = s.rnd();
         }
-        s.random();
+        s.random_as(who);
         // Randomize eyelashes and jitter hair style knobs (as in Creator's "Surprise Me"), capping strand amount (knob 20) for smooth crowd FPS
         if !s.lists.lashes.is_empty() {
             s.c.lashes = (s.rnd() * s.lists.lashes.len() as f32) as usize % s.lists.lashes.len();
@@ -979,10 +1051,7 @@ impl Scene {
         s.made += 1;
         s.imp_cloth = s.cloth.impostor_clothes(&s.d);
 
-        // Cache ONLY the skin texture (instant HashMap hit in Studio::picture); impostor hair guides build lazily on first bake!
-        let skin_name = s.lists.skins[s.c.skin % s.lists.skins.len()].clone();
-        s.pics.push((skin_name, st.picture(&s.lists.skins[s.c.skin % s.lists.skins.len()])));
-        s.skin = 0;
+        // (impostor hair guides build lazily on first bake!)
         if s.c.hair > 0 {
             s.scalp = groom::scalp(&s.d, &s.c.style, &s.rest, &s.c.dabs);
         }
@@ -1005,7 +1074,10 @@ impl Scene {
 
     // Fast world placement for crowd NPCs: initializes Mover + Rig pose + scale without running full cloth/soft simulation.
     pub fn place_world_crowd(&mut self, at: Vec2, yaw: f32) {
-        let y = crate::world::terrain_h(at.x, at.y);
+        self.place_crowd_on(at, yaw, crate::world::terrain_h(at.x, at.y));
+    }
+    // the same on the floor of a house
+    pub fn place_crowd_on(&mut self, at: Vec2, yaw: f32, y: f32) {
         self.place = at;
         self.floor = y;
         self.going = Vec3::ZERO;
@@ -1021,18 +1093,41 @@ impl Scene {
         self.stage.debris_dirty = true;
         self.steer = Some(Want { go: Vec2::ZERO, face: Some(yaw), gait: 1, exact: false });
         if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
-            self.pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
+            let pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
+            self.pose = self.settled(pose);
             for t in &mut self.pose.t {
                 t.y += y;
             }
         }
     }
+    // turn on the spot until they face that way
+    pub fn world_turn(&mut self, way: f32) {
+        self.steer = Some(Want { go: Vec2::ZERO, face: Some(way), gait: 0, exact: true });
+    }
 
     // Promote a crowd NPC into a pooled Hero Slot: lazily allocates Soft, hair collision capsules/skull, dynamic cloth, and GPU strand Hairs.
-    pub fn promote_hero(&mut self, st: &Studio, cg: &crate::studio::CharGpu) {
-        if self.hero_ready {
-            return;
+    // The slow part of what somebody needs to be drawn in full, their hair: what it takes to grow it on any thread. The rest is promote_hero
+    pub fn growth(&self) -> impl FnOnce() -> Grown + Send + 'static {
+        let (d, c, rest) = (std::sync::Arc::clone(&self.d), self.c.clone(), self.rest.clone());
+        let l = &self.lists;
+        let fits = [l.brows[c.brows % l.brows.len()], l.lashes[c.lashes % l.lashes.len()]];
+        let mut pics = vec![l.eyes[c.eyes % l.eyes.len()].clone()];
+        pics.extend(["teeth", "tongue"].iter().filter_map(|k| d.fits.iter().find(|f| f.kind == *k)).map(|f| f.tex.clone()));
+        pics.extend(fits.iter().map(|f| d.fits[*f].tex.clone()));
+        let hide = self.cloth.hides().to_vec();
+        move || {
+            pics.iter().for_each(|p| crate::studio::read_ahead(p));
+            let style = (c.hair > 0).then_some(c.style);
+            let groom = style.map(|s| groom::Groom::new(&d, s));
+            let scalp = style.map_or(vec![], |s| groom::scalp(&d, &s, &rest, &c.dabs));
+            let fits: Vec<_> = fits.iter().map(|f| (*f, crate::strands::grow(&d, *f, &rest.fit, &crate::studio::png(&format!("{}{}", DIR, d.fits[*f].tex))))).collect();
+            let t = scalp_tint(&c);
+            let skin: Vec<[f32; 4]> = (0..d.nb).map(|v| [t[0], t[1], t[2], if hide.get(v).copied().unwrap_or(false) { -1.0 } else { scalp.get(v).copied().unwrap_or(0.0) }]).collect();
+            Grown { groom, scalp: Some(scalp), fine: crate::studio::finer(&skin), fits }
         }
+    }
+    // what they need to be worked out in full, as far as it needs no graphics card: on any thread
+    pub fn ready_for_hero(&mut self) {
         if self.soft.is_none() {
             self.soft = Some(Soft::new(&self.d, &self.rest, &self.c));
         }
@@ -1040,11 +1135,29 @@ impl Scene {
             self.round = self.bodies();
             self.skull = self.skull_map();
         }
+        if !self.cloth.dressed() {
+            self.pose_for_impostor();
+            cloth::step(self, 0.0);
+        }
+    }
+    pub fn promote_hero(&mut self, st: &Studio, cg: &crate::studio::CharGpu) {
+        if self.hero_ready {
+            return;
+        }
+        let t0 = std::time::Instant::now();
+        let ms = || t0.elapsed().as_secs_f32() * 1000.0;
+        self.ready_for_hero();
+        let a = ms();
         self.said.1 = u32::MAX;
         self.looks_target(st, Some(cg));
+        let b = ms();
         self.pose_for_impostor();
-        cloth::step(self, 0.0);
+        cloth::step_fast(self);
         self.hero_ready = true;
+        self.grown = None;
+        if cfg!(test) {
+            println!("PROMOTE body {a:.0} ms, looks {:.0}, cloth {:.0}", b - a, ms() - b);
+        }
     }
 
     // Demote a Hero NPC back to an Impostor: immediately frees per-NPC GPU Hairs VRAM while keeping lightweight impostor state.
@@ -1071,7 +1184,8 @@ impl Scene {
         let go = (at - self.place) / dt.max(1e-4);
         self.going = Vec3::new(go.x, 0.0, go.y).clamp_length_max(9.0);
         self.place = at;
-        let y = crate::world::terrain_h(at.x, at.y);
+        // the ground, or the floor of a house: a step up at most
+        let y = if self.settle.is_some() { self.floor } else { crate::towns::top(at, self.floor + 0.32).unwrap_or(f32::MIN).max(crate::world::terrain_h(at.x, at.y)) };
         self.floor = y;
         self.act.reset_at(y, at);
         // Keep root & head transforms synced to live 60 fps position so world_hips()/world_head()/billboard glide smoothly!
@@ -1081,6 +1195,9 @@ impl Scene {
         let head_h = (self.rest.j[head_i].y - self.rest.floor).max(1.35);
         self.pose.t[root_i] = Vec3::new(at.x, y + hip_h, at.y);
         self.pose.t[head_i] = Vec3::new(at.x, y + head_h, at.y);
+        if let Some((hip, head)) = self.settled_at() {
+            (self.pose.t[root_i], self.pose.t[head_i]) = (hip + Vec3::Y * y, head + Vec3::Y * y);
+        }
     }
 
     // the bones of somebody who is drawn as a mesh or a picture (npc_lod.rs), seen from the ground they stand on. solid: physics holds them
@@ -1090,6 +1207,7 @@ impl Scene {
             crate::npc_lod::bones(self, &self.pose, at + Vec3::Y * self.floor, out);
         } else if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
             let pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
+            let pose = self.settled(pose);
             crate::npc_lod::bones(self, &pose, at, out);
         }
     }
@@ -1097,7 +1215,8 @@ impl Scene {
     // Build exact posed body cage on demand right before baking an impostor tile (~0.35 ms, zero Piece::new cost!).
     pub fn pose_for_impostor(&mut self) {
         if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
-            self.pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
+            let pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
+            self.pose = self.settled(pose);
             let gy = self.floor;
             for t in &mut self.pose.t {
                 t.y += gy;
@@ -1126,6 +1245,7 @@ impl Scene {
     pub fn impostor_bounds(&self) -> (Vec3, f32) {
         let h = self.rest.height.clamp(1.35, 2.20);
         let center = Vec3::new(self.place.x, self.floor + h * 0.52, self.place.y);
+        let center = self.settled_at().map_or(center, |(hip, head)| (hip + head) * 0.5 + Vec3::Y * self.floor);
         let radius = (h * 0.60).max(1.05);
         (center, radius)
     }

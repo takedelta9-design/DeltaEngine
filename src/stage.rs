@@ -50,6 +50,8 @@ impl Shape {
 pub struct Item {
     pub kind: Kind,
     pub place: Place, // lies about, in a hand, in a bag, on the back
+    pub home: Option<super::stores::Home>, // it is still where the people of a house put it
+    pub seen: bool,   // they have looked into it
     pub still: bool,  // lies as it grew: nobody has touched it, it needs no body yet
     pub tow: Option<(Vec3, Vec3, f32)>, // somebody pulls at it: the place they hold, how fast that is to go, with how many newtons
     pub shape: Shape,
@@ -62,7 +64,7 @@ pub struct Item {
 }
 impl Item {
     pub fn new(kind: Kind, shape: Shape, at: Vec3, tint: [f32; 3]) -> Item {
-        Item { kind, place: Place::Loose, still: false, tow: None, shape, at, rot: Quat::IDENTITY, v: Vec3::ZERO, tint, shown: (at, Quat::IDENTITY), thrown: None }
+        Item { kind, place: Place::Loose, home: None, seen: false, still: false, tow: None, shape, at, rot: Quat::IDENTITY, v: Vec3::ZERO, tint, shown: (at, Quat::IDENTITY), thrown: None }
     }
     pub fn held(&self) -> bool {
         self.place == Place::Hand
@@ -78,6 +80,8 @@ impl Item {
 // The leaf turns about `hinge`; shut, it runs from there along `along`. Opening, it swings towards `away`
 #[derive(Clone, Copy)]
 pub struct Door {
+    pub key: Option<crate::inside::Key>, // in the world: which door of which house this is
+    pub y: f32,                          // the floor it stands on
     pub hinge: Vec2,
     pub along: Vec2,
     pub away: Vec2,
@@ -101,7 +105,7 @@ impl Door {
         let w = self.way();
         let n = self.face();
         let p = self.hinge + w * x + n * out;
-        Vec3::new(p.x, y, p.y)
+        Vec3::new(p.x, self.y + y, p.y)
     }
     // square to the leaf, towards where a person who pushes it stands
     pub fn face(&self) -> Vec2 {
@@ -121,13 +125,16 @@ pub struct Stage {
     pub world_mode: bool,              // true when running inside the big forest world (terrain_h + tree trunks instead of blank room)
     pub trunks: Vec<(Vec3, f32, f32)>, // nearby tree trunks in world mode: (base_pos, radius, height)
     pub trunks_dirty: bool,
+    walls_seen: u32, // how many houses had rooms when the walls were last given to the physics
     pub debris: Vec<crate::props::Debris>, // nearby solid rocks, stumps, fallen logs, boulders in world mode
     pub debris_dirty: bool,
+    pub others: Vec<Vec3>, // the feet of people nobody here holds, for the doors
     pub tramples: bool, // they run: branches are nothing to step over, they break (`trample`)
     terrain_at: Vec2,                  // centre of the current Rapier heightfield patch
     pub doll: bool, // a mannequin instead of the person
     pub blocks: Vec<Block>,
     pub items: Vec<Item>,
+    pub stores: super::stores::Stores, // the houses that have their things
     pub grown: Vec<Grown>, // what those of them look like that come out of the forest (Look::Forest)
     pub taken: Vec<Taken>, // where they grew
     pub steady: f32, // 1: somebody holds on to a tree or a rock, not easily pushed over (body.rs)
@@ -233,12 +240,15 @@ impl Default for Stage {
             world_mode: false,
             trunks: Vec::new(),
             trunks_dirty: false,
+            walls_seen: 0,
             debris: Vec::new(),
             debris_dirty: false,
+            others: vec![],
             tramples: false,
             terrain_at: Vec2::splat(1.0e9),
             doll: false,
             blocks: b,
+            stores: Default::default(),
             grown: Vec::new(),
             taken: Vec::new(),
             steady: 0.0,
@@ -252,7 +262,7 @@ impl Default for Stage {
                 it("cup", Shape::Can(0.037, 0.048), -2.75, 1.10, 5.02, [0.60, 0.58, 0.54]),
                 it("flask", Shape::Can(0.030, 0.085), 3.1, 1.48, 3.56, [0.12, 0.22, 0.50]),
             ].into_iter().chain(pile).collect(),
-            door: Door { hinge: Vec2::new(0.44, 7.06), along: -Vec2::X, away: Vec2::Y, angle: 0.0, speed: 0.0, lever: 0.0, held: false, rest: 0.0, shown: 0.0 },
+            door: Door { key: None, y: 0.0, hinge: Vec2::new(0.44, 7.06), along: -Vec2::X, away: Vec2::Y, angle: 0.0, speed: 0.0, lever: 0.0, held: false, rest: 0.0, shown: 0.0 },
             tall: 1.5,
             real: None,
             bump: Vec2::ZERO,
@@ -279,6 +289,7 @@ impl Stage {
         self.world_mode = true;
         self.blocks.clear();
         (self.items, self.grown, self.taken) = (Vec::new(), Vec::new(), Vec::new());
+        self.stores = Default::default();
         self.cues.clear();
         self.real = None;
         self.body = None;
@@ -1039,6 +1050,40 @@ impl Stage {
         self.real = Some(r);
     }
 }
+impl Stage {
+    // In the world this is the door of a house they are nearest to; all the others move by themselves (inside.rs). who: everybody's feet, theirs first
+    pub fn house_door(&mut self, who: &[Vec3], dt: f32) {
+        let d = &mut self.door;
+        if let Some(k) = d.key {
+            let mut l = crate::inside::leaf(k);
+            if d.held || l.held || d.lever > 0.01 {
+                (l.angle, l.speed, l.lever) = (d.angle, d.speed, d.lever);
+            }
+            l.touch(d.held);
+            crate::inside::set_leaf(k, l);
+        }
+        if self.others.is_empty() {
+            crate::inside::swing(dt, who);
+        } else {
+            crate::inside::swing(dt, &[who, &self.others].concat());
+        }
+        if !d.held {
+            d.key = crate::inside::door_at(Vec2::new(who[0].x, who[0].z), who[0].y);
+        }
+        match d.key.and_then(|k| Some((k, crate::inside::gate(k)?))) {
+            Some((k, (hinge, along, away, y))) => {
+                let l = crate::inside::leaf(k);
+                (d.hinge, d.along, d.away, d.y) = (hinge, along, away, y);
+                if !d.held {
+                    (d.angle, d.speed, d.lever) = (l.angle, l.speed, l.lever);
+                }
+            }
+            // none near: out of everybody's reach
+            None => (d.key, d.hinge, d.y, d.angle, d.speed, d.lever, d.held) = (None, Vec2::splat(-1.0e6), 0.0, 0.0, 0.0, 0.0, false),
+        }
+        d.shown = d.angle;
+    }
+}
 // One step of the room and of the person in it: body physics runs inside the fixed 60 Hz ticks so impulses, springs and balance are frame-rate independent
 pub fn live(s: &mut Scene, dt: f32) {
     let place = s.place;
@@ -1051,10 +1096,13 @@ pub fn live(s: &mut Scene, dt: f32) {
             real.w.set_terrain(place.x, place.y, 28.0, 57, |x, z| crate::world::terrain_h(x, z));
             s.stage.terrain_at = place;
         }
-        if std::mem::take(&mut s.stage.trunks_dirty) {
+        if std::mem::take(&mut s.stage.trunks_dirty) | (s.stage.walls_seen != crate::inside::news()) {
+            s.stage.walls_seen = crate::inside::news();
             real.w.set_trunks(&s.stage.trunks);
-            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 26.0));
+            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 26.0), &crate::inside::boxes(place, 9.0));
         }
+        s.stage.house_door(&[Vec3::new(place.x, s.act.ground(), place.y)], dt);
+        s.stage.stores(place, dt);
         if std::mem::take(&mut s.stage.debris_dirty) {
             real.w.set_debris(&s.stage.hard());
         }
@@ -1116,10 +1164,15 @@ pub fn live_world_group(player: &mut Scene, npcs: &mut [(u32, &mut Scene)], dt: 
             real.w.set_terrain(place.x, place.y, 48.0, 81, |x, z| crate::world::terrain_h(x, z));
             player.stage.terrain_at = place;
         }
-        if std::mem::take(&mut player.stage.trunks_dirty) {
+        if std::mem::take(&mut player.stage.trunks_dirty) | (player.stage.walls_seen != crate::inside::news()) {
+            player.stage.walls_seen = crate::inside::news();
             real.w.set_trunks(&player.stage.trunks);
-            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 30.0));
+            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 30.0), &crate::inside::boxes(place, 9.0));
         }
+        let feet = |s: &Scene| Vec3::new(s.place.x, s.act.ground(), s.place.y);
+        let who: Vec<Vec3> = std::iter::once(feet(player)).chain(npcs.iter().map(|n| feet(n.1))).collect();
+        player.stage.house_door(&who, dt);
+        player.stage.stores(place, dt);
         if std::mem::take(&mut player.stage.debris_dirty) {
             real.w.set_debris(&player.stage.hard());
         }
@@ -1347,7 +1400,7 @@ fn doll(s: &Scene, o: &mut Vec<P>) {
 }
 impl Stage {
     fn things(&self, o: &mut Vec<P>) {
-        for i in self.items.iter().filter(|i| !matches!(i.place, Place::In(_)) && !matches!(i.kind.look, Look::Forest(_))) {
+        for i in self.items.iter().filter(|i| !matches!(i.place, Place::In(_) | Place::Stands | Place::Gone) && !matches!(i.kind.look, Look::Forest(_) | Look::Thing(_))) {
             // (bags.rs draws the bags)
             if i.kind.sack().is_none() {
                 thing(o, i);

@@ -80,6 +80,7 @@ pub enum Look {
     Sling,
     Pack,
     Duffle,
+    Thing(u32),  // one of the models of things.rs
     Forest(u32), // a scanned thing from the forest, kept in this place of the props' table (props.rs)
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -108,6 +109,8 @@ pub enum Place {
     Hand,      // in one hand or in both (act.rs knows which)
     In(usize), // in this bag
     Back,      // worn on the back
+    Stands,    // a piece of furniture that holds things: nobody takes it away
+    Gone,      // it is no more: its place in the list is free
 }
 
 pub const WATER: f32 = 1000.0;
@@ -236,6 +239,10 @@ pub fn load(t: &Traits, items: &[Item], two: bool) -> Load {
 
 // ---------------------------------------------------------------- what there is besides the forest itself
 pub fn ware(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
+    // what has a model comes with its size and its grip; without the files it is as below
+    super::stores::ware(name).or_else(|| plain_ware(name))
+}
+fn plain_ware(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
     let k = Kind::plain;
     let flat = Some((Vec3::ZERO, Vec3::X, 0.014));
     Some(match name {
@@ -313,10 +320,12 @@ mod tests {
     #[test]
     fn goods_bags() {
         let t = Traits::default();
-        let mut l: Vec<Item> = ["Backpack", "Duffle", "Crate", "Tin of beans", "Crowbar", "Toolbox"].into_iter().map(thing).collect();
+        let mut l: Vec<Item> = ["Backpack", "Duffle", "Crate", "Tin of beans", "Shovel", "Toolbox"].into_iter().map(thing).collect();
         assert!(fits(&l, 3, 0).is_ok() && fits(&l, 0, 0).is_err());
         assert!(fits(&l, 2, 1).is_err(), "a crate is too big for a duffle");
-        assert!(fits(&l, 4, 0).is_err() && fits(&l, 4, 1).is_ok(), "a crowbar is too long for the backpack");
+        assert!(fits(&l, 4, 0).is_err(), "a shovel is too long for the backpack");
+        l[4] = thing("Crowbar");
+        assert!(fits(&l, 4, 1).is_ok(), "a crowbar goes into the duffle");
         l[3].place = Place::In(1);
         assert!(fits(&l, 1, 0).is_err(), "a bag with things in it goes into no bag");
         assert!((weight(&l, 1) - 1.55).abs() < 1e-3);
@@ -326,6 +335,7 @@ mod tests {
         assert!((a.kg - 2.85).abs() < 1e-3 && a.gait == 2 && a.pace == 1.0);
         l[5].place = Place::In(0);
         l[2].place = Place::Hand;
+        l[2].kind.kg = 14.0; // (a full one)
         let b = load(&t, &l, true);
         assert!(b.gait == 1 && b.pace < 1.0 && b.pace > 0.6, "{b:?}");
         assert!(chore(&t, &l[3], &l[0], 1) > chore(&t, &l[3], &l[1], 1), "the bag on the back is the slow one");

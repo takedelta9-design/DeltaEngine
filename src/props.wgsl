@@ -204,7 +204,7 @@ fn prop_relief(uv: vec2<f32>, lay: i32, n: vec3<f32>, d: vec3<f32>, dist: f32, u
     // gone where the deepest crack is smaller than a pixel
     let k = smoothstep(0.8, 2.5, full / max(dist * 2.0 * g.cam_up.w / g.cam_fwd.w, 1.0e-5));
     if (k <= 0.0) { return o; }
-    let lod = max(0.5 * log2(max(max(dot(ux, ux), dot(uy, uy)) * (2048.0 * 2048.0), 1.0)), 0.0);
+    let lod = max(0.5 * log2(max(max(dot(ux, ux), dot(uy, uy)) * (SHEET * SHEET), 1.0)), 0.0);
     let gp0 = 1.0 - prel_h(uv, lay, lod);
     if (gp0 <= 0.0) { return o; }
     let deep = min(full, 0.06) * k;
@@ -256,7 +256,7 @@ fn fs_prop_one(in: PV) -> @location(0) vec4<f32> { return prop_look(in, true); }
 @fragment
 fn fs_prop_pre(in: PV) -> @location(0) vec4<f32> {
     let a = textureSample(palb, psmp, in.uv, i32(in.lk.x)).a;
-    let c = fade_alpha(in.pos.xy, in.misc.x) * select(1.0, smoothstep(0.30, 0.65, a), is_plant(in.lk.y));
+    let c = fade_alpha(in.pos.xy, in.misc.x * cut_k(in.wp)) * select(1.0, smoothstep(0.30, 0.65, a), is_plant(in.lk.y));
     if (c <= 0.0) { discard; }
     return vec4<f32>(0.0, 0.0, 0.0, c);
 }

@@ -85,7 +85,10 @@ fn rbake(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
             h = relief_at(baked_mix, lxz, tx) * (1.0 - baked_rock);
             rk = root_k;
         }
-        o = vec4<f32>(h, h, rk, 0.0);
+        // under a house the ground is trodden flat: no stone and no root stands up through its floor
+        let inside = 1.0 - smoothstep(0.02, 0.30, built(xz).y);
+        h = mix(h, min(h, 0.0) - 0.03, inside);
+        o = vec4<f32>(h, h, rk * (1.0 - inside), 0.0);
     }
     textureStore(rel_w, gt & vec2<i32>(2047), tl.z, o);
 }

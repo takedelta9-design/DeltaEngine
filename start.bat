@@ -1,6 +1,6 @@
 @echo off
 rem Builds the current source if anything changed, then opens the endless world with the playable character + interactive ragdoll.
-rem WASD: move | Shift: run | X: walk/jog | Space: jump/leap over/climb | H: hop | C: crouch | Tab or I: inventory | M: map of the world and its people | E: take/use/hold on | G: put down | F: other hand | V: look through the bag
+rem WASD: move | Shift: run | X: walk/jog | Space: jump/leap over/climb | H: hop | C: crouch | Tab or I: inventory | M: map of the world and its people | E: talk/open/take/use/hold on | G: put down | F: other hand | V: look through the bag
 rem Left mouse: shove | Right mouse: fighting stance + strafe | F4: walk/fly | F3: animation overlay | Esc: pause (settings, controls, quit) | F1: debug sliders and frame times | arrow keys: sun
 rem N: balance shove | U: hard knockdown | P: spawn NPC | O: clear NPCs | L: bird flock | F11: full screen | J: emote | K: fall | T: toggle ragdoll | B: mannequin | R: reset
 cd /d "%~dp0"

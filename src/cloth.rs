@@ -1516,7 +1516,8 @@ impl Piece {
         for &q in &scr.legs {
             let rf = (mid.y - q.y) * inv_step + 2.0;
             let r0 = ((rf - r_band).floor() as isize).max(2) as usize;
-            let r1 = ((rf + r_band).ceil() as isize).min(rows as isize - 1) as usize;
+            // (nothing at all for a leg above the waist: they are falling)
+            let r1 = ((rf + r_band).ceil() as isize).clamp(0, rows as isize - 1) as usize;
             for r in r0..=r1 {
                 let y = mid.y - step * (r - 2) as f32;
                 if (q.y - y).abs() < band {
@@ -1809,6 +1810,12 @@ impl Wardrobe {
     // Four short, overlapping contact capsules follow the outside of the
     // uppermost bodice. Sample its posed surface so size, layers and motion
     // change the place where long locks come to rest.
+    pub fn hides(&self) -> &[bool] {
+        &self.hide
+    }
+    pub fn dressed(&self) -> bool {
+        !self.pieces.is_empty() || self.worn.iter().all(|g| g.is_none())
+    }
     pub fn hair_contacts(&self) -> Option<[(Vec3,Vec3,f32); 4]> {
         let p = self.pieces.iter().rev().find(|p| p.g.kind()==0 && p.placed)?;
         let rows = (p.sim.x.len()-p.tube)/TUBE;

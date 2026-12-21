@@ -100,6 +100,7 @@ impl Wild {
             b.scare(*p);
         }
         b.leave(eye, 430.0);
+        b.fauna.step(r, eye, people, y[0], dt);
         let light = r.sun.get().normalize_or(Vec3::Y).y > -0.02;
         b.flocks_step(eye, fwd, people.first().copied().unwrap_or(Vec3::splat(1.0e6)), light, &|n, x, z| flies(n, x, z, y[0]), dt);
         self.next -= dt;

@@ -29,6 +29,13 @@ pub struct HudInfo<'a> {
     pub flock_summary: &'a str,
     pub flock_kind: &'a str, // what the next flock is made of
     pub flocks_wild: bool,
+    pub beast_summary: &'a str,
+    pub beast_kind: &'a str,
+    pub beasts_on: bool,
+    pub folk_on: bool,
+    pub sun_goes: bool,
+    pub hour: f32,
+    pub above: bool,
 }
 
 // What the character does right now (creator::Scene::world_anim). Directions in radians, to the right of where the camera looks
@@ -65,6 +72,7 @@ pub struct ProtoActions {
     pub toggle_ragdoll: bool,
     pub toggle_doll: bool,
     pub toggle_walk: bool,
+    pub toggle_above: bool,
     pub toggle_strafe: bool,
     pub trigger_hop: bool,
     pub trigger_emote: bool,
@@ -73,11 +81,18 @@ pub struct ProtoActions {
     pub shove_n: Option<f32>,
     pub spawn_npcs: usize,
     pub clear_npcs: bool,
+    pub folk: Option<bool>,
+    pub sun_goes: Option<bool>,
+    pub hour: Option<f32>,
     pub toggle_npc_wander: bool,
     pub spawn_flock: Option<usize>, // how many birds, 0 = as many as the kind likes
     pub next_flock_kind: bool,
     pub clear_flocks: bool,
     pub toggle_flocks: bool,
+    pub spawn_beasts: bool,
+    pub next_beast_kind: i32,
+    pub clear_beasts: bool,
+    pub toggle_beasts: bool,
     pub save_params: bool,
     pub load_params: bool,
     pub reset_params: bool,
@@ -610,6 +625,11 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                         act.toggle_mode = true;
                     }
                     y += 28.0;
+                    let mut above = info.above;
+                    if ui.toggle("c_above", Rect::new(body_r.x, y, w, 26.0), "Seen from Above, else over the Shoulder", &mut above, BRASS) {
+                        act.toggle_above = true;
+                    }
+                    y += 28.0;
                     let mut slow = info.slow;
                     if ui.toggle("c_slow", Rect::new(body_r.x, y, w, 26.0), "Walk Pace, else Jog  (X / R3)", &mut slow, BRASS) {
                         act.toggle_walk = true;
@@ -703,6 +723,21 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                         act.toggle_npc_wander = true;
                     }
                     y += 28.0;
+                    let mut on = info.folk_on;
+                    if ui.toggle("c_folk", Rect::new(body_r.x, y, w, 24.0), "People of the Towns", &mut on, MOSS) {
+                        act.folk = Some(on);
+                    }
+                    y += 28.0;
+                    let mut on = info.sun_goes;
+                    if ui.toggle("c_sun", Rect::new(body_r.x, y, w, 24.0), "The Sun Goes with the Hour", &mut on, MOSS) {
+                        act.sun_goes = Some(on);
+                    }
+                    y += 28.0;
+                    let mut h = info.hour;
+                    if ui.slider("c_hour", Rect::new(body_r.x, y, w, 34.0), "Hour of the day", &mut h, 0.0, 23.99, 8.2, MOSS, false).0 {
+                        act.hour = Some(h);
+                    }
+                    y += 40.0;
 
                     ui.rect(Rect::new(body_r.x, y, w, 1.0), 0.0, RULE);
                     y += 10.0;
@@ -731,6 +766,32 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                     let mut on = info.flocks_wild;
                     if ui.toggle("c_flock_wild", Rect::new(body_r.x, y, w, 24.0), "Wild Flocks Come and Go", &mut on, MOSS) {
                         act.toggle_flocks = true;
+                    }
+                    y += 28.0;
+
+                    ui.rect(Rect::new(body_r.x, y, w, 1.0), 0.0, RULE);
+                    y += 10.0;
+                    ui.text(body_r.x + 2.0, y, 11.0, true, "ANIMALS", INK_MUTED);
+                    let (bs_w, _) = ui.measure(11.0, false, info.beast_summary);
+                    ui.text(body_r.x + w - bs_w - 2.0, y, 11.0, false, info.beast_summary, INK_DIM);
+                    y += 18.0;
+                    if ui.button("c_beast_kind", Rect::new(body_r.x, y, w - 38.0, 24.0), &format!("Kind: {}", info.beast_kind), BRASS, false) {
+                        act.next_beast_kind = 1;
+                    }
+                    if ui.button("c_beast_back", Rect::new(body_r.x + w - 32.0, y, 32.0, 24.0), "<", BRASS, false) {
+                        act.next_beast_kind = -1;
+                    }
+                    y += 28.0;
+                    if ui.button("c_beast_1", Rect::new(body_r.x, y, hw, 24.0), "+1 Herd", BRASS, true) {
+                        act.spawn_beasts = true;
+                    }
+                    if ui.button("c_beast_clear", Rect::new(body_r.x + hw + 8.0, y, hw, 24.0), "Clear Animals", TERRACOTTA, false) {
+                        act.clear_beasts = true;
+                    }
+                    y += 28.0;
+                    let mut on = info.beasts_on;
+                    if ui.toggle("c_beast_wild", Rect::new(body_r.x, y, w, 24.0), "Animals", &mut on, MOSS) {
+                        act.toggle_beasts = true;
                     }
                     y += 28.0;
 

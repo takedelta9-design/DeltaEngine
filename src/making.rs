@@ -16,6 +16,7 @@ static ONE: Mutex<()> = Mutex::new(());
 struct Shared {
     next: Mutex<VecDeque<Moment>>,
     part: AtomicU32,
+    words: Mutex<Option<(String, String)>>, // to the last picture
     stop: AtomicBool,
     unseen: AtomicU32, // how often it waited in vain for the window to take a picture
     end: Mutex<Option<Result<(), worldsim::End>>>,
@@ -30,6 +31,9 @@ impl look::Watch for Shared {
     }
     fn part(&self, p: f32) {
         self.part.store(p.to_bits(), Relaxed);
+    }
+    fn say(&self, when: String, what: String) {
+        *self.words.lock().unwrap() = Some((when, what));
     }
     fn stop(&self) -> bool {
         self.stop.load(Relaxed)
@@ -189,6 +193,9 @@ impl Making {
                         fresh = Some(m);
                     } else {
                         self.turned = 1.0;
+                        if let Some(w) = shared.words.lock().unwrap().take() {
+                            (self.when, self.what) = w;
+                        }
                     }
                 }
             }

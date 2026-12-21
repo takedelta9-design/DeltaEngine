@@ -142,16 +142,17 @@ impl Flora {
             }
         }
         let n = names.len() as u32;
-        // pictures: read and made smaller on all processors at once
+        // pictures: read and made smaller on all processors at once, in blocks of 4 x 4 points (tex.rs)
+        let press = |l: Vec<Vec<u8>>| -> Vec<Vec<u8>> { l.iter().map(|p| crate::tex::bc7(p, (p.len() / 4).isqrt())).collect() };
         let pics: Vec<Picture> = std::thread::scope(|sc| {
             let hs: Vec<_> = names
                 .iter()
                 .map(|n| {
                     let dir = format!("{lib}/{n}");
                     sc.spawn(move || Picture {
-                        alb: mips(read(&format!("{dir}/albedo.rgba")).expect("albedo.rgba"), true, 0),
-                        nrm: mips(read(&format!("{dir}/normal.rgba")).expect("normal.rgba"), false, 1),
-                        bare: read(&format!("{dir}/bare.rgba")).map(|b| mips(b, true, 0)),
+                        alb: press(mips(read(&format!("{dir}/albedo.rgba")).expect("albedo.rgba"), true, 0)),
+                        nrm: press(mips(read(&format!("{dir}/normal.rgba")).expect("normal.rgba"), false, 1)),
+                        bare: read(&format!("{dir}/bare.rgba")).map(|b| press(mips(b, true, 0))),
                     })
                 })
                 .collect();
@@ -170,11 +171,11 @@ impl Flora {
             });
             for (z, l) in layers.iter().enumerate() {
                 for (m, data) in l.iter().enumerate() {
-                    let w = size >> m;
+                    let w = (size >> m).div_ceil(4) * 4;
                     gpu.queue.write_texture(
                         wgpu::TexelCopyTextureInfo { texture: &t, mip_level: m as u32, origin: wgpu::Origin3d { x: 0, y: 0, z: z as u32 }, aspect: wgpu::TextureAspect::All },
                         data,
-                        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(w) },
+                        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(w / 4) },
                         wgpu::Extent3d { width: w, height: w, depth_or_array_layers: 1 },
                     );
                 }
@@ -182,8 +183,8 @@ impl Flora {
             }
             t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() })
         };
-        let alb = tex("flora colours", SIZE, wgpu::TextureFormat::Rgba8UnormSrgb, pics.iter().map(|p| &p.alb).chain(pics.iter().filter_map(|p| p.bare.as_ref())).collect());
-        let nrm = tex("flora normals", SIZE / 2, wgpu::TextureFormat::Rgba8Unorm, pics.iter().map(|p| &p.nrm).collect());
+        let alb = tex("flora colours", SIZE, wgpu::TextureFormat::Bc7RgbaUnormSrgb, pics.iter().map(|p| &p.alb).chain(pics.iter().filter_map(|p| p.bare.as_ref())).collect());
+        let nrm = tex("flora normals", SIZE / 2, wgpu::TextureFormat::Bc7RgbaUnorm, pics.iter().map(|p| &p.nrm).collect());
         drop(pics);
         let samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear, anisotropy_clamp: 4, ..Default::default() });
 

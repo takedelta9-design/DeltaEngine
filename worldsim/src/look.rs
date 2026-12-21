@@ -16,6 +16,7 @@ pub struct Moment {
 pub trait Watch: Sync {
     fn show(&self, _: &Moment) {}
     fn part(&self, _: f32) {} // of the whole work
+    fn say(&self, _when: String, _what: String) {} // new words to the last picture
     fn stop(&self) -> bool {
         false
     }
@@ -32,6 +33,9 @@ impl Watch for Part<'_> {
     }
     fn part(&self, p: f32) {
         self.0.part(self.1 + p * self.2)
+    }
+    fn say(&self, when: String, what: String) {
+        self.0.say(when, what)
     }
     fn stop(&self) -> bool {
         self.0.stop()

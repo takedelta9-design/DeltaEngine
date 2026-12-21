@@ -83,12 +83,26 @@ struct HV {
     @location(5) @interpolate(flat) cover: vec4<f32>,
     @location(6) @interpolate(flat) more: vec4<f32>,
     @location(7) @interpolate(flat) f: u32,
+    @location(8) @interpolate(flat) keep: f32,                 // how much of it is left: the roof over the player goes
 }
+@group(0) @binding(250) var<storage, read> nears: array<u32>;  // for each of these: 0, or which of `houses` it is + 1
 @vertex
-fn vs_home(v: HIn, @builtin(vertex_index) vi: u32) -> HV {
+fn vs_home(v: HIn, @builtin(vertex_index) vi: u32, @builtin(instance_index) k: u32) -> HV {
     let p = home_point(vi, v.size, v.more);
     var o: HV;
     o.wp = home_rel(v.at, p.q);
+    // near by its walls are real ones (rooms.wgsl), and only the roof is left to this
+    let near = nears[k];
+    o.keep = 1.0;
+    if (near > 0u) {
+        let h = houses[near - 1u];
+        o.wp = part_rel(h, p.q - vec3<f32>(0.0, v.more.x, 0.0));
+        o.keep = select(1.0 - opened(h), 0.0, vi < 24u);
+        if (o.keep <= 0.0) {
+            o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+            return o;
+        }
+    }
     o.pos = to_clip(o.wp);
     let c = cos(v.at.w);
     let s = sin(v.at.w);
@@ -124,12 +138,109 @@ fn lines(x: f32, step_: f32, wide: f32, px: f32) -> f32 {
     let l = clamp((wide * 0.5 - d) / px + 0.5, 0.0, 1.0);
     return mix(wide / step_, l, clamp(1.5 - px * 3.0 / step_, 0.0, 1.0));
 }
+// what is painted on a wall outside: boards, bricks or plaster, the stone foot, windows and the front door. q: along, over the floor, towards the back;
+// size: half as long, half as deep, height of the walls over the floor, of a storey. real: near by, where windows and doors are none of paint (rooms.wgsl)
+struct Paint { alb: vec3<f32>, lit: f32, glass: f32 }
+// the same as `window` in houses.rs: whether there is one in the i-th field of a wall
+fn window(key: u32, f: u32, i: u32, st: u32) -> bool {
+    var h = key ^ ((f * 0x9e3779b1u) ^ (i * 0x85ebca77u) ^ (st * 0xc2b2ae3du));
+    h ^= h >> 15u;
+    h *= 0x2c1b3c6du;
+    h ^= h >> 12u;
+    h *= 0x297a2d39u;
+    h ^= h >> 15u;
+    return h % 100u < 84u;
+}
+fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32, px: f32, dist: f32, real: bool) -> Paint {
+    let what = floor(own);
+    let seed = fract(own);
+    let s = select(q.z, q.x, f < 2u);                          // along the wall
+    let wide = select(size.y, size.x, f < 2u);
+    var n1 = 0.5;
+    if (dist < 400.0) { n1 = vnoise(vec2<f32>(s * 1.7 + seed * 90.0, q.y * 1.1 + f32(f) * 13.0)) * 0.6 + vnoise(vec2<f32>(s * 9.0, q.y * 7.0 + seed * 40.0)) * 0.4; }
+    var alb = paint.rgb;
+    var lit = 1.0;
+    var glass = 0.0;
+    let y = q.y;
+    let high = size.w;
+    let n_st = max(floor(size.z / high), 1.0);
+    let tone = dot(alb, vec3<f32>(0.3, 0.6, 0.1));
+    // boards on dark walls, plaster on light ones, bricks on red ones
+    if (alb.r > alb.g * 2.0 && alb.g > 0.07) { lit = 1.0 - 0.35 * max(lines(y, 0.085, 0.012, px), lines(s + floor(y / 0.085) * 0.115, 0.23, 0.012, px)); }
+    else if (tone < 0.27) { lit = 1.0 - 0.5 * lines(s, 0.19, 0.016, px); }
+    alb *= 0.84 + 0.32 * n1;
+    alb *= 1.0 - 0.35 * smoothstep(0.6, 0.0, y) * n1;          // splashed
+    if (y < 0.0) {
+        alb = vec3<f32>(0.20, 0.19, 0.17) * (0.65 + 0.7 * n1);
+        lit = 1.0 - 0.45 * max(lines(y, 0.32, 0.03, px), lines(s + floor(y / 0.32) * 0.23, 0.55, 0.03, px));
+    }
+    let n_w = max(floor(wide * 2.0 / 2.7), 1.0);
+    let w = wide * 2.0 / n_w;
+    let i = clamp(floor((s + wide) / w), 0.0, n_w - 1.0);
+    let x = s + wide - (i + 0.5) * w;
+    let st = clamp(floor(y / high), 0.0, n_st - 1.0);
+    let yy = y - st * high;
+    let firm = what >= 1.0;
+    if (f == 0u && st == 0.0 && i == floor(n_w * 0.5)) {
+        let dw = select(0.50, 0.95, firm);
+        let dh = select(2.05, min(high - 0.5, 2.5), firm);
+        if (!real) {
+            // steps from the ground to the floor
+            let drop = paint.a;
+            let stair = pane(vec2<f32>(x, y + drop * 0.5), vec2<f32>(dw + 0.25, drop * 0.5), px);
+            alb = mix(alb, vec3<f32>(0.30, 0.285, 0.26) * (0.8 + 0.4 * n1), stair);
+            lit = mix(lit, 1.0 - 0.6 * lines(y, 0.18, 0.03, px), stair);
+        }
+        let frame = pane(vec2<f32>(x, y - dh * 0.5 - 0.04), vec2<f32>(dw + 0.12, dh * 0.5 + 0.09), px);
+        alb = mix(alb, vec3<f32>(0.55, 0.52, 0.46), frame);
+        lit = mix(lit, 1.0, frame);
+        if (!real) {
+            let leaf = pane(vec2<f32>(x, y - dh * 0.5), vec2<f32>(dw, dh * 0.5), px);
+            alb = mix(alb, door_tone(seed), leaf);
+            lit = mix(lit, 1.0 - 0.5 * lines(x, dw * select(0.5, 1.0, firm), 0.02, px), max(frame, leaf));
+        }
+        // over the door of a business a board in the colour the map gives it
+        if (firm) {
+            let b = pane(vec2<f32>(x, y - dh - 0.45), vec2<f32>(min(w * 0.46, 1.6), 0.24), px);
+            var c = vec3<f32>(0.22, 0.42, 0.10);
+            if (what == 2.0) { c = vec3<f32>(0.75, 0.28, 0.05); } else if (what == 3.0) { c = vec3<f32>(0.10, 0.34, 0.62); } else if (what == 4.0) { c = vec3<f32>(0.52, 0.18, 0.48); }
+            alb = mix(alb, c * 0.8, b);
+            lit = mix(lit, 1.0, b);
+        }
+    } else if (y > 0.0 && y < n_st * high && w > 1.5 && window(bitcast<u32>(own), f, u32(i), u32(st))) {
+        let half = vec2<f32>(0.48, high * 0.205);
+        let p = vec2<f32>(x, yy - high * 0.56);
+        let frame = pane(p, half + 0.08, px);
+        alb = mix(alb, vec3<f32>(0.58, 0.56, 0.50), frame);
+        lit = mix(lit, 1.0, frame);
+        if (!real) {
+            glass = pane(p, half, px) * (1.0 - max(lines(p.x + 0.48, 0.48, 0.045, px), lines(p.y, half.y, 0.045, px)));
+            alb = mix(alb, vec3<f32>(0.018, 0.021, 0.024), glass);
+        }
+    }
+    return Paint(alb, lit, glass);
+}
+fn door_tone(seed: f32) -> vec3<f32> {
+    let h = fract(seed * 13.0);
+    return mix(mix(vec3<f32>(0.16, 0.085, 0.04), vec3<f32>(0.05, 0.12, 0.09), step(0.45, h)), vec3<f32>(0.20, 0.03, 0.025), step(0.78, h));
+}
+// a house between the camera and the player is opened in a narrow circle, when seen from above
+fn cut_house(rel: vec3<f32>) -> f32 {
+    if (g.cut.w <= 0.0) { return 1.0; }
+    let l = length(g.cut.xyz);
+    let d = g.cut.xyz / l;
+    let along = dot(rel, d);
+    let off = length(rel - d * along) * l / max(along, 0.1);
+    return 1.0 - 0.94 * (1.0 - smoothstep(l - 1.2, l - 0.5, along)) * (1.0 - smoothstep(1.7, 3.1, off)) * smoothstep(0.2, 0.6, rel.y - g.cut2.x);
+}
 @fragment
 fn fs_home(in: HV) -> @location(0) vec4<f32> {
     let dist = length(in.wp);
     let d = in.wp / max(dist, 1.0e-4);
     let wp = world_of(in.wp);
     let px = max(length(vec2<f32>(length(dpdx(in.wp)), length(dpdy(in.wp)))) * 0.7, 1.0e-4);
+    let keep = min(in.keep, cut_house(in.wp));
+    if (keep < 0.999 && ign(in.pos.xy) >= keep) { discard; }
     var n = in.n.xyz;
     if (dot(n, d) > 0.0) { n = -n; }                           // a roof from below
     let what = floor(in.more.w);
@@ -161,58 +272,10 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
         alb = vec3<f32>(0.20, 0.10, 0.07) * (0.7 + 0.6 * n1);
         lit = 1.0 - 0.4 * lines(q.y, 0.09, 0.012, px);
     } else {
-        let y = q.y - in.more.x;                               // over the floor
-        let high = in.more.z;
-        let n_st = max(floor((in.size.z - in.more.x) / high), 1.0);
-        let tone = dot(alb, vec3<f32>(0.3, 0.6, 0.1));
-        // boards on dark walls, plaster on light ones, bricks on red ones
-        if (alb.r > alb.g * 2.0 && alb.g > 0.07) { lit = 1.0 - 0.35 * lines(q.y, 0.085, 0.012, px); }
-        else if (tone < 0.27) { lit = 1.0 - 0.5 * lines(s, 0.19, 0.016, px); }
-        alb *= 0.84 + 0.32 * n1;
-        alb *= 1.0 - 0.35 * smoothstep(0.6, 0.0, y) * n1;      // splashed
-        if (y < 0.0) {
-            alb = vec3<f32>(0.20, 0.19, 0.17) * (0.65 + 0.7 * n1);
-            lit = 1.0 - 0.45 * max(lines(y, 0.32, 0.03, px), lines(s + floor(y / 0.32) * 0.23, 0.55, 0.03, px));
-        }
-        let n_w = max(floor(wide * 2.0 / 2.7), 1.0);
-        let w = wide * 2.0 / n_w;
-        let i = clamp(floor((s + wide) / w), 0.0, n_w - 1.0);
-        let x = s + wide - (i + 0.5) * w;
-        let st = clamp(floor(y / high), 0.0, n_st - 1.0);
-        let yy = y - st * high;
-        let door = in.f == 0u && st == 0.0 && i == floor(n_w * 0.5);
-        let firm = what >= 1.0;
-        if (door) {
-            let dw = select(0.50, 0.95, firm);
-            let dh = select(2.05, min(high - 0.5, 2.5), firm);
-            // steps from the ground to the floor
-            let drop = in.paint.a;
-            let stair = pane(vec2<f32>(x, y + drop * 0.5), vec2<f32>(dw + 0.25, drop * 0.5), px);
-            alb = mix(alb, vec3<f32>(0.30, 0.285, 0.26) * (0.8 + 0.4 * n1), stair);
-            lit = mix(lit, 1.0 - 0.6 * lines(y, 0.18, 0.03, px), stair);
-            let frame = pane(vec2<f32>(x, y - dh * 0.5 - 0.04), vec2<f32>(dw + 0.12, dh * 0.5 + 0.09), px);
-            alb = mix(alb, vec3<f32>(0.55, 0.52, 0.46), frame);
-            let leaf = pane(vec2<f32>(x, y - dh * 0.5), vec2<f32>(dw, dh * 0.5), px);
-            let h = fract(seed * 13.0);
-            alb = mix(alb, mix(mix(vec3<f32>(0.16, 0.085, 0.04), vec3<f32>(0.05, 0.12, 0.09), step(0.45, h)), vec3<f32>(0.20, 0.03, 0.025), step(0.78, h)), leaf);
-            lit = mix(lit, 1.0 - 0.5 * lines(x, dw * select(0.5, 1.0, firm), 0.02, px), max(frame, leaf));
-            // over the door of a business a board in the colour the map gives it
-            if (firm) {
-                let b = pane(vec2<f32>(x, y - dh - 0.45), vec2<f32>(min(w * 0.46, 1.6), 0.24), px);
-                var c = vec3<f32>(0.22, 0.42, 0.10);
-                if (what == 2.0) { c = vec3<f32>(0.75, 0.28, 0.05); } else if (what == 3.0) { c = vec3<f32>(0.10, 0.34, 0.62); } else if (what == 4.0) { c = vec3<f32>(0.52, 0.18, 0.48); }
-                alb = mix(alb, c * 0.8, b);
-                lit = mix(lit, 1.0, b);
-            }
-        } else if (y > 0.0 && y < n_st * high && w > 1.5 && fract(sin(i * 17.3 + st * 41.7 + f32(in.f) * 7.1 + seed * 311.0) * 917.3) < 0.86) {
-            let half = vec2<f32>(0.48, high * 0.205);
-            let p = vec2<f32>(x, yy - high * 0.56);
-            let frame = pane(p, half + 0.08, px);
-            alb = mix(alb, vec3<f32>(0.58, 0.56, 0.50), frame);
-            lit = mix(lit, 1.0, frame);
-            glass = pane(p, half, px) * (1.0 - max(lines(p.x + 0.48, 0.48, 0.045, px), lines(p.y, half.y, 0.045, px)));
-            alb = mix(alb, vec3<f32>(0.018, 0.021, 0.024), glass);
-        }
+        let w = wall_paint(in.f, vec3<f32>(q.x, q.y - in.more.x, q.z), vec4<f32>(in.size.xy, in.size.z - in.more.x, in.more.z), in.paint, in.more.w, px, dist, false);
+        alb = w.alb;
+        lit = w.lit;
+        glass = w.glass;
     }
     alb *= mix(1.0, 0.65, pv(P_WETNESS)) * mix(0.75, 1.0, lit);
     let sun = g.sun.xyz;

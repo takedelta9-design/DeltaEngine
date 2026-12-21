@@ -262,6 +262,9 @@ impl Lod {
         self.bodies.clear();
         self.start();
     }
+    pub fn forget_one(&mut self, id: u32) {
+        self.bodies.remove(&id);
+    }
     pub fn start(&mut self) {
         self.show.clear();
         self.b.clear();

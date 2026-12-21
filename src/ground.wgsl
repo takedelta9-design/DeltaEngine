@@ -206,7 +206,7 @@ fn hex_h(layer: i32, uv: vec2<f32>, c: vec2<i32>, w0: f32, lod: f32) -> vec2<f32
 }
 fn mat_height(layer: i32, xz: vec2<f32>, i: f32, fp: f32) -> f32 {
     let uv = xz * i;
-    let lod = log2(max(fp * i * 2048.0, 1.0));
+    let lod = log2(max(fp * i * SHEET, 1.0));
     if (fp * i >= 0.5) { return textureSampleLevel(mat_alb, mat_smp, uv, layer, lod).a; }
     let hx = hex_at(uv, i);
     var s = vec2<f32>(0.0);

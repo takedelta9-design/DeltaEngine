@@ -7,6 +7,9 @@ use super::roads::Road;
 use super::town::{firm_size, home_size};
 use super::*;
 
+#[path = "folk.rs"]
+pub mod folk;
+
 pub const TODAY: i32 = YEARS * YEAR;
 
 #[derive(Clone, Copy, PartialEq, Debug)]

@@ -149,6 +149,7 @@ fn lib() -> Option<&'static Lib> {
     })
     .as_ref()
 }
+const MORE: &CStr = c"VK_AMD_memory_overallocation_behavior";
 fn wanted() -> bool {
     WANT.load(Relaxed) && std::env::var("FSR").map_or(true, |s| s != "0") && std::env::var("TAA").map_or(true, |s| s != "0") && there()
 }
@@ -190,6 +191,8 @@ pub fn open(adapter: &wgpu::Adapter, desc: &wgpu::DeviceDescriptor) -> Option<(w
             c"VK_KHR_synchronization2",
             c"VK_AMD_device_coherent_memory",
             c"VK_AMD_buffer_marker",
+            // not FSR's: with other programs on the card it may well be full. Then the driver makes room, instead of the game ending there
+            MORE,
         ] {
             if has(n) && !names.contains(&n) {
                 names.push(n);
@@ -248,6 +251,10 @@ pub fn open(adapter: &wgpu::Adapter, desc: &wgpu::DeviceDescriptor) -> Option<(w
             ((&raw mut coherent).cast(), 1),
             ((&raw mut index).cast(), 20),
         ];
+        let mut more = vk::DeviceMemoryOverallocationCreateInfoAMD::default().overallocation_behavior(vk::MemoryOverallocationBehaviorAMD::ALLOWED);
+        if names.contains(&MORE) {
+            mine.push(((&raw mut more).cast(), 1));
+        }
         let switch = |p: Any, i: usize| p.cast::<u32>().add(4 + i);
         mine.iter().for_each(|m| (*m.0).p_next = std::ptr::null_mut());
         mine.retain(|m| (0..m.1).any(|i| *switch(m.0, i) != 0));

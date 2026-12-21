@@ -4,7 +4,8 @@ A 3D zombie survival and crafting game with its own engine, written in Rust on w
 The folder and the program are still called `treeworld`.
 
 - An endless forest world made by a simulation: plates drift, rivers and ice wear the land down, plants spread
-- 50,000 people whose 300 years of families, jobs and sicknesses are worked out beforehand and can be read on the map
+- 50,000 people whose 300 years of families, jobs and sicknesses are worked out beforehand and can be read on the map. They live in houses you can enter, and talk
+- 150,000 animals of 34 kinds that have lived through the same 300 years
 - Physics-driven characters, bags and inventory, weather, birds and sea
 
 `CHANGELOG.md` says what each version brought, `ENGINE.md` how it works, `PLAN.md` and `docs/` where it is going, `CREDITS.md` who has to be named.
@@ -22,7 +23,7 @@ or belong to somebody else. Keep a backup of them.
 | Folder | About | What it is |
 | --- | --- | --- |
 | `assets/` | 3 GB | ground and rock scans, people, skins, cloth, recorded movements, the first world |
-| `library/` | 9 GB | trees, plants, birds, animals |
+| `library/` | 9 GB | trees, plants, birds, animals, furniture and things (`library/things`) |
 | `fsr/` | 35 MB | AMD's two FSR 4 files |
 
 `worlds/`, `saves/`, `cache/`, `out/` and `target/` are made by the game or the build and are not kept either.

@@ -4,6 +4,7 @@ pub mod climate;
 pub mod fine;
 pub mod flow;
 pub mod grid;
+pub mod beasts;
 pub mod ground;
 pub mod ice;
 pub mod life;
@@ -19,6 +20,13 @@ use rayon::prelude::*;
 use std::path::Path;
 
 pub const N: usize = 512; // cells of 512 m
+// the same with each of them, several at a time (for the game, which has no other use for rayon)
+pub fn each<T: Send>(l: &mut [T], f: impl Fn(&mut T) + Sync + Send) {
+    l.par_iter_mut().with_max_len(1).for_each(f);
+}
+pub fn both(a: impl FnOnce() + Send, b: impl FnOnce() + Send) {
+    rayon::join(a, b);
+}
 pub fn threads(n: usize) -> rayon::ThreadPool {
     rayon::ThreadPoolBuilder::new().num_threads(n).build().expect("threads")
 }
@@ -35,18 +43,28 @@ impl From<std::io::Error> for End {
 }
 // library: the folder with `trees` and `plants`. out: where the world goes. What is done so far is kept there too, so that a world that was
 // stopped goes on where it was; a finished one has a world.json, which is written last.
+// how much of the time the land takes, and the people; the rest are the animals
+const LAND: f32 = 0.40;
+const FOLK: f32 = 0.07;
 pub fn make(seed: u32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<(), End> {
     std::fs::create_dir_all(out)?;
     let (state, land, whole) = (out.join("state.part"), out.join("land.part"), out.join("world.part"));
     if !whole.exists() {
-        grow(seed, library, out, &Part(watch, 0.0, 0.88), &state, &land)?;
+        grow(seed, library, out, &Part(watch, 0.0, LAND), &state, &land)?;
     }
     // a world without people is still a world: whatever goes wrong with them does not take it away
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| people::run(out, library, &Part(watch, 0.88, 0.12)))) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| people::run(out, library, &Part(watch, LAND, FOLK)))) {
         Ok(Err(End::Stopped)) => return Err(End::Stopped),
         Ok(Err(End::Broke(s))) => eprintln!("no people: {s}"),
         Ok(Ok(s)) => println!("{s}"),
         Err(_) => eprintln!("no people: see above"),
+    }
+    // nor without animals: the game then puts some where the land suits them
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| beasts::make(out, &Part(watch, LAND + FOLK, 1.0 - LAND - FOLK)))) {
+        Ok(Err(End::Stopped)) => return Err(End::Stopped),
+        Ok(Err(End::Broke(s))) => eprintln!("no animals: {s}"),
+        Ok(Ok(r)) => println!("{}", r.summary),
+        Err(_) => eprintln!("no animals: see above"),
     }
     std::fs::rename(whole, out.join("world.json"))?;
     let _ = std::fs::remove_file(state);

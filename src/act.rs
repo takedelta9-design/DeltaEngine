@@ -2574,7 +2574,7 @@ impl Act {
             let speed = mover.speed();
             if self.front {
                 // somebody looks them in the face: they look back, not all the time
-                if speed < 2.5 && c.distance(eye) < 6.0 && (s.clock / 4.6).fract() < 0.72 {
+                if speed < 2.5 && (1.0..6.0).contains(&c.distance(eye)) && (s.clock / 4.6).fract() < 0.72 {
                     to = Some(c - eye);
                 }
             } else if a < 1.55 || (a < 1.75 && self.turn > 0.0) {

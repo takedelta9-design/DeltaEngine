@@ -1517,7 +1517,7 @@ impl Mover {
 }
 
 // ---------------------------------------------------------------- onto the body at hand
-pub(super) fn arc(a: Vec3, b: Vec3) -> Quat {
+pub(crate) fn arc(a: Vec3, b: Vec3) -> Quat {
     Quat::from_rotation_arc(a.normalize(), b.normalize())
 }
 // the turn that brings one pair of directions onto another
@@ -1526,7 +1526,7 @@ pub(super) fn fit(a: Vec3, b: Vec3, to_a: Vec3, to_b: Vec3) -> Quat {
     Quat::from_mat3(&(m(to_a, to_b) * m(a, b).transpose())).normalize()
 }
 // the part of a turn that goes about a bone
-pub(super) fn twist(r: Quat, axis: Vec3) -> Quat {
+pub(crate) fn twist(r: Quat, axis: Vec3) -> Quat {
     let a = axis.normalize();
     let t = a * Vec3::new(r.x, r.y, r.z).dot(a);
     let t = Quat::from_xyzw(t.x, t.y, t.z, r.w);

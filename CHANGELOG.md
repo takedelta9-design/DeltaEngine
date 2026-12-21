@@ -3,6 +3,27 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.9.0 (2026-12-21)
+- **Seen from above**: the camera stands high and always on the same side, as in Project Zomboid. She looks, reaches and aims where the pointer is (controller: right stick); the wheel zooms. Roofs, upper floors and
+  walls that hide her open up. The view over the shoulder is still there, as a switch in Debug
+- **Houses to go into**: every house and business has rooms of its own, with stairs, doors that open and fall shut, windows and furniture. No two are laid out the same, and one is the same every time you come back
+- **Things to find**: 95 of them, in cupboards, chests, fridges and on shelves, and what is there suits the room. E opens one and shows it beside your own things. What you take or move is saved. Eating, shooting and
+  putting on the clothes you find do not work yet
+- **The townspeople are at home**: they get up, wash, cook, go to work, shop, visit friends, sit in the inn and go to bed. They walk along the streets, through doors and up the stairs, sit down and lie down
+- **Talk to them** (E or X before somebody): who they are, their work, family, friends and feuds, their town, the news, and where to find a shop or a doctor. They remember you, greet you, and mind if you shove them or
+  stand in their bedroom. Children are only talked about, they are not shown
+- **A day has hours**: it lasts sixty minutes, the sun goes with it, and the pause menu has the time. The seasons go on as before
+- **Animals**: 34 kinds have lived through the same 300 years as the people, one by one: they graze, hunt, have young, wander off, starve and die out if it goes badly. Those near you are there, with their herd, on their
+  farm or on the hunt. One that dies stays dead. 21 small kinds live around them
+- A new world takes longer to make for that: about fifteen minutes. A world made before has animals too, chosen by the climate; only a new one has the 300 years
+- Nobody comes near with a jerk any more: hair, clothes and pictures of people and animals are made ready on the side, and looking for trees and stones no longer waits for the graphics card
+- **Textures: Full or Half** (start screen and pause menu settings, needs a restart): Half takes about 1.3 GB less on the graphics card, for cards of 6 GB or when
+  another program holds part of the card. The whole game takes about 6.3 GB at Full and 4.4 GB at Half (1080p, rays on)
+- The pictures of birds, animals and plants and the shade of the trees take a quarter of the room on the card they took before, with no difference to be seen
+- With FSR 4 on an AMD card, the driver now makes room when other programs fill the card, instead of the game stopping with "Out of Memory"
+- Repaired: the game froze for good when somebody in a skirt or dress fell so that a leg came above the waist (also in 0.8.0)
+- Needs `library/things` and the animals in `library/animals`
+
 ## 0.8.0 (2026-12-20)
 - **The towns stand in the world**: every house, farm, shop and works of the map is there where the map shows it, with its streets, the paths between the places and bridges over the rivers. They are still
   plain shapes with a roof, painted doors and windows; nobody can go in and nobody lives there yet. The board over a door has the colour the map gives the business

@@ -15,8 +15,10 @@ pub struct Settings {
     pub share: f32,  // of it that is really drawn, the rest is worked out (fsr.rs, taa.wgsl)
     pub fsr: bool,
     pub rays: bool,
+    pub half: bool, // the pictures on things at half their width (tex.rs)
     pub full: bool,
     pub splash: bool,
+    pub above: bool, // seen from above, else over the shoulder
     pub world: String, // the one that is played, see world_dir
     pub save: String,  // and the game in it (saves.rs); empty: a new one
 }
@@ -24,7 +26,7 @@ pub const SIZES: [(u32, u32); 5] = [(0, 0), (1280, 720), (1600, 900), (1920, 108
 const SHARES: [(f32, &str); 5] = [(0.5, "Performance, 50 %"), (0.59, "Balanced, 59 %"), (0.67, "Quality, 67 %"), (0.77, "High, 77 %"), (1.0, "Full, 100 %")];
 impl Default for Settings {
     fn default() -> Self {
-        Settings { size: 0, share: 0.59, fsr: true, rays: true, full: false, splash: true, world: SHIPPED.into(), save: String::new() }
+        Settings { size: 0, share: 0.59, fsr: true, rays: true, half: false, full: false, splash: true, above: true, world: SHIPPED.into(), save: String::new() }
     }
 }
 impl Settings {
@@ -39,8 +41,10 @@ impl Settings {
                 "share" => s.share = v.parse().unwrap_or(s.share).clamp(0.4, 1.0),
                 "fsr" => s.fsr = v == "on",
                 "rays" => s.rays = v == "on",
+                "textures" => s.half = v == "half",
                 "full" => s.full = v == "on",
                 "splash" => s.splash = v == "on",
+                "above" => s.above = v == "on",
                 "world" if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => s.world = v.into(),
                 "save" if v.bytes().all(|b| b.is_ascii_digit()) => s.save = v.into(),
                 _ => {}
@@ -51,7 +55,7 @@ impl Settings {
     fn text(&self) -> String {
         let on = |b: bool| if b { "on" } else { "off" };
         let z = SIZES[self.size];
-        format!("# written by DELTAENGINE {VERSION}\nsize = {}x{}\nshare = {:.2}\nfsr = {}\nrays = {}\nfull = {}\nsplash = {}\nworld = {}\nsave = {}\n", z.0, z.1, self.share, on(self.fsr), on(self.rays), on(self.full), on(self.splash), self.world, self.save)
+        format!("# written by DELTAENGINE {VERSION}\nsize = {}x{}\nshare = {:.2}\nfsr = {}\nrays = {}\ntextures = {}\nfull = {}\nsplash = {}\nabove = {}\nworld = {}\nsave = {}\n", z.0, z.1, self.share, on(self.fsr), on(self.rays), if self.half { "half" } else { "full" }, on(self.full), on(self.splash), on(self.above), self.world, self.save)
     }
     // written beside the old file first, so that a crash in between costs neither
     pub fn write(&self) -> std::io::Result<()> {
@@ -166,13 +170,14 @@ pub const PAPER: [f32; 4] = [0.93, 0.91, 0.87, 1.0];
 pub const GREY: [f32; 4] = [0.60, 0.58, 0.54, 1.0];
 const BRASS: [f32; 4] = super::ui_proto::BRASS;
 // the lines of the settings, here and in the pause menu (pause.rs), and what is said about them
-pub const OPTIONS: [&str; 6] = ["Picture", "Sharpness", "Upscaling", "Ray tracing", "Full screen", "Splash screens"];
-pub const SPLASH: usize = 5; // from here on they are only for the start screen
-pub const ABOUT: [&str; 6] = [
+pub const OPTIONS: [&str; 7] = ["Picture", "Sharpness", "Upscaling", "Ray tracing", "Textures", "Full screen", "Splash screens"];
+pub const SPLASH: usize = 6; // from here on they are only for the start screen
+pub const ABOUT: [&str; 7] = [
     "How large the picture is. As the window is the sharpest: nothing is stretched.",
     "How much of it is really drawn, the rest is worked out. Lower is faster, higher is sharper.",
     "What works out the rest: AMD's FSR 4 or the engine's own way. F10 in the world shows the difference.",
     "Reflections, sky light and shadows by rays. Off is faster.",
+    "How fine the ground, stones, furniture and far trees are. Half takes 1.3 GB less on the graphics card.",
     "The whole screen instead of a window.",
     "DELTAWORX and DELTAENGINE at the start.",
 ];
@@ -264,8 +269,9 @@ impl Front {
             1 => SHARES[self.share()].1.into(),
             2 => if !self.set.fsr { "Built in" } else if super::fsr::there() { "FSR 4" } else { "FSR 4 (files missing)" }.into(),
             3 => yes(self.set.rays),
-            4 => yes(self.set.full),
-            5 => yes(self.set.splash),
+            4 => if self.set.half { "Half" } else { "Full" }.into(),
+            5 => yes(self.set.full),
+            6 => yes(self.set.splash),
             _ => String::new(),
         }
     }
@@ -277,8 +283,9 @@ impl Front {
             1 => self.set.share = SHARES[(self.share() as i32 + step).rem_euclid(SHARES.len() as i32) as usize].0,
             2 => self.set.fsr = !self.set.fsr,
             3 => self.set.rays = !self.set.rays,
-            4 => self.set.full = !self.set.full,
-            5 => self.set.splash = !self.set.splash,
+            4 => self.set.half = !self.set.half,
+            5 => self.set.full = !self.set.full,
+            6 => self.set.splash = !self.set.splash,
             _ => {}
         }
         if self.set == was {
@@ -296,7 +303,7 @@ impl Front {
     }
     // what is set only shows after another start
     pub fn other_picture(&self) -> bool {
-        (self.set.size, self.set.share, self.set.fsr, self.set.rays) != (self.saved.size, self.saved.share, self.saved.fsr, self.saved.rays)
+        (self.set.size, self.set.share, self.set.fsr, self.set.rays, self.set.half) != (self.saved.size, self.saved.share, self.saved.fsr, self.saved.rays, self.saved.half)
     }
     fn lines(&self) -> Vec<String> {
         let l: Vec<&str> = match self.page {
@@ -421,7 +428,7 @@ impl Front {
             let says = [
                 "Type a number, or go left and right. The same number always makes the same world.",
                 "Another number.",
-                if there(&self.seed) { "This world is made already." } else { "Half a billion years of plates, rivers, ice and forests, worked out while you watch. It takes some minutes." },
+                if there(&self.seed) { "This world is made already." } else { "Half a billion years of plates, rivers, ice and forests, worked out while you watch, then 300 years of people and animals. It takes about a quarter of an hour." },
                 "",
             ];
             let note = if self.note.is_empty() { says[self.at] } else { &self.note };
@@ -509,7 +516,7 @@ mod tests {
     #[test]
     fn front_settings() {
         for size in 0..SIZES.len() {
-            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, full: size > 1, splash: size == 3, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() } };
+            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, half: size % 3 == 1, full: size > 1, splash: size == 3, above: size == 2, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() } };
             assert_eq!(Settings::of(&s.text()), s);
         }
         assert_eq!(Settings::of("size = nonsense\nshare = 9\nwhat"), Settings { share: 1.0, ..Default::default() });

@@ -22,6 +22,7 @@ pub enum Where {
     Hand(usize),
     Both,
     Back,
+    Stands,
     In(usize), // this thing of the list
 }
 #[derive(Clone, PartialEq, Debug)]
@@ -46,6 +47,10 @@ pub struct Save {
     pub sets: Vec<(String, f32)>, // the parameters that shape the land, and the sun
     pub things: Vec<Thing>,
     pub taken: Vec<(u32, u32, glam::IVec2)>,
+    pub houses: Vec<u32>, // the houses in which something was moved: all their things are in the list
+    pub clock: Option<f64>, // hours since the midnight before the first day
+    pub known: Vec<(u32, f32)>, // the people of the towns the player has talked to, and what they think of them
+    pub gone: Vec<u64>, // the animals that have died
     pub person: String,
     pub when: Option<SystemTime>,
 }
@@ -62,6 +67,7 @@ impl Thing {
             Where::Hand(k) => ["left", "right"][k].to_string(),
             Where::Both => "both".into(),
             Where::Back => "back".into(),
+            Where::Stands => "stands".into(),
             Where::In(b) => format!("in{b}"),
         };
         let (p, q) = (self.at, self.rot);
@@ -80,6 +86,7 @@ impl Thing {
             "right" => Where::Hand(1),
             "both" => Where::Both,
             "back" => Where::Back,
+            "stands" => Where::Stands,
             p => p.strip_prefix("in").and_then(|b| b.parse().ok()).map_or(Where::Loose, Where::In),
         };
         let q = glam::Quat::from_xyzw(n[3] as f32, n[4] as f32, n[5] as f32, n[6] as f32);
@@ -90,11 +97,16 @@ impl Thing {
 impl Save {
     // the game as it is now
     #[allow(clippy::too_many_arguments)]
-    pub fn of(id: &str, world: &str, played: f64, look: [f32; 3], r: &Renderer, wild: &wild::Wild, p: &Params, sc: &Scene) -> Save {
+    pub fn of(id: &str, world: &str, played: f64, look: [f32; 3], r: &Renderer, wild: &wild::Wild, folk: &folk::Folk, p: &Params, sc: &Scene) -> Save {
         let w = r.weather.get();
         let mut s = Save { id: id.into(), version: front::VERSION.into(), world: world.into(), played, day: r.year.get()[0], look, ..Default::default() };
         s.time = [wild.hours, r.years.get(), w.cloud, w.rain, w.wet, w.river];
         s.sets = params::PARAMS.iter().enumerate().filter(|(_, d)| d.regen || d.name.starts_with("sun_")).map(|(i, d)| (d.name.to_string(), p.v[i])).collect();
+        s.clock = Some(folk.clock);
+        s.known = folk.known.iter().map(|(w, l)| (*w, *l)).collect();
+        s.known.sort_by_key(|k| k.0);
+        s.gone = r.birds.borrow().iter().flat_map(|b| b.fauna.gone.iter().copied()).collect();
+        s.gone.sort();
         s.scene(sc);
         s
     }
@@ -104,10 +116,14 @@ impl Save {
         self.at = [at.x, at.y, sc.world_facing() as f64];
         self.person = sc.text();
         let h = &sc.act.hands;
-        self.things = sc.stage.items.iter().enumerate().map(|(i, it)| {
+        let (keep, houses) = sc.stage.worth_keeping();
+        self.houses = houses;
+        let nr: std::collections::HashMap<usize, usize> = keep.iter().enumerate().map(|(n, i)| (*i, n)).collect();
+        self.things = keep.iter().map(|i| (*i, &sc.stage.items[*i])).map(|(i, it)| {
             let has = [0, 1].map(|k| h.item(k) == Some(i));
             let place = match it.place {
-                Place::In(b) => Where::In(b),
+                Place::In(b) => nr.get(&b).map_or(Where::Loose, |b| Where::In(*b)),
+                Place::Stands => Where::Stands,
                 Place::Back => Where::Back,
                 Place::Hand if has == [true, true] => Where::Both,
                 Place::Hand if has[0] || has[1] => Where::Hand(has[1] as usize),
@@ -128,6 +144,10 @@ impl Save {
         o += &format!("at {} {} {}\nlook {}\ntime {}\n", self.at[0], self.at[1], self.at[2], list(&self.look), list(&self.time));
         self.sets.iter().for_each(|(n, v)| o += &format!("set {n} {v}\n"));
         self.things.iter().for_each(|t| o += &t.text());
+        self.houses.iter().for_each(|h| o += &format!("house {h}\n"));
+        self.clock.iter().for_each(|c| o += &format!("clock {c:.4}\n"));
+        self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
+        self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
         self.person.lines().for_each(|l| o += &format!("person {l}\n"));
         o + "end\n"
@@ -160,6 +180,10 @@ impl Save {
                     s.things.last_mut()?.wood = Some((n[0] as u32, Vec3::new(f(1), f(2), f(3)), g));
                 }
                 "taken" => s.taken.extend(some::<4>(v).map(|n| (n[0] as u32, n[1] as u32, glam::IVec2::new(n[2] as i32, n[3] as i32)))),
+                "house" => s.houses.push(v.trim().parse().ok()?),
+                "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
+                "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
+                "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
                 "person" => s.person += &format!("{v}\n"),
                 _ => {}
             }
@@ -221,6 +245,7 @@ impl Save {
     // everything there was, to where it was. They have to stand there already
     pub fn things(&self, sc: &mut Scene) {
         sc.stage.taken = self.taken.iter().map(|t| props::Taken { slot: t.0, tag: t.1, cell: t.2 }).collect();
+        sc.stage.stores.kept = self.houses.clone();
         let mut to: Vec<Option<usize>> = vec![None; self.things.len()];
         for (k, t) in self.things.iter().enumerate() {
             let at = world::to_local(t.at);
@@ -245,6 +270,7 @@ impl Save {
             let Some(i) = to[k] else { continue };
             match t.place {
                 Where::Loose => {}
+                Where::Stands => sc.stage.items[i].place = Place::Stands,
                 Where::Back => hands::put_back(sc, i, &[]),
                 Where::Hand(h) => hands::put_back(sc, i, &[h]),
                 Where::Both => hands::put_back(sc, i, &[0, 1]),

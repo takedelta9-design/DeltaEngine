@@ -188,11 +188,18 @@ impl World {
         }
     }
     // the houses and bridges near by
-    pub fn set_walls(&mut self, l: &[crate::towns::Solid]) {
+    // boxes: what is solid in the houses with rooms, near by
+    pub fn set_walls(&mut self, l: &[crate::towns::Solid], boxes: &[(Vec3, Vec3, Quat)]) {
         for old in self.walls.drain(..) {
             self.shapes.remove(old, &mut self.islands, &mut self.bodies, true);
         }
+        for (at, half, rot) in boxes {
+            let c = ColliderBuilder::cuboid(half.x, half.y, half.z).position(iso(*at, *rot)).friction(0.7).collision_groups(InteractionGroups::new(STILL, Group::ALL));
+            self.walls.push(self.shapes.insert_with_parent(c, self.still, &mut self.bodies));
+        }
         for s in l {
+            // (of a house with rooms only the roof is one piece)
+            let s = &if crate::inside::plan_of(s.k).is_some() && s.inner.is_some() { crate::towns::Solid { foot: s.eave, ..*s } } else { *s };
             let p: Vec<_> = s.corners().iter().map(|c| point![c.x, c.y, c.z]).collect();
             let Some(c) = ColliderBuilder::convex_hull(&p) else { continue };
             let c = c.friction(0.7).collision_groups(InteractionGroups::new(STILL, Group::ALL));

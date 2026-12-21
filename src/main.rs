@@ -1,10 +1,16 @@
 // Real-time octahedral-impostor forest: millions of trees, GPU generated, GPU culled, one indirect draw.
 // Headless: renders to a texture, benchmarks frame times and records a fly-through video.
+mod above;
 mod creator;
 mod daylight;
 mod gi;
+mod houses;
+mod folk;
+mod paths;
 mod human;
+mod inside;
 mod params;
+mod things;
 mod pipes;
 mod prof;
 mod timing;
@@ -20,6 +26,7 @@ mod flora;
 mod canopy;
 mod perch;
 mod rays;
+mod rooms;
 mod rt_clouds;
 mod rt_gi;
 mod rt_refl;
@@ -40,6 +47,7 @@ mod towns;
 mod gamepad;
 mod ui;
 mod ui_bag;
+mod ui_talk;
 mod ui_gpu;
 mod ui_kit;
 mod ui_proto;
@@ -128,6 +136,7 @@ struct Globals {
     cloud_st: [f32; 4],       // sun_trans(CLOUD_Y).rgb, 0
     org: [f32; 4],            // where fine things count from, and cam_pos from there
     cam_lo: [f32; 4],         // the rest of the camera's place that cam_pos cannot hold
+    cut: [[f32; 4]; 2],       // what is opened round the player in the view from above
 }
 const WIN_OFF: u64 = 976;
 // the day of the year the world starts on (DAY=): a June morning
@@ -186,7 +195,7 @@ fn init_gpu() -> Gpu {
         label: Some("treeworld"),
         required_features: (wgpu::Features::TEXTURE_COMPRESSION_BC | wgpu::Features::SHADER_EARLY_DEPTH_TEST | wgpu::Features::INDIRECT_FIRST_INSTANCE) & if cfg!(test) { adapter.features() } else { wgpu::Features::all() } | (adapter.features() & (prof::NEEDS | wgpu::Features::PIPELINE_CACHE | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)) | wgpu::Features::FLOAT32_FILTERABLE | if rt { wgpu::Features::EXPERIMENTAL_RAY_QUERY } else { wgpu::Features::empty() },
         required_limits: limits,
-        memory_hints: wgpu::MemoryHints::Performance,
+        memory_hints: wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: 32 << 20..64 << 20 }, // (larger ones stay half empty)
         trace: wgpu::Trace::Off,
         experimental_features: if rt { unsafe { wgpu::ExperimentalFeatures::enabled() } } else { wgpu::ExperimentalFeatures::disabled() },
     };
@@ -197,6 +206,31 @@ fn init_gpu() -> Gpu {
     let (device, queue) = fsr::open(&adapter, &desc).unwrap_or_else(|| pollster::block_on(adapter.request_device(&desc)).expect("device"));
     pipes::open(&adapter, &device);
     Gpu { instance, adapter, device, queue, name }
+}
+const MAX_T: usize = 64; // trees of one question
+// something the card was asked for: it is there a few frames later, and nobody waits for it
+pub struct Asked {
+    buf: wgpu::Buffer,
+    there: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+impl Asked {
+    // e: what works it out into `from`; the first `long` bytes of that are wanted
+    pub fn new(gpu: &Gpu, mut e: wgpu::CommandEncoder, from: &wgpu::Buffer, long: u64) -> Asked {
+        let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("asked"), size: long, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        e.copy_buffer_to_buffer(from, 0, &buf, 0, long);
+        gpu.queue.submit(Some(e.finish()));
+        let there = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let t = there.clone();
+        buf.slice(..).map_async(wgpu::MapMode::Read, move |r| t.store(r.is_ok(), std::sync::atomic::Ordering::Release));
+        Asked { buf, there }
+    }
+    pub fn ready(&self, gpu: &Gpu) -> bool {
+        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        self.there.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub fn take(&self) -> Option<Vec<u32>> {
+        self.there.load(std::sync::atomic::Ordering::Acquire).then(|| bytemuck::cast_slice(&self.buf.slice(..).get_mapped_range().unwrap()).to_vec())
+    }
 }
 fn wait(gpu: &Gpu) {
     let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
@@ -210,9 +244,13 @@ fn shader_text(src: &str, rays: bool) -> String {
     }
 }
 fn shader(gpu: &Gpu, label: &str, src: &str) -> wgpu::ShaderModule {
+    let mut text = shader_text(src, rays::ON.load(std::sync::atomic::Ordering::Relaxed));
+    if tex::half() {
+        text = text.replace("const SHEET: f32 = 2048.0;", "const SHEET: f32 = 1024.0;");
+    }
     gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(shader_text(src, rays::ON.load(std::sync::atomic::Ordering::Relaxed)).into()),
+        source: wgpu::ShaderSource::Wgsl(text.into()),
     })
 }
 fn read_u32s(gpu: &Gpu, rb: &wgpu::Buffer, n: usize) -> Vec<u32> {
@@ -342,6 +380,7 @@ struct Renderer {
     near: near::Near,
     birds: std::cell::RefCell<Option<birds::Birds>>,
     homes: Option<towns::Homes>,
+    rooms: Option<rooms::Rooms>,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
     prof: prof::Prof,
@@ -429,6 +468,8 @@ struct Renderer {
     rays: rays::Rays,
     inst_buf: wgpu::Buffer,
     touch: std::cell::Cell<[[f32; 4]; 8]>,          // counted from world::org
+    cut: std::cell::Cell<[[f32; 4]; 2]>,            // see above.rs
+    focus: std::cell::Cell<Option<glam::DVec2>>,    // where the player is, from the middle of the world: round them houses have rooms
     lo: std::cell::Cell<Vec3>,                      // see frame_with_npcs
     gorg: std::cell::Cell<glam::DVec2>,             // where the shaders count fine things from (g.org)
     moved: std::cell::RefCell<(Vec<props::Taken>, Vec<(props::Grown, Vec3, glam::Quat)>)>, // what was taken out of the forest: where nothing grows again, and where it is now
@@ -438,7 +479,6 @@ struct Renderer {
     bg_tnear: wgpu::BindGroup,
     tnear_q: wgpu::Buffer,
     tnear_out: wgpu::Buffer,
-    tnear_rb: wgpu::Buffer,
     pipe_down: wgpu::RenderPipeline,
     pipe_up: wgpu::RenderPipeline,
     bloom_views: Vec<wgpu::TextureView>,
@@ -565,6 +605,7 @@ impl Renderer {
             prev_rel,
             org: { let o = self.gorg.get(); [o.x as f32, o.y as f32, (here.x - o.x) as f32, (here.z - o.y) as f32] },
             cam_lo: self.lo.get().extend(0.0).to_array(),
+            cut: self.cut.get(),
             jit: [jit[0], jit[1], if self.taa.fsr_on() { 2.0 } else { self.taa.on as u32 as f32 }, fresh],
             rt: self.rays.built.get(),
             touch: {
@@ -812,7 +853,12 @@ impl Renderer {
 
     // Live GPU tree trunks within `radius` m of `at` (reads the streaming torus `inst_buf` so collision works anywhere in the infinite world).
     fn near_trunks(&self, at: glam::Vec2, radius: f32) -> Vec<(Vec3, f32, f32)> {
-        const MAX_T: usize = 64;
+        let a = self.ask_trunks(at, radius);
+        wait(&self.gpu);
+        self.read_trunks(&a.take().unwrap_or_default(), at, radius)
+    }
+    // the same, asked for now and read when it is there
+    fn ask_trunks(&self, at: glam::Vec2, radius: f32) -> Asked {
         let from = world::to_abs2(at);
         let q = [from.x as f32, from.y as f32, radius, (radius / CELL).ceil() + 1.0];
         self.gpu.queue.write_buffer(&self.tnear_q, 0, bytemuck::cast_slice(&q));
@@ -824,23 +870,19 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_tnear, &[]);
             p.dispatch_workgroups(1, 1, 1);
         }
-        let bytes = ((1 + MAX_T) * 16) as u64;
-        e.copy_buffer_to_buffer(&self.tnear_out, 0, &self.tnear_rb, 0, bytes);
-        self.gpu.queue.submit(Some(e.finish()));
-        self.tnear_rb.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        wait(&self.gpu);
-        let mapped = self.tnear_rb.slice(..).get_mapped_range().unwrap();
-        let raw: &[[u32; 4]] = bytemuck::cast_slice(&mapped);
-        let count = (raw[0][0] as usize).min(MAX_T);
+        Asked::new(&self.gpu, e, &self.tnear_out, ((1 + MAX_T) * 16) as u64)
+    }
+    fn read_trunks(&self, raw: &[u32], at: glam::Vec2, radius: f32) -> Vec<(Vec3, f32, f32)> {
+        let raw: &[[u32; 4]] = bytemuck::cast_slice(raw);
+        let count = raw.first().map_or(0, |r| r[0] as usize).min(MAX_T);
         let mut out = Vec::with_capacity(count);
-        *self.raw_near.borrow_mut() = raw[1..1 + count].to_vec();
-        for &inst in &raw[1..1 + count] {
+        let raw = raw.get(1..1 + count).unwrap_or_default();
+        *self.raw_near.borrow_mut() = raw.to_vec();
+        for &inst in raw {
             if let Some(t) = self.unpack_trunk(inst, at, radius) {
                 out.push(t);
             }
         }
-        drop(mapped);
-        self.tnear_rb.unmap();
         out
     }
 
@@ -938,7 +980,11 @@ impl Renderer {
         let d = &self.gpu.device;
         q.write_buffer(&self.g_buf, 0, bytemuck::bytes_of(&gl));
         if let Some(h) = &self.homes {
-            h.pick(cam.pos.as_dvec3(), Mat4::from_cols_array_2d(&gl.vp_rel), 8000.0);
+            let vp = Mat4::from_cols_array_2d(&gl.vp_rel);
+            h.pick(cam.pos.as_dvec3(), vp, 8000.0);
+            if let Some(r) = &self.rooms {
+                r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
+            }
         }
         self.update_inf(cam, scrolled);
         q.write_buffer(&self.args, 0, bytemuck::cast_slice(&[4u32, 0, 0, 0]));
@@ -1285,6 +1331,12 @@ impl Renderer {
             if wide {
                 h.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
             }
+            if let Some(r) = &self.rooms {
+                r.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
+                if wide {
+                    r.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+                }
+            }
         }
         let mut seeded_world_shadow = false;
         if let (Some((sc, st)), Some(prep)) = (player, player_prep.as_ref()) {
@@ -1409,7 +1461,7 @@ impl Renderer {
                 });
             }
             if let Some(h) = &self.homes {
-                sub("homes", !trees, false, &mut |p| h.draw(p));
+                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } });
             }
             if let Some(pr) = props {
                 sub("debris", !trees && self.homes.is_none(), false, &mut |p| pr.draw(p, 0));
@@ -1496,6 +1548,7 @@ impl Renderer {
             }
             if let Some(h) = &self.homes {
                 h.draw(&mut p);
+                if let Some(r) = &self.rooms { r.draw(&mut p) }
                 self.prof.mark_in(&mut p, "houses");
             }
             if let Some(pr) = props {
@@ -2079,9 +2132,11 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             view_formats: &[],
         })
     };
-    let alb_tex = mk_tex(wgpu::TextureFormat::Rgba8UnormSrgb, "albedo atlas");
-    let ndm_tex = mk_tex(wgpu::TextureFormat::Rgba8Unorm, "normal/depth atlas");
-    let aux_tex = mk_tex_fmt(d, wgpu::TextureFormat::R8Unorm, "impostor AO atlas");
+    // (thin branches suffer from being pressed: only where half is enough)
+    let half = tex::half();
+    let alb_tex = mk_tex(if half { wgpu::TextureFormat::Bc7RgbaUnormSrgb } else { wgpu::TextureFormat::Rgba8UnormSrgb }, "albedo atlas");
+    let ndm_tex = mk_tex(if half { wgpu::TextureFormat::Bc7RgbaUnorm } else { wgpu::TextureFormat::Rgba8Unorm }, "normal/depth atlas");
+    let aux_tex = mk_tex_fmt(d, wgpu::TextureFormat::Bc4RUnorm, "impostor AO atlas");
     let levels: Vec<(Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>)> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..VARIANTS)
             .map(|v| {
@@ -2089,7 +2144,8 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
                     let a = load_levels(atlas_dir, v, true);
                     let n = load_levels(atlas_dir, v, false);
                     let ao = ao_levels(&n[0]);
-                    (a, n, ao)
+                    let press = |l: Vec<Vec<u8>>, f: fn(&[u8], usize) -> Vec<u8>| -> Vec<Vec<u8>> { l.iter().enumerate().map(|(m, l)| f(l, ATLAS >> m)).collect() };
+                    if half { (press(a, bc7), press(n, bc7), press(ao, bc4)) } else { (a, n, press(ao, bc4)) }
                 })
             })
             .collect();
@@ -2097,13 +2153,14 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     });
     let mut tex_bytes = 0usize;
     for (v, (a, n, ao)) in levels.iter().enumerate() {
-        for (tex, lv, bpp) in [(&alb_tex, a, 4u32), (&ndm_tex, n, 4), (&aux_tex, ao, 1)] {
+        // (a row of blocks is as long as four rows of points)
+        for (tex, lv, bpp, tall) in [(&alb_tex, a, 4u32, if half { 4u32 } else { 1 }), (&ndm_tex, n, 4, if half { 4 } else { 1 }), (&aux_tex, ao, 2, 4)] {
             for (m, data) in lv.iter().enumerate() {
                 let sz = (ATLAS >> m) as u32;
                 gpu.queue.write_texture(
                     wgpu::TexelCopyTextureInfo { texture: tex, mip_level: m as u32, origin: wgpu::Origin3d { x: 0, y: 0, z: v as u32 }, aspect: wgpu::TextureAspect::All },
                     data,
-                    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(sz * bpp), rows_per_image: Some(sz) },
+                    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(sz * bpp), rows_per_image: Some(sz / tall) },
                     wgpu::Extent3d { width: sz, height: sz, depth_or_array_layers: 1 },
                 );
                 tex_bytes += data.len();
@@ -2404,39 +2461,8 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         let h_sur = sc.spawn(move || std::fs::read(format!("{}/sur.bc5", dir)).expect("ground materials missing: sur.bc5"));
         (h_tab.join().unwrap(), h_alb.join().unwrap(), h_nrm.join().unwrap(), h_sur.join().unwrap())
     });
-    // block-compressed (16 bytes per 4x4 pixels), layer by layer, mip by mip
-    let upload_mat = |data: Vec<u8>, fmt: wgpu::TextureFormat, size: u32| -> wgpu::TextureView {
-        const LAYERS: u32 = 45;
-        let mips = size.ilog2() + 1;
-        let blocks = |m: u32| ((size >> m) + 3) / 4;
-        let per_layer: usize = (0..mips).map(|m| (blocks(m) * blocks(m) * 16) as usize).sum();
-        assert_eq!(data.len(), LAYERS as usize * per_layer, "ground material texture out of date: run python tools/bake_materials.py");
-        let tex = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ground materials"),
-            size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: LAYERS },
-            mip_level_count: mips,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: fmt,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let mut o = 0usize;
-        for l in 0..LAYERS {
-            for m in 0..mips {
-                let nb = blocks(m);
-                let n = (nb * nb * 16) as usize;
-                gpu.queue.write_texture(
-                    wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: m, origin: wgpu::Origin3d { x: 0, y: 0, z: l }, aspect: wgpu::TextureAspect::All },
-                    &data[o..o + n],
-                    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(nb * 16), rows_per_image: Some(nb) },
-                    wgpu::Extent3d { width: nb * 4, height: nb * 4, depth_or_array_layers: 1 },
-                );
-                o += n;
-            }
-        }
-        tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() })
-    };
+    // block-compressed, layer by layer, mip by mip
+    let upload_mat = |data: Vec<u8>, fmt: wgpu::TextureFormat, size: u32| tex::blocks(&gpu, "ground materials", &data, fmt, size, 45, size.ilog2() + 1).expect("ground material texture out of date: run python tools/bake_materials.py");
     let mat_tab = d.create_buffer(&wgpu::BufferDescriptor { label: Some("material table"), size: 90 * 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     assert_eq!(tab.len(), 90 * 16, "assets/mat/table.bin is out of date: run python tools/bake_materials.py");
     gpu.queue.write_buffer(&mat_tab, 0, &tab);
@@ -2453,7 +2479,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         anisotropy_clamp: 8,
         ..Default::default()
     });
-    println!("ground materials: 45 layers at 2K, loaded in {:.1}s", t_mat.elapsed().as_secs_f32());
+    println!("ground materials: 45 layers at {}K, loaded in {:.1}s", if tex::half() { 1 } else { 2 }, t_mat.elapsed().as_secs_f32());
     LoadProgress::set(progress, 0.50, "Building lighting & forest debris...", "45 scanned rock, log & foliage meshes");
     let relief = Relief::new(&gpu, &g_buf, &inst, &mat_alb, &mat_nrm, &mat_sur, &mat_samp, &mat_tab);
     let (land_tex, land) = {
@@ -3163,13 +3189,15 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         wgpu::BindGroupEntry { binding: 53, resource: wgpu::BindingResource::TextureView(gi.down()) },
         wgpu::BindGroupEntry { binding: 54, resource: wgpu::BindingResource::Sampler(gi.samp()) },
     ][..], &shadow_both_entry[..], &ray_entry[..]].concat());
-    let homes = towns::Homes::new(&gpu, &towns::Look3 { g: &g_buf, fmt, depth: depth_state(true, wgpu::CompareFunction::Greater), ms: ms(false), scene: &[&[
+    let walls = towns::Look3 { g: &g_buf, fmt, depth: depth_state(true, wgpu::CompareFunction::Greater), ms: ms(false), scene: &[&[
         wgpu::BindGroupEntry { binding: 11, resource: hmap.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 52, resource: wgpu::BindingResource::TextureView(gi.up()) },
         wgpu::BindGroupEntry { binding: 53, resource: wgpu::BindingResource::TextureView(gi.down()) },
         wgpu::BindGroupEntry { binding: 54, resource: wgpu::BindingResource::Sampler(gi.samp()) },
         wgpu::BindGroupEntry { binding: 94, resource: wgpu::BindingResource::TextureView(&land) },
-    ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() });
+    ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() };
+    let homes = towns::Homes::new(&gpu, &walls);
+    let rooms = homes.as_ref().map(|h| rooms::Rooms::new(&gpu, &walls, h));
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
     taa.fsr = fsr::Fsr::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, &taa.trail, full_w, full_h);
@@ -3214,7 +3242,6 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let tnear_q = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear q"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let tnear_bytes = (65 * 16) as u64;
     let tnear_out = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear out"), size: tnear_bytes, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let tnear_rb = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear rb"), size: tnear_bytes, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bg_tnear = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("tnear"),
         layout: &pipe_tnear.get_bind_group_layout(0),
@@ -3285,15 +3312,18 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         inst_buf: inst.clone(),
         birds: std::cell::RefCell::new(birds),
         homes,
+        rooms,
         weather: Default::default(),
         rain,
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
+        cut: Default::default(),
+        focus: Default::default(),
         lo: std::cell::Cell::new(Vec3::ZERO),
         gorg: std::cell::Cell::new(glam::DVec2::ZERO),
         moved: Default::default(),
         vfx: (vfx, vaut),
         year: std::cell::Cell::new(year),
-        pipe_tnear, bg_tnear, tnear_q, tnear_out, tnear_rb,
+        pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, rt_sun, how_ground: Default::default(),
         canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: std::cell::Cell::new(None), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
         pipe_tree, bg_tree, msaa, resolve, hdr_tex, hdr_view, depth, frame_rb, bpr, msaa_n,
@@ -3525,7 +3555,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         wheel_y: f32,
         player: Option<(creator::Scene, studio::Studio)>,
         npcs: npc::NpcManager,
+        folk: folk::Folk, // the people of the towns
+        talk: ui_talk::Talk,
+        sun_t: f32, // seconds until the sun moves on
         flock_kind: usize, // of the next flock that is called for
+        beast_kind: usize,
         wild: wild::Wild,
         walking: bool,
         slow: bool,
@@ -3534,8 +3568,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         emote_i: usize,
         death_i: usize,
         orbit_dist: f32,
+        above: above::Above,
         focus: Vec3,
         trunks_at: glam::Vec2,
+        trunks_asked: Option<(Asked, Option<Asked>)>, // what stands and what lies about
         astray: bool, // the place the simulation counts from moved while the camera was far from the player
         debris_ready: bool,
         world_key: [f32; params::WORLD_KEY_LEN],
@@ -3573,6 +3609,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         fn press(&mut self, key: &str, p: Press) {
             let red = ui_kit::rgba(190, 96, 78, 1.0);
             let Some((sc, _)) = &mut self.player else { return };
+            // somebody stands before them: they are spoken to
+            if let (Press::Use, true) = (p, sc.act.hands.idle() && sc.on_their_feet()) {
+                if let Some(k) = folk::before(&self.npcs, sc) {
+                    self.talk.begin(&mut self.folk, &mut self.npcs, k);
+                    self.last_key = Some((key.to_string(), "Talk".into(), self.t0.elapsed().as_secs_f32()));
+                    return;
+                }
+            }
             // what came of it, and whether to show it on the screen
             let (did, show) = match p {
                 Press::Jump => (sc.world_jump(), None),
@@ -3650,6 +3694,17 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 }
             }
         }
+        // a herd ahead of the player
+        fn spawn_beasts(&mut self) {
+            let at = glam::Vec2::new(self.pos.x, self.pos.z) + glam::Vec2::new(self.yaw.cos(), self.yaw.sin()) * 32.0;
+            let Some(r) = &self.r else { return };
+            let mut g = r.birds.borrow_mut();
+            let Some(b) = g.as_mut() else { return };
+            let n = b.fauna.put(self.beast_kind, 0, at);
+            let name = birds::fauna::Fauna::kinds().nth(self.beast_kind).unwrap_or("");
+            drop(g);
+            self.toast(if n > 0 { format!("{n} {name}") } else { format!("No room for {name} there") }, ui_kit::PLAYER_COLORS[0]);
+        }
         // birds in the air ahead of the player; many: 0 = as the kind likes it
         fn spawn_flock(&mut self, many: usize) {
             let at = glam::Vec2::new(self.pos.x, self.pos.z) + glam::Vec2::new(self.yaw.cos(), self.yaw.sin()) * if many > 0 { 140.0 } else { 90.0 };
@@ -3706,7 +3761,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.game.is_empty() {
                 self.game = saves::fresh();
             }
-            let s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.params, sc);
+            let s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
             self.saver = Some(s.write());
             self.unsaved = 0.0;
             if self.front.set.save != self.game {
@@ -3828,7 +3883,26 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             // a hundred pictures a second are plenty here, the simulation and the shaders need the processor
             std::thread::sleep(std::time::Duration::from_millis(6));
         }
+        // seen from above, on foot
+        fn from_above(&self) -> bool {
+            self.above.on && self.walking && self.player.is_some()
+        }
+        fn toggle_above(&mut self) {
+            self.above.on = !self.above.on;
+            self.front.set.above = self.above.on;
+            if let Err(e) = self.front.set.write() {
+                println!("settings.txt could not be written: {e}");
+            }
+            if let (false, Some((sc, _))) = (self.above.on, &self.player) {
+                let f = sc.world_facing();
+                (self.yaw, self.pitch) = (f.cos().atan2(f.sin()), -0.14);
+            }
+            self.grab(!self.menu_open());
+            self.toast(if self.above.on { "Seen from above" } else { "Over the shoulder" }, ui_kit::PLAYER_COLORS[0]);
+        }
         fn grab(&mut self, on: bool) {
+            // from above the pointer is free: it is what they aim and reach with
+            let on = on && !self.from_above();
             if let Some(w) = &self.win {
                 if on {
                     let _ = w.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| w.set_cursor_grab(CursorGrabMode::Locked));
@@ -3851,17 +3925,34 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if let Some((sc, _)) = &mut self.player {
                 let wk = self.params.world_key();
                 let changed = wk != self.world_key;
-                if force || changed || sc.place.distance(self.trunks_at) > 3.5 {
-                    sc.stage.trunks = r.near_trunks(sc.place, 26.0);
-                    sc.stage.trunks_dirty = true;
+                let at = sc.place;
+                if force || changed {
+                    self.trunks_asked = None;
+                    sc.stage.trunks = r.near_trunks(at, 26.0);
                     if let Some(pr) = &r.props {
-                        let near = pr.near_solids(&r.gpu, sc.place, 22.0);
+                        let near = pr.near_solids(&r.gpu, at, 22.0);
                         sc.stage.found(near);
                     }
-                    self.npcs.sync_environment(sc);
-                    self.trunks_at = sc.place;
-                    self.world_key = wk;
+                } else if let Some((t, d)) = self.trunks_asked.take_if(|a| a.0.ready(&r.gpu) && a.1.as_ref().is_none_or(|d| d.ready(&r.gpu))) {
+                    sc.stage.trunks = r.read_trunks(&t.take().unwrap_or_default(), at, 26.0);
+                    if let (Some(pr), Some(d)) = (&r.props, d) {
+                        let near = pr.read_solids(&d.take().unwrap_or_default());
+                        sc.stage.found(near);
+                    }
+                } else {
+                    // on the way: it is asked for in time, and there some frames later
+                    if self.trunks_asked.is_none() && at.distance(self.trunks_at) > 3.2 {
+                        self.trunks_asked = Some((r.ask_trunks(at, 26.0), r.props.as_ref().map(|p| p.ask_solids(&r.gpu, at, 22.0))));
+                        self.trunks_at = at;
+                    }
+                    return;
                 }
+                sc.stage.trunks_dirty = true;
+                self.npcs.sync_environment(sc);
+                if self.trunks_asked.is_none() && (force || changed) {
+                    self.trunks_at = at;
+                }
+                self.world_key = wk;
             }
         }
         fn shift(&self) -> bool {
@@ -4003,6 +4094,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 return;
             }
             self.walking = !self.walking;
+            self.grab(true);
             if self.bag_open() {
                 self.ui_state.players[0].bag.shut();
                 self.grab(true);
@@ -4139,6 +4231,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 }
                 WindowEvent::CursorMoved { position, .. } => {
                     self.mouse = (position.x as f32, position.y as f32);
+                    self.above.pad = false;
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
                     if self.r.is_none() {
@@ -4150,6 +4243,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     };
                     if self.atlas.open || self.bag_open() || self.pause.open || (self.ui_state.any_drawer_open() && !self.grabbed && self.ui_state.pointer_over_ui) {
                         self.wheel_y += dy;
+                    } else if self.from_above() {
+                        self.above.zoom(dy);
                     } else if self.walking {
                         self.orbit_dist = (self.orbit_dist * 0.90f32.powf(dy)).clamp(1.2, 14.0);
                     }
@@ -4162,8 +4257,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     if state == ElementState::Pressed {
                         let open = self.menu_open() || self.bag_open() || self.atlas.open;
                         if button == MouseButton::Left {
-                            if !open && self.grabbed {
+                            if !open && self.talk.open() && self.from_above() {
+                                self.mouse_pressed = true; // for the panel
+                            } else if !open && (self.grabbed || self.from_above()) {
                                 if self.walking {
+                                    self.above.turn = 0.45;
                                     self.press("Left mouse", Press::Push);
                                 }
                             } else if !open {
@@ -4220,6 +4318,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 return;
                             }
                             let plays = self.walking && !self.menu_open();
+                            if plays && self.talk.open() && !self.bag_open() && self.talk.key(k) {
+                                return;
+                            }
                             match k {
                                 KeyCode::F1 if !event.repeat => self.set_debug(!self.ui_state.any_drawer_open()),
                                 KeyCode::KeyM if !event.repeat => self.toggle_atlas(),
@@ -4346,6 +4447,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.world_key = self.params.world_key();
                             if let Some(s) = &self.front.load {
                                 s.sky(&loaded.r, &mut self.wild);
+                                if let Some(c) = s.clock {
+                                    self.folk.clock = c;
+                                }
+                                self.folk.known = s.known.iter().copied().collect();
+                                if let Some(b) = loaded.r.birds.borrow_mut().as_mut() {
+                                    b.fauna.gone = s.gone.iter().copied().collect();
+                                }
                                 (self.game, self.played) = (s.id.clone(), s.played);
                                 (self.yaw, self.pitch, self.orbit_dist) = (s.look[0], s.look[1].clamp(-1.15, 0.85), s.look[2].clamp(1.0, 12.0));
                             }
@@ -4425,8 +4533,28 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.yaw += pad0.rx * rs_speed * dt;
                         let (lo, hi) = if self.walking { (-1.15, 0.85) } else { (-1.55, 1.55) };
                         self.pitch = (self.pitch + pad0.ry * rs_speed * 0.78 * dt).clamp(lo, hi);
+                        // from above the right stick says where they look and aim; with LB held it comes closer and goes away
+                        self.above.pad |= pad0.lx.hypot(pad0.ly).max(pad0.rx.hypot(pad0.ry)) > 0.3;
+                        let zoom = pad0.down(BTN_LB);
+                        if zoom {
+                            self.above.zoom(pad0.ry * 9.0 * dt);
+                        }
+                        let (s, c) = above::YAW.sin_cos();
+                        self.above.stick = if zoom || pad0.rx.hypot(pad0.ry) < 0.3 { glam::Vec2::ZERO } else { glam::Vec2::new(c, s) * pad0.ry + glam::Vec2::new(-s, c) * pad0.rx };
 
-                        if self.walking && !bag_open {
+                        if self.walking && !bag_open && self.talk.open() {
+                            for (b, by) in [(BTN_DPAD_UP, -1), (BTN_DPAD_DOWN, 1)] {
+                                if pad0.just_pressed(b) {
+                                    self.talk.step(by);
+                                }
+                            }
+                            if pad0.just_pressed(BTN_A) || pad0.just_pressed(BTN_X) {
+                                self.talk.choose();
+                            } else if pad0.just_pressed(BTN_B) {
+                                self.talk.back();
+                            }
+                            self.x_held = 0.0;
+                        } else if self.walking && !bag_open {
                             for (b, name, p) in [(BTN_A, "A", Press::Jump), (BTN_B, "B", Press::Crouch), (BTN_Y, "Y", Press::Swap), (BTN_R3, "R3", Press::Pace), (BTN_DPAD_UP, "Cross up", Press::Emote), (BTN_DPAD_DOWN, "Cross down", Press::Search)] {
                                 if pad0.just_pressed(b) {
                                     self.press(name, p);
@@ -4481,6 +4609,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                     }
 
+                    let over = self.from_above();
+                    if over {
+                        (self.yaw, self.pitch) = (above::YAW, self.above.pitch());
+                    }
                     let fwd = Vec3::new(self.yaw.cos() * self.pitch.cos(), self.pitch.sin(), self.yaw.sin() * self.pitch.cos());
                     let right = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
                     let k = |c: KeyCode| (!drawer_open && self.keys.contains(&c)) as i32 as f32;
@@ -4490,8 +4622,19 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.params.set("sun_elev", e);
                         self.params.set("sun_azim", a);
                     }
+                    self.sun_t -= wdt;
+                    if self.folk.sun && self.folk.on && self.sun_t <= 0.0 {
+                        self.sun_t = 0.5;
+                        let (e, a) = folk::sun(self.folk.hour());
+                        self.params.set("sun_elev", e);
+                        self.params.set("sun_azim", a);
+                    }
                     if let Some(r) = &self.r {
-                        r.set_params(&self.params);
+                        let mut p = self.params;
+                        if over {
+                            p.set("fov", above::FOV);
+                        }
+                        r.set_params(&p);
                         r.sun.set(self.params.sun_dir());
                     }
 
@@ -4517,15 +4660,40 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         } else {
                             1
                         };
-                        let strafe_on = !drawer_open && (self.strafe || pad0.down(BTN_LB) || guard);
-                        let face = strafe_on.then(|| fwd_xz.x.atan2(fwd_xz.y));
-                        let preview_eye = self.focus - fwd * self.orbit_dist;
+                        let strafe_on = !drawer_open && (self.strafe || pad0.down(BTN_LB) && !over || guard);
+                        let mut face = strafe_on.then(|| fwd_xz.x.atan2(fwd_xz.y));
+                        let mut preview_eye = self.focus - fwd * self.orbit_dist;
+                        let mut sight = (preview_eye, fwd);
+                        if let (true, Some((sc, _))) = (over, &self.player) {
+                            let bag = self.bag_open();
+                            let a = &mut self.above;
+                            let hips = sc.world_hips();
+                            let size = self.screen.as_ref().map_or((1, 1), |s| s.size());
+                            let at = glam::Vec2::new(self.mouse.0 / size.0.max(1) as f32, self.mouse.1 / size.1.max(1) as f32);
+                            a.aim = if bag || drawer_open {
+                                None
+                            } else if a.pad {
+                                (a.stick.length() > 0.3).then(|| hips + Vec3::new(a.stick.x, -0.12, a.stick.y).normalize() * 4.0)
+                            } else {
+                                a.pointed(self.focus, at, size.0 as f32 / size.1.max(1) as f32)
+                            };
+                            sight = a.sight(sc.world_head(), sc.world_facing());
+                            face = (strafe_on || a.turn > 0.0 && !drawer_open || a.pad && a.stick.length() > 0.3).then(|| a.face(glam::Vec2::new(hips.x, hips.z)).unwrap_or(sc.world_facing()));
+                            preview_eye = a.as_near(self.focus);
+                            a.step(self.focus, guard, dt);
+                        }
                         if let Some((sc, st)) = self.player.as_mut().filter(|_| !paused) {
                             sc.world_guard(guard);
-                            sc.set_world_steer(go, face, gait, (preview_eye, fwd));
+                            sc.set_world_steer(go, face, gait, sight);
+                            self.folk.tick(&mut self.npcs, sc, st, dt, over);
+                            self.talk.tick(&mut self.folk, &mut self.npcs, sc, dt);
                             let npc_hit = self.npcs.step_all(sc, st, preview_eye, dt);
                             if let Some(f) = sc.act.hands.struck.take() {
                                 let hit = self.npcs.shoved(sc, f);
+                                if let Some(id) = hit {
+                                    self.folk.shoved(&mut self.npcs, id);
+                                }
+                                let hit = hit.is_some();
                                 self.pads.rumble(0, if hit { 0.55 } else { 0.15 }, if hit { 0.70 } else { 0.25 }, 0.12);
                             }
                             // a branch or a stone was taken: it is in nobody's way there any more
@@ -4548,8 +4716,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.prev_ragdoll = rag_now;
                         }
                         self.refresh_trunks(false);
-                        let mut eye = self.focus - fwd * self.orbit_dist;
-                        if let Some((sc, _)) = &self.player {
+                        let mut eye = if over { self.above.eye(self.focus) } else { self.focus - fwd * self.orbit_dist };
+                        if let Some((sc, _)) = self.player.as_ref().filter(|_| !over) {
                             if let Some(hit) = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15) {
                                 let d = (hit.distance(self.focus) - 0.15).max(0.55);
                                 eye = self.focus - fwd * d;
@@ -4560,7 +4728,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             eye.y = min_y;
                         }
                         self.pos = eye;
-                        Cam { pos: eye, fwd: (self.focus - eye).normalize_or(fwd) }
+                        Cam { pos: eye, fwd: if over { self.above.fwd() } else { (self.focus - eye).normalize_or(fwd) } }
                     } else {
                         let bed_y = world::land(self.pos.x, self.pos.z).0;
                         let alt = (self.pos.y - bed_y).max(1.0);
@@ -4580,6 +4748,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     sc.place_world(at, yaw);
                                 }
                                 sc.set_world_steer(glam::Vec2::ZERO, None, 1, (self.pos, fwd));
+                                self.folk.tick(&mut self.npcs, sc, st, dt, false);
                                 let _ = self.npcs.step_all(sc, st, self.pos, dt);
                             }
                         }
@@ -4625,8 +4794,19 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     let s = {
                         let r = self.r.as_ref().unwrap();
                         r.touch.set(touch);
+                        r.focus.set(self.player.as_ref().map(|p| world::to_abs2(p.0.place)).filter(|p| towns::off(*p, glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)).length() < 90.0));
+                        self.above.inside(self.player.as_ref().and_then(|p| inside::at(p.0.place, p.0.act.ground())).map(|i| (i.0, i.1)), dt);
+                        r.cut.set(match &self.player {
+                            Some((sc, _)) if over => self.above.cut(sc.world_hips(), sc.act.ground(), cam.pos),
+                            _ => Default::default(),
+                        });
                         if let Some((sc, _)) = &self.player {
                             *r.moved.borrow_mut() = (sc.stage.taken.clone(), sc.stage.grown_now());
+                            if let Some(rooms) = &r.rooms {
+                                let mut o = rooms.others.borrow_mut();
+                                o.clear();
+                                sc.stage.models(cam.pos, 34.0, &mut o);
+                            }
                         }
                         let people: Vec<Vec3> = self.player.iter().map(|(sc, _)| sc.world_hips()).chain(self.npcs.npcs.iter().map(|n| Vec3::new(n.scene.place.x, self.pos.y, n.scene.place.y))).collect();
                         if !paused {
@@ -4638,6 +4818,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         span.1 = Instant::now();
                         s
                     };
+                    // an animal ran into the player
+                    let hits = self.r.as_ref().and_then(|r| r.birds.borrow_mut().as_mut().map(|b| std::mem::take(&mut b.fauna.hits))).unwrap_or_default();
+                    if let (Some((v, f)), Some((sc, _))) = (hits.first(), &mut self.player) {
+                        sc.world_shove(1, *v * *f * 2.2, 0.25);
+                        self.pads.rumble(0, 0.8, 0.9, 0.3);
+                    }
                     if !self.debris_ready {
                         self.debris_ready = true;
                         self.refresh_trunks(true);
@@ -4698,7 +4884,15 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             Some((n, k, w)) => (format!("{} birds in {} flocks", n.1, n.0), k, w),
                             None => (String::new(), String::new(), true),
                         };
+                        let (beast_summary, beasts_on) = self.r.as_ref().filter(|_| ui_panel_on).and_then(|r| r.birds.borrow().as_ref().map(|b| (format!("{} about", b.fauna.many()), b.fauna.on))).unwrap_or((String::new(), true));
                         let hud_info = ui_proto::HudInfo {
+                            beast_summary: &beast_summary,
+                            beast_kind: birds::fauna::Fauna::kinds().nth(self.beast_kind).unwrap_or(""),
+                            beasts_on,
+                            folk_on: self.folk.on,
+                            sun_goes: self.folk.sun,
+                            hour: self.folk.hour(),
+                            above: self.above.on,
                             flock_summary: &flock_summary,
                             flock_kind: &flock_kind,
                             flocks_wild,
@@ -4768,7 +4962,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 (k.up, k.down, k.left, k.right) = (k.up | n.up, k.down | n.down, k.left | n.left, k.right | n.right);
                                 (k.ok, k.back) = (k.ok | n.confirm, k.back | n.cancel);
                             }
-                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), walks: self.walking && self.player.is_some() };
+                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), walks: self.walking && self.player.is_some() };
                             wants = self.pause.draw(&mut ctx, k, &mut self.front, &mut self.params, &info);
                         }
                         if let Some(m) = &self.measure {
@@ -4785,12 +4979,39 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             let v = ui_bag::view(p);
                             let mark = p.act.near.map(|n| creator::act::where_is(&p.stage, n, p.place)).and_then(|at| {
                                 let d = at - cam.pos;
-                                let (side, tan) = (cam.fwd.cross(Vec3::Y).normalize_or(Vec3::X), (self.params.get("fov").to_radians() * 0.5).tan());
+                                let (side, tan) = (cam.fwd.cross(Vec3::Y).normalize_or(Vec3::X), (if over { above::FOV } else { self.params.get("fov") }.to_radians() * 0.5).tan());
                                 let z = d.dot(cam.fwd);
                                 let (x, y) = (d.dot(side) / (z * tan * r.w as f32 / r.h as f32), d.dot(side.cross(cam.fwd)) / (z * tan));
                                 (z > 0.2 && x.abs() < 1.0 && y.abs() < 1.0).then_some(((x * 0.5 + 0.5) * sw as f32, (0.5 - y * 0.5) * sh as f32))
                             });
-                            ui_bag::hud(&mut ctx, 0, vp, &ui_bag::Seen { hint: hands::hint(p), mark, view: &v });
+                            // what the people around call out, and whom one could talk to
+                            let on_screen = |at: Vec3| {
+                                let d = at - cam.pos;
+                                let (side, tan) = (cam.fwd.cross(Vec3::Y).normalize_or(Vec3::X), (if over { above::FOV } else { self.params.get("fov") }.to_radians() * 0.5).tan());
+                                let z = d.dot(cam.fwd);
+                                let (x, y) = (d.dot(side) / (z * tan * r.w as f32 / r.h as f32), d.dot(side.cross(cam.fwd)) / (z * tan));
+                                (z > 0.2 && x.abs() < 0.95 && y.abs() < 0.95).then_some(((x * 0.5 + 0.5) * sw as f32, (0.5 - y * 0.5) * sh as f32))
+                            };
+                            for n in self.npcs.npcs.iter().filter(|n| !n.hidden) {
+                                let Some((t, left)) = n.folk.as_ref().and_then(|f| f.say.as_ref()).filter(|s| !s.0.is_empty()) else { continue };
+                                if n.scene.place.distance(p.place) < 14.0 {
+                                    if let Some(at) = on_screen(n.scene.world_head() + Vec3::Y * 0.28) {
+                                        ui_talk::call(&mut ctx, at, t, (left * 2.0).min(1.0));
+                                    }
+                                }
+                            }
+                            let talks = self.talk.open() || self.talk.show > 0.02;
+                            let (hint, mark) = match folk::before(&self.npcs, p).filter(|_| p.act.hands.idle()) {
+                                _ if talks => (None, None),
+                                Some(k) => {
+                                    let (n, f) = (&self.npcs.npcs[k], self.npcs.npcs[k].folk.as_ref().unwrap());
+                                    let who = if self.folk.known.contains_key(&f.who) { f.name.clone() } else if f.woman { "the woman".into() } else { "the man".into() };
+                                    (Some(("Talk to", who, true)), on_screen(n.scene.world_head() + Vec3::Y * 0.26))
+                                }
+                                None => (hands::hint(p), mark),
+                            };
+                            ui_bag::hud(&mut ctx, 0, vp, &ui_bag::Seen { hint, mark, view: &v });
+                            self.talk.draw(&mut ctx, 0, vp);
                             asked = ui_bag::draw(&mut ctx, 0, vp, &v, &|t, to| hands::may(p, t, to));
                         }
                         if self.fade_in > 0.005 {
@@ -4824,6 +5045,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.toggle_atlas();
                     }
                     if asked.close && self.bag_open() {
+                        self.toggle_bag();
+                    }
+                    // they have opened a cupboard or a chest: what is in it is seen in the inventory
+                    if self.player.as_mut().is_some_and(|p| p.0.act.hands.looks.take().is_some()) && !self.bag_open() && !self.atlas.open && !self.pause.open {
                         self.toggle_bag();
                     }
                     self.order(asked.moves);
@@ -4896,6 +5121,24 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     if proto_act.next_flock_kind {
                         self.flock_kind += 1;
                     }
+                    if proto_act.toggle_above {
+                        self.toggle_above();
+                    }
+                    if proto_act.next_beast_kind != 0 {
+                        self.beast_kind = (self.beast_kind as i32 + proto_act.next_beast_kind).rem_euclid(birds::fauna::Fauna::kinds().count() as i32) as usize;
+                    }
+                    if proto_act.spawn_beasts {
+                        self.spawn_beasts();
+                    }
+                    if proto_act.clear_beasts || proto_act.toggle_beasts {
+                        if let Some(b) = self.r.as_ref().unwrap().birds.borrow_mut().as_mut() {
+                            if proto_act.clear_beasts {
+                                b.fauna.clear();
+                            } else {
+                                b.fauna.on = !b.fauna.on;
+                            }
+                        }
+                    }
                     if proto_act.clear_flocks || proto_act.toggle_flocks {
                         if let Some(b) = self.r.as_ref().unwrap().birds.borrow_mut().as_mut() {
                             if proto_act.clear_flocks {
@@ -4907,6 +5150,16 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                     if proto_act.clear_npcs {
                         self.clear_npcs();
+                    }
+                    if let Some(on) = proto_act.folk {
+                        self.folk.on = on;
+                    }
+                    if let Some(on) = proto_act.sun_goes {
+                        self.folk.sun = on;
+                    }
+                    if let Some(h) = proto_act.hour {
+                        self.folk.clock = self.folk.day() as f64 * 24.0 + h as f64;
+                        self.sun_t = 0.0;
                     }
                     if proto_act.toggle_npc_wander {
                         self.npcs.wander = !self.npcs.wander;
@@ -4947,6 +5200,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
     }
     let el = EventLoop::new().unwrap();
     el.set_control_flow(ControlFlow::Poll);
+    let above = above::Above::new(settings.above);
     let mut app = App {
         gpu,
         gpu_name,
@@ -4996,18 +5250,24 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         mouse: (0.0, 0.0),
         mouse_down: false,
         mouse_pressed: false,
+        folk: Default::default(),
+        talk: Default::default(),
+        sun_t: 0.0,
         mouse_released: false,
         right_pressed: false,
         wheel_y: 0.0,
         player: None,
         npcs: npc::NpcManager::default(),
         flock_kind: 1, // barn swallow
+        beast_kind: 0,
         wild: Default::default(),
         walking: true,
         slow: false,
         orbit_dist: 3.6,
+        above,
         focus: Vec3::ZERO,
         trunks_at: glam::Vec2::ZERO,
+        trunks_asked: None,
         astray: false,
         debris_ready: false,
         world_key: start.world_key(),
@@ -5165,6 +5425,13 @@ fn ui_preview(w: u32, h: u32) {
             npc_wander: true,
             flock_summary: "1240 birds in 6 flocks",
             flock_kind: "barn swallow",
+            beast_summary: "64 about",
+            beast_kind: "red deer",
+            beasts_on: true,
+            folk_on: true,
+            sun_goes: true,
+            hour: 8.0,
+            above: true,
             flocks_wild: true,
         };
         let ui_in = ui_kit::UiInput { mouse: (200.0, 260.0), dt: 1.0 / 60.0, now: 1.35, ..Default::default() };
@@ -5208,6 +5475,7 @@ fn main() {
     let settings = front::Settings::read();
     if mode == "fly" {
         let _ = SHARE.set(settings.share);
+        tex::HALF.store(std::env::var("TEXTURES").map_or(settings.half, |v| v == "half"), std::sync::atomic::Ordering::Relaxed);
         if !settings.rays && std::env::var("RAYS").is_err() {
             std::env::set_var("RAYS", "0");
         }
@@ -5819,6 +6087,13 @@ mod world_interaction_tests {
             npc_wander: true,
             flock_summary: "1240 birds in 6 flocks",
             flock_kind: "barn swallow",
+            beast_summary: "64 about",
+            beast_kind: "red deer",
+            beasts_on: true,
+            folk_on: true,
+            sun_goes: true,
+            hour: 8.0,
+            above: true,
             flocks_wild: true,
         };
         let ui_in = ui_kit::UiInput {
@@ -6306,7 +6581,9 @@ mod world_interaction_tests {
         for (people, real) in [(1usize, 0usize), (1, 1), (10, 0), (10, 2), (30, 2), (100, 0), (100, 2), (100, 4)] {
             let mut mgr = npc::NpcManager::default();
             mgr.hero_budget = real;
+            let t0 = Instant::now();
             mgr.spawn_many(people, &mut player, &st, glam::Vec2::Y, 1.0).unwrap();
+            println!("COST making one of {people}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0 / people as f64);
             let mut ms = [0.0f64; 6];
             let (mut n, mut baked) = (0, 0);
             for f in 0..70 {

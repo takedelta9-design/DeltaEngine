@@ -36,6 +36,23 @@ struct G {
     cloud_st: vec4<f32>,           // sun_trans(CLOUD_Y).rgb, w = how the ground is drawn: 0 as it should be, 1 all of it by the large program, 2 and with flat tiles (to measure)
     org: vec4<f32>,                // xy = a place near the camera that fine things count from (whole metres, a multiple of ORG_M), zw = cam_pos.xz from there
     cam_lo: vec4<f32>,             // what cam_pos lost when it was rounded to 32 bits: the eye stands at cam_pos + cam_lo
+    cut: vec4<f32>,                // the view from above (above.rs): the player from the camera, w = how wide it is open round them; 0: no such view
+    cut2: vec4<f32>,               // x = the ground they stand on, from the height of the camera
+}
+// Seen from above: how much of a thing is left there, 1 all of it, 0 nothing. rel: its place from cam_pos. What is over the player's head goes in
+// a wide circle, what stands between them and the camera in a narrow one, and nothing hangs right before the lens. For the pass that writes
+// the depth; shadows keep the whole thing
+fn cut_k(rel: vec3<f32>) -> f32 {
+    if (g.cut.w <= 0.0) { return 1.0; }
+    let l = length(g.cut.xyz);
+    let d = g.cut.xyz / l;
+    let along = dot(rel, d);
+    let off = length(rel - d * along) * l / max(along, 0.1);
+    let over = rel.y - g.cut2.x;
+    let lens = smoothstep(4.0, 8.0, along);
+    let high = smoothstep(1.9, 3.0, over) * (1.0 - smoothstep(g.cut.w * 0.70, g.cut.w, off)) * (1.0 - smoothstep(l + g.cut.w * 0.8, l + g.cut.w * 1.3, along));
+    let front = (1.0 - smoothstep(l - 1.5, l - 0.6, along)) * (1.0 - smoothstep(1.0, 2.0, off)) * smoothstep(0.25, 0.7, over);
+    return lens * (1.0 - max(high, front * 0.9));
 }
 // A world coordinate is a 32 bit number: 8 km from the middle of the world it moves in steps of a millimetre, 100 km out in steps of 8.
 // So whatever is seen from close by is placed by its way from the camera (rel = place - g.cam_pos.xyz), and whatever repeats in fine
@@ -61,6 +78,7 @@ fn rel_at(ray: vec3<f32>, z: f32) -> vec3<f32> { return g.cam_lo.xyz + ray * (0.
 const GRID: u32 = 3072u;      // cells per side
 const CELL: f32 = 6.0;        // metres
 const NG: u32 = 12u;          // impostor views per side
+const SHEET: f32 = 2048.0;    // how wide the pictures of ground, stones and logs are on the card (main.rs: half of it, if one wants that)
 const FPX: f32 = 192.0;       // pixels per baked view
 const ATLAS: f32 = 2304.0;
 const HM: u32 = 4096u;

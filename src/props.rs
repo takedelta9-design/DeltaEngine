@@ -93,7 +93,7 @@ pub struct Props {
     bg_near: wgpu::BindGroup,
     near_q: wgpu::Buffer,
     near_out: wgpu::Buffer,
-    near_rb: wgpu::Buffer,
+    near_long: u64,
     info_cpu: Vec<[f32; 4]>,
     box_cpu: Vec<(glam::Vec3, glam::Vec3)>,
     form_cpu: Vec<(f32, glam::Vec3, f32)>, // of each mesh: how much of it there is, where a hand gets round it, how thick it is there
@@ -168,33 +168,7 @@ impl Props {
         // textures: block-compressed, layer by layer, mip by mip
         let tex = |file: &str, format| {
             let data = std::fs::read(format!("{}/{}", dir, file)).expect("prop textures missing (run: python tools/props_tex.py)");
-            let (size, mips) = (2048u32, 12u32);
-            let t = d.create_texture(&wgpu::TextureDescriptor {
-                label: Some("prop textures"),
-                size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: layers },
-                mip_level_count: mips,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
-            let mut o = 0;
-            for z in 0..layers {
-                for m in 0..mips {
-                    let nb = ((size >> m) + 3) / 4;
-                    let len = (nb * nb * 16) as usize;
-                    gpu.queue.write_texture(
-                        wgpu::TexelCopyTextureInfo { texture: &t, mip_level: m, origin: wgpu::Origin3d { x: 0, y: 0, z }, aspect: wgpu::TextureAspect::All },
-                        &data[o..o + len],
-                        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(nb * 16), rows_per_image: Some(nb) },
-                        wgpu::Extent3d { width: nb * 4, height: nb * 4, depth_or_array_layers: 1 },
-                    );
-                    o += len;
-                }
-            }
-            assert_eq!(o, data.len(), "{} does not fit props.bin: run props_mesh.py and props_tex.py again", file);
-            t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() })
+            tex::blocks(gpu, "prop textures", &data, format, 2048, layers, 12).unwrap_or_else(|| panic!("{} does not fit props.bin: run props_mesh.py and props_tex.py again", file))
         };
         let alb = tex("alb.bc3", wgpu::TextureFormat::Bc3RgbaUnormSrgb);
         let nrm = tex("nrm.bc5", wgpu::TextureFormat::Bc5RgUnorm);
@@ -456,7 +430,7 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
         let near_q = d.create_buffer(&wgpu::BufferDescriptor { label: Some("props near q"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let near_bytes = 16 + NEAR_CAP * 48;
         let near_out = d.create_buffer(&wgpu::BufferDescriptor { label: Some("props near out"), size: near_bytes, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let near_rb = d.create_buffer(&wgpu::BufferDescriptor { label: Some("props near rb"), size: near_bytes, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let near_long = near_bytes as u64;
         let bg_near = landmap::bind(&d, &wgpu::BindGroupDescriptor {
             label: Some("props near"),
             layout: &pipe_near.get_bind_group_layout(0),
@@ -468,10 +442,16 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
             ],
         });
 
-        Some(Props { imp, bg_imp, vb, ib, args0, sargs0, args, pipes, bg_gen, bg_pick, bg_clamp, draw, bg_draw, pre, shadow, bg_shadow, nargs, pipe_npick, bg_npick, bg_nclamp, nsun, ntop, nsky, bg_nsun, bg_ntop, bg_nsky, pipe_spick, bg_spick, bg_sclamp, shargs, stop, sunder, pdrift, pipe_near, bg_near, near_q, near_out, near_rb, info_cpu, box_cpu, form_cpu, slots, whole, many: std::cell::Cell::new(whole as usize), swept: Default::default() })
+        Some(Props { imp, bg_imp, vb, ib, args0, sargs0, args, pipes, bg_gen, bg_pick, bg_clamp, draw, bg_draw, pre, shadow, bg_shadow, nargs, pipe_npick, bg_npick, bg_nclamp, nsun, ntop, nsky, bg_nsun, bg_ntop, bg_nsky, pipe_spick, bg_spick, bg_sclamp, shargs, stop, sunder, pdrift, pipe_near, bg_near, near_q, near_out, near_long, info_cpu, box_cpu, form_cpu, slots, whole, many: std::cell::Cell::new(whole as usize), swept: Default::default() })
     }
     // Gather exact world-space solid debris colliders (branches/wood, logs, stumps, rocks, boulders) around `at` directly from GPU `slots`.
     pub fn near_solids(&self, gpu: &Gpu, at: glam::Vec2, radius: f32) -> Vec<Debris> {
+        let a = self.ask_solids(gpu, at, radius);
+        wait(gpu);
+        self.read_solids(&a.take().unwrap_or_default())
+    }
+    // the same, asked for now and read when it is there
+    pub fn ask_solids(&self, gpu: &Gpu, at: glam::Vec2, radius: f32) -> Asked {
         let q = &gpu.queue;
         let small_r = radius.min(10.0);
         let from = crate::world::to_abs2(at).as_vec2();
@@ -484,12 +464,12 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
             p.set_bind_group(0, &self.bg_near, &[]);
             p.dispatch_workgroups(SLOTS.div_ceil(256), 1, 1);
         }
-        e.copy_buffer_to_buffer(&self.near_out, 0, &self.near_rb, 0, self.near_rb.size());
-        q.submit(Some(e.finish()));
-        self.near_rb.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        wait(gpu);
-        let mapped = self.near_rb.slice(..).get_mapped_range().unwrap();
-        let words: &[u32] = bytemuck::cast_slice(&mapped);
+        Asked::new(gpu, e, &self.near_out, self.near_long)
+    }
+    pub fn read_solids(&self, words: &[u32]) -> Vec<Debris> {
+        if words.len() < 4 {
+            return vec![];
+        }
         let big_n = (words[0] as usize).min(128);
         let small_n = (words[1] as usize).min(128);
         let mut out = Vec::with_capacity(big_n + small_n);
@@ -526,8 +506,6 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
             let grown = Grown { mesh: m as u32, scale: sc, look: [b[2], a[3] >> 20 & 255], mid: local_c, solid: solid * sc * sc * sc, grip: (grip * sc, (thick * sc).clamp(0.010, 0.035)) };
             out.push(Debris { pos, rot, half, radius, top: top_y, kind, slot: words[o + 8], tag: b[3], grown });
         }
-        drop(mapped);
-        self.near_rb.unmap();
         out
     }
     // Before a picture: places where somebody took something stay empty, what they took is drawn where it is now. cam: as the picture will have it

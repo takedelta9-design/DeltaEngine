@@ -35,6 +35,7 @@ pub struct Pause {
 pub struct Info {
     pub world: String,
     pub day: f32,
+    pub hour: String, // and the day of the week
     pub played: f64,          // seconds
     pub unsaved: Option<f32>, // seconds since the last time; none: never saved
     pub walks: bool,
@@ -42,18 +43,18 @@ pub struct Info {
 // what | keyboard and mouse | controller
 pub const CONTROLS: [(&str, &str, &str); 20] = [
     ("Move", "W A S D", "Left stick"),
-    ("Look", "Mouse", "Right stick"),
+    ("Look, reach, aim", "Pointer", "Right stick"),
     ("Run", "Shift", "L3"),
     ("Walk or jog", "X", "R3"),
     ("Jump, climb", "Space", "A"),
     ("Crouch", "C", "B"),
-    ("Take, drag, hold on", "E", "X"),
+    ("Talk, open, take, drag", "E", "X"),
     ("Put down", "G", "X, held"),
     ("Into the other hand", "F", "Y"),
     ("Look through the bag", "V", "Cross down"),
     ("Fighting stance", "Right mouse", "LT"),
     ("Shove", "Left mouse", "RT"),
-    ("Strafe, walk backwards", "", "LB"),
+    ("Nearer, farther", "Wheel", "LB + right stick"),
     ("Emote", "J", "Cross up"),
     ("Inventory", "Tab", "Cross left"),
     ("Map and its people", "M", "Back"),
@@ -125,7 +126,7 @@ impl Pause {
         ui.text(x, top, 36.0 * size, true, head, dim(PAPER, 1.0));
         ui.rect(Rect::new(x + 2.0, top + 50.0 * size, 40.0 * size, 2.0), 0.0, dim(BRASS, 0.8));
         if self.page == Page::Top {
-            let t = format!("World {}   ·   day {:.0} of the year   ·   {} played", info.world, info.day, long(info.played));
+            let t = format!("World {}   ·   {}   ·   day {:.0} of the year   ·   {} played", info.world, info.hour, info.day, long(info.played));
             ui.text(x, top + 64.0 * size, 13.0 * size, false, &t, dim(GREY, 1.0));
         }
         let mut y = top + 112.0 * size;
@@ -279,7 +280,7 @@ mod tests {
         let mut params = Params::default();
         let mut p = Pause::new();
         p.turn(true);
-        let info = Info { world: "108079".into(), day: 165.0, played: 4000.0, unsaved: Some(200.0), walks: true };
+        let info = Info { world: "108079".into(), day: 165.0, hour: "Monday, 08:12".into(), played: 4000.0, unsaved: Some(200.0), walks: true };
         let no = Keys::default();
         let mut frame = |p: &mut Pause, k: Keys, name: &str| {
             let ui_in = ui_kit::UiInput { dt: if name.is_empty() { 1.0 / 60.0 } else { 2.0 }, now: 1.0, mouse: (-9.0, -9.0), ..Default::default() };
@@ -330,7 +331,7 @@ mod tests {
         frame(&mut p, ok, "");
         frame(&mut p, down, "");
         frame(&mut p, right, "");
-        (0..4).for_each(|_| {
+        (0..5).for_each(|_| {
             frame(&mut p, down, "");
         });
         assert_eq!(frame(&mut p, right, "").1, 65.0);

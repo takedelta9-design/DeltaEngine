@@ -53,7 +53,7 @@ fn dry_run() {
         player.0.stage.items[3].place = creator::goods::Place::In(0);
         creator::act::hands::put_back(&mut player.0, 0, &[]);
         creator::act::hands::put_back(&mut player.0, 6, &[1]);
-        let s = saves::Save::of("1", "42", 100.0, [1.0, 0.0, 3.0], &r, &wild, &Params::default(), &player.0);
+        let s = saves::Save::of("1", "42", 100.0, [1.0, 0.0, 3.0], &r, &wild, &Default::default(), &Params::default(), &player.0);
         let b = saves::Save::read(&s.text()).expect("it can be read");
         let mut next = creator::Scene::new_world(gpu.clone(), drawn(w), drawn(h), Some(b.person.clone())).expect("somebody");
         let p = world::to_local2(glam::DVec2::new(b.at[0], b.at[1]));

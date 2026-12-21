@@ -14,12 +14,16 @@ Agreed with the user on 2026-12-20, piece by piece; slowly, because it gets larg
 - [x] 2. Work and trade: 24 wares, prices of every place, 25 kinds of business that open, hire, are handed on and go broke; trades that fit the time (2026-12-20)
 - [x] 2b. Sickness from person to person, with who gave it to whom: the engine the outbreak will run on (2026-12-20)
 - [x] 2c. The map in the game (M): everybody, every business, every sickness, over all the years (2026-12-20)
-- [ ] 3. Friends and feuds, wants and needs, what people know of each other
+- [x] 3a. Friends and feuds: who likes whom follows from work, neighbours, school and character (2026-12-21, 0.9.0)
+- [ ] 3b. Wants and needs, what people know of each other, feuds that lead to something
 - [ ] 4. The outbreak: who survives, where they go, what is left behind
 - [x] 5. Places in the game: every home and business stands in the world, with streets, paths and bridges, none of it in a river or on one another (2026-12-20, 0.8.0)
-- [ ] 5b. Fields, fences, graves, rooms and doors that open
-- [ ] 5c. The living world: animals, plants and every item in the same 300 years. The list to agree on is `LIVING_WORLD.md`; nothing of it is built yet
-- [ ] 6. Meeting them: bodies from lineage (children look like their parents), routine, talk; falling back into the rough state when you leave
+- [x] 5b. Rooms, stairs, furniture, doors that open, things to find (2026-12-21, 0.9.0)
+- [ ] 5b2. Fields, fences, graves
+- [x] 5c. Animals in the same 300 years (2026-12-21, 0.9.0; `ANIMALS.md`)
+- [ ] 5c2. Plants and items in the same 300 years (`LIVING_WORLD.md`)
+- [x] 6. Meeting them: routine, talk, and falling back into the plan of the day when you leave (2026-12-21, 0.9.0)
+- [ ] 6b. Bodies from lineage: children look like their parents
 
 ## What the user wants
 (2026-12-20: the map belongs into the game, the web page is only an extra; jobs "behind real businesses"; viruses have to spread for real.)

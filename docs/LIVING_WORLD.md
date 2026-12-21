@@ -1,6 +1,9 @@
 # The living world: everything in it and its cycle
 
-A list to agree on **before** anything is built (2026-12-20). Nothing in here is in the game yet. It belongs to `PEOPLE_PLAN.md`.
+A list to agree on (2026-12-20). It belongs to `PEOPLE_PLAN.md`.
+
+**Built on 2026-12-21 (0.9.0):** the animals (`ANIMALS.md`: how they run and what is weak), and things in every house by its rooms (`stores.rs`). **Not built:** plants that change through the years, items that are
+made, traded, worn out and thrown away. What lies in a cupboard follows from the house, not from who lived there.
 
 The numbers are starting values from general knowledge. They were not looked up one by one, and they get tuned once the simulation can count what happens.
 `python docs/living_world_check.py` reads the tables below and says where a cycle has a gap. Change a table, then run it again.

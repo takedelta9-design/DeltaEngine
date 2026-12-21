@@ -5,6 +5,8 @@ use crate::pipes::Keeps;
 use super::*;
 use glam::Quat;
 
+#[path = "fauna.rs"]
+pub mod fauna;
 #[path = "flock.rs"]
 pub mod flock;
 
@@ -28,6 +30,7 @@ impl Clip {
 }
 // the bones of a kind and how they move
 pub struct Moves {
+    names: Vec<String>,
     parent: Vec<usize>,
     rest: Vec<Vec3>,
     clips: Vec<Clip>,
@@ -68,7 +71,8 @@ impl std::ops::Deref for Kind {
 // copies of a sheet of feathers, each half as wide. A feather keeps its width as the picture of it shrinks: the cut-out is made a little
 // stronger in each step
 fn feather_mips(data: Vec<u8>, cut: bool) -> Vec<Vec<u8>> {
-    let mut lv = box_mips(data, 2048, 4);
+    let wide = ((data.len() / 4) as f64).sqrt() as usize;
+    let mut lv = box_mips(data, wide, 4);
     if cut {
         for (m, l) in lv.iter_mut().enumerate().skip(1) {
             let k = 1.12f32.powi(m as i32);
@@ -85,12 +89,16 @@ fn shimmer(name: &str) -> [f32; 8] {
 }
 impl Moves {
     fn read(name: &str) -> Option<Moves> {
-        let get = |f: &str| std::fs::read(format!("{LIB}/{name}/{f}")).ok();
-        let js = grove::Species { text: String::from_utf8(get("bird.json")?).ok()? };
+        Moves::read_in(LIB, "bird.json", name)
+    }
+    fn read_in(lib: &str, json: &str, name: &str) -> Option<Moves> {
+        let get = |f: &str| std::fs::read(format!("{lib}/{name}/{f}")).ok();
+        let js = grove::Species { text: String::from_utf8(get(json)?).ok()? };
         let b = get("bones.bin")?;
         let u = |b: &[u8], o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
         let f = |b: &[u8], o: usize| f32::from_le_bytes(b[o..o + 4].try_into().unwrap());
         let n = u(&b, 4) as usize;
+        let names = (0..n).map(|i| String::from_utf8_lossy(&b[12 + i * 32..12 + i * 32 + 16]).trim_end_matches('\0').to_string()).collect();
         let parent = (0..n).map(|i| u(&b, 12 + i * 32 + 16) as i32).map(|p| if p < 0 { usize::MAX } else { p as usize }).collect();
         let rest = (0..n).map(|i| Vec3::new(f(&b, 12 + i * 32 + 20), f(&b, 12 + i * 32 + 24), f(&b, 12 + i * 32 + 28))).collect();
         let data = get("clips.bin")?;
@@ -107,7 +115,7 @@ impl Moves {
             })
             .collect();
         let beats = js.list("beats_per_second").first().copied().unwrap_or(4.0).max(0.5);
-        Some(Moves { parent, rest, clips, data, beats })
+        Some(Moves { names, parent, rest, clips, data, beats })
     }
     fn clip(&self, name: &str) -> Option<usize> {
         self.clips.iter().position(|c| c.name == name)
@@ -141,48 +149,53 @@ impl Kind {
         Some((self.clip(if wet { "landing_water" } else { "landing_ground" })?, Vec3::new(home.x, y, home.z)))
     }
     fn load(gpu: &Gpu, name: &str, pipes: &Pipes, sea: &[wgpu::BindGroupEntry], scene: &wgpu::TextureView, g_buf: &wgpu::Buffer, shared: &[wgpu::BindGroupEntry], suns: &[&wgpu::Buffer; 2], bones: &wgpu::Buffer, insts: &wgpu::Buffer) -> Option<Kind> {
+        let f = Files::read(LIB, "bird.json", name)?;
+        let near = f.js.list("span").first().copied().unwrap_or(0.0).max(0.3);
+        Kind::make(gpu, f, [8.0 * near, 32.0 * near, 1600.0], pipes, sea, scene, g_buf, shared, suns, bones, insts)
+    }
+    // onto the card. far: up to which distance each of the three meshes is drawn
+    fn make(gpu: &Gpu, f: Files, far: [f32; 3], pipes: &Pipes, sea: &[wgpu::BindGroupEntry], scene: &wgpu::TextureView, g_buf: &wgpu::Buffer, shared: &[wgpu::BindGroupEntry], suns: &[&wgpu::Buffer; 2], bones: &wgpu::Buffer, insts: &wgpu::Buffer) -> Option<Kind> {
         let d = &gpu.device;
-        let get = |f: &str| std::fs::read(format!("{LIB}/{name}/{f}")).ok();
-        let js = grove::Species { text: String::from_utf8(get("bird.json")?).ok()? };
+        let Files { name, js, moves, mesh, mut alb, mut nrm } = f;
+        let name = name.as_str();
         let part = |k: &str| grove::Species { text: js.text.split_once(&format!("\"{k}\":")).map_or(String::new(), |x| x.1.to_string()) };
         let one = |k: &str| js.list(k).first().copied().unwrap_or(0.0);
-        let moves = Moves::read(name)?;
         let u = |b: &[u8], o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
         let near = one("span").max(0.3);
-        let far = [8.0 * near, 32.0 * near, 1600.0];
         let meshes = (0..3)
             .map(|l| {
-                let m = get(&format!("lod{l}.bin"))?;
+                let m = &mesh[l];
                 let (nv, ni, np) = (u(&m, 4) as usize, u(&m, 8) as usize, u(&m, 12) as usize);
                 let v = 16 + np * 32;
                 let make = |label, data: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage });
                 Some((make("bird points", &m[v..v + nv * 40], wgpu::BufferUsages::VERTEX), make("bird triangles", &m[v + nv * 40..v + nv * 40 + ni * 4], wgpu::BufferUsages::INDEX), ni as u32, far[l]))
             })
             .collect::<Option<Vec<_>>>()?;
-        let tex = |file: &str, srgb: bool| -> Option<(wgpu::TextureView, Vec<u8>)> {
-            let mut lv = feather_mips(get(file)?, srgb);
+        let tex = |lv: &mut Vec<Vec<u8>>, srgb: bool| -> (wgpu::TextureView, Vec<u8>) {
+            let wide = ((lv[0].len() / 4) as f64).sqrt() as u32;
             let t = d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("bird"),
-                size: wgpu::Extent3d { width: 2048, height: 2048, depth_or_array_layers: 1 },
+                size: wgpu::Extent3d { width: wide, height: wide, depth_or_array_layers: 1 },
                 mip_level_count: lv.len() as u32,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: if srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm },
+                format: if srgb { wgpu::TextureFormat::Bc7RgbaUnormSrgb } else { wgpu::TextureFormat::Bc7RgbaUnorm },
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
             for (m, data) in lv.iter().enumerate() {
-                let s = 2048u32 >> m;
+                let s = wide >> m;
+                let n = s.div_ceil(4);
                 gpu.queue.write_texture(
                     wgpu::TexelCopyTextureInfo { texture: &t, mip_level: m as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                    data,
-                    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(s * 4), rows_per_image: Some(s) },
-                    wgpu::Extent3d { width: s, height: s, depth_or_array_layers: 1 },
+                    &crate::tex::bc7(data, s as usize),
+                    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 16), rows_per_image: Some(n) },
+                    wgpu::Extent3d { width: n * 4, height: n * 4, depth_or_array_layers: 1 },
                 );
             }
-            Some((t.create_view(&Default::default()), lv.swap_remove(2)))
+            (t.create_view(&Default::default()), lv.swap_remove(2))
         };
-        let ((alb, alb2), (nrm, nrm2)) = (tex("albedo.rgba", true)?, tex("normal.rgba", false)?);
+        let ((alb, alb2), (nrm, nrm2)) = (tex(&mut alb, true), tex(&mut nrm, false));
         let samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear, anisotropy_clamp: 8, ..Default::default() });
         let ir = shimmer(name);
         let own = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("bird"), contents: bytemuck::cast_slice(&ir), usage: wgpu::BufferUsages::UNIFORM });
@@ -230,7 +243,7 @@ impl Kind {
         let h = fl.list("height");
         let can = |k: &str| js.text.contains(&format!("\"{k}\": true"));
         Some(Kind {
-            raw: Some(flock::Raw { mesh: [get("lod1.bin")?, get("lod2.bin")?], alb: alb2, nrm: nrm2, shimmer: ir }),
+            raw: Some(flock::Raw { mesh: { let [_, a, b] = mesh; [a, b] }, alb: alb2, nrm: nrm2, shimmer: ir }),
             name: name.into(), moves, alb, nrm, samp, meshes, bind,
             span: near,
             speed: part("speeds").list("glide").first().copied().unwrap_or(10.0).max(4.0),
@@ -244,6 +257,29 @@ impl Kind {
     }
 }
 
+// the files of a kind, read and ready to be sent to the card
+struct Files {
+    name: String,
+    js: grove::Species,
+    moves: Moves,
+    mesh: [Vec<u8>; 3],
+    alb: Vec<Vec<u8>>, // and its smaller copies
+    nrm: Vec<Vec<u8>>,
+}
+impl Files {
+    fn read(lib: &str, json: &str, name: &str) -> Option<Files> {
+        let get = |f: &str| std::fs::read(format!("{lib}/{name}/{f}")).ok();
+        Some(Files {
+            name: name.into(),
+            js: grove::Species { text: String::from_utf8(get(json)?).ok()? },
+            moves: Moves::read_in(lib, json, name)?,
+            mesh: [get("lod0.bin")?, get("lod1.bin")?, get("lod2.bin")?],
+            alb: feather_mips(get("albedo.rgba")?, true),
+            nrm: feather_mips(get("normal.rgba")?, false),
+        })
+    }
+}
+#[derive(Clone)]
 struct Pipes {
     trail: wgpu::RenderPipeline,
     draw: wgpu::RenderPipeline,
@@ -303,6 +339,7 @@ pub struct Birds {
     lists: Vec<(usize, usize, std::ops::Range<u32>)>, // kind, mesh, which of the instances
     pub low: bool,                                    // one of them is close enough for its shadow to be seen
     pub flocks: flock::Flocks,
+    pub fauna: fauna::Fauna, // whatever walks
 }
 // the surface a bird can stand or swim on, and whether it is water
 pub fn floor(x: f32, z: f32) -> (f32, bool) {
@@ -328,7 +365,7 @@ impl Birds {
             return None;
         }
         let d = &gpu.device;
-        let flock_depth = depth.clone();
+        let (flock_depth, fauna_depth) = (depth.clone(), depth.clone());
         let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Snorm8x4, 3 => Unorm16x2, 4 => Unorm8x4, 5 => Uint8x4, 6 => Unorm16x4];
         let buffers = [Some(wgpu::VertexBufferLayout { array_stride: 40, step_mode: wgpu::VertexStepMode::Vertex, attributes: &attrs })];
         let module = shader(gpu, "bird", concat!(include_str!("searead.wgsl"), "\n", include_str!("treewind.wgsl"), "\n", include_str!("bird.wgsl")));
@@ -383,7 +420,8 @@ impl Birds {
             .collect();
         println!("birds: {}", kinds.iter().map(|k| format!("{} ({} movements)", k.name, k.clips.len())).collect::<Vec<_>>().join(", "));
         let flocks = flock::Flocks::new(gpu, &mut kinds, fmt, flock_depth, ms, scene, g_buf, shared);
-        Some(Birds { tops: canopy::Tops::none(), kinds, all: vec![], pipes, bones, insts, suns, lists: vec![], low: false, flocks })
+        let fauna = fauna::Fauna::new(gpu, fmt, fauna_depth, ms, scene, g_buf, sea, shared, &pipes);
+        Some(Birds { tops: canopy::Tops::none(), kinds, all: vec![], pipes, bones, insts, suns, lists: vec![], low: false, flocks, fauna })
     }
     pub fn kind(&self, name: &str) -> Option<usize> {
         self.kinds.iter().position(|k| k.name == name)
@@ -478,6 +516,7 @@ impl Birds {
     // places count from somewhere else now (world.rs)
     pub fn recentre(&mut self, by: Vec3) {
         self.flocks.recentre(by);
+        self.fauna.recentre(by);
         for b in &mut self.all {
             for p in [&mut b.at, &mut b.home, &mut b.root, &mut b.body, &mut b.was_from] {
                 *p += by;
@@ -704,6 +743,7 @@ impl Birds {
     // the bones of those near enough to be seen
     // from: the place the shaders count the bones from, see frame_with_npcs
     pub fn prepare(&mut self, q: &wgpu::Queue, cam: &Cam, from: Vec3) {
+        self.fauna.prepare(q, cam, from);
         self.lists.clear();
         let mut seen: Vec<(usize, usize, usize)> = self
             .all
@@ -718,7 +758,7 @@ impl Birds {
             .collect();
         seen.sort();
         seen.truncate(MOST);
-        self.low = seen.iter().any(|s| { let b = &self.all[s.2]; (b.body - cam.pos).length() < 60.0 && b.body.y - floor(b.body.x, b.body.z).0 < 25.0 });
+        self.low = seen.iter().any(|s| { let b = &self.all[s.2]; (b.body - cam.pos).length() < 60.0 && b.body.y - floor(b.body.x, b.body.z).0 < 25.0 }) || self.fauna.low;
         let mut bones = vec![[0.0f32; 8]; seen.len() * BONES];
         let mut before = bones.clone();
         let mut insts = vec![[0.0f32; 16]; seen.len()];
@@ -805,6 +845,7 @@ impl Birds {
             p.set_pipeline(&self.pipes.draw);
             self.show(p, 0);
         }
+        self.fauna.draw(p);
         self.flocks.show(p, &self.kinds, false);
     }
     // the flocks, once a frame before anything is drawn. from: as in prepare
@@ -820,7 +861,7 @@ impl Birds {
     }
     // how far each pixel of them has moved, for the smoothing over time
     pub fn trail(&self, e: &mut wgpu::CommandEncoder, to: &wgpu::TextureView) {
-        if self.lists.is_empty() && self.flocks.many().0 == 0 {
+        if self.lists.is_empty() && self.flocks.many().0 == 0 && self.fauna.many() == 0 {
             return;
         }
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -833,10 +874,12 @@ impl Birds {
         });
         p.set_pipeline(&self.pipes.trail);
         self.show(&mut p, 3);
+        self.fauna.trail(&mut p);
         self.flocks.show(&mut p, &self.kinds, true);
     }
     // into a near map of the sun
     pub fn cast(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
+        self.fauna.cast(q, e, view, k, m);
         if self.lists.is_empty() {
             return;
         }

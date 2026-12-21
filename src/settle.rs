@@ -1,0 +1,287 @@
+// Sitting on something and lying on it. Nobody was recorded doing that, so it is worked out: from how they stand at that moment (they go on
+// breathing and looking round) the hips go to the seat, the legs find the floor before it, the hands the thighs. In between, the body is
+// mixed bone by bone from the one to the other, and the feet step over.
+use super::Scene;
+use crate::human::motion::{arc, twist};
+use crate::human::{Data, Pose, Rest};
+use glam::{DVec2, Mat3, Quat, Vec2, Vec3};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Settle {
+    pub at: DVec2, // the middle of the hips, from the middle of the world
+    pub high: f32, // what they sit or lie on, over the floor they stand on
+    pub way: f32,  // sitting: where they look; lying: where their feet point
+    pub lie: bool,
+    pub edge: (DVec2, f32), // lying: where they sit down first, and where they look then
+    pub k: f32,    // 0 standing .. 1 there
+}
+impl Settle {
+    // seconds until they are there
+    pub fn takes(&self) -> f32 {
+        if self.lie { 3.0 } else { 1.25 }
+    }
+}
+struct Bones {
+    root: usize,
+    back: usize, // the lowest of the spine
+    legs: [[usize; 3]; 2], // thigh, shin, foot; left first
+    arms: [[usize; 4]; 2], // upper arm, forearm, its lower half, hand
+}
+fn bones(d: &Data) -> Bones {
+    let b = |n: &str| d.bone(n);
+    let two = |n: &str, s: &str| d.bone(&format!("{n}.{s}"));
+    Bones {
+        root: b("root"),
+        back: b("spine05"),
+        legs: ["L", "R"].map(|s| [two("upperleg01", s), two("lowerleg01", s), two("foot", s)]),
+        arms: ["L", "R"].map(|s| [two("upperarm01", s), two("lowerarm01", s), two("lowerarm02", s), two("wrist", s)]),
+    }
+}
+struct Tree {
+    kids: Vec<Vec<usize>>, // everything that hangs on a bone, itself too
+}
+impl Tree {
+    fn of(d: &Data) -> Tree {
+        let mut kids: Vec<Vec<usize>> = (0..d.bones.len()).map(|i| vec![i]).collect();
+        for i in 0..d.bones.len() {
+            let mut p = d.bones[i].parent;
+            while p != usize::MAX {
+                kids[p].push(i);
+                p = d.bones[p].parent;
+            }
+        }
+        Tree { kids }
+    }
+    fn turn(&self, p: &mut Pose, b: usize, q: Quat) {
+        let c = p.t[b];
+        for i in &self.kids[b] {
+            p.r[*i] = (q * p.r[*i]).normalize();
+            p.t[*i] = c + q * (p.t[*i] - c);
+        }
+    }
+    // two bones reach for a place; the joint between them goes towards `pole`
+    fn reach(&self, p: &mut Pose, [a, b, c]: [usize; 3], to: Vec3, pole: Vec3) {
+        let (l1, l2) = (p.t[a].distance(p.t[b]), p.t[b].distance(p.t[c]));
+        let d = to - p.t[a];
+        let l = d.length().clamp((l1 - l2).abs() + 0.02, l1 + l2 - 0.002);
+        let dir = d.normalize_or(Vec3::NEG_Y);
+        let x = (l1 * l1 - l2 * l2 + l * l) / (2.0 * l);
+        let side = pole.reject_from(dir).normalize_or(Vec3::Z);
+        let mid = p.t[a] + dir * x + side * (l1 * l1 - x * x).max(0.0).sqrt();
+        let end = p.t[a] + dir * l;
+        let (bone, want) = (p.t[b] - p.t[a], mid - p.t[a]);
+        self.turn(p, a, arc(bone, want));
+        let (bone, want) = (p.t[c] - p.t[b], end - p.t[b]);
+        self.turn(p, b, arc(bone, want));
+    }
+}
+fn flat(way: f32) -> Vec3 {
+    Vec3::new(way.sin(), 0.0, way.cos())
+}
+// how high the ankles are over the floor
+fn ankle(r: &Rest, b: &Bones) -> f32 {
+    ((r.j[b.legs[0][2]].y + r.j[b.legs[1][2]].y) * 0.5 - r.floor).clamp(0.03, 0.14)
+}
+fn hips(p: &Pose, b: &Bones) -> Vec3 {
+    (p.t[b.legs[0][0]] + p.t[b.legs[1][0]]) * 0.5
+}
+// somebody who stands there and looks to `from`, sitting
+fn sit(t: &Tree, b: &Bones, r: &Rest, p: &Pose, from: f32, at: Vec2, high: f32, way: f32) -> Pose {
+    let mut o = Pose { r: p.r.clone(), t: p.t.clone(), blink: p.blink };
+    let h = hips(p, b);
+    let q = Quat::from_rotation_y(way - from);
+    // the joint of the hip lies in the middle of the thigh
+    let to = Vec3::new(at.x, high + 0.095, at.y);
+    for i in 0..o.t.len() {
+        o.r[i] = (q * o.r[i]).normalize();
+        o.t[i] = to + q * (o.t[i] - h);
+    }
+    let (f, side) = (flat(way), Vec3::Y.cross(flat(way)));
+    t.turn(&mut o, b.back, Quat::from_axis_angle(side, -0.06));
+    let low = ankle(r, b);
+    for k in 0..2 {
+        let [a, c, e] = b.legs[k];
+        let foot = o.r[e];
+        let out = (o.t[a] - to).dot(side);
+        let thigh = o.t[a].distance(o.t[c]);
+        let place = Vec3::new(o.t[a].x, low, o.t[a].z) + f * (thigh * 0.99) + side * (out.signum() * 0.035);
+        t.reach(&mut o, [a, c, e], place, f + Vec3::Y * 0.8);
+        // the sole stays on the floor
+        let back = foot * o.r[e].inverse();
+        t.turn(&mut o, e, back);
+    }
+    for k in 0..2 {
+        let [a, c, half, e] = b.arms[k];
+        let (hip, knee) = (o.t[b.legs[k][0]], o.t[b.legs[k][1]]);
+        let out = (o.t[a] - to).dot(side).signum();
+        let on = hip.lerp(knee, 0.60) + Vec3::Y * 0.098 - side * (out * 0.012);
+        t.reach(&mut o, [a, c, e], on, side * (out * 0.7) - f * 0.6 - Vec3::Y * 0.35);
+        // the palm goes down: half the turn in the forearm, half at the wrist
+        let bone = (o.t[e] - o.t[c]).normalize();
+        let (thumb, want) = (o.r[e] * Vec3::Z, -side * out);
+        let full = {
+            let (x, y) = (thumb.reject_from(bone).normalize_or(Vec3::Y), want.reject_from(bone).normalize_or(Vec3::X));
+            twist(arc(x, y), bone)
+        };
+        let part = Quat::IDENTITY.slerp(full, 0.45);
+        t.turn(&mut o, half, part);
+        t.turn(&mut o, e, part);
+    }
+    o
+}
+// on their back, the feet pointing to `way`
+fn lie(b: &Bones, p: &Pose, from: f32, at: Vec2, high: f32, way: f32) -> Pose {
+    let mut o = Pose { r: p.r.clone(), t: p.t.clone(), blink: 1.0 };
+    let h = hips(p, b);
+    let (f, up) = (flat(from), -flat(way));
+    let m0 = Mat3::from_cols(Vec3::Y.cross(f), Vec3::Y, f);
+    let m1 = Mat3::from_cols(up.cross(Vec3::Y), up, Vec3::Y);
+    let q = Quat::from_mat3(&(m1 * m0.transpose())).normalize();
+    let to = Vec3::new(at.x, high + 0.10, at.y);
+    for i in 0..o.t.len() {
+        o.r[i] = (q * o.r[i]).normalize();
+        o.t[i] = to + q * (o.t[i] - h);
+    }
+    o
+}
+// between two of them, bone by bone from the hips outwards, so that nothing gets longer or shorter
+fn mix(d: &Data, a: &Pose, c: &Pose, k: f32) -> Pose {
+    let n = d.bones.len();
+    let mut o = Pose { r: vec![Quat::IDENTITY; n], t: vec![Vec3::ZERO; n], blink: a.blink + (c.blink - a.blink) * k };
+    for i in 0..n {
+        let p = d.bones[i].parent;
+        if p == usize::MAX {
+            (o.r[i], o.t[i]) = (a.r[i].slerp(c.r[i], k), a.t[i].lerp(c.t[i], k));
+            continue;
+        }
+        let (qa, qc) = (a.r[p].inverse(), c.r[p].inverse());
+        o.r[i] = (o.r[p] * (qa * a.r[i]).slerp(qc * c.r[i], k)).normalize();
+        o.t[i] = o.t[p] + o.r[p] * (qa * (a.t[i] - a.t[p])).lerp(qc * (c.t[i] - c.t[p]), k);
+    }
+    o
+}
+// on the way from standing to sitting: the back bends forward, the feet go to their new place one after the other
+fn down(d: &Data, t: &Tree, b: &Bones, a: &Pose, c: &Pose, way: f32, k: f32) -> Pose {
+    let e = k * k * (3.0 - 2.0 * k);
+    let mut o = mix(d, a, c, e);
+    t.turn(&mut o, b.back, Quat::from_axis_angle(Vec3::Y.cross(flat(way)), 0.55 * (std::f32::consts::PI * e).sin()));
+    for s in 0..2 {
+        let [x, y, z] = b.legs[s];
+        let (p, q) = (a.t[z], c.t[z]);
+        let m = ((k * 2.0 - s as f32 * 0.85) / 1.1).clamp(0.0, 1.0);
+        let m = m * m * (3.0 - 2.0 * m);
+        let foot = o.r[z];
+        let far = Vec2::new(q.x - p.x, q.z - p.z).length();
+        let to = p.lerp(q, m) + Vec3::Y * ((std::f32::consts::PI * m).sin() * (far * 0.3).min(0.11));
+        t.reach(&mut o, [x, y, z], to, flat(way) + Vec3::Y * 0.3);
+        let back = foot * o.r[z].inverse();
+        t.turn(&mut o, z, back);
+    }
+    o
+}
+impl Scene {
+    // the pose as it is with `settle`. The floor they stand on is at 0
+    pub(super) fn settled(&self, p: Pose) -> Pose {
+        let Some(s) = self.settle.filter(|s| s.k > 0.0) else { return p };
+        let from = self.mover.as_ref().map_or(0.0, |m| m.facing());
+        let (b, t) = (bones(&self.d), Tree::of(&self.d));
+        let at = crate::world::to_local2(s.at);
+        if !s.lie {
+            let c = sit(&t, &b, &self.rest, &p, from, at, s.high, s.way);
+            return if s.k >= 1.0 { c } else { down(&self.d, &t, &b, &p, &c, s.way, s.k) };
+        }
+        if s.k >= 1.0 {
+            return lie(&b, &p, from, at, s.high, s.way);
+        }
+        let c = sit(&t, &b, &self.rest, &p, from, crate::world::to_local2(s.edge.0), s.high - 0.03, s.edge.1);
+        if s.k < 0.45 {
+            return down(&self.d, &t, &b, &p, &c, s.edge.1, s.k / 0.45);
+        }
+        let k = (s.k - 0.45) / 0.55;
+        mix(&self.d, &c, &lie(&b, &p, from, at, s.high, s.way), k * k * (3.0 - 2.0 * k))
+    }
+    // where the head and the hips of somebody who sits or lies are, without the whole body: over their floor
+    pub(super) fn settled_at(&self) -> Option<(Vec3, Vec3)> {
+        let s = self.settle.filter(|s| s.k > 0.0)?;
+        let (h, r) = (self.d.bone("head"), self.d.bone("upperleg01.L"));
+        let tall = self.rest.j[h].y - self.rest.j[r].y;
+        let at = crate::world::to_local2(s.at);
+        let hip = Vec3::new(at.x, s.high + 0.095, at.y);
+        let stand = Vec3::new(self.place.x, self.rest.j[r].y - self.rest.floor, self.place.y);
+        let top = if s.lie { hip - flat(s.way) * tall } else { hip + Vec3::Y * tall };
+        let e = s.k * s.k * (3.0 - 2.0 * s.k);
+        Some((stand.lerp(hip, e), (stand + Vec3::Y * tall).lerp(top, e)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keys_test::Try;
+    // by numbers alone: bones keep their length, seat, feet and hands are where they belong, and nothing jumps on the way there
+    #[test]
+    fn people_sit_and_lie() {
+        let mut t = Try::new();
+        let stock = t.sc.stock();
+        let at = t.sc.place;
+        let mut worst = [0.0f32; 7];
+        for seed in 1..25u32 {
+            let mut s = Scene::from_stock(&stock, seed * 7919, None);
+            s.place_world_crowd(at, seed as f32);
+            for _ in 0..30 {
+                s.step_crowd_light(1.0 / 30.0);
+            }
+            assert!((0..s.d.bones.len()).all(|i| s.d.bones[i].parent == usize::MAX || s.d.bones[i].parent < i));
+            let b = bones(&s.d);
+            let stand = { let (bk, m) = (s.bank.clone().unwrap(), s.mover.as_mut().unwrap()); s.rig.dress_current(&s.d, &s.rest, &bk, m, s.clock, s.wide) };
+            let len = |p: &Pose, a: usize, c: usize| p.t[a].distance(p.t[c]);
+            for lie in [false, true] {
+                let (way, high) = (seed as f32 * 0.7, if lie { 0.545 } else { 0.455 });
+                let to = crate::world::to_abs2(at) + DVec2::new(way.sin() as f64, way.cos() as f64) * -0.35;
+                let edge = (to + DVec2::new((way + 1.57).sin() as f64, (way + 1.57).cos() as f64) * 0.3, way + 1.57);
+                let mut before: Option<Pose> = None;
+                let takes = Settle { at: to, high, way, lie, edge, k: 0.0 }.takes();
+                let n = (takes * 60.0) as i32;
+                for f in 0..=n {
+                    s.settle = Some(Settle { at: to, high, way, lie, edge, k: f as f32 / n as f32 });
+                    let p = s.settled(Pose { r: stand.r.clone(), t: stand.t.clone(), blink: 0.0 });
+                    for l in b.legs {
+                        worst[0] = worst[0].max((len(&p, l[0], l[1]) - len(&stand, l[0], l[1])).abs()).max((len(&p, l[1], l[2]) - len(&stand, l[1], l[2])).abs());
+                    }
+                    if let Some(q) = &before {
+                        // the fastest a hand, a foot or the head goes, metres a second
+                        for i in [b.legs[0][2], b.legs[1][2], b.arms[0][3], b.arms[1][3], s.d.bone("head")] {
+                            worst[1] = worst[1].max(p.t[i].distance(q.t[i]) * 60.0);
+                        }
+                    }
+                    if f == n {
+                        let h = hips(&p, &b);
+                        let head = p.t[s.d.bone("head")];
+                        if lie {
+                            worst[2] = worst[2].max((head.y - h.y).abs());
+                            worst[3] = worst[3].max(b.legs.iter().map(|l| (p.t[l[2]].y - h.y).abs()).fold(0.0, f32::max));
+                            assert!((head - h).normalize().dot(-flat(way)) > 0.95, "the head at the pillow");
+                        } else {
+                            let low = ankle(&s.rest, &b);
+                            for k in 0..2 {
+                                worst[4] = worst[4].max((p.t[b.legs[k][2]].y - low).abs());
+                                let knee = p.t[b.legs[k][1]];
+                                assert!((knee - h).dot(flat(way)) > 0.25 && knee.y > high - 0.06 && knee.y < high + 0.32, "knee {:?}", knee - h);
+                                let thigh = p.t[b.legs[k][0]].lerp(knee, 0.6);
+                                worst[5] = worst[5].max((p.t[b.arms[k][3]] - thigh - Vec3::Y * 0.098).length());
+                                // the thumbs point to each other: then the palms lie on the thighs
+                                let thumb = p.r[b.arms[k][3]] * Vec3::Z;
+                                let out = (p.t[b.arms[k][0]] - h).dot(Vec3::Y.cross(flat(way))).signum();
+                                worst[6] = worst[6].max(1.0 - thumb.dot(-Vec3::Y.cross(flat(way)) * out));
+                            }
+                            assert!(head.y - h.y > 0.45, "upright");
+                        }
+                    }
+                    before = Some(p);
+                }
+            }
+        }
+        println!("RESULT sitting and lying: bones off by {:.4} m, fastest {:.1} m/s, lying: head {:.2} m and feet {:.2} m from the height of the hips, sitting: feet off by {:.3} m, hands {:.3} m, thumbs {:.2}", worst[0], worst[1], worst[2], worst[3], worst[4], worst[5], worst[6]);
+        assert!(worst[0] < 0.002 && worst[1] < 6.0 && worst[2] < 0.25 && worst[3] < 0.25 && worst[4] < 0.03 && worst[5] < 0.09);
+    }
+}

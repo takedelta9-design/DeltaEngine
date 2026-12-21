@@ -2,6 +2,8 @@
 // worldsim tell <folder> [world | work | ills | place, person, business, home or sickness and its number | anything to look for]
 // worldsim people <folder> [<folder for pictures>]: people for a world that is there already. Nothing else in it changes. The pictures are what
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
+// worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
+// worldsim beasts <folder>: what is in its animals.bin
 struct Say(std::time::Instant, Option<std::path::PathBuf>, std::sync::atomic::AtomicUsize);
 impl worldsim::look::Watch for Say {
     fn looks(&self) -> bool {
@@ -28,6 +30,42 @@ fn main() {
         let dir = a.get(2).expect("the folder of a world");
         let r = worldsim::threads(4).install(|| worldsim::people::run(dir.as_ref(), "../library".as_ref(), &Say(t, a.get(3).map(|d| d.into()), Default::default())));
         match r { Ok(s) => println!("\n{s}\n{:.1} s", t.elapsed().as_secs_f32()), Err(e) => println!("\n{e:?}") }
+        return;
+    }
+    if a.get(1).is_some_and(|s| s == "animals") {
+        let t = std::time::Instant::now();
+        let dir = a.get(2).expect("the folder of a world");
+        let years: i32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(worldsim::beasts::YEARS);
+        let full: f32 = a.get(4).and_then(|s| s.parse().ok()).unwrap_or(0.8);
+        let threads = std::env::var("RAYON_NUM_THREADS").ok().and_then(|s| s.parse().ok()).unwrap_or(12);
+        let r = worldsim::threads(threads).install(|| worldsim::beasts::run(dir.as_ref(), years, full, &Say(t, None, Default::default())));
+        match r {
+            Ok(rep) => {
+                println!("\n{}\n{:.1} s", rep.summary, t.elapsed().as_secs_f32());
+                if !rep.ok {
+                    std::process::exit(1);
+                }
+            }
+            Err(e) => {
+                println!("\n{e:?}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if a.get(1).is_some_and(|s| s == "beasts") {
+        use worldsim::beasts::{io, kinds::{KINDS, NB, NS, SMALL_KINDS}};
+        let Some(f) = io::read(a.get(2).expect("the folder of a world").as_ref()) else { return println!("no animals.bin there that can be read") };
+        println!("seed {}, year {}, {} animals", f.seed, f.years, f.beasts.len());
+        for k in 0..NB {
+            let l: Vec<_> = f.beasts.iter().filter(|b| b.kind as usize == k).collect();
+            let grown = l.iter().filter(|b| f.years * 365 - b.born >= KINDS[k].first).count();
+            println!("{:14} {:6} alive, {:6} grown, {:6} male, {:5} herds, died out {}", KINDS[k].name, l.len(), grown, l.iter().filter(|b| b.male).count(), l.iter().map(|b| b.herd).collect::<std::collections::HashSet<_>>().len(), f.died_out[k]);
+        }
+        for k in 0..NS {
+            let l: Vec<u64> = f.small.iter().map(|p| p[k] as u64).filter(|n| *n > 0).collect();
+            println!("{:14} {:10} in {:6} patches, at most {}", SMALL_KINDS[k].name, l.iter().sum::<u64>(), l.len(), l.iter().max().unwrap_or(&0));
+        }
         return;
     }
     if a.get(1).is_some_and(|s| s == "tell") {
