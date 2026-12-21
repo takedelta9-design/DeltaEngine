@@ -32,7 +32,8 @@ no hunger or thirst, nothing to build.
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
 1. **0.10.0 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
-   Talk first. Open: can animals catch it?
+   Decided 2026-12-21: the game starts on the first day with the towns still normal; the dead are slow, a few are fast at first; bites only; animals cannot
+   catch it. The simulation of it is there (`worldsim/src/people/risen.rs`); bodies, senses and biting in the game are not
 3. Wished for and still open, order to be chosen:
    - far buildings into the impostor system, like the trees and plants
    - plants and items through the 300 years, as the animals are (`docs/LIVING_WORLD.md` has the list and its gaps)
@@ -132,7 +133,8 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 - [x] Ways: people along streets, through doors and up stairs; animals in herds, with senses and hunger
 - [x] Places with a purpose: towns, houses, shops, farms and works from 300 years of history
 - [x] Interface: start screen, pause menu, map, inventory, talk, settings
-- [ ] The outbreak: zombies, how it spreads, how the towns fall
+- [x] The outbreak in the simulation: how it spreads from town to town, how they fall or hold (`risen.rs`, not in the game yet)
+- [ ] The outbreak in the game: zombies that walk, see, hear, grab and bite
 - [ ] Needs: hunger, thirst, sleep, wounds; eating, shooting and wearing what you find
 - [ ] Touching the world: felling, gathering, digging or building, kept in the save (branches that break are there)
 - [ ] The main loop of play, tested with people early and often
@@ -169,7 +171,7 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 4. **Which machine is the floor?** This one, the RX 7700S with 8 GB, at 1080p. Textures Half is for cards with less memory.
 5. **The world's history** is worked out when the world is made, up to 30 minutes for a new one; nothing of it is invented while playing.
 
-Open, for the user: can animals catch the outbreak; oil or coal; what a player can take from animals and plants, and which skill that needs.
+Open, for the user: oil or coal; what a player can take from animals and plants, and which skill that needs.
 
 ## Risks
 - **Graphics memory.** 8 GB is the limit. The game takes 6.3 GB with Textures Full and 4.4 GB with Half; another program on the card

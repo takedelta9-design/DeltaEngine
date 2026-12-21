@@ -556,6 +556,18 @@ It does not show what a picture looks like.
 - In the game `Watch::looks` asks for a picture of every year and `Watch::wait` lets the window keep up. `making_people.bin` has every tenth for the loading screen. With somebody watching, up to eight
   outbreaks are shown in twelve pictures each.
 
+### The outbreak (2026-12-21; `worldsim/src/people/risen.rs`, not in the game yet)
+- It goes on from people.bin, from the first morning of the game, in steps of half an hour. Nothing of it is written into the world: the history stays as it is, and so does `ills.rs`.
+- `Land::read` takes who lives today, their homes, towns and paths, and works out the ships: towns that fish and have the sea within 1.5 km sail to the largest harbour of their region, those to one another, where water joins them.
+- `Outbreak::begin` picks the first one by the seed: somebody who travels for work, does not live alone, and comes home bitten in the afternoon of day one. Ill after 3 hours, dead after 8, up half an hour later; one in six is fast for 2 hours.
+- `step`: the dead get up (`turn`), who is bitten and feels well travels (`travel`, `under_way`), they come upon people (`hunt`), towns that know go after them (`sweep`), households run (`flee`), some walk out along the
+  roads (`roam`), word gets round (`word`), and `judge` says how each town stands: normal, struck, held (two days of quiet), fallen (a twentieth is left).
+- What decides whether a town falls is how fast it understands (`knows`) against how many are up by then: doors, watching over the ill and going after them all work only while there are people enough for each.
+- `bites` keeps every case: who, by whom, when, where and how, and who put it down. `reached`: who brought it to which town, from where, by road or by ship. `faults` counts what does not fit together: it has to be empty.
+- All numbers are first guesses and stand together in `Rules`. Every throw comes from who throws and when (`Dice`): the same world and seed give the same outbreak.
+- For the game: `bite` and `put_down` for what happens near the player, `stage`, `is_quick`, `state`, `knows` to ask. It is not saved yet.
+- `worldsim outbreak <folder> [days] [seed]` tells what would happen in a world. Tests: `cargo test --release risen` in `worldsim/` needs no world; `WORLD=<folder> cargo test --release outbreak_in_a_world -- --ignored --nocapture` does, and fails without one.
+
 ### Towns in the world (2026-12-20, 0.8.0; `towns.rs`, `homes.wgsl`)
 - `towns::load` runs before `landmap::load`: it reads people.bin (or makes the people again, `book`) and works out what stands today, with heights from the land (`Solid`: walls, roof; a bridge: a sloped deck). 0.2 s.
 - **Drawn** (`Homes`): one instance per house or beam, the shape comes from the vertex number, doors, windows, tiles and planks are painted by `fs_home`. Sorted in squares of 1 km, each one draw; seen up to 8 km. The same
