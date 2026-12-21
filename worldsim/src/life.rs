@@ -108,7 +108,8 @@ pub fn run(f: Vec<Field>, mut h: Field, level: f32, seed: u32, library: &Path, o
     let (ice1, _) = ice::lies(&h1, level - 90.0, &then, 6, seed);
     let (ice0, _) = ice::lies(&h1, level, &now, 4, seed);
     let m = trees.len();
-    let land: Vec<usize> = (0..N * N).filter(|i| !p.sea[*i] || h1.to(N).v[*i] > level - 90.0).collect::<Vec<_>>();
+    let low = h1.to(N);
+    let land: Vec<usize> = (0..N * N).filter(|i| !p.sea[*i] || low.v[*i] > level - 90.0).collect::<Vec<_>>();
     let mut cover = vec![0.0f32; N * N * m];
     let mut age = vec![0.0f32; N * N];
     // how much two kinds are in each other's way

@@ -1321,7 +1321,18 @@ impl Scene {
     }
 
     pub fn place_world(&mut self, at: Vec2, yaw: f32) {
-        let y = crate::world::terrain_h(at.x, at.y);
+        self.place_world_on(at, yaw, crate::world::terrain_h(at.x, at.y));
+    }
+    // the same for somebody whose feet were that high: on the floor, the stairs or the bridge that is there, else on the land
+    pub fn place_world_high(&mut self, at: Vec2, yaw: f32, high: f32) {
+        // (a house has floors only once its rooms are known)
+        for (_, k) in crate::inside::near(crate::world::to_abs2(at), 2.0) {
+            crate::inside::make(k);
+        }
+        let land = crate::world::terrain_h(at.x, at.y);
+        self.place_world_on(at, yaw, crate::towns::top(at, high + 0.3).map_or(land, |t| t.max(land)));
+    }
+    fn place_world_on(&mut self, at: Vec2, yaw: f32, y: f32) {
         self.place = at;
         self.floor = y;
         self.going = Vec3::ZERO;

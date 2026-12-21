@@ -391,6 +391,9 @@ pub fn order(s: &mut Scene, what: Thing, to: To) -> Result<(), String> {
             let d = s.stage.debris.iter().find(|d| d.slot == slot).ok_or("it is gone")?;
             let i = s.stage.as_item(d).ok_or("that does not move")?;
             goods::way(&s.c.traits, &i, i.kind.kg, [true; 2])?;
+            if s.stage.full() {
+                return Err("too much of the forest lies about already".into());
+            }
             s.stage.lift(slot).ok_or("it is gone")?
         }
         _ => return Err("that stays where it is".into()),

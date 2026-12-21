@@ -163,6 +163,10 @@ struct Thing {
     kg: f32,
     size: Vec3,
 }
+// the cell of the forest something grew in
+fn home_cell(d: &Debris) -> glam::IVec2 {
+    crate::props::cell(d.slot, crate::world::to_abs2(Vec2::new(d.pos.x, d.pos.z)).as_vec2())
+}
 // which way a branch or a log is long, and whether it is one that breaks
 fn long_way(half: Vec3) -> Vec3 {
     if half.x > half.z { Vec3::X } else { Vec3::Z }
@@ -345,7 +349,7 @@ impl Stage {
         let d = self.debris.remove(k);
         self.debris_dirty = true;
         self.grown.push(d.grown);
-        self.taken.push(Taken { slot, tag: d.tag, cell: crate::props::cell(slot, crate::world::to_abs2(Vec2::new(d.pos.x, d.pos.z)).as_vec2()) });
+        self.taken.push(Taken { slot, tag: d.tag, cell: home_cell(&d) });
         self.items.push(i);
         Some(self.items.len() - 1)
     }
@@ -419,12 +423,17 @@ impl Stage {
         }
         self.debris.remove(k);
         self.debris_dirty = true;
-        self.taken.push(Taken { slot, tag: d.tag, cell: crate::props::cell(slot, crate::world::to_abs2(Vec2::new(d.pos.x, d.pos.z)).as_vec2()) });
+        self.taken.push(Taken { slot, tag: d.tag, cell: home_cell(&d) });
         true
+    }
+    // can one more be taken out of the forest: there is only so much room for what was
+    pub fn full(&self) -> bool {
+        self.grown.len() >= crate::props::LOOSE as usize
     }
     // what lies around now (props.rs). What was taken from there may still be in that list for a moment
     pub fn found(&mut self, mut all: Vec<crate::props::Debris>) {
-        all.retain(|d| !self.taken.iter().any(|t| t.slot == d.slot && t.tag == d.tag));
+        // (by the place, not by the tag: that one is another as soon as anything about the land changes)
+        all.retain(|d| !self.taken.iter().any(|t| t.slot == d.slot && t.cell == home_cell(d)));
         self.debris = all;
         self.debris_dirty = true;
     }

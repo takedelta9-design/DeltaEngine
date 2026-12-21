@@ -278,6 +278,10 @@ impl Stage {
                 self.stores.free.push(k);
             }
         }
+        // what somebody took from its place belongs to no room any more: it can be picked up wherever it is put down
+        for i in self.items.iter_mut().filter(|i| i.home.is_some() && !i.still && i.place != Place::Stands) {
+            i.home = None;
+        }
         // what came out of a saved game does not know yet which room it is in
         for i in self.items.iter_mut().filter(|i| i.home.is_none() && i.still && matches!(i.place, Place::Stands | Place::Loose) && matches!(i.kind.look, Look::Thing(_)) && Vec2::new(i.at.x, i.at.z).distance(me) < 30.0) {
             i.home = room_of(Vec2::new(i.at.x, i.at.z), i.at.y - i.shape.half());

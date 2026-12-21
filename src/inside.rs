@@ -166,6 +166,10 @@ pub fn leaf(k: Key) -> Leaf {
 pub fn set_leaf(k: Key, l: Leaf) {
     leaves().insert(k, l);
 }
+// all doors somebody has touched, and how far each stands open
+pub fn angles() -> Vec<(Key, f32)> {
+    leaves().iter().map(|(k, l)| (*k, l.angle)).collect()
+}
 // where a gate is as the simulation counts: its hinge, along, away, the height of its floor
 pub fn gate(k: Key) -> Option<(Vec2, Vec2, Vec2, f32)> {
     let (m, s) = (plan_of(k.0)?, &towns::get()?.solids[k.0 as usize]);
@@ -239,8 +243,26 @@ pub fn swing(dt: f32, who: &[Vec3]) {
         if l.angle.abs() >= 1.75 {
             (l.angle, l.speed) = (l.angle.clamp(-1.75, 1.75), 0.0);
         }
-        if l.angle != was.angle || l.speed != was.speed || l.lever.abs() > 0.001 {
+        // (an open one counts the time nobody touched it)
+        if l.angle != 0.0 || l.angle != was.angle || l.speed != was.speed || l.lever.abs() > 0.001 {
             set_leaf(k, l);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // a door somebody pushed open and left falls shut again
+    #[test]
+    fn doors_fall_shut() {
+        let Some(t) = towns::get().or_else(|| { towns::load(&|_| ()); towns::get() }) else { return };
+        let k = (0..t.solids.len() as u32).filter(|k| t.solids[*k as usize].inner.is_some()).find_map(|k| Some((k, make(k)?.plan.gates.iter().position(|g| g.ajar == 0.0)? as u16))).unwrap();
+        for open in [1.2, -0.7] {
+            set_leaf(k, Leaf { angle: open, ..Default::default() });
+            let long = (0..1800).find(|_| { swing(1.0 / 60.0, &[]); leaf(k).angle == 0.0 });
+            println!("RESULT from {open}: shut after {:.1} s", long.map_or(f32::NAN, |n| n as f32 / 60.0));
+            assert!(long.is_some_and(|n| n > 120));
         }
     }
 }

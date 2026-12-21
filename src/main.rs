@@ -38,6 +38,7 @@ mod shore;
 mod tess;
 mod site;
 mod soak;
+mod sound;
 mod clock;
 mod taa;
 mod trail;
@@ -427,7 +428,8 @@ struct Renderer {
     bg_aoblur: wgpu::BindGroup,
     pipe_ggen: wgpu::ComputePipeline,
     bg_ggen: wgpu::BindGroup,
-    pgen: std::cell::Cell<f32>,
+    pgen: std::cell::Cell<f32>, // counts what changes the light: the light volumes begin afresh
+    lgen: std::cell::Cell<f32>, // counts what changes what grows and lies on the land. Not the sun: it moves all day long
     rgen: std::cell::Cell<f32>,
     // far field: canopy map bake + march
     bg_mips: Vec<wgpu::BindGroup>,
@@ -584,7 +586,7 @@ impl Renderer {
         for i in 0..params::NP {
             pp[i / 4][i % 4] = pr.v[i];
         }
-        pp[16][3] = self.pgen.get();   // the last slot is not a parameter: it counts parameter changes
+        pp[16][3] = self.lgen.get();   // the last slot is not a parameter: it counts changes of the land
         // nothing in the world stands higher than this (the far march clips its rays to it)
         // the levels of the lakes around the camera, worked out again when it enters another square or the world changes
         let lakes = {
@@ -796,11 +798,20 @@ impl Renderer {
         self.rays.stale();
         self.win.set([1.0e9; 2]);
         self.pgen.set(self.pgen.get() + 1.0);
+        self.lgen.set(self.lgen.get() + 1.0);
     }
 
     pub fn set_params(&self, p: &Params) {
         if *self.params.borrow() != *p {
-            self.pgen.set(self.pgen.get() + 1.0);
+            let (land, light) = self.params.borrow().differs(p);
+            // the light volumes follow a sun that goes its way by themselves; when it jumps they begin again
+            let jumped = self.params.borrow().sun_jumps(p);
+            if land || light || jumped {
+                self.pgen.set(self.pgen.get() + 1.0);
+            }
+            if land {
+                self.lgen.set(self.lgen.get() + 1.0);
+            }
             if self.params.borrow().relief_diff(p) {
                 self.rgen.set(self.rgen.get() + 1.0);
             }
@@ -956,6 +967,7 @@ impl Renderer {
             *self.world_key.borrow_mut() = wk;
             set_world(&self.params.borrow());
             self.canopy_done.set(false);
+            self.rays.stale();
             self.inf_org.set([f32::NAN; 14]);
         }
         // the camera as it is given counts from world::org. Everything that is drawn looks things up by places from the middle of the world,
@@ -1041,7 +1053,7 @@ impl Renderer {
             let moved = self.moved.borrow();
             let off = world::org();
             let grown: Vec<_> = moved.1.iter().map(|g| { let mut g = g.clone(); g.1 = (g.1.as_dvec3() + glam::DVec3::new(off.x, 0.0, off.y)).as_vec3(); g }).collect();
-            pr.sync(q, glam::Vec2::new(cam.pos.x, cam.pos.z), &moved.0, &grown);
+            pr.sync(q, glam::Vec2::new(cam.pos.x, cam.pos.z), &moved.0, &grown, props::made(self.lgen.get(), self.params.borrow().get("debris")));
             pr.place(&mut e);
             pr.pick(q, &mut e, 0);
             self.prof.mark(&mut e, "debris place + cull");
@@ -1145,7 +1157,11 @@ impl Renderer {
                 prm.get("rt_gi"),
                 prm.get("debris"),
                 prm.get("refl_scale"),
-                prm.get("cloud_cover"),
+                {
+                    let mut now = *prm;
+                    self.weather.get().onto(&mut now); // it brings clouds of its own
+                    now.get("cloud_cover")
+                },
                 prm.get("mist"),
                 prm.get("bloom"),
                 prm.get("local_exposure"),
@@ -1211,11 +1227,11 @@ impl Renderer {
         sync_pass(&mut e, "gi.update");
         self.relief.update(q, &mut e, cam.pos, self.gorg.get(), cam_agl, self.rgen.get());
         sync_pass(&mut e, "relief.update");
-        self.site.update(q, &mut e, cam.pos, self.pgen.get());
-        self.ocean.update(q, &mut e, time, self.pgen.get(), cam.pos);
+        self.site.update(q, &mut e, cam.pos, self.lgen.get());
+        self.ocean.update(q, &mut e, time, self.lgen.get(), cam.pos);
         self.prof.mark(&mut e, "caches + sea");
         sync_pass(&mut e, "site + ocean");
-        let (surf, shallow) = self.shore.update(&self.gpu, &mut e, cam.pos, time, self.pgen.get(), props, self.touch.get());
+        let (surf, shallow) = self.shore.update(&self.gpu, &mut e, cam.pos, time, self.lgen.get(), props, self.touch.get());
         self.prof.mark(&mut e, "surf");
         sync_pass(&mut e, "shore");
         self.tess.pick(q, &mut e, cam.pos, p_tess);
@@ -1234,15 +1250,15 @@ impl Renderer {
             let grids = (0..GRASS_L).filter(|&l| 0.0625 * (1u32 << l) as f32 * (GRASS_N / 2) as f32 > cam_agl * 0.95).count() as u32;
             if grids > 0 {
                 let gcam_q = [(gl.cam_pos[0] * 16.0).floor() as i32, (gl.cam_pos[2] * 16.0).floor() as i32];
-                let pgen = self.pgen.get();
-                let need_ggen = !matches!(self.ggen_state.get(), Some((q0, g0, n0)) if q0 == gcam_q && g0 == pgen && grids <= n0);
+                let lgen = self.lgen.get();
+                let need_ggen = !matches!(self.ggen_state.get(), Some((q0, g0, n0)) if q0 == gcam_q && g0 == lgen && grids <= n0);
                 q.write_buffer(&self.grass_args, 0, bytemuck::cast_slice(&[108u32, 0, 0, 0, 36, 0, 0, 0, 12, 0, 0, 0, 24, 0, 0, 0]));
                 let mut p = e.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("grass cells"), timestamp_writes: None });
                 if need_ggen {
                     p.set_pipeline(&self.pipe_ggen);
                     p.set_bind_group(0, &self.bg_ggen, &[]);
                     p.dispatch_workgroups(grids * GRASS_N * GRASS_N / 256, 1, 1);
-                    self.ggen_state.set(Some((gcam_q, pgen, grids)));
+                    self.ggen_state.set(Some((gcam_q, lgen, grids)));
                 }
                 p.set_pipeline(&self.pipe_gcull);
                 p.set_bind_group(0, &self.bg_gcull, &[]);
@@ -3325,7 +3341,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, rt_sun, how_ground: Default::default(),
-        canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: std::cell::Cell::new(None), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
+        canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: std::cell::Cell::new(None), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
         pipe_tree, bg_tree, msaa, resolve, hdr_tex, hdr_view, depth, frame_rb, bpr, msaa_n,
         params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, taa, rays, pipe_down, pipe_up, bloom_views, bg_bloom, bg_bloom_hdr, bg_bloom_up, post_view,
     }
@@ -3473,7 +3489,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if let Some((sc, _)) = &mut player {
                 sc.stage.trunks = r.near_trunks(spawn_xz, 22.0);
                 sc.stage.trunks_dirty = true;
-                sc.place_world(spawn_xz, spawn_yaw);
+                match &save {
+                    Some(s) => {
+                        s.touched(sc);
+                        sc.place_world_high(spawn_xz, spawn_yaw, s.high.unwrap_or(f32::MIN));
+                    }
+                    None => sc.place_world(spawn_xz, spawn_yaw),
+                }
             }
             LoadProgress::set(Some(&prog_bg), 1.0, "Entering forest...", "");
             pipes::save(&r.gpu.device);
@@ -3514,12 +3536,15 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         waiting: Option<LoadedWorld>,     // loaded, not entered yet
         failed: bool,
         front: front::Front,
+        sound: sound::Sound,
         front_keys: front::Keys,
         making: Option<making::Making>, // the world from above, while it is made or loaded
         ready: f32, // seconds since it was loaded
         game: String, // the folder of this game in saves/; empty: none yet
         played: f64,  // seconds
         unsaved: f32, // seconds since the last time it was saved
+        tell_saved: bool, // the player asked for it and waits to hear of it
+        lost: (bool, bool), // the last time it could not be saved; and they were told so when they wanted to leave
         saver: Option<std::thread::JoinHandle<std::io::Result<()>>>,
         entered: f32, // seconds in the world, until the start counts as a good one
         r: Option<Box<Renderer>>,
@@ -3735,7 +3760,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         fn load_world(&mut self) {
             let (long, size) = self.steady;
             let size = if self.init_w > 0 { (self.init_w, self.init_h) } else { size };
-            if (long < 0.25 && self.init_w == 0) || size.0 < 640 || size.1 < 360 {
+            if self.init_w == 0 && (long < 0.25 || size.0 < 640 || size.1 < 360) {
                 return;
             }
             if let Some(b) = self.begin.take() {
@@ -3768,24 +3793,44 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 self.front.set.save = self.game.clone();
                 let _ = self.front.set.write();
             }
-            if asked {
-                self.toast("Saved", ui_kit::PLAYER_COLORS[0]);
-            }
+            self.tell_saved = asked;
         }
         // did it get there? wait: until it has
         fn saved(&mut self, wait: bool) {
             if !self.saver.as_ref().is_some_and(|h| wait || h.is_finished()) {
                 return;
             }
-            if let Some(Err(e)) = self.saver.take().map(|h| h.join().unwrap_or_else(|_| Err(std::io::Error::other("the program broke off")))) {
-                eprintln!("the game could not be saved: {e}");
-                self.toast(format!("The game could not be saved: {e}"), ui_kit::rgba(190, 96, 78, 1.0));
+            let tell = std::mem::take(&mut self.tell_saved);
+            match self.saver.take().map(|h| h.join().unwrap_or_else(|_| Err(std::io::Error::other("the program broke off")))) {
+                Some(Err(e)) => {
+                    eprintln!("the game could not be saved: {e}");
+                    self.toast(format!("The game could not be saved: {e}"), ui_kit::rgba(190, 96, 78, 1.0));
+                    self.lost.0 = true;
+                    self.unsaved = self.unsaved.max(150.0); // it is tried again in half a minute
+                }
+                _ => {
+                    self.lost = (false, false);
+                    if tell {
+                        self.toast("Saved", ui_kit::PLAYER_COLORS[0]);
+                    }
+                }
             }
+        }
+        // Before the program ends the game is written down. False: that did not work, and they hear of it for the first time
+        fn may_go(&mut self, asked: bool) -> bool {
+            self.save_game(asked);
+            self.saved(true);
+            if self.lost.0 && !std::mem::replace(&mut self.lost.1, true) {
+                self.toast("Once more to leave without saving", ui_kit::rgba(190, 96, 78, 1.0));
+                return false;
+            }
+            true
         }
         // out of the program by the user's own wish
         fn leave(&mut self, el: &ActiveEventLoop) {
-            self.save_game(false);
-            self.saved(true);
+            if !self.may_go(false) {
+                return;
+            }
             front::arrived();
             el.exit();
         }
@@ -3926,6 +3971,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 let wk = self.params.world_key();
                 let changed = wk != self.world_key;
                 let at = sc.place;
+                if changed && !force {
+                    (self.trunks_asked, self.trunks_at, self.world_key) = (None, glam::Vec2::splat(1.0e9), wk);
+                    return;
+                }
                 if force || changed {
                     self.trunks_asked = None;
                     sc.stage.trunks = r.near_trunks(at, 26.0);
@@ -4071,8 +4120,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if let Some((sc, _)) = &mut self.player {
                 // from a flight far away they are put down afresh when the flight ends
                 if self.walking || self.pos.distance(sc.world_hips()) < 400.0 {
-                    let (at, yaw) = (sc.place, sc.world_facing());
-                    sc.place_world(at, yaw);
+                    let (at, yaw, high) = (sc.place, sc.world_facing(), sc.act.ground());
+                    sc.place_world_high(at, yaw, high);
                     self.npcs.recentre(sc, by);
                     self.astray = false;
                 } else {
@@ -4085,6 +4134,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     b.recentre(by3);
                 }
             }
+            self.sound.moved();
             if self.walking {
                 self.refresh_trunks(true);
             }
@@ -4094,11 +4144,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 return;
             }
             self.walking = !self.walking;
-            self.grab(true);
             if self.bag_open() {
                 self.ui_state.players[0].bag.shut();
-                self.grab(true);
             }
+            // (the button for this is in a menu that stays open)
+            self.grab(!self.menu_open());
             if self.walking {
                 let cam_xz = glam::Vec2::new(self.pos.x, self.pos.z);
                 let mut teleported = false;
@@ -4116,6 +4166,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     self.focus = sc.world_hips() + Vec3::Y * 0.42;
                 }
                 if teleported {
+                    self.sound.moved();
                     self.refresh_trunks(true);
                 }
                 self.pitch = self.pitch.clamp(-1.15, 0.85);
@@ -4134,6 +4185,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             sc.place_world(world::to_local2(to), facing);
             self.focus = sc.world_hips() + Vec3::Y * 0.42;
             (self.walking, self.astray) = (true, false);
+            self.sound.moved();
             self.yaw = facing.cos().atan2(facing.sin());
             self.pitch = 0.0;
             self.recentre();
@@ -4155,9 +4207,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if let Some((sc, _)) = &mut self.player {
                 let at = sc.place;
                 let facing = self.yaw.cos().atan2(self.yaw.sin());
-                sc.place_world(at, facing);
+                sc.place_world_high(at, facing, sc.act.ground());
                 self.focus = sc.world_hips() + Vec3::Y * 0.42;
             }
+            self.sound.moved();
             self.refresh_trunks(true);
             self.toast("Reset character on terrain", ui_kit::PLAYER_COLORS[0]);
         }
@@ -4318,7 +4371,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 return;
                             }
                             let plays = self.walking && !self.menu_open();
-                            if plays && self.talk.open() && !self.bag_open() && self.talk.key(k) {
+                            if plays && self.talk.open() && !self.bag_open() && self.talk.key(k, event.repeat) {
                                 return;
                             }
                             match k {
@@ -4790,6 +4843,20 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                     }
 
+                    // what is heard: from where the player's head is, left and right as the picture has them
+                    if let Some(r) = &self.r {
+                        self.sound.tick(sound::Now {
+                            r,
+                            eye: if self.walking { self.focus } else { cam.pos },
+                            right: Vec3::new(-cam.fwd.z, 0.0, cam.fwd.x).normalize_or(Vec3::X),
+                            player: self.player.as_ref().map(|p| &p.0),
+                            npcs: &self.npcs,
+                            hour: self.folk.hour(),
+                            loud: self.front.set.sound as f32 / 10.0,
+                            still: paused,
+                            dt: wdt,
+                        });
+                    }
                     let mut span = (now, now);
                     let s = {
                         let r = self.r.as_ref().unwrap();
@@ -5064,12 +5131,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         pause::Do::Restart | pause::Do::Leave => {
                             // the game is written down first, the next start finds it in settings.txt
                             let on = wants == pause::Do::Restart;
-                            self.save_game(on);
-                            self.saved(true);
-                            front::arrived();
-                            match front::again(false, self.front.set.rays, on) {
-                                Ok(_) => el.exit(),
-                                Err(e) => self.toast(format!("No second start: {e}"), ui_kit::rgba(190, 96, 78, 1.0)),
+                            if self.may_go(on) {
+                                front::arrived();
+                                match front::again(false, self.front.set.rays, on) {
+                                    Ok(_) => el.exit(),
+                                    Err(e) => self.toast(format!("No second start: {e}"), ui_kit::rgba(190, 96, 78, 1.0)),
+                                }
                             }
                         }
                     }
@@ -5214,6 +5281,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         waiting: None,
         failed: false,
         front: front::Front::new(settings),
+        sound: sound::Sound::new(),
         front_keys: Default::default(),
         making: None,
         atlas: atlas::Atlas::new(),
@@ -5225,6 +5293,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         game: String::new(),
         played: 0.0,
         unsaved: 0.0,
+        tell_saved: false,
+        lost: (false, false),
         saver: None,
         entered: 0.0,
         r: None,

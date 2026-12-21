@@ -244,7 +244,21 @@ sheet` one full-size frame. The route is a list of keys; the path then steps aro
 - Scans can lean as a whole. table.bin holds the mean of every normal map and `hex_tap` takes it off, or hex cells show as a pattern.
 - Materials that share a place need unlike weights: where the top four tie, only rounding noise is left to choose between them.
 
+## What is made anew when (0.10.0)
+Two counters in `Renderer`. `lgen` (the shaders' `P_GEN`) counts what changes the land and what is on it: grass, plants, debris, ground tiles, sea and surf are made anew with it. `pgen` counts what changes the
+light: the bounce volume, the land light and the near shadows begin again with it. `Params::differs` says which of the two a slider belongs to. The sun is in neither: it moves twice a second, and the light follows
+it by itself; only a jump of more than 1.6 degrees counts. **Whoever adds a slider that shapes the land outside of the groups for light and camera has nothing to do; inside them it would not be noticed.**
+
+## Sound (`sound.rs`, 0.10.0)
+- Nothing is recorded. `Air` are the sounds that go on (wind, leaves, rain, sea, river, crickets): shaped noise in `Mixer::next`. A `Cry` is a sound heard once, up to 12 `Note`s: a whistle, a throat (two tones made louder), a hiss.
+- `Sound::tick` once a frame: four times a second it looks at the surroundings (water around, river, crowns, roof), then steps, falls, doors and voices. Heard from the player's head, left and right as the picture has them.
+- A step is heard when a foot that was swinging stops (`Feet`), so it fits every recording. `ground` says what it lands on.
+- A thread of its own holds the sound card (cpal) and opens another when it goes away. The mixer takes the news with `try_lock`: it never waits for the game.
+- `SOUND=0` leaves it out. `WAV=out/sound cargo test --release sound_ -- --nocapture` writes every voice and weather into files, without a sound card.
+- After a jump of the player or of `world::org` call `Sound::moved`, or the feet believe they ran there.
+
 ## Debris and plants (props.rs, props*.wgsl)
+- What somebody took is known by its slot and cell (`Taken`), never by the tag: `Props::sync` writes the tag the card would count (`props::tag`, a copy of the lines in `propsgen.wgsl`; a test holds the two together).
 - 45 scanned meshes (bark, branches, logs, stumps, ferns, rocks, boulders, nettles, dandelions, dock) with two levels of detail each.
 - `propsgen.wgsl` decides what a cell holds, once, when it comes into reach: small things on a 1.6 m grid, logs, stumps and big rocks on a
   7 m grid. Forest cover, moisture, slope, height, trails and the nearest trunks decide the kind. The `debris` slider scales the amount.
@@ -503,6 +517,7 @@ afterwards. That takes the other hand free and ground that is not too steep; pus
 - In it: world, place (from the middle of the world), camera, day, weather, the years the woods have grown, the parameters that shape the land, all things (loose, in hands, on the back, in a bag), what was
   taken out of the forest, the person. Not in it: other people, birds, tracks.
 - Loading: the place decides the origin (`world::set_org`) and the trees (`grove::choose`) before anything is worked out; things come back when the debris is ready (`hands::put_back`, without movement).
+- `high` is the height of the feet (a floor, a bridge); games without it start on the land. What was taken and which houses were searched is set in the loader (`Save::touched`), before anything is filled.
 - A person changed in the creator after the save comes as they are in the creator (`person_now`).
 
 ### The dry run (`dry_run.rs`)

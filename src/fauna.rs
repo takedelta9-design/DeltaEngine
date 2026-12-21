@@ -285,6 +285,7 @@ pub struct Beast {
     pub id: u64,
     pub kind: usize, // of MANNERS
     herd: u64,
+    yard: u64, // those that keep together: all of a herd, on a farm only one kind of one yard
     size: f32,
     pub at: Vec3,
     pub yaw: f32,
@@ -510,6 +511,10 @@ impl Fauna {
             lists: vec![], fars: vec![], low: false, hits: vec![], clock: 0.0, turn: 0, was: Vec3::ZERO, on: std::env::var("ANIMALS").map_or(true, |v| v != "0"),
         }
     }
+    // the living ones that are about, for what is heard of them
+    pub fn about(&self) -> impl Iterator<Item = (&'static str, Vec3)> + '_ {
+        self.all.iter().filter(|b| !b.dead()).map(|b| (MANNERS[b.kind].sim, b.at))
+    }
     pub fn name(&self, i: usize) -> &'static str {
         MANNERS[self.all[i].kind].sim
     }
@@ -644,8 +649,11 @@ impl Fauna {
         }
         let small = if male { 1.0 } else { 0.92 };
         let h = hash(id, 5);
+        // (everything a place keeps has the number of the place as its herd)
+        let a = world::to_abs2(at) / PATCH;
+        let yard = if m.farm { hash(herd ^ k as u64, hash(wrap(a.x.floor() as i32) as u64, wrap(a.y.floor() as i32) as u64)) } else { herd };
         self.all.push(Beast {
-            id, kind: k, herd, size: size * small * (0.42 + 0.58 * grown.powf(0.8)), at: Vec3::new(at.x, y, at.y), yaw: unit(h) * 6.283, speed: 0.0, want: 0.0, goal: at, does: Does::Stand, until: unit(hash(h, 1)) * 5.0, look: unit(hash(h, 2)),
+            id, kind: k, herd, yard, size: size * small * (0.42 + 0.58 * grown.powf(0.8)), at: Vec3::new(at.x, y, at.y), yaw: unit(h) * 6.283, speed: 0.0, want: 0.0, goal: at, does: Does::Stand, until: unit(hash(h, 1)) * 5.0, look: unit(hash(h, 2)),
             food: 0.3 + 0.7 * unit(hash(h, 3)), phase: unit(hash(h, 4)), clock: unit(hash(h, 5)) * 20.0, gait: STAND, old: (STAND, 0.0), bow: 0.0, fall: 0.0, tilt: 0.0, rage: 0.0, seed: h, hunts: 0, young: grown < 0.7, late: 0.0, was: vec![], was_from: Vec3::ZERO,
         });
     }
@@ -705,7 +713,8 @@ impl Fauna {
                             // of the many that live here a few show themselves
                             let n = (many[q] as f32).sqrt() * 0.9 * unit(hash(q as u64, 400 + *k as u64 + (day / 3.0) as u64 * 64)).powi(2);
                             for c in 0..(n as usize).min(5) {
-                                let id = hash(q as u64 * 64 + *k as u64, 9000 + c as u64);
+                                // (others some days later: those that were killed never come back, their kind does)
+                                let id = hash(q as u64 * 64 + *k as u64, 9000 + c as u64 + (day / 3.0) as u64 * 8);
                                 if let (false, Some(s)) = (have.contains(&id), Fauna::spot(p, id, *k)) {
                                     new.push((*k, id, id, 1.0, c % 2 == 0, 1.0, s));
                                 }
@@ -889,7 +898,9 @@ impl Fauna {
                     // a little ahead of it
                     self.all[i].goal = q + self.all[o].ahead() * self.all[o].speed * (away / m.run.max(1.0)).min(1.2) * 0.6;
                     let run = matches!(b, Does::Chase(_));
-                    want = if run { m.run * self.all[i].fit().max(0.94) } else if away > 42.0 { walk * 2.7 } else { walk * 1.25 };
+                    // (a hare is a little faster than a fox on the straight: only the last leaps get it)
+                    let leap = if m.sim == "fox" && away < 7.0 { 1.25 } else { 1.0 };
+                    want = if run { m.run * self.all[i].fit().max(0.94) * leap } else if away > 42.0 { walk * 2.7 } else { walk * 1.25 };
                     if !run && away > 12.0 {
                         // from both sides
                         let side = Vec2::new(-(q - me).y, (q - me).x).normalize_or(Vec2::X);
@@ -900,13 +911,16 @@ impl Fauna {
                         // cats give up soon, dogs do not
                         let u = unit(hash(self.all[i].seed, 8 + self.all[i].hunts as u64));
                         (b, self.all[i].until) = (Does::Chase(id), if m.creeps() { 4.0 + 4.0 * u } else { 11.0 + 13.0 * u });
-                        self.flee(o, at, away);
+                        // (a fox jumps out of the grass: the hare runs when it notices)
+                        if m.sim != "fox" {
+                            self.flee(o, at, away);
+                        }
                     }
                     if away < 0.55 * long + 0.7 {
                         self.kill(o);
-                        let (herd, spot) = (self.all[i].herd, self.all[o].xz());
+                        let (yard, spot) = (self.all[i].yard, self.all[o].xz());
                         for h in &mut self.all {
-                            if h.herd == herd && h.xz().distance(spot) < 90.0 && !h.dead() {
+                            if h.yard == yard && h.xz().distance(spot) < 90.0 && !h.dead() {
                                 (h.does, h.until, h.goal) = (Does::Feed, 45.0 + 40.0 * unit(h.seed), spot);
                             }
                         }
@@ -1087,10 +1101,10 @@ impl Fauna {
             // the one that is near, and does not run well: young, old or ill
             let prey = self.all.iter().filter(|o| !o.dead() && m.hunts.contains(&MANNERS[o.kind].sim)).map(|o| (o.xz().distance(me), o.id, o.fit())).filter(|o| o.0 < 140.0).min_by(|a, b| (a.0 + a.2 * 200.0).total_cmp(&(b.0 + b.2 * 200.0)));
             if let Some((_, id, _)) = prey {
-                let herd = self.all[i].herd;
+                let yard = self.all[i].yard;
                 self.all[i].hunts += 1;
                 for o in &mut self.all {
-                    if o.herd == herd && o.xz().distance(me) < 60.0 && matches!(o.does, Does::Stand | Does::Go | Does::Eat) {
+                    if o.yard == yard && o.xz().distance(me) < 60.0 && matches!(o.does, Does::Stand | Does::Go | Does::Eat) {
                         (o.does, o.until) = (Does::Stalk(id), 50.0);
                     }
                 }
@@ -1099,7 +1113,7 @@ impl Fauna {
             }
         }
         let clock = self.clock;
-        let herd = self.all[i].herd;
+        let herd = self.all[i].yard;
         let u = self.all[i].dice();
         let reach = if k >= SMALL { 14.0 } else if m.farm { 16.0 } else { 70.0 };
         let turn = unit(hash(herd, clock as u64));

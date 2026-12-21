@@ -580,7 +580,7 @@ impl Sim<'_> {
         let (p, q) = (self.places[a as usize].at, self.places[b as usize].at);
         let to = |v: f32| (v / LONG * R as f32).floor() as i32;
         let (ax, ay) = (to(p.0), to(p.1));
-        let (bx, by) = (ax + to(wrap(q.0 - p.0)), ay + to(wrap(q.1 - p.1)));
+        let (bx, by) = (to(p.0 + wrap(q.0 - p.0)), to(p.1 + wrap(q.1 - p.1)));
         let m = 10 + ((bx - ax).abs().max((by - ay).abs())) / 4;
         let (x0, y0) = (ax.min(bx) - m, ay.min(by) - m);
         let (w, h) = ((ax.max(bx) + m - x0 + 1) as usize, (ay.max(by) + m - y0 + 1) as usize);
@@ -961,7 +961,11 @@ impl Sim<'_> {
             if self.year < 3 || self.year > 140 || self.regions[r].pop == 0 || !self.luck(0.05) {
                 continue;
             }
-            let main = self.regions[r].first;
+            // the first place of the region, or the largest one if nobody lives there any more
+            let first = self.regions[r].first;
+            let alive = |p: u32| self.places[p as usize].to == ALIVE;
+            let main = if alive(first) { Some(first) } else { (0..self.places.len() as u32).filter(|p| alive(*p) && self.places[*p as usize].region == self.places[first as usize].region).max_by_key(|p| self.places[*p as usize].pop) };
+            let Some(main) = main else { continue };
             let folk = if self.luck(0.6) { self.regions[r].folk } else { self.pick(FOLKS.len()) };
             let about = 14 + self.pick(30);
             let day = self.now() + 90 + self.pick(180) as i32;
@@ -1385,7 +1389,7 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     let places = list(s.places.iter().zip(plans).map(|(p, l)| format!("{{\"name\":{},\"x\":{:.0},\"y\":{:.0},\"region\":{},\"from\":{},\"to\":{},\"mother\":{},\"founder\":{},\"pop\":{},\"peak\":{},\"food\":{:.1},\"wide\":{:.0}}}", q(&p.name), p.at.0, p.at.1, p.region, p.from, end(p.to), id(p.mother), id(p.founder), p.pop, p.peak, p.food, l.wide)).collect());
     let news = list(s.news.iter().map(|n| format!("[{},{:.2},{},{},{}]", n.year, n.weight, id(n.place), id(n.who), q(&n.text))).collect());
     let counts = list(s.counts.iter().map(|c| format!("[{},{},{},{}]", c[0], c[1], c[2], c[3])).collect());
-    let strains = list(s.strains.iter().map(|x| format!("{{\"germ\":{},\"from\":{},\"till\":{},\"first\":{},\"place\":{},\"cases\":{},\"dead\":{},\"peak\":{},\"seen\":{}}}", x.germ, x.from, x.till, x.first, x.place, x.cases, x.dead, x.peak, list(x.seen.iter().map(|w| format!("[{},{},{}]", w.0, w.1, id(w.2))).collect()))).collect());
+    let strains = list(s.strains.iter().map(|x| format!("{{\"germ\":{},\"from\":{},\"till\":{},\"first\":{},\"place\":{},\"cases\":{},\"dead\":{},\"peak\":{},\"seen\":{}}}", x.germ, x.from, if x.now > 0 { book::TODAY } else { x.till }, x.first, x.place, x.cases, x.dead, x.peak, list(x.seen.iter().map(|w| format!("[{},{},{}]", w.0, w.1, id(w.2))).collect()))).collect());
     let germs = list(GERMS.iter().map(|g| q(g.name)).collect());
     let wares = list(trades::WARES.iter().map(|w| format!("{{\"name\":{},\"unit\":{},\"usual\":{:.1},\"goods\":{}}}", q(w.name), q(w.unit), w.usual, w.goods)).collect());
     let kinds = list(trades::TRADES.iter().map(|t| format!("{{\"name\":{},\"ware\":{},\"turn\":{},\"public\":{},\"boss\":{},\"hand\":{},\"called\":{}}}", words_of(&t.name), t.ware, t.turn, t.public, words_of(&t.boss), words_of(&t.hand), words_of(&t.called.iter().map(|c| c.0).collect::<Vec<_>>()))).collect());

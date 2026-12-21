@@ -1,6 +1,6 @@
 # The plan: from a forest renderer to a game engine
 
-Written 2026-12-18, brought up to date 2026-12-21 with 0.9.0. `ROADMAP.md` keeps the detailed list for the look of the world (still as of
+Written 2026-12-18, brought up to date 2026-12-21 with 0.10.0. `ROADMAP.md` keeps the detailed list for the look of the world (still as of
 2026-12-18); this file is the order of work for everything. `CHANGELOG.md` says what each version brought, `ENGINE.md` how it works today,
 `docs/LIVING_WORLD.md` what lives in the world and what is still missing from it.
 
@@ -8,9 +8,9 @@ Written 2026-12-18, brought up to date 2026-12-21 with 0.9.0. `ROADMAP.md` keeps
 Three days ago this was a world renderer. Now it is the start of a **zombie survival game**: a world made by a simulation, 50,000 people
 with 300 years of history who live in towns you can walk into, 34 kinds of animals that lived through the same years, a body with recorded
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
-no sound, no hunger or thirst, nothing to build.
+no hunger or thirst, nothing to build.
 
-| part | today (0.9.0) | missing |
+| part | today (0.10.0) | missing |
 |---|---|---|
 | Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |
@@ -18,9 +18,9 @@ no sound, no hunger or thirst, nothing to build.
 | Player | a body with recorded movements: walk, run, jump, hop, crouch, climb, fall as a body and get up, fighting stance; camera from above like Project Zomboid, over the shoulder as a switch in Debug | the character creator in the game; a second player |
 | Physics | Rapier: trunks, rocks, walls, roofs, bridges; branches that break; ragdolls on hard falls | |
 | People | 50,000 with jobs, families, friends, feuds and sicknesses over 300 years; the townspeople near you keep their day and talk | children are only talked about, not shown |
-| Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions; foxes never catch hares; what a player can take from them |
+| Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions, and they rarely catch gazelles; what a player can take from them |
 | Houses and things | every house and business has rooms, stairs, doors, furniture and 95 kinds of things that suit the room; what you take is saved | far houses are painted boxes, not impostors; eating, shooting and wearing what you find |
-| Sound | none | everything |
+| Sound | wind, leaves, rain, surf, rivers, crickets, steps on eight grounds, doors, falls, 10 birds, 16 animals; worked out, not recorded; off to loud in the settings | not judged by ear in the game yet; voices for people, fights, bags and clothes, echo in rooms, forest that muffles, music |
 | Game state | autosave every three minutes, F6, Continue and Load on the start screen | |
 | Change to the world | branches break, things move | felling, digging, building |
 | Interface, input | splash, start screen, pause menu, settings, map of the people (M, controller Back), inventory (Tab), talk panel, Timing page; keyboard, mouse, controller | |
@@ -30,7 +30,7 @@ no sound, no hunger or thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-1. **0.9.0 tried in the game**: it is built and checked in a copy, but not yet in the game folder
+1. **0.10.0 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
    Talk first. Open: can animals catch it?
 3. Wished for and still open, order to be chosen:
@@ -38,7 +38,7 @@ Proposed on 2026-12-21, not decided: the order is the user's, and every big piec
    - plants and items through the 300 years, as the animals are (`docs/LIVING_WORLD.md` has the list and its gaps)
    - the character creator in the game: game style, with points to grab (`docs/START_FLOW_PLAN.md`)
    - a second player with a second view, in split screen
-4. Faults known: the town frame (44 ms), weak hunters, children not shown, mirror and lamp glass not see-through
+4. Faults known: the town frame (44 ms before 0.10.0), weak hunters, now and then a street of a new world in water, only 256 things of the forest can be moved in one game, children not shown, mirror and lamp glass not see-through
 
 ## Rules for every step
 1. It lands in the main source, so `start.bat` always opens the latest state. Work that takes longer is done in a copy and goes in at once.
@@ -105,8 +105,8 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 **Done when** you can walk from the shore to a hilltop with a controller, bump into trunks, climb over logs, swim, save, quit and continue.
 
 ## Milestone 3: it sounds and moves
-- [ ] Sound engine: 3D sources, wind and leaves driven by the same gusts as the trees, steps by ground material, water, birds by hour and
-      biome, muffling by forest
+- [x] Sound engine (`sound.rs`): sources with a place, wind and leaves, steps by ground material, water, birds and animals by hour
+- [ ] Sound: the gusts of the trees and of the wind are the same ones; muffling by forest; echo in rooms
 - [x] Skinned characters: recorded movements blended, feet on the ground, hair and clothes; near ones in full, far ones as meshes and pictures
 - [x] A player character, and animals that walk, graze, flee and hunt (34 kinds and 10 birds)
 - [ ] Particles: dust, leaves falling, insects in sun beams (splashes and surf foam exist)
@@ -175,7 +175,7 @@ Open, for the user: can animals catch the outbreak; oil or coal; what a player c
 - **Graphics memory.** 8 GB is the limit. The game takes 6.3 GB with Textures Full and 4.4 GB with Half; another program on the card
   (a music model holds 3.7 GB) leaves too little for Full.
 - **Frame time in towns.** People, houses, grass and shadows together are far over budget from above.
-- **Sound** has not been started at all.
+- **Sound** is all worked out from noise and tones. If it does not convince, single voices can be replaced by recordings with a free licence.
 - **Characters.** The people are made from MakeHuman with Rashad Patterson's skins (CC BY 4.0) and recorded movements without a licence
   file; that must be in order before anything is shown to others.
 - **Breadth.** Much was started in a few days. Each piece wants finishing before the next big one.

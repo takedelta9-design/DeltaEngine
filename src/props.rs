@@ -53,6 +53,22 @@ pub fn cell(slot: u32, cam: glam::Vec2) -> glam::IVec2 {
     base + glam::IVec2::new(d.x.rem_euclid(n), d.y.rem_euclid(n))
 }
 
+// the land and the amount of debris as propsgen.wgsl counts them
+pub fn made(gen: f32, debris: f32) -> [u32; 2] {
+    [gen as u32, (debris * 100.0) as u32]
+}
+// What propsgen.wgsl writes at a place it has looked after: with this in it, it leaves the place as it is. The two have to agree
+pub fn tag(slot: u32, cell: glam::IVec2, made: [u32; 2]) -> u32 {
+    let hash = |x: u32| {
+        let h = x.wrapping_mul(747796405).wrapping_add(2891336453);
+        let h = ((h >> ((h >> 28) + 4)) ^ h).wrapping_mul(277803737);
+        (h >> 22) ^ h
+    };
+    let key = hash((cell.x as u32).wrapping_mul(73856093) ^ hash((cell.y as u32).wrapping_mul(19349663).wrapping_add(7)));
+    let key = key ^ if slot >= 256 * 256 { 0x5bd1e995 } else { 0 };
+    hash(key ^ made[0].wrapping_mul(2654435761) ^ made[1].wrapping_mul(40503)) | 1
+}
+
 pub struct Props {
     imp: wgpu::RenderPipeline,
     bg_imp: wgpu::BindGroup,
@@ -100,7 +116,7 @@ pub struct Props {
     slots: wgpu::Buffer,
     whole: u32,                  // so many meshes grow by themselves; after them come the halves of broken branches
     many: std::cell::Cell<usize>, // how many of all of them are drawn: the halves only when there are some
-    swept: std::cell::Cell<(glam::IVec2, glam::IVec2, usize, usize)>, // for which cells the taken places were emptied, how many; how many loose ones there were
+    swept: std::cell::Cell<(glam::IVec2, glam::IVec2, usize, usize, [u32; 2])>, // for which cells the taken places were emptied, how many; how many loose ones there were; the making of the land that was for
 }
 pub struct Shared<'a> {
     pub shore: &'a shore::Shore,
@@ -509,13 +525,14 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
         out
     }
     // Before a picture: places where somebody took something stay empty, what they took is drawn where it is now. cam: as the picture will have it
-    pub fn sync(&self, q: &wgpu::Queue, cam: glam::Vec2, taken: &[Taken], loose: &[(Grown, glam::Vec3, glam::Quat)]) {
+    // made: as made() has it
+    pub fn sync(&self, q: &wgpu::Queue, cam: glam::Vec2, taken: &[Taken], loose: &[(Grown, glam::Vec3, glam::Quat)], made: [u32; 2]) {
         let here = |slot: u32| (cam / grid(slot).1).floor().as_ivec2();
         let was = self.swept.get();
         let n = loose.len().min(LOOSE as usize);
-        if was.2 != taken.len() || was.0 != here(0) || was.1 != here(SLOTS - 1) {
+        if was.2 != taken.len() || was.4 != made || was.0 != here(0) || was.1 != here(SLOTS - 1) {
             for t in taken.iter().filter(|t| cell(t.slot, cam) == t.cell) {
-                q.write_buffer(&self.slots, t.slot as u64 * 32 + 16, bytemuck::cast_slice(&[0u32, 0, 0, t.tag]));
+                q.write_buffer(&self.slots, t.slot as u64 * 32 + 16, bytemuck::cast_slice(&[0u32, 0, 0, tag(t.slot, t.cell, made)]));
             }
         }
         self.many.set(if loose.iter().any(|g| g.0.scale > 0.0 && g.0.mesh >= self.whole) { self.sargs0.len() } else { self.whole as usize });
@@ -528,7 +545,7 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
         if !words.is_empty() {
             q.write_buffer(&self.slots, SLOTS as u64 * 32, bytemuck::cast_slice(&words));
         }
-        self.swept.set((here(0), here(SLOTS - 1), taken.len(), n));
+        self.swept.set((here(0), here(SLOTS - 1), taken.len(), n, made));
     }
     // once per frame, before the shadow maps: cells that came into reach get their things
     pub fn place(&self, e: &mut wgpu::CommandEncoder) {
@@ -774,4 +791,39 @@ fn bake(gpu: &Gpu, vb: &wgpu::Buffer, ib: &wgpu::Buffer, args0: &[[u32; 5]], bou
     println!("debris impostors: {} meshes from {} sides, baked in {:.1}s", n, VIEWS * VIEWS, t0.elapsed().as_secs_f32());
     let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
     (view(&out[0]), view(&out[1]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // tag() is a second copy of what the card counts: when one is changed the other has to follow
+    #[test]
+    fn tags_as_the_card_has_them() {
+        let (common, gen) = (include_str!("common.wgsl"), include_str!("propsgen.wgsl"));
+        for t in ["x * 747796405u + 2891336453u", "((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u", "(h >> 22u) ^ h", "hash_u(bitcast<u32>(cx) * 73856093u ^ hash_u(bitcast<u32>(cz) * 19349663u + 7u))"] {
+            assert!(common.contains(t), "{t}");
+        }
+        for t in ["cell_key(cell.x, cell.y) ^ select(0u, 0x5bd1e995u, big)", "hash_u(key ^ (u32(pv(P_GEN)) * 2654435761u) ^ (u32(pv(P_DEBRIS) * 100.0) * 40503u)) | 1u"] {
+            assert!(gen.contains(t), "{t}");
+        }
+        let c = glam::IVec2::new(-31, 77);
+        assert_ne!(tag(5, c, made(1.0, 1.0)), tag(5, c, made(2.0, 1.0)));
+        assert_ne!(tag(5, c, made(1.0, 1.0)), tag(256 * 256 + 5, c, made(1.0, 1.0)));
+    }
+    // the sun goes its way all day: nothing on the land is made anew for it
+    #[test]
+    fn sun_leaves_the_land_alone() {
+        use crate::params::Params;
+        let a = Params::default();
+        let with = |n: &str, v: f32| { let mut b = a; assert!(b.set(n, v)); a.differs(&b) };
+        assert_eq!(with("sun_elev", 12.0), (false, false));
+        // a day of an hour in steps of half a second: the light volumes are never thrown away for it
+        let at = |s: u32| { let mut b = a; let (e, z) = crate::folk::sun(s as f32 / 300.0); b.set("sun_elev", e); b.set("sun_azim", z.rem_euclid(360.0)); b };
+        assert!((0..7200).all(|s| !at(s).sun_jumps(&at((s + 1) % 7200))));
+        assert!(at(0).sun_jumps(&at(900)));
+        assert_eq!(with("fov", 90.0), (false, false));
+        assert_eq!(with("bounce", 0.5), (false, true));
+        assert_eq!(with("waves", 2.0), (true, false));
+        assert_eq!(with("debris", 2.0), (true, false));
+    }
 }

@@ -86,11 +86,11 @@ impl Farms {
         }
         (p.x, p.y)
     }
-    unsafe fn give(&self, sim: &Sim, h: &Head, p: usize, kind: usize, r: &mut Dice) {
+    unsafe fn give(&self, sim: &Sim, h: &mut Head, p: usize, kind: usize, r: &mut Dice) {
         let (x, y) = self.yard(p, kind, sim.day, r);
         let b = &mut sim.t.at(h.tile).beasts[h.slot as usize];
         (b.herd, b.hx, b.hy) = (io::herd_of(p as u32), x, y);
-        sim.carry(h.tile, h.slot, x, y);
+        (h.tile, h.slot) = sim.carry(h.tile, h.slot, x, y);
     }
     pub unsafe fn month(&mut self, sim: &Sim) {
         let (day, year) = (sim.day, sim.day / YEAR + 1);
@@ -112,8 +112,8 @@ impl Farms {
                 // nobody is left: the neighbours take the animals
                 let Some(to) = self.near[p].iter().map(|q| *q as usize).find(|q| self.folk(*q, year) > 0.0) else { continue };
                 for j in 0..NB - FARM {
-                    for h in std::mem::take(&mut have[p][j]) {
-                        self.give(sim, &h, to, FARM + j, &mut r);
+                    for mut h in std::mem::take(&mut have[p][j]) {
+                        self.give(sim, &mut h, to, FARM + j, &mut r);
                     }
                 }
                 continue;
@@ -146,7 +146,7 @@ impl Farms {
                                 let q = l.iter().position(|h| h.male == (i % 5 == 1)).unwrap_or(0);
                                 took.push(l.swap_remove(q));
                             }
-                            took.iter().for_each(|h| self.give(sim, h, p, FARM + j, &mut r));
+                            took.iter_mut().for_each(|h| self.give(sim, h, p, FARM + j, &mut r));
                         }
                     }
                 }
@@ -168,8 +168,8 @@ impl Farms {
                         for i in 0..3 {
                             let male = lacks_male && i == 0;
                             if let Some(i) = have[q][j].iter().position(|h| h.male == male && grown(h)) {
-                                let h = have[q][j].swap_remove(i);
-                                self.give(sim, &h, p, FARM + j, &mut r);
+                                let mut h = have[q][j].swap_remove(i);
+                                self.give(sim, &mut h, p, FARM + j, &mut r);
                             }
                         }
                     }
@@ -225,7 +225,7 @@ impl Farms {
                     }
                 }
                 // farms come and go, and the animals with them
-                for h in l.iter() {
+                for h in l.iter_mut() {
                     if r.next() % 40 == 0 {
                         self.give(sim, h, p, FARM + j, &mut r);
                     }

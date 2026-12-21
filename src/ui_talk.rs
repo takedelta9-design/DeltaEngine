@@ -74,16 +74,19 @@ impl Talk {
         }
     }
     // did the key mean something here?
-    pub fn key(&mut self, k: winit::keyboard::KeyCode) -> bool {
+    // again: it is held down. That goes through the lines, but chooses nothing
+    pub fn key(&mut self, k: winit::keyboard::KeyCode, again: bool) -> bool {
         use winit::keyboard::KeyCode::*;
         let n = self.lines().len();
         let digits = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit0];
         match k {
             ArrowUp => self.at = (self.at + n - 1) % n,
             ArrowDown => self.at = (self.at + 1) % n,
+            KeyE | Enter | NumpadEnter | Escape if again => {}
             KeyE | Enter | NumpadEnter => self.choice = Some(self.at),
             Escape => self.choice = Some(n - 1),
             _ => match digits.iter().position(|d| *d == k).filter(|i| *i < n) {
+                Some(_) if again => {}
                 Some(i) => (self.at, self.choice) = (i, Some(i)),
                 None => return false,
             },
@@ -143,7 +146,10 @@ impl Talk {
         let warm = b.mind(self.who)[1];
         if !self.asked.contains(&ask) {
             self.asked.push(ask);
-            if ask == Ask::Who || folk.known.contains_key(&self.who) {
+            if ask == Ask::Who {
+                folk.meet_by_name(self.who);
+            }
+            if folk.known.contains_key(&self.who) {
                 folk.feel(self.who, 0.03 + 0.02 * warm.max(0.0) + if ask == Ask::Who { 0.05 } else { 0.0 });
             }
         }

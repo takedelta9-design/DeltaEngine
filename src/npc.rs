@@ -704,11 +704,11 @@ impl NpcManager {
         for npc in &mut self.npcs {
             npc.scene.stage.clear_body_from_host(&mut player.stage);
             npc.scene.recentre(by);
-            let (at, yaw) = (npc.scene.place, npc.scene.world_facing());
+            let (at, yaw, high) = (npc.scene.place, npc.scene.world_facing(), npc.scene.act_ground());
             if npc.hero_slot.is_some() {
-                npc.scene.place_world(at, yaw);
+                npc.scene.place_world_high(at, yaw, high);
             } else {
-                npc.scene.place_world_crowd(at, yaw);
+                npc.scene.place_crowd_on(at, yaw, high);
             }
             npc.home += by;
             npc.last_pos += by;

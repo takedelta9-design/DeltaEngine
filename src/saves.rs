@@ -42,6 +42,7 @@ pub struct Save {
     pub played: f64, // seconds
     pub day: f32,
     pub at: [f64; 3],   // x and z from the middle of the world, which way they face
+    pub high: Option<f32>, // where their feet are: on a floor upstairs, on a bridge. Games from before 0.10 do not say
     pub look: [f32; 3], // the camera: round, up, how far away
     pub time: [f32; 6], // hours of weather, years, then cloud, rain, wet, river
     pub sets: Vec<(String, f32)>, // the parameters that shape the land, and the sun
@@ -114,6 +115,7 @@ impl Save {
     fn scene(&mut self, sc: &Scene) {
         let at = world::to_abs2(sc.place);
         self.at = [at.x, at.y, sc.world_facing() as f64];
+        self.high = Some(sc.act.ground());
         self.person = sc.text();
         let h = &sc.act.hands;
         let (keep, houses) = sc.stage.worth_keeping();
@@ -142,6 +144,7 @@ impl Save {
         let mut o = format!("treeworld save {FORM}\nversion {}\nworld {}\nplayed {:.1}\nday {}\n", self.version, self.world, self.played, self.day);
         let list = |v: &[f32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");
         o += &format!("at {} {} {}\nlook {}\ntime {}\n", self.at[0], self.at[1], self.at[2], list(&self.look), list(&self.time));
+        self.high.iter().for_each(|h| o += &format!("high {h}\n"));
         self.sets.iter().for_each(|(n, v)| o += &format!("set {n} {v}\n"));
         self.things.iter().for_each(|t| o += &t.text());
         self.houses.iter().for_each(|h| o += &format!("house {h}\n"));
@@ -168,6 +171,7 @@ impl Save {
                 "played" => s.played = v.parse().ok()?,
                 "day" => s.day = v.parse().ok()?,
                 "at" => (s.at, placed) = (some(v)?, true),
+                "high" => s.high = v.trim().parse().ok().filter(|h: &f32| h.is_finite()),
                 "look" => s.look = some::<3>(v)?.map(|x| x as f32),
                 "time" => s.time = some::<6>(v)?.map(|x| x as f32),
                 "set" => s.sets.extend(v.split_once(' ').and_then(|(n, x)| Some((n.to_string(), x.parse().ok()?)))),
@@ -242,10 +246,14 @@ impl Save {
         }
         r.weather.set(weather::Weather { on: true, cloud: t[2], rain: t[3], wet: t[4], river: t[5] });
     }
-    // everything there was, to where it was. They have to stand there already
-    pub fn things(&self, sc: &mut Scene) {
+    // What somebody took or moved, before the first look around: else the houses fill themselves once more, and what was taken lies there again
+    pub fn touched(&self, sc: &mut Scene) {
         sc.stage.taken = self.taken.iter().map(|t| props::Taken { slot: t.0, tag: t.1, cell: t.2 }).collect();
         sc.stage.stores.kept = self.houses.clone();
+    }
+    // everything there was, to where it was. They have to stand there already
+    pub fn things(&self, sc: &mut Scene) {
+        self.touched(sc);
         let mut to: Vec<Option<usize>> = vec![None; self.things.len()];
         for (k, t) in self.things.iter().enumerate() {
             let at = world::to_local(t.at);
@@ -351,6 +359,11 @@ mod tests {
         u.sc.stage.afresh();
         u.sc.place_world(world::to_local2(glam::DVec2::new(b.at[0], b.at[1])), b.at[2] as f32);
         b.things(&mut u.sc);
+        // what was taken does not lie there again, though the land was made anew since then and counts it differently
+        u.sc.stage.found(vec![props::Debris { tag: 9, ..d }, props::Debris { slot: 78, ..d }]);
+        assert_eq!(u.sc.stage.debris.iter().map(|d| d.slot).collect::<Vec<_>>(), [78]);
+        u.sc.stage.found(vec![]);
+        println!("RESULT ground {} {} saved {:?}", u.sc.act.ground(), t.sc.act.ground(), b.high);
         let places = |t: &Try| t.sc.stage.items.iter().map(|i| (i.kind.name, i.place)).collect::<Vec<_>>();
         println!("RESULT {:?}", places(&u));
         assert_eq!(places(&t), places(&u));

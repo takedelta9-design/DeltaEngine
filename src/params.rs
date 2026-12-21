@@ -185,6 +185,23 @@ impl Params {
         }
         false
     }
+    // does the other one change what grows and lies on the land and moves on the sea; does it change the light, apart from where the sun stands
+    pub fn differs(&self, other: &Params) -> (bool, bool) {
+        let mut o = (false, false);
+        for (_, d) in PARAMS.iter().enumerate().filter(|(i, _)| self.v[*i] != other.v[*i]) {
+            match d.group {
+                "Camera" => {}
+                _ if matches!(d.name, "sun_elev" | "sun_azim") => {}
+                "Sun and sky" | "Atmosphere" | "Clouds" | "Shadows" | "Ray Tracing" => o.1 = true,
+                _ => o.0 = true,
+            }
+        }
+        o
+    }
+    // is its sun somewhere else, more than a step along its way
+    pub fn sun_jumps(&self, other: &Params) -> bool {
+        self.sun_dir().normalize().dot(other.sun_dir().normalize()) < 0.9996
+    }
     pub fn world_key(&self) -> [f32; WORLD_KEY_LEN] {
         let mut out = [0.0f32; WORLD_KEY_LEN];
         let mut k = 0;

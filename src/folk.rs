@@ -445,6 +445,15 @@ struct Errands {
 }
 impl Errands {
     fn run(&mut self, e: Errand) -> Option<Arrival> {
+        let who = e.who;
+        let a = self.find(e);
+        if a.is_none() {
+            // the place that was kept for them is free for others
+            self.taken.lock().unwrap().retain(|_, w| *w != who);
+        }
+        a
+    }
+    fn find(&mut self, e: Errand) -> Option<Arrival> {
         let t = towns::get()?;
         let mut r = Dice(e.seed ^ e.turn.wrapping_mul(0x51ed_270b) ^ (e.deed.what as u32) << 7 ^ e.deed.house);
         self.taken.lock().unwrap().retain(|_, w| *w != e.who);
@@ -584,7 +593,8 @@ impl Body {
         let look = if to_player.length() < 3.6 && to_player.normalize_or_zero().dot(flat(way)) > 0.1 { to_player.normalize_or(Vec3::Z) } else { flat(way) };
         let still = |sc: &mut Scene, look: Vec3| sc.set_world_steer(Vec2::ZERO, None, 0, (head - look * 2.5, look));
         let sits = sc.settle.is_some();
-        if self.talk {
+        let between = matches!(self.state, State::Down | State::Up);
+        if self.talk && !between {
             let look = to_player.normalize_or(Vec3::Z);
             still(sc, look);
             let w = to_player.x.atan2(to_player.z);
@@ -596,7 +606,7 @@ impl Body {
             }
             return;
         }
-        if let Some((_, t)) = &mut self.chat {
+        if let (Some((_, t)), false) = (&mut self.chat, between) {
             *t -= dt;
             let (over, w) = (*t <= 0.0, self.goal.way);
             still(sc, flat(w));
@@ -736,12 +746,13 @@ pub struct Folk {
     pub sun: bool, // the sun goes with the hour
     pub clock: f64, // hours since the midnight before the first morning
     pub known: HashMap<u32, f32>, // whom the player has talked to, and what they think of them, -1 to 1
+    moods: HashMap<u32, f32>, // the same for those whose name the player does not know
     book: Option<Arc<Book>>,
     pub towns: Vec<Town>,
     ask: Option<mpsc::Sender<Ask>>,
     told: Option<mpsc::Receiver<Told>>,
     taken: Taken,
-    waits: HashMap<u32, f32>, // who is to get a body: seconds since that was asked for
+    waits: HashMap<u32, f32>, // who is to get a body: seconds since that was asked for. Below 0: they are not asked for until it is 0
     asked: Vec<u32>, // towns on their way
     since: f32,
     turn: usize,
@@ -750,7 +761,7 @@ pub struct Folk {
 }
 impl Default for Folk {
     fn default() -> Folk {
-        Folk { on: true, sun: true, clock: 8.2, known: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
+        Folk { on: true, sun: true, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
     }
 }
 // how high the sun stands at an hour, and where. It never goes far under the horizon: nights are blue, not black
@@ -782,10 +793,15 @@ impl Folk {
         self.book.as_ref()
     }
     pub fn like(&self, who: u32) -> f32 {
-        self.known.get(&who).copied().unwrap_or(0.0)
+        self.known.get(&who).or_else(|| self.moods.get(&who)).copied().unwrap_or(0.0)
+    }
+    // they have said their name
+    pub fn meet_by_name(&mut self, who: u32) {
+        let l = self.moods.remove(&who).unwrap_or(0.0);
+        self.known.entry(who).or_insert(l);
     }
     pub fn feel(&mut self, who: u32, by: f32) {
-        let l = self.known.entry(who).or_insert(0.0);
+        let l = if self.known.contains_key(&who) { &mut self.known } else { &mut self.moods }.entry(who).or_insert(0.0);
         *l = (*l + by).clamp(-1.0, 1.0);
     }
     fn send(&mut self, player: &mut Scene, a: Ask) {
@@ -845,7 +861,7 @@ impl Folk {
                     self.towns.push(*t);
                 }
                 Told::Lost(who) => {
-                    self.waits.insert(who, -20.0); // not again at once
+                    self.waits.insert(who, -45.0); // not again at once
                     for n in npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).filter(|f| f.who == who) {
                         // there is no way there: they stay where they are for a while
                         (n.state, n.t, n.goal.stay, n.goal.seat) = (State::Stay, 0.0, 12.0, None);
@@ -883,8 +899,11 @@ impl Folk {
             }
         }
         // ---- those who have a body
-        self.waits.values_mut().for_each(|w| *w += long);
-        self.waits.retain(|_, w| *w < 25.0);
+        self.waits.retain(|_, w| {
+            let left_alone = *w < 0.0;
+            *w += long;
+            if left_alone { *w < 0.0 } else { *w < 25.0 }
+        });
         let mine = inside::at(player.place, player.act_ground()).map(|(k, s, _)| (k, s));
         let mut errands = vec![];
         let mut gone = vec![];
@@ -908,7 +927,7 @@ impl Folk {
             };
             // awake in their own home, and somebody they do not know stands in it
             if let (Some((k, _)), Some((q, _)), false) = (f.house, mine, down) {
-                if k == q && k == d.home && self.trouble > 40.0 && f.deed.what != Do::Sleep && far < 6.0 && self.known.get(&f.who).copied().unwrap_or(0.0) < 0.25 && !f.talk {
+                if k == q && k == d.home && self.trouble > 40.0 && f.deed.what != Do::Sleep && far < 6.0 && self.like(f.who) < 0.25 && !f.talk {
                     told_off = Some((f.who, hour));
                     let night = !(6.0..21.5).contains(&hour);
                     let c = worldsim::grid::hash(f.who ^ self.day() as u32) as usize;
@@ -1192,7 +1211,7 @@ mod tests {
                 println!("RESULT talks to {} who was at {:?} {:?}", n.npcs[who].folk.as_ref().unwrap().name, n.npcs[who].folk.as_ref().unwrap().deed.what, n.npcs[who].folk.as_ref().unwrap().state);
             }
             if talk.open() && k % 60 == 0 {
-                talk.key(winit::keyboard::KeyCode::Digit1);
+                talk.key(winit::keyboard::KeyCode::Digit1, false);
             }
             talk.tick(&mut f, &mut n, &t.sc, dt);
             if let Some(p) = n.npcs.iter().find(|p| p.folk.as_ref().unwrap().talk) {

@@ -331,7 +331,7 @@ mod tests {
         frame(&mut p, ok, "");
         frame(&mut p, down, "");
         frame(&mut p, right, "");
-        (0..5).for_each(|_| {
+        (0..6).for_each(|_| {
             frame(&mut p, down, "");
         });
         assert_eq!(frame(&mut p, right, "").1, 65.0);

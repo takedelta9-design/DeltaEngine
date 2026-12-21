@@ -3,6 +3,22 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.10.0 (2026-12-21)
+- **It can be heard**: wind that comes in gusts, leaves where trees stand, rain (dull under a roof), surf, rivers, crickets on warm nights; steps that sound like grass, leaves, earth, stone, sand, snow, wood or
+  water, your own and those of people near you; doors, things that fall, bodies that hit the ground; ten birds and sixteen kinds of animals call from where they are. All of it is worked out while you play, there
+  are no recordings. **Sound** in the settings (start screen and pause menu) says how loud, 0 is off
+- Less work all day long: the sun moved on twice a second, and each time the grass, the small plants, the stones, the ground, the sea and the bounced light around you were worked out anew
+- What you took out of the forest stays taken. It grew back as soon as the sun or a slider moved
+- Loading a game beside a house you had searched no longer fills the house a second time
+- What you carry out of a house can be picked up again wherever you put it down
+- Doors that were pushed open fall shut again
+- Loading, and walking far across the world, leave you on the floor, stairs or bridge you stood on instead of on the ground below
+- If the game cannot be saved, Quit and Restart say so and stay; a second time leaves. "Saved" only appears once it is on the disk
+- Start screen, settings: Back works again, and Splash screens no longer leaves the page
+- Talking: a key held down does not choose again and again, nobody freezes halfway into a chair, and shoving a stranger no longer tells you their name
+- A hungry cat no longer takes the whole farm along to hunt a mouse; herds of different kinds go their own ways; mice and hares come back some days after they were killed; foxes catch a hare now and then
+- New worlds: the forests of the ice age are worked out faster, paths end at the place they lead to, and a sickness that still goes round is told as one
+
 ## 0.9.0 (2026-12-21)
 - **Seen from above**: the camera stands high and always on the same side, as in Project Zomboid. She looks, reaches and aims where the pointer is (controller: right stick); the wheel zooms. Roofs, upper floors and
   walls that hide her open up. The view over the shoulder is still there, as a switch in Debug

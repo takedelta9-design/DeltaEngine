@@ -907,18 +907,19 @@ impl Sim<'_> {
             t.flights.push((s, home.1, home.2));
         }
     }
-    // from one tile into any other; only while nothing else runs
-    unsafe fn carry(&self, i: usize, s: u32, x: u16, y: u16) {
+    // from one tile into any other; only while nothing else runs. Where it is then
+    unsafe fn carry(&self, i: usize, s: u32, x: u16, y: u16) -> (usize, u32) {
         let t = self.t.at(i);
         if !t.beasts[s as usize].alive {
-            return;
+            return (i, s);
         }
         self.cut(t, s);
         let mut b = t.beasts[s as usize].clone();
         t.beasts[s as usize].alive = false;
         t.free.push(s);
         (b.x, b.y) = (x, y);
-        self.put(self.t.at(tile_of(x as usize, y as usize)), b);
+        let to = tile_of(x as usize, y as usize);
+        (to, self.put(self.t.at(to), b))
     }
 }
 fn easy(c: &Beast, k: &Kind, age: i32) -> f32 {
@@ -1120,7 +1121,7 @@ pub fn run(dir: &Path, years: i32, full: f32, watch: &dyn Watch) -> Result<Repor
             for i in &land {
                 let mut l = std::mem::take(&mut tiles[*i].flights);
                 let sim = sim!(day);
-                l.drain(..).for_each(|f| unsafe { sim.carry(*i, f.0, f.1, f.2) });
+                l.drain(..).for_each(|f| unsafe { sim.carry(*i, f.0, f.1, f.2); });
                 tiles[*i].flights = l;
             }
             spent[0] += (c1 - c0).as_secs_f64();
@@ -1146,7 +1147,7 @@ pub fn run(dir: &Path, years: i32, full: f32, watch: &dyn Watch) -> Result<Repor
                 ever[k] = ever[k].max(n[k]);
                 if ever[k] > 0 && n[k] == 0 && died_out[k] <= 0 {
                     died_out[k] = year;
-                } else if n[k] > 0 && died_out[k] == 0 {
+                } else if n[k] > 0 && died_out[k] >= 0 {
                     died_out[k] = -1; // came by ship
                 }
             }

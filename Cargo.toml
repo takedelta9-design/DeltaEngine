@@ -1,6 +1,6 @@
 [package]
 name = "treeworld"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 default-run = "treeworld"
 
@@ -23,6 +23,7 @@ winit = "0.30"
 fontdue = "0.9.5"
 png = "0.18"
 rapier3d = "0.26"
+cpal = "0.15" # the way to the sound card (src/sound.rs)
 worldsim = { path = "worldsim" } # makes the worlds; runs on the processor alone
 ash = { version = "0.38", default-features = false, features = ["std"] } # what FSR needs of Vulkan itself (src/fsr.rs)
 
