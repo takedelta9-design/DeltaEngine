@@ -1,0 +1,1244 @@
+// Scalable 100-NPC crowd system with:
+// 1) Full randomized Character Creator NPCs (shared Data, Bank, and Tailor; lazy Hero GPU pool <= 8 slots).
+// 2) Dynamic level of detail for everybody else. From near to far: the few nearest in full (studio.rs), then their own body as a mesh in
+//    three sizes (npc_lod.rs), and only far away (never nearer than NEAREST_PICTURE) live pictures of that mesh (npc_imp.rs). What counts
+//    is how large they appear: zooming in brings the detail back. Mesh and picture share their pixels where one turns into the other.
+// 3) A governor watches the frame time: a slow game first has fewer people in full (never less than LEAST_HEROES: they are what costs),
+//    then brings the distances of the meshes nearer; a fast one does the opposite. Colliding / stumbling / falling people stay in full.
+// 4) Rapier Physics Bubble (<= 8 active 20-part ragdolls near the player) + 4-tier GTA Euphoria collisions.
+use crate::creator::stage::body::PART_CHEST;
+use crate::creator::{stage, Scene};
+use crate::daylight;
+use crate::npc_imp::{BakeJob, BakeU, ImpG, ImpInst, MAX_BAKES};
+use crate::npc_lod::{Who, LEVELS};
+use crate::studio::{CharGpu, Studio};
+use glam::{Mat4, Vec2, Vec3};
+
+pub const MAX_NPCS: usize = 100;
+pub const MAX_HERO_SLOTS: usize = 6;
+const MAX_PHYS_NPCS: usize = 6;
+const HERO_ENTER_DIST: f32 = 16.0;
+const HERO_EXIT_DIST: f32 = 18.5;
+const LEAST_HEROES: usize = 2;
+const MESH_TO: [f32; LEVELS] = [9.0, 22.0, 46.0]; // metres each size of mesh is used to (a person of 1.75 m seen through a lens of 60 degrees)
+const NEAREST_PICTURE: f32 = 30.0; // whatever the frame rate
+const CHANGE: f32 = 5.0; // metres over which a mesh turns into a picture
+const FARTHEST: f32 = 165.0;
+const PHYS_ENTER_DIST: f32 = 12.0;
+const PHYS_EXIT_DIST: f32 = 14.5;
+
+#[derive(Clone, Copy)]
+struct ImpSnap {
+    valid: bool,
+    dir: Vec3,
+    right: Vec3,
+    up: Vec3,
+}
+
+impl Default for ImpSnap {
+    fn default() -> Self {
+        Self { valid: false, dir: Vec3::Z, right: Vec3::X, up: Vec3::Y }
+    }
+}
+
+pub struct Npc {
+    pub id: u32,
+    pub scene: Scene,
+    pub hero_slot: Option<usize>,
+    pub imp_slot: usize,
+    pub in_phys: bool,
+    snap: [ImpSnap; 2],
+    curr_snap: usize,
+    blend_t: f32,
+    blend_dur: f32,
+    age_since_bake: f32,
+    pub level: usize, // the size of their mesh, LEVELS: a picture
+    pub mix: f32,     // 0 only the mesh .. 1 only the picture
+    bones: Vec<[f32; 4]>,
+    pub home: Vec2,
+    goal: Option<Vec2>,
+    gait: usize,
+    wait: f32,
+    stuck: f32,
+    last_pos: Vec2,
+    emote_cd: f32,
+    hit_cd: f32,
+    recover_wait: f32,
+    was_down: bool,
+    rng: u32,
+    last_slope: (Vec2, [u32; 7], Vec2),
+    pub desc: String,
+}
+
+impl Npc {
+    fn rnd(&mut self) -> f32 {
+        self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.rng >> 8) as f32 / 16777216.0
+    }
+
+    pub fn is_ragdoll_busy(&self) -> bool {
+        let rag = self.scene.world_ragdoll_state();
+        !self.scene.on_their_feet() || rag == "balance"
+    }
+
+    pub fn has_impostor_bake(&self) -> bool {
+        self.snap[self.curr_snap].valid
+    }
+
+    fn pick_goal(&mut self, player_pos: Vec2, others: &[Vec2], my_idx: usize) {
+        // Keep the crowd roaming naturally within ~36 m of the player
+        let anchor = if self.home.distance_squared(player_pos) > 30.0 * 30.0 {
+            self.home = player_pos + (self.home - player_pos).normalize_or(Vec2::X) * 18.0;
+            self.home
+        } else {
+            self.home
+        };
+        let me = self.scene.place;
+        let mut best: Option<(f32, Vec2, f32)> = None;
+        for _ in 0..14 {
+            let (sa, ca) = (self.rnd() * std::f32::consts::TAU).sin_cos();
+            let dist = 4.5 + self.rnd() * 11.5;
+            let cand = anchor + Vec2::new(sa, ca) * dist;
+            let d2 = cand.distance_squared(me);
+            if d2 < 9.0 || cand.distance_squared(player_pos) > 36.0 * 36.0 {
+                continue;
+            }
+            let (h, water) = crate::world::land(cand.x, cand.y);
+            if h <= water + 0.55 {
+                continue;
+            }
+            let n = crate::world::terrain_normal(cand.x, cand.y);
+            if n.y < 0.78 {
+                continue;
+            }
+            if self.in_phys && self.scene.stage.out(cand, h, 0.65).length_squared() > 0.0025 {
+                continue;
+            }
+            if others.iter().enumerate().any(|(j, o)| j != my_idx && o.distance_squared(cand) < 2.25) {
+                continue;
+            }
+            let d = d2.sqrt();
+            let score = n.y * 2.0 - (d - 8.5).abs() * 0.08 + self.rnd() * 0.35;
+            if best.is_none_or(|(bs, _, _)| score > bs) {
+                best = Some((score, cand, d));
+            }
+        }
+        if let Some((_, g, d)) = best {
+            self.goal = Some(g);
+            self.gait = if d > 10.5 && self.rnd() < 0.20 { 1 } else { 0 };
+            self.stuck = 0.0;
+            self.last_pos = me;
+        } else {
+            self.goal = None;
+            self.wait = 1.5 + self.rnd() * 1.5;
+        }
+    }
+
+    fn think(&mut self, dt: f32, player_pos: Vec2, player_head: Vec3, all_pos: &[Vec2], my_idx: usize, wander: bool) {
+        self.hit_cd = (self.hit_cd - dt).max(0.0);
+        self.emote_cd = (self.emote_cd - dt).max(0.0);
+
+        if self.is_ragdoll_busy() {
+            self.was_down = true;
+            self.recover_wait = 1.15;
+            self.goal = None;
+            let head = self.scene.world_head();
+            let look_dir = (player_head - head).normalize_or(Vec3::Z);
+            self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.0, look_dir));
+            return;
+        }
+        if self.was_down {
+            self.was_down = false;
+            self.home = self.scene.place;
+        }
+
+        let me = self.scene.place;
+        let head = self.scene.world_head();
+
+        if self.recover_wait > 0.0 {
+            self.recover_wait = (self.recover_wait - dt).max(0.0);
+            let look_dir = (player_head - head).normalize_or(Vec3::Z);
+            self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.5, look_dir));
+            return;
+        }
+
+        if !wander {
+            self.goal = None;
+            let to_p = player_head - head;
+            let look_dir = if to_p.length_squared() < 100.0 {
+                to_p.normalize_or(Vec3::Z)
+            } else {
+                let (sy, cy) = self.scene.world_facing().sin_cos();
+                Vec3::new(sy, 0.0, cy)
+            };
+            self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.5, look_dir));
+            if self.hero_slot.is_some() && self.emote_cd <= 0.0 && self.rnd() < dt * 0.14 {
+                let idx = (self.rnd() * 4.0) as usize & 3;
+                let _ = self.scene.world_emote(idx);
+                self.emote_cd = 10.0 + self.rnd() * 12.0;
+            }
+            return;
+        }
+
+        if self.wait > 0.0 {
+            self.wait = (self.wait - dt).max(0.0);
+            let to_p = player_head - head;
+            let look_dir = if to_p.length_squared() < 72.0 {
+                to_p.normalize_or(Vec3::Z)
+            } else {
+                let (sy, cy) = self.scene.world_facing().sin_cos();
+                Vec3::new(sy, 0.0, cy)
+            };
+            self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.5, look_dir));
+            if self.hero_slot.is_some() && self.emote_cd <= 0.0 && self.wait > 1.8 && self.rnd() < dt * 0.25 {
+                let idx = (self.rnd() * 4.0) as usize & 3;
+                let _ = self.scene.world_emote(idx);
+                self.emote_cd = 9.0 + self.rnd() * 10.0;
+            }
+            if self.wait <= 0.0 {
+                self.pick_goal(player_pos, all_pos, my_idx);
+            }
+            return;
+        }
+
+        if self.goal.is_none() {
+            self.pick_goal(player_pos, all_pos, my_idx);
+        }
+
+        let Some(goal) = self.goal else {
+            let (sy, cy) = self.scene.world_facing().sin_cos();
+            let look_dir = Vec3::new(sy, 0.0, cy);
+            self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.5, look_dir));
+            return;
+        };
+
+        let to_goal = goal - me;
+        let dist_sq = to_goal.length_squared();
+        if dist_sq < 0.85 * 0.85 {
+            self.goal = None;
+            self.wait = 1.6 + self.rnd() * 3.8;
+            let to_p = player_head - head;
+            let look_dir = if to_p.length_squared() < 81.0 {
+                to_p.normalize_or(Vec3::Z)
+            } else {
+                Vec3::new(to_goal.x, 0.0, to_goal.y).normalize_or(Vec3::Z)
+            };
+            self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.5, look_dir));
+            return;
+        }
+        let dist = dist_sq.sqrt();
+
+        self.stuck += dt;
+        if self.stuck > 2.6 {
+            if me.distance_squared(self.last_pos) < 0.09 {
+                self.pick_goal(player_pos, all_pos, my_idx);
+            }
+            self.stuck = 0.0;
+            self.last_pos = me;
+        }
+
+        let mut dir = to_goal * (1.0 / dist);
+        // Fast O(N) crowd separation using squared distance check
+        for (j, &o) in all_pos.iter().enumerate() {
+            if j == my_idx {
+                continue;
+            }
+            let diff = me - o;
+            let d2 = diff.length_squared();
+            if d2 > 0.0025 && d2 < 2.25 {
+                let d = d2.sqrt();
+                dir += diff * (0.72 / d - 0.48);
+            }
+        }
+        dir = dir.normalize_or(Vec2::Y);
+        let ahead = me + dir * 1.4;
+        let (ah, aw) = crate::world::land(ahead.x, ahead.y);
+        if ah <= aw + 0.35 {
+            self.goal = None;
+            self.wait = 0.6;
+            self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - Vec3::Z * 2.0, Vec3::Z));
+            return;
+        }
+
+        let gait = if dist < 3.0 { 0 } else { self.gait };
+        let look_dir = if me.distance_squared(player_pos) < 30.25 {
+            (player_head - head).normalize_or(Vec3::new(dir.x, 0.0, dir.y))
+        } else {
+            Vec3::new(dir.x, 0.0, dir.y)
+        };
+        self.scene.set_world_steer(dir, None, gait, (head - look_dir * 2.5, look_dir));
+    }
+}
+
+pub struct NpcManager {
+    pub npcs: Vec<Npc>,
+    pub wander: bool,
+    hero_pool: Vec<CharGpu>,
+    slot_owner: Vec<Option<u32>>, // NPC id owning each Hero slot
+    pub hero_budget: usize,
+    pub reach: f32, // the distances of the meshes, times this: the governor turns it
+    frame: u32,
+    pub as_if: Option<f32>, // for the tests: show everybody as if they were that many metres away
+    pub bake_budget: usize,
+    pub ema_ms: f32,
+    low_fps_t: f32,
+    high_fps_t: f32,
+    free_imp_slots: Vec<usize>,
+    next_id: u32,
+    seed_seq: u32,
+    pub last_bakes: usize,
+    // Reusable per-frame scratch buffers (zero heap churn once warm)
+    order: Vec<(usize, bool, f32, f32)>,
+    want: Vec<bool>,
+    all_pos: Vec<Vec2>,
+    crowd: Vec<(usize, f32, bool, Vec3, f32)>,
+    candidates: Vec<(usize, f32, f32, bool)>,
+    cand_dur: Vec<f32>,
+    jobs: Vec<(usize, f32, u32, Vec3, f32)>,
+    bake_list: Vec<BakeJob>,
+    insts: Vec<ImpInst>,
+}
+
+impl Default for NpcManager {
+    fn default() -> Self {
+        Self {
+            npcs: Vec::new(),
+            wander: true,
+            hero_pool: Vec::new(),
+            slot_owner: Vec::new(),
+            hero_budget: 4,
+            reach: 1.0,
+            frame: 0,
+            as_if: None,
+            bake_budget: 6,
+            ema_ms: 14.0,
+            low_fps_t: 0.0,
+            high_fps_t: 0.0,
+            free_imp_slots: (0..MAX_NPCS).rev().collect(),
+            next_id: 2, // 1 is reserved for the Player
+            seed_seq: 1,
+            last_bakes: 0,
+            order: Vec::new(),
+            want: Vec::new(),
+            all_pos: Vec::new(),
+            crowd: Vec::new(),
+            candidates: Vec::new(),
+            cand_dur: Vec::new(),
+            jobs: Vec::new(),
+            bake_list: Vec::new(),
+            insts: Vec::new(),
+        }
+    }
+}
+
+impl NpcManager {
+    pub fn hero_pool_len(&self) -> usize {
+        self.hero_pool.len()
+    }
+
+    pub fn counts(&self) -> (usize, usize) {
+        let heroes = self.npcs.iter().filter(|n| n.hero_slot.is_some()).count();
+        (heroes, self.npcs.len().saturating_sub(heroes))
+    }
+
+    // in full, as a mesh, as a picture
+    pub fn sizes(&self) -> (usize, usize, usize) {
+        let (heroes, rest) = self.counts();
+        let far = self.npcs.iter().filter(|n| n.hero_slot.is_none() && n.mix >= 1.0).count();
+        (heroes, rest - far, far)
+    }
+
+    // The wide shadow map is only drawn when the camera has moved on; people walk meanwhile and would leave their shadows behind
+    pub fn shadow_turn(&self) -> bool {
+        (self.frame & 3) == 0 && self.npcs.iter().any(|n| n.mix < 1.0 || n.hero_slot.is_some())
+    }
+
+    pub fn visible_heroes(&self, cam_pos: Vec3) -> Vec<(&Scene, &CharGpu)> {
+        if self.npcs.is_empty() || self.hero_pool.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for n in &self.npcs {
+            if let Some(slot) = n.hero_slot {
+                if cam_pos.distance_squared(n.scene.world_hips()) < 160.0 * 160.0 {
+                    out.push((&n.scene, &self.hero_pool[slot]));
+                }
+            }
+        }
+        out
+    }
+
+    pub fn visible_hero_proxies(&self, cam_pos: Vec3, out: &mut [[f32; 4]], mut count: usize) -> usize {
+        if self.npcs.is_empty() || self.hero_pool.is_empty() || count >= out.len() {
+            return count;
+        }
+        for n in &self.npcs {
+            if n.hero_slot.is_some() {
+                let hips = n.scene.world_hips();
+                if cam_pos.distance_squared(hips) < 160.0 * 160.0 {
+                    out[count] = [hips.x, n.scene.act.ground(), hips.z, n.scene.world_yaw()];
+                    count += 1;
+                    if count >= out.len() {
+                        break;
+                    }
+                }
+            }
+        }
+        count
+    }
+
+    // The governor: slow frames leave fewer people in full, then bring the distances of the meshes nearer; fast ones do the opposite
+    pub fn feed_frame_dt(&mut self, raw_dt: f32) {
+        let ms = (raw_dt * 1000.0).clamp(2.0, 120.0);
+        self.ema_ms = self.ema_ms * 0.90 + ms * 0.10;
+        if self.ema_ms > 18.0 {
+            self.low_fps_t += raw_dt;
+            self.high_fps_t = 0.0;
+            if self.low_fps_t >= 0.25 {
+                // (somebody in full costs 3 to 4 ms, eighty meshes less than one)
+                if self.hero_budget > LEAST_HEROES {
+                    self.hero_budget -= 1;
+                } else {
+                    self.reach = (self.reach - 0.10).max(0.65);
+                }
+                self.bake_budget = (self.bake_budget.saturating_sub(1)).max(2);
+                self.low_fps_t = 0.0;
+            }
+        } else if self.ema_ms < 14.5 {
+            self.high_fps_t += raw_dt;
+            self.low_fps_t = 0.0;
+            if self.high_fps_t >= 1.20 {
+                if self.reach >= 1.0 && self.hero_budget < MAX_HERO_SLOTS {
+                    self.hero_budget += 1;
+                } else {
+                    self.reach = (self.reach + 0.10).min(1.5);
+                }
+                self.bake_budget = (self.bake_budget + 1).min(6);
+                self.high_fps_t = 0.0;
+            }
+        } else {
+            self.low_fps_t = (self.low_fps_t - raw_dt * 0.5).max(0.0);
+            self.high_fps_t = (self.high_fps_t - raw_dt * 0.5).max(0.0);
+        }
+    }
+
+    pub fn spawn(&mut self, player: &mut Scene, st: &Studio, fwd_xz: Vec2, time_s: f32) -> Result<String, String> {
+        self.spawn_many(1, player, st, fwd_xz, time_s)
+    }
+
+    pub fn spawn_many(&mut self, count: usize, player: &mut Scene, st: &Studio, fwd_xz: Vec2, time_s: f32) -> Result<String, String> {
+        let avail = MAX_NPCS.saturating_sub(self.npcs.len());
+        if avail == 0 {
+            return Err(format!("NPC limit reached ({MAX_NPCS}) — press O to clear"));
+        }
+        let to_spawn = count.min(avail);
+        let fwd = fwd_xz.normalize_or(Vec2::Y);
+        let right = Vec2::new(-fwd.y, fwd.x);
+        let base = player.place;
+
+        let mut spawned = 0usize;
+        let mut last_desc = String::new();
+        let mut others: Vec<Vec2> = self.npcs.iter().map(|n| n.scene.place).collect();
+        let mut spawn_rng = (self.seed_seq.wrapping_mul(747796405) ^ ((time_s * 1000.0) as u32)).max(1);
+        let next_f = |r: &mut u32| -> f32 {
+            *r = r.wrapping_mul(1664525).wrapping_add(1013904223);
+            (*r >> 8) as f32 / 16777216.0
+        };
+
+        for idx_in_batch in 0..to_spawn {
+            let Some(imp_slot) = self.free_imp_slots.pop() else { break };
+            let mut chosen: Option<Vec2> = None;
+
+            if to_spawn == 1 {
+                // Single spawn: place right in front of the player
+                'single: for dist in [3.4f32, 4.4, 5.5, 2.6, 6.8, 8.5] {
+                    for deg in [0.0f32, 22.0, -22.0, 45.0, -45.0, 72.0, -72.0, 110.0, -110.0, 160.0] {
+                        let (sr, cr) = deg.to_radians().sin_cos();
+                        let dir = fwd * cr + right * sr;
+                        let cand = base + dir * dist;
+                        let (h, water) = crate::world::land(cand.x, cand.y);
+                        if h <= water + 0.45 || crate::world::terrain_normal(cand.x, cand.y).y < 0.78 {
+                            continue;
+                        }
+                        if player.stage.out(cand, h, 0.55).length_squared() > 0.0025 {
+                            continue;
+                        }
+                        if others.iter().any(|o| o.distance_squared(cand) < 1.35 * 1.35) {
+                            continue;
+                        }
+                        chosen = Some(cand);
+                        break 'single;
+                    }
+                }
+            } else {
+                // Crowd batch spawn: spread cleanly across concentric rings (3.5 m .. 30 m)
+                let ring_min = 3.5 + (idx_in_batch as f32 / to_spawn.max(1) as f32) * 16.0;
+                for attempt in 0..28 {
+                    let spread = if attempt < 14 { 0.85 } else { std::f32::consts::PI };
+                    let ang = (next_f(&mut spawn_rng) * 2.0 - 1.0) * spread;
+                    let dist = ring_min + next_f(&mut spawn_rng) * 12.0;
+                    let (sa, ca) = ang.sin_cos();
+                    let dir = fwd * ca + right * sa;
+                    let cand = base + dir * dist;
+                    let (h, water) = crate::world::land(cand.x, cand.y);
+                    if h <= water + 0.45 || crate::world::terrain_normal(cand.x, cand.y).y < 0.74 {
+                        continue;
+                    }
+                    if dist < 20.0 && player.stage.out(cand, h, 0.55).length_squared() > 0.0064 {
+                        continue;
+                    }
+                    if others.iter().any(|o| o.distance_squared(cand) < 1.35 * 1.35) {
+                        continue;
+                    }
+                    chosen = Some(cand);
+                    break;
+                }
+            }
+            let at = chosen.unwrap_or_else(|| {
+                let (sa, ca) = ((idx_in_batch as f32) * 2.3999632).sin_cos(); // golden angle fallback
+                let r = 3.8 + (idx_in_batch as f32).sqrt() * 2.4;
+                base + Vec2::new(ca, sa) * r
+            });
+
+            let id = self.next_id;
+            self.next_id += 1;
+            self.seed_seq = self.seed_seq.wrapping_add(1);
+            let time_bits = (time_s * 1000.0) as u32;
+            let pos_bits = (at.x.to_bits() ^ at.y.to_bits().rotate_left(13)).wrapping_mul(2654435761);
+            let seed = (self.seed_seq.wrapping_mul(747796405) ^ time_bits.wrapping_mul(2891336453) ^ pos_bits).max(1);
+
+            let mut sc = Scene::new_random_npc_crowd(player, st, seed);
+            sc.stage.trunks = player.stage.trunks.clone();
+            sc.stage.debris = player.stage.debris.clone();
+            sc.stage.trunks_dirty = true;
+            sc.stage.debris_dirty = true;
+            sc.stage.bodies = player.stage.bodies;
+            let to_p = base - at;
+            let yaw = to_p.x.atan2(to_p.y) + ((seed % 7) as f32 - 3.0) * 0.28;
+            sc.place_world_crowd(at, yaw);
+
+            let sex = if sc.c.base.m[0] < 0.5 { "F" } else { "M" };
+            let age = sc.c.base.m[1].round() as i32;
+            last_desc = format!("NPC #{} ({}, {}y)", id - 1, sex, age);
+
+            let mut npc = Npc {
+                id,
+                scene: sc,
+                hero_slot: None,
+                imp_slot,
+                in_phys: false,
+                snap: [ImpSnap::default(); 2],
+                curr_snap: 0,
+                blend_t: 1.0,
+                blend_dur: 0.16,
+                age_since_bake: 99.0, // forces immediate priority bake
+                level: 0,
+                mix: 0.0,
+                bones: vec![],
+                home: at,
+                goal: None,
+                gait: 0,
+                wait: if (seed % 5) == 0 { 0.35 } else { 0.0 },
+                stuck: 0.0,
+                last_pos: at,
+                emote_cd: 5.0 + (seed % 9) as f32,
+                hit_cd: 0.0,
+                recover_wait: 0.0,
+                was_down: false,
+                rng: seed ^ 0x9E37_79B9,
+                last_slope: (Vec2::splat(f32::NAN), [0; 7], Vec2::ZERO),
+                desc: last_desc.clone(),
+            };
+            others.push(at);
+            let my_idx = others.len() - 1;
+            if self.wander {
+                npc.pick_goal(base, &others, my_idx);
+            }
+            self.npcs.push(npc);
+            spawned += 1;
+        }
+
+        // Immediately promote the closest newly spawned NPCs (up to hero_budget) so spawning 1 NPC shows full Hero right away!
+        let cam_approx = player.world_hips() + Vec3::new(-fwd.x * 3.2, 0.8, -fwd.y * 3.2);
+        self.update_lods(player, st, cam_approx);
+
+        if spawned == 1 {
+            Ok(format!("Spawned {}  ({} active)", last_desc, self.npcs.len()))
+        } else {
+            let (h, imp) = self.counts();
+            Ok(format!("Spawned {} NPCs  ({} total: {} hero · {} imp)", spawned, self.npcs.len(), h, imp))
+        }
+    }
+
+    pub fn clear(&mut self, player: &mut Scene, st: &Studio) -> usize {
+        let count = self.npcs.len();
+        for mut npc in self.npcs.drain(..) {
+            npc.scene.stage.clear_body_from_host(&mut player.stage);
+            npc.scene.demote_impostor();
+            if let Some(slot) = npc.hero_slot {
+                if let Some(o) = self.slot_owner.get_mut(slot) {
+                    *o = None;
+                }
+            }
+            self.free_imp_slots.push(npc.imp_slot);
+        }
+        if let Some(imp) = st.impostors.borrow_mut().as_mut() {
+            imp.clear_active();
+        }
+        count
+    }
+
+    pub fn reposition(&mut self, player: &mut Scene, idx: usize, at: Vec2, yaw: f32) {
+        if let Some(npc) = self.npcs.get_mut(idx) {
+            npc.scene.stage.clear_body_from_host(&mut player.stage);
+            if npc.hero_slot.is_some() {
+                npc.scene.place_world(at, yaw);
+            } else {
+                npc.scene.place_world_crowd(at, yaw);
+            }
+            npc.home = at;
+            npc.goal = None;
+            npc.hit_cd = 0.0;
+            npc.recover_wait = 0.0;
+            npc.was_down = false;
+            npc.age_since_bake = 99.0;
+            npc.snap = [ImpSnap::default(); 2];
+        }
+    }
+
+    // places count from somewhere else now (world.rs): everybody stays where they are in the world
+    pub fn recentre(&mut self, player: &mut Scene, by: Vec2) {
+        for npc in &mut self.npcs {
+            npc.scene.stage.clear_body_from_host(&mut player.stage);
+            npc.scene.recentre(by);
+            let (at, yaw) = (npc.scene.place, npc.scene.world_facing());
+            if npc.hero_slot.is_some() {
+                npc.scene.place_world(at, yaw);
+            } else {
+                npc.scene.place_world_crowd(at, yaw);
+            }
+            npc.home += by;
+            npc.last_pos += by;
+            npc.goal = npc.goal.map(|g| g + by);
+        }
+    }
+
+    pub fn sync_environment(&mut self, player: &Scene) {
+        for npc in &mut self.npcs {
+            if npc.in_phys || npc.hero_slot.is_some() {
+                npc.scene.stage.trunks = player.stage.trunks.clone();
+                npc.scene.stage.debris = player.stage.debris.clone();
+            }
+            npc.scene.stage.bodies = player.stage.bodies;
+        }
+    }
+
+    // The player shoves whoever stands right before them, with so many newtons. Was there anybody?
+    pub fn shoved(&mut self, player: &mut Scene, newton: f32) -> bool {
+        let way = player.world_facing();
+        let f = Vec2::new(way.sin(), way.cos());
+        let (me, hips) = (player.place, player.world_hips());
+        let off = |n: &Npc| n.scene.place - me;
+        let there = |n: &&mut Npc| { let d = off(n); n.in_phys && d.length() < 1.25 && d.normalize_or_zero().dot(f) > 0.55 && (n.scene.world_hips().y - hips.y).abs() < 1.1 };
+        let Some(n) = self.npcs.iter_mut().filter(there).min_by(|a, b| off(a).length().total_cmp(&off(b).length())) else { return false };
+        let d = (off(n).normalize_or_zero() + f).normalize_or(f);
+        let mr = (player.world_mass() / n.scene.world_mass().max(45.0)).clamp(0.80, 1.45);
+        n.scene.world_shove(PART_CHEST, (Vec3::new(d.x, 0.0, d.y) + Vec3::Y * 0.05).normalize() * newton * mr, 0.24);
+        (n.hit_cd, n.goal) = (0.35, None);
+        true
+    }
+
+    pub fn status_summary(&self) -> String {
+        if self.npcs.is_empty() {
+            return "None spawned".to_string();
+        }
+        let (heroes, near, imps) = self.sizes();
+        let down = self.npcs.iter().filter(|n| n.is_ragdoll_busy()).count();
+        if down > 0 {
+            format!("{} ({heroes} full · {near} mesh · {imps} far · {down} ragdoll)", self.npcs.len())
+        } else {
+            format!("{} ({heroes} full · {near} mesh · {imps} far)", self.npcs.len())
+        }
+    }
+
+    // Assign pooled Hero GPU slots (respecting dynamic FPS hero_budget) and the Rapier Physics Bubble.
+    pub fn update_lods(&mut self, player: &mut Scene, st: &Studio, cam_pos: Vec3) {
+        if self.npcs.is_empty() {
+            return;
+        }
+        let p_pos = player.place;
+
+        // 1) Rank NPCs for Hero promotion: actively ragdolling NPCs ALWAYS come first, then closest to camera (with 2.5 m hysteresis).
+        self.order.clear();
+        self.order.extend(self.npcs.iter().enumerate().map(|(i, n)| {
+            let busy = n.is_ragdoll_busy();
+            let dist = cam_pos.distance(n.scene.world_hips());
+            let eff_dist = if n.hero_slot.is_some() { dist - 2.5 } else { dist };
+            (i, busy, eff_dist, dist)
+        }));
+        self.order.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.total_cmp(&b.2)));
+
+        let upright_budget = self.hero_budget.min(MAX_HERO_SLOTS);
+        self.want.clear();
+        self.want.resize(self.npcs.len(), false);
+        let mut hero_chosen = 0usize;
+        let mut upright_chosen = 0usize;
+        for &(i, busy, _, dist) in &self.order {
+            if hero_chosen >= MAX_HERO_SLOTS {
+                break;
+            }
+            if busy {
+                // Actively stumbling/falling/down/rising NPCs ALWAYS keep a Hero slot so GTA Euphoria stays 100% intact!
+                self.want[i] = true;
+                hero_chosen += 1;
+                continue;
+            }
+            if upright_chosen >= upright_budget {
+                continue;
+            }
+            let max_d = if self.npcs[i].hero_slot.is_some() { HERO_EXIT_DIST } else { HERO_ENTER_DIST };
+            if dist <= max_d {
+                self.want[i] = true;
+                hero_chosen += 1;
+                upright_chosen += 1;
+            }
+        }
+
+        // First demote Heroes that lost their slot (furthest first when FPS dips!) -> frees slot & GPU Hairs immediately.
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            if !self.want[i] {
+                if let Some(slot) = npc.hero_slot.take() {
+                    self.slot_owner[slot] = None;
+                    npc.scene.demote_impostor();
+                    npc.age_since_bake = 99.0; // (a new picture before it is needed)
+                }
+            }
+        }
+
+        // Now promote newly selected Heroes into free slots (lazily allocating CharGpu up to MAX_HERO_SLOTS).
+        for &(i, _, _, _) in &self.order {
+            if !self.want[i] || self.npcs[i].hero_slot.is_some() {
+                continue;
+            }
+            let slot = match self.slot_owner.iter().position(|o| o.is_none()) {
+                Some(s) => s,
+                None if self.hero_pool.len() < MAX_HERO_SLOTS => {
+                    let s = self.hero_pool.len();
+                    self.hero_pool.push(st.make_char_gpu(&player.d));
+                    self.slot_owner.push(None);
+                    s
+                }
+                None => continue,
+            };
+            self.slot_owner[slot] = Some(self.npcs[i].id);
+            self.npcs[i].hero_slot = Some(slot);
+            self.npcs[i].scene.stage.trunks = player.stage.trunks.clone();
+            self.npcs[i].scene.stage.debris = player.stage.debris.clone();
+            self.npcs[i].scene.promote_hero(st, &self.hero_pool[slot]);
+        }
+
+        // 2) Assign Rapier Physics Bubble: NPCs near the player or actively ragdolling (max MAX_PHYS_NPCS).
+        self.order.clear();
+        self.order.extend(self.npcs.iter().enumerate().map(|(i, n)| {
+            let busy = n.is_ragdoll_busy();
+            let d2 = n.scene.place.distance_squared(p_pos);
+            (i, busy, d2, 0.0)
+        }));
+        self.order.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.total_cmp(&b.2)));
+
+        self.want.fill(false);
+        let mut phys_chosen = 0usize;
+        for &(i, busy, d2, _) in &self.order {
+            if phys_chosen >= MAX_PHYS_NPCS {
+                break;
+            }
+            let max_d = if self.npcs[i].in_phys { PHYS_EXIT_DIST } else { PHYS_ENTER_DIST };
+            if busy || d2 <= max_d * max_d {
+                self.want[i] = true;
+                phys_chosen += 1;
+            }
+        }
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            if self.want[i] && !npc.in_phys {
+                npc.in_phys = true;
+                npc.scene.stage.trunks = player.stage.trunks.clone();
+                npc.scene.stage.debris = player.stage.debris.clone();
+                npc.scene.stage.trunks_dirty = true;
+                npc.scene.stage.debris_dirty = true;
+            } else if !self.want[i] && npc.in_phys {
+                npc.in_phys = false;
+                npc.scene.stage.clear_body_from_host(&mut player.stage);
+            }
+        }
+    }
+
+    // Step Player + 100-NPC crowd with LOD-aware CPU/Physics work:
+    // - Hero / Physics-Bubble NPCs run full IK + shared 60 Hz Rapier active ragdolls + GTA Euphoria collisions.
+    // - Impostor crowd NPCs run ultra-lightweight Mobility Pro locomotion (~0.005 ms each) every frame!
+    pub fn step_all(&mut self, player: &mut Scene, st: &Studio, cam_pos: Vec3, dt: f32) -> f32 {
+        if self.npcs.is_empty() {
+            player.step_world(dt);
+            return 0.0;
+        }
+
+        // Update dynamic Hero Pool & Rapier Physics Bubble
+        self.update_lods(player, st, cam_pos);
+
+        // 1. Autonomous AI steering for all NPCs
+        let p_pos = player.place;
+        let p_head = player.world_head();
+        self.all_pos.clear();
+        self.all_pos.extend(self.npcs.iter().map(|n| n.scene.place));
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            npc.think(dt, p_pos, p_head, &self.all_pos, i, self.wander);
+        }
+
+        // 2. Animation pre-pass: full Rig/IK for Hero/Phys NPCs, ultra-fast Mover step for Impostors
+        player.step_pre_phys(dt);
+        for npc in &mut self.npcs {
+            if npc.hero_slot.is_some() || npc.in_phys {
+                npc.scene.step_pre_phys(dt);
+            } else {
+                npc.scene.step_crowd_light(dt);
+            }
+        }
+
+        // 3. Solid separation + 4-tier GTA Euphoria stumble/fall collisions
+        let player_impact = self.resolve_person_collisions(player, dt);
+
+        // 4. Shared 60 Hz Rapier phys::World tick (Player + ONLY Physics-Bubble NPCs <= 6!)
+        if self.npcs.iter().any(|n| n.in_phys) {
+            let mut group: Vec<(u32, &mut Scene)> = Vec::with_capacity(MAX_PHYS_NPCS);
+            for n in &mut self.npcs {
+                if n.in_phys {
+                    group.push((n.id, &mut n.scene));
+                }
+            }
+            stage::live_world_group(player, &mut group, dt);
+        } else {
+            stage::live(player, dt);
+        }
+
+        // 5. Skinning & cloth ONLY for Player + Hero NPCs (use zero-chain fast cloth on Heroes in large crowds > 8)
+        player.step_post_phys(dt);
+        let large_crowd = self.npcs.len() > 8;
+        for npc in &mut self.npcs {
+            if npc.hero_slot.is_some() {
+                if large_crowd {
+                    npc.scene.step_post_phys_crowd();
+                } else {
+                    npc.scene.step_post_phys(dt);
+                }
+            }
+        }
+
+        player_impact
+    }
+
+    // Time-sliced double-buffered impostor baking + instance buffer upload (called once per rendered frame).
+    // Bakes only `bake_budget` tiles/frame (burst up to 20 for freshly spawned unbaked NPCs) and uploads
+    // ALL visible Impostor NPCs into ONE instanced buffer with smooth cubic temporal cross-fading.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare_impostor_frame(
+        &mut self,
+        st: &Studio,
+        e: &mut wgpu::CommandEncoder,
+        vp: Mat4,
+        cam_pos: Vec3,
+        cam_right: Vec3,
+        cam_up: Vec3,
+        sun_dir: Vec3,
+        sun_rad: [f32; 3],
+        amb_sky: [f32; 3],
+        amb_gnd: [f32; 3],
+        bounce: f32,
+        rt_on: bool,
+        rt_gi: f32,
+        floor_ref: f32,
+        time: f32,
+        dt: f32,
+        world_views: Option<&daylight::Views<'_>>,
+    ) {
+        let mut imp_guard = st.impostors.borrow_mut();
+        let Some(imp) = imp_guard.as_mut() else { return };
+
+        if self.npcs.is_empty() {
+            imp.clear_active();
+            self.last_bakes = 0;
+            return;
+        }
+
+        self.frame = self.frame.wrapping_add(1);
+        imp.lod.start();
+        // how much larger than through a lens of 60 degrees things appear
+        let m = vp.to_cols_array_2d();
+        let wide = Vec3::new(m[0][0], m[1][0], m[2][0]).length();
+        let zoom_raw = Vec3::new(m[0][1], m[1][1], m[2][1]).length();
+        let zoom = (zoom_raw * (1.0 / 1.732)).max(0.2);
+        let zoom_y = zoom * 1.732;
+        let inv_zoom = 1.0 / zoom;
+        let far = (MESH_TO[LEVELS - 1] * self.reach).max(NEAREST_PICTURE);
+        let inv_change = 1.0 / CHANGE;
+
+        // 1. Who is seen, how large, and whose picture is due
+        self.crowd.clear();
+        self.candidates.clear();
+        let mut any_unbaked = false;
+        let as_if = self.as_if;
+        let reach = self.reach;
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            if npc.hero_slot.is_some() {
+                npc.mix = 0.0;
+                npc.level = 0;
+                continue;
+            }
+            let (center, radius) = npc.scene.impostor_bounds();
+            let to_cam = cam_pos - center;
+            let dist = to_cam.length().max(0.5);
+            npc.age_since_bake += dt;
+            if npc.blend_dur > 1e-4 {
+                npc.blend_t = (npc.blend_t + dt / npc.blend_dur).min(1.0);
+            } else {
+                npc.blend_t = 1.0;
+            }
+            // (a little late both ways, so that nobody flickers between two sizes)
+            let size = as_if.unwrap_or(dist * inv_zoom);
+            let to = |k: usize| if k + 1 == LEVELS { far + CHANGE } else { MESH_TO[k] * reach };
+            let mut level = npc.level;
+            while level < LEVELS && size > to(level) * 1.06 {
+                level += 1;
+            }
+            while level > 0 && size < to(level - 1) * 0.94 {
+                level -= 1;
+            }
+            npc.level = level;
+            let cur = npc.snap[npc.curr_snap];
+            npc.mix = if cur.valid { let x = ((size - far) * inv_change).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) } else { 0.0 };
+            if dist > FARTHEST {
+                npc.mix = 1.0;
+                continue;
+            }
+            let c = vp * center.extend(1.0);
+            let w = (c.w + radius).max(0.0);
+            let seen = c.w > -radius && c.x.abs() < w + radius * wide && c.y.abs() < w + radius * zoom_y;
+            self.crowd.push((i, dist, seen, center, radius));
+            if size < far * 0.90 || (!seen && cur.valid) {
+                continue; // no picture of them will be looked at soon
+            }
+
+            if !cur.valid {
+                any_unbaked = true;
+                self.candidates.push((i, 1000.0 - dist * 0.1, 0.14, true));
+                continue;
+            }
+            let moving = npc.scene.going.length_squared() > 0.0625;
+            let target_interval = if moving { if size < 60.0 { 0.16 } else { 0.30 } } else { 0.70 };
+            let cam_dir = to_cam * (1.0 / dist);
+            let angle_stale = cam_dir.dot(cur.dir) < 0.9945; // seen from 6 degrees further round
+            let ratio = npc.age_since_bake / target_interval;
+            if ratio >= 1.0 || angle_stale {
+                let mut prio = ratio + if angle_stale { 1.5 } else { 0.0 };
+                prio *= 1.0 + 18.0 / (dist + 6.0);
+                let dur = (target_interval * 0.92).clamp(0.10, 0.30);
+                self.candidates.push((i, prio, dur, false));
+            }
+        }
+        self.candidates.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+        let limit = if any_unbaked { 16usize.min(MAX_BAKES) } else { self.bake_budget.clamp(2, MAX_BAKES) };
+        self.candidates.truncate(limit);
+        self.last_bakes = self.candidates.len();
+        self.cand_dur.clear();
+        self.cand_dur.resize(self.npcs.len(), 0.0);
+        for &(i, _, dur, _) in &self.candidates {
+            self.cand_dur[i] = dur;
+        }
+
+        // 2. The bones of everybody who is a mesh, or whose picture is taken now
+        let wk = [
+            crate::world::WORLD[0].load(std::sync::atomic::Ordering::Relaxed),
+            crate::world::WORLD[1].load(std::sync::atomic::Ordering::Relaxed),
+            crate::world::WORLD[2].load(std::sync::atomic::Ordering::Relaxed),
+            crate::world::WORLD[3].load(std::sync::atomic::Ordering::Relaxed),
+            crate::world::WORLD[4].load(std::sync::atomic::Ordering::Relaxed),
+            crate::world::WORLD[5].load(std::sync::atomic::Ordering::Relaxed),
+            crate::world::WORLD[6].load(std::sync::atomic::Ordering::Relaxed),
+        ];
+        let frame = self.frame;
+        self.jobs.clear();
+        for &(qi, qdist, qseen, qcenter, qradius) in &self.crowd {
+            let npc = &mut self.npcs[qi];
+            let dur = self.cand_dur[qi];
+            let has_pic = dur > 0.0;
+            let mesh = npc.mix < 1.0 && (qseen || qdist < 40.0);
+            if !mesh && !has_pic {
+                continue;
+            }
+            // (the smallest ones, and those behind the camera, move their limbs every other frame; they glide on all the same)
+            let due = has_pic || npc.bones.is_empty() || (npc.level < LEVELS - 1 && qseen) || (frame.wrapping_add(npc.id) & 1) == 0;
+            if due {
+                let mut b = std::mem::take(&mut npc.bones);
+                npc.scene.bend_bones(npc.in_phys, &mut b);
+                npc.bones = b;
+            }
+            let sc = &mut npc.scene;
+            // (who is held by physics has his feet where they belong already)
+            let slope = if npc.in_phys {
+                Vec2::ZERO
+            } else if sc.place.distance_squared(npc.last_slope.0) <= 0.0016 && npc.last_slope.1 == wk {
+                npc.last_slope.2
+            } else {
+                let h = |x: f32, z: f32| crate::world::terrain_h(sc.place.x + x, sc.place.y + z);
+                let s = (Vec2::new(h(0.25, 0.0) - h(-0.25, 0.0), h(0.0, 0.25) - h(0.0, -0.25)) * 2.0).clamp_length_max(0.8);
+                npc.last_slope = (sc.place, wk, s);
+                s
+            };
+            let rgb = sc.hair_rgb().map(|c| c * 0.45);
+            let who = Who { at: [sc.place.x, sc.floor, sc.place.y, 0.0], slope: [slope.x, slope.y, npc.mix, sc.c.tone], hair: [rgb[0], rgb[1], rgb[2], 0.0] };
+            let Some(k) = imp.lod.person(&st.gpu, npc.id, sc, who, &npc.bones) else { break };
+            if mesh {
+                imp.lod.mesh(npc.id, k, npc.level, qseen, npc.mix < 0.5);
+            }
+            if has_pic {
+                self.jobs.push((qi, dur, k, qcenter, qradius));
+            }
+        }
+        imp.lod.send(&st.gpu);
+
+        if !self.jobs.is_empty() {
+            self.bake_list.clear();
+            for &(i, dur, who, center, radius) in &self.jobs {
+                let npc = &mut self.npcs[i];
+                let dir = (cam_pos - center).normalize_or(Vec3::Z);
+                let right = Vec3::Y.cross(dir).normalize_or(Vec3::X);
+                let up = dir.cross(right).normalize_or(Vec3::Y);
+                let next = 1 - npc.curr_snap;
+                let hair = npc.scene.hair_rgb();
+                self.bake_list.push(BakeJob {
+                    tile: (npc.imp_slot * 2 + next) as u32,
+                    u: BakeU {
+                        center_r: [center.x, center.y, center.z, radius],
+                        right_tone: [right.x, right.y, right.z, npc.scene.c.tone],
+                        up_pad: [up.x, up.y, up.z, 0.0],
+                        dir_pad: [dir.x, dir.y, dir.z, 0.0],
+                        hair_tint: [hair[0] * 0.45, hair[1] * 0.45, hair[2] * 0.45, 0.0],
+                    },
+                    id: npc.id,
+                    who,
+                });
+                let had_prev = npc.snap[npc.curr_snap].valid;
+                npc.snap[next] = ImpSnap { valid: true, dir, right, up };
+                npc.curr_snap = next;
+                npc.blend_dur = dur;
+                npc.blend_t = if had_prev { 0.0 } else { 1.0 };
+                npc.age_since_bake = 0.0;
+            }
+            imp.bake_batch(&st.gpu, e, &self.bake_list);
+        }
+
+        // 3. Build runtime instance buffer for ALL visible Impostor NPCs (drawn in 1 GPU call!)
+        self.insts.clear();
+        for &(qi, _, qseen, center, radius) in &self.crowd {
+            if !qseen {
+                continue;
+            }
+            let npc = &self.npcs[qi];
+            if npc.hero_slot.is_some() || npc.mix <= 0.0 {
+                continue;
+            }
+            let s1 = npc.snap[npc.curr_snap];
+            if !s1.valid {
+                continue;
+            }
+            let prev_idx = 1 - npc.curr_snap;
+            let s0 = npc.snap[prev_idx];
+            let tile0 = (npc.imp_slot * 2 + prev_idx) as f32;
+            let tile1 = (npc.imp_slot * 2 + npc.curr_snap) as f32;
+            let t = npc.blend_t.clamp(0.0, 1.0);
+            let smooth_w1 = t * t * (3.0 - 2.0 * t);
+
+            self.insts.push(ImpInst {
+                center_r: [center.x, center.y, center.z, radius],
+                dir0_tile: [s0.dir.x, s0.dir.y, s0.dir.z, tile0],
+                right0_w1: [s0.right.x, s0.right.y, s0.right.z, smooth_w1],
+                up0_v0: [s0.up.x, s0.up.y, s0.up.z, if s0.valid { 1.0 } else { 0.0 }],
+                dir1_tile: [s1.dir.x, s1.dir.y, s1.dir.z, tile1],
+                right1_fade: [s1.right.x, s1.right.y, s1.right.z, npc.mix],
+                up1_gy: [s1.up.x, s1.up.y, s1.up.z, npc.scene.floor],
+            });
+        }
+
+        let g = ImpG {
+            vp: vp.to_cols_array_2d(),
+            sun_vp: Mat4::IDENTITY.to_cols_array_2d(),
+            eye: [cam_pos.x, cam_pos.y, cam_pos.z, bounce],
+            cam_right: [cam_right.x, cam_right.y, cam_right.z, rt_gi],
+            cam_up: [cam_up.x, cam_up.y, cam_up.z, 0.0],
+            sun_dir: [sun_dir.x, sun_dir.y, sun_dir.z, time],
+            sun_rad: [sun_rad[0], sun_rad[1], sun_rad[2], if world_views.is_some() { 1.0 } else { 0.0 }],
+            amb_sky: [amb_sky[0], amb_sky[1], amb_sky[2], floor_ref],
+            amb_gnd: [amb_gnd[0], amb_gnd[1], amb_gnd[2], if rt_on { 1.0 } else { 0.0 }],
+            org: { let o = crate::world::org(); [o.x as f32, o.y as f32, 0.0, 0.0] },
+        };
+        imp.update_frame(&st.gpu, g, &self.insts, world_views, st.blank_day());
+    }
+
+    fn resolve_person_collisions(&mut self, player: &mut Scene, dt: f32) -> f32 {
+        const R_SUM: f32 = 0.64; // Combined standing shoulder/torso contact radius (metres)
+        const R_SUM_SQ: f32 = R_SUM * R_SUM;
+        let mut peak_player_hit = 0.0f32;
+
+        // ---- Player <-> each nearby NPC
+        let p_up = player.on_their_feet();
+        if p_up {
+            let p_mass = player.world_mass();
+            let p_place = player.place;
+            for npc in &mut self.npcs {
+                if p_place.distance_squared(npc.scene.place) > 2.25 || !npc.scene.on_their_feet() {
+                    continue;
+                }
+                let p_hips = player.world_hips();
+                let n_hips = npc.scene.world_hips();
+                if (p_hips.y - n_hips.y).abs() > 1.15 {
+                    continue;
+                }
+                let d = Vec2::new(n_hips.x - p_hips.x, n_hips.z - p_hips.z);
+                let dist_sq = d.length_squared();
+                if dist_sq >= R_SUM_SQ {
+                    continue;
+                }
+                let dist = dist_sq.sqrt();
+                let n = if dist > 1e-4 { d * (1.0 / dist) } else { Vec2::X };
+                let pen = R_SUM - dist;
+
+                let vp = Vec2::new(player.going.x, player.going.z);
+                let vn = Vec2::new(npc.scene.going.x, npc.scene.going.z);
+                let closing = (vp - vn).dot(n);
+                let p_into = vp.dot(n).max(0.0);
+                let n_into = (-vn.dot(n)).max(0.0);
+                let hit_speed = closing.max(p_into);
+
+                let npc_puppet = npc.scene.world_is_puppet();
+                if npc_puppet {
+                    let (w_p, w_n) = if hit_speed > 2.2 { (0.24, 0.76) } else { (0.55, 0.45) };
+                    let corr = pen * (1.0 - (-dt * 28.0).exp()).max(0.55);
+                    player.world_shove_mover(-n * (corr * w_p));
+                    npc.scene.world_shove_mover(n * (corr * w_n));
+                } else {
+                    let corr = (pen * 0.25).min(0.04);
+                    player.world_shove_mover(-n * corr);
+                }
+
+                // Graduated 4-tier GTA-style Euphoria reactions on the NPC when walked/jogged/sprinted into!
+                if npc.hit_cd <= 0.0 && hit_speed > 0.50 {
+                    let mr = (p_mass / npc.scene.world_mass().max(45.0)).clamp(0.80, 1.45);
+                    let dir3 = Vec3::new(n.x, 0.0, n.y);
+                    let already_stumbling = !npc_puppet;
+
+                    if hit_speed > 3.55 || (already_stumbling && hit_speed > 2.0) {
+                        let f = ((1480.0 + (hit_speed - 3.55).max(0.0) * 240.0).min(1850.0) + if already_stumbling { 280.0 } else { 0.0 }) * mr;
+                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.10).normalize() * f, 0.28);
+                        npc.scene.world_shove(5, dir3 * (190.0 * mr), 0.16);
+                        npc.hit_cd = 0.45;
+                        npc.goal = None;
+                        player.world_flinch(-dir3);
+                        peak_player_hit = peak_player_hit.max(hit_speed);
+                    } else if hit_speed > 2.45 || (already_stumbling && hit_speed > 1.35) {
+                        let f = (1020.0 + (hit_speed - 2.45).max(0.0) * 380.0 + if already_stumbling { 260.0 } else { 0.0 }) * mr;
+                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.08).normalize() * f, 0.26);
+                        npc.hit_cd = 0.40;
+                        npc.goal = None;
+                        player.world_flinch(-dir3);
+                        peak_player_hit = peak_player_hit.max(hit_speed);
+                    } else if hit_speed > 1.35 {
+                        let f = (540.0 + (hit_speed - 1.35) * 340.0) * mr;
+                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.05).normalize() * f, 0.24);
+                        npc.hit_cd = 0.36;
+                        npc.goal = None;
+                        player.world_flinch(-dir3);
+                        peak_player_hit = peak_player_hit.max(hit_speed);
+                    } else {
+                        npc.scene.world_flinch(dir3);
+                        if hit_speed > 0.95 {
+                            npc.scene.world_shove(PART_CHEST, dir3 * (300.0 * mr), 0.16);
+                        }
+                        npc.hit_cd = 0.28;
+                        player.world_flinch(-dir3);
+                        peak_player_hit = peak_player_hit.max(hit_speed * 0.5);
+                    }
+                } else if n_into > 1.6 && npc.hit_cd <= 0.0 {
+                    let dir3 = Vec3::new(n.x, 0.0, n.y);
+                    player.world_flinch(-dir3);
+                    npc.scene.world_flinch(dir3);
+                    npc.hit_cd = 0.35;
+                    peak_player_hit = peak_player_hit.max(n_into * 0.6);
+                }
+            }
+        }
+
+        // ---- NPC <-> NPC fast crowd separation & domino collisions (sweep-and-prune on x)
+        thread_local! {
+            static SAP: std::cell::RefCell<Vec<(usize, Vec2, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        SAP.with(|cell| {
+            let mut list = cell.borrow_mut();
+            list.clear();
+            for (i, npc) in self.npcs.iter().enumerate() {
+                if npc.scene.on_their_feet() {
+                    list.push((i, npc.scene.place, npc.scene.floor));
+                }
+            }
+            list.sort_unstable_by(|a, b| a.1.x.total_cmp(&b.1.x));
+            let len = list.len();
+            for si in 0..len {
+                let (idx_a, pa, fa) = list[si];
+                for sj in (si + 1)..len {
+                    let (idx_b, pb, fb) = list[sj];
+                    if pb.x - pa.x >= R_SUM {
+                        break;
+                    }
+                    if (pb.y - pa.y).abs() >= R_SUM || (fa - fb).abs() > 1.15 {
+                        continue;
+                    }
+                    let (ia, ib) = if idx_a < idx_b { (idx_a, idx_b) } else { (idx_b, idx_a) };
+                    let (left, right) = self.npcs.split_at_mut(ib);
+                    let a = &mut left[ia];
+                    let b = &mut right[0];
+                    let d = b.scene.place - a.scene.place;
+                    let dist_sq = d.length_squared();
+                    if dist_sq >= R_SUM_SQ {
+                        continue;
+                    }
+                    let dist = dist_sq.sqrt();
+                    let n = if dist > 1e-4 { d * (1.0 / dist) } else { Vec2::X };
+                    let pen = R_SUM - dist;
+                    let a_pup = a.scene.world_is_puppet();
+                    let b_pup = b.scene.world_is_puppet();
+                    if a_pup && b_pup {
+                        let corr = pen * 0.45;
+                        a.scene.world_shove_mover(-n * corr);
+                        b.scene.world_shove_mover(n * corr);
+                    }
+                    if a.in_phys && b.in_phys {
+                        let va = Vec2::new(a.scene.going.x, a.scene.going.z);
+                        let vb = Vec2::new(b.scene.going.x, b.scene.going.z);
+                        let closing = (va - vb).dot(n);
+                        if closing > 1.4 {
+                            let dir3 = Vec3::new(n.x, 0.0, n.y);
+                            let f = (420.0 + (closing - 1.4) * 260.0).min(1100.0);
+                            if b.hit_cd <= 0.0 {
+                                b.scene.world_shove(PART_CHEST, dir3 * f, 0.22);
+                                b.hit_cd = 0.35;
+                            }
+                            if a.hit_cd <= 0.0 && a_pup {
+                                a.scene.world_flinch(-dir3);
+                                a.hit_cd = 0.35;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        peak_player_hit
+    }
+}

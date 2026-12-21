@@ -1,0 +1,89 @@
+# treeworld parameters (edit by hand or with the panel in `fly`; F5 saves, F9 loads)
+
+# Sun and sky
+sun_elev = 57.541805
+sun_azim = 38
+sun_power = 1
+sky_power = 1
+bounce = 1.5
+
+# Atmosphere
+air = 1
+haze = 1
+haze_height = 1200
+fog = 0
+fog_height = 60
+mist = 1
+
+# Clouds
+cloud_cover = 0.42
+cloud_scale = 1
+cloud_speed = 1
+cloud_shadow = 0.6
+
+# Camera
+exposure = 0
+auto_exposure = 0.7
+local_exposure = 0.35
+contrast = 1
+saturation = 1
+warmth = 0
+vignette = 0.25
+bloom = 0.35
+fov = 60
+
+# Trees
+leaf_hue = 0
+leaf_sat = 0.7
+leaf_bright = 1
+leaf_glow = 1
+tree_ao = 1
+colour_var = 1
+wind = 1
+
+# Shadows
+shadow_strength = 1
+shadow_soft = 1
+contact_ao = 1
+
+# Ground and water
+waves = 1
+water_clarity = 1
+dryness = 0
+wetness = 0
+grass_green = 1
+grass_height = 0.42
+grass_density = 1
+grass_detail = 1
+ground_detail = 1
+debris = 1
+spom = 1
+tessellation = 1
+tex_scale = 1
+snow_line = 620
+
+# World (regenerates)
+sea_level = 0
+mountains = 1
+hills = 1
+forest_cover = 0.5
+tree_line = 330
+rivers = 1
+lakes = 1
+cliffs = 1
+bumps = 1
+temperature = 0
+moisture = 0
+
+# Ray Tracing
+refl_scale = 1.3619404
+rt_gi = 2.164179
+
+# Clouds
+cloud_vol = 1.9238806
+
+# Ground and water
+underwater_rays = 1
+
+# World (regenerates)
+stands = 1

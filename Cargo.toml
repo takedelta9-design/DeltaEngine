@@ -1,0 +1,35 @@
+[package]
+name = "treeworld"
+version = "0.8.0"
+edition = "2021"
+default-run = "treeworld"
+
+# Separate output lets Windows rebuild the creator while the world runs.
+[features]
+studio = []
+
+[[bin]]
+name = "treeworld-studio"
+path = "src/studio_app.rs"
+required-features = ["studio"]
+test = false
+
+[dependencies]
+wgpu = "30.0"
+bytemuck = { version = "1.25", features = ["derive"] }
+glam = { version = "0.34", features = ["bytemuck"] }
+pollster = "1.0"
+winit = "0.30"
+fontdue = "0.9.5"
+png = "0.18"
+rapier3d = "0.26"
+worldsim = { path = "worldsim" } # makes the worlds; runs on the processor alone
+ash = { version = "0.38", default-features = false, features = ["std"] } # what FSR needs of Vulkan itself (src/fsr.rs)
+
+# checks the programs for the graphics card without one (src/shader_check.rs)
+[dev-dependencies]
+naga = { version = "30.0", features = ["wgsl-in"] }
+wgpu = { version = "30.0", features = ["noop"] } # a device without a card, for src/dry_run.rs
+
+[profile.release]
+opt-level = 3

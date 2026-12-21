@@ -1,0 +1,20 @@
+@echo off
+rem Builds the current source if anything changed, then opens the character creator. It can run alongside the game world.
+rem Grab the body and pull to shape it. Drag beside the body to turn, wheel comes closer, right drag up and down, middle drag moves the lamp.
+rem Ctrl+Z / Ctrl+Y undo and redo, C films by itself, F opens the lens, R random, M mix parts, 1-6 moves, F5 save, F9 load, Tab panel, Esc quits.
+rem T clothing workshop: pattern, shape, fabric, details, motion and wardrobe library.
+rem H hair creator: pick a brush and draw on the hair (Shift: the opposite, Ctrl+wheel: brush size). P grab points, V views, E both sides.
+rem G walk the person around: WASD, mouse looks, Shift sprint, X walk or run, Q face the camera, V path on the floor, G or Esc back.
+rem   While walking: E takes the thing with the ring, puts it down again where the camera points, opens the door. Space climbs, vaults or jumps.
+rem   C crouches and stands up again.
+rem   B shows a plain doll instead of the person. The room has a table, shelves, stairs, ledges of 0.55 / 1.05 / 1.95 m, a wall, a beam to creep under and a door.
+cd /d "%~dp0"
+cargo build --release --features studio --bin treeworld-studio
+if errorlevel 1 (
+    echo.
+    echo Build failed. If the creator is already open, close it and try again.
+    pause
+    exit /b 1
+)
+target\release\treeworld-studio.exe creator --w 1600 --h 900
+if errorlevel 1 pause

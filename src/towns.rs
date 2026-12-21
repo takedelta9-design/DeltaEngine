@@ -1,0 +1,958 @@
+// What the people of the world built, in the world itself: the houses and businesses that stand today, the streets between them, the paths to the
+// next place and their bridges. All of it comes from people.bin, the same as on the map (atlas.rs), so what the map shows is there.
+//   - homes.wgsl draws the buildings and the bridges
+//   - the programs that choose places for trees, plants, stones and grass look up what is built (`built` in common.wgsl, from `pack`)
+//   - nobody walks through a wall: `top`, `out` and `hit` are asked by stage.rs, and `near` gives the same walls to the physics and to the rays
+// Houses are boxes for now, with a roof, a door and windows painted on.
+use super::*;
+use crate::pipes::Keeps;
+use glam::{DVec2, Vec2};
+use std::collections::HashMap;
+use worldsim::people::book::{Book, TODAY};
+use worldsim::people::{roads, trades};
+
+const LONG: f64 = 262144.0;
+const SQ: f64 = 32.0; // squares in which is written down what stands near
+const PART: f64 = 1024.0; // what is drawn together
+const DECK: f32 = 1.9; // half as wide as a bridge
+
+// Something that stands still and can be bumped into
+#[derive(Clone, Copy, Debug)]
+pub struct Solid {
+    pub at: DVec2,   // from the middle of the world
+    pub along: Vec2, // the way of its long side; its front looks to the right of that
+    pub half: Vec2,
+    pub foot: f32,
+    pub eave: f32,
+    pub ridge: f32,
+    pub rise: f32, // a bridge: how much higher its far end is
+    pub deck: bool,
+    pub paint: [f32; 3], // the wall, and the roof
+    pub cover: [f32; 3],
+}
+impl Solid {
+    // a place as this one sees it: along, and towards its back
+    fn mine(&self, p: DVec2) -> Vec2 {
+        let d = p - self.at;
+        let w = |v: f64| ((v + LONG * 0.5).rem_euclid(LONG) - LONG * 0.5) as f32;
+        let d = Vec2::new(w(d.x), w(d.y));
+        Vec2::new(d.dot(self.along), d.dot(self.back()))
+    }
+    fn back(&self) -> Vec2 {
+        Vec2::new(-self.along.y, self.along.x)
+    }
+    fn lift(&self, u: f32) -> f32 {
+        self.rise * 0.5 * u / self.half.x
+    }
+    // how high its top is there
+    fn roof(&self, q: Vec2) -> f32 {
+        if self.deck { self.eave + self.lift(q.x) } else { self.ridge - (self.ridge - self.eave) * (q.y.abs() / self.half.y).min(1.0) }
+    }
+    // its corners, counted from a simulated place: for the physics
+    pub fn corners(&self) -> Vec<Vec3> {
+        let o = world::to_local2(self.at);
+        let at = |u: f32, v: f32, y: f32| { let p = o + self.along * (u * self.half.x) + self.back() * (v * self.half.y); Vec3::new(p.x, y + if self.deck { self.lift(u * self.half.x) } else { 0.0 }, p.y) };
+        let mut l: Vec<Vec3> = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0f32)].iter().flat_map(|c| [at(c.0, c.1, self.foot), at(c.0, c.1, self.eave)]).collect();
+        if self.ridge > self.eave + 0.05 {
+            l.extend([at(-1.0, 0.0, self.ridge), at(1.0, 0.0, self.ridge)]);
+        }
+        l
+    }
+}
+// as homes.wgsl reads it
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Inst {
+    at: [f32; 3],
+    way: f32,
+    size: [f32; 4], // half as long, half as deep, height of the walls, height of the roof
+    paint: [u8; 4], // square roots; a: how far the ground at the door lies under the floor, in 32nds of a metre
+    cover: [u8; 4],
+    more: [f32; 4], // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
+}
+pub struct Towns {
+    solids: Vec<Solid>,
+    near: HashMap<(i32, i32), Vec<u32>>,
+    inst: Vec<Inst>,
+    parts: Vec<(DVec2, f32, f32, std::ops::Range<u32>)>, // middle, how far it reaches, the middle of its height; which instances
+    items: Vec<Item>,
+    pub places: Vec<(DVec2, f32)>, // where people live today, and how wide
+}
+// for the programs on the card: a piece of street or path, or a house
+#[derive(Clone, Copy)]
+enum Item {
+    Way(DVec2, DVec2, f32),
+    House(DVec2, Vec2, Vec2),
+}
+static TOWNS: std::sync::OnceLock<Option<Towns>> = std::sync::OnceLock::new();
+fn get() -> Option<&'static Towns> {
+    TOWNS.get()?.as_ref()
+}
+fn square(p: DVec2) -> (i32, i32) {
+    let c = |v: f64| (v.rem_euclid(LONG) / SQ) as i32 & 8191;
+    (c(p.x), c(p.y))
+}
+const WALLS: [[f32; 3]; 9] = [[0.60, 0.56, 0.48], [0.50, 0.39, 0.24], [0.30, 0.135, 0.09], [0.20, 0.125, 0.07], [0.28, 0.26, 0.23], [0.24, 0.050, 0.034], [0.46, 0.50, 0.52], [0.36, 0.40, 0.30], [0.56, 0.50, 0.40]];
+const ROOFS: [[f32; 3]; 6] = [[0.26, 0.095, 0.055], [0.075, 0.080, 0.090], [0.11, 0.075, 0.048], [0.28, 0.215, 0.115], [0.20, 0.075, 0.050], [0.15, 0.145, 0.135]];
+pub const SORTS: [[f32; 3]; 4] = [[0.22, 0.42, 0.10], [0.75, 0.28, 0.05], [0.10, 0.34, 0.62], [0.52, 0.18, 0.48]]; // the colours of the map: land, made, sold, for everybody
+
+fn grain(k: u32, n: u32) -> f32 {
+    (worldsim::grid::hash(k ^ n.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / 16777216.0
+}
+// how many storeys and how high each, how steep the roof, which wall and roof
+struct Look { storeys: f32, high: f32, pitch: f32, wall: usize, roof: usize, class: u32 }
+fn home_look(h: u32) -> Look {
+    let w = (grain(h, 1) * 8.99) as usize;
+    Look { storeys: if grain(h, 2) < 0.62 { 1.0 } else { 2.0 }, high: 2.65, pitch: 0.62 + 0.3 * grain(h, 3), wall: w, roof: (grain(h, 4) * 5.99) as usize, class: 0 }
+}
+fn firm_look(kind: usize, most: u32, f: u32) -> Look {
+    use trades::*;
+    let n = most as f32;
+    let (storeys, high, pitch, walls, roof): (f32, f32, f32, &[usize], usize) = match kind {
+        FARM | HERDS => (1.0, 4.2, 0.85, &[5, 3, 4], 2),
+        BOATS | WOODS | QUARRY | CARTER | BUILDER => (1.0, 3.6, 0.6, &[3, 4, 5], 2),
+        MINE | COLLIERY | PLANT => (1.0, if n > 20.0 { 8.0 } else { 4.5 }, 0.35, &[2, 4], 1),
+        WEAVER | SMITH | JOINER | BREWER | ENGINES => (if n > 60.0 { 2.0 } else { 1.0 }, if n > 14.0 { 4.4 } else { 3.2 }, 0.4, &[2, 2, 8], 1),
+        HOSPITAL | TEACHER | HALL | OFFICE => (if n > 60.0 { 4.0 } else if n > 16.0 { 3.0 } else { 2.0 }, 3.1, 0.5, &[0, 2, 6, 8], 1),
+        GARAGE => (1.0, 4.0, 0.22, &[6, 4], 5),
+        INN => (2.0, 2.8, 0.85, &[0, 1, 8], 0),
+        _ => (if n > 5.0 { 2.0 } else { 1.0 }, 2.9, 0.65, &[0, 1, 6, 7, 8], 0),
+    };
+    let class = 1 + match kind { FARM | HERDS | BOATS | WOODS => 0, SHOP | INN | CARTER | OFFICE | GARAGE => 2, DOCTOR | HOSPITAL | TEACHER | HALL => 3, _ => 1 };
+    Look { storeys, high, pitch, wall: walls[(grain(f, 7) * walls.len() as f32) as usize % walls.len()], roof, class }
+}
+fn eight(c: [f32; 3], a: f32) -> [u8; 4] {
+    let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    [q(c[0].sqrt()), q(c[1].sqrt()), q(c[2].sqrt()), q(a)]
+}
+
+// The people of a world that has none yet, or from before they were written down the way they are now: they are made again, which takes some
+// seconds. told: how far it is, 0..1
+struct Told<'a>(&'a (dyn Fn(f32) + Sync));
+impl worldsim::look::Watch for Told<'_> {
+    fn part(&self, p: f32) {
+        (self.0)(p)
+    }
+}
+pub fn book(dir: &std::path::Path, told: &(dyn Fn(f32) + Sync)) -> Result<Book, String> {
+    if dir.join("map.bin").exists() {
+        if let Some(b) = Book::read(dir) {
+            return Ok(b);
+        }
+    }
+    let n = std::thread::available_parallelism().map_or(6, |n| n.get() * 3 / 4).clamp(2, 12);
+    worldsim::threads(n).install(|| worldsim::people::run(dir, "library".as_ref(), &Told(told))).map_err(|e| format!("{e:?}"))?;
+    Book::read(dir).ok_or("people.bin cannot be read".into())
+}
+// once, when a world is loaded, before the maps go to the card
+pub fn load(told: &(dyn Fn(f32) + Sync)) {
+    TOWNS.get_or_init(|| {
+        let t0 = Instant::now();
+        match book(landmap::dir().as_ref(), told) {
+            Ok(b) => {
+                let t = Towns::of(&b);
+                println!("towns: {} houses and bridges in {} places, after {:.1} s", t.solids.len(), t.places.len(), t0.elapsed().as_secs_f32());
+                Some(t)
+            }
+            Err(e) => {
+                eprintln!("no towns in this world: {e}");
+                None
+            }
+        }
+    });
+}
+impl Towns {
+    fn of(b: &Book) -> Towns {
+        let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
+        // ---- buildings. Their heights are looked up on the ground they stand on
+        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > TODAY).map(|h| (b.house(h), home_look(h), h));
+        let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > TODAY).map(|f| (b.shop(f), firm_look(b.trade(f), b.most(f), f), f ^ 0x5a5a_0000));
+        let all: Vec<_> = homes.chain(firms).collect();
+        let build = |(s, l, seed): &(worldsim::people::book::Spot, Look, u32)| -> (Solid, Inst) {
+            let (at, along, half) = (xy(s.at), Vec2::from_angle(s.way), Vec2::new(s.half.0, s.half.1));
+            let back = Vec2::new(-along.y, along.x);
+            let ground = |u: f32, v: f32| { let p = at + (along * (u * half.x) + back * (v * half.y)).as_dvec2(); land_abs(p.x, p.y).0 };
+            let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+            for (u, v) in [(0.0, 0.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
+                let h = ground(u, v);
+                (lo, hi) = (lo.min(h), hi.max(h));
+            }
+            let (foot, floor) = (lo - 0.8, hi + 0.18);
+            let eave = floor + l.storeys * l.high + 0.15;
+            let high = (half.y * l.pitch).min(6.0);
+            let drop = (floor - ground(0.0, -1.0 - 0.6 / half.y)).clamp(0.0, 7.9);
+            let solid = Solid { at, along, half, foot, eave, ridge: eave + high, rise: 0.0, deck: false, paint: WALLS[l.wall], cover: ROOFS[l.roof] };
+            let tone = 0.82 + 0.36 * grain(*seed, 9);
+            let inst = Inst {
+                at: [at.x as f32, foot, at.y as f32],
+                way: s.way,
+                size: [half.x, half.y, eave - foot, high],
+                paint: eight(solid.paint.map(|c| c * tone), drop / 8.0),
+                cover: eight(solid.cover.map(|c| c * (0.8 + 0.4 * grain(*seed, 10))), 1.0),
+                more: [floor - foot, 0.0, l.high, l.class as f32 + 0.999 * grain(*seed, 11)],
+            };
+            (solid, inst)
+        };
+        let threads = std::thread::available_parallelism().map_or(6, |n| n.get());
+        let mut made: Vec<(Solid, Vec<Inst>)> = std::thread::scope(|s| {
+            let l: Vec<_> = all.chunks(all.len().div_ceil(threads).max(1)).map(|c| s.spawn(|| c.iter().map(|a| { let (s, i) = build(a); (s, vec![i]) }).collect::<Vec<_>>())).collect();
+            l.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
+        let mut items: Vec<Item> = made.iter().map(|(s, _)| Item::House(s.at, s.along, s.half)).collect();
+        // ---- streets and paths
+        for k in 0..b.streets {
+            let (p, q, _) = b.street(k);
+            items.push(Item::Way(xy(p), xy(q), worldsim::people::town::STREET));
+        }
+        // ---- bridges: the pieces that belong to one go from bank to bank, all on one slope
+        let mut k = 0;
+        while k < b.roads.len() {
+            let r = &b.roads[k];
+            if r.kind & (roads::BRIDGE | roads::FERRY) == 0 {
+                items.push(Item::Way(xy(r.a), xy(r.b), worldsim::people::town::PATH));
+                k += 1;
+                continue;
+            }
+            let mut pts = vec![xy(r.a), xy(r.b)];
+            let wide = r.kind & roads::FERRY != 0;
+            k += 1;
+            while k < b.roads.len() && b.roads[k].kind & roads::BRIDGE != 0 && off(pts[pts.len() - 1], xy(b.roads[k].a)).length() < 0.2 {
+                pts.push(xy(b.roads[k].b));
+                k += 1;
+            }
+            if !wide {
+                made.extend(bridge(&pts));
+            }
+        }
+        // ---- what is drawn together lies together
+        let part = |p: DVec2| ((p.y.rem_euclid(LONG) / PART) as i32, (p.x.rem_euclid(LONG) / PART) as i32);
+        made.sort_by_key(|m| part(m.0.at));
+        let (mut inst, mut parts) = (vec![], vec![]);
+        for c in made.chunk_by(|a, b| part(a.0.at) == part(b.0.at)) {
+            let first = inst.len() as u32;
+            c.iter().for_each(|m| inst.extend(&m.1));
+            let mid = c[0].0.at + c.iter().map(|m| off(c[0].0.at, m.0.at).as_dvec2()).sum::<DVec2>() / c.len() as f64;
+            let wide = c.iter().map(|m| off(mid, m.0.at).length() + m.0.half.length()).fold(0.0, f32::max);
+            let (lo, hi) = c.iter().fold((f32::MAX, f32::MIN), |h, m| (h.0.min(m.0.foot), h.1.max(m.0.ridge)));
+            parts.push((mid, wide.hypot((hi - lo) * 0.5), (lo + hi) * 0.5, first..inst.len() as u32));
+        }
+        let solids: Vec<Solid> = made.into_iter().map(|m| m.0).collect();
+        // every square knows what stands closer to it than 14 m
+        let mut near: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        for (k, s) in solids.iter().enumerate() {
+            let r = s.half.length() as f64 + 14.0;
+            let (n, c) = ((r / SQ).ceil() as i32, square(s.at));
+            for j in -n..=n {
+                for i in -n..=n {
+                    // the nearest place of that square to its middle
+                    let (x, y) = (s.at.x.rem_euclid(LONG) - c.0 as f64 * SQ, s.at.y.rem_euclid(LONG) - c.1 as f64 * SQ);
+                    let d = |v: f64, i: i32| (i as f64 * SQ - v).max(v - (i + 1) as f64 * SQ).max(0.0);
+                    if d(x, i).hypot(d(y, j)) < r {
+                        near.entry(((c.0 + i) & 8191, (c.1 + j) & 8191)).or_default().push(k as u32);
+                    }
+                }
+            }
+        }
+        let places = b.places.iter().filter(|p| p.to > TODAY).map(|p| (xy(p.at), p.wide)).collect();
+        Towns { solids, near, inst, parts, items, places }
+    }
+    fn at(&self, p: DVec2) -> impl Iterator<Item = &Solid> {
+        self.near.get(&square(p)).into_iter().flatten().map(|k| &self.solids[*k as usize])
+    }
+}
+// from a to b, the short way round the world
+fn off(a: DVec2, b: DVec2) -> Vec2 {
+    let w = |v: f64| ((v + LONG * 0.5).rem_euclid(LONG) - LONG * 0.5) as f32;
+    Vec2::new(w(b.x - a.x), w(b.y - a.y))
+}
+// planks from bank to bank, with a rail on both sides and posts in the water
+fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
+    let mut at = vec![0.0f32]; // how far along each of them is
+    for w in pts.windows(2) {
+        at.push(at[at.len() - 1] + off(w[0], w[1]).length());
+    }
+    let long = at[at.len() - 1];
+    let place = |s: f32| {
+        let k = at[1..at.len() - 1].iter().take_while(|a| **a <= s).count();
+        pts[k] + (off(pts[k], pts[k + 1]) * ((s - at[k]) / (at[k + 1] - at[k]).max(1e-3))).as_dvec2()
+    };
+    // (where two paths meet over the water it goes on at the other one)
+    let end = |p: DVec2| { let l = land_abs(p.x, p.y); if l.1 > l.0 { l.1 + 0.45 } else { l.0 + 0.06 } };
+    let (a, b) = (end(pts[0]), end(pts[pts.len() - 1]));
+    let line = |s: f32| a + (b - a) * s / long;
+    // where the water runs higher than the banks, or a hump lies between them, it climbs at its ends as far as it has to
+    let n = long.ceil().max(2.0);
+    let mut need: Vec<(f32, f32)> = vec![]; // how far from its nearer end, how much
+    for k in 1..n as i32 {
+        let s = long * k as f32 / n;
+        for v in [-DECK, 0.0, DECK] {
+            let d = off(place((s - 0.5).max(0.0)), place((s + 0.5).min(long))).normalize_or(Vec2::X);
+            let p = place(s) + (Vec2::new(-d.y, d.x) * v).as_dvec2();
+            let (ground, water) = land_abs(p.x, p.y);
+            let e = s.min(long - s);
+            let up = if water > ground { water + 0.10 + 0.35 * (e / 4.0).min(1.0) } else { ground + 0.05 } - line(s);
+            if up > 0.02 {
+                need.push((e, up));
+            }
+        }
+    }
+    let lift = need.iter().map(|n| n.1).fold(0.0, f32::max);
+    if cfg!(test) && lift > 1.2 {
+        println!("  lifted {lift:.2} m, {long:.1} m long in {} pieces, ends at {a:.1} and {b:.1}: {:.0} {:.0}", pts.len() - 1, pts[0].x, pts[0].y);
+    }
+    let ramp = need.iter().map(|n| lift * n.0 / n.1).fold((lift * 6.0).min(long * 0.45), f32::min).max(0.1);
+    let high = |s: f32| line(s) + lift * (s / ramp).min((long - s) / ramp).clamp(0.0, 1.0);
+    let mut cuts = at.clone();
+    if lift > 0.0 {
+        cuts.extend([ramp, long - ramp]);
+        cuts.sort_by(f32::total_cmp);
+        cuts.dedup_by(|a, b| *a - *b < 0.3);
+        *cuts.last_mut().unwrap() = long;
+    }
+    let mut o = vec![];
+    let col = [0.20, 0.145, 0.095];
+    for c in cuts.windows(2) {
+        let w = [place(c[0] + 0.001), place(c[1] - 0.001)];
+        let d = off(w[0], w[1]);
+        let l = d.length();
+        if l < 0.2 {
+            continue;
+        }
+        let (y0, y1) = (high(c[0]), high(c[1]));
+        let (mid, way, along) = (w[0] + d.as_dvec2() * 0.5, d.y.atan2(d.x), d / l);
+        let side = Vec2::new(-along.y, along.x);
+        let y = (y0 + y1) * 0.5;
+        let half = Vec2::new(l * 0.5 + 0.25, DECK);
+        let rise = (y1 - y0) * (2.0 * half.x / l);
+        let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, rise, deck: true, paint: col, cover: col };
+        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)] };
+        let mut l2 = vec![bx(mid, y - 0.28, half.x, half.y, 0.28, rise, 1)];
+        for s in [-1.0f32, 1.0] {
+            let rail = mid + (side * (s * (DECK - 0.08))).as_dvec2();
+            l2.push(bx(rail, y + 0.92, half.x, 0.05, 0.10, rise, 2));
+            l2.push(bx(rail, y + 0.46, half.x, 0.035, 0.08, rise, 3));
+            let n = (l / 2.2).ceil() as i32;
+            for i in 0..=n {
+                let t = i as f32 / n as f32;
+                let p = w[0] + (d * t + side * (s * (DECK - 0.08))).as_dvec2();
+                let yt = y0 + (y1 - y0) * t;
+                // every third one goes down to the bed
+                let deep = if i % 3 == 1 { (yt - land_abs(p.x, p.y).0 + 0.6).clamp(0.3, 14.0) } else { 0.3 };
+                l2.push(bx(p, yt - deep, 0.065, 0.065, deep + 1.0, 0.0, i as u32 + 5));
+            }
+        }
+        o.push((solid, l2));
+    }
+    o
+}
+
+// ---- For those who walk about. Places as the simulation counts them
+// the highest roof or bridge over a place that is not above `most`
+pub fn top(p: Vec2, most: f32) -> Option<f32> {
+    let p = world::to_abs2(p);
+    get()?.at(p).filter_map(|s| { let q = s.mine(p); (q.x.abs() <= s.half.x && q.y.abs() <= s.half.y).then(|| s.roof(q)) }).filter(|h| *h <= most).max_by(f32::total_cmp)
+}
+// how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every wall. What is not higher than `step` over the feet
+// does not count, nor what begins above their head
+pub fn out(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
+    let Some(t) = get() else { return Vec2::ZERO };
+    let mut by = Vec2::ZERO;
+    for s in t.at(world::to_abs2(p)).filter(|s| !s.deck && s.eave > y + step && s.foot < y + tall) {
+        let q = s.mine(world::to_abs2(p + by));
+        let c = q.clamp(-s.half, s.half);
+        let d = q - c;
+        let l = d.length();
+        let m = if l >= r {
+            continue;
+        } else if l > 1e-5 {
+            d * (r / l - 1.0)
+        } else {
+            // inside: out through the nearest side
+            let (a, b) = (s.half.x - q.x.abs(), s.half.y - q.y.abs());
+            if a < b { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (b + r) * q.y.signum()) }
+        };
+        by += s.along * m.x + s.back() * m.y;
+    }
+    by
+}
+// how far along a ray the first wall, roof or bridge is. The ray is short: what stands closer to its begin than 14 m is looked at
+pub fn hit(o: Vec3, d: Vec3, far: f32) -> Option<f32> {
+    let p = world::to_abs2(Vec2::new(o.x, o.z));
+    let mut best = None;
+    for s in get()?.at(p) {
+        let q = s.mine(p);
+        let f = Vec2::new(d.x, d.z);
+        let (u, v) = (f.dot(s.along), f.dot(s.back()));
+        // a shape between planes: n * place <= w
+        let k = if s.deck { 0.0 } else { (s.ridge - s.eave) / s.half.y };
+        let l = if s.deck { s.rise * 0.5 / s.half.x } else { 0.0 };
+        let planes = [([1.0, 0.0, 0.0], s.half.x), ([-1.0, 0.0, 0.0], s.half.x), ([0.0, 0.0, 1.0], s.half.y), ([0.0, 0.0, -1.0], s.half.y), ([l, -1.0, 0.0], -s.foot), ([-l, 1.0, k], s.ridge), ([-l, 1.0, -k], s.ridge)];
+        let (mut t0, mut t1) = (0.0f32, best.unwrap_or(far));
+        for (n, w) in planes {
+            let a = n[0] * q.x + n[1] * o.y + n[2] * q.y - w;
+            let b = n[0] * u + n[1] * d.y + n[2] * v;
+            if b.abs() < 1e-7 {
+                if a > 0.0 {
+                    t0 = f32::MAX;
+                }
+            } else if b < 0.0 {
+                t0 = t0.max(-a / b);
+            } else {
+                t1 = t1.min(-a / b);
+            }
+        }
+        if t0 < t1 && t0 > 0.0 {
+            best = Some(t0);
+        }
+    }
+    best
+}
+// everything that stands closer than `r` to a place, the nearest first
+pub fn near(p: DVec2, r: f32) -> Vec<Solid> {
+    let Some(t) = get() else { return vec![] };
+    let mut l: Vec<(f32, u32)> = vec![];
+    let n = (r as f64 / SQ).ceil() as i32;
+    for j in -n..=n {
+        for i in -n..=n {
+            let q = p + DVec2::new(i as f64, j as f64) * SQ;
+            l.extend(t.near.get(&square(q)).into_iter().flatten().map(|k| (off(p, t.solids[*k as usize].at).length() - t.solids[*k as usize].half.length(), *k)));
+        }
+    }
+    l.retain(|k| k.0 < r);
+    l.sort_by(|a, b| a.1.cmp(&b.1));
+    l.dedup_by_key(|k| k.1);
+    l.sort_by(|a, b| a.0.total_cmp(&b.0));
+    l.into_iter().map(|k| t.solids[k.1 as usize]).collect()
+}
+// whether somebody can begin here: no house in the way
+pub fn clear(p: Vec2, r: f32) -> bool {
+    out(p, f32::MIN * 0.5, r, f32::MAX, 0.0) == Vec2::ZERO
+}
+// the edge of a place, to arrive at: on a street or a path, outside every house, looking at its middle. `at` from the middle of the world
+pub fn arrive(at: DVec2, wide: f32) -> Option<(DVec2, f32)> {
+    let t = get()?;
+    let want = (wide * 0.35).clamp(20.0, 160.0);
+    let ways = t.items.iter().filter_map(|i| match i { Item::Way(a, b, _) => Some(*a + off(*a, *b).as_dvec2() * 0.5), _ => None });
+    let p = ways.map(|m| (off(at, m), m)).filter(|m| m.0.length() < wide + 300.0).min_by(|a, b| (a.0.length() - want).abs().total_cmp(&(b.0.length() - want).abs()))?.1;
+    let d = off(p, at);
+    Some((p, d.x.atan2(d.y)))
+}
+
+// ---- For the programs on the card
+// What is built, as texels for the layers 3 and on of the map of life (lw_m). For every cell of 512 m with something in it a list of its 16 x 16
+// squares (where each one's own list begins, and how long it is), then the lists. Into `cells` goes where that of a cell begins
+pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
+    let mut o = vec![[0u32; 4]]; // 0 means nothing
+    let Some(t) = get() else { return o };
+    const WAYS: f32 = 6.0; // so far from its edge a street is known
+    const HOUSES: f32 = 17.0;
+    let mut all: Vec<(u32, [u32; 4])> = vec![];
+    for i in &t.items {
+        let (a, d, reach) = match i {
+            Item::Way(a, b, half) => (*a, off(*a, *b), WAYS + half),
+            Item::House(a, _, half) => (*a, Vec2::ZERO, HOUSES + half.length()),
+        };
+        let a = DVec2::new(a.x.rem_euclid(LONG), a.y.rem_euclid(LONG));
+        let c = |v: f64| (v / SQ).floor() as i32;
+        let r = reach as f64;
+        for y in c(a.y + d.y.min(0.0) as f64 - r)..=c(a.y + d.y.max(0.0) as f64 + r) {
+            for x in c(a.x + d.x.min(0.0) as f64 - r)..=c(a.x + d.x.max(0.0) as f64 + r) {
+                let m = (DVec2::new(x as f64 + 0.5, y as f64 + 0.5) * SQ - a).as_vec2();
+                let k = (m.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                if (m - d * k).length() > reach + SQ as f32 * 0.7072 {
+                    continue;
+                }
+                let (cx, cy) = (x.div_euclid(16), y.div_euclid(16));
+                let from = DVec2::new(cx as f64, cy as f64) * 512.0;
+                let two = |p: Vec2| { let q = |v: f32| ((v / 1024.0).clamp(-1.0, 1.0) * 32767.0).round() as i16 as u16 as u32; q(p.x) | q(p.y) << 16 };
+                let p = (a - from).as_vec2();
+                let it = match i {
+                    Item::Way(_, _, half) => [two(p), two(p + d), (half * 256.0) as u32, 0],
+                    Item::House(_, along, half) => [two(p), two(*along * 1024.0), (half.x * 256.0) as u32 | ((half.y * 256.0) as u32) << 16, 1],
+                };
+                let cell = (cy & 511) as u32 * 512 + (cx & 511) as u32;
+                all.push((cell << 8 | (y.rem_euclid(16) * 16 + x.rem_euclid(16)) as u32, it));
+            }
+        }
+    }
+    all.sort_by_key(|a| a.0);
+    for c in all.chunk_by(|a, b| a.0 >> 8 == b.0 >> 8) {
+        let head = o.len();
+        cells[(c[0].0 >> 8) as usize][2] = head as u32;
+        o.resize(head + 64, [0; 4]);
+        for s in c.chunk_by(|a, b| a.0 == b.0) {
+            let (k, n) = ((s[0].0 & 255) as usize, s.len().min(255));
+            o[head + k / 4][k % 4] = (o.len() as u32) << 8 | n as u32;
+            o.extend(s[..n].iter().map(|s| s.1));
+        }
+    }
+    o
+}
+
+// ---- Drawn
+pub struct Homes {
+    buf: wgpu::Buffer,
+    draw: wgpu::RenderPipeline,
+    bg: wgpu::BindGroup,
+    casc: wgpu::RenderPipeline,
+    bg_casc: Vec<wgpu::BindGroup>,
+    sun: wgpu::RenderPipeline,
+    suns: [wgpu::Buffer; 2],
+    bg_sun: Vec<wgpu::BindGroup>,
+    seen: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
+    close: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
+}
+const CORNERS: u32 = 72;
+pub struct Look3<'a> {
+    pub g: &'a wgpu::Buffer,
+    pub scene: &'a [wgpu::BindGroupEntry<'a>], // what its light needs: see fs_home
+    pub fmt: wgpu::TextureFormat,
+    pub depth: Option<wgpu::DepthStencilState>,
+    pub ms: wgpu::MultisampleState,
+}
+impl Homes {
+    pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
+        let t = get().filter(|t| !t.inst.is_empty())?;
+        let d = &gpu.device;
+        let buf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("homes"), contents: bytemuck::cast_slice(&t.inst), usage: wgpu::BufferUsages::VERTEX });
+        let m = shader(gpu, "homes", include_str!("homes.wgsl"));
+        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Float32x4];
+        let buffers = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Inst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &attrs })];
+        let draw = d.render_pipe(&wgpu::RenderPipelineDescriptor {
+            label: Some("homes"),
+            layout: None,
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs_home"), compilation_options: Default::default(), buffers: &buffers },
+            primitive: Default::default(),
+            depth_stencil: l.depth.clone(),
+            multisample: l.ms,
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_home"), compilation_options: Default::default(), targets: &[Some(l.fmt.into())] }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let dark = |vs: &str, bias: wgpu::DepthBiasState| {
+            d.render_pipe(&wgpu::RenderPipelineDescriptor {
+                label: Some(vs),
+                layout: None,
+                vertex: wgpu::VertexState { module: &m, entry_point: Some(vs), compilation_options: Default::default(), buffers: &buffers },
+                primitive: Default::default(),
+                depth_stencil: Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::Less), stencil: Default::default(), bias }),
+                multisample: Default::default(),
+                fragment: None,
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let (casc, sun) = (dark("vs_home_casc", wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 }), dark("vs_home_near", Default::default()));
+        let ub = |label, data: &[u8]| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST });
+        let group = |p: &wgpu::RenderPipeline, e: &[wgpu::BindGroupEntry]| landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("homes"), layout: &p.get_bind_group_layout(0), entries: e });
+        let g0 = || wgpu::BindGroupEntry { binding: 0, resource: l.g.as_entire_binding() };
+        let bg = group(&draw, &[&[g0()][..], l.scene].concat());
+        let which: Vec<wgpu::Buffer> = (0..3u32).map(|k| ub("homes cascade", bytemuck::cast_slice(&[k, 0, 0, 0]))).collect();
+        let bg_casc = which.iter().map(|w| group(&casc, &[g0(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
+        let suns = [0, 1].map(|_| ub("homes sun", &[0u8; 64]));
+        let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
+        Some(Homes { buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, seen: Default::default(), close: Default::default() })
+    }
+    // which of them can be seen. eye from the middle of the world; vp for places counted from the eye
+    pub fn pick(&self, eye: glam::DVec3, vp: Mat4, far: f32) {
+        let Some(t) = get() else { return };
+        let (mut seen, mut close) = (self.seen.borrow_mut(), self.close.borrow_mut());
+        (seen.clear(), close.clear());
+        // the four sides of what the camera sees
+        let r = vp.transpose();
+        let sides = [r.w_axis + r.x_axis, r.w_axis - r.x_axis, r.w_axis + r.y_axis, r.w_axis - r.y_axis].map(|p| p / p.truncate().length());
+        for (mid, wide, y, l) in &t.parts {
+            let d = off(DVec2::new(eye.x, eye.z), *mid);
+            let gap = d.length() - wide;
+            if gap > far {
+                continue;
+            }
+            let c = Vec3::new(d.x, y - eye.y as f32, d.y).extend(1.0);
+            let put = |o: &mut Vec<std::ops::Range<u32>>| match o.last_mut() {
+                Some(p) if p.end == l.start => p.end = l.end,
+                _ => o.push(l.clone()),
+            };
+            if sides.iter().all(|s| s.dot(c) > -wide) {
+                put(&mut seen);
+            }
+            if gap < 700.0 {
+                put(&mut close);
+            }
+        }
+    }
+    fn show(&self, p: &mut wgpu::RenderPass, l: &[std::ops::Range<u32>]) {
+        p.set_vertex_buffer(0, self.buf.slice(..));
+        l.iter().for_each(|r| p.draw(0..CORNERS, r.clone()));
+    }
+    pub fn draw(&self, p: &mut wgpu::RenderPass) {
+        let l = self.seen.borrow();
+        if !l.is_empty() {
+            p.set_pipeline(&self.draw);
+            p.set_bind_group(0, &self.bg, &[]);
+            self.show(p, &l);
+        }
+    }
+    // into a cascade of the shadow maps (without rays)
+    pub fn shade(&self, p: &mut wgpu::RenderPass, c: usize) {
+        let l = self.close.borrow();
+        if !l.is_empty() {
+            p.set_pipeline(&self.casc);
+            p.set_bind_group(0, &self.bg_casc[c], &[]);
+            self.show(p, &l);
+        }
+    }
+    // into a map of the sun at close range, where the people get their shadows from. m: from places counted from the camera
+    pub fn cast(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
+        let l = self.close.borrow();
+        if l.is_empty() {
+            return;
+        }
+        q.write_buffer(&self.suns[k], 0, bytemuck::cast_slice(&m.to_cols_array()));
+        let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("homes near shadow"),
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        p.set_pipeline(&self.sun);
+        p.set_bind_group(0, &self.bg_sun[k], &[]);
+        self.show(&mut p, &l);
+    }
+}
+
+// ---- For the rays: two shapes, a box and the prism of a roof, as large as each house needs them
+pub const RAYED: usize = 384; // houses and bridges the rays know, the nearest ones
+pub const TAG: u32 = 0x40_0000; // says that a ray met one of them; below it the colour, 7 bits each
+pub fn shapes() -> [(Vec<f32>, Vec<u32>); 2] {
+    let quad = |i: u32| [i, i + 1, i + 2, i, i + 2, i + 3];
+    // x and z from -1 to 1, y from 0 to 1
+    let faces: [[[f32; 3]; 4]; 6] = [
+        [[-1.0, 0.0, -1.0], [-1.0, 1.0, -1.0], [1.0, 1.0, -1.0], [1.0, 0.0, -1.0]],
+        [[-1.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [-1.0, 1.0, 1.0]],
+        [[1.0, 0.0, -1.0], [1.0, 1.0, -1.0], [1.0, 1.0, 1.0], [1.0, 0.0, 1.0]],
+        [[-1.0, 0.0, -1.0], [-1.0, 0.0, 1.0], [-1.0, 1.0, 1.0], [-1.0, 1.0, -1.0]],
+        [[-1.0, 1.0, -1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, -1.0]],
+        [[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]],
+    ];
+    let b: Vec<f32> = faces.iter().flatten().flatten().copied().collect();
+    let bi = (0..6).flat_map(|f| quad(f * 4)).collect();
+    let slopes: [[[f32; 3]; 4]; 2] = [[[-1.0, 0.0, -1.0], [-1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [1.0, 0.0, -1.0]], [[-1.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0]]];
+    let ends: [[f32; 3]; 6] = [[1.0, 0.0, -1.0], [1.0, 1.0, 0.0], [1.0, 0.0, 1.0], [-1.0, 0.0, -1.0], [-1.0, 0.0, 1.0], [-1.0, 1.0, 0.0]];
+    let r: Vec<f32> = slopes.iter().flatten().flatten().copied().chain(ends.iter().flatten().copied()).collect();
+    let ri = (0..2).flat_map(|f| quad(f * 4)).chain(8..14).collect();
+    [(b, bi), (r, ri)]
+}
+// where each of them stands: which shape, how it is turned and stretched, its colour. eye from the middle of the world
+pub fn rayed(eye: DVec2, half: f32) -> Vec<(usize, [f32; 12], u32)> {
+    let mut o = vec![];
+    for s in near(eye, half).iter().take(RAYED) {
+        // seen from the side of the world the camera is on
+        let d = off(eye, s.at);
+        let (x, z) = ((eye.x + d.x as f64) as f32, (eye.y + d.y as f64) as f32);
+        let (a, b) = (s.along, s.back());
+        let tag = |c: [f32; 3]| TAG | c.iter().enumerate().fold(0, |t, (i, v)| t | ((v.sqrt().min(1.0) * 127.0) as u32) << (7 * i));
+        let put = |hx: f32, hz: f32, y0: f32, high: f32, up: f32| [a.x * hx, 0.0, b.x * hz, x, up, high, 0.0, y0, a.y * hx, 0.0, b.y * hz, z];
+        o.push((0, put(s.half.x, s.half.y, s.foot, s.eave - s.foot, s.rise * 0.5), tag(s.paint)));
+        if s.ridge > s.eave + 0.05 {
+            let k = (s.ridge - s.eave) / s.half.y;
+            // (not over its ends: they close the gable, and the wall there would lie in its own shadow)
+            o.push((1, put(s.half.x, s.half.y + OVER, s.eave - k * OVER, s.ridge - s.eave + k * OVER, 0.0), tag(s.cover) | 0x20_0000));
+        }
+    }
+    o
+}
+const OVER: f32 = 0.35; // how far a roof stands out (homes.wgsl has the same)
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // the walls, the roofs and what the card is told, held against the list of what stands; WORLD=worlds/<seed> another world
+    #[test]
+    fn towns_stand() {
+        landmap::choose(std::env::var("WORLD").unwrap_or_else(|_| "assets/world/42".into()));
+        set_world(&Params::default());
+        let t0 = Instant::now();
+        load(&|_| {});
+        let t = get().expect("people live here");
+        println!("{} solids, {} drawn pieces in {} parts, {} in the squares, {:.2} s", t.solids.len(), t.inst.len(), t.parts.len(), t.near.len(), t0.elapsed().as_secs_f32());
+        assert_eq!(t.parts.iter().map(|p| p.3.len()).sum::<usize>(), t.inst.len());
+        let mut cells = vec![[0u32; 4]; 512 * 512];
+        let t0 = Instant::now();
+        let data = pack(&mut cells);
+        println!("{} texels for the card, {} cells, {:.2} s", data.len(), cells.iter().filter(|c| c[2] > 0).count(), t0.elapsed().as_secs_f32());
+        // as `built` in common.wgsl reads it
+        let built = |p: DVec2| -> (f32, f32) {
+            let c = (p / 512.0).floor();
+            let first = cells[((c.y as i32 & 511) * 512 + (c.x as i32 & 511)) as usize][2];
+            let (mut way, mut wall) = (1e3f32, 1e3f32);
+            if first == 0 {
+                return (way, wall);
+            }
+            let q = (p - c * 512.0).as_vec2();
+            let k = (q.y / 32.0) as usize * 16 + (q.x / 32.0) as usize;
+            let l = data[first as usize + k / 4][k % 4];
+            for i in 0..l & 255 {
+                let t = data[((l >> 8) + i) as usize];
+                let two = |v: u32| Vec2::new((v & 65535) as u16 as i16 as f32, (v >> 16) as u16 as i16 as f32) / 32767.0;
+                let (a, b) = (two(t[0]) * 1024.0, two(t[1]));
+                if t[3] == 0 {
+                    let d = b * 1024.0 - a;
+                    let u = ((q - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                    way = way.min((q - a - d * u).length() - t[2] as f32 / 256.0);
+                } else {
+                    let m = q - a;
+                    let e = Vec2::new(m.dot(b).abs(), m.dot(Vec2::new(-b.y, b.x)).abs()) - Vec2::new((t[2] & 65535) as f32, (t[2] >> 16) as f32) / 256.0;
+                    wall = wall.min(e.max(Vec2::ZERO).length() + e.max_element().min(0.0));
+                }
+            }
+            (way, wall)
+        };
+        let (mut k, mut wrong, mut lowest, mut steepest) = (1u32, [0; 6], f32::MAX, 0.0f32);
+        let mut rnd = || { k = worldsim::grid::hash(k.wrapping_add(0x9e37_79b9)); (k >> 8) as f32 / 16777216.0 };
+        for s in t.solids.iter().filter(|s| !s.deck) {
+            lowest = lowest.min(land_abs(s.at.x, s.at.y).0 - land_abs(s.at.x, s.at.y).1);
+            steepest = steepest.max(s.eave - s.foot);
+            for _ in 0..4 {
+                let (u, v) = (rnd() * 2.0 - 1.0, rnd() * 2.0 - 1.0);
+                let (q, side) = (Vec2::new(u, v) * (s.half + 3.0), s.back());
+                let p = s.at + (s.along * q.x + side * q.y).as_dvec2();
+                let e = q.abs() - s.half;
+                let d = e.max(Vec2::ZERO).length() + e.max_element().min(0.0);
+                let (way, wall) = built(p);
+                let local = world::to_local2(p);
+                let y = land_abs(s.at.x, s.at.y).0;
+                let push = out(local, y, 0.3, 1.7, 0.5);
+                // the card, the walls for walking and the list have to say the same
+                wrong[0] += (wall > d + 0.15) as i32;
+                wrong[1] += (d < 0.0 && way < 0.0) as i32;
+                wrong[2] += (d < -0.1 && push == Vec2::ZERO) as i32;
+                wrong[3] += (d < -0.02 && top(local, 1e9).is_none()) as i32;
+                let again = out(local + push, y, 0.28, 1.7, 0.5);
+                if push != Vec2::ZERO && again.length() > 0.05 {
+                    println!("  out of one, {:.2} into another, then {:.2}", again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
+                    wrong[4] += 1;
+                }
+                // looking at it from outside a ray ends at its wall
+                if d > 0.5 {
+                    let to = world::to_local2(s.at) - local;
+                    let l = to.length();
+                    if hit(Vec3::new(local.x, s.eave - 1.0, local.y), Vec3::new(to.x / l, 0.0, to.y / l), l).is_none_or(|h| h > l - 2.0) {
+                        println!("  from {d:.2} m away, half {:?} at {q}, {l:.2} m: {:?}", s.half, hit(Vec3::new(local.x, s.eave - 1.0, local.y), Vec3::new(to.x / l, 0.0, to.y / l), l));
+                        wrong[5] += 1;
+                    }
+                }
+            }
+        }
+        let decks: Vec<&Solid> = t.solids.iter().filter(|s| s.deck).collect();
+        // the planks lie over water and ground from one end to the other
+        let (mut under, mut worst) = (0, 0.0f32);
+        for s in &decks {
+            let deep = (-8..=8).map(|i| { let u = i as f32 / 8.0 * (s.half.x - 0.3); let p = s.at + (s.along * u).as_dvec2(); let l = land_abs(p.x, p.y); l.0.max(l.1) - s.eave - s.lift(u) }).fold(f32::MIN, f32::max);
+            under += (deep > 0.05) as i32;
+            if deep > 0.05 || (s.rise / s.half.x * 0.5).abs() > 0.45 {
+                println!("  bridge at {:.0} {:.0}: {deep:.2} m deep, piece {:.1} m long, climbs {:.2} per metre", s.at.x, s.at.y, s.half.x * 2.0, s.rise / s.half.x * 0.5);
+            }
+            worst = worst.max(deep);
+        }
+        println!("{wrong:?} of {} looks wrong; the lowest house stands {lowest:.2} m over the water, the highest wall is {steepest:.1} m; {} bridges, {under} of them under water or ground, at most {worst:.2} m; steepest {:.2}", (t.solids.len() - decks.len()) * 4, decks.len(), decks.iter().map(|s| (s.rise / s.half.x * 0.5).abs()).fold(0.0, f32::max));
+        assert!(wrong == [0; 6] && lowest > 0.5);
+        let (p, w) = t.places.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        let (a, _) = arrive(p, w).unwrap();
+        println!("the widest place: {:.0} {:.0}, {w:.0} m; one arrives at {:.0} {:.0}, {:.0} m from the middle; {} things for the rays there", p.x, p.y, a.x, a.y, off(p, a).length(), rayed(p, 230.0).len());
+        assert!(clear(world::to_local2(a), 0.5));
+    }
+    // Houses, bridges and their shadows on a device that is the processor itself, never the card; the ground under them has the colours of what the
+    // programs for trees and grass are told (`built`), and a dot where a tree would stand
+    //   OUT=<folder> WORLD=<folder of a world> cargo test --release homes_by_hand -- --nocapture
+    #[test]
+    fn homes_by_hand() {
+        let Ok(out) = std::env::var("OUT") else { return };
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgpu::Backends::DX12;
+        let instance = wgpu::Instance::new(desc);
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions { force_fallback_adapter: true, ..Default::default() })).expect("the one of Windows");
+        assert_eq!(adapter.get_info().device_type, wgpu::DeviceType::Cpu, "this would be a real card");
+        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let gpu = Gpu { instance, adapter, device, queue, name: "the processor".into() };
+        let (d, q) = (&gpu.device, &gpu.queue);
+        landmap::choose(std::env::var("WORLD").unwrap_or_else(|_| "assets/world/42".into()));
+        let mut pr = Params::default();
+        pr.set("bounce", 0.0);
+        set_world(&pr);
+        load(&|_| {});
+        landmap::load(&gpu);
+        let t = get().expect("people live here");
+        let (w, h) = (1280u32, 720u32);
+        let hdr = wgpu::TextureFormat::Rgba16Float;
+        let tex = |format, (w, h, n): (u32, u32, u32), samples, dimension, usage| d.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: n }, mip_level_count: 1, sample_count: samples, dimension, format, usage, view_formats: &[] });
+        let (d2, d3) = (wgpu::TextureDimension::D2, wgpu::TextureDimension::D3);
+        let draw = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let read = wgpu::TextureUsages::TEXTURE_BINDING;
+        let (ms, depth) = (tex(hdr, (w, h, 1), 4, d2, draw), tex(wgpu::TextureFormat::Depth32Float, (w, h, 1), 4, d2, draw));
+        let done = tex(hdr, (w, h, 1), 1, d2, draw | wgpu::TextureUsages::COPY_SRC);
+        let shadow = tex(wgpu::TextureFormat::Depth32Float, (2048, 2048, 3), 1, d2, draw | read);
+        let one = tex(hdr, (1, 1, 1), 1, d2, read | wgpu::TextureUsages::COPY_DST);
+        q.write_texture(one.as_image_copy(), bytemuck::cast_slice(&[0x3c00u16; 4]), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(8), rows_per_image: Some(1) }, wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
+        let box3 = tex(hdr, (1, 1, 1), 1, d3, read);
+        let v = |t: &wgpu::Texture| t.create_view(&Default::default());
+        let (msv, dv, done_v, one_v, box_v) = (v(&ms), v(&depth), v(&done), v(&one), v(&box3));
+        let sh_all = shadow.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+        let sh: Vec<_> = (0..3).map(|k| shadow.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: k, array_layer_count: Some(1), ..Default::default() })).collect();
+        let lin = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+        let cmp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, compare: Some(wgpu::CompareFunction::LessEqual), ..Default::default() });
+        let g = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: std::mem::size_of::<Globals>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let hmap = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+        let tv = wgpu::BindingResource::TextureView;
+        let scene = [
+            wgpu::BindGroupEntry { binding: 11, resource: hmap.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 52, resource: tv(&box_v) },
+            wgpu::BindGroupEntry { binding: 53, resource: tv(&box_v) },
+            wgpu::BindGroupEntry { binding: 54, resource: wgpu::BindingResource::Sampler(&lin) },
+            wgpu::BindGroupEntry { binding: 94, resource: tv(&one_v) },
+            wgpu::BindGroupEntry { binding: 8, resource: tv(&sh_all) },
+            wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::Sampler(&cmp) },
+            wgpu::BindGroupEntry { binding: 192, resource: tv(&box_v) },
+            wgpu::BindGroupEntry { binding: 194, resource: wgpu::BindingResource::Sampler(&lin) },
+        ];
+        let ds = wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::Greater), stencil: Default::default(), bias: Default::default() };
+        let msaa = wgpu::MultisampleState { count: 4, ..Default::default() };
+        let homes = Homes::new(&gpu, &Look3 { g: &g, scene: &scene, fmt: hdr, depth: Some(ds.clone()), ms: msaa }).unwrap();
+        let src = "
+struct GV { @builtin(position) pos: vec4<f32>, @location(0) rel: vec3<f32>, @location(1) n: vec4<f32> }
+@vertex fn vs(@location(0) p: vec4<f32>, @location(1) n: vec4<f32>) -> GV { let r = p.xyz - g.cam_pos.xyz; return GV(to_clip(r), r, n); }
+@fragment fn fs(in: GV) -> @location(0) vec4<f32> {
+    let wp = world_of(in.rel);
+    let n = normalize(in.n.xyz);
+    let bu = built(wp.xz);
+    var c = vec3<f32>(0.07, 0.12, 0.03) * (0.8 + 0.4 * vnoise(wp.xz * 0.3));
+    c = mix(c, vec3<f32>(0.24, 0.19, 0.13), 0.7 * (1.0 - smoothstep(0.1, 1.7, bu.y)));
+    c = mix(c, select(vec3<f32>(0.20, 0.15, 0.10), vec3<f32>(0.30, 0.24, 0.17), bu.z > 0.5), smoothstep(0.2, -0.2, bu.x));
+    if (length(in.rel) < 260.0) {
+        let c0 = vec2<i32>(floor(wp.xz / CELL));
+        for (var i = 0; i < 9; i++) {
+            let k = c0 + vec2<i32>(i % 3 - 1, i / 3 - 1);
+            let key = cell_key(k.x, k.y);
+            let tp = cell_tree_pos(k.x, k.y, key);
+            if (length(tp - wp.xz) < 0.7 && cell_tree(tp, key).ok) { c = vec3<f32>(0.01, 0.0, 0.0); }
+        }
+    }
+    if (in.n.w > 0.5) { c = vec3<f32>(0.02, 0.06, 0.08); }
+    let l = sun_col() * max(dot(n, g.sun.xyz), 0.0) * shadow_k(sun_vis(wp + n * 0.1, in.pos.xy)) + amb(n);
+    let dist = length(in.rel);
+    return vec4<f32>(fogged(c * l, dist, in.rel / dist), 1.0);
+}";
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(shader_text(src, false).into()) });
+        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
+        let ground = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None, layout: None, multiview_mask: None, cache: None, primitive: Default::default(), depth_stencil: Some(ds), multisample: msaa,
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex, attributes: &attrs })] },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(hdr.into())] }),
+        });
+        let bg = landmap::bind(d, &wgpu::BindGroupDescriptor { label: None, layout: &ground.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: g.as_entire_binding() }, scene[5].clone(), scene[6].clone()] });
+        // ---- where to look from
+        let (p, wide) = t.places.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        let (a, yaw) = arrive(p, wide).unwrap();
+        let ground_at = |p: DVec2| { let l = land_abs(p.x, p.y); l.0.max(l.1) };
+        let deck = t.solids.iter().filter(|s| s.deck && s.half.x > 5.0 && s.rise.abs() < 0.2).min_by(|x, y| off(p, x.at).length().total_cmp(&off(p, y.at).length())).unwrap();
+        let by = deck.at + (deck.along * (deck.half.x + 9.0) + deck.back() * 11.0).as_dvec2();
+        let views = [
+            ("street", a, ground_at(a) as f64 + 1.7, Vec3::new(yaw.sin(), -0.03, yaw.cos())),
+            ("town", a - glam::DVec2::new(yaw.sin() as f64, yaw.cos() as f64) * 60.0, ground_at(a) as f64 + 60.0, Vec3::new(yaw.sin(), -0.45, yaw.cos())),
+            ("bridge", by, deck.eave as f64 + 2.6, { let d = off(by, deck.at); Vec3::new(d.x, -2.6, d.y) }),
+            ("door", a, ground_at(a) as f64 + 1.7, {
+                let s = t.at(a).filter(|s| !s.deck).min_by(|x, y| off(a, x.at).length().total_cmp(&off(a, y.at).length())).unwrap();
+                let d = off(a, s.at);
+                Vec3::new(d.x, 1.0, d.y)
+            }),
+        ];
+        let mesh = |mid: DVec2, step: f64, n: i32, down: f32| -> (wgpu::Buffer, wgpu::Buffer, u32) {
+            let mut l: Vec<[f32; 8]> = vec![];
+            for j in -n..=n {
+                for i in -n..=n {
+                    let p = mid + DVec2::new(i as f64, j as f64) * step;
+                    let (g, w) = land_abs(p.x, p.y);
+                    let y = |p: DVec2| ground_at(p);
+                    let (dx, dz) = ((y(p + DVec2::new(1.0, 0.0)) - y(p - DVec2::new(1.0, 0.0))) * 0.5, (y(p + DVec2::new(0.0, 1.0)) - y(p - DVec2::new(0.0, 1.0))) * 0.5);
+                    l.push([p.x as f32, g.max(w) - down, p.y as f32, 1.0, -dx, 1.0, -dz, (w > g) as i32 as f32]);
+                }
+            }
+            let s = (2 * n + 1) as u32;
+            let ix: Vec<u32> = (0..s - 1).flat_map(|j| (0..s - 1).flat_map(move |i| { let k = j * s + i; [k, k + s, k + 1, k + 1, k + s, k + s + 1] })).collect();
+            let b = |c: &[u8], u| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: c, usage: u });
+            (b(bytemuck::cast_slice(&l), wgpu::BufferUsages::VERTEX), b(bytemuck::cast_slice(&ix), wgpu::BufferUsages::INDEX), ix.len() as u32)
+        };
+        let bpr = (w * 8).next_multiple_of(256);
+        let rb = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+        let sun = Vec3::new(0.62, 0.60, 0.50).normalize();
+        for (name, at, y, fwd) in views {
+            let fwd = fwd.normalize();
+            let eye = Vec3::new(at.x as f32, y as f32, at.y as f32);
+            let right = fwd.cross(Vec3::Y).normalize();
+            let aspect = w as f32 / h as f32;
+            let tan = 30f32.to_radians().tan();
+            let vp = Mat4::from_cols((right / (tan * aspect)).extend(0.0), (right.cross(fwd) / tan).extend(0.0), Vec4::new(0.0, 0.0, 0.0, 0.1), fwd.extend(0.0)).transpose();
+            let mut gl: Globals = bytemuck::Zeroable::zeroed();
+            (gl.vp_rel, gl.vpt_rel, gl.prev_rel) = (vp.to_cols_array_2d(), vp.to_cols_array_2d(), vp.to_cols_array_2d());
+            gl.cam_pos = eye.extend(0.0).to_array();
+            gl.cam_right = right.extend(0.577 * aspect).to_array();
+            gl.cam_up = right.cross(fwd).extend(0.577).to_array();
+            gl.cam_fwd = fwd.extend(h as f32).to_array();
+            gl.sun = sun.extend(1e6).to_array();
+            let lt = params::light(&pr, sun, eye.y);
+            gl.sun_rad = lt.sun_rad.extend(landmap::maps().top).to_array();
+            gl.amb_sky = lt.amb_sky.extend(lt.exposure).to_array();
+            gl.amb_gnd = lt.amb_gnd.extend(0.0).to_array();
+            gl.ms = lt.ms.extend(0.0).to_array();
+            (gl.atmo0, gl.atmo1, gl.atmo2, gl.cloud_st) = params::frame_atmo(&pr, sun.y);
+            for i in 0..params::NP {
+                gl.p[i / 4][i % 4] = pr.v[i];
+            }
+            let (rl, ul) = (Vec3::Y.cross(sun).normalize(), sun.cross(Vec3::Y.cross(sun).normalize()));
+            for c in 0..3 {
+                let (rr, zr) = (CASC_R[c], zr_of(CASC_R[c]));
+                let cen = eye + Vec3::new(fwd.x, 0.0, fwd.z) * rr * 0.25;
+                let row = |v: Vec3, k: f32, o: f32| (v * k).extend(o);
+                let (r0, r1, r2) = (row(rl, 1.0 / rr, -rl.dot(cen) / rr), row(ul, 1.0 / rr, -ul.dot(cen) / rr), row(-sun, 0.5 / zr, (cen.dot(sun) + zr) * 0.5 / zr));
+                gl.sm[c] = Mat4::from_cols(r0, r1, r2, Vec4::W).transpose().to_cols_array_2d();
+                gl.sm_bias[c] = CASC_BIAS_M[c] / (2.0 * zr);
+                gl.sm_r[c] = rr;
+            }
+            gl.sm_bias[3] = 1.0;
+            q.write_buffer(&g, 0, bytemuck::bytes_of(&gl));
+            homes.pick(eye.as_dvec3(), vp, 8000.0);
+            let t0 = Instant::now();
+            let near = mesh(at + glam::DVec2::new(fwd.x as f64, fwd.z as f64) * 130.0, 0.75, 260, 0.0);
+            let far = mesh(at, 16.0, 190, 1.2);
+            let mut e = d.create_command_encoder(&Default::default());
+            let pass = |view| Some(wgpu::RenderPassDepthStencilAttachment { view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(if std::ptr::eq(view, &dv) { 0.0 } else { 1.0 }), store: wgpu::StoreOp::Store }), stencil_ops: None });
+            for c in 0..3 {
+                let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[], depth_stencil_attachment: pass(&sh[c]), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+                homes.shade(&mut p, c);
+            }
+            {
+                let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &msv, depth_slice: None, resolve_target: Some(&done_v), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.9, g: 1.3, b: 1.9, a: 1.0 }), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: pass(&dv), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+                homes.draw(&mut p);
+                p.set_pipeline(&ground);
+                p.set_bind_group(0, &bg, &[]);
+                for (v, i, n) in [&near, &far] {
+                    p.set_vertex_buffer(0, v.slice(..));
+                    p.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
+                    p.draw_indexed(0..*n, 0, 0..1);
+                }
+            }
+            e.copy_texture_to_buffer(done.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &rb, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+            q.submit(Some(e.finish()));
+            rb.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+            d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            let m = rb.slice(..).get_mapped_range().unwrap();
+            let half = |b: &[u8]| { let h = u16::from_le_bytes([b[0], b[1]]); let (e, f) = ((h >> 10 & 31) as i32, (h & 1023) as f32); if h >> 15 == 1 { 0.0 } else if e == 0 { f / 16777216.0 } else { (1.0 + f / 1024.0) * 2f32.powi(e - 15) } };
+            let px: Vec<u8> = (0..h as usize).flat_map(|y| (0..w as usize).flat_map(|x| { let o = y * bpr as usize + x * 8; [0, 2, 4, 6].map(|k| if k == 6 { 255 } else { let c = half(&m[o + k..]) * lt.exposure; ((c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14)).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8 }) }).collect::<Vec<_>>()).collect();
+            drop(m);
+            rb.unmap();
+            studio::write_png(&format!("{out}/homes_{name}.png"), &px, w, h);
+            println!("{name}: {:.0} {:.0}, {} houses in view in {} pieces, exposure {:.2}, {:.1} s", at.x, at.y, homes.seen.borrow().iter().map(|r| r.len()).sum::<usize>(), homes.seen.borrow().len(), lt.exposure, t0.elapsed().as_secs_f32());
+        }
+    }
+}

@@ -1,0 +1,25 @@
+# built, made while playing, or made anew by the game
+/target/
+/worldsim/target/
+/out/
+/cache/
+/worlds/
+/saves/
+/backup/
+/settings.txt
+/crash.log
+__pycache__/
+*.pyc
+*.exe
+*.pdb
+*.part
+*.log
+
+# scratch
+/worldsim/t/
+/worldsim/p[0-9].py
+
+# big, or not ours to give away: see README.md, "What is not in here"
+/assets/
+/library/
+/fsr/

@@ -1,0 +1,71 @@
+# DELTAENGINE: what each version brought
+
+The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
+open. Second: something new to play with. Third: repairs.
+
+## 0.8.0 (2026-12-20)
+- **The towns stand in the world**: every house, farm, shop and works of the map is there where the map shows it, with its streets, the paths between the places and bridges over the rivers. They are still
+  plain shapes with a roof, painted doors and windows; nobody can go in and nobody lives there yet. The board over a door has the colour the map gives the business
+- **No house lies on a road, a street or in a river any more**, on the map and in the world: towns are laid out anew along their streets, and paths find their way on the real ground, beside rivers instead of
+  through them, with a bridge where they cross. What is too wide for a bridge is a ferry on the map and nothing to walk on
+- Walls are solid, roofs and bridges can be stood on. Trees, bushes, stones and grass keep off streets and houses, and fewer trees are left in a town
+- **Go there**: on the page of a place, a house or a business on the map (M, controller: Back) a button puts you down on the nearest street
+- A world made before lays out its towns once when it is loaded (about ten seconds). Names and places stay, what happened to single people can be different
+- Settlers no longer fall ill or die on the land before their ship has arrived
+
+## 0.7.0 (2026-12-20)
+- **A pause menu**: Esc or the controller's Menu stops the world. Resume, map, inventory, save, settings, controls, the start screen, quit. The settings of the start screen can be
+  changed here too, with field of view and frame times; a new picture size restarts the game and goes on at the same place. The old menu with all the sliders is behind **Debug** (or F1)
+- **Back on the controller is the map** with its people, from anywhere. Flying is F4 only, and a switch in Debug. Cross right is free again
+- **The ground is cheaper close up** and should look the same: what grass and stones hide is no longer worked out, ordinary ground has a small program of its own, and the sun's rays for it are
+  followed beforehand at a quarter of the pixels. Debug, Timing, "What does the ground cost here?" measures it at the place one stands
+
+## 0.6.0 (2026-12-20)
+- **The map**: M (controller: cross right) opens the whole world from above while you play, with everybody in it. Zoom from all the land down to a single house; click a place, a house, a business or a name
+  and its story opens beside the map, with links to everybody in it. Look for anybody by name (F). Run through the 300 years along the bottom, or press Play and watch
+- **Work**: everybody who can works at a real business: 25 kinds, from farms, mines and bakeries to machine works, hospitals and offices. They are opened by somebody, hire and let go, are handed on in the
+  family, or go broke. Villages make, need and trade 24 wares with their neighbours, and prices follow. The trades change with the years, from fields to shops and offices
+- **Sickness goes from person to person**: twelve kinds, caught at home, at work, at school, in the street, from bad water or from travellers, each in its own way. Every case knows who it came from.
+  On the map an outbreak can be played day by day
+- The creation map stops at the worst outbreaks and shows how they travel. `people.html` (people.bat) has work and sickness too
+- A world made before gets all this by itself, the first time its map is opened (about ten seconds). Its people are new ones
+- The hard knockdown moved from M to U
+
+## 0.5.0 (2026-12-20)
+- **People**: when the land is made, settlers come ashore in up to five places and 300 years pass. They marry, have children, move, found villages, build roads, and die of fevers, hunger, fire or old age, until
+  about 50,000 live there. The map shows it year by year: fields, paths, towns, sickness in red, villages that are left
+- Everybody has a record of their own. `worlds/<seed>/people.html` (or `people.bat`) opens it: search for anybody, read their life, follow their family back to the settlers
+- Nobody of them walks about in the game yet: this is the history, the rest follows step by step (`docs/PEOPLE_PLAN.md`)
+
+## 0.4.0 (2026-12-20)
+- **Surf**: a swell now comes in round, grows as the beach rises, stands up and breaks in water about waist deep, instead of running in as a wall of foam from far out. The waves of the open sea run on into it
+- Where a wave breaks the water is thick with white; what it leaves is a web of bubbles that drifts, gathers and tears with the flow. Light shines green through a crest before it falls
+- Whoever wades pushes the water: it heaps up before the legs, closes behind them, and splashes at a run
+- **Timing**, a new page in the menu (Esc): frame times as a graph, what the processor and the graphics card spend them on, part by part. It can stay in a corner while playing
+- About a third fewer small plants, shrubs and ferns. Trees, grass, reeds and stones are as they were
+- **Branches break**: at a jog or a run she goes straight through fallen branches. They snap where her leg hits them, the two halves fly on and stay there, with splintered ends of bare wood; they can be picked up and are saved. Walking she still steps or hops over them
+- **Falls**: who jumps or runs off a cliff, or lands too hard to stay on their feet, tumbles down as a body, finds a hold after a while and gets up again. Running down a wall of rock makes her lose her footing
+- Jumping downhill: she keeps her speed instead of stopping dead in the air, and both feet land on the slope. Knees turn over far less on steep ground
+- The slide is gone. C only crouches and stands up
+
+## 0.3.0 (2026-12-20)
+- **New world**: type a seed or throw the dice, then watch it being made on a map from above: plates drift and collide, rivers and ice wear the land down, the woods come back
+- Every made world is kept in `worlds/<seed>`; left and right on Play chooses between them. One that was stopped goes on from the last part it finished
+- The loading screen shows how the world came to be instead of an empty screen with a bar
+- The first start after an update is much shorter: the shaders are compiled from the first second on, nothing waits for the ground any more, and the ground's shader is a third as large
+- What has been compiled is kept even if the game is closed while it loads
+- **Saves**: the game saves by itself every three minutes and when you quit, at once with F6 or Save in the menu. The start screen has Continue, New game and Load game
+- The same land no longer appears a second time far behind itself: the world is 262 km wide, and sight now ends at 128 km, where the land goes over into the sky
+- Repaired: a newly made world could not be loaded, and the world chosen on the start screen was not the one that came
+
+## 0.2.0 (2026-12-20)
+- Splash (DELTAWORX, DELTAENGINE), start screen with Play, Settings and Quit, full screen (F11)
+- The picture is made at the real size of the window: before, it was drawn at 1072 x 603, worked out to 1600 x 900 and then stretched again
+- FSR 4.1 by AMD works out the whole picture from the drawn one (needs two files in `fsr/`); F10 switches between it and the built-in way
+- After a start that broke off, the next one asks how to go on and can leave out ray tracing
+- Flocks of birds: wild ones that fit the place and the season, and any number on request (L, Shift+L, menu)
+- New skins for everyone (Rashad Patterson, CC BY 4.0)
+- Hair, straps, clothes and the ground stay steady far away from the start
+
+## 0.1.0 (until 2026-12-20)
+- The made world with rivers, weather, seasons, 29 trees, 24 small plants and 10 birds; people, bags, inventory, fighting stance

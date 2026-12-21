@@ -1,0 +1,476 @@
+// Where in a place everybody lives and works: streets along the paths that lead out of it, side streets from them, and plots on both sides. The
+// inner plots are taken first, so a place grows outwards over the years. What needs land of its own lies outside: farms, mines, boats. Every
+// building has the size it has in the world, and none stands in water, on a street or a path, on a steep slope or in another one.
+use super::roads::{add, mid, to, Road, P};
+use super::trades::*;
+use super::*;
+
+pub const STREET: f32 = 2.6; // half as wide
+pub const PATH: f32 = 1.7;
+const STEP: f32 = 26.0;
+const FRONT: f32 = 3.0; // between the street and the house, at least
+const GAP: f32 = 2.5; // between two houses
+
+// half as long (along the street) and half as deep
+pub fn home_size(h: u32) -> (f32, f32) {
+    let r = (h.wrapping_mul(0x9e37_79b9) >> 8 & 0xffff) as f32 / 65535.0;
+    (4.6 + 1.8 * r, 3.5 + (r * 7.0).fract())
+}
+pub fn firm_size(most: u32) -> (f32, f32) {
+    let n = (most as f32).sqrt();
+    ((4.5 + n * 1.5).min(17.0), (3.8 + n * 0.9).min(11.0))
+}
+// A building on the ground. `way`: along its long side; the street lies at its right hand
+#[derive(Clone, Copy, Default)]
+pub struct Plot {
+    pub at: P,
+    pub way: f32,
+    pub half: (f32, f32),
+}
+impl Plot {
+    fn along(&self) -> P {
+        (self.way.cos(), self.way.sin())
+    }
+    pub fn point(&self, u: f32, v: f32) -> P {
+        let (c, s) = self.along();
+        let (u, v) = (u * self.half.0, v * self.half.1);
+        add(self.at, (c * u - s * v, s * u + c * v))
+    }
+    // do the two come closer than `gap`
+    fn meets(&self, o: &Plot, gap: f32) -> bool {
+        let d = to(self.at, o.at);
+        let (a, b) = (self.along(), o.along());
+        let dot = |p: P, q: P| p.0 * q.0 + p.1 * q.1;
+        let turn = |p: P| (-p.1, p.0);
+        let wide = |h: &Plot, x: P, n: P| h.half.0 * dot(x, n).abs() + h.half.1 * dot(turn(x), n).abs();
+        [a, turn(a), b, turn(b)].into_iter().all(|n| dot(d, n).abs() < wide(self, a, n) + wide(o, b, n) + gap)
+    }
+    // metres from its walls to a straight line from p to q
+    pub fn off(&self, p: P, q: P) -> f32 {
+        let (c, s) = self.along();
+        let mine = |p: P| { let d = to(self.at, p); (d.0 * c + d.1 * s, -d.0 * s + d.1 * c) };
+        let (a, b) = (mine(p), mine(q));
+        let (hx, hy) = self.half;
+        // does it run through
+        let (d, mut t0, mut t1) = ((b.0 - a.0, b.1 - a.1), 0.0f32, 1.0f32);
+        for (a, d, h) in [(a.0, d.0, hx), (a.1, d.1, hy)] {
+            if d.abs() < 1e-5 {
+                if a.abs() > h {
+                    t0 = 2.0;
+                }
+            } else {
+                let (u, v) = ((-h - a) / d, (h - a) / d);
+                (t0, t1) = (t0.max(u.min(v)), t1.min(u.max(v)));
+            }
+        }
+        if t0 <= t1 {
+            return 0.0;
+        }
+        let end = |p: P| (p.0.abs() - hx).max(0.0).hypot((p.1.abs() - hy).max(0.0));
+        let l2 = (d.0 * d.0 + d.1 * d.1).max(1e-6);
+        let corner = |x: f32, y: f32| { let t = (((x - a.0) * d.0 + (y - a.1) * d.1) / l2).clamp(0.0, 1.0); (a.0 + d.0 * t - x).hypot(a.1 + d.1 * t - y) };
+        end(a).min(end(b)).min(corner(hx, hy)).min(corner(-hx, hy)).min(corner(hx, -hy)).min(corner(-hx, -hy))
+    }
+}
+// What stands and runs where, in squares of 32 m. Streets that come closer than 27 m to a square are on its list, and houses whose middle is
+// closer than 45 m: from the middle of the largest building that is as far as anything can matter
+#[derive(Default)]
+pub struct Taken {
+    cells: HashMap<(i32, i32), Vec<u32>>,
+    plots: Vec<Plot>,
+    ways: Vec<(P, P, f32)>, // from, to, half as wide
+}
+const WAY: u32 = 1 << 31;
+impl Taken {
+    fn square(p: P) -> (i32, i32) {
+        let c = |v: f32| (v.rem_euclid(LONG) / 32.0) as i32 & 8191;
+        (c(p.0), c(p.1))
+    }
+    fn file(&mut self, a: P, d: P, reach: f32, id: u32) {
+        let (x, y) = (a.0.rem_euclid(LONG), a.1.rem_euclid(LONG));
+        let c = |v: f32| (v / 32.0).floor() as i32;
+        for j in c(y + d.1.min(0.0) - reach)..=c(y + d.1.max(0.0) + reach) {
+            for i in c(x + d.0.min(0.0) - reach)..=c(x + d.0.max(0.0) + reach) {
+                self.cells.entry((i & 8191, j & 8191)).or_default().push(id);
+            }
+        }
+    }
+    pub fn build(&mut self, p: Plot) {
+        self.file(p.at, (0.0, 0.0), 45.0, self.plots.len() as u32);
+        self.plots.push(p);
+    }
+    pub fn pave(&mut self, a: P, b: P, half: f32) {
+        self.file(a, to(a, b), 27.0, self.ways.len() as u32 | WAY);
+        self.ways.push((a, b, half));
+    }
+    fn near(&self, p: P) -> impl Iterator<Item = u32> + '_ {
+        self.cells.get(&Self::square(p)).into_iter().flatten().copied()
+    }
+    // is there room for this one
+    pub fn room(&self, p: &Plot) -> bool {
+        !self.near(p.at).any(|k| if k & WAY != 0 { let w = &self.ways[(k ^ WAY) as usize]; p.off(w.0, w.1) < w.2 + FRONT - 0.5 } else { p.meets(&self.plots[k as usize], GAP) })
+    }
+    // can a street of this width run here without going through a house
+    fn open(&self, a: P, b: P) -> bool {
+        !self.near(mid(a, b, 0.5)).any(|k| k & WAY == 0 && self.plots[k as usize].off(a, b) < STREET + FRONT)
+    }
+    // how far off the next street or path is
+    fn street(&self, p: P) -> f32 {
+        let q = Plot { at: p, way: 0.0, half: (0.0, 0.0) };
+        self.near(p).filter(|k| k & WAY != 0).map(|k| { let w = &self.ways[(k ^ WAY) as usize]; q.off(w.0, w.1) }).fold(f32::MAX, f32::min)
+    }
+}
+impl Land {
+    // a building can stand there: dry all around, and the slope is not more than its foundation makes up for
+    pub fn bears(&self, p: &Plot) -> bool {
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for (u, v) in [(0.0, 0.0), (1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            let s = self.spot_at(p.point(u, v));
+            if !s.free(2.5) {
+                return false;
+            }
+            (lo, hi) = (lo.min(s.h), hi.max(s.h));
+        }
+        hi - lo < 0.26 * 2.0 * p.half.0.hypot(p.half.1)
+    }
+    fn walkable(&self, a: P, b: P) -> bool {
+        [0.33, 0.67, 1.0].iter().all(|t| { let q = mid(a, b, *t); self.steep_at(q) < 0.32 && self.spot_at(q).free(4.0) })
+    }
+}
+pub struct Plan {
+    pub plots: Vec<Plot>,
+    pub streets: Vec<(P, P, i32)>, // from, to; since which day
+    pub wide: f32,
+}
+// one step of a street for every 26 m of a path, and the corners between the steps
+struct Out {
+    pts: Vec<P>,
+    via: Vec<Vec<P>>,
+}
+struct Street {
+    pts: Vec<P>,
+    via: Vec<Vec<P>>, // of a path: where it bends between one step and the next
+    given: bool,   // one of the ways out of the place: it may cross a bridge
+    of: (usize, usize), // which street it leaves, at which step
+}
+impl Street {
+    // the pieces from one step to the next
+    fn step(&self, i: usize, mut f: impl FnMut(P, P)) {
+        let mut p = self.pts[i - 1];
+        for q in self.via.get(i - 1).into_iter().flatten().chain([&self.pts[i]]) {
+            let d = to(p, *q);
+            if d.0.hypot(d.1) > 0.05 {
+                f(p, *q);
+                p = *q;
+            }
+        }
+    }
+}
+// Streets and plots for everybody who ever had one here. need: for every plot, inner ones first, how large it has to be and since when it was
+// taken; ways: where the paths go, from the middle; taken: what lies here already
+pub fn plan(land: &Land, at: P, h: u32, need: &[((f32, f32), i32)], ways: &[Vec<P>], taken: &Taken) -> Plan {
+    let mut out: Vec<Out> = vec![];
+    for w in ways {
+        let Some(far) = w.iter().find(|p| p.0.hypot(p.1) > 70.0).or(w.last()) else { continue };
+        let a = far.1.atan2(far.0);
+        if w.len() > 1 && out.iter().all(|o| turn(a - o.pts[1].1.atan2(o.pts[1].0)).abs() > 0.60) {
+            let (mut l, mut left, mut p) = (Out { pts: vec![(0.0, 0.0)], via: vec![vec![]] }, STEP, (0.0, 0.0));
+            for q in &w[1..] {
+                loop {
+                    let d = (q.0 - p.0).hypot(q.1 - p.1);
+                    if d < left {
+                        left -= d;
+                        p = *q;
+                        l.via.last_mut().unwrap().push(p);
+                        break;
+                    }
+                    p = (p.0 + (q.0 - p.0) * left / d, p.1 + (q.1 - p.1) * left / d);
+                    l.pts.push(p);
+                    l.via.push(vec![]);
+                    left = STEP;
+                }
+            }
+            if l.pts.len() > 1 {
+                out.push(l);
+            }
+        }
+    }
+    let mut wide = 70.0 + 4.0 * (need.len() as f32).sqrt();
+    loop {
+        if let Some(p) = lay(land, at, h, need, &out, taken, wide, wide > 3600.0) {
+            return p;
+        }
+        wide *= 1.16;
+    }
+}
+fn turn(a: f32) -> f32 {
+    (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+#[allow(clippy::too_many_arguments)]
+fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], taken: &Taken, wide: f32, last: bool) -> Option<Plan> {
+    let here = |p: P| add(mid_, p);
+    let mut own = Taken::default();
+    let mut streets: Vec<Street> = vec![];
+    for w in ways {
+        let pts: Vec<P> = w.pts.iter().take_while(|p| p.0.hypot(p.1) <= wide).map(|p| here(*p)).collect();
+        if pts.len() > 1 {
+            let via = w.via.iter().take(pts.len() - 1).map(|v| v.iter().map(|p| here(*p)).collect()).collect();
+            let s = Street { pts, via, given: true, of: (usize::MAX, 0) };
+            (1..s.pts.len()).for_each(|i| s.step(i, |a, b| own.pave(a, b, STREET)));
+            streets.push(s);
+        }
+    }
+    // without paths enough to lead anywhere they make streets of their own
+    let first = if let Some(s) = streets.first() { let d = to(s.pts[0], s.pts[1]); d.1.atan2(d.0) } else { unit(h) * std::f32::consts::TAU };
+    let mut todo: std::collections::VecDeque<(P, f32, u32, (usize, usize))> = Default::default();
+    for k in 0..2usize.saturating_sub(streets.len()) {
+        todo.push_back((mid_, first + std::f32::consts::PI + (k + streets.len()).saturating_sub(1) as f32 * std::f32::consts::PI + unit(hash(h)) * 0.5 - 0.25, 0, (usize::MAX, 0)));
+    }
+    let side = |todo: &mut std::collections::VecDeque<_>, id: usize, i: usize, p: P, a: f32, level: u32, k: u32| {
+        if level < 3 && (i + 1) % 4 == (id + 1) % 4 && i > 1 {
+            for s in [-1.0f32, 1.0] {
+                if unit(hash(k ^ s.to_bits())) < if level == 0 { 0.95 } else { 0.72 } {
+                    todo.push_back((p, a + s * (std::f32::consts::FRAC_PI_2 + (unit(hash(k ^ 9)) - 0.5) * 0.25), level + 1, (id, i)));
+                }
+            }
+        }
+    };
+    for (id, s) in streets.iter().enumerate() {
+        for i in 2..s.pts.len() {
+            let d = to(s.pts[i - 1], s.pts[i]);
+            if land.spot_at(s.pts[i]).free(5.0) {
+                side(&mut todo, id, i, s.pts[i], d.1.atan2(d.0), 0, hash(h ^ (id as u32) << 12 ^ i as u32));
+            }
+        }
+    }
+    while let Some((from, way, level, of)) = todo.pop_front() {
+        let id = streets.len();
+        let (mut p, mut a) = (from, way);
+        let mut l = vec![p];
+        let longest = if level == 0 { 400 } else { 14 + (hash(h ^ id as u32 * 31) % 9) as usize };
+        while l.len() < longest {
+            let k = hash(h ^ (id as u32) << 12 ^ l.len() as u32);
+            a += (unit(k) - 0.5) * 0.10;
+            let q = add(p, (a.cos() * STEP, a.sin() * STEP));
+            let m = to(mid_, q);
+            // not close along another street or path; near its own beginning it has to be
+            let least = if l.len() < 2 { 14.0 } else { 22.0 };
+            if m.0.hypot(m.1) > wide || own.street(q).min(taken.street(q)) < least || !taken.open(p, q) || !land.walkable(p, q) {
+                break;
+            }
+            p = q;
+            l.push(p);
+            side(&mut todo, id, l.len() - 1, p, a, level, k);
+        }
+        if l.len() < 2 {
+            continue;
+        }
+        l.windows(2).for_each(|w| own.pave(w[0], w[1], STREET));
+        streets.push(Street { pts: l, via: vec![], given: false, of });
+    }
+    // places for a house, every 13 m on both sides, the inner ones first
+    struct Site { street: usize, step: usize, at: P, way: f32, yard: f32, rank: f32, gone: bool }
+    let mut sites: Vec<Site> = vec![];
+    for (id, s) in streets.iter().enumerate() {
+        for i in 1..s.pts.len() {
+            let (a, b) = (s.pts[i - 1], s.pts[i]);
+            if s.given && [0.0, 0.5, 1.0].iter().any(|t| !land.spot_at(mid(a, b, *t)).free(1.0)) {
+                continue;
+            }
+            let d = to(a, b);
+            let w = d.1.atan2(d.0);
+            for k in 0..4u32 {
+                let g = hash(h ^ (id as u32) << 14 ^ (i as u32) << 2 ^ k);
+                let q = mid(a, b, 0.25 + 0.5 * (k / 2) as f32);
+                let m = to(mid_, q);
+                sites.push(Site { street: id, step: i, at: q, way: w + if k % 2 == 0 { 0.0 } else { std::f32::consts::PI } + (unit(hash(g)) - 0.5) * 0.10, yard: unit(g) * 3.0, rank: m.0.hypot(m.1) + unit(hash(g ^ 5)) * 40.0, gone: false });
+            }
+        }
+    }
+    sites.sort_by(|a, b| a.rank.total_cmp(&b.rank));
+    if sites.len() < need.len() && !last {
+        return None;
+    }
+    let mut plots = Vec::with_capacity(need.len());
+    let mut day: Vec<Vec<i32>> = streets.iter().map(|s| vec![ALIVE; s.pts.len()]).collect();
+    let mut first = 0;
+    for (half, since) in need {
+        while first < sites.len() && sites[first].gone {
+            first += 1;
+        }
+        let mut got = None;
+        for k in first..sites.len() {
+            if sites[k].gone {
+                continue;
+            }
+            let s = &sites[k];
+            let off = STREET + FRONT + s.yard + half.1;
+            let p = Plot { at: add(s.at, (-s.way.sin() * off, s.way.cos() * off)), way: s.way, half: *half };
+            if own.room(&p) && taken.room(&p) && land.bears(&p) {
+                got = Some((k, p));
+                break;
+            }
+            // where not even a small house fits nobody has to look again
+            sites[k].gone = half.0 < 6.6;
+        }
+        match got {
+            Some((k, p)) => {
+                let s = &mut sites[k];
+                s.gone = true;
+                let d = &mut day[s.street][s.step];
+                *d = (*d).min(*since);
+                own.build(p);
+                plots.push(p);
+            }
+            None if !last => return None,
+            // wherever there is room
+            None => {
+                let p = (0..60_000u32).map(|k| { let (r, a) = ((k as f32).sqrt() * 14.0 + 30.0, k as f32 * 2.399_963); Plot { at: here((a.cos() * r, a.sin() * r)), way: a + 1.6, half: *half } }).find(|p| own.room(p) && taken.room(p) && land.bears(p))?;
+                own.build(p);
+                plots.push(p);
+            }
+        }
+    }
+    // a piece of a street is there from the day on which the first plot at it or behind it was taken
+    for s in (0..streets.len()).rev() {
+        for i in (0..day[s].len() - 1).rev() {
+            day[s][i] = day[s][i].min(day[s][i + 1]);
+        }
+        let (of, at) = streets[s].of;
+        if of < s {
+            day[of][at] = day[of][at].min(day[s][0]);
+        }
+    }
+    // (what came in from a side street counts for the steps before it as well)
+    for d in &mut day {
+        for i in (0..d.len() - 1).rev() {
+            d[i] = d[i].min(d[i + 1]);
+        }
+    }
+    let mut done = vec![];
+    for (s, d) in streets.iter().zip(&day) {
+        (1..s.pts.len()).filter(|i| d[*i] != ALIVE).for_each(|i| s.step(i, |a, b| done.push((a, b, d[i]))));
+    }
+    // over water it is the bridge of the path
+    done.retain(|s: &(P, P, i32)| !(0..=4).any(|i| land.spot_at(mid(s.0, s.1, i as f32 * 0.25)).wet()));
+    let streets = done;
+    Some(Plan { plots, streets, wide })
+}
+// Places outside for farms, mines, landings: as good as there are for what they do, and free
+pub fn outside(land: &Land, at: P, kind: usize, id: u32, half: (f32, f32), wide: f32, taken: &Taken) -> Plot {
+    let site = TRADES[kind].site;
+    let mut found: Vec<(f32, Plot)> = vec![];
+    for k in 0..90u32 {
+        let h = hash(id.wrapping_mul(977) ^ k);
+        let a = unit(h) * std::f32::consts::TAU;
+        let r = wide * 0.9 + 50.0 + unit(hash(h)).powf(1.3) * match site { Site::Edge => 260.0, Site::Fields => 2300.0, Site::Ore | Site::Coal => 4200.0, _ => 3000.0 };
+        let q = add(at, (a.cos() * r, a.sin() * r));
+        let c = cell(q, N);
+        let (x, y) = ((q.0 / 64.0 - 0.5).round() as i32, (q.1 / 64.0 - 0.5).round() as i32);
+        if land.wet.at(x, y) >= 1.0 || land.high.at(x, y) < 0.8 {
+            continue;
+        }
+        let steep = land.steep_at(q);
+        let s = match site {
+            Site::Fields => land.crop.v[c] * 2.0 - steep * 4.0,
+            Site::Shore => (-3..4).flat_map(|j| (-3..4).map(move |i| (i, j))).filter(|o| land.wet.at(x + o.0, y + o.1) > 0.04).map(|o| 2.0 - (o.0 as f32).hypot(o.1 as f32) * 0.3).fold(0.0, f32::max) - steep,
+            Site::Woods => land.tint[c][3] * 1.5 - steep,
+            Site::Hills => step(0.04, 0.3, steep) * 1.4,
+            Site::Ore => (land.dug[c] & 12 != 0) as u32 as f32 * 2.0 + steep,
+            Site::Coal => (land.dug[c] & 1 != 0) as u32 as f32 * 2.0,
+            _ => -steep * 3.0,
+        } - r / 5200.0 + unit(hash(h ^ 3)) * 0.3;
+        found.push((s, Plot { at: q, way: unit(hash(h ^ 11)) * std::f32::consts::TAU, half }));
+    }
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let fits = |p: &Plot| taken.room(p) && land.bears(p);
+    // or a little to one side of a good one
+    for (_, p) in &found {
+        for j in 0..7 {
+            let a = j as f32 * 2.399_963;
+            let r = (j as f32).sqrt() * 17.0;
+            let q = Plot { at: add(p.at, (a.cos() * r, a.sin() * r)), way: p.way + j as f32 * 0.5, half };
+            if fits(&q) {
+                return q;
+            }
+        }
+    }
+    (0..60_000u32).map(|k| { let (r, a) = (wide + (k as f32).sqrt() * 15.0, k as f32 * 2.399_963); Plot { at: add(at, (a.cos() * r, a.sin() * r)), way: a, half } }).find(fits).unwrap_or(Plot { at, way: 0.0, half })
+}
+// What is wrong with where things stand: buildings in water, on a street or a path, in one another
+pub fn faults(land: &Land, all: &[Plot], streets: &[(P, P, i32)], roads: &[Road]) -> Vec<String> {
+    let mut t = Taken::default();
+    streets.iter().for_each(|s| t.pave(s.0, s.1, STREET));
+    roads.iter().for_each(|r| t.pave(r.a, r.b, PATH));
+    let wet = all.par_iter().filter(|p| (-2..3).any(|j| (-2..3).any(|i| land.spot_at(p.point(i as f32 * 0.5, j as f32 * 0.5)).wet()))).count();
+    let on = all.par_iter().filter(|p| t.near(p.at).any(|k| { let w = &t.ways[(k ^ WAY) as usize]; p.off(w.0, w.1) < w.2 + 1.0 })).count();
+    let mut b = Taken::default();
+    let mut into = 0;
+    for p in all {
+        into += b.near(p.at).any(|k| p.meets(&b.plots[k as usize], 0.5)) as usize;
+        b.build(*p);
+    }
+    let in_water = streets.par_iter().filter(|s| (0..=4).any(|i| land.spot_at(mid(s.0, s.1, i as f32 * 0.25)).wet())).count() + roads.par_iter().filter(|r| r.kind & (roads::BRIDGE | roads::FERRY) == 0 && (1..8).any(|i| land.spot_at(mid(r.a, r.b, i as f32 * 0.125)).wet())).count();
+    [("buildings in water", wet), ("buildings on a street or a path", on), ("buildings in one another", into), ("streets in water", in_water)].iter().filter(|x| x.1 > 0).map(|x| format!("{}: {}", x.0, x.1)).collect()
+}
+// Everything that was ever built, and where: the paths first, then one place after the other, the large ones before the small ones next to them, and
+// at last what stands outside
+pub struct Laid {
+    pub roads: Vec<Road>,
+    pub plans: Vec<Plan>,
+    pub homes: Vec<Plot>,
+    pub firms: Vec<Plot>,
+}
+impl Laid {
+    pub(super) fn of(s: &mut Sim) -> Laid {
+        let land = s.land;
+        // the middle of a place is a dry spot, to the metre
+        let dry: Vec<P> = s.places.par_iter().map(|p| { let q = land.dry_near(p.at, 14.0, 215.0).or_else(|| land.dry_near(p.at, 5.0, 215.0)).unwrap_or(p.at); (q.0.round(), q.1.round()) }).collect();
+        s.places.iter_mut().zip(dry).for_each(|(p, q)| p.at = q);
+        let (roads, ways) = roads::lay(land, &s.places, &s.links);
+        let mut taken = Taken::default();
+        roads.iter().for_each(|r| taken.pave(r.a, r.b, PATH));
+        // every plot is as large as the largest that ever stood on it
+        let mut need: Vec<Vec<((f32, f32), i32)>> = s.places.iter().map(|p| vec![((4.6, 3.5), ALIVE); p.plots as usize]).collect();
+        let mut took = |place: u32, plot: u32, half: (f32, f32), day: i32| if plot != NONE {
+            let n = &mut need[place as usize][plot as usize];
+            *n = ((n.0.0.max(half.0), n.0.1.max(half.1)), n.1.min(day));
+        };
+        s.homes.iter().enumerate().for_each(|(i, h)| took(h.place, h.plot, home_size(i as u32), h.from));
+        s.firms.iter().for_each(|f| took(f.place, f.plot, firm_size(f.peak), f.from));
+        let mut order: Vec<usize> = (0..s.places.len()).collect();
+        order.sort_by_key(|p| (std::cmp::Reverse(need[*p].len()), *p));
+        let mut turn = vec![0usize; s.places.len()];
+        for (k, p) in order.iter().enumerate() {
+            turn[*p] = order[..k].iter().filter(|q| far(s.places[**q].at, s.places[*p].at) < 2600.0).map(|q| turn[*q] + 1).max().unwrap_or(0);
+        }
+        let mut plans: Vec<Option<Plan>> = s.places.iter().map(|_| None).collect();
+        for t in 0..=turn.iter().copied().max().unwrap_or(0) {
+            let now: Vec<usize> = (0..plans.len()).filter(|p| turn[*p] == t).collect();
+            let done: Vec<Plan> = now.par_iter().map(|p| plan(land, s.places[*p].at, hash(land.seed ^ (*p as u32).wrapping_mul(0x51ed)), &need[*p], &ways[*p], &taken)).collect();
+            for (p, d) in now.into_iter().zip(done) {
+                d.streets.iter().for_each(|s| taken.pave(s.0, s.1, STREET));
+                d.plots.iter().for_each(|q| taken.build(*q));
+                plans[p] = Some(d);
+            }
+        }
+        let plans: Vec<Plan> = plans.into_iter().flatten().collect();
+        let on = |place: u32, plot: u32, half: (f32, f32)| Plot { half, ..plans[place as usize].plots[plot as usize] };
+        let homes = s.homes.iter().enumerate().map(|(i, h)| if h.plot == NONE { Plot { at: s.places[h.place as usize].at, ..Default::default() } } else { on(h.place, h.plot, home_size(i as u32)) }).collect();
+        let mut firms = vec![];
+        for (i, f) in s.firms.iter().enumerate() {
+            let half = firm_size(f.peak);
+            firms.push(if f.plot != NONE { on(f.place, f.plot, half) } else {
+                let p = outside(land, s.places[f.place as usize].at, f.kind as usize, i as u32, half, plans[f.place as usize].wide, &taken);
+                taken.build(p);
+                p
+            });
+        }
+        Laid { roads, plans, homes, firms }
+    }
+    // what stands today, for the checks
+    pub(super) fn today(&self, s: &Sim) -> Vec<Plot> {
+        let h = s.homes.iter().zip(&self.homes).filter(|h| h.0.to == ALIVE && h.0.plot != NONE).map(|h| *h.1);
+        h.chain(s.firms.iter().zip(&self.firms).filter(|f| f.0.to == ALIVE).map(|f| *f.1)).collect()
+    }
+}
