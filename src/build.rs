@@ -20,6 +20,23 @@ pub struct Facts {
     pub wealth: f32, // 0 poor .. 1 rich
     pub year: i32,   // of the world, in which it was built: 1..=300
     pub land: Land,
+    pub home: Household,
+}
+// who lives there (a business: nobody, and its own trade)
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Household {
+    pub heads: u8,    // how many
+    pub babies: u8,   // of them under 3
+    pub children: u8, // 3 to 14
+    pub old: u8,      // 65 and over
+    pub work: u8,     // the trade of the best paid of them; NO_WORK: nobody works
+}
+pub const NO_WORK: u8 = 255;
+// of the ages of those who live there, and the jobs as `wealth` takes them
+fn household(ages: &[i32], jobs: &[(usize, bool)]) -> Household {
+    let count = |a: std::ops::Range<i32>| ages.iter().filter(|y| a.contains(y)).count().min(255) as u8;
+    let best = jobs.iter().max_by(|a, b| (pay(a.0) + if a.1 { 0.2 } else { 0.0 }).total_cmp(&(pay(b.0) + if b.1 { 0.2 } else { 0.0 })));
+    Household { heads: ages.len().min(255) as u8, babies: count(0..3), children: count(3..15), old: count(65..200), work: best.map_or(NO_WORK, |j| j.0 as u8) }
 }
 // the climate and the ground where it stands
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -28,6 +45,7 @@ pub struct Land {
     pub rain: f32, // millimetres a year
     pub wood: f32, // how much of the land round it carries trees, 0..1
     pub rock: u8,  // the stone at hand: GRANITE .. GRAVEL
+    pub habit: u8, // the way of building of that stretch of country (squares of 16 km)
 }
 pub const GRANITE: u8 = 0;
 pub const GNEISS: u8 = 1;
@@ -47,6 +65,10 @@ impl Facts {
             | ((l.rain / 50.0).round().clamp(0.0, 63.0) as u32) << 26
     }
 }
+fn habit(at: (f32, f32)) -> u8 {
+    let c = |v: f32| (v as f64 / 16384.0).floor() as i32 as u32;
+    (worldsim::grid::hash(c(at.0).wrapping_mul(73856093) ^ c(at.1).wrapping_mul(19349663)) >> 24) as u8
+}
 // the land at a place counted from the middle of the world, `high` metres over the sea
 pub fn land_at(at: (f32, f32), high: f32) -> Land {
     let maps = landmap::maps();
@@ -56,7 +78,7 @@ pub fn land_at(at: (f32, f32), high: f32) -> Land {
     let [air, rock, ..] = maps.m[2 * m * m + k];
     let air = air.to_le_bytes().map(|b| b as f32 / 255.0);
     let trees: u32 = maps.m[k].iter().flat_map(|w| w.to_le_bytes()).map(|b| (b & 15) as u32 + (b >> 4) as u32).sum();
-    Land { warm: air[0] * 80.0 - 40.0 - 0.0065 * high.max(0.0), rain: air[2] * air[2] * 5000.0, wood: (trees as f32 / 15.0).min(1.0), rock: (rock & 255) as u8 }
+    Land { warm: air[0] * 80.0 - 40.0 - 0.0065 * high.max(0.0), rain: air[2] * air[2] * 5000.0, wood: (trees as f32 / 15.0).min(1.0), rock: (rock & 255) as u8, habit: habit(at) }
 }
 // what a household earns by one of its trades
 fn pay(trade: usize) -> f32 {
@@ -88,12 +110,13 @@ pub fn of_home(b: &Book, h: u32, ground: f32) -> Facts {
     let s = b.house(h);
     let who = b.lives(h);
     let jobs: Vec<(usize, bool)> = who.iter().filter_map(|p| b.work(*p, TODAY)).map(|(f, boss)| (b.trade(f), boss)).collect();
-    Facts { wealth: wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground) }
+    let home = household(&who.iter().map(|p| b.age(*p, TODAY)).collect::<Vec<_>>(), &jobs);
+    Facts { wealth: wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home }
 }
 // of the business f: what its trade brings, and how many it employed
 pub fn of_firm(b: &Book, f: u32, ground: f32) -> Facts {
     let s = b.shop(f);
-    Facts { wealth: firm_wealth(b.trade(f), b.most(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground) }
+    Facts { wealth: firm_wealth(b.trade(f), b.most(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home: Household { work: b.trade(f) as u8, ..Default::default() } }
 }
 fn firm_wealth(trade: usize, most: u32) -> f32 {
     (pay(trade) + (most as f32 / 60.0).min(1.0) * 0.2).min(1.0)
@@ -102,7 +125,20 @@ fn firm_wealth(trade: usize, most: u32) -> f32 {
 pub fn made_facts(seed: u32, trade: Option<usize>, most: u32, at: (f32, f32), ground: f32) -> Facts {
     let die = |n: u32| (worldsim::grid::hash(seed ^ n.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / 16777216.0;
     let wealth = trade.map_or_else(|| 0.1 + 0.85 * die(21), |t| firm_wealth(t, most));
-    Facts { wealth, year: 1 + (die(22) * 299.0) as i32, land: land_at(at, ground) }
+    // a young family, a full house, a couple, an old couple, somebody old alone
+    let ages: &[i32] = match (die(23) * 5.0) as u32 {
+        0 => &[29, 27, 5, 1],
+        1 => &[44, 41, 16, 12, 9, 70],
+        2 => &[36, 33],
+        3 => &[72, 69],
+        _ => &[78],
+    };
+    let home = match trade {
+        Some(t) => Household { work: t as u8, ..Default::default() },
+        None if ages[0] >= 65 => household(ages, &[]),
+        None => household(ages, &[((die(24) * 24.0) as usize, die(25) < 0.2)]),
+    };
+    Facts { wealth, year: 1 + (die(22) * 299.0) as i32, land: land_at(at, ground), home }
 }
 
 // ---- openings. The walls: 0 the front, 1 the back, 2 the end at +x, 3 the end at -x
@@ -245,8 +281,15 @@ mod tests {
         assert!((0.0..=1.0).contains(&wealth(&[(DOCTOR, true); 9], 1, 400.0)));
     }
     #[test]
+    fn a_household_is_counted() {
+        use worldsim::people::trades::{DOCTOR, MINE};
+        let h = household(&[40, 38, 14, 2, 65], &[(MINE, false), (DOCTOR, false)]);
+        assert_eq!(h, Household { heads: 5, babies: 1, children: 1, old: 1, work: DOCTOR as u8 });
+        assert_eq!(household(&[80], &[]).work, NO_WORK);
+    }
+    #[test]
     fn the_card_reads_the_facts_as_they_are_packed() {
-        let f = Facts { wealth: 1.0, year: 300, land: Land { warm: 11.0, rain: 800.0, wood: 0.5, rock: GRAVEL } };
+        let f = Facts { wealth: 1.0, year: 300, land: Land { warm: 11.0, rain: 800.0, wood: 0.5, rock: GRAVEL, habit: 0 }, home: Default::default() };
         let v = f.packed();
         assert_eq!((v & 255, v >> 8 & 511, v >> 17 & 7, (v >> 20 & 63) as f32 - 20.0, (v >> 26) * 50), (255, 300, 6, 11.0, 800));
         let text = include_str!("build.wgsl");
