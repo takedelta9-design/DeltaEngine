@@ -1789,6 +1789,9 @@ mod tests {
     // what the hands hold may change while they are on their way to something: nothing gets lost by it
     #[test]
     fn hands_change_on_the_way() {
+        if !std::path::Path::new("assets/humans").is_dir() {
+            return println!("SKIPPED: no assets/humans/");
+        }
         for case in ["swap on the way to it", "swap and at once reach", "swap on the way to put it down"] {
             let mut t = Try::new();
             clear(&mut t);
