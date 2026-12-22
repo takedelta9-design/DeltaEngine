@@ -430,7 +430,7 @@ fn fs_cloth(v: CV, @builtin(front_facing) front: bool) -> Out {
         }
     }
     var o: Out;
-    o.shine = vec4<f32>(sh + e * alb, 1.0);
+    o.shine = vec4<f32>(sh + e * alb + far_rim(v.p, nb, w), 1.0);
     o.glow = vec4<f32>(0.0);       // a: nothing spreads under cloth
     o.alb = vec4<f32>(0.0, 0.0, 0.0, dist);
     return o;

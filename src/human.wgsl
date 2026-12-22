@@ -185,6 +185,7 @@ fn air_at(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return air(n); }
 fn soft(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return (FILL_C * rim(n, FILL) + RIM_C * (rim(n, RIM_A) + rim(n, RIM_B))) * 0.3183099 + air(n); }
 fn wet_soft(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return (FILL_C * rim(n, FILL)) * 0.3183099 + air(n) * 0.8; }
 fn edge(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return RIM_C * (rim(n, RIM_A) + rim(n, RIM_B)); }
+fn far_rim(p: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> { return vec3<f32>(0.0); }
 fn behind(p: vec3<f32>, n: vec3<f32>, w: vec3<f32>, a: f32) -> vec3<f32> { return (ggx(n, w, normalize(RIM_A), a, 0.028) + ggx(n, w, normalize(RIM_B), a, 0.028)) * RIM_C; }
 fn mirror(p: vec3<f32>, d: vec3<f32>, rough: f32) -> vec3<f32> { return studio(d, rough); }
 fn mirror_dim(l: f32) -> f32 { return 0.35 + 0.65 * l; }

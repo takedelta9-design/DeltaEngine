@@ -289,7 +289,7 @@ impl Rooms {
                 paint,
                 cover,
                 more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), f32::from_bits(n.facts.packed())],
-                open: t.open(*k),
+                open: { let o = t.open(*k); [o[0], o[1], crate::build::smoky(n.trade) as u32, 0] },
             };
             let gap = inside::gap(s, focus);
             if !sees(at + Vec3::Y * (s.eave - floor) * 0.5, s.half.length() + 7.0) {

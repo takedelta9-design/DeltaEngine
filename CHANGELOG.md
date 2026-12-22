@@ -14,6 +14,16 @@ Not yet tried on a graphics card.
 - **Light**: windows glow after dark, light falls from windows and doors, rooms are lit by their own windows by day. Morning, noon, evening and night have colours of their own, and nights are dark
 - **Small life**: smoke from the chimneys, falling leaves, butterflies, midges, fireflies, breath in the cold, dust in the window light, footprints in mud and snow, pigeons that fly up, and ferns that stay bent behind you
 - With rays on, fences, sheds, trees and towers in towns throw shadows
+- Changing the volume in the pause menu lets you hear it for a moment
+- **The land**: fields with walls, hedges, fences and orchards round towns and farms; chapels, ruins and great trees to walk to. New worlds keep a square open in the middle of towns and lay their homes out in more than one way
+- More of the buildings: bay windows, outside stairs, windows that differ by age, wealth and trade, five kinds of doors, workshops that can be told apart, a tall tower in the square of larger places
+- Sloped roof ends, porch posts, sheds and stacks against houses are solid where you see them
+- **Townspeople** walk by age, mood, work and weather, stand in small circles to talk and work with what is in front of them. Their clothes follow their trade, means and the season, with shoes, hats, aprons, belts and scarves. Skirts and coats keep their shape at a distance, and clothes no longer change shade a little way off
+- Windows are lit when somebody at home is up, street lanterns light the ground, mornings have long shadows and a low haze
+- Smoke differs from chimney to chimney, by what burns, and goes with an opened roof; yards and street edges show wear; the trees by the houses are the forest's own
+- With rays on, things stand on the ground and floor, and porches, dormers, sheds and stacks cast shadows
+- **Feel**: the camera keeps up, looks a little ahead and no longer jerks; hands, clothes, jumps and climbing can be heard, and mud sounds like mud. Stairs indoors no longer throw you sideways, and a leap into a steep hill no longer sinks your feet into it
+- Every animal keeps its own speed; the hours pass while the townsfolk are switched off; the low volume steps can be heard
 
 ## 0.12.0 (2026-12-22)
 About 170 repairs, found by going through the whole game.
@@ -56,6 +66,9 @@ About 170 repairs, found by going through the whole game.
   - the sky that stones and sticks hide is worked out again when something has changed, no longer in every picture
   - people who walk no longer have all trees, stones and plants around them drawn anew for their shadow, and houses throw none at night
 - Debug, Timing: **Write to a file** adds the numbers of the page to `out/timing.txt`, with the place and the hour. The parts are named more finely
+- **Hunger, and food that can be eaten**: a full stomach lasts a day of the game, which is an hour of playing; running uses twice as much. "Eat" stands in the list of places of every food in the inventory (right
+  click, or A on the controller), takes a few seconds and a free hand, and uses the whole thing up. Hungry, you run slower; starving, you cannot run and things weigh on you sooner; after two days of starving you
+  die. The inventory shows how full you are, and a sign on the screen says when you are hungry. It is saved; games from before begin three quarters full
 
 ## 0.10.0 (2026-12-21)
 - **It can be heard**: wind that comes in gusts, leaves where trees stand, rain (dull under a roof), surf, rivers, crickets on warm nights; steps that sound like grass, leaves, earth, stone, sand, snow, wood or

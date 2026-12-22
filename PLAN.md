@@ -1,6 +1,6 @@
 # The plan: from a forest renderer to a game engine
 
-Written 2026-12-18, brought up to date 2026-12-21 with 0.10.1. `ROADMAP.md` keeps the detailed list for the look of the world (still as of
+Written 2026-12-18, brought up to date 2026-12-22 with 0.12.0 (the frame times are older, each with its date). `ROADMAP.md` keeps the detailed list for the look of the world (still as of
 2026-12-18); this file is the order of work for everything. `CHANGELOG.md` says what each version brought, `ENGINE.md` how it works today,
 `docs/LIVING_WORLD.md` what lives in the world and what is still missing from it.
 
@@ -8,29 +8,30 @@ Written 2026-12-18, brought up to date 2026-12-21 with 0.10.1. `ROADMAP.md` keep
 Three days ago this was a world renderer. Now it is the start of a **zombie survival game**: a world made by a simulation, 50,000 people
 with 300 years of history who live in towns you can walk into, 34 kinds of animals that lived through the same years, a body with recorded
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
-no hunger or thirst, nothing to build.
+no thirst, nothing to build.
 
-| part | today (0.10.0) | missing |
+| part | today (0.12.0) | missing |
 |---|---|---|
-| Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night) | steady 60; ground level not measured since 0.7.0 |
+| Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night; 2026-12-21, before 0.10.0) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |
 | World | plates, rivers, ice, weather, seasons, surf, 29 trees, 24 small plants, 10 birds and flocks; 262 km wide | caves, overhangs, waterfalls; plants that change through the years |
 | Player | a body with recorded movements: walk, run, jump, hop, crouch, climb, fall as a body and get up, pick up, put down, stow, hand over, fighting stance; camera from above like Project Zomboid, over the shoulder as a switch in Debug | the character creator in the game; a second player |
 | Physics | Rapier: trunks, rocks, walls, roofs, bridges; branches that break; ragdolls on hard falls | |
 | People | 50,000 with jobs, families, friends, feuds and sicknesses over 300 years; the townspeople near you keep their day and talk | children are only talked about, not shown |
 | Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions; what a player can take from them |
-| Houses and things | every house and business has rooms, stairs, doors, furniture and 95 kinds of things that suit the room; what you take is saved | far houses are painted boxes, not impostors; eating, shooting and wearing what you find |
+| Houses and things | every house and business has rooms, stairs, doors, furniture and 95 kinds of things that suit the room; what you take is saved | far houses are painted boxes, not impostors; shooting and wearing what you find |
 | Sound | wind, leaves, rain, surf, rivers, crickets, steps on eight grounds, doors, falls, 10 birds, 16 animals; worked out, not recorded; off to loud in the settings | not judged by ear in the game yet; voices for people, fights, bags and clothes, echo in rooms, forest that muffles, music |
 | Game state | autosave every three minutes, F6, Continue and Load on the start screen | |
 | Change to the world | branches break, things move | felling, digging, building |
 | Interface, input | splash, start screen, pause menu, settings, map of the people (M, controller Back), inventory (Tab), talk panel, Timing page; keyboard, mouse, controller | |
 | Tools | the dry run, `prof`, the Timing page, a film director in a separate copy | live reload, an editor in the game |
-| Code | 99 files in `src`, 65,000 lines; `main.rs` still has 7,086 | `main.rs` split by job |
+| Code | 211 files of `.rs` and `.wgsl` in `src`, 99,700 lines; `main.rs` still has 7,444 | `main.rs` split by job |
 | Shipping | private repository on GitHub; the 4.5 GB of assets go to partners as zips | an installer; other graphics cards; licence texts (AMD, the recorded movements) |
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-1. **0.12.0 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
+1. **What came since 0.10.0 tried in the game** (up to 0.12.0 and the changes not numbered yet, `CHANGELOG.md`). To judge: how it sounds, and the frame time now that the sun no longer
+   throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
    Decided 2026-12-21: the game starts on the first day with the towns still normal; the dead are slow, a few are fast at first; bites only; animals cannot
    catch it. The simulation of it is there (`worldsim/src/people/risen.rs`); bodies, senses and biting in the game are not
@@ -136,7 +137,8 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 - [x] Interface: start screen, pause menu, map, inventory, talk, settings
 - [x] The outbreak in the simulation: how it spreads from town to town, how they fall or hold (`risen.rs`, not in the game yet)
 - [ ] The outbreak in the game: zombies that walk, see, hear, grab and bite
-- [ ] Needs: hunger, thirst, sleep, wounds; eating, shooting and wearing what you find
+- [x] Hunger, and eating what you find (`hunger.rs`)
+- [ ] Needs: thirst, sleep, wounds; shooting and wearing what you find
 - [ ] Touching the world: felling, gathering, digging or building, kept in the save (branches that break are there)
 - [ ] The main loop of play, tested with people early and often
 
