@@ -12,6 +12,12 @@ Without a plumber a pipe still bursts. It is the world that has the problem, and
 The rest is done by the rules everybody shares (`worldsim/src/people/lives.rs`). They find a real person nearby who knows how and has time, they take the money, they make people better at what
 they do, and they keep what was strong enough as a memory that changes how somebody leads, works, marries and chooses.
 
+**One trouble belongs to one card.** Before anything else, look in the roster for who else could have the same trouble.
+- The one who does it in the old days has it until the year the other begins (`year` in the roster), then the other: fevers are the healer's until 90 and the doctor's from 90 on, set with
+  `years` or `more`. So your works begin with your own `year`, unless nobody in the roster had them before.
+- What follows from yours and is another's work, you ask for with `need`, and leave to them what comes of it. **Whoever is hurt and sent to the doctor or the bonesetter gets no `hurt` from you**:
+  the days in bed and what stays come from there, or they count twice. `hurt` is for what needs nobody. `kill` in your card is for who dies on the spot.
+
 **Never a story, only causes.** "Whoever falls from a roof fears heights" is a cause. "The roofer's wife leaves him after the fall" is a story, and has no place in a card. Stories come from
 the cards meeting each other.
 
@@ -38,7 +44,7 @@ the cards meeting each other.
 |---|---|
 | `id` | what it is called, from the side of whoever has it: "burst pipe". Those in the roster have to be there, others may be added |
 | `to` | whom it happens to: `person`, `home`, `firm` (a business of any kind) or `place` (the whole town or village) |
-| `rate` | how often in a year, for each of them |
+| `rate` | how often in a year, for each of them. 0: only when a `need` asks for it |
 | `years` | `[from, until]`, 1 to 999; left out: always |
 | `season` | `winter`, `spring`, `summer`, `autumn`; left out: any time |
 | `more` | what makes it likelier or less likely, see below |
@@ -46,18 +52,24 @@ the cards meeting each other.
 | `wait` | so many days until it is too late |
 | `costs` | what it takes besides the work, in days' pay |
 | `dues` | `true`: the place pays, nobody is too poor for it |
+| `urgent` | `true`: whoever can comes at once and leaves everything else, even orders they have. For life and death only |
+| `near` | who else can do this one, half as well (left out: as the card says) |
+| `at` | `["Mine"]`: only where there is such a business, and for `firm` only in those; the kinds are below |
 | `risk` | how often somebody of middling skill does it badly, 0 to 0.6. Skill, grief and weariness change it by themselves |
 | `alone` | how likely people manage by themselves when nobody comes, 0 to 0.9 |
 | `of` | what it has to do with; whoever fears that does not send for help |
 | `says` | what it is in memory: "a pipe burst at home" |
 | `done`, `bad`, `undone` | what comes of it |
 
+The kinds of business for `at` (old and new name of the same one, either will do): Farm, Herds/Stock farm, Fishing boats/Fishery, Woodcutters/Forestry, Quarry, Mine, Coal pit/Colliery, Mill and bakery/Bakery, Weavers/Cloth mill, Smithy/Ironworks, Joinery/Furniture works, Brewery, Engine works/Machine works, Apothecary/Pharmacy, Store/Shop, Inn/Restaurant, Healer's house/Doctor's practice, Hospital, School, Builders, Carters/Haulage, Counting house/Office, Garage, Power station, Village hall/Town hall.
+
 ### What can go wrong: `dangers`
-`id`, `rate` (a year, for each who does the job), `years`, `season`, `more`, `says` ("fell from a roof") and `then`, what comes of it.
+`id`, `rate` (a year, for each who does the job), `years`, `season`, `more`, `of` (left out: the first one of the card; a death by dust should not leave a family afraid of heights), `says` ("fell from a roof") and `then`, what comes of it.
 
 ### What makes it likelier: `more`
 `{ "if": "home.age", "from": 10, "to": 60, "times": 2.5 }`: at 10 years or less as often as `rate` says, at 60 or more 2.5 times as often, between them between. `from` may be the larger one.
 Less than 1 makes it rarer; 0 makes it impossible, which is how one says "only for". Several are multiplied.
+Only before the year 90: `{ "if": "year", "from": 89, "to": 91, "times": 0 }`. Only from then on: `{ "if": "year", "from": 91, "to": 89, "times": 0 }`.
 
 | facts | |
 |---|---|
@@ -67,27 +79,79 @@ Less than 1 makes it rarer; 0 makes it impossible, which is how one says "only f
 | `place.` | `people`, `coast`, `river` (0, 1), `warm` (degrees, the mean of the year), `rain` (mm), `sick` (share who fell ill this year), `idle` (share without work), `hills`, `woods` (0 to 1) |
 | `firm.` | `people`, `money`, `age` |
 | `worker.` | `skill` (0 to 1), `years`; only in `dangers` and in what comes of something |
+| `who.` | all that `person.` has, of whoever this effect reaches, and `who.client` (1: it is the one who had the problem); only in what comes of something |
+| `case.dead` | how many have died in this very case, by the effects above this one: `{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }` is "only if somebody died" |
 
 For a home `person` is who speaks for it, for a business who leads it. A place has no person.
 
+**Which values there really are.** A range nobody is in does nothing, and four of four first cards had one. Of 100, so many are at or below:
+
+| | 1 | 10 | 50 | 90 | 99 |
+|---|---|---|---|---|---|
+| `person.age` | 19.3 | 23 | 43 | 71 | 87 |
+| `person.purse` | 0.27 | 0.52 | 1.73 | 7.5 | 26 |
+| `person.kids` | 0 | 0 | 2 | 4.0 | 6.0 |
+| `person.lame` | 0 | 0 | 0 | 0.08 | 0.22 |
+| `person.bold` | 0 | 0.13 | 0.45 | 0.77 | 1 |
+| `person.warm` | 0 | 0.13 | 0.45 | 0.77 | 1 |
+| `person.hard` | 0 | 0.13 | 0.45 | 0.77 | 0.97 |
+| `person.curious` | 0 | 0.13 | 0.45 | 0.74 | 0.97 |
+| `person.hot` | 0 | 0.13 | 0.45 | 0.74 | 0.97 |
+| `person.grief` | 0 | 0 | 0 | 0.32 | 0.81 |
+| `person.joy` | 0 | 0 | 0 | 0.38 | 0.61 |
+| `person.fear` | 0 | 0 | 0 | 0.08 | 0.33 |
+| `person.anger` | 0 | 0 | 0 | 0 | 0.22 |
+| `person.pride` | 0 | 0 | 0 | 0 | 0.15 |
+| `person.shame` | 0 | 0 | 0 | 0 | 0.17 |
+| `person.weary` | 0 | 0 | 0 | 0 | 0.14 |
+| `home.age` | 0.31 | 3.3 | 21 | 47 | 80 |
+| `home.wear` | 0.01 | 0.02 | 0.11 | 0.3 | 0.63 |
+| `home.people` | 1 | 2 | 3.0 | 6.0 | 15.0 |
+| `home.children` | 0 | 0 | 0 | 3.0 | 5.0 |
+| `place.people` | 20 | 36 | 74 | 360 | 1099 |
+| `place.warm` | 4.2 | 10.8 | 23 | 26 | 27 |
+| `place.rain` | 433 | 569 | 1240 | 3997 | 4466 |
+| `place.idle` | 0 | 0 | 0 | 0.01 | 0.05 |
+| `place.hills` | 0 | 0 | 0.05 | 0.14 | 0.16 |
+| `place.woods` | 0 | 0 | 0.54 | 1 | 1 |
+| `firm.people` | 1 | 1 | 3.0 | 10.0 | 35 |
+| `firm.money` | -1.86 | -0.79 | 0.69 | 8.2 | 50 |
+| `firm.age` | 0.57 | 8.1 | 59 | 160 | 255 |
+| `worker.skill` | 0 | 0.3 | 0.61 | 0.96 | 1 |
+| `worker.years` | 0 | 2 | 11.0 | 34 | 48 |
+
+Of 100 places 93 have nobody ill in a year; in an outbreak it is a tenth to a half of them.
+
 ### What comes of it
-Each is one `{ }` with exactly one of these, and `who` it reaches: `client` (who had the problem), `family` (all at that home), `street` (up to six others of the place), `worker`, `kin`
-(the worker's family), `mates` (up to six who work there), `boss`.
+Each is one `{ }` with exactly one of these, and `who` it reaches:
+
+| `who` | |
+|---|---|
+| `client` | who had the problem. Not when it happens to a place |
+| `family` | all at that home, the client too (`who.client` tells them apart). Not when it happens to a place |
+| `other` | one other grown-up of the place, the same one through the whole case; every second time somebody there is something with already, good or bad. This is how quarrels go on and friends turn up. A `tie` with `who: "other"` is between them and the client |
+| `street` | up to six others of the place, children too |
+| `all` | everybody of the place, each with the chance `share` (needed, 0.0001 to 1). For a `wear` or a `need` that is a home's: every home. A gale: `"need": "roofer/storm took the roof", "who": "all", "share": 0.06` |
+| `worker`, `kin`, `mates`, `boss` | who did it, their family, up to six who work there, who leads the business. Not in `undone`: nobody came |
 
 | | |
 |---|---|
 | `"feel": "fear", "by": 0.3, "of": "height"` | a feeling (`grief joy fear anger pride shame weary`), how strong (0.02 to 1), about what |
-| `"hurt": [5, 30], "lasting": 0.1` | so many days without work; `lasting` stays for good (all of them added up, 0.5 is a cripple) |
+| `"hurt": [5, 30], "lasting": 0.1` | so many days in bed; `lasting` stays for good (all of them added up, 0.5 is a cripple) |
 | `"kill": "in a fall from a roof", "p": 0.05` | dies; the words go after "dies". `p` is needed, at most 0.6 |
 | `"wear": 0.1` | on the home: worse, or better when less than 0. No `who` |
 | `"pay": 3` | days' pay from the business of whoever did it; less than 0: to it. The usual price is paid anyway |
 | `"tie": -0.3` | what the two think of each other, -1 to 1 |
-| `"need": "doctor/broken bone"` | something for another job turns up, for that person. **This is how stories get long.** Only names from the roster. A card that is not there yet does no harm |
+| `"need": "doctor/broken bone"` | something for another job turns up, for that person. **This is how stories get long.** Only names from the roster. A card that is not there yet does no harm. Without `who` it is for the place, and the place pays |
 | `"learn": 0.05` | the job of that person, a step better |
 | `"name": 0.04` | what is said about the worker: who is well spoken of is sent for first. No `who` |
 | `"news": "The bell of {place} cracks.", "weight": 0.9` | for the history of the land: once in twelve years at most, only for what everybody would talk of. `{who}`, `{by}` (the worker), `{place}` |
 
-All of them can have `p` (how likely), `more`, and `says` (how it is remembered, if not as the work says; `{by}` is the other one's name).
+All of them can have `p` (how likely), `more`, and `says` (how it is remembered, if not as the work says; `{by}` is the name of who did it, or of the client for who did it, and `{other}` that of
+the other one).
+
+**`p` and `more` are thrown for each who is reached**, not once for all: `mates` with `p` 0.03 is each of six with 3 in 100. They are gone through from top to bottom, so put `kill` first: who is
+dead gets no crutches. Children under four remember nothing.
 
 **Things** that can be feared, liked or worked with: water, fire, height, dark, machine, blade, animal, dog, horse, cattle, wolf, sea, river, storm, cold, sickness, blood, doctor, medicine, crowd,
 stranger, night, road, mine, gas, power, drink, debt, law, school, faith, child, birth, grave, forest, gun, house, noise, food, money, work, family, tools, poison.
@@ -122,8 +186,8 @@ and where they come from in the plan; say so where it is a guess. 50,000 people,
 cargo build --release --manifest-path worldsim/Cargo.toml
 python3 worldsim/try_job.py roofer --world <folder of a world>
 ```
-It checks the card, lives the 300 years with it in a folder of its own (about half a minute), says what is off, and prints what people went through because of the job. **Read those**, and believe
-them or change the card. `worldsim tell <folder> stories` prints the longest chains.
+It checks the card, says which ranges hardly ever matter, lives the 300 years with it in a folder of its own (about half a minute), says what is off, and prints what people went through because of the job. **Read those**, and believe
+them or change the card. The lines with `=` are the years from 1, 51, 101 ... on, for the early times. `worldsim tell <folder> stories` prints the longest chains.
 
 ## The plan: `docs/jobs/<job>.md`
 One page, plain short sentences:
