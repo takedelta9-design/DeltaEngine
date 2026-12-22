@@ -337,7 +337,8 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
     let last = all.len() - 1;
     (all[0], all[last]) = (Vec2::ZERO, d);
     let kind = kind.into_inner();
-    let what = |p: Vec2| kind[cell_of(p)];
+    // (a step aside may lead off the squares that were looked at: nothing is known there)
+    let what = |p: Vec2| { let c = ((p - lo) / cell).round(); if c.x >= 0.0 && c.y >= 0.0 && (c.x as usize) < n.0 && (c.y as usize) < n.1 { kind[cell_of(p)] } else { 0 } };
     let worst = |i: usize, j: usize| found[i..=j].iter().map(|c| kind[*c]).filter(|k| *k > 1).min().unwrap_or(2);
     // (the squares are coarse on long ways: the houses themselves are asked as well)
     let clear = |p: Vec2, q: Vec2| {
@@ -383,6 +384,23 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // stepping aside from a way that runs along the edge of what was looked at (these two places of the world of seed 42 did)
+    #[test]
+    fn way_along_the_edge() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        if towns::get().is_none() { return }
+        for (a, b, seed) in [
+            (DVec2::new(-6955.482747554779, 54464.74754977226), DVec2::new(-6758.396764278412, 54492.112169981), 4620394),
+            (DVec2::new(-6486.8411428928375, 8335.140470027924), DVec2::new(-6658.913469552994, 8339.173448085785), 9621181),
+            (DVec2::new(425.3680295944214, 61568.531780958176), DVec2::new(661.214358329773, 61562.81830763817), 3084541),
+        ] {
+            outside(a, b, seed);
+        }
+    }
     // WORLD=worlds/108079: people can get from every bed to the front door, and from door to door
     #[test]
     fn ways_can_be_walked() {
