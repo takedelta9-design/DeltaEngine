@@ -87,7 +87,7 @@ fn fs_mote(v: V) -> @location(0) vec4<f32> {
     } else {
         // ragged, so that puffs do not read as balls
         let n = noise(v.q * 2.3 + vec2<f32>(v.colour.a * 37.0, v.soft));
-        a *= smoothstep(1.0, 0.15, r + (n - 0.5) * 0.55);
+        a *= smoothstep(1.0, 0.15, r + (n - 0.5) * 0.55) * smoothstep(1.0, 0.75, r);    // none left at the square's edge
     }
     // a thing that shines by itself hides nothing: its colour is added as it is
     let shine = select(1.0, v.colour.a, v.colour.a > 0.0);
