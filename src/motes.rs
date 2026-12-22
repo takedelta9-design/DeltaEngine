@@ -129,27 +129,76 @@ pub fn smoking(seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
         0.0
     }
 }
+// What a chimney gives off: no two kinds of fire look alike, and no two chimneys quite
+const PUFFS: u32 = 26; // of one chimney, at most
+#[derive(Clone, Copy, Debug)]
+pub struct Fire {
+    puffs: u32,
+    thick: f32,   // how much the smoke hides
+    wide: f32,    // how broad the puffs are
+    lift: f32,    // metres a second as it leaves the pot: with the wind, how high the plume stands
+    life: f32,    // seconds until a puff is gone
+    albedo: Vec3,
+    beat: f32,    // it comes in clouds, one so many seconds ..
+    swell: f32,   // .. this much thinner between them
+}
+pub fn fire(seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
+    use worldsim::people::trades::*;
+    let strength = smoking(seed, trade, hour, warmth);
+    if strength <= 0.0 {
+        return None;
+    }
+    // how long it has burned, up to two hours back
+    let burned = (1..=10).take_while(|n| smoking(seed, trade, (hour - *n as f32 * 0.2).rem_euclid(24.0), warmth) > 0.0).count() as f32 * 0.2;
+    let f = |puffs, thick, wide, lift, life, albedo: [f32; 3], beat, swell| Fire { puffs, thick, wide, lift, life, albedo: Vec3::from(albedo), beat, swell };
+    let mut o = match trade as usize {
+        _ if trade == crate::houses::HOME => {
+            // not every house burns the same: dry wood smokes thin and blue, coal dirty and low, damp wood white and thick
+            let (thick, wide, lift, albedo) = match (dice(seed, 34) * 10.0) as u32 {
+                0..=3 => (0.8, 0.85, 0.75, [0.52, 0.62, 0.86]),
+                4..=6 => (1.0, 0.8, 0.35, [0.22, 0.19, 0.17]),
+                _ => (1.0, 1.3, 0.55, [0.86, 0.85, 0.82]),
+            };
+            f(22, thick * strength, wide, lift, 7.5, albedo, 4.0 + 6.0 * dice(seed, 31), 0.65)
+        }
+        BAKER | INN => f(PUFFS, 0.75, 1.25, 0.85, 8.0, [0.86, 0.84, 0.80], 11.0, 0.25),
+        SMITH => f(PUFFS, 0.85, 0.7, 1.25, 5.0, [0.07, 0.065, 0.06], 1.7, 0.85), // the bellows
+        BREWER => f(PUFFS, 0.7, 1.4, 0.6, 9.0, [0.78, 0.71, 0.60], 7.0, 0.5),
+        PLANT => f(PUFFS, 0.9, 2.4, 1.3, 10.0, [0.34, 0.33, 0.33], 3.0, 0.2),
+        ENGINES => f(PUFFS, 0.8, 1.1, 1.0, 8.0, [0.30, 0.22, 0.15], 2.4, 0.5),
+        _ => f(14, 0.45, 0.7, 0.4, 6.0, [0.50, 0.50, 0.52], 8.0, 0.4),
+    };
+    // a fire just lit smokes thick and brown until it draws
+    let fresh = 1.0 - smooth(0.2, 1.0, burned);
+    o.thick = (o.thick * (1.0 + 0.45 * fresh)).min(0.9);
+    o.wide *= 1.0 + 0.2 * fresh;
+    o.albedo = o.albedo.lerp(Vec3::new(0.34, 0.29, 0.20), fresh * if trade == crate::houses::HOME { 0.75 } else { 0.3 });
+    // and every chimney draws in its own way
+    o.thick *= 0.85 + 0.2 * dice(seed, 32);
+    o.lift *= 0.65 + 0.8 * dice(seed, 33);
+    Some(o)
+}
 // puffs from one chimney: each rises, is taken by the wind, spreads and fades
-fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, strength: f32, dark: f32) {
-    const PUFFS: u32 = 26;
-    const LIFE: f32 = 8.0;
+fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, f: &Fire) {
     let far = (top - v.eye).length();
     let near = 1.0 - smooth(SMOKE_FAR * 0.6, SMOKE_FAR, far);
-    let n = if far > 90.0 { PUFFS / 2 } else { PUFFS };
-    let thin = (PUFFS / n) as f32;
+    let n = if far > 90.0 { f.puffs / 2 } else { f.puffs };
+    let thin = f.puffs as f32 / n as f32;
     let blow = WIND * v.wind * (1.0 + 1.5 * v.rain);
     for i in 0..n {
-        let t = v.time / LIFE + i as f32 / n as f32 + dice(k, 14);
+        let t = v.time / f.life + i as f32 / n as f32 + dice(k, 14);
         let (age, turn) = (t.fract(), (t.floor() as u32).wrapping_mul(PUFFS).wrapping_add(i));
         let r = |j| dice(k ^ turn.wrapping_mul(2654435761), j) - 0.5;
-        let secs = age * LIFE;
-        let rise = secs * (0.62 - 0.22 * age) * (1.0 - 0.45 * v.rain);
-        let at = top + Vec3::Y * (rise + 0.05) + blow * (0.16 * secs * secs.min(3.5) / 1.6) + Vec3::new(r(1), r(2) * 0.4, r(3)) * (0.15 + 1.1 * age);
-        let size = (0.24 + 1.05 * age.powf(0.8)) * (0.85 + 0.3 * strength) * thin.sqrt();
-        let a = 0.70 * strength * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin;
-        let albedo = Vec3::new(0.66, 0.68, 0.72).lerp(Vec3::new(0.12, 0.11, 0.105), dark);
+        let secs = age * f.life;
+        // the cloud a puff belongs to is set as it leaves the pot, and goes up with it
+        let cloud = 1.0 - f.swell * (0.5 + 0.5 * ((v.time - secs) * std::f32::consts::TAU / f.beat + 6.3 * dice(k, 15)).sin());
+        let rise = f.lift * secs * (1.0 - 0.35 * age) * (1.0 - 0.45 * v.rain);
+        let at = top + Vec3::Y * (rise + 0.05) + blow * (0.16 * secs * secs.min(3.5) / 1.6) + Vec3::new(r(1), r(2) * 0.4, r(3)) * ((0.15 + 1.1 * age) * f.wide);
+        let size = (0.24 + 1.05 * age.powf(0.8)) * f.wide * (0.7 + 0.3 * cloud) * thin.sqrt();
+        // (fewer puffs in a chimney's list lie thinner over one another: each hides a little more)
+        let a = f.thick * cloud * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin;
         // (lit from all round: it is thin enough for the light to go through)
-        o.round(PUFF, at, size, rgba(lit(v, albedo) + v.amb * albedo, a.min(0.85)), 0.5);
+        o.round(PUFF, at, size, rgba(lit(v, f.albedo) + v.amb * f.albedo, a.min(0.85)), 0.5);
     }
 }
 
@@ -597,7 +646,6 @@ fn chimneys(eye: Vec3) -> Chimneys {
 
 // everything that is in the air at this moment. The list has an end: what is bounded goes first
 fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec<Mote>) {
-    use worldsim::people::trades::{PLANT, SMITH};
     l.clear();
     let o = &mut Out { l, eye: v.eye };
     footprints(o, v, marks);
@@ -607,14 +655,15 @@ fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec
     insects(o, v, now);
     leaves(o, v, now);
     // smoke last, nearest first: in a large town the far chimneys are what goes without
+    let mut before = (u32::MAX, 0u32);
     for (top, k, trade, seed) in stacks {
+        // (a house with two chimneys: they do not puff in step)
+        before = (*k, if before.0 == *k { before.1 + 1 } else { 0 });
         if (*top - v.eye).dot(v.fwd) < -10.0 {
             continue;
         }
-        let s = smoking(*seed, *trade, now.hour, now.warmth);
-        if s > 0.0 {
-            let dark = if [SMITH, PLANT].contains(&(*trade as usize)) { 0.7 } else { 0.0 };
-            smoke(o, v, *top, *k, s, dark);
+        if let Some(f) = fire(*seed, *trade, now.hour, now.warmth) {
+            smoke(o, v, *top, *k ^ before.1.wrapping_mul(0x6d2b_79f5), &f);
         }
     }
 }
@@ -723,7 +772,8 @@ mod tests {
         let v = view(40.0);
         let at = |v: &View| {
             let mut l = vec![];
-            smoke(&mut Out { l: &mut l, eye: v.eye }, v, Vec3::new(3.0, 6.0, 8.0), 7, 1.0, 0.0);
+            let f = fire(7, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
+            smoke(&mut Out { l: &mut l, eye: v.eye }, v, Vec3::new(3.0, 6.0, 8.0), 7, &f);
             l
         };
         let a = at(&v);
@@ -744,6 +794,21 @@ mod tests {
         assert!(lit(home, 15.5, 0.0) > 80, "cold days keep the stove going");
         let smith = worldsim::people::trades::SMITH as u8;
         assert!(lit(smith, 10.0, 15.0) == 200 && lit(smith, 22.0, 15.0) == 0);
+    }
+    #[test]
+    fn fires_differ_by_their_use_and_by_how_long_they_have_burned() {
+        use worldsim::people::trades::{BAKER, SMITH};
+        let home = crate::houses::HOME;
+        // a household that is up and cooking at noon
+        let seed = (0..100).find(|s| smoking(*s, home, 12.5, 15.0) > 0.0 && dice(*s, 34) < 0.4).unwrap();
+        let (hearth, oven, forge) = (fire(seed, home, 12.5, 15.0).unwrap(), fire(seed, BAKER as u8, 10.0, 15.0).unwrap(), fire(seed, SMITH as u8, 10.0, 15.0).unwrap());
+        assert!(forge.albedo.length() < hearth.albedo.length() && hearth.albedo.length() < oven.albedo.length());
+        assert!(oven.wide > hearth.wide && forge.beat < hearth.beat);
+        assert!([hearth, oven, forge].iter().all(|f| f.puffs <= PUFFS), "no dearer than before");
+        // the forge lit at six is brown-black and thick then, thinner when it has drawn for hours
+        let (young, old) = (fire(seed, SMITH as u8, 6.1, 15.0).unwrap(), fire(seed, SMITH as u8, 11.0, 15.0).unwrap());
+        assert!(young.thick > old.thick && young.albedo.x > old.albedo.x);
+        assert!(fire(seed, SMITH as u8, 2.0, 15.0).is_none());
     }
     // (the smoke once stopped without a word when the kit began to say more in `shape`)
     #[test]
