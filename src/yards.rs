@@ -124,16 +124,17 @@ fn index(t: &Towns) -> &'static Index {
             let seed = worldsim::grid::hash((p.x as i32 as u32).wrapping_mul(73856093) ^ (p.y as i32 as u32).wrapping_mul(19349663) ^ 0x7043);
             let near = towns::near(p, 90.0);
             let w = ways.get(&cell_of(p)).map_or(&[][..], |w| w);
-            // the freest ground near its middle that a tower fits on
+            // the freest ground near its middle that a tower fits on: much room counts for more than being close (the square a new
+            // world leaves free may lie 60 m off)
             let mut best: Option<(f32, DVec2)> = None;
-            for j in -16..=16 {
-                for i in -16..=16 {
+            for j in -18..=18 {
+                for i in -18..=18 {
                     let q = p + DVec2::new(i as f64, j as f64) * 3.5;
                     let room = clearance(q, &near, w);
                     if room < 3.2 || !dry(q) {
                         continue;
                     }
-                    let score = room.min(9.0) * 6.0 - off(p, q).length();
+                    let score = room.min(10.0) * 10.0 - off(p, q).length();
                     if best.is_none_or(|b| score > b.0) {
                         best = Some((score, q));
                     }
@@ -651,7 +652,7 @@ fn home_yard(y: &mut Yard, w: &Who) {
     let wooded = y.facts.land.wood > 0.45;
     let gentle = w.trades.iter().any(|t| [DOCTOR, TEACHER, OFFICE, CHEMIST, HOSPITAL, HALL].contains(t));
     let side = if y.dice.f() < 0.5 { 1.0 } else { -1.0 };
-    let (front, back, edge) = (-h.y - 2.45, h.y + y.dice.in_(5.0, 8.5), h.x + y.dice.in_(1.5, 2.4));
+    let (front, back, edge) = (-h.y - 2.45, h.y + y.dice.in_(5.0, 6.8), h.x + y.dice.in_(1.5, 2.4));
     // ---- the fence round it
     let fence = match () {
         _ if gentle => y.dice.of(&[Fence::Hedge, Fence::Pickets(WHITE), Fence::Wall]),
@@ -781,7 +782,7 @@ fn firm_yard(y: &mut Yard, trade: usize, staff: usize) {
     let col = towns::SORTS[match trade { FARM | HERDS | BOATS | WOODS => 0, SHOP | INN | CARTER | OFFICE | GARAGE => 2, DOCTOR | HOSPITAL | TEACHER | HALL => 3, _ => 1 }];
     let front = -h.y - 1.6;
     y.sign(y.door + side * 1.7, -h.y - 1.9, col);
-    let back = h.y + 7.5;
+    let back = h.y + 6.8; // (fields begin 7 m from a house)
     let edge = h.x + 2.2;
     // what stands out in front
     match trade {
@@ -831,9 +832,9 @@ fn firm_yard(y: &mut Yard, trade: usize, staff: usize) {
     match trade {
         FARM | HERDS => {
             for s in [-1.0f32, 1.0] {
-                y.fence(Vec2::new(s * edge, -h.y), Vec2::new(s * edge, back + 3.0), Fence::Rails);
+                y.fence(Vec2::new(s * edge, -h.y), Vec2::new(s * edge, back), Fence::Rails);
             }
-            y.fence(Vec2::new(-edge, back + 3.0), Vec2::new(edge, back + 3.0), Fence::Rails);
+            y.fence(Vec2::new(-edge, back), Vec2::new(edge, back), Fence::Rails);
         }
         HOSPITAL | TEACHER | HALL | OFFICE | DOCTOR => {
             for s in [-1.0f32, 1.0] {
@@ -850,7 +851,7 @@ fn firm_yard(y: &mut Yard, trade: usize, staff: usize) {
     let n = 8 + staff.min(30) / 2;
     for _ in 0..n * 3 {
         // (behind, and at the ends of the house)
-        let (u, v) = if y.dice.f() < 0.35 { (y.dice.of(&[-1.0f32, 1.0]) * (h.x + y.dice.in_(1.7, 3.6)), y.dice.in_(-h.y, h.y)) } else { (y.dice.in_(-edge - 1.0, edge + 1.0), h.y + y.dice.in_(1.8, 7.0)) };
+        let (u, v) = if y.dice.f() < 0.35 { (y.dice.of(&[-1.0f32, 1.0]) * (h.x + y.dice.in_(1.7, 3.6)), y.dice.in_(-h.y, h.y)) } else { (y.dice.in_(-edge - 1.0, edge + 1.0), h.y + y.dice.in_(1.8, 5.6)) };
         let turn = y.dice.of(&[0.0, 1.5708, 0.35, -0.35]);
         let one = y.dice.f();
         match trade {
