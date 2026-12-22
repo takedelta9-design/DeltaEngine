@@ -958,7 +958,8 @@ impl Fauna {
                 if let Some(p) = people.first() {
                     let to = Vec2::new(p.x, p.z);
                     self.all[i].goal = to;
-                    if to.distance(me) < 0.5 * long + 0.55 {
+                    // (only somebody level with it: not who stands on a floor or a rock above, or is far below)
+                    if to.distance(me) < 0.5 * long + 0.55 && (-1.0..tall + 1.2).contains(&(p.y - at.y)) {
                         let v = self.all[i].ahead();
                         let kg = tall * tall * long * 60.0;
                         self.hits.push((Vec3::new(v.x, 0.25, v.y).normalize(), (kg * 4.0).clamp(300.0, 900.0)));
