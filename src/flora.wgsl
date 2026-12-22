@@ -58,7 +58,7 @@ fn fl_point(v: FIn, slot: u32) -> FP {
     }
     // feet and legs push it aside
     if (u32(f.land.w) != 5u) {
-        for (var ti = 0u; ti < 4u; ti++) {
+        for (var ti = 0u; ti < 8u; ti++) {
             let sp = g.touch[ti];
             if (sp.w <= 0.01) { continue; }
             let d3 = o.p + o.q - sp.xyz;

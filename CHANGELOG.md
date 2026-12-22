@@ -3,6 +3,18 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## Not numbered yet: the first changes against the flat look
+Not yet tried on a graphics card.
+- **Buildings** have shapes of their own: roofs, porches, dormers, shutters and chimneys differ from house to house
+- Walls and roofs are made of brick, plaster, boards, stone, slate, tile, thatch and tin with relief, and show their age: fallen plaster, bare boards, patched and sagging roofs, moss and rust
+- **Yards** with fences, gardens, sheds, wells and woodpiles between the houses, and a centre with a tower in every larger town
+- **Streets**: rutted earth lanes, gravel, cobbles and paved centres, worn paths to the doors, puddles, straw and coal dust
+- **Rooms** show who lives there: how well off they are, who is at home and what they do
+- **Townspeople** dress in the cuts and colours of the time
+- **Light**: windows glow after dark, light falls from windows and doors, rooms are lit by their own windows by day. Morning, noon, evening and night have colours of their own, and nights are dark
+- **Small life**: smoke from the chimneys, falling leaves, butterflies, midges, fireflies, breath in the cold, dust in the window light, footprints in mud and snow, pigeons that fly up, and ferns that stay bent behind you
+- With rays on, fences, sheds, trees and towers in towns throw shadows
+
 ## 0.12.0 (2026-12-22)
 About 170 repairs, found by going through the whole game.
 - Lions catch a gazelle now and then: once they are close, their last leaps are faster, as with the fox and the hare

@@ -121,6 +121,7 @@ pub struct Book {
     d: Vec<u32>,
     at: At,
     pub seed: u32,
+    pub rooms: u32, // how the rooms of its homes are planned (the game's houses.rs). Worlds made before there was more than one plan: 1
     pub roads: Vec<Road>,
     pub people: usize,
     pub homes: usize,
@@ -263,7 +264,8 @@ impl Book {
         let sick = of(people, at.case, cases, 0, NONE);
         let built = of(many, at.home, homes, 0, NONE);
         let trades = of(many, at.firm, firms, 2, NONE);
-        Some(Book { seed: d[1], roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades })
+        let rooms = v["rooms"].as_u64().unwrap_or(1) as u32;
+        Some(Book { seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades })
     }
 
     // ---- What is in the columns
@@ -384,6 +386,10 @@ impl Book {
     }
     fn job(&self, p: u32, day: i32) -> Option<Job> {
         self.worked.of(p).iter().map(|k| self.spell(*k)).find(|x| x.from <= day && x.to > day)
+    }
+    // at which business somebody works on a day, and whether they lead it
+    pub fn work(&self, p: u32, day: i32) -> Option<(u32, bool)> {
+        self.job(p, day).map(|j| (j.firm, j.boss))
     }
     pub fn lives(&self, home: u32) -> &[u32] {
         self.lives.of(home)

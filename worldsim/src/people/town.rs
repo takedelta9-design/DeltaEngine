@@ -184,6 +184,30 @@ mod cramped {
         let p = plan(&land, (9000.0, 9000.0), 7, &need, &[], &Taken::default());
         assert_eq!(p.plots.len(), need.len());
     }
+    // a town of some size keeps an open square beside its middle, on a street
+    #[test]
+    fn a_town_has_a_square() {
+        let n = 4096;
+        let none = || Field::new(1, 0.0);
+        let land = Land { high: Field::new(n, 40.0), wet: none(), crop: none(), site: none(), coast: vec![], river: vec![], warm: none(), rain: none(), tint: vec![], way: none(), steep: none(), dug: vec![], seed: 1, levels: vec![[20_000, 0]; n * n], nodes: vec![0; n * n] };
+        for seed in 0..8 {
+            let at = (9000.0, 9000.0);
+            let need = [((5.0, 4.0), 0); 80];
+            let p = plan(&land, at, seed, &need, &[], &Taken::default());
+            // some square of 20 m on a street, within 60 m, that no building comes into
+            let free = p.streets.iter().any(|s| {
+                let d = to(s.0, s.1);
+                let way = d.1.atan2(d.0);
+                [0.0, 0.5].iter().any(|t| [1.0f32, -1.0].iter().any(|side| {
+                    let off = (STREET + FRONT + SQUARE_HALF) * side;
+                    let q = Plot { at: add(mid(s.0, s.1, *t), (-way.sin() * off, way.cos() * off)), way, half: (SQUARE_HALF, SQUARE_HALF) };
+                    let m = to(at, q.at);
+                    m.0.hypot(m.1) <= 60.0 && !p.plots.iter().any(|h| q.meets(h, 0.0))
+                }))
+            });
+            assert!(free, "no square with seed {seed}");
+        }
+    }
 }
 // Streets and plots for everybody who ever had one here. need: for every plot, inner ones first, how large it has to be and since when it was
 // taken; ways: where the paths go, from the middle; taken: what lies here already
@@ -226,6 +250,33 @@ pub fn plan(land: &Land, at: P, h: u32, need: &[((f32, f32), i32)], ways: &[Vec<
 const WIDEST: f32 = 5000.0;
 fn turn(a: f32) -> f32 {
     (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+// From so many buildings on a place keeps an open square beside its middle, along a street, for a market or a well (the game finds
+// it by itself: it is the ground nobody built on). None where there is no room for one near enough
+const SQUARE_FROM: usize = 40;
+const SQUARE_HALF: f32 = 10.0;
+fn square(land: &Land, mid_: P, streets: &[Street], own: &Taken, taken: &Taken) -> Option<Plot> {
+    let off = STREET + FRONT + SQUARE_HALF;
+    let mut found: Vec<(f32, Plot)> = vec![];
+    for s in streets {
+        for w in s.pts.windows(2) {
+            let d = to(w[0], w[1]);
+            let way = d.1.atan2(d.0);
+            for t in [0.0, 0.5] {
+                let at = mid(w[0], w[1], t);
+                for side in [off, -off] {
+                    let p = Plot { at: add(at, (-way.sin() * side, way.cos() * side)), way, half: (SQUARE_HALF, SQUARE_HALF) };
+                    let m = to(mid_, p.at);
+                    let far = m.0.hypot(m.1);
+                    if far <= 60.0 {
+                        found.push((far, p));
+                    }
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().map(|f| f.1).find(|p| own.room(p) && taken.room(p) && land.bears(p))
 }
 #[allow(clippy::too_many_arguments)]
 fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], taken: &Taken, wide: f32, last: bool, cramped: bool) -> Option<Plan> {
@@ -311,6 +362,11 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
     sites.sort_by(|a, b| a.rank.total_cmp(&b.rank));
     if sites.len() < need.len() && !last {
         return None;
+    }
+    if need.len() >= SQUARE_FROM {
+        if let Some(p) = square(land, mid_, &streets, &own, taken) {
+            own.build(p); // kept free: it is not one of the plots
+        }
     }
     let mut plots = Vec::with_capacity(need.len());
     let mut day: Vec<Vec<i32>> = streets.iter().map(|s| vec![ALIVE; s.pts.len()]).collect();

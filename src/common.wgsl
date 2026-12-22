@@ -711,7 +711,10 @@ fn stand(tp: vec2<f32>, r: vec2<f32>) -> vec2<f32> {
 }
 const STAND_LIFE: f32 = 260.0;
 // What people built there (towns.rs: pack): how far the edge of the nearest street or path is, less than 0 on it and a little frayed (x), how
-// far the wall of the nearest house (y), both only close by; whether that way is a street (z)
+// far the wall of the nearest house (y), both only close by; whether that way is a street (z).
+// A texel of the list: [from, to or the way a house runs, half a way's width * 256 | what a way is << 16 (or half a house), 0 way / 1 house].
+// In each square the ways stand first. What a way is (towns.rs: dressing): bits 0-1 its surface (0 earth, 1 gravel, 2 cobbles, 3 setts and
+// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street
 fn built_at(k: u32) -> vec4<u32> { return textureLoad(lw_m, vec2<i32>(i32(k & 511u), i32((k >> 9u) & 511u)), 3 + i32(k >> 18u), 0); }
 fn built(xz: vec2<f32>) -> vec3<f32> {
     var o = vec3<f32>(1.0e3, 1.0e3, 0.0);
@@ -722,22 +725,103 @@ fn built(xz: vec2<f32>) -> vec3<f32> {
     let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
     let four = built_at(first + (k >> 2u));
     let l = four[k & 3u];
+    var fray = 1.0;
     for (var i = 0u; i < (l & 255u); i++) {
         let t = built_at((l >> 8u) + i);
         let a = unpack2x16snorm(t.x) * 1024.0;
         let b = unpack2x16snorm(t.y);
         if (t.w == 0u) {
+            if ((t.z & (16u << 16u)) != 0u) { continue; }       // a patch of straw or coal is no way
             let d = b * 1024.0 - a;
-            let w = f32(t.z) * (1.0 / 256.0);
+            let w = f32(t.z & 0xffffu) * (1.0 / 256.0);
             let e = length(q - a - d * clamp(dot(q - a, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - w;
-            if (e < o.x) { o.x = e; o.z = select(0.0, 1.0, w > 2.0); }
-        } else {
+            if (e < o.x) {
+                o.x = e;
+                o.z = select(0.0, 1.0, w > 2.0);
+                fray = select(1.0, 0.15, ((t.z >> 16u) & 3u) >= 2u);       // stone ends where it was laid
+            }
+        } else if (t.w == 1u) {
             let m = q - a;
             let e = abs(vec2<f32>(dot(m, b), dot(m, vec2<f32>(-b.y, b.x)))) - vec2<f32>(f32(t.z & 0xffffu), f32(t.z >> 16u)) * (1.0 / 256.0);
             o.y = min(o.y, length(max(e, vec2<f32>(0.0))) + min(max(e.x, e.y), 0.0));
         }
     }
-    if (o.x < 6.0) { o.x += (vnoise(xz * 0.55) - 0.5) * 0.7 + (vnoise(xz * 2.3 + 40.0) - 0.5) * 0.3; }
+    if (o.x < 6.0) { o.x += ((vnoise(xz * 0.55) - 0.5) * 0.7 + (vnoise(xz * 2.3 + 40.0) - 0.5) * 0.3) * fray; }
+    return o;
+}
+// The ways at a place, for drawing the ground itself (town_ground in ground.wgsl): the nearest street or road, and what lies over it
+struct Way {
+    e: f32,          // how far its edge is, less than 0 on it (1000: none near)
+    e2: f32,         // the same for the next one: both under 0 where two cross
+    lat: f32,        // how far to one side of its middle
+    along: f32,      // how far along it
+    half: f32,       // half its width
+    dir: vec2<f32>,  // which way it runs
+    what: u32,       // as above
+    trod: f32,       // how far the edge of the nearest worn way to a door is
+    coal: f32,       // 0..1
+    straw: f32,
+}
+fn way_at(xz: vec2<f32>) -> Way {
+    var o = Way(1.0e3, 1.0e3, 0.0, 0.0, 1.0, vec2<f32>(1.0, 0.0), 0u, 1.0e3, 0.0, 0.0);
+    let c = floor(xz * (1.0 / 512.0));
+    let first = textureLoad(lw_m, vec2<i32>(c) & vec2<i32>(511), 2, 0).z;
+    if (first == 0u) { return o; }
+    let q = xz - c * 512.0;
+    let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
+    let four = built_at(first + (k >> 2u));
+    let l = four[k & 3u];
+    for (var i = 0u; i < (l & 255u); i++) {
+        let t = built_at((l >> 8u) + i);
+        if (t.w != 0u) { break; }
+        let a = unpack2x16snorm(t.x) * 1024.0;
+        let d = unpack2x16snorm(t.y) * 1024.0 - a;
+        let what = t.z >> 16u;
+        let half = f32(t.z & 0xffffu) * (1.0 / 256.0);
+        let m = q - a;
+        let e = length(m - d * clamp(dot(m, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - half;
+        if ((what & 4u) != 0u) { o.coal = max(o.coal, 1.0 - smoothstep(-1.5, 3.0, e)); }
+        if ((what & 8u) != 0u) { o.straw = max(o.straw, 1.0 - smoothstep(-1.2, 0.8, e)); }
+        if ((what & 16u) != 0u) { continue; }
+        if (half < 1.0) { o.trod = min(o.trod, e); continue; }
+        if (e < o.e) {
+            o.e2 = o.e;
+            o.e = e;
+            // (one direction for both halves of a street, however its pieces run)
+            var u = d / max(length(d), 1.0e-3);
+            if (u.x < 0.0 || (u.x == 0.0 && u.y < 0.0)) { u = -u; }
+            o.dir = u;
+            o.lat = dot(m, vec2<f32>(-u.y, u.x));
+            o.along = dot(xz - floor(xz * (1.0 / 1024.0)) * 1024.0, u);
+            o.half = half;
+            o.what = what;
+        } else {
+            o.e2 = min(o.e2, e);
+        }
+    }
+    return o;
+}
+// the field here (country.rs): how far from its edge (less than 0 inside), what grows and what goes round it (crop + 8 * edge),
+// and the place along and across it. 1000 where there is none
+fn field_at(xz: vec2<f32>) -> vec4<f32> {
+    var o = vec4<f32>(1.0e3, 0.0, 0.0, 0.0);
+    let c = floor(xz * (1.0 / 512.0));
+    let first = textureLoad(lw_m, vec2<i32>(c) & vec2<i32>(511), 2, 0).z;
+    if (first == 0u) { return o; }
+    let q = xz - c * 512.0;
+    let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
+    let four = built_at(first + (k >> 2u));
+    let l = four[k & 3u];
+    for (var i = 0u; i < (l & 255u); i++) {
+        let t = built_at((l >> 8u) + i);
+        if (t.w < 2u) { continue; }
+        let m = q - unpack2x16snorm(t.x) * 1024.0;
+        let b = unpack2x16snorm(t.y);
+        let at = vec2<f32>(dot(m, b), dot(m, vec2<f32>(-b.y, b.x)));
+        let e = abs(at) - vec2<f32>(f32(t.z & 0xffffu), f32(t.z >> 16u)) * (1.0 / 256.0);
+        let far = length(max(e, vec2<f32>(0.0))) + min(max(e.x, e.y), 0.0);
+        if (far < o.x) { o = vec4<f32>(far, f32(t.w - 2u), at); }
+    }
     return o;
 }
 struct TreeC { ok: bool, y: f32, w: u32 }
@@ -767,7 +851,11 @@ fn cell_tree(tp: vec2<f32>, key: u32) -> TreeC {
     let st = stand(tp, vec2<f32>(f32((h2 >> 7u) & 255u), f32((h2 >> 15u) & 255u)) / 255.0);
     let pa = st.x;
     let crowd = mix(mix(0.10, 1.0, smoothstep(0.07, 0.16, pa)), 0.50, smoothstep(0.35, 0.75, pa));
-    let dens = max(wood * mix(0.45, 1.0, rim) * (1.0 - 0.55 * high) * mix(1.0, crowd, interior * pv(P_STANDS)), lone);
+    var dens = max(wood * mix(0.45, 1.0, rim) * (1.0 - 0.55 * high) * mix(1.0, crowd, interior * pv(P_STANDS)), lone);
+    // no wood on a field; along a hedge or a wall a tree stands here and there
+    let fd = field_at(tp);
+    if (fd.x < 0.8) { return o; }
+    if (fd.x < 4.0) { dens = select(0.05, 0.22, (u32(fd.y) >> 3u) == 1u); }
     if (f32(h1 & 0xffffu) / 65535.0 > dens) { return o; }
     // not on a street nor in a house; around houses fewer are left standing
     let bu = built(tp);
@@ -857,7 +945,8 @@ fn air_scatter(y0: f32, d: vec3<f32>, tmax: f32, n: i32) -> Atmo {
     let tr_r = g.atmo2.xyz;
     let air = g.atmo2.w;
     let haze = pv(P_HAZE);
-    let fog = pv(P_FOG);
+    // morning haze: a low mist that stands over the ground while the sun is in the east, and is gone before noon
+    let fog = pv(P_FOG) + 2.5 * min(pv(P_HOUR_COLOUR), 1.0) * smoothstep(0.1, 0.6, g.sun.x) * smoothstep(-0.02, 0.10, g.sun.y) * (1.0 - smoothstep(0.40, 0.62, g.sun.y));
     let inv_hr = 1.0 / H_R;
     let inv_n = 1.0 / f32(n);
     var t0 = 0.0;
