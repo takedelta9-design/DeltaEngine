@@ -14,6 +14,7 @@ Not yet tried on a graphics card.
 - **Light**: windows glow after dark, light falls from windows and doors, rooms are lit by their own windows by day. Morning, noon, evening and night have colours of their own, and nights are dark
 - **Small life**: smoke from the chimneys, falling leaves, butterflies, midges, fireflies, breath in the cold, dust in the window light, footprints in mud and snow, pigeons that fly up, and ferns that stay bent behind you
 - With rays on, fences, sheds, trees and towers in towns throw shadows
+- Changing the volume in the pause menu lets you hear it for a moment
 
 ## 0.12.0 (2026-12-22)
 About 170 repairs, found by going through the whole game.

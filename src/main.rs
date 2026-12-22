@@ -4904,7 +4904,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.params.set("sun_azim", a);
                     }
                     self.sun_t -= wdt;
-                    if self.folk.sun && self.folk.on && self.sun_t <= 0.0 {
+                    if self.folk.sun && self.sun_t <= 0.0 {
                         self.sun_t = 0.5;
                         let (e, a) = folk::sun(self.folk.hour());
                         self.params.set("sun_elev", e);
