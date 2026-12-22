@@ -1840,10 +1840,13 @@ fn skirt_tube(body: &[Vec3], cut: &SkirtCut, inner: &mut Vec<(f32, f32, Vec<[f32
     let slice = |y: f32| -> Vec<(f32, f32)> { body.iter().filter(|p| (p.y - y).abs() < step + 0.01).map(|p| (p.x, p.z)).collect() };
     let first = slice(top);
     let c = (0.0, first.iter().map(|q| q.1).sum::<f32>() / first.len().max(1) as f32);
+    // the corners of the rings stand half a step off the middle of front and back, so that each belongs to one leg alone
+    let (hs, hc) = (std::f32::consts::PI / M as f32).sin_cos();
+    let turned = |q: (f32, f32)| { let (x, z) = (q.0 - c.0, q.1 - c.1); (c.0 + x * hc - z * hs, c.1 + x * hs + z * hc) };
     let mut rings: Vec<[f32; M]> = Vec::with_capacity(rows + 1);
     for row in 0..=rows {
         let y = top - row as f32 * step;
-        let s = slice(y);
+        let s: Vec<(f32, f32)> = slice(y).into_iter().map(turned).collect();
         let o = if s.len() >= 3 { outline(&s, c, M) } else { vec![0.0; M] };
         let flare = step * (0.02 + 0.3 * cut.flare) * if y > cut.crotch { 0.5 } else { 1.0 };
         let mut ring = [0.0f32; M];
@@ -1865,7 +1868,7 @@ fn skirt_tube(body: &[Vec3], cut: &SkirtCut, inner: &mut Vec<(f32, f32, Vec<[f32
     }
     let first_point = v.len() as u32;
     let at = |row: usize, a: usize| {
-        let (s, co) = (a as f32 / M as f32 * std::f32::consts::TAU).sin_cos();
+        let (s, co) = ((a as f32 + 0.5) / M as f32 * std::f32::consts::TAU).sin_cos();
         let r = rings[row][a % M];
         Vec3::new(c.0 + r * s, top - row as f32 * step, c.1 + r * co)
     };
@@ -1875,9 +1878,9 @@ fn skirt_tube(body: &[Vec3], cut: &SkirtCut, inner: &mut Vec<(f32, f32, Vec<[f32
             let down = at((row + 1).min(rows), a) - at(row.saturating_sub(1), a);
             let round = at(row, a + 1) - at(row, a + M - 1);
             let nrm = down.cross(round).normalize_or(Vec3::Y);
-            // the waist goes with the hips, lower down more and more with the leg of that side (both in the middle)
-            let legs = ((top - pos.y) / (top - cut.crotch).max(0.05)).clamp(0.0, 1.0) * 0.72;
-            let left = (0.5 + pos.x * cut.legs[0].1.signum() / 0.16).clamp(0.0, 1.0);
+            // the waist goes with the hips, lower down more and more with the leg of its side: the front and back open with the stride
+            let legs = ((top - pos.y) / (top - cut.crotch).max(0.05)).clamp(0.0, 1.0) * 0.86;
+            let left = if pos.x * cut.legs[0].1 > 0.0 { 1.0 } else { 0.0 };
             let (l, rt) = ((255.0 * legs * left).round() as u8, (255.0 * legs * (1.0 - left)).floor() as u8);
             v.push(SkirtPoint { pos, nrm, col: cut.col, bi: [cut.hips, cut.legs[0].0, cut.legs[1].0, 0], bw: [255 - l - rt, l, rt, 0] });
             if row < rows {
@@ -2339,6 +2342,40 @@ mod skirt_tests {
         p
     }
 
+    // in mid-stride, legs swung 25 degrees from the hips, neither leg comes out through the front or the back of the tube
+    #[test]
+    fn skirt_tube_holds_the_legs_in_a_stride() {
+        let body = body();
+        for (end, flare) in [(0.22, 0.45), (0.52, 0.4), (0.30, 0.0)] {
+            let (mut v, mut idx, mut inner) = (vec![], vec![], vec![]);
+            let cut = SkirtCut { span: (1.02, end), crotch: 0.80, flare, ease: 0.022, col: Vec3::ONE, hips: 1, legs: [(2, 0.09), (3, -0.09)] };
+            skirt_tube(&body, &cut, &mut inner, &mut v, &mut idx);
+            for stride in [0.44f32, -0.44] {
+                let swung = |p: Vec3, a: f32| Vec3::new(p.x, 0.90 + (p.y - 0.90) * a.cos() - p.z * a.sin(), (p.y - 0.90) * a.sin() + p.z * a.cos());
+                let t: Vec<Vec3> = v.iter().map(|q| {
+                    let w = |k: usize| q.bw[k] as f32 / 255.0;
+                    q.pos * w(0) + swung(q.pos, -stride) * w(1) + swung(q.pos, stride) * w(2)
+                }).collect();
+                for p in body.iter().filter(|p| p.y < 0.80 && p.y > end + 0.14) {
+                    let q = swung(*p, if p.x > 0.0 { -stride } else { stride });
+                    // how far to the front and to the back the tube reaches at that place
+                    let mut hit = [false; 2];
+                    for f in idx.chunks(3) {
+                        let [a, b, c] = [0, 1, 2].map(|k| t[f[k] as usize]);
+                        let side = |a: Vec3, b: Vec3| (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+                        let (u, w, x) = (side(b, c), side(c, a), side(a, b));
+                        if (u >= 0.0 && w >= 0.0 && x >= 0.0) || (u <= 0.0 && w <= 0.0 && x <= 0.0) {
+                            let z = (a.z * u + b.z * w + c.z * x) / (u + w + x);
+                            if z.is_finite() {
+                                hit[(z > q.z) as usize] = true;
+                            }
+                        }
+                    }
+                    assert!(hit[0] && hit[1], "end {end}, stride {stride}: the leg comes through at {q}");
+                }
+            }
+        }
+    }
     #[test]
     fn skirt_tube_from_waist_to_hem() {
         let body = body();
@@ -2375,7 +2412,7 @@ mod skirt_tests {
                 let i = (f as usize).min(rows - 1);
                 let ring = |a: usize| {
                     let r = rings[i][a % m] + (rings[i + 1][a % m] - rings[i][a % m]) * (f - i as f32);
-                    let (s, c) = (a as f32 / m as f32 * std::f32::consts::TAU).sin_cos();
+                    let (s, c) = ((a as f32 + 0.5) / m as f32 * std::f32::consts::TAU).sin_cos();
                     glam::Vec2::new(r * s, r * c)
                 };
                 let q = glam::Vec2::new(p.x, p.z); // (the middle of these rings is at 0, 0)
