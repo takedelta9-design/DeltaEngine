@@ -55,6 +55,8 @@ pub fn make(seed: u32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<
     if !whole.exists() {
         grow(seed, library, out, &Part(watch, 0.0, LAND), &state, &land)?;
     }
+    // the pictures of the land, in one file; here, so that it is made good if the disk was full
+    Tape::join(out, 3)?;
     // a world without people is still a world: whatever goes wrong with them does not take it away
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| people::run(out, library, &Part(watch, LAND, FOLK)))) {
         Ok(Err(End::Stopped)) => return Err(End::Stopped),
@@ -98,7 +100,6 @@ fn grow(seed: u32, library: &Path, out: &Path, watch: &dyn Watch, state: &Path, 
         }
     };
     life::run(f, h, level, seed, library, out, watch, Tape::new(out, 2)?)?;
-    Tape::join(out, 3)?;
     Ok(())
 }
 // how easily the rock gives: loose stuff quickly, what was deep down slowly

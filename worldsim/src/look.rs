@@ -183,6 +183,9 @@ impl Tape {
         self.file.write_all(&pack(&m.px))
     }
     pub fn join(dir: &Path, parts: usize) -> std::io::Result<()> {
+        if (0..parts).all(|p| !Tape::part(dir, p).exists()) {
+            return Ok(()); // joined already
+        }
         let new = dir.join("making.new");
         let mut o = std::fs::File::create(&new)?;
         for p in 0..parts {
