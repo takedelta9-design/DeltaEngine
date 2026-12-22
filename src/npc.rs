@@ -663,22 +663,19 @@ impl NpcManager {
         }
     }
 
+    // Takes away the people who were spawned. Townspeople stay: they would be back a moment later, and the places they
+    // have in their houses would stay taken.
     pub fn clear(&mut self, player: &mut Scene, st: &Studio) -> usize {
-        let count = self.npcs.len();
-        for mut npc in self.npcs.drain(..) {
-            npc.scene.stage.clear_body_from_host(&mut player.stage);
-            npc.scene.demote_impostor();
-            if let Some(slot) = npc.hero_slot {
-                if let Some(o) = self.slot_owner.get_mut(slot) {
-                    *o = None;
-                }
+        let spawned: Vec<u32> = self.npcs.iter().filter(|n| n.folk.is_none()).map(|n| n.id).collect();
+        for &id in &spawned {
+            self.remove(player, st, id);
+        }
+        if self.npcs.is_empty() {
+            if let Some(imp) = st.impostors.borrow_mut().as_mut() {
+                imp.clear_active();
             }
-            self.free_imp_slots.push(npc.imp_slot);
         }
-        if let Some(imp) = st.impostors.borrow_mut().as_mut() {
-            imp.clear_active();
-        }
-        count
+        spawned.len()
     }
 
     pub fn reposition(&mut self, player: &mut Scene, idx: usize, at: Vec2, yaw: f32) {
