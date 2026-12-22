@@ -384,6 +384,15 @@ fn suits(what: Do, s: &Spot, trade: Option<u8>) -> f32 {
     }
 }
 
+// which of the places in a house that are free. Whoever goes to sleep has a bed of their own: counted among all beds of the house, taken or not
+fn choose(l: &[Spot], taken: impl Fn(usize) -> bool, what: Do, trade: Option<u8>, rank: u32, r: &mut Dice) -> Option<usize> {
+    let mut beds = 0;
+    let mine = l.iter().map(|s| s.sort == Sort::Bed && { beds += 1; what == Do::Sleep && beds - 1 == rank });
+    l.iter().zip(mine).enumerate().filter(|(i, _)| !taken(*i)).map(|(i, (s, mine))| {
+        (i, suits(what, s, trade) + if mine { 9.0 } else { 0.0 } + r.next() * 4.0)
+    }).max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
+}
+
 // ---------------------------------------------------------------- the thread that finds places and ways, and makes bodies
 #[derive(Clone, Copy, Debug)]
 pub enum From {
@@ -477,11 +486,7 @@ impl Errands {
         if end.is_none() {
             let l = spots(e.deed.house)?;
             let mut taken = self.taken.lock().unwrap();
-            let mut nth = 0;
-            let best = l.iter().enumerate().filter(|(i, _)| !taken.contains_key(&(e.deed.house, *i as u16))).map(|(i, s)| {
-                let own = if s.sort == Sort::Bed { nth += 1; if nth - 1 == e.rank as usize { 9.0 } else { 0.0 } } else { 0.0 };
-                (i, suits(e.deed.what, s, e.trade) + own + r.next() * 4.0)
-            }).max_by(|a, b| a.1.total_cmp(&b.1))?.0;
+            let best = choose(&l, |i| taken.contains_key(&(e.deed.house, i as u16)), e.deed.what, e.trade, e.rank, &mut r)?;
             taken.insert((e.deed.house, best as u16), e.who);
             let (s, h) = (&l[best], &t.solids[e.deed.house as usize]);
             let abs = |q: Vec2| h.at + h.turn(q).as_dvec2();
@@ -1113,6 +1118,22 @@ mod tests {
     use crate::keys_test::Try;
     fn biggest(b: &Book) -> u32 {
         (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY).max_by_key(|p| b.places[*p as usize].pop).unwrap()
+    }
+    // #87: each their own bed, whoever went to bed before; and nobody but a sleeper is drawn to a bed
+    #[test]
+    fn own_bed() {
+        let spot = |sort| Spot { sort, storey: 0, stand: Vec2::ZERO, face: Vec2::Y, seat: None, soft: false, table: false, desk: false, room: Use::Bed };
+        let l = [spot(Sort::Bed), spot(Sort::Seat), spot(Sort::Bed), spot(Sort::Bed)];
+        for seed in 0..200 {
+            let mut r = Dice(seed);
+            // the first is in bed: the second takes the second bed, not the third
+            assert_eq!(choose(&l, |i| i == 0, Do::Sleep, None, 1, &mut r), Some(2));
+            assert_eq!(choose(&l, |_| false, Do::Sleep, None, 2, &mut r), Some(3));
+            // a visitor or somebody at rest sits down, though the first bed is free
+            for what in [Do::Visit, Do::Rest, Do::Eat] {
+                assert_eq!(choose(&l, |_| false, what, None, 0, &mut r), Some(1), "{what:?}");
+            }
+        }
     }
     // PLACE=<nr>: who does what at which hour
     #[test]
