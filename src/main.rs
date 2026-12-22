@@ -5129,7 +5129,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 (k.up, k.down, k.left, k.right) = (k.up | n.up, k.down | n.down, k.left | n.left, k.right | n.right);
                                 (k.ok, k.back) = (k.ok | n.confirm, k.back | n.cancel);
                             }
-                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), walks: self.walking && self.player.is_some() };
+                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), failed: self.lost.0, walks: self.walking && self.player.is_some() };
                             wants = self.pause.draw(&mut ctx, k, &mut self.front, &mut self.params, &info);
                         }
                         if let Some(m) = &self.measure {
