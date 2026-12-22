@@ -14,7 +14,8 @@ const LEAF: u32 = 2; // a pointed oval that lies as u and v say
 const PRINT: u32 = 3; // the mark of a shoe, lying on the ground
 // metres from the camera
 const SMOKE_FAR: f32 = 220.0;
-const LEAF_FAR: f32 = 45.0;
+const LEAF_FAR: f32 = 32.0; // (farther off a leaf is under a pixel)
+const DRIFT: f32 = 10.0; // as far as one is blown or sways from where it let go
 const SMALL_FAR: f32 = 30.0; // butterflies, midges, fireflies, breath
 const WIND: Vec3 = Vec3::new(0.93, 0.0, 0.37); // the way the trees lean (treewind.wgsl)
 
@@ -74,6 +75,7 @@ pub struct View<'a> {
     pub sun_rad: Vec3,
     pub amb: Vec3,
     pub exposure: f32,
+    pub cut: [[f32; 4]; 2], // what the view from above has opened (above.rs); zeros: nothing
 }
 
 // a number from 0 to 1 that belongs to these
@@ -117,12 +119,11 @@ fn rgba(c: Vec3, a: f32) -> [f32; 4] {
 // Whether the fire of this house is lit: 0 cold, 1 a good fire. Who cooks is asked of the plan the lamps go by (lamps::cooking), so a
 // house that smokes is one where somebody is up. Homes keep the stove going on cold days; smithies and works burn while they work.
 pub fn smoking(seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
-    use worldsim::people::trades::*;
     let d = dice(seed, 11);
     let home = trade == crate::houses::HOME;
     if crate::lamps::cooking(seed, trade, hour) {
         if home { 0.6 + 0.4 * dice(seed, 13) } else { 1.0 }
-    } else if [SMITH, BREWER, PLANT, ENGINES].contains(&(trade as usize)) {
+    } else if crate::build::smoky(trade) {
         if (6.0..18.0).contains(&hour) { 1.0 } else { 0.0 }
     } else if home && warmth < 6.0 && d < 0.65 && crate::lamps::awake(seed, trade, hour) {
         0.6
@@ -180,7 +181,25 @@ pub fn fire(seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
     Some(o)
 }
 // puffs from one chimney: each rises, is taken by the wind, spreads and fades
+// seen from above a roof over the player is taken off, and its chimney with it (cut_k in common.wgsl, the wide circle): how much of a thing
+// at `at` is left
+fn left_of(v: &View, at: Vec3) -> f32 {
+    let [c, c2] = v.cut;
+    if c[3] <= 0.0 {
+        return 1.0;
+    }
+    let (to, rel) = (Vec3::new(c[0], c[1], c[2]), at - v.eye);
+    let l = to.length();
+    let along = rel.dot(to / l);
+    let off = (rel - to / l * along).length() * l / along.max(0.1);
+    1.0 - smooth(1.9, 3.0, rel.y - c2[0]) * (1.0 - smooth(c[3] * 0.7, c[3], off)) * (1.0 - smooth(l + c[3] * 0.8, l + c[3] * 1.3, along))
+}
 fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, f: &Fire) {
+    // no chimney to be seen, no smoke
+    let there = left_of(v, top);
+    if there < 0.01 {
+        return;
+    }
     let far = (top - v.eye).length();
     let near = 1.0 - smooth(SMOKE_FAR * 0.6, SMOKE_FAR, far);
     let n = if far > 90.0 { f.puffs / 2 } else { f.puffs };
@@ -199,7 +218,7 @@ fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, f: &Fire) {
         let at = top + Vec3::Y * (rise + 0.05) + blow * (0.16 * secs * secs.min(3.5) / 1.6) + Vec3::new(r(1), r(2) * 0.4, r(3)) * ((0.15 + 1.1 * age) * f.wide);
         let size = (0.24 + 1.05 * age.powf(0.8)) * f.wide * (0.7 + 0.3 * cloud) * thin.sqrt();
         // (fewer puffs in a chimney's list lie thinner over one another: each hides a little more)
-        let a = f.thick * cloud * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin * dense;
+        let a = f.thick * cloud * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin * dense * there * left_of(v, at);
         // (lit from all round: it is thin enough for the light to go through)
         o.round(PUFF, at, size, rgba(lit(v, f.albedo) + v.amb * f.albedo, a.min(0.85)), 0.5);
     }
@@ -224,8 +243,16 @@ fn leaves(o: &mut Out, v: &View, now: &Now) {
     let (cx, cz) = ((mid.x / CELL as f64).floor() as i64, (mid.y / CELL as f64).floor() as i64);
     let reach = (LEAF_FAR / CELL).ceil() as i64;
     let turning = smooth(250.0, 290.0, v.day);
+    let ahead = Vec2::new(v.fwd.x, v.fwd.z).normalize_or_zero();
+    let round = CELL * 0.71 + DRIFT;
     for j in -reach..=reach {
         for i in -reach..=reach {
+            // a square that is out of reach, or behind the camera with all it drops, is not gone through
+            let c = DVec2::new((cx + i) as f64 + 0.5, (cz + j) as f64 + 0.5) * CELL as f64 - mid;
+            let c = Vec2::new(c.x as f32, c.y as f32);
+            if c.length() > LEAF_FAR + round || c.dot(ahead) < -round {
+                continue;
+            }
             let cell = ((cx + i) as u32).wrapping_mul(73_856_093) ^ ((cz + j) as u32).wrapping_mul(19_349_663);
             for n in 0..9u32 {
                 let key = cell ^ n.wrapping_mul(83_492_791);
@@ -238,6 +265,10 @@ fn leaves(o: &mut Out, v: &View, now: &Now) {
                 let r = |k| dice(key ^ turn.wrapping_mul(2654435761), k);
                 let from = DVec2::new((cx + i) as f64 + r(4) as f64, (cz + j) as f64 + r(5) as f64) * CELL as f64 - org;
                 let from = Vec2::new(from.x as f32, from.y as f32);
+                let by = from - Vec2::new(v.eye.x, v.eye.z);
+                if by.length() > LEAF_FAR + DRIFT || by.dot(ahead) < -DRIFT {
+                    continue;
+                }
                 // out of a crown, or not at all
                 let top = (v.crown)(from.x, from.y);
                 if top < -1.0e8 {
@@ -892,7 +923,24 @@ impl Motes {
 mod tests {
     use super::*;
     fn view(time: f32) -> View<'static> {
-        View { crown: &|_, _| 9.0, time, day: 280.0, eye: Vec3::new(0.0, 2.0, 0.0), vp: Mat4::IDENTITY, fwd: Vec3::Z, rain: 0.0, wind: 1.0, sun: Vec3::new(0.3, 0.8, 0.5).normalize(), sun_rad: Vec3::ONE, amb: Vec3::splat(0.2), exposure: 0.4 }
+        View { crown: &|_, _| 9.0, time, day: 280.0, eye: Vec3::new(0.0, 2.0, 0.0), vp: Mat4::IDENTITY, fwd: Vec3::Z, rain: 0.0, wind: 1.0, sun: Vec3::new(0.3, 0.8, 0.5).normalize(), sun_rad: Vec3::ONE, amb: Vec3::splat(0.2), exposure: 0.4, cut: Default::default() }
+    }
+    #[test]
+    fn a_chimney_that_is_opened_away_takes_its_smoke_with_it() {
+        let mut v = view(40.0);
+        v.eye = Vec3::new(0.0, 20.0, -20.0);
+        let fire = fire(3, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
+        let puffs = |v: &View, top: Vec3| {
+            let mut l = vec![];
+            smoke(&mut Out { l: &mut l, eye: v.eye }, v, top, 7, &fire);
+            l.len()
+        };
+        let (over, away) = (Vec3::new(0.0, 6.0, 0.0), Vec3::new(40.0, 6.0, 0.0));
+        assert!(puffs(&v, over) > 0, "from over the shoulder nothing is opened");
+        // the player stands at the middle, on the ground at 0: their hips as the eye sees them, and how wide it is open
+        v.cut = [[0.0, 1.2 - 20.0, 20.0, 9.0], [-20.0, 0.0, 0.0, 0.0]];
+        assert_eq!(puffs(&v, over), 0);
+        assert!(puffs(&v, away) > 0);
     }
     #[test]
     fn smoke_is_the_same_at_the_same_moment_and_thins_as_it_rises() {

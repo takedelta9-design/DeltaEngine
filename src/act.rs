@@ -322,6 +322,7 @@ pub enum Deed {
     Shove,
     Hold,            // hands on something heavy or firm
     Shut,            // they have walked away from the furniture they looked into
+    Chew,            // a mouthful of what they eat
     Work(AtWork),    // the recorded hands at work, mostly of other people
 }
 // where the hands go in a recording of work (motion.rs, play_emote)
@@ -546,6 +547,9 @@ pub(super) fn free_to_act(a: &Act, s: &Scene) -> bool {
 }
 // They lie where they collapsed: whatever is pressed first, they get up. Was that so?
 fn called_up(s: &mut Scene) -> bool {
+    if s.hunger.dead() && s.mover.as_ref().is_some_and(|m| m.down()) {
+        return true; // (nobody calls the dead)
+    }
     match &mut s.mover {
         Some(m) if m.down() => {
             m.get_up();
