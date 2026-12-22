@@ -89,7 +89,7 @@
         { "tie": -0.35, "who": "client" },
         { "name": -0.08 },
         { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.3, "says": "pulled on {by}'s shoulder until something tore" },
-        { "need": "healer/herb drink", "who": "client", "p": 0.3 }
+        { "need": "healer/herb drink", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] }
       ],
       "undone": [
         { "hurt": [30, 90], "lasting": 0.2, "who": "client", "says": "has an arm hanging useless from a shoulder left out too long" },
@@ -159,7 +159,7 @@
         { "kill": "of weeks flat on the back after a broken hip", "p": 0.12, "who": "client" },
         { "hurt": [90, 180], "lasting": 0.15, "who": "client", "says": "lay a whole season waiting for a hip to knit" },
         { "tie": 0.2, "who": "client" },
-        { "feel": "weary", "by": 0.2, "of": "family", "who": "family", "p": 0.3, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.woman", "from": 0, "to": 1, "times": 2 }], "says": "lifted and turned somebody at home all winter" },
+        { "feel": "weary", "by": 0.2, "of": "family", "who": "family", "p": 0.3, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.woman", "from": 0, "to": 1, "times": 2 }], "says": "lifted and turned somebody at home for months" },
         { "need": "healer/fever to watch", "who": "client", "p": 0.2 }
       ],
       "bad": [
@@ -167,20 +167,19 @@
         { "hurt": [120, 240], "lasting": 0.35, "who": "client", "says": "never walked right after {by} had done with the hip" },
         { "tie": -0.35, "who": "family", "p": 0.4 },
         { "name": -0.08 },
-        { "feel": "weary", "by": 0.3, "of": "family", "who": "family", "p": 0.3, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.woman", "from": 0, "to": 1, "times": 2 }], "says": "lifted and turned somebody at home all winter" },
+        { "feel": "weary", "by": 0.3, "of": "family", "who": "family", "p": 0.3, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.woman", "from": 0, "to": 1, "times": 2 }], "says": "lifted and turned somebody at home for months" },
         { "need": "healer/fever to watch", "who": "client", "p": 0.3 }
       ],
       "undone": [
         { "kill": "of a broken hip with nobody to set it", "p": 0.4, "who": "client" },
         { "hurt": [150, 300], "lasting": 0.45, "who": "client", "says": "lay with a broken hip and never stood alone again" },
-        { "feel": "weary", "by": 0.3, "of": "family", "who": "family", "p": 0.3, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "lifted and turned somebody at home all winter" }
+        { "feel": "weary", "by": 0.3, "of": "family", "who": "family", "p": 0.3, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "lifted and turned somebody at home for months" }
       ]
     },
     {
       "id": "back put out",
       "to": "person",
       "rate": 0.003,
-      "years": [1, 89],
       "more": [
         { "if": "person.age", "from": 24, "to": 10, "times": 0 },
         { "if": "person.age", "from": 24, "to": 45, "times": 2 },
@@ -197,7 +196,7 @@
       "done": [
         { "tie": 0.1, "who": "client" },
         { "name": 0.02 },
-        { "feel": "joy", "by": 0.08, "of": "work", "who": "client", "p": 0.15, "says": "stood straight again after {by} walked a knee up the spine" }
+        { "feel": "joy", "by": 0.08, "of": "work", "who": "client", "p": 0.15, "says": "stood straight again after {by} had worked the back loose" }
       ],
       "bad": [
         { "hurt": [12, 40], "lasting": 0.05, "who": "client", "says": "had a back made far worse by {by}" },
@@ -246,7 +245,7 @@
         { "if": "person.age", "from": 35, "to": 58, "times": 2.5 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
       ],
-      "says": "wrenched their own back hauling a joint home",
+      "says": "wrenched their own back hauling a joint back into place",
       "then": [
         { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.6 },
         { "need": "bonesetter/back put out", "who": "worker" }
