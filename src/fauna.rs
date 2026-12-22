@@ -769,7 +769,8 @@ impl Fauna {
         self.clock += dt;
         self.gather(eye, day);
         let away = ABOUT + 260.0;
-        self.all.retain(|b| { let d = b.at.distance(eye); d < away && (b.kind < SMALL || d < 420.0) });
+        // (along the ground: height does not count, or those below somebody who climbs would be gone on the way back down on the same spot)
+        self.all.retain(|b| { let d = Vec2::new(b.at.x - eye.x, b.at.z - eye.z).length(); d < away && (b.kind < SMALL || d < 420.0) });
         self.models(&r.gpu);
         let me = Vec2::new(eye.x, eye.z);
         if self.trunks_at.distance(me) > 9.0 && self.turn % 20 == 0 {
