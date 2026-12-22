@@ -530,6 +530,12 @@ impl Act {
     }
     pub(super) fn lay_down(&mut self, s: &mut Scene, k: usize) {
         let Some(h) = self.hands.held[k].clone() else { return };
+        // a handover still under way ends here: it must not bring back what goes down, nor hold up letting it go
+        if self.hands.pass.take().is_some() {
+            for k in 0..2 {
+                self.hands.carry[k] = self.hands.item(k).is_some() as i32 as f32;
+            }
+        }
         let moving = s.mover.as_ref().is_none_or(|m| m.speed() > 0.6) || self.keys.length() > 0.3;
         if self.air || self.busy() || self.hands.dig.is_some() {
             self.let_go(s, k, None);
