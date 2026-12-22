@@ -2,7 +2,8 @@
 // its own, made from its size and its number alone, the first time somebody comes near it; so it is the same every time and nothing is stored.
 //   - the walls, floors and steps are boxes (`Part`), counted from the middle of the house: x along its front, y over its floor, z towards its back
 //   - towns.rs asks them for what is solid, rooms.rs draws them, stage.rs takes the doors from here
-// The windows and the front door are where homes.wgsl paints them on the houses far away.
+// The windows and the front door come from the building kit (build.rs), which also gives them to the houses far away.
+use crate::build::{self, window};
 use glam::{Vec2, Vec3};
 
 pub const THICK: f32 = 0.22; // the walls outside
@@ -92,16 +93,6 @@ pub struct Inside {
 }
 pub const HOME: u8 = 255;
 
-// the same as `window` in homes.wgsl: whether there is one in the i-th field of a wall
-pub fn window(key: u32, f: u32, i: u32, st: u32) -> bool {
-    let mut h = key ^ (f.wrapping_mul(0x9e37_79b1) ^ i.wrapping_mul(0x85eb_ca77) ^ st.wrapping_mul(0xc2b2_ae3d));
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x2c1b_3c6d);
-    h ^= h >> 12;
-    h = h.wrapping_mul(0x297a_2d39);
-    h ^= h >> 15;
-    h % 100 < 84
-}
 struct Dice(u32);
 impl Dice {
     fn next(&mut self) -> f32 {
@@ -154,9 +145,7 @@ impl Maker<'_> {
     }
     // where the fields of an outer wall are: how many, how wide
     fn fields(&self, side: bool) -> (usize, f32) {
-        let half = if side { self.i.half.y } else { self.i.half.x };
-        let n = (half * 2.0 / 2.7).floor().max(1.0);
-        (n as usize, half * 2.0 / n)
+        build::fields(if side { self.i.half.y } else { self.i.half.x })
     }
     // a wall inside that would end in a window goes beside it
     fn beside(&self, v: f32, side: bool) -> f32 {
@@ -175,8 +164,7 @@ impl Maker<'_> {
         [c - 0.54, c + 0.54].into_iter().filter(|p| (lo..=hi).contains(p)).min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs())).unwrap_or(v)
     }
     fn door_x(&self) -> f32 {
-        let (n, w) = self.fields(false);
-        ((n as f32 * 0.5).floor() + 0.5) * w - self.i.half.x
+        build::front_door(&build::openings(self.i)).at
     }
     // the hole of a door and its leaf. to: the side it opens to
     fn gate(&mut self, l: Line, at: f32, st: usize, outer: bool, to: f32) -> Hole {
@@ -201,15 +189,13 @@ impl Maker<'_> {
         let i = *self.i;
         let (hx, hz) = (i.half.x, i.half.y);
         let firm = i.trade != HOME;
-        let xd = self.door_x();
+        let open = build::openings(&i);
+        let xd = build::front_door(&open).at;
         let t = THICK * 0.5;
         for st in 0..i.storeys as usize {
             let y = st as f32 * i.high;
             let span = (if st == 0 { -i.deep } else { y }, y + i.high + if st + 1 == i.storeys as usize { 0.15 } else { 0.0 });
             for f in 0..4u32 {
-                let side = f > 1;
-                let (n, w) = self.fields(side);
-                let half = if side { hz } else { hx };
                 let l = match f {
                     0 => Line { x: true, at: -hz + t, from: -hx, to: hx },
                     1 => Line { x: true, at: hz - t, from: -hx, to: hx },
@@ -217,27 +203,25 @@ impl Maker<'_> {
                     _ => Line { x: false, at: -hx + t, from: -hz + THICK, to: hz - THICK },
                 };
                 let mut holes = vec![];
-                for k in 0..n {
-                    let at = (k as f32 + 0.5) * w - half;
-                    if f == 0 && st == 0 && k == n / 2 {
-                        if firm {
-                            // two leaves: one stands still. The hole is as wide as the door on the picture
-                            let top = (i.high - 0.5).min(2.5);
-                            holes.push(Hole { at: xd, half: 0.95, y0: 0.0, y1: top });
-                            self.p.gates.push(Gate { hinge: Vec2::new(xd + 0.93, l.at), along: -Vec2::X, away: Vec2::Y, storey: 0, outer: true, ajar: 0.0 });
-                            self.part(Vec3::new(xd - 0.95, 0.0, l.at - 0.025), Vec3::new(xd + 0.03, GAP.1, l.at + 0.025), LEAF, 0, Use::Living);
-                            self.part(Vec3::new(xd - 0.95, GAP.1, l.at - 0.03), Vec3::new(xd + 0.95, top, l.at + 0.03), TRIM, 0, Use::Living);
-                            for s in [-1.0f32, 1.0] {
-                                let c = Vec2::new(xd, l.at + s * 0.75);
-                                self.dirty.push((0, c - Vec2::new(1.0, 0.75), c + Vec2::new(1.0, 0.75)));
-                            }
-                        } else {
-                            let h = self.gate(l, xd, 0, true, 1.0);
-                            holes.push(h);
+                for o in open.iter().filter(|o| o.face as u32 == f && o.storey as usize == st && o.kind != build::SIGN) {
+                    let at = o.at;
+                    if o.kind == build::DOUBLE {
+                        // two leaves: one stands still. The hole is as wide as the door on the picture
+                        let (half, top) = (o.half.x, o.y + o.half.y);
+                        holes.push(Hole { at, half, y0: 0.0, y1: top });
+                        self.p.gates.push(Gate { hinge: Vec2::new(at + 0.93, l.at), along: -Vec2::X, away: Vec2::Y, storey: 0, outer: true, ajar: 0.0 });
+                        self.part(Vec3::new(at - half, 0.0, l.at - 0.025), Vec3::new(at + 0.03, GAP.1, l.at + 0.025), LEAF, 0, Use::Living);
+                        self.part(Vec3::new(at - half, GAP.1, l.at - 0.03), Vec3::new(at + half, top, l.at + 0.03), TRIM, 0, Use::Living);
+                        for s in [-1.0f32, 1.0] {
+                            let c = Vec2::new(at, l.at + s * 0.75);
+                            self.dirty.push((0, c - Vec2::new(1.0, 0.75), c + Vec2::new(1.0, 0.75)));
                         }
-                    } else if w > 1.5 && window(i.key, f, k as u32, st as u32) {
-                        let mid = y + i.high * 0.56;
-                        let h = Hole { at, half: 0.48, y0: mid - i.high * 0.205, y1: mid + i.high * 0.205 };
+                    } else if o.kind == build::DOOR {
+                        let h = self.gate(l, at, 0, true, 1.0);
+                        holes.push(h);
+                    } else {
+                        let (mid, half) = (o.y, o.half.x);
+                        let h = Hole { at, half, y0: mid - o.half.y, y1: mid + o.half.y };
                         holes.push(h);
                         // a cross of bars in it, and a sill
                         let bar = |m: &mut Self, a0: f32, a1: f32, y0: f32, y1: f32, deep: (f32, f32)| {
@@ -245,8 +229,8 @@ impl Maker<'_> {
                             m.part(lo, hi, TRIM, st, Use::Living);
                         };
                         bar(self, at - 0.02, at + 0.02, h.y0, h.y1, (-0.02, 0.02));
-                        bar(self, at - 0.48, at + 0.48, mid - 0.02, mid + 0.02, (-0.021, 0.021));
-                        bar(self, at - 0.54, at + 0.54, h.y0 - 0.03, h.y0 + 0.005, (-t - 0.04, t + 0.04));
+                        bar(self, at - half, at + half, mid - 0.02, mid + 0.02, (-0.021, 0.021));
+                        bar(self, at - half - 0.06, at + half + 0.06, h.y0 - 0.03, h.y0 + 0.005, (-t - 0.04, t + 0.04));
                     }
                 }
                 self.wall(l, THICK, span, &holes, OUTER, st);

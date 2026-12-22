@@ -8,6 +8,7 @@ struct House {
     paint: vec4<f32>,    // a: how far the ground at the door lies under the floor
     cover: vec4<f32>,    // a: its foot under the floor
     more: vec4<f32>,     // its number + 1, storeys, what it is + a number of its own (as in homes.wgsl), -
+    open: vec4<u32>,     // its openings (build.wgsl): where they begin, how many on each wall
 }
 @group(0) @binding(249) var<storage, read> houses: array<House>;
 struct PIn {
@@ -159,7 +160,7 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     let st = f32(in.tag.x >> 8u & 255u);
     let y = q.y - st * h.size.w;
     if (f < 4u) {
-        let w = wall_paint(f, q, h.size, h.paint, h.more.z, px, dist, true);
+        let w = wall_paint(f, q, h.size, h.paint, h.more.z, h.open.xy, px, dist, true);
         alb = w.alb;
         shade = w.lit;
     } else if (stuff < 2u) {

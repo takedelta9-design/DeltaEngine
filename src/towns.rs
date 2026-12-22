@@ -5,6 +5,7 @@
 //   - nobody walks through a wall: `top`, `out` and `hit` are asked by stage.rs, and `near` gives the same walls to the physics and to the rays
 // Far away a house is a box with a roof, a door and windows painted on. Near by it has rooms: inside.rs makes them from houses.rs, rooms.rs draws them.
 use super::*;
+use crate::build::{self, Mass, Opening, OVER};
 use crate::pipes::Keeps;
 use glam::{DVec2, Vec2};
 use std::collections::HashMap;
@@ -72,7 +73,7 @@ impl Solid {
         l
     }
 }
-// as homes.wgsl reads it
+// a building as homes.wgsl reads it (its Building)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Inst {
@@ -81,14 +82,20 @@ struct Inst {
     size: [f32; 4], // half as long, half as deep, height of the walls, height of the roof
     paint: [u8; 4], // square roots; a: how far the ground at the door lies under the floor, in 32nds of a metre
     cover: [u8; 4],
+    open: u32,      // where its openings begin, and how many are on each of its four walls
+    faces: u32,
     more: [f32; 4], // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
 }
+pub const BUILDING: usize = std::mem::size_of::<Inst>(); // as large as homes.wgsl's Building
 pub struct Towns {
     pub solids: Vec<Solid>,
     first: Vec<u32>, // where in `inst` each of them begins
+    of: Vec<u32>,    // where in `masses` the pieces of each of `inst` begin, and one more: the end
+    masses: Vec<Mass>,
+    openings: Vec<[u32; 4]>,
     near: HashMap<(i32, i32), Vec<u32>>,
     inst: Vec<Inst>,
-    parts: Vec<(DVec2, f32, f32, std::ops::Range<u32>)>, // middle, how far it reaches, the middle of its height; which instances
+    parts: Vec<(DVec2, f32, f32, std::ops::Range<u32>)>, // middle, how far it reaches, the middle of its height; which of `masses`
     items: Vec<Item>,
     pub places: Vec<(DVec2, f32)>, // where people live today, and how wide
 }
@@ -218,7 +225,7 @@ impl Towns {
     // Stands up what is told: buildings, streets (`ways`), roads with their bridges, places. Heights are looked up on the ground they stand on
     fn raise(all: Vec<(worldsim::people::book::Spot, Look, u32, u8)>, ways: Vec<Item>, road: &[roads::Road], places: Vec<(DVec2, f32)>) -> Towns {
         let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
-        let build = |(s, l, seed, trade): &(worldsim::people::book::Spot, Look, u32, u8)| -> (Solid, Inst) {
+        let stand = |(s, l, seed, trade): &(worldsim::people::book::Spot, Look, u32, u8)| -> (Solid, Inst, Vec<Opening>) {
             let (at, along, half) = (xy(s.at), Vec2::from_angle(s.way), Vec2::new(s.half.0, s.half.1));
             let back = Vec2::new(-along.y, along.x);
             let ground = |u: f32, v: f32| { let p = at + (along * (u * half.x) + back * (v * half.y)).as_dvec2(); land_abs(p.x, p.y).0 };
@@ -234,7 +241,9 @@ impl Towns {
             let high = (half.y * l.pitch).min(6.0);
             let drop = (floor - ground(0.0, -1.0 - 0.6 / half.y)).clamp(0.0, 7.9);
             let own = l.class as f32 + 0.999 * grain(*seed, 11);
-            let inner = Some(crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: *trade, seed: *seed });
+            let inner = crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: *trade, seed: *seed };
+            let openings = build::openings(&inner);
+            let inner = Some(inner);
             let solid = Solid { at, along, half, foot, eave, ridge: eave + high, rise: 0.0, deck: false, paint: WALLS[l.wall], cover: ROOFS[l.roof], k: 0, inner };
             let tone = 0.82 + 0.36 * grain(*seed, 9);
             let inst = Inst {
@@ -243,16 +252,18 @@ impl Towns {
                 size: [half.x, half.y, eave - foot, high],
                 paint: eight(solid.paint.map(|c| c * tone), drop / 8.0),
                 cover: eight(solid.cover.map(|c| c * (0.8 + 0.4 * grain(*seed, 10))), 1.0),
+                open: 0,
+                faces: build::per_face(&openings),
                 more: [floor - foot, 0.0, l.high, own],
             };
-            (solid, inst)
+            (solid, inst, openings)
         };
         let threads = std::thread::available_parallelism().map_or(6, |n| n.get());
-        let mut made: Vec<(Solid, Vec<Inst>)> = std::thread::scope(|s| {
-            let l: Vec<_> = all.chunks(all.len().div_ceil(threads).max(1)).map(|c| s.spawn(|| c.iter().map(|a| { let (s, i) = build(a); (s, vec![i]) }).collect::<Vec<_>>())).collect();
+        let mut made: Vec<(Solid, Vec<Inst>, Vec<Opening>)> = std::thread::scope(|s| {
+            let l: Vec<_> = all.chunks(all.len().div_ceil(threads).max(1)).map(|c| s.spawn(|| c.iter().map(|a| { let (s, i, o) = stand(a); (s, vec![i], o) }).collect::<Vec<_>>())).collect();
             l.into_iter().flat_map(|h| h.join().unwrap()).collect()
         });
-        let mut items: Vec<Item> = made.iter().map(|(s, _)| Item::House(s.at, s.along, s.half)).collect();
+        let mut items: Vec<Item> = made.iter().map(|(s, ..)| Item::House(s.at, s.along, s.half)).collect();
         // ---- streets and paths
         items.extend(ways);
         // ---- bridges: the pieces that belong to one go from bank to bank, all on one slope
@@ -272,21 +283,34 @@ impl Towns {
                 k += 1;
             }
             if !wide {
-                made.extend(bridge(&pts));
+                made.extend(bridge(&pts).into_iter().map(|(s, i)| (s, i, vec![])));
             }
         }
         // ---- what is drawn together lies together
         let part = |p: DVec2| ((p.y.rem_euclid(LONG) / PART) as i32, (p.x.rem_euclid(LONG) / PART) as i32);
         made.sort_by_key(|m| part(m.0.at));
         let (mut inst, mut parts) = (vec![], vec![]);
+        let (mut of, mut masses, mut openings) = (vec![], vec![], vec![]);
         for c in made.chunk_by(|a, b| part(a.0.at) == part(b.0.at)) {
-            let first = inst.len() as u32;
-            c.iter().for_each(|m| inst.extend(&m.1));
+            let first = masses.len() as u32;
+            for m in c {
+                for (j, i) in m.1.iter().enumerate() {
+                    let n = inst.len() as u32;
+                    of.push(masses.len() as u32);
+                    // (homes.wgsl has the same sign for a plank of a bridge)
+                    if i.more[3] >= 9.0 { masses.push(build::plank(i.size, n)); } else { masses.extend(build::house(i.size, i.more[3], n)); }
+                    inst.push(Inst { open: openings.len() as u32, ..*i });
+                    if j == 0 {
+                        openings.extend(m.2.iter().map(build::packed));
+                    }
+                }
+            }
             let mid = c[0].0.at + c.iter().map(|m| off(c[0].0.at, m.0.at).as_dvec2()).sum::<DVec2>() / c.len() as f64;
             let wide = c.iter().map(|m| off(mid, m.0.at).length() + m.0.half.length()).fold(0.0, f32::max);
             let (lo, hi) = c.iter().fold((f32::MAX, f32::MIN), |h, m| (h.0.min(m.0.foot), h.1.max(m.0.ridge)));
-            parts.push((mid, wide.hypot((hi - lo) * 0.5), (lo + hi) * 0.5, first..inst.len() as u32));
+            parts.push((mid, wide.hypot((hi - lo) * 0.5), (lo + hi) * 0.5, first..masses.len() as u32));
         }
+        of.push(masses.len() as u32);
         let first = made.iter().scan(0, |n, m| { let f = *n; *n += m.1.len() as u32; Some(f) }).collect();
         let solids: Vec<Solid> = made.into_iter().enumerate().map(|(k, m)| Solid { k: k as u32, ..m.0 }).collect();
         // every square knows what stands closer to it than 14 m
@@ -305,7 +329,17 @@ impl Towns {
                 }
             }
         }
-        Towns { solids, first, near, inst, parts, items, places }
+        Towns { solids, first, of, masses, openings, near, inst, parts, items, places }
+    }
+    // the pieces the building k is made of (for a bridge, those of all its planks)
+    pub fn masses(&self, k: u32) -> &[Mass] {
+        let end = self.first.get(k as usize + 1).map_or(self.inst.len(), |f| *f as usize);
+        &self.masses[self.of[self.first[k as usize] as usize] as usize..self.of[end] as usize]
+    }
+    // what rooms.wgsl is told of its openings
+    pub fn open(&self, k: u32) -> [u32; 4] {
+        let i = &self.inst[self.first[k as usize] as usize];
+        [i.open, i.faces, 0, 0]
     }
     // the streets and paths: from, to, how wide
     pub fn ways(&self) -> impl Iterator<Item = (DVec2, DVec2, f32)> + '_ {
@@ -386,7 +420,7 @@ fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
         let half = Vec2::new(l * 0.5 + 0.25, DECK);
         let rise = (y1 - y0) * (2.0 * half.x / l);
         let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, rise, deck: true, paint: col, cover: col, k: 0, inner: None };
-        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)] };
+        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)] };
         let mut l2 = vec![bx(mid, y - 0.28, half.x, half.y, 0.28, rise, 1)];
         for s in [-1.0f32, 1.0] {
             let rail = mid + (side * (s * (DECK - 0.08))).as_dvec2();
@@ -576,7 +610,8 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
 pub struct Homes {
     pub houses: wgpu::Buffer, // the ones with rooms, for rooms.wgsl
     nears: wgpu::Buffer,      // for each building whether it is one of them
-    buf: wgpu::Buffer,
+    pub openings: wgpu::Buffer,
+    buf: wgpu::Buffer, // the pieces, one instance each
     draw: wgpu::RenderPipeline,
     bg: wgpu::BindGroup,
     casc: wgpu::RenderPipeline,
@@ -587,7 +622,7 @@ pub struct Homes {
     seen: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
     close: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
 }
-const CORNERS: u32 = 72;
+const CORNERS: u32 = 36; // MASS_CORNERS in build.wgsl
 pub struct Look3<'a> {
     pub g: &'a wgpu::Buffer,
     pub scene: &'a [wgpu::BindGroupEntry<'a>], // what its light needs: see fs_home
@@ -599,12 +634,15 @@ impl Homes {
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
         let t = get().filter(|t| !t.inst.is_empty())?;
         let d = &gpu.device;
-        let buf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("homes"), contents: bytemuck::cast_slice(&t.inst), usage: wgpu::BufferUsages::VERTEX });
+        let init = |label, data: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage });
+        let buf = init("homes", bytemuck::cast_slice(&t.masses), wgpu::BufferUsages::VERTEX);
+        let buildings = init("buildings", bytemuck::cast_slice(&t.inst), wgpu::BufferUsages::STORAGE);
+        let openings = init("openings", bytemuck::cast_slice(if t.openings.is_empty() { &[[0u32; 4]][..] } else { &t.openings }), wgpu::BufferUsages::STORAGE);
         let m = shader(gpu, "homes", &crate::rooms::source());
         let store = |label, size: usize| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let (houses, nears) = (store("houses", crate::rooms::MOST * 80), store("houses near by", t.inst.len() * 4));
-        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Float32x4];
-        let buffers = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Inst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &attrs })];
+        let (houses, nears) = (store("houses", crate::rooms::MOST * crate::rooms::HOUSE), store("houses near by", t.inst.len() * 4));
+        let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Float32x3, 3 => Uint32];
+        let buffers = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Mass>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &attrs })];
         let draw = d.render_pipe(&wgpu::RenderPipelineDescriptor {
             label: Some("homes"),
             layout: None,
@@ -633,12 +671,13 @@ impl Homes {
         let ub = |label, data: &[u8]| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST });
         let group = |p: &wgpu::RenderPipeline, e: &[wgpu::BindGroupEntry]| landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("homes"), layout: &p.get_bind_group_layout(0), entries: e });
         let g0 = || wgpu::BindGroupEntry { binding: 0, resource: l.g.as_entire_binding() };
-        let bg = group(&draw, &[&[g0(), wgpu::BindGroupEntry { binding: 249, resource: houses.as_entire_binding() }, wgpu::BindGroupEntry { binding: 250, resource: nears.as_entire_binding() }][..], l.scene].concat());
+        let b253 = || wgpu::BindGroupEntry { binding: 253, resource: buildings.as_entire_binding() };
+        let bg = group(&draw, &[&[g0(), wgpu::BindGroupEntry { binding: 249, resource: houses.as_entire_binding() }, wgpu::BindGroupEntry { binding: 250, resource: nears.as_entire_binding() }, b253(), wgpu::BindGroupEntry { binding: 254, resource: openings.as_entire_binding() }][..], l.scene].concat());
         let which: Vec<wgpu::Buffer> = (0..3u32).map(|k| ub("homes cascade", bytemuck::cast_slice(&[k, 0, 0, 0]))).collect();
-        let bg_casc = which.iter().map(|w| group(&casc, &[g0(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
+        let bg_casc = which.iter().map(|w| group(&casc, &[g0(), b253(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub("homes sun", &[0u8; 64]));
-        let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Homes { houses, nears, buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, seen: Default::default(), close: Default::default() })
+        let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), b253(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
+        Some(Homes { houses, nears, openings, buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, seen: Default::default(), close: Default::default() })
     }
     // a house has rooms from now on (which of `houses` it is, + 1), or none any more (0)
     pub fn mark(&self, q: &wgpu::Queue, k: u32, v: u32) {
@@ -743,27 +782,53 @@ pub fn shapes() -> [(Vec<f32>, Vec<u32>); 2] {
 // where each of them stands: which shape, how it is turned and stretched, its colour. eye from the middle of the world
 pub fn rayed(eye: DVec2, half: f32) -> Vec<(usize, [f32; 12], u32)> {
     let mut o = vec![];
+    let Some(t) = get() else { return o };
     for s in near(eye, half).iter().take(RAYED) {
         // seen from the side of the world the camera is on
         let d = off(eye, s.at);
-        let (x, z) = ((eye.x + d.x as f64) as f32, (eye.y + d.y as f64) as f32);
-        let (a, b) = (s.along, s.back());
-        let tag = |c: [f32; 3]| TAG | c.iter().enumerate().fold(0, |t, (i, v)| t | ((v.sqrt().min(1.0) * 127.0) as u32) << (7 * i));
-        let put = |hx: f32, hz: f32, y0: f32, high: f32, up: f32| [a.x * hx, 0.0, b.x * hz, x, up, high, 0.0, y0, a.y * hx, 0.0, b.y * hz, z];
-        o.push((0, put(s.half.x, s.half.y, s.foot, s.eave - s.foot, s.rise * 0.5), tag(s.paint)));
-        if s.ridge > s.eave + 0.05 {
-            let k = (s.ridge - s.eave) / s.half.y;
-            // (not over its ends: they close the gable, and the wall there would lie in its own shadow)
-            o.push((1, put(s.half.x, s.half.y + OVER, s.eave - k * OVER, s.ridge - s.eave + k * OVER, 0.0), tag(s.cover) | 0x20_0000));
-        }
+        let at = Vec2::new((eye.x + d.x as f64) as f32, (eye.y + d.y as f64) as f32);
+        ray_shapes(s, if s.deck { &[] } else { t.masses(s.k) }, at, &mut o);
     }
     o
 }
-const OVER: f32 = 0.35; // how far a roof stands out (homes.wgsl has the same)
+// the shapes of one building, standing at `at`
+fn ray_shapes(s: &Solid, masses: &[Mass], at: Vec2, o: &mut Vec<(usize, [f32; 12], u32)>) {
+    let (x, z) = (at.x, at.y);
+    let (a, b) = (s.along, s.back());
+    let tag = |c: [f32; 3]| TAG | c.iter().enumerate().fold(0, |t, (i, v)| t | ((v.sqrt().min(1.0) * 127.0) as u32) << (7 * i));
+    let put = |hx: f32, hz: f32, y0: f32, high: f32, up: f32| [a.x * hx, 0.0, b.x * hz, x, up, high, 0.0, y0, a.y * hx, 0.0, b.y * hz, z];
+    // (a bridge is one box from end to end, not plank by plank and post by post)
+    if s.deck {
+        o.push((0, put(s.half.x, s.half.y, s.foot, s.eave - s.foot, s.rise * 0.5), tag(s.paint)));
+        return;
+    }
+    for m in masses {
+        let (hx, hz, y0, high) = (m.hi[0], m.hi[2], s.foot + m.lo[1], m.hi[1] - m.lo[1]);
+        if m.shape == build::WALLS {
+            o.push((0, put(hx, hz, y0, high, 0.0), tag(s.paint)));
+        } else if m.shape == build::ROOF && high > 0.05 {
+            let k = high / hz;
+            // (not over its ends: they close the gable, and the wall there would lie in its own shadow)
+            o.push((1, put(hx, hz + OVER, y0 - k * OVER, high + k * OVER, 0.0), tag(s.cover) | 0x20_0000));
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    // the rays get a box as large as the walls and a prism as large as the roof; the chimney casts no traced shadow
+    #[test]
+    fn rays_get_walls_and_roof() {
+        let s = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(4.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
+        let mut o = vec![];
+        ray_shapes(&s, &build::house([4.0, 3.0, 3.0, 2.0], 0.3, 0), Vec2::new(100.0, 200.0), &mut o);
+        assert_eq!(o.len(), 2);
+        assert_eq!((o[0].0, o[0].1), (0, [4.0, 0.0, -0.0, 100.0, 0.0, 3.0, 0.0, 10.0, 0.0, 0.0, 3.0, 200.0]));
+        // (out over the eaves at front and back, down along the slope)
+        let (k, m) = (o[1].0, o[1].1);
+        assert!(k == 1 && (m[10] - (3.0 + OVER)).abs() < 1e-5 && (m[7] - (13.0 - OVER * 2.0 / 3.0)).abs() < 1e-5 && (m[5] + m[7] - 15.0).abs() < 1e-5, "{m:?}");
+    }
     // the walls, the roofs and what the card is told, held against the list of what stands; WORLD=worlds/<seed> another world
     #[test]
     fn towns_stand() {
@@ -774,7 +839,8 @@ mod tests {
         load(&|_| {});
         let t = get().expect("people live here");
         println!("{} solids, {} drawn pieces in {} parts, {} in the squares, {:.2} s", t.solids.len(), t.inst.len(), t.parts.len(), t.near.len(), t0.elapsed().as_secs_f32());
-        assert_eq!(t.parts.iter().map(|p| p.3.len()).sum::<usize>(), t.inst.len());
+        assert_eq!(t.parts.iter().map(|p| p.3.len()).sum::<usize>(), t.masses.len());
+        assert_eq!((0..t.solids.len() as u32).map(|k| t.masses(k).len()).sum::<usize>(), t.masses.len());
         let mut cells = vec![[0u32; 4]; 512 * 512];
         let t0 = Instant::now();
         let data = pack(&mut cells);
