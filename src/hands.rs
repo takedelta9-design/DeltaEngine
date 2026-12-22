@@ -91,7 +91,7 @@ pub struct Hands {
     pub(super) heft: [f32; 2], // the back against the weight: backwards, to the left
     pub(super) carry: [f32; 2],
     kept: [Option<(At, Hand)>; 2], // where each hand last carried something, seen from the chest: from there it goes back to its own movement
-    todo: VecDeque<(usize, To)>,
+    pub(super) todo: VecDeque<(usize, To)>,
     pub(super) push: Option<f32>,  // they shove: since when
     pub struck: Option<f32>,       // the shove arrives in this very moment: how hard (N), for whoever stands there
     pub chore: Option<Chore>,
@@ -1785,6 +1785,31 @@ mod tests {
         let s = &t.sc;
         assert!(s.stage.items[pack].loose() && s.stage.items[duffle].loose() && s.stage.items[tin].loose());
         assert!(!worst.iter().any(|w| w.contains("knee") || w.contains("foot")), "a leg jumps");
+    }
+    // what the hands hold may change while they are on their way to something: nothing gets lost by it
+    #[test]
+    fn hands_change_on_the_way() {
+        for case in ["swap on the way to it", "swap and at once reach", "swap on the way to put it down"] {
+            let mut t = Try::new();
+            clear(&mut t);
+            let a = lay(&mut t, "Torch", 0.6, 0.0);
+            let b = lay(&mut t, "Crowbar", 1.8, 0.0);
+            t.go(Vec2::ZERO, None, 1, 0.5);
+            order(&mut t.sc, Thing::Item(a), To::Hand(0)).unwrap();
+            t.go(Vec2::ZERO, None, 1, 6.0);
+            assert!(t.sc.act.hands.item(0) == Some(a), "{case}: the torch is not in the left hand");
+            match case {
+                "swap on the way to it" => { use_it(&mut t.sc, Some("Crowbar")); t.go(Vec2::ZERO, None, 1, 0.1); swap_it(&mut t.sc); }
+                "swap and at once reach" => { swap_it(&mut t.sc); use_it(&mut t.sc, Some("Crowbar")); }
+                _ => { order(&mut t.sc, Thing::Item(a), To::Ground).unwrap(); t.go(Vec2::ZERO, None, 1, 0.1); swap_it(&mut t.sc); }
+            }
+            t.go(Vec2::ZERO, None, 1, 10.0);
+            let held: Vec<usize> = [0, 1].iter().filter_map(|k| t.sc.act.hands.item(*k)).collect();
+            println!("RESULT {case}: holds {held:?}, torch {:?}, crowbar {:?}", t.sc.stage.items[a].place, t.sc.stage.items[b].place);
+            for i in [a, b] {
+                assert_eq!(t.sc.stage.items[i].place == Place::Hand, held.contains(&i), "{case}: {} is lost", t.sc.stage.items[i].kind.name);
+            }
+        }
     }
     // strength and the better hand are kept with the person
     #[test]

@@ -2001,7 +2001,7 @@ impl Act {
                     let it = &s.stage.items[i];
                     let (d, high) = (v2(it.at) - me, it.at.y - self.high);
                     let light = it.kind.kg < 1.6 && !it.kind.handle && it.kind.sack().is_none();
-                    if light && (-0.1..0.55).contains(&high) && self.keys.length() > 0.3 && self.keys.dot(d.normalize_or_zero()) > 0.6 * self.keys.length() && mover.speed() > 0.9 && (0.45..1.25).contains(&d.length()) && d.normalize_or_zero().dot(dir(way)) > 0.85 {
+                    if light && self.hands.pass.is_none() && self.hands.open()[with[0]] && (-0.1..0.55).contains(&high) && self.keys.length() > 0.3 && self.keys.dot(d.normalize_or_zero()) > 0.6 * self.keys.length() && mover.speed() > 0.9 && (0.45..1.25).contains(&d.length()) && d.normalize_or_zero().dot(dir(way)) > 0.85 {
                         let mut r = self.reach(s, &l, i, None, with);
                         (r.snatch, r.body, r.step, r.bend, r.me) = (true, None, None, [0.0; 8], (me, way));
                         (r.down, r.up) = ((d.length() / mover.speed().clamp(1.2, 2.2)).clamp(0.40, 0.80), 0.55);
@@ -2020,8 +2020,28 @@ impl Act {
                 let drift = self.shown.as_ref().map_or(0.0, |o| v2(l.hips() - (o.t[s.d.bone("upperleg01.L")] + o.t[s.d.bone("upperleg01.R")]) * 0.5).length() / dt.max(1e-4));
                 self.settle = if there { self.settle + dt } else { 0.0 };
                 let there = if s.stage.world_mode { near < 0.17 && turned < 0.35 && mover.speed() < 0.80 } else { there };
-                if next.is_some() {
-                } else if (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8) {
+                // (the hands may have changed since they set out: F, or a bag that arrived meanwhile)
+                let arrived = (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8);
+                let mut full = false;
+                if let (Thing::Item(i), true) = (*then, arrived) {
+                    match (put.is_some(), self.hands.slot(i).and_then(|k| self.hands.held[k].as_ref())) {
+                        // it goes down from whatever hand has it now
+                        (true, Some(h)) => *with = h.hands.iter().map(|x| x.0).collect(),
+                        (true, None) => full = true,
+                        (false, _) => full = with.iter().any(|k| !self.hands.open()[*k]),
+                    }
+                }
+                if next.is_some() || arrived && self.hands.pass.is_some() {
+                    // (on the way from one hand into the other: a moment more)
+                } else if full {
+                    // one hand's worth goes into the other one, if that is free
+                    match (*then, put.is_none(), *drag, &with[..]) {
+                        (Thing::Item(i), true, false, &[k]) if self.hands.open()[1 - k] => self.hands.todo.push_front((i, hands::To::Hand(1 - k))),
+                        (_, true, ..) => self.said = "their hands are full now".into(),
+                        _ => {}
+                    }
+                    next = Some(Do::Nothing);
+                } else if arrived {
                     next = Some(match *then {
                         Thing::Item(i) if *drag => {
                             let g = self.drag(s, &l, i, with);
