@@ -427,7 +427,10 @@ fn limb(o: &mut Vec<Vert>, a: Vec3, b: Vec3, ra: f32, rb: f32, c: Vec3) {
 }
 fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let mut d = Dice(f.seed * 7919);
-    let worn = creator::random_garments(f.male, &mut || d.next());
+    // one of each in turn: a household in the middle or not, young or old, at work or at home
+    let trade = [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10];
+    let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0 };
+    let worn = creator::cloth_dress::outfit(&who, &mut || d.next());
     let colour = |i: usize| worn[i].map(|g| g.colour());
     let skin = Vec3::new(0.42, 0.24, 0.16);
     let top = colour(0).unwrap_or(skin);
@@ -447,8 +450,10 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
         limb(o, knee, p(s * 0.11, 0.05), 0.058, 0.040, legs.unwrap_or(skin));
         limb(o, p(s * 0.11, 0.04), p(s * 0.11, 0.04) + fwd * 0.14, 0.045, 0.035, skin); // nobody wears shoes yet
         let elbow = p(s * 0.27, 1.13);
-        limb(o, p(s * 0.20, 1.42), elbow, 0.058, 0.043, coat);
-        limb(o, elbow, p(s * 0.29, 0.85), 0.040, 0.030, coat);
+        // a waistcoat has no sleeves: the shirt's are seen
+        let sleeve = if worn[2].is_some_and(|g| g.wear == 1) { top } else { coat };
+        limb(o, p(s * 0.20, 1.42), elbow, 0.058, 0.043, sleeve);
+        limb(o, elbow, p(s * 0.29, 0.85), 0.040, 0.030, sleeve);
         limb(o, p(s * 0.29, 0.82), p(s * 0.295, 0.77), 0.032, 0.025, skin);
     }
     limb(o, p(0.0, 0.98), p(0.0, 1.40), if f.male { 0.155 } else { 0.135 }, if f.male { 0.19 } else { 0.165 }, coat);
@@ -456,6 +461,10 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let skirt = match bot_wear { Some(18) => Some((0.70, 0.18)), Some(19) => Some((0.55, 0.16)), Some(20) => Some((0.50, 0.27)), Some(21) => Some((0.18, 0.28)), _ => dress.then_some((0.55, 0.25)) };
     if let Some((hem, wide)) = skirt {
         limb(o, p(0.0, 1.02), p(0.0, hem), 0.14, wide, if dress { top } else { legs.unwrap_or(top) });
+    }
+    // the tails of a long coat
+    if worn[2].is_some_and(|g| g.wear == 10) {
+        limb(o, p(0.0, 1.02), p(0.0, 0.55), 0.17, 0.23, coat);
     }
     limb(o, p(0.0, 1.46), p(0.0, 1.53), 0.05, 0.05, skin);
     limb(o, p(0.0, 1.60), p(0.0, 1.68), 0.095, 0.095, skin);
