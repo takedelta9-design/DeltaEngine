@@ -998,6 +998,20 @@ impl Plan {
     pub fn storey(&self, y: f32, high: f32) -> usize {
         ((y + 0.6) / high).floor().max(0.0) as usize
     }
+    // whether a wall lies between a place and the doorway of a gate, on its storey
+    pub fn walled_off(&self, from: Vec2, gate: &Gate, high: f32) -> bool {
+        let n = Vec2::new(-gate.along.y, gate.along.x);
+        // (to the doorway's face on their side, so that the wall the door is in is never in the way)
+        let to = gate.mid() + n * 0.15 * (from - gate.mid()).dot(n).signum();
+        let y = gate.storey as f32 * high + 1.0;
+        let d = to - from;
+        self.parts.iter().filter(|p| (p.stuff == OUTER || p.stuff == INNER) && p.lo.y < y && p.hi.y > y).any(|p| {
+            let (lo, hi) = (Vec2::new(p.lo.x, p.lo.z), Vec2::new(p.hi.x, p.hi.z));
+            let (a, b) = ((lo - from) / d, (hi - from) / d);
+            let (near, far) = (a.min(b).max_element(), a.max(b).min_element());
+            near < far && near < 1.0 && far > 0.0
+        })
+    }
     pub fn room_at(&self, p: Vec2, storey: usize) -> Option<usize> {
         self.rooms.iter().position(|r| r.storey as usize == storey && p.cmpge(r.lo - 0.1).all() && p.cmple(r.hi + 0.1).all())
     }
@@ -1021,6 +1035,30 @@ mod tests {
             let half = Vec2::new((4.5 + n * 1.5).min(17.0), (3.8 + n * 0.9).min(11.0));
             let (s, h) = match trade { FARM | HERDS => (1, 4.2), BOATS | WOODS | QUARRY | CARTER | BUILDER => (1, 3.6), MINE | COLLIERY | PLANT => (1, 4.5), WEAVER | SMITH | JOINER | BREWER | ENGINES => (if most > 60.0 { 2 } else { 1 }, 4.4), HOSPITAL | TEACHER | HALL | OFFICE => (if most > 60.0 { 4 } else if most > 16.0 { 3 } else { 2 }, 3.1), GARAGE => (1, 4.0), INN => (2, 2.8), _ => (if most > 5.0 { 2 } else { 1 }, 2.9) };
             Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k }
+        }
+    }
+    // from beside a doorway it is in reach, from behind a wall it is not
+    #[test]
+    fn no_door_through_a_wall() {
+        for k in 0..300 {
+            let i = some(k);
+            let p = plan(&i, &|_, _| -0.6);
+            for g in &p.gates {
+                let n = Vec2::new(-g.along.y, g.along.x);
+                for side in [-1.0f32, 1.0] {
+                    assert!(!p.walled_off(g.mid() + n * side * 0.5, g, i.high), "house {k}: {g:?} cannot be reached from before it");
+                    // behind the wall it sits in, a metre and more along from it
+                    let past = g.mid() + g.along * 1.0 + n * side * 0.5;
+                    let y = g.storey as f32 * i.high + 1.0;
+                    let q = g.mid() + g.along * 1.0;
+                    let wall = p.parts.iter().any(|w| w.stuff <= INNER && w.lo.y < y && w.hi.y > y && q.x > w.lo.x && q.x < w.hi.x && q.y > w.lo.z && q.y < w.hi.z);
+                    if wall {
+                        let other = g.mid() + g.along * 1.0 - n * side * 0.5;
+                        let across = Gate { hinge: other - g.along * (GAP.0 * 0.5), ..*g };
+                        assert!(p.walled_off(past, &across, i.high), "house {k}: {g:?} a wall is seen through");
+                    }
+                }
+            }
         }
     }
     // every room of every kind of building can be walked to from the front door, by somebody 46 cm wide, and no two pieces of furniture stand in each
