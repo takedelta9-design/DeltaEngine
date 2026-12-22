@@ -14,6 +14,7 @@ mod folk;
 mod paths;
 mod human;
 mod inside;
+mod lamps;
 mod params;
 mod things;
 mod pipes;
@@ -416,6 +417,7 @@ struct Renderer {
     homes: Option<towns::Homes>,
     yards: Option<yards::Yards>,
     rooms: Option<rooms::Rooms>,
+    lamps: lamps::Lamps,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
     motes: motes::Motes,
@@ -1039,6 +1041,7 @@ impl Renderer {
             if let Some(r) = &self.rooms {
                 r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
             }
+            self.lamps.prepare(q, cam.pos);
         }
         self.update_inf(cam, scrolled);
         q.write_buffer(&self.args, 0, bytemuck::cast_slice(&[4u32, 0, 0, 0]));
@@ -1739,6 +1742,7 @@ impl Renderer {
                 b.trail(&mut e, &self.taa.trail);
             }
         }
+        self.lamps.draw(d, &mut e, &self.depth, &self.hdr_view);
         // smoke, leaves, insects, breath and dust over the scene
         let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
         let wind = self.params.borrow().get("wind");
@@ -3303,6 +3307,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() };
     let homes = towns::Homes::new(&gpu, &walls);
     let rooms = homes.as_ref().map(|h| rooms::Rooms::new(&gpu, &walls, h));
+    let lamps = lamps::Lamps::new(&gpu, &g_buf, fmt, msaa_n);
     let yards = yards::Yards::new(&gpu, &walls);
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
@@ -3420,6 +3425,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         homes,
         yards,
         rooms,
+        lamps,
         weather: Default::default(),
         rain,
         motes: motes::Motes::new(&gpu, wgpu::TextureFormat::Rgba16Float),
@@ -5052,6 +5058,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                         r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
+                        lamps::set_hour(self.folk.hour());
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
                         span.1 = Instant::now();

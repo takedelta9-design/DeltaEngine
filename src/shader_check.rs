@@ -67,6 +67,7 @@ fn programs_are_sound() {
         ("ground mesh", vec![GROUND, w!("tess.wgsl")]),
         ("underwater", vec![sea, w!("underwater.wgsl")]),
         ("rain", vec![w!("rain.wgsl")]),
+        ("lamps", vec![w!("lamps.wgsl")]),
     ];
     let (f1, f2) = (far_ground_with(true, false), far_ground_with(false, true));
     let mut all: Vec<(String, String)> = vec![];
