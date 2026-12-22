@@ -57,7 +57,7 @@ fn vs_home(v: MIn, @builtin(vertex_index) vi: u32) -> HV {
     if (near > 0u) {
         let h = houses[near - 1u];
         o.wp = part_rel(h, p.q - vec3<f32>(0.0, b.more.x, 0.0));
-        o.keep = select(1.0 - opened(h), 0.0, v.shape == WALLS);
+        o.keep = select(1.0 - opened(h), 0.0, (v.shape & 255u) == WALLS);
         if (o.keep <= 0.0) {
             o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
             return o;
@@ -190,8 +190,9 @@ fn worn_wall(t: Tex, m: u32, q: vec3<f32>, s: f32, y: f32, way: vec3<f32>, seed:
     let at = vec2<f32>(s + seed * 61.0, y + seed * 23.0);
     let low = 1.0 - smoothstep(0.2, 1.1, y);
     if (m == M_PLASTER) {
-        let b = blotch(at, 0.45) + 0.12 * low;
-        let edge = 1.06 - 0.31 * worn;
+        // in a few large pieces, from the foot of the wall upwards
+        let b = vnoise(at / 1.3) * 0.82 + vnoise(at * 5.0 + 17.0) * 0.18 + 0.22 * low;
+        let edge = 1.08 - 0.3 * worn;
         let gone = smoothstep(edge, edge + 0.015, b);
         let brick = stuff_at(M_BRICK, q, way, vec3<f32>(0.25, 0.11, 0.075));
         o.alb = mix(o.alb * (1.0 - 0.3 * smoothstep(edge - 0.035, edge, b)), brick.alb, gone);
@@ -344,13 +345,25 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
     var glass = 0.0;
     var lit = 1.0;                                             // what a corner or a line keeps of the sky
     var slope = vec2<f32>(0.0);                                // of the material on the face
-    if (plain || in.f == 5u) {
+    if (plain) {
         // planks of a bridge and what is under them: boards, their grain along the longer way
         q_dx = q_dx.zyx;
         q_dy = q_dy.zyx;
         let t = stuff_at(M_BOARDS, q.zyx, vec3<f32>(0.0, 1.0, 0.0), in.paint.rgb);
         alb = t.alb * (0.85 + 0.3 * n1);
         lit = t.ao * (1.0 - 0.5 * lines(q.x, 0.24, 0.02, px) * step(0.3, in.size.y));
+    } else if (in.f == 5u) {
+        // gables, dormers and false fronts: of what the walls are
+        let t = stuff_at(wall_stuff(in.paint.rgb), q, nl, in.paint.rgb);
+        alb = t.alb * (0.90 + 0.20 * n1);
+        lit = t.ao;
+        slope = t.slope;
+        rough = t.rough;
+    } else if (in.f >= 10u) {
+        // trim, dark timber and iron, dressed stone (build.wgsl: face_of)
+        var c = vec3<f32>(0.52, 0.49, 0.42);
+        if (in.f == 11u) { c = vec3<f32>(0.045, 0.058, 0.055); } else if (in.f == 12u) { c = vec3<f32>(0.27, 0.255, 0.22); }
+        alb = c * (0.85 + 0.3 * n1);
     } else if (in.f == 4u) {
         let m = roof_stuff(in.cover.rgb);
         // an old roof sags between its ends, and its rows with it

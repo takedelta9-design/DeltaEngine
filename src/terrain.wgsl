@@ -206,5 +206,7 @@ fn fs_sky(in: SV) -> @location(0) vec4<f32> {
         let tr = air_scatter(y0, dd, min((60000.0 - min(y0, 59000.0)) / max(dd.y, 1e-5), 4.0e6), 6).tr;
         col += tr * (SUN_E * pv(P_SUN_POWER) * 55.0 * disc);
     }
+    // once the sun is under, the sky goes down with the land: deep blue, the glow at the horizon nearly gone
+    col *= mix(vec3<f32>(1.0), vec3<f32>(0.30, 0.42, 0.66), (1.0 - smoothstep(-0.08, 0.04, g.sun.y)) * min(pv(P_HOUR_COLOUR), 1.0));
     return vec4<f32>(col, 1.0);
 }

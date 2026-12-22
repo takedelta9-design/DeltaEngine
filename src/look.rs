@@ -11,6 +11,7 @@
 // the real clothes, and there are no grass blades (their haze is drawn), trees, clouds, mist, water or rays.
 use super::*;
 use crate::houses;
+use crate::lamps;
 use crate::yards;
 use crate::things;
 use glam::{DVec2, Vec2};
@@ -19,6 +20,9 @@ use worldsim::people::trades;
 const W: u32 = 1280;
 const H: u32 = 720;
 const HOURS: [u32; 4] = [8, 13, 19, 23];
+// the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
+const LOOK_DAY: f32 = 280.0;
+const LOOK_WARMTH: f32 = 10.0;
 const SCENES: [&str; 5] = ["street", "trades", "square", "interior", "people"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
@@ -428,6 +432,8 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let trade = [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10];
     let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0 };
     let worn = creator::cloth_dress::outfit(&who, &mut || d.next());
+    let shod = creator::cloth_dress::shoes(&who, &mut || d.next());
+    let leather = Vec3::from_array(shod.colour);
     let colour = |i: usize| worn[i].map(|g| g.colour());
     let skin = Vec3::new(0.42, 0.24, 0.16);
     let top = colour(0).unwrap_or(skin);
@@ -445,7 +451,12 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
         let knee = p(s * 0.10, 0.50);
         limb(o, p(s * 0.10, 0.92), knee, 0.085, 0.060, legs.unwrap_or(if dress { skin } else { top }));
         limb(o, knee, p(s * 0.11, 0.05), 0.058, 0.040, legs.unwrap_or(skin));
-        limb(o, p(s * 0.11, 0.04), p(s * 0.11, 0.04) + fwd * 0.14, 0.045, 0.035, skin); // nobody wears shoes yet
+        // the sole on the ground; a boot is sturdier, and its shaft shows where no trouser leg hangs over it
+        let (heel, toe) = if shod.boot { (0.056, 0.048) } else { (0.046, 0.037) };
+        limb(o, p(s * 0.11, heel / tall), p(s * 0.11, toe / tall) + fwd * 0.14, heel, toe, leather);
+        if shod.boot && !matches!(bot_wear, Some(15 | 16)) {
+            limb(o, p(s * 0.11, 0.06), p(s * 0.11, 0.21), 0.052, 0.054, leather);
+        }
         let elbow = p(s * 0.27, 1.13);
         // a waistcoat has no sleeves: the shirt's are seen
         let sleeve = if worn[2].is_some_and(|g| g.wear == 1) { top } else { coat };
@@ -713,6 +724,12 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     }
     d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     homes.pick(eye.as_dvec3(), vp, 8000.0);
+    lamps::set_hour(hour as f32);
+    if let Some(i) = house.filter(|_| made.is_some()).and_then(|h| h.inner) {
+        lamps::sits_up(i.seed);
+    }
+    let lamps = lamps::Lamps::new(&gpu, &g, hdr, 4);
+    lamps.prepare(q, eye);
     yards.pick(eye.as_dvec3(), vp, usize::MAX);
     // (new houses get their rooms a few at a time)
     for _ in 0..80 {
@@ -751,6 +768,21 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         p.set_bind_group(0, &sky_bg, &[]);
         p.draw(0..3, 0..1);
     }
+    lamps.draw(d, &mut e, &depth, &scene_view);
+    // the small life: smoke, leaves, insects, breath and dust, at a moment that is always the same
+    let small = crate::motes::Motes::new(&gpu, hdr);
+    let inside_of = house.filter(|_| made.is_some()).map(|h| h.k);
+    let heads = s.figures.iter().map(|f| (at3(f.at, 1.62), Vec3::new(f.way.sin(), 0.0, f.way.cos()))).collect();
+    // (a day early in October: leaves are coming down, and it is still warm enough for insects)
+    // (two have walked across the wet grass, for the footprints)
+    if scene == "people" {
+        for k in 0..24 {
+            let at = |who: u32, from: Vec2, way: Vec2| { let p = from + way * (k as f32 * 0.65) + Vec2::new(0.0, (k as f32 * 0.4).sin() * 0.3); (who, at3(p, 0.0)) };
+            small.walk(88.0 + k as f32 * 0.5, &[at(0, MID + Vec2::new(-8.0, -6.6), Vec2::X), at(1, MID + Vec2::new(5.0, -9.0), Vec2::new(-0.93, 0.37))], 0.8, LOOK_WARMTH);
+        }
+    }
+    small.tell(crate::motes::Now { hour: hour as f32, warmth: LOOK_WARMTH, mm: 800.0, inside: inside_of, heads, wet: 0.0, walkers: vec![] });
+    small.draw(&gpu, &mut e, &depth, &scene_view, &crate::motes::View { crown: &|_, _| -1.0e9, time: 100.0, day: LOOK_DAY, eye, vp, fwd, rain: 0.0, wind: pr.get("wind"), sun, sun_rad: lt.sun_rad, amb: lt.amb_sky, exposure: lt.exposure });
     q.submit(Some(e.finish()));
     last_pass(&gpu, &g, &depth, &scene_view, &display_view);
 
