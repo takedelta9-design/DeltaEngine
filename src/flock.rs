@@ -428,7 +428,8 @@ impl Flocks {
         }
         q.write_buffer(&self.b_args, 0, bytemuck::cast_slice(&args));
         let t = self.threat - from;
-        q.write_buffer(&self.b_fall, 0, bytemuck::cast_slice(&[t.x, t.y, t.z, self.dt]));
+        // (the time is used up: a frame with no step before it, as when paused, has birds that did not move)
+        q.write_buffer(&self.b_fall, 0, bytemuck::cast_slice(&[t.x, t.y, t.z, std::mem::take(&mut self.dt)]));
         let mut v: Vec<[f32; 4]> = Vec::with_capacity(self.flocks.len() * (4 + WAY));
         for f in &self.flocks {
             let k = &kinds[f.kind];
