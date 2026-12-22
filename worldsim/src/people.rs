@@ -1394,7 +1394,7 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     let germs = list(GERMS.iter().map(|g| q(g.name)).collect());
     let wares = list(trades::WARES.iter().map(|w| format!("{{\"name\":{},\"unit\":{},\"usual\":{:.1},\"goods\":{}}}", q(w.name), q(w.unit), w.usual, w.goods)).collect());
     let kinds = list(trades::TRADES.iter().map(|t| format!("{{\"name\":{},\"ware\":{},\"turn\":{},\"public\":{},\"boss\":{},\"hand\":{},\"called\":{}}}", words_of(&t.name), t.ware, t.turn, t.public, words_of(&t.boss), words_of(&t.hand), words_of(&t.called.iter().map(|c| c.0).collect::<Vec<_>>()))).collect());
-    let mut words = format!("{{\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", q(trades::INNS_1), q(trades::INNS_2), v.from.0, v.from.1, v.wide).into_bytes();
+    let mut words = format!("{{\"rooms\":2,\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", q(trades::INNS_1), q(trades::INNS_2), v.from.0, v.from.1, v.wide).into_bytes();
     words.resize(words.len().div_ceil(4) * 4, b' ');
     let mut o: Vec<u8> = vec![];
     let cells: usize = s.links.iter().map(|l| l.cells.len()).sum();

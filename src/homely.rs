@@ -278,6 +278,8 @@ impl Maker<'_> {
         let size = r.hi - r.lo;
         let x = size.x >= size.y;
         let (a, b) = if x { (r.lo.x, r.hi.x) } else { (r.lo.y, r.hi.y) };
+        // (a line, not a curtain across the house)
+        let b = b.min(a + 2.6);
         let c = if x { r.lo.y + 0.55 } else { r.lo.x + 0.55 };
         let top = (self.i.high - 0.45).min(2.15);
         let base = r.storey as f32 * self.i.high;
@@ -418,6 +420,8 @@ impl Maker<'_> {
         let large = |s: &Self, what: Use| (0..s.p.rooms.len()).filter(|k| s.p.rooms[*k].what == what).collect::<Vec<_>>();
         let living: Vec<usize> = large(self, if home { Use::Living } else { Use::Bar });
         let kitchens = large(self, Use::Kitchen);
+        // (where there is no living room, one lives in the kitchen)
+        let living = if living.is_empty() { kitchens.clone() } else { living };
         let beds = large(self, Use::Bed);
         match t {
             POOR => {}
