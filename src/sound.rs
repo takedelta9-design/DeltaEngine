@@ -477,8 +477,14 @@ impl Mixer {
         }
         self.voices.retain(|v| v.t < v.ends);
         // never beyond what the card can say
-        o.map(|x| (x * all * all * 1.4).tanh())
+        let g = gain(all);
+        o.map(|x| (x * g).tanh())
     }
+}
+// what the volume setting (0..1) makes of it. From 70 %, where it starts, to full it goes by the square; below that
+// less steeply, or the lowest steps can hardly be heard
+fn gain(all: f32) -> f32 {
+    1.4 * if all < 0.7 { 0.49 * (all.max(0.0) / 0.7).powf(1.3) } else { all * all }
 }
 fn soft(x: f32) -> f32 {
     let k = (x * 1.6).clamp(0.0, 1.0);
@@ -1041,6 +1047,23 @@ mod tests {
         o.extend((data.len() as u32).to_le_bytes());
         o.extend(data);
         std::fs::write(format!("{dir}/{name}.wav"), o).unwrap();
+    }
+    // the lowest step can be heard, each step is louder than the one before, and from where it starts on nothing is changed
+    #[test]
+    fn sound_volume() {
+        assert_eq!(gain(0.0), 0.0);
+        assert!(gain(0.1) > 0.04);
+        for i in 0..10 {
+            assert!(gain((i + 1) as f32 / 10.0) > gain(i as f32 / 10.0) * 1.2, "step {i}");
+        }
+        for x in [0.7, 0.8, 1.0f32] {
+            assert!((gain(x) - x * x * 1.4).abs() < 1.0e-5);
+        }
+        assert!((gain(0.6999) - gain(0.7)).abs() < 1.0e-3, "no jump");
+        for i in 1..=10 {
+            let x = i as f32 / 10.0;
+            println!("{:3} %: {:6.1} dB, before {:6.1} dB", i * 10, 20.0 * (gain(x) / 1.4).log10(), 40.0 * x.log10());
+        }
     }
     // loudest, and how loud on the whole
     fn level(s: &[[f32; 2]]) -> (f32, f32) {

@@ -1821,7 +1821,7 @@ impl Body {
                 let slow = hips.2.length() < if self.t > 8.0 { 2.0 } else if self.t > 4.0 { 0.8 } else { 0.0 }; // creeping on, hanging over something
                 if self.state == State::Fall && (slow || self.calm > 0.35 || (self.t > 2.2 && hips.2.length() < 0.55 && hips.0.y - s.act.ground() < self.stand * 0.52)) {
                     self.set(State::Down, &format!("after {:.1} s", self.t), s);
-                } else if self.state == State::Down && self.t > 0.65 && (still || self.t > 1.8) {
+                } else if self.state == State::Down && self.t > 0.65 && (still || self.t > 1.8) && !s.hunger.dead() {
                     let face = (chest.1 * Vec3::Z).y;
                     self.own = std::env::var("RISE_OWN").is_ok() && face < -0.3;
                     self.set(State::Rise, if self.own { "by its own arms and legs" } else { "helped up" }, s);
