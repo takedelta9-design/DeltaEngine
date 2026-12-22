@@ -3092,6 +3092,7 @@ fn live(st: Studio, s: Scene, v: View) {
             } else {
                 if self.film.take().is_some() {
                     self.goal = self.v;
+                    self.p.open = true; // filming hid it, as C brings it back
                 }
                 if button == MouseButton::Left && self.p.hair && self.p.tool > 0 && self.s.c.hair > 0 {
                     if let Some(at) = self.brush_at() {
