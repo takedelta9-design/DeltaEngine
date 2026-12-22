@@ -268,20 +268,42 @@ const POST: u32 = 4;
 const STEP: f32 = 2.6;
 const GATE: f32 = 3.4;
 
+// a side that carries the edge: where it begins, which way it goes, how long it is, and where along it its gate is
+fn edge(f: &Field, s: usize) -> Option<(Vec2, Vec2, f32, Option<f32>)> {
+    if f.sides >> s & 1 == 0 {
+        return None;
+    }
+    let (p, q) = f.side(s);
+    let long = p.distance(q);
+    let gate_on = (0..4).map(|k| (mix(f.seed, 21) as usize + k) % 4).find(|s| f.sides >> s & 1 != 0);
+    let gate = (gate_on == Some(s) && long > GATE + 6.0).then(|| 3.0 + unit(mix(f.seed, 23)) * (long - GATE - 6.0));
+    Some((p, (q - p) / long, long, gate))
+}
+// what of it stands: from and to, along it
+fn runs(long: f32, gate: Option<f32>) -> impl Iterator<Item = (f32, f32)> {
+    let (first, second) = match gate {
+        Some(g) => ((0.0, g), Some((g + GATE, long))),
+        None => ((0.0, long), None),
+    };
+    std::iter::once(first).chain(second)
+}
+// where the trees of an orchard stand, in the field's own measure, each with its number
+fn trees(f: &Field) -> impl Iterator<Item = (Vec2, u32)> + '_ {
+    let n = if f.crop == ORCHARD { ((f.half - Vec2::splat(3.0)) / 7.2).floor().max(Vec2::ZERO) } else { Vec2::splat(-1.0) };
+    let (nx, ny) = (n.x as i32, n.y as i32);
+    (-ny..=ny).flat_map(move |j| (-nx..=nx).map(move |i| (i, j))).filter_map(|(i, j)| {
+        let seed = mix(mix(f.seed, i as u32), j as u32 ^ 0x77);
+        let shift = Vec2::new(unit(mix(seed, 1)) - 0.5, unit(mix(seed, 2)) - 0.5) * 0.8;
+        (unit(seed) >= 0.08).then(|| (Vec2::new(i as f32, j as f32) * 7.2 + shift, seed)) // (one has died)
+    })
+}
+
 pub fn pieces(f: &Field, land: Land) -> Vec<Piece> {
     let mut o = vec![];
     let ground = |p: DVec2| [p.x as f32, land(p.x, p.y).0, p.y as f32];
-    let gate_on = (0..4).map(|k| (mix(f.seed, 21) as usize + k) % 4).find(|s| f.sides >> s & 1 != 0);
-    for s in (0..4).filter(|s| f.sides >> s & 1 != 0) {
-        let (p, q) = f.side(s);
-        let long = p.distance(q);
-        let dir = (q - p) / long;
-        let gate = (gate_on == Some(s) && long > GATE + 6.0).then(|| 3.0 + unit(mix(f.seed, 23)) * (long - GATE - 6.0));
-        let runs = match gate {
-            Some(g) => vec![(0.0, g), (g + GATE, long)],
-            None => vec![(0.0, long)],
-        };
-        for (from, to) in runs {
+    for s in 0..4 {
+        let Some((p, dir, long, gate)) = edge(f, s) else { continue };
+        for (from, to) in runs(long, gate) {
             let n = ((to - from) / STEP).ceil().max(1.0) as u32;
             for i in 0..n {
                 let at = |k: u32| ground(f.place(p + dir * (from + (to - from) * k as f32 / n as f32)));
@@ -296,21 +318,79 @@ pub fn pieces(f: &Field, land: Land) -> Vec<Piece> {
             }
         }
     }
-    if f.crop == ORCHARD {
-        let n = ((f.half - Vec2::splat(3.0)) / 3.6).max(Vec2::ZERO).floor();
-        for j in -(n.y as i32)..=n.y as i32 {
-            for i in -(n.x as i32)..=n.x as i32 {
-                let seed = mix(mix(f.seed, i as u32), j as u32 ^ 0x77);
-                if unit(seed) < 0.08 {
-                    continue; // one has died
-                }
-                let shift = Vec2::new(unit(mix(seed, 1)) - 0.5, unit(mix(seed, 2)) - 0.5) * 0.8;
-                let a = ground(f.place(Vec2::new(i as f32, j as f32) * 7.2 + shift));
-                o.push(Piece { a, kind: TREE | (seed & 0xffff) << 3, b: [1.5 + unit(mix(seed, 3)) * 0.9, 2.6 + unit(mix(seed, 4)) * 1.4, 0.0], pad: 0 });
+    for (q, seed) in trees(f) {
+        let a = ground(f.place(q));
+        o.push(Piece { a, kind: TREE | (seed & 0xffff) << 3, b: [1.5 + unit(mix(seed, 3)) * 0.9, 2.6 + unit(mix(seed, 4)) * 1.4, 0.0], pad: 0 });
+    }
+    o
+}
+
+// ---- for those who walk about
+static FILED: std::sync::OnceLock<HashMap<(i32, i32), Vec<u32>>> = std::sync::OnceLock::new();
+const ROUND: i32 = (LONG / SQUARE) as i32;
+const SQUARE: f64 = 128.0;
+fn square(p: DVec2) -> (i32, i32) {
+    let c = |v: f64| (v.rem_euclid(LONG) / SQUARE).floor() as i32;
+    (c(p.x), c(p.y))
+}
+// which fields have their middle in which square
+fn filed() -> &'static HashMap<(i32, i32), Vec<u32>> {
+    FILED.get_or_init(|| {
+        let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        fields().iter().enumerate().for_each(|(k, f)| cells.entry(square(f.at)).or_default().push(k as u32));
+        cells
+    })
+}
+// how thick each kind of edge is to either side, and how high
+const BODY: [(f32, f32); 3] = [(0.27, 1.0), (0.5, 1.3), (0.07, 1.1)];
+// how far somebody who is round, `r` wide, has to move to be out of this field's edge and trees. y: their feet; what is not higher
+// than `step` over them does not count
+fn push(f: &Field, p: DVec2, y: f32, r: f32, tall: f32, step: f32, land: Land) -> Vec2 {
+    let mut q = f.mine(p);
+    let start = q;
+    let stands = |at: Vec2, high: f32| { let g = f.place(at); let g = land(g.x, g.y).0; g + high > y + step && g - 0.3 < y + tall };
+    let (thick, high) = BODY[f.edge as usize];
+    for s in 0..4 {
+        let Some((from, dir, long, gate)) = edge(f, s) else { continue };
+        for (a, b) in runs(long, gate) {
+            let near = from + dir * (q - from).dot(dir).clamp(a, b);
+            let d = q - near;
+            let l = d.length();
+            if l < r + thick && stands(near, high) {
+                // (right in the middle of it: out to the field's side)
+                let out = if l > 1e-4 { d / l } else { -near.normalize_or_zero() };
+                q = near + out * (r + thick);
             }
         }
     }
-    o
+    for (at, _) in trees(f) {
+        let d = q - at;
+        let l = d.length();
+        if l < r + 0.15 && l > 1e-4 && stands(at, 2.0) {
+            q = at + d * ((r + 0.15) / l);
+        }
+    }
+    let by = q - start;
+    f.along * by.x + f.back() * by.y
+}
+pub fn out(p: DVec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
+    let all = fields();
+    if all.is_empty() {
+        return Vec2::ZERO;
+    }
+    let c = square(p);
+    let mut by = Vec2::ZERO;
+    for j in -1..=1 {
+        for i in -1..=1 {
+            for k in filed().get(&((c.0 + i).rem_euclid(ROUND), (c.1 + j).rem_euclid(ROUND))).into_iter().flatten() {
+                let f = &all[*k as usize];
+                if off(p, f.at).length() < f.half.length() + r + 1.0 {
+                    by += push(f, p + by.as_dvec2(), y, r, tall, step, &world::land_abs);
+                }
+            }
+        }
+    }
+    by
 }
 
 // ---- the world's own
@@ -358,7 +438,7 @@ const MOST: usize = 40_000;
 fn corners(kind: u32, far: bool) -> u32 {
     match kind {
         0 => 72,
-        1 => if far { 288 } else { 648 },
+        1 => if far { 144 } else { 648 },
         2 => 144,
         TREE => if far { 300 } else { 720 },
         _ => 36,
@@ -373,7 +453,6 @@ pub struct Country {
     sun: wgpu::RenderPipeline,
     suns: [wgpu::Buffer; 2],
     bg_sun: Vec<wgpu::BindGroup>,
-    cells: HashMap<(i32, i32), Vec<u32>>,
     held: std::cell::RefCell<Held>,
 }
 #[derive(Default)]
@@ -383,13 +462,6 @@ struct Held {
     groups: Vec<(u32, std::ops::Range<u32>)>, // corners, which instances
     close: Vec<(u32, std::ops::Range<u32>)>,  // of those, what casts a shadow
 }
-const SQUARE: f64 = 128.0;
-fn square(p: DVec2) -> (i32, i32) {
-    let c = |v: f64| (v.rem_euclid(LONG) / SQUARE).floor() as i32;
-    (c(p.x), c(p.y))
-}
-const ROUND: i32 = (LONG / SQUARE) as i32;
-
 impl Country {
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Country> {
         let all = fields();
@@ -397,8 +469,6 @@ impl Country {
             return None;
         }
         let d = &gpu.device;
-        let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
-        all.iter().enumerate().for_each(|(k, f)| cells.entry(square(f.at)).or_default().push(k as u32));
         let buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("country"), size: (MOST * std::mem::size_of::<Piece>()) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let m = shader(gpu, "country", include_str!("country.wgsl"));
         let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Float32x3, 3 => Uint32];
@@ -428,7 +498,7 @@ impl Country {
         let bg_casc = which.iter().map(|w| group(&casc, &[g0(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub("country sun", &[0u8; 64]));
         let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Country { buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, cells, held: Default::default() })
+        Some(Country { buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, held: Default::default() })
     }
     // gathers what stands round the eye anew whenever it has moved far enough
     pub fn pick(&self, q: &wgpu::Queue, eye: glam::DVec3) {
@@ -442,7 +512,7 @@ impl Country {
         let (n, c) = ((REACH as f64 / SQUARE).ceil() as i32 + 1, square(eye));
         let mut near: Vec<(f32, u32)> = (-n..=n)
             .flat_map(|j| (-n..=n).map(move |i| ((c.0 + i).rem_euclid(ROUND), (c.1 + j).rem_euclid(ROUND))))
-            .filter_map(|c| self.cells.get(&c))
+            .filter_map(|c| filed().get(&c))
             .flatten()
             .map(|k| (off(eye, all[*k as usize].at).length() - all[*k as usize].half.length(), *k))
             .filter(|f| f.0 < REACH)
@@ -571,6 +641,25 @@ mod tests {
         let a = around();
         assert!(lay(&a, &|_, _| (40.0, 41.0), &|_, _| 100).is_empty());
         assert!(lay(&a, &|x, _| (x as f32 * 0.5, -1.0e9), &|_, _| 100).is_empty());
+    }
+    #[test]
+    fn walls_and_trunks_stop_a_walker_and_the_gate_lets_through() {
+        let f = Field { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(25.0, 18.0), crop: ORCHARD, edge: WALL, sides: 15, seed: 3 };
+        let at = |q: Vec2| push(&f, f.place(q), 40.0, 0.3, 1.7, 0.48, &flat);
+        let gate = (0..4).find_map(|s| { let (from, dir, _, gate) = edge(&f, s)?; gate.map(|g| (s, from, dir, g)) }).unwrap();
+        for s in 0..4 {
+            let (from, dir, long, _) = edge(&f, s).unwrap();
+            let m = from + dir * (long * 0.5);
+            if s != gate.0 {
+                let by = at(m * 0.995);
+                assert!(by.length() > 0.3, "walked through side {s}: {by}");
+            }
+        }
+        assert_eq!(at(gate.1 + gate.2 * (gate.3 + GATE * 0.5)), Vec2::ZERO, "the gate is shut");
+        // from above a wall one does not stick on it
+        assert_eq!(push(&f, f.place(Vec2::new(0.0, 18.0)), 41.0, 0.3, 1.7, 0.48, &flat), Vec2::ZERO);
+        let (tree, _) = trees(&f).next().unwrap();
+        assert!(at(tree + Vec2::new(0.2, 0.0)).length() > 0.2, "through a trunk");
     }
     #[test]
     fn a_field_has_an_edge_with_a_gate_in_it() {

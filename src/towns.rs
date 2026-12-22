@@ -456,7 +456,9 @@ pub fn top(p: Vec2, most: f32) -> Option<f32> {
 // how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every wall. What is not higher than `step` over the feet
 // does not count, nor what begins above their head
 pub fn out(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
-    out_of(p, y, r, tall, step, true)
+    let by = out_of(p, y, r, tall, step, true);
+    // the walls, hedges and fences of fields stop people; animals get over them
+    by + crate::country::out(world::to_abs2(p + by), y, r, tall, step)
 }
 // the same for animals: a house is one block to them, its doors are not for them
 pub fn out_whole(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {

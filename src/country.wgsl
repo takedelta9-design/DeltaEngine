@@ -103,8 +103,11 @@ fn piece(vi: u32, m: CIn) -> CP {
         mat = C_CORE;
         let b = vi / 144u;
         if (b < 2u) {
-            let at = (f32(b) + 0.5) * long * 0.5;
-            let rad = vec3<f32>(long * 0.34 + 0.15 * crnd(k, 4u + b), 0.62 + 0.3 * crnd(k, 6u + b), 0.42 + 0.15 * crnd(k, 8u + b));
+            // far off one heart fills the piece, and is all there is of it
+            let far = m.pad > 0u;
+            let at = select((f32(b) + 0.5) * long * 0.5, long * 0.5, far);
+            var rad = vec3<f32>(long * 0.34 + 0.15 * crnd(k, 4u + b), 0.62 + 0.3 * crnd(k, 6u + b), 0.42 + 0.15 * crnd(k, 8u + b));
+            if (far) { rad = vec3<f32>(long * 0.62, rad.y * 1.25, rad.z * 1.3); }
             let s = ball(vi % 144u, 4u, 6u, k + b, 0.5);
             t = vec3<f32>(at, rad.y * 0.75, 0.0) + s * rad;
             n = normalize(s / rad);
