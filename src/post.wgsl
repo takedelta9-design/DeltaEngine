@@ -47,26 +47,30 @@ fn hour_grade(c: vec3<f32>) -> vec3<f32> {
     var tint = vec3<f32>(1.0);
     var sat = 1.0;
     var con = 1.0;
-    // morning: cool blue-green shade under a pale pink light, fresh and a little thin
-    tint *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.70, 1.00, 1.50), vec3<f32>(1.12, 0.96, 1.10), lit), morning);
-    sat *= 1.0 - 0.24 * morning;
+    // morning: clear rose-gold light on long low shadows that stay blue-green and fresh
+    tint *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.68, 1.02, 1.42), vec3<f32>(1.24, 0.95, 0.88), lit), morning);
+    sat *= 1.0 + 0.02 * morning;
     // evening: amber light and violet shade, the strongest colours of the day
     tint *= mix(vec3<f32>(1.0), mix(vec3<f32>(1.04, 0.86, 1.24), vec3<f32>(1.30, 0.96, 0.64), lit), evening);
     sat *= 1.0 + 0.02 * evening;
     con *= 1.0 + 0.04 * evening;
-    con *= 1.0 - 0.06 * morning;
+    con *= 1.0 + 0.07 * morning;
     // noon: clear and white, the shade a shade blue under it
     tint *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.94, 0.99, 1.10), vec3<f32>(1.03, 1.01, 0.97), lit), noon);
     sat *= 1.0 + 0.06 * noon;
     con *= 1.0 + 0.08 * noon;
     var o = c * (tint / luma(tint));
-    // contrast round middle grey (less than 1 in the morning: the shade is still thin with damp air)
+    // contrast round middle grey
     o = 0.18 * pow(max(o, vec3<f32>(0.0)) / 0.18, vec3<f32>(con));
-    o += vec3<f32>(0.007, 0.010, 0.016) * morning;
     let ol = luma(o);
     o = max(vec3<f32>(ol) + (o - vec3<f32>(ol)) * sat, vec3<f32>(0.0));
-    // night: by moonlight the eye loses colour and sees blue. What is bright is lamp light or a lit window, and keeps its warmth
-    let moon = night * (1.0 - smoothstep(0.04, 0.20, l));
+    // night: by moonlight the eye loses colour and sees blue. What is bright, or warm as moonlight never is, is lamp light and keeps its colour
+    var moon = night * (1.0 - smoothstep(0.04, 0.20, l));
+    // (the faintest warm things are red roofs and sand under the moon, not lamp light)
+    moon *= 1.0 - smoothstep(0.25, 0.60, (o.r - o.b) / max(o.r, 1.0e-4)) * smoothstep(0.018, 0.060, l);
+    // what is pale by day, a road above all, does not shine by night: it would read as water or snow
+    let dim = luma(o);
+    o *= mix(1.0, 1.25 / (1.0 + 30.0 * dim), moon);
     let ml = luma(o);
     o = mix(o, ml * vec3<f32>(0.62, 0.92, 1.80), 0.82 * moon);
     o += vec3<f32>(0.0012, 0.0020, 0.0040) * night; // the sky's own light: black is never quite black
