@@ -4808,7 +4808,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 eye = self.focus - fwd * d;
                             }
                         }
-                        let min_y = world::land(eye.x, eye.z).0 + 0.25;
+                        // over the land, and over the water too while they are above it: a look upwards does not take the camera under
+                        let (bed, water) = world::land(eye.x, eye.z);
+                        let min_y = if self.focus.y > water { (bed + 0.25).max(water + 0.2) } else { bed + 0.25 };
                         if eye.y < min_y {
                             eye.y = min_y;
                         }
