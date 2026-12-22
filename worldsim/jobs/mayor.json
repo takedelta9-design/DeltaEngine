@@ -26,34 +26,32 @@
       "says": "went after money for the school or the bridge",
       "done": [
         { "feel": "pride", "by": 0.25, "of": "money", "who": "worker", "p": 0.35, "says": "got the money and saw it built" },
-        { "feel": "joy", "by": 0.12, "of": "school", "who": "client", "says": "the money was found after all" },
         { "feel": "joy", "by": 0.07, "of": "river", "who": "street", "p": 0.2, "says": "the day everybody walked out to see what the dues had built" },
         { "feel": "anger", "by": 0.14, "of": "money", "who": "street", "p": 0.07, "says": "the new dues that there was so much shouting about" },
         { "tie": 0.15, "who": "street", "p": 0.4 },
         { "tie": -0.2, "who": "street", "p": 0.15 },
         { "name": 0.08 },
         { "need": "labourer/foundations to dig", "who": "worker", "p": 0.25 },
-        { "need": "engineer/bridge to check", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 100, "to": 92, "times": 0 }] },
+        { "need": "engineer/bridge to check", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 100, "to": 92, "times": 0 }, { "if": "place.river", "from": 1, "to": 0, "times": 0 }] },
         { "news": "{who} has found the money, and {place} builds what it has wanted for years.", "weight": 0.4, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] }
       ],
       "bad": [
         { "feel": "shame", "by": 0.35, "of": "money", "who": "worker", "says": "saw the money run out with the work half built" },
-        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "says": "the money that was promised and never came" },
         { "feel": "anger", "by": 0.2, "of": "money", "who": "street", "p": 0.3, "says": "the new work that stood half built for years" },
         { "tie": -0.3, "who": "street", "p": 0.5 },
         { "name": -0.15 },
         { "need": "accountant/books that do not add up", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 90, "to": 82, "times": 0 }] },
-        { "need": "engineer/bridge to check", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 100, "to": 92, "times": 0 }] },
-        { "news": "The money is spent and {place} has half a bridge to show for it. There are hard words for {who}.", "weight": 0.7 }
+        { "need": "engineer/bridge to check", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 100, "to": 92, "times": 0 }, { "if": "place.river", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "The money is spent and {place} has little to show for it. There are hard words for {who}.", "weight": 0.7 }
       ],
       "undone": [
-        { "feel": "anger", "by": 0.25, "of": "school", "who": "client", "says": "asked for money for the place and never had an answer" },
+        { "feel": "anger", "by": 0.14, "of": "school", "who": "street", "p": 0.2, "says": "the school and the bridge that were talked about and never built" },
         { "feel": "weary", "by": 0.1, "of": "school", "who": "street", "p": 0.2, "says": "the year the school roof let the rain in" },
-        { "feel": "fear", "by": 0.25, "of": "river", "who": "street", "p": 0.05, "says": "nearly swept away at the ford where a bridge was wanted" },
+        { "feel": "fear", "by": 0.25, "of": "river", "who": "street", "p": 0.05, "says": "nearly swept away at the ford where a bridge was wanted", "more": [{ "if": "place.river", "from": 1, "to": 0, "times": 0 }] },
         { "hurt": [4, 20], "who": "street", "p": 0.03 },
-        { "feel": "weary", "by": 0.15, "of": "river", "who": "street", "p": 0.03, "says": "was hurt on the rotten bridge" },
-        { "kill": "at the ford, where there should have been a bridge", "who": "street", "p": 0.003 },
-        { "need": "carter/wreck on the road", "who": "worker", "p": 0.2 }
+        { "feel": "weary", "by": 0.15, "of": "river", "who": "street", "p": 0.03, "says": "was hurt on the rotten bridge", "more": [{ "if": "place.river", "from": 1, "to": 0, "times": 0 }] },
+        { "kill": "at the ford, where there should have been a bridge", "who": "street", "p": 0.003, "more": [{ "if": "place.river", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "carter/wreck on the road", "who": "street", "p": 0.03, "more": [{ "if": "place.river", "from": 1, "to": 0, "times": 0 }] }
       ]
     },
     {
@@ -62,7 +60,7 @@
       "rate": 0.007,
       "more": [
         { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 3 },
-        { "if": "place.idle", "from": 0.04, "to": 0.2, "times": 2 },
+        { "if": "place.idle", "from": 0.01, "to": 0.08, "times": 2 },
         { "if": "home.people", "from": 2, "to": 8, "times": 1.5 },
         { "if": "year", "from": 100, "to": 300, "times": 0.6 }
       ],
@@ -101,10 +99,11 @@
       "id": "bad winter",
       "to": "place",
       "season": "winter",
-      "rate": 0.12,
+      "rate": 0.15,
       "more": [
+        { "if": "place.warm", "from": 12, "to": 18, "times": 0 },
         { "if": "place.warm", "from": 11, "to": 2, "times": 3 },
-        { "if": "place.hills", "from": 0.2, "to": 0.7, "times": 1.5 },
+        { "if": "place.hills", "from": 0.05, "to": 0.15, "times": 1.5 },
         { "if": "year", "from": 150, "to": 300, "times": 0.6 }
       ],
       "days": 40,
@@ -131,7 +130,6 @@
         { "feel": "shame", "by": 0.4, "of": "cold", "who": "worker", "says": "had no plan when the snow shut the place in", "more": [{ "if": "year", "from": 220, "to": 190, "times": 0 }] },
         { "feel": "anger", "by": 0.25, "of": "food", "who": "street", "p": 0.4, "says": "the winter when the mayor's friends ate and others did not", "more": [{ "if": "year", "from": 190, "to": 220, "times": 0 }] },
         { "feel": "anger", "by": 0.25, "of": "cold", "who": "street", "p": 0.4, "says": "the winter when the mayor's own road was cleared first", "more": [{ "if": "year", "from": 220, "to": 190, "times": 0 }] },
-        { "feel": "anger", "by": 0.2, "of": "food", "who": "client", "says": "the help for the winter that was too little and too late" },
         { "tie": -0.3, "who": "street", "p": 0.5 },
         { "name": -0.15 },
         { "hurt": [6, 20], "who": "street", "p": 0.15, "more": [{ "if": "year", "from": 100, "to": 250, "times": 0.3 }] },
@@ -143,7 +141,7 @@
       ],
       "undone": [
         { "feel": "fear", "by": 0.3, "of": "cold", "who": "street", "p": 0.3, "says": "the winter when nobody came to help" },
-        { "feel": "weary", "by": 0.2, "of": "cold", "who": "client", "says": "a winter of burning the furniture" },
+        { "feel": "weary", "by": 0.2, "of": "cold", "who": "street", "p": 0.4, "says": "a winter of burning the furniture" },
         { "hurt": [6, 20], "who": "street", "p": 0.18, "more": [{ "if": "year", "from": 100, "to": 250, "times": 0.3 }] },
         { "feel": "weary", "by": 0.18, "of": "cold", "who": "street", "p": 0.15, "says": "was ill from cold and hunger", "more": [{ "if": "year", "from": 100, "to": 250, "times": 0.3 }] },
         { "kill": "of cold and want in a bad winter", "who": "street", "p": 0.018, "more": [{ "if": "year", "from": 100, "to": 250, "times": 0.15 }] },
@@ -154,9 +152,10 @@
     {
       "id": "bread from the common chest",
       "to": "person",
-      "rate": 0.005,
+      "rate": 0.043,
       "more": [
         { "if": "person.age", "from": 20, "to": 17, "times": 0 },
+        { "if": "person.purse", "from": 0.4, "to": 1, "times": 0 },
         { "if": "person.purse", "from": 0.5, "to": 0.05, "times": 4 },
         { "if": "person.alone", "from": 0, "to": 1, "times": 2 },
         { "if": "person.lame", "from": 0.1, "to": 0.5, "times": 3 },
@@ -172,8 +171,8 @@
       "of": ["food", "money"],
       "says": "had nothing left and went to ask the mayor for help",
       "done": [
-        { "feel": "shame", "by": 0.14, "of": "money", "who": "client", "p": 0.22, "says": "had to stand before the mayor and beg for bread", "more": [{ "if": "year", "from": 190, "to": 220, "times": 0 }] },
-        { "feel": "shame", "by": 0.14, "of": "money", "who": "client", "p": 0.22, "says": "had to lay out every debt on the mayor's desk to get help", "more": [{ "if": "year", "from": 220, "to": 190, "times": 0 }] },
+        { "feel": "shame", "by": 0.14, "of": "money", "who": "client", "p": 0.22, "says": "had to stand before the mayor and beg for bread", "more": [{ "if": "year", "from": 190, "to": 220, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] },
+        { "feel": "shame", "by": 0.14, "of": "money", "who": "client", "p": 0.22, "says": "had to lay out every debt on the mayor's desk to get help", "more": [{ "if": "year", "from": 220, "to": 190, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] },
         { "feel": "joy", "by": 0.12, "of": "food", "who": "client", "p": 0.18, "says": "was not left to starve" },
         { "tie": 0.3, "who": "client" },
         { "name": 0.02 }
@@ -197,8 +196,11 @@
     {
       "id": "whether to shut the road",
       "to": "place",
-      "rate": 0.02,
-      "more": [{ "if": "place.sick", "from": 0.15, "to": 0.5, "times": 10 }],
+      "rate": 0.4,
+      "more": [
+        { "if": "place.sick", "from": 0.03, "to": 0, "times": 0 },
+        { "if": "place.sick", "from": 0.1, "to": 0.4, "times": 2 }
+      ],
       "days": 15,
       "wait": 14,
       "risk": 0.25,
@@ -248,7 +250,7 @@
       "more": [
         { "if": "person.shame", "from": 0.1, "to": 0.4, "times": 5 },
         { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 2 },
-        { "if": "place.idle", "from": 0.04, "to": 0.2, "times": 2 }
+        { "if": "place.idle", "from": 0.01, "to": 0.08, "times": 2 }
       ],
       "says": "had stones thrown through the window at night",
       "then": [
