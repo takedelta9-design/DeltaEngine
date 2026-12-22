@@ -44,6 +44,10 @@ pub fn ware(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
     let k = things::all().iter().position(|t| t.name == name && t.kind != "bag" && (!t.furniture() || t.opens))?;
     Some(of(k))
 }
+// the piece of furniture that holds things, by its name. ware() is no good for this where something to carry has the same name (a crate)
+pub fn container(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
+    things::all().iter().position(|t| t.name == name && t.furniture() && t.opens).map(of)
+}
 pub fn of(k: usize) -> (Kind, Shape, [f32; 3]) {
     let m = &things::all()[k];
     if m.furniture() {
