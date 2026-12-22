@@ -514,7 +514,9 @@ impl Front {
                 self.note.clear();
             }
             let n: u32 = self.seed.parse().unwrap_or(0);
+            // (back wins over a line chosen in the same picture, as on the other pages: else a world is made behind the start screen)
             match self.at {
+                _ if k.back => self.turn(Page::Start),
                 0 if k.right != k.left => (self.seed, self.typed) = ((n as i64 + k.right as i64 - k.left as i64).clamp(0, 999_999_999).to_string(), false),
                 1 if hit => (self.seed, self.typed) = (dice(), false),
                 2 if hit && there(&self.seed) => {
@@ -527,9 +529,6 @@ impl Front {
                 }
                 3 if hit => self.turn(Page::Start),
                 _ => {}
-            }
-            if k.back {
-                self.turn(Page::Start);
             }
         } else if self.page == Page::Start && lines[self.at] == "New game" && k.left != k.right && self.worlds.len() > 1 {
             let i = self.worlds.iter().position(|w| *w == self.set.world).unwrap_or(0) as i32 + k.right as i32 - k.left as i32;
@@ -639,5 +638,21 @@ mod tests {
         let game = f.saves.first().cloned();
         assert_eq!(f.play(game), Go::Restart { safe: false, rays: true, play: true });
         assert_eq!(f.set.save, "3");
+    }
+    // Esc and Enter (or B and A) in the same picture: back, and nothing is begun
+    #[test]
+    fn front_back_wins() {
+        super::super::dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed); // nothing is drawn
+        let gpu = super::super::init_gpu();
+        let size = wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 };
+        let behind = gpu.device.create_texture(&wgpu::TextureDescriptor { label: None, size, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+        let mut ug = super::super::ui_gpu::UiRenderer::new(&gpu, wgpu::TextureFormat::Rgba8Unorm, &behind.create_view(&Default::default()), (64, 64));
+        let (mut st, pads) = (super::super::ui_kit::UiState::new(), super::super::gamepad::Gamepads::new());
+        let mut f = Front::new(Settings { splash: false, ..Default::default() });
+        (f.keep, f.page, f.at, f.seed) = (true, Page::New, 2, "999999999".into()); // no world has this number
+        let mut ui = UiCtx::begin(&mut st, &mut ug, &pads, Default::default(), 1600.0, 900.0);
+        let go = f.draw(&mut ui, Keys { ok: true, back: true, ..Default::default() }, Loading { failed: false, gpu: "" });
+        let _ = ui.finish();
+        assert_eq!((go, f.page), (Go::Stay, Page::Start));
     }
 }
