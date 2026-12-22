@@ -92,6 +92,29 @@ pub struct Towns {
     items: Vec<Item>,
     pub places: Vec<(DVec2, f32)>, // where people live today, and how wide
 }
+// a building told by hand (look.rs), where there is no book
+pub struct Made1 {
+    pub at: Vec2,             // from the middle of the world
+    pub way: f32,             // as Spot has it: which way its long side runs
+    pub half: Vec2,
+    pub trade: Option<usize>, // none: a home
+    pub most: u32,            // a business: how many work there
+    pub seed: u32,
+}
+// the town of a scene made by hand instead of the one of a world. Once, before anything asks for it
+pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
+    TOWNS.get_or_init(|| {
+        let all = buildings.iter().map(|b| {
+            let spot = worldsim::people::book::Spot { place: 0, at: b.at.into(), way: b.way, half: b.half.into(), from: 0, to: i32::MAX };
+            match b.trade {
+                None => (spot, home_look(b.seed), b.seed, crate::houses::HOME),
+                Some(k) => (spot, firm_look(k, b.most, b.seed), b.seed ^ FIRM, k as u8),
+            }
+        });
+        let ways = streets.iter().map(|s| Item::Way(s.0.as_dvec2(), s.1.as_dvec2(), worldsim::people::town::STREET)).collect();
+        Some(Towns::raise(all.collect(), ways, &[], vec![]))
+    });
+}
 // for the programs on the card: a piece of street or path, or a house
 #[derive(Clone, Copy)]
 enum Item {
@@ -184,10 +207,17 @@ pub fn load(told: &(dyn Fn(f32) + Sync)) {
 impl Towns {
     fn of(b: &Book) -> Towns {
         let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
-        // ---- buildings. Their heights are looked up on the ground they stand on
         let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > TODAY).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
         let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > TODAY).map(|f| (b.shop(f), firm_look(b.trade(f), b.most(f), f), f ^ FIRM, b.trade(f) as u8));
         let all: Vec<_> = homes.chain(firms).collect();
+        // ---- streets
+        let streets = (0..b.streets).map(|k| { let (p, q, _) = b.street(k); Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
+        let places = b.places.iter().filter(|p| p.to > TODAY).map(|p| (xy(p.at), p.wide)).collect();
+        Towns::raise(all, streets, &b.roads, places)
+    }
+    // Stands up what is told: buildings, streets (`ways`), roads with their bridges, places. Heights are looked up on the ground they stand on
+    fn raise(all: Vec<(worldsim::people::book::Spot, Look, u32, u8)>, ways: Vec<Item>, road: &[roads::Road], places: Vec<(DVec2, f32)>) -> Towns {
+        let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
         let build = |(s, l, seed, trade): &(worldsim::people::book::Spot, Look, u32, u8)| -> (Solid, Inst) {
             let (at, along, half) = (xy(s.at), Vec2::from_angle(s.way), Vec2::new(s.half.0, s.half.1));
             let back = Vec2::new(-along.y, along.x);
@@ -224,14 +254,11 @@ impl Towns {
         });
         let mut items: Vec<Item> = made.iter().map(|(s, _)| Item::House(s.at, s.along, s.half)).collect();
         // ---- streets and paths
-        for k in 0..b.streets {
-            let (p, q, _) = b.street(k);
-            items.push(Item::Way(xy(p), xy(q), worldsim::people::town::STREET));
-        }
+        items.extend(ways);
         // ---- bridges: the pieces that belong to one go from bank to bank, all on one slope
         let mut k = 0;
-        while k < b.roads.len() {
-            let r = &b.roads[k];
+        while k < road.len() {
+            let r = &road[k];
             if r.kind & (roads::BRIDGE | roads::FERRY) == 0 {
                 items.push(Item::Way(xy(r.a), xy(r.b), worldsim::people::town::PATH));
                 k += 1;
@@ -240,8 +267,8 @@ impl Towns {
             let mut pts = vec![xy(r.a), xy(r.b)];
             let wide = r.kind & roads::FERRY != 0;
             k += 1;
-            while k < b.roads.len() && b.roads[k].kind & roads::BRIDGE != 0 && off(pts[pts.len() - 1], xy(b.roads[k].a)).length() < 0.2 {
-                pts.push(xy(b.roads[k].b));
+            while k < road.len() && road[k].kind & roads::BRIDGE != 0 && off(pts[pts.len() - 1], xy(road[k].a)).length() < 0.2 {
+                pts.push(xy(road[k].b));
                 k += 1;
             }
             if !wide {
@@ -278,7 +305,6 @@ impl Towns {
                 }
             }
         }
-        let places = b.places.iter().filter(|p| p.to > TODAY).map(|p| (xy(p.at), p.wide)).collect();
         Towns { solids, first, near, inst, parts, items, places }
     }
     // the streets and paths: from, to, how wide

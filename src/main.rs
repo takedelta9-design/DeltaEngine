@@ -72,6 +72,7 @@ mod wild;
 mod grove;
 mod landfilm;
 mod landmap;
+mod look;
 mod world;
 use crate::pipes::Keeps;
 use glam::{Mat4, Vec3, Vec4};
@@ -2007,15 +2008,19 @@ fn gexp(s: &str) -> String {
     }
     s
 }
+// the ground without the surf; site, sea: whether it reads the land cache and the simulated sea
+fn ground_reading(site: bool, sea: bool) -> String {
+    let (a, b) = (GROUND.find("// ---- SITE READ").unwrap(), GROUND.find("// ---- SEA READ").unwrap());
+    let c = GROUND.find("// ---- SHORE READ").unwrap();
+    format!("{}{}{}\n{}", &GROUND[..a], if site { &GROUND[a..b] } else { NO_SITE }, if sea { &GROUND[b..c] } else { NO_SEA }, NO_SHORE)
+        .replace("vec2<f32>(textureDimensions(under_d))", "vec2<f32>(1.0)")
+}
 fn far_ground() -> String {
     far_ground_with(false, false)
 }
 // site, sea: whether the shader reads the land cache and the simulated sea (then its bind group needs Site::entries, Ocean::entries)
 fn far_ground_with(site: bool, sea: bool) -> String {
-    let (a, b) = (GROUND.find("// ---- SITE READ").unwrap(), GROUND.find("// ---- SEA READ").unwrap());
-    let c = GROUND.find("// ---- SHORE READ").unwrap();
-    let s = format!("{}{}{}\n{}", &GROUND[..a], if site { &GROUND[a..b] } else { NO_SITE }, if sea { &GROUND[b..c] } else { NO_SEA }, NO_SHORE)
-        .replace("vec2<f32>(textureDimensions(under_d))", "vec2<f32>(1.0)");
+    let s = ground_reading(site, sea);
     let s = s.as_str();
     let look = "gi_at(vec3<f32>(wp.x, h0, wp.z), 0.6, n)";
     assert!(s.contains(look), "far_ground: the light volume lookup in ground.wgsl has changed");
@@ -5767,6 +5772,10 @@ fn main() {
                 dir = d.parent().map(|p| p.to_path_buf());
             }
         }
+    }
+    // small fixed scenes drawn on the processor, without any asset file (look.rs)
+    if mode == "look" {
+        return look::run(&a[2..]);
     }
     // the character creator is a scene of its own: the world is not built for it
     if mode == "creator" {

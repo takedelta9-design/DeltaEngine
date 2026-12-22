@@ -606,7 +606,7 @@ impl Garment {
     fn shrink(&self) -> f32 {
         if self.kind() == 2 { 1.0 } else { 1.0 - 0.12 * ((self.k[2] - 0.7) / 0.3).clamp(0.0, 1.0) }
     }
-    fn colour(&self) -> Vec3 {
+    pub fn colour(&self) -> Vec3 {
         dye(&self.k[4..7])
     }
     // Ease and width also affect bindings and motion limits.

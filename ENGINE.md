@@ -632,6 +632,19 @@ It does not show what a picture looks like.
 - The words are set once per page (`set`, `flow`); clickable is what has a `To` or a day. "Go there" sets `visit`; main.rs puts the player on a street there (`towns::arrive`).
 - `OUT=<folder> WORLD=<folder> cargo test --release atlas_by_hand` draws fourteen views on Windows' own renderer (the processor, never the card). Look at them after changing anything here.
 
+## Test pictures (`treeworld look`; `look.rs`, `look.wgsl`)
+Small fixed scenes drawn on the processor (apt `mesa-vulkan-drivers`), with no asset file. The same build gives the same bytes.
+
+    treeworld look street_eye_13 out.png       <scene>_<view>_<hour>
+    treeworld look all <folder> [--only text]  every picture, one process each
+    treeworld look compare <a> <b> [out]       before and after side by side (files or folders)
+
+Scenes `street`, `trades`, `square`, `interior`, `people`; views `above` (the normal camera), `wide`, `eye`; hours 08, 13, 19, 23.
+
+Real: `homes.wgsl`, `rooms.wgsl`, the ground with `built` in the land cache (`site.rs`), the sky, the sun's shadow maps, SSAO, bloom, `post.wgsl`.
+Not real: the ground materials and furniture are made up, people are featureless figures in the colours of their clothes, the land is flat,
+and there is no far land, forest, water, grass, cloud, mist or rays.
+
 ## Pictures on the card (2026-12-21, 0.9.0; `tex.rs`, `fsr.rs`)
 - `tex::blocks` puts block-compressed arrays on the card; `tex::bc7` (mode 6, about 18 ms for 2048 x 2048) and `tex::bc4` make them on the CPU.
   Birds, animals (`Kind::make` in birds.rs), plants (flora.rs) and the AO atlas of the trees are always compressed (colour off by about 1 of 255,
