@@ -174,6 +174,11 @@ impl Sim<'_> {
         let h = hash(*k ^ 0x5151);
         if q.woman { unit(h) < lerp(0.75, 0.32, self.era(150, 290)) } else { unit(hash(h)) < lerp(0.0, 0.10, self.era(220, 290)) }
     }
+    // taken ill, and will not live to see that day. Their days are only counted on, so it would not be noticed otherwise
+    fn dies_before(&self, p: u32, day: i32) -> bool {
+        let day = day.max(self.all[p as usize].busy);
+        self.active.iter().map(|c| &self.cases[*c as usize]).any(|c| c.who == p && c.dies && c.ends < day)
+    }
     // who takes over: somebody of the family, best one who works there, else the one who has been there the longest
     fn heirs(&mut self) {
         while let Some((f, gone, day)) = self.left.pop() {
@@ -187,7 +192,7 @@ impl Sim<'_> {
             let mut look = |p: u32, s: f32| {
                 let a = self.age(p, day);
                 let x = &self.all[p as usize];
-                if x.died != ALIVE || p == gone || !(18.0..68.0).contains(&a) || far(self.places[self.place(p) as usize].at, self.places[place as usize].at) > self.reach() {
+                if x.died != ALIVE || self.dies_before(p, day) || p == gone || !(18.0..68.0).contains(&a) || far(self.places[self.place(p) as usize].at, self.places[place as usize].at) > self.reach() {
                     return;
                 }
                 let leads = x.job != NONE && x.job != f && self.firms[x.job as usize].owner == p;
@@ -204,7 +209,7 @@ impl Sim<'_> {
                 }
             }
             g.staff.iter().enumerate().for_each(|(i, k)| look(*k, if public { 1.0 } else { 0.15 } - i as f32 * 0.05));
-            let heir = if best.1 == NONE && public { g.staff.first().copied().unwrap_or(NONE) } else { best.1 };
+            let heir = if best.1 == NONE && public { g.staff.iter().copied().find(|k| !self.dies_before(*k, day)).unwrap_or(NONE) } else { best.1 };
             if heir == NONE {
                 self.close(f, day, End::NoHeir);
                 continue;
