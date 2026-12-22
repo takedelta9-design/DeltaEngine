@@ -60,7 +60,8 @@ impl Now {
     }
 }
 // and what the picture knows
-pub struct View {
+pub struct View<'a> {
+    pub crown: &'a dyn Fn(f32, f32) -> f32, // how high the trees reach there, far below everything where there are none
     pub time: f32,
     pub day: f32, // of the year
     pub eye: Vec3,
@@ -185,7 +186,16 @@ fn leaves(o: &mut Out, v: &View, now: &Now) {
                 let r = |k| dice(key ^ turn.wrapping_mul(2654435761), k);
                 let from = DVec2::new((cx + i) as f64 + r(4) as f64, (cz + j) as f64 + r(5) as f64) * CELL as f64 - org;
                 let from = Vec2::new(from.x as f32, from.y as f32);
-                let high = 3.0 + 4.0 * r(6);
+                // out of a crown, or not at all
+                let top = (v.crown)(from.x, from.y);
+                if top < -1.0e8 {
+                    continue;
+                }
+                let crown = top - world::land(from.x, from.y).0;
+                if crown < 2.0 {
+                    continue;
+                }
+                let high = crown * (0.45 + 0.45 * r(6));
                 // it falls, then lies for a while and goes
                 let down = (age / 0.72).min(1.0);
                 let secs = down * life * 0.72;
@@ -199,12 +209,14 @@ fn leaves(o: &mut Out, v: &View, now: &Now) {
                 let at = Vec3::new(p.x, ground + 0.02 + high * (1.0 - down), p.y);
                 let spin = secs * (2.0 + 3.0 * r(10)) + r(11) * 6.3;
                 let falls = 1.0 - smooth(0.9, 1.0, down);
-                let u = Vec3::new(spin.cos(), 0.7 * (spin * 1.7).sin() * falls, spin.sin()).normalize() * (0.085 + 0.05 * r(12));
+                let u = Vec3::new(spin.cos(), 0.7 * (spin * 1.7).sin() * falls, spin.sin()).normalize() * (0.05 + 0.03 * r(12));
                 let w = u.cross(Vec3::new(0.6 * (spin * 2.3).sin() * falls, 1.0, 0.6 * (spin * 1.1).cos() * falls)).normalize() * u.length() * 0.62;
                 let dry = [Vec3::new(0.62, 0.36, 0.04), Vec3::new(0.55, 0.15, 0.02), Vec3::new(0.34, 0.20, 0.06), Vec3::new(0.66, 0.52, 0.05)][(r(13) * 3.99) as usize];
                 let albedo = Vec3::new(0.20, 0.34, 0.05).lerp(dry, (turning + 0.35 * r(14)).min(1.0));
                 let a = (1.0 - smooth(0.9, 1.0, age)) * (1.0 - smooth(LEAF_FAR * 0.7, LEAF_FAR, far)) * smooth(0.0, 0.05, age);
-                o.leaf(at, u, w, rgba(lit(v, albedo) * 1.5, a));
+                // (dull at night: it must not stand out of the dark street)
+                let hour = 0.3 + 0.7 * smooth(-0.05, 0.25, v.sun.y);
+                o.leaf(at, u, w, rgba(lit(v, albedo) * 1.2 * hour, a));
             }
         }
     }
@@ -533,6 +545,18 @@ fn dust(o: &mut Out, v: &View, now: &Now) {
         let along = Vec3::new(out.y, 0.0, -out.x);
         let floor = s.floor() + win.storey as f32 * inner.high;
         let mid = Vec3::new(mid.x, s.floor() + win.y, mid.y);
+        // the shaft itself: the air glows faintly from the window down the way of the light
+        let bright = smooth(0.03, 0.2, v.sun.y) * smooth(0.1, 0.5, facing);
+        for n in 0..16 {
+            let deep = 0.2 + n as f32 * 0.17;
+            let at = mid + into * deep;
+            let q = s.mine(world::to_abs2(Vec2::new(at.x, at.z)));
+            if at.y < floor + 0.2 || q.x.abs() > hx - 0.05 || q.y.abs() > hz - 0.05 {
+                continue;
+            }
+            let glow = v.sun_rad * Vec3::new(1.0, 0.86, 0.62) * 0.042 * bright * (1.0 - deep / 3.2);
+            o.round(PUFF, at, win.half.x.max(win.half.y) * (1.0 + 0.12 * deep), rgba(glow, 0.0), 0.3);
+        }
         for n in 0..260u32 {
             let key = now.inside.unwrap_or(0) ^ (w as u32) << 16 ^ n.wrapping_mul(2654435761);
             let r = |k| dice(key, k);
@@ -687,8 +711,8 @@ impl Motes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn view(time: f32) -> View {
-        View { time, day: 280.0, eye: Vec3::new(0.0, 2.0, 0.0), vp: Mat4::IDENTITY, fwd: Vec3::Z, rain: 0.0, wind: 1.0, sun: Vec3::new(0.3, 0.8, 0.5).normalize(), sun_rad: Vec3::ONE, amb: Vec3::splat(0.2), exposure: 0.4 }
+    fn view(time: f32) -> View<'static> {
+        View { crown: &|_, _| 9.0, time, day: 280.0, eye: Vec3::new(0.0, 2.0, 0.0), vp: Mat4::IDENTITY, fwd: Vec3::Z, rain: 0.0, wind: 1.0, sun: Vec3::new(0.3, 0.8, 0.5).normalize(), sun_rad: Vec3::ONE, amb: Vec3::splat(0.2), exposure: 0.4 }
     }
     #[test]
     fn smoke_is_the_same_at_the_same_moment_and_thins_as_it_rises() {
@@ -715,6 +739,14 @@ mod tests {
         assert!(lit(home, 15.5, 0.0) > 80, "cold days keep the stove going");
         let smith = worldsim::people::trades::SMITH as u8;
         assert!(lit(smith, 10.0, 15.0) == 200 && lit(smith, 22.0, 15.0) == 0);
+    }
+    #[test]
+    fn no_leaf_falls_where_no_tree_stands() {
+        let mut v = view(40.0);
+        v.crown = &|_, _| -1.0e9;
+        let mut l = vec![];
+        leaves(&mut Out { l: &mut l, eye: v.eye }, &v, &Now { mm: 800.0, ..Default::default() });
+        assert!(l.is_empty());
     }
     #[test]
     fn leaves_come_down_in_autumn_and_not_from_bare_trees() {
