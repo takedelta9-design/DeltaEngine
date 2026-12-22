@@ -1315,7 +1315,9 @@ mod tests {
             most = most.max(n.npcs.len());
             // halfway through, the player steps before somebody and talks to them
             if k == frames / 2 {
-                if let Some(p) = n.npcs.iter().filter(|p| p.folk.as_ref().unwrap().state != State::Ask).min_by(|a, b| a.scene.place.distance(at).total_cmp(&b.scene.place.distance(at))) {
+                // (somebody on their feet under the sky: who sleeps cannot be talked to, who sits is somewhere else than their body counts, and in a
+                // house there may be a wall between. Who is about at that moment depends on how fast the other thread was)
+                if let Some(p) = n.npcs.iter().filter(|p| p.folk.as_ref().is_some_and(|f| f.state != State::Ask && f.house.is_none()) && p.scene.settle.is_none() && !p.hidden && !p.is_ragdoll_busy()).min_by(|a, b| a.scene.place.distance(at).total_cmp(&b.scene.place.distance(at))) {
                     let f = flat(p.scene.world_facing());
                     let (q, way) = (p.scene.place + Vec2::new(f.x, f.z) * 1.6, p.scene.world_facing() + std::f32::consts::PI);
                     t.sc.place_crowd_on(q, way, p.scene.floor);
