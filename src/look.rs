@@ -18,6 +18,9 @@ use worldsim::people::trades;
 const W: u32 = 1280;
 const H: u32 = 720;
 const HOURS: [u32; 4] = [8, 13, 19, 23];
+// the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
+const LOOK_DAY: f32 = 280.0;
+const LOOK_WARMTH: f32 = 10.0;
 const SCENES: [&str; 5] = ["street", "trades", "square", "interior", "people"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
@@ -731,6 +734,13 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         p.set_bind_group(0, &sky_bg, &[]);
         p.draw(0..3, 0..1);
     }
+    // the small life: smoke, leaves, insects, breath and dust, at a moment that is always the same
+    let small = crate::motes::Motes::new(&gpu, hdr);
+    let inside_of = house.filter(|_| made.is_some()).map(|h| h.k);
+    let heads = s.figures.iter().map(|f| (at3(f.at, 1.62), Vec3::new(f.way.sin(), 0.0, f.way.cos()))).collect();
+    // (a day early in October: leaves are coming down, and it is still warm enough for insects)
+    small.tell(crate::motes::Now { hour: hour as f32, warmth: LOOK_WARMTH, mm: 800.0, inside: inside_of, heads });
+    small.draw(&gpu, &mut e, &depth, &scene_view, &crate::motes::View { time: 100.0, day: LOOK_DAY, eye, vp, fwd, rain: 0.0, wind: pr.get("wind"), sun, sun_rad: lt.sun_rad, amb: lt.amb_sky, exposure: lt.exposure });
     q.submit(Some(e.finish()));
     last_pass(&gpu, &g, &depth, &scene_view, &display_view);
 

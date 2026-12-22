@@ -22,6 +22,7 @@ fn programs_are_sound() {
         ("homes and rooms", vec![w!("build.wgsl"), w!("homes.wgsl"), w!("rooms.wgsl")]),
         ("bird", vec![sea, w!("treewind.wgsl"), w!("bird.wgsl")]),
         ("flocks", vec![w!("flock.wgsl")]),
+        ("small life", vec![w!("motes.wgsl")]),
         ("beast pictures", vec![w!("beastfar.wgsl")]),
         ("flora place", vec![&far, tn, fc, w!("floragen.wgsl")]),
         ("flora pick", vec![fc, w!("floracull.wgsl")]),
