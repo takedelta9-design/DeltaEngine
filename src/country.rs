@@ -782,6 +782,25 @@ mod tests {
         assert!(lay(&a, &|_, _| (40.0, 41.0), &|_, _| 100).is_empty());
         assert!(lay(&a, &|x, _| (x as f32 * 0.5, -1.0e9), &|_, _| 100).is_empty());
     }
+    // the card goes by the same numbers: what grows, what goes round a field, and the kinds of piece
+    #[test]
+    fn the_card_counts_as_the_processor_does() {
+        let has = |source: &str, name: &str, is: u32| assert!(source.contains(&format!("const {name}: u32 = {is}u;")), "{name} is {is} here");
+        let common = include_str!("common.wgsl");
+        for (name, is) in [("CROP_PASTURE", PASTURE), ("CROP_WHEAT", WHEAT), ("CROP_PLOUGHED", PLOUGHED), ("CROP_GREENS", GREENS), ("CROP_HAY", HAY), ("CROP_ORCHARD", ORCHARD), ("CROP_GLADE", GLADE), ("EDGE_HEDGE", HEDGE)] {
+            has(common, name, is as u32);
+        }
+        let country = include_str!("country.wgsl");
+        use crate::landmarks::{CHAPEL, GREAT, RUIN, SPAN};
+        for (name, is) in [("K_WALL", WALL as u32), ("K_HEDGE", HEDGE as u32), ("K_FENCE", FENCE as u32), ("K_SPAN", SPAN), ("K_POST", POST), ("K_RUIN", RUIN), ("K_CHAPEL", CHAPEL), ("K_GREAT", GREAT)] {
+            has(country, name, is);
+        }
+        // and what a field is filed as comes apart again the way field_at takes it
+        for (crop, edge) in [(PASTURE, WALL), (GLADE, HEDGE), (ORCHARD, FENCE)] {
+            let code = Field { crop, edge, ..Field::bare(DVec2::ZERO, Vec2::X, Vec2::ONE) }.code();
+            assert_eq!((code & 7, code >> 3), (crop as u32, edge as u32));
+        }
+    }
     #[test]
     fn walls_stop_a_walker_and_the_gate_lets_through() {
         let f = Field { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(25.0, 18.0), crop: ORCHARD, edge: WALL, sides: 15, seed: 3 };
