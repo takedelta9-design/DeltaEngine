@@ -2230,7 +2230,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 let t0 = Instant::now();
                 s.step(1.0 / rate);
                 worst = worst.max(t0.elapsed().as_secs_f32() * 1000.0);
-                let (Some(b), Some(m)) = (&s.bank, &s.mover) else { panic!("no recordings: python -I tools/motion.py") };
+                let (Some(b), Some(m)) = (&s.bank, &s.mover) else { panic!("no recordings: python tools/bake_mobility_pro.py") };
                 let low = s.body.iter().fold(f32::MAX, |a, p| a.min(p.y));
                 let (clip, f) = m.playing(b);
                 if skin && i % 12 == 0 {
@@ -2582,7 +2582,7 @@ fn live(st: Studio, s: Scene, v: View) {
         // walk the person around, or back to making them
         fn drive(&mut self, on: bool) {
             if on && self.s.mover.is_none() {
-                self.p.note = "no recordings: python -I tools/motion.py".into();
+                self.p.note = "no recordings: python tools/bake_mobility_pro.py".into();
                 return;
             }
             if self.p.desk.open { self.clothing_mode(); }
