@@ -3179,6 +3179,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     });
     // ambient occlusion: [0] raw, [1] blurred (cleared white once at init for RT mode)
     let ao_fmt = wgpu::TextureFormat::R8Unorm;
+    let ao_half_fmt = wgpu::TextureFormat::Rg16Float; // occlusion and the depth it was found at (ssao.wgsl)
     let ao_views: [wgpu::TextureView; 2] = std::array::from_fn(|i| {
         let k = 2 - i as u32; // half size, then full
         d.create_texture(&wgpu::TextureDescriptor {
@@ -3187,7 +3188,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: ao_fmt,
+            format: if i == 0 { ao_half_fmt } else { ao_fmt },
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
@@ -3226,7 +3227,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             cache: None,
         })
     };
-    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_fmt);
+    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_half_fmt);
     let pipe_aoblur = mk_ao("ao blur", include_str!("ssaoblur.wgsl"), "fs_blur", ao_fmt);
     // mist and light shafts: [0] at half size, [1] full
     let mist_fmt = wgpu::TextureFormat::Rgba16Float;
@@ -3283,7 +3284,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let bg_aoblur = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("ao blur"),
         layout: &pipe_aoblur.get_bind_group_layout(0),
-        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }],
+        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }, wgpu::BindGroupEntry { binding: 42, resource: wgpu::BindingResource::Sampler(&d.create_sampler(&Default::default())) }],
     });
     let post_mod = shader(&gpu, "post", include_str!("post.wgsl"));
     let pipe_post = d.render_pipe(&wgpu::RenderPipelineDescriptor {

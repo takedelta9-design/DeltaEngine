@@ -26,7 +26,7 @@ fn fs_ao(in: AV) -> @location(0) vec4<f32> {
     let cam_bias = vec2<f32>(g.cam_right.w, -g.cam_up.w) * (inv_size - 1.0);
     let px = min(vec2<i32>(in.pos.xy * 2.0), p_max);          // half resolution
     let c = view_p(px, p_max, cam_scale, cam_bias);
-    if (c.z > 900.0) { return vec4<f32>(1.0); }
+    if (c.z > 900.0) { return vec4<f32>(1.0, 60000.0, 0.0, 1.0); }
     // the normal from the neighbours on the nearer side, picking in-bounds side at borders
     let l = view_p(px - vec2<i32>(1, 0), p_max, cam_scale, cam_bias);
     let r = view_p(px + vec2<i32>(1, 0), p_max, cam_scale, cam_bias);
@@ -77,5 +77,6 @@ fn fs_ao(in: AV) -> @location(0) vec4<f32> {
         occ += s * each * ring_w * select(select(4.5, 2.4, ring == 1), 2.2, ring == 2);
     }
     let fade = 1.0 - smoothstep(500.0, 900.0, c.z);
-    return vec4<f32>(clamp(1.0 - occ * fade, 0.0, 1.0));
+    // (the depth goes with it: pass 2 then gathers both with rays on, instead of reading the depth buffer for every pixel of them)
+    return vec4<f32>(clamp(1.0 - occ * fade, 0.0, 1.0), c.z, 0.0, 1.0);
 }

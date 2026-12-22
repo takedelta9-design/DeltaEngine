@@ -834,7 +834,8 @@ fn last_pass(gpu: &Gpu, g: &wgpu::Buffer, depth: &wgpu::TextureView, scene: &wgp
     let tex = |format, w: u32, h: u32, mips| d.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: mips, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
     let hdr = wgpu::TextureFormat::Rgba16Float;
     let ao_fmt = wgpu::TextureFormat::R8Unorm;
-    let ao = [tex(ao_fmt, W.div_ceil(2), H.div_ceil(2), 1).create_view(&Default::default()), tex(ao_fmt, W, H, 1).create_view(&Default::default())];
+    let ao_half_fmt = wgpu::TextureFormat::Rg16Float;
+    let ao = [tex(ao_half_fmt, W.div_ceil(2), H.div_ceil(2), 1).create_view(&Default::default()), tex(ao_fmt, W, H, 1).create_view(&Default::default())];
     let bloom = tex(hdr, W / 2, H / 2, 6);
     let bloom: Vec<_> = (0..6).map(|m| bloom.create_view(&wgpu::TextureViewDescriptor { base_mip_level: m, mip_level_count: Some(1), ..Default::default() })).collect();
     let mist = tex(hdr, 1, 1, 1).create_view(&Default::default());
@@ -857,7 +858,7 @@ fn last_pass(gpu: &Gpu, g: &wgpu::Buffer, depth: &wgpu::TextureView, scene: &wgp
     let down = pipe(&blur, "vs_blur", "fs_down", hdr, None);
     let up = pipe(&blur, "vs_blur", "fs_up", hdr, Some(wgpu::BlendState { color: add, alpha: add }));
     let ssao = shader(gpu, "ao", include_str!("ssao.wgsl"));
-    let ssao = pipe(&ssao, "vs_ao", "fs_ao", ao_fmt, None);
+    let ssao = pipe(&ssao, "vs_ao", "fs_ao", ao_half_fmt, None);
     let aoblur = shader(gpu, "ao blur", include_str!("ssaoblur.wgsl"));
     let aoblur = pipe(&aoblur, "vs_ao", "fs_blur", ao_fmt, None);
     let post = shader(gpu, "post", include_str!("post.wgsl"));
@@ -874,7 +875,7 @@ fn last_pass(gpu: &Gpu, g: &wgpu::Buffer, depth: &wgpu::TextureView, scene: &wgp
     };
     let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
     pass(&ao[0], &ssao, &group(&ssao, &[entry(0, g.as_entire_binding()), entry(40, tv(depth))]), wgpu::LoadOp::Clear(wgpu::Color::WHITE));
-    pass(&ao[1], &aoblur, &group(&aoblur, &[entry(40, tv(depth)), entry(41, tv(&ao[0]))]), wgpu::LoadOp::Clear(wgpu::Color::WHITE));
+    pass(&ao[1], &aoblur, &group(&aoblur, &[entry(40, tv(depth)), entry(41, tv(&ao[0])), entry(42, wgpu::BindingResource::Sampler(&d.create_sampler(&Default::default())))]), wgpu::LoadOp::Clear(wgpu::Color::WHITE));
     for i in 0..bloom.len() {
         pass(&bloom[i], &down, &from(&down, if i == 0 { scene } else { &bloom[i - 1] }), clear);
     }
