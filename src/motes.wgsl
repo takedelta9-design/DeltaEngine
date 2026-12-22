@@ -11,6 +11,7 @@ struct U {
 const PUFF: u32 = 0u;
 const DOT: u32 = 1u;
 const LEAF: u32 = 2u;
+const PRINT: u32 = 3u;
 
 struct V {
     @builtin(position) clip: vec4<f32>,
@@ -25,7 +26,7 @@ fn vs_mote(@builtin(vertex_index) k: u32, @location(0) at: vec3<f32>, @location(
     let q = vec2<f32>(f32((0x1au >> k) & 1u), f32((0x2cu >> k) & 1u)) * 2.0 - 1.0;
     var x = u.right.xyz * a.w;
     var y = u.up.xyz * a.w;
-    if (kind == LEAF) {
+    if (kind == LEAF || kind == PRINT) {
         x = a.xyz;
         y = b.xyz;
     }
@@ -63,6 +64,16 @@ fn fs_mote(v: V) -> @location(0) vec4<f32> {
     var a = 1.0;
     if (z > 0.0) { a = clamp((u.fwd.w / z - v.far) / max(v.soft, 0.005), 0.0, 1.0); }
     a *= smoothstep(0.15, 0.6, v.far);       // not in the lens
+    if (v.kind == PRINT) {
+        // it lies on the ground, so it cannot fade into it: it shows unless something is clearly in front
+        var on = 1.0;
+        if (z > 0.0) { on = clamp((u.fwd.w / z - v.far + 0.07) / 0.03, 0.0, 1.0); }
+        // a sole and a heel
+        let sole = length((v.q - vec2<f32>(0.3, 0.0)) / vec2<f32>(0.68, 0.9));
+        let heel = length((v.q - vec2<f32>(-0.66, 0.0)) / vec2<f32>(0.3, 0.66));
+        on *= (1.0 - smoothstep(0.7, 1.05, min(sole, heel))) * v.colour.a;
+        return vec4<f32>(v.colour.rgb * on, on);
+    }
     let r = length(v.q);
     if (v.kind == LEAF) {
         // pointed at both ends, a darker rib down the middle
