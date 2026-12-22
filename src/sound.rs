@@ -305,6 +305,8 @@ impl Mixer {
         // the swell: it comes up, breaks and runs out, two trains of waves of different length
         let wave = |hz: f64, off: f64| { let u = (t * hz + off).fract() as f32; if u < 0.35 { (u / 0.35).powi(3) } else { (1.0 - (u - 0.35) / 0.65).powi(2) } };
         let surf = [0.22 + 0.62 * wave(0.108, 0.0) + 0.30 * wave(0.083, 0.45), 0.22 + 0.62 * wave(0.108, 0.96) + 0.30 * wave(0.083, 0.52)];
+        // white noise is spread over everything up to half the card's rate: on a fast card less of it falls where it is listened to
+        let even = (r / 48000.0).sqrt();
         let mut o = [0.0; 2];
         let (ss, rs) = (sides(sea_side * 0.7), sides(river_side * 0.8));
         let chirp = if crickets > 0.001 { (slow(4350.0, 0.0) * (0.5 + 0.5 * slow(38.0, 0.0)) * soft(slow(1.35, 0.0)), slow(4710.0, 0.0) * (0.5 + 0.5 * slow(33.0, 0.2)) * soft(slow(1.07, 0.4))) } else { (0.0, 0.0) };
@@ -316,6 +318,7 @@ impl Mixer {
             p[1] = 0.963 * p[1] + 0.0761 * w;
             p[2] = 0.570 * p[2] + 0.2100 * w;
             let pink = p[0] + p[1] + p[2] + 0.12 * w;
+            let w = w * even;
             let f = &mut self.beds[e];
             let g = self.gust;
             let mut out = 0.0;
@@ -363,7 +366,7 @@ impl Mixer {
                 let hz = n.from + (n.to - n.from) * u;
                 let begin = n.rise.max(0.002 / n.long).min(0.9);
                 let env = if u < begin { u / begin } else { let k = (1.0 - u) / (1.0 - begin); if n.rise < 0.1 { k * k * k } else { k.sqrt().min(k * 6.0) } };
-                let w = self.dice.next() * 2.0 - 1.0;
+                let w = (self.dice.next() * 2.0 - 1.0) * even;
                 st.0 = (st.0 + hz * dt).fract();
                 s += env * n.loud * match n.how {
                     Whistle => (st.0 * TAU).sin(),
@@ -860,6 +863,28 @@ mod tests {
             m.say(Said { cry: *cry, wait: *wait, gain: [0.5; 2], dull: 15000.0 });
         }
         (0..(secs * RATE) as usize).map(|_| m.next()).collect()
+    }
+    // rain, rivers and steps are as loud on a card that runs fast as on one that does not
+    #[test]
+    fn sound_rates() {
+        let q = Air { all: 0.7, ..Default::default() };
+        let c = step(Ground::Stone, 1.0, &mut Dice(5));
+        let loud = |a: Air, c: Option<Cry>, rate: f32| {
+            let mut m = Mixer::new(rate);
+            m.to = a.list();
+            m.now = m.to;
+            c.into_iter().for_each(|cry| m.say(Said { cry, wait: 0.0, gain: [0.5; 2], dull: 15000.0 }));
+            let secs = if c.is_some() { 0.2 } else { 8.0 };
+            level(&(0..(secs * rate) as usize).map(|_| m.next()).collect::<Vec<_>>()).1
+        };
+        for (n, a, c) in [("rain", Air { rain: 0.8, ..q }, None), ("river", Air { river: 0.7, ..q }, None), ("step", Air { all: 1.0, ..Default::default() }, Some(c))] {
+            let usual = loud(a, c, 48000.0);
+            for rate in [44100.0, 96000.0, 192000.0] {
+                let l = loud(a, c, rate);
+                println!("{n:6} {rate:>6}: {:.2} of what it is at 48000", l / usual);
+                assert!((l / usual - 1.0).abs() < 0.15, "{n} at {rate}: {l} and {usual}");
+            }
+        }
     }
     #[test]
     fn sound_weather() {
