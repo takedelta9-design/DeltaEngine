@@ -1072,12 +1072,14 @@ impl Folk {
             let f = n.folk.as_ref()?;
             (f.state == State::Walk && f.house.is_none() && f.chat.is_none() && !f.talk && f.since > 45.0 && f.deed.what != Do::Work && !n.is_ragdoll_busy()).then_some((i, n.scene.place, f.who))
         }).collect();
+        let mut busy = vec![false; walks.len()]; // stopped with somebody already: one word at a time
         for (x, a) in walks.iter().enumerate() {
-            for b in &walks[x + 1..] {
-                if a.1.distance(b.1) > 2.6 {
+            for (y, b) in walks.iter().enumerate().skip(x + 1) {
+                if busy[x] || busy[y] || a.1.distance(b.1) > 2.6 {
                     continue;
                 }
                 let good = book.home(a.2) == book.home(b.2) || book.bonds(a.2).iter().any(|k| k.who == b.2 && k.like > 0.0);
+                (busy[x], busy[y]) = (good, good);
                 let secs = 7.0 + (worldsim::grid::hash(a.2 ^ b.2 ^ self.turn as u32) >> 24) as f32 * 0.06;
                 self.turn += 1;
                 for (i, p, q, other) in [(a.0, a.1, b.1, b.2), (b.0, b.1, a.1, a.2)] {
