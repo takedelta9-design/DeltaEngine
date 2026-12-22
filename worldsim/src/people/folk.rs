@@ -62,7 +62,7 @@ impl Book {
     }
     // what they are at work, and whether they lead it
     pub fn title(&self, p: u32) -> Option<(&'static str, bool)> {
-        self.job(p, TODAY - 1).map(|j| (TRADES[self.trade(j.firm)].title(j.boss, p, TODAY - 1), j.boss))
+        self.job(p, TODAY - 1).map(|j| (self.title_in(j.firm, j.boss, p, TODAY - 1), j.boss))
     }
     pub fn wed(&self, p: u32) -> Option<u32> {
         self.partners(p).into_iter().rev().find(|q| self.alive(*q))
@@ -170,13 +170,12 @@ impl Book {
             }
             Ask::Work => match self.job(p, day) {
                 Some(j) => {
-                    let t = &TRADES[self.trade(j.firm)];
                     let years = (day - j.from).div_euclid(YEAR);
                     let long = if years < 1 { "only since this year".to_string() } else { format!("for {}", count(years as usize, "year", "years")) };
                     let much = if m[2] > 0.35 { " There is always something to do, and I like it that way." } else if m[2] < -0.35 { " It is work. The best part of it is the evening." } else { "" };
                     let with = self.staff(j.firm, day).len();
                     let many = if with > 1 { format!(" There are {with} of us.") } else { " I do it all on my own.".into() };
-                    format!("I am {} at {}, {long}.{many}{much}", an(t.title(j.boss, p, day)), self.firm(j.firm))
+                    format!("I am {} at {}, {long}.{many}{much}", an(self.title_in(j.firm, j.boss, p, day)), self.firm(j.firm))
                 }
                 None if self.age(p, TODAY) >= 60 => "I have worked long enough. These days I look after the garden and watch the others hurry.".into(),
                 None if self.children(p).iter().any(|k| self.alive(*k) && self.age(*k, TODAY) < 6) => "I am at home with the children. Believe me, that is work.".into(),
@@ -262,7 +261,7 @@ impl Book {
                         near = Some(c.who);
                     }
                 }
-                let Some((x, n)) = l.iter().copied().max_by_key(|x| x.1) else { return "I am well, thank you. Nobody is ill here that I know of.".into() };
+                let Some((x, n)) = l.iter().copied().max_by_key(|x| x.1) else { return self.weighs(p).unwrap_or_else(|| "I am well, thank you. Nobody is ill here that I know of.".into()) };
                 let mut o = going_round(&self.ill_name(x), n, &town.name);
                 if let Some(q) = near {
                     o += &format!(" {} too.", upper(&self.as_said(p, q)));

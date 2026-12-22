@@ -10,6 +10,9 @@ use super::*;
 #[path = "folk.rs"]
 pub mod folk;
 
+#[path = "past.rs"]
+pub mod past;
+
 #[path = "risen.rs"]
 pub mod risen;
 
@@ -145,6 +148,7 @@ pub struct Book {
     lives: Index,    // of a home: who is there today
     built: Index,    // of a place: its homes
     trades: Index,   // of a place: its businesses
+    past: Option<past::Past>, // what they went through; worlds of before have none
 }
 
 const CAUSE: [&str; 12] = ["", "in infancy", "of a fever", "in an accident", "in childbirth", "by drowning", "of a weak heart", "of old age", "of it", "of hunger", "in a fire", "in the flood"];
@@ -265,7 +269,8 @@ impl Book {
         let built = of(many, at.home, homes, 0, NONE);
         let trades = of(many, at.firm, firms, 2, NONE);
         let rooms = v["rooms"].as_u64().unwrap_or(1) as u32;
-        Some(Book { seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades })
+        let past = past::Past::read(dir, &d);
+        Some(Book { past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades })
     }
 
     // ---- What is in the columns
@@ -409,7 +414,7 @@ impl Book {
         let mut known: HashMap<&str, usize> = HashMap::new();
         let job: Vec<usize> = (0..self.jobs as u32).map(|k| {
             let x = self.spell(k);
-            let t = TRADES[self.trade(x.firm)].title(x.boss, x.who, x.from);
+            let t = self.title_in(x.firm, x.boss, x.who, x.from);
             *known.entry(t).or_insert_with(|| { titles.push(t); titles.len() - 1 })
         }).collect();
         let firms: Vec<String> = (0..self.firms as u32).map(|f| self.firm(f)).collect();
@@ -552,6 +557,9 @@ impl Book {
     }
     fn dies(&self, p: u32) -> String {
         let c = CAUSE[(self.pe(8, p) >> 4 & 15) as usize % 12];
+        if let Some(how) = self.killed(p) {
+            return how.into();
+        }
         if c != "of it" {
             return c.into();
         }
@@ -617,7 +625,7 @@ impl Book {
         for (i, x) in l.iter().enumerate() {
             let t = &TRADES[self.trade(x.firm)];
             let rose = i > 0 && l[i - 1].firm == x.firm && l[i - 1].why == Why::Rose as u32;
-            let title = an(t.title(x.boss, p, x.from));
+            let title = an(self.title_in(x.firm, x.boss, p, x.from));
             let at = self.shop(x.firm);
             let town = &self.places[at.place as usize].name;
             o.push((x.from, 4, if x.boss && self.fi(6, x.firm) == p && at.from == x.from {
@@ -667,6 +675,7 @@ impl Book {
             let a = if a < 1 { String::new() } else { format!(" at {a}") };
             o.push((end, 9, vec![s(format!("Dies {}{a}, in ", self.dies(p))), self.place(self.house(self.home(p)).place), s(if n > 0 { format!(". {he} leaves {} behind.", count(n, "child", "children")) } else { ".".into() })]));
         }
+        o.extend(self.marks(p).into_iter().map(|l| (l.day, 6, l.bits)));
         o.sort_by_key(|l| (l.0, l.1));
         o.into_iter().map(|l| line(l.0, l.2)).collect()
     }
@@ -747,8 +756,7 @@ impl Book {
         };
         let job = if alive { self.job(p, day) } else { None };
         if let Some(j) = &job {
-            let t = &TRADES[self.trade(j.firm)];
-            lead.extend([s(format!(" {}, {} ", upper(t.title(j.boss, p, day)), if j.boss { "leads" } else { "works at" })), self.at_work(j.firm), s(".")]);
+            lead.extend([s(format!(" {}, {} ", upper(self.title_in(j.firm, j.boss, p, day)), if j.boss { "leads" } else { "works at" })), self.at_work(j.firm), s(".")]);
         } else if alive && a >= 16 {
             lead.push(s(if a >= 60 { " Does not work any more." } else if self.children(p).last().is_some_and(|k| self.age(*k, day) < 3) { " Is at home with the children." } else { " Has no work." }));
         }
@@ -785,7 +793,7 @@ impl Book {
         if let Some(j) = &job {
             row("Works with", self.staff(j.firm, day).into_iter().filter(|q| *q != p).take(9).collect());
         }
-        Page { title: self.name(p), kind: "Person", lead, parts: vec![("Family".into(), kin), ("Life".into(), self.life(p))] }
+        Page { title: self.name(p), kind: "Person", lead, parts: [("Family", kin), (if alive { "What stays with them" } else { "What stayed with them" }, self.carries(p)), ("What they know how to do", self.skilled(p)), ("Life", self.life(p))].into_iter().filter(|l| !l.1.is_empty()).map(|l| (l.0.to_string(), l.1)).collect() }
     }
     fn town(&self, t: u32) -> Page {
         let q = &self.places[t as usize];
@@ -863,7 +871,7 @@ impl Book {
         let about = |p: u32| {
             let mut b = vec![self.who(p), s(format!("  {}", self.age(p, TODAY - 1)))];
             if let Some(j) = self.job(p, TODAY - 1) {
-                b.extend([s(format!(", {} at ", TRADES[self.trade(j.firm)].title(j.boss, p, TODAY - 1))), self.at_work(j.firm)]);
+                b.extend([s(format!(", {} at ", self.title_in(j.firm, j.boss, p, TODAY - 1))), self.at_work(j.firm)]);
             }
             line(NEVER, b)
         };
@@ -939,7 +947,7 @@ impl Book {
         let mut parts = vec![(if t.public { "Who led it".to_string() } else { "Whose it was".into() }, led)];
         let mut now: Vec<&Job> = l.iter().filter(|x| !x.boss && x.to == ALIVE && open).collect();
         now.sort_by_key(|x| x.from);
-        let mut here: Vec<Line> = now.iter().take(80).map(|x| line(x.from, vec![self.who(x.who), s(format!("  {}, {}", t.title(false, x.who, day), self.age(x.who, day)))])).collect();
+        let mut here: Vec<Line> = now.iter().take(80).map(|x| line(x.from, vec![self.who(x.who), s(format!("  {}, {}", self.title_in(f, false, x.who, day), self.age(x.who, day)))])).collect();
         if now.len() > 80 {
             here.push(line(NEVER, vec![s(format!("And {} more.", now.len() - 80))]));
         }
@@ -949,7 +957,7 @@ impl Book {
         let mut once: Vec<&Job> = l.iter().filter(|x| !x.boss && x.to != ALIVE).collect();
         once.sort_by_key(|x| x.from - x.to);
         if !once.is_empty() {
-            parts.push(("Who was here the longest, before".into(), once.iter().take(12).map(|x| line(x.from, vec![self.who(x.who), s(format!("  {}, {}", t.title(false, x.who, x.from), count(((x.to - x.from) / YEAR).max(1) as usize, "year", "years")))])).collect()));
+            parts.push(("Who was here the longest, before".into(), once.iter().take(12).map(|x| line(x.from, vec![self.who(x.who), s(format!("  {}, {}", self.title_in(f, false, x.who, x.from), count(((x.to - x.from) / YEAR).max(1) as usize, "year", "years")))])).collect()));
         }
         Page { title: self.firm(f), kind: "Business", lead, parts }
     }
@@ -974,7 +982,7 @@ impl Book {
         let mut gave: Vec<(u32, u32)> = gave.into_iter().collect();
         gave.sort_by_key(|g| (std::cmp::Reverse(g.1), g.0));
         for (p, n) in gave.into_iter().take(5).filter(|g| g.1 > 2) {
-            let job = self.job(p, x.from).map_or(String::new(), |j| format!(", {},", TRADES[self.trade(j.firm)].title(j.boss, p, x.from)));
+            let job = self.job(p, x.from).map_or(String::new(), |j| format!(", {},", self.title_in(j.firm, j.boss, p, x.from)));
             round.push(line(NEVER, vec![self.who(p), s(format!("{job} gave it to {n} others."))]));
         }
         let mut places: HashMap<u32, (u32, u32)> = HashMap::new();

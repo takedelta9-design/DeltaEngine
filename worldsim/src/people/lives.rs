@@ -25,7 +25,7 @@ const DECADES: usize = YEARS as usize / 10;
 
 #[derive(Clone, Copy)]
 pub struct Memory { pub feel: u8, pub of: u8, pub by: f32, pub day: i32, pub what: u32 }
-pub struct Happening { pub day: i32, pub who: u32, pub by: u32, pub text: u32, pub place: u32, pub because: u32 }
+pub struct Happening { pub day: i32, pub who: u32, pub by: u32, pub text: u32, pub place: u32, pub because: u32, pub card: u32 }
 #[derive(Clone, Copy)]
 pub struct Skill { pub card: u16, pub much: f32, pub years: f32 }
 #[derive(Clone)]
@@ -48,7 +48,7 @@ pub struct Tally { pub calls: u32, pub done: u32, pub bad: u32, pub undone: u32,
 struct On { person: u32, home: u32, firm: u32, place: u32, worker: u32, card: u16 }
 struct Call { day: i32, card: u16, nth: u16, danger: bool, on: On, because: u32, deep: u8 }
 // what a thing that turned up is called in everybody's memory; written down once somebody has a reason to remember it
-struct Root { says: &'static str, because: u32, id: u32, deep: u8, all: usize, of: usize }
+struct Root { card: u32, says: &'static str, because: u32, id: u32, deep: u8, all: usize, of: usize }
 
 pub struct Lives {
     pub minds: Vec<Mind>,
@@ -378,7 +378,7 @@ impl Sim<'_> {
         let place = self.place(p);
         let text = self.lives.text(text);
         let mut id = NONE;
-        self.lives.remember(p, feel, of, by, day, &mut |l| { id = l.write(Happening { day, who: p, by: other, text, place, because }); id }, text);
+        self.lives.remember(p, feel, of, by, day, &mut |l| { id = l.write(Happening { day, who: p, by: other, text, place, because, card: NONE }); id }, text);
         id
     }
     // weddings, births, lost work
@@ -591,11 +591,11 @@ impl Sim<'_> {
         self.lives.tally[all][dec].calls += 1;
         if call.danger {
             let g = &card.dangers[call.nth as usize];
-            let mut root = Root { says: &g.says, because: call.because, id: NONE, deep: call.deep, all, of: card.of.first().copied().unwrap_or(thing("work")) };
+            let mut root = Root { card: ci as u32, says: &g.says, because: call.because, id: NONE, deep: call.deep, all, of: card.of.first().copied().unwrap_or(thing("work")) };
             return self.comes_of(c, &g.then, &on, call.day, &mut root, dec, folk, &mut d, more);
         }
         let w = &card.works[call.nth as usize];
-        let mut root = Root { says: &w.says, because: call.because, id: NONE, deep: call.deep, all, of: w.of.first().or(card.of.first()).copied().unwrap_or(thing("work")) };
+        let mut root = Root { card: ci as u32, says: &w.says, because: call.because, id: NONE, deep: call.deep, all, of: w.of.first().or(card.of.first()).copied().unwrap_or(thing("work")) };
         asked[on.place as usize * nc + ci] += w.days * w.hands as f32;
         let price = (w.days * w.hands as f32 + w.costs) / WORKDAYS;
         let afraid = on.person != NONE && d.f() < self.lives.minds[on.person as usize].fears(&w.of, call.day) * 0.8;
@@ -670,12 +670,13 @@ impl Sim<'_> {
         if r.id == NONE {
             let text = self.lives.text(r.says);
             let who = if on.person != NONE { on.person } else { on.worker };
-            r.id = self.lives.write(Happening { day, who, by: if on.worker == who { NONE } else { on.worker }, text, place: on.place, because: r.because });
+            r.id = self.lives.write(Happening { day, who, by: if on.worker == who { NONE } else { on.worker }, text, place: on.place, because: r.because, card: r.card });
         }
         r.id
     }
     #[allow(clippy::too_many_arguments)]
     fn comes_of(&mut self, c: &'static Cards, l: &'static [Effect], on: &On, day: i32, root: &mut Root, dec: usize, folk: &[Vec<u32>], d: &mut Dice, more: &mut Vec<Call>) {
+        let card = root.card;
         for e in l {
             let day = day.min(self.now() + YEAR - 1);
             if d.f() >= e.p * self.times(&e.more, on) {
@@ -722,7 +723,7 @@ impl Sim<'_> {
                         let place = on.place;
                         let from = if by >= 0.03 { self.root(root, on, day) } else { NONE };
                         let whole = e.says.is_empty() && self.lives.past.get(from as usize).is_some_and(|h| h.who == p);
-                        self.lives.remember(p, *what, *of, by, day, &mut |l| if whole { from } else { l.write(Happening { day, who: p, by: other, text, place, because: from }) }, text);
+                        self.lives.remember(p, *what, *of, by, day, &mut |l| if whole { from } else { l.write(Happening { day, who: p, by: other, text, place, because: from, card }) }, text);
                     }
                     Do::Hurt { days, lasting } => {
                         let n = days.0 + (days.1 - days.0) * d.f();
@@ -733,7 +734,7 @@ impl Sim<'_> {
                         if n > 20.0 || *lasting > 0.1 {
                             let (text, from) = (self.lives.text(if e.says.is_empty() { root.says } else { &e.says }), self.root(root, on, day));
                             let place = on.place;
-                            self.lives.remember(p, WEARY, thing("sickness"), (n / 150.0 + lasting).clamp(0.1, 0.6), day, &mut |l| l.write(Happening { day, who: p, by: other, text, place, because: from }), text);
+                            self.lives.remember(p, WEARY, thing("sickness"), (n / 150.0 + lasting).clamp(0.1, 0.6), day, &mut |l| l.write(Happening { day, who: p, by: other, text, place, because: from, card }), text);
                         }
                     }
                     Do::Kill(how) => {
@@ -744,7 +745,7 @@ impl Sim<'_> {
                         let from = self.root(root, on, day);
                         let day = day.max(self.all[p as usize].busy);
                         let text = self.lives.text(how);
-                        let id = self.lives.write(Happening { day, who: p, by: other, text, place: on.place, because: from });
+                        let id = self.lives.write(Happening { day, who: p, by: other, text, place: on.place, because: from, card });
                         self.lives.fatal.insert(p, (id, root.of));
                         self.lives.how.insert(p, id);
                         self.lives.dead += 1;

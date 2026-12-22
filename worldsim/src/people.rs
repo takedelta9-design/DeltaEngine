@@ -1464,8 +1464,9 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     put(&mut std::iter::once(laid.roads.len() as u32));
     put(&mut laid.roads.iter().flat_map(|r| [r.a.0.to_bits(), r.a.1.to_bits(), r.b.0.to_bits(), r.b.1.to_bits(), r.from as u32, r.load.to_bits(), r.kind]));
     let page = include_str!("people.html").replace("{{SEED}}", &s.land.seed.to_string()).replace("{{MAP}}", &base64(&look::pack(&shot.px))).replace("{{DATA}}", &base64(&o));
-    std::fs::write(dir.join("people.new"), o)?;
+    std::fs::write(dir.join("people.new"), &o)?;
     std::fs::rename(dir.join("people.new"), dir.join("people.bin"))?;
+    book::past::write(s, &o, dir)?;
     // what the page would have to know the rules for: what businesses are called, and what those who work there are
     let more = book::Book::read(dir).map_or("{}".into(), |b| b.names());
     std::fs::write(dir.join("people.html"), page.replace("{{NAMES}}", &more))?;

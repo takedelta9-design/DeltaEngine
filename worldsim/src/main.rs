@@ -1,4 +1,5 @@
 // worldsim <seed>: makes a world into ../worlds/<seed>, or into the folder given after it
+// worldsim tell <folder> stories [how many] | job <name> [how many]: the longest chains of what came from what; what came of one job
 // worldsim tell <folder> [world | work | ills | place, person, business, home or sickness and its number | anything to look for]
 // worldsim jobs: the cards there are, and which titles have none. JOBS=<folder> before any command: the cards of that folder instead
 // worldsim people <folder> [<folder for pictures>]: people for a world that is there already. Nothing else in it changes. The pictures are what
@@ -101,6 +102,13 @@ fn main() {
         };
         let Some(dir) = a.get(2) else { stop("Which world? worldsim tell <folder of a world>".into()) };
         let Some(b) = Book::read(dir.as_ref()) else { stop(format!("{dir}: no people.bin there that can be read")) };
+        let most = |i: usize, usual: usize| a.get(i).and_then(|s| s.parse().ok()).unwrap_or(usual);
+        if a.get(3).is_some_and(|s| s == "stories") {
+            return println!("{}", b.stories(most(4, 15)));
+        }
+        if a.get(3).is_some_and(|s| s == "job") {
+            return println!("{}", b.job_tales(a.get(4).map_or("", |s| s.as_str()), most(5, 15)));
+        }
         // a page that is one of many is asked for by its number
         let many = match a.get(3).map_or("", |s| s.as_str()) {
             "place" => Some(b.places.len()),
