@@ -279,19 +279,16 @@ fn fs_uw(in: UwV) -> @location(0) vec4<f32> {
         uw_col = scene_uw * tr + (in_scatter_lit + vec3<f32>(0.05, 0.16, 0.22) * sun_cone) * (vec3<f32>(1.0) - tr);
 
         // 2) Animated sunlight caustics projected onto submerged terrain, rocks & characters (never on flat open ocean backface)
+        // (not asked of the height map whether there is water: it holds the higher of ground and water, never the bed)
         if (!is_sky && sun_above > 0.02 && geom_dist < 42.0 && hit_wp.y < wl - 0.75) {
-            var bed_c = hmap_h(hit_wp.xz);
-            if (bed_c < -9000.0) { bed_c = terrain_h(hit_wp.xz); }
-            if (bed_c < wl - 0.15) {
-                let sub_depth = wl - hit_wp.y;
-                let sun = g.sun.xyz;
-                let cq = hit_wp.xz + sun.xz * (sub_depth / max(sun.y, 0.25));
-                let c_net = uw_caustic(cq, tm);
-                let cl_wp = land_light(hit_wp).y;
-                let c_fade = exp2(-sub_depth * (0.12 * 1.44269504 * inv_clarity)) * (1.0 - smoothstep(18.0, 42.0, geom_dist));
-                let c_tint = vec3<f32>(0.78, 0.95, 1.0);
-                uw_col += scene_uw * clamp(sun_col() * 0.08, vec3<f32>(0.0), vec3<f32>(1.2)) * (c_net * cl_wp * c_fade * 0.85) * c_tint;
-            }
+            let sub_depth = wl - hit_wp.y;
+            let sun = g.sun.xyz;
+            let cq = hit_wp.xz + sun.xz * (sub_depth / max(sun.y, 0.25));
+            let c_net = uw_caustic(cq, tm);
+            let cl_wp = land_light(hit_wp).y;
+            let c_fade = exp2(-sub_depth * (0.12 * 1.44269504 * inv_clarity)) * (1.0 - smoothstep(18.0, 42.0, geom_dist));
+            let c_tint = vec3<f32>(0.78, 0.95, 1.0);
+            uw_col += scene_uw * clamp(sun_col() * 0.08, vec3<f32>(0.0), vec3<f32>(1.2)) * (c_net * cl_wp * c_fade * 0.85) * c_tint;
         }
     }
 
