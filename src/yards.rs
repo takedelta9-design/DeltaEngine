@@ -56,6 +56,7 @@ const NEAR: f32 = 90.0; // so far everything is drawn
 const FAR: f32 = 260.0; // so far fences, trees and sheds
 const CLEAR: f32 = 1.15; // round every house nothing is put: porches and steps come there
 const SQUARE: usize = 40; // a place of so many buildings has a centre
+const TOWER_ROOM: f32 = 5.0; // yards keep so far off the tower
 
 #[derive(Default)]
 struct Cell {
@@ -128,18 +129,13 @@ fn index(t: &Towns) -> &'static Index {
             let seed = worldsim::grid::hash((p.x as i32 as u32).wrapping_mul(73856093) ^ (p.y as i32 as u32).wrapping_mul(19349663) ^ 0x7043);
             let near = towns::near(p, 90.0);
             let w = ways.get(&cell_of(p)).map_or(&[][..], |w| w);
-            // the freest ground near its middle that a tower fits on: much room counts for more than being close (the square a new
-            // world leaves free may lie 60 m off)
+            // the tower stands in the square: the free ground nearest its middle that it fits on
             let mut best: Option<(f32, DVec2)> = None;
-            for j in -18..=18 {
-                for i in -18..=18 {
-                    let q = p + DVec2::new(i as f64, j as f64) * 3.5;
-                    let room = clearance(q, &near, w);
-                    if room < 3.2 || !dry(q) {
-                        continue;
-                    }
-                    let score = room.min(10.0) * 10.0 - off(p, q).length();
-                    if best.is_none_or(|b| score > b.0) {
+            for j in -40..=40 {
+                for i in -40..=40 {
+                    let q = p + DVec2::new(i as f64, j as f64) * 1.5;
+                    let score = -off(p, q).length();
+                    if best.is_none_or(|b| score > b.0) && clearance(q, &near, w) >= 2.2 && dry(q) {
                         best = Some((score, q));
                     }
                 }
@@ -876,7 +872,8 @@ fn firm_yard(y: &mut Yard, trade: usize, staff: usize) {
 }
 
 // ---------------------------------------------------------------- the centres
-// The tower that is seen from outside the town: a clock tower, a chapel's spire or a water tower, by the place's own number
+// The tower of the square, seen from outside the town: a clock tower or a chapel's spire, by the place's own number. Slender, so that it
+// stands in the square without filling it, and more than twice as high as the houses
 fn tower(o: &mut Vec<Item>, at: DVec2, seed: u32) {
     let mut d = Dice(seed);
     let y = land_abs(at.x, at.y).0;
@@ -886,63 +883,45 @@ fn tower(o: &mut Vec<Item>, at: DVec2, seed: u32) {
         let q = r.rotate(Vec2::new(x, z));
         o.push(Item { at: [at.x as f32 + q.x, y + up, at.y as f32 + q.y], way, half, shape, colour: paint(col, sort), seed: seed >> 8 });
     };
-    let wall = d.of(&[ROCK, [0.30, 0.135, 0.09], [0.46, 0.43, 0.36], [0.20, 0.17, 0.14]]);
-    let roof = d.of(&[[0.20, 0.07, 0.045], [0.055, 0.065, 0.075], [0.07, 0.16, 0.12]]);
-    match seed % 3 {
-        // a water tower: legs, braces and a tank
-        0 => {
-            let h = d.in_(9.0, 11.0);
-            for (x, z) in [(-1.5, -1.5), (1.5, -1.5), (1.5, 1.5), (-1.5, 1.5)] {
-                put(BOX, x, -0.5, z, [0.14, h + 0.5, 0.14], WOOD, BOARDS);
-            }
-            for k in 1..4 {
-                let up = h * k as f32 / 4.0;
-                for s in [-1.5, 1.5] {
-                    put(BOX, 0.0, up, s, [1.5, 0.12, 0.07], WOOD, BOARDS);
-                    put(BOX, s, up, 0.0, [0.07, 0.12, 1.5], WOOD, BOARDS);
-                }
-            }
-            put(ROUND, 0.0, h, 0.0, [2.5, 3.2, 2.5], [0.16, 0.10, 0.06], BOARDS);
-            for up in [0.3, 1.6, 2.9] {
-                put(ROUND, 0.0, h + up, 0.0, [2.54, 0.12, 2.54], IRON, DARK);
-            }
-            put(CONE, 0.0, h + 3.2, 0.0, [2.8, 1.8, 2.8], roof, BOARDS);
+    // pale against the roofs: it is to be picked out at once
+    let wall = d.of(&[[0.55, 0.50, 0.40], [0.66, 0.63, 0.55], [0.46, 0.43, 0.36]]);
+    let roof = d.of(&[[0.07, 0.22, 0.17], [0.30, 0.09, 0.05], [0.055, 0.075, 0.11]]);
+    let clock = seed % 3 != 0;
+    let h = d.in_(14.0, 17.0);
+    let trim = ROCK.map(|c| c * 1.3);
+    put(BOX, 0.0, -0.6, 0.0, [1.6, 1.6, 1.6], ROCK, STONE);
+    put(BOX, 0.0, 1.0, 0.0, [1.3, h - 1.0, 1.3], wall, STONE);
+    for up in [h * 0.45, h - 4.0, h] {
+        put(BOX, 0.0, up, 0.0, [1.5, 0.3, 1.5], trim, STONE);
+    }
+    put(BOX, 0.0, 0.0, -1.62, [0.55, 2.3, 0.04], WOOD, BOARDS);
+    // the open stage under the roof, with its bell
+    for (x, z) in [(-1.1, -1.1), (1.1, -1.1), (1.1, 1.1), (-1.1, 1.1)] {
+        put(BOX, x, h + 0.3, z, [0.2, 2.2, 0.2], wall, STONE);
+    }
+    put(ROUND, 0.0, h + 0.9, 0.0, [0.5, 0.9, 0.5], [0.20, 0.13, 0.04], DARK);
+    put(BOX, 0.0, h + 2.5, 0.0, [1.55, 0.3, 1.55], trim, STONE);
+    for k in 0..4 {
+        let (dx, dz) = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0f32)][k];
+        let face = |w: f32, t: f32| if dx == 0.0 { [w, 0.0, t] } else { [t, 0.0, w] };
+        // slit windows, and a clock near the top of a clock tower
+        for up in [3.6, 7.8] {
+            let f = face(0.16, 0.03);
+            put(BOX, dx * 1.32, up, dz * 1.32, [f[0], 1.1, f[2]], IRON, DARK);
         }
-        // a clock tower or a spire
-        kind => {
-            let h = d.in_(10.0, 13.0);
-            put(BOX, 0.0, -0.6, 0.0, [2.1, 1.6, 2.1], ROCK, STONE);
-            put(BOX, 0.0, 1.0, 0.0, [1.8, h - 1.0, 1.8], wall, STONE);
-            put(BOX, 0.0, h, 0.0, [2.05, 0.3, 2.05], ROCK.map(|c| c * 1.3), STONE);
-            put(BOX, 0.0, 0.0, -2.12, [0.65, 2.4, 0.04], WOOD, BOARDS);
-            for (x, z) in [(-1.55, -1.55), (1.55, -1.55), (1.55, 1.55), (-1.55, 1.55)] {
-                put(BOX, x, h + 0.3, z, [0.25, 2.2, 0.25], wall, STONE);
-            }
-            put(ROUND, 0.0, h + 0.9, 0.0, [0.55, 0.9, 0.55], [0.20, 0.13, 0.04], DARK);
-            put(BOX, 0.0, h + 2.5, 0.0, [2.05, 0.3, 2.05], ROCK.map(|c| c * 1.3), STONE);
-            for k in 0..4 {
-                let (dx, dz) = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0f32)][k];
-                let face = |w: f32, t: f32| if dx == 0.0 { [w, 0.0, t] } else { [t, 0.0, w] };
-                // slit windows, and a clock near the top of a clock tower
-                for up in [3.2, 6.0] {
-                    let f = face(0.16, 0.03);
-                    put(BOX, dx * 1.82, up, dz * 1.82, [f[0], 1.0, f[2]], IRON, DARK);
-                }
-                if kind == 1 {
-                    let f = face(0.85, 0.04);
-                    put(BOX, dx * 1.83, h - 2.2, dz * 1.83, [f[0], 1.7, f[2]], WHITE, PLAIN);
-                    let f = face(0.05, 0.05);
-                    put(BOX, dx * 1.87, h - 1.4, dz * 1.87, [f[0], 0.7, f[2]], IRON, DARK);
-                    let f = face(0.3, 0.05);
-                    put(BOX, dx * 1.87 + dz * 0.25, h - 1.42, dz * 1.87 - dx * 0.25, [f[0], 0.08, f[2]], IRON, DARK);
-                }
-            }
-            let spire = if kind == 1 { d.in_(3.0, 4.0) } else { d.in_(6.0, 8.0) };
-            put(CONE, 0.0, h + 2.8, 0.0, [2.45, spire, 2.45], roof, BOARDS);
-            put(BOX, 0.0, h + 2.6 + spire, 0.0, [0.05, 1.3, 0.05], IRON, DARK);
-            put(BOX, 0.3, h + 3.5 + spire, 0.0, [0.35, 0.22, 0.02], [0.5, 0.33, 0.05], PLAIN);
+        if clock {
+            let f = face(1.05, 0.05);
+            put(BOX, dx * 1.33, h - 2.9, dz * 1.33, [f[0], 2.1, f[2]], WHITE, PLAIN);
+            let f = face(0.07, 0.05);
+            put(BOX, dx * 1.38, h - 1.95, dz * 1.38, [f[0], 0.9, f[2]], IRON, DARK);
+            let f = face(0.36, 0.05);
+            put(BOX, dx * 1.38 + dz * 0.3, h - 1.98, dz * 1.38 - dx * 0.3, [f[0], 0.11, f[2]], IRON, DARK);
         }
     }
+    let spire = if clock { d.in_(4.5, 5.5) } else { d.in_(8.0, 10.0) };
+    put(CONE, 0.0, h + 2.8, 0.0, [1.9, spire, 1.9], roof, BOARDS);
+    put(BOX, 0.0, h + 2.6 + spire, 0.0, [0.05, 1.5, 0.05], IRON, DARK);
+    put(BOX, 0.35, h + 3.7 + spire, 0.0, [0.4, 0.25, 0.02], [0.5, 0.33, 0.05], PLAIN);
 }
 // the market: a well, stalls with their awnings, benches, lamps and a tree, along the streets where they meet
 fn square(y: &mut Yard, at: DVec2, seed: u32) {
@@ -1040,7 +1019,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
     let ix = index(t);
     let none = vec![];
     let ways = ix.ways.get(&c).unwrap_or(&none);
-    let centres: Vec<(DVec2, f32)> = (-1..=1).flat_map(|j| (-1..=1).map(move |i| (c.0 + i, c.1 + j))).flat_map(|k| ix.centres.get(&k).into_iter().flatten().map(|c| (c.at, if c.tower { 5.0 } else { 11.0 }))).collect();
+    let centres: Vec<(DVec2, f32)> = (-1..=1).flat_map(|j| (-1..=1).map(move |i| (c.0 + i, c.1 + j))).flat_map(|k| ix.centres.get(&k).into_iter().flatten().map(|c| (c.at, if c.tower { TOWER_ROOM } else { 11.0 }))).collect();
     let (mut big, mut small, mut solid, mut lamps) = (vec![], vec![], vec![], vec![]);
     let (mut trees, mut stand_in) = (vec![], vec![]);
     let mut finish = |y: Yard| {
@@ -1076,8 +1055,13 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, facts, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
         if c.tower {
             let q = y.own.mine(c.at);
-            y.block(q.x, q.y, Vec2::splat(2.0), 0.0, 9.0);
+            y.block(q.x, q.y, Vec2::splat(1.6), 0.0, 9.0);
         } else {
+            // nothing of the market where the tower stands
+            for &(at, _) in centres.iter().filter(|c| c.1 == TOWER_ROOM) {
+                let q = y.own.mine(at);
+                y.take(q.x, q.y, Vec2::splat(2.6), 0.0);
+            }
             square(&mut y, c.at, c.seed);
         }
         finish(y);
