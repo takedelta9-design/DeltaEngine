@@ -85,11 +85,10 @@ fn grow(vi: u32, ii: u32, wmin: f32) -> GV {
     let r6 = f32((key3 >> 10u) & 1023u) * inv1023;
     let r7 = f32(key3 >> 20u) * (1.0 / 4095.0);
     if (r6 > pv(P_GRASS_DETAIL)) { return o; }
-    let flowers = f32((cc.z >> 8u) & 255u) * inv255;
     var kind = 0;
     if (r7 > 0.86) { kind = 1; }
     if (r7 > 0.945) { kind = 2; }
-    if (r7 < 0.045 * flowers) { kind = 3; }
+    if (sward_is_flower(key3, (cc.z >> 8u) & 255u)) { kind = 3; }
     if (part_ == 1u && kind != 3) { return o; }
     if (kind == 3 && segs == 5u && part_ != 2u && (v < 24u) != (part_ == 1u)) { return o; }
     let in_cell = vec2<f32>(f32(key & 1023u), f32((key >> 10u) & 1023u)) * inv1023;
