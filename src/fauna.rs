@@ -1190,8 +1190,13 @@ impl Fauna {
         }
         // the nearest ones, if there are more than fit
         if seen.len() > MOST {
-            seen.sort_by(|a, b| self.all[a.2].at.distance_squared(cam.pos).total_cmp(&self.all[b.2].at.distance_squared(cam.pos)));
-            seen.truncate(MOST);
+            // (dead ones first: the pictures cannot lie down)
+            seen.sort_by(|a, b| {
+                let (a, b) = (&self.all[a.2], &self.all[b.2]);
+                b.dead().cmp(&a.dead()).then_with(|| a.at.distance_squared(cam.pos).total_cmp(&b.at.distance_squared(cam.pos)))
+            });
+            // the rest are drawn as pictures, not left out
+            far.extend(seen.split_off(MOST).into_iter().map(|s| (s.0, s.2)));
         }
         seen.sort();
         far.sort();
