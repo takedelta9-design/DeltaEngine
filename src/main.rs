@@ -4909,7 +4909,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 sc.stage.models(cam.pos, 34.0, &mut o);
                             }
                         }
-                        let people: Vec<Vec3> = self.player.iter().map(|(sc, _)| sc.world_hips()).chain(self.npcs.npcs.iter().map(|n| Vec3::new(n.scene.place.x, self.pos.y, n.scene.place.y))).collect();
+                        let people: Vec<Vec3> = self.player.iter().map(|(sc, _)| sc.world_hips()).chain(self.npcs.npcs.iter().map(|n| n.scene.world_hips())).collect();
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
