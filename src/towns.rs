@@ -523,21 +523,29 @@ pub fn out_whole(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
 }
 fn out_of(p: Vec2, y: f32, r: f32, tall: f32, step: f32, rooms: bool) -> Vec2 {
     let Some(t) = get() else { return Vec2::ZERO };
-    let mut by = crate::yards::out(p, y, r, tall, step); // fences and what stands in the yards
-    for s in t.at(world::to_abs2(p)).filter(|s| !s.deck && s.eave > y + step && s.foot < y + tall) {
-        // porch posts, stacks and sheds against its walls
-        for b in t.blocks(s.k).iter().filter(|b| s.foot + b.top > y + step) {
+    let mut by = Vec2::ZERO;
+    // where a post, a wall and a fence meet, out of one can be into the next: go round again until clear of all
+    for _ in 0..8 {
+        let was = by;
+        by += crate::yards::out(p + by, y, r, tall, step); // fences and what stands in the yards
+        for s in t.at(world::to_abs2(p)).filter(|s| !s.deck && s.eave > y + step && s.foot < y + tall) {
+            // porch posts, stacks and sheds against its walls
+            for b in t.blocks(s.k).iter().filter(|b| s.foot + b.top > y + step) {
+                let q = s.mine(world::to_abs2(p + by));
+                let m = push_out(q - (b.lo + b.hi) * 0.5, (b.hi - b.lo) * 0.5, r);
+                by += s.along * m.x + s.back() * m.y;
+            }
             let q = s.mine(world::to_abs2(p + by));
-            let m = push_out(q - (b.lo + b.hi) * 0.5, (b.hi - b.lo) * 0.5, r);
+            if let Some(m) = crate::inside::plan_of(s.k).filter(|_| rooms) {
+                by += s.turn(m.out(q, y - s.floor(), r, tall, step));
+                continue;
+            }
+            let m = push_out(q, s.half, r);
             by += s.along * m.x + s.back() * m.y;
         }
-        let q = s.mine(world::to_abs2(p + by));
-        if let Some(m) = crate::inside::plan_of(s.k).filter(|_| rooms) {
-            by += s.turn(m.out(q, y - s.floor(), r, tall, step));
-            continue;
+        if (by - was).length() < 0.005 {
+            break;
         }
-        let m = push_out(q, s.half, r);
-        by += s.along * m.x + s.back() * m.y;
     }
     by
 }
