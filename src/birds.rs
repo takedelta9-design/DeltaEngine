@@ -537,9 +537,11 @@ impl Birds {
         let to = k.clips[b.clip].to.as_str();
         let up = b.at.y - if b.mind == Mind::Roam { base(&self.tops, b.at.x, b.at.z, b.high) } else { floor(b.at.x, b.at.z).0 };
         let pick = |names: &[&str]| names.iter().find_map(|n| k.clip(n));
-        // two metres on the ground turns into water, or the water into ground: no further on foot or swimming
+        // two metres on the ground turns into water, or the water into ground, or a house stands there: no further on foot or swimming
+        // (one that is inside a house already may walk out of it)
+        let house = |p: Vec3| crate::towns::out_whole(glam::Vec2::new(p.x, p.z), b.at.y, 0.2, 0.4, 0.1) != glam::Vec2::ZERO;
         let on = b.at + Quat::from_rotation_y(b.yaw) * Vec3::Z * 2.0;
-        let edge = floor(on.x, on.z).1 != floor(b.at.x, b.at.z).1;
+        let edge = floor(on.x, on.z).1 != floor(b.at.x, b.at.z).1 || house(on) && !house(b.at);
         let go = match (to, b.mind) {
             ("stand", Mind::Rest) => match r {
                 r if r < 0.45 => pick(&["stand_idle"]),
