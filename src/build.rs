@@ -313,14 +313,14 @@ pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
         THATCH
     } else if f.wealth < 0.35 && f.year > 220 {
         TIN
-    } else if die(seed, 34) < 0.55 {
+    } else if die(seed, 34) < 0.4 {
         roofed
     } else if f.wealth > 0.6 {
         one(seed, 35, &[TILE, SLATES])
     } else if f.year < 120 {
         one(seed, 35, &[SHINGLE, TILE, THATCH])
     } else {
-        one(seed, 35, &[TILE, TILE, SHINGLE, TIN])
+        one(seed, 35, &[TILE, TILE, SHINGLE])
     };
     (wall, roof)
 }
@@ -444,7 +444,9 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
         2 => if die(s, 18) < 0.6 { 1.0 } else { 0.65 },
         _ => 0.0,
     };
-    let mansard = way == 3 && rich > 0.45 && high > 1.6;
+    // a house of two storeys is told far off by its roof: sloped all round, or two tall gables
+    let hip = if i.storeys > 1 { if die(s, 25) < 0.5 { 1.0 } else { 0.0 } } else { hip };
+    let mansard = way == 3 && rich > 0.45 && high > 1.6 && !(i.storeys > 1 && hip > 0.9);
     if mansard {
         k.big(SKIRT, COVER, [-x, wall, -z], [x, wall + high * 0.62, z]);
         k.roof((-x, x), (-z * 0.62, z * 0.62), wall + high * 0.62, high * 0.38, 0.0);
@@ -512,17 +514,6 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             let p = -w + 2.0 * w * j as f32 / n as f32;
             k.fine(BOX, DARK, [p - 0.02, y + 0.1, -z - 0.73], [p + 0.02, y + 0.98, -z - 0.70]);
         }
-    }
-    // a wood shed or a lean-to roof at one end
-    if die(s, 17) < 0.3 {
-        let e = -side;
-        let (a, b) = if e < 0.0 { (-x - 0.78, -x) } else { (x, x + 0.78) };
-        let top = i.deep + 2.05;
-        k.big(SHED, COVER, [a, top, -z * 0.1], [b, top + 0.45, z * 0.92]);
-        for p in [-z * 0.1 + 0.08, z * 0.92 - 0.08] {
-            k.post(e * (x + 0.7), p, (0.0, top + 0.05), 0.055);
-        }
-        k.fine(BOX, DARK, [a + 0.06, 0.0, z * 0.25], [b - 0.06, i.deep + 0.85, z * 0.85]);
     }
 }
 // a turret on the ridge with a pointed roof
