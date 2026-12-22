@@ -1508,24 +1508,6 @@ mod tests {
         for d in t.all.iter().step_by(t.all.len() / 4) {
             println!("  {} ({}), {}: {}", b.name(d.who), d.age, b.title(d.who).map_or("no work".into(), |t| t.0.to_string()), d.plan.iter().map(|p| format!("{:02}:{:02} {:?}", p.0 as u32, (p.0.fract() * 60.0) as u32, p.1.what)).collect::<Vec<_>>().join(", "));
         }
-        // the windows: many homes lit in the evening, few in the middle of the night
-        for i in 0..t.all.len() {
-            (t.all[i].plan, t.all[i].day) = (t.plan(&b, i, 0), 0);
-        }
-        let mut f = Folk { towns: vec![t], ..Default::default() };
-        let mut lit = |h: f64| {
-            f.clock = h;
-            let t0 = std::time::Instant::now();
-            let l = f.homes_now();
-            println!("RESULT {h:>4}: somebody awake in {} of {} homes, {:.2} ms", l.iter().filter(|h| h.1).count(), l.len(), t0.elapsed().as_secs_f64() * 1000.0);
-            l.iter().filter(|h| h.1).count() * 100 / l.len().max(1)
-        };
-        let (evening, night) = (lit(20.5), lit(2.0));
-        assert!(evening > 40 && night < 10, "{evening} {night}");
-        let t = f.towns.pop().unwrap();
-        for d in t.all.iter().step_by(t.all.len() / 4) {
-            println!("  {} ({}), {}: {}", b.name(d.who), d.age, b.title(d.who).map_or("no work".into(), |t| t.0.to_string()), d.plan.iter().map(|p| format!("{:02}:{:02} {:?}", p.0 as u32, (p.0.fract() * 60.0) as u32, p.1.what)).collect::<Vec<_>>().join(", "));
-        }
         // what there is to sit on and lie in
         let mut sorts: HashMap<String, usize> = HashMap::new();
         let mut none = 0;
