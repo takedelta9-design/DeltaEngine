@@ -155,14 +155,14 @@ pub fn fire(seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
         _ if trade == crate::houses::HOME => {
             // not every house burns the same: dry wood smokes thin and blue, coal dirty and low, damp wood white and thick
             let (thick, wide, lift, albedo) = match (dice(seed, 34) * 10.0) as u32 {
-                0..=3 => (0.8, 0.85, 0.75, [0.52, 0.62, 0.86]),
-                4..=6 => (1.0, 0.8, 0.35, [0.22, 0.19, 0.17]),
-                _ => (1.0, 1.3, 0.55, [0.86, 0.85, 0.82]),
+                0..=3 => (0.8, 0.85, 0.75, [0.36, 0.54, 0.92]),
+                4..=6 => (1.0, 0.8, 0.35, [0.24, 0.17, 0.10]),
+                _ => (1.0, 1.3, 0.55, [0.92, 0.92, 0.90]),
             };
             f(22, thick * strength, wide, lift, 7.5, albedo, 4.0 + 6.0 * dice(seed, 31), 0.65)
         }
         BAKER | INN => f(PUFFS, 0.75, 1.25, 0.85, 8.0, [0.86, 0.84, 0.80], 11.0, 0.25),
-        SMITH => f(PUFFS, 0.85, 0.7, 1.25, 5.0, [0.07, 0.065, 0.06], 1.7, 0.85), // the bellows
+        SMITH => f(PUFFS, 0.85, 0.7, 1.25, 5.0, [0.05, 0.05, 0.06], 1.7, 0.85), // the bellows
         BREWER => f(PUFFS, 0.7, 1.4, 0.6, 9.0, [0.78, 0.71, 0.60], 7.0, 0.5),
         PLANT => f(PUFFS, 0.9, 2.4, 1.3, 10.0, [0.34, 0.33, 0.33], 3.0, 0.2),
         ENGINES => f(PUFFS, 0.8, 1.1, 1.0, 8.0, [0.30, 0.22, 0.15], 2.4, 0.5),
@@ -185,6 +185,8 @@ fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, f: &Fire) {
     let n = if far > 90.0 { f.puffs / 2 } else { f.puffs };
     let thin = f.puffs as f32 / n as f32;
     let blow = WIND * v.wind * (1.0 + 1.5 * v.rain);
+    // soot hides little of a dark roof behind it, so a dark smoke has to lie thicker to be seen at all
+    let dense = 1.0 + 1.5 * (1.0 - f.albedo.max_element() / 0.4).max(0.0);
     for i in 0..n {
         let t = v.time / f.life + i as f32 / n as f32 + dice(k, 14);
         let (age, turn) = (t.fract(), (t.floor() as u32).wrapping_mul(PUFFS).wrapping_add(i));
@@ -196,7 +198,7 @@ fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, f: &Fire) {
         let at = top + Vec3::Y * (rise + 0.05) + blow * (0.16 * secs * secs.min(3.5) / 1.6) + Vec3::new(r(1), r(2) * 0.4, r(3)) * ((0.15 + 1.1 * age) * f.wide);
         let size = (0.24 + 1.05 * age.powf(0.8)) * f.wide * (0.7 + 0.3 * cloud) * thin.sqrt();
         // (fewer puffs in a chimney's list lie thinner over one another: each hides a little more)
-        let a = f.thick * cloud * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin;
+        let a = f.thick * cloud * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin * dense;
         // (lit from all round: it is thin enough for the light to go through)
         o.round(PUFF, at, size, rgba(lit(v, f.albedo) + v.amb * f.albedo, a.min(0.85)), 0.5);
     }
