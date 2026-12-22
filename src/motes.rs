@@ -3,6 +3,7 @@
 // Nearly nothing here is kept from frame to frame: where everything is follows from the time, so the same moment gives the same picture. Only
 // where people have trodden (footprints, birds put up) is remembered. All of it
 // is one draw of small squares (motes.wgsl), laid over the finished scene against its depth. No textures.
+use crate::sound::Ground;
 use crate::{build, towns, world};
 use glam::{DVec2, Mat4, Vec2, Vec3};
 
@@ -419,6 +420,8 @@ pub struct Marks {
     prints: std::collections::VecDeque<Print>,
     last: std::collections::HashMap<u32, (DVec2, bool)>, // where each set a foot last, and whether it was the left
     flushed: std::collections::HashMap<(i64, i64), (f32, Vec2)>, // birds put up: when, and which way
+    bursts: std::collections::VecDeque<Burst>, // what was just thrown up
+    thrown: u32,
 }
 fn life(snow: bool) -> f32 {
     if snow { 90.0 } else { 45.0 }
@@ -477,6 +480,122 @@ fn footprints(o: &mut Out, v: &View, marks: &Marks) {
         // in snow a blue hollow, in mud a dark wet one
         let c = if print.snow { lit(v, Vec3::new(0.16, 0.22, 0.34)) } else { lit(v, Vec3::new(0.035, 0.022, 0.012)) };
         o.lie(PRINT, at, u, w, rgba(c, (if print.snow { 0.85 } else { 0.8 }) * (1.0 - smooth(0.6, 1.0, age))));
+    }
+}
+
+// ---- what hits the ground throws something up: dust, sand, snow, water, bits of grass. sound.rs says when, with what it lets be heard
+const HEAVY: f32 = 5.0; // kg: a lighter thing raises nothing
+pub const FALL: f32 = 1.5;
+const BLOW: f32 = 0.75; // from here on it is more than a step
+const MOST_BURSTS: usize = 24;
+const BITS: usize = 16; // squares of one burst, at most
+const BURST_FAR: f32 = 40.0;
+// how hard a foot comes down at this pace (metres a second)
+pub fn step_hit(pace: f32) -> f32 {
+    if pace > 2.8 { 0.5 } else { 0.25 }
+}
+pub fn heavy_hit(kg: f32) -> f32 {
+    if kg < HEAVY { 0.0 } else { (BLOW + kg / 60.0).min(1.3) }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stuff { Dust, Sand, Snow, Water, Grass, Mud }
+#[derive(Clone, Copy, Debug)]
+pub struct Stir {
+    at: Vec3, // counted as the game counts places
+    what: Stuff,
+    hit: f32,
+}
+impl Stir {
+    // water and snow answer every foot, dry earth and sand a running one, the rest only a blow. wet: the ground, 0..1
+    pub fn of(at: Vec3, ground: Ground, hit: f32, wet: f32) -> Option<Stir> {
+        let dry = wet < 0.25;
+        let (what, least) = match ground {
+            Ground::Water => (Stuff::Water, 0.1),
+            Ground::Snow => (Stuff::Snow, 0.1),
+            Ground::Earth if dry => (Stuff::Dust, 0.4),
+            Ground::Sand if dry => (Stuff::Sand, 0.4),
+            Ground::Stone if dry => (Stuff::Dust, BLOW),
+            Ground::Grass | Ground::Leaves => (Stuff::Grass, BLOW),
+            Ground::Mud => (Stuff::Mud, BLOW),
+            _ => return None,
+        };
+        (hit >= least).then_some(Stir { at, what, hit })
+    }
+}
+struct Burst {
+    at: DVec2,
+    y: f32,
+    what: Stuff,
+    hit: f32,
+    born: Option<f32>, // the first picture it is in
+    seed: u32,
+}
+impl Burst {
+    fn life(&self) -> f32 {
+        match self.what {
+            Stuff::Dust | Stuff::Sand => 0.55 + 0.3 * self.hit,
+            _ => 0.45 + 0.15 * self.hit,
+        }
+    }
+}
+fn stir(marks: &mut Marks, s: Stir) {
+    if marks.bursts.len() >= MOST_BURSTS {
+        marks.bursts.pop_front();
+    }
+    marks.thrown = marks.thrown.wrapping_add(1);
+    marks.bursts.push_back(Burst { at: world::to_abs2(Vec2::new(s.at.x, s.at.z)), y: s.at.y, what: s.what, hit: s.hit, born: None, seed: marks.thrown });
+}
+fn bursts(o: &mut Out, v: &View, marks: &mut Marks) {
+    let org = world::org();
+    // (a world loaded anew begins its time again)
+    marks.bursts.retain(|b| b.born.is_none_or(|t| (0.0..b.life()).contains(&(v.time - t))));
+    for b in &mut marks.bursts {
+        // it is first seen a moment after it is thrown: there is something of it from the start
+        let born = *b.born.get_or_insert(v.time - 0.06);
+        let age = ((v.time - born) / b.life()).clamp(0.0, 1.0);
+        let p = (b.at - org).as_vec2();
+        let at = Vec3::new(p.x, b.y, p.y);
+        if (at - v.eye).length() > BURST_FAR {
+            continue;
+        }
+        let q = |i: usize, j| dice(b.seed.wrapping_mul(2654435761) ^ i as u32, j);
+        let much = b.hit.clamp(0.2, FALL);
+        let n = (5 + (much * 8.0) as usize).min(BITS);
+        let albedo = match b.what {
+            Stuff::Dust => Vec3::new(0.66, 0.55, 0.40),
+            Stuff::Sand => Vec3::new(0.80, 0.68, 0.45),
+            Stuff::Snow => Vec3::new(0.85, 0.88, 0.95),
+            Stuff::Water => Vec3::new(0.60, 0.72, 0.80),
+            Stuff::Grass => Vec3::new(0.22, 0.24, 0.07),
+            Stuff::Mud => Vec3::new(0.07, 0.045, 0.025),
+        };
+        let c = lit(v, albedo) + v.amb * albedo * 0.5;
+        let fade = smooth(0.0, 0.08, age + 0.05) * (1.0 - age);
+        for i in 0..n {
+            let turn = (i as f32 + q(i, 1)) / n as f32 * std::f32::consts::TAU;
+            let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+            let far = 0.15 + 0.85 * q(i, 2);
+            match b.what {
+                // a cloud that rolls out low and thins
+                Stuff::Dust | Stuff::Sand => {
+                    let go = out * (0.10 + 0.55 * much * far * (1.0 - (1.0 - age) * (1.0 - age))) + Vec3::Y * (0.08 + 0.28 * much * age * q(i, 3));
+                    let size = (0.12 + 0.24 * age) * (0.6 + 0.5 * much);
+                    o.round(PUFF, at + go, size, rgba(c, (0.75 * fade * (0.6 + 0.4 * much)).min(0.7)), 0.25);
+                }
+                // bits and drops that go up and come down again; every third is a little cloud of them
+                _ => {
+                    let up = (0.5 + 0.9 * much * q(i, 3)) * if b.what == Stuff::Water { 1.5 } else { 1.0 };
+                    let t = age * b.life();
+                    let go = out * (0.08 + 1.1 * much * far * t) + Vec3::Y * (0.04 + up * t * 2.2 - 4.9 * t * t).max(0.02);
+                    let cloud = i % 3 == 0 && matches!(b.what, Stuff::Snow | Stuff::Water);
+                    if cloud {
+                        o.round(PUFF, at + go * 0.6, 0.08 + 0.16 * age * much, rgba(c, 0.45 * fade), 0.15);
+                    } else {
+                        o.round(DOT, at + go, 0.022 + 0.016 * much * q(i, 4), rgba(c, 0.9 * (1.0 - age * age)), 0.05);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -683,6 +802,7 @@ fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec
     l.clear();
     let o = &mut Out { l, eye: v.eye };
     footprints(o, v, marks);
+    bursts(o, v, marks);
     birds(o, v, now, marks, &|p| world::land(p.x, p.y));
     dust(o, v, now);
     breath(o, v, now);
@@ -753,6 +873,11 @@ impl Motes {
         let soft = if warmth < 0.0 { Some(true) } else { (wet > 0.3).then_some(false) };
         let l: Vec<(u32, DVec2)> = walkers.iter().filter(|w| (world::land(w.1.x, w.1.z).0 - w.1.y).abs() < 0.3).map(|w| (w.0, world::to_abs2(Vec2::new(w.1.x, w.1.z)))).collect();
         self.marks.borrow_mut().tread(time, &l, soft, &|a| off_the_street(a) && !in_a_house((a - world::org()).as_vec2()));
+    }
+    // what has hit the ground since the last picture
+    pub fn stir(&self, l: impl Iterator<Item = Stir>) {
+        let mut marks = self.marks.borrow_mut();
+        l.for_each(|s| stir(&mut marks, s));
     }
     pub fn tell(&self, now: Now) {
         *self.now.borrow_mut() = now;
@@ -903,6 +1028,38 @@ mod tests {
         }
         assert_eq!(m.prints.len(), MOST_PRINTS);
         m.tread(202.0, &at(2000.0), Some(true), &|_| false);
+    }
+    #[test]
+    fn the_ground_answers_what_hits_it() {
+        let of = |g, hit, wet| Stir::of(Vec3::ZERO, g, hit, wet).map(|s| s.what);
+        let (walk, run) = (step_hit(1.4), step_hit(5.0));
+        assert_eq!(of(Ground::Earth, run, 0.0), Some(Stuff::Dust));
+        assert_eq!(of(Ground::Sand, run, 0.0), Some(Stuff::Sand));
+        assert!(of(Ground::Earth, walk, 0.0).is_none() && of(Ground::Earth, run, 0.6).is_none(), "not walking, not damp");
+        assert_eq!(of(Ground::Water, walk, 1.0), Some(Stuff::Water));
+        assert_eq!(of(Ground::Snow, walk, 0.0), Some(Stuff::Snow));
+        assert!(of(Ground::Grass, run, 0.0).is_none() && of(Ground::Stone, run, 0.0).is_none());
+        assert_eq!(of(Ground::Grass, FALL, 0.0), Some(Stuff::Grass));
+        assert!((0..3).all(|_| of(Ground::Wood, FALL, 0.0).is_none()));
+        assert!(of(Ground::Earth, heavy_hit(1.0), 0.0).is_none() && of(Ground::Earth, heavy_hit(20.0), 0.0).is_some());
+    }
+    #[test]
+    fn what_is_thrown_up_is_bounded_and_settles() {
+        let mut marks = Marks::default();
+        let v = view(10.0);
+        let show = |v: &View, marks: &mut Marks| {
+            let mut l = vec![];
+            bursts(&mut Out { l: &mut l, eye: v.eye }, v, marks);
+            l
+        };
+        for k in 0..100 {
+            let g = [Ground::Earth, Ground::Water, Ground::Snow][k % 3];
+            stir(&mut marks, Stir::of(Vec3::new(1.0, 0.0, 3.0), g, FALL, 0.0).unwrap());
+        }
+        let l = show(&v, &mut marks);
+        assert!(!l.is_empty() && l.len() <= MOST_BURSTS * BITS && l.iter().all(|m| m.at[1] + v.eye.y >= 0.0));
+        assert!(show(&view(10.3), &mut marks) != l);
+        assert!(show(&view(12.0), &mut marks).is_empty() && marks.bursts.is_empty());
     }
     #[test]
     fn birds_go_up_when_somebody_comes_and_are_gone_for_a_while() {

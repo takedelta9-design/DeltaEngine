@@ -46,6 +46,7 @@ pub(super) struct Grab {
     last: [At; 2],
     stood: Quat, // how the thing stood when they took hold of it
 }
+const MOUTHFUL: f32 = 0.8; // seconds from one bite to the next
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum To {
     Hand(usize),
@@ -100,6 +101,15 @@ pub struct Hands {
     pub at: Option<usize>,    // and that is the one they stand at
     pub looks: Option<usize>, // they have just opened this piece of furniture: the inventory should come up
     frame: u32,
+}
+
+// the furniture they looked into is out of reach: it counts as shut again
+fn walked_from(at: &mut Option<usize>, open: impl Fn(usize) -> bool, near: impl Fn(usize) -> bool, deeds: &mut Deeds) {
+    if let Some(i) = at.take_if(|i| !open(*i)) {
+        if near(i) {
+            deeds.push(Deed::Shut);
+        }
+    }
 }
 
 // what there is round a hand when it closes on a thing
@@ -665,6 +675,10 @@ impl Act {
             return;
         }
         if let Some(c) = &mut self.hands.chore {
+            // a mouthful at the start, and one every so often until it is gone
+            if c.to == To::Eat && (c.t == 0.0 || (c.t / MOUTHFUL) as u32 != ((c.t + dt) / MOUTHFUL) as u32) {
+                self.deeds.push(Deed::Chew);
+            }
             c.t += dt;
             if c.t >= c.long {
                 let c = self.hands.chore.take().unwrap();
@@ -1581,9 +1595,9 @@ impl Act {
         };
         // in a house: what is in the same room, not what lies behind the wall
         let here = super::super::stores::room_of(s.place, self.high);
-        if self.hands.at.is_some_and(|i| !super::super::stores::open_to(&s.stage.items[i], here, s.place, self.high)) {
-            self.hands.at = None;
-        }
+        let open = |i: usize| super::super::stores::open_to(&s.stage.items[i], here, s.place, self.high);
+        // (farther off than that they were put there: nothing is heard of it)
+        walked_from(&mut self.hands.at, open, |i| v2(s.stage.items[i].at).distance(s.place) < 4.0, &mut self.deeds);
         let mut all: Vec<(f32, Thing)> = s.stage.items.iter().enumerate().filter(|(_, i)| i.loose() && (i.home.is_none() || i.home == here)).map(|(k, i)| (score(grip_of(i)), Thing::Item(k))).collect();
         for (k, i) in s.stage.items.iter().enumerate().filter(|(_, i)| i.place == Place::Stands && v2(i.at).distance(me) < 3.0) {
             if super::super::stores::open_to(i, here, me, self.high) {
@@ -1716,6 +1730,19 @@ mod tests {
                 if !t.sc.act.said.is_empty() { println!("   said {}", std::mem::take(&mut t.sc.act.said)); }
             }
         }
+    }
+    #[test]
+    fn hands_shut_what_they_leave() {
+        let mut d = Deeds::default();
+        let (mut at, mut seen) = (Some(3), 0);
+        walked_from(&mut at, |_| true, |_| true, &mut d);
+        assert!(at == Some(3) && d.since(&mut seen).count() == 0);
+        walked_from(&mut at, |_| false, |_| true, &mut d);
+        walked_from(&mut at, |_| false, |_| true, &mut d);
+        assert!(at.is_none() && d.since(&mut seen).eq([Deed::Shut]), "once");
+        at = Some(3);
+        walked_from(&mut at, |_| false, |_| false, &mut d);
+        assert!(at.is_none() && d.since(&mut seen).count() == 0, "put down elsewhere");
     }
     // taking a thing, putting it down and shoving are each noted once, for sound.rs
     #[test]

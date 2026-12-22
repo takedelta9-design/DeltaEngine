@@ -321,6 +321,24 @@ pub enum Deed {
     Bag,             // a bag is opened to look through it
     Shove,
     Hold,            // hands on something heavy or firm
+    Shut,            // they have walked away from the furniture they looked into
+    Chew,            // a mouthful of what they eat
+    Work(AtWork),    // the recorded hands at work, mostly of other people
+}
+// where the hands go in a recording of work (motion.rs, play_emote)
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum AtWork {
+    Table,
+    Shelf,
+    Ground,
+}
+// the small scenes from 8 on are work, in the order table, shelf, shelf, seat, table, stoop, bend
+pub fn work_of(i: usize) -> Option<AtWork> {
+    Some(match i.checked_sub(8)? % 7 {
+        1 | 2 => AtWork::Shelf,
+        5 | 6 => AtWork::Ground,
+        _ => AtWork::Table,
+    })
 }
 // The last few, and how many there have been in all: a reader keeps its own count
 #[derive(Clone, Copy)]
@@ -830,6 +848,9 @@ pub fn emote_it(s: &mut Scene, i: usize) -> Result<(), &'static str> {
         return Err("stand still first");
     }
     m.play_emote(b, i);
+    if let Some(at) = work_of(i) {
+        s.act.deeds.push(Deed::Work(at));
+    }
     Ok(())
 }
 // K: they collapse; lying there, they get up. Was it a collapse?
