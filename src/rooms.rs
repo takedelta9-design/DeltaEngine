@@ -242,14 +242,14 @@ impl Rooms {
         want.sort();
         // what of the hour is so in each of them (beds, tables)
         let hour = lamps::hour();
-        let states: Vec<u8> = want.iter().map(|k| inside::plan_of(*k).map_or(0, |m| houses::now(m.plan.who, hour))).collect();
+        let states: Vec<u8> = want.iter().map(|k| inside::plan_of(*k).map_or(0, |m| houses::now(*k, m.plan.who, hour))).collect();
         let mut were = self.states.borrow_mut();
         if want.len() != now.len() || want.iter().zip(now.iter()).any(|(a, b)| *a != b.0) || *were != states {
             let mut all: Vec<Box3> = vec![];
             let mut l: Vec<(u32, std::ops::Range<u32>)> = vec![];
             for k in &want {
                 let Some(m) = inside::plan_of(*k) else { continue };
-                let state = houses::now(m.plan.who, hour);
+                let state = houses::now(*k, m.plan.who, hour);
                 let timed = m.plan.timed.iter().filter(|t| state & 1 << t.0 != 0).map(|t| &t.1);
                 if all.len() + m.plan.parts.len() + timed.clone().count() > PARTS {
                     break;

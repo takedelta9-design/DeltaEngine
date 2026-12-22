@@ -48,13 +48,14 @@ pub const UNMADE: u8 = 0; // a bed, from getting up until somebody makes it
 pub const LAID: u8 = 1;   // a table at a meal: the hours the chimney smokes for one (lamps::cooking)
 pub const LEFT: u8 = 2;   // and between meals, while somebody is up
 // which of them are so at this hour, a bit each. At night, with all abed, none
-pub fn now(who: (u32, u8), h: f32) -> u8 {
+pub fn now(k: u32, who: (u32, u8), h: f32) -> u8 {
     let (seed, trade) = who;
     let inn = trade as usize == INN;
     let rise = if inn { 7.0 } else { crate::lamps::rises(seed) };
     let made = rise + 2.5 + 2.0 * (worldsim::grid::hash(seed ^ 0x6d_ade) >> 8) as f32 / 16_777_216.0;
-    let meal = crate::lamps::cooking(seed, HOME, h);
-    let up = crate::lamps::awake(seed, trade, h);
+    // (an empty house lays no table: by the plan of the day where its people are followed)
+    let meal = crate::lamps::cooking(k, seed, HOME, h);
+    let up = crate::lamps::up(k, seed, trade, h);
     ((h >= rise && h < made) as u8) << UNMADE | (meal as u8) << LAID | ((up && !meal) as u8) << LEFT
 }
 

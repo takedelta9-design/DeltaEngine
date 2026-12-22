@@ -1358,7 +1358,8 @@ mod tests {
         let homes: Vec<u32> = (0..600).filter(|k| some(*k).trade == HOME).collect();
         let bit = |b: u8| 1u8 << b;
         for &k in &homes {
-            let at = |h| now((k, HOME), h);
+            // (a building nobody has told anything about: lamps::tell)
+            let at = |h| now(u32::MAX - k, (k, HOME), h);
             assert!(at(7.4) & bit(homely::UNMADE) != 0 && at(14.0) & bit(homely::UNMADE) == 0, "bed of {k}");
             assert!(at(7.4) & bit(homely::LAID) != 0 && at(12.0) & bit(homely::LAID) != 0 && at(18.0) & bit(homely::LAID) != 0, "meals of {k}");
             assert!(at(14.0) == bit(homely::LEFT) && at(3.0) == 0, "between and at night, {k}");
