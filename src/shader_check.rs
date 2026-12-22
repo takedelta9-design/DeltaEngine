@@ -20,6 +20,7 @@ fn programs_are_sound() {
         ("tree", vec![w!("tree.wgsl")]),
         ("grass", vec![GROUND, w!("grass.wgsl")]),
         ("homes and rooms", vec![w!("build.wgsl"), w!("homes.wgsl"), w!("rooms.wgsl")]),
+        ("yards", vec![w!("build.wgsl"), w!("homes.wgsl"), w!("rooms.wgsl"), w!("yards.wgsl")]),
         ("bird", vec![sea, w!("treewind.wgsl"), w!("bird.wgsl")]),
         ("flocks", vec![w!("flock.wgsl")]),
         ("beast pictures", vec![w!("beastfar.wgsl")]),

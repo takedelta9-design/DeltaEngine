@@ -273,19 +273,12 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
     for (s, at) in near.iter().filter(|s| !s.0.deck) {
         paint(*at, s.along, s.half + grown, 1);
     }
+    // fences and what stands in the yards (the squares of a long way are too coarse for them)
+    if cell < 1.0 && far < 200.0 {
+        crate::yards::each_block(a + mid.as_dvec2(), reach, |at, along, half| paint(towns::off(a, at), along, half + 0.2, 1));
+    }
     for (s, at) in near.iter().filter(|s| s.0.deck) {
         paint(*at, s.along, Vec2::new(s.half.x + cell, (s.half.y - 0.3).max(cell * 0.75)), 4);
-    }
-    // (fences and what stands in the yards: seen only where the squares are fine enough for them)
-    if cell < 1.0 && far < 200.0 {
-        for j in 0..n.1 {
-            for i in 0..n.0 {
-                let p = a + (lo + Vec2::new(i as f32, j as f32) * cell).as_dvec2();
-                if kind[j * n.0 + i] == 0 && crate::yards::blocks(p, 0.2) {
-                    kind[j * n.0 + i] = 1;
-                }
-            }
-        }
     }
     // where they start and arrive is close to a house as a rule
     let own = |p: Vec2| near.iter().all(|(s, at)| s.deck || { let c = p - *at; c.dot(s.along).abs() > s.half.x + 0.3 || c.dot(s.back()).abs() > s.half.y + 0.3 });

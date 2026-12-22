@@ -200,6 +200,7 @@ struct Yard<'a> {
     ways: &'a [(DVec2, Vec2, f32)],
     centres: Vec<DVec2>,
     door: f32, // where along the front it is
+    facts: build::Facts,
     dice: Dice,
     taken: Vec<Block>, // what stands in this yard already
     big: Vec<Item>,
@@ -312,8 +313,9 @@ impl Yard<'_> {
                     }
                 }
                 Fence::Wall => {
-                    self.put(true, BOX, u, -0.25, v, [w, 1.05, 0.17], turn, ROCK, STONE);
-                    self.put(true, BOX, u, 0.80, v, [w + 0.02, 0.10, 0.22], turn, ROCK.map(|c| c * 1.25), STONE);
+                    let rock = stone(self.facts.land.rock);
+                    self.put(true, BOX, u, -0.25, v, [w, 1.05, 0.17], turn, rock, STONE);
+                    self.put(true, BOX, u, 0.80, v, [w + 0.02, 0.10, 0.22], turn, rock.map(|c| c * 1.25), STONE);
                 }
                 Fence::Hedge => {
                     let col = LEAF[2];
@@ -333,8 +335,20 @@ impl Yard<'_> {
         if !self.room(u, v, Vec2::splat(0.9), 0.0) {
             return;
         }
-        let high = self.dice.in_(1.5, 2.3);
-        let crown = self.dice.in_(1.1, 1.8);
+        // (planted when the house was built: the older, the larger)
+        let age = ((300 - self.facts.year) as f32 / 120.0).clamp(0.0, 1.0);
+        let high = self.dice.in_(1.4, 2.0) + 0.5 * age;
+        let crown = self.dice.in_(0.9, 1.3) + 0.8 * age;
+        if self.facts.land.warm < 5.0 && self.facts.year > 0 {
+            // a fir where it is too cold for fruit
+            self.put(true, ROUND, u, -0.2, v, [0.13, 1.2, 0.13], 0.0, WOOD, BOARDS);
+            for k in 0..3 {
+                let r = crown * (1.0 - 0.24 * k as f32);
+                self.put(true, CONE, u, 0.8 + 0.9 * k as f32, v, [r, 1.5 + 0.3 * age, r], 0.0, LEAF[2], LEAVES);
+            }
+            self.block(u, v, Vec2::splat(0.16), 0.0, high);
+            return;
+        }
         self.put(true, ROUND, u, -0.2, v, [0.13, high + 0.6, 0.13], 0.0, WOOD, BOARDS);
         let col = self.dice.of(&LEAF);
         self.put(true, BLOB, u, high, v, [crown, crown * 1.6, crown], 0.0, col, LEAVES);
@@ -452,7 +466,7 @@ impl Yard<'_> {
         self.put(false, BOX, back.x, 0.68, back.y, [0.8, 0.22, 0.025], turn, WOOD, BOARDS);
         for x in [-0.68, 0.68] {
             let q = Vec2::new(u, v) + r.rotate(Vec2::new(x, 0.0));
-            self.put(false, BOX, q.x, -0.05, q.y, [0.05, 0.47, 0.18], turn, IRON, DARK);
+            self.put(false, BOX, q.x, -0.05, q.y, [0.05, 0.47, 0.18], turn, OLD_WOOD, BOARDS);
         }
         self.block(u, v, Vec2::new(0.8, 0.22), turn, 0.5);
     }
@@ -596,6 +610,18 @@ fn lamp(put: &mut dyn FnMut(u32, f32, f32, f32, [f32; 3], [f32; 3], u32)) {
     put(CONE, 0.0, 3.02, 0.0, [0.22, 0.2, 0.22], IRON, DARK);
 }
 
+// the colour of the stone at hand (build.rs); clay and gravel: brick
+fn stone(rock: u8) -> [f32; 3] {
+    match rock {
+        build::GRANITE => [0.27, 0.20, 0.17],
+        build::GNEISS => ROCK,
+        build::SLATE => [0.085, 0.095, 0.11],
+        build::SANDSTONE => [0.34, 0.21, 0.10],
+        build::LIMESTONE => [0.45, 0.42, 0.33],
+        build::BASALT => [0.055, 0.052, 0.05],
+        _ => [0.27, 0.09, 0.05],
+    }
+}
 // ---------------------------------------------------------------- who has what
 // what is known of who lives in a home
 #[derive(Default)]
@@ -621,9 +647,8 @@ fn who(book: Option<&Book>, home: u32) -> Who {
 }
 fn home_yard(y: &mut Yard, w: &Who) {
     let h = y.own.half;
-    // how well off: until the one function of build.rs for it is there, only the size of the house tells
-    let big = h.x * h.y > 19.0;
-    let poor = h.x * h.y < 15.0;
+    let (big, poor) = (y.facts.wealth > 0.6, y.facts.wealth < 0.28);
+    let wooded = y.facts.land.wood > 0.45;
     let gentle = w.trades.iter().any(|t| [DOCTOR, TEACHER, OFFICE, CHEMIST, HOSPITAL, HALL].contains(t));
     let side = if y.dice.f() < 0.5 { 1.0 } else { -1.0 };
     let (front, back, edge) = (-h.y - 2.45, h.y + y.dice.in_(5.0, 8.5), h.x + y.dice.in_(1.5, 2.4));
@@ -632,6 +657,8 @@ fn home_yard(y: &mut Yard, w: &Who) {
         _ if gentle => y.dice.of(&[Fence::Hedge, Fence::Pickets(WHITE), Fence::Wall]),
         _ if big => y.dice.of(&[Fence::Wall, Fence::Hedge, Fence::Pickets(WHITE), Fence::Pickets(WOOD)]),
         _ if poor => Fence::Rails,
+        _ if y.facts.land.rain > 1100.0 && y.dice.f() < 0.5 => Fence::Hedge,
+        _ if y.facts.land.rock != build::GRAVEL && y.facts.land.wood < 0.2 && y.dice.f() < 0.6 => Fence::Wall,
         _ => y.dice.of(&[Fence::Pickets(OLD_WOOD), Fence::Rails, Fence::Hedge, Fence::Pickets(WHITE), Fence::Pickets([0.08, 0.14, 0.10])]),
     };
     if !poor || y.dice.f() < 0.5 {
@@ -694,14 +721,17 @@ fn home_yard(y: &mut Yard, w: &Who) {
         }
     }
     // ---- the rest of the ground behind
-    let mut things: Vec<u8> = vec![0, 1, 2, 3, 4, 5, 6];
+    let mut things: Vec<u8> = vec![0, 1, 2, 3, 4, 5, 6, 1];
+    if wooded {
+        things.push(3);
+    }
     for i in (1..things.len()).rev() {
         things.swap(i, (y.dice.f() * (i + 1) as f32) as usize % (i + 1));
     }
-    let many = if poor { 4 } else { 5 };
+    let many = if poor { 6 } else { 8 };
     for &what in things.iter().take(many) {
         // (a few tries: the ground behind is not the same everywhere)
-        for _ in 0..3 {
+        for _ in 0..6 {
             let u = y.dice.in_(-edge + 1.0, edge - 1.0);
             let v = y.dice.in_(h.y + 1.6, back - 0.8);
             let before = y.taken.len();
@@ -716,6 +746,19 @@ fn home_yard(y: &mut Yard, w: &Who) {
             }
             if y.taken.len() > before {
                 break;
+            }
+        }
+    }
+    // ---- against the back wall, and along the front
+    let long = y.dice.in_(0.7, 1.6);
+    let u = y.dice.in_(-h.x + long, h.x - long);
+    y.woodpile(u, h.y + 1.55, 0.0, long);
+    y.barrel(-u.signum() * (h.x - 0.3), h.y + 1.55);
+    if !poor {
+        for s in [-1.0f32, 1.0] {
+            if y.dice.f() < 0.6 {
+                let u = door + s * y.dice.in_(3.6, 4.4);
+                y.flowers(u, -h.y - 1.5, 0.5);
             }
         }
     }
@@ -763,7 +806,26 @@ fn firm_yard(y: &mut Yard, trade: usize, staff: usize) {
             }
         }
         _ => {
-            y.barrel(-side * (h.x - 0.4), front);
+            // what it works with stands out at the front too, so that the street tells the trade
+            let front = -h.y - 2.0;
+            for (k, s) in [side, -side, side, -side].into_iter().enumerate() {
+                let u = y.door + s * (2.6 + 1.5 * (k / 2) as f32 + y.dice.in_(0.0, 0.6));
+                if u.abs() > h.x + 1.0 {
+                    continue;
+                }
+                match trade {
+                    FARM | HERDS => if k % 2 == 0 { y.cart(u, front, 0.0, Some((HAY, STRAW))) } else { y.barrel(u, front) },
+                    BOATS => if k % 2 == 0 { y.crates(u, front, 0.0) } else { y.barrel(u, front) },
+                    WOODS => y.woodpile(u, front, 0.0, 1.1),
+                    QUARRY => y.stack(u, front, 0.0, true),
+                    BUILDER => y.stack(u, front, 0.0, k % 2 == 0),
+                    JOINER => y.stack(u, front, 0.0, false),
+                    MINE | COLLIERY | PLANT => if k < 2 { y.cart(u, front, 0.0, Some(([0.012, 0.012, 0.014], DARK))) } else { y.barrel(u, front) },
+                    CARTER => y.cart(u, front, 0.0, None),
+                    WEAVER => y.crates(u, front, 0.0),
+                    _ => y.barrel(u, front),
+                }
+            }
         }
     }
     match trade {
@@ -785,10 +847,10 @@ fn firm_yard(y: &mut Yard, trade: usize, staff: usize) {
         }
     }
     // the yard behind: as much as there are people at work, within what fits
-    let n = 5 + staff.min(30) / 3;
-    for _ in 0..n * 2 {
-        let u = y.dice.in_(-edge, edge);
-        let v = h.y + y.dice.in_(1.8, 7.0);
+    let n = 8 + staff.min(30) / 2;
+    for _ in 0..n * 3 {
+        // (behind, and at the ends of the house)
+        let (u, v) = if y.dice.f() < 0.35 { (y.dice.of(&[-1.0f32, 1.0]) * (h.x + y.dice.in_(1.7, 3.6)), y.dice.in_(-h.y, h.y)) } else { (y.dice.in_(-edge - 1.0, edge + 1.0), h.y + y.dice.in_(1.8, 7.0)) };
         let turn = y.dice.of(&[0.0, 1.5708, 0.35, -0.35]);
         let one = y.dice.f();
         match trade {
@@ -974,7 +1036,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let openings = build::openings(&inner);
         let door = build::front_door(&openings).at;
         let houses = towns::near(own.at, 22.0).into_iter().filter(|s| !s.deck).collect();
-        let mut y = Yard { own, houses, ways, centres: centres.clone(), door, dice: Dice(inner.seed ^ 0x7a2d), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![] };
+        let mut y = Yard { own, houses, ways, centres: centres.clone(), door, facts: inner.facts, dice: Dice(inner.seed ^ 0x7a2d), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![] };
         if inner.trade == crate::houses::HOME {
             let w = who(book, inner.seed);
             home_yard(&mut y, &w);
@@ -989,7 +1051,8 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         // (counted from the nearest building, as a yard is)
         let near: Vec<Solid> = towns::near(c.at, 40.0).into_iter().filter(|s| !s.deck).collect();
         let Some(own) = near.first().copied() else { continue };
-        let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![] };
+        let facts = own.inner.map_or_else(Default::default, |i| i.facts);
+        let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, facts, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![] };
         square(&mut y, c.at, c.seed);
         finish(y);
     }
@@ -1059,15 +1122,17 @@ pub fn out(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
     });
     by
 }
-// whether something here stands in the way of somebody walking (paths.rs). p: from the middle of the world
-pub fn blocks(p: DVec2, r: f32) -> bool {
-    let mut hit = false;
-    blocks_near(p, |b| {
-        let d = off(b.at, p);
-        let q = Vec2::new(d.dot(b.along), d.dot(Vec2::new(-b.along.y, b.along.x)));
-        hit |= (q.abs() - b.half).max(Vec2::ZERO).length() < r;
-    });
-    hit
+// everything that stands in the way of somebody walking within `far` of a place (paths.rs): where, the way of its x, half as long and wide
+pub fn each_block(p: DVec2, far: f32, mut f: impl FnMut(DVec2, Vec2, Vec2)) {
+    let (lo, hi) = (cell_of(p - DVec2::splat(far as f64 + 24.0)), cell_of(p + DVec2::splat(far as f64 + 24.0)));
+    for j in lo.1..=hi.1 {
+        for i in lo.0..=hi.0 {
+            let Some(c) = cell((i, j)) else { return };
+            for b in c.solid.iter().filter(|b| off(p, b.at).length() < far + b.half.length()) {
+                f(b.at, b.along, b.half);
+            }
+        }
+    }
 }
 // the lamps of the squares and before the larger buildings near a place: where their flames are (x and z from the middle of the world)
 #[allow(dead_code)] // (lamps.rs asks, when it is in)
@@ -1118,7 +1183,7 @@ pub struct Yards {
     bg_sun: Vec<wgpu::BindGroup>,
 }
 pub fn source() -> String {
-    format!("{}\n{}\n{}", include_str!("build.wgsl"), include_str!("homes.wgsl"), include_str!("yards.wgsl"))
+    format!("{}\n{}", crate::rooms::source(), include_str!("yards.wgsl"))
 }
 fn hold(d: &wgpu::Device, items: &[Item], big: usize) -> Option<Held> {
     (!items.is_empty()).then(|| Held {
