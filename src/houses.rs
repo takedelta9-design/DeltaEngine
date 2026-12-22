@@ -54,6 +54,7 @@ pub struct Gate {
     pub storey: u8,
     pub outer: bool,
     pub ajar: f32, // how far open it stands when nobody has touched it
+    pub style: u8, // build::door_style, for the front door
 }
 impl Gate {
     pub fn mid(&self) -> Vec2 {
@@ -179,7 +180,7 @@ impl Maker<'_> {
         let along = if left { along } else { -along };
         let mid = if l.x { Vec2::new(at, l.at) } else { Vec2::new(l.at, at) };
         let ajar = if outer || self.d.next() < 0.45 { 0.0 } else { self.d.of(0.5, 1.5) };
-        self.p.gates.push(Gate { hinge: mid - along * (GAP.0 * 0.5 - 0.02), along, away, storey: st as u8, outer, ajar });
+        self.p.gates.push(Gate { hinge: mid - along * (GAP.0 * 0.5 - 0.02), along, away, storey: st as u8, outer, ajar, style: 0 });
         for s in [-1.0f32, 1.0] {
             let c = mid + away * s * 0.62;
             let h = if l.x { Vec2::new(0.52, 0.62) } else { Vec2::new(0.62, 0.52) };
@@ -215,27 +216,42 @@ impl Maker<'_> {
                         // two leaves: one stands still. The hole is as wide as the door on the picture
                         let (half, top) = (o.half.x, o.y + o.half.y);
                         holes.push(Hole { at, half, y0: 0.0, y1: top });
-                        self.p.gates.push(Gate { hinge: Vec2::new(at + 0.93, l.at), along: -Vec2::X, away: Vec2::Y, storey: 0, outer: true, ajar: 0.0 });
+                        self.p.gates.push(Gate { hinge: Vec2::new(at + 0.93, l.at), along: -Vec2::X, away: Vec2::Y, storey: 0, outer: true, ajar: 0.0, style: o.style });
                         self.part(Vec3::new(at - half, 0.0, l.at - 0.025), Vec3::new(at + 0.03, GAP.1, l.at + 0.025), LEAF, 0, Use::Living);
                         self.part(Vec3::new(at - half, GAP.1, l.at - 0.03), Vec3::new(at + half, top, l.at + 0.03), TRIM, 0, Use::Living);
+                        // (the leaf that stands still is of the same make: a part's tone says so, as for the one that moves)
+                        if let Some(p) = self.p.parts.iter_mut().rev().find(|p| p.stuff == LEAF) {
+                            p.tone = 1 | o.style << 1;
+                        }
                         for s in [-1.0f32, 1.0] {
                             let c = Vec2::new(at, l.at + s * 0.75);
                             self.dirty.push((0, c - Vec2::new(1.0, 0.75), c + Vec2::new(1.0, 0.75)));
                         }
                     } else if o.kind == build::DOOR {
                         let h = self.gate(l, at, 0, true, 1.0);
+                        self.p.gates.last_mut().unwrap().style = o.style;
                         holes.push(h);
                     } else {
                         let (mid, half) = (o.y, o.half.x);
                         let h = Hole { at, half, y0: mid - o.half.y, y1: mid + o.half.y };
                         holes.push(h);
-                        // a cross of bars in it, and a sill
+                        // the bars in it (build::window_style), and a sill
                         let bar = |m: &mut Self, a0: f32, a1: f32, y0: f32, y1: f32, deep: (f32, f32)| {
                             let (lo, hi) = if l.x { (Vec3::new(a0, y0, l.at + deep.0), Vec3::new(a1, y1, l.at + deep.1)) } else { (Vec3::new(l.at + deep.0, y0, a0), Vec3::new(l.at + deep.1, y1, a1)) };
                             m.part(lo, hi, TRIM, st, Use::Living);
                         };
-                        bar(self, at - 0.02, at + 0.02, h.y0, h.y1, (-0.02, 0.02));
-                        bar(self, at - half, at + half, mid - 0.02, mid + 0.02, (-0.021, 0.021));
+                        let (cols, rows) = (o.style & 7, o.style >> 3 & 7);
+                        let top = o.style & build::TOP_LIGHT != 0;
+                        // (under a light at the top the casements part only as high as its bar)
+                        let cross = mid + o.half.y * 0.4;
+                        for c in 1..cols {
+                            let x = at - half + 2.0 * half * c as f32 / cols as f32;
+                            bar(self, x - 0.02, x + 0.02, h.y0, if top { cross } else { h.y1 }, (-0.02, 0.02));
+                        }
+                        let levels: Vec<f32> = if top { vec![cross] } else { (1..rows).map(|r| h.y0 + (h.y1 - h.y0) * r as f32 / rows as f32).collect() };
+                        for y in levels {
+                            bar(self, at - half, at + half, y - 0.02, y + 0.02, (-0.021, 0.021));
+                        }
                         bar(self, at - half - 0.06, at + half + 0.06, h.y0 - 0.03, h.y0 + 0.005, (-t - 0.04, t + 0.04));
                     }
                 }

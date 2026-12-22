@@ -244,7 +244,7 @@ impl Rooms {
                 let (sn, cs) = leaf.angle.sin_cos();
                 let way = d.along * cs + d.away * sn;
                 let y = d.storey as f32 * n.high;
-                let tag = |stuff: u8| stuff as u32 | (d.storey as u32) << 8 | (d.outer as u32) << 24;
+                let tag = |stuff: u8| stuff as u32 | (d.storey as u32) << 8 | (d.outer as u32) << 24 | (d.style as u32) << 25;
                 let turn = [d.hinge.x, d.hinge.y, way.x, way.y];
                 let (w, h, thick) = creator::stage::LEAF;
                 let mut put = |lo: Vec3, hi: Vec3, stuff: u8| leaves.push(Box3 { lo: (lo + Vec3::Y * y).into(), tag: tag(stuff), hi: (hi + Vec3::Y * y).into(), house: i as u32, turn });

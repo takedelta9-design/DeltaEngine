@@ -273,7 +273,13 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
                 let wood = stuff_at(M_BOARDS, q, face_way(f), door_tone(seed));
                 alb = mix(alb, wood.alb, leaf);
                 slope = mix(slope, wood.slope, leaf);
-                lit = mix(lit, wood.ao * (1.0 - 0.5 * lines(p.x, dw * select(0.5, 1.0, kind == DOUBLE), 0.02, px)), leaf);
+                // each of two leaves is made as a door of its own
+                let two = kind == DOUBLE;
+                let hw = select(dw, dw * 0.5, two);
+                let make = door_make((o.tag >> 8u) & 255u, vec2<f32>(select(p.x, abs(p.x) - hw, two), y), vec2<f32>(hw, dh), px);
+                lit = mix(lit, wood.ao * (1.0 - 0.55 * make.x) * (1.0 - 0.5 * lines(p.x, dw, 0.02, px) * f32(two)), leaf);
+                alb = mix(alb, vec3<f32>(0.018, 0.021, 0.024), leaf * make.y);
+                glass = max(glass, leaf * make.y);
             }
         } else if (kind == SIGN) {
             // over the door of a business a board in the colour the map gives it
@@ -294,13 +300,58 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
             lit = mix(lit, 1.0, frame);
             slope *= 1.0 - frame;
             if (!real) {
-                let in_it = pane(p, half, px) * (1.0 - max(lines(p.x + half.x, half.x, 0.045, px), lines(p.y, half.y, 0.045, px)));
+                let style = (o.tag >> 8u) & 255u;
+                let cols = f32(style & 7u);
+                let rows = f32((style >> 3u) & 7u);
+                var upright = lines(p.x + half.x, 2.0 * half.x / cols, 0.045, px);
+                var level = lines(p.y + half.y, 2.0 * half.y / rows, 0.045, px);
+                if ((style & 64u) != 0u) {                     // a light at the top, over the casements
+                    let bar = p.y - 0.4 * half.y;
+                    upright *= clamp(0.5 - bar / px, 0.0, 1.0);
+                    level = clamp((0.0225 - abs(bar)) / px + 0.5, 0.0, 1.0);
+                }
+                let in_it = pane(p, half, px) * (1.0 - max(upright, level));
                 alb = mix(alb, vec3<f32>(0.018, 0.021, 0.024), in_it);
                 glass = max(glass, in_it);
             }
         }
     }
     return Paint(alb, lit, glass, slope, rough);
+}
+// what a door leaf of this make (build.rs: door_style) shows. u: from the middle of the leaf, over its foot; half: half as wide, as high.
+// x: joints and mouldings (darker), y: glass
+fn door_make(style: u32, u: vec2<f32>, half: vec2<f32>, px: f32) -> vec2<f32> {
+    let w = half.x;
+    let h = half.y;
+    var dark = 0.0;
+    var glass = 0.0;
+    if (style == 1u || style == 4u) {                          // planks
+        dark = lines(u.x + w, w * 0.4, 0.015, px);
+        if (style == 4u) {                                     // two ledges and a brace across them
+            let lo = h * 0.14;
+            let hi = h * 0.84;
+            let ledge = max(pane(u - vec2<f32>(0.0, lo), vec2<f32>(w * 0.9, 0.07), px), pane(u - vec2<f32>(0.0, hi), vec2<f32>(w * 0.9, 0.07), px));
+            let slant = mix(lo, hi, clamp(u.x / (1.8 * w) + 0.5, 0.0, 1.0));
+            let brace = clamp((0.075 - abs(u.y - slant)) / px + 0.5, 0.0, 1.0) * pane(u - vec2<f32>(0.0, h * 0.5), vec2<f32>(w * 0.9, h * 0.34), px);
+            dark = max(dark, max(ledge, brace) * 0.75);
+        }
+    } else {
+        // panels: a moulding round each
+        let cols = select(1.0, 2.0, style == 2u);
+        let pw = (w * 0.66) / cols;
+        let x = select(u.x, abs(u.x) - w * 0.38, style == 2u);
+        for (var k = 0; k < 2; k++) {
+            let mid = h * select(0.28, 0.74, k == 1);
+            let ph = h * select(0.19, 0.18, k == 1);
+            let q = vec2<f32>(x, u.y - mid);
+            if (style == 3u && k == 1) {                       // a window where the upper one would be
+                glass = pane(q, vec2<f32>(pw, ph), px) * (1.0 - lines(x + pw, pw, 0.03, px));
+            } else {
+                dark = max(dark, pane(q, vec2<f32>(pw, ph), px) - pane(q, vec2<f32>(pw - 0.025, ph - 0.025), px));
+            }
+        }
+    }
+    return vec2<f32>(dark, glass);
 }
 fn door_tone(seed: f32) -> vec3<f32> {
     let h = fract(seed * 13.0);

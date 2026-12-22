@@ -216,15 +216,14 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         alb = vec3<f32>(0.30, 0.285, 0.26) * (0.72 + 0.5 * grain);
         shade *= 1.0 - 0.35 * lines(q.x, 0.6, 0.02, px);
     } else if (stuff == 6u) {
-        // a door: two panels, painted outside as the far house has it
-        let outer = (in.tag.x >> 24u) == 1u;
+        // a door, made and painted outside as the far house has it
+        let outer = ((in.tag.x >> 24u) & 1u) == 1u;
         var c = door_tone(fract(h.more.z));
         if (!outer) { c = select(vec3<f32>(0.30, 0.185, 0.105), vec3<f32>(0.54, 0.52, 0.47), (key & 4u) == 0u); }
         alb = c * (0.88 + 0.2 * grain);
-        let u = vec2<f32>(in.p.x - 0.44, in.p.y);
-        let r1 = pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.29, 0.38), 0.012) - pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.265, 0.355), 0.012);
-        let r2 = pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.29, 0.36), 0.012) - pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.265, 0.335), 0.012);
-        shade *= 1.0 - 0.55 * max(r1, r2);
+        let make = door_make(in.tag.x >> 25u, vec2<f32>(in.p.x - 0.44, in.p.y), vec2<f32>(0.44, 1.03), 0.012);
+        shade *= 1.0 - 0.55 * make.x;
+        alb = mix(alb, vec3<f32>(0.07, 0.09, 0.11), make.y);
     } else if (stuff == 9u) {
         alb = cloth_tone(in.tag.x >> 24u, q) * (0.85 + 0.3 * grain);
     } else if (stuff == 8u) {
