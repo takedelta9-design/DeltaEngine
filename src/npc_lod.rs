@@ -309,6 +309,8 @@ impl Lod {
                 t.iter().for_each(|i| nrm[*i as usize] += n);
             }
         }
+        // (but shoes as they were shaped: the toes folded away inside them would upset it)
+        sc.shod.iter().for_each(|i| nrm[*i] = r.n[*i]);
         let mut v: Vec<Point> = self.corner.iter().map(|(i, uv)| {
             let i = *i as usize;
             let n = nrm[i].normalize_or(Vec3::Y);

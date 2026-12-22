@@ -1,6 +1,7 @@
 // Who wears what. A townsperson's clothes follow from their trade, how well off their household is, their age, and how warm the day is, in
 // the dyes of the time (about 1930, northern Europe): nobody gets a colour from the whole wheel. The same dice give the same clothes.
 use super::cloth::Garment;
+use glam::Vec3;
 use worldsim::people::trades::*;
 
 // what is known about somebody who is to be dressed
@@ -185,6 +186,105 @@ pub fn outfit(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> [Option<Garment>; 3] 
     [Some(top), bottom, outer]
 }
 
+// Everybody in town is shod: boots for work out of doors and heavy work, shoes for work indoors and for most women. Leather is black
+// or brown, and that of the poor has lost its shine.
+#[derive(Clone, Copy, Debug)]
+pub struct Shoes {
+    pub boot: bool,
+    pub colour: [f32; 3], // linear
+}
+const BLACK_LEATHER: [f32; 3] = [0.012, 0.011, 0.011];
+const DARK_BROWN: [f32; 3] = [0.040, 0.020, 0.010];
+const BROWN: [f32; 3] = [0.100, 0.048, 0.020];
+
+pub fn shoes(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Shoes {
+    let boot = match w.trade.filter(|_| w.age < 70.0) {
+        Some(t) => matches!(t, MINE | COLLIERY | QUARRY | BUILDER | SMITH | ENGINES | GARAGE | PLANT | FARM | HERDS | BOATS | WOODS | CARTER | BREWER),
+        None => rnd() < if w.woman { 0.15 } else { 0.5 },
+    };
+    // boots are the darker
+    let l: &[[f32; 3]] = if boot { &[BLACK_LEATHER, BLACK_LEATHER, DARK_BROWN] } else { &[BLACK_LEATHER, DARK_BROWN, BROWN] };
+    let mut colour = l[((rnd() * l.len() as f32) as usize).min(l.len() - 1)];
+    if w.wealth < 0.34 {
+        let grey = 0.3 * colour[0] + 0.6 * colour[1] + 0.1 * colour[2];
+        colour = colour.map(|c| c + (grey - c) * 0.5 + 0.006);
+    }
+    Shoes { boot, colour }
+}
+
+// Makes the foot of the body as modelled into a shoe or a boot. p, n: every point of the body and which way it faces; leg: those
+// of one leg below the knee; ankle, ball: its joints. In front of the ankle all points go onto one smooth outline round the toes
+// (flat sole on the floor, round toe cap), so that no toe shows; round the heel and the shaft they move out by the leather's
+// thickness. Returns the points that are leather.
+pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], ankle: Vec3, ball: Vec3, floor: f32, boot: bool) -> Vec<usize> {
+    let ankle_h = ankle.y - floor;
+    let k = ankle_h / 0.075;
+    let thick = if boot { 0.007 } else { 0.004 } * k;
+    let collar = ankle_h + if boot { 0.11 * k } else { 0.0 };
+    let fwd = ((ball - ankle) * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::Z);
+    let side = Vec3::Y.cross(fwd);
+    let on = |q: Vec3| ((q - ankle).dot(fwd), (q - ankle).dot(side), q.y - floor);
+    let leather: Vec<usize> = leg.iter().copied().filter(|v| p[*v].y - floor <= collar).collect();
+    let foot: Vec<(f32, f32, f32)> = leather.iter().map(|v| on(p[*v])).filter(|q| q.2 <= ankle_h * 1.2).collect();
+    let begin = 0.025 * k;
+    let tip = foot.iter().fold(f32::MIN, |a, q| a.max(q.0));
+    let cap = tip - 0.045 * k;
+    if cap <= begin {
+        return leather;
+    }
+    // the outline at so many places from the instep to where the toe cap begins: middle, half width, height
+    const AT: usize = 6;
+    let step = (cap - begin) / (AT - 1) as f32;
+    let mut outline: [Option<[f32; 3]>; AT] = std::array::from_fn(|i| {
+        let a = begin + step * i as f32;
+        let near = foot.iter().filter(|q| q.0 >= a - step && (q.0 <= a + step || i == AT - 1));
+        let (lo, hi, high) = near.fold((f32::MAX, f32::MIN, f32::MIN), |m, q| (m.0.min(q.1), m.1.max(q.1), m.2.max(q.2)));
+        (lo <= hi).then(|| [(lo + hi) * 0.5, (hi - lo) * 0.5 + thick, high + thick])
+    });
+    for i in (0..AT - 1).rev() {
+        outline[i] = outline[i].or(outline[i + 1]);
+    }
+    let smooth = |a: f32, b: f32, x: f32| {
+        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    for &v in &leather {
+        let (a, s, h) = on(p[v]);
+        // heel and shaft: out along the normal, the sole flat
+        let mut back = p[v] + n[v] * thick;
+        back.y = if back.y - floor < 0.015 * k { floor } else { back.y };
+        let front = smooth(begin, begin + 0.035 * k, a) * (1.0 - smooth(ankle_h * 0.9, ankle_h * 1.2, h));
+        if front <= 0.0 {
+            p[v] = back;
+            continue;
+        }
+        let x = ((a - begin) / step).clamp(0.0, (AT - 1) as f32);
+        let i = (x as usize).min(AT - 2);
+        let (Some(o0), Some(o1)) = (outline[i], outline[i + 1].or(outline[i])) else { continue };
+        let [mid, wide, high]: [f32; 3] = std::array::from_fn(|j| o0[j] + (o1[j] - o0[j]) * (x - i as f32));
+        let (half, long) = (high * 0.5, tip + thick - cap);
+        let mut d = Vec3::new((s - mid) / wide, (h - half) / half, (a - cap).max(0.0) / long);
+        if d.length_squared() < 1e-4 {
+            d = Vec3::new(n[v].dot(side), n[v].y, n[v].dot(fwd).max(0.0));
+        }
+        // a box with round edges, squarer at the sole than on top
+        let (round, e) = (2.4f32, if d.y < 0.0 { 6.0f32 } else { 2.4 });
+        let flat = d.x.abs().powf(round) + d.z.abs().powf(round);
+        d /= (flat.powf(e / round) + d.y.abs().powf(e)).powf(1.0 / e).max(1e-6);
+        let flat = d.x.abs().powf(round) + d.z.abs().powf(round);
+        let out = if flat > 0.0 { e * flat.powf(e / round - 1.0) } else { 0.0 };
+        let way = side * (out * d.x.abs().powf(round - 1.0) * d.x.signum() / wide)
+            + Vec3::Y * (e * d.y.abs().powf(e - 1.0) * d.y.signum() / half)
+            + fwd * (out * d.z.powf(round - 1.0) / long);
+        let along = if d.z > 0.0 { cap + d.z * long } else { a };
+        let mut q = ankle + fwd * along + side * (mid + d.x * wide);
+        q.y = floor + (half + d.y * half).max(0.0);
+        p[v] = back.lerp(q, front);
+        n[v] = n[v].lerp(way.normalize_or(n[v]), front).normalize_or(n[v]);
+    }
+    leather
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +326,57 @@ mod tests {
                 assert!(!["crop top", "t-shirt", "briefs", "shorts", "bermudas", "leggings", "capris", "mini skirt"].contains(&WEARS[g.wear].0), "{w:?}: {}", WEARS[g.wear].0);
             }
         });
+    }
+    #[test]
+    fn everybody_is_shod_in_black_or_brown() {
+        let mut seed = 7;
+        everybody(|w, _| {
+            seed += 1;
+            let s = shoes(w, &mut dice(seed));
+            let [r, g, b] = s.colour;
+            assert!(r >= g && g >= b && r < 0.15, "{w:?}: {:?}", s.colour);
+            match w.trade.filter(|_| w.age < 70.0) {
+                Some(FARM | COLLIERY | SMITH) => assert!(s.boot, "{w:?}"),
+                Some(DOCTOR | OFFICE | BAKER) => assert!(!s.boot, "{w:?}"),
+                _ => {}
+            }
+        });
+    }
+    // a made-up bare foot: five toes with gaps between them, a heel and a shin
+    #[test]
+    fn no_toe_shows_and_the_sole_is_on_the_floor() {
+        let (floor, ankle, ball) = (1.0, Vec3::new(0.1, 1.075, 0.0), Vec3::new(0.1, 1.02, 0.12));
+        let ring = |mid: Vec3, rx: f32, ry: f32| (0..8).map(move |i| (i as f32 / 8.0 * std::f32::consts::TAU).sin_cos()).map(move |(s, c)| (mid + Vec3::new(c * rx, s * ry, 0.0), Vec3::new(c, s, 0.0)));
+        let mut pts: Vec<(Vec3, Vec3)> = vec![];
+        for z in [-0.04, 0.0, 0.04, 0.08, 0.12] {
+            pts.extend(ring(Vec3::new(0.1, floor + 0.03, z), 0.045, 0.03));
+        }
+        let toes = pts.len();
+        for t in 0..5 {
+            for z in [0.14, 0.16, 0.18 - 0.008 * t as f32] {
+                pts.extend(ring(Vec3::new(0.064 + 0.018 * t as f32, floor + 0.012, z), 0.007, 0.012));
+            }
+        }
+        let shin = pts.len();
+        for y in [0.13, 0.17, 0.30] {
+            pts.extend((0..8).map(|i| (i as f32 / 8.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| (Vec3::new(0.1 + 0.035 * c, floor + y, 0.035 * s), Vec3::new(c, 0.0, s))));
+        }
+        let all: Vec<usize> = (0..pts.len()).collect();
+        for boot in [false, true] {
+            let (mut p, mut n): (Vec<Vec3>, Vec<Vec3>) = pts.iter().copied().unzip();
+            let leather = last(&mut p, &mut n, &all, ankle, ball, floor, boot);
+            assert!(leather.iter().all(|v| p[*v].y >= floor - 1e-5 && p[*v].is_finite() && n[*v].is_normalized()), "below the floor");
+            assert!((leather.iter().fold(f32::MAX, |a, v| a.min(p[*v].y)) - floor).abs() < 1e-5, "the sole hangs in the air");
+            // the toes have become one surface: none stands out past the leather, and the gaps between them are closed
+            let top = (toes..shin).fold(f32::MIN, |a, v| a.max(p[v].y));
+            assert!(top > floor + 0.024, "the cap does not cover the toes: {top}");
+            // nothing is left standing between them, inside the outline
+            let inside = |q: Vec3| (q.x - 0.1).abs() < 0.03 && (q.y - floor - 0.014).abs() < 0.007 && q.z < 0.17;
+            assert!(pts[toes..shin].iter().any(|q| inside(q.0)));
+            assert!(!p[toes..shin].iter().any(|q| inside(*q)), "a gap between two toes is left");
+            assert_eq!(leather.contains(&shin), boot, "only a boot goes up the shin");
+            assert_eq!(p[pts.len() - 1], pts[pts.len() - 1].0, "the leg above is as it was");
+        }
     }
     #[test]
     fn a_cold_day_brings_out_a_coat_or_a_jacket() {
