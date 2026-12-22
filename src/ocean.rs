@@ -111,18 +111,18 @@ impl Ocean {
                 })
             })
         });
+        // from high up the sea is in sight far around (asked before the place is looked up: one may get up there without moving sideways)
+        if pos.y > 600.0 { return true; }
         let (x, z, yes) = self.near.get();
         if self.key.get() == key && (pos.x - x).abs() < 120.0 && (pos.z - z).abs() < 120.0 { return yes; }
-        let mut yes = pos.y > 600.0;
-        if !yes {
-            let mut r = 40.0f32;
-            'all: for ring in 0..10 {
-                for &(c, s) in &ring_cs[ring & 1] {
-                    let (h, w) = crate::world::land_abs((pos.x + r * c) as f64, (pos.z + r * s) as f64);
-                    if h < w + 0.3 { yes = true; break 'all; }
-                }
-                r *= 1.67;
+        let mut yes = false;
+        let mut r = 40.0f32;
+        'all: for ring in 0..10 {
+            for &(c, s) in &ring_cs[ring & 1] {
+                let (h, w) = crate::world::land_abs((pos.x + r * c) as f64, (pos.z + r * s) as f64);
+                if h < w + 0.3 { yes = true; break 'all; }
             }
+            r *= 1.67;
         }
         self.near.set((pos.x, pos.z, yes));
         yes

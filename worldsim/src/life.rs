@@ -46,6 +46,16 @@ pub fn kinds(dir: &Path, file: &str) -> Vec<Kind> {
         }
     }).collect()
 }
+// a good place to begin has some of these, so the library has to have every one of them
+const HOMELY: [&str; 8] = ["oak", "beech", "maple", "linden", "ash", "hornbeam", "silver_birch", "cherry"];
+// what is missing of the library, asked before hours of the world are worked out and not at their end
+pub fn missing(library: &Path) -> Option<String> {
+    let mut l: Vec<String> = HOMELY.iter().map(|t| format!("trees/{t}/species.json")).filter(|f| !library.join(f).is_file()).collect();
+    if !library.join("plants").is_dir() {
+        l.push("plants".into());
+    }
+    (!l.is_empty()).then(|| format!("{} lacks {}", library.display(), l.join(", ")))
+}
 // what the ground offers, one value per 512 m
 struct Place {
     high: Field,
@@ -147,7 +157,7 @@ pub fn run(f: Vec<Field>, mut h: Field, level: f32, seed: u32, library: &Path, o
     let fine = Field::make(1024, |x, y| { let (a, b) = h1.slope(x as i32, y as i32); h1.v[y * 1024 + x] + a.hypot(b) * 70.0 * fbm(x as f32 / 1024.0, y as f32 / 1024.0, 256, 2, 0.6, seed) });
     let q1 = { let k = n / 1024; Field::make(1024, |x, y| { let mut s = 0.0f32; for j in 0..k { for i in 0..k { s = s.max(w.q.v[(y * k + j) * n + x * k + i]); } } s }) };
     let lake1: Vec<bool> = { let k = n / 1024; (0..1024 * 1024).map(|a| { let (x, y) = (a % 1024, a / 1024); let i = (y * k + k / 2) * n + x * k + k / 2; !w.stand[i].is_nan() && w.stand[i] > h.v[i] }).collect() };
-    let mut rng = Rng(seed * 77 + 5);
+    let mut rng = Rng(seed.wrapping_mul(77).wrapping_add(5)); // large seeds go round
     let mut burnt = vec![0.0f32; N * N];
     for k in 0..=steps {
         let ago = years - k as f32 * dt;
@@ -282,7 +292,7 @@ fn export(h: &Field, level: f32, w: &Water, rivers: &[u32], p: &Place, c: &Clima
     let m = trees.len();
     // a good place to begin: mild, woods with oak or beech, a river, a lake, hills and the sea not far away
     let id = |s: &str| trees.iter().position(|t| t.name == s);
-    let pick = ["oak", "beech", "maple", "linden", "ash", "hornbeam", "silver_birch", "cherry"].map(|s| id(s).unwrap());
+    let pick = HOMELY.map(|s| id(s).unwrap());
     let best = |x: usize, y: usize, r: i32, g: &dyn Fn(usize) -> f32| { let mut b = f32::MIN; for j in (-r..=r).step_by((r as usize / 6).max(1)) { for i in (-r..=r).step_by((r as usize / 6).max(1)) { b = b.max(g(((y as i32 + j) & 511) as usize * N + ((x as i32 + i) & 511) as usize)); } } b };
     let flow = Field::make(N, |x, y| { let mut s = 0.0f32; for j in 0..k { for i in 0..k { let a = (y * k + j) * n + x * k + i; s = s.max(if w.sea[a] || !w.stand[a].is_nan() { 0.0 } else { w.q.v[a] }); } } s });
     let lake = Field::make(N, |x, y| { let mut s = 0.0f32; for j in 0..k { for i in 0..k { let a = (y * k + j) * n + x * k + i; s += (!w.stand[a].is_nan() && w.stand[a] > h.v[a]) as u32 as f32; } } s / (k * k) as f32 });
@@ -340,6 +350,8 @@ fn export(h: &Field, level: f32, w: &Water, rivers: &[u32], p: &Place, c: &Clima
     }).collect();
     put("rock.bin", rock)?;
     let names = |l: &[Kind]| l.iter().map(|k| format!("\"{}\"", k.name)).collect::<Vec<_>>().join(",");
-    put("world.part", format!("{{\"seed\":{seed},\"n\":{n},\"small\":{N},\"long\":{LONG},\"low\":{lo},\"span\":{span},\"north\":{},\n\"trees\":[{}],\n\"plants\":[{}]}}\n", sy as f32 / n as f32, names(trees), names(small)).into_bytes())?;
+    // this one says that the land is done: it appears whole or not at all
+    put("world.new", format!("{{\"seed\":{seed},\"n\":{n},\"small\":{N},\"long\":{LONG},\"low\":{lo},\"span\":{span},\"north\":{},\n\"trees\":[{}],\n\"plants\":[{}]}}\n", sy as f32 / n as f32, names(trees), names(small)).into_bytes())?;
+    std::fs::rename(dir.join("world.new"), dir.join("world.part"))?;
     Ok(())
 }

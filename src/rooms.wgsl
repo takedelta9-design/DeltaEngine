@@ -8,6 +8,7 @@ struct House {
     paint: vec4<f32>,    // a: how far the ground at the door lies under the floor
     cover: vec4<f32>,    // a: its foot under the floor
     more: vec4<f32>,     // its number + 1, storeys, what it is + a number of its own (as in homes.wgsl), -
+    open: vec4<u32>,     // its openings (build.wgsl): where they begin, how many on each wall
 }
 @group(0) @binding(249) var<storage, read> houses: array<House>;
 struct PIn {
@@ -108,17 +109,122 @@ fn vs_part(v: PIn, @builtin(vertex_index) vi: u32) -> PV {
     o.tag = vec2<u32>(v.tag, v.house);
     return o;
 }
-// The light inside: what comes in at the windows, brighter towards the walls outside. No sun: the roof is only out of sight, not away
-fn indoors(alb: vec3<f32>, n: vec3<f32>, q: vec3<f32>, h: House, shade: f32) -> vec3<f32> {
+// Per house near by (rooms.rs): for each, where its rooms begin and how many; then three of these for each room (its floor plan; storey, how
+// brightly its lamp burns, its furniture; where the lamp stands), then two for each piece of furniture (its floor plan; its floor, its height)
+@group(0) @binding(241) var<storage, read> insides: array<vec4<f32>>;
+// The light inside. By day it comes in at the windows of the room: brighter beside them, with the sun on the floor when it stands before one.
+// Corners and what is under furniture are darker. After dark the lamp of the room. q: the place in the house; n: the way it looks, in the world
+fn indoors(alb: vec3<f32>, n: vec3<f32>, q: vec3<f32>, h: House, slot: u32, shade: f32) -> vec3<f32> {
     let sky = g.amb_sky.rgb * 0.40 + sun_col() * (max(g.sun.y, 0.0) * 0.050 + 0.004) + g.amb_gnd.rgb * 0.15;
-    let d = min(h.size.x - abs(q.x), h.size.y - abs(q.z));
-    let near = 0.62 + 0.50 * exp(-max(d, 0.0) * 0.45);
+    let c = cos(h.at.w);
+    let s = sin(h.at.w);
+    let nh = vec3<f32>(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
+    let sun = vec3<f32>(c * g.sun.x + s * g.sun.z, g.sun.y, -s * g.sun.x + c * g.sun.z);
+    let storey = clamp(floor((q.y + 0.12) / h.size.w), 0.0, h.more.y - 1.0);
+    // which room: the one a little way out from the surface
+    let probe = q.xz + nh.xz * 0.2;
+    let head = insides[slot];
+    var rect = vec4<f32>(-h.size.xy, h.size.xy);
+    var lamp = 0.0;
+    var lamp_at = vec3<f32>(0.0);
+    var first = 0u;
+    var count = 0u;
+    var found = false;
+    for (var i = 0u; i < u32(head.y); i++) {
+        let at = u32(head.x) + i * 3u;
+        let r = insides[at];
+        let info = insides[at + 1u];
+        if (abs(info.x - storey) < 0.5 && all(probe >= r.xy - 0.08) && all(probe <= r.zw + 0.08)) {
+            rect = r;
+            lamp = info.y;
+            first = u32(info.z);
+            count = u32(info.w);
+            lamp_at = insides[at + 2u].xyz;
+            found = true;
+            break;
+        }
+    }
+    // ---- the windows of this room
+    var pane_light = 0.0;
+    var sun_in = 0.0;
+    var sun_room = 0.0;     // what the sun throws in at all, and the room passes on
+    var k = h.open.x;
+    for (var f = 0u; f < 4u; f++) {
+        let many = (h.open.y >> (8u * f)) & 255u;
+        var out = vec3<f32>(0.0, 0.0, -1.0);
+        if (f == 1u) { out = vec3<f32>(0.0, 0.0, 1.0); } else if (f == 2u) { out = vec3<f32>(1.0, 0.0, 0.0); } else if (f == 3u) { out = vec3<f32>(-1.0, 0.0, 0.0); }
+        let wall = select(h.size.y, h.size.x, f > 1u);
+        // does the room reach this wall
+        let edge = select(select(-rect.y, rect.w, f == 1u), select(rect.z, -rect.x, f == 3u), f > 1u);
+        for (var j = 0u; j < many; j++) {
+            let o = openings[k + j];
+            if (edge < wall - 0.45 || (o.tag & 3u) != 0u || abs(f32((o.tag >> 2u) & 63u) - storey) > 0.5) { continue; }
+            let along = select(o.at, clamp(o.at, rect.y, rect.w), f > 1u);
+            if (abs(o.at - select(clamp(o.at, rect.x, rect.z), along, f > 1u)) > 0.3) { continue; }
+            let half = vec2<f32>(f32(o.tag >> 16u) * 0.001, o.high);
+            var mid = out * wall;
+            if (f < 2u) { mid.x = o.at; } else { mid.z = o.at; }
+            mid.y = o.y;
+            let v = mid - q;
+            let d2 = dot(v, v);
+            let l = v / sqrt(max(d2, 1.0e-4));
+            let through = max(dot(l, out), 0.0);
+            pane_light += 4.0 * half.x * half.y * (0.25 + 0.75 * through) * clamp(dot(nh, l) * 0.6 + 0.4, 0.0, 1.0) / (d2 + 0.55);
+            // the sun, when this window is between it and here
+            let towards = dot(sun, out);
+            if (sun.y > 0.02) { sun_room += 4.0 * half.x * half.y * max(towards, 0.0); }
+            if (towards > 0.03 && sun.y > 0.02) {
+                let t = (wall - dot(q, out)) / towards;
+                let hit = q + sun * t;
+                let p = vec2<f32>(select(hit.z, hit.x, f < 2u) - o.at, hit.y - o.y);
+                let soft = 0.015 + 0.01 * t;
+                let glass = clamp(min(half.x - abs(p.x), half.y - abs(p.y)) / soft + 0.5, 0.0, 1.0);
+                let bars = clamp((min(abs(p.x), abs(p.y)) - 0.022) / soft + 0.5, 0.0, 1.0);
+                sun_in = max(sun_in, glass * bars * max(dot(nh, sun), 0.0) * step(0.0, t));
+            }
+        }
+        k += many;
+    }
+    // ---- corners, and what stands on the floor
+    var ao = 1.0;
+    var under = 1.0;
+    if (found) {
+        let gap = min(q.xz - rect.xy, rect.zw - q.xz);
+        if (abs(nh.x) < 0.7) { ao *= mix(0.45, 1.0, smoothstep(0.0, 1.1, gap.x)); }
+        if (abs(nh.z) < 0.7) { ao *= mix(0.45, 1.0, smoothstep(0.0, 1.1, gap.y)); }
+        for (var i = 0u; i < count; i++) {
+            let box_ = insides[first + i * 2u];
+            let up = insides[first + i * 2u + 1u];
+            let over = q.y - up.x;
+            if (over < -0.05 || over > up.y + 0.3) { continue; }
+            let e = abs(q.xz - box_.xy) - box_.zw;
+            let sd = length(max(e, vec2<f32>(0.0))) + min(max(e.x, e.y), 0.0);
+            let big = clamp(up.y / 0.8, 0.35, 1.0);
+            // the floor under it and round it, and the wall behind it
+            if (nh.y > 0.5 && over < 0.04) { under = min(under, 1.0 - 0.68 * big * (1.0 - smoothstep(-0.12, 0.28, sd))); }
+            else if (abs(nh.y) < 0.5 && sd > 0.0) { under = min(under, 1.0 - 0.35 * big * (1.0 - smoothstep(0.0, 0.25, sd))); }
+        }
+    }
     let y = fract(max(q.y, 0.0) / h.size.w) * h.size.w;
-    // corners and the foot of the walls are darker, the floor is brighter than the ceiling
-    let up = 0.80 + 0.26 * n.y;
-    let side = 1.0 + 0.10 * dot(n, vec3<f32>(0.52, 0.0, 0.33));
-    let foot = mix(0.72, 1.0, smoothstep(0.0, 0.45, y + max(n.y, 0.0)));
-    return alb * sky * (near * up * side * foot * shade);
+    let up = 0.86 + 0.20 * n.y;
+    let side = 1.0 + 0.08 * dot(n, vec3<f32>(0.52, 0.0, 0.33));
+    let foot = mix(0.78, 1.0, smoothstep(0.0, 0.3, y + max(n.y, 0.0)));
+    // a room without a window of its own gets a little from next door
+    // the light of a low sun is warm and fills a room it shines into; at noon what comes in is the sky, cool and from above
+    let low = 1.0 - smoothstep(0.45, 0.75, g.sun.y);
+    let day = smoothstep(0.0, 0.12, g.sun.y);
+    let tone = mix(vec3<f32>(1.0), mix(vec3<f32>(1.18, 1.26, 1.40), vec3<f32>(1.22, 0.98, 0.72), low), day);
+    var light = (sky * (select(0.9, 0.55, found) + 3.6 * pane_light) * tone + sun_col() * (min(sun_room, 1.5) * 0.085 * (0.4 + low))) * ao * under
+        + sun_col() * (sun_in * 2.2);
+    if (lamp > 0.0) {
+        let v = lamp_at - q;
+        let d2 = dot(v, v);
+        let l = v / sqrt(max(d2, 1.0e-4));
+        let ndl = 0.25 + 0.75 * max(dot(nh, l), 0.0);
+        let flame = vec3<f32>(1.0, 0.56, 0.22) / g.amb_sky.a;
+        light += flame * (lamp * (2.2 * ndl / (0.6 + d2) + 0.07) * mix(1.0, ao, 0.7) * mix(1.0, under, 0.8));
+    }
+    return alb * light * (up * side * foot * shade);
 }
 fn outdoors(alb: vec3<f32>, n: vec3<f32>, wp: vec3<f32>, px: vec2<f32>, hy: f32, past: f32, shade: f32) -> vec3<f32> {
     let ndl = max(dot(n, g.sun.xyz), 0.0);
@@ -144,7 +250,10 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     let wp = world_of(in.wp);
     let px = max(length(vec2<f32>(length(dpdx(in.wp)), length(dpdy(in.wp)))) * 0.7, 1.0e-4);
     let q = in.q;
-    let n = in.n.xyz;
+    age_of(bitcast<u32>(h.more.w), in.n.z);
+    q_dx = dpdx(in.q);
+    q_dy = dpdy(in.q);
+    var n = in.n.xyz;
     let nq = in.nq.xyz;
     let key = bitcast<u32>(h.more.z);
     let grain = vnoise(vec2<f32>(q.x * 5.0 + q.y * 3.1, q.z * 5.0 + q.y * 4.3)) * 0.6 + vnoise(vec2<f32>(q.x * 23.0 - q.y * 17.0, q.z * 23.0 + q.y * 19.0)) * 0.4;
@@ -159,21 +268,19 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     let st = f32(in.tag.x >> 8u & 255u);
     let y = q.y - st * h.size.w;
     if (f < 4u) {
-        let w = wall_paint(f, q, h.size, h.paint, h.more.z, px, dist, true);
+        let w = wall_paint(f, q, h.size, h.paint, h.more.z, h.open.xy, px, dist, true, joinery_tone(h.more.z, bitcast<u32>(h.more.w)));
         alb = w.alb;
         shade = w.lit;
+        n = bumped(n, w.slope);
     } else if (stuff < 2u) {
         if (nq.y > 0.5) {
             // where it is cut open
             alb = vec3<f32>(0.085, 0.078, 0.070);
         } else {
-            var pal = array<vec3<f32>, 6>(vec3<f32>(0.58, 0.53, 0.43), vec3<f32>(0.42, 0.50, 0.47), vec3<f32>(0.55, 0.44, 0.36), vec3<f32>(0.45, 0.50, 0.39), vec3<f32>(0.60, 0.57, 0.52), vec3<f32>(0.47, 0.46, 0.52));
-            alb = pal[(key >> 3u) % 6u] * (0.90 + 0.18 * grain);
             let along = select(q.x, q.z, abs(nq.x) > 0.5);
-            // some rooms have paper on the walls, some boards up to the hip
-            let how = key >> 7u & 3u;
-            if (how == 1u) { alb *= mix(1.0, 0.86, smoothstep(0.2, 0.3, abs(fract(along * 2.6) - 0.5)) * clamp(1.5 - px * 8.0, 0.0, 1.0)); }
-            if (how == 2u && y < 0.95) { alb = vec3<f32>(0.36, 0.29, 0.21) * (0.8 + 0.3 * grain); shade *= 1.0 - 0.4 * lines(along, 0.13, 0.012, px); }
+            let w = wall_finish(finish_of(bitcast<u32>(h.more.w), key), along, y, px, grain);
+            alb = w.rgb;
+            shade *= w.a;
             if (y < 0.11 && y > 0.0) { alb = vec3<f32>(0.42, 0.38, 0.32); shade *= 1.0 - 0.4 * smoothstep(0.10, 0.11, y); }
             if (abs(q.x) > h.size.x - 0.2 || abs(q.z) > h.size.y - 0.2) { alb = select(alb, vec3<f32>(0.58, 0.56, 0.50), abs(nq.y) > 0.5); }
         }
@@ -209,20 +316,24 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         alb = vec3<f32>(0.30, 0.185, 0.105) * (0.75 + 0.5 * vnoise(vec2<f32>(q.x * 3.0 + q.z * 40.0, q.y * 9.0 + q.z * 3.0)));
         if (nq.y < 0.5) { alb *= 0.72; }
     } else if (stuff == 4u) {
-        alb = vec3<f32>(0.56, 0.53, 0.47) * (0.92 + 0.14 * grain);
+        // (tone 1: the bars of a window, painted as its frame outside)
+        var c = vec3<f32>(0.56, 0.53, 0.47);
+        if ((in.tag.x >> 24u) == 1u) { c = joinery_tone(h.more.z, bitcast<u32>(h.more.w)); }
+        alb = c * (0.92 + 0.14 * grain);
     } else if (stuff == 5u) {
         alb = vec3<f32>(0.30, 0.285, 0.26) * (0.72 + 0.5 * grain);
         shade *= 1.0 - 0.35 * lines(q.x, 0.6, 0.02, px);
     } else if (stuff == 6u) {
-        // a door: two panels, painted outside as the far house has it
-        let outer = (in.tag.x >> 24u) == 1u;
+        // a door, made and painted outside as the far house has it
+        let outer = ((in.tag.x >> 24u) & 1u) == 1u;
         var c = door_tone(fract(h.more.z));
         if (!outer) { c = select(vec3<f32>(0.30, 0.185, 0.105), vec3<f32>(0.54, 0.52, 0.47), (key & 4u) == 0u); }
         alb = c * (0.88 + 0.2 * grain);
-        let u = vec2<f32>(in.p.x - 0.44, in.p.y);
-        let r1 = pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.29, 0.38), 0.012) - pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.265, 0.355), 0.012);
-        let r2 = pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.29, 0.36), 0.012) - pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.265, 0.335), 0.012);
-        shade *= 1.0 - 0.55 * max(r1, r2);
+        let make = door_make(in.tag.x >> 25u, vec2<f32>(in.p.x - 0.44, in.p.y), vec2<f32>(0.44, 1.03), 0.012);
+        shade *= 1.0 - 0.55 * make.x;
+        alb = mix(alb, vec3<f32>(0.07, 0.09, 0.11), make.y);
+    } else if (stuff == 9u) {
+        alb = cloth_tone(in.tag.x >> 24u, q) * (0.85 + 0.3 * grain);
     } else if (stuff == 8u) {
         alb = vec3<f32>(0.34, 0.31, 0.24);                     // a handle
     } else {
@@ -231,7 +342,7 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     var col: vec3<f32>;
     let lean = q + nq * 0.10;
     if (f > 3u && inside_of(h, lean)) {
-        col = indoors(alb, n, q, h, shade);
+        col = indoors(alb, n, q, h, in.tag.y, shade);
     } else {
         if (stuff != 0u) { alb *= mix(1.0, 0.65, pv(P_WETNESS)); }
         let under = mix(0.55, 1.0, smoothstep(-0.4, 1.4, q.y + h.paint.a)) * mix(0.62, 1.0, smoothstep(0.0, 0.9, h.size.z - q.y));
@@ -324,7 +435,7 @@ fn fs_thing(in: TV) -> @location(0) vec4<f32> {
     if (in.tag.y < 65535u) {
         let h = houses[in.tag.y];
         let q = to_house(h, in.wp);
-        col = indoors(base, n, q, h, 1.0) + indoors(fr, n, q, h, 1.0) * (0.25 + gloss);
+        col = indoors(base, n, q, h, in.tag.y, 1.0) + indoors(fr, n, q, h, in.tag.y, 1.0) * (0.25 + gloss);
         // a window somewhere mirrors in what is polished
         let r = reflect(d, n);
         col += g.amb_sky.rgb * fr * (gloss * 0.9 * smoothstep(0.55, 0.95, abs(r.x * 0.8 + r.z * 0.6)));

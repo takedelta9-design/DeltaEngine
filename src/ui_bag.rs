@@ -782,6 +782,7 @@ mod tests {
     }
     #[test]
     fn bag_screen() {
+        needs!(Assets);
         let mut t = Try::new();
         let s = &mut t.sc;
         s.stage.items.clear();
@@ -818,7 +819,7 @@ mod tests {
         let v = view(s);
         println!("{v:#?}");
         assert!(v.hands[1].as_ref().is_some_and(|r| r.name == "Duffle") && v.hands[0].as_ref().is_some_and(|r| r.name == "Hand axe"));
-        assert!(v.back.is_some() && v.zones.iter().map(|z| (z.name.as_str(), z.rows.len())).eq([("Backpack", 4), ("Duffle", 2), ("Crate", 0), ("Ground", 3)]));
+        assert!(v.back.is_some() && v.zones.iter().map(|z| (z.name.as_str(), z.rows.len())).eq([("Backpack", 4), ("Duffle", 2), ("Ground", 3)]));
         let may = |t: Thing, to: To| hands::may(s, t, to);
         for i in [tin, axe, gen, bag, pack] {
             println!("{}: {:?}", s.stage.items[i].kind.name, v.choices(Thing::Item(i), &may));
@@ -829,6 +830,7 @@ mod tests {
     }
     #[test]
     fn bag_pictures() {
+        needs!(Card);
         let gpu = crate::init_gpu();
         let row = |i: usize, name: &str, kg: f32, l: f32, note: &'static str, look: Look| Row { what: Thing::Item(i), name: name.into(), kg, litres: l, note, look, wear: matches!(look, Look::Pack | Look::Sling), bag: matches!(look, Look::Pack | Look::Sling | Look::Duffle), far: 0.0 };
         let v = View {

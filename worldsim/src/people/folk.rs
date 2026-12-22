@@ -36,6 +36,12 @@ fn mixed(a: u32, b: u32, k: u32) -> f32 {
 }
 const LIST: usize = 6;
 
+// how many in the place have it
+fn going_round(ill: &str, n: usize, town: &str) -> String {
+    let the = if ill.starts_with("the ") { "" } else { "the " };
+    format!("I am well. But {the}{ill} is going around, {} in {town} {} it.", thousands(n), if n == 1 { "has" } else { "have" })
+}
+
 impl Book {
     pub fn is_woman(&self, p: u32) -> bool {
         self.woman(p)
@@ -131,13 +137,17 @@ impl Book {
             _ => format!("{day}."),
         }
     }
+    // somebody who can't stand whoever asks tells them nothing about themselves. The way somewhere they still tell
+    pub fn refuses(&self, ask: Ask, like: f32) -> bool {
+        like < -0.45 && !matches!(ask, Ask::Where(_))
+    }
     // the answer of somebody who stands there. from: that place
     pub fn answer(&self, p: u32, ask: Ask, from: (f32, f32), like: f32) -> String {
         let m = self.mind(p);
         let day = TODAY - 1;
         let home = self.house(self.home(p));
         let town = &self.places[home.place as usize];
-        if like < -0.45 && !matches!(ask, Ask::Where(_)) {
+        if self.refuses(ask, like) {
             return ["That is none of your business.", "Ask somebody else.", "We have nothing to talk about."][hash(p) as usize % 3].into();
         }
         match ask {
@@ -253,7 +263,7 @@ impl Book {
                     }
                 }
                 let Some((x, n)) = l.iter().copied().max_by_key(|x| x.1) else { return "I am well, thank you. Nobody is ill here that I know of.".into() };
-                let mut o = format!("I am well. But {} going around, {} in {} have it.", if self.ill_name(x).starts_with("the ") { format!("{} is", self.ill_name(x)) } else { format!("the {} is", self.ill_name(x)) }, thousands(n), town.name);
+                let mut o = going_round(&self.ill_name(x), n, &town.name);
                 if let Some(q) = near {
                     o += &format!(" {} too.", upper(&self.as_said(p, q)));
                 }
@@ -279,6 +289,11 @@ impl Book {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_has_it_many_have_it() {
+        assert_eq!(going_round("flux", 1, "Ash"), "I am well. But the flux is going around, 1 in Ash has it.");
+        assert_eq!(going_round("the flux", 3, "Ash"), "I am well. But the flux is going around, 3 in Ash have it.");
+    }
     // WORLD=worlds/108079: how many friends and feuds people have, and what some of them say
     #[test]
     fn people_talk() {

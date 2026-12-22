@@ -22,12 +22,13 @@ pub struct Settings {
     pub above: bool, // seen from above, else over the shoulder
     pub world: String, // the one that is played, see world_dir
     pub save: String,  // and the game in it (saves.rs); empty: a new one
+    pub fov: Option<f32>, // field of view, if it was chosen in the pause menu; else params.txt says
 }
 pub const SIZES: [(u32, u32); 5] = [(0, 0), (1280, 720), (1600, 900), (1920, 1080), (2560, 1440)]; // 0: as large as the window
 const SHARES: [(f32, &str); 5] = [(0.5, "Performance, 50 %"), (0.59, "Balanced, 59 %"), (0.67, "Quality, 67 %"), (0.77, "High, 77 %"), (1.0, "Full, 100 %")];
 impl Default for Settings {
     fn default() -> Self {
-        Settings { size: 0, share: 0.59, fsr: true, rays: true, half: false, full: false, splash: true, sound: 7, above: true, world: SHIPPED.into(), save: String::new() }
+        Settings { size: 0, share: 0.59, fsr: true, rays: true, half: false, full: false, splash: true, sound: 7, above: true, world: SHIPPED.into(), save: String::new(), fov: None }
     }
 }
 impl Settings {
@@ -49,6 +50,7 @@ impl Settings {
                 "above" => s.above = v == "on",
                 "world" if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => s.world = v.into(),
                 "save" if v.bytes().all(|b| b.is_ascii_digit()) => s.save = v.into(),
+                "fov" => s.fov = v.parse().ok().filter(|f: &f32| f.is_finite()),
                 _ => {}
             }
         }
@@ -57,7 +59,8 @@ impl Settings {
     fn text(&self) -> String {
         let on = |b: bool| if b { "on" } else { "off" };
         let z = SIZES[self.size];
-        format!("# written by DELTAENGINE {VERSION}\nsize = {}x{}\nshare = {:.2}\nfsr = {}\nrays = {}\ntextures = {}\nfull = {}\nsplash = {}\nsound = {}\nabove = {}\nworld = {}\nsave = {}\n", z.0, z.1, self.share, on(self.fsr), on(self.rays), if self.half { "half" } else { "full" }, on(self.full), on(self.splash), self.sound, on(self.above), self.world, self.save)
+        let fov = self.fov.map_or(String::new(), |f| format!("fov = {f:.0}\n"));
+        format!("# written by DELTAENGINE {VERSION}\nsize = {}x{}\nshare = {:.2}\nfsr = {}\nrays = {}\ntextures = {}\nfull = {}\nsplash = {}\nsound = {}\nabove = {}\nworld = {}\nsave = {}\n{fov}", z.0, z.1, self.share, on(self.fsr), on(self.rays), if self.half { "half" } else { "full" }, on(self.full), on(self.splash), self.sound, on(self.above), self.world, self.save)
     }
     // written beside the old file first, so that a crash in between costs neither
     pub fn write(&self) -> std::io::Result<()> {
@@ -125,6 +128,7 @@ pub struct Keys {
     pub any: bool,
     pub digit: Option<u8>,
     pub erase: bool,
+    pub wheel: i32, // notches of the mouse wheel, down counts up
 }
 #[derive(Clone, Copy)]
 pub struct Loading<'a> {
@@ -163,8 +167,10 @@ pub struct Front {
     seed: String,
     worlds: Vec<String>,
     saves: Vec<Save>, // the newest first
+    top: usize,       // of them, the first one shown on the page for them
     pub load: Option<Save>, // the game that goes on; none: a new one
     note: String,
+    typed: bool, // the seed was typed: more digits go behind it. A suggested one gives way to the first digit
     #[cfg(test)]
     pub keep: bool, // nothing is written
 }
@@ -187,6 +193,33 @@ pub const ABOUT: [&str; 8] = [
 const SHOWN: usize = 8; // games on the page for them
 const LONG: f32 = 2.6; // seconds a splash stays
 
+// The list of games shows SHOWN of its n at a time, with "Back" below them. From which one it starts and where the mark is, after up, down
+// or the wheel. The mark keeps to its line while the wheel turns the list past it
+fn scrolled(mut top: usize, mut at: usize, k: Keys, n: usize) -> (usize, usize) {
+    let (shown, most) = (n.min(SHOWN), n.saturating_sub(SHOWN));
+    top = (top as i32 + k.wheel).clamp(0, most as i32) as usize;
+    if k.down {
+        if at + 1 == shown && top < most {
+            top += 1;
+        } else {
+            at = (at + 1) % (shown + 1);
+            if at == 0 {
+                top = 0;
+            }
+        }
+    }
+    if k.up {
+        if at == 0 && top > 0 {
+            top -= 1;
+        } else {
+            at = (at + shown) % (shown + 1);
+            if at == shown {
+                top = most;
+            }
+        }
+    }
+    (top, at)
+}
 fn faded(c: [f32; 4], k: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * k.clamp(0.0, 1.0)]
 }
@@ -217,7 +250,11 @@ impl Front {
         }
         let saves = saves::all();
         let load = saves.iter().find(|s| s.id == set.save && there(&s.world)).cloned();
-        Front { page, seed: dice(), worlds, saves, load, age: 0.0, at: 0, broke: broke && page != Page::Gone, failed: false, mouse: (-1.0, -1.0), saved: set.clone(), set, note: String::new(), #[cfg(test)] keep: false }
+        Front { page, seed: dice(), worlds, saves, load, age: 0.0, at: 0, broke: broke && page != Page::Gone, failed: false, top: 0, mouse: (-1.0, -1.0), saved: set.clone(), set, note: String::new(), typed: false, #[cfg(test)] keep: false }
+    }
+    // what went wrong last, to be said below the lines; the pause menu shows it too
+    pub fn note(&self) -> &str {
+        &self.note
     }
     pub fn making(&self) -> bool {
         self.page == Page::Making
@@ -240,8 +277,18 @@ impl Front {
     // on with this game, or a new one. Written down first: if it breaks off, the next start knows what was wanted
     fn play(&mut self, game: Option<Save>) -> Go {
         self.set.save = game.as_ref().map_or(String::new(), |s| s.id.clone());
-        let _ = self.set.write();
+        #[cfg(test)]
+        let write = !self.keep;
+        #[cfg(not(test))]
+        let write = true;
+        if write {
+            let _ = self.set.write();
+        }
         self.load = game;
+        // this program cannot load a world any more: another one does, and finds the game in settings.txt
+        if self.failed {
+            return Go::Restart { safe: false, rays: self.set.rays, play: true };
+        }
         self.turn(Page::Gone);
         Go::Play
     }
@@ -254,7 +301,7 @@ impl Front {
         self.page == Page::Gone
     }
     fn turn(&mut self, to: Page) {
-        (self.page, self.age, self.at) = (to, 0.0, 0);
+        (self.page, self.age, self.at, self.top) = (to, 0.0, 0, 0);
         self.note.clear();
     }
     // the nearest of SHARES
@@ -271,6 +318,7 @@ impl Front {
             0 => format!("{} x {}", z.0, z.1),
             1 => SHARES[self.share()].1.into(),
             2 => if !self.set.fsr { "Built in" } else if super::fsr::there() { "FSR 4" } else { "FSR 4 (files missing)" }.into(),
+            3 if self.set.rays && !super::rays::CAN.load(std::sync::atomic::Ordering::Relaxed) => "On (not on this card)".into(),
             3 => yes(self.set.rays),
             4 => if self.set.half { "Half" } else { "Full" }.into(),
             5 => yes(self.set.full),
@@ -307,16 +355,29 @@ impl Front {
         };
         (self.set.full != was.full).then_some(self.set.full)
     }
+    // the field of view holds from now on; the picture has it at once
+    pub fn keep_fov(&mut self, fov: f32) {
+        self.set.fov = Some(fov);
+        #[cfg(test)]
+        if self.keep {
+            return;
+        }
+        if let Err(e) = self.set.write() {
+            eprintln!("settings.txt could not be written: {e}");
+        }
+    }
     // what is set only shows after another start
     pub fn other_picture(&self) -> bool {
         (self.set.size, self.set.share, self.set.fsr, self.set.rays, self.set.half) != (self.saved.size, self.saved.share, self.saved.fsr, self.saved.rays, self.saved.half)
     }
     fn lines(&self) -> Vec<String> {
         let l: Vec<&str> = match self.page {
-            Page::Start if self.broke => vec!["Start as usual", "Start safely", "Settings", "Quit"],
+            // (it may be that very game that does not load: another one has to be in reach)
+            Page::Start if self.broke && self.saves.is_empty() => vec!["Start as usual", "Start safely", "Settings", "Quit"],
+            Page::Start if self.broke => vec!["Start as usual", "Start safely", "Load game", "Settings", "Quit"],
             Page::Start if self.saves.is_empty() => vec!["New game", "New world", "Settings", "Quit"],
             Page::Start => vec!["Continue", "New game", "Load game", "New world", "Settings", "Quit"],
-            Page::Load => return self.saves.iter().take(SHOWN).map(|s| format!("World {}", s.world)).chain(["Back".to_string()]).collect(),
+            Page::Load => return self.saves.iter().skip(self.top).take(SHOWN).map(|s| format!("World {}", s.world)).chain(["Back".to_string()]).collect(),
             Page::New => vec!["Seed", "Roll the dice", if there(&self.seed) { "Open this world" } else { "Make this world" }, "Back"],
             Page::Settings => OPTIONS.into_iter().chain(["Back"]).collect(),
             _ => vec![],
@@ -369,13 +430,18 @@ impl Front {
         if let (true, Some(i)) = (moved || clicked, over) {
             self.at = i;
         }
-        if k.down {
-            self.at = (self.at + 1) % lines.len();
-        }
-        if k.up {
-            self.at = (self.at + lines.len() - 1) % lines.len();
+        if self.page == Page::Load {
+            (self.top, self.at) = scrolled(self.top, self.at, k, self.saves.len());
+        } else {
+            if k.down {
+                self.at = (self.at + 1) % lines.len();
+            }
+            if k.up {
+                self.at = (self.at + lines.len() - 1) % lines.len();
+            }
         }
         self.at = self.at.min(lines.len() - 1);
+        let lines = self.lines(); // the list may have moved
         let hit = k.ok || clicked && over == Some(self.at);
         let step = k.right as i32 - k.left as i32 + hit as i32;
         for (i, name) in lines.iter().enumerate() {
@@ -392,7 +458,7 @@ impl Front {
             }
             let side = match (self.page, name.as_str()) {
                 (Page::Start, "Continue") => self.saves.first().map_or(String::new(), |s| format!("World {}, {}", s.world, s.long())),
-                (Page::Load, _) if i < self.saves.len().min(SHOWN) => format!("{}, {}", self.saves[i].long(), self.saves[i].ago()),
+                (Page::Load, _) if i < self.saves.len().min(SHOWN) => format!("{}, {}", self.saves[self.top + i].long(), self.saves[self.top + i].ago()),
                 (Page::Start, "New game") if self.worlds.len() > 1 => format!("<  World {}  >", self.set.world),
                 (Page::Start, "New game") => format!("World {}", self.set.world),
                 (Page::New, "Seed") => format!("{}{}", self.seed, if on && self.age.fract() < 0.5 { "_" } else { " " }),
@@ -420,13 +486,18 @@ impl Front {
                 self.turn(Page::Start);
             }
         } else if self.page == Page::New {
-            if let Some(d) = k.digit.filter(|_| self.seed.len() < 9) {
-                self.seed.push((b'0' + d) as char);
-                self.at = 0;
+            if let Some(d) = k.digit {
+                if !self.typed {
+                    self.seed.clear();
+                }
+                if self.seed.len() < 9 {
+                    self.seed.push((b'0' + d) as char);
+                }
+                (self.typed, self.at) = (true, 0);
             }
             if k.erase {
                 self.seed.pop();
-                self.at = 0;
+                (self.typed, self.at) = (true, 0);
             }
             while self.seed.len() > 1 && self.seed.starts_with('0') {
                 self.seed.remove(0);
@@ -443,9 +514,11 @@ impl Front {
                 self.note.clear();
             }
             let n: u32 = self.seed.parse().unwrap_or(0);
+            // (back wins over a line chosen in the same picture, as on the other pages: else a world is made behind the start screen)
             match self.at {
-                0 if k.right != k.left => self.seed = (n as i64 + k.right as i64 - k.left as i64).clamp(0, 999_999_999).to_string(),
-                1 if hit => self.seed = dice(),
+                _ if k.back => self.turn(Page::Start),
+                0 if k.right != k.left => (self.seed, self.typed) = ((n as i64 + k.right as i64 - k.left as i64).clamp(0, 999_999_999).to_string(), false),
+                1 if hit => (self.seed, self.typed) = (dice(), false),
                 2 if hit && there(&self.seed) => {
                     self.set.world = n.to_string();
                     go = self.play(None);
@@ -457,19 +530,20 @@ impl Front {
                 3 if hit => self.turn(Page::Start),
                 _ => {}
             }
-            if k.back {
-                self.turn(Page::Start);
-            }
         } else if self.page == Page::Start && lines[self.at] == "New game" && k.left != k.right && self.worlds.len() > 1 {
             let i = self.worlds.iter().position(|w| *w == self.set.world).unwrap_or(0) as i32 + k.right as i32 - k.left as i32;
             self.set.world = self.worlds[i.rem_euclid(self.worlds.len() as i32) as usize].clone();
             let _ = self.set.write();
         } else if self.page == Page::Load {
-            let game = self.saves.get(self.at).filter(|_| self.at < SHOWN).cloned();
+            let game = self.saves.get(self.top + self.at).filter(|_| self.at < SHOWN).cloned();
             let lost = game.as_ref().is_some_and(|s| !there(&s.world));
             if let Some(s) = &game {
                 let note = if lost { "The world of this game is gone: the folder with its number is missing in worlds.".to_string() } else { format!("Day {:.0} of the year, saved by version {}.", s.day, s.version) };
                 ui.text(x + 4.0, y + 14.0 * size, 13.5 * size, false, &note, faded(GREY, show));
+            }
+            if self.saves.len() > SHOWN {
+                let many = format!("Games {} to {} of {}, the newest first. Up, down or the wheel for the others.", self.top + 1, self.top + SHOWN, self.saves.len());
+                ui.text(x + 4.0, y + 34.0 * size, 13.5 * size, false, &many, faded(GREY, show));
             }
             if k.back || hit && game.is_none() {
                 self.turn(Page::Start);
@@ -520,11 +594,65 @@ fn dice() -> String {
 mod tests {
     use super::*;
     #[test]
+    fn front_load_list() {
+        let (no, down, up) = (Keys::default(), Keys { down: true, ..Default::default() }, Keys { up: true, ..Default::default() });
+        // eleven games: down the list, it moves along, then "Back", then from the top again
+        let mut at = (0, 0);
+        let mut seen = vec![0];
+        for _ in 0..10 {
+            at = scrolled(at.0, at.1, down, 11);
+            seen.push(at.0 + at.1);
+        }
+        assert_eq!(seen, (0..11).collect::<Vec<_>>());
+        at = scrolled(at.0, at.1, down, 11);
+        assert_eq!(at, (3, SHOWN));
+        assert_eq!(scrolled(at.0, at.1, down, 11), (0, 0));
+        // and up again: from the first to "Back", with the end of the list above it
+        assert_eq!(scrolled(0, 0, up, 11), (3, SHOWN));
+        assert_eq!(scrolled(3, 0, up, 11), (2, 0));
+        // the wheel stops at both ends
+        assert_eq!(scrolled(0, 2, Keys { wheel: 9, ..no }, 11), (3, 2));
+        assert_eq!(scrolled(3, 2, Keys { wheel: -9, ..no }, 11), (0, 2));
+        // a short list is as it was
+        assert_eq!(scrolled(0, 2, down, 3), (0, 3));
+        assert_eq!(scrolled(0, 3, down, 3), (0, 0));
+        assert_eq!(scrolled(0, 0, Keys { wheel: 1, ..no }, 0), (0, 0));
+    }
+    #[test]
     fn front_settings() {
         for size in 0..SIZES.len() {
-            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, half: size % 3 == 1, full: size > 1, splash: size == 3, sound: size as u32 * 2, above: size == 2, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() } };
+            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, half: size % 3 == 1, full: size > 1, splash: size == 3, sound: size as u32 * 2, above: size == 2, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() }, fov: (size > 1).then_some(50.0 + size as f32 * 5.0) };
             assert_eq!(Settings::of(&s.text()), s);
         }
         assert_eq!(Settings::of("size = nonsense\nshare = 9\nwhat"), Settings { share: 1.0, ..Default::default() });
+    }
+    #[test]
+    fn front_broken_start() {
+        let mut f = Front::new(Settings { splash: false, ..Default::default() });
+        (f.keep, f.page, f.broke, f.saves) = (true, Page::Start, true, vec![]);
+        assert!(!f.lines().contains(&"Load game".to_string()));
+        f.saves = vec![Save { id: "3".into(), world: "42".into(), ..Default::default() }];
+        assert!(f.lines().contains(&"Load game".to_string()));
+        // after a failed load the chosen game needs another program
+        f.fail();
+        let game = f.saves.first().cloned();
+        assert_eq!(f.play(game), Go::Restart { safe: false, rays: true, play: true });
+        assert_eq!(f.set.save, "3");
+    }
+    // Esc and Enter (or B and A) in the same picture: back, and nothing is begun
+    #[test]
+    fn front_back_wins() {
+        super::super::dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed); // nothing is drawn
+        let gpu = super::super::init_gpu();
+        let size = wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 };
+        let behind = gpu.device.create_texture(&wgpu::TextureDescriptor { label: None, size, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+        let mut ug = super::super::ui_gpu::UiRenderer::new(&gpu, wgpu::TextureFormat::Rgba8Unorm, &behind.create_view(&Default::default()), (64, 64));
+        let (mut st, pads) = (super::super::ui_kit::UiState::new(), super::super::gamepad::Gamepads::new());
+        let mut f = Front::new(Settings { splash: false, ..Default::default() });
+        (f.keep, f.page, f.at, f.seed) = (true, Page::New, 2, "999999999".into()); // no world has this number
+        let mut ui = UiCtx::begin(&mut st, &mut ug, &pads, Default::default(), 1600.0, 900.0);
+        let go = f.draw(&mut ui, Keys { ok: true, back: true, ..Default::default() }, Loading { failed: false, gpu: "" });
+        let _ = ui.finish();
+        assert_eq!((go, f.page), (Go::Stay, Page::Start));
     }
 }

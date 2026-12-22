@@ -1,12 +1,12 @@
 """Parse animal tables from docs/LIVING_WORLD.md and generate src/beasts/kinds.rs.
 
-Run from work_beasts/ (or anywhere):
-    python gen_kinds.py
+Run from anywhere:
+    python worldsim/gen_kinds.py
 """
 from pathlib import Path
 import re
 
-LIVING_WORLD_MD = Path(r"D:\Dev\Test\treeworld\docs\LIVING_WORLD.md")
+LIVING_WORLD_MD = Path(__file__).resolve().parent.parent / "docs" / "LIVING_WORLD.md"
 OUT_RS = Path(__file__).resolve().parent / "src" / "beasts" / "kinds.rs"
 
 BIOMES = [

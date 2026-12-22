@@ -171,7 +171,8 @@ pub struct Atlas {
     pointer: (f32, f32),
     by_pad: bool,
     drag: Drag,
-    was: (f32, f32),
+    was: (f32, f32),   // where the hand was: the mouse, or the controller's pointer
+    mouse: (f32, f32), // where the mouse itself was
     hover: Option<To>,
     draws: (u32, u32), // how many of the moving shapes lie under the rest, and how many over it
     map: Rect,
@@ -301,7 +302,7 @@ impl Atlas {
     pub fn new() -> Atlas {
         Atlas {
             open: false, show: 0.0, state: State::Closed, mid: (0.0, 0.0), mpp: 60.0, fly: None, day: TODAY as f32, play: false, speed: 1, mode: 0, watch: None, to: To::World, back: vec![], sheet: None, scroll: 0.0,
-            typing: false, text: String::new(), found: Default::default(), pointer: (0.0, 0.0), by_pad: false, drag: Drag::No, was: (0.0, 0.0), hover: None, draws: (0, 0), map: Rect::new(0.0, 0.0, 1.0, 1.0), time: 0.0, me: None, began: false, returns: false, visit: None,
+            typing: false, text: String::new(), found: Default::default(), pointer: (0.0, 0.0), by_pad: false, drag: Drag::No, was: (0.0, 0.0), mouse: (0.0, 0.0), hover: None, draws: (0, 0), map: Rect::new(0.0, 0.0, 1.0, 1.0), time: 0.0, me: None, began: false, returns: false, visit: None,
         }
     }
     // still to be seen, while it fades
@@ -337,6 +338,9 @@ impl Atlas {
     // to another page
     pub fn go(&mut self, to: To) {
         if to == self.to && self.sheet.is_some() {
+            // (it lies open already, under the search: that is over)
+            self.typing = false;
+            self.text.clear();
             return;
         }
         self.back.push((self.to, self.scroll));
@@ -416,7 +420,8 @@ impl Atlas {
             match k {
                 KeyCode::Escape => self.typing = false,
                 KeyCode::Backspace => { self.text.pop(); }
-                KeyCode::Enter | KeyCode::NumpadEnter => if let Some(f) = self.found.1.first() { self.go(f.2) } else { self.typing = false },
+                // only what is on the screen: results of an earlier search stay in `found`
+                KeyCode::Enter | KeyCode::NumpadEnter => if let Some(f) = self.found.1.first().filter(|_| self.found.0 == self.text && self.text.trim().len() > 1) { self.go(f.2) } else { self.typing = false },
                 _ => if let Some(t) = text { self.text.extend(t.chars().filter(|c| !c.is_control()).take(30usize.saturating_sub(self.text.chars().count()))) },
             }
             return false;
@@ -507,9 +512,10 @@ impl Atlas {
         // ---- The hand
         if pad.active_this_frame {
             self.by_pad = true;
-        } else if ui.input.mouse_pressed || ui.input.wheel_y != 0.0 || ui.input.mouse != self.was && self.drag == Drag::No && !self.by_pad {
+        } else if ui.input.mouse_pressed || ui.input.wheel_y != 0.0 || ui.input.mouse != self.mouse {
             self.by_pad = false;
         }
+        self.mouse = ui.input.mouse;
         let mut close = false;
         let hand = if self.by_pad {
             let v = 900.0 * k * dt;
@@ -589,7 +595,8 @@ impl Atlas {
         let mut goes: Option<To> = None;
         self.hover = if on_map && !matches!(self.drag, Drag::Map(d) if d > 5.0) { self.pick(&world, hand.at) } else { None };
         if hand.pressed {
-            self.typing = false;
+            // (a press on the panel may be on a result of the search, and those are there only while typing: page() reads it)
+            self.typing &= panel.contains(hand.at.0, hand.at.1);
             self.drag = if over_bar { Drag::Time } else if on_map { Drag::Map(0.0) } else { Drag::No };
         }
         match self.drag {
@@ -1106,7 +1113,9 @@ impl Atlas {
             if (d as f32) < a || d as f32 > z {
                 self.watch = None;
             }
-            (self.day, self.play) = ((d as f32 + if self.watch.is_some() { 0.0 } else { 364.0 }).clamp(0.0, TODAY as f32), false);
+            // over all the years: to the end of the year in which it was, so that it has happened and the year shown is the one clicked
+            let d = if self.watch.is_some() { d } else { d.div_euclid(365) * 365 + 364 };
+            (self.day, self.play) = ((d as f32).clamp(0.0, TODAY as f32), false);
         }
         self.returns |= back;
         goes

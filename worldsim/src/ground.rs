@@ -297,7 +297,7 @@ impl Shape<'_> {
             water = beach(water);
             above = mix(h, above, (fresh * 4.0).min(1.0));
         }
-        (h + self.bumps(x, z, above, fresh), if water > 1.0 { water + self.rise } else { water })
+        (h + self.bumps(x, z, above, fresh), if water > 1.0 { water + self.rise * sstep(1.0, 3.0, water) } else { water })
     }
     // the land's small shapes: as bumps in common.wgsl
     pub fn bumps(&self, x: f64, z: f64, above: f32, by: f32) -> f32 {
@@ -325,4 +325,33 @@ pub struct River {
 // the beach: as beach in common.wgsl
 pub fn beach(h: f32) -> f32 {
     h * mix(0.19, 1.0, sstep(0.0, 12.0, h.abs()))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // a river coming down to the sea after long rain: the higher water must run out without a step (as flood in common.wgsl)
+    #[test]
+    fn high_water_has_no_step() {
+        let mut h = vec![[0u16; 2]; 4096 * 4096];
+        let r = vec![0u32; 4096 * 4096];
+        let code = |y: f32| ((y - LW_LOW) / LW_STEP).round() as u16;
+        let mut last: Option<(f32, f32)> = None;
+        for k in 0..=140 {
+            // a lake over low ground, a little higher every time, until it is well over the 3 m from which it rises in full (the beach lowers it)
+            let level = 0.6 + k as f32 * 0.05;
+            for z in 0..4 {
+                for x in 0..4 {
+                    h[at(x, z)] = [code(level - 3.0), code(level)];
+                }
+            }
+            let water = |rise: f32| Shape { h: &h, r: &r, k: USUAL, rise }.land(96.0, 96.0).1;
+            let (usual, high) = (water(0.0), water(0.42));
+            assert!(usual > 0.0 && high >= usual && high - usual <= 0.421, "{usual} {high}");
+            if let Some((u, v)) = last {
+                assert!(high - v <= (usual - u) * 1.4 + 1e-3, "a step at {usual}: {v} to {high}");
+            }
+            last = Some((usual, high));
+        }
+        assert!((last.unwrap().1 - last.unwrap().0 - 0.42).abs() < 1e-3);
+    }
 }

@@ -307,8 +307,49 @@ enum Do {
 }
 const OFF: f32 = 0.45; // so much of the way up again they stay where they are; from then on they may walk off
 const PUSH: f32 = 0.80; // seconds until they walk into the door they push
+// What they have just done that can be heard. It is noted where it happens; sound.rs reads it once a picture
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Deed {
+    Jump,            // the feet push off
+    Climb,           // hands on an edge
+    Rustle,          // the body gets down or up, a thing goes from hand to hand or out of a hand
+    Take(f32),       // a hand closes on it: kg
+    Set(f32),        // it is put down: kg
+    Stow(f32, bool), // into a bag or onto the back; true: into furniture
+    Fetch(f32, bool),
+    Cupboard,        // furniture is opened
+    Bag,             // a bag is opened to look through it
+    Shove,
+    Hold,            // hands on something heavy or firm
+}
+// The last few, and how many there have been in all: a reader keeps its own count
+#[derive(Clone, Copy)]
+pub struct Deeds {
+    n: u32,
+    last: [Deed; 8],
+}
+impl Default for Deeds {
+    fn default() -> Deeds {
+        Deeds { n: 0, last: [Deed::Rustle; 8] }
+    }
+}
+impl Deeds {
+    pub fn push(&mut self, d: Deed) {
+        self.last[self.n as usize % 8] = d;
+        self.n = self.n.wrapping_add(1);
+    }
+    // what is new since the count was `seen`, the oldest first
+    pub fn since(&self, seen: &mut u32) -> impl Iterator<Item = Deed> + '_ {
+        // (a count from another life: nothing is new)
+        let new = if *seen > self.n { 0 } else { (self.n - *seen).min(8) };
+        *seen = self.n;
+        (self.n - new..self.n).map(|i| self.last[i as usize % 8])
+    }
+}
+
 #[derive(Default)]
 pub struct Act {
+    pub deeds: Deeds,
     pub guard: bool, // the player wants the hands up (the fighting stance)
     pub ahead: Option<(Hurdle, &'static str)>, // what lies on their way, and what they do about it
     jumps: bool, // they are about to jump over or onto what is in front of them
@@ -382,6 +423,7 @@ impl Act {
         [f & 1 == 1, f >> 1 & 1 == 1]
     }
     fn begin(&mut self, j: Jump, s: &mut Scene) {
+        self.deeds.push(Deed::Jump);
         self.log.push(format!("{:?} jump{} from {:.1} m/s, up with {:.2} m/s", j.kind, if j.small { " (hop)" } else { "" }, j.came.length(), j.up));
         if let Some(m) = &mut s.mover {
             m.set_airborne(true);
@@ -693,16 +735,15 @@ pub fn climb_it(s: &mut Scene) -> String {
     }
     let mut a = std::mem::take(&mut s.act);
     a.ungrab(&mut s.stage, "");
-    if hands::load(s).gait == 0 {
-        a.said = "too much to carry for a jump".into();
-        s.act = a;
-        return "too much to carry for a jump".into();
-    }
     let did = if !free_to_act(&a, s) {
         not_now(&a, s)
     } else if a.low {
         a.low = false;
         "stands up".into()
+    } else if hands::load(s).gait == 0 {
+        // (the load keeps them from jumping, not from getting up)
+        a.said = "too much to carry for a jump".into();
+        a.said.clone()
     } else {
         a.said.clear();
         if let Some(did) = spring(&mut a, s) {
@@ -730,16 +771,15 @@ pub fn hop_it(s: &mut Scene) -> String {
     }
     let mut a = std::mem::take(&mut s.act);
     a.ungrab(&mut s.stage, "");
-    if hands::load(s).gait == 0 {
-        a.said = "too much to carry for a jump".into();
-        s.act = a;
-        return "too much to carry for a jump".into();
-    }
     let did = if !free_to_act(&a, s) {
         not_now(&a, s)
     } else if a.low {
         a.low = false;
         "stands up".into()
+    } else if hands::load(s).gait == 0 {
+        // (the load keeps them from jumping, not from getting up)
+        a.said = "too much to carry for a jump".into();
+        a.said.clone()
     } else {
         jump(&mut a, s, true);
         a.name().into()
@@ -769,6 +809,7 @@ pub fn crouch_it(s: &mut Scene) -> String {
     if free_to_act(&a, s) {
         a.low = !a.low;
         did = if a.low { "crouches" } else { "stands up" }.into();
+        a.deeds.push(Deed::Rustle);
     }
     s.act = a;
     did
@@ -821,6 +862,7 @@ impl Act {
                 Do::Near(dir(c.way), 1.2)
             } else {
                 self.log.push(format!("runs up {:.2} m, from {:.2} m at {:.1} m/s", c.top - self.high, gap, v));
+                self.deeds.push(Deed::Climb);
                 Do::Move(Box::new(Move::up(m.place(), c.way, v, self.high, c.edge)))
             };
             return;
@@ -838,6 +880,7 @@ impl Act {
                 let flat = |mv: &Move| [0.3, 0.6, 1.0].iter().all(|u| (s.stage.top(v2(c.edge) + dir(c.way) * mv.room(k) * *u, c.top + 0.05) - c.top).abs() < 0.01);
                 if let Some(mv) = Move::ledge(l, b, k, m.place(), c.way, v, self.high, c.edge).filter(flat) {
                     self.log.push(format!("{} onto {:.2} m as recorded, from {:.2} m at {:.1} m/s", l.name, c.top - self.high, gap, v));
+                    self.deeds.push(Deed::Climb);
                     self.doing = Do::Move(Box::new(mv));
                     return;
                 }
@@ -847,6 +890,7 @@ impl Act {
             self.doing = Do::Near(dir(c.way), 1.2);
         } else {
             self.log.push(format!("{} over {:.2} m, {:.2} s, from {:.2} m at {:.1} m/s", c.name, c.top - self.high, c.long, gap, v));
+            self.deeds.push(Deed::Climb);
             self.doing = Do::Climb(Box::new(c));
         }
     }
@@ -1255,6 +1299,10 @@ pub fn wish(s: &mut Scene, mut w: Want) -> Want {
     }
     w
 }
+// on a floor or a bridge: how the land lies under it is nothing to them
+fn on_built(at: Vec2, high: f32) -> bool {
+    crate::towns::top(at, high + 0.3).is_some_and(|top| top > crate::world::terrain_h(at.x, at.y) + 0.02)
+}
 fn allowed(s: &mut Scene, mut w: Want) -> Want {
     if !s.stage.on {
         return w;
@@ -1374,7 +1422,8 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
         }
     }
     // sheer cliffs in world_mode: deflect uphill movement along the slope contour above ~44 degrees
-    if s.stage.world_mode && !s.act.air && w.go.length() > 0.1 && s.stage.steady < 0.5 {
+    let built = s.stage.world_mode && on_built(me, s.act.high);
+    if s.stage.world_mode && !s.act.air && !built && w.go.length() > 0.1 && s.stage.steady < 0.5 {
         let n3 = crate::world::terrain_normal(me.x, me.y);
         let uphill = Vec2::new(-n3.x, -n3.z);
         let slope = uphill.length() / n3.y.max(0.05);
@@ -1388,7 +1437,7 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
         }
     }
     // uphill steps get shorter, steeply downhill too
-    if s.stage.world_mode && !s.act.air && w.go.length() > 0.1 {
+    if s.stage.world_mode && !s.act.air && !built && w.go.length() > 0.1 {
         let d = w.go.normalize();
         let h = |k: f32| crate::world::terrain_h(me.x + d.x * k, me.y + d.y * k);
         let rise = (h(0.6) - h(-0.3)) / 0.9;
@@ -1658,7 +1707,8 @@ impl Act {
                 let l = Lands::of(&s.stage, me, self.high, self.vy, mover.velocity(), bare);
                 self.lands = (!onto).then_some(l);
                 // uphill the ground comes up to them before they come down to it
-                let uphill = s.stage.world_mode && !onto && self.vy > 0.0 && self.high < crate::world::terrain_h(me.x, me.y) - 0.01 && matches!(&self.doing, Do::Jump(j) if j.air_t > 0.1);
+                let sunk = crate::world::terrain_h(me.x, me.y) - self.high; // (just off a slope it may be a little, far in they have run into a hill)
+                let uphill = s.stage.world_mode && !onto && self.vy > 0.0 && sunk > 0.01 && matches!(&self.doing, Do::Jump(j) if j.air_t > 0.1 || sunk > 0.15);
                 let down = self.vy <= 0.0 && self.high <= under || uphill;
                 if s.stage.world_mode && s.stage.bodies && !onto && l.falls() && (self.vy < -5.0 || down) {
                     s.stage.tumble = Some(v3(mover.velocity(), self.vy));
@@ -1683,7 +1733,7 @@ impl Act {
                 // down a wall nobody runs: they lose their footing. Slowly they get down much steeper ones
                 let (h, v) = (|k: f32| crate::world::terrain_h(me.x + fwd_v.x * k, me.y + fwd_v.y * k), mover.speed());
                 let most = 2.0 - 0.2 * v;
-                let wall = v > 0.5 && !jumping_now && s.stage.steady < 0.5 && s.stage.bodies && h(0.0) - h(0.6) > most * 0.6 && h(0.0) - h(1.6) > most * 1.6;
+                let wall = v > 0.5 && !jumping_now && s.stage.steady < 0.5 && s.stage.bodies && h(0.0) - h(0.6) > most * 0.6 && h(0.0) - h(1.6) > most * 1.6 && !on_built(me, self.high) && !on_built(me + fwd_v * 1.6, self.high);
                 self.lost = if wall { self.lost + dt } else { 0.0 };
                 if self.lost > 0.10 {
                     self.lost = 0.0;
@@ -1998,7 +2048,7 @@ impl Act {
                     let it = &s.stage.items[i];
                     let (d, high) = (v2(it.at) - me, it.at.y - self.high);
                     let light = it.kind.kg < 1.6 && !it.kind.handle && it.kind.sack().is_none();
-                    if light && (-0.1..0.55).contains(&high) && self.keys.length() > 0.3 && self.keys.dot(d.normalize_or_zero()) > 0.6 * self.keys.length() && mover.speed() > 0.9 && (0.45..1.25).contains(&d.length()) && d.normalize_or_zero().dot(dir(way)) > 0.85 {
+                    if light && self.hands.pass.is_none() && self.hands.open()[with[0]] && (-0.1..0.55).contains(&high) && self.keys.length() > 0.3 && self.keys.dot(d.normalize_or_zero()) > 0.6 * self.keys.length() && mover.speed() > 0.9 && (0.45..1.25).contains(&d.length()) && d.normalize_or_zero().dot(dir(way)) > 0.85 {
                         let mut r = self.reach(s, &l, i, None, with);
                         (r.snatch, r.body, r.step, r.bend, r.me) = (true, None, None, [0.0; 8], (me, way));
                         (r.down, r.up) = ((d.length() / mover.speed().clamp(1.2, 2.2)).clamp(0.40, 0.80), 0.55);
@@ -2017,11 +2067,34 @@ impl Act {
                 let drift = self.shown.as_ref().map_or(0.0, |o| v2(l.hips() - (o.t[s.d.bone("upperleg01.L")] + o.t[s.d.bone("upperleg01.R")]) * 0.5).length() / dt.max(1e-4));
                 self.settle = if there { self.settle + dt } else { 0.0 };
                 let there = if s.stage.world_mode { near < 0.17 && turned < 0.35 && mover.speed() < 0.80 } else { there };
-                if next.is_some() {
-                } else if (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8) {
+                // (the hands may have changed since they set out: F, or a bag that arrived meanwhile)
+                let arrived = (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8);
+                let mut full = false;
+                if let (Thing::Item(i), true) = (*then, arrived) {
+                    match (put.is_some(), self.hands.slot(i).and_then(|k| self.hands.held[k].as_ref())) {
+                        // it goes down from whatever hand has it now
+                        (true, Some(h)) => *with = h.hands.iter().map(|x| x.0).collect(),
+                        (true, None) => full = true,
+                        (false, _) => full = with.iter().any(|k| !self.hands.open()[*k]),
+                    }
+                }
+                if next.is_some() || arrived && self.hands.pass.is_some() {
+                    // (on the way from one hand into the other: a moment more)
+                } else if full {
+                    // one hand's worth goes into the other one, if that is free
+                    match (*then, put.is_none(), *drag, &with[..]) {
+                        (Thing::Item(i), true, false, &[k]) if self.hands.open()[1 - k] => self.hands.todo.push_front((i, hands::To::Hand(1 - k))),
+                        (_, true, ..) => self.said = "their hands are full now".into(),
+                        _ => {}
+                    }
+                    next = Some(Do::Nothing);
+                } else if arrived {
                     next = Some(match *then {
                         Thing::Item(i) if *drag => {
                             let g = self.drag(s, &l, i, with);
+                            if g.is_some() {
+                                self.deeds.push(Deed::Hold);
+                            }
                             self.log.push(if g.is_some() { format!("drags the {}", hands::name(s, i)) } else { "cannot get a grip on it".into() });
                             grabs = g.map(Box::new);
                             Do::Nothing
@@ -2029,6 +2102,9 @@ impl Act {
                         Thing::Grown(_) => Do::Nothing,
                         Thing::Fixed(_) => {
                             let g = self.hold_on(s, &l);
+                            if g.is_some() {
+                                self.deeds.push(Deed::Hold);
+                            }
                             self.log.push(if g.is_some() { "holds on".into() } else { "nothing to hold on to".into() });
                             grabs = g.map(Box::new);
                             Do::Nothing
@@ -2135,10 +2211,12 @@ impl Act {
                 } else if r.put && it.held() {
                     (it.at, it.rot, it.place, it.v) = (r.spot.p, r.spot.q, Place::Loose, Vec3::ZERO);
                     self.hands.held[r.h.hands[0].0] = None;
+                    self.deeds.push(Deed::Set(it.kind.kg));
                 }
                 let slot = r.h.hands[0].0;
                 if !r.put && r.t >= t2 && self.hands.held[slot].is_none() {
                     self.hands.held[slot] = Some(r.h.clone());
+                    self.deeds.push(Deed::Take(it.kind.kg));
                 }
                 if r.t > t2 + r.up * 0.5 {
                     see = None;
@@ -2514,6 +2592,11 @@ impl Act {
                     aside = (1..=12).map(|i| (hip - v2(f).lerp(v2(ball), 0.5)) * (i as f32 / 12.0) * 1.2).find(|by| free(*by)).unwrap_or(Vec2::ZERO);
                 }
                 let mut up = if aside == Vec2::ZERO { need.min(0.30) } else { 0.0 };
+                // a leap into a hill: the hill comes up to the foot, above the ground they left, long before they are about to land
+                if self.air && s.stage.world_mode {
+                    let hill = [f, ball, heel].map(|p| crate::world::terrain_h(p.x, p.z));
+                    up = up.max((hill[1] + 0.035 - ball.y).max(hill[0].max(hill[2]) + z.ankle + 0.01 - f.y).min(0.60));
+                }
                 if let (Some(o), true) = (&j.over, self.air || j.phase == JumpPhase::Load && j.pin[k].is_none()) {
                     // over a stick they fold early and come down late
                     let off = ((v2(f.lerp(ball, 0.5)) - o.mid).dot(o.way).abs() - o.half - 0.06).max(0.0);

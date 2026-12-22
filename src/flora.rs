@@ -75,6 +75,14 @@ fn read(f: &str) -> Option<Vec<u8>> {
     std::fs::File::open(f).ok()?.read_to_end(&mut b).ok()?;
     Some(b)
 }
+// a file of a plant: without it there are no small plants at all, so it says which one
+fn need(f: &str) -> Option<Vec<u8>> {
+    let b = read(f);
+    if b.is_none() {
+        eprintln!("flora: no small plants, {f} cannot be read");
+    }
+    b
+}
 impl Flora {
     pub fn new(gpu: &Gpu, s: &props::Shared) -> Option<Flora> {
         if std::env::var("NO_FLORA").is_ok() {
@@ -88,7 +96,7 @@ impl Flora {
         let mut bares = 0;
         let mut views: Vec<(u32, u32)> = (0..names.len() as u32).map(|i| (i, 0)).collect(); // a layer of impostors each: kind; 0 as it is, 1 without blossom, 2 bare
         for (i, n) in names.iter().enumerate() {
-            let j = String::from_utf8(read(&format!("{lib}/{n}/plant.json"))?).ok()?;
+            let j = String::from_utf8(need(&format!("{lib}/{n}/plant.json"))?).ok()?;
             let after = |k: &str| j.split_once(&format!("\"{k}\"")).map(|x| x.1.trim_start_matches([' ', ':']));
             let one = |k: &str, e: f32| after(k).and_then(|x| x.split([',', '}', '\n']).next()).and_then(|x| x.trim().parse().ok()).unwrap_or(e);
             let list = |k: &str| -> Vec<f32> {
@@ -106,7 +114,7 @@ impl Flora {
             let bare = std::path::Path::new(&format!("{lib}/{n}/bare.rgba")).exists();
             let layer = if bare { bares += 1; (names.len() + bares - 1) as f32 } else { -1.0 };
             // the ball its impostor fills: the middle of the mesh, and how far it goes from there, across and up
-            let pts = read(&format!("{lib}/{n}/mesh.bin"))?;
+            let pts = need(&format!("{lib}/{n}/mesh.bin"))?;
             let at = |o: usize| f32::from_le_bytes(pts[o..o + 4].try_into().unwrap());
             let pts: Vec<Vec3> = (0..u32::from_le_bytes(pts[..4].try_into().unwrap()) as usize).map(|v| glam::vec3(at(8 + v * 48), at(12 + v * 48), at(16 + v * 48))).collect();
             let (lo, hi) = pts.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
@@ -133,7 +141,7 @@ impl Flora {
                 mid.x, mid.y, mid.z, naked, wide * ball, tall * ball, wide * ball, plain,
             ]);
             for (l, f) in ["mesh.bin", "far.bin"].iter().enumerate() {
-                let b = read(&format!("{lib}/{n}/{f}"))?;
+                let b = need(&format!("{lib}/{n}/{f}"))?;
                 let u = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
                 let (nv, ni) = (u(0) as usize, u(4) as usize);
                 args0.push([ni as u32, 0, (ib.len() / 4) as u32, (vb.len() / 48) as u32, i as u32 * (NEAR + FAR) + l as u32 * NEAR]);
@@ -150,8 +158,8 @@ impl Flora {
                 .map(|n| {
                     let dir = format!("{lib}/{n}");
                     sc.spawn(move || Picture {
-                        alb: press(mips(read(&format!("{dir}/albedo.rgba")).expect("albedo.rgba"), true, 0)),
-                        nrm: press(mips(read(&format!("{dir}/normal.rgba")).expect("normal.rgba"), false, 1)),
+                        alb: press(mips(read(&format!("{dir}/albedo.rgba")).unwrap_or_else(|| panic!("{dir}/albedo.rgba cannot be read")), true, 0)),
+                        nrm: press(mips(read(&format!("{dir}/normal.rgba")).unwrap_or_else(|| panic!("{dir}/normal.rgba cannot be read")), false, 1)),
                         bare: read(&format!("{dir}/bare.rgba")).map(|b| press(mips(b, true, 0))),
                     })
                 })
@@ -456,6 +464,7 @@ mod tests {
     // the programs of the impostors are sound: all of them are put together without a world (SOFT=1: without the graphics card)
     #[test]
     fn plant_programs() {
+        needs!(Card);
         let gpu = &init_gpu();
         let d = &gpu.device;
         let (views, com, draw) = (include_str!("propscom.wgsl"), include_str!("floracom.wgsl"), include_str!("flora.wgsl"));

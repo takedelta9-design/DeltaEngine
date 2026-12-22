@@ -19,9 +19,12 @@ fn programs_are_sound() {
         ("tilemax", vec![&near, w!("tilemax.wgsl")]),
         ("tree", vec![w!("tree.wgsl")]),
         ("grass", vec![GROUND, w!("grass.wgsl")]),
-        ("homes and rooms", vec![w!("homes.wgsl"), w!("rooms.wgsl")]),
+        ("homes and rooms", vec![w!("build.wgsl"), w!("homes.wgsl"), w!("finish.wgsl"), w!("rooms.wgsl")]),
+        ("country", vec![w!("country.wgsl")]),
+        ("yards", vec![w!("build.wgsl"), w!("homes.wgsl"), w!("finish.wgsl"), w!("rooms.wgsl"), w!("yards.wgsl")]),
         ("bird", vec![sea, w!("treewind.wgsl"), w!("bird.wgsl")]),
         ("flocks", vec![w!("flock.wgsl")]),
+        ("small life", vec![w!("motes.wgsl")]),
         ("beast pictures", vec![w!("beastfar.wgsl")]),
         ("flora place", vec![&far, tn, fc, w!("floragen.wgsl")]),
         ("flora pick", vec![fc, w!("floracull.wgsl")]),
@@ -65,6 +68,7 @@ fn programs_are_sound() {
         ("ground mesh", vec![GROUND, w!("tess.wgsl")]),
         ("underwater", vec![sea, w!("underwater.wgsl")]),
         ("rain", vec![w!("rain.wgsl")]),
+        ("lamps", vec![w!("lamps.wgsl")]),
     ];
     let (f1, f2) = (far_ground_with(true, false), far_ground_with(false, true));
     let mut all: Vec<(String, String)> = vec![];
@@ -121,7 +125,7 @@ fn programs_are_sound() {
         l[h].size as usize
     };
     let one = |n: &str| all.iter().find(|a| a.0 == n).unwrap().1.as_str();
-    let pairs = [("G", size(one("gen"), "G"), std::mem::size_of::<Globals>()), ("ImpG", size(one("npc_imp"), "ImpG"), std::mem::size_of::<npc_imp::ImpG>()), ("Day", size(one("human in the world true"), "Day"), std::mem::size_of::<daylight::Day>())];
+    let pairs = [("G", size(one("gen"), "G"), std::mem::size_of::<Globals>()), ("ImpG", size(one("npc_imp"), "ImpG"), std::mem::size_of::<npc_imp::ImpG>()), ("Day", size(one("human in the world true"), "Day"), std::mem::size_of::<daylight::Day>()), ("Building", size(one("homes and rooms"), "Building"), towns::BUILDING), ("House", size(one("homes and rooms"), "House"), rooms::HOUSE), ("Opening", size(one("homes and rooms"), "Opening"), std::mem::size_of::<[u32; 4]>())];
     for (n, gpu, cpu) in pairs {
         println!("{n}: {gpu} bytes there, {cpu} here");
         assert!(gpu == cpu, "{n} differs");

@@ -25,6 +25,10 @@ pub fn choose(dir: String) {
 pub fn dir() -> String {
     std::env::var("WORLD").ok().or_else(|| DIR.get().cloned()).unwrap_or_else(|| "assets/world/42".into())
 }
+// maps made by hand instead of those of a world (look.rs). Before anything asks for them
+pub fn made(m: Maps) {
+    let _ = MAPS.set(m);
+}
 // on the card, once the world is loaded: heights, and the levels of the lakes
 pub fn heights() -> Option<&'static wgpu::TextureView> {
     VIEWS.get().map(|v| &v[0])
@@ -53,7 +57,7 @@ pub fn load(gpu: &Gpu) {
         let w = maps();
         // what grows, and behind it what is built
         let life = {
-            let mut m = if std::env::var("ATLAS_DIR").is_ok() { w.m.clone() } else { grove::stand_ins(&w.m) };
+            let mut m = if std::env::var("ATLAS_DIR").is_ok() || w.trees.is_empty() { w.m.clone() } else { grove::stand_ins(&w.m) };
             let built = towns::pack(&mut m[(2 * M * M) as usize..]);
             m.extend(built);
             m.resize(m.len().next_multiple_of((M * M) as usize), [0; 4]);

@@ -27,6 +27,10 @@ impl Spot {
     pub fn wet(&self) -> bool {
         self.above < 0.05 || self.bank < 0.4
     }
+    // nearly wet: whoever asks only every quarter of a metre has to count this as water, or misses the narrowest of it
+    fn damp(&self) -> bool {
+        self.above < 0.10 || self.bank < 0.65
+    }
     pub fn free(&self, bank: f32) -> bool {
         self.above > 0.8 && self.bank > bank
     }
@@ -41,6 +45,11 @@ pub fn to(a: P, b: P) -> P {
 pub fn mid(a: P, b: P, t: f32) -> P {
     let d = to(a, b);
     add(a, (d.0 * t, d.1 * t))
+}
+// into how many parts a way is cut to look for water on it: a quarter of a metre each
+fn asked(a: P, b: P) -> usize {
+    let d = to(a, b);
+    (d.0.hypot(d.1) * 4.0).ceil().max(1.0) as usize
 }
 impl Land {
     pub fn shape(&self) -> Shape<'_> {
@@ -148,9 +157,13 @@ impl Land {
         }
         o
     }
+    // is there water anywhere on the straight way from a to b. A brook is narrower than the steps of a street: a few places on the way are not enough
+    pub fn dry(&self, a: P, b: P) -> bool {
+        let n = asked(a, b);
+        (0..=n).all(|i| !self.spot_at(mid(a, b, i as f32 / n as f32)).damp())
+    }
     // a way cut where it crosses water: its pieces, and whether each is a bridge (or too long for one)
     fn cut(&self, l: &[P]) -> Vec<(P, P, u32)> {
-        const S: f32 = 0.5;
         let mut o = vec![];
         for w in l.windows(2) {
             let d = to(w[0], w[1]);
@@ -158,16 +171,22 @@ impl Land {
             if long < 0.01 {
                 continue;
             }
-            let n = (long / S).ceil() as usize;
+            let n = asked(w[0], w[1]);
             let mut runs: Vec<(f32, f32)> = vec![];
             for i in 0..=n {
                 let t = i as f32 / n as f32 * long;
-                if self.spot_at(mid(w[0], w[1], t / long)).wet() {
+                if self.spot_at(mid(w[0], w[1], t / long)).damp() {
                     match runs.last_mut() { Some(r) if t - r.1 < 7.0 => r.1 = t, _ => runs.push((t, t)) }
                 }
             }
+            // damp ground alone needs no bridge: from the first real water to the last, to 5 cm
+            let real = |(a, b): (f32, f32)| {
+                let (a, m) = ((a - 0.25).max(0.0), ((b - a + 0.5) * 20.0) as usize);
+                let wet = |i: &usize| self.spot_at(mid(w[0], w[1], ((a + *i as f32 * 0.05) / long).min(1.0))).wet();
+                Some((a + (0..=m).find(wet)? as f32 * 0.05, a + (0..=m).rev().find(wet)? as f32 * 0.05))
+            };
             let mut at = 0.0;
-            for (a, b) in runs {
+            for (a, b) in runs.into_iter().filter_map(real) {
                 let (a, b) = ((a - 2.0).max(at), (b + 2.0).min(long));
                 if a > at {
                     o.push((mid(w[0], w[1], at / long), mid(w[0], w[1], a / long), 0));

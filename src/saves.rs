@@ -5,6 +5,7 @@
 use super::creator::act::hands;
 use super::creator::goods::{self, Look, Place};
 use super::creator::stage::{Item, Shape};
+use super::creator::stores;
 use super::creator::Scene;
 use super::*;
 use std::path::{Path, PathBuf};
@@ -44,6 +45,7 @@ pub struct Save {
     pub at: [f64; 3],   // x and z from the middle of the world, which way they face
     pub high: Option<f32>, // where their feet are: on a floor upstairs, on a bridge. Games from before 0.10 do not say
     pub look: [f32; 3], // the camera: round, up, how far away
+    pub far: Option<f32>, // and how far it is in the view from above; games from before do not say
     pub time: [f32; 6], // hours of weather, years, then cloud, rain, wet, river
     pub sets: Vec<(String, f32)>, // the parameters that shape the land, and the sun
     pub things: Vec<Thing>,
@@ -138,12 +140,14 @@ impl Save {
             let name = if wood.is_some() { FOREST } else { it.kind.name };
             Thing { name: name.into(), place, at: world::to_abs(it.at), rot: it.rot, still: it.still, wood }
         }).collect();
+        self.things.extend(sc.stage.unread.iter().cloned());
         self.taken = sc.stage.taken.iter().map(|t| (t.slot, t.tag, t.cell)).collect();
     }
     pub fn text(&self) -> String {
         let mut o = format!("treeworld save {FORM}\nversion {}\nworld {}\nplayed {:.1}\nday {}\n", self.version, self.world, self.played, self.day);
         let list = |v: &[f32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");
         o += &format!("at {} {} {}\nlook {}\ntime {}\n", self.at[0], self.at[1], self.at[2], list(&self.look), list(&self.time));
+        self.far.iter().for_each(|f| o += &format!("far {f}\n"));
         self.high.iter().for_each(|h| o += &format!("high {h}\n"));
         self.sets.iter().for_each(|(n, v)| o += &format!("set {n} {v}\n"));
         self.things.iter().for_each(|t| o += &t.text());
@@ -173,6 +177,7 @@ impl Save {
                 "at" => (s.at, placed) = (some(v)?, true),
                 "high" => s.high = v.trim().parse().ok().filter(|h: &f32| h.is_finite()),
                 "look" => s.look = some::<3>(v)?.map(|x| x as f32),
+                "far" => s.far = v.trim().parse().ok().filter(|f: &f32| f.is_finite()),
                 "time" => s.time = some::<6>(v)?.map(|x| x as f32),
                 "set" => s.sets.extend(v.split_once(' ').and_then(|(n, x)| Some((n.to_string(), x.parse().ok()?)))),
                 // (the number of a thing is its place in the list: one that cannot be read would shift all the others)
@@ -204,17 +209,28 @@ impl Save {
             Some(s)
         })
     }
+    // read to its last line
+    fn whole(path: &Path) -> bool {
+        std::fs::read_to_string(path).is_ok_and(|t| t.lines().next_back() == Some("end"))
+    }
     fn put(&self, dir: &Path) -> std::io::Result<()> {
         use std::io::Write;
         std::fs::create_dir_all(dir)?;
         let at = |n: &str| dir.join(n);
+        // the last time it broke off between the two renames below: new.txt is the newest there is, and must not be written over
+        if !at("now.txt").exists() && Save::whole(&at("new.txt")) {
+            std::fs::rename(at("new.txt"), at("now.txt"))?;
+        }
         let mut f = std::fs::File::create(at("new.txt"))?;
         f.write_all(self.text().as_bytes())?;
         f.sync_all()?;
         drop(f);
-        for (a, b) in [("before.txt", "before2.txt"), ("now.txt", "before.txt")] {
-            if at(a).exists() {
-                std::fs::rename(at(a), at(b))?;
+        // (a broken now.txt gets no place among the two before it: a good one would be lost for it)
+        if Save::whole(&at("now.txt")) {
+            for (a, b) in [("before.txt", "before2.txt"), ("now.txt", "before.txt")] {
+                if at(a).exists() {
+                    std::fs::rename(at(a), at(b))?;
+                }
             }
         }
         std::fs::rename(at("new.txt"), at("now.txt"))
@@ -267,9 +283,15 @@ impl Save {
                     })
                 }
                 Some(_) => None,
-                None => goods::ware(&t.name).map(|(kind, shape, tint)| Item::new(kind, shape, at, tint)),
+                // (what stands in a room is a piece of furniture, whatever else goes by its name)
+                None => (t.place == Where::Stands).then(|| stores::container(&t.name)).flatten().or_else(|| goods::ware(&t.name)).map(|(kind, shape, tint)| Item::new(kind, shape, at, tint)),
             };
-            let Some(mut i) = item else { continue };
+            let Some(mut i) = item else {
+                // (a model that is gone from the files: it must not be gone from the game as well. No hand, no bag: they may be taken by then)
+                let place = if t.place == Where::Stands { Where::Stands } else { Where::Loose };
+                sc.stage.unread.push(Thing { place, ..t.clone() });
+                continue;
+            };
             (i.rot, i.shown, i.still) = (t.rot, (at, t.rot), t.still);
             to[k] = Some(sc.stage.items.len());
             sc.stage.items.push(i);
@@ -289,6 +311,7 @@ impl Save {
                         let p = sc.place;
                         let at = Vec3::new(p.x + 0.4, world::terrain_h(p.x + 0.4, p.y) + 0.3, p.y);
                         (sc.stage.items[i].at, sc.stage.items[i].shown.0) = (at, at);
+                        sc.stage.items[i].still = false; // (it falls: what it lay in is not there)
                     }
                 },
             }
@@ -334,6 +357,7 @@ mod tests {
     // a game with things in all places is written, read and put into another one: all is where it was
     #[test]
     fn saves_round_trip() {
+        needs!(Assets);
         dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed); // no card is needed for this
         let mut t = Try::new();
         t.sc.stage.afresh();
@@ -378,6 +402,27 @@ mod tests {
         again.scene(&u.sc);
         assert_eq!(again.taken, s.taken);
     }
+    // what a save that broke off, or a damaged disk, leaves behind costs no good copy at the next one
+    #[test]
+    fn saves_after_a_break() {
+        let dir = std::env::temp_dir().join(format!("treeworld_break_{}", std::process::id()));
+        let one = |n: f64| Save { world: "42".into(), played: n, ..Default::default() };
+        let read = |f: &str| Save::read(&std::fs::read_to_string(dir.join(f)).unwrap_or_default()).map(|s| s.played);
+        for n in 1..=3 {
+            one(n as f64).put(&dir).unwrap();
+        }
+        // now.txt is damaged
+        std::fs::write(dir.join("now.txt"), "treeworld save 1\nworld 42\nat 0 0").unwrap();
+        one(4.0).put(&dir).unwrap();
+        assert_eq!([read("now.txt"), read("before.txt"), read("before2.txt")], [Some(4.0), Some(2.0), Some(1.0)]);
+        // it broke off after now.txt had moved away, and the next time breaks off as well: the newest whole one is still there
+        std::fs::rename(dir.join("before.txt"), dir.join("before2.txt")).unwrap();
+        std::fs::rename(dir.join("now.txt"), dir.join("before.txt")).unwrap();
+        std::fs::write(dir.join("new.txt"), one(5.0).text()).unwrap();
+        one(6.0).put(&dir).unwrap();
+        assert_eq!([read("now.txt"), read("before.txt"), read("before2.txt")], [Some(6.0), Some(5.0), Some(4.0)]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     // three in a row: the newest counts, and if that one broke, the one before it
     #[test]
     fn saves_on_the_disk() {
@@ -393,5 +438,27 @@ mod tests {
             std::fs::remove_file(dir.join(f)).unwrap();
         }
         std::fs::remove_dir(&dir).unwrap();
+    }
+    // the zoom of the view from above goes with the game; a game from before opens all the same
+    #[test]
+    fn saves_zoom() {
+        let s = Save { world: "42".into(), far: Some(41.5), ..Default::default() };
+        let text = s.text();
+        assert_eq!(Save::read(&text).unwrap().far, s.far);
+        let old: String = text.lines().filter(|l| !l.starts_with("far ")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(Save::read(&old).expect("it still opens").far, None);
+    }
+    // every place a thing can be in is written and read again; a list that is damaged is refused whole, so that the save before it is taken
+    #[test]
+    fn saves_every_place() {
+        let places = [Where::Loose, Where::Hand(0), Where::Hand(1), Where::Both, Where::Back, Where::Stands, Where::In(5)];
+        let things: Vec<Thing> = places.iter().enumerate().map(|(k, p)| Thing { name: "Tin of beans".into(), place: *p, at: glam::DVec3::new(1234.5 + k as f64, 2.25, -77.125), rot: glam::Quat::IDENTITY, still: k % 2 == 0, wood: None }).collect();
+        let s = Save { world: "42".into(), things, houses: vec![7, u32::MAX], ..Default::default() };
+        let text = s.text();
+        let b = Save::read(&text).expect("it can be read");
+        assert_eq!((&b.things, &b.houses), (&s.things, &s.houses));
+        // cut off, or with a thing that cannot be read (the numbers of all after it would shift)
+        assert!(Save::read(text.trim_end().trim_end_matches("end")).is_none());
+        assert!(Save::read(&text.replacen("thing Tin_of_beans left", "thing Tin_of_beans left x", 1)).is_none());
     }
 }

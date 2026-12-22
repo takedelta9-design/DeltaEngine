@@ -18,7 +18,7 @@ no hunger or thirst, nothing to build.
 | Player | a body with recorded movements: walk, run, jump, hop, crouch, climb, fall as a body and get up, pick up, put down, stow, hand over, fighting stance; camera from above like Project Zomboid, over the shoulder as a switch in Debug | the character creator in the game; a second player |
 | Physics | Rapier: trunks, rocks, walls, roofs, bridges; branches that break; ragdolls on hard falls | |
 | People | 50,000 with jobs, families, friends, feuds and sicknesses over 300 years; the townspeople near you keep their day and talk | children are only talked about, not shown |
-| Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions, and they rarely catch gazelles; what a player can take from them |
+| Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions; what a player can take from them |
 | Houses and things | every house and business has rooms, stairs, doors, furniture and 95 kinds of things that suit the room; what you take is saved | far houses are painted boxes, not impostors; eating, shooting and wearing what you find |
 | Sound | wind, leaves, rain, surf, rivers, crickets, steps on eight grounds, doors, falls, 10 birds, 16 animals; worked out, not recorded; off to loud in the settings | not judged by ear in the game yet; voices for people, fights, bags and clothes, echo in rooms, forest that muffles, music |
 | Game state | autosave every three minutes, F6, Continue and Load on the start screen | |
@@ -30,15 +30,16 @@ no hunger or thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-1. **0.10.1 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
+1. **0.12.0 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
-   Talk first. Open: can animals catch it?
+   Decided 2026-12-21: the game starts on the first day with the towns still normal; the dead are slow, a few are fast at first; bites only; animals cannot
+   catch it. The simulation of it is there (`worldsim/src/people/risen.rs`); bodies, senses and biting in the game are not
 3. Wished for and still open, order to be chosen:
    - far buildings into the impostor system, like the trees and plants
    - plants and items through the 300 years, as the animals are (`docs/LIVING_WORLD.md` has the list and its gaps)
    - the character creator in the game: game style, with points to grab (`docs/START_FLOW_PLAN.md`)
    - a second player with a second view, in split screen
-4. Faults known: the town frame (44 ms before 0.10.0), weak hunters, now and then a street of a new world in water, only 256 things of the forest can be moved in one game, children not shown, mirror and lamp glass not see-through
+4. Faults known: the town frame (44 ms before 0.10.0), weak hunters, only 256 things of the forest can be moved in one game, children not shown, mirror and lamp glass not see-through
 
 ## Rules for every step
 1. It lands in the main source, so `start.bat` always opens the latest state. Work that takes longer is done in a copy and goes in at once.
@@ -133,7 +134,8 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 - [x] Ways: people along streets, through doors and up stairs; animals in herds, with senses and hunger
 - [x] Places with a purpose: towns, houses, shops, farms and works from 300 years of history
 - [x] Interface: start screen, pause menu, map, inventory, talk, settings
-- [ ] The outbreak: zombies, how it spreads, how the towns fall
+- [x] The outbreak in the simulation: how it spreads from town to town, how they fall or hold (`risen.rs`, not in the game yet)
+- [ ] The outbreak in the game: zombies that walk, see, hear, grab and bite
 - [ ] Needs: hunger, thirst, sleep, wounds; eating, shooting and wearing what you find
 - [ ] Touching the world: felling, gathering, digging or building, kept in the save (branches that break are there)
 - [ ] The main loop of play, tested with people early and often
@@ -170,7 +172,7 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 4. **Which machine is the floor?** This one, the RX 7700S with 8 GB, at 1080p. Textures Half is for cards with less memory.
 5. **The world's history** is worked out when the world is made, up to 30 minutes for a new one; nothing of it is invented while playing.
 
-Open, for the user: can animals catch the outbreak; oil or coal; what a player can take from animals and plants, and which skill that needs.
+Open, for the user: oil or coal; what a player can take from animals and plants, and which skill that needs.
 
 ## Risks
 - **Graphics memory.** 8 GB is the limit. The game takes 6.3 GB with Textures Full and 4.4 GB with Half; another program on the card
