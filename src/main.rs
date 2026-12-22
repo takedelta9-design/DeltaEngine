@@ -3814,7 +3814,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.game.is_empty() {
                 self.game = saves::fresh();
             }
-            let s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
+            let mut s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
+            s.far = Some(self.above.kept());
             self.saver = Some(s.write());
             self.unsaved = 0.0;
             if self.front.set.save != self.game {
@@ -4535,6 +4536,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.params = loaded.params;
                             self.world_key = self.params.world_key();
                             if let Some(s) = &self.front.load {
+                                if let Some(far) = s.far {
+                                    self.above.restore(far);
+                                }
                                 s.sky(&loaded.r, &mut self.wild);
                                 if let Some(c) = s.clock {
                                     self.folk.clock = c;

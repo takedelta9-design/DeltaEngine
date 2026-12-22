@@ -28,6 +28,13 @@ impl Above {
     pub fn zoom(&mut self, steps: f32) {
         self.want = (self.want * 0.88f32.powf(steps)).clamp(ZOOM.0, ZOOM.1);
     }
+    // how far they have set it, to be written down with the game; and set to that again, without the way there
+    pub fn kept(&self) -> f32 {
+        self.want
+    }
+    pub fn restore(&mut self, far: f32) {
+        (self.far, self.want) = (far.clamp(ZOOM.0, ZOOM.1), far.clamp(ZOOM.0, ZOOM.1));
+    }
     pub fn pitch(&self) -> f32 {
         -self.pitch
     }
