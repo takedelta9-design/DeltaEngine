@@ -539,6 +539,7 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                     }
 
                     let list_r = Rect::new(body_r.x - 4.0, body_r.y + 82.0, body_r.w + 8.0, (body_r.h - 82.0).max(120.0));
+                    const SHAPE: &str = "World (regenerates)";
                     let mut content_h = 8.0f32;
                     let mut grp = "";
                     for d in PARAMS {
@@ -549,6 +550,9 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                         if !ui.state.players[0].folded.contains(grp) {
                             content_h += 26.0;
                         }
+                    }
+                    if !ui.state.players[0].folded.contains(SHAPE) {
+                        content_h += 18.0;
                     }
                     content_h += 16.0;
 
@@ -569,6 +573,13 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                                 }
                             }
                             y += 26.0;
+                            // the towns are laid on the land once, when the world is loaded
+                            if grp == SHAPE && !folded {
+                                if y >= list_r.y && y <= list_r.y + list_r.h {
+                                    ui.text(list_r.x + 6.0, y, 10.5, false, "Towns fit the new land after save and restart", INK_DIM);
+                                }
+                                y += 18.0;
+                            }
                         }
                         if ui.state.players[0].folded.contains(grp) {
                             continue;
