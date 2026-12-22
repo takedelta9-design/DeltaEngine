@@ -8,7 +8,10 @@ use crate::houses::{Use, HOME};
 use crate::towns::{self, Solid};
 use glam::{DVec2, Vec2};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::Mutex;
+use std::time::Instant;
 use worldsim::people::trades;
 
 static HOUR: AtomicU32 = AtomicU32::new(0x4150_0000); // 13.0
@@ -30,6 +33,20 @@ fn smooth(a: f32, b: f32, x: f32) -> f32 {
 // how much a lamp is wanted: none at noon, all after dark. `sun` is the height of the sun as folk::sun gives it, in degrees
 fn wanted(sun: f32, from: f32) -> f32 {
     1.0 - smooth(0.0, from, sun)
+}
+// who is at home and up by the plan of the day (folk.rs: homes_now), by the place of the home in Towns::solids; and when that was last asked
+static TOLD: Mutex<Option<(Instant, HashMap<u32, bool>)>> = Mutex::new(None);
+// asks twice a second at most: it looks through everybody
+pub fn tell(ask: impl FnOnce() -> Vec<(u32, bool)>) {
+    let mut told = TOLD.lock().unwrap();
+    if told.as_ref().is_none_or(|t| t.0.elapsed().as_secs_f32() >= 0.5) {
+        *told = Some((Instant::now(), ask().into_iter().collect()));
+    }
+}
+// whether somebody in building `k` is up: by what its people do today, where they are followed, and else by the habits of the house
+pub fn up(k: u32, seed: u32, trade: u8, h: f32) -> bool {
+    let told = if trade == HOME { TOLD.lock().unwrap().as_ref().and_then(|t| t.1.get(&k).copied()) } else { None };
+    told.unwrap_or_else(|| awake(seed, trade, h))
 }
 // a household that sits up late tonight, whatever the dice say (look.rs: so that its room can be seen by lamplight)
 static SITS_UP: AtomicU32 = AtomicU32::new(u32::MAX);
@@ -60,13 +77,13 @@ pub fn cooking(seed: u32, trade: u8, h: f32) -> bool {
     awake(seed, trade, h) && (trade as usize == trades::BAKER || trade as usize == trades::INN || (trade == HOME && meal))
 }
 // how brightly the lamp of a room burns, 0 to 1. sun: its height in degrees
-pub fn room(seed: u32, trade: u8, what: Use, h: f32, sun: f32) -> f32 {
+pub fn room(k: u32, seed: u32, trade: u8, what: Use, h: f32, sun: f32) -> f32 {
     let dim = wanted(sun, 22.0);
-    if dim <= 0.0 || !awake(seed, trade, h) {
+    if dim <= 0.0 || !up(k, seed, trade, h) {
         return 0.0;
     }
-    let (up, bed) = day_of(seed);
-    let abed = trade == HOME && (h < up + 0.8 || h > bed - 0.8 || h + 24.0 < bed);
+    let (rise, bed) = day_of(seed);
+    let abed = trade == HOME && (h < rise + 0.8 || h > bed - 0.8 || h + 24.0 < bed);
     dim * match what {
         Use::Living | Use::Kitchen => 1.0,
         Use::Bar | Use::Shop | Use::Office | Use::Study | Use::Work | Use::School | Use::Ward => 1.0,
@@ -101,7 +118,7 @@ pub struct Lamps {
 fn of(s: &Solid, eye: glam::Vec3, h: f32, sun: f32, panes: &mut Vec<Light>, spills: &mut Vec<(f32, Light)>) {
     let Some(i) = s.inner else { return };
     let dim = wanted(sun, 16.0);
-    if dim <= 0.0 || !awake(i.seed, i.trade, h) {
+    if dim <= 0.0 || !up(s.k, i.seed, i.trade, h) {
         return;
     }
     let at = DVec2::new(eye.x as f64, eye.z as f64);
@@ -247,10 +264,16 @@ mod tests {
         assert!(nine == 400 && eleven > 100 && eleven < 300 && one > 0 && one < 40 && four == 0, "{nine} {eleven} {one} {four}");
     }
     #[test]
+    fn the_plan_of_the_day_wins_over_habit() {
+        tell(|| vec![(7, false), (8, true)]);
+        assert!(!up(7, 1, HOME, 20.0) && up(8, 1, HOME, 4.0));
+        assert!(up(9, 1, HOME, 20.0) && !up(9, 1, HOME, 4.0));
+    }
+    #[test]
     fn no_lamp_burns_at_noon() {
         let noon = crate::folk::sun(13.0).0;
         let night = crate::folk::sun(21.0).0;
-        assert_eq!(room(1, HOME, Use::Kitchen, 13.0, noon), 0.0);
-        assert_eq!(room(1, HOME, Use::Kitchen, 21.0, night), 1.0);
+        assert_eq!(room(0, 1, HOME, Use::Kitchen, 13.0, noon), 0.0);
+        assert_eq!(room(0, 1, HOME, Use::Kitchen, 21.0, night), 1.0);
     }
 }
