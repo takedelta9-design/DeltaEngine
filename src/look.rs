@@ -23,7 +23,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 6] = ["street", "trades", "square", "interior", "people", "country"];
+const SCENES: [&str; 7] = ["street", "trades", "square", "interior", "people", "country", "marks"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -221,6 +221,16 @@ fn stage(scene: &str) -> Stage {
             s.focus = m + Vec2::new(-39.0, -13.0);
             s.wide = 190.0;
             s.eye = (m + Vec2::new(-44.0, -7.0), 1.7, m + Vec2::new(4.0, -3.0));
+        }
+        "marks" => {
+            // the three things one walks to, beside a road out in the open
+            s.streets = vec![(m + Vec2::new(-140.0, 0.0), m + Vec2::new(140.0, 0.0))];
+            s.buildings.push(home(m + Vec2::new(80.0, -40.0), 0.0, (5.0, 3.6), 3));
+            let mark = |x: f32, z: f32, way: f32, kind, seed| crate::landmarks::Mark { at: (m + Vec2::new(x, z)).as_dvec2(), along: Vec2::from_angle(way), kind, seed };
+            country::set_marks(&[mark(14.0, 22.0, 0.35, crate::landmarks::CHAPEL, 5), mark(-9.0, 12.0, -0.2, crate::landmarks::RUIN, 9), mark(2.0, -17.0, 0.0, crate::landmarks::GREAT, 12)]);
+            s.focus = m + Vec2::new(-6.0, 8.0);
+            s.wide = 75.0;
+            s.eye = (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(8.0, 9.0));
         }
         _ => unreachable!(),
     }
@@ -459,6 +469,7 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let fwd = Vec3::new(f.way.sin(), 0.0, f.way.cos());
     let side = fwd.cross(Vec3::Y);
     let p = |s: f32, y: f32| base + (side * s + Vec3::Y * y) * tall;
+    let from = o.len();
     for s in [-1.0f32, 1.0] {
         let knee = p(s * 0.10, 0.50);
         limb(o, p(s * 0.10, 0.92), knee, 0.085, 0.060, legs.unwrap_or(if dress { skin } else { top }));
@@ -485,6 +496,29 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     // the tails of a long coat
     if worn[2].is_some_and(|g| g.wear == 10) {
         limb(o, p(0.0, 1.02), p(0.0, 0.55), 0.17, 0.23, coat);
+    }
+    // the same aprons, belts and neck scarves, sewn over the figure so far (its arms left out)
+    let e = creator::cloth_dress::extras(&who, &worn, &mut || d.next());
+    if e.any() {
+        let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));
+        let mut under = vec![];
+        for t in o[from..].chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| back(Vec3::from(t[i].p) - base));
+            // points no further apart than the rows of an apron see
+            let n = (a.distance(b).max(a.distance(c)).max(b.distance(c)) / 0.025).ceil().max(1.0) as usize;
+            for i in 0..=n {
+                for j in 0..=n - i {
+                    let q = a + (b - a) * (i as f32 / n as f32) + (c - a) * (j as f32 / n as f32);
+                    if q.x.abs() < 0.2 * tall {
+                        under.push(creator::cloth_dress::Under { p: q, v: 0, skin: false });
+                    }
+                }
+            }
+        }
+        let s = creator::cloth_dress::Stature { waist: 1.04 * tall, neck: 1.47 * tall, knee: 0.50 * tall, mid: 0.0, mid_neck: 0.0 };
+        let m = creator::cloth_dress::sew_extras(&e, &s, &under);
+        let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
+        o.extend(m.idx.iter().map(|i| m.points[*i as usize]).map(|q| Vert { p: (base + turn(q.p)).into(), n: turn(q.n).into(), c: q.colour.into() }));
     }
     limb(o, p(0.0, 1.46), p(0.0, 1.53), 0.05, 0.05, skin);
     limb(o, p(0.0, 1.60), p(0.0, 1.68), 0.095, 0.095, skin);

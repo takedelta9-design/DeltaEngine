@@ -29,6 +29,7 @@ pub struct Solid {
     pub foot: f32,
     pub eave: f32,
     pub ridge: f32,
+    pub hip: f32,  // how much of the roof's ends slopes: 0 a gable, 1 sloped all round
     pub rise: f32, // a bridge: how much higher its far end is
     pub deck: bool,
     pub paint: [f32; 3], // the wall, and the roof
@@ -62,7 +63,17 @@ impl Solid {
     }
     // how high its top is there
     pub fn roof(&self, q: Vec2) -> f32 {
-        if self.deck { self.eave + self.lift(q.x) } else { self.ridge - (self.ridge - self.eave) * (q.y.abs() / self.half.y).min(1.0) }
+        if self.deck {
+            return self.eave + self.lift(q.x);
+        }
+        let side = self.ridge - (self.ridge - self.eave) * (q.y.abs() / self.half.y).min(1.0);
+        let (end, slope) = self.ends();
+        side.min(self.ridge - (q.x.abs() - end).max(0.0) * slope)
+    }
+    // where along it the ridge ends, from the middle, and how steeply the roof falls from there (build.wgsl: roof_point)
+    fn ends(&self) -> (f32, f32) {
+        let deep = self.half.y.min(self.half.x * 0.85);
+        if self.hip > 0.0 { (self.half.x - deep * self.hip, (self.ridge - self.eave) / deep) } else { (self.half.x, 0.0) }
     }
     // its corners, counted from a simulated place: for the physics
     pub fn corners(&self) -> Vec<Vec3> {
@@ -70,7 +81,13 @@ impl Solid {
         let at = |u: f32, v: f32, y: f32| { let p = o + self.along * (u * self.half.x) + self.back() * (v * self.half.y); Vec3::new(p.x, y + if self.deck { self.lift(u * self.half.x) } else { 0.0 }, p.y) };
         let mut l: Vec<Vec3> = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0f32)].iter().flat_map(|c| [at(c.0, c.1, self.foot), at(c.0, c.1, self.eave)]).collect();
         if self.ridge > self.eave + 0.05 {
-            l.extend([at(-1.0, 0.0, self.ridge), at(1.0, 0.0, self.ridge)]);
+            let end = self.ends().0 / self.half.x;
+            l.extend([at(-end, 0.0, self.ridge), at(end, 0.0, self.ridge)]);
+            // (where the slope over an end begins, between the eaves and the ridge)
+            if self.hip > 0.0 && self.hip < 1.0 {
+                let y = self.ridge - (self.ridge - self.eave) * self.hip;
+                l.extend([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0f32)].map(|c| at(c.0, c.1 * self.hip, y)));
+            }
         }
         l
     }
@@ -268,7 +285,7 @@ impl Towns {
             let inner = crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: *trade, seed: *seed, facts };
             let openings = build::openings(&inner);
             let inner = Some(inner);
-            let solid = Solid { at, along, half, foot, eave, ridge: eave + high, rise: 0.0, deck: false, paint, cover, k: 0, inner };
+            let solid = Solid { at, along, half, foot, eave, ridge: eave + high, hip: 0.0, rise: 0.0, deck: false, paint, cover, k: 0, inner };
             let tone = 0.82 + 0.36 * grain(*seed, 9);
             let inst = Inst {
                 at: [at.x as f32, foot, at.y as f32],
@@ -321,12 +338,14 @@ impl Towns {
         let (mut of, mut masses, mut openings) = (vec![], vec![], vec![]);
         let (mut fine, mut fines) = (vec![], vec![]);
         let (mut blocks, mut block_of) = (vec![], vec![]);
+        let mut hips = vec![];
         for c in made.chunk_by(|a, b| part(a.0.at) == part(b.0.at)) {
             let first = masses.len() as u32;
             for c in c.chunk_by(|a, b| small(a.0.at) == small(b.0.at)) {
             let few = fine.len() as u32;
             for m in c {
                 block_of.push(blocks.len() as u32);
+                hips.push(0.0);
                 for (j, i) in m.1.iter().enumerate() {
                     let n = inst.len() as u32;
                     of.push(masses.len() as u32);
@@ -335,6 +354,7 @@ impl Towns {
                         Some(inner) => {
                             let (big, more) = build::house(&inner, i.size, n);
                             blocks.extend(build::blocks(big.iter().chain(&more), inner.deep, inner.half));
+                            *hips.last_mut().unwrap() = build::roof_hip(&big, i.size);
                             masses.extend(big);
                             fine.extend(more);
                         }
@@ -358,7 +378,7 @@ impl Towns {
         masses.extend(fine);
         let fine = fines.into_iter().map(|(a, b, c, r)| (a, b, c, r.start + shift..r.end + shift)).collect();
         let first = made.iter().scan(0, |n, m| { let f = *n; *n += m.1.len() as u32; Some(f) }).collect();
-        let solids: Vec<Solid> = made.into_iter().enumerate().map(|(k, m)| Solid { k: k as u32, ..m.0 }).collect();
+        let solids: Vec<Solid> = made.into_iter().enumerate().map(|(k, m)| Solid { k: k as u32, hip: hips[k], ..m.0 }).collect();
         // every square knows what stands closer to it than 14 m
         let mut near: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
         for (k, s) in solids.iter().enumerate() {
@@ -500,7 +520,7 @@ fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
         let y = (y0 + y1) * 0.5;
         let half = Vec2::new(l * 0.5 + 0.25, DECK);
         let rise = (y1 - y0) * (2.0 * half.x / l);
-        let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, rise, deck: true, paint: col, cover: col, k: 0, inner: None };
+        let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, hip: 0.0, rise, deck: true, paint: col, cover: col, k: 0, inner: None };
         let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)], facts: 0, spare: [0; 3] };
         let mut l2 = vec![bx(mid, y - 0.28, half.x, half.y, 0.28, rise, 1)];
         for s in [-1.0f32, 1.0] {
@@ -604,8 +624,11 @@ pub fn hit(o: Vec3, d: Vec3, far: f32) -> Option<f32> {
         let k = if s.deck { 0.0 } else { (s.ridge - s.eave) / s.half.y };
         let l = if s.deck { s.rise * 0.5 / s.half.x } else { 0.0 };
         let planes = [([1.0, 0.0, 0.0], s.half.x), ([-1.0, 0.0, 0.0], s.half.x), ([0.0, 0.0, 1.0], s.half.y), ([0.0, 0.0, -1.0], s.half.y), ([l, -1.0, 0.0], -foot), ([-l, 1.0, k], s.ridge), ([-l, 1.0, -k], s.ridge)];
+        // (over a sloped end; with no hip these two planes cut nothing off)
+        let (end, fall) = if s.deck { (0.0, 0.0) } else { s.ends() };
+        let top = if fall > 0.0 { s.ridge + end * fall } else { f32::MAX };
         let (mut t0, mut t1) = (0.0f32, best.unwrap_or(far));
-        for (n, w) in planes {
+        for (n, w) in planes.into_iter().chain([([fall, 1.0, 0.0], top), ([-fall, 1.0, 0.0], top)]) {
             let a = n[0] * q.x + n[1] * o.y + n[2] * q.y - w;
             let b = n[0] * u + n[1] * d.y + n[2] * v;
             if b.abs() < 1e-7 {
@@ -664,6 +687,7 @@ const SETTS: u32 = 3;
 const COAL: u32 = 4;
 const STRAW: u32 = 8;
 const PATCH: u32 = 16;
+const YARD: u32 = 32; // a patch: the ground round one building; how well off they are in bits 8..15 (common.wgsl: yard_ground)
 struct Dressed {
     ways: Vec<(DVec2, DVec2, f32, u32)>, // from, to, half as wide, what it is
 }
@@ -732,6 +756,9 @@ fn dressing(t: &Towns) -> Dressed {
                 ways.push((at - (s.along * 5.0).as_dvec2(), at + (s.along * 5.0).as_dvec2(), half, PATCH | COAL));
             }
         }
+        // the ground about the house, from before its door to behind it: worn by who lives there
+        let level = if inner.trade == crate::houses::HOME { inner.facts.wealth.clamp(0.0, 1.0) } else { 0.3 };
+        ways.push((door + (front * 0.6).as_dvec2(), s.at + (s.back() * (inner.half.y + 2.0)).as_dvec2(), inner.half.x + 2.5, PATCH | YARD | ((level * 255.0) as u32) << 8));
         let patch = |from: f32, to: f32| (door + (front * from).as_dvec2(), door + (front * to).as_dvec2());
         if is(s, &[trades::FARM, trades::HERDS]) {
             let (a, b) = patch(1.6, 3.0);
@@ -1009,6 +1036,8 @@ fn ray_shapes(s: &Solid, masses: &[Mass], at: Vec2, o: &mut Vec<(usize, [f32; 12
         } else if Some(n) == roof && high > 0.05 {
             let k = high / hz;
             // (not over its ends: they close the gable, and the wall there would lie in its own shadow)
+            // (a prism has no sloped end: it goes half way down one)
+            let hx = if s.hip > 0.0 { hx - hz.min(hx * 0.85) * s.hip * 0.5 } else { hx };
             o.push((1, put(hx, hz + OVER, y0 - k * OVER, high + k * OVER, 0.0), tag(s.cover) | 0x20_0000));
         }
     }
@@ -1018,9 +1047,25 @@ fn ray_shapes(s: &Solid, masses: &[Mass], at: Vec2, o: &mut Vec<(usize, [f32; 12
 mod tests {
     use super::*;
     // the rays get a box as large as the walls and a prism as large as the roof; the chimney casts no traced shadow
+    // over a sloped end there is air where a gable would have wall and roof: feet and shots go by what is drawn
+    #[test]
+    fn hip_roofs_are_solid_as_drawn() {
+        let gable = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
+        let (hip, half) = (Solid { hip: 1.0, ..gable }, Solid { hip: 0.5, ..gable });
+        let end = Vec2::new(4.9, 0.0);
+        assert!(gable.roof(end) == 15.0 && hip.roof(end) < 13.1 && (half.roof(Vec2::new(5.0, 0.0)) - 14.0).abs() < 0.01);
+        assert!(hip.roof(Vec2::new(1.9, 0.0)) == 15.0 && gable.roof(Vec2::ZERO) == hip.roof(Vec2::ZERO));
+        // nothing of it lies over its own roof
+        for s in [gable, hip, half] {
+            let o = world::to_local2(s.at);
+            for c in s.corners() {
+                assert!(c.y <= s.roof(Vec2::new(c.x - o.x, c.z - o.y)) + 0.01, "{c:?}");
+            }
+        }
+    }
     #[test]
     fn rays_get_walls_and_roof() {
-        let s = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(4.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
+        let s = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(4.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
         let mut o = vec![];
         let i = crate::houses::Inside { half: Vec2::new(4.0, 3.0), storeys: 1, high: 2.6, deep: 0.3, key: 0, trade: crate::houses::HOME, seed: 2, facts: Default::default() };
         let masses = [build::Mass { lo: [-4.0, 0.0, -3.0], shape: build::WALLS, hi: [4.0, 3.0, 3.0], of: 0 }, build::Mass { lo: [-4.0, 3.0, -3.0], shape: build::ROOF, hi: [4.0, 5.0, 3.0], of: 0 }];

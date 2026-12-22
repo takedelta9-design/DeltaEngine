@@ -213,7 +213,30 @@ fn shade_at(wp: vec3<f32>, far: f32) -> f32 {
     }
     return 1.0;
 }
-// the same light on a picture and on a mesh. mat: 0 cloth, 0.5 hair, 1 skin; gy: the ground they stand on
+// what each cloth does to light, as cloth.wgsl has it for people drawn in full (a test compares the two): cotton, linen, silk, denim,
+// wool, leather
+const CLOTH_TURN: array<f32, 6> = array<f32, 6>(0.15, 0.12, 0.05, 0.08, 0.32, 0.0);
+const CLOTH_FUZZ: array<f32, 6> = array<f32, 6>(0.26, 0.20, 0.44, 0.14, 0.64, 0.035);
+const CLOTH_ROUGH: array<f32, 6> = array<f32, 6>(0.56, 0.62, 0.25, 0.51, 0.71, 0.29);
+const CLOTH_SPEC: array<f32, 6> = array<f32, 6>(0.42, 0.35, 1.0, 0.52, 0.26, 1.14);
+// which of them a `mat` below 0.25 means (made_of packs it)
+fn cloth_of(mat: f32) -> u32 { return min(u32(max(mat, 0.0) * 25.0 + 0.5), 5u); }
+// the shine of a dull surface (ggx in human.wgsl)
+fn dull_shine(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
+    let nl = max(dot(n, l), 0.0);
+    let hv = v + l;
+    let hl2 = dot(hv, hv);
+    if (nl <= 0.0 || hl2 <= 1.0e-6) { return 0.0; }
+    let h = hv * inverseSqrt(hl2);
+    let nh = max(dot(n, h), 0.0);
+    let nv = max(dot(n, v), 0.02);
+    let a2 = a * a;
+    let denom = nh * nh * (a2 - 1.0) + 1.0;
+    let omh = max(1.0 - max(dot(h, v), 0.0), 0.0);
+    let omh2 = omh * omh;
+    return a2 / (3.14159 * denom * denom) * 0.5 / mix(2.0 * nl * nv, nl + nv, a) * (0.04 + 0.96 * omh2 * omh2 * omh) * nl;
+}
+// the same light on a picture and on a mesh. mat: below 0.25 a cloth, 0.5 hair, 1 skin; gy: the ground they stand on
 fn lit(wp: vec3<f32>, n: vec3<f32>, v: vec3<f32>, alb: vec3<f32>, mat: f32, gy: f32, far: f32) -> vec3<f32> {
     // Match daylight.wgsl world lighting (sun + land hill/cloud shadows + 3D GI volume + grounded foot AO)
     let sun = ig.sun_dir.xyz;
@@ -301,10 +324,17 @@ fn lit(wp: vec3<f32>, n: vec3<f32>, v: vec3<f32>, alb: vec3<f32>, mat: f32, gy: 
         }
         return alb * (ig.sun_rad.rgb * (0.15 + 0.85 * ndl) * sun_vis + amb * 0.85) + ig.sun_rad.rgb * (sheen * sun_vis);
     }
-    // Cloth: crisp matte fabric diffuse + subtle grazing rim
+    // Cloth, as fs_cloth lights it: soft where it turns from the sun, a pale edge where the fibres stand against the light, a dull shine
+    let m = cloth_of(mat);
+    let turn = CLOTH_TURN[m];
+    let key = ig.sun_rad.rgb * sun_vis;
     let omv = max(1.0 - max(dot(n, v), 0.0), 0.0);
-    let rim = (omv * omv * omv) * 0.06;
-    return alb * (ig.sun_rad.rgb * ndl * sun_vis + amb * (1.0 + rim));
+    let omv2 = omv * omv;
+    var sh = alb * (omv2 * omv2 * CLOTH_FUZZ[m]) * (key * clamp(d_ns * 0.5 + 0.5, 0.0, 1.0) + amb);
+    if (sun_vis > 0.001) {
+        sh += key * (dull_shine(n, v, sun, CLOTH_ROUGH[m]) * CLOTH_SPEC[m] * 3.14159265);
+    }
+    return alb * (key * (max(d_ns * (1.0 - turn) + turn, 0.0) / (1.0 + turn)) + amb) + sh;
 }
 // mesh and picture share the pixels where one turns into the other
 fn grain(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(floor(p), vec2<f32>(0.06711056, 0.00583715)))); }
@@ -472,7 +502,7 @@ fn bend(v: BodyIn, k: u32, look: vec4<f32>) -> BodyV {
     o.nrm = n;
     o.uv = v.uv;
     o.col = v.col;
-    o.scalp = max(v.nrm.w, 0.0);
+    o.scalp = v.nrm.w;
     o.who = k;
     o.hair = u32(hair);
     return o;
@@ -500,7 +530,16 @@ fn vs_body_bake(v: BodyIn, @builtin(instance_index) k: u32) -> BodyV {
 // colour, and what it is made of (as `lit` wants it)
 fn made_of(v: BodyV, skin: vec3<f32>) -> vec4<f32> {
     if (v.hair == 1u) { return vec4<f32>(v.col.rgb, 0.5); }
-    if (v.col.w < 0.5) { return vec4<f32>(v.col.rgb / max(1.0 - v.col.w, 1.0e-4), 0.0); }
+    if (v.col.w < 0.5) {
+        // cloth: which one stands below zero where skin has the hair over its roots
+        let cloth = u32(clamp(-v.scalp * 8.0 - 0.5, 0.0, 5.0));
+        var alb = v.col.rgb / max(1.0 - v.col.w, 1.0e-4);
+        if (cloth == 3u) {
+            // denim is paler where it is rubbed (cloth.wgsl), here by the mean of it
+            alb = mix(alb, mix(vec3<f32>(dot(alb, vec3<f32>(0.3, 0.6, 0.1))), vec3<f32>(0.50, 0.53, 0.57), 0.35) + alb * 0.5, 0.14);
+        }
+        return vec4<f32>(alb, f32(cloth) * 0.04);
+    }
     // Match human.wgsl skin tone shift & scalp darkening
     let w = whos[v.who];
     var alb = skin;

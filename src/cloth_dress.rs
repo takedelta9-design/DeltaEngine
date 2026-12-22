@@ -455,6 +455,293 @@ pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
     m
 }
 
+// Aprons, belts and neck scarves. An apron says at a glance what somebody does, and a pale one over dark clothes is seen from far off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Apron {
+    pub bib: bool,   // up over the chest, with straps to the neck
+    pub length: f32, // as a share of the way from the waist to the knee
+    pub colour: [f32; 3], // linear
+    pub cloth: usize,     // of cloth::CLOTHS
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Extras {
+    pub apron: Option<Apron>,
+    pub belt: Option<[f32; 3]>,  // linear
+    pub scarf: Option<[f32; 3]>, // round the neck
+}
+impl Extras {
+    pub fn any(&self) -> bool {
+        self.apron.is_some() || self.belt.is_some() || self.scarf.is_some()
+    }
+}
+
+// `worn`: what outfit() gave them
+pub fn extras(w: &Wearer, worn: &[Option<Garment>; 3], rnd: &mut dyn FnMut() -> f32) -> Extras {
+    if w.age < 15.0 {
+        return Extras::default();
+    }
+    let job = w.trade.filter(|_| w.age < 70.0);
+    let (chance, shade, neck, means) = (rnd(), rnd(), rnd(), rnd());
+    let lin = |d: Dye| super::cloth::dye(&d).to_array();
+    let one = |l: &[Dye]| lin(l[((shade * l.len() as f32) as usize).min(l.len() - 1)]);
+    let apron = |bib: bool, length: f32, colour: [f32; 3], cloth: usize| Some(Apron { bib, length, colour, cloth });
+    let outer = worn[2].map(|g| g.wear);
+    let coat = outer == Some(COAT);
+    let apron = match job {
+        Some(BAKER) => apron(true, 1.05, one(&[WHITE, WHITE, LINEN]), COTTON),
+        Some(SMITH) => apron(true, 1.15, one(&[WALNUT, TAN]), LEATHER),
+        Some(JOINER) => apron(true, 0.95, one(&[TAN, ECRU, FADED]), FLAX),
+        Some(SHOP) if !coat => apron(w.woman, 1.0, one(&[WHITE, LINEN]), COTTON),
+        Some(INN) if !coat => apron(w.woman, 1.3, one(if w.woman { &[WHITE, LINEN] } else { &[WHITE, WHITE, BLACK] }), COTTON),
+        // at home and over the stove
+        None if w.woman && outer.is_none() => {
+            let often = if w.wealth >= 0.62 { 0.3 } else if w.age >= 62.0 || w.wealth < 0.34 { 0.85 } else { 0.65 };
+            (chance < often).then(|| Apron { bib: means < 0.75, length: 0.9, colour: one(if w.age >= 62.0 { &[LINEN, FADED, GREY, INDIGO] } else { &[WHITE, WHITE, LINEN, FADED, INDIGO, MADDER] }), cloth: FLAX })
+        }
+        _ => None,
+    };
+    let manual = job.is_some_and(|t| !matches!(t, DOCTOR | CHEMIST | OFFICE | HALL | TEACHER | HOSPITAL));
+    let belt = (!w.woman && manual && outer.is_none()).then(|| [BLACK_LEATHER, DARK_BROWN, BROWN][((means * 3.0) as usize).min(2)]);
+    let outdoors = job.is_some_and(|t| matches!(t, MINE | COLLIERY | QUARRY | BUILDER | FARM | HERDS | BOATS | WOODS | CARTER));
+    let cold = w.warm < 9.0;
+    let scarf = (outdoors && w.warm <= 18.0 && neck < if cold { 0.9 } else { 0.55 }).then(|| one(&[MADDER, MADDER, NAVY, RUST, OCHRE, ECRU]));
+    Extras { apron, belt, scarf }
+}
+
+// where the things are tied, on the body as modelled (y up, z forward)
+#[derive(Clone, Copy, Debug)]
+pub struct Stature {
+    pub waist: f32,
+    pub neck: f32, // the root of the neck
+    pub knee: f32,
+    pub mid: f32,     // z of the trunk's axis
+    pub mid_neck: f32, // z of the neck's
+}
+impl Stature {
+    pub fn of(d: &crate::human::Data, r: &crate::human::Rest) -> Stature {
+        let j = |n: &str| r.j[d.bone(n)];
+        let (low, mid, neck) = (j("spine05"), j("spine03"), j("neck01"));
+        Stature { waist: low.y + 0.03 + (mid.y + 0.02 - low.y) * 0.5, neck: neck.y + 0.012, knee: j("lowerleg01.L").y, mid: mid.z, mid_neck: neck.z }
+    }
+}
+// a point of what is covered: clothes or skin
+#[derive(Clone, Copy, Debug)]
+pub struct Under {
+    pub p: Vec3,
+    pub v: u32,     // the point of the body whose bones move it
+    pub skin: bool, // held to only where there is no cloth
+}
+// The arms hang beside what an apron covers
+pub fn under_apron(bone: &str) -> bool {
+    !["upperarm", "lowerarm", "wrist", "metacarpal", "finger"].iter().any(|a| bone.starts_with(a))
+}
+// a point of an apron, belt or scarf: where it is at rest, which way it faces, and the two points under it that carry it
+#[derive(Clone, Copy, Debug)]
+pub struct Sewn {
+    pub p: Vec3,
+    pub n: Vec3,
+    pub colour: [f32; 3],
+    pub cloth: usize,
+    pub on: [u32; 2],
+    pub mix: f32, // how much of the second
+}
+#[derive(Clone, Debug, Default)]
+pub struct SewnMesh {
+    pub points: Vec<Sewn>,
+    pub idx: Vec<u32>,
+}
+
+const APRON_GAP: f32 = 0.015; // off what it covers
+const BELT_GAP: f32 = 0.006;
+
+struct Sewing<'a> {
+    under: &'a [Under],
+    out: SewnMesh,
+}
+impl Sewing<'_> {
+    // the nearest point under `p`, among those of a horizontal band
+    fn nearest(&self, band: &[u32], p: Vec3) -> u32 {
+        let far = |i: &u32| {
+            let u = &self.under[*i as usize];
+            u.p.distance_squared(p) * if u.skin { 4.0 } else { 1.0 }
+        };
+        band.iter().copied().min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
+    }
+    fn band(&self, y: f32, half: f32) -> Vec<u32> {
+        (0..self.under.len() as u32).filter(|i| (self.under[*i as usize].p.y - y).abs() <= half).collect()
+    }
+    // A sheet of rows with `cols` points each. Across the middle it hangs between both legs: there it is carried by one of each side
+    fn sheet(&mut self, rows: &[Vec<Vec3>], colour: [f32; 3], cloth: usize, mid: f32, closed: bool) {
+        let (r, c) = (rows.len(), rows[0].len());
+        let first = self.out.points.len() as u32;
+        for i in 0..r {
+            let band = {
+                let y = rows[i].iter().map(|p| p.y).sum::<f32>() / c as f32;
+                let mut b = self.band(y, 0.06);
+                if b.is_empty() {
+                    b = (0..self.under.len() as u32).collect();
+                }
+                b
+            };
+            for j in 0..c {
+                let p = rows[i][j];
+                let (l, rt) = if closed { ((j + c - 1) % c, (j + 1) % c) } else { (j.saturating_sub(1), (j + 1).min(c - 1)) };
+                let across = rows[i][rt] - rows[i][l];
+                let down = rows[(i + 1).min(r - 1)][j] - rows[i.saturating_sub(1)][j];
+                let out = Vec3::new(p.x, 0.0, p.z - mid);
+                let mut n = across.cross(down).normalize_or(out.normalize_or(Vec3::Z));
+                if n.dot(out) < 0.0 {
+                    n = -n;
+                }
+                const SIDE: f32 = 0.06;
+                let (on, mix) = if p.x.abs() < SIDE && !closed {
+                    ([-SIDE, SIDE].map(|x| self.nearest(&band, Vec3::new(x * 1.3, p.y, p.z))), 0.5 + 0.5 * p.x / SIDE)
+                } else {
+                    ([self.nearest(&band, p); 2], 0.0)
+                };
+                self.out.points.push(Sewn { p, n, colour, cloth, on, mix });
+            }
+        }
+        for i in 0..r - 1 {
+            for j in 0..if closed { c } else { c - 1 } {
+                let k = (j + 1) % c;
+                let [a, b, d, e] = [i * c + j, i * c + k, (i + 1) * c + j, (i + 1) * c + k].map(|x| first + x as u32);
+                self.out.idx.extend([a, b, d, b, e, d]);
+            }
+        }
+    }
+    // how far forward what is covered comes at a place seen from the front
+    fn front(&self, band: &[u32], x: f32, wide: f32, mid: f32) -> Option<f32> {
+        band.iter().map(|i| self.under[*i as usize].p).filter(|p| (p.x - x).abs() <= wide && p.z > mid).map(|p| p.z).reduce(f32::max)
+    }
+    // a ring round the axis (x 0, z mid) at height y, as tight as cloth pulled round what is there within `most` of the axis
+    fn ring(&self, y: f32, mid: f32, half: f32, most: f32, gap: f32) -> Vec<Vec3> {
+        const N: usize = 20;
+        let mut r = [0.0f32; N];
+        for i in self.band(y, half) {
+            let p = self.under[i as usize].p;
+            let (x, z) = (p.x, p.z - mid);
+            let far = (x * x + z * z).sqrt();
+            if far < most {
+                let k = (x.atan2(z) / std::f32::consts::TAU * N as f32).round() as i32;
+                let k = k.rem_euclid(N as i32) as usize;
+                r[k] = r[k].max(far);
+            }
+        }
+        let any = r.iter().copied().fold(0.05f32, f32::max);
+        for _ in 0..3 {
+            for k in 0..N {
+                let near = (r[(k + 1) % N] + r[(k + N - 1) % N]) * 0.5;
+                r[k] = r[k].max(if near > 0.0 { near * 0.96 } else { any * 0.7 });
+            }
+        }
+        (0..N).map(|k| {
+            let (s, c) = (k as f32 / N as f32 * std::f32::consts::TAU).sin_cos();
+            Vec3::new(s * (r[k] + gap), y, mid + c * (r[k] + gap))
+        }).collect()
+    }
+    // a narrow flat strip on the front, from one place (x, y, half width) to the next
+    fn strip(&mut self, way: &[(f32, f32, f32)], colour: [f32; 3], cloth: usize, mid: f32, gap: f32) {
+        let mut z = mid + 0.08;
+        let rows: Vec<Vec<Vec3>> = way.iter().map(|&(x, y, half)| {
+            let band = self.band(y, 0.025);
+            z = self.front(&band, x, half + 0.012, mid - 0.02).map_or(z, |f| f + gap);
+            vec![Vec3::new(x - half, y, z), Vec3::new(x + half, y, z)]
+        }).collect();
+        self.sheet(&rows, colour, cloth, mid, false);
+    }
+
+    fn apron(&mut self, a: &Apron, s: &Stature) {
+        const COLS: usize = 11;
+        const STEP: f32 = 0.045;
+        let waist_band = self.band(s.waist, 0.03);
+        // half the width of the trunk at the waist
+        let wide = waist_band.iter().map(|i| self.under[*i as usize].p.x.abs()).filter(|x| *x < 0.3).fold(0.0f32, f32::max).clamp(0.11, 0.24);
+        let hem = s.waist - (s.waist - s.knee) * a.length;
+        let top = if a.bib { s.waist + (s.neck - s.waist) * 0.62 } else { s.waist };
+        // the rows, from the top: the waist is one of them
+        let up = ((top - s.waist) / STEP).ceil() as usize;
+        let down = ((s.waist - hem) / STEP).ceil().max(1.0) as usize;
+        let ys: Vec<f32> = (0..up).map(|i| top - (top - s.waist) * i as f32 / up as f32).chain((0..=down).map(|i| s.waist + (hem - s.waist) * i as f32 / down as f32)).collect();
+        let mut rows: Vec<Vec<Vec3>> = vec![];
+        for (i, &y) in ys.iter().enumerate() {
+            let half = if y > s.waist { wide * (0.9 - 0.3 * ((y - s.waist) / (top - s.waist).max(0.01))) } else { wide * (0.9 + 0.15 * (s.waist - y) / (s.waist - hem)) };
+            let x = |j: usize| (j as f32 / (COLS - 1) as f32 * 2.0 - 1.0) * half;
+            let band = self.band(y, STEP * 0.6);
+            let found: Vec<Option<f32>> = (0..COLS).map(|j| self.front(&band, x(j), half / (COLS - 1) as f32 * 1.3, s.mid)).collect();
+            let mut z: Vec<f32> = (0..COLS).map(|j| {
+                let near = (0..COLS).filter_map(|k| found[k].map(|z| (k.abs_diff(j), z))).min_by_key(|q| q.0);
+                near.map_or_else(|| rows.last().map_or(s.mid + 0.1, |r| r[j].z - APRON_GAP), |q| q.1)
+            }).collect();
+            // stretched across: no hollow between the legs or the breasts
+            let was = z.clone();
+            for j in 1..COLS - 1 {
+                for l in 0..j {
+                    for r in j + 1..COLS {
+                        let t = (j - l) as f32 / (r - l) as f32;
+                        z[j] = z[j].max(was[l] + (was[r] - was[l]) * t);
+                    }
+                }
+            }
+            rows.push((0..COLS).map(|j| {
+                let mut at = z[j] + APRON_GAP;
+                // below the waist it hangs: it does not go back in under the belly faster than cloth falls
+                if i > 0 && y < s.waist {
+                    at = at.max(rows[i - 1][j].z - (ys[i - 1] - y) * 0.2);
+                }
+                Vec3::new(x(j), y, at)
+            }).collect());
+        }
+        self.sheet(&rows, a.colour, a.cloth, s.mid, false);
+        // the strings round the waist
+        let tie = [0.014f32, -0.014].map(|d| self.ring(s.waist + d, s.mid, 0.02, 0.3, APRON_GAP * 0.8));
+        self.sheet(&tie, a.colour, a.cloth, s.mid, true);
+        if a.bib {
+            let from = rows[0][COLS - 1].x - 0.016;
+            for side in [-1.0f32, 1.0] {
+                let way: Vec<(f32, f32, f32)> = (0..6).map(|i| {
+                    let t = i as f32 / 5.0;
+                    (side * (from + (0.05 - from) * t), top - 0.01 + (s.neck + 0.005 - top) * t, 0.014)
+                }).collect();
+                self.strip(&way, a.colour, a.cloth, s.mid, APRON_GAP);
+            }
+        }
+    }
+}
+
+// The one builder of these: for the body drawn in full (cloth.rs, over the cloth as it was cut), the meshes and so the pictures
+// (npc_lod.rs, over the clothed body) and the stand-ins (look.rs)
+pub fn sew_extras(e: &Extras, s: &Stature, under: &[Under]) -> SewnMesh {
+    let mut m = Sewing { under, out: SewnMesh::default() };
+    if under.is_empty() {
+        return m.out;
+    }
+    if let Some(c) = e.belt {
+        let belt = [0.024f32, -0.024].map(|d| m.ring(s.waist + d, s.mid, 0.02, 0.3, BELT_GAP));
+        m.sheet(&belt, c, LEATHER, s.mid, true);
+        // the buckle
+        let z = belt[0][0].z.max(belt[1][0].z) + 0.004;
+        let buckle = [0.020f32, -0.020].map(|d| vec![Vec3::new(-0.026, s.waist + d, z), Vec3::new(0.026, s.waist + d, z)]);
+        m.sheet(&buckle, [0.30, 0.27, 0.20], LEATHER, s.mid, false);
+    }
+    if let Some(a) = &e.apron {
+        m.apron(a, s);
+    }
+    if let Some(c) = e.scarf {
+        let roll = [(0.050f32, -0.004f32), (0.028, 0.014), (-0.004, 0.012)].map(|(d, out)| m.ring(s.neck + d, s.mid_neck, 0.015, 0.11, 0.008 + out));
+        m.sheet(&roll, c, FLAX, s.mid_neck, true);
+        // its ends on the chest
+        for side in [-1.0f32, 1.0] {
+            let way: Vec<(f32, f32, f32)> = (0..4).map(|i| {
+                let t = i as f32 / 3.0;
+                (side * (0.008 + 0.040 * t), s.neck + 0.005 - 0.17 * t, 0.028 - 0.020 * t)
+            }).collect();
+            m.strip(&way, c, FLAX, s.mid, APRON_GAP + 0.008);
+        }
+    }
+    m.out
+}
+
 // Makes the foot of the body as modelled into a shoe or a boot. p, n: every point of the body and which way it faces; leg: those
 // of one leg below the knee; ankle, ball: its joints. In front of the ankle all points go onto one smooth outline round the toes
 // (flat sole on the floor, round toe cap), so that no toe shows; round the heel and the shaft they move out by the leather's
@@ -584,6 +871,88 @@ mod tests {
                 _ => {}
             }
         });
+    }
+    // a body of tubes: two legs, a trunk and a neck, the feet at 0
+    fn tubes() -> Vec<Under> {
+        let mut v = vec![];
+        let mut tube = |x: f32, y0: f32, y1: f32, rx: f32, rz: f32| {
+            let n = ((y1 - y0) / 0.01) as usize;
+            for i in 0..=n {
+                for k in 0..48 {
+                    let (s, c) = (k as f32 / 48.0 * std::f32::consts::TAU).sin_cos();
+                    v.push(Under { p: Vec3::new(x + rx * s, y0 + (y1 - y0) * i as f32 / n as f32, rz * c), v: 0, skin: false });
+                }
+            }
+        };
+        tube(-0.10, 0.05, 0.92, 0.07, 0.07);
+        tube(0.10, 0.05, 0.92, 0.07, 0.07);
+        tube(0.0, 0.92, 1.45, 0.17, 0.12);
+        tube(0.0, 1.45, 1.55, 0.055, 0.055);
+        v
+    }
+    const STATURE: Stature = Stature { waist: 1.02, neck: 1.46, knee: 0.50, mid: 0.0, mid_neck: 0.0 };
+    #[test]
+    fn an_apron_hangs_in_front_of_the_body_from_chest_to_knee() {
+        let under = tubes();
+        let white = Apron { bib: true, length: 1.05, colour: [0.8; 3], cloth: COTTON };
+        let m = sew_extras(&Extras { apron: Some(white), ..Default::default() }, &STATURE, &under);
+        let ys = m.points.iter().map(|q| q.p.y);
+        assert!(ys.clone().fold(f32::MAX, f32::min) < STATURE.knee && ys.fold(f32::MIN, f32::max) > 1.40);
+        // nowhere inside the body: no point of the sheet, nor the middle of a face of it
+        let inside = |p: Vec3| {
+            let ell = |x: f32, rx: f32, rz: f32| ((p.x - x) / rx).powi(2) + (p.z / rz).powi(2) < 1.0;
+            if p.y > 1.45 { ell(0.0, 0.055, 0.055) } else if p.y > 0.92 { ell(0.0, 0.17, 0.12) } else { ell(-0.10, 0.07, 0.07) || ell(0.10, 0.07, 0.07) }
+        };
+        for t in m.idx.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.points[i as usize].p);
+            assert!(!inside(a) && !inside((a + b + c) / 3.0), "{a:?} {b:?} {c:?}");
+        }
+        // broad enough to be seen from above, and before the front of the thighs
+        let low: Vec<&Sewn> = m.points.iter().filter(|q| (q.p.y - 0.75).abs() < 0.03).collect();
+        assert!(low.iter().any(|q| q.p.x < -0.13) && low.iter().any(|q| q.p.x > 0.13));
+        assert!(low.iter().any(|q| q.p.x.abs() < 0.02 && q.p.z > 0.075 && q.n.z > 0.7));
+        assert!(m.points.iter().all(|q| q.n.is_finite() && (q.on[0] as usize) < under.len() && (0.0..=1.0).contains(&q.mix)));
+        assert!(m.idx.len() / 3 < 1200, "{} triangles", m.idx.len() / 3);
+    }
+    #[test]
+    fn a_belt_and_a_scarf_go_all_round() {
+        let e = Extras { belt: Some(BROWN), scarf: Some([0.3, 0.02, 0.02]), ..Default::default() };
+        let m = sew_extras(&e, &STATURE, &tubes());
+        let belt: Vec<&Sewn> = m.points.iter().filter(|q| q.colour == BROWN).collect();
+        for q in &belt {
+            let r = (q.p.x / 0.17).powi(2) + (q.p.z / 0.12).powi(2);
+            assert!(r > 1.0 && r < 1.35, "{:?}", q.p);
+        }
+        assert!(belt.iter().any(|q| q.p.z < -0.11) && belt.iter().any(|q| q.p.z > 0.11));
+        assert!(m.points.iter().any(|q| q.p.y > 1.46 && q.p.z < -0.05));
+    }
+    #[test]
+    fn aprons_belts_and_scarves_go_with_the_work() {
+        let mut seed = 11;
+        let (mut home, mut at_home) = (0, 0);
+        everybody(|w, l| {
+            seed += 1;
+            let e = extras(w, &l, &mut dice(seed));
+            let job = w.trade.filter(|_| w.age < 70.0);
+            match job {
+                Some(BAKER | SMITH | JOINER) => assert!(e.apron.is_some_and(|a| a.bib), "{w:?}"),
+                Some(DOCTOR | OFFICE | MINE) => assert!(e.apron.is_none(), "{w:?}"),
+                _ => {}
+            }
+            assert!(job != Some(SMITH) || e.apron.is_some_and(|a| a.cloth == LEATHER));
+            if e.belt.is_some() {
+                assert!(!w.woman && job.is_some() && l[2].is_none(), "{w:?}");
+            }
+            assert!(e.scarf.is_none() || (w.warm <= 18.0 && job.is_some()), "{w:?}");
+            if job.is_none() && !w.woman {
+                assert!(!e.any(), "{w:?}");
+            }
+            if job.is_none() && w.woman && l[2].is_none() {
+                at_home += 1;
+                home += e.apron.is_some() as u32;
+            }
+        });
+        assert!(home * 2 > at_home && home < at_home, "{home} of {at_home}");
     }
     fn head() -> HeadSize {
         HeadSize { mid: Vec3::new(0.0, 0.11, 0.012), wide: 0.077, long: 0.097, up: 0.07 }

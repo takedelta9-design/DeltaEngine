@@ -5,6 +5,7 @@
 mod needs;
 mod build;
 mod country;
+mod landmarks;
 mod walls;
 mod above;
 mod creator;

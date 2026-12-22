@@ -34,15 +34,22 @@ impl Made {
             return Vec2::ZERO;
         }
         let mut q = p;
-        for (lo, hi) in self.solid.iter().filter(|b| b.1.y > y + step && b.0.y < y + tall) {
-            let (a, b) = (Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z));
-            let d = q - q.clamp(a, b);
-            let l = d.length();
-            if l >= r {
-                continue;
-            }
+        // out of the one they are deepest in first: taken as listed, the corners of boxes side by side (stairs) handed them on sideways.
+        // (who has the middle in something goes as listed: that gets them out of walls made of several boxes)
+        let walls = || self.solid.iter().enumerate().filter(|(_, b)| b.1.y > y + step && b.0.y < y + tall).map(|(i, (lo, hi))| (i, Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z)));
+        let within = walls().any(|(_, a, b)| p.cmpge(a).all() && p.cmple(b).all());
+        let mut done = [usize::MAX; 16];
+        for n in 0..done.len() {
+            let deepest = walls().filter(|s| !done.contains(&s.0)).map(|(i, a, b)| (i, q.distance(q.clamp(a, b)), a, b)).filter(|s| s.1 < r)
+                .min_by(|a, b| if within { std::cmp::Ordering::Equal } else { a.1.total_cmp(&b.1) });
+            let Some((i, l, a, b)) = deepest else { break };
+            done[n] = i;
             if l > 1e-5 {
-                q += d * (r / l - 1.0);
+                q += (q - q.clamp(a, b)) * (r / l - 1.0);
+            } else if p.clamp(a, b) != p {
+                // handed into it by a push: back to the side where they stood, not through it
+                let was = p - p.clamp(a, b);
+                if was.x.abs() > was.y.abs() { q.x = if was.x < 0.0 { a.x - r } else { b.x + r }; } else { q.y = if was.y < 0.0 { a.y - r } else { b.y + r }; }
             } else {
                 let s = [(q.x - a.x, Vec2::new(a.x - r, q.y)), (b.x - q.x, Vec2::new(b.x + r, q.y)), (q.y - a.y, Vec2::new(q.x, a.y - r)), (b.y - q.y, Vec2::new(q.x, b.y + r))];
                 q = s.iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
@@ -275,5 +282,35 @@ mod tests {
             println!("RESULT from {open}: shut after {:.1} s", long.map_or(f32::NAN, |n| n as f32 / 60.0));
             assert!(long.is_some_and(|n| n > 120));
         }
+    }
+    fn made(boxes: &[([f32; 2], [f32; 2])]) -> Made {
+        let solid = boxes.iter().map(|b| (Vec3::new(b.0[0], 0.0, b.1[0]), Vec3::new(b.0[1], 2.5, b.1[1]))).collect();
+        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid })
+    }
+    // as stage.out asks: twice
+    fn put_out(m: &Made, p: Vec2, r: f32) -> Vec2 {
+        let by = m.out(p, 0.0, r, 1.5, 0.48);
+        by + m.out(p + by, 0.0, r, 1.5, 0.48)
+    }
+    // Somebody who brushes along the side of a staircase is only put out to it, not along it from one step to the next
+    #[test]
+    fn no_step_throws_them_along_the_stairs() {
+        // nine steps side by side, their sides at z = 0
+        let steps: Vec<_> = (0..9).map(|i| ([i as f32 * -0.22 - 0.22, i as f32 * -0.22], [0.0, 0.9])).collect();
+        let m = made(&steps);
+        for k in 0..200 {
+            let p = Vec2::new(-0.01 * k as f32, -0.01);
+            let by = put_out(&m, p, 0.24);
+            assert!(by.length() < 0.25, "at {p}: put {by} away");
+            assert!(m.out(p + by, 0.0, 0.239, 1.5, 0.48).length() < 1e-4, "at {p}: still in a step after {by}");
+        }
+    }
+    // By a chimney, under the end of a shelf: out of the shelf is into the next wall. They are not thrown out at the far end of that
+    #[test]
+    fn no_wall_throws_them_through_the_chimney() {
+        let m = made(&[([-6.39, -6.17], [-0.48, 0.48]), ([-6.43, -6.13], [-0.54, 0.54]), ([-6.39, -6.17], [0.48, 4.25]), ([-6.17, -3.02], [0.70, 0.82])]);
+        let p = Vec2::new(-6.129, 0.55);
+        let by = put_out(&m, p, 0.22);
+        assert!(by.length() < 0.3, "put {by} away");
     }
 }

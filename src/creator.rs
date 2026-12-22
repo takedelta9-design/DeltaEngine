@@ -101,7 +101,7 @@ pub struct Scene {
     pub skull: (Vec3, Vec<f32>), // the shape of the head that hair slides over: see comb.wgsl
     pub imp_hair: Vec<Vec<Vec3>>, // lightweight head-local guide strands for crowd impostor baking
     imp_hair_ready: bool,         // lazily populated on first impostor bake
-    pub imp_cloth: Vec<([f32; 3], f32)>, // cached per-vertex impostor clothing (rgb, outward_offset_m)
+    pub imp_cloth: Vec<([f32; 3], f32, usize)>, // cached per-vertex impostor clothing (rgb, outward_offset_m, of cloth::CLOTHS)
     shoes: Option<cloth_dress::Shoes>,   // townspeople only
     pub shod: Vec<usize>,                // points of the body that are leather
     pub grown: Option<Grown>, // hair that is ready to be given to the card
@@ -1096,6 +1096,7 @@ impl Scene {
         s.rest = s.d.rest(&s.c);
         s.put_shoes_on();
         s.put_hat_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
+        s.put_extras_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
         let b = &s.c.base.m;
         s.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         s.made += 1;
@@ -1345,6 +1346,7 @@ impl Scene {
         self.rest = self.d.rest(&self.c);
         self.put_shoes_on();
         self.put_hat_on(who);
+        self.put_extras_on(who);
         self.imp_hair_ready = false;
         self.made += 1;
         self.said.1 = u32::MAX;
@@ -1392,13 +1394,22 @@ impl Scene {
         }
         self.cloth.set_hat(hat);
     }
+    // apron, belt and neck scarf (dice of their own)
+    fn put_extras_on(&mut self, who: &cloth_dress::Wearer) {
+        let mut s = self.seed ^ 0x00a9_0211;
+        let e = cloth_dress::extras(who, &self.cloth.worn, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        });
+        self.cloth.set_extras(e);
+    }
     // what meshes and pictures are coloured by. Trouser legs hang over the boots
     fn clothes_for_pictures(&mut self) {
         self.imp_cloth = self.cloth.impostor_clothes(&self.d);
         let Some(s) = self.shoes else { return };
         for &v in &self.shod {
             if self.imp_cloth[v].1 <= 0.0 {
-                self.imp_cloth[v] = (s.colour, 1e-5);
+                self.imp_cloth[v] = (s.colour, 1e-5, 5); // leather
             }
         }
     }
