@@ -21,6 +21,14 @@ impl Settle {
         if self.lie { 3.0 } else { 1.25 }
     }
 }
+impl Scene {
+    // how they hold themselves from now on (motion.rs, Carriage)
+    pub fn world_carry(&mut self, c: crate::human::motion::Carriage) {
+        if let Some(m) = self.mover.as_mut() {
+            m.carriage = c;
+        }
+    }
+}
 struct Bones {
     root: usize,
     back: usize, // the lowest of the spine
@@ -218,6 +226,95 @@ impl Scene {
 mod tests {
     use super::*;
     use crate::keys_test::Try;
+    // Somebody is walked or stood for a while, and watched: how fast they go, how far a foot that stands slides (cm), how far the hips and the
+    // head are from the middle between the feet, and how far the hands swing
+    struct Seen {
+        pace: f32,
+        slid: f32,
+        hips: (f32, f32), // the hips to the left of that middle, least and most
+        head: f32,        // the head ahead of the hips, on average
+        swing: f32,       // a hand ahead and behind of the hips, most minus least
+    }
+    fn watch(t: &mut Try, secs: f32, mut each: impl FnMut(&mut Scene, f32)) -> Seen {
+        let dt = 1.0 / 30.0;
+        let (ball, hand) = (["toe3-1.L", "toe3-1.R"].map(|n| t.sc.d.bone(n)), t.sc.d.bone("wrist.L"));
+        let (head, legs) = (t.sc.d.bone("head"), ["upperleg01.L", "upperleg01.R"].map(|n| t.sc.d.bone(n)));
+        let mut held: [Option<glam::Vec2>; 2] = [None; 2];
+        let mut o = Seen { pace: 0.0, slid: 0.0, hips: (f32::MAX, f32::MIN), head: 0.0, swing: 0.0 };
+        let (mut reach, mut from, mut n) = ((f32::MAX, f32::MIN), None, 0.0);
+        let warm = 2.0;
+        for k in 0..((warm + secs) / dt) as i32 {
+            let now = k as f32 * dt;
+            each(&mut t.sc, now);
+            t.sc.step_world(dt);
+            if now < warm {
+                continue;
+            }
+            let p = &t.sc.pose.t;
+            let flat = |i: usize| glam::Vec2::new(p[i].x, p[i].z);
+            let way = t.sc.world_facing();
+            let (ahead, left) = (glam::Vec2::new(way.sin(), way.cos()), glam::Vec2::new(way.cos(), -way.sin()));
+            let hips = (flat(legs[0]) + flat(legs[1])) * 0.5;
+            for s in 0..2 {
+                let on = t.sc.mover.as_ref().unwrap().foot_held(s);
+                match (on, held[s]) {
+                    (true, Some(at)) => o.slid = o.slid.max(at.distance(flat(ball[s])) * 100.0),
+                    (true, None) => held[s] = Some(flat(ball[s])),
+                    _ => held[s] = None,
+                }
+            }
+            let mid = (flat(ball[0]) + flat(ball[1])) * 0.5;
+            let side = (hips - mid).dot(left) * 100.0;
+            o.hips = (o.hips.0.min(side), o.hips.1.max(side));
+            o.head += (flat(head) - hips).dot(ahead) * 100.0;
+            let h = (flat(hand) - hips).dot(ahead) * 100.0;
+            reach = (reach.0.min(h), reach.1.max(h));
+            from.get_or_insert((t.sc.place, now));
+            n += 1.0;
+        }
+        let (at, when) = from.unwrap();
+        o.pace = at.distance(t.sc.place) / (warm + secs - dt - when).max(dt);
+        (o.head, o.swing) = (o.head / n, reach.1 - reach.0);
+        o
+    }
+    // another walk for another person, and none of them slides
+    #[test]
+    fn carriage_walks_and_stands() {
+        needs!(Assets);
+        use crate::folk::{manner, Do};
+        let mut t = Try::new();
+        let go = |sc: &mut Scene, way: glam::Vec2| sc.set_world_steer(way, None, 0, (sc.world_head() - Vec3::Z * 3.0, Vec3::Z));
+        let walkers = [
+            ("as recorded", crate::folk::Manner::default()),
+            ("of 30", manner(11, 0, 12.0, 30, None, Do::Stroll, 0.0)),
+            ("of 80", manner(11, 0, 12.0, 80, None, Do::Stroll, 0.0)),
+            ("of 30 in rain", manner(11, 0, 12.0, 30, None, Do::Buy, 1.0)),
+        ];
+        let mut seen = vec![];
+        for (name, m) in walkers {
+            let start = t.sc.place;
+            t.sc.world_carry(m.carry);
+            let o = watch(&mut t, 8.0, |sc, _| go(sc, glam::Vec2::new(0.0, m.pace)));
+            println!("RESULT walks {name}: {:.2} m/s, a standing foot slides {:.1} cm, head {:.1} cm ahead of the hips, hand swings {:.0} cm", o.pace, o.slid, o.head, o.swing);
+            seen.push(o);
+            t.sc.place_world(start, 0.0);
+        }
+        for o in &seen[1..] {
+            assert!(o.slid < seen[0].slid + 1.5, "{} cm", o.slid);
+        }
+        assert!(seen[2].pace < seen[1].pace * 0.85 && seen[2].head > seen[1].head + 3.0);
+        // standing, the weight goes from leg to leg
+        t.sc.world_carry(Default::default());
+        let still = watch(&mut t, 16.0, |sc, _| go(sc, glam::Vec2::ZERO));
+        let shifts = watch(&mut t, 16.0, |sc, now| {
+            sc.world_carry(crate::human::motion::Carriage { shift: if (now / 4.0) as i32 % 2 == 0 { 0.055 } else { -0.055 }, ..Default::default() });
+            go(sc, glam::Vec2::ZERO);
+        });
+        for (name, o) in [("as recorded", &still), ("shifting", &shifts)] {
+            println!("RESULT stands {name}: hips from {:.1} to {:.1} cm beside the middle, a foot slides {:.1} cm", o.hips.0, o.hips.1, o.slid);
+        }
+        assert!(shifts.hips.1 - shifts.hips.0 > still.hips.1 - still.hips.0 + 6.0 && shifts.slid < still.slid + 1.0);
+    }
     // by numbers alone: bones keep their length, seat, feet and hands are where they belong, and nothing jumps on the way there
     #[test]
     fn people_sit_and_lie() {

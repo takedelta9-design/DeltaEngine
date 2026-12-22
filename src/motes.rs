@@ -113,20 +113,20 @@ fn rgba(c: Vec3, a: f32) -> [f32; 4] {
 }
 
 // ---- smoke
-// Whether the fire of this house is lit: 0 cold, 1 a good fire. Homes burn wood round the meals and through cold days; a smithy and a
-// bakery while they work.
-pub fn smoking(k: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
+// Whether the fire of this house is lit: 0 cold, 1 a good fire. Who cooks is asked of the plan the lamps go by (lamps::cooking), so a
+// house that smokes is one where somebody is up. Homes keep the stove going on cold days; smithies and works burn while they work.
+pub fn smoking(seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
     use worldsim::people::trades::*;
-    let d = dice(k, 11);
-    let h = hour + (dice(k, 12) - 0.5) * 1.4; // nobody lights up by the clock
-    let meal = [(5.8, 8.6), (11.2, 13.4), (17.2, 21.0)].iter().any(|(a, b)| h > *a && h < *b);
-    let at_work = (6.0..18.0).contains(&h);
-    match trade {
-        t if t == crate::houses::HOME => {
-            if meal && d < 0.8 || h > 5.0 && h < 23.0 && warmth < 6.0 && d < 0.65 { 0.6 + 0.4 * dice(k, 13) } else if d < 0.12 { 0.35 } else { 0.0 }
-        }
-        t if [SMITH, BREWER, BAKER, PLANT, ENGINES].iter().any(|x| *x == t as usize) => if at_work || t as usize == BAKER && h > 3.0 && h < 14.0 { 1.0 } else { 0.0 },
-        _ => if meal && d < 0.4 { 0.5 } else { 0.0 },
+    let d = dice(seed, 11);
+    let home = trade == crate::houses::HOME;
+    if crate::lamps::cooking(seed, trade, hour) {
+        if home { 0.6 + 0.4 * dice(seed, 13) } else { 1.0 }
+    } else if [SMITH, BREWER, PLANT, ENGINES].contains(&(trade as usize)) {
+        if (6.0..18.0).contains(&hour) { 1.0 } else { 0.0 }
+    } else if home && warmth < 6.0 && d < 0.65 && crate::lamps::awake(seed, trade, hour) {
+        0.6
+    } else {
+        0.0
     }
 }
 // puffs from one chimney: each rises, is taken by the wind, spreads and fades
@@ -579,8 +579,8 @@ fn dust(o: &mut Out, v: &View, now: &Now) {
 fn stack_tops(pieces: &[build::Mass]) -> impl Iterator<Item = Vec3> + '_ {
     pieces.iter().filter(|m| m.kind() == build::CHIMNEY).map(|m| Vec3::new((m.lo[0] + m.hi[0]) * 0.5, m.hi[1], (m.lo[2] + m.hi[2]) * 0.5))
 }
-// the chimneys round a place: top, house, its trade
-type Chimneys = Vec<(Vec3, u32, u8)>;
+// the chimneys round a place: top, house, its trade, its household
+type Chimneys = Vec<(Vec3, u32, u8, u32)>; // and the number its household's day follows from
 fn chimneys(eye: Vec3) -> Chimneys {
     let Some(t) = towns::get() else { return vec![] };
     let mut l = vec![];
@@ -589,7 +589,7 @@ fn chimneys(eye: Vec3) -> Chimneys {
         for top in stack_tops(t.masses(s.k)) {
             let mid = s.place(Vec2::new(top.x, top.z));
             // (the pieces count their heights from the foot of the house, not from its floor)
-            l.push((Vec3::new(mid.x, s.foot + top.y, mid.y), s.k, inner.trade));
+            l.push((Vec3::new(mid.x, s.foot + top.y, mid.y), s.k, inner.trade, inner.seed));
         }
     }
     l
@@ -607,11 +607,11 @@ fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec
     insects(o, v, now);
     leaves(o, v, now);
     // smoke last, nearest first: in a large town the far chimneys are what goes without
-    for (top, k, trade) in stacks {
+    for (top, k, trade, seed) in stacks {
         if (*top - v.eye).dot(v.fwd) < -10.0 {
             continue;
         }
-        let s = smoking(*k, *trade, now.hour, now.warmth);
+        let s = smoking(*seed, *trade, now.hour, now.warmth);
         if s > 0.0 {
             let dark = if [SMITH, PLANT].contains(&(*trade as usize)) { 0.7 } else { 0.0 };
             smoke(o, v, *top, *k, s, dark);
@@ -739,7 +739,8 @@ mod tests {
     fn a_fire_burns_at_breakfast_and_a_smithy_while_it_works() {
         let lit = |trade: u8, hour: f32, warmth: f32| (0..200).filter(|k| smoking(*k, trade, hour, warmth) > 0.4).count();
         let home = crate::houses::HOME;
-        assert!(lit(home, 7.2, 15.0) > 100 && lit(home, 15.5, 15.0) == 0 && lit(home, 2.0, 15.0) == 0);
+        assert!(lit(home, 7.2, 15.0) > 100 && lit(home, 15.5, 15.0) == 0);
+        assert!(lit(home, 2.0, 0.0) < 20, "a sleeping house does not smoke");
         assert!(lit(home, 15.5, 0.0) > 80, "cold days keep the stove going");
         let smith = worldsim::people::trades::SMITH as u8;
         assert!(lit(smith, 10.0, 15.0) == 200 && lit(smith, 22.0, 15.0) == 0);

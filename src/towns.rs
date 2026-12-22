@@ -133,6 +133,7 @@ pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
 enum Item {
     Way(DVec2, DVec2, f32),
     House(DVec2, Vec2, Vec2),
+    Field(DVec2, Vec2, Vec2, u32), // country.rs: middle, way, half, what grows and what goes round it
 }
 static TOWNS: std::sync::OnceLock<Option<Towns>> = std::sync::OnceLock::new();
 static PEOPLE: std::sync::OnceLock<std::sync::Arc<Book>> = std::sync::OnceLock::new();
@@ -164,10 +165,16 @@ fn firm_look(kind: usize, most: u32, f: u32) -> Look {
     use trades::*;
     let n = most as f32;
     let (storeys, high, pitch, walls, roof): (f32, f32, f32, &[usize], usize) = match kind {
-        FARM | HERDS => (1.0, 4.2, 0.85, &[5, 3, 4], 2),
-        BOATS | WOODS | QUARRY | CARTER | BUILDER => (1.0, 3.6, 0.6, &[3, 4, 5], 2),
+        FARM => (1.0, 4.2, 0.85, &[5, 3, 4], 3), // under thatch
+        HERDS => (1.0, 4.2, 0.85, &[5, 3, 4], 2),
+        BOATS => (1.0, 3.6, 0.6, &[3, 4, 5], 1), // tarred
+        WOODS => (1.0, 3.6, 0.6, &[3, 4], 2),    // shingles
+        QUARRY => (1.0, 3.6, 0.6, &[4, 2], 4),   // dark tiles on stone
+        CARTER => (1.0, 3.6, 0.6, &[3, 4, 5], 5), // tin
+        BUILDER => (1.0, 3.6, 0.6, &[3, 4, 5], 0), // tiles
         MINE | COLLIERY | PLANT => (1.0, if n > 20.0 { 8.0 } else { 4.5 }, 0.35, &[2, 4], 1),
-        WEAVER | SMITH | JOINER | BREWER | ENGINES => (if n > 60.0 { 2.0 } else { 1.0 }, if n > 14.0 { 4.4 } else { 3.2 }, 0.4, &[2, 2, 8], 1),
+        JOINER => (1.0, 3.2, 0.4, &[8, 3], 5),
+        WEAVER | SMITH | BREWER | ENGINES => (if n > 60.0 { 2.0 } else { 1.0 }, if n > 14.0 { 4.4 } else { 3.2 }, 0.4, &[2, 2, 8], 1),
         HOSPITAL | TEACHER | HALL | OFFICE => (if n > 60.0 { 4.0 } else if n > 16.0 { 3.0 } else { 2.0 }, 3.1, 0.5, &[0, 2, 6, 8], 1),
         GARAGE => (1.0, 4.0, 0.22, &[6, 4], 5),
         INN => (2.0, 2.8, 0.85, &[0, 1, 8], 0),
@@ -496,7 +503,9 @@ pub fn top(p: Vec2, most: f32) -> Option<f32> {
 // how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every wall. What is not higher than `step` over the feet
 // does not count, nor what begins above their head
 pub fn out(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
-    out_of(p, y, r, tall, step, true)
+    let by = out_of(p, y, r, tall, step, true);
+    // the walls, hedges and fences of fields stop people; animals get over them
+    by + crate::country::out(world::to_abs2(p + by), y, r, tall, step)
 }
 // the same for animals: a house is one block to them, its doors are not for them
 pub fn out_whole(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
@@ -696,10 +705,13 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     let dressed = dressing(t);
     let houses = t.items.iter().filter(|i| matches!(i, Item::House(..))).map(|i| (*i, 0));
     let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3));
-    for (i, what) in ways.chain(houses) {
+    // (fields last: what reads the streets stops at the first that is none)
+    let fields = crate::country::fields().iter().map(|f| (Item::Field(f.at, f.along, f.half, f.code()), 0));
+    for (i, what) in ways.chain(houses).chain(fields) {
         let (a, d, reach) = match &i {
             Item::Way(a, b, half) => (*a, off(*a, *b), WAYS + half),
             Item::House(a, _, half) => (*a, Vec2::ZERO, HOUSES + half.length()),
+            Item::Field(a, _, half, _) => (*a, Vec2::ZERO, 6.0 + half.length()),
         };
         let a = DVec2::new(a.x.rem_euclid(LONG), a.y.rem_euclid(LONG));
         let c = |v: f64| (v / SQ).floor() as i32;
@@ -718,6 +730,7 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
                 let it = match &i {
                     Item::Way(_, _, half) => [two(p), two(p + d), (half * 256.0) as u32 | what << 16, 0],
                     Item::House(_, along, half) => [two(p), two(*along * 1024.0), (half.x * 256.0) as u32 | ((half.y * 256.0) as u32) << 16, 1],
+                    Item::Field(_, along, half, code) => [two(p), two(*along * 1024.0), (half.x * 256.0) as u32 | ((half.y * 256.0) as u32) << 16, 2 + code],
                 };
                 let cell = (cy & 511) as u32 * 512 + (cx & 511) as u32;
                 all.push((cell << 8 | (y.rem_euclid(16) * 16 + x.rem_euclid(16)) as u32, it));

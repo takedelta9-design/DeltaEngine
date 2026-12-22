@@ -577,6 +577,32 @@ struct Stand {
     pace: Vec2,
     far: f32,    // it was put down by a move, not by this recording: so much further from it may it stand
 }
+// How somebody holds themselves and goes, on top of what was recorded: the same recordings are another walk for another person. Feet that stand
+// stay where they are through all of it (dress), so nothing here makes them slide
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Carriage {
+    pub tempo: f32, // how quick the steps follow each other (shorter ones come of going slower: Want::go)
+    pub stoop: f32, // the back bent forward, radians
+    pub nod: f32,   // the head hanging, radians
+    pub swing: f32, // how far the arms swing, against the recorded ones
+    pub shift: f32, // standing: the hips so far to the left, metres: the weight is on that leg
+}
+impl Default for Carriage {
+    fn default() -> Carriage {
+        Carriage { tempo: 1.0, stoop: 0.0, nod: 0.0, swing: 1.0, shift: 0.0 }
+    }
+}
+impl Carriage {
+    fn toward(&mut self, to: &Carriage, dt: f32) {
+        let k = 1.0 - (-dt / 0.35).exp();
+        let near = |a: &mut f32, b: f32| *a += (b - *a) * k;
+        near(&mut self.tempo, to.tempo);
+        near(&mut self.stoop, to.stoop);
+        near(&mut self.nod, to.nod);
+        near(&mut self.swing, to.swing);
+        near(&mut self.shift, to.shift);
+    }
+}
 // back, head and arms; not the hips and not the legs
 fn upper(j: usize) -> bool {
     (1..=HEAD).contains(&j) || SIDE.iter().any(|s| (*s..*s + 4).contains(&j))
@@ -627,6 +653,8 @@ impl Guard {
 }
 #[derive(Clone)]
 pub struct Mover {
+    pub carriage: Carriage, // as they are to hold themselves
+    borne: Carriage,        // as they do at this moment: it takes them a little to change
     // metres of the recorded person, seconds
     root: Vec2,
     way: f32,
@@ -686,7 +714,7 @@ impl Mover {
             root: Vec2::ZERO, way: 0.0, v: Vec2::ZERO, a: Vec2::ZERO, spin: 0.0, steer: 0.0, arc: 0.0, face: 0.0, goal: Vec2::ZERO, at: b.clips[b.idle].0 as f32, since: 0.0,
             off: [Ease::default(); N], hip: Ease::default(), slide: Ease::default(), soft: 1.0, coast: 0.10, feet: [Stand::default(); 2], sunk: 0.0, scale: 1.0, base: Vec2::ZERO,
             air: false, mode: LocoMode::Normal, again: false, clean: false, rate: 1.0, stride: 1.0, skew: 0.0, swing: 0.0, joined: false, bank: 0.0, hold: false, sway: Vec2::ZERO, hips: Vec2::ZERO, idle: 0.0,
-            state: MobState::Idle { variant: 0 }, low: false, rouse: false, lying: false, fidget_t: FIDGET, next_fidget: 0, pivot_cd: 0.0, room: f32::MAX, last_gait: 1, aim_want: [0.0; 2], aim_now: [0.0; 2], crouch_w: 0.0, guard: Guard::default(),
+            carriage: Default::default(), borne: Default::default(), state: MobState::Idle { variant: 0 }, low: false, rouse: false, lying: false, fidget_t: FIDGET, next_fidget: 0, pivot_cd: 0.0, room: f32::MAX, last_gait: 1, aim_want: [0.0; 2], aim_now: [0.0; 2], crouch_w: 0.0, guard: Guard::default(),
             pin: None, jumps: 0, cost: 0.0, reach: 0.0,
         }
     }
@@ -1070,6 +1098,7 @@ impl Mover {
         let a = Ask { going, strafe: w.face.is_some(), share, dir, gait: w.gait.min(2), crouch: self.mode == LocoMode::Crouch, exact: w.exact };
         self.goal = if going { (w.go / go_len) * share * b.about[self.round(b, &a)].pace } else { Vec2::ZERO };
         if dt > 0.0 {
+            self.borne.toward(&self.carriage, dt);
             let k = 1.0 - (-dt * 11.0).exp();
             let aims = !self.down() as u32 as f32;
             self.aim_now = [0, 1].map(|i| self.aim_now[i] + (self.aim_want[i] * aims - self.aim_now[i]) * k);
@@ -1384,6 +1413,8 @@ impl Mover {
             MobState::Rise => (if t.yaw == 0.0 && last - first > 80.0 { 1.45 } else { 1.1 }, 1.0),
             _ => (1.0, 1.0),
         };
+        // (quick people and slow ones: only the steps, what is recorded once keeps its time)
+        let rate_to = rate_to * if matches!(self.state, MobState::Cruise { .. } | MobState::Start { .. }) { self.borne.tempo } else { 1.0 };
         if dt > 0.0 {
             self.rate += (rate_to - self.rate) * near_08;
             self.stride += (stride - self.stride) * near_08;
@@ -1607,6 +1638,12 @@ impl Rig {
         let bank = m.bank;
         let bank_q = |share: f32| Quat::from_axis_angle(fwd_axis, bank * share);
         let lean = |i: usize| g[i] * Quat::from_rotation_x(-b.calm[i]);
+        // their own way of holding themselves (not while they fall or lie)
+        let held = if m.air || m.down() { Carriage::default() } else { m.borne };
+        let across = Vec3::new(cw, 0.0, -sw); // to their left: turned about it by a positive angle they bend forward
+        let bent = |share: f32| Quat::from_axis_angle(across, held.stoop * share);
+        let still = (1.0 - m.v.length() / 0.25).clamp(0.0, 1.0);
+        let shift = held.shift * still;
         thread_local! {
             static DRESS_SCRATCH: std::cell::RefCell<(Vec<Option<Quat>>, Vec<Quat>)> =
                 const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
@@ -1623,19 +1660,21 @@ impl Rig {
                 l.clear();
                 l.resize(n, Quat::IDENTITY);
             }
-            want[ids.root] = Some(bank_q(0.20) * lean(0));
+            // the hip that bears the weight stands higher, the shoulders make up for it
+            let roll = |share: f32| Quat::from_axis_angle(fwd_axis, shift * 1.3 * share);
+            want[ids.root] = Some(roll(1.0) * bank_q(0.20) * lean(0));
             for k in 0..6 {
                 let share = 0.25 + k as f32 * 0.14;
-                want[ids.spine[k]] = Some(bank_q(share) * lean(k + 1));
+                want[ids.spine[k]] = Some(roll(1.0 - (k + 1) as f32 / 5.0) * bent((k + 1) as f32 / 6.0) * bank_q(share) * lean(k + 1));
             }
-            want[ids.neck2] = Some(bank_q(0.55) * lean(6).slerp(lean(7), 0.5));
-            want[ids.neck3] = Some(bank_q(0.30) * lean(7).slerp(lean(HEAD), 0.4));
-            want[ids.head] = Some(bank_q(0.10) * lean(HEAD));
+            want[ids.neck2] = Some(bent(0.75) * bank_q(0.55) * lean(6).slerp(lean(7), 0.5));
+            want[ids.neck3] = Some(bent(0.55) * Quat::from_axis_angle(across, held.nod * 0.5) * bank_q(0.30) * lean(7).slerp(lean(HEAD), 0.4));
+            want[ids.head] = Some(bent(0.30) * Quat::from_axis_angle(across, held.nod) * bank_q(0.10) * lean(HEAD));
             let (gx, gy, blink) = eyes(t);
             let eye_q = Quat::from_rotation_y(gx) * Quat::from_rotation_x(gy);
             l[ids.eye[0]] = eye_q;
             l[ids.eye[1]] = eye_q;
-            let chest = bank_q(0.80) * lean(5);
+            let chest = bent(0.83) * bank_q(0.80) * lean(5);
             let chest_inv = chest.inverse();
             let chest_z = chest * Vec3::Z;
 
@@ -1715,7 +1754,8 @@ impl Rig {
             let _ = way_q;
             let want_sunk = if m.air { 0.0 } else { need.clamp(0.006, 0.06) };
             m.sunk += (want_sunk - m.sunk) * if m.hold { 0.0 } else if dt > 0.0 { 1.0 - (-dt * 20.0).exp() } else { 1.0 };
-            let sit = sit - Vec3::Y * m.sunk;
+            // the weight on one leg: the hips go over it and sink a little, the feet stay
+            let sit = sit - Vec3::Y * (m.sunk + shift.abs() * 0.22) + left * shift;
             let loose_base = 0.5 * ((m.v.length() - 1.6) * (1.0 / 2.4)).clamp(0.0, 1.0);
             let fist = loose_base + (1.15 - loose_base) * m.guard.w;
             for s in 0..2 {
@@ -1755,7 +1795,7 @@ impl Rig {
                     want[q] = Some(toes);
                 }
                 // ---- the arm: every bone points where the recorded one does; heavy people hold it farther out
-                let collar = g[o] * Quat::from_rotation_x(-b.calm[5]);
+                let collar = bent(0.83) * g[o] * Quat::from_rotation_x(-b.calm[5]);
                 want[si[5]] = Some(collar);
                 let (sho, elb, wri) = (r.j[si[6]], r.j[si[7]], r.j[si[8]]);
                 let hb = &self.hand[s];
@@ -1767,10 +1807,15 @@ impl Rig {
                 let out_k = side * hang * 0.42 * (wide + 0.13).max(0.0);
                 let out = |q: f32| Quat::from_axis_angle(chest_z, q * out_k);
                 let upper = out(1.0) * g[o + 1] * up;
-                want[si[6]] = Some(untwist(collar, upper, elb - sho, 0.4));
-                want[si[9]] = Some(upper);
                 let lower = out(0.45) * g[o + 2] * fore;
                 let palm = out(0.45) * g[o + 3] * hand;
+                // arms that swing less or more: what the upper arm goes ahead or behind of hanging, and all that hangs on it
+                let along = upper * (elb - sho).normalize_or_zero();
+                let ahead = along.dot(fwd_axis).atan2(-along.y);
+                let more = Quat::from_axis_angle(across, ahead * (1.0 - held.swing) * (1.0 - still) * (1.0 - m.guard.w));
+                let (upper, lower, palm) = (more * upper, more * lower, more * palm);
+                want[si[6]] = Some(untwist(collar, upper, elb - sho, 0.4));
+                want[si[9]] = Some(upper);
                 want[si[7]] = Some(lower);
                 want[hb[0]] = Some(lower * Quat::IDENTITY.slerp(twist(lower.inverse() * palm, wri - elb), 0.55));
                 want[si[8]] = Some(palm);

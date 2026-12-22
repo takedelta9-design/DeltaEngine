@@ -23,7 +23,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 5] = ["street", "trades", "square", "interior", "people"];
+const SCENES: [&str; 6] = ["street", "trades", "square", "interior", "people", "country"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -209,6 +209,18 @@ fn stage(scene: &str) -> Stage {
             }
             s.wide = 34.0;
             s.eye = (m + Vec2::new(-6.6, -2.6), 1.6, m + Vec2::new(0.0, 0.6));
+        }
+        "country" => {
+            // a farm with its barn, one track, and the fields it works all round
+            s.streets = vec![(m + Vec2::new(-140.0, 0.0), m + Vec2::new(140.0, 0.0))];
+            let (at, way) = beside(2.0, 0.0, 4.4, true);
+            s.buildings.push(home(m + at, way, (6.0, 4.4), 204));
+            country::set_made(&[(m + at, way)]);
+            let (at, way) = beside(26.0, 0.0, 4.6, false);
+            s.buildings.push(firm(m + at, way, (8.0, 4.6), trades::FARM, 6, 207));
+            s.focus = m + Vec2::new(-39.0, -13.0);
+            s.wide = 190.0;
+            s.eye = (m + Vec2::new(-44.0, -7.0), 1.7, m + Vec2::new(4.0, -3.0));
         }
         _ => unreachable!(),
     }
@@ -605,6 +617,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let homes = towns::Homes::new(&gpu, &look3).expect("buildings");
     let yards = yards::Yards::new(&gpu, &look3).expect("yards");
     let rooms = rooms::Rooms::new(&gpu, &look3, &homes);
+    let fields = country::Country::new(&gpu, &look3);
 
     // ---- the ground, the sky and the figures
     let terrain = include_str!("terrain.wgsl");
@@ -761,6 +774,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     }
     d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     homes.pick(eye.as_dvec3(), vp, 8000.0);
+    if let Some(c) = &fields {
+        c.pick(q, eye.as_dvec3());
+    }
     lamps::set_hour(hour as f32);
     if let Some(i) = house.filter(|_| made.is_some()).and_then(|h| h.inner) {
         lamps::sits_up(i.seed);
@@ -779,6 +795,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     for c in 0..3 {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[], depth_stencil_attachment: dark(&cascades[c], 1.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.shade(&mut p, c);
+        if let Some(x) = &fields {
+            x.shade(&mut p, c);
+        }
         yards.shade(&mut p, c);
         p.set_pipeline(&figure_dark);
         p.set_bind_group(0, &figure_casc[c], &[]);
@@ -789,6 +808,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &msaa, depth_slice: None, resolve_target: Some(&scene_view), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: dark(&depth, 0.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.draw(&mut p);
         rooms.draw(&mut p);
+        if let Some(x) = &fields {
+            x.draw(&mut p);
+        }
         yards.draw(&mut p);
         p.set_pipeline(&ground);
         p.set_bind_group(0, &ground_bg, &[]);
