@@ -354,6 +354,8 @@ struct Renderer {
     fov_y: f32,
     n_inst: std::cell::Cell<u32>,
     win: std::cell::Cell<[f32; 2]>,
+    inst: wgpu::Buffer,         // the forest's trees, one slot to a cell
+    sown: std::cell::Cell<u32>, // which list of planted trees is in them
     pipe_gen: wgpu::ComputePipeline,
     bg_gen: wgpu::BindGroup,
     pipe_cgen: wgpu::ComputePipeline,
@@ -705,6 +707,17 @@ impl Renderer {
         })
     }
 
+    // trees that were planted (grove.rs) go into their slots: when the list changes, and after the forest's own were made anew
+    fn sow(&self, anew: bool) {
+        let told = grove::told();
+        if anew || told != self.sown.get() {
+            self.sown.set(told);
+            for (slot, tree) in grove::slots(&self.vfx.0, GRID, CELL, self.win.get()) {
+                self.gpu.queue.write_buffer(&self.inst, slot as u64 * 16, bytemuck::cast_slice(&tree));
+            }
+        }
+    }
+
     // The generated window (instances, height map, canopy map, max pyramid) is a torus onto the infinite world that scrolls with the camera.
     // Every 72 m of travel the window centre steps and only the strip of cells/texels that entered is generated, so trees appear ahead of the
     // camera and vanish behind it a row at a time. A teleport (or the first frame) regenerates everything, in slices so no dispatch is long.
@@ -714,6 +727,7 @@ impl Renderer {
         let cur = self.win.get();
         let nc = [(cam.pos.x / 72.0).round() * 72.0, (cam.pos.z / 72.0).round() * 72.0];
         if !first && nc == cur {
+            self.sow(false);
             return false;
         }
         let t0 = Instant::now();
@@ -739,6 +753,7 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_gen, &[]);
             p.dispatch_workgroups(GRID / 16, GRID / 16, 1);
         });
+        self.sow(true);
         let slices: u32 = if jump { 16 } else { 1 };
         for sl in 0..slices {
             let (y0, y1) = (4096 * sl / slices, 4096 * (sl + 1) / slices);
@@ -1201,7 +1216,7 @@ impl Renderer {
             }
         };
         let sun_up = gl.sun[1] > -0.01;
-        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves) = {
+        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves, p_contact) = {
             let prm = self.params.borrow();
             (
                 cam_agl < 900.0 && prm.get("grass_density") > 0.001 && prm.get("grass_detail") > 0.0,
@@ -1220,6 +1235,7 @@ impl Renderer {
                 prm.get("bloom"),
                 prm.get("local_exposure"),
                 prm.get("waves"),
+                prm.get("contact_ao"),
             )
         };
         let grass_on = p_grass_on;
@@ -1799,8 +1815,8 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_hiz[1], &[]);
             p.dispatch_workgroups(tx.div_ceil(8), ty.div_ceil(8), 1);
         }
-        // Legacy SSAO runs only when Vulkan hardware RT GI is off
-        if !self.rays.on {
+        // contact shadows, with rays on as well (ssao.wgsl). The slider at 0 leaves the passes out, so that what they cost can be measured
+        if p_contact > 0.0 {
             pass(&mut e, &self.ao_views[0], &self.pipe_ao, &self.bg_ao, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
             pass(&mut e, &self.ao_views[1], &self.pipe_aoblur, &self.bg_aoblur, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
         }
@@ -2308,7 +2324,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     // buffers
     let g_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("globals"), size: std::mem::size_of::<Globals>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let cap = (GRID * GRID) as u64;
-    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 
     // 1) the forest: a torus of GRID x GRID cell slots, generated for window (0,0) here (the camera director picks trees from it) and then
     //    streamed by `follow_window`
@@ -3178,6 +3194,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     });
     // ambient occlusion: [0] raw, [1] blurred (cleared white once at init for RT mode)
     let ao_fmt = wgpu::TextureFormat::R8Unorm;
+    let ao_half_fmt = wgpu::TextureFormat::Rg16Float; // occlusion and the depth it was found at (ssao.wgsl)
     let ao_views: [wgpu::TextureView; 2] = std::array::from_fn(|i| {
         let k = 2 - i as u32; // half size, then full
         d.create_texture(&wgpu::TextureDescriptor {
@@ -3186,7 +3203,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: ao_fmt,
+            format: if i == 0 { ao_half_fmt } else { ao_fmt },
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
@@ -3225,7 +3242,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             cache: None,
         })
     };
-    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_fmt);
+    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_half_fmt);
     let pipe_aoblur = mk_ao("ao blur", include_str!("ssaoblur.wgsl"), "fs_blur", ao_fmt);
     // mist and light shafts: [0] at half size, [1] full
     let mist_fmt = wgpu::TextureFormat::Rgba16Float;
@@ -3282,7 +3299,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let bg_aoblur = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("ao blur"),
         layout: &pipe_aoblur.get_bind_group_layout(0),
-        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }],
+        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }, wgpu::BindGroupEntry { binding: 42, resource: wgpu::BindingResource::Sampler(&d.create_sampler(&Default::default())) }],
     });
     let post_mod = shader(&gpu, "post", include_str!("post.wgsl"));
     let pipe_post = d.render_pipe(&wgpu::RenderPipelineDescriptor {
@@ -3463,7 +3480,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, rt_sun, how_ground: Default::default(),
-        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
+        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), inst: inst.clone(), sown: Default::default(), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
         pipe_tree, bg_tree, msaa, resolve, hdr_tex, hdr_view, depth, frame_rb, bpr, msaa_n,
         params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, taa, rays, pipe_down, pipe_up, bloom_views, bg_bloom, bg_bloom_hdr, bg_bloom_up, post_view,
     }

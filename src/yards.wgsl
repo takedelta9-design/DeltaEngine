@@ -17,6 +17,7 @@ const Y_STRAW: u32 = 6u;
 const Y_LOGS: u32 = 7u;
 const Y_DARK: u32 = 8u;
 const Y_GLASS: u32 = 9u;
+const Y_PAVE: u32 = 10u;
 struct YIn {
     @location(0) at: vec3<f32>,      // the middle of its underside, from the middle of the world
     @location(1) way: f32,           // which way its x runs
@@ -107,6 +108,12 @@ fn y_point(vi: u32, v: YIn) -> YP {
     }
     return o;
 }
+// a square's paving lies on the ground: its number holds how high each corner is, in centimetres, a signed byte each
+fn y_lie(v: YIn, q: vec3<f32>) -> vec3<f32> {
+    if (u32(v.colour.a * 255.0 + 0.5) != Y_PAVE) { return q; }
+    let k = select(0u, 8u, q.x > 0.0) + select(0u, 16u, q.z > 0.0);
+    return q + vec3<f32>(0.0, f32(extractBits(bitcast<i32>(v.seed), k, 8u)) * 0.01, 0.0);
+}
 // from the camera; the world closes on itself
 fn y_rel(v: YIn, q: vec3<f32>) -> vec3<f32> {
     var d = v.at - g.cam_pos.xyz;
@@ -129,7 +136,7 @@ struct YV {
 fn vs_yard(v: YIn, @builtin(vertex_index) vi: u32) -> YV {
     let p = y_point(vi, v);
     var o: YV;
-    o.wp = y_rel(v, p.q);
+    o.wp = y_rel(v, y_lie(v, p.q));
     o.pos = to_clip(o.wp);
     let c = cos(v.way);
     let s = sin(v.way);
@@ -145,11 +152,11 @@ fn vs_yard(v: YIn, @builtin(vertex_index) vi: u32) -> YV {
 }
 @vertex
 fn vs_yard_casc(v: YIn, @builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
-    return g.sm[hcasc.x] * vec4<f32>(g.cam_pos.xyz + y_rel(v, y_point(vi, v).q), 1.0);
+    return g.sm[hcasc.x] * vec4<f32>(g.cam_pos.xyz + y_rel(v, y_lie(v, y_point(vi, v).q)), 1.0);
 }
 @vertex
 fn vs_yard_near(v: YIn, @builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
-    var o = hsun * vec4<f32>(y_rel(v, y_point(vi, v).q), 1.0);
+    var o = hsun * vec4<f32>(y_rel(v, y_lie(v, y_point(vi, v).q)), 1.0);
     o.z = max(o.z, 0.0);
     return o;
 }
@@ -204,6 +211,19 @@ fn fs_yard(in: YV) -> @location(0) vec4<f32> {
         let r = length(fract(cell) - 0.5);
         let one = y_hash(u32(floor(cell.x) + 4000.0) * 31u + u32(floor(cell.y) + 50.0));
         alb = in.colour * mix(1.0, (0.55 + 0.9 * one) * (1.0 - 0.75 * smoothstep(0.40, 0.52, r)), fine);
+    } else if (sort == Y_PAVE) {
+        // cobbles in rows, each of its own tone, fitting a whole number to a slab so that no seam shows between two; where one can no
+        // longer tell them apart, worn patches are left
+        let v = (q.z + 0.8) / 0.2667;
+        let row = floor(v);
+        let u = (q.x + 0.8) / 0.2667 + 0.5 * (row - 2.0 * floor(row * 0.5));
+        let one = vec2<f32>(fract(u), fract(v)) - 0.5;
+        let gap = smoothstep(0.34, 0.50, length(one * one * one) / length(one * one) + 0.04);
+        let near = 1.0 - smoothstep(0.05, 0.16, px);
+        lit = 1.0 - 0.5 * gap * near;
+        let stone = y_hash(u32(row) * 131u + u32(floor(u)) * 17u + in.what.z);
+        let worn = vnoise(in.wp.xz * 0.9 + g.cam_pos.xz * 0.9);
+        alb = in.colour * (0.75 + 0.5 * worn) * mix(1.0, 0.6 + 0.8 * stone, near);
     } else if (sort == Y_DARK) {
         alb = in.colour * (0.6 + 0.8 * vnoise(vec2<f32>(along * 16.0 + own, (q.y + q.z) * 16.0)));
     }
@@ -220,6 +240,7 @@ fn fs_yard(in: YV) -> @location(0) vec4<f32> {
     var ao = 0.55 + 0.45 * smoothstep(-0.1, 0.55, q.y);
     if (sort == Y_LEAVES) { ao *= 0.7 + 0.3 * smoothstep(0.0, 1.0, q.y / max(in.half.y, 0.01)); }
     if (n.y < -0.1) { ao *= 0.6; }
+    if (sort == Y_PAVE) { ao = 1.0; }                           // it is the ground
     var col = alb * (sun_col() * (ndl * vis * lit) + amb_of(gi, n) * (ao * lit));
     // a lantern is lit once the sun is down
     if (sort == Y_GLASS) { col += vec3<f32>(1.0, 0.60, 0.26) * (3.0 * (1.0 - smoothstep(-0.02, 0.08, sun.y)) / g.amb_sky.a); }

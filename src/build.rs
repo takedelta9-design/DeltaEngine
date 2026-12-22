@@ -7,7 +7,7 @@
 // A new kind of piece gets a number here, its triangles in build.wgsl (`mass_point`) and its shape for the rays in towns::rayed.
 use crate::houses::{Inside, HOME};
 use crate::landmap;
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 use worldsim::people::book::{year, Book, TODAY};
 use worldsim::people::trades;
 
@@ -935,6 +935,57 @@ pub fn blocks<'a>(masses: impl Iterator<Item = &'a Mass>, deep: f32, half: Vec2)
         .map(|m| Block { lo: Vec2::new(m.lo[0], m.lo[2]), hi: Vec2::new(m.hi[0], m.hi[2]), top: m.hi[1] })
         .collect()
 }
+// What of a building, besides its walls and first roof, throws a sun shadow with rays on (rays::cast): boxes and gable prisms kept a little
+// inside what is drawn, so that nothing lies in its own shadow. In the building's own coordinates
+#[derive(Clone, Copy, Debug)]
+pub struct Shade {
+    pub lo: Vec3,
+    pub hi: Vec3,
+    pub gable: bool,
+    pub turned: bool, // the ridge runs from front to back
+    pub mat: u32,
+}
+pub fn shades(big: &[Mass]) -> Vec<Shade> {
+    const IN: f32 = 0.05;
+    let roof = big.iter().position(|m| m.kind() == ROOF);
+    let mut o = vec![];
+    for (n, m) in big.iter().enumerate() {
+        let (mut lo, mut hi) = (Vec3::from(m.lo), Vec3::from(m.hi));
+        let (mut gable, mut turned) = (false, false);
+        match m.kind() {
+            BOX | CHIMNEY => {
+                lo += Vec3::splat(IN);
+                hi -= Vec3::splat(IN);
+            }
+            // a sheet under the slope, at the height of its lower edge
+            SHED => {
+                (lo.x, lo.z, hi.x, hi.z) = (lo.x + IN, lo.z + IN, hi.x - IN, hi.z - IN);
+                (lo.y, hi.y) = (lo.y - 0.08, lo.y - 0.02);
+            }
+            // as high as the foot of its little roof
+            DORMER => {
+                (lo, hi.y) = (lo + Vec3::splat(IN), lo.y + (hi.y - lo.y) * 0.66);
+                (hi.x, hi.z) = (hi.x - IN, hi.z - IN);
+            }
+            // within the steep part, which narrows to 0.62 of the depth
+            SKIRT => {
+                (lo.x, hi.x) = (lo.x + IN, hi.x - IN);
+                (lo.z, hi.z) = (lo.z * 0.6, hi.z * 0.6);
+            }
+            CROSS | ROOF if Some(n) != roof => {
+                (gable, turned) = (true, m.kind() == CROSS);
+                (lo.x, lo.z, hi.x, hi.z, hi.y) = (lo.x + IN, lo.z + IN, hi.x - IN, hi.z - IN, hi.y - IN);
+            }
+            _ => continue,
+        }
+        // (too small to be seen as a shadow)
+        let size = hi - lo;
+        if size.x > 0.1 && size.z > 0.1 && size.y > 0.03 {
+            o.push(Shade { lo, hi, gable, turned, mat: (m.shape >> 8) & 255 });
+        }
+    }
+    o
+}
 // size: half as long, half as deep, height of the walls, height of the roof. The pieces seen from far, and those seen near by only
 pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
     let [x, z, wall, high] = size;
@@ -973,6 +1024,16 @@ mod tests {
         }
         assert!(windows.len() >= 4 && doors.len() >= 3, "{windows:?} {doors:?}");
         assert!(places.windows(2).all(|p| p[0] == p[1]));
+    }
+    // every piece under its own shadow: inside what is drawn, and none for the walls and the first roof, which towns::rayed gives
+    #[test]
+    fn what_sticks_out_throws_a_shadow() {
+        let m = |shape, lo, hi| Mass { lo, shape, hi, of: 0 };
+        let big = [m(WALLS, [-4.0, 0.0, -3.0], [4.0, 3.0, 3.0]), m(ROOF, [-4.0, 3.0, -3.0], [4.0, 5.0, 3.0]), m(SHED, [-1.0, 2.2, -4.0], [1.0, 2.6, -3.0]), m(CROSS, [-1.0, 3.0, -3.2], [1.0, 4.5, 0.0])];
+        let l = shades(&big);
+        assert_eq!(l.len(), 2);
+        assert!(l[0].hi.y < 2.2 && !l[0].gable);
+        assert!(l[1].gable && l[1].turned && l[1].hi.y < 4.5);
     }
     #[test]
     fn the_card_has_the_same_numbers() {
