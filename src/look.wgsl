@@ -17,6 +17,13 @@ fn fs_look(in: LV) -> @location(0) vec4<f32> {
     spom_amp = 0.0;
     return vec4<f32>(fogged(shade_ground(loc_of(in.rel), d, dist, -1.0, 1.0), dist, d), 1.0);
 }
+// A pale edge where somebody turns away from the eye, so that they stand off the ground seen from above; strongest at night, when
+// nothing else parts them from it. sky: the light from straight up; n: the surface; v: towards the eye; h: how high the sun stands
+fn people_rim(sky: vec3<f32>, n: vec3<f32>, v: vec3<f32>, h: f32) -> vec3<f32> {
+    let e = 1.0 - max(dot(n, v), 0.0);
+    let grey = vec3<f32>(dot(sky, vec3<f32>(0.3, 0.6, 0.1)));
+    return mix(sky, grey, 0.6) * (e * e * e * smoothstep(-0.4, 0.5, n.y + 0.25) * mix(1.4, 0.35, smoothstep(-0.05, 0.25, h)));
+}
 @fragment
 fn fs_figure(in: LV) -> @location(0) vec4<f32> {
     let dist = max(length(in.rel), 1.0e-4);
@@ -27,7 +34,7 @@ fn fs_figure(in: LV) -> @location(0) vec4<f32> {
     var vis = 0.0;
     if (sun.y > -0.01 && ndl > 0.0) { vis = shadow_k(sun_vis(wp + n * 0.08, in.pos.xy)); }
     let col = in.c * (sun_col() * (ndl * vis) + amb(n));
-    return vec4<f32>(fogged(col, dist, in.rel / dist), 1.0);
+    return vec4<f32>(fogged(col + people_rim(amb(vec3<f32>(0.0, 1.0, 0.0)), n, -in.rel / dist, sun.y), dist, in.rel / dist), 1.0);
 }
 @group(0) @binding(197) var<uniform> look_casc: vec4<u32>;
 @vertex
