@@ -394,4 +394,17 @@ mod tests {
         }
         std::fs::remove_dir(&dir).unwrap();
     }
+    // every place a thing can be in is written and read again; a list that is damaged is refused whole, so that the save before it is taken
+    #[test]
+    fn saves_every_place() {
+        let places = [Where::Loose, Where::Hand(0), Where::Hand(1), Where::Both, Where::Back, Where::Stands, Where::In(5)];
+        let things: Vec<Thing> = places.iter().enumerate().map(|(k, p)| Thing { name: "Tin of beans".into(), place: *p, at: glam::DVec3::new(1234.5 + k as f64, 2.25, -77.125), rot: glam::Quat::IDENTITY, still: k % 2 == 0, wood: None }).collect();
+        let s = Save { world: "42".into(), things, houses: vec![7, u32::MAX], ..Default::default() };
+        let text = s.text();
+        let b = Save::read(&text).expect("it can be read");
+        assert_eq!((&b.things, &b.houses), (&s.things, &s.houses));
+        // cut off, or with a thing that cannot be read (the numbers of all after it would shift)
+        assert!(Save::read(text.trim_end().trim_end_matches("end")).is_none());
+        assert!(Save::read(&text.replacen("thing Tin_of_beans left", "thing Tin_of_beans left x", 1)).is_none());
+    }
 }
