@@ -37,7 +37,7 @@ Dawn: a child runs to the doctor's door. Morning: a queue, hands wrapped in clot
 ## 7. What the rules cannot do yet
 Faults that any card with deaths or lasting hurt can meet:
 1. `lives()` sizes `role` before `hearts()`. An owner who stops from fear or lameness gets an heir, and `roles()` panics. My first draft did; the final card is only lucky. Fix: resize `role` in `roles()`.
-2. A card death can be dated before memories already written that year. Fix: after `die`, drop later ones.
+2. A card death can be dated before memories already written that year. Fix: after `die`, drop later ones. It can also be dated long before the birth of a child already written (seen once).
 3. An heir after such a death has no role. Fix: `roles()` after the last `heirs()`.
 
 Missing:
