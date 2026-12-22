@@ -3,6 +3,9 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## Next
+- Lions catch a gazelle now and then: once they are close, their last leaps are faster, as with the fox and the hare
+
 ## 0.11.0 (2026-12-21)
 - **Hands that look like hands**: picking up and putting down follow real people now, ten recordings chosen by how high a thing lies, how heavy it is and how many hands it takes: from the ground (four ways), by a
   handle, from a seat, a table, a shelf, a crate out of the knees or, if it is light, out of the back. The feet step there, and the hand comes down where the thing is

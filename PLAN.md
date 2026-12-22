@@ -18,7 +18,7 @@ no hunger or thirst, nothing to build.
 | Player | a body with recorded movements: walk, run, jump, hop, crouch, climb, fall as a body and get up, pick up, put down, stow, hand over, fighting stance; camera from above like Project Zomboid, over the shoulder as a switch in Debug | the character creator in the game; a second player |
 | Physics | Rapier: trunks, rocks, walls, roofs, bridges; branches that break; ragdolls on hard falls | |
 | People | 50,000 with jobs, families, friends, feuds and sicknesses over 300 years; the townspeople near you keep their day and talk | children are only talked about, not shown |
-| Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions, and they rarely catch gazelles; what a player can take from them |
+| Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions; what a player can take from them |
 | Houses and things | every house and business has rooms, stairs, doors, furniture and 95 kinds of things that suit the room; what you take is saved | far houses are painted boxes, not impostors; eating, shooting and wearing what you find |
 | Sound | wind, leaves, rain, surf, rivers, crickets, steps on eight grounds, doors, falls, 10 birds, 16 animals; worked out, not recorded; off to loud in the settings | not judged by ear in the game yet; voices for people, fights, bags and clothes, echo in rooms, forest that muffles, music |
 | Game state | autosave every three minutes, F6, Continue and Load on the start screen | |

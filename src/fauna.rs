@@ -898,8 +898,9 @@ impl Fauna {
                     // a little ahead of it
                     self.all[i].goal = q + self.all[o].ahead() * self.all[o].speed * (away / m.run.max(1.0)).min(1.2) * 0.6;
                     let run = matches!(b, Does::Chase(_));
-                    // (a hare is a little faster than a fox on the straight: only the last leaps get it)
-                    let leap = if m.sim == "fox" && away < 7.0 { 1.25 } else { 1.0 };
+                    // (a hare is a little faster than a fox on the straight, a gazelle much faster than a lion: only the last leaps get them)
+                    let leaps = m.sim == "fox" || m.sim == "lion" && MANNERS[self.all[o].kind].run > m.run;
+                    let leap = if leaps && away < 7.0 { 1.25 } else { 1.0 };
                     want = if run { m.run * self.all[i].fit().max(0.94) * leap } else if away > 42.0 { walk * 2.7 } else { walk * 1.25 };
                     if !run && away > 12.0 {
                         // from both sides
