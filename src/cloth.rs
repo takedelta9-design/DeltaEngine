@@ -1845,7 +1845,7 @@ fn skirt_tube(body: &[Vec3], cut: &SkirtCut, inner: &mut Vec<(f32, f32, Vec<[f32
         let y = top - row as f32 * step;
         let s = slice(y);
         let o = if s.len() >= 3 { outline(&s, c, M) } else { vec![0.0; M] };
-        let flare = step * (0.04 + 0.75 * cut.flare) * if y > cut.crotch { 0.5 } else { 1.0 };
+        let flare = step * (0.02 + 0.3 * cut.flare) * if y > cut.crotch { 0.5 } else { 1.0 };
         let mut ring = [0.0f32; M];
         for a in 0..M {
             // (a flat side of the tube lies nearer to the middle than its corners)
@@ -1876,7 +1876,7 @@ fn skirt_tube(body: &[Vec3], cut: &SkirtCut, inner: &mut Vec<(f32, f32, Vec<[f32
             let round = at(row, a + 1) - at(row, a + M - 1);
             let nrm = down.cross(round).normalize_or(Vec3::Y);
             // the waist goes with the hips, lower down more and more with the leg of that side (both in the middle)
-            let legs = ((top - pos.y) / (top - cut.crotch).max(0.05)).clamp(0.0, 1.0) * 0.9;
+            let legs = ((top - pos.y) / (top - cut.crotch).max(0.05)).clamp(0.0, 1.0) * 0.72;
             let left = (0.5 + pos.x * cut.legs[0].1.signum() / 0.16).clamp(0.0, 1.0);
             let (l, rt) = ((255.0 * legs * left).round() as u8, (255.0 * legs * (1.0 - left)).floor() as u8);
             v.push(SkirtPoint { pos, nrm, col: cut.col, bi: [cut.hips, cut.legs[0].0, cut.legs[1].0, 0], bw: [255 - l - rt, l, rt, 0] });
