@@ -12,7 +12,7 @@
     {
       "id": "frame of a house",
       "to": "home",
-      "rate": 0.45,
+      "rate": 0.2,
       "season": "summer",
       "more": [
         { "if": "home.age", "from": 1, "to": 1.5, "times": 0 },
@@ -28,7 +28,7 @@
       "of": ["height", "house"],
       "says": "needed the frame of a house raised",
       "done": [
-        { "feel": "joy", "by": 0.2, "of": "house", "who": "family", "p": 0.35, "says": "moved in under new beams that still smelled of the wood" },
+        { "feel": "joy", "by": 0.12, "of": "house", "who": "family", "p": 0.3, "says": "moved in under new beams that still smelled of the wood" },
         { "tie": 0.2, "who": "client" },
         { "tie": 0.2, "who": "other" },
         { "feel": "joy", "by": 0.12, "of": "crowd", "who": "other", "p": 0.5, "says": "hauled on the ropes to raise a house for {other}", "more": [ { "if": "year", "from": 184, "to": 186, "times": 0 } ] },
@@ -52,7 +52,7 @@
       ],
       "undone": [
         { "wear": 0.25 },
-        { "feel": "weary", "by": 0.25, "of": "house", "who": "family", "p": 0.7, "says": "wintered in a house that was never finished" },
+        { "feel": "weary", "by": 0.25, "of": "house", "who": "family", "p": 0.7, "says": "wintered in a lean-to, the frame of the house still not raised" },
         { "hurt": [3, 14], "who": "family", "p": 0.05, "says": "was ill from the draughts of a half-built house" }
       ]
     },
@@ -313,7 +313,7 @@
         { "kill": "under a beam at a neighbour's raising", "who": "street", "p": 0.004 },
         { "need": "bonesetter/bone to set", "who": "street", "p": 0.035, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "street", "p": 0.035, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "feel": "grief", "by": 0.25, "of": "work", "who": "mates", "p": 0.4, "says": "could not forget the neighbour under the beam", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "feel": "fear", "by": 0.25, "of": "work", "who": "mates", "p": 0.4, "says": "could not forget the neighbour under the beam", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "feel": "shame", "by": 0.3, "of": "work", "who": "boss", "says": "had called the neighbours to a raising that one of them did not walk home from", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ]
     },

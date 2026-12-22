@@ -8,12 +8,12 @@ Rates are guesses. Cases a year in the whole land, years 101 to 150.
 
 | work | when | a year |
 |---|---|---|
-| frame of a house | about 1 new home in 2, more near woods; lower this if the master builder asks for every house | 49 |
-| rotten stairs | old, worn, wet homes | 64 |
-| new floor | rich, worn, old homes | 58 |
-| sagging beam | old, worn, wet homes | 20 |
-| rail for old legs | people over 60, more if lame | 7 |
-| rotten footbridge | places on a river, until the engineer comes (year 92) | 1 |
+| frame of a house | 1 new home in 5 of its own, more near woods; the master builder asks for more | 38 |
+| rotten stairs | old, worn, wet homes | 48 |
+| new floor | rich, worn, old homes | 48 |
+| sagging beam | old, worn, wet homes | 14 |
+| rail for old legs | people over 60, more if lame | 6 |
+| rotten footbridge | places on a river, until the engineer comes (year 92); about 2 a year before | 0 |
 
 ## 3. What it does to people
 - Done well: a family moves in under new beams. Those who hauled together like each other better. An old person gets upstairs again.
@@ -26,15 +26,15 @@ Asks the bonesetter (before 90) and doctor (from 90) for bones and wounds, the h
 The master builder, roofer and others can ask for frames, stairs and floors. Joiner, roofer and sawyer stand in (joiner and smith for the rail).
 
 ## 5. Measured
-`try_job.py`, with none of the cards above: nothing that has to be changed. 50,622 alive. Carpenters by half century: 13, 36, 75, 91. Busy about a fifth in 101 to 150 (by hand: the report prints only the last 50 years). Then a year: 3.7 falls (0.08 dead), 7.6 cuts, 0.6 slipped beams (0.04 dead), 5.1 bad backs.
-To look at: nobody does it in 251 to 300 (see 7). Nobody is lame in so small a world.
-After 184 this card alone lets about 1 a year die on rotten stairs and 0.6 under ceilings. With stand-ins for joiner, roofer and sawyer they do those jobs, 13 % badly, and almost nobody dies.
+`try_job.py`, with the master builder's, mason's, roofer's and plumber's cards beside it: nothing that has to be changed. 50,103 alive. Carpenters by half century: 9, 24, 47, 65. Busy about a fifth in 101 to 150 (by hand: the report prints only the last 50 years). Then a year: 2.1 falls (0.08 dead), 4.4 cuts, 0.4 slipped beams (0.06 dead), 2.4 bad backs.
+To look at: nobody does it in 251 to 300 (see 7). The roofers then do 95 % of the stairs and beams and 70 % of the frames, about 13 % badly.
+With no other card, after 184 about 1 a year die on rotten stairs and 0.5 under ceilings.
 Over 700 a year die in England of falls on home stairs (RoSPA, HSE report RR1228), about 0.6 for 50,000 people. I found no fall rate for carpenters of 1700 to 1880. I saw search summaries only, not the pages.
 
 Three lives:
-- Alba Marino opens her own builders. At 25 she sends Luisa Torres up a frame that was not yet pinned. At 29 she dies in a fall from a frame herself.
-- Tove Thorsen raises a wall that comes down on a neighbour. A year later her back gives out.
-- Linnea Hedlund raises a frame that leans, builds a footbridge the whole place walks over, falls off a frame and will not go up high again.
+- Harald Nyberg of Hallby falls off a frame at 17 and again at 30, puts up a rail that comes away, raises a frame that leans from the first day, and dies in an accident at 37.
+- Padraig Devlin takes over Popov Builders at 42, raises a frame for Nell Miller that leans from the first day, and dies in an accident at 48.
+- Ciara Moran of Rosrona, 81, still carries what happened to Roisin Moran, who died under a wall that came down at the raising of Colm Pokorny's house.
 
 ## 6. In the game
 At six a stone on the adze. By day mallet, long saw, boards slapping down. On raising day "heave", then a green bough on the ridge. At night a stair creaks and a beetle ticks in an old beam. When the dead walk the carpenter boards windows, bars doors, pulls out the stairs for a ladder, builds fences and lookouts, cuts bridges. Hammering brings the dead.
