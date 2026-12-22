@@ -480,11 +480,13 @@ fn terrain_h(p: vec2<f32>) -> f32 {
     above_w += small;
     return h + small;
 }
-// After rain rivers and lakes stand higher than the map says (weather.rs). Only for what is seen: what grows is placed by the usual level
+// After rain rivers and lakes stand higher than the map says (weather.rs). Only for what is seen: what grows is placed by the usual level.
+// The sea does not rise, and a river coming down to it rises less and less, so that its surface has no step in it
 fn flood() {
     if (water_y > 1.0) {
-        water_y += g.wx.y;
-        above_w -= 3.0 * g.wx.y;
+        let up = g.wx.y * smoothstep(1.0, 3.0, water_y);
+        water_y += up;
+        above_w -= 3.0 * up;
     }
 }
 // the same height, for slopes: what was found at the point itself stays
