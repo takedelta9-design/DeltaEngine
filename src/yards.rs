@@ -1181,6 +1181,7 @@ struct Held {
     big: [std::ops::Range<u32>; SHAPES],
     small: [std::ops::Range<u32>; SHAPES],
     cast: Vec<rays::Caster>, // what of it throws a shadow one can see, when rays are traced
+    trees: Vec<grove::Planted>,
 }
 fn ranges(l: &[Item], from: u32) -> [std::ops::Range<u32>; SHAPES] {
     std::array::from_fn(|s| {
@@ -1201,6 +1202,8 @@ pub struct Yards {
     seen: std::cell::RefCell<Seen>,
     towers: std::cell::OnceCell<Option<Held>>,
     told: std::cell::RefCell<Vec<(i32, i32)>>, // the cells whose things the rays have now
+    planted: std::cell::RefCell<Vec<(i32, i32)>>, // the cells whose trees the forest has
+    balls: bool, // trees of balls instead of the forest's
     draw: wgpu::RenderPipeline,
     bg: wgpu::BindGroup,
     casc: wgpu::RenderPipeline,
@@ -1215,8 +1218,8 @@ pub fn source() -> String {
 // A thing as the rays know it: a box or a roof a little inside what is drawn, so that it does not lie in its own shadow. None: too little to see
 fn caster(i: &Item) -> Option<rays::Caster> {
     let [x, high, z] = i.half;
-    // (single posts and pickets throw nothing one would see)
-    if x < 0.1 && z < 0.1 && high < 1.5 {
+    // (single posts and pickets throw nothing one would see, nor do cobbles)
+    if x < 0.1 && z < 0.1 && high < 1.5 || i.colour[3] as u32 == PAVE {
         return None;
     }
     // how much of its width and height is surely inside
@@ -1245,6 +1248,7 @@ fn hold(d: &wgpu::Device, items: &[Item], big: usize) -> Option<Held> {
         big: ranges(&items[..big], 0),
         small: ranges(&items[big..], big as u32),
         cast: items[..big].iter().filter_map(caster).collect(),
+        trees: vec![],
     })
 }
 impl Yards {
@@ -1287,7 +1291,11 @@ impl Yards {
         let bg_casc = which.iter().map(|w| group(&casc, &[g0(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub(&[0u8; 64]));
         let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Yards { device: d.clone(), held: Default::default(), seen: Default::default(), towers: Default::default(), told: Default::default(), draw, bg, casc, bg_casc, sun, suns, bg_sun })
+        Some(Yards { device: d.clone(), held: Default::default(), seen: Default::default(), towers: Default::default(), told: Default::default(), planted: Default::default(), balls: false, draw, bg, casc, bg_casc, sun, suns, bg_sun })
+    }
+    // for pictures without a forest: its trees are made of balls
+    pub fn without_forest(&mut self) {
+        self.balls = true;
     }
     // which of them can be seen. eye from the middle of the world; vp for places counted from the eye. most: so many cells are worked out at once
     pub fn pick(&self, eye: glam::DVec3, vp: Mat4, most: usize) {
@@ -1324,7 +1332,17 @@ impl Yards {
                     continue;
                 }
                 made += 1;
-                let h = cell(c).and_then(|l| hold(&self.device, &l.items, l.big));
+                let h = cell(c).and_then(|l| {
+                    if !self.balls {
+                        return hold(&self.device, &l.items, l.big).map(|h| Held { trees: l.trees.clone(), ..h });
+                    }
+                    let mut all = l.items[..l.big].to_vec();
+                    all.extend(&l.stand_in);
+                    all.sort_by_key(|i| i.shape);
+                    let n = all.len();
+                    all.extend(&l.items[l.big..]);
+                    hold(&self.device, &all, n)
+                });
                 held.insert(c, h);
             }
             let mid = DVec2::new((c.0 as f64 + 0.5) * CELL, (c.1 as f64 + 0.5) * CELL);
@@ -1339,6 +1357,17 @@ impl Yards {
             }
             if sides.iter().all(|s| s.dot(p) > -wide) {
                 if gap < NEAR { seen.near.push(c) } else { seen.far.push(c) }
+            }
+        }
+        // ---- the forest is told of the trees, when other cells have come close
+        if !self.balls {
+            let near = |c: &(i32, i32)| off(at, DVec2::new((c.0 as f64 + 0.5) * CELL, (c.1 as f64 + 0.5) * CELL)).length() < FAR + 60.0;
+            let mut close: Vec<(i32, i32)> = held.iter().filter(|(c, h)| h.is_some() && near(c)).map(|h| *h.0).collect();
+            close.sort_unstable();
+            let mut planted = self.planted.borrow_mut();
+            if *planted != close {
+                grove::plant(grove::From::Yards, close.iter().filter_map(|c| held[c].as_ref()).flat_map(|h| &h.trees).copied().collect());
+                *planted = close;
             }
         }
         // ---- the rays are told when other cells have come close

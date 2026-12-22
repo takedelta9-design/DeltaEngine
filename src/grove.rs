@@ -212,13 +212,15 @@ fn garden(vfx: &[[f32; 4]; 16]) -> Vec<usize> {
     l
 }
 // what gen.wgsl would have written for each of them: the slot, then place, height of its foot and the word that says which tree
-pub fn slots(vfx: &[[f32; 4]; 16], grid: u32, cell: f32) -> Vec<(u32, [u32; 4])> {
+// Only those near the middle of the forest's window (mid): the slots are a torus, and one from far off would take the slot of one here
+pub const SOWN: f32 = 4000.0;
+pub fn slots(vfx: &[[f32; 4]; 16], grid: u32, cell: f32, mid: [f32; 2]) -> Vec<(u32, [u32; 4])> {
     let kinds = garden(vfx);
     if kinds.is_empty() {
         return vec![];
     }
     let n = grid as i64;
-    PLANTED.lock().unwrap().iter().flatten().map(|p| {
+    PLANTED.lock().unwrap().iter().flatten().filter(|p| (p.at.x as f32 - mid[0]).abs() < SOWN && (p.at.y as f32 - mid[1]).abs() < SOWN).map(|p| {
         let (x, z) = (p.at.x as f32, p.at.y as f32);
         let slot = ((z / cell).floor() as i64).rem_euclid(n) * n + ((x / cell).floor() as i64).rem_euclid(n);
         let h = worldsim::grid::hash(p.seed ^ 0x7ee5);

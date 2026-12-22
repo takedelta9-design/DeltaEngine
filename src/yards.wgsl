@@ -17,6 +17,7 @@ const Y_STRAW: u32 = 6u;
 const Y_LOGS: u32 = 7u;
 const Y_DARK: u32 = 8u;
 const Y_GLASS: u32 = 9u;
+const Y_PAVE: u32 = 10u;
 struct YIn {
     @location(0) at: vec3<f32>,      // the middle of its underside, from the middle of the world
     @location(1) way: f32,           // which way its x runs
@@ -204,6 +205,14 @@ fn fs_yard(in: YV) -> @location(0) vec4<f32> {
         let r = length(fract(cell) - 0.5);
         let one = y_hash(u32(floor(cell.x) + 4000.0) * 31u + u32(floor(cell.y) + 50.0));
         alb = in.colour * mix(1.0, (0.55 + 0.9 * one) * (1.0 - 0.75 * smoothstep(0.40, 0.52, r)), fine);
+    } else if (sort == Y_PAVE) {
+        // cobbles in rows, each of its own tone; where one can no longer tell them apart, worn patches are left
+        let row = floor(q.z / 0.30);
+        let x = q.x + row * 0.13 + own;
+        lit = 1.0 - 0.55 * max(lines(q.z, 0.30, 0.05, px * 0.6), lines(x, 0.27, 0.05, px * 0.6));
+        let stone = y_hash(u32(row + 4000.0) * 131u + u32(floor(x / 0.27 + 4000.0)));
+        let worn = vnoise(in.wp.xz * 0.9 + g.cam_pos.xz * 0.9);
+        alb = in.colour * (0.75 + 0.5 * worn) * mix(1.0, 0.55 + 0.9 * stone, 1.0 - smoothstep(0.05, 0.16, px));
     } else if (sort == Y_DARK) {
         alb = in.colour * (0.6 + 0.8 * vnoise(vec2<f32>(along * 16.0 + own, (q.y + q.z) * 16.0)));
     }

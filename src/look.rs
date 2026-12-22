@@ -555,7 +555,8 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let ms = wgpu::MultisampleState { count: 4, ..Default::default() };
     let look3 = towns::Look3 { g: &g, scene: &walls, fmt: hdr, depth: Some(front.clone()), ms };
     let homes = towns::Homes::new(&gpu, &look3).expect("buildings");
-    let yards = yards::Yards::new(&gpu, &look3).expect("yards");
+    let mut yards = yards::Yards::new(&gpu, &look3).expect("yards");
+    yards.without_forest();
     let rooms = rooms::Rooms::new(&gpu, &look3, &homes);
 
     // ---- the ground, the sky and the figures
