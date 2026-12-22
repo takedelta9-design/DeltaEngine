@@ -125,6 +125,7 @@ pub struct Keys {
     pub any: bool,
     pub digit: Option<u8>,
     pub erase: bool,
+    pub wheel: i32, // notches of the mouse wheel, down counts up
 }
 #[derive(Clone, Copy)]
 pub struct Loading<'a> {
@@ -163,6 +164,7 @@ pub struct Front {
     seed: String,
     worlds: Vec<String>,
     saves: Vec<Save>, // the newest first
+    top: usize,       // of them, the first one shown on the page for them
     pub load: Option<Save>, // the game that goes on; none: a new one
     note: String,
     #[cfg(test)]
@@ -187,6 +189,33 @@ pub const ABOUT: [&str; 8] = [
 const SHOWN: usize = 8; // games on the page for them
 const LONG: f32 = 2.6; // seconds a splash stays
 
+// The list of games shows SHOWN of its n at a time, with "Back" below them. From which one it starts and where the mark is, after up, down
+// or the wheel. The mark keeps to its line while the wheel turns the list past it
+fn scrolled(mut top: usize, mut at: usize, k: Keys, n: usize) -> (usize, usize) {
+    let (shown, most) = (n.min(SHOWN), n.saturating_sub(SHOWN));
+    top = (top as i32 + k.wheel).clamp(0, most as i32) as usize;
+    if k.down {
+        if at + 1 == shown && top < most {
+            top += 1;
+        } else {
+            at = (at + 1) % (shown + 1);
+            if at == 0 {
+                top = 0;
+            }
+        }
+    }
+    if k.up {
+        if at == 0 && top > 0 {
+            top -= 1;
+        } else {
+            at = (at + shown) % (shown + 1);
+            if at == shown {
+                top = most;
+            }
+        }
+    }
+    (top, at)
+}
 fn faded(c: [f32; 4], k: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * k.clamp(0.0, 1.0)]
 }
@@ -217,7 +246,7 @@ impl Front {
         }
         let saves = saves::all();
         let load = saves.iter().find(|s| s.id == set.save && there(&s.world)).cloned();
-        Front { page, seed: dice(), worlds, saves, load, age: 0.0, at: 0, broke: broke && page != Page::Gone, failed: false, mouse: (-1.0, -1.0), saved: set.clone(), set, note: String::new(), #[cfg(test)] keep: false }
+        Front { page, seed: dice(), worlds, saves, load, age: 0.0, at: 0, broke: broke && page != Page::Gone, failed: false, top: 0, mouse: (-1.0, -1.0), saved: set.clone(), set, note: String::new(), #[cfg(test)] keep: false }
     }
     pub fn making(&self) -> bool {
         self.page == Page::Making
@@ -254,7 +283,7 @@ impl Front {
         self.page == Page::Gone
     }
     fn turn(&mut self, to: Page) {
-        (self.page, self.age, self.at) = (to, 0.0, 0);
+        (self.page, self.age, self.at, self.top) = (to, 0.0, 0, 0);
         self.note.clear();
     }
     // the nearest of SHARES
@@ -316,7 +345,7 @@ impl Front {
             Page::Start if self.broke => vec!["Start as usual", "Start safely", "Settings", "Quit"],
             Page::Start if self.saves.is_empty() => vec!["New game", "New world", "Settings", "Quit"],
             Page::Start => vec!["Continue", "New game", "Load game", "New world", "Settings", "Quit"],
-            Page::Load => return self.saves.iter().take(SHOWN).map(|s| format!("World {}", s.world)).chain(["Back".to_string()]).collect(),
+            Page::Load => return self.saves.iter().skip(self.top).take(SHOWN).map(|s| format!("World {}", s.world)).chain(["Back".to_string()]).collect(),
             Page::New => vec!["Seed", "Roll the dice", if there(&self.seed) { "Open this world" } else { "Make this world" }, "Back"],
             Page::Settings => OPTIONS.into_iter().chain(["Back"]).collect(),
             _ => vec![],
@@ -369,13 +398,18 @@ impl Front {
         if let (true, Some(i)) = (moved || clicked, over) {
             self.at = i;
         }
-        if k.down {
-            self.at = (self.at + 1) % lines.len();
-        }
-        if k.up {
-            self.at = (self.at + lines.len() - 1) % lines.len();
+        if self.page == Page::Load {
+            (self.top, self.at) = scrolled(self.top, self.at, k, self.saves.len());
+        } else {
+            if k.down {
+                self.at = (self.at + 1) % lines.len();
+            }
+            if k.up {
+                self.at = (self.at + lines.len() - 1) % lines.len();
+            }
         }
         self.at = self.at.min(lines.len() - 1);
+        let lines = self.lines(); // the list may have moved
         let hit = k.ok || clicked && over == Some(self.at);
         let step = k.right as i32 - k.left as i32 + hit as i32;
         for (i, name) in lines.iter().enumerate() {
@@ -392,7 +426,7 @@ impl Front {
             }
             let side = match (self.page, name.as_str()) {
                 (Page::Start, "Continue") => self.saves.first().map_or(String::new(), |s| format!("World {}, {}", s.world, s.long())),
-                (Page::Load, _) if i < self.saves.len().min(SHOWN) => format!("{}, {}", self.saves[i].long(), self.saves[i].ago()),
+                (Page::Load, _) if i < self.saves.len().min(SHOWN) => format!("{}, {}", self.saves[self.top + i].long(), self.saves[self.top + i].ago()),
                 (Page::Start, "New game") if self.worlds.len() > 1 => format!("<  World {}  >", self.set.world),
                 (Page::Start, "New game") => format!("World {}", self.set.world),
                 (Page::New, "Seed") => format!("{}{}", self.seed, if on && self.age.fract() < 0.5 { "_" } else { " " }),
@@ -465,11 +499,15 @@ impl Front {
             self.set.world = self.worlds[i.rem_euclid(self.worlds.len() as i32) as usize].clone();
             let _ = self.set.write();
         } else if self.page == Page::Load {
-            let game = self.saves.get(self.at).filter(|_| self.at < SHOWN).cloned();
+            let game = self.saves.get(self.top + self.at).filter(|_| self.at < SHOWN).cloned();
             let lost = game.as_ref().is_some_and(|s| !there(&s.world));
             if let Some(s) = &game {
                 let note = if lost { "The world of this game is gone: the folder with its number is missing in worlds.".to_string() } else { format!("Day {:.0} of the year, saved by version {}.", s.day, s.version) };
                 ui.text(x + 4.0, y + 14.0 * size, 13.5 * size, false, &note, faded(GREY, show));
+            }
+            if self.saves.len() > SHOWN {
+                let many = format!("Games {} to {} of {}, the newest first. Up, down or the wheel for the others.", self.top + 1, self.top + SHOWN, self.saves.len());
+                ui.text(x + 4.0, y + 34.0 * size, 13.5 * size, false, &many, faded(GREY, show));
             }
             if k.back || hit && game.is_none() {
                 self.turn(Page::Start);
@@ -519,6 +557,31 @@ fn dice() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn front_load_list() {
+        let (no, down, up) = (Keys::default(), Keys { down: true, ..Default::default() }, Keys { up: true, ..Default::default() });
+        // eleven games: down the list, it moves along, then "Back", then from the top again
+        let mut at = (0, 0);
+        let mut seen = vec![0];
+        for _ in 0..10 {
+            at = scrolled(at.0, at.1, down, 11);
+            seen.push(at.0 + at.1);
+        }
+        assert_eq!(seen, (0..11).collect::<Vec<_>>());
+        at = scrolled(at.0, at.1, down, 11);
+        assert_eq!(at, (3, SHOWN));
+        assert_eq!(scrolled(at.0, at.1, down, 11), (0, 0));
+        // and up again: from the first to "Back", with the end of the list above it
+        assert_eq!(scrolled(0, 0, up, 11), (3, SHOWN));
+        assert_eq!(scrolled(3, 0, up, 11), (2, 0));
+        // the wheel stops at both ends
+        assert_eq!(scrolled(0, 2, Keys { wheel: 9, ..no }, 11), (3, 2));
+        assert_eq!(scrolled(3, 2, Keys { wheel: -9, ..no }, 11), (0, 2));
+        // a short list is as it was
+        assert_eq!(scrolled(0, 2, down, 3), (0, 3));
+        assert_eq!(scrolled(0, 3, down, 3), (0, 0));
+        assert_eq!(scrolled(0, 0, Keys { wheel: 1, ..no }, 0), (0, 0));
+    }
     #[test]
     fn front_settings() {
         for size in 0..SIZES.len() {
