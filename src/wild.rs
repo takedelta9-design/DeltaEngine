@@ -122,6 +122,12 @@ impl Wild {
                     let high = if up { b.usual(k) + 3.0 * i as f32 } else { 0.0 };
                     let yaw = self.dice() * 6.283;
                     let seed = (self.dice() * 1.0e9) as u32;
+                    // the others of a group do not come down on water beside dry land (or the other way), and nobody inside a house
+                    let p = at + o;
+                    let (y, wet) = birds::floor(p.x, p.y);
+                    if high <= 0.0 && (wet != birds::floor(at.x, at.y).1 || crate::towns::out_whole(p, y, 0.3, 0.5, 0.2) != glam::Vec2::ZERO) {
+                        continue;
+                    }
                     let n = b.add(k, at.x + o.x, at.y + o.y, yaw, high, seed);
                     // half of those that do not fly sit in a tree
                     if high <= 0.0 && seed % 2 == 0 && !birds::floor(at.x + o.x, at.y + o.y).1 {
