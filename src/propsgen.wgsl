@@ -21,6 +21,8 @@ fn pgen(@builtin(global_invocation_id) gid: vec3<u32>) {
     let xz = (vec2<f32>(cell) + vec2<f32>(0.08 + 0.84 * rnd(key, 2u), 0.08 + 0.84 * rnd(key, 3u))) * csz;
     let bu = built(xz);                                         // streets, paths and houses
     if (min(bu.x, bu.y) < select(0.25, 1.9, big)) { return; }
+    let fd = field_at(xz);                                      // fields (country.rs) are cleared
+    if (fd.x < 0.0 && (u32(fd.y) & 7u) != 0u && (u32(fd.y) & 7u) != 6u) { return; }
     let h = terrain_h(xz);
     // the shore of the sea: stones lie in the surf and before it, in groups; what the sea brought lies along the line the waves reach
     let coast = (1.0 - min(fresh * 4.0, 1.0)) * (1.0 - smoothstep(1.4, 2.6, above_w)) * smoothstep(-1.9, -1.3, above_w);

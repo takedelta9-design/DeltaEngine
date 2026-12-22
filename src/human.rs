@@ -1351,7 +1351,8 @@ impl Soft {
                     let w2 = self.w2[i];
                     let far = (o.length() * self.inv_reach[i]).min(2.4);
                     let q = vol[self.region[i] as usize];
-                    let a = -o * (w2 * (0.6 + 1.5 * far * far)) + (near / c - o) * (w2 * 4.0) - (self.vel[i] - want) * self.damp[i] - self.nrm[i] * (q.0 / q.1.max(1e-6) * w2 * 0.8)
+                    // c is 0 for a soft point alone among firm ones
+                    let a = -o * (w2 * (0.6 + 1.5 * far * far)) + (near / c.max(1.0) - o) * (w2 * 4.0) - (self.vel[i] - want) * self.damp[i] - self.nrm[i] * (q.0 / q.1.max(1e-6) * w2 * 0.8)
                         + (g - self.turn[i] * g);
                     self.vel[i] += a * h;
                 }
@@ -1554,6 +1555,7 @@ mod fit_tests {
 
     #[test]
     fn size_changes_projection_and_height_remains_adjustable() {
+        needs!(Assets);
         let d = Data::load("assets/humans/body.bin");
         let mut r = d.recipe();
         let lift = d.sliders.iter().position(|s| s.group=="breast" && s.name=="move").unwrap();

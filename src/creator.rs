@@ -1,6 +1,6 @@
 // The character creator: a scene of its own (`treeworld creator`, creator.bat). Left drag turns the person, the wheel comes closer, right drag
 // moves up and down, middle drag moves the lamp. Pick a part at the top of the panel and its sliders change that part alone.
-// H opens the hair creator: haircuts, sliders and brushes that work on the hair itself.
+// H opens the hair creator: haircuts, sliders and brushes that work on the hair itself. Esc goes back from there, then quits.
 // G walks them around: recorded movement, steered (motion.rs).
 // Grab the skin and only that place moves (the wheel sets how much skin comes along); with Shift the whole shape follows instead.
 #[path = "groom.rs"]
@@ -9,6 +9,9 @@ pub mod groom;
 pub mod marks;
 #[path = "cloth.rs"]
 pub mod cloth;
+#[path = "cloth_dress.rs"]
+pub mod cloth_dress;
+use cloth_dress::Shoes;
 #[path = "workbench.rs"]
 mod workbench;
 #[path = "stage.rs"]
@@ -98,7 +101,9 @@ pub struct Scene {
     pub skull: (Vec3, Vec<f32>), // the shape of the head that hair slides over: see comb.wgsl
     pub imp_hair: Vec<Vec<Vec3>>, // lightweight head-local guide strands for crowd impostor baking
     imp_hair_ready: bool,         // lazily populated on first impostor bake
-    pub imp_cloth: Vec<([f32; 3], f32)>, // cached per-vertex impostor clothing (rgb, outward_offset_m)
+    pub imp_cloth: Vec<([f32; 3], f32, usize)>, // cached per-vertex impostor clothing (rgb, outward_offset_m, of cloth::CLOTHS)
+    shoes: Option<cloth_dress::Shoes>,   // townspeople only
+    pub shod: Vec<usize>,                // points of the body that are leather
     pub grown: Option<Grown>, // hair that is ready to be given to the card
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
     pub settle: Option<settle::Settle>, // sitting or lying on something
@@ -113,6 +118,42 @@ fn scalp_tint(c: &Person) -> [f32; 3] {
     // between the hairs it is skin in the shade, not paint: less colour than the hair, or the edge looks like a rash
     let dull = tint[0] * 0.35 + tint[1] * 0.45 + tint[2] * 0.20;
     tint.map(|c| c + (dull - c) * 0.45)
+}
+// a save is written beside the old one and then takes its place: a full disk or a crash half way does not leave a cut-off file
+fn save_text(path: &str, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let new = format!("{}.new", path);
+    let mut f = std::fs::File::create(&new)?;
+    f.write_all(text.as_bytes())?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&new, path)
+}
+// Before the first save of a run over a file, the file as it was is set aside: last.txt as last.before.txt. The creator does not
+// open the saved person by itself, so F5 can put a new one over it. Says where it went, if there was anything to keep.
+fn keep_before(path: &str, kept: &mut HashSet<String>) -> std::io::Result<Option<String>> {
+    if kept.contains(path) {
+        return Ok(None);
+    }
+    let old = std::path::Path::new(path).with_extension("before.txt");
+    let did = match std::fs::copy(path, &old) {
+        Ok(_) => Some(old.to_string_lossy().replace('\\', "/")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    kept.insert(path.to_string());
+    Ok(did)
+}
+fn save_keeping(path: &str, text: &str, kept: &mut HashSet<String>) -> std::io::Result<String> {
+    let old = keep_before(path, kept)?;
+    save_text(path, text)?;
+    Ok(match old {
+        Some(o) => format!("saved; the one before: {}", o),
+        None => format!("saved {}", path),
+    })
 }
 // somebody's hair, grown and waiting for the card (Scene::growth)
 pub struct Grown {
@@ -190,7 +231,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().flat_map(|f| (0..4).map(move |k| [f[k].min(f[(k + 1) % 4]), f[k].max(f[(k + 1) % 4])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], grown: None, hero_ready: true, settle: None };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, hero_ready: true, settle: None };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -247,6 +288,7 @@ impl Scene {
     fn reshape(&mut self) {
         let c = self.shown();
         self.rest = self.d.rest(&c);
+        self.put_shoes_on();
         let b = &c.base.m;
         self.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         let mut next_soft = Soft::new(&self.d, &self.rest, &c);
@@ -305,7 +347,7 @@ impl Scene {
             let tint = scalp_tint(&self.c);
             let col = [[0.75, 0.24, 0.16], [0.14, 0.34, 0.75], [0.78, 0.52, 0.10], [0.50, 0.20, 0.62], [0.12, 0.52, 0.30], [0.10, 0.50, 0.58]];
             let give = if soft && !parts { self.soft.as_ref().map_or_else(|| vec![0.0; self.d.nb], |s| s.give(self.d.nb)) } else { vec![] };
-            let c: Vec<[f32; 4]> = (0..self.d.nb).map(|v| {
+            let mut c: Vec<[f32; 4]> = (0..self.d.nb).map(|v| {
                 if parts {
                     let k = self.d.bones[self.hang[v]].part;
                     let [r, g, b] = col[k];
@@ -317,6 +359,9 @@ impl Scene {
                     [tint[0], tint[1], tint[2], self.scalp.get(v).copied().unwrap_or(0.0)]
                 }
             }).collect();
+            if !parts && !soft {
+                self.leather()(&mut c);
+            }
             let painted = self.cloth.over(c);
             let fine = self.grown.as_mut().and_then(|g| g.fine.take());
             match cg {
@@ -1019,6 +1064,8 @@ impl Scene {
             imp_hair: vec![],
             imp_hair_ready: false,
             imp_cloth: vec![],
+            shoes: None,
+            shod: vec![],
             grown: None,
             hero_ready: false,
             settle: None,
@@ -1043,13 +1090,17 @@ impl Scene {
         *thick = (*thick * thick_scale).clamp(0.18, 0.30);
         s.c.smile = 0.05 + 0.28 * s.rnd();
         s.dress_random();
+        s.shoes = Some(s.shoes_for(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1])));
 
         // Build exact randomized rest mesh ONCE + instant (~0.08 ms) impostor clothing vertex map
         s.rest = s.d.rest(&s.c);
+        s.put_shoes_on();
+        s.put_hat_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
+        s.put_extras_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
         let b = &s.c.base.m;
         s.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         s.made += 1;
-        s.imp_cloth = s.cloth.impostor_clothes(&s.d);
+        s.clothes_for_pictures();
 
         // (impostor hair guides build lazily on first bake!)
         if s.c.hair > 0 {
@@ -1100,6 +1151,12 @@ impl Scene {
             }
         }
     }
+    // so many metres are free before them, should they stop at this moment
+    pub fn world_room(&mut self, metres: f32) {
+        if let Some(m) = self.mover.as_mut() {
+            m.room(metres);
+        }
+    }
     // turn on the spot until they face that way
     pub fn world_turn(&mut self, way: f32) {
         self.steer = Some(Want { go: Vec2::ZERO, face: Some(way), gait: 0, exact: true });
@@ -1115,6 +1172,7 @@ impl Scene {
         pics.extend(["teeth", "tongue"].iter().filter_map(|k| d.fits.iter().find(|f| f.kind == *k)).map(|f| f.tex.clone()));
         pics.extend(fits.iter().map(|f| d.fits[*f].tex.clone()));
         let hide = self.cloth.hides().to_vec();
+        let leather = self.leather();
         move || {
             pics.iter().for_each(|p| crate::studio::read_ahead(p));
             let style = (c.hair > 0).then_some(c.style);
@@ -1122,7 +1180,8 @@ impl Scene {
             let scalp = style.map_or(vec![], |s| groom::scalp(&d, &s, &rest, &c.dabs));
             let fits: Vec<_> = fits.iter().map(|f| (*f, crate::strands::grow(&d, *f, &rest.fit, &crate::studio::png(&format!("{}{}", DIR, d.fits[*f].tex))))).collect();
             let t = scalp_tint(&c);
-            let skin: Vec<[f32; 4]> = (0..d.nb).map(|v| [t[0], t[1], t[2], if hide.get(v).copied().unwrap_or(false) { -1.0 } else { scalp.get(v).copied().unwrap_or(0.0) }]).collect();
+            let mut skin: Vec<[f32; 4]> = (0..d.nb).map(|v| [t[0], t[1], t[2], if hide.get(v).copied().unwrap_or(false) { -1.0 } else { scalp.get(v).copied().unwrap_or(0.0) }]).collect();
+            leather(&mut skin);
             Grown { groom, scalp: Some(scalp), fine: crate::studio::finer(&skin), fits }
         }
     }
@@ -1271,52 +1330,96 @@ impl Scene {
                 }
             }
         }
-        let male = self.c.base.m[0] >= 0.5;
-        let top_pool: &[usize] = if male { &[2, 3, 4, 6, 7] } else { &[1, 2, 3, 4, 5, 6, 7, 9] };
-        let top_w = top_pool[(self.rnd() * top_pool.len() as f32) as usize % top_pool.len()];
-        let mut top = cloth::Garment::template(top_w, 0);
-        let base_hue = self.rnd();
-        top.k[4] = base_hue;
-        top.k[5] = 0.18 + 0.64 * self.rnd();
-        top.k[6] = 0.12 + 0.52 * self.rnd();
-        let top_fab = [0usize, 1, 2, 4][(self.rnd() * 4.0) as usize % 4];
-        top.k[7] = top_fab as f32 / 5.0;
-        self.cloth.worn[0] = Some(top);
+        let who = cloth_dress::Wearer::plain(self.c.base.m[0] < 0.5, self.c.base.m[1]);
+        self.cloth.worn = cloth_dress::outfit(&who, &mut || self.rnd());
+    }
 
-        // Bottom garment (dress already brings its own skirt; optionally layer leggings underneath)
-        if top_w == 9 {
-            if self.rnd() < 0.45 {
-                let mut leg = cloth::Garment::template(14, 1);
-                leg.k[4] = (base_hue + 0.5).rem_euclid(1.0);
-                leg.k[5] = 0.12 + 0.18 * self.rnd();
-                leg.k[6] = 0.08 + 0.18 * self.rnd();
-                self.cloth.worn[1] = Some(leg);
-            }
-        } else {
-            let bot_pool: &[usize] = if male { &[12, 13, 15, 15, 16] } else { &[12, 14, 15, 16, 17, 19, 20, 21] };
-            let bot_w = bot_pool[(self.rnd() * bot_pool.len() as f32) as usize % bot_pool.len()];
-            let mut bot = cloth::Garment::template(bot_w, 1);
-            // Natural darks/neutrals/denims for trousers & skirts, or complementary colour
-            let neutral = self.rnd() < 0.65;
-            bot.k[4] = if neutral { 0.58 + (self.rnd() - 0.5) * 0.16 } else { (base_hue + 0.35 + 0.3 * self.rnd()).rem_euclid(1.0) };
-            bot.k[5] = 0.14 + 0.36 * self.rnd();
-            bot.k[6] = if neutral { 0.08 + 0.28 * self.rnd() } else { 0.18 + 0.42 * self.rnd() };
-            let bot_fab = if bot_w == 15 || bot_w == 12 { [0usize, 1, 3, 4][(self.rnd() * 4.0) as usize % 4] } else { [0usize, 1, 4][(self.rnd() * 3.0) as usize % 3] };
-            bot.k[7] = bot_fab as f32 / 5.0;
-            self.cloth.worn[1] = Some(bot);
+    // Dresses somebody for who they are, once more: by trade, means, age and the warmth of the day (cloth_dress.rs). The same
+    // person gets the same clothes. What the impostor and the mesh read is made again with it.
+    pub fn dress_for(&mut self, who: &cloth_dress::Wearer) {
+        let mut s = self.seed ^ 0x00c1_0713;
+        self.cloth.worn = cloth_dress::outfit(who, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        });
+        self.shoes = Some(self.shoes_for(who));
+        self.rest = self.d.rest(&self.c);
+        self.put_shoes_on();
+        self.put_hat_on(who);
+        self.put_extras_on(who);
+        self.imp_hair_ready = false;
+        self.made += 1;
+        self.said.1 = u32::MAX;
+        self.clothes_for_pictures();
+    }
+    // (dice of its own: the rest of the person stays as it was)
+    fn shoes_for(&self, who: &cloth_dress::Wearer) -> cloth_dress::Shoes {
+        let mut s = self.seed ^ 0x0051_0e50;
+        cloth_dress::shoes(who, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        })
+    }
+    // Their feet in the rest mesh become shoes: the body drawn in full, the meshes and the pictures are all bent from it
+    fn put_shoes_on(&mut self) {
+        self.shod.clear();
+        let Some(s) = self.shoes else { return };
+        for e in [".L", ".R"] {
+            let leg: Vec<usize> = (0..self.d.nb).filter(|v| {
+                let n = self.d.bones[self.hang[*v]].name.as_str();
+                n.ends_with(e) && ["foot", "toe", "lowerleg"].iter().any(|b| n.starts_with(b))
+            }).collect();
+            let (ankle, ball) = (self.rest.j[self.d.bone(&format!("foot{e}"))], self.rest.j[self.d.bone(&format!("toe3-1{e}"))]);
+            let (p, n, floor) = (&mut self.rest.p, &mut self.rest.n, self.rest.floor);
+            self.shod.extend(cloth_dress::last(p, n, &leg, ankle, ball, floor, s.boot));
         }
-
-        // 40% chance to wear an outer layer (jacket, overshirt, sweater, or long coat)
-        if top_w != 8 && top_w != 10 && self.rnd() < 0.40 {
-            let outer_pool: &[usize] = &[4, 6, 8, 8, 10];
-            let out_w = outer_pool[(self.rnd() * outer_pool.len() as f32) as usize % outer_pool.len()];
-            let mut outer = cloth::Garment::template(out_w, 2);
-            outer.k[4] = (base_hue + 0.12 + 0.45 * self.rnd()).rem_euclid(1.0);
-            outer.k[5] = 0.14 + 0.34 * self.rnd();
-            outer.k[6] = 0.14 + 0.36 * self.rnd();
-            let out_fab = if out_w == 8 { [3usize, 4, 5][(self.rnd() * 3.0) as usize % 3] } else { [1usize, 3, 4][(self.rnd() * 3.0) as usize % 3] };
-            outer.k[7] = out_fab as f32 / 5.0;
-            self.cloth.worn[2] = Some(outer);
+    }
+    // A hat for their head as it is (dice of its own). Under it the hair lies flat, so that the strands drawn in full stay inside
+    fn put_hat_on(&mut self, who: &cloth_dress::Wearer) {
+        let mut s = self.seed ^ 0x0007_a7a5;
+        let hat = cloth_dress::hat(who, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        });
+        let hat = hat.map(|h| {
+            let head = cloth_dress::HeadSize::of(&self.rest.p[..self.d.nb], self.rest.j[self.d.bone("head")]);
+            std::sync::Arc::new(cloth_dress::hat_mesh(&h, head))
+        });
+        if hat.is_some() {
+            // volume, lift at roots, tie height, wave size, curl size, frizz (groom::KNOBS)
+            for (k, most) in [(9, 0.004), (10, 0.15), (12, 0.74), (13, 0.004), (15, 0.003), (18, 0.3)] {
+                let v = self.c.style.knob(k);
+                *v = v.min(most);
+            }
+        }
+        self.cloth.set_hat(hat);
+    }
+    // apron, belt and neck scarf (dice of their own)
+    fn put_extras_on(&mut self, who: &cloth_dress::Wearer) {
+        let mut s = self.seed ^ 0x00a9_0211;
+        let e = cloth_dress::extras(who, &self.cloth.worn, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        });
+        self.cloth.set_extras(e);
+    }
+    // what meshes and pictures are coloured by. Trouser legs hang over the boots
+    fn clothes_for_pictures(&mut self) {
+        self.imp_cloth = self.cloth.impostor_clothes(&self.d);
+        let Some(s) = self.shoes else { return };
+        for &v in &self.shod {
+            if self.imp_cloth[v].1 <= 0.0 {
+                self.imp_cloth[v] = (s.colour, 1e-5, 5); // leather
+            }
+        }
+    }
+    // the same for the body drawn in full: in the paint over the skin, 2 says leather (human.wgsl)
+    fn leather(&self) -> impl Fn(&mut [[f32; 4]]) + Send + 'static {
+        let (shoes, shod) = (self.shoes, self.shod.clone());
+        move |paint| {
+            if let Some(Shoes { colour: [r, g, b], .. }) = shoes {
+                shod.iter().for_each(|v| paint[*v] = [r, g, b, 2.0]);
+            }
         }
     }
 
@@ -1502,7 +1605,6 @@ impl Scene {
         ]
     }
 }
-
 // ---------------------------------------------------------------- the camera that films by itself
 // Shots like a portrait film's: seconds, then where each begins and ends: yaw, pitch (degrees), distance and height (in body heights), lens, lamp.
 const SHOTS: [(f32, [f32; 7], [f32; 7]); 8] = [
@@ -1879,7 +1981,14 @@ impl Panel {
         let pw = ui::PW as f32;
         rect(buf, w, h, 0.0, 0.0, pw, h as f32, [14, 16, 20], 0.86);
         let (mx, my) = self.ui.mouse;
-        for (id, b, name) in self.rows(s) {
+        let mut rows = self.rows(s);
+        // the list got shorter (a group folded) or the window taller: do not stay scrolled past its end
+        let past = self.scroll - rows.last().map_or(0.0, |r| (r.1[3] + self.scroll - h as f32 + 12.0).max(0.0));
+        if past > 0.0 {
+            self.scroll -= past;
+            rows = self.rows(s);
+        }
+        for (id, b, name) in rows {
             if b[3] < TOP || b[1] > h as f32 {
                 continue;
             }
@@ -2230,7 +2339,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 let t0 = Instant::now();
                 s.step(1.0 / rate);
                 worst = worst.max(t0.elapsed().as_secs_f32() * 1000.0);
-                let (Some(b), Some(m)) = (&s.bank, &s.mover) else { panic!("no recordings: python -I tools/motion.py") };
+                let (Some(b), Some(m)) = (&s.bank, &s.mover) else { panic!("no recordings: python tools/bake_mobility_pro.py") };
                 let low = s.body.iter().fold(f32::MAX, |a, p| a.min(p.y));
                 let (clip, f) = m.playing(b);
                 if skin && i % 12 == 0 {
@@ -2567,6 +2676,7 @@ fn live(st: Studio, s: Scene, v: View) {
         rate: f32,                            // time slows down while something is pulled
         back: Vec<(Person, cloth::Outfit)>,
         ahead: Vec<(Person, cloth::Outfit)>,
+        spare: Vec<(Person, cloth::Outfit)>, // the redo list the last remember() set aside
         ctrl: bool,
         last: Instant,
         acc: f32,
@@ -2574,6 +2684,7 @@ fn live(st: Studio, s: Scene, v: View) {
         info: String,
         driving: bool,
         keys: HashSet<KeyCode>,
+        kept: HashSet<String>, // saves whose older file has been set aside in this run
         slow: bool,   // walking, not running
         aside: bool,  // they look where the camera looks, whichever way they go
         path: bool,   // the way ahead is drawn on the floor
@@ -2582,7 +2693,7 @@ fn live(st: Studio, s: Scene, v: View) {
         // walk the person around, or back to making them
         fn drive(&mut self, on: bool) {
             if on && self.s.mover.is_none() {
-                self.p.note = "no recordings: python -I tools/motion.py".into();
+                self.p.note = "no recordings: python tools/bake_mobility_pro.py".into();
                 return;
             }
             if self.p.desk.open { self.clothing_mode(); }
@@ -2665,6 +2776,10 @@ fn live(st: Studio, s: Scene, v: View) {
             if matches!(id, Id::Soft(_)) && matches!(self.s.kind, 0 | 5) {
                 self.s.go(2); // soft tissue only shows in motion
             }
+            self.skin_follows(id);
+        }
+        // sex, age and origin of the whole body: the skin changes with them
+        fn skin_follows(&mut self, id: Id) {
             if matches!(id, Id::Macro(0 | 1 | 6 | 7 | 8)) && self.p.part == 0 {
                 let was = self.s.c.skin;
                 self.s.skin_for();
@@ -2819,11 +2934,10 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.c.hair_red = self.s.rnd() * 0.6;
                 }
                 4 => {
-                    let _ = std::fs::create_dir_all("characters");
                     let c = &self.s.c;
                     let t = format!("# treeworld hair\n{}look_hair_dark {}\nlook_hair_red {}\nlook_hair_grey {}\n", self.s.hair_text(), c.hair_dark, c.hair_red, c.hair_grey);
-                    self.p.note = match std::fs::write("characters/hair.txt", t) {
-                        Ok(_) => "saved characters/hair.txt".into(),
+                    self.p.note = match save_keeping("characters/hair.txt", &t, &mut self.kept) {
+                        Ok(said) => said,
                         Err(e) => format!("could not save: {}", e),
                     };
                 }
@@ -2831,10 +2945,16 @@ fn live(st: Studio, s: Scene, v: View) {
                     Ok(t) => {
                         self.s.c.fiber=FIBER_DEFAULT;
                         self.s.c.hair_gravity=0.5;
+                        // a haircut names no skin, and read() would then pick one anew: the chosen one stays
+                        let skin = self.s.c.skin;
                         self.s.read(&t);
+                        self.s.c.skin = skin;
                         self.p.note = "loaded characters/hair.txt".into();
                     }
-                    Err(_) => self.p.note = "no hair saved yet".into(),
+                    Err(_) => {
+                        self.forget();
+                        self.p.note = "no hair saved yet".into();
+                    }
                 },
             }
         }
@@ -2962,12 +3082,22 @@ fn live(st: Studio, s: Scene, v: View) {
         }
         fn remember(&mut self) {
             self.back.push((self.s.c.clone(),self.s.cloth.worn));
-            self.ahead.clear();
+            self.spare = std::mem::take(&mut self.ahead);
             if self.back.len() > 200 {
                 self.back.remove(0);
             }
         }
+        // the hand lets go: before the person is swapped for another, whose list of dents may be shorter
+        fn let_go(&mut self) {
+            (self.grip, self.dent, self.stroke) = (None, None, None);
+        }
+        // what was remembered changed nothing after all: no empty undo step, and the redo list stays
+        fn forget(&mut self) {
+            self.back.pop();
+            self.ahead = std::mem::take(&mut self.spare);
+        }
         fn undo(&mut self, again: bool) {
+            self.let_go();
             let (from, to) = if again { (&mut self.ahead, &mut self.back) } else { (&mut self.back, &mut self.ahead) };
             if let Some((c,outfit)) = from.pop() {
                 to.push((self.s.c.clone(),self.s.cloth.worn));
@@ -3007,6 +3137,7 @@ fn live(st: Studio, s: Scene, v: View) {
         fn act(&mut self, i: usize) {
             self.p.note.clear();
             if i != 4 {
+                self.let_go();
                 self.remember();
                 self.s.flow();
             }
@@ -3022,9 +3153,8 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.skin_for();
                 }
                 4 => {
-                    let _ = std::fs::create_dir_all("characters");
-                    self.p.note = match std::fs::write("characters/last.txt", self.s.text()) {
-                        Ok(_) => "saved characters/last.txt".into(),
+                    self.p.note = match save_keeping("characters/last.txt", &self.s.text(), &mut self.kept) {
+                        Ok(said) => said,
                         Err(e) => format!("could not save: {}", e),
                     };
                 }
@@ -3039,7 +3169,10 @@ fn live(st: Studio, s: Scene, v: View) {
                         self.s.read(&t);
                         self.p.note = "loaded characters/last.txt".into();
                     }
-                    Err(_) => self.p.note = "nothing saved yet".into(),
+                    Err(_) => {
+                        self.forget();
+                        self.p.note = "nothing saved yet".into();
+                    }
                 },
             }
             self.s.looks(&self.st);
@@ -3065,7 +3198,8 @@ fn live(st: Studio, s: Scene, v: View) {
             }
         }
         fn down(&mut self, button: MouseButton) {
-            if self.driving {
+            // a second button while the skin is held could switch the part it is held on
+            if self.driving || self.grip.is_some() {
                 return;
             }
             if self.p.open && (self.p.ui.mouse.0 as usize) < ui::PW {
@@ -3073,6 +3207,11 @@ fn live(st: Studio, s: Scene, v: View) {
             } else {
                 if self.film.take().is_some() {
                     self.goal = self.v;
+                    self.p.open = true; // filming hid it, as C brings it back
+                }
+                // with no haircut there is nothing to brush: say so, the drag only turns the view
+                if button == MouseButton::Left && self.p.hair && self.p.tool > 0 && self.s.c.hair == 0 {
+                    self.p.note = "pick a haircut first: the brushes work on hair".into();
                 }
                 if button == MouseButton::Left && self.p.hair && self.p.tool > 0 && self.s.c.hair > 0 {
                     if let Some(at) = self.brush_at() {
@@ -3198,6 +3337,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.c.wear(v);
                 }
                 Id::Pick(i) => {
+                    self.remember();
                     let l = &self.s.lists;
                     let n = [l.skins.len(), l.eyes.len(), l.brows.len(), l.lashes.len()][i];
                     let c = &mut self.s.c;
@@ -3211,16 +3351,22 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.looks(&self.st);
                 }
                 _ if right => {
-                    self.remember();
+                    // the brush is a tool, not part of the person: nothing to undo
+                    if !matches!(id, Id::Brush(_)) {
+                        self.remember();
+                    }
                     let def = match id {
                         Id::Knob(i) => { let mut s = groom::STYLES[self.s.c.hair.max(1) - 1]; *s.knob(i) } // as the haircut came
                         _ => Panel::range(&self.s.d, id).2,
                     };
                     self.p.set(&mut self.s.c, id, def);
                     self.shape = true;
+                    self.skin_follows(id);
                 }
                 _ if x > BAR.0 - 8.0 => {
-                    self.remember();
+                    if !matches!(id, Id::Brush(_)) {
+                        self.remember();
+                    }
                     self.p.drag = Some(id);
                     self.slide(id);
                 }
@@ -3286,8 +3432,15 @@ fn live(st: Studio, s: Scene, v: View) {
                 WindowEvent::MouseInput { state: ElementState::Released, .. } => {
                     self.p.drag = None;
                     self.hold = None;
-                    self.stroke = None;
+                    // the comb was put down and lifted again without drawing
+                    if self.stroke.take().is_some() && self.back.last().is_some_and(|b| b.0.dabs.len() == self.s.c.dabs.len()) {
+                        self.forget();
+                    }
                     if let Some(g) = self.grip.take() {
+                        // a click that pulled nothing
+                        if g.2 == self.p.ui.mouse {
+                            self.forget();
+                        }
                         println!("pulled {} by {:.0} mm, {:.0} mm from the hand", self.s.d.grip_names(&g.0), self.s.rest.p[g.0.v].distance(g.1) * 1000.0, self.s.rest.p[g.0.v].distance(g.0.goal) * 1000.0);
                         self.p.note.clear();
                         self.recipe(g.0.part).dents.retain(|d| d.by.length_squared() > 1e-10);
@@ -3322,6 +3475,9 @@ fn live(st: Studio, s: Scene, v: View) {
                     if let PhysicalKey::Code(k) = event.physical_key {
                         match k {
                             KeyCode::KeyG => self.drive(true),
+                            // out of the hair creator or the workshop first: quitting from there would lose the work by surprise
+                            KeyCode::Escape if self.p.desk.open => self.clothing_mode(),
+                            KeyCode::Escape if self.p.hair => self.hair_mode(),
                             KeyCode::Escape => el.exit(),
                             KeyCode::Tab => self.p.open = !self.p.open,
                             KeyCode::KeyZ if self.ctrl => self.undo(false),
@@ -3448,6 +3604,37 @@ fn live(st: Studio, s: Scene, v: View) {
     el.set_control_flow(ControlFlow::Poll);
     let goal = v;
     let seen = vec![0.0; s.handles.len()];
-    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), slow: false, aside: false, path: true };
+    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), kept: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn a_save_replaces_the_old_one_and_leaves_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!("treeworld-save-{}", std::process::id()));
+        let file = dir.join("sub/last.txt");
+        let path = file.to_str().unwrap();
+        save_text(path, "a long first save\n").unwrap();
+        save_text(path, "short\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "short\n");
+        assert_eq!(std::fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_file_from_before_this_run_is_kept_through_later_saves() {
+        let dir = std::env::temp_dir().join(format!("treeworld-before-{}", std::process::id()));
+        let file = dir.join("last.txt");
+        let path = file.to_str().unwrap();
+        let mut kept = HashSet::new();
+        save_text(path, "mine\n").unwrap();
+        assert!(save_keeping(path, "new one\n", &mut kept).unwrap().ends_with("last.before.txt"));
+        save_keeping(path, "newer\n", &mut kept).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("last.before.txt")).unwrap(), "mine\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "newer\n");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

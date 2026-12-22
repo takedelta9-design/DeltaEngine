@@ -2,6 +2,7 @@
 // is held. Farther away a house is the painted box of towns.rs; both use the same paint, so that the change is hard to see.
 use super::*;
 use crate::houses;
+use crate::lamps;
 use crate::things;
 use glam::{DVec2, Quat, Vec2};
 use std::cell::{Cell, RefCell};
@@ -12,6 +13,7 @@ const FURNISHED: f32 = 34.0; // so near the furniture can be seen through the wi
 const PARTS: usize = 48_000;
 const LEAVES: usize = 6_000;
 const THINGS: usize = 6_000;
+const INSIDES: usize = 12_000; // what rooms.wgsl lights them by, in fours
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
@@ -21,7 +23,9 @@ struct House {
     paint: [f32; 4],
     cover: [f32; 4],
     more: [f32; 4],
+    open: [u32; 4],
 }
+pub const HOUSE: usize = std::mem::size_of::<House>();
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Box3 {
@@ -64,6 +68,7 @@ pub struct Rooms {
     now: RefCell<Vec<(u32, std::ops::Range<u32>)>>,
     seen: RefCell<Vec<std::ops::Range<u32>>>,
     n_leaves: Cell<u32>,
+    insides: wgpu::Buffer,
     drawn: RefCell<Vec<Drawn>>,
     pub others: RefCell<Vec<Shown>>, // what the game wants to have shown besides the furniture: from the camera of the next picture
 }
@@ -76,8 +81,53 @@ fn picture(gpu: &Gpu, file: &str, format: wgpu::TextureFormat, n: u32) -> Option
     }
     t
 }
+// what rooms.wgsl lights the houses near by with (its `insides`), in the order of `houses`
+fn inside_light(now: &[(u32, std::ops::Range<u32>)]) -> Vec<[f32; 4]> {
+    let Some(t) = towns::get() else { return vec![] };
+    let hour = lamps::hour();
+    let sun = crate::folk::sun(hour).0;
+    let models = things::all();
+    let mut out = vec![[0.0f32; 4]; MOST];
+    for (i, (k, _)) in now.iter().enumerate() {
+        let (Some(inner), Some(m)) = (t.solids[*k as usize].inner, inside::plan_of(*k)) else { continue };
+        let first = out.len();
+        let rooms = &m.plan.rooms;
+        // what stands in each, as a box on its floor. Rugs and what hangs on a wall are no boxes
+        let stands: Vec<Vec<[[f32; 4]; 2]>> = (0..rooms.len()).map(|r| m.plan.puts.iter().filter(|p| p.room as usize == r).filter_map(|p| {
+            let size = models.get(p.what as usize)?.size;
+            let floor = p.storey as f32 * inner.high;
+            if size.y < 0.1 || p.at.y - floor > 0.2 {
+                return None;
+            }
+            let half = houses::half_of(size, p.turn);
+            Some([[p.at.x, p.at.z, half.x, half.y], [p.at.y, size.y, 0.0, 0.0]])
+        }).collect()).collect();
+        let mut boxes = first + rooms.len() * 3;
+        if boxes + stands.iter().map(|s| s.len() * 2).sum::<usize>() > INSIDES {
+            break;
+        }
+        out[i] = [first as f32, rooms.len() as f32, 0.0, 0.0];
+        for (r, room) in rooms.iter().enumerate() {
+            let burns = lamps::room(*k, inner.seed, inner.trade, room.what, hour, sun);
+            // on the table, or on the chest of drawers, or else hung in the middle
+            let floor = room.storey as f32 * inner.high;
+            let on = m.plan.puts.iter().filter(|p| p.room as usize == r).find_map(|p| {
+                let size = models.get(p.what as usize)?.size;
+                (size.y > 0.6 && size.y < 1.1 && size.x > 0.7).then_some(Vec3::new(p.at.x, p.at.y + size.y + 0.25, p.at.z))
+            });
+            let mid = (room.lo + room.hi) * 0.5;
+            let lamp = on.unwrap_or(Vec3::new(mid.x, floor + 1.75, mid.y));
+            out.push([room.lo.x, room.lo.y, room.hi.x, room.hi.y]);
+            out.push([room.storey as f32, burns, boxes as f32, stands[r].len() as f32]);
+            out.push([lamp.x, lamp.y, lamp.z, 0.0]);
+            boxes += stands[r].len() * 2;
+        }
+        out.extend(stands.iter().flatten().flatten());
+    }
+    out
+}
 pub fn source() -> String {
-    format!("{}\n{}", include_str!("homes.wgsl"), include_str!("rooms.wgsl"))
+    format!("{}\n{}\n{}\n{}", include_str!("build.wgsl"), include_str!("homes.wgsl"), include_str!("finish.wgsl"), include_str!("rooms.wgsl"))
 }
 impl Rooms {
     pub fn new(gpu: &Gpu, l: &towns::Look3, homes: &towns::Homes) -> Rooms {
@@ -108,7 +158,9 @@ impl Rooms {
         let part = pipe("vs_part", "fs_part", &[one(std::mem::size_of::<Box3>(), &part_at)], None);
         let bind = |p: &wgpu::RenderPipeline, e: &[wgpu::BindGroupEntry]| landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("rooms"), layout: &p.get_bind_group_layout(0), entries: e });
         let base = || vec![wgpu::BindGroupEntry { binding: 0, resource: l.g.as_entire_binding() }, wgpu::BindGroupEntry { binding: 249, resource: homes.houses.as_entire_binding() }];
-        let bg_part = bind(&part, &[&base()[..], l.scene].concat());
+        let insides = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lit rooms"), size: (INSIDES * 16) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let lit = || [wgpu::BindGroupEntry { binding: 254, resource: homes.openings.as_entire_binding() }, wgpu::BindGroupEntry { binding: 241, resource: insides.as_entire_binding() }];
+        let bg_part = bind(&part, &[&base()[..], &lit(), &homes.walls.entries()[..], l.scene].concat());
         let buf = |label, size: usize| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let suns = [0, 1].map(|_| d.create_buffer(&wgpu::BufferDescriptor { label: Some("things sun"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
         // ---- the models
@@ -125,6 +177,7 @@ impl Rooms {
             let p = pipe("vs_thing", "fs_thing", &layouts(), None);
             let samp = d.create_sampler(&wgpu::SamplerDescriptor { label: Some("things"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear, anisotropy_clamp: 4, ..Default::default() });
             let mut e = base();
+            e.extend(lit());
             e.extend(v.iter().enumerate().map(|(i, v)| wgpu::BindGroupEntry { binding: 244 + i as u32, resource: wgpu::BindingResource::TextureView(v) }));
             e.push(wgpu::BindGroupEntry { binding: 247, resource: wgpu::BindingResource::Sampler(&samp) });
             let bg = bind(&p, &[&e[..], l.scene].concat());
@@ -145,6 +198,7 @@ impl Rooms {
         Rooms {
             part,
             bg_part,
+            insides,
             parts: buf("rooms", PARTS * std::mem::size_of::<Box3>()),
             leaves: buf("doors", LEAVES * std::mem::size_of::<Box3>()),
             thing,
@@ -194,7 +248,7 @@ impl Rooms {
                 }
                 let first = all.len() as u32;
                 let house = l.len() as u32;
-                all.extend(m.plan.parts.iter().map(|p| Box3 { lo: p.lo.into(), tag: p.stuff as u32 | (p.storey as u32) << 8 | (p.room as u32) << 16, hi: p.hi.into(), house, turn: [0.0, 0.0, 1.0, 0.0] }));
+                all.extend(m.plan.parts.iter().map(|p| Box3 { lo: p.lo.into(), tag: p.stuff as u32 | (p.storey as u32) << 8 | (p.room as u32) << 16 | (p.tone as u32) << 24, hi: p.hi.into(), house, turn: [0.0, 0.0, 1.0, 0.0] }));
                 l.push((*k, first..all.len() as u32));
             }
             q.write_buffer(&self.parts, 0, bytemuck::cast_slice(&all));
@@ -225,7 +279,8 @@ impl Rooms {
                 size: [s.half.x, s.half.y, s.eave - floor, n.high],
                 paint,
                 cover,
-                more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), 0.0],
+                more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), f32::from_bits(n.facts.packed())],
+                open: t.open(*k),
             };
             let gap = inside::gap(s, focus);
             if !sees(at + Vec3::Y * (s.eave - floor) * 0.5, s.half.length() + 7.0) {
@@ -241,7 +296,7 @@ impl Rooms {
                 let (sn, cs) = leaf.angle.sin_cos();
                 let way = d.along * cs + d.away * sn;
                 let y = d.storey as f32 * n.high;
-                let tag = |stuff: u8| stuff as u32 | (d.storey as u32) << 8 | (d.outer as u32) << 24;
+                let tag = |stuff: u8| stuff as u32 | (d.storey as u32) << 8 | (d.outer as u32) << 24 | (d.style as u32) << 25;
                 let turn = [d.hinge.x, d.hinge.y, way.x, way.y];
                 let (w, h, thick) = creator::stage::LEAF;
                 let mut put = |lo: Vec3, hi: Vec3, stuff: u8| leaves.push(Box3 { lo: (lo + Vec3::Y * y).into(), tag: tag(stuff), hi: (hi + Vec3::Y * y).into(), house: i as u32, turn });
@@ -263,6 +318,7 @@ impl Rooms {
             }
         }
         homes.place(q, bytemuck::cast_slice(&hs));
+        q.write_buffer(&self.insides, 0, bytemuck::cast_slice(&inside_light(&now)));
         q.write_buffer(&self.leaves, 0, bytemuck::cast_slice(&leaves));
         self.n_leaves.set(leaves.len() as u32);
         // ---- everything with a model: which can be seen, how finely, and those of one kind together

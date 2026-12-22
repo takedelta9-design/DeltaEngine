@@ -32,6 +32,50 @@ fn agx(c: vec3<f32>) -> vec3<f32> {
     v = mi * v;
     return pow(clamp(v, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2));
 }
+// Morning, noon, evening and night in colours of their own, read off where the sun stands: its height, and east (+x) or west of the
+// street. Shade and light are tinted apart, so this is a grade and not a filter over everything; black stays black.
+fn hour_grade(c: vec3<f32>) -> vec3<f32> {
+    let k = pv(P_HOUR_COLOUR);
+    if (k <= 0.0) { return c; }
+    let h = g.sun.y;
+    let night = 1.0 - smoothstep(-0.08, 0.04, h);
+    let morning = smoothstep(0.1, 0.6, g.sun.x) * (1.0 - smoothstep(0.45, 0.75, h)) * (1.0 - night);
+    let evening = smoothstep(0.1, 0.6, -g.sun.x) * (1.0 - smoothstep(0.30, 0.70, h)) * (1.0 - night);
+    let noon = smoothstep(0.45, 0.75, h);
+    let l = luma(c);
+    let lit = smoothstep(0.015, 0.30, l);      // shade .. light
+    var tint = vec3<f32>(1.0);
+    var sat = 1.0;
+    var con = 1.0;
+    // morning: clear rose-gold light on long low shadows that stay blue-green and fresh
+    tint *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.68, 1.02, 1.42), vec3<f32>(1.24, 0.95, 0.88), lit), morning);
+    sat *= 1.0 + 0.02 * morning;
+    // evening: amber light and violet shade, the strongest colours of the day
+    tint *= mix(vec3<f32>(1.0), mix(vec3<f32>(1.04, 0.86, 1.24), vec3<f32>(1.30, 0.96, 0.64), lit), evening);
+    sat *= 1.0 + 0.02 * evening;
+    con *= 1.0 + 0.04 * evening;
+    con *= 1.0 + 0.07 * morning;
+    // noon: clear and white, the shade a shade blue under it
+    tint *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.94, 0.99, 1.10), vec3<f32>(1.03, 1.01, 0.97), lit), noon);
+    sat *= 1.0 + 0.06 * noon;
+    con *= 1.0 + 0.08 * noon;
+    var o = c * (tint / luma(tint));
+    // contrast round middle grey
+    o = 0.18 * pow(max(o, vec3<f32>(0.0)) / 0.18, vec3<f32>(con));
+    let ol = luma(o);
+    o = max(vec3<f32>(ol) + (o - vec3<f32>(ol)) * sat, vec3<f32>(0.0));
+    // night: by moonlight the eye loses colour and sees blue. What is bright, or warm as moonlight never is, is lamp light and keeps its colour
+    var moon = night * (1.0 - smoothstep(0.04, 0.20, l));
+    // (the faintest warm things are red roofs and sand under the moon, not lamp light)
+    moon *= 1.0 - smoothstep(0.25, 0.60, (o.r - o.b) / max(o.r, 1.0e-4)) * smoothstep(0.018, 0.060, l);
+    // what is pale by day, a road above all, does not shine by night: it would read as water or snow
+    let dim = luma(o);
+    o *= mix(1.0, 1.25 / (1.0 + 30.0 * dim), moon);
+    let ml = luma(o);
+    o = mix(o, ml * vec3<f32>(0.62, 0.92, 1.80), 0.82 * moon);
+    o += vec3<f32>(0.0012, 0.0020, 0.0040) * night; // the sky's own light: black is never quite black
+    return max(mix(c, o, k), vec3<f32>(0.0));
+}
 // The scene is drawn at a fraction of the display size (--scale) and rebuilt here with a Catmull-Rom filter in nine bilinear taps. It is
 // held between the four nearest pixels so edges get no halo, and weighted by brightness so the sun's glitter does not spread.
 fn safe_hdr(c: vec3<f32>) -> vec3<f32> { return min(select(vec3<f32>(0.0), c, c > vec3<f32>(0.0)), vec3<f32>(65504.0)); }
@@ -97,18 +141,17 @@ fn scene(uv: vec2<f32>) -> vec3<f32> {
 fn fs_post(in: PV) -> @location(0) vec4<f32> {
     var col = scene(in.uv);
     let uv_j = in.uv + vec2<f32>(g.jit.x, -g.jit.y) * 0.5;
-    // Legacy SSAO runs only when hardware RT GI is unavailable; PHOTON WEAVE RT GI handles true occlusion
-    if (!RT_PIPELINE) {
-        let ao0 = textureSampleLevel(ao_t, post_s, uv_j, 0.0).r;
-        let lit = clamp(luma(col) / max(luma(g.sun_rad.rgb) * 0.16, 1.0e-5), 0.0, 1.0);
-        col *= mix(1.0, ao0, clamp(pv(P_CONTACT_AO) * mix(1.0, 0.55, lit), 0.0, 1.0));
-    }
+    // what stands on something darkens it (ssao.wgsl; with rays on only closely round a thing, the rest being traced)
+    let ao0 = textureSampleLevel(ao_t, post_s, uv_j, 0.0).r;
+    let lit = clamp(luma(col) / max(luma(g.sun_rad.rgb) * 0.16, 1.0e-5), 0.0, 1.0);
+    col *= mix(1.0, ao0, clamp(pv(P_CONTACT_AO) * mix(1.0, 0.7, lit), 0.0, 1.0));
     if (pv(P_MIST) > 0.0) {
         let mist = textureSampleLevel(mist_t, post_s, uv_j, 0.0);
         col = col * mist.a + mist.rgb;
     }
     let p_bloom = pv(P_BLOOM);
-    let p_loc = pv(P_LOCAL_EXPOSURE);
+    // (at night nothing opens up the shade: the dark is meant to be dark, and a lamp to stand out of it)
+    let p_loc = pv(P_LOCAL_EXPOSURE) * (1.0 - (1.0 - smoothstep(-0.08, 0.04, g.sun.y)) * min(pv(P_HOUR_COLOUR), 1.0));
     if (p_bloom > 0.001 || p_loc > 0.001) {
         let bl = textureSampleLevel(bloom_t, post_s, in.uv, 0.0).rgb * (1.0 / 6.0);
         if (p_bloom > 0.001) {
@@ -129,7 +172,7 @@ fn fs_post(in: PV) -> @location(0) vec4<f32> {
     col *= vec3<f32>(1.0 + 0.14 * wb, 1.0, 1.0 - 0.14 * wb);
     let q = in.uv * 2.0 - 1.0;
     col *= 1.0 - pv(P_VIGNETTE) * 0.55 * smoothstep(0.35, 1.5, dot(q, q));
-    col = agx(col);
+    col = agx(hour_grade(col));
     col += (ign(in.pos.xy) - 0.5) * (0.5 / 255.0) * (0.08 + col);
     return vec4<f32>(max(col, vec3<f32>(0.0)), 1.0);
 }

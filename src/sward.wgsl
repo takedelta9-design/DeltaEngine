@@ -163,6 +163,9 @@ fn sward_gust(xz: vec2<f32>, fp: f32) -> f32 {
 }
 // where wildflowers grow
 fn sward_flowers(xz: vec2<f32>, dry: f32) -> f32 { return smoothstep(0.56, 0.80, vnoise(xz * 0.012 + vec2<f32>(10.9, 0.9))) * (1.0 - dry); }
+// which blades carry a flower; key3 = the blade's third hash, amount = the cell's flowers as stored (8 bits). grass.wgsl draws them and
+// grassgen.wgsl lists those whose petals are drawn close by: both must pick the same ones
+fn sward_is_flower(key3: u32, amount: u32) -> bool { return f32(key3 >> 20u) * (1.0 / 4095.0) < 0.045 * (f32(amount) * (1.0 / 255.0)); }
 struct Haze { col: vec3<f32>, t: f32, sun: f32, sky: f32 }            // its light, and what it leaves of the view, the sun and the sky at the ground
 // the undrawn grass between the eye and the ground at wp
 fn sward_haze(lp: vec3<f32>, d: vec3<f32>, ng: vec3<f32>, dist: f32, fp: f32, cover: f32, tall: f32, alb: vec3<f32>, sun_: f32, amb: vec3<f32>, seed: f32) -> Haze {

@@ -273,11 +273,23 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
     for (s, at) in near.iter().filter(|s| !s.0.deck) {
         paint(*at, s.along, s.half + grown, 1);
     }
+    // fences and what stands in the yards (the squares of a long way are too coarse for them)
+    if cell < 1.0 && far < 200.0 {
+        crate::yards::each_block(a + mid.as_dvec2(), reach, |at, along, half| paint(towns::off(a, at), along, half + 0.2, 1));
+        // and what is built against the houses
+        for (s, at) in near.iter().filter(|s| !s.0.deck) {
+            for b in t.blocks(s.k) {
+                let (mid, half) = ((b.lo + b.hi) * 0.5, (b.hi - b.lo) * 0.5);
+                paint(*at + s.turn(mid), s.along, half + 0.2, 1);
+            }
+        }
+    }
     for (s, at) in near.iter().filter(|s| s.0.deck) {
         paint(*at, s.along, Vec2::new(s.half.x + cell, (s.half.y - 0.3).max(cell * 0.75)), 4);
     }
     // where they start and arrive is close to a house as a rule
     let own = |p: Vec2| near.iter().all(|(s, at)| s.deck || { let c = p - *at; c.dot(s.along).abs() > s.half.x + 0.3 || c.dot(s.back()).abs() > s.half.y + 0.3 });
+    let mut close = vec![false; kind.len()];
     for e in [Vec2::ZERO, d] {
         let r = (1.6 / cell).ceil() as i32 + 1;
         let c = ((e - lo) / cell).round();
@@ -285,9 +297,9 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
             for i in -r..=r {
                 let (i, j) = (c.x as i32 + i, c.y as i32 + j);
                 if i >= 0 && j >= 0 && (i as usize) < n.0 && (j as usize) < n.1 {
-                    let q = &mut kind[j as usize * n.0 + i as usize];
-                    if *q == 1 && own(lo + Vec2::new(i as f32, j as f32) * cell) {
-                        *q = 2;
+                    let c = j as usize * n.0 + i as usize;
+                    if kind[c] == 1 && own(lo + Vec2::new(i as f32, j as f32) * cell) {
+                        (kind[c], close[c]) = (2, true);
                     }
                 }
             }
@@ -311,34 +323,6 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
         (kind.borrow()[c], high[c])
     };
     let cell_of = |p: Vec2| { let c = ((p - lo) / cell).round(); c.y as usize * n.0 + c.x as usize };
-    let goal = place(cell_of(d));
-    let found = search(n.0 * n.1, cell_of(Vec2::ZERO), cell_of(d), |c, out| {
-        let (i, j) = ((c % n.0) as i32, (c / n.0) as i32);
-        let (k0, h0) = look(c);
-        for (di, dj) in ROUNDS {
-            let (x, y) = (i + di, j + dj);
-            if x < 0 || y < 0 || x as usize >= n.0 || y as usize >= n.1 {
-                continue;
-            }
-            let q = y as usize * n.0 + x as usize;
-            let (k, h) = look(q);
-            if k == 1 || di != 0 && dj != 0 && (look(j as usize * n.0 + x as usize).0 == 1 || look(y as usize * n.0 + i as usize).0 == 1) {
-                continue;
-            }
-            let l = if di != 0 && dj != 0 { 1.414 } else { 1.0 };
-            let steep = if k == 4 || k0 == 4 { 0.0 } else { (h - h0).abs() / (l * cell) };
-            if steep > 0.9 {
-                continue;
-            }
-            out.push((q, l * (if k >= 3 { 1.0 } else { 1.7 }) * (1.0 + 2.5 * steep)));
-        }
-    }, |c| place(c).distance(goal) / cell)?;
-    let mut all: Vec<Vec2> = found.iter().map(|c| place(*c)).collect();
-    let last = all.len() - 1;
-    (all[0], all[last]) = (Vec2::ZERO, d);
-    let kind = kind.into_inner();
-    let what = |p: Vec2| kind[cell_of(p)];
-    let worst = |i: usize, j: usize| found[i..=j].iter().map(|c| kind[*c]).filter(|k| *k > 1).min().unwrap_or(2);
     // (the squares are coarse on long ways: the houses themselves are asked as well)
     let clear = |p: Vec2, q: Vec2| {
         let (m, r) = ((p + q) * 0.5, p.distance(q) * 0.5);
@@ -358,6 +342,39 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
             from > to
         })
     };
+    let goal = place(cell_of(d));
+    let found = search(n.0 * n.1, cell_of(Vec2::ZERO), cell_of(d), |c, out| {
+        let (i, j) = ((c % n.0) as i32, (c / n.0) as i32);
+        let (k0, h0) = look(c);
+        for (di, dj) in ROUNDS {
+            let (x, y) = (i + di, j + dj);
+            if x < 0 || y < 0 || x as usize >= n.0 || y as usize >= n.1 {
+                continue;
+            }
+            let q = y as usize * n.0 + x as usize;
+            let (k, h) = look(q);
+            if k == 1 || di != 0 && dj != 0 && (look(j as usize * n.0 + x as usize).0 == 1 || look(y as usize * n.0 + i as usize).0 == 1) {
+                continue;
+            }
+            // (so close to a house, a step between two free squares may still cut its corner)
+            if close[c] && close[q] && !clear(place(c), place(q)) {
+                continue;
+            }
+            let l = if di != 0 && dj != 0 { 1.414 } else { 1.0 };
+            let steep = if k == 4 || k0 == 4 { 0.0 } else { (h - h0).abs() / (l * cell) };
+            if steep > 0.9 {
+                continue;
+            }
+            out.push((q, l * (if k >= 3 { 1.0 } else { 1.7 }) * (1.0 + 2.5 * steep)));
+        }
+    }, |c| place(c).distance(goal) / cell)?;
+    let mut all: Vec<Vec2> = found.iter().map(|c| place(*c)).collect();
+    let last = all.len() - 1;
+    (all[0], all[last]) = (Vec2::ZERO, d);
+    let kind = kind.into_inner();
+    // (a step aside may lead off the squares that were looked at: nothing is known there)
+    let what = |p: Vec2| { let c = ((p - lo) / cell).round(); if c.x >= 0.0 && c.y >= 0.0 && (c.x as usize) < n.0 && (c.y as usize) < n.1 { kind[cell_of(p)] } else { 0 } };
+    let worst = |i: usize, j: usize| found[i..=j].iter().map(|c| kind[*c]).filter(|k| *k > 1).min().unwrap_or(2);
     let sees = |i: usize, j: usize| {
         let (p, q) = (all[i], all[j]);
         if !clear(p, q) {
@@ -383,9 +400,27 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // stepping aside from a way that runs along the edge of what was looked at (these two places of the world of seed 42 did)
+    #[test]
+    fn way_along_the_edge() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        if towns::get().is_none() { return }
+        for (a, b, seed) in [
+            (DVec2::new(-6955.482747554779, 54464.74754977226), DVec2::new(-6758.396764278412, 54492.112169981), 4620394),
+            (DVec2::new(-6486.8411428928375, 8335.140470027924), DVec2::new(-6658.913469552994, 8339.173448085785), 9621181),
+            (DVec2::new(425.3680295944214, 61568.531780958176), DVec2::new(661.214358329773, 61562.81830763817), 3084541),
+        ] {
+            outside(a, b, seed);
+        }
+    }
     // WORLD=worlds/108079: people can get from every bed to the front door, and from door to door
     #[test]
     fn ways_can_be_walked() {
+        needs!(Assets);
         crate::world::set_world(&crate::params::Params::default());
         towns::load(&|_| {});
         let Some(t) = towns::get() else { return };

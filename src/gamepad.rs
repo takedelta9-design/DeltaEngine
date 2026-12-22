@@ -2,6 +2,9 @@
 // Dynamically loads xinput1_4.dll (fallback xinput1_3.dll / xinput9_1_0.dll) at runtime so zero extra crates or SDKs are required.
 
 pub const MAX_PADS: usize = 2;
+const PORTS: u32 = 4; // XInput numbers controllers from 0 to 3, and the only one there is may have any of these
+// Asking XInput for a slot with no controller in it is slow, and Microsoft says to space those questions out: seconds until the next one
+const LOOK_AGAIN: f32 = 2.0;
 
 // Standard XInput button bitmasks
 pub const BTN_DPAD_UP: u16 = 0x0001;
@@ -52,12 +55,18 @@ pub struct Pad {
     /// Navigation repeat timers [up, down, left, right]
     nav_hold: [f32; 4],
     pub nav: NavEvents,
+    /// Seconds until an empty slot is asked about again
+    wait: f32,
+    /// Which of XInput's numbers the controller in this seat has
+    port: u32,
     /// Rumble remaining seconds + motor strengths
     rumble_t: f32,
     rumble_lo: f32,
     rumble_hi: f32,
     /// True if any input occurred on this pad this frame (used for adaptive glyph switching)
     pub active_this_frame: bool,
+    /// Buttons that were held while another window was in front: they count once they have been let go
+    muted: u16,
 }
 
 impl Pad {
@@ -168,12 +177,43 @@ mod win {
         pub thumb_rx: i16,
         pub thumb_ry: i16,
     }
-    pub struct Api;
+    pub struct Api {
+        pub there: [bool; 4], // there is no XInput here; the tests plug controllers in
+    }
     impl Api {
-        pub fn load() -> Self { Api }
-        pub fn poll(&self, _: u32) -> Option<XInputGamepad> { None }
+        pub fn load() -> Self { Api { there: [false; 4] } }
+        pub fn poll(&self, i: u32) -> Option<XInputGamepad> { self.there.get(i as usize)?.then(Default::default) }
         pub fn rumble(&self, _: u32, _: f32, _: f32) {}
     }
+}
+
+// Another window is in front: Windows goes on telling what the controller does, the game does not listen
+fn unheard(away: bool, muted: &mut u16, g: &mut win::XInputGamepad) {
+    if away {
+        *muted |= g.buttons;
+        *g = Default::default();
+    } else {
+        *muted &= g.buttons;
+        g.buttons &= !*muted;
+    }
+}
+
+#[test]
+fn pad_is_not_heard_behind_another_window() {
+    let held = |b: u16| win::XInputGamepad { buttons: b, thumb_lx: 30000, ..Default::default() };
+    let mut muted = 0;
+    let mut g = held(BTN_A);
+    unheard(true, &mut muted, &mut g);
+    assert!(g.buttons == 0 && g.thumb_lx == 0);
+    // back in front with A still down: not a press. Let go and pressed again, it is one
+    let mut seen = vec![];
+    for b in [BTN_A | BTN_B, BTN_B, BTN_A] {
+        let mut g = held(b);
+        unheard(false, &mut muted, &mut g);
+        seen.push(g.buttons);
+        assert!(g.thumb_lx == 30000);
+    }
+    assert_eq!(seen, [BTN_B, BTN_B, BTN_A]);
 }
 
 fn stick(raw_x: i16, raw_y: i16, deadzone: f32) -> (f32, f32) {
@@ -195,11 +235,13 @@ pub struct Gamepads {
     pub pads: [Pad; MAX_PADS],
     /// Event notices emitted on connect/disconnect
     pub events: Vec<String>,
+    /// Another window is in front
+    pub away: bool,
 }
 
 impl Gamepads {
     pub fn new() -> Self {
-        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new() }
+        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new(), away: false }
     }
 
     pub fn connected_count(&self) -> usize {
@@ -208,11 +250,11 @@ impl Gamepads {
 
     pub fn rumble(&mut self, slot: usize, low: f32, high: f32, secs: f32) {
         if let Some(p) = self.pads.get_mut(slot) {
-            if p.connected {
+            if p.connected && !self.away {
                 p.rumble_lo = p.rumble_lo.max(low);
                 p.rumble_hi = p.rumble_hi.max(high);
                 p.rumble_t = p.rumble_t.max(secs);
-                self.api.rumble(slot as u32, p.rumble_lo, p.rumble_hi);
+                self.api.rumble(p.port, p.rumble_lo, p.rumble_hi);
             }
         }
     }
@@ -220,16 +262,33 @@ impl Gamepads {
     pub fn poll(&mut self, dt: f32) {
         self.events.clear();
         for i in 0..MAX_PADS {
+            let taken: [Option<u32>; MAX_PADS] = std::array::from_fn(|k| (k != i && self.pads[k].connected).then_some(self.pads[k].port));
             let p = &mut self.pads[i];
             let was_connected = p.connected;
             p.prev_buttons = p.buttons;
             p.nav = NavEvents::default();
             p.active_this_frame = false;
 
-            if let Some(g) = self.api.poll(i as u32) {
+            if !was_connected && p.wait > 0.0 {
+                p.wait -= dt;
+                continue;
+            }
+            // the one that sits here is asked by its number; an empty seat takes the first that nobody else has
+            let found = if was_connected {
+                self.api.poll(p.port).map(|g| (p.port, g))
+            } else {
+                (0..PORTS).filter(|n| !taken.contains(&Some(*n))).find_map(|n| self.api.poll(n).map(|g| (n, g)))
+            };
+            if let Some((port, g)) = found {
+                p.port = port;
                 p.connected = true;
                 if !was_connected {
                     self.events.push(format!("Controller {} connected", i + 1));
+                }
+                let mut g = g;
+                unheard(self.away, &mut p.muted, &mut g);
+                if self.away {
+                    p.prev_buttons = 0; // (nor is anything let go: that does things as well)
                 }
                 p.buttons = g.buttons;
                 (p.lx, p.ly) = stick(g.thumb_lx, g.thumb_ly, 0.16);
@@ -287,20 +346,56 @@ impl Gamepads {
 
                 // Update rumble decay
                 if p.rumble_t > 0.0 {
-                    p.rumble_t -= dt;
+                    p.rumble_t -= if self.away { p.rumble_t } else { dt };
                     if p.rumble_t <= 0.0 {
                         p.rumble_t = 0.0;
                         p.rumble_lo = 0.0;
                         p.rumble_hi = 0.0;
-                        self.api.rumble(i as u32, 0.0, 0.0);
+                        self.api.rumble(p.port, 0.0, 0.0);
                     }
                 }
             } else {
                 if was_connected {
                     self.events.push(format!("Controller {} disconnected", i + 1));
                 }
-                *p = Pad::default();
+                *p = Pad { wait: LOOK_AGAIN, ..Default::default() };
             }
         }
+        // the game is played with the first seat: whoever is left moves up into it
+        if !self.pads[0].connected && self.pads[1].connected {
+            self.pads.swap(0, 1);
+        }
     }
+}
+
+#[cfg(all(test, not(windows)))]
+#[test]
+fn empty_slots_are_left_alone_for_a_while() {
+    // (there is no XInput here: every slot is empty)
+    let mut g = Gamepads::new();
+    g.poll(0.5);
+    assert!(g.pads[0].wait == LOOK_AGAIN && g.events.is_empty());
+    g.poll(0.5);
+    assert!(g.pads[0].wait == LOOK_AGAIN - 0.5);
+    for _ in 0..4 {
+        g.poll(0.5);
+    }
+    assert!(g.pads[0].wait == LOOK_AGAIN);
+}
+
+#[cfg(all(test, not(windows)))]
+#[test]
+fn any_number_of_controller_plays() {
+    let mut g = Gamepads::new();
+    g.api.there = [false, false, true, false];
+    g.poll(0.1);
+    assert!(g.pads[0].connected && g.pads[0].port == 2 && !g.pads[1].connected);
+    // a second one with a lower number sits down beside it, the first stays where it is
+    g.api.there[0] = true;
+    (0..30).for_each(|_| g.poll(0.1));
+    assert!(g.pads[0].port == 2 && g.pads[1].connected && g.pads[1].port == 0);
+    // the first is unplugged: the other one plays
+    g.api.there[2] = false;
+    g.poll(0.1);
+    assert!(g.pads[0].connected && g.pads[0].port == 0 && !g.pads[1].connected);
 }

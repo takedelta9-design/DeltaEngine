@@ -38,6 +38,7 @@ pub struct Info {
     pub hour: String, // and the day of the week
     pub played: f64,          // seconds
     pub unsaved: Option<f32>, // seconds since the last time; none: never saved
+    pub failed: bool,         // the last time it could not be saved
     pub walks: bool,
 }
 // what | keyboard and mouse | controller
@@ -172,6 +173,7 @@ impl Pause {
                 (Page::Settings, "Field of view") => format!("{fov:.0}"),
                 (Page::Settings, "Frame times on screen") => if seen { "On".into() } else { "Off".into() },
                 (Page::Settings, _) if i < front::SPLASH => front.option(i),
+                (Page::Top, "Save") if info.failed => "could not be saved".into(),
                 (Page::Top, "Save") => match info.unsaved {
                     Some(t) if t < 60.0 => "saved".into(),
                     Some(t) => format!("{} since the last", long(t as f64)),
@@ -195,6 +197,8 @@ impl Pause {
             (Page::Top, "Quit") => "Saves first.",
             _ => "",
         };
+        // (a setting that could not be written down would be gone at the next start without a word)
+        let note = if self.page == Page::Settings && !front.note().is_empty() { front.note() } else { note };
         ui.text(x + 4.0, y + 12.0 * size, 13.0 * size, false, note, dim(GREY, 1.0));
         ui.draw_toasts();
         if !self.open {
@@ -223,6 +227,7 @@ impl Pause {
                 "Field of view" => {
                     let v = fov + 5.0 * step as f32;
                     params.set("fov", if hit && v > FOV.1 { FOV.0 } else { v.clamp(FOV.0, FOV.1) });
+                    front.keep_fov(params.get("fov"));
                     Do::Stay
                 }
                 "Frame times on screen" => {
@@ -253,6 +258,7 @@ mod tests {
     // through the whole menu with the keys; nothing is drawn. With OUT= the processor draws every page into that folder
     #[test]
     fn pause_menu() {
+        needs!(Font);
         let out = std::env::var("OUT").ok();
         let gpu = if out.is_some() {
             let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -280,7 +286,7 @@ mod tests {
         let mut params = Params::default();
         let mut p = Pause::new();
         p.turn(true);
-        let info = Info { world: "108079".into(), day: 165.0, hour: "Monday, 08:12".into(), played: 4000.0, unsaved: Some(200.0), walks: true };
+        let info = Info { world: "108079".into(), day: 165.0, hour: "Monday, 08:12".into(), played: 4000.0, unsaved: Some(200.0), failed: false, walks: true };
         let no = Keys::default();
         let mut frame = |p: &mut Pause, k: Keys, name: &str| {
             let ui_in = ui_kit::UiInput { dt: if name.is_empty() { 1.0 / 60.0 } else { 2.0 }, now: 1.0, mouse: (-9.0, -9.0), ..Default::default() };

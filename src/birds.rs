@@ -537,12 +537,18 @@ impl Birds {
         let to = k.clips[b.clip].to.as_str();
         let up = b.at.y - if b.mind == Mind::Roam { base(&self.tops, b.at.x, b.at.z, b.high) } else { floor(b.at.x, b.at.z).0 };
         let pick = |names: &[&str]| names.iter().find_map(|n| k.clip(n));
+        // two metres on the ground turns into water, or the water into ground, or a house stands there: no further on foot or swimming
+        // (one that is inside a house already may walk out of it)
+        let house = |p: Vec3| crate::towns::out_whole(glam::Vec2::new(p.x, p.z), b.at.y, 0.2, 0.4, 0.1) != glam::Vec2::ZERO;
+        let on = b.at + Quat::from_rotation_y(b.yaw) * Vec3::Z * 2.0;
+        let edge = floor(on.x, on.z).1 != floor(b.at.x, b.at.z).1 || house(on) && !house(b.at);
         let go = match (to, b.mind) {
             ("stand", Mind::Rest) => match r {
                 r if r < 0.45 => pick(&["stand_idle"]),
                 r if r < 0.58 => pick(&["stand_preen"]),
                 r if r < 0.66 => pick(&["stand_ruffle"]),
                 r if r < 0.74 => pick(&["stand_call"]),
+                _ if edge => pick(&["stand_idle"]),
                 _ if k.hops => pick(&["hop_start", "walk_start"]),
                 _ => pick(&["walk_start", "hop_start"]),
             },
@@ -553,11 +559,11 @@ impl Birds {
                 _ => pick(&["perch_ruffle", "perch_idle"]),
             },
             ("perch", _) => pick(&["takeoff_perch", "takeoff_ground"]),
-            ("walk", m) => if m != Mind::Rest || r < 0.22 { pick(&["walk_stop"]) } else { pick(&["walk"]) },
-            ("hop", m) => if m != Mind::Rest || r < 0.22 { pick(&["hop_stop"]) } else { pick(&["hop"]) },
-            ("swim", Mind::Rest) => if r < 0.6 { pick(&["swim_idle"]) } else { pick(&["swim_start", "swim_idle"]) },
+            ("walk", m) => if m != Mind::Rest || r < 0.22 || edge { pick(&["walk_stop"]) } else { pick(&["walk"]) },
+            ("hop", m) => if m != Mind::Rest || r < 0.22 || edge { pick(&["hop_stop"]) } else { pick(&["hop"]) },
+            ("swim", Mind::Rest) => if r < 0.6 || edge { pick(&["swim_idle"]) } else { pick(&["swim_start", "swim_idle"]) },
             ("swim", _) => pick(&["takeoff_water"]),
-            ("swimming", m) => if m != Mind::Rest || r < 0.2 { pick(&["swim_stop"]) } else { pick(&["swim"]) },
+            ("swimming", m) => if m != Mind::Rest || r < 0.2 || edge { pick(&["swim_stop"]) } else { pick(&["swim"]) },
             ("flap", Mind::Land) if up > 3.0 => pick(&["flap_to_glide"]),
             ("flap", Mind::Roam) if up > b.high * 0.92 && r < 0.35 + 0.6 * k.soars => pick(&["flap_to_glide"]),
             ("flap", _) => pick(&["flap"]),
@@ -630,6 +636,12 @@ impl Birds {
                     b.gate = None;
                 }
                 if b.mind == Mind::Land {
+                    // not down into a house: beside it (a branch is where it is)
+                    if b.gate.is_none() && b.seat.is_none() {
+                        let at = glam::Vec2::new(b.home.x, b.home.z);
+                        let by = crate::towns::out_whole(at, floor(at.x, at.y).0, 0.5 + 0.5 * k.span, 0.5, 0.2);
+                        b.home += Vec3::new(by.x, 0.0, by.y);
+                    }
                     // in a straight line to where the landing can begin, sinking on the way. Too close or beside it: out again, and once more
                     if let Some((l, pad)) = k.pad(b.home, b.seat) {
                         let go = k.clips[l].go;

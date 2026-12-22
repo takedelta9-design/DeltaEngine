@@ -196,10 +196,8 @@ fn fs_mesh(in: MV) -> FO {
     let duy = dpdy(in.uv);
     let qx = dpdx(in.wp);
     let qy = dpdy(in.wp);
-    var leaf = textureSample(leaf_t, msamp, vec2<f32>((in.uv.x + 1.0) * 0.5, 1.0 - in.uv.y));
     let is_leaf = in.col.a > 0.002;   // material id is stored in alpha: bark 0, leaf 1/255
     let gone = is_leaf && leaf_gone(in.rest, leaf_year(vsel.x & 15u, in.misc.z, in.root.y).y);
-    if (gone) { leaf = textureSampleGrad(bare_t, msamp, vec2<f32>((in.uv.x + 1.0) * 0.5, 1.0 - in.uv.y), dux * vec2<f32>(0.5, -1.0), duy * vec2<f32>(0.5, -1.0)); }
     let dw = in.wp;
     let d2 = dot(dw, dw);
     let inv_d = inverseSqrt(max(d2, 1.0e-12));
@@ -215,13 +213,17 @@ fn fs_mesh(in: MV) -> FO {
         let luv = vec2<f32>((in.uv.x + 1.0) * 0.5, 1.0 - in.uv.y);
         let lux = dux * vec2<f32>(0.5, -0.5);
         let luy = duy * vec2<f32>(0.5, -0.5);
-        let leaf = textureSampleGrad(leaf_t, msamp, luv, lux, luy);
-        albedo = in.col.rgb * leaf.rgb * 1.5;
+        if (gone) {
+            // bare twigs have their own picture and colour: no leaf tint
+            albedo = textureSampleGrad(bare_t, msamp, luv, dux * vec2<f32>(0.5, -1.0), duy * vec2<f32>(0.5, -1.0)).rgb;
+        } else {
+            albedo = in.col.rgb * textureSampleGrad(leaf_t, msamp, luv, lux, luy).rgb * 1.5;
+        }
         if (dot(n, -dd) < 0.0) { n = -n; }
         // a card is a spray of scanned leaves, each turned its own way: their normals, in the frame the texture has on the card. The map
         // was made looking at the front; from behind the same leaves lean the other way
         let near = 1.0 - smoothstep(35.0, 100.0, dist);
-        if (near > 0.0) {
+        if (near > 0.0 && !gone) {
             let leaf_m = textureSampleGrad(leaf_nt, msamp, luv, lux, luy).xyz;
             let tu = cross(qy, n) * dux.x + cross(n, qx) * duy.x;
             let tv = cross(qy, n) * dux.y + cross(n, qx) * duy.y;

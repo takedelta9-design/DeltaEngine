@@ -119,6 +119,7 @@ impl Try {
 
 #[test]
 fn keys_what_they_play() {
+    needs!(Assets);
     let mut t = Try::new();
     let (z, f) = (Vec2::ZERO, Vec2::Y);
     t.begin("C standing, 3 s, C again");
@@ -230,6 +231,7 @@ fn keys_what_they_play() {
 
 #[test]
 fn keys_which_way_she_faces() {
+    needs!(Assets);
     let mut t = Try::new();
     let d = |deg: f32| { let a = deg.to_radians(); Vec2::new(a.sin(), a.cos()) };
     for gait in 0..3 {
@@ -273,6 +275,7 @@ fn keys_which_way_she_faces() {
 // sticks, stones and a log across the way
 #[test]
 fn keys_sticks() {
+    needs!(Assets);
     let mut t = Try::new();
     let g = |p: Vec2| terrain_h(p.x, p.y);
     println!("gait  stick (high x deep)   what she does              ball of the foot over it, lowest   stood on it   hips rose   slid   pops");
@@ -322,6 +325,7 @@ const fn thing(what: &'static str, high: f32, deep: f32, wide: f32, turned: f32,
     Thing { what, high, deep, wide, turned, kind }
 }
 fn course(things: &[Thing], gaits: &[usize], ways: &[(&str, f32)], space: bool) {
+    needs!(Assets);
     // TRACE=<every so many pictures>, ONLY=<gait>,<way>,<thing>: one of them, told step by step
     let trace = std::env::var("TRACE").ok().and_then(|s| s.parse::<usize>().ok());
     let only: Option<Vec<usize>> = std::env::var("ONLY").ok().map(|s| s.split(',').filter_map(|s| s.parse().ok()).collect());
@@ -394,11 +398,13 @@ fn keys_big_alone() { course(&BIG, &[0, 1, 2], &[AHEAD], false); }
 fn keys_big_sides() { course(&BIG[4..8], &[0, 1], &SIDES, false); }
 #[test]
 fn keys_small_sides() {
+    needs!(Assets);
     course(&[thing("stick", 0.08, 0.06, 2.4, 0.0, 1), thing("stick", 0.14, 0.10, 2.4, 0.0, 1), thing("stick", 0.22, 0.14, 2.4, 0.0, 1), thing("stick", 0.30, 0.20, 2.4, 0.0, 1), thing("log", 0.38, 0.30, 2.4, 0.0, 2)], &[0, 1], &SIDES, false);
 }
 // up, down and along a hill
 #[test]
 fn keys_hills() {
+    needs!(Assets);
     let mut t = Try::new();
     let mut spots: Vec<(f32, Vec2, Vec2)> = vec![];
     for k in 0..40000 {
@@ -537,6 +543,7 @@ pub(crate) fn steep(wants: &[f32]) -> Vec<(f32, f32, Vec2, Vec2)> {
 }
 #[test]
 fn down_hill_jumps() {
+    needs!(Assets);
     dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut t = Try::new();
     let trace = std::env::var("TRACE").ok();
@@ -586,6 +593,7 @@ fn down_hill_jumps() {
 // over the edge: the places with the deepest drop within four metres
 #[test]
 fn down_cliffs() {
+    needs!(Assets);
     dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut t = Try::new();
     let trace = std::env::var("TRACE").ok();
@@ -665,9 +673,64 @@ fn down_cliffs() {
     }
 }
 
+// a leap into a steep hill: neither the feet nor what they stand on goes into it while they are in the air
+#[test]
+fn leap_into_a_hill() {
+    needs!(Assets);
+    let mut t = Try::new();
+    // flat before it, then a bank that goes up steeply, without a wall in it: the steepest there is, and the way into it
+    let mut bank = (1.2f32, None);
+    for k in 0..300000 {
+        let (rad, an) = ((k as f32).sqrt() * 28.0, k as f32 * 2.3999632);
+        let p = Vec2::new(rad * an.cos(), rad * an.sin());
+        let h = terrain_h(p.x, p.y);
+        if !(4.0..900.0).contains(&h) { continue; }
+        for i in 0..8 {
+            let d = Vec2::from_angle(i as f32 * 0.7854);
+            let at = |m: f32| terrain_h(p.x + d.x * m, p.y + d.y * m) - h;
+            let slope = at(2.5) / 2.5;
+            if slope > bank.0 && at(-3.0).abs() < 1.0 && (-10..40).all(|k| (at(k as f32 * 0.1 + 0.1) - at(k as f32 * 0.1)).abs() < 0.3) {
+                bank = (slope, Some((p, d)));
+            }
+        }
+    }
+    let (slope, Some((p, d))) = bank else { println!("SKIPPED: no steep bank in this world"); return };
+    println!("bank at {p:.0?}, slope {slope:.2}");
+    let (mut foot, mut under, mut jumps) = (0.0f32, 0.0f32, 0);
+    for gait in [1usize, 2] {
+        for ahead in [1.5f32, 1.7, 1.9, 2.3, 2.5] {
+            for back in [0.0f32, 0.8, 1.6, 2.6] {
+                t.spot = p - d * back;
+                t.begin("");
+                t.sc.place_world(t.spot, d.x.atan2(d.y));
+                (t.log, t.look) = (false, Some(Vec3::new(d.x, 0.0, d.y)));
+                t.go(Vec2::ZERO, None, 1, 0.5);
+                t.go(d, None, gait, ahead);
+                t.sc.world_jump();
+                for _ in 0..90 {
+                    t.go(d, None, gait, DT);
+                    if !(t.sc.act.airborne() && t.sc.on_their_feet() && t.sc.act.name() == "leap air") { continue; }
+                    jumps += 1;
+                    let j = t.sc.world_joints();
+                    let soles = t.sc.world_soles();
+                    for k in 0..2 {
+                        foot = foot.min(soles[k].1).min(j[3 + k].y - terrain_h(j[3 + k].x, j[3 + k].z) - 0.08);
+                    }
+                    under = under.min(t.sc.act.ground() - terrain_h(t.sc.place.x, t.sc.place.y));
+                }
+            }
+        }
+    }
+    println!("in the air: a foot {:.2} m into the hill, the ground under them {:.2} m into it", -foot, -under);
+    assert!(jumps > 100, "they hardly leapt: {jumps} pictures");
+    assert!(foot > -0.2, "a foot went {:.2} m into the hill", -foot);
+    assert!(under > -0.6, "they went {:.2} m into the hill", -under);
+}
+
 // through fallen branches: walking over them, jogging and running they break. TRACE="2 5 45": gait, mesh, how it lies
 #[test]
 fn sticks_break() {
+    needs!(Assets);
     dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut t = Try::new();
     let trace = std::env::var("TRACE").ok();
@@ -727,6 +790,7 @@ fn sticks_break() {
 // a long run through a forest full of branches: there are never too many pieces, and none is drawn twice
 #[test]
 fn sticks_pile_up() {
+    needs!(Assets);
     dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut t = Try::new();
     t.begin("a run through 300 branches");
@@ -753,6 +817,7 @@ fn sticks_pile_up() {
 // somebody walks from the street in through the front door, and stands on the floor inside. N=<so many houses>
 #[test]
 fn houses_can_be_entered() {
+    needs!(Assets);
     let mut t = Try::new();
     crate::towns::load(&|_| ());
     let Some(w) = crate::towns::get() else { return };

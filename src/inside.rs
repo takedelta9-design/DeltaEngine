@@ -18,7 +18,7 @@ pub struct Made {
 }
 impl Made {
     fn new(plan: Plan) -> Made {
-        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
+        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().filter(|p| p.stuff != houses::CLOTH).map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
         let (lo, hi) = solid.iter().fold((Vec3::MAX, Vec3::MIN), |a, b| (a.0.min(b.0), a.1.max(b.1)));
         Made { plan, solid, lo, hi }
     }
@@ -34,15 +34,22 @@ impl Made {
             return Vec2::ZERO;
         }
         let mut q = p;
-        for (lo, hi) in self.solid.iter().filter(|b| b.1.y > y + step && b.0.y < y + tall) {
-            let (a, b) = (Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z));
-            let d = q - q.clamp(a, b);
-            let l = d.length();
-            if l >= r {
-                continue;
-            }
+        // out of the one they are deepest in first: taken as listed, the corners of boxes side by side (stairs) handed them on sideways.
+        // (who has the middle in something goes as listed: that gets them out of walls made of several boxes)
+        let walls = || self.solid.iter().enumerate().filter(|(_, b)| b.1.y > y + step && b.0.y < y + tall).map(|(i, (lo, hi))| (i, Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z)));
+        let within = walls().any(|(_, a, b)| p.cmpge(a).all() && p.cmple(b).all());
+        let mut done = [usize::MAX; 16];
+        for n in 0..done.len() {
+            let deepest = walls().filter(|s| !done.contains(&s.0)).map(|(i, a, b)| (i, q.distance(q.clamp(a, b)), a, b)).filter(|s| s.1 < r)
+                .min_by(|a, b| if within { std::cmp::Ordering::Equal } else { a.1.total_cmp(&b.1) });
+            let Some((i, l, a, b)) = deepest else { break };
+            done[n] = i;
             if l > 1e-5 {
-                q += d * (r / l - 1.0);
+                q += (q - q.clamp(a, b)) * (r / l - 1.0);
+            } else if p.clamp(a, b) != p {
+                // handed into it by a push: back to the side where they stood, not through it
+                let was = p - p.clamp(a, b);
+                if was.x.abs() > was.y.abs() { q.x = if was.x < 0.0 { a.x - r } else { b.x + r }; } else { q.y = if was.y < 0.0 { a.y - r } else { b.y + r }; }
             } else {
                 let s = [(q.x - a.x, Vec2::new(a.x - r, q.y)), (b.x - q.x, Vec2::new(b.x + r, q.y)), (q.y - a.y, Vec2::new(q.x, a.y - r)), (b.y - q.y, Vec2::new(q.x, b.y + r))];
                 q = s.iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
@@ -89,7 +96,7 @@ pub fn make(k: u32) -> Option<&'static Made> {
     if c.get().is_none() {
         let floor = s.floor();
         let ground = |x: f32, z: f32| { let p = s.at + s.turn(Vec2::new(x, z)).as_dvec2(); world::land_abs(p.x, p.y).0 - floor };
-        let _ = c.set(Box::new(Made::new(houses::plan(&i, &ground))));
+        let _ = c.set(Box::new(Made::new(houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms)))));
         NEWS.fetch_add(1, Relaxed);
     }
     c.get().map(|b| &**b)
@@ -159,8 +166,12 @@ static LEAVES: OnceLock<Mutex<HashMap<Key, Leaf>>> = OnceLock::new();
 fn leaves() -> std::sync::MutexGuard<'static, HashMap<Key, Leaf>> {
     LEAVES.get_or_init(Default::default).lock().unwrap()
 }
+// how far open a door stands when nobody has touched it
+pub fn ajar(k: Key) -> f32 {
+    plan_of(k.0).and_then(|m| m.plan.gates.get(k.1 as usize)).map_or(0.0, |g| g.ajar)
+}
 pub fn leaf(k: Key) -> Leaf {
-    let begin = || Leaf { angle: plan_of(k.0).and_then(|m| m.plan.gates.get(k.1 as usize)).map_or(0.0, |g| g.ajar), ..Default::default() };
+    let begin = || Leaf { angle: ajar(k), ..Default::default() };
     leaves().get(&k).copied().unwrap_or_else(begin)
 }
 pub fn set_leaf(k: Key, l: Leaf) {
@@ -186,7 +197,8 @@ pub fn door_at(p: Vec2, y: f32) -> Option<Key> {
         let (q, h) = (s.mine(a), y - s.floor());
         for (n, g) in m.plan.gates.iter().enumerate() {
             let d = g.mid().distance(q);
-            if d < best.0 && (h - g.storey as f32 * s.inner.unwrap().high).abs() < 0.7 {
+            let high = s.inner.unwrap().high;
+            if d < best.0 && (h - g.storey as f32 * high).abs() < 0.7 && !m.plan.walled_off(q, g, high) {
                 best = (d, Some((k, n as u16)));
             }
         }
@@ -261,6 +273,7 @@ mod tests {
     // a door somebody pushed open and left falls shut again
     #[test]
     fn doors_fall_shut() {
+        needs!(Assets);
         let Some(t) = towns::get().or_else(|| { towns::load(&|_| ()); towns::get() }) else { return };
         let k = (0..t.solids.len() as u32).filter(|k| t.solids[*k as usize].inner.is_some()).find_map(|k| Some((k, make(k)?.plan.gates.iter().position(|g| g.ajar == 0.0)? as u16))).unwrap();
         for open in [1.2, -0.7] {
@@ -269,5 +282,35 @@ mod tests {
             println!("RESULT from {open}: shut after {:.1} s", long.map_or(f32::NAN, |n| n as f32 / 60.0));
             assert!(long.is_some_and(|n| n > 120));
         }
+    }
+    fn made(boxes: &[([f32; 2], [f32; 2])]) -> Made {
+        let solid = boxes.iter().map(|b| (Vec3::new(b.0[0], 0.0, b.1[0]), Vec3::new(b.0[1], 2.5, b.1[1]))).collect();
+        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid })
+    }
+    // as stage.out asks: twice
+    fn put_out(m: &Made, p: Vec2, r: f32) -> Vec2 {
+        let by = m.out(p, 0.0, r, 1.5, 0.48);
+        by + m.out(p + by, 0.0, r, 1.5, 0.48)
+    }
+    // Somebody who brushes along the side of a staircase is only put out to it, not along it from one step to the next
+    #[test]
+    fn no_step_throws_them_along_the_stairs() {
+        // nine steps side by side, their sides at z = 0
+        let steps: Vec<_> = (0..9).map(|i| ([i as f32 * -0.22 - 0.22, i as f32 * -0.22], [0.0, 0.9])).collect();
+        let m = made(&steps);
+        for k in 0..200 {
+            let p = Vec2::new(-0.01 * k as f32, -0.01);
+            let by = put_out(&m, p, 0.24);
+            assert!(by.length() < 0.25, "at {p}: put {by} away");
+            assert!(m.out(p + by, 0.0, 0.239, 1.5, 0.48).length() < 1e-4, "at {p}: still in a step after {by}");
+        }
+    }
+    // By a chimney, under the end of a shelf: out of the shelf is into the next wall. They are not thrown out at the far end of that
+    #[test]
+    fn no_wall_throws_them_through_the_chimney() {
+        let m = made(&[([-6.39, -6.17], [-0.48, 0.48]), ([-6.43, -6.13], [-0.54, 0.54]), ([-6.39, -6.17], [0.48, 4.25]), ([-6.17, -3.02], [0.70, 0.82])]);
+        let p = Vec2::new(-6.129, 0.55);
+        let by = put_out(&m, p, 0.22);
+        assert!(by.length() < 0.3, "put {by} away");
     }
 }

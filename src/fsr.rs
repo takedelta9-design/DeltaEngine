@@ -116,6 +116,7 @@ struct Lib {
     ask: unsafe extern "C" fn(*mut Ctx, *mut Head) -> u32,
     run: unsafe extern "C" fn(*mut Ctx, *const Head) -> u32,
 }
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn LoadLibraryExW(name: *const u16, file: *mut c_void, flags: u32) -> *mut c_void;
@@ -127,6 +128,12 @@ fn folder() -> std::path::PathBuf {
 pub fn there() -> bool {
     ["amd_fidelityfx_loader_vk.dll", "amd_fidelityfx_upscaler_vk.dll"].iter().all(|f| folder().join(f).exists())
 }
+// AMD gives out Windows libraries only
+#[cfg(not(windows))]
+fn lib() -> Option<&'static Lib> {
+    None
+}
+#[cfg(windows)]
 fn lib() -> Option<&'static Lib> {
     static LIB: OnceLock<Option<Lib>> = OnceLock::new();
     LIB.get_or_init(|| {

@@ -2,7 +2,8 @@
 // its own, made from its size and its number alone, the first time somebody comes near it; so it is the same every time and nothing is stored.
 //   - the walls, floors and steps are boxes (`Part`), counted from the middle of the house: x along its front, y over its floor, z towards its back
 //   - towns.rs asks them for what is solid, rooms.rs draws them, stage.rs takes the doors from here
-// The windows and the front door are where homes.wgsl paints them on the houses far away.
+// The windows and the front door come from the building kit (build.rs), which also gives them to the houses far away.
+use crate::build::{self, window};
 use glam::{Vec2, Vec3};
 
 pub const THICK: f32 = 0.22; // the walls outside
@@ -20,6 +21,10 @@ pub const TRIM: u8 = 4;
 pub const STONE: u8 = 5;
 pub const LEAF: u8 = 6; // a door that does not move, beside the one that does
 pub const POST: u8 = 7;
+// (8 is the handle of a door: rooms.rs)
+pub const CLOTH: u8 = 9; // curtains, rugs, pictures and small things (homely.rs): looked at, never bumped into
+#[path = "homely.rs"]
+mod homely;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use { Living, Kitchen, Bed, Bath, Store, Landing, Shop, Bar, Office, School, Ward, Work, Barn, Passage, Study }
@@ -31,6 +36,7 @@ pub struct Part {
     pub stuff: u8,
     pub storey: u8,
     pub room: u8, // which use, for what covers the floor
+    pub tone: u8, // CLOTH: its colour (homely.rs)
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Room {
@@ -48,6 +54,7 @@ pub struct Gate {
     pub storey: u8,
     pub outer: bool,
     pub ajar: f32, // how far open it stands when nobody has touched it
+    pub style: u8, // build::door_style, for the front door
 }
 impl Gate {
     pub fn mid(&self) -> Vec2 {
@@ -89,19 +96,10 @@ pub struct Inside {
     pub key: u32,   // the bits of the number homes.wgsl has for it
     pub trade: u8,  // HOME, or the trade of a business
     pub seed: u32,
+    pub facts: crate::build::Facts,
 }
 pub const HOME: u8 = 255;
 
-// the same as `window` in homes.wgsl: whether there is one in the i-th field of a wall
-pub fn window(key: u32, f: u32, i: u32, st: u32) -> bool {
-    let mut h = key ^ (f.wrapping_mul(0x9e37_79b1) ^ i.wrapping_mul(0x85eb_ca77) ^ st.wrapping_mul(0xc2b2_ae3d));
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x2c1b_3c6d);
-    h ^= h >> 12;
-    h = h.wrapping_mul(0x297a_2d39);
-    h ^= h >> 15;
-    h % 100 < 84
-}
 struct Dice(u32);
 impl Dice {
     fn next(&mut self) -> f32 {
@@ -119,6 +117,9 @@ impl Dice {
 #[derive(Clone, Copy)]
 struct Hole { at: f32, half: f32, y0: f32, y1: f32 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Shape { Usual, Across, Passage }
+
 struct Maker<'a> {
     i: &'a Inside,
     p: Plan,
@@ -133,7 +134,7 @@ struct Line { x: bool, at: f32, from: f32, to: f32 }
 impl Maker<'_> {
     fn part(&mut self, lo: Vec3, hi: Vec3, stuff: u8, storey: usize, room: Use) {
         if (hi - lo).min_element() > 0.004 {
-            self.p.parts.push(Part { lo, hi, stuff, storey: storey as u8, room: room as u8 });
+            self.p.parts.push(Part { lo, hi, stuff, storey: storey as u8, room: room as u8, tone: 0 });
         }
     }
     fn wall(&mut self, l: Line, thick: f32, y: (f32, f32), holes: &[Hole], stuff: u8, st: usize) {
@@ -154,9 +155,7 @@ impl Maker<'_> {
     }
     // where the fields of an outer wall are: how many, how wide
     fn fields(&self, side: bool) -> (usize, f32) {
-        let half = if side { self.i.half.y } else { self.i.half.x };
-        let n = (half * 2.0 / 2.7).floor().max(1.0);
-        (n as usize, half * 2.0 / n)
+        build::fields(if side { self.i.half.y } else { self.i.half.x })
     }
     // a wall inside that would end in a window goes beside it
     fn beside(&self, v: f32, side: bool) -> f32 {
@@ -165,9 +164,17 @@ impl Maker<'_> {
         let c = (((v + half) / w).floor().clamp(0.0, n as f32 - 1.0) + 0.5) * w - half;
         if (v - c).abs() < 0.66 { c + 0.66 * if v < c { -1.0 } else { 1.0 } } else { v }
     }
-    fn door_x(&self) -> f32 {
+    // the same, for a wall that may only stand between `lo` and `hi`: it moves no farther than it has to, and stays where there is no such place
+    fn off_window(&self, v: f32, lo: f32, hi: f32) -> f32 {
         let (n, w) = self.fields(false);
-        ((n as f32 * 0.5).floor() + 0.5) * w - self.i.half.x
+        let c = (((v + self.i.half.x) / w).floor().clamp(0.0, n as f32 - 1.0) + 0.5) * w - self.i.half.x;
+        if (v - c).abs() >= 0.54 {
+            return v;
+        }
+        [c - 0.54, c + 0.54].into_iter().filter(|p| (lo..=hi).contains(p)).min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs())).unwrap_or(v)
+    }
+    fn door_x(&self) -> f32 {
+        build::front_door(&build::openings(self.i)).at
     }
     // the hole of a door and its leaf. to: the side it opens to
     fn gate(&mut self, l: Line, at: f32, st: usize, outer: bool, to: f32) -> Hole {
@@ -176,7 +183,7 @@ impl Maker<'_> {
         let along = if left { along } else { -along };
         let mid = if l.x { Vec2::new(at, l.at) } else { Vec2::new(l.at, at) };
         let ajar = if outer || self.d.next() < 0.45 { 0.0 } else { self.d.of(0.5, 1.5) };
-        self.p.gates.push(Gate { hinge: mid - along * (GAP.0 * 0.5 - 0.02), along, away, storey: st as u8, outer, ajar });
+        self.p.gates.push(Gate { hinge: mid - along * (GAP.0 * 0.5 - 0.02), along, away, storey: st as u8, outer, ajar, style: 0 });
         for s in [-1.0f32, 1.0] {
             let c = mid + away * s * 0.62;
             let h = if l.x { Vec2::new(0.52, 0.62) } else { Vec2::new(0.62, 0.52) };
@@ -192,15 +199,13 @@ impl Maker<'_> {
         let i = *self.i;
         let (hx, hz) = (i.half.x, i.half.y);
         let firm = i.trade != HOME;
-        let xd = self.door_x();
+        let open = build::openings(&i);
+        let xd = build::front_door(&open).at;
         let t = THICK * 0.5;
         for st in 0..i.storeys as usize {
             let y = st as f32 * i.high;
             let span = (if st == 0 { -i.deep } else { y }, y + i.high + if st + 1 == i.storeys as usize { 0.15 } else { 0.0 });
             for f in 0..4u32 {
-                let side = f > 1;
-                let (n, w) = self.fields(side);
-                let half = if side { hz } else { hx };
                 let l = match f {
                     0 => Line { x: true, at: -hz + t, from: -hx, to: hx },
                     1 => Line { x: true, at: hz - t, from: -hx, to: hx },
@@ -208,36 +213,52 @@ impl Maker<'_> {
                     _ => Line { x: false, at: -hx + t, from: -hz + THICK, to: hz - THICK },
                 };
                 let mut holes = vec![];
-                for k in 0..n {
-                    let at = (k as f32 + 0.5) * w - half;
-                    if f == 0 && st == 0 && k == n / 2 {
-                        if firm {
-                            // two leaves: one stands still. The hole is as wide as the door on the picture
-                            let top = (i.high - 0.5).min(2.5);
-                            holes.push(Hole { at: xd, half: 0.95, y0: 0.0, y1: top });
-                            self.p.gates.push(Gate { hinge: Vec2::new(xd + 0.93, l.at), along: -Vec2::X, away: Vec2::Y, storey: 0, outer: true, ajar: 0.0 });
-                            self.part(Vec3::new(xd - 0.95, 0.0, l.at - 0.025), Vec3::new(xd + 0.03, GAP.1, l.at + 0.025), LEAF, 0, Use::Living);
-                            self.part(Vec3::new(xd - 0.95, GAP.1, l.at - 0.03), Vec3::new(xd + 0.95, top, l.at + 0.03), TRIM, 0, Use::Living);
-                            for s in [-1.0f32, 1.0] {
-                                let c = Vec2::new(xd, l.at + s * 0.75);
-                                self.dirty.push((0, c - Vec2::new(1.0, 0.75), c + Vec2::new(1.0, 0.75)));
-                            }
-                        } else {
-                            let h = self.gate(l, xd, 0, true, 1.0);
-                            holes.push(h);
+                for o in open.iter().filter(|o| o.face as u32 == f && o.storey as usize == st && o.kind != build::SIGN) {
+                    let at = o.at;
+                    if o.kind == build::DOUBLE {
+                        // two leaves: one stands still. The hole is as wide as the door on the picture
+                        let (half, top) = (o.half.x, o.y + o.half.y);
+                        holes.push(Hole { at, half, y0: 0.0, y1: top });
+                        self.p.gates.push(Gate { hinge: Vec2::new(at + 0.93, l.at), along: -Vec2::X, away: Vec2::Y, storey: 0, outer: true, ajar: 0.0, style: o.style });
+                        self.part(Vec3::new(at - half, 0.0, l.at - 0.025), Vec3::new(at + 0.03, GAP.1, l.at + 0.025), LEAF, 0, Use::Living);
+                        self.part(Vec3::new(at - half, GAP.1, l.at - 0.03), Vec3::new(at + half, top, l.at + 0.03), TRIM, 0, Use::Living);
+                        // (the leaf that stands still is of the same make: a part's tone says so, as for the one that moves)
+                        if let Some(p) = self.p.parts.iter_mut().rev().find(|p| p.stuff == LEAF) {
+                            p.tone = 1 | o.style << 1;
                         }
-                    } else if w > 1.5 && window(i.key, f, k as u32, st as u32) {
-                        let mid = y + i.high * 0.56;
-                        let h = Hole { at, half: 0.48, y0: mid - i.high * 0.205, y1: mid + i.high * 0.205 };
+                        for s in [-1.0f32, 1.0] {
+                            let c = Vec2::new(at, l.at + s * 0.75);
+                            self.dirty.push((0, c - Vec2::new(1.0, 0.75), c + Vec2::new(1.0, 0.75)));
+                        }
+                    } else if o.kind == build::DOOR {
+                        let h = self.gate(l, at, 0, true, 1.0);
+                        self.p.gates.last_mut().unwrap().style = o.style;
                         holes.push(h);
-                        // a cross of bars in it, and a sill
+                    } else {
+                        let (mid, half) = (o.y, o.half.x);
+                        let h = Hole { at, half, y0: mid - o.half.y, y1: mid + o.half.y };
+                        holes.push(h);
+                        // the bars in it (build::window_style), and a sill
                         let bar = |m: &mut Self, a0: f32, a1: f32, y0: f32, y1: f32, deep: (f32, f32)| {
                             let (lo, hi) = if l.x { (Vec3::new(a0, y0, l.at + deep.0), Vec3::new(a1, y1, l.at + deep.1)) } else { (Vec3::new(l.at + deep.0, y0, a0), Vec3::new(l.at + deep.1, y1, a1)) };
                             m.part(lo, hi, TRIM, st, Use::Living);
+                            if let Some(p) = m.p.parts.last_mut().filter(|p| p.stuff == TRIM) {
+                                p.tone = 1;
+                            }
                         };
-                        bar(self, at - 0.02, at + 0.02, h.y0, h.y1, (-0.02, 0.02));
-                        bar(self, at - 0.48, at + 0.48, mid - 0.02, mid + 0.02, (-0.021, 0.021));
-                        bar(self, at - 0.54, at + 0.54, h.y0 - 0.03, h.y0 + 0.005, (-t - 0.04, t + 0.04));
+                        let (cols, rows) = (o.style & 7, o.style >> 3 & 7);
+                        let top = o.style & build::TOP_LIGHT != 0;
+                        // (under a light at the top the casements part only as high as its bar)
+                        let cross = mid + o.half.y * 0.4;
+                        for c in 1..cols {
+                            let x = at - half + 2.0 * half * c as f32 / cols as f32;
+                            bar(self, x - 0.02, x + 0.02, h.y0, if top { cross } else { h.y1 }, (-0.02, 0.02));
+                        }
+                        let levels: Vec<f32> = if top { vec![cross] } else { (1..rows).map(|r| h.y0 + (h.y1 - h.y0) * r as f32 / rows as f32).collect() };
+                        for y in levels {
+                            bar(self, at - half, at + half, y - 0.02, y + 0.02, (-0.021, 0.021));
+                        }
+                        bar(self, at - half - 0.06, at + half + 0.06, h.y0 - 0.03, h.y0 + 0.005, (-t - 0.04, t + 0.04));
                     }
                 }
                 self.wall(l, THICK, span, &holes, OUTER, st);
@@ -322,8 +343,73 @@ impl Maker<'_> {
         }
     }
 
-    // ---- Homes, inns, shops: a large room and a kitchen to the front, two or three rooms to the back. Upstairs stand the same walls
-    fn home(&mut self) {
+    // which plan a home of a new world has: the poorer often live in a kitchen as wide as the house, the better off where it is wide and deep
+    // enough have a passage through from the front door
+    fn which(&self) -> Shape {
+        let i = self.i;
+        let die = Dice(i.seed ^ 0x9e1d_3a57).next();
+        let t = homely::tier(i.facts.wealth);
+        if t >= homely::COMFORTABLE && self.fields(false).0 == 3 && i.half.y >= 2.95 && die < 0.75 {
+            Shape::Passage
+        } else if t <= homely::PLAIN && die < 0.75 {
+            Shape::Across
+        } else {
+            Shape::Usual
+        }
+    }
+    // ---- A passage from the front door to the back: two rooms on one side of it. On the other one deep room beside the stairs, or two more
+    fn passage(&mut self) {
+        let i = *self.i;
+        let (x, z) = (i.half.x - THICK, i.half.y - THICK);
+        let h = THIN * 0.5;
+        let xd = self.door_x();
+        let (xa, xb) = (xd - 0.95, xd + 0.95);
+        let two = i.storeys > 1;
+        // the side of the stairs and the deep room
+        let s = if self.d.next() < 0.5 { 1.0f32 } else { -1.0 };
+        let zs = self.beside(0.0, true);
+        let mut holes = vec![];
+        for st in 0..i.storeys as usize {
+            let y = st as f32 * i.high;
+            let up = (y, y + i.high - if st + 1 < i.storeys as usize { SLAB } else { 0.0 });
+            let ground = st == 0;
+            self.p.rooms.push(Room { lo: Vec2::new(xa + h, -z), hi: Vec2::new(xb - h, z), storey: st as u8, what: Use::Passage });
+            for side in [-1.0f32, 1.0] {
+                let wall = if side < 0.0 { xa } else { xb };
+                let (x0, x1) = if side < 0.0 { (-x, xa - h) } else { (xb + h, x) };
+                let l = Line { x: false, at: wall, from: -z, to: z };
+                if two && side == s {
+                    let what = if ground { Use::Living } else { Use::Bed };
+                    self.p.rooms.push(Room { lo: Vec2::new(x0, -z), hi: Vec2::new(x1, z), storey: st as u8, what });
+                    // (its door is before the lowest step)
+                    let door = Self::lintel(self.gate(l, -z + 0.65, st, false, side), y);
+                    self.wall(l, THIN, up, &[door], INNER, st);
+                } else {
+                    let (front, back) = match (ground, two, side == s) {
+                        (true, true, false) => (Use::Study, Use::Kitchen),
+                        (true, false, false) => (Use::Living, Use::Kitchen),
+                        (false, _, _) => (Use::Bed, if side == s { Use::Bed } else { Use::Bath }),
+                        _ => (Use::Bed, Use::Bed),
+                    };
+                    self.p.rooms.push(Room { lo: Vec2::new(x0, -z), hi: Vec2::new(x1, zs - h), storey: st as u8, what: front });
+                    self.p.rooms.push(Room { lo: Vec2::new(x0, zs + h), hi: Vec2::new(x1, z), storey: st as u8, what: back });
+                    let a = Self::lintel(self.gate(l, ((-z + zs) * 0.5).clamp(-z + 0.62, zs - 0.62), st, false, side), y);
+                    let b = Self::lintel(self.gate(l, ((zs + z) * 0.5).clamp(zs + 0.62, z - 0.62), st, false, side), y);
+                    self.wall(l, THIN, up, &[a, b], INNER, st);
+                    self.wall(Line { x: true, at: zs, from: x0, to: x1 }, THIN, up, &[], INNER, st);
+                }
+            }
+            if st + 1 < i.storeys as usize {
+                let foot = if s > 0.0 { xb - h - 0.85 } else { xa + h + 0.85 };
+                let (a, b) = self.stairs(Vec2::new(foot, -z + 1.35), Vec2::Y, Vec2::X * s, 0.85, st);
+                holes.push((st + 1, a, b));
+            }
+        }
+        self.floors(&holes);
+    }
+    // ---- Homes, inns, shops: a large room and a kitchen to the front, two or three rooms to the back. Upstairs stand the same walls.
+    // across: a kitchen as wide as the house, to live in, and nothing beside it
+    fn home(&mut self, across: bool) {
         let i = *self.i;
         let (x, z) = (i.half.x - THICK, i.half.y - THICK);
         let xd = self.door_x();
@@ -332,7 +418,8 @@ impl Maker<'_> {
         let left = if xd.abs() < 0.3 { self.d.next() < 0.5 } else { xd > 0.0 };
         let s = if left { 1.0 } else { -1.0 }; // everything is laid out with the kitchen to the left, and turned round if it is not
         let wide = self.d.of(2.5, 3.1).min(2.0 * x - 5.7).max(2.2);
-        let xs = self.beside(s * (-x + wide), false) * s;
+        // (across: as if the wall beside the kitchen stood in the wall of the house)
+        let xs = if across { -x - THIN * 0.5 } else { self.beside(s * (-x + wide), false) * s };
         let part = self.d.of(0.54, 0.60);
         let zs = self.beside(-z + 2.0 * z * part, true);
         let run = ((i.high / RISE).ceil() - 1.0) * 0.215;
@@ -342,7 +429,7 @@ impl Maker<'_> {
             let b = self.beside(s * (foot + run * 0.5), false) * s;
             (vec![b], vec![xs + 0.66, (foot + run + 0.62).min(x - 0.6)])
         } else {
-            let a = self.beside(s * (xs + 1.35), false) * s;
+            let a = self.beside(s * (xs + if across { 2.3 } else { 1.35 }), false) * s;
             // (a window may have pushed it before the door)
             let a = if a < xs + 1.22 { (self.beside(s * (xs + 1.9), false) * s).max(xs + 1.22) } else { a };
             let b = self.beside(s * (a + 2.0), false) * s;
@@ -363,13 +450,18 @@ impl Maker<'_> {
                 }
             }
         };
+        let (front, above) = if across { (Use::Kitchen, Use::Landing) } else { (front, above) };
+        // (keeping clear of the doors may have pushed one back into a window: then it goes just past the frame, on either side)
+        let cuts: Vec<f32> = cuts.iter().map(|c| self.off_window(*c, xs + 1.19, x - 1.4)).collect();
         let mut holes = vec![];
         for st in 0..i.storeys as usize {
             let flip = |a: f32, b: f32| if s > 0.0 { (a, b) } else { (-b, -a) };
             let mut room = |a: (f32, f32), z0: f32, z1: f32, what: Use| self.p.rooms.push(Room { lo: Vec2::new(a.0, z0), hi: Vec2::new(a.1, z1), storey: st as u8, what });
             let h = THIN * 0.5;
             room(flip(xs + h, x), -z, zs - h, if st == 0 { front } else { above });
-            room(flip(-x, xs - h), -z, zs - h, if st == 0 { kitchen } else { bath });
+            if !across {
+                room(flip(-x, xs - h), -z, zs - h, if st == 0 { kitchen } else { bath });
+            }
             let mut at = -x;
             let n = cuts.len();
             for k in 0..=n {
@@ -385,10 +477,12 @@ impl Maker<'_> {
             let hl: Vec<Hole> = doors.iter().map(|d| Self::lintel(self.gate(l, s * d, st, false, 1.0), y)).collect();
             self.wall(l, THIN, up, &hl, INNER, st);
             // the one beside the kitchen
-            let l = Line { x: false, at: s * xs, from: -z, to: zs - h };
-            let at = (-z + 1.0 + (zs - 1.0)) * 0.5 - 0.25;
-            let h1 = Self::lintel(self.gate(l, at.clamp(-z + 0.62, zs - 0.75), st, false, -s), y);
-            self.wall(l, THIN, up, &[h1], INNER, st);
+            if !across {
+                let l = Line { x: false, at: s * xs, from: -z, to: zs - h };
+                let at = (-z + 1.0 + (zs - 1.0)) * 0.5 - 0.25;
+                let h1 = Self::lintel(self.gate(l, at.clamp(-z + 0.62, zs - 0.75), st, false, -s), y);
+                self.wall(l, THIN, up, &[h1], INNER, st);
+            }
             for c in &cuts {
                 self.wall(Line { x: false, at: s * c, from: zs + h, to: z }, THIN, up, &[], INNER, st);
             }
@@ -441,6 +535,8 @@ impl Maker<'_> {
                     if px * s < x - 3.9 && (px - self.door_x()).abs() > 1.3 {
                         self.part(Vec3::new(px - 0.11, y, -0.11), Vec3::new(px + 0.11, up.1, 0.11), POST, st, what);
                         self.p.solid.push((Vec3::new(px - 0.11, y, -0.11), Vec3::new(px + 0.11, up.1, 0.11)));
+                        // (no furniture through it)
+                        self.dirty.push((st as u8, Vec2::new(px - 0.11, -0.11), Vec2::new(px + 0.11, 0.11)));
                     }
                 }
             }
@@ -455,7 +551,9 @@ impl Maker<'_> {
         let (n, w) = self.fields(false);
         let mid = n / 2; // the field of the door
         let h = THIN * 0.5;
-        let half = 0.95;
+        // the windows at its two ends lie beside its middle when a side has an even number of them: then it is narrow enough to pass between them
+        let (ns, ws) = self.fields(true);
+        let half = if ns % 2 == 0 { (ws * 0.5 - 0.50 - THIN).min(0.95) } else { 0.95 };
         let zc = 0.0;
         let kinds: &[Use] = match i.trade as usize {
             HOSPITAL | DOCTOR => &[Use::Ward, Use::Ward, Use::Ward, Use::Office, Use::Store, Use::Bath],
@@ -784,10 +882,16 @@ impl Maker<'_> {
                     if self.d.next() < 0.55 {
                         self.against("fridge", room, 0.6);
                     }
+                    // (a kitchen one lives in, with a table for all: only a plan of a new world has one so large)
+                    let lived_in = area > 18.0;
                     if area > 9.0 {
-                        self.table("table", "chair", 2, room);
+                        self.table("table", "chair", if lived_in { 4 } else { 2 }, room);
                     }
                     self.against("shelf", room, 0.4);
+                    if lived_in {
+                        self.against("bench", room, 0.4);
+                        self.against("armchair", room, 0.4);
+                    }
                     if self.d.next() < 0.35 {
                         self.against("bucket", room, 0.0);
                     }
@@ -867,6 +971,10 @@ impl Maker<'_> {
                     }
                 }
                 Use::Landing | Use::Study => {
+                    // (a home has a study only in a new world's passage plan, and dines in it)
+                    if r.what == Use::Study && self.i.trade == HOME {
+                        self.table("table", "chair", 4, room);
+                    }
                     self.against("bookcase", room, 0.5);
                     self.against("desk", room, 0.6);
                     if self.d.next() < 0.6 {
@@ -979,6 +1087,16 @@ pub fn half_of(size: Vec3, turn: u8) -> Vec2 {
 
 // ground: the height of the land over the floor of the house, at a place of it
 pub fn plan(i: &Inside, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
+    plan_for(i, ground, 1)
+}
+// rooms: what the world says of its rooms (Book::rooms). 2 and up: homes have more plans than one
+pub fn plan_for(i: &Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Plan {
+    let mut m = furnished(i, ground, rooms);
+    m.homely();
+    m.p
+}
+// the rooms and their furniture, before anything makes them the household's own
+fn furnished<'a>(i: &'a Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Maker<'a> {
     use worldsim::people::trades::*;
     let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0 };
     m.shell(ground);
@@ -988,15 +1106,33 @@ pub fn plan(i: &Inside, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
     } else if i.trade != HOME && i.half.x > 8.4 && i.half.y > 6.0 {
         m.rows();
     } else {
-        m.home();
+        match if rooms >= 2 && i.trade == HOME { m.which() } else { Shape::Usual } {
+            Shape::Usual => m.home(false),
+            Shape::Across => m.home(true),
+            Shape::Passage => m.passage(),
+        }
     }
     m.furnish();
-    m.p
+    m
 }
 impl Plan {
     // the storey somebody is on whose feet are at `y` over the floor
     pub fn storey(&self, y: f32, high: f32) -> usize {
         ((y + 0.6) / high).floor().max(0.0) as usize
+    }
+    // whether a wall lies between a place and the doorway of a gate, on its storey
+    pub fn walled_off(&self, from: Vec2, gate: &Gate, high: f32) -> bool {
+        let n = Vec2::new(-gate.along.y, gate.along.x);
+        // (to the doorway's face on their side, so that the wall the door is in is never in the way)
+        let to = gate.mid() + n * 0.15 * (from - gate.mid()).dot(n).signum();
+        let y = gate.storey as f32 * high + 1.0;
+        let d = to - from;
+        self.parts.iter().filter(|p| (p.stuff == OUTER || p.stuff == INNER) && p.lo.y < y && p.hi.y > y).any(|p| {
+            let (lo, hi) = (Vec2::new(p.lo.x, p.lo.z), Vec2::new(p.hi.x, p.hi.z));
+            let (a, b) = ((lo - from) / d, (hi - from) / d);
+            let (near, far) = (a.min(b).max_element(), a.max(b).min_element());
+            near < far && near < 1.0 && far > 0.0
+        })
     }
     pub fn room_at(&self, p: Vec2, storey: usize) -> Option<usize> {
         self.rooms.iter().position(|r| r.storey as usize == storey && p.cmpge(r.lo - 0.1).all() && p.cmple(r.hi + 0.1).all())
@@ -1007,21 +1143,70 @@ impl Plan {
 mod tests {
     use super::*;
     use std::collections::VecDeque;
+    // from beside a doorway it is in reach, from behind a wall it is not
+    #[test]
+    fn no_door_through_a_wall() {
+        for (k, rooms) in (0..300).flat_map(|k| [(k, 1), (k, 2)]) {
+            let i = some(k);
+            let p = plan_for(&i, &|_, _| -0.6, rooms);
+            for g in &p.gates {
+                let n = Vec2::new(-g.along.y, g.along.x);
+                for side in [-1.0f32, 1.0] {
+                    assert!(!p.walled_off(g.mid() + n * side * 0.5, g, i.high), "house {k}: {g:?} cannot be reached from before it");
+                    // behind the wall it sits in, a metre and more along from it
+                    let past = g.mid() + g.along * 1.0 + n * side * 0.5;
+                    let y = g.storey as f32 * i.high + 1.0;
+                    let q = g.mid() + g.along * 1.0;
+                    let wall = p.parts.iter().any(|w| w.stuff <= INNER && w.lo.y < y && w.hi.y > y && q.x > w.lo.x && q.x < w.hi.x && q.y > w.lo.z && q.y < w.hi.z);
+                    if wall {
+                        let other = g.mid() + g.along * 1.0 - n * side * 0.5;
+                        let across = Gate { hinge: other - g.along * (GAP.0 * 0.5), ..*g };
+                        assert!(p.walled_off(past, &across, i.high), "house {k}: {g:?} a wall is seen through");
+                    }
+                }
+            }
+        }
+    }
     fn some(k: u32) -> Inside {
         use worldsim::people::trades::*;
         let g = |n: u32| (worldsim::grid::hash(k.wrapping_mul(31) ^ n.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / 16777216.0;
         let key = (1.0 + 0.999 * g(11)).to_bits();
+        let heads = 2 + (g(13) * 6.0) as u8;
+        let work = if g(17) < 0.1 { crate::build::NO_WORK } else { (g(18) * (K as f32 - 0.01)) as u8 };
+        let lives = crate::build::Household { heads, babies: (g(14) * 1.6) as u8, children: (g(15) * heads as f32 * 0.5) as u8, old: (g(16) * 1.6) as u8, work };
+        let facts = crate::build::Facts { wealth: g(12), home: lives, ..Default::default() };
         if k % 3 != 0 {
             let r = g(1);
-            Inside { half: Vec2::new(4.6 + 1.8 * r, 3.5 + (r * 7.0).fract()), storeys: if g(2) < 0.6 { 1 } else { 2 }, high: 2.65, deep: 1.2, key, trade: HOME, seed: k }
+            Inside { half: Vec2::new(4.6 + 1.8 * r, 3.5 + (r * 7.0).fract()), storeys: if g(2) < 0.6 { 1 } else { 2 }, high: 2.65, deep: 1.2, key, trade: HOME, seed: k, facts }
         } else {
             let most = [1.0, 3.0, 8.0, 20.0, 45.0, 90.0][(g(3) * 5.99) as usize] as f32;
             let trade = (g(4) * (K as f32 - 0.01)) as usize;
             let n = most.sqrt();
             let half = Vec2::new((4.5 + n * 1.5).min(17.0), (3.8 + n * 0.9).min(11.0));
             let (s, h) = match trade { FARM | HERDS => (1, 4.2), BOATS | WOODS | QUARRY | CARTER | BUILDER => (1, 3.6), MINE | COLLIERY | PLANT => (1, 4.5), WEAVER | SMITH | JOINER | BREWER | ENGINES => (if most > 60.0 { 2 } else { 1 }, 4.4), HOSPITAL | TEACHER | HALL | OFFICE => (if most > 60.0 { 4 } else if most > 16.0 { 3 } else { 2 }, 3.1), GARAGE => (1, 4.0), INN => (2, 2.8), _ => (if most > 5.0 { 2 } else { 1 }, 2.9) };
-            Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k }
+            Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k, facts }
         }
+    }
+    // no furniture stands through a post of a hall. (Without library/things there is no furniture and nothing to look at)
+    #[test]
+    fn posts_go_through_nothing() {
+        let mut bad = 0;
+        for (k, rooms) in (0..1500).flat_map(|k| [(k, 1), (k, 2)]) {
+            let p = plan_for(&some(k), &|_, _| -0.6, rooms);
+            for post in p.parts.iter().filter(|q| q.stuff == POST) {
+                for f in &p.puts {
+                    let t = &crate::things::all()[f.what as usize];
+                    let h = half_of(t.size, f.turn);
+                    let (lo, hi) = (Vec3::new(f.at.x - h.x, f.at.y, f.at.z - h.y), Vec3::new(f.at.x + h.x, f.at.y + t.size.y, f.at.z + h.y));
+                    // (a rug lies round its foot)
+                    if t.solid && (hi.min(post.hi) - lo.max(post.lo)).min_element() > 0.02 {
+                        println!("house {k}: a post goes through the {}", t.id);
+                        bad += 1;
+                    }
+                }
+            }
+        }
+        assert!(bad == 0, "{bad} posts go through furniture");
     }
     // every room of every kind of building can be walked to from the front door, by somebody 46 cm wide, and no two pieces of furniture stand in each
     // other. PLANS=n draws the first n of them to out/plans/
@@ -1030,9 +1215,9 @@ mod tests {
         let n: u32 = 1500;
         let mut bad = 0;
         let (mut parts, mut puts, mut most) = (0, 0, 0);
-        for k in 0..n {
+        for (k, rooms) in (0..n).flat_map(|k| [(k, 1), (k, 2)]) {
             let i = some(k);
-            let p = plan(&i, &|_, _| -0.6);
+            let p = plan_for(&i, &|_, _| -0.6, rooms);
             parts += p.parts.len();
             puts += p.puts.len();
             most = most.max(p.parts.len());
@@ -1108,6 +1293,112 @@ mod tests {
         }
         println!("{n} houses: {:.0} parts each, at most {most}, {:.1} pieces of furniture, {bad} faults", parts as f32 / n as f32, puts as f32 / n as f32);
         assert!(bad == 0);
+    }
+    // what a household adds or does without moves nothing that holds things: what a saved game keeps in a cupboard is still in it
+    #[test]
+    fn cupboards_stay_where_they_were() {
+        let all = crate::things::all();
+        for (k, rooms) in (0..600).flat_map(|k| [(k, 1), (k, 2)]) {
+            let i = some(k);
+            let holds = |p: &Plan| {
+                let mut l: Vec<String> = p.puts.iter().filter(|q| all[q.what as usize].opens || !all[q.what as usize].slots.is_empty()).map(|q| format!("{} {:?} {} {}", q.what, q.at, q.turn, q.storey)).collect();
+                l.sort();
+                l
+            };
+            let before = holds(&furnished(&i, &|_, _| -0.6, rooms).p);
+            let after = holds(&plan_for(&i, &|_, _| -0.6, rooms));
+            assert!(before.iter().all(|b| after.contains(b)), "house {k}: something that holds things was moved");
+        }
+    }
+    // a new world has all three plans among its homes, an old one only the first
+    #[test]
+    fn new_worlds_have_more_plans() {
+        let shapes = |rooms: u32| {
+            let mut n = [0; 3];
+            for k in (0..1500).filter(|k| k % 3 != 0) {
+                let p = plan_for(&some(k), &|_, _| -0.6, rooms);
+                let passage = p.rooms.iter().any(|r| r.what == Use::Passage);
+                let across = !passage && !p.rooms.iter().any(|r| r.what == Use::Living);
+                n[if passage { 2 } else if across { 1 } else { 0 }] += 1;
+            }
+            n
+        };
+        assert_eq!(shapes(1), [1000, 0, 0]);
+        let new = shapes(2);
+        assert!(new.iter().all(|n| *n > 80), "{new:?}");
+    }
+    // poor and rich rooms are not the same, and nothing made of cloth is in the way of anybody
+    #[test]
+    fn households_differ() {
+        let of = |wealth: f32| {
+            let i = Inside { facts: crate::build::Facts { wealth, ..Default::default() }, ..some(1) };
+            plan(&i, &|_, _| -0.6)
+        };
+        let (poor, rich) = (of(0.1), of(0.9));
+        let cloth = |p: &Plan| p.parts.iter().filter(|q| q.stuff == CLOTH).count();
+        assert!(cloth(&rich) > cloth(&poor) + 10, "{} and {}", cloth(&rich), cloth(&poor));
+    }
+    // the rooms of a world made before there were other plans: the same walls, doors and stairs as ever, for things lie on those floors
+    fn layout(rooms: u32) -> u64 {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        let mut put = |v: f32| h = (h ^ v.to_bits() as u64).wrapping_mul(0x100_0000_01b3);
+        for k in 0..1500 {
+            let p = plan_for(&some(k), &|_, _| -0.6, rooms);
+            for r in &p.rooms {
+                [r.lo.x, r.lo.y, r.hi.x, r.hi.y, r.storey as f32, r.what as u8 as f32].map(&mut put);
+            }
+            for g in &p.gates {
+                [g.hinge.x, g.hinge.y, g.along.x, g.along.y, g.storey as f32, g.ajar].map(&mut put);
+            }
+            for f in &p.flights {
+                [f.foot.x, f.foot.y, f.up.x, f.up.y, f.run].map(&mut put);
+            }
+            for q in p.parts.iter().filter(|q| q.stuff == INNER || q.stuff == STAIR) {
+                [q.lo.x, q.lo.y, q.lo.z, q.hi.x, q.hi.y, q.hi.z].map(&mut put);
+            }
+        }
+        h
+    }
+    #[test]
+    fn old_worlds_keep_their_rooms() {
+        assert_eq!(layout(1), 0x35cb_318f_4b21_7e8b, "the rooms of old worlds have changed");
+        assert_eq!(layout(0), layout(1));
+    }
+    // no wall inside ends in a window
+    #[test]
+    fn walls_leave_windows_clear() {
+        let mut bad = 0;
+        for (k, rooms) in (0..1500).flat_map(|k| [(k, 1), (k, 2)]) {
+            let i = some(k);
+            let p = plan_for(&i, &|_, _| -0.6, rooms);
+            let (x, z) = (i.half.x - THICK, i.half.y - THICK);
+            for q in p.parts.iter().filter(|q| q.stuff == INNER) {
+                for f in 0..4u32 {
+                    let side = f > 1;
+                    let half = if side { i.half.y } else { i.half.x };
+                    let n = (half * 2.0 / 2.7).floor().max(1.0);
+                    let w = half * 2.0 / n;
+                    let ends_there = match f { 0 => q.lo.z < -z + 0.01, 1 => q.hi.z > z - 0.01, 2 => q.hi.x > x - 0.01, _ => q.lo.x < -x + 0.01 };
+                    let (a, b) = if side { (q.lo.z, q.hi.z) } else { (q.lo.x, q.hi.x) };
+                    // (a longer piece runs along this side, it does not end there)
+                    if !ends_there || w <= 1.5 || b - a > 0.2 {
+                        continue;
+                    }
+                    for st in 0..i.storeys as u32 {
+                        let y = st as f32 * i.high + i.high * 0.56;
+                        for j in 0..n as u32 {
+                            let at = (j as f32 + 0.5) * w - half;
+                            let front_door = f == 0 && st == 0 && j == n as u32 / 2;
+                            if !front_door && q.lo.y < y && q.hi.y > y && window(i.key, f, j, st) && a < at + 0.47 && b > at - 0.47 {
+                                println!("house {k} (trade {}): a wall {a:.2}..{b:.2} in the window at {at:.2} of side {f}, storey {st}", i.trade);
+                                bad += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad == 0, "{bad} walls end in a window");
     }
     // seen from above, one storey beside the other, 40 pixels to the metre
     fn draw(k: u32, i: &Inside, p: &Plan) {

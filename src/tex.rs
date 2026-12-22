@@ -456,6 +456,7 @@ mod tests {
     // how far the compressed pictures are from what they were made of
     #[test]
     fn pictures_pressed() {
+        needs!(Library);
         for (f, w) in [("library/birds/raven/albedo.rgba", 2048), ("library/birds/raven/normal.rgba", 2048), ("library/birds/scarlet_macaw/albedo.rgba", 2048), ("library/birds/scarlet_macaw/normal.rgba", 2048), ("library/animals/red_fox/albedo.rgba", 1024), ("library/animals/red_fox/normal.rgba", 1024), ("library/animals/zebra/albedo.rgba", 1024), ("library/animals/zebra/normal.rgba", 1024), ("library/plants/forest_fern/albedo.rgba", 1024), ("library/plants/foxglove/albedo.rgba", 1024), ("library/trees/acacia/v0_albedo.rgba", ATLAS), ("library/trees/acacia/v0_ndm.rgba", ATLAS)] {
             let Ok(px) = std::fs::read(f) else { println!("no {f}"); continue };
             let t = Instant::now();

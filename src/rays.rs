@@ -2,16 +2,68 @@
 // from the same meshes that are drawn: all the wood, and every leaf card as a square shrunk to the share of it that is leaf, so the
 // right amount of light gets past without a texture having to be read along the ray. The sun's shadow is then one ray a pixel towards a
 // random point of the sun's disc: sharp at the foot of a tree, soft far from it, and the same whatever detail the tree is drawn at.
-// Off unless `RAYS=1`: it costs 3 to 5 ms a frame here and the picture gains little over the shadow maps (docs/OVERHAUL.md).
+// On wherever the card can trace rays (main.rs, init_gpu); `RAYS=0` or the Rays setting turns it off. The frame time it costs in this version has
+// not been measured.
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 pub static ON: AtomicBool = AtomicBool::new(false);
+// the card can trace rays at all, whatever is set: known once it is opened
+pub static CAN: AtomicBool = AtomicBool::new(true);
 const N: i32 = 64; // the block of cells whose trees are in the structure: 384 m square
 const MAX_CHAR_RT: usize = 8; // Player + up to 6 Hero NPCs + spare dynamic character proxies in TLAS
 const CHAR_TAG: u32 = 0x80_0000; // bit 23 of 24-bit Vulkan instanceCustomIndex marks a character hit
 pub const LEAF: [f32; 3] = [0.80, 0.55, 0.20]; // a card's side as rays see it: in full leaf, thin, only twigs
+
+// ---------------------------------------------------------------- solid things that are not the walls and roof of a house
+// The rays know only what stands in their structure: without this a fence, a porch or a field wall throws no sun shadow with rays on. Whoever
+// draws such things tells them here, as boxes and gable prisms; the shadow maps (rays off) have the drawn things themselves and need none of it.
+pub const CASTERS: usize = 4096; // the nearest ones are kept
+const CAST_REACH: f32 = 160.0; // metres from the middle of the structure; the trees around the camera are built anew every 24 m
+/// Who is telling: a new list from one of them replaces its last one.
+#[derive(Clone, Copy, Debug)]
+pub enum From {
+    Shapes, // what sticks out of buildings (build.rs)
+    Yards,  // yards.rs
+    Fields, // the country between towns
+    Other,
+}
+/// A box, or with `gable` a roof prism whose ridge runs along `along`, standing on `foot`.
+#[derive(Clone, Copy)]
+pub struct Caster {
+    pub at: glam::DVec2, // the middle, x and z of the world
+    pub foot: f32,       // the height of its underside, as towns::Solid::foot
+    pub high: f32,
+    pub along: glam::Vec2, // unit: the way its first half runs
+    pub half: glam::Vec2,  // half as long along that way, half as thick across it
+    pub gable: bool,
+    pub colour: [f32; 3], // linear, for the light it throws back
+}
+static CAST: std::sync::Mutex<[Vec<Caster>; 4]> = std::sync::Mutex::new([vec![], vec![], vec![], vec![]]);
+static CAST_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Call when the set changes (a world is loaded, the drawn squares are gathered anew), not every frame: each call has the structure built again.
+/// An empty list takes them away.
+#[allow(dead_code)] // (the lanes that call it are not in yet)
+pub fn cast(from: From, list: Vec<Caster>) {
+    CAST.lock().unwrap()[from as usize] = list;
+    CAST_GEN.fetch_add(1, Ordering::Release);
+}
+// the instances for them, as towns::rayed gives the houses: shape, how it is turned, stretched and placed, colour
+fn casters(lists: &[Vec<Caster>], mid: glam::DVec2) -> Vec<(usize, [f32; 12], u32)> {
+    let mut near: Vec<(f32, glam::Vec2, &Caster)> = lists.iter().flatten().map(|c| (towns::off(mid, c.at), c)).map(|(d, c)| (d.length() - c.half.length(), d, c)).filter(|n| n.0 < CAST_REACH).collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.truncate(CASTERS);
+    near.iter()
+        .map(|&(_, d, c)| {
+            let (x, z) = ((mid.x + d.x as f64) as f32, (mid.y + d.y as f64) as f32);
+            let (a, b) = (c.along, glam::Vec2::new(-c.along.y, c.along.x));
+            let turned = [a.x * c.half.x, 0.0, b.x * c.half.y, x, 0.0, c.high, 0.0, c.foot, a.y * c.half.x, 0.0, b.y * c.half.y, z];
+            let colour = c.colour.iter().enumerate().fold(0, |t, (i, v)| t | (((v.max(0.0).sqrt().min(1.0) * 127.0) as u32) << (7 * i)));
+            (c.gable as usize, turned, towns::TAG | colour | if c.gable { 0x20_0000 } else { 0 })
+        })
+        .collect()
+}
 
 pub struct Rays {
     pub on: bool,
@@ -31,6 +83,7 @@ pub struct Rays {
     last_chars: std::cell::RefCell<[[f32; 4]; MAX_CHAR_RT]>,
     last_chars_n: std::cell::Cell<usize>,
     tlas_dirty: std::cell::Cell<bool>,
+    cast_seen: std::cell::Cell<u32>, // CAST_GEN of what stands in the structure
 }
 
 /// Low-poly humanoid silhouette proxy (legs + torso + shoulders + head) for real-time RT shadows, reflections & GI.
@@ -129,7 +182,7 @@ impl Rays {
         if on {
             let world = d.create_tlas(&wgpu::CreateTlasDescriptor {
                 label: Some("world for rays"),
-                max_instances: (N * N) as u32 + 2 * towns::RAYED as u32,
+                max_instances: (N * N) as u32 + 2 * towns::RAYED as u32 + CASTERS as u32,
                 flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
                 update_mode: wgpu::AccelerationStructureUpdateMode::Build,
             });
@@ -223,6 +276,7 @@ impl Rays {
             last_chars: std::cell::RefCell::new([[0.0; 4]; MAX_CHAR_RT]),
             last_chars_n: std::cell::Cell::new(0),
             tlas_dirty: std::cell::Cell::new(false),
+            cast_seen: std::cell::Cell::new(0),
         }
     }
     // the trees have changed where they stand: built anew at the next chance
@@ -250,9 +304,10 @@ impl Rays {
         let b = self.asked.get();
         let far = (c[0] - b[0]).abs().max((c[1] - b[1]).abs());
         // in spring and autumn the crowns change from week to week
-        if far < 4 && (self.day.get() - year[0]).abs() < 3.0 {
+        if far < 4 && (self.day.get() - year[0]).abs() < 3.0 && self.cast_seen.get() == CAST_GEN.load(Ordering::Acquire) {
             return;
         }
+        self.cast_seen.set(CAST_GEN.load(Ordering::Acquire));
         self.day.set(year[0]);
         let mut e = gpu.device.create_command_encoder(&Default::default());
         let g = GRID as i32;
@@ -405,6 +460,11 @@ impl Rays {
         for k in 0..2 * towns::RAYED {
             tlas[(N * N) as usize + k] = l.get(k).map(|h| wgpu::TlasInstance::new(&self.homes[h.0], h.1, h.2, 0x01));
         }
+        // ... and what else was said to stand there
+        let l = casters(&CAST.lock().unwrap()[..], mid);
+        for k in 0..CASTERS {
+            tlas[(N * N) as usize + 2 * towns::RAYED + k] = l.get(k).map(|h| wgpu::TlasInstance::new(&self.homes[h.0], h.1, h.2, 0x01));
+        }
         if defer {
             drop(guard);
             self.tlas_dirty.set(true);
@@ -422,3 +482,96 @@ impl Rays {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::{DVec2, Vec2};
+    fn one(x: f64, gable: bool) -> Caster {
+        Caster { at: DVec2::new(x, 20.0), foot: 5.0, high: 2.0, along: Vec2::Y, half: Vec2::new(3.0, 0.25), gable, colour: [0.25; 3] }
+    }
+    // a wall that runs along z stands where it was said to, the nearest come first, what is far off is left out
+    #[test]
+    fn casters_stand_where_said() {
+        let lists = [vec![one(40.0, false), one(1000.0, false)], vec![one(10.0, true)]];
+        let o = casters(&lists, DVec2::new(0.0, 20.0));
+        assert_eq!(o.len(), 2);
+        assert_eq!((o[0].0, o[1].0), (1, 0));
+        assert_eq!(o[1].1, [0.0, 0.0, -0.25, 40.0, 0.0, 2.0, 0.0, 5.0, 3.0, 0.0, 0.0, 20.0]);
+        assert_eq!(o[1].2, towns::TAG | 63 | 63 << 7 | 63 << 14);
+        assert_eq!(o[0].2, o[1].2 | 0x20_0000);
+        let many = [(0..CASTERS + 100).map(|i| one(i as f64 * 0.01, false)).collect()];
+        assert_eq!(casters(&many, DVec2::ZERO).len(), CASTERS);
+    }
+    // rays on the software card really meet what was said to stand there, and pass beside it
+    #[test]
+    fn casters_are_hit() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let ask = wgpu::RequestAdapterOptions { force_fallback_adapter: true, ..Default::default() };
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&ask)) else { return println!("SKIPPED: no software card") };
+        if !adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) {
+            return println!("SKIPPED: the software card traces no rays");
+        }
+        let al = adapter.limits();
+        let mut limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
+        limits.max_acceleration_structures_per_shader_stage = al.max_acceleration_structures_per_shader_stage;
+        let desc = wgpu::DeviceDescriptor { required_features: wgpu::Features::EXPERIMENTAL_RAY_QUERY, required_limits: limits, experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() }, ..Default::default() };
+        let (d, q) = pollster::block_on(adapter.request_device(&desc)).expect("device");
+        let mut e = d.create_command_encoder(&Default::default());
+        let mut blas = vec![];
+        let mut keep = vec![];
+        for (pos, idx) in towns::shapes() {
+            let size = wgpu::BlasTriangleGeometrySizeDescriptor { vertex_format: wgpu::VertexFormat::Float32x3, vertex_count: (pos.len() / 3) as u32, index_format: Some(wgpu::IndexFormat::Uint32), index_count: Some(idx.len() as u32), flags: wgpu::AccelerationStructureGeometryFlags::OPAQUE };
+            blas.push(d.create_blas(&wgpu::CreateBlasDescriptor { label: None, flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE, update_mode: wgpu::AccelerationStructureUpdateMode::Build }, wgpu::BlasGeometrySizeDescriptors::Triangles { descriptors: vec![size.clone()] }));
+            let vb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&pos), usage: wgpu::BufferUsages::BLAS_INPUT });
+            let ib = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&idx), usage: wgpu::BufferUsages::BLAS_INPUT });
+            keep.push((size, vb, ib));
+        }
+        let mut tlas = d.create_tlas(&wgpu::CreateTlasDescriptor { label: None, max_instances: 4, flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE, update_mode: wgpu::AccelerationStructureUpdateMode::Build });
+        // a wall along z at x = 40, and a roof along z at x = 10, both from 5 m to 7 m up
+        let lists = [vec![one(40.0, false)], vec![one(10.0, true)]];
+        for (k, h) in casters(&lists, DVec2::new(0.0, 20.0)).iter().enumerate() {
+            tlas[k] = Some(wgpu::TlasInstance::new(&blas[h.0], h.1, h.2, 0xff));
+        }
+        let entries: Vec<_> = blas.iter().zip(&keep).map(|(b, (size, vb, ib))| wgpu::BlasBuildEntry { blas: b, geometry: wgpu::BlasGeometries::TriangleGeometries(vec![wgpu::BlasTriangleGeometry { size, vertex_buffer: vb, first_vertex: 0, vertex_stride: 12, index_buffer: Some(ib), first_index: Some(0), transform_buffer: None, transform_buffer_offset: None }]) }).collect();
+        e.build_acceleration_structures(entries.iter(), [&tlas]);
+        // rays along +x: from where, and whether something is met
+        let rays: [([f32; 4], bool); 6] = [
+            ([30.0, 6.0, 20.0, 0.0], true),   // the wall
+            ([30.0, 6.0, 22.9, 0.0], true),   // near its end
+            ([30.0, 6.0, 23.2, 0.0], false),  // past its end
+            ([30.0, 7.2, 20.0, 0.0], false),  // over it
+            ([8.0, 5.5, 20.0, 0.0], true),    // the low part of the roof
+            ([8.0, 7.2, 20.0, 0.0], false),   // over its ridge
+        ];
+        let from: Vec<[f32; 4]> = rays.iter().map(|r| r.0).collect();
+        let src = "enable wgpu_ray_query;
+@group(0) @binding(0) var tl: acceleration_structure;
+@group(0) @binding(1) var<storage, read> orig: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read_write> hit: array<u32>;
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    var rq: ray_query;
+    rayQueryInitialize(&rq, tl, RayDesc(0x4u, 0xffu, 0.01, 4.0 + select(0.0, 8.0, orig[id.x].x > 20.0), orig[id.x].xyz, vec3<f32>(1.0, 0.0, 0.0)));
+    while (rayQueryProceed(&rq)) {}
+    hit[id.x] = u32(rayQueryGetCommittedIntersection(&rq).kind != RAY_QUERY_INTERSECTION_NONE);
+}";
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(src.into()) });
+        let p = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &m, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+        let fb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&from), usage: wgpu::BufferUsages::STORAGE });
+        let out = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 24, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let back = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 24, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &p.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: tlas.as_binding() }, wgpu::BindGroupEntry { binding: 1, resource: fb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: out.as_entire_binding() }] });
+        {
+            let mut c = e.begin_compute_pass(&Default::default());
+            c.set_pipeline(&p);
+            c.set_bind_group(0, &bg, &[]);
+            c.dispatch_workgroups(6, 1, 1);
+        }
+        e.copy_buffer_to_buffer(&out, 0, &back, 0, 24);
+        q.submit(Some(e.finish()));
+        back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let got: Vec<bool> = bytemuck::cast_slice::<u8, u32>(&back.slice(..).get_mapped_range().unwrap()).iter().map(|&v| v != 0).collect();
+        assert_eq!(got, rays.map(|r| r.1));
+    }
+}

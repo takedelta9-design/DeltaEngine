@@ -1,7 +1,7 @@
 // Per-cell grass data, cached in buffers that wrap around: a slot is worked out again only when a new place moves into it (the camera moved)
 // or a parameter changed. Terrain, climate and the rule of what grows are evaluated here, so the blade vertex shader only reads.
 //   a: f32 ground height at each of the 4 blades     b: colour 11/11/10 bits, height of each blade 4 x 8 bits (0 = none stands here), tag, clump
-//   c: f32 height of the sward, f32 blade area, dryness 8 flowers 8 bits, 0
+//   c: f32 height of the sward, f32 blade area, dryness 8 flowers 8 bits, one bit for each blade that is a flower
 @group(0) @binding(37) var<storage, read_write> gcell: array<vec4<u32>>;
 @compute @workgroup_size(256)
 fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -22,29 +22,47 @@ fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
     var area = 0.0;
     var clump = 0u;
     var extra = 0u;
+    var heads = 0u;
     let bu = built(xz);                                         // streets, paths and houses
     let off = min(bu.x, bu.y);
     if (above_w > 0.6 && off > -csz) {
         let gr = vec2<f32>(terrain_g(xz + vec2<f32>(0.5, 0.0)) - h0, terrain_g(xz + vec2<f32>(0.0, 0.5)) - h0) / 0.5;
         let cm = climate(xz, h0);
         let gc = grass_cover(xz, h0, length(gr), cm);
-        if (gc.x > 0.01) {
+        // in a field (country.rs) it grows as what was sown there, or as it is grazed
+        let fd = field_at(xz);
+        let crop = select(9u, u32(fd.y) & 7u, fd.x < -0.3);
+        if (gc.x > 0.01 && crop != 2u) {
             tall = sward_tall(xz, gc.y, 0.0);
+            let yg = yard_ground(xz);                              // worn thin in yards and by the street
+            tall *= yg.y;
+            if (crop == 0u) { tall *= 0.45; }
+            if (crop == 5u) { tall *= 0.35; }
+            if (crop == 1u) { tall = 0.75; }
+            if (crop == 3u) { tall = select(0.0, 0.3, fract(fd.w / 1.3) < 0.42); }
+            if (crop == 4u) { tall *= 0.9; }
             let fp = min(csz * 0.5, 0.5);
-            area = SW_A * SW_FILL * tall * sward_dens(sward_tuft(xz, fp), gc.x, fp) * smoothstep(-csz, csz, off);
+            area = SW_A * SW_FILL * tall * sward_dens(sward_tuft(xz, fp), gc.x, fp) * (1.0 - yg.x) * smoothstep(-csz, csz, off);
+            let fl = u32(sward_flowers(xz, gc.y) * 255.0);
             for (var b = 0u; b < 4u; b++) {
                 let k = hash_u(key + b);
                 let k2 = hash_u(k + 77u);
                 let at = (vec2<f32>(cell) + vec2<f32>(f32(k & 1023u), f32((k >> 10u) & 1023u)) / 1023.0) * csz;
                 if (off < 1.5 * csz) { let b2 = built(at); if (min(b2.x, b2.y) < 0.05) { continue; } }
                 let tuft = sward_tuft(at, 0.0);
-                if (f32((k >> 20u) & 1023u) / 1023.0 > sward_dens(tuft, gc.x, 0.0)) { continue; }
+                if (f32((k >> 20u) & 1023u) / 1023.0 > sward_dens(tuft, gc.x, 0.0) * (1.0 - yard_ground(at).x)) { continue; }
                 let r3 = f32(k2 & 1023u) / 1023.0;
                 let r4 = f32((k2 >> 10u) & 1023u) / 1023.0;
                 talls[b] = (0.40 + 0.45 * r3 + 0.45 * tuft + 0.35 * r4 * r4) / 1.7;
+                if (sward_is_flower(hash_u(k + 177u), fl)) { heads |= 1u << b; }
                 if (level < 2u) { hs[b] = h0 + dot(gr, at - xz); } else { hs[b] = terrain_g(at); }
             }
-            pc = pack_col(sward_colour(xz, cm, gc.y, 0.0));
+            var tone = sward_colour(xz, cm, gc.y, 0.0);
+            if (crop == 1u) { tone = vec3<f32>(0.34, 0.23, 0.07) * (0.85 + 0.3 * vnoise(xz * 0.11)); heads = 0u; }
+            if (crop == 3u) { tone = vec3<f32>(0.06, 0.13, 0.04); heads = 0u; }
+            if (crop == 4u) { tone = mix(tone, vec3<f32>(0.22, 0.20, 0.07), 0.45); }
+            tone = mix(tone, tone * select(vec3<f32>(0.75, 0.95, 0.8), vec3<f32>(1.7, 1.25, 0.55), yg.z > 0.0), min(abs(yg.z), 1.0));
+            pc = pack_col(tone);
             // the clump this cell belongs to: the nearest of scattered centres, about 0.4 m apart. Its blades lean and grow alike
             let cp = xz / 0.42;
             let ci = floor(cp);
@@ -56,13 +74,12 @@ fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let dd = dot(p - cp, p - cp);
                 if (dd < best) { best = dd; clump = hash_u(ck + 5u); }
             }
-            let fl = sward_flowers(xz, gc.y);
-            extra = u32(gc.y * 255.0) | (u32(fl * 255.0) << 8u);
+            extra = u32(gc.y * 255.0) | (fl << 8u);
         }
     }
     gcell[slot * 3u] = bitcast<vec4<u32>>(hs);
     gcell[slot * 3u + 1u] = vec4<u32>(pc, pack4x8unorm(talls), tag, clump);
-    gcell[slot * 3u + 2u] = vec4<u32>(bitcast<u32>(tall), bitcast<u32>(area), extra, 0u);
+    gcell[slot * 3u + 2u] = vec4<u32>(bitcast<u32>(tall), bitcast<u32>(area), extra, heads);
 }
 fn pack_col(c0: vec3<f32>) -> u32 {
     let c = clamp(c0 * 2.0, vec3<f32>(0.0), vec3<f32>(1.0));

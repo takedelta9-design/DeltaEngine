@@ -38,6 +38,7 @@ struct G {
     cam_lo: vec4<f32>,             // what cam_pos lost when it was rounded to 32 bits: the eye stands at cam_pos + cam_lo
     cut: vec4<f32>,                // the view from above (above.rs): the player from the camera, w = how wide it is open round them; 0: no such view
     cut2: vec4<f32>,               // x = the ground they stand on, from the height of the camera
+    clouds: vec4<f32>,             // x = how far the clouds have gone: seconds times their speed, added up as they go
 }
 // Seen from above: how much of a thing is left there, 1 all of it, 0 nothing. rel: its place from cam_pos. What is over the player's head goes in
 // a wide circle, what stands between them and the camera in a narrow one, and nothing hangs right before the lens. For the pass that writes
@@ -480,11 +481,13 @@ fn terrain_h(p: vec2<f32>) -> f32 {
     above_w += small;
     return h + small;
 }
-// After rain rivers and lakes stand higher than the map says (weather.rs). Only for what is seen: what grows is placed by the usual level
+// After rain rivers and lakes stand higher than the map says (weather.rs). Only for what is seen: what grows is placed by the usual level.
+// The sea does not rise, and a river coming down to it rises less and less, so that its surface has no step in it
 fn flood() {
     if (water_y > 1.0) {
-        water_y += g.wx.y;
-        above_w -= 3.0 * g.wx.y;
+        let up = g.wx.y * smoothstep(1.0, 3.0, water_y);
+        water_y += up;
+        above_w -= 3.0 * up;
     }
 }
 // the same height, for slopes: what was found at the point itself stays
@@ -708,7 +711,10 @@ fn stand(tp: vec2<f32>, r: vec2<f32>) -> vec2<f32> {
 }
 const STAND_LIFE: f32 = 260.0;
 // What people built there (towns.rs: pack): how far the edge of the nearest street or path is, less than 0 on it and a little frayed (x), how
-// far the wall of the nearest house (y), both only close by; whether that way is a street (z)
+// far the wall of the nearest house (y), both only close by; whether that way is a street (z).
+// A texel of the list: [from, to or the way a house runs, half a way's width * 256 | what a way is << 16 (or half a house), 0 way / 1 house].
+// In each square the ways stand first. What a way is (towns.rs: dressing): bits 0-1 its surface (0 earth, 1 gravel, 2 cobbles, 3 setts and
+// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street
 fn built_at(k: u32) -> vec4<u32> { return textureLoad(lw_m, vec2<i32>(i32(k & 511u), i32((k >> 9u) & 511u)), 3 + i32(k >> 18u), 0); }
 fn built(xz: vec2<f32>) -> vec3<f32> {
     var o = vec3<f32>(1.0e3, 1.0e3, 0.0);
@@ -719,22 +725,166 @@ fn built(xz: vec2<f32>) -> vec3<f32> {
     let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
     let four = built_at(first + (k >> 2u));
     let l = four[k & 3u];
+    var fray = 1.0;
     for (var i = 0u; i < (l & 255u); i++) {
         let t = built_at((l >> 8u) + i);
         let a = unpack2x16snorm(t.x) * 1024.0;
         let b = unpack2x16snorm(t.y);
         if (t.w == 0u) {
+            if ((t.z & (16u << 16u)) != 0u) { continue; }       // a patch of straw or coal is no way
             let d = b * 1024.0 - a;
-            let w = f32(t.z) * (1.0 / 256.0);
+            let w = f32(t.z & 0xffffu) * (1.0 / 256.0);
             let e = length(q - a - d * clamp(dot(q - a, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - w;
-            if (e < o.x) { o.x = e; o.z = select(0.0, 1.0, w > 2.0); }
-        } else {
+            if (e < o.x) {
+                o.x = e;
+                o.z = select(0.0, 1.0, w > 2.0);
+                fray = select(1.0, 0.15, ((t.z >> 16u) & 3u) >= 2u);       // stone ends where it was laid
+            }
+        } else if (t.w == 1u) {
             let m = q - a;
             let e = abs(vec2<f32>(dot(m, b), dot(m, vec2<f32>(-b.y, b.x)))) - vec2<f32>(f32(t.z & 0xffffu), f32(t.z >> 16u)) * (1.0 / 256.0);
             o.y = min(o.y, length(max(e, vec2<f32>(0.0))) + min(max(e.x, e.y), 0.0));
         }
     }
-    if (o.x < 6.0) { o.x += (vnoise(xz * 0.55) - 0.5) * 0.7 + (vnoise(xz * 2.3 + 40.0) - 0.5) * 0.3; }
+    if (o.x < 6.0) { o.x += ((vnoise(xz * 0.55) - 0.5) * 0.7 + (vnoise(xz * 2.3 + 40.0) - 0.5) * 0.3) * fray; }
+    return o;
+}
+// How the ground is worn by those who live by it, from the YARD patches (towns.rs: dressing) and the verges of the streets among them:
+// x = how much of the grass is gone, y = how tall what is left stands (1 as in the open), z = how dry it looks (less than 0: greener, watered)
+fn yard_ground(xz: vec2<f32>) -> vec3<f32> {
+    var o = vec3<f32>(0.0, 1.0, 0.0);
+    let c = floor(xz * (1.0 / 512.0));
+    let first = textureLoad(lw_m, vec2<i32>(c) & vec2<i32>(511), 2, 0).z;
+    if (first == 0u) { return o; }
+    let q = xz - c * 512.0;
+    let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
+    let four = built_at(first + (k >> 2u));
+    let l = four[k & 3u];
+    var inside = 0.0;          // in somebody's yard
+    var town = 0.0;            // within a few steps of one
+    var level = 0.0;
+    var door = 1.0e3;
+    var way = 1.0e3;
+    for (var i = 0u; i < (l & 255u); i++) {
+        let t = built_at((l >> 8u) + i);
+        if (t.w != 0u) { break; }
+        let a = unpack2x16snorm(t.x) * 1024.0;
+        let d = unpack2x16snorm(t.y) * 1024.0 - a;
+        let what = t.z >> 16u;
+        let half = f32(t.z & 0xffffu) * (1.0 / 256.0);
+        let m = q - a;
+        let e = length(m - d * clamp(dot(m, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - half;
+        if ((what & 32u) != 0u) {
+            let here = 1.0 - smoothstep(-1.2, 0.6, e);
+            if (here > inside) { inside = here; level = f32(what >> 8u) * (1.0 / 255.0); }
+            town = max(town, 1.0 - smoothstep(2.0, 6.0, e));
+            door = min(door, length(m));
+        } else if ((what & 16u) == 0u && half > 1.5) {
+            way = min(way, e);
+        }
+    }
+    if (town <= 0.0) { return o; }
+    let day = g.year.x;
+    let summer = smoothstep(150.0, 210.0, day) * (1.0 - smoothstep(250.0, 290.0, day));
+    let mud = max(1.0 - smoothstep(60.0, 130.0, day), smoothstep(280.0, 330.0, day));
+    let n = 0.65 * vnoise(xz * 0.45 + 3.0) + 0.35 * vnoise(xz * 1.7 + 71.0);
+    let broad = vnoise(xz * 0.17 + 19.0);
+    if (inside > 0.0) {
+        if (level > 0.62) {
+            // the well off keep it mown and watered
+            o = vec3<f32>(0.0, mix(1.0, 0.3, inside), -0.6 * inside);
+        } else {
+            let least = 0.44 + 0.4 * level - 0.09 * mud;
+            o.x = smoothstep(least - 0.06, least + 0.18, n) * inside;
+            o.y = mix(1.0, 0.45 + 0.5 * level, inside);
+            o.z = ((0.62 - level) * 1.3 + summer * 0.6 * broad) * inside;
+        }
+        // before the door it is trodden bare
+        let far = 0.9 + 1.4 * (1.0 - level);
+        o.x = max(o.x, 1.0 - smoothstep(far * 0.3, far * 1.2, door + (n - 0.5) * 1.4));
+    }
+    // the edge of a street among houses: trodden and run over
+    let verge = (1.0 - smoothstep(0.5, 2.2, way + (broad - 0.5) * 1.6)) * step(-0.2, way) * town;
+    if (verge > 0.0) {
+        o.x = max(o.x, verge * smoothstep(0.34 - 0.08 * mud, 0.62, n) * 0.9);
+        o.y = min(o.y, mix(1.0, 0.45, verge));
+        o.z = max(o.z, verge * (0.4 + 0.4 * summer));
+    }
+    return o;
+}
+// The ways at a place, for drawing the ground itself (town_ground in ground.wgsl): the nearest street or road, and what lies over it
+struct Way {
+    e: f32,          // how far its edge is, less than 0 on it (1000: none near)
+    e2: f32,         // the same for the next one: both under 0 where two cross
+    lat: f32,        // how far to one side of its middle
+    along: f32,      // how far along it
+    half: f32,       // half its width
+    dir: vec2<f32>,  // which way it runs
+    what: u32,       // as above
+    trod: f32,       // how far the edge of the nearest worn way to a door is
+    coal: f32,       // 0..1
+    straw: f32,
+}
+fn way_at(xz: vec2<f32>) -> Way {
+    var o = Way(1.0e3, 1.0e3, 0.0, 0.0, 1.0, vec2<f32>(1.0, 0.0), 0u, 1.0e3, 0.0, 0.0);
+    let c = floor(xz * (1.0 / 512.0));
+    let first = textureLoad(lw_m, vec2<i32>(c) & vec2<i32>(511), 2, 0).z;
+    if (first == 0u) { return o; }
+    let q = xz - c * 512.0;
+    let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
+    let four = built_at(first + (k >> 2u));
+    let l = four[k & 3u];
+    for (var i = 0u; i < (l & 255u); i++) {
+        let t = built_at((l >> 8u) + i);
+        if (t.w != 0u) { break; }
+        let a = unpack2x16snorm(t.x) * 1024.0;
+        let d = unpack2x16snorm(t.y) * 1024.0 - a;
+        let what = t.z >> 16u;
+        let half = f32(t.z & 0xffffu) * (1.0 / 256.0);
+        let m = q - a;
+        let e = length(m - d * clamp(dot(m, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - half;
+        if ((what & 4u) != 0u) { o.coal = max(o.coal, 1.0 - smoothstep(-1.5, 3.0, e)); }
+        if ((what & 8u) != 0u) { o.straw = max(o.straw, 1.0 - smoothstep(-1.2, 0.8, e)); }
+        if ((what & 16u) != 0u) { continue; }
+        if (half < 1.0) { o.trod = min(o.trod, e); continue; }
+        if (e < o.e) {
+            o.e2 = o.e;
+            o.e = e;
+            // (one direction for both halves of a street, however its pieces run)
+            var u = d / max(length(d), 1.0e-3);
+            if (u.x < 0.0 || (u.x == 0.0 && u.y < 0.0)) { u = -u; }
+            o.dir = u;
+            o.lat = dot(m, vec2<f32>(-u.y, u.x));
+            o.along = dot(xz - floor(xz * (1.0 / 1024.0)) * 1024.0, u);
+            o.half = half;
+            o.what = what;
+        } else {
+            o.e2 = min(o.e2, e);
+        }
+    }
+    return o;
+}
+// the field here (country.rs): how far from its edge (less than 0 inside), what grows and what goes round it (crop + 8 * edge),
+// and the place along and across it. 1000 where there is none
+fn field_at(xz: vec2<f32>) -> vec4<f32> {
+    var o = vec4<f32>(1.0e3, 0.0, 0.0, 0.0);
+    let c = floor(xz * (1.0 / 512.0));
+    let first = textureLoad(lw_m, vec2<i32>(c) & vec2<i32>(511), 2, 0).z;
+    if (first == 0u) { return o; }
+    let q = xz - c * 512.0;
+    let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
+    let four = built_at(first + (k >> 2u));
+    let l = four[k & 3u];
+    for (var i = 0u; i < (l & 255u); i++) {
+        let t = built_at((l >> 8u) + i);
+        if (t.w < 2u) { continue; }
+        let m = q - unpack2x16snorm(t.x) * 1024.0;
+        let b = unpack2x16snorm(t.y);
+        let at = vec2<f32>(dot(m, b), dot(m, vec2<f32>(-b.y, b.x)));
+        let e = abs(at) - vec2<f32>(f32(t.z & 0xffffu), f32(t.z >> 16u)) * (1.0 / 256.0);
+        let far = length(max(e, vec2<f32>(0.0))) + min(max(e.x, e.y), 0.0);
+        if (far < o.x) { o = vec4<f32>(far, f32(t.w - 2u), at); }
+    }
     return o;
 }
 struct TreeC { ok: bool, y: f32, w: u32 }
@@ -764,7 +914,11 @@ fn cell_tree(tp: vec2<f32>, key: u32) -> TreeC {
     let st = stand(tp, vec2<f32>(f32((h2 >> 7u) & 255u), f32((h2 >> 15u) & 255u)) / 255.0);
     let pa = st.x;
     let crowd = mix(mix(0.10, 1.0, smoothstep(0.07, 0.16, pa)), 0.50, smoothstep(0.35, 0.75, pa));
-    let dens = max(wood * mix(0.45, 1.0, rim) * (1.0 - 0.55 * high) * mix(1.0, crowd, interior * pv(P_STANDS)), lone);
+    var dens = max(wood * mix(0.45, 1.0, rim) * (1.0 - 0.55 * high) * mix(1.0, crowd, interior * pv(P_STANDS)), lone);
+    // no wood on a field; along a hedge or a wall a tree stands here and there
+    let fd = field_at(tp);
+    if (fd.x < 0.8) { return o; }
+    if (fd.x < 4.0) { dens = select(0.05, 0.22, (u32(fd.y) >> 3u) == 1u); }
     if (f32(h1 & 0xffffu) / 65535.0 > dens) { return o; }
     // not on a street nor in a house; around houses fewer are left standing
     let bu = built(tp);
@@ -854,7 +1008,8 @@ fn air_scatter(y0: f32, d: vec3<f32>, tmax: f32, n: i32) -> Atmo {
     let tr_r = g.atmo2.xyz;
     let air = g.atmo2.w;
     let haze = pv(P_HAZE);
-    let fog = pv(P_FOG);
+    // morning haze: a low mist that stands over the ground while the sun is in the east, and is gone before noon
+    let fog = pv(P_FOG) + 2.5 * min(pv(P_HOUR_COLOUR), 1.0) * smoothstep(0.1, 0.6, g.sun.x) * smoothstep(-0.02, 0.10, g.sun.y) * (1.0 - smoothstep(0.40, 0.62, g.sun.y));
     let inv_hr = 1.0 / H_R;
     let inv_n = 1.0 / f32(n);
     var t0 = 0.0;
@@ -943,9 +1098,8 @@ struct CloudP {
 }
 fn cloud_params(cov: f32) -> CloudP {
     let inv_sc = 1.0 / max(pv(P_CLOUD_SCALE), 0.25);
-    let spd = pv(P_CLOUD_SPEED) * max(pv(P_WIND), 0.15);
-    let drift = vec2<f32>(0.82, 0.57) * (g.cam_pos.w * spd * 14.0);
-    let d_drift = vec3<f32>(drift.x * 0.00024, g.cam_pos.w * spd * 0.004, drift.y * 0.00024);
+    let drift = vec2<f32>(0.82, 0.57) * (g.clouds.x * 14.0);
+    let d_drift = vec3<f32>(drift.x * 0.00024, g.clouds.x * 0.004, drift.y * 0.00024);
     let vol = pv(P_CLOUD_VOL);
     let k = vol * 1.45;
     return CloudP(cov, vol, inv_sc, drift, d_drift, k);
@@ -1036,8 +1190,7 @@ fn cloud_shadow_far(wp: vec3<f32>) -> f32 {
     let t = max((CLOUD_BASE + CLOUD_H * 0.35 - wp.y) / max(s.y, 0.09), 0.0);
     let p = wp + s * t;
     let inv_sc = 1.0 / max(pv(P_CLOUD_SCALE), 0.25);
-    let spd = pv(P_CLOUD_SPEED) * max(pv(P_WIND), 0.15);
-    let drift = vec2<f32>(0.82, 0.57) * (g.cam_pos.w * spd * 14.0);
+    let drift = vec2<f32>(0.82, 0.57) * (g.clouds.x * 14.0);
     let qxz = (p.xz + drift) * inv_sc;
     let macro_n = vnoise(qxz * 0.000055 + vec2<f32>(4.7, 9.3)) * 0.65 + vnoise(qxz * 0.00014 + vec2<f32>(19.2, 2.1)) * 0.35;
     let weather = clamp(cov * 1.18 + (macro_n - 0.5) * 0.85, 0.0, 1.0);

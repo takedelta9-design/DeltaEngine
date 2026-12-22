@@ -983,6 +983,231 @@ fn rt_refl_fetch(px: vec2<f32>) -> vec4<f32> {
     if (v.a <= 0.1) { return vec4<f32>(0.0); }
     return vec4<f32>(v.rgb * (1.0 / v.a), v.a);
 }
+// ---------------------------------------------------------------- streets and ground in towns
+// Drawn over the materials of the land wherever people walk (way_at in common.wgsl): earth with ruts, gravel, cobbles, setts with kerbs and
+// flags, a crown and ditches, tufts and stones at the edges, puddles, worn ways to the doors, straw before barns, coal dust by the mines.
+struct Town {
+    k: f32,                // how much of the ground this replaces
+    alb: vec3<f32>,
+    nxy: vec2<f32>,        // the lean of its surface
+    rough: f32,
+    water: f32,            // a puddle
+}
+const TOWN_FAR: f32 = 320.0;
+// how much of a pattern of this size a pixel can still show
+fn town_fine(size: f32, fp: f32) -> f32 { return 1.0 - smoothstep(size * 0.3, size * 0.9, fp); }
+fn town_dice(c: vec2<i32>, seed: u32) -> vec4<f32> {
+    let h = hash_u(bitcast<u32>(c.x) * 73856093u ^ bitcast<u32>(c.y) * 19349663u ^ seed);
+    return vec4<f32>(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u), f32(h >> 24u)) * (1.0 / 255.0);
+}
+// Stones laid in rows: p in metres (x along a row, y across the rows). -> x: stone (1) or the gap between (0), yz: the lean of its top, w: its tone
+fn town_stones(p: vec2<f32>, size: vec2<f32>, round_: f32, fp: f32) -> vec4<f32> {
+    let row = floor(p.y / size.y);
+    let shift = town_dice(vec2<i32>(i32(row), 7), 11u).x;
+    let x = p.x / size.x + shift;
+    let col = floor(x);
+    let h = town_dice(vec2<i32>(i32(col), i32(row)), 29u);
+    let f = vec2<f32>(x - col, p.y / size.y - row) - 0.5;
+    // metres to the edge of the stone, its corners rounded
+    let half = size * (0.5 - vec2<f32>(0.05 + 0.04 * h.y, 0.05 + 0.04 * h.z));
+    let r = round_ * min(half.x, half.y);
+    let q = abs(f * size) - half + r;
+    let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    let fine = town_fine(min(size.x, size.y), fp);
+    let on = mix(0.82, 1.0 - smoothstep(-fp - 0.004, fp + 0.004, d), fine);
+    // the top falls off towards the edge, and each stone sits a little askew
+    let fall = smoothstep(-0.55 * min(half.x, half.y), 0.0, d);
+    let lean = (sign(f) * fall * select(vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), q.x > q.y) * (0.35 + 0.5 * round_) + (h.yz - 0.5) * 0.22) * fine;
+    return vec4<f32>(on, lean, mix(1.0, 0.68 + 0.64 * h.x, fine));
+}
+// grain: the brightness of the scan that lies there, about its own mean
+fn town_ground(w: Way, xz: vec2<f32>, dist: f32, fp: f32, grain: f32) -> Town {
+    var o = Town(0.0, vec3<f32>(0.0), vec2<f32>(0.0), 0.9, 0.0);
+    let cls = w.what & 3u;
+    let stone = cls >= 2u;
+    let turned = vec2<f32>(xz.x * 0.8 - xz.y * 0.6, xz.x * 0.6 + xz.y * 0.8);      // the noise's squares must not lie along the streets
+    let n1 = vnoise(turned * 0.63) * 0.65 + vnoise(xz * 1.45 + vec2<f32>(3.0, 61.0)) * 0.35;
+    let n2 = vnoise(xz * 3.9 + vec2<f32>(17.0, 5.0));
+    let far = 1.0 - smoothstep(TOWN_FAR * 0.55, TOWN_FAR, dist);
+    let across = vec2<f32>(-w.dir.y, w.dir.x);
+    let side = select(-1.0, 1.0, w.lat >= 0.0);
+    let u = abs(w.lat);
+    let e = w.e + ((n2 - 0.5) * 0.20 + (n1 - 0.5) * 0.45) * select(1.0, 0.08, stone);
+    let cross_ = 1.0 - smoothstep(-0.6, 0.4, w.e2);       // two ways meet: trodden all over, no ruts, no kerb
+    let grit = 0.55 + 0.45 * grain;
+    var k = select(1.0 - smoothstep(-0.20, 0.20, e), 1.0 - smoothstep(-0.02 - fp, 0.02 + fp, e), stone);
+    var alb = vec3<f32>(0.0);
+    var nxy = vec2<f32>(0.0);
+    var rough = 0.92;
+    var water = 0.0;
+    var slope = 0.0;        // how the surface falls towards the edge (the crown, the ruts, the ditch), as d height / d u
+    if (w.e < 1.2) {
+        // the crown: water runs off to both sides
+        slope = -0.11 * min(u / w.half, 1.0) * (1.0 - cross_);
+        if (!stone) {
+            let dry = smoothstep(0.30, 0.75, n1);
+            alb = select(mix(vec3<f32>(0.105, 0.068, 0.040), vec3<f32>(0.215, 0.150, 0.088), dry), mix(vec3<f32>(0.160, 0.135, 0.100), vec3<f32>(0.255, 0.220, 0.165), dry), cls == 1u) * grit;
+            // ---- two ruts of the carts, wandering
+            let wander = (vnoise(vec2<f32>(w.along * 0.17, 3.0)) - 0.5) * 0.45 + (vnoise(vec2<f32>(w.along * 0.9, side * 5.0)) - 0.5) * 0.16;
+            let ru = abs(w.lat + wander) - min(0.75, w.half * 0.55);
+            let broad = mix(16.0, 60.0, vnoise(vec2<f32>(w.along * 0.55, side * 13.0 + 8.0)));       // here narrow and sharp, there churned wide
+            let rut = exp2(-ru * ru * broad) * (1.0 - cross_) * mix(0.55, 1.0, n2);
+            slope += rut * ru * select(4.5, 2.4, cls == 1u);
+            alb *= 1.0 - rut * select(0.40, 0.24, cls == 1u);
+            rough -= rut * 0.25;
+            // between and beside the ruts: the hooves' strip, and on a quiet earth road grass in the middle
+            let mid = 1.0 - smoothstep(0.18, 0.42, abs(w.lat + wander));
+            if (cls == 0u && w.half < 2.0) {
+                let green = mid * smoothstep(0.42, 0.62, vnoise(xz * 1.7)) * (1.0 - cross_);
+                alb = mix(alb, vec3<f32>(0.060, 0.090, 0.022) * (0.6 + 0.8 * vnoise(xz * 23.0)), green * 0.85);
+            } else {
+                let hoof = town_dice(vec2<i32>(floor(vec2<f32>(w.along, w.lat) / 0.34)), 5u);
+                let at = (fract(vec2<f32>(w.along, w.lat) / 0.34) - 0.3 - 0.4 * hoof.xy) * 0.34;
+                let dent = (1.0 - smoothstep(0.045, 0.075, length(at * vec2<f32>(0.8, 1.0)))) * step(0.45, hoof.z) * (1.0 - smoothstep(0.4, 0.9, abs(w.lat))) * town_fine(0.12, fp);
+                alb *= 1.0 - 0.33 * dent;
+                nxy += at * dent * 7.0;
+            }
+            // pebbles: many in gravel, a few in earth
+            let cell = xz / select(0.11, 0.075, cls == 1u);
+            let h = town_dice(vec2<i32>(floor(cell)), 41u);
+            let at = fract(cell) - 0.25 - 0.5 * h.xy;
+            let fine = town_fine(0.08, fp);
+            let big = 0.08 + 0.20 * h.x * h.x;
+            let pebble = (1.0 - smoothstep(big, big + 0.09, length(at))) * step(select(0.84, 0.45, cls == 1u), h.z) * fine;
+            alb = mix(alb, (vec3<f32>(0.10, 0.095, 0.085) + vec3<f32>(0.21, 0.19, 0.155) * h.w) * (0.6 + 0.4 * grit), pebble * 0.85);
+            nxy += at * pebble * 2.6;
+            // ---- puddles stand where the way is low, most of all in the ruts
+            let low = vnoise(turned * 0.55 + vec2<f32>(40.0, 9.0)) * 0.6 + vnoise(turned.yx * 1.6) * 0.25 + vnoise(xz * 5.0) * 0.06 + 0.24 * exp2(-ru * ru * 9.0) * (1.0 - cross_);
+            let full = select(0.80, 0.87, cls == 1u);
+            water = smoothstep(full, full + 0.035, low) * k;
+        } else {
+            let footway = select(0.0, step(w.half - 0.85, u), cls == 3u) * (1.0 - cross_);
+            let kerb_at = w.half - select(0.14, 0.92, cls == 3u);
+            let kerb = step(kerb_at, u) * step(u, kerb_at + 0.17) * (1.0 - cross_);
+            var s: vec4<f32>;
+            if (kerb > 0.0) {
+                s = town_stones(vec2<f32>(w.along, u - kerb_at), vec2<f32>(0.95, 0.17), 0.25, fp);
+                alb = vec3<f32>(0.270, 0.255, 0.230) * s.w;
+                rough = 0.75;
+            } else if (footway > 0.0) {
+                s = town_stones(vec2<f32>(w.along, u - kerb_at - 0.17), vec2<f32>(0.70, 0.50), 0.12, fp);
+                s = vec4<f32>(s.x, s.yz * 0.35, s.w);
+                alb = vec3<f32>(0.205, 0.183, 0.155) * mix(1.0, s.w, 0.75) * (0.85 + 0.3 * n2);
+                rough = 0.82;
+            } else if (cls == 3u) {
+                // rows of squared setts across the carriageway
+                s = town_stones(vec2<f32>(w.lat, w.along), vec2<f32>(0.21, 0.135), 0.35, fp);
+                alb = mix(vec3<f32>(0.135, 0.135, 0.140), vec3<f32>(0.215, 0.190, 0.165), smoothstep(0.3, 0.7, n1)) * s.w;
+                rough = 0.68;
+            } else {
+                // round cobbles from the river
+                s = town_stones(vec2<f32>(w.lat, w.along) + (vec2<f32>(n2, vnoise(xz * 3.1)) - 0.5) * 0.07, vec2<f32>(0.175, 0.155), 1.0, fp);
+                alb = mix(vec3<f32>(0.160, 0.155, 0.145), vec3<f32>(0.290, 0.245, 0.185), smoothstep(0.3, 0.7, vnoise(xz * 2.2))) * s.w;
+                rough = 0.72;
+            }
+            // feet and wheels polish the tops and leave them lighter; earth fills the gaps
+            let worn = exp2(-(u - 0.75) * (u - 0.75) * 9.0) * (1.0 - footway);
+            alb *= 1.0 + 0.20 * worn;
+            rough -= 0.12 * worn;
+            let gap = mix(vec3<f32>(0.055, 0.043, 0.028), vec3<f32>(0.050, 0.066, 0.022), smoothstep(0.62, 0.8, n1) * step(1.0, u) * (1.0 - worn)) * grit;
+            alb = mix(gap, alb, s.x);
+            nxy += (w.dir * select(s.y, s.z, footway + kerb < 0.5) + across * side * select(s.z, s.y, footway + kerb < 0.5)) * s.x;
+            // the gutter beside the kerb: darker, with what the rain brought
+            let in_gutter = u - kerb_at + 0.13;
+            let gutter = exp2(-in_gutter * in_gutter * 90.0) * (1.0 - cross_);
+            alb *= 1.0 - 0.45 * gutter;
+            slope += gutter * (u - kerb_at + 0.13) * 5.0;
+            // the kerb stands proud: a shadow at its foot
+            alb *= 1.0 - 0.35 * step(kerb_at - 0.035, u) * step(u, kerb_at) * (1.0 - cross_);
+            let low = vnoise(vec2<f32>(w.along * 0.31 + 90.0, side * 9.0));
+            water = smoothstep(0.70, 0.76, low) * smoothstep(0.35, 0.7, gutter) * (1.0 - s.x * 0.4) * k;
+        }
+        nxy -= across * side * slope;
+        rough = mix(rough, 0.06, water);
+        alb = mix(alb, alb * 0.5, water);
+        nxy *= 1.0 - water;
+        // ---- the ditch beside an unpaved way
+        if (!stone && e > -0.05 && e < 0.7) {
+            let t = (e - 0.33) / 0.33;
+            let dk = (1.0 - smoothstep(0.55, 1.0, abs(t))) * (1.0 - cross_);
+            let dalb = mix(vec3<f32>(0.060, 0.042, 0.025), vec3<f32>(0.050, 0.068, 0.018), smoothstep(0.45, 0.7, vnoise(xz * 1.9))) * grit;
+            alb = mix(alb, dalb, dk * (1.0 - k));
+            alb *= 1.0 - 0.3 * dk * k;
+            nxy -= across * side * (clamp(t, -1.0, 1.0) * 0.45 * dk);
+            k = max(k, dk * 0.92);
+        }
+    }
+    // ---- worn ways to the doors
+    let trod = (1.0 - smoothstep(-0.25, 0.30, w.trod + (n2 - 0.5) * 0.45)) * (1.0 - k);
+    if (trod > 0.0) {
+        var t = mix(vec3<f32>(0.200, 0.140, 0.082), vec3<f32>(0.300, 0.225, 0.135), n1) * grit;
+        if (stone) {
+            let s = town_stones(xz, vec2<f32>(0.46, 0.38), 0.5, fp);
+            t = mix(t, vec3<f32>(0.265, 0.245, 0.210) * s.w, s.x * step(0.35, n2 + 0.3 * n1));
+        }
+        alb = mix(alb, t, trod / max(k + trod, 1.0e-4));
+        k += trod * 0.95;
+    }
+    // ---- tufts and stones where the way ends and the grass begins
+    if (w.e > -0.55 && w.e < 0.75 && town_fine(0.16, fp) > 0.0) {
+        let cell = xz / 0.23;
+        let h = town_dice(vec2<i32>(floor(cell)), 77u);
+        let at = fract(cell) - 0.35 - 0.3 * h.xy;
+        let fine = town_fine(0.16, fp);
+        let edge = 1.0 - smoothstep(0.05, select(0.50, 0.14, stone), abs(e - select(0.08, 0.03, stone)));
+        if (h.z < edge * select(0.75, 0.35, stone)) {
+            // a tuft: ragged blades from one root
+            let r = length(at) * (1.0 + 0.55 * sin(atan2(at.y, at.x) * (5.0 + floor(h.w * 4.0)) + h.x * 6.0));
+            let tuft = (1.0 - smoothstep(0.24, 0.36, r)) * fine * step(w.trod, 0.1 + w.trod * step(0.25, w.trod));
+            let green = mix(vec3<f32>(0.045, 0.080, 0.016), vec3<f32>(0.150, 0.150, 0.045), h.w * h.w) * (0.75 + 1.3 * length(at));
+            alb = mix(alb, green, tuft / max(k + tuft * (1.0 - k), 1.0e-4));
+            nxy = mix(nxy, at * 2.4, tuft);
+            k += tuft * (1.0 - k);
+            water *= 1.0 - tuft;
+        } else if (h.w < edge * 0.30) {
+            let s = (1.0 - smoothstep(0.20, 0.30, length(at * vec2<f32>(1.0, 1.4)))) * fine;
+            alb = mix(alb, (vec3<f32>(0.20, 0.18, 0.15) + 0.16 * h.x) * grit, s / max(k + s * (1.0 - k), 1.0e-4));
+            nxy = mix(nxy, at * 2.8, s);
+            k += s * (1.0 - k);
+        }
+    }
+    // ---- coal dust lies over everything by a mine
+    if (w.coal > 0.0) {
+        let dust = w.coal * smoothstep(0.15, 0.75, n1 * 0.6 + n2 * 0.4 + 0.25 * w.coal);
+        let lump = step(0.88, vnoise(xz * 17.0)) * town_fine(0.07, fp);
+        let black = vec3<f32>(0.016, 0.015, 0.015) * (0.7 + 0.6 * grain) + 0.02 * lump;
+        alb = mix(alb, black, clamp(dust / max(k + dust * (1.0 - k), 1.0e-4), 0.0, 0.88));
+        rough = mix(rough, 0.55, dust * lump);
+        k += dust * (1.0 - k) * 0.9;
+    }
+    // ---- straw before the barn
+    if (w.straw > 0.0) {
+        var straw = 0.0;
+        var tone = 0.0;
+        for (var i = 0; i < 3; i++) {
+            let cell = xz / 0.19 + f32(i) * vec2<f32>(0.37, 0.61);
+            let h = town_dice(vec2<i32>(floor(cell)), 91u + u32(i));
+            let at = fract(cell) - 0.5;
+            let a = h.x * 3.14159;
+            let v = vec2<f32>(dot(at, vec2<f32>(cos(a), sin(a))), dot(at, vec2<f32>(-sin(a), cos(a))));
+            let s = (1.0 - smoothstep(0.05, 0.11, abs(v.y))) * (1.0 - smoothstep(0.36, 0.48, abs(v.x))) * step(h.y, w.straw * 1.2);
+            if (s > straw) { straw = s; tone = h.z; }
+        }
+        straw = mix(w.straw * 0.6, straw, town_fine(0.06, fp));
+        // trodden into the mud, a mat of it
+        alb = mix(alb, vec3<f32>(0.23, 0.165, 0.060) * grit, smoothstep(0.25, 0.9, w.straw) * 0.6 / max(k + w.straw * (1.0 - k), 1.0e-4) * w.straw);
+        k += smoothstep(0.25, 0.9, w.straw) * 0.6 * (1.0 - k);
+        alb = mix(alb, mix(vec3<f32>(0.36, 0.25, 0.075), vec3<f32>(0.66, 0.53, 0.22), tone), straw / max(k + straw * (1.0 - k), 1.0e-4));
+        k += straw * (1.0 - k);
+    }
+    o.k = clamp(k, 0.0, 1.0) * far;
+    o.alb = alb;
+    o.nxy = nxy;
+    o.rough = rough;
+    o.water = water * far;
+    return o;
+}
+
 // lp: the place, counted from g.org. wp is the same place in the world, to look things up that are not finer than some centimetres
 fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec3<f32> {
     let wp = abs_l(lp);
@@ -1365,6 +1590,9 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
         return vec3<f32>(0.0);
     }
 //>
+    // what people walk on lies over all this, and is flat: no relief is looked for under it
+    var way = Way(1.0e3, 1.0e3, 0.0, 0.0, 1.0, vec2<f32>(1.0, 0.0), 0u, 1.0e3, 0.0, 0.0);
+    if (dist < TOWN_FAR && above_w > 0.25) { way = way_at(wp.xz); }
     // the grass material is re-coloured: lush where it is wet, straw where it is dry or high
     let ax0 = d.xz / max(length(d.xz), 1.0e-4);
     // where the relief stands up, what one sees of it are the sides that face the eye, however flat the ray comes in over the land
@@ -1374,7 +1602,8 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
     let gy = vec2<f32>(-ax0.y, ax0.x) * max(fpx, length(gx) * 0.125);
     var gxz = lp.xz;
     var bump_sun = 1.0;
-    let amp = spom_amp * smoothstep(0.0, 0.5, above_w) * (1.0 - smoothstep(0.35, 0.5, rk));      // steep rock has its own (rock_march)
+    let paved = min(smoothstep(-0.3, 0.5, way.e), min(smoothstep(-0.2, 0.3, way.trod), 1.0 - max(way.coal, way.straw)));
+    let amp = spom_amp * smoothstep(0.0, 0.5, above_w) * (1.0 - smoothstep(0.35, 0.5, rk)) * paved;      // steep rock has its own (rock_march)
     var bump_ao = 1.0;
     var root = 0.0;
     // the mesh is a lid: without any relief the ray still has to go on to the terrain under it
@@ -1624,7 +1853,19 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
     // rain: all of it darkens, water stands only in the flat hollows
     let pool = smoothstep(0.50, 0.66, vl(gxz + vec2<f32>(31.0, 7.0), 0.42, fpx) * 0.7 + vl(gxz, 1.9, fpx) * 0.3) * (1.0 - smoothstep(0.04, 0.16, slope));
     let rained = pv(P_WETNESS) * mix(0.55, 1.0, pool);
-    wet = max(wet, rained);
+    // ---- streets and yards
+    var puddle = 0.0;
+    if (way.e < 1.2 || way.trod < 0.8 || way.coal > 0.0 || way.straw > 0.0) {
+        let grain = clamp(luma(base) / max(luma(mat_mean(id.x)), 0.02), 0.5, 1.6);
+        let town = town_ground(way, spom_hit.xz + g.org.xy, dist, max(fpx, length(gx) * 0.25), grain);
+        base = mix(base, town.alb, town.k);
+        nxy = mix(nxy, town.nxy, town.k);
+        rough = mix(rough, town.rough, town.k);
+        ao = mix(ao, 1.0, town.k);
+        haze = Haze(haze.col * (1.0 - town.k), mix(haze.t, 1.0, town.k), mix(haze.sun, 1.0, town.k), mix(haze.sky, 1.0, town.k));
+        puddle = town.water;
+    }
+    wet = max(wet, max(rained, puddle));
     base *= mix(1.0, 0.55, wet);
     rough = mix(rough, 0.22, wet * 0.85);
 //<all
@@ -1720,7 +1961,7 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
             let rd = reflect(d, n);
             if (dist >= 260.0 || frag_px.x < 0.0) { wref = sky_air(rd, 2); } else { wref = sky_reflect(rd); }
         }
-        col = mix(col, wref, min(wetk, 0.65));
+        col = mix(col, wref, min(wetk, mix(0.65, mix(0.10, 0.40, smoothstep(-0.1, 0.25, sun.y)), puddle)));      // a puddle is shallow and muddy, and dull at night
     }
     col += spec_sun;
     col = col * haze.t + haze.col;

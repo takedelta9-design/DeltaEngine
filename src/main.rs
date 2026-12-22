@@ -1,5 +1,12 @@
 // Real-time octahedral-impostor forest: millions of trees, GPU generated, GPU culled, one indirect draw.
 // Headless: renders to a texture, benchmarks frame times and records a fly-through video.
+#[cfg(test)]
+#[macro_use] // (before the others: they use its needs!)
+mod needs;
+mod build;
+mod country;
+mod landmarks;
+mod walls;
 mod above;
 mod creator;
 mod daylight;
@@ -9,6 +16,7 @@ mod folk;
 mod paths;
 mod human;
 mod inside;
+mod lamps;
 mod params;
 mod things;
 mod pipes;
@@ -43,9 +51,11 @@ mod sound;
 mod clock;
 mod taa;
 mod trail;
+mod motes;
 mod tex;
 mod tour;
 mod towns;
+mod yards;
 mod gamepad;
 mod ui;
 mod ui_bag;
@@ -69,6 +79,7 @@ mod wild;
 mod grove;
 mod landfilm;
 mod landmap;
+mod look;
 mod world;
 use crate::pipes::Keeps;
 use glam::{Mat4, Vec3, Vec4};
@@ -140,8 +151,15 @@ struct Globals {
     org: [f32; 4],            // where fine things count from, and cam_pos from there
     cam_lo: [f32; 4],         // the rest of the camera's place that cam_pos cannot hold
     cut: [[f32; 4]; 2],       // what is opened round the player in the view from above
+    clouds: [f32; 4],         // x = how far the clouds have gone (cloud_step)
 }
 const WIN_OFF: u64 = 976;
+// The clouds go on from where they are at the speed of this moment: the time times the speed would move the whole sky at once when a
+// slider is moved. was: how far they have gone, and the time then
+fn cloud_step(was: (f64, f32), time: f32, p: &Params) -> (f64, f32) {
+    let speed = p.get("cloud_speed") * p.get("wind").max(0.15);
+    (was.0 + (time - was.1) as f64 * speed as f64, time)
+}
 // the day of the year the world starts on (DAY=): a June morning
 fn start_day() -> f32 {
     std::env::var("DAY").ok().and_then(|d| d.parse().ok()).unwrap_or(165.0)
@@ -180,7 +198,9 @@ fn init_gpu() -> Gpu {
     let al = adapter.limits();
     let mut limits = wgpu::Limits::default();
     // PHOTON WEAVE Vulkan RT (rays.rs / rt_gi.rs / rt_refl.rs): on by default on RT-capable Vulkan GPUs; RAYS=0 falls back cleanly
-    let rt = adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) && std::env::var("RAYS").map(|s| s != "0").unwrap_or(true);
+    let can = adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+    rays::CAN.store(can, std::sync::atomic::Ordering::Relaxed);
+    let rt = can && std::env::var("RAYS").map(|s| s != "0").unwrap_or(true);
     rays::ON.store(rt, std::sync::atomic::Ordering::Relaxed);
     if rt {
         limits = limits.using_minimum_supported_acceleration_structure_values();
@@ -208,9 +228,23 @@ fn init_gpu() -> Gpu {
     }
     let (device, queue) = fsr::open(&adapter, &desc).unwrap_or_else(|| pollster::block_on(adapter.request_device(&desc)).expect("device"));
     pipes::open(&adapter, &device);
+    // the driver was reset, updated or gave up: wgpu says so here and nowhere else (Destroyed is our own doing)
+    device.set_device_lost_callback(|reason, why| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            let _ = CARD_LOST.set(why);
+        }
+    });
+    // The frame it happens in still runs to its end, and what it asks of a card that is gone is an error: that must not end the program
+    // before the game is written down (card_lost). Any other error is fatal, as it is by default
+    device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| {
+        if CARD_LOST.get().is_none() {
+            panic!("wgpu error: {e}");
+        }
+    }));
     Gpu { instance, adapter, device, queue, name }
 }
-const MAX_T: usize = 64; // trees of one question
+static CARD_LOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+const MAX_T: usize = 640; // trees of one question: more than the 25 x 25 cells it can reach, or those on one side are left out
 // something the card was asked for: it is there a few frames later, and nobody waits for it
 pub struct Asked {
     buf: wgpu::Buffer,
@@ -321,6 +355,8 @@ struct Renderer {
     fov_y: f32,
     n_inst: std::cell::Cell<u32>,
     win: std::cell::Cell<[f32; 2]>,
+    inst: wgpu::Buffer,         // the forest's trees, one slot to a cell
+    sown: std::cell::Cell<u32>, // which list of planted trees is in them
     pipe_gen: wgpu::ComputePipeline,
     bg_gen: wgpu::BindGroup,
     pipe_cgen: wgpu::ComputePipeline,
@@ -383,9 +419,13 @@ struct Renderer {
     near: near::Near,
     birds: std::cell::RefCell<Option<birds::Birds>>,
     homes: Option<towns::Homes>,
+    country: Option<country::Country>,
+    yards: Option<yards::Yards>,
     rooms: Option<rooms::Rooms>,
+    lamps: lamps::Lamps,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
+    motes: motes::Motes,
     prof: prof::Prof,
     lakes: std::cell::RefCell<Option<((i32, i32, [f32; params::WORLD_KEY_LEN]), ([f32; 4], [[f32; 4]; 21]))>>,
     pipe_land_cs: wgpu::ComputePipeline,
@@ -474,6 +514,7 @@ struct Renderer {
     inst_buf: wgpu::Buffer,
     touch: std::cell::Cell<[[f32; 4]; 8]>,          // counted from world::org
     cut: std::cell::Cell<[[f32; 4]; 2]>,            // see above.rs
+    cloud_way: std::cell::Cell<(f64, f32)>,         // how far the clouds have gone, and the time that was
     focus: std::cell::Cell<Option<glam::DVec2>>,    // where the player is, from the middle of the world: round them houses have rooms
     lo: std::cell::Cell<Vec3>,                      // see frame_with_npcs
     gorg: std::cell::Cell<glam::DVec2>,             // where the shaders count fine things from (g.org)
@@ -611,6 +652,7 @@ impl Renderer {
             org: { let o = self.gorg.get(); [o.x as f32, o.y as f32, (here.x - o.x) as f32, (here.z - o.y) as f32] },
             cam_lo: self.lo.get().extend(0.0).to_array(),
             cut: self.cut.get(),
+            clouds: [self.cloud_way.get().0 as f32, 0.0, 0.0, 0.0],
             jit: [jit[0], jit[1], if self.taa.fsr_on() { 2.0 } else { self.taa.on as u32 as f32 }, fresh],
             rt: self.rays.built.get(),
             touch: {
@@ -666,6 +708,17 @@ impl Renderer {
         })
     }
 
+    // trees that were planted (grove.rs) go into their slots: when the list changes, and after the forest's own were made anew
+    fn sow(&self, anew: bool) {
+        let told = grove::told();
+        if anew || told != self.sown.get() {
+            self.sown.set(told);
+            for (slot, tree) in grove::slots(&self.vfx.0, GRID, CELL, self.win.get()) {
+                self.gpu.queue.write_buffer(&self.inst, slot as u64 * 16, bytemuck::cast_slice(&tree));
+            }
+        }
+    }
+
     // The generated window (instances, height map, canopy map, max pyramid) is a torus onto the infinite world that scrolls with the camera.
     // Every 72 m of travel the window centre steps and only the strip of cells/texels that entered is generated, so trees appear ahead of the
     // camera and vanish behind it a row at a time. A teleport (or the first frame) regenerates everything, in slices so no dispatch is long.
@@ -675,6 +728,7 @@ impl Renderer {
         let cur = self.win.get();
         let nc = [(cam.pos.x / 72.0).round() * 72.0, (cam.pos.z / 72.0).round() * 72.0];
         if !first && nc == cur {
+            self.sow(false);
             return false;
         }
         let t0 = Instant::now();
@@ -700,6 +754,7 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_gen, &[]);
             p.dispatch_workgroups(GRID / 16, GRID / 16, 1);
         });
+        self.sow(true);
         let slices: u32 = if jump { 16 } else { 1 };
         for sl in 0..slices {
             let (y0, y1) = (4096 * sl / slices, 4096 * (sl + 1) / slices);
@@ -802,6 +857,8 @@ impl Renderer {
         self.win.set([1.0e9; 2]);
         self.pgen.set(self.pgen.get() + 1.0);
         self.lgen.set(self.lgen.get() + 1.0);
+        // the ground's relief heaps soil and roots round the trunks as they were when it was baked
+        self.rgen.set(self.rgen.get() + 1.0);
     }
 
     pub fn set_params(&self, p: &Params) {
@@ -973,6 +1030,7 @@ impl Renderer {
             self.rays.stale();
             self.inf_org.set([f32::NAN; 14]);
         }
+        self.cloud_way.set(cloud_step(self.cloud_way.get(), time, &self.params.borrow()));
         // the camera as it is given counts from world::org. Everything that is drawn looks things up by places from the middle of the world,
         // and is placed by its way from the camera: cam is now the place as 32 bits can hold it, lo what that leaves out, seen the same place
         // counted as the simulation counts
@@ -994,12 +1052,17 @@ impl Renderer {
         let q = &self.gpu.queue;
         let d = &self.gpu.device;
         q.write_buffer(&self.g_buf, 0, bytemuck::bytes_of(&gl));
+        if let Some(c) = &self.country {
+            c.pick(q, cam.pos.as_dvec3());
+        }
         if let Some(h) = &self.homes {
             let vp = Mat4::from_cols_array_2d(&gl.vp_rel);
             h.pick(cam.pos.as_dvec3(), vp, 8000.0);
+            if let Some(y) = &self.yards { y.pick(cam.pos.as_dvec3(), vp, 2) }
             if let Some(r) = &self.rooms {
                 r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
             }
+            self.lamps.prepare(q, cam.pos);
         }
         self.update_inf(cam, scrolled);
         q.write_buffer(&self.args, 0, bytemuck::cast_slice(&[4u32, 0, 0, 0]));
@@ -1111,6 +1174,10 @@ impl Renderer {
                 if let Some(h) = &self.homes {
                     h.shade(&mut p, c);
                 }
+                if let Some(x) = &self.country {
+                    x.shade(&mut p, c);
+                }
+                if let Some(y) = &self.yards { y.shade(&mut p, c) }
             }
             self.prof.mark(&mut e, "shadow cascades");
             q.submit(Some(e.finish()));
@@ -1150,7 +1217,7 @@ impl Renderer {
             }
         };
         let sun_up = gl.sun[1] > -0.01;
-        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves) = {
+        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves, p_contact) = {
             let prm = self.params.borrow();
             (
                 cam_agl < 900.0 && prm.get("grass_density") > 0.001 && prm.get("grass_detail") > 0.0,
@@ -1169,6 +1236,7 @@ impl Renderer {
                 prm.get("bloom"),
                 prm.get("local_exposure"),
                 prm.get("waves"),
+                prm.get("contact_ao"),
             )
         };
         let grass_on = p_grass_on;
@@ -1366,10 +1434,19 @@ impl Renderer {
                 }
             }
         }
+        if let (Some((wide, mats)), Some(c)) = (near_res.filter(|_| sun_up), &self.country) {
+            c.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
+            if wide {
+                c.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+        }
         if let (Some((wide, mats)), Some(h)) = (near_res.filter(|_| sun_up), &self.homes) {
             h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             if wide {
                 h.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+            if let Some(y) = &self.yards {
+                y.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             }
             if let Some(r) = &self.rooms {
                 r.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
@@ -1501,7 +1578,10 @@ impl Renderer {
                 });
             }
             if let Some(h) = &self.homes {
-                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } });
+                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } if let Some(y) = &self.yards { y.draw(p) } });
+            }
+            if let Some(x) = &self.country {
+                sub("country", !trees && self.homes.is_none(), false, &mut |p| x.draw(p));
             }
             if let Some(pr) = props {
                 sub("debris", !trees && self.homes.is_none(), false, &mut |p| pr.draw(p, 0));
@@ -1590,6 +1670,12 @@ impl Renderer {
                 h.draw(&mut p);
                 if let Some(r) = &self.rooms { r.draw(&mut p) }
                 self.prof.mark_in(&mut p, "houses");
+                if let Some(y) = &self.yards { y.draw(&mut p) }
+                self.prof.mark_in(&mut p, "yards");
+            }
+            if let Some(x) = &self.country {
+                x.draw(&mut p);
+                self.prof.mark_in(&mut p, "fields");
             }
             if let Some(pr) = props {
                 pr.draw(&mut p, 0);
@@ -1694,6 +1780,13 @@ impl Renderer {
                 b.trail(&mut e, &self.taa.trail);
             }
         }
+        self.lamps.draw(d, &mut e, &self.depth, &self.hdr_view);
+        // smoke, leaves, insects, breath and dust over the scene
+        let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
+        let wind = self.params.borrow().get("wind");
+        let tops = self.canopy.tops.borrow();
+        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3] });
+        self.prof.mark(&mut e, "small life");
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
         self.prof.mark(&mut e, "underwater + meniscus");
@@ -1723,8 +1816,8 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_hiz[1], &[]);
             p.dispatch_workgroups(tx.div_ceil(8), ty.div_ceil(8), 1);
         }
-        // Legacy SSAO runs only when Vulkan hardware RT GI is off
-        if !self.rays.on {
+        // contact shadows, with rays on as well (ssao.wgsl). The slider at 0 leaves the passes out, so that what they cost can be measured
+        if p_contact > 0.0 {
             pass(&mut e, &self.ao_views[0], &self.pipe_ao, &self.bg_ao, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
             pass(&mut e, &self.ao_views[1], &self.pipe_aoblur, &self.bg_aoblur, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
         }
@@ -1770,13 +1863,19 @@ impl Renderer {
                 pass(&mut e, &self.bloom_views[i - 1], &self.pipe_up, &self.bg_bloom_up[i], wgpu::LoadOp::Load);
             }
         }
+        if self.weather.get().rain >= 0.01 {
+            self.rain.keep_out(q, glam::DVec2::new(eye.x, eye.z));
+        }
         if self.taa.on {
             match &self.taa.fsr {
                 Some(f) if f.on.get() => e = f.draw(e, uw_on, gl.jit, 2.0 * gl.cam_up[3].atan()),
                 _ => self.taa.draw(&mut e, uw_on),
             }
             self.prof.mark(&mut e, "rebuild over time");
-            self.rain.draw(&mut e, self.taa.out(self.taa.n.get()), self.weather.get().rain);
+            // no drops fall past eyes that are under water
+            let (bed, wl) = world::land(own.x, own.z);
+            let rain = if bed < wl && own.y < wl { 0.0 } else { self.weather.get().rain };
+            self.rain.draw(&mut e, self.taa.out(self.taa.n.get()), rain);
         }
         let post_bg_use = if self.taa.on {
             &self.bg_post_taa[self.taa.which(self.taa.n.get())]
@@ -1901,7 +2000,7 @@ const NO_SHORE: &str = "fn sea_hand(p: vec2<f32>, depth: f32) -> f32 { return 1.
 // every 4.5 m. Nothing else may use this: what makes the cache, the mesh or the grass needs the land itself
 const GROUND_OUT: [(&str, &str); 2] = [
     ("fn th_out(p: vec2<f32>) -> f32 { return terrain_g(p); }", "fn th_out(p: vec2<f32>) -> f32 { let k = f32(HM / 2u) * TS - 3.0 * TS; return hmap_h(clamp(p, g.win.xy - k, g.win.xy + k)); }"),
-    ("fn land_out(p: vec2<f32>) -> f32 { return terrain_h(p); }", "fn land_out(p: vec2<f32>) -> f32 { water_y = 0.0; above_w = 1.0e4; fresh = 0.0; riv_q = vec4<f32>(0.0); riv_fall = 0.0; return th_out(p); }"),
+    ("fn land_out(p: vec2<f32>) -> f32 { return terrain_h(p); }", "fn land_out(p: vec2<f32>) -> f32 { let c = vec2<i32>(floor(p / LW_D - 0.5)); let lk = max(max(lw_lake(c), lw_lake(c + vec2<i32>(1, 0))), max(lw_lake(c + vec2<i32>(0, 1)), lw_lake(c + vec2<i32>(1, 1)))); water_y = select(0.0, lk, lk > 0.5); above_w = 1.0e4; fresh = 0.0; riv_q = vec4<f32>(0.0); riv_fall = 0.0; return th_out(p); }"),
 ];
 // The program for plain ground: the same text without the lines between `//<all` and `//>`, and with those that stand behind `//+`.
 // tilemax.wgsl hands it only tiles where what is cut out would not have shown
@@ -1970,15 +2069,19 @@ fn gexp(s: &str) -> String {
     }
     s
 }
+// the ground without the surf; site, sea: whether it reads the land cache and the simulated sea
+fn ground_reading(site: bool, sea: bool) -> String {
+    let (a, b) = (GROUND.find("// ---- SITE READ").unwrap(), GROUND.find("// ---- SEA READ").unwrap());
+    let c = GROUND.find("// ---- SHORE READ").unwrap();
+    format!("{}{}{}\n{}", &GROUND[..a], if site { &GROUND[a..b] } else { NO_SITE }, if sea { &GROUND[b..c] } else { NO_SEA }, NO_SHORE)
+        .replace("vec2<f32>(textureDimensions(under_d))", "vec2<f32>(1.0)")
+}
 fn far_ground() -> String {
     far_ground_with(false, false)
 }
 // site, sea: whether the shader reads the land cache and the simulated sea (then its bind group needs Site::entries, Ocean::entries)
 fn far_ground_with(site: bool, sea: bool) -> String {
-    let (a, b) = (GROUND.find("// ---- SITE READ").unwrap(), GROUND.find("// ---- SEA READ").unwrap());
-    let c = GROUND.find("// ---- SHORE READ").unwrap();
-    let s = format!("{}{}{}\n{}", &GROUND[..a], if site { &GROUND[a..b] } else { NO_SITE }, if sea { &GROUND[b..c] } else { NO_SEA }, NO_SHORE)
-        .replace("vec2<f32>(textureDimensions(under_d))", "vec2<f32>(1.0)");
+    let s = ground_reading(site, sea);
     let s = s.as_str();
     let look = "gi_at(vec3<f32>(wp.x, h0, wp.z), 0.6, n)";
     assert!(s.contains(look), "far_ground: the light volume lookup in ground.wgsl has changed");
@@ -2222,7 +2325,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     // buffers
     let g_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("globals"), size: std::mem::size_of::<Globals>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let cap = (GRID * GRID) as u64;
-    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 
     // 1) the forest: a torus of GRID x GRID cell slots, generated for window (0,0) here (the camera director picks trees from it) and then
     //    streamed by `follow_window`
@@ -3092,6 +3195,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     });
     // ambient occlusion: [0] raw, [1] blurred (cleared white once at init for RT mode)
     let ao_fmt = wgpu::TextureFormat::R8Unorm;
+    let ao_half_fmt = wgpu::TextureFormat::Rg16Float; // occlusion and the depth it was found at (ssao.wgsl)
     let ao_views: [wgpu::TextureView; 2] = std::array::from_fn(|i| {
         let k = 2 - i as u32; // half size, then full
         d.create_texture(&wgpu::TextureDescriptor {
@@ -3100,7 +3204,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: ao_fmt,
+            format: if i == 0 { ao_half_fmt } else { ao_fmt },
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
@@ -3139,7 +3243,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             cache: None,
         })
     };
-    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_fmt);
+    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_half_fmt);
     let pipe_aoblur = mk_ao("ao blur", include_str!("ssaoblur.wgsl"), "fs_blur", ao_fmt);
     // mist and light shafts: [0] at half size, [1] full
     let mist_fmt = wgpu::TextureFormat::Rgba16Float;
@@ -3196,7 +3300,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let bg_aoblur = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("ao blur"),
         layout: &pipe_aoblur.get_bind_group_layout(0),
-        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }],
+        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }, wgpu::BindGroupEntry { binding: 42, resource: wgpu::BindingResource::Sampler(&d.create_sampler(&Default::default())) }],
     });
     let post_mod = shader(&gpu, "post", include_str!("post.wgsl"));
     let pipe_post = d.render_pipe(&wgpu::RenderPipelineDescriptor {
@@ -3242,6 +3346,9 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() };
     let homes = towns::Homes::new(&gpu, &walls);
     let rooms = homes.as_ref().map(|h| rooms::Rooms::new(&gpu, &walls, h));
+    let country = country::Country::new(&gpu, &walls);
+    let lamps = lamps::Lamps::new(&gpu, &g_buf, fmt, msaa_n);
+    let yards = yards::Yards::new(&gpu, &walls);
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
     taa.fsr = fsr::Fsr::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, &taa.trail, full_w, full_h);
@@ -3271,7 +3378,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
                      if (y < -1.0e6) {{ continue; }}\n\
                      let px = bitcast<f32>(t.x);\n\
                      let pz = bitcast<f32>(t.z);\n\
-                     if (length(vec2<f32>(px - q.x, pz - q.y)) <= rad && count < 64u) {{\n\
+                     if (length(vec2<f32>(px - q.x, pz - q.y)) <= rad && count < {}u) {{\n\
                          count += 1u;\n\
                          out[count] = t;\n\
                      }}\n\
@@ -3279,12 +3386,12 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
              }}\n\
              out[0] = vec4<u32>(count, 0u, 0u, 0u);\n\
          }}\n",
-        GRID, CELL, GRID
+        GRID, CELL, GRID, MAX_T
     );
     let tnear_mod = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("tnear"), source: wgpu::ShaderSource::Wgsl(tnear_src.into()) });
     let pipe_tnear = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("tnear"), layout: None, module: &tnear_mod, entry_point: Some("tnear"), compilation_options: Default::default(), cache: None });
     let tnear_q = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear q"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let tnear_bytes = (65 * 16) as u64;
+    let tnear_bytes = ((1 + MAX_T) * 16) as u64;
     let tnear_out = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear out"), size: tnear_bytes, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bg_tnear = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("tnear"),
@@ -3356,11 +3463,16 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         inst_buf: inst.clone(),
         birds: std::cell::RefCell::new(birds),
         homes,
+        country,
+        yards,
         rooms,
+        lamps,
         weather: Default::default(),
         rain,
+        motes: motes::Motes::new(&gpu, wgpu::TextureFormat::Rgba16Float),
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
         cut: Default::default(),
+        cloud_way: Default::default(),
         focus: Default::default(),
         lo: std::cell::Cell::new(Vec3::ZERO),
         gorg: std::cell::Cell::new(glam::DVec2::ZERO),
@@ -3369,7 +3481,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, rt_sun, how_ground: Default::default(),
-        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
+        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), inst: inst.clone(), sown: Default::default(), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
         pipe_tree, bg_tree, msaa, resolve, hdr_tex, hdr_view, depth, frame_rb, bpr, msaa_n,
         params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, taa, rays, pipe_down, pipe_up, bloom_views, bg_bloom, bg_bloom_hdr, bg_bloom_up, post_view,
     }
@@ -3445,11 +3557,37 @@ fn hide_console_if_owned() {
         // while preserving stdout when invoked directly from an existing PowerShell / terminal session.
         if force || n <= 1 {
             ShowWindow(hwnd, 0); // SW_HIDE
+            CONSOLE_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
 #[cfg(not(windows))]
 fn hide_console_if_owned() {}
+// Without the console nobody sees why the program is gone: a box says it. Only for the thread that the window lives on; when another one
+// breaks, the game is still there and says it itself
+#[cfg(windows)]
+static CONSOLE_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(windows)]
+fn say_it_stopped(why: String) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(window: *mut core::ffi::c_void, text: *const u16, title: *const u16, kind: u32) -> i32;
+        fn ClipCursor(rect: *const core::ffi::c_void) -> i32;
+    }
+    if !CONSOLE_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) || std::thread::current().name() != Some("main") {
+        return;
+    }
+    // (the pointer may be held inside the window)
+    unsafe { ClipCursor(std::ptr::null()) };
+    // on a thread of its own: the box runs a message loop, and that must not call back into the window that just broke
+    let _ = std::thread::spawn(move || {
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let text = wide(&format!("The game stopped:\n\n{why}\n\nThe whole report is in crash.log in the game's folder."));
+        // an error sign, in front of everything
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), wide("DELTAENGINE").as_ptr(), 0x10 | 0x10000 | 0x40000) };
+    })
+    .join();
+}
 
 struct LoadedWorld {
     r: Box<Renderer>,
@@ -3551,6 +3689,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         }
     }
 
+    // how near the camera over the shoulder comes and how far it goes: the wheel, and what a saved game may hold
+    const ORBIT: (f32, f32) = (1.2, 14.0);
+
     struct App {
         gpu: Gpu,
         gpu_name: String,
@@ -3621,6 +3762,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         emote_i: usize,
         death_i: usize,
         orbit_dist: f32,
+        arm: f32, // how far back the camera over the shoulder is at this moment
+        follow: above::Follow,
         above: above::Above,
         focus: Vec3,
         trunks_at: glam::Vec2,
@@ -3628,9 +3771,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: bool, // the place the simulation counts from moved while the camera was far from the player
         debris_ready: bool,
         world_key: [f32; params::WORLD_KEY_LEN],
-        trample: [(Vec3, f32); 4],
-        trample_i: usize,
-        trample_at: glam::Vec2,
+        trample: motes::Trample,
         prev_ragdoll: &'static str,
         last_key: Option<(String, String, f32)>, // which, what came of it, when
         lifted: usize,   // so many things of the forest were taken, the last time the others were told
@@ -3753,6 +3894,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let Some(r) = &self.r else { return };
             let mut g = r.birds.borrow_mut();
             let Some(b) = g.as_mut() else { return };
+            // asking for a herd switches the animals back on: it would be neither seen nor heard
+            b.fauna.on = true;
             let n = b.fauna.put(self.beast_kind, 0, at);
             let name = birds::fauna::Fauna::kinds().nth(self.beast_kind).unwrap_or("");
             drop(g);
@@ -3763,7 +3906,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let at = glam::Vec2::new(self.pos.x, self.pos.z) + glam::Vec2::new(self.yaw.cos(), self.yaw.sin()) * if many > 0 { 140.0 } else { 90.0 };
             let Some(r) = &self.r else { return };
             let mut g = r.birds.borrow_mut();
-            let Some(b) = g.as_mut() else { return };
+            let Some(b) = g.as_mut().filter(|b| !b.kinds.is_empty()) else { return };
             let k = self.flock_kind % b.kinds.len();
             let name = b.kinds[k].name.replace('_', " ");
             let n = b.flock_add(k, (many > 0).then_some(many), at);
@@ -3803,6 +3946,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 w.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
             }
         }
+        // F11, anywhere; it holds from the next start on as well
+        fn toggle_full_screen(&mut self) {
+            let on = self.win.as_ref().is_some_and(|w| w.fullscreen().is_none());
+            self.full_screen(on);
+            self.front.set.full = on;
+            let _ = self.front.set.write();
+        }
         // The game goes to the disk. asked: the player wants it now; by itself it happens every three minutes and at the end.
         // Not before everything of the last time is back in the world, and not for a game that has hardly begun
         fn save_game(&mut self, asked: bool) {
@@ -3814,7 +3964,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.game.is_empty() {
                 self.game = saves::fresh();
             }
-            let s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
+            let mut s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
+            s.far = Some(self.above.kept());
             self.saver = Some(s.write());
             self.unsaved = 0.0;
             if self.front.set.save != self.game {
@@ -3853,6 +4004,23 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 return false;
             }
             true
+        }
+        // Nothing can be drawn any more. The game is made from what is in memory, so it is written down first; then the program says why
+        // and ends (the panic goes into crash.log, and into a box where there is no console)
+        fn card_lost(&mut self, why: &str) -> ! {
+            let playing = self.debris_ready && self.player.is_some();
+            if playing {
+                self.save_game(true); // (also a game that has hardly begun: it is said to be saved)
+                self.saved(true);
+            }
+            let saved = if !playing {
+                ""
+            } else if self.lost.0 {
+                " The game could not be saved."
+            } else {
+                " The game is saved."
+            };
+            panic!("The graphics card stopped answering (a driver reset or update, say).{saved} Start the game again. ({why})");
         }
         // out of the program by the user's own wish
         fn leave(&mut self, el: &ActiveEventLoop) {
@@ -4149,10 +4317,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             self.pos += by3;
             self.focus += by3;
             self.trunks_at += by;
-            self.trample_at += by;
-            for t in &mut self.trample {
-                t.0 += by3;
-            }
+            self.trample.shift(by);
             if let Some((sc, _)) = &mut self.player {
                 // from a flight far away they are put down afresh when the flight ends
                 if self.walking || self.pos.distance(sc.world_hips()) < 400.0 {
@@ -4188,14 +4353,20 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.walking {
                 let cam_xz = glam::Vec2::new(self.pos.x, self.pos.z);
                 let mut teleported = false;
+                let mut refused = false;
                 if let Some((sc, _)) = &mut self.player {
-                    if cam_xz.distance(sc.place) > 25.0 && terrain_h(cam_xz.x, cam_xz.y) > 0.5 {
+                    // they are put down under the camera, but not into the sea, nor on the bed of a lake or a river
+                    let (bed, water) = world::land(cam_xz.x, cam_xz.y);
+                    let far = cam_xz.distance(sc.place) > 25.0;
+                    let footing = bed > 0.5 && water - bed < 1.0;
+                    refused = far && !footing;
+                    if far && footing {
                         let facing = self.yaw.cos().atan2(self.yaw.sin());
                         sc.place_world(cam_xz, facing);
                         teleported = true;
                     } else if self.astray {
-                        let (at, yaw) = (sc.place, sc.world_facing());
-                        sc.place_world(at, yaw);
+                        let (at, yaw, high) = (sc.place, sc.world_facing(), sc.act.ground());
+                        sc.place_world_high(at, yaw, high);
                         teleported = true;
                     }
                     self.astray = false;
@@ -4206,7 +4377,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     self.refresh_trunks(true);
                 }
                 self.pitch = self.pitch.clamp(-1.15, 0.85);
-                self.toast("Character mode", ui_kit::PLAYER_COLORS[0]);
+                self.toast(if refused { "Character mode: no footing down there, back where you were" } else { "Character mode" }, ui_kit::PLAYER_COLORS[0]);
             } else {
                 self.toast("Free-fly mode", ui_kit::PLAYER_COLORS[1]);
             }
@@ -4240,9 +4411,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
         }
         fn reset_player(&mut self) {
+            // over the shoulder they are turned to where the camera looks; from above that is always one way, so they stay as they face
+            let over = self.from_above();
             if let Some((sc, _)) = &mut self.player {
                 let at = sc.place;
-                let facing = self.yaw.cos().atan2(self.yaw.sin());
+                let facing = if over { sc.world_facing() } else { self.yaw.cos().atan2(self.yaw.sin()) };
                 sc.place_world_high(at, facing, sc.act.ground());
                 self.focus = sc.world_hips() + Vec3::Y * 0.42;
             }
@@ -4317,25 +4490,33 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 WindowEvent::Focused(false) => {
                     self.keys.clear();
                     (self.rmb_down, self.mouse_down) = (false, false);
+                    // controllers are reported to every program: the game stops listening until it is in front again
+                    self.pads.away = true;
+                    (self.x_held, self.runs) = (0.0, false);
                 }
+                WindowEvent::Focused(true) => self.pads.away = false,
                 WindowEvent::CursorMoved { position, .. } => {
                     self.mouse = (position.x as f32, position.y as f32);
                     self.above.pad = false;
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
-                    if self.r.is_none() {
-                        return;
-                    }
                     let dy = match delta {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                     };
+                    if self.r.is_none() {
+                        // the start screen: a step for each event, however fine the wheel is
+                        if dy != 0.0 {
+                            self.front_keys.wheel -= dy.signum() as i32;
+                        }
+                        return;
+                    }
                     if self.atlas.open || self.bag_open() || self.pause.open || (self.ui_state.any_drawer_open() && !self.grabbed && self.ui_state.pointer_over_ui) {
                         self.wheel_y += dy;
                     } else if self.from_above() {
                         self.above.zoom(dy);
                     } else if self.walking {
-                        self.orbit_dist = (self.orbit_dist * 0.90f32.powf(dy)).clamp(1.2, 14.0);
+                        self.orbit_dist = (self.orbit_dist * 0.90f32.powf(dy)).clamp(ORBIT.0, ORBIT.1);
                     }
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
@@ -4380,6 +4561,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             if self.r.is_none() {
                                 if k == KeyCode::Escape && self.front.gone() {
                                     self.leave(el);
+                                }
+                                if k == KeyCode::F11 {
+                                    if !event.repeat {
+                                        self.toggle_full_screen();
+                                    }
+                                    return;
                                 }
                                 front_key(&mut self.front_keys, k, event.repeat);
                                 return;
@@ -4435,12 +4622,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     self.toast(msg, ui_kit::PLAYER_COLORS[0]);
                                 }
                                 KeyCode::F4 if !event.repeat => self.toggle_walk_fly(),
-                                KeyCode::F11 if !event.repeat => {
-                                    let on = self.win.as_ref().is_some_and(|w| w.fullscreen().is_none());
-                                    self.full_screen(on);
-                                    self.front.set.full = on;
-                                    let _ = self.front.set.write();
-                                }
+                                KeyCode::F11 if !event.repeat => self.toggle_full_screen(),
                                 // the same picture built the one way and the other, to compare
                                 KeyCode::F10 if !event.repeat => {
                                     let f = self.r.as_ref().and_then(|r| r.taa.fsr.as_ref());
@@ -4491,13 +4673,25 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                 }
                 WindowEvent::RedrawRequested => {
+                    if let Some(why) = CARD_LOST.get() {
+                        self.card_lost(why);
+                    }
+                    // out of sight nothing holds the frames back, as no picture is put anywhere: the card would run flat out. The world goes on, slower
+                    // (33 ms is within what a step may be, so its clock keeps time)
+                    let unseen = self.win.as_ref().is_some_and(|w| w.is_minimized() == Some(true));
+                    if unseen {
+                        std::thread::sleep(std::time::Duration::from_millis(33));
+                    }
                     let now = Instant::now();
                     let raw_dt = (now - self.last).as_secs_f32();
                     let dt = raw_dt.min(0.05);
                     self.last = now;
                     let t = (now - self.t0).as_secs_f32();
                     if self.r.is_some() {
-                        self.npcs.feed_frame_dt(raw_dt);
+                        // (that wait is no sign of a slow card: it must not cost the people their detail)
+                        if !unseen {
+                            self.npcs.feed_frame_dt(raw_dt);
+                        }
                         // timing: the frame time is always kept; the GPU marks and the rest only while the Timing page or its overlay shows
                         let pl = &self.ui_state.players[0];
                         let want = pl.show_timing || (pl.drawer_open && pl.tab == 3) || self.measure.is_some();
@@ -4535,6 +4729,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.params = loaded.params;
                             self.world_key = self.params.world_key();
                             if let Some(s) = &self.front.load {
+                                if let Some(far) = s.far {
+                                    self.above.restore(far);
+                                }
                                 s.sky(&loaded.r, &mut self.wild);
                                 if let Some(c) = s.clock {
                                     self.folk.clock = c;
@@ -4544,7 +4741,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     b.fauna.gone = s.gone.iter().copied().collect();
                                 }
                                 (self.game, self.played) = (s.id.clone(), s.played);
-                                (self.yaw, self.pitch, self.orbit_dist) = (s.look[0], s.look[1].clamp(-1.15, 0.85), s.look[2].clamp(1.0, 12.0));
+                                (self.yaw, self.pitch, self.orbit_dist) = (s.look[0], s.look[1].clamp(-1.15, 0.85), s.look[2].clamp(ORBIT.0, ORBIT.1));
                             }
                             if let Some((sc, _)) = &self.player {
                                 let f = sc.world_hips() + Vec3::Y * 0.42;
@@ -4552,7 +4749,6 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 self.pos = f + Vec3::new(0.0, 0.85, -3.5);
                                 self.walking = true;
                                 self.trunks_at = loaded.spawn_xz;
-                                self.trample_at = loaded.spawn_xz;
                                 let _ = loaded.spawn_yaw;
                             } else {
                                 let p = Vec3::new(0.0, ground(0.0, 0.0).max(0.0) + 160.0, 0.0);
@@ -4721,6 +4917,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                         r.set_params(&p);
                         r.sun.set(self.params.sun_dir());
+                        self.folk.rain = r.weather.get().rain;
                     }
 
                     let shift = !drawer_open && (self.shift() || self.runs || (!self.walking && pad0.down(BTN_L3)));
@@ -4730,6 +4927,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     let in_right = (k(KeyCode::KeyD) - k(KeyCode::KeyA) + pad_right).clamp(-1.0, 1.0);
                     let moving = in_fwd.hypot(in_right) > 0.05;
 
+                    let mut ticked = false;
                     let cam = if self.walking && self.player.is_some() {
                         let fwd_xz = glam::Vec2::new(fwd.x, fwd.z).normalize_or(glam::Vec2::Y);
                         let right_xz = glam::Vec2::new(right.x, right.z).normalize_or(glam::Vec2::X);
@@ -4771,6 +4969,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             sc.world_guard(guard);
                             sc.set_world_steer(go, face, gait, sight);
                             self.folk.tick(&mut self.npcs, sc, st, dt, over);
+                            ticked = true;
                             self.talk.tick(&mut self.folk, &mut self.npcs, sc, dt);
                             let npc_hit = self.npcs.step_all(sc, st, preview_eye, dt);
                             if let Some(f) = sc.act.hands.struck.take() {
@@ -4788,7 +4987,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             }
                             let hips = sc.world_hips();
                             let target = hips + Vec3::Y * 0.42;
-                            self.focus = self.focus.lerp(target, 1.0 - (-dt * 16.0).exp());
+                            self.focus = self.follow.step(self.focus, target, over, dt);
                             let bump_spd = sc.stage.bump.length().max(npc_hit);
                             if bump_spd > 1.5 {
                                 let kv = ((bump_spd - 1.3) / 3.5).clamp(0.25, 0.92);
@@ -4803,12 +5002,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.refresh_trunks(false);
                         let mut eye = if over { self.above.eye(self.focus) } else { self.focus - fwd * self.orbit_dist };
                         if let Some((sc, _)) = self.player.as_ref().filter(|_| !over) {
-                            if let Some(hit) = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15) {
-                                let d = (hit.distance(self.focus) - 0.15).max(0.55);
-                                eye = self.focus - fwd * d;
-                            }
+                            let room = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15).map_or(self.orbit_dist, |hit| (hit.distance(self.focus) - 0.15).max(0.55));
+                            self.arm = above::arm(self.arm, room, dt);
+                            eye = self.focus - fwd * self.arm;
                         }
-                        let min_y = world::land(eye.x, eye.z).0 + 0.25;
+                        // over the land, and over the water too while they are above it: a look upwards does not take the camera under
+                        let (bed, water) = world::land(eye.x, eye.z);
+                        let min_y = if self.focus.y > water { (bed + 0.25).max(water + 0.2) } else { bed + 0.25 };
                         if eye.y < min_y {
                             eye.y = min_y;
                         }
@@ -4829,31 +5029,25 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if let Some((sc, st)) = self.player.as_mut().filter(|_| !paused) {
                             if self.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0 {
                                 if std::mem::take(&mut self.astray) {
-                                    let (at, yaw) = (sc.place, sc.world_facing());
-                                    sc.place_world(at, yaw);
+                                    let (at, yaw, high) = (sc.place, sc.world_facing(), sc.act.ground());
+                                    sc.place_world_high(at, yaw, high);
                                 }
                                 sc.set_world_steer(glam::Vec2::ZERO, None, 1, (self.pos, fwd));
                                 self.folk.tick(&mut self.npcs, sc, st, dt, false);
+                                ticked = true;
                                 let _ = self.npcs.step_all(sc, st, self.pos, dt);
                             }
                         }
                         Cam { pos: self.pos, fwd }
                     };
-
-                    // Update real-time grass & soft-foliage bending spheres (4 live player spheres + nearest Hero NPC or trample marks)
-                    for tr in &mut self.trample {
-                        tr.1 = (tr.1 - wdt * 0.085).max(0.0);
+                    if !ticked {
+                        self.folk.pass(wdt);
                     }
+
+                    // grass and soft foliage bend round feet and bodies and stay down for a moment behind the player
                     let mut touch = [[0.0f32; 4]; 8];
                     if let Some((sc, _)) = &self.player {
-                        let live = sc.world_touch_spheres();
-                        touch[..4].copy_from_slice(&live);
-                        if sc.place.distance_squared(self.trample_at) > 0.42 * 0.42 {
-                            let gy = sc.act.ground();
-                            self.trample[self.trample_i] = (Vec3::new(sc.place.x, gy + 0.05, sc.place.y), 0.32);
-                            self.trample_i = (self.trample_i + 1) % 4;
-                            self.trample_at = sc.place;
-                        }
+                        self.trample.step(wdt, sc.place, sc.act.ground());
                         let p_hips = sc.world_hips();
                         let nearest_npc = self
                             .npcs
@@ -4866,13 +5060,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             })
                             .min_by(|a, b| a.1.total_cmp(&b.1))
                             .map(|(n, _)| n);
-                        if let Some(n) = nearest_npc {
-                            touch[4..8].copy_from_slice(&n.scene.world_touch_spheres());
-                        } else {
-                            for (i, &(p, r)) in self.trample.iter().enumerate() {
-                                touch[4 + i] = [p.x, p.y, p.z, r];
-                            }
-                        }
+                        touch = self.trample.touch(sc.world_touch_spheres(), nearest_npc.map(|n| n.scene.world_touch_spheres()));
                     }
 
                     // what is heard: from where the player's head is, left and right as the picture has them
@@ -4907,11 +5095,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 sc.stage.models(cam.pos, 34.0, &mut o);
                             }
                         }
-                        let people: Vec<Vec3> = self.player.iter().map(|(sc, _)| sc.world_hips()).chain(self.npcs.npcs.iter().map(|n| Vec3::new(n.scene.place.x, self.pos.y, n.scene.place.y))).collect();
+                        let people: Vec<Vec3> = self.player.iter().map(|(sc, _)| sc.world_hips()).chain(self.npcs.npcs.iter().map(|n| n.scene.world_hips())).collect();
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
+                        r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
+                        lamps::set_hour(self.folk.hour());
+                        lamps::tell(|| self.folk.homes_now());
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
                         span.1 = Instant::now();
@@ -4979,7 +5170,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         let (clip_name, mob_cov) = if ui_panel_on { self.player.as_ref().map_or((String::new(), (0, 304)), |(p, _)| p.world_clip_info()) } else { (String::new(), (0, 304)) };
                         let anim = if self.ui_state.players[0].show_anim { self.player.as_ref().and_then(|(p, _)| p.world_anim(self.yaw.cos().atan2(self.yaw.sin()))) } else { None };
                         let npc_summary = if ui_panel_on { self.npcs.status_summary() } else { String::new() };
-                        let (flock_summary, flock_kind, flocks_wild) = match self.r.as_ref().filter(|_| ui_panel_on).and_then(|r| r.birds.borrow().as_ref().map(|b| (b.flocks.many(), b.kinds[self.flock_kind % b.kinds.len()].name.replace('_', " "), b.flocks.wild))) {
+                        let (flock_summary, flock_kind, flocks_wild) = match self.r.as_ref().filter(|_| ui_panel_on).and_then(|r| r.birds.borrow().as_ref().filter(|b| !b.kinds.is_empty()).map(|b| (b.flocks.many(), b.kinds[self.flock_kind % b.kinds.len()].name.replace('_', " "), b.flocks.wild))) {
                             Some((n, k, w)) => (format!("{} birds in {} flocks", n.1, n.0), k, w),
                             None => (String::new(), String::new(), true),
                         };
@@ -5061,7 +5252,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 (k.up, k.down, k.left, k.right) = (k.up | n.up, k.down | n.down, k.left | n.left, k.right | n.right);
                                 (k.ok, k.back) = (k.ok | n.confirm, k.back | n.cancel);
                             }
-                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), walks: self.walking && self.player.is_some() };
+                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), failed: self.lost.0, walks: self.walking && self.player.is_some() };
                             wants = self.pause.draw(&mut ctx, k, &mut self.front, &mut self.params, &info);
                         }
                         if let Some(m) = &self.measure {
@@ -5373,6 +5564,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         walking: true,
         slow: false,
         orbit_dist: 3.6,
+        arm: 3.6,
+        follow: Default::default(),
         above,
         focus: Vec3::ZERO,
         trunks_at: glam::Vec2::ZERO,
@@ -5380,9 +5573,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: false,
         debris_ready: false,
         world_key: start.world_key(),
-        trample: [(Vec3::ZERO, 0.0); 4],
-        trample_i: 0,
-        trample_at: glam::Vec2::ZERO,
+        trample: Default::default(),
         prev_ragdoll: "anim",
         last_key: None,
         lifted: 0,
@@ -5569,14 +5760,37 @@ fn ui_preview(w: u32, h: u32) {
     }
 }
 
+// The first panic of a run starts the file anew, later ones go below it: when a thread breaks, whoever waits for it panics as well, and
+// that one says nothing about the cause
+fn write_crash(file: &std::path::Path, msg: &str, again: &mut bool) {
+    use std::io::Write;
+    let later = std::mem::replace(again, true);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).append(later).truncate(!later).open(file) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+#[test]
+fn crash_log_keeps_the_cause() {
+    let file = std::env::temp_dir().join(format!("treeworld_crash_{}.log", std::process::id()));
+    std::fs::write(&file, "of an earlier run").unwrap();
+    let mut again = false;
+    write_crash(&file, "the cause", &mut again);
+    write_crash(&file, "what followed", &mut again);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "the cause\nwhat followed\n");
+    std::fs::remove_file(file).unwrap();
+}
+
 fn main() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let bt = std::backtrace::Backtrace::force_capture();
         let msg = format!("DELTAENGINE {}\nPANIC: {}\n\nBacktrace:\n{}\n", front::VERSION, info, bt);
-        let _ = std::fs::write("crash.log", &msg);
+        static CRASHED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+        write_crash(std::path::Path::new("crash.log"), &msg, &mut CRASHED.lock().unwrap_or_else(|e| e.into_inner()));
         eprintln!("{}", msg);
         default_hook(info);
+        #[cfg(windows)]
+        say_it_stopped(info.to_string());
     }));
     let a: Vec<String> = std::env::args().collect();
     // started by a double click there are no arguments: open the interactive window
@@ -5610,6 +5824,10 @@ fn main() {
             }
         }
     }
+    // small fixed scenes drawn on the processor, without any asset file (look.rs)
+    if mode == "look" {
+        return look::run(&a[2..]);
+    }
     // the character creator is a scene of its own: the world is not built for it
     if mode == "creator" {
         return creator::run(w, h, &a[2..]);
@@ -5621,6 +5839,9 @@ fn main() {
     let mut start = Params::default();
     if let Ok(t) = std::fs::read_to_string("params.txt") {
         start.apply_text(&t);
+    }
+    if let (true, Some(fov)) = (mode == "fly", settings.fov) {
+        start.set("fov", fov);
     }
     let p_env = std::env::var("P").unwrap_or_default();
     let p_set = start.apply_text(&p_env);
@@ -5986,6 +6207,7 @@ mod world_interaction_tests {
 
     #[test]
     fn shaders_compile_cleanly() {
+        needs!(Card);
         let gpu = init_gpu();
         let _grass = shader(&gpu, "grass test", &format!("{}\n{}", GROUND, include_str!("grass.wgsl")));
         let _props = shader(&gpu, "props test", &format!("{}\n{}", include_str!("propscom.wgsl").replace("PROPS_N", "45").replace("PROPS_CAP", "256"), include_str!("props.wgsl")));
@@ -6004,6 +6226,7 @@ mod world_interaction_tests {
 
     #[test]
     fn hillside_running_and_obstacles() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         // Locate a genuine hillside (slope 0.22..0.40) on dry land
         let mut hill_pt = glam::Vec2::ZERO;
@@ -6155,6 +6378,7 @@ mod world_interaction_tests {
 
     #[test]
     fn ui_isolation_and_preview() {
+        needs!(Card);
         // 1) Verify zero gameplay-to-UI input bleed when menu is closed, even with active gamepad sticks & buttons
         let gpu = init_gpu();
         let dummy = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -6234,6 +6458,7 @@ mod world_interaction_tests {
 
     #[test]
     fn ragdoll_collider_refresh_never_panics() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let gpu = init_gpu();
         let (mut sc, _st) = creator::Scene::new_world(gpu, 640, 360, None).expect("creator scene");
@@ -6285,6 +6510,7 @@ mod world_interaction_tests {
 
     #[test]
     fn mobility_pro_full_304_coverage() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let gpu = init_gpu();
         let (mut sc, _st) = creator::Scene::new_world(gpu, 640, 360, None).expect("creator scene");
@@ -6429,6 +6655,7 @@ mod world_interaction_tests {
 
     #[test]
     fn npc_spawner_walk_and_euphoria_collisions() {
+        needs!(Assets, Card);
         let params = Params::default();
         set_world(&params);
         let gpu = init_gpu();
@@ -6630,6 +6857,7 @@ mod world_interaction_tests {
     // The fighting stance while strafing: the legs go on as they were, nothing jumps, and it comes and goes with the key
     #[test]
     fn guard_over_strafing() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let run = |guard: bool| {
             let (mut sc, _st) = creator::Scene::new_world(init_gpu(), 64, 64, None).expect("human assets must exist");
@@ -6674,6 +6902,7 @@ mod world_interaction_tests {
     // what each part of a crowd costs, and how far off the ground its feet are drawn
     #[test]
     fn npc_cost() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let (mut player, st) = creator::Scene::new_world(init_gpu(), 1280, 720, None).expect("human assets must exist");
         let mut spot = glam::Vec2::ZERO;
@@ -6737,6 +6966,7 @@ mod world_interaction_tests {
     // the same person as a mesh and as a picture: outline, colour, feet and the place where the shadow begins
     #[test]
     fn npc_lod_same() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let (w, h) = (640u32, 640u32);
         let (mut player, st) = creator::Scene::new_world(init_gpu(), w, h, None).expect("human assets must exist");
@@ -6868,6 +7098,7 @@ mod world_interaction_tests {
 
     #[test]
     fn npc_crowd_100_impostors_and_dynamic_lod() {
+        needs!(Assets, Card);
         let params = Params::default();
         set_world(&params);
         let gpu = init_gpu();
@@ -7058,6 +7289,7 @@ mod world_interaction_tests {
 
     #[test]
     fn vulkan_rt_clouds_reflections_and_underwater() {
+        needs!(Assets, Library, Card);
         let atlas = std::env::var("ATLAS_DIR").unwrap_or_else(|_| grove::here().dir.clone());
         if !std::path::Path::new(&format!("{}/meta.json", atlas)).exists() {
             println!("skipping RT visual test: {} missing", atlas);
@@ -7197,3 +7429,16 @@ mod world_interaction_tests {
 }
 
 
+#[cfg(test)]
+mod cloud_tests {
+    use super::*;
+    // moving a slider late in a game changes how fast the clouds go, not where they are
+    #[test]
+    fn clouds_do_not_jump_with_the_sliders() {
+        let mut p = Params::default();
+        let start = cloud_step((0.0, 0.0), 3600.0, &p);
+        p.set("wind", 2.0);
+        let next = cloud_step(start, 3600.5, &p);
+        assert!((next.0 - start.0 - 1.0).abs() < 1e-3, "{}", next.0 - start.0);
+    }
+}
