@@ -3960,7 +3960,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 return;
             }
             self.saved(true);
-            let (Some(r), Some((sc, _))) = (&self.r, &self.player) else { return };
+            let (Some(r), Some((sc, _))) = (&self.r, &self.player) else {
+                // the world is in (debris_ready) but the character did not load: a save that was asked for says so
+                if asked {
+                    self.toast("Not saved: the character could not be loaded", ui_kit::rgba(190, 96, 78, 1.0));
+                }
+                return;
+            };
             if self.game.is_empty() {
                 self.game = saves::fresh();
             }
