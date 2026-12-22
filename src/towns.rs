@@ -573,6 +573,7 @@ fn dressing(t: &Towns) -> Dressed {
     use worldsim::people::trades;
     const WIDE: f64 = 64.0;
     let cell = |p: DVec2| ((p.x.rem_euclid(LONG) / WIDE) as i32, (p.y.rem_euclid(LONG) / WIDE) as i32);
+    let round_world = |c: (i32, i32)| { let n = (LONG / WIDE) as i32; (c.0.rem_euclid(n), c.1.rem_euclid(n)) };
     let mut houses: HashMap<(i32, i32), Vec<&Solid>> = HashMap::new();
     for s in t.solids.iter().filter(|s| !s.deck && s.inner.is_some()) {
         houses.entry(cell(s.at)).or_default().push(s);
@@ -580,7 +581,7 @@ fn dressing(t: &Towns) -> Dressed {
     let houses = &houses;
     let round = move |p: DVec2, n: i32| {
         let c = cell(p);
-        (-n..=n).flat_map(move |j| (-n..=n).filter_map(move |i| houses.get(&(c.0 + i, c.1 + j)))).flatten().copied()
+        (-n..=n).flat_map(move |j| (-n..=n).filter_map(move |i| houses.get(&round_world((c.0 + i, c.1 + j))))).flatten().copied()
     };
     let is = |s: &Solid, l: &[usize]| s.inner.as_ref().is_some_and(|i| l.contains(&(i.trade as usize)));
     let mut ways = vec![];
@@ -614,7 +615,7 @@ fn dressing(t: &Towns) -> Dressed {
         let door = s.at + (s.along * crate::build::front_door(&openings).at - s.back() * inner.half.y).as_dvec2();
         let front = -s.back();
         let c = cell(door);
-        let about = (-1..=1).flat_map(|j| (-1..=1).map(move |i| (c.0 + i, c.1 + j)));
+        let about = (-1..=1).flat_map(|j| (-1..=1).map(move |i| round_world((c.0 + i, c.1 + j))));
         let nearest = about.filter_map(|at| streets.get(&at)).flatten().filter_map(|k| {
             let (a, b, half, what) = ways[*k];
             let d = off(a, b);
@@ -952,6 +953,9 @@ mod tests {
                 let two = |v: u32| Vec2::new((v & 65535) as u16 as i16 as f32, (v >> 16) as u16 as i16 as f32) / 32767.0;
                 let (a, b) = (two(t[0]) * 1024.0, two(t[1]));
                 if t[3] == 0 {
+                    if t[2] >> 16 & PATCH != 0 {
+                        continue;
+                    }
                     let d = b * 1024.0 - a;
                     let u = ((q - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
                     way = way.min((q - a - d * u).length() - (t[2] & 0xffff) as f32 / 256.0);

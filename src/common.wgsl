@@ -731,6 +731,7 @@ fn built(xz: vec2<f32>) -> vec3<f32> {
         let a = unpack2x16snorm(t.x) * 1024.0;
         let b = unpack2x16snorm(t.y);
         if (t.w == 0u) {
+            if ((t.z & (16u << 16u)) != 0u) { continue; }       // a patch of straw or coal is no way
             let d = b * 1024.0 - a;
             let w = f32(t.z & 0xffffu) * (1.0 / 256.0);
             let e = length(q - a - d * clamp(dot(q - a, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - w;

@@ -1106,14 +1106,15 @@ fn town_ground(w: Way, xz: vec2<f32>, dist: f32, fp: f32, grain: f32) -> Town {
                 rough = 0.72;
             }
             // feet and wheels polish the tops and leave them lighter; earth fills the gaps
-            let worn = exp2(-pow(u - 0.75, 2.0) * 9.0) * (1.0 - footway);
+            let worn = exp2(-(u - 0.75) * (u - 0.75) * 9.0) * (1.0 - footway);
             alb *= 1.0 + 0.20 * worn;
             rough -= 0.12 * worn;
             let gap = mix(vec3<f32>(0.055, 0.043, 0.028), vec3<f32>(0.050, 0.066, 0.022), smoothstep(0.62, 0.8, n1) * step(1.0, u) * (1.0 - worn)) * grit;
             alb = mix(gap, alb, s.x);
             nxy += (w.dir * select(s.y, s.z, footway + kerb < 0.5) + across * side * select(s.z, s.y, footway + kerb < 0.5)) * s.x;
             // the gutter beside the kerb: darker, with what the rain brought
-            let gutter = exp2(-pow(u - kerb_at + 0.13, 2.0) * 90.0) * (1.0 - cross_);
+            let in_gutter = u - kerb_at + 0.13;
+            let gutter = exp2(-in_gutter * in_gutter * 90.0) * (1.0 - cross_);
             alb *= 1.0 - 0.45 * gutter;
             slope += gutter * (u - kerb_at + 0.13) * 5.0;
             // the kerb stands proud: a shadow at its foot
