@@ -1,6 +1,8 @@
 // Contact shadows of the sky light: how much of the surroundings of a pixel is blocked by nearby geometry, from the depth buffer alone.
 // Pass 1 finds it with three rings of taps (cracks, twigs and blades; roots, stones and trunk feet; crowns, banks and forest edges),
 // pass 2 (ssaoblur.wgsl) blurs it over 4x4 pixels without crossing depth edges. post.wgsl multiplies the frame by the result.
+// With rays on, the rays find what the trees, houses and banks hide; what they do not know (furniture, eaves, frames, fences, most people) is
+// left to the two narrow rings here, with six taps each.
 @group(0) @binding(40) var dep: texture_depth_multisampled_2d;
 struct AV { @builtin(position) pos: vec4<f32> }
 @vertex
@@ -44,6 +46,8 @@ fn fs_ao(in: AV) -> @location(0) vec4<f32> {
     let GA_S = 0.67549032;
     let R11_C = 0.45359612;
     let R11_S = 0.89120736;
+    let taps = select(9, 6, RT_PIPELINE);
+    let each = 1.0 / f32(taps);
     var occ = 0.0;
     for (var ring = 0; ring < 3; ring++) {
         // world radius of the ring, kept between a few pixels and a fraction of the screen
@@ -54,21 +58,21 @@ fn fs_ao(in: AV) -> @location(0) vec4<f32> {
         var dir = base_dir;
         base_dir = vec2<f32>(base_dir.x * R11_C - base_dir.y * R11_S, base_dir.x * R11_S + base_dir.y * R11_C);
         let ring_w = smoothstep(2.5, 4.5, rad_px);
-        if (ring_w <= 0.0) { continue; }
+        if (ring_w <= 0.0 || (RT_PIPELINE && ring == 1)) { continue; }
         let inv_rad2 = 1.0 / (rad * rad);
         var s = 0.0;
-        var f = jit * (1.0 / 9.0);
-        for (var i = 0; i < 9; i++) {
+        var f = jit * each;
+        for (var i = 0; i < taps; i++) {
             let q = px + vec2<i32>(floor(dir * max(sqrt(f) * rad_px, 1.0) + 0.5));
             dir = vec2<f32>(dir.x * GA_C - dir.y * GA_S, dir.x * GA_S + dir.y * GA_C);
-            f += 1.0 / 9.0;
+            f += each;
             if (any(q < vec2<i32>(0)) || any(q > p_max)) { continue; }
             let v = view_p(q, p_max, cam_scale, cam_bias) - c;
             let vv = dot(v, v);
             let k = max(1.0 - vv * inv_rad2, 0.0);
             s += k * max(dot(v, n) * inverseSqrt(vv + 1.0e-6) - 0.12, 0.0);
         }
-        occ += s * (1.0 / 9.0) * ring_w * select(select(2.6, 2.2, ring == 1), 1.3, ring == 2);
+        occ += s * each * ring_w * select(select(4.5, 2.4, ring == 1), 2.2, ring == 2);
     }
     let fade = 1.0 - smoothstep(500.0, 900.0, c.z);
     return vec4<f32>(clamp(1.0 - occ * fade, 0.0, 1.0));

@@ -1757,11 +1757,9 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_hiz[1], &[]);
             p.dispatch_workgroups(tx.div_ceil(8), ty.div_ceil(8), 1);
         }
-        // Legacy SSAO runs only when Vulkan hardware RT GI is off
-        if !self.rays.on {
-            pass(&mut e, &self.ao_views[0], &self.pipe_ao, &self.bg_ao, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
-            pass(&mut e, &self.ao_views[1], &self.pipe_aoblur, &self.bg_aoblur, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
-        }
+        // contact shadows, with rays on as well (ssao.wgsl)
+        pass(&mut e, &self.ao_views[0], &self.pipe_ao, &self.bg_ao, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
+        pass(&mut e, &self.ao_views[1], &self.pipe_aoblur, &self.bg_aoblur, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
         self.prof.mark(&mut e, "occlusion map + AO");
         sync_pass(&mut e, "hiz + ao");
         if p_mist > 0.0 {

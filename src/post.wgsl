@@ -97,12 +97,10 @@ fn scene(uv: vec2<f32>) -> vec3<f32> {
 fn fs_post(in: PV) -> @location(0) vec4<f32> {
     var col = scene(in.uv);
     let uv_j = in.uv + vec2<f32>(g.jit.x, -g.jit.y) * 0.5;
-    // Legacy SSAO runs only when hardware RT GI is unavailable; PHOTON WEAVE RT GI handles true occlusion
-    if (!RT_PIPELINE) {
-        let ao0 = textureSampleLevel(ao_t, post_s, uv_j, 0.0).r;
-        let lit = clamp(luma(col) / max(luma(g.sun_rad.rgb) * 0.16, 1.0e-5), 0.0, 1.0);
-        col *= mix(1.0, ao0, clamp(pv(P_CONTACT_AO) * mix(1.0, 0.55, lit), 0.0, 1.0));
-    }
+    // what stands on something darkens it (ssao.wgsl; with rays on only closely round a thing, the rest being traced)
+    let ao0 = textureSampleLevel(ao_t, post_s, uv_j, 0.0).r;
+    let lit = clamp(luma(col) / max(luma(g.sun_rad.rgb) * 0.16, 1.0e-5), 0.0, 1.0);
+    col *= mix(1.0, ao0, clamp(pv(P_CONTACT_AO) * mix(1.0, 0.7, lit), 0.0, 1.0));
     if (pv(P_MIST) > 0.0) {
         let mist = textureSampleLevel(mist_t, post_s, uv_j, 0.0);
         col = col * mist.a + mist.rgb;
