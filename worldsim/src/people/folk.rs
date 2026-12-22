@@ -131,13 +131,17 @@ impl Book {
             _ => format!("{day}."),
         }
     }
+    // somebody who can't stand whoever asks tells them nothing about themselves. The way somewhere they still tell
+    pub fn refuses(&self, ask: Ask, like: f32) -> bool {
+        like < -0.45 && !matches!(ask, Ask::Where(_))
+    }
     // the answer of somebody who stands there. from: that place
     pub fn answer(&self, p: u32, ask: Ask, from: (f32, f32), like: f32) -> String {
         let m = self.mind(p);
         let day = TODAY - 1;
         let home = self.house(self.home(p));
         let town = &self.places[home.place as usize];
-        if like < -0.45 && !matches!(ask, Ask::Where(_)) {
+        if self.refuses(ask, like) {
             return ["That is none of your business.", "Ask somebody else.", "We have nothing to talk about."][hash(p) as usize % 3].into();
         }
         match ask {
