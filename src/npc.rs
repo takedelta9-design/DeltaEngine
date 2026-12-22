@@ -20,6 +20,8 @@ const MAX_PHYS_NPCS: usize = 6;
 const HERO_ENTER_DIST: f32 = 16.0;
 const HERO_EXIT_DIST: f32 = 18.5;
 const LEAST_HEROES: usize = 2;
+const START_HEROES: usize = 4;
+const START_BAKES: usize = 6;
 const MESH_TO: [f32; LEVELS] = [9.0, 22.0, 46.0]; // metres each size of mesh is used to (a person of 1.75 m seen through a lens of 60 degrees)
 const NEAREST_PICTURE: f32 = 30.0; // whatever the frame rate
 const CHANGE: f32 = 5.0; // metres over which a mesh turns into a picture
@@ -309,6 +311,7 @@ pub struct NpcManager {
     pub ema_ms: f32,
     low_fps_t: f32,
     high_fps_t: f32,
+    steady_t: f32, // seconds at about 60 frames a second, as a screen that is waited for gives them
     free_imp_slots: Vec<usize>,
     next_id: u32,
     seed_seq: u32,
@@ -335,14 +338,15 @@ impl Default for NpcManager {
             wander: true,
             hero_pool: Vec::new(),
             slot_owner: Vec::new(),
-            hero_budget: 4,
+            hero_budget: START_HEROES,
             reach: 1.0,
             frame: 0,
             as_if: None,
-            bake_budget: 6,
+            bake_budget: START_BAKES,
             ema_ms: 14.0,
             low_fps_t: 0.0,
             high_fps_t: 0.0,
+            steady_t: 0.0,
             free_imp_slots: (0..MAX_NPCS).rev().collect(),
             next_id: 2, // 1 is reserved for the Player
             seed_seq: 1,
@@ -426,6 +430,7 @@ impl NpcManager {
         if self.ema_ms > 18.0 {
             self.low_fps_t += raw_dt;
             self.high_fps_t = 0.0;
+            self.steady_t = 0.0;
             if self.low_fps_t >= 0.25 {
                 // (somebody in full costs 3 to 4 ms, eighty meshes less than one)
                 if self.hero_budget > LEAST_HEROES {
@@ -451,6 +456,22 @@ impl NpcManager {
         } else {
             self.low_fps_t = (self.low_fps_t - raw_dt * 0.5).max(0.0);
             self.high_fps_t = (self.high_fps_t - raw_dt * 0.5).max(0.0);
+            // Where a picture waits for the screen, 60 a second never gets under 14.5 ms, and what a hitch took away
+            // would stay away. So after a long steady spell one step comes back, never past where the game started.
+            if (16.2..17.2).contains(&self.ema_ms) {
+                self.steady_t += raw_dt;
+                if self.steady_t >= 20.0 {
+                    if self.reach < 1.0 {
+                        self.reach = (self.reach + 0.10).min(1.0);
+                    } else if self.hero_budget < START_HEROES {
+                        self.hero_budget += 1;
+                    }
+                    self.bake_budget = (self.bake_budget + 1).min(START_BAKES);
+                    self.steady_t = 0.0;
+                }
+            } else {
+                self.steady_t = 0.0;
+            }
         }
     }
 
@@ -1391,5 +1412,24 @@ impl NpcManager {
         });
 
         peak_player_hit
+    }
+}
+
+#[cfg(test)]
+mod governor_tests {
+    use super::*;
+
+    #[test]
+    fn what_a_hitch_took_comes_back_at_a_held_60() {
+        let mut m = NpcManager::default();
+        for _ in 0..40 {
+            m.feed_frame_dt(0.12);
+        }
+        assert!(m.hero_budget == LEAST_HEROES && m.reach < 1.0);
+        for _ in 0..60 * 300 {
+            m.feed_frame_dt(1.0 / 60.0);
+        }
+        assert_eq!((m.hero_budget, m.bake_budget), (START_HEROES, START_BAKES));
+        assert!((m.reach - 1.0).abs() < 1e-3, "{}", m.reach);
     }
 }
