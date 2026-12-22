@@ -575,6 +575,10 @@ fn dust(o: &mut Out, v: &View, now: &Now) {
     }
 }
 
+// the tops of the chimneys among the pieces of a building, as the house counts places
+fn stack_tops(pieces: &[build::Mass]) -> impl Iterator<Item = Vec3> + '_ {
+    pieces.iter().filter(|m| m.kind() == build::CHIMNEY).map(|m| Vec3::new((m.lo[0] + m.hi[0]) * 0.5, m.hi[1], (m.lo[2] + m.hi[2]) * 0.5))
+}
 // the chimneys round a place: top, house, its trade
 type Chimneys = Vec<(Vec3, u32, u8)>;
 fn chimneys(eye: Vec3) -> Chimneys {
@@ -582,10 +586,10 @@ fn chimneys(eye: Vec3) -> Chimneys {
     let mut l = vec![];
     for s in towns::near(world::to_abs2(Vec2::new(eye.x, eye.z)), SMOKE_FAR) {
         let Some(inner) = s.inner else { continue };
-        for m in t.masses(s.k).iter().filter(|m| m.shape == build::CHIMNEY) {
-            let mid = s.place(Vec2::new((m.lo[0] + m.hi[0]) * 0.5, (m.lo[2] + m.hi[2]) * 0.5));
+        for top in stack_tops(t.masses(s.k)) {
+            let mid = s.place(Vec2::new(top.x, top.z));
             // (the pieces count their heights from the foot of the house, not from its floor)
-            l.push((Vec3::new(mid.x, s.foot + m.hi[1], mid.y), s.k, inner.trade));
+            l.push((Vec3::new(mid.x, s.foot + top.y, mid.y), s.k, inner.trade));
         }
     }
     l
@@ -739,6 +743,15 @@ mod tests {
         assert!(lit(home, 15.5, 0.0) > 80, "cold days keep the stove going");
         let smith = worldsim::people::trades::SMITH as u8;
         assert!(lit(smith, 10.0, 15.0) == 200 && lit(smith, 22.0, 15.0) == 0);
+    }
+    // (the smoke once stopped without a word when the kit began to say more in `shape`)
+    #[test]
+    fn the_chimneys_of_a_home_are_found() {
+        for seed in 0..40 {
+            let i = crate::houses::Inside { half: Vec2::new(4.0, 3.1), storeys: 1, high: 2.65, deep: 1.0, key: 0x4123_4567 + seed, trade: crate::houses::HOME, seed, facts: build::Facts::default() };
+            let (far, _) = build::house(&i, [4.0, 3.1, 2.65, 2.2], 0);
+            assert!(stack_tops(&far).any(|t| t.y > 2.65), "home {seed} has no chimney to smoke from");
+        }
     }
     #[test]
     fn no_leaf_falls_where_no_tree_stands() {
