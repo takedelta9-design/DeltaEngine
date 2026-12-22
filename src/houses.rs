@@ -275,6 +275,14 @@ impl Maker<'_> {
                 break;
             }
             self.part(Vec3::new(xd - wide, -i.deep, z - 0.30), Vec3::new(xd + wide, y, z), STONE, 0, Use::Living);
+            // a rail at either side of a flight of more than two
+            if ground(xd, z - 0.9) < y - RISE {
+                for s in [-1.0f32, 1.0] {
+                    let x = xd + s * (wide + 0.04);
+                    self.part(Vec3::new(x - 0.025, -i.deep, z - 0.175), Vec3::new(x + 0.025, y + 0.9, z - 0.125), TRIM, 0, Use::Living);
+                    self.part(Vec3::new(x - 0.03, y + 0.86, z - 0.30), Vec3::new(x + 0.03, y + 0.92, z), TRIM, 0, Use::Living);
+                }
+            }
             z -= 0.30;
         }
     }
