@@ -90,6 +90,7 @@ pub struct Inside {
     pub key: u32,   // the bits of the number homes.wgsl has for it
     pub trade: u8,  // HOME, or the trade of a business
     pub seed: u32,
+    pub facts: crate::build::Facts,
 }
 pub const HOME: u8 = 255;
 
@@ -1050,14 +1051,14 @@ mod tests {
         let key = (1.0 + 0.999 * g(11)).to_bits();
         if k % 3 != 0 {
             let r = g(1);
-            Inside { half: Vec2::new(4.6 + 1.8 * r, 3.5 + (r * 7.0).fract()), storeys: if g(2) < 0.6 { 1 } else { 2 }, high: 2.65, deep: 1.2, key, trade: HOME, seed: k }
+            Inside { half: Vec2::new(4.6 + 1.8 * r, 3.5 + (r * 7.0).fract()), storeys: if g(2) < 0.6 { 1 } else { 2 }, high: 2.65, deep: 1.2, key, trade: HOME, seed: k, facts: Default::default() }
         } else {
             let most = [1.0, 3.0, 8.0, 20.0, 45.0, 90.0][(g(3) * 5.99) as usize] as f32;
             let trade = (g(4) * (K as f32 - 0.01)) as usize;
             let n = most.sqrt();
             let half = Vec2::new((4.5 + n * 1.5).min(17.0), (3.8 + n * 0.9).min(11.0));
             let (s, h) = match trade { FARM | HERDS => (1, 4.2), BOATS | WOODS | QUARRY | CARTER | BUILDER => (1, 3.6), MINE | COLLIERY | PLANT => (1, 4.5), WEAVER | SMITH | JOINER | BREWER | ENGINES => (if most > 60.0 { 2 } else { 1 }, 4.4), HOSPITAL | TEACHER | HALL | OFFICE => (if most > 60.0 { 4 } else if most > 16.0 { 3 } else { 2 }, 3.1), GARAGE => (1, 4.0), INN => (2, 2.8), _ => (if most > 5.0 { 2 } else { 1 }, 2.9) };
-            Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k }
+            Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k, facts: Default::default() }
         }
     }
     // no furniture stands through a post of a hall. (Without library/things there is no furniture and nothing to look at)
