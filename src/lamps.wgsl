@@ -1,6 +1,7 @@
 // The light of lamps as it is seen from outside (lamps.rs), drawn over the finished scene. After common.wgsl.
 @group(0) @binding(1) var depth_t: texture_depth_multisampled_2d;
-const LAMP: vec3<f32> = vec3<f32>(1.0, 0.52, 0.19);           // a paraffin flame behind old glass
+// a paraffin flame behind old glass; t: from a smoky red to a clean pale yellow
+fn flame(t: f32) -> vec3<f32> { return mix(vec3<f32>(1.0, 0.34, 0.08), vec3<f32>(1.0, 0.66, 0.34), t); }
 struct LIn {
     @location(0) at: vec4<f32>,                              // from the camera; how far it reaches
     @location(1) out: vec4<f32>,                             // the way out of the wall; how strong
@@ -13,6 +14,8 @@ struct LV {
     @location(1) @interpolate(flat) out: vec4<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) wp: vec3<f32>,
+    @location(4) @interpolate(flat) wide: vec4<f32>,
+    @location(5) @interpolate(flat) high: vec4<f32>,
 }
 @vertex
 fn vs_spill(v: LIn, @builtin(vertex_index) vi: u32) -> LV {
@@ -28,6 +31,8 @@ fn vs_spill(v: LIn, @builtin(vertex_index) vi: u32) -> LV {
     o.pos = to_clip(o.wp);
     o.at = v.at;
     o.out = v.out;
+    o.wide = v.wide;
+    o.high = v.high;
     return o;
 }
 // where what is seen in a pixel is, from the camera
@@ -52,6 +57,12 @@ fn fs_spill(in: LV) -> @location(0) vec4<f32> {
     // only in front of its own wall: nothing shines back into the house
     let front = smoothstep(0.02, 0.45, dot(-to, in.out.xyz) / max(far, 0.05));
     if (front <= 0.0) { discard; }
+    // the shape of the opening, thrown out and widening, with the shadow of the middle bar in it
+    let ahead = dot(-to, in.out.xyz);
+    let wide = in.wide.w + 0.45 * ahead;
+    let along = abs(dot(-to, in.wide.xyz));
+    let shape = (1.0 - smoothstep(wide - 0.15, wide + 0.35 + 0.1 * ahead, along)) * mix(0.55, 1.0, smoothstep(0.03, 0.10 + 0.03 * ahead, along));
+    let pool = 0.08 + 0.92 * shape;
     // the way the surface looks, from its neighbours in the picture (the nearer one each way, so that edges stay clean)
     let r = seen(px + vec2<i32>(1, 0));
     let le = seen(px - vec2<i32>(1, 0));
@@ -68,8 +79,8 @@ fn fs_spill(in: LV) -> @location(0) vec4<f32> {
     let ndl = 0.25 + 0.75 * max(dot(n, l), 0.0);
     // how much the night itself gives, as it comes out of the tone curve
     let night = max(dot(g.amb_sky.rgb * 0.8 + g.amb_gnd.rgb * 0.3, vec3<f32>(0.3, 0.6, 0.1)) * g.amb_sky.a, 0.01);
-    let k = min(in.out.w * fall * ndl * front * 7.0 / night, 24.0);
-    return vec4<f32>(LAMP * k, 0.0);
+    let k = min(in.out.w * fall * ndl * front * pool * 8.0 / night, 24.0);
+    return vec4<f32>(flame(in.high.z) * k, 0.0);
 }
 @vertex
 fn vs_pane(v: LIn, @builtin(vertex_index) vi: u32) -> LV {
@@ -80,6 +91,7 @@ fn vs_pane(v: LIn, @builtin(vertex_index) vi: u32) -> LV {
     o.at = vec4<f32>(v.at.xyz, v.wide.w);
     o.out = v.out;
     o.uv = c;
+    o.high = v.high;
     // the house the player is in is opened (rooms.wgsl): its walls sink, and no pane may be left hanging in the air
     if (g.cut.w > 0.0 && abs(g.cut2.y - v.high.y) < 0.25 && g.cut2.w > 0.05) { o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0); }
     return o;
@@ -102,5 +114,17 @@ fn fs_pane(in: LV) -> @location(0) vec4<f32> {
     let glow = (0.75 - 0.25 * in.uv.y) * (1.0 - 0.25 * in.uv.x * in.uv.x) * mix(0.35, 1.0, bar);
     // near by one looks through the window into the lit room, so the pane itself does little
     let far = mix(0.12, 1.0, smoothstep(12.0, 34.0, length(in.wp)));
-    return vec4<f32>(LAMP * (glow * far * in.out.w * 1.7 / g.amb_sky.a), 0.0);
+    // curtains in most: drawn to the sides, some red, some green, some plain linen; here and there a blind half down
+    var cloth = vec3<f32>(1.0);
+    let own = in.high.w;
+    if (own < 0.65) {
+        let drawn = 0.25 + 0.6 * fract(own * 7.3);
+        let hang = smoothstep(1.0 - drawn - 0.06, 1.0 - drawn + 0.06, abs(in.uv.x) + 0.12 * in.uv.y * in.uv.y);
+        var dye = vec3<f32>(0.75, 0.70, 0.55);
+        if (own < 0.22) { dye = vec3<f32>(0.62, 0.12, 0.08); } else if (own < 0.40) { dye = vec3<f32>(0.22, 0.38, 0.16); }
+        cloth = mix(vec3<f32>(1.0), dye * (0.75 + 0.25 * cos(in.uv.x * 26.0)), hang);
+    } else if (own > 0.85) {
+        cloth = mix(vec3<f32>(1.0), vec3<f32>(0.5, 0.34, 0.2), smoothstep(0.0, 0.08, in.uv.y - 0.1));
+    }
+    return vec4<f32>(flame(in.high.z) * cloth * (glow * far * in.out.w * 1.7 / g.amb_sky.a), 0.0);
 }

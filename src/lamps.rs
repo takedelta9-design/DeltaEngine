@@ -77,7 +77,7 @@ pub fn room(seed: u32, trade: u8, what: Use, h: f32, sun: f32) -> f32 {
 }
 
 // ---------------------------------------------------------------- outside
-const SPILLS: usize = 192; // patches of light on the ground and walls
+const SPILLS: usize = 256; // patches of light on the ground and walls
 const PANES: usize = 1536; // glowing windows
 const SPILL_FAR: f32 = 70.0;
 const PANE_FAR: f32 = 320.0;
@@ -88,7 +88,7 @@ struct Light {
     at: [f32; 4],   // from the camera; how far it reaches
     out: [f32; 4],  // the way out of the wall; how strong
     wide: [f32; 4], // along the wall; half as wide
-    high: [f32; 4], // half as high, the number of the house + 1, -, -
+    high: [f32; 4], // half as high, the number of the house + 1, two numbers of its own from 0 to 1
 }
 pub struct Lamps {
     spill: wgpu::RenderPipeline,
@@ -119,31 +119,28 @@ fn of(s: &Solid, eye: glam::Vec3, h: f32, sun: f32, panes: &mut Vec<Light>, spil
         2 => (Vec2::new(i.half.x, a), Vec2::X, Vec2::Y),
         _ => (Vec2::new(-i.half.x, a), -Vec2::X, Vec2::Y),
     };
-    let open = build::openings(&i);
-    let mut per_face = [(Vec3::ZERO, 0u32, Vec3::ZERO); 4];
-    for (n, o) in open.iter().filter(|o| o.kind == build::WINDOW).enumerate() {
+    for (n, o) in build::openings(&i).iter().filter(|o| o.kind == build::WINDOW).enumerate() {
+        let n = n as u32;
         // upstairs is dark until bed time; downstairs not every window is of a lit room
-        let lit = if o.storey > 0 { abed || dice(i.seed, 40 + n as u32) < 0.15 } else { dice(i.seed, 40 + n as u32) < 0.8 };
+        let lit = if o.storey > 0 { abed || dice(i.seed, 40 + n) < 0.15 } else { dice(i.seed, 40 + n) < 0.8 };
         if !lit {
             continue;
         }
         let (q, out, along) = wall(o.face, o.at);
         let p = place(q, s.floor() + o.y);
-        if o.storey == 0 {
-            let f = &mut per_face[o.face as usize];
-            (f.0, f.1, f.2) = (f.0 + p, f.1 + 1, way(out));
-        }
+        // one house burns a bright lamp, the next a candle; a room behind has less of it
+        let power = dim * (0.55 + 0.75 * dice(i.seed, 7)) * (0.7 + 0.5 * dice(i.seed, 80 + n));
+        let own = [dice(i.seed, 9) * 0.7 + 0.3 * dice(i.seed, 120 + n), dice(i.seed, 160 + n)];
         if far < PANE_FAR {
-            panes.push(Light { at: p.extend(0.0).into(), out: way(out).extend(dim * (0.85 + 0.3 * dice(i.seed, 7))).into(), wide: way(along).extend(o.half.x).into(), high: [o.half.y, s.k as f32 + 1.0, 0.0, 0.0] });
+            panes.push(Light { at: p.extend(0.0).into(), out: way(out).extend(power).into(), wide: way(along).extend(o.half.x).into(), high: [o.half.y, s.k as f32 + 1.0, own[0], own[1]] });
+        }
+        if far < SPILL_FAR && o.storey == 0 {
+            let from = p + way(out) * 0.06;
+            spills.push((from.length(), Light { at: from.extend(6.5).into(), out: way(out).extend(power * 0.8).into(), wide: way(along).extend(o.half.x).into(), high: [o.half.y, 0.0, own[0], own[1]] }));
         }
     }
     if far > SPILL_FAR {
         return;
-    }
-    for (sum, n, out) in per_face.into_iter().filter(|f| f.1 > 0) {
-        let p = sum / n as f32 + out * 0.12;
-        let power = dim * 0.55 * (n as f32).sqrt();
-        spills.push((p.length(), Light { at: p.extend(7.0).into(), out: out.extend(power).into(), wide: [0.0; 4], high: [0.0; 4] }));
     }
     // an open door lets out much more
     let Some(m) = crate::inside::plan_of(s.k) else { return };
@@ -154,7 +151,7 @@ fn of(s: &Solid, eye: glam::Vec3, h: f32, sun: f32, panes: &mut Vec<Light>, spil
         }
         let mid = d.hinge + d.along * 0.5;
         let p = place(mid, s.floor() + 1.5) + way(-d.away) * 0.1;
-        spills.push((p.length(), Light { at: p.extend(7.5).into(), out: way(-d.away).extend(dim * open * 1.4).into(), wide: [0.0; 4], high: [0.0; 4] }));
+        spills.push((p.length(), Light { at: p.extend(7.5).into(), out: way(-d.away).extend(dim * open * 1.6).into(), wide: way(d.along).extend(0.5).into(), high: [1.05, 0.0, 0.3, 0.0] }));
     }
 }
 impl Lamps {

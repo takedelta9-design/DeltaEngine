@@ -147,6 +147,7 @@ fn indoors(alb: vec3<f32>, n: vec3<f32>, q: vec3<f32>, h: House, slot: u32, shad
     // ---- the windows of this room
     var pane_light = 0.0;
     var sun_in = 0.0;
+    var sun_room = 0.0;     // what the sun throws in at all, and the room passes on
     var k = h.open.x;
     for (var f = 0u; f < 4u; f++) {
         let many = (h.open.y >> (8u * f)) & 255u;
@@ -171,6 +172,7 @@ fn indoors(alb: vec3<f32>, n: vec3<f32>, q: vec3<f32>, h: House, slot: u32, shad
             pane_light += 4.0 * half.x * half.y * (0.25 + 0.75 * through) * clamp(dot(nh, l) * 0.6 + 0.4, 0.0, 1.0) / (d2 + 0.55);
             // the sun, when this window is between it and here
             let towards = dot(sun, out);
+            if (sun.y > 0.02) { sun_room += 4.0 * half.x * half.y * max(towards, 0.0); }
             if (towards > 0.03 && sun.y > 0.02) {
                 let t = (wall - dot(q, out)) / towards;
                 let hit = q + sun * t;
@@ -188,8 +190,8 @@ fn indoors(alb: vec3<f32>, n: vec3<f32>, q: vec3<f32>, h: House, slot: u32, shad
     var under = 1.0;
     if (found) {
         let gap = min(q.xz - rect.xy, rect.zw - q.xz);
-        if (abs(nh.x) < 0.7) { ao *= mix(0.62, 1.0, smoothstep(0.0, 0.7, gap.x)); }
-        if (abs(nh.z) < 0.7) { ao *= mix(0.62, 1.0, smoothstep(0.0, 0.7, gap.y)); }
+        if (abs(nh.x) < 0.7) { ao *= mix(0.45, 1.0, smoothstep(0.0, 1.1, gap.x)); }
+        if (abs(nh.z) < 0.7) { ao *= mix(0.45, 1.0, smoothstep(0.0, 1.1, gap.y)); }
         for (var i = 0u; i < count; i++) {
             let box_ = insides[first + i * 2u];
             let up = insides[first + i * 2u + 1u];
@@ -208,7 +210,12 @@ fn indoors(alb: vec3<f32>, n: vec3<f32>, q: vec3<f32>, h: House, slot: u32, shad
     let side = 1.0 + 0.08 * dot(n, vec3<f32>(0.52, 0.0, 0.33));
     let foot = mix(0.78, 1.0, smoothstep(0.0, 0.3, y + max(n.y, 0.0)));
     // a room without a window of its own gets a little from next door
-    var light = sky * (select(1.0, 0.72, found) + 3.0 * pane_light) * ao * under + sun_col() * (sun_in * 0.85);
+    // the light of a low sun is warm and fills a room it shines into; at noon what comes in is the sky, cool and from above
+    let low = 1.0 - smoothstep(0.45, 0.75, g.sun.y);
+    let day = smoothstep(0.0, 0.12, g.sun.y);
+    let tone = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.98, 1.14), vec3<f32>(1.22, 0.98, 0.72), low), day);
+    var light = (sky * (select(0.9, 0.55, found) + 3.6 * pane_light) * tone + sun_col() * (min(sun_room, 1.5) * 0.085 * (0.4 + low))) * ao * under
+        + sun_col() * (sun_in * 2.2);
     if (lamp > 0.0) {
         let v = lamp_at - q;
         let d2 = dot(v, v);
