@@ -43,6 +43,9 @@ struct Body {
     own: wgpu::Buffer, // this person's own triangles: hair, eyes, skirts
     n_own: u32,
     skin: wgpu::BindGroup,
+    // what they hold, apart from the rest: it changes often, and the body is dear to make
+    held: Option<crate::held::Item>,
+    hand: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
 }
 struct Show {
     id: u32,
@@ -285,6 +288,9 @@ impl Lod {
             let b = self.body(gpu, sc);
             self.bodies.insert(id, b);
         }
+        if let Some(b) = self.bodies.get_mut(&id).filter(|b| b.held != sc.cloth.held) {
+            (b.held, b.hand) = (sc.cloth.held, sc.cloth.held.map(|i| hand(gpu, sc, i)));
+        }
         let n = self.w.len() as u32;
         who.at[3] = (n as usize * self.per * 3) as f32;
         self.b.extend_from_slice(bones);
@@ -426,6 +432,8 @@ impl Lod {
             n_own: idx.len() as u32,
             own: mk("person: own triangles", bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX),
             skin: sc.pics[sc.skin].1.bg.clone(),
+            held: None,
+            hand: None,
         }
     }
     fn put(&self, p: &mut wgpu::RenderPass<'_>, id: u32, who: u32, level: usize, idx_on: &mut bool) {
@@ -440,6 +448,10 @@ impl Lod {
         if b.n_own > 0 {
             p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
             p.draw_indexed(0..b.n_own, 0, who..who + 1);
+            *idx_on = false;
+        }
+        if b.hand.is_some() {
+            put_hand(p, b, who);
             *idx_on = false;
         }
     }
@@ -469,13 +481,13 @@ impl Lod {
                 continue;
             }
             let Some(b) = self.bodies.get(&s.id) else { continue };
-            if b.n_own == 0 {
-                continue;
-            }
             p.set_bind_group(1, &b.skin, &[]);
-            p.set_vertex_buffer(0, b.points.slice(..));
-            p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..b.n_own, 0, s.who..s.who + 1);
+            if b.n_own > 0 {
+                p.set_vertex_buffer(0, b.points.slice(..));
+                p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
+                p.draw_indexed(0..b.n_own, 0, s.who..s.who + 1);
+            }
+            put_hand(p, b, s.who);
         }
     }
     pub fn cast(&self, p: &mut wgpu::RenderPass<'_>, g0: &wgpu::BindGroup) {
@@ -504,13 +516,13 @@ impl Lod {
                 continue;
             }
             let Some(b) = self.bodies.get(&s.id) else { continue };
-            if b.n_own == 0 {
-                continue;
-            }
             p.set_bind_group(1, &b.skin, &[]);
-            p.set_vertex_buffer(0, b.points.slice(..));
-            p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..b.n_own, 0, s.who..s.who + 1);
+            if b.n_own > 0 {
+                p.set_vertex_buffer(0, b.points.slice(..));
+                p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
+                p.draw_indexed(0..b.n_own, 0, s.who..s.who + 1);
+            }
+            put_hand(p, b, s.who);
         }
     }
     // into disjoint tiles of the impostors' pictures: bodies first (single pipeline + body index buffer bind), then hair/eyes/skirts
@@ -535,7 +547,7 @@ impl Lod {
         }
         for (i, job) in jobs.iter().enumerate() {
             let Some(b) = self.bodies.get(&job.id) else { continue };
-            if b.n_own == 0 {
+            if b.n_own == 0 && b.hand.is_none() {
                 continue;
             }
             let tx = (job.tile & mask) * tile_px;
@@ -544,9 +556,12 @@ impl Lod {
             p.set_scissor_rect(tx, ty, tile_px, tile_px);
             p.set_bind_group(0, g0, &[i as u32 * stride]);
             p.set_bind_group(1, &b.skin, &[]);
-            p.set_vertex_buffer(0, b.points.slice(..));
-            p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..b.n_own, 0, job.who..job.who + 1);
+            if b.n_own > 0 {
+                p.set_vertex_buffer(0, b.points.slice(..));
+                p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
+                p.draw_indexed(0..b.n_own, 0, job.who..job.who + 1);
+            }
+            put_hand(p, b, job.who);
         }
     }
     // into one tile of the impostors' pictures
@@ -557,6 +572,32 @@ impl Lod {
         p.set_bind_group(2, &self.bg, &[]);
         self.put(p, id, who, 1, &mut false);
     }
+}
+
+fn put_hand(p: &mut wgpu::RenderPass<'_>, b: &Body, who: u32) {
+    let Some((points, idx, n)) = &b.hand else { return };
+    p.set_vertex_buffer(0, points.slice(..));
+    p.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
+    p.draw_indexed(0..*n, 0, who..who + 1);
+}
+// what somebody holds, as points of the body that go with the right wrist alone
+fn hand(gpu: &Gpu, sc: &Scene, item: crate::held::Item) -> (wgpu::Buffer, wgpu::Buffer, u32) {
+    use wgpu::util::DeviceExt;
+    let w = sc.d.bone("wrist.R");
+    let m = crate::held::mesh(item);
+    let v: Vec<Point> = crate::held::on_wrist(&sc.d, &sc.rest, item)
+        .map(|(p, n, c)| Point {
+            pos: (sc.rest.j[w] + p).to_array(),
+            nrm: [n.x, n.y, n.z, made_of_cloth(m.cloth)].map(|x| (x.clamp(-1.0, 1.0) * 127.0).round() as i8),
+            uv: [0.0; 2],
+            col: [c[0], c[1], c[2], 0.0].map(|x| (x * 65535.0).round() as u16),
+            bi: [w as u8, 0, 0, 0],
+            bw: [255, 0, 0, 0],
+            side: 0.0,
+        })
+        .collect();
+    let mk = |label, contents: &[u8], usage| gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage });
+    (mk("person: held", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX), mk("person: held triangles", bytemuck::cast_slice(&m.idx), wgpu::BufferUsages::INDEX), m.idx.len() as u32)
 }
 
 // the bones of somebody as rows of matrices, from the modelled pose to where they are, seen from where they stand

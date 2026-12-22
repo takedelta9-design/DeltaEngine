@@ -574,6 +574,14 @@ pub struct Manner {
     pub pace: f32, // of the recorded walk, at most 1: the steps get shorter and slower
     pub carry: Carriage,
 }
+impl Manner {
+    // with something heavy in the right hand: slower, that arm hangs, the back leans the other way
+    pub fn burdened(mut self) -> Manner {
+        self.pace = (self.pace * 0.9).max(0.55);
+        self.carry.load = 1.0;
+        self
+    }
+}
 impl Default for Manner {
     fn default() -> Manner {
         Manner { pace: 1.0, carry: Carriage::default() }
@@ -583,13 +591,13 @@ impl Default for Manner {
 fn heavy(trade: usize) -> bool {
     matches!(trade, FARM | HERDS | WOODS | QUARRY | BUILDER | BOATS | CARTER | SMITH | MINE)
 }
-pub fn manner(seed: u32, day: i32, hour: f32, age: i32, trade: Option<u8>, what: Do, rain: f32) -> Manner {
+pub fn manner(seed: u32, day: i32, hour: f32, age: i32, trade: Option<u8>, what: Do, rain: f32, warm: f32) -> Manner {
     let mut own = Dice(seed ^ 0x6a17);
     let mut mood = Dice(seed ^ (day as u32).wrapping_mul(0x2545_f491));
     let old = ((age - 45) as f32 / 40.0).clamp(0.0, 1.0);
     let wet = ((rain - 0.08) / 0.3).clamp(0.0, 1.0);
     let mut pace = 1.0 - 0.38 * old * old.sqrt() - own.of(0.0, 0.08);
-    let mut c = Carriage { tempo: own.of(0.94, 1.07) - 0.08 * old, stoop: own.of(-0.02, 0.05) + 0.45 * old * old * own.of(0.6, 1.0), nod: own.of(-0.04, 0.07), swing: own.of(0.75, 1.2) - 0.35 * old, shift: 0.0 };
+    let mut c = Carriage { tempo: own.of(0.94, 1.07) - 0.08 * old, stoop: own.of(-0.02, 0.05) + 0.45 * old * old * own.of(0.6, 1.0), nod: own.of(-0.04, 0.07), swing: own.of(0.75, 1.2) - 0.35 * old, ..Default::default() };
     // a good day or a bad one
     let m = mood.next();
     if m < 0.18 {
@@ -606,10 +614,19 @@ pub fn manner(seed: u32, day: i32, hour: f32, age: i32, trade: Option<u8>, what:
         Do::Work if hour < 9.0 => c.tempo *= 1.05,
         _ => {}
     }
-    // rain: the head down and the shoulders in; who can, hurries
+    // cold: the shoulders in, the arms close, a brisker step. Heat: nobody hurries
+    let (cold, hot) = (((4.0 - warm) / 10.0).clamp(0.0, 1.0), ((warm - 21.0) / 8.0).clamp(0.0, 1.0));
+    c.tempo *= 1.0 + 0.08 * cold * (1.0 - old) - 0.07 * hot;
+    (c.stoop, c.nod, c.swing) = (c.stoop + 0.07 * cold, c.nod + 0.07 * cold + 0.06 * hot, c.swing * (1.0 - 0.35 * cold));
+    pace *= 1.0 - 0.14 * hot;
+    // rain: the head down and the shoulders in; who can, hurries. Under the freezing point it is snow: careful steps
     if wet > 0.0 {
-        c.tempo *= 1.0 + wet * 0.16 * (1.0 - old);
-        pace = pace.max(pace + (1.0 - pace) * wet * (1.0 - old));
+        if warm > 0.5 {
+            c.tempo *= 1.0 + wet * 0.16 * (1.0 - old);
+            pace = pace.max(pace + (1.0 - pace) * wet * (1.0 - old));
+        } else {
+            pace *= 1.0 - 0.16 * wet;
+        }
         (c.stoop, c.nod, c.swing) = (c.stoop + 0.10 * wet, c.nod + 0.22 * wet, c.swing * (1.0 - 0.45 * wet));
     }
     (c.tempo, c.stoop) = (c.tempo.clamp(0.85, 1.2), c.stoop.min(0.55));
@@ -645,7 +662,10 @@ pub struct Body {
     emote: f32,
     was: (DVec2, f32),
     stuck: u32,
+    halt: f32,              // seconds they still stand, having got no further
     pub push: bool,         // through whatever holds them
+    pub trade: Option<u8>,
+    laden: bool,            // on the way from the shop, with what they bought
 }
 fn flat(way: f32) -> Vec3 {
     Vec3::new(way.sin(), 0.0, way.cos())
@@ -728,6 +748,12 @@ impl Body {
         sc.world_carry(Carriage { shift: if stands { self.weight.0 } else { 0.0 }, ..self.manner.carry });
         let still = |sc: &mut Scene, look: Vec3| sc.set_world_steer(Vec2::ZERO, None, 0, (head - look * 2.5, look));
         let sits = sc.settle.is_some();
+        // at work the hand holds what the work is done with
+        sc.world_hold(match self.state {
+            State::Stay if !sits && !self.talk && self.chat.is_none() => crate::held::choose(self.trade, self.deed.what, self.goal.sort),
+            _ if self.laden && !sits => Some(crate::held::Item::Basket),
+            _ => None,
+        });
         let between = matches!(self.state, State::Down | State::Up);
         // (whoever has just been talked to does not say hello again when it is over)
         if self.talk {
@@ -798,10 +824,17 @@ impl Body {
                     }
                 }
                 let Some(s) = self.route.get(self.at) else {
-                    (self.state, self.t) = (State::Turn, 0.0);
+                    (self.state, self.t, self.stuck, self.push, self.laden) = (State::Turn, 0.0, 0, false, false);
                     still(sc, look);
                     return;
                 };
+                // whoever got no further stands a moment: legs that walk on the spot slide
+                if self.halt > 0.0 {
+                    self.halt -= dt;
+                    still(sc, look);
+                    self.was.1 = 0.0;
+                    return;
+                }
                 let d = place(s) - me;
                 let far = d.length();
                 let mut dir = d.normalize_or(Vec2::Y);
@@ -820,23 +853,29 @@ impl Body {
                 // eyes on the way, with a look to the side now and then (not on stairs and between furniture)
                 let look = if meets { look } else { flat(dir.x.atan2(dir.y) + if s.y.is_none() { self.glance.0 } else { 0.0 }) };
                 sc.set_world_steer(go, None, 0, (head - look * 2.5, look));
-                // no nearer for a while: another way, and in the end straight through
+                // no nearer for a while: they stop and try again, then ask for another way, and only then go through
+                let here = world::to_abs2(me);
+                if self.was.1 == 0.0 {
+                    self.was.0 = here;
+                }
                 self.was.1 += dt;
-                if self.was.1 > 1.6 {
-                    let here = world::to_abs2(me);
-                    if towns::off(self.was.0, here).length() < 0.3 {
+                if self.was.1 > 1.2 {
+                    if towns::off(self.was.0, here).length() < 0.18 {
                         self.stuck += 1;
-                        self.push = self.stuck >= 2;
-                        if self.stuck == 5 {
-                            (self.state, self.asked, self.push) = (State::Ask, false, false);
+                        match self.stuck {
+                            1 => self.halt = 0.8 + rnd,
+                            2 => (self.state, self.asked) = (State::Ask, false),
+                            3 | 4 => self.push = true,
+                            _ => (self.state, self.asked, self.push, self.stuck) = (State::Ask, false, false, 2),
                         }
                     } else {
                         self.stuck = self.stuck.saturating_sub(1);
+                        self.push &= self.stuck > 0;
                     }
-                    self.was = (here, 0.0);
+                    self.was.1 = 0.0;
                 }
                 if self.push {
-                    sc.world_shove_mover(d.normalize_or_zero() * (1.0 * dt).min(far));
+                    sc.world_press(d.normalize_or_zero() * (1.0 * dt).min(far));
                 }
             }
             State::Turn => {
@@ -913,6 +952,7 @@ pub struct Folk {
     pub sun: bool, // the sun goes with the hour
     pub clock: f64, // hours since the midnight before the first morning
     pub rain: f32,  // how much it rains, 0..1: they feel it (manner)
+    warm: f32,      // degrees where the player is, this day of the year
     pub known: HashMap<u32, f32>, // whom the player has talked to, and what they think of them, -1 to 1
     moods: HashMap<u32, f32>, // the same for those whose name the player does not know
     book: Option<Arc<Book>>,
@@ -929,7 +969,7 @@ pub struct Folk {
 }
 impl Default for Folk {
     fn default() -> Folk {
-        Folk { on: true, sun: true, rain: 0.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
+        Folk { on: true, sun: true, rain: 0.0, warm: 10.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
     }
 }
 // how high the sun stands at an hour, and where. It never goes far under the horizon: nights are blue, not black
@@ -1092,6 +1132,7 @@ impl Folk {
             }
         }
         // ---- those who have a body
+        self.warm = crate::wild::warmth(player.place.x, player.place.y, crate::start_day() + day as f32);
         self.waits.retain(|_, w| {
             let left_alone = *w < 0.0;
             *w += long;
@@ -1127,12 +1168,17 @@ impl Folk {
                     f.tell(if night { ["Get out of my house! Now!", "What are you doing in here at this hour?"][c % 2] } else { ["Who let you in?", "This is my home. What do you want?", "Can I help you? This is a private house."][c % 3] }, 5.0);
                 }
             }
-            f.manner = manner(d.seed, day, hour, d.age, d.job.map(|j| j.1), f.deed.what, self.rain);
+            f.trade = d.job.map(|j| j.1);
+            f.manner = manner(d.seed, day, hour, d.age, f.trade, f.deed.what, self.rain, self.warm);
+            if f.laden {
+                f.manner = f.manner.burdened();
+            }
             if down || f.talk || f.chat.is_some() {
                 continue;
             }
             if let Some(now) = d.now(hour) {
                 if now.deed != f.deed && f.state != State::Up && f.state != State::Down {
+                    f.laden = f.deed.what == Do::Buy && now.deed.what != Do::Buy;
                     (f.deed, f.turn) = (now.deed, now.i as u32 * 16);
                     f.leave(&n.scene);
                 }
@@ -1209,7 +1255,7 @@ impl Folk {
             };
             if f.state == State::Ask && f.deed == a.deed && f.turn == a.turn {
                 (f.route, f.at, f.goal, f.state, f.t) = (a.route, 0, a.goal, State::Walk, 0.0);
-                (f.stuck, f.push, f.was.1) = (0, false, 0.0);
+                (f.push, f.halt, f.was.1) = (false, 0.0, 0.0);
             }
             return;
         };
@@ -1253,7 +1299,7 @@ impl Folk {
         let state = if !there { State::Walk } else { State::Stay };
         let stay = if a.goal.stay < 1.0e6 { a.goal.stay * (worldsim::grid::hash(a.who) >> 24) as f32 / 256.0 } else { f32::MAX };
         let goal = if there { Goal { stay, ..a.goal } } else { a.goal };
-        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, TODAY), None, a.deed.what, self.rain), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, push: false };
+        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, TODAY), None, a.deed.what, self.rain, self.warm), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, halt: 0.0, push: false, trade: None, laden: false };
         if !npcs.add(player, *sc, body, way) {
             self.free_spots(a.who);
         }
@@ -1380,7 +1426,7 @@ mod tests {
     #[test]
     fn manners() {
         let avg = |age, rain, trade, what| {
-            let l: Vec<Manner> = (0..200).map(|s| manner(worldsim::grid::hash(s), 3, 17.0, age, trade, what, rain)).collect();
+            let l: Vec<Manner> = (0..200).map(|s| manner(worldsim::grid::hash(s), 3, 17.0, age, trade, what, rain, 12.0)).collect();
             assert!(l.iter().all(|m| (0.55..=1.0).contains(&m.pace) && (0.8..1.3).contains(&m.carry.tempo) && m.carry.stoop < 0.6));
             let n = l.len() as f32;
             [l.iter().map(|m| m.pace * m.carry.tempo).sum::<f32>() / n, l.iter().map(|m| m.carry.stoop).sum::<f32>() / n, l.iter().map(|m| m.carry.nod).sum::<f32>() / n]
@@ -1391,6 +1437,13 @@ mod tests {
         assert!(old[0] < young[0] * 0.8 && old[1] > young[1] + 0.15);
         assert!(wet[0] > young[0] * 1.08 && wet[2] > young[2] + 0.15);
         assert!(weary[0] < home[0] * 0.95 && weary[1] > home[1] + 0.05);
+        // the season shows: hunched and close in frost, slow in heat, careful in snow; a load slows and hangs one arm
+        let at = |warm, rain| manner(5, 3, 12.0, 30, None, Do::Stroll, rain, warm);
+        let (mild, frost, heat, snow) = (at(12.0, 0.0), at(-8.0, 0.0), at(30.0, 0.0), at(-8.0, 1.0));
+        println!("RESULT mild {mild:.2?}\nRESULT frost {frost:.2?}\nRESULT heat {heat:.2?}\nRESULT snow {snow:.2?}");
+        assert!(frost.carry.stoop > mild.carry.stoop + 0.05 && frost.carry.swing < mild.carry.swing * 0.8);
+        assert!(heat.pace * heat.carry.tempo < mild.pace * mild.carry.tempo * 0.9 && snow.pace < frost.pace * 0.9);
+        assert!(mild.burdened().pace < mild.pace && mild.burdened().carry.load == 1.0);
     }
     // whoever joins a ring finds room in it, and the word goes round
     #[test]
