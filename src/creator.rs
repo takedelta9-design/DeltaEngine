@@ -114,6 +114,10 @@ fn scalp_tint(c: &Person) -> [f32; 3] {
     let dull = tint[0] * 0.35 + tint[1] * 0.45 + tint[2] * 0.20;
     tint.map(|c| c + (dull - c) * 0.45)
 }
+// the whole outfits of the wardrobe library, which townspeople may be dressed in
+fn curated_outfits() -> Vec<std::path::PathBuf> {
+    cloth::library().into_iter().filter(|p| p.extension().is_some_and(|e| e == "outfit")).collect()
+}
 // somebody's hair, grown and waiting for the card (Scene::growth)
 pub struct Grown {
     groom: Option<groom::Groom>,
@@ -1253,12 +1257,15 @@ impl Scene {
     // Dress a character in a full, cohesive randomized outfit using the wardrobe library and procedural garments.
     fn dress_random(&mut self) {
         self.cloth.worn = [None, None, None];
+        let male = self.c.base.m[0] >= 0.5;
         // 25% chance to pick a curated wardrobe .outfit and tint it uniquely
         if self.rnd() < 0.25 {
-            let lib: Vec<_> = cloth::library().into_iter().filter(|p| p.ends_with(".outfit")).collect();
+            let lib = curated_outfits();
             if !lib.is_empty() {
                 let pick = (self.rnd() * lib.len() as f32) as usize % lib.len();
-                if self.cloth.load_design(&lib[pick]).is_ok() {
+                // (a man is not put into a dress or a skirt here either: see the pools below)
+                let fits = self.cloth.load_design(&lib[pick]).is_ok() && !(male && self.cloth.worn.iter().flatten().any(|g| g.name() == "dress" || cloth::WEARS[g.wear].2 == 2));
+                if fits {
                     for i in 0..self.cloth.worn.len() {
                         let dh = (self.rnd() - 0.5) * 0.25;
                         let dv = (self.rnd() - 0.5) * 0.18;
@@ -1269,9 +1276,9 @@ impl Scene {
                     }
                     return;
                 }
+                self.cloth.worn = [None, None, None];
             }
         }
-        let male = self.c.base.m[0] >= 0.5;
         let top_pool: &[usize] = if male { &[2, 3, 4, 6, 7] } else { &[1, 2, 3, 4, 5, 6, 7, 9] };
         let top_w = top_pool[(self.rnd() * top_pool.len() as f32) as usize % top_pool.len()];
         let mut top = cloth::Garment::template(top_w, 0);
