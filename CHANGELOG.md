@@ -56,6 +56,9 @@ About 170 repairs, found by going through the whole game.
   - the sky that stones and sticks hide is worked out again when something has changed, no longer in every picture
   - people who walk no longer have all trees, stones and plants around them drawn anew for their shadow, and houses throw none at night
 - Debug, Timing: **Write to a file** adds the numbers of the page to `out/timing.txt`, with the place and the hour. The parts are named more finely
+- **Hunger, and food that can be eaten**: a full stomach lasts a day of the game, which is an hour of playing; running uses twice as much. "Eat" stands in the list of places of every food in the inventory (right
+  click, or A on the controller), takes a few seconds and a free hand, and uses the whole thing up. Hungry, you run slower; starving, you cannot run and things weigh on you sooner; after two days of starving you
+  die. The inventory shows how full you are, and a sign on the screen says when you are hungry. It is saved; games from before begin three quarters full
 
 ## 0.10.0 (2026-12-21)
 - **It can be heard**: wind that comes in gusts, leaves where trees stand, rain (dull under a roof), surf, rivers, crickets on warm nights; steps that sound like grass, leaves, earth, stone, sand, snow, wood or
