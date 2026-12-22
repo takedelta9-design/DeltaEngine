@@ -504,7 +504,7 @@ pub fn out_whole(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
 }
 fn out_of(p: Vec2, y: f32, r: f32, tall: f32, step: f32, rooms: bool) -> Vec2 {
     let Some(t) = get() else { return Vec2::ZERO };
-    let mut by = Vec2::ZERO;
+    let mut by = crate::yards::out(p, y, r, tall, step); // fences and what stands in the yards
     for s in t.at(world::to_abs2(p)).filter(|s| !s.deck && s.eave > y + step && s.foot < y + tall) {
         let q = s.mine(world::to_abs2(p + by));
         if let Some(m) = crate::inside::plan_of(s.k).filter(|_| rooms) {
