@@ -90,6 +90,14 @@ fn air_at(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 fn soft(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return air_at(p, n); }
 fn wet_soft(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return air_at(p, n) * 0.9; }
 fn edge(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> { return vec3<f32>(0.0); }
+// A pale edge where somebody turns away from the eye, so that they stand off the ground seen from above; strongest at night, when
+// nothing else parts them from it. sky: the light from straight up; n: the surface; v: towards the eye; h: how high the sun stands
+fn people_rim(sky: vec3<f32>, n: vec3<f32>, v: vec3<f32>, h: f32) -> vec3<f32> {
+    let e = 1.0 - max(dot(n, v), 0.0);
+    let grey = vec3<f32>(dot(sky, vec3<f32>(0.3, 0.6, 0.1)));
+    return mix(sky, grey, 0.6) * (e * e * e * smoothstep(-0.4, 0.5, n.y + 0.25) * mix(1.4, 0.35, smoothstep(-0.05, 0.25, h)));
+}
+fn far_rim(p: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> { return people_rim(around(p, vec3<f32>(0.0, 1.0, 0.0)).down, n, v, u.key.y); }
 fn behind(p: vec3<f32>, n: vec3<f32>, w: vec3<f32>, a: f32) -> vec3<f32> { return vec3<f32>(0.0); }
 fn mirror_dim(l: f32) -> f32 { return 1.0; }
 // What a shiny thing sees: ground below, then the line of the trees, then sky. How high the trees stand comes from the light volume: under

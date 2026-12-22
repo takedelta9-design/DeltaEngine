@@ -117,15 +117,16 @@ fn rgba(c: Vec3, a: f32) -> [f32; 4] {
 
 // ---- smoke
 // Whether the fire of this house is lit: 0 cold, 1 a good fire. Who cooks is asked of the plan the lamps go by (lamps::cooking), so a
-// house that smokes is one where somebody is up. Homes keep the stove going on cold days; smithies and works burn while they work.
-pub fn smoking(seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
+// house that smokes is one where somebody is at home and up (`k`: its place in Towns::solids). Homes keep the stove going on cold days; smithies
+// and works burn while they work.
+pub fn smoking(k: u32, seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
     let d = dice(seed, 11);
     let home = trade == crate::houses::HOME;
-    if crate::lamps::cooking(seed, trade, hour) {
+    if crate::lamps::cooking(k, seed, trade, hour) {
         if home { 0.6 + 0.4 * dice(seed, 13) } else { 1.0 }
     } else if crate::build::smoky(trade) {
         if (6.0..18.0).contains(&hour) { 1.0 } else { 0.0 }
-    } else if home && warmth < 6.0 && d < 0.65 && crate::lamps::awake(seed, trade, hour) {
+    } else if home && warmth < 6.0 && d < 0.65 && crate::lamps::up(k, seed, trade, hour) {
         0.6
     } else {
         0.0
@@ -144,14 +145,14 @@ pub struct Fire {
     beat: f32,    // it comes in clouds, one so many seconds ..
     swell: f32,   // .. this much thinner between them
 }
-pub fn fire(seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
+pub fn fire(k: u32, seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
     use worldsim::people::trades::*;
-    let strength = smoking(seed, trade, hour, warmth);
+    let strength = smoking(k, seed, trade, hour, warmth);
     if strength <= 0.0 {
         return None;
     }
     // how long it has burned, up to two hours back
-    let burned = (1..=10).take_while(|n| smoking(seed, trade, (hour - *n as f32 * 0.2).rem_euclid(24.0), warmth) > 0.0).count() as f32 * 0.2;
+    let burned = (1..=10).take_while(|n| smoking(k, seed, trade, (hour - *n as f32 * 0.2).rem_euclid(24.0), warmth) > 0.0).count() as f32 * 0.2;
     let f = |puffs, thick, wide, lift, life, albedo: [f32; 3], beat, swell| Fire { puffs, thick, wide, lift, life, albedo: Vec3::from(albedo), beat, swell };
     let mut o = match trade as usize {
         _ if trade == crate::houses::HOME => {
@@ -815,7 +816,7 @@ fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec
         if (*top - v.eye).dot(v.fwd) < -10.0 {
             continue;
         }
-        if let Some(f) = fire(*seed, *trade, now.hour, now.warmth) {
+        if let Some(f) = fire(*k, *seed, *trade, now.hour, now.warmth) {
             smoke(o, v, *top, *k ^ before.1.wrapping_mul(0x6d2b_79f5), &f);
         }
     }
@@ -929,7 +930,7 @@ mod tests {
     fn a_chimney_that_is_opened_away_takes_its_smoke_with_it() {
         let mut v = view(40.0);
         v.eye = Vec3::new(0.0, 20.0, -20.0);
-        let fire = fire(3, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
+        let fire = fire(u32::MAX, 3, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
         let puffs = |v: &View, top: Vec3| {
             let mut l = vec![];
             smoke(&mut Out { l: &mut l, eye: v.eye }, v, top, 7, &fire);
@@ -947,7 +948,7 @@ mod tests {
         let v = view(40.0);
         let at = |v: &View| {
             let mut l = vec![];
-            let f = fire(7, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
+            let f = fire(u32::MAX, 7, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
             smoke(&mut Out { l: &mut l, eye: v.eye }, v, Vec3::new(3.0, 6.0, 8.0), 7, &f);
             l
         };
@@ -962,7 +963,7 @@ mod tests {
     }
     #[test]
     fn a_fire_burns_at_breakfast_and_a_smithy_while_it_works() {
-        let lit = |trade: u8, hour: f32, warmth: f32| (0..200).filter(|k| smoking(*k, trade, hour, warmth) > 0.4).count();
+        let lit = |trade: u8, hour: f32, warmth: f32| (0..200).filter(|k| smoking(u32::MAX, *k, trade, hour, warmth) > 0.4).count();
         let home = crate::houses::HOME;
         assert!(lit(home, 7.2, 15.0) > 100 && lit(home, 15.5, 15.0) == 0);
         assert!(lit(home, 2.0, 0.0) < 20, "a sleeping house does not smoke");
@@ -975,15 +976,15 @@ mod tests {
         use worldsim::people::trades::{BAKER, SMITH};
         let home = crate::houses::HOME;
         // a household that is up and cooking at noon
-        let seed = (0..100).find(|s| smoking(*s, home, 12.5, 15.0) > 0.0 && dice(*s, 34) < 0.4).unwrap();
-        let (hearth, oven, forge) = (fire(seed, home, 12.5, 15.0).unwrap(), fire(seed, BAKER as u8, 10.0, 15.0).unwrap(), fire(seed, SMITH as u8, 10.0, 15.0).unwrap());
+        let seed = (0..100).find(|s| smoking(u32::MAX, *s, home, 12.5, 15.0) > 0.0 && dice(*s, 34) < 0.4).unwrap();
+        let (hearth, oven, forge) = (fire(u32::MAX, seed, home, 12.5, 15.0).unwrap(), fire(u32::MAX, seed, BAKER as u8, 10.0, 15.0).unwrap(), fire(u32::MAX, seed, SMITH as u8, 10.0, 15.0).unwrap());
         assert!(forge.albedo.length() < hearth.albedo.length() && hearth.albedo.length() < oven.albedo.length());
         assert!(oven.wide > hearth.wide && forge.beat < hearth.beat);
         assert!([hearth, oven, forge].iter().all(|f| f.puffs <= PUFFS), "no dearer than before");
         // the forge lit at six is brown-black and thick then, thinner when it has drawn for hours
-        let (young, old) = (fire(seed, SMITH as u8, 6.1, 15.0).unwrap(), fire(seed, SMITH as u8, 11.0, 15.0).unwrap());
+        let (young, old) = (fire(u32::MAX, seed, SMITH as u8, 6.1, 15.0).unwrap(), fire(u32::MAX, seed, SMITH as u8, 11.0, 15.0).unwrap());
         assert!(young.thick > old.thick && young.albedo.x > old.albedo.x);
-        assert!(fire(seed, SMITH as u8, 2.0, 15.0).is_none());
+        assert!(fire(u32::MAX, seed, SMITH as u8, 2.0, 15.0).is_none());
     }
     // (the smoke once stopped without a word when the kit began to say more in `shape`)
     #[test]

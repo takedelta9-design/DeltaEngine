@@ -360,6 +360,14 @@ fn square(p: DVec2) -> (i32, i32) {
     let c = |v: f64| (v.rem_euclid(LONG) / SQUARE).floor() as i32;
     (c(p.x), c(p.y))
 }
+// the stone of the bridges (landmarks.rs), and which of it begins in which square
+static SPANS: std::sync::OnceLock<(Vec<Piece>, HashMap<(i32, i32), Vec<u32>>)> = std::sync::OnceLock::new();
+fn spans_round(p: DVec2, n: i32) -> impl Iterator<Item = &'static Piece> {
+    let c = square(p);
+    SPANS.get().into_iter().flat_map(move |(l, cells)| {
+        (-n..=n).flat_map(move |j| (-n..=n).filter_map(move |i| cells.get(&((c.0 + i).rem_euclid(ROUND), (c.1 + j).rem_euclid(ROUND))))).flatten().map(move |k| &l[*k as usize])
+    })
+}
 // which fields have their middle in which square
 fn filed() -> &'static HashMap<(i32, i32), Vec<u32>> {
     FILED.get_or_init(|| {
@@ -400,6 +408,9 @@ pub fn out(p: DVec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
         if off(p, m.at).length() < 8.0 + r {
             by += crate::landmarks::push(m, p + by.as_dvec2(), y, r, tall, step, &world::land_abs);
         }
+    }
+    for b in spans_round(p, 1) {
+        by += crate::landmarks::push_span(b, p + by.as_dvec2(), y, r, tall, step);
     }
     if all.is_empty() {
         return by;
@@ -480,6 +491,11 @@ pub fn fields() -> &'static [Field] {
         l.extend(m.iter().map(crate::landmarks::glade));
         let _ = MARKS.set(m);
         grove::plant(grove::From::Fields, orchards(&l));
+        let decks: Vec<_> = t.solids.iter().filter(|s| s.deck).map(|s| crate::landmarks::Deck { at: s.at, along: s.along, half: s.half.x - 0.25, wide: s.half.y, high: s.eave, rise: s.rise * 0.5 / s.half.x }).collect();
+        let spans = crate::landmarks::spans(&decks, &a.ways, &world::land_abs);
+        let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        spans.iter().enumerate().for_each(|(k, p)| cells.entry(square(DVec2::new(p.a[0] as f64, p.a[2] as f64))).or_default().push(k as u32));
+        let _ = SPANS.set((spans, cells));
         l
     })
 }
@@ -511,6 +527,7 @@ fn casters<'a>(pieces: impl Iterator<Item = &'a Piece>) -> Vec<rays::Caster> {
                 add(at, y, 1.0, along, (0.04, 0.04), false, wood);
             }
             POST => add(at, y, 1.28, along, (0.07, 0.07), false, wood),
+            crate::landmarks::SPAN => add(mid, y, (p.kind >> 20) as f32 * 0.1 - 0.05, along, (long * 0.5, p.b[1] - 0.04), false, grey),
             crate::landmarks::RUIN => add(mid, low, (p.kind >> 20) as f32 * 0.1 - 0.1, along, (long * 0.5, 0.19), false, grey),
             // (b: which way its long side runs) the nave, its roof, the tower
             crate::landmarks::CHAPEL => {
@@ -542,6 +559,7 @@ fn corners(kind: u32, far: bool) -> u32 {
         0 => 72,
         1 => if far { 144 } else { 648 },
         2 => 144,
+        crate::landmarks::SPAN => 72,
         crate::landmarks::RUIN => 36,
         crate::landmarks::CHAPEL => 180,
         crate::landmarks::GREAT => if far { 48 + 420 } else { 48 + 1500 },
@@ -569,7 +587,7 @@ struct Held {
 impl Country {
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Country> {
         let all = fields();
-        if all.is_empty() && marks().is_empty() {
+        if all.is_empty() && marks().is_empty() && SPANS.get().is_none_or(|s| s.0.is_empty()) {
             return None;
         }
         let d = &gpu.device;
@@ -648,6 +666,13 @@ impl Country {
                     by[(p.kind & 7) as usize][far as usize].push(p);
                     count += 1;
                 }
+            }
+        }
+        for p in spans_round(eye, (REACH as f64 / SQUARE).ceil() as i32) {
+            let d = off(eye, DVec2::new(p.a[0] as f64, p.a[2] as f64)).length();
+            if d < REACH && count < MOST {
+                by[(p.kind & 7) as usize][(d > NEAR) as usize].push(*p);
+                count += 1;
             }
         }
         let mut flat = Vec::with_capacity(count);
@@ -756,6 +781,25 @@ mod tests {
         let a = around();
         assert!(lay(&a, &|_, _| (40.0, 41.0), &|_, _| 100).is_empty());
         assert!(lay(&a, &|x, _| (x as f32 * 0.5, -1.0e9), &|_, _| 100).is_empty());
+    }
+    // the card goes by the same numbers: what grows, what goes round a field, and the kinds of piece
+    #[test]
+    fn the_card_counts_as_the_processor_does() {
+        let has = |source: &str, name: &str, is: u32| assert!(source.contains(&format!("const {name}: u32 = {is}u;")), "{name} is {is} here");
+        let common = include_str!("common.wgsl");
+        for (name, is) in [("CROP_PASTURE", PASTURE), ("CROP_WHEAT", WHEAT), ("CROP_PLOUGHED", PLOUGHED), ("CROP_GREENS", GREENS), ("CROP_HAY", HAY), ("CROP_ORCHARD", ORCHARD), ("CROP_GLADE", GLADE), ("EDGE_HEDGE", HEDGE)] {
+            has(common, name, is as u32);
+        }
+        let country = include_str!("country.wgsl");
+        use crate::landmarks::{CHAPEL, GREAT, RUIN, SPAN};
+        for (name, is) in [("K_WALL", WALL as u32), ("K_HEDGE", HEDGE as u32), ("K_FENCE", FENCE as u32), ("K_SPAN", SPAN), ("K_POST", POST), ("K_RUIN", RUIN), ("K_CHAPEL", CHAPEL), ("K_GREAT", GREAT)] {
+            has(country, name, is);
+        }
+        // and what a field is filed as comes apart again the way field_at takes it
+        for (crop, edge) in [(PASTURE, WALL), (GLADE, HEDGE), (ORCHARD, FENCE)] {
+            let code = Field { crop, edge, ..Field::bare(DVec2::ZERO, Vec2::X, Vec2::ONE) }.code();
+            assert_eq!((code & 7, code >> 3), (crop as u32, edge as u32));
+        }
     }
     #[test]
     fn walls_stop_a_walker_and_the_gate_lets_through() {
