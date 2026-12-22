@@ -4542,6 +4542,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                 }
                 WindowEvent::RedrawRequested => {
+                    // out of sight nothing holds the frames back, as no picture is put anywhere: the card would run flat out. The world goes on, slower
+                    // (33 ms is within what a step may be, so its clock keeps time)
+                    if self.win.as_ref().is_some_and(|w| w.is_minimized() == Some(true)) {
+                        std::thread::sleep(std::time::Duration::from_millis(33));
+                    }
                     let now = Instant::now();
                     let raw_dt = (now - self.last).as_secs_f32();
                     let dt = raw_dt.min(0.05);
