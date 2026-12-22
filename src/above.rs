@@ -120,6 +120,46 @@ impl Above {
     }
 }
 
+// The middle of the picture goes with them. It is a spring without swing: a change of pace is eased into, and a shove, or a body that is set
+// right by half a metre in one frame, never jolts the picture. Seen from above it looks a little ahead of where they are going.
+const FOLLOW: f32 = 20.0; // how stiff, over the floor
+const RISE: f32 = 9.0; // and up and down, softer: the bob of the steps does not shake the picture
+const AHEAD: f32 = 0.15; // seconds of their way that it looks ahead, from above
+
+#[derive(Default)]
+pub struct Follow {
+    last: Vec3, // where they were
+    pace: Vec2, // how fast they go, evened out
+    vel: Vec3,  // and how fast the picture does
+}
+impl Follow {
+    // focus: where the middle is now; to: what it is to show. Gives the new middle
+    pub fn step(&mut self, focus: Vec3, to: Vec3, over: bool, dt: f32) -> Vec3 {
+        if dt <= 0.0 {
+            return focus;
+        }
+        let step = Vec2::new(to.x - self.last.x, to.z - self.last.z);
+        self.last = to;
+        // somewhere else altogether: there at once
+        if focus.distance_squared(to) > 8.0 * 8.0 {
+            (self.pace, self.vel) = (Vec2::ZERO, Vec3::ZERO);
+            return to;
+        }
+        // (faster than anybody runs: they were put there, that says nothing about where they are going)
+        let pace = if step.length() > 9.0 * dt { self.pace } else { step / dt };
+        self.pace += (pace - self.pace) * (1.0 - (-dt * 4.0).exp());
+        // the spring would trail behind by 2 / FOLLOW seconds of their way: that much it is aimed ahead, and from above a little more
+        let on = self.pace * (2.0 / FOLLOW + if over { AHEAD } else { 0.0 });
+        let aim = to + Vec3::new(on.x, 0.0, on.y);
+        let w = Vec3::new(FOLLOW, RISE, FOLLOW);
+        let off = focus - aim;
+        let fade = Vec3::new((-w.x * dt).exp(), (-w.y * dt).exp(), (-w.z * dt).exp());
+        let push = self.vel + w * off;
+        self.vel = (self.vel - w * push * dt) * fade;
+        aim + (off + push * dt) * fade
+    }
+}
+
 // over the shoulder: how far back the camera is now. What comes between them pulls it in at once; when the way is free again it goes back gently
 pub fn arm(was: f32, room: f32, dt: f32) -> f32 {
     if room <= was {
@@ -139,6 +179,34 @@ fn camera_arm() {
         a = arm(a, 3.6, 1.0 / 60.0);
     }
     assert!((a - 3.6).abs() < 0.01);
+}
+
+#[test]
+fn camera_follows() {
+    let dt = 1.0 / 60.0;
+    // running: from above it is a little ahead of them, over the shoulder right with them, and neither lags
+    for (over, ahead) in [(true, AHEAD * 5.0), (false, 0.0)] {
+        let (mut f, mut at, mut x) = (Follow::default(), Vec3::ZERO, 0.0);
+        for _ in 0..240 {
+            x += 5.0 * dt;
+            at = f.step(at, Vec3::new(x, 0.0, 0.0), over, dt);
+        }
+        assert!((at.x - x - ahead).abs() < 0.08, "{over}: {}", at.x - x);
+    }
+    // they are set right by 0.8 m in one frame: the picture starts gently and does not swing past
+    let (mut f, mut at, to) = (Follow::default(), Vec3::ZERO, Vec3::new(0.8, 0.0, 0.0));
+    let (mut most, mut first) = (0.0f32, 0.0);
+    for i in 0..90 {
+        let was = at.x;
+        at = f.step(at, to, true, dt);
+        if i == 0 {
+            first = at.x;
+        }
+        most = most.max(at.x - was);
+    }
+    assert!(first < 0.05 && most < 0.12 && at.x < 0.85 && (at.x - 0.8).abs() < 0.02, "{first} {most} {}", at.x);
+    // far away (the map, a load): there at once
+    assert!(f.step(at, Vec3::new(500.0, 0.0, 0.0), true, dt).x == 500.0);
 }
 
 #[test]

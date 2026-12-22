@@ -3763,6 +3763,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         death_i: usize,
         orbit_dist: f32,
         arm: f32, // how far back the camera over the shoulder is at this moment
+        follow: above::Follow,
         above: above::Above,
         focus: Vec3,
         trunks_at: glam::Vec2,
@@ -4986,7 +4987,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             }
                             let hips = sc.world_hips();
                             let target = hips + Vec3::Y * 0.42;
-                            self.focus = self.focus.lerp(target, 1.0 - (-dt * 16.0).exp());
+                            self.focus = self.follow.step(self.focus, target, over, dt);
                             let bump_spd = sc.stage.bump.length().max(npc_hit);
                             if bump_spd > 1.5 {
                                 let kv = ((bump_spd - 1.3) / 3.5).clamp(0.25, 0.92);
@@ -5564,6 +5565,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         slow: false,
         orbit_dist: 3.6,
         arm: 3.6,
+        follow: Default::default(),
         above,
         focus: Vec3::ZERO,
         trunks_at: glam::Vec2::ZERO,
