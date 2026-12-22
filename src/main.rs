@@ -48,6 +48,7 @@ mod sound;
 mod clock;
 mod taa;
 mod trail;
+mod motes;
 mod tex;
 mod tour;
 mod towns;
@@ -419,6 +420,7 @@ struct Renderer {
     rooms: Option<rooms::Rooms>,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
+    motes: motes::Motes,
     prof: prof::Prof,
     lakes: std::cell::RefCell<Option<((i32, i32, [f32; params::WORLD_KEY_LEN]), ([f32; 4], [[f32; 4]; 21]))>>,
     pipe_land_cs: wgpu::ComputePipeline,
@@ -1752,6 +1754,12 @@ impl Renderer {
                 b.trail(&mut e, &self.taa.trail);
             }
         }
+        // smoke, leaves, insects, breath and dust over the scene
+        let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
+        let wind = self.params.borrow().get("wind");
+        let tops = self.canopy.tops.borrow();
+        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3] });
+        self.prof.mark(&mut e, "small life");
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
         self.prof.mark(&mut e, "underwater + meniscus");
@@ -3429,6 +3437,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         rooms,
         weather: Default::default(),
         rain,
+        motes: motes::Motes::new(&gpu, wgpu::TextureFormat::Rgba16Float),
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
         cut: Default::default(),
         cloud_way: Default::default(),
@@ -5078,6 +5087,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
+                        r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
