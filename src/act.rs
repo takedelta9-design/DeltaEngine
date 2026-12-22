@@ -1253,6 +1253,10 @@ pub fn wish(s: &mut Scene, mut w: Want) -> Want {
     }
     w
 }
+// on a floor or a bridge: how the land lies under it is nothing to them
+fn on_built(at: Vec2, high: f32) -> bool {
+    crate::towns::top(at, high + 0.3).is_some_and(|top| top > crate::world::terrain_h(at.x, at.y) + 0.02)
+}
 fn allowed(s: &mut Scene, mut w: Want) -> Want {
     if !s.stage.on {
         return w;
@@ -1372,7 +1376,8 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
         }
     }
     // sheer cliffs in world_mode: deflect uphill movement along the slope contour above ~44 degrees
-    if s.stage.world_mode && !s.act.air && w.go.length() > 0.1 && s.stage.steady < 0.5 {
+    let built = s.stage.world_mode && on_built(me, s.act.high);
+    if s.stage.world_mode && !s.act.air && !built && w.go.length() > 0.1 && s.stage.steady < 0.5 {
         let n3 = crate::world::terrain_normal(me.x, me.y);
         let uphill = Vec2::new(-n3.x, -n3.z);
         let slope = uphill.length() / n3.y.max(0.05);
@@ -1386,7 +1391,7 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
         }
     }
     // uphill steps get shorter, steeply downhill too
-    if s.stage.world_mode && !s.act.air && w.go.length() > 0.1 {
+    if s.stage.world_mode && !s.act.air && !built && w.go.length() > 0.1 {
         let d = w.go.normalize();
         let h = |k: f32| crate::world::terrain_h(me.x + d.x * k, me.y + d.y * k);
         let rise = (h(0.6) - h(-0.3)) / 0.9;
@@ -1681,7 +1686,7 @@ impl Act {
                 // down a wall nobody runs: they lose their footing. Slowly they get down much steeper ones
                 let (h, v) = (|k: f32| crate::world::terrain_h(me.x + fwd_v.x * k, me.y + fwd_v.y * k), mover.speed());
                 let most = 2.0 - 0.2 * v;
-                let wall = v > 0.5 && !jumping_now && s.stage.steady < 0.5 && s.stage.bodies && h(0.0) - h(0.6) > most * 0.6 && h(0.0) - h(1.6) > most * 1.6;
+                let wall = v > 0.5 && !jumping_now && s.stage.steady < 0.5 && s.stage.bodies && h(0.0) - h(0.6) > most * 0.6 && h(0.0) - h(1.6) > most * 1.6 && !on_built(me, self.high) && !on_built(me + fwd_v * 1.6, self.high);
                 self.lost = if wall { self.lost + dt } else { 0.0 };
                 if self.lost > 0.10 {
                     self.lost = 0.0;
