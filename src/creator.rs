@@ -9,6 +9,8 @@ pub mod groom;
 pub mod marks;
 #[path = "cloth.rs"]
 pub mod cloth;
+#[path = "cloth_dress.rs"]
+pub mod cloth_dress;
 #[path = "workbench.rs"]
 mod workbench;
 #[path = "stage.rs"]
@@ -1313,8 +1315,19 @@ impl Scene {
                 }
             }
         }
-        let male = self.c.base.m[0] >= 0.5;
-        self.cloth.worn = random_garments(male, &mut || self.rnd());
+        let who = cloth_dress::Wearer::plain(self.c.base.m[0] < 0.5, self.c.base.m[1]);
+        self.cloth.worn = cloth_dress::outfit(&who, &mut || self.rnd());
+    }
+
+    // Dresses somebody for who they are, once more: by trade, means, age and the warmth of the day (cloth_dress.rs). The same
+    // person gets the same clothes. What the impostor and the mesh read is made again with it.
+    pub fn dress_for(&mut self, who: &cloth_dress::Wearer) {
+        let mut s = self.seed ^ 0x00c1_0713;
+        self.cloth.worn = cloth_dress::outfit(who, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        });
+        self.imp_cloth = self.cloth.impostor_clothes(&self.d);
     }
 
     pub fn place_world(&mut self, at: Vec2, yaw: f32) {
@@ -1499,58 +1512,6 @@ impl Scene {
         ]
     }
 }
-// the clothes made at random for somebody without a saved outfit: top, bottom, outer layer. Also for the stand-in figures of look.rs
-pub fn random_garments(male: bool, rnd: &mut dyn FnMut() -> f32) -> [Option<cloth::Garment>; 3] {
-    let mut worn = [None, None, None];
-    let top_pool: &[usize] = if male { &[2, 3, 4, 6, 7] } else { &[1, 2, 3, 4, 5, 6, 7, 9] };
-    let top_w = top_pool[(rnd() * top_pool.len() as f32) as usize % top_pool.len()];
-    let mut top = cloth::Garment::template(top_w, 0);
-    let base_hue = rnd();
-    top.k[4] = base_hue;
-    top.k[5] = 0.18 + 0.64 * rnd();
-    top.k[6] = 0.12 + 0.52 * rnd();
-    let top_fab = [0usize, 1, 2, 4][(rnd() * 4.0) as usize % 4];
-    top.k[7] = top_fab as f32 / 5.0;
-    worn[0] = Some(top);
-
-    // Bottom garment (dress already brings its own skirt; optionally layer leggings underneath)
-    if top_w == 9 {
-        if rnd() < 0.45 {
-            let mut leg = cloth::Garment::template(14, 1);
-            leg.k[4] = (base_hue + 0.5).rem_euclid(1.0);
-            leg.k[5] = 0.12 + 0.18 * rnd();
-            leg.k[6] = 0.08 + 0.18 * rnd();
-            worn[1] = Some(leg);
-        }
-    } else {
-        let bot_pool: &[usize] = if male { &[12, 13, 15, 15, 16] } else { &[12, 14, 15, 16, 17, 19, 20, 21] };
-        let bot_w = bot_pool[(rnd() * bot_pool.len() as f32) as usize % bot_pool.len()];
-        let mut bot = cloth::Garment::template(bot_w, 1);
-        // Natural darks/neutrals/denims for trousers & skirts, or complementary colour
-        let neutral = rnd() < 0.65;
-        bot.k[4] = if neutral { 0.58 + (rnd() - 0.5) * 0.16 } else { (base_hue + 0.35 + 0.3 * rnd()).rem_euclid(1.0) };
-        bot.k[5] = 0.14 + 0.36 * rnd();
-        bot.k[6] = if neutral { 0.08 + 0.28 * rnd() } else { 0.18 + 0.42 * rnd() };
-        let bot_fab = if bot_w == 15 || bot_w == 12 { [0usize, 1, 3, 4][(rnd() * 4.0) as usize % 4] } else { [0usize, 1, 4][(rnd() * 3.0) as usize % 3] };
-        bot.k[7] = bot_fab as f32 / 5.0;
-        worn[1] = Some(bot);
-    }
-
-    // 40% chance to wear an outer layer (jacket, overshirt, sweater, or long coat)
-    if top_w != 8 && top_w != 10 && rnd() < 0.40 {
-        let outer_pool: &[usize] = &[4, 6, 8, 8, 10];
-        let out_w = outer_pool[(rnd() * outer_pool.len() as f32) as usize % outer_pool.len()];
-        let mut outer = cloth::Garment::template(out_w, 2);
-        outer.k[4] = (base_hue + 0.12 + 0.45 * rnd()).rem_euclid(1.0);
-        outer.k[5] = 0.14 + 0.34 * rnd();
-        outer.k[6] = 0.14 + 0.36 * rnd();
-        let out_fab = if out_w == 8 { [3usize, 4, 5][(rnd() * 3.0) as usize % 3] } else { [1usize, 3, 4][(rnd() * 3.0) as usize % 3] };
-        outer.k[7] = out_fab as f32 / 5.0;
-        worn[2] = Some(outer);
-    }
-    worn
-}
-
 // ---------------------------------------------------------------- the camera that films by itself
 // Shots like a portrait film's: seconds, then where each begins and ends: yaw, pitch (degrees), distance and height (in body heights), lens, lamp.
 const SHOTS: [(f32, [f32; 7], [f32; 7]); 8] = [
