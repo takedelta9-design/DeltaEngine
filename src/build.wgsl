@@ -1,5 +1,11 @@
 // The building kit on the card (build.rs says what a building is made of): the triangles of its solid pieces, and its openings in the walls.
 // Before homes.wgsl.
+// what is known about a building (build::Facts, packed; homes.wgsl has it as Building.facts)
+fn wealth_of(f: u32) -> f32 { return f32(f & 255u) / 255.0; }
+fn year_of(f: u32) -> u32 { return (f >> 8u) & 511u; }
+fn rock_of(f: u32) -> u32 { return (f >> 17u) & 7u; }
+fn warm_of(f: u32) -> f32 { return f32((f >> 20u) & 63u) - 20.0; }
+fn rain_of(f: u32) -> f32 { return f32(f >> 26u) * 50.0; }
 const OVER: f32 = 0.35;                                       // how far a roof stands out (build.rs has the same)
 struct Opening { at: f32, y: f32, high: f32, tag: u32 }       // along the wall, up, half as high; build::packed
 @group(0) @binding(254) var<storage, read> openings: array<Opening>;   // of every building: wall by wall
