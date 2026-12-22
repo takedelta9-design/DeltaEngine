@@ -15,6 +15,8 @@ use worldsim::people::{roads, trades};
 const LONG: f64 = 262144.0;
 const SQ: f64 = 32.0; // squares in which is written down what stands near
 const PART: f64 = 1024.0; // what is drawn together
+const SMALL: f64 = 128.0; // the same, of the pieces seen near by only
+const FINE: f32 = 140.0; // how far those are drawn
 const DECK: f32 = 1.9; // half as wide as a bridge
 pub const FIRM: u32 = 0x5a5a_0000; // the number of a business is mixed with this
 
@@ -93,7 +95,8 @@ pub struct Towns {
     pub solids: Vec<Solid>,
     first: Vec<u32>, // where in `inst` each of them begins
     of: Vec<u32>,    // where in `masses` the pieces of each of `inst` begin, and one more: the end
-    masses: Vec<Mass>,
+    masses: Vec<Mass>, // of all buildings those seen from far, then those seen near by only
+    fine: Vec<(DVec2, f32, f32, std::ops::Range<u32>)>, // like `parts`, in smaller squares
     openings: Vec<[u32; 4]>,
     near: HashMap<(i32, i32), Vec<u32>>,
     inst: Vec<Inst>,
@@ -243,14 +246,20 @@ impl Towns {
                 (lo, hi) = (lo.min(h), hi.max(h));
             }
             let (foot, floor) = (lo - 0.8, hi + 0.14);
+            let facts = facts(n, floor);
+            let (mut paint, mut cover, mut pitch) = (WALLS[l.wall], ROOFS[l.roof], l.pitch);
+            if *trade == crate::houses::HOME {
+                (paint, cover) = build::home_colours(&facts, *seed);
+                pitch = build::home_pitch(&facts, *seed);
+            }
             let eave = floor + l.storeys * l.high + 0.15;
-            let high = (half.y * l.pitch).min(6.0);
+            let high = (half.y * pitch).min(6.0);
             let drop = (floor - ground(0.0, -1.0 - 0.6 / half.y)).clamp(0.0, 7.9);
             let own = l.class as f32 + 0.999 * grain(*seed, 11);
-            let inner = crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: *trade, seed: *seed, facts: facts(n, floor) };
+            let inner = crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: *trade, seed: *seed, facts };
             let openings = build::openings(&inner);
             let inner = Some(inner);
-            let solid = Solid { at, along, half, foot, eave, ridge: eave + high, rise: 0.0, deck: false, paint: WALLS[l.wall], cover: ROOFS[l.roof], k: 0, inner };
+            let solid = Solid { at, along, half, foot, eave, ridge: eave + high, rise: 0.0, deck: false, paint, cover, k: 0, inner };
             let tone = 0.82 + 0.36 * grain(*seed, 9);
             let inst = Inst {
                 at: [at.x as f32, foot, at.y as f32],
@@ -297,29 +306,44 @@ impl Towns {
         }
         // ---- what is drawn together lies together
         let part = |p: DVec2| ((p.y.rem_euclid(LONG) / PART) as i32, (p.x.rem_euclid(LONG) / PART) as i32);
-        made.sort_by_key(|m| part(m.0.at));
+        let small = |p: DVec2| ((p.y.rem_euclid(LONG) / SMALL) as i32, (p.x.rem_euclid(LONG) / SMALL) as i32);
+        made.sort_by_key(|m| (part(m.0.at), small(m.0.at)));
         let (mut inst, mut parts) = (vec![], vec![]);
         let (mut of, mut masses, mut openings) = (vec![], vec![], vec![]);
+        let (mut fine, mut fines) = (vec![], vec![]);
         for c in made.chunk_by(|a, b| part(a.0.at) == part(b.0.at)) {
             let first = masses.len() as u32;
+            for c in c.chunk_by(|a, b| small(a.0.at) == small(b.0.at)) {
+            let few = fine.len() as u32;
             for m in c {
                 for (j, i) in m.1.iter().enumerate() {
                     let n = inst.len() as u32;
                     of.push(masses.len() as u32);
                     // (homes.wgsl has the same sign for a plank of a bridge)
-                    if i.more[3] >= 9.0 { masses.push(build::plank(i.size, n)); } else { masses.extend(build::house(i.size, i.more[3], n)); }
+                    match m.0.inner {
+                        Some(inner) => {
+                            let (big, more) = build::house(&inner, i.size, n);
+                            masses.extend(big);
+                            fine.extend(more);
+                        }
+                        None => masses.push(build::plank(i.size, n)),
+                    }
                     inst.push(Inst { open: openings.len() as u32, ..*i });
                     if j == 0 {
                         openings.extend(m.2.iter().map(build::packed));
                     }
                 }
             }
-            let mid = c[0].0.at + c.iter().map(|m| off(c[0].0.at, m.0.at).as_dvec2()).sum::<DVec2>() / c.len() as f64;
-            let wide = c.iter().map(|m| off(mid, m.0.at).length() + m.0.half.length()).fold(0.0, f32::max);
-            let (lo, hi) = c.iter().fold((f32::MAX, f32::MIN), |h, m| (h.0.min(m.0.foot), h.1.max(m.0.ridge)));
-            parts.push((mid, wide.hypot((hi - lo) * 0.5), (lo + hi) * 0.5, first..masses.len() as u32));
+            if fine.len() as u32 > few {
+                fines.push(bound(c, few..fine.len() as u32));
+            }
+            }
+            parts.push(bound(c, first..masses.len() as u32));
         }
         of.push(masses.len() as u32);
+        let shift = masses.len() as u32;
+        masses.extend(fine);
+        let fine = fines.into_iter().map(|(a, b, c, r)| (a, b, c, r.start + shift..r.end + shift)).collect();
         let first = made.iter().scan(0, |n, m| { let f = *n; *n += m.1.len() as u32; Some(f) }).collect();
         let solids: Vec<Solid> = made.into_iter().enumerate().map(|(k, m)| Solid { k: k as u32, ..m.0 }).collect();
         // every square knows what stands closer to it than 14 m
@@ -338,7 +362,7 @@ impl Towns {
                 }
             }
         }
-        Towns { solids, first, of, masses, openings, near, inst, parts, items, places }
+        Towns { solids, first, of, masses, fine, openings, near, inst, parts, items, places }
     }
     // the pieces the building k is made of (for a bridge, those of all its planks)
     pub fn masses(&self, k: u32) -> &[Mass] {
@@ -363,6 +387,14 @@ impl Towns {
     pub fn at(&self, p: DVec2) -> impl Iterator<Item = &Solid> {
         self.near.get(&square(p)).into_iter().flatten().map(|k| &self.solids[*k as usize])
     }
+}
+// the middle of some buildings, how far they reach, and the middle of their height
+fn bound(c: &[(Solid, Vec<Inst>, Vec<Opening>)], r: std::ops::Range<u32>) -> (DVec2, f32, f32, std::ops::Range<u32>) {
+    let mid = c[0].0.at + c.iter().map(|m| off(c[0].0.at, m.0.at).as_dvec2()).sum::<DVec2>() / c.len() as f64;
+    let wide = c.iter().map(|m| off(mid, m.0.at).length() + m.0.half.length() + 1.5).fold(0.0, f32::max);
+    // (a pit head or a stack stands over the ridge)
+    let (lo, hi) = c.iter().fold((f32::MAX, f32::MIN), |h, m| (h.0.min(m.0.foot), h.1.max(m.0.ridge + 8.5)));
+    (mid, wide.hypot((hi - lo) * 0.5), (lo + hi) * 0.5, r)
 }
 // from a to b, the short way round the world
 pub fn off(a: DVec2, b: DVec2) -> Vec2 {
@@ -724,7 +756,7 @@ pub struct Homes {
     seen: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
     close: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
 }
-const CORNERS: u32 = 36; // MASS_CORNERS in build.wgsl
+const CORNERS: u32 = 42; // MASS_CORNERS in build.wgsl
 pub struct Look3<'a> {
     pub g: &'a wgpu::Buffer,
     pub scene: &'a [wgpu::BindGroupEntry<'a>], // what its light needs: see fs_home
@@ -799,10 +831,10 @@ impl Homes {
         // the four sides of what the camera sees
         let r = vp.transpose();
         let sides = [r.w_axis + r.x_axis, r.w_axis - r.x_axis, r.w_axis + r.y_axis, r.w_axis - r.y_axis].map(|p| p / p.truncate().length());
-        for (mid, wide, y, l) in &t.parts {
+        for (small, (mid, wide, y, l)) in t.parts.iter().map(|p| (false, p)).chain(t.fine.iter().map(|p| (true, p))) {
             let d = off(DVec2::new(eye.x, eye.z), *mid);
             let gap = d.length() - wide;
-            if gap > far {
+            if gap > far.min(if small { FINE } else { far }) {
                 continue;
             }
             let c = Vec3::new(d.x, y - eye.y as f32, d.y).extend(1.0);
@@ -905,11 +937,13 @@ fn ray_shapes(s: &Solid, masses: &[Mass], at: Vec2, o: &mut Vec<(usize, [f32; 12
         o.push((0, put(s.half.x, s.half.y, s.foot, s.eave - s.foot, s.rise * 0.5), tag(s.paint)));
         return;
     }
-    for m in masses {
+    // the walls and the first roof, which spans the house
+    let roof = masses.iter().position(|m| m.kind() == build::ROOF);
+    for (n, m) in masses.iter().enumerate() {
         let (hx, hz, y0, high) = (m.hi[0], m.hi[2], s.foot + m.lo[1], m.hi[1] - m.lo[1]);
-        if m.shape == build::WALLS {
+        if m.kind() == build::WALLS {
             o.push((0, put(hx, hz, y0, high, 0.0), tag(s.paint)));
-        } else if m.shape == build::ROOF && high > 0.05 {
+        } else if Some(n) == roof && high > 0.05 {
             let k = high / hz;
             // (not over its ends: they close the gable, and the wall there would lie in its own shadow)
             o.push((1, put(hx, hz + OVER, y0 - k * OVER, high + k * OVER, 0.0), tag(s.cover) | 0x20_0000));
@@ -925,7 +959,10 @@ mod tests {
     fn rays_get_walls_and_roof() {
         let s = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(4.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
         let mut o = vec![];
-        ray_shapes(&s, &build::house([4.0, 3.0, 3.0, 2.0], 0.3, 0), Vec2::new(100.0, 200.0), &mut o);
+        let i = crate::houses::Inside { half: Vec2::new(4.0, 3.0), storeys: 1, high: 2.6, deep: 0.3, key: 0, trade: crate::houses::HOME, seed: 2, facts: Default::default() };
+        let masses = [build::Mass { lo: [-4.0, 0.0, -3.0], shape: build::WALLS, hi: [4.0, 3.0, 3.0], of: 0 }, build::Mass { lo: [-4.0, 3.0, -3.0], shape: build::ROOF, hi: [4.0, 5.0, 3.0], of: 0 }];
+        assert!(build::house(&i, [4.0, 3.0, 3.0, 2.0], 0).0.len() >= 2);
+        ray_shapes(&s, &masses, Vec2::new(100.0, 200.0), &mut o);
         assert_eq!(o.len(), 2);
         assert_eq!((o[0].0, o[0].1), (0, [4.0, 0.0, -0.0, 100.0, 0.0, 3.0, 0.0, 10.0, 0.0, 0.0, 3.0, 200.0]));
         // (out over the eaves at front and back, down along the slope)
@@ -942,8 +979,8 @@ mod tests {
         load(&|_| {});
         let t = get().expect("people live here");
         println!("{} solids, {} drawn pieces in {} parts, {} in the squares, {:.2} s", t.solids.len(), t.inst.len(), t.parts.len(), t.near.len(), t0.elapsed().as_secs_f32());
-        assert_eq!(t.parts.iter().map(|p| p.3.len()).sum::<usize>(), t.masses.len());
-        assert_eq!((0..t.solids.len() as u32).map(|k| t.masses(k).len()).sum::<usize>(), t.masses.len());
+        assert_eq!(t.parts.iter().chain(&t.fine).map(|p| p.3.len()).sum::<usize>(), t.masses.len());
+        assert_eq!((0..t.solids.len() as u32).map(|k| t.masses(k).len()).sum::<usize>(), t.parts.iter().map(|p| p.3.len()).sum::<usize>());
         let mut cells = vec![[0u32; 4]; 512 * 512];
         let t0 = Instant::now();
         let data = pack(&mut cells);
