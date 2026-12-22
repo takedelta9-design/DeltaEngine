@@ -314,6 +314,7 @@ impl Front {
             0 => format!("{} x {}", z.0, z.1),
             1 => SHARES[self.share()].1.into(),
             2 => if !self.set.fsr { "Built in" } else if super::fsr::there() { "FSR 4" } else { "FSR 4 (files missing)" }.into(),
+            3 if self.set.rays && !super::rays::CAN.load(std::sync::atomic::Ordering::Relaxed) => "On (not on this card)".into(),
             3 => yes(self.set.rays),
             4 => if self.set.half { "Half" } else { "Full" }.into(),
             5 => yes(self.set.full),

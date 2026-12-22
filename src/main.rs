@@ -180,7 +180,9 @@ fn init_gpu() -> Gpu {
     let al = adapter.limits();
     let mut limits = wgpu::Limits::default();
     // PHOTON WEAVE Vulkan RT (rays.rs / rt_gi.rs / rt_refl.rs): on by default on RT-capable Vulkan GPUs; RAYS=0 falls back cleanly
-    let rt = adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) && std::env::var("RAYS").map(|s| s != "0").unwrap_or(true);
+    let can = adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+    rays::CAN.store(can, std::sync::atomic::Ordering::Relaxed);
+    let rt = can && std::env::var("RAYS").map(|s| s != "0").unwrap_or(true);
     rays::ON.store(rt, std::sync::atomic::Ordering::Relaxed);
     if rt {
         limits = limits.using_minimum_supported_acceleration_structure_values();
