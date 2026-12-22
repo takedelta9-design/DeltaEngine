@@ -693,16 +693,15 @@ pub fn climb_it(s: &mut Scene) -> String {
     }
     let mut a = std::mem::take(&mut s.act);
     a.ungrab(&mut s.stage, "");
-    if hands::load(s).gait == 0 {
-        a.said = "too much to carry for a jump".into();
-        s.act = a;
-        return "too much to carry for a jump".into();
-    }
     let did = if !free_to_act(&a, s) {
         not_now(&a, s)
     } else if a.low {
         a.low = false;
         "stands up".into()
+    } else if hands::load(s).gait == 0 {
+        // (the load keeps them from jumping, not from getting up)
+        a.said = "too much to carry for a jump".into();
+        a.said.clone()
     } else {
         a.said.clear();
         if let Some(did) = spring(&mut a, s) {
@@ -730,16 +729,15 @@ pub fn hop_it(s: &mut Scene) -> String {
     }
     let mut a = std::mem::take(&mut s.act);
     a.ungrab(&mut s.stage, "");
-    if hands::load(s).gait == 0 {
-        a.said = "too much to carry for a jump".into();
-        s.act = a;
-        return "too much to carry for a jump".into();
-    }
     let did = if !free_to_act(&a, s) {
         not_now(&a, s)
     } else if a.low {
         a.low = false;
         "stands up".into()
+    } else if hands::load(s).gait == 0 {
+        // (the load keeps them from jumping, not from getting up)
+        a.said = "too much to carry for a jump".into();
+        a.said.clone()
     } else {
         jump(&mut a, s, true);
         a.name().into()
