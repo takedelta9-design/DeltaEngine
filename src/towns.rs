@@ -165,10 +165,16 @@ fn firm_look(kind: usize, most: u32, f: u32) -> Look {
     use trades::*;
     let n = most as f32;
     let (storeys, high, pitch, walls, roof): (f32, f32, f32, &[usize], usize) = match kind {
-        FARM | HERDS => (1.0, 4.2, 0.85, &[5, 3, 4], 2),
-        BOATS | WOODS | QUARRY | CARTER | BUILDER => (1.0, 3.6, 0.6, &[3, 4, 5], 2),
+        FARM => (1.0, 4.2, 0.85, &[5, 3, 4], 3), // under thatch
+        HERDS => (1.0, 4.2, 0.85, &[5, 3, 4], 2),
+        BOATS => (1.0, 3.6, 0.6, &[3, 4, 5], 1), // tarred
+        WOODS => (1.0, 3.6, 0.6, &[3, 4], 2),    // shingles
+        QUARRY => (1.0, 3.6, 0.6, &[4, 2], 4),   // dark tiles on stone
+        CARTER => (1.0, 3.6, 0.6, &[3, 4, 5], 5), // tin
+        BUILDER => (1.0, 3.6, 0.6, &[3, 4, 5], 0), // tiles
         MINE | COLLIERY | PLANT => (1.0, if n > 20.0 { 8.0 } else { 4.5 }, 0.35, &[2, 4], 1),
-        WEAVER | SMITH | JOINER | BREWER | ENGINES => (if n > 60.0 { 2.0 } else { 1.0 }, if n > 14.0 { 4.4 } else { 3.2 }, 0.4, &[2, 2, 8], 1),
+        JOINER => (1.0, 3.2, 0.4, &[8, 3], 5),
+        WEAVER | SMITH | BREWER | ENGINES => (if n > 60.0 { 2.0 } else { 1.0 }, if n > 14.0 { 4.4 } else { 3.2 }, 0.4, &[2, 2, 8], 1),
         HOSPITAL | TEACHER | HALL | OFFICE => (if n > 60.0 { 4.0 } else if n > 16.0 { 3.0 } else { 2.0 }, 3.1, 0.5, &[0, 2, 6, 8], 1),
         GARAGE => (1.0, 4.0, 0.22, &[6, 4], 5),
         INN => (2.0, 2.8, 0.85, &[0, 1, 8], 0),
