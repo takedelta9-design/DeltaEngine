@@ -7,6 +7,7 @@
 use crate::creator::settle::Settle;
 use crate::creator::cloth_dress::Wearer;
 use crate::creator::{Looks, Scene, Stock};
+use crate::human::motion::Carriage;
 use crate::houses::{way_of, Use, HOME};
 use crate::npc::{Npc, NpcManager, MAX_NPCS};
 use crate::paths::{self, Step};
@@ -26,6 +27,7 @@ const SEEN: f32 = 78.0; // from so far they have one, outside
 const GONE: f32 = 100.0;
 const ROOMS: f32 = 13.0; // the same for people in a house, from its walls
 const ADULT: i32 = 18;
+const TURNS: f32 = 0.5; // radians: less than this the head turns alone, more they step round
 
 // ---------------------------------------------------------------- the day
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -424,6 +426,7 @@ pub struct Goal {
     pub way: f32,
     pub seat: Option<Settle>,
     pub stay: f32, // seconds until they go somewhere else for the same deed
+    pub sort: Option<Sort>, // what stands there; none: under the sky
 }
 struct Arrival {
     who: u32,
@@ -477,7 +480,7 @@ impl Errands {
         self.taken.lock().unwrap().retain(|_, w| *w != e.who);
         // ---- where to
         let open = e.deed.what == Do::Work && matches!(e.trade.map(|t| t as usize), Some(FARM | HERDS | WOODS | QUARRY | BUILDER | BOATS | CARTER)) && e.turn % 3 != 2;
-        let mut goal = Goal { way: r.of(-3.1, 3.1), seat: None, stay: f32::MAX };
+        let mut goal = Goal { way: r.of(-3.1, 3.1), seat: None, stay: f32::MAX, sort: None };
         let mut to: Option<(u32, usize, Vec2)> = None;
         let mut end: Option<DVec2> = None;
         if e.deed.what.outside() || open {
@@ -501,6 +504,7 @@ impl Errands {
             let abs = |q: Vec2| h.at + h.turn(q).as_dvec2();
             to = Some((e.deed.house, s.storey as usize, s.stand));
             goal.way = yaw(h.turn(s.face));
+            goal.sort = Some(s.sort);
             goal.seat = s.seat.map(|(at, high, way, lie, edge)| Settle { at: abs(at), high, way: yaw(h.turn(way)), lie, edge: (abs(edge.0), yaw(h.turn(edge.1))), k: 0.0 });
             goal.stay = match e.deed.what {
                 Do::Work if s.seat.is_some() => r.of(70.0, 200.0),
@@ -562,6 +566,56 @@ impl Errands {
     }
 }
 
+// ---------------------------------------------------------------- how they go and stand
+// Nobody was recorded as an old woman or a tired smith. The one recorded walk is made many: how fast and how long the steps are, the back, the
+// head and the arms
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Manner {
+    pub pace: f32, // of the recorded walk, at most 1: the steps get shorter and slower
+    pub carry: Carriage,
+}
+impl Default for Manner {
+    fn default() -> Manner {
+        Manner { pace: 1.0, carry: Carriage::default() }
+    }
+}
+// trades whose day is felt in the back
+fn heavy(trade: usize) -> bool {
+    matches!(trade, FARM | HERDS | WOODS | QUARRY | BUILDER | BOATS | CARTER | SMITH | MINE)
+}
+pub fn manner(seed: u32, day: i32, hour: f32, age: i32, trade: Option<u8>, what: Do, rain: f32) -> Manner {
+    let mut own = Dice(seed ^ 0x6a17);
+    let mut mood = Dice(seed ^ (day as u32).wrapping_mul(0x2545_f491));
+    let old = ((age - 45) as f32 / 40.0).clamp(0.0, 1.0);
+    let wet = ((rain - 0.08) / 0.3).clamp(0.0, 1.0);
+    let mut pace = 1.0 - 0.38 * old * old.sqrt() - own.of(0.0, 0.08);
+    let mut c = Carriage { tempo: own.of(0.94, 1.07) - 0.08 * old, stoop: own.of(-0.02, 0.05) + 0.45 * old * old * own.of(0.6, 1.0), nod: own.of(-0.04, 0.07), swing: own.of(0.75, 1.2) - 0.35 * old, shift: 0.0 };
+    // a good day or a bad one
+    let m = mood.next();
+    if m < 0.18 {
+        (pace, c.nod, c.swing) = (pace * 0.9, c.nod + 0.14, c.swing * 0.7);
+    } else if m > 0.82 {
+        (c.tempo, c.nod, c.swing) = (c.tempo * 1.06, c.nod - 0.04, c.swing * 1.15);
+    }
+    // worn out: somebody of a heavy trade on the way from it, in the afternoon
+    if what != Do::Work && hour > 15.0 && trade.is_some_and(|t| heavy(t as usize)) {
+        (pace, c.stoop, c.nod, c.swing) = (pace * 0.9, c.stoop + 0.09, c.nod + 0.08, c.swing * 0.8);
+    }
+    match what {
+        Do::Stroll | Do::Garden => pace *= 0.8,
+        Do::Work if hour < 9.0 => c.tempo *= 1.05,
+        _ => {}
+    }
+    // rain: the head down and the shoulders in; who can, hurries
+    if wet > 0.0 {
+        c.tempo *= 1.0 + wet * 0.16 * (1.0 - old);
+        pace = pace.max(pace + (1.0 - pace) * wet * (1.0 - old));
+        (c.stoop, c.nod, c.swing) = (c.stoop + 0.10 * wet, c.nod + 0.22 * wet, c.swing * (1.0 - 0.45 * wet));
+    }
+    (c.tempo, c.stoop) = (c.tempo.clamp(0.85, 1.2), c.stoop.min(0.55));
+    Manner { pace: pace.clamp(0.55, 1.0), carry: c }
+}
+
 // ---------------------------------------------------------------- a body
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum State { Ask, Walk, Turn, Down, Stay, Up }
@@ -580,6 +634,11 @@ pub struct Body {
     asked: bool,
     pub talk: bool,         // with the player
     chat: Option<(u32, f32)>, // with this one, so many seconds more
+    group: Group,
+    pub manner: Manner,
+    weight: (f32, f32),       // on which leg they stand (metres to the left), and seconds until they change
+    glance: (f32, f32),       // where they look besides ahead (radians), and seconds until they look elsewhere
+    noticed: f32,             // seconds since they last looked up at the player
     since: f32,             // the last chat
     pub say: Option<(String, f32)>,
     greeted: f32,
@@ -591,6 +650,42 @@ pub struct Body {
 fn flat(way: f32) -> Vec3 {
     Vec3::new(way.sin(), 0.0, way.cos())
 }
+// where somebody stands among those they talk with
+#[derive(Clone, Copy, Default)]
+struct Group {
+    key: u32,        // the same for all who stand together
+    spot: Vec2,      // their place in the ring
+    middle: Vec2,
+    speaker: Vec2,   // where the one stands who has the word; own place: they have it
+    speaks: bool,
+    arrived: bool,
+    walked: f32,     // seconds on the way to the spot
+}
+const RING: usize = 4; // no more stand together
+// a place in a ring of people: `from` where the newcomer comes, `others` where those stand who are there
+fn ring_place(middle: Vec2, from: Vec2, others: &[Vec2]) -> Vec2 {
+    let r = if others.len() < 2 { 0.55 } else { 0.72 };
+    let start = (from - middle).try_normalize().unwrap_or(Vec2::X);
+    (0..12).map(|i| {
+        // nearest to where they come from first, to one side and the other
+        let a = ((i + 1) / 2) as f32 * std::f32::consts::TAU / 12.0 * if i % 2 == 0 { 1.0 } else { -1.0 };
+        middle + Vec2::from_angle(a).rotate(start) * r
+    }).find(|p| others.iter().all(|o| o.distance(*p) > 0.75)).unwrap_or(middle + start * (r + 0.4))
+}
+// what hands and back do at what stands there (motion.rs, play_emote: 8 table, 9 and 10 shelf, 12 table, 13 and 14 down to the ground)
+fn work_moves(what: Do, sort: Option<Sort>) -> &'static [usize] {
+    if !matches!(what, Do::Work | Do::Cook | Do::Wash | Do::Buy | Do::Garden) {
+        return &[];
+    }
+    match sort {
+        None => &[13, 14, 13],
+        Some(Sort::Goods) => &[9, 10],
+        Some(Sort::Cook | Sort::Wash) => &[8, 12],
+        Some(Sort::Work) => &[8, 12, 14],
+        _ if what == Do::Buy => &[9, 10],
+        _ => &[8, 9],
+    }
+}
 impl Body {
     // one step of somebody on their feet. others: where people stand, itself is one of them
     pub fn drive(&mut self, sc: &mut Scene, dt: f32, player: (Vec2, Vec3), others: &[Vec2], rnd: f32) {
@@ -598,6 +693,19 @@ impl Body {
         self.since += dt;
         self.greeted += dt;
         self.emote -= dt;
+        self.noticed += dt;
+        let fresh = |r: f32, k: f32| (r * k).fract(); // more dice out of the one
+        // nobody stands on both legs for long
+        self.weight.1 -= dt;
+        if self.weight.1 <= 0.0 {
+            let side = if self.weight.0 > 0.0 { -1.0 } else { 1.0 };
+            self.weight = (if fresh(rnd, 7.3) < 0.2 { 0.0 } else { side * (0.035 + 0.025 * fresh(rnd, 13.7)) }, 4.0 + 6.0 * fresh(rnd, 29.3));
+        }
+        // and nobody stares ahead: a look to the side, then ahead again for a while
+        self.glance.1 -= dt;
+        if self.glance.1 <= 0.0 {
+            self.glance = if self.glance.0 == 0.0 { ((fresh(rnd, 3.7) - 0.5) * if self.state == State::Walk { 1.1 } else { 2.2 }, 0.8 + 1.8 * fresh(rnd, 11.1)) } else { (0.0, 2.5 + 5.0 * fresh(rnd, 17.9)) };
+        }
         if let Some(s) = &mut self.say {
             s.1 -= dt;
             if s.1 <= 0.0 {
@@ -607,8 +715,17 @@ impl Body {
         let (me, head, way) = (sc.place, sc.world_head(), sc.world_facing());
         let to_player = player.1 - head;
         let turned = |w: f32| { let d = w - way; d.sin().atan2(d.cos()) };
-        // whoever comes near is looked at
-        let look = if to_player.length() < 3.6 && to_player.normalize_or_zero().dot(flat(way)) > 0.1 { to_player.normalize_or(Vec3::Z) } else { flat(way) };
+        let ahead = to_player.normalize_or_zero().dot(flat(way));
+        // whoever comes near is looked at; from further off now and then, for a moment
+        let near = to_player.length() < 3.6 && ahead > 0.1;
+        if !near && (3.6..11.0).contains(&to_player.length()) && ahead > 0.25 && self.noticed > 7.0 + 12.0 * fresh(rnd, 5.1) {
+            self.noticed = 0.0;
+        }
+        let meets = near || self.noticed < 1.4 && ahead > 0.0;
+        let look = if meets { to_player.normalize_or(Vec3::Z) } else { flat(way + self.glance.0) };
+        // how they hold themselves: the weight goes to one leg only while they stand
+        let stands = sc.settle.is_none() && (self.talk || self.chat.is_some_and(|_| self.group.arrived) || self.state == State::Stay);
+        sc.world_carry(Carriage { shift: if stands { self.weight.0 } else { 0.0 }, ..self.manner.carry });
         let still = |sc: &mut Scene, look: Vec3| sc.set_world_steer(Vec2::ZERO, None, 0, (head - look * 2.5, look));
         let sits = sc.settle.is_some();
         let between = matches!(self.state, State::Down | State::Up);
@@ -621,8 +738,9 @@ impl Body {
             // (they may have been walking: they stop before whoever talks to them, not against them)
             sc.world_room(player.0.distance(me) - 0.9);
             still(sc, look);
+            // (a little to the side, the head does it: a body turned that little slides round on its soles)
             let w = to_player.x.atan2(to_player.z);
-            if !sits && turned(w).abs() > 0.12 {
+            if !sits && turned(w).abs() > TURNS {
                 sc.world_turn(w);
             } else if !sits && self.emote <= 0.0 && self.say.is_some() {
                 let _ = sc.world_emote(4 + (rnd * 4.0) as usize % 4);
@@ -632,13 +750,30 @@ impl Body {
         }
         if let (Some((_, t)), false) = (&mut self.chat, between) {
             *t -= dt;
-            let (over, w) = (*t <= 0.0, self.goal.way);
-            still(sc, flat(w));
-            if turned(w).abs() > 0.15 {
-                sc.world_turn(w);
-            } else if self.emote <= 0.0 {
-                let _ = sc.world_emote(4 + (rnd * 4.0) as usize % 4);
-                self.emote = 3.0 + rnd * 5.0;
+            let over = *t <= 0.0;
+            let gap = self.group.spot - me;
+            // first to their place: an arm's length from each other, not wherever they happened to meet
+            self.group.walked += dt;
+            self.group.arrived |= gap.length() < 0.3 || self.group.walked > 2.5;
+            if !self.group.arrived {
+                let dir = gap.normalize_or_zero();
+                sc.world_room(gap.length());
+                sc.set_world_steer(dir * 0.55, None, 0, (head - Vec3::new(dir.x, 0.0, dir.y) * 2.5, Vec3::new(dir.x, 0.0, dir.y)));
+            } else {
+                // whoever has the word is looked at; who has it looks round the others
+                let to = if self.group.speaks { self.group.middle } else { self.group.speaker } - me;
+                let w = if to.length() > 0.1 { to.x.atan2(to.y) } else { self.goal.way };
+                let m = self.group.middle - me;
+                let body = if m.length() > 0.1 { m.x.atan2(m.y) } else { w };
+                still(sc, flat(if self.group.speaks { w + self.glance.0 * 0.4 } else { w }));
+                if turned(body).abs() > TURNS {
+                    sc.world_turn(body);
+                } else if self.emote <= 0.0 {
+                    // the one who speaks moves their hands, the others shift and nod
+                    let i = (rnd * 4.0) as usize % 4;
+                    let _ = sc.world_emote(if self.group.speaks { 4 + i } else { i });
+                    self.emote = if self.group.speaks { 2.0 + rnd * 2.0 } else { 7.0 + rnd * 8.0 };
+                }
             }
             if over {
                 (self.chat, self.state, self.since, self.asked) = (None, State::Ask, 0.0, false);
@@ -681,8 +816,9 @@ impl Body {
                 }
                 let dir = dir.normalize_or(Vec2::Y);
                 let last = self.at + 1 == self.route.len();
-                let go = dir * if last { (far / 0.7).clamp(0.55, 1.0) } else { 1.0 };
-                let look = if look == flat(way) { Vec3::new(dir.x, 0.0, dir.y) } else { look };
+                let go = dir * self.manner.pace * if last { (far / 0.7).clamp(0.55, 1.0) } else { 1.0 };
+                // eyes on the way, with a look to the side now and then (not on stairs and between furniture)
+                let look = if meets { look } else { flat(dir.x.atan2(dir.y) + if s.y.is_none() { self.glance.0 } else { 0.0 }) };
                 sc.set_world_steer(go, None, 0, (head - look * 2.5, look));
                 // no nearer for a while: another way, and in the end straight through
                 self.was.1 += dt;
@@ -705,8 +841,10 @@ impl Body {
             }
             State::Turn => {
                 still(sc, flat(self.goal.way));
-                sc.world_turn(self.goal.way);
-                if turned(self.goal.way).abs() < 0.12 || self.t > 1.8 {
+                if turned(self.goal.way).abs() >= TURNS {
+                    sc.world_turn(self.goal.way);
+                }
+                if turned(self.goal.way).abs() < TURNS || self.t > 1.8 {
                     if let Some(s) = self.goal.seat {
                         sc.settle = Some(s);
                         self.state = State::Down;
@@ -734,13 +872,14 @@ impl Body {
                 }
             }
             State::Stay => {
-                let look = if sits { sc.settle.map_or(look, |s| if s.lie { flat(way) } else if look == flat(way) { flat(s.way) } else { look }) } else { look };
+                let look = if sits { sc.settle.map_or(look, |s| if s.lie { flat(way) } else if meets { look } else { flat(s.way + self.glance.0 * 0.6) }) } else { look };
                 still(sc, look);
                 if !sits && self.emote <= 0.0 {
                     // who works uses their hands: at the table, on the shelf, in the drawer, on the ground
                     let i = (rnd * 4.0) as usize % 4;
-                    let busy = matches!(self.deed.what, Do::Work | Do::Cook | Do::Wash | Do::Buy | Do::Garden) && rnd < 0.85;
-                    let done = sc.world_emote(if !busy { i } else if self.deed.what == Do::Garden { 13 + i % 2 } else { 8 + (rnd / 0.85 * 5.0) as usize % 5 }).is_ok();
+                    let moves = work_moves(self.deed.what, self.goal.sort);
+                    let busy = !moves.is_empty() && rnd < 0.85;
+                    let done = sc.world_emote(if busy { moves[(rnd / 0.85 * moves.len() as f32) as usize % moves.len()] } else { i }).is_ok();
                     self.emote = if !done { 0.5 } else if busy { 2.5 + (rnd * 37.0).fract() * 4.0 } else { 8.0 + rnd * 16.0 };
                 }
                 if self.t > self.goal.stay {
@@ -773,6 +912,7 @@ pub struct Folk {
     pub on: bool,
     pub sun: bool, // the sun goes with the hour
     pub clock: f64, // hours since the midnight before the first morning
+    pub rain: f32,  // how much it rains, 0..1: they feel it (manner)
     pub known: HashMap<u32, f32>, // whom the player has talked to, and what they think of them, -1 to 1
     moods: HashMap<u32, f32>, // the same for those whose name the player does not know
     book: Option<Arc<Book>>,
@@ -789,7 +929,7 @@ pub struct Folk {
 }
 impl Default for Folk {
     fn default() -> Folk {
-        Folk { on: true, sun: true, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
+        Folk { on: true, sun: true, rain: 0.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
     }
 }
 // how high the sun stands at an hour, and where. It never goes far under the horizon: nights are blue, not black
@@ -990,6 +1130,7 @@ impl Folk {
                     f.tell(if night { ["Get out of my house! Now!", "What are you doing in here at this hour?"][c % 2] } else { ["Who let you in?", "This is my home. What do you want?", "Can I help you? This is a private house."][c % 3] }, 5.0);
                 }
             }
+            f.manner = manner(d.seed, day, hour, d.age, d.job.map(|j| j.1), f.deed.what, self.rain);
             if down || f.talk || f.chat.is_some() {
                 continue;
             }
@@ -1115,7 +1256,7 @@ impl Folk {
         let state = if !there { State::Walk } else { State::Stay };
         let stay = if a.goal.stay < 1.0e6 { a.goal.stay * (worldsim::grid::hash(a.who) >> 24) as f32 / 256.0 } else { f32::MAX };
         let goal = if there { Goal { stay, ..a.goal } } else { a.goal };
-        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, push: false };
+        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, TODAY), None, a.deed.what, self.rain), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, push: false };
         if !npcs.add(player, *sc, body, way) {
             self.free_spots(a.who);
         }
@@ -1124,9 +1265,9 @@ impl Folk {
     fn meet(&mut self, npcs: &mut NpcManager, player: &Scene, book: &Book) {
         let hour = self.hour();
         // whoever stands talking to somebody who has gone, fallen or walked on goes their way too
-        let chats: Vec<(u32, u32)> = npcs.npcs.iter().filter(|n| !n.is_ragdoll_busy()).filter_map(|n| n.folk.as_ref()).filter_map(|f| Some((f.who, f.chat?.0))).collect();
+        let chats: Vec<u32> = npcs.npcs.iter().filter(|n| !n.is_ragdoll_busy()).filter_map(|n| n.folk.as_ref()).filter(|f| f.chat.is_some()).map(|f| f.who).collect();
         for f in npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()) {
-            if f.chat.is_some_and(|(other, _)| !chats.contains(&(other, f.who))) {
+            if f.chat.is_some_and(|(other, _)| !chats.contains(&other)) {
                 (f.chat, f.state, f.since, f.asked) = (None, State::Ask, 0.0, false);
             }
         }
@@ -1134,24 +1275,50 @@ impl Folk {
             let f = n.folk.as_ref()?;
             (f.state == State::Walk && f.house.is_none() && f.chat.is_none() && !f.talk && f.since > 45.0 && f.deed.what != Do::Work && !n.is_ragdoll_busy()).then_some((i, n.scene.place, f.who))
         }).collect();
+        let knows = |a: u32, b: u32| book.home(a) == book.home(b) || book.bonds(a).iter().any(|k| k.who == b && k.like > 0.0);
         let mut busy = vec![false; walks.len()]; // stopped with somebody already: one word at a time
+        // who comes by friends who stand talking stops with them
+        for (x, a) in walks.iter().enumerate() {
+            let there: Vec<(Group, u32, f32)> = npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).filter_map(|f| Some((f.group, f.who, f.chat?.1))).collect();
+            let Some(&(g, friend, left)) = there.iter().find(|t| t.0.middle.distance(a.1) < 2.6 && t.2 > 4.0 && knows(a.2, t.1)) else { continue };
+            let others: Vec<Vec2> = there.iter().filter(|t| t.0.key == g.key).map(|t| t.0.spot).collect();
+            if others.len() >= RING {
+                continue;
+            }
+            busy[x] = true;
+            let spot = ring_place(g.middle, a.1, &others);
+            let f = npcs.npcs[a.0].folk.as_mut().unwrap();
+            (f.chat, f.since, f.emote) = (Some((friend, left)), 0.0, 1.5);
+            f.group = Group { key: g.key, spot, middle: g.middle, speaker: g.speaker, ..Default::default() };
+        }
         for (x, a) in walks.iter().enumerate() {
             for (y, b) in walks.iter().enumerate().skip(x + 1) {
                 if busy[x] || busy[y] || a.1.distance(b.1) > 2.6 {
                     continue;
                 }
-                let good = book.home(a.2) == book.home(b.2) || book.bonds(a.2).iter().any(|k| k.who == b.2 && k.like > 0.0);
+                let good = knows(a.2, b.2);
                 (busy[x], busy[y]) = (good, good);
-                let secs = 7.0 + (worldsim::grid::hash(a.2 ^ b.2 ^ self.turn as u32) >> 24) as f32 * 0.06;
+                let secs = 9.0 + (worldsim::grid::hash(a.2 ^ b.2 ^ self.turn as u32) >> 24) as f32 * 0.07;
                 self.turn += 1;
-                for (i, p, q, other) in [(a.0, a.1, b.1, b.2), (b.0, b.1, a.1, a.2)] {
+                let middle = (a.1 + b.1) * 0.5;
+                for (i, p, other) in [(a.0, a.1, b.2), (b.0, b.1, a.2)] {
                     let f = npcs.npcs[i].folk.as_mut().unwrap();
                     f.since = 0.0;
                     if good {
-                        (f.chat, f.goal.way, f.emote) = (Some((other, secs)), yaw(q - p), 0.6);
+                        let spot = middle + (p - middle).try_normalize().unwrap_or(Vec2::X) * 0.55;
+                        (f.chat, f.emote) = (Some((other, secs)), 0.6);
+                        f.group = Group { key: a.2, spot, middle, speaker: middle, ..Default::default() };
                     }
                 }
             }
+        }
+        // whose turn it is to speak, in each ring
+        let ring: Vec<(u32, u32, Vec2)> = npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).filter(|f| f.chat.is_some()).map(|f| (f.group.key, f.who, f.group.spot)).collect();
+        for f in npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).filter(|f| f.chat.is_some()) {
+            let mut l: Vec<(u32, Vec2)> = ring.iter().filter(|r| r.0 == f.group.key).map(|r| (r.1, r.2)).collect();
+            l.sort_by_key(|r| r.0);
+            let (who, at) = l[word(self.clock, f.group.key, l.len())];
+            (f.group.speaks, f.group.speaker) = (who == f.who, at);
         }
         for n in &mut npcs.npcs {
             let d = n.scene.place.distance(player.place);
@@ -1172,6 +1339,10 @@ impl Folk {
         self.turn += 1;
         self.feel(who, -0.25);
     }
+}
+// whose turn it is among so many: it goes on every few seconds
+fn word(clock: f64, key: u32, of: usize) -> usize {
+    ((clock * HOUR as f64 / 3.5) as u64).wrapping_add(key as u64) as usize % of.max(1)
 }
 // no wall, floor or roof between two heads
 fn in_sight(a: Vec3, b: Vec3) -> bool {
@@ -1207,6 +1378,37 @@ mod tests {
         f.on = false;
         f.pass(HOUR);
         assert!((f.clock - 10.0).abs() < 1e-6);
+    }
+    // age, the hour's work and the weather show in how somebody goes; nobody goes faster than the recorded walk in longer steps
+    #[test]
+    fn manners() {
+        let avg = |age, rain, trade, what| {
+            let l: Vec<Manner> = (0..200).map(|s| manner(worldsim::grid::hash(s), 3, 17.0, age, trade, what, rain)).collect();
+            assert!(l.iter().all(|m| (0.55..=1.0).contains(&m.pace) && (0.8..1.3).contains(&m.carry.tempo) && m.carry.stoop < 0.6));
+            let n = l.len() as f32;
+            [l.iter().map(|m| m.pace * m.carry.tempo).sum::<f32>() / n, l.iter().map(|m| m.carry.stoop).sum::<f32>() / n, l.iter().map(|m| m.carry.nod).sum::<f32>() / n]
+        };
+        let (young, old, wet) = (avg(28, 0.0, None, Do::Stroll), avg(80, 0.0, None, Do::Stroll), avg(28, 1.0, None, Do::Stroll));
+        let (home, weary) = (avg(40, 0.0, Some(OFFICE as u8), Do::Rest), avg(40, 0.0, Some(MINE as u8), Do::Rest));
+        println!("RESULT pace, stoop, nod: 28 {young:.2?}, 80 {old:.2?}, 28 in rain {wet:.2?}, home from the office {home:.2?}, from the mine {weary:.2?}");
+        assert!(old[0] < young[0] * 0.8 && old[1] > young[1] + 0.15);
+        assert!(wet[0] > young[0] * 1.08 && wet[2] > young[2] + 0.15);
+        assert!(weary[0] < home[0] * 0.95 && weary[1] > home[1] + 0.05);
+    }
+    // whoever joins a ring finds room in it, and the word goes round
+    #[test]
+    fn rings() {
+        let middle = Vec2::new(3.0, -2.0);
+        let mut there = vec![middle + Vec2::X * 0.55, middle - Vec2::X * 0.55];
+        for i in 2..RING {
+            let p = ring_place(middle, middle + Vec2::new(2.0, i as f32 - 2.5), &there);
+            assert!(there.iter().all(|o| o.distance(p) > 0.6) && p.distance(middle) < 1.2, "{p} among {there:?}");
+            there.push(p);
+        }
+        for n in 2..=RING {
+            let said: std::collections::HashSet<usize> = (0..40).map(|s| word(8.0 + s as f64 / HOUR as f64, 7, n)).collect();
+            assert_eq!(said.len(), n);
+        }
     }
     // heads see each other in a room and through the front door, and not through the wall under the windows
     #[test]
@@ -1288,6 +1490,21 @@ mod tests {
             }
         }
         println!("RESULT {:.3} ms a plan", t0.elapsed().as_secs_f32() * 1000.0 / 3.0 / t.all.len() as f32);
+        // the windows: many homes lit in the evening, few in the middle of the night
+        for i in 0..t.all.len() {
+            (t.all[i].plan, t.all[i].day) = (t.plan(&b, i, 0), 0);
+        }
+        let mut f = Folk { towns: vec![t], ..Default::default() };
+        let mut lit = |h: f64| {
+            f.clock = h;
+            let t0 = std::time::Instant::now();
+            let l = f.homes_now();
+            println!("RESULT {h:>4}: somebody awake in {} of {} homes, {:.2} ms", l.iter().filter(|h| h.1).count(), l.len(), t0.elapsed().as_secs_f64() * 1000.0);
+            l.iter().filter(|h| h.1).count() * 100 / l.len().max(1)
+        };
+        let (evening, night) = (lit(20.5), lit(2.0));
+        assert!(evening > 40 && night < 10, "{evening} {night}");
+        let t = f.towns.pop().unwrap();
         for d in t.all.iter().step_by(t.all.len() / 4) {
             println!("  {} ({}), {}: {}", b.name(d.who), d.age, b.title(d.who).map_or("no work".into(), |t| t.0.to_string()), d.plan.iter().map(|p| format!("{:02}:{:02} {:?}", p.0 as u32, (p.0.fract() * 60.0) as u32, p.1.what)).collect::<Vec<_>>().join(", "));
         }
@@ -1395,7 +1612,7 @@ mod tests {
         }
         let mut t = Try::new();
         let (mut f, mut n) = (Folk::default(), NpcManager::default());
-        let goal = || Goal { way: 0.0, seat: None, stay: 1.0 };
+        let goal = || Goal { way: 0.0, seat: None, stay: 1.0, sort: None };
         f.taken.lock().unwrap().insert((3, 1), 7);
         let deed = Deed { what: Do::Rest, house: 3 };
         f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
