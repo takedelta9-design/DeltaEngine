@@ -85,6 +85,8 @@ struct Inst {
     open: u32,      // where its openings begin, and how many are on each of its four walls
     faces: u32,
     more: [f32; 4], // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
+    facts: u32,     // build::Facts, packed
+    spare: [u32; 3],
 }
 pub const BUILDING: usize = std::mem::size_of::<Inst>(); // as large as homes.wgsl's Building
 pub struct Towns {
@@ -118,8 +120,9 @@ pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
                 Some(k) => (spot, firm_look(k, b.most, b.seed), b.seed ^ FIRM, k as u8),
             }
         });
+        let facts = |i: usize, ground: f32| { let b = &buildings[i]; build::made_facts(b.seed, b.trade, b.most, b.at.into(), ground) };
         let ways = streets.iter().map(|s| Item::Way(s.0.as_dvec2(), s.1.as_dvec2(), worldsim::people::town::STREET)).collect();
-        Some(Towns::raise(all.collect(), ways, &[], vec![]))
+        Some(Towns::raise(all.collect(), &facts, ways, &[], vec![]))
     });
 }
 // for the programs on the card: a piece of street or path, or a house
@@ -217,15 +220,18 @@ impl Towns {
         let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > TODAY).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
         let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > TODAY).map(|f| (b.shop(f), firm_look(b.trade(f), b.most(f), f), f ^ FIRM, b.trade(f) as u8));
         let all: Vec<_> = homes.chain(firms).collect();
+        // (in the order of `all`)
+        let who: Vec<(bool, u32)> = (0..b.homes as u32).filter(|h| b.house(*h).to > TODAY).map(|h| (false, h)).chain((0..b.firms as u32).filter(|f| b.shop(*f).to > TODAY).map(|f| (true, f))).collect();
+        let facts = |i: usize, ground: f32| match who[i] { (false, h) => build::of_home(b, h, ground), (true, f) => build::of_firm(b, f, ground) };
         // ---- streets
         let streets = (0..b.streets).map(|k| { let (p, q, _) = b.street(k); Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
         let places = b.places.iter().filter(|p| p.to > TODAY).map(|p| (xy(p.at), p.wide)).collect();
-        Towns::raise(all, streets, &b.roads, places)
+        Towns::raise(all, &facts, streets, &b.roads, places)
     }
     // Stands up what is told: buildings, streets (`ways`), roads with their bridges, places. Heights are looked up on the ground they stand on
-    fn raise(all: Vec<(worldsim::people::book::Spot, Look, u32, u8)>, ways: Vec<Item>, road: &[roads::Road], places: Vec<(DVec2, f32)>) -> Towns {
+    fn raise(all: Vec<(worldsim::people::book::Spot, Look, u32, u8)>, facts: &(dyn Fn(usize, f32) -> build::Facts + Sync), ways: Vec<Item>, road: &[roads::Road], places: Vec<(DVec2, f32)>) -> Towns {
         let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
-        let stand = |(s, l, seed, trade): &(worldsim::people::book::Spot, Look, u32, u8)| -> (Solid, Inst, Vec<Opening>) {
+        let stand = |n: usize, (s, l, seed, trade): &(worldsim::people::book::Spot, Look, u32, u8)| -> (Solid, Inst, Vec<Opening>) {
             let (at, along, half) = (xy(s.at), Vec2::from_angle(s.way), Vec2::new(s.half.0, s.half.1));
             let back = Vec2::new(-along.y, along.x);
             let ground = |u: f32, v: f32| { let p = at + (along * (u * half.x) + back * (v * half.y)).as_dvec2(); land_abs(p.x, p.y).0 };
@@ -241,7 +247,7 @@ impl Towns {
             let high = (half.y * l.pitch).min(6.0);
             let drop = (floor - ground(0.0, -1.0 - 0.6 / half.y)).clamp(0.0, 7.9);
             let own = l.class as f32 + 0.999 * grain(*seed, 11);
-            let inner = crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: *trade, seed: *seed };
+            let inner = crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: *trade, seed: *seed, facts: facts(n, floor) };
             let openings = build::openings(&inner);
             let inner = Some(inner);
             let solid = Solid { at, along, half, foot, eave, ridge: eave + high, rise: 0.0, deck: false, paint: WALLS[l.wall], cover: ROOFS[l.roof], k: 0, inner };
@@ -255,12 +261,15 @@ impl Towns {
                 open: 0,
                 faces: build::per_face(&openings),
                 more: [floor - foot, 0.0, l.high, own],
+                facts: inner.map_or(0, |i| i.facts.packed()),
+                spare: [0; 3],
             };
             (solid, inst, openings)
         };
         let threads = std::thread::available_parallelism().map_or(6, |n| n.get());
         let mut made: Vec<(Solid, Vec<Inst>, Vec<Opening>)> = std::thread::scope(|s| {
-            let l: Vec<_> = all.chunks(all.len().div_ceil(threads).max(1)).map(|c| s.spawn(|| c.iter().map(|a| { let (s, i, o) = stand(a); (s, vec![i], o) }).collect::<Vec<_>>())).collect();
+            let size = all.len().div_ceil(threads).max(1);
+            let l: Vec<_> = all.chunks(size).enumerate().map(|(k, c)| { let stand = &stand; s.spawn(move || c.iter().enumerate().map(|(j, a)| { let (s, i, o) = stand(k * size + j, a); (s, vec![i], o) }).collect::<Vec<_>>()) }).collect();
             l.into_iter().flat_map(|h| h.join().unwrap()).collect()
         });
         let mut items: Vec<Item> = made.iter().map(|(s, ..)| Item::House(s.at, s.along, s.half)).collect();
@@ -420,7 +429,7 @@ fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
         let half = Vec2::new(l * 0.5 + 0.25, DECK);
         let rise = (y1 - y0) * (2.0 * half.x / l);
         let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, rise, deck: true, paint: col, cover: col, k: 0, inner: None };
-        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)] };
+        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)], facts: 0, spare: [0; 3] };
         let mut l2 = vec![bx(mid, y - 0.28, half.x, half.y, 0.28, rise, 1)];
         for s in [-1.0f32, 1.0] {
             let rail = mid + (side * (s * (DECK - 0.08))).as_dvec2();
