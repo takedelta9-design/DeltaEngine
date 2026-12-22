@@ -461,7 +461,7 @@ fn corners(kind: u32, far: bool) -> u32 {
         0 => 72,
         1 => if far { 144 } else { 648 },
         2 => 144,
-        TREE => if far { 300 } else { 720 },
+        TREE => if far { 48 + 240 } else { 48 + 1080 },
         _ => 36,
     }
 }
