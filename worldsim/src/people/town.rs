@@ -166,6 +166,22 @@ impl Street {
         }
     }
 }
+#[cfg(test)]
+mod cramped {
+    use super::*;
+    // a place with more houses than there is ground for, here none at all: the layout still ends
+    #[test]
+    fn a_town_without_room_ends() {
+        let n = 4096;
+        // heights that jump from one end of the scale to the other: no plot is level enough
+        let levels = (0..n * n).map(|i| [if (i % n + i / n) % 2 == 0 { 40_000 } else { 100 }, 0]).collect();
+        let none = || Field::new(1, 0.0);
+        let land = Land { high: Field::new(n, 40.0), wet: none(), crop: none(), site: none(), coast: vec![], river: vec![], warm: none(), rain: none(), tint: vec![], way: none(), steep: none(), dug: vec![], seed: 1, levels, nodes: vec![0; n * n] };
+        let need = [((5.0, 4.0), 0); 5];
+        let p = plan(&land, (9000.0, 9000.0), 7, &need, &[], &Taken::default());
+        assert_eq!(p.plots.len(), need.len());
+    }
+}
 // Streets and plots for everybody who ever had one here. need: for every plot, inner ones first, how large it has to be and since when it was
 // taken; ways: where the paths go, from the middle; taken: what lies here already
 pub fn plan(land: &Land, at: P, h: u32, need: &[((f32, f32), i32)], ways: &[Vec<P>], taken: &Taken) -> Plan {
@@ -197,17 +213,19 @@ pub fn plan(land: &Land, at: P, h: u32, need: &[((f32, f32), i32)], ways: &[Vec<
     }
     let mut wide = 70.0 + 4.0 * (need.len() as f32).sqrt();
     loop {
-        if let Some(p) = lay(land, at, h, need, &out, taken, wide, wide > 3600.0) {
+        if let Some(p) = lay(land, at, h, need, &out, taken, wide, wide > 3600.0, wide > WIDEST) {
             return p;
         }
         wide *= 1.16;
     }
 }
+// a town that has grown this wide and still has a house without room takes what it gets: it would never end else
+const WIDEST: f32 = 5000.0;
 fn turn(a: f32) -> f32 {
     (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 #[allow(clippy::too_many_arguments)]
-fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], taken: &Taken, wide: f32, last: bool) -> Option<Plan> {
+fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], taken: &Taken, wide: f32, last: bool, cramped: bool) -> Option<Plan> {
     let here = |p: P| add(mid_, p);
     let mut own = Taken::default();
     let mut streets: Vec<Street> = vec![];
@@ -325,7 +343,9 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
             None if !last => return None,
             // wherever there is room
             None => {
-                let p = (0..60_000u32).map(|k| { let (r, a) = ((k as f32).sqrt() * 14.0 + 30.0, k as f32 * 2.399_963); Plot { at: here((a.cos() * r, a.sin() * r)), way: a + 1.6, half: *half } }).find(|p| own.room(p) && taken.room(p) && land.bears(p))?;
+                let spot = |k: u32| { let (r, a) = ((k as f32).sqrt() * 14.0 + 30.0, k as f32 * 2.399_963); Plot { at: here((a.cos() * r, a.sin() * r)), way: a + 1.6, half: *half } };
+                // (where there is none at all it stands badly, as one of the places outside does then)
+                let p = (0..60_000u32).map(spot).find(|p| own.room(p) && taken.room(p) && land.bears(p)).or_else(|| cramped.then(|| spot(plots.len() as u32)))?;
                 own.build(p);
                 plots.push(p);
             }
