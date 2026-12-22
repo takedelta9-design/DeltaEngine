@@ -1,8 +1,9 @@
-// What is heard. Everything is worked out, there is not one recording: wind, leaves, rain, surf and rivers are noise that is shaped, steps, doors
-// and voices are short notes (`Note`). The game says each frame what there is to hear (`Sound::tick`), a thread of the sound card asks `Mixer` for
+// What is heard. Everything is worked out, there is not one recording: wind, leaves, rain, surf and rivers are noise that is shaped, steps, doors,
+// what the hands do, cloth and voices are short notes (`Note`). The game says each frame what there is to hear (`Sound::tick`), a thread of the sound card asks `Mixer` for
 // samples. The mixer knows nothing of the world and can be listened to without a sound card:
 //   WAV=out/sound cargo test --release sound_ -- --nocapture       writes a file for every voice and every kind of weather
 use super::*;
+use creator::act::Deed;
 use glam::{DVec2, Vec2};
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
@@ -48,7 +49,7 @@ impl Cry {
     }
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Ground { Grass, Leaves, Earth, Stone, Sand, Snow, Wood, Water }
+pub enum Ground { Grass, Leaves, Earth, Mud, Stone, Sand, Snow, Wood, Water }
 
 pub struct Dice(u32);
 impl Dice {
@@ -78,6 +79,8 @@ fn step(g: Ground, hard: f32, d: &mut Dice) -> Cry {
             c
         }
         Ground::Earth => c.with(Whistle, 0.0, 0.09, 105.0 * p, 52.0, 0.34 * h, 0.02).with(Hiss(0.8), 0.0, 0.07, 1100.0 * p, 500.0, 0.26 * h, 0.08),
+        // it gives way, and lets go of the sole again with a smack
+        Ground::Mud => c.with(Hiss(0.6), 0.0, 0.17, 800.0 * p, 350.0, 0.42 * h, 0.3).with(Whistle, 0.0, 0.10, 90.0 * p, 45.0, 0.30 * h, 0.03).with(Whistle, 0.13, 0.07, 240.0 * p, 560.0 * p, 0.12 * h, 0.35).with(Hiss(2.0), 0.15, 0.04, 1300.0 * p, 2100.0, 0.14 * h, 0.2),
         Ground::Stone => c.with(Hiss(1.8), 0.0, 0.045, 2300.0 * p, 1500.0, 0.55 * h, 0.02).with(Whistle, 0.0, 0.05, 190.0 * p, 120.0, 0.22 * h, 0.02).with(Hiss(1.0), 0.05, 0.06, 3000.0 * p, 2300.0, 0.10 * h, 0.2),
         Ground::Sand => c.with(Hiss(0.5), 0.0, 0.19, 1000.0 * p, 600.0, 0.34 * h, 0.35),
         Ground::Snow => c.with(Hiss(2.2), 0.0, 0.11, 900.0 * p, 1500.0, 0.42 * h, 0.4).with(Hiss(2.6), 0.07, 0.10, 1500.0 * p, 1000.0, 0.30 * h, 0.3),
@@ -104,6 +107,96 @@ fn latch(shut: bool) -> Cry {
     } else {
         Cry::new().with(Hiss(4.0), 0.0, 0.03, 2300.0, 2700.0, 0.35, 0.05).with(Hiss(3.0), 0.06, 0.025, 1700.0, 1500.0, 0.25, 0.05).with(Throat(700.0, 1500.0, 0.5), 0.15, 0.50, 95.0, 140.0, 0.16, 0.4)
     }
+}
+// cloth on cloth. hard: 0.5 a turn .. 1.5 a jump
+fn cloth(hard: f32, d: &mut Dice) -> Cry {
+    let p = d.in_(0.85, 1.18);
+    Cry::new().with(Hiss(0.5), 0.0, 0.14, 2600.0 * p, 3800.0 * p, 0.20 * hard, 0.45).with(Hiss(0.7), d.in_(0.07, 0.11), 0.13, 3900.0 * p, 2200.0 * p, 0.14 * hard, 0.4)
+}
+// the small things in a bag or a drawer, pushed about by a hand
+fn rummage(wood: bool, d: &mut Dice) -> Cry {
+    let mut c = cloth(if wood { 0.5 } else { 1.1 }, d);
+    for _ in 0..3 {
+        let f = if wood { d.in_(300.0, 900.0) } else { d.in_(1400.0, 3600.0) };
+        c = c.with(Whistle, d.in_(0.0, 0.22), d.in_(0.02, 0.05), f, f * 0.93, d.in_(0.06, 0.14), 0.02);
+    }
+    c
+}
+// something heavy that is pulled along
+fn scrape(g: Ground, d: &mut Dice) -> Cry {
+    let f = match g {
+        Ground::Wood => 420.0,
+        Ground::Stone => 1900.0,
+        Ground::Water | Ground::Mud => 600.0,
+        Ground::Snow | Ground::Sand => 2600.0,
+        Ground::Grass | Ground::Leaves | Ground::Earth => 1100.0,
+    } * d.in_(0.85, 1.15);
+    Cry::new().with(Hiss(0.9), 0.0, 0.34, f, f * 0.8, 0.34, 0.35).with(Hiss(2.5), d.in_(0.02, 0.16), 0.12, f * 0.45, f * 0.4, 0.22, 0.3)
+}
+// what the player has just done (act.rs says when). g: what they stand on
+fn deed(what: Deed, g: Ground, d: &mut Dice) -> Cry {
+    let p = d.in_(0.9, 1.12);
+    // how much a thing of so many kilograms is heard
+    let heft = |kg: f32| (0.6 + kg.max(0.0).sqrt() * 0.22).min(1.6);
+    match what {
+        Deed::Rustle => cloth(1.0, d),
+        Deed::Jump => step(g, 1.3, d).with(Hiss(0.5), 0.02, 0.22, 2200.0 * p, 4200.0 * p, 0.24, 0.5),
+        // a palm slaps down, the other follows, the clothes drag over the edge
+        Deed::Climb => Cry::new().with(Hiss(1.0), 0.0, 0.05, 1500.0 * p, 900.0, 0.50, 0.03).with(Whistle, 0.0, 0.07, 150.0 * p, 90.0, 0.34, 0.02).with(Hiss(1.0), 0.14, 0.05, 1350.0 * p, 850.0, 0.36, 0.03).with(Hiss(0.6), 0.22, 0.34, 1700.0 * p, 2900.0, 0.26, 0.4),
+        Deed::Take(kg) => cloth(0.6, d).with(Hiss(1.5), 0.05, 0.05, 1500.0 * p, 1100.0, 0.30 * heft(kg), 0.04).with(Whistle, 0.05, 0.06, 260.0 * p / heft(kg), 180.0 / heft(kg), 0.20 * heft(kg), 0.02),
+        Deed::Set(kg) => thud(kg, 1.6, d).with(Hiss(0.6), 0.06, 0.12, 2600.0 * p, 2000.0, 0.10, 0.4),
+        Deed::Stow(kg, true) => Cry::new().with(Whistle, 0.0, 0.09, 230.0 * p / heft(kg), 170.0 / heft(kg), 0.34 * heft(kg), 0.02).with(Hiss(1.4), 0.0, 0.04, 1500.0 * p, 1000.0, 0.24 * heft(kg), 0.03),
+        Deed::Stow(kg, false) => rummage(false, d).with(Whistle, 0.18, 0.09, 150.0 * p / heft(kg), 90.0 / heft(kg), 0.22 * heft(kg), 0.03),
+        // the same the other way round: it scrapes free first
+        Deed::Fetch(kg, wood) => Cry::new().with(Hiss(1.0), 0.0, 0.14, if wood { 700.0 } else { 2400.0 } * p, if wood { 1100.0 } else { 3600.0 }, 0.22 * heft(kg), 0.6).with(Whistle, 0.13, 0.05, 340.0 * p / heft(kg), 280.0 / heft(kg), 0.18 * heft(kg), 0.02),
+        // the catch, the hinge, the door against its stop
+        Deed::Cupboard => Cry::new().with(Hiss(4.0), 0.0, 0.025, 2800.0 * p, 2500.0, 0.34, 0.04).with(Throat(900.0, 1900.0, 0.4), 0.05, 0.28, 180.0 * p, 250.0 * p, 0.15, 0.4).with(Whistle, 0.32, 0.07, 210.0 * p, 160.0, 0.24, 0.02),
+        // a buckle, and the flap pulled open
+        Deed::Bag => (0..6).fold(cloth(0.8, d), |c, i| c.with(Hiss(3.0), 0.12 + i as f32 * 0.028, 0.018, (1800.0 + 220.0 * i as f32) * p, 1700.0, 0.26, 0.05)).with(Hiss(5.0), 0.0, 0.03, 3200.0 * p, 3000.0, 0.30, 0.04),
+        // the air past the arms
+        Deed::Shove => cloth(1.2, d).with(Hiss(1.0), 0.05, 0.20, 500.0 * p, 1600.0 * p, 0.36, 0.6),
+        Deed::Hold => Cry::new().with(Hiss(1.1), 0.0, 0.06, 1200.0 * p, 800.0, 0.42, 0.03).with(Whistle, 0.0, 0.08, 140.0 * p, 95.0, 0.28, 0.02),
+    }
+}
+// when the clothes are heard without any deed: they set off, or turn round
+#[derive(Clone, Copy, Default)]
+struct Body {
+    was: Option<(Vec2, f32)>, // the place and the way they faced
+    pace: f32,
+    turn: f32,
+    going: bool,
+    turning: bool,
+}
+impl Body {
+    // -> how hard the cloth moves, in the moment it starts to
+    fn tick(&mut self, at: Vec2, facing: f32, dt: f32) -> Option<f32> {
+        let (was, faced) = self.was.replace((at, facing))?;
+        if dt <= 0.0 {
+            return None;
+        }
+        let v = at.distance(was) / dt;
+        // put down somewhere else
+        if v > 40.0 {
+            *self = Body { was: self.was, ..Default::default() };
+            return None;
+        }
+        let ease = 1.0 - (-dt * 12.0).exp();
+        self.pace += (v - self.pace) * ease;
+        self.turn += ((crate::human::motion::wrap(facing - faced) / dt).abs() - self.turn) * ease;
+        let mut heard = None;
+        if !self.going && self.pace > 0.6 {
+            heard = Some(0.8);
+        } else if !self.turning && self.turn > 2.2 {
+            heard = Some(0.6);
+        }
+        self.going = self.pace > if self.going { 0.25 } else { 0.6 };
+        self.turning = self.turn > if self.turning { 0.8 } else { 2.2 };
+        heard
+    }
+}
+// by the water the ground is soft, and a path turns soft in the rain. over: how high it is above that water
+fn muddy(water: bool, over: f32, wet: f32, path: bool) -> bool {
+    water && (-0.05..0.35).contains(&over) || path && wet > 0.45
 }
 // what a kind of bird calls, and how often it does (times a minute). At night only the owl
 fn bird(name: &str, d: &mut Dice) -> Option<(Cry, f32)> {
@@ -413,6 +506,15 @@ fn feed(m: &mut Mixer, post: &Mutex<Post>) {
         p.said.drain(..).for_each(|s| m.say(s));
     }
 }
+// How much is worked out ahead: what happens is heard at most this much later. The usual of the system can be five times as long
+const AHEAD_MS: u32 = 20;
+fn ahead(rate: u32, can: &cpal::SupportedBufferSize) -> cpal::BufferSize {
+    let want = rate * AHEAD_MS / 1000;
+    match can {
+        cpal::SupportedBufferSize::Range { min, max } => cpal::BufferSize::Fixed(want.clamp(*min, (*max).max(*min))),
+        cpal::SupportedBufferSize::Unknown => cpal::BufferSize::Default,
+    }
+}
 // a thread of its own holds the sound card, and takes another one when it goes away (headphones pulled out)
 fn play(post: Arc<Mutex<Post>>) {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -423,10 +525,14 @@ fn play(post: Arc<Mutex<Post>>) {
             p.said.clear();
         }
         let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let open = || -> Result<cpal::Stream, String> {
+        let open = |short: bool| -> Result<cpal::Stream, String> {
             let dev = cpal::default_host().default_output_device().ok_or("no sound card")?;
             let c = dev.default_output_config().map_err(|e| e.to_string())?;
             let (n, rate, form) = (c.channels() as usize, c.sample_rate().0 as f32, c.sample_format());
+            let mut how: cpal::StreamConfig = c.config();
+            if short {
+                how.buffer_size = ahead(c.sample_rate().0, c.buffer_size());
+            }
             let mut m = Mixer::new(rate);
             let (p, b) = (post.clone(), broken.clone());
             let fail = move |_| b.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -440,9 +546,9 @@ fn play(post: Arc<Mutex<Post>>) {
                 }
             };
             let s = match form {
-                cpal::SampleFormat::F32 => dev.build_output_stream(&c.into(), move |d: &mut [f32], _: &_| { let l = d.len(); fill(&mut |i, x| d[i] = x, l) }, fail, None),
-                cpal::SampleFormat::I16 => dev.build_output_stream(&c.into(), move |d: &mut [i16], _: &_| { let l = d.len(); fill(&mut |i, x| d[i] = (x * 32767.0) as i16, l) }, fail, None),
-                cpal::SampleFormat::I32 => dev.build_output_stream(&c.into(), move |d: &mut [i32], _: &_| { let l = d.len(); fill(&mut |i, x| d[i] = (x as f64 * 2147483647.0) as i32, l) }, fail, None),
+                cpal::SampleFormat::F32 => dev.build_output_stream(&how, move |d: &mut [f32], _: &_| { let l = d.len(); fill(&mut |i, x| d[i] = x, l) }, fail, None),
+                cpal::SampleFormat::I16 => dev.build_output_stream(&how, move |d: &mut [i16], _: &_| { let l = d.len(); fill(&mut |i, x| d[i] = (x * 32767.0) as i16, l) }, fail, None),
+                cpal::SampleFormat::I32 => dev.build_output_stream(&how, move |d: &mut [i32], _: &_| { let l = d.len(); fill(&mut |i, x| d[i] = (x as f64 * 2147483647.0) as i32, l) }, fail, None),
                 f => return Err(format!("the sound card wants {f:?}")),
             }
             .map_err(|e| e.to_string())?;
@@ -452,7 +558,8 @@ fn play(post: Arc<Mutex<Post>>) {
         // (Windows keeps a stream on the card it was made for: when another one becomes the usual one, that one is taken)
         let usual = || cpal::default_host().default_output_device().and_then(|d| d.name().ok());
         let taken = usual();
-        let s = open();
+        // (a card that will not work with so little ahead gets what it likes)
+        let s = open(true).or_else(|_| open(false));
         if let (Err(e), false) = (&s, told) {
             println!("no sound: {e}");
             told = true;
@@ -554,6 +661,9 @@ pub struct Sound {
     fell: f32,
     hips: Option<f32>,
     bumped: f32,
+    body: Body,
+    deeds: u32, // how many of the player's deeds have been heard
+    busy: f32,  // seconds until the hands at work are heard again
     ways: Option<HashMap<(i32, i32), Vec<Way>>>,
 }
 impl Sound {
@@ -564,7 +674,7 @@ impl Sound {
             let p = post.clone();
             let _ = std::thread::Builder::new().name("sound".into()).spawn(move || play(p));
         }
-        Sound { post, on, dice: Dice(0x9e37_79b9), ear: Vec3::ZERO, right: Vec3::X, roof: false, look: 0.0, air: Air::default(), warm: 10.0, me: Feet::default(), others: HashMap::new(), doors: HashMap::new(), drops: vec![], fell: 0.0, hips: None, bumped: 0.0, ways: None }
+        Sound { post, on, dice: Dice(0x9e37_79b9), ear: Vec3::ZERO, right: Vec3::X, roof: false, look: 0.0, air: Air::default(), warm: 10.0, me: Feet::default(), others: HashMap::new(), doors: HashMap::new(), drops: vec![], fell: 0.0, hips: None, bumped: 0.0, body: Body::default(), deeds: 0, busy: 0.0, ways: None }
     }
     // reach: at this distance it is half as loud
     fn say(&mut self, at: Vec3, cry: Cry, loud: f32, reach: f32, roofed: bool) {
@@ -602,14 +712,23 @@ impl Sound {
         if self.warm < -1.5 {
             return Ground::Snow;
         }
+        let wet = r.weather.get().wet;
         if let Some(half) = self.way(world::to_abs2(q)) {
-            return if half > (worldsim::people::town::PATH + worldsim::people::town::STREET) * 0.5 { Ground::Stone } else { Ground::Earth };
+            // (a street is paved with cobbles, a path is trodden earth)
+            if half > (worldsim::people::town::PATH + worldsim::people::town::STREET) * 0.5 {
+                return Ground::Stone;
+            }
+            return if muddy(false, 0.0, wet, true) { Ground::Mud } else { Ground::Earth };
         }
         if world::terrain_normal(p.x, p.z).y < 0.74 {
             return Ground::Stone;
         }
         if h < 2.2 && self.air.sea > 0.05 {
             return Ground::Sand;
+        }
+        let (bed, water) = world::land(p.x, p.z);
+        if muddy(water > 0.01, bed - water, wet, false) {
+            return Ground::Mud;
         }
         let crowns = r.birds.borrow().as_ref().map_or(-1.0e9, |b| b.tops.top(p.x, p.z));
         if crowns > h + 4.0 { Ground::Leaves } else { Ground::Grass }
@@ -706,6 +825,7 @@ impl Sound {
         }
         if let Some(p) = n.player {
             self.person(p, &n);
+            self.doing(p, &n);
             self.things(p, n.dt);
         }
         self.folk(&n);
@@ -748,6 +868,11 @@ impl Sound {
                 let g = self.ground(feet[i], n.r, self.roof);
                 let c = step(g, 0.30 + me.pace * 0.20, &mut self.dice);
                 self.say(feet[i], c, 0.36, 7.0, self.roof);
+                // at a run the clothes go with every step
+                if me.pace > 2.8 {
+                    let c = cloth(0.6, &mut self.dice);
+                    self.say(p.world_hips(), c, 0.30, 4.0, self.roof);
+                }
             }
         }
         if let Some(long) = jumped.filter(|_| up) {
@@ -769,6 +894,43 @@ impl Sound {
             self.bumped = 0.5;
             let c = thud(35.0, hard, &mut self.dice);
             self.say(p.world_hips(), c, 0.55, 8.0, self.roof);
+        }
+    }
+    // what the player does besides walking: every deed, the cloth, hands that are at something for a while
+    fn doing(&mut self, p: &creator::Scene, n: &Now) {
+        let at = p.world_hips();
+        let t = p.world_touch_spheres();
+        let feet = Vec3::new(t[0][0], t[0][1], t[0][2]);
+        let mut seen = self.deeds;
+        for d in p.act.deeds.since(&mut seen) {
+            let g = self.ground(feet, n.r, self.roof);
+            let c = deed(d, g, &mut self.dice);
+            self.say(at, c, 0.45, 6.0, self.roof);
+        }
+        self.deeds = seen;
+        let mut body = self.body;
+        let stir = body.tick(p.place, p.world_facing(), n.dt);
+        self.body = body;
+        if let Some(hard) = stir.filter(|_| p.on_their_feet()) {
+            let c = cloth(hard, &mut self.dice);
+            self.say(at, c, 0.35, 4.0, self.roof);
+        }
+        self.busy -= n.dt;
+        if self.busy > 0.0 {
+            return;
+        }
+        let hands = &p.act.hands;
+        if hands.rummages() || p.bags.digging() || p.bags.handling() {
+            // (in furniture it knocks on wood, in a bag things clink)
+            let wood = hands.at.is_some() && hands.rummages();
+            let c = rummage(wood, &mut self.dice);
+            self.say(at, c, 0.35, 4.0, self.roof);
+            self.busy = self.dice.in_(0.35, 0.6);
+        } else if hands.drags().is_some() && body.pace > 0.15 {
+            let g = self.ground(feet, n.r, self.roof);
+            let c = scrape(g, &mut self.dice);
+            self.say(at, c, 0.45, 7.0, self.roof);
+            self.busy = 0.28;
         }
     }
     // the steps of those close by
@@ -821,7 +983,7 @@ impl Sound {
     }
     // everything counts from somewhere else now, or somebody was put down elsewhere
     pub fn moved(&mut self) {
-        self.me = Feet::default();
+        (self.me, self.body) = (Feet::default(), Body::default());
         self.others.clear();
         self.drops.clear();
         (self.hips, self.fell, self.look) = (None, 0.0, 0.0);
@@ -947,9 +1109,16 @@ mod tests {
     fn sound_voices() {
         let mut d = Dice(77);
         let mut all: Vec<(String, Cry)> = vec![];
-        for g in [Ground::Grass, Ground::Leaves, Ground::Earth, Ground::Stone, Ground::Sand, Ground::Snow, Ground::Wood, Ground::Water] {
+        for g in [Ground::Grass, Ground::Leaves, Ground::Earth, Ground::Mud, Ground::Stone, Ground::Sand, Ground::Snow, Ground::Wood, Ground::Water] {
             all.push((format!("step_{g:?}"), step(g, 0.6, &mut d)));
+            all.push((format!("drag_{g:?}"), scrape(g, &mut d)));
+            all.push((format!("jump_{g:?}"), deed(Deed::Jump, g, &mut d)));
         }
+        // every deed there is, with something light and something heavy
+        for what in [Deed::Jump, Deed::Climb, Deed::Rustle, Deed::Take(0.1), Deed::Take(40.0), Deed::Set(0.1), Deed::Set(40.0), Deed::Stow(0.3, true), Deed::Stow(20.0, false), Deed::Fetch(0.3, false), Deed::Fetch(20.0, true), Deed::Cupboard, Deed::Bag, Deed::Shove, Deed::Hold] {
+            all.push((format!("deed_{what:?}"), deed(what, Ground::Wood, &mut d)));
+        }
+        all.extend([("cloth_turn".into(), cloth(0.6, &mut d)), ("rummage_bag".into(), rummage(false, &mut d)), ("rummage_wood".into(), rummage(true, &mut d))]);
         all.extend([("door_opens".into(), latch(false)), ("door_shuts".into(), latch(true)), ("thud".into(), thud(3.0, 3.0, &mut d)), ("body".into(), thud(60.0, 4.0, &mut d))]);
         // every bird there is has a voice
         for n in ["barn_owl", "barn_swallow", "golden_eagle", "grey_heron", "herring_gull", "mallard", "raven", "robin", "scarlet_macaw", "white_stork"] {
@@ -981,6 +1150,59 @@ mod tests {
         assert_eq!(swung(&was, &[(shut, 0.3)], ajar), [(shut, false)], "a shut one that is pushed is heard");
         was.extend([(shut, 0.3), (open, 0.8)]);
         assert_eq!(swung(&was, &[(shut, 0.0), (open, 0.0)], ajar), [(shut, true), (open, true)]);
+    }
+    // setting off and turning round are heard once, standing and walking on are not
+    #[test]
+    fn sound_cloth() {
+        for fps in [30.0f32, 144.0] {
+            let mut b = Body::default();
+            let mut run = |secs: f32, pace: f32, turn: f32, at: &mut Vec2, way: &mut f32| (0..(secs * fps) as usize).filter(|_| {
+                at.x += pace / fps;
+                *way = crate::human::motion::wrap(*way + turn / fps);
+                b.tick(*at, *way, 1.0 / fps).is_some()
+            }).count();
+            let (mut at, mut way) = (Vec2::ZERO, 3.0);
+            assert_eq!(run(1.0, 0.0, 0.0, &mut at, &mut way), 0, "standing still");
+            assert_eq!(run(2.0, 1.5, 0.0, &mut at, &mut way), 1, "setting off at {fps} fps");
+            assert_eq!(run(1.0, 0.0, 0.0, &mut at, &mut way), 0, "stopping");
+            assert_eq!(run(1.0, 0.0, 4.0, &mut at, &mut way), 1, "turning round, across half a turn");
+            at.x += 500.0;
+            assert_eq!(run(0.5, 0.0, 0.0, &mut at, &mut way), 0, "put down elsewhere");
+        }
+    }
+    #[test]
+    fn sound_deeds_are_read_once() {
+        let mut list = creator::act::Deeds::default();
+        let mut seen = 0;
+        assert_eq!(list.since(&mut seen).count(), 0);
+        list.push(Deed::Jump);
+        list.push(Deed::Take(1.0));
+        assert!(list.since(&mut seen).eq([Deed::Jump, Deed::Take(1.0)]));
+        assert_eq!(list.since(&mut seen).count(), 0);
+        // more than it holds: the last eight
+        (0..20).for_each(|k| list.push(Deed::Take(k as f32)));
+        assert!(list.since(&mut seen).eq((12..20).map(|k| Deed::Take(k as f32))));
+        // another one who has done nothing yet
+        assert_eq!(creator::act::Deeds::default().since(&mut seen).count(), 0);
+        assert_eq!(seen, 0);
+    }
+    #[test]
+    fn sound_mud() {
+        assert!(muddy(true, 0.1, 0.0, false), "the bank of a river");
+        assert!(muddy(false, 0.0, 0.8, true), "a path in the rain");
+        assert!(!muddy(false, 0.0, 0.1, true) && !muddy(true, 2.0, 0.8, false) && !muddy(false, 0.1, 0.8, false));
+    }
+    // what happens is heard soon: little is worked out ahead
+    #[test]
+    fn sound_delay() {
+        use cpal::{BufferSize, SupportedBufferSize};
+        let wide = SupportedBufferSize::Range { min: 16, max: 1 << 20 };
+        for rate in [44100, 48000, 96000, 192000] {
+            let BufferSize::Fixed(n) = ahead(rate, &wide) else { panic!("the usual buffer") };
+            assert!(n * 1000 <= rate * AHEAD_MS && n * 1000 > rate * (AHEAD_MS - 1), "{n} at {rate}");
+        }
+        assert_eq!(ahead(48000, &SupportedBufferSize::Range { min: 2048, max: 4096 }), BufferSize::Fixed(2048));
+        assert_eq!(ahead(48000, &SupportedBufferSize::Unknown), BufferSize::Default);
     }
     // somebody walks, runs and stands: as many steps as were made, at every frame rate
     #[test]
