@@ -186,6 +186,13 @@ fn sample_snap(q: vec3<f32>, rd: vec3<f32>, fdir: vec3<f32>, frt: vec3<f32>, fup
     return SnapSample(ta.rgb * full, ta.a, n, z_along_v, tb.a * full);
 }
 
+// A pale edge where somebody turns away from the eye, so that they stand off the ground seen from above; strongest at night, when
+// nothing else parts them from it. sky: the light from straight up; n: the surface; v: towards the eye; h: how high the sun stands
+fn people_rim(sky: vec3<f32>, n: vec3<f32>, v: vec3<f32>, h: f32) -> vec3<f32> {
+    let e = 1.0 - max(dot(n, v), 0.0);
+    let grey = vec3<f32>(dot(sky, vec3<f32>(0.3, 0.6, 0.1)));
+    return mix(sky, grey, 0.6) * (e * e * e * smoothstep(-0.4, 0.5, n.y + 0.25) * mix(1.4, 0.35, smoothstep(-0.05, 0.25, h)));
+}
 // the shadows of trees, stones and people close by: near.rs, near_sun in common.wgsl. far: metres towards the sun before the first thing counts
 struct NearSun {
     m: array<mat4x4<f32>, 3>,
@@ -283,6 +290,7 @@ fn lit(wp: vec3<f32>, n: vec3<f32>, v: vec3<f32>, alb: vec3<f32>, mat: f32, gy: 
     let hy_foot = max(wp.y - gy, 0.0);
     let near_ao = 1.0 - (0.55 * (0.5 - 0.5 * n.y) + 0.18) * exp2(-hy_foot * (1.44269504 / 0.22));
     amb *= near_ao;
+    let rim = people_rim(amb_dn, n, v, sun.y);
 
     let d_ns = dot(n, sun);
     let ndl = max(d_ns, 0.0);
@@ -304,7 +312,7 @@ fn lit(wp: vec3<f32>, n: vec3<f32>, v: vec3<f32>, alb: vec3<f32>, mat: f32, gy: 
                 }
             }
         }
-        return alb * (ig.sun_rad.rgb * wrap * sss_tint * sun_vis + amb) + ig.sun_rad.rgb * (spec * sun_vis);
+        return alb * (ig.sun_rad.rgb * wrap * sss_tint * sun_vis + amb) + ig.sun_rad.rgb * (spec * sun_vis) + rim;
     }
     if (mat > 0.25) {
         // Hair: soft diffuse + subtle sun sheen
@@ -322,7 +330,7 @@ fn lit(wp: vec3<f32>, n: vec3<f32>, v: vec3<f32>, alb: vec3<f32>, mat: f32, gy: 
                 }
             }
         }
-        return alb * (ig.sun_rad.rgb * (0.15 + 0.85 * ndl) * sun_vis + amb * 0.85) + ig.sun_rad.rgb * (sheen * sun_vis);
+        return alb * (ig.sun_rad.rgb * (0.15 + 0.85 * ndl) * sun_vis + amb * 0.85) + ig.sun_rad.rgb * (sheen * sun_vis) + rim;
     }
     // Cloth, as fs_cloth lights it: soft where it turns from the sun, a pale edge where the fibres stand against the light, a dull shine
     let m = cloth_of(mat);
@@ -334,7 +342,7 @@ fn lit(wp: vec3<f32>, n: vec3<f32>, v: vec3<f32>, alb: vec3<f32>, mat: f32, gy: 
     if (sun_vis > 0.001) {
         sh += key * (dull_shine(n, v, sun, CLOTH_ROUGH[m]) * CLOTH_SPEC[m] * 3.14159265);
     }
-    return alb * (key * (max(d_ns * (1.0 - turn) + turn, 0.0) / (1.0 + turn)) + amb) + sh;
+    return alb * (key * (max(d_ns * (1.0 - turn) + turn, 0.0) / (1.0 + turn)) + amb) + sh + rim;
 }
 // mesh and picture share the pixels where one turns into the other
 fn grain(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(floor(p), vec2<f32>(0.06711056, 0.00583715)))); }
