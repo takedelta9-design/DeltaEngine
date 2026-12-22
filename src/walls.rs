@@ -130,9 +130,9 @@ fn texel(layer: u32, x: f32, y: f32) -> Texel {
             let on = within(u, 0.07);
             let vein = noise(x + chance(i, 0, 3), y, 150, 5, 16) * 0.6 + noise(x, y + chance(i, 1, 3), 320, 14, 17) * 0.4;
             // a butt joint somewhere along every board
-            let cut = ((y - chance(i, 2, 3)).abs() < 0.004) as i32 as f32;
-            let col = rgb(150.0, 126.0, 98.0) * (0.72 + 0.34 * chance(i, 3, 3)) * (0.62 + 0.76 * vein) * (0.35 + 0.65 * on) * (1.0 - 0.6 * cut);
-            Texel { col, h: (on * (0.6 + 0.3 * vein + 0.1 * chance(i, 4, 3))) * (1.0 - cut), rough: 0.85 }
+            let cut = (chance(i, 5, 3) < 0.25 && (y - chance(i, 2, 3)).abs() < 0.003) as i32 as f32;
+            let col = rgb(150.0, 126.0, 98.0) * (0.86 + 0.18 * chance(i, 3, 3)) * (0.78 + 0.44 * vein) * (0.45 + 0.55 * on) * (1.0 - 0.4 * cut);
+            Texel { col, h: (on * (0.75 + 0.15 * vein + 0.1 * chance(i, 4, 3))) * (1.0 - cut), rough: 0.85 }
         }
         STONE => {
             // courses of uneven height, stones of uneven length
@@ -158,8 +158,8 @@ fn texel(layer: u32, x: f32, y: f32) -> Texel {
             let (i, j, u, v) = coursed(x, y, 10, 8);
             let on = within(u, 0.035);
             let k = chance(i, j, 7);
-            let col = rgb(92.0, 98.0, 110.0).lerp(rgb(68.0, 70.0, 80.0), k).lerp(rgb(108.0, 104.0, 108.0), (chance(i, j, 8) - 0.75).max(0.0) * 3.0);
-            let col = col * (0.84 + 0.22 * grain + 0.14 * blotch);
+            let col = rgb(90.0, 95.0, 106.0).lerp(rgb(78.0, 82.0, 92.0), k).lerp(rgb(100.0, 98.0, 104.0), (chance(i, j, 8) - 0.85).max(0.0) * 3.0);
+            let col = col * (0.9 + 0.14 * grain + 0.1 * blotch);
             // each lies on the one below: highest at its lower edge, which throws a line
             let lap = 0.25 + 0.65 * v + 0.1 * chance(i, j, 9);
             let under = 1.0 - 0.55 * (1.0 - (v / 0.22).min(1.0));
