@@ -2831,7 +2831,10 @@ fn live(st: Studio, s: Scene, v: View) {
                     Ok(t) => {
                         self.s.c.fiber=FIBER_DEFAULT;
                         self.s.c.hair_gravity=0.5;
+                        // a haircut names no skin, and read() would then pick one anew: the chosen one stays
+                        let skin = self.s.c.skin;
                         self.s.read(&t);
+                        self.s.c.skin = skin;
                         self.p.note = "loaded characters/hair.txt".into();
                     }
                     Err(_) => self.p.note = "no hair saved yet".into(),
