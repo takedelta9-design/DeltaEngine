@@ -415,6 +415,10 @@ fn play(post: Arc<Mutex<Post>>) {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     let mut told = false;
     loop {
+        // what was said while nobody could hear it is old news: without this a card that turns up plays all of it at once
+        if let Ok(mut p) = post.lock() {
+            p.said.clear();
+        }
         let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let open = || -> Result<cpal::Stream, String> {
             let dev = cpal::default_host().default_output_device().ok_or("no sound card")?;
@@ -886,6 +890,20 @@ mod tests {
         m.say(Said { cry: c, wait: 1.0e6, gain: [0.5; 2], dull: 15000.0 });
         (0..(8.0 * RATE) as usize).for_each(|_| { m.next(); });
         assert!(m.next() == [0.0; 2] && m.voices.is_empty());
+    }
+    // while there is no card to play it, nothing piles up (with a card it is played, silently here)
+    #[test]
+    fn sound_no_card() {
+        let post = Arc::new(Mutex::new(Post::default()));
+        let p = post.clone();
+        let t = std::thread::spawn(move || play(p));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        post.lock().unwrap().said.push(Said { cry: latch(true), wait: 0.0, gain: [0.0; 2], dull: 15000.0 });
+        // another card is looked for after five seconds and a bit
+        std::thread::sleep(std::time::Duration::from_millis(6500));
+        assert!(post.lock().unwrap().said.is_empty());
+        post.lock().unwrap().end = true;
+        t.join().unwrap();
     }
     #[test]
     fn sound_voices() {
