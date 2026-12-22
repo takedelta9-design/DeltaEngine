@@ -423,6 +423,13 @@ pub fn order(s: &mut Scene, what: Thing, to: To) -> Result<(), String> {
             let d = s.stage.debris.iter().find(|d| d.slot == slot).ok_or("it is gone")?;
             let i = s.stage.as_item(d).ok_or("that does not move")?;
             goods::way(&s.c.traits, &i, i.kind.kg, [true; 2])?;
+            // (refused now, it stays part of the forest and takes none of the places)
+            if s.act.hands.todo.len() > 11 {
+                return Err("one thing after the other".into());
+            }
+            if s.act.hands.idle() && !s.act.busy() && !s.bags.digging() && !s.bags.moving() {
+                may(s, what, to)?;
+            }
             if s.stage.full() {
                 return Err(FULL.into());
             }
