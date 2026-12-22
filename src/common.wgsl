@@ -714,7 +714,7 @@ const STAND_LIFE: f32 = 260.0;
 // far the wall of the nearest house (y), both only close by; whether that way is a street (z).
 // A texel of the list: [from, to or the way a house runs, half a way's width * 256 | what a way is << 16 (or half a house), 0 way / 1 house].
 // In each square the ways stand first. What a way is (towns.rs: dressing): bits 0-1 its surface (0 earth, 1 gravel, 2 cobbles, 3 setts and
-// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street
+// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street; of a street, bits 8..15 how well off those along it are
 fn built_at(k: u32) -> vec4<u32> { return textureLoad(lw_m, vec2<i32>(i32(k & 511u), i32((k >> 9u) & 511u)), 3 + i32(k >> 18u), 0); }
 fn built(xz: vec2<f32>) -> vec3<f32> {
     var o = vec3<f32>(1.0e3, 1.0e3, 0.0);
@@ -864,6 +864,15 @@ fn way_at(xz: vec2<f32>) -> Way {
     }
     return o;
 }
+// what grows on a field, and what goes round it: country.rs has the same numbers
+const CROP_PASTURE: u32 = 0u;
+const CROP_WHEAT: u32 = 1u;
+const CROP_PLOUGHED: u32 = 2u;
+const CROP_GREENS: u32 = 3u;
+const CROP_HAY: u32 = 4u;
+const CROP_ORCHARD: u32 = 5u;
+const CROP_GLADE: u32 = 6u;
+const EDGE_HEDGE: u32 = 1u;
 // the field here (country.rs): how far from its edge (less than 0 inside), what grows and what goes round it (crop + 8 * edge),
 // and the place along and across it. 1000 where there is none
 fn field_at(xz: vec2<f32>) -> vec4<f32> {
@@ -918,7 +927,7 @@ fn cell_tree(tp: vec2<f32>, key: u32) -> TreeC {
     // no wood on a field; along a hedge or a wall a tree stands here and there
     let fd = field_at(tp);
     if (fd.x < 0.8) { return o; }
-    if (fd.x < 4.0) { dens = select(0.05, 0.22, (u32(fd.y) >> 3u) == 1u); }
+    if (fd.x < 4.0) { dens = select(0.05, 0.22, (u32(fd.y) >> 3u) == EDGE_HEDGE); }
     if (f32(h1 & 0xffffu) / 65535.0 > dens) { return o; }
     // not on a street nor in a house; around houses fewer are left standing
     let bu = built(tp);

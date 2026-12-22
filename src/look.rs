@@ -23,7 +23,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 7] = ["street", "trades", "square", "interior", "people", "country", "marks"];
+const SCENES: [&str; 8] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -113,6 +113,7 @@ struct Figure {
 struct Stage {
     buildings: Vec<towns::Made1>,
     streets: Vec<(Vec2, Vec2)>,
+    bridges: Vec<(Vec2, Vec2)>,
     figures: Vec<Figure>,
     focus: Vec2,              // where "she" is: what the camera above looks at, and round whom houses have rooms
     wide: f32,                // how far back the wide view is
@@ -134,7 +135,7 @@ fn beside(x: f32, z: f32, half_deep: f32, north: bool) -> (Vec2, f32) {
 const FIGURE_SEEDS: u32 = 40;
 fn stage(scene: &str) -> Stage {
     let m = MID;
-    let mut s = Stage { buildings: vec![], streets: vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
+    let mut s = Stage { buildings: vec![], streets: vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))], bridges: vec![], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
     match scene {
         "street" => {
             for i in 0..12u32 {
@@ -227,10 +228,19 @@ fn stage(scene: &str) -> Stage {
             s.streets = vec![(m + Vec2::new(-140.0, 0.0), m + Vec2::new(140.0, 0.0))];
             s.buildings.push(home(m + Vec2::new(80.0, -40.0), 0.0, (5.0, 3.6), 3));
             let mark = |x: f32, z: f32, way: f32, kind, seed| crate::landmarks::Mark { at: (m + Vec2::new(x, z)).as_dvec2(), along: Vec2::from_angle(way), kind, seed };
-            country::set_marks(&[mark(14.0, 22.0, 0.35, crate::landmarks::CHAPEL, 5), mark(-9.0, 12.0, -0.2, crate::landmarks::RUIN, 9), mark(2.0, -17.0, 0.0, crate::landmarks::GREAT, 12)]);
+            country::set_marks(&[mark(14.0, 22.0, 0.35, crate::landmarks::CHAPEL, 5), mark(-9.0, 12.0, -0.2, crate::landmarks::RUIN, 9), mark(2.0, -17.0, 0.0, crate::landmarks::GREAT, 12), mark(-4.0, -5.0, 0.4, crate::landmarks::CAIRN, 7)]);
             s.focus = m + Vec2::new(-6.0, 8.0);
             s.wide = 75.0;
             s.eye = (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(8.0, 9.0));
+        }
+        "bridge" => {
+            // one bridge in a road. The made-up land is flat and dry, so it shows the two ends and no piers
+            s.streets = vec![(m + Vec2::new(-80.0, 0.0), m + Vec2::new(-10.0, 0.0)), (m + Vec2::new(10.0, 0.0), m + Vec2::new(80.0, 0.0))];
+            s.bridges = vec![(m + Vec2::new(-10.0, 0.0), m + Vec2::new(10.0, 0.0))];
+            s.buildings.push(home(m + Vec2::new(50.0, -20.0), 0.0, (5.0, 3.6), 3));
+            s.focus = m + Vec2::new(-4.0, 0.0);
+            s.wide = 34.0;
+            s.eye = (m + Vec2::new(-19.0, -2.5), 1.7, m + Vec2::new(0.0, 0.6));
         }
         _ => unreachable!(),
     }
@@ -574,7 +584,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     set_world(&pr);
     things::stand_in(furniture());
     flat_land();
-    towns::set_made(&s.buildings, &s.streets);
+    towns::set_made_over(&s.buildings, &s.streets, &s.bridges);
     landmap::load(&gpu);
     if scene == "square" {
         yards::centre_at(MID.as_dvec2()); // (a scene has no places that would get one)
@@ -852,7 +862,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         }
     }
     small.tell(crate::motes::Now { hour: hour as f32, warmth: LOOK_WARMTH, mm: 800.0, inside: inside_of, heads, wet: 0.0, walkers: vec![] });
-    small.draw(&gpu, &mut e, &depth, &scene_view, &crate::motes::View { crown: &|_, _| -1.0e9, time: 100.0, day: LOOK_DAY, eye, vp, fwd, rain: 0.0, wind: pr.get("wind"), sun, sun_rad: lt.sun_rad, amb: lt.amb_sky, exposure: lt.exposure });
+    small.draw(&gpu, &mut e, &depth, &scene_view, &crate::motes::View { crown: &|_, _| -1.0e9, time: 100.0, day: LOOK_DAY, eye, vp, fwd, rain: 0.0, wind: pr.get("wind"), sun, sun_rad: lt.sun_rad, amb: lt.amb_sky, exposure: lt.exposure, cut: Default::default() });
     q.submit(Some(e.finish()));
     last_pass(&gpu, &g, &depth, &scene_view, &display_view);
 

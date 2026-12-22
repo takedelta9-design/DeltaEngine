@@ -234,7 +234,7 @@ impl Making {
         let x = (left.w * 0.12).clamp(24.0, 120.0);
         let wide = left.w - x - 28.0 * size;
         let (paper, grey, brass) = (front::PAPER, front::GREY, ui_proto::BRASS);
-        ui.text(x, s.h * 0.12, 26.0 * size, true, "TREEWORLD", paper);
+        ui.text(x, s.h * 0.12, 26.0 * size, true, "DELTAENGINE", paper);
         ui.rect(Rect::new(x + 1.0, s.h * 0.12 + 37.0 * size, 30.0 * size, 2.0), 0.0, brass);
         ui.text(x, s.h * 0.12 + 50.0 * size, 14.0 * size, false, &format!("World {}", self.seed), grey);
         let y = s.h * 0.43;

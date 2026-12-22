@@ -105,7 +105,8 @@ struct Inst {
     faces: u32,
     more: [f32; 4], // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
     facts: u32,     // build::Facts, packed
-    spare: [u32; 3],
+    soot: u32,      // 1: a smithy or works, black from its own smoke
+    spare: [u32; 2],
 }
 pub const BUILDING: usize = std::mem::size_of::<Inst>(); // as large as homes.wgsl's Building
 pub struct Towns {
@@ -134,6 +135,10 @@ pub struct Made1 {
 }
 // the town of a scene made by hand instead of the one of a world. Once, before anything asks for it
 pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
+    set_made_over(buildings, streets, &[]);
+}
+// the same with bridges, each from bank to bank
+pub fn set_made_over(buildings: &[Made1], streets: &[(Vec2, Vec2)], bridges: &[(Vec2, Vec2)]) {
     TOWNS.get_or_init(|| {
         let all = buildings.iter().map(|b| {
             let spot = worldsim::people::book::Spot { place: 0, at: b.at.into(), way: b.way, half: b.half.into(), from: 0, to: i32::MAX };
@@ -144,7 +149,8 @@ pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
         });
         let facts = |i: usize, ground: f32| { let b = &buildings[i]; build::made_facts(b.seed, b.trade, b.most, b.at.into(), ground) };
         let ways = streets.iter().map(|s| Item::Way(s.0.as_dvec2(), s.1.as_dvec2(), worldsim::people::town::STREET)).collect();
-        Some(Towns::raise(all.collect(), &facts, ways, &[], vec![]))
+        let road: Vec<_> = bridges.iter().map(|b| roads::Road { a: b.0.into(), b: b.1.into(), from: 0, load: 0.0, kind: roads::BRIDGE }).collect();
+        Some(Towns::raise(all.collect(), &facts, ways, &road, vec![]))
     });
 }
 // for the programs on the card: a piece of street or path, or a house
@@ -277,6 +283,8 @@ impl Towns {
             if *trade == crate::houses::HOME {
                 (paint, cover) = build::home_colours(&facts, *seed);
                 pitch = build::home_pitch(&facts, *seed);
+            } else {
+                paint = build::firm_wall(&facts, *seed, paint);
             }
             let eave = floor + l.storeys * l.high + 0.15;
             let high = (half.y * pitch).min(6.0);
@@ -297,7 +305,8 @@ impl Towns {
                 faces: build::per_face(&openings),
                 more: [floor - foot, 0.0, l.high, own],
                 facts: inner.map_or(0, |i| i.facts.packed()),
-                spare: [0; 3],
+                soot: build::smoky(*trade) as u32,
+                spare: [0; 2],
             };
             (solid, inst, openings)
         };
@@ -521,7 +530,7 @@ fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
         let half = Vec2::new(l * 0.5 + 0.25, DECK);
         let rise = (y1 - y0) * (2.0 * half.x / l);
         let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, hip: 0.0, rise, deck: true, paint: col, cover: col, k: 0, inner: None };
-        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)], facts: 0, spare: [0; 3] };
+        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)], facts: 0, soot: 0, spare: [0; 2] };
         let mut l2 = vec![bx(mid, y - 0.28, half.x, half.y, 0.28, rise, 1)];
         for s in [-1.0f32, 1.0] {
             let rail = mid + (side * (s * (DECK - 0.08))).as_dvec2();
@@ -550,7 +559,11 @@ pub fn top(p: Vec2, most: f32) -> Option<f32> {
         let q = s.mine(p);
         let roof = (q.x.abs() <= s.half.x && q.y.abs() <= s.half.y).then(|| s.roof(q)).filter(|h| *h <= most);
         // a house somebody is near to has floors, stairs and tables
-        match crate::inside::plan_of(s.k) { Some(m) if roof.is_none() => m.top(q, most - s.floor()).map(|h| h + s.floor()), _ => roof }
+        let own = match crate::inside::plan_of(s.k) { Some(m) if roof.is_none() => m.top(q, most - s.floor()).map(|h| h + s.floor()), _ => roof };
+        // a stack of wood or a shed against it is stood on like anything else
+        let t = get()?;
+        let against = t.blocks(s.k).iter().filter(|b| !b.bare && q.cmpge(b.lo).all() && q.cmple(b.hi).all()).map(|b| s.foot + b.top).filter(|h| *h <= most);
+        own.into_iter().chain(against).max_by(f32::total_cmp)
     }).max_by(f32::total_cmp)
 }
 // how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every wall. What is not higher than `step` over the feet
@@ -606,14 +619,36 @@ fn push_out(q: Vec2, half: Vec2, r: f32) -> Vec2 {
         if a < b { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (b + r) * q.y.signum()) }
     }
 }
+// how far along a ray from o it enters the box lo..hi, if it does before `far`
+fn into_box(o: Vec3, d: Vec3, lo: Vec3, hi: Vec3, far: f32) -> Option<f32> {
+    let (mut t0, mut t1) = (0.0f32, far);
+    for k in 0..3 {
+        if d[k].abs() < 1e-7 {
+            if o[k] < lo[k] || o[k] > hi[k] {
+                return None;
+            }
+        } else {
+            let (a, b) = ((lo[k] - o[k]) / d[k], (hi[k] - o[k]) / d[k]);
+            (t0, t1) = (t0.max(a.min(b)), t1.min(a.max(b)));
+        }
+    }
+    (t0 < t1 && t0 > 0.0).then_some(t0)
+}
 // how far along a ray the first wall, roof or bridge is. The ray is short: what stands closer to its begin than 14 m is looked at
 pub fn hit(o: Vec3, d: Vec3, far: f32) -> Option<f32> {
     let p = world::to_abs2(Vec2::new(o.x, o.z));
     let mut best = None;
-    for s in get()?.at(p) {
+    let t = get()?;
+    for s in t.at(p) {
         let q = s.mine(p);
         let f = Vec2::new(d.x, d.z);
         let (u, v) = (f.dot(s.along), f.dot(s.back()));
+        // posts, stacks and sheds against its walls
+        for b in t.blocks(s.k).iter().filter(|b| !b.bare) {
+            if let Some(far_) = into_box(Vec3::new(q.x, o.y, q.y), Vec3::new(u, d.y, v), Vec3::new(b.lo.x, s.foot, b.lo.y), Vec3::new(b.hi.x, s.foot + b.top, b.hi.y), best.unwrap_or(far)) {
+                best = Some(far_);
+            }
+        }
         let made = crate::inside::plan_of(s.k);
         if let Some(t) = made.and_then(|m| m.hit(Vec3::new(q.x, o.y - s.floor(), q.y), Vec3::new(u, d.y, v), best.unwrap_or(far))) {
             best = Some(t);
@@ -688,6 +723,42 @@ const COAL: u32 = 4;
 const STRAW: u32 = 8;
 const PATCH: u32 = 16;
 const YARD: u32 = 32; // a patch: the ground round one building; how well off they are in bits 8..15 (common.wgsl: yard_ground)
+// the average wealth of the buildings along a street, below and above which it is paved worse or better
+// (in a generated world a tenth of the streets average under 0.56, a tenth over 0.77)
+const POOR: f32 = 0.56;
+const RICH: f32 = 0.76;
+// the streets laid with stone, by squares of 64 m, for what has to know it off the card (no mud prints on stone)
+type Stone = HashMap<(i32, i32), Vec<(DVec2, Vec2, f32)>>;
+static STONE: std::sync::OnceLock<Stone> = std::sync::OnceLock::new();
+const STONE_SQ: f64 = 64.0;
+fn stone_cell(p: DVec2) -> (i32, i32) {
+    ((p.x.rem_euclid(LONG) / STONE_SQ) as i32, (p.y.rem_euclid(LONG) / STONE_SQ) as i32)
+}
+fn stone_of(ways: &[(DVec2, DVec2, f32, u32)]) -> Stone {
+    let mut all = Stone::new();
+    for (a, b, half, what) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
+        let d = off(*a, *b);
+        let n = (d.length() / 16.0).ceil().max(1.0) as i32;
+        let mut cells: Vec<_> = (0..=n).map(|k| stone_cell(*a + (d * (k as f32 / n as f32)).as_dvec2())).collect();
+        cells.dedup();
+        cells.into_iter().for_each(|c| all.entry(c).or_default().push((*a, d, *half)));
+    }
+    all
+}
+fn on_stone(all: &Stone, p: DVec2) -> bool {
+    let c = stone_cell(p);
+    let n = (LONG / STONE_SQ) as i32;
+    (-1..=1).any(|j| (-1..=1).any(|i| {
+        all.get(&((c.0 + i).rem_euclid(n), (c.1 + j).rem_euclid(n))).is_some_and(|l| l.iter().any(|(a, d, half)| {
+            let m = off(*a, p);
+            (m - *d * (m.dot(*d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() < *half
+        }))
+    }))
+}
+// whether there is stone underfoot here (known once the streets have been laid out for the card)
+pub fn paved(p: DVec2) -> bool {
+    STONE.get().is_some_and(|s| on_stone(s, p))
+}
 struct Dressed {
     ways: Vec<(DVec2, DVec2, f32, u32)>, // from, to, half as wide, what it is
 }
@@ -715,23 +786,33 @@ fn dressing(t: &Towns) -> Dressed {
         let d = off(*a, *b);
         let mid = *a + d.as_dvec2() * 0.5;
         let mut what = EARTH;
+        let mut kept = 168; // (neither: a country road) how well off those along it are (bits 8..15, as of a yard)
         if *half > 2.0 {
             let many = round(mid, 3).filter(|s| off(s.at, mid).length() < 130.0).count();
             let by = |s: &Solid| { let m = off(*a, s.at); (m - d * (m.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() };
             let centre = round(mid, 2).any(|s| is(s, &[trades::INN, trades::SHOP, trades::HALL, trades::OFFICE, trades::BAKER]) && by(s) < 25.0);
             what = match many {
-                0..14 => EARTH,
-                14..34 => GRAVEL,
+                0..22 => EARTH,
+                22..48 => GRAVEL,
                 _ => COBBLES,
             };
             // (where people meet, the stones come first)
             if centre && many >= 10 {
                 what = (what + 1).clamp(COBBLES, SETTS);
             }
+            // those who live along it pay for it: a poor lane does without, a rich one gets better than its size would give
+            let (sum, n) = round(mid, 2).filter(|s| by(s) < 30.0).filter_map(|s| s.inner.as_ref()).fold((0.0, 0), |a, i| (a.0 + i.facts.wealth, a.1 + 1));
+            let money = if n == 0 { 0.66 } else { (sum / n as f32).clamp(0.0, 1.0) };
+            if money < POOR {
+                what = what.saturating_sub(1);
+            } else if money > RICH && many >= 14 {
+                what = (what + 1).min(COBBLES).max(what);       // (setts stay the centre's)
+            }
+            kept = (money * 255.0).round() as u32;
             let c = cell(mid);
             streets.entry(c).or_default().push(ways.len());
         }
-        ways.push((*a, *a + d.as_dvec2(), *half, what));
+        ways.push((*a, *a + d.as_dvec2(), *half, what | kept << 8));
     }
     for s in t.solids.iter().filter(|s| !s.deck) {
         let Some(inner) = &s.inner else { continue };
@@ -780,6 +861,7 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     const HOUSES: f32 = 17.0;
     let mut all: Vec<(u32, [u32; 4])> = vec![];
     let dressed = dressing(t);
+    let _ = STONE.set(stone_of(&dressed.ways));
     let houses = t.items.iter().filter(|i| matches!(i, Item::House(..))).map(|i| (*i, 0));
     let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3));
     // (fields last: what reads the streets stops at the first that is none)
@@ -1048,6 +1130,15 @@ mod tests {
     use super::*;
     // the rays get a box as large as the walls and a prism as large as the roof; the chimney casts no traced shadow
     // over a sloped end there is air where a gable would have wall and roof: feet and shots go by what is drawn
+    // a shot stops at what stands against a house, and goes by beside it
+    #[test]
+    fn a_ray_enters_a_box() {
+        let (lo, hi) = (Vec3::new(1.0, 0.0, -1.0), Vec3::new(2.0, 1.0, 1.0));
+        assert_eq!(into_box(Vec3::new(0.0, 0.5, 0.0), Vec3::X, lo, hi, 10.0), Some(1.0));
+        assert_eq!(into_box(Vec3::new(0.0, 1.5, 0.0), Vec3::X, lo, hi, 10.0), None);
+        assert_eq!(into_box(Vec3::new(0.0, 0.5, 0.0), Vec3::X, lo, hi, 0.5), None);
+        assert_eq!(into_box(Vec3::new(3.0, 0.5, 0.0), Vec3::X, lo, hi, 10.0), None);
+    }
     #[test]
     fn hip_roofs_are_solid_as_drawn() {
         let gable = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
@@ -1078,6 +1169,15 @@ mod tests {
         assert!(k == 1 && (m[10] - (3.0 + OVER)).abs() < 1e-5 && (m[7] - (13.0 - OVER * 2.0 / 3.0)).abs() < 1e-5 && (m[5] + m[7] - 15.0).abs() < 1e-5, "{m:?}");
     }
     // the walls, the roofs and what the card is told, held against the list of what stands; WORLD=worlds/<seed> another world
+    // prints show on earth and not on stone, on both sides of where the world wraps
+    #[test]
+    fn stone_underfoot() {
+        let w = |x: f64, z: f64, what: u32| (DVec2::new(x, z), DVec2::new(x + 40.0, z), 2.6, what);
+        let s = stone_of(&[w(100.0, 100.0, COBBLES), w(100.0, 300.0, GRAVEL), w(LONG - 20.0, 500.0, SETTS)]);
+        assert!(on_stone(&s, DVec2::new(120.0, 101.0)) && !on_stone(&s, DVec2::new(120.0, 104.0)));
+        assert!(!on_stone(&s, DVec2::new(120.0, 300.0)));
+        assert!(on_stone(&s, DVec2::new(10.0, 500.0)));
+    }
     #[test]
     fn towns_stand() {
         needs!(Assets);

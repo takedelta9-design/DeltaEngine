@@ -3,7 +3,7 @@
 // samples. The mixer knows nothing of the world and can be listened to without a sound card:
 //   WAV=out/sound cargo test --release sound_ -- --nocapture       writes a file for every voice and every kind of weather
 use super::*;
-use creator::act::Deed;
+use creator::act::{AtWork, Deed};
 use glam::{DVec2, Vec2};
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
@@ -156,7 +156,19 @@ fn deed(what: Deed, g: Ground, d: &mut Dice) -> Cry {
         // the air past the arms
         Deed::Shove => cloth(1.2, d).with(Hiss(1.0), 0.05, 0.20, 500.0 * p, 1600.0 * p, 0.36, 0.6),
         Deed::Hold => Cry::new().with(Hiss(1.1), 0.0, 0.06, 1200.0 * p, 800.0, 0.42, 0.03).with(Whistle, 0.0, 0.08, 140.0 * p, 95.0, 0.28, 0.02),
+        // the hinge, the door against its frame, the catch
+        Deed::Shut => Cry::new().with(Throat(900.0, 1900.0, 0.4), 0.0, 0.20, 240.0 * p, 180.0 * p, 0.12, 0.4).with(Whistle, 0.22, 0.07, 190.0 * p, 140.0, 0.30, 0.02).with(Hiss(4.0), 0.24, 0.025, 2600.0 * p, 2300.0, 0.28, 0.04),
+        // teeth go through it, three times, each softer than the last
+        Deed::Chew => (0..3).fold(Cry::new(), |c, i| c.with(Hiss(2.5), 0.02 + i as f32 * 0.19, 0.06, (1900.0 - 300.0 * i as f32) * p, 900.0 * p, 0.30 - 0.06 * i as f32, 0.15)),
+        // (it is heard when the recorded hand gets there)
+        Deed::Work(AtWork::Table) => later(cloth(0.4, d), 0.05).with(Whistle, 0.35, 0.06, 260.0 * p, 180.0, 0.24, 0.02).with(Hiss(1.4), 0.35, 0.04, 1500.0 * p, 1100.0, 0.20, 0.03),
+        Deed::Work(AtWork::Shelf) => later(rummage(true, d), 0.7),
+        Deed::Work(AtWork::Ground) => later(cloth(0.8, d), 0.3).with(Whistle, 0.9, 0.07, 140.0 * p, 90.0, 0.26, 0.02).with(Hiss(0.8), 0.9, 0.06, 900.0 * p, 600.0, 0.18, 0.05),
     }
+}
+fn later(mut c: Cry, secs: f32) -> Cry {
+    c.notes[..c.n].iter_mut().for_each(|n| n.at += secs);
+    c
 }
 // when the clothes are heard without any deed: they set off, or turn round
 #[derive(Clone, Copy, Default)]
@@ -477,8 +489,14 @@ impl Mixer {
         }
         self.voices.retain(|v| v.t < v.ends);
         // never beyond what the card can say
-        o.map(|x| (x * all * all * 1.4).tanh())
+        let g = gain(all);
+        o.map(|x| (x * g).tanh())
     }
+}
+// what the volume setting (0..1) makes of it. From 70 %, where it starts, to full it goes by the square; below that
+// less steeply, or the lowest steps can hardly be heard
+fn gain(all: f32) -> f32 {
+    1.4 * if all < 0.7 { 0.49 * (all.max(0.0) / 0.7).powf(1.3) } else { all * all }
 }
 fn soft(x: f32) -> f32 {
     let k = (x * 1.6).clamp(0.0, 1.0);
@@ -629,6 +647,21 @@ impl Feet {
         (down, jumped)
     }
 }
+// the world stands still and is silent, but a new volume is let be heard for a moment, so that it can be set by ear
+#[derive(Default)]
+struct Trying {
+    was: Option<f32>,
+    till: Option<Instant>,
+}
+impl Trying {
+    // -> how loud it is to be now
+    fn heard(&mut self, loud: f32, still: bool, now: Instant) -> f32 {
+        if self.was.replace(loud).is_some_and(|was| was != loud) {
+            self.till = Some(now + std::time::Duration::from_secs(2));
+        }
+        if still && !self.till.is_some_and(|till| now < till) { 0.0 } else { loud }
+    }
+}
 // what the game knows this frame
 pub struct Now<'a> {
     pub r: &'a Renderer,
@@ -653,9 +686,13 @@ pub struct Sound {
     roof: bool,
     look: f32, // seconds until the surroundings are looked at again
     air: Air,
+    trying: Trying,
     warm: f32,
     me: Feet,
     others: HashMap<u32, Feet>,
+    worked: HashMap<u32, u32>, // how many deeds of each have been heard
+    quiet: f32,                // seconds until another one's hands are heard
+    pub stirred: Vec<motes::Stir>, // what hit the ground, for the picture (motes.rs)
     doors: HashMap<inside::Key, f32>,
     drops: Vec<f32>, // how fast each thing fell a frame ago
     fell: f32,
@@ -674,7 +711,7 @@ impl Sound {
             let p = post.clone();
             let _ = std::thread::Builder::new().name("sound".into()).spawn(move || play(p));
         }
-        Sound { post, on, dice: Dice(0x9e37_79b9), ear: Vec3::ZERO, right: Vec3::X, roof: false, look: 0.0, air: Air::default(), warm: 10.0, me: Feet::default(), others: HashMap::new(), doors: HashMap::new(), drops: vec![], fell: 0.0, hips: None, bumped: 0.0, body: Body::default(), deeds: 0, busy: 0.0, ways: None }
+        Sound { post, on, dice: Dice(0x9e37_79b9), ear: Vec3::ZERO, right: Vec3::X, roof: false, look: 0.0, air: Air::default(), trying: Trying::default(), warm: 10.0, me: Feet::default(), others: HashMap::new(), worked: HashMap::new(), quiet: 0.0, stirred: vec![], doors: HashMap::new(), drops: vec![], fell: 0.0, hips: None, bumped: 0.0, body: Body::default(), deeds: 0, busy: 0.0, ways: None }
     }
     // reach: at this distance it is half as loud
     fn say(&mut self, at: Vec3, cry: Cry, loud: f32, reach: f32, roofed: bool) {
@@ -797,10 +834,14 @@ impl Sound {
         // (by where it is heard from: in free flight that is not where the player stands)
         self.roof = inside::at(Vec2::new(e.x, e.z), e.y).is_some();
     }
-    pub fn tick(&mut self, n: Now) {
-        if !self.on {
-            return;
+    // something hits the ground at p. hit: see motes.rs. Indoors nothing flies up
+    fn stir(&mut self, p: Vec3, g: Ground, hit: f32, r: &Renderer) {
+        if inside::at(Vec2::new(p.x, p.z), p.y).is_none() {
+            self.stirred.extend(motes::Stir::of(p, g, hit, r.weather.get().wet));
         }
+    }
+    // (it runs with the sound switched off too: the picture answers by the same events)
+    pub fn tick(&mut self, n: Now) {
         (self.ear, self.right) = (n.eye, n.right);
         self.look -= n.dt;
         if self.look <= 0.0 && !n.still {
@@ -808,9 +849,10 @@ impl Sound {
             self.surroundings(&n);
         }
         let w = n.r.weather.get();
+        let all = self.trying.heard(n.loud, n.still, Instant::now());
         let night = !(5.5..20.0).contains(&n.hour);
         let a = &mut self.air;
-        a.all = if n.still { 0.0 } else { n.loud };
+        a.all = all;
         // higher up, by the sea and with a front the wind is stronger
         let force = 0.38 + 0.25 * w.cloud + 0.35 * w.rain + 0.22 * a.sea + ((self.ear.y - 250.0) / 1500.0).clamp(0.0, 0.5);
         a.wind = force * n.r.params.borrow().get("wind").min(2.0);
@@ -826,7 +868,7 @@ impl Sound {
         if let Some(p) = n.player {
             self.person(p, &n);
             self.doing(p, &n);
-            self.things(p, n.dt);
+            self.things(p, n.r);
         }
         self.folk(&n);
         self.doors();
@@ -868,6 +910,7 @@ impl Sound {
                 let g = self.ground(feet[i], n.r, self.roof);
                 let c = step(g, 0.30 + me.pace * 0.20, &mut self.dice);
                 self.say(feet[i], c, 0.36, 7.0, self.roof);
+                self.stir(feet[i], g, motes::step_hit(me.pace), n.r);
                 // at a run the clothes go with every step
                 if me.pace > 2.8 {
                     let c = cloth(0.6, &mut self.dice);
@@ -879,6 +922,7 @@ impl Sound {
             let g = self.ground(feet[0], n.r, self.roof);
             let c = step(g, 1.0 + long * 1.2, &mut self.dice);
             self.say(feet[0], c, 0.5, 8.0, self.roof);
+            self.stir(feet[0].lerp(feet[1], 0.5), g, 1.0 + long, n.r);
         }
         // a body that falls and is stopped
         let y = p.world_hips().y;
@@ -886,6 +930,9 @@ impl Sound {
         if state == "fall" && self.fell < -1.6 && v > self.fell * 0.35 && v > -30.0 {
             let c = thud(60.0, -self.fell, &mut self.dice);
             self.say(p.world_hips(), c, 0.7, 9.0, self.roof);
+            let at = p.world_hips().with_y(p.act.ground());
+            let g = self.ground(at, n.r, self.roof);
+            self.stir(at, g, motes::FALL, n.r);
         }
         self.fell = if v.abs() < 40.0 { v } else { 0.0 };
         self.bumped -= n.dt;
@@ -906,6 +953,12 @@ impl Sound {
             let g = self.ground(feet, n.r, self.roof);
             let c = deed(d, g, &mut self.dice);
             self.say(at, c, 0.45, 6.0, self.roof);
+            if let Deed::Set(kg) = d {
+                // (a step ahead of them)
+                let way = p.world_facing();
+                let put = feet + Vec3::new(way.sin(), 0.0, way.cos()) * 0.5;
+                self.stir(put.with_y(p.act.ground()), g, motes::heavy_hit(kg), n.r);
+            }
         }
         self.deeds = seen;
         let mut body = self.body;
@@ -939,7 +992,14 @@ impl Sound {
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         near.truncate(6);
         self.others.retain(|k, _| near.iter().any(|p| p.1.id == *k));
-        for (_, p) in near {
+        self.worked.retain(|k, _| near.iter().any(|p| p.1.id == *k));
+        self.quiet -= n.dt;
+        for (far, p) in near {
+            let roofed = || inside::at(p.scene.place, p.scene.act.ground()).is_some();
+            if let Some(d) = others_hands(&mut self.worked, p.id, &p.scene.act.deeds, far, &mut self.quiet) {
+                let c = deed(d, Ground::Wood, &mut self.dice);
+                self.say(p.scene.world_hips(), c, 0.20, 3.0, roofed());
+            }
             let t = p.scene.world_touch_spheres();
             let feet = [0, 1].map(|i| Vec3::new(t[i][0], t[i][1], t[i][2]));
             let floor = p.scene.act.ground();
@@ -947,10 +1007,11 @@ impl Sound {
             let (down, _) = f.tick(feet, floor, n.dt);
             let pace = f.pace;
             for i in (0..2).filter(|i| down[*i] && p.scene.on_their_feet()) {
-                let roofed = inside::at(p.scene.place, floor).is_some();
+                let roofed = roofed();
                 let g = self.ground(feet[i], n.r, roofed);
                 let c = step(g, 0.28 + pace * 0.20, &mut self.dice);
                 self.say(feet[i], c, 0.26, 5.0, roofed);
+                self.stir(feet[i], g, motes::step_hit(pace), n.r);
             }
         }
     }
@@ -966,7 +1027,7 @@ impl Sound {
         }
     }
     // things that were falling and lie now
-    fn things(&mut self, p: &creator::Scene, _dt: f32) {
+    fn things(&mut self, p: &creator::Scene, r: &Renderer) {
         self.drops.resize(p.stage.items.len(), 0.0);
         let mut hit = vec![];
         for (i, it) in p.stage.items.iter().enumerate() {
@@ -979,16 +1040,35 @@ impl Sound {
         for (at, kg, v) in hit.into_iter().take(6) {
             let c = thud(kg, v, &mut self.dice);
             self.say(at, c, 0.5, 7.0, self.roof);
+            // (not what came to lie on a table or a roof)
+            let (floor, water) = birds::floor(at.x, at.z);
+            if at.y - floor < 0.4 {
+                let g = if water && floor > terrain_h(at.x, at.z) + 0.04 { Ground::Water } else { self.ground(at.with_y(floor), r, self.roof) };
+                self.stir(at.with_y(floor), g, motes::heavy_hit(kg), r);
+            }
         }
     }
     // everything counts from somewhere else now, or somebody was put down elsewhere
     pub fn moved(&mut self) {
         (self.me, self.body) = (Feet::default(), Body::default());
         self.others.clear();
+        self.worked.clear();
+        self.stirred.clear();
         self.drops.clear();
         (self.hips, self.fell, self.look) = (None, 0.0, 0.0);
     }
 }
+// What one of the others does with their hands that is heard now: only work, only close by, and not one on top of the other.
+// Whoever comes near has done nothing yet
+fn others_hands(seen: &mut HashMap<u32, u32>, who: u32, deeds: &creator::act::Deeds, far: f32, quiet: &mut f32) -> Option<Deed> {
+    let met = seen.contains_key(&who);
+    let new = deeds.since(seen.entry(who).or_insert(0)).filter(|d| matches!(d, Deed::Work(_))).last();
+    let new = new.filter(|_| met && far < HANDS_FAR && *quiet <= 0.0)?;
+    *quiet = HANDS_QUIET;
+    Some(new)
+}
+const HANDS_FAR: f32 = 10.0;
+const HANDS_QUIET: f32 = 1.2;
 // the doors that came open or shut since the last picture. One that is met for the first time stood as it was left: shut, or ajar
 fn swung(was: &HashMap<inside::Key, f32>, now: &[(inside::Key, f32)], ajar: impl Fn(inside::Key) -> f32) -> Vec<(inside::Key, bool)> {
     let changed = |(k, a): &(inside::Key, f32)| {
@@ -1024,6 +1104,23 @@ mod tests {
         o.extend((data.len() as u32).to_le_bytes());
         o.extend(data);
         std::fs::write(format!("{dir}/{name}.wav"), o).unwrap();
+    }
+    // the lowest step can be heard, each step is louder than the one before, and from where it starts on nothing is changed
+    #[test]
+    fn sound_volume() {
+        assert_eq!(gain(0.0), 0.0);
+        assert!(gain(0.1) > 0.04);
+        for i in 0..10 {
+            assert!(gain((i + 1) as f32 / 10.0) > gain(i as f32 / 10.0) * 1.2, "step {i}");
+        }
+        for x in [0.7, 0.8, 1.0f32] {
+            assert!((gain(x) - x * x * 1.4).abs() < 1.0e-5);
+        }
+        assert!((gain(0.6999) - gain(0.7)).abs() < 1.0e-3, "no jump");
+        for i in 1..=10 {
+            let x = i as f32 / 10.0;
+            println!("{:3} %: {:6.1} dB, before {:6.1} dB", i * 10, 20.0 * (gain(x) / 1.4).log10(), 40.0 * x.log10());
+        }
     }
     // loudest, and how loud on the whole
     fn level(s: &[[f32; 2]]) -> (f32, f32) {
@@ -1115,7 +1212,7 @@ mod tests {
             all.push((format!("jump_{g:?}"), deed(Deed::Jump, g, &mut d)));
         }
         // every deed there is, with something light and something heavy
-        for what in [Deed::Jump, Deed::Climb, Deed::Rustle, Deed::Take(0.1), Deed::Take(40.0), Deed::Set(0.1), Deed::Set(40.0), Deed::Stow(0.3, true), Deed::Stow(20.0, false), Deed::Fetch(0.3, false), Deed::Fetch(20.0, true), Deed::Cupboard, Deed::Bag, Deed::Shove, Deed::Hold] {
+        for what in [Deed::Jump, Deed::Climb, Deed::Rustle, Deed::Take(0.1), Deed::Take(40.0), Deed::Set(0.1), Deed::Set(40.0), Deed::Stow(0.3, true), Deed::Stow(20.0, false), Deed::Fetch(0.3, false), Deed::Fetch(20.0, true), Deed::Cupboard, Deed::Bag, Deed::Shove, Deed::Hold, Deed::Shut, Deed::Chew, Deed::Work(AtWork::Table), Deed::Work(AtWork::Shelf), Deed::Work(AtWork::Ground)] {
             all.push((format!("deed_{what:?}"), deed(what, Ground::Wood, &mut d)));
         }
         all.extend([("cloth_turn".into(), cloth(0.6, &mut d)), ("rummage_bag".into(), rummage(false, &mut d)), ("rummage_wood".into(), rummage(true, &mut d))]);
@@ -1187,6 +1284,26 @@ mod tests {
         assert_eq!(seen, 0);
     }
     #[test]
+    fn sound_others_hands() {
+        use creator::act::{work_of, Deeds};
+        assert_eq!([4, 8, 9, 10, 12, 13, 14].map(work_of), [None, Some(AtWork::Table), Some(AtWork::Shelf), Some(AtWork::Shelf), Some(AtWork::Table), Some(AtWork::Ground), Some(AtWork::Ground)]);
+        let (mut seen, mut quiet) = (HashMap::new(), 0.0);
+        let (mut a, mut b) = (Deeds::default(), Deeds::default());
+        a.push(Deed::Work(AtWork::Table));
+        assert_eq!(others_hands(&mut seen, 1, &a, 3.0, &mut quiet), None, "done before they came near");
+        assert_eq!(others_hands(&mut seen, 2, &b, 3.0, &mut quiet), None);
+        a.push(Deed::Work(AtWork::Shelf));
+        b.push(Deed::Work(AtWork::Table));
+        assert_eq!(others_hands(&mut seen, 1, &a, 3.0, &mut quiet), Some(Deed::Work(AtWork::Shelf)));
+        assert_eq!(others_hands(&mut seen, 2, &b, 3.0, &mut quiet), None, "too soon after the other");
+        quiet = 0.0;
+        assert_eq!(others_hands(&mut seen, 2, &b, 3.0, &mut quiet), None, "and not later either");
+        a.push(Deed::Work(AtWork::Table));
+        assert_eq!(others_hands(&mut seen, 1, &a, 12.0, &mut quiet), None, "too far off");
+        a.push(Deed::Rustle);
+        assert_eq!(others_hands(&mut seen, 1, &a, 3.0, &mut quiet), None, "not work");
+    }
+    #[test]
     fn sound_mud() {
         assert!(muddy(true, 0.1, 0.0, false), "the bank of a river");
         assert!(muddy(false, 0.0, 0.8, true), "a path in the rain");
@@ -1235,5 +1352,17 @@ mod tests {
             lands += j.is_some() as usize;
         }
         assert_eq!(lands, 1);
+    }
+    // silent while the world stands still, except just after the volume was set
+    #[test]
+    fn sound_trying() {
+        let mut t = Trying::default();
+        let start = Instant::now();
+        let at = |s: f32| start + std::time::Duration::from_secs_f32(s);
+        assert_eq!(t.heard(0.7, true, at(0.0)), 0.0, "the first one is not a change");
+        assert_eq!(t.heard(0.8, true, at(1.0)), 0.8);
+        assert_eq!(t.heard(0.8, true, at(2.9)), 0.8);
+        assert_eq!(t.heard(0.8, true, at(3.1)), 0.0);
+        assert_eq!(t.heard(0.8, false, at(4.0)), 0.8, "a world that runs is heard as ever");
     }
 }

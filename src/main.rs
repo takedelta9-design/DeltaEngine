@@ -16,6 +16,7 @@ mod folk;
 mod held;
 mod paths;
 mod human;
+mod hunger;
 mod inside;
 mod lamps;
 mod params;
@@ -1786,7 +1787,7 @@ impl Renderer {
         let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
         let wind = self.params.borrow().get("wind");
         let tops = self.canopy.tops.borrow();
-        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3] });
+        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3], cut: gl.cut });
         self.prof.mark(&mut e, "small life");
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
@@ -3593,6 +3594,7 @@ fn say_it_stopped(why: String) {
 struct LoadedWorld {
     r: Box<Renderer>,
     player: Option<(creator::Scene, studio::Studio)>,
+    who: saves::Who,
     spawn_xz: glam::Vec2,
     spawn_yaw: f32,
     params: Params,
@@ -3642,7 +3644,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let (rw, rh) = ((w as f32 * scale).round() as u32, (h as f32 * scale).round() as u32);
             // Overlap playable character loading (1.3-2.2 s) concurrently with forest atlas/debris loading!
             let gpu_char = gpu_bg.clone();
-            let person = save.as_ref().and_then(|s| s.person_now());
+            let (person, who) = saves::Who::begin(std::path::Path::new(""), save.as_ref());
             let char_handle = std::thread::spawn(move || creator::Scene::new_world(gpu_char, rw, rh, person));
 
             let r = build_with(gpu_bg, Some(early), w, h, &trees_here(), start, false, Some(&prog_bg));
@@ -3666,7 +3668,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
             LoadProgress::set(Some(&prog_bg), 1.0, "Entering forest...", "");
             pipes::save(&r.gpu.device);
-            let _ = tx.send(LoadedWorld { r: Box::new(r), player, spawn_xz, spawn_yaw, params: start });
+            let _ = tx.send(LoadedWorld { r: Box::new(r), player, who, spawn_xz, spawn_yaw, params: start });
         }); })
     };
 
@@ -3711,8 +3713,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         making: Option<making::Making>, // the world from above, while it is made or loaded
         ready: f32, // seconds since it was loaded
         game: String, // the folder of this game in saves/; empty: none yet
+        who: saves::Who, // and who is played in it
         played: f64,  // seconds
         unsaved: f32, // seconds since the last time it was saved
+        dead: f32,    // seconds since they died
         tell_saved: bool, // the player asked for it and waits to hear of it
         lost: (bool, bool), // the last time it could not be saved; and they were told so when they wanted to leave
         saver: Option<std::thread::JoinHandle<std::io::Result<()>>>,
@@ -3804,6 +3808,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         fn press(&mut self, key: &str, p: Press) {
             let red = ui_kit::rgba(190, 96, 78, 1.0);
             let Some((sc, _)) = &mut self.player else { return };
+            if sc.hunger.dead() {
+                return;
+            }
             // somebody stands before them: they are spoken to
             if let (Press::Use, true) = (p, sc.act.hands.idle() && sc.on_their_feet()) {
                 if let Some(k) = folk::before(&self.npcs, sc) {
@@ -3960,13 +3967,24 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if !self.debris_ready || (!asked && self.game.is_empty() && self.played < 20.0) {
                 return;
             }
+            // (the end of somebody is not written over the last time they were alive)
+            if self.player.as_ref().is_some_and(|p| p.0.hunger.dead()) {
+                return;
+            }
             self.saved(true);
-            let (Some(r), Some((sc, _))) = (&self.r, &self.player) else { return };
+            let (Some(r), Some((sc, _))) = (&self.r, &self.player) else {
+                // the world is in (debris_ready) but the character did not load: a save that was asked for says so
+                if asked {
+                    self.toast("Not saved: the character could not be loaded", ui_kit::rgba(190, 96, 78, 1.0));
+                }
+                return;
+            };
             if self.game.is_empty() {
                 self.game = saves::fresh();
             }
             let mut s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
             s.far = Some(self.above.kept());
+            self.who.put(std::path::Path::new(""), &mut s);
             self.saver = Some(s.write());
             self.unsaved = 0.0;
             if self.front.set.save != self.game {
@@ -3994,6 +4012,33 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.toast("Saved", ui_kit::PLAYER_COLORS[0]);
                     }
                 }
+            }
+        }
+        // time goes by for the player's stomach. Who dies of it falls down and lies there for a moment, then it says so
+        fn hunger(&mut self, dt: f32) {
+            let Some((sc, _)) = self.player.as_mut().filter(|_| self.walking) else { return };
+            let was = sc.hunger.level();
+            let runs = sc.world_runs();
+            sc.hunger.step(dt / folk::HOUR, runs);
+            let now = sc.hunger.level();
+            if now != hunger::Level::Dead {
+                if now > was {
+                    let hungry = now == hunger::Level::Hungry;
+                    let left = sc.hunger.left();
+                    self.toast(if hungry { "You are hungry".into() } else { format!("You are starving. Without food you die in {left:.0} hours") }, ui_kit::rgba(190, 96, 78, 1.0));
+                }
+                return;
+            }
+            self.dead += dt;
+            // (from a ladder or a jump they come down first: it is tried again)
+            let _ = sc.world_death(1);
+            if self.bag_open() {
+                self.toggle_bag();
+            }
+            if self.dead > 4.5 && !self.menu_open() && !self.atlas.open {
+                self.front_keys = Default::default();
+                self.pause.die(!self.game.is_empty());
+                self.grab(false);
             }
         }
         // Before the program ends the game is written down. False: that did not work, and they hear of it for the first time
@@ -4280,7 +4325,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         // what the inventory asks for; the hands do it when it is its turn
         fn order(&mut self, moves: Vec<(creator::act::Thing, hands::To)>) {
             for (t, to) in moves {
-                let Some((sc, _)) = &mut self.player else { return };
+                let Some((sc, _)) = self.player.as_mut().filter(|p| !p.0.hunger.dead()) else { return };
                 if let Err(why) = hands::order(sc, t, to) {
                     self.toast(why, ui_kit::rgba(190, 96, 78, 1.0));
                 }
@@ -4447,7 +4492,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         fn resumed(&mut self, el: &ActiveEventLoop) {
             let own = self.init_w == 0;
             let (iw, ih) = if own { (1600, 900) } else { (self.init_w, self.init_h) };
-            let attrs = Window::default_attributes().with_title("Treeworld").with_inner_size(winit::dpi::PhysicalSize::new(iw, ih)).with_maximized(own);
+            let attrs = Window::default_attributes().with_title("DELTAENGINE").with_inner_size(winit::dpi::PhysicalSize::new(iw, ih)).with_maximized(own);
             let win = Arc::new(el.create_window(attrs).unwrap());
             // Lightweight 4x4 dark placeholder texture so the GPU SDF loading screen opens in <150ms
             let placeholder = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -4531,7 +4576,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             if !open && self.talk.open() && self.from_above() {
                                 self.mouse_pressed = true; // for the panel
                             } else if !open && (self.grabbed || self.from_above()) {
-                                if self.walking {
+                                // while they talk a click shoves nobody, however the camera looks
+                                if self.walking && !self.talk.open() {
                                     self.above.turn = 0.45;
                                     self.press("Left mouse", Press::Push);
                                 }
@@ -4727,6 +4773,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 self.ui_gpu = Some(ui_gpu::UiRenderer::new(&loaded.r.gpu, sc.format(), sc.image_view(), (loaded.r.w, loaded.r.h)));
                             }
                             self.player = loaded.player;
+                            self.who = loaded.who;
                             self.params = loaded.params;
                             self.world_key = self.params.world_key();
                             if let Some(s) = &self.front.load {
@@ -4905,7 +4952,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.params.set("sun_azim", a);
                     }
                     self.sun_t -= wdt;
-                    if self.folk.sun && self.folk.on && self.sun_t <= 0.0 {
+                    if self.folk.sun && self.sun_t <= 0.0 {
                         self.sun_t = 0.5;
                         let (e, a) = folk::sun(self.folk.hour());
                         self.params.set("sun_elev", e);
@@ -5100,6 +5147,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
+                        r.motes.stir(self.sound.stirred.drain(..));
                         r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
                         lamps::set_hour(self.folk.hour());
@@ -5129,6 +5177,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                     self.played += wdt as f64;
                     self.unsaved += wdt;
+                    // (minimised, nobody can see to eat)
+                    if !paused && !unseen {
+                        self.hunger(wdt);
+                    }
                     self.saved(false);
                     if !paused && self.unsaved > if self.game.is_empty() { 30.0 } else { 180.0 } && self.player.as_ref().is_some_and(|(sc, _)| sc.on_their_feet() && !sc.bags.moving()) {
                         self.save_game(false);
@@ -5352,6 +5404,15 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         pause::Do::Debug => self.set_debug(true),
                         pause::Do::Full(on) => self.full_screen(on),
                         pause::Do::Quit => self.leave(el),
+                        pause::Do::Load => {
+                            // (what was still on its way to the disk gets there first)
+                            self.saved(true);
+                            front::arrived();
+                            match front::again(false, self.front.set.rays, true) {
+                                Ok(_) => el.exit(),
+                                Err(e) => self.toast(format!("No second start: {e}"), ui_kit::rgba(190, 96, 78, 1.0)),
+                            }
+                        }
                         pause::Do::Restart | pause::Do::Leave => {
                             // the game is written down first, the next start finds it in settings.txt
                             let on = wants == pause::Do::Restart;
@@ -5483,7 +5544,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.fps = self.frames as f32 / self.acc;
                         self.visible_str = fmt_m(s.visible);
                         if let Some(w) = &self.win {
-                            w.set_title(&format!("Treeworld  ·  {:.0} fps", self.fps));
+                            w.set_title(&format!("DELTAENGINE  ·  {:.0} fps", self.fps));
                         }
                         self.acc = 0.0;
                         self.frames = 0;
@@ -5522,8 +5583,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         clock: 0.0,
         ready: 0.0,
         game: String::new(),
+        who: Default::default(),
         played: 0.0,
         unsaved: 0.0,
+        dead: 0.0,
         tell_saved: false,
         lost: (false, false),
         saver: None,

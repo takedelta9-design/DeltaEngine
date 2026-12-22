@@ -3,6 +3,7 @@
 // Nearly nothing here is kept from frame to frame: where everything is follows from the time, so the same moment gives the same picture. Only
 // where people have trodden (footprints, birds put up) is remembered. All of it
 // is one draw of small squares (motes.wgsl), laid over the finished scene against its depth. No textures.
+use crate::sound::Ground;
 use crate::{build, towns, world};
 use glam::{DVec2, Mat4, Vec2, Vec3};
 
@@ -13,7 +14,8 @@ const LEAF: u32 = 2; // a pointed oval that lies as u and v say
 const PRINT: u32 = 3; // the mark of a shoe, lying on the ground
 // metres from the camera
 const SMOKE_FAR: f32 = 220.0;
-const LEAF_FAR: f32 = 45.0;
+const LEAF_FAR: f32 = 32.0; // (farther off a leaf is under a pixel)
+const DRIFT: f32 = 10.0; // as far as one is blown or sways from where it let go
 const SMALL_FAR: f32 = 30.0; // butterflies, midges, fireflies, breath
 const WIND: Vec3 = Vec3::new(0.93, 0.0, 0.37); // the way the trees lean (treewind.wgsl)
 
@@ -73,6 +75,7 @@ pub struct View<'a> {
     pub sun_rad: Vec3,
     pub amb: Vec3,
     pub exposure: f32,
+    pub cut: [[f32; 4]; 2], // what the view from above has opened (above.rs); zeros: nothing
 }
 
 // a number from 0 to 1 that belongs to these
@@ -114,16 +117,16 @@ fn rgba(c: Vec3, a: f32) -> [f32; 4] {
 
 // ---- smoke
 // Whether the fire of this house is lit: 0 cold, 1 a good fire. Who cooks is asked of the plan the lamps go by (lamps::cooking), so a
-// house that smokes is one where somebody is up. Homes keep the stove going on cold days; smithies and works burn while they work.
-pub fn smoking(seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
-    use worldsim::people::trades::*;
+// house that smokes is one where somebody is at home and up (`k`: its place in Towns::solids). Homes keep the stove going on cold days; smithies
+// and works burn while they work.
+pub fn smoking(k: u32, seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
     let d = dice(seed, 11);
     let home = trade == crate::houses::HOME;
-    if crate::lamps::cooking(seed, trade, hour) {
+    if crate::lamps::cooking(k, seed, trade, hour) {
         if home { 0.6 + 0.4 * dice(seed, 13) } else { 1.0 }
-    } else if [SMITH, BREWER, PLANT, ENGINES].contains(&(trade as usize)) {
+    } else if crate::build::smoky(trade) {
         if (6.0..18.0).contains(&hour) { 1.0 } else { 0.0 }
-    } else if home && warmth < 6.0 && d < 0.65 && crate::lamps::awake(seed, trade, hour) {
+    } else if home && warmth < 6.0 && d < 0.65 && crate::lamps::up(k, seed, trade, hour) {
         0.6
     } else {
         0.0
@@ -142,14 +145,14 @@ pub struct Fire {
     beat: f32,    // it comes in clouds, one so many seconds ..
     swell: f32,   // .. this much thinner between them
 }
-pub fn fire(seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
+pub fn fire(k: u32, seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
     use worldsim::people::trades::*;
-    let strength = smoking(seed, trade, hour, warmth);
+    let strength = smoking(k, seed, trade, hour, warmth);
     if strength <= 0.0 {
         return None;
     }
     // how long it has burned, up to two hours back
-    let burned = (1..=10).take_while(|n| smoking(seed, trade, (hour - *n as f32 * 0.2).rem_euclid(24.0), warmth) > 0.0).count() as f32 * 0.2;
+    let burned = (1..=10).take_while(|n| smoking(k, seed, trade, (hour - *n as f32 * 0.2).rem_euclid(24.0), warmth) > 0.0).count() as f32 * 0.2;
     let f = |puffs, thick, wide, lift, life, albedo: [f32; 3], beat, swell| Fire { puffs, thick, wide, lift, life, albedo: Vec3::from(albedo), beat, swell };
     let mut o = match trade as usize {
         _ if trade == crate::houses::HOME => {
@@ -179,7 +182,25 @@ pub fn fire(seed: u32, trade: u8, hour: f32, warmth: f32) -> Option<Fire> {
     Some(o)
 }
 // puffs from one chimney: each rises, is taken by the wind, spreads and fades
+// seen from above a roof over the player is taken off, and its chimney with it (cut_k in common.wgsl, the wide circle): how much of a thing
+// at `at` is left
+fn left_of(v: &View, at: Vec3) -> f32 {
+    let [c, c2] = v.cut;
+    if c[3] <= 0.0 {
+        return 1.0;
+    }
+    let (to, rel) = (Vec3::new(c[0], c[1], c[2]), at - v.eye);
+    let l = to.length();
+    let along = rel.dot(to / l);
+    let off = (rel - to / l * along).length() * l / along.max(0.1);
+    1.0 - smooth(1.9, 3.0, rel.y - c2[0]) * (1.0 - smooth(c[3] * 0.7, c[3], off)) * (1.0 - smooth(l + c[3] * 0.8, l + c[3] * 1.3, along))
+}
 fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, f: &Fire) {
+    // no chimney to be seen, no smoke
+    let there = left_of(v, top);
+    if there < 0.01 {
+        return;
+    }
     let far = (top - v.eye).length();
     let near = 1.0 - smooth(SMOKE_FAR * 0.6, SMOKE_FAR, far);
     let n = if far > 90.0 { f.puffs / 2 } else { f.puffs };
@@ -198,7 +219,7 @@ fn smoke(o: &mut Out, v: &View, top: Vec3, k: u32, f: &Fire) {
         let at = top + Vec3::Y * (rise + 0.05) + blow * (0.16 * secs * secs.min(3.5) / 1.6) + Vec3::new(r(1), r(2) * 0.4, r(3)) * ((0.15 + 1.1 * age) * f.wide);
         let size = (0.24 + 1.05 * age.powf(0.8)) * f.wide * (0.7 + 0.3 * cloud) * thin.sqrt();
         // (fewer puffs in a chimney's list lie thinner over one another: each hides a little more)
-        let a = f.thick * cloud * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin * dense;
+        let a = f.thick * cloud * smooth(0.0, 0.04, age) * (1.0 - age) * near * thin * dense * there * left_of(v, at);
         // (lit from all round: it is thin enough for the light to go through)
         o.round(PUFF, at, size, rgba(lit(v, f.albedo) + v.amb * f.albedo, a.min(0.85)), 0.5);
     }
@@ -223,8 +244,16 @@ fn leaves(o: &mut Out, v: &View, now: &Now) {
     let (cx, cz) = ((mid.x / CELL as f64).floor() as i64, (mid.y / CELL as f64).floor() as i64);
     let reach = (LEAF_FAR / CELL).ceil() as i64;
     let turning = smooth(250.0, 290.0, v.day);
+    let ahead = Vec2::new(v.fwd.x, v.fwd.z).normalize_or_zero();
+    let round = CELL * 0.71 + DRIFT;
     for j in -reach..=reach {
         for i in -reach..=reach {
+            // a square that is out of reach, or behind the camera with all it drops, is not gone through
+            let c = DVec2::new((cx + i) as f64 + 0.5, (cz + j) as f64 + 0.5) * CELL as f64 - mid;
+            let c = Vec2::new(c.x as f32, c.y as f32);
+            if c.length() > LEAF_FAR + round || c.dot(ahead) < -round {
+                continue;
+            }
             let cell = ((cx + i) as u32).wrapping_mul(73_856_093) ^ ((cz + j) as u32).wrapping_mul(19_349_663);
             for n in 0..9u32 {
                 let key = cell ^ n.wrapping_mul(83_492_791);
@@ -237,6 +266,10 @@ fn leaves(o: &mut Out, v: &View, now: &Now) {
                 let r = |k| dice(key ^ turn.wrapping_mul(2654435761), k);
                 let from = DVec2::new((cx + i) as f64 + r(4) as f64, (cz + j) as f64 + r(5) as f64) * CELL as f64 - org;
                 let from = Vec2::new(from.x as f32, from.y as f32);
+                let by = from - Vec2::new(v.eye.x, v.eye.z);
+                if by.length() > LEAF_FAR + DRIFT || by.dot(ahead) < -DRIFT {
+                    continue;
+                }
                 // out of a crown, or not at all
                 let top = (v.crown)(from.x, from.y);
                 if top < -1.0e8 {
@@ -371,7 +404,7 @@ fn breath(o: &mut Out, v: &View, now: &Now) {
     }
 }
 
-// ---- footprints in mud and snow. Lane C draws what wears into the streets; these are for the ground off them
+// ---- footprints in mud and snow, on streets too (stone takes none from mud). What carts and years wear into the streets is ground.wgsl's
 const MARK_FAR: f32 = 30.0;
 const MOST_PRINTS: usize = 384;
 const STRIDE: f32 = 0.62;
@@ -387,12 +420,14 @@ pub struct Marks {
     prints: std::collections::VecDeque<Print>,
     last: std::collections::HashMap<u32, (DVec2, bool)>, // where each set a foot last, and whether it was the left
     flushed: std::collections::HashMap<(i64, i64), (f32, Vec2)>, // birds put up: when, and which way
+    bursts: std::collections::VecDeque<Burst>, // what was just thrown up
+    thrown: u32,
 }
 fn life(snow: bool) -> f32 {
     if snow { 90.0 } else { 45.0 }
 }
 impl Marks {
-    // open: whether a print shows at a place (not on a street, not indoors)
+    // open: whether a print shows at a place (not indoors, and in mud not on stone)
     fn tread(&mut self, time: f32, walkers: &[(u32, DVec2)], soft: Option<bool>, open: &dyn Fn(DVec2) -> bool) {
         // (a world loaded anew begins its time again)
         while self.prints.front().is_some_and(|p| time - p.born > life(p.snow) || p.born > time) {
@@ -420,14 +455,6 @@ impl Marks {
         }
     }
 }
-fn off_the_street(a: DVec2) -> bool {
-    towns::get().is_none_or(|t| {
-        t.ways().all(|(from, to, wide)| {
-            let (d, p) = (towns::off(from, to), towns::off(from, a));
-            (p - d * (p.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() > wide * 0.5
-        })
-    })
-}
 fn footprints(o: &mut Out, v: &View, marks: &Marks) {
     let org = world::org();
     let ground = |p: Vec2| world::land(p.x, p.y).0;
@@ -445,6 +472,122 @@ fn footprints(o: &mut Out, v: &View, marks: &Marks) {
         // in snow a blue hollow, in mud a dark wet one
         let c = if print.snow { lit(v, Vec3::new(0.16, 0.22, 0.34)) } else { lit(v, Vec3::new(0.035, 0.022, 0.012)) };
         o.lie(PRINT, at, u, w, rgba(c, (if print.snow { 0.85 } else { 0.8 }) * (1.0 - smooth(0.6, 1.0, age))));
+    }
+}
+
+// ---- what hits the ground throws something up: dust, sand, snow, water, bits of grass. sound.rs says when, with what it lets be heard
+const HEAVY: f32 = 5.0; // kg: a lighter thing raises nothing
+pub const FALL: f32 = 1.5;
+const BLOW: f32 = 0.75; // from here on it is more than a step
+const MOST_BURSTS: usize = 24;
+const BITS: usize = 16; // squares of one burst, at most
+const BURST_FAR: f32 = 40.0;
+// how hard a foot comes down at this pace (metres a second)
+pub fn step_hit(pace: f32) -> f32 {
+    if pace > 2.8 { 0.5 } else { 0.25 }
+}
+pub fn heavy_hit(kg: f32) -> f32 {
+    if kg < HEAVY { 0.0 } else { (BLOW + kg / 60.0).min(1.3) }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stuff { Dust, Sand, Snow, Water, Grass, Mud }
+#[derive(Clone, Copy, Debug)]
+pub struct Stir {
+    at: Vec3, // counted as the game counts places
+    what: Stuff,
+    hit: f32,
+}
+impl Stir {
+    // water and snow answer every foot, dry earth and sand a running one, the rest only a blow. wet: the ground, 0..1
+    pub fn of(at: Vec3, ground: Ground, hit: f32, wet: f32) -> Option<Stir> {
+        let dry = wet < 0.25;
+        let (what, least) = match ground {
+            Ground::Water => (Stuff::Water, 0.1),
+            Ground::Snow => (Stuff::Snow, 0.1),
+            Ground::Earth if dry => (Stuff::Dust, 0.4),
+            Ground::Sand if dry => (Stuff::Sand, 0.4),
+            Ground::Stone if dry => (Stuff::Dust, BLOW),
+            Ground::Grass | Ground::Leaves => (Stuff::Grass, BLOW),
+            Ground::Mud => (Stuff::Mud, BLOW),
+            _ => return None,
+        };
+        (hit >= least).then_some(Stir { at, what, hit })
+    }
+}
+struct Burst {
+    at: DVec2,
+    y: f32,
+    what: Stuff,
+    hit: f32,
+    born: Option<f32>, // the first picture it is in
+    seed: u32,
+}
+impl Burst {
+    fn life(&self) -> f32 {
+        match self.what {
+            Stuff::Dust | Stuff::Sand => 0.55 + 0.3 * self.hit,
+            _ => 0.45 + 0.15 * self.hit,
+        }
+    }
+}
+fn stir(marks: &mut Marks, s: Stir) {
+    if marks.bursts.len() >= MOST_BURSTS {
+        marks.bursts.pop_front();
+    }
+    marks.thrown = marks.thrown.wrapping_add(1);
+    marks.bursts.push_back(Burst { at: world::to_abs2(Vec2::new(s.at.x, s.at.z)), y: s.at.y, what: s.what, hit: s.hit, born: None, seed: marks.thrown });
+}
+fn bursts(o: &mut Out, v: &View, marks: &mut Marks) {
+    let org = world::org();
+    // (a world loaded anew begins its time again)
+    marks.bursts.retain(|b| b.born.is_none_or(|t| (0.0..b.life()).contains(&(v.time - t))));
+    for b in &mut marks.bursts {
+        // it is first seen a moment after it is thrown: there is something of it from the start
+        let born = *b.born.get_or_insert(v.time - 0.06);
+        let age = ((v.time - born) / b.life()).clamp(0.0, 1.0);
+        let p = (b.at - org).as_vec2();
+        let at = Vec3::new(p.x, b.y, p.y);
+        if (at - v.eye).length() > BURST_FAR {
+            continue;
+        }
+        let q = |i: usize, j| dice(b.seed.wrapping_mul(2654435761) ^ i as u32, j);
+        let much = b.hit.clamp(0.2, FALL);
+        let n = (5 + (much * 8.0) as usize).min(BITS);
+        let albedo = match b.what {
+            Stuff::Dust => Vec3::new(0.66, 0.55, 0.40),
+            Stuff::Sand => Vec3::new(0.80, 0.68, 0.45),
+            Stuff::Snow => Vec3::new(0.85, 0.88, 0.95),
+            Stuff::Water => Vec3::new(0.60, 0.72, 0.80),
+            Stuff::Grass => Vec3::new(0.22, 0.24, 0.07),
+            Stuff::Mud => Vec3::new(0.07, 0.045, 0.025),
+        };
+        let c = lit(v, albedo) + v.amb * albedo * 0.5;
+        let fade = smooth(0.0, 0.08, age + 0.05) * (1.0 - age);
+        for i in 0..n {
+            let turn = (i as f32 + q(i, 1)) / n as f32 * std::f32::consts::TAU;
+            let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+            let far = 0.15 + 0.85 * q(i, 2);
+            match b.what {
+                // a cloud that rolls out low and thins
+                Stuff::Dust | Stuff::Sand => {
+                    let go = out * (0.10 + 0.55 * much * far * (1.0 - (1.0 - age) * (1.0 - age))) + Vec3::Y * (0.08 + 0.28 * much * age * q(i, 3));
+                    let size = (0.12 + 0.24 * age) * (0.6 + 0.5 * much);
+                    o.round(PUFF, at + go, size, rgba(c, (0.75 * fade * (0.6 + 0.4 * much)).min(0.7)), 0.25);
+                }
+                // bits and drops that go up and come down again; every third is a little cloud of them
+                _ => {
+                    let up = (0.5 + 0.9 * much * q(i, 3)) * if b.what == Stuff::Water { 1.5 } else { 1.0 };
+                    let t = age * b.life();
+                    let go = out * (0.08 + 1.1 * much * far * t) + Vec3::Y * (0.04 + up * t * 2.2 - 4.9 * t * t).max(0.02);
+                    let cloud = i % 3 == 0 && matches!(b.what, Stuff::Snow | Stuff::Water);
+                    if cloud {
+                        o.round(PUFF, at + go * 0.6, 0.08 + 0.16 * age * much, rgba(c, 0.45 * fade), 0.15);
+                    } else {
+                        o.round(DOT, at + go, 0.022 + 0.016 * much * q(i, 4), rgba(c, 0.9 * (1.0 - age * age)), 0.05);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -651,6 +794,7 @@ fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec
     l.clear();
     let o = &mut Out { l, eye: v.eye };
     footprints(o, v, marks);
+    bursts(o, v, marks);
     birds(o, v, now, marks, &|p| world::land(p.x, p.y));
     dust(o, v, now);
     breath(o, v, now);
@@ -664,7 +808,7 @@ fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec
         if (*top - v.eye).dot(v.fwd) < -10.0 {
             continue;
         }
-        if let Some(f) = fire(*seed, *trade, now.hour, now.warmth) {
+        if let Some(f) = fire(*k, *seed, *trade, now.hour, now.warmth) {
             smoke(o, v, *top, *k ^ before.1.wrapping_mul(0x6d2b_79f5), &f);
         }
     }
@@ -720,7 +864,12 @@ impl Motes {
     pub fn walk(&self, time: f32, walkers: &[(u32, Vec3)], wet: f32, warmth: f32) {
         let soft = if warmth < 0.0 { Some(true) } else { (wet > 0.3).then_some(false) };
         let l: Vec<(u32, DVec2)> = walkers.iter().filter(|w| (world::land(w.1.x, w.1.z).0 - w.1.y).abs() < 0.3).map(|w| (w.0, world::to_abs2(Vec2::new(w.1.x, w.1.z)))).collect();
-        self.marks.borrow_mut().tread(time, &l, soft, &|a| off_the_street(a) && !in_a_house((a - world::org()).as_vec2()));
+        self.marks.borrow_mut().tread(time, &l, soft, &|a| (soft == Some(true) || !towns::paved(a)) && !in_a_house((a - world::org()).as_vec2()));
+    }
+    // what has hit the ground since the last picture
+    pub fn stir(&self, l: impl Iterator<Item = Stir>) {
+        let mut marks = self.marks.borrow_mut();
+        l.for_each(|s| stir(&mut marks, s));
     }
     pub fn tell(&self, now: Now) {
         *self.now.borrow_mut() = now;
@@ -767,14 +916,31 @@ impl Motes {
 mod tests {
     use super::*;
     fn view(time: f32) -> View<'static> {
-        View { crown: &|_, _| 9.0, time, day: 280.0, eye: Vec3::new(0.0, 2.0, 0.0), vp: Mat4::IDENTITY, fwd: Vec3::Z, rain: 0.0, wind: 1.0, sun: Vec3::new(0.3, 0.8, 0.5).normalize(), sun_rad: Vec3::ONE, amb: Vec3::splat(0.2), exposure: 0.4 }
+        View { crown: &|_, _| 9.0, time, day: 280.0, eye: Vec3::new(0.0, 2.0, 0.0), vp: Mat4::IDENTITY, fwd: Vec3::Z, rain: 0.0, wind: 1.0, sun: Vec3::new(0.3, 0.8, 0.5).normalize(), sun_rad: Vec3::ONE, amb: Vec3::splat(0.2), exposure: 0.4, cut: Default::default() }
+    }
+    #[test]
+    fn a_chimney_that_is_opened_away_takes_its_smoke_with_it() {
+        let mut v = view(40.0);
+        v.eye = Vec3::new(0.0, 20.0, -20.0);
+        let fire = fire(u32::MAX, 3, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
+        let puffs = |v: &View, top: Vec3| {
+            let mut l = vec![];
+            smoke(&mut Out { l: &mut l, eye: v.eye }, v, top, 7, &fire);
+            l.len()
+        };
+        let (over, away) = (Vec3::new(0.0, 6.0, 0.0), Vec3::new(40.0, 6.0, 0.0));
+        assert!(puffs(&v, over) > 0, "from over the shoulder nothing is opened");
+        // the player stands at the middle, on the ground at 0: their hips as the eye sees them, and how wide it is open
+        v.cut = [[0.0, 1.2 - 20.0, 20.0, 9.0], [-20.0, 0.0, 0.0, 0.0]];
+        assert_eq!(puffs(&v, over), 0);
+        assert!(puffs(&v, away) > 0);
     }
     #[test]
     fn smoke_is_the_same_at_the_same_moment_and_thins_as_it_rises() {
         let v = view(40.0);
         let at = |v: &View| {
             let mut l = vec![];
-            let f = fire(7, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
+            let f = fire(u32::MAX, 7, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
             smoke(&mut Out { l: &mut l, eye: v.eye }, v, Vec3::new(3.0, 6.0, 8.0), 7, &f);
             l
         };
@@ -789,7 +955,7 @@ mod tests {
     }
     #[test]
     fn a_fire_burns_at_breakfast_and_a_smithy_while_it_works() {
-        let lit = |trade: u8, hour: f32, warmth: f32| (0..200).filter(|k| smoking(*k, trade, hour, warmth) > 0.4).count();
+        let lit = |trade: u8, hour: f32, warmth: f32| (0..200).filter(|k| smoking(u32::MAX, *k, trade, hour, warmth) > 0.4).count();
         let home = crate::houses::HOME;
         assert!(lit(home, 7.2, 15.0) > 100 && lit(home, 15.5, 15.0) == 0);
         assert!(lit(home, 2.0, 0.0) < 20, "a sleeping house does not smoke");
@@ -802,15 +968,15 @@ mod tests {
         use worldsim::people::trades::{BAKER, SMITH};
         let home = crate::houses::HOME;
         // a household that is up and cooking at noon
-        let seed = (0..100).find(|s| smoking(*s, home, 12.5, 15.0) > 0.0 && dice(*s, 34) < 0.4).unwrap();
-        let (hearth, oven, forge) = (fire(seed, home, 12.5, 15.0).unwrap(), fire(seed, BAKER as u8, 10.0, 15.0).unwrap(), fire(seed, SMITH as u8, 10.0, 15.0).unwrap());
+        let seed = (0..100).find(|s| smoking(u32::MAX, *s, home, 12.5, 15.0) > 0.0 && dice(*s, 34) < 0.4).unwrap();
+        let (hearth, oven, forge) = (fire(u32::MAX, seed, home, 12.5, 15.0).unwrap(), fire(u32::MAX, seed, BAKER as u8, 10.0, 15.0).unwrap(), fire(u32::MAX, seed, SMITH as u8, 10.0, 15.0).unwrap());
         assert!(forge.albedo.length() < hearth.albedo.length() && hearth.albedo.length() < oven.albedo.length());
         assert!(oven.wide > hearth.wide && forge.beat < hearth.beat);
         assert!([hearth, oven, forge].iter().all(|f| f.puffs <= PUFFS), "no dearer than before");
         // the forge lit at six is brown-black and thick then, thinner when it has drawn for hours
-        let (young, old) = (fire(seed, SMITH as u8, 6.1, 15.0).unwrap(), fire(seed, SMITH as u8, 11.0, 15.0).unwrap());
+        let (young, old) = (fire(u32::MAX, seed, SMITH as u8, 6.1, 15.0).unwrap(), fire(u32::MAX, seed, SMITH as u8, 11.0, 15.0).unwrap());
         assert!(young.thick > old.thick && young.albedo.x > old.albedo.x);
-        assert!(fire(seed, SMITH as u8, 2.0, 15.0).is_none());
+        assert!(fire(u32::MAX, seed, SMITH as u8, 2.0, 15.0).is_none());
     }
     // (the smoke once stopped without a word when the kit began to say more in `shape`)
     #[test]
@@ -854,6 +1020,38 @@ mod tests {
         }
         assert_eq!(m.prints.len(), MOST_PRINTS);
         m.tread(202.0, &at(2000.0), Some(true), &|_| false);
+    }
+    #[test]
+    fn the_ground_answers_what_hits_it() {
+        let of = |g, hit, wet| Stir::of(Vec3::ZERO, g, hit, wet).map(|s| s.what);
+        let (walk, run) = (step_hit(1.4), step_hit(5.0));
+        assert_eq!(of(Ground::Earth, run, 0.0), Some(Stuff::Dust));
+        assert_eq!(of(Ground::Sand, run, 0.0), Some(Stuff::Sand));
+        assert!(of(Ground::Earth, walk, 0.0).is_none() && of(Ground::Earth, run, 0.6).is_none(), "not walking, not damp");
+        assert_eq!(of(Ground::Water, walk, 1.0), Some(Stuff::Water));
+        assert_eq!(of(Ground::Snow, walk, 0.0), Some(Stuff::Snow));
+        assert!(of(Ground::Grass, run, 0.0).is_none() && of(Ground::Stone, run, 0.0).is_none());
+        assert_eq!(of(Ground::Grass, FALL, 0.0), Some(Stuff::Grass));
+        assert!((0..3).all(|_| of(Ground::Wood, FALL, 0.0).is_none()));
+        assert!(of(Ground::Earth, heavy_hit(1.0), 0.0).is_none() && of(Ground::Earth, heavy_hit(20.0), 0.0).is_some());
+    }
+    #[test]
+    fn what_is_thrown_up_is_bounded_and_settles() {
+        let mut marks = Marks::default();
+        let v = view(10.0);
+        let show = |v: &View, marks: &mut Marks| {
+            let mut l = vec![];
+            bursts(&mut Out { l: &mut l, eye: v.eye }, v, marks);
+            l
+        };
+        for k in 0..100 {
+            let g = [Ground::Earth, Ground::Water, Ground::Snow][k % 3];
+            stir(&mut marks, Stir::of(Vec3::new(1.0, 0.0, 3.0), g, FALL, 0.0).unwrap());
+        }
+        let l = show(&v, &mut marks);
+        assert!(!l.is_empty() && l.len() <= MOST_BURSTS * BITS && l.iter().all(|m| m.at[1] + v.eye.y >= 0.0));
+        assert!(show(&view(10.3), &mut marks) != l);
+        assert!(show(&view(12.0), &mut marks).is_empty() && marks.bursts.is_empty());
     }
     #[test]
     fn birds_go_up_when_somebody_comes_and_are_gone_for_a_while() {

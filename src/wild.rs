@@ -77,7 +77,9 @@ impl Wild {
     }
     // eye: where the player is; people: what birds keep away from
     pub fn step(&mut self, r: &Renderer, eye: Vec3, fwd: Vec3, people: &[Vec3], dt: f32) {
-        if std::env::var("WILD").is_ok_and(|v| v == "0") {
+        // (asked once: it is set before the start or not at all)
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *OFF.get_or_init(|| std::env::var("WILD").is_ok_and(|v| v == "0")) {
             return;
         }
         // a day of the year passes in a minute, an hour of weather in twenty seconds

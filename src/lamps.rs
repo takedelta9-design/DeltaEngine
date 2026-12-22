@@ -58,6 +58,10 @@ fn day_of(seed: u32) -> (f32, f32) {
     let late = if seed == SITS_UP.load(Relaxed) { 3.0 } else if dice(seed, 3) < 0.08 { 2.0 } else { 0.0 };
     (5.0 + 2.3 * dice(seed, 1), 22.0 + 2.0 * dice(seed, 2) + late)
 }
+// the hour the household gets up
+pub fn rises(seed: u32) -> f32 {
+    day_of(seed).0
+}
 // whether somebody there is up
 pub fn awake(seed: u32, trade: u8, h: f32) -> bool {
     match trade as usize {
@@ -71,10 +75,10 @@ pub fn awake(seed: u32, trade: u8, h: f32) -> bool {
         _ => h >= 7.0 && h < 17.5,
     }
 }
-// for the smoke from the chimney (lane K): somebody there is cooking
-pub fn cooking(seed: u32, trade: u8, h: f32) -> bool {
+// for the smoke from the chimney: somebody is there in building `k` (by the plan of the day where it is followed) and it is time to cook
+pub fn cooking(k: u32, seed: u32, trade: u8, h: f32) -> bool {
     let meal = (6.0..8.2).contains(&h) || (11.2..13.0).contains(&h) || (17.0..19.2).contains(&h);
-    awake(seed, trade, h) && (trade as usize == trades::BAKER || trade as usize == trades::INN || (trade == HOME && meal))
+    up(k, seed, trade, h) && (trade as usize == trades::BAKER || trade as usize == trades::INN || (trade == HOME && meal))
 }
 // how brightly the lamp of a room burns, 0 to 1. sun: its height in degrees
 pub fn room(k: u32, seed: u32, trade: u8, what: Use, h: f32, sun: f32) -> f32 {
@@ -278,6 +282,8 @@ mod tests {
         tell(|| vec![(7, false), (8, true)]);
         assert!(!up(7, 1, HOME, 20.0) && up(8, 1, HOME, 4.0));
         assert!(up(9, 1, HOME, 20.0) && !up(9, 1, HOME, 4.0));
+        // an empty house does not smoke at dinner time, one with somebody in it does
+        assert!(!cooking(7, 1, HOME, 12.0) && cooking(8, 1, HOME, 12.0));
     }
     #[test]
     fn no_lamp_burns_at_noon() {

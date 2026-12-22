@@ -285,7 +285,7 @@ mod tests {
     }
     fn made(boxes: &[([f32; 2], [f32; 2])]) -> Made {
         let solid = boxes.iter().map(|b| (Vec3::new(b.0[0], 0.0, b.1[0]), Vec3::new(b.0[1], 2.5, b.1[1]))).collect();
-        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid })
+        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid, timed: vec![], who: (0, 0) })
     }
     // as stage.out asks: twice
     fn put_out(m: &Made, p: Vec2, r: f32) -> Vec2 {

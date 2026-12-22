@@ -173,7 +173,7 @@ fn lift(r: &crate::Renderer, sc: &mut crate::creator::Scene, name: &str, t: f32,
         let eye = d.pos - Vec3::new(out.x, 0.0, out.y) * 1.5 + Vec3::Y * 1.25;
         let cam = crate::Cam { pos: eye, fwd: (d.pos + Vec3::Y * 0.15 - eye).normalize() };
         shot(&cam, sc, &format!("{what}_1_before"));
-        let i = sc.stage.lift(d.slot).unwrap();
+        let i = sc.stage.lift(d.slot, &[]).unwrap();
         shot(&cam, sc, &format!("{what}_2_taken_same_place"));
         let it = &mut sc.stage.items[i];
         it.shown = (d.pos + Vec3::Y * 0.45, glam::Quat::from_rotation_y(0.9) * glam::Quat::from_rotation_z(0.8) * d.rot);

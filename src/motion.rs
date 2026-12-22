@@ -607,6 +607,12 @@ impl Carriage {
         self.eyes_on = to.eyes_on; // eyes do not ease
     }
 }
+// The weight of a body: it goes into a start and holds back against a stop. From how fast they speed up (m/s2) to how far the trunk leans
+// (radians, forward positive). A third of what standing against that push would take, never more than 7 degrees, and there in a tenth of a second
+fn heave(was: f32, push: f32, dt: f32) -> f32 {
+    let to = (push.clamp(-8.0, 8.0) / 9.81 * 0.35).clamp(-0.12, 0.12);
+    was + (to - was) * (1.0 - (-dt / 0.12).exp())
+}
 // back, head and arms; not the hips and not the legs
 fn upper(j: usize) -> bool {
     (1..=HEAD).contains(&j) || SIDE.iter().any(|s| (*s..*s + 4).contains(&j))
@@ -690,6 +696,7 @@ pub struct Mover {
     swing: f32,  // how much further the feet are still turned, from the recording before
     joined: bool, // this picture is of another recording than the last one
     bank: f32,   // how far they lean into a curve
+    surge: f32,  // and forward when they push off, back when they hold in: the weight of them
     hold: bool,  // something else has the body: the recording waits
     sway: Vec2,  // how fast the hips go over the floor, and where they were
     hips: Vec2,
@@ -718,7 +725,7 @@ impl Mover {
             root: Vec2::ZERO, way: 0.0, v: Vec2::ZERO, a: Vec2::ZERO, spin: 0.0, steer: 0.0, arc: 0.0, face: 0.0, goal: Vec2::ZERO, at: b.clips[b.idle].0 as f32, since: 0.0,
             off: [Ease::default(); N], hip: Ease::default(), slide: Ease::default(), soft: 1.0, coast: 0.10, feet: [Stand::default(); 2], sunk: 0.0, scale: 1.0, base: Vec2::ZERO,
             air: false, mode: LocoMode::Normal, again: false, clean: false, rate: 1.0, stride: 1.0, skew: 0.0, swing: 0.0, joined: false, bank: 0.0, hold: false, sway: Vec2::ZERO, hips: Vec2::ZERO, idle: 0.0,
-            carriage: Default::default(), borne: Default::default(), state: MobState::Idle { variant: 0 }, low: false, rouse: false, lying: false, fidget_t: FIDGET, next_fidget: 0, pivot_cd: 0.0, room: f32::MAX, last_gait: 1, aim_want: [0.0; 2], aim_now: [0.0; 2], crouch_w: 0.0, guard: Guard::default(),
+            carriage: Default::default(), borne: Default::default(), state: MobState::Idle { variant: 0 }, low: false, rouse: false, lying: false, fidget_t: FIDGET, next_fidget: 0, pivot_cd: 0.0, room: f32::MAX, last_gait: 1, surge: 0.0, aim_want: [0.0; 2], aim_now: [0.0; 2], crouch_w: 0.0, guard: Guard::default(),
             pin: None, jumps: 0, cost: 0.0, reach: 0.0,
         }
     }
@@ -1018,7 +1025,7 @@ impl Mover {
     pub fn stand(&mut self, b: &Bank) {
         self.at = b.clips[b.idle].0 as f32;
         (self.off, self.hip, self.slide) = ([Ease::default(); N], Ease::default(), Ease::default());
-        (self.sunk, self.bank, self.rate, self.stride, self.skew, self.soft, self.coast) = (0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.10);
+        (self.sunk, self.bank, self.surge, self.rate, self.stride, self.skew, self.soft, self.coast) = (0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.10);
         (self.v, self.a, self.goal, self.spin, self.steer, self.arc) = (Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, 0.0, 0.0, 0.0);
         (self.mode, self.low, self.crouch_w, self.air, self.again, self.rouse, self.lying) = (LocoMode::Normal, false, 0.0, false, false, false, false);
         (self.fidget_t, self.pivot_cd, self.aim_want, self.aim_now) = (FIDGET, 0.0, [0.0; 2], [0.0; 2]);
@@ -1436,6 +1443,7 @@ impl Mover {
         let was = self.root;
         let go = turn(Vec2::new(q.x - p.x, q.y - p.y), -p.z);
         let slid = Vec2::new(self.slide.x.x, self.slide.x.y) * dt;
+        let mut push = 0.0; // how fast they speed up, ahead of them
         if self.air {
             self.root += self.v * dt;
             // running leaps can be steered a little
@@ -1456,7 +1464,9 @@ impl Mover {
             self.root += turn(turn(go, self.skew) * self.stride + slid, self.way);
             self.way += turning + self.steer * dt;
             if dt > 0.0 {
+                let before = self.v;
                 self.v += ((self.root - was) / dt - self.v) * near_045;
+                push = (self.v - before).dot(Vec2::new(self.way.sin(), self.way.cos())) / dt;
                 self.spin += (turning / dt + self.steer - self.spin) * near_045;
             }
             // round and round: seconds in a row
@@ -1468,6 +1478,7 @@ impl Mover {
         let lean = if self.air { 0.0 } else { (self.v.length() * self.spin / 9.81 * 0.42).clamp(-0.20, 0.20) };
         if dt > 0.0 {
             self.bank += (lean - self.bank) * (1.0 - (-dt / 0.14).exp());
+            self.surge = heave(self.surge, push, dt);
         }
         // far from the middle numbers get coarse
         if self.root.length_squared() > 90000.0 {
@@ -1642,9 +1653,12 @@ impl Rig {
         let bank = m.bank;
         let bank_q = |share: f32| Quat::from_axis_angle(fwd_axis, bank * share);
         let lean = |i: usize| g[i] * Quat::from_rotation_x(-b.calm[i]);
+        let across = Vec3::new(cw, 0.0, -sw); // to their left: turned about it by a positive angle they bend forward
+        // (the body alone: the feet go where they are recorded, and no key is answered any later for it)
+        let surge = if m.air || m.down() { 0.0 } else { m.surge };
+        let heaved = |share: f32| Quat::from_axis_angle(across, surge * share);
         // their own way of holding themselves (not while they fall or lie)
         let held = if m.air || m.down() { Carriage::default() } else { m.borne };
-        let across = Vec3::new(cw, 0.0, -sw); // to their left: turned about it by a positive angle they bend forward
         let bent = |share: f32| Quat::from_axis_angle(across, held.stoop * share);
         let still = (1.0 - m.v.length() / 0.25).clamp(0.0, 1.0);
         let shift = held.shift * still;
@@ -1666,14 +1680,14 @@ impl Rig {
             }
             // the hip that bears the weight stands higher, the shoulders make up for it
             let roll = |share: f32| Quat::from_axis_angle(fwd_axis, shift * 1.3 * share);
-            want[ids.root] = Some(roll(1.0) * bank_q(0.20) * lean(0));
+            want[ids.root] = Some(roll(1.0) * bank_q(0.20) * heaved(0.3) * lean(0));
             for k in 0..6 {
                 let share = 0.25 + k as f32 * 0.14;
-                want[ids.spine[k]] = Some(Quat::from_axis_angle(fwd_axis, -0.07 * held.load * (k + 1) as f32 / 6.0) * roll(1.0 - (k + 1) as f32 / 5.0) * bent((k + 1) as f32 / 6.0) * bank_q(share) * lean(k + 1));
+                want[ids.spine[k]] = Some(Quat::from_axis_angle(fwd_axis, -0.07 * held.load * (k + 1) as f32 / 6.0) * roll(1.0 - (k + 1) as f32 / 5.0) * bent((k + 1) as f32 / 6.0) * bank_q(share) * heaved(0.4 + k as f32 * 0.12) * lean(k + 1));
             }
-            want[ids.neck2] = Some(bent(0.75) * bank_q(0.55) * lean(6).slerp(lean(7), 0.5));
-            want[ids.neck3] = Some(bent(0.55) * Quat::from_axis_angle(across, held.nod * 0.5) * bank_q(0.30) * lean(7).slerp(lean(HEAD), 0.4));
-            want[ids.head] = Some(bent(0.30) * Quat::from_axis_angle(across, held.nod) * bank_q(0.10) * lean(HEAD));
+            want[ids.neck2] = Some(bent(0.75) * bank_q(0.55) * heaved(0.7) * lean(6).slerp(lean(7), 0.5));
+            want[ids.neck3] = Some(bent(0.55) * Quat::from_axis_angle(across, held.nod * 0.5) * bank_q(0.30) * heaved(0.5) * lean(7).slerp(lean(HEAD), 0.4));
+            want[ids.head] = Some(bent(0.30) * Quat::from_axis_angle(across, held.nod) * bank_q(0.10) * heaved(0.3) * lean(HEAD));
             let (gx, gy, blink) = eyes(t);
             // on what they look at, with the small jumps eyes make, as far as eyes turn in a head
             let (gx, gy) = match (held.eyes_on, want[ids.head]) {
@@ -1686,7 +1700,7 @@ impl Rig {
             let eye_q = Quat::from_rotation_y(gx) * Quat::from_rotation_x(gy);
             l[ids.eye[0]] = eye_q;
             l[ids.eye[1]] = eye_q;
-            let chest = bent(0.83) * bank_q(0.80) * lean(5);
+            let chest = bent(0.83) * bank_q(0.80) * heaved(1.0) * lean(5);
             let chest_inv = chest.inverse();
             let chest_z = chest * Vec3::Z;
 
@@ -1854,6 +1868,22 @@ impl Rig {
 #[cfg(test)]
 mod cut_tests {
     use super::*;
+
+    #[test]
+    fn weight_goes_into_a_start_and_against_a_stop() {
+        let run = |mut at: f32, push: f32, secs: f32| {
+            for _ in 0..(secs * 60.0) as usize {
+                at = super::heave(at, push, 1.0 / 60.0);
+            }
+            at
+        };
+        let (off, on, halt) = (run(0.0, 4.0, 0.25), run(0.1, 0.0, 0.6), run(0.0, -5.0, 0.25));
+        assert!(off > 0.06 && off < 0.121, "{off}"); // forward
+        assert!(on.abs() < 0.01, "{on}"); // upright again at an even pace
+        assert!(halt < -0.06, "{halt}"); // back
+        // a jerk in the numbers throws nobody over, and one frame of it hardly shows
+        assert!(run(0.0, 1e4, 2.0) <= 0.12 && super::heave(0.0, 1e4, 1.0 / 60.0) < 0.02);
+    }
 
     #[test]
     fn cut_off_recordings_are_refused_not_a_crash() {

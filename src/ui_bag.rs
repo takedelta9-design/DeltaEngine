@@ -7,6 +7,7 @@ use crate::creator::goods::{self, Look, Place};
 use crate::creator::stage::Item;
 use crate::creator::Scene;
 use crate::gamepad::*;
+use crate::hunger::{Hunger, Level};
 use crate::ui_kit::{rgba, InputMode, Rect, UiCtx, PLAYER_COLORS};
 
 const INK: [f32; 4] = [0.93, 0.91, 0.88, 0.96];
@@ -36,6 +37,7 @@ pub struct Row {
     pub wear: bool, // goes on the back
     pub bag: bool,
     pub far: f32,
+    pub kcal: f32, // to eat; 0: no food
 }
 // a bag that can be got at, or the ground
 #[derive(Clone, Debug)]
@@ -55,6 +57,7 @@ pub struct View {
     pub back: Option<Row>,
     pub strong: usize,
     pub load: goods::Load,
+    pub hunger: Hunger,
     pub zones: Vec<Zone>,
     pub work: Option<(Thing, f32)>, // what is being moved, how far that is (0 .. 1)
     pub next: Vec<Thing>,           // and what after it
@@ -71,6 +74,7 @@ fn row(items: &[Item], i: usize, far: f32) -> Row {
         wear: it.kind.bag.is_some_and(|b| b.back),
         bag: it.kind.bag.is_some(),
         far,
+        kcal: goods::kcal(&it.kind),
     }
 }
 pub fn view(s: &Scene) -> View {
@@ -116,6 +120,7 @@ pub fn view(s: &Scene) -> View {
         back: back.map(|i| row(items, i, 0.0)),
         strong: s.c.traits.strong(),
         load: hands::load(s),
+        hunger: s.hunger,
         zones,
         work: h.chore.as_ref().map(|c| (Thing::Item(c.item), (c.t / c.long.max(0.01)).min(1.0))),
         next: h.waiting().map(|w| Thing::Item(w.0)).collect(),
@@ -136,6 +141,7 @@ impl View {
             To::Back => "On the back".into(),
             To::Ground => "Put down".into(),
             To::Open => "Look through it".into(),
+            To::Eat => "Eat".into(),
             To::Bag(_) => self.zones.iter().find(|z| z.to == to).map_or("Bag".into(), |z| format!("{}{}", z.name, if z.mine || z.sub == STANDS { "" } else { " on the ground" })),
         }
     }
@@ -158,11 +164,18 @@ impl View {
         if r.bag {
             all.push(To::Open);
         }
+        if r.kcal > 0.0 {
+            all.push(To::Eat);
+        }
         let me = if let Thing::Item(i) = t { Some(To::Bag(i)) } else { None };
         all.retain(|to| *to != at && Some(*to) != me && !(self.both && matches!((at, to), (To::Hand(_), To::Hand(_)))));
         let mut o: Vec<_> = all.into_iter().map(|to| (to, self.called(to), may(t, to))).collect();
         o.sort_by_key(|c| c.2.is_err());
         o
+    }
+    // where a double click or E brings it. Never into the mouth: nobody eats by mistake because the bag is full
+    fn best(&self, t: Thing, may: May) -> Option<(To, String, Result<(), String>)> {
+        self.choices(t, may).into_iter().find(|c| c.0 != To::Eat)
     }
     // the hand it goes into when it is to go into a hand: the other one than now, else the free one, best the strong one
     fn other(&self, at: To) -> To {
@@ -229,7 +242,7 @@ impl BagUi {
             'G' => To::Ground,
             'V' => To::Open,
             'F' => v.other(v.at(t)?.1),
-            _ => v.choices(t, may).into_iter().find(|c| c.2.is_ok())?.0,
+            _ => v.best(t, may).filter(|c| c.2.is_ok())?.0,
         };
         Some((t, to))
     }
@@ -304,6 +317,17 @@ fn fit(ui: &mut UiCtx, px: f32, bold: bool, s: &str, most: f32) -> String {
     let mut t: String = s.into();
     while t.pop().is_some() && ui.measure(px, bold, &format!("{t}...")).0 > most {}
     format!("{}...", t.trim_end())
+}
+fn hungry(l: Level) -> [f32; 4] {
+    match l {
+        Level::Fed => GOOD,
+        Level::Hungry => WARN,
+        _ => BAD,
+    }
+}
+fn says(h: &Hunger) -> String {
+    let l = h.level();
+    if l == Level::Starving { format!("{}, {:.0} h left", l.name(), h.left().ceil()) } else { l.name().into() }
 }
 fn kilos(x: f32) -> String {
     if x < 10.0 { format!("{x:.1} kg") } else { format!("{x:.0} kg") }
@@ -388,8 +412,8 @@ fn page(ui: &mut UiCtx, b: &mut BagUi, p: usize, vp: Rect, v: &View, may: May, o
     let rw = (vp.w * 0.36).clamp(262.0, 372.0).min(vp.w - lw - gap * 3.0);
     let slide = (1.0 - a) * 26.0;
     let full = vp.h - gap * 2.0 - 26.0;
-    let tall_body = (full - 34.0 - 50.0 - 66.0 - 42.0).clamp(96.0, 250.0);
-    let left = Rect::new(vp.x + gap - slide, vp.y + gap, lw, 34.0 + 50.0 + tall_body + 66.0 + 42.0);
+    let tall_body = (full - 34.0 - 50.0 - 66.0 - 42.0 - 38.0).clamp(96.0, 250.0);
+    let left = Rect::new(vp.x + gap - slide, vp.y + gap, lw, 34.0 + 50.0 + tall_body + 66.0 + 42.0 + 38.0);
     let mut nodes: Vec<Node> = Vec::new();
     ui.glass_panel(left, 3.0, 14.0 * a);
     {
@@ -442,6 +466,14 @@ fn page(ui: &mut UiCtx, b: &mut BagUi, p: usize, vp: Rect, v: &View, may: May, o
         for at in [1.4, 2.2] {
             ui.rect(Rect::new(x + w * at / 2.4, y - 2.0, 1.0, 8.0), 0.0, soft(MUTED, 0.6 * a));
         }
+        // how much is in their stomach
+        y += 19.0;
+        let c = hungry(v.hunger.level());
+        ui.text(x, y, 11.5, false, &format!("{:.0} % full", v.hunger.share() * 100.0), soft(INK, a));
+        ends_at(ui, x + w, y, 11.5, &says(&v.hunger), soft(c, a));
+        y += 19.0;
+        ui.rect(Rect::new(x, y, w, 4.0), 2.0, soft(RULE, a));
+        ui.rect(Rect::new(x, y, w * v.hunger.share().clamp(0.0, 1.0), 4.0), 2.0, soft(c, 0.85 * a));
     }
 
     // ---- the sheet on the right: the bags, then the ground
@@ -559,7 +591,7 @@ fn page(ui: &mut UiCtx, b: &mut BagUi, p: usize, vp: Rect, v: &View, may: May, o
 
     // ---- what is asked
     let on = b.on.and_then(|s| v.held(s));
-    let best = |t: Thing| v.choices(t, may).into_iter().next();
+    let best = |t: Thing| v.best(t, may);
     let mut moves: Vec<(Thing, To)> = Vec::new();
     let mut drop_here: Option<(Rect, bool, String)> = None;
     if let Some(menu) = &mut b.menu {
@@ -659,7 +691,8 @@ fn page(ui: &mut UiCtx, b: &mut BagUi, p: usize, vp: Rect, v: &View, may: May, o
     let (ix, iy, iw) = (right.x + 14.0, right.y + right.h - INFO + 8.0, right.w - 28.0);
     ui.rect(Rect::new(right.x + 10.0, iy - 8.0, right.w - 20.0, 1.0), 0.0, soft(RULE, a));
     if let Some((r, _)) = faint.or(on).and_then(|t| v.at(t)) {
-        let line = fit(ui, 11.5, false, &format!("{}  ·  {}  ·  {}  ·  {:.1} L", r.name, r.note, kilos(r.kg), r.litres), iw);
+        let food = if r.kcal > 0.0 { format!("  ·  {:.0} kcal", r.kcal) } else { String::new() };
+        let line = fit(ui, 11.5, false, &format!("{}  ·  {}  ·  {}  ·  {:.1} L{food}", r.name, r.note, kilos(r.kg), r.litres), iw);
         ui.text(ix, iy, 11.5, false, &line, soft(INK, a));
         if let Some((_, label, ok)) = best(r.what) {
             let s = match ok { Ok(()) => format!("{}:  {label}", if by_pad { "A twice" } else { "E or double click" }), Err(why) => why };
@@ -698,6 +731,14 @@ pub fn hud(ui: &mut UiCtx, p: usize, vp: Rect, s: &Seen) {
         let cx = vp.x + vp.w * 0.5;
         let mut y = vp.y + vp.h - 30.0;
         let v = s.view;
+        let l = v.hunger.level();
+        if l != Level::Fed {
+            let c = soft(hungry(l), a);
+            let t = says(&v.hunger);
+            let t = format!("{}{}", t[..1].to_uppercase(), &t[1..]);
+            ui.rect(Rect::new(vp.x + 20.0, y + 5.0, 7.0, 7.0), 3.5, c);
+            ui.text_shadow(vp.x + 34.0, y, 12.5, true, &t, c);
+        }
         if v.both {
             let name = v.hands[0].as_ref().or(v.hands[1].as_ref()).map_or("", |r| r.name.as_str());
             let t = format!("{name}  ·  both hands");
@@ -780,6 +821,36 @@ mod tests {
         crate::studio::write_png(&format!("out/ui/{name}.png"), &px, w, h);
         println!("wrote out/ui/{name}.png, {} pieces", quads.len());
     }
+    // food can be eaten wherever it is, and nothing else can; E and a double click never eat
+    #[test]
+    fn bag_eating() {
+        let row = |i: usize, name: &str, kcal: f32| Row { what: Thing::Item(i), name: name.into(), kg: 0.4, litres: 0.5, note: "light", look: Look::Plain, wear: false, bag: false, far: 0.0, kcal };
+        let v = View {
+            hands: [Some(row(1, "Cheese", 800.0)), None],
+            both: false,
+            back: None,
+            strong: 1,
+            load: goods::Load { kg: 0.4, felt: 0.4, easy: 15.0, gait: 2, pace: 1.0 },
+            hunger: Hunger::default(),
+            zones: vec![
+                Zone { to: To::Bag(0), name: "Backpack".into(), sub: "on the back", room: Some((1.0, 35.0)), kg: 1.0, mine: true, rows: vec![row(2, "Tin of beans", 400.0), row(3, "Torch", 0.0)] },
+                Zone { to: To::Ground, name: "Ground".into(), sub: "within reach", room: None, kg: 0.0, mine: false, rows: vec![row(4, "Bread", 900.0)] },
+            ],
+            work: None,
+            next: vec![],
+        };
+        let eats = |i: usize, may: May| v.choices(Thing::Item(i), may).into_iter().find(|c| c.0 == To::Eat);
+        let all = |_: Thing, _: To| Ok(());
+        assert!([1, 2, 4].iter().all(|i| eats(*i, &all).is_some_and(|c| c.1 == "Eat" && c.2.is_ok())) && eats(3, &all).is_none());
+        // everything is full: eating is all that goes, and still it has to be chosen
+        let full = |_: Thing, to: To| if to == To::Eat { Ok(()) } else { Err("full".to_string()) };
+        assert_eq!(v.choices(Thing::Item(4), &full)[0].0, To::Eat);
+        assert!(v.best(Thing::Item(4), &full).is_some_and(|c| c.0 != To::Eat && c.2.is_err()));
+        let mut b = BagUi::default();
+        b.point(Thing::Item(4), None);
+        assert_eq!(b.key(&v, 'E', &full), None);
+        assert!(b.key(&v, 'E', &all).is_some_and(|k| k.1 == To::Bag(0)));
+    }
     #[test]
     fn bag_screen() {
         needs!(Assets);
@@ -832,13 +903,14 @@ mod tests {
     fn bag_pictures() {
         needs!(Card);
         let gpu = crate::init_gpu();
-        let row = |i: usize, name: &str, kg: f32, l: f32, note: &'static str, look: Look| Row { what: Thing::Item(i), name: name.into(), kg, litres: l, note, look, wear: matches!(look, Look::Pack | Look::Sling), bag: matches!(look, Look::Pack | Look::Sling | Look::Duffle), far: 0.0 };
+        let row = |i: usize, name: &str, kg: f32, l: f32, note: &'static str, look: Look| Row { what: Thing::Item(i), name: name.into(), kg, litres: l, note, look, wear: matches!(look, Look::Pack | Look::Sling), bag: matches!(look, Look::Pack | Look::Sling | Look::Duffle), far: 0.0, kcal: if name == "Tin of beans" { 400.0 } else { 0.0 } };
         let v = View {
             hands: [Some(row(5, "Duffle", 10.5, 8.0, "medium", Look::Duffle)), Some(row(8, "Hand axe", 1.3, 1.6, "light", Look::Axe))],
             both: false,
             back: Some(row(0, "Backpack", 3.4, 9.0, "light", Look::Pack)),
             strong: 1,
             load: goods::Load { kg: 15.2, felt: 14.2, easy: 15.0, gait: 2, pace: 1.0 },
+            hunger: Hunger { kcal: 400.0, starved: 0.0 },
             zones: vec![
                 Zone { to: To::Bag(0), name: "Backpack".into(), sub: "on the back", room: Some((2.2, 35.0)), kg: 3.4, mine: true, rows: vec![row(1, "Tin of beans", 0.45, 0.5, "light", Look::Plain), row(2, "Tin of beans", 0.45, 0.5, "light", Look::Plain), row(3, "Water bottle", 0.8, 0.9, "light", Look::Plain), row(4, "Torch", 0.35, 0.3, "light", Look::Torch)] },
                 Zone { to: To::Bag(5), name: "Duffle".into(), sub: "in the left hand", room: Some((19.2, 50.0)), kg: 10.5, mine: true, rows: vec![row(6, "Crowbar", 2.4, 1.2, "light", Look::Bar), row(7, "Toolbox", 7.0, 18.0, "medium", Look::Toolbox)] },

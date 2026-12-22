@@ -328,8 +328,9 @@ impl Front {
             _ => String::new(),
         }
     }
-    // line i a step on, written down at once. Some: the window shall fill the screen, or not any more
-    pub fn change(&mut self, i: usize, step: i32) -> Option<bool> {
+    // line i a step on, written down at once. Some: the window shall fill the screen, or not any more. hit: the line was
+    // clicked or chosen, not gone left or right on: only then the volume goes round from one end to the other
+    pub fn change(&mut self, i: usize, step: i32, hit: bool) -> Option<bool> {
         let was = self.set.clone();
         match i {
             0 => self.set.size = (self.set.size as i32 + step).rem_euclid(SIZES.len() as i32) as usize,
@@ -338,7 +339,10 @@ impl Front {
             3 => self.set.rays = !self.set.rays,
             4 => self.set.half = !self.set.half,
             5 => self.set.full = !self.set.full,
-            6 => self.set.sound = (self.set.sound as i32 + step).rem_euclid(11) as u32,
+            6 => {
+                let v = self.set.sound as i32 + step;
+                self.set.sound = if hit { v.rem_euclid(11) } else { v.clamp(0, 10) } as u32;
+            }
             7 => self.set.splash = !self.set.splash,
             _ => {}
         }
@@ -415,7 +419,7 @@ impl Front {
         }
         let show = soft(0.0, 0.45, self.age);
         let x = (s.w * 0.09).clamp(40.0, 180.0);
-        ui.text(x, s.h * 0.20, 44.0 * size, true, "TREEWORLD", faded(PAPER, show));
+        ui.text(x, s.h * 0.20, 44.0 * size, true, "DELTAENGINE", faded(PAPER, show));
         ui.rect(Rect::new(x + 2.0, s.h * 0.20 + 60.0 * size, 44.0 * size, 2.0), 0.0, faded(BRASS, show * 0.8));
         let mut y = s.h * 0.40;
         if self.broke && self.page == Page::Start {
@@ -472,7 +476,7 @@ impl Front {
         }
         let mut go = Go::Stay;
         if self.page == Page::Settings {
-            if let Some(on) = if step != 0 { self.change(self.at, step) } else { None } {
+            if let Some(on) = if step != 0 { self.change(self.at, step, hit) } else { None } {
                 go = Go::Full(on);
             }
             let again = self.other_picture();
@@ -625,6 +629,22 @@ mod tests {
             assert_eq!(Settings::of(&s.text()), s);
         }
         assert_eq!(Settings::of("size = nonsense\nshare = 9\nwhat"), Settings { share: 1.0, ..Default::default() });
+    }
+    #[test]
+    fn front_volume_ends() {
+        let mut f = Front::new(Settings { splash: false, sound: 10, ..Default::default() });
+        f.keep = true;
+        let sound = OPTIONS.iter().position(|o| *o == "Sound").unwrap();
+        let mut go = |step, hit| {
+            f.change(sound, step, hit);
+            f.set.sound
+        };
+        // left and right stop at the ends
+        assert_eq!(go(1, false), 10);
+        // a click goes round
+        assert_eq!(go(1, true), 0);
+        assert_eq!(go(-1, false), 0);
+        assert_eq!(go(1, false), 1);
     }
     #[test]
     fn front_broken_start() {

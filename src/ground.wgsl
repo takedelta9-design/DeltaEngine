@@ -992,6 +992,7 @@ struct Town {
     nxy: vec2<f32>,        // the lean of its surface
     rough: f32,
     water: f32,            // a puddle
+    tread: f32,            // where feet and wheels go: snow does not lie whole there
 }
 const TOWN_FAR: f32 = 320.0;
 // how much of a pattern of this size a pixel can still show
@@ -1021,8 +1022,14 @@ fn town_stones(p: vec2<f32>, size: vec2<f32>, round_: f32, fp: f32) -> vec4<f32>
     return vec4<f32>(on, lean, mix(1.0, 0.68 + 0.64 * h.x, fine));
 }
 // grain: the brightness of the scan that lies there, about its own mean
-fn town_ground(w: Way, xz: vec2<f32>, dist: f32, fp: f32, grain: f32) -> Town {
-    var o = Town(0.0, vec3<f32>(0.0), vec2<f32>(0.0), 0.9, 0.0);
+// dip: how low this spot lies among what is round it, -1 a rise .. 1 a hollow. steep: the slope of the land
+fn town_ground(w: Way, xz: vec2<f32>, dist: f32, fp: f32, grain: f32, dip: f32, steep: f32) -> Town {
+    var o = Town(0.0, vec3<f32>(0.0), vec2<f32>(0.0), 0.9, 0.0, 0.0);
+    let kept = f32((w.what >> 8u) & 255u) * (1.0 / 255.0);
+    let want = 1.0 - smoothstep(0.52, 0.68, kept);       // holes nobody fills
+    // water runs off a slope and off a rise, and stands in a hollow
+    let lie = 0.16 * dip + 0.05 * want;
+    let holds = 1.0 - smoothstep(0.035, 0.09, steep);
     let cls = w.what & 3u;
     let stone = cls >= 2u;
     let turned = vec2<f32>(xz.x * 0.8 - xz.y * 0.6, xz.x * 0.6 + xz.y * 0.8);      // the noise's squares must not lie along the streets
@@ -1079,7 +1086,8 @@ fn town_ground(w: Way, xz: vec2<f32>, dist: f32, fp: f32, grain: f32) -> Town {
             // ---- puddles stand where the way is low, most of all in the ruts
             let low = vnoise(turned * 0.55 + vec2<f32>(40.0, 9.0)) * 0.6 + vnoise(turned.yx * 1.6) * 0.25 + vnoise(xz * 5.0) * 0.06 + 0.24 * exp2(-ru * ru * 9.0) * (1.0 - cross_);
             let full = select(0.80, 0.87, cls == 1u);
-            water = smoothstep(full, full + 0.035, low) * k;
+            water = smoothstep(full, full + 0.035, low + lie) * k * holds;
+            o.tread = max(rut, (1.0 - smoothstep(0.3, 1.0, abs(w.lat))) * 0.5) * k;
         } else {
             let footway = select(0.0, step(w.half - 0.85, u), cls == 3u) * (1.0 - cross_);
             let kerb_at = w.half - select(0.14, 0.92, cls == 3u);
@@ -1120,7 +1128,12 @@ fn town_ground(w: Way, xz: vec2<f32>, dist: f32, fp: f32, grain: f32) -> Town {
             // the kerb stands proud: a shadow at its foot
             alb *= 1.0 - 0.35 * step(kerb_at - 0.035, u) * step(u, kerb_at) * (1.0 - cross_);
             let low = vnoise(vec2<f32>(w.along * 0.31 + 90.0, side * 9.0));
-            water = smoothstep(0.70, 0.76, low) * smoothstep(0.35, 0.7, gutter) * (1.0 - s.x * 0.4) * k;
+            water = smoothstep(0.70, 0.76, low + lie) * smoothstep(0.35, 0.7, gutter) * (1.0 - s.x * 0.4) * k * holds;
+            o.tread = max(worn * 0.8, gutter * 0.3) * k;
+            // where money is short stones are missing and the holes are full of earth
+            let lost = want * smoothstep(0.66, 0.70, vnoise(turned * 1.9 + vec2<f32>(5.0, 71.0)) * 0.6 + vnoise(xz * 6.3) * 0.4) * (1.0 - footway) * town_fine(0.3, fp);
+            alb = mix(alb, vec3<f32>(0.095, 0.068, 0.042) * grit, lost);
+            nxy *= 1.0 - lost;
         }
         nxy -= across * side * slope;
         rough = mix(rough, 0.06, water);
@@ -1139,6 +1152,7 @@ fn town_ground(w: Way, xz: vec2<f32>, dist: f32, fp: f32, grain: f32) -> Town {
     }
     // ---- worn ways to the doors
     let trod = (1.0 - smoothstep(-0.25, 0.30, w.trod + (n2 - 0.5) * 0.45)) * (1.0 - k);
+    o.tread = max(o.tread, trod);
     if (trod > 0.0) {
         var t = mix(vec3<f32>(0.200, 0.140, 0.082), vec3<f32>(0.300, 0.225, 0.135), n1) * grit;
         if (stone) {
@@ -1855,15 +1869,23 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
     let rained = pv(P_WETNESS) * mix(0.55, 1.0, pool);
     // ---- streets and yards
     var puddle = 0.0;
+    var tread = 0.0;
     if (way.e < 1.2 || way.trod < 0.8 || way.coal > 0.0 || way.straw > 0.0) {
         let grain = clamp(luma(base) / max(luma(mat_mean(id.x)), 0.02), 0.5, 1.6);
-        let town = town_ground(way, spom_hit.xz + g.org.xy, dist, max(fpx, length(gx) * 0.25), grain);
+        // does this spot lie lower than the land 6 m round it? (near by only: a puddle is not seen from far off)
+        var dip = 0.0;
+        if (way.e < 0.3 && dist < 90.0) {
+            let round_ = (th(wq + vec2<f32>(6.0, 0.0)) + th(wq - vec2<f32>(6.0, 0.0)) + th(wq + vec2<f32>(0.0, 6.0)) + th(wq - vec2<f32>(0.0, 6.0))) * 0.25 - th(wq);
+            dip = clamp(round_ * 12.0, -1.0, 1.0) * (1.0 - smoothstep(55.0, 90.0, dist));
+        }
+        let town = town_ground(way, spom_hit.xz + g.org.xy, dist, max(fpx, length(gx) * 0.25), grain, dip, slope_t);
         base = mix(base, town.alb, town.k);
         nxy = mix(nxy, town.nxy, town.k);
         rough = mix(rough, town.rough, town.k);
         ao = mix(ao, 1.0, town.k);
         haze = Haze(haze.col * (1.0 - town.k), mix(haze.t, 1.0, town.k), mix(haze.sun, 1.0, town.k), mix(haze.sky, 1.0, town.k));
         puddle = town.water;
+        tread = town.tread;
     }
     wet = max(wet, max(rained, puddle));
     base *= mix(1.0, 0.55, wet);
@@ -1880,8 +1902,10 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
     let sn_mix = select(sn, 1.0, sn >= 0.985);
     if (sn > 0.01) {
         let ms = mat_fetch_an(M_SNOW, gxz, gx, gy, mat_tile(M_SNOW) * 2.0);
-        base = mix(base, vec3<f32>(0.86, 0.88, 0.92) * mix(1.0, luma(ms.alb) * (1.0 / 0.376), 0.5), sn_mix);
-        nxy = mix(nxy, ms.nxy * 0.7, sn_mix);
+        // (along the streets it is trodden to slush, and the ground shows through in the ruts)
+        let slush = tread * (0.6 + 0.4 * vl(gxz, 2.3, fpx));
+        base = mix(base, mix(vec3<f32>(0.86, 0.88, 0.92), vec3<f32>(0.34, 0.30, 0.26), slush) * mix(1.0, luma(ms.alb) * (1.0 / 0.376), 0.5), sn_mix * (1.0 - 0.35 * slush));
+        nxy = mix(nxy, ms.nxy * 0.7, sn_mix * (1.0 - 0.7 * slush));
         rough = mix(rough, 0.55, sn_mix);
     }
     ao = mix(ao, 1.0, sn_mix);
