@@ -4325,13 +4325,17 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     self.above.pad = false;
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
-                    if self.r.is_none() {
-                        return;
-                    }
                     let dy = match delta {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                     };
+                    if self.r.is_none() {
+                        // the start screen: a step for each event, however fine the wheel is
+                        if dy != 0.0 {
+                            self.front_keys.wheel -= dy.signum() as i32;
+                        }
+                        return;
+                    }
                     if self.atlas.open || self.bag_open() || self.pause.open || (self.ui_state.any_drawer_open() && !self.grabbed && self.ui_state.pointer_over_ui) {
                         self.wheel_y += dy;
                     } else if self.from_above() {
