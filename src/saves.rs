@@ -5,6 +5,7 @@
 use super::creator::act::hands;
 use super::creator::goods::{self, Look, Place};
 use super::creator::stage::{Item, Shape};
+use super::creator::stores;
 use super::creator::Scene;
 use super::*;
 use std::path::{Path, PathBuf};
@@ -267,7 +268,8 @@ impl Save {
                     })
                 }
                 Some(_) => None,
-                None => goods::ware(&t.name).map(|(kind, shape, tint)| Item::new(kind, shape, at, tint)),
+                // (what stands in a room is a piece of furniture, whatever else goes by its name)
+                None => (t.place == Where::Stands).then(|| stores::container(&t.name)).flatten().or_else(|| goods::ware(&t.name)).map(|(kind, shape, tint)| Item::new(kind, shape, at, tint)),
             };
             let Some(mut i) = item else { continue };
             (i.rot, i.shown, i.still) = (t.rot, (at, t.rot), t.still);
