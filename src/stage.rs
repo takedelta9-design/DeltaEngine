@@ -89,6 +89,7 @@ pub struct Door {
     pub speed: f32,
     pub lever: f32, // radians pressed down
     pub held: bool,
+    had: bool, // held in the last picture, so what became of it is still to be told
     rest: f32, // seconds nobody touched it
     shown: f32, // the angle it is drawn at
 }
@@ -266,7 +267,7 @@ impl Default for Stage {
                 it("cup", Shape::Can(0.037, 0.048), -2.75, 1.10, 5.02, [0.60, 0.58, 0.54]),
                 it("flask", Shape::Can(0.030, 0.085), 3.1, 1.48, 3.56, [0.12, 0.22, 0.50]),
             ].into_iter().chain(pile).collect(),
-            door: Door { key: None, y: 0.0, hinge: Vec2::new(0.44, 7.06), along: -Vec2::X, away: Vec2::Y, angle: 0.0, speed: 0.0, lever: 0.0, held: false, rest: 0.0, shown: 0.0 },
+            door: Door { key: None, y: 0.0, hinge: Vec2::new(0.44, 7.06), along: -Vec2::X, away: Vec2::Y, angle: 0.0, speed: 0.0, lever: 0.0, held: false, had: false, rest: 0.0, shown: 0.0 },
             tall: 1.5,
             real: None,
             bump: Vec2::ZERO,
@@ -1065,19 +1066,26 @@ impl Stage {
         let d = &mut self.door;
         if let Some(k) = d.key {
             let mut l = crate::inside::leaf(k);
-            if d.held || l.held || d.lever > 0.01 {
+            // (somebody else may have the handle)
+            if d.held || d.had {
                 (l.angle, l.speed, l.lever) = (d.angle, d.speed, d.lever);
+                l.touch(d.held);
+                crate::inside::set_leaf(k, l);
             }
-            l.touch(d.held);
-            crate::inside::set_leaf(k, l);
         }
+        d.had = d.held;
         if self.others.is_empty() {
             crate::inside::swing(dt, who);
         } else {
             crate::inside::swing(dt, &[who, &self.others].concat());
         }
+        self.door_there(who[0]);
+    }
+    // the door this person stands before, as it is now
+    pub fn door_there(&mut self, feet: Vec3) {
+        let d = &mut self.door;
         if !d.held {
-            d.key = crate::inside::door_at(Vec2::new(who[0].x, who[0].z), who[0].y);
+            d.key = crate::inside::door_at(Vec2::new(feet.x, feet.z), feet.y);
         }
         match d.key.and_then(|k| Some((k, crate::inside::gate(k)?))) {
             Some((k, (hinge, along, away, y))) => {
@@ -1091,6 +1099,17 @@ impl Stage {
             None => (d.key, d.hinge, d.y, d.angle, d.speed, d.lever, d.held) = (None, Vec2::splat(-1.0e6), 0.0, 0.0, 0.0, 0.0, false),
         }
         d.shown = d.angle;
+    }
+    // a townsman's hand on it: what it did in this picture
+    pub fn door_told(&mut self) {
+        let d = &mut self.door;
+        if let (Some(k), true) = (d.key, d.held || d.had) {
+            let mut l = crate::inside::leaf(k);
+            (l.angle, l.speed, l.lever) = (d.angle, d.speed, d.lever);
+            l.touch(d.held);
+            crate::inside::set_leaf(k, l);
+        }
+        d.had = d.held;
     }
 }
 // One step of the room and of the person in it: body physics runs inside the fixed 60 Hz ticks so impulses, springs and balance are frame-rate independent

@@ -58,4 +58,6 @@ tried in both halves side by side and one above the other. Still missing: a seco
 - **Weapons:** left mouse / RT shoves as long as there is no attack. Throwing what is in the hand would be near.
 - **Steep ground:** holding on to a tree steadies against shoves; slipping on slopes is not in the game yet, so there it does nothing so far.
 - **Saving:** what is where is not kept between two runs of the game.
-- **Recordings wanted:** lifting, carrying before the body, dragging and shoving are computed, because the packs have no recordings of them.
+- **Still computed:** carrying, dragging, shoving, handing over and stowing. Lifting and setting down are recorded (`src/takes.rs`, ENGINE.md). There are recordings of carrying and pushing in the Quaternius packs
+  (`Walk_Carry_Loop`, `Push_Loop`), not used yet.
+- **Doors** open by themselves in passing, on purpose: no key opens or closes one.

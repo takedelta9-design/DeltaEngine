@@ -712,8 +712,11 @@ impl Body {
                 let look = if sits { sc.settle.map_or(look, |s| if s.lie { flat(way) } else if look == flat(way) { flat(s.way) } else { look }) } else { look };
                 still(sc, look);
                 if !sits && self.emote <= 0.0 {
-                    let _ = sc.world_emote((rnd * 4.0) as usize % 4);
-                    self.emote = 8.0 + rnd * 16.0;
+                    // who works uses their hands: at the table, on the shelf, in the drawer, on the ground
+                    let i = (rnd * 4.0) as usize % 4;
+                    let busy = matches!(self.deed.what, Do::Work | Do::Cook | Do::Wash | Do::Buy | Do::Garden) && rnd < 0.85;
+                    let done = sc.world_emote(if !busy { i } else if self.deed.what == Do::Garden { 13 + i % 2 } else { 8 + (rnd / 0.85 * 5.0) as usize % 5 }).is_ok();
+                    self.emote = if !done { 0.5 } else if busy { 2.5 + (rnd * 37.0).fract() * 4.0 } else { 8.0 + rnd * 16.0 };
                 }
                 if self.t > self.goal.stay {
                     self.turn += 1;
@@ -1247,6 +1250,8 @@ mod tests {
                 }
             }
         }
+        let hands: Vec<&String> = n.npcs.iter().flat_map(|p| p.scene.act.log.iter()).filter(|l| l.contains("door")).collect();
+        println!("RESULT hands on doors, by those still there: {hands:?}");
         let mut how: HashMap<String, usize> = HashMap::new();
         for p in &n.npcs {
             let q = p.folk.as_ref().unwrap();

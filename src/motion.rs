@@ -93,6 +93,9 @@ impl Bank {
         if let Ok(more) = std::fs::read(path.replace("humans/motion.bin", "moves/bags.bin")).or_else(|_| std::fs::read(path.replace("motion.bin", "bags.bin"))) {
             b = joined(&b, &more).unwrap_or(b);
         }
+        if let Ok(more) = std::fs::read(path.replace("humans/motion.bin", "moves/takes.bin")) {
+            b = joined(&b, &more).unwrap_or(b);
+        }
         if b.len() < 20 || &b[..4] != b"MOTN" {
             return None;
         }
@@ -786,9 +789,16 @@ impl Mover {
     pub fn get_up(&mut self) {
         self.rouse = self.state == MobState::Death;
     }
-    // one of the eight small scenes: 0..4 fidgets, 4..8 conversations
+    // one of the small scenes: 0..4 fidgets, 4..8 conversations, from 8 on what hands do: at a table, on a shelf, in a drawer, on the ground
     pub fn play_emote(&mut self, b: &Bank, idx: usize) {
         let m = b.mob();
+        const WORK: [&str; 7] = ["take_table", "take_shelf", "take_shelf_m", "take_seat", "take_table_m", "take_stoop", "take_bend_m"];
+        let work = if idx >= 8 { b.named(WORK[(idx - 8) % WORK.len()]) } else { None };
+        if let Some((first, _)) = work {
+            self.turn_to(MobState::Emote);
+            self.fidget_t = FIDGET;
+            return self.jump(b, first);
+        }
         let cid = if idx % 8 < 4 { m.fidgets[idx % 4] } else { m.convs[idx % 8 - 4] };
         self.turn_to(MobState::Emote);
         self.fidget_t = FIDGET;
