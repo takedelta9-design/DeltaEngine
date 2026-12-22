@@ -4801,6 +4801,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     let in_right = (k(KeyCode::KeyD) - k(KeyCode::KeyA) + pad_right).clamp(-1.0, 1.0);
                     let moving = in_fwd.hypot(in_right) > 0.05;
 
+                    let mut ticked = false;
                     let cam = if self.walking && self.player.is_some() {
                         let fwd_xz = glam::Vec2::new(fwd.x, fwd.z).normalize_or(glam::Vec2::Y);
                         let right_xz = glam::Vec2::new(right.x, right.z).normalize_or(glam::Vec2::X);
@@ -4842,6 +4843,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             sc.world_guard(guard);
                             sc.set_world_steer(go, face, gait, sight);
                             self.folk.tick(&mut self.npcs, sc, st, dt, over);
+                            ticked = true;
                             self.talk.tick(&mut self.folk, &mut self.npcs, sc, dt);
                             let npc_hit = self.npcs.step_all(sc, st, preview_eye, dt);
                             if let Some(f) = sc.act.hands.struck.take() {
@@ -4906,11 +4908,15 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 }
                                 sc.set_world_steer(glam::Vec2::ZERO, None, 1, (self.pos, fwd));
                                 self.folk.tick(&mut self.npcs, sc, st, dt, false);
+                                ticked = true;
                                 let _ = self.npcs.step_all(sc, st, self.pos, dt);
                             }
                         }
                         Cam { pos: self.pos, fwd }
                     };
+                    if !ticked {
+                        self.folk.pass(wdt);
+                    }
 
                     // Update real-time grass & soft-foliage bending spheres (4 live player spheres + nearest Hero NPC or trample marks)
                     for tr in &mut self.trample {
