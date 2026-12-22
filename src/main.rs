@@ -49,6 +49,7 @@ mod sound;
 mod clock;
 mod taa;
 mod trail;
+mod motes;
 mod tex;
 mod tour;
 mod towns;
@@ -419,6 +420,7 @@ struct Renderer {
     rooms: Option<rooms::Rooms>,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
+    motes: motes::Motes,
     prof: prof::Prof,
     lakes: std::cell::RefCell<Option<((i32, i32, [f32; params::WORLD_KEY_LEN]), ([f32; 4], [[f32; 4]; 21]))>>,
     pipe_land_cs: wgpu::ComputePipeline,
@@ -1758,6 +1760,12 @@ impl Renderer {
                 b.trail(&mut e, &self.taa.trail);
             }
         }
+        // smoke, leaves, insects, breath and dust over the scene
+        let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
+        let wind = self.params.borrow().get("wind");
+        let tops = self.canopy.tops.borrow();
+        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3] });
+        self.prof.mark(&mut e, "small life");
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
         self.prof.mark(&mut e, "underwater + meniscus");
@@ -3437,6 +3445,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         rooms,
         weather: Default::default(),
         rain,
+        motes: motes::Motes::new(&gpu, wgpu::TextureFormat::Rgba16Float),
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
         cut: Default::default(),
         cloud_way: Default::default(),
@@ -3737,9 +3746,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: bool, // the place the simulation counts from moved while the camera was far from the player
         debris_ready: bool,
         world_key: [f32; params::WORLD_KEY_LEN],
-        trample: [(Vec3, f32); 4],
-        trample_i: usize,
-        trample_at: glam::Vec2,
+        trample: motes::Trample,
         prev_ragdoll: &'static str,
         last_key: Option<(String, String, f32)>, // which, what came of it, when
         lifted: usize,   // so many things of the forest were taken, the last time the others were told
@@ -4285,10 +4292,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             self.pos += by3;
             self.focus += by3;
             self.trunks_at += by;
-            self.trample_at += by;
-            for t in &mut self.trample {
-                t.0 += by3;
-            }
+            self.trample.shift(by);
             if let Some((sc, _)) = &mut self.player {
                 // from a flight far away they are put down afresh when the flight ends
                 if self.walking || self.pos.distance(sc.world_hips()) < 400.0 {
@@ -4720,7 +4724,6 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 self.pos = f + Vec3::new(0.0, 0.85, -3.5);
                                 self.walking = true;
                                 self.trunks_at = loaded.spawn_xz;
-                                self.trample_at = loaded.spawn_xz;
                                 let _ = loaded.spawn_yaw;
                             } else {
                                 let p = Vec3::new(0.0, ground(0.0, 0.0).max(0.0) + 160.0, 0.0);
@@ -5015,20 +5018,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.folk.pass(wdt);
                     }
 
-                    // Update real-time grass & soft-foliage bending spheres (4 live player spheres + nearest Hero NPC or trample marks)
-                    for tr in &mut self.trample {
-                        tr.1 = (tr.1 - wdt * 0.085).max(0.0);
-                    }
+                    // grass and soft foliage bend round feet and bodies and stay down for a moment behind the player
                     let mut touch = [[0.0f32; 4]; 8];
                     if let Some((sc, _)) = &self.player {
-                        let live = sc.world_touch_spheres();
-                        touch[..4].copy_from_slice(&live);
-                        if sc.place.distance_squared(self.trample_at) > 0.42 * 0.42 {
-                            let gy = sc.act.ground();
-                            self.trample[self.trample_i] = (Vec3::new(sc.place.x, gy + 0.05, sc.place.y), 0.32);
-                            self.trample_i = (self.trample_i + 1) % 4;
-                            self.trample_at = sc.place;
-                        }
+                        self.trample.step(wdt, sc.place, sc.act.ground());
                         let p_hips = sc.world_hips();
                         let nearest_npc = self
                             .npcs
@@ -5041,13 +5034,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             })
                             .min_by(|a, b| a.1.total_cmp(&b.1))
                             .map(|(n, _)| n);
-                        if let Some(n) = nearest_npc {
-                            touch[4..8].copy_from_slice(&n.scene.world_touch_spheres());
-                        } else {
-                            for (i, &(p, r)) in self.trample.iter().enumerate() {
-                                touch[4 + i] = [p.x, p.y, p.z, r];
-                            }
-                        }
+                        touch = self.trample.touch(sc.world_touch_spheres(), nearest_npc.map(|n| n.scene.world_touch_spheres()));
                     }
 
                     // what is heard: from where the player's head is, left and right as the picture has them
@@ -5086,6 +5073,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
+                        r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
@@ -5556,9 +5544,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: false,
         debris_ready: false,
         world_key: start.world_key(),
-        trample: [(Vec3::ZERO, 0.0); 4],
-        trample_i: 0,
-        trample_at: glam::Vec2::ZERO,
+        trample: Default::default(),
         prev_ragdoll: "anim",
         last_key: None,
         lifted: 0,
