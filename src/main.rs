@@ -1776,6 +1776,9 @@ impl Renderer {
                 _ => self.taa.draw(&mut e, uw_on),
             }
             self.prof.mark(&mut e, "rebuild over time");
+            if self.weather.get().rain >= 0.01 {
+                self.rain.keep_out(q, glam::DVec2::new(eye.x, eye.z));
+            }
             self.rain.draw(&mut e, self.taa.out(self.taa.n.get()), self.weather.get().rain);
         }
         let post_bg_use = if self.taa.on {

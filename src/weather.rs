@@ -65,8 +65,22 @@ fn p_sun(c: f32) -> f32 {
     1.0 - 0.72 * c
 }
 
-// The drops that fall and where they hit (rain.wgsl)
+// The houses no drop falls into, as rain.wgsl reads them: first how many, then two rows for each (the eye as the house counts places, and
+// the way of its long side; its half size, eave and ridge)
+const HOUSES: usize = 32;
+const HOUSES_WITHIN: f32 = 35.0; // the far drops reach 23 m each way
+fn roof_rows(near: &[towns::Solid], eye: glam::DVec2) -> Vec<[f32; 4]> {
+    let mut rows = vec![[0.0f32; 4]];
+    for s in near.iter().filter(|s| s.inner.is_some()).take(HOUSES) {
+        let q = s.mine(eye);
+        rows.push([q.x, q.y, s.along.x, s.along.y]);
+        rows.push([s.half.x, s.half.y, s.eave, s.ridge]);
+    }
+    rows[0][0] = (rows.len() / 2) as f32;
+    rows
+}
 pub struct Rain {
+    roofs: wgpu::Buffer,
     drops: (wgpu::RenderPipeline, wgpu::BindGroup),
     hits: (wgpu::RenderPipeline, wgpu::BindGroup),
 }
@@ -74,6 +88,7 @@ impl Rain {
     pub fn new(gpu: &Gpu, fmt: wgpu::TextureFormat, depth: &wgpu::TextureView, shared: &[wgpu::BindGroupEntry]) -> Rain {
         let d = &gpu.device;
         let module = shader(gpu, "rain", include_str!("rain.wgsl"));
+        let roofs = d.create_buffer(&wgpu::BufferDescriptor { label: Some("rain roofs"), size: 16 * (1 + 2 * HOUSES as u64), usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let pipe = |vs: &str| {
             let p = d.render_pipe(&wgpu::RenderPipelineDescriptor {
                 label: Some("rain"),
@@ -91,10 +106,15 @@ impl Rain {
                 multiview_mask: None,
                 cache: None,
             });
-            let b = landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("rain"), layout: &p.get_bind_group_layout(0), entries: &[shared, &[wgpu::BindGroupEntry { binding: 112, resource: wgpu::BindingResource::TextureView(depth) }]].concat() });
+            let b = landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("rain"), layout: &p.get_bind_group_layout(0), entries: &[shared, &[wgpu::BindGroupEntry { binding: 112, resource: wgpu::BindingResource::TextureView(depth) }, wgpu::BindGroupEntry { binding: 113, resource: roofs.as_entire_binding() }]].concat() });
             (p, b)
         };
-        Rain { drops: pipe("vs_rain"), hits: pipe("vs_splash") }
+        let (drops, hits) = (pipe("vs_rain"), pipe("vs_splash"));
+        Rain { roofs, drops, hits }
+    }
+    // the houses around the eye (a place as the simulation counts it), for the frame that is drawn next
+    pub fn keep_out(&self, q: &wgpu::Queue, eye: glam::DVec2) {
+        q.write_buffer(&self.roofs, 0, bytemuck::cast_slice(&roof_rows(&towns::near(eye, HOUSES_WITHIN), eye)));
     }
     // over the finished picture: smoothing over time would wipe drops away
     pub fn draw(&self, e: &mut wgpu::CommandEncoder, to: &wgpu::TextureView, rain: f32) {
@@ -115,5 +135,27 @@ impl Rain {
         p.set_pipeline(&self.drops.0);
         p.set_bind_group(0, &self.drops.1, &[]);
         p.draw(0..6, 0..16000);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::{DVec2, Vec2};
+    // what rain.wgsl works out from the rows is the place in the house that the house itself names
+    #[test]
+    fn roofs_as_the_shader_reads_them() {
+        let along = Vec2::new(0.6, 0.8);
+        let inner = crate::houses::Inside { half: Vec2::new(5.0, 3.0), storeys: 1, high: 2.6, deep: 0.3, key: 0, trade: crate::houses::HOME, seed: 1 };
+        let house = towns::Solid { at: DVec2::new(1000.0, -2000.0), along, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, rise: 0.0, deck: false, paint: [0.0; 3], cover: [0.0; 3], k: 0, inner: Some(inner) };
+        let shed = towns::Solid { inner: None, ..house };
+        let eye = DVec2::new(1004.0, -1991.0);
+        let rows = roof_rows(&[shed, house], eye);
+        assert_eq!((rows.len(), rows[0][0]), (3, 1.0));
+        let (a, b) = (rows[1], rows[2]);
+        let dw = Vec2::new(-3.0, -7.0); // a drop, from the eye
+        let q = Vec2::new(a[0] + dw.x * a[2] + dw.y * a[3], a[1] - dw.x * a[3] + dw.y * a[2]);
+        assert!(q.distance(house.mine(eye + dw.as_dvec2())) < 1.0e-4, "{q}");
+        assert_eq!(b, [5.0, 3.0, 13.0, 15.0]);
     }
 }

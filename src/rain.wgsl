@@ -6,6 +6,21 @@ fn rh(n: u32) -> vec3<f32> {
     return vec3<f32>(f32(a & 65535u), f32(a >> 16u), f32(b & 65535u)) / 65535.0;
 }
 @group(0) @binding(112) var t_dep: texture_depth_multisampled_2d;   // what stands in front
+// the houses around (weather.rs): n.x of them, two rows each
+struct Roofs { n: vec4<f32>, at: array<vec4<f32>, 64> }
+@group(0) @binding(113) var<uniform> roofs: Roofs;
+// is the place dw from the camera under the roof of a house?
+fn housed(dw: vec3<f32>) -> bool {
+    let y = g.cam_pos.y + dw.y;
+    for (var i = 0u; i < u32(roofs.n.x); i++) {
+        let a = roofs.at[2u * i];            // the camera as the house counts places, the way of its long side
+        let b = roofs.at[2u * i + 1u];       // half size, eave, ridge
+        let q = a.xy + vec2<f32>(dot(dw.xz, a.zw), dot(dw.xz, vec2<f32>(-a.w, a.z)));
+        // a quarter of a metre over the roof: a streak is that long on each side of its middle
+        if (all(abs(q) < b.xy) && y < b.w - (b.w - b.z) * abs(q.y) / b.y + 0.25) { return true; }
+    }
+    return false;
+}
 struct RV {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -35,6 +50,7 @@ fn vs_rain(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     // the fall of the whole rain is the same everywhere, so nothing jumps when the gust changes
     let way = vec3<f32>(1.4 * t, -(7.0 + 2.2 * r.x) * t, 0.95 * t);
     let dw = (fract((r.yzx * box + way - vec3<f32>(g.org.z, g.cam_pos.y, g.org.w)) / box) - 0.5) * box;      // from the camera
+    if (housed(dw)) { return o; }
     let p = world_of(dw);
     // under a crown only every fourth drop comes through, dripping from leaf to leaf
     if (fract(r.z * 37.0) < 0.75 * roof(p, -normalize(v))) { return o; }
@@ -74,7 +90,7 @@ fn vs_splash(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
     let dw = at - g.cam_pos.xyz;
     let dist = length(dw);
     let fade = 1.0 - smoothstep(9.0, 13.0, dist);
-    if (fade <= 0.0 || g.cam_pos.y - at.y > 9.0) { return o; }
+    if (fade <= 0.0 || g.cam_pos.y - at.y > 9.0 || housed(dw)) { return o; }
     if (fract(r.z * 53.0) < 0.75 * roof(at, normalize(vec3<f32>(-0.15, 1.0, -0.1)))) { return o; }
     let q = vec2<f32>(f32((vi % 6u + 1u) / 3u & 1u), f32((0x32u >> (vi % 6u)) & 1u));
     var wp: vec3<f32>;                   // from the camera
