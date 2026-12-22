@@ -641,6 +641,7 @@ const SETTS: u32 = 3;
 const COAL: u32 = 4;
 const STRAW: u32 = 8;
 const PATCH: u32 = 16;
+const YARD: u32 = 32; // a patch: the ground round one building; how well off they are in bits 8..15 (common.wgsl: yard_ground)
 struct Dressed {
     ways: Vec<(DVec2, DVec2, f32, u32)>, // from, to, half as wide, what it is
 }
@@ -709,6 +710,9 @@ fn dressing(t: &Towns) -> Dressed {
                 ways.push((at - (s.along * 5.0).as_dvec2(), at + (s.along * 5.0).as_dvec2(), half, PATCH | COAL));
             }
         }
+        // the ground about the house, from before its door to behind it: worn by who lives there
+        let level = if inner.trade == crate::houses::HOME { inner.facts.wealth.clamp(0.0, 1.0) } else { 0.3 };
+        ways.push((door + (front * 0.6).as_dvec2(), s.at + (s.back() * (inner.half.y + 2.0)).as_dvec2(), inner.half.x + 2.5, PATCH | YARD | ((level * 255.0) as u32) << 8));
         let patch = |from: f32, to: f32| (door + (front * from).as_dvec2(), door + (front * to).as_dvec2());
         if is(s, &[trades::FARM, trades::HERDS]) {
             let (a, b) = patch(1.6, 3.0);
