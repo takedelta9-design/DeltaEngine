@@ -70,7 +70,8 @@ impl Talk {
     pub fn end(&mut self, npcs: &mut NpcManager) {
         if let Some(f) = self.with.take().and_then(|id| npcs.npcs.iter_mut().find(|n| n.id == id)).and_then(|n| n.folk.as_mut()) {
             f.talk = false;
-            f.say = None;
+            // (what they call out, at being shoved, stays: only the movement of the hands that goes with an answer ends)
+            f.say.take_if(|s| s.0.is_empty());
         }
     }
     // did the key mean something here?
