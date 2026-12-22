@@ -805,7 +805,7 @@ mod tests {
     fn a_chimney_that_is_opened_away_takes_its_smoke_with_it() {
         let mut v = view(40.0);
         v.eye = Vec3::new(0.0, 20.0, -20.0);
-        let fire = fire(3, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
+        let fire = fire(u32::MAX, 3, worldsim::people::trades::SMITH as u8, 10.0, 15.0).unwrap();
         let puffs = |v: &View, top: Vec3| {
             let mut l = vec![];
             smoke(&mut Out { l: &mut l, eye: v.eye }, v, top, 7, &fire);
