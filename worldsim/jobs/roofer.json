@@ -13,7 +13,7 @@
       "to": "home",
       "rate": 0.035,
       "more": [
-        { "if": "home.wear", "from": 0.2, "to": 0.8, "times": 3 },
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 3 },
         { "if": "home.age", "from": 10, "to": 60, "times": 1.8 },
         { "if": "place.rain", "from": 500, "to": 1500, "times": 1.6 }
       ],
@@ -22,7 +22,7 @@
       "costs": 1,
       "risk": 0.14,
       "alone": 0.3,
-      "of": ["water", "house"],
+      "of": ["house"],
       "says": "rain came through the roof",
       "done": [
         { "wear": -0.03 },
@@ -36,11 +36,11 @@
         { "name": -0.08 },
         { "need": "roofer/leaking roof", "who": "client", "p": 0.45 },
         { "need": "mason/damp wall", "who": "client", "p": 0.12 },
-        { "need": "fire fighter/house fire", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] }
+        { "need": "electrician/faulty wiring", "who": "client", "p": 0.06, "more": [{ "if": "year", "from": 193, "to": 192, "times": 0 }] }
       ],
       "undone": [
         { "wear": 0.11 },
-        { "feel": "weary", "by": 0.15, "of": "house", "who": "family", "says": "the pots set out under the drips all winter" },
+        { "feel": "weary", "by": 0.15, "of": "house", "who": "family", "says": "the pots set out under the drips for months" },
         { "hurt": [4, 14], "who": "family", "p": 0.06, "says": "had a bad chest from the damp beds" },
         { "need": "mason/damp wall", "who": "client", "p": 0.12 },
         { "need": "carpenter/rotten stairs", "who": "client", "p": 0.07 },
@@ -65,8 +65,8 @@
       "says": "the new house wanted its roof",
       "done": [
         { "wear": -0.05 },
-        { "feel": "joy", "by": 0.15, "of": "house", "who": "family", "p": 0.4, "says": "the first night of rain under the new roof, and not a drop came in" },
-        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.2, "says": "laid a roof people stop in the road to look at" },
+        { "feel": "joy", "by": 0.08, "of": "house", "who": "family", "p": 0.25, "says": "the first night of rain under the new roof, and not a drop came in" },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.06, "says": "laid a roof people stop in the road to look at" },
         { "need": "metalworker/roof gutter", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 121, "to": 120, "times": 0 }] },
         { "tie": 0.2, "who": "client" },
         { "name": 0.05 }
@@ -80,7 +80,7 @@
         { "name": -0.18 },
         { "need": "roofer/leaking roof", "who": "client", "p": 0.8 },
         { "need": "roofer/thatch caught fire", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 170, "to": 171, "times": 0 }] },
-        { "need": "fire fighter/house fire", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] }
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] }
       ],
       "undone": [
         { "wear": 0.18 },
@@ -91,12 +91,12 @@
     {
       "id": "storm took the roof",
       "to": "home",
-      "rate": 0.0038,
+      "rate": 0.0031,
       "season": "autumn",
       "more": [
         { "if": "place.coast", "from": 0, "to": 1, "times": 2.2 },
-        { "if": "place.hills", "from": 0.1, "to": 0.8, "times": 1.5 },
-        { "if": "home.wear", "from": 0.2, "to": 0.8, "times": 3 }
+        { "if": "place.hills", "from": 0.02, "to": 0.12, "times": 1.5 },
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 3 }
       ],
       "days": 4,
       "hands": 3,
@@ -119,6 +119,8 @@
       "bad": [
         { "feel": "fear", "by": 0.25, "of": "storm", "who": "family", "p": 0.4, "says": "the night the roof went off in the wind" },
         { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "says": "the roof {by} nailed down that lifted again in the next wind" },
+        { "hurt": [10, 60], "who": "worker", "p": 0.02, "lasting": 0.08, "says": "was blown off a roof in a gale" },
+        { "feel": "weary", "by": 0.15, "of": "storm", "who": "worker", "p": 0.25, "says": "a week of roofs after the gale and hardly any sleep" },
         { "wear": 0.2 },
         { "tie": -0.3, "who": "client" },
         { "name": -0.1 },
@@ -140,7 +142,7 @@
       "rate": 0.006,
       "more": [
         { "if": "home.age", "from": 15, "to": 45, "times": 3.5 },
-        { "if": "home.wear", "from": 0.25, "to": 0.75, "times": 2 }
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 }
       ],
       "days": 12,
       "hands": 2,
@@ -153,7 +155,7 @@
       "done": [
         { "wear": -0.35 },
         { "feel": "joy", "by": 0.12, "of": "house", "who": "family", "p": 0.35, "says": "a dry house for the first time in years" },
-        { "feel": "joy", "by": 0.2, "of": "money", "who": "worker", "p": 0.015, "says": "found a purse of old coins under an old roof" },
+        { "feel": "joy", "by": 0.2, "of": "money", "who": "worker", "p": 0.002, "says": "found a purse of old coins under an old roof" },
         { "need": "carpenter/frame of a house", "who": "client", "p": 0.1 },
         { "need": "metalworker/roof gutter", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 121, "to": 120, "times": 0 }] },
         { "tie": 0.15, "who": "client" },
@@ -166,7 +168,7 @@
         { "name": -0.14 },
         { "pay": 4, "who": "client", "p": 0.2 },
         { "need": "roofer/leaking roof", "who": "client", "p": 0.7 },
-        { "need": "fire fighter/house fire", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] }
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] }
       ],
       "undone": [
         { "wear": 0.12 },
@@ -182,7 +184,7 @@
       "season": "winter",
       "more": [
         { "if": "place.rain", "from": 1200, "to": 500, "times": 1.6 },
-        { "if": "home.wear", "from": 0.3, "to": 0.8, "times": 2 }
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 }
       ],
       "days": 7,
       "hands": 2,
@@ -195,24 +197,28 @@
       "done": [
         { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "says": "the night the thatch caught over their heads" },
         { "feel": "fear", "by": 0.1, "of": "fire", "who": "street", "p": 0.25, "says": "watched a neighbour's thatch burn" },
-        { "wear": 0.12 },
-        { "kill": "when the burning thatch came down", "who": "client", "p": 0.015 },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.8, "more": [{ "if": "year", "from": 131, "to": 130, "times": 0 }] },
+        { "kill": "when the burning thatch came down", "who": "client", "p": 0.015 },
+        { "wear": 0.12 },
         { "tie": 0.2, "who": "client" },
         { "name": 0.04 }
       ],
       "bad": [
         { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "says": "the night the thatch caught over their heads" },
+        { "feel": "fear", "by": 0.1, "of": "fire", "who": "street", "p": 0.25, "says": "watched a neighbour's thatch burn" },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.8, "more": [{ "if": "year", "from": 131, "to": 130, "times": 0 }] },
+        { "kill": "when the burning thatch came down", "who": "client", "p": 0.015 },
         { "wear": 0.25 },
         { "tie": -0.2, "who": "client" },
         { "name": -0.06 },
         { "need": "roofer/leaking roof", "who": "client", "p": 0.7 }
       ],
       "undone": [
-        { "feel": "fear", "by": 0.4, "of": "fire", "who": "family", "says": "the night the thatch caught over their heads" },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "says": "the night the thatch caught over their heads" },
         { "feel": "fear", "by": 0.1, "of": "fire", "who": "street", "p": 0.25, "says": "watched a neighbour's thatch burn" },
-        { "wear": 0.45 },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.8, "more": [{ "if": "year", "from": 131, "to": 130, "times": 0 }] },
         { "kill": "when the burning thatch came down", "who": "client", "p": 0.015 },
+        { "wear": 0.45 },
         { "feel": "weary", "by": 0.3, "of": "house", "who": "family", "says": "living in the black shell of the house" }
       ]
     },
@@ -254,49 +260,52 @@
       "more": [
         { "if": "year", "from": 150, "to": 290, "times": 0.45 },
         { "if": "place.rain", "from": 700, "to": 1600, "times": 1.4 },
-        { "if": "person.weary", "from": 0.2, "to": 0.8, "times": 2 },
+        { "if": "person.weary", "from": 0.05, "to": 0.3, "times": 2 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
         { "if": "person.age", "from": 45, "to": 65, "times": 1.6 }
       ],
       "says": "fell from a roof",
       "then": [
-        { "hurt": [10, 90], "who": "worker", "lasting": 0.1 },
         { "kill": "in a fall from a roof", "who": "worker", "p": 0.04, "more": [{ "if": "person.age", "from": 35, "to": 55, "times": 2.5 }, { "if": "year", "from": 190, "to": 300, "times": 0.6 }] },
+        { "hurt": [10, 90], "who": "worker", "lasting": 0.1, "says": "was laid up after a fall" },
         { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.45, "of": "height", "who": "worker", "p": 0.45 },
         { "feel": "fear", "by": 0.2, "of": "height", "who": "mates", "p": 0.35, "says": "saw {by} come off a roof" },
         { "feel": "fear", "by": 0.2, "of": "height", "who": "kin", "p": 0.4, "says": "the day {by} was carried home off a roof" },
-        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "p": 0.12, "says": "kept a rotten ladder that should have gone on the fire" }
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "p": 0.12, "says": "had to answer for a fall on one of their jobs" }
       ]
     },
     {
       "id": "thatch dust",
       "rate": 0.015,
       "years": [1, 170],
+      "season": "winter",
       "more": [
         { "if": "worker.years", "from": 4, "to": 25, "times": 3 }
       ],
       "says": "coughed all winter from the dust of old thatch",
       "then": [
-        { "hurt": [5, 25], "who": "worker", "lasting": 0.06 },
-        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker" },
+        { "hurt": [5, 25], "who": "worker", "lasting": 0.06, "says": "had to lay off work with a bad chest" },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "says": "had to lay off work with a bad chest" },
         { "need": "healer/herb drink", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "doctor/worn lungs", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] }
       ]
     },
     {
       "id": "sheet dust",
-      "rate": 0.003,
+      "rate": 0.005,
       "years": [230, 999],
       "more": [
+        { "if": "worker.years", "from": 15, "to": 5, "times": 0 },
+        { "if": "year", "from": 245, "to": 232, "times": 0 },
         { "if": "worker.years", "from": 4, "to": 25, "times": 3 },
         { "if": "person.age", "from": 40, "to": 65, "times": 3 }
       ],
       "says": "could not get their breath after years of sawing roof sheets",
       "then": [
-        { "hurt": [20, 120], "who": "worker", "lasting": 0.14 },
         { "kill": "of lungs ruined by the dust of roof sheets", "who": "worker", "p": 0.08 },
+        { "hurt": [20, 120], "who": "worker", "lasting": 0.14, "says": "lay propped up in bed, hardly able to breathe" },
         { "need": "doctor/worn lungs", "who": "worker", "p": 0.7 },
         { "feel": "anger", "by": 0.3, "of": "work", "who": "worker", "p": 0.5, "says": "nobody had told them what was in those sheets" },
         { "feel": "fear", "by": 0.2, "of": "sickness", "who": "mates", "p": 0.4, "says": "heard {by} cough and remembered sawing the same sheets" }
@@ -308,12 +317,12 @@
       "years": [180, 999],
       "season": "summer",
       "more": [
-        { "if": "person.weary", "from": 0.2, "to": 0.8, "times": 2.5 },
+        { "if": "person.weary", "from": 0.05, "to": 0.3, "times": 2.5 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }
       ],
       "says": "was burnt by hot pitch on a flat roof",
       "then": [
-        { "hurt": [5, 30], "who": "worker", "lasting": 0.04 },
+        { "hurt": [5, 30], "who": "worker", "lasting": 0.04, "says": "was laid up with a pitch burn" },
         { "need": "doctor/burn", "who": "worker", "p": 0.7 },
         { "feel": "fear", "by": 0.2, "of": "fire", "who": "worker", "p": 0.2 }
       ]
@@ -322,13 +331,14 @@
       "id": "shoulders gone",
       "rate": 0.01,
       "more": [
+        { "if": "worker.years", "from": 8, "to": 2, "times": 0 },
         { "if": "person.age", "from": 38, "to": 60, "times": 4 },
         { "if": "worker.years", "from": 5, "to": 25, "times": 2 }
       ],
       "says": "could not carry a load up a ladder any more",
       "then": [
-        { "hurt": [5, 30], "who": "worker", "lasting": 0.07 },
-        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" }
+        { "hurt": [5, 30], "who": "worker", "lasting": 0.07, "says": "had to rest worn shoulders" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "says": "had to rest worn shoulders" }
       ]
     }
   ]
