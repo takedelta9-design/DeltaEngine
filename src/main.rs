@@ -3803,6 +3803,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 w.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
             }
         }
+        // F11, anywhere; it holds from the next start on as well
+        fn toggle_full_screen(&mut self) {
+            let on = self.win.as_ref().is_some_and(|w| w.fullscreen().is_none());
+            self.full_screen(on);
+            self.front.set.full = on;
+            let _ = self.front.set.write();
+        }
         // The game goes to the disk. asked: the player wants it now; by itself it happens every three minutes and at the end.
         // Not before everything of the last time is back in the world, and not for a game that has hardly begun
         fn save_game(&mut self, asked: bool) {
@@ -4381,6 +4388,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 if k == KeyCode::Escape && self.front.gone() {
                                     self.leave(el);
                                 }
+                                if k == KeyCode::F11 {
+                                    if !event.repeat {
+                                        self.toggle_full_screen();
+                                    }
+                                    return;
+                                }
                                 front_key(&mut self.front_keys, k, event.repeat);
                                 return;
                             }
@@ -4435,12 +4448,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     self.toast(msg, ui_kit::PLAYER_COLORS[0]);
                                 }
                                 KeyCode::F4 if !event.repeat => self.toggle_walk_fly(),
-                                KeyCode::F11 if !event.repeat => {
-                                    let on = self.win.as_ref().is_some_and(|w| w.fullscreen().is_none());
-                                    self.full_screen(on);
-                                    self.front.set.full = on;
-                                    let _ = self.front.set.write();
-                                }
+                                KeyCode::F11 if !event.repeat => self.toggle_full_screen(),
                                 // the same picture built the one way and the other, to compare
                                 KeyCode::F10 if !event.repeat => {
                                     let f = self.r.as_ref().and_then(|r| r.taa.fsr.as_ref());
