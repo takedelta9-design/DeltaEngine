@@ -23,7 +23,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 7] = ["street", "trades", "square", "interior", "people", "country", "marks"];
+const SCENES: [&str; 8] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -113,6 +113,7 @@ struct Figure {
 struct Stage {
     buildings: Vec<towns::Made1>,
     streets: Vec<(Vec2, Vec2)>,
+    bridges: Vec<(Vec2, Vec2)>,
     figures: Vec<Figure>,
     focus: Vec2,              // where "she" is: what the camera above looks at, and round whom houses have rooms
     wide: f32,                // how far back the wide view is
@@ -134,7 +135,7 @@ fn beside(x: f32, z: f32, half_deep: f32, north: bool) -> (Vec2, f32) {
 const FIGURE_SEEDS: u32 = 40;
 fn stage(scene: &str) -> Stage {
     let m = MID;
-    let mut s = Stage { buildings: vec![], streets: vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
+    let mut s = Stage { buildings: vec![], streets: vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))], bridges: vec![], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
     match scene {
         "street" => {
             for i in 0..12u32 {
@@ -231,6 +232,15 @@ fn stage(scene: &str) -> Stage {
             s.focus = m + Vec2::new(-6.0, 8.0);
             s.wide = 75.0;
             s.eye = (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(8.0, 9.0));
+        }
+        "bridge" => {
+            // one bridge in a road. The made-up land is flat and dry, so it shows the two ends and no piers
+            s.streets = vec![(m + Vec2::new(-80.0, 0.0), m + Vec2::new(-10.0, 0.0)), (m + Vec2::new(10.0, 0.0), m + Vec2::new(80.0, 0.0))];
+            s.bridges = vec![(m + Vec2::new(-10.0, 0.0), m + Vec2::new(10.0, 0.0))];
+            s.buildings.push(home(m + Vec2::new(50.0, -20.0), 0.0, (5.0, 3.6), 3));
+            s.focus = m + Vec2::new(-4.0, 0.0);
+            s.wide = 34.0;
+            s.eye = (m + Vec2::new(-19.0, -2.5), 1.7, m + Vec2::new(0.0, 0.6));
         }
         _ => unreachable!(),
     }
@@ -574,7 +584,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     set_world(&pr);
     things::stand_in(furniture());
     flat_land();
-    towns::set_made(&s.buildings, &s.streets);
+    towns::set_made_over(&s.buildings, &s.streets, &s.bridges);
     landmap::load(&gpu);
     if scene == "square" {
         yards::centre_at(MID.as_dvec2()); // (a scene has no places that would get one)
