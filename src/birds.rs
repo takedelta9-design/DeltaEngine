@@ -630,6 +630,12 @@ impl Birds {
                     b.gate = None;
                 }
                 if b.mind == Mind::Land {
+                    // not down into a house: beside it (a branch is where it is)
+                    if b.gate.is_none() && b.seat.is_none() {
+                        let at = glam::Vec2::new(b.home.x, b.home.z);
+                        let by = crate::towns::out_whole(at, floor(at.x, at.y).0, 0.5 + 0.5 * k.span, 0.5, 0.2);
+                        b.home += Vec3::new(by.x, 0.0, by.y);
+                    }
                     // in a straight line to where the landing can begin, sinking on the way. Too close or beside it: out again, and once more
                     if let Some((l, pad)) = k.pad(b.home, b.seat) {
                         let go = k.clips[l].go;
