@@ -278,6 +278,8 @@ impl Towns {
             if *trade == crate::houses::HOME {
                 (paint, cover) = build::home_colours(&facts, *seed);
                 pitch = build::home_pitch(&facts, *seed);
+            } else {
+                paint = build::firm_wall(&facts, *seed, paint);
             }
             let eave = floor + l.storeys * l.high + 0.15;
             let high = (half.y * pitch).min(6.0);
@@ -552,7 +554,11 @@ pub fn top(p: Vec2, most: f32) -> Option<f32> {
         let q = s.mine(p);
         let roof = (q.x.abs() <= s.half.x && q.y.abs() <= s.half.y).then(|| s.roof(q)).filter(|h| *h <= most);
         // a house somebody is near to has floors, stairs and tables
-        match crate::inside::plan_of(s.k) { Some(m) if roof.is_none() => m.top(q, most - s.floor()).map(|h| h + s.floor()), _ => roof }
+        let own = match crate::inside::plan_of(s.k) { Some(m) if roof.is_none() => m.top(q, most - s.floor()).map(|h| h + s.floor()), _ => roof };
+        // a stack of wood or a shed against it is stood on like anything else
+        let t = get()?;
+        let against = t.blocks(s.k).iter().filter(|b| !b.bare && q.cmpge(b.lo).all() && q.cmple(b.hi).all()).map(|b| s.foot + b.top).filter(|h| *h <= most);
+        own.into_iter().chain(against).max_by(f32::total_cmp)
     }).max_by(f32::total_cmp)
 }
 // how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every wall. What is not higher than `step` over the feet
@@ -608,14 +614,36 @@ fn push_out(q: Vec2, half: Vec2, r: f32) -> Vec2 {
         if a < b { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (b + r) * q.y.signum()) }
     }
 }
+// how far along a ray from o it enters the box lo..hi, if it does before `far`
+fn into_box(o: Vec3, d: Vec3, lo: Vec3, hi: Vec3, far: f32) -> Option<f32> {
+    let (mut t0, mut t1) = (0.0f32, far);
+    for k in 0..3 {
+        if d[k].abs() < 1e-7 {
+            if o[k] < lo[k] || o[k] > hi[k] {
+                return None;
+            }
+        } else {
+            let (a, b) = ((lo[k] - o[k]) / d[k], (hi[k] - o[k]) / d[k]);
+            (t0, t1) = (t0.max(a.min(b)), t1.min(a.max(b)));
+        }
+    }
+    (t0 < t1 && t0 > 0.0).then_some(t0)
+}
 // how far along a ray the first wall, roof or bridge is. The ray is short: what stands closer to its begin than 14 m is looked at
 pub fn hit(o: Vec3, d: Vec3, far: f32) -> Option<f32> {
     let p = world::to_abs2(Vec2::new(o.x, o.z));
     let mut best = None;
-    for s in get()?.at(p) {
+    let t = get()?;
+    for s in t.at(p) {
         let q = s.mine(p);
         let f = Vec2::new(d.x, d.z);
         let (u, v) = (f.dot(s.along), f.dot(s.back()));
+        // posts, stacks and sheds against its walls
+        for b in t.blocks(s.k).iter().filter(|b| !b.bare) {
+            if let Some(far_) = into_box(Vec3::new(q.x, o.y, q.y), Vec3::new(u, d.y, v), Vec3::new(b.lo.x, s.foot, b.lo.y), Vec3::new(b.hi.x, s.foot + b.top, b.hi.y), best.unwrap_or(far)) {
+                best = Some(far_);
+            }
+        }
         let made = crate::inside::plan_of(s.k);
         if let Some(t) = made.and_then(|m| m.hit(Vec3::new(q.x, o.y - s.floor(), q.y), Vec3::new(u, d.y, v), best.unwrap_or(far))) {
             best = Some(t);
@@ -1050,6 +1078,15 @@ mod tests {
     use super::*;
     // the rays get a box as large as the walls and a prism as large as the roof; the chimney casts no traced shadow
     // over a sloped end there is air where a gable would have wall and roof: feet and shots go by what is drawn
+    // a shot stops at what stands against a house, and goes by beside it
+    #[test]
+    fn a_ray_enters_a_box() {
+        let (lo, hi) = (Vec3::new(1.0, 0.0, -1.0), Vec3::new(2.0, 1.0, 1.0));
+        assert_eq!(into_box(Vec3::new(0.0, 0.5, 0.0), Vec3::X, lo, hi, 10.0), Some(1.0));
+        assert_eq!(into_box(Vec3::new(0.0, 1.5, 0.0), Vec3::X, lo, hi, 10.0), None);
+        assert_eq!(into_box(Vec3::new(0.0, 0.5, 0.0), Vec3::X, lo, hi, 0.5), None);
+        assert_eq!(into_box(Vec3::new(3.0, 0.5, 0.0), Vec3::X, lo, hi, 10.0), None);
+    }
     #[test]
     fn hip_roofs_are_solid_as_drawn() {
         let gable = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
