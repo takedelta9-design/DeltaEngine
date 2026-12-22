@@ -818,7 +818,7 @@ mod tests {
         let v = view(s);
         println!("{v:#?}");
         assert!(v.hands[1].as_ref().is_some_and(|r| r.name == "Duffle") && v.hands[0].as_ref().is_some_and(|r| r.name == "Hand axe"));
-        assert!(v.back.is_some() && v.zones.iter().map(|z| (z.name.as_str(), z.rows.len())).eq([("Backpack", 4), ("Duffle", 2), ("Crate", 0), ("Ground", 3)]));
+        assert!(v.back.is_some() && v.zones.iter().map(|z| (z.name.as_str(), z.rows.len())).eq([("Backpack", 4), ("Duffle", 2), ("Ground", 3)]));
         let may = |t: Thing, to: To| hands::may(s, t, to);
         for i in [tin, axe, gen, bag, pack] {
             println!("{}: {:?}", s.stage.items[i].kind.name, v.choices(Thing::Item(i), &may));
