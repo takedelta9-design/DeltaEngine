@@ -4240,9 +4240,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
         }
         fn reset_player(&mut self) {
+            // over the shoulder they are turned to where the camera looks; from above that is always one way, so they stay as they face
+            let over = self.from_above();
             if let Some((sc, _)) = &mut self.player {
                 let at = sc.place;
-                let facing = self.yaw.cos().atan2(self.yaw.sin());
+                let facing = if over { sc.world_facing() } else { self.yaw.cos().atan2(self.yaw.sin()) };
                 sc.place_world_high(at, facing, sc.act.ground());
                 self.focus = sc.world_hips() + Vec3::Y * 0.42;
             }
