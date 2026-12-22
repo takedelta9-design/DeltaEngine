@@ -3471,6 +3471,8 @@ fn drawn_share() -> f32 {
 fn trees_here() -> String {
     std::env::var("ATLAS_DIR").unwrap_or_else(|_| grove::here().dir.clone())
 }
+// set when Windows resets the graphics driver or the card is gone: nothing can be drawn with this device again
+static CARD_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
     use gamepad::{BTN_A, BTN_B, BTN_BACK, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_UP, BTN_L3, BTN_LB, BTN_R3, BTN_RB, BTN_X, BTN_Y};
     use std::sync::{mpsc, Arc, Mutex};
@@ -3482,6 +3484,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
 
     fsr::WANT.store(true, std::sync::atomic::Ordering::Relaxed);
     let gpu = init_gpu();
+    gpu.device.set_device_lost_callback(|reason, why| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            eprintln!("the graphics card is lost: {why}");
+            CARD_LOST.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
     let early = Early::new(&gpu);
     let gpu_name = gpu.name.clone();
 
@@ -4491,6 +4499,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                 }
                 WindowEvent::RedrawRequested => {
+                    // the game is written down from what is in memory, then it stops and says why (crash.log)
+                    if CARD_LOST.load(std::sync::atomic::Ordering::Relaxed) {
+                        self.save_game(false);
+                        self.saved(true);
+                        let kept = self.debris_ready && !self.game.is_empty() && self.unsaved == 0.0 && !self.lost.0;
+                        panic!("the graphics card or its driver was reset, so the game cannot go on. {}", if kept { "The game was saved first." } else if self.player.is_none() { "No game was running yet." } else { "The game could not be saved just before." });
+                    }
                     let now = Instant::now();
                     let raw_dt = (now - self.last).as_secs_f32();
                     let dt = raw_dt.min(0.05);
