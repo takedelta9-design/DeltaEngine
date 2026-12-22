@@ -9,6 +9,14 @@ rem   While walking: E takes the thing with the ring, puts it down again where t
 rem   C crouches and stands up again.
 rem   B shows a plain doll instead of the person. The room has a table, shelves, stairs, ledges of 0.55 / 1.05 / 1.95 m, a wall, a beam to creep under and a door.
 cd /d "%~dp0"
+where cargo >nul 2>nul
+if errorlevel 1 (
+    echo.
+    echo Rust is not installed, or this window does not know of it yet.
+    echo Install it from https://rustup.rs, then run this file again.
+    pause
+    exit /b 1
+)
 cargo build --release --features studio --bin treeworld-studio
 if errorlevel 1 (
     echo.
