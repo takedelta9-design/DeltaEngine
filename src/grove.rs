@@ -177,3 +177,73 @@ pub fn stand_ins(m: &[[u32; 4]]) -> Vec<[u32; 4]> {
     }
     out
 }
+
+// ---- trees somebody planted: in a yard, an orchard, a square. They are trees of the forest like any other (its models, shadows, seasons, trunks
+// to bump into): each takes the slot of the 6 m cell it stands in (gen.wgsl), where the forest grows none close to houses. One tree to a cell
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Planted {
+    pub at: glam::DVec2, // from the middle of the world
+    pub high: f32,       // as tall as wished: the youngest models of the set come nearest to it
+    pub seed: u32,
+}
+#[derive(Clone, Copy)]
+pub enum From {
+    Yards,
+    Fields,
+}
+static PLANTED: std::sync::Mutex<[Vec<Planted>; 2]> = std::sync::Mutex::new([Vec::new(), Vec::new()]);
+static TOLD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+// a new list from one of them replaces its last one. Call when the set changes, not every frame
+pub fn plant(from: From, list: Vec<Planted>) {
+    PLANTED.lock().unwrap()[from as usize] = list;
+    TOLD.fetch_add(1, std::sync::atomic::Ordering::Release);
+}
+pub fn told() -> u32 {
+    TOLD.load(std::sync::atomic::Ordering::Acquire)
+}
+// of the sixteen models those that can stand in a garden: broad leaves, no bushes and nothing dead, the two youngest. vfx: as Globals has them
+fn garden(vfx: &[[f32; 4]; 16]) -> Vec<usize> {
+    let mut l: Vec<usize> = (0..16).filter(|k| vfx[*k][2] > 0.0 && vfx[*k][1] as u32 & (SHRUB | DEAD | NEEDLES) == 0).collect();
+    if l.is_empty() {
+        l = (0..16).filter(|k| vfx[*k][1] as u32 & (SHRUB | DEAD) == 0).collect();
+    }
+    l.sort_by(|a, b| vfx[*a][2].total_cmp(&vfx[*b][2]));
+    l.truncate(2);
+    l
+}
+// what gen.wgsl would have written for each of them: the slot, then place, height of its foot and the word that says which tree
+// Only those near the middle of the forest's window (mid): the slots are a torus, and one from far off would take the slot of one here
+pub const SOWN: f32 = 4000.0;
+pub fn slots(vfx: &[[f32; 4]; 16], grid: u32, cell: f32, mid: [f32; 2]) -> Vec<(u32, [u32; 4])> {
+    let kinds = garden(vfx);
+    if kinds.is_empty() {
+        return vec![];
+    }
+    let n = grid as i64;
+    PLANTED.lock().unwrap().iter().flatten().filter(|p| (p.at.x as f32 - mid[0]).abs() < SOWN && (p.at.y as f32 - mid[1]).abs() < SOWN).map(|p| {
+        let (x, z) = (p.at.x as f32, p.at.y as f32);
+        let slot = ((z / cell).floor() as i64).rem_euclid(n) * n + ((x / cell).floor() as i64).rem_euclid(n);
+        let h = worldsim::grid::hash(p.seed ^ 0x7ee5);
+        let v = kinds[h as usize % kinds.len()];
+        // (a model is drawn at 0.40 to 1.55 of its height)
+        let code = (((p.high / vfx[v][2].max(1.0)).clamp(0.40, 1.55) - 0.40) / 1.15 * 127.0) as u32;
+        let word = v as u32 | code << 4 | ((h >> 8) & 4095) << 11 | ((h >> 20) & 511) << 23;
+        let y = crate::world::land_abs(p.at.x, p.at.y).0 - 0.1;
+        (slot as u32, [x.to_bits(), y.to_bits(), z.to_bits(), word])
+    }).collect()
+}
+#[cfg(test)]
+mod planted_tests {
+    use super::*;
+    // the youngest broad-leaved models are taken, at the size asked for where the model allows it
+    #[test]
+    fn gardens_get_young_broadleaves() {
+        let mut vfx = [[0.0f32; 4]; 16];
+        vfx[0] = [0.3, 0.0, 20.0, 0.0];
+        vfx[1] = [0.3, NEEDLES as f32, 4.0, 0.0];
+        vfx[2] = [0.3, SHRUB as f32, 2.0, 0.0];
+        vfx[3] = [0.2, 0.0, 8.0, 0.0];
+        vfx[4] = [0.2, 0.0, 6.0, 0.0];
+        assert_eq!(garden(&vfx), [4, 3]);
+    }
+}
