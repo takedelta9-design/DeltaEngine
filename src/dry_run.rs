@@ -2,8 +2,29 @@
 // with a card, but nothing is compiled or drawn. Finds what the shaders alone cannot show (shader_check.rs): that the program gives them what they ask for.
 //   cargo test --release dry_run -- --nocapture            world 42; WORLD=worlds/<seed> another one, RAYS=0 without ray tracing
 use super::*;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-pub static ON: AtomicBool = AtomicBool::new(false);
+use std::cell::Cell;
+use std::sync::atomic::{Ordering, Ordering::Relaxed};
+// A test that sets this gets no card, and only that test: they run beside each other, each on a thread of its own, and one that draws needs
+// the card while the others need none. (Used like an AtomicBool; init_gpu reads it on the thread that asks)
+pub struct Switch;
+pub static ON: Switch = Switch;
+thread_local!(static NO_CARD: Cell<bool> = const { Cell::new(false) });
+impl Switch {
+    pub fn store(&self, on: bool, _: Ordering) {
+        NO_CARD.set(on);
+    }
+    pub fn load(&self, _: Ordering) -> bool {
+        NO_CARD.get()
+    }
+}
+
+// what one test switches off is not off for the one beside it
+#[test]
+fn no_card_for_one_test_only() {
+    ON.store(true, Relaxed);
+    assert!(ON.load(Relaxed));
+    assert!(!std::thread::spawn(|| ON.load(Relaxed)).join().unwrap(), "another test would draw into nothing");
+}
 
 #[test]
 fn dry_run() {
