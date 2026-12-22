@@ -1,6 +1,6 @@
 # Lives: what people do, what it does to them, and what it leaves behind
 
-A plan and a list to agree on (2026-12-22). It belongs to `PEOPLE_PLAN.md` (step 3b and on). Nothing of it is built yet. Add to the lists freely: a new line with a name and one
+A plan and a list to agree on (2026-12-22). It belongs to `PEOPLE_PLAN.md` (step 3b and on). Add to the lists freely: a new line with a name and one
 sentence is enough, the rest gets filled in.
 
 The aim, in the user's words: a man ends up owning a construction company. His own workers build the houses, they are sold or let, he gets rich, buys a nice home, marries, gets a dog.
@@ -12,7 +12,11 @@ The dog is rabid and kills his wife. He fears dogs from then on, and his grief r
 - **Every kind of work**, not only builders.
 - From before, and still so: animals cannot catch the outbreak; a new world may take up to 30 minutes; nobody under eighteen has a body in the game.
 
-Everything else below is proposed.
+- **Every title of the game gets its own depth** (2026-12-22), one plan, one card and one pull request each: `JOBS.md` says how, `jobs/roster.json` lists the 118 jobs behind the 144 titles
+  (a thatcher and a roofer are one job in two times).
+
+Everything else below is proposed. Of the twelve rules, built since 2026-12-22 (`worldsim/src/people/lives.rs`): memory, feelings, fear that spreads to the kind, because, skill, jobs to do,
+danger, ties (as far as work goes) and money for work done. Not yet: owning, word that gets round, animals with people, and going on while the game is played.
 
 ## Where we stand (measured on 2026-12-22, seed 4711, made without the library's own trees)
 | what | today |

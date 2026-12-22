@@ -41,6 +41,7 @@ pub struct Mind {
     spell: u32,    // the time at a business `card` is for
     late: bool,
     pub card: u16,
+    pub also: u16, // who leads a small business does the work of one of its people as well
 }
 #[derive(Clone, Copy, Default)]
 pub struct Tally { pub calls: u32, pub done: u32, pub bad: u32, pub undone: u32, pub alone: u32, pub near: u32, pub poor: u32, pub afraid: u32, pub hurt: u32, pub killed: u32, pub days: f32 }
@@ -90,7 +91,7 @@ impl Memory {
 }
 impl Mind {
     fn new() -> Mind {
-        Mind { mem: vec![], skill: vec![], ties: vec![], feel: [0.0; 7], lame: 0.0, name: 0.0, load: 0.0, till: 0.0, spell: NONE, late: false, card: NO }
+        Mind { mem: vec![], skill: vec![], ties: vec![], feel: [0.0; 7], lame: 0.0, name: 0.0, load: 0.0, till: 0.0, spell: NONE, late: false, card: NO, also: NO }
     }
     fn feels(&mut self, day: i32) {
         let mut left = [1.0f32; 7];
@@ -319,8 +320,8 @@ impl Sim<'_> {
             for p in &f.staff {
                 let m = &mut self.lives.minds[*p as usize];
                 (m.load, m.till) = (0.0, m.till.max(self.spells[self.all[*p as usize].spell as usize].from as f32));
-                if m.card != NO {
-                    hands[f.place as usize * nc + m.card as usize].push(*p);
+                for k in [m.card, m.also].into_iter().filter(|k| *k != NO) {
+                    hands[f.place as usize * nc + k as usize].push(*p);
                 }
             }
         }
@@ -477,24 +478,20 @@ impl Sim<'_> {
             for i in 0..self.firms[f].staff.len() {
                 let p = self.firms[f].staff[i];
                 let (spell, boss) = (self.all[p as usize].spell, p == owner);
+                let mut d = Dice::new(self.land.seed as u64 ^ 0x701e5, (p as u64) << 32 | self.year as u64);
+                let m = &self.lives.minds[p as usize];
+                let also = if !boss || self.firms[f].staff.len() >= 8 { NO } else if m.spell == spell && m.late == late && m.also != NO { m.also } else { let l = &self.lives.does[at(kind, false, late)]; l[self.takes_up(c, p, place, l, &mut d)] };
+                self.lives.minds[p as usize].also = also;
                 let m = &self.lives.minds[p as usize];
                 let l = &self.lives.does[at(kind, boss, late)];
                 let shift = if late { 4 } else { 0 };
-                let mut d = Dice::new(self.land.seed as u64 ^ 0x701e5, (p as u64) << 32 | self.year as u64);
                 let same = m.spell == spell && m.late == late && self.lives.role[spell as usize] >> shift & 15 != 15;
                 // hardly anything to do, and somebody else has too much
                 let idle = same && !boss && m.card != NO && self.lives.want[place * nc + m.card as usize] < 0.5 && d.f() < 0.12;
                 if same && !idle {
                     continue;
                 }
-                let v: Vec<f32> = l.iter().map(|k| {
-                    if *k == NO { return 1.0 }
-                    let k = *k as usize;
-                    let like: f32 = c.all[k].draw.iter().zip(self.all[p as usize].traits).map(|(a, b)| a * (b as f32 - 15.5) / 15.5).sum();
-                    self.lives.want[place * nc + k].clamp(0.15, 5.0) * (1.0 + 5.0 * m.knows(k as u16)) * (like * 0.8).exp() * (1.0 - 0.9 * m.fears(&c.all[k].of, self.now()))
-                }).collect();
-                let mut x = d.f() * v.iter().sum::<f32>();
-                let nth = v.iter().position(|v| { x -= v; x <= 0.0 }).unwrap_or(v.len() - 1);
+                let nth = self.takes_up(c, p, place, l, &mut d);
                 let card = l[nth];
                 let r = &mut self.lives.role[spell as usize];
                 *r = *r & !(15 << shift) | (nth as u8) << shift;
@@ -502,6 +499,17 @@ impl Sim<'_> {
                 (m.spell, m.late, m.card) = (spell, late, card);
             }
         }
+    }
+    fn takes_up(&self, c: &'static Cards, p: u32, place: usize, l: &[u16], d: &mut Dice) -> usize {
+        let m = &self.lives.minds[p as usize];
+        let v: Vec<f32> = l.iter().map(|k| {
+            if *k == NO { return 1.0 }
+            let k = *k as usize;
+            let like: f32 = c.all[k].draw.iter().zip(self.all[p as usize].traits).map(|(a, b)| a * (b as f32 - 15.5) / 15.5).sum();
+            self.lives.want[place * c.all.len() + k].clamp(0.15, 5.0) * (1.0 + 5.0 * m.knows(k as u16)) * (like * 0.8).exp() * (1.0 - 0.9 * m.fears(&c.all[k].of, self.now()))
+        }).collect();
+        let mut x = d.f() * v.iter().sum::<f32>();
+        v.iter().position(|v| { x -= v; x <= 0.0 }).unwrap_or(v.len() - 1)
     }
     // Things that turn up by themselves. The gaps between them are thrown, not each home and each day: the more seldom, the cheaper
     fn turns_up(&self, c: &'static Cards, hands: &[Vec<u32>], out: &mut Vec<Call>) {
@@ -802,22 +810,23 @@ impl Sim<'_> {
             let mut best: Vec<(u16, f32)> = vec![];
             for p in &f.staff {
                 let m = &self.lives.minds[*p as usize];
-                match best.iter_mut().find(|b| b.0 == m.card) {
-                    Some(b) => b.1 = b.1.max(m.knows(m.card)),
-                    None => best.push((m.card, m.knows(m.card))),
+                for k in [m.card, m.also] {
+                    match best.iter_mut().find(|b| b.0 == k) {
+                        Some(b) => b.1 = b.1.max(m.knows(k)),
+                        None => best.push((k, m.knows(k))),
+                    }
                 }
             }
             for p in &f.staff {
                 let curious = self.all[*p as usize].traits[3] as f32 / 31.0;
                 let m = &mut self.lives.minds[*p as usize];
-                m.skill.iter_mut().filter(|s| s.card != m.card).for_each(|s| s.much *= 0.98);
-                if m.card == NO {
-                    continue;
-                }
-                let (k, own) = (&c.all[m.card as usize], m.knows(m.card));
-                let shown = best.iter().any(|b| b.0 == m.card && b.1 > own + 0.1);
+                m.skill.iter_mut().filter(|s| s.card != m.card && s.card != m.also).for_each(|s| s.much *= 0.98);
+                for card in [m.card, m.also].into_iter().filter(|k| *k != NO) {
+                let (k, own) = (&c.all[card as usize], m.knows(card));
+                let shown = best.iter().any(|b| b.0 == card && b.1 > own + 0.1);
                 let rate = (1.0 - (-1.0 / k.years).exp()) * (0.35 + 0.65 * (m.load / 120.0).min(1.0)) * (0.8 + 0.4 * curious) * if shown { 1.3 } else if k.taught && own < 0.4 { 0.2 } else { 0.8 };
-                m.learns(m.card, rate.min(0.9), 1.0);
+                m.learns(card, rate.min(0.9), 1.0);
+                }
             }
         }
     }
