@@ -528,13 +528,28 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     // the same hats as on the townspeople, for a head of this size
     let mut dh = Dice(f.seed.wrapping_mul(104729) ^ 0x5a17);
     dh.next();
-    let Some(h) = creator::cloth_dress::hat(&who, &mut || dh.next()) else { return };
-    let h = creator::cloth_dress::hat_mesh(&h, creator::cloth_dress::HeadSize { mid: Vec3::ZERO, wide: 0.092, long: 0.100, up: 0.078 });
+    let head = creator::cloth_dress::HeadSize { mid: Vec3::ZERO, wide: 0.092, long: 0.100, up: 0.078 };
+    let mut h = creator::cloth_dress::hat(&who, &mut || dh.next()).map(|h| creator::cloth_dress::hat_mesh(&h, head));
+    let hatted = h.is_some();
+    let mut db = Dice(f.seed.wrapping_mul(611953) ^ 0x00be_a4d5);
+    db.next();
+    if let Some(b) = creator::cloth_dress::beard(&who, &mut || db.next()) {
+        // the face of a head with no features: a round of skin under where the hat sits
+        let skin: Vec<Vec3> = (0..=14).flat_map(|j| (0..48).map(move |i| {
+            let (s, c) = (i as f32 / 48.0 * std::f32::consts::TAU).sin_cos();
+            Vec3::new(s * 0.095, -0.15 + j as f32 * 0.01, 0.012 + c * 0.095)
+        })).collect();
+        let face = creator::cloth_dress::Face { nose: -0.055, chin: -0.125, mid: 0.012 };
+        creator::cloth_dress::add_beard(&mut h, b, (hair * 0.8).into(), head, face, &skin, Vec3::ZERO);
+    }
+    let Some(h) = h else { return };
     let mid = p(0.0, 1.70) - fwd * 0.012;
     let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
     let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));
-    for v in &mut o[first..] {
-        v.p = (mid + turn(h.tuck(back(Vec3::from(v.p) - mid)))).into();
+    if hatted {
+        for v in &mut o[first..] {
+            v.p = (mid + turn(h.tuck(back(Vec3::from(v.p) - mid)))).into();
+        }
     }
     o.extend(h.idx.iter().map(|i| h.points[*i as usize]).map(|(at, n, c)| Vert { p: (mid + turn(at)).into(), n: turn(n).into(), c }));
 }

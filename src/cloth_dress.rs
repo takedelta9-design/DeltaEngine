@@ -108,6 +108,40 @@ fn garment(wear: usize, layer: usize, dye: Dye, cloth: usize) -> Garment {
     g
 }
 
+// What the hour calls for: the clothes of the trade, one's own, or on a Sunday the best one has
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Occasion {
+    Work,
+    Own,
+    Best,
+}
+impl Wearer {
+    // the same person as they are dressed for it. Off work nothing of the trade is worn; the Sunday best is a little above the means
+    pub fn at(self, o: Occasion) -> Wearer {
+        match o {
+            Occasion::Work => self,
+            Occasion::Own => Wearer { trade: None, ..self },
+            Occasion::Best => Wearer { trade: None, wealth: (self.wealth + 0.3).min(1.0), ..self },
+        }
+    }
+}
+// Mornings and evenings are colder than the day: by so many degrees
+pub fn chill(hour: f32) -> f32 {
+    if !(8.5..19.0).contains(&hour) { 5.0 } else { 0.0 }
+}
+// Below this something warm goes over the rest
+pub const CHILLY: f32 = 11.0;
+// A jacket or a coat over what they wear, if only shirtsleeves or a waistcoat are there. The rest stays as it was
+pub fn wrap(w: &Wearer, worn: &mut [Option<Garment>; 3], rnd: &mut dyn FnMut() -> f32) {
+    if worn[2].is_some_and(|g| g.wear != WAISTCOAT) {
+        return;
+    }
+    let (kind, r) = (rnd(), rnd());
+    let own: &[Dye] = if w.age >= 62.0 { &[BLACK, CHARCOAL, NAVY, WALNUT, GREY] } else if w.wealth >= 0.62 { &RICH } else if w.wealth < 0.34 { &POOR } else { &MIDDLING };
+    let coat = w.warm < 5.0 || ((w.wealth >= 0.62 || w.age >= 62.0) && kind < 0.6);
+    worn[2] = Some(garment(if coat { COAT } else { JACKET }, 2, own[((r * own.len() as f32) as usize).min(own.len() - 1)], WOOL));
+}
+
 // top, bottom, outer layer
 pub fn outfit(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> [Option<Garment>; 3] {
     fn pick<T: Copy>(l: &[T], r: f32) -> T {
@@ -167,7 +201,8 @@ pub fn outfit(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> [Option<Garment>; 3] 
                 let knit = (cold && !rich) || (young && rnd() < 0.4);
                 let d = if knit { pick(own, rnd()) } else { pick(if rich { &[WHITE, WHITE, LINEN] } else { &[LINEN, ECRU, FADED] }, rnd()) };
                 top = garment(if knit { SWEATER } else { SHIRT }, 0, d, if knit { WOOL } else { FLAX });
-                let d = age_dye(pick(own, rnd()), rnd());
+                // a man's trousers are sober, whatever is over them
+                let d = age_dye(pick(if rich { &[CHARCOAL, NAVY, GREY, BLACK] } else { &[WALNUT, CHARCOAL, GREY, TAN, WALNUT] }, rnd()), rnd());
                 bottom = Some(garment(TROUSERS, 1, d, if poor && young { DENIM } else { WOOL }));
                 let often = if cold { 1.0 } else if hot { 0.1 } else if rich || old { 0.85 } else { 0.5 };
                 outer = (rnd() < often).then(|| {
@@ -384,6 +419,104 @@ impl HatMesh {
             }
         }
     }
+}
+
+// Beards and moustaches: of about 1930, when most shaved. More among the old and those who work out of doors or on the water
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Beard {
+    Moustache,
+    Short, // with a moustache
+    Full,  // with a moustache
+}
+pub fn beard(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Option<Beard> {
+    let (r, kind) = (rnd(), rnd());
+    if w.woman || w.age < 21.0 {
+        return None;
+    }
+    let by_age = if w.age < 26.0 { 0.10 } else if w.age < 45.0 { 0.25 } else if w.age < 62.0 { 0.40 } else { 0.55 };
+    let by_trade = match w.trade {
+        Some(BOATS | WOODS | FARM | HERDS | CARTER | QUARRY | SMITH) => 0.15,
+        Some(DOCTOR | TEACHER | OFFICE | HALL | CHEMIST) => -0.05,
+        Some(BAKER | HOSPITAL | SHOP | INN) => -0.12,
+        _ => 0.0,
+    };
+    if r >= by_age + by_trade {
+        return None;
+    }
+    let full = if w.age >= 62.0 { 0.35 } else if matches!(w.trade, Some(BOATS | WOODS)) { 0.25 } else { 0.08 };
+    Some(if kind < full { Beard::Full } else if kind > 0.6 { Beard::Short } else { Beard::Moustache })
+}
+
+// where the nose and the chin of a head are, seen from the head bone as modelled
+#[derive(Clone, Copy, Debug)]
+pub struct Face {
+    pub nose: f32, // height of its tip
+    pub chin: f32, // height of the point of the chin
+    pub mid: f32,  // z of the middle of the head
+}
+impl Face {
+    // of a body's points: the nose is what stands out most; the chin is the lowest of what stands nearly as far out under it
+    pub fn of(points: &[Vec3], joint: Vec3, head: &HeadSize) -> Face {
+        let top = joint.y + head.mid.y + head.up;
+        let line = |p: &&Vec3| (p.x - joint.x).abs() < 0.015;
+        let nose = points.iter().filter(line).filter(|p| p.y > top - 0.19 && p.y < top - 0.10).fold(None, |a: Option<Vec3>, p| Some(a.map_or(*p, |a| if p.z > a.z { *p } else { a })));
+        let nose = nose.unwrap_or(joint + Vec3::new(0.0, head.mid.y - 0.07, head.mid.z + head.long));
+        let chin = points.iter().filter(line).filter(|p| p.y > nose.y - 0.105 && p.y < nose.y - 0.045 && p.z > nose.z - 0.045).fold(f32::MAX, |a, p| a.min(p.y));
+        let chin = if chin < f32::MAX { chin } else { nose.y - 0.075 };
+        Face { nose: nose.y - joint.y, chin: chin - joint.y, mid: head.mid.z }
+    }
+}
+
+// Added to the hat, if there is one, or else by itself: a rigid piece on the head, so that everything that draws a hat draws it
+// without more (full, mesh, picture, shadows). It lies on the face as it is: each place is as far out as the skin there
+pub fn add_beard(m: &mut Option<HatMesh>, kind: Beard, colour: [f32; 3], head: HeadSize, face: Face, points: &[Vec3], joint: Vec3) {
+    let m = m.get_or_insert_with(|| HatMesh { points: vec![], idx: vec![], cloth: WOOL, head, edge: [9.0, 9.0] });
+    let axis = joint + Vec3::new(0.0, 0.0, face.mid);
+    // how far the skin is from the head's axis, in a direction (0 ahead) and at a height
+    let out = |a: f32, y: f32| {
+        points.iter().filter(|p| (p.y - joint.y - y).abs() < 0.012).filter_map(|p| {
+            let q = Vec2::new(p.x - axis.x, p.z - axis.z);
+            let far = q.length();
+            (far < 0.15 && q.x.atan2(q.y) - a < 0.17 && a - q.x.atan2(q.y) < 0.17).then_some(far)
+        }).reduce(f32::max)
+    };
+    let at = |a: f32, y: f32, r: f32| {
+        let (s, c) = a.sin_cos();
+        Vec3::new(s * r, y, face.mid + c * r)
+    };
+    // the moustache: from the middle to either side over the mouth, drooping a little
+    let lip: Vec<[Vec3; 2]> = (0..5).map(|i| {
+        let t = i as f32 / 2.0 - 1.0;
+        let a = t * 0.34;
+        let (high, low) = (face.nose - 0.010 - 0.006 * t * t, face.nose - 0.024 - 0.008 * t * t);
+        let r = out(a, face.nose - 0.022).or_else(|| out(a * 0.5, face.nose - 0.022)).unwrap_or(head.long * 0.95) + 0.006;
+        [at(a, high, r), at(a, low, r - 0.001)]
+    }).collect();
+    let (upper, lower): (Vec<Vec3>, Vec<Vec3>) = lip.iter().map(|p| (p[0], p[1])).unzip();
+    m.band(&upper, &lower, colour, false);
+    if kind == Beard::Moustache {
+        return;
+    }
+    let long = if kind == Beard::Full { 0.050 } else { 0.010 };
+    // round the jaw from ear to ear: under the lip in front, up to the sideburns; down to under the chin
+    const COLS: usize = 11;
+    let mut rows: [Vec<Vec3>; 3] = Default::default();
+    for i in 0..COLS {
+        let t = i as f32 / (COLS - 1) as f32 * 2.0 - 1.0;
+        let (a, side) = (t * 1.55, t.abs().powf(1.5));
+        let top = face.nose - 0.040 + 0.045 * side;
+        let low = face.chin + 0.030 * side;
+        let mid = (top + low) * 0.5;
+        let gap = 0.004 + long * 0.12;
+        let r0 = out(a, top).unwrap_or(head.wide.max(head.long * (1.0 - side)));
+        let r1 = out(a, mid).unwrap_or(r0 * 0.95);
+        let r2 = out(a, low).unwrap_or(r1 * 0.92).max(r1 * 0.85);
+        rows[0].push(at(a, top, r0 + 0.003));
+        rows[1].push(at(a, mid, r1 + gap));
+        rows[2].push(at(a, low - long * (1.0 - side) - 0.006, r2 + gap * 0.5));
+    }
+    m.band(&rows[0], &rows[1], colour, false);
+    m.band(&rows[1], &rows[2], colour, false);
 }
 
 const ROUND: usize = 12; // points round a hat
@@ -1109,6 +1242,72 @@ mod tests {
         for d in DYES.iter().filter(|d| d[1] >= 0.7) {
             let c = garment(SHIRT, 0, *d, FLAX).colour();
             assert!(c.x <= c.y, "{d:?}");
+        }
+    }
+    #[test]
+    fn off_work_nothing_of_the_trade_is_worn_and_sunday_is_best() {
+        let w = Wearer { woman: false, age: 40.0, trade: Some(SMITH), wealth: 0.25, warm: 14.0 };
+        for s in 0..60 {
+            let off = w.at(Occasion::Own);
+            let worn = outfit(&off, &mut dice(s));
+            assert!(extras(&off, &worn, &mut dice(s)).apron.is_none(), "a smith's apron after work");
+            assert!(worn.iter().flatten().all(|g| g.k[7] != LEATHER as f32 / 5.0), "leather off work");
+        }
+        assert_eq!((w.at(Occasion::Work).trade, w.at(Occasion::Own).trade), (Some(SMITH), None));
+        let best = w.at(Occasion::Best);
+        assert!(best.trade.is_none() && best.wealth > w.wealth + 0.25);
+    }
+    #[test]
+    fn a_chilly_hour_puts_something_on_and_changes_nothing_else() {
+        assert!(chill(6.0) > 0.0 && chill(21.0) > 0.0 && chill(13.0) == 0.0);
+        let mut seed = 5;
+        everybody(|w, l| {
+            seed += 1;
+            let mut worn = l;
+            wrap(w, &mut worn, &mut dice(seed));
+            let key = |g: Option<Garment>| g.map(|g| (g.wear, g.colour().to_array().map(f32::to_bits)));
+            assert_eq!([key(worn[0]), key(worn[1])], [key(l[0]), key(l[1])]);
+            assert!(worn[2].is_some_and(|g| g.wear != WAISTCOAT), "{w:?}");
+        });
+    }
+    #[test]
+    fn beards_go_with_age_and_work() {
+        let count = |woman, age, trade| (0..2000).filter(|s| beard(&Wearer { woman, age, trade, wealth: 0.4, warm: 14.0 }, &mut dice(*s)).is_some()).count();
+        assert_eq!(count(true, 50.0, None), 0);
+        assert_eq!(count(false, 18.0, None), 0);
+        let (young, old) = (count(false, 23.0, None), count(false, 68.0, None));
+        assert!(young > 0 && young < 400 && old > 800 && old < 1400, "{young} {old}");
+        assert!(count(false, 40.0, Some(BOATS)) > count(false, 40.0, Some(BAKER)) + 300);
+    }
+    #[test]
+    fn a_beard_sits_on_the_face() {
+        // an egg of a head with a nose, on a neck
+        let joint = Vec3::new(0.0, 1.55, 0.0);
+        let mid = joint + Vec3::new(0.0, 0.055, 0.015);
+        let r = Vec3::new(0.078, 0.115, 0.095);
+        let mut pts: Vec<Vec3> = (0..=80).flat_map(|j| (0..80).map(move |i| {
+            let (s, c) = (i as f32 / 80.0 * std::f32::consts::TAU).sin_cos();
+            let (sl, cl) = ((j as f32 / 80.0 - 0.5) * std::f32::consts::PI).sin_cos();
+            mid + r * Vec3::new(s * cl, sl, c * cl)
+        })).collect();
+        pts.push(mid + Vec3::new(0.0, -0.02, r.z + 0.015));
+        let head = HeadSize::of(&pts, joint);
+        let face = Face::of(&pts, joint, &head);
+        assert!((face.nose - 0.035).abs() < 0.005 && face.chin < face.nose - 0.04 && face.chin > face.nose - 0.11, "{face:?}");
+        let outside = |p: Vec3| ((p + joint - mid) / r).length() > 0.99;
+        for kind in [Beard::Moustache, Beard::Short, Beard::Full] {
+            let mut m = None;
+            add_beard(&mut m, kind, [0.1; 3], head, face, &pts, joint);
+            let m = m.unwrap();
+            assert!(m.idx.len() / 3 <= 60, "{kind:?}: {} triangles", m.idx.len() / 3);
+            for (p, n, _) in &m.points {
+                assert!(p.is_finite() && n.is_normalized() && p.y < face.nose + 0.01 && p.y > face.chin - 0.07, "{kind:?} {p:?}");
+                assert!(outside(*p) || p.y < face.chin, "{kind:?}: inside the head at {p:?}");
+            }
+            let low = m.points.iter().fold(0.0f32, |a, p| a.min(p.0.y - face.chin));
+            assert_eq!(low < -0.03, kind == Beard::Full, "{kind:?} {low}");
+            // no hair of the head is moved for it
+            assert_eq!(m.tuck(mid - joint + Vec3::Y * 0.13), mid - joint + Vec3::Y * 0.13);
         }
     }
     // a miner, a doctor, a farmer and a baker are not dressed the same

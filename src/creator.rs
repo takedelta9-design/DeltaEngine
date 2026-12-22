@@ -1095,7 +1095,8 @@ impl Scene {
         // Build exact randomized rest mesh ONCE + instant (~0.08 ms) impostor clothing vertex map
         s.rest = s.d.rest(&s.c);
         s.put_shoes_on();
-        s.put_hat_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
+        let plain = cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]);
+        s.put_hat_on(&plain, &plain);
         s.put_extras_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
         let b = &s.c.base.m;
         s.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
@@ -1337,16 +1338,32 @@ impl Scene {
     // Dresses somebody for who they are, once more: by trade, means, age and the warmth of the day (cloth_dress.rs). The same
     // person gets the same clothes. What the impostor and the mesh read is made again with it.
     pub fn dress_for(&mut self, who: &cloth_dress::Wearer) {
+        self.dress_as(who, cloth_dress::Occasion::Work, false);
+    }
+    // and for the hour: what they wear to it, and something over it when it is chilly
+    pub fn dress_as(&mut self, person: &cloth_dress::Wearer, when: cloth_dress::Occasion, chilly: bool) {
+        let who = &person.at(when);
         let mut s = self.seed ^ 0x00c1_0713;
         self.cloth.worn = cloth_dress::outfit(who, &mut || {
             s = s.wrapping_mul(1664525).wrapping_add(1013904223);
             (s >> 8) as f32 / 16777216.0
         });
+        if chilly {
+            let mut s = self.seed ^ 0x00e7_e219;
+            cloth_dress::wrap(who, &mut self.cloth.worn, &mut || {
+                s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+                (s >> 8) as f32 / 16777216.0
+            });
+        }
         self.shoes = Some(self.shoes_for(who));
         self.rest = self.d.rest(&self.c);
         self.put_shoes_on();
-        self.put_hat_on(who);
+        self.put_hat_on(who, person);
         self.put_extras_on(who);
+        // no apron over the Sunday best
+        if when == cloth_dress::Occasion::Best {
+            self.cloth.set_extras(Default::default());
+        }
         self.imp_hair_ready = false;
         self.made += 1;
         self.said.1 = u32::MAX;
@@ -1375,17 +1392,28 @@ impl Scene {
         }
     }
     // A hat for their head as it is (dice of its own). Under it the hair lies flat, so that the strands drawn in full stay inside
-    fn put_hat_on(&mut self, who: &cloth_dress::Wearer) {
+    // (person: who they are at any hour, for the beard)
+    fn put_hat_on(&mut self, who: &cloth_dress::Wearer, person: &cloth_dress::Wearer) {
         let mut s = self.seed ^ 0x0007_a7a5;
         let hat = cloth_dress::hat(who, &mut || {
             s = s.wrapping_mul(1664525).wrapping_add(1013904223);
             (s >> 8) as f32 / 16777216.0
         });
-        let hat = hat.map(|h| {
-            let head = cloth_dress::HeadSize::of(&self.rest.p[..self.d.nb], self.rest.j[self.d.bone("head")]);
-            std::sync::Arc::new(cloth_dress::hat_mesh(&h, head))
-        });
-        if hat.is_some() {
+        let (points, joint) = (&self.rest.p[..self.d.nb], self.rest.j[self.d.bone("head")]);
+        let head = cloth_dress::HeadSize::of(points, joint);
+        let mut hat = hat.map(|h| cloth_dress::hat_mesh(&h, head));
+        let hatted = hat.is_some();
+        // a beard is theirs, not of the day: dice of its own, and their trade whatever they are dressed for
+        let mut s = self.seed ^ 0x00be_a4d5;
+        if let Some(b) = cloth_dress::beard(person, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        }) {
+            let colour = self.hair_rgb().map(|c| c * 0.8);
+            cloth_dress::add_beard(&mut hat, b, colour, head, cloth_dress::Face::of(points, joint, &head), points, joint);
+        }
+        let hat = hat.map(std::sync::Arc::new);
+        if hatted {
             // volume, lift at roots, tie height, wave size, curl size, frizz (groom::KNOBS)
             for (k, most) in [(9, 0.004), (10, 0.15), (12, 0.74), (13, 0.004), (15, 0.003), (18, 0.3)] {
                 let v = self.c.style.knob(k);

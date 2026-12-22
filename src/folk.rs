@@ -5,7 +5,7 @@
 //   - a day lasts an hour; the sun goes with it
 //   - nobody under eighteen has a body
 use crate::creator::settle::Settle;
-use crate::creator::cloth_dress::Wearer;
+use crate::creator::cloth_dress::{chill, Occasion, Wearer, CHILLY};
 use crate::creator::{Looks, Scene, Stock};
 use crate::human::motion::Carriage;
 use crate::houses::{way_of, Use, HOME};
@@ -88,6 +88,31 @@ fn hours(trade: usize, shift: u32, day: i32) -> Option<(f32, f32)> {
         OFFICE | HALL | DOCTOR => if day == 5 { return None } else { (8.2, 16.8) },
         _ => if day == 5 { (6.9, 12.5) } else { (6.9, 16.3) },
     })
+}
+// What somebody is dressed for at that hour, on that day of the year where they live: the occasion, whether something warm goes
+// over it, and the warmth of the day. Work things go on an hour before work and come off three quarters of an hour after
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Dress {
+    when: Occasion,
+    chilly: bool,
+    warm: f32,
+}
+impl Dress {
+    // what of it shows in the clothes: while this stays the same, nobody needs other ones
+    fn shows(&self) -> (Occasion, bool, bool, bool) {
+        (self.when, self.chilly, self.warm < 9.0, self.warm > 20.0)
+    }
+}
+fn occasion(trade: Option<u8>, shift: u32, day: i32, hour: f32) -> Occasion {
+    let work = trade.and_then(|t| hours(t as usize, shift, day.rem_euclid(7))).is_some_and(|(a, b)| {
+        let (a, b) = (a - 1.0, b + 0.75);
+        if a < b { (a..b).contains(&hour) } else { hour >= a || hour < b }
+    });
+    if work { Occasion::Work } else if day.rem_euclid(7) == 6 && (8.0..20.0).contains(&hour) { Occasion::Best } else { Occasion::Own }
+}
+fn dress(trade: Option<u8>, shift: u32, day: i32, hour: f32, home: Vec2) -> Dress {
+    let warm = crate::wild::warmth(home.x, home.y, (crate::start_day() + day as f32).rem_euclid(365.0));
+    Dress { when: occasion(trade, shift, day, hour), chilly: warm - chill(hour) < CHILLY, warm }
 }
 fn walk(t: &towns::Towns, a: u32, b: u32) -> f32 {
     if a == b { 0.0 } else { towns::off(t.solids[a as usize].at, t.solids[b as usize].at).length() * ROUND / PACE / HOUR }
@@ -420,6 +445,7 @@ struct Errand {
     turn: u32,   // the how manieth place for the same deed
     part: f32,   // how much of the way is behind them
     make: Option<Looks>,
+    dress: Option<Dress>, // with make
 }
 #[derive(Clone, Debug)]
 pub struct Goal {
@@ -556,7 +582,8 @@ impl Errands {
             let mut s = Box::new(Scene::from_stock(&self.stock, e.seed, Some(l)));
             // dressed for their work, their means and the season where they live (cloth_dress.rs)
             let home = world::to_local2(t.solids[e.home as usize].at);
-            s.dress_for(&Wearer { woman, age, trade: e.trade.map(|t| t as usize), wealth: e.wealth, warm: crate::wild::warmth(home.x, home.y, crate::start_day()) });
+            let d = e.dress.unwrap_or_else(|| dress(e.trade, e.seed >> 9, 0, 12.0, home));
+            s.dress_as(&Wearer { woman, age, trade: e.trade.map(|t| t as usize), wealth: e.wealth, warm: d.warm }, d.when, d.chilly);
             // what is slow about them is done here, so that it does not hold up the picture
             crate::studio::read_ahead(s.skin_file());
             s.ready_for_hero();
@@ -920,6 +947,7 @@ pub struct Folk {
     ask: Option<mpsc::Sender<Ask>>,
     told: Option<mpsc::Receiver<Told>>,
     taken: Taken,
+    dressed: HashMap<u32, (Occasion, bool, bool, bool)>, // what the clothes of each were chosen for
     waits: HashMap<u32, f32>, // who is to get a body: seconds since that was asked for. Below 0: they are not asked for until it is 0
     asked: Vec<u32>, // towns on their way
     since: f32,
@@ -929,7 +957,7 @@ pub struct Folk {
 }
 impl Default for Folk {
     fn default() -> Folk {
-        Folk { on: true, sun: true, rain: 0.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
+        Folk { on: true, sun: true, rain: 0.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), dressed: HashMap::new(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
     }
 }
 // how high the sun stands at an hour, and where. It never goes far under the horizon: nights are blue, not black
@@ -1121,6 +1149,18 @@ impl Folk {
                 }
                 continue;
             };
+            // Clothes are changed out of sight only: somebody indoors, away from the player, whose clothes are not those of the
+            // hour is let go, and is made again in the right ones when the player next comes near (nothing is sewn on this thread)
+            if let Some((k, _)) = f.house {
+                let t = towns::get().unwrap();
+                if !f.talk && f.chat.is_none() && f.state == State::Stay && mine.is_none_or(|m| m.0 != k) && inside::gap(&t.solids[k as usize], here) > ROOMS + 2.0 {
+                    let now = dress(d.job.map(|j| j.1), d.seed >> 9, day, hour, world::to_local2(t.solids[d.home as usize].at));
+                    if self.dressed.get(&f.who).is_some_and(|w| *w != now.shows()) {
+                        gone.push((n.id, f.who));
+                        continue;
+                    }
+                }
+            }
             // awake in their own home, and somebody they do not know stands in it
             if let (Some((k, _)), Some((q, _)), false) = (f.house, mine, down) {
                 if k == q && k == d.home && self.trouble > 40.0 && f.deed.what != Do::Sleep && far < 6.0 && self.like(f.who) < 0.25 && !f.talk {
@@ -1143,7 +1183,7 @@ impl Folk {
             if f.state == State::Ask && !f.asked {
                 (f.asked, f.t) = (true, 0.0);
                 let house = f.house.map(|(k, s)| (k, s, towns::get().unwrap().solids[k as usize].mine(at)));
-                errands.push(Errand { who: f.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Here { house, at }, deed: f.deed, turn: f.turn, part: 0.0, make: None });
+                errands.push(Errand { who: f.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Here { house, at }, deed: f.deed, turn: f.turn, part: 0.0, make: None, dress: None });
             } else if f.state == State::Ask && f.t > 12.0 {
                 f.asked = false;
             }
@@ -1192,7 +1232,8 @@ impl Folk {
             }
             let d = &self.towns[a].all[b];
             let n = d.now(hour).unwrap();
-            let e = Errand { who: d.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Doing(n.from), deed: n.deed, turn: n.i as u32 * 16, part: n.part, make: Some(Looks { woman: d.woman, age: d.age as f32, kin: worldsim::grid::hash(d.kin) }) };
+            let e = Errand { who: d.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Doing(n.from), deed: n.deed, turn: n.i as u32 * 16, part: n.part, make: Some(Looks { woman: d.woman, age: d.age as f32, kin: worldsim::grid::hash(d.kin) }), dress: Some(dress(d.job.map(|j| j.1), d.seed >> 9, day, hour, world::to_local2(t.solids[d.home as usize].at))) };
+            self.dressed.insert(d.who, e.dress.unwrap().shows());
             self.waits.insert(d.who, 0.0);
             errands.push(e);
         }
@@ -1368,6 +1409,16 @@ mod tests {
         (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY).max_by_key(|p| b.places[*p as usize].pop).unwrap()
     }
     // #89: the day goes on while nobody is being moved
+    #[test]
+    fn work_clothes_for_the_hours_of_work_and_the_best_on_sunday() {
+        let smith = Some(SMITH as u8);
+        let at = |day, hour| occasion(smith, 0, day, hour);
+        assert_eq!([at(0, 5.0), at(0, 6.2), at(0, 12.0), at(0, 17.0), at(0, 18.0)], [Occasion::Own, Occasion::Work, Occasion::Work, Occasion::Work, Occasion::Own]);
+        assert_eq!([at(6, 12.0), at(6, 22.0), occasion(None, 0, 6, 9.0), occasion(None, 0, 2, 9.0)], [Occasion::Best, Occasion::Own, Occasion::Best, Occasion::Own]);
+        // the night shift at the hospital
+        let nurse = |h| occasion(Some(HOSPITAL as u8), 2, 1, h);
+        assert_eq!([nurse(23.0), nurse(3.0), nurse(12.0)], [Occasion::Work, Occasion::Work, Occasion::Own]);
+    }
     #[test]
     fn clock_passes() {
         let mut f = Folk { clock: 8.0, ..Default::default() };
