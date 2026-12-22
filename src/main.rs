@@ -3723,9 +3723,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: bool, // the place the simulation counts from moved while the camera was far from the player
         debris_ready: bool,
         world_key: [f32; params::WORLD_KEY_LEN],
-        trample: [(Vec3, f32); 4],
-        trample_i: usize,
-        trample_at: glam::Vec2,
+        trample: motes::Trample,
         prev_ragdoll: &'static str,
         last_key: Option<(String, String, f32)>, // which, what came of it, when
         lifted: usize,   // so many things of the forest were taken, the last time the others were told
@@ -4271,10 +4269,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             self.pos += by3;
             self.focus += by3;
             self.trunks_at += by;
-            self.trample_at += by;
-            for t in &mut self.trample {
-                t.0 += by3;
-            }
+            self.trample.shift(by);
             if let Some((sc, _)) = &mut self.player {
                 // from a flight far away they are put down afresh when the flight ends
                 if self.walking || self.pos.distance(sc.world_hips()) < 400.0 {
@@ -4706,7 +4701,6 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 self.pos = f + Vec3::new(0.0, 0.85, -3.5);
                                 self.walking = true;
                                 self.trunks_at = loaded.spawn_xz;
-                                self.trample_at = loaded.spawn_xz;
                                 let _ = loaded.spawn_yaw;
                             } else {
                                 let p = Vec3::new(0.0, ground(0.0, 0.0).max(0.0) + 160.0, 0.0);
@@ -5001,20 +4995,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.folk.pass(wdt);
                     }
 
-                    // Update real-time grass & soft-foliage bending spheres (4 live player spheres + nearest Hero NPC or trample marks)
-                    for tr in &mut self.trample {
-                        tr.1 = (tr.1 - wdt * 0.085).max(0.0);
-                    }
+                    // grass and soft foliage bend round feet and bodies and stay down for a moment behind the player
                     let mut touch = [[0.0f32; 4]; 8];
                     if let Some((sc, _)) = &self.player {
-                        let live = sc.world_touch_spheres();
-                        touch[..4].copy_from_slice(&live);
-                        if sc.place.distance_squared(self.trample_at) > 0.42 * 0.42 {
-                            let gy = sc.act.ground();
-                            self.trample[self.trample_i] = (Vec3::new(sc.place.x, gy + 0.05, sc.place.y), 0.32);
-                            self.trample_i = (self.trample_i + 1) % 4;
-                            self.trample_at = sc.place;
-                        }
+                        self.trample.step(wdt, sc.place, sc.act.ground());
                         let p_hips = sc.world_hips();
                         let nearest_npc = self
                             .npcs
@@ -5027,13 +5011,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             })
                             .min_by(|a, b| a.1.total_cmp(&b.1))
                             .map(|(n, _)| n);
-                        if let Some(n) = nearest_npc {
-                            touch[4..8].copy_from_slice(&n.scene.world_touch_spheres());
-                        } else {
-                            for (i, &(p, r)) in self.trample.iter().enumerate() {
-                                touch[4 + i] = [p.x, p.y, p.z, r];
-                            }
-                        }
+                        touch = self.trample.touch(sc.world_touch_spheres(), nearest_npc.map(|n| n.scene.world_touch_spheres()));
                     }
 
                     // what is heard: from where the player's head is, left and right as the picture has them
@@ -5543,9 +5521,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: false,
         debris_ready: false,
         world_key: start.world_key(),
-        trample: [(Vec3::ZERO, 0.0); 4],
-        trample_i: 0,
-        trample_at: glam::Vec2::ZERO,
+        trample: Default::default(),
         prev_ragdoll: "anim",
         last_key: None,
         lifted: 0,

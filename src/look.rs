@@ -759,7 +759,14 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let inside_of = house.filter(|_| made.is_some()).map(|h| h.k);
     let heads = s.figures.iter().map(|f| (at3(f.at, 1.62), Vec3::new(f.way.sin(), 0.0, f.way.cos()))).collect();
     // (a day early in October: leaves are coming down, and it is still warm enough for insects)
-    small.tell(crate::motes::Now { hour: hour as f32, warmth: LOOK_WARMTH, mm: 800.0, inside: inside_of, heads });
+    // (two have walked across the wet grass, for the footprints)
+    if scene == "people" {
+        for k in 0..24 {
+            let at = |who: u32, from: Vec2, way: Vec2| { let p = from + way * (k as f32 * 0.65) + Vec2::new(0.0, (k as f32 * 0.4).sin() * 0.3); (who, at3(p, 0.0)) };
+            small.walk(88.0 + k as f32 * 0.5, &[at(0, MID + Vec2::new(-8.0, -6.6), Vec2::X), at(1, MID + Vec2::new(5.0, -9.0), Vec2::new(-0.93, 0.37))], 0.8, LOOK_WARMTH);
+        }
+    }
+    small.tell(crate::motes::Now { hour: hour as f32, warmth: LOOK_WARMTH, mm: 800.0, inside: inside_of, heads, wet: 0.0, walkers: vec![] });
     small.draw(&gpu, &mut e, &depth, &scene_view, &crate::motes::View { crown: &|_, _| -1.0e9, time: 100.0, day: LOOK_DAY, eye, vp, fwd, rain: 0.0, wind: pr.get("wind"), sun, sun_rad: lt.sun_rad, amb: lt.amb_sky, exposure: lt.exposure });
     q.submit(Some(e.finish()));
     last_pass(&gpu, &g, &depth, &scene_view, &display_view);
