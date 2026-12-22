@@ -73,6 +73,9 @@ pub fn make(seed: u32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<
 }
 // the land and what grows on it
 fn grow(seed: u32, library: &Path, out: &Path, watch: &dyn Watch, state: &Path, land: &Path) -> Result<(), End> {
+    if let Some(what) = life::missing(library) {
+        return Err(End::Broke(what));
+    }
     let (f, level) = match load(N, NF + 1, state) {
         Some(s) => s,
         None => {

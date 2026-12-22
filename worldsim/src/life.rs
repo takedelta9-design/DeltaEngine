@@ -46,6 +46,16 @@ pub fn kinds(dir: &Path, file: &str) -> Vec<Kind> {
         }
     }).collect()
 }
+// a good place to begin has some of these, so the library has to have every one of them
+const HOMELY: [&str; 8] = ["oak", "beech", "maple", "linden", "ash", "hornbeam", "silver_birch", "cherry"];
+// what is missing of the library, asked before hours of the world are worked out and not at their end
+pub fn missing(library: &Path) -> Option<String> {
+    let mut l: Vec<String> = HOMELY.iter().map(|t| format!("trees/{t}/species.json")).filter(|f| !library.join(f).is_file()).collect();
+    if !library.join("plants").is_dir() {
+        l.push("plants".into());
+    }
+    (!l.is_empty()).then(|| format!("{} lacks {}", library.display(), l.join(", ")))
+}
 // what the ground offers, one value per 512 m
 struct Place {
     high: Field,
@@ -282,7 +292,7 @@ fn export(h: &Field, level: f32, w: &Water, rivers: &[u32], p: &Place, c: &Clima
     let m = trees.len();
     // a good place to begin: mild, woods with oak or beech, a river, a lake, hills and the sea not far away
     let id = |s: &str| trees.iter().position(|t| t.name == s);
-    let pick = ["oak", "beech", "maple", "linden", "ash", "hornbeam", "silver_birch", "cherry"].map(|s| id(s).unwrap());
+    let pick = HOMELY.map(|s| id(s).unwrap());
     let best = |x: usize, y: usize, r: i32, g: &dyn Fn(usize) -> f32| { let mut b = f32::MIN; for j in (-r..=r).step_by((r as usize / 6).max(1)) { for i in (-r..=r).step_by((r as usize / 6).max(1)) { b = b.max(g(((y as i32 + j) & 511) as usize * N + ((x as i32 + i) & 511) as usize)); } } b };
     let flow = Field::make(N, |x, y| { let mut s = 0.0f32; for j in 0..k { for i in 0..k { let a = (y * k + j) * n + x * k + i; s = s.max(if w.sea[a] || !w.stand[a].is_nan() { 0.0 } else { w.q.v[a] }); } } s });
     let lake = Field::make(N, |x, y| { let mut s = 0.0f32; for j in 0..k { for i in 0..k { let a = (y * k + j) * n + x * k + i; s += (!w.stand[a].is_nan() && w.stand[a] > h.v[a]) as u32 as f32; } } s / (k * k) as f32 });
