@@ -58,7 +58,8 @@ pub fn load_world(dir: &Path) -> Result<WorldData, End> {
                 }
             }
             land[y * N + x] = dry > 8;
-            high[y * N + x] = sum / 16.0;
+            // (of the dry points only: the sea has no height in it)
+            high[y * N + x] = sum / dry.max(1) as f32;
         }
     }
     let empty = Patch { first: NONE, biome: 0, grass: 0.0, most: 1.0, soil: 0.0, wet: 0.0, carrion: 0.0, dung: 0.0, temp: 0.0, swing: 0.0, rain: 0.0, wood: 0.0, folk: 0.0, yards: 0.0, small: [0.0; NS], seeds: [0.0; 12] };
