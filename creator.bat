@@ -1,7 +1,7 @@
 @echo off
 rem Builds the current source if anything changed, then opens the character creator. It can run alongside the game world.
 rem Grab the body and pull to shape it. Drag beside the body to turn, wheel comes closer, right drag up and down, middle drag moves the lamp.
-rem Ctrl+Z / Ctrl+Y undo and redo, C films by itself, F opens the lens, R random, M mix parts, 1-6 moves, F5 save, F9 load, Tab panel, Esc quits.
+rem Ctrl+Z / Ctrl+Y undo and redo, C films by itself, F opens the lens, R random, M mix parts, 1-6 moves, F5 save, F9 load, Tab panel, Esc back from hair or clothing, then quits.
 rem T clothing workshop: pattern, shape, fabric, details, motion and wardrobe library.
 rem H hair creator: pick a brush and draw on the hair (Shift: the opposite, Ctrl+wheel: brush size). P grab points, V views, E both sides.
 rem G walk the person around: WASD, mouse looks, Shift sprint, X walk or run, Q face the camera, V path on the floor, G or Esc back.

@@ -1,6 +1,6 @@
 // The character creator: a scene of its own (`treeworld creator`, creator.bat). Left drag turns the person, the wheel comes closer, right drag
 // moves up and down, middle drag moves the lamp. Pick a part at the top of the panel and its sliders change that part alone.
-// H opens the hair creator: haircuts, sliders and brushes that work on the hair itself.
+// H opens the hair creator: haircuts, sliders and brushes that work on the hair itself. Esc goes back from there, then quits.
 // G walks them around: recorded movement, steered (motion.rs).
 // Grab the skin and only that place moves (the wheel sets how much skin comes along); with Shift the whole shape follows instead.
 #[path = "groom.rs"]
@@ -3349,6 +3349,9 @@ fn live(st: Studio, s: Scene, v: View) {
                     if let PhysicalKey::Code(k) = event.physical_key {
                         match k {
                             KeyCode::KeyG => self.drive(true),
+                            // out of the hair creator or the workshop first: quitting from there would lose the work by surprise
+                            KeyCode::Escape if self.p.desk.open => self.clothing_mode(),
+                            KeyCode::Escape if self.p.hair => self.hair_mode(),
                             KeyCode::Escape => el.exit(),
                             KeyCode::Tab => self.p.open = !self.p.open,
                             KeyCode::KeyZ if self.ctrl => self.undo(false),
