@@ -25,7 +25,7 @@ function Drag($x0, $y, $x1) { Send 0x200 0 $x0 $y; Send 0x201 1 $x0 $y; for ($i 
 try {
     $end = (Get-Date).AddSeconds(30)
     $r = New-Object W+R
-    do { Start-Sleep -Milliseconds 100; $p.Refresh(); if ($p.MainWindowTitle -eq "treeworld creator") { [void][W]::GetClientRect($p.MainWindowHandle, [ref]$r) } } while ($r.B -eq 0 -and (Get-Date) -lt $end)
+    do { Start-Sleep -Milliseconds 100; $p.Refresh(); if ($p.MainWindowTitle -eq "DELTAENGINE creator") { [void][W]::GetClientRect($p.MainWindowHandle, [ref]$r) } } while ($r.B -eq 0 -and (Get-Date) -lt $end)
     Start-Sleep 2; Save-Window "out\hum\live_1.png"
     Send 0x200 0 175 107; Send 0x201 1 175 107; Send 0x202 0 175 107     # mix parts: every part gets a shape of its own
     Start-Sleep -Milliseconds 700; Save-Window "out\hum\live_2.png"

@@ -4488,7 +4488,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         fn resumed(&mut self, el: &ActiveEventLoop) {
             let own = self.init_w == 0;
             let (iw, ih) = if own { (1600, 900) } else { (self.init_w, self.init_h) };
-            let attrs = Window::default_attributes().with_title("Treeworld").with_inner_size(winit::dpi::PhysicalSize::new(iw, ih)).with_maximized(own);
+            let attrs = Window::default_attributes().with_title("DELTAENGINE").with_inner_size(winit::dpi::PhysicalSize::new(iw, ih)).with_maximized(own);
             let win = Arc::new(el.create_window(attrs).unwrap());
             // Lightweight 4x4 dark placeholder texture so the GPU SDF loading screen opens in <150ms
             let placeholder = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -5538,7 +5538,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.fps = self.frames as f32 / self.acc;
                         self.visible_str = fmt_m(s.visible);
                         if let Some(w) = &self.win {
-                            w.set_title(&format!("Treeworld  ·  {:.0} fps", self.fps));
+                            w.set_title(&format!("DELTAENGINE  ·  {:.0} fps", self.fps));
                         }
                         self.acc = 0.0;
                         self.frames = 0;

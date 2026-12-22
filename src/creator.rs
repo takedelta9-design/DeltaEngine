@@ -2204,7 +2204,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 }
                 if p.desk.page==4 { s.tapes=marks::tapes(&s.d,&s.rest,&s.hang); }
                 p.scroll = num("--scroll",0.0);
-                p.draw(&mut b, w as usize, h as usize, &s, "treeworld creator");
+                p.draw(&mut b, w as usize, h as usize, &s, "DELTAENGINE creator");
                 px = b.iter().flat_map(|c| [(c >> 16) as u8, (c >> 8) as u8, *c as u8, 255]).collect();
             }
             write_png(a.get(1).map_or("out/creator.png", |s| s), &px, w, h);
@@ -2720,7 +2720,7 @@ fn live(st: Studio, s: Scene, v: View) {
                 let _ = if on { w.set_cursor_grab(G::Locked).or_else(|_| w.set_cursor_grab(G::Confined)) } else { w.set_cursor_grab(G::None) };
                 w.set_cursor_visible(!on);
                 println!("{}", if on { "walking around".to_string() } else { format!("back from a walk: {:.1} m away, {} recorded moments joined", self.s.place.length(), self.s.mover.as_ref().map_or(0, |m| m.jumps)) });
-                w.set_title(if on { "treeworld creator    WASD move   mouse looks   Shift sprint   X walk or run   Q face the camera   E use, put down   Space climb, jump   C crouch   B mannequin   V path   G or Esc back" } else { "treeworld creator" });
+                w.set_title(if on { "DELTAENGINE creator    WASD move   mouse looks   Shift sprint   X walk or run   Q face the camera   E use, put down   Space climb, jump   C crouch   B mannequin   V path   G or Esc back" } else { "DELTAENGINE creator" });
             }
             if on {
                 let h = self.s.rest.height;
@@ -2767,7 +2767,7 @@ fn live(st: Studio, s: Scene, v: View) {
                 self.s.extra.push(marks::ring(p, 15.0, [1.0, 0.80, 0.45, 0.95]));
             }
             if let (false, Some(w)) = (self.s.act.said.is_empty(), &self.win) {
-                w.set_title(&format!("treeworld creator    {}", std::mem::take(&mut self.s.act.said)));
+                w.set_title(&format!("DELTAENGINE creator    {}", std::mem::take(&mut self.s.act.said)));
             }
         }
         fn slide(&mut self, id: Id) {
@@ -3382,7 +3382,7 @@ fn live(st: Studio, s: Scene, v: View) {
     }
     impl ApplicationHandler for App {
         fn resumed(&mut self, el: &ActiveEventLoop) {
-            let attrs = Window::default_attributes().with_title("treeworld creator").with_inner_size(winit::dpi::PhysicalSize::new(self.st.w, self.st.h));
+            let attrs = Window::default_attributes().with_title("DELTAENGINE creator").with_inner_size(winit::dpi::PhysicalSize::new(self.st.w, self.st.h));
             let win = Arc::new(el.create_window(attrs).unwrap());
             self.screen = Some(window::Screen::new(&self.st.gpu, win.clone(), &self.st.out));
             self.win = Some(win);

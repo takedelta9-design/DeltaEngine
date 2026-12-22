@@ -419,7 +419,7 @@ impl Front {
         }
         let show = soft(0.0, 0.45, self.age);
         let x = (s.w * 0.09).clamp(40.0, 180.0);
-        ui.text(x, s.h * 0.20, 44.0 * size, true, "TREEWORLD", faded(PAPER, show));
+        ui.text(x, s.h * 0.20, 44.0 * size, true, "DELTAENGINE", faded(PAPER, show));
         ui.rect(Rect::new(x + 2.0, s.h * 0.20 + 60.0 * size, 44.0 * size, 2.0), 0.0, faded(BRASS, show * 0.8));
         let mut y = s.h * 0.40;
         if self.broke && self.page == Page::Start {
