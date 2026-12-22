@@ -87,7 +87,7 @@ fn sbake(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
     var mq = site_mix(st, xz, h0, slope, slope_t, tx, tx * 500.0);
     // fields (country.rs): bare soil between what is sown, stubble and straw under the wheat, a trodden strip under walls and fences
     let fd = field_at(xz);
-    if (fd.x < 1.5 && aw > 0.25) {
+    if (fd.x < 1.5 && aw > 0.25 && (u32(fd.y) & 7u) != 6u) {
         let crop = u32(fd.y) & 7u;
         let inside = clamp(0.5 - fd.x / max(tx, 0.7), 0.0, 1.0);
         var soil = 0.0;
@@ -129,6 +129,21 @@ fn sbake(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
             st.cover *= 1.0 - k;
             st.tall *= 1.0 - k;
         }
+    }
+    // yards and verges among houses, worn by use; where a texel is wider than the patches, their mean is left
+    if (aw > 0.25) {
+        let yg = yard_ground(xz);
+        let wide = smoothstep(0.5, 2.0, tx);
+        let k = 0.8 * mix(yg.x, yg.x * 0.6, wide) * (1.0 - clamp(0.5 - bu.x / max(tx, 0.7), 0.0, 1.0));
+        if (k > 0.02) {
+            let two = mq.w.xy * ((1.0 - k) / max(mq.w.x + mq.w.y, 1.0e-3));
+            mq.id = vec3<i32>(0, mq.id.x, mq.id.y);
+            mq.w = vec3<f32>(k, two.x, two.y);
+            st.cover *= 1.0 - k;
+        }
+        st.tall *= yg.y * (1.0 - k);
+        st.cmy = clamp(st.cmy - 0.45 * yg.z, 0.0, 1.0);
+        st.sward = mix(st.sward, st.sward * select(vec3<f32>(0.75, 0.95, 0.8), vec3<f32>(1.7, 1.25, 0.55), yg.z > 0.0), min(abs(yg.z), 1.0));
     }
     let p = gt & vec2<i32>(2047);
     textureStore(out_l, p, tl.z, vec4<f32>(h0, wy, st.drift, st.tall));
