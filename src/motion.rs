@@ -101,7 +101,8 @@ impl Bank {
         }
         let u = |i: usize| u32::from_le_bytes(b[4 + i * 4..8 + i * 4].try_into().unwrap()) as usize;
         let (nc, nf, nb, nt) = (u(0), u(1), u(2), u(3));
-        if nb != N {
+        // a file that was cut off (a copy or a download that stopped) is as good as none
+        if nb != N || b.len() < 20 + nt + N * 16 + nf * (12 + 12 + N * 8 + 1) {
             return None;
         }
         let mut o = 20;
@@ -1779,5 +1780,33 @@ impl Rig {
             }
             o
         })
+    }
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    #[test]
+    fn cut_off_recordings_are_refused_not_a_crash() {
+        let dir = std::env::temp_dir().join(format!("treeworld-cut-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("motion.bin");
+        let mut b = b"MOTN".to_vec();
+        for n in [1u32, 100, N as u32, 8] {
+            b.extend(n.to_le_bytes());
+        }
+        b.extend(b"idle|100"); // the names, then nothing of the frames
+        std::fs::write(&file, &b).unwrap();
+        // the looks-around lie beside it, cut off too
+        let mut a = b"AIMO".to_vec();
+        for n in [1u32, 2, 9, N as u32] {
+            a.extend(n.to_le_bytes());
+        }
+        a.extend([0u8; 7]);
+        std::fs::write(dir.join("aim_offsets.bin"), &a).unwrap();
+        assert!(Bank::load(file.to_str().unwrap()).is_none());
+        assert!(super::AimGrid::load(dir.join("aim_offsets.bin").to_str().unwrap()).is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
