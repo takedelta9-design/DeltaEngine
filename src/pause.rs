@@ -16,6 +16,7 @@ pub enum Do {
     Full(bool),
     Restart, // save, start again with the new picture, and on from here
     Leave,   // save, and to the start screen
+    Load,    // start again from the last time it was saved
     Quit,    // save, and out
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -23,6 +24,7 @@ enum Page {
     Top,
     Settings,
     Controls,
+    Dead(bool), // they died; is there a saved game to go back to?
 }
 pub struct Pause {
     pub open: bool,
@@ -80,6 +82,10 @@ impl Pause {
             (self.page, self.at) = (Page::Top, 0);
         }
     }
+    // the end of them. There is no way back into the game from here
+    pub fn die(&mut self, saved: bool) {
+        (self.open, self.page, self.at) = (true, Page::Dead(saved), 0);
+    }
     // something else takes the whole screen
     pub fn hide(&mut self) {
         (self.open, self.show) = (false, 0.0);
@@ -101,6 +107,8 @@ impl Pause {
                 l
             }
             Page::Controls => vec!["Back"],
+            Page::Dead(true) => vec!["Load the last save", "Start screen", "Quit"],
+            Page::Dead(false) => vec!["Start screen", "Quit"],
         }
     }
     pub fn draw(&mut self, ui: &mut UiCtx, k: Keys, front: &mut Front, params: &mut Params, info: &Info) -> Do {
@@ -122,11 +130,12 @@ impl Pause {
             Page::Top => "PAUSED",
             Page::Settings => "SETTINGS",
             Page::Controls => "CONTROLS",
+            Page::Dead(_) => "YOU STARVED",
         };
         let top = s.h * 0.10;
         ui.text(x, top, 36.0 * size, true, head, dim(PAPER, 1.0));
         ui.rect(Rect::new(x + 2.0, top + 50.0 * size, 40.0 * size, 2.0), 0.0, dim(BRASS, 0.8));
-        if self.page == Page::Top {
+        if matches!(self.page, Page::Top | Page::Dead(_)) {
             let t = format!("World {}   ·   {}   ·   day {:.0} of the year   ·   {} played", info.world, info.hour, info.day, long(info.played));
             ui.text(x, top + 64.0 * size, 13.0 * size, false, &t, dim(GREY, 1.0));
         }
@@ -192,6 +201,8 @@ impl Pause {
             (Page::Settings, "Restart with this picture") => "Saves, starts the game again and goes on right here.",
             (Page::Settings, "Back") if front.other_picture() => "The new picture comes with the next start.",
             (Page::Settings, _) if self.at < front::SPLASH => front::ABOUT[self.at],
+            (Page::Dead(_), "Load the last save") => "Back to the last time the game was saved.",
+            (Page::Dead(_), "Start screen") => "Another world or another game.",
             (Page::Top, "Debug") => "Every slider, the frame times, flying, the crowd and the birds. The world goes on.",
             (Page::Top, "Start screen") => "Saves first. Another world or another game.",
             (Page::Top, "Quit") => "Saves first.",
@@ -205,7 +216,11 @@ impl Pause {
             return Do::Stay;
         }
         if k.back {
-            return if self.page == Page::Top { Do::Resume } else { self.up() };
+            return match self.page {
+                Page::Top => Do::Resume,
+                Page::Dead(_) => Do::Stay,
+                _ => self.up(),
+            };
         }
         match self.page {
             Page::Top if hit => match name {
@@ -240,6 +255,11 @@ impl Pause {
                 _ => Do::Stay,
             },
             Page::Controls if hit => self.up(),
+            Page::Dead(_) if hit => match name {
+                "Load the last save" => Do::Load,
+                "Quit" => Do::Quit,
+                _ => Do::Leave,
+            },
             _ => Do::Stay,
         }
     }
@@ -348,5 +368,16 @@ mod tests {
         assert_eq!(frame(&mut p, back, "").0, Do::Resume);
         p.turn(false);
         assert_eq!(frame(&mut p, ok, "").0, Do::Stay, "a menu that fades takes no orders");
+        // dead: nothing leads back into the game. Without a saved game there is none to load
+        for (saved, wants) in [(true, vec![Do::Load, Do::Leave, Do::Quit]), (false, vec![Do::Leave, Do::Quit])] {
+            p.die(saved);
+            frame(&mut p, no, "pause_dead");
+            assert_eq!(frame(&mut p, back, "").0, Do::Stay);
+            for want in wants {
+                assert_eq!(frame(&mut p, ok, "").0, want);
+                frame(&mut p, down, "");
+            }
+            assert_eq!(p.at, 0, "once around");
+        }
     }
 }
