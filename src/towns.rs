@@ -374,7 +374,30 @@ impl Towns {
                 }
             }
         }
-        Towns { solids, first, of, masses, fine, openings, near, blocks, block_of, inst, parts, items, places }
+        let towns = Towns { solids, first, of, masses, fine, openings, near, blocks, block_of, inst, parts, items, places };
+        // what sticks out of them shades with rays on too (the nearest are chosen there)
+        crate::rays::cast(crate::rays::From::Shapes, towns.casters());
+        towns
+    }
+    fn casters(&self) -> Vec<crate::rays::Caster> {
+        let mut o = vec![];
+        for (k, s) in self.solids.iter().enumerate().filter(|(_, s)| !s.deck) {
+            for h in build::shades(self.masses(k as u32)) {
+                let (mid, half) = ((h.lo + h.hi) * 0.5, (h.hi - h.lo) * 0.5);
+                let (a, b) = (s.along, s.back());
+                let colour = match h.mat {
+                    build::PAINT => s.paint,
+                    build::COVER => s.cover,
+                    build::BRICK => [0.3, 0.135, 0.09],
+                    build::STONE => [0.33, 0.31, 0.26],
+                    _ => [0.1, 0.075, 0.05],
+                };
+                let (along, half) = if h.turned { (b, Vec2::new(half.z, half.x)) } else { (a, Vec2::new(half.x, half.z)) };
+                let at = s.at + (a * mid.x + b * mid.z).as_dvec2();
+                o.push(crate::rays::Caster { at, foot: s.foot + h.lo.y, high: h.hi.y - h.lo.y, along, half, gable: h.gable, colour });
+            }
+        }
+        o
     }
     // what is solid of it outside its walls (build::Block)
     pub fn blocks(&self, k: u32) -> &[build::Block] {
