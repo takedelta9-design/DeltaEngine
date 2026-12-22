@@ -16,24 +16,22 @@ Rates are guesses unless a source is named.
 ## 3. What it does to people
 - Helped: a dry house, no smoke, a wall propped in time, bread, clean water.
 - Not helped: the house wears, mould, fever, a wall that kills, a foul well.
-- Done badly: the damp returns, late behind cement. A chimney catches fire or its fumes kill. A new wall falls on the family: the news, shame, a lost name. A client pays for a crooked wall. Neighbours quarrel over where it stands.
+- Done badly: the damp returns, late behind cement. A chimney catches fire or its fumes kill. A new wall falls on the family: the news, shame, a lost name. A client pays for a crooked wall. (The quarrel over where a new wall stands is the master builder's.)
 - The mason: proud of the first walls, shows them to the children. Back, hands and lungs wear. A fall kills, or leaves a fear of heights that can end the trade.
 
 ## 4. Threads
-Asks: bonesetter, doctor, healer (falls, fallen walls, damp, foul wells, lungs), apothecary (hands), watchman and fire fighter (chimney fire), baker (no bread), roofer and metalworker (where damp comes from), carpenter (rotten floor), joiner (door after propping), labourer (rubble), stonecutter (doorway), lawyer (quarrel).
+Asks: bonesetter, doctor, healer (falls, fallen walls, damp, foul wells, lungs), apothecary (hands), watchman and fire fighter (chimney fire), baker (no bread), roofer and metalworker (where damp comes from), carpenter (rotten floor), joiner (door after propping), labourer (rubble), stonecutter (doorway).
 Asked: the master builder for walls. Others may ask for damp wall and chimney to build. A plumber's work can fall to a mason.
 
 ## 5. Measured
-The card alone, years 251 to 300: 123 masons, busy 13 %. A year: 430 damp walls (13 % badly), 63 chimneys, 75 leaning walls, 9 ovens, 1.4 falls, 3.6 bad backs, about 0.15 dead.
-With a stand-in master builder (walls for 3 % of homes a year, not committed): 464 walls, 247 masons, busy 45 %.
-- Silvia Bosco, 21: at the bottom of a well, in the bad air. Behind it: the well caved in.
-- Sunniva Eklund, 67: the old wall that was sealed with cement and rotted behind it. Behind it: the walls at home ran with damp.
-- Stand-in run. Pablo Torres, 23: a house they built came down on the people in it. Behind it: the walls of their house went up.
+With the master builder's, carpenter's, roofer's and plumber's cards beside it, years 251 to 300: 154 masons, busy 24 %. A year: 452 damp walls (11 % badly), 144 walls asked for (29 % never built, mostly for want of money), 109 chimneys, 67 leaning walls, 8 ovens, 1.7 falls, 4.4 bad backs, about 0.3 dead.
+- Petar Orlov, 21: at the bottom of a well, in the bad air. Behind it: the well caved in.
+- Pavel Sokol, a carpenter turned mason: coughs stone dust at 37, gets through a winter with no wage, is at the rope when the air goes bad down a well, takes over Popov Builders at 53, dies in a flood at 55.
+- Lorcan Lima, 61: the old wall that was sealed with cement and rotted behind it. Behind it: the walls at home ran with damp.
 
 Left in "to look at":
 - well to line, 0 a year: right, the last wells are dug in year 230.
 - who.age 12 to 3: meant for children, who are reached as family or street. The check only knows grown-ups' ages.
-- person.weary: nobody is weary with one card. Other cards bring it.
 
 ## 6. In the game
 At 7 lime is mixed. All day the trowel rings and a hod goes up a ladder. At noon bread on the wall. In frost the site stands quiet with half a wall.
