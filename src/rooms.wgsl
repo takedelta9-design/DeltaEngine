@@ -271,6 +271,7 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         let w = wall_paint(f, q, h.size, h.paint, h.more.z, h.open.xy, px, dist, true, joinery_tone(h.more.z, bitcast<u32>(h.more.w)));
         alb = w.alb;
         shade = w.lit;
+        if (h.open.z == 1u) { alb = sooted(alb, q.y, h.size.z, vec2<f32>(q.x + q.z, q.y)); }
         n = bumped(n, w.slope);
     } else if (stuff < 2u) {
         if (nq.y > 0.5) {

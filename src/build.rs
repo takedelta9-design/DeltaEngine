@@ -297,6 +297,11 @@ pub const WHEEL: u32 = 11; // the wheel of a pit head
 pub const SAW: u32 = 12; // one tooth of a saw roof: a slope up along the front, glass where it drops
 pub const STOP: u32 = 13; // nothing is drawn of it: what stands there is solid all the same (under an open stair)
 // what a piece is of
+// trades whose fires and furnaces blacken their own walls and roof
+pub fn smoky(trade: u8) -> bool {
+    use worldsim::people::trades::*;
+    [SMITH, BREWER, PLANT, ENGINES].contains(&(trade as usize))
+}
 pub const PAINT: u32 = 0;
 pub const COVER: u32 = 1;
 pub const BRICK: u32 = 2;
