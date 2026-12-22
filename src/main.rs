@@ -1776,7 +1776,10 @@ impl Renderer {
                 _ => self.taa.draw(&mut e, uw_on),
             }
             self.prof.mark(&mut e, "rebuild over time");
-            self.rain.draw(&mut e, self.taa.out(self.taa.n.get()), self.weather.get().rain);
+            // no drops fall past eyes that are under water
+            let (bed, wl) = world::land(own.x, own.z);
+            let rain = if bed < wl && own.y < wl { 0.0 } else { self.weather.get().rain };
+            self.rain.draw(&mut e, self.taa.out(self.taa.n.get()), rain);
         }
         let post_bg_use = if self.taa.on {
             &self.bg_post_taa[self.taa.which(self.taa.n.get())]
