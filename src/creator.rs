@@ -1095,6 +1095,7 @@ impl Scene {
         // Build exact randomized rest mesh ONCE + instant (~0.08 ms) impostor clothing vertex map
         s.rest = s.d.rest(&s.c);
         s.put_shoes_on();
+        s.put_hat_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
         let b = &s.c.base.m;
         s.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         s.made += 1;
@@ -1343,6 +1344,8 @@ impl Scene {
         self.shoes = Some(self.shoes_for(who));
         self.rest = self.d.rest(&self.c);
         self.put_shoes_on();
+        self.put_hat_on(who);
+        self.imp_hair_ready = false;
         self.made += 1;
         self.said.1 = u32::MAX;
         self.clothes_for_pictures();
@@ -1368,6 +1371,26 @@ impl Scene {
             let (p, n, floor) = (&mut self.rest.p, &mut self.rest.n, self.rest.floor);
             self.shod.extend(cloth_dress::last(p, n, &leg, ankle, ball, floor, s.boot));
         }
+    }
+    // A hat for their head as it is (dice of its own). Under it the hair lies flat, so that the strands drawn in full stay inside
+    fn put_hat_on(&mut self, who: &cloth_dress::Wearer) {
+        let mut s = self.seed ^ 0x0007_a7a5;
+        let hat = cloth_dress::hat(who, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        });
+        let hat = hat.map(|h| {
+            let head = cloth_dress::HeadSize::of(&self.rest.p[..self.d.nb], self.rest.j[self.d.bone("head")]);
+            std::sync::Arc::new(cloth_dress::hat_mesh(&h, head))
+        });
+        if hat.is_some() {
+            // volume, lift at roots, tie height, wave size, curl size, frizz (groom::KNOBS)
+            for (k, most) in [(9, 0.004), (10, 0.15), (12, 0.74), (13, 0.004), (15, 0.003), (18, 0.3)] {
+                let v = self.c.style.knob(k);
+                *v = v.min(most);
+            }
+        }
+        self.cloth.set_hat(hat);
     }
     // what meshes and pictures are coloured by. Trouser legs hang over the boots
     fn clothes_for_pictures(&mut self) {
