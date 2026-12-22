@@ -171,7 +171,8 @@ pub struct Atlas {
     pointer: (f32, f32),
     by_pad: bool,
     drag: Drag,
-    was: (f32, f32),
+    was: (f32, f32),   // where the hand was: the mouse, or the controller's pointer
+    mouse: (f32, f32), // where the mouse itself was
     hover: Option<To>,
     draws: (u32, u32), // how many of the moving shapes lie under the rest, and how many over it
     map: Rect,
@@ -301,7 +302,7 @@ impl Atlas {
     pub fn new() -> Atlas {
         Atlas {
             open: false, show: 0.0, state: State::Closed, mid: (0.0, 0.0), mpp: 60.0, fly: None, day: TODAY as f32, play: false, speed: 1, mode: 0, watch: None, to: To::World, back: vec![], sheet: None, scroll: 0.0,
-            typing: false, text: String::new(), found: Default::default(), pointer: (0.0, 0.0), by_pad: false, drag: Drag::No, was: (0.0, 0.0), hover: None, draws: (0, 0), map: Rect::new(0.0, 0.0, 1.0, 1.0), time: 0.0, me: None, began: false, returns: false, visit: None,
+            typing: false, text: String::new(), found: Default::default(), pointer: (0.0, 0.0), by_pad: false, drag: Drag::No, was: (0.0, 0.0), mouse: (0.0, 0.0), hover: None, draws: (0, 0), map: Rect::new(0.0, 0.0, 1.0, 1.0), time: 0.0, me: None, began: false, returns: false, visit: None,
         }
     }
     // still to be seen, while it fades
@@ -507,9 +508,10 @@ impl Atlas {
         // ---- The hand
         if pad.active_this_frame {
             self.by_pad = true;
-        } else if ui.input.mouse_pressed || ui.input.wheel_y != 0.0 || ui.input.mouse != self.was && self.drag == Drag::No && !self.by_pad {
+        } else if ui.input.mouse_pressed || ui.input.wheel_y != 0.0 || ui.input.mouse != self.mouse {
             self.by_pad = false;
         }
+        self.mouse = ui.input.mouse;
         let mut close = false;
         let hand = if self.by_pad {
             let v = 900.0 * k * dt;
