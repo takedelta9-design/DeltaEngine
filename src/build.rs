@@ -860,6 +860,24 @@ fn clear_door(l: &mut Vec<Mass>, i: &Inside, z: f32) {
         m.hi[0] - m.lo[0] > 0.05
     });
 }
+// What of a building stands on the ground outside its walls and cannot be walked through: posts, stacks, piles, sheds, a boat.
+// In the building's own coordinates: from and to (x, z), and how high over its foot
+#[derive(Clone, Copy, Debug)]
+pub struct Block {
+    pub lo: Vec2,
+    pub hi: Vec2,
+    pub top: f32,
+}
+pub fn blocks<'a>(masses: impl Iterator<Item = &'a Mass>, deep: f32, half: Vec2) -> Vec<Block> {
+    masses
+        .filter(|m| matches!(m.kind(), BOX | CHIMNEY))
+        // it begins near the ground and is more than a ledge
+        .filter(|m| m.lo[1] <= deep + 0.65 && m.hi[1] >= deep + 0.35 && m.hi[1] - m.lo[1] >= 0.15)
+        // and stands out from the walls further than a pipe or a shutter does
+        .filter(|m| (-half.x - m.lo[0]).max(m.hi[0] - half.x).max(-half.y - m.lo[2]).max(m.hi[2] - half.y) > 0.12)
+        .map(|m| Block { lo: Vec2::new(m.lo[0], m.lo[2]), hi: Vec2::new(m.hi[0], m.hi[2]), top: m.hi[1] })
+        .collect()
+}
 // size: half as long, half as deep, height of the walls, height of the roof. The pieces seen from far, and those seen near by only
 pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
     let [x, z, wall, high] = size;
@@ -977,7 +995,24 @@ mod tests {
                 let before = m.lo[2] < -z - 0.2 && m.lo[1] < i.deep + 2.0 && m.hi[1] > i.deep + 0.2 && m.kind() != WALLS;
                 assert!(!before || m.hi[0] <= door.at - door.half.x || m.lo[0] >= door.at + door.half.x, "{trade} {m:?} door {}", door.at);
             }
+            // nor is anything solid there: whoever is as wide as a person gets to the door
+            for b in blocks(big.iter().chain(&fine), i.deep, i.half) {
+                assert!(b.lo.y > -z - 0.2 || b.hi.x <= door.at - door.half.x || b.lo.x >= door.at + door.half.x, "{trade} {b:?}");
+            }
         }
+    }
+    // a porch post and a pile are solid, a window sill and a pipe are not
+    #[test]
+    fn what_stands_on_the_ground_is_solid() {
+        let m = |lo: [f32; 3], hi: [f32; 3]| Mass { lo, shape: BOX, hi, of: 0 };
+        let l = [
+            m([1.0, 0.0, -4.05], [1.13, 3.0, -3.92]),  // a post before the front
+            m([4.05, 0.0, -2.0], [4.75, 2.7, 2.0]),    // a stack at the end
+            m([0.0, 1.7, -3.19], [1.0, 1.78, -3.0]),   // a sill
+            m([3.9, 1.0, -3.09], [3.99, 3.8, -3.0]),   // a pipe
+            m([-1.0, 3.4, -3.75], [1.0, 3.52, -3.0]),  // a balcony
+        ];
+        assert_eq!(blocks(l.iter(), 1.0, Vec2::new(4.0, 3.0)).len(), 2);
     }
     // twelve houses of a street: no two of the same outline
     #[test]
