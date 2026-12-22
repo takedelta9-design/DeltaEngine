@@ -537,12 +537,16 @@ impl Birds {
         let to = k.clips[b.clip].to.as_str();
         let up = b.at.y - if b.mind == Mind::Roam { base(&self.tops, b.at.x, b.at.z, b.high) } else { floor(b.at.x, b.at.z).0 };
         let pick = |names: &[&str]| names.iter().find_map(|n| k.clip(n));
+        // two metres on the ground turns into water, or the water into ground: no further on foot or swimming
+        let on = b.at + Quat::from_rotation_y(b.yaw) * Vec3::Z * 2.0;
+        let edge = floor(on.x, on.z).1 != floor(b.at.x, b.at.z).1;
         let go = match (to, b.mind) {
             ("stand", Mind::Rest) => match r {
                 r if r < 0.45 => pick(&["stand_idle"]),
                 r if r < 0.58 => pick(&["stand_preen"]),
                 r if r < 0.66 => pick(&["stand_ruffle"]),
                 r if r < 0.74 => pick(&["stand_call"]),
+                _ if edge => pick(&["stand_idle"]),
                 _ if k.hops => pick(&["hop_start", "walk_start"]),
                 _ => pick(&["walk_start", "hop_start"]),
             },
@@ -553,11 +557,11 @@ impl Birds {
                 _ => pick(&["perch_ruffle", "perch_idle"]),
             },
             ("perch", _) => pick(&["takeoff_perch", "takeoff_ground"]),
-            ("walk", m) => if m != Mind::Rest || r < 0.22 { pick(&["walk_stop"]) } else { pick(&["walk"]) },
-            ("hop", m) => if m != Mind::Rest || r < 0.22 { pick(&["hop_stop"]) } else { pick(&["hop"]) },
-            ("swim", Mind::Rest) => if r < 0.6 { pick(&["swim_idle"]) } else { pick(&["swim_start", "swim_idle"]) },
+            ("walk", m) => if m != Mind::Rest || r < 0.22 || edge { pick(&["walk_stop"]) } else { pick(&["walk"]) },
+            ("hop", m) => if m != Mind::Rest || r < 0.22 || edge { pick(&["hop_stop"]) } else { pick(&["hop"]) },
+            ("swim", Mind::Rest) => if r < 0.6 || edge { pick(&["swim_idle"]) } else { pick(&["swim_start", "swim_idle"]) },
             ("swim", _) => pick(&["takeoff_water"]),
-            ("swimming", m) => if m != Mind::Rest || r < 0.2 { pick(&["swim_stop"]) } else { pick(&["swim"]) },
+            ("swimming", m) => if m != Mind::Rest || r < 0.2 || edge { pick(&["swim_stop"]) } else { pick(&["swim"]) },
             ("flap", Mind::Land) if up > 3.0 => pick(&["flap_to_glide"]),
             ("flap", Mind::Roam) if up > b.high * 0.92 && r < 0.35 + 0.6 * k.soars => pick(&["flap_to_glide"]),
             ("flap", _) => pick(&["flap"]),
