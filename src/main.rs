@@ -1928,7 +1928,7 @@ const NO_SHORE: &str = "fn sea_hand(p: vec2<f32>, depth: f32) -> f32 { return 1.
 // every 4.5 m. Nothing else may use this: what makes the cache, the mesh or the grass needs the land itself
 const GROUND_OUT: [(&str, &str); 2] = [
     ("fn th_out(p: vec2<f32>) -> f32 { return terrain_g(p); }", "fn th_out(p: vec2<f32>) -> f32 { let k = f32(HM / 2u) * TS - 3.0 * TS; return hmap_h(clamp(p, g.win.xy - k, g.win.xy + k)); }"),
-    ("fn land_out(p: vec2<f32>) -> f32 { return terrain_h(p); }", "fn land_out(p: vec2<f32>) -> f32 { water_y = 0.0; above_w = 1.0e4; fresh = 0.0; riv_q = vec4<f32>(0.0); riv_fall = 0.0; return th_out(p); }"),
+    ("fn land_out(p: vec2<f32>) -> f32 { return terrain_h(p); }", "fn land_out(p: vec2<f32>) -> f32 { let c = vec2<i32>(floor(p / LW_D - 0.5)); let lk = max(max(lw_lake(c), lw_lake(c + vec2<i32>(1, 0))), max(lw_lake(c + vec2<i32>(0, 1)), lw_lake(c + vec2<i32>(1, 1)))); water_y = select(0.0, lk, lk > 0.5); above_w = 1.0e4; fresh = 0.0; riv_q = vec4<f32>(0.0); riv_fall = 0.0; return th_out(p); }"),
 ];
 // The program for plain ground: the same text without the lines between `//<all` and `//>`, and with those that stand behind `//+`.
 // tilemax.wgsl hands it only tiles where what is cut out would not have shown
