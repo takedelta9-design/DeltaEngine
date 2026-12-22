@@ -540,3 +540,17 @@ impl NpcImpostors {
         }
     }
 }
+
+#[cfg(test)]
+mod hand_over_tests {
+    // Somebody drawn in full (cloth.wgsl) and as a mesh or picture (npc_imp.wgsl) wears the same cloth: what each cloth does to
+    // light has to be written the same in both
+    #[test]
+    fn cloth_is_lit_the_same_near_and_far() {
+        let (full, far) = (include_str!("cloth.wgsl"), include_str!("npc_imp.wgsl"));
+        let line = |s: &str, name: &str| s.lines().find(|l| l.starts_with(&format!("const {name}:"))).map(str::trim_end).unwrap().to_string();
+        for name in ["CLOTH_TURN", "CLOTH_FUZZ", "CLOTH_ROUGH", "CLOTH_SPEC"] {
+            assert_eq!(line(full, name), line(far, name));
+        }
+    }
+}

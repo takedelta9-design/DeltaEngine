@@ -34,13 +34,15 @@ fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
         let crop = select(9u, u32(fd.y) & 7u, fd.x < -0.3);
         if (gc.x > 0.01 && crop != 2u) {
             tall = sward_tall(xz, gc.y, 0.0);
+            let yg = yard_ground(xz);                              // worn thin in yards and by the street
+            tall *= yg.y;
             if (crop == 0u) { tall *= 0.45; }
             if (crop == 5u) { tall *= 0.35; }
             if (crop == 1u) { tall = 0.75; }
             if (crop == 3u) { tall = select(0.0, 0.3, fract(fd.w / 1.3) < 0.42); }
             if (crop == 4u) { tall *= 0.9; }
             let fp = min(csz * 0.5, 0.5);
-            area = SW_A * SW_FILL * tall * sward_dens(sward_tuft(xz, fp), gc.x, fp) * smoothstep(-csz, csz, off);
+            area = SW_A * SW_FILL * tall * sward_dens(sward_tuft(xz, fp), gc.x, fp) * (1.0 - yg.x) * smoothstep(-csz, csz, off);
             let fl = u32(sward_flowers(xz, gc.y) * 255.0);
             for (var b = 0u; b < 4u; b++) {
                 let k = hash_u(key + b);
@@ -48,7 +50,7 @@ fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let at = (vec2<f32>(cell) + vec2<f32>(f32(k & 1023u), f32((k >> 10u) & 1023u)) / 1023.0) * csz;
                 if (off < 1.5 * csz) { let b2 = built(at); if (min(b2.x, b2.y) < 0.05) { continue; } }
                 let tuft = sward_tuft(at, 0.0);
-                if (f32((k >> 20u) & 1023u) / 1023.0 > sward_dens(tuft, gc.x, 0.0)) { continue; }
+                if (f32((k >> 20u) & 1023u) / 1023.0 > sward_dens(tuft, gc.x, 0.0) * (1.0 - yard_ground(at).x)) { continue; }
                 let r3 = f32(k2 & 1023u) / 1023.0;
                 let r4 = f32((k2 >> 10u) & 1023u) / 1023.0;
                 talls[b] = (0.40 + 0.45 * r3 + 0.45 * tuft + 0.35 * r4 * r4) / 1.7;
@@ -59,6 +61,7 @@ fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (crop == 1u) { tone = vec3<f32>(0.34, 0.23, 0.07) * (0.85 + 0.3 * vnoise(xz * 0.11)); heads = 0u; }
             if (crop == 3u) { tone = vec3<f32>(0.06, 0.13, 0.04); heads = 0u; }
             if (crop == 4u) { tone = mix(tone, vec3<f32>(0.22, 0.20, 0.07), 0.45); }
+            tone = mix(tone, tone * select(vec3<f32>(0.75, 0.95, 0.8), vec3<f32>(1.7, 1.25, 0.55), yg.z > 0.0), min(abs(yg.z), 1.0));
             pc = pack_col(tone);
             // the clump this cell belongs to: the nearest of scattered centres, about 0.4 m apart. Its blades lean and grow alike
             let cp = xz / 0.42;

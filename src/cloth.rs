@@ -1786,8 +1786,8 @@ impl Wardrobe {
     }
     // Fast (~0.08 ms) per-body-vertex clothing lookup for impostor baking using Tailor's shared body classification.
     // Returns (linear_rgb, outward_offset_m) per vertex; offset == 0.0 means bare skin.
-    pub fn impostor_clothes(&self, d: &Data) -> Vec<([f32; 3], f32)> {
-        let mut out = vec![([0.0f32; 3], 0.0f32); d.nb];
+    pub fn impostor_clothes(&self, d: &Data) -> Vec<([f32; 3], f32, usize)> {
+        let mut out = vec![([0.0f32; 3], 0.0f32, 0); d.nb];
         let Some(t) = &self.tailor else { return out };
         let b = &t.base;
         let j = |n: &str| b.j[d.bone(n)];
@@ -1832,14 +1832,14 @@ impl Wardrobe {
                             };
                         let in_skirt = skirt.is_some_and(|s| under_skirt(c, p.y, s));
                         if in_top || in_skirt {
-                            out[v] = (rgb, off);
+                            out[v] = (rgb, off, g.cloth());
                         }
                     }
                 }
                 2 => {
                     for v in 0..d.nb {
                         if skirt.is_some_and(|s| under_skirt(t.class[v], b.p[v].y, s)) {
-                            out[v] = (rgb, off);
+                            out[v] = (rgb, off, g.cloth());
                         }
                     }
                 }
@@ -1850,7 +1850,7 @@ impl Wardrobe {
                         let p = b.p[v];
                         let c = t.class[v];
                         if p.y <= waist && (c == 1 || ((c == 4 || c == 5) && t.along[v] <= len)) {
-                            out[v] = (rgb, off);
+                            out[v] = (rgb, off, g.cloth());
                         }
                     }
                 }
@@ -1879,7 +1879,7 @@ impl Wardrobe {
             // (further out than the paint of the same garment in impostor_clothes)
             let ease = [0.015, 0.012, 0.021][slot_i] + [0.012, 0.010, 0.016][slot_i] * g.loose();
             let leg = |n: &str| (d.bone(n) as u8, r.j[d.bone(n)].x);
-            let cut = SkirtCut { span: t.skirt_span(d, r, &s), crotch: r.j[t.root].y + t.crotch - t.base.j[t.root].y, flare: s.k[1], ease, col: g.colour(), hips: t.root as u8, legs: [leg("upperleg01.L"), leg("upperleg01.R")] };
+            let cut = SkirtCut { span: t.skirt_span(d, r, &s), crotch: r.j[t.root].y + t.crotch - t.base.j[t.root].y, flare: s.k[1], ease, col: g.colour(), cloth: g.cloth(), hips: t.root as u8, legs: [leg("upperleg01.L"), leg("upperleg01.R")] };
             skirt_tube(&body, &cut, &mut inner, &mut v, &mut idx);
         }
         (v, idx)
@@ -1895,6 +1895,7 @@ pub struct SkirtPoint {
     pub pos: Vec3,
     pub nrm: Vec3,
     pub col: Vec3,
+    pub cloth: usize, // of CLOTHS
     pub bi: [u8; 4],
     pub bw: [u8; 4],
 }
@@ -1904,6 +1905,7 @@ struct SkirtCut {
     flare: f32,
     ease: f32,
     col: Vec3,
+    cloth: usize,
     hips: u8,
     legs: [(u8, f32); 2], // bone, and to which side of the middle it is
 }
@@ -1961,7 +1963,7 @@ fn skirt_tube(body: &[Vec3], cut: &SkirtCut, inner: &mut Vec<(f32, f32, Vec<[f32
             let legs = ((top - pos.y) / (top - cut.crotch).max(0.05)).clamp(0.0, 1.0) * 0.86;
             let left = if pos.x * cut.legs[0].1 > 0.0 { 1.0 } else { 0.0 };
             let (l, rt) = ((255.0 * legs * left).round() as u8, (255.0 * legs * (1.0 - left)).floor() as u8);
-            v.push(SkirtPoint { pos, nrm, col: cut.col, bi: [cut.hips, cut.legs[0].0, cut.legs[1].0, 0], bw: [255 - l - rt, l, rt, 0] });
+            v.push(SkirtPoint { pos, nrm, col: cut.col, cloth: cut.cloth, bi: [cut.hips, cut.legs[0].0, cut.legs[1].0, 0], bw: [255 - l - rt, l, rt, 0] });
             if row < rows {
                 let (i, j) = (first_point + (row * M) as u32, first_point + (row * M + M) as u32);
                 let (a, b) = (a as u32, ((a + 1) % M) as u32);
@@ -2441,7 +2443,7 @@ mod skirt_tests {
         let body = body();
         for (end, flare) in [(0.22, 0.45), (0.52, 0.4), (0.30, 0.0)] {
             let (mut v, mut idx, mut inner) = (vec![], vec![], vec![]);
-            let cut = SkirtCut { span: (1.02, end), crotch: 0.80, flare, ease: 0.022, col: Vec3::ONE, hips: 1, legs: [(2, 0.09), (3, -0.09)] };
+            let cut = SkirtCut { span: (1.02, end), crotch: 0.80, flare, ease: 0.022, col: Vec3::ONE, cloth: 0, hips: 1, legs: [(2, 0.09), (3, -0.09)] };
             skirt_tube(&body, &cut, &mut inner, &mut v, &mut idx);
             for stride in [0.44f32, -0.44] {
                 let swung = |p: Vec3, a: f32| Vec3::new(p.x, 0.90 + (p.y - 0.90) * a.cos() - p.z * a.sin(), (p.y - 0.90) * a.sin() + p.z * a.cos());
@@ -2474,7 +2476,7 @@ mod skirt_tests {
         let body = body();
         let (mut v, mut idx, mut inner) = (vec![], vec![], vec![]);
         for (end, flare, ease) in [(0.70, 0.0, 0.015), (0.30, 0.5, 0.025)] {
-            let cut = SkirtCut { span: (1.02, end), crotch: 0.80, flare, ease, col: Vec3::ONE, hips: 1, legs: [(2, 0.09), (3, -0.09)] };
+            let cut = SkirtCut { span: (1.02, end), crotch: 0.80, flare, ease, col: Vec3::ONE, cloth: 0, hips: 1, legs: [(2, 0.09), (3, -0.09)] };
             let (p0, i0) = (v.len(), idx.len());
             skirt_tube(&body, &cut, &mut inner, &mut v, &mut idx);
             let (top, step, rings) = inner.last().unwrap();

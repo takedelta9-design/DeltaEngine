@@ -749,6 +749,69 @@ fn built(xz: vec2<f32>) -> vec3<f32> {
     if (o.x < 6.0) { o.x += ((vnoise(xz * 0.55) - 0.5) * 0.7 + (vnoise(xz * 2.3 + 40.0) - 0.5) * 0.3) * fray; }
     return o;
 }
+// How the ground is worn by those who live by it, from the YARD patches (towns.rs: dressing) and the verges of the streets among them:
+// x = how much of the grass is gone, y = how tall what is left stands (1 as in the open), z = how dry it looks (less than 0: greener, watered)
+fn yard_ground(xz: vec2<f32>) -> vec3<f32> {
+    var o = vec3<f32>(0.0, 1.0, 0.0);
+    let c = floor(xz * (1.0 / 512.0));
+    let first = textureLoad(lw_m, vec2<i32>(c) & vec2<i32>(511), 2, 0).z;
+    if (first == 0u) { return o; }
+    let q = xz - c * 512.0;
+    let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
+    let four = built_at(first + (k >> 2u));
+    let l = four[k & 3u];
+    var inside = 0.0;          // in somebody's yard
+    var town = 0.0;            // within a few steps of one
+    var level = 0.0;
+    var door = 1.0e3;
+    var way = 1.0e3;
+    for (var i = 0u; i < (l & 255u); i++) {
+        let t = built_at((l >> 8u) + i);
+        if (t.w != 0u) { break; }
+        let a = unpack2x16snorm(t.x) * 1024.0;
+        let d = unpack2x16snorm(t.y) * 1024.0 - a;
+        let what = t.z >> 16u;
+        let half = f32(t.z & 0xffffu) * (1.0 / 256.0);
+        let m = q - a;
+        let e = length(m - d * clamp(dot(m, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - half;
+        if ((what & 32u) != 0u) {
+            let here = 1.0 - smoothstep(-1.2, 0.6, e);
+            if (here > inside) { inside = here; level = f32(what >> 8u) * (1.0 / 255.0); }
+            town = max(town, 1.0 - smoothstep(2.0, 6.0, e));
+            door = min(door, length(m));
+        } else if ((what & 16u) == 0u && half > 1.5) {
+            way = min(way, e);
+        }
+    }
+    if (town <= 0.0) { return o; }
+    let day = g.year.x;
+    let summer = smoothstep(150.0, 210.0, day) * (1.0 - smoothstep(250.0, 290.0, day));
+    let mud = max(1.0 - smoothstep(60.0, 130.0, day), smoothstep(280.0, 330.0, day));
+    let n = 0.65 * vnoise(xz * 0.45 + 3.0) + 0.35 * vnoise(xz * 1.7 + 71.0);
+    let broad = vnoise(xz * 0.17 + 19.0);
+    if (inside > 0.0) {
+        if (level > 0.62) {
+            // the well off keep it mown and watered
+            o = vec3<f32>(0.0, mix(1.0, 0.3, inside), -0.6 * inside);
+        } else {
+            let least = 0.44 + 0.4 * level - 0.09 * mud;
+            o.x = smoothstep(least - 0.06, least + 0.18, n) * inside;
+            o.y = mix(1.0, 0.45 + 0.5 * level, inside);
+            o.z = ((0.62 - level) * 1.3 + summer * 0.6 * broad) * inside;
+        }
+        // before the door it is trodden bare
+        let far = 0.9 + 1.4 * (1.0 - level);
+        o.x = max(o.x, 1.0 - smoothstep(far * 0.3, far * 1.2, door + (n - 0.5) * 1.4));
+    }
+    // the edge of a street among houses: trodden and run over
+    let verge = (1.0 - smoothstep(0.5, 2.2, way + (broad - 0.5) * 1.6)) * step(-0.2, way) * town;
+    if (verge > 0.0) {
+        o.x = max(o.x, verge * smoothstep(0.34 - 0.08 * mud, 0.62, n) * 0.9);
+        o.y = min(o.y, mix(1.0, 0.45, verge));
+        o.z = max(o.z, verge * (0.4 + 0.4 * summer));
+    }
+    return o;
+}
 // The ways at a place, for drawing the ground itself (town_ground in ground.wgsl): the nearest street or road, and what lies over it
 struct Way {
     e: f32,          // how far its edge is, less than 0 on it (1000: none near)
