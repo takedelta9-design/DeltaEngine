@@ -397,6 +397,8 @@ pub fn shove(s: &mut Scene) -> bool {
     a.hands.chore = None;
     true
 }
+// (the places for what was moved are never free again: stage.rs, props::LOOSE)
+const FULL: &str = "nothing more of the forest can be moved in this game";
 // Could this thing go there now? If not, why not. For the inventory: nothing is changed
 pub fn may(s: &Scene, what: Thing, to: To) -> Result<(), String> {
     match what {
@@ -405,6 +407,9 @@ pub fn may(s: &Scene, what: Thing, to: To) -> Result<(), String> {
             let d = s.stage.debris.iter().find(|d| d.slot == slot).ok_or("it is gone")?;
             let mut items = s.stage.items.clone();
             items.push(s.stage.as_item(d).ok_or("that does not move")?);
+            if s.stage.full() {
+                return Err(FULL.into());
+            }
             s.act.next_step(s, &items, items.len() - 1, to).map(|_| ())
         }
         _ => Err("that stays where it is".into()),
@@ -418,8 +423,15 @@ pub fn order(s: &mut Scene, what: Thing, to: To) -> Result<(), String> {
             let d = s.stage.debris.iter().find(|d| d.slot == slot).ok_or("it is gone")?;
             let i = s.stage.as_item(d).ok_or("that does not move")?;
             goods::way(&s.c.traits, &i, i.kind.kg, [true; 2])?;
+            // (refused now, it stays part of the forest and takes none of the places)
+            if s.act.hands.todo.len() > 11 {
+                return Err("one thing after the other".into());
+            }
+            if s.act.hands.idle() && !s.act.busy() && !s.bags.digging() && !s.bags.moving() {
+                may(s, what, to)?;
+            }
             if s.stage.full() {
-                return Err("too much of the forest lies about already".into());
+                return Err(FULL.into());
             }
             s.stage.lift(slot).ok_or("it is gone")?
         }
@@ -457,7 +469,10 @@ pub fn hint(s: &Scene) -> Option<(&'static str, String, bool)> {
             Some(("Look into", format!("{}{}", s.stage.items[i].kind.name.to_lowercase(), if s.stage.items[i].seen && n == 0 { " (empty)" } else { "" }), true))
         }
         Thing::Item(i) => Some(thing(&s.stage.items[i], goods::weight(&s.stage.items, i))),
-        Thing::Grown(slot) => s.stage.debris.iter().find(|d| d.slot == slot).and_then(|d| s.stage.as_item(d)).map(|i| thing(&i, i.kind.kg)),
+        Thing::Grown(slot) => s.stage.debris.iter().find(|d| d.slot == slot).and_then(|d| s.stage.as_item(d)).map(|i| {
+            let (word, what, goes) = thing(&i, i.kind.kg);
+            if goes && s.stage.full() { ("", format!("{}: {FULL}", i.kind.name), false) } else { (word, what, goes) }
+        }),
         Thing::Door => Some(("Open", "the door".into(), true)),
         Thing::Fixed(_) => Some(("Hold on", String::new(), true)),
     }
@@ -490,6 +505,10 @@ impl Act {
                 let Some(it) = s.stage.debris.iter().find(|d| d.slot == slot).and_then(|d| s.stage.as_item(d)) else { return };
                 if let Err(why) = goods::way(&s.c.traits, &it, it.kind.kg, self.hands.open()) {
                     self.said = why;
+                    return;
+                }
+                if s.stage.full() {
+                    self.said = FULL.into();
                     return;
                 }
                 let Some(i) = s.stage.lift(slot) else { return };
