@@ -1072,3 +1072,7 @@ impl Page {
         o
     }
 }
+
+#[cfg(test)]
+#[path = "sane.rs"]
+mod sane;
