@@ -1180,7 +1180,8 @@ impl Fauna {
             }
             match m.kind.meshes.iter().position(|x| d < x.3 * b.size) {
                 Some(l) => seen.push((b.kind, l, i)),
-                None if d < 420.0 * m.rig.tall.max(0.3) + 300.0 => far.push((b.kind, i)),
+                // (the pictures know no way of lying: a dead one keeps its smallest mesh)
+                None if d < 420.0 * m.rig.tall.max(0.3) + 300.0 => if b.dead() { seen.push((b.kind, m.kind.meshes.len() - 1, i)) } else { far.push((b.kind, i)) },
                 None => {}
             }
         }
