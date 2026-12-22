@@ -85,6 +85,7 @@ struct Index {
 struct Centre {
     at: DVec2,
     seed: u32,
+    tower: bool, // the tower, or the market at the middle
 }
 static INDEX: OnceLock<Index> = OnceLock::new();
 static CELLS: OnceLock<Mutex<HashMap<(i32, i32), Arc<Cell>>>> = OnceLock::new();
@@ -141,9 +142,11 @@ fn index(t: &Towns) -> &'static Index {
                 }
             }
             if let Some((_, at)) = best {
-                centres.entry(cell_of(at)).or_default().push(Centre { at, seed });
+                centres.entry(cell_of(at)).or_default().push(Centre { at, seed, tower: true });
                 tower(&mut towers, at, seed);
             }
+            // the market: round the middle of the place, where its streets meet
+            centres.entry(cell_of(p)).or_default().push(Centre { at: p, seed, tower: false });
         }
         Index { houses, ways, centres, towers }
     })
@@ -199,7 +202,7 @@ struct Yard<'a> {
     own: &'a Solid,
     houses: Vec<Solid>, // all that stand near, the own one among them
     ways: &'a [(DVec2, Vec2, f32)],
-    centres: Vec<DVec2>,
+    centres: Vec<(DVec2, f32)>, // where the yards leave room, and how far round
     door: f32, // where along the front it is
     facts: build::Facts,
     dice: Dice,
@@ -238,7 +241,7 @@ impl Yard<'_> {
                     return false;
                 }
             }
-            if self.ways.iter().any(|w| from_way(p, w) < 0.3) || self.centres.iter().any(|c| off(*c, p).length() < 9.0) || !dry(p) {
+            if self.ways.iter().any(|w| from_way(p, w) < 0.3) || self.centres.iter().any(|c| off(c.0, p).length() < c.1) || !dry(p) {
                 return false;
             }
         }
@@ -314,9 +317,10 @@ impl Yard<'_> {
                     }
                 }
                 Fence::Wall => {
-                    let rock = stone(self.facts.land.rock);
-                    self.put(true, BOX, u, -0.25, v, [w, 1.05, 0.17], turn, rock, STONE);
-                    self.put(true, BOX, u, 0.80, v, [w + 0.02, 0.10, 0.22], turn, rock.map(|c| c * 1.25), STONE);
+                    // (weathered: duller and darker than the stone fresh from the quarry)
+                    let rock = stone(self.facts.land.rock).map(|c| c * 0.55 + 0.03);
+                    self.put(true, BOX, u, -0.25, v, [w, 0.85, 0.14], turn, rock, STONE);
+                    self.put(true, BOX, u, 0.60, v, [w + 0.01, 0.07, 0.17], turn, rock.map(|c| c * 1.15), STONE);
                 }
                 Fence::Hedge => {
                     let col = LEAF[2];
@@ -352,11 +356,13 @@ impl Yard<'_> {
         }
         self.put(true, ROUND, u, -0.2, v, [0.13, high + 0.6, 0.13], 0.0, WOOD, BOARDS);
         let col = self.dice.of(&LEAF);
-        self.put(true, BLOB, u, high, v, [crown, crown * 1.6, crown], 0.0, col, LEAVES);
-        for _ in 0..3 {
-            let (du, dv, r) = (self.dice.in_(-0.7, 0.7), self.dice.in_(-0.7, 0.7), self.dice.in_(0.5, 0.85));
-            let up = high + self.dice.in_(0.1, 1.2);
-            self.put(true, BLOB, u + du, up, v + dv, [r, r * 1.5, r], du, col, LEAVES);
+        self.put(true, BLOB, u, high + 0.25, v, [crown * 0.7, crown * 1.2, crown * 0.7], 0.0, col.map(|c| c * 0.7), LEAVES);
+        for k in 0..9 {
+            let a = k as f32 * 2.4 + self.dice.f();
+            let (far, r) = (crown * self.dice.in_(0.45, 0.85), crown * self.dice.in_(0.32, 0.52));
+            let up = high + crown * self.dice.in_(0.0, 1.15);
+            let tone = self.dice.in_(0.8, 1.25);
+            self.put(true, BLOB, u + a.cos() * far, up, v + a.sin() * far, [r, r * 1.4, r], a, col.map(|c| c * tone), LEAVES);
         }
         if self.dice.f() < 0.45 {
             let fruit = self.dice.of(&[[0.5, 0.04, 0.02], [0.6, 0.35, 0.02], [0.45, 0.42, 0.05]]);
@@ -662,7 +668,10 @@ fn home_yard(y: &mut Yard, w: &Who) {
         _ if y.facts.land.rock != build::GRAVEL && y.facts.land.wood < 0.2 && y.dice.f() < 0.6 => Fence::Wall,
         _ => y.dice.of(&[Fence::Pickets(OLD_WOOD), Fence::Rails, Fence::Hedge, Fence::Pickets(WHITE), Fence::Pickets([0.08, 0.14, 0.10])]),
     };
-    if !poor || y.dice.f() < 0.5 {
+    // (some stand open to the street, some at the back or at one side)
+    let open = y.dice.f();
+    let shut_front = y.dice.f() < if poor { 0.35 } else { 0.72 };
+    if shut_front {
         let gate = y.door;
         y.fence(Vec2::new(-edge, front), Vec2::new(gate - 0.9, front), fence);
         y.fence(Vec2::new(gate + 0.9, front), Vec2::new(edge, front), fence);
@@ -670,15 +679,20 @@ fn home_yard(y: &mut Yard, w: &Who) {
             // the gate posts
             let (u, v) = (gate + s * 0.95, front);
             if y.fits(u, v, Vec2::splat(0.07), 0.0, true) {
-                y.put(true, BOX, u, -0.1, v, [0.09, 1.35, 0.09], 0.0, WOOD, BOARDS);
+                y.put(true, BOX, u, -0.1, v, [0.055, 1.15, 0.055], 0.0, OLD_WOOD, BOARDS);
             }
         }
     }
     let round = if y.dice.f() < 0.5 { fence } else { Fence::Rails };
     for s in [-1.0f32, 1.0] {
-        y.fence(Vec2::new(s * edge, front), Vec2::new(s * edge, back), round);
+        if !(open < 0.3 && s == side) {
+            let from = if shut_front { front } else { h.y * 0.4 };
+            y.fence(Vec2::new(s * edge, from), Vec2::new(s * edge, back), round);
+        }
     }
-    y.fence(Vec2::new(-edge, back), Vec2::new(edge, back), round);
+    if !(0.3..0.55).contains(&open) {
+        y.fence(Vec2::new(-edge, back), Vec2::new(edge, back), round);
+    }
     // ---- by the front door
     let door = y.door;
     if w.old || y.dice.f() < 0.25 {
@@ -750,11 +764,8 @@ fn home_yard(y: &mut Yard, w: &Who) {
             }
         }
     }
-    // ---- against the back wall, and along the front
-    let long = y.dice.in_(0.7, 1.6);
-    let u = y.dice.in_(-h.x + long, h.x - long);
-    y.woodpile(u, h.y + 1.55, 0.0, long);
-    y.barrel(-u.signum() * (h.x - 0.3), h.y + 1.55);
+    // ---- along the front (what leans on a wall is the building's own: build.rs)
+    y.barrel(side * (h.x - 0.3), h.y + 1.55);
     if !poor {
         for s in [-1.0f32, 1.0] {
             if y.dice.f() < 0.6 {
@@ -767,7 +778,7 @@ fn home_yard(y: &mut Yard, w: &Who) {
     for s in [-1.0f32, 1.0] {
         let u = s * (h.x + 1.55);
         match (y.dice.f() * 5.0) as u32 {
-            0 => { let v = y.dice.in_(-0.5, 1.0); y.woodpile(u, v, 1.5708, 1.2) }
+            0 => y.flowers(u, h.y * 0.5, 0.4),
             1 => y.barrel(u, h.y - 0.6),
             2 => y.tree(s * (h.x + 2.0), h.y + 1.0),
             3 => y.beds(s * (h.x + 1.8), 0.0, Vec2::new(0.6, 1.6)),
@@ -943,7 +954,7 @@ fn tower(o: &mut Vec<Item>, at: DVec2, seed: u32) {
         }
     }
 }
-// round the tower: a well, stalls with their awnings, benches, lamps and a tree
+// the market: a well, stalls with their awnings, benches, lamps and a tree, along the streets where they meet
 fn square(y: &mut Yard, at: DVec2, seed: u32) {
     let mut d = Dice(seed ^ 0x51ab);
     let mine = |q: DVec2, y: &Yard| y.own.mine(q);
@@ -964,8 +975,6 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
         None
     };
     let c = mine(at, y);
-    y.take(c.x, c.y, Vec2::splat(2.6), 0.0);
-    y.block(c.x, c.y, Vec2::splat(2.0), 0.0, 9.0);
     if let Some(q) = spot(y, 0.95, 4.0, 12.0, &mut d) {
         well(&mut |shape, x, up, z, half, col, sort| y.put(true, shape, q.x + x, up, q.y + z, half, 0.0, col, sort));
         y.block(q.x, q.y, Vec2::splat(0.75), 0.0, 1.0);
@@ -1023,7 +1032,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
     let ix = index(t);
     let none = vec![];
     let ways = ix.ways.get(&c).unwrap_or(&none);
-    let centres: Vec<DVec2> = (-1..=1).flat_map(|j| (-1..=1).map(move |i| (c.0 + i, c.1 + j))).flat_map(|k| ix.centres.get(&k).into_iter().flatten().map(|c| c.at)).collect();
+    let centres: Vec<(DVec2, f32)> = (-1..=1).flat_map(|j| (-1..=1).map(move |i| (c.0 + i, c.1 + j))).flat_map(|k| ix.centres.get(&k).into_iter().flatten().map(|c| (c.at, if c.tower { 5.0 } else { 11.0 }))).collect();
     let (mut big, mut small, mut solid, mut lamps) = (vec![], vec![], vec![], vec![]);
     let mut finish = |y: Yard| {
         big.extend(y.big);
@@ -1054,7 +1063,12 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let Some(own) = near.first().copied() else { continue };
         let facts = own.inner.map_or_else(Default::default, |i| i.facts);
         let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, facts, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![] };
-        square(&mut y, c.at, c.seed);
+        if c.tower {
+            let q = y.own.mine(c.at);
+            y.block(q.x, q.y, Vec2::splat(2.0), 0.0, 9.0);
+        } else {
+            square(&mut y, c.at, c.seed);
+        }
         finish(y);
     }
     big.sort_by_key(|i| i.shape);

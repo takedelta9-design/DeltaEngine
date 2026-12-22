@@ -183,15 +183,15 @@ fn fs_yard(in: YV) -> @location(0) vec4<f32> {
         else { lit = 1.0 - 0.45 * max(lines(along + own, 0.17, 0.014, px), 0.0); }
         alb *= mix(1.0, 0.8 + 0.4 * y_hash(u32(floor((along + own) / 0.17 + 40.0)) + in.what.z), fine);
     } else if (sort == Y_STONE) {
-        let row = floor(q.y / 0.22);
-        lit = 1.0 - 0.5 * max(lines(q.y, 0.22, 0.025, px), lines(along + row * 0.19, 0.37, 0.025, px));
-        alb *= mix(1.0, 0.7 + 0.6 * y_hash(u32(row + 40.0) * 57u + u32(floor((along + row * 0.19) / 0.37 + 40.0)) + in.what.z), fine);
+        let row = floor(q.y / 0.14);
+        lit = 1.0 - 0.4 * max(lines(q.y, 0.14, 0.018, px), lines(along + row * 0.11, 0.23, 0.018, px));
+        alb *= mix(1.0, 0.75 + 0.5 * y_hash(u32(row + 40.0) * 57u + u32(floor((along + row * 0.11) / 0.23 + 40.0)) + in.what.z), fine);
     } else if (sort == Y_LEAVES) {
         let k = vnoise(vec2<f32>(q.x * 11.0 + q.z * 8.0 + own, q.y * 11.0 - q.z * 5.0));
         let big = vnoise(vec2<f32>(q.x * 3.5 - q.z * 2.5 + own, q.y * 3.5 + q.x));
         alb = in.colour * mix(1.0, 0.45 + 1.3 * k * (0.5 + big), fine * 0.8 + 0.2);
         // (ragged at its outline)
-        if (shape == Y_BLOB && abs(dot(n, d)) < 0.5 && k < 0.42) { discard; }
+        if (shape == Y_BLOB && (k < 0.27 || abs(dot(n, d)) < 0.65 && k < 0.55)) { discard; }
     } else if (sort == Y_SOIL) {
         alb = in.colour * (0.6 + 0.8 * vnoise(vec2<f32>(q.x * 14.0, q.z * 14.0 + q.y * 9.0 + own)));
     } else if (sort == Y_CLOTH) {
