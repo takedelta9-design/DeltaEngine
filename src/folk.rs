@@ -1229,6 +1229,7 @@ mod tests {
     // PLACE=<nr>: who does what at which hour
     #[test]
     fn town_day() {
+        needs!(Assets);
         crate::world::set_world(&crate::params::Params::default());
         towns::load(&|_| {});
         let Some(b) = towns::people() else { return };
@@ -1358,6 +1359,7 @@ mod tests {
     // HOUR=8 SECS=60: a town lives round the player. Nobody goes through walls, gets stuck or stands where the ground is not
     #[test]
     fn town_lives() {
+        needs!(Assets);
         let ask = |n: &str, d: f32| std::env::var(n).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
         if !alone("town_lives") {
             return;

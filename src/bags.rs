@@ -2076,6 +2076,7 @@ mod check {
     // every bag through hand, back, search and the other hand, in numbers
     #[test]
     fn bags_in_the_world() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let mut spot = (f32::MAX, Vec2::ZERO);
         for i in 0..3000 {
@@ -2227,6 +2228,7 @@ mod check {
     // a bag is in the picture, in the hand and on the back: the same small picture with and without it
     #[test]
     fn bags_are_drawn() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let (w, h) = (640u32, 360u32);
         let (mut sc, st) = creator::Scene::new_world(init_gpu(), w, h, None).expect("human assets must exist");

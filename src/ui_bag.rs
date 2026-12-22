@@ -782,6 +782,7 @@ mod tests {
     }
     #[test]
     fn bag_screen() {
+        needs!(Assets);
         let mut t = Try::new();
         let s = &mut t.sc;
         s.stage.items.clear();
@@ -829,6 +830,7 @@ mod tests {
     }
     #[test]
     fn bag_pictures() {
+        needs!(Card);
         let gpu = crate::init_gpu();
         let row = |i: usize, name: &str, kg: f32, l: f32, note: &'static str, look: Look| Row { what: Thing::Item(i), name: name.into(), kg, litres: l, note, look, wear: matches!(look, Look::Pack | Look::Sling), bag: matches!(look, Look::Pack | Look::Sling | Look::Duffle), far: 0.0 };
         let v = View {

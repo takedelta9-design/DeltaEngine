@@ -741,6 +741,7 @@ mod tests {
     // the walls, the roofs and what the card is told, held against the list of what stands; WORLD=worlds/<seed> another world
     #[test]
     fn towns_stand() {
+        needs!(Assets);
         landmap::choose(std::env::var("WORLD").unwrap_or_else(|_| "assets/world/42".into()));
         set_world(&Params::default());
         let t0 = Instant::now();
@@ -839,6 +840,7 @@ mod tests {
     // the ground the graphics card works out, against the one the houses stand on and people walk on
     #[test]
     fn land_is_the_same_on_the_card() {
+        needs!(Windows, Assets);
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = wgpu::Backends::DX12;
         let instance = wgpu::Instance::new(desc);

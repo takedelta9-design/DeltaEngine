@@ -245,6 +245,7 @@ mod tests {
     // everything that can be asked, asked of some people; OUT=<folder> draws the panel there, without the graphics card
     #[test]
     fn talk_panel() {
+        needs!(Assets);
         let out = std::env::var("OUT").ok();
         towns::load(&|_| {});
         let Some(b) = towns::people() else { return };

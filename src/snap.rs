@@ -305,6 +305,7 @@ mod tests {
     // the halves of every branch are closed, as much wood as the whole one, and come back from a saved world
     #[test]
     fn snap_halves_fit() {
+        needs!(Assets);
         let raw = std::fs::read("assets/props/props.bin").unwrap();
         let t0 = std::time::Instant::now();
         let (more, first) = load(&raw);
