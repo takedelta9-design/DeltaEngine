@@ -176,7 +176,11 @@ fn leaves(o: &mut Out, v: &View, now: &Now) {
                 let from = DVec2::new((cx + i) as f64 + r(4) as f64, (cz + j) as f64 + r(5) as f64) * CELL as f64 - org;
                 let from = Vec2::new(from.x as f32, from.y as f32);
                 // out of a crown, or not at all
-                let crown = (v.crown)(from.x, from.y) - world::land(from.x, from.y).0;
+                let top = (v.crown)(from.x, from.y);
+                if top < -1.0e8 {
+                    continue;
+                }
+                let crown = top - world::land(from.x, from.y).0;
                 if crown < 2.0 {
                     continue;
                 }
@@ -486,7 +490,7 @@ impl Motes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn view(time: f32) -> View {
+    fn view(time: f32) -> View<'static> {
         View { crown: &|_, _| 9.0, time, day: 280.0, eye: Vec3::new(0.0, 2.0, 0.0), vp: Mat4::IDENTITY, fwd: Vec3::Z, rain: 0.0, wind: 1.0, sun: Vec3::new(0.3, 0.8, 0.5).normalize(), sun_rad: Vec3::ONE, amb: Vec3::splat(0.2), exposure: 0.4 }
     }
     #[test]
