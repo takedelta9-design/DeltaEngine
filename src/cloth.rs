@@ -1700,12 +1700,14 @@ pub struct Wardrobe {
     scr: AdvanceScratch,
     pub hat: Option<std::sync::Arc<super::cloth_dress::HatMesh>>, // townspeople only (cloth_dress.rs)
     hat_now: Vec<ClothVertex>,                                    // where it is on their head
+    pub held: Option<crate::held::Item>,                          // in the right hand (held.rs)
+    held_now: Vec<ClothVertex>,                                   // where it is
     pub extras: super::cloth_dress::Extras,                       // apron, belt, neck scarf
     sewn: Sewn,
 }
 impl Default for Wardrobe {
     fn default() -> Wardrobe {
-        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hat: None, hat_now: vec![], extras: Default::default(), sewn: Default::default() }
+        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hat: None, hat_now: vec![], held: None, held_now: vec![], extras: Default::default(), sewn: Default::default() }
     }
 }
 impl Wardrobe {
@@ -1722,6 +1724,12 @@ impl Wardrobe {
         self.hat = hat;
         self.hat_now.clear();
         self.changed = next_change();
+    }
+    pub fn hold_item(&mut self, item: Option<crate::held::Item>) {
+        if self.held != item {
+            (self.held, self.changed) = (item, next_change());
+            self.held_now.clear();
+        }
     }
     pub fn set_extras(&mut self, e: super::cloth_dress::Extras) {
         self.extras = e;
@@ -1780,6 +1788,15 @@ impl Wardrobe {
             let r = s.rest.j[b] + local;
             plain_vertex(p, q, r, n, c, h.cloth)
         }));
+    }
+    // and what they hold where the right wrist goes
+    fn place_held(&mut self, s: &Scene) {
+        self.held_now.clear();
+        let Some(item) = self.held else { return };
+        let b = s.d.bone("wrist.R");
+        let (Some(at), Some(turn)) = (s.pose.t.get(b), s.pose.r.get(b)) else { return };
+        let cloth = crate::held::mesh(item).cloth;
+        self.held_now.extend(crate::held::on_wrist(&s.d, &s.rest, item).map(|(local, n, c)| plain_vertex(*at + *turn * local, *turn * n, s.rest.j[b] + local, n, c, cloth)));
     }
     pub fn set_tailor(&mut self, t: std::sync::Arc<Tailor>) {
         self.tailor = Some(t);
@@ -2001,6 +2018,7 @@ pub fn step(s: &mut Scene, dt: f32) {
     }
     w.advance(s, dt);
     w.place_hat(s);
+    w.place_held(s);
     w.place_extras(s);
     s.cloth = w;
 }
@@ -2010,6 +2028,7 @@ pub fn step_fast(s: &mut Scene) {
     w.drape = true;
     w.advance(s, 0.0);
     w.place_hat(s);
+    w.place_held(s);
     w.place_extras(s);
     s.cloth = w;
 }
@@ -2339,6 +2358,11 @@ impl Draw {
             let from = v.len() as u32;
             v.extend_from_slice(&w.hat_now);
             ix.extend(h.idx.iter().map(|i| i + from));
+        }
+        if let Some(item) = w.held.filter(|_| !w.held_now.is_empty()) {
+            let from = v.len() as u32;
+            v.extend_from_slice(&w.held_now);
+            ix.extend(crate::held::mesh(item).idx.iter().map(|i| i + from));
         }
         if !w.sewn.now.is_empty() {
             let from = v.len() as u32;
