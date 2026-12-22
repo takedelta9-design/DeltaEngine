@@ -4233,8 +4233,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.walking {
                 let cam_xz = glam::Vec2::new(self.pos.x, self.pos.z);
                 let mut teleported = false;
+                let mut refused = false;
                 if let Some((sc, _)) = &mut self.player {
-                    if cam_xz.distance(sc.place) > 25.0 && terrain_h(cam_xz.x, cam_xz.y) > 0.5 {
+                    // they are put down under the camera, but not into the sea, nor on the bed of a lake or a river
+                    let (bed, water) = world::land(cam_xz.x, cam_xz.y);
+                    let far = cam_xz.distance(sc.place) > 25.0;
+                    let footing = bed > 0.5 && water - bed < 1.0;
+                    refused = far && !footing;
+                    if far && footing {
                         let facing = self.yaw.cos().atan2(self.yaw.sin());
                         sc.place_world(cam_xz, facing);
                         teleported = true;
@@ -4251,7 +4257,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     self.refresh_trunks(true);
                 }
                 self.pitch = self.pitch.clamp(-1.15, 0.85);
-                self.toast("Character mode", ui_kit::PLAYER_COLORS[0]);
+                self.toast(if refused { "Character mode: no footing down there, back where you were" } else { "Character mode" }, ui_kit::PLAYER_COLORS[0]);
             } else {
                 self.toast("Free-fly mode", ui_kit::PLAYER_COLORS[1]);
             }
