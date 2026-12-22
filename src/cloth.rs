@@ -1686,10 +1686,12 @@ pub struct Wardrobe {
     hide_new: std::cell::Cell<bool>, // it has changed since the skin was last painted
     skin: Vec<[f32; 4]>,             // the paint over the skin as the creator last gave it
     scr: AdvanceScratch,
+    pub hat: Option<std::sync::Arc<super::cloth_dress::HatMesh>>, // townspeople only (cloth_dress.rs)
+    hat_now: Vec<ClothVertex>,                                    // where it is on their head
 }
 impl Default for Wardrobe {
     fn default() -> Wardrobe {
-        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default() }
+        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hat: None, hat_now: vec![] }
     }
 }
 impl Wardrobe {
@@ -1701,6 +1703,24 @@ impl Wardrobe {
     }
     pub fn tailor_shared(&mut self, d: &Data, c: &Person) -> std::sync::Arc<Tailor> {
         self.tailor.get_or_insert_with(|| std::sync::Arc::new(Tailor::new(d, c))).clone()
+    }
+    pub fn set_hat(&mut self, hat: Option<std::sync::Arc<super::cloth_dress::HatMesh>>) {
+        self.hat = hat;
+        self.hat_now.clear();
+        self.changed = next_change();
+    }
+    // The hat is a rigid piece: it goes where the head bone goes
+    fn place_hat(&mut self, s: &Scene) {
+        self.hat_now.clear();
+        let Some(h) = &self.hat else { return };
+        let b = s.d.bone("head");
+        let (Some(at), Some(turn)) = (s.pose.t.get(b), s.pose.r.get(b)) else { return };
+        self.hat_now.extend(h.points.iter().map(|&(local, n, c)| {
+            let (p, q) = (*at + *turn * local, *turn * n);
+            let r = s.rest.j[b] + local;
+            // no seams, no print, no folds (finish.w < 0: plain)
+            [p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z, n.x, n.y, n.z, c[0], c[1], c[2], 1.0, 0.0, 0.0, 0.0, c[0], c[1], c[2], h.cloth as f32, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        }));
     }
     pub fn set_tailor(&mut self, t: std::sync::Arc<Tailor>) {
         self.tailor = Some(t);
@@ -1919,6 +1939,7 @@ pub fn step(s: &mut Scene, dt: f32) {
         w.drape = true;
     }
     w.advance(s, dt);
+    w.place_hat(s);
     s.cloth = w;
 }
 // Fast skin-anchored garment placement with zero chain-physics substeps (used when baking impostor NPC tiles).
@@ -1926,6 +1947,7 @@ pub fn step_fast(s: &mut Scene) {
     let mut w = std::mem::take(&mut s.cloth);
     w.drape = true;
     w.advance(s, 0.0);
+    w.place_hat(s);
     s.cloth = w;
 }
 impl Wardrobe {
@@ -2249,6 +2271,11 @@ impl Draw {
             let from = v.len() as u32;
             p.points_with(v, w.inspect, sum, squeeze, normals);
             ix.extend(p.sim.tri.iter().flatten().map(|i| i + from));
+        }
+        if let Some(h) = w.hat.as_ref().filter(|_| !w.hat_now.is_empty()) {
+            let from = v.len() as u32;
+            v.extend_from_slice(&w.hat_now);
+            ix.extend(h.idx.iter().map(|i| i + from));
         }
         self.hand_with(dv, q, v, ix, w.changed, now);
     }

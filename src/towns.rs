@@ -99,6 +99,8 @@ pub struct Towns {
     fine: Vec<(DVec2, f32, f32, std::ops::Range<u32>)>, // like `parts`, in smaller squares
     openings: Vec<[u32; 4]>,
     near: HashMap<(i32, i32), Vec<u32>>,
+    blocks: Vec<build::Block>,   // what is solid outside the walls, building by building
+    block_of: Vec<u32>,          // where those of each begin, and one more: the end
     inst: Vec<Inst>,
     parts: Vec<(DVec2, f32, f32, std::ops::Range<u32>)>, // middle, how far it reaches, the middle of its height; which of `masses`
     items: Vec<Item>,
@@ -165,10 +167,16 @@ fn firm_look(kind: usize, most: u32, f: u32) -> Look {
     use trades::*;
     let n = most as f32;
     let (storeys, high, pitch, walls, roof): (f32, f32, f32, &[usize], usize) = match kind {
-        FARM | HERDS => (1.0, 4.2, 0.85, &[5, 3, 4], 2),
-        BOATS | WOODS | QUARRY | CARTER | BUILDER => (1.0, 3.6, 0.6, &[3, 4, 5], 2),
+        FARM => (1.0, 4.2, 0.85, &[5, 3, 4], 3), // under thatch
+        HERDS => (1.0, 4.2, 0.85, &[5, 3, 4], 2),
+        BOATS => (1.0, 3.6, 0.6, &[3, 4, 5], 1), // tarred
+        WOODS => (1.0, 3.6, 0.6, &[3, 4], 2),    // shingles
+        QUARRY => (1.0, 3.6, 0.6, &[4, 2], 4),   // dark tiles on stone
+        CARTER => (1.0, 3.6, 0.6, &[3, 4, 5], 5), // tin
+        BUILDER => (1.0, 3.6, 0.6, &[3, 4, 5], 0), // tiles
         MINE | COLLIERY | PLANT => (1.0, if n > 20.0 { 8.0 } else { 4.5 }, 0.35, &[2, 4], 1),
-        WEAVER | SMITH | JOINER | BREWER | ENGINES => (if n > 60.0 { 2.0 } else { 1.0 }, if n > 14.0 { 4.4 } else { 3.2 }, 0.4, &[2, 2, 8], 1),
+        JOINER => (1.0, 3.2, 0.4, &[8, 3], 5),
+        WEAVER | SMITH | BREWER | ENGINES => (if n > 60.0 { 2.0 } else { 1.0 }, if n > 14.0 { 4.4 } else { 3.2 }, 0.4, &[2, 2, 8], 1),
         HOSPITAL | TEACHER | HALL | OFFICE => (if n > 60.0 { 4.0 } else if n > 16.0 { 3.0 } else { 2.0 }, 3.1, 0.5, &[0, 2, 6, 8], 1),
         GARAGE => (1.0, 4.0, 0.22, &[6, 4], 5),
         INN => (2.0, 2.8, 0.85, &[0, 1, 8], 0),
@@ -312,11 +320,13 @@ impl Towns {
         let (mut inst, mut parts) = (vec![], vec![]);
         let (mut of, mut masses, mut openings) = (vec![], vec![], vec![]);
         let (mut fine, mut fines) = (vec![], vec![]);
+        let (mut blocks, mut block_of) = (vec![], vec![]);
         for c in made.chunk_by(|a, b| part(a.0.at) == part(b.0.at)) {
             let first = masses.len() as u32;
             for c in c.chunk_by(|a, b| small(a.0.at) == small(b.0.at)) {
             let few = fine.len() as u32;
             for m in c {
+                block_of.push(blocks.len() as u32);
                 for (j, i) in m.1.iter().enumerate() {
                     let n = inst.len() as u32;
                     of.push(masses.len() as u32);
@@ -324,6 +334,7 @@ impl Towns {
                     match m.0.inner {
                         Some(inner) => {
                             let (big, more) = build::house(&inner, i.size, n);
+                            blocks.extend(build::blocks(big.iter().chain(&more), inner.deep, inner.half));
                             masses.extend(big);
                             fine.extend(more);
                         }
@@ -342,6 +353,7 @@ impl Towns {
             parts.push(bound(c, first..masses.len() as u32));
         }
         of.push(masses.len() as u32);
+        block_of.push(blocks.len() as u32);
         let shift = masses.len() as u32;
         masses.extend(fine);
         let fine = fines.into_iter().map(|(a, b, c, r)| (a, b, c, r.start + shift..r.end + shift)).collect();
@@ -363,7 +375,11 @@ impl Towns {
                 }
             }
         }
-        Towns { solids, first, of, masses, fine, openings, near, inst, parts, items, places }
+        Towns { solids, first, of, masses, fine, openings, near, blocks, block_of, inst, parts, items, places }
+    }
+    // what is solid of it outside its walls (build::Block)
+    pub fn blocks(&self, k: u32) -> &[build::Block] {
+        &self.blocks[self.block_of[k as usize] as usize..self.block_of[k as usize + 1] as usize]
     }
     // the pieces the building k is made of (for a bridge, those of all its planks)
     pub fn masses(&self, k: u32) -> &[Mass] {
@@ -507,28 +523,45 @@ pub fn out_whole(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
 }
 fn out_of(p: Vec2, y: f32, r: f32, tall: f32, step: f32, rooms: bool) -> Vec2 {
     let Some(t) = get() else { return Vec2::ZERO };
-    let mut by = crate::yards::out(p, y, r, tall, step); // fences and what stands in the yards
-    for s in t.at(world::to_abs2(p)).filter(|s| !s.deck && s.eave > y + step && s.foot < y + tall) {
-        let q = s.mine(world::to_abs2(p + by));
-        if let Some(m) = crate::inside::plan_of(s.k).filter(|_| rooms) {
-            by += s.turn(m.out(q, y - s.floor(), r, tall, step));
-            continue;
+    let mut by = Vec2::ZERO;
+    // where a post, a wall and a fence meet, out of one can be into the next: go round again until clear of all
+    for _ in 0..8 {
+        let was = by;
+        by += crate::yards::out(p + by, y, r, tall, step); // fences and what stands in the yards
+        for s in t.at(world::to_abs2(p)).filter(|s| !s.deck && s.eave > y + step && s.foot < y + tall) {
+            // porch posts, stacks and sheds against its walls
+            for b in t.blocks(s.k).iter().filter(|b| s.foot + b.top > y + step) {
+                let q = s.mine(world::to_abs2(p + by));
+                let m = push_out(q - (b.lo + b.hi) * 0.5, (b.hi - b.lo) * 0.5, r);
+                by += s.along * m.x + s.back() * m.y;
+            }
+            let q = s.mine(world::to_abs2(p + by));
+            if let Some(m) = crate::inside::plan_of(s.k).filter(|_| rooms) {
+                by += s.turn(m.out(q, y - s.floor(), r, tall, step));
+                continue;
+            }
+            let m = push_out(q, s.half, r);
+            by += s.along * m.x + s.back() * m.y;
         }
-        let c = q.clamp(-s.half, s.half);
-        let d = q - c;
-        let l = d.length();
-        let m = if l >= r {
-            continue;
-        } else if l > 1e-5 {
-            d * (r / l - 1.0)
-        } else {
-            // inside: out through the nearest side
-            let (a, b) = (s.half.x - q.x.abs(), s.half.y - q.y.abs());
-            if a < b { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (b + r) * q.y.signum()) }
-        };
-        by += s.along * m.x + s.back() * m.y;
+        if (by - was).length() < 0.005 {
+            break;
+        }
     }
     by
+}
+// how far somebody round, `r` wide, at q has to move to be clear of a box of half `half` round 0
+fn push_out(q: Vec2, half: Vec2, r: f32) -> Vec2 {
+    let d = q - q.clamp(-half, half);
+    let l = d.length();
+    if l >= r {
+        Vec2::ZERO
+    } else if l > 1e-5 {
+        d * (r / l - 1.0)
+    } else {
+        // inside: out through the nearest side
+        let (a, b) = (half.x - q.x.abs(), half.y - q.y.abs());
+        if a < b { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (b + r) * q.y.signum()) }
+    }
 }
 // how far along a ray the first wall, roof or bridge is. The ray is short: what stands closer to its begin than 14 m is looked at
 pub fn hit(o: Vec3, d: Vec3, far: f32) -> Option<f32> {

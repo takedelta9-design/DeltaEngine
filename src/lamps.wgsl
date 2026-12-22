@@ -55,14 +55,18 @@ fn fs_spill(in: LV) -> @location(0) vec4<f32> {
     if (far >= in.at.w) { discard; }
     let l = to / max(far, 1.0e-3);
     // only in front of its own wall: nothing shines back into the house
-    let front = smoothstep(0.02, 0.45, dot(-to, in.out.xyz) / max(far, 0.05));
+    // a lantern (wide.w under 0) lights all round
+    let lantern = in.wide.w < 0.0;
+    var front = smoothstep(0.02, 0.45, dot(-to, in.out.xyz) / max(far, 0.05));
+    if (lantern) { front = 1.0; }
     if (front <= 0.0) { discard; }
     // the shape of the opening, thrown out and widening, with the shadow of the middle bar in it
     let ahead = dot(-to, in.out.xyz);
     let wide = in.wide.w + 0.45 * ahead;
     let along = abs(dot(-to, in.wide.xyz));
     let shape = (1.0 - smoothstep(wide - 0.15, wide + 0.35 + 0.1 * ahead, along)) * mix(0.55, 1.0, smoothstep(0.03, 0.10 + 0.03 * ahead, along));
-    let pool = 0.08 + 0.92 * shape;
+    var pool = 0.08 + 0.92 * shape;
+    if (lantern) { pool = 1.0; }
     // the way the surface looks, from its neighbours in the picture (the nearer one each way, so that edges stay clean)
     let r = seen(px + vec2<i32>(1, 0));
     let le = seen(px - vec2<i32>(1, 0));

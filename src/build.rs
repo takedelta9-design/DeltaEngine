@@ -527,6 +527,21 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
         k.fine(BOX, DARK, [a + 0.06, 0.0, z * 0.25], [b - 0.06, i.deep + 0.85, z * 0.85]);
     }
 }
+// which end of the house is which: from 5 cm to `out` metres beyond the wall at the end `e` (-1 or 1)
+fn beyond(e: f32, x: f32, out: f32) -> (f32, f32) {
+    if e < 0.0 { (-x - out, -x - 0.05) } else { (x + 0.05, x + out) }
+}
+// logs or sawn timber piled along the front from a to b: long ones in tiers, pale where they were cut
+fn pile(k: &mut Kit, a: f32, b: f32, z: f32, tiers: u32, mat: u32) {
+    for t in 0..tiers {
+        let inset = t as f32 * 0.16;
+        let y = t as f32 * 0.34;
+        for row in 0..(3 - t.min(2)) {
+            let n = -z - 1.14 + inset + row as f32 * 0.34;
+            k.big(BOX, mat, [a + inset * 0.6, y, n], [b - inset * 0.6, y + 0.28, n + 0.27]);
+        }
+    }
+}
 // a turret on the ridge with a pointed roof
 fn turret(k: &mut Kit, at: f32, half: f32, y: f32, body: f32, cap: f32, mat: u32) {
     k.big(BOX, mat, [at - half, y, -half], [at + half, y + body, half]);
@@ -552,6 +567,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     let top = wall + high;
     let side = if die(s, 12) < 0.5 { -1.0 } else { 1.0 };
     let door = i.deep + (i.high - 0.5).min(2.5);
+    let at = front_door(&openings(i)).at;
     let ridge_chimney = |k: &mut Kit, at: f32, fat: f32, up: f32| k.chimney(at, 0.0, (fat, fat), (wall + high * 0.5, top + up));
     match t {
         FARM => {
@@ -560,6 +576,10 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             // the loft door, and the beam over it
             k.big(BOX, DARK, [-0.9, wall - 1.0, -z - 0.08], [0.9, wall + 0.5, -z]);
             k.big(BOX, DARK, [-0.09, wall + 0.75, -z - 1.1], [0.09, wall + 0.93, -z]);
+            // hay, stacked under a little roof of thatch at one end
+            let (a, b) = beyond(side, x, 0.8);
+            k.big(BOX, COVER, [a, 0.0, -z * 0.85], [b, i.deep + 2.5, z * 0.1]);
+            k.roof((a, b), (-z * 0.85, z * 0.1), i.deep + 2.5, 0.9, 1.0);
         }
         HERDS => {
             k.roof((-x, x), (-z, z), wall, high, 1.0);
@@ -573,16 +593,41 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.big(CROSS, COVER, [-x, wall, -z - 0.3], [x, wall + high * 1.6, 0.0]);
             k.big(BOX, DARK, [-x * 0.62, i.deep, -z - 0.09], [x * 0.62, wall - 0.25, -z]);
             k.big(BOX, DARK, [-0.1, wall + high * 1.0, -z - 1.15], [0.1, wall + high * 1.0 + 0.2, -z]);
+            // a boat on trestles, keel up
+            let (a, b) = (1.15, x - 0.05);
+            for p in [a + 0.5, b - 0.5] {
+                k.big(BOX, DARK, [p - 0.07, 0.0, -z - 1.05], [p + 0.07, i.deep + 0.6, -z - 0.25]);
+            }
+            for (n, (end, side_in)) in [(0.0, 0.0), (0.22, 0.14), (0.5, 0.28f32)].into_iter().enumerate() {
+                let y = i.deep + 0.6 + n as f32 * 0.22;
+                k.big(BOX, TRIM, [a + end, y, -z - 1.16 + side_in], [b - end, y + 0.22, -z - 0.14 - side_in]);
+            }
+            k.big(BOX, DARK, [a + 0.6, i.deep + 1.26, -z - 0.7], [b - 0.6, i.deep + 1.36, -z - 0.6]);
         }
         WOODS | JOINER => {
             k.roof((-x, x), (-z, z), wall, high * 1.35, 0.0);
-            k.big(SHED, COVER, [-x, door + 0.15, -z - 1.15], [x, door + 0.75, -z]);
-            for j in 0..4 {
-                k.post(-x + 0.1 + j as f32 * (2.0 * x - 0.2) / 3.0, -z - 1.05, (0.0, door + 0.2), 0.07);
+            if t == JOINER {
+                k.big(SHED, COVER, [-x, door + 0.15, -z - 1.15], [x, door + 0.75, -z]);
+                for j in 0..4 {
+                    k.post(-x + 0.1 + j as f32 * (2.0 * x - 0.2) / 3.0, -z - 1.05, (0.0, door + 0.2), 0.07);
+                }
             }
-            // stacked timber at one end
-            let (a, b) = if side < 0.0 { (-x - 0.75, -x - 0.05) } else { (x + 0.05, x + 0.75) };
-            k.big(BOX, DARK, [a, 0.0, -z * 0.7], [b, i.deep + if t == WOODS { 1.7 } else { 1.0 }, z * 0.7]);
+            if t == WOODS {
+                // trunks at both sides of the door, and cut wood at an end
+                for (a, b) in [(-x, -1.25), (1.25, x)] {
+                    pile(k, a, b, z, 3, TRIM);
+                }
+                let (a, b) = beyond(side, x, 0.75);
+                k.big(BOX, DARK, [a, 0.0, -z * 0.7], [b, i.deep + 1.7, z * 0.7]);
+            } else {
+                // sawn planks, drying in layers
+                for n in 0..5 {
+                    let y = n as f32 * 0.22;
+                    let (a, b) = beyond(side, x, 0.78);
+                    k.big(BOX, TRIM, [a, y + 0.12, -z * 0.8], [b, y + 0.22, z * 0.8]);
+                }
+                pile(k, 1.25, x, z, 1, TRIM);
+            }
             if t == JOINER {
                 ridge_chimney(k, side * x * 0.6, 0.24, 0.6);
             }
@@ -596,6 +641,20 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.big(BOX, DARK, [a, top + 4.0, -0.12], [b, top + 4.24, 0.12]);
             let load = if side < 0.0 { b - 0.6 } else { a + 0.1 };
             k.big(BOX, crate::build::STONE, [load, top + 1.7, -0.35], [load + 0.5, top + 2.3, 0.35]);
+            if t == QUARRY {
+                // cut blocks, waiting to be carted off
+                for (n, (a, b)) in [(-x, -x * 0.62), (-x * 0.55, -x * 0.25), (x * 0.25, x * 0.55), (x * 0.62, x)].into_iter().enumerate() {
+                    k.big(BOX, crate::build::STONE, [a, 0.0, -z - 1.1], [b, i.deep + 0.55, -z - 0.25]);
+                    if n % 3 == 0 {
+                        k.big(BOX, crate::build::STONE, [a + 0.2, i.deep + 0.58, -z - 0.98], [b - 0.2, i.deep + 1.1, -z - 0.35]);
+                    }
+                }
+                let (a, b) = beyond(-side, x, 0.8);
+                for (n, h) in [1.5f32, 1.0, 0.55].into_iter().enumerate() {
+                    let at = -z * 0.8 + n as f32 * z * 0.55;
+                    k.big(BOX, crate::build::STONE, [a, 0.0, at], [b, i.deep + h, at + z * 0.5]);
+                }
+            }
             if t == BUILDER {
                 for y in [i.deep + 1.6, wall - 0.2] {
                     k.big(BOX, TRIM, [-x, y, -z - 0.85], [x * 0.2, y + 0.08, -z - 0.05]);
@@ -622,6 +681,10 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.chimney(side * (x + 0.3), z * 0.2, (0.3, 0.75), (0.0, top + 1.2));
             k.chimney(-side * x * 0.5, 0.0, (0.26, 0.26), (wall + high * 0.5, top + 0.5));
             k.big(SHED, TRIM, [-x * 0.8, door + 0.1, -z - 0.95], [x * 0.8, door + 0.55, -z]);
+            // the oven stands out at the end with the stack, domed
+            let (a, b) = beyond(side, x, 0.78);
+            k.big(BOX, BRICK, [a, 0.0, -z * 0.75], [b, i.deep + 1.5, z * 0.75]);
+            k.roof((a, b), (-z * 0.75, z * 0.75), i.deep + 1.5, 0.8, 1.0);
         }
         WEAVER => {
             k.roof((-x, x), (-z, z), wall, high, 0.0);
@@ -636,6 +699,11 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.big(SHED, DARK, [-x, door + 0.1, -z - 1.15], [x * 0.35, door + 0.6, -z]);
             for p in [-x + 0.1, x * 0.25] {
                 k.post(p, -z - 1.05, (0.0, door + 0.15), 0.08);
+            }
+            // the coal heap, black at the end of the forge
+            let (a, b) = beyond(-side, x, 0.8);
+            for (h, w) in [(0.45, 0.8), (0.85, 0.55), (1.2, 0.28f32)] {
+                k.big(BOX, DARK, [a, 0.0, -z * w], [b, i.deep + h, z * w]);
             }
         }
         BREWER => {
@@ -696,7 +764,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
         }
         DOCTOR => {
             k.roof((-x, x), (-z, z), wall, high, 1.0);
-            porch(k, i, x, z, 0.0, 2);
+            porch(k, i, x, z, at, 2);
             dormer(k, 0.0, z, wall, high.max(1.8), -1.0);
             k.chimney(-x * 0.45, z * 0.2, (0.28, 0.26), (wall, top + 0.6));
             k.chimney(x * 0.45, z * 0.2, (0.28, 0.26), (wall, top + 0.6));
@@ -725,7 +793,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             }
             k.big(BOX, DARK, [at - 0.25, top + 0.55, -0.25], [at + 0.25, top + 1.05, 0.25]);
             k.roof((at - 0.7, at + 0.7), (-0.7, 0.7), top + 1.3, 1.1, 1.0);
-            porch(k, i, x, z, 0.0, 2);
+            porch(k, i, x, z, at, 2);
             ridge_chimney(k, side * x * 0.8, 0.25, 0.7);
         }
         CARTER => {
@@ -762,13 +830,53 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
                 k.big(BOX, TRIM, [-0.6, top + 1.1, sz * 1.25 - 0.04], [0.6, top + 2.3, sz * 1.25 + 0.04]);
                 k.fine(BOX, DARK, [-0.05, top + 1.65, sz * 1.31 - 0.02], [0.05, top + 2.15, sz * 1.31 + 0.02]);
             }
-            porch(k, i, x, z, 0.0, 3);
+            porch(k, i, x, z, at, 3);
         }
         _ => k.roof((-x, x), (-z, z), wall, high, 0.0),
     }
     if t != ENGINES {
         eaves(k, i, x, z, wall, high);
     }
+}
+// Nothing that reaches down to where one walks stands before the front door: a post moves to the side of it, anything longer is cut short there
+fn clear_door(l: &mut Vec<Mass>, i: &Inside, z: f32) {
+    let open = openings(i);
+    let door = front_door(&open);
+    let (a, b) = (door.at - door.half.x - 0.1, door.at + door.half.x + 0.1);
+    let head = i.deep + 2.0; // what begins above this is walked under
+    l.retain_mut(|m| {
+        if m.lo[2] > -z - 0.2 || m.lo[1] >= head || m.hi[1] <= i.deep + 0.2 || m.hi[0] <= a || m.lo[0] >= b || m.kind() == WALLS {
+            return true;
+        }
+        let w = m.hi[0] - m.lo[0];
+        if w < 0.4 {
+            let to = if (m.lo[0] + m.hi[0]) * 0.5 < door.at { a - w } else { b };
+            (m.lo[0], m.hi[0]) = (to, to + w);
+        } else if a - m.lo[0] > m.hi[0] - b {
+            m.hi[0] = a;
+        } else {
+            m.lo[0] = b;
+        }
+        m.hi[0] - m.lo[0] > 0.05
+    });
+}
+// What of a building stands on the ground outside its walls and cannot be walked through: posts, stacks, piles, sheds, a boat.
+// In the building's own coordinates: from and to (x, z), and how high over its foot
+#[derive(Clone, Copy, Debug)]
+pub struct Block {
+    pub lo: Vec2,
+    pub hi: Vec2,
+    pub top: f32,
+}
+pub fn blocks<'a>(masses: impl Iterator<Item = &'a Mass>, deep: f32, half: Vec2) -> Vec<Block> {
+    masses
+        .filter(|m| matches!(m.kind(), BOX | CHIMNEY))
+        // it begins near the ground and is more than a ledge
+        .filter(|m| m.lo[1] <= deep + 0.65 && m.hi[1] >= deep + 0.35 && m.hi[1] - m.lo[1] >= 0.15)
+        // and stands out from the walls further than a pipe or a shutter does
+        .filter(|m| (-half.x - m.lo[0]).max(m.hi[0] - half.x).max(-half.y - m.lo[2]).max(m.hi[2] - half.y) > 0.12)
+        .map(|m| Block { lo: Vec2::new(m.lo[0], m.lo[2]), hi: Vec2::new(m.hi[0], m.hi[2]), top: m.hi[1] })
+        .collect()
 }
 // size: half as long, half as deep, height of the walls, height of the roof. The pieces seen from far, and those seen near by only
 pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
@@ -781,6 +889,8 @@ pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
         firm(&mut k, i, x, z, wall, high);
     }
     joinery(&mut k, i, x, z, &openings(i));
+    clear_door(&mut k.big, i, z);
+    clear_door(&mut k.fine, i, z);
     (k.big, k.fine)
 }
 pub fn plank(size: [f32; 4], of: u32) -> Mass {
@@ -870,6 +980,39 @@ mod tests {
                 assert!(m.lo[2] >= -z - 1.2 && m.hi[2] <= z + 0.8 && m.lo[0] >= -x - 0.81 && m.hi[0] <= x + 0.81, "{trade} {m:?} {x} {z}");
             }
         }
+    }
+    #[test]
+    fn doors_stay_free() {
+        for seed in 0..900u32 {
+            let trade = if seed % 3 == 0 { HOME } else { (seed % 24) as u8 };
+            let i = of(seed, trade);
+            let (x, z) = (i.half.x, i.half.y);
+            let wall = i.storeys as f32 * i.high + 1.15;
+            let (big, fine) = house(&i, [x, z, wall, z * 0.7], 0);
+            let open = openings(&i);
+            let door = front_door(&open);
+            for m in big.iter().chain(&fine) {
+                let before = m.lo[2] < -z - 0.2 && m.lo[1] < i.deep + 2.0 && m.hi[1] > i.deep + 0.2 && m.kind() != WALLS;
+                assert!(!before || m.hi[0] <= door.at - door.half.x || m.lo[0] >= door.at + door.half.x, "{trade} {m:?} door {}", door.at);
+            }
+            // nor is anything solid there: whoever is as wide as a person gets to the door
+            for b in blocks(big.iter().chain(&fine), i.deep, i.half) {
+                assert!(b.lo.y > -z - 0.2 || b.hi.x <= door.at - door.half.x || b.lo.x >= door.at + door.half.x, "{trade} {b:?}");
+            }
+        }
+    }
+    // a porch post and a pile are solid, a window sill and a pipe are not
+    #[test]
+    fn what_stands_on_the_ground_is_solid() {
+        let m = |lo: [f32; 3], hi: [f32; 3]| Mass { lo, shape: BOX, hi, of: 0 };
+        let l = [
+            m([1.0, 0.0, -4.05], [1.13, 3.0, -3.92]),  // a post before the front
+            m([4.05, 0.0, -2.0], [4.75, 2.7, 2.0]),    // a stack at the end
+            m([0.0, 1.7, -3.19], [1.0, 1.78, -3.0]),   // a sill
+            m([3.9, 1.0, -3.09], [3.99, 3.8, -3.0]),   // a pipe
+            m([-1.0, 3.4, -3.75], [1.0, 3.52, -3.0]),  // a balcony
+        ];
+        assert_eq!(blocks(l.iter(), 1.0, Vec2::new(4.0, 3.0)).len(), 2);
     }
     // twelve houses of a street: no two of the same outline
     #[test]
