@@ -327,7 +327,7 @@ impl Beast {
     }
     // how well it runs, of what its kind can do
     fn fit(&self) -> f32 {
-        (0.86 + 0.16 * unit(hash(self.seed, 12)).sqrt()) * if self.young { 0.92 } else { 1.0 }
+        (0.86 + 0.16 * unit(hash(self.id, 12)).sqrt()) * if self.young { 0.92 } else { 1.0 }
     }
 }
 // what is kept to bind a kind that is loaded later
