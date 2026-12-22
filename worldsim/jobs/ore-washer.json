@@ -12,7 +12,7 @@
       "id": "ore to wash",
       "to": "firm",
       "at": ["Mine"],
-      "rate": 15,
+      "rate": 13,
       "years": [6, 199],
       "more": [
         { "if": "firm.people", "from": 6, "to": 60, "times": 8 }
@@ -192,10 +192,10 @@
       ],
       "bad": [
         { "kill": "by drowning in the slimes of a washing pond", "who": "client", "p": 0.5 },
-        { "feel": "grief", "by": 0.3, "of": "water", "who": "worker", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 1 }, { "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "could not get {by} out of the slimes in time" }
+        { "feel": "shame", "by": 0.3, "of": "water", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "could not get {by} out of the slimes in time" }
       ],
       "undone": [
-        { "kill": "by drowning in the slimes of a washing pond", "who": "client", "p": 0.4 },
+        { "kill": "by drowning in the slimes of a washing pond", "who": "client", "p": 0.6 },
         { "feel": "fear", "by": 0.25, "of": "water", "who": "family", "says": "had one of the family nearly go under in the slimes" }
       ]
     }
@@ -236,6 +236,7 @@
     {
       "id": "caught under the stamps",
       "rate": 0.009,
+      "years": [50, 999],
       "more": [
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
         { "if": "worker.years", "from": 4, "to": 0, "times": 2 },
@@ -245,11 +246,11 @@
       "of": ["machine"],
       "says": "had a hand caught under the ore stamps",
       "then": [
+        { "feel": "fear", "by": 0.15, "of": "machine", "who": "mates", "p": 0.15, "says": "saw a hand go under the stamps" },
         { "kill": "in the stamping mill that crushes the ore", "who": "worker", "p": 0.04 },
         { "need": "bonesetter/bone to set", "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "worker", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "p": 0.5 },
-        { "feel": "fear", "by": 0.15, "of": "machine", "who": "mates", "p": 0.15, "says": "saw a hand go under the stamps" }
+        { "feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "p": 0.5 }
       ]
     },
     {
@@ -279,7 +280,7 @@
         { "kill": "by drowning in the slimes of a settling pond", "who": "worker", "p": 0.12 },
         { "feel": "fear", "by": 0.5, "of": "water", "who": "worker", "p": 0.6 },
         { "tie": 0.35, "who": "mates", "p": 0.25 },
-        { "feel": "joy", "by": 0.15, "of": "family", "who": "kin", "p": 0.4, "says": "had somebody come home from the pond alive" }
+        { "feel": "joy", "by": 0.15, "of": "family", "who": "kin", "p": 0.4, "says": "had somebody come home from the pond alive", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
       ]
     }
   ]
