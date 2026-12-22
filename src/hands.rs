@@ -289,7 +289,9 @@ pub(super) fn sacks(s: &mut Scene) {
             let now = s.bags.place_of(kind);
             match now {
                 // (in the hand the movement has it in: a strap comes off over one hand and goes on to the other)
-                Some(h @ (0 | 1)) if s.act.hands.slot(item) != Some(if with.len() > 1 { with[0] } else { h }) => {
+                Some(h @ (0 | 1)) if s.act.hands.slot(item) != Some(if with.len() > 1 { with[0] } else { h })
+                    // (that hand may have something already, which the strap only passes: then it is noted once it is in the other)
+                    && !s.act.hands.held.iter().flatten().any(|o| o.item != item && o.hands.iter().any(|x| x.0 == h || with.len() > 1)) => {
                     let mut a = std::mem::take(&mut s.act);
                     let l = Limbs::new(&s.rig, &s.d, &s.rest, twin(&s.pose), s.mover.as_ref().map_or(0.0, |m| m.facing()));
                     if let Some(k) = a.hands.slot(item) {
@@ -1833,6 +1835,9 @@ mod tests {
     // a sling comes off over the hand it was put on with and goes on to the other one: the hands have to know where it is meanwhile
     #[test]
     fn hands_bag_off_the_back() {
+        if !std::path::Path::new("assets/humans").is_dir() {
+            return println!("SKIPPED: no assets/humans/");
+        }
         let mut t = Try::new();
         clear(&mut t);
         let bag = lay(&mut t, "Sling", 0.7, 0.0);
@@ -1852,6 +1857,28 @@ mod tests {
         println!("RESULT holds {held:?}, bags {:?}, sling {:?}, crowbar {:?}", t.sc.bags.places(), t.sc.stage.items[bag].place, t.sc.stage.items[bar].place);
         for i in [bag, bar] {
             assert_eq!(t.sc.stage.items[i].place == Place::Hand, held.contains(&i), "{} is lost", t.sc.stage.items[i].kind.name);
+        }
+    }
+    // the strap may come off over a hand that has something: that stays in it
+    #[test]
+    fn hands_bag_off_past_a_full_hand() {
+        if !std::path::Path::new("assets/humans").is_dir() {
+            return println!("SKIPPED: no assets/humans/");
+        }
+        for (on, full) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let mut t = Try::new();
+            clear(&mut t);
+            let bag = lay(&mut t, "Sling", 0.7, 0.0);
+            let torch = lay(&mut t, "Torch", 1.6, 0.0);
+            t.go(Vec2::ZERO, None, 1, 0.5);
+            for (i, to) in [(bag, To::Hand(on)), (bag, To::Back), (torch, To::Hand(full))] {
+                order(&mut t.sc, Thing::Item(i), to).unwrap();
+                t.go(Vec2::ZERO, None, 1, 8.0);
+            }
+            assert!(t.sc.stage.items[bag].place == Place::Back && t.sc.act.hands.item(full) == Some(torch));
+            use_it(&mut t.sc, Some("Sling"));
+            t.go(Vec2::ZERO, None, 1, 10.0);
+            assert_eq!((t.sc.act.hands.item(full), t.sc.act.hands.item(1 - full)), (Some(torch), Some(bag)), "put on with {on}, the torch in {full}");
         }
     }
     fn worst_clear(t: &mut Try) {
