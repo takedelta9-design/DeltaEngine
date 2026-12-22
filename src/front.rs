@@ -170,6 +170,7 @@ pub struct Front {
     top: usize,       // of them, the first one shown on the page for them
     pub load: Option<Save>, // the game that goes on; none: a new one
     note: String,
+    typed: bool, // the seed was typed: more digits go behind it. A suggested one gives way to the first digit
     #[cfg(test)]
     pub keep: bool, // nothing is written
 }
@@ -249,7 +250,7 @@ impl Front {
         }
         let saves = saves::all();
         let load = saves.iter().find(|s| s.id == set.save && there(&s.world)).cloned();
-        Front { page, seed: dice(), worlds, saves, load, age: 0.0, at: 0, broke: broke && page != Page::Gone, failed: false, top: 0, mouse: (-1.0, -1.0), saved: set.clone(), set, note: String::new(), #[cfg(test)] keep: false }
+        Front { page, seed: dice(), worlds, saves, load, age: 0.0, at: 0, broke: broke && page != Page::Gone, failed: false, top: 0, mouse: (-1.0, -1.0), saved: set.clone(), set, note: String::new(), typed: false, #[cfg(test)] keep: false }
     }
     pub fn making(&self) -> bool {
         self.page == Page::Making
@@ -480,13 +481,18 @@ impl Front {
                 self.turn(Page::Start);
             }
         } else if self.page == Page::New {
-            if let Some(d) = k.digit.filter(|_| self.seed.len() < 9) {
-                self.seed.push((b'0' + d) as char);
-                self.at = 0;
+            if let Some(d) = k.digit {
+                if !self.typed {
+                    self.seed.clear();
+                }
+                if self.seed.len() < 9 {
+                    self.seed.push((b'0' + d) as char);
+                }
+                (self.typed, self.at) = (true, 0);
             }
             if k.erase {
                 self.seed.pop();
-                self.at = 0;
+                (self.typed, self.at) = (true, 0);
             }
             while self.seed.len() > 1 && self.seed.starts_with('0') {
                 self.seed.remove(0);
@@ -504,8 +510,8 @@ impl Front {
             }
             let n: u32 = self.seed.parse().unwrap_or(0);
             match self.at {
-                0 if k.right != k.left => self.seed = (n as i64 + k.right as i64 - k.left as i64).clamp(0, 999_999_999).to_string(),
-                1 if hit => self.seed = dice(),
+                0 if k.right != k.left => (self.seed, self.typed) = ((n as i64 + k.right as i64 - k.left as i64).clamp(0, 999_999_999).to_string(), false),
+                1 if hit => (self.seed, self.typed) = (dice(), false),
                 2 if hit && there(&self.seed) => {
                     self.set.world = n.to_string();
                     go = self.play(None);
