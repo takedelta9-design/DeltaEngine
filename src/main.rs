@@ -5571,12 +5571,33 @@ fn ui_preview(w: u32, h: u32) {
     }
 }
 
+// The first panic of a run starts the file anew, later ones go below it: when a thread breaks, whoever waits for it panics as well, and
+// that one says nothing about the cause
+fn write_crash(file: &std::path::Path, msg: &str, again: &mut bool) {
+    use std::io::Write;
+    let later = std::mem::replace(again, true);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).append(later).truncate(!later).open(file) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+#[test]
+fn crash_log_keeps_the_cause() {
+    let file = std::env::temp_dir().join(format!("treeworld_crash_{}.log", std::process::id()));
+    std::fs::write(&file, "of an earlier run").unwrap();
+    let mut again = false;
+    write_crash(&file, "the cause", &mut again);
+    write_crash(&file, "what followed", &mut again);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "the cause\nwhat followed\n");
+    std::fs::remove_file(file).unwrap();
+}
+
 fn main() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let bt = std::backtrace::Backtrace::force_capture();
         let msg = format!("DELTAENGINE {}\nPANIC: {}\n\nBacktrace:\n{}\n", front::VERSION, info, bt);
-        let _ = std::fs::write("crash.log", &msg);
+        static CRASHED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+        write_crash(std::path::Path::new("crash.log"), &msg, &mut CRASHED.lock().unwrap_or_else(|e| e.into_inner()));
         eprintln!("{}", msg);
         default_hook(info);
     }));
