@@ -864,6 +864,15 @@ fn way_at(xz: vec2<f32>) -> Way {
     }
     return o;
 }
+// what grows on a field, and what goes round it: country.rs has the same numbers
+const CROP_PASTURE: u32 = 0u;
+const CROP_WHEAT: u32 = 1u;
+const CROP_PLOUGHED: u32 = 2u;
+const CROP_GREENS: u32 = 3u;
+const CROP_HAY: u32 = 4u;
+const CROP_ORCHARD: u32 = 5u;
+const CROP_GLADE: u32 = 6u;
+const EDGE_HEDGE: u32 = 1u;
 // the field here (country.rs): how far from its edge (less than 0 inside), what grows and what goes round it (crop + 8 * edge),
 // and the place along and across it. 1000 where there is none
 fn field_at(xz: vec2<f32>) -> vec4<f32> {
@@ -918,7 +927,7 @@ fn cell_tree(tp: vec2<f32>, key: u32) -> TreeC {
     // no wood on a field; along a hedge or a wall a tree stands here and there
     let fd = field_at(tp);
     if (fd.x < 0.8) { return o; }
-    if (fd.x < 4.0) { dens = select(0.05, 0.22, (u32(fd.y) >> 3u) == 1u); }
+    if (fd.x < 4.0) { dens = select(0.05, 0.22, (u32(fd.y) >> 3u) == EDGE_HEDGE); }
     if (f32(h1 & 0xffffu) / 65535.0 > dens) { return o; }
     // not on a street nor in a house; around houses fewer are left standing
     let bu = built(tp);
