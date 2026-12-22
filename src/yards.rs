@@ -1114,28 +1114,54 @@ fn blocks_near(p: DVec2, mut f: impl FnMut(&Block)) {
     }
 }
 // how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every fence and thing. p: as the simulation counts it
+const PASSES: usize = 8;
 pub fn out(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
     let mut by = Vec2::ZERO;
-    blocks_near(world::to_abs2(p), |b| {
-        if b.top <= y + step || b.foot >= y + tall {
-            return;
+    // where two things meet, out of the one can be into the other: go round again until clear of all
+    for _ in 0..PASSES {
+        let was = by;
+        blocks_near(world::to_abs2(p), |b| {
+            if b.top <= y + step || b.foot >= y + tall {
+                return;
+            }
+            let d = off(b.at, world::to_abs2(p + by));
+            let back = Vec2::new(-b.along.y, b.along.x);
+            let q = Vec2::new(d.dot(b.along), d.dot(back));
+            let e = q - q.clamp(-b.half, b.half);
+            let l = e.length();
+            let m = if l >= r {
+                return;
+            } else if l > 1e-5 {
+                e * (r / l - 1.0)
+            } else {
+                let (a, c) = (b.half.x - q.x.abs(), b.half.y - q.y.abs());
+                if a < c { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (c + r) * q.y.signum()) }
+            };
+            by += b.along * m.x + back * m.y;
+        });
+        if by == was {
+            return by;
         }
-        let d = off(b.at, world::to_abs2(p + by));
-        let back = Vec2::new(-b.along.y, b.along.x);
-        let q = Vec2::new(d.dot(b.along), d.dot(back));
-        let e = q - q.clamp(-b.half, b.half);
-        let l = e.length();
-        let m = if l >= r {
-            return;
-        } else if l > 1e-5 {
-            e * (r / l - 1.0)
-        } else {
-            let (a, c) = (b.half.x - q.x.abs(), b.half.y - q.y.abs());
-            if a < c { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (c + r) * q.y.signum()) }
-        };
-        by += b.along * m.x + back * m.y;
-    });
-    by
+    }
+    // shut between two things that stand closer than one is wide: to the nearest place that is free, first the way one was being pushed
+    let free = |to: Vec2| {
+        let mut free = true;
+        blocks_near(world::to_abs2(p), |b| {
+            if b.top <= y + step || b.foot >= y + tall {
+                return;
+            }
+            let d = off(b.at, world::to_abs2(p + to));
+            let q = Vec2::new(d.dot(b.along), d.dot(Vec2::new(-b.along.y, b.along.x)));
+            free &= (q - q.clamp(-b.half, b.half)).length() >= r - 0.005 && !(q.x.abs() < b.half.x && q.y.abs() < b.half.y);
+        });
+        free
+    };
+    if free(by) {
+        return by;
+    }
+    let first = by.to_angle();
+    let turned = |k: i32| Vec2::from_angle(first + ((k + 1) / 2 * if k % 2 == 0 { -1 } else { 1 }) as f32 * std::f32::consts::TAU / 16.0);
+    (1..=40).flat_map(|far| (0..16).map(move |k| turned(k) * far as f32 * 0.05)).find(|&to| free(to)).unwrap_or(by)
 }
 // everything that stands in the way of somebody walking within `far` of a place (paths.rs): where, the way of its x, half as long and wide
 pub fn each_block(p: DVec2, far: f32, mut f: impl FnMut(DVec2, Vec2, Vec2)) {
@@ -1170,6 +1196,7 @@ struct Held {
     // for each shape where its big and its small ones are
     big: [std::ops::Range<u32>; SHAPES],
     small: [std::ops::Range<u32>; SHAPES],
+    cast: Vec<rays::Caster>, // what of it throws a shadow one can see, when rays are traced
 }
 fn ranges(l: &[Item], from: u32) -> [std::ops::Range<u32>; SHAPES] {
     std::array::from_fn(|s| {
@@ -1189,6 +1216,7 @@ pub struct Yards {
     held: std::cell::RefCell<HashMap<(i32, i32), Option<Held>>>,
     seen: std::cell::RefCell<Seen>,
     towers: std::cell::OnceCell<Option<Held>>,
+    told: std::cell::RefCell<Vec<(i32, i32)>>, // the cells whose things the rays have now
     draw: wgpu::RenderPipeline,
     bg: wgpu::BindGroup,
     casc: wgpu::RenderPipeline,
@@ -1200,11 +1228,39 @@ pub struct Yards {
 pub fn source() -> String {
     format!("{}\n{}", crate::rooms::source(), include_str!("yards.wgsl"))
 }
+// A thing as the rays know it: a box or a roof a little inside what is drawn, so that it does not lie in its own shadow. None: too little to see
+fn caster(i: &Item) -> Option<rays::Caster> {
+    let [x, high, z] = i.half;
+    // (single posts and pickets throw nothing one would see)
+    if x < 0.1 && z < 0.1 && high < 1.5 {
+        return None;
+    }
+    // how much of its width and height is surely inside
+    let (wide, tall) = match i.shape {
+        BOX | GABLE => (1.0, 1.0),
+        ROUND => (0.7, 1.0),
+        BLOB if x > 0.35 => (0.55, 0.7),
+        CONE => (0.45, 0.55),
+        _ => return None,
+    };
+    let inset = |v: f32| (v * wide - 0.05).max(v * 0.6);
+    let c = |n: usize| (i.colour[n] as f32 / 255.0).powi(2);
+    Some(rays::Caster {
+        at: DVec2::new(i.at[0] as f64, i.at[2] as f64),
+        foot: i.at[1] + high * (1.0 - tall) * 0.5 + 0.01,
+        high: (high * tall - 0.04).max(high * 0.5),
+        along: Vec2::from_angle(i.way),
+        half: Vec2::new(inset(x), inset(z)),
+        gable: i.shape == GABLE,
+        colour: [c(0), c(1), c(2)],
+    })
+}
 fn hold(d: &wgpu::Device, items: &[Item], big: usize) -> Option<Held> {
     (!items.is_empty()).then(|| Held {
         buf: d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("yards"), contents: bytemuck::cast_slice(items), usage: wgpu::BufferUsages::VERTEX }),
         big: ranges(&items[..big], 0),
         small: ranges(&items[big..], big as u32),
+        cast: items[..big].iter().filter_map(caster).collect(),
     })
 }
 impl Yards {
@@ -1247,7 +1303,7 @@ impl Yards {
         let bg_casc = which.iter().map(|w| group(&casc, &[g0(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub(&[0u8; 64]));
         let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Yards { device: d.clone(), held: Default::default(), seen: Default::default(), towers: Default::default(), draw, bg, casc, bg_casc, sun, suns, bg_sun })
+        Some(Yards { device: d.clone(), held: Default::default(), seen: Default::default(), towers: Default::default(), told: Default::default(), draw, bg, casc, bg_casc, sun, suns, bg_sun })
     }
     // which of them can be seen. eye from the middle of the world; vp for places counted from the eye. most: so many cells are worked out at once
     pub fn pick(&self, eye: glam::DVec3, vp: Mat4, most: usize) {
@@ -1299,6 +1355,18 @@ impl Yards {
             }
             if sides.iter().all(|s| s.dot(p) > -wide) {
                 if gap < NEAR { seen.near.push(c) } else { seen.far.push(c) }
+            }
+        }
+        // ---- the rays are told when other cells have come close
+        if rays::ON.load(std::sync::atomic::Ordering::Relaxed) {
+            let mut close: Vec<(i32, i32)> = seen.shade.iter().map(|c| c.0).filter(|c| held[c].is_some()).collect();
+            close.sort_unstable();
+            let mut told = self.told.borrow_mut();
+            if *told != close {
+                let towers = self.towers.get().into_iter().flatten().flat_map(|h| &h.cast);
+                let list = close.iter().filter_map(|c| held[c].as_ref()).flat_map(|h| &h.cast).chain(towers).copied().collect();
+                rays::cast(rays::From::Yards, list);
+                *told = close;
             }
         }
         // what was left behind long ago is let go of
@@ -1380,6 +1448,15 @@ impl Yards {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rays_get_boxes_inside_what_is_drawn() {
+        let thing = |shape, half| Item { at: [10.0, 5.0, 20.0], way: 0.0, half, shape, colour: paint([0.25; 3], 0), seed: 0 };
+        let c = caster(&thing(BOX, [1.0, 2.0, 0.5])).unwrap();
+        assert!(c.half.x < 1.0 && c.half.y < 0.5 && c.foot > 5.0 && c.foot + c.high < 7.0 && !c.gable);
+        assert!(caster(&thing(GABLE, [1.0, 0.6, 0.8])).unwrap().gable);
+        // a picket, a flower and a wheel: nothing
+        assert!(caster(&thing(BOX, [0.04, 0.98, 0.015])).is_none() && caster(&thing(BLOB, [0.09, 0.2, 0.09])).is_none() && caster(&thing(WHEEL, [0.55, 1.1, 0.05])).is_none());
+    }
     // the numbers both sides go by are the same in yards.wgsl
     #[test]
     fn the_card_has_the_same_numbers() {
