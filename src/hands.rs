@@ -7,7 +7,7 @@
 // hand, a crate is in both arms.
 use super::super::bags;
 use super::super::goods::{self, Place, Traits, Way, HAND};
-use super::super::stage::Item;
+use super::super::stage::{Had, Item};
 use super::*;
 use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -439,7 +439,7 @@ pub fn shove(s: &mut Scene) -> bool {
     a.hands.chore = None;
     true
 }
-// (the places for what was moved are never free again: stage.rs, props::LOOSE)
+// (a place for what was moved is only free again where a broken piece lay that nobody had: stage.rs, props::LOOSE)
 const FULL: &str = "nothing more of the forest can be moved in this game";
 // Could this thing go there now? If not, why not. For the inventory: nothing is changed
 pub fn may(s: &Scene, what: Thing, to: To) -> Result<(), String> {
@@ -449,7 +449,7 @@ pub fn may(s: &Scene, what: Thing, to: To) -> Result<(), String> {
             let d = s.stage.debris.iter().find(|d| d.slot == slot).ok_or("it is gone")?;
             let mut items = s.stage.items.clone();
             items.push(s.stage.as_item(d).ok_or("that does not move")?);
-            if s.stage.full() {
+            if s.stage.full(d.pos, &s.act.refers()) {
                 return Err(FULL.into());
             }
             s.act.next_step(s, &items, items.len() - 1, to).map(|_| ())
@@ -472,10 +472,11 @@ pub fn order(s: &mut Scene, what: Thing, to: To) -> Result<(), String> {
             if s.act.hands.idle() && !s.act.busy() && !s.bags.digging() && !s.bags.moving() {
                 may(s, what, to)?;
             }
-            if s.stage.full() {
+            let used = s.act.refers();
+            if s.stage.full(d.pos, &used) {
                 return Err(FULL.into());
             }
-            s.stage.lift(slot).ok_or("it is gone")?
+            s.stage.lift(slot, &used).ok_or("it is gone")?
         }
         _ => return Err("that stays where it is".into()),
     };
@@ -513,7 +514,7 @@ pub fn hint(s: &Scene) -> Option<(&'static str, String, bool)> {
         Thing::Item(i) => Some(thing(&s.stage.items[i], goods::weight(&s.stage.items, i))),
         Thing::Grown(slot) => s.stage.debris.iter().find(|d| d.slot == slot).and_then(|d| s.stage.as_item(d)).map(|i| {
             let (word, what, goes) = thing(&i, i.kind.kg);
-            if goes && s.stage.full() { ("", format!("{}: {FULL}", i.kind.name), false) } else { (word, what, goes) }
+            if goes && s.stage.full(i.at, &s.act.refers()) { ("", format!("{}: {FULL}", i.kind.name), false) } else { (word, what, goes) }
         }),
         Thing::Door => Some(("Open", "the door".into(), true)),
         Thing::Fixed(_) => Some(("Hold on", String::new(), true)),
@@ -521,6 +522,23 @@ pub fn hint(s: &Scene) -> Option<(&'static str, String, bool)> {
 }
 
 impl Act {
+    // the numbers of the things that something here still speaks of
+    pub(super) fn refers(&self) -> Vec<usize> {
+        let h = &self.hands;
+        let item = |t: Thing| if let Thing::Item(i) = t { Some(i) } else { None };
+        let mut o: Vec<usize> = h.held.iter().flatten().map(|h| h.item).chain(h.todo.iter().map(|t| t.0)).collect();
+        o.extend(h.chore.as_ref().map(|c| c.item));
+        o.extend(h.grab.as_ref().and_then(|g| g.on));
+        o.extend(h.led.as_ref().map(|l| l.item));
+        o.extend(h.pass.iter().flat_map(|p| p.items()).chain(h.dig.iter().flat_map(|d| d.items())));
+        o.extend([h.at, h.looks, self.near.and_then(item), self.glance.0.and_then(item)].into_iter().flatten());
+        match &self.doing {
+            Do::Walk { then, .. } => o.extend(item(*then)),
+            Do::Reach(r) => o.push(r.h.item),
+            _ => {}
+        }
+        o
+    }
     // how they would take this thing now. hand: this one, if it can be
     fn way_to(&self, s: &Scene, items: &[Item], i: usize, hand: Option<usize>) -> Result<Way, String> {
         let (it, kg, open) = (&items[i], goods::weight(items, i), self.hands.open());
@@ -550,11 +568,12 @@ impl Act {
                     self.said = why;
                     return;
                 }
-                if s.stage.full() {
+                let used = self.refers();
+                if s.stage.full(it.at, &used) {
                     self.said = FULL.into();
                     return;
                 }
-                let Some(i) = s.stage.lift(slot) else { return };
+                let Some(i) = s.stage.lift(slot, &used) else { return };
                 i
             }
             _ => return self.go_to(s, t, None, vec![], false),
@@ -1533,7 +1552,7 @@ impl Act {
                 if it.loose() && d.length() < 1.05 && d.normalize_or_zero().dot(f) > 0.7 && it.at.y > self.high - 0.1 && it.at.y < self.high + 1.5 {
                     let v = (newton * 0.055 / goods::weight(&stage.items, i).max(0.5)).min(2.4);
                     let it = &mut stage.items[i];
-                    (it.still, it.v) = (false, it.v + v3(f * v, v * 0.25));
+                    (it.still, it.had, it.v) = (false, Had::Kept, it.v + v3(f * v, v * 0.25));
                 }
             }
         }

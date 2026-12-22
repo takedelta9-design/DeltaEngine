@@ -42,6 +42,16 @@ pub(in super::super) struct Pass {
     done: bool,
     next: [Option<Held>; 2], // how each hand has it afterwards
 }
+impl Pass {
+    pub(super) fn items(&self) -> impl Iterator<Item = usize> + '_ {
+        self.next.iter().flatten().map(|h| h.item)
+    }
+}
+impl Dig {
+    pub(super) fn items(&self) -> [usize; 2] {
+        [self.item, self.b]
+    }
+}
 fn curve(a: Vec3, b: Vec3, c: Vec3, k: f32) -> Vec3 {
     a.lerp(b, k).lerp(b.lerp(c, k), k)
 }

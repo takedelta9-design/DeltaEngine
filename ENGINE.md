@@ -324,7 +324,7 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     slope and straightens as she rises.
   - Branches (`snap.rs`, `Stage::trample`): when the scans are loaded, every branch mesh gets its two halves for three places along it, as meshes of their own after
     the scanned ones, cut with a rough face and closed with bare wood. At a jog or faster (`Stage::tramples`) branches are no obstacle and no ground, and break
-    when the leg reaches them. At most 120 pieces: then the farthest is used again. A save calls a half by its branch (`snap::name`).
+    when the leg reaches them. At most 120 pieces: then the farthest is used again. So it is for a thing picked up when all 256 places are taken. What somebody had in hand, dragged or shoved is never cleared away. A save calls a half by its branch (`snap::name`).
   - Tests without the graphics card: `keys_test.rs` (`down_hill_jumps`, `down_cliffs`, `sticks_break`, `sticks_pile_up` and the older `keys_*`); `Try::new` sees to it.
   - Two agents work here at once: change a copy (`../treeworld-light`), `merge_live.sh` brings in what the other did, `golive.sh <name>` runs the game's tests and
     writes only files nobody touched since. `out/keys/course.sh <name>` there runs the movement tests of `keys_test.rs` (logs and rocks at every pace and facing,
@@ -537,7 +537,7 @@ afterwards. That takes the other hand free and ground that is not too steep; pus
 - Loading: the place decides the origin (`world::set_org`) and the trees (`grove::choose`) before anything is worked out; things come back when the debris is ready (`hands::put_back`, without movement).
 - `high` is the height of the feet (a floor, a bridge); games without it start on the land. What was taken and which houses were searched is set in the loader (`Save::touched`), before anything is filled.
 - `hunger <kcal> <hours starved>`: without that line they begin three quarters full. Whoever is loaded has at least six hours of the game left to find food.
-- A person changed in the creator after the save comes as they are in the creator (`person_now`).
+- Each game keeps its own person. What the creator saves is for new games and for the game played last or now (`characters/last.for`, `saves::Who`).
 
 ### The dry run (`dry_run.rs`)
 A whole world is loaded, entered, drawn, saved and gone on with on wgpu's stand-in device: no graphics card, about ten seconds. It finds what the shader checks cannot: bindings that do not fit, sizes that differ.

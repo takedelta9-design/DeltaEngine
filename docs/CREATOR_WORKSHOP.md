@@ -1,6 +1,6 @@
 # Treeworld character workshop
 
-Open `creator.bat` in the project folder. The studio builds to a separate executable so the game world can stay open. Existing character recipes are read from `characters/last.txt` with **F9**. **F5** replaces that file with the current character. Undo and redo with **Ctrl+Z** and **Ctrl+Y**. Right-click a slider for its default.
+Open `creator.bat` in the project folder. The studio builds to a separate executable so the game world can stay open. Existing character recipes are read from `characters/last.txt` with **F9**. **F5** replaces that file with the current character: new games begin with it, and the saved game you played last (or are playing) takes it on the next time it is loaded. Other saved games keep theirs. Undo and redo with **Ctrl+Z** and **Ctrl+Y**. Right-click a slider for its default.
 
 ## Body and hair
 
