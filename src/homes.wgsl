@@ -1,5 +1,6 @@
-// The houses, businesses and bridges of the people (towns.rs): boxes with a roof, made from nothing but their size. Doors, windows, planks and
-// tiles are painted on by the pixel, and fade to their mean colour where they would be smaller than one. After common.wgsl and build.wgsl.
+// The houses, businesses and bridges of the people (towns.rs): boxes with a roof, made from nothing but their size. Walls and roofs are of the
+// materials of walls.rs, read with their relief; doors and windows are painted on by the pixel, and fade to their mean colour where they would be
+// smaller than one. After common.wgsl and build.wgsl.
 @group(0) @binding(251) var<uniform> hsun: mat4x4<f32>;       // a map of the sun at close range, from places counted from the camera
 @group(0) @binding(252) var<uniform> hcasc: vec4<u32>;        // which cascade
 // a building as it is drawn (towns.rs: Inst)
@@ -12,6 +13,7 @@ struct Building {
     open: u32,           // where its openings begin, and how many are on each of its four walls (a byte each)
     faces: u32,
     more: vec4<f32>,     // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
+    facts: u32,          // who lives there, since when, in what land (build.wgsl: wealth_of and so on); 0 for a bridge
 }
 @group(0) @binding(253) var<storage, read> buildings: array<Building>;
 // where a corner of one of its pieces is, and the way it looks. A bridge climbs
@@ -40,6 +42,7 @@ struct HV {
     @location(7) @interpolate(flat) f: u32,
     @location(8) @interpolate(flat) keep: f32,                 // how much of it is left: the roof over the player goes
     @location(9) @interpolate(flat) open: vec2<u32>,           // its openings
+    @location(10) @interpolate(flat) facts: u32,
 }
 @group(0) @binding(250) var<storage, read> nears: array<u32>;  // for each of these: 0, or which of `houses` it is + 1
 @vertex
@@ -54,7 +57,7 @@ fn vs_home(v: MIn, @builtin(vertex_index) vi: u32) -> HV {
     if (near > 0u) {
         let h = houses[near - 1u];
         o.wp = part_rel(h, p.q - vec3<f32>(0.0, b.more.x, 0.0));
-        o.keep = select(1.0 - opened(h), 0.0, v.shape == WALLS);
+        o.keep = select(1.0 - opened(h), 0.0, (v.shape & 255u) == WALLS);
         if (o.keep <= 0.0) {
             o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
             return o;
@@ -75,6 +78,7 @@ fn vs_home(v: MIn, @builtin(vertex_index) vi: u32) -> HV {
     o.more = b.more;
     o.f = p.f;
     o.open = vec2<u32>(b.open, b.faces);
+    o.facts = b.facts;
     return o;
 }
 @vertex
@@ -100,9 +104,121 @@ fn lines(x: f32, step_: f32, wide: f32, px: f32) -> f32 {
     let l = clamp((wide * 0.5 - d) / px + 0.5, 0.0, 1.0);
     return mix(wide / step_, l, clamp(1.5 - px * 3.0 / step_, 0.0, 1.0));
 }
+// ---- the materials (walls.rs)
+@group(0) @binding(220) var w_alb: texture_2d_array<f32>;      // colour, height
+@group(0) @binding(221) var w_nrm: texture_2d_array<f32>;      // the slope of it: to the right, up
+@group(0) @binding(222) var w_sur: texture_2d_array<f32>;      // roughness, how much of the sky a hollow keeps
+@group(0) @binding(223) var w_s: sampler;
+struct Stuff { mean: array<vec4<f32>, 8>, relief: array<vec4<f32>, 8> }  // mean colour, metres across
+@group(0) @binding(224) var<uniform> stuff_tab: Stuff;
+const M_BRICK: u32 = 0u;
+const M_PLASTER: u32 = 1u;
+const M_BOARDS: u32 = 2u;
+const M_STONE: u32 = 3u;
+const M_SLATE: u32 = 4u;
+const M_TILE: u32 = 5u;
+const M_THATCH: u32 = 6u;
+const M_TIN: u32 = 7u;
+var<private> q_dx: vec3<f32>;                                   // how the place on the building changes from pixel to pixel, set by the fragment shader
+var<private> q_dy: vec3<f32>;
+// to the right and upwards along a face that looks n, seen from outside. The same in the building and in the world, which only turns about the y axis
+fn face_frame(n: vec3<f32>) -> mat2x3<f32> {
+    let t = cross(vec3<f32>(0.0, 1.0, 0.0), n);
+    let right = select(vec3<f32>(1.0, 0.0, 0.0), normalize(t), dot(t, t) > 1.0e-6);
+    return mat2x3<f32>(right, cross(n, right));
+}
+// material m at place q of a face that looks nl, in the colour `tint`
+struct Tex { alb: vec3<f32>, slope: vec2<f32>, rough: f32, ao: f32 }
+fn stuff_at(m: u32, q: vec3<f32>, nl: vec3<f32>, tint: vec3<f32>) -> Tex {
+    let fr = face_frame(nl);
+    let k = 1.0 / stuff_tab.mean[m].w;
+    let flip = vec2<f32>(k, -k);
+    let uv = vec2<f32>(dot(q, fr[0]), dot(q, fr[1])) * flip;
+    let dx = vec2<f32>(dot(q_dx, fr[0]), dot(q_dx, fr[1])) * flip;
+    let dy = vec2<f32>(dot(q_dy, fr[0]), dot(q_dy, fr[1])) * flip;
+    let a = textureSampleGrad(w_alb, w_s, uv, i32(m), dx, dy).rgb;
+    let n = textureSampleGrad(w_nrm, w_s, uv, i32(m), dx, dy).rg * 2.0 - 1.0;
+    let s = textureSampleGrad(w_sur, w_s, uv, i32(m), dx, dy).rg;
+    // the grain and the joints of the material, around the building's own colour
+    let rel = min(a / max(stuff_tab.mean[m].rgb, vec3<f32>(0.01)), vec3<f32>(3.5));
+    return Tex(tint * rel, n, s.x, s.y);
+}
+// the way the surface looks with that slope on it. n: of the flat face
+fn bumped(n: vec3<f32>, slope: vec2<f32>) -> vec3<f32> {
+    let fr = face_frame(n);
+    return normalize(fr[0] * slope.x + fr[1] * slope.y + n * sqrt(max(1.0 - dot(slope, slope), 0.1)));
+}
+// which material goes with the colour a building was given
+fn wall_stuff(c: vec3<f32>) -> u32 {
+    let tone = dot(c, vec3<f32>(0.3, 0.6, 0.1));
+    if (c.r > c.g * 2.0) { return select(M_BOARDS, M_BRICK, c.g > 0.07); }
+    if (tone < 0.20) { return M_BOARDS; }
+    if (tone < 0.34 && c.r < c.b * 1.35) { return M_STONE; }
+    return M_PLASTER;
+}
+fn roof_stuff(c: vec3<f32>) -> u32 {
+    if (c.b > c.r) { return M_SLATE; }
+    if (c.r > c.g * 2.0) { return M_TILE; }
+    if (c.r < c.b * 1.3) { return M_TIN; }
+    return M_THATCH;
+}
+// the flat face f of the walls in the building: 0 the front, 1 the back, 2 the end at +x, 3 at -x
+fn face_way(f: u32) -> vec3<f32> {
+    var l = array<vec3<f32>, 4>(vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(-1.0, 0.0, 0.0));
+    return l[f];
+}
+// ---- age. It follows from the year and the money of those who live there (build.rs: Facts): an old house of poor people shows it
+var<private> worn: f32;                                         // 0 as new .. 1 long neglected
+var<private> wet: f32;                                          // how rainy the land is, 0 .. 1
+var<private> south: f32;                                        // how much the face looks to the noon sun (+z), -1 .. 1
+// faces: the z of the way it looks in the world
+fn age_of(facts: u32, faces: f32) {
+    let years = clamp((300.0 - f32(year_of(facts))) / 140.0, 0.0, 1.0);
+    let poor = 1.0 - wealth_of(facts);
+    worn = select(clamp(years * (0.35 + 0.75 * poor) + 0.2 * poor, 0.0, 1.0), 0.3, facts == 0u);
+    wet = clamp(rain_of(facts) / 1400.0, 0.0, 1.0);
+    south = faces;
+}
+// blotches of about `size` metres, 0 .. 1
+fn blotch(p: vec2<f32>, size: f32) -> f32 {
+    return vnoise(p / size) * 0.7 + vnoise(p * (3.7 / size) + 17.0) * 0.3;
+}
+// a wall of material m that has stood a while: plaster gone to the brick under it, paint gone from boards, patches, damp at the foot.
+// s: along the wall, y: over the floor, seed: of the house
+fn worn_wall(t: Tex, m: u32, q: vec3<f32>, s: f32, y: f32, way: vec3<f32>, seed: f32) -> Tex {
+    var o = t;
+    let at = vec2<f32>(s + seed * 61.0, y + seed * 23.0);
+    let low = 1.0 - smoothstep(0.2, 1.1, y);
+    if (m == M_PLASTER) {
+        // in a few large pieces, from the foot of the wall upwards
+        let b = vnoise(at / 1.3) * 0.82 + vnoise(at * 5.0 + 17.0) * 0.18 + 0.22 * low;
+        let edge = 1.08 - 0.3 * worn;
+        let gone = smoothstep(edge, edge + 0.015, b);
+        let brick = stuff_at(M_BRICK, q, way, vec3<f32>(0.25, 0.11, 0.075));
+        o.alb = mix(o.alb * (1.0 - 0.3 * smoothstep(edge - 0.035, edge, b)), brick.alb, gone);
+        o.slope = mix(o.slope, brick.slope, gone);
+        o.ao = mix(o.ao, brick.ao, gone);
+    } else if (m == M_BOARDS) {
+        // paint flakes along the grain, most where the sun falls
+        let b = blotch(at * vec2<f32>(5.0, 1.0), 0.8);
+        let edge = 1.0 - worn * (0.34 + 0.28 * max(south, 0.0));
+        let bare = smoothstep(edge, edge + 0.05, b);
+        let grey = vec3<f32>(0.17, 0.15, 0.125) * (o.alb / max(dot(o.alb, vec3<f32>(0.3, 0.6, 0.1)), 0.01)) * 0.25 + vec3<f32>(0.13, 0.115, 0.095);
+        o.alb = mix(o.alb * (1.0 + 0.25 * worn * max(south, 0.0)), grey * (0.6 + 0.8 * b), bare);
+    }
+    // here and there made good with what was to hand
+    let cell = floor(at / vec2<f32>(1.3, 0.85));
+    let die = toss2(cell);
+    if (die < 0.09 * worn) { o.alb *= select(0.72, 1.3, fract(die * 91.0) > 0.5); }
+    // the damp climbs from the ground, green where it rains
+    let damp = worn * (1.0 - smoothstep(0.1, 0.35 + 0.8 * wet, y + 0.3 * blotch(at, 0.3)));
+    o.alb = mix(o.alb, o.alb * vec3<f32>(0.45, 0.52, 0.36), damp);
+    return o;
+}
+fn toss2(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(12.9898, 78.233))) * 43758.547); }
 // what is painted on a wall outside: boards, bricks or plaster, the stone foot, windows and the front door. q: along, over the floor, towards the back;
 // size: half as long, half as deep, height of the walls over the floor, of a storey. real: near by, where windows and doors are none of paint (rooms.wgsl)
-struct Paint { alb: vec3<f32>, lit: f32, glass: f32 }
+struct Paint { alb: vec3<f32>, lit: f32, glass: f32, slope: vec2<f32>, rough: f32 }
 fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32, open: vec2<u32>, px: f32, dist: f32, real: bool) -> Paint {
     let what = floor(own);
     let seed = fract(own);
@@ -110,22 +226,22 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
     let wide = select(size.y, size.x, f < 2u);
     var n1 = 0.5;
     if (dist < 400.0) { n1 = vnoise(vec2<f32>(s * 1.7 + seed * 90.0, q.y * 1.1 + f32(f) * 13.0)) * 0.6 + vnoise(vec2<f32>(s * 9.0, q.y * 7.0 + seed * 40.0)) * 0.4; }
-    var alb = paint.rgb;
-    var lit = 1.0;
     var glass = 0.0;
     let y = q.y;
     let high = size.w;
     let n_st = max(floor(size.z / high), 1.0);
-    let tone = dot(alb, vec3<f32>(0.3, 0.6, 0.1));
-    // boards on dark walls, plaster on light ones, bricks on red ones
-    if (alb.r > alb.g * 2.0 && alb.g > 0.07) { lit = 1.0 - 0.35 * max(lines(y, 0.085, 0.012, px), lines(s + floor(y / 0.085) * 0.115, 0.23, 0.012, px)); }
-    else if (tone < 0.27) { lit = 1.0 - 0.5 * lines(s, 0.19, 0.016, px); }
-    alb *= 0.84 + 0.32 * n1;
+    // the stone foot under the floor, the wall's own material over it
+    let foot = y < 0.0;
+    var m = wall_stuff(paint.rgb);
+    var tint = paint.rgb;
+    if (foot) { m = M_STONE; tint = vec3<f32>(0.20, 0.19, 0.17); }
+    var t = stuff_at(m, q, face_way(f), tint);
+    if (!foot) { t = worn_wall(t, m, q, s, y, face_way(f), seed); }
+    var alb = t.alb * (0.90 + 0.20 * n1);
+    var lit = t.ao;
+    var slope = t.slope;
+    var rough = t.rough;
     alb *= 1.0 - 0.35 * smoothstep(0.6, 0.0, y) * n1;          // splashed
-    if (y < 0.0) {
-        alb = vec3<f32>(0.20, 0.19, 0.17) * (0.65 + 0.7 * n1);
-        lit = 1.0 - 0.45 * max(lines(y, 0.32, 0.03, px), lines(s + floor(y / 0.32) * 0.23, 0.55, 0.03, px));
-    }
     let st = clamp(floor(y / high), 0.0, n_st - 1.0);
     let firm = what >= 1.0;
     var first = open.x;
@@ -150,10 +266,14 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
             let frame = pane(vec2<f32>(p.x, p.y - 0.04), vec2<f32>(dw + 0.12, half.y + 0.09), px);
             alb = mix(alb, vec3<f32>(0.55, 0.52, 0.46), frame);
             lit = mix(lit, 1.0, frame);
+            slope *= 1.0 - frame;
             if (!real) {
                 let leaf = pane(vec2<f32>(p.x, y - dh * 0.5), half, px);
-                alb = mix(alb, door_tone(seed), leaf);
-                lit = mix(lit, 1.0 - 0.5 * lines(p.x, dw * select(0.5, 1.0, kind == DOUBLE), 0.02, px), max(frame, leaf));
+                // (a door is boards too)
+                let wood = stuff_at(M_BOARDS, q, face_way(f), door_tone(seed));
+                alb = mix(alb, wood.alb, leaf);
+                slope = mix(slope, wood.slope, leaf);
+                lit = mix(lit, wood.ao * (1.0 - 0.5 * lines(p.x, dw * select(0.5, 1.0, kind == DOUBLE), 0.02, px)), leaf);
             }
         } else if (kind == SIGN) {
             // over the door of a business a board in the colour the map gives it
@@ -162,10 +282,17 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
             if (what == 2.0) { c = vec3<f32>(0.75, 0.28, 0.05); } else if (what == 3.0) { c = vec3<f32>(0.10, 0.34, 0.62); } else if (what == 4.0) { c = vec3<f32>(0.52, 0.18, 0.48); }
             alb = mix(alb, c * 0.8, b);
             lit = mix(lit, 1.0, b);
+            slope *= 1.0 - b;
         } else if (y > 0.0 && y < n_st * high) {
+            let under = -p.y - half.y - 0.08;
+            if (under > 0.0 && under < 1.1 && abs(p.x) < half.x + 0.12) {
+                let run = vnoise(vec2<f32>(p.x * 22.0 + seed * 40.0, under * 2.0)) * (1.0 - under / 1.1);
+                alb *= 1.0 - 0.75 * worn * smoothstep(0.15, 0.75, run);
+            }
             let frame = pane(p, half + 0.08, px);
             alb = mix(alb, vec3<f32>(0.58, 0.56, 0.50), frame);
             lit = mix(lit, 1.0, frame);
+            slope *= 1.0 - frame;
             if (!real) {
                 let in_it = pane(p, half, px) * (1.0 - max(lines(p.x + half.x, half.x, 0.045, px), lines(p.y, half.y, 0.045, px)));
                 alb = mix(alb, vec3<f32>(0.018, 0.021, 0.024), in_it);
@@ -173,7 +300,7 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
             }
         }
     }
-    return Paint(alb, lit, glass);
+    return Paint(alb, lit, glass, slope, rough);
 }
 fn door_tone(seed: f32) -> vec3<f32> {
     let h = fract(seed * 13.0);
@@ -194,6 +321,12 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
     let d = in.wp / max(dist, 1.0e-4);
     let wp = world_of(in.wp);
     let px = max(length(vec2<f32>(length(dpdx(in.wp)), length(dpdy(in.wp)))) * 0.7, 1.0e-4);
+    age_of(in.facts, in.n.z);
+    q_dx = dpdx(in.q);
+    q_dy = dpdy(in.q);
+    // the way the face looks in the building, towards the eye: from how the place on it runs across the screen
+    let flat_way = cross(q_dy, q_dx);
+    let nl = select(vec3<f32>(0.0, 1.0, 0.0), normalize(flat_way), dot(flat_way, flat_way) > 1.0e-20);
     let keep = min(in.keep, cut_house(in.wp));
     if (keep < 0.999 && ign(in.pos.xy) >= keep) { discard; }
     var n = in.n.xyz;
@@ -211,38 +344,81 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
     var rough = 0.9;
     var glass = 0.0;
     var lit = 1.0;                                             // what a corner or a line keeps of the sky
-    if (plain || in.f == 5u) {
-        alb *= 0.75 + 0.5 * n1;
-        let l = select(s, q.x, in.f >= 4u);
-        lit = 1.0 - 0.6 * lines(l, 0.24, 0.02, px) * step(0.3, in.size.y);
+    var slope = vec2<f32>(0.0);                                // of the material on the face
+    if (plain) {
+        // planks of a bridge and what is under them: boards, their grain along the longer way
+        q_dx = q_dx.zyx;
+        q_dy = q_dy.zyx;
+        let t = stuff_at(M_BOARDS, q.zyx, vec3<f32>(0.0, 1.0, 0.0), in.paint.rgb);
+        alb = t.alb * (0.85 + 0.3 * n1);
+        lit = t.ao * (1.0 - 0.5 * lines(q.x, 0.24, 0.02, px) * step(0.3, in.size.y));
+    } else if (in.f == 5u) {
+        // gables, dormers and false fronts: of what the walls are
+        let t = stuff_at(wall_stuff(in.paint.rgb), q, nl, in.paint.rgb);
+        alb = t.alb * (0.90 + 0.20 * n1);
+        lit = t.ao;
+        slope = t.slope;
+        rough = t.rough;
+    } else if (in.f >= 10u) {
+        // trim, dark timber and iron, dressed stone (build.wgsl: face_of)
+        var c = vec3<f32>(0.52, 0.49, 0.42);
+        if (in.f == 11u) { c = vec3<f32>(0.045, 0.058, 0.055); } else if (in.f == 12u) { c = vec3<f32>(0.27, 0.255, 0.22); }
+        alb = c * (0.85 + 0.3 * n1);
     } else if (in.f == 4u) {
-        // rows of tiles from the eaves to the ridge
-        let up = (1.0 - abs(q.z) / (in.size.y + OVER)) * length(vec2<f32>(in.size.y, in.size.w));
-        let row = floor(up / 0.28);
-        alb = in.cover.rgb * (0.72 + 0.56 * mix(0.5, n1, 0.7));
-        alb *= mix(1.0, 0.8 + 0.4 * fract(sin(row * 12.9 + floor(q.x / 0.31 + row * 0.5) * 78.2) * 437.5), fine);
-        lit = (1.0 - 0.55 * lines(up, 0.28, 0.035, px)) * (1.0 - 0.3 * lines(q.x + row * 0.155, 0.31, 0.02, px));
-        rough = 0.75;
+        let m = roof_stuff(in.cover.rgb);
+        // an old roof sags between its ends, and its rows with it
+        let along = clamp(q.x / in.size.x, -1.0, 1.0);
+        let bow = 1.0 - along * along;
+        let t = stuff_at(m, q + vec3<f32>(0.0, 0.2 * worn * bow, 0.0), nl, in.cover.rgb);
+        alb = t.alb * (0.86 + 0.28 * n1) * (1.0 - 0.22 * worn * bow * smoothstep(0.0, 1.0, blotch(q.xy, 1.6)));
+        lit = t.ao;
+        slope = t.slope;
+        rough = t.rough;
+        // mended in places
+        let row = q.y / 0.75;
+        let cell = vec2<f32>(floor(q.x / 1.9 + floor(row) * 0.37 + seed * 7.0), floor(row));
+        let die = toss2(cell);
+        if (die < 0.11 * worn) { alb *= select(0.62, 1.45, fract(die * 137.0) > 0.45); }
+        if (m == M_TIN) {
+            let rust = smoothstep(0.92 - 0.5 * worn, 1.0, blotch(vec2<f32>(q.x, q.y * 0.35) + seed * 31.0, 0.6));
+            alb = mix(alb, vec3<f32>(0.20, 0.075, 0.03) * (0.7 + 0.6 * n1), rust);
+            rough = mix(rough, 0.9, rust);
+        } else {
+            // moss keeps to the side the sun misses, and to the eaves where the water stays
+            let eaves = 1.0 - smoothstep(0.0, max(in.size.w, 0.5), q.y - in.size.z);
+            let grows = worn * (0.35 + 0.65 * wet) * (0.3 + 0.7 * max(-south, 0.0)) + 0.18 * worn * eaves;
+            let tuft = vnoise(vec2<f32>(q.x, q.y * 1.6) * 11.0);
+            let moss = smoothstep(0.96 - 0.48 * grows, 1.12 - 0.48 * grows, blotch(q.xy + seed * 47.0, 0.8) + 0.12 * eaves + 0.22 * (tuft - 0.5)) * (0.45 + 0.4 * tuft);
+            alb = mix(alb, vec3<f32>(0.055, 0.066, 0.022) * (0.5 + tuft), moss);
+            rough = mix(rough, 0.95, moss);
+        }
     } else if (in.f == 6u) {
-        alb = vec3<f32>(0.20, 0.10, 0.07) * (0.7 + 0.6 * n1);
-        lit = 1.0 - 0.4 * lines(q.y, 0.09, 0.012, px);
+        let t = stuff_at(M_BRICK, q, nl, vec3<f32>(0.22, 0.095, 0.065));      // chimneys are of brick
+        // and black where the smoke has passed
+        alb = t.alb * (0.8 + 0.4 * n1) * (1.0 - 0.6 * (0.3 + 0.7 * worn) * smoothstep(in.size.z + in.size.w, in.size.z + in.size.w + 0.6, q.y));
+        lit = t.ao;
+        slope = t.slope;
     } else {
         let w = wall_paint(in.f, vec3<f32>(q.x, q.y - in.more.x, q.z), vec4<f32>(in.size.xy, in.size.z - in.more.x, in.more.z), in.paint, in.more.w, in.open, px, dist, false);
         alb = w.alb;
         lit = w.lit;
         glass = w.glass;
+        slope = w.slope;
+        rough = w.rough;
     }
+    let face = n;
+    n = bumped(face, slope);
     alb *= mix(1.0, 0.65, pv(P_WETNESS)) * mix(0.75, 1.0, lit);
     let sun = g.sun.xyz;
     let ndl = max(dot(n, sun), 0.0);
     var vis = 0.0;
-    if (in.n.w > 0.002 && sun.y > -0.01 && ndl > 0.0) { vis = shadow_k(sun_vis(wp + n * 0.08, in.pos.xy)) * in.n.w; }
+    if (in.n.w > 0.002 && sun.y > -0.01 && ndl > 0.0) { vis = shadow_k(sun_vis(wp + face * 0.08, in.pos.xy)) * in.n.w; }
     let hy = max(q.y - in.more.x, 0.1);
     let gi = gi_at(wp, hy + 0.3, n);
     // the ground and the eaves take some of the sky
     var ao = mix(0.55, 1.0, smoothstep(-0.4, 1.4, q.y - in.more.x + in.paint.a));
     if (in.f < 4u && !plain) { ao *= mix(0.62, 1.0, smoothstep(0.0, 0.9, in.size.z - q.y + select(0.0, in.size.w, in.f >= 2u))); }
-    if (n.y < -0.1) { ao *= 0.55; }
+    if (face.y < -0.1) { ao *= 0.55; }
     if (plain) { ao = 0.9; }
     var col = alb * (sun_col() * (ndl * vis * lit) + amb_of(gi, n) * (ao * lit));
     // the sky, and the sun, in the windows; a little on wet tiles

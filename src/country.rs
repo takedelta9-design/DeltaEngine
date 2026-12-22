@@ -488,6 +488,57 @@ pub fn fields() -> &'static [Field] {
     })
 }
 
+// ---- what of it casts a shadow where the sun is followed by rays (rays.rs): boxes about 5 cm inside what is drawn
+const CAST_REACH: f32 = 160.0;
+fn casters<'a>(pieces: impl Iterator<Item = &'a Piece>) -> Vec<rays::Caster> {
+    let mut o = vec![];
+    let grey = [0.15, 0.14, 0.12];
+    let leaf = [0.05, 0.09, 0.02];
+    let wood = [0.12, 0.09, 0.06];
+    for p in pieces {
+        let at = DVec2::new(p.a[0] as f64, p.a[2] as f64);
+        let y = p.a[1];
+        let d = Vec2::new(p.b[0] - p.a[0], p.b[2] - p.a[2]);
+        let long = d.length();
+        let along = d.normalize_or(Vec2::X);
+        let mid = at + (d * 0.5).as_dvec2();
+        let low = y.min(p.b[1]);
+        let mut add = |at: DVec2, foot: f32, high: f32, along: Vec2, half: (f32, f32), gable: bool, colour| o.push(rays::Caster { at, foot, high, along, half: Vec2::new(half.0, half.1), gable, colour });
+        match p.kind & 7 {
+            0 => add(mid, low, 0.92, along, (long * 0.5, 0.2), false, grey),
+            1 => add(mid, low + 0.1, 1.05, along, (long * 0.5, 0.36), false, leaf),
+            // two rails and the post at its beginning
+            2 => {
+                for h in [0.47, 0.85] {
+                    add(mid, (p.a[1] + p.b[1]) * 0.5 + h, 0.08, along, (long * 0.5, 0.02), false, wood);
+                }
+                add(at, y, 1.0, along, (0.04, 0.04), false, wood);
+            }
+            TREE => {
+                let (wide, high) = (p.b[0], p.b[1]);
+                add(at, y, high - wide, Vec2::X, (0.07, 0.07), false, wood);
+                add(at, y + high - wide * 0.85, wide * 1.1, Vec2::X, (wide * 0.6, wide * 0.6), false, leaf);
+            }
+            POST => add(at, y, 1.28, along, (0.07, 0.07), false, wood),
+            crate::landmarks::RUIN => add(mid, low, (p.kind >> 20) as f32 * 0.1 - 0.1, along, (long * 0.5, 0.19), false, grey),
+            // (b: which way its long side runs) the nave, its roof, the tower
+            crate::landmarks::CHAPEL => {
+                let way = Vec2::new(p.b[0], p.b[2]);
+                let on = |x: f32| at + (way * x).as_dvec2();
+                add(on(-2.15), y, 3.55, way, (4.1, 2.65), false, grey);
+                add(on(-2.3), y + 3.55, 2.55, way, (4.25, 2.9), true, grey);
+                add(on(3.1), y, 8.35, way, (1.45, 1.65), false, grey);
+            }
+            _ => {
+                let (wide, high) = (p.b[0], p.b[1]);
+                add(at, y, high - wide, Vec2::X, (0.35, 0.35), false, wood);
+                add(at, y + high - wide * 1.2, wide, Vec2::X, (wide * 0.6, wide * 0.6), false, leaf);
+            }
+        }
+    }
+    o
+}
+
 // ---- drawn
 const NEAR: f32 = 70.0; // from here on hedges and trees are made of fewer corners
 const WALLS: f32 = 260.0;
@@ -500,10 +551,10 @@ fn corners(kind: u32, far: bool) -> u32 {
         0 => 72,
         1 => if far { 144 } else { 648 },
         2 => 144,
-        TREE => if far { 300 } else { 720 },
+        TREE => if far { 48 + 240 } else { 48 + 1080 },
         crate::landmarks::RUIN => 36,
         crate::landmarks::CHAPEL => 180,
-        crate::landmarks::GREAT => if far { 36 + 144 + 360 } else { 36 + 144 + 1200 },
+        crate::landmarks::GREAT => if far { 48 + 420 } else { 48 + 1500 },
         _ => 36,
     }
 }
@@ -626,6 +677,8 @@ impl Country {
                 h.groups.push(g);
             }
         }
+        // with rays on, the sun's shadows come from what the rays are told of
+        rays::cast(rays::From::Fields, casters(flat.iter().filter(|p| off(eye, DVec2::new(p.a[0] as f64, p.a[2] as f64)).length() < CAST_REACH)));
         if !flat.is_empty() {
             q.write_buffer(&self.buf, 0, bytemuck::cast_slice(&flat));
         }

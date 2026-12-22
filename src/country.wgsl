@@ -65,13 +65,25 @@ fn sprig(vi: u32, k: u32, rad: vec3<f32>, size: f32, n: ptr<function, vec3<f32>>
     let a = f32(card) * 2.39996 + crnd(s, 2u) * 1.4;
     let r = sqrt(max(1.0 - y * y, 0.0));
     let out = vec3<f32>(cos(a) * r, y, sin(a) * r);
-    let p = out * rad * (0.82 + 0.34 * crnd(s, 3u));
+    // most near the rim, some down to the heart, so that the crown is one and nothing is seen through its middle
+    let deep = 0.25 + 0.85 * sqrt(crnd(s, 3u));
+    let p = out * rad * deep;
     let face = normalize(out + (vec3<f32>(crnd(s, 4u), crnd(s, 5u), crnd(s, 6u)) - 0.5) * 1.3);
     let t = normalize(cross(face, select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(face.y) > 0.9)));
     let b = cross(face, t);
-    *n = normalize(out / rad);
+    *n = normalize(out / rad) * clamp(0.35 + 0.65 * deep, 0.0, 1.0); // (its length: how much light gets there)
     *uv = vec3<f32>(c, crnd(s, 7u));
     return p + (t * c.x + b * c.y) * size;
+}
+// a trunk of eight sides, `low` thick at the foot and `top` at the height `high`
+fn bole(vi: u32, low: f32, top: f32, high: f32, n: ptr<function, vec3<f32>>) -> vec3<f32> {
+    var cx = array<u32, 6>(0u, 1u, 1u, 0u, 1u, 0u);
+    var cy = array<u32, 6>(0u, 0u, 1u, 0u, 1u, 1u);
+    let a = f32(vi / 6u + cx[vi % 6u]) * 0.7853981634;
+    let up = f32(cy[vi % 6u]);
+    let r = mix(low, top, up);
+    *n = vec3<f32>(cos(a), 0.0, sin(a));
+    return vec3<f32>(cos(a) * r, mix(-0.25, high, up), sin(a) * r);
 }
 fn piece(vi: u32, m: CIn) -> CP {
     var o: CP;
@@ -139,29 +151,22 @@ fn piece(vi: u32, m: CIn) -> CP {
             t = box_corner(vi, vec3<f32>(0.0, h, -0.03), vec3<f32>(long, h + 0.1, 0.03), &n);
         }
     } else if (kind == 3u) {
-        // a fruit tree: a short trunk and a round crown
+        // a fruit tree: a short round trunk that thins upward, and one crown of sprigs from its heart to its rim
         let wide = m.b.x;
         let high = m.b.y;
-        if (vi < 36u) {
+        let mid = vec3<f32>(0.0, high - wide * 0.3, 0.0);
+        let rad = vec3<f32>(wide, wide * 0.8, wide);
+        if (vi < 48u) {
             mat = C_BARK;
-            t = box_corner(vi, vec3<f32>(-0.13, -0.2, -0.13), vec3<f32>(0.13, high - wide * 0.6, 0.13), &n);
+            t = bole(vi, 0.15, 0.09, mid.y, &n);
         } else {
-            let rad = vec3<f32>(wide, wide * 0.78, wide);
-            let mid = vec3<f32>(0.0, high - wide * 0.2, 0.0);
-            if (vi < 180u) {
-                mat = C_CORE;
-                let s = ball(vi - 36u, 4u, 6u, k, 0.5);
-                t = mid + s * rad * 0.52;
-                n = normalize(s / rad);
-            } else {
-                mat = C_FRUIT;
-                var sn: vec3<f32>;
-                var su: vec3<f32>;
-                // far off fewer and larger ones
-                t = mid + sprig(vi - 180u, k, rad * 0.92, select(0.30, 0.55, m.pad > 0u), &sn, &su);
-                n = sn;
-                o.leaf = su;
-            }
+            mat = C_FRUIT;
+            var sn: vec3<f32>;
+            var su: vec3<f32>;
+            // far off fewer and larger ones
+            t = mid + sprig(vi - 48u, k, rad * 0.86, select(0.34, 0.66, m.pad > 0u), &sn, &su);
+            n = sn;
+            o.leaf = su;
         }
     } else if (kind == 5u) {
         // a broken wall: as high as is left of it (bits 20 on), its top uneven, fallen stone at its foot
@@ -197,20 +202,14 @@ fn piece(vi: u32, m: CIn) -> CP {
         let high = m.b.y;
         let mid = vec3<f32>(0.0, high - wide * 0.7, 0.0);
         let rad = vec3<f32>(wide, wide * 0.72, wide);
-        if (vi < 36u) {
+        if (vi < 48u) {
             mat = C_BARK;
-            t = box_corner(vi, vec3<f32>(-0.45, -0.4, -0.45), vec3<f32>(0.45, high - wide, 0.45), &n);
-            if (t.y > 0.0) { t = vec3<f32>(t.x * 0.6, t.y, t.z * 0.6); }
-        } else if (vi < 180u) {
-            mat = C_CORE;
-            let s = ball(vi - 36u, 4u, 6u, k, 0.6);
-            t = mid + s * rad * 0.55;
-            n = normalize(s / rad);
+            t = bole(vi, 0.55, 0.28, mid.y, &n);
         } else {
             mat = C_LEAF;
             var sn: vec3<f32>;
             var su: vec3<f32>;
-            t = mid + sprig(vi - 180u, k, rad * 0.95, select(0.75, 1.3, m.pad > 0u), &sn, &su);
+            t = mid + sprig(vi - 48u, k, rad * 0.9, select(0.75, 1.4, m.pad > 0u), &sn, &su);
             n = sn;
             o.leaf = su;
         }
@@ -223,7 +222,7 @@ fn piece(vi: u32, m: CIn) -> CP {
     var lift = 0.0;
     if (kind < 3u || kind == 5u) { lift = (m.b.y - m.a.y) * u; }
     o.q = vec3<f32>(x.x * t.x - x.y * t.z, t.y + lift, x.y * t.x + x.x * t.z);
-    o.n = vec3<f32>(x.x * n.x - x.y * n.z, n.y, x.y * n.x + x.x * n.z);
+    o.n = vec3<f32>(x.x * n.x - x.y * n.z, n.y, x.y * n.x + x.x * n.z); // (not made 1 long: see sprig)
     o.mat = mat;
     o.uv = vec3<f32>(t.x + f32(k & 255u) * 3.1, t.y, t.z);
     return o;
@@ -278,6 +277,7 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
     let wp = world_of(in.wp);
     let px = max(length(vec2<f32>(length(dpdx(in.wp)), length(dpdy(in.wp)))) * 0.7, 1.0e-4);
     var n = normalize(in.n);
+    var reach = 1.0;                                           // the light that gets into a crown
     // a sprig is lit as the bush it sits on, from whichever side it is seen
     if (in.mat != C_LEAF && in.mat != C_FRUIT && dot(n, d) > 0.0) { n = -n; }
     let fine = 1.0 - smoothstep(0.02, 0.09, px);
@@ -328,6 +328,7 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
         alb = green * (0.6 + 0.9 * which) * (0.8 + 0.4 * in.own.x);
         if (in.mat == C_FRUIT && in.own.x > 0.4 && in.leaf.z > 0.82 && length(p) < 0.11) { alb = mix(alb, vec3<f32>(0.30, 0.04, 0.02), fine); }
         through = 0.35;
+        reach = smoothstep(0.45, 1.0, length(in.n)) * 0.6 + 0.4;
     } else if (in.mat == C_CORE) {
         // (the heart is leaves as well, seen deeper in: mottled, and ragged at its rim)
         let w = vec2<f32>(wp.x + wp.z * 0.6, wp.y * 1.3 + wp.z * 0.8 - wp.x * 0.3); // (no streaks down its sides)
@@ -359,6 +360,6 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
     var ao = mix(0.45, 1.0, smoothstep(-0.05, 0.7, up));
     if (in.mat == C_FRUIT) { ao = mix(0.55, 1.0, smoothstep(-0.6, 0.7, n.y)); }
     if (in.mat == C_CORE) { ao *= 0.85; }
-    let col = alb * (sun_col() * (ndl * vis) + amb_of(gi, n) * ao);
+    let col = alb * (sun_col() * (ndl * vis * reach) + amb_of(gi, n) * (ao * reach));
     return vec4<f32>(fogged(col, dist, d), 1.0);
 }
