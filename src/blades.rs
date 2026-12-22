@@ -6,6 +6,8 @@ pub const MOST: usize = 16; // rectangles in one go (grasspatch.wgsl)
 const N: i32 = super::GRASS_N as i32;
 const LEVELS: usize = super::GRASS_L as usize;
 
+pub static ALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); // look at every cell, to compare
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Patch {
     pub level: usize,
@@ -90,6 +92,9 @@ impl View {
     }
     // the cells of one grid that can be in the picture; never too few
     pub fn patch(&self, level: usize, low: Option<f32>) -> Option<Patch> {
+        if ALL.load(std::sync::atomic::Ordering::Relaxed) {
+            return Some(Patch { level, min: base(level, self.eye), size: IVec2::splat(N) });
+        }
         let c = cell(level);
         // how far a cell's grass reaches beyond its middle (`rad` in grasscull.wgsl), and a little more
         let more = c * 1.5 + 0.3 + self.tall * 0.93;

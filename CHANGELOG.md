@@ -6,6 +6,17 @@ open. Second: something new to play with. Third: repairs.
 ## Next
 - Lions catch a gazelle now and then: once they are close, their last leaps are faster, as with the fox and the hare
 
+## 0.11.0 (2026-12-21)
+- **Hands that look like hands**: picking up and putting down follow real people now, ten recordings chosen by how high a thing lies, how heavy it is and how many hands it takes: from the ground (four ways), by a
+  handle, from a seat, a table, a shelf, a crate out of the knees or, if it is light, out of the back. The feet step there, and the hand comes down where the thing is
+- Something small on the ground is taken in passing if you keep walking
+- Into a cupboard, a bag on the ground, one in the other hand or over the shoulder into the backpack: the hand goes there, and the thing changes places there. New steps of your own call it off
+- From hand to hand before the belly, the other hand closes before the first one opens; two things change hands at once
+- Carrying is easier on the eye: a relaxed arm, a crate close to the chest, the back leaning against the weight. Dropped on the move, a thing leaves an arm that reaches out
+- Doors: at a run the flat hand goes against the leaf, with full hands the shoulder. The arm no longer flies off when it lets go, and the body no longer jumps up the steps of a house
+- Townspeople have a hand on the door as well, and use their hands at table, shelf, drawer and in the garden while they work
+- No hand and no head turns faster than people can; crouching leaves the feet on the ground; a crate weighs 14 kg again instead of nothing
+
 ## 0.10.1 (2026-12-21)
 - Less work for the graphics card, above all from above and in towns; how much it brings has not been measured yet:
   - only the grass that can be in the picture is looked through, a fifth of it from above, and only the strip she walks into is made

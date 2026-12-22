@@ -924,7 +924,16 @@ impl NpcManager {
         worldsim::each(&mut self.npcs, |npc| {
             let sits = npc.scene.settle.is_some();
             if (npc.hero_slot.is_some() || npc.in_phys) && !sits {
+                // a hand on the handle, for whoever is near enough to be seen doing it
+                let door = npc.folk.is_some();
+                if door {
+                    let at = Vec3::new(npc.scene.place.x, npc.scene.act_ground(), npc.scene.place.y);
+                    npc.scene.stage.door_there(at);
+                }
                 npc.scene.step_pre_phys(dt);
+                if door {
+                    npc.scene.stage.door_told();
+                }
                 npc.scene.floor = npc.scene.act_ground(); // (they may be let go in the next moment, and stand on it then)
             } else {
                 npc.scene.step_crowd_light(dt);
