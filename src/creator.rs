@@ -127,6 +127,29 @@ fn save_text(path: &str, text: &str) -> std::io::Result<()> {
     drop(f);
     std::fs::rename(&new, path)
 }
+// Before the first save of a run over a file, the file as it was is set aside: last.txt as last.before.txt. The creator does not
+// open the saved person by itself, so F5 can put a new one over it. Says where it went, if there was anything to keep.
+fn keep_before(path: &str, kept: &mut HashSet<String>) -> std::io::Result<Option<String>> {
+    if kept.contains(path) {
+        return Ok(None);
+    }
+    let old = std::path::Path::new(path).with_extension("before.txt");
+    let did = match std::fs::copy(path, &old) {
+        Ok(_) => Some(old.to_string_lossy().replace('\\', "/")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    kept.insert(path.to_string());
+    Ok(did)
+}
+fn save_keeping(path: &str, text: &str, kept: &mut HashSet<String>) -> std::io::Result<String> {
+    let old = keep_before(path, kept)?;
+    save_text(path, text)?;
+    Ok(match old {
+        Some(o) => format!("saved; the one before: {}", o),
+        None => format!("saved {}", path),
+    })
+}
 // somebody's hair, grown and waiting for the card (Scene::growth)
 pub struct Grown {
     groom: Option<groom::Groom>,
@@ -2595,6 +2618,7 @@ fn live(st: Studio, s: Scene, v: View) {
         info: String,
         driving: bool,
         keys: HashSet<KeyCode>,
+        kept: HashSet<String>, // saves whose older file has been set aside in this run
         slow: bool,   // walking, not running
         aside: bool,  // they look where the camera looks, whichever way they go
         path: bool,   // the way ahead is drawn on the floor
@@ -2846,8 +2870,8 @@ fn live(st: Studio, s: Scene, v: View) {
                 4 => {
                     let c = &self.s.c;
                     let t = format!("# treeworld hair\n{}look_hair_dark {}\nlook_hair_red {}\nlook_hair_grey {}\n", self.s.hair_text(), c.hair_dark, c.hair_red, c.hair_grey);
-                    self.p.note = match save_text("characters/hair.txt", &t) {
-                        Ok(_) => "saved characters/hair.txt".into(),
+                    self.p.note = match save_keeping("characters/hair.txt", &t, &mut self.kept) {
+                        Ok(said) => said,
                         Err(e) => format!("could not save: {}", e),
                     };
                 }
@@ -3063,8 +3087,8 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.skin_for();
                 }
                 4 => {
-                    self.p.note = match save_text("characters/last.txt", &self.s.text()) {
-                        Ok(_) => "saved characters/last.txt".into(),
+                    self.p.note = match save_keeping("characters/last.txt", &self.s.text(), &mut self.kept) {
+                        Ok(said) => said,
                         Err(e) => format!("could not save: {}", e),
                     };
                 }
@@ -3514,7 +3538,7 @@ fn live(st: Studio, s: Scene, v: View) {
     el.set_control_flow(ControlFlow::Poll);
     let goal = v;
     let seen = vec![0.0; s.handles.len()];
-    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), slow: false, aside: false, path: true };
+    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), kept: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
 }
 
@@ -3531,6 +3555,20 @@ mod save_tests {
         save_text(path, "short\n").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "short\n");
         assert_eq!(std::fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_file_from_before_this_run_is_kept_through_later_saves() {
+        let dir = std::env::temp_dir().join(format!("treeworld-before-{}", std::process::id()));
+        let file = dir.join("last.txt");
+        let path = file.to_str().unwrap();
+        let mut kept = HashSet::new();
+        save_text(path, "mine\n").unwrap();
+        assert!(save_keeping(path, "new one\n", &mut kept).unwrap().ends_with("last.before.txt"));
+        save_keeping(path, "newer\n", &mut kept).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("last.before.txt")).unwrap(), "mine\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "newer\n");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
