@@ -249,7 +249,8 @@ impl Sim<'_> {
         self.market();
         self.sizes();
         // who looks for work
-        let mut seek: Vec<u32> = self.living.iter().copied().filter(|p| self.all[*p as usize].job == NONE && (16.0..67.0).contains(&self.age(*p, end)) && !self.cares(*p)).collect();
+        let doomed: HashSet<u32> = self.active.iter().map(|c| &self.cases[*c as usize]).filter(|c| c.dies).map(|c| c.who).collect();
+        let mut seek: Vec<u32> = self.living.iter().copied().filter(|p| !doomed.contains(p) && self.all[*p as usize].job == NONE && (16.0..67.0).contains(&self.age(*p, end)) && !self.cares(*p)).collect();
         for i in (1..seek.len()).rev() {
             let j = self.pick(i + 1);
             seek.swap(i, j);
