@@ -38,7 +38,7 @@ Proposed on 2026-12-21, not decided: the order is the user's, and every big piec
    - plants and items through the 300 years, as the animals are (`docs/LIVING_WORLD.md` has the list and its gaps)
    - the character creator in the game: game style, with points to grab (`docs/START_FLOW_PLAN.md`)
    - a second player with a second view, in split screen
-4. Faults known: the town frame (44 ms before 0.10.0), weak hunters, now and then a street of a new world in water, only 256 things of the forest can be moved in one game, children not shown, mirror and lamp glass not see-through
+4. Faults known: the town frame (44 ms before 0.10.0), weak hunters, only 256 things of the forest can be moved in one game, children not shown, mirror and lamp glass not see-through
 
 ## Rules for every step
 1. It lands in the main source, so `start.bat` always opens the latest state. Work that takes longer is done in a copy and goes in at once.

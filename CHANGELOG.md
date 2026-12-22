@@ -3,6 +3,9 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## Next
+- Repaired: in a new world a few streets ran through a brook. Now the street stops at the bank and the path's bridge leads over. Worlds made before keep theirs
+
 ## 0.10.0 (2026-12-21)
 - **It can be heard**: wind that comes in gusts, leaves where trees stand, rain (dull under a roof), surf, rivers, crickets on warm nights; steps that sound like grass, leaves, earth, stone, sand, snow, wood or
   water, your own and those of people near you; doors, things that fall, bodies that hit the ground; ten birds and sixteen kinds of animals call from where they are. All of it is worked out while you play, there
