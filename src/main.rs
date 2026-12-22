@@ -699,6 +699,17 @@ impl Renderer {
         })
     }
 
+    // trees that were planted (grove.rs) go into their slots: when the list changes, and after the forest's own were made anew
+    fn sow(&self, anew: bool) {
+        let told = grove::told();
+        if anew || told != self.sown.get() {
+            self.sown.set(told);
+            for (slot, tree) in grove::slots(&self.vfx.0, GRID, CELL) {
+                self.gpu.queue.write_buffer(&self.inst, slot as u64 * 16, bytemuck::cast_slice(&tree));
+            }
+        }
+    }
+
     // The generated window (instances, height map, canopy map, max pyramid) is a torus onto the infinite world that scrolls with the camera.
     // Every 72 m of travel the window centre steps and only the strip of cells/texels that entered is generated, so trees appear ahead of the
     // camera and vanish behind it a row at a time. A teleport (or the first frame) regenerates everything, in slices so no dispatch is long.
@@ -708,6 +719,7 @@ impl Renderer {
         let cur = self.win.get();
         let nc = [(cam.pos.x / 72.0).round() * 72.0, (cam.pos.z / 72.0).round() * 72.0];
         if !first && nc == cur {
+            self.sow(false);
             return false;
         }
         let t0 = Instant::now();
@@ -733,6 +745,7 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_gen, &[]);
             p.dispatch_workgroups(GRID / 16, GRID / 16, 1);
         });
+        self.sow(true);
         let slices: u32 = if jump { 16 } else { 1 };
         for sl in 0..slices {
             let (y0, y1) = (4096 * sl / slices, 4096 * (sl + 1) / slices);
@@ -2275,7 +2288,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     // buffers
     let g_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("globals"), size: std::mem::size_of::<Globals>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let cap = (GRID * GRID) as u64;
-    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 
     // 1) the forest: a torus of GRID x GRID cell slots, generated for window (0,0) here (the camera director picks trees from it) and then
     //    streamed by `follow_window`

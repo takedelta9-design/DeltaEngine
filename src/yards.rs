@@ -36,6 +36,7 @@ pub const STRAW: u32 = 6;
 pub const LOGS: u32 = 7;
 pub const DARK: u32 = 8; // coal, iron, the water in a well
 pub const GLASS: u32 = 9; // of a lantern: it glows once the sun is down
+pub const PAVE: u32 = 10; // the cobbles of a square
 
 // one thing as yards.wgsl reads it
 #[repr(C)]
@@ -60,6 +61,8 @@ const SQUARE: usize = 40; // a place of so many buildings has a centre
 struct Cell {
     items: Vec<Item>, // the big ones first
     big: usize,
+    trees: Vec<grove::Planted>,
+    stand_in: Vec<Item>, // the same trees made of balls: for pictures without the forest (look.rs)
     solid: Vec<Block>,
     grid: HashMap<(i32, i32), Vec<u32>>,
     lamps: Vec<Vec3>,
@@ -211,6 +214,8 @@ struct Yard<'a> {
     small: Vec<Item>,
     solid: Vec<Block>,
     lamps: Vec<Vec3>,
+    trees: Vec<grove::Planted>,
+    stand_in: Vec<Item>,
 }
 impl Yard<'_> {
     // a place of the building's own (along, towards its back) from the middle of the world
@@ -342,37 +347,22 @@ impl Yard<'_> {
         }
         // (planted when the house was built: the older, the larger)
         let age = ((300 - self.facts.year) as f32 / 120.0).clamp(0.0, 1.0);
-        let high = self.dice.in_(1.4, 2.0) + 0.5 * age;
-        let crown = self.dice.in_(0.9, 1.3) + 0.8 * age;
-        if self.facts.land.warm < 5.0 && self.facts.year > 0 {
-            // a fir where it is too cold for fruit
-            self.put(true, ROUND, u, -0.2, v, [0.13, 1.2, 0.13], 0.0, WOOD, BOARDS);
-            for k in 0..3 {
-                let r = crown * (1.0 - 0.24 * k as f32);
-                self.put(true, CONE, u, 0.8 + 0.9 * k as f32, v, [r, 1.5 + 0.3 * age, r], 0.0, LEAF[2], LEAVES);
-            }
-            self.block(u, v, Vec2::splat(0.16), 0.0, high);
-            return;
-        }
-        self.put(true, ROUND, u, -0.2, v, [0.13, high + 0.6, 0.13], 0.0, WOOD, BOARDS);
+        let high = self.dice.in_(3.5, 4.5) + 2.5 * age;
+        self.trees.push(grove::Planted { at: self.at(u, v), high, seed: (self.dice.f() * 16_000_000.0) as u32 });
+        // the same from a few balls, where there is no forest to take it from
+        let from = self.big.len();
+        let crown = high * 0.3;
+        self.put(true, ROUND, u, -0.2, v, [0.13, high * 0.5, 0.13], 0.0, WOOD, BOARDS);
         let col = self.dice.of(&LEAF);
-        self.put(true, BLOB, u, high + 0.25, v, [crown * 0.7, crown * 1.2, crown * 0.7], 0.0, col.map(|c| c * 0.7), LEAVES);
         for k in 0..9 {
             let a = k as f32 * 2.4 + self.dice.f();
-            let (far, r) = (crown * self.dice.in_(0.45, 0.85), crown * self.dice.in_(0.32, 0.52));
-            let up = high + crown * self.dice.in_(0.0, 1.15);
-            let tone = self.dice.in_(0.8, 1.25);
-            self.put(true, BLOB, u + a.cos() * far, up, v + a.sin() * far, [r, r * 1.4, r], a, col.map(|c| c * tone), LEAVES);
+            let (far, r) = (crown * self.dice.in_(0.2, 0.75), crown * self.dice.in_(0.34, 0.55));
+            let up = high * 0.4 + crown * self.dice.in_(0.0, 1.2);
+            self.put(true, BLOB, u + a.cos() * far, up, v + a.sin() * far, [r, r * 1.4, r], a, col, LEAVES);
         }
-        if self.dice.f() < 0.45 {
-            let fruit = self.dice.of(&[[0.5, 0.04, 0.02], [0.6, 0.35, 0.02], [0.45, 0.42, 0.05]]);
-            for _ in 0..14 {
-                let a = self.dice.in_(0.0, 6.283);
-                let (up, r) = (self.dice.in_(0.2, 1.4), crown * 0.88);
-                self.put(false, BLOB, u + a.cos() * r, high + up * crown * 0.9, v + a.sin() * r, [0.07, 0.13, 0.07], 0.0, fruit, PLAIN);
-            }
-        }
-        self.block(u, v, Vec2::splat(0.16), 0.0, high);
+        let balls = self.big.split_off(from);
+        self.stand_in.extend(balls);
+        self.block(u, v, Vec2::splat(0.2), 0.0, 2.0);
     }
     fn beds(&mut self, u: f32, v: f32, half: Vec2) {
         if !self.room(u, v, half, 0.0) {
@@ -975,6 +965,22 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
         None
     };
     let c = mine(at, y);
+    // cobbles from the middle out, up to the houses: what says from above that this is the square
+    let axis = y.own.along;
+    for j in -9..=9 {
+        for i in -9..=9 {
+            let (du, dv) = (i as f32 * 1.6, j as f32 * 1.6);
+            if du.hypot(dv) > 14.0 + d.f() * 1.5 {
+                continue;
+            }
+            let p = at + (axis * du + Vec2::new(-axis.y, axis.x) * dv).as_dvec2();
+            if y.houses.iter().any(|h| (h.mine(p).abs() - h.half).max(Vec2::ZERO).length() < 1.9) || !dry(p) {
+                continue;
+            }
+            let q = mine(p, y);
+            y.put(true, BOX, q.x, -0.09, q.y, [0.8, 0.12, 0.8], 0.0, [0.17, 0.15, 0.13], PAVE);
+        }
+    }
     if let Some(q) = spot(y, 0.95, 4.0, 12.0, &mut d) {
         well(&mut |shape, x, up, z, half, col, sort| y.put(true, shape, q.x + x, up, q.y + z, half, 0.0, col, sort));
         y.block(q.x, q.y, Vec2::splat(0.75), 0.0, 1.0);
@@ -1034,11 +1040,14 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
     let ways = ix.ways.get(&c).unwrap_or(&none);
     let centres: Vec<(DVec2, f32)> = (-1..=1).flat_map(|j| (-1..=1).map(move |i| (c.0 + i, c.1 + j))).flat_map(|k| ix.centres.get(&k).into_iter().flatten().map(|c| (c.at, if c.tower { 5.0 } else { 11.0 }))).collect();
     let (mut big, mut small, mut solid, mut lamps) = (vec![], vec![], vec![], vec![]);
+    let (mut trees, mut stand_in) = (vec![], vec![]);
     let mut finish = |y: Yard| {
         big.extend(y.big);
         small.extend(y.small);
         solid.extend(y.solid);
         lamps.extend(y.lamps);
+        trees.extend(y.trees);
+        stand_in.extend(y.stand_in);
     };
     for &k in ix.houses.get(&c).into_iter().flatten() {
         let own = &t.solids[k as usize];
@@ -1046,7 +1055,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let openings = build::openings(&inner);
         let door = build::front_door(&openings).at;
         let houses = towns::near(own.at, 22.0).into_iter().filter(|s| !s.deck).collect();
-        let mut y = Yard { own, houses, ways, centres: centres.clone(), door, facts: inner.facts, dice: Dice(inner.seed ^ 0x7a2d), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![] };
+        let mut y = Yard { own, houses, ways, centres: centres.clone(), door, facts: inner.facts, dice: Dice(inner.seed ^ 0x7a2d), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
         if inner.trade == crate::houses::HOME {
             let w = who(book, inner.seed);
             home_yard(&mut y, &w);
@@ -1062,7 +1071,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let near: Vec<Solid> = towns::near(c.at, 40.0).into_iter().filter(|s| !s.deck).collect();
         let Some(own) = near.first().copied() else { continue };
         let facts = own.inner.map_or_else(Default::default, |i| i.facts);
-        let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, facts, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![] };
+        let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, facts, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
         if c.tower {
             let q = y.own.mine(c.at);
             y.block(q.x, q.y, Vec2::splat(2.0), 0.0, 9.0);
@@ -1086,7 +1095,8 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
             }
         }
     }
-    Cell { items: big, big: n, solid, grid, lamps }
+    stand_in.sort_by_key(|i: &Item| i.shape);
+    Cell { items: big, big: n, trees, stand_in, solid, grid, lamps }
 }
 fn cell(c: (i32, i32)) -> Option<Arc<Cell>> {
     let t = towns::get()?;
@@ -1384,7 +1394,7 @@ mod tests {
     #[test]
     fn the_card_has_the_same_numbers() {
         let text = include_str!("yards.wgsl");
-        for (name, is) in [("BOX", BOX), ("GABLE", GABLE), ("ROUND", ROUND), ("BLOB", BLOB), ("CONE", CONE), ("WHEEL", WHEEL), ("PLAIN", PLAIN), ("BOARDS", BOARDS), ("STONE", STONE), ("LEAVES", LEAVES), ("SOIL", SOIL), ("CLOTH", CLOTH), ("STRAW", STRAW), ("LOGS", LOGS), ("DARK", DARK), ("GLASS", GLASS)] {
+        for (name, is) in [("BOX", BOX), ("GABLE", GABLE), ("ROUND", ROUND), ("BLOB", BLOB), ("CONE", CONE), ("WHEEL", WHEEL), ("PLAIN", PLAIN), ("BOARDS", BOARDS), ("STONE", STONE), ("LEAVES", LEAVES), ("SOIL", SOIL), ("CLOTH", CLOTH), ("STRAW", STRAW), ("LOGS", LOGS), ("DARK", DARK), ("GLASS", GLASS), ("PAVE", PAVE)] {
             assert!(text.contains(&format!("const Y_{name}: u32 = {is}u;")), "{name} is {is} here");
         }
     }
