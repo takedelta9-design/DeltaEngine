@@ -197,6 +197,11 @@ const FAT: f32 = 0.27; // half as wide as somebody who pushes a leaf
 // all doors near the people for one picture. who: their feet
 pub fn swing(dt: f32, who: &[Vec3]) {
     let Some(t) = towns::get() else { return };
+    // whoever had the handle may be gone by now
+    for l in leaves().values_mut().filter(|l| l.held) {
+        l.rest += dt;
+        l.held = l.rest < 0.4;
+    }
     let mut all: Vec<Key> = leaves().iter().filter(|l| !l.1.held && (l.1.angle != 0.0 || l.1.speed != 0.0)).map(|l| *l.0).collect();
     for p in who {
         let a = world::to_abs2(Vec2::new(p.x, p.z));

@@ -78,12 +78,17 @@ pub(super) struct Led {
     with: Vec<usize>,
     to: usize,
 }
+#[path = "stow.rs"]
+mod stow;
 #[derive(Default)]
 pub struct Hands {
     pub(super) led: Option<Led>,
     pub(super) held: [Option<Held>; 2], // what the left and the right one holds; a thing in both is the left one's
     pub(super) grab: Option<Box<Grab>>,
-    pub(super) pass: Option<(f32, bool)>, // from hand to hand: since when, and done already?
+    pub(super) pass: Option<stow::Pass>, // from hand to hand
+    pub(super) dig: Option<Box<stow::Dig>>, // a hand is in something
+    toss: Option<(usize, f32)>, // about to let go of it on the move
+    pub(super) heft: [f32; 2], // the back against the weight: backwards, to the left
     pub(super) carry: [f32; 2],
     kept: [Option<(At, Hand)>; 2], // where each hand last carried something, seen from the chest: from there it goes back to its own movement
     todo: VecDeque<(usize, To)>,
@@ -179,12 +184,34 @@ impl Hands {
     pub fn drags(&self) -> Option<usize> {
         self.grab.as_ref().filter(|g| g.off == 0.0).and_then(|g| g.on)
     }
+    // how far the back leans against what is carried: backwards, to the left
+    pub(super) fn weighs(&self, t: &Traits, items: &[Item]) -> [f32; 2] {
+        let mut o = [0.0; 2];
+        for h in self.held.iter().flatten() {
+            let kg = goods::weight(items, h.item);
+            if h.hands.len() == 2 {
+                o[0] += 0.03 + 0.15 * (kg / t.both()).min(1.0);
+            } else {
+                let k = h.hands[0].0;
+                o[1] -= [1.0f32, -1.0][k] * 0.13 * (kg / t.one(k)).min(1.0);
+            }
+        }
+        o
+    }
     pub fn holds_on(&self) -> bool {
         self.grab.as_ref().is_some_and(|g| g.off == 0.0 && g.on.is_none())
     }
     pub fn idle(&self) -> bool {
         // (a bag that has just arrived is the hand's, or no longer, one picture later: sacks())
-        self.chore.is_none() && self.todo.is_empty() && self.pass.is_none() && self.led.is_none()
+        self.chore.is_none() && self.todo.is_empty() && self.pass.is_none() && self.dig.is_none() && self.toss.is_none() && self.led.is_none()
+    }
+    // whatever a hand was after in there: they leave it
+    pub(super) fn give_up(&mut self) {
+        self.chore = None;
+        self.todo.clear();
+        if self.dig.as_ref().is_some_and(|d| d.stand.is_some()) {
+            self.dig = None;
+        }
     }
     pub fn waiting(&self) -> impl Iterator<Item = &(usize, To)> {
         self.todo.iter()
@@ -447,6 +474,9 @@ impl Act {
         })
     }
     pub(super) fn take(&mut self, s: &mut Scene, t: Thing, hand: Option<usize>) {
+        if self.hands.dig.is_some() {
+            return;
+        }
         let i = match t {
             // furniture is looked into: the inventory shows what is there
             Thing::Item(i) if s.stage.items[i].place == Place::Stands => {
@@ -482,8 +512,12 @@ impl Act {
     pub(super) fn lay_down(&mut self, s: &mut Scene, k: usize) {
         let Some(h) = self.hands.held[k].clone() else { return };
         let moving = s.mover.as_ref().is_none_or(|m| m.speed() > 0.6) || self.keys.length() > 0.3;
-        if moving || self.air || self.busy() {
+        if self.air || self.busy() || self.hands.dig.is_some() {
             self.let_go(s, k, None);
+            return;
+        }
+        if moving {
+            self.toss(s, k);
             return;
         }
         if let Some(kind) = s.stage.items[h.item].kind.sack() {
@@ -536,7 +570,7 @@ impl Act {
                 self.log.push(format!("the {} goes into the {}", it.kind.name.to_lowercase(), HAND[1 - k]));
             }
         } else {
-            self.hands.pass = Some((0.0, false));
+            self.hand_over(s);
         }
     }
     // they fell: everything goes
@@ -547,6 +581,7 @@ impl Act {
             stage.items[i].tow = None;
         }
         (self.hands.pass, self.hands.chore, self.hands.push, self.hands.led) = (None, None, None, None);
+        (self.hands.dig, self.hands.toss) = (None, None);
         self.hands.todo.clear();
         let all: Vec<usize> = self.hands.held.iter_mut().filter_map(|h| h.take()).map(|h| h.item).collect();
         for i in &all {
@@ -558,6 +593,10 @@ impl Act {
     // ---- one thing after the other
     pub(super) fn chores(&mut self, s: &mut Scene, dt: f32) {
         if !matches!(self.doing, Do::Nothing) || self.air || self.hands.pass.is_some() || self.hands.led.is_some() || s.bags.digging() || s.bags.moving() || s.mover.as_ref().is_some_and(|m| m.down()) {
+            return;
+        }
+        self.tossing(s, dt);
+        if self.hands.dig.as_ref().is_some_and(|d| d.stand.is_some() || self.hands.chore.is_none()) {
             return;
         }
         if let Some(c) = &mut self.hands.chore {
@@ -666,6 +705,8 @@ impl Act {
                 into(k)?;
                 Step::Wait(in_bag(b, k))
             }
+            // out of the one with a hand, and on from there
+            (Place::In(_), To::Bag(_) | To::Ground) if !sack && some().is_ok_and(|k| into(k).is_ok()) => Step::Via(some()?),
             (Place::In(b), To::Bag(c)) => { let k = some()?; Step::Wait(in_bag(b, k) + in_bag(c, k) * 0.6) }
             (Place::In(b), _) => Step::Wait(in_bag(b, some()?)),
             (Place::Back, To::Hand(k)) => {
@@ -709,7 +750,23 @@ impl Act {
                 did?;
                 self.log.push(format!("looks through the {}", name(s, i)));
             }
-            Step::Wait(long) => self.hands.chore = Some(Chore { item: i, to, t: 0.0, long }),
+            Step::Wait(long) => {
+                let place = s.stage.items[i].place;
+                let sack = s.stage.items[i].kind.sack().is_some();
+                let long = match (place, to) {
+                    _ if sack || long <= 0.0 => long,
+                    (Place::Hand, To::Bag(b)) => {
+                        let with = self.hands.slot(i).and_then(|k| self.hands.held[k].as_ref()).map_or(vec![], |h| h.hands.iter().map(|x| x.0).collect());
+                        self.dig(s, i, b, with, true, long)
+                    }
+                    (Place::In(b), To::Hand(k)) => {
+                        let with = match self.way_to(s, &s.stage.items, i, Some(k))? { Way::One(k) => vec![k], _ => vec![0, 1] };
+                        self.dig(s, i, b, with, false, long)
+                    }
+                    _ => long,
+                };
+                self.hands.chore = Some(Chore { item: i, to, t: 0.0, long });
+            }
             Step::Take(hand) => {
                 self.take(s, Thing::Item(i), hand);
                 if hand.is_none() && (self.busy() || self.hands.led.is_some()) {
@@ -749,13 +806,21 @@ impl Act {
             }
             To::Hand(k) => {
                 let with = match self.way_to(s, &s.stage.items, i, Some(k))? { Way::One(k) => vec![k], Way::Both => vec![0, 1], _ => return Err("too heavy".into()) };
-                let h = { let l = Limbs::new(&s.rig, &s.d, &s.rest, twin(&s.pose), way); self.conjure(s, &l, i, &with, Some(from)) };
+                let dug = self.is_dug(i);
+                let l = Limbs::new(&s.rig, &s.d, &s.rest, twin(&s.pose), way);
+                let h = self.conjure(s, &l, i, &with, if dug { None } else { Some(from) });
+                if dug {
+                    let k = h.hands[0].0;
+                    let at = At::new(l.joint("wrist", k), l.held("wrist", k)).of(&h.hands[0].1.back());
+                    (s.stage.items[i].at, s.stage.items[i].rot, s.stage.items[i].shown) = (at.p, at.q, (at.p, at.q));
+                }
+                drop(l);
                 s.stage.items[i].place = Place::Hand;
                 if s.stage.items[i].kind.sack().is_some() && s.bags.find(s.stage.items[i].kind.sack().unwrap()).is_none() {
                     (s.stage.items[i].at, s.stage.items[i].rot) = (from.p, from.q);
                 }
                 self.log.push(format!("has the {what} in the {}", if with.len() > 1 { "hands" } else { HAND[k] }));
-                self.hands.carry[with[0]] = 0.0;
+                self.hands.carry[with[0]] = if dug { 1.0 } else { 0.0 };
                 self.hands.held[with[0]] = Some(h);
             }
             To::Ground => {
@@ -868,6 +933,26 @@ impl Act {
         let mut h = held.clone().unwrap_or_else(|| Act::grip(l, it, item, &spot, with, [0, 1].map(|k| l.joint("upperarm01", k))));
         let mut bend = [0.0; 8];
         let mut t = Limbs::new(&s.rig, &s.d, &s.rest, twin(&l.pose), l.way);
+        // how somebody recorded goes there; the rest is worked out from that posture on
+        let kg = goods::weight(&s.stage.items, item);
+        let able = if two { s.c.traits.both() } else { s.c.traits.one(with[0]) };
+        let show = s.bank.as_ref().map(|b| takes::Show { rig: &s.rig, d: &s.d, r: &s.rest, b, clock: s.clock, wide: s.wide });
+        let wrists = |h: &Held, spot: &At| -> Vec<(usize, Vec3)> { h.hands.iter().map(|(k, r)| (*k, spot.of(r).p)).collect() };
+        let mut body = None;
+        for _ in 0..2 {
+            let Some(w) = &show else { break };
+            let to = wrists(&h, &spot);
+            let high = to.iter().map(|t| t.1.y).sum::<f32>() / to.len() as f32 - self.high;
+            let case = takes::Case { high, heavy: (kg / able).min(1.0), kg, handle: it.kind.handle, dice: (s.clock * 7.3) as u32 ^ item as u32 };
+            body = Take::plan(w, &s.stage, l, self.high, &to, &case);
+            let Some(b) = &body else { break };
+            t = b.low(w);
+            if put.is_none() {
+                h = Act::grip(l, it, item, &spot, with, [0, 1].map(|k| t.joint("upperarm01", k)));
+            }
+        }
+        let feet = body.as_ref().map_or(feet, |b| b.stands(l));
+        let base = twin(&t.pose);
         for go in 0..3 {
             let sho = [0, 1].map(|k| t.joint("upperarm01", k));
             if put.is_some() {
@@ -881,9 +966,8 @@ impl Act {
             } else {
                 h = Act::grip(l, it, item, &spot, with, sho);
             }
-            let to: Vec<(usize, Vec3)> = h.hands.iter().map(|(k, r)| (*k, spot.of(r).p)).collect();
-            bend = l.reach(&to, feet, z, if go > 0 { Some(&bend) } else { None });
-            t = Limbs::new(&s.rig, &s.d, &s.rest, twin(&l.pose), l.way);
+            t = Limbs::new(&s.rig, &s.d, &s.rest, twin(&base), l.way);
+            bend = t.reach(&wrists(&h, &spot), feet, z, if go > 0 { Some(&bend) } else { None });
             t.lean(&bend);
         }
         if put.is_none() {
@@ -898,12 +982,13 @@ impl Act {
         let back = v2(l.hips() - spot.p).normalize_or(-dir(l.way));
         let from = if h.how == Hold::Arms { Vec3::Y * 0.05 } else if h.over { Vec3::Y * 0.09 + v3(back, 0.0) * 0.02 } else { v3(back, 0.02) * 0.10 };
         // the weaker hand is slower, and so is everybody with something heavy
-        let kg = goods::weight(&s.stage.items, item);
         let slow = 1.0 / if two { 1.0 } else { s.c.traits.skill(k) };
-        let hard = 1.0 + 0.7 * (kg / if two { s.c.traits.both() } else { s.c.traits.one(k) }).min(1.0);
+        let hard = 1.0 + if body.is_some() { 0.3 } else { 0.7 } * (kg / able).min(1.0);
+        let skill = 0.5 + 0.5 * slow;
         let slow = if s.stage.world_mode { slow * 0.74 } else { slow };
         let (down, up) = ((0.42 + 0.62 * way) * slow, (0.45 + 0.60 * way) * slow);
-        Reach { put: put.is_some(), t: 0.0, down: if put.is_some() { down * hard } else { down }, up: if put.is_some() { up } else { up * hard }, bend, step: if bend[0] > 0.22 && !two { Some(k) } else { None }, spot, from, me: (Vec2::ZERO, l.way), live: s.stage.world_mode, h }
+        let (down, up) = body.as_ref().map_or((down, up), |b| { let (d, u) = b.long(); (d.max(0.22 + 0.42 * way) * skill, u * skill) });
+        Reach { put: put.is_some(), t: 0.0, down: if put.is_some() { down * hard } else { down }, up: if put.is_some() { up } else { up * hard }, bend, snatch: false, step: if bend[0] > 0.22 && !two { Some(k) } else { None }, spot, from, me: (Vec2::ZERO, l.way), live: s.stage.world_mode, body, h }
     }
 
     // ---- where something is carried: the thing, and the wrists for it
@@ -917,7 +1002,7 @@ impl Act {
                 let mid = (l.joint("upperarm01", 0) + l.joint("upperarm01", 1)) * 0.5;
                 let p = match it.kind.grip {
                     Some(g) => mid + f * Vec3::new(0.0, 0.0, 0.20 + g.2) - Vec3::Y * (self.size.trunk * 0.98) - q * g.0,
-                    None => mid + f * Vec3::new(0.0, 0.0, 0.17 + half_along(it, h.lie, Vec3::Z)) - Vec3::Y * (self.size.trunk * 0.72),
+                    None => mid + f * Vec3::new(0.0, 0.0, 0.14 + half_along(it, h.lie, Vec3::Z)) - Vec3::Y * (self.size.trunk * 0.64),
                 };
                 At::new(p, q)
             }
@@ -926,7 +1011,7 @@ impl Act {
                 let sgn = [1.0f32, -1.0][k];
                 let q = Quat::from_rotation_y(wrap(c - sgn * 0.45 - yaw_of(rel.q * l.in_hand(k, 1.0, 0.0))));
                 let a = self.size.arm;
-                At::new(l.joint("upperarm01", k) + f * Vec3::new(sgn * 0.03, -0.56 * a, 0.56 * a) - q * rel.p, q)
+                At::new(l.joint("upperarm01", k) + f * Vec3::new(sgn * 0.02, -0.76 * a, 0.44 * a) - q * rel.p, q)
             }
             Hold::Side => {
                 let (k, rel) = h.hands[0];
@@ -1162,7 +1247,7 @@ impl Act {
             w.gait = w.gait.min(load.gait);
             w.go *= load.pace;
         }
-        if self.hands.chore.is_some() || self.hands.pass.is_some() {
+        if self.hands.chore.is_some() || self.hands.pass.is_some() || self.hands.dig.is_some() {
             w.gait = w.gait.min(1);
         }
         let Some(g) = self.hands.grab.as_ref().filter(|g| g.off == 0.0) else { return };
@@ -1252,30 +1337,10 @@ impl Act {
 
     // ---- what is carried, when the arms are free for it
     pub(super) fn carrying(&mut self, s: &Scene, l: &Limbs, fast: f32, climbed: bool, busy: Option<usize>, hand: &mut [(At, f32, Hand, f32); 2], dt: f32) {
-        // from hand to hand, before the chest
-        let mut bump = 0.0;
-        if let Some((t, done)) = &mut self.hands.pass {
-            *t += dt;
-            bump = (PI * (*t / 0.56).clamp(0.0, 1.0)).sin();
-            let (t, now) = (*t, *t >= 0.28 && !*done);
-            *done |= now;
-            if now {
-                let old = std::mem::take(&mut self.hands.held);
-                for (k, h) in old.into_iter().enumerate() {
-                    let Some(h) = h else { continue };
-                    let it = &s.stage.items[h.item];
-                    let mut n = self.conjure(s, l, h.item, &[1 - k], Some(At::new(it.at, it.rot)));
-                    n.lie = h.lie;
-                    self.log.push(format!("the {} goes into the {}", it.kind.name.to_lowercase(), HAND[1 - k]));
-                    self.hands.held[1 - k] = Some(n);
-                }
-            }
-            if t > 0.56 {
-                self.hands.pass = None;
-            }
-        }
+        self.passing(s, l, hand, dt);
         let f = Quat::from_rotation_y(heading(l.turn("spine01")));
         let sack = |i: Option<usize>| i.is_some_and(|i| s.stage.items[i].kind.sack().is_some());
+        let self_toss = [0, 1].map(|k| self.tossed(k, f));
         for h in self.hands.held.iter().flatten().filter(|h| Some(h.item) != busy && !sack(Some(h.item))) {
             let it = &s.stage.items[h.item];
             let kg = goods::weight(&s.stage.items, h.item);
@@ -1283,7 +1348,7 @@ impl Act {
                 Hold::Arms => 1.0,
                 _ if climbed => 0.0,
                 // running, the arm swings again
-                Hold::Front => 1.0 - 0.62 * ((fast - 1.8) / 1.5).clamp(0.0, 1.0),
+                Hold::Front => 1.0 - 0.25 * (fast / 1.2).clamp(0.0, 1.0) - 0.40 * ((fast - 1.8) / 1.5).clamp(0.0, 1.0),
                 // the arm goes on as recorded; the heavier the thing, the less it swings
                 Hold::Side => ((kg - 0.8) / 9.0).clamp(0.0, 0.8),
                 Hold::Hang => (0.55 + kg / 18.0).clamp(0.55, 0.92),
@@ -1293,11 +1358,9 @@ impl Act {
                 let c = &mut self.hands.carry[*k];
                 *c += (want - *c) * (1.0 - (-dt * 6.0).exp());
                 if hand[*k].1 <= 0.0 {
-                    let sgn = [1.0f32, -1.0][*k];
-                    let mid = (l.joint("upperarm01", 0) + l.joint("upperarm01", 1)) * 0.5 + f * Vec3::new(sgn * 0.09, -0.34, 0.30);
                     let mut at = w[*k];
-                    at.p = at.p.lerp(mid, bump);
-                    hand[*k] = (at, c.max(bump), h.shape[*k], 1.0);
+                    at.p += self_toss[*k];
+                    hand[*k] = (at, c.max(smooth(self_toss[*k].length() / 0.12)), h.shape[*k], 1.0);
                     let mid = (l.joint("upperarm01", 0) + l.joint("upperarm01", 1)) * 0.5;
                     self.hands.kept[*k] = Some((At::new(mid, f).back().of(&at), h.shape[*k]));
                 }
@@ -1313,12 +1376,7 @@ impl Act {
         for k in 0..2 {
             if self.hands.item(k).is_none() || sack(self.hands.item(k)) && self.hands.item(k) != busy {
                 self.hands.carry[k] *= (-dt * 6.0).exp();
-                // the other hand comes to meet it
-                if bump > 0.0 && hand[k].1 <= 0.0 && !self.hands.both() {
-                    let sgn = [1.0f32, -1.0][k];
-                    let mid = (l.joint("upperarm01", 0) + l.joint("upperarm01", 1)) * 0.5 + f * Vec3::new(sgn * 0.09, -0.34, 0.30);
-                    hand[k] = (At::new(mid, l.hand(k, f * Vec3::new(-sgn * 0.5, -0.1, 0.8), f * Vec3::new(-sgn, 0.1, -0.1))), bump, OPEN, bump);
-                } else if let (true, Some((at, shape))) = (hand[k].1 <= 0.0 && self.hands.carry[k] > 0.02, &self.hands.kept[k]) {
+                if let (true, Some((at, shape))) = (hand[k].1 <= 0.0 && self.hands.carry[k] > 0.02, &self.hands.kept[k]) {
                     let mid = (l.joint("upperarm01", 0) + l.joint("upperarm01", 1)) * 0.5;
                     let c = self.hands.carry[k];
                     hand[k] = (At::new(mid, f).of(at), c, OPEN.mix(shape, c * c), c);
@@ -1389,6 +1447,9 @@ impl Act {
                     h.ease = None;
                 }
             }
+            if h.how == Hold::Hang && busy != Some(h.item) {
+                h.lie = (f.inverse() * at.q).normalize(); // (the same end stays in front)
+            }
             let it = &mut stage.items[h.item];
             (it.at, it.rot, it.place, it.still) = (at.p, at.q.normalize(), Place::Hand, false);
         }
@@ -1447,6 +1508,9 @@ pub fn strong_hand(t: &Traits) -> &'static str {
     HAND[t.strong()]
 }
 
+#[cfg(test)]
+#[path = "review.rs"]
+mod review;
 #[cfg(test)]
 mod tests {
     use super::*;

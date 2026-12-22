@@ -5,6 +5,7 @@ use super::*;
 const MAX: u32 = 64;
 // the live way: a few readback buffers, one frame each, none of them waited for
 const SLOTS: usize = 3;
+pub const IDLE_GAP: &str = "(waits for the processor)";
 const SPAN: f64 = 0.5; // seconds the numbers are averaged over
 const IDLE: f64 = 1.0; // seconds a part may stay away before it is dropped
 pub const NEEDS: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY.union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS).union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);

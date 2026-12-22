@@ -490,6 +490,14 @@ afterwards. That takes the other hand free and ground that is not too steep; pus
 - Every change of place has its own movement (`bagmoves.rs`): hand to hand, on and off the back, set down, taken up. `hands.rs` says where a bag belongs (`Item.place`) and
   `hands::sacks` sends it there with `Bags::send`; only for what comes from the ground or goes to it the hands follow the movement (`Hands::led`). Two full hands change places by
   way of the ground. A bag that lies in the world has its body in `stage.rs`, its straps follow (`Bags::led`).
+- **Picking up and putting down** (`takes.rs`): `Take::plan` chooses a take by height, weight and hands, finds the picture in which its hand is as low as the thing (`deep`, and `up` on the way back) and lays it on the
+  floor so that this hand is over the thing; `Take::pose` plays it with the feet stepping there and back. `Do::Reach` in `act.rs` uses that as the pose and `Limbs::reach` only bends the rest. Without the file
+  everything is computed as before. `tools/takes.py` writes `assets/moves/takes.bin` from the CMU database (free for anything) and Quaternius (CC0); `--tell` prints heights, `--sheet x.png` draws it.
+  `Reach::snatch` is the one in passing: the legs walk on, the back is bent anew in every picture.
+- **Stowing and handing over** (`stow.rs`): `Dig` follows the clock of the inventory (`Hands::chore`); `Pass` is from hand to hand; both change the place of a thing in the picture in which the hand is there.
+- Every hand is held to 8 m/s and 13 rad/s against its shoulder (the arm loop in `act.rs`), the head to 9 rad/s (`Gaze::step`). `Act::ledge` smooths steps for the eye only: `high` stays exact, or walls get in the way.
+- Doors: `Stage::door_there` and `door_told` give each townsman near enough to be drawn in full a door of their own to hold; a leaf whose holder is gone is let go after 0.4 s.
+- Measuring movements: `REVIEW=<folder> [ONLY=take_tin] WORLD=worlds/108079 cargo test --release review_moves`, then `python tools/dev/review.py <folder> [name] [--sheet out.png]`: speeds, jolts, turns, sliding feet.
 - With a bag in a hand there is no fighting stance. Climbing, jumping and falling take the arm away; the bag dangles from the fist meanwhile.
 - `bags.bin` (recorded kneeling and rummaging) comes from `tools/bags.py` in the fork `treeworld-bags`. Test: `bags_in_the_world` prints how far a strap
   slips, how hard the hands jerk and how deep bag and straps get into her, for every bag and place.

@@ -239,8 +239,9 @@ pub fn load(t: &Traits, items: &[Item], two: bool) -> Load {
 
 // ---------------------------------------------------------------- what there is besides the forest itself
 pub fn ware(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
-    // what has a model comes with its size and its grip; without the files it is as below
-    super::stores::ware(name).or_else(|| plain_ware(name))
+    // What has a model comes with its size and its grip; without the files it is as below. (There is a piece of furniture called crate, too: it
+    // weighs nothing, for nobody lifts it. What can be carried comes first)
+    super::stores::ware(name).filter(|w| w.0.kg > 0.0).or_else(|| plain_ware(name)).or_else(|| super::stores::ware(name))
 }
 fn plain_ware(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
     let k = Kind::plain;

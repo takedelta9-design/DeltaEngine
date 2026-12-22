@@ -11,6 +11,9 @@ use crate::human::Pose;
 use glam::{Quat, Vec2, Vec3};
 #[path = "hands.rs"]
 pub mod hands;
+#[path = "takes.rs"]
+mod takes;
+use takes::Take;
 use super::goods::Place;
 use hands::{Grab, Hands, Held, Hold};
 
@@ -84,6 +87,8 @@ struct Reach {
     from: Vec3,          // the way the hand comes
     me: (Vec2, f32),     // where they stand for it, and face
     live: bool,          // the recorded stop goes on underneath: they reach for it while they come to a stand
+    snatch: bool,        // on the move: the legs walk on past it
+    body: Option<Take>,  // how somebody recorded goes down for it
     h: Held,
 }
 #[derive(Clone)]
@@ -94,6 +99,7 @@ struct Open {
     hand: At, // the wrist against the lever
     shape: Hand,
     bend: Bend,
+    flat: bool, // at a run: no handle, the flat hand against the leaf
     off: f32, // seconds since the hand let go
     last: At,
     me: (Vec2, f32),
@@ -299,6 +305,7 @@ enum Do {
     Jump(Box<Jump>),
     Move(Box<Move>), // recorded as a whole (moves.rs)
 }
+const OFF: f32 = 0.45; // so much of the way up again they stay where they are; from then on they may walk off
 const PUSH: f32 = 0.80; // seconds until they walk into the door they push
 #[derive(Default)]
 pub struct Act {
@@ -353,6 +360,9 @@ pub struct Act {
     aside: [Vec2; 2],
     stay: [Option<(Vec3, Quat, Quat)>; 2], // a foot that a move left standing, until they walk off
     strayed: [Vec3; 2],
+    ram: (f32, f32), // the shoulder against a door: how much, and which (1: the left one)
+    ledge: (f32, f32), // the ground under them in the last picture; how much of a step up they have not climbed yet
+    wrist: [Option<(Vec3, Quat)>; 2], // where the hands were, seen from the shoulders: none jumps from there
 }
 impl Act {
     pub fn stand_up(&mut self) {
@@ -383,7 +393,7 @@ impl Act {
     }
     pub fn name(&self) -> &'static str {
         match &self.doing {
-            Do::Nothing => if self.air { "air" } else { "-" },
+            Do::Nothing => if self.air { "air" } else if self.hands.dig.as_ref().is_some_and(|d| d.stand.is_none()) { "stow" } else if self.hands.pass.is_some() { "hand over" } else { "-" },
             Do::Walk { .. } => "walk",
             Do::Reach(r) => if r.put { "put" } else { "take" },
             Do::Door(_) => "door",
@@ -434,6 +444,7 @@ impl Act {
         self.raw = None;
         self.stay = [None; 2];
         self.strayed = [Vec3::ZERO; 2];
+        (self.ledge, self.wrist) = ((y, 0.0), [None; 2]);
         (self.low, self.turn, self.keys, self.soft, self.given) = (false, 0.0, Vec2::ZERO, None, false);
     }
     // One at a time has the legs. Here it is what they do; otherwise it is the recorded walking and standing
@@ -906,7 +917,7 @@ impl Act {
                     // a low board in front leaves no room for the knees: farther off
                     let under = if s.stage.world_mode { 0.0 } else { s.stage.top(v2(p), p.y) - self.high };
                     let arms = if put.is_some() { self.hands.slot(i).and_then(|k| self.hands.held[k].as_ref()).filter(|h| h.how == Hold::Arms).map(|h| h.deep(&s.stage.items[i])) } else { None };
-                    Act::stand(&s.stage, me, self.high, p, arms.unwrap_or(0.42) + 0.17 * upto(under, 0.15, 0.30) * (1.0 - upto(under, 0.62, 0.72)))
+                    Act::stand(&s.stage, me, self.high, p, arms.unwrap_or(if p.y - self.high < 0.70 { 0.54 } else { 0.44 }) + 0.17 * upto(under, 0.15, 0.30) * (1.0 - upto(under, 0.62, 0.72)))
                 });
                 q.map(|q| (q, yaw_of(p - v3(q, p.y))))
             }
@@ -945,7 +956,7 @@ impl Act {
         };
         let shape = l.close(k, w.p, w.q, &|x| bar(x).min((x - v3(d.hinge, 0.0)).dot(v3(d.face(), 0.0)) * side - 0.022));
         let bend = l.reach(&[(k, w.p)], [0, 1].map(|k| l.joint("foot", k)), &self.size, None);
-        Open { t: 0.0, side, s: k, hand: Act::lever(d, side).back().of(&w), shape, bend, off: 0.0, last: w, me: (Vec2::ZERO, l.way) }
+        Open { t: 0.0, side, s: k, hand: Act::lever(d, side).back().of(&w), shape, bend, flat: false, off: 0.0, last: w, me: (Vec2::ZERO, l.way) }
     }
 }
 
@@ -1260,7 +1271,29 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
     }
     let anew = asked && (was.length() < 0.3 || was.angle_to(w.go).abs() > 0.5);
     let mut drop = false;
+    if let (Some(d), Do::Nothing) = (&s.act.hands.dig, &s.act.doing) {
+        if d.stays() {
+            if anew {
+                // they would rather go: the hand comes out again
+                s.act.hands.give_up();
+            } else if let Some((to, face)) = d.stand {
+                let (d, r) = (to - me, to.distance(me));
+                return Want { go: if r > 0.14 + 0.15 * m.speed() { d / r * (r / 0.55).clamp(0.30, 1.0) } else { Vec2::ZERO }, face: if r < 0.9 { Some(face) } else { None }, gait: 0, exact: true };
+            } else {
+                return stop(m.facing());
+            }
+        }
+    }
     match &s.act.doing {
+        Do::Reach(r) if r.snatch => {
+            if r.t < r.down {
+                // past it, on the side of the hand that takes it
+                let side = left(dir(m.facing())) * if r.h.hands[0].0 == 0 { 1.0 } else { -1.0 };
+                let to = v2(r.spot.p) - side * 0.25 + dir(m.facing()) * 0.25;
+                return Want { go: (to - me).normalize_or(dir(m.facing())), face: None, gait: 0, exact: false };
+            }
+            w.gait = if r.t < r.down + 0.10 + r.up * 0.75 { 0 } else { w.gait.min(1) };
+        }
         Do::Walk { to, face, .. } => {
             if !anew {
                 let d = *to - me;
@@ -1274,7 +1307,9 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
             }
             drop = true; // the player wants something else
         }
-        Do::Reach(_) => return stop(m.facing()),
+        // (with the thing in the hand they walk on while they come up)
+        Do::Reach(r) if r.t < r.down + 0.13 + r.up * OFF => return stop(m.facing()),
+        Do::Reach(_) => w.gait = w.gait.min(1),
         Do::Door(o) => {
             let d = &s.stage.door;
             let z = (me - d.hinge).dot(d.away);
@@ -1718,6 +1753,16 @@ impl Act {
             feet.iter_mut().for_each(|f| f.0.y += tuck);
         }
 
+        // Up a step the body follows the foot that stands on it, not all at once. (Only what is seen: for walls and steps they are up there)
+        let steep = self.high - self.ledge.0 - 1.2 * mover.speed() * dt;
+        self.ledge.1 *= (-dt * std::f32::consts::LN_2 / 0.060).exp();
+        if self.air || going || jumping_now || !s.stage.world_mode {
+            self.ledge.1 = 0.0;
+        } else if steep > 0.015 && steep < 0.45 {
+            self.ledge.1 = (self.ledge.1 + steep).min(0.17);
+        }
+        self.ledge.0 = self.high;
+
         // ---- on with what they are doing
         let mut hand: [(At, f32, Hand, f32); 2] = [(At::default(), 0.0, OPEN, 0.0); 2]; // wrist, how much, fingers, how much
         let mut hand_poles: [Option<Vec3>; 2] = [None, None];
@@ -1744,6 +1789,15 @@ impl Act {
             if d.angle.abs() < 0.12 && p.distance(me) < 1.15 && (p - me).dot(dir(way)) > 0.35 && (-0.1..1.0).contains(&x) && self.keys.dot((p - me).normalize_or_zero()) > 0.3 {
                 let mut o = self.open(s, &l);
                 o.me = (me, -1.0); // (the second: when the hand had it)
+                if mover.speed() > 2.3 {
+                    let d = &s.stage.door;
+                    let into = v3(-d.face() * o.side, 0.0);
+                    let mut p = d.grip(o.side).0 - v3(d.along, 0.0) * 0.10 + Vec3::Y * 0.30;
+                    p -= v3(d.face(), 0.0) * ((p - v3(d.hinge, p.y)).dot(v3(d.face(), 0.0)) - o.side * 0.022);
+                    let q = l.hand(o.s, Vec3::Y * 0.92 + into * 0.38, into);
+                    o.hand = Act::lever(d, o.side).back().of(&At::new(p - q * l.in_hand(o.s, 0.55, 0.012), q));
+                    (o.flat, o.shape) = (true, FLAT);
+                }
                 self.log.push(format!("takes the door handle in passing, {} hand, from the {} side", ["left", "right"][o.s], if o.side > 0.0 { "near" } else { "far" }));
                 self.auto = Some(Box::new(o));
             }
@@ -1767,7 +1821,7 @@ impl Act {
                 let rel = me - d.hinge;
                 // ahead of the body that walks through
                 let to = (rel.dot(d.away * o.side) + 0.62).atan2(rel.dot(d.along).max(0.30)).clamp(0.0, 1.35) * upto(had, 0.0, 0.14);
-                d.lever = 0.66 * upto(had, -0.1, 0.06) * (1.0 - upto(d.angle.abs(), 0.25, 0.6));
+                d.lever = if o.flat { 0.0 } else { 0.66 * upto(had, -0.1, 0.06) * (1.0 - upto(d.angle.abs(), 0.25, 0.6)) };
                 if d.held {
                     d.angle = (was.abs() + (to - was.abs()).max(0.0) * (1.0 - (-dt * 16.0).exp())) * o.side;
                     if dt > 0.0 {
@@ -1783,6 +1837,8 @@ impl Act {
                 }
                 if d.angle.abs() > 1.04 || (had > 0.4 && far > 1.12) || o.t > 6.0 {
                     o.off = 1e-4;
+                    // from now on the hand goes with them, not with the door
+                    o.last = At::new(v3(me, self.high), Quat::from_rotation_y(way)).back().of(&h);
                     d.held = false;
                     d.speed = d.speed.abs().max(1.0) * o.side;
                     self.log.push(format!("lets go of the door at {:.0} degrees, arm {:.0}% stretched", d.angle.to_degrees(), far * 100.0));
@@ -1791,7 +1847,7 @@ impl Act {
             } else {
                 o.off += dt;
                 let k = 1.0 - upto(o.off, 0.0, 0.40);
-                hand[o.s] = (o.last, k, OPEN, k);
+                hand[o.s] = (At::new(v3(me, self.high), Quat::from_rotation_y(way)).of(&o.last), k, OPEN, k);
                 o.off < 0.40
             };
             if keep {
@@ -1803,7 +1859,16 @@ impl Act {
         let mut next = None;
         let mut grabs: Option<Box<Grab>> = None;
         let mut steps = [Vec3::ZERO; 2]; // a foot set somewhere else
+        let mut posed = false; // trunk and legs are recorded: the feet are where they belong already
         let mut rests: Option<(At, f32)> = None; // where the carried thing would be, how much that counts
+        if matches!(doing, Do::Nothing) && !self.air {
+            if let Some(p) = self.digging(s, &l, &mut feet, me, way, mover.speed(), &mut hand, &mut hand_poles, &mut bend, &mut see, dt) {
+                l = Limbs::new(&s.rig, &s.d, &s.rest, p, way);
+                posed = true;
+            }
+        } else if self.hands.dig.is_some() {
+            (self.hands.dig, self.hands.chore) = (None, None);
+        }
         match &mut doing {
             Do::Nothing | Do::Move(_) => {}
             Do::Near(_, left) => {
@@ -1928,6 +1993,19 @@ impl Act {
                     mover.glide((if past > 0.0 { n * past } else { -n * (v.dot(n) - near * 5.0).max(0.0) }) * dt, 0.0);
                 }
                 let (by, off) = if s.stage.world_mode { (0.15, 0.30) } else { (0.06, 0.14) };
+                // something small, and they do not want to stop: in passing
+                if let (Thing::Item(i), None, false, 1, true) = (*then, *put, *drag, with.len(), s.stage.world_mode) {
+                    let it = &s.stage.items[i];
+                    let (d, high) = (v2(it.at) - me, it.at.y - self.high);
+                    let light = it.kind.kg < 1.6 && !it.kind.handle && it.kind.sack().is_none();
+                    if light && (-0.1..0.55).contains(&high) && self.keys.length() > 0.3 && self.keys.dot(d.normalize_or_zero()) > 0.6 * self.keys.length() && mover.speed() > 0.9 && (0.45..1.25).contains(&d.length()) && d.normalize_or_zero().dot(dir(way)) > 0.85 {
+                        let mut r = self.reach(s, &l, i, None, with);
+                        (r.snatch, r.body, r.step, r.bend, r.me) = (true, None, None, [0.0; 8], (me, way));
+                        (r.down, r.up) = ((d.length() / mover.speed().clamp(1.2, 2.2)).clamp(0.40, 0.80), 0.55);
+                        self.log.push(format!("takes the {} in passing", hands::name(s, i)));
+                        next = Some(Do::Reach(Box::new(r)));
+                    }
+                }
                 let there = near < by && turned < off && (mover.speed() < 0.30 || s.stage.world_mode);
                 // what is seen decides: hips at rest, both feet flat on the floor and not on their way somewhere
                 let quiet = [0, 1].iter().all(|k| {
@@ -1939,7 +2017,8 @@ impl Act {
                 let drift = self.shown.as_ref().map_or(0.0, |o| v2(l.hips() - (o.t[s.d.bone("upperleg01.L")] + o.t[s.d.bone("upperleg01.R")]) * 0.5).length() / dt.max(1e-4));
                 self.settle = if there { self.settle + dt } else { 0.0 };
                 let there = if s.stage.world_mode { near < 0.17 && turned < 0.35 && mover.speed() < 0.80 } else { there };
-                if (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8) {
+                if next.is_some() {
+                } else if (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8) {
                     next = Some(match *then {
                         Thing::Item(i) if *drag => {
                             let g = self.drag(s, &l, i, with);
@@ -1977,14 +2056,35 @@ impl Act {
             }
             Do::Reach(r) => {
                 r.t += dt;
-                let k = 1.0 - (-dt * 10.0).exp();
-                mover.glide((r.me.0 - me) * k, wrap(r.me.1 - way) * k);
-                const GRIP: f32 = 0.16;
+                const GRIP: f32 = 0.13;
                 let it = s.stage.items[r.h.item];
                 let (t1, t2) = (r.down, r.down + GRIP);
+                if r.snatch && r.t < t1 {
+                    // the hand is there when they come past it, however fast that is
+                    let left = ((v2(r.spot.p) - me).dot(dir(way)) - 0.36).max(0.0) / mover.speed().max(0.6);
+                    r.t = (r.t - dt + dt * ((t1 - r.t) / left.max(dt)).clamp(0.55, 1.9)).max(0.0);
+                }
+                if r.snatch && r.t < t2 {
+                    let to: Vec<(usize, Vec3)> = r.h.hands.iter().map(|(k, h)| (*k, r.spot.of(h).p)).collect();
+                    let b = l.reach(&to, [0, 1].map(|k| l.joint("foot", k)), &z, Some(&r.bend));
+                    let k = 1.0 - (-dt * 18.0).exp();
+                    for i in 0..7 {
+                        r.bend[i] += (b[i] - r.bend[i]) * k;
+                    }
+                }
+                if r.t < t2 + r.up * OFF && !r.snatch {
+                    let k = 1.0 - (-dt * 10.0).exp();
+                    mover.glide((r.me.0 - me) * k, wrap(r.me.1 - way) * k);
+                }
                 let low = upto(r.t, 0.0, t1 * 0.96) * (1.0 - upto(r.t, t2 + r.up * 0.04, t2 + r.up)); // the body starts before the hand and comes back slower
                 bend = r.bend.map(|b| b * low);
-                if let Some(k) = r.step {
+                if let (Some(b), Some(bank)) = (&mut r.body, &s.bank) {
+                    let w = takes::Show { rig: &s.rig, d: &s.d, r: &s.rest, b: bank, clock: s.clock, wide: s.wide };
+                    let (p, f) = b.pose(&w, &l, feet, r.t, t1, t2, r.up);
+                    feet = f;
+                    l = Limbs::new(&s.rig, &s.d, &s.rest, p, way);
+                    posed = true;
+                } else if let Some(k) = r.step {
                     // one foot back, and back again: in the air only while it moves
                     let (u, v) = (((r.t - 0.04) / (t1 * 0.62)).clamp(0.0, 1.0), ((r.t - t2 - r.up * 0.30) / (r.up * 0.62)).clamp(0.0, 1.0));
                     let lift = (std::f32::consts::PI * u).sin().max((std::f32::consts::PI * v).sin()).max(0.0);
@@ -2019,7 +2119,8 @@ impl Act {
                     } else {
                         let come = (r.t / t1).clamp(0.0, 1.0);
                         w.p += r.from * (1.0 - upto(come, 0.62, 1.0));
-                        (how, shut) = (upto(come, 0.06, 0.90), upto(r.t, t1 - 0.05, t2));
+                        // (the recorded hand goes there by itself, and is led the last part of the way)
+                        (how, shut) = (if r.body.is_some() { upto(come, 0.22, 0.94) } else { upto(come, 0.06, 0.90) }, upto(r.t, t1 - 0.05, t2));
                     }
                     let open = if r.h.hands.len() == 2 { OPEN.mix(&FLAT, 0.6) } else { OPEN };
                     hand[k] = (w, how, open.mix(&r.h.shape[k], shut), how.max(shut));
@@ -2444,8 +2545,36 @@ impl Act {
             bend[4] += dip * 0.7;
             let idle = matches!(doing, Do::Nothing);
             self.holding(&mut s.stage, s.c.traits, &l, &mover, idle, &mut hand, &mut bend, &mut see, dt);
+            // against what weighs in the arms: back with it before the belly, away from it at the side
+            let heft = if matches!(doing, Do::Reach(_)) { [0.0; 2] } else { self.hands.weighs(&s.c.traits, &s.stage.items) };
+            for i in 0..2 {
+                self.hands.heft[i] += (heft[i] - self.hands.heft[i]) * (1.0 - (-dt * 5.0).exp());
+            }
+            bend[4] -= self.hands.heft[0];
+            bend[6] += self.hands.heft[1];
+            // no hand free for the door: the shoulder first, and the weight behind it
+            let d = &s.stage.door;
+            let past = me - d.hinge;
+            let ahead = past.dot(d.away).abs();
+            let to = v2(d.grip(past.dot(d.face()).signum()).0) - me;
+            let shut = d.angle.abs() < 1.0 && ahead < 0.95 && to.length() < 1.2 && (-0.1..1.05).contains(&past.dot(d.along)) && to.dot(dir(way)) > 0.0;
+            let on = shut && idle && !self.hands.open().contains(&true) && self.keys.dot(to.normalize_or_zero()) > 0.3;
+            if on && self.ram.0 < 0.02 {
+                self.ram.1 = if left(dir(way)).dot(to) > 0.0 { 1.0 } else { -1.0 };
+            }
+            self.ram.0 += (on as i32 as f32 - self.ram.0) * (1.0 - (-dt * if on { 9.0 } else { 4.5 }).exp());
+            if self.ram.0 > 1e-3 {
+                let k = self.ram.0;
+                bend[5] -= 0.62 * self.ram.1 * k;
+                bend[3] += 0.10 * k;
+                bend[4] += 0.12 * k;
+                bend[6] += 0.12 * self.ram.1 * k;
+            }
             if let Some(t) = self.hands.push {
                 let k = hands::thrust(t);
+                // out of the hips and the legs, not only with the arms
+                bend[0] += 0.035 * k;
+                bend[2] += 0.055 * k;
                 bend[3] += 0.16 * k;
                 bend[4] += 0.10 * k;
             }
@@ -2466,9 +2595,10 @@ impl Act {
                     bend[0] += (-g_fwd) * 0.05 * move_w;
                 }
             }
-            let active = bend.iter().any(|b| b.abs() > 1e-5);
+            let active = posed || self.ledge.1 > 1e-3 || bend.iter().any(|b| b.abs() > 1e-5);
             if active {
                 l.lean(&bend);
+                l.lift(Vec3::Y * -self.ledge.1);
             }
             let f = l.face();
             let deep = (bend[0] / 0.35).clamp(0.0, 1.0);
@@ -2536,8 +2666,10 @@ impl Act {
                         let d = foot.0 - l.joint("upperleg01", k);
                         let (least, flat) = (z.leg * 0.46, d.x.hypot(d.z));
                         let low = -(least * least - flat * flat).max(0.0).sqrt();
+                        // (one that stands on the ground stays there, however deep they crouch)
+                        let swings = upto(foot.0.y - self.foot[k] - z.ankle, 0.03, 0.15);
                         if flat < least && d.y > low {
-                            foot.0.y += low - d.y;
+                            foot.0.y += (low - d.y) * swings;
                         }
                     }
                     l.leg(k, foot.0, foot.1, foot.2, front, w);
@@ -2621,7 +2753,22 @@ impl Act {
                 }
                 pole
             };
-            l.arm(k, h.0.p, h.0.q, pole, h.1);
+            // no hand is quicker than a hand, whatever two movements it is between
+            let (mut p, mut q) = l.on_way(k, h.0.p, h.0.q, h.1);
+            if let (Some((o, r)), true) = (self.wrist[k], h.1 > 0.0) {
+                let f = Quat::from_rotation_y(way);
+                let (now, turn) = (f.inverse() * (p - sho), f.inverse() * q);
+                let (d, a) = (now - o, r.angle_between(turn));
+                p = sho + f * (o + d.clamp_length_max(8.0 * dt));
+                if a > 13.0 * dt {
+                    q = f * r.slerp(turn, 13.0 * dt / a);
+                }
+            }
+            l.arm_to(k, p, q, pole, h.1);
+            {
+                let f = Quat::from_rotation_y(-way);
+                self.wrist[k] = Some((f * (l.joint("wrist", k) - l.joint("upperarm01", k)), f * l.held("wrist", k)));
+            }
             l.fingers(k, &h.2, h.3);
             if h.1 > 0.99 {
                 self.touch[k] = Some(h.0.p);

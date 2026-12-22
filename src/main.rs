@@ -13,6 +13,7 @@ mod params;
 mod things;
 mod pipes;
 mod prof;
+mod proftown;
 mod timing;
 mod seam;
 mod strands;
@@ -1245,6 +1246,8 @@ impl Renderer {
             // never stacks with the main frame pass into a single >2s Windows TDR command buffer.
             q.submit(Some(e.finish()));
             e = d.create_command_encoder(&Default::default());
+            // the card may have stood still until this came: that is nobody's work
+            self.prof.mark(&mut e, prof::IDLE_GAP);
         }
         if grass_on {
             // vertices per cell: 4 blades of 27, 9 or 3. From high up the grids that do not reach the ground are left out (the slots start
@@ -5625,6 +5628,9 @@ fn main() {
         hide_console_if_owned();
         return fly_with_loading(w, h, start, settings);
     }
+    if mode == "proftown" {
+        fsr::WANT.store(std::env::var("FSR").map_or(true, |v| v != "0"), std::sync::atomic::Ordering::Relaxed);
+    }
     let r = build(w, h, &trees_here(), start);
     match mode {
         "bench" => bench(&r),
@@ -5634,6 +5640,7 @@ fn main() {
             video(&r, secs, "out/treeworld.mp4");
         }
         "prof" => prof::run(&r),
+        "proftown" => proftown::run(&r, start),
         "views" => views::run(&r, a.get(2).map(|s| s.as_str()).unwrap_or("now")),
         "clip" => views::clip(&r, a.get(2).and_then(|s| s.parse().ok()).unwrap_or(0), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(8.0), a.get(4).map(|s| s.as_str()).unwrap_or("out/clip.mp4")),
         "seam" => seam::run(&r),

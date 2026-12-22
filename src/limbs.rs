@@ -256,8 +256,17 @@ impl<'a> Limbs<'a> {
         let l = (self.r.j[self.rig.hand[s][7]] - self.r.j[self.side("wrist", s)]).length();
         f * l * along + p * out
     }
+    // where a wrist is that is on its way: w 0 as before .. 1 all the way
+    pub fn on_way(&self, s: usize, to: Vec3, palm: Quat, w: f32) -> (Vec3, Quat) {
+        (self.path(s, to, w), self.held("wrist", s).slerp(palm, w))
+    }
     // a wrist put somewhere. w: 0 as before .. 1 all the way; the elbow points towards `pole`. Returns how much the arm was too short
     pub fn arm(&mut self, s: usize, to: Vec3, palm: Quat, pole: Vec3, w: f32) -> f32 {
+        let (to, palm) = self.on_way(s, to, palm, w);
+        self.arm_to(s, to, palm, pole, w)
+    }
+    // the same, for the very place it is to be at now
+    pub fn arm_to(&mut self, s: usize, to: Vec3, palm: Quat, pole: Vec3, w: f32) -> f32 {
         if w <= 0.0 {
             return 0.0;
         }
@@ -268,10 +277,8 @@ impl<'a> Limbs<'a> {
         let (l1, l2) = (v1.length(), v2.length());
         let sum_l = l1 + l2;
         let hinge = v1.cross(v2);
-        let (u0, f0, h0) = (self.pose.r[a2], self.pose.r[b], self.pose.r[c]);
+        let (u0, f0) = (self.pose.r[a2], self.pose.r[b]);
         let old = (self.pose.t[b] - self.pose.t[a]).reject_from((self.pose.t[c] - self.pose.t[a]).normalize()).normalize_or(pole);
-        let to = self.path(s, to, w);
-        let palm = h0.slerp(palm, w);
         // the shoulder blade goes with the arm: up when it is raised, forward when it has to reach far
         let v = to - self.pose.t[a];
         let v_l = v.length();
@@ -563,6 +570,12 @@ impl<'a> Limbs<'a> {
         });
         self.set(&l);
     }
+    // the head turned like this, half of it in the neck
+    pub fn nod(&mut self, q: Quat) {
+        let (n, h) = (self.id("neck03"), self.id("head"));
+        let half = Quat::IDENTITY.slerp(q * self.pose.r[h].inverse(), 0.5) * self.pose.r[n];
+        self.set(&[(n, half), (h, q)]);
+    }
     // ---- head and eyes: the head faces (yaw, down), the eyes look (yaw, down), all in the room. w: 0 as before
     pub fn look(&mut self, head: (f32, f32), eye: (f32, f32), roll: f32, w: f32) {
         let chest = self.turn("spine01");
@@ -607,6 +620,7 @@ pub struct Gaze {
     shut: f32,
     slow: (f32, f32), // how the head is recorded, without its bobbing
     on: bool,
+    was: Option<Quat>, // how the head was in the last picture, against the way the body faces
     less: f32, // 1: the head is as recorded (whoever lies there looks at nothing), 0: it turns to what they look at
 }
 impl Gaze {
@@ -622,7 +636,7 @@ impl Gaze {
         let z = l.turn("head");
         let rec = (heading(z), down_of(z * Vec3::Z));
         if !self.on {
-            *self = Gaze { eye: rec, head: rec, slow: rec, on: true, less: self.less, ..Default::default() };
+            *self = Gaze { eye: rec, head: rec, slow: rec, on: true, less: self.less, was: self.was, ..Default::default() };
         }
         let k = 1.0 - (-dt * 3.0).exp();
         self.slow = (self.slow.0 + wrap(rec.0 - self.slow.0) * k, self.slow.1 + (rec.1 - self.slow.1) * k);
@@ -673,6 +687,15 @@ impl Gaze {
         let w = smooth(1.0 - self.less);
         l.chest(turned * 0.16 * w, (self.head.1 - 0.25).max(0.0) * 0.22 * w);
         l.look(h, self.eye, -turned * 0.07, w);
+        // whatever the back below it does, a head does not whip round
+        let f = l.face();
+        let q = l.turn("head");
+        let now = f.inverse() * q;
+        let now = self.was.map_or(now, |o| { let a = o.angle_between(now); if a > 9.0 * dt { o.slerp(now, 9.0 * dt / a) } else { now } });
+        if self.was.is_some() && now.angle_between(f.inverse() * q) > 1e-3 {
+            l.nod(f * now);
+        }
+        self.was = Some(now);
     }
     pub fn rest(&mut self) {
         self.on = false;
