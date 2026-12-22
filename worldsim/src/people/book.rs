@@ -727,7 +727,7 @@ impl Book {
         ];
         let mut large: Vec<u32> = (0..self.places.len() as u32).filter(|p| self.places[*p as usize].to == ALIVE).collect();
         large.sort_by_key(|p| std::cmp::Reverse(self.places[*p as usize].pop));
-        let large = large.iter().take(12).map(|p| line(NEVER, vec![self.place(*p), s(format!("  {} people", thousands(self.places[*p as usize].pop as usize)))])).collect();
+        let large = large.iter().take(12).map(|p| line(NEVER, vec![self.place(*p), s(format!("  {}", count(self.places[*p as usize].pop as usize, "person", "people")))])).collect();
         Page { title: format!("World {}", self.seed), kind: "", lead, parts: vec![("The largest places".into(), large), ("What happened".into(), self.news.iter().filter(|n| n.weight >= 0.8).map(|n| self.told(n)).collect())] }
     }
     fn person(&self, p: u32) -> Page {
@@ -1046,7 +1046,7 @@ impl Book {
             return o;
         }
         for (i, p) in self.places.iter().enumerate().filter(|p| p.1.name.to_lowercase().starts_with(&t)) {
-            o.push((p.name.clone(), if p.to == ALIVE { format!("{} people", thousands(p.pop as usize)) } else { "empty".into() }, To::Place(i as u32)));
+            o.push((p.name.clone(), if p.to == ALIVE { count(p.pop as usize, "person", "people") } else { "empty".into() }, To::Place(i as u32)));
         }
         for (i, x) in self.strains.iter().enumerate().filter(|x| x.1.cases >= 100 && GERMS[x.1.germ].name.contains(&t)).take(8) {
             o.push((upper(GERMS[x.germ].name), format!("year {}, {} ill", year(x.from), thousands(x.cases as usize)), To::Strain(i as u32)));
