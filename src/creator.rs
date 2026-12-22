@@ -2967,7 +2967,12 @@ fn live(st: Studio, s: Scene, v: View) {
                 self.back.remove(0);
             }
         }
+        // the hand lets go: before the person is swapped for another, whose list of dents may be shorter
+        fn let_go(&mut self) {
+            (self.grip, self.dent, self.stroke) = (None, None, None);
+        }
         fn undo(&mut self, again: bool) {
+            self.let_go();
             let (from, to) = if again { (&mut self.ahead, &mut self.back) } else { (&mut self.back, &mut self.ahead) };
             if let Some((c,outfit)) = from.pop() {
                 to.push((self.s.c.clone(),self.s.cloth.worn));
@@ -3007,6 +3012,7 @@ fn live(st: Studio, s: Scene, v: View) {
         fn act(&mut self, i: usize) {
             self.p.note.clear();
             if i != 4 {
+                self.let_go();
                 self.remember();
                 self.s.flow();
             }
@@ -3065,7 +3071,8 @@ fn live(st: Studio, s: Scene, v: View) {
             }
         }
         fn down(&mut self, button: MouseButton) {
-            if self.driving {
+            // a second button while the skin is held could switch the part it is held on
+            if self.driving || self.grip.is_some() {
                 return;
             }
             if self.p.open && (self.p.ui.mouse.0 as usize) < ui::PW {
