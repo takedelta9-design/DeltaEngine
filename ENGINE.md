@@ -123,8 +123,9 @@ smaller levels), `gi.rs`, `relief.rs`, `tour.rs` (fly-through, sheets, benchmark
 says "in main.rs" for one of those, it is now in that file.
 The plan, the measurements behind it and where it stands are in `docs/OVERHAUL.md`. `treeworld views <tag>` draws the twelve fixed views
 with the time of every part into `out/views/<tag>/` (`views.rs`); `VIEW=n` one of them, `VIEWS_MOVE=3` at the end of a second of walking.
-Switches for comparing: `TAA=0`, `RAYS=1` (sun shadows by rays, `rays.rs`: works, costs 3 to 5 ms, off), `P="stands=0"` (the even wood
-of before), `TREE_MSAA=2`.
+Switches for comparing: `TAA=0`, `RAYS=0` (no rays), `P="stands=0"` (the even wood of before), `TREE_MSAA=2`. Rays (`rays.rs`) are on wherever
+the card can trace them (`init_gpu` in main.rs); `RAYS=0` or the Rays setting turns them off, and `RAYS=1` goes before the setting. The frame time
+they cost in this version has not been measured.
 
 ## Land cache (`site.rs`, `site.wgsl`, `siteread.wgsl`)
 Which ground lies where, kept around the camera so that a pixel reads it instead of working it out: four squares of 2048 texels

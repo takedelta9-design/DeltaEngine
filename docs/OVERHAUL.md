@@ -65,6 +65,9 @@ before, because blades move with the wind and have no motion vectors yet.
 It also makes every later technique cheaper: anything that needs many samples can take one a frame.
 
 ### 3. One light: rays against the real world (built, measured, switched off)
+Since this was written that has changed: rays are now on wherever the card can trace them, and `RAYS=0` or the Rays setting turns them off. What
+follows is the state of the first build.
+
 `rays.rs`, `rays.wgsl`, `RAYS=1`. The trees within 190 m stand in one structure built from the drawn meshes: all the wood, each leaf
 card as a square shrunk to 80% (the choice Assassin's Creed Shadows shipped: no texture is read along the ray). The block of trees is
 read back from the card when the camera has walked 24 m and the structure rebuilt a frame or two later. Ground and tree meshes ask one
