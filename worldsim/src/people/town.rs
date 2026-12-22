@@ -4,6 +4,9 @@
 use super::roads::{add, mid, to, Road, P};
 use super::trades::*;
 use super::*;
+#[cfg(test)]
+#[path = "town_room_tests.rs"]
+mod room_tests;
 
 pub const STREET: f32 = 2.6; // half as wide
 pub const PATH: f32 = 1.7;
@@ -325,7 +328,9 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
             None if !last => return None,
             // wherever there is room
             None => {
-                let p = (0..60_000u32).map(|k| { let (r, a) = ((k as f32).sqrt() * 14.0 + 30.0, k as f32 * 2.399_963); Plot { at: here((a.cos() * r, a.sin() * r)), way: a + 1.6, half: *half } }).find(|p| own.room(p) && taken.room(p) && land.bears(p))?;
+                let spiral = |k: u32| { let (r, a) = ((k as f32).sqrt() * 14.0 + 30.0, k as f32 * 2.399_963); Plot { at: here((a.cos() * r, a.sin() * r)), way: a + 1.6, half: *half } };
+                // wider than any street gets, another try finds nothing new: then it stands where it can, or the world would never be done
+                let p = (0..60_000).map(spiral).find(|p| own.room(p) && taken.room(p) && land.bears(p)).or_else(|| (wide > 20_000.0).then(|| spiral(plots.len() as u32)))?;
                 own.build(p);
                 plots.push(p);
             }
