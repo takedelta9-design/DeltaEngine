@@ -223,6 +223,7 @@ impl Pause {
                 "Field of view" => {
                     let v = fov + 5.0 * step as f32;
                     params.set("fov", if hit && v > FOV.1 { FOV.0 } else { v.clamp(FOV.0, FOV.1) });
+                    front.keep_fov(params.get("fov"));
                     Do::Stay
                 }
                 "Frame times on screen" => {

@@ -5649,6 +5649,9 @@ fn main() {
     if let Ok(t) = std::fs::read_to_string("params.txt") {
         start.apply_text(&t);
     }
+    if let (true, Some(fov)) = (mode == "fly", settings.fov) {
+        start.set("fov", fov);
+    }
     let p_env = std::env::var("P").unwrap_or_default();
     let p_set = start.apply_text(&p_env);
     if mode == "fly" {
