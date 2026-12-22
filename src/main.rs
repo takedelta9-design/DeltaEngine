@@ -3448,11 +3448,37 @@ fn hide_console_if_owned() {
         // while preserving stdout when invoked directly from an existing PowerShell / terminal session.
         if force || n <= 1 {
             ShowWindow(hwnd, 0); // SW_HIDE
+            CONSOLE_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
 #[cfg(not(windows))]
 fn hide_console_if_owned() {}
+// Without the console nobody sees why the program is gone: a box says it. Only for the thread that the window lives on; when another one
+// breaks, the game is still there and says it itself
+#[cfg(windows)]
+static CONSOLE_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(windows)]
+fn say_it_stopped(why: String) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(window: *mut core::ffi::c_void, text: *const u16, title: *const u16, kind: u32) -> i32;
+        fn ClipCursor(rect: *const core::ffi::c_void) -> i32;
+    }
+    if !CONSOLE_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) || std::thread::current().name() != Some("main") {
+        return;
+    }
+    // (the pointer may be held inside the window)
+    unsafe { ClipCursor(std::ptr::null()) };
+    // on a thread of its own: the box runs a message loop, and that must not call back into the window that just broke
+    let _ = std::thread::spawn(move || {
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let text = wide(&format!("The game stopped:\n\n{why}\n\nThe whole report is in crash.log in the game's folder."));
+        // an error sign, in front of everything
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), wide("DELTAENGINE").as_ptr(), 0x10 | 0x10000 | 0x40000) };
+    })
+    .join();
+}
 
 struct LoadedWorld {
     r: Box<Renderer>,
@@ -5620,6 +5646,8 @@ fn main() {
         write_crash(std::path::Path::new("crash.log"), &msg, &mut CRASHED.lock().unwrap_or_else(|e| e.into_inner()));
         eprintln!("{}", msg);
         default_hook(info);
+        #[cfg(windows)]
+        say_it_stopped(info.to_string());
     }));
     let a: Vec<String> = std::env::args().collect();
     // started by a double click there are no arguments: open the interactive window
