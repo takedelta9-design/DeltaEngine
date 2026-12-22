@@ -71,8 +71,28 @@ fn main() {
     }
     if a.get(1).is_some_and(|s| s == "tell") {
         use worldsim::people::book::{Book, To};
-        let b = Book::read(a.get(2).expect("the folder of a world").as_ref()).expect("no people.bin there that can be read");
-        let n: u32 = a.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+        let stop = |why: String| -> ! {
+            eprintln!("{why}");
+            std::process::exit(2)
+        };
+        let Some(dir) = a.get(2) else { stop("Which world? worldsim tell <folder of a world>".into()) };
+        let Some(b) = Book::read(dir.as_ref()) else { stop(format!("{dir}: no people.bin there that can be read")) };
+        // a page that is one of many is asked for by its number
+        let many = match a.get(3).map_or("", |s| s.as_str()) {
+            "place" => Some(b.places.len()),
+            "person" => Some(b.people),
+            "business" => Some(b.firms),
+            "home" => Some(b.homes),
+            "sickness" => Some(b.strains.len()),
+            _ => None,
+        };
+        let n: u32 = match (many, a.get(4)) {
+            (Some(many), given) => match given.map_or(Ok(0), |s| s.parse::<u32>()) {
+                Ok(n) if (n as usize) < many => n,
+                _ => stop(format!("There is no {} {}: this world has {many}, counted from 0.", a[3], given.map_or("0", |s| s.as_str()))),
+            },
+            _ => 0,
+        };
         let to = match a.get(3).map_or("world", |s| s.as_str()) {
             "world" => To::World,
             "work" => To::Work,
