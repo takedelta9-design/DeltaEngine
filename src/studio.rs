@@ -1823,7 +1823,7 @@ struct VO {
         let u = U {
             vp: vp.to_cols_array_2d(),
             sun: sun.to_cols_array_2d(),
-            eye: eye.extend(0.0).into(),
+            eye: eye.extend(s.handed).into(),
             right: right.extend(th).into(),
             up: up.extend(asp).into(),
             fwd: fwd.extend(0.0).into(),
