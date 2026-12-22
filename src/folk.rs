@@ -608,6 +608,8 @@ impl Body {
         }
         if self.talk && !between {
             let look = to_player.normalize_or(Vec3::Z);
+            // (they may have been walking: they stop before whoever talks to them, not against them)
+            sc.world_room(player.0.distance(me) - 0.9);
             still(sc, look);
             let w = to_player.x.atan2(to_player.z);
             if !sits && turned(w).abs() > 0.12 {
@@ -1360,7 +1362,7 @@ mod tests {
             }
             if k == frames / 2 + 240 {
                 println!("RESULT after 8 s of talk: {near:.2} m apart, turned away by {:.0} degrees, still talking {}, knows {:?}", turned.to_degrees(), talk.open(), f.known);
-                assert!(talk.open() && near < 2.4 && turned < 0.5 && f.known.len() == 1);
+                assert!(talk.open() && (0.7..2.4).contains(&near) && turned < 0.5 && f.known.len() == 1);
                 talk.end(&mut n);
                 t.sc.place_world(at, 0.0);
             }

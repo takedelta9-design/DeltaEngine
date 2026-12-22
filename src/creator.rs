@@ -1136,6 +1136,12 @@ impl Scene {
             }
         }
     }
+    // so many metres are free before them, should they stop at this moment
+    pub fn world_room(&mut self, metres: f32) {
+        if let Some(m) = self.mover.as_mut() {
+            m.room(metres);
+        }
+    }
     // turn on the spot until they face that way
     pub fn world_turn(&mut self, way: f32) {
         self.steer = Some(Want { go: Vec2::ZERO, face: Some(way), gait: 0, exact: true });
