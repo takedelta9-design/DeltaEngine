@@ -639,6 +639,8 @@ What a building is made of is worked out in one place, from its `houses::Inside`
 Collision still uses the walls' rectangle and the roof (`towns::Solid`): a piece that sticks out past them has to be added there.
 To add a shape: a number in `build.rs`, its triangles in `mass_point` (`build.wgsl`), its ray shape in `towns::ray_shapes`.
 
+What walls and roofs are made of is in `walls.rs`: eight materials (brick, plaster, boards, stone, slate, tile, thatch, tin), read with relief by `stuff_at` in `homes.wgsl`, picked from the colour a building already has. Scans: `python tools/fetch_walls.py`, then `tools/bake_walls.py` -> `assets/walls`; without them plain substitutes are made at start.
+
 ## Test pictures (`treeworld look`; `look.rs`, `look.wgsl`)
 Small fixed scenes drawn on the processor (apt `mesa-vulkan-drivers`), with no asset file. The same build gives the same bytes.
 
