@@ -1,6 +1,6 @@
 # The plan: from a forest renderer to a game engine
 
-Written 2026-12-18, brought up to date 2026-12-21 with 0.10.1. `ROADMAP.md` keeps the detailed list for the look of the world (still as of
+Written 2026-12-18, brought up to date 2026-12-22 with 0.12.0 (the frame times are older, each with its date). `ROADMAP.md` keeps the detailed list for the look of the world (still as of
 2026-12-18); this file is the order of work for everything. `CHANGELOG.md` says what each version brought, `ENGINE.md` how it works today,
 `docs/LIVING_WORLD.md` what lives in the world and what is still missing from it.
 
@@ -10,9 +10,9 @@ with 300 years of history who live in towns you can walk into, 34 kinds of anima
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
 no hunger or thirst, nothing to build.
 
-| part | today (0.10.0) | missing |
+| part | today (0.12.0) | missing |
 |---|---|---|
-| Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night) | steady 60; ground level not measured since 0.7.0 |
+| Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night; 2026-12-21, before 0.10.0) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |
 | World | plates, rivers, ice, weather, seasons, surf, 29 trees, 24 small plants, 10 birds and flocks; 262 km wide | caves, overhangs, waterfalls; plants that change through the years |
 | Player | a body with recorded movements: walk, run, jump, hop, crouch, climb, fall as a body and get up, pick up, put down, stow, hand over, fighting stance; camera from above like Project Zomboid, over the shoulder as a switch in Debug | the character creator in the game; a second player |
@@ -25,12 +25,13 @@ no hunger or thirst, nothing to build.
 | Change to the world | branches break, things move | felling, digging, building |
 | Interface, input | splash, start screen, pause menu, settings, map of the people (M, controller Back), inventory (Tab), talk panel, Timing page; keyboard, mouse, controller | |
 | Tools | the dry run, `prof`, the Timing page, a film director in a separate copy | live reload, an editor in the game |
-| Code | 99 files in `src`, 65,000 lines; `main.rs` still has 7,086 | `main.rs` split by job |
+| Code | 211 files of `.rs` and `.wgsl` in `src`, 99,700 lines; `main.rs` still has 7,444 | `main.rs` split by job |
 | Shipping | private repository on GitHub; the 4.5 GB of assets go to partners as zips | an installer; other graphics cards; licence texts (AMD, the recorded movements) |
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-1. **0.12.0 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
+1. **What came since 0.10.0 tried in the game** (up to 0.12.0 and the changes not numbered yet, `CHANGELOG.md`). To judge: how it sounds, and the frame time now that the sun no longer
+   throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
    Decided 2026-12-21: the game starts on the first day with the towns still normal; the dead are slow, a few are fast at first; bites only; animals cannot
    catch it. The simulation of it is there (`worldsim/src/people/risen.rs`); bodies, senses and biting in the game are not

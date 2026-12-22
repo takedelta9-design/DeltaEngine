@@ -1,10 +1,12 @@
-# treeworld engine notes
+# DELTAENGINE engine notes
 
-Real-time forest world in Rust + wgpu (Vulkan). Infinite, streamed, analytic terrain; trees from `../treegen`.
+The engine and the game DELTAENGINE, in Rust + wgpu (Vulkan); the folder, the package and the program are still called `treeworld`. A made world
+262 km wide that closes on itself (see "The made world"), streamed around the camera; trees from the library of species in `library/trees` (`grove.rs`).
 Where it is going: `PLAN.md` (everything), `ROADMAP.md` (the look of the world). Earlier sources: `backup/`. Older design notes: `docs/`.
 
 ## Run
-`start.bat` builds the current source and opens it. There is one exe: `target/release/treeworld.exe`.
+`start.bat` builds the current source and opens the game, `target/release/treeworld.exe`. `creator.bat` builds the character creator as a program of its own,
+`target/release/treeworld-studio.exe` (feature `studio`), so that it can be rebuilt while the game runs.
 
     treeworld fly --w 1600 --h 900        interactive (see Controls)
     treeworld still 16                    one frame at story time t  -> out/still.rgba (1920x1080 RGBA)
@@ -18,12 +20,13 @@ Environment:
 - `P="name=value,name=value"` overrides parameters (after `params.txt`)
 - `PANEL=1` draws the parameter panel over a still
 - `MAXD=1500000` view distance (the land ends at `SEE` in finf.wgsl, 128 km), `INF=0` far march off, `FAR_DEBUG=1` far-field tints
-- `ATLAS_DIR` tree set (default `../treegen/out/world4`), `MAT_DIR` ground materials (default `assets/mat`)
+- `ATLAS_DIR` a ready tree set instead of the one `grove.rs` puts together in `out/grove_*`, `MAT_DIR` ground materials (default `assets/mat`)
 
 `NO_PROPS=1` draws without debris; `NO_PIMP=1` without its impostors; `PIMP_FROM=metres` impostors from there on, to compare them with the meshes; `PROPS_DIR` debris assets (default `assets/props`).
 
-Assets that must exist: `../treegen/out/world4` (`treegen bake-world2 out/world4`), `assets/mat` (`python tools/fetch_materials.py` downloads
-the CC0 scans once, `python tools/bake_materials.py` packs them; the list of scans and authors is `assets/materials.json`).
+Folders that must exist (not in the repository, see README.md): `assets/` and `library/`. The trees come from `library/trees`; the ground materials are in
+`assets/mat` (`python tools/fetch_materials.py` downloads the CC0 scans once, `python tools/bake_materials.py` packs them; the list of scans and authors
+is `assets/materials.json`).
 
 ## Controls
 Seen from above (`above.rs`): she faces, reaches and aims where the pointer or the right stick points, the wheel zooms. Debug has the view over the shoulder.
@@ -168,7 +171,7 @@ ones under them. Parameter `stands`.
    8x8 pixels, and per 32x32). The sphere grows with camera movement so nothing pops in. `OCCLUSION=0` switches this off for comparison.
 2. Full mesh to 34 m, light mesh to 96 m, thin mesh to 180 m (both built at load by `light_mesh` in main.rs), impostor beyond, canopy march
    in the far distance. The distances are NEAR0/NEAR1/THIN0/THIN1/MID0/MID1 in `common.wgsl`; every hand-over is dithered.
-3. Bark: `treegen/tools/fetch_bark.py` downloads the scans, `treegen bake-world2 out/world4` bakes them into meshes and impostors.
+3. Bark, leaves, meshes and impostors come baked, per species, in `library/trees`; `grove.rs` links the sixteen models of a place into `out/grove_*`.
 4. `terrain.wgsl: trees_near` finds the trees around a ground pixel for litter, needles, the mound and the shade at the trunk.
 
 `--scale 1.0` draws at full resolution. `STREAM="dx,dz,frames,degrees"` makes `still` fly and turn up to the picture first.
@@ -280,7 +283,7 @@ it by itself; only a jump of more than 1.6 degrees counts. **Whoever adds a slid
 - To rebuild: `python tools/fetch_scans.py`, `tools/props_mesh.py` (inside Blender), `python tools/props_tex.py` -> `assets/props`.
 
 ## People (`creator.bat`; human.rs, creator.rs, studio.rs, human.wgsl, refine.wgsl, scatter.wgsl)
-A scene of its own; the world is not loaded for it and does not use people yet.
+The creator is a scene of its own; the world is not loaded for it. How the world uses people: "People in the world" below.
 
 - Data: `tools/fetch_humans.py` then `python -I tools/humans.py` write `assets/humans/body.bin`: one closed mesh of 13,380 points, 948 morph
   targets, 229 sliders, 163 bones, 29 fitted parts (eyes, teeth, brows, lashes, hair), 20 photographed skins. Everything from MakeHuman / MPFB2,
@@ -437,10 +440,10 @@ A scene of its own; the world is not loaded for it and does not use people yet.
 
 ## Where the scans come from (all CC0)
 - Leaves: ambientCG LeafSet002, 005, 010, 014, 016, 018, 019, 024. Conifer sprigs: Poly Haven fir_sapling, pine_sapling_small.
-  `../treegen/tools/make_sprigs.py` lays single leaves out into sprays with normal and roughness maps.
+  `tools/make_sprigs.py` of treegen, the earlier tree program (not in this repository), laid single leaves out into sprays with normal and roughness maps.
 - Debris: Poly Haven bark_debris_01, dry_branches_medium_01, dead_tree_trunk (and _02), tree_stump_01, tree_stump_02, fern_02,
   rock_moss_set_01, rock_moss_set_02, boulder_01, nettle_plant, dandelion_01, weed_plant_02.
-- Bark: Poly Haven, see `../treegen/tools/fetch_bark.py`.
+- Bark: Poly Haven (downloaded by treegen's `tools/fetch_bark.py`).
 
 ## People in the world
 
