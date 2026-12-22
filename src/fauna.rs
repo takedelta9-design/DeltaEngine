@@ -580,7 +580,11 @@ impl Fauna {
                 self.asked.insert(b.kind, rx);
             }
         }
-        let done = self.asked.iter().find_map(|(k, rx)| rx.try_recv().ok().map(|r| (*k, r)));
+        // (a reader that stopped on a broken file sends nothing: its place is free again, and that kind is left out)
+        let done = self.asked.iter().find_map(|(k, rx)| match rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            r => Some((*k, r.unwrap_or(None))),
+        });
         if let Some((k, r)) = done {
             self.asked.remove(&k);
             match r {
