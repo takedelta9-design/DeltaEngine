@@ -285,7 +285,7 @@ const TIN: [f32; 3] = [0.15, 0.145, 0.135];
 pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
     let l = &f.land;
     let stone = match l.rock {
-        GRANITE | GNEISS => [0.31, 0.29, 0.27],
+        GRANITE | GNEISS => [0.38, 0.33, 0.25],
         SLATE => [0.20, 0.215, 0.22],
         SANDSTONE => [0.45, 0.30, 0.17],
         LIMESTONE => [0.52, 0.48, 0.38],
@@ -294,7 +294,15 @@ pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
     // what most houses round here are of
     let local = if l.wood > 0.45 { one(l.habit as u32, 1, &BOARD) } else if l.rock == GRAVEL { one(l.habit as u32, 2, &BRICKS) } else { stone };
     let paint = die(seed, 30);
-    let wall = if paint < 0.18 + 0.5 * f.wealth { one(seed, 31, &PLASTER) } else if paint > 0.92 { one(seed, 32, &BOARD) } else { local };
+    let wall = if paint < 0.22 + 0.45 * f.wealth {
+        one(seed, 31, &PLASTER)
+    } else if paint > 0.86 {
+        one(seed, 32, &BOARD)
+    } else if paint > 0.74 {
+        one(seed, 36, &BRICKS)
+    } else {
+        local
+    };
     let roofed = match l.rock {
         SLATE | GRANITE => SLATES,
         _ if l.wood > 0.45 => SHINGLE,
@@ -304,7 +312,7 @@ pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
         THATCH
     } else if f.wealth < 0.35 && f.year > 220 {
         TIN
-    } else if die(seed, 34) < 0.2 {
+    } else if die(seed, 34) < 0.35 {
         one(seed, 35, &[TILE, SLATES, SHINGLE])
     } else {
         roofed

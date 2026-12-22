@@ -96,11 +96,11 @@ fn roof_point(vi: u32, m: MIn, hip: f32) -> HP {
     } else if (vi < 36u) {                                    // the two long slopes
         let b = select(-1.0, 1.0, vi >= 24u);
         let j = (vi - 12u) % 12u;
-        let xo = X + OVER * (1.0 - step(0.999, hip) * 0.0);
+        let xo = X + OVER;
         let A = vec3<f32>(-xo, y0 - OVER * k + 0.03, b * (Z + OVER));
         let B = vec3<f32>(xo, A.y, A.z);
         let lift = select(0.0, 0.03, hip < 0.999);
-        let C = vec3<f32>(select(xo, X + OVER, hip > 0.999), max(yk + lift, A.y), b * select(zk, Z + OVER, hip > 0.999));
+        let C = select(vec3<f32>(xo, yk + lift, b * zk), B, hip > 0.999);
         let D = vec3<f32>(X - run, y0 + H + 0.03, 0.0);
         let E = vec3<f32>(-D.x, D.y, 0.0);
         let F = vec3<f32>(-C.x, C.y, C.z);
@@ -114,9 +114,8 @@ fn roof_point(vi: u32, m: MIn, hip: f32) -> HP {
         o.f = 4u;
     } else if (hip > 0.001) {                                 // the slopes over the ends
         let e = select(-1.0, 1.0, vi < 39u);
-        let over = select(0.0, OVER, hip > 0.999);
-        let drop = select(0.0, OVER * k, hip > 0.999);
-        let a = vec3<f32>(e * (X + over), yk - drop + 0.03, -(zk + over));
+        let full = hip > 0.999;                               // then it comes down to the eaves, and stands out as far as they do
+        let a = vec3<f32>(e * (X + OVER), select(yk + 0.03, y0 - OVER * k + 0.03, full), -select(zk, Z + OVER, full));
         let b = vec3<f32>(a.x, a.y, -a.z);
         let c = vec3<f32>(e * (X - run), y0 + H + 0.03, 0.0);
         o.q = tri((vi - 36u) % 3u, a, b, c) + vec3<f32>(cx, 0.0, cz);
