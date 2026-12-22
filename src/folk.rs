@@ -840,6 +840,10 @@ impl Folk {
     fn free_spots(&self, who: u32) {
         self.taken.lock().unwrap().retain(|_, w| *w != who);
     }
+    // time goes on when nobody is moved: free flight far from the character, or no character at all
+    pub fn pass(&mut self, dt: f32) {
+        self.clock += dt as f64 / HOUR as f64;
+    }
     // once a frame, before the bodies are moved
     pub fn tick(&mut self, npcs: &mut NpcManager, player: &mut Scene, st: &Studio, dt: f32, over: bool) {
         if towns::get().is_none() || !self.on {
@@ -1113,6 +1117,15 @@ mod tests {
     use crate::keys_test::Try;
     fn biggest(b: &Book) -> u32 {
         (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY).max_by_key(|p| b.places[*p as usize].pop).unwrap()
+    }
+    // #89: the day goes on while nobody is being moved
+    #[test]
+    fn clock_passes() {
+        let mut f = Folk { clock: 8.0, ..Default::default() };
+        f.pass(HOUR * 2.0);
+        assert!((f.clock - 10.0).abs() < 1e-6);
+        f.pass(0.0); // the pause menu
+        assert!((f.clock - 10.0).abs() < 1e-6);
     }
     // PLACE=<nr>: who does what at which hour
     #[test]
