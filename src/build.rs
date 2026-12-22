@@ -295,6 +295,7 @@ pub const EAVES: u32 = 9; // the boards round the edge of a roof
 pub const SHED: u32 = 10; // a single slope out from a wall: porch, awning, lean-to
 pub const WHEEL: u32 = 11; // the wheel of a pit head
 pub const SAW: u32 = 12; // one tooth of a saw roof: a slope up along the front, glass where it drops
+pub const STOP: u32 = 13; // nothing is drawn of it: what stands there is solid all the same (under an open stair)
 // what a piece is of
 pub const PAINT: u32 = 0;
 pub const COVER: u32 = 1;
@@ -572,8 +573,15 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.fine(BOX, DARK, [p - 0.02, y + 0.1, -z - 0.73], [p + 0.02, y + 0.98, -z - 0.70]);
         }
     }
+    // a bay before a front window, where there is money for one: the window stays where it is, inside it
+    let veranda = die(s, 20) < 0.16 && !cross;
+    if rich > 0.35 && f.year > 90 && !veranda && die(s, 52) < 0.65 {
+        bay(k, i, z);
+    }
+    // an open stair up one end to a door of its own, where somebody lives upstairs
+    let stair = i.storeys > 1 && rich < 0.6 && die(s, 53) < 0.5 && outside_stair(k, i, x, z, -side);
     // wood stacked dry against one end, under a roof of its own (what leans on a wall is the house's; what stands free is the yard's)
-    if die(s, 17) < 0.3 {
+    if die(s, 17) < 0.3 && !stair {
         let e = -side;
         let (a, b) = if e < 0.0 { (-x - 0.78, -x) } else { (x, x + 0.78) };
         let top = i.deep + 2.05;
@@ -583,6 +591,65 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
         }
         k.fine(BOX, DARK, [a + 0.06, 0.0, z * 0.25], [b - 0.06, i.deep + 0.85, z * 0.85]);
     }
+}
+// a glazed bay round the first window of the front that is clear of the door: a stone apron under it, a frame before it, a roof over it
+fn bay(k: &mut Kit, i: &Inside, z: f32) {
+    let open = openings(i);
+    let door = front_door(&open).at;
+    let Some(o) = open.iter().find(|o| o.kind == WINDOW && o.face == 0 && o.storey == 0 && (o.at - door).abs() > o.half.x + 1.9) else { return };
+    let (a, b) = (o.at - o.half.x - 0.22, o.at + o.half.x + 0.22);
+    let (sill, head) = (i.deep + o.y - o.half.y - 0.10, i.deep + o.y + o.half.y + 0.10);
+    let out = -z - 0.55;
+    k.big(BOX, STONE, [a, 0.0, out], [b, sill - 0.08, -z]);
+    k.big(BOX, JOINERY, [a - 0.05, sill - 0.08, out - 0.05], [b + 0.05, sill, -z]);
+    k.big(BOX, JOINERY, [a - 0.05, head, out - 0.05], [b + 0.05, head + 0.09, -z]);
+    k.big(SHED, COVER, [a - 0.12, head + 0.09, out - 0.14], [b + 0.12, head + 0.42, -z]);
+    // at the wall, and along the sides
+    for p in [a, b - 0.07] {
+        k.big(BOX, JOINERY, [p, sill, -z - 0.07], [p + 0.07, head, -z]);
+        k.fine(BOX, JOINERY, [p, head - 0.24, out], [p + 0.05, head - 0.19, -z]);
+    }
+    // the corner posts and the bars of the front
+    for p in [a, a + 0.24, b - 0.31, b - 0.07] {
+        k.big(BOX, JOINERY, [p, sill, out], [p + 0.07, head, out + 0.07]);
+    }
+    k.fine(BOX, JOINERY, [a, head - 0.24, out], [b, head - 0.19, out + 0.05]);
+}
+// a stair up the end wall `e` (-1 or 1) from the front to a door on the upper floor, which lies between two windows. False: no room for it
+fn outside_stair(k: &mut Kit, i: &Inside, x: f32, z: f32, e: f32) -> bool {
+    let up = i.deep + i.high;
+    let n = (up / 0.23).ceil() as i32;
+    let (rise, tread) = (up / n as f32, 0.21);
+    // the door stands where two fields of the wall meet, as far back as that allows
+    let (fields, w) = fields(z);
+    // (its foot may come out a little before the front)
+    let Some(at) = (1..fields).rev().map(|j| j as f32 * w - z).find(|at| *at - 0.4 - tread * n as f32 >= -z - 0.8 && at + 0.45 <= z) else { return false };
+    let (a, b) = beyond(e, x, 0.78);
+    let foot = at - 0.4 - tread * n as f32;
+    for j in 0..n {
+        let (p, y) = (foot + tread * j as f32, rise * (j + 1) as f32);
+        k.big(BOX, TRIM, [a, y - 0.07, p], [b, y, p + tread + 0.03]);
+        if j % 3 == 2 {
+            let edge = e * (x + 0.74);
+            k.fine(BOX, DARK, [edge - 0.03, y, p], [edge + 0.03, y + 0.92, p + 0.06]);
+        }
+    }
+    // the landing on two posts, its rail, and the door
+    k.big(BOX, TRIM, [a, up - 0.09, at - 0.4], [b, up, at + 0.45]);
+    let edge = e * (x + 0.73);
+    for p in [at - 0.34, at + 0.39] {
+        k.big(BOX, DARK, [edge - 0.05, 0.0, p - 0.05], [edge + 0.05, up - 0.09, p + 0.05]);
+        k.fine(BOX, DARK, [edge - 0.03, up, p - 0.03], [edge + 0.03, up + 0.95, p + 0.03]);
+    }
+    k.fine(BOX, DARK, [edge - 0.04, up + 0.9, at - 0.36], [edge + 0.04, up + 0.97, at + 0.42]);
+    let wall = |out: f32| if e < 0.0 { (-x - out, -x) } else { (x, x + out) };
+    let (p, q) = wall(0.05);
+    k.big(BOX, TRIM, [p, up, at - 0.46], [q, up + 2.0, at + 0.46]);
+    let (p, q) = wall(0.08);
+    k.big(BOX, DARK, [p, up, at - 0.38], [q, up + 1.92, at + 0.38]);
+    // nobody walks through the stair or in under it
+    k.big(STOP, DARK, [a, 0.0, foot + tread * 2.0], [b, i.deep + 1.9, at + 0.45]);
+    true
 }
 // which end of the house is which: from 5 cm to `out` metres beyond the wall at the end `e` (-1 or 1)
 fn beyond(e: f32, x: f32, out: f32) -> (f32, f32) {
@@ -927,7 +994,7 @@ pub struct Block {
 }
 pub fn blocks<'a>(masses: impl Iterator<Item = &'a Mass>, deep: f32, half: Vec2) -> Vec<Block> {
     masses
-        .filter(|m| matches!(m.kind(), BOX | CHIMNEY))
+        .filter(|m| matches!(m.kind(), BOX | CHIMNEY | STOP))
         // it begins near the ground and is more than a ledge
         .filter(|m| m.lo[1] <= deep + 0.65 && m.hi[1] >= deep + 0.35 && m.hi[1] - m.lo[1] >= 0.15)
         // and stands out from the walls further than a pipe or a shutter does
@@ -1010,6 +1077,32 @@ mod tests {
     use super::*;
     // the numbers both sides go by are the same in build.wgsl
     // windows differ with who built the house and when, doors with the trade; where they are does not change
+    // bays and outside stairs: solid, within their limits, clear of every door, and no window is covered by the upper door
+    #[test]
+    fn bays_and_stairs_are_solid_and_leave_openings_alone() {
+        let (mut bays, mut stairs) = (0, 0);
+        for seed in 0..400 {
+            let mut i = some(Vec2::new(5.5, 4.0), 1 + (seed % 2) as u8, HOME);
+            (i.seed, i.facts.year, i.facts.wealth, i.deep) = (seed, 160, if seed % 4 < 2 { 0.3 } else { 0.8 }, 0.3);
+            let (big, fine) = house(&i, [5.5, 4.0, i.high * i.storeys as f32 + i.deep, 2.0], 0);
+            let solid = blocks(big.iter().chain(&fine), i.deep, i.half);
+            let door = front_door(&openings(&i)).at;
+            for m in big.iter().filter(|m| m.kind() == BOX && m.shape >> 8 == STONE && m.hi[2] <= -4.0 + 0.01) {
+                bays += 1;
+                assert!(m.lo[2] >= -4.0 - 0.8 && (m.hi[0] < door - 0.5 || m.lo[0] > door + 0.5));
+                assert!(solid.iter().any(|s| s.lo.x == m.lo[0] && s.lo.y == m.lo[2]));
+            }
+            for m in big.iter().filter(|m| m.kind() == STOP) {
+                stairs += 1;
+                assert!(m.lo[0].abs().max(m.hi[0].abs()) <= 5.5 + 0.8 && solid.iter().any(|s| s.lo.x == m.lo[0]));
+                // the upper door, against the windows of that end
+                let face = if m.lo[0] > 0.0 { 2 } else { 3 };
+                let leaf = big.iter().find(|d| d.kind() == BOX && d.shape >> 8 == DARK && (d.hi[0] - d.lo[0]) < 0.1 && d.lo[1] > i.deep + 1.0).unwrap();
+                assert!(openings(&i).iter().filter(|o| o.face == face && o.storey == 1).all(|o| o.at + o.half.x < leaf.lo[2] || o.at - o.half.x > leaf.hi[2]));
+            }
+        }
+        assert!(bays > 20 && stairs > 20, "{bays} bays, {stairs} stairs");
+    }
     #[test]
     fn openings_differ_in_make_not_in_place() {
         let mut i = some(Vec2::new(5.0, 3.5), 2, HOME);
