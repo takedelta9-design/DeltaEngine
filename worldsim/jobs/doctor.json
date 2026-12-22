@@ -1,10 +1,10 @@
 {
   "job": "doctor",
   "titles": ["doctor"],
-  "about": "Is sent for when somebody is hurt or badly ill, and can be wrong.",
+  "about": "Is sent for when somebody is hurt or badly ill, can be wrong, and takes it home.",
   "years": 6,
   "taught": true,
-  "near": ["healer", "nurse", "midwife"],
+  "near": ["healer", "nurse"],
   "draw": { "curious": 0.6, "warm": 0.5, "hot": -0.4, "bold": 0.1 },
   "hours": [7, 21],
   "of": ["sickness", "blood"],
@@ -13,8 +13,8 @@
       "id": "high fever",
       "to": "person",
       "rate": 0.08,
+      "years": [90, 999],
       "more": [
-        { "if": "person.age", "from": 1, "to": 0.99, "times": 0 },
         { "if": "person.age", "from": 12, "to": 2, "times": 3 },
         { "if": "person.age", "from": 55, "to": 80, "times": 3 },
         { "if": "place.sick", "from": 0.02, "to": 0.4, "times": 2 },
@@ -26,32 +26,45 @@
       "costs": 3,
       "risk": 0.14,
       "alone": 0.55,
+      "near": ["healer", "nurse", "midwife"],
       "of": ["sickness", "doctor", "medicine"],
       "says": "lay in a high fever",
       "done": [
-        { "tie": 0.1, "who": "client" },
-        { "name": 0.015 },
+        { "kill": "of a fever that would not break", "who": "client", "p": 0.0012, "more": [{ "if": "person.age", "from": 5, "to": 1, "times": 2 }, { "if": "person.age", "from": 65, "to": 85, "times": 4 }, { "if": "year", "from": 180, "to": 260, "times": 0.2 }] },
+        { "hurt": [4, 14], "who": "client" },
+        { "feel": "grief", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.warm", "from": 0.2, "to": 0.8, "times": 2 }], "says": "could do nothing for {by}" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 191, "to": 189, "times": 0 }] },
+        { "tie": 0.2, "who": "family", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "apothecary/medicine for a fever", "who": "client", "p": 0.3 },
         { "need": "nurse/nights at a sickbed", "who": "client", "p": 0.06 },
-        { "feel": "joy", "by": 0.25, "of": "child", "who": "family", "p": 0.15, "more": [{ "if": "person.age", "from": 8, "to": 13, "times": 0 }], "says": "the night a child's fever broke" },
-        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.02, "more": [{ "if": "person.age", "from": 8, "to": 13, "times": 0 }], "says": "pulled {by} through a fever that should have taken a child" },
-        { "kill": "of a fever that would not break", "who": "client", "p": 0.0012, "more": [{ "if": "person.age", "from": 5, "to": 1, "times": 2 }, { "if": "person.age", "from": 65, "to": 85, "times": 4 }, { "if": "year", "from": 150, "to": 270, "times": 0.2 }] }
+        { "feel": "joy", "by": 0.25, "of": "child", "who": "family", "p": 0.08, "more": [{ "if": "person.age", "from": 8, "to": 13, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "the night a child's fever broke" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.02, "more": [{ "if": "person.age", "from": 8, "to": 13, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "brought {by}, a child, through a fever" },
+        { "pay": 8, "who": "client", "p": 0.25, "more": [{ "if": "who.purse", "from": 0.6, "to": 1.1, "times": 0 }, { "if": "who.age", "from": 21, "to": 15, "times": 0 }] },
+        { "feel": "joy", "by": 0.2, "of": "money", "who": "client", "p": 0.15, "more": [{ "if": "who.purse", "from": 0.6, "to": 1.1, "times": 0 }, { "if": "who.age", "from": 21, "to": 15, "times": 0 }, { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }], "says": "{by} would not take a coin for the visit" },
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.015 }
       ],
       "bad": [
-        { "kill": "of a fever that was taken for a cold", "who": "client", "p": 0.012, "more": [{ "if": "person.age", "from": 65, "to": 85, "times": 2 }, { "if": "year", "from": 150, "to": 270, "times": 0.15 }] },
-        { "hurt": [20, 60], "who": "client", "lasting": 0.02, "p": 0.5 },
-        { "feel": "anger", "by": 0.25, "of": "doctor", "who": "family", "p": 0.2, "says": "{by} saying it was only a cold" },
-        { "feel": "fear", "by": 0.35, "of": "doctor", "who": "family", "p": 0.04, "says": "a fever that {by} only made worse" },
-        { "feel": "shame", "by": 0.2, "of": "sickness", "who": "worker", "p": 0.2, "says": "had told {by} it was nothing but a cold" },
+        { "kill": "of a fever that was taken for a cold", "who": "client", "p": 0.012, "more": [{ "if": "person.age", "from": 65, "to": 85, "times": 2 }, { "if": "year", "from": 160, "to": 260, "times": 0.15 }] },
+        { "kill": "of being bled for a fever", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 145, "to": 170, "times": 0 }, { "if": "person.age", "from": 6, "to": 3, "times": 0 }] },
+        { "feel": "anger", "by": 0.5, "of": "doctor", "who": "family", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "the fever that {by} got wrong" },
+        { "tie": -0.5, "who": "family", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "doctor", "who": "all", "share": 0.015, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "the talk about what {by} did at a sickbed" },
+        { "feel": "shame", "by": 0.35, "of": "sickness", "who": "worker", "p": 0.45, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had not seen how ill {by} was" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 191, "to": 189, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.03, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "hurt": [20, 60], "who": "client", "lasting": 0.02, "says": "weeks too weak to stand after a fever" },
+        { "need": "nurse/nights at a sickbed", "who": "client", "p": 0.2 },
+        { "feel": "fear", "by": 0.35, "of": "doctor", "who": "family", "p": 0.012, "says": "a fever that {by} only made worse" },
         { "learn": 0.04, "who": "worker", "p": 0.3 },
         { "tie": -0.3, "who": "client" },
-        { "name": -0.07 },
-        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] }
+        { "name": -0.07 }
       ],
       "undone": [
-        { "kill": "of a fever with nobody to see to it", "who": "client", "p": 0.025, "more": [{ "if": "person.age", "from": 5, "to": 1, "times": 2 }, { "if": "person.age", "from": 65, "to": 85, "times": 3 }, { "if": "year", "from": 150, "to": 270, "times": 0.2 }] },
-        { "hurt": [10, 40], "who": "client", "p": 0.7 },
-        { "need": "healer/fever to watch", "who": "client", "p": 0.5 },
+        { "kill": "of a fever with nobody to see to it", "who": "client", "p": 0.025, "more": [{ "if": "person.age", "from": 5, "to": 1, "times": 2 }, { "if": "person.age", "from": 65, "to": 85, "times": 3 }, { "if": "year", "from": 160, "to": 260, "times": 0.2 }] },
+        { "hurt": [10, 40], "who": "client", "says": "a fever fought off with nobody to say what it was" },
         { "feel": "weary", "by": 0.15, "of": "sickness", "who": "family", "p": 0.25, "says": "nights awake beside a sickbed" }
       ]
     },
@@ -59,8 +72,8 @@
       "id": "broken bone",
       "to": "person",
       "rate": 0.009,
+      "years": [90, 999],
       "more": [
-        { "if": "person.age", "from": 1, "to": 0.99, "times": 0 },
         { "if": "person.age", "from": 14, "to": 7, "times": 2 },
         { "if": "person.age", "from": 55, "to": 80, "times": 3 },
         { "if": "person.bold", "from": 0.4, "to": 1, "times": 1.5 },
@@ -71,27 +84,39 @@
       "costs": 2,
       "risk": 0.15,
       "alone": 0.2,
+      "near": ["bonesetter", "healer"],
       "of": ["blood", "doctor"],
       "says": "broke a bone",
       "done": [
-        { "hurt": [20, 50], "who": "client" },
+        { "hurt": [10, 35], "who": "client", "lasting": 0.01, "says": "weeks in a chair waiting for a bone to knit" },
+        { "feel": "fear", "by": 0.25, "of": "doctor", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 145, "to": 160, "times": 0 }], "says": "the bone pulled straight with nothing for the pain" },
+        { "feel": "fear", "by": 0.25, "of": "height", "who": "client", "p": 0.07, "more": [{ "if": "person.age", "from": 66, "to": 56, "times": 0 }], "says": "a fall that broke old bones" },
+        { "feel": "shame", "by": 0.4, "of": "medicine", "who": "client", "p": 0.015, "more": [{ "if": "person.age", "from": 18, "to": 16, "times": 0 }, { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }], "says": "not being able to leave off the drops {by} gave for the pain" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.02, "more": [{ "if": "year", "from": 180, "to": 210, "times": 0 }], "says": "saved {by}'s leg when it should have come off" },
         { "tie": 0.1, "who": "client" },
         { "name": 0.015 }
       ],
       "bad": [
-        { "hurt": [40, 120], "who": "client", "lasting": 0.12 },
-        { "feel": "anger", "by": 0.35, "of": "doctor", "who": "client", "says": "a bone {by} set crooked" },
+        { "kill": "of a leg taken off on the kitchen table", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 160, "to": 190, "times": 0 }, { "if": "person.age", "from": 12, "to": 6, "times": 0 }] },
+        { "kill": "of a broken leg that turned black", "who": "client", "p": 0.015, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.1 }] },
+        { "feel": "fear", "by": 0.5, "of": "blood", "who": "worker", "p": 0.25, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 160, "to": 190, "times": 0 }], "says": "{by} dying under the saw in their hand" },
+        { "feel": "anger", "by": 0.45, "of": "doctor", "who": "family", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "what {by} did to a broken leg" },
+        { "tie": -0.5, "who": "family", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.03, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "hurt": [60, 150], "who": "client", "lasting": 0.35, "p": 0.1, "more": [{ "if": "year", "from": 170, "to": 230, "times": 0.1 }, { "if": "person.age", "from": 12, "to": 6, "times": 0 }], "says": "lost a leg under {by}'s saw" },
+        { "hurt": [40, 120], "who": "client", "lasting": 0.12, "says": "months of pain over a badly set bone" },
+        { "feel": "grief", "by": 0.5, "of": "doctor", "who": "client", "p": 0.6, "more": [{ "if": "who.lame", "from": 0.3, "to": 0.22, "times": 0 }], "says": "going lame for good after {by} had been at that leg" },
+        { "feel": "anger", "by": 0.35, "of": "doctor", "who": "client", "p": 0.6, "says": "a bone {by} set crooked" },
         { "feel": "shame", "by": 0.2, "of": "blood", "who": "worker", "p": 0.3, "says": "set {by}'s bone so that it healed crooked" },
-        { "need": "head physician/operation", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }] },
-        { "kill": "of a broken leg that turned black", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 120, "to": 260, "times": 0.1 }] },
+        { "need": "head physician/operation", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 170, "to": 150, "times": 0 }] },
         { "learn": 0.04, "who": "worker", "p": 0.3 },
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 }
       ],
       "undone": [
-        { "hurt": [40, 140], "who": "client", "lasting": 0.14 },
-        { "need": "bonesetter/bone to set", "who": "client", "p": 0.6 },
-        { "kill": "of a broken leg that turned black", "who": "client", "p": 0.025, "more": [{ "if": "year", "from": 120, "to": 260, "times": 0.1 }] }
+        { "kill": "of a broken leg that turned black", "who": "client", "p": 0.025, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.1 }] },
+        { "hurt": [40, 140], "who": "client", "lasting": 0.14, "says": "lying for months with a bone nobody set" },
+        { "feel": "grief", "by": 0.4, "of": "work", "who": "client", "p": 0.5, "more": [{ "if": "who.lame", "from": 0.3, "to": 0.22, "times": 0 }], "says": "going lame for want of anybody to set a leg" }
       ]
     },
     {
@@ -99,7 +124,6 @@
       "to": "person",
       "rate": 0.006,
       "more": [
-        { "if": "person.age", "from": 1, "to": 0.99, "times": 0 },
         { "if": "person.age", "from": 10, "to": 2, "times": 3 },
         { "if": "home.people", "from": 4, "to": 9, "times": 1.4 },
         { "if": "year", "from": 100, "to": 260, "times": 0.5 }
@@ -109,27 +133,33 @@
       "costs": 2,
       "risk": 0.14,
       "alone": 0.4,
+      "urgent": true,
+      "near": ["healer", "nurse", "midwife"],
       "of": ["fire", "doctor"],
       "says": "was badly burnt",
       "done": [
-        { "hurt": [8, 30], "who": "client" },
+        { "hurt": [8, 30], "who": "client", "says": "weeks in cloths over a burn" },
+        { "feel": "shame", "by": 0.3, "of": "fire", "who": "family", "p": 0.18, "more": [{ "if": "person.age", "from": 7, "to": 9, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 21, "to": 15, "times": 0 }], "says": "looking away while a child at home got burnt" },
         { "need": "apothecary/ointment", "who": "client", "p": 0.35 },
         { "need": "nurse/wound to dress", "who": "client", "p": 0.3 },
         { "tie": 0.1, "who": "client" },
         { "name": 0.015 }
       ],
       "bad": [
-        { "hurt": [20, 70], "who": "client", "lasting": 0.06 },
-        { "need": "doctor/high fever", "who": "client", "p": 0.3 },
+        { "kill": "of a burn that festered", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.2 }] },
+        { "hurt": [20, 70], "who": "client", "lasting": 0.06, "says": "a burn that would not close" },
+        { "need": "doctor/high fever", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "feel": "fear", "by": 0.4, "of": "fire", "who": "client", "p": 0.5, "says": "a burn that festered for weeks" },
         { "feel": "shame", "by": 0.2, "of": "blood", "who": "worker", "p": 0.2, "says": "dressed {by}'s burn and saw it fester" },
         { "tie": -0.25, "who": "client" },
         { "name": -0.06 }
       ],
       "undone": [
-        { "hurt": [30, 90], "who": "client", "lasting": 0.08 },
-        { "need": "healer/herb drink", "who": "client", "p": 0.3 },
-        { "need": "doctor/high fever", "who": "client", "p": 0.35 },
+        { "kill": "of a burn that nobody dressed", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.2 }] },
+        { "hurt": [30, 90], "who": "client", "lasting": 0.08, "says": "a burn left to close by itself" },
+        { "need": "doctor/high fever", "who": "client", "p": 0.35, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.35, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "feel": "fear", "by": 0.25, "of": "fire", "who": "family", "p": 0.3, "says": "a burn that nobody dressed" }
       ]
     },
@@ -138,7 +168,6 @@
       "to": "person",
       "rate": 0.006,
       "more": [
-        { "if": "person.age", "from": 1, "to": 0.99, "times": 0 },
         { "if": "person.age", "from": 10, "to": 3, "times": 0.3 },
         { "if": "person.bold", "from": 0.4, "to": 1, "times": 2 },
         { "if": "person.hot", "from": 0.5, "to": 1, "times": 1.5 },
@@ -149,36 +178,44 @@
       "costs": 1,
       "risk": 0.12,
       "alone": 0.35,
+      "urgent": true,
+      "near": ["healer", "bonesetter", "nurse"],
       "of": ["blade", "blood", "doctor"],
       "says": "was cut to the bone",
       "done": [
         { "hurt": [7, 25], "who": "client" },
+        { "feel": "anger", "by": 0.3, "of": "blade", "who": "client", "p": 0.1, "more": [{ "if": "person.hot", "from": 0.7, "to": 0.55, "times": 0 }, { "if": "person.age", "from": 18, "to": 16, "times": 0 }], "says": "the blade {other} pulled on them" },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.2, "more": [{ "if": "person.hot", "from": 0.7, "to": 0.55, "times": 0 }, { "if": "person.age", "from": 18, "to": 16, "times": 0 }] },
         { "need": "nurse/wound to dress", "who": "client", "p": 0.25 },
-        { "need": "doctor/high fever", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 150, "to": 240, "times": 0.1 }] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 170, "to": 250, "times": 0.15 }, { "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "tie": 0.1, "who": "client" },
         { "name": 0.015 }
       ],
       "bad": [
-        { "need": "doctor/high fever", "who": "client", "p": 0.6 },
-        { "hurt": [20, 60], "who": "client", "lasting": 0.06 },
+        { "kill": "of lockjaw from a dirty wound", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 195, "to": 230, "times": 0.1 }] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 200, "to": 260, "times": 0.5 }, { "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [20, 60], "who": "client", "lasting": 0.06, "says": "a cut that stayed open for weeks" },
         { "feel": "anger", "by": 0.3, "of": "doctor", "who": "client", "p": 0.6, "says": "a cut {by} sewed up with the dirt still in it" },
-        { "need": "head physician/operation", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }] },
+        { "need": "head physician/operation", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 170, "to": 150, "times": 0 }] },
         { "tie": -0.2, "who": "client" },
         { "name": -0.05 }
       ],
       "undone": [
-        { "hurt": [14, 45], "who": "client", "lasting": 0.06 },
-        { "need": "doctor/high fever", "who": "client", "p": 0.3 },
-        { "kill": "of a wound nobody sewed up", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 120, "to": 260, "times": 0.2 }] }
+        { "kill": "of a wound that nobody sewed up", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 160, "to": 260, "times": 0.2 }] },
+        { "hurt": [14, 45], "who": "client", "lasting": 0.06, "says": "a cut left to close by itself" },
+        { "need": "doctor/high fever", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] }
       ]
     },
     {
       "id": "worn lungs",
       "to": "person",
       "rate": 0.006,
+      "years": [90, 999],
       "season": "winter",
       "more": [
-        { "if": "person.age", "from": 1, "to": 0.99, "times": 0 },
         { "if": "person.age", "from": 35, "to": 15, "times": 0.15 },
         { "if": "person.age", "from": 35, "to": 70, "times": 7 },
         { "if": "home.wear", "from": 0.3, "to": 0.8, "times": 2 }
@@ -187,28 +224,33 @@
       "wait": 90,
       "costs": 6,
       "risk": 0.15,
+      "near": ["healer", "nurse"],
       "of": ["sickness", "doctor", "medicine"],
       "says": "had a cough that would not go",
       "done": [
+        { "kill": "of worn lungs", "who": "client", "p": 0.003, "more": [{ "if": "person.age", "from": 60, "to": 85, "times": 3 }] },
+        { "feel": "fear", "by": 0.55, "of": "mine", "who": "client", "p": 0.03, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }, { "if": "person.age", "from": 55, "to": 60, "times": 0 }], "says": "what {by} said the dust was doing to them" },
         { "hurt": [5, 25], "who": "client", "lasting": 0.02, "p": 0.3 },
         { "need": "mason/damp wall", "who": "client", "p": 0.12, "more": [{ "if": "home.wear", "from": 0.3, "to": 0.8, "times": 3 }] },
-        { "need": "herb gatherer/herbs for a cough", "who": "client", "p": 0.25, "more": [{ "if": "year", "from": 200, "to": 201, "times": 0 }] },
-        { "feel": "fear", "by": 0.25, "of": "sickness", "who": "client", "p": 0.05, "says": "being told the cough would never leave them" },
+        { "need": "herb gatherer/herbs for a cough", "who": "client", "p": 0.25, "more": [{ "if": "year", "from": 160, "to": 170, "times": 0 }] },
+        { "need": "receptionist/appointment", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 180, "to": 170, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "sickness", "who": "client", "p": 0.02, "says": "being told the cough would never leave them" },
         { "tie": 0.1, "who": "client" },
         { "name": 0.01 }
       ],
       "bad": [
-        { "kill": "of worn lungs that were called a winter cough", "who": "client", "p": 0.008, "more": [{ "if": "person.age", "from": 60, "to": 85, "times": 2 }] },
-        { "hurt": [20, 70], "who": "client", "lasting": 0.08 },
-        { "need": "doctor/high fever", "who": "client", "p": 0.3 },
-        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.5, "says": "paying {by} for drops that did nothing" },
+        { "kill": "of worn lungs that were called a winter cough", "who": "client", "p": 0.012, "more": [{ "if": "person.age", "from": 60, "to": 85, "times": 2 }] },
+        { "feel": "shame", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had told {by} it was the usual winter cough" },
+        { "hurt": [20, 70], "who": "client", "lasting": 0.08, "says": "a winter in bed with a bad chest" },
+        { "need": "doctor/high fever", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.3, "says": "paying {by} for drops that did nothing" },
         { "tie": -0.2, "who": "client" },
         { "name": -0.05 }
       ],
       "undone": [
         { "kill": "of worn lungs", "who": "client", "p": 0.02, "more": [{ "if": "person.age", "from": 60, "to": 85, "times": 2 }] },
-        { "hurt": [20, 80], "who": "client", "lasting": 0.08 },
-        { "need": "healer/herb drink", "who": "client", "p": 0.35 },
+        { "hurt": [20, 80], "who": "client", "lasting": 0.08, "says": "a winter of fighting for every breath" },
         { "feel": "weary", "by": 0.2, "of": "sickness", "who": "client", "p": 0.5, "says": "coughing through every night" }
       ]
     },
@@ -216,42 +258,52 @@
       "id": "weak heart",
       "to": "person",
       "rate": 0.004,
+      "years": [90, 999],
       "more": [
-        { "if": "person.age", "from": 1, "to": 0.99, "times": 0 },
         { "if": "person.age", "from": 40, "to": 20, "times": 0.1 },
         { "if": "person.age", "from": 40, "to": 75, "times": 12 },
         { "if": "person.grief", "from": 0.2, "to": 0.8, "times": 2 },
-        { "if": "person.weary", "from": 0.2, "to": 0.8, "times": 1.5 }
+        { "if": "person.weary", "from": 0.02, "to": 0.3, "times": 1.5 }
       ],
       "days": 6,
       "wait": 30,
       "costs": 6,
       "risk": 0.16,
+      "near": ["healer", "nurse"],
       "of": ["sickness", "doctor"],
       "says": "was short of breath on the stairs",
       "done": [
         { "kill": "of a weak heart", "who": "client", "p": 0.0015, "more": [{ "if": "person.age", "from": 65, "to": 85, "times": 2 }] },
+        { "feel": "grief", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.warm", "from": 0.2, "to": 0.8, "times": 2 }], "says": "had known {by} for years and could not keep that heart going" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 191, "to": 189, "times": 0 }] },
         { "hurt": [5, 20], "who": "client", "p": 0.3 },
-        { "feel": "fear", "by": 0.35, "of": "sickness", "who": "client", "p": 0.05, "says": "being told the heart might stop any day" },
+        { "feel": "fear", "by": 0.35, "of": "sickness", "who": "client", "p": 0.025, "says": "being told the heart might stop any day" },
         { "need": "scribe/will to write down", "who": "client", "p": 0.12 },
-        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.01, "says": "kept {by} going when the family had given up" },
+        { "need": "nurse/dying patient", "who": "client", "p": 0.08, "more": [{ "if": "person.age", "from": 75, "to": 65, "times": 0 }] },
+        { "need": "receptionist/appointment", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 180, "to": 170, "times": 0 }] },
+        { "need": "head physician/operation", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 270, "to": 250, "times": 0 }] },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.01, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "kept {by} going when the family had given up" },
         { "tie": 0.1, "who": "client" },
         { "name": 0.01 }
       ],
       "bad": [
-        { "kill": "of a heart that was taken for a sour stomach", "who": "client", "p": 0.025, "more": [{ "if": "year", "from": 150, "to": 280, "times": 0.5 }] },
-        { "feel": "anger", "by": 0.45, "of": "doctor", "who": "family", "p": 0.35, "says": "{by} calling it nerves" },
-        { "feel": "fear", "by": 0.3, "of": "doctor", "who": "family", "p": 0.06, "says": "being sent home by {by} with a bad heart" },
-        { "feel": "shame", "by": 0.3, "of": "sickness", "who": "worker", "p": 0.3, "says": "had sent {by} home with drops for the stomach" },
+        { "kill": "of a heart that was taken for a sour stomach", "who": "client", "p": 0.035, "more": [{ "if": "year", "from": 200, "to": 280, "times": 0.5 }] },
+        { "feel": "anger", "by": 0.55, "of": "doctor", "who": "family", "p": 0.45, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "{by} calling it nerves" },
+        { "tie": -0.5, "who": "family", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "shame", "by": 0.4, "of": "sickness", "who": "worker", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had sent {by} home with drops for the stomach" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 191, "to": 189, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.04, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "doctor", "who": "family", "p": 0.03, "says": "being sent home by {by} with a bad heart" },
+        { "hurt": [10, 40], "who": "client", "lasting": 0.05, "says": "a heart that would hardly let them stand" },
         { "learn": 0.04, "who": "worker", "p": 0.3 },
         { "tie": -0.3, "who": "client" },
-        { "name": -0.08 },
-        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.02, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] }
+        { "name": -0.08 }
       ],
       "undone": [
         { "kill": "of a weak heart", "who": "client", "p": 0.025, "more": [{ "if": "person.age", "from": 65, "to": 85, "times": 2 }] },
-        { "hurt": [10, 40], "who": "client", "lasting": 0.05 },
-        { "need": "healer/herb drink", "who": "client", "p": 0.35 },
+        { "hurt": [10, 40], "who": "client", "lasting": 0.05, "says": "a heart that would hardly let them stand" },
         { "feel": "weary", "by": 0.2, "of": "sickness", "who": "client", "p": 0.5, "says": "stopping for breath on every stair" }
       ]
     }
@@ -262,7 +314,7 @@
       "rate": 0.02,
       "more": [
         { "if": "place.sick", "from": 0.0, "to": 0.3, "times": 3 },
-        { "if": "year", "from": 150, "to": 270, "times": 0.3 }
+        { "if": "year", "from": 160, "to": 270, "times": 0.3 }
       ],
       "says": "caught a fever at a sickbed",
       "then": [
@@ -272,34 +324,38 @@
       ]
     },
     {
-      "id": "night call",
+      "id": "carried it on their hands",
       "rate": 0.025,
+      "years": [90, 190],
       "more": [
-        { "if": "place.hills", "from": 0.02, "to": 0.12, "times": 1.6 },
-        { "if": "person.weary", "from": 0.2, "to": 0.7, "times": 2 },
-        { "if": "person.age", "from": 45, "to": 65, "times": 1.5 }
+        { "if": "year", "from": 145, "to": 190, "times": 0.2 }
       ],
-      "says": "came to grief on a night call",
+      "of": ["sickness"],
+      "says": "went from a fever bed straight to the next door",
       "then": [
-        { "hurt": [3, 25], "who": "worker", "lasting": 0.02 },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.25 },
-        { "feel": "fear", "by": 0.2, "of": "night", "who": "worker", "p": 0.1, "says": "the dark road to a sickbed" },
-        { "feel": "weary", "by": 0.1, "of": "night", "who": "kin", "p": 0.15, "says": "{by} being fetched out at every hour" },
-        { "kill": "on a dark road, on the way to a sickbed", "who": "worker", "p": 0.008, "more": [{ "if": "year", "from": 150, "to": 270, "times": 0.25 }] }
+        { "need": "doctor/high fever", "who": "street", "p": 0.25 },
+        { "feel": "shame", "by": 0.4, "of": "sickness", "who": "worker", "p": 0.35, "says": "the fever that went from door to door behind them" },
+        { "feel": "fear", "by": 0.25, "of": "doctor", "who": "all", "share": 0.02, "p": 0.3, "says": "the talk that {by} carried fever in the bag" },
+        { "name": -0.1, "p": 0.3 },
+        { "news": "In {place} they say the fever went from door to door in the bag of {by}, the doctor.", "weight": 0.4, "p": 0.04 }
       ]
     },
     {
-      "id": "lost a patient",
-      "rate": 0.08,
+      "id": "night call",
+      "rate": 0.03,
       "more": [
-        { "if": "person.warm", "from": 0.3, "to": 1, "times": 2 },
-        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
-        { "if": "year", "from": 150, "to": 270, "times": 0.4 }
+        { "if": "place.hills", "from": 0.02, "to": 0.12, "times": 1.6 },
+        { "if": "person.weary", "from": 0.02, "to": 0.3, "times": 2 },
+        { "if": "person.age", "from": 45, "to": 65, "times": 1.5 }
       ],
-      "says": "lost a patient they had sat up with for nights",
+      "of": ["night", "road"],
+      "says": "came to grief on a night call",
       "then": [
-        { "feel": "grief", "by": 0.22, "of": "sickness", "who": "worker" },
-        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }] }
+        { "kill": "on a dark road, on the way to a sickbed", "who": "worker", "p": 0.008, "more": [{ "if": "year", "from": 200, "to": 260, "times": 0.4 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.2 },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.1 },
+        { "feel": "fear", "by": 0.2, "of": "night", "who": "worker", "p": 0.1, "says": "the dark road to a sickbed" },
+        { "feel": "weary", "by": 0.1, "of": "night", "who": "kin", "p": 0.15, "says": "{by} being fetched out at every hour" }
       ]
     },
     {
@@ -307,15 +363,19 @@
       "rate": 0.012,
       "more": [
         { "if": "worker.years", "from": 4, "to": 3, "times": 0 },
-        { "if": "person.weary", "from": 0.1, "to": 0.6, "times": 3 },
-        { "if": "worker.years", "from": 4, "to": 20, "times": 2 }
+        { "if": "person.weary", "from": 0.02, "to": 0.3, "times": 3 },
+        { "if": "worker.years", "from": 4, "to": 20, "times": 2 },
+        { "if": "year", "from": 210, "to": 280, "times": 1.5 }
       ],
+      "of": ["work"],
       "says": "could not face another sickbed",
       "then": [
         { "feel": "weary", "by": 0.4, "of": "sickness", "who": "worker" },
         { "hurt": [20, 60], "who": "worker" },
         { "feel": "anger", "by": 0.2, "of": "work", "who": "kin", "p": 0.3, "says": "{by} having nothing left for those at home" },
-        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }] }
+        { "tie": -0.2, "who": "kin", "p": 0.3 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 191, "to": 189, "times": 0 }] }
       ]
     },
     {
@@ -324,18 +384,21 @@
       "more": [
         { "if": "person.age", "from": 24, "to": 22, "times": 0 },
         { "if": "worker.years", "from": 2, "to": 1, "times": 0 },
-        { "if": "person.weary", "from": 0.1, "to": 0.6, "times": 3 },
+        { "if": "person.weary", "from": 0.02, "to": 0.3, "times": 3 },
         { "if": "person.grief", "from": 0.2, "to": 0.7, "times": 3 },
-        { "if": "person.shame", "from": 0.15, "to": 0.6, "times": 2 }
+        { "if": "person.shame", "from": 0.05, "to": 0.3, "times": 2 }
       ],
+      "of": ["medicine", "drink"],
       "says": "took to the drops in their own bag",
       "then": [
+        { "kill": "of what was in their own bag", "who": "worker", "p": 0.04 },
         { "feel": "shame", "by": 0.5, "of": "medicine", "who": "worker" },
+        { "feel": "weary", "by": 0.4, "of": "work", "who": "worker" },
         { "hurt": [20, 90], "who": "worker", "lasting": 0.03 },
         { "name": -0.25, "p": 0.6 },
         { "feel": "anger", "by": 0.35, "of": "medicine", "who": "kin", "p": 0.5, "says": "what the drops made of {by}" },
-        { "kill": "of what was in their own bag", "who": "worker", "p": 0.04 },
-        { "news": "{who}, the doctor at {place}, is found asleep beside an open bag and empty bottles.", "weight": 0.45, "p": 0.08 }
+        { "tie": -0.3, "who": "kin", "p": 0.4 },
+        { "news": "{who}, the doctor at {place}, is found asleep beside an open bag and empty bottles.", "weight": 0.45, "p": 0.08, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
       ]
     }
   ]

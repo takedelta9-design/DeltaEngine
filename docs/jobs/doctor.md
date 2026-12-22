@@ -1,52 +1,45 @@
 # Doctor
 
 ## 1. The job
-Sent for when somebody is hurt or badly ill, from year 90. Early: on foot or horse, often wrong, bringing fevers home. Late: a practice or hospital, better medicine, tired people. Fevers and broken bones do not wait for year 90: the six troubles turn up from year 1, and before there are doctors a healer, nurse or midwife with a card goes. Without doctors these six kill about 45 a year in place of 5, and 6.7 in 100 grown-ups are lame in place of 0.1 (years 251 to 300; private copy where no doctor came).
+Sent for when somebody is hurt or badly ill, from year 90. Early: nothing against pain, a saw, a bleeding bowl, unwashed hands. Late: a practice, better medicine, a full waiting room. With no doctors after year 90 (private copy) these six troubles kill 46 a year in place of 7, and 6.5 of 100 grown-ups are lame in place of 0.1.
 
 ## 2. What turns up
-A case is a course of care, 2 to 7 days' work. All rates are guesses, leaning on two things remembered and not looked up: 1 in 100 breaks a bone in a year, 1 diagnosis in 10 is wrong. Cases a year, late:
-- high fever 3,200: children and the old more; sick towns, damp homes; rarer after 150.
-- broken bone 660: children, the old, the bold, hill country (in this world the ground at a place is at most 0.17 steep, so 0.02 to 0.12).
-- burn 160: small children, crowded homes; half as often late.
-- deep wound 250: the bold and hot-tempered, more often men.
-- worn lungs 640: winter, older people, damp homes.
-- weak heart 560: over 40; grief and weariness bring it on.
+A case is a course of care, 2 to 7 days' work. Until year 90 fevers are the healer's and bones the bonesetter's, so fevers, bones, lungs and hearts start in 90. Burns and deep wounds are nobody else's in the roster: they run from year 1, with a healer at half the skill before 90. Rates are guesses. Cases a year, late:
+- high fever 3,350: children and the old more, sick towns, damp homes.
+- broken bone 660: about 1 grown-up in 100 (from memory, not checked); the old, the bold, hill country.
+- burn 165: small children, crowded homes.
+- deep wound 250: the bold and hot-tempered, more men.
+- worn lungs 650: winter, older people, damp homes.
+- weak heart 570: over 40; grief brings it on.
+
+Badly done: 5 to 9 in 100. One study puts wrong diagnoses at about 1 grown-up in 20 a year (Singh 2014).
 
 ## 3. What it does to people
-Helped: most get well, and send for the same doctor again. Some now fear for their heart.
-Misjudged: "only a cold", "nerves", a bone set crooked, a dirty wound that turns to fever. Some die. Families are angry; some fear doctors and stay away. A fever taken for a cold is no deadlier than a fever nobody sees to.
-Not seen: lameness, death, or the healer and bonesetter. A leg nobody sets can turn black, a burn nobody dresses lasts longer than one badly dressed.
-The doctor: shame (a missed cold weighs less than a missed heart), pride, grief for a patient, a sickbed fever the family can catch, a fall on a night call (seldom deadly late), being worn down, the drops in the bag, which some die of.
+Helped: most get well and send for the same doctor again. The poor are sometimes let off the fee. Until about 150 a set bone is remembered for the pain, and a few cannot leave off the drops they were given.
+Harmed: "only a cold", bled for a fever (until 170), a leg off on the kitchen table (until 190; about 3 in 10 die, Lister's time reports over 4), a bone set crooked, a heart called a sour stomach. Families fear doctors or bear a grudge, and the talk goes round. Who fears doctors does not send.
+Not seen: death, lameness, a winter of coughing.
+The doctor: shame, grief (more for the warm) and an evening at the inn, a fever brought home, a fever carried from door to door (until 190), a fall on a night call, being worn down, the drops in their own bag.
 
 ## 4. Threads
-Asks: apothecary, nurse, healer, bonesetter, head physician, mason (damp wall behind a cough), herb gatherer, scribe (will), lawyer (accused), barkeeper. Every accident that hurts asks for the doctor; today the plumber's burn.
+Asks: apothecary, nurse, head physician, healer (early), herb gatherer, mason (damp wall behind a cough), receptionist, scribe (will), police officer (cut in a brawl), lawyer (accused), innkeeper, barkeeper. Jobs with accidents ask here. The example plumber card still gives days in bed with its burn, so they count twice.
 
 ## 5. Measured
-`try_job`, years 251 to 300, private copy with the four faults of part 7 fixed: "nothing that has to be changed". 1,102 counted as doctors (some twice), busy 11 %, several times more doctors than in real life. 5,500 cases a year: 88 to 91 % done well, 7 to 11 % badly, at most 2 % not. About 5 deaths a year. A year: 40 lose a patient, 41 come to grief at night, 20 are worn down, 7 catch a fever, 3 take to the drops. About 4 doctors in 100 are deep in shame. Years 91 to 120: 10 to 16 % badly, 7 to 10 % not at all.
-
-**On today's program it does not run:** it stops with a panic in the shared rules (lives.rs:496, fault 1 of part 7). With only that one fixed it still fails two or three checks, from faults 2 to 4.
-
-Lives it printed:
-- Oscar Munro, 38: set Lucia Cordero's bone so that it healed crooked. Behind it: Lucia Cordero, broke a bone.
-- Pilar Neri, 63: had sent Beatriz Walsh home with drops for the stomach. Behind it: Beatriz Walsh, was short of breath on the stairs.
-- Javier Fuentes, 36: Leandro Vance saying it was only a cold. Behind it: Sofia Fuentes, lay in a high fever; and behind that: was badly burnt.
+`try_job`, years 251 to 300: "nothing that has to be changed". 684 doctors, busy 18 %. 5,650 cases a year: 91 to 95 % done well, at most 1 % not. 7 deaths a year. A year: 31 night calls go wrong, 16 doctors are worn down, 5 catch a fever, 2 take to the drops; in years 101 to 200 about 2 carry a fever on.
+"To look at", right as they are: ranges on age pick out children (the check knows only grown-ups); `worker.skill` above 0 leaves out cases where nobody came; `who.lame` is meant for the badly lamed only.
+- Aideen Ryan, 49: what happened to Angus Ryan. Behind it: Angus Ryan, of being bled for a fever; lay in a high fever; Helen Wright, went from a fever bed straight to the next door.
+- Nikola Havel, 71: what happened to Lenka Havel. Behind it: of a leg taken off on the kitchen table; broke a bone; came to grief on a night call.
+- Ralph Ashby, 50: the business went under. Behind it: lost Maud Ashby; of a broken leg that turned black; broke a bone.
 
 ## 6. In the game
-Dawn: a child runs to the doctor's door. Morning: a queue, hands wrapped in cloth. Noon: rounds on foot, later by car. Night: a lantern, later a telephone, one lit window where somebody sits with the bag open. When the dead walk, the doctor is asked "bitten, or only a fever?" and can be wrong.
+Dawn: a child runs to the doctor's door. Morning: a queue, hands wrapped in cloth. Noon: rounds with the bag, on foot, by gig, later by car. Evening: the inn after a death. Night: a knock and a lantern, later a telephone. When the dead walk, everybody asks "bitten, or only a fever?", and the doctor can be wrong.
 
 ## 7. What the rules cannot do yet
-Faults that any card with deaths or lasting hurt can meet:
-1. `lives()` sizes `role` before `hearts()`. An owner who stops from fear or lameness gets an heir, and `roles()` panics. This card does, on the test world. Fix: resize `role` in `roles()`.
-2. A card death can be dated before memories already written that year. Fix: after `die`, drop later ones.
-3. An heir after such a death has no role. Fix: `roles()` after the last `heirs()`.
-4. A card death can be dated more than 300 days before the birth of the dead man's child, already written. Fix: date it no earlier than 270 days before the latest birth of his children (for a mother, not before the birth).
-
-Missing:
-- No schooling. Heirs and newcomers are doctors at once; 54 % of those alive in year 300 are barely skilled.
-- An owner who also does doctor work is counted twice (half of them): double dangers and years.
-- `near` is per job. Before 90 a bone should go to the bonesetter, a fever to the healer.
-- A price cannot change with the years, and a sick child's own empty purse is asked. So bills stay low. Early doctors should be dear.
-- A job that asks for the doctor (plumber, roofer, miner) takes days off for the hurt, and the doctor's card takes them again. A work cannot tell whether another card asked for it.
-- The healer and bonesetter cards bring fevers and bones of their own; nothing says that one trouble is not two cases.
+- No worst first: who comes is picked by name, tie and distance.
+- A price cannot change with the years, and under 10 days' pay nobody is too poor.
+- Days in bed are remembered as weariness, gone in a year or two. A lost leg should stay; I join it to lameness by `who.lame`.
+- Two effects cannot be sure to reach the same one person (lose the leg, remember the saw).
+- When people manage alone the `done` list is used, so words with `{by}` need a trick to stay out.
+- The worker's character cannot be read where the patient is reached: a kind doctor is not thanked more.
+- A `need` cannot say who caused it: who gets the carried fever cannot blame the doctor.
 - Doctors change nothing in the outbreaks of the sickness system.
-- Shame cannot depend on the patient dying, nothing on how kind the doctor is, and the worst hurt are not seen first.
+- About 1 in 75 people is a doctor here; in England in 1851 about 1 in 1,250. So they are seldom busy, and weariness and its mistakes stay rare.
