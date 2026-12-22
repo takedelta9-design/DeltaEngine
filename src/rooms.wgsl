@@ -213,7 +213,7 @@ fn indoors(alb: vec3<f32>, n: vec3<f32>, q: vec3<f32>, h: House, slot: u32, shad
     // the light of a low sun is warm and fills a room it shines into; at noon what comes in is the sky, cool and from above
     let low = 1.0 - smoothstep(0.45, 0.75, g.sun.y);
     let day = smoothstep(0.0, 0.12, g.sun.y);
-    let tone = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.98, 1.14), vec3<f32>(1.22, 0.98, 0.72), low), day);
+    let tone = mix(vec3<f32>(1.0), mix(vec3<f32>(1.18, 1.26, 1.40), vec3<f32>(1.22, 0.98, 0.72), low), day);
     var light = (sky * (select(0.9, 0.55, found) + 3.6 * pane_light) * tone + sun_col() * (min(sun_room, 1.5) * 0.085 * (0.4 + low))) * ao * under
         + sun_col() * (sun_in * 2.2);
     if (lamp > 0.0) {
