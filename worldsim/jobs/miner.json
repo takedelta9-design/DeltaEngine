@@ -75,7 +75,6 @@
         { "name": -0.05 },
         { "pay": -2, "who": "worker" },
         { "feel": "anger", "by": 0.18, "of": "money", "who": "worker", "says": "was docked for slate in the coal", "p": 0.25 },
-        { "need": "colliery manager/strike at the pit", "who": "worker", "p": 0.02 },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }] }
       ],
       "undone": [
@@ -195,7 +194,7 @@
         { "news": "The roof has come down below {place}, and {who} was under it.", "weight": 0.4, "p": 0.3 },
         { "need": "miner/cave-in", "who": "worker" },
         { "need": "miner/ground giving way", "who": "all", "share": 0.004 },
-        { "need": "mine captain/men who will not go down", "who": "worker", "p": 0.08 }
+        { "need": "mine captain/men who will not go down", "p": 0.08 }
       ]
     },
     {
@@ -227,13 +226,8 @@
       ],
       "says": "gas took fire at the face",
       "then": [
-        { "news": "Gas has fired in the pit at {place}.", "weight": 1.2 },
+        { "feel": "fear", "by": 0.2, "of": "gas", "who": "mates", "p": 0.3, "says": "saw {by} come up burnt from the gas" },
         { "need": "colliery manager/firedamp", "who": "boss", "p": 0.7 },
-        { "kill": "when the gas took fire", "who": "mates", "p": 0.05 },
-        { "feel": "anger", "by": 0.25, "of": "gas", "who": "mates", "says": "said the gas had been smelt and nothing done", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "colliery manager/strike at the pit", "who": "mates", "p": 0.05, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "miner/cave-in", "who": "mates", "p": 0.15 },
-        { "feel": "fear", "by": 0.2, "of": "mine", "who": "street", "says": "the day the pit blew up", "p": 0.5 },
         { "kill": "when the gas took fire", "who": "worker", "p": 0.1 },
         { "hurt": [15, 90], "who": "worker", "lasting": 0.1, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "came up burnt from the gas" },
         { "need": "apothecary/ointment", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 48, "to": 47, "times": 0 }, { "if": "year", "from": 89, "to": 90, "times": 0 }] },
