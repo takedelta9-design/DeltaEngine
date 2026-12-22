@@ -965,20 +965,22 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
         None
     };
     let c = mine(at, y);
-    // cobbles from the middle out, up to the houses: what says from above that this is the square
+    // the paving: a rectangle along the street with its corners off, so that it ends in a straight line across the road
     let axis = y.own.along;
-    for j in -9..=9 {
-        for i in -9..=9 {
-            let (du, dv) = (i as f32 * 1.6, j as f32 * 1.6);
-            if du.hypot(dv) > 14.0 + d.f() * 1.5 {
+    let side = Vec2::new(-axis.y, axis.x);
+    for j in -8..=8i32 {
+        for i in -8..=8i32 {
+            let p = at + (axis * (i as f32 * 1.6) + side * (j as f32 * 1.6)).as_dvec2();
+            if i.abs() + j.abs() > 13 || y.houses.iter().any(|h| (h.mine(p).abs() - h.half).max(Vec2::ZERO).length() < 1.9) || !dry(p) {
                 continue;
             }
-            let p = at + (axis * du + Vec2::new(-axis.y, axis.x) * dv).as_dvec2();
-            if y.houses.iter().any(|h| (h.mine(p).abs() - h.half).max(Vec2::ZERO).length() < 1.9) || !dry(p) {
-                continue;
-            }
-            let q = mine(p, y);
-            y.put(true, BOX, q.x, -0.09, q.y, [0.8, 0.12, 0.8], 0.0, [0.27, 0.245, 0.21], PAVE);
+            // flat on the ground: how far each corner lies above or below the middle, in centimetres, a byte each (yards.wgsl)
+            let h = land_abs(p.x, p.y).0;
+            let corners = [(-0.8, -0.8), (0.8, -0.8), (-0.8, 0.8), (0.8, 0.8)].map(|(x, z): (f32, f32)| {
+                let c = p + (axis * x + side * z).as_dvec2();
+                ((land_abs(c.x, c.y).0 - h) * 100.0).round().clamp(-127.0, 127.0) as i8 as u8
+            });
+            y.big.push(Item { at: [p.x as f32, h + 0.02, p.y as f32], way: axis.y.atan2(axis.x), half: [0.8, 0.0, 0.8], shape: BOX, colour: paint([0.23, 0.21, 0.18], PAVE), seed: u32::from_le_bytes(corners) });
         }
     }
     if let Some(q) = spot(y, 0.95, 4.0, 12.0, &mut d) {
