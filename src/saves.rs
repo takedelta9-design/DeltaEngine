@@ -45,6 +45,7 @@ pub struct Save {
     pub at: [f64; 3],   // x and z from the middle of the world, which way they face
     pub high: Option<f32>, // where their feet are: on a floor upstairs, on a bridge. Games from before 0.10 do not say
     pub look: [f32; 3], // the camera: round, up, how far away
+    pub far: Option<f32>, // and how far it is in the view from above; games from before do not say
     pub time: [f32; 6], // hours of weather, years, then cloud, rain, wet, river
     pub sets: Vec<(String, f32)>, // the parameters that shape the land, and the sun
     pub things: Vec<Thing>,
@@ -145,6 +146,7 @@ impl Save {
         let mut o = format!("treeworld save {FORM}\nversion {}\nworld {}\nplayed {:.1}\nday {}\n", self.version, self.world, self.played, self.day);
         let list = |v: &[f32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");
         o += &format!("at {} {} {}\nlook {}\ntime {}\n", self.at[0], self.at[1], self.at[2], list(&self.look), list(&self.time));
+        self.far.iter().for_each(|f| o += &format!("far {f}\n"));
         self.high.iter().for_each(|h| o += &format!("high {h}\n"));
         self.sets.iter().for_each(|(n, v)| o += &format!("set {n} {v}\n"));
         self.things.iter().for_each(|t| o += &t.text());
@@ -174,6 +176,7 @@ impl Save {
                 "at" => (s.at, placed) = (some(v)?, true),
                 "high" => s.high = v.trim().parse().ok().filter(|h: &f32| h.is_finite()),
                 "look" => s.look = some::<3>(v)?.map(|x| x as f32),
+                "far" => s.far = v.trim().parse().ok().filter(|f: &f32| f.is_finite()),
                 "time" => s.time = some::<6>(v)?.map(|x| x as f32),
                 "set" => s.sets.extend(v.split_once(' ').and_then(|(n, x)| Some((n.to_string(), x.parse().ok()?)))),
                 // (the number of a thing is its place in the list: one that cannot be read would shift all the others)
@@ -427,5 +430,14 @@ mod tests {
             std::fs::remove_file(dir.join(f)).unwrap();
         }
         std::fs::remove_dir(&dir).unwrap();
+    }
+    // the zoom of the view from above goes with the game; a game from before opens all the same
+    #[test]
+    fn saves_zoom() {
+        let s = Save { world: "42".into(), far: Some(41.5), ..Default::default() };
+        let text = s.text();
+        assert_eq!(Save::read(&text).unwrap().far, s.far);
+        let old: String = text.lines().filter(|l| !l.starts_with("far ")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(Save::read(&old).expect("it still opens").far, None);
     }
 }
