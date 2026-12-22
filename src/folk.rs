@@ -842,6 +842,8 @@ impl Folk {
     }
     // once a frame, before the bodies are moved
     pub fn tick(&mut self, npcs: &mut NpcManager, player: &mut Scene, st: &Studio, dt: f32, over: bool) {
+        // the hours pass with nobody about too: the sun and the day go by this clock
+        self.clock += dt as f64 / HOUR as f64;
         if towns::get().is_none() || !self.on {
             if npcs.npcs.iter().any(|n| n.folk.is_some()) {
                 let ids: Vec<u32> = npcs.npcs.iter().filter(|n| n.folk.is_some()).map(|n| n.id).collect();
@@ -855,7 +857,6 @@ impl Folk {
             self.book = towns::people();
         }
         let Some(book) = self.book.clone() else { return };
-        self.clock += dt as f64 / HOUR as f64;
         self.trouble += dt;
         while let Some(t) = self.told.as_ref().and_then(|r| r.try_recv().ok()) {
             match t {
