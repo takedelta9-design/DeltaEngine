@@ -4,6 +4,9 @@
 use super::roads::{add, mid, to, Road, P};
 use super::trades::*;
 use super::*;
+#[cfg(test)]
+#[path = "town_room_tests.rs"]
+mod room_tests;
 
 pub const STREET: f32 = 2.6; // half as wide
 pub const PATH: f32 = 1.7;
