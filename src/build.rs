@@ -567,6 +567,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     let top = wall + high;
     let side = if die(s, 12) < 0.5 { -1.0 } else { 1.0 };
     let door = i.deep + (i.high - 0.5).min(2.5);
+    let at = front_door(&openings(i)).at;
     let ridge_chimney = |k: &mut Kit, at: f32, fat: f32, up: f32| k.chimney(at, 0.0, (fat, fat), (wall + high * 0.5, top + up));
     match t {
         FARM => {
@@ -763,7 +764,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
         }
         DOCTOR => {
             k.roof((-x, x), (-z, z), wall, high, 1.0);
-            porch(k, i, x, z, 0.0, 2);
+            porch(k, i, x, z, at, 2);
             dormer(k, 0.0, z, wall, high.max(1.8), -1.0);
             k.chimney(-x * 0.45, z * 0.2, (0.28, 0.26), (wall, top + 0.6));
             k.chimney(x * 0.45, z * 0.2, (0.28, 0.26), (wall, top + 0.6));
@@ -792,7 +793,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             }
             k.big(BOX, DARK, [at - 0.25, top + 0.55, -0.25], [at + 0.25, top + 1.05, 0.25]);
             k.roof((at - 0.7, at + 0.7), (-0.7, 0.7), top + 1.3, 1.1, 1.0);
-            porch(k, i, x, z, 0.0, 2);
+            porch(k, i, x, z, at, 2);
             ridge_chimney(k, side * x * 0.8, 0.25, 0.7);
         }
         CARTER => {
@@ -829,13 +830,35 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
                 k.big(BOX, TRIM, [-0.6, top + 1.1, sz * 1.25 - 0.04], [0.6, top + 2.3, sz * 1.25 + 0.04]);
                 k.fine(BOX, DARK, [-0.05, top + 1.65, sz * 1.31 - 0.02], [0.05, top + 2.15, sz * 1.31 + 0.02]);
             }
-            porch(k, i, x, z, 0.0, 3);
+            porch(k, i, x, z, at, 3);
         }
         _ => k.roof((-x, x), (-z, z), wall, high, 0.0),
     }
     if t != ENGINES {
         eaves(k, i, x, z, wall, high);
     }
+}
+// Nothing that reaches down to where one walks stands before the front door: a post moves to the side of it, anything longer is cut short there
+fn clear_door(l: &mut Vec<Mass>, i: &Inside, z: f32) {
+    let open = openings(i);
+    let door = front_door(&open);
+    let (a, b) = (door.at - door.half.x - 0.1, door.at + door.half.x + 0.1);
+    let head = i.deep + 2.0; // what begins above this is walked under
+    l.retain_mut(|m| {
+        if m.lo[2] > -z - 0.2 || m.lo[1] >= head || m.hi[1] <= i.deep + 0.2 || m.hi[0] <= a || m.lo[0] >= b || m.kind() == WALLS {
+            return true;
+        }
+        let w = m.hi[0] - m.lo[0];
+        if w < 0.4 {
+            let to = if (m.lo[0] + m.hi[0]) * 0.5 < door.at { a - w } else { b };
+            (m.lo[0], m.hi[0]) = (to, to + w);
+        } else if a - m.lo[0] > m.hi[0] - b {
+            m.hi[0] = a;
+        } else {
+            m.lo[0] = b;
+        }
+        m.hi[0] - m.lo[0] > 0.05
+    });
 }
 // size: half as long, half as deep, height of the walls, height of the roof. The pieces seen from far, and those seen near by only
 pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
@@ -848,6 +871,8 @@ pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
         firm(&mut k, i, x, z, wall, high);
     }
     joinery(&mut k, i, x, z, &openings(i));
+    clear_door(&mut k.big, i, z);
+    clear_door(&mut k.fine, i, z);
     (k.big, k.fine)
 }
 pub fn plank(size: [f32; 4], of: u32) -> Mass {
@@ -935,6 +960,22 @@ mod tests {
             for m in big.iter().chain(&fine) {
                 assert!((0..3).all(|a| m.lo[a] <= m.hi[a] + 1e-4), "{trade} {m:?}");
                 assert!(m.lo[2] >= -z - 1.2 && m.hi[2] <= z + 0.8 && m.lo[0] >= -x - 0.81 && m.hi[0] <= x + 0.81, "{trade} {m:?} {x} {z}");
+            }
+        }
+    }
+    #[test]
+    fn doors_stay_free() {
+        for seed in 0..900u32 {
+            let trade = if seed % 3 == 0 { HOME } else { (seed % 24) as u8 };
+            let i = of(seed, trade);
+            let (x, z) = (i.half.x, i.half.y);
+            let wall = i.storeys as f32 * i.high + 1.15;
+            let (big, fine) = house(&i, [x, z, wall, z * 0.7], 0);
+            let open = openings(&i);
+            let door = front_door(&open);
+            for m in big.iter().chain(&fine) {
+                let before = m.lo[2] < -z - 0.2 && m.lo[1] < i.deep + 2.0 && m.hi[1] > i.deep + 0.2 && m.kind() != WALLS;
+                assert!(!before || m.hi[0] <= door.at - door.half.x || m.lo[0] >= door.at + door.half.x, "{trade} {m:?} door {}", door.at);
             }
         }
     }
