@@ -286,7 +286,7 @@ const TIN: [f32; 3] = [0.15, 0.145, 0.135];
 pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
     let l = &f.land;
     let stone = match l.rock {
-        GRANITE | GNEISS => [0.38, 0.33, 0.25],
+        GRANITE | GNEISS => [0.33, 0.31, 0.26],
         SLATE => [0.20, 0.215, 0.22],
         SANDSTONE => [0.45, 0.30, 0.17],
         LIMESTONE => [0.52, 0.48, 0.38],
