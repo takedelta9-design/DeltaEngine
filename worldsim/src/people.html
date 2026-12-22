@@ -117,7 +117,7 @@ const CAUSE = ["", "in infancy", "of a fever", "in an accident", "in childbirth"
 const ORDER = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
 const TRAIT = [["careful", "bold"], ["cool", "warm-hearted"], ["easy-going", "hard-working"], ["set in their ways", "curious"], ["even-tempered", "hot-tempered"]];
 function nature(p) {
-  const l = TRAIT.map((t, i) => [(P.traits[p] >>> i * 5 & 31) - 15.5, t]).filter(t => Math.abs(t[0]) > 4.5).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).map(t => (Math.abs(t[0]) > 9 ? "very " : "") + t[1][+(t[0] > 0)]);
+  const l = TRAIT.map((t, i) => [(P.traits[p] >>> i * 5 & 31) - 15.5, t]).filter(t => Math.abs(t[0]) > 4.5).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).map(t => (Math.abs(t[0]) > 9 ? "very " : "") + t[1][+(t[0] > 0)].replace("their ways", woman(p) ? "her ways" : "his ways"));
   return l.length ? l.join(", ").replace(/, ([^,]*)$/, " and $1") : "of an ordinary nature";
 }
 const chip = (p, self) => `<a class="one${self ? " self" : ""}" href="#p${p}">${name(p)} <small>${year(P.born[p]) < 1 ? "over the sea" : year(P.born[p])}${alive(p) ? "" : " – " + year(P.died[p])}</small></a>`;
