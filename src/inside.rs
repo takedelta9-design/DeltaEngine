@@ -190,7 +190,8 @@ pub fn door_at(p: Vec2, y: f32) -> Option<Key> {
         let (q, h) = (s.mine(a), y - s.floor());
         for (n, g) in m.plan.gates.iter().enumerate() {
             let d = g.mid().distance(q);
-            if d < best.0 && (h - g.storey as f32 * s.inner.unwrap().high).abs() < 0.7 {
+            let high = s.inner.unwrap().high;
+            if d < best.0 && (h - g.storey as f32 * high).abs() < 0.7 && !m.plan.walled_off(q, g, high) {
                 best = (d, Some((k, n as u16)));
             }
         }
