@@ -11,6 +11,7 @@
 // the real clothes, and there are no grass blades (their haze is drawn), trees, clouds, mist, water or rays.
 use super::*;
 use crate::houses;
+use crate::yards;
 use crate::things;
 use glam::{DVec2, Vec2};
 use worldsim::people::trades;
@@ -222,6 +223,9 @@ impl Dice {
     }
 }
 // the maps of a flat, temperate, empty land
+pub fn test_land() {
+    flat_land()
+}
 fn flat_land() {
     let n = (landmap::N * landmap::N) as usize;
     let m = (landmap::M * landmap::M) as usize;
@@ -496,6 +500,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     flat_land();
     towns::set_made(&s.buildings, &s.streets);
     landmap::load(&gpu);
+    if scene == "square" {
+        yards::centre_at(MID.as_dvec2()); // (a scene has no places that would get one)
+    }
     let t = towns::get().expect("the scene");
 
     // ---- textures
@@ -542,6 +549,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let ms = wgpu::MultisampleState { count: 4, ..Default::default() };
     let look3 = towns::Look3 { g: &g, scene: &walls, fmt: hdr, depth: Some(front.clone()), ms };
     let homes = towns::Homes::new(&gpu, &look3).expect("buildings");
+    let yards = yards::Yards::new(&gpu, &look3).expect("yards");
     let rooms = rooms::Rooms::new(&gpu, &look3, &homes);
 
     // ---- the ground, the sky and the figures
@@ -699,6 +707,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     }
     d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     homes.pick(eye.as_dvec3(), vp, 8000.0);
+    yards.pick(eye.as_dvec3(), vp, usize::MAX);
     // (new houses get their rooms a few at a time)
     for _ in 0..80 {
         rooms.prepare(q, &homes, eye, vp, tan, s.focus.as_dvec2());
@@ -710,6 +719,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     for c in 0..3 {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[], depth_stencil_attachment: dark(&cascades[c], 1.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.shade(&mut p, c);
+        yards.shade(&mut p, c);
         p.set_pipeline(&figure_dark);
         p.set_bind_group(0, &figure_casc[c], &[]);
         p.set_vertex_buffer(0, people.slice(..));
@@ -719,6 +729,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &msaa, depth_slice: None, resolve_target: Some(&scene_view), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: dark(&depth, 0.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.draw(&mut p);
         rooms.draw(&mut p);
+        yards.draw(&mut p);
         p.set_pipeline(&ground);
         p.set_bind_group(0, &ground_bg, &[]);
         for (v, i, n) in &grounds {
@@ -762,7 +773,8 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let m = rb.slice(..).get_mapped_range().unwrap();
     let px: Vec<u8> = (0..H).flat_map(|y| m[(y * bpr) as usize..(y * bpr + W * 4) as usize].iter().copied()).collect();
     studio::write_png(out, &px, W, H);
-    println!("{scene}_{view}_{hour:02}: {out}, {:.0} s", t0.elapsed().as_secs_f32());
+    let (things, triangles) = yards.counted();
+    println!("{scene}_{view}_{hour:02}: {out}, {:.0} s; yards {things} things, {triangles} triangles", t0.elapsed().as_secs_f32());
 }
 fn d2_view() -> wgpu::TextureViewDimension {
     wgpu::TextureViewDimension::D2
