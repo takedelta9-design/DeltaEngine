@@ -74,7 +74,8 @@ fn fl_year(f: Flora, r: f32, y: f32) -> vec4<f32> {
     if (f.when.z >= 0.0) { o.z = smoothstep(f.when.z + late - 4.0, f.when.z + late + 9.0, d) * (1.0 - smoothstep(f.when.w + late - 6.0, f.when.w + late + 12.0, d)); }
     let kind = u32(f.land.w);
     if (f.more.x > 0.5) {
-        if (kind == 1u || kind == 3u) { o.x = mix(0.55, 1.0, smoothstep(70.0 + late, 150.0 + late, d) * (1.0 - 0.6 * smoothstep(275.0, 335.0, d))); }
+        // (what is left of the summer's height at the new year goes down slowly, not all at once)
+        if (kind == 1u || kind == 3u) { o.x = max(mix(0.55, 1.0, smoothstep(70.0 + late, 150.0 + late, d) * (1.0 - 0.6 * smoothstep(275.0, 335.0, d))), mix(0.73, 0.55, smoothstep(1.0, 60.0, d))); }
         return o;
     }
     let out = f.when.x + late;
@@ -88,7 +89,7 @@ fn fl_year(f: Flora, r: f32, y: f32) -> vec4<f32> {
     } else if (kind == 3u || kind == 4u) {
         // the dry stalks stand through the winter until new ones come up between them
         o.x = select(mix(0.30, 1.0, come), mix(1.0, 0.80, go), d > out + 32.0);
-        if (d < out - 12.0) { o.x = 0.72; }
+        if (d < out - 12.0) { o.x = mix(0.80, 0.72, smoothstep(1.0, 40.0, d)); }
         o.y = max(go, 1.0 - step(out - 12.0, d));
     } else {
         o.y = go;
