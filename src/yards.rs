@@ -336,6 +336,44 @@ impl Yard<'_> {
             self.block(u, v, Vec2::new(w, if matches!(kind, Fence::Hedge) { 0.3 } else { 0.12 }), turn, 1.0);
         }
     }
+    // one half of the gate at a front door: its post at (u, v), `s` to which side of the way in it hangs, made to go with the fence.
+    // It stands open into the yard: nobody has to open it to come home
+    fn gate(&mut self, u: f32, v: f32, s: f32, kind: Fence) {
+        if !self.fits(u, v, Vec2::splat(0.07), 0.0, true) {
+            return;
+        }
+        let (col, iron) = match kind {
+            Fence::Pickets(col) => (col, false),
+            // (by a wall, those who can afford it hang iron)
+            Fence::Wall if self.facts.wealth > 0.45 => (IRON, true),
+            _ => (OLD_WOOD, false),
+        };
+        let sort = if iron { DARK } else { BOARDS };
+        self.put(true, BOX, u, -0.1, v, [0.075, 1.4, 0.075], 0.0, col, sort);
+        self.put(true, BOX, u, 1.3, v, [0.095, 0.08, 0.095], 0.0, col, sort);
+        // a little past square, so that the way in stays as wide as the posts stand
+        let out = self.dice.in_(0.02, 0.28);
+        let dir = Vec2::new(s * out.sin(), out.cos());
+        let turn = dir.y.atan2(dir.x);
+        let hinge = Vec2::new(u - s * 0.06, v);
+        let end = hinge + dir * 0.84;
+        if !self.fits(end.x, end.y, Vec2::splat(0.02), 0.0, true) {
+            return;
+        }
+        let mid = hinge + dir * 0.45;
+        for up in [0.28, 0.92] {
+            self.put(true, BOX, mid.x, up, mid.y, [0.39, 0.09, 0.028], turn, col, sort);
+        }
+        // bars of iron stand close and thin, boards wider apart
+        let (n, wide, high) = if iron { (6, 0.016, 1.1) } else { (4, 0.05, 0.98) };
+        for i in 0..n {
+            let t = (i as f32 + 0.5) / n as f32;
+            let q = hinge + dir * (0.06 + 0.78 * t);
+            // (the tops rise to the middle of the two halves)
+            self.put(false, BOX, q.x, 0.08, q.y, [wide, high + 0.18 * t, 0.018], turn, col, if iron { DARK } else { PLAIN });
+        }
+        self.block(mid.x, mid.y, Vec2::new(0.42, 0.05), turn, 1.0);
+    }
     // ---- single things. Each looks for room itself and says nothing if there is none
     fn tree(&mut self, u: f32, v: f32) {
         if !self.room(u, v, Vec2::splat(0.9), 0.0) {
@@ -662,11 +700,7 @@ fn home_yard(y: &mut Yard, w: &Who) {
         y.fence(Vec2::new(-edge, front), Vec2::new(gate - 0.9, front), fence);
         y.fence(Vec2::new(gate + 0.9, front), Vec2::new(edge, front), fence);
         for s in [-1.0f32, 1.0] {
-            // the gate posts
-            let (u, v) = (gate + s * 0.95, front);
-            if y.fits(u, v, Vec2::splat(0.07), 0.0, true) {
-                y.put(true, BOX, u, -0.1, v, [0.055, 1.15, 0.055], 0.0, OLD_WOOD, BOARDS);
-            }
+            y.gate(gate + s * 0.95, front, s, fence);
         }
     }
     let round = if y.dice.f() < 0.5 { fence } else { Fence::Rails };
