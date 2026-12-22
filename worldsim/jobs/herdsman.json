@@ -1,0 +1,299 @@
+{
+  "job": "herdsman",
+  "titles": ["herdsman", "farm worker at Stock farm"],
+  "about": "Keeps large beasts alive and on their own ground, in all weathers and at all hours.",
+  "years": 3,
+  "near": ["herder", "milker", "shepherd", "farm hand"],
+  "draw": { "hard": 0.5, "warm": 0.2, "bold": 0.3, "hot": -0.4 },
+  "hours": [5, 19],
+  "of": ["cattle", "animal", "night", "cold"],
+  "works": [
+    {
+      "id": "cattle to see to",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 4,
+      "days": 18,
+      "wait": 30,
+      "risk": 0.1,
+      "alone": 0.5,
+      "of": ["cattle", "work", "cold"],
+      "says": "a season of feeding and mucking out",
+      "done": [
+        { "tie": 0.03, "who": "client" },
+        { "name": 0.01 },
+        { "feel": "pride", "by": 0.12, "of": "cattle", "who": "worker", "p": 0.004, "says": "brought every beast through a hard season" }
+      ],
+      "bad": [
+        { "need": "milker/sour milk", "who": "client", "p": 0.15 },
+        { "need": "herder/cattle plague", "who": "client", "p": 0.012 },
+        { "feel": "anger", "by": 0.12, "of": "cattle", "who": "client", "p": 0.2, "says": "beasts that came through the season thin and lame" },
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "need": "milker/sour milk", "who": "client", "p": 0.15 },
+        { "need": "herder/cattle plague", "who": "client", "p": 0.012 },
+        { "feel": "weary", "by": 0.2, "of": "cattle", "who": "family", "p": 0.15, "says": "the whole family out in the byre till midnight" }
+      ]
+    },
+    {
+      "id": "stray cattle",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 3,
+      "more": [
+        { "if": "year", "from": 100, "to": 220, "times": 0.4 },
+        { "if": "place.woods", "from": 0.1, "to": 0.9, "times": 1.5 }
+      ],
+      "days": 1.5,
+      "hands": 2,
+      "wait": 3,
+      "risk": 0.12,
+      "alone": 0.35,
+      "of": ["cattle", "night"],
+      "says": "the cattle got out",
+      "done": [
+        { "tie": 0.06, "who": "client" },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.15, "of": "cattle", "who": "other", "p": 0.6, "says": "found another's cattle standing in the crop" },
+        { "tie": -0.3, "who": "other" },
+        { "pay": 10, "who": "other", "p": 0.5 },
+        { "need": "herder/cattle plague", "who": "client", "p": 0.004 },
+        { "need": "police officer/theft", "who": "client", "p": 0.06 },
+        { "need": "carter/wreck on the road", "who": "other", "p": 0.03, "more": [ { "if": "year", "from": 199, "to": 201, "times": 0 } ] },
+        { "feel": "shame", "by": 0.15, "of": "cattle", "who": "worker", "p": 0.15, "says": "lost a beast that was in their care" },
+        { "need": "mayor/feud in the town", "p": 0.015 },
+        { "need": "lawyer/quarrel over land", "who": "other", "p": 0.08, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
+        { "need": "fire fighter/people in a wreck", "who": "other", "p": 0.05, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
+        { "need": "mechanic/wreck to repair", "who": "other", "p": 0.12, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
+        { "need": "police officer/somebody missing", "who": "worker", "p": 0.02 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "says": "a beast that went out and never came back" },
+        { "need": "police officer/theft", "who": "client", "p": 0.2 },
+        { "feel": "shame", "by": 0.12, "of": "cattle", "who": "other", "p": 0.2, "says": "was looked at hard when a cow went missing" }
+      ]
+    },
+    {
+      "id": "calving at night",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 2.5,
+      "season": "winter",
+      "days": 3,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.15,
+      "alone": 0.4,
+      "of": ["cattle", "birth", "night", "cold"],
+      "says": "a cow that could not calve in the night",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.14, "of": "cattle", "who": "worker", "p": 0.03, "says": "pulled a calf alive into the straw before dawn" },
+        { "feel": "weary", "by": 0.25, "of": "night", "who": "worker", "p": 0.04, "says": "up night after night through the calving" },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.008, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.005, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "cattle", "who": "client", "p": 0.4, "says": "lost a cow and her calf in one night" },
+        { "feel": "shame", "by": 0.22, "of": "birth", "who": "worker", "p": 0.35, "says": "the calf that died in their hands" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "hurt": [2, 9], "who": "worker", "p": 0.2, "says": "was flattened by a cow guarding her calf" },
+        { "need": "healer/evil eye", "who": "client", "p": 0.15, "more": [ { "if": "year", "from": 80, "to": 130, "times": 0 } ] }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.25, "of": "cattle", "who": "client", "says": "found the cow dead in the morning, the calf half born" },
+        { "need": "healer/evil eye", "who": "client", "p": 0.1, "more": [ { "if": "year", "from": 80, "to": 130, "times": 0 } ] }
+      ]
+    },
+    {
+      "id": "broken fence",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 1.5,
+      "more": [
+        { "if": "year", "from": 150, "to": 260, "times": 0.5 },
+        { "if": "place.rain", "from": 700, "to": 3000, "times": 1.6 }
+      ],
+      "days": 4,
+      "wait": 25,
+      "costs": 0.5,
+      "risk": 0.12,
+      "alone": 0.45,
+      "of": ["cattle", "tools"],
+      "says": "a fence was down",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "need": "smith/gate and hinges", "who": "client", "p": 0.04, "more": [ { "if": "year", "from": 150, "to": 200, "times": 0 } ] }
+      ],
+      "bad": [
+        { "need": "herdsman/stray cattle", "who": "client", "p": 0.6 },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "need": "herdsman/stray cattle", "who": "client", "p": 0.7 },
+        { "need": "smith/gate and hinges", "who": "client", "p": 0.1, "more": [ { "if": "year", "from": 150, "to": 200, "times": 0 } ] }
+      ]
+    },
+    {
+      "id": "bull loose",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 0.09,
+      "more": [
+        { "if": "year", "from": 200, "to": 270, "times": 0.3 }
+      ],
+      "days": 0.5,
+      "hands": 3,
+      "wait": 0.3,
+      "urgent": true,
+      "risk": 0.18,
+      "alone": 0.2,
+      "of": ["cattle", "crowd", "blood"],
+      "says": "the bull got loose",
+      "done": [
+        { "name": 0.08 },
+        { "tie": 0.15, "who": "client" },
+        { "feel": "pride", "by": 0.2, "of": "cattle", "who": "worker", "p": 0.3, "says": "walked a loose bull home by the ring in its nose" },
+        { "feel": "fear", "by": 0.1, "of": "cattle", "who": "other", "p": 0.2, "says": "stood behind a door while a bull went by" }
+      ],
+      "bad": [
+        { "kill": "gored by a bull that had got loose", "who": "other", "p": 0.025 },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.5, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.4, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "other", "p": 0.15, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "feel": "fear", "by": 0.35, "of": "cattle", "who": "other", "says": "was run down by a loose bull" },
+        { "feel": "shame", "by": 0.3, "of": "cattle", "who": "client", "says": "their bull ran somebody down" },
+        { "feel": "fear", "by": 0.15, "of": "cattle", "who": "street", "p": 0.4, "says": "saw a bull run somebody down" },
+        { "tie": -0.45, "who": "other" },
+        { "need": "lawyer/somebody accused", "who": "client", "p": 0.15, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
+        { "news": "The bull of {who} got loose at {place} and killed somebody.", "weight": 0.8, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
+      ],
+      "undone": [
+        { "kill": "gored by a bull that nobody came to catch", "who": "other", "p": 0.015 },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.25, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "feel": "fear", "by": 0.2, "of": "cattle", "who": "street", "p": 0.5, "says": "a bull in the street and nobody to take it" }
+      ]
+    },
+    {
+      "id": "herd in the flood",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 0.016,
+      "season": "spring",
+      "more": [
+        { "if": "place.river", "from": 0, "to": 1, "times": 5 },
+        { "if": "place.rain", "from": 700, "to": 3000, "times": 2 }
+      ],
+      "days": 3,
+      "hands": 4,
+      "wait": 0.5,
+      "urgent": true,
+      "risk": 0.2,
+      "alone": 0.2,
+      "of": ["cattle", "water", "night"],
+      "says": "the water came over the low pasture",
+      "done": [
+        { "name": 0.08 },
+        { "tie": 0.25, "who": "client" },
+        { "feel": "pride", "by": 0.25, "of": "water", "who": "worker", "p": 0.4, "says": "drove the herd out of the flood by night" }
+      ],
+      "bad": [
+        { "kill": "drowned bringing cattle out of a flood", "who": "worker", "p": 0.03 },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "feel": "fear", "by": 0.3, "of": "water", "who": "worker", "p": 0.4, "says": "was swept off their feet among the swimming cattle" },
+        { "feel": "anger", "by": 0.3, "of": "water", "who": "client", "says": "half the herd drowned on the low pasture" },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "feel": "grief", "by": 0.25, "of": "cattle", "who": "client", "says": "heard the herd in the water all night" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "caught by the bull",
+      "rate": 0.018,
+      "more": [
+        { "if": "year", "from": 200, "to": 270, "times": 0.35 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.45 },
+        { "if": "person.hot", "from": 0.2, "to": 0.8, "times": 2 },
+        { "if": "person.age", "from": 52, "to": 72, "times": 2 }
+      ],
+      "of": ["cattle"],
+      "says": "was caught by the bull in the yard",
+      "then": [
+        { "kill": "crushed against the wall by a bull", "who": "worker", "p": 0.03 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "feel": "fear", "by": 0.3, "of": "cattle", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.12, "of": "cattle", "who": "mates", "p": 0.15, "says": "saw {by} go down under the bull" }
+      ]
+    },
+    {
+      "id": "kicked",
+      "rate": 0.11,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["cattle"],
+      "says": "was kicked and trodden on by a cow",
+      "then": [
+        { "hurt": [2, 16], "who": "worker", "lasting": 0.015 }
+      ]
+    },
+    {
+      "id": "cattle fever",
+      "rate": 0.018,
+      "more": [
+        { "if": "year", "from": 230, "to": 285, "times": 0.05 }
+      ],
+      "of": ["sickness", "cattle"],
+      "says": "caught the fever that comes off calving cows",
+      "then": [
+        { "need": "healer/fever to watch", "who": "worker", "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "worker", "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "feel": "weary", "by": 0.3, "of": "sickness", "who": "worker", "p": 0.5, "says": "a fever that left and came back for a year" }
+      ]
+    },
+    {
+      "id": "worn hips",
+      "rate": 0.008,
+      "more": [
+        { "if": "person.age", "from": 40, "to": 62, "times": 6 },
+        { "if": "worker.years", "from": 8, "to": 30, "times": 2 }
+      ],
+      "of": ["work"],
+      "says": "wore out their hips walking after cattle",
+      "then": [
+        { "hurt": [6, 28], "who": "worker", "lasting": 0.12, "says": "cannot cross a field now without stopping" }
+      ]
+    },
+    {
+      "id": "slurry gas",
+      "rate": 0.0012,
+      "years": [255, 999],
+      "of": ["gas", "cattle"],
+      "says": "stirred the slurry on a still day",
+      "then": [
+        { "kill": "overcome by gas from the slurry pit", "who": "worker", "p": 0.1 },
+        { "kill": "overcome going into the slurry pit after a workmate", "who": "mates", "p": 0.015 },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.6 },
+        { "feel": "fear", "by": 0.35, "of": "gas", "who": "worker", "says": "came round on the grass beside the slurry pit" },
+        { "feel": "fear", "by": 0.25, "of": "gas", "who": "mates", "p": 0.5, "says": "hauled {by} out of the gas" },
+        { "news": "Gas from a slurry pit took more than one life at {place}.", "weight": 0.8, "more": [ { "if": "case.dead", "from": 2, "to": 1, "times": 0 } ] }
+      ]
+    }
+  ]
+}
