@@ -731,14 +731,16 @@ impl Sound {
         let mut me = self.me;
         let (down, jumped) = me.tick(feet, p.act.ground(), n.dt);
         self.me = me;
-        if state != "fall" {
+        // (whoever falls, lies or gets up moves their feet without stepping)
+        let up = p.on_their_feet();
+        if up {
             for i in (0..2).filter(|i| down[*i]) {
                 let g = self.ground(feet[i], n.r, self.roof);
                 let c = step(g, 0.30 + me.pace * 0.20, &mut self.dice);
                 self.say(feet[i], c, 0.36, 7.0, self.roof);
             }
         }
-        if let Some(long) = jumped.filter(|_| state != "fall") {
+        if let Some(long) = jumped.filter(|_| up) {
             let g = self.ground(feet[0], n.r, self.roof);
             let c = step(g, 1.0 + long * 1.2, &mut self.dice);
             self.say(feet[0], c, 0.5, 8.0, self.roof);
@@ -772,7 +774,7 @@ impl Sound {
             let f = self.others.entry(p.id).or_default();
             let (down, _) = f.tick(feet, floor, n.dt);
             let pace = f.pace;
-            for i in (0..2).filter(|i| down[*i]) {
+            for i in (0..2).filter(|i| down[*i] && p.scene.on_their_feet()) {
                 let roofed = inside::at(p.scene.place, floor).is_some();
                 let g = self.ground(feet[i], n.r, roofed);
                 let c = step(g, 0.28 + pace * 0.20, &mut self.dice);
