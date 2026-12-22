@@ -38,6 +38,7 @@ const BRICK: u32 = 2u;
 const TRIM: u32 = 3u;
 const DARK: u32 = 4u;
 const STONE: u32 = 5u;
+const JOINERY: u32 = 6u;
 const MASS_CORNERS: u32 = 42u;                                // towns.rs draws so many for each
 struct HP { q: vec3<f32>, n: vec3<f32>, f: u32 }              // along, up, towards the back; which side
 fn corner(i: u32) -> vec2<f32> {

@@ -268,7 +268,7 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     let st = f32(in.tag.x >> 8u & 255u);
     let y = q.y - st * h.size.w;
     if (f < 4u) {
-        let w = wall_paint(f, q, h.size, h.paint, h.more.z, h.open.xy, px, dist, true);
+        let w = wall_paint(f, q, h.size, h.paint, h.more.z, h.open.xy, px, dist, true, joinery_tone(h.more.z, bitcast<u32>(h.more.w)));
         alb = w.alb;
         shade = w.lit;
         n = bumped(n, w.slope);
@@ -316,20 +316,22 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         alb = vec3<f32>(0.30, 0.185, 0.105) * (0.75 + 0.5 * vnoise(vec2<f32>(q.x * 3.0 + q.z * 40.0, q.y * 9.0 + q.z * 3.0)));
         if (nq.y < 0.5) { alb *= 0.72; }
     } else if (stuff == 4u) {
-        alb = vec3<f32>(0.56, 0.53, 0.47) * (0.92 + 0.14 * grain);
+        // (tone 1: the bars of a window, painted as its frame outside)
+        var c = vec3<f32>(0.56, 0.53, 0.47);
+        if ((in.tag.x >> 24u) == 1u) { c = joinery_tone(h.more.z, bitcast<u32>(h.more.w)); }
+        alb = c * (0.92 + 0.14 * grain);
     } else if (stuff == 5u) {
         alb = vec3<f32>(0.30, 0.285, 0.26) * (0.72 + 0.5 * grain);
         shade *= 1.0 - 0.35 * lines(q.x, 0.6, 0.02, px);
     } else if (stuff == 6u) {
-        // a door: two panels, painted outside as the far house has it
-        let outer = (in.tag.x >> 24u) == 1u;
+        // a door, made and painted outside as the far house has it
+        let outer = ((in.tag.x >> 24u) & 1u) == 1u;
         var c = door_tone(fract(h.more.z));
         if (!outer) { c = select(vec3<f32>(0.30, 0.185, 0.105), vec3<f32>(0.54, 0.52, 0.47), (key & 4u) == 0u); }
         alb = c * (0.88 + 0.2 * grain);
-        let u = vec2<f32>(in.p.x - 0.44, in.p.y);
-        let r1 = pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.29, 0.38), 0.012) - pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.265, 0.355), 0.012);
-        let r2 = pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.29, 0.36), 0.012) - pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.265, 0.335), 0.012);
-        shade *= 1.0 - 0.55 * max(r1, r2);
+        let make = door_make(in.tag.x >> 25u, vec2<f32>(in.p.x - 0.44, in.p.y), vec2<f32>(0.44, 1.03), 0.012);
+        shade *= 1.0 - 0.55 * make.x;
+        alb = mix(alb, vec3<f32>(0.07, 0.09, 0.11), make.y);
     } else if (stuff == 9u) {
         alb = cloth_tone(in.tag.x >> 24u, q) * (0.85 + 0.3 * grain);
     } else if (stuff == 8u) {
