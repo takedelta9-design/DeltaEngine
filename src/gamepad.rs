@@ -190,23 +190,51 @@ fn stick(raw_x: i16, raw_y: i16, deadzone: f32) -> (f32, f32) {
     (fx * scale, fy * scale)
 }
 
+#[cfg(test)]
+#[test]
+fn no_rumble_from_behind_another_window() {
+    let mut g = Gamepads::new();
+    g.pads[0].connected = true;
+    g.rumble(0, 0.5, 0.5, 1.0);
+    g.set_away(true);
+    assert!(g.pads[0].rumble_t <= f32::MIN_POSITIVE);
+    g.rumble(0, 0.5, 0.5, 1.0);
+    assert!(g.pads[0].rumble_t <= f32::MIN_POSITIVE);
+    g.set_away(false);
+    g.rumble(0, 0.5, 0.5, 1.0);
+    assert!(g.pads[0].rumble_t == 1.0);
+}
+
 pub struct Gamepads {
     api: win::Api,
     pub pads: [Pad; MAX_PADS],
     /// Event notices emitted on connect/disconnect
     pub events: Vec<String>,
+    /// Another window is in front: the controllers stay connected but count as untouched
+    away: bool,
 }
 
 impl Gamepads {
     pub fn new() -> Self {
-        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new() }
+        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new(), away: false }
     }
 
     pub fn connected_count(&self) -> usize {
         self.pads.iter().filter(|p| p.connected).count()
     }
 
+    pub fn set_away(&mut self, away: bool) {
+        self.away = away;
+        if away {
+            // the next poll stops the motors
+            self.pads.iter_mut().filter(|p| p.rumble_t > 0.0).for_each(|p| p.rumble_t = f32::MIN_POSITIVE);
+        }
+    }
+
     pub fn rumble(&mut self, slot: usize, low: f32, high: f32, secs: f32) {
+        if self.away {
+            return;
+        }
         if let Some(p) = self.pads.get_mut(slot) {
             if p.connected {
                 p.rumble_lo = p.rumble_lo.max(low);
@@ -231,6 +259,8 @@ impl Gamepads {
                 if !was_connected {
                     self.events.push(format!("Controller {} connected", i + 1));
                 }
+                // Windows reports the controllers to every program, in front or not
+                let g = if self.away { Default::default() } else { g };
                 p.buttons = g.buttons;
                 (p.lx, p.ly) = stick(g.thumb_lx, g.thumb_ly, 0.16);
                 (p.rx, p.ry) = stick(g.thumb_rx, g.thumb_ry, 0.16);

@@ -4317,7 +4317,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 WindowEvent::Focused(false) => {
                     self.keys.clear();
                     (self.rmb_down, self.mouse_down) = (false, false);
+                    self.pads.set_away(true);
+                    self.x_held = 0.0; // or the take button would seem to be let go
                 }
+                WindowEvent::Focused(true) => self.pads.set_away(false),
                 WindowEvent::CursorMoved { position, .. } => {
                     self.mouse = (position.x as f32, position.y as f32);
                     self.above.pad = false;
