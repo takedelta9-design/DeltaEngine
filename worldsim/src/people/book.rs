@@ -497,6 +497,8 @@ impl Book {
         }).filter(|t| t.0 > 4.5).collect();
         l.sort_by(|a, b| b.0.total_cmp(&a.0));
         let l: Vec<String> = l.iter().map(|t| format!("{}{}", if t.0 > 9.0 { "very " } else { "" }, t.1)).collect();
+        // said of one person, with "He" or "She" before it
+        let l: Vec<String> = l.into_iter().map(|t| t.replace("their ways", if self.woman(p) { "her ways" } else { "his ways" })).collect();
         match l.len() {
             0 => "of an ordinary nature".into(),
             1 => l[0].clone(),
