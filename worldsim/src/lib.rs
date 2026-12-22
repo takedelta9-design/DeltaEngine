@@ -38,9 +38,12 @@ pub enum End {
 }
 impl From<std::io::Error> for End {
     fn from(e: std::io::Error) -> End {
-        End::Broke(e.to_string())
+        use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+        End::Broke(if matches!(e.kind(), StorageFull | QuotaExceeded) { format!("{FULL} ({e})") } else { e.to_string() })
     }
 }
+// How such an error begins. It is not the fault of the world: what is missing for it can be made another time
+const FULL: &str = "the disk is full";
 // library: the folder with `trees` and `plants`. out: where the world goes. What is done so far is kept there too, so that a world that was
 // stopped goes on where it was; a finished one has a world.json, which is written last.
 // how much of the time the land takes, and the people; the rest are the animals
@@ -52,9 +55,12 @@ pub fn make(seed: u32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<
     if !whole.exists() {
         grow(seed, library, out, &Part(watch, 0.0, LAND), &state, &land)?;
     }
+    // the pictures of the land, in one file; here, so that it is made good if the disk was full
+    Tape::join(out, 3)?;
     // a world without people is still a world: whatever goes wrong with them does not take it away
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| people::run(out, library, &Part(watch, LAND, FOLK)))) {
         Ok(Err(End::Stopped)) => return Err(End::Stopped),
+        Ok(Err(End::Broke(s))) if s.starts_with(FULL) => return Err(End::Broke(s)),
         Ok(Err(End::Broke(s))) => eprintln!("no people: {s}"),
         Ok(Ok(s)) => println!("{s}"),
         Err(_) => eprintln!("no people: see above"),
@@ -62,6 +68,7 @@ pub fn make(seed: u32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<
     // nor without animals: the game then puts some where the land suits them
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| beasts::make(out, &Part(watch, LAND + FOLK, 1.0 - LAND - FOLK)))) {
         Ok(Err(End::Stopped)) => return Err(End::Stopped),
+        Ok(Err(End::Broke(s))) if s.starts_with(FULL) => return Err(End::Broke(s)),
         Ok(Err(End::Broke(s))) => eprintln!("no animals: {s}"),
         Ok(Ok(r)) => println!("{}", r.summary),
         Err(_) => eprintln!("no animals: see above"),
@@ -96,7 +103,6 @@ fn grow(seed: u32, library: &Path, out: &Path, watch: &dyn Watch, state: &Path, 
         }
     };
     life::run(f, h, level, seed, library, out, watch, Tape::new(out, 2)?)?;
-    Tape::join(out, 3)?;
     Ok(())
 }
 // how easily the rock gives: loose stuff quickly, what was deep down slowly
@@ -201,4 +207,15 @@ fn history(seed: u32, watch: &dyn Watch, mut tape: Tape) -> Result<(Vec<Field>, 
     let mut f = w.f;
     f.push(lift);
     Ok((f, level))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_full_disk_is_told_apart_from_a_broken_world() {
+        let End::Broke(full) = End::from(std::io::Error::from(std::io::ErrorKind::StorageFull)) else { panic!() };
+        let End::Broke(other) = End::from(std::io::Error::from(std::io::ErrorKind::NotFound)) else { panic!() };
+        assert!(full.starts_with(FULL) && !other.starts_with(FULL), "{full} / {other}");
+    }
 }

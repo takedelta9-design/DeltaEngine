@@ -350,6 +350,8 @@ fn export(h: &Field, level: f32, w: &Water, rivers: &[u32], p: &Place, c: &Clima
     }).collect();
     put("rock.bin", rock)?;
     let names = |l: &[Kind]| l.iter().map(|k| format!("\"{}\"", k.name)).collect::<Vec<_>>().join(",");
-    put("world.part", format!("{{\"seed\":{seed},\"n\":{n},\"small\":{N},\"long\":{LONG},\"low\":{lo},\"span\":{span},\"north\":{},\n\"trees\":[{}],\n\"plants\":[{}]}}\n", sy as f32 / n as f32, names(trees), names(small)).into_bytes())?;
+    // this one says that the land is done: it appears whole or not at all
+    put("world.new", format!("{{\"seed\":{seed},\"n\":{n},\"small\":{N},\"long\":{LONG},\"low\":{lo},\"span\":{span},\"north\":{},\n\"trees\":[{}],\n\"plants\":[{}]}}\n", sy as f32 / n as f32, names(trees), names(small)).into_bytes())?;
+    std::fs::rename(dir.join("world.new"), dir.join("world.part"))?;
     Ok(())
 }
