@@ -562,6 +562,7 @@ It does not show what a picture looks like.
 - **Where everything stands** (laid out when the 300 years are over, so it changes nothing that happens). `ground.rs` is the exact shape of the land, the one the game stands on (`world.rs` only passes it on): whoever
   builds asks it, not the coarse maps. `roads.rs`: each piece of a path finds its way on that ground (`walk`), is cut where it crosses water (`cut`: a bridge up to 150 m, else a ferry; `one_water` counts pieces
   that hang together as one). `town.rs`: streets along those ways, houses in rows at them, `Taken` keeps them off one another, off streets, paths and water; `faults` and `report` count what went wrong: 0 of each.
+  Whether a way is dry is asked every quarter of a metre (`Land::dry`): a brook is 4 to 6 m wide and a step of a street 26 m, so a few places on it miss the water.
 - `book.rs` reads people.bin and writes the pages (person, home, place, business, sickness, work, all). `worldsim tell <folder> person 60000` prints one. The map in the game only sets and draws them.
 - `people.bin`: 16 numbers (the first is its form, `MAGIC`: raise it when what is written changes, then worlds of before get their people anew), words as JSON, then columns of 4 bytes (`write` in people.rs, `Book::read`). `people.html` holds the same and reads it in the browser. `report` counts what does not fit together
   (children older than their mothers, partners under two roofs ...): it has to say "everything fits together".

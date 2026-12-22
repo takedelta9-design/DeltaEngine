@@ -5,6 +5,7 @@ open. Second: something new to play with. Third: repairs.
 
 ## Next
 - Lions catch a gazelle now and then: once they are close, their last leaps are faster, as with the fox and the hare
+- Repaired: in a new world a few streets ran through a brook. Now the street stops at the bank and the path's bridge leads over. Worlds made before keep theirs
 
 ## 0.11.0 (2026-12-21)
 - **Hands that look like hands**: picking up and putting down follow real people now, ten recordings chosen by how high a thing lies, how heavy it is and how many hands it takes: from the ground (four ways), by a
