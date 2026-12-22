@@ -1027,10 +1027,6 @@ impl Folk {
     }
     // time goes on when nobody is moved: free flight far from the character, or no character at all
     pub fn pass(&mut self, dt: f32) {
-        // (switched off, their clock stands: tick does not move it either)
-        if !self.on {
-            return;
-        }
         self.clock += dt as f64 / HOUR as f64;
     }
     // once a frame, before the bodies are moved
@@ -1376,9 +1372,9 @@ mod tests {
         assert!((f.clock - 10.0).abs() < 1e-6);
         f.pass(0.0); // the pause menu
         assert!((f.clock - 10.0).abs() < 1e-6);
-        f.on = false;
+        f.on = false; // the townsfolk switched off: the hours still pass
         f.pass(HOUR);
-        assert!((f.clock - 10.0).abs() < 1e-6);
+        assert!((f.clock - 11.0).abs() < 1e-6);
     }
     // age, the hour's work and the weather show in how somebody goes; nobody goes faster than the recorded walk in longer steps
     #[test]
