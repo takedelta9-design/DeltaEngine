@@ -867,7 +867,10 @@ impl Book {
         let mut gone: Vec<u32> = (0..self.people as u32).filter(|p| self.home(*p) == h && !self.alive(*p)).collect();
         gone.sort_by_key(|p| self.died(*p));
         if !gone.is_empty() {
-            parts.push(("Who died here".into(), gone.iter().map(|p| line(self.died(*p), vec![self.who(*p), s(format!("  at {}, {}", self.age(*p, self.died(*p)), self.dies(*p)))])).collect()));
+            parts.push(("Who died here".into(), gone.iter().map(|p| {
+                let (age, how) = (self.age(*p, self.died(*p)), self.dies(*p));
+                line(self.died(*p), vec![self.who(*p), s(if age < 1 { format!("  {how}") } else { format!("  at {age}, {how}") })])
+            }).collect()));
         }
         let (name, _) = self.about_home(h);
         Page { title: if now.is_empty() { name } else { format!("Home of {name}") }, kind: "Home", lead, parts }
