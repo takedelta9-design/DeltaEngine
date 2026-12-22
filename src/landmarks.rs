@@ -12,6 +12,131 @@ pub const RUIN: u32 = 5;
 pub const CHAPEL: u32 = 6;
 pub const GREAT: u32 = 7;
 
+// ---- bridges: towns.rs lays their planks and railings. Here they get stone: pillars at both ends with a short wall running back on to
+// the bank from each, and piers with pointed ends wherever the planks stand high over what is under them
+// A block of stone: from a to (b.x, b.z), its foot at a.y, half as thick as b.y, as high as bits 20 on say (in dm)
+pub const SPAN: u32 = 3;
+#[derive(Clone, Copy, Debug)]
+pub struct Deck {
+    pub at: DVec2,
+    pub along: Vec2,
+    pub half: f32, // half as long, to where it ends
+    pub wide: f32, // half as wide
+    pub high: f32, // its top in the middle
+    pub rise: f32, // how much its far end is higher, per metre
+}
+impl Deck {
+    fn top(&self, u: f32) -> f32 {
+        self.high + self.rise * u
+    }
+    fn covers(&self, p: DVec2) -> bool {
+        let d = off(self.at, p);
+        d.dot(self.along).abs() <= self.half + 0.4 && d.perp_dot(self.along).abs() <= self.wide + 0.1
+    }
+}
+const NEIGHBOURHOOD: f64 = 160.0; // (no piece of a bridge is longer)
+pub fn spans(decks: &[Deck], ways: &[(DVec2, DVec2, f32)], land: Land) -> Vec<Piece> {
+    let cell = |p: DVec2| ((p.x.rem_euclid(LONG) / NEIGHBOURHOOD) as i32, (p.y.rem_euclid(LONG) / NEIGHBOURHOOD) as i32);
+    let round = (LONG / NEIGHBOURHOOD).ceil() as i32;
+    let mut by: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
+    decks.iter().enumerate().for_each(|(k, d)| by.entry(cell(d.at)).or_default().push(k));
+    let mut paths: BTreeMap<(i32, i32), Vec<(DVec2, DVec2, f32)>> = BTreeMap::new();
+    for w in ways {
+        // (a long way is filed all along)
+        let n = (off(w.0, w.1).length() as f64 / NEIGHBOURHOOD).ceil().max(1.0) as i32;
+        for i in 0..=n {
+            let c = cell(w.0 + (off(w.0, w.1) * (i as f32 / n as f32)).as_dvec2());
+            let l = paths.entry(c).or_default();
+            if l.last() != Some(w) {
+                l.push(*w);
+            }
+        }
+    }
+    let round_of = |c: (i32, i32)| (-1..=1).flat_map(move |j| (-1..=1).map(move |i| ((c.0 + i).rem_euclid(round), (c.1 + j).rem_euclid(round))));
+    let mut o = vec![];
+    for (k, d) in decks.iter().enumerate() {
+        let side = Vec2::new(-d.along.y, d.along.x);
+        let place = |u: f32, v: f32| d.at + (d.along * u + side * v).as_dvec2();
+        let c = cell(d.at);
+        // is another piece of a bridge there, or a way somebody walks?
+        let decked = |p: DVec2| round_of(c).filter_map(|c| by.get(&c)).flatten().any(|j| *j != k && decks[*j].covers(p));
+        // (the way that runs on straight from the bridge does not count: what flanks a bridge flanks that too)
+        let walked = |p: DVec2| {
+            round_of(c).filter_map(|c| paths.get(&c)).flatten().any(|w| {
+                let (ab, ap) = (off(w.0, w.1), off(w.0, p));
+                if ab.normalize_or_zero().dot(d.along).abs() > 0.94 {
+                    return false;
+                }
+                let near = ab * (ap.dot(ab) / ab.length_squared().max(1.0e-6)).clamp(0.0, 1.0);
+                (ap - near).length() < w.2 * 0.5 + 0.2
+            })
+        };
+        let mut seed = mix(d.at.x.to_bits() as u32 ^ (d.at.x.to_bits() >> 32) as u32, d.at.y.to_bits() as u32 ^ (d.at.y.to_bits() >> 32) as u32);
+        let free = |a: DVec2, b: DVec2| [a, a.lerp(b, 0.5), b].iter().all(|p| !decked(*p) && !walked(*p));
+        let mut block = |a: DVec2, b: DVec2, foot: f32, top: f32, thick: f32| {
+            seed = mix(seed, 7);
+            let dm = (((top - foot) * 10.0).round() as u32).clamp(1, 4095);
+            o.push(Piece { a: [a.x as f32, foot, a.y as f32], kind: SPAN | (seed & 0xffff) << 3 | dm << 20, b: [b.x as f32, thick, b.y as f32], pad: 0 });
+        };
+        for s in [-1.0f32, 1.0] {
+            if decked(place(s * d.half, 0.0)) {
+                continue;
+            }
+            let high = d.top(s * d.half);
+            for v in [-1.0f32, 1.0] {
+                // a pillar beside the way in, and a wall from it that leads out and away
+                let p = place(s * d.half, v * (d.wide + 0.3));
+                let out = d.along * s;
+                let foot = land(p.x, p.y).0.min(high) - 0.3;
+                let (a, b) = (p - (out * 0.28).as_dvec2(), p + (out * 0.28).as_dvec2());
+                if free(a, b) {
+                    block(a, b, foot, high + 1.25, 0.28);
+                }
+                let from = p + (out * 0.3).as_dvec2();
+                let to = from + ((out * 0.9 + side * v * 0.44) * 2.6).as_dvec2();
+                let foot = land(from.x, from.y).0.min(land(to.x, to.y).0).min(high) - 0.3;
+                if free(from, to) {
+                    block(from, to, foot, high + 0.5, 0.2);
+                }
+            }
+        }
+        // piers: every seven metres or less, and where the next piece of this bridge joins on at the far end
+        let n = (d.half * 2.0 / 7.0).ceil().max(1.0) as i32;
+        let last = if decked(place(d.half + 0.2, 0.0)) { n } else { n - 1 };
+        for i in 1..=last {
+            let u = d.half * (2.0 * i as f32 / n as f32 - 1.0);
+            let under = d.top(u) - 0.28;
+            let v = d.wide - 0.15;
+            let ground = [-v, 0.0, v].map(|v| { let p = place(u, v); land(p.x, p.y).0 });
+            let foot = ground[0].min(ground[1]).min(ground[2]) - 0.4;
+            if under - ground[1] < 0.9 {
+                continue;
+            }
+            block(place(u, -v), place(u, v), foot, under, 0.35);
+            // pointed ends, to part the water
+            for e in [-v, v] {
+                let c = place(u, e);
+                let diagonal = ((d.along + side) * 0.18).as_dvec2();
+                block(c - diagonal, c + diagonal, foot, under - 0.15, 0.25);
+            }
+        }
+    }
+    o
+}
+// the same as `push` for a block of stone
+pub fn push_span(b: &Piece, p: DVec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
+    let top = b.a[1] + (b.kind >> 20) as f32 * 0.1;
+    if top <= y + step || b.a[1] >= y + tall {
+        return Vec2::ZERO;
+    }
+    let a = DVec2::new(b.a[0] as f64, b.a[2] as f64);
+    let e = off(a, DVec2::new(b.b[0] as f64, b.b[2] as f64));
+    let q = off(a, p);
+    let d = q - e * (q.dot(e) / e.length_squared().max(1.0e-6)).clamp(0.0, 1.0);
+    let (l, far) = (d.length(), r + b.b[1]);
+    if l < far && l > 1.0e-4 { d * (far / l - 1.0) } else { Vec2::ZERO }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mark {
     pub at: DVec2,
@@ -202,6 +327,32 @@ mod tests {
     use super::*;
     fn flat(_: f64, _: f64) -> (f32, f32) {
         (40.0, -1.0e9)
+    }
+    // a bridge of two pieces over a gully: stone at its two ends, none across the way, piers under it, and nobody walks into the gully
+    // past a pillar
+    #[test]
+    fn a_bridge_gets_pillars_at_its_ends_and_piers_under_it() {
+        let land = |x: f64, _: f64| (if (x - 1000.0).abs() < 11.0 { 36.0 } else { 40.0 }, -1.0e9);
+        let deck = |x: f64| Deck { at: DVec2::new(x, 500.0), along: Vec2::X, half: 6.0, wide: 1.9, high: 40.1, rise: 0.0 };
+        let l = spans(&[deck(994.0), deck(1006.0)], &[], &land);
+        assert!(l.iter().all(|p| p.kind & 7 == SPAN));
+        let top = |p: &Piece| p.a[1] + (p.kind >> 20) as f32 * 0.1;
+        let pillars = l.iter().filter(|p| top(p) > 41.0).count();
+        assert_eq!(pillars, 4);
+        // the piers reach from the bed to under the planks, the one in the middle among them
+        assert!(l.iter().any(|p| top(p) < 40.0 && p.a[1] < 36.0 && (p.a[0] - 1000.0).abs() < 0.1));
+        let at = |p: DVec2| l.iter().fold(Vec2::ZERO, |by, b| by + push_span(b, p + by.as_dvec2(), 40.1, 0.3, 1.7, 0.48));
+        for x in 0..=300 {
+            assert_eq!(at(DVec2::new(985.0 + x as f64 * 0.1, 500.0)), Vec2::ZERO, "something stands in the way over the bridge");
+        }
+        assert!(at(DVec2::new(988.0, 502.2)).length() > 0.1, "through a pillar");
+        // a street running on from it leaves the stones where they are; a path that turns off at its end takes the ones it runs into
+        let run = (DVec2::new(970.0, 500.0), DVec2::new(988.0, 500.0), 5.2);
+        assert_eq!(spans(&[deck(994.0), deck(1006.0)], &[run], &land).len(), l.len());
+        let off_it = (DVec2::new(988.0, 500.0), DVec2::new(988.0, 520.0), 1.6);
+        assert!(spans(&[deck(994.0), deck(1006.0)], &[run, off_it], &land).len() < l.len());
+        // on flat ground there is nothing to stand a pier on
+        assert!(spans(&[deck(994.0)], &[], &|_, _| (40.0, -1.0e9)).iter().all(|p| top(p) > 40.0));
     }
     #[test]
     fn along_a_road_there_is_always_something_ahead() {
