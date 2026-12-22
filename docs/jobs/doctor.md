@@ -1,12 +1,12 @@
 # Doctor
 
 ## 1. The job
-Sent for when somebody is hurt or badly ill, from year 90. Early: nothing against pain, a saw, a bleeding bowl, unwashed hands. Late: a practice, better medicine, a full waiting room. With no doctors after year 90 (private copy) these six troubles kill 46 a year in place of 7, and 6.5 of 100 grown-ups are lame in place of 0.1.
+Sent for when somebody is hurt or badly ill, from year 90. Early: nothing against pain, a saw, a bleeding bowl, unwashed hands. Late: a practice, better medicine, a full waiting room. With no doctors after year 90 (private copy) these six troubles kill 44 a year in place of 7, and 3.9 of 100 grown-ups are lame in place of 0.1.
 
 ## 2. What turns up
-A case is a course of care, 2 to 7 days' work. Until year 90 fevers are the healer's and bones the bonesetter's, so fevers, bones, lungs and hearts start in 90. Burns and deep wounds are nobody else's in the roster: they run from year 1, with a healer at half the skill before 90. Rates are guesses. Cases a year, late:
-- high fever 3,350: children and the old more, sick towns, damp homes.
-- broken bone 660: about 1 grown-up in 100 (from memory, not checked); the old, the bold, hill country.
+A case is a course of care, 2 to 7 days' work. Until year 90 fevers are the healer's and bones the bonesetter's, so fevers, bones, lungs and hearts start in 90 (before that no lungs or heart give out; the healer's herb drink stands for both). Burns and deep wounds are nobody else's in the roster: they run from year 1, with a healer at half the skill before 90. Bones break about as often before year 90 as after. Rates are guesses. Cases a year, late:
+- high fever 3,200: children and the old more, sick towns, damp homes.
+- broken bone 410: about 8 people in 1,000 (a guess, near 1 grown-up in 100 from memory, not checked); the old, the bold, hill country.
 - burn 165: small children, crowded homes.
 - deep wound 250: the bold and hot-tempered, more men.
 - worn lungs 650: winter, older people, damp homes.
@@ -24,11 +24,11 @@ The doctor: shame, grief (more for the warm) and an evening at the inn, a fever 
 Asks: apothecary, nurse, head physician, healer (early), herb gatherer, mason (damp wall behind a cough), receptionist, scribe (will), police officer (cut in a brawl), lawyer (accused), innkeeper, barkeeper. Jobs with accidents ask here. The example plumber card still gives days in bed with its burn, so they count twice.
 
 ## 5. Measured
-`try_job`, years 251 to 300: "nothing that has to be changed". 684 doctors, busy 18 %. 5,650 cases a year: 91 to 95 % done well, at most 1 % not. 7 deaths a year. A year: 31 night calls go wrong, 16 doctors are worn down, 5 catch a fever, 2 take to the drops; in years 101 to 200 about 2 carry a fever on.
+The last try, with the healer, bonesetter, midwife and plumber cards beside it. `try_job`, years 251 to 300: "nothing that has to be changed". 666 doctors, busy 17 %. 5,260 cases a year: 91 to 95 % done well, at most 1 % not. 7 deaths a year. A year: 30 night calls go wrong, 15 doctors are worn down, 4 catch a fever, 2 take to the drops; in years 101 to 200 about 2 carry a fever on.
 "To look at", right as they are: ranges on age pick out children (the check knows only grown-ups); `worker.skill` above 0 leaves out cases where nobody came; `who.lame` is meant for the badly lamed only.
-- Aideen Ryan, 49: what happened to Angus Ryan. Behind it: Angus Ryan, of being bled for a fever; lay in a high fever; Helen Wright, went from a fever bed straight to the next door.
-- Nikola Havel, 71: what happened to Lenka Havel. Behind it: of a leg taken off on the kitchen table; broke a bone; came to grief on a night call.
-- Ralph Ashby, 50: the business went under. Behind it: lost Maud Ashby; of a broken leg that turned black; broke a bone.
+- Mary Foster, 67: lost Harry Dale. Behind it: Harry Dale, of being bled for a fever; lay in a high fever; caught a fever at a sickbed.
+- Freya Engdahl, 60: what happened to Bjorn Engdahl. Behind it: of a leg taken off on the kitchen table; broke a bone; came to grief on a night call.
+- Duncan Dunn, 74: the fever that went from door to door behind them. Behind it: went from a fever bed straight to the next door.
 
 ## 6. In the game
 Dawn: a child runs to the doctor's door. Morning: a queue, hands wrapped in cloth. Noon: rounds with the bag, on foot, by gig, later by car. Evening: the inn after a death. Night: a knock and a lantern, later a telephone. When the dead walk, everybody asks "bitten, or only a fever?", and the doctor can be wrong.
@@ -38,6 +38,7 @@ Dawn: a child runs to the doctor's door. Morning: a queue, hands wrapped in clot
 - A price cannot change with the years, and under 10 days' pay nobody is too poor.
 - Days in bed are remembered as weariness, gone in a year or two. A lost leg should stay; I join it to lameness by `who.lame`.
 - Two effects cannot be sure to reach the same one person (lose the leg, remember the saw).
+- `worker.skill` is the skill in the job of the work: whoever stands in from another job reads 0, like nobody at all.
 - When people manage alone the `done` list is used, so words with `{by}` need a trick to stay out.
 - The worker's character cannot be read where the patient is reached: a kind doctor is not thanked more.
 - A `need` cannot say who caused it: who gets the carried fever cannot blame the doctor.
