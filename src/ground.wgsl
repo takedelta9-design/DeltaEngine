@@ -1961,7 +1961,7 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
             let rd = reflect(d, n);
             if (dist >= 260.0 || frag_px.x < 0.0) { wref = sky_air(rd, 2); } else { wref = sky_reflect(rd); }
         }
-        col = mix(col, wref, min(wetk, mix(0.65, 0.40, puddle)));         // a puddle is shallow and muddy: no mirror
+        col = mix(col, wref, min(wetk, mix(0.65, mix(0.10, 0.40, smoothstep(-0.1, 0.25, sun.y)), puddle)));      // a puddle is shallow and muddy, and dull at night
     }
     col += spec_sun;
     col = col * haze.t + haze.col;
