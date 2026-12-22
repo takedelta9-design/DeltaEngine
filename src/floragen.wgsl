@@ -25,7 +25,7 @@ fn flgen(@builtin(global_invocation_id) gid: vec3<u32>) {
     let bu = built(xz);                                         // streets, paths and houses
     if (min(bu.x, bu.y) < select(0.15, 0.9, big)) { return; }
     let fd = field_at(xz);                                      // fields (country.rs) are cleared
-    if (fd.x < 0.0 && (u32(fd.y) & 7u) != 0u) { return; }
+    if (fd.x < 0.0 && (u32(fd.y) & 7u) != 0u && (u32(fd.y) & 7u) != 6u) { return; }
     let h = terrain_h(xz);
     var deep = -above_w;                                        // metres under the water, less than 0 above it
     if (fresh > 0.2) { deep = select(-above_w / 3.0, water_y - h, h < water_y); }
