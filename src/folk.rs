@@ -646,8 +646,9 @@ impl Body {
                 let d = place(s) - me;
                 let far = d.length();
                 let mut dir = d.normalize_or(Vec2::Y);
-                // round each other, to the right
-                for o in others {
+                // round each other, to the right, and round the player (not one on another floor)
+                let beside = ((player.1.y - head.y).abs() < 1.5).then_some(&player.0);
+                for o in others.iter().chain(beside) {
                     let q = *o - me;
                     let l = q.length();
                     if l > 0.05 && l < 1.5 && q.dot(dir) > 0.0 && far > 0.6 {
