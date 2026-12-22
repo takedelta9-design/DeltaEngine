@@ -1892,7 +1892,14 @@ impl Panel {
         let pw = ui::PW as f32;
         rect(buf, w, h, 0.0, 0.0, pw, h as f32, [14, 16, 20], 0.86);
         let (mx, my) = self.ui.mouse;
-        for (id, b, name) in self.rows(s) {
+        let mut rows = self.rows(s);
+        // the list got shorter (a group folded) or the window taller: do not stay scrolled past its end
+        let past = self.scroll - rows.last().map_or(0.0, |r| (r.1[3] + self.scroll - h as f32 + 12.0).max(0.0));
+        if past > 0.0 {
+            self.scroll -= past;
+            rows = self.rows(s);
+        }
+        for (id, b, name) in rows {
             if b[3] < TOP || b[1] > h as f32 {
                 continue;
             }
