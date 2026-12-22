@@ -2,6 +2,7 @@
 // Dynamically loads xinput1_4.dll (fallback xinput1_3.dll / xinput9_1_0.dll) at runtime so zero extra crates or SDKs are required.
 
 pub const MAX_PADS: usize = 2;
+const PORTS: u32 = 4; // XInput numbers controllers from 0 to 3, and the only one there is may have any of these
 // Asking XInput for a slot with no controller in it is slow, and Microsoft says to space those questions out: seconds until the next one
 const LOOK_AGAIN: f32 = 2.0;
 
@@ -56,6 +57,8 @@ pub struct Pad {
     pub nav: NavEvents,
     /// Seconds until an empty slot is asked about again
     wait: f32,
+    /// Which of XInput's numbers the controller in this seat has
+    port: u32,
     /// Rumble remaining seconds + motor strengths
     rumble_t: f32,
     rumble_lo: f32,
@@ -172,10 +175,12 @@ mod win {
         pub thumb_rx: i16,
         pub thumb_ry: i16,
     }
-    pub struct Api;
+    pub struct Api {
+        pub there: [bool; 4], // there is no XInput here; the tests plug controllers in
+    }
     impl Api {
-        pub fn load() -> Self { Api }
-        pub fn poll(&self, _: u32) -> Option<XInputGamepad> { None }
+        pub fn load() -> Self { Api { there: [false; 4] } }
+        pub fn poll(&self, i: u32) -> Option<XInputGamepad> { self.there.get(i as usize)?.then(Default::default) }
         pub fn rumble(&self, _: u32, _: f32, _: f32) {}
     }
 }
@@ -216,7 +221,7 @@ impl Gamepads {
                 p.rumble_lo = p.rumble_lo.max(low);
                 p.rumble_hi = p.rumble_hi.max(high);
                 p.rumble_t = p.rumble_t.max(secs);
-                self.api.rumble(slot as u32, p.rumble_lo, p.rumble_hi);
+                self.api.rumble(p.port, p.rumble_lo, p.rumble_hi);
             }
         }
     }
@@ -224,6 +229,7 @@ impl Gamepads {
     pub fn poll(&mut self, dt: f32) {
         self.events.clear();
         for i in 0..MAX_PADS {
+            let taken: [Option<u32>; MAX_PADS] = std::array::from_fn(|k| (k != i && self.pads[k].connected).then_some(self.pads[k].port));
             let p = &mut self.pads[i];
             let was_connected = p.connected;
             p.prev_buttons = p.buttons;
@@ -234,7 +240,14 @@ impl Gamepads {
                 p.wait -= dt;
                 continue;
             }
-            if let Some(g) = self.api.poll(i as u32) {
+            // the one that sits here is asked by its number; an empty seat takes the first that nobody else has
+            let found = if was_connected {
+                self.api.poll(p.port).map(|g| (p.port, g))
+            } else {
+                (0..PORTS).filter(|n| !taken.contains(&Some(*n))).find_map(|n| self.api.poll(n).map(|g| (n, g)))
+            };
+            if let Some((port, g)) = found {
+                p.port = port;
                 p.connected = true;
                 if !was_connected {
                     self.events.push(format!("Controller {} connected", i + 1));
@@ -300,7 +313,7 @@ impl Gamepads {
                         p.rumble_t = 0.0;
                         p.rumble_lo = 0.0;
                         p.rumble_hi = 0.0;
-                        self.api.rumble(i as u32, 0.0, 0.0);
+                        self.api.rumble(p.port, 0.0, 0.0);
                     }
                 }
             } else {
@@ -309,6 +322,10 @@ impl Gamepads {
                 }
                 *p = Pad { wait: LOOK_AGAIN, ..Default::default() };
             }
+        }
+        // the game is played with the first seat: whoever is left moves up into it
+        if !self.pads[0].connected && self.pads[1].connected {
+            self.pads.swap(0, 1);
         }
     }
 }
@@ -326,4 +343,21 @@ fn empty_slots_are_left_alone_for_a_while() {
         g.poll(0.5);
     }
     assert!(g.pads[0].wait == LOOK_AGAIN);
+}
+
+#[cfg(all(test, not(windows)))]
+#[test]
+fn any_number_of_controller_plays() {
+    let mut g = Gamepads::new();
+    g.api.there = [false, false, true, false];
+    g.poll(0.1);
+    assert!(g.pads[0].connected && g.pads[0].port == 2 && !g.pads[1].connected);
+    // a second one with a lower number sits down beside it, the first stays where it is
+    g.api.there[0] = true;
+    (0..30).for_each(|_| g.poll(0.1));
+    assert!(g.pads[0].port == 2 && g.pads[1].connected && g.pads[1].port == 0);
+    // the first is unplugged: the other one plays
+    g.api.there[2] = false;
+    g.poll(0.1);
+    assert!(g.pads[0].connected && g.pads[0].port == 0 && !g.pads[1].connected);
 }
