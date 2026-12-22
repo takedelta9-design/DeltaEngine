@@ -288,11 +288,16 @@ pub(super) fn sacks(s: &mut Scene) {
         if let Some(Led { item, kind, with, to }) = s.act.hands.led.take() {
             let now = s.bags.place_of(kind);
             match now {
-                Some(h @ (0 | 1)) if !s.stage.items[item].held() => {
+                // (in the hand the movement has it in: a strap comes off over one hand and goes on to the other)
+                Some(h @ (0 | 1)) if s.act.hands.slot(item) != Some(if with.len() > 1 { with[0] } else { h }) => {
                     let mut a = std::mem::take(&mut s.act);
                     let l = Limbs::new(&s.rig, &s.d, &s.rest, twin(&s.pose), s.mover.as_ref().map_or(0.0, |m| m.facing()));
-                    a.hands.held[h] = Some(a.conjure(s, &l, item, &with, None));
-                    a.hands.carry[h] = 0.0;
+                    if let Some(k) = a.hands.slot(item) {
+                        a.hands.held[k] = None;
+                    }
+                    let hold = if with.len() > 1 { with.clone() } else { vec![h] };
+                    a.hands.held[hold[0]] = Some(a.conjure(s, &l, item, &hold, None));
+                    a.hands.carry[hold[0]] = 0.0;
                     s.act = a;
                     s.stage.items[item].place = Place::Hand;
                 }
@@ -1824,6 +1829,30 @@ mod tests {
         t.sc.read(&saved);
         println!("RESULT traits after saving and loading: {:?}", t.sc.c.traits);
         assert!(t.sc.c.traits == Traits { strength: 7.5, left: true });
+    }
+    // a sling comes off over the hand it was put on with and goes on to the other one: the hands have to know where it is meanwhile
+    #[test]
+    fn hands_bag_off_the_back() {
+        let mut t = Try::new();
+        clear(&mut t);
+        let bag = lay(&mut t, "Sling", 0.7, 0.0);
+        let bar = lay(&mut t, "Crowbar", 1.6, 0.0);
+        t.go(Vec2::ZERO, None, 1, 0.5);
+        order(&mut t.sc, Thing::Item(bag), To::Hand(1)).unwrap();
+        t.go(Vec2::ZERO, None, 1, 8.0);
+        order(&mut t.sc, Thing::Item(bag), To::Back).unwrap();
+        t.go(Vec2::ZERO, None, 1, 8.0);
+        assert!(t.sc.stage.items[bag].place == Place::Back, "the sling is not on their back: {:?}", t.sc.stage.items[bag].place);
+        use_it(&mut t.sc, Some("Sling"));
+        t.go(Vec2::ZERO, None, 1, 10.0);
+        println!("RESULT the sling is off: {:?}, noted {:?}", t.sc.bags.places(), t.sc.act.hands.held.each_ref().map(|h| h.as_ref().map(|h| h.hands[0].0)));
+        use_it(&mut t.sc, Some("Crowbar"));
+        t.go(Vec2::ZERO, None, 1, 8.0);
+        let held: Vec<usize> = [0, 1].iter().filter_map(|k| t.sc.act.hands.item(*k)).collect();
+        println!("RESULT holds {held:?}, bags {:?}, sling {:?}, crowbar {:?}", t.sc.bags.places(), t.sc.stage.items[bag].place, t.sc.stage.items[bar].place);
+        for i in [bag, bar] {
+            assert_eq!(t.sc.stage.items[i].place == Place::Hand, held.contains(&i), "{} is lost", t.sc.stage.items[i].kind.name);
+        }
     }
     fn worst_clear(t: &mut Try) {
         t.pops.clear();
