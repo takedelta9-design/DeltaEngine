@@ -3551,6 +3551,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         }
     }
 
+    // how near the camera over the shoulder comes and how far it goes: the wheel, and what a saved game may hold
+    const ORBIT: (f32, f32) = (1.2, 14.0);
+
     struct App {
         gpu: Gpu,
         gpu_name: String,
@@ -4335,7 +4338,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     } else if self.from_above() {
                         self.above.zoom(dy);
                     } else if self.walking {
-                        self.orbit_dist = (self.orbit_dist * 0.90f32.powf(dy)).clamp(1.2, 14.0);
+                        self.orbit_dist = (self.orbit_dist * 0.90f32.powf(dy)).clamp(ORBIT.0, ORBIT.1);
                     }
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
@@ -4544,7 +4547,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     b.fauna.gone = s.gone.iter().copied().collect();
                                 }
                                 (self.game, self.played) = (s.id.clone(), s.played);
-                                (self.yaw, self.pitch, self.orbit_dist) = (s.look[0], s.look[1].clamp(-1.15, 0.85), s.look[2].clamp(1.0, 12.0));
+                                (self.yaw, self.pitch, self.orbit_dist) = (s.look[0], s.look[1].clamp(-1.15, 0.85), s.look[2].clamp(ORBIT.0, ORBIT.1));
                             }
                             if let Some((sc, _)) = &self.player {
                                 let f = sc.world_hips() + Vec3::Y * 0.42;
