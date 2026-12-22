@@ -3765,7 +3765,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let at = glam::Vec2::new(self.pos.x, self.pos.z) + glam::Vec2::new(self.yaw.cos(), self.yaw.sin()) * if many > 0 { 140.0 } else { 90.0 };
             let Some(r) = &self.r else { return };
             let mut g = r.birds.borrow_mut();
-            let Some(b) = g.as_mut() else { return };
+            let Some(b) = g.as_mut().filter(|b| !b.kinds.is_empty()) else { return };
             let k = self.flock_kind % b.kinds.len();
             let name = b.kinds[k].name.replace('_', " ");
             let n = b.flock_add(k, (many > 0).then_some(many), at);
@@ -4985,7 +4985,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         let (clip_name, mob_cov) = if ui_panel_on { self.player.as_ref().map_or((String::new(), (0, 304)), |(p, _)| p.world_clip_info()) } else { (String::new(), (0, 304)) };
                         let anim = if self.ui_state.players[0].show_anim { self.player.as_ref().and_then(|(p, _)| p.world_anim(self.yaw.cos().atan2(self.yaw.sin()))) } else { None };
                         let npc_summary = if ui_panel_on { self.npcs.status_summary() } else { String::new() };
-                        let (flock_summary, flock_kind, flocks_wild) = match self.r.as_ref().filter(|_| ui_panel_on).and_then(|r| r.birds.borrow().as_ref().map(|b| (b.flocks.many(), b.kinds[self.flock_kind % b.kinds.len()].name.replace('_', " "), b.flocks.wild))) {
+                        let (flock_summary, flock_kind, flocks_wild) = match self.r.as_ref().filter(|_| ui_panel_on).and_then(|r| r.birds.borrow().as_ref().filter(|b| !b.kinds.is_empty()).map(|b| (b.flocks.many(), b.kinds[self.flock_kind % b.kinds.len()].name.replace('_', " "), b.flocks.wild))) {
                             Some((n, k, w)) => (format!("{} birds in {} flocks", n.1, n.0), k, w),
                             None => (String::new(), String::new(), true),
                         };
