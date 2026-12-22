@@ -215,6 +215,16 @@ impl Lamps {
                 of(&s, eye, h, sun, &mut panes, &mut spills);
             }
         }
+        // the lanterns of the squares and before the larger buildings (yards.rs): they light all round, all night
+        let lit = wanted(sun, 16.0);
+        if lit > 0.0 && towns::get().is_some() {
+            let at = DVec2::new(eye.x as f64, eye.z as f64);
+            for l in crate::yards::lamp_posts(at, SPILL_FAR) {
+                let o = towns::off(at, DVec2::new(l.x as f64, l.z as f64));
+                let p = Vec3::new(o.x, l.y - eye.y, o.y);
+                spills.push((p.length(), Light { at: p.extend(8.0).into(), out: [0.0, 0.0, 0.0, lit * 1.2], wide: [0.0, 0.0, 0.0, -1.0], high: [0.0, 0.0, 0.6, 0.0] }));
+            }
+        }
         // the nearest of each
         spills.sort_by(|a, b| a.0.total_cmp(&b.0));
         spills.truncate(SPILLS);
