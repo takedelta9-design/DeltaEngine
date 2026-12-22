@@ -936,7 +936,7 @@ impl Default for Folk {
 pub fn sun(hour: f32) -> (f32, f32) {
     let x = (hour - 5.6) / 14.4; // up at 5:36, down at 20:00
     if (0.0..=1.0).contains(&x) {
-        return (58.0 * (x * std::f32::consts::PI).sin(), 180.0 * x);
+        return (58.0 * (x.powf(1.2) * std::f32::consts::PI).sin(), 180.0 * x); // (low for longer in the morning: long shadows)
     }
     let n = if hour >= 20.0 { hour - 20.0 } else { hour + 4.0 }; // hours since it went down, of 9.6
     let low = (n / 0.8).min((9.6 - n) / 0.8).clamp(0.0, 1.0);

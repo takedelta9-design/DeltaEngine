@@ -469,6 +469,7 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let fwd = Vec3::new(f.way.sin(), 0.0, f.way.cos());
     let side = fwd.cross(Vec3::Y);
     let p = |s: f32, y: f32| base + (side * s + Vec3::Y * y) * tall;
+    let from = o.len();
     for s in [-1.0f32, 1.0] {
         let knee = p(s * 0.10, 0.50);
         limb(o, p(s * 0.10, 0.92), knee, 0.085, 0.060, legs.unwrap_or(if dress { skin } else { top }));
@@ -495,6 +496,29 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     // the tails of a long coat
     if worn[2].is_some_and(|g| g.wear == 10) {
         limb(o, p(0.0, 1.02), p(0.0, 0.55), 0.17, 0.23, coat);
+    }
+    // the same aprons, belts and neck scarves, sewn over the figure so far (its arms left out)
+    let e = creator::cloth_dress::extras(&who, &worn, &mut || d.next());
+    if e.any() {
+        let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));
+        let mut under = vec![];
+        for t in o[from..].chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| back(Vec3::from(t[i].p) - base));
+            // points no further apart than the rows of an apron see
+            let n = (a.distance(b).max(a.distance(c)).max(b.distance(c)) / 0.025).ceil().max(1.0) as usize;
+            for i in 0..=n {
+                for j in 0..=n - i {
+                    let q = a + (b - a) * (i as f32 / n as f32) + (c - a) * (j as f32 / n as f32);
+                    if q.x.abs() < 0.2 * tall {
+                        under.push(creator::cloth_dress::Under { p: q, v: 0, skin: false });
+                    }
+                }
+            }
+        }
+        let s = creator::cloth_dress::Stature { waist: 1.04 * tall, neck: 1.47 * tall, knee: 0.50 * tall, mid: 0.0, mid_neck: 0.0 };
+        let m = creator::cloth_dress::sew_extras(&e, &s, &under);
+        let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
+        o.extend(m.idx.iter().map(|i| m.points[*i as usize]).map(|q| Vert { p: (base + turn(q.p)).into(), n: turn(q.n).into(), c: q.colour.into() }));
     }
     limb(o, p(0.0, 1.46), p(0.0, 1.53), 0.05, 0.05, skin);
     limb(o, p(0.0, 1.60), p(0.0, 1.68), 0.095, 0.095, skin);
@@ -858,7 +882,8 @@ fn last_pass(gpu: &Gpu, g: &wgpu::Buffer, depth: &wgpu::TextureView, scene: &wgp
     let tex = |format, w: u32, h: u32, mips| d.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: mips, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
     let hdr = wgpu::TextureFormat::Rgba16Float;
     let ao_fmt = wgpu::TextureFormat::R8Unorm;
-    let ao = [tex(ao_fmt, W.div_ceil(2), H.div_ceil(2), 1).create_view(&Default::default()), tex(ao_fmt, W, H, 1).create_view(&Default::default())];
+    let ao_half_fmt = wgpu::TextureFormat::Rg16Float;
+    let ao = [tex(ao_half_fmt, W.div_ceil(2), H.div_ceil(2), 1).create_view(&Default::default()), tex(ao_fmt, W, H, 1).create_view(&Default::default())];
     let bloom = tex(hdr, W / 2, H / 2, 6);
     let bloom: Vec<_> = (0..6).map(|m| bloom.create_view(&wgpu::TextureViewDescriptor { base_mip_level: m, mip_level_count: Some(1), ..Default::default() })).collect();
     let mist = tex(hdr, 1, 1, 1).create_view(&Default::default());
@@ -881,7 +906,7 @@ fn last_pass(gpu: &Gpu, g: &wgpu::Buffer, depth: &wgpu::TextureView, scene: &wgp
     let down = pipe(&blur, "vs_blur", "fs_down", hdr, None);
     let up = pipe(&blur, "vs_blur", "fs_up", hdr, Some(wgpu::BlendState { color: add, alpha: add }));
     let ssao = shader(gpu, "ao", include_str!("ssao.wgsl"));
-    let ssao = pipe(&ssao, "vs_ao", "fs_ao", ao_fmt, None);
+    let ssao = pipe(&ssao, "vs_ao", "fs_ao", ao_half_fmt, None);
     let aoblur = shader(gpu, "ao blur", include_str!("ssaoblur.wgsl"));
     let aoblur = pipe(&aoblur, "vs_ao", "fs_blur", ao_fmt, None);
     let post = shader(gpu, "post", include_str!("post.wgsl"));
@@ -898,7 +923,7 @@ fn last_pass(gpu: &Gpu, g: &wgpu::Buffer, depth: &wgpu::TextureView, scene: &wgp
     };
     let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
     pass(&ao[0], &ssao, &group(&ssao, &[entry(0, g.as_entire_binding()), entry(40, tv(depth))]), wgpu::LoadOp::Clear(wgpu::Color::WHITE));
-    pass(&ao[1], &aoblur, &group(&aoblur, &[entry(40, tv(depth)), entry(41, tv(&ao[0]))]), wgpu::LoadOp::Clear(wgpu::Color::WHITE));
+    pass(&ao[1], &aoblur, &group(&aoblur, &[entry(40, tv(depth)), entry(41, tv(&ao[0])), entry(42, wgpu::BindingResource::Sampler(&d.create_sampler(&Default::default())))]), wgpu::LoadOp::Clear(wgpu::Color::WHITE));
     for i in 0..bloom.len() {
         pass(&bloom[i], &down, &from(&down, if i == 0 { scene } else { &bloom[i - 1] }), clear);
     }

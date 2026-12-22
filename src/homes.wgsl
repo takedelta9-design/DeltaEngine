@@ -219,7 +219,7 @@ fn toss2(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(12.9898, 78.23
 // what is painted on a wall outside: boards, bricks or plaster, the stone foot, windows and the front door. q: along, over the floor, towards the back;
 // size: half as long, half as deep, height of the walls over the floor, of a storey. real: near by, where windows and doors are none of paint (rooms.wgsl)
 struct Paint { alb: vec3<f32>, lit: f32, glass: f32, slope: vec2<f32>, rough: f32 }
-fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32, open: vec2<u32>, px: f32, dist: f32, real: bool) -> Paint {
+fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32, open: vec2<u32>, px: f32, dist: f32, real: bool, wood_paint: vec3<f32>) -> Paint {
     let what = floor(own);
     let seed = fract(own);
     let s = select(q.z, q.x, f < 2u);                          // along the wall
@@ -273,7 +273,13 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
                 let wood = stuff_at(M_BOARDS, q, face_way(f), door_tone(seed));
                 alb = mix(alb, wood.alb, leaf);
                 slope = mix(slope, wood.slope, leaf);
-                lit = mix(lit, wood.ao * (1.0 - 0.5 * lines(p.x, dw * select(0.5, 1.0, kind == DOUBLE), 0.02, px)), leaf);
+                // each of two leaves is made as a door of its own
+                let two = kind == DOUBLE;
+                let hw = select(dw, dw * 0.5, two);
+                let make = door_make((o.tag >> 8u) & 255u, vec2<f32>(select(p.x, abs(p.x) - hw, two), y), vec2<f32>(hw, dh), px);
+                lit = mix(lit, wood.ao * (1.0 - 0.55 * make.x) * (1.0 - 0.5 * lines(p.x, dw, 0.02, px) * f32(two)), leaf);
+                alb = mix(alb, vec3<f32>(0.018, 0.021, 0.024), leaf * make.y);
+                glass = max(glass, leaf * make.y);
             }
         } else if (kind == SIGN) {
             // over the door of a business a board in the colour the map gives it
@@ -290,17 +296,95 @@ fn wall_paint(f: u32, q: vec3<f32>, size: vec4<f32>, paint: vec4<f32>, own: f32,
                 alb *= 1.0 - 0.75 * worn * smoothstep(0.15, 0.75, run);
             }
             let frame = pane(p, half + 0.08, px);
-            alb = mix(alb, vec3<f32>(0.58, 0.56, 0.50), frame);
+            alb = mix(alb, wood_paint, frame);
             lit = mix(lit, 1.0, frame);
             slope *= 1.0 - frame;
             if (!real) {
-                let in_it = pane(p, half, px) * (1.0 - max(lines(p.x + half.x, half.x, 0.045, px), lines(p.y, half.y, 0.045, px)));
+                let style = (o.tag >> 8u) & 255u;
+                let cols = f32(style & 7u);
+                let rows = f32((style >> 3u) & 7u);
+                var upright = lines(p.x + half.x, 2.0 * half.x / cols, 0.045, px);
+                var level = lines(p.y + half.y, 2.0 * half.y / rows, 0.045, px);
+                if ((style & 64u) != 0u) {                     // a light at the top, over the casements
+                    let bar = p.y - 0.4 * half.y;
+                    upright *= clamp(0.5 - bar / px, 0.0, 1.0);
+                    level = clamp((0.0225 - abs(bar)) / px + 0.5, 0.0, 1.0);
+                }
+                let in_it = pane(p, half, px) * (1.0 - max(upright, level));
                 alb = mix(alb, vec3<f32>(0.018, 0.021, 0.024), in_it);
                 glass = max(glass, in_it);
             }
         }
     }
     return Paint(alb, lit, glass, slope, rough);
+}
+// what a door leaf of this make (build.rs: door_style) shows. u: from the middle of the leaf, over its foot; half: half as wide, as high.
+// x: joints and mouldings (darker), y: glass
+fn door_make(style: u32, u: vec2<f32>, half: vec2<f32>, px: f32) -> vec2<f32> {
+    let w = half.x;
+    let h = half.y;
+    var dark = 0.0;
+    var glass = 0.0;
+    if (style == 1u || style == 4u) {                          // planks
+        dark = lines(u.x + w, w * 0.4, 0.015, px);
+        if (style == 4u) {                                     // two ledges and a brace across them
+            let lo = h * 0.14;
+            let hi = h * 0.84;
+            let ledge = max(pane(u - vec2<f32>(0.0, lo), vec2<f32>(w * 0.9, 0.07), px), pane(u - vec2<f32>(0.0, hi), vec2<f32>(w * 0.9, 0.07), px));
+            let slant = mix(lo, hi, clamp(u.x / (1.8 * w) + 0.5, 0.0, 1.0));
+            let brace = clamp((0.075 - abs(u.y - slant)) / px + 0.5, 0.0, 1.0) * pane(u - vec2<f32>(0.0, h * 0.5), vec2<f32>(w * 0.9, h * 0.34), px);
+            dark = max(dark, max(ledge, brace) * 0.75);
+        }
+    } else {
+        // panels: a moulding round each
+        let cols = select(1.0, 2.0, style == 2u);
+        let pw = (w * 0.66) / cols;
+        let x = select(u.x, abs(u.x) - w * 0.38, style == 2u);
+        for (var k = 0; k < 2; k++) {
+            let mid = h * select(0.28, 0.74, k == 1);
+            let ph = h * select(0.19, 0.18, k == 1);
+            let q = vec2<f32>(x, u.y - mid);
+            if (style == 3u && k == 1) {                       // a window where the upper one would be
+                glass = pane(q, vec2<f32>(pw, ph), px) * (1.0 - lines(x + pw, pw, 0.03, px));
+            } else {
+                dark = max(dark, pane(q, vec2<f32>(pw, ph), px) - pane(q, vec2<f32>(pw - 0.025, ph - 0.025), px));
+            }
+        }
+    }
+    return vec2<f32>(dark, glass);
+}
+// the paint on the woodwork of windows, to be told across a street: by the year and the money of a home, by what a business is (as its sign)
+fn joinery_tone(own: f32, facts: u32) -> vec3<f32> {
+    let what = floor(own);
+    if (what >= 1.0 && what < 9.0) {
+        var c = vec3<f32>(0.05, 0.14, 0.04);
+        if (what == 2.0) { c = vec3<f32>(0.30, 0.085, 0.015); } else if (what == 3.0) { c = vec3<f32>(0.03, 0.10, 0.24); } else if (what == 4.0) { c = vec3<f32>(0.17, 0.04, 0.15); }
+        return c;
+    }
+    const WHITE = vec3<f32>(0.68, 0.68, 0.64);
+    const CREAM = vec3<f32>(0.62, 0.52, 0.30);
+    const OCHRE = vec3<f32>(0.42, 0.23, 0.035);
+    const OXBLOOD = vec3<f32>(0.23, 0.028, 0.02);
+    const GREEN = vec3<f32>(0.028, 0.13, 0.065);
+    const BLUE = vec3<f32>(0.045, 0.13, 0.30);
+    const TAR = vec3<f32>(0.055, 0.033, 0.02);
+    const BARE = vec3<f32>(0.21, 0.18, 0.14);
+    let k = u32(fract(fract(own) * 29.0) * 3.0);
+    let year = year_of(facts);
+    let rich = wealth_of(facts) > 0.62;
+    var l = array<vec3<f32>, 3>(OCHRE, BLUE, GREEN);
+    if (year < 110u) {
+        l = array<vec3<f32>, 3>(TAR, BARE, OXBLOOD);
+        if (rich) { l = array<vec3<f32>, 3>(OXBLOOD, GREEN, TAR); }
+    } else if (year > 215u) {
+        l = array<vec3<f32>, 3>(WHITE, BLUE, OCHRE);
+        if (rich) { l = array<vec3<f32>, 3>(WHITE, CREAM, BLUE); }
+    } else if (rich) {
+        l = array<vec3<f32>, 3>(CREAM, GREEN, WHITE);
+    } else if (wealth_of(facts) < 0.3) {
+        l = array<vec3<f32>, 3>(BARE, OCHRE, OXBLOOD);
+    }
+    return l[min(k, 2u)];
 }
 fn door_tone(seed: f32) -> vec3<f32> {
     let h = fract(seed * 13.0);
@@ -362,7 +446,8 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
     } else if (in.f >= 10u) {
         // trim, dark timber and iron, dressed stone (build.wgsl: face_of)
         var c = vec3<f32>(0.52, 0.49, 0.42);
-        if (in.f == 11u) { c = vec3<f32>(0.045, 0.058, 0.055); } else if (in.f == 12u) { c = vec3<f32>(0.27, 0.255, 0.22); }
+        if (in.f == 13u) { c = joinery_tone(in.more.w, in.facts); }
+        else if (in.f == 11u) { c = vec3<f32>(0.045, 0.058, 0.055); } else if (in.f == 12u) { c = vec3<f32>(0.27, 0.255, 0.22); }
         alb = c * (0.85 + 0.3 * n1);
     } else if (in.f == 4u) {
         let m = roof_stuff(in.cover.rgb);
@@ -399,7 +484,7 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
         lit = t.ao;
         slope = t.slope;
     } else {
-        let w = wall_paint(in.f, vec3<f32>(q.x, q.y - in.more.x, q.z), vec4<f32>(in.size.xy, in.size.z - in.more.x, in.more.z), in.paint, in.more.w, in.open, px, dist, false);
+        let w = wall_paint(in.f, vec3<f32>(q.x, q.y - in.more.x, q.z), vec4<f32>(in.size.xy, in.size.z - in.more.x, in.more.z), in.paint, in.more.w, in.open, px, dist, false, joinery_tone(in.more.w, in.facts));
         alb = w.alb;
         lit = w.lit;
         glass = w.glass;

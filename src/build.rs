@@ -7,7 +7,7 @@
 // A new kind of piece gets a number here, its triangles in build.wgsl (`mass_point`) and its shape for the rays in towns::rayed.
 use crate::houses::{Inside, HOME};
 use crate::landmap;
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 use worldsim::people::book::{year, Book, TODAY};
 use worldsim::people::trades;
 
@@ -154,6 +154,7 @@ pub struct Opening {
     pub at: f32,    // its middle along the wall
     pub y: f32,     // its middle over the floor
     pub half: Vec2, // half as wide, half as high
+    pub style: u8,  // how it is made: window_style, door_style
 }
 // an outer wall of half this length is cut into fields side by side: how many, how wide
 pub fn fields(half: f32) -> (usize, f32) {
@@ -185,6 +186,54 @@ pub fn window_size(i: &Inside) -> (f32, f32) {
         (0.46, 0.205)
     }
 }
+// how the bars of a window lie: panes side by side | one above another << 3 | TOP_LIGHT: one bar high up, over two casements.
+// Year and money decide a home's (one house has one kind), the trade a business's. (homes.wgsl and houses.rs read it)
+pub const TOP_LIGHT: u8 = 64;
+pub fn window_style(i: &Inside, front: bool) -> u8 {
+    use trades::*;
+    let f = &i.facts;
+    let by = |cols: u8, rows: u8| cols | rows << 3;
+    let h = die(i.seed, 50);
+    if i.trade != HOME {
+        return match i.trade as usize {
+            SHOP | INN | BAKER | CHEMIST if front => by(3, 1) | TOP_LIGHT,
+            SMITH | WEAVER | BREWER | ENGINES | JOINER => by(4, 3),
+            HALL | TEACHER | HOSPITAL | DOCTOR => by(2, 1) | TOP_LIGHT,
+            _ => by(2, 2),
+        };
+    }
+    if f.year < 110 {
+        if f.wealth > 0.62 { by(3, 3) } else if h < 0.5 { by(2, 3) } else { by(3, 2) }
+    } else if f.year > 215 {
+        if f.wealth < 0.3 { by(2, 1) } else if h < 0.5 { by(1, 1) } else { by(1, 1) | TOP_LIGHT }
+    } else if f.wealth > 0.62 {
+        by(3, 2)
+    } else {
+        [by(2, 2), by(2, 1) | TOP_LIGHT, by(3, 1), by(2, 3)][(h * 4.0) as usize % 4]
+    }
+}
+// doors: 0 two panels, 1 planks, 2 four panels, 3 glass in the upper half, 4 planks on ledges and a brace
+pub fn door_style(i: &Inside) -> u8 {
+    use trades::*;
+    let f = &i.facts;
+    let h = die(i.seed, 51);
+    if i.trade != HOME {
+        return match i.trade as usize {
+            FARM | HERDS | BOATS | WOODS | QUARRY | MINE | COLLIERY | SMITH | CARTER | BUILDER => 4,
+            SHOP | INN | BAKER | CHEMIST | DOCTOR | TEACHER | HALL | HOSPITAL => 3,
+            _ => 1,
+        };
+    }
+    if f.year < 110 {
+        if f.wealth < 0.35 { 4 } else if h < 0.5 { 1 } else { 2 }
+    } else if f.year > 215 {
+        if h < 0.5 { 3 } else { 0 }
+    } else if f.wealth > 0.62 {
+        if h < 0.5 { 2 } else { 3 }
+    } else {
+        [0, 1, 0, 2][(h * 4.0) as usize % 4]
+    }
+}
 // wall by wall, storey by storey, along each
 pub fn openings(i: &Inside) -> Vec<Opening> {
     let firm = i.trade != HOME;
@@ -195,7 +244,14 @@ pub fn openings(i: &Inside) -> Vec<Opening> {
         for st in 0..i.storeys {
             for k in 0..n {
                 let at = (k as f32 + 0.5) * w - half;
-                let mut put = |kind, y, hw, hh| o.push(Opening { face, kind, storey: st, at, y, half: Vec2::new(hw, hh) });
+                let mut put = |kind, y, hw, hh| {
+                    let style = match kind {
+                        WINDOW => window_style(i, face == 0 && st == 0),
+                        SIGN => 0,
+                        _ => door_style(i),
+                    };
+                    o.push(Opening { face, kind, storey: st, at, y, half: Vec2::new(hw, hh), style })
+                };
                 if face == 0 && st == 0 && k == n / 2 {
                     let high = if firm { (i.high - 0.5).min(2.5) } else { 2.05 };
                     put(if firm { DOUBLE } else { DOOR }, high * 0.5, if firm { 0.95 } else { 0.50 }, high * 0.5);
@@ -216,9 +272,9 @@ pub fn openings(i: &Inside) -> Vec<Opening> {
 pub fn front_door(l: &[Opening]) -> &Opening {
     l.iter().find(|o| o.kind == DOOR || o.kind == DOUBLE).expect("every building has a front door")
 }
-// as build.wgsl reads one: its middle along and up, half its height, and what it is | storey << 2 | half its width in millimetres << 16
+// as build.wgsl reads one: its middle along and up, half its height, and what it is | storey << 2 | style << 8 | half its width in millimetres << 16
 pub fn packed(o: &Opening) -> [u32; 4] {
-    [o.at.to_bits(), o.y.to_bits(), o.half.y.to_bits(), o.kind | (o.storey as u32) << 2 | ((o.half.x * 1000.0).round() as u32) << 16]
+    [o.at.to_bits(), o.y.to_bits(), o.half.y.to_bits(), o.kind | (o.storey as u32) << 2 | (o.style as u32) << 8 | ((o.half.x * 1000.0).round() as u32) << 16]
 }
 // how many there are on each of the four walls, a byte each
 pub fn per_face(l: &[Opening]) -> u32 {
@@ -246,6 +302,7 @@ pub const BRICK: u32 = 2;
 pub const TRIM: u32 = 3;
 pub const DARK: u32 = 4;
 pub const STONE: u32 = 5;
+pub const JOINERY: u32 = 6; // painted woodwork of windows: its colour follows age, money and trade (homes.wgsl: joinery_tone)
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Mass {
@@ -365,12 +422,12 @@ fn joinery(k: &mut Kit, i: &Inside, x: f32, z: f32, open: &[Opening]) {
     let stony = f.land.wood <= 0.45;
     let head = if f.wealth > 0.55 || (stony && die(i.seed, 40) < 0.5) { Some(if stony { STONE } else { TRIM }) } else { None };
     let shut = i.trade == HOME && die(i.seed, 41) < 0.30 + 0.4 * ((14.0 - f.land.warm) / 20.0).clamp(0.0, 1.0);
-    let shut_mat = one(i.seed, 42, &[DARK, TRIM, COVER]);
+    let shut_mat = JOINERY;
     for o in open.iter().filter(|o| o.kind != SIGN) {
         let y = (i.deep + o.y - o.half.y, i.deep + o.y + o.half.y);
         let (a, b) = (o.at - o.half.x, o.at + o.half.x);
         let (lo, hi) = on_wall(o.face, x, z, a - 0.10, b + 0.10, (y.0 - if o.kind == WINDOW { 0.10 } else { 0.0 }, y.1 + 0.10), (0.0, 0.11));
-        k.fine(FRAME, TRIM, lo, hi);
+        k.fine(FRAME, JOINERY, lo, hi);
         if let Some(m) = head {
             let (lo, hi) = on_wall(o.face, x, z, a - 0.18, b + 0.18, (y.1 + 0.08, y.1 + 0.22), (0.0, 0.15));
             k.fine(BOX, m, lo, hi);
@@ -878,6 +935,57 @@ pub fn blocks<'a>(masses: impl Iterator<Item = &'a Mass>, deep: f32, half: Vec2)
         .map(|m| Block { lo: Vec2::new(m.lo[0], m.lo[2]), hi: Vec2::new(m.hi[0], m.hi[2]), top: m.hi[1] })
         .collect()
 }
+// What of a building, besides its walls and first roof, throws a sun shadow with rays on (rays::cast): boxes and gable prisms kept a little
+// inside what is drawn, so that nothing lies in its own shadow. In the building's own coordinates
+#[derive(Clone, Copy, Debug)]
+pub struct Shade {
+    pub lo: Vec3,
+    pub hi: Vec3,
+    pub gable: bool,
+    pub turned: bool, // the ridge runs from front to back
+    pub mat: u32,
+}
+pub fn shades(big: &[Mass]) -> Vec<Shade> {
+    const IN: f32 = 0.05;
+    let roof = big.iter().position(|m| m.kind() == ROOF);
+    let mut o = vec![];
+    for (n, m) in big.iter().enumerate() {
+        let (mut lo, mut hi) = (Vec3::from(m.lo), Vec3::from(m.hi));
+        let (mut gable, mut turned) = (false, false);
+        match m.kind() {
+            BOX | CHIMNEY => {
+                lo += Vec3::splat(IN);
+                hi -= Vec3::splat(IN);
+            }
+            // a sheet under the slope, at the height of its lower edge
+            SHED => {
+                (lo.x, lo.z, hi.x, hi.z) = (lo.x + IN, lo.z + IN, hi.x - IN, hi.z - IN);
+                (lo.y, hi.y) = (lo.y - 0.08, lo.y - 0.02);
+            }
+            // as high as the foot of its little roof
+            DORMER => {
+                (lo, hi.y) = (lo + Vec3::splat(IN), lo.y + (hi.y - lo.y) * 0.66);
+                (hi.x, hi.z) = (hi.x - IN, hi.z - IN);
+            }
+            // within the steep part, which narrows to 0.62 of the depth
+            SKIRT => {
+                (lo.x, hi.x) = (lo.x + IN, hi.x - IN);
+                (lo.z, hi.z) = (lo.z * 0.6, hi.z * 0.6);
+            }
+            CROSS | ROOF if Some(n) != roof => {
+                (gable, turned) = (true, m.kind() == CROSS);
+                (lo.x, lo.z, hi.x, hi.z, hi.y) = (lo.x + IN, lo.z + IN, hi.x - IN, hi.z - IN, hi.y - IN);
+            }
+            _ => continue,
+        }
+        // (too small to be seen as a shadow)
+        let size = hi - lo;
+        if size.x > 0.1 && size.z > 0.1 && size.y > 0.03 {
+            o.push(Shade { lo, hi, gable, turned, mat: (m.shape >> 8) & 255 });
+        }
+    }
+    o
+}
 // size: half as long, half as deep, height of the walls, height of the roof. The pieces seen from far, and those seen near by only
 pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
     let [x, z, wall, high] = size;
@@ -901,10 +1009,36 @@ pub fn plank(size: [f32; 4], of: u32) -> Mass {
 mod tests {
     use super::*;
     // the numbers both sides go by are the same in build.wgsl
+    // windows differ with who built the house and when, doors with the trade; where they are does not change
+    #[test]
+    fn openings_differ_in_make_not_in_place() {
+        let mut i = some(Vec2::new(5.0, 3.5), 2, HOME);
+        let (mut windows, mut doors, mut places) = (std::collections::HashSet::new(), std::collections::HashSet::new(), vec![]);
+        for (year, wealth, seed) in [(40, 0.2, 1), (40, 0.9, 2), (160, 0.4, 3), (160, 0.4, 4), (160, 0.9, 5), (260, 0.6, 6), (260, 0.2, 7)] {
+            (i.facts.year, i.facts.wealth, i.seed) = (year, wealth, seed);
+            let l = openings(&i);
+            windows.extend(l.iter().filter(|o| o.kind == WINDOW).map(|o| o.style));
+            doors.insert(front_door(&l).style);
+            places.push(l.iter().filter(|o| o.kind != WINDOW).map(|o| (o.at, o.face)).collect::<Vec<_>>());
+            assert!(l.iter().all(|o| packed(o)[3] >> 8 & 255 == o.style as u32 && packed(o)[3] >> 2 & 63 == o.storey as u32));
+        }
+        assert!(windows.len() >= 4 && doors.len() >= 3, "{windows:?} {doors:?}");
+        assert!(places.windows(2).all(|p| p[0] == p[1]));
+    }
+    // every piece under its own shadow: inside what is drawn, and none for the walls and the first roof, which towns::rayed gives
+    #[test]
+    fn what_sticks_out_throws_a_shadow() {
+        let m = |shape, lo, hi| Mass { lo, shape, hi, of: 0 };
+        let big = [m(WALLS, [-4.0, 0.0, -3.0], [4.0, 3.0, 3.0]), m(ROOF, [-4.0, 3.0, -3.0], [4.0, 5.0, 3.0]), m(SHED, [-1.0, 2.2, -4.0], [1.0, 2.6, -3.0]), m(CROSS, [-1.0, 3.0, -3.2], [1.0, 4.5, 0.0])];
+        let l = shades(&big);
+        assert_eq!(l.len(), 2);
+        assert!(l[0].hi.y < 2.2 && !l[0].gable);
+        assert!(l[1].gable && l[1].turned && l[1].hi.y < 4.5);
+    }
     #[test]
     fn the_card_has_the_same_numbers() {
         let text = include_str!("build.wgsl");
-        for (name, is) in [("DOOR", DOOR), ("DOUBLE", DOUBLE), ("SIGN", SIGN), ("WALLS", WALLS), ("ROOF", ROOF), ("CHIMNEY", CHIMNEY), ("PLANK", PLANK), ("BOX", BOX), ("FRAME", FRAME), ("DORMER", DORMER), ("SKIRT", SKIRT), ("CROSS", CROSS), ("EAVES", EAVES), ("SHED", SHED), ("WHEEL", WHEEL), ("SAW", SAW), ("PAINT", PAINT), ("COVER", COVER), ("BRICK", BRICK), ("TRIM", TRIM), ("DARK", DARK), ("STONE", STONE)] {
+        for (name, is) in [("DOOR", DOOR), ("DOUBLE", DOUBLE), ("SIGN", SIGN), ("WALLS", WALLS), ("ROOF", ROOF), ("CHIMNEY", CHIMNEY), ("PLANK", PLANK), ("BOX", BOX), ("FRAME", FRAME), ("DORMER", DORMER), ("SKIRT", SKIRT), ("CROSS", CROSS), ("EAVES", EAVES), ("SHED", SHED), ("WHEEL", WHEEL), ("SAW", SAW), ("PAINT", PAINT), ("COVER", COVER), ("BRICK", BRICK), ("TRIM", TRIM), ("DARK", DARK), ("STONE", STONE), ("JOINERY", JOINERY)] {
             assert!(text.contains(&format!("const {name}: u32 = {is}u;")), "{name} is {is} here");
         }
         assert!(text.contains(&format!("const OVER: f32 = {OVER};")));
