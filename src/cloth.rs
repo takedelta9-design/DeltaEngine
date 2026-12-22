@@ -1665,6 +1665,18 @@ fn next_change() -> u32 {
 }
 
 // ---------------------------------------------------------------- what the person wears
+// no seams, no print, no folds (finish.w < 0: plain)
+fn plain_vertex(p: Vec3, q: Vec3, r: Vec3, n: Vec3, c: [f32; 3], cloth: usize) -> ClothVertex {
+    [p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z, n.x, n.y, n.z, c[0], c[1], c[2], 1.0, 0.0, 0.0, 0.0, c[0], c[1], c[2], cloth as f32, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+#[derive(Default)]
+struct Sewn {
+    mesh: super::cloth_dress::SewnMesh,
+    under: Vec<super::cloth_dress::Under>,
+    at: Vec<(u32, u32)>, // the first of `under`: which point of which piece
+    key: (u32, u32),     // the clothes and the body it was sewn for
+    now: Vec<ClothVertex>,
+}
 pub struct Wardrobe {
     pub worn: Outfit,
     pub inspect: bool,
@@ -1688,10 +1700,12 @@ pub struct Wardrobe {
     scr: AdvanceScratch,
     pub hat: Option<std::sync::Arc<super::cloth_dress::HatMesh>>, // townspeople only (cloth_dress.rs)
     hat_now: Vec<ClothVertex>,                                    // where it is on their head
+    pub extras: super::cloth_dress::Extras,                       // apron, belt, neck scarf
+    sewn: Sewn,
 }
 impl Default for Wardrobe {
     fn default() -> Wardrobe {
-        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hat: None, hat_now: vec![] }
+        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hat: None, hat_now: vec![], extras: Default::default(), sewn: Default::default() }
     }
 }
 impl Wardrobe {
@@ -1709,6 +1723,52 @@ impl Wardrobe {
         self.hat_now.clear();
         self.changed = next_change();
     }
+    pub fn set_extras(&mut self, e: super::cloth_dress::Extras) {
+        self.extras = e;
+        self.sewn = Default::default();
+        self.changed = next_change();
+    }
+    // Apron, belt and scarf are not simulated: each point goes with the two points of cloth (or skin) under it. They are sewn
+    // over the clothes as these were cut, again when the clothes or the body change
+    fn place_extras(&mut self, s: &Scene) {
+        use super::cloth_dress::{sew_extras, under_apron, Stature, Under};
+        self.sewn.now.clear();
+        if !self.extras.any() || self.pieces.is_empty() {
+            return;
+        }
+        if self.sewn.key != (self.changed, s.made) {
+            let (d, n) = (&s.d, self.pieces.iter().map(|p| p.rest.len()).sum::<usize>());
+            let mut under = Vec::with_capacity(n + d.nb);
+            let mut at = Vec::with_capacity(n);
+            let carried = |v: u32| under_apron(&d.bones[d.bone_of(v as usize)].name);
+            for (k, p) in self.pieces.iter().enumerate() {
+                for (i, q) in p.rest.iter().enumerate() {
+                    let v = p.bind[i].w[0].0;
+                    if carried(v) {
+                        under.push(Under { p: *q, v, skin: false });
+                        at.push((k as u32, i as u32));
+                    }
+                }
+            }
+            under.extend((0..d.nb as u32).filter(|v| carried(*v)).map(|v| Under { p: s.rest.p[v as usize], v, skin: true }));
+            self.sewn.mesh = sew_extras(&self.extras, &Stature::of(d, &s.rest), &under);
+            (self.sewn.under, self.sewn.at) = (under, at);
+            self.changed = next_change();
+            self.sewn.key = (self.changed, s.made);
+        }
+        let Sewn { mesh, under, at, now, .. } = &mut self.sewn;
+        let (d, pieces) = (&s.d, &self.pieces);
+        let live = |i: u32| match at.get(i as usize) {
+            Some(&(k, j)) => pieces[k as usize].sim.x[j as usize],
+            None => s.body[under[i as usize].v as usize],
+        };
+        now.extend(mesh.points.iter().map(|q| {
+            let [a, b] = q.on;
+            let rest = under[a as usize].p.lerp(under[b as usize].p, q.mix);
+            let turn = s.pose.r[d.bone_of(under[if q.mix < 0.5 { a } else { b } as usize].v as usize)];
+            plain_vertex(live(a).lerp(live(b), q.mix) + turn * (q.p - rest), turn * q.n, q.p, q.n, q.colour, q.cloth)
+        }));
+    }
     // The hat is a rigid piece: it goes where the head bone goes
     fn place_hat(&mut self, s: &Scene) {
         self.hat_now.clear();
@@ -1718,8 +1778,7 @@ impl Wardrobe {
         self.hat_now.extend(h.points.iter().map(|&(local, n, c)| {
             let (p, q) = (*at + *turn * local, *turn * n);
             let r = s.rest.j[b] + local;
-            // no seams, no print, no folds (finish.w < 0: plain)
-            [p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z, n.x, n.y, n.z, c[0], c[1], c[2], 1.0, 0.0, 0.0, 0.0, c[0], c[1], c[2], h.cloth as f32, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            plain_vertex(p, q, r, n, c, h.cloth)
         }));
     }
     pub fn set_tailor(&mut self, t: std::sync::Arc<Tailor>) {
@@ -1825,6 +1884,7 @@ pub fn step(s: &mut Scene, dt: f32) {
     }
     w.advance(s, dt);
     w.place_hat(s);
+    w.place_extras(s);
     s.cloth = w;
 }
 // Fast skin-anchored garment placement with zero chain-physics substeps (used when baking impostor NPC tiles).
@@ -1833,6 +1893,7 @@ pub fn step_fast(s: &mut Scene) {
     w.drape = true;
     w.advance(s, 0.0);
     w.place_hat(s);
+    w.place_extras(s);
     s.cloth = w;
 }
 impl Wardrobe {
@@ -2161,6 +2222,11 @@ impl Draw {
             let from = v.len() as u32;
             v.extend_from_slice(&w.hat_now);
             ix.extend(h.idx.iter().map(|i| i + from));
+        }
+        if !w.sewn.now.is_empty() {
+            let from = v.len() as u32;
+            v.extend_from_slice(&w.sewn.now);
+            ix.extend(w.sewn.mesh.idx.iter().map(|i| i + from));
         }
         self.hand_with(dv, q, v, ix, w.changed, now);
     }

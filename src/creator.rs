@@ -1096,6 +1096,7 @@ impl Scene {
         s.rest = s.d.rest(&s.c);
         s.put_shoes_on();
         s.put_hat_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
+        s.put_extras_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
         let b = &s.c.base.m;
         s.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         s.made += 1;
@@ -1345,6 +1346,7 @@ impl Scene {
         self.rest = self.d.rest(&self.c);
         self.put_shoes_on();
         self.put_hat_on(who);
+        self.put_extras_on(who);
         self.imp_hair_ready = false;
         self.made += 1;
         self.said.1 = u32::MAX;
@@ -1391,6 +1393,15 @@ impl Scene {
             }
         }
         self.cloth.set_hat(hat);
+    }
+    // apron, belt and neck scarf (dice of their own)
+    fn put_extras_on(&mut self, who: &cloth_dress::Wearer) {
+        let mut s = self.seed ^ 0x00a9_0211;
+        let e = cloth_dress::extras(who, &self.cloth.worn, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        });
+        self.cloth.set_extras(e);
     }
     // what meshes and pictures are coloured by. Trouser legs hang over the boots
     fn clothes_for_pictures(&mut self) {

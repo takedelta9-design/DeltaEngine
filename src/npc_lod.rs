@@ -354,6 +354,40 @@ impl Lod {
             v.extend(h.points.iter().map(|&(p, n, c)| Point { pos: (joint + p).to_array(), nrm: n8(n, 0.0), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: [head as u8, 0, 0, 0], bw: [255, 0, 0, 0], side: 0.0 }));
             idx.extend(h.idx.iter().map(|i| i + first));
         }
+        // apron, belt and neck scarf over the clothed body, each point bent with the two points under it
+        if sc.cloth.extras.any() {
+            use crate::creator::cloth_dress::{sew_extras, under_apron, Stature, Under};
+            let under: Vec<Under> = (0..d.nb)
+                .filter(|i| under_apron(&d.bones[d.bone_of(*i)].name))
+                .map(|i| {
+                    let off = sc.imp_cloth.get(i).map_or(0.0, |c| c.1.max(0.0));
+                    Under { p: r.p[i] + nrm[i].normalize_or(Vec3::Y) * off, v: i as u32, skin: off <= 0.0 }
+                })
+                .collect();
+            let m = sew_extras(&sc.cloth.extras, &Stature::of(d, r), &under);
+            let first = v.len() as u32;
+            v.extend(m.points.iter().map(|q| {
+                // the four strongest bones of both
+                let mut l: Vec<(u8, f32)> = vec![];
+                for (on, part) in [(q.on[0], 1.0 - q.mix), (q.on[1], q.mix)] {
+                    let (bi, bw) = d.hung(under[on as usize].v as usize);
+                    for (b, w) in bi.into_iter().zip(bw) {
+                        match l.iter_mut().find(|x| x.0 == b) {
+                            Some(x) => x.1 += w * part,
+                            None => l.push((b, w * part)),
+                        }
+                    }
+                }
+                l.sort_by(|a, b| b.1.total_cmp(&a.1));
+                l.resize(4, (0, 0.0));
+                let sum: f32 = l.iter().map(|x| x.1).sum::<f32>().max(1e-6);
+                let c = q.colour;
+                let mut bw: [u8; 4] = std::array::from_fn(|i| (l[i].1 / sum * 255.0) as u8);
+                bw[0] += (255 - bw.iter().map(|w| *w as u32).sum::<u32>()) as u8;
+                Point { pos: q.p.to_array(), nrm: n8(q.n, 0.0), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: std::array::from_fn(|i| l[i].0), bw, side: 0.0 }
+            }));
+            idx.extend(m.idx.iter().map(|i| i + first));
+        }
         // the eyes, which the body only has holes for
         for e in ["eye.L", "eye.R"] {
             let b = d.bone(e);
