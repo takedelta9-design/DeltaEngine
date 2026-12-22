@@ -1,17 +1,17 @@
-// What stands on the edges of fields (country.rs): stone walls, hedges, rail fences, gate posts and the trees of orchards, made
+// What stands on the edges of fields (country.rs): stone walls, hedges, rail fences, gate posts and great old trees, made
 // from nothing but their two ends. After common.wgsl.
 @group(0) @binding(251) var<uniform> csun: mat4x4<f32>;       // a map of the sun at close range, from places counted from the camera
 @group(0) @binding(252) var<uniform> ccasc: vec4<u32>;        // which cascade
 struct CIn {
     @location(0) a: vec3<f32>,                                 // one end on the ground, from the middle of the world
-    @location(1) kind: u32,                                    // wall, hedge, fence, tree, post; a number of its own * 8
+    @location(1) kind: u32,                                    // wall, hedge, fence, post, ruin, chapel, great tree; a number of its own * 8
     @location(2) b: vec3<f32>,                                 // the other end; of a tree how wide and how high
     @location(3) pad: u32,
 }
 struct CP {
     q: vec3<f32>,                                              // from `a`, on the world's axes
     n: vec3<f32>,
-    mat: u32,                                                  // stone, leaf, wood, bark, fruit leaf
+    mat: u32,                                                  // stone, leaf, wood, bark
     uv: vec3<f32>,                                             // along, up, across: what is painted by
     leaf: vec3<f32>,                                           // on a sprig: the place in its square, a number of its own
 }
@@ -19,7 +19,6 @@ const C_STONE: u32 = 0u;
 const C_LEAF: u32 = 1u;
 const C_WOOD: u32 = 2u;
 const C_BARK: u32 = 3u;
-const C_FRUIT: u32 = 4u;
 const C_CORE: u32 = 5u;                                        // the dark inside of a bush
 const C_SLATE: u32 = 6u;
 const C_DOOR: u32 = 7u;
@@ -90,11 +89,11 @@ fn piece(vi: u32, m: CIn) -> CP {
     let kind = m.kind & 7u;
     let k = m.kind >> 3u;
     var d = m.b - m.a;
-    if (kind == 3u || kind == 7u) { d = vec3<f32>(1.0, 0.0, 0.0); }
+    if (kind == 7u) { d = vec3<f32>(1.0, 0.0, 0.0); }
     if (kind == 6u) { d = m.b; }                              // which way its long side runs
     let long = max(length(d.xz), 1.0e-3);
     var x = vec2<f32>(d.x, d.z) / long;
-    if (kind == 3u || kind == 4u || kind == 7u) {
+    if (kind == 4u || kind == 7u) {
         let a = crnd(k, 1u) * 6.283;
         x = vec2<f32>(cos(a), sin(a));
     }
@@ -149,24 +148,6 @@ fn piece(vi: u32, m: CIn) -> CP {
         } else {
             let h = select(0.46, 0.84, part == 3u) + (crnd(k, part) - 0.5) * 0.08;
             t = box_corner(vi, vec3<f32>(0.0, h, -0.03), vec3<f32>(long, h + 0.1, 0.03), &n);
-        }
-    } else if (kind == 3u) {
-        // a fruit tree: a short round trunk that thins upward, and one crown of sprigs from its heart to its rim
-        let wide = m.b.x;
-        let high = m.b.y;
-        let mid = vec3<f32>(0.0, high - wide * 0.3, 0.0);
-        let rad = vec3<f32>(wide, wide * 0.8, wide);
-        if (vi < 48u) {
-            mat = C_BARK;
-            t = bole(vi, 0.15, 0.09, mid.y, &n);
-        } else {
-            mat = C_FRUIT;
-            var sn: vec3<f32>;
-            var su: vec3<f32>;
-            // far off fewer and larger ones
-            t = mid + sprig(vi - 48u, k, rad * 0.86, select(0.34, 0.66, m.pad > 0u), &sn, &su);
-            n = sn;
-            o.leaf = su;
         }
     } else if (kind == 5u) {
         // a broken wall: as high as is left of it (bits 20 on), its top uneven, fallen stone at its foot
@@ -279,7 +260,7 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
     var n = normalize(in.n);
     var reach = 1.0;                                           // the light that gets into a crown
     // a sprig is lit as the bush it sits on, from whichever side it is seen
-    if (in.mat != C_LEAF && in.mat != C_FRUIT && dot(n, d) > 0.0) { n = -n; }
+    if (in.mat != C_LEAF && dot(n, d) > 0.0) { n = -n; }
     let fine = 1.0 - smoothstep(0.02, 0.09, px);
     let coarse = 1.0 - smoothstep(0.08, 0.4, px);
     var alb: vec3<f32>;
@@ -307,7 +288,7 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
         n = normalize(n + (vec3<f32>(vnoise(s * 1.3), vnoise(s * 1.3 + 5.0), vnoise(s * 1.3 + 11.0)) - 0.5) * 0.9 * fine);
         alb *= 0.8 + 0.4 * vnoise(p * 11.0);
         alb = mix(alb, vec3<f32>(0.055, 0.085, 0.025), smoothstep(0.55, 0.8, vnoise(p * 2.1 + 9.0)) * smoothstep(0.1, 0.9, n.y + 0.35));
-    } else if (in.mat == C_LEAF || in.mat == C_FRUIT) {
+    } else if (in.mat == C_LEAF) {
         // leaves on a sprig: many small pointed ovals scattered in a round, the rest cut away
         let p = in.leaf.xy;
         let s = p * 2.7 + in.leaf.z * 17.0;
@@ -324,9 +305,8 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
         }
         // far off the square is kept whole but for its corners, so that the bush does not thin out
         if (length(p) > 1.15 || best > 1.0 + (1.0 - coarse) * 1.6) { discard; }
-        let green = select(vec3<f32>(0.04, 0.08, 0.02), vec3<f32>(0.065, 0.12, 0.028), in.mat == C_FRUIT);
+        let green = vec3<f32>(0.04, 0.08, 0.02);
         alb = green * (0.6 + 0.9 * which) * (0.8 + 0.4 * in.own.x);
-        if (in.mat == C_FRUIT && in.own.x > 0.4 && in.leaf.z > 0.82 && length(p) < 0.11) { alb = mix(alb, vec3<f32>(0.30, 0.04, 0.02), fine); }
         through = 0.35;
         reach = smoothstep(0.45, 1.0, length(in.n)) * 0.6 + 0.4;
     } else if (in.mat == C_CORE) {
@@ -358,7 +338,6 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
     let gi = gi_at(wp, hy + 0.3, n);
     // the foot of everything gets little of the sky
     var ao = mix(0.45, 1.0, smoothstep(-0.05, 0.7, up));
-    if (in.mat == C_FRUIT) { ao = mix(0.55, 1.0, smoothstep(-0.6, 0.7, n.y)); }
     if (in.mat == C_CORE) { ao *= 0.85; }
     let col = alb * (sun_col() * (ndl * vis * reach) + amb_of(gi, n) * (ao * reach));
     return vec4<f32>(fogged(col, dist, d), 1.0);

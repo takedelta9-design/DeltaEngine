@@ -284,11 +284,10 @@ fn kinds(f: &Field, land: Land, rain: Rain, near: bool) -> (u8, u8) {
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Piece {
     pub a: [f32; 3], // one end on the ground, from the middle of the world (of a tree: its foot)
-    pub kind: u32,   // WALL, HEDGE, FENCE, a fruit tree, a gate post; and a number of its own * 8
+    pub kind: u32,   // WALL, HEDGE, FENCE, a gate post, a landmark's; and a number of its own * 8
     pub b: [f32; 3], // the other end (of a tree: how wide and how high its crown is)
     pub pad: u32,
 }
-const TREE: u32 = 3;
 const POST: u32 = 4;
 const STEP: f32 = 2.6;
 const GATE: f32 = 3.4;
@@ -312,7 +311,8 @@ fn runs(long: f32, gate: Option<f32>) -> impl Iterator<Item = (f32, f32)> {
     };
     std::iter::once(first).chain(second)
 }
-// where the trees of an orchard stand, in the field's own measure, each with its number
+// where the trees of an orchard stand, in the field's own measure, each with its number. They are trees of the forest (grove.rs),
+// more than its 6 m cell apart
 fn trees(f: &Field) -> impl Iterator<Item = (Vec2, u32)> + '_ {
     let n = if f.crop == ORCHARD { ((f.half - Vec2::splat(3.0)) / 7.2).floor().max(Vec2::ZERO) } else { Vec2::splat(-1.0) };
     let (nx, ny) = (n.x as i32, n.y as i32);
@@ -323,6 +323,11 @@ fn trees(f: &Field) -> impl Iterator<Item = (Vec2, u32)> + '_ {
     })
 }
 
+// the orchards' trees, told to the forest
+fn orchards(fields: &[Field]) -> Vec<grove::Planted> {
+    let planted = |f: &Field| trees(f).map(|(q, seed)| grove::Planted { at: f.place(q), high: 2.8 + unit(mix(seed, 4)) * 1.6, seed }).collect::<Vec<_>>();
+    fields.iter().flat_map(planted).collect()
+}
 pub fn pieces(f: &Field, land: Land) -> Vec<Piece> {
     let mut o = vec![];
     let ground = |p: DVec2| [p.x as f32, land(p.x, p.y).0, p.y as f32];
@@ -342,10 +347,6 @@ pub fn pieces(f: &Field, land: Land) -> Vec<Piece> {
                 o.push(Piece { a, kind: POST | (mix(f.seed, x as u32) & 0xffff) << 3, b: [a[0] + dir.x * 0.01, a[1], a[2] + dir.y * 0.01], pad: 0 });
             }
         }
-    }
-    for (q, seed) in trees(f) {
-        let a = ground(f.place(q));
-        o.push(Piece { a, kind: TREE | (seed & 0xffff) << 3, b: [1.5 + unit(mix(seed, 3)) * 0.9, 2.6 + unit(mix(seed, 4)) * 1.4, 0.0], pad: 0 });
     }
     o
 }
@@ -368,7 +369,7 @@ fn filed() -> &'static HashMap<(i32, i32), Vec<u32>> {
 }
 // how thick each kind of edge is to either side, and how high
 const BODY: [(f32, f32); 3] = [(0.27, 1.0), (0.5, 1.3), (0.07, 1.1)];
-// how far somebody who is round, `r` wide, has to move to be out of this field's edge and trees. y: their feet; what is not higher
+// how far somebody who is round, `r` wide, has to move to be out of this field's edge. y: their feet; what is not higher
 // than `step` over them does not count
 fn push(f: &Field, p: DVec2, y: f32, r: f32, tall: f32, step: f32, land: Land) -> Vec2 {
     let mut q = f.mine(p);
@@ -386,13 +387,6 @@ fn push(f: &Field, p: DVec2, y: f32, r: f32, tall: f32, step: f32, land: Land) -
                 let out = if l > 1e-4 { d / l } else { -near.normalize_or_zero() };
                 q = near + out * (r + thick);
             }
-        }
-    }
-    for (at, _) in trees(f) {
-        let d = q - at;
-        let l = d.length();
-        if l < r + 0.15 && l > 1e-4 && stands(at, 2.0) {
-            q = at + d * ((r + 0.15) / l);
         }
     }
     let by = q - start;
@@ -484,6 +478,7 @@ pub fn fields() -> &'static [Field] {
         println!("country: {} fields round {} places and {} farms, {} things to walk to, after {:.1} s", l.len(), a.towns.len(), a.farms.len(), m.len(), t0.elapsed().as_secs_f32());
         l.extend(m.iter().map(crate::landmarks::glade));
         let _ = MARKS.set(m);
+        grove::plant(grove::From::Fields, orchards(&l));
         l
     })
 }
@@ -513,11 +508,6 @@ fn casters<'a>(pieces: impl Iterator<Item = &'a Piece>) -> Vec<rays::Caster> {
                     add(mid, (p.a[1] + p.b[1]) * 0.5 + h, 0.08, along, (long * 0.5, 0.02), false, wood);
                 }
                 add(at, y, 1.0, along, (0.04, 0.04), false, wood);
-            }
-            TREE => {
-                let (wide, high) = (p.b[0], p.b[1]);
-                add(at, y, high - wide, Vec2::X, (0.07, 0.07), false, wood);
-                add(at, y + high - wide * 0.85, wide * 1.1, Vec2::X, (wide * 0.6, wide * 0.6), false, leaf);
             }
             POST => add(at, y, 1.28, along, (0.07, 0.07), false, wood),
             crate::landmarks::RUIN => add(mid, low, (p.kind >> 20) as f32 * 0.1 - 0.1, along, (long * 0.5, 0.19), false, grey),
@@ -551,7 +541,6 @@ fn corners(kind: u32, far: bool) -> u32 {
         0 => 72,
         1 => if far { 144 } else { 648 },
         2 => 144,
-        TREE => if far { 48 + 240 } else { 48 + 1080 },
         crate::landmarks::RUIN => 36,
         crate::landmarks::CHAPEL => 180,
         crate::landmarks::GREAT => if far { 48 + 420 } else { 48 + 1500 },
@@ -768,7 +757,7 @@ mod tests {
         assert!(lay(&a, &|x, _| (x as f32 * 0.5, -1.0e9), &|_, _| 100).is_empty());
     }
     #[test]
-    fn walls_and_trunks_stop_a_walker_and_the_gate_lets_through() {
+    fn walls_stop_a_walker_and_the_gate_lets_through() {
         let f = Field { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(25.0, 18.0), crop: ORCHARD, edge: WALL, sides: 15, seed: 3 };
         let at = |q: Vec2| push(&f, f.place(q), 40.0, 0.3, 1.7, 0.48, &flat);
         let gate = (0..4).find_map(|s| { let (from, dir, _, gate) = edge(&f, s)?; gate.map(|g| (s, from, dir, g)) }).unwrap();
@@ -783,15 +772,15 @@ mod tests {
         assert_eq!(at(gate.1 + gate.2 * (gate.3 + GATE * 0.5)), Vec2::ZERO, "the gate is shut");
         // from above a wall one does not stick on it
         assert_eq!(push(&f, f.place(Vec2::new(0.0, 18.0)), 41.0, 0.3, 1.7, 0.48, &flat), Vec2::ZERO);
-        let (tree, _) = trees(&f).next().unwrap();
-        assert!(at(tree + Vec2::new(0.2, 0.0)).length() > 0.2, "through a trunk");
     }
     #[test]
     fn a_field_has_an_edge_with_a_gate_in_it() {
         let f = Field { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(25.0, 18.0), crop: ORCHARD, edge: WALL, sides: 15, seed: 3 };
         let p = pieces(&f, &flat);
         assert_eq!(p.iter().filter(|p| p.kind & 7 == POST).count(), 2);
-        assert!(p.iter().filter(|p| p.kind & 7 == TREE).count() > 12);
+        let planted = orchards(&[f]);
+        assert!(planted.len() > 12);
+        assert!(planted.iter().enumerate().all(|(k, a)| planted[..k].iter().all(|b| a.at.distance(b.at) > 6.0)), "two trees to one cell of the forest");
         let long: f32 = p.iter().filter(|p| p.kind & 7 == WALL as u32).map(|p| Vec2::new(p.b[0] - p.a[0], p.b[2] - p.a[2]).length()).sum();
         assert!((long - (4.0 * (25.0 + 18.0) - GATE)).abs() < 0.1, "{long}");
     }
