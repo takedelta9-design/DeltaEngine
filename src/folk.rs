@@ -1079,8 +1079,9 @@ impl Folk {
         }
         for n in &mut npcs.npcs {
             let d = n.scene.place.distance(player.place);
+            let seen = d < 3.4 && in_sight(player.world_head(), n.scene.world_head());
             let Some(f) = n.folk.as_mut() else { continue };
-            if d < 3.4 && f.greeted > 90.0 && !f.talk && f.state != State::Ask && self.known.get(&f.who).is_some_and(|l| *l > 0.05) && f.deed.what != Do::Sleep {
+            if seen && f.greeted > 90.0 && !f.talk && f.state != State::Ask && self.known.get(&f.who).is_some_and(|l| *l > 0.05) && f.deed.what != Do::Sleep {
                 f.greeted = 0.0;
                 let t = book.hello(f.who, true, self.known[&f.who], hour);
                 f.tell(t.split_inclusive(['.', '!']).next().unwrap_or("Hello.").to_string(), 3.0);
@@ -1096,6 +1097,11 @@ impl Folk {
         self.feel(who, -0.25);
     }
 }
+// no wall, floor or roof between two heads
+fn in_sight(a: Vec3, b: Vec3) -> bool {
+    let d = b - a;
+    towns::hit(a, d.normalize_or_zero(), d.length()).is_none()
+}
 // whom the player could talk to: who is right before them. A place in NpcManager::npcs
 pub fn before(npcs: &NpcManager, player: &Scene) -> Option<usize> {
     let f = flat(player.world_facing());
@@ -1105,7 +1111,7 @@ pub fn before(npcs: &NpcManager, player: &Scene) -> Option<usize> {
         let d = q - me;
         (d.length(), d.normalize_or_zero().dot(Vec2::new(f.x, f.z)), (n.scene.floor - player.act_ground()).abs())
     };
-    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| f.deed.what != Do::Sleep || f.state != State::Stay) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
+    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| f.deed.what != Do::Sleep || f.state != State::Stay) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 && in_sight(player.world_head(), n.scene.world_head()) }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
 }
 #[cfg(test)]
 mod tests {
