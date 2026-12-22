@@ -958,8 +958,9 @@ impl Fauna {
                 if let Some(p) = people.first() {
                     let to = Vec2::new(p.x, p.z);
                     self.all[i].goal = to;
-                    // (only somebody level with it: not who stands on a floor or a rock above, or is far below)
-                    if to.distance(me) < 0.5 * long + 0.55 && (-1.0..tall + 1.2).contains(&(p.y - at.y)) {
+                    // (only somebody level with it: not who stands on a floor or a rock above, or is far below; and not through a wall)
+                    let open = || (1..=4).all(|n| crate::towns::out_whole(me.lerp(to, n as f32 / 4.0), at.y, 0.05, tall, 0.35) == Vec2::ZERO);
+                    if to.distance(me) < 0.5 * long + 0.55 && (-1.0..tall + 1.2).contains(&(p.y - at.y)) && open() {
                         let v = self.all[i].ahead();
                         let kg = tall * tall * long * 60.0;
                         self.hits.push((Vec3::new(v.x, 0.25, v.y).normalize(), (kg * 4.0).clamp(300.0, 900.0)));
