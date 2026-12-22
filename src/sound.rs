@@ -774,14 +774,7 @@ impl Sound {
     }
     fn doors(&mut self) {
         let now = inside::angles();
-        let mut heard = vec![];
-        for (k, a) in &now {
-            // one that is met for the first time was shut
-            let was = self.doors.get(k).copied().unwrap_or(0.0);
-            if (was == 0.0) != (*a == 0.0) {
-                heard.push((*k, *a == 0.0));
-            }
-        }
+        let heard = swung(&self.doors, &now, inside::ajar);
         self.doors = now.into_iter().collect();
         for (k, shut) in heard {
             if let Some((hinge, along, _, y)) = inside::gate(k) {
@@ -813,6 +806,14 @@ impl Sound {
         self.drops.clear();
         (self.hips, self.fell, self.look) = (None, 0.0, 0.0);
     }
+}
+// the doors that came open or shut since the last picture. One that is met for the first time stood as it was left: shut, or ajar
+fn swung(was: &HashMap<inside::Key, f32>, now: &[(inside::Key, f32)], ajar: impl Fn(inside::Key) -> f32) -> Vec<(inside::Key, bool)> {
+    let changed = |(k, a): &(inside::Key, f32)| {
+        let was = was.get(k).copied().unwrap_or_else(|| ajar(*k));
+        ((was == 0.0) != (*a == 0.0)).then_some((*k, *a == 0.0))
+    };
+    now.iter().filter_map(changed).collect()
 }
 impl Drop for Sound {
     fn drop(&mut self) {
@@ -913,6 +914,17 @@ mod tests {
             assert!(l.0 > 0.02 && l.0 < 0.95, "{n}: {l:?}");
             assert!(level(&s[s.len() - 480..]).0 < 0.02, "{n} does not end");
         }
+    }
+    // no creak from a door that only stands ajar
+    #[test]
+    fn sound_doors() {
+        let ajar = |k: inside::Key| if k.1 == 1 { 0.8 } else { 0.0 };
+        let (shut, open) = ((7, 0), (7, 1));
+        let mut was = HashMap::new();
+        assert!(swung(&was, &[(open, 0.8)], ajar).is_empty(), "walking up to an open door is silent");
+        assert_eq!(swung(&was, &[(shut, 0.3)], ajar), [(shut, false)], "a shut one that is pushed is heard");
+        was.extend([(shut, 0.3), (open, 0.8)]);
+        assert_eq!(swung(&was, &[(shut, 0.0), (open, 0.0)], ajar), [(shut, true), (open, true)]);
     }
     // somebody walks, runs and stands: as many steps as were made, at every frame rate
     #[test]

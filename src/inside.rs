@@ -159,8 +159,12 @@ static LEAVES: OnceLock<Mutex<HashMap<Key, Leaf>>> = OnceLock::new();
 fn leaves() -> std::sync::MutexGuard<'static, HashMap<Key, Leaf>> {
     LEAVES.get_or_init(Default::default).lock().unwrap()
 }
+// how far open a door stands when nobody has touched it
+pub fn ajar(k: Key) -> f32 {
+    plan_of(k.0).and_then(|m| m.plan.gates.get(k.1 as usize)).map_or(0.0, |g| g.ajar)
+}
 pub fn leaf(k: Key) -> Leaf {
-    let begin = || Leaf { angle: plan_of(k.0).and_then(|m| m.plan.gates.get(k.1 as usize)).map_or(0.0, |g| g.ajar), ..Default::default() };
+    let begin = || Leaf { angle: ajar(k), ..Default::default() };
     leaves().get(&k).copied().unwrap_or_else(begin)
 }
 pub fn set_leaf(k: Key, l: Leaf) {
