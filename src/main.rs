@@ -3892,7 +3892,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         fn card_lost(&mut self, why: &str) -> ! {
             let playing = self.debris_ready && self.player.is_some();
             if playing {
-                self.save_game(false);
+                self.save_game(true); // (also a game that has hardly begun: it is said to be saved)
                 self.saved(true);
             }
             let saved = if !playing {
