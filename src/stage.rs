@@ -132,6 +132,7 @@ pub struct Stage {
     pub others: Vec<Vec3>, // the feet of people nobody here holds, for the doors
     pub tramples: bool, // they run: branches are nothing to step over, they break (`trample`)
     terrain_at: Vec2,                  // centre of the current Rapier heightfield patch
+    terrain_half: f32,                 // and half the side of that patch: the one for a group is larger
     pub doll: bool, // a mannequin instead of the person
     pub blocks: Vec<Block>,
     pub items: Vec<Item>,
@@ -251,6 +252,7 @@ impl Default for Stage {
             others: vec![],
             tramples: false,
             terrain_at: Vec2::splat(1.0e9),
+            terrain_half: 0.0,
             doll: false,
             blocks: b,
             stores: Default::default(),
@@ -1122,7 +1124,7 @@ pub fn live(s: &mut Scene, dt: f32) {
     if s.stage.world_mode {
         if place.distance_squared(s.stage.terrain_at) > 25.0 {
             real.w.set_terrain(place.x, place.y, 28.0, 57, |x, z| crate::world::terrain_h(x, z));
-            s.stage.terrain_at = place;
+            (s.stage.terrain_at, s.stage.terrain_half) = (place, 28.0);
         }
         if std::mem::take(&mut s.stage.trunks_dirty) | (s.stage.walls_seen != crate::inside::news()) {
             s.stage.walls_seen = crate::inside::news();
@@ -1188,9 +1190,10 @@ pub fn live_world_group(player: &mut Scene, npcs: &mut [(u32, &mut Scene)], dt: 
     let mut real = player.stage.real.take().unwrap_or_else(|| Box::new(Real::new(&player.stage)));
     if player.stage.world_mode {
         // Wider 48 m terrain heightfield so NPCs walking/tumbling around the player have accurate Rapier terrain contact
-        if place.distance_squared(player.stage.terrain_at) > 36.0 {
+        // (the smaller ground of somebody alone will not do, even here: others may be up to 40 m away)
+        if place.distance_squared(player.stage.terrain_at) > 36.0 || player.stage.terrain_half < 48.0 {
             real.w.set_terrain(place.x, place.y, 48.0, 81, |x, z| crate::world::terrain_h(x, z));
-            player.stage.terrain_at = place;
+            (player.stage.terrain_at, player.stage.terrain_half) = (place, 48.0);
         }
         if std::mem::take(&mut player.stage.trunks_dirty) | (player.stage.walls_seen != crate::inside::news()) {
             player.stage.walls_seen = crate::inside::news();
