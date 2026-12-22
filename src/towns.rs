@@ -565,6 +565,94 @@ pub fn arrive(at: DVec2, wide: f32) -> Option<(DVec2, f32)> {
 }
 
 // ---- For the programs on the card
+// What a way is, as `way_at` in common.wgsl reads it: its surface in bits 0-1, and what lies there
+const EARTH: u32 = 0;
+const GRAVEL: u32 = 1;
+const COBBLES: u32 = 2;
+const SETTS: u32 = 3;
+const COAL: u32 = 4;
+const STRAW: u32 = 8;
+const PATCH: u32 = 16;
+struct Dressed {
+    ways: Vec<(DVec2, DVec2, f32, u32)>, // from, to, half as wide, what it is
+}
+// What each street is paved with (by how many live round it, and whether it is a centre), the worn way from every front door to the street, and
+// what lies before the barns and the mines. From the buildings alone: the same world, the same streets
+fn dressing(t: &Towns) -> Dressed {
+    use worldsim::people::trades;
+    const WIDE: f64 = 64.0;
+    let cell = |p: DVec2| ((p.x.rem_euclid(LONG) / WIDE) as i32, (p.y.rem_euclid(LONG) / WIDE) as i32);
+    let round_world = |c: (i32, i32)| { let n = (LONG / WIDE) as i32; (c.0.rem_euclid(n), c.1.rem_euclid(n)) };
+    let mut houses: HashMap<(i32, i32), Vec<&Solid>> = HashMap::new();
+    for s in t.solids.iter().filter(|s| !s.deck && s.inner.is_some()) {
+        houses.entry(cell(s.at)).or_default().push(s);
+    }
+    let houses = &houses;
+    let round = move |p: DVec2, n: i32| {
+        let c = cell(p);
+        (-n..=n).flat_map(move |j| (-n..=n).filter_map(move |i| houses.get(&round_world((c.0 + i, c.1 + j))))).flatten().copied()
+    };
+    let is = |s: &Solid, l: &[usize]| s.inner.as_ref().is_some_and(|i| l.contains(&(i.trade as usize)));
+    let mut ways = vec![];
+    let mut streets: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    for i in &t.items {
+        let Item::Way(a, b, half) = i else { continue };
+        let d = off(*a, *b);
+        let mid = *a + d.as_dvec2() * 0.5;
+        let mut what = EARTH;
+        if *half > 2.0 {
+            let many = round(mid, 3).filter(|s| off(s.at, mid).length() < 130.0).count();
+            let by = |s: &Solid| { let m = off(*a, s.at); (m - d * (m.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() };
+            let centre = round(mid, 2).any(|s| is(s, &[trades::INN, trades::SHOP, trades::HALL, trades::OFFICE, trades::BAKER]) && by(s) < 25.0);
+            what = match many {
+                0..14 => EARTH,
+                14..34 => GRAVEL,
+                _ => COBBLES,
+            };
+            // (where people meet, the stones come first)
+            if centre && many >= 10 {
+                what = (what + 1).clamp(COBBLES, SETTS);
+            }
+            let c = cell(mid);
+            streets.entry(c).or_default().push(ways.len());
+        }
+        ways.push((*a, *a + d.as_dvec2(), *half, what));
+    }
+    for s in t.solids.iter().filter(|s| !s.deck) {
+        let Some(inner) = &s.inner else { continue };
+        let openings = crate::build::openings(inner);
+        let door = s.at + (s.along * crate::build::front_door(&openings).at - s.back() * inner.half.y).as_dvec2();
+        let front = -s.back();
+        let c = cell(door);
+        let about = (-1..=1).flat_map(|j| (-1..=1).map(move |i| round_world((c.0 + i, c.1 + j))));
+        let nearest = about.filter_map(|at| streets.get(&at)).flatten().filter_map(|k| {
+            let (a, b, half, what) = ways[*k];
+            let d = off(a, b);
+            let to = off(door, a);
+            let on = to + d * ((-to).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            (on.dot(front) > half).then(|| (on.length(), on, half, what))
+        }).min_by(|a, b| a.0.total_cmp(&b.0));
+        let mine = is(s, &[trades::MINE, trades::COLLIERY]);
+        if let Some((far, on, half, what)) = nearest.filter(|x| x.0 < 14.0) {
+            ways.push((door + (front * 0.5).as_dvec2(), door + (on * (1.0 - (half - 0.2) / far)).as_dvec2(), 0.45, what & 3));
+            // what the carts drop where they turn in
+            if mine {
+                let at = door + on.as_dvec2();
+                ways.push((at - (s.along * 5.0).as_dvec2(), at + (s.along * 5.0).as_dvec2(), half, PATCH | COAL));
+            }
+        }
+        let patch = |from: f32, to: f32| (door + (front * from).as_dvec2(), door + (front * to).as_dvec2());
+        if is(s, &[trades::FARM, trades::HERDS]) {
+            let (a, b) = patch(1.6, 3.0);
+            ways.push((a, b, 2.2, PATCH | STRAW));
+        }
+        if mine {
+            let (a, b) = patch(2.5, 5.0);
+            ways.push((a, b, 3.5, PATCH | COAL));
+        }
+    }
+    Dressed { ways }
+}
 // What is built, as texels for the layers 3 and on of the map of life (lw_m). For every cell of 512 m with something in it a list of its 16 x 16
 // squares (where each one's own list begins, and how long it is), then the lists. Into `cells` goes where that of a cell begins
 pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
@@ -573,8 +661,11 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     const WAYS: f32 = 6.0; // so far from its edge a street is known
     const HOUSES: f32 = 17.0;
     let mut all: Vec<(u32, [u32; 4])> = vec![];
-    for i in &t.items {
-        let (a, d, reach) = match i {
+    let dressed = dressing(t);
+    let houses = t.items.iter().filter(|i| matches!(i, Item::House(..))).map(|i| (*i, 0));
+    let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3));
+    for (i, what) in ways.chain(houses) {
+        let (a, d, reach) = match &i {
             Item::Way(a, b, half) => (*a, off(*a, *b), WAYS + half),
             Item::House(a, _, half) => (*a, Vec2::ZERO, HOUSES + half.length()),
         };
@@ -592,8 +683,8 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
                 let from = DVec2::new(cx as f64, cy as f64) * 512.0;
                 let two = |p: Vec2| { let q = |v: f32| ((v / 1024.0).clamp(-1.0, 1.0) * 32767.0).round() as i16 as u16 as u32; q(p.x) | q(p.y) << 16 };
                 let p = (a - from).as_vec2();
-                let it = match i {
-                    Item::Way(_, _, half) => [two(p), two(p + d), (half * 256.0) as u32, 0],
+                let it = match &i {
+                    Item::Way(_, _, half) => [two(p), two(p + d), (half * 256.0) as u32 | what << 16, 0],
                     Item::House(_, along, half) => [two(p), two(*along * 1024.0), (half.x * 256.0) as u32 | ((half.y * 256.0) as u32) << 16, 1],
                 };
                 let cell = (cy & 511) as u32 * 512 + (cx & 511) as u32;
@@ -601,7 +692,8 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
             }
         }
     }
-    all.sort_by_key(|a| a.0);
+    // (in each square the ways first: way_at stops at the first house)
+    all.sort_by_key(|a| (a.0, a.1[3]));
     for c in all.chunk_by(|a, b| a.0 >> 8 == b.0 >> 8) {
         let head = o.len();
         cells[(c[0].0 >> 8) as usize][2] = head as u32;
@@ -872,9 +964,12 @@ mod tests {
                 let two = |v: u32| Vec2::new((v & 65535) as u16 as i16 as f32, (v >> 16) as u16 as i16 as f32) / 32767.0;
                 let (a, b) = (two(t[0]) * 1024.0, two(t[1]));
                 if t[3] == 0 {
+                    if t[2] >> 16 & PATCH != 0 {
+                        continue;
+                    }
                     let d = b * 1024.0 - a;
                     let u = ((q - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
-                    way = way.min((q - a - d * u).length() - t[2] as f32 / 256.0);
+                    way = way.min((q - a - d * u).length() - (t[2] & 0xffff) as f32 / 256.0);
                 } else {
                     let m = q - a;
                     let e = Vec2::new(m.dot(b).abs(), m.dot(Vec2::new(-b.y, b.x)).abs()) - Vec2::new((t[2] & 65535) as f32, (t[2] >> 16) as f32) / 256.0;

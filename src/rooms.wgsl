@@ -250,6 +250,7 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     let wp = world_of(in.wp);
     let px = max(length(vec2<f32>(length(dpdx(in.wp)), length(dpdy(in.wp)))) * 0.7, 1.0e-4);
     let q = in.q;
+    age_of(bitcast<u32>(h.more.w), in.n.z);
     q_dx = dpdx(in.q);
     q_dy = dpdy(in.q);
     var n = in.n.xyz;
