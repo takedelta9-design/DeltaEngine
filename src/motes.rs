@@ -404,7 +404,7 @@ fn breath(o: &mut Out, v: &View, now: &Now) {
     }
 }
 
-// ---- footprints in mud and snow. Lane C draws what wears into the streets; these are for the ground off them
+// ---- footprints in mud and snow, on streets too (stone takes none from mud). What carts and years wear into the streets is ground.wgsl's
 const MARK_FAR: f32 = 30.0;
 const MOST_PRINTS: usize = 384;
 const STRIDE: f32 = 0.62;
@@ -427,7 +427,7 @@ fn life(snow: bool) -> f32 {
     if snow { 90.0 } else { 45.0 }
 }
 impl Marks {
-    // open: whether a print shows at a place (not on a street, not indoors)
+    // open: whether a print shows at a place (not indoors, and in mud not on stone)
     fn tread(&mut self, time: f32, walkers: &[(u32, DVec2)], soft: Option<bool>, open: &dyn Fn(DVec2) -> bool) {
         // (a world loaded anew begins its time again)
         while self.prints.front().is_some_and(|p| time - p.born > life(p.snow) || p.born > time) {
@@ -454,14 +454,6 @@ impl Marks {
             }
         }
     }
-}
-fn off_the_street(a: DVec2) -> bool {
-    towns::get().is_none_or(|t| {
-        t.ways().all(|(from, to, wide)| {
-            let (d, p) = (towns::off(from, to), towns::off(from, a));
-            (p - d * (p.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() > wide * 0.5
-        })
-    })
 }
 fn footprints(o: &mut Out, v: &View, marks: &Marks) {
     let org = world::org();
@@ -872,7 +864,7 @@ impl Motes {
     pub fn walk(&self, time: f32, walkers: &[(u32, Vec3)], wet: f32, warmth: f32) {
         let soft = if warmth < 0.0 { Some(true) } else { (wet > 0.3).then_some(false) };
         let l: Vec<(u32, DVec2)> = walkers.iter().filter(|w| (world::land(w.1.x, w.1.z).0 - w.1.y).abs() < 0.3).map(|w| (w.0, world::to_abs2(Vec2::new(w.1.x, w.1.z)))).collect();
-        self.marks.borrow_mut().tread(time, &l, soft, &|a| off_the_street(a) && !in_a_house((a - world::org()).as_vec2()));
+        self.marks.borrow_mut().tread(time, &l, soft, &|a| (soft == Some(true) || !towns::paved(a)) && !in_a_house((a - world::org()).as_vec2()));
     }
     // what has hit the ground since the last picture
     pub fn stir(&self, l: impl Iterator<Item = Stir>) {
