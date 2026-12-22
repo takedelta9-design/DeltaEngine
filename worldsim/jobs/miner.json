@@ -1,0 +1,252 @@
+{
+  "job": "miner",
+  "titles": ["miner", "collier"],
+  "about": "Goes down into the dark for ore and coal, and does not leave a mate behind.",
+  "years": 5,
+  "near": ["quarryman", "digger driver"],
+  "draw": { "bold": 0.5, "hard": 0.5, "warm": 0.2, "curious": -0.2 },
+  "hours": [6, 18],
+  "of": ["mine", "dark", "gas", "tools"],
+  "works": [
+    {
+      "id": "ore for the works",
+      "to": "place",
+      "rate": 1,
+      "years": [6, 999],
+      "more": [
+        { "if": "place.hills", "from": 0.1, "to": 0.5, "times": 3 }
+      ],
+      "days": 12,
+      "hands": 3,
+      "wait": 30,
+      "risk": 0.12,
+      "alone": 0.4,
+      "of": ["mine"],
+      "says": "the works waited for ore",
+      "done": [
+        { "need": "ore washer/ore to wash", "who": "worker", "p": 0.15 },
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.05 },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "p": 0.006, "says": "struck a rich lode" },
+        { "news": "{by} has struck a rich lode near {place}.", "weight": 0.4, "p": 0.003 },
+        { "need": "mine captain/new gallery", "who": "worker", "p": 0.02 }
+      ],
+      "bad": [
+        { "name": -0.04 },
+        { "pay": -3, "who": "worker" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.4, "says": "had the pay docked for stone in the tubs" },
+        { "need": "colliery manager/strike at the pit", "who": "worker", "p": 0.05 }
+      ],
+      "undone": [
+        { "need": "mine captain/new gallery", "who": "client", "p": 0.05 },
+        { "feel": "weary", "by": 0.05, "of": "work", "who": "street", "p": 0.1, "says": "the weeks the works stood still for want of ore" }
+      ]
+    },
+    {
+      "id": "coal for the winter",
+      "to": "home",
+      "rate": 0.16,
+      "years": [62, 999],
+      "season": "autumn",
+      "more": [
+        { "if": "year", "from": 62, "to": 140, "times": 1.6 },
+        { "if": "year", "from": 215, "to": 285, "times": 0.12 },
+        { "if": "place.warm", "from": 6, "to": 16, "times": 0.4 },
+        { "if": "place.woods", "from": 0.2, "to": 0.8, "times": 0.5 }
+      ],
+      "days": 3,
+      "wait": 40,
+      "costs": 14,
+      "risk": 0.06,
+      "alone": 0.55,
+      "of": ["fire", "house"],
+      "says": "the house waited for its coal",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.08, "of": "money", "who": "client", "p": 0.4, "says": "coal that was half slate" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "pay": -2, "who": "worker" },
+        { "feel": "anger", "by": 0.18, "of": "money", "who": "worker", "p": 0.25, "says": "was docked for slate in the coal" },
+        { "need": "colliery manager/strike at the pit", "who": "worker", "p": 0.03 },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.02 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.12, "of": "cold", "who": "family", "p": 0.3, "says": "a winter with hardly any coal" },
+        { "hurt": [4, 20], "who": "family", "p": 0.03, "says": "ill from a cold house" },
+        { "need": "doctor/high fever", "who": "client", "p": 0.06 }
+      ]
+    },
+    {
+      "id": "cave-in",
+      "to": "place",
+      "rate": 0.00001,
+      "days": 2,
+      "hands": 4,
+      "wait": 12,
+      "dues": true,
+      "risk": 0.2,
+      "alone": 0.25,
+      "says": "lay buried below ground",
+      "done": [
+        { "tie": 0.8, "who": "client" },
+        { "hurt": [10, 60], "who": "client", "lasting": 0.07, "p": 0.6, "says": "came up with crushed legs" },
+        { "feel": "joy", "by": 0.45, "of": "mine", "who": "family", "says": "{by} dug through to a living voice" },
+        { "feel": "pride", "by": 0.45, "of": "work", "who": "worker", "says": "dug {by} out alive" },
+        { "feel": "pride", "by": 0.12, "of": "mine", "who": "mates", "p": 0.3, "says": "the night the whole shift dug beside {by}" },
+        { "need": "bonesetter/bone to set", "who": "client", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "innkeeper/evening at the inn", "who": "client", "p": 0.15 },
+        { "name": 0.08 },
+        { "learn": 0.04, "who": "worker" }
+      ],
+      "bad": [
+        { "kill": "under the rock before anybody reached them", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 150, "to": 280, "times": 0.4 }] },
+        { "hurt": [30, 120], "who": "client", "lasting": 0.18, "says": "lay too long under the stone and never walked right again" },
+        { "need": "bonesetter/bone to set", "who": "client", "p": 0.7, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.7, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "kill": "under a second fall, digging for a mate", "who": "worker", "p": 0.04 },
+        { "hurt": [10, 40], "who": "worker", "lasting": 0.08, "p": 0.25, "says": "was struck by a second fall while digging" },
+        { "feel": "shame", "by": 0.35, "of": "mine", "who": "worker", "says": "the digging for {by} that went wrong" },
+        { "tie": 0.3, "who": "client" }
+      ],
+      "undone": [
+        { "kill": "in the dark below ground, with nobody to dig", "who": "client", "p": 0.35, "more": [{ "if": "year", "from": 150, "to": 280, "times": 0.5 }] },
+        { "hurt": [30, 120], "who": "client", "lasting": 0.18, "says": "was broken by the rock and left to crawl" },
+        { "feel": "fear", "by": 0.65, "of": "mine", "who": "client", "says": "crawled out of a fallen gallery alone" }
+      ]
+    },
+    {
+      "id": "ground giving way",
+      "to": "home",
+      "rate": 0.00001,
+      "days": 6,
+      "hands": 2,
+      "wait": 60,
+      "dues": true,
+      "risk": 0.15,
+      "alone": 0.3,
+      "of": ["house"],
+      "says": "the ground sank under the house",
+      "done": [
+        { "wear": 0.03 },
+        { "feel": "anger", "by": 0.1, "of": "house", "who": "client", "p": 0.3, "says": "a crack in the wall that the pit made" },
+        { "tie": 0.1, "who": "client" }
+      ],
+      "bad": [
+        { "wear": 0.15 },
+        { "feel": "anger", "by": 0.25, "of": "house", "who": "client", "says": "the floor that sank again" },
+        { "tie": -0.3, "who": "client" },
+        { "need": "mason/damp wall", "who": "client", "p": 0.5 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "wear": 0.25 },
+        { "feel": "fear", "by": 0.25, "of": "house", "who": "family", "says": "the night the floor went down into the old workings" },
+        { "need": "mason/damp wall", "who": "client", "p": 0.4 },
+        { "need": "carpenter/rotten stairs", "who": "client", "p": 0.2 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "roof fall",
+      "rate": 0.04,
+      "more": [
+        { "if": "year", "from": 150, "to": 280, "times": 0.55 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.45 },
+        { "if": "person.weary", "from": 0.2, "to": 0.8, "times": 2 },
+        { "if": "person.bold", "from": 0.4, "to": 0.9, "times": 1.6 }
+      ],
+      "says": "was caught by a fall of rock",
+      "then": [
+        { "feel": "fear", "by": 0.25, "of": "mine", "who": "kin", "says": "waited at the pithead while {by} lay under the rock" },
+        { "feel": "fear", "by": 0.12, "of": "mine", "who": "mates", "p": 0.2, "says": "heard the roof come down on {by}" },
+        { "news": "The roof has come down below {place}, and {who} was under it.", "weight": 0.4, "p": 0.3 },
+        { "kill": "under a fall of rock", "who": "worker", "p": 0.04, "more": [{ "if": "year", "from": 150, "to": 280, "times": 0.4 }] },
+        { "need": "miner/cave-in", "who": "worker" },
+        { "need": "miner/ground giving way", "who": "street", "p": 0.2 },
+        { "feel": "shame", "by": 0.2, "of": "mine", "who": "boss", "p": 0.2, "says": "had kept the men at work under a bad roof" },
+        { "need": "mine captain/men who will not go down", "who": "worker", "p": 0.08 }
+      ]
+    },
+    {
+      "id": "black dust",
+      "rate": 0.004,
+      "season": "autumn",
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 20, "times": 5 },
+        { "if": "year", "from": 160, "to": 200, "times": 2.5 },
+        { "if": "year", "from": 225, "to": 280, "times": 0.15 }
+      ],
+      "says": "coughed up black dust",
+      "then": [
+        { "hurt": [10, 60], "who": "worker", "lasting": 0.16, "says": "could not climb out of the pit for want of breath" },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.6 },
+        { "need": "mine captain/bad air below", "who": "worker", "p": 0.1 },
+        { "feel": "weary", "by": 0.3, "of": "mine", "who": "worker" },
+        { "feel": "fear", "by": 0.12, "of": "sickness", "who": "kin", "p": 0.3, "says": "lay awake hearing {by} fight for breath" },
+        { "kill": "of the dust in the lungs", "who": "worker", "p": 0.02, "more": [{ "if": "person.age", "from": 38, "to": 62, "times": 4 }] }
+      ]
+    },
+    {
+      "id": "firedamp",
+      "rate": 0.002,
+      "years": [45, 999],
+      "season": "autumn",
+      "more": [
+        { "if": "year", "from": 140, "to": 260, "times": 0.2 }
+      ],
+      "says": "gas took fire at the face",
+      "then": [
+        { "news": "Gas has fired in the pit at {place}.", "weight": 1.2 },
+        { "kill": "when the gas took fire", "who": "mates", "p": 0.08 },
+        { "kill": "when the gas took fire", "who": "worker", "p": 0.1 },
+        { "hurt": [15, 90], "who": "worker", "lasting": 0.1, "says": "came up burnt from the gas" },
+        { "need": "doctor/burn", "who": "worker", "p": 0.7 },
+        { "need": "colliery manager/firedamp", "who": "worker", "p": 0.7 },
+        { "need": "miner/cave-in", "who": "mates", "p": 0.15 },
+        { "feel": "fear", "by": 0.5, "of": "gas", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.2, "of": "mine", "who": "street", "p": 0.5, "says": "the day the pit blew up" }
+      ]
+    },
+    {
+      "id": "shot that hung fire",
+      "rate": 0.006,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.hot", "from": 0.3, "to": 0.9, "times": 2.5 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.3 }
+      ],
+      "says": "went back to a shot that had not fired",
+      "then": [
+        { "hurt": [10, 90], "who": "worker", "lasting": 0.15, "says": "was torn by a late shot" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.7 },
+        { "kill": "when a shot went off late", "who": "worker", "p": 0.05 },
+        { "feel": "shame", "by": 0.25, "of": "tools", "who": "worker", "p": 0.3 },
+        { "feel": "fear", "by": 0.3, "of": "noise", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "water broke in",
+      "rate": 0.002,
+      "season": "autumn",
+      "more": [
+        { "if": "place.river", "from": 0, "to": 1, "times": 2 },
+        { "if": "place.rain", "from": 500, "to": 1500, "times": 2 },
+        { "if": "year", "from": 140, "to": 260, "times": 0.3 }
+      ],
+      "says": "cut into old workings full of water",
+      "then": [
+        { "kill": "drowned below ground", "who": "worker", "p": 0.08 },
+        { "kill": "drowned below ground", "who": "mates", "p": 0.03 },
+        { "need": "colliery manager/pumps failing", "who": "worker", "p": 0.7 },
+        { "need": "miner/cave-in", "who": "worker", "p": 0.3 },
+        { "need": "miner/ground giving way", "who": "street", "p": 0.15 },
+        { "feel": "fear", "by": 0.35, "of": "water", "who": "worker", "p": 0.6 }
+      ]
+    }
+  ]
+}
