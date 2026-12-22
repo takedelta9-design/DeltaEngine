@@ -658,7 +658,8 @@ impl Sound {
             });
             self.air.leaves = many.count() as f32 / 16.0;
         }
-        self.roof = n.player.is_some_and(|p| inside::at(p.place, p.act.ground()).is_some());
+        // (by where it is heard from: in free flight that is not where the player stands)
+        self.roof = inside::at(Vec2::new(e.x, e.z), e.y).is_some();
     }
     pub fn tick(&mut self, n: Now) {
         if !self.on {
