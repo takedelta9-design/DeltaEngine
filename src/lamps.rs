@@ -58,6 +58,10 @@ fn day_of(seed: u32) -> (f32, f32) {
     let late = if seed == SITS_UP.load(Relaxed) { 3.0 } else if dice(seed, 3) < 0.08 { 2.0 } else { 0.0 };
     (5.0 + 2.3 * dice(seed, 1), 22.0 + 2.0 * dice(seed, 2) + late)
 }
+// the hour the household gets up
+pub fn rises(seed: u32) -> f32 {
+    day_of(seed).0
+}
 // whether somebody there is up
 pub fn awake(seed: u32, trade: u8, h: f32) -> bool {
     match trade as usize {

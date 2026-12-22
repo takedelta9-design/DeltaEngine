@@ -714,7 +714,7 @@ const STAND_LIFE: f32 = 260.0;
 // far the wall of the nearest house (y), both only close by; whether that way is a street (z).
 // A texel of the list: [from, to or the way a house runs, half a way's width * 256 | what a way is << 16 (or half a house), 0 way / 1 house].
 // In each square the ways stand first. What a way is (towns.rs: dressing): bits 0-1 its surface (0 earth, 1 gravel, 2 cobbles, 3 setts and
-// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street
+// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street; of a street, bits 8..15 how well off those along it are
 fn built_at(k: u32) -> vec4<u32> { return textureLoad(lw_m, vec2<i32>(i32(k & 511u), i32((k >> 9u) & 511u)), 3 + i32(k >> 18u), 0); }
 fn built(xz: vec2<f32>) -> vec3<f32> {
     var o = vec3<f32>(1.0e3, 1.0e3, 0.0);
