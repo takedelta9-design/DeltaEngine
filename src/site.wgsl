@@ -134,10 +134,10 @@ fn sbake(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
     if (aw > 0.25) {
         let yg = yard_ground(xz);
         let wide = smoothstep(0.5, 2.0, tx);
-        let k = mix(yg.x, yg.x * 0.6, wide) * (1.0 - clamp(0.5 - bu.x / max(tx, 0.7), 0.0, 1.0));
+        let k = 0.8 * mix(yg.x, yg.x * 0.6, wide) * (1.0 - clamp(0.5 - bu.x / max(tx, 0.7), 0.0, 1.0));
         if (k > 0.02) {
             let two = mq.w.xy * ((1.0 - k) / max(mq.w.x + mq.w.y, 1.0e-3));
-            mq.id = vec3<i32>(M_HARD, mq.id.x, mq.id.y);
+            mq.id = vec3<i32>(0, mq.id.x, mq.id.y);
             mq.w = vec3<f32>(k, two.x, two.y);
             st.cover *= 1.0 - k;
         }

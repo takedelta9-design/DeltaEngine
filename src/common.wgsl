@@ -795,18 +795,18 @@ fn yard_ground(xz: vec2<f32>) -> vec3<f32> {
             o = vec3<f32>(0.0, mix(1.0, 0.3, inside), -0.6 * inside);
         } else {
             let least = 0.44 + 0.4 * level - 0.09 * mud;
-            o.x = smoothstep(least, least + 0.09, n) * inside;
+            o.x = smoothstep(least - 0.06, least + 0.18, n) * inside;
             o.y = mix(1.0, 0.45 + 0.5 * level, inside);
             o.z = ((0.62 - level) * 1.3 + summer * 0.6 * broad) * inside;
         }
         // before the door it is trodden bare
         let far = 0.9 + 1.4 * (1.0 - level);
-        o.x = max(o.x, 1.0 - smoothstep(far * 0.55, far, door + (n - 0.5) * 1.4));
+        o.x = max(o.x, 1.0 - smoothstep(far * 0.3, far * 1.2, door + (n - 0.5) * 1.4));
     }
     // the edge of a street among houses: trodden and run over
     let verge = (1.0 - smoothstep(0.5, 2.2, way + (broad - 0.5) * 1.6)) * step(-0.2, way) * town;
     if (verge > 0.0) {
-        o.x = max(o.x, verge * smoothstep(0.40 - 0.08 * mud, 0.56, n) * 0.9);
+        o.x = max(o.x, verge * smoothstep(0.34 - 0.08 * mud, 0.62, n) * 0.9);
         o.y = min(o.y, mix(1.0, 0.45, verge));
         o.z = max(o.z, verge * (0.4 + 0.4 * summer));
     }
