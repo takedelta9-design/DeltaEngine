@@ -1354,6 +1354,7 @@ mod tests {
     //   WORLD=worlds/<seed> cargo test --release beasts_live -- --nocapture
     #[test]
     fn beasts_live() {
+        needs!(Assets, Library);
         crate::dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed);
         let gpu = crate::init_gpu();
         gpu.device.on_uncaptured_error(std::sync::Arc::new(|_| {}));

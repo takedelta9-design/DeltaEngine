@@ -221,6 +221,7 @@ mod tests {
     // by numbers alone: bones keep their length, seat, feet and hands are where they belong, and nothing jumps on the way there
     #[test]
     fn people_sit_and_lie() {
+        needs!(Assets);
         let mut t = Try::new();
         let stock = t.sc.stock();
         let at = t.sc.place;

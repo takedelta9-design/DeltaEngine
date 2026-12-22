@@ -258,6 +258,7 @@ mod tests {
     // through the whole menu with the keys; nothing is drawn. With OUT= the processor draws every page into that folder
     #[test]
     fn pause_menu() {
+        needs!(Font);
         let out = std::env::var("OUT").ok();
         let gpu = if out.is_some() {
             let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();

@@ -61,7 +61,11 @@ fn line(l: &str) -> Option<Model> {
 pub fn all() -> &'static [Model] {
     static ALL: std::sync::OnceLock<Vec<Model>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        let l: Vec<Model> = std::fs::read_to_string(format!("{DIR}/things.txt")).unwrap_or_default().lines().filter_map(line).collect();
+        let table = match STAND_IN.get() {
+            Some(s) => s.table.clone(),
+            None => std::fs::read_to_string(format!("{DIR}/things.txt")).unwrap_or_default(),
+        };
+        let l: Vec<Model> = table.lines().filter_map(line).collect();
         if l.is_empty() {
             eprintln!("no furniture and no items: {DIR}/things.txt is not there");
         }
@@ -76,5 +80,17 @@ pub fn of_item(name: &str) -> Option<usize> {
     all().iter().position(|t| !t.furniture() && (t.name.eq_ignore_ascii_case(name) || t.item.eq_ignore_ascii_case(name)))
 }
 pub fn file(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(format!("{DIR}/{name}")).ok()
+    match STAND_IN.get() {
+        Some(s) => s.files.iter().find(|f| f.0 == name).map(|f| f.1.clone()),
+        None => std::fs::read(format!("{DIR}/{name}")).ok(),
+    }
+}
+// made-up models in place of library/things, for pictures without any asset file (look.rs). Before anything asks for them
+pub struct StandIn {
+    pub table: String,                      // as things.txt
+    pub files: [(&'static str, Vec<u8>); 4], // mesh.bin and the three textures
+}
+static STAND_IN: std::sync::OnceLock<StandIn> = std::sync::OnceLock::new();
+pub fn stand_in(s: StandIn) {
+    let _ = STAND_IN.set(s);
 }

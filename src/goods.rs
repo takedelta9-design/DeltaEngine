@@ -352,6 +352,7 @@ mod tests {
     }
     #[test]
     fn goods_bags() {
+        needs!(Library);
         let t = Traits::default();
         let mut l: Vec<Item> = ["Backpack", "Duffle", "Crate", "Tin of beans", "Shovel", "Toolbox"].into_iter().map(thing).collect();
         assert!(fits(&l, 3, 0).is_ok() && fits(&l, 0, 0).is_err());

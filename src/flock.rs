@@ -694,6 +694,7 @@ fn make(kinds: &[&Moves], raws: &[Raw]) -> Vec<Made> {
 // without a graphics card: the poses are whole, the pictures show the bird from the side they say
 #[test]
 fn flock_pictures() {
+    needs!(Library);
     let names: Vec<String> = std::fs::read_dir(LIB).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| std::path::Path::new(&format!("{LIB}/{n}/clips.bin")).exists()).collect();
     let get = |n: &str, f: &str| std::fs::read(format!("{LIB}/{n}/{f}")).unwrap();
     let moves: Vec<Moves> = names.iter().map(|n| Moves::read(n).unwrap()).collect();
@@ -748,6 +749,7 @@ fn flock_pictures() {
 // the leaders over the real land: never into the ground, never faster than they can, and around the player
 #[test]
 fn flock_leaders() {
+    needs!(Assets, Library);
     let tops = canopy::Tops::none();
     for (n, name) in ["barn_swallow", "herring_gull", "white_stork", "mallard", "golden_eagle", "scarlet_macaw"].iter().enumerate() {
         let (mut low, mut fast, mut far, mut steep) = (f32::MAX, 0.0f32, 0.0f32, 0.0f32);

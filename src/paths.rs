@@ -409,6 +409,7 @@ mod tests {
     // WORLD=worlds/108079: people can get from every bed to the front door, and from door to door
     #[test]
     fn ways_can_be_walked() {
+        needs!(Assets);
         crate::world::set_world(&crate::params::Params::default());
         towns::load(&|_| {});
         let Some(t) = towns::get() else { return };

@@ -98,6 +98,10 @@ struct GlyphEntry {
     advance: f32,
 }
 
+// the first one that is there; the last ones are those of Linux
+pub const FONTS: [&str; 5] = ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/consola.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"];
+const BOLD: [&str; 5] = ["C:/Windows/Fonts/seguisb.ttf", "C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"];
+
 struct GlyphAtlas {
     fonts: [Option<fontdue::Font>; 2], // 0 = Regular, 1 = SemiBold
     map: HashMap<(char, u16, u8), GlyphEntry, FxBuildHasher>,
@@ -119,8 +123,8 @@ impl GlyphAtlas {
                 .find_map(|p| std::fs::read(p).ok())
                 .and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok())
         };
-        let regular = load(&["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/consola.ttf"]);
-        let bold = load(&["C:/Windows/Fonts/seguisb.ttf", "C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arialbd.ttf"]);
+        let regular = load(&FONTS);
+        let bold = load(&BOLD);
         let tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ui glyph atlas"),
             size: wgpu::Extent3d { width: ATLAS_SIZE, height: ATLAS_SIZE, depth_or_array_layers: 1 },

@@ -266,6 +266,7 @@ mod tests {
     // a door somebody pushed open and left falls shut again
     #[test]
     fn doors_fall_shut() {
+        needs!(Assets);
         let Some(t) = towns::get().or_else(|| { towns::load(&|_| ()); towns::get() }) else { return };
         let k = (0..t.solids.len() as u32).filter(|k| t.solids[*k as usize].inner.is_some()).find_map(|k| Some((k, make(k)?.plan.gates.iter().position(|g| g.ajar == 0.0)? as u16))).unwrap();
         for open in [1.2, -0.7] {

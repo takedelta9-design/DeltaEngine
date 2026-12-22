@@ -1245,6 +1245,7 @@ mod check {
     // every way from every place to every other, in numbers: BAG_ONLY=Backpack, BAG_TRACE=swap
     #[test]
     fn bag_moves() {
+        needs!(Assets, Card);
         set_world(&Params::default());
         let gpu = &init_gpu();
         std::thread::scope(|th| { let only = std::env::var("BAG_ONLY").ok(); for kind in Kind::ALL { if only.as_ref().is_some_and(|o| o != kind.name()) { continue; } th.spawn(move || {

@@ -15,6 +15,9 @@ The folder and the program are still called `treeworld`.
 Windows, [Rust](https://rustup.rs), and a graphics card with Vulkan. `start.bat` builds the current source and opens the game; the keys are written at its top.
 `creator.bat` opens the character creator.
 
+It also builds on Linux, to check it: `sudo apt install pkg-config libasound2-dev fonts-dejavu-core`, then `cargo test --release`. Tests that need the folders below, or
+a graphics card that is not there, say `SKIPPED` and why. `.github/workflows/checks.yml` does this on every push.
+
 ## What is not in here
 
 The code builds without these folders, but **the game does not start without `assets/` and `library/`**. They stay on the PC because they are too big for an ordinary repository
