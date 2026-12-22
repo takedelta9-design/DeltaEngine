@@ -2,7 +2,8 @@
 // from the same meshes that are drawn: all the wood, and every leaf card as a square shrunk to the share of it that is leaf, so the
 // right amount of light gets past without a texture having to be read along the ray. The sun's shadow is then one ray a pixel towards a
 // random point of the sun's disc: sharp at the foot of a tree, soft far from it, and the same whatever detail the tree is drawn at.
-// Off unless `RAYS=1`: it costs 3 to 5 ms a frame here and the picture gains little over the shadow maps (docs/OVERHAUL.md).
+// On wherever the card can trace rays (main.rs, init_gpu); `RAYS=0` or the Rays setting turns it off. The frame time it costs in this version has
+// not been measured.
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
