@@ -1770,6 +1770,9 @@ impl Renderer {
                 pass(&mut e, &self.bloom_views[i - 1], &self.pipe_up, &self.bg_bloom_up[i], wgpu::LoadOp::Load);
             }
         }
+        if self.weather.get().rain >= 0.01 {
+            self.rain.keep_out(q, glam::DVec2::new(eye.x, eye.z));
+        }
         if self.taa.on {
             match &self.taa.fsr {
                 Some(f) if f.on.get() => e = f.draw(e, uw_on, gl.jit, 2.0 * gl.cam_up[3].atan()),
