@@ -99,6 +99,19 @@ impl Timing {
         self.worst = v[n - 1];
         self.low1 = v[((n as f32 * 0.99) as usize).min(n - 1)];
     }
+    // all of it as text (out/timing.txt)
+    pub fn text(&self) -> String {
+        use std::fmt::Write;
+        let mut s = format!("{:.0} fps, {:.1} ms on average, slowest 1 % {:.1}, worst {:.1}; {} people\n", self.fps, self.mean, self.low1, self.worst, self.people);
+        for (n, v) in CPU_NAMES.iter().zip(self.cpu) {
+            let _ = writeln!(s, "  {n:<28}{v:>7.2}");
+        }
+        let _ = writeln!(s, "graphics card {:.2} ms", self.gpu_total.unwrap_or(0.0));
+        for (n, v) in &self.parts {
+            let _ = writeln!(s, "  {n:<28}{v:>7.2}");
+        }
+        s
+    }
     // the smoothed GPU parts, slowest first
     pub fn gpu(&mut self, p: &crate::prof::Prof) {
         self.gpu_ok = p.can();

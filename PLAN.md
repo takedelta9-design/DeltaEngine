@@ -1,6 +1,6 @@
 # The plan: from a forest renderer to a game engine
 
-Written 2026-12-18, brought up to date 2026-12-21 with 0.10.0. `ROADMAP.md` keeps the detailed list for the look of the world (still as of
+Written 2026-12-18, brought up to date 2026-12-21 with 0.10.1. `ROADMAP.md` keeps the detailed list for the look of the world (still as of
 2026-12-18); this file is the order of work for everything. `CHANGELOG.md` says what each version brought, `ENGINE.md` how it works today,
 `docs/LIVING_WORLD.md` what lives in the world and what is still missing from it.
 
@@ -30,7 +30,7 @@ no hunger or thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-1. **0.10.0 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
+1. **0.10.1 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
    Talk first. Open: can animals catch it?
 3. Wished for and still open, order to be chosen:
@@ -87,7 +87,8 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 - [ ] Tree meshes: a step between 51k and 8k triangles, and parts of a tree culled on their own
 - [ ] Ground: the choice of materials stored in a map that follows the camera instead of worked out per pixel
 - [ ] Streaming in small portions: worst frame on the move was 31-39 ms
-- [ ] Grass and close shadows from above: they cost the most in towns
+- [ ] Grass and close shadows from above: they cost the most in towns. Less work for both since 0.10.1, and the caches rest since 0.10.0
+      (the table above is from before); to be measured with Timing, "Write to a file", then the next largest part
 - [ ] `main.rs` split: gpu, world, shadows, ground, trees, sky, post, app
 
 **Done when** every ground-level view in `prof` is at 16.6 ms or less, a town from above too, and no frame on the move takes over 20 ms.

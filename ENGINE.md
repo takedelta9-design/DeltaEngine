@@ -178,7 +178,8 @@ ones under them. Parameter `stands`.
 - `prof.mark(&mut e, "name")` books the time since the last mark under that name. Add one after every new pass.
 - In the game: F1, page **Timing** (`timing.rs`, `draw_timing_tab` in ui_proto.rs), or kept in a corner while playing. `Prof::arm` switches the marks on for a frame only while one of the two
   shows and one of three readback buffers is free, so nothing is ever waited for. "waiting for the GPU" is the wait for the frame before last.
-- "What does the ground cost here?" on that page (`measure.rs`) leaves out one thing after the other for a second each and writes every part's time to `out/ground_parts.txt`. To try
+- "Write to a file" on that page adds its numbers to `out/timing.txt`, with place, hour and sizes: the way to compare before and after.
+- "Ground cost" on that page (`measure.rs`) leaves out one thing after the other for a second each and writes every part's time to `out/ground_parts.txt`. To try
   something new, add a line to `TRIES`.
 - `land_light` (landlight.wgsl): hill and cloud shadow near the ground, one map of 512 x 512 m per frame. Grass, debris and ground read it.
   Trees get theirs once per tree in cull.wgsl, packed into the top 8 bits of the mesh list.
@@ -202,6 +203,9 @@ ground), and each bit of it is either drawn as a blade or counted in a haze over
 much is drawn; `sward_haze`, called by `shade_ground`, holds exactly the rest, out to the horizon.
 - Blades: 7 nested torus grids of 320 x 320 cells (6 cm to 4 m), 4 blades a cell. Each grid reaches from the feet to its own range (9 m to 600 m), and
   each blade thins away alone at a distance of its own. Cells behind last frame's depth are skipped (occl.wgsl, shared with the trees).
+- Which cells the card looks at is decided before (`blades.rs`, `grasspatch.wgsl`): `ggen` gets only the strips the grids have moved into, `gcull` the
+  rectangle of each grid the view can touch. If a blade may grow taller or stand further from its cell, `View::patch` has to know (`more`); the test
+  `grass_view` tries every cell over hills.
 - Haze: four slices along the ray through the height of the sward, each with the tuft noise of its own place. Blades are seen through what
   haze lies before them. Where less than 2% of the ground shows, its materials are not worked out at all.
 - Light: `sward_light` for both, with self-shadow from the same amount of grass. The close range map only adds the fine shadows on top.
@@ -271,7 +275,7 @@ it by itself; only a jump of more than 1.6 degrees counts. **Whoever adds a slid
 - Close range maps (near.rs; `near_sun`, `near_grass`, `near_sky` in common.wgsl), under 120 m above the ground. Two sun maps, 18 m and 64 m
   half width (2 and 6 cm per texel), hold debris, plants and the stems of all trees around (neartree.wgsl finds them, also behind the camera);
   their shadows soften with the height they fall from. A third, 14 m half width, holds grass (the first two of its three lists): it shades the ground and debris, and, more
-  softly, the blades themselves. A top-down height map of the debris gives the sky each bit of ground loses (propsao.wgsl). `NO_NEAR=1` turns all off.
+  softly, the blades themselves. The wide map is kept once without people, birds and houses (`still`), and they are drawn over a copy of it. A top-down height map of the debris gives the sky each bit of ground loses (propsao.wgsl); both stay until the map moves, things change (`Props::moves`) or the eye is 2 m further. `NO_NEAR=1` turns all off.
 - To rebuild: `python tools/fetch_scans.py`, `tools/props_mesh.py` (inside Blender), `python tools/props_tex.py` -> `assets/props`.
 
 ## People (`creator.bat`; human.rs, creator.rs, studio.rs, human.wgsl, refine.wgsl, scatter.wgsl)
