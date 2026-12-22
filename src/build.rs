@@ -20,6 +20,23 @@ pub struct Facts {
     pub wealth: f32, // 0 poor .. 1 rich
     pub year: i32,   // of the world, in which it was built: 1..=300
     pub land: Land,
+    pub home: Household,
+}
+// who lives there (a business: nobody, and its own trade)
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Household {
+    pub heads: u8,    // how many
+    pub babies: u8,   // of them under 3
+    pub children: u8, // 3 to 14
+    pub old: u8,      // 65 and over
+    pub work: u8,     // the trade of the best paid of them; NO_WORK: nobody works
+}
+pub const NO_WORK: u8 = 255;
+// of the ages of those who live there, and the jobs as `wealth` takes them
+fn household(ages: &[i32], jobs: &[(usize, bool)]) -> Household {
+    let count = |a: std::ops::Range<i32>| ages.iter().filter(|y| a.contains(y)).count().min(255) as u8;
+    let best = jobs.iter().max_by(|a, b| (pay(a.0) + if a.1 { 0.2 } else { 0.0 }).total_cmp(&(pay(b.0) + if b.1 { 0.2 } else { 0.0 })));
+    Household { heads: ages.len().min(255) as u8, babies: count(0..3), children: count(3..15), old: count(65..200), work: best.map_or(NO_WORK, |j| j.0 as u8) }
 }
 // the climate and the ground where it stands
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -93,12 +110,13 @@ pub fn of_home(b: &Book, h: u32, ground: f32) -> Facts {
     let s = b.house(h);
     let who = b.lives(h);
     let jobs: Vec<(usize, bool)> = who.iter().filter_map(|p| b.work(*p, TODAY)).map(|(f, boss)| (b.trade(f), boss)).collect();
-    Facts { wealth: wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground) }
+    let home = household(&who.iter().map(|p| b.age(*p, TODAY)).collect::<Vec<_>>(), &jobs);
+    Facts { wealth: wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home }
 }
 // of the business f: what its trade brings, and how many it employed
 pub fn of_firm(b: &Book, f: u32, ground: f32) -> Facts {
     let s = b.shop(f);
-    Facts { wealth: firm_wealth(b.trade(f), b.most(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground) }
+    Facts { wealth: firm_wealth(b.trade(f), b.most(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home: Household { work: b.trade(f) as u8, ..Default::default() } }
 }
 fn firm_wealth(trade: usize, most: u32) -> f32 {
     (pay(trade) + (most as f32 / 60.0).min(1.0) * 0.2).min(1.0)
@@ -107,7 +125,20 @@ fn firm_wealth(trade: usize, most: u32) -> f32 {
 pub fn made_facts(seed: u32, trade: Option<usize>, most: u32, at: (f32, f32), ground: f32) -> Facts {
     let die = |n: u32| (worldsim::grid::hash(seed ^ n.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / 16777216.0;
     let wealth = trade.map_or_else(|| 0.1 + 0.85 * die(21), |t| firm_wealth(t, most));
-    Facts { wealth, year: 1 + (die(22) * 299.0) as i32, land: land_at(at, ground) }
+    // a young family, a full house, a couple, an old couple, somebody old alone
+    let ages: &[i32] = match (die(23) * 5.0) as u32 {
+        0 => &[29, 27, 5, 1],
+        1 => &[44, 41, 16, 12, 9, 70],
+        2 => &[36, 33],
+        3 => &[72, 69],
+        _ => &[78],
+    };
+    let home = match trade {
+        Some(t) => Household { work: t as u8, ..Default::default() },
+        None if ages[0] >= 65 => household(ages, &[]),
+        None => household(ages, &[((die(24) * 24.0) as usize, die(25) < 0.2)]),
+    };
+    Facts { wealth, year: 1 + (die(22) * 299.0) as i32, land: land_at(at, ground), home }
 }
 
 // ---- openings. The walls: 0 the front, 1 the back, 2 the end at +x, 3 the end at -x
@@ -750,8 +781,15 @@ mod tests {
         assert!((0.0..=1.0).contains(&wealth(&[(DOCTOR, true); 9], 1, 400.0)));
     }
     #[test]
+    fn a_household_is_counted() {
+        use worldsim::people::trades::{DOCTOR, MINE};
+        let h = household(&[40, 38, 14, 2, 65], &[(MINE, false), (DOCTOR, false)]);
+        assert_eq!(h, Household { heads: 5, babies: 1, children: 1, old: 1, work: DOCTOR as u8 });
+        assert_eq!(household(&[80], &[]).work, NO_WORK);
+    }
+    #[test]
     fn the_card_reads_the_facts_as_they_are_packed() {
-        let f = Facts { wealth: 1.0, year: 300, land: Land { warm: 11.0, rain: 800.0, wood: 0.5, rock: GRAVEL, habit: 0 } };
+        let f = Facts { wealth: 1.0, year: 300, land: Land { warm: 11.0, rain: 800.0, wood: 0.5, rock: GRAVEL, habit: 0 }, home: Default::default() };
         let v = f.packed();
         assert_eq!((v & 255, v >> 8 & 511, v >> 17 & 7, (v >> 20 & 63) as f32 - 20.0, (v >> 26) * 50), (255, 300, 6, 11.0, 800));
         let text = include_str!("build.wgsl");
@@ -761,7 +799,7 @@ mod tests {
     }
     fn of(seed: u32, trade: u8) -> Inside {
         let die = |n| die(seed, n);
-        let facts = Facts { wealth: die(1), year: 1 + (die(2) * 299.0) as i32, land: Land { warm: 9.0, rain: 800.0, wood: die(3), rock: (die(4) * 7.0) as u8, habit: (die(5) * 256.0) as u8 } };
+        let facts = Facts { wealth: die(1), year: 1 + (die(2) * 299.0) as i32, land: Land { warm: 9.0, rain: 800.0, wood: die(3), rock: (die(4) * 7.0) as u8, habit: (die(5) * 256.0) as u8 }, home: Default::default() };
         let half = if trade == HOME { Vec2::new(4.6 + 1.8 * die(6), 3.5 + die(7)) } else { Vec2::new(7.0, 5.0) };
         Inside { half, storeys: 1 + (die(8) * 2.0) as u8, high: 2.65, deep: 1.0, key: 0x4123_4567, trade, seed, facts }
     }
