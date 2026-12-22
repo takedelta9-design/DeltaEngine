@@ -1106,7 +1106,9 @@ impl Atlas {
             if (d as f32) < a || d as f32 > z {
                 self.watch = None;
             }
-            (self.day, self.play) = ((d as f32 + if self.watch.is_some() { 0.0 } else { 364.0 }).clamp(0.0, TODAY as f32), false);
+            // over all the years: to the end of the year in which it was, so that it has happened and the year shown is the one clicked
+            let d = if self.watch.is_some() { d } else { d.div_euclid(365) * 365 + 364 };
+            (self.day, self.play) = ((d as f32).clamp(0.0, TODAY as f32), false);
         }
         self.returns |= back;
         goes
