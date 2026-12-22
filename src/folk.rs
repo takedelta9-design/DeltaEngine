@@ -594,6 +594,10 @@ impl Body {
         let still = |sc: &mut Scene, look: Vec3| sc.set_world_steer(Vec2::ZERO, None, 0, (head - look * 2.5, look));
         let sits = sc.settle.is_some();
         let between = matches!(self.state, State::Down | State::Up);
+        // (whoever has just been talked to does not say hello again when it is over)
+        if self.talk {
+            self.greeted = 0.0;
+        }
         if self.talk && !between {
             let look = to_player.normalize_or(Vec3::Z);
             still(sc, look);
