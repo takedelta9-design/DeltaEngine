@@ -1661,7 +1661,8 @@ impl Act {
                 let l = Lands::of(&s.stage, me, self.high, self.vy, mover.velocity(), bare);
                 self.lands = (!onto).then_some(l);
                 // uphill the ground comes up to them before they come down to it
-                let uphill = s.stage.world_mode && !onto && self.vy > 0.0 && self.high < crate::world::terrain_h(me.x, me.y) - 0.01 && matches!(&self.doing, Do::Jump(j) if j.air_t > 0.1);
+                let sunk = crate::world::terrain_h(me.x, me.y) - self.high; // (just off a slope it may be a little, far in they have run into a hill)
+                let uphill = s.stage.world_mode && !onto && self.vy > 0.0 && sunk > 0.01 && matches!(&self.doing, Do::Jump(j) if j.air_t > 0.1 || sunk > 0.15);
                 let down = self.vy <= 0.0 && self.high <= under || uphill;
                 if s.stage.world_mode && s.stage.bodies && !onto && l.falls() && (self.vy < -5.0 || down) {
                     s.stage.tumble = Some(v3(mover.velocity(), self.vy));
@@ -2537,6 +2538,11 @@ impl Act {
                     aside = (1..=12).map(|i| (hip - v2(f).lerp(v2(ball), 0.5)) * (i as f32 / 12.0) * 1.2).find(|by| free(*by)).unwrap_or(Vec2::ZERO);
                 }
                 let mut up = if aside == Vec2::ZERO { need.min(0.30) } else { 0.0 };
+                // a leap into a hill: the hill comes up to the foot, above the ground they left, long before they are about to land
+                if self.air && s.stage.world_mode {
+                    let hill = [f, ball, heel].map(|p| crate::world::terrain_h(p.x, p.z));
+                    up = up.max((hill[1] + 0.035 - ball.y).max(hill[0].max(hill[2]) + z.ankle + 0.01 - f.y).min(0.60));
+                }
                 if let (Some(o), true) = (&j.over, self.air || j.phase == JumpPhase::Load && j.pin[k].is_none()) {
                     // over a stick they fold early and come down late
                     let off = ((v2(f.lerp(ball, 0.5)) - o.mid).dot(o.way).abs() - o.half - 0.06).max(0.0);

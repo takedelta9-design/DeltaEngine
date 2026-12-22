@@ -13,6 +13,12 @@ pub const LEVELS: usize = 3;
 pub const TRIS: [usize; LEVELS] = [usize::MAX, 9000, 3200]; // triangles of a body, about
 const MOST: usize = 128; // people in a frame
 
+// how a point of clothing says which cloth it is (of cloth::CLOTHS): where skin has how much hair lies over it, clothes go below
+// zero (made_of in npc_imp.wgsl reads it)
+fn made_of_cloth(cloth: usize) -> f32 {
+    -((cloth.min(5) + 1) as f32) / 8.0
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Point {
@@ -315,11 +321,11 @@ impl Lod {
             let i = *i as usize;
             let n = nrm[i].normalize_or(Vec3::Y);
             let (bi, bw) = d.hung(i);
-            let (rgb, off) = sc.imp_cloth.get(i).copied().unwrap_or(([0.0; 3], 0.0));
+            let (rgb, off, cloth) = sc.imp_cloth.get(i).copied().unwrap_or(([0.0; 3], 0.0, 0));
             let skin = off <= 0.0;
             Point {
                 pos: (r.p[i] + n * off).to_array(),
-                nrm: n8(n, sc.scalp_weights().get(i).copied().unwrap_or(0.0)),
+                nrm: n8(n, if skin { sc.scalp_weights().get(i).copied().unwrap_or(0.0) } else { made_of_cloth(cloth) }),
                 uv: *uv,
                 col: if skin { [0, 0, 0, 65535] } else { u16_([rgb[0], rgb[1], rgb[2], 0.0]) },
                 bi,
@@ -351,7 +357,7 @@ impl Lod {
         // the hat, a rigid piece on the head bone: drawn with the hair, so it is in the shadows and the pictures too
         if let Some(h) = hat {
             let first = v.len() as u32;
-            v.extend(h.points.iter().map(|&(p, n, c)| Point { pos: (joint + p).to_array(), nrm: n8(n, 0.0), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: [head as u8, 0, 0, 0], bw: [255, 0, 0, 0], side: 0.0 }));
+            v.extend(h.points.iter().map(|&(p, n, c)| Point { pos: (joint + p).to_array(), nrm: n8(n, made_of_cloth(h.cloth)), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: [head as u8, 0, 0, 0], bw: [255, 0, 0, 0], side: 0.0 }));
             idx.extend(h.idx.iter().map(|i| i + first));
         }
         // apron, belt and neck scarf over the clothed body, each point bent with the two points under it
@@ -384,7 +390,7 @@ impl Lod {
                 let c = q.colour;
                 let mut bw: [u8; 4] = std::array::from_fn(|i| (l[i].1 / sum * 255.0) as u8);
                 bw[0] += (255 - bw.iter().map(|w| *w as u32).sum::<u32>()) as u8;
-                Point { pos: q.p.to_array(), nrm: n8(q.n, 0.0), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: std::array::from_fn(|i| l[i].0), bw, side: 0.0 }
+                Point { pos: q.p.to_array(), nrm: n8(q.n, made_of_cloth(q.cloth)), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: std::array::from_fn(|i| l[i].0), bw, side: 0.0 }
             }));
             idx.extend(m.idx.iter().map(|i| i + first));
         }
@@ -412,7 +418,7 @@ impl Lod {
         // skirts and the lower parts of long tops: cloth tubes round both legs, the same at every level of mesh
         let (skirt, tri) = sc.cloth.impostor_skirts(d, r);
         let first = v.len() as u32;
-        v.extend(skirt.iter().map(|s| Point { pos: s.pos.to_array(), nrm: n8(s.nrm, 0.0), uv: [0.0; 2], col: u16_([s.col.x, s.col.y, s.col.z, 0.0]), bi: s.bi, bw: s.bw, side: 0.0 }));
+        v.extend(skirt.iter().map(|s| Point { pos: s.pos.to_array(), nrm: n8(s.nrm, made_of_cloth(s.cloth)), uv: [0.0; 2], col: u16_([s.col.x, s.col.y, s.col.z, 0.0]), bi: s.bi, bw: s.bw, side: 0.0 }));
         idx.extend(tri.iter().map(|i| first + i));
         let mk = |label, contents: &[u8], usage| gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage });
         Body {

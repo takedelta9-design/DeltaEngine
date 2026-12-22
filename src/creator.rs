@@ -101,7 +101,7 @@ pub struct Scene {
     pub skull: (Vec3, Vec<f32>), // the shape of the head that hair slides over: see comb.wgsl
     pub imp_hair: Vec<Vec<Vec3>>, // lightweight head-local guide strands for crowd impostor baking
     imp_hair_ready: bool,         // lazily populated on first impostor bake
-    pub imp_cloth: Vec<([f32; 3], f32)>, // cached per-vertex impostor clothing (rgb, outward_offset_m)
+    pub imp_cloth: Vec<([f32; 3], f32, usize)>, // cached per-vertex impostor clothing (rgb, outward_offset_m, of cloth::CLOTHS)
     shoes: Option<cloth_dress::Shoes>,   // townspeople only
     pub shod: Vec<usize>,                // points of the body that are leather
     pub grown: Option<Grown>, // hair that is ready to be given to the card
@@ -1409,7 +1409,7 @@ impl Scene {
         let Some(s) = self.shoes else { return };
         for &v in &self.shod {
             if self.imp_cloth[v].1 <= 0.0 {
-                self.imp_cloth[v] = (s.colour, 1e-5);
+                self.imp_cloth[v] = (s.colour, 1e-5, 5); // leather
             }
         }
     }
