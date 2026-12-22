@@ -114,6 +114,19 @@ fn scalp_tint(c: &Person) -> [f32; 3] {
     let dull = tint[0] * 0.35 + tint[1] * 0.45 + tint[2] * 0.20;
     tint.map(|c| c + (dull - c) * 0.45)
 }
+// a save is written beside the old one and then takes its place: a full disk or a crash half way does not leave a cut-off file
+fn save_text(path: &str, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let new = format!("{}.new", path);
+    let mut f = std::fs::File::create(&new)?;
+    f.write_all(text.as_bytes())?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&new, path)
+}
 // somebody's hair, grown and waiting for the card (Scene::growth)
 pub struct Grown {
     groom: Option<groom::Groom>,
@@ -2819,10 +2832,9 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.c.hair_red = self.s.rnd() * 0.6;
                 }
                 4 => {
-                    let _ = std::fs::create_dir_all("characters");
                     let c = &self.s.c;
                     let t = format!("# treeworld hair\n{}look_hair_dark {}\nlook_hair_red {}\nlook_hair_grey {}\n", self.s.hair_text(), c.hair_dark, c.hair_red, c.hair_grey);
-                    self.p.note = match std::fs::write("characters/hair.txt", t) {
+                    self.p.note = match save_text("characters/hair.txt", &t) {
                         Ok(_) => "saved characters/hair.txt".into(),
                         Err(e) => format!("could not save: {}", e),
                     };
@@ -3022,8 +3034,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.skin_for();
                 }
                 4 => {
-                    let _ = std::fs::create_dir_all("characters");
-                    self.p.note = match std::fs::write("characters/last.txt", self.s.text()) {
+                    self.p.note = match save_text("characters/last.txt", &self.s.text()) {
                         Ok(_) => "saved characters/last.txt".into(),
                         Err(e) => format!("could not save: {}", e),
                     };
@@ -3450,4 +3461,21 @@ fn live(st: Studio, s: Scene, v: View) {
     let seen = vec![0.0; s.handles.len()];
     let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn a_save_replaces_the_old_one_and_leaves_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!("treeworld-save-{}", std::process::id()));
+        let file = dir.join("sub/last.txt");
+        let path = file.to_str().unwrap();
+        save_text(path, "a long first save\n").unwrap();
+        save_text(path, "short\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "short\n");
+        assert_eq!(std::fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
