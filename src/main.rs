@@ -4598,7 +4598,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                     // out of sight nothing holds the frames back, as no picture is put anywhere: the card would run flat out. The world goes on, slower
                     // (33 ms is within what a step may be, so its clock keeps time)
-                    if self.win.as_ref().is_some_and(|w| w.is_minimized() == Some(true)) {
+                    let unseen = self.win.as_ref().is_some_and(|w| w.is_minimized() == Some(true));
+                    if unseen {
                         std::thread::sleep(std::time::Duration::from_millis(33));
                     }
                     let now = Instant::now();
@@ -4607,7 +4608,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     self.last = now;
                     let t = (now - self.t0).as_secs_f32();
                     if self.r.is_some() {
-                        self.npcs.feed_frame_dt(raw_dt);
+                        // (that wait is no sign of a slow card: it must not cost the people their detail)
+                        if !unseen {
+                            self.npcs.feed_frame_dt(raw_dt);
+                        }
                         // timing: the frame time is always kept; the GPU marks and the rest only while the Timing page or its overlay shows
                         let pl = &self.ui_state.players[0];
                         let want = pl.show_timing || (pl.drawer_open && pl.tab == 3) || self.measure.is_some();
