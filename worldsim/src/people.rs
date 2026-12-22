@@ -411,6 +411,23 @@ impl Sim<'_> {
             }
         }
     }
+    // whoever took a child in can marry and move out: then others do
+    fn alone(&mut self) {
+        let day = self.now() + YEAR - 1;
+        for i in 0..self.living.len() {
+            let k = self.living[i];
+            let home = self.all[k as usize].home as usize;
+            if self.age(k, day) >= 17.0 || self.homes[home].who.iter().any(|p| self.age(*p, day) >= 18.0) {
+                continue;
+            }
+            if let Some(by) = self.guardian(k, day) {
+                let to = self.all[by as usize].home;
+                self.enter(k, to, day);
+                let at = self.homes[to as usize].place;
+                self.tell(day, Kind::Taken, k, by, at);
+            }
+        }
+    }
     fn guardian(&self, child: u32, day: i32) -> Option<u32> {
         let c = &self.all[child as usize];
         let mut kin = vec![];
@@ -686,6 +703,7 @@ impl Sim<'_> {
         self.count();
         self.work();
         self.lives();
+        self.alone();
         self.pops.push(self.places.iter().map(|p| p.pop as u16).collect());
         self.hits.push(self.places.iter().map(|p| p.hit as u16).collect());
         self.places.iter_mut().for_each(|p| p.fever = (p.fever * 0.4).max((p.hit as f32 / p.pop.max(1) as f32 * 2.5).min(1.0)));
