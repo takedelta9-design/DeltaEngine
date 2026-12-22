@@ -39,6 +39,7 @@ pub const PARAMS: &[PDef] = &[
     p("saturation", "Camera", 1.0, 0.0, 2.0),
     p("warmth", "Camera", 0.0, -1.0, 1.0),
     p("vignette", "Camera", 0.25, 0.0, 1.0),
+    p("hour_colour", "Camera", 1.0, 0.0, 1.5), // how far morning, noon, evening and night get colours of their own (post.wgsl)
     p("bloom", "Camera", 0.35, 0.0, 1.5),
     p("fov", "Camera", 60.0, 20.0, 110.0),
     p("leaf_hue", "Trees", 0.0, -1.0, 1.0),
@@ -399,6 +400,11 @@ fn light_raw_atm(a: Atm, sun: Vec3, y: f32) -> (Vec3, Vec3, Vec3, Vec3) {
     let amb_gnd = (sun_rad * sun.y.max(0.0) + amb_sky) * Vec3::new(0.11, 0.12, 0.06) * 0.95;
     (sun_rad, amb_sky, amb_gnd, ms)
 }
+// 0 by day, 1 in the night, from the sine of the sun's height (post.wgsl has the same line)
+pub fn night(sun_y: f32) -> f32 {
+    let t = ((sun_y + 0.08) / 0.12).clamp(0.0, 1.0);
+    1.0 - t * t * (3.0 - 2.0 * t)
+}
 pub fn light(p: &Params, sun: Vec3, cam_y: f32) -> Light {
     static K_REF: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     let y = cam_y.clamp(0.0, 3000.0);
@@ -431,7 +437,8 @@ pub fn light(p: &Params, sun: Vec3, cam_y: f32) -> Light {
     }
     .max(1e-4);
     let auto = (k_ref / k_now).powf(auto_exp).min(400.0);
-    let out = Light { sun_rad, amb_sky, amb_gnd, ms, exposure: 0.38 * auto * 2f32.powf(exp_p) };
+    // the eye does not make day of the night: once the sun is under, less is made up for it. Lamps are set against the exposure and keep their strength
+    let out = Light { sun_rad, amb_sky, amb_gnd, ms, exposure: 0.38 * auto * 2f32.powf(exp_p) * (1.0 - 0.26 * night(sun.y)) };
     CACHE.with(|c| *c.borrow_mut() = Some((lkey, out)));
     out
 }
