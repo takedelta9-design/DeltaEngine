@@ -190,8 +190,9 @@ fn worn_wall(t: Tex, m: u32, q: vec3<f32>, s: f32, y: f32, way: vec3<f32>, seed:
     let at = vec2<f32>(s + seed * 61.0, y + seed * 23.0);
     let low = 1.0 - smoothstep(0.2, 1.1, y);
     if (m == M_PLASTER) {
-        let b = blotch(at, 0.45) + 0.12 * low;
-        let edge = 1.06 - 0.31 * worn;
+        // in a few large pieces, from the foot of the wall upwards
+        let b = vnoise(at / 1.3) * 0.82 + vnoise(at * 5.0 + 17.0) * 0.18 + 0.22 * low;
+        let edge = 1.08 - 0.3 * worn;
         let gone = smoothstep(edge, edge + 0.015, b);
         let brick = stuff_at(M_BRICK, q, way, vec3<f32>(0.25, 0.11, 0.075));
         o.alb = mix(o.alb * (1.0 - 0.3 * smoothstep(edge - 0.035, edge, b)), brick.alb, gone);
