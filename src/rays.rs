@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 pub static ON: AtomicBool = AtomicBool::new(false);
+// the card can trace rays at all, whatever is set: known once it is opened
+pub static CAN: AtomicBool = AtomicBool::new(true);
 const N: i32 = 64; // the block of cells whose trees are in the structure: 384 m square
 const MAX_CHAR_RT: usize = 8; // Player + up to 6 Hero NPCs + spare dynamic character proxies in TLAS
 const CHAR_TAG: u32 = 0x80_0000; // bit 23 of 24-bit Vulkan instanceCustomIndex marks a character hit
