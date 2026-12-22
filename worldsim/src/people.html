@@ -124,8 +124,11 @@ const chip = (p, self) => `<a class="one${self ? " self" : ""}" href="#p${p}">${
 const parents = p => [P.mother[p], P.father[p]].filter(x => x !== NONE);
 function related(a, b) { // what b is to a
   if (parents(a).includes(b)) return woman(b) ? "mother" : "father";
+  if (parents(b).includes(a)) return woman(b) ? "daughter" : "son";
   if (parents(a).some(m => parents(b).includes(m))) return woman(b) ? "sister" : "brother";
+  if ([...happened(a)].some(i => E.kind[i] === WED && (E.a[i] === b || E.b[i] === b))) return woman(b) ? "wife" : "husband";
   if (parents(a).some(m => parents(m).includes(b))) return woman(b) ? "grandmother" : "grandfather";
+  if (parents(b).some(m => parents(m).includes(a))) return woman(b) ? "granddaughter" : "grandson";
   if (parents(a).some(m => parents(m).some(g => parents(b).includes(g)))) return woman(b) ? "aunt" : "uncle";
   return "neighbour";
 }
