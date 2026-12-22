@@ -432,6 +432,8 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let trade = [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10];
     let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0 };
     let worn = creator::cloth_dress::outfit(&who, &mut || d.next());
+    let shod = creator::cloth_dress::shoes(&who, &mut || d.next());
+    let leather = Vec3::from_array(shod.colour);
     let colour = |i: usize| worn[i].map(|g| g.colour());
     let skin = Vec3::new(0.42, 0.24, 0.16);
     let top = colour(0).unwrap_or(skin);
@@ -449,7 +451,12 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
         let knee = p(s * 0.10, 0.50);
         limb(o, p(s * 0.10, 0.92), knee, 0.085, 0.060, legs.unwrap_or(if dress { skin } else { top }));
         limb(o, knee, p(s * 0.11, 0.05), 0.058, 0.040, legs.unwrap_or(skin));
-        limb(o, p(s * 0.11, 0.04), p(s * 0.11, 0.04) + fwd * 0.14, 0.045, 0.035, skin); // nobody wears shoes yet
+        // the sole on the ground; a boot is sturdier, and its shaft shows where no trouser leg hangs over it
+        let (heel, toe) = if shod.boot { (0.056, 0.048) } else { (0.046, 0.037) };
+        limb(o, p(s * 0.11, heel / tall), p(s * 0.11, toe / tall) + fwd * 0.14, heel, toe, leather);
+        if shod.boot && !matches!(bot_wear, Some(15 | 16)) {
+            limb(o, p(s * 0.11, 0.06), p(s * 0.11, 0.21), 0.052, 0.054, leather);
+        }
         let elbow = p(s * 0.27, 1.13);
         // a waistcoat has no sleeves: the shirt's are seen
         let sleeve = if worn[2].is_some_and(|g| g.wear == 1) { top } else { coat };
