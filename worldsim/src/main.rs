@@ -4,6 +4,7 @@
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
 // worldsim beasts <folder>: what is in its animals.bin
+// worldsim outbreak <folder> [days] [seed]: what would happen from the first day of the game on, as nobody steps in. It changes nothing in the folder
 struct Say(std::time::Instant, Option<std::path::PathBuf>, std::sync::atomic::AtomicUsize);
 impl worldsim::look::Watch for Say {
     fn looks(&self) -> bool {
@@ -84,6 +85,21 @@ fn main() {
             t => return b.search(t, 40).iter().for_each(|r| println!("{:30} {:30} {:?}", r.0, r.1, r.2)),
         };
         println!("{}", b.page(to).plain());
+        return;
+    }
+    if a.get(1).is_some_and(|s| s == "outbreak") {
+        use worldsim::people::book::{risen::{Land, Outbreak, State, DAY}, Book};
+        let dir: &std::path::Path = a.get(2).expect("the folder of a world").as_ref();
+        let (Some(b), Some(land)) = (Book::read(dir), Land::read(dir)) else { return println!("no people.bin there that can be read") };
+        let days: i32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(30);
+        let mut o = Outbreak::begin(land, a.get(4).and_then(|s| s.parse().ok()).unwrap_or(b.seed));
+        println!("{} people, {} towns, {} roads, {} ships", o.land.souls.len(), o.land.towns.len(), o.land.ways.iter().filter(|w| !w.sea).count(), o.land.ways.iter().filter(|w| w.sea).count());
+        for day in 1..=days {
+            o.go(DAY);
+            let [live, bitten, dead, up, down] = o.count();
+            println!("after day {day:3}: {live:6} live, {bitten:5} of them bitten; {dead:4} lie dead, {up:6} walk, {down:5} put down | towns: {} struck, {} held, {} fallen", o.towns(State::Struck), o.towns(State::Held), o.towns(State::Fallen));
+        }
+        println!("{}", o.tell(&|p| b.name(p)));
         return;
     }
     let seed: u32 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(42);

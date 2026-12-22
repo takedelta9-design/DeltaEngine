@@ -652,6 +652,6 @@ All 16 threads of the processor, a whole year each time, run twice. The 300 year
 - Real rules will do more per action. To be safe, plan with twice these times.
 
 ## Still to decide
-1. Can animals catch the outbreak, or only people?
+1. Can animals catch the outbreak, or only people? Only people (decided 2026-12-21).
 2. Fuel, plastic and rubber come from coal here, because the world has coal but no oil. Adding oil would mean changing how the land is made.
 3. What can a player take home from each animal and plant, and what skill does it need?

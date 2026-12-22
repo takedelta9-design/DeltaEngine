@@ -10,6 +10,9 @@ use super::*;
 #[path = "folk.rs"]
 pub mod folk;
 
+#[path = "risen.rs"]
+pub mod risen;
+
 pub const TODAY: i32 = YEARS * YEAR;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
