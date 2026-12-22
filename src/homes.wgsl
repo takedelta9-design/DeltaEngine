@@ -55,7 +55,7 @@ fn vs_home(v: MIn, @builtin(vertex_index) vi: u32) -> HV {
     if (near > 0u) {
         let h = houses[near - 1u];
         o.wp = part_rel(h, p.q - vec3<f32>(0.0, b.more.x, 0.0));
-        o.keep = select(1.0 - opened(h), 0.0, v.shape == WALLS);
+        o.keep = select(1.0 - opened(h), 0.0, (v.shape & 255u) == WALLS);
         if (o.keep <= 0.0) {
             o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
             return o;
@@ -216,6 +216,11 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
         alb *= 0.75 + 0.5 * n1;
         let l = select(s, q.x, in.f >= 4u);
         lit = 1.0 - 0.6 * lines(l, 0.24, 0.02, px) * step(0.3, in.size.y);
+    } else if (in.f >= 10u) {
+        // trim, dark timber and iron, dressed stone (build.wgsl: face_of)
+        var c = vec3<f32>(0.52, 0.49, 0.42);
+        if (in.f == 11u) { c = vec3<f32>(0.045, 0.058, 0.055); } else if (in.f == 12u) { c = vec3<f32>(0.27, 0.255, 0.22); }
+        alb = c * (0.85 + 0.3 * n1);
     } else if (in.f == 4u) {
         // rows of tiles from the eaves to the ridge
         let up = (1.0 - abs(q.z) / (in.size.y + OVER)) * length(vec2<f32>(in.size.y, in.size.w));
