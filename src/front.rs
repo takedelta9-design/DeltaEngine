@@ -219,6 +219,10 @@ impl Front {
         let load = saves.iter().find(|s| s.id == set.save && there(&s.world)).cloned();
         Front { page, seed: dice(), worlds, saves, load, age: 0.0, at: 0, broke: broke && page != Page::Gone, failed: false, mouse: (-1.0, -1.0), saved: set.clone(), set, note: String::new(), #[cfg(test)] keep: false }
     }
+    // what went wrong last, to be said below the lines; the pause menu shows it too
+    pub fn note(&self) -> &str {
+        &self.note
+    }
     pub fn making(&self) -> bool {
         self.page == Page::Making
     }
