@@ -53,6 +53,7 @@ pub enum To {
     Back,
     Ground,
     Open, // a bag: kneel down and look through it
+    Eat,
 }
 #[derive(Clone, Debug)]
 pub struct Chore {
@@ -727,6 +728,22 @@ impl Act {
                     _ => {}
                 }
             }
+            To::Eat => {
+                if goods::kcal(&items[i].kind) <= 0.0 {
+                    return Err("nothing to eat".into());
+                }
+                if !s.hunger.wants() {
+                    return Err("not hungry".into());
+                }
+                // it lies there, or the bag it is in does
+                let lies = match place { Place::In(b) => b, _ => i };
+                if items[lies].loose() && v2(items[lies].at).distance(s.place) > 2.4 {
+                    return Err("too far off".into());
+                }
+                if place != Place::Hand {
+                    some_of(t, open)?;
+                }
+            }
             _ => {}
         }
         let in_bag = |b: usize, k: usize| goods::chore(t, &items[i], &items[b], k);
@@ -738,6 +755,7 @@ impl Act {
             w => Ok(w),
         };
         Ok(match (place, to) {
+            (_, To::Eat) => Step::Wait(crate::hunger::meal(goods::kcal(&items[i].kind))),
             (Place::Loose, To::Ground) | (Place::Back, To::Back) => Step::Done,
             (Place::In(b), To::Bag(c)) if b == c => Step::Done,
             (Place::Loose, _) => {
@@ -858,6 +876,10 @@ impl Act {
         if let To::Bag(b) = c.to {
             goods::fits(&s.stage.items, i, b)?;
         }
+        if c.to == To::Eat {
+            // (they may have walked off from it meanwhile)
+            self.next_step(s, &s.stage.items, i, To::Eat)?;
+        }
         // where it comes out
         let from = match was {
             Place::In(b) if s.stage.items[b].place == Place::Stands => At::new(super::super::stores::into(&s.stage.items[b], s.place, self.high), s.stage.items[b].rot),
@@ -912,6 +934,12 @@ impl Act {
                 self.log.push(format!("drops the {what}"));
             }
             To::Open => {}
+            // (its place in the list stays taken: the house it comes from still knows it, stores.rs)
+            To::Eat => {
+                s.hunger.eat(goods::kcal(&s.stage.items[i].kind));
+                s.stage.items[i].place = Place::Gone;
+                self.log.push(format!("eats the {what}"));
+            }
         }
         Ok(())
     }
@@ -1323,10 +1351,12 @@ impl Act {
     // what holding something does to where they can go
     pub(super) fn held_back(&mut self, s: &Scene, me: Vec2, w: &mut Want) {
         let t = &s.c.traits;
-        let load = goods::load(t, &s.stage.items, self.hands.both());
-        if load.kg > 0.0 {
-            w.gait = w.gait.min(load.gait);
-            w.go *= load.pace;
+        let hunger = s.hunger.level();
+        let load = goods::load(t, &s.stage.items, self.hands.both(), hunger);
+        w.gait = w.gait.min(load.gait);
+        w.go *= load.pace;
+        if w.gait == 2 {
+            w.go *= hunger.run();
         }
         if self.hands.chore.is_some() || self.hands.pass.is_some() || self.hands.dig.is_some() {
             w.gait = w.gait.min(1);
@@ -1582,7 +1612,7 @@ impl Act {
 }
 // how heavy somebody's things are, for what shows it
 pub fn load(s: &Scene) -> goods::Load {
-    goods::load(&s.c.traits, &s.stage.items, s.act.hands.both())
+    goods::load(&s.c.traits, &s.stage.items, s.act.hands.both(), s.hunger.level())
 }
 #[allow(dead_code)]
 pub fn strong_hand(t: &Traits) -> &'static str {
@@ -1738,6 +1768,61 @@ mod tests {
             assert!(ok && hit.is_some());
             t.end();
         }
+    }
+    // a tin is eaten from the ground, from the hand and out of the bag: it is gone, and they are less hungry. Then they starve
+    #[test]
+    fn hands_eat() {
+        needs!(Assets);
+        use crate::hunger::{Hunger, Level, LAST};
+        let mut t = Try::new();
+        for from in ["ground", "hand", "bag"] {
+            clear(&mut t);
+            t.begin(&format!("eats from the {from}"));
+            let tin = lay(&mut t, "Tin of beans", 0.8, 0.0);
+            match from {
+                "hand" => put_back(&mut t.sc, tin, &[1]),
+                "bag" => {
+                    let pack = lay(&mut t, "Backpack", 0.8, 0.0);
+                    put_back(&mut t.sc, pack, &[]);
+                    t.sc.stage.items[tin].place = Place::In(pack);
+                }
+                _ => {}
+            }
+            t.sc.hunger = Hunger { kcal: crate::hunger::FULL, starved: 0.0 };
+            assert!(may(&t.sc, Thing::Item(tin), To::Eat).is_err(), "nobody eats who is full");
+            t.sc.hunger = Hunger { kcal: 0.0, starved: 10.0 };
+            order(&mut t.sc, Thing::Item(tin), To::Eat).unwrap();
+            t.go(Vec2::ZERO, None, 1, 1.0);
+            assert_eq!(t.sc.hunger.kcal, 0.0, "it takes a moment");
+            t.go(Vec2::ZERO, None, 1, 8.0);
+            let s = &t.sc;
+            println!("RESULT from the {from}: {:?}, said {:?}", s.hunger, s.act.said);
+            assert!(s.stage.items[tin].place == Place::Gone && s.hunger.kcal > 0.0 && s.act.hands.idle() && s.act.hands.item(1).is_none());
+            t.end();
+        }
+        // no running for who starves
+        clear(&mut t);
+        let mut fast = |t: &mut Try, kcal: f32| {
+            t.begin("runs");
+            t.sc.hunger = Hunger { kcal, starved: 0.0 };
+            t.go(Vec2::Y, None, 2, 3.0);
+            (t.sc.mover.as_ref().unwrap().speed(), t.sc.world_runs())
+        };
+        let (fed, hungry, starving) = (fast(&mut t, 2000.0), fast(&mut t, 300.0), fast(&mut t, 0.0));
+        println!("RESULT m/s: fed {fed:.2?}, hungry {hungry:.2?}, starving {starving:.2?}");
+        assert!(fed.0 > hungry.0 && hungry.0 > starving.0 && fed.1 && hungry.1 && !starving.1);
+        // the dead lie down and stay there, whatever is pressed
+        t.begin("dies");
+        t.sc.hunger = Hunger { kcal: 0.0, starved: LAST };
+        assert_eq!(t.sc.hunger.level(), Level::Dead);
+        for _ in 0..10 {
+            let _ = t.sc.world_death(1);
+            t.go(Vec2::Y, None, 2, 0.5);
+        }
+        t.sc.world_jump();
+        t.go(Vec2::Y, None, 1, 3.0);
+        println!("RESULT dead: hips {:.2} m", t.hips());
+        assert!(t.hips() < 0.5 && t.sc.mover.as_ref().unwrap().down());
     }
     // what lies anywhere around them is walked up to and taken
     #[test]
