@@ -5,6 +5,7 @@
 //   - a day lasts an hour; the sun goes with it
 //   - nobody under eighteen has a body
 use crate::creator::settle::Settle;
+use crate::creator::cloth_dress::Wearer;
 use crate::creator::{Looks, Scene, Stock};
 use crate::houses::{way_of, Use, HOME};
 use crate::npc::{Npc, NpcManager, MAX_NPCS};
@@ -45,6 +46,7 @@ pub struct Dweller {
     pub job: Option<(u32, u8)>, // which building, which trade
     pub woman: bool,
     pub age: i32,
+    pub wealth: f32, // of the household, 0 poor .. 1 rich: it shows in their clothes
     kin: u32,
     rank: u32, // which of those at home
     seed: u32,
@@ -101,9 +103,10 @@ impl Town {
             let Some(home) = homes.get(h).copied() else { continue };
             let mut l: Vec<u32> = b.lives(*h).iter().copied().filter(|p| b.alive(*p) && b.home(*p) == *h && b.age(*p, TODAY) >= ADULT).collect();
             l.sort_by_key(|p| b.born(*p));
+            let wealth = crate::build::of_home(b, *h, 0.0).wealth;
             for (rank, p) in l.into_iter().enumerate() {
                 let job = b.works_at(p, TODAY - 1).and_then(|f| Some((*firms.get(&f)?, b.trade(f) as u8)));
-                all.push(Dweller { who: p, home, job, woman: b.is_woman(p), age: b.age(p, TODAY), kin: b.family_of(p), rank: rank as u32, seed: worldsim::grid::hash(p ^ 0x7ea1), day: i32::MIN, plan: vec![] });
+                all.push(Dweller { who: p, home, job, woman: b.is_woman(p), age: b.age(p, TODAY), wealth, kin: b.family_of(p), rank: rank as u32, seed: worldsim::grid::hash(p ^ 0x7ea1), day: i32::MIN, plan: vec![] });
             }
         }
         let of = |kinds: &[usize]| -> Vec<u32> { b.businesses(place).iter().filter(|f| b.shop(**f).to > TODAY && kinds.contains(&b.trade(**f))).filter_map(|f| firms.get(f).copied()).collect() };
@@ -405,9 +408,11 @@ pub enum From {
 }
 struct Errand {
     who: u32,
+    home: u32,
     seed: u32,
     rank: u32,
     trade: Option<u8>,
+    wealth: f32,
     from: From,
     deed: Deed,
     turn: u32,   // the how manieth place for the same deed
@@ -543,7 +548,11 @@ impl Errands {
             }
         }
         let body = e.make.map(|l| {
+            let (woman, age) = (l.woman, l.age);
             let mut s = Box::new(Scene::from_stock(&self.stock, e.seed, Some(l)));
+            // dressed for their work, their means and the season where they live (cloth_dress.rs)
+            let home = world::to_local2(t.solids[e.home as usize].at);
+            s.dress_for(&Wearer { woman, age, trade: e.trade.map(|t| t as usize), wealth: e.wealth, warm: crate::wild::warmth(home.x, home.y, crate::start_day()) });
             // what is slow about them is done here, so that it does not hold up the picture
             crate::studio::read_ahead(s.skin_file());
             s.ready_for_hero();
@@ -853,6 +862,26 @@ impl Folk {
     pub fn dweller(&self, who: u32) -> Option<&Dweller> {
         self.towns.iter().find_map(|t| t.all.iter().find(|d| d.who == who))
     }
+    // every home of the towns that are loaded, and whether somebody is in it and awake: the light in its windows. A home whose people have no
+    // plan for today yet is left out. It looks through everybody: call it now and then, not every picture
+    pub fn homes_now(&self) -> Vec<(u32, bool)> {
+        let (hour, day) = (self.hour(), self.day());
+        let mut o = vec![];
+        for t in &self.towns {
+            let mut lit: HashMap<u32, bool> = t.all.iter().filter(|d| d.day == day).map(|d| (d.home, false)).collect();
+            // (those who are visiting light the house they are in)
+            for n in t.all.iter().filter(|d| d.day == day).filter_map(|d| d.now(hour)) {
+                if n.part >= 1.0 && !n.deed.what.outside() && n.deed.what != Do::Sleep {
+                    if let Some(on) = lit.get_mut(&n.deed.house) {
+                        *on = true;
+                    }
+                }
+            }
+            o.extend(lit);
+        }
+        o.sort_unstable();
+        o
+    }
     fn free_spots(&self, who: u32) {
         self.taken.lock().unwrap().retain(|_, w| *w != who);
     }
@@ -973,7 +1002,7 @@ impl Folk {
             if f.state == State::Ask && !f.asked {
                 (f.asked, f.t) = (true, 0.0);
                 let house = f.house.map(|(k, s)| (k, s, towns::get().unwrap().solids[k as usize].mine(at)));
-                errands.push(Errand { who: f.who, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), from: From::Here { house, at }, deed: f.deed, turn: f.turn, part: 0.0, make: None });
+                errands.push(Errand { who: f.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Here { house, at }, deed: f.deed, turn: f.turn, part: 0.0, make: None });
             } else if f.state == State::Ask && f.t > 12.0 {
                 f.asked = false;
             }
@@ -1022,7 +1051,7 @@ impl Folk {
             }
             let d = &self.towns[a].all[b];
             let n = d.now(hour).unwrap();
-            let e = Errand { who: d.who, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), from: From::Doing(n.from), deed: n.deed, turn: n.i as u32 * 16, part: n.part, make: Some(Looks { woman: d.woman, age: d.age as f32, kin: worldsim::grid::hash(d.kin) }) };
+            let e = Errand { who: d.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Doing(n.from), deed: n.deed, turn: n.i as u32 * 16, part: n.part, make: Some(Looks { woman: d.woman, age: d.age as f32, kin: worldsim::grid::hash(d.kin) }) };
             self.waits.insert(d.who, 0.0);
             errands.push(e);
         }
@@ -1238,6 +1267,9 @@ mod tests {
         let mut t = Town::new(&b, place).unwrap();
         println!("{}: {} adults, {} of them with work, {} shops, {} inns, read in {:.0} ms", b.places[place as usize].name, t.all.len(), t.all.iter().filter(|d| d.job.is_some()).count(), t.shops.len(), t.inns.len(), t0.elapsed().as_secs_f32() * 1000.0);
         assert!(!t.all.is_empty());
+        let (least, most) = t.all.iter().fold((1.0f32, 0.0f32), |(a, b), d| (a.min(d.wealth), b.max(d.wealth)));
+        println!("RESULT households from {least:.2} to {most:.2} in means");
+        assert!(least >= 0.0 && most <= 1.0 && most - least > 0.2);
         let t0 = std::time::Instant::now();
         for day in [0, 5, 6] {
             for i in 0..t.all.len() {
@@ -1256,6 +1288,24 @@ mod tests {
             }
         }
         println!("RESULT {:.3} ms a plan", t0.elapsed().as_secs_f32() * 1000.0 / 3.0 / t.all.len() as f32);
+        for d in t.all.iter().step_by(t.all.len() / 4) {
+            println!("  {} ({}), {}: {}", b.name(d.who), d.age, b.title(d.who).map_or("no work".into(), |t| t.0.to_string()), d.plan.iter().map(|p| format!("{:02}:{:02} {:?}", p.0 as u32, (p.0.fract() * 60.0) as u32, p.1.what)).collect::<Vec<_>>().join(", "));
+        }
+        // the windows: many homes lit in the evening, few in the middle of the night
+        for i in 0..t.all.len() {
+            (t.all[i].plan, t.all[i].day) = (t.plan(&b, i, 0), 0);
+        }
+        let mut f = Folk { towns: vec![t], ..Default::default() };
+        let mut lit = |h: f64| {
+            f.clock = h;
+            let t0 = std::time::Instant::now();
+            let l = f.homes_now();
+            println!("RESULT {h:>4}: somebody awake in {} of {} homes, {:.2} ms", l.iter().filter(|h| h.1).count(), l.len(), t0.elapsed().as_secs_f64() * 1000.0);
+            l.iter().filter(|h| h.1).count() * 100 / l.len().max(1)
+        };
+        let (evening, night) = (lit(20.5), lit(2.0));
+        assert!(evening > 40 && night < 10, "{evening} {night}");
+        let t = f.towns.pop().unwrap();
         for d in t.all.iter().step_by(t.all.len() / 4) {
             println!("  {} ({}), {}: {}", b.name(d.who), d.age, b.title(d.who).map_or("no work".into(), |t| t.0.to_string()), d.plan.iter().map(|p| format!("{:02}:{:02} {:?}", p.0 as u32, (p.0.fract() * 60.0) as u32, p.1.what)).collect::<Vec<_>>().join(", "));
         }
