@@ -124,6 +124,14 @@ impl Default for Params {
         Params { v }
     }
 }
+#[test]
+fn params_take_numbers_only() {
+    let mut p = Params::default();
+    let was = (p.get("hills"), p.get("fov"));
+    p.apply_text("hills = nan\nfov = inf");
+    p.set("hills", f32::NEG_INFINITY);
+    assert_eq!((p.get("hills"), p.get("fov")), was);
+}
 impl Params {
     #[inline]
     pub fn get(&self, name: &str) -> f32 {
@@ -133,7 +141,10 @@ impl Params {
     pub fn set(&mut self, name: &str, x: f32) -> bool {
         match index(name) {
             Some(i) => {
-                self.v[i] = x.clamp(PARAMS[i].min, PARAMS[i].max);
+                // ("nan" and "inf" read as numbers, and clamp lets the first through)
+                if x.is_finite() {
+                    self.v[i] = x.clamp(PARAMS[i].min, PARAMS[i].max);
+                }
                 true
             }
             None => false,
