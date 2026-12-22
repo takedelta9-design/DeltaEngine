@@ -14,6 +14,7 @@ struct Building {
     faces: u32,
     more: vec4<f32>,     // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
     facts: u32,          // who lives there, since when, in what land (build.wgsl: wealth_of and so on); 0 for a bridge
+    soot: u32,           // 1: a smithy or works
 }
 @group(0) @binding(253) var<storage, read> buildings: array<Building>;
 // where a corner of one of its pieces is, and the way it looks. A bridge climbs
@@ -43,6 +44,7 @@ struct HV {
     @location(8) @interpolate(flat) keep: f32,                 // how much of it is left: the roof over the player goes
     @location(9) @interpolate(flat) open: vec2<u32>,           // its openings
     @location(10) @interpolate(flat) facts: u32,
+    @location(11) @interpolate(flat) soot: u32,
 }
 @group(0) @binding(250) var<storage, read> nears: array<u32>;  // for each of these: 0, or which of `houses` it is + 1
 @vertex
@@ -79,6 +81,7 @@ fn vs_home(v: MIn, @builtin(vertex_index) vi: u32) -> HV {
     o.f = p.f;
     o.open = vec2<u32>(b.open, b.faces);
     o.facts = b.facts;
+    o.soot = b.soot;
     return o;
 }
 @vertex
@@ -214,6 +217,11 @@ fn worn_wall(t: Tex, m: u32, q: vec3<f32>, s: f32, y: f32, way: vec3<f32>, seed:
     let damp = worn * (1.0 - smoothstep(0.1, 0.35 + 0.8 * wet, y + 0.3 * blotch(at, 0.3)));
     o.alb = mix(o.alb, o.alb * vec3<f32>(0.45, 0.52, 0.36), damp);
     return o;
+}
+// where a forge or a furnace has stood for years: black, more the higher up, in drifts
+fn sooted(alb: vec3<f32>, up: f32, high: f32, p: vec2<f32>) -> vec3<f32> {
+    let k = mix(0.1, 0.55, smoothstep(0.6, max(high, 0.7), up)) * (0.45 + 1.1 * blotch(p, 0.9));
+    return mix(alb, vec3<f32>(0.018, 0.015, 0.013), clamp(k, 0.0, 0.68));
 }
 fn toss2(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(12.9898, 78.233))) * 43758.547); }
 // what is painted on a wall outside: boards, bricks or plaster, the stone foot, windows and the front door. q: along, over the floor, towards the back;
@@ -448,7 +456,22 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
         var c = vec3<f32>(0.52, 0.49, 0.42);
         if (in.f == 13u) { c = joinery_tone(in.more.w, in.facts); }
         else if (in.f == 11u) { c = vec3<f32>(0.045, 0.058, 0.055); } else if (in.f == 12u) { c = vec3<f32>(0.27, 0.255, 0.22); }
-        alb = c * (0.85 + 0.3 * n1);
+        // dressed stone has its grain and joints; the rest is wood, painted (trim, frames) or tarred (timber)
+        let stone = in.f == 12u;
+        let timber = in.f == 11u;
+        let t = stuff_at(select(M_BOARDS, M_STONE, stone), q, nl, c);
+        let much = select(select(0.55, 0.85, timber), 0.9, stone);
+        alb = mix(c, t.alb, much) * (0.85 + 0.3 * n1);
+        lit = mix(1.0, t.ao, much);
+        slope = t.slope * much;
+        rough = select(select(0.55, 0.7, timber), 0.85, stone);
+        // old paint flakes to the wood
+        if (!stone && !timber) {
+            let edge = 1.05 - 0.3 * worn;
+            let bare = smoothstep(edge, edge + 0.05, blotch(vec2<f32>((q.x + q.z) * 6.0, q.y * 1.5) + seed * 13.0, 0.7));
+            alb = mix(alb, vec3<f32>(0.14, 0.12, 0.095) * (0.6 + 0.8 * n1), bare);
+            rough = mix(rough, 0.9, bare);
+        }
     } else if (in.f == 4u) {
         let m = roof_stuff(in.cover.rgb);
         // an old roof sags between its ends, and its rows with it
@@ -491,6 +514,7 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
         slope = w.slope;
         rough = w.rough;
     }
+    if (in.soot == 1u && !plain) { alb = sooted(alb, q.y, in.size.z, vec2<f32>(q.x + q.z, q.y)); }
     let face = n;
     n = bumped(face, slope);
     alb *= mix(1.0, 0.65, pv(P_WETNESS)) * mix(0.75, 1.0, lit);
@@ -506,6 +530,9 @@ fn fs_home(in: HV) -> @location(0) vec4<f32> {
     if (face.y < -0.1) { ao *= 0.55; }
     if (plain) { ao = 0.9; }
     var col = alb * (sun_col() * (ndl * vis * lit) + amb_of(gi, n) * (ao * lit));
+    let smooth_ = 1.0 - rough;
+    let tight = 2.0 + 60.0 * smooth_ * smooth_;
+    col += sun_col() * (0.04 * (tight + 2.0) * 0.125 * pow(max(dot(n, normalize(sun - d)), 0.0), tight) * smooth_ * ndl * vis * lit);
     // the sky, and the sun, in the windows; a little on wet tiles
     let nv = max(-dot(n, d), 0.02);
     let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);

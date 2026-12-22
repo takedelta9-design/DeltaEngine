@@ -116,14 +116,14 @@ fn rgba(c: Vec3, a: f32) -> [f32; 4] {
 
 // ---- smoke
 // Whether the fire of this house is lit: 0 cold, 1 a good fire. Who cooks is asked of the plan the lamps go by (lamps::cooking), so a
-// house that smokes is one where somebody is at home and up (`k`: its place in Towns::solids). Homes keep the stove going on cold days; smithies and works burn while they work.
+// house that smokes is one where somebody is at home and up (`k`: its place in Towns::solids). Homes keep the stove going on cold days; smithies
+// and works burn while they work.
 pub fn smoking(k: u32, seed: u32, trade: u8, hour: f32, warmth: f32) -> f32 {
-    use worldsim::people::trades::*;
     let d = dice(seed, 11);
     let home = trade == crate::houses::HOME;
     if crate::lamps::cooking(k, seed, trade, hour) {
         if home { 0.6 + 0.4 * dice(seed, 13) } else { 1.0 }
-    } else if [SMITH, BREWER, PLANT, ENGINES].contains(&(trade as usize)) {
+    } else if crate::build::smoky(trade) {
         if (6.0..18.0).contains(&hour) { 1.0 } else { 0.0 }
     } else if home && warmth < 6.0 && d < 0.65 && crate::lamps::up(k, seed, trade, hour) {
         0.6

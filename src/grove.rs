@@ -10,6 +10,7 @@ pub const WORLD: u32 = 8; // a species of the library
 pub const SHRUB: u32 = 16;
 pub const DEAD: u32 = 32;
 pub const FIRST: u32 = 64; // the youngest of its species
+pub const FRUIT: u32 = 128; // it bears fruit: yards and orchards take it where the land round has it
 const LIB: &str = "library/trees";
 const CONIFERS: [&str; 11] = ["cypress", "dwarf_mountain_pine", "italian_cypress", "larch", "norway_spruce", "saguaro", "scots_pine", "stone_pine", "subalpine_fir", "swiss_stone_pine", "treefern"];
 
@@ -140,7 +141,7 @@ pub fn here() -> &'static Grove {
             let m = kinds.iter().position(|k| k == s).unwrap();
             let evergreen = sp.says("\"evergreen\":true");
             let graded = sp.says("\"climate\":\"mild\"");
-            let flag = WORLD | if conifer(name) { NEEDLES } else { 0 } | if evergreen { EVERGREEN } else { 0 } | if graded { GRADED } else { 0 } | if first { FIRST } else { 0 };
+            let flag = WORLD | if conifer(name) { NEEDLES } else { 0 } | if evergreen { EVERGREEN } else { 0 } | if graded { GRADED } else { 0 } | if first { FIRST } else { 0 } | if name == "cherry" { FRUIT } else { 0 };
             let one = |k: &str| sp.list(k).first().copied().unwrap_or(0.0);
             let autumn = sp.list("autumn");
             let mut c = [0.0f32; 3];
@@ -207,6 +208,10 @@ fn garden(vfx: &[[f32; 4]; 16]) -> Vec<usize> {
     if l.is_empty() {
         l = (0..16).filter(|k| vfx[*k][1] as u32 & (SHRUB | DEAD) == 0).collect();
     }
+    // fruit trees before others
+    if l.iter().any(|k| vfx[*k][1] as u32 & FRUIT != 0) {
+        l.retain(|k| vfx[*k][1] as u32 & FRUIT != 0);
+    }
     l.sort_by(|a, b| vfx[*a][2].total_cmp(&vfx[*b][2]));
     l.truncate(2);
     l
@@ -245,5 +250,8 @@ mod planted_tests {
         vfx[3] = [0.2, 0.0, 8.0, 0.0];
         vfx[4] = [0.2, 0.0, 6.0, 0.0];
         assert_eq!(garden(&vfx), [4, 3]);
+        // where the land round has a fruit tree, that one, young or not
+        vfx[5] = [0.3, FRUIT as f32, 12.0, 0.0];
+        assert_eq!(garden(&vfx), [5]);
     }
 }

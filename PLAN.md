@@ -8,7 +8,7 @@ Written 2026-12-18, brought up to date 2026-12-21 with 0.10.1. `ROADMAP.md` keep
 Three days ago this was a world renderer. Now it is the start of a **zombie survival game**: a world made by a simulation, 50,000 people
 with 300 years of history who live in towns you can walk into, 34 kinds of animals that lived through the same years, a body with recorded
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
-no hunger or thirst, nothing to build.
+no thirst, nothing to build.
 
 | part | today (0.10.0) | missing |
 |---|---|---|
@@ -19,7 +19,7 @@ no hunger or thirst, nothing to build.
 | Physics | Rapier: trunks, rocks, walls, roofs, bridges; branches that break; ragdolls on hard falls | |
 | People | 50,000 with jobs, families, friends, feuds and sicknesses over 300 years; the townspeople near you keep their day and talk | children are only talked about, not shown |
 | Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions; what a player can take from them |
-| Houses and things | every house and business has rooms, stairs, doors, furniture and 95 kinds of things that suit the room; what you take is saved | far houses are painted boxes, not impostors; eating, shooting and wearing what you find |
+| Houses and things | every house and business has rooms, stairs, doors, furniture and 95 kinds of things that suit the room; what you take is saved | far houses are painted boxes, not impostors; shooting and wearing what you find |
 | Sound | wind, leaves, rain, surf, rivers, crickets, steps on eight grounds, doors, falls, 10 birds, 16 animals; worked out, not recorded; off to loud in the settings | not judged by ear in the game yet; voices for people, fights, bags and clothes, echo in rooms, forest that muffles, music |
 | Game state | autosave every three minutes, F6, Continue and Load on the start screen | |
 | Change to the world | branches break, things move | felling, digging, building |
@@ -136,7 +136,8 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 - [x] Interface: start screen, pause menu, map, inventory, talk, settings
 - [x] The outbreak in the simulation: how it spreads from town to town, how they fall or hold (`risen.rs`, not in the game yet)
 - [ ] The outbreak in the game: zombies that walk, see, hear, grab and bite
-- [ ] Needs: hunger, thirst, sleep, wounds; eating, shooting and wearing what you find
+- [x] Hunger, and eating what you find (`hunger.rs`)
+- [ ] Needs: thirst, sleep, wounds; shooting and wearing what you find
 - [ ] Touching the world: felling, gathering, digging or building, kept in the save (branches that break are there)
 - [ ] The main loop of play, tested with people early and often
 
