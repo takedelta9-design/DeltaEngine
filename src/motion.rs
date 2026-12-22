@@ -586,10 +586,12 @@ pub struct Carriage {
     pub nod: f32,   // the head hanging, radians
     pub swing: f32, // how far the arms swing, against the recorded ones
     pub shift: f32, // standing: the hips so far to the left, metres: the weight is on that leg
+    pub load: f32,  // 0..1: something heavy in the right hand
+    pub eyes_on: Option<Vec3>, // the way from their head to what they look at; None: the eyes wander
 }
 impl Default for Carriage {
     fn default() -> Carriage {
-        Carriage { tempo: 1.0, stoop: 0.0, nod: 0.0, swing: 1.0, shift: 0.0 }
+        Carriage { tempo: 1.0, stoop: 0.0, nod: 0.0, swing: 1.0, shift: 0.0, load: 0.0, eyes_on: None }
     }
 }
 impl Carriage {
@@ -601,6 +603,8 @@ impl Carriage {
         near(&mut self.nod, to.nod);
         near(&mut self.swing, to.swing);
         near(&mut self.shift, to.shift);
+        near(&mut self.load, to.load);
+        self.eyes_on = to.eyes_on; // eyes do not ease
     }
 }
 // back, head and arms; not the hips and not the legs
@@ -1665,12 +1669,20 @@ impl Rig {
             want[ids.root] = Some(roll(1.0) * bank_q(0.20) * lean(0));
             for k in 0..6 {
                 let share = 0.25 + k as f32 * 0.14;
-                want[ids.spine[k]] = Some(roll(1.0 - (k + 1) as f32 / 5.0) * bent((k + 1) as f32 / 6.0) * bank_q(share) * lean(k + 1));
+                want[ids.spine[k]] = Some(Quat::from_axis_angle(fwd_axis, -0.07 * held.load * (k + 1) as f32 / 6.0) * roll(1.0 - (k + 1) as f32 / 5.0) * bent((k + 1) as f32 / 6.0) * bank_q(share) * lean(k + 1));
             }
             want[ids.neck2] = Some(bent(0.75) * bank_q(0.55) * lean(6).slerp(lean(7), 0.5));
             want[ids.neck3] = Some(bent(0.55) * Quat::from_axis_angle(across, held.nod * 0.5) * bank_q(0.30) * lean(7).slerp(lean(HEAD), 0.4));
             want[ids.head] = Some(bent(0.30) * Quat::from_axis_angle(across, held.nod) * bank_q(0.10) * lean(HEAD));
             let (gx, gy, blink) = eyes(t);
+            // on what they look at, with the small jumps eyes make, as far as eyes turn in a head
+            let (gx, gy) = match (held.eyes_on, want[ids.head]) {
+                (Some(to), Some(head)) => {
+                    let d = head.inverse() * to;
+                    (d.x.atan2(d.z).clamp(-0.55, 0.55) + gx * 0.2, (-d.y).atan2(d.x.hypot(d.z)).clamp(-0.35, 0.35) + gy * 0.2)
+                }
+                _ => (gx, gy),
+            };
             let eye_q = Quat::from_rotation_y(gx) * Quat::from_rotation_x(gy);
             l[ids.eye[0]] = eye_q;
             l[ids.eye[1]] = eye_q;
@@ -1812,7 +1824,7 @@ impl Rig {
                 // arms that swing less or more: what the upper arm goes ahead or behind of hanging, and all that hangs on it
                 let along = upper * (elb - sho).normalize_or_zero();
                 let ahead = along.dot(fwd_axis).atan2(-along.y);
-                let more = Quat::from_axis_angle(across, ahead * (1.0 - held.swing) * (1.0 - still) * (1.0 - m.guard.w));
+                let more = Quat::from_axis_angle(across, ahead * (1.0 - held.swing * (1.0 - 0.85 * held.load * (s == 1) as u32 as f32)) * (1.0 - still) * (1.0 - m.guard.w));
                 let (upper, lower, palm) = (more * upper, more * lower, more * palm);
                 want[si[6]] = Some(untwist(collar, upper, elb - sho, 0.4));
                 want[si[9]] = Some(upper);

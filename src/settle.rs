@@ -23,6 +23,13 @@ impl Settle {
 }
 impl Scene {
     // how they hold themselves from now on (motion.rs, Carriage)
+    // pushed along by a little: unlike world_shove_mover a foot that stands stays where it is
+    pub fn world_press(&mut self, by: Vec2) {
+        if let Some(m) = self.mover.as_mut() {
+            m.glide(by, 0.0);
+            self.place += by;
+        }
+    }
     pub fn world_carry(&mut self, c: crate::human::motion::Carriage) {
         if let Some(m) = self.mover.as_mut() {
             m.carriage = c;
@@ -284,11 +291,12 @@ mod tests {
         use crate::folk::{manner, Do};
         let mut t = Try::new();
         let go = |sc: &mut Scene, way: glam::Vec2| sc.set_world_steer(way, None, 0, (sc.world_head() - Vec3::Z * 3.0, Vec3::Z));
+        let start = t.sc.place;
         let walkers = [
             ("as recorded", crate::folk::Manner::default()),
-            ("of 30", manner(11, 0, 12.0, 30, None, Do::Stroll, 0.0)),
-            ("of 80", manner(11, 0, 12.0, 80, None, Do::Stroll, 0.0)),
-            ("of 30 in rain", manner(11, 0, 12.0, 30, None, Do::Buy, 1.0)),
+            ("of 30", manner(11, 0, 12.0, 30, None, Do::Stroll, 0.0, 12.0)),
+            ("of 80", manner(11, 0, 12.0, 80, None, Do::Stroll, 0.0, 12.0)),
+            ("of 30 in rain", manner(11, 0, 12.0, 30, None, Do::Buy, 1.0, 12.0)),
         ];
         let mut seen = vec![];
         for (name, m) in walkers {
@@ -314,6 +322,39 @@ mod tests {
             println!("RESULT stands {name}: hips from {:.1} to {:.1} cm beside the middle, a foot slides {:.1} cm", o.hips.0, o.hips.1, o.slid);
         }
         assert!(shifts.hips.1 - shifts.hips.0 > still.hips.1 - still.hips.0 + 6.0 && shifts.slid < still.slid + 1.0);
+        // walking against a wall: pushed back with the feet (as it was) against pushed back with the standing foot kept
+        let mut slid = [0.0f32; 2];
+        for (k, keep) in [false, true].into_iter().enumerate() {
+            t.sc.place_world(start, 0.0);
+            t.sc.world_carry(Default::default());
+            slid[k] = watch(&mut t, 8.0, |sc, _| {
+                let over = sc.place.y - (start.y + 1.0);
+                if over > 0.0 {
+                    let back = glam::Vec2::new(0.0, -over);
+                    if keep { sc.world_press(back) } else { sc.world_shove_mover(back) }
+                }
+                go(sc, glam::Vec2::Y);
+            }).slid;
+        }
+        println!("RESULT against a wall: a standing foot slides {:.1} cm carried along, {:.1} cm kept", slid[0], slid[1]);
+        assert!(slid[1] < slid[0] * 0.5);
+        // the eyes go to what is looked at
+        let eye = t.sc.d.bone("eye.L");
+        let mut turned = [0.0f32; 2];
+        for (k, side) in [1.0f32, -1.0].into_iter().enumerate() {
+            let way = t.sc.world_facing();
+            let to = glam::Vec3::new((way + side * 0.4).sin(), 0.0, (way + side * 0.4).cos());
+            t.sc.world_carry(crate::human::motion::Carriage { eyes_on: Some(to), ..Default::default() });
+            for _ in 0..30 {
+                go(&mut t.sc, glam::Vec2::ZERO);
+                t.sc.step_world(1.0 / 60.0);
+            }
+            let ahead = t.sc.pose.r[eye] * glam::Vec3::Z;
+            turned[k] = ahead.x.atan2(ahead.z) - t.sc.world_facing();
+            turned[k] = turned[k].sin().atan2(turned[k].cos());
+        }
+        println!("RESULT eyes on something 23 degrees to the left and right: turned {:.0} and {:.0} degrees", turned[0].to_degrees(), turned[1].to_degrees());
+        assert!((turned[0] - 0.4).abs() < 0.2 && (turned[1] + 0.4).abs() < 0.2);
     }
     // by numbers alone: bones keep their length, seat, feet and hands are where they belong, and nothing jumps on the way there
     #[test]

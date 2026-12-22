@@ -2891,7 +2891,7 @@ impl Act {
                         s.stage.bump = -by / dt;
                     }
                 }
-                mover.shove(by);
+                mover.glide(by, 0.0); // (a foot that stands stays where it is)
             }
             // ---- crates: nobody stands inside one. Walking, it is pushed along ahead of them; at a run they crash into it (body.rs)
             let me = mover.place();
