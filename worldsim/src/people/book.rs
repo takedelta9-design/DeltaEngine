@@ -385,6 +385,10 @@ impl Book {
     fn job(&self, p: u32, day: i32) -> Option<Job> {
         self.worked.of(p).iter().map(|k| self.spell(*k)).find(|x| x.from <= day && x.to > day)
     }
+    // at which business somebody works on a day, and whether they lead it
+    pub fn work(&self, p: u32, day: i32) -> Option<(u32, bool)> {
+        self.job(p, day).map(|j| (j.firm, j.boss))
+    }
     pub fn lives(&self, home: u32) -> &[u32] {
         self.lives.of(home)
     }

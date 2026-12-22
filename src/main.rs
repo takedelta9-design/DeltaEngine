@@ -5,6 +5,7 @@
 mod needs;
 mod build;
 mod country;
+mod walls;
 mod above;
 mod creator;
 mod daylight;
