@@ -22,9 +22,9 @@ impl Wearer {
 
 // a dye: hue, shade and strength, as a garment's sliders take them
 type Dye = [f32; 3];
-const WHITE: Dye = [0.12, 0.96, 0.05];
-const LINEN: Dye = [0.11, 0.84, 0.28];
-const ECRU: Dye = [0.09, 0.72, 0.34];
+const WHITE: Dye = [0.60, 0.98, 0.09];
+const LINEN: Dye = [0.56, 0.88, 0.14];
+const ECRU: Dye = [0.33, 0.72, 0.10];
 const WALNUT: Dye = [0.07, 0.40, 0.55];
 const TAN: Dye = [0.09, 0.62, 0.48];
 const OCHRE: Dye = [0.11, 0.66, 0.68];
@@ -385,6 +385,14 @@ mod tests {
                 assert!(l[2].is_some_and(|g| g.wear != WAISTCOAT || w.trade.is_some()), "{w:?}: {:?}", l[2].map(|g| WEARS[g.wear].0));
             }
         });
+    }
+    // a sleeve the colour of an arm reads as a bare arm, above all in the evening sun: the pale dyes lean to blue, not to red
+    #[test]
+    fn no_pale_dye_looks_like_skin() {
+        for d in DYES.iter().filter(|d| d[1] >= 0.7) {
+            let c = garment(SHIRT, 0, *d, FLAX).colour();
+            assert!(c.x <= c.y, "{d:?}");
+        }
     }
     // a miner, a doctor, a farmer and a baker are not dressed the same
     #[test]
