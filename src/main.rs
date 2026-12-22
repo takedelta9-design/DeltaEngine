@@ -1193,7 +1193,7 @@ impl Renderer {
             }
         };
         let sun_up = gl.sun[1] > -0.01;
-        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves) = {
+        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves, p_contact) = {
             let prm = self.params.borrow();
             (
                 cam_agl < 900.0 && prm.get("grass_density") > 0.001 && prm.get("grass_detail") > 0.0,
@@ -1212,6 +1212,7 @@ impl Renderer {
                 prm.get("bloom"),
                 prm.get("local_exposure"),
                 prm.get("waves"),
+                prm.get("contact_ao"),
             )
         };
         let grass_on = p_grass_on;
@@ -1778,9 +1779,11 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_hiz[1], &[]);
             p.dispatch_workgroups(tx.div_ceil(8), ty.div_ceil(8), 1);
         }
-        // contact shadows, with rays on as well (ssao.wgsl)
-        pass(&mut e, &self.ao_views[0], &self.pipe_ao, &self.bg_ao, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
-        pass(&mut e, &self.ao_views[1], &self.pipe_aoblur, &self.bg_aoblur, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
+        // contact shadows, with rays on as well (ssao.wgsl). The slider at 0 leaves the passes out, so that what they cost can be measured
+        if p_contact > 0.0 {
+            pass(&mut e, &self.ao_views[0], &self.pipe_ao, &self.bg_ao, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
+            pass(&mut e, &self.ao_views[1], &self.pipe_aoblur, &self.bg_aoblur, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
+        }
         self.prof.mark(&mut e, "occlusion map + AO");
         sync_pass(&mut e, "hiz + ao");
         if p_mist > 0.0 {

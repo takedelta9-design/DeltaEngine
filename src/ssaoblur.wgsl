@@ -21,9 +21,12 @@ fn fs_blur(in: AV) -> @location(0) vec4<f32> {
     let inv_dz = 1.0 / (0.02 * z0 + 0.05);
     var s = 0.0;
     var w = 0.0;
-    for (var y = -1; y < 3; y++) {
+    // (with rays on only the 2x2 round the pixel: a quarter of the reads, they hold one each of ssao.wgsl's four turns)
+    let lo = select(-1, 0, RT_PIPELINE);
+    let hi = select(3, 2, RT_PIPELINE);
+    for (var y = lo; y < hi; y++) {
         let wy = select(1.0, 0.5, y == -1 || y == 2);
-        for (var x = -1; x < 3; x++) {
+        for (var x = lo; x < hi; x++) {
             let wx = select(1.0, 0.5, x == -1 || x == 2);
             let q = clamp(base + vec2<i32>(x, y), vec2<i32>(0), h_max);
             let z = 0.1 / max(textureLoad(dep, min(q * 2 + 1, s_max), 0), 1.0e-7);

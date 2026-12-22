@@ -2,7 +2,7 @@
 // Pass 1 finds it with three rings of taps (cracks, twigs and blades; roots, stones and trunk feet; crowns, banks and forest edges),
 // pass 2 (ssaoblur.wgsl) blurs it over 4x4 pixels without crossing depth edges. post.wgsl multiplies the frame by the result.
 // With rays on, the rays find what the trees, houses and banks hide; what they do not know (furniture, eaves, frames, fences, most people) is
-// left to the two narrow rings here, with six taps each.
+// left to the two narrow rings here, with four taps each (and ssaoblur.wgsl gathers 2x2 then): about a third of the reads of the full pass.
 @group(0) @binding(40) var dep: texture_depth_multisampled_2d;
 struct AV { @builtin(position) pos: vec4<f32> }
 @vertex
@@ -39,14 +39,16 @@ fn fs_ao(in: AV) -> @location(0) vec4<f32> {
     if (dot(n, c) > 0.0) { n = -n; }
     let ppm = f32(size.y) * 0.5 / (g.cam_up.w * c.z);      // pixels per metre at this depth
     let max_rad = 0.32 * g.cam_up.w * c.z;
-    let rot = ign(in.pos.xy) * 6.2831853;
+    // (with rays on: four turns in a 2x2 pattern, which the 2x2 of pass 2 averages out whole, instead of grain)
+    let cell = (i32(in.pos.x) & 1) * 2 + (i32(in.pos.y) & 1);
+    let rot = select(ign(in.pos.xy), f32(cell) * 0.25 + 0.07, RT_PIPELINE) * 6.2831853;
     var base_dir = vec2<f32>(cos(rot), sin(rot));
-    let jit = ign(in.pos.yx + vec2<f32>(17.0, 41.0));
+    let jit = select(ign(in.pos.yx + vec2<f32>(17.0, 41.0)), (f32((cell * 3 + 1) & 3) + 0.5) * 0.25, RT_PIPELINE);
     let GA_C = -0.73736886;
     let GA_S = 0.67549032;
     let R11_C = 0.45359612;
     let R11_S = 0.89120736;
-    let taps = select(9, 6, RT_PIPELINE);
+    let taps = select(9, 4, RT_PIPELINE);
     let each = 1.0 / f32(taps);
     var occ = 0.0;
     for (var ring = 0; ring < 3; ring++) {
