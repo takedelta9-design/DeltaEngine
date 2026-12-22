@@ -1876,7 +1876,7 @@ fn shade_ground(lp: vec3<f32>, d: vec3<f32>, dist: f32, sv: f32, hs: f32) -> vec
         var dip = 0.0;
         if (way.e < 0.3 && dist < 90.0) {
             let round_ = (th(wq + vec2<f32>(6.0, 0.0)) + th(wq - vec2<f32>(6.0, 0.0)) + th(wq + vec2<f32>(0.0, 6.0)) + th(wq - vec2<f32>(0.0, 6.0))) * 0.25 - th(wq);
-            dip = clamp(round_ * 12.0, -1.0, 1.0);
+            dip = clamp(round_ * 12.0, -1.0, 1.0) * (1.0 - smoothstep(55.0, 90.0, dist));
         }
         let town = town_ground(way, spom_hit.xz + g.org.xy, dist, max(fpx, length(gx) * 0.25), grain, dip, slope_t);
         base = mix(base, town.alb, town.k);

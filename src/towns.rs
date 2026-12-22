@@ -751,7 +751,7 @@ fn dressing(t: &Towns) -> Dressed {
         let d = off(*a, *b);
         let mid = *a + d.as_dvec2() * 0.5;
         let mut what = EARTH;
-        let mut kept = 128; // how well off those along it are (bits 8..15, as of a yard)
+        let mut kept = 168; // (neither: a country road) how well off those along it are (bits 8..15, as of a yard)
         if *half > 2.0 {
             let many = round(mid, 3).filter(|s| off(s.at, mid).length() < 130.0).count();
             let by = |s: &Solid| { let m = off(*a, s.at); (m - d * (m.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() };
@@ -767,7 +767,7 @@ fn dressing(t: &Towns) -> Dressed {
             }
             // those who live along it pay for it: a poor lane does without, a rich one gets better than its size would give
             let (sum, n) = round(mid, 2).filter(|s| by(s) < 30.0).filter_map(|s| s.inner.as_ref()).fold((0.0, 0), |a, i| (a.0 + i.facts.wealth, a.1 + 1));
-            let money = if n == 0 { 0.5 } else { (sum / n as f32).clamp(0.0, 1.0) };
+            let money = if n == 0 { 0.66 } else { (sum / n as f32).clamp(0.0, 1.0) };
             if money < POOR {
                 what = what.saturating_sub(1);
             } else if money > RICH && many >= 14 {
