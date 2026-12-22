@@ -13,6 +13,7 @@ struct Building {
     open: u32,           // where its openings begin, and how many are on each of its four walls (a byte each)
     faces: u32,
     more: vec4<f32>,     // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
+    facts: u32,          // who lives there, since when, in what land (build.wgsl: wealth_of and so on); 0 for a bridge
 }
 @group(0) @binding(253) var<storage, read> buildings: array<Building>;
 // where a corner of one of its pieces is, and the way it looks. A bridge climbs
