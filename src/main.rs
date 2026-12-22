@@ -4386,7 +4386,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 WindowEvent::Focused(false) => {
                     self.keys.clear();
                     (self.rmb_down, self.mouse_down) = (false, false);
+                    // controllers are reported to every program: the game stops listening until it is in front again
+                    self.pads.away = true;
+                    (self.x_held, self.runs) = (0.0, false);
                 }
+                WindowEvent::Focused(true) => self.pads.away = false,
                 WindowEvent::CursorMoved { position, .. } => {
                     self.mouse = (position.x as f32, position.y as f32);
                     self.above.pad = false;
