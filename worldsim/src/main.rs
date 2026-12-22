@@ -30,7 +30,13 @@ fn main() {
         let t = std::time::Instant::now();
         let dir = a.get(2).expect("the folder of a world");
         let r = worldsim::threads(4).install(|| worldsim::people::run(dir.as_ref(), "../library".as_ref(), &Say(t, a.get(3).map(|d| d.into()), Default::default())));
-        match r { Ok(s) => println!("\n{s}\n{:.1} s", t.elapsed().as_secs_f32()), Err(e) => println!("\n{e:?}") }
+        match r {
+            Ok(s) => println!("\n{s}\n{:.1} s", t.elapsed().as_secs_f32()),
+            Err(e) => {
+                println!("\n{e:?}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     if a.get(1).is_some_and(|s| s == "animals") {
@@ -133,4 +139,7 @@ fn main() {
     let pool = worldsim::threads(threads);
     let r = pool.install(|| worldsim::make(seed, "../library".as_ref(), out.as_ref(), &Say(std::time::Instant::now(), None, Default::default())));
     println!("\n{out}: {r:?}");
+    if r.is_err() {
+        std::process::exit(1);
+    }
 }
