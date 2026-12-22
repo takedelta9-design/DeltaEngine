@@ -15,6 +15,15 @@ struct CP {
     uv: vec3<f32>,                                             // along, up, across: what is painted by
     leaf: vec3<f32>,                                           // on a sprig: the place in its square, a number of its own
 }
+// the kinds of piece: country.rs and landmarks.rs have the same numbers
+const K_WALL: u32 = 0u;
+const K_HEDGE: u32 = 1u;
+const K_FENCE: u32 = 2u;
+const K_SPAN: u32 = 3u;
+const K_POST: u32 = 4u;
+const K_RUIN: u32 = 5u;
+const K_CHAPEL: u32 = 6u;
+const K_GREAT: u32 = 7u;
 const C_STONE: u32 = 0u;
 const C_LEAF: u32 = 1u;
 const C_WOOD: u32 = 2u;
@@ -90,11 +99,11 @@ fn piece(vi: u32, m: CIn) -> CP {
     let kind = m.kind & 7u;
     let k = m.kind >> 3u;
     var d = m.b - m.a;
-    if (kind == 7u) { d = vec3<f32>(1.0, 0.0, 0.0); }
-    if (kind == 6u) { d = m.b; }                              // which way its long side runs
+    if (kind == K_GREAT) { d = vec3<f32>(1.0, 0.0, 0.0); }
+    if (kind == K_CHAPEL) { d = m.b; }                                // which way its long side runs
     let long = max(length(d.xz), 1.0e-3);
     var x = vec2<f32>(d.x, d.z) / long;
-    if (kind == 4u || kind == 7u) {
+    if (kind == K_POST || kind == K_GREAT) {
         let a = crnd(k, 1u) * 6.283;
         x = vec2<f32>(cos(a), sin(a));
     }
@@ -102,7 +111,7 @@ fn piece(vi: u32, m: CIn) -> CP {
     var t = vec3<f32>(0.0);
     var n = vec3<f32>(0.0, 1.0, 0.0);
     var mat = C_STONE;
-    if (kind == 0u) {
+    if (kind == K_WALL) {
         // a wall of laid stones, a little unlike itself from piece to piece, and a row of capstones
         let h = 0.86 + 0.16 * crnd(k, 2u);
         if (vi < 36u) {
@@ -113,7 +122,7 @@ fn piece(vi: u32, m: CIn) -> CP {
             // the capstones lie as they were put: one end higher than the other
             if (t.y > h) { t.y += 0.11 * (crnd(k, 4u + u32(t.x > long * 0.5)) - 0.5); }
         }
-    } else if (kind == 1u) {
+    } else if (kind == K_HEDGE) {
         // a hedge: two dark rounded hearts a piece, and sprigs of leaves all over them
         mat = C_CORE;
         let b = vi / 144u;
@@ -139,7 +148,7 @@ fn piece(vi: u32, m: CIn) -> CP {
             n = sn;
             o.leaf = su;
         }
-    } else if (kind == 2u) {
+    } else if (kind == K_FENCE) {
         // two posts and two rails
         mat = C_WOOD;
         let part = vi / 36u;
@@ -150,7 +159,7 @@ fn piece(vi: u32, m: CIn) -> CP {
             let h = select(0.46, 0.84, part == 3u) + (crnd(k, part) - 0.5) * 0.08;
             t = box_corner(vi, vec3<f32>(0.0, h, -0.03), vec3<f32>(long, h + 0.1, 0.03), &n);
         }
-    } else if (kind == 3u) {
+    } else if (kind == K_SPAN) {
         // stone of a bridge: a block b.y thick to either side, as high as bits 20 on say, and a dressed stone on top
         let high = f32(m.kind >> 20u) * 0.1;
         let th = m.b.y;
@@ -160,13 +169,13 @@ fn piece(vi: u32, m: CIn) -> CP {
             mat = C_DRESSED;
             t = box_corner(vi - 36u, vec3<f32>(-0.06, high, -th - 0.06), vec3<f32>(long + 0.06, high + 0.14, th + 0.06), &n);
         }
-    } else if (kind == 5u) {
+    } else if (kind == K_RUIN) {
         // a broken wall: as high as is left of it (bits 20 on), its top uneven, fallen stone at its foot
         let high = f32(m.kind >> 20u) * 0.1;
         t = box_corner(vi, vec3<f32>(-0.03, -0.3, -0.24), vec3<f32>(long + 0.03, high, 0.24), &n);
         if (t.y > 0.0) { t.y += (crnd(k, 2u + u32(t.x > long * 0.5)) - 0.5) * 0.3; }
         if (t.y < 0.0) { t.z *= 2.2; }
-    } else if (kind == 6u) {
+    } else if (kind == K_CHAPEL) {
         // a chapel: the nave, its roof, the tower at one end with its spire, the door
         let part = vi / 36u;
         let v = vi % 36u;
@@ -189,7 +198,7 @@ fn piece(vi: u32, m: CIn) -> CP {
             mat = C_DOOR;
             t = box_corner(v, vec3<f32>(4.55, 0.0, -0.65), vec3<f32>(4.66, 2.3, 0.65), &n);
         }
-    } else if (kind == 7u) {
+    } else if (kind == K_GREAT) {
         // a great old tree standing alone
         let wide = m.b.x;
         let high = m.b.y;
@@ -213,7 +222,7 @@ fn piece(vi: u32, m: CIn) -> CP {
     }
     let u = clamp(t.x / long, 0.0, 1.0);
     var lift = 0.0;
-    if (kind < 3u || kind == 5u) { lift = (m.b.y - m.a.y) * u; }
+    if (kind < K_SPAN || kind == K_RUIN) { lift = (m.b.y - m.a.y) * u; }
     o.q = vec3<f32>(x.x * t.x - x.y * t.z, t.y + lift, x.y * t.x + x.x * t.z);
     o.n = vec3<f32>(x.x * n.x - x.y * n.z, n.y, x.y * n.x + x.x * n.z); // (not made 1 long: see sprig)
     o.mat = mat;
@@ -267,6 +276,9 @@ fn vs_country_near(m: CIn, @builtin(vertex_index) vi: u32) -> @builtin(position)
 fn fs_country(in: CV) -> @location(0) vec4<f32> {
     let dist = length(in.wp);
     let d = in.wp / max(dist, 1.0e-4);
+    // seen from above, what stands before the player or hangs over them is opened, as trees and houses are
+    let keep = cut_k(in.wp);
+    if (keep < 0.999 && ign(in.pos.xy) >= keep) { discard; }
     let wp = world_of(in.wp);
     let px = max(length(vec2<f32>(length(dpdx(in.wp)), length(dpdy(in.wp)))) * 0.7, 1.0e-4);
     var n = normalize(in.n);
