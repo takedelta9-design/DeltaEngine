@@ -1,7 +1,7 @@
 // Who wears what. A townsperson's clothes follow from their trade, how well off their household is, their age, and how warm the day is, in
 // the dyes of the time (about 1930, northern Europe): nobody gets a colour from the whole wheel. The same dice give the same clothes.
 use super::cloth::Garment;
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use worldsim::people::trades::*;
 
 // what is known about somebody who is to be dressed
@@ -212,6 +212,249 @@ pub fn shoes(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Shoes {
     Shoes { boot, colour }
 }
 
+// Hats. Out of doors nearly everybody wears something on the head, and from the camera above it is what tells people apart. What it
+// is follows from trade, means, age, sex and the warmth of the day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HatKind {
+    FlatCap,
+    Felt,   // brimmed, with a ribbon
+    Straw,  // wide and flat
+    Scarf,  // tied over the hair, down to the nape
+    Cloche, // close bell
+    Knit,
+    Miner, // leather cap with a lamp
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Hat {
+    pub kind: HatKind,
+    pub colour: [f32; 3], // linear
+    pub trim: [f32; 3],   // ribbon, turned-up edge, lamp
+}
+
+pub fn hat(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Option<Hat> {
+    use HatKind::*;
+    let job = w.trade.filter(|_| w.age < 70.0);
+    let below = matches!(job, Some(MINE | COLLIERY));
+    let (bare, r) = (rnd() < 0.08, rnd());
+    if bare && !below {
+        return None;
+    }
+    let (old, rich, poor) = (w.age >= 62.0, w.wealth >= 0.62, w.wealth < 0.34);
+    let (cold, warm) = (w.warm < 5.0, w.warm > 18.0);
+    let office = matches!(job, Some(DOCTOR | CHEMIST | OFFICE | HALL | TEACHER));
+    let field = matches!(job, Some(FARM | HERDS));
+    let kind = if below {
+        Miner
+    } else if w.woman {
+        if cold {
+            if rich || office { Cloche } else if r < 0.5 { Knit } else { Scarf }
+        } else if field && warm {
+            if r < 0.6 { Straw } else { Scarf }
+        } else if rich || office {
+            Cloche
+        } else if job.is_some() || old || poor {
+            if r < 0.85 { Scarf } else { Cloche }
+        } else if r < 0.55 {
+            Cloche
+        } else {
+            Scarf
+        }
+    } else if job == Some(BOATS) {
+        Knit
+    } else if field && warm {
+        Straw
+    } else if rich || office {
+        if warm && r < 0.3 { Straw } else { Felt }
+    } else if cold {
+        if r < 0.55 { Knit } else { FlatCap }
+    } else if warm && r < 0.25 {
+        Straw
+    } else if r < if old { 0.55 } else if w.age < 26.0 { 0.9 } else { 0.72 } {
+        FlatCap
+    } else {
+        Felt
+    };
+    let mut one = |l: &[Dye]| l[((rnd() * l.len() as f32) as usize).min(l.len() - 1)];
+    let (colour, trim) = match kind {
+        FlatCap => {
+            let c = one(&[GREY, GREY, CHARCOAL, WALNUT, TAN, TAN, NAVY, LODEN, FADED]);
+            (c, c)
+        }
+        Felt => (one(&[CHARCOAL, BLACK, WALNUT, GREY, GREY, TAN]), one(&[BLACK, WINE, BOTTLE, WALNUT])),
+        Straw => (one(&[TAN, OCHRE]), one(&[BLACK, WALNUT, NAVY, MADDER])),
+        Scarf => {
+            let c = one(if old { &[BLACK, CHARCOAL, NAVY, GREY] } else { &[MADDER, INDIGO, FADED, RUST, WHITE, LINEN, OCHRE, BOTTLE] });
+            (c, c)
+        }
+        Cloche => (one(if old { &[BLACK, CHARCOAL, PLUM, WALNUT] } else { &[WINE, BOTTLE, NAVY, PLUM, TAN, RUST, OCHRE, LINEN] }), one(&[BLACK, LINEN, CHARCOAL])),
+        Knit => {
+            let c = one(&[NAVY, MADDER, CHARCOAL, ECRU, BOTTLE, RUST]);
+            (c, one(&[c, c, ECRU, NAVY]))
+        }
+        Miner => (one(&[BLACK, WALNUT, CHARCOAL]), OCHRE),
+    };
+    let lin = |d: Dye| super::cloth::dye(&d).to_array();
+    Some(Hat { kind, colour: lin(colour), trim: lin(trim) })
+}
+
+// the head a hat is made for, seen from the head bone as modelled: x to the side, y up, z forward
+#[derive(Clone, Copy, Debug)]
+pub struct HeadSize {
+    pub mid: Vec3, // the middle of the skull at the height the hat sits
+    pub wide: f32, // half the width there
+    pub long: f32, // half the length there, brow to back
+    pub up: f32,   // from there to the top of the skull
+}
+const HAT_SITS: f32 = 0.07; // under the top of the head: over the brow and the ears
+impl HeadSize {
+    // of a body: its points, and where the head bone is. Above that joint there is nothing but head
+    pub fn of(points: &[Vec3], joint: Vec3) -> HeadSize {
+        let head = |p: &&Vec3| p.y > joint.y && (p.x - joint.x).abs() < 0.2 && (p.z - joint.z).abs() < 0.25;
+        let top = points.iter().filter(head).fold(joint.y + 0.1, |a, p| a.max(p.y));
+        let y = top - HAT_SITS;
+        let (lo, hi) = points.iter().filter(head).filter(|p| (p.y - y).abs() < 0.015).fold((Vec3::MAX, Vec3::MIN), |m, p| (m.0.min(*p), m.1.max(*p)));
+        let (lo, hi) = if lo.x < hi.x { (lo, hi) } else { (joint - Vec3::splat(0.08), joint + Vec3::splat(0.095)) };
+        HeadSize { mid: Vec3::new(0.0, y - joint.y, (lo.z + hi.z) * 0.5 - joint.z), wide: (hi.x - lo.x) * 0.5, long: (hi.z - lo.z) * 0.5, up: HAT_SITS }
+    }
+}
+
+const HAT_GAP: f32 = 0.016; // between skull and crown: room for the hair pressed flat
+const HAIR_IN: f32 = 0.012; // hair stays this far inside the crown (a lock is so wide to either side)
+
+// One small rigid mesh: where its points are seen from the head bone, which way they face, their colour
+#[derive(Clone, Debug)]
+pub struct HatMesh {
+    pub points: Vec<(Vec3, Vec3, [f32; 3])>,
+    pub idx: Vec<u32>,
+    pub cloth: usize, // of cloth::CLOTHS
+    head: HeadSize,
+    edge: [f32; 2], // how low it comes over the hair, in front and behind
+}
+// the height at an angle round the head (cos 1 in front) of an edge that is so high in front and behind; the sides are nearer the back
+fn around_at(y: [f32; 2], cos: f32) -> f32 {
+    let t = (0.5 + 0.5 * cos) * (0.5 + 0.5 * cos);
+    y[1] + (y[0] - y[1]) * t
+}
+impl HatMesh {
+    // a point of hair (from the head bone), pushed in under the crown if the hat is over it
+    pub fn tuck(&self, p: Vec3) -> Vec3 {
+        let h = &self.head;
+        let q = p - h.mid;
+        let flat = Vec2::new(q.x, q.z);
+        let cos = if flat.length_squared() > 1e-8 { flat.y / flat.length() } else { 1.0 };
+        if q.y <= around_at(self.edge, cos) {
+            return p;
+        }
+        let r = Vec3::new(h.wide, h.up, h.long) + Vec3::splat(HAT_GAP - HAIR_IN);
+        let mut d = q / r;
+        d.y = d.y.max(0.0);
+        let far = d.length();
+        if far <= 1.0 {
+            return p;
+        }
+        h.mid + Vec3::new(q.x / far, if q.y > 0.0 { q.y / far } else { q.y }, q.z / far)
+    }
+
+    // a band from one ring of points to the next
+    fn band(&mut self, a: &[Vec3], b: &[Vec3], colour: [f32; 3], closed: bool) {
+        let n = a.len();
+        let first = self.points.len() as u32;
+        for (ring, other, flip) in [(a, b, 1.0), (b, a, -1.0f32)] {
+            for i in 0..n {
+                let (l, r) = if closed { ((i + n - 1) % n, (i + 1) % n) } else { (i.saturating_sub(1), (i + 1).min(n - 1)) };
+                // round the head times from this ring to the other: outwards and up
+                let along = (ring[r] - ring[l]) + (other[r] - other[l]);
+                let across = (other[i] - ring[i]) * flip;
+                let mut out = across.cross(along).normalize_or(Vec3::Y);
+                let from = ring[i] - self.head.mid;
+                if out.dot(Vec3::new(from.x, from.y.max(0.0) + 0.02, from.z)) < 0.0 {
+                    out = -out;
+                }
+                self.points.push((ring[i], out, colour));
+            }
+        }
+        let n = n as u32;
+        for i in 0..if closed { n } else { n - 1 } {
+            let j = (i + 1) % n;
+            for t in [[i, j, n + i], [j, n + j, n + i]] {
+                let [p, q, r] = t.map(|k| self.points[(first + k) as usize].0);
+                if (q - p).cross(r - p).length_squared() > 1e-12 {
+                    self.idx.extend(t.map(|k| first + k));
+                }
+            }
+        }
+    }
+}
+
+const ROUND: usize = 12; // points round a hat
+// one ring of a hat: how far out as a share of the crown's radius and in metres more, how high in front and behind (from where the
+// hat sits), how far forward; then the colour of the band that ends here (false: the hat's, true: the trim)
+type Ring = (f32, f32, [f32; 2], f32, bool);
+
+// The one builder of hats: for the body drawn in full (cloth.rs), the meshes and so the pictures (npc_lod.rs) and the stand-ins (look.rs)
+pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
+    use HatKind::*;
+    let up = head.up + HAT_GAP;
+    let level = |y: f32| [y, y];
+    // a round crown from a ring at the edge: the rings above it
+    let dome = |z: f32, high: f32| -> [Ring; 4] { [(0.99, 0.0, level(up * 0.45), z, false), (0.86, 0.0, level(up * 0.80), z, false), (0.55, 0.0, level(up * 0.99), z, false), (0.0, 0.0, level(up + high), z, false)] };
+    let (rings, edge, cloth): (Vec<Ring>, [f32; 2], usize) = match hat.kind {
+        // flat and full on top, drawn forward over the peak
+        FlatCap => (vec![(1.02, 0.0, [0.008, -0.012], 0.0, false), (1.22, 0.0, [up * 0.55, up * 0.35], 0.012, false), (1.02, 0.0, level(up * 0.93), 0.016, false), (0.0, 0.0, level(up + 0.004), 0.010, false)], [0.008, -0.012], WOOL),
+        Felt => (vec![(1.0, 0.068, level(-0.002), 0.0, false), (1.0, 0.0, level(0.006), 0.0, false), (0.98, 0.0, level(0.032), 0.0, true), (0.90, 0.0, level(up + 0.022), 0.0, false), (0.62, 0.0, level(up + 0.038), 0.0, false), (0.0, 0.0, level(up + 0.018), 0.0, false)], [0.0, 0.0], WOOL),
+        Straw => (vec![(1.0, 0.105, level(-0.008), 0.0, false), (1.02, 0.0, level(0.004), 0.0, false), (1.0, 0.0, level(0.034), 0.0, true), (0.94, 0.0, level(up + 0.004), 0.0, false), (0.62, 0.0, level(up + 0.012), 0.0, false), (0.0, 0.0, level(up + 0.012), 0.0, false)], [0.0, 0.0], FLAX),
+        Scarf => ([(1.10, 0.0, [0.004, -0.105], 0.0, false), (1.09, 0.0, [0.026, -0.035], 0.0, false)].into_iter().chain(dome(0.0, 0.004)).collect(), [0.004, -0.105], FLAX),
+        Cloche => ([(1.07, 0.022, [-0.014, -0.062], 0.0, false), (1.03, 0.0, [0.004, -0.030], 0.0, false), (1.03, 0.0, [0.024, -0.006], 0.0, true)].into_iter().chain(dome(0.0, 0.016)).collect(), [-0.014, -0.062], WOOL),
+        Knit => ([(1.07, 0.0, [-0.006, -0.030], 0.0, false), (1.09, 0.0, [0.030, 0.008], 0.0, true)].into_iter().chain(dome(0.0, 0.040)).collect(), [-0.006, -0.030], WOOL),
+        Miner => ([(1.04, 0.0, [0.006, -0.014], 0.0, false)].into_iter().chain(dome(0.0, 0.006)).collect(), [0.006, -0.014], LEATHER),
+    };
+    let mut m = HatMesh { points: vec![], idx: vec![], cloth, head, edge };
+    let at = |mul: f32, out: f32, y: [f32; 2], z: f32, t: f32| {
+        let (s, c) = t.sin_cos();
+        head.mid + Vec3::new(s * ((head.wide + HAT_GAP) * mul + out), around_at(y, c), c * ((head.long + HAT_GAP) * mul + out) + z)
+    };
+    let ring = |r: &Ring| -> Vec<Vec3> { (0..ROUND).map(|i| at(r.0, r.1, r.2, r.3, i as f32 / ROUND as f32 * std::f32::consts::TAU)).collect() };
+    for w in rings.windows(2) {
+        m.band(&ring(&w[0]), &ring(&w[1]), if w[1].4 { hat.trim } else { hat.colour }, true);
+    }
+    // the peak of a cap, over the eyes
+    if matches!(hat.kind, FlatCap | Miner) {
+        let (long, y) = if hat.kind == FlatCap { (0.048, 0.008) } else { (0.032, 0.006) };
+        const N: usize = 7;
+        let (inner, outer): (Vec<Vec3>, Vec<Vec3>) = (0..N).map(|i| {
+            let k = i as f32 / (N - 1) as f32 * 2.0 - 1.0;
+            let t = k * 1.15;
+            let out = long * (k * std::f32::consts::FRAC_PI_2).cos().max(0.0).sqrt();
+            (at(1.02, 0.0, level(y), 0.0, t), at(1.02, out, level(y - out * 0.25), 0.0, t))
+        }).unzip();
+        m.band(&outer, &inner, hat.colour, false);
+    }
+    let ball = |m: &mut HatMesh, mid: Vec3, r: Vec3, colour: [f32; 3]| {
+        let rings: Vec<Vec<Vec3>> = [-1.0f32, -0.5, 0.5, 1.0].iter().map(|h| (0..6).map(|i| (i as f32 / 6.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| {
+            let out = if h.abs() > 0.9 { 0.0 } else { 1.0 };
+            mid + r * Vec3::new(c * out, *h, s * out)
+        }).collect()).collect();
+        let first = m.points.len();
+        for w in rings.windows(2) {
+            m.band(&w[0], &w[1], colour, true);
+        }
+        // (it faces out from its own middle, not from the head's)
+        for p in &mut m.points[first..] {
+            p.1 = ((p.0 - mid) / r).normalize_or(Vec3::Y);
+        }
+    };
+    if hat.kind == Miner {
+        let p = at(1.0, 0.012, level(0.040), 0.0, 0.0);
+        ball(&mut m, p, Vec3::new(0.018, 0.022, 0.018), hat.trim);
+    }
+    // the knot's ends at the nape
+    if hat.kind == Scarf {
+        let p = at(1.06, 0.012, level(-0.09), 0.0, std::f32::consts::PI);
+        ball(&mut m, p, Vec3::new(0.030, 0.038, 0.018), hat.colour);
+    }
+    m
+}
+
 // Makes the foot of the body as modelled into a shoe or a boot. p, n: every point of the body and which way it faces; leg: those
 // of one leg below the knee; ankle, ball: its joints. In front of the ankle all points go onto one smooth outline round the toes
 // (flat sole on the floor, round toe cap), so that no toe shows; round the heel and the shaft they move out by the leather's
@@ -341,6 +584,111 @@ mod tests {
                 _ => {}
             }
         });
+    }
+    fn head() -> HeadSize {
+        HeadSize { mid: Vec3::new(0.0, 0.11, 0.012), wide: 0.077, long: 0.097, up: 0.07 }
+    }
+    const KINDS: [HatKind; 7] = [HatKind::FlatCap, HatKind::Felt, HatKind::Straw, HatKind::Scarf, HatKind::Cloche, HatKind::Knit, HatKind::Miner];
+    // how far from `from` towards `way` the hat is
+    fn ray(m: &HatMesh, from: Vec3, way: Vec3) -> Option<f32> {
+        m.idx.chunks_exact(3).filter_map(|t| {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.points[i as usize].0);
+            let (e1, e2) = (b - a, c - a);
+            let h = way.cross(e2);
+            let det = e1.dot(h);
+            if det.abs() < 1e-12 {
+                return None;
+            }
+            let s = from - a;
+            let u = s.dot(h) / det;
+            let q = s.cross(e1);
+            let v = way.dot(q) / det;
+            let d = e2.dot(q) / det;
+            (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0 + 1e-4 && d > 0.0).then_some(d)
+        }).fold(None, |a: Option<f32>, d| Some(a.map_or(d, |a| a.max(d))))
+    }
+    // every hat, from every side and from above: the skull is inside it with room to spare, and so is hair that has been tucked in
+    #[test]
+    fn a_hat_covers_the_skull_and_the_hair_under_it() {
+        let h = head();
+        for kind in KINDS {
+            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h);
+            assert!(m.idx.len() / 3 <= 200, "{kind:?}: {} triangles", m.idx.len() / 3);
+            assert!(m.idx.iter().all(|i| (*i as usize) < m.points.len()));
+            assert!(m.points.iter().all(|p| p.0.is_finite() && p.1.is_normalized() && (p.0 - h.mid).length() < 0.25), "{kind:?}");
+            println!("{kind:?}: {} triangles", m.idx.len() / 3);
+            for i in 0..48 {
+                for j in 0..12 {
+                    let (s, c) = (i as f32 / 48.0 * std::f32::consts::TAU).sin_cos();
+                    let (sl, cl) = (0.12 + j as f32 * 0.12).sin_cos();
+                    let way = Vec3::new(s * cl, sl, c * cl);
+                    let skull = 1.0 / (way / Vec3::new(h.wide, h.up, h.long)).length();
+                    let far = ray(&m, h.mid, way).unwrap_or_else(|| panic!("{kind:?}: a hole towards {way}"));
+                    assert!(far > skull + 0.004, "{kind:?}: {way}: hat {far}, skull {skull}");
+                    // hair standing 3 cm off the skull
+                    let hair = m.tuck(h.mid + way * (skull + 0.03)) - h.mid;
+                    assert!(hair.length() < far - 0.002, "{kind:?}: {way}: hat {far}, hair {}", hair.length());
+                }
+            }
+            // hair well below it is left alone
+            let low = h.mid + Vec3::new(0.1, -0.2, 0.0);
+            assert_eq!(m.tuck(low), low);
+        }
+    }
+    // the outline from above is what tells hats apart
+    #[test]
+    fn brims_and_peaks_stand_out() {
+        let h = head();
+        let reach = |kind| {
+            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h);
+            let side = m.points.iter().fold(0.0f32, |a, p| a.max(p.0.x.abs())) - h.wide;
+            let front = m.points.iter().fold(0.0f32, |a, p| a.max(p.0.z)) - h.mid.z - h.long;
+            (side, front)
+        };
+        assert!(reach(HatKind::Straw).0 > reach(HatKind::Felt).0 + 0.02);
+        assert!(reach(HatKind::Felt).0 > reach(HatKind::FlatCap).0 + 0.03);
+        assert!(reach(HatKind::FlatCap).1 > reach(HatKind::FlatCap).0 + 0.015, "a peak in front");
+    }
+    #[test]
+    fn a_made_up_head_is_measured() {
+        let joint = Vec3::new(0.0, 1.55, 0.0);
+        let mid = joint + Vec3::new(0.0, 0.08, 0.015);
+        let r = Vec3::new(0.078, 0.12, 0.098);
+        let pts: Vec<Vec3> = (0..=40).flat_map(|j| (0..40).map(move |i| {
+            let (s, c) = (i as f32 / 40.0 * std::f32::consts::TAU).sin_cos();
+            let (sl, cl) = ((j as f32 / 40.0 - 0.5) * std::f32::consts::PI).sin_cos();
+            mid + r * Vec3::new(s * cl, sl, c * cl)
+        })).collect();
+        let h = HeadSize::of(&pts, joint);
+        assert!((h.mid.y - 0.13).abs() < 0.002 && (h.mid.z - 0.015).abs() < 0.002, "{h:?}");
+        assert!((h.wide - r.x * 0.91).abs() < 0.006 && (h.long - r.z * 0.91).abs() < 0.006, "{h:?}");
+    }
+    #[test]
+    fn most_wear_a_hat_that_suits_them() {
+        let (mut seed, mut all, mut bare, mut seen) = (3, 0, 0, std::collections::HashSet::new());
+        everybody(|w, _| {
+            seed += 1;
+            let h = hat(w, &mut dice(seed));
+            all += 1;
+            let Some(h) = h else {
+                bare += 1;
+                return;
+            };
+            seen.insert(h.kind as u8);
+            if w.woman {
+                assert!(!matches!(h.kind, HatKind::FlatCap | HatKind::Felt), "{w:?}");
+            } else {
+                assert!(!matches!(h.kind, HatKind::Scarf | HatKind::Cloche), "{w:?}");
+            }
+            if w.warm < 0.0 {
+                assert!(h.kind != HatKind::Straw, "{w:?}");
+            }
+            if w.age < 70.0 && matches!(w.trade, Some(MINE | COLLIERY)) {
+                assert_eq!(h.kind, HatKind::Miner);
+            }
+        });
+        assert!(bare * 6 < all && bare > 0, "{bare} of {all} bare-headed");
+        assert_eq!(seen.len(), KINDS.len());
     }
     // a made-up bare foot: five toes with gaps between them, a heel and a shin
     #[test]

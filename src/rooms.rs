@@ -108,7 +108,7 @@ fn inside_light(now: &[(u32, std::ops::Range<u32>)]) -> Vec<[f32; 4]> {
         }
         out[i] = [first as f32, rooms.len() as f32, 0.0, 0.0];
         for (r, room) in rooms.iter().enumerate() {
-            let burns = lamps::room(inner.seed, inner.trade, room.what, hour, sun);
+            let burns = lamps::room(*k, inner.seed, inner.trade, room.what, hour, sun);
             // on the table, or on the chest of drawers, or else hung in the middle
             let floor = room.storey as f32 * inner.high;
             let on = m.plan.puts.iter().filter(|p| p.room as usize == r).find_map(|p| {

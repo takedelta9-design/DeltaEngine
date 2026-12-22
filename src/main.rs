@@ -5083,6 +5083,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
                         lamps::set_hour(self.folk.hour());
+                        lamps::tell(|| self.folk.homes_now());
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
                         span.1 = Instant::now();
