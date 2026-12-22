@@ -529,6 +529,9 @@ pub(super) fn free_to_act(a: &Act, s: &Scene) -> bool {
 }
 // They lie where they collapsed: whatever is pressed first, they get up. Was that so?
 fn called_up(s: &mut Scene) -> bool {
+    if s.hunger.dead() && s.mover.as_ref().is_some_and(|m| m.down()) {
+        return true; // (nobody calls the dead)
+    }
     match &mut s.mover {
         Some(m) if m.down() => {
             m.get_up();

@@ -2,6 +2,7 @@
 // how a load slows somebody down. Only rules: act.rs moves hands and things, stage.rs keeps the things, ui_bag.rs shows them. Every number that
 // somebody might want to change for the game is in here. docs/HANDS_AND_BAGS.md says what it is meant to become.
 use super::stage::{Item, Shape};
+use crate::hunger::Level;
 use glam::{Quat, Vec3};
 
 // what somebody is like (made in the character creator, kept with the person)
@@ -219,6 +220,17 @@ pub fn chore(t: &Traits, i: &Item, bag: &Item, hand: usize) -> f32 {
     (0.45 + 0.06 * i.kind.litres.min(20.0) + b) / t.skill(hand)
 }
 
+// ---------------------------------------------------------------- food
+// how much there is to eat in it; 0: that is no food
+pub fn kcal(k: &Kind) -> f32 {
+    match k.look {
+        Look::Thing(n) => crate::things::all().get(n as usize).filter(|m| m.kind == "food").map_or(0.0, |m| m.kcal),
+        // (without the files of the models)
+        _ if k.name == "Tin of beans" => 400.0,
+        _ => 0.0,
+    }
+}
+
 // ---------------------------------------------------------------- what a load does
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Load {
@@ -228,7 +240,8 @@ pub struct Load {
     pub gait: usize, // the fastest they can go: 0 walk, 1 jog, 2 run
     pub pace: f32,   // and how much of that
 }
-pub fn load(t: &Traits, items: &[Item], two: bool) -> Load {
+// (hunger: who starves bears less)
+pub fn load(t: &Traits, items: &[Item], two: bool, hunger: Level) -> Load {
     let (mut kg, mut felt) = (0.0, 0.0);
     for (k, i) in items.iter().enumerate() {
         let part = match i.place { Place::Hand => 1.0, Place::Back => 0.7, _ => continue };
@@ -236,9 +249,10 @@ pub fn load(t: &Traits, items: &[Item], two: bool) -> Load {
         kg += w;
         felt += w * part;
     }
-    let r = felt / t.easy();
-    let gait = if r > 2.2 { 0 } else if r > 1.4 || two { 1 } else { 2 };
-    Load { kg, felt, easy: t.easy(), gait, pace: 1.0 - 0.20 * (r - 1.0).clamp(0.0, 2.0) }
+    let easy = t.easy() * hunger.bears();
+    let r = felt / easy;
+    let gait = if r > 2.2 { 0 } else if r > 1.4 || two { 1 } else { 2 }.min(hunger.gait());
+    Load { kg, felt, easy, gait, pace: 1.0 - 0.20 * (r - 1.0).clamp(0.0, 2.0) }
 }
 
 // ---------------------------------------------------------------- what there is besides the forest itself
@@ -351,6 +365,23 @@ mod tests {
         }
     }
     #[test]
+    fn goods_food() {
+        assert!(kcal(&plain_ware("Tin of beans").unwrap().0) > 0.0);
+        for n in ["Torch", "Backpack", "Crate", "Hand axe"] {
+            assert_eq!(kcal(&thing(n).kind), 0.0, "{n}");
+        }
+    }
+    #[test]
+    fn goods_hunger() {
+        let t = Traits::default();
+        let mut l = vec![thing("Crate")];
+        (l[0].place, l[0].kind.kg) = (Place::Hand, 18.0);
+        let [a, b, c] = [Level::Fed, Level::Hungry, Level::Starving].map(|h| load(&t, &l, true, h));
+        // who starves runs no more, and the same things weigh on them harder
+        assert!(a == b && c.kg == a.kg && c.easy < a.easy && c.pace < a.pace, "{a:?} {c:?}");
+        assert!(load(&t, &[], false, Level::Hungry).gait == 2 && load(&t, &[], false, Level::Starving).gait == 1);
+    }
+    #[test]
     fn goods_bags() {
         needs!(Library);
         let t = Traits::default();
@@ -365,12 +396,12 @@ mod tests {
         assert!((weight(&l, 1) - 1.55).abs() < 1e-3);
         l[1].place = Place::Hand;
         l[0].place = Place::Back;
-        let a = load(&t, &l, false);
+        let a = load(&t, &l, false, Level::Fed);
         assert!((a.kg - 2.85).abs() < 1e-3 && a.gait == 2 && a.pace == 1.0);
         l[5].place = Place::In(0);
         l[2].place = Place::Hand;
         l[2].kind.kg = 14.0; // (a full one)
-        let b = load(&t, &l, true);
+        let b = load(&t, &l, true, Level::Fed);
         assert!(b.gait == 1 && b.pace < 1.0 && b.pace > 0.6, "{b:?}");
         assert!(chore(&t, &l[3], &l[0], 1) > chore(&t, &l[3], &l[1], 1), "the bag on the back is the slow one");
         assert!(chore(&t, &l[3], &l[1], 0) > chore(&t, &l[3], &l[1], 1), "the weaker hand is the slow one");

@@ -107,6 +107,7 @@ pub struct Scene {
     pub grown: Option<Grown>, // hair that is ready to be given to the card
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
     pub settle: Option<settle::Settle>, // sitting or lying on something
+    pub hunger: crate::hunger::Hunger,  // only the player's changes
 }
 // the colour of the skin under the hair: that of a strand, as human.wgsl has it, in the shade of the others
 fn scalp_tint(c: &Person) -> [f32; 3] {
@@ -231,7 +232,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().flat_map(|f| (0..4).map(move |k| [f[k].min(f[(k + 1) % 4]), f[k].max(f[(k + 1) % 4])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, hero_ready: true, settle: None };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, hero_ready: true, settle: None, hunger: Default::default() };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -1041,6 +1042,7 @@ impl Scene {
             said: (0, 0, vec![]),
             said_wide: vec![],
             still: false,
+            hunger: Default::default(),
             bags: Default::default(),
             extra: vec![],
             scalp: vec![],
@@ -1494,8 +1496,12 @@ impl Scene {
         self.bags.recentre(d);
     }
     pub fn set_world_steer(&mut self, go: Vec2, face: Option<f32>, gait: usize, cam: (Vec3, Vec3)) {
+        let go = if self.hunger.dead() { Vec2::ZERO } else { go };
         self.steer = Some(Want { go, face, gait, exact: false });
         self.act.cam = Some(cam);
+    }
+    pub fn world_runs(&self) -> bool {
+        self.on_their_feet() && self.mover.as_ref().is_some_and(|m| m.last_gait() == 2 && m.speed() > 2.6)
     }
     pub fn world_guarding(&self) -> f32 {
         self.mover.as_ref().map_or(0.0, |m| m.guarding())
