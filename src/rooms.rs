@@ -79,7 +79,7 @@ fn picture(gpu: &Gpu, file: &str, format: wgpu::TextureFormat, n: u32) -> Option
     t
 }
 pub fn source() -> String {
-    format!("{}\n{}\n{}", include_str!("build.wgsl"), include_str!("homes.wgsl"), include_str!("rooms.wgsl"))
+    format!("{}\n{}\n{}\n{}", include_str!("build.wgsl"), include_str!("homes.wgsl"), include_str!("finish.wgsl"), include_str!("rooms.wgsl"))
 }
 impl Rooms {
     pub fn new(gpu: &Gpu, l: &towns::Look3, homes: &towns::Homes) -> Rooms {
@@ -196,7 +196,7 @@ impl Rooms {
                 }
                 let first = all.len() as u32;
                 let house = l.len() as u32;
-                all.extend(m.plan.parts.iter().map(|p| Box3 { lo: p.lo.into(), tag: p.stuff as u32 | (p.storey as u32) << 8 | (p.room as u32) << 16, hi: p.hi.into(), house, turn: [0.0, 0.0, 1.0, 0.0] }));
+                all.extend(m.plan.parts.iter().map(|p| Box3 { lo: p.lo.into(), tag: p.stuff as u32 | (p.storey as u32) << 8 | (p.room as u32) << 16 | (p.tone as u32) << 24, hi: p.hi.into(), house, turn: [0.0, 0.0, 1.0, 0.0] }));
                 l.push((*k, first..all.len() as u32));
             }
             q.write_buffer(&self.parts, 0, bytemuck::cast_slice(&all));
