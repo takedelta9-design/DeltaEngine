@@ -6,7 +6,7 @@
 //   (characters/last.for says which: the one that was played last, or is being played).
 use super::creator::act::hands;
 use super::creator::goods::{self, Look, Place};
-use super::creator::stage::{Item, Shape};
+use super::creator::stage::{Had, Item, Shape};
 use super::creator::stores;
 use super::creator::Scene;
 use super::hunger::Hunger;
@@ -38,6 +38,7 @@ pub struct Thing {
     pub rot: glam::Quat,
     pub still: bool,
     pub wood: Option<(u32, Vec3, props::Grown)>, // out of the forest: which kind, half its size, its looks
+    pub had: Had, // of a piece of a broken branch; games from before do not say
 }
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Save {
@@ -150,6 +151,11 @@ impl Thing {
         let mut o = format!("thing {} {place} {} {} {} {} {} {} {} {}\n", self.name.replace(' ', "_"), p.x, p.y, p.z, q.x, q.y, q.z, q.w, self.still as u8);
         if let Some((kind, h, g)) = &self.wood {
             o += &format!("wood {kind} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}\n", h.x, h.y, h.z, props::snap::name(g.mesh), g.scale, g.look[0], g.look[1], g.mid.x, g.mid.y, g.mid.z, g.solid, g.grip.0.x, g.grip.0.y, g.grip.0.z, g.grip.1);
+            match self.had {
+                Had::Unknown => {}
+                Had::Scrap => o += "litter scrap\n",
+                Had::Kept => o += "litter kept\n",
+            }
         }
         o
     }
@@ -167,7 +173,7 @@ impl Thing {
         };
         let q = glam::Quat::from_xyzw(n[3] as f32, n[4] as f32, n[5] as f32, n[6] as f32);
         let rot = if (q.length() - 1.0).abs() < 0.1 { q } else { glam::Quat::IDENTITY };
-        Some(Thing { name, place, at: glam::DVec3::new(n[0], n[1], n[2]), rot, still: n[7] != 0.0, wood: None })
+        Some(Thing { name, place, at: glam::DVec3::new(n[0], n[1], n[2]), rot, still: n[7] != 0.0, wood: None, had: Had::Unknown })
     }
 }
 impl Save {
@@ -212,7 +218,12 @@ impl Save {
                 _ => None,
             };
             let name = if wood.is_some() { FOREST } else { it.kind.name };
-            Thing { name: name.into(), place, at: world::to_abs(it.at), rot: it.rot, still: it.still, wood }
+            let had = match wood {
+                Some(_) if it.place != Place::Loose || it.tow.is_some() => Had::Kept,
+                Some(_) => it.had,
+                None => Had::Unknown,
+            };
+            Thing { name: name.into(), place, at: world::to_abs(it.at), rot: it.rot, still: it.still, wood, had }
         }).collect();
         self.things.extend(sc.stage.unread.iter().cloned());
         self.taken = sc.stage.taken.iter().map(|t| (t.slot, t.tag, t.cell)).collect();
@@ -264,6 +275,7 @@ impl Save {
                     let g = props::Grown { mesh: props::snap::named(n[4] as u32), scale: f(5), look: [n[6] as u32, n[7] as u32], mid: Vec3::new(f(8), f(9), f(10)), solid: f(11), grip: (Vec3::new(f(12), f(13), f(14)), f(15)) };
                     s.things.last_mut()?.wood = Some((n[0] as u32, Vec3::new(f(1), f(2), f(3)), g));
                 }
+                "litter" => s.things.last_mut()?.had = if v == "scrap" { Had::Scrap } else { Had::Kept },
                 "taken" => s.taken.extend(some::<4>(v).map(|n| (n[0] as u32, n[1] as u32, glam::IVec2::new(n[2] as i32, n[3] as i32)))),
                 "house" => s.houses.push(v.trim().parse().ok()?),
                 "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
@@ -365,7 +377,7 @@ impl Save {
                 sc.stage.unread.push(Thing { place, ..t.clone() });
                 continue;
             };
-            (i.rot, i.shown, i.still) = (t.rot, (at, t.rot), t.still);
+            (i.rot, i.shown, i.still, i.had) = (t.rot, (at, t.rot), t.still, t.had);
             to[k] = Some(sc.stage.items.len());
             sc.stage.items.push(i);
         }
@@ -443,7 +455,7 @@ mod tests {
         let (p, half) = (t.sc.place, Vec3::new(0.05, 0.04, 0.6));
         let d = props::Debris { pos: Vec3::new(p.x + 2.0, world::terrain_h(p.x + 2.0, p.y) + 0.05, p.y), half, kind: 1, grown: g, slot: 77, tag: 5, ..Default::default() };
         t.sc.stage.debris.push(d);
-        assert!(t.sc.stage.lift(77).is_some());
+        assert!(t.sc.stage.lift(77, &[]).is_some());
         let mut s = Save { id: "test".into(), version: "0".into(), world: "42".into(), played: 4000.0, day: 113.25, look: [1.0, -0.2, 3.6], time: [5.5, 2.0, 0.25, 0.5, 0.75, 0.125], sets: vec![("hills".into(), 1.5)], ..Default::default() };
         s.scene(&t.sc);
         let b = Save::read(&s.text()).expect("it can be read");
@@ -581,6 +593,16 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    // what is known of a broken piece is written down with it; a game from before says nothing
+    #[test]
+    fn saves_litter() {
+        let g = props::Grown::default();
+        let thing = |had| Thing { name: FOREST.into(), place: Where::Loose, at: glam::DVec3::ZERO, rot: glam::Quat::IDENTITY, still: false, wood: Some((1, Vec3::ONE, g)), had };
+        let s = Save { world: "42".into(), things: [Had::Unknown, Had::Scrap, Had::Kept].map(thing).to_vec(), ..Default::default() };
+        let text = s.text();
+        assert_eq!(Save::read(&text).unwrap().things.iter().map(|t| t.had).collect::<Vec<_>>(), [Had::Unknown, Had::Scrap, Had::Kept]);
+        assert_eq!(text.matches("litter").count(), 2);
+    }
     // hunger is written down and read again; a game from before there was any begins like a new one
     #[test]
     fn saves_hunger() {
@@ -623,7 +645,7 @@ mod tests {
     #[test]
     fn saves_every_place() {
         let places = [Where::Loose, Where::Hand(0), Where::Hand(1), Where::Both, Where::Back, Where::Stands, Where::In(5)];
-        let things: Vec<Thing> = places.iter().enumerate().map(|(k, p)| Thing { name: "Tin of beans".into(), place: *p, at: glam::DVec3::new(1234.5 + k as f64, 2.25, -77.125), rot: glam::Quat::IDENTITY, still: k % 2 == 0, wood: None }).collect();
+        let things: Vec<Thing> = places.iter().enumerate().map(|(k, p)| Thing { name: "Tin of beans".into(), place: *p, at: glam::DVec3::new(1234.5 + k as f64, 2.25, -77.125), rot: glam::Quat::IDENTITY, still: k % 2 == 0, wood: None, had: Had::Unknown }).collect();
         let s = Save { world: "42".into(), things, houses: vec![7, u32::MAX], ..Default::default() };
         let text = s.text();
         let b = Save::read(&text).expect("it can be read");

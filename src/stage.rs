@@ -46,6 +46,14 @@ impl Shape {
         }
     }
 }
+// What is known of a piece of a broken branch: only litter may go when a place is wanted
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Had {
+    #[default]
+    Unknown, // nobody noted it down: a game from before. Only other pieces take its place, as they did then
+    Scrap,   // broke off and lies where it came to rest
+    Kept,    // somebody has had it in hand, dragged or shoved it: it stays
+}
 #[derive(Clone, Copy)]
 pub struct Item {
     pub kind: Kind,
@@ -53,6 +61,7 @@ pub struct Item {
     pub home: Option<super::stores::Home>, // it is still where the people of a house put it
     pub seen: bool,   // they have looked into it
     pub still: bool,  // lies as it grew: nobody has touched it, it needs no body yet
+    pub had: Had,
     pub tow: Option<(Vec3, Vec3, f32)>, // somebody pulls at it: the place they hold, how fast that is to go, with how many newtons
     pub shape: Shape,
     pub at: Vec3,
@@ -64,7 +73,7 @@ pub struct Item {
 }
 impl Item {
     pub fn new(kind: Kind, shape: Shape, at: Vec3, tint: [f32; 3]) -> Item {
-        Item { kind, place: Place::Loose, home: None, seen: false, still: false, tow: None, shape, at, rot: Quat::IDENTITY, v: Vec3::ZERO, tint, shown: (at, Quat::IDENTITY), thrown: None }
+        Item { kind, place: Place::Loose, home: None, seen: false, still: false, had: Had::Unknown, tow: None, shape, at, rot: Quat::IDENTITY, v: Vec3::ZERO, tint, shown: (at, Quat::IDENTITY), thrown: None }
     }
     pub fn held(&self) -> bool {
         self.place == Place::Hand
@@ -185,6 +194,8 @@ fn long_way(half: Vec3) -> Vec3 {
 fn brittle(d: &Debris) -> bool {
     d.kind == 1 && snap::breaks(d.grown.mesh)
 }
+// a broken piece this far off may go: its place is wanted
+const FAR: f32 = 18.0;
 const DOOR_KG: f32 = 25.0;
 const WOOD: [f32; 3] = [0.34, 0.25, 0.17];
 const GREY: [f32; 3] = [0.27, 0.28, 0.30];
@@ -352,20 +363,30 @@ impl Stage {
         (i.rot, i.shown, i.still) = (d.rot, (d.pos, d.rot), true);
         Some(i)
     }
-    // it is taken out of the forest: from now on it is a thing like any other
-    pub fn lift(&mut self, slot: u32) -> Option<usize> {
+    // it is taken out of the forest: from now on it is a thing like any other. `used`: things that are spoken of by their number
+    pub fn lift(&mut self, slot: u32, used: &[usize]) -> Option<usize> {
         let k = self.debris.iter().position(|d| d.slot == slot)?;
         let mut i = self.as_item(&self.debris[k])?;
-        if self.grown.len() >= crate::props::LOOSE as usize {
-            return None;
-        }
-        i.kind.look = Look::Forest(self.grown.len() as u32);
+        // a new place at the end of the list, or, when there is none, that of a broken piece far behind
+        let old = if self.grown.len() >= crate::props::LOOSE as usize { Some(self.spare(self.debris[k].pos, used)?) } else { None };
+        i.kind.look = Look::Forest(old.map_or(self.grown.len() as u32, |o| o.1));
         let d = self.debris.remove(k);
         self.debris_dirty = true;
-        self.grown.push(d.grown);
         self.taken.push(Taken { slot, tag: d.tag, cell: home_cell(&d) });
+        if let Some((at, n)) = old {
+            (self.grown[n as usize], self.items[at]) = (d.grown, i);
+            return Some(at);
+        }
+        self.grown.push(d.grown);
         self.items.push(i);
         Some(self.items.len() - 1)
+    }
+    // the farthest litter from here: which thing it is, and its place among what was taken out of the forest
+    fn spare(&self, from: Vec3, used: &[usize]) -> Option<(usize, u32)> {
+        self.items.iter().enumerate().filter_map(|(i, t)| match t.kind.look {
+            Look::Forest(g) if t.had == Had::Scrap && t.loose() && t.tow.is_none() && !used.contains(&i) => Some((t.at.distance(from), i, g)),
+            _ => None,
+        }).filter(|o| o.0 > FAR).max_by(|a, b| a.0.total_cmp(&b.0)).map(|o| (o.1, o.2))
     }
     // what of it stops a body: not what they run through
     fn hard(&self) -> Vec<Debris> {
@@ -406,7 +427,7 @@ impl Stage {
             _ => None,
         }).collect();
         let free = (crate::props::LOOSE as usize - self.grown.len().min(crate::props::LOOSE as usize)).min(MOST - old.len().min(MOST)).min(2);
-        old.retain(|o| o.0 > 18.0);
+        old.retain(|o| o.0 > FAR && self.items[o.1].had != Had::Kept);
         old.sort_by(|a, b| b.0.total_cmp(&a.0));
         if free + old.len() < 2 {
             return false;
@@ -423,7 +444,7 @@ impl Stage {
             let mid = (v * 0.50 + (along * s * 0.15 + Vec3::Y * 0.28) * v.length() + Vec3::Y * 0.4) * hit * own;
             let end = -along * s * half.max_element();
             let more = (v * 0.32 + Vec3::Y * 0.8) * hit * own;
-            (i.still, i.v) = (false, mid.clamp_length_max(5.5));
+            (i.still, i.had, i.v) = (false, Had::Scrap, mid.clamp_length_max(5.5));
             i.thrown = Some(((end.cross(more) / end.length_squared().max(0.01)).clamp_length_max(11.0), 0.9));
             if side < free {
                 i.kind.look = Look::Forest(self.grown.len() as u32);
@@ -441,8 +462,8 @@ impl Stage {
         true
     }
     // can one more be taken out of the forest: there is only so much room for what was
-    pub fn full(&self) -> bool {
-        self.grown.len() >= crate::props::LOOSE as usize
+    pub fn full(&self, from: Vec3, used: &[usize]) -> bool {
+        self.grown.len() >= crate::props::LOOSE as usize && self.spare(from, used).is_none()
     }
     // what lies around now (props.rs). What was taken from there may still be in that list for a moment
     pub fn found(&mut self, mut all: Vec<crate::props::Debris>) {
@@ -946,6 +967,10 @@ impl Stage {
         r.items.resize_with(self.items.len(), || None);
         for (k, t) in r.items.iter_mut().enumerate() {
             let thrown = self.items[k].thrown.take();
+            // (picked up, put away or pulled at: it is somebody's from now on)
+            if self.items[k].place != Place::Loose || self.items[k].tow.is_some() {
+                self.items[k].had = Had::Kept;
+            }
             let i = &self.items[k];
             // another thing in the place of one that is gone
             if t.as_ref().is_some_and(|t| t.size != i.shape.size()) {
@@ -1313,6 +1338,55 @@ impl Real {
         let (least, most) = (-1.75, 1.75);
         let door = w.door(Vec3::new(d.hinge.x, 0.0, d.hinge.y), along, Vec3::new(LEAF.0, LEAF.1, LEAF.2 * 2.0), DOOR_KG, least, most);
         Real { w, items, door: Some((door, 0.0, 0.0, false)), side, walls_at: Vec2::splat(1.0e9) }
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    // no place is left: what is picked up takes that of the farthest broken piece, never that of a thing somebody had
+    #[test]
+    fn litter_makes_room() {
+        let wood = |x: f32, slot: u32, scale: f32| Debris { pos: Vec3::new(x, 0.1, 0.0), half: Vec3::new(0.05, 0.04, 0.6), kind: 1, slot, grown: Grown { scale, ..Default::default() }, ..Default::default() };
+        let mut s = Stage::default();
+        s.items.clear();
+        s.grown = vec![Grown::default(); crate::props::LOOSE as usize];
+        let lies = [(5.0, Had::Scrap), (40.0, Had::Scrap), (30.0, Had::Scrap), (90.0, Had::Kept), (80.0, Had::Unknown), (70.0, Had::Scrap), (60.0, Had::Scrap), (100.0, Had::Scrap)];
+        for (n, (x, had)) in lies.into_iter().enumerate() {
+            let mut i = s.as_item(&wood(x, 0, 1.0)).unwrap();
+            (i.kind.look, i.had) = (Look::Forest(n as u32), had);
+            s.items.push(i);
+        }
+        s.items[5].place = Place::Hand;
+        s.items[7].place = Place::In(0);
+        let used = [6];
+        let was: Vec<f32> = s.items.iter().map(|i| i.at.x).collect();
+        for (slot, at) in [(11, 1), (12, 2)] {
+            s.debris = vec![wood(0.0, slot, 2.0)];
+            assert!(!s.full(Vec3::ZERO, &used));
+            assert_eq!(s.lift(slot, &used), Some(at));
+            assert!(s.items.len() == lies.len() && s.grown.len() == crate::props::LOOSE as usize && s.debris.is_empty());
+            assert!(s.items[at].at.x == 0.0 && s.items[at].kind.look == Look::Forest(at as u32) && s.grown[at].scale == 2.0 && s.items[at].had == Had::Unknown);
+        }
+        // the rest is near, somebody's, unknown or spoken of: no more room
+        s.debris = vec![wood(0.0, 13, 2.0)];
+        assert!(s.full(Vec3::ZERO, &used) && s.lift(13, &used).is_none() && s.debris.len() == 1 && s.taken.len() == 2);
+        for n in [0, 3, 4, 5, 6, 7] {
+            assert_eq!(s.items[n].at.x, was[n]);
+        }
+    }
+
+    // once in a hand it is nobody's litter again
+    #[test]
+    fn what_was_held_stays() {
+        let mut s = Stage { on: true, ..Default::default() };
+        (s.items[0].had, s.items[0].place) = (Had::Scrap, Place::Hand);
+        s.items[1].had = Had::Scrap;
+        s.step(1.0 / 60.0, Vec2::ZERO);
+        s.items[0].place = Place::Loose;
+        s.step(1.0 / 60.0, Vec2::ZERO);
+        assert!(s.items[0].had == Had::Kept && s.items[1].had == Had::Scrap);
     }
 }
 

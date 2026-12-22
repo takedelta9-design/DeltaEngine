@@ -324,7 +324,7 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     slope and straightens as she rises.
   - Branches (`snap.rs`, `Stage::trample`): when the scans are loaded, every branch mesh gets its two halves for three places along it, as meshes of their own after
     the scanned ones, cut with a rough face and closed with bare wood. At a jog or faster (`Stage::tramples`) branches are no obstacle and no ground, and break
-    when the leg reaches them. At most 120 pieces: then the farthest is used again. A save calls a half by its branch (`snap::name`).
+    when the leg reaches them. At most 120 pieces: then the farthest is used again. So it is for a thing picked up when all 256 places are taken. What somebody had in hand, dragged or shoved is never cleared away. A save calls a half by its branch (`snap::name`).
   - Tests without the graphics card: `keys_test.rs` (`down_hill_jumps`, `down_cliffs`, `sticks_break`, `sticks_pile_up` and the older `keys_*`); `Try::new` sees to it.
   - Two agents work here at once: change a copy (`../treeworld-light`), `merge_live.sh` brings in what the other did, `golive.sh <name>` runs the game's tests and
     writes only files nobody touched since. `out/keys/course.sh <name>` there runs the movement tests of `keys_test.rs` (logs and rocks at every pace and facing,
