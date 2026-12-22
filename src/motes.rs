@@ -1,6 +1,7 @@
 // Small life: what is in the air of a place and moves by itself. Smoke over the chimneys, leaves coming down, butterflies, midges and
 // fireflies, breath on a cold day, dust where the sun comes in at a window.
-// Nothing here is kept from frame to frame: where everything is follows from the time, so the same moment gives the same picture. All of it
+// Nearly nothing here is kept from frame to frame: where everything is follows from the time, so the same moment gives the same picture. Only
+// where people have trodden (footprints, birds put up) is remembered. All of it
 // is one draw of small squares (motes.wgsl), laid over the finished scene against its depth. No textures.
 use crate::{build, towns, world};
 use glam::{DVec2, Mat4, Vec2, Vec3};
@@ -9,6 +10,7 @@ pub const MOST: usize = 4096; // squares in a frame
 const PUFF: u32 = 0; // round and soft, turned to the camera
 const DOT: u32 = 1; // small and sharp, turned to the camera
 const LEAF: u32 = 2; // a pointed oval that lies as u and v say
+const PRINT: u32 = 3; // the mark of a shoe, lying on the ground
 // metres from the camera
 const SMOKE_FAR: f32 = 220.0;
 const LEAF_FAR: f32 = 45.0;
@@ -33,10 +35,14 @@ pub struct Now {
     pub mm: f32,                     // rain in a year there
     pub inside: Option<u32>,         // the house the player is in
     pub heads: Vec<(Vec3, Vec3)>,    // of the people about: where, and the way the face looks
+    pub wet: f32,                    // the ground, 0..1
+    pub walkers: Vec<(u32, Vec3)>,   // everybody near: which one, and where their feet are
 }
 impl Now {
     pub fn of(r: &crate::Renderer, eye: Vec3, hour: f32, player: Option<&crate::creator::Scene>, npcs: &crate::npc::NpcManager) -> Now {
         let day = r.year.get()[0];
+        let feet = |sc: &crate::creator::Scene| Vec3::new(sc.place.x, sc.act.ground(), sc.place.y);
+        let walkers = player.into_iter().map(|p| (u32::MAX, feet(p))).chain(npcs.npcs.iter().enumerate().map(|(i, n)| (i as u32, feet(&n.scene))).filter(|w| w.1.distance_squared(eye) < MARK_FAR * MARK_FAR)).collect();
         let head = |sc: &crate::creator::Scene| {
             let way = sc.world_facing();
             (sc.world_hips() + Vec3::Y * 0.66, Vec3::new(way.sin(), 0.0, way.cos()))
@@ -48,6 +54,8 @@ impl Now {
             inside: player.and_then(|p| crate::inside::at(p.place, p.act.ground())).map(|i| i.0),
             // (the ones drawn in full have a head to breathe from)
             heads: player.into_iter().chain(npcs.npcs.iter().filter(|n| n.hero_slot.is_some()).map(|n| &n.scene)).map(head).collect(),
+            wet: r.weather.get().wet,
+            walkers,
         }
     }
 }
@@ -87,8 +95,11 @@ impl Out<'_> {
         }
     }
     fn leaf(&mut self, at: Vec3, u: Vec3, v: Vec3, colour: [f32; 4]) {
+        self.lie(LEAF, at, u, v, colour);
+    }
+    fn lie(&mut self, kind: u32, at: Vec3, u: Vec3, v: Vec3, colour: [f32; 4]) {
         if self.l.len() < MOST {
-            self.l.push(Mote { at: (at - self.eye).into(), kind: LEAF, colour, u: u.extend(0.0).into(), v: v.extend(0.02).into() });
+            self.l.push(Mote { at: (at - self.eye).into(), kind, colour, u: u.extend(0.0).into(), v: v.extend(0.02).into() });
         }
     }
 }
@@ -309,6 +320,205 @@ fn breath(o: &mut Out, v: &View, now: &Now) {
     }
 }
 
+// ---- footprints in mud and snow. Lane C draws what wears into the streets; these are for the ground off them
+const MARK_FAR: f32 = 30.0;
+const MOST_PRINTS: usize = 384;
+const STRIDE: f32 = 0.62;
+struct Print {
+    at: DVec2,
+    way: Vec2,
+    born: f32,
+    snow: bool,
+}
+// what is remembered of where people went
+#[derive(Default)]
+pub struct Marks {
+    prints: std::collections::VecDeque<Print>,
+    last: std::collections::HashMap<u32, (DVec2, bool)>, // where each set a foot last, and whether it was the left
+    flushed: std::collections::HashMap<(i64, i64), (f32, Vec2)>, // birds put up: when, and which way
+}
+fn life(snow: bool) -> f32 {
+    if snow { 90.0 } else { 45.0 }
+}
+impl Marks {
+    // open: whether a print shows at a place (not on a street, not indoors)
+    fn tread(&mut self, time: f32, walkers: &[(u32, DVec2)], soft: Option<bool>, open: &dyn Fn(DVec2) -> bool) {
+        // (a world loaded anew begins its time again)
+        while self.prints.front().is_some_and(|p| time - p.born > life(p.snow) || p.born > time) {
+            self.prints.pop_front();
+        }
+        for (who, at) in walkers {
+            let last = self.last.entry(*who).or_insert((*at, false));
+            let step = towns::off(last.0, *at);
+            let far = step.length();
+            if far < STRIDE {
+                continue;
+            }
+            let left = !last.1;
+            *last = (*at, left);
+            // (farther than a step or two: they were put there)
+            let Some(snow) = soft.filter(|_| far < 2.5) else { continue };
+            let way = step / far;
+            let foot = *at + (Vec2::new(way.y, -way.x) * if left { 0.11 } else { -0.11 }).as_dvec2();
+            if open(foot) {
+                if self.prints.len() >= MOST_PRINTS {
+                    self.prints.pop_front();
+                }
+                self.prints.push_back(Print { at: foot, way, born: time, snow });
+            }
+        }
+    }
+}
+fn off_the_street(a: DVec2) -> bool {
+    towns::get().is_none_or(|t| {
+        t.ways().all(|(from, to, wide)| {
+            let (d, p) = (towns::off(from, to), towns::off(from, a));
+            (p - d * (p.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() > wide * 0.5
+        })
+    })
+}
+fn footprints(o: &mut Out, v: &View, marks: &Marks) {
+    let org = world::org();
+    let ground = |p: Vec2| world::land(p.x, p.y).0;
+    for print in &marks.prints {
+        let p = (print.at - org).as_vec2();
+        if Vec2::new(p.x - v.eye.x, p.y - v.eye.z).length() > MARK_FAR {
+            continue;
+        }
+        let half = print.way * 0.15;
+        let rise = (ground(p + half) - ground(p - half)) * 0.5;
+        let u = Vec3::new(half.x, rise, half.y);
+        let w = Vec3::new(-print.way.y, 0.0, print.way.x) * 0.075;
+        let at = Vec3::new(p.x, ground(p) + 0.015, p.y);
+        let age = (v.time - print.born) / life(print.snow);
+        // in snow a blue hollow, in mud a dark wet one
+        let c = if print.snow { lit(v, Vec3::new(0.16, 0.22, 0.34)) } else { lit(v, Vec3::new(0.035, 0.022, 0.012)) };
+        o.lie(PRINT, at, u, w, rgba(c, (if print.snow { 0.85 } else { 0.8 }) * (1.0 - smooth(0.6, 1.0, age))));
+    }
+}
+
+// ---- small birds that pick about on the ground, and go up when somebody comes near
+const FLUSH: f32 = 6.0; // so near may one come
+const AWAY: f32 = 80.0; // seconds until they are back
+// land: the ground and the water at a place
+fn birds(o: &mut Out, v: &View, now: &Now, marks: &mut Marks, land: &dyn Fn(Vec2) -> (f32, f32)) {
+    const CELL: f32 = 13.0;
+    if !(6.0..19.0).contains(&now.hour) || v.rain > 0.3 || now.mm < 200.0 {
+        return;
+    }
+    let org = world::org();
+    let mid = DVec2::new(v.eye.x as f64, v.eye.z as f64) + org;
+    let (cx, cz) = ((mid.x / CELL as f64).floor() as i64, (mid.y / CELL as f64).floor() as i64);
+    let reach = (LEAF_FAR / CELL).ceil() as i64;
+    marks.flushed.retain(|_, f| (0.0..AWAY).contains(&(v.time - f.0)));
+    for j in -reach..=reach {
+        for i in -reach..=reach {
+            let cell = (cx + i, cz + j);
+            let key = (cell.0 as u32).wrapping_mul(73_856_093) ^ (cell.1 as u32).wrapping_mul(19_349_663) ^ 0x51_71;
+            let r = |k| dice(key, k);
+            if r(0) > 0.4 {
+                continue;
+            }
+            let home = DVec2::new(cell.0 as f64 + 0.15 + 0.7 * r(1) as f64, cell.1 as f64 + 0.15 + 0.7 * r(2) as f64) * CELL as f64 - org;
+            let home = Vec2::new(home.x as f32, home.y as f32);
+            if Vec2::new(home.x - v.eye.x, home.y - v.eye.z).length() > LEAF_FAR {
+                continue;
+            }
+            let (ground, water) = land(home);
+            if water > ground || in_a_house(home) {
+                continue;
+            }
+            let base = Vec3::new(home.x, ground, home.y);
+            if !marks.flushed.contains_key(&cell) {
+                if let Some(w) = now.walkers.iter().find(|w| Vec2::new(w.1.x - home.x, w.1.z - home.y).length() < FLUSH) {
+                    let from = Vec2::new(home.x - w.1.x, home.y - w.1.z).normalize_or(Vec2::X);
+                    marks.flushed.insert(cell, (v.time, from));
+                }
+            }
+            let flight = marks.flushed.get(&cell).map(|f| (v.time - f.0, f.1));
+            for n in 0..3 + (r(3) * 4.0) as u32 {
+                let q = |k| dice(key ^ n.wrapping_mul(2654435761), k);
+                let sat = base + Vec3::new((q(1) - 0.5) * 2.2, 0.0, (q(2) - 0.5) * 2.2);
+                // pigeons: most slate grey, a few pale
+                let brown = lit(v, if q(3) < 0.2 { Vec3::new(0.50, 0.49, 0.46) } else { Vec3::new(0.09, 0.11, 0.17).lerp(Vec3::new(0.20, 0.21, 0.26), q(12)) }) * 1.3;
+                let (at, ahead, beat, a) = match flight {
+                    None => {
+                        // now a few hops, now the head down
+                        let t = v.time * (0.25 + 0.2 * q(4)) + q(5) * 9.0;
+                        let turn = q(6) * 6.3 + (t.floor() * 2.4) + q(7);
+                        let hop = if t.fract() < 0.2 { (t.fract() * 25.0 * std::f32::consts::PI).sin().abs() * 0.05 } else { 0.0 };
+                        (sat + Vec3::Y * (0.10 + hop), Vec3::new(turn.sin(), 0.0, turn.cos()), None, 1.0)
+                    }
+                    Some((secs, from)) => {
+                        let s = secs - 0.25 * q(8);
+                        if s > 5.0 {
+                            continue;
+                        }
+                        let s = s.max(0.0);
+                        let out = Vec2::from_angle((q(9) - 0.5) * 1.6).rotate(from);
+                        let way = Vec3::new(out.x, 0.0, out.y);
+                        let at = sat + way * (2.6 * s + 0.35 * s * s) * (0.8 + 0.4 * q(10)) + Vec3::Y * (0.10 + 2.4 * s - 0.17 * s * s);
+                        (at, way, (s > 0.0).then(|| (s * (38.0 + 12.0 * q(11))).sin()), 1.0 - smooth(3.8, 5.0, s))
+                    }
+                };
+                let side = ahead.cross(Vec3::Y);
+                let c = rgba(brown, a);
+                o.leaf(at, ahead * 0.17, side * 0.085, c);
+                o.leaf(at, ahead * 0.15, Vec3::Y * 0.08, c);
+                o.round(DOT, at + ahead * 0.15 + Vec3::Y * 0.06, 0.055, c, 0.02);
+                if let Some(beat) = beat {
+                    for s in [-1.0f32, 1.0] {
+                        let span = side * s * (0.3 + 0.7 * (1.0 - beat.abs())).max(0.3) + Vec3::Y * beat * 0.9;
+                        o.leaf(at + span * 0.20, span * 0.22, ahead * 0.08, c);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- how long the grass and ferns stay down behind somebody
+#[derive(Default, Clone, Copy)]
+pub struct Trample {
+    marks: [(Vec3, f32); 6], // where, and the seconds it has left
+    next: usize,
+    last: Vec2,
+}
+impl Trample {
+    const HELD: f32 = 4.5; // seconds: down for most of them, then it springs back
+    const BACK: f32 = 1.6;
+    // place, ground: the player's. Call once a frame
+    pub fn step(&mut self, dt: f32, place: Vec2, ground: f32) {
+        self.marks.iter_mut().for_each(|m| m.1 = (m.1 - dt).max(0.0));
+        if place.distance_squared(self.last) > 0.55 * 0.55 {
+            self.marks[self.next] = (Vec3::new(place.x, ground + 0.05, place.y), Self::HELD);
+            self.next = (self.next + 1) % self.marks.len();
+            self.last = place;
+        }
+    }
+    // the origin moved
+    pub fn shift(&mut self, by: Vec2) {
+        self.last += by;
+        self.marks.iter_mut().for_each(|m| m.0 += Vec3::new(by.x, 0.0, by.y));
+    }
+    fn mark(&self, age: usize) -> [f32; 4] {
+        let (p, left) = self.marks[(self.next + self.marks.len() - 1 - age) % self.marks.len()];
+        [p.x, p.y, p.z, 0.34 * (left / Self::BACK).min(1.0)]
+    }
+    // what the card is told (Globals.touch): the player's four, then the trail. npc: somebody near takes two places of the trail for their feet
+    pub fn touch(&self, player: [[f32; 4]; 4], npc: Option<[[f32; 4]; 4]>) -> [[f32; 4]; 8] {
+        let mut t = [[0.0; 4]; 8];
+        t[..4].copy_from_slice(&player);
+        for i in 0..4 {
+            t[4 + i] = self.mark(i);
+        }
+        if let Some(n) = npc {
+            t[6..].copy_from_slice(&n[..2]);
+        }
+        t
+    }
+}
+
 // ---- dust, seen only where the sun falls through a window into the room
 fn dust(o: &mut Out, v: &View, now: &Now) {
     let Some(t) = towns::get() else { return };
@@ -365,6 +575,10 @@ fn dust(o: &mut Out, v: &View, now: &Now) {
     }
 }
 
+// the tops of the chimneys among the pieces of a building, as the house counts places
+fn stack_tops(pieces: &[build::Mass]) -> impl Iterator<Item = Vec3> + '_ {
+    pieces.iter().filter(|m| m.kind() == build::CHIMNEY).map(|m| Vec3::new((m.lo[0] + m.hi[0]) * 0.5, m.hi[1], (m.lo[2] + m.hi[2]) * 0.5))
+}
 // the chimneys round a place: top, house, its trade
 type Chimneys = Vec<(Vec3, u32, u8)>;
 fn chimneys(eye: Vec3) -> Chimneys {
@@ -372,20 +586,22 @@ fn chimneys(eye: Vec3) -> Chimneys {
     let mut l = vec![];
     for s in towns::near(world::to_abs2(Vec2::new(eye.x, eye.z)), SMOKE_FAR) {
         let Some(inner) = s.inner else { continue };
-        for m in t.masses(s.k).iter().filter(|m| m.shape == build::CHIMNEY) {
-            let mid = s.place(Vec2::new((m.lo[0] + m.hi[0]) * 0.5, (m.lo[2] + m.hi[2]) * 0.5));
+        for top in stack_tops(t.masses(s.k)) {
+            let mid = s.place(Vec2::new(top.x, top.z));
             // (the pieces count their heights from the foot of the house, not from its floor)
-            l.push((Vec3::new(mid.x, s.foot + m.hi[1], mid.y), s.k, inner.trade));
+            l.push((Vec3::new(mid.x, s.foot + top.y, mid.y), s.k, inner.trade));
         }
     }
     l
 }
 
 // everything that is in the air at this moment. The list has an end: what is bounded goes first
-fn gather(v: &View, now: &Now, stacks: &Chimneys, l: &mut Vec<Mote>) {
+fn gather(v: &View, now: &Now, stacks: &Chimneys, marks: &mut Marks, l: &mut Vec<Mote>) {
     use worldsim::people::trades::{PLANT, SMITH};
     l.clear();
     let o = &mut Out { l, eye: v.eye };
+    footprints(o, v, marks);
+    birds(o, v, now, marks, &|p| world::land(p.x, p.y));
     dust(o, v, now);
     breath(o, v, now);
     insects(o, v, now);
@@ -420,6 +636,7 @@ pub struct Motes {
     now: std::cell::RefCell<Now>,
     list: std::cell::RefCell<Vec<Mote>>,
     stacks: std::cell::RefCell<Option<(Vec3, DVec2, Chimneys)>>, // where they were looked for, and the origin then
+    marks: std::cell::RefCell<Marks>,
 }
 impl Motes {
     pub fn new(gpu: &crate::Gpu, fmt: wgpu::TextureFormat) -> Motes {
@@ -446,7 +663,13 @@ impl Motes {
         let buf = |label, size: usize, usage| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let ub = buf("motes view", std::mem::size_of::<U>(), wgpu::BufferUsages::UNIFORM);
         let buf = buf("motes", MOST * std::mem::size_of::<Mote>(), wgpu::BufferUsages::VERTEX);
-        Motes { pipe, ub, buf, bg: Default::default(), now: Default::default(), list: Default::default(), stacks: Default::default() }
+        Motes { pipe, ub, buf, bg: Default::default(), now: Default::default(), list: Default::default(), stacks: Default::default(), marks: Default::default() }
+    }
+    // where everybody is at this time: the ground remembers it when it is wet or under snow
+    pub fn walk(&self, time: f32, walkers: &[(u32, Vec3)], wet: f32, warmth: f32) {
+        let soft = if warmth < 0.0 { Some(true) } else { (wet > 0.3).then_some(false) };
+        let l: Vec<(u32, DVec2)> = walkers.iter().filter(|w| (world::land(w.1.x, w.1.z).0 - w.1.y).abs() < 0.3).map(|w| (w.0, world::to_abs2(Vec2::new(w.1.x, w.1.z)))).collect();
+        self.marks.borrow_mut().tread(time, &l, soft, &|a| off_the_street(a) && !in_a_house((a - world::org()).as_vec2()));
     }
     pub fn tell(&self, now: Now) {
         *self.now.borrow_mut() = now;
@@ -459,7 +682,9 @@ impl Motes {
         if stacks.as_ref().is_none_or(|s| s.0.distance_squared(v.eye) > 100.0 || s.1 != org) {
             *stacks = Some((v.eye, org, chimneys(v.eye)));
         }
-        gather(v, &self.now.borrow(), &stacks.as_ref().unwrap().2, &mut l);
+        let now = self.now.borrow();
+        self.walk(v.time, &now.walkers, now.wet, now.warmth);
+        gather(v, &now, &stacks.as_ref().unwrap().2, &mut self.marks.borrow_mut(), &mut l);
         if l.is_empty() {
             return;
         }
@@ -519,6 +744,15 @@ mod tests {
         let smith = worldsim::people::trades::SMITH as u8;
         assert!(lit(smith, 10.0, 15.0) == 200 && lit(smith, 22.0, 15.0) == 0);
     }
+    // (the smoke once stopped without a word when the kit began to say more in `shape`)
+    #[test]
+    fn the_chimneys_of_a_home_are_found() {
+        for seed in 0..40 {
+            let i = crate::houses::Inside { half: Vec2::new(4.0, 3.1), storeys: 1, high: 2.65, deep: 1.0, key: 0x4123_4567 + seed, trade: crate::houses::HOME, seed, facts: build::Facts::default() };
+            let (far, _) = build::house(&i, [4.0, 3.1, 2.65, 2.2], 0);
+            assert!(stack_tops(&far).any(|t| t.y > 2.65), "home {seed} has no chimney to smoke from");
+        }
+    }
     #[test]
     fn no_leaf_falls_where_no_tree_stands() {
         let mut v = view(40.0);
@@ -533,10 +767,64 @@ mod tests {
         assert_eq!(leaf_fall(20.0), 0.0);
     }
     #[test]
+    fn people_leave_left_and_right_prints_in_soft_ground_only() {
+        let mut m = Marks::default();
+        let at = |x: f64| [(1u32, DVec2::new(x, 0.0))];
+        for i in 0..20 {
+            m.tread(i as f32 * 0.5, &at(i as f64 * 0.65), Some(false), &|_| true);
+        }
+        assert_eq!(m.prints.len(), 19);
+        assert!(m.prints[0].at.y * m.prints[1].at.y < 0.0, "one foot each side");
+        // put somewhere else: no print for the way
+        m.tread(10.0, &at(500.0), Some(false), &|_| true);
+        assert_eq!(m.prints.len(), 19);
+        // hard ground keeps none, and the old ones go
+        m.tread(200.0, &at(500.7), None, &|_| true);
+        assert!(m.prints.is_empty());
+        for i in 0..1000 {
+            m.tread(201.0, &at(600.0 + i as f64 * 0.65), Some(true), &|_| true);
+        }
+        assert_eq!(m.prints.len(), MOST_PRINTS);
+        m.tread(202.0, &at(2000.0), Some(true), &|_| false);
+    }
+    #[test]
+    fn birds_go_up_when_somebody_comes_and_are_gone_for_a_while() {
+        let mut marks = Marks::default();
+        let mut now = Now { hour: 10.0, mm: 800.0, ..Default::default() };
+        let count = |v: &View, now: &Now, marks: &mut Marks| {
+            let mut l = vec![];
+            birds(&mut Out { l: &mut l, eye: v.eye }, v, now, marks, &|_| (0.0, -1.0));
+            l
+        };
+        let v = view(10.0);
+        let sat = count(&v, &now, &mut marks);
+        assert!(!sat.is_empty() && marks.flushed.is_empty());
+        let near = Vec3::from(sat[0].at) + v.eye;
+        now.walkers = vec![(0, near)];
+        count(&v, &now, &mut marks);
+        assert!(!marks.flushed.is_empty());
+        let up = count(&view(12.0), &now, &mut marks);
+        assert!(up.iter().any(|m| m.at[1] + v.eye.y > near.y + 3.0));
+        now.walkers.clear();
+        assert!(count(&view(30.0), &now, &mut marks).len() < sat.len());
+        assert!(count(&view(100.0), &now, &mut marks).len() == sat.len());
+    }
+    #[test]
+    fn grass_stays_down_and_then_springs_back() {
+        let mut t = Trample::default();
+        t.step(0.1, Vec2::new(5.0, 0.0), 0.0);
+        let r = |t: &Trample| t.touch([[0.0; 4]; 4], None)[4][3];
+        assert!(r(&t) > 0.33);
+        t.step(2.5, Vec2::new(5.0, 0.0), 0.0);
+        assert!(r(&t) > 0.33);
+        t.step(3.0, Vec2::new(5.0, 0.0), 0.0);
+        assert_eq!(r(&t), 0.0);
+    }
+    #[test]
     fn the_card_reads_a_mote_as_it_is_written() {
         assert_eq!(std::mem::size_of::<Mote>(), 64);
         let text = include_str!("motes.wgsl");
-        for (name, is) in [("PUFF", PUFF), ("DOT", DOT), ("LEAF", LEAF)] {
+        for (name, is) in [("PUFF", PUFF), ("DOT", DOT), ("LEAF", LEAF), ("PRINT", PRINT)] {
             assert!(text.contains(&format!("const {name}: u32 = {is}u;")), "{name} is {is} here");
         }
     }
