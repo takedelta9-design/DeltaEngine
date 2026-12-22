@@ -197,6 +197,10 @@ pub fn fits(items: &[Item], i: usize, bag: usize) -> Result<(), String> {
     if i == bag {
         return Err("a bag does not go into itself".into());
     }
+    // (an empty one can lie in another bag: it is not open there. Asked for one after the other, something could still be sent into it)
+    if matches!(items[bag].place, Place::In(_)) {
+        return Err(format!("take the {} out first", items[bag].kind.name.to_lowercase()));
+    }
     if items[i].kind.bag.is_some() && inside(items, i).next().is_some() {
         return Err("empty it first".into());
     }
@@ -341,5 +345,12 @@ mod tests {
         assert!(b.gait == 1 && b.pace < 1.0 && b.pace > 0.6, "{b:?}");
         assert!(chore(&t, &l[3], &l[0], 1) > chore(&t, &l[3], &l[1], 1), "the bag on the back is the slow one");
         assert!(chore(&t, &l[3], &l[1], 0) > chore(&t, &l[3], &l[1], 1), "the weaker hand is the slow one");
+    }
+    #[test]
+    fn goods_packed_bag() {
+        let mut l: Vec<Item> = ["Backpack", "Sling", "Tin of beans"].into_iter().map(thing).collect();
+        assert!(fits(&l, 2, 1).is_ok());
+        l[1].place = Place::In(0);
+        assert_eq!(fits(&l, 2, 1), Err("take the sling out first".to_string()));
     }
 }
