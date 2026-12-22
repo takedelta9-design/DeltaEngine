@@ -21,6 +21,8 @@ const C_WOOD: u32 = 2u;
 const C_BARK: u32 = 3u;
 const C_FRUIT: u32 = 4u;
 const C_CORE: u32 = 5u;                                        // the dark inside of a bush
+const C_SLATE: u32 = 6u;
+const C_DOOR: u32 = 7u;
 fn crnd(k: u32, i: u32) -> f32 { return f32(hash_u(k * 31u + i) & 0xffffu) / 65535.0; }
 // corner `vi` of a box: faces of two triangles, out of six. lo, hi: in (along, up, across)
 fn box_corner(vi: u32, lo: vec3<f32>, hi: vec3<f32>, n: ptr<function, vec3<f32>>) -> vec3<f32> {
@@ -88,10 +90,11 @@ fn piece(vi: u32, m: CIn) -> CP {
     let kind = m.kind & 7u;
     let k = m.kind >> 3u;
     var d = m.b - m.a;
-    if (kind == 3u) { d = vec3<f32>(1.0, 0.0, 0.0); }
+    if (kind == 3u || kind == 7u) { d = vec3<f32>(1.0, 0.0, 0.0); }
+    if (kind == 6u) { d = m.b; }                              // which way its long side runs
     let long = max(length(d.xz), 1.0e-3);
     var x = vec2<f32>(d.x, d.z) / long;
-    if (kind == 3u || kind == 4u) {
+    if (kind == 3u || kind == 4u || kind == 7u) {
         let a = crnd(k, 1u) * 6.283;
         x = vec2<f32>(cos(a), sin(a));
     }
@@ -165,6 +168,51 @@ fn piece(vi: u32, m: CIn) -> CP {
             n = sn;
             o.leaf = su;
         }
+    } else if (kind == 5u) {
+        // a broken wall: as high as is left of it (bits 20 on), its top uneven, fallen stone at its foot
+        let high = f32(m.kind >> 20u) * 0.1;
+        t = box_corner(vi, vec3<f32>(-0.03, -0.3, -0.24), vec3<f32>(long + 0.03, high, 0.24), &n);
+        if (t.y > 0.0) { t.y += (crnd(k, 2u + u32(t.x > long * 0.5)) - 0.5) * 0.3; }
+        if (t.y < 0.0) { t.z *= 2.2; }
+    } else if (kind == 6u) {
+        // a chapel: the nave, its roof, the tower at one end with its spire, the door
+        let part = vi / 36u;
+        let v = vi % 36u;
+        if (part == 0u) {
+            t = box_corner(v, vec3<f32>(-6.3, -1.5, -2.7), vec3<f32>(2.0, 3.6, 2.7), &n);
+        } else if (part == 1u) {
+            mat = C_SLATE;
+            t = box_corner(v, vec3<f32>(-6.6, 3.55, -3.0), vec3<f32>(2.0, 6.2, 3.0), &n);
+            if (t.y > 4.0) { t.z *= 0.02; }
+            if (abs(n.z) > 0.5) { n = normalize(vec3<f32>(0.0, 3.0, 2.65 * n.z)); }
+        } else if (part == 2u) {
+            t = box_corner(v, vec3<f32>(1.6, -1.5, -1.7), vec3<f32>(4.6, 8.4, 1.7), &n);
+        } else if (part == 3u) {
+            mat = C_SLATE;
+            t = box_corner(v, vec3<f32>(1.4, 8.4, -1.9), vec3<f32>(4.8, 14.0, 1.9), &n);
+            if (t.y > 9.0) { t = vec3<f32>(3.1 + (t.x - 3.1) * 0.03, t.y, t.z * 0.03); }
+            if (abs(n.y) < 0.5) { n = normalize(n + vec3<f32>(0.0, 0.3, 0.0)); }
+        } else {
+            mat = C_DOOR;
+            t = box_corner(v, vec3<f32>(4.55, 0.0, -0.65), vec3<f32>(4.66, 2.3, 0.65), &n);
+        }
+    } else if (kind == 7u) {
+        // a great old tree standing alone
+        let wide = m.b.x;
+        let high = m.b.y;
+        let mid = vec3<f32>(0.0, high - wide * 0.7, 0.0);
+        let rad = vec3<f32>(wide, wide * 0.72, wide);
+        if (vi < 48u) {
+            mat = C_BARK;
+            t = bole(vi, 0.55, 0.28, mid.y, &n);
+        } else {
+            mat = C_LEAF;
+            var sn: vec3<f32>;
+            var su: vec3<f32>;
+            t = mid + sprig(vi - 48u, k, rad * 0.9, select(0.75, 1.4, m.pad > 0u), &sn, &su);
+            n = sn;
+            o.leaf = su;
+        }
     } else {
         // the post of a gate
         mat = C_WOOD;
@@ -172,7 +220,7 @@ fn piece(vi: u32, m: CIn) -> CP {
     }
     let u = clamp(t.x / long, 0.0, 1.0);
     var lift = 0.0;
-    if (kind < 3u) { lift = (m.b.y - m.a.y) * u; }
+    if (kind < 3u || kind == 5u) { lift = (m.b.y - m.a.y) * u; }
     o.q = vec3<f32>(x.x * t.x - x.y * t.z, t.y + lift, x.y * t.x + x.x * t.z);
     o.n = vec3<f32>(x.x * n.x - x.y * n.z, n.y, x.y * n.x + x.x * n.z); // (not made 1 long: see sprig)
     o.mat = mat;
@@ -290,9 +338,17 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
     } else if (in.mat == C_WOOD) {
         let grain = vnoise(vec2<f32>(in.uv.x * 3.0 + in.uv.z * 30.0, up * 40.0));
         alb = vec3<f32>(0.16, 0.12, 0.08) * (0.75 + 0.5 * in.own.x) * mix(1.0, 0.7 + 0.6 * grain, fine);
+    } else if (in.mat == C_SLATE) {
+        let row = floor(up / 0.3);
+        let tile = vnoise(vec2<f32>(floor((in.uv.x + in.uv.z) / 0.35 + row * 0.5) * 7.7, row * 3.3));
+        alb = vec3<f32>(0.075, 0.08, 0.095) * mix(1.0, 0.6 + 0.8 * tile, coarse) * mix(1.0, mix(0.6, 1.0, smoothstep(0.0, 0.06, fract(up / 0.3))), fine);
+    } else if (in.mat == C_DOOR) {
+        alb = vec3<f32>(0.09, 0.055, 0.035) * mix(1.0, 0.7 + 0.6 * step(0.12, fract(in.uv.z / 0.22)), fine);
     } else {
         alb = vec3<f32>(0.075, 0.055, 0.04) * (0.7 + 0.6 * vnoise(vec2<f32>(in.uv.z * 40.0, up * 6.0)));
     }
+    // tall narrow windows along a chapel's sides (the walls of nothing else are that high)
+    if (in.mat == C_STONE && up > 1.1 && up < 2.8 && abs(in.uv.z) > 2.6 && abs(fract(in.uv.x / 2.2) - 0.5) < 0.14) { alb = vec3<f32>(0.012, 0.016, 0.022); }
     alb *= mix(1.0, 0.65, pv(P_WETNESS)) * lit;
     let sun = g.sun.xyz;
     let ndl = max((dot(n, sun) + through) / (1.0 + through), 0.0);

@@ -23,7 +23,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 6] = ["street", "trades", "square", "interior", "people", "country"];
+const SCENES: [&str; 7] = ["street", "trades", "square", "interior", "people", "country", "marks"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -221,6 +221,16 @@ fn stage(scene: &str) -> Stage {
             s.focus = m + Vec2::new(-39.0, -13.0);
             s.wide = 190.0;
             s.eye = (m + Vec2::new(-44.0, -7.0), 1.7, m + Vec2::new(4.0, -3.0));
+        }
+        "marks" => {
+            // the three things one walks to, beside a road out in the open
+            s.streets = vec![(m + Vec2::new(-140.0, 0.0), m + Vec2::new(140.0, 0.0))];
+            s.buildings.push(home(m + Vec2::new(80.0, -40.0), 0.0, (5.0, 3.6), 3));
+            let mark = |x: f32, z: f32, way: f32, kind, seed| crate::landmarks::Mark { at: (m + Vec2::new(x, z)).as_dvec2(), along: Vec2::from_angle(way), kind, seed };
+            country::set_marks(&[mark(14.0, 22.0, 0.35, crate::landmarks::CHAPEL, 5), mark(-9.0, 12.0, -0.2, crate::landmarks::RUIN, 9), mark(2.0, -17.0, 0.0, crate::landmarks::GREAT, 12)]);
+            s.focus = m + Vec2::new(-6.0, 8.0);
+            s.wide = 75.0;
+            s.eye = (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(8.0, 9.0));
         }
         _ => unreachable!(),
     }
