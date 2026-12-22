@@ -1031,7 +1031,13 @@ impl Folk {
     // the thread has found a way, or made somebody
     fn arrive(&mut self, npcs: &mut NpcManager, player: &mut Scene, st: &Studio, a: Arrival) {
         let Some(mut sc) = a.body else {
-            let Some(f) = npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).find(|f| f.who == a.who) else { return };
+            let Some(f) = npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).find(|f| f.who == a.who) else {
+                // gone while the way was looked for: the place kept at its end is free for others
+                if !self.waits.contains_key(&a.who) {
+                    self.free_spots(a.who);
+                }
+                return;
+            };
             if f.state == State::Ask && f.deed == a.deed && f.turn == a.turn {
                 (f.route, f.at, f.goal, f.state, f.t) = (a.route, 0, a.goal, State::Walk, 0.0);
                 (f.stuck, f.push, f.was.1) = (0, false, 0.0);
@@ -1039,7 +1045,11 @@ impl Folk {
             return;
         };
         self.waits.remove(&a.who);
-        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || a.route.is_empty() {
+        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) {
+            return;
+        }
+        if a.route.is_empty() {
+            self.free_spots(a.who);
             return;
         }
         // as far along the way as they have come
@@ -1323,6 +1333,25 @@ mod tests {
         }
         println!("RESULT {late} of {bought} errands to a shop end at a shut door");
         assert!(bought > 0 && late == 0);
+    }
+    // the way to a seat comes back after its walker has gone, and a body that could not be made: neither keeps the place
+    #[test]
+    fn places_are_given_back() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        let mut t = Try::new();
+        let (mut f, mut n) = (Folk::default(), NpcManager::default());
+        let goal = || Goal { way: 0.0, seat: None, stay: 1.0 };
+        f.taken.lock().unwrap().insert((3, 1), 7);
+        let deed = Deed { what: Do::Rest, house: 3 };
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        assert!(f.taken.lock().unwrap().is_empty(), "still kept for somebody without a body");
+        // a body is on its way: what is kept may be for that one
+        f.taken.lock().unwrap().insert((3, 1), 7);
+        f.waits.insert(7, 0.0);
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        assert_eq!(f.taken.lock().unwrap().len(), 1);
     }
     // HOUR=8 SECS=60: a town lives round the player. Nobody goes through walls, gets stuck or stands where the ground is not
     #[test]
