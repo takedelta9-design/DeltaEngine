@@ -946,7 +946,7 @@ impl Book {
             self.who(x.first),
             s(format!(", {}, was the first to have it, in ", self.age(x.first, x.from))),
             self.place(x.place),
-            s(format!(", on {}. {} fell ill in {}, {} died. At worst {} had it at the same time. {}", date(x.from), thousands(x.cases as usize), count(x.seen.len(), "place", "places"), thousands(x.dead as usize), thousands(x.peak as usize), if x.till >= TODAY { "It still goes round.".into() } else { format!("The last one got over it on {}.", date(x.till)) })),
+            s(format!(", on {}. {} fell ill in {}, {}. At worst {} had it at the same time. {}", date(x.from), thousands(x.cases as usize), count(x.seen.len(), "place", "places"), if x.dead == 0 { "nobody died".into() } else { format!("{} died", thousands(x.dead as usize)) }, thousands(x.peak as usize), if x.till >= TODAY { "It still goes round.".into() } else { format!("The last one got over it on {}.", date(x.till)) })),
         ];
         let l: Vec<Ill> = self.outbreak.of(k).iter().map(|c| self.case(*c)).collect();
         let n = l.len().max(1) as f32;
