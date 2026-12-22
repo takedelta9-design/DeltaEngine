@@ -352,7 +352,6 @@ struct ImpOut {
     @location(1) glow: vec4<f32>,
     @location(2) alb: vec4<f32>,
     @builtin(frag_depth) depth: f32,
-    @builtin(sample_mask) mask: u32,
 }
 
 @fragment
@@ -414,7 +413,6 @@ fn fs_imp(in: ImpV) -> ImpOut {
         vec4<f32>(0.0, 0.0, 0.0, 0.0),
         vec4<f32>(alb, pix_dist),
         clamp(clip.z / max(clip.w, 1.0e-5), 0.0, 1.0),
-        (1u << samples) - 1u,
     );
 }
 
