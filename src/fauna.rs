@@ -1187,7 +1187,8 @@ impl Fauna {
         // the nearest ones, if there are more than fit
         if seen.len() > MOST {
             seen.sort_by(|a, b| self.all[a.2].at.distance_squared(cam.pos).total_cmp(&self.all[b.2].at.distance_squared(cam.pos)));
-            seen.truncate(MOST);
+            // the rest are drawn as pictures, not left out
+            far.extend(seen.split_off(MOST).into_iter().map(|s| (s.0, s.2)));
         }
         seen.sort();
         far.sort();
