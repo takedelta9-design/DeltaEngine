@@ -597,6 +597,12 @@ It does not show what a picture looks like.
 - A day has 24 hours of 150 s (`HOUR`), the sun goes with it. Debug: people off, sun off, the hour.
 - Checks: `town_day`, `town_lives` (PLACE, HOUR, SECS, SAY), `people_sit_and_lie`, `talk_panel`; in worldsim `people_talk`. About 5 ms a frame with 30 people about, on 16 threads.
 
+### What the dead see and hear (2026-12-21; `worldsim/src/people/senses.rs`, not in the game yet)
+- Only rules: how far one of them sees somebody (`Sight`) and hears something (`Noise`). It knows no scene. The game says how far, which way, how light and how many walls; `sees` and `hears` answer.
+- Nobody is seen through a wall. The game asks for the wall (`towns::hit`) only after `sees` has said yes, that is the dear part.
+- It has nothing to do with `sound.rs`: they hear the same with the sound turned off. Doors that fall shut by themselves are no `Noise`.
+- All numbers are first guesses and stand together in `Senses`. Tests: `cargo test --release senses_` in `worldsim/`, without a world.
+
 ### Animals (2026-12-21, 0.9.0; `worldsim/src/beasts.rs`, `beasts/*.rs`, `fauna.rs`, `beastfar.wgsl`; the rules and results: `docs/ANIMALS.md`)
 - The last part of making a world: 300 years in steps of half an hour, about 150,000 animals one by one. `beasts::make` writes `animals.bin`. In `worldsim/`, `cargo run --release animals <folder>` does it for a world of before.
   It uses the numbers of people.bin: make the animals again whenever the people are made again.
