@@ -35,7 +35,7 @@ for n in sorted(asked):
     job, _, work = n.partition("/")
     if work not in roster.get(job, {}).get("works", []) and not (job == a.job and work in works):
         wrong.append(f"`need`: {n} is not in the roster" + (f"; {job} has {roster[job]['works']}" if job in roster else ""))
-wrong += [f"`near`: there is no job {n}" for n in card.get("near", []) if n not in roster]
+wrong += [f"`near`: there is no job {n}" for n in card.get("near", []) + [n for w in card.get("works", []) for n in w.get("near", [])] if n not in roster]
 if not {n.partition("/")[0] for n in asked} - {a.job}:
     look.append("it asks for no other job: where would its accidents and failures lead?")
 if len(card.get("works", [])) > 6 or len(card.get("dangers", [])) > 5:
@@ -77,6 +77,8 @@ try:
         look.append(f"busy {busy:.0f} % of their days: {'they hardly have anything to do; days or rates are too small' if busy < 50 else 'nobody else gets through; days or rates are too large'}")
     cases = dead = 0
     for l in part[1:]:
+        if l.startswith("  ="):
+            continue
         n = float(re.search(r"([\d.]+) a year", l)[1])
         dead += float(re.search(r"([\d.]+) dead a year", l)[1])
         if l.startswith("  !"):
@@ -86,8 +88,19 @@ try:
         name = l[2:26].strip()
         if n >= 5 and undone > 60 and people >= 1:
             look.append(f"{name}: {undone:.0f} % are not done. Too long to do, too short a wait, too dear, or meant so?")
-        if n < 1 and people >= 1:
+        rate = next((w.get("rate") for w in card["works"] if w["id"] == name), 1)
+        if n < 1 and people >= 1 and rate:
             look.append(f"{name}: {n} a year in the whole land, nobody will meet it (years 251 to 300)")
+    # does what makes it likelier ever happen? The report knows which values there are
+    real = {m[1]: list(map(float, m[2].split())) for m in (re.match(r"  # (\S+)((?:\s+-?[\d.]+)+)$", l) for l in out) if m}
+    for part_of in card.get("works", []) + card.get("dangers", []):
+        for t in part_of.get("more", []) + [t for k in ("done", "bad", "undone", "then") for e in part_of.get(k, []) for t in e.get("more", [])]:
+            v = real.get(t["if"].replace("who.", "person."))
+            if not v or t["if"].startswith("place.sick"):
+                continue
+            at = lambda x: min(1, max(0, (x - t["from"]) / (t["to"] - t["from"]))) if t["to"] != t["from"] else 1
+            if abs(at(v[4]) - at(v[0])) < 0.15:
+                look.append(f"{part_of['id']}: {t['if']} from {t['from']} to {t['to']} hardly ever changes anything; of 100 the lowest is {v[0]:g}, the middle {v[2]:g}, the 90th {v[3]:g}, the highest {v[4]:g}")
     if cases > 12_000:
         wrong.append(f"{cases:.0f} cases a year; at most 12,000. What happens daily is one case for a week, a season or a year")
     if dead > 12:
