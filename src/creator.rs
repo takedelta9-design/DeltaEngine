@@ -3451,3 +3451,13 @@ fn live(st: Studio, s: Scene, v: View) {
     let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
 }
+
+#[cfg(test)]
+mod outfit_tests {
+    #[test]
+    fn the_library_outfits_are_found_for_townspeople() {
+        let l = super::curated_outfits();
+        assert!(l.iter().any(|p| p.ends_with("Argyle.outfit")), "{l:?}");
+        assert!(l.iter().all(|p| p.extension().is_some_and(|e| e == "outfit")), "{l:?}");
+    }
+}
