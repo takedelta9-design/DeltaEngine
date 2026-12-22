@@ -532,6 +532,14 @@ fn dice() -> String {
 mod tests {
     use super::*;
     #[test]
+    fn front_settings() {
+        for size in 0..SIZES.len() {
+            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, half: size % 3 == 1, full: size > 1, splash: size == 3, sound: size as u32 * 2, above: size == 2, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() } };
+            assert_eq!(Settings::of(&s.text()), s);
+        }
+        assert_eq!(Settings::of("size = nonsense\nshare = 9\nwhat"), Settings { share: 1.0, ..Default::default() });
+    }
+    #[test]
     fn front_broken_start() {
         let mut f = Front::new(Settings { splash: false, ..Default::default() });
         (f.keep, f.page, f.broke, f.saves) = (true, Page::Start, true, vec![]);
@@ -543,13 +551,5 @@ mod tests {
         let game = f.saves.first().cloned();
         assert_eq!(f.play(game), Go::Restart { safe: false, rays: true, play: true });
         assert_eq!(f.set.save, "3");
-    }
-    #[test]
-    fn front_settings() {
-        for size in 0..SIZES.len() {
-            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, half: size % 3 == 1, full: size > 1, splash: size == 3, sound: size as u32 * 2, above: size == 2, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() } };
-            assert_eq!(Settings::of(&s.text()), s);
-        }
-        assert_eq!(Settings::of("size = nonsense\nshare = 9\nwhat"), Settings { share: 1.0, ..Default::default() });
     }
 }
