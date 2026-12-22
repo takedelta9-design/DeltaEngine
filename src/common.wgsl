@@ -945,7 +945,8 @@ fn air_scatter(y0: f32, d: vec3<f32>, tmax: f32, n: i32) -> Atmo {
     let tr_r = g.atmo2.xyz;
     let air = g.atmo2.w;
     let haze = pv(P_HAZE);
-    let fog = pv(P_FOG);
+    // morning haze: a low mist that stands over the ground while the sun is in the east, and is gone before noon
+    let fog = pv(P_FOG) + 2.5 * min(pv(P_HOUR_COLOUR), 1.0) * smoothstep(0.1, 0.6, g.sun.x) * smoothstep(-0.02, 0.10, g.sun.y) * (1.0 - smoothstep(0.40, 0.62, g.sun.y));
     let inv_hr = 1.0 / H_R;
     let inv_n = 1.0 / f32(n);
     var t0 = 0.0;
