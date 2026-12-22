@@ -1071,6 +1071,13 @@ impl Folk {
     // friends who come across each other stop for a word; whoever knows the player says hello
     fn meet(&mut self, npcs: &mut NpcManager, player: &Scene, book: &Book) {
         let hour = self.hour();
+        // whoever stands talking to somebody who has gone, fallen or walked on goes their way too
+        let chats: Vec<(u32, u32)> = npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).filter_map(|f| Some((f.who, f.chat?.0))).collect();
+        for f in npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()) {
+            if f.chat.is_some_and(|(other, _)| !chats.contains(&(other, f.who))) {
+                (f.chat, f.state, f.since, f.asked) = (None, State::Ask, 0.0, false);
+            }
+        }
         let walks: Vec<(usize, Vec2, u32)> = npcs.npcs.iter().enumerate().filter_map(|(i, n)| {
             let f = n.folk.as_ref()?;
             (f.state == State::Walk && f.house.is_none() && f.chat.is_none() && !f.talk && f.since > 45.0 && f.deed.what != Do::Work && !n.is_ragdoll_busy()).then_some((i, n.scene.place, f.who))
