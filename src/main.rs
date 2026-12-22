@@ -4572,7 +4572,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             if !open && self.talk.open() && self.from_above() {
                                 self.mouse_pressed = true; // for the panel
                             } else if !open && (self.grabbed || self.from_above()) {
-                                if self.walking {
+                                // while they talk a click shoves nobody, however the camera looks
+                                if self.walking && !self.talk.open() {
                                     self.above.turn = 0.45;
                                     self.press("Left mouse", Press::Push);
                                 }
