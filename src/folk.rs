@@ -7,7 +7,7 @@
 use crate::creator::settle::Settle;
 use crate::creator::{Looks, Scene, Stock};
 use crate::houses::{way_of, Use, HOME};
-use crate::npc::{Npc, NpcManager};
+use crate::npc::{Npc, NpcManager, MAX_NPCS};
 use crate::paths::{self, Step};
 use crate::studio::Studio;
 use crate::{inside, things, towns, world};
@@ -990,6 +990,10 @@ impl Folk {
                     npcs.remove(player, st, b.1);
                     self.free_spots(b.0);
                 }
+                break;
+            }
+            // spawned people can fill the whole list: a body made then would only be thrown away, and asked for again
+            if npcs.npcs.len() + self.waits.values().filter(|w| (0.0..6.0).contains(*w)).count() >= MAX_NPCS {
                 break;
             }
             let d = &self.towns[a].all[b];
