@@ -4,7 +4,7 @@
 @group(0) @binding(252) var<uniform> ccasc: vec4<u32>;        // which cascade
 struct CIn {
     @location(0) a: vec3<f32>,                                 // one end on the ground, from the middle of the world
-    @location(1) kind: u32,                                    // wall, hedge, fence, post, ruin, chapel, great tree; a number of its own * 8
+    @location(1) kind: u32,                                    // wall, hedge, fence, bridge stone, post, ruin, chapel, great tree; a number * 8
     @location(2) b: vec3<f32>,                                 // the other end; of a tree how wide and how high
     @location(3) pad: u32,
 }
@@ -149,6 +149,16 @@ fn piece(vi: u32, m: CIn) -> CP {
         } else {
             let h = select(0.46, 0.84, part == 3u) + (crnd(k, part) - 0.5) * 0.08;
             t = box_corner(vi, vec3<f32>(0.0, h, -0.03), vec3<f32>(long, h + 0.1, 0.03), &n);
+        }
+    } else if (kind == 3u) {
+        // stone of a bridge: a block b.y thick to either side, as high as bits 20 on say, and a dressed stone on top
+        let high = f32(m.kind >> 20u) * 0.1;
+        let th = m.b.y;
+        if (vi < 36u) {
+            t = box_corner(vi, vec3<f32>(0.0, 0.0, -th), vec3<f32>(long, high, th), &n);
+        } else {
+            mat = C_DRESSED;
+            t = box_corner(vi - 36u, vec3<f32>(-0.06, high, -th - 0.06), vec3<f32>(long + 0.06, high + 0.14, th + 0.06), &n);
         }
     } else if (kind == 5u) {
         // a broken wall: as high as is left of it (bits 20 on), its top uneven, fallen stone at its foot

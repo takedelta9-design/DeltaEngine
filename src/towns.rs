@@ -134,6 +134,10 @@ pub struct Made1 {
 }
 // the town of a scene made by hand instead of the one of a world. Once, before anything asks for it
 pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
+    set_made_over(buildings, streets, &[]);
+}
+// the same with bridges, each from bank to bank
+pub fn set_made_over(buildings: &[Made1], streets: &[(Vec2, Vec2)], bridges: &[(Vec2, Vec2)]) {
     TOWNS.get_or_init(|| {
         let all = buildings.iter().map(|b| {
             let spot = worldsim::people::book::Spot { place: 0, at: b.at.into(), way: b.way, half: b.half.into(), from: 0, to: i32::MAX };
@@ -144,7 +148,8 @@ pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
         });
         let facts = |i: usize, ground: f32| { let b = &buildings[i]; build::made_facts(b.seed, b.trade, b.most, b.at.into(), ground) };
         let ways = streets.iter().map(|s| Item::Way(s.0.as_dvec2(), s.1.as_dvec2(), worldsim::people::town::STREET)).collect();
-        Some(Towns::raise(all.collect(), &facts, ways, &[], vec![]))
+        let road: Vec<_> = bridges.iter().map(|b| roads::Road { a: b.0.into(), b: b.1.into(), from: 0, load: 0.0, kind: roads::BRIDGE }).collect();
+        Some(Towns::raise(all.collect(), &facts, ways, &road, vec![]))
     });
 }
 // for the programs on the card: a piece of street or path, or a house
