@@ -4250,8 +4250,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         sc.place_world(cam_xz, facing);
                         teleported = true;
                     } else if self.astray {
-                        let (at, yaw) = (sc.place, sc.world_facing());
-                        sc.place_world(at, yaw);
+                        let (at, yaw, high) = (sc.place, sc.world_facing(), sc.act.ground());
+                        sc.place_world_high(at, yaw, high);
                         teleported = true;
                     }
                     self.astray = false;
@@ -4901,8 +4901,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if let Some((sc, st)) = self.player.as_mut().filter(|_| !paused) {
                             if self.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0 {
                                 if std::mem::take(&mut self.astray) {
-                                    let (at, yaw) = (sc.place, sc.world_facing());
-                                    sc.place_world(at, yaw);
+                                    let (at, yaw, high) = (sc.place, sc.world_facing(), sc.act.ground());
+                                    sc.place_world_high(at, yaw, high);
                                 }
                                 sc.set_world_steer(glam::Vec2::ZERO, None, 1, (self.pos, fwd));
                                 self.folk.tick(&mut self.npcs, sc, st, dt, false);
