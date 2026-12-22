@@ -204,7 +204,8 @@ pub fn openings(i: &Inside) -> Vec<Opening> {
                     }
                 } else if w > 1.5 && window(i.key, face as u32, k as u32, st as u32) {
                     let (hw, hh) = window_size(i);
-                    put(WINDOW, st as f32 * i.high + i.high * 0.56, hw, i.high * hh);
+                    let mid = if hh > 0.22 { 0.56 } else { 0.355 + hh };
+                    put(WINDOW, st as f32 * i.high + i.high * mid, hw, i.high * hh);
                 }
             }
         }
@@ -271,7 +272,7 @@ pub fn home_pitch(f: &Facts, seed: u32) -> f32 {
     let wet = ((f.land.rain - 500.0) / 1200.0).clamp(0.0, 1.0);
     let cold = ((12.0 - f.land.warm) / 14.0).clamp(0.0, 1.0);
     let old = 1.0 - (f.year as f32 / 300.0).clamp(0.0, 1.0);
-    0.42 + 0.24 * wet + 0.18 * cold + 0.22 * old + 0.26 * die(seed, 3)
+    0.38 + 0.22 * wet + 0.16 * cold + 0.2 * old + 0.46 * die(seed, 3)
 }
 const PLASTER: [[f32; 3]; 6] = [[0.62, 0.60, 0.53], [0.58, 0.49, 0.29], [0.50, 0.35, 0.16], [0.42, 0.49, 0.53], [0.36, 0.42, 0.29], [0.52, 0.33, 0.27]];
 const BOARD: [[f32; 3]; 3] = [[0.20, 0.125, 0.07], [0.095, 0.072, 0.055], [0.24, 0.050, 0.034]];
@@ -312,10 +313,14 @@ pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
         THATCH
     } else if f.wealth < 0.35 && f.year > 220 {
         TIN
-    } else if die(seed, 34) < 0.35 {
-        one(seed, 35, &[TILE, SLATES, SHINGLE])
-    } else {
+    } else if die(seed, 34) < 0.55 {
         roofed
+    } else if f.wealth > 0.6 {
+        one(seed, 35, &[TILE, SLATES])
+    } else if f.year < 120 {
+        one(seed, 35, &[SHINGLE, TILE, THATCH])
+    } else {
+        one(seed, 35, &[TILE, TILE, SHINGLE, TIN])
     };
     (wall, roof)
 }
@@ -393,7 +398,7 @@ fn eaves(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.fine(BOX, DARK, [-x - OVER, y - 0.10, at - 0.06], [x + OVER, y - 0.01, at + 0.06]);
         }
         let c = if die(i.seed, 43) < 0.5 { -1.0 } else { 1.0 };
-        k.fine(BOX, DARK, [c * (x + 0.07) - 0.05, i.deep, -z - 0.14], [c * (x + 0.07) + 0.05, y - 0.05, -z - 0.04]);
+        k.fine(BOX, DARK, [c * (x - 0.09) - 0.045, i.deep, -z - 0.09], [c * (x - 0.09) + 0.045, y - 0.05, -z]);
     }
 }
 // a porch over the front door: a hood, a little gable, or a roof on posts
@@ -404,6 +409,7 @@ fn porch(k: &mut Kit, i: &Inside, x: f32, z: f32, at: f32, sort: u32) {
     match sort {
         1 => k.big(SHED, COVER, [a, top, -z - 0.55], [b, top + 0.32, -z]),
         2 => {
+            k.big(BOX, TRIM, [at - 0.8, top - 0.14, -z - 0.85], [at + 0.8, top, -z]);
             k.big(CROSS, COVER, [at - 0.8, top, -z - 0.85], [at + 0.8, top + 0.62, -z]);
             for s in [-1.0, 1.0f32] {
                 k.post(at + s * 0.72, -z - 0.74, (0.0, top + 0.05), 0.06);
@@ -432,10 +438,10 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     let s = i.seed;
     let rich = f.wealth;
     // the roof: the way of the country more often than not
-    let way = if die(s, 1) < 0.55 { (f.land.habit % 4) as u32 } else { (die(s, 2) * 4.0) as u32 };
+    let way = if die(s, 1) < 0.3 { (f.land.habit % 4) as u32 } else { (die(s, 2) * 4.0) as u32 };
     let hip = match way {
-        1 => 0.38,
-        2 => if rich > 0.45 { 1.0 } else { 0.5 },
+        1 => 0.45,
+        2 => if die(s, 18) < 0.6 { 1.0 } else { 0.65 },
         _ => 0.0,
     };
     let mansard = way == 3 && rich > 0.45 && high > 1.6;
@@ -447,13 +453,14 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     }
     eaves(k, i, x, z, wall, high);
     // a gable to the front
-    let cross = !mansard && high > 1.5 && die(s, 4) < 0.08 + 0.3 * rich;
+    let cross = !mansard && high > 1.5 && hip < 0.9 && die(s, 4) < 0.14 + 0.3 * rich;
     let door = front_door(&openings(i)).at;
     if cross {
-        let w = (x * 0.42).clamp(1.0, 1.8);
+        // a small gable, or half the front turned to the street
+        let w = if die(s, 19) < 0.45 { x * 0.55 } else { (x * 0.36).clamp(1.0, 1.6) };
         let at = if die(s, 5) < 0.5 { door } else { (x - w - 0.2) * if die(s, 6) < 0.5 { -1.0 } else { 1.0 } };
         let at = at.clamp(-x + w, x - w);
-        k.big(CROSS, COVER, [at - w, wall, -z - 0.02], [at + w, wall + high * 0.82, 0.0]);
+        k.big(CROSS, COVER, [at - w, wall, -z - 0.02], [at + w, wall + high * if w > x * 0.5 { 1.0 } else { 0.75 }, 0.0]);
     } else if !mansard && high > 1.85 && die(s, 7) < 0.12 + 0.55 * rich {
         let n = 1 + (die(s, 8) * if x > 4.8 { 2.6 } else { 1.7 }) as i32;
         let room = x * 2.0 - 2.0 - if hip > 0.6 { z } else { 0.0 };
@@ -485,7 +492,15 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     }
     // the porch
     let sort = if die(s, 14) < 0.25 - 0.2 * rich { 0 } else if cross { 1 } else { 1 + (die(s, 15) * 3.0) as u32 };
-    porch(k, i, x, z, door, sort);
+    if die(s, 20) < 0.16 && !cross {
+        let top = i.deep + 2.25;
+        k.big(SHED, COVER, [-x, top, -z - 1.15], [x, top + 0.45, -z]);
+        for j in 0..4 {
+            k.post(-x + 0.08 + j as f32 * (2.0 * x - 0.16) / 3.0, -z - 1.06, (0.0, top + 0.05), 0.065);
+        }
+    } else {
+        porch(k, i, x, z, door, sort);
+    }
     // a balcony before an upper window
     if i.storeys > 1 && rich > 0.5 && die(s, 16) < 0.6 {
         let y = i.deep + i.high + 0.12;
@@ -546,14 +561,16 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
         }
         HERDS => {
             k.roof((-x, x), (-z, z), wall, high, 1.0);
-            for at in [-0.4, 0.4f32] {
-                turret(k, at * x, 0.45, top - 0.5, 0.75, 0.5, TRIM);
-            }
+            turret(k, -side * x * 0.25, 0.4, top - 0.5, 0.7, 0.45, TRIM);
+            // the tower the fodder is kept in
+            turret(k, side * (x - 1.3), 1.2, 0.0, top + 2.4, 1.2, DARK);
         }
         BOATS => {
+            // a boat house: one great gable to the front, its doors, and the hoist
             k.roof((-x, x), (-z, z), wall, high, 0.0);
-            k.big(CROSS, COVER, [-1.4, wall, -z - 0.6], [1.4, wall + high * 0.95, 0.0]);
-            k.big(BOX, DARK, [-0.1, wall + high * 0.6, -z - 1.15], [0.1, wall + high * 0.6 + 0.2, -z]);
+            k.big(CROSS, COVER, [-x, wall, -z - 0.3], [x, wall + high * 1.6, 0.0]);
+            k.big(BOX, DARK, [-x * 0.62, i.deep, -z - 0.09], [x * 0.62, wall - 0.25, -z]);
+            k.big(BOX, DARK, [-0.1, wall + high * 1.0, -z - 1.15], [0.1, wall + high * 1.0 + 0.2, -z]);
         }
         WOODS | JOINER => {
             k.roof((-x, x), (-z, z), wall, high * 1.35, 0.0);
@@ -572,9 +589,11 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.roof((-x, x), (-z, z), wall, high, if t == QUARRY { 1.0 } else { 0.0 });
             // a mast with a jib, or a scaffold
             let at = side * (x + 0.3);
-            k.big(BOX, DARK, [at - 0.14, 0.0, -0.14], [at + 0.14, top + 2.4, 0.14]);
+            k.big(BOX, DARK, [at - 0.16, 0.0, -0.16], [at + 0.16, top + 4.2, 0.16]);
             let (a, b) = if side < 0.0 { (at, at + x) } else { (at - x, at) };
-            k.big(BOX, DARK, [a, top + 2.2, -0.11], [b, top + 2.42, 0.11]);
+            k.big(BOX, DARK, [a, top + 4.0, -0.12], [b, top + 4.24, 0.12]);
+            let load = if side < 0.0 { b - 0.6 } else { a + 0.1 };
+            k.big(BOX, crate::build::STONE, [load, top + 1.7, -0.35], [load + 0.5, top + 2.3, 0.35]);
             if t == BUILDER {
                 for y in [i.deep + 1.6, wall - 0.2] {
                     k.big(BOX, TRIM, [-x, y, -z - 0.85], [x * 0.2, y + 0.08, -z - 0.05]);
@@ -584,12 +603,17 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
                 }
             }
         }
-        MINE | COLLIERY => {
+        MINE => {
+            // the ore house: a tall boarded tower at one end, a chute down from it
+            k.roof((-x, x), (-z, z), wall, high, 0.0);
+            let at = -side * (x - 1.8);
+            turret(k, at, 1.7, 0.0, top + 3.6, 1.1, DARK);
+            k.big(SHED, DARK, [at - 0.6, i.deep + 1.6, -z - 1.15], [at + 0.6, wall + 0.6, -z]);
+        }
+        COLLIERY => {
             k.roof((-x, x), (-z, z), wall, high, 0.0);
             pit_head(k, -side * x * 0.35, z, wall, high);
-            if t == COLLIERY {
-                k.chimney(side * (x - 0.9), z * 0.3, (0.6, 0.6), (wall, top + 7.5));
-            }
+            k.chimney(side * (x - 0.9), z * 0.3, (0.6, 0.6), (wall, top + 7.5));
         }
         BAKER => {
             k.roof((-x, x), (-z, z), wall, high, 0.0);
@@ -631,7 +655,17 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.big(CROSS, COVER, [-x * 0.5, wall, -z - 0.02], [x * 0.5, wall + high, 0.0]);
             ridge_chimney(k, side * x * 0.75, 0.25, 0.9);
         }
-        SHOP | OFFICE => {
+        OFFICE => {
+            // columns up two storeys under their own gable
+            k.roof((-x, x), (-z, z), wall, high, 1.0);
+            k.big(CROSS, COVER, [-x * 0.45, wall - 0.1, -z - 1.0], [x * 0.45, wall + high, 0.0]);
+            k.big(BOX, TRIM, [-x * 0.45, wall - 0.4, -z - 1.0], [x * 0.45, wall - 0.1, -z]);
+            for at in [-0.4, -0.14, 0.14, 0.4f32] {
+                k.big(BOX, TRIM, [at * x - 0.14, 0.0, -z - 0.98], [at * x + 0.14, wall - 0.35, -z - 0.7]);
+            }
+            ridge_chimney(k, side * x * 0.7, 0.28, 0.8);
+        }
+        SHOP => {
             k.roof((-x, x), (-z, z), wall, high, 0.0);
             // a front that stands higher than the eaves, stepped, and an awning
             let y = wall + high * 0.55;
@@ -640,12 +674,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             for (a, b, h) in [(-x, x, y + 0.35), (-x * 0.45, x * 0.45, y + 1.15)] {
                 k.big(BOX, TRIM, [a - 0.1, h, -z - 0.52], [b + 0.1, h + 0.14, -z - 0.2]);
             }
-            if t == SHOP {
-                k.big(SHED, DARK, [-x * 0.85, door + 0.05, -z - 1.15], [x * 0.85, door + 0.55, -z]);
-            } else {
-                porch(k, i, x, z, 0.0, 2);
-                ridge_chimney(k, side * x * 0.7, 0.28, 0.8);
-            }
+            k.big(SHED, DARK, [-x * 0.85, door + 0.05, -z - 1.15], [x * 0.85, door + 0.55, -z]);
         }
         INN => {
             k.roof((-x, x), (-z, z), wall, high, 0.38);
@@ -676,7 +705,14 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
                 k.big(CROSS, COVER, [at * x - x * 0.3, wall, -z - 0.4], [at * x + x * 0.3, top + 0.35, 0.0]);
             }
             turret(k, 0.0, 0.8, top - 0.6, 1.5, 1.0, TRIM);
-            porch(k, i, x, z, 0.0, 3);
+            for st in 1..i.storeys as usize {
+                let y = i.deep + st as f32 * i.high;
+                k.big(BOX, TRIM, [-x, y, -z - 1.1], [x, y + 0.14, -z]);
+                k.big(BOX, TRIM, [-x, y + 0.95, -z - 1.1], [x, y + 1.05, -z - 1.0]);
+            }
+            for j in 0..6 {
+                k.big(BOX, TRIM, [-x + j as f32 * (2.0 * x - 0.14) / 5.0, 0.0, -z - 1.1], [-x + j as f32 * (2.0 * x - 0.14) / 5.0 + 0.14, wall, -z - 0.98]);
+            }
         }
         TEACHER => {
             k.roof((-x, x), (-z, z), wall, high, 0.0);
@@ -695,6 +731,11 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.big(SHED, COVER, [-x - 0.3, wall - 0.5, -z - 1.15], [x + 0.3, wall + 0.1, -z]);
             for p in [-x, x] {
                 k.post(p, -z - 1.05, (0.0, wall - 0.45), 0.11);
+            }
+            // wheels, one hung in the gable over the roof
+            k.big(WHEEL, DARK, [side * x * 0.5 - 1.1, top - 0.4, -0.09], [side * x * 0.5 + 1.1, top + 1.8, 0.09]);
+            for at in [-0.55, 0.55f32] {
+                k.big(WHEEL, DARK, [at * x - 0.75, i.deep + 0.2, -z - 0.14], [at * x + 0.75, i.deep + 1.7, -z - 0.04]);
             }
         }
         GARAGE => {
