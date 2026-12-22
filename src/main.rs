@@ -4,6 +4,7 @@
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
 mod build;
+mod walls;
 mod above;
 mod creator;
 mod daylight;
