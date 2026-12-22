@@ -863,13 +863,13 @@ impl Maker<'_> {
                     if self.d.next() < 0.55 {
                         self.against("fridge", room, 0.6);
                     }
+                    // (a kitchen one lives in, with a table for all: only a plan of a new world has one so large)
+                    let lived_in = area > 18.0;
                     if area > 9.0 {
-                        self.table("table", "chair", 2, room);
+                        self.table("table", "chair", if lived_in { 4 } else { 2 }, room);
                     }
                     self.against("shelf", room, 0.4);
-                    // (a kitchen one lives in: only a plan of a new world has one so large)
-                    if area > 18.0 {
-                        self.table("table", "chair", 4, room);
+                    if lived_in {
                         self.against("bench", room, 0.4);
                         self.against("armchair", room, 0.4);
                     }
