@@ -32,18 +32,21 @@ fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
         // in a field (country.rs) it grows as what was sown there, or as it is grazed
         let fd = field_at(xz);
         let crop = select(9u, u32(fd.y) & 7u, fd.x < -0.3);
-        if (gc.x > 0.01 && crop != 2u) {
+        if (gc.x > 0.01 && crop != CROP_PLOUGHED) {
             tall = sward_tall(xz, gc.y, 0.0);
             let yg = yard_ground(xz);                              // worn thin in yards and by the street
             tall *= yg.y;
-            if (crop == 0u) { tall *= 0.45; }
-            if (crop == 5u) { tall *= 0.35; }
-            if (crop == 1u) { tall = 0.75; }
-            if (crop == 3u) { tall = select(0.0, 0.3, fract(fd.w / 1.3) < 0.42); }
-            if (crop == 4u) { tall *= 0.9; }
+            if (crop == CROP_PASTURE) { tall *= 0.45; }
+            if (crop == CROP_ORCHARD) { tall *= 0.35; }
+            if (crop == CROP_WHEAT) { tall = 0.75; }
+            if (crop == CROP_GREENS) { tall = select(0.0, 0.3, fract(fd.w / 1.3) < 0.42); }
+            if (crop == CROP_HAY) { tall *= 0.9; }
+            // the verge along the outside of a field's edge: left to grow, and flowering
+            let verge = fd.x > 0.2 && fd.x < 2.2 && (u32(fd.y) & 7u) != CROP_GLADE;
+            if (verge) { tall *= 1.6; }
             let fp = min(csz * 0.5, 0.5);
             area = SW_A * SW_FILL * tall * sward_dens(sward_tuft(xz, fp), gc.x, fp) * (1.0 - yg.x) * smoothstep(-csz, csz, off);
-            let fl = u32(sward_flowers(xz, gc.y) * 255.0);
+            let fl = u32(min(sward_flowers(xz, gc.y) * select(1.0, 4.0, verge), 1.0) * 255.0);
             for (var b = 0u; b < 4u; b++) {
                 let k = hash_u(key + b);
                 let k2 = hash_u(k + 77u);
@@ -58,9 +61,9 @@ fn ggen(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (level < 2u) { hs[b] = h0 + dot(gr, at - xz); } else { hs[b] = terrain_g(at); }
             }
             var tone = sward_colour(xz, cm, gc.y, 0.0);
-            if (crop == 1u) { tone = vec3<f32>(0.34, 0.23, 0.07) * (0.85 + 0.3 * vnoise(xz * 0.11)); heads = 0u; }
-            if (crop == 3u) { tone = vec3<f32>(0.06, 0.13, 0.04); heads = 0u; }
-            if (crop == 4u) { tone = mix(tone, vec3<f32>(0.22, 0.20, 0.07), 0.45); }
+            if (crop == CROP_WHEAT) { tone = vec3<f32>(0.34, 0.23, 0.07) * (0.85 + 0.3 * vnoise(xz * 0.11)); heads = 0u; }
+            if (crop == CROP_GREENS) { tone = vec3<f32>(0.06, 0.13, 0.04); heads = 0u; }
+            if (crop == CROP_HAY) { tone = mix(tone, vec3<f32>(0.22, 0.20, 0.07), 0.45); }
             tone = mix(tone, tone * select(vec3<f32>(0.75, 0.95, 0.8), vec3<f32>(1.7, 1.25, 0.55), yg.z > 0.0), min(abs(yg.z), 1.0));
             pc = pack_col(tone);
             // the clump this cell belongs to: the nearest of scattered centres, about 0.4 m apart. Its blades lean and grow alike
