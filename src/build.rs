@@ -515,6 +515,17 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.fine(BOX, DARK, [p - 0.02, y + 0.1, -z - 0.73], [p + 0.02, y + 0.98, -z - 0.70]);
         }
     }
+    // wood stacked dry against one end, under a roof of its own (what leans on a wall is the house's; what stands free is the yard's)
+    if die(s, 17) < 0.3 {
+        let e = -side;
+        let (a, b) = if e < 0.0 { (-x - 0.78, -x) } else { (x, x + 0.78) };
+        let top = i.deep + 2.05;
+        k.big(SHED, COVER, [a, top, -z * 0.1], [b, top + 0.45, z * 0.92]);
+        for p in [-z * 0.1 + 0.08, z * 0.92 - 0.08] {
+            k.post(e * (x + 0.7), p, (0.0, top + 0.05), 0.055);
+        }
+        k.fine(BOX, DARK, [a + 0.06, 0.0, z * 0.25], [b - 0.06, i.deep + 0.85, z * 0.85]);
+    }
 }
 // a turret on the ridge with a pointed roof
 fn turret(k: &mut Kit, at: f32, half: f32, y: f32, body: f32, cap: f32, mat: u32) {
