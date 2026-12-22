@@ -3261,7 +3261,10 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.looks(&self.st);
                 }
                 _ if right => {
-                    self.remember();
+                    // the brush is a tool, not part of the person: nothing to undo
+                    if !matches!(id, Id::Brush(_)) {
+                        self.remember();
+                    }
                     let def = match id {
                         Id::Knob(i) => { let mut s = groom::STYLES[self.s.c.hair.max(1) - 1]; *s.knob(i) } // as the haircut came
                         _ => Panel::range(&self.s.d, id).2,
@@ -3271,7 +3274,9 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.skin_follows(id);
                 }
                 _ if x > BAR.0 - 8.0 => {
-                    self.remember();
+                    if !matches!(id, Id::Brush(_)) {
+                        self.remember();
+                    }
                     self.p.drag = Some(id);
                     self.slide(id);
                 }
