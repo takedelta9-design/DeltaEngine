@@ -168,13 +168,10 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
             // where it is cut open
             alb = vec3<f32>(0.085, 0.078, 0.070);
         } else {
-            var pal = array<vec3<f32>, 6>(vec3<f32>(0.58, 0.53, 0.43), vec3<f32>(0.42, 0.50, 0.47), vec3<f32>(0.55, 0.44, 0.36), vec3<f32>(0.45, 0.50, 0.39), vec3<f32>(0.60, 0.57, 0.52), vec3<f32>(0.47, 0.46, 0.52));
-            alb = pal[(key >> 3u) % 6u] * (0.90 + 0.18 * grain);
             let along = select(q.x, q.z, abs(nq.x) > 0.5);
-            // some rooms have paper on the walls, some boards up to the hip
-            let how = key >> 7u & 3u;
-            if (how == 1u) { alb *= mix(1.0, 0.86, smoothstep(0.2, 0.3, abs(fract(along * 2.6) - 0.5)) * clamp(1.5 - px * 8.0, 0.0, 1.0)); }
-            if (how == 2u && y < 0.95) { alb = vec3<f32>(0.36, 0.29, 0.21) * (0.8 + 0.3 * grain); shade *= 1.0 - 0.4 * lines(along, 0.13, 0.012, px); }
+            let w = wall_finish(u32(h.more.w), along, y, px, grain);
+            alb = w.rgb;
+            shade *= w.a;
             if (y < 0.11 && y > 0.0) { alb = vec3<f32>(0.42, 0.38, 0.32); shade *= 1.0 - 0.4 * smoothstep(0.10, 0.11, y); }
             if (abs(q.x) > h.size.x - 0.2 || abs(q.z) > h.size.y - 0.2) { alb = select(alb, vec3<f32>(0.58, 0.56, 0.50), abs(nq.y) > 0.5); }
         }
@@ -224,6 +221,8 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         let r1 = pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.29, 0.38), 0.012) - pane(u - vec2<f32>(0.0, 0.58), vec2<f32>(0.265, 0.355), 0.012);
         let r2 = pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.29, 0.36), 0.012) - pane(u - vec2<f32>(0.0, 1.52), vec2<f32>(0.265, 0.335), 0.012);
         shade *= 1.0 - 0.55 * max(r1, r2);
+    } else if (stuff == 9u) {
+        alb = cloth_tone(in.tag.x >> 24u, q) * (0.85 + 0.3 * grain);
     } else if (stuff == 8u) {
         alb = vec3<f32>(0.34, 0.31, 0.24);                     // a handle
     } else {

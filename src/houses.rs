@@ -21,6 +21,11 @@ pub const TRIM: u8 = 4;
 pub const STONE: u8 = 5;
 pub const LEAF: u8 = 6; // a door that does not move, beside the one that does
 pub const POST: u8 = 7;
+// (8 is the handle of a door: rooms.rs)
+pub const CLOTH: u8 = 9; // curtains, rugs, pictures and small things (homely.rs): looked at, never bumped into
+#[path = "homely.rs"]
+mod homely;
+pub use homely::finish;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use { Living, Kitchen, Bed, Bath, Store, Landing, Shop, Bar, Office, School, Ward, Work, Barn, Passage, Study }
@@ -32,6 +37,7 @@ pub struct Part {
     pub stuff: u8,
     pub storey: u8,
     pub room: u8, // which use, for what covers the floor
+    pub tone: u8, // CLOTH: its colour (homely.rs)
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Room {
@@ -125,7 +131,7 @@ struct Line { x: bool, at: f32, from: f32, to: f32 }
 impl Maker<'_> {
     fn part(&mut self, lo: Vec3, hi: Vec3, stuff: u8, storey: usize, room: Use) {
         if (hi - lo).min_element() > 0.004 {
-            self.p.parts.push(Part { lo, hi, stuff, storey: storey as u8, room: room as u8 });
+            self.p.parts.push(Part { lo, hi, stuff, storey: storey as u8, room: room as u8, tone: 0 });
         }
     }
     fn wall(&mut self, l: Line, thick: f32, y: (f32, f32), holes: &[Hole], stuff: u8, st: usize) {
@@ -979,6 +985,12 @@ pub fn half_of(size: Vec3, turn: u8) -> Vec2 {
 
 // ground: the height of the land over the floor of the house, at a place of it
 pub fn plan(i: &Inside, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
+    let mut m = furnished(i, ground);
+    m.homely();
+    m.p
+}
+// the rooms and their furniture, before anything makes them the household's own
+fn furnished<'a>(i: &'a Inside, ground: &dyn Fn(f32, f32) -> f32) -> Maker<'a> {
     use worldsim::people::trades::*;
     let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0 };
     m.shell(ground);
@@ -991,7 +1003,7 @@ pub fn plan(i: &Inside, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
         m.home();
     }
     m.furnish();
-    m.p
+    m
 }
 impl Plan {
     // the storey somebody is on whose feet are at `y` over the floor
@@ -1049,16 +1061,20 @@ mod tests {
         use worldsim::people::trades::*;
         let g = |n: u32| (worldsim::grid::hash(k.wrapping_mul(31) ^ n.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / 16777216.0;
         let key = (1.0 + 0.999 * g(11)).to_bits();
+        let heads = 2 + (g(13) * 6.0) as u8;
+        let work = if g(17) < 0.1 { crate::build::NO_WORK } else { (g(18) * (K as f32 - 0.01)) as u8 };
+        let lives = crate::build::Household { heads, babies: (g(14) * 1.6) as u8, children: (g(15) * heads as f32 * 0.5) as u8, old: (g(16) * 1.6) as u8, work };
+        let facts = crate::build::Facts { wealth: g(12), home: lives, ..Default::default() };
         if k % 3 != 0 {
             let r = g(1);
-            Inside { half: Vec2::new(4.6 + 1.8 * r, 3.5 + (r * 7.0).fract()), storeys: if g(2) < 0.6 { 1 } else { 2 }, high: 2.65, deep: 1.2, key, trade: HOME, seed: k, facts: Default::default() }
+            Inside { half: Vec2::new(4.6 + 1.8 * r, 3.5 + (r * 7.0).fract()), storeys: if g(2) < 0.6 { 1 } else { 2 }, high: 2.65, deep: 1.2, key, trade: HOME, seed: k, facts }
         } else {
             let most = [1.0, 3.0, 8.0, 20.0, 45.0, 90.0][(g(3) * 5.99) as usize] as f32;
             let trade = (g(4) * (K as f32 - 0.01)) as usize;
             let n = most.sqrt();
             let half = Vec2::new((4.5 + n * 1.5).min(17.0), (3.8 + n * 0.9).min(11.0));
             let (s, h) = match trade { FARM | HERDS => (1, 4.2), BOATS | WOODS | QUARRY | CARTER | BUILDER => (1, 3.6), MINE | COLLIERY | PLANT => (1, 4.5), WEAVER | SMITH | JOINER | BREWER | ENGINES => (if most > 60.0 { 2 } else { 1 }, 4.4), HOSPITAL | TEACHER | HALL | OFFICE => (if most > 60.0 { 4 } else if most > 16.0 { 3 } else { 2 }, 3.1), GARAGE => (1, 4.0), INN => (2, 2.8), _ => (if most > 5.0 { 2 } else { 1 }, 2.9) };
-            Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k, facts: Default::default() }
+            Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k, facts }
         }
     }
     // no furniture stands through a post of a hall. (Without library/things there is no furniture and nothing to look at)
@@ -1167,6 +1183,33 @@ mod tests {
         }
         println!("{n} houses: {:.0} parts each, at most {most}, {:.1} pieces of furniture, {bad} faults", parts as f32 / n as f32, puts as f32 / n as f32);
         assert!(bad == 0);
+    }
+    // what a household adds or does without moves nothing that holds things: what a saved game keeps in a cupboard is still in it
+    #[test]
+    fn cupboards_stay_where_they_were() {
+        let all = crate::things::all();
+        for k in 0..600 {
+            let i = some(k);
+            let holds = |p: &Plan| {
+                let mut l: Vec<String> = p.puts.iter().filter(|q| all[q.what as usize].opens || !all[q.what as usize].slots.is_empty()).map(|q| format!("{} {:?} {} {}", q.what, q.at, q.turn, q.storey)).collect();
+                l.sort();
+                l
+            };
+            let before = holds(&furnished(&i, &|_, _| -0.6).p);
+            let after = holds(&plan(&i, &|_, _| -0.6));
+            assert!(before.iter().all(|b| after.contains(b)), "house {k}: something that holds things was moved");
+        }
+    }
+    // poor and rich rooms are not the same, and nothing made of cloth is in the way of anybody
+    #[test]
+    fn households_differ() {
+        let of = |wealth: f32| {
+            let i = Inside { facts: crate::build::Facts { wealth, ..Default::default() }, ..some(1) };
+            plan(&i, &|_, _| -0.6)
+        };
+        let (poor, rich) = (of(0.1), of(0.9));
+        let cloth = |p: &Plan| p.parts.iter().filter(|q| q.stuff == CLOTH).count();
+        assert!(cloth(&rich) > cloth(&poor) + 10, "{} and {}", cloth(&rich), cloth(&poor));
     }
     // no wall inside ends in a window
     #[test]
