@@ -5164,7 +5164,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                     self.played += wdt as f64;
                     self.unsaved += wdt;
-                    if !paused {
+                    // (minimised, nobody can see to eat)
+                    if !paused && !unseen {
                         self.hunger(wdt);
                     }
                     self.saved(false);

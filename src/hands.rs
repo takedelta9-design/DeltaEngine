@@ -1772,6 +1772,7 @@ mod tests {
     // a tin is eaten from the ground, from the hand and out of the bag: it is gone, and they are less hungry. Then they starve
     #[test]
     fn hands_eat() {
+        needs!(Assets);
         use crate::hunger::{Hunger, Level, LAST};
         let mut t = Try::new();
         for from in ["ground", "hand", "bag"] {
