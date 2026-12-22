@@ -142,8 +142,9 @@ impl Params {
     // "name=value" pairs separated by commas or newlines; '#' starts a comment. Returns the names it set.
     pub fn apply_text(&mut self, text: &str) -> Vec<String> {
         let mut done = Vec::new();
-        for item in text.split(|c| c == ',' || c == '\n' || c == ';') {
-            let item = item.split('#').next().unwrap_or("").trim();
+        // the comment goes first: it may have commas in it
+        for item in text.lines().flat_map(|l| l.split('#').next().unwrap_or("").split([',', ';'])) {
+            let item = item.trim();
             if let Some((k, val)) = item.split_once('=') {
                 if let Ok(x) = val.trim().parse::<f32>() {
                     let key = k.trim();
@@ -422,4 +423,12 @@ pub fn light(p: &Params, sun: Vec3, cam_y: f32) -> Light {
     let out = Light { sun_rad, amb_sky, amb_gnd, ms, exposure: 0.38 * auto * 2f32.powf(exp_p) };
     CACHE.with(|c| *c.borrow_mut() = Some((lkey, out)));
     out
+}
+
+#[test]
+fn params_comment_runs_to_the_end_of_the_line() {
+    let mut p = Params::default();
+    let was = p.get("fov");
+    assert_eq!(p.apply_text("# note, fov = 100; fov = 101\nhills = 2, bumps = 1 # fov = 102"), ["hills", "bumps"]);
+    assert_eq!(p.get("fov"), was);
 }
