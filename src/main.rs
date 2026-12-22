@@ -140,8 +140,15 @@ struct Globals {
     org: [f32; 4],            // where fine things count from, and cam_pos from there
     cam_lo: [f32; 4],         // the rest of the camera's place that cam_pos cannot hold
     cut: [[f32; 4]; 2],       // what is opened round the player in the view from above
+    clouds: [f32; 4],         // x = how far the clouds have gone (cloud_step)
 }
 const WIN_OFF: u64 = 976;
+// The clouds go on from where they are at the speed of this moment: the time times the speed would move the whole sky at once when a
+// slider is moved. was: how far they have gone, and the time then
+fn cloud_step(was: (f64, f32), time: f32, p: &Params) -> (f64, f32) {
+    let speed = p.get("cloud_speed") * p.get("wind").max(0.15);
+    (was.0 + (time - was.1) as f64 * speed as f64, time)
+}
 // the day of the year the world starts on (DAY=): a June morning
 fn start_day() -> f32 {
     std::env::var("DAY").ok().and_then(|d| d.parse().ok()).unwrap_or(165.0)
@@ -476,6 +483,7 @@ struct Renderer {
     inst_buf: wgpu::Buffer,
     touch: std::cell::Cell<[[f32; 4]; 8]>,          // counted from world::org
     cut: std::cell::Cell<[[f32; 4]; 2]>,            // see above.rs
+    cloud_way: std::cell::Cell<(f64, f32)>,         // how far the clouds have gone, and the time that was
     focus: std::cell::Cell<Option<glam::DVec2>>,    // where the player is, from the middle of the world: round them houses have rooms
     lo: std::cell::Cell<Vec3>,                      // see frame_with_npcs
     gorg: std::cell::Cell<glam::DVec2>,             // where the shaders count fine things from (g.org)
@@ -613,6 +621,7 @@ impl Renderer {
             org: { let o = self.gorg.get(); [o.x as f32, o.y as f32, (here.x - o.x) as f32, (here.z - o.y) as f32] },
             cam_lo: self.lo.get().extend(0.0).to_array(),
             cut: self.cut.get(),
+            clouds: [self.cloud_way.get().0 as f32, 0.0, 0.0, 0.0],
             jit: [jit[0], jit[1], if self.taa.fsr_on() { 2.0 } else { self.taa.on as u32 as f32 }, fresh],
             rt: self.rays.built.get(),
             touch: {
@@ -977,6 +986,7 @@ impl Renderer {
             self.rays.stale();
             self.inf_org.set([f32::NAN; 14]);
         }
+        self.cloud_way.set(cloud_step(self.cloud_way.get(), time, &self.params.borrow()));
         // the camera as it is given counts from world::org. Everything that is drawn looks things up by places from the middle of the world,
         // and is placed by its way from the camera: cam is now the place as 32 bits can hold it, lo what that leaves out, seen the same place
         // counted as the simulation counts
@@ -3371,6 +3381,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         rain,
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
         cut: Default::default(),
+        cloud_way: Default::default(),
         focus: Default::default(),
         lo: std::cell::Cell::new(Vec3::ZERO),
         gorg: std::cell::Cell::new(glam::DVec2::ZERO),
@@ -7302,3 +7313,16 @@ mod world_interaction_tests {
 }
 
 
+#[cfg(test)]
+mod cloud_tests {
+    use super::*;
+    // moving a slider late in a game changes how fast the clouds go, not where they are
+    #[test]
+    fn clouds_do_not_jump_with_the_sliders() {
+        let mut p = Params::default();
+        let start = cloud_step((0.0, 0.0), 3600.0, &p);
+        p.set("wind", 2.0);
+        let next = cloud_step(start, 3600.5, &p);
+        assert!((next.0 - start.0 - 1.0).abs() < 1e-3, "{}", next.0 - start.0);
+    }
+}

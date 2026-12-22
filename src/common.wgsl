@@ -38,6 +38,7 @@ struct G {
     cam_lo: vec4<f32>,             // what cam_pos lost when it was rounded to 32 bits: the eye stands at cam_pos + cam_lo
     cut: vec4<f32>,                // the view from above (above.rs): the player from the camera, w = how wide it is open round them; 0: no such view
     cut2: vec4<f32>,               // x = the ground they stand on, from the height of the camera
+    clouds: vec4<f32>,             // x = how far the clouds have gone: seconds times their speed, added up as they go
 }
 // Seen from above: how much of a thing is left there, 1 all of it, 0 nothing. rel: its place from cam_pos. What is over the player's head goes in
 // a wide circle, what stands between them and the camera in a narrow one, and nothing hangs right before the lens. For the pass that writes
@@ -945,9 +946,8 @@ struct CloudP {
 }
 fn cloud_params(cov: f32) -> CloudP {
     let inv_sc = 1.0 / max(pv(P_CLOUD_SCALE), 0.25);
-    let spd = pv(P_CLOUD_SPEED) * max(pv(P_WIND), 0.15);
-    let drift = vec2<f32>(0.82, 0.57) * (g.cam_pos.w * spd * 14.0);
-    let d_drift = vec3<f32>(drift.x * 0.00024, g.cam_pos.w * spd * 0.004, drift.y * 0.00024);
+    let drift = vec2<f32>(0.82, 0.57) * (g.clouds.x * 14.0);
+    let d_drift = vec3<f32>(drift.x * 0.00024, g.clouds.x * 0.004, drift.y * 0.00024);
     let vol = pv(P_CLOUD_VOL);
     let k = vol * 1.45;
     return CloudP(cov, vol, inv_sc, drift, d_drift, k);
@@ -1038,8 +1038,7 @@ fn cloud_shadow_far(wp: vec3<f32>) -> f32 {
     let t = max((CLOUD_BASE + CLOUD_H * 0.35 - wp.y) / max(s.y, 0.09), 0.0);
     let p = wp + s * t;
     let inv_sc = 1.0 / max(pv(P_CLOUD_SCALE), 0.25);
-    let spd = pv(P_CLOUD_SPEED) * max(pv(P_WIND), 0.15);
-    let drift = vec2<f32>(0.82, 0.57) * (g.cam_pos.w * spd * 14.0);
+    let drift = vec2<f32>(0.82, 0.57) * (g.clouds.x * 14.0);
     let qxz = (p.xz + drift) * inv_sc;
     let macro_n = vnoise(qxz * 0.000055 + vec2<f32>(4.7, 9.3)) * 0.65 + vnoise(qxz * 0.00014 + vec2<f32>(19.2, 2.1)) * 0.35;
     let weather = clamp(cov * 1.18 + (macro_n - 0.5) * 0.85, 0.0, 1.0);
