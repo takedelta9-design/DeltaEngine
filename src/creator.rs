@@ -2665,6 +2665,10 @@ fn live(st: Studio, s: Scene, v: View) {
             if matches!(id, Id::Soft(_)) && matches!(self.s.kind, 0 | 5) {
                 self.s.go(2); // soft tissue only shows in motion
             }
+            self.skin_follows(id);
+        }
+        // sex, age and origin of the whole body: the skin changes with them
+        fn skin_follows(&mut self, id: Id) {
             if matches!(id, Id::Macro(0 | 1 | 6 | 7 | 8)) && self.p.part == 0 {
                 let was = self.s.c.skin;
                 self.s.skin_for();
@@ -3218,6 +3222,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     };
                     self.p.set(&mut self.s.c, id, def);
                     self.shape = true;
+                    self.skin_follows(id);
                 }
                 _ if x > BAR.0 - 8.0 => {
                     self.remember();
