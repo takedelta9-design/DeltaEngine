@@ -2567,6 +2567,7 @@ fn live(st: Studio, s: Scene, v: View) {
         rate: f32,                            // time slows down while something is pulled
         back: Vec<(Person, cloth::Outfit)>,
         ahead: Vec<(Person, cloth::Outfit)>,
+        spare: Vec<(Person, cloth::Outfit)>, // the redo list the last remember() set aside
         ctrl: bool,
         last: Instant,
         acc: f32,
@@ -2834,7 +2835,10 @@ fn live(st: Studio, s: Scene, v: View) {
                         self.s.read(&t);
                         self.p.note = "loaded characters/hair.txt".into();
                     }
-                    Err(_) => self.p.note = "no hair saved yet".into(),
+                    Err(_) => {
+                        self.forget();
+                        self.p.note = "no hair saved yet".into();
+                    }
                 },
             }
         }
@@ -2962,10 +2966,15 @@ fn live(st: Studio, s: Scene, v: View) {
         }
         fn remember(&mut self) {
             self.back.push((self.s.c.clone(),self.s.cloth.worn));
-            self.ahead.clear();
+            self.spare = std::mem::take(&mut self.ahead);
             if self.back.len() > 200 {
                 self.back.remove(0);
             }
+        }
+        // what was remembered changed nothing after all: no empty undo step, and the redo list stays
+        fn forget(&mut self) {
+            self.back.pop();
+            self.ahead = std::mem::take(&mut self.spare);
         }
         fn undo(&mut self, again: bool) {
             let (from, to) = if again { (&mut self.ahead, &mut self.back) } else { (&mut self.back, &mut self.ahead) };
@@ -3039,7 +3048,10 @@ fn live(st: Studio, s: Scene, v: View) {
                         self.s.read(&t);
                         self.p.note = "loaded characters/last.txt".into();
                     }
-                    Err(_) => self.p.note = "nothing saved yet".into(),
+                    Err(_) => {
+                        self.forget();
+                        self.p.note = "nothing saved yet".into();
+                    }
                 },
             }
             self.s.looks(&self.st);
@@ -3286,8 +3298,15 @@ fn live(st: Studio, s: Scene, v: View) {
                 WindowEvent::MouseInput { state: ElementState::Released, .. } => {
                     self.p.drag = None;
                     self.hold = None;
-                    self.stroke = None;
+                    // the comb was put down and lifted again without drawing
+                    if self.stroke.take().is_some() && self.back.last().is_some_and(|b| b.0.dabs.len() == self.s.c.dabs.len()) {
+                        self.forget();
+                    }
                     if let Some(g) = self.grip.take() {
+                        // a click that pulled nothing
+                        if g.2 == self.p.ui.mouse {
+                            self.forget();
+                        }
                         println!("pulled {} by {:.0} mm, {:.0} mm from the hand", self.s.d.grip_names(&g.0), self.s.rest.p[g.0.v].distance(g.1) * 1000.0, self.s.rest.p[g.0.v].distance(g.0.goal) * 1000.0);
                         self.p.note.clear();
                         self.recipe(g.0.part).dents.retain(|d| d.by.length_squared() > 1e-10);
@@ -3448,6 +3467,6 @@ fn live(st: Studio, s: Scene, v: View) {
     el.set_control_flow(ControlFlow::Poll);
     let goal = v;
     let seen = vec![0.0; s.handles.len()];
-    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), slow: false, aside: false, path: true };
+    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
 }
