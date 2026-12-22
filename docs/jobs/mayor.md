@@ -48,9 +48,10 @@ When the dead walk: the mayor has the store key, knows who lives where, and can 
 ## 7. What the rules cannot do yet
 **Faults in the program, first.** About half of all tries end in one of them, whatever the card says. The numbers above are from one that passed.
 1. A head of a business who is over 0.5 lame, or afraid enough of the job, crashes the run. `lives()` sizes `role` before `hearts()`; there `stop` and `heirs()` start a new spell; `roles()` reads past the end (`lives.rs:496`). Fix: size `role` after `hearts()`. The mayor card leaves no lasting harm and no fear of law, money or school, but other cards can.
-2. `kill` dates a death without looking at what is already dated later that year. Then "remembered by the dead" or "worked after death" fails, also from the plumber's scald alone. Fix: die no earlier than the last such day. Then give back a `kill` in the badly run winter (p 0.01) and on the road (p 0.015), left out for this.
+2. `kill` dates a death without looking at what is already dated later that year. Then "remembered by the dead" fails, also from the plumber's scald alone. Fix: die no earlier than the last such day. Then give back a `kill` in the badly run winter (p 0.01) and on the road (p 0.015), left out for this.
 3. A head who dies of a card gets an heir after `roles()`. In year 300 the check then says "work of those who have a card and no role". Fix: give roles again after that `heirs()`.
 4. A `hurt` over 20 days writes a memory without asking the age, also to a child not yet born. Street hurts here stop at 20.
+One try also failed with "who worked as a child or after death": a job begun three days after a death by the plague, with no card's hand in it.
 
 **Missing:**
 5. A place has no `client` and no `family`, and `undone` has no `worker`. Such lines reach nobody, and nothing says so.
