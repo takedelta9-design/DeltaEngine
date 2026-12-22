@@ -18,7 +18,7 @@ pub struct Made {
 }
 impl Made {
     fn new(plan: Plan) -> Made {
-        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
+        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().filter(|p| p.stuff != houses::CLOTH).map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
         let (lo, hi) = solid.iter().fold((Vec3::MAX, Vec3::MIN), |a, b| (a.0.min(b.0), a.1.max(b.1)));
         Made { plan, solid, lo, hi }
     }
@@ -89,7 +89,7 @@ pub fn make(k: u32) -> Option<&'static Made> {
     if c.get().is_none() {
         let floor = s.floor();
         let ground = |x: f32, z: f32| { let p = s.at + s.turn(Vec2::new(x, z)).as_dvec2(); world::land_abs(p.x, p.y).0 - floor };
-        let _ = c.set(Box::new(Made::new(houses::plan(&i, &ground))));
+        let _ = c.set(Box::new(Made::new(houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms)))));
         NEWS.fetch_add(1, Relaxed);
     }
     c.get().map(|b| &**b)

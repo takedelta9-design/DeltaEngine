@@ -4,6 +4,8 @@
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
 mod build;
+mod country;
+mod walls;
 mod above;
 mod creator;
 mod daylight;
@@ -13,6 +15,7 @@ mod folk;
 mod paths;
 mod human;
 mod inside;
+mod lamps;
 mod params;
 mod things;
 mod pipes;
@@ -47,9 +50,11 @@ mod sound;
 mod clock;
 mod taa;
 mod trail;
+mod motes;
 mod tex;
 mod tour;
 mod towns;
+mod yards;
 mod gamepad;
 mod ui;
 mod ui_bag;
@@ -349,6 +354,8 @@ struct Renderer {
     fov_y: f32,
     n_inst: std::cell::Cell<u32>,
     win: std::cell::Cell<[f32; 2]>,
+    inst: wgpu::Buffer,         // the forest's trees, one slot to a cell
+    sown: std::cell::Cell<u32>, // which list of planted trees is in them
     pipe_gen: wgpu::ComputePipeline,
     bg_gen: wgpu::BindGroup,
     pipe_cgen: wgpu::ComputePipeline,
@@ -411,9 +418,13 @@ struct Renderer {
     near: near::Near,
     birds: std::cell::RefCell<Option<birds::Birds>>,
     homes: Option<towns::Homes>,
+    country: Option<country::Country>,
+    yards: Option<yards::Yards>,
     rooms: Option<rooms::Rooms>,
+    lamps: lamps::Lamps,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
+    motes: motes::Motes,
     prof: prof::Prof,
     lakes: std::cell::RefCell<Option<((i32, i32, [f32; params::WORLD_KEY_LEN]), ([f32; 4], [[f32; 4]; 21]))>>,
     pipe_land_cs: wgpu::ComputePipeline,
@@ -696,6 +707,17 @@ impl Renderer {
         })
     }
 
+    // trees that were planted (grove.rs) go into their slots: when the list changes, and after the forest's own were made anew
+    fn sow(&self, anew: bool) {
+        let told = grove::told();
+        if anew || told != self.sown.get() {
+            self.sown.set(told);
+            for (slot, tree) in grove::slots(&self.vfx.0, GRID, CELL, self.win.get()) {
+                self.gpu.queue.write_buffer(&self.inst, slot as u64 * 16, bytemuck::cast_slice(&tree));
+            }
+        }
+    }
+
     // The generated window (instances, height map, canopy map, max pyramid) is a torus onto the infinite world that scrolls with the camera.
     // Every 72 m of travel the window centre steps and only the strip of cells/texels that entered is generated, so trees appear ahead of the
     // camera and vanish behind it a row at a time. A teleport (or the first frame) regenerates everything, in slices so no dispatch is long.
@@ -705,6 +727,7 @@ impl Renderer {
         let cur = self.win.get();
         let nc = [(cam.pos.x / 72.0).round() * 72.0, (cam.pos.z / 72.0).round() * 72.0];
         if !first && nc == cur {
+            self.sow(false);
             return false;
         }
         let t0 = Instant::now();
@@ -730,6 +753,7 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_gen, &[]);
             p.dispatch_workgroups(GRID / 16, GRID / 16, 1);
         });
+        self.sow(true);
         let slices: u32 = if jump { 16 } else { 1 };
         for sl in 0..slices {
             let (y0, y1) = (4096 * sl / slices, 4096 * (sl + 1) / slices);
@@ -1027,12 +1051,17 @@ impl Renderer {
         let q = &self.gpu.queue;
         let d = &self.gpu.device;
         q.write_buffer(&self.g_buf, 0, bytemuck::bytes_of(&gl));
+        if let Some(c) = &self.country {
+            c.pick(q, cam.pos.as_dvec3());
+        }
         if let Some(h) = &self.homes {
             let vp = Mat4::from_cols_array_2d(&gl.vp_rel);
             h.pick(cam.pos.as_dvec3(), vp, 8000.0);
+            if let Some(y) = &self.yards { y.pick(cam.pos.as_dvec3(), vp, 2) }
             if let Some(r) = &self.rooms {
                 r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
             }
+            self.lamps.prepare(q, cam.pos);
         }
         self.update_inf(cam, scrolled);
         q.write_buffer(&self.args, 0, bytemuck::cast_slice(&[4u32, 0, 0, 0]));
@@ -1144,6 +1173,10 @@ impl Renderer {
                 if let Some(h) = &self.homes {
                     h.shade(&mut p, c);
                 }
+                if let Some(x) = &self.country {
+                    x.shade(&mut p, c);
+                }
+                if let Some(y) = &self.yards { y.shade(&mut p, c) }
             }
             self.prof.mark(&mut e, "shadow cascades");
             q.submit(Some(e.finish()));
@@ -1183,7 +1216,7 @@ impl Renderer {
             }
         };
         let sun_up = gl.sun[1] > -0.01;
-        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves) = {
+        let (p_grass_on, p_tess, p_fov, p_bounce, p_rt_gi, p_debris, p_refl_scale, p_cloud_cover, p_mist, p_bloom, p_local_exp, p_waves, p_contact) = {
             let prm = self.params.borrow();
             (
                 cam_agl < 900.0 && prm.get("grass_density") > 0.001 && prm.get("grass_detail") > 0.0,
@@ -1202,6 +1235,7 @@ impl Renderer {
                 prm.get("bloom"),
                 prm.get("local_exposure"),
                 prm.get("waves"),
+                prm.get("contact_ao"),
             )
         };
         let grass_on = p_grass_on;
@@ -1399,10 +1433,19 @@ impl Renderer {
                 }
             }
         }
+        if let (Some((wide, mats)), Some(c)) = (near_res.filter(|_| sun_up), &self.country) {
+            c.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
+            if wide {
+                c.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+        }
         if let (Some((wide, mats)), Some(h)) = (near_res.filter(|_| sun_up), &self.homes) {
             h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             if wide {
                 h.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+            if let Some(y) = &self.yards {
+                y.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             }
             if let Some(r) = &self.rooms {
                 r.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
@@ -1534,7 +1577,10 @@ impl Renderer {
                 });
             }
             if let Some(h) = &self.homes {
-                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } });
+                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } if let Some(y) = &self.yards { y.draw(p) } });
+            }
+            if let Some(x) = &self.country {
+                sub("country", !trees && self.homes.is_none(), false, &mut |p| x.draw(p));
             }
             if let Some(pr) = props {
                 sub("debris", !trees && self.homes.is_none(), false, &mut |p| pr.draw(p, 0));
@@ -1623,6 +1669,12 @@ impl Renderer {
                 h.draw(&mut p);
                 if let Some(r) = &self.rooms { r.draw(&mut p) }
                 self.prof.mark_in(&mut p, "houses");
+                if let Some(y) = &self.yards { y.draw(&mut p) }
+                self.prof.mark_in(&mut p, "yards");
+            }
+            if let Some(x) = &self.country {
+                x.draw(&mut p);
+                self.prof.mark_in(&mut p, "fields");
             }
             if let Some(pr) = props {
                 pr.draw(&mut p, 0);
@@ -1727,6 +1779,13 @@ impl Renderer {
                 b.trail(&mut e, &self.taa.trail);
             }
         }
+        self.lamps.draw(d, &mut e, &self.depth, &self.hdr_view);
+        // smoke, leaves, insects, breath and dust over the scene
+        let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
+        let wind = self.params.borrow().get("wind");
+        let tops = self.canopy.tops.borrow();
+        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3] });
+        self.prof.mark(&mut e, "small life");
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
         self.prof.mark(&mut e, "underwater + meniscus");
@@ -1756,8 +1815,8 @@ impl Renderer {
             p.set_bind_group(0, &self.bg_hiz[1], &[]);
             p.dispatch_workgroups(tx.div_ceil(8), ty.div_ceil(8), 1);
         }
-        // Legacy SSAO runs only when Vulkan hardware RT GI is off
-        if !self.rays.on {
+        // contact shadows, with rays on as well (ssao.wgsl). The slider at 0 leaves the passes out, so that what they cost can be measured
+        if p_contact > 0.0 {
             pass(&mut e, &self.ao_views[0], &self.pipe_ao, &self.bg_ao, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
             pass(&mut e, &self.ao_views[1], &self.pipe_aoblur, &self.bg_aoblur, wgpu::LoadOp::Clear(wgpu::Color::WHITE));
         }
@@ -2265,7 +2324,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     // buffers
     let g_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("globals"), size: std::mem::size_of::<Globals>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let cap = (GRID * GRID) as u64;
-    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 
     // 1) the forest: a torus of GRID x GRID cell slots, generated for window (0,0) here (the camera director picks trees from it) and then
     //    streamed by `follow_window`
@@ -3135,6 +3194,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     });
     // ambient occlusion: [0] raw, [1] blurred (cleared white once at init for RT mode)
     let ao_fmt = wgpu::TextureFormat::R8Unorm;
+    let ao_half_fmt = wgpu::TextureFormat::Rg16Float; // occlusion and the depth it was found at (ssao.wgsl)
     let ao_views: [wgpu::TextureView; 2] = std::array::from_fn(|i| {
         let k = 2 - i as u32; // half size, then full
         d.create_texture(&wgpu::TextureDescriptor {
@@ -3143,7 +3203,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: ao_fmt,
+            format: if i == 0 { ao_half_fmt } else { ao_fmt },
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
@@ -3182,7 +3242,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             cache: None,
         })
     };
-    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_fmt);
+    let pipe_ao = mk_ao("ao", include_str!("ssao.wgsl"), "fs_ao", ao_half_fmt);
     let pipe_aoblur = mk_ao("ao blur", include_str!("ssaoblur.wgsl"), "fs_blur", ao_fmt);
     // mist and light shafts: [0] at half size, [1] full
     let mist_fmt = wgpu::TextureFormat::Rgba16Float;
@@ -3239,7 +3299,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let bg_aoblur = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("ao blur"),
         layout: &pipe_aoblur.get_bind_group_layout(0),
-        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }],
+        entries: &[wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) }, wgpu::BindGroupEntry { binding: 41, resource: wgpu::BindingResource::TextureView(&ao_views[0]) }, wgpu::BindGroupEntry { binding: 42, resource: wgpu::BindingResource::Sampler(&d.create_sampler(&Default::default())) }],
     });
     let post_mod = shader(&gpu, "post", include_str!("post.wgsl"));
     let pipe_post = d.render_pipe(&wgpu::RenderPipelineDescriptor {
@@ -3285,6 +3345,9 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() };
     let homes = towns::Homes::new(&gpu, &walls);
     let rooms = homes.as_ref().map(|h| rooms::Rooms::new(&gpu, &walls, h));
+    let country = country::Country::new(&gpu, &walls);
+    let lamps = lamps::Lamps::new(&gpu, &g_buf, fmt, msaa_n);
+    let yards = yards::Yards::new(&gpu, &walls);
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
     taa.fsr = fsr::Fsr::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, &taa.trail, full_w, full_h);
@@ -3399,9 +3462,13 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         inst_buf: inst.clone(),
         birds: std::cell::RefCell::new(birds),
         homes,
+        country,
+        yards,
         rooms,
+        lamps,
         weather: Default::default(),
         rain,
+        motes: motes::Motes::new(&gpu, wgpu::TextureFormat::Rgba16Float),
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
         cut: Default::default(),
         cloud_way: Default::default(),
@@ -3413,7 +3480,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, rt_sun, how_ground: Default::default(),
-        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
+        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), inst: inst.clone(), sown: Default::default(), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
         pipe_tree, bg_tree, msaa, resolve, hdr_tex, hdr_view, depth, frame_rb, bpr, msaa_n,
         params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, taa, rays, pipe_down, pipe_up, bloom_views, bg_bloom, bg_bloom_hdr, bg_bloom_up, post_view,
     }
@@ -3702,9 +3769,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: bool, // the place the simulation counts from moved while the camera was far from the player
         debris_ready: bool,
         world_key: [f32; params::WORLD_KEY_LEN],
-        trample: [(Vec3, f32); 4],
-        trample_i: usize,
-        trample_at: glam::Vec2,
+        trample: motes::Trample,
         prev_ragdoll: &'static str,
         last_key: Option<(String, String, f32)>, // which, what came of it, when
         lifted: usize,   // so many things of the forest were taken, the last time the others were told
@@ -4250,10 +4315,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             self.pos += by3;
             self.focus += by3;
             self.trunks_at += by;
-            self.trample_at += by;
-            for t in &mut self.trample {
-                t.0 += by3;
-            }
+            self.trample.shift(by);
             if let Some((sc, _)) = &mut self.player {
                 // from a flight far away they are put down afresh when the flight ends
                 if self.walking || self.pos.distance(sc.world_hips()) < 400.0 {
@@ -4685,7 +4747,6 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 self.pos = f + Vec3::new(0.0, 0.85, -3.5);
                                 self.walking = true;
                                 self.trunks_at = loaded.spawn_xz;
-                                self.trample_at = loaded.spawn_xz;
                                 let _ = loaded.spawn_yaw;
                             } else {
                                 let p = Vec3::new(0.0, ground(0.0, 0.0).max(0.0) + 160.0, 0.0);
@@ -4854,6 +4915,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                         r.set_params(&p);
                         r.sun.set(self.params.sun_dir());
+                        self.folk.rain = r.weather.get().rain;
                     }
 
                     let shift = !drawer_open && (self.shift() || self.runs || (!self.walking && pad0.down(BTN_L3)));
@@ -4980,20 +5042,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.folk.pass(wdt);
                     }
 
-                    // Update real-time grass & soft-foliage bending spheres (4 live player spheres + nearest Hero NPC or trample marks)
-                    for tr in &mut self.trample {
-                        tr.1 = (tr.1 - wdt * 0.085).max(0.0);
-                    }
+                    // grass and soft foliage bend round feet and bodies and stay down for a moment behind the player
                     let mut touch = [[0.0f32; 4]; 8];
                     if let Some((sc, _)) = &self.player {
-                        let live = sc.world_touch_spheres();
-                        touch[..4].copy_from_slice(&live);
-                        if sc.place.distance_squared(self.trample_at) > 0.42 * 0.42 {
-                            let gy = sc.act.ground();
-                            self.trample[self.trample_i] = (Vec3::new(sc.place.x, gy + 0.05, sc.place.y), 0.32);
-                            self.trample_i = (self.trample_i + 1) % 4;
-                            self.trample_at = sc.place;
-                        }
+                        self.trample.step(wdt, sc.place, sc.act.ground());
                         let p_hips = sc.world_hips();
                         let nearest_npc = self
                             .npcs
@@ -5006,13 +5058,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             })
                             .min_by(|a, b| a.1.total_cmp(&b.1))
                             .map(|(n, _)| n);
-                        if let Some(n) = nearest_npc {
-                            touch[4..8].copy_from_slice(&n.scene.world_touch_spheres());
-                        } else {
-                            for (i, &(p, r)) in self.trample.iter().enumerate() {
-                                touch[4 + i] = [p.x, p.y, p.z, r];
-                            }
-                        }
+                        touch = self.trample.touch(sc.world_touch_spheres(), nearest_npc.map(|n| n.scene.world_touch_spheres()));
                     }
 
                     // what is heard: from where the player's head is, left and right as the picture has them
@@ -5051,7 +5097,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
+                        r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
+                        lamps::set_hour(self.folk.hour());
+                        lamps::tell(|| self.folk.homes_now());
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
                         span.1 = Instant::now();
@@ -5521,9 +5570,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: false,
         debris_ready: false,
         world_key: start.world_key(),
-        trample: [(Vec3::ZERO, 0.0); 4],
-        trample_i: 0,
-        trample_at: glam::Vec2::ZERO,
+        trample: Default::default(),
         prev_ragdoll: "anim",
         last_key: None,
         lifted: 0,

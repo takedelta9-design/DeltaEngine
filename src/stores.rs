@@ -171,8 +171,8 @@ pub struct Has {
 pub fn stock(i: &houses::Inside, plan: &houses::Plan) -> Vec<Has> {
     let all = things::all();
     let mut o = vec![];
-    // some have more than others
-    let rich = 0.55 + 0.75 * Dice(i.seed ^ 0x51ab).next();
+    // the richer have more
+    let rich = 0.45 + 0.95 * i.facts.wealth;
     for (n, p) in plan.puts.iter().enumerate() {
         let m = &all[p.what as usize];
         let mut d = Dice(i.seed.wrapping_mul(31).wrapping_add(n as u32 * 7919) ^ 0x7e11);
