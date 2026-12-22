@@ -85,6 +85,34 @@ fn sbake(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
     var st = site_fields(xz, h0, tx);
     // as far away as this square is looked at from
     var mq = site_mix(st, xz, h0, slope, slope_t, tx, tx * 500.0);
+    // fields (country.rs): bare soil between what is sown, stubble and straw under the wheat, a trodden strip under walls and fences
+    let fd = field_at(xz);
+    if (fd.x < 1.5 && aw > 0.25) {
+        let crop = u32(fd.y) & 7u;
+        let inside = clamp(0.5 - fd.x / max(tx, 0.7), 0.0, 1.0);
+        var soil = 0.0;
+        var id = M_TRAIL;
+        var bare = 0.0;                                        // how much of the grass is gone
+        var tall = 1.0;
+        if (crop == 1u) { id = 22; soil = 0.85; bare = 0.7; }
+        if (crop == 2u) { id = 0; soil = 0.95; bare = 1.0; }
+        if (crop == 3u) { id = 0; soil = 0.8; bare = 0.6; }
+        if (crop == 4u) { tall = 0.75; }
+        if (crop == 0u || crop == 5u) { tall = 0.4; }
+        // furrows and rows run along the field; finer than a few texels they are their mean
+        if (crop == 2u || crop == 3u) {
+            let ridge = 0.5 + 0.5 * sin(fd.w * 6.2831853 / 1.3);
+            soil *= mix(0.8, 0.45 + 0.55 * ridge, 1.0 - smoothstep(0.2, 0.5, tx));
+        }
+        let k = soil * inside;
+        if (k > 0.02) {
+            let two = mq.w.xy * ((1.0 - k) / max(mq.w.x + mq.w.y, 1.0e-3));
+            mq.id = vec3<i32>(id, mq.id.x, mq.id.y);
+            mq.w = vec3<f32>(k, two.x, two.y);
+        }
+        st.cover *= 1.0 - bare * inside;
+        st.tall *= mix(1.0, tall, inside);
+    }
     // streets and paths, and what is trodden around a house
     let bu = built(xz);
     if (min(bu.x, bu.y) < 4.0 && aw > 0.25) {

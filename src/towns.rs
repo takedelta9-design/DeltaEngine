@@ -127,6 +127,7 @@ pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
 enum Item {
     Way(DVec2, DVec2, f32),
     House(DVec2, Vec2, Vec2),
+    Field(DVec2, Vec2, Vec2, u32), // country.rs: middle, way, half, what grows and what goes round it
 }
 static TOWNS: std::sync::OnceLock<Option<Towns>> = std::sync::OnceLock::new();
 static PEOPLE: std::sync::OnceLock<std::sync::Arc<Book>> = std::sync::OnceLock::new();
@@ -564,10 +565,12 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     const WAYS: f32 = 6.0; // so far from its edge a street is known
     const HOUSES: f32 = 17.0;
     let mut all: Vec<(u32, [u32; 4])> = vec![];
-    for i in &t.items {
+    let fields: Vec<Item> = crate::country::fields().iter().map(|f| Item::Field(f.at, f.along, f.half, f.code())).collect();
+    for i in t.items.iter().chain(&fields) {
         let (a, d, reach) = match i {
             Item::Way(a, b, half) => (*a, off(*a, *b), WAYS + half),
             Item::House(a, _, half) => (*a, Vec2::ZERO, HOUSES + half.length()),
+            Item::Field(a, _, half, _) => (*a, Vec2::ZERO, 6.0 + half.length()),
         };
         let a = DVec2::new(a.x.rem_euclid(LONG), a.y.rem_euclid(LONG));
         let c = |v: f64| (v / SQ).floor() as i32;
@@ -586,6 +589,7 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
                 let it = match i {
                     Item::Way(_, _, half) => [two(p), two(p + d), (half * 256.0) as u32, 0],
                     Item::House(_, along, half) => [two(p), two(*along * 1024.0), (half.x * 256.0) as u32 | ((half.y * 256.0) as u32) << 16, 1],
+                    Item::Field(_, along, half, code) => [two(p), two(*along * 1024.0), (half.x * 256.0) as u32 | ((half.y * 256.0) as u32) << 16, 2 + code],
                 };
                 let cell = (cy & 511) as u32 * 512 + (cx & 511) as u32;
                 all.push((cell << 8 | (y.rem_euclid(16) * 16 + x.rem_euclid(16)) as u32, it));

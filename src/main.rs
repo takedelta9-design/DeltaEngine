@@ -4,6 +4,7 @@
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
 mod build;
+mod country;
 mod above;
 mod creator;
 mod daylight;
@@ -411,6 +412,7 @@ struct Renderer {
     near: near::Near,
     birds: std::cell::RefCell<Option<birds::Birds>>,
     homes: Option<towns::Homes>,
+    country: Option<country::Country>,
     rooms: Option<rooms::Rooms>,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
@@ -1027,6 +1029,9 @@ impl Renderer {
         let q = &self.gpu.queue;
         let d = &self.gpu.device;
         q.write_buffer(&self.g_buf, 0, bytemuck::bytes_of(&gl));
+        if let Some(c) = &self.country {
+            c.pick(q, cam.pos.as_dvec3());
+        }
         if let Some(h) = &self.homes {
             let vp = Mat4::from_cols_array_2d(&gl.vp_rel);
             h.pick(cam.pos.as_dvec3(), vp, 8000.0);
@@ -1143,6 +1148,9 @@ impl Renderer {
                 }
                 if let Some(h) = &self.homes {
                     h.shade(&mut p, c);
+                }
+                if let Some(x) = &self.country {
+                    x.shade(&mut p, c);
                 }
             }
             self.prof.mark(&mut e, "shadow cascades");
@@ -1399,6 +1407,12 @@ impl Renderer {
                 }
             }
         }
+        if let (Some((wide, mats)), Some(c)) = (near_res.filter(|_| sun_up), &self.country) {
+            c.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
+            if wide {
+                c.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+        }
         if let (Some((wide, mats)), Some(h)) = (near_res.filter(|_| sun_up), &self.homes) {
             h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             if wide {
@@ -1536,6 +1550,9 @@ impl Renderer {
             if let Some(h) = &self.homes {
                 sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } });
             }
+            if let Some(x) = &self.country {
+                sub("country", !trees && self.homes.is_none(), false, &mut |p| x.draw(p));
+            }
             if let Some(pr) = props {
                 sub("debris", !trees && self.homes.is_none(), false, &mut |p| pr.draw(p, 0));
             }
@@ -1623,6 +1640,10 @@ impl Renderer {
                 h.draw(&mut p);
                 if let Some(r) = &self.rooms { r.draw(&mut p) }
                 self.prof.mark_in(&mut p, "houses");
+            }
+            if let Some(x) = &self.country {
+                x.draw(&mut p);
+                self.prof.mark_in(&mut p, "fields");
             }
             if let Some(pr) = props {
                 pr.draw(&mut p, 0);
@@ -3285,6 +3306,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() };
     let homes = towns::Homes::new(&gpu, &walls);
     let rooms = homes.as_ref().map(|h| rooms::Rooms::new(&gpu, &walls, h));
+    let country = country::Country::new(&gpu, &walls);
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
     taa.fsr = fsr::Fsr::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, &taa.trail, full_w, full_h);
@@ -3399,6 +3421,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         inst_buf: inst.clone(),
         birds: std::cell::RefCell::new(birds),
         homes,
+        country,
         rooms,
         weather: Default::default(),
         rain,
