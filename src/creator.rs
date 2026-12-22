@@ -105,6 +105,7 @@ pub struct Scene {
     shoes: Option<cloth_dress::Shoes>,   // townspeople only
     pub shod: Vec<usize>,                // points of the body that are leather
     pub grown: Option<Grown>, // hair that is ready to be given to the card
+    pub handed: f32,               // drawn in full: the share of pixels already left to the mesh (npc.rs, human.wgsl)
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
     pub settle: Option<settle::Settle>, // sitting or lying on something
 }
@@ -231,7 +232,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().flat_map(|f| (0..4).map(move |k| [f[k].min(f[(k + 1) % 4]), f[k].max(f[(k + 1) % 4])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, hero_ready: true, settle: None };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, handed: 0.0, hero_ready: true, settle: None };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -1067,6 +1068,7 @@ impl Scene {
             shoes: None,
             shod: vec![],
             grown: None,
+            handed: 0.0,
             hero_ready: false,
             settle: None,
         };
@@ -1290,9 +1292,10 @@ impl Scene {
     // Hair linear RGB matching human.wgsl for impostor guide-hair ribbons and scalp tint.
     pub fn hair_rgb(&self) -> [f32; 3] {
         let (k, red, grey) = (self.c.hair_dark, self.c.hair_red, self.c.hair_grey);
-        [(0.44, 0.10, 0.62), (0.67, 0.55, 0.63), (1.08, 1.15, 0.65)].map(|(m, r, g): (f32, f32, f32)| {
+        [(0.44, 0.10, 0.62, 0.030), (0.67, 0.55, 0.63, 0.008), (1.08, 1.15, 0.65, 0.0)].map(|(m, r, g, warm): (f32, f32, f32, f32)| {
             let c = (-((k * k * 13.0 + k * 2.6 + 0.22) * m + red * 1.25 * 0.40 * r) * 0.95).exp();
-            (c + (g - c) * grey).clamp(0.015, 0.85)
+            // (the darkest hair is not grey: what comes through it is warm, as the strands of human.wgsl show)
+            (c + (g - c) * grey).clamp(0.015 + warm, 0.85)
         })
     }
 

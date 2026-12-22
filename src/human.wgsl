@@ -3,7 +3,7 @@
 struct U {
     vp: mat4x4<f32>,
     sun: mat4x4<f32>,    // the key light's view
-    eye: vec4<f32>,
+    eye: vec4<f32>,      // w: the share of the pixels left to the mesh while somebody hands over to it (npc.rs)
     right: vec4<f32>,    // w: tan of half the height of view
     up: vec4<f32>,       // w: aspect
     fwd: vec4<f32>,      // w: metres of skin a pull takes along
@@ -90,6 +90,8 @@ fn fs_fit_sun(v: VS) {
 
 // ---------------------------------------------------------------- light
 fn ign(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
+// the other side of the same pattern draws the mesh (npc_imp.wgsl, fs_body): every pixel is one or the other
+fn handed_over(c: vec2<f32>) -> bool { return ign(floor(c)) < u.eye.w; }
 // plain noise: a regular pattern here shows as a weave on the neck
 fn toss(p: vec2<f32>) -> f32 { return h31(vec3<f32>(p * 0.731, 4.7 + tick())); }
 const SPAN: f32 = 2.6;  // metres the shadow map covers
@@ -469,6 +471,7 @@ fn beads(b: vec3<f32>) -> f32 {
 
 @fragment
 fn fs_body(v: V) -> Out {
+    if (handed_over(v.clip.xy)) { discard; }
     let px = dpdx(v.p);
     let py = dpdy(v.p);
     let ux = dpdx(v.uv);
@@ -653,6 +656,7 @@ fn fs_body(v: V) -> Out {
 // ---------------------------------------------------------------- eyes, teeth, tongue
 @fragment
 fn fs_wet(v: V, @builtin(front_facing) front: bool) -> Out {
+    if (handed_over(v.clip.xy)) { discard; }
     let ux = dpdx(v.uv);
     let uy = dpdy(v.uv);
     let px = dpdx(v.p);
@@ -712,6 +716,7 @@ fn fs_wet(v: V, @builtin(front_facing) front: bool) -> Out {
 // the clear front of the eye: only its reflection, added on top
 @fragment
 fn fs_cornea(v: V) -> Out {
+    if (handed_over(v.clip.xy)) { discard; }
     let to_eye = u.eye.xyz - v.p;
     let d2 = dot(to_eye, to_eye);
     let inv_d = inverseSqrt(max(d2, 1.0e-12));
@@ -739,6 +744,7 @@ fn fs_cornea(v: V) -> Out {
 // ---------------------------------------------------------------- hair: each strand is a thin cylinder, it shines across its length
 @fragment
 fn fs_hair(v: V, @builtin(front_facing) front: bool) -> Out {
+    if (handed_over(v.clip.xy)) { discard; }
     let t = textureSample(tex, smp, v.uv);
     var a = smoothstep(0.55, 0.80, t.a);
     if (v.kind == 2u) { a = smoothstep(0.05, 0.95, t.a) * 0.9; }      // brows are soft: the skin shows between the hairs
@@ -1000,6 +1006,7 @@ fn vs_strand_sun(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> 
 // sample by sample, as a computed sample mask crashes the AMD driver; so nothing else may happen here
 @fragment
 fn fs_strand(v: H, @builtin(sample_index) sample: u32) -> Out {
+    if (handed_over(v.clip.xy)) { discard; }
     // Stratify MSAA coverage. Adjacent pixels share the same seed along a
     // fiber so a slow camera pan doesn't turn every strand into glitter.
     let threshold = fract((f32(sample) + 0.5) * 0.25 + v.id * 53.73 + 0.095 * ign(floor(v.clip.xy)));

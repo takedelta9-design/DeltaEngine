@@ -7096,6 +7096,143 @@ mod world_interaction_tests {
         }
     }
 
+    // The hand-over between full detail and mesh (npc.rs): one person as far off as the usual view has them, drawn in full, half handed
+    // over and as a mesh. Half handed over there is no hole where both cover. HAND_OUT=<folder> saves the three pictures
+    #[test]
+    fn npc_hand_over() {
+        needs!(Assets, Card);
+        set_world(&Params::default());
+        let (w, h) = (256u32, 256u32);
+        let (mut player, st) = creator::Scene::new_world(init_gpu(), w, h, None).expect("human assets must exist");
+        let mut spot = glam::Vec2::ZERO;
+        let mut best = f32::MAX;
+        for i in 0..800 {
+            let p = glam::Vec2::new((i as f32 * 7.3).sin() * 140.0, (i as f32 * 11.7).cos() * 140.0);
+            let (g, wet) = land(p.x, p.y);
+            let slope = 1.0 - terrain_normal(p.x, p.y).y;
+            if g > wet + 2.0 && g < 180.0 && slope < best {
+                (best, spot) = (slope, p);
+            }
+        }
+        player.place_world(spot, 0.0);
+        let mut mgr = npc::NpcManager::default();
+        mgr.wander = false;
+        mgr.spawn_many(1, &mut player, &st, glam::Vec2::Y, 1.0).unwrap();
+        let dv = st.gpu.device.clone();
+        let tex = |n: u32, f, more| dv.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: n, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | more, view_formats: &[] });
+        let depth = tex(4, wgpu::TextureFormat::Depth32Float, wgpu::TextureUsages::empty()).create_view(&Default::default());
+        let hdr = tex(1, wgpu::TextureFormat::Rgba16Float, wgpu::TextureUsages::COPY_SRC);
+        let hdr_v = hdr.create_view(&Default::default());
+        let half = |b: &[u8]| { let x = u16::from_le_bytes([b[0], b[1]]); let (e, m) = ((x >> 10 & 31) as i32, (x & 1023) as f32); if e == 0 { m * 2f32.powi(-24) } else { (1.0 + m / 1024.0) * 2f32.powi(e - 15) } };
+        let sun = Vec3::new(0.3, 0.7, 0.6).normalize();
+        let (sun_rad, sky, gnd) = ([2.2, 2.0, 1.7], [0.45, 0.55, 0.72], [0.18, 0.20, 0.14]);
+        // where the usual view has them, through a window that has the pixels of a screen 1080 high and 60 degrees
+        let f = 1.732 * 1080.0 / h as f32;
+        let (c, _) = mgr.npcs[0].scene.impostor_bounds();
+        let eye = c + Vec3::new(0.0, 4.0, 16.3);
+        let fwd = (c - eye).normalize();
+        let right = fwd.cross(Vec3::Y).normalize();
+        let up = right.cross(fwd);
+        let vp = Mat4::from_cols(Vec4::new(right.x * f, up.x * f, 0.0, fwd.x), Vec4::new(right.y * f, up.y * f, 0.0, fwd.y), Vec4::new(right.z * f, up.z * f, 0.0, fwd.z), Vec4::new(-right.dot(eye) * f, -up.dot(eye) * f, 0.1, -fwd.dot(eye)));
+        let fov = 2.0 * (1.0 / f).atan();
+        // they stand long enough for the skirt to hang still
+        mgr.npcs[0].scene.set_world_steer(glam::Vec2::ZERO, None, 0, (eye, fwd));
+        for _ in 0..150 {
+            mgr.step_all(&mut player, &st, eye, 1.0 / 60.0);
+        }
+        assert!(mgr.npcs[0].is_hero(), "at 16.8 m after being near, they are drawn in full");
+        // (dt: seconds since the last picture, for the far pictures)
+        let draw = |mgr: &mut npc::NpcManager, player: &creator::Scene, full: f32, dt: f32| -> Vec<[f32; 3]> {
+            if mgr.npcs[0].hero_slot.is_some() {
+                mgr.npcs[0].full = full;
+                mgr.npcs[0].scene.handed = 1.0 - full;
+            }
+            let mut e = dv.create_command_encoder(&Default::default());
+            let mut prep = st.prep_world(player, &mut e, vp, eye, fwd, right, up, fov, sun, 1.0, 1.0);
+            mgr.prepare_impostor_frame(&st, &mut e, vp, eye, right, up, sun, sun_rad, sky, gnd, 0.0, false, 0.0, mgr.npcs[0].scene.floor, 1.0, dt, None);
+            let heroes = mgr.visible_heroes(eye);
+            let preps: Vec<_> = heroes.iter().map(|(sc, cg)| st.prep_extra(cg, sc, &mut e, vp, eye, fwd, right, up, fov, sun, 1.0, 1.0)).collect();
+            for (sc, cg) in &heroes {
+                st.daylight_extra(cg, daylight::Day::new(sun_rad, sky, gnd, 0.0, eye, sc.act.ground(), 1.0, 0, false, 0.0), &st.blank_day().views());
+            }
+            let extras: Vec<_> = heroes.iter().zip(&preps).map(|((sc, cg), p)| (*sc, *cg, p)).collect();
+            for (v, dep) in [(&hdr_v, false), (&depth, true)] {
+                let col = [Some(wgpu::RenderPassColorAttachment { view: v, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.45, g: 0.5, b: 0.56, a: 1.0 }), store: wgpu::StoreOp::Store } })];
+                e.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: None,
+                    color_attachments: if dep { &[] } else { &col },
+                    depth_stencil_attachment: dep.then_some(wgpu::RenderPassDepthStencilAttachment { view: v, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                    timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+                });
+            }
+            st.draw_world_color_all(player, &prep, &extras, &mut e, &depth, &hdr_v, false);
+            let row = (w * 8).next_multiple_of(256);
+            let b = dv.create_buffer(&wgpu::BufferDescriptor { label: None, size: (row * h) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+            e.copy_texture_to_buffer(wgpu::TexelCopyTextureInfo { texture: &hdr, mip_level: 0, origin: Default::default(), aspect: wgpu::TextureAspect::All }, wgpu::TexelCopyBufferInfo { buffer: &b, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+            st.gpu.queue.submit(Some(e.finish()));
+            b.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+            wait(&st.gpu);
+            let d = b.slice(..).get_mapped_range().unwrap().to_vec();
+            (0..h).flat_map(|y| d[(y * row) as usize..][..(w * 8) as usize].chunks_exact(8).map(|p| [half(p), half(&p[2..]), half(&p[4..])]).collect::<Vec<_>>()).collect()
+        };
+        player.place_world(spot + glam::Vec2::new(0.0, 600.0), 0.0); // (behind the eye)
+        let full = draw(&mut mgr, &player, 1.0, 0.0);
+        let mid = draw(&mut mgr, &player, 0.5, 0.0);
+        let mesh = draw(&mut mgr, &player, 0.0, 0.0);
+        let lum = |p: &[f32; 3]| p.iter().sum::<f32>();
+        let seen = |p: &[f32; 3]| (p[0] - 0.45).abs() + (p[2] - 0.56).abs() > 0.02; // (not the grey behind them)
+        let close = |a: &[f32; 3], b: &[f32; 3]| (lum(a) - lum(b)).abs() <= 0.12 * lum(a).max(lum(b)) + 0.004;
+        let (mut both, mut either, mut holes, mut only_full, mut only_mesh, mut l) = (0, 0, 0, 0, 0, [0.0f32; 3]);
+        for i in 0..full.len() {
+            either += (seen(&full[i]) || seen(&mesh[i])) as usize;
+            if seen(&full[i]) && seen(&mesh[i]) {
+                both += 1;
+                l[0] += lum(&full[i]);
+                l[1] += lum(&mesh[i]);
+                l[2] += lum(&mid[i]);
+                let (a, b) = (close(&mid[i], &full[i]), close(&mid[i], &mesh[i]));
+                holes += !seen(&mid[i]) as usize;
+                only_full += (a && !b) as usize;
+                only_mesh += (b && !a) as usize;
+            }
+        }
+        println!("HAND OVER: full {} px, mesh {} px, both {both} of {either}, brightness x{:.2}; half way x{:.2} of their mean, {holes} holes, {only_full} px only like full, {only_mesh} only like the mesh",
+            full.iter().filter(|p| seen(p)).count(), mesh.iter().filter(|p| seen(p)).count(), l[1] / l[0].max(1e-6), 2.0 * l[2] / (l[0] + l[1]).max(1e-6));
+        let save = |out: &str, name: &str, pic: &[[f32; 3]]| {
+            let mut e = png::Encoder::new(std::fs::File::create(format!("{out}/{name}.png")).unwrap(), w, h);
+            e.set_color(png::ColorType::Rgba);
+            let data: Vec<u8> = pic.iter().flat_map(|p| {
+                let c = p.map(|x| ((x / (1.0 + x)).powf(1.0 / 2.2) * 255.0) as u8);
+                [c[0], c[1], c[2], 255]
+            }).collect();
+            e.write_header().unwrap().write_image_data(&data).unwrap();
+        };
+        if let Ok(out) = std::env::var("HAND_OUT") {
+            for (name, pic) in [("full", &full), ("half", &mid), ("mesh", &mesh)] {
+                save(&out, name, pic);
+            }
+        }
+        // and far off, as a picture (the made-up person's legs do not swing, so two steps of a walk cannot be told apart here)
+        let far_eye = c + Vec3::new(0.0, 8.0, 200.0);
+        for _ in 0..60 {
+            mgr.step_all(&mut player, &st, far_eye, 1.0 / 60.0);
+        }
+        assert!(mgr.npcs[0].hero_slot.is_none(), "handed over and let go");
+        mgr.as_if = Some(100.0);
+        mgr.reposition(&mut player, 0, spot, 0.5);
+        mgr.step_all(&mut player, &st, far_eye, 1.0 / 60.0);
+        draw(&mut mgr, &player, 0.0, 0.5);
+        let picture = draw(&mut mgr, &player, 0.0, 0.5);
+        let n = picture.iter().filter(|p| seen(p)).count();
+        assert!(n > 600, "they are still there as a picture ({n})");
+        if let Ok(out) = std::env::var("HAND_OUT") {
+            save(&out, "picture", &picture);
+        }
+        assert!(both > 800, "the person is in the picture both ways ({both})");
+        assert!(holes * 100 <= both, "half way, where both cover, one of the two draws ({holes} holes of {both})");
+        assert!(only_full * 20 >= only_full + only_mesh && only_mesh * 20 >= only_full + only_mesh, "and both have their part");
+    }
+
     #[test]
     fn npc_crowd_100_impostors_and_dynamic_lod() {
         needs!(Assets, Card);

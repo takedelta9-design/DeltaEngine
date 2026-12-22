@@ -19,6 +19,8 @@ pub const MAX_HERO_SLOTS: usize = 6;
 const MAX_PHYS_NPCS: usize = 6;
 const HERO_ENTER_DIST: f32 = 16.0;
 const HERO_EXIT_DIST: f32 = 18.5;
+// seconds in which somebody goes from mesh to full detail or back, the two sharing the pixels, instead of changing from one picture to the next
+const HAND_OVER: f32 = 0.3;
 const LEAST_HEROES: usize = 2;
 const START_HEROES: usize = 4;
 const START_BAKES: usize = 6;
@@ -48,6 +50,9 @@ pub struct Npc {
     pub id: u32,
     pub scene: Scene,
     pub hero_slot: Option<usize>,
+    pub full: f32, // of somebody with a hero slot: 0 only the mesh .. 1 only full detail
+    leaving: bool, // on the way from full detail to the mesh: the slot is given up once they are there
+    shown: bool,   // has been looked at before, so that a change would be seen
     pub imp_slot: usize,
     pub in_phys: bool,
     snap: [ImpSnap; 2],
@@ -80,6 +85,10 @@ impl Npc {
     fn rnd(&mut self) -> f32 {
         self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.rng >> 8) as f32 / 16777216.0
+    }
+
+    pub fn is_hero(&self) -> bool {
+        self.hero_slot.is_some() && !self.leaving
     }
 
     pub fn is_ragdoll_busy(&self) -> bool {
@@ -287,6 +296,20 @@ impl Npc {
     }
 }
 
+// the slot and everything that was only for drawing in full are given back
+fn demote(npc: &mut Npc, slot_owner: &mut [Option<u32>]) {
+    if let Some(slot) = npc.hero_slot.take() {
+        slot_owner[slot] = None;
+        npc.scene.demote_impostor();
+        npc.age_since_bake = 99.0; // (a new picture before it is needed)
+    }
+    (npc.full, npc.leaving, npc.scene.handed) = (0.0, false, 0.0);
+}
+
+fn hand_over(full: f32, leaving: bool, dt: f32) -> f32 {
+    (full + if leaving { -dt } else { dt } / HAND_OVER).clamp(0.0, 1.0)
+}
+
 type Growth = (u32, Box<dyn FnOnce() -> crate::creator::Grown + Send>);
 // the thread that grows the hair of those who come near
 struct Grower(std::sync::mpsc::Sender<Growth>, std::sync::mpsc::Receiver<(u32, crate::creator::Grown)>);
@@ -373,14 +396,14 @@ impl NpcManager {
     }
 
     pub fn counts(&self) -> (usize, usize) {
-        let heroes = self.npcs.iter().filter(|n| n.hero_slot.is_some()).count();
+        let heroes = self.npcs.iter().filter(|n| n.is_hero()).count();
         (heroes, self.npcs.len().saturating_sub(heroes))
     }
 
     // in full, as a mesh, as a picture
     pub fn sizes(&self) -> (usize, usize, usize) {
         let (heroes, rest) = self.counts();
-        let far = self.npcs.iter().filter(|n| n.hero_slot.is_none() && n.mix >= 1.0).count();
+        let far = self.npcs.iter().filter(|n| !n.is_hero() && n.mix >= 1.0).count();
         (heroes, rest - far, far)
     }
 
@@ -578,6 +601,9 @@ impl NpcManager {
                 id,
                 scene: sc,
                 hero_slot: None,
+                full: 0.0,
+                leaving: false,
+                shown: false,
                 imp_slot,
                 in_phys: false,
                 snap: [ImpSnap::default(); 2],
@@ -641,6 +667,9 @@ impl NpcManager {
             id,
             scene: sc,
             hero_slot: None,
+            full: 0.0,
+            leaving: false,
+            shown: false,
             imp_slot,
             in_phys: false,
             snap: [ImpSnap::default(); 2],
@@ -784,7 +813,7 @@ impl NpcManager {
         self.order.extend(self.npcs.iter().enumerate().map(|(i, n)| {
             let busy = n.is_ragdoll_busy();
             let dist = cam_pos.distance(n.scene.world_hips());
-            let eff_dist = if n.hero_slot.is_some() { dist - 2.5 } else { dist };
+            let eff_dist = if n.is_hero() { dist - 2.5 } else { dist };
             (i, busy, eff_dist, dist)
         }));
         self.order.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.total_cmp(&b.2)));
@@ -807,7 +836,7 @@ impl NpcManager {
             if upright_chosen >= upright_budget || self.npcs[i].hidden {
                 continue;
             }
-            let max_d = if self.npcs[i].hero_slot.is_some() { HERO_EXIT_DIST } else { HERO_ENTER_DIST };
+            let max_d = if self.npcs[i].is_hero() { HERO_EXIT_DIST } else { HERO_ENTER_DIST };
             if dist <= max_d {
                 self.want[i] = true;
                 hero_chosen += 1;
@@ -815,13 +844,16 @@ impl NpcManager {
             }
         }
 
-        // First demote Heroes that lost their slot (furthest first when FPS dips!) -> frees slot & GPU Hairs immediately.
+        // First demote Heroes that lost their slot (furthest first when FPS dips!). One who is looked at hands over to the mesh first and
+        // keeps the slot that long; then slot & GPU Hairs are freed.
         for (i, npc) in self.npcs.iter_mut().enumerate() {
-            if !self.want[i] {
-                if let Some(slot) = npc.hero_slot.take() {
-                    self.slot_owner[slot] = None;
-                    npc.scene.demote_impostor();
-                    npc.age_since_bake = 99.0; // (a new picture before it is needed)
+            if self.want[i] {
+                npc.leaving = false;
+            } else if npc.hero_slot.is_some() {
+                if npc.hidden || !npc.shown || npc.full <= 0.0 {
+                    demote(npc, &mut self.slot_owner);
+                } else {
+                    npc.leaving = true;
                 }
             }
         }
@@ -858,13 +890,24 @@ impl NpcManager {
                     self.slot_owner.push(None);
                     s
                 }
-                None => continue,
+                // whoever falls does not wait for somebody else to finish handing over
+                None => match self.npcs.iter_mut().find(|n| busy && n.leaving) {
+                    Some(n) => {
+                        let s = n.hero_slot.unwrap_or_default();
+                        demote(n, &mut self.slot_owner);
+                        s
+                    }
+                    None => continue,
+                },
             };
             self.slot_owner[slot] = Some(self.npcs[i].id);
             self.npcs[i].hero_slot = Some(slot);
             self.npcs[i].scene.stage.trunks = player.stage.trunks.clone();
             self.npcs[i].scene.stage.debris = player.stage.debris.clone();
             self.npcs[i].scene.promote_hero(st, &self.hero_pool[slot]);
+            let n = &mut self.npcs[i];
+            n.full = if busy || !n.shown { 1.0 } else { 0.0 };
+            n.scene.handed = 1.0 - n.full;
         }
 
         // 2) Assign Rapier Physics Bubble: NPCs near the player or actively ragdolling (max MAX_PHYS_NPCS).
@@ -924,6 +967,14 @@ impl NpcManager {
         let mut lap = || std::mem::replace(&mut t0, std::time::Instant::now()).elapsed().as_secs_f32() * 1000.0;
         // Update dynamic Hero Pool & Rapier Physics Bubble
         self.update_lods(player, st, cam_pos);
+        for n in &mut self.npcs {
+            if n.hero_slot.is_some() {
+                // out of sight or falling: there is nothing to soften
+                let at_once = n.hidden || n.is_ragdoll_busy();
+                n.full = hand_over(n.full, n.leaving, if at_once { HAND_OVER } else { dt });
+                n.scene.handed = 1.0 - n.full;
+            }
+        }
         self.took[0] = lap();
 
         // 1. Autonomous AI steering for all NPCs
@@ -1059,7 +1110,10 @@ impl NpcManager {
         let as_if = self.as_if;
         let reach = self.reach;
         for (i, npc) in self.npcs.iter_mut().enumerate() {
-            if npc.hero_slot.is_some() || npc.hidden {
+            npc.shown = !npc.hidden;
+            // (while somebody hands over between full detail and mesh, both are drawn)
+            let hero = npc.hero_slot.is_some();
+            if (hero && npc.full >= 1.0) || npc.hidden {
                 npc.mix = 0.0;
                 npc.level = 0;
                 continue;
@@ -1085,7 +1139,7 @@ impl NpcManager {
             }
             npc.level = level;
             let cur = npc.snap[npc.curr_snap];
-            npc.mix = if cur.valid { let x = ((size - far) * inv_change).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) } else { 0.0 };
+            npc.mix = if cur.valid && !hero { let x = ((size - far) * inv_change).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) } else { 0.0 };
             if dist > FARTHEST {
                 npc.mix = 1.0;
                 continue;
@@ -1149,12 +1203,14 @@ impl NpcManager {
             let due = has_pic || npc.bones.is_empty() || (npc.level < LEVELS - 1 && qseen) || (frame.wrapping_add(npc.id) & 1) == 0;
             if due {
                 let mut b = std::mem::take(&mut npc.bones);
-                npc.scene.bend_bones(npc.in_phys, &mut b);
+                // (one who is also drawn in full stands exactly as that one does)
+                npc.scene.bend_bones(npc.in_phys || npc.hero_slot.is_some(), &mut b);
                 npc.bones = b;
             }
             let sc = &mut npc.scene;
             // (who is held by physics has his feet where they belong already)
-            let slope = if npc.in_phys || npc.folk.as_ref().is_some_and(|f| f.house.is_some()) {
+            let full = if npc.hero_slot.is_some() { npc.full } else { 0.0 };
+            let slope = if npc.in_phys || npc.hero_slot.is_some() || npc.folk.as_ref().is_some_and(|f| f.house.is_some()) {
                 Vec2::ZERO
             } else if sc.place.distance_squared(npc.last_slope.0) <= 0.0016 && npc.last_slope.1 == wk {
                 npc.last_slope.2
@@ -1165,7 +1221,7 @@ impl NpcManager {
                 s
             };
             let rgb = sc.hair_rgb().map(|c| c * 0.45);
-            let who = Who { at: [sc.place.x, sc.floor, sc.place.y, 0.0], slope: [slope.x, slope.y, npc.mix, sc.c.tone], hair: [rgb[0], rgb[1], rgb[2], 0.0] };
+            let who = Who { at: [sc.place.x, sc.floor, sc.place.y, 0.0], slope: [slope.x, slope.y, npc.mix, sc.c.tone], hair: [rgb[0], rgb[1], rgb[2], full] };
             let Some(k) = imp.lod.person(&st.gpu, npc.id, sc, who, &npc.bones) else { break };
             if mesh {
                 imp.lod.mesh(npc.id, k, npc.level, qseen, npc.mix < 0.5);
@@ -1417,6 +1473,27 @@ impl NpcManager {
 
 #[cfg(test)]
 mod governor_tests {
+    // Somebody handing over between full detail and mesh gets there in the set time, and the two shaders part the pixels between them
+    #[test]
+    fn hand_over_takes_its_time_and_shares_the_pixels() {
+        let (mut full, mut frames) = (0.0f32, 0);
+        while full < 1.0 {
+            full = super::hand_over(full, false, 1.0 / 60.0);
+            frames += 1;
+            assert!(frames < 100);
+        }
+        assert_eq!(frames, (super::HAND_OVER * 60.0).round() as i32);
+        assert_eq!(super::hand_over(1.0, true, 1.0), 0.0);
+        let (human, far, day) = (include_str!("human.wgsl"), include_str!("npc_imp.wgsl"), include_str!("daylight.wgsl"));
+        // the same pattern, one side each
+        let pattern = "52.9829189 * fract(dot(";
+        assert!(human.contains(pattern) && far.contains(pattern));
+        assert!(human.contains("return ign(floor(c)) < u.eye.w;") && far.contains("g >= 1.0 - w.hair.w"));
+        // and the ground darkens people by the same amount whichever way they are drawn
+        let feet = "1.0 - (0.55 * (0.5 - 0.5 * n.y) + 0.18) * exp2(";
+        assert!(day.contains(feet) && far.contains(feet));
+    }
+
     use super::*;
 
     #[test]
