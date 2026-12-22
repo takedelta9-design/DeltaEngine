@@ -11,6 +11,7 @@
 // the real clothes, and there are no grass blades (their haze is drawn), trees, clouds, mist, water or rays.
 use super::*;
 use crate::houses;
+use crate::lamps;
 use crate::yards;
 use crate::things;
 use glam::{DVec2, Vec2};
@@ -22,7 +23,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 5] = ["street", "trades", "square", "interior", "people"];
+const SCENES: [&str; 6] = ["street", "trades", "square", "interior", "people", "country"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -208,6 +209,18 @@ fn stage(scene: &str) -> Stage {
             }
             s.wide = 34.0;
             s.eye = (m + Vec2::new(-6.6, -2.6), 1.6, m + Vec2::new(0.0, 0.6));
+        }
+        "country" => {
+            // a farm with its barn, one track, and the fields it works all round
+            s.streets = vec![(m + Vec2::new(-140.0, 0.0), m + Vec2::new(140.0, 0.0))];
+            let (at, way) = beside(2.0, 0.0, 4.4, true);
+            s.buildings.push(home(m + at, way, (6.0, 4.4), 204));
+            country::set_made(&[(m + at, way)]);
+            let (at, way) = beside(26.0, 0.0, 4.6, false);
+            s.buildings.push(firm(m + at, way, (8.0, 4.6), trades::FARM, 6, 207));
+            s.focus = m + Vec2::new(-39.0, -13.0);
+            s.wide = 190.0;
+            s.eye = (m + Vec2::new(-44.0, -7.0), 1.7, m + Vec2::new(4.0, -3.0));
         }
         _ => unreachable!(),
     }
@@ -431,6 +444,8 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let trade = [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10];
     let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0 };
     let worn = creator::cloth_dress::outfit(&who, &mut || d.next());
+    let shod = creator::cloth_dress::shoes(&who, &mut || d.next());
+    let leather = Vec3::from_array(shod.colour);
     let colour = |i: usize| worn[i].map(|g| g.colour());
     let skin = Vec3::new(0.42, 0.24, 0.16);
     let top = colour(0).unwrap_or(skin);
@@ -448,7 +463,12 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
         let knee = p(s * 0.10, 0.50);
         limb(o, p(s * 0.10, 0.92), knee, 0.085, 0.060, legs.unwrap_or(if dress { skin } else { top }));
         limb(o, knee, p(s * 0.11, 0.05), 0.058, 0.040, legs.unwrap_or(skin));
-        limb(o, p(s * 0.11, 0.04), p(s * 0.11, 0.04) + fwd * 0.14, 0.045, 0.035, skin); // nobody wears shoes yet
+        // the sole on the ground; a boot is sturdier, and its shaft shows where no trouser leg hangs over it
+        let (heel, toe) = if shod.boot { (0.056, 0.048) } else { (0.046, 0.037) };
+        limb(o, p(s * 0.11, heel / tall), p(s * 0.11, toe / tall) + fwd * 0.14, heel, toe, leather);
+        if shod.boot && !matches!(bot_wear, Some(15 | 16)) {
+            limb(o, p(s * 0.11, 0.06), p(s * 0.11, 0.21), 0.052, 0.054, leather);
+        }
         let elbow = p(s * 0.27, 1.13);
         // a waistcoat has no sleeves: the shirt's are seen
         let sleeve = if worn[2].is_some_and(|g| g.wear == 1) { top } else { coat };
@@ -469,7 +489,20 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     limb(o, p(0.0, 1.46), p(0.0, 1.53), 0.05, 0.05, skin);
     limb(o, p(0.0, 1.60), p(0.0, 1.68), 0.095, 0.095, skin);
     let hair = [Vec3::new(0.04, 0.025, 0.015), Vec3::new(0.12, 0.07, 0.03), Vec3::new(0.30, 0.20, 0.09), Vec3::new(0.22, 0.20, 0.18)][(d.next() * 3.99) as usize];
+    let first = o.len();
     limb(o, p(0.0, 1.69) - fwd * 0.025, p(0.0, 1.72) - fwd * 0.02, 0.10, 0.085, hair);
+    // the same hats as on the townspeople, for a head of this size
+    let mut dh = Dice(f.seed.wrapping_mul(104729) ^ 0x5a17);
+    dh.next();
+    let Some(h) = creator::cloth_dress::hat(&who, &mut || dh.next()) else { return };
+    let h = creator::cloth_dress::hat_mesh(&h, creator::cloth_dress::HeadSize { mid: Vec3::ZERO, wide: 0.092, long: 0.100, up: 0.078 });
+    let mid = p(0.0, 1.70) - fwd * 0.012;
+    let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
+    let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));
+    for v in &mut o[first..] {
+        v.p = (mid + turn(h.tuck(back(Vec3::from(v.p) - mid)))).into();
+    }
+    o.extend(h.idx.iter().map(|i| h.points[*i as usize]).map(|(at, n, c)| Vert { p: (mid + turn(at)).into(), n: turn(n).into(), c }));
 }
 
 // ---------------------------------------------------------------- the picture
@@ -560,6 +593,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let homes = towns::Homes::new(&gpu, &look3).expect("buildings");
     let yards = yards::Yards::new(&gpu, &look3).expect("yards");
     let rooms = rooms::Rooms::new(&gpu, &look3, &homes);
+    let fields = country::Country::new(&gpu, &look3);
 
     // ---- the ground, the sky and the figures
     let terrain = include_str!("terrain.wgsl");
@@ -716,6 +750,15 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     }
     d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     homes.pick(eye.as_dvec3(), vp, 8000.0);
+    if let Some(c) = &fields {
+        c.pick(q, eye.as_dvec3());
+    }
+    lamps::set_hour(hour as f32);
+    if let Some(i) = house.filter(|_| made.is_some()).and_then(|h| h.inner) {
+        lamps::sits_up(i.seed);
+    }
+    let lamps = lamps::Lamps::new(&gpu, &g, hdr, 4);
+    lamps.prepare(q, eye);
     yards.pick(eye.as_dvec3(), vp, usize::MAX);
     // (new houses get their rooms a few at a time)
     for _ in 0..80 {
@@ -728,6 +771,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     for c in 0..3 {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[], depth_stencil_attachment: dark(&cascades[c], 1.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.shade(&mut p, c);
+        if let Some(x) = &fields {
+            x.shade(&mut p, c);
+        }
         yards.shade(&mut p, c);
         p.set_pipeline(&figure_dark);
         p.set_bind_group(0, &figure_casc[c], &[]);
@@ -738,6 +784,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &msaa, depth_slice: None, resolve_target: Some(&scene_view), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: dark(&depth, 0.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.draw(&mut p);
         rooms.draw(&mut p);
+        if let Some(x) = &fields {
+            x.draw(&mut p);
+        }
         yards.draw(&mut p);
         p.set_pipeline(&ground);
         p.set_bind_group(0, &ground_bg, &[]);
@@ -754,6 +803,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         p.set_bind_group(0, &sky_bg, &[]);
         p.draw(0..3, 0..1);
     }
+    lamps.draw(d, &mut e, &depth, &scene_view);
     // the small life: smoke, leaves, insects, breath and dust, at a moment that is always the same
     let small = crate::motes::Motes::new(&gpu, hdr);
     let inside_of = house.filter(|_| made.is_some()).map(|h| h.k);

@@ -276,6 +276,13 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
     // fences and what stands in the yards (the squares of a long way are too coarse for them)
     if cell < 1.0 && far < 200.0 {
         crate::yards::each_block(a + mid.as_dvec2(), reach, |at, along, half| paint(towns::off(a, at), along, half + 0.2, 1));
+        // and what is built against the houses
+        for (s, at) in near.iter().filter(|s| !s.0.deck) {
+            for b in t.blocks(s.k) {
+                let (mid, half) = ((b.lo + b.hi) * 0.5, (b.hi - b.lo) * 0.5);
+                paint(*at + s.turn(mid), s.along, half + 0.2, 1);
+            }
+        }
     }
     for (s, at) in near.iter().filter(|s| s.0.deck) {
         paint(*at, s.along, Vec2::new(s.half.x + cell, (s.half.y - 0.3).max(cell * 0.75)), 4);

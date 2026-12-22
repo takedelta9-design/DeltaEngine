@@ -34,8 +34,8 @@ pub struct Who {
 }
 struct Body {
     points: wgpu::Buffer,
-    hair: wgpu::Buffer,
-    n_hair: u32,
+    own: wgpu::Buffer, // this person's own triangles: hair, eyes, skirts
+    n_own: u32,
     skin: wgpu::BindGroup,
 }
 struct Show {
@@ -309,6 +309,8 @@ impl Lod {
                 t.iter().for_each(|i| nrm[*i as usize] += n);
             }
         }
+        // (but shoes as they were shaped: the toes folded away inside them would upset it)
+        sc.shod.iter().for_each(|i| nrm[*i] = r.n[*i]);
         let mut v: Vec<Point> = self.corner.iter().map(|(i, uv)| {
             let i = *i as usize;
             let n = nrm[i].normalize_or(Vec3::Y);
@@ -329,6 +331,8 @@ impl Lod {
         let (hb, joint) = ([head as u8, 0, 0, 255], r.j[head]);
         let mut idx: Vec<u32> = vec![];
         let rgb = sc.hair_rgb();
+        let hat = sc.cloth.hat.as_deref();
+        let tuck = |p: Vec3| hat.map_or(p, |h| h.tuck(p));
         for lock in sc.imp_hair.iter().filter(|l| l.len() > 1) {
             let (first, n) = (v.len() as u32, lock.len());
             for (k, p) in lock.iter().enumerate() {
@@ -336,13 +340,19 @@ impl Lod {
                 let u = k as f32 / (n - 1) as f32;
                 let (half, shade) = (0.0115 * (1.0 - 0.52 * u), 0.82 + 0.24 * u);
                 for s in [-1.0, 1.0] {
-                    v.push(Point { pos: (joint + *p).to_array(), nrm: n8(along, 0.0), uv: [0.0; 2], col: u16_([rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 0.0]), bi: hb, bw: [255, 0, 0, 0], side: half * s });
+                    v.push(Point { pos: (joint + tuck(*p)).to_array(), nrm: n8(along, 0.0), uv: [0.0; 2], col: u16_([rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 0.0]), bi: hb, bw: [255, 0, 0, 0], side: half * s });
                 }
                 if k > 0 {
                     let a = first + (k as u32 - 1) * 2;
                     idx.extend_from_slice(&[a, a + 1, a + 2, a + 1, a + 3, a + 2]);
                 }
             }
+        }
+        // the hat, a rigid piece on the head bone: drawn with the hair, so it is in the shadows and the pictures too
+        if let Some(h) = hat {
+            let first = v.len() as u32;
+            v.extend(h.points.iter().map(|&(p, n, c)| Point { pos: (joint + p).to_array(), nrm: n8(n, 0.0), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: [head as u8, 0, 0, 0], bw: [255, 0, 0, 0], side: 0.0 }));
+            idx.extend(h.idx.iter().map(|i| i + first));
         }
         // the eyes, which the body only has holes for
         for e in ["eye.L", "eye.R"] {
@@ -365,11 +375,16 @@ impl Lod {
                 }
             }
         }
+        // skirts and the lower parts of long tops: cloth tubes round both legs, the same at every level of mesh
+        let (skirt, tri) = sc.cloth.impostor_skirts(d, r);
+        let first = v.len() as u32;
+        v.extend(skirt.iter().map(|s| Point { pos: s.pos.to_array(), nrm: n8(s.nrm, 0.0), uv: [0.0; 2], col: u16_([s.col.x, s.col.y, s.col.z, 0.0]), bi: s.bi, bw: s.bw, side: 0.0 }));
+        idx.extend(tri.iter().map(|i| first + i));
         let mk = |label, contents: &[u8], usage| gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage });
         Body {
             points: mk("person: points", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX),
-            n_hair: idx.len() as u32,
-            hair: mk("person: hair", bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX),
+            n_own: idx.len() as u32,
+            own: mk("person: own triangles", bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX),
             skin: sc.pics[sc.skin].1.bg.clone(),
         }
     }
@@ -382,9 +397,9 @@ impl Lod {
             *idx_on = true;
         }
         p.draw_indexed(self.part[level].clone(), 0, who..who + 1);
-        if b.n_hair > 0 {
-            p.set_index_buffer(b.hair.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..b.n_hair, 0, who..who + 1);
+        if b.n_own > 0 {
+            p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
+            p.draw_indexed(0..b.n_own, 0, who..who + 1);
             *idx_on = false;
         }
     }
@@ -414,13 +429,13 @@ impl Lod {
                 continue;
             }
             let Some(b) = self.bodies.get(&s.id) else { continue };
-            if b.n_hair == 0 {
+            if b.n_own == 0 {
                 continue;
             }
             p.set_bind_group(1, &b.skin, &[]);
             p.set_vertex_buffer(0, b.points.slice(..));
-            p.set_index_buffer(b.hair.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..b.n_hair, 0, s.who..s.who + 1);
+            p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
+            p.draw_indexed(0..b.n_own, 0, s.who..s.who + 1);
         }
     }
     pub fn cast(&self, p: &mut wgpu::RenderPass<'_>, g0: &wgpu::BindGroup) {
@@ -449,16 +464,16 @@ impl Lod {
                 continue;
             }
             let Some(b) = self.bodies.get(&s.id) else { continue };
-            if b.n_hair == 0 {
+            if b.n_own == 0 {
                 continue;
             }
             p.set_bind_group(1, &b.skin, &[]);
             p.set_vertex_buffer(0, b.points.slice(..));
-            p.set_index_buffer(b.hair.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..b.n_hair, 0, s.who..s.who + 1);
+            p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
+            p.draw_indexed(0..b.n_own, 0, s.who..s.who + 1);
         }
     }
-    // into disjoint tiles of the impostors' pictures: bodies first (single pipeline + body index buffer bind), then hair/eyes
+    // into disjoint tiles of the impostors' pictures: bodies first (single pipeline + body index buffer bind), then hair/eyes/skirts
     pub fn pictures(&self, p: &mut wgpu::RenderPass<'_>, g0: &wgpu::BindGroup, jobs: &[crate::npc_imp::BakeJob], stride: u32, grid: u32, tile_px: u32) {
         if jobs.is_empty() {
             return;
@@ -480,7 +495,7 @@ impl Lod {
         }
         for (i, job) in jobs.iter().enumerate() {
             let Some(b) = self.bodies.get(&job.id) else { continue };
-            if b.n_hair == 0 {
+            if b.n_own == 0 {
                 continue;
             }
             let tx = (job.tile & mask) * tile_px;
@@ -490,8 +505,8 @@ impl Lod {
             p.set_bind_group(0, g0, &[i as u32 * stride]);
             p.set_bind_group(1, &b.skin, &[]);
             p.set_vertex_buffer(0, b.points.slice(..));
-            p.set_index_buffer(b.hair.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..b.n_hair, 0, job.who..job.who + 1);
+            p.set_index_buffer(b.own.slice(..), wgpu::IndexFormat::Uint32);
+            p.draw_indexed(0..b.n_own, 0, job.who..job.who + 1);
         }
     }
     // into one tile of the impostors' pictures
