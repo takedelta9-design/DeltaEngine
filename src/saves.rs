@@ -138,6 +138,7 @@ impl Save {
             let name = if wood.is_some() { FOREST } else { it.kind.name };
             Thing { name: name.into(), place, at: world::to_abs(it.at), rot: it.rot, still: it.still, wood }
         }).collect();
+        self.things.extend(sc.stage.unread.iter().cloned());
         self.taken = sc.stage.taken.iter().map(|t| (t.slot, t.tag, t.cell)).collect();
     }
     pub fn text(&self) -> String {
@@ -269,7 +270,12 @@ impl Save {
                 Some(_) => None,
                 None => goods::ware(&t.name).map(|(kind, shape, tint)| Item::new(kind, shape, at, tint)),
             };
-            let Some(mut i) = item else { continue };
+            let Some(mut i) = item else {
+                // (a model that is gone from the files: it must not be gone from the game as well. No hand, no bag: they may be taken by then)
+                let place = if t.place == Where::Stands { Where::Stands } else { Where::Loose };
+                sc.stage.unread.push(Thing { place, ..t.clone() });
+                continue;
+            };
             (i.rot, i.shown, i.still) = (t.rot, (at, t.rot), t.still);
             to[k] = Some(sc.stage.items.len());
             sc.stage.items.push(i);
@@ -289,6 +295,7 @@ impl Save {
                         let p = sc.place;
                         let at = Vec3::new(p.x + 0.4, world::terrain_h(p.x + 0.4, p.y) + 0.3, p.y);
                         (sc.stage.items[i].at, sc.stage.items[i].shown.0) = (at, at);
+                        sc.stage.items[i].still = false; // (it falls: what it lay in is not there)
                     }
                 },
             }

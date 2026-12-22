@@ -138,6 +138,7 @@ pub struct Stage {
     pub stores: super::stores::Stores, // the houses that have their things
     pub grown: Vec<Grown>, // what those of them look like that come out of the forest (Look::Forest)
     pub taken: Vec<Taken>, // where they grew
+    pub unread: Vec<crate::saves::Thing>, // of the saved game: what there is no knowing how to make; it goes into the next one as it came
     pub steady: f32, // 1: somebody holds on to a tree or a rock, not easily pushed over (body.rs)
     pub door: Door,
     pub tall: f32, // how high the person is now: what hangs higher is not in their way
@@ -256,6 +257,7 @@ impl Default for Stage {
             stores: Default::default(),
             grown: Vec::new(),
             taken: Vec::new(),
+            unread: Vec::new(),
             steady: 0.0,
             items: vec![
                 it("can", Shape::Can(0.033, 0.058), 0.9, 0.0, 2.0, [0.60, 0.10, 0.07]),
@@ -295,6 +297,7 @@ impl Stage {
         self.blocks.clear();
         (self.items, self.grown, self.taken) = (Vec::new(), Vec::new(), Vec::new());
         self.stores = Default::default();
+        self.unread.clear();
         self.cues.clear();
         self.real = None;
         self.body = None;
