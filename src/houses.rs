@@ -452,6 +452,8 @@ impl Maker<'_> {
                     if px * s < x - 3.9 && (px - self.door_x()).abs() > 1.3 {
                         self.part(Vec3::new(px - 0.11, y, -0.11), Vec3::new(px + 0.11, up.1, 0.11), POST, st, what);
                         self.p.solid.push((Vec3::new(px - 0.11, y, -0.11), Vec3::new(px + 0.11, up.1, 0.11)));
+                        // (no furniture through it)
+                        self.dirty.push((st as u8, Vec2::new(px - 0.11, -0.11), Vec2::new(px + 0.11, 0.11)));
                     }
                 }
             }
@@ -1035,6 +1037,27 @@ mod tests {
             let (s, h) = match trade { FARM | HERDS => (1, 4.2), BOATS | WOODS | QUARRY | CARTER | BUILDER => (1, 3.6), MINE | COLLIERY | PLANT => (1, 4.5), WEAVER | SMITH | JOINER | BREWER | ENGINES => (if most > 60.0 { 2 } else { 1 }, 4.4), HOSPITAL | TEACHER | HALL | OFFICE => (if most > 60.0 { 4 } else if most > 16.0 { 3 } else { 2 }, 3.1), GARAGE => (1, 4.0), INN => (2, 2.8), _ => (if most > 5.0 { 2 } else { 1 }, 2.9) };
             Inside { half, storeys: s, high: h, deep: 1.2, key, trade: trade as u8, seed: k }
         }
+    }
+    // no furniture stands through a post of a hall. (Without library/things there is no furniture and nothing to look at)
+    #[test]
+    fn posts_go_through_nothing() {
+        let mut bad = 0;
+        for k in 0..1500 {
+            let p = plan(&some(k), &|_, _| -0.6);
+            for post in p.parts.iter().filter(|q| q.stuff == POST) {
+                for f in &p.puts {
+                    let t = &crate::things::all()[f.what as usize];
+                    let h = half_of(t.size, f.turn);
+                    let (lo, hi) = (Vec3::new(f.at.x - h.x, f.at.y, f.at.z - h.y), Vec3::new(f.at.x + h.x, f.at.y + t.size.y, f.at.z + h.y));
+                    // (a rug lies round its foot)
+                    if t.solid && (hi.min(post.hi) - lo.max(post.lo)).min_element() > 0.02 {
+                        println!("house {k}: a post goes through the {}", t.id);
+                        bad += 1;
+                    }
+                }
+            }
+        }
+        assert!(bad == 0, "{bad} posts go through furniture");
     }
     // every room of every kind of building can be walked to from the front door, by somebody 46 cm wide, and no two pieces of furniture stand in each
     // other. PLANS=n draws the first n of them to out/plans/
