@@ -226,7 +226,7 @@ pub fn birds(r: &Renderer, start: &Params, name: &str, near: glam::Vec2) {
         if bad > best.0.min(1.6) {
             continue;
         }
-        let bad = bad + if water { 0.0 } else { let near = r.near_trunks(at, 85.0); near.len() as f32 * 0.12 + near.iter().filter(|t| (glam::Vec2::new(t.0.x, t.0.z) - at).length() < 30.0).count() as f32 };
+        let bad = bad + if water { 0.0 } else { let near = r.near_trunks(at, 85.0); near.len().min(64) as f32 * 0.12 + near.iter().filter(|t| (glam::Vec2::new(t.0.x, t.0.z) - at).length() < 30.0).count() as f32 };
         if bad < best.0 {
             best = (bad, at);
         }
