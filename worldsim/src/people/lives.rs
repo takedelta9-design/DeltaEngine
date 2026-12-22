@@ -865,3 +865,70 @@ impl Sim<'_> {
         ]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::people::jobs::{FEELINGS, TRAITS};
+    // `fact` goes by numbers: whoever adds a word in jobs.rs has to put it where it is counted
+    #[test]
+    fn facts_are_where_they_are_looked_for() {
+        let is = |k: usize, w: &str| assert_eq!(FACTS[k], w);
+        [(0, "year"), (1, "person.age"), (3, "person.purse"), (6, "person.lame"), (19, "person.works"), (20, "home.age"), (21, "home.wear"), (23, "home.children"), (24, "place.people"), (27, "place.warm"), (32, "place.woods"), (33, "firm.people"), (35, "firm.age"), (36, "worker.skill"), (37, "worker.years")]
+            .into_iter()
+            .for_each(|(k, w)| is(k, w));
+        (0..5).for_each(|i| is(7 + i, &format!("person.{}", TRAITS[i])));
+        (0..7).for_each(|i| is(12 + i, &format!("person.{}", FEELINGS[i])));
+        assert_eq!([FEELINGS[GRIEF], FEELINGS[JOY], FEELINGS[FEAR], FEELINGS[ANGER], FEELINGS[PRIDE], FEELINGS[SHAME], FEELINGS[WEARY]], FEELINGS);
+    }
+    fn lives() -> Lives {
+        let mut l = Lives::new();
+        l.minds.push(Mind::new());
+        l
+    }
+    fn feel(l: &mut Lives, feel: usize, of: &str, by: f32, day: i32, text: &str) {
+        let t = l.text(text);
+        l.remember(0, feel, thing(of), by, day, &mut |l| l.write(Happening { day, who: 0, by: NONE, text: t, place: 0, because: NONE, card: NONE }), t);
+    }
+    #[test]
+    fn grief_fades_and_steers_until_then() {
+        let mut l = lives();
+        assert_eq!(l.steers(0), 0.0);
+        feel(&mut l, GRIEF, "family", 0.85, 1000, "lost somebody");
+        let now = l.steers(0);
+        assert!(now < -0.25 && l.courts(0) < 0.4);
+        l.minds[0].feels(1000 + 6 * YEAR);
+        assert!(l.steers(0) > now * 0.2 && l.steers(0) < 0.0, "after six years most of it is over, but not all");
+    }
+    #[test]
+    fn fear_goes_to_what_is_like_it_and_nothing_else() {
+        let mut l = lives();
+        feel(&mut l, FEAR, "height", 0.6, 1000, "fell from a roof");
+        assert!(l.minds[0].fears(&[thing("tools"), thing("height")], 1000) > 0.55);
+        assert_eq!(l.minds[0].fears(&[thing("water")], 1000), 0.0);
+    }
+    #[test]
+    fn what_happens_again_is_one_memory_and_what_is_small_goes_first() {
+        let mut l = lives();
+        (0..5).for_each(|i| feel(&mut l, WEARY, "house", 0.1, 1000 + i * 30, "carrying water in from the yard"));
+        assert_eq!(l.minds[0].mem.len(), 1);
+        assert!(l.minds[0].feel[WEARY] > 0.3);
+        (0..KEPT + 4).for_each(|i| feel(&mut l, PRIDE, "work", 0.2 + i as f32 * 0.05, 1200, &format!("piece {i}")));
+        let m = &l.minds[0].mem;
+        assert_eq!(m.len(), KEPT);
+        assert!(m.iter().all(|m| m.by > 0.35), "the weak ones made room");
+    }
+    #[test]
+    fn sweeping_keeps_what_somebody_remembers_and_what_was_behind_it() {
+        let mut l = lives();
+        let t = l.text("x");
+        let h = |because| Happening { day: 1, who: 0, by: NONE, text: t, place: 0, because, card: NONE };
+        l.write(h(NONE)); // nobody remembers this one
+        let first = l.write(h(NONE));
+        let second = l.write(h(first));
+        l.minds[0].mem.push(Memory { feel: 0, of: 0, by: 0.5, day: 1, what: second });
+        l.sweep();
+        assert_eq!(l.past.len(), 2);
+        assert_eq!((l.minds[0].mem[0].what, l.past[1].because), (1, 0));
+    }
+}
