@@ -243,6 +243,13 @@ pub fn drop_it(s: &mut Scene) {
     if a.hands.grab.is_some() {
         a.ungrab(&mut s.stage, "");
     } else if let Some(k) = [t.strong(), 1 - t.strong()].into_iter().find(|k| a.hands.held[*k].is_some()).or(a.hands.both().then_some(0)) {
+        // (put down by hand, it is not to go anywhere any more: neither the move under way nor one that waits)
+        if let Some(i) = a.hands.item(k) {
+            if a.hands.chore.as_ref().is_some_and(|c| c.item == i) {
+                a.hands.chore = None;
+            }
+            a.hands.todo.retain(|t| t.0 != i);
+        }
         a.lay_down(s, k);
     } else {
         a.said = "nothing in their hands".into();
