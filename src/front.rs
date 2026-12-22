@@ -240,8 +240,18 @@ impl Front {
     // on with this game, or a new one. Written down first: if it breaks off, the next start knows what was wanted
     fn play(&mut self, game: Option<Save>) -> Go {
         self.set.save = game.as_ref().map_or(String::new(), |s| s.id.clone());
-        let _ = self.set.write();
+        #[cfg(test)]
+        let write = !self.keep;
+        #[cfg(not(test))]
+        let write = true;
+        if write {
+            let _ = self.set.write();
+        }
         self.load = game;
+        // this program cannot load a world any more: another one does, and finds the game in settings.txt
+        if self.failed {
+            return Go::Restart { safe: false, rays: self.set.rays, play: true };
+        }
         self.turn(Page::Gone);
         Go::Play
     }
@@ -313,7 +323,9 @@ impl Front {
     }
     fn lines(&self) -> Vec<String> {
         let l: Vec<&str> = match self.page {
-            Page::Start if self.broke => vec!["Start as usual", "Start safely", "Settings", "Quit"],
+            // (it may be that very game that does not load: another one has to be in reach)
+            Page::Start if self.broke && self.saves.is_empty() => vec!["Start as usual", "Start safely", "Settings", "Quit"],
+            Page::Start if self.broke => vec!["Start as usual", "Start safely", "Load game", "Settings", "Quit"],
             Page::Start if self.saves.is_empty() => vec!["New game", "New world", "Settings", "Quit"],
             Page::Start => vec!["Continue", "New game", "Load game", "New world", "Settings", "Quit"],
             Page::Load => return self.saves.iter().take(SHOWN).map(|s| format!("World {}", s.world)).chain(["Back".to_string()]).collect(),
@@ -519,6 +531,19 @@ fn dice() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn front_broken_start() {
+        let mut f = Front::new(Settings { splash: false, ..Default::default() });
+        (f.keep, f.page, f.broke, f.saves) = (true, Page::Start, true, vec![]);
+        assert!(!f.lines().contains(&"Load game".to_string()));
+        f.saves = vec![Save { id: "3".into(), world: "42".into(), ..Default::default() }];
+        assert!(f.lines().contains(&"Load game".to_string()));
+        // after a failed load the chosen game needs another program
+        f.fail();
+        let game = f.saves.first().cloned();
+        assert_eq!(f.play(game), Go::Restart { safe: false, rays: true, play: true });
+        assert_eq!(f.set.save, "3");
+    }
     #[test]
     fn front_settings() {
         for size in 0..SIZES.len() {
