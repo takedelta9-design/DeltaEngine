@@ -80,6 +80,8 @@ fn vs_pane(v: LIn, @builtin(vertex_index) vi: u32) -> LV {
     o.at = vec4<f32>(v.at.xyz, v.wide.w);
     o.out = v.out;
     o.uv = c;
+    // the house the player is in is opened (rooms.wgsl): its walls sink, and no pane may be left hanging in the air
+    if (g.cut.w > 0.0 && abs(g.cut2.y - v.high.y) < 0.25 && g.cut2.w > 0.05) { o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0); }
     return o;
 }
 @fragment
@@ -87,6 +89,14 @@ fn fs_pane(in: LV) -> @location(0) vec4<f32> {
     // hidden by anything in front of it (depth is reversed: nearer is larger)
     if (textureLoad(depth_t, vec2<i32>(in.pos.xy), 0) > in.pos.z * 1.004) { discard; }
     if (dot(in.out.xyz, in.wp) > 0.0) { discard; }            // seen from inside
+    // nor where a house between the camera and the player is opened in a circle (homes.wgsl: cut_house)
+    if (g.cut.w > 0.0) {
+        let l = length(g.cut.xyz);
+        let d = g.cut.xyz / l;
+        let along = dot(in.wp, d);
+        let off = length(in.wp - d * along) * l / max(along, 0.1);
+        if (along < l - 0.8 && off < 2.6 && in.wp.y - g.cut2.x > 0.4) { discard; }
+    }
     let bar = smoothstep(0.03, 0.08, abs(in.uv.x)) * smoothstep(0.03, 0.08, abs(in.uv.y));
     // brighter low down, where the lamp stands
     let glow = (0.75 - 0.25 * in.uv.y) * (1.0 - 0.25 * in.uv.x * in.uv.x) * mix(0.35, 1.0, bar);

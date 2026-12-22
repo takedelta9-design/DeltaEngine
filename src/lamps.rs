@@ -88,7 +88,7 @@ struct Light {
     at: [f32; 4],   // from the camera; how far it reaches
     out: [f32; 4],  // the way out of the wall; how strong
     wide: [f32; 4], // along the wall; half as wide
-    high: [f32; 4], // half as high, -, -, -
+    high: [f32; 4], // half as high, the number of the house + 1, -, -
 }
 pub struct Lamps {
     spill: wgpu::RenderPipeline,
@@ -134,7 +134,7 @@ fn of(s: &Solid, eye: glam::Vec3, h: f32, sun: f32, panes: &mut Vec<Light>, spil
             (f.0, f.1, f.2) = (f.0 + p, f.1 + 1, way(out));
         }
         if far < PANE_FAR {
-            panes.push(Light { at: p.extend(0.0).into(), out: way(out).extend(dim * (0.85 + 0.3 * dice(i.seed, 7))).into(), wide: way(along).extend(o.half.x).into(), high: [o.half.y, 0.0, 0.0, 0.0] });
+            panes.push(Light { at: p.extend(0.0).into(), out: way(out).extend(dim * (0.85 + 0.3 * dice(i.seed, 7))).into(), wide: way(along).extend(o.half.x).into(), high: [o.half.y, s.k as f32 + 1.0, 0.0, 0.0] });
         }
     }
     if far > SPILL_FAR {
