@@ -210,7 +210,7 @@ fn init_gpu() -> Gpu {
     pipes::open(&adapter, &device);
     Gpu { instance, adapter, device, queue, name }
 }
-const MAX_T: usize = 64; // trees of one question
+const MAX_T: usize = 640; // trees of one question: more than the 25 x 25 cells it can reach, or those on one side are left out
 // something the card was asked for: it is there a few frames later, and nobody waits for it
 pub struct Asked {
     buf: wgpu::Buffer,
@@ -3271,7 +3271,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
                      if (y < -1.0e6) {{ continue; }}\n\
                      let px = bitcast<f32>(t.x);\n\
                      let pz = bitcast<f32>(t.z);\n\
-                     if (length(vec2<f32>(px - q.x, pz - q.y)) <= rad && count < 64u) {{\n\
+                     if (length(vec2<f32>(px - q.x, pz - q.y)) <= rad && count < {}u) {{\n\
                          count += 1u;\n\
                          out[count] = t;\n\
                      }}\n\
@@ -3279,12 +3279,12 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
              }}\n\
              out[0] = vec4<u32>(count, 0u, 0u, 0u);\n\
          }}\n",
-        GRID, CELL, GRID
+        GRID, CELL, GRID, MAX_T
     );
     let tnear_mod = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("tnear"), source: wgpu::ShaderSource::Wgsl(tnear_src.into()) });
     let pipe_tnear = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("tnear"), layout: None, module: &tnear_mod, entry_point: Some("tnear"), compilation_options: Default::default(), cache: None });
     let tnear_q = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear q"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let tnear_bytes = (65 * 16) as u64;
+    let tnear_bytes = ((1 + MAX_T) * 16) as u64;
     let tnear_out = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear out"), size: tnear_bytes, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bg_tnear = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("tnear"),
