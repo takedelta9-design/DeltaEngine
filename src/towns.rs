@@ -105,7 +105,8 @@ struct Inst {
     faces: u32,
     more: [f32; 4], // height of the floor over the foot, rise of a bridge, height of a storey, what it is + a number of its own
     facts: u32,     // build::Facts, packed
-    spare: [u32; 3],
+    soot: u32,      // 1: a smithy or works, black from its own smoke
+    spare: [u32; 2],
 }
 pub const BUILDING: usize = std::mem::size_of::<Inst>(); // as large as homes.wgsl's Building
 pub struct Towns {
@@ -304,7 +305,8 @@ impl Towns {
                 faces: build::per_face(&openings),
                 more: [floor - foot, 0.0, l.high, own],
                 facts: inner.map_or(0, |i| i.facts.packed()),
-                spare: [0; 3],
+                soot: build::smoky(*trade) as u32,
+                spare: [0; 2],
             };
             (solid, inst, openings)
         };
@@ -528,7 +530,7 @@ fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
         let half = Vec2::new(l * 0.5 + 0.25, DECK);
         let rise = (y1 - y0) * (2.0 * half.x / l);
         let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, hip: 0.0, rise, deck: true, paint: col, cover: col, k: 0, inner: None };
-        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)], facts: 0, spare: [0; 3] };
+        let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)], facts: 0, soot: 0, spare: [0; 2] };
         let mut l2 = vec![bx(mid, y - 0.28, half.x, half.y, 0.28, rise, 1)];
         for s in [-1.0f32, 1.0] {
             let rail = mid + (side * (s * (DECK - 0.08))).as_dvec2();
