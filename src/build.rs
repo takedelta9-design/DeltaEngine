@@ -340,9 +340,8 @@ const SLATES: [f32; 3] = [0.075, 0.080, 0.092];
 const SHINGLE: [f32; 3] = [0.11, 0.075, 0.048];
 const THATCH: [f32; 3] = [0.28, 0.215, 0.115];
 const TIN: [f32; 3] = [0.15, 0.145, 0.135];
-// the walls and the roof of a home: what the land gives, and paint where there is money for it
-pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
-    let l = &f.land;
+// what most walls round here are of
+fn local_wall(l: &Land) -> [f32; 3] {
     let stone = match l.rock {
         GRANITE | GNEISS => [0.33, 0.31, 0.26],
         SLATE => [0.20, 0.215, 0.22],
@@ -350,8 +349,16 @@ pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
         LIMESTONE => [0.52, 0.48, 0.38],
         _ => [0.13, 0.128, 0.135],
     };
-    // what most houses round here are of
-    let local = if l.wood > 0.45 { one(l.habit as u32, 1, &BOARD) } else if l.rock == GRAVEL { one(l.habit as u32, 2, &BRICKS) } else { stone };
+    if l.wood > 0.45 { one(l.habit as u32, 1, &BOARD) } else if l.rock == GRAVEL { one(l.habit as u32, 2, &BRICKS) } else { stone }
+}
+// a business takes after the land too: one in four is built of what the homes are. Its roof is left to its trade, which is told by it
+pub fn firm_wall(f: &Facts, seed: u32, wall: [f32; 3]) -> [f32; 3] {
+    if die(seed, 45) < 0.25 { local_wall(&f.land) } else { wall }
+}
+// the walls and the roof of a home: what the land gives, and paint where there is money for it
+pub fn home_colours(f: &Facts, seed: u32) -> ([f32; 3], [f32; 3]) {
+    let l = &f.land;
+    let local = local_wall(l);
     let paint = die(seed, 30);
     let wall = if paint < 0.22 + 0.45 * f.wealth {
         one(seed, 31, &PLASTER)
@@ -450,6 +457,16 @@ fn eaves(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     let drop = OVER * high / z;
     let y = wall - drop;
     k.fine(EAVES, TRIM, [-x - OVER, y - 0.11, -z - OVER], [x + OVER, y + 0.05, z + OVER]);
+    // the ends of the rafters show under the eaves of old houses
+    if i.facts.year < 170 {
+        let n = ((2.0 * x - 0.3) / 0.8).max(1.0) as i32;
+        for j in 0..=n {
+            let p = -x + 0.15 + (2.0 * x - 0.3) * j as f32 / n as f32;
+            for (a, b) in [(-z - OVER + 0.05, -z), (z, z + OVER - 0.05)] {
+                k.fine(BOX, DARK, [p - 0.05, y - 0.21, a], [p + 0.05, y - 0.11, b]);
+            }
+        }
+    }
     if i.facts.wealth > 0.35 && i.facts.year > 90 {
         for s in [-1.0f32, 1.0] {
             let at = s * (z + OVER + 0.06);
@@ -496,7 +513,7 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     let s = i.seed;
     let rich = f.wealth;
     // the roof: the way of the country more often than not
-    let way = if die(s, 1) < 0.3 { (f.land.habit % 4) as u32 } else { (die(s, 2) * 4.0) as u32 };
+    let way = if die(s, 1) < 0.45 { (f.land.habit % 4) as u32 } else { (die(s, 2) * 4.0) as u32 };
     let hip = match way {
         1 => 0.45,
         2 => if die(s, 18) < 0.6 { 1.0 } else { 0.65 },
@@ -535,7 +552,7 @@ fn home(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
     // the chimneys
     let tall = wall + high + 0.35 + 0.6 * die(s, 9);
     let fat = (0.24 + 0.14 * die(s, 10) + 0.1 * rich, 0.26);
-    let place = (die(s, 11) * 4.0) as u32;
+    let place = if die(s, 44) < 0.3 { ((f.land.habit / 4) % 4) as u32 } else { (die(s, 11) * 4.0) as u32 };
     let side = if die(s, 12) < 0.5 { -1.0 } else { 1.0 };
     match place {
         // a stack up the outside of an end wall
@@ -700,6 +717,7 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             // the loft door, and the beam over it
             k.big(BOX, DARK, [-0.9, wall - 1.0, -z - 0.08], [0.9, wall + 0.5, -z]);
             k.big(BOX, DARK, [-0.09, wall + 0.75, -z - 1.1], [0.09, wall + 0.93, -z]);
+            k.big(SHED, COVER, [-1.2, wall + 0.95, -z - 1.15], [1.2, wall + 1.35, -z * 0.8]);
             // hay, stacked under a little roof of thatch at one end
             let (a, b) = beyond(side, x, 0.8);
             k.big(BOX, COVER, [a, 0.0, -z * 0.85], [b, i.deep + 2.5, z * 0.1]);
@@ -805,6 +823,18 @@ fn firm(k: &mut Kit, i: &Inside, x: f32, z: f32, wall: f32, high: f32) {
             k.chimney(side * (x + 0.3), z * 0.2, (0.3, 0.75), (0.0, top + 1.2));
             k.chimney(-side * x * 0.5, 0.0, (0.26, 0.26), (wall + high * 0.5, top + 0.5));
             k.big(SHED, TRIM, [-x * 0.8, door + 0.1, -z - 0.95], [x * 0.8, door + 0.55, -z]);
+            // an old one is a mill: sails on a cap at one end of the roof
+            if i.facts.year < 170 {
+                let at = -side * (x - 1.5).max(0.0);
+                turret(k, at, 0.9, wall + high * 0.3, high * 0.7 + 1.2, 1.0, TRIM);
+                let (hub, out) = (top + 0.7, -0.98);
+                k.big(BOX, DARK, [at - 0.09, hub - 2.2, out - 0.08], [at + 0.09, hub + 2.2, out]);
+                k.big(BOX, DARK, [at - 2.2, hub - 0.09, out - 0.08], [at + 2.2, hub + 0.09, out]);
+                // the cloth of each sail lies to one side of its arm
+                for (a, b, c, d) in [(0.09, 0.55, 0.6, 2.2), (-0.55, -0.09, -2.2, -0.6), (-2.2, -0.6, 0.09, 0.55), (0.6, 2.2, -0.55, -0.09)] {
+                    k.big(BOX, PAINT, [at + a, hub + c, out - 0.05], [at + b, hub + d, out - 0.02]);
+                }
+            }
             // the oven stands out at the end with the stack, domed
             let (a, b) = beyond(side, x, 0.78);
             k.big(BOX, BRICK, [a, 0.0, -z * 0.75], [b, i.deep + 1.5, z * 0.75]);
@@ -991,6 +1021,7 @@ pub struct Block {
     pub lo: Vec2,
     pub hi: Vec2,
     pub top: f32,
+    pub bare: bool, // nothing drawn fills it (under a stair): one cannot walk in, but shots go through and nobody stands on it
 }
 pub fn blocks<'a>(masses: impl Iterator<Item = &'a Mass>, deep: f32, half: Vec2) -> Vec<Block> {
     masses
@@ -999,7 +1030,7 @@ pub fn blocks<'a>(masses: impl Iterator<Item = &'a Mass>, deep: f32, half: Vec2)
         .filter(|m| m.lo[1] <= deep + 0.65 && m.hi[1] >= deep + 0.35 && m.hi[1] - m.lo[1] >= 0.15)
         // and stands out from the walls further than a pipe or a shutter does
         .filter(|m| (-half.x - m.lo[0]).max(m.hi[0] - half.x).max(-half.y - m.lo[2]).max(m.hi[2] - half.y) > 0.12)
-        .map(|m| Block { lo: Vec2::new(m.lo[0], m.lo[2]), hi: Vec2::new(m.hi[0], m.hi[2]), top: m.hi[1] })
+        .map(|m| Block { lo: Vec2::new(m.lo[0], m.lo[2]), hi: Vec2::new(m.hi[0], m.hi[2]), top: m.hi[1], bare: m.kind() == STOP })
         .collect()
 }
 // What of a building, besides its walls and first roof, throws a sun shadow with rays on (rays::cast): boxes and gable prisms kept a little
@@ -1039,6 +1070,16 @@ pub fn shades(big: &[Mass]) -> Vec<Shade> {
                 (lo.x, hi.x) = (lo.x + IN, hi.x - IN);
                 (lo.z, hi.z) = (lo.z * 0.6, hi.z * 0.6);
             }
+            // a tooth of a saw roof: as high as half of it
+            SAW => {
+                (lo.x, lo.z, hi.x, hi.z) = (lo.x + IN, lo.z + IN, hi.x - IN, hi.z - IN);
+                hi.y = lo.y + (hi.y - lo.y) * 0.5;
+            }
+            // a wheel: the square inside it
+            WHEEL => {
+                let cut = (hi - lo) * 0.15;
+                (lo.x, lo.y, hi.x, hi.y) = (lo.x + cut.x, lo.y + cut.y, hi.x - cut.x, hi.y - cut.y);
+            }
             CROSS | ROOF if Some(n) != roof => {
                 (gable, turned) = (true, m.kind() == CROSS);
                 (lo.x, lo.z, hi.x, hi.z, hi.y) = (lo.x + IN, lo.z + IN, hi.x - IN, hi.z - IN, hi.y - IN);
@@ -1047,7 +1088,7 @@ pub fn shades(big: &[Mass]) -> Vec<Shade> {
         }
         // (too small to be seen as a shadow)
         let size = hi - lo;
-        if size.x > 0.1 && size.z > 0.1 && size.y > 0.03 {
+        if size.x > 0.1 && size.z > if m.kind() == WHEEL { 0.01 } else { 0.1 } && size.y > 0.03 {
             o.push(Shade { lo, hi, gable, turned, mat: (m.shape >> 8) & 255 });
         }
     }
