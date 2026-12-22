@@ -1120,6 +1120,37 @@ mod tests {
     fn biggest(b: &Book) -> u32 {
         (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY).max_by_key(|p| b.places[*p as usize].pop).unwrap()
     }
+    // heads see each other in a room and through the front door, and not through the wall under the windows
+    #[test]
+    fn walls_hide() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
+        let t = Town::new(&b, biggest(&b)).unwrap();
+        let (mut out, mut seen, mut doors, mut shut) = (0, 0, 0, 0);
+        for h in t.all.iter().map(|d| d.home).step_by(7).take(150) {
+            let (s, m) = (&w.solids[h as usize], inside::make(h).unwrap());
+            let head = |q: Vec2, high: f32| { let p = world::to_local2(s.at + s.turn(q).as_dvec2()); Vec3::new(p.x, s.floor() + high, p.y) };
+            // from outside, over the nearest outer wall, at the height of a knee: there are no windows that low
+            let half = s.inner.unwrap().half;
+            for q in spots(h).unwrap().iter().filter(|a| a.storey == 0).map(|a| a.stand) {
+                let o = if half.x - q.x.abs() < half.y - q.y.abs() { Vec2::new((s.half.x + 0.5) * q.x.signum(), q.y) } else { Vec2::new(q.x, (s.half.y + 0.5) * q.y.signum()) };
+                if o.distance(q) < 2.1 {
+                    out += 1;
+                    seen += in_sight(head(o, 0.5), head(q, 0.5)) as i32;
+                }
+            }
+            if let Some((i, o)) = paths::door(m, half) {
+                doors += 1;
+                shut += (!in_sight(head(o, 1.6), head(i, 1.6))) as i32;
+            }
+        }
+        println!("RESULT seen through an outer wall {seen} of {out}, front doors that hide {shut} of {doors}");
+        assert!(out > 0 && seen * 10 < out && doors > 0 && shut * 20 < doors);
+    }
     // PLACE=<nr>: who does what at which hour
     #[test]
     fn town_day() {
