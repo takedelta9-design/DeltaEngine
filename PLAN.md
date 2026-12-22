@@ -30,7 +30,7 @@ no hunger or thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-1. **0.10.1 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
+1. **0.12.0 tried in the game**: built and checked without the graphics card. To judge: how it sounds, and the frame time now that the sun no longer throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
    Decided 2026-12-21: the game starts on the first day with the towns still normal; the dead are slow, a few are fast at first; bites only; animals cannot
    catch it. The simulation of it is there (`worldsim/src/people/risen.rs`); bodies, senses and biting in the game are not
