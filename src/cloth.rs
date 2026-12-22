@@ -1716,8 +1716,12 @@ impl Wardrobe {
         let spine5_y = j("spine05").y;
         let neck_p = j("neck01") + Vec3::new(0.0, 0.012, 0.0);
 
+        let mut tubes = vec![];
         for slot_i in [1usize, 0, 2] {
             let Some(g) = self.worn[slot_i] else { continue };
+            // the waist and hem of what hangs round both legs, if anything does (impostor_skirts makes the tube itself)
+            let skirt = if g.kind() == 2 { Some(g) } else { g.below() }.map(|s| t.skirt_span(d, b, &s));
+            tubes.extend(skirt);
             let col = g.colour();
             let rgb = [col.x, col.y, col.z];
             let k = &g.k;
@@ -1728,11 +1732,9 @@ impl Wardrobe {
             };
             match g.kind() {
                 0 => {
-                    let has_skirt = g.below().is_some();
-                    let hem = (spine3_y + 0.03) + (t.crotch + 0.02 - spine3_y - 0.03) * if has_skirt { 0.45 } else { k[0] };
+                    let hem = (spine3_y + 0.03) + (t.crotch + 0.02 - spine3_y - 0.03) * if skirt.is_some() { 0.45 } else { k[0] };
                     let sleeve = 0.04 + 1.88 * k[1];
                     let neck_r = 0.066 + 0.030 * k[3];
-                    let skirt_len = if let Some(sk) = g.below() { 0.22 + 1.71 * sk.k[0] } else { -1.0 };
                     for v in 0..d.nb {
                         let p = b.p[v];
                         let c = t.class[v];
@@ -1749,14 +1751,15 @@ impl Wardrobe {
                                 1 | 4 | 5 | 6 => true,
                                 _ => false,
                             };
-                        let in_skirt = has_skirt
-                            && p.y <= hem + 0.05
-                            && match c {
-                                1 => true,
-                                4 | 5 => t.along[v] <= skirt_len,
-                                _ => false,
-                            };
+                        let in_skirt = skirt.is_some_and(|s| under_skirt(c, p.y, s));
                         if in_top || in_skirt {
+                            out[v] = (rgb, off);
+                        }
+                    }
+                }
+                2 => {
+                    for v in 0..d.nb {
+                        if skirt.is_some_and(|s| under_skirt(t.class[v], b.p[v].y, s)) {
                             out[v] = (rgb, off);
                         }
                     }
@@ -1774,8 +1777,117 @@ impl Wardrobe {
                 }
             }
         }
+        // under a tube the cloth on the skin lies close, so that it stays inside the tube
+        for (v, o) in out.iter_mut().enumerate() {
+            if tubes.iter().any(|&(top, end)| under_skirt(t.class[v], b.p[v].y, (top - 0.02, end))) {
+                o.1 = o.1.min(0.004);
+            }
+        }
         out
     }
+    // The tubes of the skirts, and of dresses, tunics and long coats below the waist, for the meshes of npc_lod.rs: points in the
+    // modelled pose of this body, and triangles between them.
+    pub fn impostor_skirts(&self, d: &Data, r: &Rest) -> (Vec<SkirtPoint>, Vec<u32>) {
+        let (mut v, mut idx, mut inner) = (vec![], vec![], vec![]);
+        let Some(t) = &self.tailor else { return (v, idx) };
+        let mut body = vec![];
+        for slot_i in [1usize, 0, 2] {
+            let Some(g) = self.worn[slot_i] else { continue };
+            let Some(s) = (if g.kind() == 2 { Some(g) } else { g.below() }) else { continue };
+            if body.is_empty() {
+                body = (0..d.nb).filter(|v| matches!(t.class[*v], 1 | 4 | 5)).map(|v| r.p[v]).collect();
+            }
+            // (further out than the paint of the same garment in impostor_clothes)
+            let ease = [0.015, 0.012, 0.021][slot_i] + [0.012, 0.010, 0.016][slot_i] * g.loose();
+            let leg = |n: &str| (d.bone(n) as u8, r.j[d.bone(n)].x);
+            let cut = SkirtCut { span: t.skirt_span(d, r, &s), crotch: r.j[t.root].y + t.crotch - t.base.j[t.root].y, flare: s.k[1], ease, col: g.colour(), hips: t.root as u8, legs: [leg("upperleg01.L"), leg("upperleg01.R")] };
+            skirt_tube(&body, &cut, &mut inner, &mut v, &mut idx);
+        }
+        (v, idx)
+    }
+}
+
+// is this point of the body (its class, its height as modelled) under a skirt from `top` to `end`? The trunk always is; a leg only
+// down to the hem
+fn under_skirt(class: u8, y: f32, (top, end): (f32, f32)) -> bool {
+    y <= top && (class == 1 || (matches!(class, 4 | 5) && y >= end))
+}
+pub struct SkirtPoint {
+    pub pos: Vec3,
+    pub nrm: Vec3,
+    pub col: Vec3,
+    pub bi: [u8; 4],
+    pub bw: [u8; 4],
+}
+struct SkirtCut {
+    span: (f32, f32), // waist and hem
+    crotch: f32,
+    flare: f32,
+    ease: f32,
+    col: Vec3,
+    hips: u8,
+    legs: [(u8, f32); 2], // bone, and to which side of the middle it is
+}
+const SKIRT_ROUND: usize = 16;
+// One tube: rings round the outline of hips and legs, never narrowing downwards, widening as the garment flares, and outside the
+// tubes already made (`inner`: waist, step, rings).
+fn skirt_tube(body: &[Vec3], cut: &SkirtCut, inner: &mut Vec<(f32, f32, Vec<[f32; SKIRT_ROUND]>)>, v: &mut Vec<SkirtPoint>, idx: &mut Vec<u32>) {
+    const M: usize = SKIRT_ROUND;
+    let (top, end) = cut.span;
+    let rows = (((top - end) / 0.08).ceil() as usize).clamp(3, 10);
+    let step = (top - end) / rows as f32;
+    // (the body within a whole step of a ring, so that it stays inside between the rings too)
+    let slice = |y: f32| -> Vec<(f32, f32)> { body.iter().filter(|p| (p.y - y).abs() < step + 0.01).map(|p| (p.x, p.z)).collect() };
+    let first = slice(top);
+    let c = (0.0, first.iter().map(|q| q.1).sum::<f32>() / first.len().max(1) as f32);
+    let mut rings: Vec<[f32; M]> = Vec::with_capacity(rows + 1);
+    for row in 0..=rows {
+        let y = top - row as f32 * step;
+        let s = slice(y);
+        let o = if s.len() >= 3 { outline(&s, c, M) } else { vec![0.0; M] };
+        let flare = step * (0.04 + 0.75 * cut.flare) * if y > cut.crotch { 0.5 } else { 1.0 };
+        let mut ring = [0.0f32; M];
+        for a in 0..M {
+            // (a flat side of the tube lies nearer to the middle than its corners)
+            ring[a] = o[a] / (std::f32::consts::PI / M as f32).cos() + cut.ease;
+            if let Some(up) = rings.last() {
+                ring[a] = ring[a].max(up[a] + if row < 2 { 0.0 } else { flare });
+            }
+            for (t, h, under) in inner.iter() {
+                let f = (t - y) / h;
+                if f >= 0.0 && f <= (under.len() - 1) as f32 {
+                    let i = (f as usize).min(under.len() - 2);
+                    ring[a] = ring[a].max(under[i][a] + (under[i + 1][a] - under[i][a]) * (f - i as f32) + 0.006);
+                }
+            }
+        }
+        rings.push(ring);
+    }
+    let first_point = v.len() as u32;
+    let at = |row: usize, a: usize| {
+        let (s, co) = (a as f32 / M as f32 * std::f32::consts::TAU).sin_cos();
+        let r = rings[row][a % M];
+        Vec3::new(c.0 + r * s, top - row as f32 * step, c.1 + r * co)
+    };
+    for row in 0..=rows {
+        for a in 0..M {
+            let pos = at(row, a);
+            let down = at((row + 1).min(rows), a) - at(row.saturating_sub(1), a);
+            let round = at(row, a + 1) - at(row, a + M - 1);
+            let nrm = down.cross(round).normalize_or(Vec3::Y);
+            // the waist goes with the hips, lower down more and more with the leg of that side (both in the middle)
+            let legs = ((top - pos.y) / (top - cut.crotch).max(0.05)).clamp(0.0, 1.0) * 0.9;
+            let left = (0.5 + pos.x * cut.legs[0].1.signum() / 0.16).clamp(0.0, 1.0);
+            let (l, rt) = ((255.0 * legs * left).round() as u8, (255.0 * legs * (1.0 - left)).floor() as u8);
+            v.push(SkirtPoint { pos, nrm, col: cut.col, bi: [cut.hips, cut.legs[0].0, cut.legs[1].0, 0], bw: [255 - l - rt, l, rt, 0] });
+            if row < rows {
+                let (i, j) = (first_point + (row * M) as u32, first_point + (row * M + M) as u32);
+                let (a, b) = (a as u32, ((a + 1) % M) as u32);
+                idx.extend_from_slice(&[i + a, j + a, j + b, i + a, j + b, i + b]);
+            }
+        }
+    }
+    inner.push((top, step, rings));
 }
 
 impl Wardrobe {
@@ -2202,5 +2314,80 @@ pub fn check(s: &mut Scene) {
             s.step(1.0 / 60.0);
         }
         println!("{top} and {bottom}: {} points, {:.2} ms a picture, {} points of skin not drawn", s.cloth.points(), s.cloth.ms, s.cloth.hide.iter().filter(|h| **h).count());
+    }
+}
+
+#[cfg(test)]
+mod skirt_tests {
+    use super::*;
+
+    // made-up body: a round trunk of hips and two straight legs
+    fn body() -> Vec<Vec3> {
+        let mut p = vec![];
+        for i in 0..=200 {
+            let y = 0.08 + i as f32 * 0.006;
+            for k in 0..40 {
+                let (s, c) = (k as f32 / 40.0 * std::f32::consts::TAU).sin_cos();
+                if y >= 0.80 {
+                    p.push(Vec3::new(0.16 * s, y, 0.12 * c));
+                } else {
+                    p.push(Vec3::new(0.09 + 0.07 * s, y, 0.07 * c));
+                    p.push(Vec3::new(-0.09 + 0.07 * s, y, 0.07 * c));
+                }
+            }
+        }
+        p
+    }
+
+    #[test]
+    fn skirt_tube_from_waist_to_hem() {
+        let body = body();
+        let (mut v, mut idx, mut inner) = (vec![], vec![], vec![]);
+        for (end, flare, ease) in [(0.70, 0.0, 0.015), (0.30, 0.5, 0.025)] {
+            let cut = SkirtCut { span: (1.02, end), crotch: 0.80, flare, ease, col: Vec3::ONE, hips: 1, legs: [(2, 0.09), (3, -0.09)] };
+            let (p0, i0) = (v.len(), idx.len());
+            skirt_tube(&body, &cut, &mut inner, &mut v, &mut idx);
+            let (top, step, rings) = inner.last().unwrap();
+            let (rows, m) = (rings.len() - 1, SKIRT_ROUND);
+            assert_eq!(v.len() - p0, (rows + 1) * m);
+            assert_eq!(idx.len() - i0, rows * m * 6);
+            let ys: Vec<f32> = v[p0..].iter().map(|q| q.pos.y).collect();
+            assert!((ys.iter().cloned().fold(0.0, f32::max) - 1.02).abs() < 1e-4);
+            assert!((ys.iter().cloned().fold(9.0, f32::min) - end).abs() < 1e-4);
+            for q in &v[p0..] {
+                assert!(q.pos.is_finite() && q.nrm.is_finite());
+                assert!(q.nrm.dot(Vec3::new(q.pos.x, 0.0, q.pos.z)) > 0.0, "normals point outwards");
+                assert_eq!(q.bw.iter().map(|w| *w as u32).sum::<u32>(), 255);
+            }
+            // closed all round: only the waist and the hem are open edges
+            let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
+            for t in idx[i0..].chunks(3) {
+                for k in 0..3 {
+                    let (a, b) = (t[k], t[(k + 1) % 3]);
+                    *edges.entry((a.min(b), a.max(b))).or_default() += 1;
+                }
+            }
+            assert_eq!(edges.values().filter(|n| **n == 1).count(), 2 * m);
+            assert!(edges.values().all(|n| *n <= 2));
+            // hips and legs are inside between waist and hem, and the hem is no narrower than the waist
+            for p in body.iter().filter(|p| p.y <= 1.02 && p.y >= end) {
+                let f = (top - p.y) / step;
+                let i = (f as usize).min(rows - 1);
+                let ring = |a: usize| {
+                    let r = rings[i][a % m] + (rings[i + 1][a % m] - rings[i][a % m]) * (f - i as f32);
+                    let (s, c) = (a as f32 / m as f32 * std::f32::consts::TAU).sin_cos();
+                    glam::Vec2::new(r * s, r * c)
+                };
+                let q = glam::Vec2::new(p.x, p.z); // (the middle of these rings is at 0, 0)
+                assert!((0..m).all(|a| (ring(a + 1) - ring(a)).perp_dot(q - ring(a)) < 0.0), "outside at {p}");
+            }
+            assert!((0..m).all(|a| rings[rows][a] >= rings[0][a]));
+        }
+        // the second tube is outside the first where both are
+        let f = (inner[1].0 - 0.80) / inner[1].1;
+        assert!(inner[1].2[f as usize + 1][0] > inner[0].2[0][0]);
+        // paint: the trunk down from the waist, legs only down to the hem
+        assert!(under_skirt(1, 0.60, (1.02, 0.70)) && under_skirt(4, 0.75, (1.02, 0.70)));
+        assert!(!under_skirt(4, 0.69, (1.02, 0.70)) && !under_skirt(5, 1.10, (1.02, 0.70)));
     }
 }
