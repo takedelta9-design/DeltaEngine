@@ -208,8 +208,15 @@ fn init_gpu() -> Gpu {
     }
     let (device, queue) = fsr::open(&adapter, &desc).unwrap_or_else(|| pollster::block_on(adapter.request_device(&desc)).expect("device"));
     pipes::open(&adapter, &device);
+    // the driver was reset, updated or gave up: wgpu says so here and nowhere else (Destroyed is our own doing)
+    device.set_device_lost_callback(|reason, why| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            let _ = CARD_LOST.set(why);
+        }
+    });
     Gpu { instance, adapter, device, queue, name }
 }
+static CARD_LOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 const MAX_T: usize = 64; // trees of one question
 // something the card was asked for: it is there a few frames later, and nobody waits for it
 pub struct Asked {
@@ -3880,6 +3887,23 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
             true
         }
+        // Nothing can be drawn any more. The game is made from what is in memory, so it is written down first; then the program says why
+        // and ends (the panic goes into crash.log, and into a box where there is no console)
+        fn card_lost(&mut self, why: &str) -> ! {
+            let playing = self.debris_ready && self.player.is_some();
+            if playing {
+                self.save_game(false);
+                self.saved(true);
+            }
+            let saved = if !playing {
+                ""
+            } else if self.lost.0 {
+                " The game could not be saved."
+            } else {
+                " The game is saved."
+            };
+            panic!("The graphics card stopped answering (a driver reset or update, say).{saved} Start the game again. ({why})");
+        }
         // out of the program by the user's own wish
         fn leave(&mut self, el: &ActiveEventLoop) {
             if !self.may_go(false) {
@@ -4517,6 +4541,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                 }
                 WindowEvent::RedrawRequested => {
+                    if let Some(why) = CARD_LOST.get() {
+                        self.card_lost(why);
+                    }
                     let now = Instant::now();
                     let raw_dt = (now - self.last).as_secs_f32();
                     let dt = raw_dt.min(0.05);
