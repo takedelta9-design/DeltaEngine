@@ -1114,28 +1114,54 @@ fn blocks_near(p: DVec2, mut f: impl FnMut(&Block)) {
     }
 }
 // how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every fence and thing. p: as the simulation counts it
+const PASSES: usize = 8;
 pub fn out(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
     let mut by = Vec2::ZERO;
-    blocks_near(world::to_abs2(p), |b| {
-        if b.top <= y + step || b.foot >= y + tall {
-            return;
+    // where two things meet, out of the one can be into the other: go round again until clear of all
+    for _ in 0..PASSES {
+        let was = by;
+        blocks_near(world::to_abs2(p), |b| {
+            if b.top <= y + step || b.foot >= y + tall {
+                return;
+            }
+            let d = off(b.at, world::to_abs2(p + by));
+            let back = Vec2::new(-b.along.y, b.along.x);
+            let q = Vec2::new(d.dot(b.along), d.dot(back));
+            let e = q - q.clamp(-b.half, b.half);
+            let l = e.length();
+            let m = if l >= r {
+                return;
+            } else if l > 1e-5 {
+                e * (r / l - 1.0)
+            } else {
+                let (a, c) = (b.half.x - q.x.abs(), b.half.y - q.y.abs());
+                if a < c { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (c + r) * q.y.signum()) }
+            };
+            by += b.along * m.x + back * m.y;
+        });
+        if by == was {
+            return by;
         }
-        let d = off(b.at, world::to_abs2(p + by));
-        let back = Vec2::new(-b.along.y, b.along.x);
-        let q = Vec2::new(d.dot(b.along), d.dot(back));
-        let e = q - q.clamp(-b.half, b.half);
-        let l = e.length();
-        let m = if l >= r {
-            return;
-        } else if l > 1e-5 {
-            e * (r / l - 1.0)
-        } else {
-            let (a, c) = (b.half.x - q.x.abs(), b.half.y - q.y.abs());
-            if a < c { Vec2::new((a + r) * q.x.signum(), 0.0) } else { Vec2::new(0.0, (c + r) * q.y.signum()) }
-        };
-        by += b.along * m.x + back * m.y;
-    });
-    by
+    }
+    // shut between two things that stand closer than one is wide: to the nearest place that is free, first the way one was being pushed
+    let free = |to: Vec2| {
+        let mut free = true;
+        blocks_near(world::to_abs2(p), |b| {
+            if b.top <= y + step || b.foot >= y + tall {
+                return;
+            }
+            let d = off(b.at, world::to_abs2(p + to));
+            let q = Vec2::new(d.dot(b.along), d.dot(Vec2::new(-b.along.y, b.along.x)));
+            free &= (q - q.clamp(-b.half, b.half)).length() >= r - 0.005 && !(q.x.abs() < b.half.x && q.y.abs() < b.half.y);
+        });
+        free
+    };
+    if free(by) {
+        return by;
+    }
+    let first = by.to_angle();
+    let turned = |k: i32| Vec2::from_angle(first + ((k + 1) / 2 * if k % 2 == 0 { -1 } else { 1 }) as f32 * std::f32::consts::TAU / 16.0);
+    (1..=40).flat_map(|far| (0..16).map(move |k| turned(k) * far as f32 * 0.05)).find(|&to| free(to)).unwrap_or(by)
 }
 // everything that stands in the way of somebody walking within `far` of a place (paths.rs): where, the way of its x, half as long and wide
 pub fn each_block(p: DVec2, far: f32, mut f: impl FnMut(DVec2, Vec2, Vec2)) {
