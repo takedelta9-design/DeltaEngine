@@ -1322,6 +1322,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
     let mut line = (String::new(), 0, 0.0f32); // what is being told, since when, how much it matters
     let mut laid = None;
     let (mut plagues, mut seen) = (0, 0); // how many were shown week by week, and the year of the last one
+    let quick = std::env::var_os("JOBS").is_some(); // somebody tries a card (docs/JOBS.md): no pictures for the loading screen
     while s.year <= YEARS {
         // the ships come one after the other, over the first years
         for r in 0..s.regions.len() {
@@ -1368,7 +1369,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
                 line = (n.text.clone(), s.year, n.weight);
             }
         }
-        if watch.looks() || s.year % 10 == 0 || s.year == 1 {
+        if watch.looks() || last || !quick && (s.year % 10 == 0 || s.year == 1) {
             let many = thousands(s.living.len());
             let (when, what) = if last { (format!("Today: {many} people"), "The land as you will find it, and everybody who lives on it.".into()) } else { (format!("Year {}: {many} people", s.year), line.0.clone()) };
             let shot = Moment { px: view.draw(&s), when, what };
