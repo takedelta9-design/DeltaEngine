@@ -25,6 +25,7 @@ pub const POST: u8 = 7;
 pub const CLOTH: u8 = 9; // curtains, rugs, pictures and small things (homely.rs): looked at, never bumped into
 #[path = "homely.rs"]
 mod homely;
+pub use homely::now;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use { Living, Kitchen, Bed, Bath, Store, Landing, Shop, Bar, Office, School, Ward, Work, Barn, Passage, Study }
@@ -85,6 +86,9 @@ pub struct Plan {
     pub puts: Vec<Put>,
     pub flights: Vec<Flight>,
     pub solid: Vec<(Vec3, Vec3)>, // the furniture, as boxes
+    // what is there only at some hours (homely.rs: now), each with when. Only looked at
+    pub timed: Vec<(u8, Part)>,
+    pub who: (u32, u8), // the seed and the trade, for asking what hour it is for them
 }
 // What a building tells about itself
 #[derive(Clone, Copy, Debug)]
@@ -1101,6 +1105,7 @@ pub fn plan(i: &Inside, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
 pub fn plan_for(i: &Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Plan {
     let mut m = furnished(i, ground, rooms);
     m.homely();
+    m.by_the_hour();
     m.p
 }
 // the rooms and their furniture, before anything makes them the household's own
@@ -1345,6 +1350,31 @@ mod tests {
         let (poor, rich) = (of(0.1), of(0.9));
         let cloth = |p: &Plan| p.parts.iter().filter(|q| q.stuff == CLOTH).count();
         assert!(cloth(&rich) > cloth(&poor) + 10, "{} and {}", cloth(&rich), cloth(&poor));
+    }
+    // beds are unmade in the morning and tables laid at meals, and all of it is inside the house
+    #[test]
+    fn the_hour_shows_indoors() {
+        // (rising is between five and twenty past seven, a bed is made two and a half hours and more later)
+        let homes: Vec<u32> = (0..600).filter(|k| some(*k).trade == HOME).collect();
+        let bit = |b: u8| 1u8 << b;
+        for &k in &homes {
+            // (a building nobody has told anything about: lamps::tell)
+            let at = |h| now(u32::MAX - k, (k, HOME), h);
+            assert!(at(7.4) & bit(homely::UNMADE) != 0 && at(14.0) & bit(homely::UNMADE) == 0, "bed of {k}");
+            assert!(at(7.4) & bit(homely::LAID) != 0 && at(12.0) & bit(homely::LAID) != 0 && at(18.0) & bit(homely::LAID) != 0, "meals of {k}");
+            assert!(at(14.0) == bit(homely::LEFT) && at(3.0) == 0, "between and at night, {k}");
+        }
+        let all = crate::things::all();
+        for k in 0..600 {
+            let i = some(k);
+            let p = plan(&i, &|_, _| -0.6);
+            for (_, q) in &p.timed {
+                assert!(q.stuff == CLOTH && (q.hi - q.lo).min_element() > 0.0, "{k}: {q:?}");
+                assert!(q.lo.x > -i.half.x && q.hi.x < i.half.x && q.lo.z > -i.half.y && q.hi.z < i.half.y, "{k}: {q:?} is outside");
+            }
+            let has = |id: &str| (i.trade == HOME) && p.puts.iter().any(|q| all[q.what as usize].id == id);
+            assert!(!has("table") || p.timed.iter().any(|t| t.0 == homely::LAID), "{k}: a table and no meal");
+        }
     }
     // the rooms of a world made before there were other plans: the same walls, doors and stairs as ever, for things lie on those floors
     fn layout(rooms: u32) -> u64 {
