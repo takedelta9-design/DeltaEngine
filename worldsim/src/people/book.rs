@@ -783,7 +783,7 @@ impl Book {
             lead.extend([s(" by "), self.who(q.founder)]);
         }
         if q.mother != NONE {
-            lead.extend([s(", by people from "), self.place(q.mother)]);
+            lead.extend([s(if q.founder == NONE { ", by people from " } else { ", with people from " }), self.place(q.mother)]);
         }
         let mut homes: Vec<u32> = self.houses(t).iter().copied().filter(|h| !self.lives(*h).is_empty()).collect();
         let mut firms: Vec<(u32, usize)> = self.businesses(t).iter().filter(|f| self.open(**f)).map(|f| (*f, self.staff(*f, TODAY - 1).len())).collect();
