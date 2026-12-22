@@ -15,7 +15,7 @@ Agreed with the user on 2026-12-20, piece by piece; slowly, because it gets larg
 - [x] 2b. Sickness from person to person, with who gave it to whom: the engine the outbreak will run on (2026-12-20)
 - [x] 2c. The map in the game (M): everybody, every business, every sickness, over all the years (2026-12-20)
 - [x] 3a. Friends and feuds: who likes whom follows from work, neighbours, school and character (2026-12-21, 0.9.0)
-- [ ] 3b. Wants and needs, what people know of each other, feuds that lead to something
+- [ ] 3b. Wants and needs, what people know of each other, feuds that lead to something: now part of `LIVES.md`, with every profession, houses, money and memory
 - [x] 4. The outbreak in the simulation: who bit whom, who flees where, which towns fall (`risen.rs`)
 - [ ] 4b. The same while the game is played, and what is left behind
 - [x] 5. Places in the game: every home and business stands in the world, with streets, paths and bridges, none of it in a river or on one another (2026-12-20, 0.8.0)
@@ -47,4 +47,4 @@ player meets them and falls back into the rough state when the player leaves.
 50,000 people in villages of 150 are about 330 villages: one every 4 km if they share the good land.
 
 ## Open questions
-How many should survive the outbreak (the game begins on its first day); whether there were wars; whether the simulation goes on by the season while the game is played.
+How many should survive the outbreak (the game begins on its first day); whether there were wars. (Whether the simulation goes on while the game is played: yes, decided 2026-12-22, see `LIVES.md`.)

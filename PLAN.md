@@ -39,6 +39,7 @@ Proposed on 2026-12-21, not decided: the order is the user's, and every big piec
    - far buildings into the impostor system, like the trees and plants
    - plants and items through the 300 years, as the animals are (`docs/LIVING_WORLD.md` has the list and its gaps)
    - the character creator in the game: game style, with points to grab (`docs/START_FLOW_PLAN.md`)
+   - deeper lives: memory, feelings, houses that are built and owned, about 150 lines of professions, going on while the game is played (`docs/LIVES.md`)
    - a second player with a second view, in split screen
 4. Faults known: the town frame (44 ms before 0.10.0), weak hunters, only 256 things of the forest can be moved in one game, children not shown, mirror and lamp glass not see-through
 
@@ -172,7 +173,7 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
    comes back later.
 3. **Alone or together?** A second player with a second view, in split screen on one machine. Over the internet is open.
 4. **Which machine is the floor?** This one, the RX 7700S with 8 GB, at 1080p. Textures Half is for cards with less memory.
-5. **The world's history** is worked out when the world is made, up to 30 minutes for a new one; nothing of it is invented while playing.
+5. **The world's history** is worked out when the world is made, up to 30 minutes for a new one. It goes on while the game is played (2026-12-22; the plan is `docs/LIVES.md`, not built yet).
 
 Open, for the user: oil or coal; what a player can take from animals and plants, and which skill that needs.
 
