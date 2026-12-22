@@ -3074,6 +3074,10 @@ fn live(st: Studio, s: Scene, v: View) {
                 if self.film.take().is_some() {
                     self.goal = self.v;
                 }
+                // with no haircut there is nothing to brush: say so, the drag only turns the view
+                if button == MouseButton::Left && self.p.hair && self.p.tool > 0 && self.s.c.hair == 0 {
+                    self.p.note = "pick a haircut first: the brushes work on hair".into();
+                }
                 if button == MouseButton::Left && self.p.hair && self.p.tool > 0 && self.s.c.hair > 0 {
                     if let Some(at) = self.brush_at() {
                         self.remember();
