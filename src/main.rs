@@ -1785,7 +1785,7 @@ impl Renderer {
         let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
         let wind = self.params.borrow().get("wind");
         let tops = self.canopy.tops.borrow();
-        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3] });
+        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3], cut: gl.cut });
         self.prof.mark(&mut e, "small life");
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
