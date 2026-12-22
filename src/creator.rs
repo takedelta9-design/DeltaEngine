@@ -656,6 +656,7 @@ impl Scene {
         bags::step(self, dt);
     }
     pub fn step_post_phys(&mut self, dt: f32) {
+        self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
         if self.soft_on {
             if let Some(soft) = &mut self.soft {
@@ -667,6 +668,7 @@ impl Scene {
     }
     // Fast Hero post-physics pass for large crowds: full skinning + skin-anchored tailored cloth (zero 90 Hz chain substeps).
     pub fn step_post_phys_crowd(&mut self) {
+        self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
         cloth::step_fast(self);
     }
@@ -1270,7 +1272,10 @@ impl Scene {
             crate::npc_lod::bones(self, &self.pose, at + Vec3::Y * self.floor, out);
         } else if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
             let pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
-            let pose = self.settled(pose);
+            let mut pose = self.settled(pose);
+            if self.cloth.held.is_some() {
+                crate::held::curl(&self.d, &self.rest, &mut pose);
+            }
             crate::npc_lod::bones(self, &pose, at, out);
         }
     }
@@ -1285,9 +1290,17 @@ impl Scene {
                 t.y += gy;
             }
         }
+        self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
         if !self.cloth.pieces.is_empty() {
             cloth::step_fast(self);
+        }
+    }
+
+    // the fingers round what is held (held.rs)
+    fn close_hand(&mut self) {
+        if self.cloth.held.is_some() {
+            crate::held::curl(&self.d, &self.rest, &mut self.pose);
         }
     }
 

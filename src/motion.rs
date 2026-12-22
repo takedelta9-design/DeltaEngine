@@ -586,10 +586,11 @@ pub struct Carriage {
     pub nod: f32,   // the head hanging, radians
     pub swing: f32, // how far the arms swing, against the recorded ones
     pub shift: f32, // standing: the hips so far to the left, metres: the weight is on that leg
+    pub load: f32,  // 0..1: something heavy in the right hand
 }
 impl Default for Carriage {
     fn default() -> Carriage {
-        Carriage { tempo: 1.0, stoop: 0.0, nod: 0.0, swing: 1.0, shift: 0.0 }
+        Carriage { tempo: 1.0, stoop: 0.0, nod: 0.0, swing: 1.0, shift: 0.0, load: 0.0 }
     }
 }
 impl Carriage {
@@ -601,6 +602,7 @@ impl Carriage {
         near(&mut self.nod, to.nod);
         near(&mut self.swing, to.swing);
         near(&mut self.shift, to.shift);
+        near(&mut self.load, to.load);
     }
 }
 // The weight of a body: it goes into a start and holds back against a stop. From how fast they speed up (m/s2) to how far the trunk leans
@@ -1679,7 +1681,7 @@ impl Rig {
             want[ids.root] = Some(roll(1.0) * bank_q(0.20) * heaved(0.3) * lean(0));
             for k in 0..6 {
                 let share = 0.25 + k as f32 * 0.14;
-                want[ids.spine[k]] = Some(roll(1.0 - (k + 1) as f32 / 5.0) * bent((k + 1) as f32 / 6.0) * bank_q(share) * heaved(0.4 + k as f32 * 0.12) * lean(k + 1));
+                want[ids.spine[k]] = Some(Quat::from_axis_angle(fwd_axis, -0.07 * held.load * (k + 1) as f32 / 6.0) * roll(1.0 - (k + 1) as f32 / 5.0) * bent((k + 1) as f32 / 6.0) * bank_q(share) * heaved(0.4 + k as f32 * 0.12) * lean(k + 1));
             }
             want[ids.neck2] = Some(bent(0.75) * bank_q(0.55) * heaved(0.7) * lean(6).slerp(lean(7), 0.5));
             want[ids.neck3] = Some(bent(0.55) * Quat::from_axis_angle(across, held.nod * 0.5) * bank_q(0.30) * heaved(0.5) * lean(7).slerp(lean(HEAD), 0.4));
@@ -1826,7 +1828,7 @@ impl Rig {
                 // arms that swing less or more: what the upper arm goes ahead or behind of hanging, and all that hangs on it
                 let along = upper * (elb - sho).normalize_or_zero();
                 let ahead = along.dot(fwd_axis).atan2(-along.y);
-                let more = Quat::from_axis_angle(across, ahead * (1.0 - held.swing) * (1.0 - still) * (1.0 - m.guard.w));
+                let more = Quat::from_axis_angle(across, ahead * (1.0 - held.swing * (1.0 - 0.85 * held.load * (s == 1) as u32 as f32)) * (1.0 - still) * (1.0 - m.guard.w));
                 let (upper, lower, palm) = (more * upper, more * lower, more * palm);
                 want[si[6]] = Some(untwist(collar, upper, elb - sho, 0.4));
                 want[si[9]] = Some(upper);
