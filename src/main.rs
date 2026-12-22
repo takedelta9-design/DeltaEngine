@@ -3621,6 +3621,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         emote_i: usize,
         death_i: usize,
         orbit_dist: f32,
+        arm: f32, // how far back the camera over the shoulder is at this moment
         above: above::Above,
         focus: Vec3,
         trunks_at: glam::Vec2,
@@ -4803,10 +4804,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.refresh_trunks(false);
                         let mut eye = if over { self.above.eye(self.focus) } else { self.focus - fwd * self.orbit_dist };
                         if let Some((sc, _)) = self.player.as_ref().filter(|_| !over) {
-                            if let Some(hit) = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15) {
-                                let d = (hit.distance(self.focus) - 0.15).max(0.55);
-                                eye = self.focus - fwd * d;
-                            }
+                            let room = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15).map_or(self.orbit_dist, |hit| (hit.distance(self.focus) - 0.15).max(0.55));
+                            self.arm = above::arm(self.arm, room, dt);
+                            eye = self.focus - fwd * self.arm;
                         }
                         let min_y = world::land(eye.x, eye.z).0 + 0.25;
                         if eye.y < min_y {
@@ -5373,6 +5373,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         walking: true,
         slow: false,
         orbit_dist: 3.6,
+        arm: 3.6,
         above,
         focus: Vec3::ZERO,
         trunks_at: glam::Vec2::ZERO,

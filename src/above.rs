@@ -113,6 +113,27 @@ impl Above {
     }
 }
 
+// over the shoulder: how far back the camera is now. What comes between them pulls it in at once; when the way is free again it goes back gently
+pub fn arm(was: f32, room: f32, dt: f32) -> f32 {
+    if room <= was {
+        room
+    } else {
+        was + (room - was) * (1.0 - (-dt * 5.0).exp())
+    }
+}
+
+#[test]
+fn camera_arm() {
+    assert!(arm(3.6, 0.55, 1.0 / 60.0) == 0.55);
+    let mut a = 0.55;
+    let first = arm(a, 3.6, 1.0 / 60.0);
+    assert!(first > a && first < 1.0);
+    for _ in 0..120 {
+        a = arm(a, 3.6, 1.0 / 60.0);
+    }
+    assert!((a - 3.6).abs() < 0.01);
+}
+
 #[test]
 fn pointer_from_above() {
     let mut a = Above::new(true);
