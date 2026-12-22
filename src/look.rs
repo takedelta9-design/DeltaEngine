@@ -852,7 +852,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         }
     }
     small.tell(crate::motes::Now { hour: hour as f32, warmth: LOOK_WARMTH, mm: 800.0, inside: inside_of, heads, wet: 0.0, walkers: vec![] });
-    small.draw(&gpu, &mut e, &depth, &scene_view, &crate::motes::View { crown: &|_, _| -1.0e9, time: 100.0, day: LOOK_DAY, eye, vp, fwd, rain: 0.0, wind: pr.get("wind"), sun, sun_rad: lt.sun_rad, amb: lt.amb_sky, exposure: lt.exposure });
+    small.draw(&gpu, &mut e, &depth, &scene_view, &crate::motes::View { crown: &|_, _| -1.0e9, time: 100.0, day: LOOK_DAY, eye, vp, fwd, rain: 0.0, wind: pr.get("wind"), sun, sun_rad: lt.sun_rad, amb: lt.amb_sky, exposure: lt.exposure, cut: Default::default() });
     q.submit(Some(e.finish()));
     last_pass(&gpu, &g, &depth, &scene_view, &display_view);
 
