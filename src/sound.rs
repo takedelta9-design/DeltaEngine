@@ -449,16 +449,26 @@ fn play(post: Arc<Mutex<Post>>) {
             s.play().map_err(|e| e.to_string())?;
             Ok(s)
         };
+        // (Windows keeps a stream on the card it was made for: when another one becomes the usual one, that one is taken)
+        let usual = || cpal::default_host().default_output_device().and_then(|d| d.name().ok());
+        let taken = usual();
         let s = open();
         if let (Err(e), false) = (&s, told) {
             println!("no sound: {e}");
             told = true;
         }
         let since = Instant::now();
+        let mut looked = Instant::now();
         while !broken.load(std::sync::atomic::Ordering::Relaxed) && (s.is_ok() || since.elapsed().as_secs() < 5) {
             std::thread::sleep(std::time::Duration::from_millis(100));
             if post.lock().is_ok_and(|p| p.end) {
                 return;
+            }
+            if s.is_ok() && looked.elapsed().as_secs() >= 2 {
+                looked = Instant::now();
+                if usual().is_some_and(|now| Some(now) != taken) {
+                    break;
+                }
             }
         }
         drop(s);
