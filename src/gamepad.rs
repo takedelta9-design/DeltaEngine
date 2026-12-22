@@ -2,6 +2,8 @@
 // Dynamically loads xinput1_4.dll (fallback xinput1_3.dll / xinput9_1_0.dll) at runtime so zero extra crates or SDKs are required.
 
 pub const MAX_PADS: usize = 2;
+// Asking XInput for a slot with no controller in it is slow, and Microsoft says to space those questions out: seconds until the next one
+const LOOK_AGAIN: f32 = 2.0;
 
 // Standard XInput button bitmasks
 pub const BTN_DPAD_UP: u16 = 0x0001;
@@ -52,6 +54,8 @@ pub struct Pad {
     /// Navigation repeat timers [up, down, left, right]
     nav_hold: [f32; 4],
     pub nav: NavEvents,
+    /// Seconds until an empty slot is asked about again
+    wait: f32,
     /// Rumble remaining seconds + motor strengths
     rumble_t: f32,
     rumble_lo: f32,
@@ -226,6 +230,10 @@ impl Gamepads {
             p.nav = NavEvents::default();
             p.active_this_frame = false;
 
+            if !was_connected && p.wait > 0.0 {
+                p.wait -= dt;
+                continue;
+            }
             if let Some(g) = self.api.poll(i as u32) {
                 p.connected = true;
                 if !was_connected {
@@ -299,8 +307,23 @@ impl Gamepads {
                 if was_connected {
                     self.events.push(format!("Controller {} disconnected", i + 1));
                 }
-                *p = Pad::default();
+                *p = Pad { wait: LOOK_AGAIN, ..Default::default() };
             }
         }
     }
+}
+
+#[cfg(all(test, not(windows)))]
+#[test]
+fn empty_slots_are_left_alone_for_a_while() {
+    // (there is no XInput here: every slot is empty)
+    let mut g = Gamepads::new();
+    g.poll(0.5);
+    assert!(g.pads[0].wait == LOOK_AGAIN && g.events.is_empty());
+    g.poll(0.5);
+    assert!(g.pads[0].wait == LOOK_AGAIN - 0.5);
+    for _ in 0..4 {
+        g.poll(0.5);
+    }
+    assert!(g.pads[0].wait == LOOK_AGAIN);
 }
