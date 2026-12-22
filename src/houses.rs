@@ -239,6 +239,9 @@ impl Maker<'_> {
                         let bar = |m: &mut Self, a0: f32, a1: f32, y0: f32, y1: f32, deep: (f32, f32)| {
                             let (lo, hi) = if l.x { (Vec3::new(a0, y0, l.at + deep.0), Vec3::new(a1, y1, l.at + deep.1)) } else { (Vec3::new(l.at + deep.0, y0, a0), Vec3::new(l.at + deep.1, y1, a1)) };
                             m.part(lo, hi, TRIM, st, Use::Living);
+                            if let Some(p) = m.p.parts.last_mut().filter(|p| p.stuff == TRIM) {
+                                p.tone = 1;
+                            }
                         };
                         let (cols, rows) = (o.style & 7, o.style >> 3 & 7);
                         let top = o.style & build::TOP_LIGHT != 0;

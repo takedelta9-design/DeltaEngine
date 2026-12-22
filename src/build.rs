@@ -302,6 +302,7 @@ pub const BRICK: u32 = 2;
 pub const TRIM: u32 = 3;
 pub const DARK: u32 = 4;
 pub const STONE: u32 = 5;
+pub const JOINERY: u32 = 6; // painted woodwork of windows: its colour follows age, money and trade (homes.wgsl: joinery_tone)
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Mass {
@@ -421,12 +422,12 @@ fn joinery(k: &mut Kit, i: &Inside, x: f32, z: f32, open: &[Opening]) {
     let stony = f.land.wood <= 0.45;
     let head = if f.wealth > 0.55 || (stony && die(i.seed, 40) < 0.5) { Some(if stony { STONE } else { TRIM }) } else { None };
     let shut = i.trade == HOME && die(i.seed, 41) < 0.30 + 0.4 * ((14.0 - f.land.warm) / 20.0).clamp(0.0, 1.0);
-    let shut_mat = one(i.seed, 42, &[DARK, TRIM, COVER]);
+    let shut_mat = JOINERY;
     for o in open.iter().filter(|o| o.kind != SIGN) {
         let y = (i.deep + o.y - o.half.y, i.deep + o.y + o.half.y);
         let (a, b) = (o.at - o.half.x, o.at + o.half.x);
         let (lo, hi) = on_wall(o.face, x, z, a - 0.10, b + 0.10, (y.0 - if o.kind == WINDOW { 0.10 } else { 0.0 }, y.1 + 0.10), (0.0, 0.11));
-        k.fine(FRAME, TRIM, lo, hi);
+        k.fine(FRAME, JOINERY, lo, hi);
         if let Some(m) = head {
             let (lo, hi) = on_wall(o.face, x, z, a - 0.18, b + 0.18, (y.1 + 0.08, y.1 + 0.22), (0.0, 0.15));
             k.fine(BOX, m, lo, hi);
@@ -976,7 +977,7 @@ mod tests {
     #[test]
     fn the_card_has_the_same_numbers() {
         let text = include_str!("build.wgsl");
-        for (name, is) in [("DOOR", DOOR), ("DOUBLE", DOUBLE), ("SIGN", SIGN), ("WALLS", WALLS), ("ROOF", ROOF), ("CHIMNEY", CHIMNEY), ("PLANK", PLANK), ("BOX", BOX), ("FRAME", FRAME), ("DORMER", DORMER), ("SKIRT", SKIRT), ("CROSS", CROSS), ("EAVES", EAVES), ("SHED", SHED), ("WHEEL", WHEEL), ("SAW", SAW), ("PAINT", PAINT), ("COVER", COVER), ("BRICK", BRICK), ("TRIM", TRIM), ("DARK", DARK), ("STONE", STONE)] {
+        for (name, is) in [("DOOR", DOOR), ("DOUBLE", DOUBLE), ("SIGN", SIGN), ("WALLS", WALLS), ("ROOF", ROOF), ("CHIMNEY", CHIMNEY), ("PLANK", PLANK), ("BOX", BOX), ("FRAME", FRAME), ("DORMER", DORMER), ("SKIRT", SKIRT), ("CROSS", CROSS), ("EAVES", EAVES), ("SHED", SHED), ("WHEEL", WHEEL), ("SAW", SAW), ("PAINT", PAINT), ("COVER", COVER), ("BRICK", BRICK), ("TRIM", TRIM), ("DARK", DARK), ("STONE", STONE), ("JOINERY", JOINERY)] {
             assert!(text.contains(&format!("const {name}: u32 = {is}u;")), "{name} is {is} here");
         }
         assert!(text.contains(&format!("const OVER: f32 = {OVER};")));
