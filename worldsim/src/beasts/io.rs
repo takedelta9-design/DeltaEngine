@@ -204,7 +204,7 @@ pub fn save(dir: &Path, f: &Found, hash: u64) -> Result<(), End> {
     }
     w.write_all(&MAGIC.to_le_bytes())?;
     w.flush()?;
-    w.into_inner().map_err(|e| End::Broke(e.to_string()))?.sync_all()?;
+    w.into_inner().map_err(|e| e.into_error())?.sync_all()?;
     std::fs::rename(&part, dir.join("animals.bin"))?;
     Ok(())
 }
