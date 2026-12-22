@@ -1351,7 +1351,7 @@ impl Soft {
                     let w2 = self.w2[i];
                     let far = (o.length() * self.inv_reach[i]).min(2.4);
                     let q = vol[self.region[i] as usize];
-                    // (c is 0 for a soft point alone among firm ones)
+                    // c is 0 for a soft point alone among firm ones
                     let a = -o * (w2 * (0.6 + 1.5 * far * far)) + (near / c.max(1.0) - o) * (w2 * 4.0) - (self.vel[i] - want) * self.damp[i] - self.nrm[i] * (q.0 / q.1.max(1e-6) * w2 * 0.8)
                         + (g - self.turn[i] * g);
                     self.vel[i] += a * h;
