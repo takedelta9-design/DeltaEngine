@@ -338,6 +338,9 @@ impl Atlas {
     // to another page
     pub fn go(&mut self, to: To) {
         if to == self.to && self.sheet.is_some() {
+            // (it lies open already, under the search: that is over)
+            self.typing = false;
+            self.text.clear();
             return;
         }
         self.back.push((self.to, self.scroll));

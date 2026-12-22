@@ -1,6 +1,8 @@
 # Packs the recorded movements (../animations/**/*.fbx) into assets/humans/motion.bin for src/motion.rs:  python -I tools/motion.py
 # For every frame (30 a second): where the root is on the ground and which way it faces, the hips against the root, the turn of 25 bones
 # against their parents, and which foot stands on the floor. Fingers do not move in these recordings and are left out. Metres, Y up, facing +Z.
+# The game now takes its motion.bin from tools/bake_mobility_pro.py and reads no recorded movement from a file without those clips (MOB1_*),
+# so this program stops rather than write over such a file.
 import glob, os, site, struct, sys
 from multiprocessing import Pool
 
@@ -60,7 +62,18 @@ def one(path):
     return os.path.basename(path)[:-4], root, hip, np.stack(q, 1), foot[0] * 1 + foot[1] * 2, rest
 
 
+# whether the file there holds the Mobility clips, by the list of names at its start
+def holds_mobility(path):
+    if not os.path.exists(path):
+        return False
+    with open(path, "rb") as f:
+        head = f.read(20)
+        return head[:4] == b"MOTN" and b"MOB1_Stand_Relaxed_Idle|" in f.read(struct.unpack("<I", head[16:20])[0])
+
+
 if __name__ == "__main__":
+    if holds_mobility(OUT):
+        sys.exit("%s holds the clips of tools/bake_mobility_pro.py, which the game needs: nothing written. Move it away first to pack the old set." % os.path.normpath(OUT))
     files = sorted(glob.glob(os.path.join(SRC, "**", "*.fbx"), recursive=True))
     with Pool(min(8, os.cpu_count() // 2)) as pool:
         clips = pool.map(one, files, chunksize=2)

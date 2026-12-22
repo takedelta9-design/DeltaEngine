@@ -223,6 +223,13 @@ fn init_gpu() -> Gpu {
             let _ = CARD_LOST.set(why);
         }
     });
+    // The frame it happens in still runs to its end, and what it asks of a card that is gone is an error: that must not end the program
+    // before the game is written down (card_lost). Any other error is fatal, as it is by default
+    device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| {
+        if CARD_LOST.get().is_none() {
+            panic!("wgpu error: {e}");
+        }
+    }));
     Gpu { instance, adapter, device, queue, name }
 }
 static CARD_LOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();

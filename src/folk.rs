@@ -122,9 +122,10 @@ impl Town {
         // what they do when nothing has to be done
         let shop = nearest(t, &self.shops, d.home).filter(|k| walk(t, *k, d.home) < 1.2);
         let inn = nearest(t, &self.inns, d.home).filter(|k| walk(t, *k, d.home) < 1.2);
-        // nobody sets out for a door that is shut by then: the baker's at one, the shops in the late afternoon, on Saturday at one too
-        let shuts = shop.map_or(0.0, |k| if week == 5 || t.solids[k as usize].inner.is_some_and(|i| i.trade as usize == BAKER) { 12.6 } else { 17.0 });
-        let to_shop = shop.map_or(0.0, |k| walk(t, d.home, k));
+        // nobody sets out for a door that is shut by then: the baker's at one, the shops in the late afternoon, on Saturday at one too. Nor for one
+        // that is not open yet: the baker is up before everybody, the shops are not
+        let baker = shop.is_some_and(|k| t.solids[k as usize].inner.is_some_and(|i| i.trade as usize == BAKER));
+        let (opens, shuts) = if shop.is_none() { (0.0, 0.0) } else { (if baker { 0.0 } else { 7.8 }, if week == 5 || baker { 12.6 } else { 17.0 }) };
         let free = |l: &mut Vec<(f32, Deed)>, r: &mut Dice, from: f32, to: f32| {
             let mut h = from;
             while h < to - 0.3 {
@@ -137,7 +138,7 @@ impl Town {
                     else { (home(Do::Rest), r.of(0.8, 2.0)) }
                 } else if week >= 5 && k > 0.62 {
                     if k < 0.75 { (self.visit(b, t, d, r).unwrap_or(home(Do::Rest)), r.of(0.7, 1.8)) } else { (home(Do::Rest), r.of(0.7, 2.0)) }
-                } else if k < 0.24 && !cold && h + to_shop < shuts && week != 6 { (Deed { what: Do::Buy, house: shop.unwrap() }, r.of(0.25, 0.6)) }
+                } else if k < 0.24 && !cold && (opens..shuts).contains(&(h + shop.map_or(0.0, |s| walk(t, l.last().unwrap().1.house, s)))) && week != 6 { (Deed { what: Do::Buy, house: shop.unwrap() }, r.of(0.25, 0.6)) }
                 else if k < 0.42 && !cold { (home(Do::Garden), r.of(0.6, 1.6)) }
                 else if k < 0.60 && !cold { (home(Do::Stroll), r.of(0.6, 1.4)) }
                 else if k < 0.80 && !cold { (self.visit(b, t, d, r).unwrap_or(home(Do::Garden)), r.of(0.7, 1.6)) }
@@ -179,7 +180,7 @@ impl Town {
                 }
                 let end = e + r.of(-0.05, 0.25);
                 let mut h = end;
-                if end + shop.map_or(0.0, |s| walk(t, k, s)) < shuts && r.next() < 0.3 && week != 6 {
+                if (opens..shuts).contains(&(end + shop.map_or(0.0, |s| walk(t, k, s)))) && r.next() < 0.3 && week != 6 {
                     l.push((h, Deed { what: Do::Buy, house: shop.unwrap() }));
                     h += walk(t, k, shop.unwrap()) + r.of(0.3, 0.5);
                 }
@@ -857,6 +858,10 @@ impl Folk {
     }
     // time goes on when nobody is moved: free flight far from the character, or no character at all
     pub fn pass(&mut self, dt: f32) {
+        // (switched off, their clock stands: tick does not move it either)
+        if !self.on {
+            return;
+        }
         self.clock += dt as f64 / HOUR as f64;
     }
     // once a frame, before the bodies are moved
@@ -1028,7 +1033,13 @@ impl Folk {
     // the thread has found a way, or made somebody
     fn arrive(&mut self, npcs: &mut NpcManager, player: &mut Scene, st: &Studio, a: Arrival) {
         let Some(mut sc) = a.body else {
-            let Some(f) = npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).find(|f| f.who == a.who) else { return };
+            let Some(f) = npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).find(|f| f.who == a.who) else {
+                // gone while the way was looked for: the place kept at its end is free for others
+                if !self.waits.contains_key(&a.who) {
+                    self.free_spots(a.who);
+                }
+                return;
+            };
             if f.state == State::Ask && f.deed == a.deed && f.turn == a.turn {
                 (f.route, f.at, f.goal, f.state, f.t) = (a.route, 0, a.goal, State::Walk, 0.0);
                 (f.stuck, f.push, f.was.1) = (0, false, 0.0);
@@ -1036,7 +1047,11 @@ impl Folk {
             return;
         };
         self.waits.remove(&a.who);
-        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || a.route.is_empty() {
+        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) {
+            return;
+        }
+        if a.route.is_empty() {
+            self.free_spots(a.who);
             return;
         }
         // as far along the way as they have come
@@ -1080,7 +1095,7 @@ impl Folk {
     fn meet(&mut self, npcs: &mut NpcManager, player: &Scene, book: &Book) {
         let hour = self.hour();
         // whoever stands talking to somebody who has gone, fallen or walked on goes their way too
-        let chats: Vec<(u32, u32)> = npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).filter_map(|f| Some((f.who, f.chat?.0))).collect();
+        let chats: Vec<(u32, u32)> = npcs.npcs.iter().filter(|n| !n.is_ragdoll_busy()).filter_map(|n| n.folk.as_ref()).filter_map(|f| Some((f.who, f.chat?.0))).collect();
         for f in npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()) {
             if f.chat.is_some_and(|(other, _)| !chats.contains(&(other, f.who))) {
                 (f.chat, f.state, f.since, f.asked) = (None, State::Ask, 0.0, false);
@@ -1159,6 +1174,9 @@ mod tests {
         f.pass(HOUR * 2.0);
         assert!((f.clock - 10.0).abs() < 1e-6);
         f.pass(0.0); // the pause menu
+        assert!((f.clock - 10.0).abs() < 1e-6);
+        f.on = false;
+        f.pass(HOUR);
         assert!((f.clock - 10.0).abs() < 1e-6);
     }
     // heads see each other in a room and through the front door, and not through the wall under the windows
@@ -1283,12 +1301,59 @@ mod tests {
                 for (h, deed) in t.plan(&b, i, day).into_iter().filter(|p| p.1.what == Do::Buy) {
                     let baker = w.solids[deed.house as usize].inner.is_some_and(|i| i.trade as usize == BAKER);
                     assert!(day != 6 && h < if day == 5 || baker { 12.6 } else { 17.0 }, "day {day}, {} at {h:.2}", if baker { "baker" } else { "shop" });
+                    // (from home or from work, nobody is an hour on the way)
+                    assert!(baker || h > 6.6, "day {day}, the shop is not open yet at {h:.2}");
                     bought += 1;
                 }
             }
         }
         println!("RESULT {bought} errands to a shop in the week");
         assert!(bought > 0);
+    }
+    // and nobody who goes on to the shop from somewhere else, a visit say, gets there after it has shut
+    #[test]
+    fn town_shops_reached() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
+        let (mut bought, mut late) = (0, 0);
+        for p in (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY) {
+            let Some(t) = Town::new(&b, p) else { continue };
+            for day in 0..14 {
+                for i in 0..t.all.len() {
+                    for a in t.plan(&b, i, day).windows(2).filter(|a| a[1].1.what == Do::Buy) {
+                        let baker = w.solids[a[1].1.house as usize].inner.is_some_and(|i| i.trade as usize == BAKER);
+                        let shuts = if day % 7 == 5 || baker { 12.6 } else { 17.0 };
+                        late += (a[1].0 + walk(w, a[0].1.house, a[1].1.house) >= shuts + 0.01) as i32;
+                        bought += 1;
+                    }
+                }
+            }
+        }
+        println!("RESULT {late} of {bought} errands to a shop end at a shut door");
+        assert!(bought > 0 && late == 0);
+    }
+    // the way to a seat comes back after its walker has gone, and a body that could not be made: neither keeps the place
+    #[test]
+    fn places_are_given_back() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        let mut t = Try::new();
+        let (mut f, mut n) = (Folk::default(), NpcManager::default());
+        let goal = || Goal { way: 0.0, seat: None, stay: 1.0 };
+        f.taken.lock().unwrap().insert((3, 1), 7);
+        let deed = Deed { what: Do::Rest, house: 3 };
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        assert!(f.taken.lock().unwrap().is_empty(), "still kept for somebody without a body");
+        // a body is on its way: what is kept may be for that one
+        f.taken.lock().unwrap().insert((3, 1), 7);
+        f.waits.insert(7, 0.0);
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        assert_eq!(f.taken.lock().unwrap().len(), 1);
     }
     // HOUR=8 SECS=60: a town lives round the player. Nobody goes through walls, gets stuck or stands where the ground is not
     #[test]

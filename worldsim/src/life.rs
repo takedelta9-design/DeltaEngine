@@ -157,7 +157,7 @@ pub fn run(f: Vec<Field>, mut h: Field, level: f32, seed: u32, library: &Path, o
     let fine = Field::make(1024, |x, y| { let (a, b) = h1.slope(x as i32, y as i32); h1.v[y * 1024 + x] + a.hypot(b) * 70.0 * fbm(x as f32 / 1024.0, y as f32 / 1024.0, 256, 2, 0.6, seed) });
     let q1 = { let k = n / 1024; Field::make(1024, |x, y| { let mut s = 0.0f32; for j in 0..k { for i in 0..k { s = s.max(w.q.v[(y * k + j) * n + x * k + i]); } } s }) };
     let lake1: Vec<bool> = { let k = n / 1024; (0..1024 * 1024).map(|a| { let (x, y) = (a % 1024, a / 1024); let i = (y * k + k / 2) * n + x * k + k / 2; !w.stand[i].is_nan() && w.stand[i] > h.v[i] }).collect() };
-    let mut rng = Rng(seed * 77 + 5);
+    let mut rng = Rng(seed.wrapping_mul(77).wrapping_add(5)); // large seeds go round
     let mut burnt = vec![0.0f32; N * N];
     for k in 0..=steps {
         let ago = years - k as f32 * dt;
