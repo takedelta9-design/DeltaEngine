@@ -978,7 +978,7 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
                 continue;
             }
             let q = mine(p, y);
-            y.put(true, BOX, q.x, -0.09, q.y, [0.8, 0.12, 0.8], 0.0, [0.17, 0.15, 0.13], PAVE);
+            y.put(true, BOX, q.x, -0.09, q.y, [0.8, 0.12, 0.8], 0.0, [0.27, 0.245, 0.21], PAVE);
         }
     }
     if let Some(q) = spot(y, 0.95, 4.0, 12.0, &mut d) {
