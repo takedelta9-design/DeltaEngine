@@ -986,6 +986,12 @@ pub fn shades(big: &[Mass]) -> Vec<Shade> {
     }
     o
 }
+// how much of the ends of a building's own roof slopes (0 for a gable, and for a roof that does not span the house)
+pub fn roof_hip(big: &[Mass], size: [f32; 4]) -> f32 {
+    let [x, z, wall, _] = size;
+    let whole = |m: &&Mass| m.kind() == ROOF && (m.lo[1] - wall).abs() < 0.05 && m.hi[0] > x - 0.05 && m.hi[2] > z - 0.05;
+    big.iter().find(whole).map_or(0.0, |m| ((m.shape >> 16) & 255) as f32 / 255.0)
+}
 // size: half as long, half as deep, height of the walls, height of the roof. The pieces seen from far, and those seen near by only
 pub fn house(i: &Inside, size: [f32; 4], of: u32) -> (Vec<Mass>, Vec<Mass>) {
     let [x, z, wall, high] = size;
