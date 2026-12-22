@@ -87,7 +87,7 @@ fn sbake(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
     var mq = site_mix(st, xz, h0, slope, slope_t, tx, tx * 500.0);
     // fields (country.rs): bare soil between what is sown, stubble and straw under the wheat, a trodden strip under walls and fences
     let fd = field_at(xz);
-    if (fd.x < 1.5 && aw > 0.25) {
+    if (fd.x < 1.5 && aw > 0.25 && (u32(fd.y) & 7u) != 6u) {
         let crop = u32(fd.y) & 7u;
         let inside = clamp(0.5 - fd.x / max(tx, 0.7), 0.0, 1.0);
         var soil = 0.0;

@@ -17,6 +17,7 @@ pub const PLOUGHED: u8 = 2;
 pub const GREENS: u8 = 3;
 pub const HAY: u8 = 4;
 pub const ORCHARD: u8 = 5;
+pub const GLADE: u8 = 6; // round a landmark: no wood grows there, and the ground is left as it was
 pub const WALL: u8 = 0;
 pub const HEDGE: u8 = 1;
 pub const FENCE: u8 = 2;
@@ -37,7 +38,7 @@ impl Field {
     }
     // ground that is kept clear and has no edge
     pub fn bare(at: DVec2, along: Vec2, half: Vec2) -> Field {
-        Field { at, along, half, crop: PASTURE, edge: WALL, sides: 0, seed: 0 }
+        Field { at, along, half, crop: GLADE, edge: WALL, sides: 0, seed: 0 }
     }
     fn back(&self) -> Vec2 {
         Vec2::new(-self.along.y, self.along.x)

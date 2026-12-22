@@ -22,6 +22,7 @@ const C_BARK: u32 = 3u;
 const C_CORE: u32 = 5u;                                        // the dark inside of a bush
 const C_SLATE: u32 = 6u;
 const C_DOOR: u32 = 7u;
+const C_DRESSED: u32 = 8u;                                     // pale dressed stone: a chapel's
 fn crnd(k: u32, i: u32) -> f32 { return f32(hash_u(k * 31u + i) & 0xffffu) / 65535.0; }
 // corner `vi` of a box: faces of two triangles, out of six. lo, hi: in (along, up, across)
 fn box_corner(vi: u32, lo: vec3<f32>, hi: vec3<f32>, n: ptr<function, vec3<f32>>) -> vec3<f32> {
@@ -159,6 +160,7 @@ fn piece(vi: u32, m: CIn) -> CP {
         // a chapel: the nave, its roof, the tower at one end with its spire, the door
         let part = vi / 36u;
         let v = vi % 36u;
+        mat = C_DRESSED;
         if (part == 0u) {
             t = box_corner(v, vec3<f32>(-6.3, -1.5, -2.7), vec3<f32>(2.0, 3.6, 2.7), &n);
         } else if (part == 1u) {
@@ -267,7 +269,7 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
     var lit = 1.0;
     var through = 0.0;                                         // leaves let light through
     let up = in.uv.y;
-    if (in.mat == C_STONE) {
+    if (in.mat == C_STONE || in.mat == C_DRESSED) {
         // stones: courses of uneven height, each stone a tone of its own, dark joints, moss on some
         var p = vec2<f32>(in.uv.x + in.uv.z, up);
         if (abs(in.n.y) > 0.7) { p = vec2<f32>(in.uv.x, in.uv.z); } // the tops of the capstones
@@ -328,7 +330,9 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
         alb = vec3<f32>(0.075, 0.055, 0.04) * (0.7 + 0.6 * vnoise(vec2<f32>(in.uv.z * 40.0, up * 6.0)));
     }
     // tall narrow windows along a chapel's sides (the walls of nothing else are that high)
-    if (in.mat == C_STONE && up > 1.1 && up < 2.8 && abs(in.uv.z) > 2.6 && abs(fract(in.uv.x / 2.2) - 0.5) < 0.14) { alb = vec3<f32>(0.012, 0.016, 0.022); }
+    if (in.mat == C_DRESSED && up > 1.1 && up < 2.8 && abs(in.uv.z) > 2.6 && abs(fract(in.uv.x / 2.2) - 0.5) < 0.14) { alb = vec3<f32>(0.012, 0.016, 0.022); }
+    // (dressed stone is paler and more even than what is laid up from the fields, and no moss hides it)
+    if (in.mat == C_DRESSED && !(up > 1.1 && up < 2.8 && abs(in.uv.z) > 2.6 && abs(fract(in.uv.x / 2.2) - 0.5) < 0.14)) { alb = mix(vec3<f32>(0.46, 0.42, 0.34), alb * 1.9, 0.45); }
     alb *= mix(1.0, 0.65, pv(P_WETNESS)) * lit;
     let sun = g.sun.xyz;
     let ndl = max((dot(n, sun) + through) / (1.0 + through), 0.0);
