@@ -477,8 +477,14 @@ impl Mixer {
         }
         self.voices.retain(|v| v.t < v.ends);
         // never beyond what the card can say
-        o.map(|x| (x * all * all * 1.4).tanh())
+        let g = gain(all);
+        o.map(|x| (x * g).tanh())
     }
+}
+// what the volume setting (0..1) makes of it. From 70 %, where it starts, to full it goes by the square; below that
+// less steeply, or the lowest steps can hardly be heard
+fn gain(all: f32) -> f32 {
+    1.4 * if all < 0.7 { 0.49 * (all.max(0.0) / 0.7).powf(1.3) } else { all * all }
 }
 fn soft(x: f32) -> f32 {
     let k = (x * 1.6).clamp(0.0, 1.0);
@@ -629,6 +635,21 @@ impl Feet {
         (down, jumped)
     }
 }
+// the world stands still and is silent, but a new volume is let be heard for a moment, so that it can be set by ear
+#[derive(Default)]
+struct Trying {
+    was: Option<f32>,
+    till: Option<Instant>,
+}
+impl Trying {
+    // -> how loud it is to be now
+    fn heard(&mut self, loud: f32, still: bool, now: Instant) -> f32 {
+        if self.was.replace(loud).is_some_and(|was| was != loud) {
+            self.till = Some(now + std::time::Duration::from_secs(2));
+        }
+        if still && !self.till.is_some_and(|till| now < till) { 0.0 } else { loud }
+    }
+}
 // what the game knows this frame
 pub struct Now<'a> {
     pub r: &'a Renderer,
@@ -653,6 +674,7 @@ pub struct Sound {
     roof: bool,
     look: f32, // seconds until the surroundings are looked at again
     air: Air,
+    trying: Trying,
     warm: f32,
     me: Feet,
     others: HashMap<u32, Feet>,
@@ -674,7 +696,7 @@ impl Sound {
             let p = post.clone();
             let _ = std::thread::Builder::new().name("sound".into()).spawn(move || play(p));
         }
-        Sound { post, on, dice: Dice(0x9e37_79b9), ear: Vec3::ZERO, right: Vec3::X, roof: false, look: 0.0, air: Air::default(), warm: 10.0, me: Feet::default(), others: HashMap::new(), doors: HashMap::new(), drops: vec![], fell: 0.0, hips: None, bumped: 0.0, body: Body::default(), deeds: 0, busy: 0.0, ways: None }
+        Sound { post, on, dice: Dice(0x9e37_79b9), ear: Vec3::ZERO, right: Vec3::X, roof: false, look: 0.0, air: Air::default(), trying: Trying::default(), warm: 10.0, me: Feet::default(), others: HashMap::new(), doors: HashMap::new(), drops: vec![], fell: 0.0, hips: None, bumped: 0.0, body: Body::default(), deeds: 0, busy: 0.0, ways: None }
     }
     // reach: at this distance it is half as loud
     fn say(&mut self, at: Vec3, cry: Cry, loud: f32, reach: f32, roofed: bool) {
@@ -808,9 +830,10 @@ impl Sound {
             self.surroundings(&n);
         }
         let w = n.r.weather.get();
+        let all = self.trying.heard(n.loud, n.still, Instant::now());
         let night = !(5.5..20.0).contains(&n.hour);
         let a = &mut self.air;
-        a.all = if n.still { 0.0 } else { n.loud };
+        a.all = all;
         // higher up, by the sea and with a front the wind is stronger
         let force = 0.38 + 0.25 * w.cloud + 0.35 * w.rain + 0.22 * a.sea + ((self.ear.y - 250.0) / 1500.0).clamp(0.0, 0.5);
         a.wind = force * n.r.params.borrow().get("wind").min(2.0);
@@ -1025,6 +1048,23 @@ mod tests {
         o.extend(data);
         std::fs::write(format!("{dir}/{name}.wav"), o).unwrap();
     }
+    // the lowest step can be heard, each step is louder than the one before, and from where it starts on nothing is changed
+    #[test]
+    fn sound_volume() {
+        assert_eq!(gain(0.0), 0.0);
+        assert!(gain(0.1) > 0.04);
+        for i in 0..10 {
+            assert!(gain((i + 1) as f32 / 10.0) > gain(i as f32 / 10.0) * 1.2, "step {i}");
+        }
+        for x in [0.7, 0.8, 1.0f32] {
+            assert!((gain(x) - x * x * 1.4).abs() < 1.0e-5);
+        }
+        assert!((gain(0.6999) - gain(0.7)).abs() < 1.0e-3, "no jump");
+        for i in 1..=10 {
+            let x = i as f32 / 10.0;
+            println!("{:3} %: {:6.1} dB, before {:6.1} dB", i * 10, 20.0 * (gain(x) / 1.4).log10(), 40.0 * x.log10());
+        }
+    }
     // loudest, and how loud on the whole
     fn level(s: &[[f32; 2]]) -> (f32, f32) {
         assert!(s.iter().flatten().all(|x| x.is_finite()), "not a number");
@@ -1235,5 +1275,17 @@ mod tests {
             lands += j.is_some() as usize;
         }
         assert_eq!(lands, 1);
+    }
+    // silent while the world stands still, except just after the volume was set
+    #[test]
+    fn sound_trying() {
+        let mut t = Trying::default();
+        let start = Instant::now();
+        let at = |s: f32| start + std::time::Duration::from_secs_f32(s);
+        assert_eq!(t.heard(0.7, true, at(0.0)), 0.0, "the first one is not a change");
+        assert_eq!(t.heard(0.8, true, at(1.0)), 0.8);
+        assert_eq!(t.heard(0.8, true, at(2.9)), 0.8);
+        assert_eq!(t.heard(0.8, true, at(3.1)), 0.0);
+        assert_eq!(t.heard(0.8, false, at(4.0)), 0.8, "a world that runs is heard as ever");
     }
 }
