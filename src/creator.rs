@@ -11,6 +11,7 @@ pub mod marks;
 pub mod cloth;
 #[path = "cloth_dress.rs"]
 pub mod cloth_dress;
+use cloth_dress::Shoes;
 #[path = "workbench.rs"]
 mod workbench;
 #[path = "stage.rs"]
@@ -101,6 +102,8 @@ pub struct Scene {
     pub imp_hair: Vec<Vec<Vec3>>, // lightweight head-local guide strands for crowd impostor baking
     imp_hair_ready: bool,         // lazily populated on first impostor bake
     pub imp_cloth: Vec<([f32; 3], f32)>, // cached per-vertex impostor clothing (rgb, outward_offset_m)
+    shoes: Option<cloth_dress::Shoes>,   // townspeople only
+    pub shod: Vec<usize>,                // points of the body that are leather
     pub grown: Option<Grown>, // hair that is ready to be given to the card
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
     pub settle: Option<settle::Settle>, // sitting or lying on something
@@ -228,7 +231,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().flat_map(|f| (0..4).map(move |k| [f[k].min(f[(k + 1) % 4]), f[k].max(f[(k + 1) % 4])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], grown: None, hero_ready: true, settle: None };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, hero_ready: true, settle: None };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -285,6 +288,7 @@ impl Scene {
     fn reshape(&mut self) {
         let c = self.shown();
         self.rest = self.d.rest(&c);
+        self.put_shoes_on();
         let b = &c.base.m;
         self.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         let mut next_soft = Soft::new(&self.d, &self.rest, &c);
@@ -343,7 +347,7 @@ impl Scene {
             let tint = scalp_tint(&self.c);
             let col = [[0.75, 0.24, 0.16], [0.14, 0.34, 0.75], [0.78, 0.52, 0.10], [0.50, 0.20, 0.62], [0.12, 0.52, 0.30], [0.10, 0.50, 0.58]];
             let give = if soft && !parts { self.soft.as_ref().map_or_else(|| vec![0.0; self.d.nb], |s| s.give(self.d.nb)) } else { vec![] };
-            let c: Vec<[f32; 4]> = (0..self.d.nb).map(|v| {
+            let mut c: Vec<[f32; 4]> = (0..self.d.nb).map(|v| {
                 if parts {
                     let k = self.d.bones[self.hang[v]].part;
                     let [r, g, b] = col[k];
@@ -355,6 +359,9 @@ impl Scene {
                     [tint[0], tint[1], tint[2], self.scalp.get(v).copied().unwrap_or(0.0)]
                 }
             }).collect();
+            if !parts && !soft {
+                self.leather()(&mut c);
+            }
             let painted = self.cloth.over(c);
             let fine = self.grown.as_mut().and_then(|g| g.fine.take());
             match cg {
@@ -1057,6 +1064,8 @@ impl Scene {
             imp_hair: vec![],
             imp_hair_ready: false,
             imp_cloth: vec![],
+            shoes: None,
+            shod: vec![],
             grown: None,
             hero_ready: false,
             settle: None,
@@ -1081,13 +1090,15 @@ impl Scene {
         *thick = (*thick * thick_scale).clamp(0.18, 0.30);
         s.c.smile = 0.05 + 0.28 * s.rnd();
         s.dress_random();
+        s.shoes = Some(s.shoes_for(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1])));
 
         // Build exact randomized rest mesh ONCE + instant (~0.08 ms) impostor clothing vertex map
         s.rest = s.d.rest(&s.c);
+        s.put_shoes_on();
         let b = &s.c.base.m;
         s.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         s.made += 1;
-        s.imp_cloth = s.cloth.impostor_clothes(&s.d);
+        s.clothes_for_pictures();
 
         // (impostor hair guides build lazily on first bake!)
         if s.c.hair > 0 {
@@ -1159,6 +1170,7 @@ impl Scene {
         pics.extend(["teeth", "tongue"].iter().filter_map(|k| d.fits.iter().find(|f| f.kind == *k)).map(|f| f.tex.clone()));
         pics.extend(fits.iter().map(|f| d.fits[*f].tex.clone()));
         let hide = self.cloth.hides().to_vec();
+        let leather = self.leather();
         move || {
             pics.iter().for_each(|p| crate::studio::read_ahead(p));
             let style = (c.hair > 0).then_some(c.style);
@@ -1166,7 +1178,8 @@ impl Scene {
             let scalp = style.map_or(vec![], |s| groom::scalp(&d, &s, &rest, &c.dabs));
             let fits: Vec<_> = fits.iter().map(|f| (*f, crate::strands::grow(&d, *f, &rest.fit, &crate::studio::png(&format!("{}{}", DIR, d.fits[*f].tex))))).collect();
             let t = scalp_tint(&c);
-            let skin: Vec<[f32; 4]> = (0..d.nb).map(|v| [t[0], t[1], t[2], if hide.get(v).copied().unwrap_or(false) { -1.0 } else { scalp.get(v).copied().unwrap_or(0.0) }]).collect();
+            let mut skin: Vec<[f32; 4]> = (0..d.nb).map(|v| [t[0], t[1], t[2], if hide.get(v).copied().unwrap_or(false) { -1.0 } else { scalp.get(v).copied().unwrap_or(0.0) }]).collect();
+            leather(&mut skin);
             Grown { groom, scalp: Some(scalp), fine: crate::studio::finer(&skin), fits }
         }
     }
@@ -1327,7 +1340,53 @@ impl Scene {
             s = s.wrapping_mul(1664525).wrapping_add(1013904223);
             (s >> 8) as f32 / 16777216.0
         });
+        self.shoes = Some(self.shoes_for(who));
+        self.rest = self.d.rest(&self.c);
+        self.put_shoes_on();
+        self.made += 1;
+        self.said.1 = u32::MAX;
+        self.clothes_for_pictures();
+    }
+    // (dice of its own: the rest of the person stays as it was)
+    fn shoes_for(&self, who: &cloth_dress::Wearer) -> cloth_dress::Shoes {
+        let mut s = self.seed ^ 0x0051_0e50;
+        cloth_dress::shoes(who, &mut || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / 16777216.0
+        })
+    }
+    // Their feet in the rest mesh become shoes: the body drawn in full, the meshes and the pictures are all bent from it
+    fn put_shoes_on(&mut self) {
+        self.shod.clear();
+        let Some(s) = self.shoes else { return };
+        for e in [".L", ".R"] {
+            let leg: Vec<usize> = (0..self.d.nb).filter(|v| {
+                let n = self.d.bones[self.hang[*v]].name.as_str();
+                n.ends_with(e) && ["foot", "toe", "lowerleg"].iter().any(|b| n.starts_with(b))
+            }).collect();
+            let (ankle, ball) = (self.rest.j[self.d.bone(&format!("foot{e}"))], self.rest.j[self.d.bone(&format!("toe3-1{e}"))]);
+            let (p, n, floor) = (&mut self.rest.p, &mut self.rest.n, self.rest.floor);
+            self.shod.extend(cloth_dress::last(p, n, &leg, ankle, ball, floor, s.boot));
+        }
+    }
+    // what meshes and pictures are coloured by. Trouser legs hang over the boots
+    fn clothes_for_pictures(&mut self) {
         self.imp_cloth = self.cloth.impostor_clothes(&self.d);
+        let Some(s) = self.shoes else { return };
+        for &v in &self.shod {
+            if self.imp_cloth[v].1 <= 0.0 {
+                self.imp_cloth[v] = (s.colour, 1e-5);
+            }
+        }
+    }
+    // the same for the body drawn in full: in the paint over the skin, 2 says leather (human.wgsl)
+    fn leather(&self) -> impl Fn(&mut [[f32; 4]]) + Send + 'static {
+        let (shoes, shod) = (self.shoes, self.shod.clone());
+        move |paint| {
+            if let Some(Shoes { colour: [r, g, b], .. }) = shoes {
+                shod.iter().for_each(|v| paint[*v] = [r, g, b, 2.0]);
+            }
+        }
     }
 
     pub fn place_world(&mut self, at: Vec2, yaw: f32) {

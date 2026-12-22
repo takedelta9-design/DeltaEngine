@@ -489,6 +489,23 @@ fn fs_body(v: V) -> Out {
     let lpy = length(py);
     let foot = max(lpx, lpy);                    // metres per pixel
     var o: Out;
+    // shoes and boots (creator.rs paints them 2): no skin, and the flat of the triangle for its normal, as toes lie folded inside
+    if (v.over.a > 1.0) {
+        var f = cross(px, py);
+        f *= inverseSqrt(max(dot(f, f), 1.0e-30));
+        if (dot(f, w) < 0.0) { f = -f; }
+        let l = lit(v.p, f, v.clip.xy);
+        let key = key_c(v.p);
+        let e = key * max(dot(f, u.key.xyz), 0.0) * (l * 0.3183099) + soft(v.p, f);
+        var s = vec3<f32>(0.0);
+        if (l > 0.001) {
+            s = ggx(f, w, u.key.xyz, 0.34, 0.04) * key * l * 0.6;
+        }
+        o.shine = vec4<f32>(s + e * v.over.rgb, 1.0);
+        o.glow = vec4<f32>(0.0);
+        o.alb = vec4<f32>(0.0, 0.0, 0.0, dist);
+        return o;
+    }
     // relief: creases and veins from the photograph, pores from noise
     let h0 = lum(alb);
     let hx = lum(textureSampleGrad(tex, smp, v.uv + ux, ux, uy).rgb);
