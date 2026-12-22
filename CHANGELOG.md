@@ -15,6 +15,15 @@ Not yet tried on a graphics card.
 - **Small life**: smoke from the chimneys, falling leaves, butterflies, midges, fireflies, breath in the cold, dust in the window light, footprints in mud and snow, pigeons that fly up, and ferns that stay bent behind you
 - With rays on, fences, sheds, trees and towers in towns throw shadows
 - Changing the volume in the pause menu lets you hear it for a moment
+- **The land**: fields with walls, hedges, fences and orchards round towns and farms; chapels, ruins and great trees to walk to. New worlds keep a square open in the middle of towns and lay their homes out in more than one way
+- More of the buildings: bay windows, outside stairs, windows that differ by age, wealth and trade, five kinds of doors, workshops that can be told apart, a tall tower in the square of larger places
+- Sloped roof ends, porch posts, sheds and stacks against houses are solid where you see them
+- **Townspeople** walk by age, mood, work and weather, stand in small circles to talk and work with what is in front of them. Their clothes follow their trade, means and the season, with shoes, hats, aprons, belts and scarves. Skirts and coats keep their shape at a distance, and clothes no longer change shade a little way off
+- Windows are lit when somebody at home is up, street lanterns light the ground, mornings have long shadows and a low haze
+- Smoke differs from chimney to chimney, by what burns, and goes with an opened roof; yards and street edges show wear; the trees by the houses are the forest's own
+- With rays on, things stand on the ground and floor, and porches, dormers, sheds and stacks cast shadows
+- **Feel**: the camera keeps up, looks a little ahead and no longer jerks; hands, clothes, jumps and climbing can be heard, and mud sounds like mud. Stairs indoors no longer throw you sideways, and a leap into a steep hill no longer sinks your feet into it
+- Every animal keeps its own speed; the hours pass while the townsfolk are switched off; the low volume steps can be heard
 
 ## 0.12.0 (2026-12-22)
 About 170 repairs, found by going through the whole game.
