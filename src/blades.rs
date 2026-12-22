@@ -207,6 +207,11 @@ mod tests {
     // what asking the land costs, in a real world
     #[test]
     fn grass_low_cost() {
+        // the world is not in the repository: without it there is nothing to ask
+        if !std::path::Path::new(&crate::landmap::dir()).join("height.bin").exists() {
+            println!("SKIPPED grass_low_cost: needs a made world");
+            return;
+        }
         let g = |x: f64, z: f64| crate::world::land_abs(x, z).0;
         let (mut ms, mut most, mut none) = (0.0, 0.0f64, 0);
         for i in 0..400 {
