@@ -949,9 +949,12 @@ impl Book {
             s(format!(", on {}. {} fell ill in {}, {} died. At worst {} had it at the same time. {}", date(x.from), thousands(x.cases as usize), count(x.seen.len(), "place", "places"), thousands(x.dead as usize), thousands(x.peak as usize), if x.till >= TODAY { "It still goes round.".into() } else { format!("The last one got over it on {}.", date(x.till)) })),
         ];
         let l: Vec<Ill> = self.outbreak.of(k).iter().map(|c| self.case(*c)).collect();
-        let n = l.len().max(1) as f32;
+        // the shares are of those who caught it here, from somebody or the water: not of the first one, who brought it
+        let caught = l.iter().filter(|c| c.how <= 4).count();
+        let n = caught.max(1) as f32;
         let how = |h: u32| l.iter().filter(|c| c.how == h).count() as f32 / n * 100.0;
-        let mut round = vec![line(NEVER, vec![s(format!("{:.0} % caught it at home, {:.0} % at work, {:.0} % at school, {:.0} % in the street or from the water there, {:.0} % from somebody on a journey.", how(0), how(1), how(2), how(3), how(4)))])];
+        let shares = if caught == 0 { "Nobody else caught it.".into() } else { format!("{:.0} % caught it at home, {:.0} % at work, {:.0} % at school, {:.0} % in the street or from the water there, {:.0} % from somebody on a journey.", how(0), how(1), how(2), how(3), how(4)) };
+        let mut round = vec![line(NEVER, vec![s(shares)])];
         let mut gave: HashMap<u32, u32> = HashMap::new();
         l.iter().filter(|c| c.by != NONE).for_each(|c| *gave.entry(c.by).or_default() += 1);
         let mut gave: Vec<(u32, u32)> = gave.into_iter().collect();

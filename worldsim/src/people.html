@@ -221,11 +221,11 @@ function sickness(k) {
 <h2>The worst</h2><ul class="story">${[...l].sort((a, b) => b[1].dead - a[1].dead).slice(0, 12).map(a => strainLine(...a)).join("")}</ul><h2>All of them</h2><ul class="story">${l.map(a => strainLine(...a)).join("")}</ul>`;
     return;
   }
-  const l = [...outbreak(k)].map(caseOf), how = h => Math.round(l.filter(c => c.how === h).length / Math.max(1, l.length) * 100), sum = {}, gave = {};
+  const l = [...outbreak(k)].map(caseOf), caught = l.filter(c => c.how <= 4).length, how = h => Math.round(l.filter(c => c.how === h).length / Math.max(1, caught) * 100), sum = {}, gave = {};
   for (const c of l) { const e = sum[c.place] ||= [0, 0]; e[0]++; e[1] += c.dies; if (c.by !== NONE) gave[c.by] = (gave[c.by] || 0) + 1; }
   const dead = l.filter(c => c.dies);
   main.innerHTML = `<h1>${upper(N.ills[k])}, year ${year(x.from)}</h1><p class="lead">${who(x.first)}, ${age(x.first, x.from)}, was the first to have it, in ${place(x.place)}, on ${date(x.from)}. ${num(x.cases)} fell ill in ${num(x.seen.length)} ${some(x.seen.length, "place", "places")}, ${num(x.dead)} died. At worst ${num(x.peak)} had it at the same time.</p>
-<h2>How it went round</h2><p class="lead">${how(0)} % caught it at home, ${how(1)} % at work, ${how(2)} % at school, ${how(3)} % in the street or from the water there, ${how(4)} % from somebody on a journey.</p><ul class="story">${Object.entries(gave).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(g => g[1] > 2).map(g => `<li><time>${g[1]} others</time><div>had it from ${who(+g[0])}</div></li>`).join("")}</ul>
+<h2>How it went round</h2><p class="lead">${caught ? `${how(0)} % caught it at home, ${how(1)} % at work, ${how(2)} % at school, ${how(3)} % in the street or from the water there, ${how(4)} % from somebody on a journey.` : "Nobody else caught it."}</p><ul class="story">${Object.entries(gave).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(g => g[1] > 2).map(g => `<li><time>${g[1]} others</time><div>had it from ${who(+g[0])}</div></li>`).join("")}</ul>
 <h2>Where it went</h2><ul class="story">${x.seen.slice(0, 200).map(([t, d, f]) => `<li><time>${date(d).split(",")[0]}</time><div>${place(t)}${f >= 0 && f !== t && f !== NONE ? ", from " + place(f) : ""} <span class="soft">${num((sum[t] || [0])[0])} ill${(sum[t] || [0, 0])[1] ? ", " + num(sum[t][1]) + " died" : ""}</span></div></li>`).join("")}</ul>
 ${dead.length ? `<h2>Who died of it</h2><ul class="story">${dead.slice(0, 200).map(c => `<li><time>${date(c.ends).split(",")[0]}</time><div>${who(c.who)} <span class="soft">${age(c.who, c.ends)}, in ${W.places[c.place].name}</span></div></li>`).join("")}</ul>` : ""}`;
 }
