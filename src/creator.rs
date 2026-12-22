@@ -3198,6 +3198,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.c.wear(v);
                 }
                 Id::Pick(i) => {
+                    self.remember();
                     let l = &self.s.lists;
                     let n = [l.skins.len(), l.eyes.len(), l.brows.len(), l.lashes.len()][i];
                     let c = &mut self.s.c;
