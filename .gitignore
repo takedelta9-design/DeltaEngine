@@ -7,6 +7,7 @@
 /saves/
 /backup/
 /settings.txt
+/characters/last.for
 /crash.log
 __pycache__/
 *.pyc

@@ -3160,7 +3160,11 @@ fn live(st: Studio, s: Scene, v: View) {
                 }
                 4 => {
                     self.p.note = match save_keeping("characters/last.txt", &self.s.text(), &mut self.kept) {
-                        Ok(said) => said,
+                        // (for the game that is played, or was last, and for new ones: saves.rs)
+                        Ok(said) => match crate::saves::made_for(std::path::Path::new(""), &crate::front::Settings::read().save) {
+                            Ok(()) => said,
+                            Err(e) => format!("{said}; no game could be told of it: {e}"),
+                        },
                         Err(e) => format!("could not save: {}", e),
                     };
                 }

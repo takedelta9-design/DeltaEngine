@@ -537,7 +537,7 @@ afterwards. That takes the other hand free and ground that is not too steep; pus
 - Loading: the place decides the origin (`world::set_org`) and the trees (`grove::choose`) before anything is worked out; things come back when the debris is ready (`hands::put_back`, without movement).
 - `high` is the height of the feet (a floor, a bridge); games without it start on the land. What was taken and which houses were searched is set in the loader (`Save::touched`), before anything is filled.
 - `hunger <kcal> <hours starved>`: without that line they begin three quarters full. Whoever is loaded has at least six hours of the game left to find food.
-- A person changed in the creator after the save comes as they are in the creator (`person_now`).
+- Each game keeps its own person. What the creator saves is for new games and for the game played last or now (`characters/last.for`, `saves::Who`).
 
 ### The dry run (`dry_run.rs`)
 A whole world is loaded, entered, drawn, saved and gone on with on wgpu's stand-in device: no graphics card, about ten seconds. It finds what the shader checks cannot: bindings that do not fit, sizes that differ.

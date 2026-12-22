@@ -2,6 +2,8 @@
 // beside it and then takes its place; the two before it are kept. Whoever reads one takes the newest that has its last line.
 //   in it: the world, where the player stands and looks, day and weather, what there is (in hands, bags, on the back, lying about), what was
 //   taken out of the forest, and the person. Not in it: other people and birds, they come anew.
+// Each game keeps its own person. characters/last.txt, which the creator writes, is for new games, and for the game it was written for
+//   (characters/last.for says which: the one that was played last, or is being played).
 use super::creator::act::hands;
 use super::creator::goods::{self, Look, Place};
 use super::creator::stage::{Item, Shape};
@@ -17,6 +19,7 @@ const FORM: u32 = 1; // raise it when older programs could no longer read what i
 const FILES: [&str; 4] = ["now.txt", "new.txt", "before.txt", "before2.txt"];
 const FOREST: &str = "Forest";
 const PERSON: &str = "characters/last.txt";
+const MADE_FOR: &str = "characters/last.for"; // which game the creator wrote it for, and when
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Where {
@@ -57,7 +60,75 @@ pub struct Save {
     pub gone: Vec<u64>, // the animals that have died
     pub hunger: Option<Hunger>, // games from before there was hunger do not say
     pub person: String,
+    pub creator: Option<u128>, // the last change from the creator that this game knows of; games from before do not say
     pub when: Option<SystemTime>,
+}
+// What the creator saved last (`at`: 0, nothing) and for which game. None: nobody said, it is from an older creator or written by hand
+struct Made {
+    at: u128,
+    game: Option<String>,
+}
+// (the folder that characters/ is in: the game's own, but for tests)
+fn changed(root: &Path) -> Option<SystemTime> {
+    std::fs::metadata(root.join(PERSON)).and_then(|m| m.modified()).ok()
+}
+fn made(root: &Path) -> Made {
+    let at = changed(root).and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    let text = std::fs::read_to_string(root.join(MADE_FOR)).unwrap_or_default();
+    let mut l = text.lines();
+    let game = l.next().and_then(|l| l.strip_prefix("game")).map(|g| g.trim().to_string());
+    let then = l.next().and_then(|l| l.strip_prefix("at ")).and_then(|t| t.trim().parse::<u128>().ok());
+    // (changed again since it was said: it says nothing about what is there now)
+    Made { at, game: game.filter(|_| then == Some(at)) }
+}
+// the person there now is for this game. Empty: for one that has no folder yet
+pub fn made_for(root: &Path, game: &str) -> std::io::Result<()> {
+    std::fs::write(root.join(MADE_FOR), format!("game {game}\nat {}\n", made(root).at))
+}
+// Who is played, from the start of the game on
+#[derive(Default)]
+pub struct Who {
+    seen: u128, // the last change from the creator that is taken care of
+    new: bool,  // a new game that was not saved yet
+    instead: Option<String>, // the creator was used on this game while it runs: that is what gets written down, and comes next time
+}
+impl Who {
+    // the person to begin with (None: as characters/last.txt has them), for the game that goes on or for a new one
+    pub fn begin(root: &Path, save: Option<&Save>) -> (Option<String>, Who) {
+        let m = made(root);
+        let Some(s) = save else { return (None, Who { seen: m.at, new: true, instead: None }) };
+        let mine = m.game.as_deref() == Some(s.id.as_str());
+        let take = match s.creator {
+            Some(seen) => mine && seen != m.at,
+            // a game from before it was noted down: as it was until now, the newer of the two. But not what was made for another game
+            None => mine || (m.game.is_none() && matches!((changed(root), s.when), (Some(c), Some(w)) if c > w)),
+        };
+        let new = take.then(|| std::fs::read_to_string(root.join(PERSON)).ok()).flatten();
+        // (it was to be taken and could not be read: the next time it is tried again)
+        let seen = if take && new.is_none() { s.creator.unwrap_or(0) } else { m.at };
+        (new.or_else(|| (!s.person.is_empty()).then(|| s.person.clone())), Who { seen, new: false, instead: None })
+    }
+    // before a game is written down (it has its folder by now)
+    pub fn put(&mut self, root: &Path, s: &mut Save) {
+        let m = made(root);
+        let mine = m.game.as_deref() == Some(s.id.as_str()) || (self.new && m.game.as_deref() == Some(""));
+        if mine && m.at != self.seen {
+            if let Ok(t) = std::fs::read_to_string(root.join(PERSON)) {
+                (self.instead, self.seen) = (Some(t), m.at);
+            }
+        }
+        // a new game began with what the creator had made: that was for this one, older games do not get it
+        if self.new && m.game.is_some() && m.at == self.seen {
+            if let Err(e) = made_for(root, &s.id) {
+                eprintln!("{MADE_FOR} could not be written: {e}");
+            }
+        }
+        self.new = false;
+        if let Some(t) = &self.instead {
+            s.person = t.clone();
+        }
+        s.creator = Some(self.seen);
+    }
 }
 fn nums(t: &str) -> Vec<f64> {
     t.split_whitespace().map_while(|x| x.parse::<f64>().ok().filter(|v| v.is_finite())).collect()
@@ -160,6 +231,7 @@ impl Save {
         self.hunger.iter().for_each(|h| o += &format!("hunger {} {}\n", h.kcal, h.starved));
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
+        self.creator.iter().for_each(|c| o += &format!("creator {c}\n"));
         self.person.lines().for_each(|l| o += &format!("person {l}\n"));
         o + "end\n"
     }
@@ -198,6 +270,7 @@ impl Save {
                 "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
                 "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
                 "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
+                "creator" => s.creator = v.trim().parse().ok(),
                 "person" => s.person += &format!("{v}\n"),
                 _ => {}
             }
@@ -249,12 +322,6 @@ impl Save {
         for (n, v) in &self.sets {
             p.set(n, *v);
         }
-    }
-    // the person as saved. None: they were changed in the creator since then, and come as they are there
-    pub fn person_now(&self) -> Option<String> {
-        let changed = std::fs::metadata(PERSON).and_then(|m| m.modified()).ok();
-        let later = matches!((changed, self.when), (Some(c), Some(w)) if c > w);
-        (!later && !self.person.is_empty()).then(|| self.person.clone())
     }
     pub fn sky(&self, r: &Renderer, wild: &mut wild::Wild) {
         let t = self.time;
@@ -428,6 +495,90 @@ mod tests {
         one(6.0).put(&dir).unwrap();
         assert_eq!([read("now.txt"), read("before.txt"), read("before2.txt")], [Some(6.0), Some(5.0), Some(4.0)]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // a folder of its own with characters/ in it; the creator saves this person, for this game, at this second
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("treeworld_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("characters")).unwrap();
+        dir
+    }
+    fn at(second: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000 + second)
+    }
+    fn creates(root: &Path, person: &str, game: Option<&str>, second: u64) {
+        std::fs::write(root.join(PERSON), person).unwrap();
+        std::fs::File::options().write(true).open(root.join(PERSON)).unwrap().set_modified(at(second)).unwrap();
+        if let Some(g) = game {
+            made_for(root, g).unwrap();
+        }
+    }
+    // the game is loaded, saved and written to the disk and read back, as a second of the clock says
+    fn plays(root: &Path, save: &Save, second: u64) -> (Option<String>, Save) {
+        let (person, mut who) = Who::begin(root, Some(save));
+        (person.clone(), writes(root, &mut who, &save.id, person.as_deref().unwrap_or_default(), second))
+    }
+    fn writes(root: &Path, who: &mut Who, id: &str, on_screen: &str, second: u64) -> Save {
+        let mut s = Save { id: id.into(), world: "42".into(), person: on_screen.into(), ..Default::default() };
+        who.put(root, &mut s);
+        Save { id: id.into(), when: Some(at(second)), ..Save::read(&s.text()).expect("it can be read") }
+    }
+    // a game from before each had its own person shows the one it showed until now, and keeps them from then on
+    #[test]
+    fn saves_old_person() {
+        let root = folder("old_person");
+        let old = |id: &str| Save { id: id.into(), world: "42".into(), person: "age 30\n".into(), when: Some(at(10)), ..Default::default() };
+        assert!(!old("1").text().contains("creator"));
+        // saved after the creator was used: its own. Before: the creator's
+        creates(&root, "age 20\n", None, 5);
+        assert_eq!(Who::begin(&root, Some(&old("1"))).0.as_deref(), Some("age 30\n"));
+        creates(&root, "age 50\n", None, 15);
+        let (person, one) = plays(&root, &old("1"), 20);
+        assert_eq!((person.as_deref(), one.person.as_str()), (Some("age 50\n"), "age 50\n"));
+        // from the next save on they are that game's, whatever the creator does for others
+        creates(&root, "age 60\n", None, 25);
+        assert_eq!(Who::begin(&root, Some(&one)).0.as_deref(), Some("age 50\n"));
+        // a game not loaded since does not take what was made for another one either
+        creates(&root, "age 70\n", Some("1"), 30);
+        assert_eq!(Who::begin(&root, Some(&old("2"))).0.as_deref(), Some("age 30\n"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+    // two games with different people: each keeps theirs, the creator changes the one it was used on
+    #[test]
+    fn saves_two_people() {
+        let root = folder("two_people");
+        creates(&root, "age 20\n", Some(""), 1);
+        // two new games, one after the other, each with what the creator had at its start
+        let (person, mut who) = Who::begin(&root, None);
+        assert_eq!(person, None);
+        let one = writes(&root, &mut who, "1", "age 20\n", 2);
+        creates(&root, "age 40\n", Some("1"), 3); // (the first is the one played last: it says so)
+        let (_, mut who) = Who::begin(&root, None);
+        let two = writes(&root, &mut who, "2", "age 40\n", 4);
+        // that was for the second one
+        assert_eq!(Who::begin(&root, Some(&one)).0.as_deref(), Some("age 20\n"));
+        assert_eq!(Who::begin(&root, Some(&two)).0.as_deref(), Some("age 40\n"));
+        // the creator while the second game is closed
+        creates(&root, "age 50\n", Some("2"), 5);
+        assert_eq!(plays(&root, &one, 6).0.as_deref(), Some("age 20\n"));
+        let (person, two) = plays(&root, &two, 7);
+        assert_eq!(person.as_deref(), Some("age 50\n"));
+        // and while the first one runs: the saves from then on have the new person, though the old one is still on the screen
+        let (_, mut who) = Who::begin(&root, Some(&one));
+        creates(&root, "age 60\n", Some("1"), 8);
+        assert_eq!(writes(&root, &mut who, "1", "age 20\n", 9).person, "age 60\n");
+        creates(&root, "age 70\n", Some("2"), 10);
+        let one = writes(&root, &mut who, "1", "age 20\n", 11);
+        assert_eq!(Who::begin(&root, Some(&one)).0.as_deref(), Some("age 60\n"));
+        assert_eq!(Who::begin(&root, Some(&two)).0.as_deref(), Some("age 70\n"));
+        // while a new game runs that has no folder yet
+        let (_, mut who) = Who::begin(&root, None);
+        creates(&root, "age 80\n", Some(""), 12);
+        let three = writes(&root, &mut who, "3", "age 70\n", 13);
+        assert_eq!(three.person, "age 80\n");
+        assert_eq!(Who::begin(&root, Some(&one)).0.as_deref(), Some("age 60\n"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     // hunger is written down and read again; a game from before there was any begins like a new one

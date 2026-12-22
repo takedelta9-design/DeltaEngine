@@ -3593,6 +3593,7 @@ fn say_it_stopped(why: String) {
 struct LoadedWorld {
     r: Box<Renderer>,
     player: Option<(creator::Scene, studio::Studio)>,
+    who: saves::Who,
     spawn_xz: glam::Vec2,
     spawn_yaw: f32,
     params: Params,
@@ -3642,7 +3643,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let (rw, rh) = ((w as f32 * scale).round() as u32, (h as f32 * scale).round() as u32);
             // Overlap playable character loading (1.3-2.2 s) concurrently with forest atlas/debris loading!
             let gpu_char = gpu_bg.clone();
-            let person = save.as_ref().and_then(|s| s.person_now());
+            let (person, who) = saves::Who::begin(std::path::Path::new(""), save.as_ref());
             let char_handle = std::thread::spawn(move || creator::Scene::new_world(gpu_char, rw, rh, person));
 
             let r = build_with(gpu_bg, Some(early), w, h, &trees_here(), start, false, Some(&prog_bg));
@@ -3666,7 +3667,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
             LoadProgress::set(Some(&prog_bg), 1.0, "Entering forest...", "");
             pipes::save(&r.gpu.device);
-            let _ = tx.send(LoadedWorld { r: Box::new(r), player, spawn_xz, spawn_yaw, params: start });
+            let _ = tx.send(LoadedWorld { r: Box::new(r), player, who, spawn_xz, spawn_yaw, params: start });
         }); })
     };
 
@@ -3711,6 +3712,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         making: Option<making::Making>, // the world from above, while it is made or loaded
         ready: f32, // seconds since it was loaded
         game: String, // the folder of this game in saves/; empty: none yet
+        who: saves::Who, // and who is played in it
         played: f64,  // seconds
         unsaved: f32, // seconds since the last time it was saved
         dead: f32,    // seconds since they died
@@ -3981,6 +3983,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
             let mut s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
             s.far = Some(self.above.kept());
+            self.who.put(std::path::Path::new(""), &mut s);
             self.saver = Some(s.write());
             self.unsaved = 0.0;
             if self.front.set.save != self.game {
@@ -4769,6 +4772,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 self.ui_gpu = Some(ui_gpu::UiRenderer::new(&loaded.r.gpu, sc.format(), sc.image_view(), (loaded.r.w, loaded.r.h)));
                             }
                             self.player = loaded.player;
+                            self.who = loaded.who;
                             self.params = loaded.params;
                             self.world_key = self.params.world_key();
                             if let Some(s) = &self.front.load {
@@ -5577,6 +5581,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         clock: 0.0,
         ready: 0.0,
         game: String::new(),
+        who: Default::default(),
         played: 0.0,
         unsaved: 0.0,
         dead: 0.0,
