@@ -126,7 +126,6 @@ impl Town {
         // that is not open yet: the baker is up before everybody, the shops are not
         let baker = shop.is_some_and(|k| t.solids[k as usize].inner.is_some_and(|i| i.trade as usize == BAKER));
         let (opens, shuts) = if shop.is_none() { (0.0, 0.0) } else { (if baker { 0.0 } else { 7.8 }, if week == 5 || baker { 12.6 } else { 17.0 }) };
-        let to_shop = shop.map_or(0.0, |k| walk(t, d.home, k));
         let free = |l: &mut Vec<(f32, Deed)>, r: &mut Dice, from: f32, to: f32| {
             let mut h = from;
             while h < to - 0.3 {
@@ -139,7 +138,7 @@ impl Town {
                     else { (home(Do::Rest), r.of(0.8, 2.0)) }
                 } else if week >= 5 && k > 0.62 {
                     if k < 0.75 { (self.visit(b, t, d, r).unwrap_or(home(Do::Rest)), r.of(0.7, 1.8)) } else { (home(Do::Rest), r.of(0.7, 2.0)) }
-                } else if k < 0.24 && !cold && (opens..shuts).contains(&(h + to_shop)) && week != 6 { (Deed { what: Do::Buy, house: shop.unwrap() }, r.of(0.25, 0.6)) }
+                } else if k < 0.24 && !cold && (opens..shuts).contains(&(h + shop.map_or(0.0, |s| walk(t, l.last().unwrap().1.house, s)))) && week != 6 { (Deed { what: Do::Buy, house: shop.unwrap() }, r.of(0.25, 0.6)) }
                 else if k < 0.42 && !cold { (home(Do::Garden), r.of(0.6, 1.6)) }
                 else if k < 0.60 && !cold { (home(Do::Stroll), r.of(0.6, 1.4)) }
                 else if k < 0.80 && !cold { (self.visit(b, t, d, r).unwrap_or(home(Do::Garden)), r.of(0.7, 1.6)) }
@@ -1298,6 +1297,32 @@ mod tests {
         }
         println!("RESULT {bought} errands to a shop in the week");
         assert!(bought > 0);
+    }
+    // and nobody who goes on to the shop from somewhere else, a visit say, gets there after it has shut
+    #[test]
+    fn town_shops_reached() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
+        let (mut bought, mut late) = (0, 0);
+        for p in (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY) {
+            let Some(t) = Town::new(&b, p) else { continue };
+            for day in 0..14 {
+                for i in 0..t.all.len() {
+                    for a in t.plan(&b, i, day).windows(2).filter(|a| a[1].1.what == Do::Buy) {
+                        let baker = w.solids[a[1].1.house as usize].inner.is_some_and(|i| i.trade as usize == BAKER);
+                        let shuts = if day % 7 == 5 || baker { 12.6 } else { 17.0 };
+                        late += (a[1].0 + walk(w, a[0].1.house, a[1].1.house) >= shuts + 0.01) as i32;
+                        bought += 1;
+                    }
+                }
+            }
+        }
+        println!("RESULT {late} of {bought} errands to a shop end at a shut door");
+        assert!(bought > 0 && late == 0);
     }
     // HOUR=8 SECS=60: a town lives round the player. Nobody goes through walls, gets stuck or stands where the ground is not
     #[test]
