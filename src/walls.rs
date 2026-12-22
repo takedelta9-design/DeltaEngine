@@ -192,12 +192,16 @@ fn texel(layer: u32, x: f32, y: f32) -> Texel {
         }
         TIN | _ => {
             // corrugated sheets, two down the square, rust running from the laps
-            let wave = 0.5 + 0.5 * (x * 18.0 * std::f32::consts::TAU).cos();
+            let wave = 0.5 + 0.5 * (x * 12.0 * std::f32::consts::TAU).cos();
+            // sheets three across, none quite the tone of the next, each lapped over its neighbour
+            let sheet = ((x * 3.0) as i32, (y * 2.0) as i32);
+            let tone = 0.86 + 0.28 * chance(sheet.0, sheet.1, 27);
+            let seam = 1.0 - 0.4 * (1.0 - ((x * 3.0).fract() / 0.05).min(1.0));
             let v = y * 2.0 - (y * 2.0).floor();
             let lap = 1.0 - 0.45 * (1.0 - (v / 0.035).min(1.0));
             // thin streaks under some of the laps
             let rust = (noise(x, y, 3, 2, 25) * noise(x, y, 40, 4, 26) * (1.0 - 0.6 * v) - 0.3).max(0.0) * 1.8;
-            let col = rgb(140.0, 142.0, 140.0).lerp(rgb(128.0, 74.0, 44.0), rust.min(1.0)) * (0.86 + 0.16 * grain + 0.12 * blotch) * lap;
+            let col = rgb(140.0, 142.0, 140.0).lerp(rgb(128.0, 74.0, 44.0), rust.min(1.0)) * (0.86 + 0.16 * grain + 0.12 * blotch) * lap * tone * seam * (0.68 + 0.5 * wave);
             Texel { col, h: wave * 0.9 + 0.1 * v, rough: (0.45 + 0.45 * rust).min(0.9) }
         }
     }
