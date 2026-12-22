@@ -25,7 +25,6 @@ pub const POST: u8 = 7;
 pub const CLOTH: u8 = 9; // curtains, rugs, pictures and small things (homely.rs): looked at, never bumped into
 #[path = "homely.rs"]
 mod homely;
-pub use homely::finish;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use { Living, Kitchen, Bed, Bath, Store, Landing, Shop, Bar, Office, School, Ward, Work, Barn, Passage, Study }

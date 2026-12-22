@@ -5,7 +5,7 @@ use super::*;
 use super::CLOTH;
 use worldsim::people::trades::*;
 
-// how well off, as far as one sees it in a room
+// how well off, as far as one sees it in a room. finish.wgsl has the same steps for the walls
 pub const POOR: u8 = 0;
 pub const PLAIN: u8 = 1;
 pub const COMFORTABLE: u8 = 2;
@@ -18,11 +18,6 @@ pub fn tier(wealth: f32) -> u8 {
         _ => RICH,
     }
 }
-// for rooms.wgsl: the finish of the walls (finish.wgsl)
-pub fn finish(i: &Inside) -> u8 {
-    tier(i.facts.wealth) * 8 + (worldsim::grid::hash(i.seed ^ 0x3a11) >> 7 & 7) as u8
-}
-
 // the colours of cloth and small things: finish.wgsl has them in the same order
 pub const SACKING: u8 = 0;
 pub const LINEN: u8 = 1;
@@ -501,6 +496,18 @@ impl Maker<'_> {
             }
             COMFORTABLE => self.frames(front, 2, false),
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_walls_go_by_the_same_steps() {
+        assert!(include_str!("finish.wgsl").contains("select(select(select(3u, 2u, w < 0.62), 1u, w < 0.45), 0u, w < 0.30)"));
+        for (w, t) in [(0.29, POOR), (0.30, PLAIN), (0.45, COMFORTABLE), (0.62, RICH)] {
+            assert_eq!(tier(w), t);
         }
     }
 }

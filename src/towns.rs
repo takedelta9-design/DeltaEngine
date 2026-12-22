@@ -472,7 +472,7 @@ pub fn out_whole(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
 }
 fn out_of(p: Vec2, y: f32, r: f32, tall: f32, step: f32, rooms: bool) -> Vec2 {
     let Some(t) = get() else { return Vec2::ZERO };
-    let mut by = Vec2::ZERO;
+    let mut by = crate::yards::out(p, y, r, tall, step); // fences and what stands in the yards
     for s in t.at(world::to_abs2(p)).filter(|s| !s.deck && s.eave > y + step && s.foot < y + tall) {
         let q = s.mine(world::to_abs2(p + by));
         if let Some(m) = crate::inside::plan_of(s.k).filter(|_| rooms) {
@@ -618,6 +618,7 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
 // ---- Drawn
 pub struct Homes {
     pub houses: wgpu::Buffer, // the ones with rooms, for rooms.wgsl
+    pub walls: crate::walls::Walls,
     nears: wgpu::Buffer,      // for each building whether it is one of them
     pub openings: wgpu::Buffer,
     buf: wgpu::Buffer, // the pieces, one instance each
@@ -681,12 +682,13 @@ impl Homes {
         let group = |p: &wgpu::RenderPipeline, e: &[wgpu::BindGroupEntry]| landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("homes"), layout: &p.get_bind_group_layout(0), entries: e });
         let g0 = || wgpu::BindGroupEntry { binding: 0, resource: l.g.as_entire_binding() };
         let b253 = || wgpu::BindGroupEntry { binding: 253, resource: buildings.as_entire_binding() };
-        let bg = group(&draw, &[&[g0(), wgpu::BindGroupEntry { binding: 249, resource: houses.as_entire_binding() }, wgpu::BindGroupEntry { binding: 250, resource: nears.as_entire_binding() }, b253(), wgpu::BindGroupEntry { binding: 254, resource: openings.as_entire_binding() }][..], l.scene].concat());
+        let walls = crate::walls::Walls::new(gpu);
+        let bg = group(&draw, &[&walls.entries()[..], &[g0(), wgpu::BindGroupEntry { binding: 249, resource: houses.as_entire_binding() }, wgpu::BindGroupEntry { binding: 250, resource: nears.as_entire_binding() }, b253(), wgpu::BindGroupEntry { binding: 254, resource: openings.as_entire_binding() }][..], l.scene].concat());
         let which: Vec<wgpu::Buffer> = (0..3u32).map(|k| ub("homes cascade", bytemuck::cast_slice(&[k, 0, 0, 0]))).collect();
         let bg_casc = which.iter().map(|w| group(&casc, &[g0(), b253(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub("homes sun", &[0u8; 64]));
         let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), b253(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Homes { houses, nears, openings, buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, seen: Default::default(), close: Default::default() })
+        Some(Homes { walls, houses, nears, openings, buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, seen: Default::default(), close: Default::default() })
     }
     // a house has rooms from now on (which of `houses` it is, + 1), or none any more (0)
     pub fn mark(&self, q: &wgpu::Queue, k: u32, v: u32) {

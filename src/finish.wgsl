@@ -1,5 +1,10 @@
 // What the walls inside are finished with, by how well off the household is, and the colours of cloth (homely.rs has the same numbers).
 // code: tier * 8 + a die. a: how much of the light it keeps
+fn finish_of(facts: u32, key: u32) -> u32 {
+    let w = wealth_of(facts);
+    let tier = select(select(select(3u, 2u, w < 0.62), 1u, w < 0.45), 0u, w < 0.30);
+    return tier * 8u + ((key >> 3u) & 7u);
+}
 fn wall_finish(code: u32, along: f32, y: f32, px: f32, grain: f32) -> vec4<f32> {
     let tier = code / 8u;
     let die = code % 8u;

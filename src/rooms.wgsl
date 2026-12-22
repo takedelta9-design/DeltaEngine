@@ -145,7 +145,10 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     let wp = world_of(in.wp);
     let px = max(length(vec2<f32>(length(dpdx(in.wp)), length(dpdy(in.wp)))) * 0.7, 1.0e-4);
     let q = in.q;
-    let n = in.n.xyz;
+    age_of(bitcast<u32>(h.more.w), in.n.z);
+    q_dx = dpdx(in.q);
+    q_dy = dpdy(in.q);
+    var n = in.n.xyz;
     let nq = in.nq.xyz;
     let key = bitcast<u32>(h.more.z);
     let grain = vnoise(vec2<f32>(q.x * 5.0 + q.y * 3.1, q.z * 5.0 + q.y * 4.3)) * 0.6 + vnoise(vec2<f32>(q.x * 23.0 - q.y * 17.0, q.z * 23.0 + q.y * 19.0)) * 0.4;
@@ -163,13 +166,14 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         let w = wall_paint(f, q, h.size, h.paint, h.more.z, h.open.xy, px, dist, true);
         alb = w.alb;
         shade = w.lit;
+        n = bumped(n, w.slope);
     } else if (stuff < 2u) {
         if (nq.y > 0.5) {
             // where it is cut open
             alb = vec3<f32>(0.085, 0.078, 0.070);
         } else {
             let along = select(q.x, q.z, abs(nq.x) > 0.5);
-            let w = wall_finish(u32(h.more.w), along, y, px, grain);
+            let w = wall_finish(finish_of(bitcast<u32>(h.more.w), key), along, y, px, grain);
             alb = w.rgb;
             shade *= w.a;
             if (y < 0.11 && y > 0.0) { alb = vec3<f32>(0.42, 0.38, 0.32); shade *= 1.0 - 0.4 * smoothstep(0.10, 0.11, y); }

@@ -11,6 +11,7 @@
 // the real clothes, and there are no grass blades (their haze is drawn), trees, clouds, mist, water or rays.
 use super::*;
 use crate::houses;
+use crate::yards;
 use crate::things;
 use glam::{DVec2, Vec2};
 use worldsim::people::trades;
@@ -219,6 +220,9 @@ impl Dice {
     }
 }
 // the maps of a flat, temperate, empty land
+pub fn test_land() {
+    flat_land()
+}
 fn flat_land() {
     let n = (landmap::N * landmap::N) as usize;
     let m = (landmap::M * landmap::M) as usize;
@@ -420,7 +424,10 @@ fn limb(o: &mut Vec<Vert>, a: Vec3, b: Vec3, ra: f32, rb: f32, c: Vec3) {
 }
 fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let mut d = Dice(f.seed * 7919);
-    let worn = creator::random_garments(f.male, &mut || d.next());
+    // one of each in turn: a household in the middle or not, young or old, at work or at home
+    let trade = [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10];
+    let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0 };
+    let worn = creator::cloth_dress::outfit(&who, &mut || d.next());
     let colour = |i: usize| worn[i].map(|g| g.colour());
     let skin = Vec3::new(0.42, 0.24, 0.16);
     let top = colour(0).unwrap_or(skin);
@@ -440,8 +447,10 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
         limb(o, knee, p(s * 0.11, 0.05), 0.058, 0.040, legs.unwrap_or(skin));
         limb(o, p(s * 0.11, 0.04), p(s * 0.11, 0.04) + fwd * 0.14, 0.045, 0.035, skin); // nobody wears shoes yet
         let elbow = p(s * 0.27, 1.13);
-        limb(o, p(s * 0.20, 1.42), elbow, 0.058, 0.043, coat);
-        limb(o, elbow, p(s * 0.29, 0.85), 0.040, 0.030, coat);
+        // a waistcoat has no sleeves: the shirt's are seen
+        let sleeve = if worn[2].is_some_and(|g| g.wear == 1) { top } else { coat };
+        limb(o, p(s * 0.20, 1.42), elbow, 0.058, 0.043, sleeve);
+        limb(o, elbow, p(s * 0.29, 0.85), 0.040, 0.030, sleeve);
         limb(o, p(s * 0.29, 0.82), p(s * 0.295, 0.77), 0.032, 0.025, skin);
     }
     limb(o, p(0.0, 0.98), p(0.0, 1.40), if f.male { 0.155 } else { 0.135 }, if f.male { 0.19 } else { 0.165 }, coat);
@@ -449,6 +458,10 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let skirt = match bot_wear { Some(18) => Some((0.70, 0.18)), Some(19) => Some((0.55, 0.16)), Some(20) => Some((0.50, 0.27)), Some(21) => Some((0.18, 0.28)), _ => dress.then_some((0.55, 0.25)) };
     if let Some((hem, wide)) = skirt {
         limb(o, p(0.0, 1.02), p(0.0, hem), 0.14, wide, if dress { top } else { legs.unwrap_or(top) });
+    }
+    // the tails of a long coat
+    if worn[2].is_some_and(|g| g.wear == 10) {
+        limb(o, p(0.0, 1.02), p(0.0, 0.55), 0.17, 0.23, coat);
     }
     limb(o, p(0.0, 1.46), p(0.0, 1.53), 0.05, 0.05, skin);
     limb(o, p(0.0, 1.60), p(0.0, 1.68), 0.095, 0.095, skin);
@@ -493,6 +506,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     flat_land();
     towns::set_made(&s.buildings, &s.streets);
     landmap::load(&gpu);
+    if scene == "square" {
+        yards::centre_at(MID.as_dvec2()); // (a scene has no places that would get one)
+    }
     let t = towns::get().expect("the scene");
 
     // ---- textures
@@ -539,6 +555,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let ms = wgpu::MultisampleState { count: 4, ..Default::default() };
     let look3 = towns::Look3 { g: &g, scene: &walls, fmt: hdr, depth: Some(front.clone()), ms };
     let homes = towns::Homes::new(&gpu, &look3).expect("buildings");
+    let yards = yards::Yards::new(&gpu, &look3).expect("yards");
     let rooms = rooms::Rooms::new(&gpu, &look3, &homes);
 
     // ---- the ground, the sky and the figures
@@ -696,6 +713,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     }
     d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     homes.pick(eye.as_dvec3(), vp, 8000.0);
+    yards.pick(eye.as_dvec3(), vp, usize::MAX);
     // (new houses get their rooms a few at a time)
     for _ in 0..80 {
         rooms.prepare(q, &homes, eye, vp, tan, s.focus.as_dvec2());
@@ -707,6 +725,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     for c in 0..3 {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[], depth_stencil_attachment: dark(&cascades[c], 1.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.shade(&mut p, c);
+        yards.shade(&mut p, c);
         p.set_pipeline(&figure_dark);
         p.set_bind_group(0, &figure_casc[c], &[]);
         p.set_vertex_buffer(0, people.slice(..));
@@ -716,6 +735,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &msaa, depth_slice: None, resolve_target: Some(&scene_view), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: dark(&depth, 0.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.draw(&mut p);
         rooms.draw(&mut p);
+        yards.draw(&mut p);
         p.set_pipeline(&ground);
         p.set_bind_group(0, &ground_bg, &[]);
         for (v, i, n) in &grounds {
@@ -745,7 +765,8 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let m = rb.slice(..).get_mapped_range().unwrap();
     let px: Vec<u8> = (0..H).flat_map(|y| m[(y * bpr) as usize..(y * bpr + W * 4) as usize].iter().copied()).collect();
     studio::write_png(out, &px, W, H);
-    println!("{scene}_{view}_{hour:02}: {out}, {:.0} s", t0.elapsed().as_secs_f32());
+    let (things, triangles) = yards.counted();
+    println!("{scene}_{view}_{hour:02}: {out}, {:.0} s; yards {things} things, {triangles} triangles", t0.elapsed().as_secs_f32());
 }
 fn d2_view() -> wgpu::TextureViewDimension {
     wgpu::TextureViewDimension::D2
