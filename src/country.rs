@@ -35,6 +35,10 @@ impl Field {
     pub fn code(&self) -> u32 {
         self.crop as u32 + 8 * self.edge as u32
     }
+    // ground that is kept clear and has no edge
+    pub fn bare(at: DVec2, along: Vec2, half: Vec2) -> Field {
+        Field { at, along, half, crop: PASTURE, edge: WALL, sides: 0, seed: 0 }
+    }
     fn back(&self) -> Vec2 {
         Vec2::new(-self.along.y, self.along.x)
     }
@@ -96,7 +100,7 @@ impl Grid {
     }
 }
 // do two turned rectangles overlap?
-fn meet(a: (DVec2, Vec2, Vec2), b: (DVec2, Vec2, Vec2)) -> bool {
+pub fn meet(a: (DVec2, Vec2, Vec2), b: (DVec2, Vec2, Vec2)) -> bool {
     let d = off(a.0, b.0);
     let axes = |along: Vec2| [along, Vec2::new(-along.y, along.x)];
     let (ax, bx) = (axes(a.1), axes(b.1));
@@ -396,11 +400,16 @@ fn push(f: &Field, p: DVec2, y: f32, r: f32, tall: f32, step: f32, land: Land) -
 }
 pub fn out(p: DVec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
     let all = fields();
+    let mut by = Vec2::ZERO;
+    for m in marks() {
+        if off(p, m.at).length() < 8.0 + r {
+            by += crate::landmarks::push(m, p + by.as_dvec2(), y, r, tall, step, &world::land_abs);
+        }
+    }
     if all.is_empty() {
-        return Vec2::ZERO;
+        return by;
     }
     let c = square(p);
-    let mut by = Vec2::ZERO;
     for j in -1..=1 {
         for i in -1..=1 {
             for k in filed().get(&((c.0 + i).rem_euclid(ROUND), (c.1 + j).rem_euclid(ROUND))).into_iter().flatten() {
@@ -421,6 +430,22 @@ pub fn set_made(farms: &[(Vec2, f32)]) {
     let _ = MADE.set(farms.to_vec());
 }
 static FIELDS: std::sync::OnceLock<Vec<Field>> = std::sync::OnceLock::new();
+static MARKS: std::sync::OnceLock<Vec<crate::landmarks::Mark>> = std::sync::OnceLock::new();
+// the things to walk to, laid with the fields
+pub fn marks() -> &'static [crate::landmarks::Mark] {
+    fields();
+    MARKS.get().map_or(&[], |m| m)
+}
+static HAND: std::sync::OnceLock<Vec<crate::landmarks::Mark>> = std::sync::OnceLock::new();
+// marks told by hand (look.rs)
+pub fn set_marks(marks: &[crate::landmarks::Mark]) {
+    let _ = HAND.set(marks.to_vec());
+}
+static DEAD: std::sync::OnceLock<Vec<(Vec2, f32)>> = std::sync::OnceLock::new();
+// houses of a dead place told by hand (look.rs)
+pub fn set_dead(houses: &[(Vec2, f32)]) {
+    let _ = DEAD.set(houses.to_vec());
+}
 // laid out the first time somebody asks, after `towns::load`
 pub fn fields() -> &'static [Field] {
     FIELDS.get_or_init(|| {
@@ -444,8 +469,21 @@ pub fn fields() -> &'static [Field] {
             let c = |v: f64| (v.rem_euclid(LONG) / LONG * landmap::M as f64) as usize % landmap::M as usize;
             maps.m[2 * (landmap::M * landmap::M) as usize + c(z) * landmap::M as usize + c(x)][0] >> 16 & 255
         };
-        let l = lay(&a, &world::land_abs, &rain);
-        println!("country: {} fields round {} places and {} farms, after {:.1} s", l.len(), a.towns.len(), a.farms.len(), t0.elapsed().as_secs_f32());
+        let mut l = lay(&a, &world::land_abs, &rain);
+        let dead: Vec<(DVec2, f32)> = match towns::people() {
+            Some(b) => (0..b.homes as u32)
+                .map(|h| b.house(h))
+                .filter(|s| b.places[s.place as usize].to <= TODAY)
+                .map(|s| (DVec2::new(s.at.0 as f64, s.at.1 as f64), s.way))
+                .collect(),
+            None => DEAD.get().into_iter().flatten().map(|d| (d.0.as_dvec2(), d.1)).collect(),
+        };
+        // (a ruin may lie on a field that was made there since: the field goes)
+        let m = HAND.get().cloned().unwrap_or_else(|| crate::landmarks::lay(&a, &dead, &l, &world::land_abs));
+        l.retain(|f| !m.iter().any(|m| m.kind == crate::landmarks::RUIN && off(m.at, f.at).length() < f.half.length() + 4.0 && meet((m.at, m.along, Vec2::new(4.2, 3.2)), (f.at, f.along, f.half))));
+        println!("country: {} fields round {} places and {} farms, {} things to walk to, after {:.1} s", l.len(), a.towns.len(), a.farms.len(), m.len(), t0.elapsed().as_secs_f32());
+        l.extend(m.iter().map(crate::landmarks::glade));
+        let _ = MARKS.set(m);
         l
     })
 }
@@ -454,6 +492,7 @@ pub fn fields() -> &'static [Field] {
 const NEAR: f32 = 70.0; // from here on hedges and trees are made of fewer corners
 const WALLS: f32 = 260.0;
 const REACH: f32 = 420.0;
+const FAR_MARKS: f32 = 2200.0; // what one walks to is seen from far off
 const MOST: usize = 40_000;
 // corners of a piece of each kind, near and far: see country.wgsl
 fn corners(kind: u32, far: bool) -> u32 {
@@ -462,6 +501,9 @@ fn corners(kind: u32, far: bool) -> u32 {
         1 => if far { 144 } else { 648 },
         2 => 144,
         TREE => if far { 300 } else { 720 },
+        crate::landmarks::RUIN => 36,
+        crate::landmarks::CHAPEL => 180,
+        crate::landmarks::GREAT => if far { 36 + 144 + 360 } else { 36 + 144 + 1200 },
         _ => 36,
     }
 }
@@ -486,7 +528,7 @@ struct Held {
 impl Country {
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Country> {
         let all = fields();
-        if all.is_empty() {
+        if all.is_empty() && marks().is_empty() {
             return None;
         }
         let d = &gpu.device;
@@ -540,7 +582,7 @@ impl Country {
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         // by kind, near ones and far ones apart
-        let mut by: [[Vec<Piece>; 2]; 5] = Default::default();
+        let mut by: [[Vec<Piece>; 2]; 8] = Default::default();
         let mut count = 0;
         let mut made = std::mem::take(&mut h.made);
         let mut keep = HashMap::new();
@@ -558,6 +600,15 @@ impl Country {
             keep.insert(k, list);
         }
         h.made = keep;
+        for m in marks().iter().filter(|m| off(eye, m.at).length() < FAR_MARKS) {
+            let far = off(eye, m.at).length() > NEAR;
+            for p in crate::landmarks::pieces(m, &world::land_abs) {
+                if count < MOST {
+                    by[(p.kind & 7) as usize][far as usize].push(p);
+                    count += 1;
+                }
+            }
+        }
         let mut flat = Vec::with_capacity(count);
         h.groups.clear();
         h.close.clear();
