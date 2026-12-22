@@ -227,7 +227,7 @@ impl Rooms {
                 size: [s.half.x, s.half.y, s.eave - floor, n.high],
                 paint,
                 cover,
-                more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), 0.0],
+                more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), f32::from_bits(n.facts.packed())],
                 open: t.open(*k),
             };
             let gap = inside::gap(s, focus);
