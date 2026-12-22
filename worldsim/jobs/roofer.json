@@ -121,7 +121,7 @@
         { "need": "doctor/broken bone", "who": "worker", "p": 0.02, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "feel": "shame", "by": 0.45, "of": "work", "who": "boss", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had sent somebody up in a gale who did not come down alive" },
         { "feel": "fear", "by": 0.2, "of": "storm", "who": "family", "p": 0.07, "says": "the night the roof went off in the wind" },
-        { "feel": "joy", "by": 0.2, "of": "house", "who": "client", "p": 0.3, "says": "{by} came out in the wind and got the house covered" },
+        { "feel": "joy", "by": 0.2, "of": "house", "who": "client", "p": 0.3, "says": "had the house covered again before the night was out" },
         { "feel": "pride", "by": 0.15, "of": "storm", "who": "worker", "p": 0.15, "says": "got a roof back on before the next gale" },
         { "feel": "weary", "by": 0.15, "of": "storm", "who": "worker", "p": 0.25, "says": "a week of roofs after the gale and hardly any sleep" },
         { "wear": 0.03 },

@@ -8,7 +8,7 @@ Numbers are guesses unless a source is named.
 - **leaking roof**: about 7 homes in 100 a year; worn, old and rainy more.
 - **gale over the roofs**: each place about once in 40 years, the coast twice as often. It strips 1 roof in 10 and breaks 1 in 12 open. After the [Great Storm of 1703](https://www.british-history.ac.uk/node/39347) tiles cost six times as much (read in a search excerpt only).
 - **storm took the roof**: mostly from the gale. Alone, in winter, about 1 home in 1000.
-- **roof for a new house**: 1 new home in 5, for those built without a master builder. Set it to 0 if the master builder asks for every house.
+- **roof for a new house**: 1 new home in 5 of its own, for those built without a master builder, whose card asks for more.
 - **roof worn through**: 1 home in 100. Thatch lasts 15 to 40 years ([Jensten](https://jensteninsurance.co.uk/how-long-does-a-thatched-roof-last/)).
 - **roof of the hall**: the place pays.
 
@@ -24,13 +24,11 @@ A roof on fire is not the roofer's: a bad job asks the watchman (until 130) or t
 It asks the bonesetter, healer, doctor, apothecary (the roofer's hurts), mason, carpenter, joiner, electrician, metalworker (the house), brewer (beer when a new roof is on), mayor (a feud), lawyer (a master accused), watchman and fire fighter. Others ask for its three roster works.
 
 ## 5. Measured
-`try_job.py`: nothing that has to be changed. Years 251 to 300: 188 roofers, busy 28 %. A year: 1211 leaks (10 % badly), 106 new roofs, 82 storm roofs (21 % never mended), 7 gales, 194 worn roofs, 15 halls. Falls 4.0, 0.16 dead with those blown off: 85 per 100,000, against 49 to 59 for US roofers today ([BLS figures](https://datahub.io/core/fatal-work-injury-rates-by-occupation), read in search excerpts). Before year 200 it is 200 to 400 (few deaths, so it swings). Sheet dust 1.5, pitch 1.7, shoulders 3.8. One roofer to 96 homes.
+`try_job.py`: nothing that has to be changed. With the master builder's, carpenter's, mason's and plumber's cards beside it, years 251 to 300: 208 roofers, busy 32 %. A year: 1236 leaks (10 % badly), 321 new roofs, 78 storm roofs (18 % never mended), 7 gales, 188 worn roofs, 14 halls. Falls 4.0, 0.20 dead with those blown off: about 100 per 100,000, against 49 to 59 for US roofers today ([BLS figures](https://datahub.io/core/fatal-work-injury-rates-by-occupation), read in search excerpts). Before year 200 it is 200 to 600 (few deaths, so it swings). Sheet dust 1.6, pitch 1.6, shoulders 4.1. One roofer to 87 homes.
 
-- **Liv Thorsen**, a mason, takes over the builders at 29. She falls, sees Tove Berg fall, roofs the hall, lays a new roof that lets the water in, rests worn shoulders, and dies in a fall at 50.
-- **Santiago Clancy**'s son Gaspar, 23, is blown off a roof in the gale of 251, mending a roof it had stripped.
-- **Hamish Pinto** loses his son Duncan, 21, to a fall. Two years later his own business goes under.
-
-Tried once with the doctor's card too: a gale takes a roof, somebody breaks a bone, the doctor sets it crooked.
+- **Aleksy Vlcek**, a mason who takes over the builders in Yelobrod, roofs the hall at 22 and dies in a fall from a roof at 26.
+- **Kjell Moe** lays a roof people stop in the road to look at and, the same year, one that lets the water in. Then he leads the first people to Gronfors.
+- **Grainne Ahern** of Ballynagh, 72: a winter under sailcloth where the roof had been. Behind it: a storm took the roof off the house; and behind that: a gale went over the roofs.
 
 ## 6. In the game
 Morning: ladders against walls, straw or slates by the door, a mate feeding bundles up. Noon: tapping and shouting on the ridge; in late summers, tar smoke. After a gale: tiles in the street, covers held down with stones, roofers at work till dark. Once the dead walk: a tight roof keeps food dry; a roofer can watch from a ridge and cross a street by the roofs.
