@@ -16,7 +16,8 @@
         { "if": "person.woman", "from": 1, "to": 0, "times": 0 },
         { "if": "person.kids", "from": 1, "to": 0, "times": 0 },
         { "if": "person.joy", "from": 0.39, "to": 0.3, "times": 0 },
-        { "if": "person.age", "from": 46, "to": 48, "times": 0 }
+        { "if": "person.age", "from": 46, "to": 48, "times": 0 },
+        { "if": "home.children", "from": 1, "to": 0, "times": 0 }
       ],
       "days": 3,
       "wait": 1,
@@ -33,7 +34,7 @@
         { "news": "Half of {place} has come into the world in the hands of {by}.", "weight": 0.8, "p": 0.02, "more": [{ "if": "worker.years", "from": 27, "to": 23, "times": 0 }] }
       ],
       "bad": [
-        { "kill": "at birth", "who": "family", "p": 0.12, "more": [{ "if": "who.age", "from": 1, "to": 1.05, "times": 0 }, { "if": "year", "from": 90, "to": 260, "times": 0.1 }] },
+        { "kill": "at birth", "who": "family", "p": 0.08, "more": [{ "if": "who.age", "from": 1, "to": 1.05, "times": 0 }, { "if": "year", "from": 90, "to": 260, "times": 0.1 }] },
         { "hurt": [8, 30], "who": "client", "lasting": 0.02, "p": 0.6, "says": "was torn in childbed and slow to get up" },
         { "need": "midwife/mother in fever", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 150, "to": 190, "times": 0.1 }] },
         { "feel": "anger", "by": 0.15, "of": "birth", "who": "client", "p": 0.35, "says": "was badly seen to by {by} in childbed" },
@@ -43,7 +44,7 @@
         { "name": -0.08 }
       ],
       "undone": [
-        { "kill": "at birth", "who": "family", "p": 0.05, "more": [{ "if": "who.age", "from": 1, "to": 1.05, "times": 0 }, { "if": "year", "from": 90, "to": 260, "times": 0.05 }] },
+        { "kill": "at birth", "who": "family", "p": 0.08, "more": [{ "if": "who.age", "from": 1, "to": 1.05, "times": 0 }, { "if": "year", "from": 90, "to": 260, "times": 0.05 }] },
         { "hurt": [7, 30], "who": "client", "lasting": 0.02, "p": 0.5, "says": "had a child with nobody who knew how" },
         { "feel": "fear", "by": 0.25, "of": "birth", "who": "client", "p": 0.2, "says": "had a child with nobody who knew how" },
         { "need": "midwife/mother in fever", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 150, "to": 250, "times": 0.1 }] }
@@ -58,6 +59,7 @@
         { "if": "person.kids", "from": 1, "to": 0, "times": 0 },
         { "if": "person.joy", "from": 0.39, "to": 0.3, "times": 0 },
         { "if": "person.age", "from": 46, "to": 48, "times": 0 },
+        { "if": "home.children", "from": 1, "to": 0, "times": 0 },
         { "if": "person.age", "from": 30, "to": 42, "times": 1.8 },
         { "if": "person.kids", "from": 2, "to": 1, "times": 1.6 }
       ],
@@ -83,9 +85,9 @@
       "bad": [
         { "kill": "in childbed", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 90, "to": 250, "times": 0.05 }] },
         { "kill": "at birth", "who": "family", "p": 0.45, "more": [{ "if": "who.age", "from": 1, "to": 1.05, "times": 0 }, { "if": "year", "from": 90, "to": 260, "times": 0.1 }] },
-        { "hurt": [20, 70], "who": "client", "lasting": 0.12, "p": 0.6, "says": "was never well again after a hard birth" },
-        { "feel": "anger", "by": 0.35, "of": "birth", "who": "client", "p": 0.3, "says": "would never forgive {by} for pulling when she should have waited" },
-        { "feel": "shame", "by": 0.4, "of": "birth", "who": "worker", "p": 0.6, "says": "had to choose between mother and child and chose too late", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "hurt": [20, 70], "who": "client", "lasting": 0.12, "p": 0.6, "more": [{ "if": "year", "from": 100, "to": 250, "times": 0.3 }], "says": "was never well again after a hard birth" },
+        { "feel": "anger", "by": 0.35, "of": "birth", "who": "client", "p": 0.3, "says": "would never forgive {by} for pulling instead of waiting" },
+        { "feel": "shame", "by": 0.4, "of": "birth", "who": "worker", "p": 0.6, "says": "did not turn the child in time", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.6, "of": "birth", "who": "worker", "p": 0.2, "says": "could not forget a death in childbed", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "joiner/coffin", "who": "client", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "stonecutter/gravestone", "who": "client", "p": 0.25, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 5, "to": 3, "times": 0 }] },
@@ -113,6 +115,7 @@
         { "if": "person.kids", "from": 1, "to": 0, "times": 0 },
         { "if": "person.joy", "from": 0.39, "to": 0.3, "times": 0 },
         { "if": "person.age", "from": 46, "to": 48, "times": 0 },
+        { "if": "home.children", "from": 1, "to": 0, "times": 0 },
         { "if": "place.sick", "from": 0.02, "to": 0.2, "times": 3 },
         { "if": "year", "from": 150, "to": 250, "times": 0.15 }
       ],
@@ -125,24 +128,26 @@
       "of": ["birth", "sickness"],
       "says": "lay in childbed fever",
       "done": [
+        { "kill": "of childbed fever", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 180, "to": 250, "times": 0.05 }] },
         { "hurt": [10, 40], "who": "client", "lasting": 0.02 },
         { "need": "apothecary/medicine for a fever", "who": "client", "p": 0.4, "more": [{ "if": "year", "from": 49, "to": 47, "times": 0 }] },
         { "need": "midwife/mother in fever", "who": "street", "p": 0.3, "more": [{ "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "who.kids", "from": 1, "to": 0, "times": 0 }, { "if": "who.joy", "from": 0.39, "to": 0.2, "times": 0 }, { "if": "who.age", "from": 46, "to": 48, "times": 0 }, { "if": "year", "from": 150, "to": 190, "times": 0.1 }] },
+        { "need": "joiner/coffin", "who": "client", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "tie": 0.3, "who": "family" },
         { "name": 0.04 }
       ],
       "bad": [
-        { "kill": "of childbed fever", "who": "client", "p": 0.18, "more": [{ "if": "year", "from": 180, "to": 250, "times": 0.05 }] },
+        { "kill": "of childbed fever", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 180, "to": 250, "times": 0.05 }] },
         { "hurt": [20, 60], "who": "client", "lasting": 0.08 },
         { "need": "midwife/mother in fever", "who": "street", "p": 0.45, "more": [{ "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "who.kids", "from": 1, "to": 0, "times": 0 }, { "if": "who.joy", "from": 0.39, "to": 0.2, "times": 0 }, { "if": "who.age", "from": 46, "to": 48, "times": 0 }, { "if": "year", "from": 150, "to": 190, "times": 0.1 }] },
-        { "feel": "shame", "by": 0.3, "of": "birth", "who": "worker", "p": 0.4, "says": "heard it said that the fever came in on her hands", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "shame", "by": 0.3, "of": "birth", "who": "worker", "p": 0.4, "says": "heard it said that the fever came in on their hands", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.3, "of": "birth", "who": "family", "p": 0.2, "says": "{by} brought the fever into the house" },
         { "need": "joiner/coffin", "who": "client", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "tie": -0.3, "who": "family" },
         { "name": -0.1 }
       ],
       "undone": [
-        { "kill": "of childbed fever with nobody to nurse her", "who": "client", "p": 0.09, "more": [{ "if": "year", "from": 180, "to": 250, "times": 0.05 }] },
+        { "kill": "of childbed fever with nobody to nurse her", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 180, "to": 250, "times": 0.05 }] },
         { "hurt": [20, 60], "who": "client", "lasting": 0.1 },
         { "feel": "weary", "by": 0.25, "of": "family", "who": "family", "p": 0.4, "says": "kept the house while the mother lay in fever" },
         { "need": "joiner/coffin", "who": "client", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
