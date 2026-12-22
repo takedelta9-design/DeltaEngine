@@ -589,7 +589,8 @@ impl Atlas {
         let mut goes: Option<To> = None;
         self.hover = if on_map && !matches!(self.drag, Drag::Map(d) if d > 5.0) { self.pick(&world, hand.at) } else { None };
         if hand.pressed {
-            self.typing = false;
+            // (a press on the panel may be on a result of the search, and those are there only while typing: page() reads it)
+            self.typing &= panel.contains(hand.at.0, hand.at.1);
             self.drag = if over_bar { Drag::Time } else if on_map { Drag::Map(0.0) } else { Drag::No };
         }
         match self.drag {
