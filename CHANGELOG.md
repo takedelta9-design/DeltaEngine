@@ -24,6 +24,16 @@ Not yet tried on a graphics card.
 - With rays on, things stand on the ground and floor, and porches, dormers, sheds and stacks cast shadows
 - **Feel**: the camera keeps up, looks a little ahead and no longer jerks; hands, clothes, jumps and climbing can be heard, and mud sounds like mud. Stairs indoors no longer throw you sideways, and a leap into a steep hill no longer sinks your feet into it
 - Every animal keeps its own speed; the hours pass while the townsfolk are switched off; the low volume steps can be heard
+- More to walk to, with cairns and a view on hilltops and rough verges round the fields. Bridges have stone pillars, end walls and piers
+- Front gates are real gates, yards grow cherry trees where the land has them, woodwork and dressed stone have a surface, smithies and works are black with soot, old mills have sails
+- Shots and feet meet porch posts, stacks and sheds. Longer door steps have rails. An empty house no longer smokes
+- Streets show who can pay for them, puddles lie in the low places, people leave prints in muddy and snowy streets
+- Beds are unmade in the morning and tables are laid at meals
+- People stand out from the ground, most of all at night, and no longer change in one frame as they come near. They dress for the hour and the day, and some men have beards
+- Townspeople no longer slide when stuck, show the weather and their load, and hold their tools
+- Your body leans into starts and stops, steps and landings throw up dust, water and snow, and more actions are heard
+- A click while talking no longer shoves; the arrow keys stop the volume at both ends; screens say DELTAENGINE; each save keeps its own character; something picked up can take a broken branch's place when the forest's places are full
+- A save asked for when the character did not load now says so
 
 ## 0.12.0 (2026-12-22)
 About 170 repairs, found by going through the whole game.
