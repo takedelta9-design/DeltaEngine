@@ -101,6 +101,15 @@ pub struct Hands {
     frame: u32,
 }
 
+// the furniture they looked into is out of reach: it counts as shut again
+fn walked_from(at: &mut Option<usize>, open: impl Fn(usize) -> bool, near: impl Fn(usize) -> bool, deeds: &mut Deeds) {
+    if let Some(i) = at.take_if(|i| !open(*i)) {
+        if near(i) {
+            deeds.push(Deed::Shut);
+        }
+    }
+}
+
 // what there is round a hand when it closes on a thing
 fn far(it: &Item, i: &At, p: Vec3) -> f32 {
     let q = i.q.inverse() * (p - i.p);
@@ -1551,9 +1560,9 @@ impl Act {
         };
         // in a house: what is in the same room, not what lies behind the wall
         let here = super::super::stores::room_of(s.place, self.high);
-        if self.hands.at.is_some_and(|i| !super::super::stores::open_to(&s.stage.items[i], here, s.place, self.high)) {
-            self.hands.at = None;
-        }
+        let open = |i: usize| super::super::stores::open_to(&s.stage.items[i], here, s.place, self.high);
+        // (farther off than that they were put there: nothing is heard of it)
+        walked_from(&mut self.hands.at, open, |i| v2(s.stage.items[i].at).distance(s.place) < 4.0, &mut self.deeds);
         let mut all: Vec<(f32, Thing)> = s.stage.items.iter().enumerate().filter(|(_, i)| i.loose() && (i.home.is_none() || i.home == here)).map(|(k, i)| (score(grip_of(i)), Thing::Item(k))).collect();
         for (k, i) in s.stage.items.iter().enumerate().filter(|(_, i)| i.place == Place::Stands && v2(i.at).distance(me) < 3.0) {
             if super::super::stores::open_to(i, here, me, self.high) {
@@ -1686,6 +1695,19 @@ mod tests {
                 if !t.sc.act.said.is_empty() { println!("   said {}", std::mem::take(&mut t.sc.act.said)); }
             }
         }
+    }
+    #[test]
+    fn hands_shut_what_they_leave() {
+        let mut d = Deeds::default();
+        let (mut at, mut seen) = (Some(3), 0);
+        walked_from(&mut at, |_| true, |_| true, &mut d);
+        assert!(at == Some(3) && d.since(&mut seen).count() == 0);
+        walked_from(&mut at, |_| false, |_| true, &mut d);
+        walked_from(&mut at, |_| false, |_| true, &mut d);
+        assert!(at.is_none() && d.since(&mut seen).eq([Deed::Shut]), "once");
+        at = Some(3);
+        walked_from(&mut at, |_| false, |_| false, &mut d);
+        assert!(at.is_none() && d.since(&mut seen).count() == 0, "put down elsewhere");
     }
     // taking a thing, putting it down and shoving are each noted once, for sound.rs
     #[test]
