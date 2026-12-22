@@ -122,7 +122,7 @@ fn fl_leaf(uv: vec2<f32>, sp: u32, year: vec4<f32>, rnd: f32, dux: vec2<f32>, du
     o.c = vec4<f32>(mix(o.c.rgb, f.tint.rgb * mix(vec3<f32>(0.85, 0.95, 0.9), vec3<f32>(1.1, 1.0, 0.9), rnd) * clamp(l / 0.11, 0.25, 1.7), year.y * (1.0 - o.petal * 0.8)), o.c.a);
     if (f.more.y < 0.0 && year.w < 1.0) {
         // no picture of the bare twigs: the leaves thin out and leave brown stalks
-        o.c = vec4<f32>(mix(vec3<f32>(0.085, 0.062, 0.045) * (0.4 + 4.0 * l), o.c.rgb, year.w), o.c.a * mix(0.55, 1.0, smoothstep(year.w - 0.2, year.w + 0.2, 1.0 - vnoise(uv * 31.0 + vec2<f32>(rnd * 17.0, 9.0)))));
+        o.c = vec4<f32>(mix(vec3<f32>(0.085, 0.062, 0.045) * (0.4 + 4.0 * l), o.c.rgb, year.w), o.c.a * mix(0.55, 1.0, smoothstep(-0.2, 0.2, year.w * 1.4 - 0.2 - vnoise(uv * 31.0 + vec2<f32>(rnd * 17.0, 9.0)))));
     }
     return o;
 }
