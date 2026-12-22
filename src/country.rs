@@ -123,25 +123,29 @@ fn crossed(f: &Field, a: DVec2, b: DVec2, by: f32) -> bool {
     }
     t0 <= t1
 }
-// dry, and not too steep to plough
+// dry, and nowhere too steep to plough
 fn farmable(f: &Field, land: Land) -> bool {
-    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-    for j in -1..=1 {
-        for i in -1..=1 {
-            let p = f.place(f.half * Vec2::new(i as f32, j as f32));
+    let mut h = [[0.0f32; 3]; 3];
+    for j in 0..3 {
+        for i in 0..3 {
+            let p = f.place(f.half * Vec2::new(i as f32 - 1.0, j as f32 - 1.0));
             let (ground, water) = land(p.x, p.y);
             if water > ground - 0.3 {
                 return false;
             }
-            (lo, hi) = (lo.min(ground), hi.max(ground));
+            h[j][i] = ground;
         }
     }
-    hi - lo < 0.14 * 2.0 * f.half.length()
+    let flat = |a: f32, b: f32, over: f32| (a - b).abs() < 0.18 * over;
+    (0..3).all(|j| (0..2).all(|i| flat(h[j][i], h[j][i + 1], f.half.x) && flat(h[i][j], h[i + 1][j], f.half.y)))
 }
 
-const WIDE: f32 = 56.0; // of the patchwork: a field and the strip between it and the next
-const DEEP: f32 = 42.0;
-const STRIP: f32 = 3.2;
+// The fields lie in bands of uneven depth, each cut into fields of uneven length that share their edge, a little out of true with
+// one another; between one band and the next there is a lane
+const BAND: (f32, f32) = (30.0, 58.0); // how deep, from and to
+const LONGS: (f32, f32) = (26.0, 84.0); // how long
+const SHARED: f32 = 1.2; // between two fields with one edge between them
+const LANE: f32 = 3.6;
 
 pub fn lay(a: &Around, land: Land, rain: Rain) -> Vec<Field> {
     let mut taken = Grid::default(); // houses (< ways_at), ways
@@ -171,7 +175,7 @@ pub fn lay(a: &Around, land: Land, rain: Rain) -> Vec<Field> {
         });
         !hit && !own.near(f.at, r).into_iter().any(|k| {
             let o = &fields[k as usize];
-            meet((f.at, f.along, f.half + Vec2::splat(STRIP * 0.5)), (o.at, o.along, o.half + Vec2::splat(STRIP * 0.5 - 0.05)))
+            meet((f.at, f.along, f.half + Vec2::splat(SHARED * 0.5)), (o.at, o.along, o.half + Vec2::splat(SHARED * 0.5 - 0.05)))
         })
     };
     // farms have the first claim on the land, then the towns round about
@@ -181,29 +185,46 @@ pub fn lay(a: &Around, land: Land, rain: Rain) -> Vec<Field> {
         let seed = spot_hash(mid, 8.0);
         let along = Vec2::from_angle(way);
         let back = Vec2::new(-along.y, along.x);
-        let (nx, ny) = ((outer / WIDE).ceil() as i32 + 1, (outer / DEEP).ceil() as i32);
-        for j in -ny..=ny {
-            let shift = unit(mix(seed, j as u32)) * WIDE;
-            for i in -nx..=nx {
-                let g = mix(mix(seed, i as u32 ^ 0x5151), j as u32);
-                let c = mid + (along * (i as f32 * WIDE + shift - WIDE * 0.5) + back * (j as f32 * DEEP)).as_dvec2();
+        let mut bands = vec![];
+        let mut v = -outer;
+        while v < outer {
+            let deep = BAND.0 + unit(mix(seed, bands.len() as u32 ^ 0x1234)) * (BAND.1 - BAND.0);
+            bands.push((v, deep));
+            v += deep + LANE;
+        }
+        for (j, &(v, deep)) in bands.iter().enumerate() {
+            // each band leans a little its own way
+            let lean = (unit(mix(seed, j as u32 ^ 0x4321)) - 0.5) * 0.16;
+            let turned = Vec2::from_angle(way + lean);
+            let mut u = -outer - unit(mix(seed, j as u32)) * LONGS.1;
+            let mut i = 0u32;
+            while u < outer {
+                let g = mix(mix(seed, i ^ 0x5151), j as u32);
+                let long = LONGS.0 + unit(mix(g, 1)).powi(2) * (LONGS.1 - LONGS.0);
+                let c = mid + (along * (u + long * 0.5) + back * (v + deep * 0.5 + (u + long * 0.5) * lean)).as_dvec2();
+                u += long + SHARED;
+                i += 1;
                 let dist = off(mid, c).length();
                 // thinning out towards the rim, into open country
                 let rim = ((dist / outer - 0.6) / 0.4).clamp(0.0, 1.0);
                 if dist > outer || dist < inner || unit(g) < rim * 0.85 {
                     continue;
                 }
-                let half = Vec2::new(WIDE - STRIP, DEEP - STRIP) * 0.5;
+                // not all as deep as the band
+                let half = Vec2::new(long, deep * (1.0 - 0.28 * unit(mix(g, 2)).powi(2))) * 0.5;
                 // where the whole one has no room, a smaller one may
                 for (k, (part, at)) in [(Vec2::ONE, Vec2::ZERO), (Vec2::new(0.47, 1.0), Vec2::new(-0.53, 0.0)), (Vec2::new(0.47, 1.0), Vec2::new(0.53, 0.0)), (Vec2::new(1.0, 0.46), Vec2::new(0.0, -0.54)), (Vec2::new(1.0, 0.46), Vec2::new(0.0, 0.54))].into_iter().enumerate() {
                     let h = half * part;
-                    let p = c + (along * (at.x * half.x) + back * (at.y * half.y)).as_dvec2();
-                    let mut f = Field { at: p, along, half: h, crop: 0, edge: 0, sides: 0, seed: mix(g, k as u32) };
+                    if h.min_element() < 7.0 {
+                        continue;
+                    }
+                    let p = c + (turned * (at.x * half.x) + Vec2::new(-turned.y, turned.x) * (at.y * half.y)).as_dvec2();
+                    let mut f = Field { at: p, along: turned, half: h, crop: 0, edge: 0, sides: 0, seed: mix(g, k as u32) };
                     if !free(&f, &fields, &own) || !farmable(&f, land) {
                         continue;
                     }
                     (f.crop, f.edge) = kinds(&f, land, rain, dist < outer * 0.55);
-                    own.file(f.at, f.half.length() + STRIP, fields.len() as u32);
+                    own.file(f.at, f.half.length() + LANE, fields.len() as u32);
                     fields.push(f);
                     if k == 0 {
                         break;
@@ -219,7 +240,7 @@ pub fn lay(a: &Around, land: Land, rain: Rain) -> Vec<Field> {
         for s in 0..4 {
             let (p, q) = f.side(s);
             let m = (p + q) * 0.5;
-            let beyond = f.place(m + m.normalize_or_zero() * (STRIP + 0.8));
+            let beyond = f.place(m + m.normalize_or_zero() * (SHARED + 0.8));
             let next = own.near(beyond, 1.0).into_iter().any(|o| {
                 let o = &fields[o as usize];
                 let v = o.mine(beyond).abs();

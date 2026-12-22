@@ -59,7 +59,7 @@ fn sprig(vi: u32, k: u32, rad: vec3<f32>, size: f32, n: ptr<function, vec3<f32>>
     let c = cx[vi % 6u];
     let s = k * 131u + card;
     // spread evenly over the ball, then each a little in or out
-    let y = 1.0 - 2.0 * fract(f32(card) * 0.61803 + 0.05 * crnd(s, 1u));
+    let y = 1.0 - 2.0 * fract(f32(card) * 0.754878 + 0.05 * crnd(s, 1u)); // (not the golden number: the angle has that)
     let a = f32(card) * 2.39996 + crnd(s, 2u) * 1.4;
     let r = sqrt(max(1.0 - y * y, 0.0));
     let out = vec3<f32>(cos(a) * r, y, sin(a) * r);
@@ -148,7 +148,7 @@ fn piece(vi: u32, m: CIn) -> CP {
             if (vi < 180u) {
                 mat = C_CORE;
                 let s = ball(vi - 36u, 4u, 6u, k, 0.5);
-                t = mid + s * rad * 0.68;
+                t = mid + s * rad * 0.52;
                 n = normalize(s / rad);
             } else {
                 mat = C_FRUIT;
@@ -254,26 +254,32 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
         alb *= 0.8 + 0.4 * vnoise(p * 11.0);
         alb = mix(alb, vec3<f32>(0.055, 0.085, 0.025), smoothstep(0.55, 0.8, vnoise(p * 2.1 + 9.0)) * smoothstep(0.1, 0.9, n.y + 0.35));
     } else if (in.mat == C_LEAF || in.mat == C_FRUIT) {
-        // leaves on a sprig: a few pointed ovals in the square, the rest cut away
+        // leaves on a sprig: many small pointed ovals scattered in a round, the rest cut away
         let p = in.leaf.xy;
+        let s = p * 2.7 + in.leaf.z * 17.0;
+        let cell = floor(s);
         var best = 9.0;
         var which = 0.0;
-        for (var i = 0u; i < 7u; i++) {
-            let a = f32(i) * 0.9 + in.leaf.z * 6.283;
-            let c = vec2<f32>(cos(a), sin(a)) * select(0.55, 0.0, i == 6u);
-            let q = p - c;
-            let along = vec2<f32>(cos(a + 0.6), sin(a + 0.6));
-            let e = length(vec2<f32>(dot(q, along) / 0.46, dot(q, vec2<f32>(-along.y, along.x)) / 0.25));
-            if (e < best) { best = e; which = fract(f32(i) * 0.37 + in.leaf.z * 7.0); }
+        for (var i = 0; i < 9; i++) {
+            let c = cell + vec2<f32>(f32(i % 3 - 1), f32(i / 3 - 1));
+            let h = hash_u(cell_key(i32(c.x), i32(c.y)) + 5081u);
+            let q = s - c - 0.2 - 0.6 * vec2<f32>(f32(h & 255u), f32((h >> 8u) & 255u)) / 255.0;
+            let a = f32((h >> 16u) & 255u) * (6.283 / 255.0);
+            let e = length(vec2<f32>(dot(q, vec2<f32>(cos(a), sin(a))) / 0.66, dot(q, vec2<f32>(-sin(a), cos(a))) / 0.38));
+            if (e < best) { best = e; which = f32(h >> 24u) / 255.0; }
         }
         // far off the square is kept whole but for its corners, so that the bush does not thin out
-        if (best > 1.0 + (1.0 - coarse) * 1.2) { discard; }
+        if (length(p) > 1.15 || best > 1.0 + (1.0 - coarse) * 1.6) { discard; }
         let green = select(vec3<f32>(0.04, 0.08, 0.02), vec3<f32>(0.065, 0.12, 0.028), in.mat == C_FRUIT);
-        alb = green * (0.65 + 0.8 * which) * (0.8 + 0.4 * in.own.x);
-        if (in.mat == C_FRUIT && in.own.x > 0.4 && in.leaf.z > 0.82 && length(p) < 0.2) { alb = mix(alb, vec3<f32>(0.30, 0.04, 0.02), fine); }
+        alb = green * (0.6 + 0.9 * which) * (0.8 + 0.4 * in.own.x);
+        if (in.mat == C_FRUIT && in.own.x > 0.4 && in.leaf.z > 0.82 && length(p) < 0.11) { alb = mix(alb, vec3<f32>(0.30, 0.04, 0.02), fine); }
         through = 0.35;
     } else if (in.mat == C_CORE) {
-        alb = vec3<f32>(0.022, 0.045, 0.013) * (0.6 + 0.8 * vnoise(wp.xz * 7.0 + wp.y * 5.0));
+        // (the heart is leaves as well, seen deeper in: mottled, and ragged at its rim)
+        let w = vec2<f32>(wp.x + wp.z * 0.6, wp.y * 1.3 + wp.z * 0.8 - wp.x * 0.3); // (no streaks down its sides)
+        let leaf = vnoise(w * 17.0) * 0.6 + vnoise(w * 37.0 + 7.0) * 0.4;
+        if (leaf < (1.0 - abs(dot(n, d)) - 0.3) * 1.2 * coarse) { discard; }
+        alb = vec3<f32>(0.030, 0.060, 0.017) * mix(1.0, 0.25 + 1.5 * leaf, coarse);
     } else if (in.mat == C_WOOD) {
         let grain = vnoise(vec2<f32>(in.uv.x * 3.0 + in.uv.z * 30.0, up * 40.0));
         alb = vec3<f32>(0.16, 0.12, 0.08) * (0.75 + 0.5 * in.own.x) * mix(1.0, 0.7 + 0.6 * grain, fine);
@@ -290,7 +296,7 @@ fn fs_country(in: CV) -> @location(0) vec4<f32> {
     // the foot of everything gets little of the sky
     var ao = mix(0.45, 1.0, smoothstep(-0.05, 0.7, up));
     if (in.mat == C_FRUIT) { ao = mix(0.55, 1.0, smoothstep(-0.6, 0.7, n.y)); }
-    if (in.mat == C_CORE) { ao *= 0.6; }
+    if (in.mat == C_CORE) { ao *= 0.85; }
     let col = alb * (sun_col() * (ndl * vis) + amb_of(gi, n) * ao);
     return vec4<f32>(fogged(col, dist, d), 1.0);
 }
