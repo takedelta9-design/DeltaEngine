@@ -353,6 +353,7 @@ fn ggx_thread(n: vec3<f32>, t0: vec3<f32>, w: vec3<f32>, l: vec3<f32>, at: f32, 
 }
 @fragment
 fn fs_cloth(v: CV, @builtin(front_facing) front: bool) -> Out {
+    if (handed_over(v.clip.xy)) { discard; }
     let to_eye = u.eye.xyz - v.p;
     let d2 = dot(to_eye, to_eye);
     let inv_d = inverseSqrt(max(d2, 1.0e-12));

@@ -352,6 +352,7 @@ struct ImpOut {
     @location(1) glow: vec4<f32>,
     @location(2) alb: vec4<f32>,
     @builtin(frag_depth) depth: f32,
+    @builtin(sample_mask) mask: u32,
 }
 
 @fragment
@@ -380,8 +381,16 @@ fn fs_imp(in: ImpV) -> ImpOut {
     }
 
     // Smooth temporal blend between previous and current captured low-Hz frames
-    let cov = s0.cov * w0 + s1.cov * w1_eff;
-    if (cov < 0.34) {
+    var cov = s0.cov * w0 + s1.cov * w1_eff;
+    // Between two steps of a walk a leg is in one picture and not in the other. Mixed, it showed in both places at once, so there only the
+    // picture that has the greater say is asked
+    if (w0 > 0.01 && w1_eff > 0.01 && min(s0.cov, s1.cov) < 0.05) {
+        cov = select(s0.cov, s1.cov, w1_eff >= w0);
+    }
+    // the edge covers as much of its pixel as the picture says (four samples), not all of it or nothing
+    let part = clamp((cov - 0.34) / max(fwidth(cov), 1.0e-3) + 0.5, 0.0, 1.0);
+    let samples = u32(part * 4.0 + 0.5);
+    if (samples == 0u) {
         discard;
     }
     let a0 = s0.cov * w0;
@@ -405,6 +414,7 @@ fn fs_imp(in: ImpV) -> ImpOut {
         vec4<f32>(0.0, 0.0, 0.0, 0.0),
         vec4<f32>(alb, pix_dist),
         clamp(clip.z / max(clip.w, 1.0e-5), 0.0, 1.0),
+        (1u << samples) - 1u,
     );
 }
 
@@ -448,7 +458,7 @@ fn fs_imp_sun(v: SunV) {
 struct Who {
     place: vec4<f32>, // where they stand; w: their first bone
     slope: vec4<f32>, // how the ground rises to x and z; z: 0 mesh .. 1 picture; w: tone of the skin
-    hair: vec4<f32>,
+    hair: vec4<f32>, // w: the share of the pixels that full detail has (npc.rs), 0 for anybody else
 }
 @group(2) @binding(0) var<storage, read> bones: array<vec4<f32>>;
 @group(2) @binding(1) var<storage, read> whos: array<Who>;
@@ -584,7 +594,8 @@ fn fs_body(v: BodyV) -> BodyOut {
     let dux = dpdx(v.uv);
     let duy = dpdy(v.uv);
     let w = whos[v.who];
-    if (grain(v.clip.xy) < w.slope.z) {
+    let g = grain(v.clip.xy);
+    if (g < w.slope.z || g >= 1.0 - w.hair.w) {
         discard;
     }
     var skin = vec3<f32>(0.0);
