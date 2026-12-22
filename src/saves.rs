@@ -205,17 +205,28 @@ impl Save {
             Some(s)
         })
     }
+    // read to its last line
+    fn whole(path: &Path) -> bool {
+        std::fs::read_to_string(path).is_ok_and(|t| t.lines().next_back() == Some("end"))
+    }
     fn put(&self, dir: &Path) -> std::io::Result<()> {
         use std::io::Write;
         std::fs::create_dir_all(dir)?;
         let at = |n: &str| dir.join(n);
+        // the last time it broke off between the two renames below: new.txt is the newest there is, and must not be written over
+        if !at("now.txt").exists() && Save::whole(&at("new.txt")) {
+            std::fs::rename(at("new.txt"), at("now.txt"))?;
+        }
         let mut f = std::fs::File::create(at("new.txt"))?;
         f.write_all(self.text().as_bytes())?;
         f.sync_all()?;
         drop(f);
-        for (a, b) in [("before.txt", "before2.txt"), ("now.txt", "before.txt")] {
-            if at(a).exists() {
-                std::fs::rename(at(a), at(b))?;
+        // (a broken now.txt gets no place among the two before it: a good one would be lost for it)
+        if Save::whole(&at("now.txt")) {
+            for (a, b) in [("before.txt", "before2.txt"), ("now.txt", "before.txt")] {
+                if at(a).exists() {
+                    std::fs::rename(at(a), at(b))?;
+                }
             }
         }
         std::fs::rename(at("new.txt"), at("now.txt"))
@@ -379,6 +390,27 @@ mod tests {
         let mut again = Save { id: s.id.clone(), ..b.clone() };
         again.scene(&u.sc);
         assert_eq!(again.taken, s.taken);
+    }
+    // what a save that broke off, or a damaged disk, leaves behind costs no good copy at the next one
+    #[test]
+    fn saves_after_a_break() {
+        let dir = std::env::temp_dir().join(format!("treeworld_break_{}", std::process::id()));
+        let one = |n: f64| Save { world: "42".into(), played: n, ..Default::default() };
+        let read = |f: &str| Save::read(&std::fs::read_to_string(dir.join(f)).unwrap_or_default()).map(|s| s.played);
+        for n in 1..=3 {
+            one(n as f64).put(&dir).unwrap();
+        }
+        // now.txt is damaged
+        std::fs::write(dir.join("now.txt"), "treeworld save 1\nworld 42\nat 0 0").unwrap();
+        one(4.0).put(&dir).unwrap();
+        assert_eq!([read("now.txt"), read("before.txt"), read("before2.txt")], [Some(4.0), Some(2.0), Some(1.0)]);
+        // it broke off after now.txt had moved away, and the next time breaks off as well: the newest whole one is still there
+        std::fs::rename(dir.join("before.txt"), dir.join("before2.txt")).unwrap();
+        std::fs::rename(dir.join("now.txt"), dir.join("before.txt")).unwrap();
+        std::fs::write(dir.join("new.txt"), one(5.0).text()).unwrap();
+        one(6.0).put(&dir).unwrap();
+        assert_eq!([read("now.txt"), read("before.txt"), read("before2.txt")], [Some(6.0), Some(5.0), Some(4.0)]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     // three in a row: the newest counts, and if that one broke, the one before it
     #[test]
