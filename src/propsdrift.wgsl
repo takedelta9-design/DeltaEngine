@@ -3,10 +3,16 @@
 @group(0) @binding(80) var<storage, read_write> slots: array<vec4<u32>>;
 @group(0) @binding(82) var<storage, read> pmesh: array<vec4<f32>>;
 @group(0) @binding(168) var sh_a: texture_2d<f32>;
-@group(0) @binding(169) var<uniform> shu: array<vec4<f32>, 3>;
+@group(0) @binding(169) var<uniform> shu: array<vec4<f32>, 4>;
 @group(0) @binding(176) var sh_b: texture_2d<f32>;
 @group(0) @binding(182) var sh_bed: texture_2d<f32>;
 fn at(p: vec2<f32>, inv_w: f32) -> vec2<i32> { return vec2<i32>(floor(p * inv_w)) & vec2<i32>(511); }
+// p moved on by step. Far from the middle of the world 32 bits hold a place in steps of up to millimetres: what is less than a step is taken
+// by chance, or slow wood would stand still there
+fn moved(p: f32, step: f32, dice: f32) -> f32 {
+    let u = max(bitcast<f32>(bitcast<u32>(abs(p)) + 1u) - abs(p), 1.0e-6);
+    return p + floor(step / u + dice) * u;
+}
 @compute @workgroup_size(256)
 fn pdrift(@builtin(global_invocation_id) gid: vec3<u32>) {
     let slot = gid.x;
@@ -47,14 +53,15 @@ fn pdrift(@builtin(global_invocation_id) gid: vec3<u32>) {
     v *= (1.0 / 3.0);
     bed *= (1.0 / 3.0);
     let up = smoothstep(0.30, 0.65, deep / thick);             // how far the water carries it
-    let dt = 1.0 / 60.0;
+    let dt = shu[3].x;                                       // the length of the frame, as the surf has it: 0 when time stands, never long
     let rest = bed - 0.04;
     if (up <= 0.0 && abs(p.y - rest) < 0.02) { return; }
     v *= up * 0.8;
     let sp2 = dot(v, v);
     if (sp2 > 9.0) { v *= 3.0 * inverseSqrt(sp2); }
-    p.x += v.x * dt;
-    p.z += v.y * dt;
+    let hz = hash_u(slot * 6151u + bitcast<u32>(p.z) + bitcast<u32>(g.cam_pos.w));
+    p.x = moved(p.x, v.x * dt, f32(hz & 0xffffu) * (1.0 / 65536.0));
+    p.z = moved(p.z, v.y * dt, f32(hz >> 16u) * (1.0 / 65536.0));
     let to = max(rest, mix(rest, y - 0.62 * thick, up));
     p.y += clamp(to - p.y, -1.2 * dt, 2.5 * dt);
     // the turn is kept in steps of a tenth of a degree: what is less than a step is taken by chance
@@ -68,7 +75,7 @@ fn pdrift(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (up > 0.3) { gr = vec2<f32>(textureLoad(sh_a, at(p.xz + vec2<f32>(e, 0.0), inv_w), 0).x - textureLoad(sh_a, at(p.xz - vec2<f32>(e, 0.0), inv_w), 0).x, textureLoad(sh_a, at(p.xz + vec2<f32>(0.0, e), inv_w), 0).x - textureLoad(sh_a, at(p.xz - vec2<f32>(0.0, e), inv_w), 0).x) * inv_2e; }
     else { gr = vec2<f32>(textureLoad(sh_bed, at(p.xz + vec2<f32>(e, 0.0), inv_w), 0).x - textureLoad(sh_bed, at(p.xz - vec2<f32>(e, 0.0), inv_w), 0).x, textureLoad(sh_bed, at(p.xz + vec2<f32>(0.0, e), inv_w), 0).x - textureLoad(sh_bed, at(p.xz - vec2<f32>(0.0, e), inv_w), 0).x) * inv_2e; }
     let tr = vec3<f32>(-clamp(gr.x, -0.5, 0.5), 1.0, -clamp(gr.y, -0.5, 0.5));
-    let t = mix(unpack2x16snorm(b.y), (tr * inverseSqrt(max(dot(tr, tr), 1.0e-12))).xz, 0.10);
+    let t = mix(unpack2x16snorm(b.y), (tr * inverseSqrt(max(dot(tr, tr), 1.0e-12))).xz, 1.0 - pow(0.9, dt * 60.0));      // a tenth of the way each 60th of a second
     slots[slot * 2u] = vec4<u32>(bitcast<u32>(p.x), bitcast<u32>(p.y), bitcast<u32>(p.z), (a.w & ~(4095u << 8u)) | (yaw << 8u));
     slots[slot * 2u + 1u].y = pack2x16snorm(t);
 }
