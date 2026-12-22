@@ -110,7 +110,7 @@ impl Rooms {
         let part = pipe("vs_part", "fs_part", &[one(std::mem::size_of::<Box3>(), &part_at)], None);
         let bind = |p: &wgpu::RenderPipeline, e: &[wgpu::BindGroupEntry]| landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("rooms"), layout: &p.get_bind_group_layout(0), entries: e });
         let base = || vec![wgpu::BindGroupEntry { binding: 0, resource: l.g.as_entire_binding() }, wgpu::BindGroupEntry { binding: 249, resource: homes.houses.as_entire_binding() }];
-        let bg_part = bind(&part, &[&base()[..], &[wgpu::BindGroupEntry { binding: 254, resource: homes.openings.as_entire_binding() }], l.scene].concat());
+        let bg_part = bind(&part, &[&base()[..], &[wgpu::BindGroupEntry { binding: 254, resource: homes.openings.as_entire_binding() }], &homes.walls.entries()[..], l.scene].concat());
         let buf = |label, size: usize| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let suns = [0, 1].map(|_| d.create_buffer(&wgpu::BufferDescriptor { label: Some("things sun"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
         // ---- the models
@@ -227,7 +227,7 @@ impl Rooms {
                 size: [s.half.x, s.half.y, s.eave - floor, n.high],
                 paint,
                 cover,
-                more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), 0.0],
+                more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), f32::from_bits(n.facts.packed())],
                 open: t.open(*k),
             };
             let gap = inside::gap(s, focus);

@@ -12,7 +12,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, '..', 'assets', 'cc0')
 OUT = os.path.join(HERE, '..', 'assets', 'mat')
 SIZE = 2048
-TABLE = json.load(open(os.path.join(HERE, '..', 'assets', 'materials.json')))
+_J = os.path.join(HERE, '..', 'assets', 'materials.json')
+# bake_walls.py imports the functions below, also where the ground scans were never fetched
+TABLE = json.load(open(_J)) if __name__ == '__main__' or os.path.exists(_J) else []
 LAYERS = [t['scan'] for t in TABLE]
 def load(name, kind, mode):
     p = glob.glob(os.path.join(SRC, name, kind + '.*'))
