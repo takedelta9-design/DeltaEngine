@@ -511,9 +511,9 @@ impl Fauna {
             lists: vec![], fars: vec![], low: false, hits: vec![], clock: 0.0, turn: 0, was: Vec3::ZERO, on: std::env::var("ANIMALS").map_or(true, |v| v != "0"),
         }
     }
-    // the living ones that are about, for what is heard of them
+    // the living ones that are about, for what is heard of them: nobody while the animals are switched off
     pub fn about(&self) -> impl Iterator<Item = (&'static str, Vec3)> + '_ {
-        self.all.iter().filter(|b| !b.dead()).map(|b| (MANNERS[b.kind].sim, b.at))
+        self.all.iter().filter(|b| self.on && !b.dead()).map(|b| (MANNERS[b.kind].sim, b.at))
     }
     pub fn name(&self, i: usize) -> &'static str {
         MANNERS[self.all[i].kind].sim

@@ -3753,6 +3753,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let Some(r) = &self.r else { return };
             let mut g = r.birds.borrow_mut();
             let Some(b) = g.as_mut() else { return };
+            // asking for a herd switches the animals back on: it would be neither seen nor heard
+            b.fauna.on = true;
             let n = b.fauna.put(self.beast_kind, 0, at);
             let name = birds::fauna::Fauna::kinds().nth(self.beast_kind).unwrap_or("");
             drop(g);
