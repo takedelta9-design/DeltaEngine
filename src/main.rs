@@ -802,6 +802,8 @@ impl Renderer {
         self.win.set([1.0e9; 2]);
         self.pgen.set(self.pgen.get() + 1.0);
         self.lgen.set(self.lgen.get() + 1.0);
+        // the ground's relief heaps soil and roots round the trunks as they were when it was baked
+        self.rgen.set(self.rgen.get() + 1.0);
     }
 
     pub fn set_params(&self, p: &Params) {
