@@ -673,6 +673,60 @@ fn down_cliffs() {
     }
 }
 
+// a leap into a steep hill: neither the feet nor what they stand on goes into it while they are in the air
+#[test]
+fn leap_into_a_hill() {
+    needs!(Assets);
+    let mut t = Try::new();
+    // flat before it, then a bank that goes up steeply, without a wall in it: the steepest there is, and the way into it
+    let mut bank = (1.2f32, None);
+    for k in 0..300000 {
+        let (rad, an) = ((k as f32).sqrt() * 28.0, k as f32 * 2.3999632);
+        let p = Vec2::new(rad * an.cos(), rad * an.sin());
+        let h = terrain_h(p.x, p.y);
+        if !(4.0..900.0).contains(&h) { continue; }
+        for i in 0..8 {
+            let d = Vec2::from_angle(i as f32 * 0.7854);
+            let at = |m: f32| terrain_h(p.x + d.x * m, p.y + d.y * m) - h;
+            let slope = at(2.5) / 2.5;
+            if slope > bank.0 && at(-3.0).abs() < 1.0 && (-10..40).all(|k| (at(k as f32 * 0.1 + 0.1) - at(k as f32 * 0.1)).abs() < 0.3) {
+                bank = (slope, Some((p, d)));
+            }
+        }
+    }
+    let (slope, Some((p, d))) = bank else { println!("SKIPPED: no steep bank in this world"); return };
+    println!("bank at {p:.0?}, slope {slope:.2}");
+    let (mut foot, mut under, mut jumps) = (0.0f32, 0.0f32, 0);
+    for gait in [1usize, 2] {
+        for ahead in [1.5f32, 1.7, 1.9, 2.3, 2.5] {
+            for back in [0.0f32, 0.8, 1.6, 2.6] {
+                t.spot = p - d * back;
+                t.begin("");
+                t.sc.place_world(t.spot, d.x.atan2(d.y));
+                (t.log, t.look) = (false, Some(Vec3::new(d.x, 0.0, d.y)));
+                t.go(Vec2::ZERO, None, 1, 0.5);
+                t.go(d, None, gait, ahead);
+                t.sc.world_jump();
+                for _ in 0..90 {
+                    t.go(d, None, gait, DT);
+                    if !(t.sc.act.airborne() && t.sc.on_their_feet() && t.sc.act.name() == "leap air") { continue; }
+                    jumps += 1;
+                    let j = t.sc.world_joints();
+                    let soles = t.sc.world_soles();
+                    for k in 0..2 {
+                        foot = foot.min(soles[k].1).min(j[3 + k].y - terrain_h(j[3 + k].x, j[3 + k].z) - 0.08);
+                    }
+                    under = under.min(t.sc.act.ground() - terrain_h(t.sc.place.x, t.sc.place.y));
+                }
+            }
+        }
+    }
+    println!("in the air: a foot {:.2} m into the hill, the ground under them {:.2} m into it", -foot, -under);
+    assert!(jumps > 100, "they hardly leapt: {jumps} pictures");
+    assert!(foot > -0.2, "a foot went {:.2} m into the hill", -foot);
+    assert!(under > -0.6, "they went {:.2} m into the hill", -under);
+}
+
 // through fallen branches: walking over them, jogging and running they break. TRACE="2 5 45": gait, mesh, how it lies
 #[test]
 fn sticks_break() {
