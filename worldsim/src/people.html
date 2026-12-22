@@ -113,6 +113,7 @@ const who = (p, more = "") => `<a href="#p${p}">${name(p)}</a>${more}`;
 const place = t => t === NONE || t < 0 ? "over the sea" : `<a href="#t${t}">${W.places[t].name}</a>`;
 const num = n => n.toLocaleString("en-US");
 const some = (n, a, b) => n === 1 ? a : b;
+const many = (n, a, b) => `${num(n)} ${some(n, a, b)}`;
 const CAUSE = ["", "in infancy", "of a fever", "in an accident", "in childbirth", "by drowning", "of a weak heart", "of old age", "of it", "of hunger", "in a fire", "in the flood"];
 const ORDER = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
 const TRAIT = [["careful", "bold"], ["cool", "warm-hearted"], ["easy-going", "hard-working"], ["set in their ways", "curious"], ["even-tempered", "hot-tempered"]];
@@ -190,7 +191,7 @@ function town(t) {
   own.sort((a, b) => b.length - a.length);
   const shops = [...trades(t)].filter(f => F.to[f] === ALIVE).map(f => [f, staff(f, TODAY - 1).length]).sort((a, b) => b[1] - a[1]);
   const from = W.places.map((x, i) => i).filter(i => W.places[i].mother === t), news = W.news.filter(n => n[2] === t);
-  main.innerHTML = `<h1>${q.name}</h1><p class="lead">Founded in year ${year(q.from)}${q.founder >= 0 ? " by " + who(q.founder) : ""}${q.mother >= 0 ? ", by people from " + place(q.mother) : ""}. ${q.to !== null ? `Nobody has lived here since year ${year(q.to)}.` : `${num(q.pop)} people live here in ${num(own.length)} homes, and there are ${num(shops.length)} businesses.`} ${q.peak > q.pop * 1.1 ? `At most there were ${num(q.peak)}.` : ""}${from.length ? ` From here people went on to build ${from.map(place).join(", ")}.` : ""}</p>
+  main.innerHTML = `<h1>${q.name}</h1><p class="lead">Founded in year ${year(q.from)}${q.founder >= 0 ? " by " + who(q.founder) : ""}${q.mother >= 0 ? ", by people from " + place(q.mother) : ""}. ${q.to !== null ? `Nobody has lived here since year ${year(q.to)}.` : `${many(q.pop, "person lives", "people live")} here in ${many(own.length, "home", "homes")}, and there ${some(shops.length, "is", "are")} ${many(shops.length, "business", "businesses")}.`} ${q.peak > q.pop * 1.1 ? `At most there were ${num(q.peak)}.` : ""}${from.length ? ` From here people went on to build ${from.map(place).join(", ")}.` : ""}</p>
 ${news.length ? `<h2>What happened here</h2><ul class="story">${news.map(tell).join("")}</ul>` : ""}
 ${shops.length ? `<h2>Businesses</h2><div class="homes">${shops.map(([f, n]) => `<div class="home"><b>${firm(f)}</b><span class="soft">${N.what[f]}, ${num(n)} ${some(n, "person", "people")}</span></div>`).join("")}</div>` : ""}
 ${own.length ? `<h2>Homes</h2><div class="homes">${own.slice(0, 300).map(l => `<div class="home"><b>${[...new Set(l.filter(p => age(p, TODAY) > 17).map(family))].slice(0, 2).join(" and ")}</b>${l.map(p => `<a href="#p${p}">${name(p)} <small class="soft">${age(p, TODAY)}</small></a>`).join("")}</div>`).join("")}</div>${own.length > 300 ? `<p class="soft">And ${num(own.length - 300)} more homes. The search finds everybody.</p>` : ""}` : ""}`;
@@ -208,9 +209,9 @@ function work() {
   const open = []; for (let f = 0; f < nf; f++) if (F.to[f] === ALIVE) open.push([f, staff(f, TODAY - 1).length]);
   const kinds = {}; for (const [f, n] of open) { const k = kinds[N.what[f]] ||= [0, 0]; k[0]++; k[1] += n; }
   const all = open.reduce((a, x) => a + x[1], 0), top = open.sort((a, b) => b[1] - a[1]).slice(0, 40);
-  main.innerHTML = `<h1>What they do</h1><p class="lead">${num(all)} people work in ${num(open.length)} businesses today. ${num(nf)} were opened in ${YEARS} years.</p>
-<h2>Work today</h2><ul class="story">${Object.entries(kinds).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `<li><time>${(v[1] / all * 100).toFixed(1)} %</time><div>${upper(k)} <span class="soft">${num(v[1])} people in ${num(v[0])}</span></div></li>`).join("")}</ul>
-<h2>The largest</h2><ul class="story">${top.map(([f, n]) => `<li><time>${num(n)} people</time><div>${firm(f)} <span class="soft">${N.what[f]} in ${W.places[F.place[f]].name}</span></div></li>`).join("")}</ul>`;
+  main.innerHTML = `<h1>What they do</h1><p class="lead">${many(all, "person works", "people work")} in ${many(open.length, "business", "businesses")} today. ${num(nf)} were opened in ${YEARS} years.</p>
+<h2>Work today</h2><ul class="story">${Object.entries(kinds).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `<li><time>${(v[1] / all * 100).toFixed(1)} %</time><div>${upper(k)} <span class="soft">${many(v[1], "person", "people")} in ${num(v[0])}</span></div></li>`).join("")}</ul>
+<h2>The largest</h2><ul class="story">${top.map(([f, n]) => `<li><time>${many(n, "person", "people")}</time><div>${firm(f)} <span class="soft">${N.what[f]} in ${W.places[F.place[f]].name}</span></div></li>`).join("")}</ul>`;
 }
 const strainLine = (k, x) => `<li><time>Year ${year(x.from)}</time><div>${upper(N.ills[k]).replace(/^.*$/, t => `<a href="#s${k}">${t}</a>`)} <span class="soft">${num(x.cases)} fell ill in ${num(x.seen.length)} ${some(x.seen.length, "place", "places")}, ${num(x.dead)} died</span></div></li>`;
 function sickness(k) {
@@ -225,7 +226,7 @@ function sickness(k) {
   for (const c of l) { const e = sum[c.place] ||= [0, 0]; e[0]++; e[1] += c.dies; if (c.by !== NONE) gave[c.by] = (gave[c.by] || 0) + 1; }
   const dead = l.filter(c => c.dies);
   main.innerHTML = `<h1>${upper(N.ills[k])}, year ${year(x.from)}</h1><p class="lead">${who(x.first)}, ${age(x.first, x.from)}, was the first to have it, in ${place(x.place)}, on ${date(x.from)}. ${num(x.cases)} fell ill in ${num(x.seen.length)} ${some(x.seen.length, "place", "places")}, ${num(x.dead)} died. At worst ${num(x.peak)} had it at the same time.</p>
-<h2>How it went round</h2><p class="lead">${how(0)} % caught it at home, ${how(1)} % at work, ${how(2)} % at school, ${how(3)} % in the street or from the water there, ${how(4)} % from somebody on a journey.</p><ul class="story">${Object.entries(gave).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(g => g[1] > 2).map(g => `<li><time>${g[1]} others</time><div>had it from ${who(+g[0])}</div></li>`).join("")}</ul>
+<h2>How it went round</h2><p class="lead">${how(0)} % caught it at home, ${how(1)} % at work, ${how(2)} % at school, ${how(3)} % in the street or from the water there, ${how(4)} % from somebody on a journey.</p><ul class="story">${Object.entries(gave).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(g => g[1] > 2).map(g => `<li><time>${many(g[1], "other", "others")}</time><div>had it from ${who(+g[0])}</div></li>`).join("")}</ul>
 <h2>Where it went</h2><ul class="story">${x.seen.slice(0, 200).map(([t, d, f]) => `<li><time>${date(d).split(",")[0]}</time><div>${place(t)}${f >= 0 && f !== t && f !== NONE ? ", from " + place(f) : ""} <span class="soft">${num((sum[t] || [0])[0])} ill${(sum[t] || [0, 0])[1] ? ", " + num(sum[t][1]) + " died" : ""}</span></div></li>`).join("")}</ul>
 ${dead.length ? `<h2>Who died of it</h2><ul class="story">${dead.slice(0, 200).map(c => `<li><time>${date(c.ends).split(",")[0]}</time><div>${who(c.who)} <span class="soft">${age(c.who, c.ends)}, in ${W.places[c.place].name}</span></div></li>`).join("")}</ul>` : ""}`;
 }
@@ -252,7 +253,7 @@ function world() {
   g.putImageData(ground(), 0, 0);
   const pos = W.places.map(p => [((p.x - x0) % S + S) % S / wide * 1024, ((p.y - y0) % S + S) % S / wide * 1024]);
   const near = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 1024, y = (e.clientY - r.top) / r.height * 1024; let b = [18, -1]; pos.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < b[0]) b = [d, i]; }); return b[1]; };
-  cv.onmousemove = e => { const i = near(e); tip.textContent = i < 0 ? "" : W.places[i].name + (W.places[i].to === null ? `, ${num(W.places[i].pop)} people` : ", empty"); };
+  cv.onmousemove = e => { const i = near(e); tip.textContent = i < 0 ? "" : W.places[i].name + (W.places[i].to === null ? `, ${many(W.places[i].pop, "person", "people")}` : ", empty"); };
   cv.onclick = e => { const i = near(e); if (i >= 0) location.hash = "t" + i; };
 }
 function show() {
@@ -264,7 +265,7 @@ const find = document.getElementById("find"), found = document.getElementById("f
 find.oninput = () => {
   const s = find.value.trim().toLowerCase(), o = [];
   if (s.length > 1) {
-    W.places.forEach((p, i) => { if (p.name.toLowerCase().startsWith(s)) o.push(`<a href="#t${i}">${p.name}<small>${p.to === null ? num(p.pop) + " people" : "empty"}</small></a>`); });
+    W.places.forEach((p, i) => { if (p.name.toLowerCase().startsWith(s)) o.push(`<a href="#t${i}">${p.name}<small>${p.to === null ? many(p.pop, "person", "people") : "empty"}</small></a>`); });
     let m = 0; for (let f = nf - 1; f >= 0 && m < 12; f--) if (N.firms[f].toLowerCase().startsWith(s)) { m++; o.push(`<a href="#f${f}">${N.firms[f]}<small>${N.what[f]}, ${F.to[f] === ALIVE ? W.places[F.place[f]].name : "until year " + year(F.to[f])}</small></a>`); }
     const l = []; for (let p = np - 1; p >= 0 && l.length < 60; p--) { const n = name(p).toLowerCase(); if (n.startsWith(s) || n.includes(" " + s)) l.push(p); }
     l.sort((a, b) => alive(b) - alive(a)); for (const p of l) o.push(`<a href="#p${p}">${name(p)}<small>${alive(p) ? age(p, TODAY) + ", " + W.places[H.place[P.home[p]]].name : (year(P.born[p]) < 1 ? "over the sea" : year(P.born[p])) + " – " + year(P.died[p])}</small></a>`);
@@ -272,7 +273,7 @@ find.oninput = () => {
   found.innerHTML = o.join("") || (s.length > 1 ? "<p>Nobody of that name.</p>" : "");
 };
 document.getElementById("any").onclick = () => { let p; do p = Math.floor(Math.random() * np); while (!alive(p) && Math.random() < 0.6 || age(p, alive(p) ? TODAY : P.died[p]) < 18); location.hash = "p" + p; };
-document.getElementById("sum").textContent = `${num(W.counts[W.counts.length - 1][0])} people today, ${num(np)} since the landing`;
+document.getElementById("sum").textContent = `${many(W.counts[W.counts.length - 1][0], "person", "people")} today, ${num(np)} since the landing`;
 addEventListener("hashchange", show);
 show();
 </script>
