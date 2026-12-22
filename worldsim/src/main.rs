@@ -131,7 +131,7 @@ fn main() {
     let seed: u32 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(42);
     // a word that is no command must not make world 42, least of all into the folder of another world
     if let Some(word) = a.get(1).filter(|s| s.parse::<u32>().is_err()) {
-        eprintln!("`{word}` is neither a command nor a seed. Commands: people, animals, beasts, tell. A seed is a whole number up to {}.", u32::MAX);
+        eprintln!("`{word}` is neither a command nor a seed. Commands: people, animals, beasts, outbreak, tell. A seed is a whole number up to {}.", u32::MAX);
         std::process::exit(2);
     }
     let out = a.get(2).cloned().unwrap_or_else(|| format!("../worlds/{seed}"));
