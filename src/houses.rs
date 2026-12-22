@@ -165,6 +165,15 @@ impl Maker<'_> {
         let c = (((v + half) / w).floor().clamp(0.0, n as f32 - 1.0) + 0.5) * w - half;
         if (v - c).abs() < 0.66 { c + 0.66 * if v < c { -1.0 } else { 1.0 } } else { v }
     }
+    // the same, for a wall that may only stand between `lo` and `hi`: it moves no farther than it has to, and stays where there is no such place
+    fn off_window(&self, v: f32, lo: f32, hi: f32) -> f32 {
+        let (n, w) = self.fields(false);
+        let c = (((v + self.i.half.x) / w).floor().clamp(0.0, n as f32 - 1.0) + 0.5) * w - self.i.half.x;
+        if (v - c).abs() >= 0.54 {
+            return v;
+        }
+        [c - 0.54, c + 0.54].into_iter().filter(|p| (lo..=hi).contains(p)).min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs())).unwrap_or(v)
+    }
     fn door_x(&self) -> f32 {
         let (n, w) = self.fields(false);
         ((n as f32 * 0.5).floor() + 0.5) * w - self.i.half.x
@@ -363,6 +372,8 @@ impl Maker<'_> {
                 }
             }
         };
+        // (keeping clear of the doors may have pushed one back into a window: then it goes just past the frame, on either side)
+        let cuts: Vec<f32> = cuts.iter().map(|c| self.off_window(*c, xs + 1.19, x - 1.4)).collect();
         let mut holes = vec![];
         for st in 0..i.storeys as usize {
             let flip = |a: f32, b: f32| if s > 0.0 { (a, b) } else { (-b, -a) };
@@ -455,7 +466,9 @@ impl Maker<'_> {
         let (n, w) = self.fields(false);
         let mid = n / 2; // the field of the door
         let h = THIN * 0.5;
-        let half = 0.95;
+        // the windows at its two ends lie beside its middle when a side has an even number of them: then it is narrow enough to pass between them
+        let (ns, ws) = self.fields(true);
+        let half = if ns % 2 == 0 { (ws * 0.5 - 0.50 - THIN).min(0.95) } else { 0.95 };
         let zc = 0.0;
         let kinds: &[Use] = match i.trade as usize {
             HOSPITAL | DOCTOR => &[Use::Ward, Use::Ward, Use::Ward, Use::Office, Use::Store, Use::Bath],
@@ -1108,6 +1121,42 @@ mod tests {
         }
         println!("{n} houses: {:.0} parts each, at most {most}, {:.1} pieces of furniture, {bad} faults", parts as f32 / n as f32, puts as f32 / n as f32);
         assert!(bad == 0);
+    }
+    // no wall inside ends in a window
+    #[test]
+    fn walls_leave_windows_clear() {
+        let mut bad = 0;
+        for k in 0..1500 {
+            let i = some(k);
+            let p = plan(&i, &|_, _| -0.6);
+            let (x, z) = (i.half.x - THICK, i.half.y - THICK);
+            for q in p.parts.iter().filter(|q| q.stuff == INNER) {
+                for f in 0..4u32 {
+                    let side = f > 1;
+                    let half = if side { i.half.y } else { i.half.x };
+                    let n = (half * 2.0 / 2.7).floor().max(1.0);
+                    let w = half * 2.0 / n;
+                    let ends_there = match f { 0 => q.lo.z < -z + 0.01, 1 => q.hi.z > z - 0.01, 2 => q.hi.x > x - 0.01, _ => q.lo.x < -x + 0.01 };
+                    let (a, b) = if side { (q.lo.z, q.hi.z) } else { (q.lo.x, q.hi.x) };
+                    // (a longer piece runs along this side, it does not end there)
+                    if !ends_there || w <= 1.5 || b - a > 0.2 {
+                        continue;
+                    }
+                    for st in 0..i.storeys as u32 {
+                        let y = st as f32 * i.high + i.high * 0.56;
+                        for j in 0..n as u32 {
+                            let at = (j as f32 + 0.5) * w - half;
+                            let front_door = f == 0 && st == 0 && j == n as u32 / 2;
+                            if !front_door && q.lo.y < y && q.hi.y > y && window(i.key, f, j, st) && a < at + 0.47 && b > at - 0.47 {
+                                println!("house {k} (trade {}): a wall {a:.2}..{b:.2} in the window at {at:.2} of side {f}, storey {st}", i.trade);
+                                bad += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad == 0, "{bad} walls end in a window");
     }
     // seen from above, one storey beside the other, 40 pixels to the metre
     fn draw(k: u32, i: &Inside, p: &Plan) {
