@@ -688,6 +688,42 @@ const COAL: u32 = 4;
 const STRAW: u32 = 8;
 const PATCH: u32 = 16;
 const YARD: u32 = 32; // a patch: the ground round one building; how well off they are in bits 8..15 (common.wgsl: yard_ground)
+// the average wealth of the buildings along a street, below and above which it is paved worse or better
+// (in a generated world a tenth of the streets average under 0.56, a tenth over 0.77)
+const POOR: f32 = 0.56;
+const RICH: f32 = 0.76;
+// the streets laid with stone, by squares of 64 m, for what has to know it off the card (no mud prints on stone)
+type Stone = HashMap<(i32, i32), Vec<(DVec2, Vec2, f32)>>;
+static STONE: std::sync::OnceLock<Stone> = std::sync::OnceLock::new();
+const STONE_SQ: f64 = 64.0;
+fn stone_cell(p: DVec2) -> (i32, i32) {
+    ((p.x.rem_euclid(LONG) / STONE_SQ) as i32, (p.y.rem_euclid(LONG) / STONE_SQ) as i32)
+}
+fn stone_of(ways: &[(DVec2, DVec2, f32, u32)]) -> Stone {
+    let mut all = Stone::new();
+    for (a, b, half, what) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
+        let d = off(*a, *b);
+        let n = (d.length() / 16.0).ceil().max(1.0) as i32;
+        let mut cells: Vec<_> = (0..=n).map(|k| stone_cell(*a + (d * (k as f32 / n as f32)).as_dvec2())).collect();
+        cells.dedup();
+        cells.into_iter().for_each(|c| all.entry(c).or_default().push((*a, d, *half)));
+    }
+    all
+}
+fn on_stone(all: &Stone, p: DVec2) -> bool {
+    let c = stone_cell(p);
+    let n = (LONG / STONE_SQ) as i32;
+    (-1..=1).any(|j| (-1..=1).any(|i| {
+        all.get(&((c.0 + i).rem_euclid(n), (c.1 + j).rem_euclid(n))).is_some_and(|l| l.iter().any(|(a, d, half)| {
+            let m = off(*a, p);
+            (m - *d * (m.dot(*d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() < *half
+        }))
+    }))
+}
+// whether there is stone underfoot here (known once the streets have been laid out for the card)
+pub fn paved(p: DVec2) -> bool {
+    STONE.get().is_some_and(|s| on_stone(s, p))
+}
 struct Dressed {
     ways: Vec<(DVec2, DVec2, f32, u32)>, // from, to, half as wide, what it is
 }
@@ -715,23 +751,33 @@ fn dressing(t: &Towns) -> Dressed {
         let d = off(*a, *b);
         let mid = *a + d.as_dvec2() * 0.5;
         let mut what = EARTH;
+        let mut kept = 128; // how well off those along it are (bits 8..15, as of a yard)
         if *half > 2.0 {
             let many = round(mid, 3).filter(|s| off(s.at, mid).length() < 130.0).count();
             let by = |s: &Solid| { let m = off(*a, s.at); (m - d * (m.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).length() };
             let centre = round(mid, 2).any(|s| is(s, &[trades::INN, trades::SHOP, trades::HALL, trades::OFFICE, trades::BAKER]) && by(s) < 25.0);
             what = match many {
-                0..14 => EARTH,
-                14..34 => GRAVEL,
+                0..22 => EARTH,
+                22..48 => GRAVEL,
                 _ => COBBLES,
             };
             // (where people meet, the stones come first)
             if centre && many >= 10 {
                 what = (what + 1).clamp(COBBLES, SETTS);
             }
+            // those who live along it pay for it: a poor lane does without, a rich one gets better than its size would give
+            let (sum, n) = round(mid, 2).filter(|s| by(s) < 30.0).filter_map(|s| s.inner.as_ref()).fold((0.0, 0), |a, i| (a.0 + i.facts.wealth, a.1 + 1));
+            let money = if n == 0 { 0.5 } else { (sum / n as f32).clamp(0.0, 1.0) };
+            if money < POOR {
+                what = what.saturating_sub(1);
+            } else if money > RICH && many >= 14 {
+                what = (what + 1).min(COBBLES).max(what);       // (setts stay the centre's)
+            }
+            kept = (money * 255.0).round() as u32;
             let c = cell(mid);
             streets.entry(c).or_default().push(ways.len());
         }
-        ways.push((*a, *a + d.as_dvec2(), *half, what));
+        ways.push((*a, *a + d.as_dvec2(), *half, what | kept << 8));
     }
     for s in t.solids.iter().filter(|s| !s.deck) {
         let Some(inner) = &s.inner else { continue };
@@ -780,6 +826,7 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     const HOUSES: f32 = 17.0;
     let mut all: Vec<(u32, [u32; 4])> = vec![];
     let dressed = dressing(t);
+    let _ = STONE.set(stone_of(&dressed.ways));
     let houses = t.items.iter().filter(|i| matches!(i, Item::House(..))).map(|i| (*i, 0));
     let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3));
     // (fields last: what reads the streets stops at the first that is none)
@@ -1078,6 +1125,15 @@ mod tests {
         assert!(k == 1 && (m[10] - (3.0 + OVER)).abs() < 1e-5 && (m[7] - (13.0 - OVER * 2.0 / 3.0)).abs() < 1e-5 && (m[5] + m[7] - 15.0).abs() < 1e-5, "{m:?}");
     }
     // the walls, the roofs and what the card is told, held against the list of what stands; WORLD=worlds/<seed> another world
+    // prints show on earth and not on stone, on both sides of where the world wraps
+    #[test]
+    fn stone_underfoot() {
+        let w = |x: f64, z: f64, what: u32| (DVec2::new(x, z), DVec2::new(x + 40.0, z), 2.6, what);
+        let s = stone_of(&[w(100.0, 100.0, COBBLES), w(100.0, 300.0, GRAVEL), w(LONG - 20.0, 500.0, SETTS)]);
+        assert!(on_stone(&s, DVec2::new(120.0, 101.0)) && !on_stone(&s, DVec2::new(120.0, 104.0)));
+        assert!(!on_stone(&s, DVec2::new(120.0, 300.0)));
+        assert!(on_stone(&s, DVec2::new(10.0, 500.0)));
+    }
     #[test]
     fn towns_stand() {
         needs!(Assets);
