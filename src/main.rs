@@ -4860,6 +4860,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                         r.set_params(&p);
                         r.sun.set(self.params.sun_dir());
+                        self.folk.rain = r.weather.get().rain;
                     }
 
                     let shift = !drawer_open && (self.shift() || self.runs || (!self.walking && pad0.down(BTN_L3)));
