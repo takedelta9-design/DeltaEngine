@@ -1,0 +1,390 @@
+// Jobs as cards. A card says what turns up in the world that somebody has to see to (`works`), what comes of it when it is done well, badly or not at
+// all, and what can happen to whoever does it (`dangers`). It is a file in worldsim/jobs/, no code. What the words mean is the same for all of them and
+// is worked out in lives.rs; a card can only name causes and what they do, never a story. The words are explained in docs/JOBS.md.
+use super::trades::TRADES;
+use serde_json::Value;
+use std::path::Path;
+use std::sync::OnceLock;
+
+include!(concat!(env!("OUT_DIR"), "/cards.rs")); // FILES: name and text of every card
+
+// what can be asked about whoever or whatever it happens to
+pub const FACTS: [&str; 38] = [
+    "year", "person.age", "person.woman", "person.purse", "person.kids", "person.alone", "person.lame", "person.bold", "person.warm", "person.hard", "person.curious", "person.hot", "person.grief", "person.joy", "person.fear",
+    "person.anger", "person.pride", "person.shame", "person.weary", "person.works", "home.age", "home.wear", "home.people", "home.children", "place.people", "place.coast", "place.river", "place.warm", "place.rain", "place.sick",
+    "place.idle", "place.hills", "place.woods", "firm.people", "firm.money", "firm.age", "worker.skill", "worker.years",
+];
+pub const FEELINGS: [&str; 7] = ["grief", "joy", "fear", "anger", "pride", "shame", "weary"];
+// what a feeling can be about. Who fears one of these keeps away from all work and all help that has to do with it
+pub const THINGS: [&str; 44] = [
+    "water", "fire", "height", "dark", "machine", "blade", "animal", "dog", "horse", "cattle", "wolf", "sea", "river", "storm", "cold", "sickness", "blood", "doctor", "medicine", "crowd", "stranger", "night", "road", "mine", "gas",
+    "power", "drink", "debt", "law", "school", "faith", "child", "birth", "grave", "forest", "gun", "house", "noise", "food", "money", "work", "family", "tools", "poison",
+];
+pub const TRAITS: [&str; 5] = ["bold", "warm", "hard", "curious", "hot"];
+const SEASONS: [&str; 5] = ["any", "winter", "spring", "summer", "autumn"];
+const EVER: f32 = 999.0;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum To { Person, Home, Firm, Place }
+const TOS: [(&str, To); 4] = [("person", To::Person), ("home", To::Home), ("firm", To::Firm), ("place", To::Place)];
+// whom something that comes of it reaches
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Who { Client, Family, Street, Worker, Kin, Mates, Boss }
+const WHOS: [(&str, Who); 7] = [("client", Who::Client), ("family", Who::Family), ("street", Who::Street), ("worker", Who::Worker), ("kin", Who::Kin), ("mates", Who::Mates), ("boss", Who::Boss)];
+
+// it is this many times as likely once the fact has gone from `from` to `to`, and in between it is in between
+pub struct Times { pub fact: usize, pub from: f32, pub to: f32, pub times: f32 }
+pub enum Do {
+    Feel { what: usize, by: f32, of: usize },
+    Hurt { days: (f32, f32), lasting: f32 },
+    Kill(String),         // how: "in a fall from a roof"
+    Wear(f32),            // of the home: 0 like new, 1 a ruin
+    Pay(f32),             // days' pay from whoever did the work to them; less than 0: the other way
+    Tie(f32),             // what they think of whoever did it, and the other way round
+    Need(String, String), // another job's work turns up because of this one
+    Learn(f32),
+    Name(f32),            // what is said about whoever did it
+    News(f32, String),
+}
+pub struct Effect { pub act: Do, pub who: Who, pub p: f32, pub more: Vec<Times>, pub says: String }
+pub struct Work {
+    pub id: String,
+    pub to: To,
+    pub rate: f32, // how often a year, for each of them
+    pub years: (f32, f32),
+    pub season: usize,
+    pub more: Vec<Times>,
+    pub days: f32,  // it takes somebody who knows how
+    pub hands: u8,
+    pub wait: f32,  // so many days before it is too late
+    pub costs: f32, // what it takes besides the work, in days' pay
+    pub risk: f32,  // that it is done badly, by somebody of middling skill
+    pub alone: f32, // how well they do it themselves when nobody comes: 0 they cannot
+    pub dues: bool, // the place pays, not whoever needs it
+    pub of: Vec<usize>,
+    pub says: String,
+    pub done: Vec<Effect>,
+    pub bad: Vec<Effect>,
+    pub undone: Vec<Effect>,
+}
+pub struct Danger { pub id: String, pub rate: f32, pub years: (f32, f32), pub season: usize, pub more: Vec<Times>, pub says: String, pub then: Vec<Effect> }
+pub struct Card {
+    pub job: String,
+    pub about: String,
+    pub titles: Vec<(String, Option<usize>)>, // and at which kind of business, where two share a word
+    pub years: f32,         // until somebody has learnt it
+    pub taught: bool,       // only beside somebody who can, or at a school
+    pub near: Vec<String>,  // jobs that can do some of it when there is nobody else
+    pub draw: [f32; 5],     // who is drawn to it
+    pub hours: (f32, f32),
+    pub of: Vec<usize>,     // what it has to do with
+    pub works: Vec<Work>,
+    pub dangers: Vec<Danger>,
+}
+// one { } of a card. What was asked for is remembered, so that a word that means nothing is found
+struct Part<'a> { at: String, v: &'a Value, asked: Vec<&'static str> }
+type Wrong = Vec<String>;
+impl<'a> Part<'a> {
+    fn new(at: String, v: &'a Value, wrong: &mut Wrong) -> Part<'a> {
+        if !v.is_object() {
+            wrong.push(format!("{at}: this has to be a {{ }}"));
+        }
+        Part { at, v, asked: vec![] }
+    }
+    fn get(&mut self, k: &'static str) -> Option<&'a Value> {
+        self.asked.push(k);
+        self.v.get(k)
+    }
+    fn num(&mut self, k: &'static str, usual: Option<f32>, lo: f32, hi: f32, wrong: &mut Wrong) -> f32 {
+        let at = &self.at.clone();
+        match (self.get(k), usual) {
+            (None, Some(u)) => u,
+            (None, None) => { wrong.push(format!("{at}: `{k}` is missing, a number from {lo} to {hi}")); lo }
+            (Some(v), _) => match v.as_f64().map(|v| v as f32).filter(|v| (lo..=hi).contains(v)) {
+                Some(v) => v,
+                None => { wrong.push(format!("{at}: `{k}` is {v}, but has to be a number from {lo} to {hi}")); lo }
+            },
+        }
+    }
+    fn two(&mut self, k: &'static str, usual: (f32, f32), hi: f32, wrong: &mut Wrong) -> (f32, f32) {
+        let Some(v) = self.get(k) else { return usual };
+        let n: Vec<f32> = v.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default();
+        if n.len() == 2 && n[0] >= 0.0 && n[0] <= n[1] && n[1] <= hi {
+            return (n[0], n[1]);
+        }
+        wrong.push(format!("{}: `{k}` is {v}, but has to be two numbers from 0 to {hi}, the smaller one first", self.at));
+        usual
+    }
+    fn yes(&mut self, k: &'static str, wrong: &mut Wrong) -> bool {
+        let v = self.get(k);
+        if v.is_some_and(|v| !v.is_boolean()) {
+            wrong.push(format!("{}: `{k}` is either true or false", self.at));
+        }
+        v.and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+    fn text(&mut self, k: &'static str, must: bool, wrong: &mut Wrong) -> String {
+        let v = self.get(k);
+        let s = v.and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        if v.is_some_and(|v| !v.is_string()) || must && s.is_empty() {
+            wrong.push(format!("{}: `{k}` has to be some words", self.at));
+        }
+        s
+    }
+    fn list(&mut self, k: &'static str, wrong: &mut Wrong) -> &'a [Value] {
+        match self.get(k) {
+            None => &[],
+            Some(v) => v.as_array().map(|a| a.as_slice()).unwrap_or_else(|| { wrong.push(format!("{}: `{k}` has to be a list [ ]", self.at)); &[] }),
+        }
+    }
+    fn words(&mut self, k: &'static str, wrong: &mut Wrong) -> Vec<String> {
+        self.list(k, wrong).iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()
+    }
+    // words out of a list of those that are known
+    fn known(&mut self, k: &'static str, all: &[&str], wrong: &mut Wrong) -> Vec<usize> {
+        let at = self.at.clone();
+        self.words(k, wrong).iter().filter_map(|w| find(w, all, &format!("{at}: `{k}`"), wrong)).collect()
+    }
+    fn end(self, wrong: &mut Wrong) {
+        for k in self.v.as_object().iter().flat_map(|m| m.keys()).filter(|k| !self.asked.contains(&k.as_str())) {
+            wrong.push(format!("{}: nobody knows what `{k}` means. Known here: {}", self.at, self.asked.join(", ")));
+        }
+    }
+}
+fn find(w: &str, all: &[&str], at: &str, wrong: &mut Wrong) -> Option<usize> {
+    let i = all.iter().position(|a| *a == w);
+    if i.is_none() {
+        wrong.push(format!("{at}: `{w}` is not one of: {}", all.join(", ")));
+    }
+    i
+}
+fn times(p: &mut Part, wrong: &mut Wrong) -> Vec<Times> {
+    let at = p.at.clone();
+    p.list("more", wrong).iter().enumerate().filter_map(|(i, v)| {
+        let mut q = Part::new(format!("{at}, more {}", i + 1), v, wrong);
+        let fact = q.text("if", true, wrong);
+        let fact = find(&fact, &FACTS, &q.at, wrong);
+        let (from, to) = (q.num("from", None, -1e6, 1e6, wrong), q.num("to", None, -1e6, 1e6, wrong));
+        let times = q.num("times", None, 0.0, 50.0, wrong);
+        if from == to {
+            wrong.push(format!("{}: `from` and `to` are the same", q.at));
+        }
+        q.end(wrong);
+        fact.map(|fact| Times { fact, from, to, times })
+    }).collect()
+}
+const ACTS: [&str; 10] = ["feel", "hurt", "kill", "wear", "pay", "tie", "need", "learn", "name", "news"];
+fn effects(p: &mut Part, k: &'static str, wrong: &mut Wrong) -> Vec<Effect> {
+    let at = p.at.clone();
+    p.list(k, wrong).iter().enumerate().filter_map(|(i, v)| {
+        let mut q = Part::new(format!("{at}, {k} {}", i + 1), v, wrong);
+        let is: Vec<&str> = ACTS.iter().copied().filter(|a| v.get(a).is_some()).collect();
+        q.asked.extend(ACTS);
+        if is.len() != 1 {
+            wrong.push(format!("{}: has to have exactly one of: {}", q.at, ACTS.join(", ")));
+            return None;
+        }
+        let act = match is[0] {
+            "feel" => {
+                let (w, by, of) = (q.text("feel", true, wrong), q.num("by", None, 0.02, 1.0, wrong), q.text("of", true, wrong));
+                Do::Feel { what: find(&w, &FEELINGS, &q.at, wrong)?, by, of: find(&of, &THINGS, &q.at, wrong)? }
+            }
+            "hurt" => Do::Hurt { days: q.two("hurt", (1.0, 1.0), 365.0, wrong), lasting: q.num("lasting", Some(0.0), 0.0, 1.0, wrong) },
+            "kill" => Do::Kill(q.text("kill", true, wrong)),
+            "wear" => Do::Wear(q.num("wear", None, -1.0, 1.0, wrong)),
+            "pay" => Do::Pay(q.num("pay", None, -2000.0, 2000.0, wrong)),
+            "tie" => Do::Tie(q.num("tie", None, -1.0, 1.0, wrong)),
+            "need" => {
+                let w = q.text("need", true, wrong);
+                let Some((a, b)) = w.split_once('/') else { wrong.push(format!("{}: `need` is written \"job/work\"", q.at)); return None };
+                Do::Need(a.trim().into(), b.trim().into())
+            }
+            "learn" => Do::Learn(q.num("learn", None, 0.0, 0.5, wrong)),
+            "name" => Do::Name(q.num("name", None, -1.0, 1.0, wrong)),
+            _ => { let t = q.text("news", true, wrong); Do::News(q.num("weight", None, 0.1, 2.5, wrong), t) }
+        };
+        // a death that is certain each time would be a story, not a danger
+        let hi = if matches!(act, Do::Kill(_)) { 0.6 } else { 1.0 };
+        let who = q.text("who", !matches!(act, Do::Wear(_) | Do::Name(_) | Do::News(..)), wrong);
+        let who = if who.is_empty() { Who::Client } else { WHOS[find(&who, &WHOS.map(|w| w.0), &q.at, wrong)?].1 };
+        let e = Effect { act, who, p: q.num("p", if hi < 1.0 { None } else { Some(1.0) }, 0.0, hi, wrong), more: times(&mut q, wrong), says: q.text("says", false, wrong) };
+        q.end(wrong);
+        Some(e)
+    }).collect()
+}
+impl Card {
+    pub fn read(name: &str, text: &str, wrong: &mut Wrong) -> Option<Card> {
+        let v: Value = match serde_json::from_str(text) {
+            Ok(v) => v,
+            Err(e) => { wrong.push(format!("{name}.json: {e}")); return None }
+        };
+        let mut p = Part::new(format!("{name}.json"), &v, wrong);
+        let job = p.text("job", true, wrong);
+        if job.replace([' ', '\''], "-") != name {
+            wrong.push(format!("{name}.json: the file of `{job}` has to be called {}.json", job.replace([' ', '\''], "-")));
+        }
+        let kinds: Vec<[&str; 2]> = TRADES.iter().map(|t| t.name).collect();
+        let titles: Vec<(String, Option<usize>)> = p.words("titles", wrong).iter().map(|t| match t.split_once(" at ") {
+            Some((a, b)) => {
+                let k = kinds.iter().position(|k| k.contains(&b));
+                if k.is_none() {
+                    wrong.push(format!("{name}.json: there is no kind of business called `{b}`"));
+                }
+                (a.to_string(), k)
+            }
+            None => (t.clone(), None),
+        }).collect();
+        if titles.is_empty() {
+            wrong.push(format!("{name}.json: `titles` names at least one title of the game"));
+        }
+        for (t, k) in &titles {
+            if !slots().any(|s| s.word == t && k.map_or(true, |k| k == s.kind)) {
+                wrong.push(format!("{name}.json: `{t}` is no title in trades.rs{}", if k.is_some() { " at that business" } else { "" }));
+            }
+        }
+        let mut draw = [0.0; 5];
+        if let Some(d) = p.get("draw") {
+            let mut q = Part::new(format!("{name}.json, draw"), d, wrong);
+            (0..5).for_each(|i| draw[i] = q.num(TRAITS[i], Some(0.0), -1.0, 1.0, wrong));
+            q.end(wrong);
+        }
+        let mut c = Card {
+            job, titles, draw, about: p.text("about", true, wrong), years: p.num("years", None, 0.1, 12.0, wrong), taught: p.yes("taught", wrong), near: p.words("near", wrong),
+            hours: p.two("hours", (7.0, 17.0), 36.0, wrong), of: p.known("of", &THINGS, wrong), works: vec![], dangers: vec![],
+        };
+        for v in p.list("works", wrong) {
+            let mut q = Part::new(format!("{name}.json, a work"), v, wrong);
+            let id = q.text("id", true, wrong);
+            q.at = format!("{name}.json, {id}");
+            let to = q.text("to", true, wrong);
+            let to = find(&to, &TOS.map(|t| t.0), &q.at, wrong).map_or(To::Place, |i| TOS[i].1);
+            let season = q.text("season", false, wrong);
+            let w = Work {
+                to, rate: q.num("rate", None, 0.00001, 60.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
+                more: times(&mut q, wrong), days: q.num("days", None, 0.01, 400.0, wrong), hands: q.num("hands", Some(1.0), 1.0, 40.0, wrong) as u8, wait: q.num("wait", None, 0.0, 365.0, wrong),
+                costs: q.num("costs", Some(0.0), 0.0, 2000.0, wrong), risk: q.num("risk", None, 0.0, 0.6, wrong), alone: q.num("alone", Some(0.0), 0.0, 0.9, wrong), dues: q.yes("dues", wrong),
+                of: q.known("of", &THINGS, wrong), says: q.text("says", true, wrong), done: effects(&mut q, "done", wrong), bad: effects(&mut q, "bad", wrong), undone: effects(&mut q, "undone", wrong), id,
+            };
+            q.end(wrong);
+            if w.done.is_empty() || w.undone.is_empty() || w.risk > 0.0 && w.bad.is_empty() {
+                wrong.push(format!("{name}.json, {}: something has to come of it when it is done, when it is not (`undone`), and when it is done badly (`bad`, unless `risk` is 0). Else the job makes no difference", w.id));
+            }
+            c.works.push(w);
+        }
+        for v in p.list("dangers", wrong) {
+            let mut q = Part::new(format!("{name}.json, a danger"), v, wrong);
+            let id = q.text("id", true, wrong);
+            q.at = format!("{name}.json, {id}");
+            let season = q.text("season", false, wrong);
+            let d = Danger {
+                rate: q.num("rate", None, 0.000001, 12.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
+                more: times(&mut q, wrong), says: q.text("says", true, wrong), then: effects(&mut q, "then", wrong), id,
+            };
+            q.end(wrong);
+            c.dangers.push(d);
+        }
+        if c.works.is_empty() {
+            wrong.push(format!("{name}.json: `works` is empty: nobody needs this job"));
+        }
+        let mut ids: Vec<&str> = c.works.iter().map(|w| w.id.as_str()).chain(c.dangers.iter().map(|d| d.id.as_str())).collect();
+        ids.sort();
+        ids.windows(2).filter(|w| w[0] == w[1]).for_each(|w| wrong.push(format!("{name}.json: `{}` is there twice", w[0])));
+        p.end(wrong);
+        Some(c)
+    }
+}
+
+// a word in the tables of trades.rs: at which business, whether it leads, early or late, the how manieth
+pub struct Slot { pub kind: usize, pub boss: bool, pub late: bool, pub nth: usize, pub word: &'static str }
+pub fn slots() -> impl Iterator<Item = Slot> {
+    TRADES.iter().enumerate().flat_map(|(kind, t)| [false, true].into_iter().flat_map(move |late| {
+        std::iter::once(Slot { kind, boss: true, late, nth: 0, word: t.boss[late as usize] }).chain(t.hand[late as usize].split('|').enumerate().map(move |(nth, word)| Slot { kind, boss: false, late, nth, word }))
+    }))
+}
+pub struct Cards {
+    pub all: Vec<Card>,
+    pub waits: Vec<String>, // work that is asked for from a job that has no card yet
+}
+impl Cards {
+    pub fn read<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> Result<Cards, Wrong> {
+        let mut wrong = vec![];
+        let all: Vec<Card> = files.filter_map(|(n, t)| Card::read(n, t, &mut wrong)).collect();
+        for s in slots().filter(|s| s.boss || TRADES[s.kind].hand[s.late as usize].split('|').position(|w| w == s.word) == Some(s.nth)) {
+            let by: Vec<&str> = all.iter().filter(|c| c.has(&s)).map(|c| c.job.as_str()).collect();
+            if by.len() > 1 {
+                wrong.push(format!("`{}` at {} belongs to more than one card: {}. Write \"{} at {}\" in `titles` to share a word", s.word, TRADES[s.kind].name[1], by.join(", "), s.word, TRADES[s.kind].name[1]));
+            }
+        }
+        let mut waits = vec![];
+        for c in &all {
+            for e in c.works.iter().flat_map(|w| w.done.iter().chain(&w.bad).chain(&w.undone)).chain(c.dangers.iter().flat_map(|d| &d.then)) {
+                let Do::Need(job, work) = &e.act else { continue };
+                match all.iter().find(|d| d.job == *job) {
+                    None => waits.push(format!("{} asks for {job}/{work}", c.job)),
+                    Some(d) if !d.works.iter().any(|w| w.id == *work) => wrong.push(format!("{} asks for `{job}/{work}`, but {job} has only: {}", c.job, d.works.iter().map(|w| w.id.as_str()).collect::<Vec<_>>().join(", "))),
+                    _ => {}
+                }
+            }
+        }
+        waits.sort();
+        waits.dedup();
+        wrong.sort();
+        wrong.dedup();
+        if wrong.is_empty() { Ok(Cards { all, waits }) } else { Err(wrong) }
+    }
+    pub fn folder(dir: &Path) -> Result<Cards, Wrong> {
+        let mut l: Vec<(String, String)> = vec![];
+        for f in std::fs::read_dir(dir).map_err(|e| vec![format!("{}: {e}", dir.display())])?.flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e == "json")) {
+            l.push((f.file_stem().unwrap().to_string_lossy().into(), std::fs::read_to_string(&f).map_err(|e| vec![format!("{}: {e}", f.display())])?));
+        }
+        l.sort();
+        Cards::read(l.iter().map(|f| (f.0.as_str(), f.1.as_str())))
+    }
+    // titles nobody has written a card for
+    pub fn bare(&self) -> Vec<&'static str> {
+        let mut o: Vec<&str> = slots().filter(|s| !self.all.iter().any(|c| c.has(s))).map(|s| s.word).collect();
+        o.sort();
+        o.dedup();
+        o
+    }
+}
+impl Card {
+    pub fn has(&self, s: &Slot) -> bool {
+        self.titles.iter().any(|(t, k)| t == s.word && k.map_or(true, |k| k == s.kind))
+    }
+}
+static CARDS: OnceLock<Cards> = OnceLock::new();
+// the cards of the program, unless `take` came first
+pub fn cards() -> &'static Cards {
+    CARDS.get_or_init(|| Cards::read(FILES.iter().copied()).unwrap_or_else(|w| panic!("jobs/:\n{}", w.join("\n"))))
+}
+pub fn take(c: Cards) {
+    let _ = CARDS.set(c);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_card_can_be_read() {
+        match Cards::read(FILES.iter().copied()) {
+            Ok(c) => println!("{} cards, {} titles without one\n{}", c.all.len(), c.bare().len(), c.waits.join("\n")),
+            Err(w) => panic!("\n{}", w.join("\n")),
+        }
+    }
+    #[test]
+    fn what_is_wrong_is_said() {
+        let bad = r#"{"job": "plumber", "titles": ["plumer"], "about": "x", "years": 3, "colour": 1, "works": [{"id": "leak", "to": "home", "rate": -1, "days": 1, "wait": 3, "risk": 0.1, "says": "x", "done": [{"feel": "glee", "by": 0.2, "of": "water", "who": "client"}]}]}"#;
+        let w = Card::read("plumber", bad, &mut vec![]).map(|_| ()).and(Cards::read([("plumber", bad)].into_iter()).err()).unwrap().join("\n");
+        for part in ["`plumer` is no title", "`colour`", "`rate` is -1", "`glee` is not one of", "`undone`"] {
+            assert!(w.contains(part), "{part} is not in:\n{w}");
+        }
+    }
+    #[test]
+    fn a_title_belongs_to_one_card() {
+        let card = |job: &str, title: &str| format!(r#"{{"job": "{job}", "titles": ["{title}"], "about": "x", "years": 1, "works": [{{"id": "w", "to": "place", "rate": 1, "days": 1, "wait": 3, "risk": 0, "says": "x", "done": [{{"wear": 0}}], "undone": [{{"wear": 0.1}}]}}]}}"#);
+        let two = |a: &str, b: &str| Cards::read([("a", card("a", a).as_str()), ("b", card("b", b).as_str())].into_iter()).err().map(|w| w.join("\n"));
+        assert!(two("plumber", "plumber").unwrap().contains("more than one card"));
+        assert_eq!(two("porter at Hospital", "porter at Carters"), None);
+        assert_eq!(two("plumber", "mason"), None);
+    }
+}

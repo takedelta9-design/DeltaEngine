@@ -1,0 +1,138 @@
+{
+  "job": "plumber",
+  "titles": ["plumber"],
+  "about": "Brings water into houses and keeps it where it belongs.",
+  "years": 3,
+  "near": ["mason", "labourer", "mechanic"],
+  "draw": { "hard": 0.4, "curious": 0.3, "warm": 0.1 },
+  "hours": [7, 17],
+  "of": ["water", "tools", "house"],
+  "works": [
+    {
+      "id": "burst pipe",
+      "to": "home",
+      "rate": 0.03,
+      "years": [140, 999],
+      "season": "winter",
+      "more": [
+        { "if": "place.warm", "from": 12, "to": -2, "times": 3 },
+        { "if": "home.age", "from": 10, "to": 60, "times": 2.5 },
+        { "if": "home.wear", "from": 0.2, "to": 0.8, "times": 2 }
+      ],
+      "days": 1.5,
+      "wait": 4,
+      "costs": 1,
+      "risk": 0.12,
+      "alone": 0.25,
+      "of": ["water", "house"],
+      "says": "a pipe burst at home",
+      "done": [
+        { "wear": 0.01 },
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "wear": 0.08 },
+        { "feel": "anger", "by": 0.25, "of": "house", "who": "client", "says": "the pipe that was mended and burst again" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.08 },
+        { "need": "plumber/burst pipe", "who": "client", "p": 0.4 }
+      ],
+      "undone": [
+        { "wear": 0.15 },
+        { "feel": "weary", "by": 0.25, "of": "house", "who": "family", "says": "the winter with water running down the walls" },
+        { "hurt": [4, 14], "who": "family", "p": 0.08, "says": "ill from the damp" }
+      ]
+    },
+    {
+      "id": "blocked drain",
+      "to": "home",
+      "rate": 0.05,
+      "years": [150, 999],
+      "more": [
+        { "if": "home.people", "from": 3, "to": 9, "times": 2 },
+        { "if": "home.wear", "from": 0.2, "to": 0.8, "times": 1.5 }
+      ],
+      "days": 0.5,
+      "wait": 9,
+      "costs": 0.2,
+      "risk": 0.06,
+      "alone": 0.45,
+      "of": ["water", "house"],
+      "says": "the drain was blocked",
+      "done": [
+        { "tie": 0.05, "who": "client" }
+      ],
+      "bad": [
+        { "need": "plumber/blocked drain", "who": "client", "p": 0.6 },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "hurt": [3, 12], "who": "family", "p": 0.06, "says": "ill from foul water" },
+        { "feel": "weary", "by": 0.08, "of": "house", "who": "client", "says": "weeks with a blocked drain" }
+      ]
+    },
+    {
+      "id": "water laid on",
+      "to": "home",
+      "rate": 0.012,
+      "years": [140, 999],
+      "more": [
+        { "if": "person.purse", "from": 0.2, "to": 2, "times": 4 },
+        { "if": "home.age", "from": 3, "to": 40, "times": 1.5 }
+      ],
+      "days": 8,
+      "wait": 150,
+      "costs": 12,
+      "risk": 0.1,
+      "of": ["water", "house"],
+      "says": "a bath was put in at home",
+      "done": [
+        { "wear": -0.08 },
+        { "feel": "joy", "by": 0.2, "of": "house", "who": "family", "says": "the first hot bath at home" },
+        { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "says": "a bathroom that turned out well" },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "wear": 0.05 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "says": "a bathroom paid for that never stopped leaking" },
+        { "tie": -0.35, "who": "client" },
+        { "name": -0.1 },
+        { "need": "plumber/burst pipe", "who": "client", "p": 0.5 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.03, "of": "house", "who": "client", "says": "carrying water in from the yard" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "scalded",
+      "rate": 0.012,
+      "more": [
+        { "if": "person.weary", "from": 0.2, "to": 0.8, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }
+      ],
+      "says": "was scalded by a boiler",
+      "then": [
+        { "hurt": [5, 25], "who": "worker", "lasting": 0.04 },
+        { "feel": "fear", "by": 0.2, "of": "water", "who": "worker", "p": 0.3 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.6 },
+        { "kill": "scalded at work", "who": "worker", "p": 0.01 }
+      ]
+    },
+    {
+      "id": "worn knees",
+      "rate": 0.02,
+      "more": [
+        { "if": "person.age", "from": 38, "to": 62, "times": 5 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 }
+      ],
+      "says": "could hardly kneel any more",
+      "then": [
+        { "hurt": [5, 30], "who": "worker", "lasting": 0.12 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker" }
+      ]
+    }
+  ]
+}

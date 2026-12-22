@@ -1,5 +1,6 @@
 // worldsim <seed>: makes a world into ../worlds/<seed>, or into the folder given after it
 // worldsim tell <folder> [world | work | ills | place, person, business, home or sickness and its number | anything to look for]
+// worldsim jobs: the cards there are, and which titles have none. JOBS=<folder> before any command: the cards of that folder instead
 // worldsim people <folder> [<folder for pictures>]: people for a world that is there already. Nothing else in it changes. The pictures are what
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
@@ -26,6 +27,23 @@ impl worldsim::look::Watch for Say {
 }
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    // JOBS=<folder>: the cards in it instead of those in the program, so that a card can be tried without building anything
+    if let Ok(d) = std::env::var("JOBS") {
+        match worldsim::people::jobs::Cards::folder(d.as_ref()) {
+            Ok(c) => worldsim::people::jobs::take(c),
+            Err(w) => {
+                eprintln!("{}", w.join("\n"));
+                std::process::exit(2);
+            }
+        }
+    }
+    if a.get(1).is_some_and(|s| s == "jobs") {
+        let c = worldsim::people::jobs::cards();
+        c.all.iter().for_each(|k| println!("{:24} {} works, {} dangers: {}", k.job, k.works.len(), k.dangers.len(), k.titles.iter().map(|t| t.0.as_str()).collect::<Vec<_>>().join(", ")));
+        println!("{} titles without a card: {}", c.bare().len(), c.bare().join(", "));
+        c.waits.iter().for_each(|w| println!("not there yet: {w}"));
+        return;
+    }
     if a.get(1).is_some_and(|s| s == "people") {
         let t = std::time::Instant::now();
         let dir = a.get(2).expect("the folder of a world");

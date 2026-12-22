@@ -12,7 +12,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub mod book;
+pub mod jobs;
 mod ills;
+pub mod lives;
 pub mod map;
 pub mod roads;
 pub mod senses;
@@ -265,6 +267,7 @@ struct Sim<'a> {
     waves: Vec<Wave>, // of this year
     pops: Vec<Vec<u16>>, // of every year: people in each place
     hits: Vec<Vec<u16>>, // and how many fell ill there
+    lives: lives::Lives,
 }
 impl Sim<'_> {
     fn pick(&mut self, n: usize) -> usize {
@@ -381,6 +384,8 @@ impl Sim<'_> {
         self.leave(p, day);
         let q = &mut self.all[p as usize];
         (q.died, q.cause, q.busy) = (day, cause, day);
+        self.lives.dies(p, day);
+        let q = &mut self.all[p as usize];
         let with = std::mem::replace(&mut q.partner, NONE);
         let purse = q.purse;
         if with != NONE {
@@ -680,6 +685,7 @@ impl Sim<'_> {
         self.roads();
         self.count();
         self.work();
+        self.lives();
         self.pops.push(self.places.iter().map(|p| p.pop as u16).collect());
         self.hits.push(self.places.iter().map(|p| p.hit as u16).collect());
         self.places.iter_mut().for_each(|p| p.fever = (p.fever * 0.4).max((p.hit as f32 / p.pop.max(1) as f32 * 2.5).min(1.0)));
@@ -771,6 +777,7 @@ impl Sim<'_> {
             let here = &self.places[self.place(p) as usize];
             let tight = (here.pop as f32 / here.room - 1.1).clamp(0.0, 0.6) * lerp(0.012, 0.0, better);
             let water = self.land.coast[cell(here.at, N)] || self.land.river[cell(here.at, N)];
+            let q = if a < 15.0 { q } else { (q - self.lives.toll).max(q * 0.35) * self.lives.ails(p) };
             if !self.luck((q + tight).min(0.62)) {
                 continue;
             }
@@ -810,7 +817,7 @@ impl Sim<'_> {
             let a = self.age(p, start);
             let early = if a < 21.0 { 0.10 } else if a < 30.0 { 0.24 } else if a < 40.0 { 0.15 } else if a < 55.0 { 0.06 } else { 0.015 };
             let modern = if a < 21.0 { 0.01 } else if a < 25.0 { 0.05 } else if a < 36.0 { 0.15 } else if a < 50.0 { 0.06 } else { 0.015 };
-            if !self.luck(lerp(early, modern, late)) || !single(self, p) {
+            if !self.luck(lerp(early, modern, late) * self.lives.courts(p)) || !single(self, p) {
                 continue;
             }
             let here = self.place(p) as usize;
@@ -1286,7 +1293,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
         return Err(End::Broke("there is no land here that could feed anybody".into()));
     }
     let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-    let mut s = Sim { land: &land, rng, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![] };
+    let mut s = Sim { lives: lives::Lives::new(), land: &land, rng, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![] };
     let turn = s.pick(FOLKS.len());
     for (k, at) in ats.iter().enumerate() {
         let folk = (turn + k) % FOLKS.len();
@@ -1509,6 +1516,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
         let long = |k: u32| l.roads.iter().filter(|r| r.kind & k != 0).map(|r| far(r.a, r.b)).fold((0, 0.0f32), |s, d| (s.0 + 1, s.1.max(d)));
         o += &format!("{} buildings stand; {} pieces of street, {:.0} km; {} of path, {:.0} km; bridges {:?}, ferries {:?} (how many, the longest); the widest place {:.0} m\n", all.len(), streets.len(), streets.iter().map(|s| far(s.0, s.1)).sum::<f32>() / 1000.0, l.roads.len(), l.roads.iter().map(|r| far(r.a, r.b)).sum::<f32>() / 1000.0, long(roads::BRIDGE), long(roads::FERRY), l.plans.iter().map(|p| p.wide).fold(0.0, f32::max));
     }
+    s.lives_wrong().into_iter().for_each(|(w, n)| bad(w, n));
     // sickness
     let mut first: std::collections::HashMap<(u32, u16), usize> = std::collections::HashMap::new();
     let mut odd = 0;
@@ -1562,6 +1570,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
     s.homes.iter().filter(|h| !h.who.is_empty()).for_each(|h| sizes[h.who.len().min(8)] += 1);
     o += &format!("homes of 1..8 and more: {:?}; {} news\n", &sizes[1..], s.news.len());
     wrong.extend(wrong_places);
+    o += &s.jobs_report();
     o += &if wrong.is_empty() { "everything fits together".into() } else { format!("WRONG: {}", wrong.join("; ")) };
     o
 }

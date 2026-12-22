@@ -6,7 +6,7 @@ use super::*;
 
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
-pub enum Why { Still, Died, Old, Child, Moved, Closed, LetGo, Rose }
+pub enum Why { Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid }
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
 pub enum End { Open, Broke, NoHeir, Empty }
@@ -127,6 +127,7 @@ impl Sim<'_> {
         let s = &mut self.spells[q.spell as usize];
         (s.to, s.why) = (day.max(s.from), why);
         q.busy = q.busy.max(s.to);
+        self.lives.quits(p, f, s.to, why);
         let g = &mut self.firms[f as usize];
         g.busy = g.busy.max(s.to);
         g.staff.retain(|x| *x != p);
@@ -180,7 +181,7 @@ impl Sim<'_> {
         self.active.iter().map(|c| &self.cases[*c as usize]).any(|c| c.who == p && c.dies && c.ends < day)
     }
     // who takes over: somebody of the family, best one who works there, else the one who has been there the longest
-    fn heirs(&mut self) {
+    pub fn heirs(&mut self) {
         while let Some((f, gone, day)) = self.left.pop() {
             let g = &self.firms[f as usize];
             if g.to != ALIVE || g.owner != NONE {
@@ -277,7 +278,7 @@ impl Sim<'_> {
                     let f = l[(from + i) % l.len()];
                     let t = &TRADES[self.firms[f as usize].kind as usize];
                     let like: f32 = t.like.iter().zip(traits).map(|(a, b)| a * (b as f32 - 15.5) / 15.5).sum();
-                    let s = mother.contains(&f) as u32 as f32 * 1.1 + (trade == self.firms[f as usize].kind) as u32 as f32 * 0.9 + like * 0.5 - d * 0.00016 + unit(hash(p ^ f.wrapping_mul(7919))) * 0.6;
+                    let s = mother.contains(&f) as u32 as f32 * 1.1 + (trade == self.firms[f as usize].kind) as u32 as f32 * 0.9 + like * 0.5 + self.lives.suited(p, self.firms[f as usize].kind as usize, self.year) * 0.8 - self.lives.shuns(p, self.firms[f as usize].kind as usize, start) * 3.0 - d * 0.00016 + unit(hash(p ^ f.wrapping_mul(7919))) * 0.6;
                     if s > best.0 {
                         best = (s, f);
                     }
@@ -411,7 +412,7 @@ impl Sim<'_> {
             let each = good * (base[t.ware] * m.price[t.ware] * 1.12 * s.min(1.0).powf(0.5) - cost);
             // a good year or a bad one, and whoever leads it makes a difference
             let head = self.firms[i].owner;
-            let wits = if head == NONE { 0.0 } else { let t = &self.all[head as usize].traits; (t[2] as f32 + t[3] as f32 * 0.6 - t[4] as f32 * 0.4 - 18.6) / 160.0 };
+            let wits = if head == NONE { 0.0 } else { let t = &self.all[head as usize].traits; (t[2] as f32 + t[3] as f32 * 0.6 - t[4] as f32 * 0.4 - 18.6) / 160.0 + self.lives.steers(head) };
             let each = each + self.rng.range(-0.22, 0.22) + wits;
             let gain = (n as f32 * each - (n as f32 - 1.0) - 0.9).clamp(-0.6 * n as f32, 1.5 * n as f32);
             let pop = self.places[place].pop as f32;
@@ -537,7 +538,7 @@ impl Sim<'_> {
                 let plan = (g * 0.6).min(room(k) * 0.5).max(1.0).round() as usize;
                 // who dares
                 let who = (0..rest[p].len()).max_by(|a, b| {
-                    let v = |i: usize| { let q = rest[p][i]; let x = &self.all[q as usize]; let a = self.age(q, start); x.traits[0] as f32 + x.traits[2] as f32 + (x.trade == k as u8) as u32 as f32 * 14.0 + x.purse * 4.0 - (a - 36.0).abs() * 0.8 + t.like.iter().zip(x.traits).map(|(a, b)| a * b as f32).sum::<f32>() * 0.4 };
+                    let v = |i: usize| { let q = rest[p][i]; let x = &self.all[q as usize]; let a = self.age(q, start); x.traits[0] as f32 + x.traits[2] as f32 + (x.trade == k as u8) as u32 as f32 * 14.0 + self.lives.suited(q, k, y) * 24.0 - self.lives.shuns(q, k, start) * 40.0 + x.purse * 4.0 - (a - 36.0).abs() * 0.8 + t.like.iter().zip(x.traits).map(|(a, b)| a * b as f32).sum::<f32>() * 0.4 };
                     v(*a).total_cmp(&v(*b)).then(rest[p][*b].cmp(&rest[p][*a]))
                 }).unwrap();
                 if self.age(rest[p][who], start) < 18.0 {
