@@ -801,6 +801,29 @@ fn way_at(xz: vec2<f32>) -> Way {
     }
     return o;
 }
+// the field here (country.rs): how far from its edge (less than 0 inside), what grows and what goes round it (crop + 8 * edge),
+// and the place along and across it. 1000 where there is none
+fn field_at(xz: vec2<f32>) -> vec4<f32> {
+    var o = vec4<f32>(1.0e3, 0.0, 0.0, 0.0);
+    let c = floor(xz * (1.0 / 512.0));
+    let first = textureLoad(lw_m, vec2<i32>(c) & vec2<i32>(511), 2, 0).z;
+    if (first == 0u) { return o; }
+    let q = xz - c * 512.0;
+    let k = min(u32(q.y * (1.0 / 32.0)), 15u) * 16u + min(u32(q.x * (1.0 / 32.0)), 15u);
+    let four = built_at(first + (k >> 2u));
+    let l = four[k & 3u];
+    for (var i = 0u; i < (l & 255u); i++) {
+        let t = built_at((l >> 8u) + i);
+        if (t.w < 2u) { continue; }
+        let m = q - unpack2x16snorm(t.x) * 1024.0;
+        let b = unpack2x16snorm(t.y);
+        let at = vec2<f32>(dot(m, b), dot(m, vec2<f32>(-b.y, b.x)));
+        let e = abs(at) - vec2<f32>(f32(t.z & 0xffffu), f32(t.z >> 16u)) * (1.0 / 256.0);
+        let far = length(max(e, vec2<f32>(0.0))) + min(max(e.x, e.y), 0.0);
+        if (far < o.x) { o = vec4<f32>(far, f32(t.w - 2u), at); }
+    }
+    return o;
+}
 struct TreeC { ok: bool, y: f32, w: u32 }
 fn cell_tree(tp: vec2<f32>, key: u32) -> TreeC {
     var o = TreeC(false, 0.0, 0u);
@@ -828,7 +851,11 @@ fn cell_tree(tp: vec2<f32>, key: u32) -> TreeC {
     let st = stand(tp, vec2<f32>(f32((h2 >> 7u) & 255u), f32((h2 >> 15u) & 255u)) / 255.0);
     let pa = st.x;
     let crowd = mix(mix(0.10, 1.0, smoothstep(0.07, 0.16, pa)), 0.50, smoothstep(0.35, 0.75, pa));
-    let dens = max(wood * mix(0.45, 1.0, rim) * (1.0 - 0.55 * high) * mix(1.0, crowd, interior * pv(P_STANDS)), lone);
+    var dens = max(wood * mix(0.45, 1.0, rim) * (1.0 - 0.55 * high) * mix(1.0, crowd, interior * pv(P_STANDS)), lone);
+    // no wood on a field; along a hedge or a wall a tree stands here and there
+    let fd = field_at(tp);
+    if (fd.x < 0.8) { return o; }
+    if (fd.x < 4.0) { dens = select(0.05, 0.22, (u32(fd.y) >> 3u) == 1u); }
     if (f32(h1 & 0xffffu) / 65535.0 > dens) { return o; }
     // not on a street nor in a house; around houses fewer are left standing
     let bu = built(tp);

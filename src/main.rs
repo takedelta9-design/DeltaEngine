@@ -4,6 +4,7 @@
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
 mod build;
+mod country;
 mod walls;
 mod above;
 mod creator;
@@ -14,6 +15,7 @@ mod folk;
 mod paths;
 mod human;
 mod inside;
+mod lamps;
 mod params;
 mod things;
 mod pipes;
@@ -48,6 +50,7 @@ mod sound;
 mod clock;
 mod taa;
 mod trail;
+mod motes;
 mod tex;
 mod tour;
 mod towns;
@@ -413,10 +416,13 @@ struct Renderer {
     near: near::Near,
     birds: std::cell::RefCell<Option<birds::Birds>>,
     homes: Option<towns::Homes>,
+    country: Option<country::Country>,
     yards: Option<yards::Yards>,
     rooms: Option<rooms::Rooms>,
+    lamps: lamps::Lamps,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
+    motes: motes::Motes,
     prof: prof::Prof,
     lakes: std::cell::RefCell<Option<((i32, i32, [f32; params::WORLD_KEY_LEN]), ([f32; 4], [[f32; 4]; 21]))>>,
     pipe_land_cs: wgpu::ComputePipeline,
@@ -1030,6 +1036,9 @@ impl Renderer {
         let q = &self.gpu.queue;
         let d = &self.gpu.device;
         q.write_buffer(&self.g_buf, 0, bytemuck::bytes_of(&gl));
+        if let Some(c) = &self.country {
+            c.pick(q, cam.pos.as_dvec3());
+        }
         if let Some(h) = &self.homes {
             let vp = Mat4::from_cols_array_2d(&gl.vp_rel);
             h.pick(cam.pos.as_dvec3(), vp, 8000.0);
@@ -1037,6 +1046,7 @@ impl Renderer {
             if let Some(r) = &self.rooms {
                 r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
             }
+            self.lamps.prepare(q, cam.pos);
         }
         self.update_inf(cam, scrolled);
         q.write_buffer(&self.args, 0, bytemuck::cast_slice(&[4u32, 0, 0, 0]));
@@ -1147,6 +1157,9 @@ impl Renderer {
                 }
                 if let Some(h) = &self.homes {
                     h.shade(&mut p, c);
+                }
+                if let Some(x) = &self.country {
+                    x.shade(&mut p, c);
                 }
                 if let Some(y) = &self.yards { y.shade(&mut p, c) }
             }
@@ -1404,6 +1417,12 @@ impl Renderer {
                 }
             }
         }
+        if let (Some((wide, mats)), Some(c)) = (near_res.filter(|_| sun_up), &self.country) {
+            c.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
+            if wide {
+                c.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
+            }
+        }
         if let (Some((wide, mats)), Some(h)) = (near_res.filter(|_| sun_up), &self.homes) {
             h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             if wide {
@@ -1544,6 +1563,9 @@ impl Renderer {
             if let Some(h) = &self.homes {
                 sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } if let Some(y) = &self.yards { y.draw(p) } });
             }
+            if let Some(x) = &self.country {
+                sub("country", !trees && self.homes.is_none(), false, &mut |p| x.draw(p));
+            }
             if let Some(pr) = props {
                 sub("debris", !trees && self.homes.is_none(), false, &mut |p| pr.draw(p, 0));
             }
@@ -1633,6 +1655,10 @@ impl Renderer {
                 self.prof.mark_in(&mut p, "houses");
                 if let Some(y) = &self.yards { y.draw(&mut p) }
                 self.prof.mark_in(&mut p, "yards");
+            }
+            if let Some(x) = &self.country {
+                x.draw(&mut p);
+                self.prof.mark_in(&mut p, "fields");
             }
             if let Some(pr) = props {
                 pr.draw(&mut p, 0);
@@ -1737,6 +1763,13 @@ impl Renderer {
                 b.trail(&mut e, &self.taa.trail);
             }
         }
+        self.lamps.draw(d, &mut e, &self.depth, &self.hdr_view);
+        // smoke, leaves, insects, breath and dust over the scene
+        let eye3 = |v: [f32; 4]| Vec3::new(v[0], v[1], v[2]);
+        let wind = self.params.borrow().get("wind");
+        let tops = self.canopy.tops.borrow();
+        self.motes.draw(&self.gpu, &mut e, &self.depth, &self.hdr_view, &motes::View { crown: &|x, z| tops.top(x, z), time, day: gl.year[0], eye: eye3(gl.cam_pos), vp: Mat4::from_cols_array_2d(&gl.vp_rel), fwd: eye3(gl.cam_fwd), rain: self.weather.get().rain, wind, sun: self.sun.get().normalize(), sun_rad: eye3(gl.sun_rad), amb: eye3(gl.amb_sky), exposure: gl.amb_sky[3] });
+        self.prof.mark(&mut e, "small life");
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
         self.prof.mark(&mut e, "underwater + meniscus");
@@ -3295,6 +3328,8 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() };
     let homes = towns::Homes::new(&gpu, &walls);
     let rooms = homes.as_ref().map(|h| rooms::Rooms::new(&gpu, &walls, h));
+    let country = country::Country::new(&gpu, &walls);
+    let lamps = lamps::Lamps::new(&gpu, &g_buf, fmt, msaa_n);
     let yards = yards::Yards::new(&gpu, &walls);
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
@@ -3410,10 +3445,13 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         inst_buf: inst.clone(),
         birds: std::cell::RefCell::new(birds),
         homes,
+        country,
         yards,
         rooms,
+        lamps,
         weather: Default::default(),
         rain,
+        motes: motes::Motes::new(&gpu, wgpu::TextureFormat::Rgba16Float),
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
         cut: Default::default(),
         cloud_way: Default::default(),
@@ -3714,9 +3752,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: bool, // the place the simulation counts from moved while the camera was far from the player
         debris_ready: bool,
         world_key: [f32; params::WORLD_KEY_LEN],
-        trample: [(Vec3, f32); 4],
-        trample_i: usize,
-        trample_at: glam::Vec2,
+        trample: motes::Trample,
         prev_ragdoll: &'static str,
         last_key: Option<(String, String, f32)>, // which, what came of it, when
         lifted: usize,   // so many things of the forest were taken, the last time the others were told
@@ -4262,10 +4298,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             self.pos += by3;
             self.focus += by3;
             self.trunks_at += by;
-            self.trample_at += by;
-            for t in &mut self.trample {
-                t.0 += by3;
-            }
+            self.trample.shift(by);
             if let Some((sc, _)) = &mut self.player {
                 // from a flight far away they are put down afresh when the flight ends
                 if self.walking || self.pos.distance(sc.world_hips()) < 400.0 {
@@ -4697,7 +4730,6 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 self.pos = f + Vec3::new(0.0, 0.85, -3.5);
                                 self.walking = true;
                                 self.trunks_at = loaded.spawn_xz;
-                                self.trample_at = loaded.spawn_xz;
                                 let _ = loaded.spawn_yaw;
                             } else {
                                 let p = Vec3::new(0.0, ground(0.0, 0.0).max(0.0) + 160.0, 0.0);
@@ -4866,6 +4898,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                         r.set_params(&p);
                         r.sun.set(self.params.sun_dir());
+                        self.folk.rain = r.weather.get().rain;
                     }
 
                     let shift = !drawer_open && (self.shift() || self.runs || (!self.walking && pad0.down(BTN_L3)));
@@ -4992,20 +5025,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.folk.pass(wdt);
                     }
 
-                    // Update real-time grass & soft-foliage bending spheres (4 live player spheres + nearest Hero NPC or trample marks)
-                    for tr in &mut self.trample {
-                        tr.1 = (tr.1 - wdt * 0.085).max(0.0);
-                    }
+                    // grass and soft foliage bend round feet and bodies and stay down for a moment behind the player
                     let mut touch = [[0.0f32; 4]; 8];
                     if let Some((sc, _)) = &self.player {
-                        let live = sc.world_touch_spheres();
-                        touch[..4].copy_from_slice(&live);
-                        if sc.place.distance_squared(self.trample_at) > 0.42 * 0.42 {
-                            let gy = sc.act.ground();
-                            self.trample[self.trample_i] = (Vec3::new(sc.place.x, gy + 0.05, sc.place.y), 0.32);
-                            self.trample_i = (self.trample_i + 1) % 4;
-                            self.trample_at = sc.place;
-                        }
+                        self.trample.step(wdt, sc.place, sc.act.ground());
                         let p_hips = sc.world_hips();
                         let nearest_npc = self
                             .npcs
@@ -5018,13 +5041,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             })
                             .min_by(|a, b| a.1.total_cmp(&b.1))
                             .map(|(n, _)| n);
-                        if let Some(n) = nearest_npc {
-                            touch[4..8].copy_from_slice(&n.scene.world_touch_spheres());
-                        } else {
-                            for (i, &(p, r)) in self.trample.iter().enumerate() {
-                                touch[4 + i] = [p.x, p.y, p.z, r];
-                            }
-                        }
+                        touch = self.trample.touch(sc.world_touch_spheres(), nearest_npc.map(|n| n.scene.world_touch_spheres()));
                     }
 
                     // what is heard: from where the player's head is, left and right as the picture has them
@@ -5063,7 +5080,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
+                        r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
+                        lamps::set_hour(self.folk.hour());
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
                         span.1 = Instant::now();
@@ -5533,9 +5552,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         astray: false,
         debris_ready: false,
         world_key: start.world_key(),
-        trample: [(Vec3::ZERO, 0.0); 4],
-        trample_i: 0,
-        trample_at: glam::Vec2::ZERO,
+        trample: Default::default(),
         prev_ragdoll: "anim",
         last_key: None,
         lifted: 0,

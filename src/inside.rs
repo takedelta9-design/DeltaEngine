@@ -18,7 +18,7 @@ pub struct Made {
 }
 impl Made {
     fn new(plan: Plan) -> Made {
-        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
+        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().filter(|p| p.stuff != houses::CLOTH).map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
         let (lo, hi) = solid.iter().fold((Vec3::MAX, Vec3::MIN), |a, b| (a.0.min(b.0), a.1.max(b.1)));
         Made { plan, solid, lo, hi }
     }
