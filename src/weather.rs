@@ -47,12 +47,13 @@ impl Weather {
         }
         let c = self.cloud;
         let ex = p.get("exposure") + 1.15;
+        let sun = p.get("sun_power") * p_sun(c);
         let mut to = |k: &str, v: f32, s: f32| { let a = p.get(k); if let Some(i) = params::index(k) { p.v[i] = a + (v - a) * s } };
         to("cloud_cover", 1.35, c);
         to("cloud_vol", 1.7, c * 0.8);
         to("cloud_shadow", 1.0, c);
         // under a closed sky there is no sun, only a soft light from everywhere
-        to("sun_power", p_sun(c), 1.0);
+        to("sun_power", sun, 1.0);
         to("haze", 3.6, self.rain);
         to("wetness", 1.0, self.wet);
         // the eye opens under a dark sky
@@ -115,5 +116,22 @@ impl Rain {
         p.set_pipeline(&self.drops.0);
         p.set_bind_group(0, &self.drops.1, &[]);
         p.draw(0..6, 0..16000);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // the setting is the sun of a clear day: clouds take a share of it, they do not put their own in its place
+    #[test]
+    fn clouds_dim_the_sun_that_is_set() {
+        for set in [0.0, 1.0, 2.5] {
+            for (cloud, share) in [(0.0, 1.0), (0.5, 0.64), (1.0, 0.28)] {
+                let mut p = Params::default();
+                p.set("sun_power", set);
+                Weather { on: true, cloud, ..Default::default() }.onto(&mut p);
+                assert!((p.get("sun_power") - set * share).abs() < 1.0e-5, "set {set}, cloud {cloud}: {}", p.get("sun_power"));
+            }
+        }
     }
 }
