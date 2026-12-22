@@ -416,7 +416,8 @@ impl Atlas {
             match k {
                 KeyCode::Escape => self.typing = false,
                 KeyCode::Backspace => { self.text.pop(); }
-                KeyCode::Enter | KeyCode::NumpadEnter => if let Some(f) = self.found.1.first() { self.go(f.2) } else { self.typing = false },
+                // only what is on the screen: results of an earlier search stay in `found`
+                KeyCode::Enter | KeyCode::NumpadEnter => if let Some(f) = self.found.1.first().filter(|_| self.found.0 == self.text && self.text.trim().len() > 1) { self.go(f.2) } else { self.typing = false },
                 _ => if let Some(t) = text { self.text.extend(t.chars().filter(|c| !c.is_control()).take(30usize.saturating_sub(self.text.chars().count()))) },
             }
             return false;
