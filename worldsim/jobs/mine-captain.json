@@ -37,11 +37,11 @@
         { "name": 0.03 }
       ],
       "bad": [
-        { "kill": "of foul air in the mine", "who": "mates", "p": 0.012 },
-        { "kill": "going back into foul air after the men", "who": "worker", "p": 0.015 },
+        { "kill": "of foul air in the mine", "who": "mates", "p": 0.012, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }] },
         { "hurt": [2, 14], "lasting": 0.03, "who": "mates", "p": 0.25, "says": "was carried up senseless out of bad air" },
         { "feel": "fear", "by": 0.3, "of": "gas", "who": "mates", "p": 0.3, "says": "nearly smothered in the dark" },
         { "tie": -0.2, "who": "mates" },
+        { "kill": "going back into foul air after the men", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }] },
         { "feel": "shame", "by": 0.5, "of": "mine", "who": "worker", "says": "sent men into air that killed them", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.hard", "from": 0.45, "to": 0.9, "times": 0.3 }] },
         { "learn": 0.08, "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "mine captain/men who will not go down", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
@@ -72,9 +72,8 @@
         { "feel": "joy", "by": 0.1, "of": "money", "who": "mates", "p": 0.1, "says": "the year the new gallery fed everybody" },
         { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.3, "says": "drove a gallery into good ore" },
         { "name": 0.07 },
-        { "need": "ore washer/ore to wash", "p": 0.5 },
+        { "need": "ore washer/ore to wash", "who": "worker", "p": 0.5 },
         { "need": "smith's mate/tools to sharpen", "who": "mates", "p": 0.05 },
-        { "need": "mine captain/house over the workings", "who": "all", "share": 0.004 },
         { "news": "{by} has struck a rich lode at {place}.", "weight": 0.8, "p": 0.1 }
       ],
       "bad": [
@@ -155,7 +154,7 @@
         { "name": 0.04 }
       ],
       "bad": [
-        { "kill": "when water broke into the workings", "who": "mates", "p": 0.012 },
+        { "kill": "when water broke into the workings", "who": "mates", "p": 0.012, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }] },
         { "feel": "fear", "by": 0.3, "of": "water", "who": "mates", "p": 0.3, "says": "got out with the water at their heels" },
         { "pay": -10, "who": "mates", "p": 0.7 },
         { "feel": "shame", "by": 0.25, "of": "water", "who": "worker", "p": 0.4, "says": "lost the deep levels to water" },
@@ -194,35 +193,6 @@
       ],
       "undone": [
         { "need": "storekeeper/credit until payday", "who": "other", "p": 0.5 }
-      ]
-    },
-    {
-      "id": "house over the workings",
-      "to": "home",
-      "rate": 0,
-      "days": 2,
-      "wait": 150,
-      "risk": 0.2,
-      "dues": true,
-      "near": ["mason", "carpenter"],
-      "of": ["house", "mine"],
-      "says": "the ground sank under the house",
-      "done": [
-        { "wear": 0.03 },
-        { "pay": 25, "who": "client" },
-        { "tie": 0.15, "who": "client" },
-        { "name": 0.04 }
-      ],
-      "bad": [
-        { "wear": 0.15 },
-        { "feel": "anger", "by": 0.3, "of": "mine", "who": "client", "says": "was told the cracks were not the mine's doing" },
-        { "tie": -0.35, "who": "client" },
-        { "need": "lawyer/quarrel over land", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] },
-        { "name": -0.06 }
-      ],
-      "undone": [
-        { "wear": 0.2 },
-        { "feel": "fear", "by": 0.3, "of": "mine", "who": "family", "p": 0.5, "says": "heard the floor settle over the old workings" }
       ]
     }
   ],
