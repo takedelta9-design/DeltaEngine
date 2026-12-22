@@ -167,6 +167,10 @@ impl Hands {
         }
         o
     }
+    // a hand is feeling about in something
+    pub fn rummages(&self) -> bool {
+        self.dig.as_ref().is_some_and(|d| d.stand.is_none())
+    }
     pub fn empty(&self) -> bool {
         self.held.iter().all(|h| h.is_none())
     }
@@ -298,12 +302,16 @@ pub(super) fn sacks(s: &mut Scene) {
                         a.hands.held[k] = None;
                     }
                     let hold = if with.len() > 1 { with.clone() } else { vec![h] };
+                    a.deeds.push(Deed::Take(goods::weight(&s.stage.items, item)));
                     a.hands.held[hold[0]] = Some(a.conjure(s, &l, item, &hold, None));
                     a.hands.carry[hold[0]] = 0.0;
                     s.act = a;
                     s.stage.items[item].place = Place::Hand;
                 }
-                Some(3) if s.stage.items[item].held() => loosen(s, item, kind, true),
+                Some(3) if s.stage.items[item].held() => {
+                    s.act.deeds.push(Deed::Set(goods::weight(&s.stage.items, item)));
+                    loosen(s, item, kind, true);
+                }
                 _ => {}
             }
             if s.bags.moving() {
@@ -416,6 +424,7 @@ pub fn shove(s: &mut Scene) -> bool {
         return false;
     }
     (a.hands.push, a.low) = (Some(0.0), false);
+    a.deeds.push(Deed::Shove);
     a.hands.chore = None;
     true
 }
@@ -520,6 +529,7 @@ impl Act {
                 self.log.push(format!("looks into the {}", name(s, i)));
                 s.stage.items[i].seen = true;
                 (self.hands.looks, self.hands.at) = (Some(i), Some(i));
+                self.deeds.push(Deed::Cupboard);
                 return;
             }
             Thing::Item(i) => i,
@@ -595,6 +605,7 @@ impl Act {
             }
             let it = &mut s.stage.items[h.item];
             (it.place, it.still, it.v) = (Place::Loose, false, push.unwrap_or(s.going));
+            self.deeds.push(Deed::Rustle);
             // (it was on its way somewhere, into a cupboard say: it must not go there from the floor)
             if self.hands.chore.as_ref().is_some_and(|c| c.item == h.item) {
                 self.hands.chore = None;
@@ -612,6 +623,7 @@ impl Act {
             self.said = format!("too heavy for the {} alone", HAND[h]);
         } else if self.hands.held.iter().flatten().any(|h| s.stage.items[h.item].kind.sack().is_some()) {
             // a bag swings over in front of them by itself (bags.rs), anything else goes the other way meanwhile
+            self.deeds.push(Deed::Rustle);
             let l = Limbs::new(&s.rig, &s.d, &s.rest, twin(&s.pose), s.mover.as_ref().map_or(0.0, |m| m.facing()));
             for (k, h) in std::mem::take(&mut self.hands.held).into_iter().enumerate() {
                 let Some(h) = h else { continue };
@@ -621,6 +633,7 @@ impl Act {
                 self.log.push(format!("the {} goes into the {}", it.kind.name.to_lowercase(), HAND[1 - k]));
             }
         } else {
+            self.deeds.push(Deed::Rustle);
             self.hand_over(s);
         }
     }
@@ -789,6 +802,7 @@ impl Act {
                 self.hands.held[k] = None;
                 self.hands.held[1 - k] = Some(self.conjure(s, &l, o, &[1 - k], None));
                 (s.stage.items[i].place, s.stage.items[o].place) = (Place::Back, Place::Hand);
+                self.deeds.push(Deed::Stow(goods::weight(&s.stage.items, i), false));
             }
             Step::Open => {
                 let kind = s.stage.items[i].kind.sack().ok_or("nothing to look through")?;
@@ -799,6 +813,7 @@ impl Act {
                 s.act = a;
                 self.low = false;
                 did?;
+                self.deeds.push(Deed::Bag);
                 self.log.push(format!("looks through the {}", name(s, i)));
             }
             Step::Wait(long) => {
@@ -855,13 +870,18 @@ impl Act {
             }
         }
         let what = name(s, i);
+        let kg = goods::weight(&s.stage.items, i);
+        let furniture = |b: usize| s.stage.items[b].place == Place::Stands;
+        let (from_furniture, to_furniture) = (matches!(was, Place::In(b) if furniture(b)), goes.is_some_and(furniture));
         match c.to {
             To::Bag(b) => {
                 s.stage.items[i].place = Place::In(b);
+                self.deeds.push(Deed::Stow(kg, to_furniture));
                 self.log.push(format!("puts the {what} into the {}", name(s, b)));
             }
             To::Back => {
                 s.stage.items[i].place = Place::Back;
+                self.deeds.push(Deed::Stow(kg, false));
                 self.log.push(format!("puts the {what} on their back"));
             }
             To::Hand(k) => {
@@ -876,6 +896,7 @@ impl Act {
                 }
                 drop(l);
                 s.stage.items[i].place = Place::Hand;
+                self.deeds.push(Deed::Fetch(kg, from_furniture));
                 if s.stage.items[i].kind.sack().is_some() && s.bags.find(s.stage.items[i].kind.sack().unwrap()).is_none() {
                     (s.stage.items[i].at, s.stage.items[i].rot) = (from.p, from.q);
                 }
@@ -1665,6 +1686,30 @@ mod tests {
                 if !t.sc.act.said.is_empty() { println!("   said {}", std::mem::take(&mut t.sc.act.said)); }
             }
         }
+    }
+    // taking a thing, putting it down and shoving are each noted once, for sound.rs
+    #[test]
+    fn hands_are_heard() {
+        needs!(Assets);
+        let mut t = Try::new();
+        clear(&mut t);
+        t.begin("heard");
+        let i = lay(&mut t, "Tin of beans", 0.9, 0.0);
+        let kg = t.sc.stage.items[i].kind.kg;
+        t.go(Vec2::ZERO, None, 1, 0.4);
+        let mut seen = 0;
+        t.sc.act.deeds.since(&mut seen).count();
+        let mut after = |t: &mut Try| {
+            t.go(Vec2::ZERO, None, 1, 7.0);
+            t.sc.act.deeds.since(&mut seen).collect::<Vec<_>>()
+        };
+        use_it(&mut t.sc, None);
+        assert_eq!(after(&mut t), [Deed::Take(kg)]);
+        drop_it(&mut t.sc);
+        assert_eq!(after(&mut t), [Deed::Set(kg)]);
+        assert!(shove(&mut t.sc));
+        assert_eq!(after(&mut t), [Deed::Shove]);
+        t.end();
     }
     #[test]
     fn hands_shove() {
