@@ -469,7 +469,20 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     limb(o, p(0.0, 1.46), p(0.0, 1.53), 0.05, 0.05, skin);
     limb(o, p(0.0, 1.60), p(0.0, 1.68), 0.095, 0.095, skin);
     let hair = [Vec3::new(0.04, 0.025, 0.015), Vec3::new(0.12, 0.07, 0.03), Vec3::new(0.30, 0.20, 0.09), Vec3::new(0.22, 0.20, 0.18)][(d.next() * 3.99) as usize];
+    let first = o.len();
     limb(o, p(0.0, 1.69) - fwd * 0.025, p(0.0, 1.72) - fwd * 0.02, 0.10, 0.085, hair);
+    // the same hats as on the townspeople, for a head of this size
+    let mut dh = Dice(f.seed.wrapping_mul(104729) ^ 0x5a17);
+    dh.next();
+    let Some(h) = creator::cloth_dress::hat(&who, &mut || dh.next()) else { return };
+    let h = creator::cloth_dress::hat_mesh(&h, creator::cloth_dress::HeadSize { mid: Vec3::ZERO, wide: 0.092, long: 0.100, up: 0.078 });
+    let mid = p(0.0, 1.70) - fwd * 0.012;
+    let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
+    let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));
+    for v in &mut o[first..] {
+        v.p = (mid + turn(h.tuck(back(Vec3::from(v.p) - mid)))).into();
+    }
+    o.extend(h.idx.iter().map(|i| h.points[*i as usize]).map(|(at, n, c)| Vert { p: (mid + turn(at)).into(), n: turn(n).into(), c }));
 }
 
 // ---------------------------------------------------------------- the picture

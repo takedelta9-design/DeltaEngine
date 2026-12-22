@@ -331,6 +331,8 @@ impl Lod {
         let (hb, joint) = ([head as u8, 0, 0, 255], r.j[head]);
         let mut idx: Vec<u32> = vec![];
         let rgb = sc.hair_rgb();
+        let hat = sc.cloth.hat.as_deref();
+        let tuck = |p: Vec3| hat.map_or(p, |h| h.tuck(p));
         for lock in sc.imp_hair.iter().filter(|l| l.len() > 1) {
             let (first, n) = (v.len() as u32, lock.len());
             for (k, p) in lock.iter().enumerate() {
@@ -338,13 +340,19 @@ impl Lod {
                 let u = k as f32 / (n - 1) as f32;
                 let (half, shade) = (0.0115 * (1.0 - 0.52 * u), 0.82 + 0.24 * u);
                 for s in [-1.0, 1.0] {
-                    v.push(Point { pos: (joint + *p).to_array(), nrm: n8(along, 0.0), uv: [0.0; 2], col: u16_([rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 0.0]), bi: hb, bw: [255, 0, 0, 0], side: half * s });
+                    v.push(Point { pos: (joint + tuck(*p)).to_array(), nrm: n8(along, 0.0), uv: [0.0; 2], col: u16_([rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 0.0]), bi: hb, bw: [255, 0, 0, 0], side: half * s });
                 }
                 if k > 0 {
                     let a = first + (k as u32 - 1) * 2;
                     idx.extend_from_slice(&[a, a + 1, a + 2, a + 1, a + 3, a + 2]);
                 }
             }
+        }
+        // the hat, a rigid piece on the head bone: drawn with the hair, so it is in the shadows and the pictures too
+        if let Some(h) = hat {
+            let first = v.len() as u32;
+            v.extend(h.points.iter().map(|&(p, n, c)| Point { pos: (joint + p).to_array(), nrm: n8(n, 0.0), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: [head as u8, 0, 0, 0], bw: [255, 0, 0, 0], side: 0.0 }));
+            idx.extend(h.idx.iter().map(|i| i + first));
         }
         // the eyes, which the body only has holes for
         for e in ["eye.L", "eye.R"] {
