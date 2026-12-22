@@ -344,9 +344,10 @@ mod tests {
         for (k, side) in [1.0f32, -1.0].into_iter().enumerate() {
             let way = t.sc.world_facing();
             let to = glam::Vec3::new((way + side * 0.4).sin(), 0.0, (way + side * 0.4).cos());
-            t.sc.world_carry(crate::human::motion::Carriage { eyes_on: Some(to), ..Default::default() });
-            for _ in 0..30 {
-                go(&mut t.sc, glam::Vec2::ZERO);
+            // (as folk.rs says where somebody looks: the way from the head)
+            for _ in 0..90 {
+                let head = t.sc.world_head();
+                t.sc.set_world_steer(glam::Vec2::ZERO, None, 0, (head - to * 2.5, to));
                 t.sc.step_world(1.0 / 60.0);
             }
             let ahead = t.sc.pose.r[eye] * glam::Vec3::Z;

@@ -745,18 +745,7 @@ impl Body {
         let look = if meets { to_player.normalize_or(Vec3::Z) } else { flat(way + self.glance.0) };
         // how they hold themselves: the weight goes to one leg only while they stand
         let stands = sc.settle.is_none() && (self.talk || self.chat.is_some_and(|_| self.group.arrived) || self.state == State::Stay);
-        // eyes: on the player who is looked at, on who has the word in a ring, else they wander
-        let eyes_on = if sc.settle.is_some_and(|s| s.lie) {
-            None
-        } else if self.talk || meets && self.chat.is_none() {
-            Some(to_player.normalize_or_zero())
-        } else if self.chat.is_some() && self.group.arrived {
-            let to = if self.group.speaks { self.group.middle } else { self.group.speaker } - me;
-            to.try_normalize().map(|d| Vec3::new(d.x, 0.0, d.y))
-        } else {
-            None
-        };
-        sc.world_carry(Carriage { shift: if stands { self.weight.0 } else { 0.0 }, eyes_on, ..self.manner.carry });
+        sc.world_carry(Carriage { shift: if stands { self.weight.0 } else { 0.0 }, ..self.manner.carry });
         let still = |sc: &mut Scene, look: Vec3| sc.set_world_steer(Vec2::ZERO, None, 0, (head - look * 2.5, look));
         let sits = sc.settle.is_some();
         // at work the hand holds what the work is done with

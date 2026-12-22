@@ -587,11 +587,10 @@ pub struct Carriage {
     pub swing: f32, // how far the arms swing, against the recorded ones
     pub shift: f32, // standing: the hips so far to the left, metres: the weight is on that leg
     pub load: f32,  // 0..1: something heavy in the right hand
-    pub eyes_on: Option<Vec3>, // the way from their head to what they look at; None: the eyes wander
 }
 impl Default for Carriage {
     fn default() -> Carriage {
-        Carriage { tempo: 1.0, stoop: 0.0, nod: 0.0, swing: 1.0, shift: 0.0, load: 0.0, eyes_on: None }
+        Carriage { tempo: 1.0, stoop: 0.0, nod: 0.0, swing: 1.0, shift: 0.0, load: 0.0 }
     }
 }
 impl Carriage {
@@ -604,7 +603,6 @@ impl Carriage {
         near(&mut self.swing, to.swing);
         near(&mut self.shift, to.shift);
         near(&mut self.load, to.load);
-        self.eyes_on = to.eyes_on; // eyes do not ease
     }
 }
 // The weight of a body: it goes into a start and holds back against a stop. From how fast they speed up (m/s2) to how far the trunk leans
@@ -1689,14 +1687,6 @@ impl Rig {
             want[ids.neck3] = Some(bent(0.55) * Quat::from_axis_angle(across, held.nod * 0.5) * bank_q(0.30) * heaved(0.5) * lean(7).slerp(lean(HEAD), 0.4));
             want[ids.head] = Some(bent(0.30) * Quat::from_axis_angle(across, held.nod) * bank_q(0.10) * heaved(0.3) * lean(HEAD));
             let (gx, gy, blink) = eyes(t);
-            // on what they look at, with the small jumps eyes make, as far as eyes turn in a head
-            let (gx, gy) = match (held.eyes_on, want[ids.head]) {
-                (Some(to), Some(head)) => {
-                    let d = head.inverse() * to;
-                    (d.x.atan2(d.z).clamp(-0.55, 0.55) + gx * 0.2, (-d.y).atan2(d.x.hypot(d.z)).clamp(-0.35, 0.35) + gy * 0.2)
-                }
-                _ => (gx, gy),
-            };
             let eye_q = Quat::from_rotation_y(gx) * Quat::from_rotation_x(gy);
             l[ids.eye[0]] = eye_q;
             l[ids.eye[1]] = eye_q;
