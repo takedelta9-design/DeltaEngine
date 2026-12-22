@@ -222,6 +222,14 @@ impl Hands {
 pub(super) fn name(s: &Scene, i: usize) -> String {
     s.stage.items[i].kind.name.to_lowercase()
 }
+// a bag or a cupboard that they can no longer put a hand into
+fn left_behind(b: &Item, me: Vec2, open_to: impl Fn(&Item) -> bool) -> bool {
+    match b.place {
+        Place::Stands => !open_to(b),
+        Place::Loose => v2(b.at).distance(me) > 2.4,
+        _ => false,
+    }
+}
 fn some_of(t: &Traits, open: [bool; 2]) -> Result<usize, String> {
     [t.strong(), 1 - t.strong()].into_iter().find(|k| open[*k]).ok_or_else(|| "no hand is free".to_string())
 }
@@ -778,6 +786,15 @@ impl Act {
     }
     fn finish(&mut self, s: &mut Scene, c: &Chore) -> Result<(), String> {
         let i = c.item;
+        // (they may have walked off meanwhile from the bag or cupboard it comes out of or goes into)
+        let out_of = match s.stage.items[i].place { Place::In(b) => Some(b), _ => None };
+        let goes = match c.to { To::Bag(b) => Some(b), _ => None };
+        let room = || super::super::stores::room_of(s.place, self.high);
+        if let Some(b) = [out_of, goes].into_iter().flatten().find(|&b| {
+            left_behind(&s.stage.items[b], s.place, |it| super::super::stores::open_to(it, room(), s.place, self.high))
+        }) {
+            return Err(format!("the {} is too far off", name(s, b)));
+        }
         let way = s.mover.as_ref().map_or(0.0, |m| m.facing());
         let was = s.stage.items[i].place;
         if let To::Bag(b) = c.to {
