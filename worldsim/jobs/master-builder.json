@@ -19,7 +19,7 @@
       "days": 26,
       "hands": 2,
       "wait": 200,
-      "costs": 60,
+      "costs": 10,
       "risk": 0.08,
       "alone": 0.6,
       "of": ["house"],
@@ -44,8 +44,8 @@
       ],
       "bad": [
         { "kill": "when the new house comes down", "who": "family", "p": 0.006, "more": [{ "if": "year", "from": 150, "to": 270, "times": 0.15 }] },
-        { "wear": 0.25 },
-        { "feel": "anger", "by": 0.35, "of": "house", "who": "client", "says": "a new house {by} built that cracked in its first winter" },
+        { "wear": 0.1 },
+        { "feel": "anger", "by": 0.35, "of": "house", "who": "client", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "a new house {by} built that cracked in its first winter" },
         { "tie": -0.4, "who": "client" },
         { "name": -0.15 },
         { "feel": "anger", "by": 0.7, "of": "house", "who": "family", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "the house {by} built came down on them" },
@@ -53,10 +53,10 @@
         { "news": "A new house in {place} comes down on the family in it. {by} built it.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "lawyer/somebody accused", "who": "worker", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 170, "to": 169, "times": 0 }] },
         { "need": "police officer/brawl in the street", "who": "client", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "master builder/unpaid bill", "who": "client", "p": 0.25 },
-        { "need": "mason/damp wall", "who": "client", "p": 0.35 },
-        { "need": "roofer/leaking roof", "who": "client", "p": 0.35 },
-        { "need": "carpenter/rotten stairs", "who": "client", "p": 0.2 }
+        { "need": "master builder/unpaid bill", "who": "client", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "mason/damp wall", "who": "client", "p": 0.35, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "roofer/leaking roof", "who": "client", "p": 0.35, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "carpenter/rotten stairs", "who": "client", "p": 0.2, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
       ],
       "undone": [
         { "wear": 0.2 },
@@ -227,10 +227,10 @@
       "says": "a scaffold gave way on their building",
       "then": [
         { "kill": "when a scaffold gives way", "who": "mates", "p": 0.025 },
-        { "kill": "when a scaffold gives way", "who": "worker", "p": 0.02 },
         { "need": "bonesetter/bone to set", "who": "mates", "p": 0.25, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "mates", "p": 0.25, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.3, "of": "height", "who": "mates", "p": 0.25, "says": "the scaffold going over under them" },
+        { "kill": "when a scaffold gives way", "who": "worker", "p": 0.02 },
         { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "says": "a scaffold of theirs that gave way" },
         { "name": -0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "lawyer/somebody accused", "who": "worker", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 170, "to": 169, "times": 0 }] },
@@ -253,7 +253,7 @@
         { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.25 },
         { "need": "police officer/quarrel at home", "who": "worker", "p": 0.06 },
         { "need": "healer/herb drink", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
-        { "need": "doctor/weak heart", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }, { "if": "who.age", "from": 40, "to": 55, "times": 0.1 }] }
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }, { "if": "who.age", "from": 55, "to": 40, "times": 0.1 }] }
       ]
     },
     {
