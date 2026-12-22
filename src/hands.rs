@@ -548,6 +548,10 @@ impl Act {
             }
             let it = &mut s.stage.items[h.item];
             (it.place, it.still, it.v) = (Place::Loose, false, push.unwrap_or(s.going));
+            // (it was on its way somewhere, into a cupboard say: it must not go there from the floor)
+            if self.hands.chore.as_ref().is_some_and(|c| c.item == h.item) {
+                self.hands.chore = None;
+            }
             self.log.push(format!("lets go of the {}", it.kind.name.to_lowercase()));
         }
     }
