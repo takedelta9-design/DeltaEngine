@@ -251,7 +251,7 @@ impl Pause {
                 }
                 "Restart with this picture" if hit => Do::Restart,
                 "Back" if hit => self.up(),
-                _ if self.at < front::SPLASH => front.change(self.at, step).map_or(Do::Stay, Do::Full),
+                _ if self.at < front::SPLASH => front.change(self.at, step, hit).map_or(Do::Stay, Do::Full),
                 _ => Do::Stay,
             },
             Page::Controls if hit => self.up(),
