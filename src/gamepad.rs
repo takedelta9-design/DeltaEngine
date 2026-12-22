@@ -52,6 +52,8 @@ pub struct Pad {
     /// Navigation repeat timers [up, down, left, right]
     nav_hold: [f32; 4],
     pub nav: NavEvents,
+    /// Buttons that were held while another window was in front: they count once they have been let go
+    muted: u16,
     /// Rumble remaining seconds + motor strengths
     rumble_t: f32,
     rumble_lo: f32,
@@ -176,6 +178,17 @@ mod win {
     }
 }
 
+// Another window is in front: Windows goes on telling what the controller does, the game does not listen
+fn unheard(away: bool, muted: &mut u16, g: &mut win::XInputGamepad) {
+    if away {
+        *muted |= g.buttons;
+        *g = Default::default();
+    } else {
+        *muted &= g.buttons;
+        g.buttons &= !*muted;
+    }
+}
+
 fn stick(raw_x: i16, raw_y: i16, deadzone: f32) -> (f32, f32) {
     let fx = (raw_x as f32 * (1.0 / 32767.0)).clamp(-1.0, 1.0);
     let fy = (raw_y as f32 * (1.0 / 32767.0)).clamp(-1.0, 1.0);
@@ -195,11 +208,13 @@ pub struct Gamepads {
     pub pads: [Pad; MAX_PADS],
     /// Event notices emitted on connect/disconnect
     pub events: Vec<String>,
+    /// Another window is in front
+    pub away: bool,
 }
 
 impl Gamepads {
     pub fn new() -> Self {
-        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new() }
+        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new(), away: false }
     }
 
     pub fn connected_count(&self) -> usize {
@@ -208,7 +223,7 @@ impl Gamepads {
 
     pub fn rumble(&mut self, slot: usize, low: f32, high: f32, secs: f32) {
         if let Some(p) = self.pads.get_mut(slot) {
-            if p.connected {
+            if p.connected && !self.away {
                 p.rumble_lo = p.rumble_lo.max(low);
                 p.rumble_hi = p.rumble_hi.max(high);
                 p.rumble_t = p.rumble_t.max(secs);
@@ -230,6 +245,11 @@ impl Gamepads {
                 p.connected = true;
                 if !was_connected {
                     self.events.push(format!("Controller {} connected", i + 1));
+                }
+                let mut g = g;
+                unheard(self.away, &mut p.muted, &mut g);
+                if self.away {
+                    p.prev_buttons = 0; // (nor is anything let go: that does things as well)
                 }
                 p.buttons = g.buttons;
                 (p.lx, p.ly) = stick(g.thumb_lx, g.thumb_ly, 0.16);
@@ -287,7 +307,7 @@ impl Gamepads {
 
                 // Update rumble decay
                 if p.rumble_t > 0.0 {
-                    p.rumble_t -= dt;
+                    p.rumble_t -= if self.away { p.rumble_t } else { dt };
                     if p.rumble_t <= 0.0 {
                         p.rumble_t = 0.0;
                         p.rumble_lo = 0.0;
@@ -303,4 +323,22 @@ impl Gamepads {
             }
         }
     }
+}
+
+#[test]
+fn pad_is_not_heard_behind_another_window() {
+    let held = |b: u16| win::XInputGamepad { buttons: b, thumb_lx: 30000, ..Default::default() };
+    let mut muted = 0;
+    let mut g = held(BTN_A);
+    unheard(true, &mut muted, &mut g);
+    assert!(g.buttons == 0 && g.thumb_lx == 0);
+    // back in front with A still down: not a press. Let go and pressed again, it is one
+    let mut seen = vec![];
+    for b in [BTN_A | BTN_B, BTN_B, BTN_A] {
+        let mut g = held(b);
+        unheard(false, &mut muted, &mut g);
+        seen.push(g.buttons);
+        assert!(g.thumb_lx == 30000);
+    }
+    assert_eq!(seen, [BTN_B, BTN_B, BTN_A]);
 }
