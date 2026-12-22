@@ -9,11 +9,15 @@ use std::sync::OnceLock;
 include!(concat!(env!("OUT_DIR"), "/cards.rs")); // FILES: name and text of every card
 
 // what can be asked about whoever or whatever it happens to
-pub const FACTS: [&str; 38] = [
+pub const FACTS: [&str; 59] = [
     "year", "person.age", "person.woman", "person.purse", "person.kids", "person.alone", "person.lame", "person.bold", "person.warm", "person.hard", "person.curious", "person.hot", "person.grief", "person.joy", "person.fear",
     "person.anger", "person.pride", "person.shame", "person.weary", "person.works", "home.age", "home.wear", "home.people", "home.children", "place.people", "place.coast", "place.river", "place.warm", "place.rain", "place.sick",
     "place.idle", "place.hills", "place.woods", "firm.people", "firm.money", "firm.age", "worker.skill", "worker.years",
+    // the same as `person.`, of whoever is reached; only where something comes of it
+    "who.age", "who.woman", "who.purse", "who.kids", "who.alone", "who.lame", "who.bold", "who.warm", "who.hard", "who.curious", "who.hot", "who.grief", "who.joy", "who.fear", "who.anger", "who.pride", "who.shame", "who.weary",
+    "who.works", "case.dead", "who.client",
 ];
+pub const LATER: usize = 38; // from here on the facts are only known once something has happened
 pub const FEELINGS: [&str; 7] = ["grief", "joy", "fear", "anger", "pride", "shame", "weary"];
 // what a feeling can be about. Who fears one of these keeps away from all work and all help that has to do with it
 pub const THINGS: [&str; 44] = [
@@ -29,8 +33,8 @@ pub enum To { Person, Home, Firm, Place }
 const TOS: [(&str, To); 4] = [("person", To::Person), ("home", To::Home), ("firm", To::Firm), ("place", To::Place)];
 // whom something that comes of it reaches
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Who { Client, Family, Street, Worker, Kin, Mates, Boss }
-const WHOS: [(&str, Who); 7] = [("client", Who::Client), ("family", Who::Family), ("street", Who::Street), ("worker", Who::Worker), ("kin", Who::Kin), ("mates", Who::Mates), ("boss", Who::Boss)];
+pub enum Who { Client, Family, Street, Worker, Kin, Mates, Boss, All, Other, Place }
+const WHOS: [(&str, Who); 9] = [("client", Who::Client), ("family", Who::Family), ("street", Who::Street), ("worker", Who::Worker), ("kin", Who::Kin), ("mates", Who::Mates), ("boss", Who::Boss), ("all", Who::All), ("other", Who::Other)];
 
 // it is this many times as likely once the fact has gone from `from` to `to`, and in between it is in between
 pub struct Times { pub fact: usize, pub from: f32, pub to: f32, pub times: f32 }
@@ -46,7 +50,7 @@ pub enum Do {
     Name(f32),            // what is said about whoever did it
     News(f32, String),
 }
-pub struct Effect { pub act: Do, pub who: Who, pub p: f32, pub more: Vec<Times>, pub says: String }
+pub struct Effect { pub act: Do, pub who: Who, pub with: bool, pub share: f32, pub p: f32, pub more: Vec<Times>, pub says: String }
 pub struct Work {
     pub id: String,
     pub to: To,
@@ -61,13 +65,16 @@ pub struct Work {
     pub risk: f32,  // that it is done badly, by somebody of middling skill
     pub alone: f32, // how well they do it themselves when nobody comes: 0 they cannot
     pub dues: bool, // the place pays, not whoever needs it
+    pub urgent: bool, // everything else is dropped for it
+    pub near: Vec<String>, // who else can do this one; empty: as the card says
+    pub at: u32, // only where there is one of these kinds of business, a bit each; 0: anywhere
     pub of: Vec<usize>,
     pub says: String,
     pub done: Vec<Effect>,
     pub bad: Vec<Effect>,
     pub undone: Vec<Effect>,
 }
-pub struct Danger { pub id: String, pub rate: f32, pub years: (f32, f32), pub season: usize, pub more: Vec<Times>, pub says: String, pub then: Vec<Effect> }
+pub struct Danger { pub id: String, pub rate: f32, pub years: (f32, f32), pub season: usize, pub more: Vec<Times>, pub of: Vec<usize>, pub says: String, pub then: Vec<Effect> }
 pub struct Card {
     pub job: String,
     pub about: String,
@@ -204,9 +211,12 @@ fn effects(p: &mut Part, k: &'static str, wrong: &mut Wrong) -> Vec<Effect> {
         };
         // a death that is certain each time would be a story, not a danger
         let hi = if matches!(act, Do::Kill(_)) { 0.6 } else { 1.0 };
-        let who = q.text("who", !matches!(act, Do::Wear(_) | Do::Name(_) | Do::News(..)), wrong);
-        let who = if who.is_empty() { Who::Client } else { WHOS[find(&who, &WHOS.map(|w| w.0), &q.at, wrong)?].1 };
-        let e = Effect { act, who, p: q.num("p", if hi < 1.0 { None } else { Some(1.0) }, 0.0, hi, wrong), more: times(&mut q, wrong), says: q.text("says", false, wrong) };
+        let who = q.text("who", !matches!(act, Do::Wear(_) | Do::Name(_) | Do::News(..) | Do::Need(..)), wrong);
+        let who = if !who.is_empty() { WHOS[find(&who, &WHOS.map(|w| w.0), &q.at, wrong)?].1 } else if matches!(act, Do::Need(..)) { Who::Place } else { Who::Client };
+        let share = q.num("share", if who == Who::All { None } else { Some(1.0) }, 0.0001, 1.0, wrong);
+        let says = q.text("says", false, wrong);
+        let with = says.contains("{other}"); // `by` is the other one then, not whoever did the work
+        let e = Effect { act, who, with, share, p: q.num("p", if hi < 1.0 { None } else { Some(1.0) }, 0.0, hi, wrong), more: times(&mut q, wrong), says: says.replace("{other}", "{by}") };
         q.end(wrong);
         Some(e)
     }).collect()
@@ -259,14 +269,29 @@ impl Card {
             let to = find(&to, &TOS.map(|t| t.0), &q.at, wrong).map_or(To::Place, |i| TOS[i].1);
             let season = q.text("season", false, wrong);
             let w = Work {
-                to, rate: q.num("rate", None, 0.00001, 60.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
+                to, rate: q.num("rate", None, 0.0, 60.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
                 more: times(&mut q, wrong), days: q.num("days", None, 0.01, 400.0, wrong), hands: q.num("hands", Some(1.0), 1.0, 40.0, wrong) as u8, wait: q.num("wait", None, 0.0, 365.0, wrong),
-                costs: q.num("costs", Some(0.0), 0.0, 2000.0, wrong), risk: q.num("risk", None, 0.0, 0.6, wrong), alone: q.num("alone", Some(0.0), 0.0, 0.9, wrong), dues: q.yes("dues", wrong),
+                costs: q.num("costs", Some(0.0), 0.0, 2000.0, wrong), risk: q.num("risk", None, 0.0, 0.6, wrong), alone: q.num("alone", Some(0.0), 0.0, 0.9, wrong), dues: q.yes("dues", wrong), urgent: q.yes("urgent", wrong), near: q.words("near", wrong),
+                at: q.words("at", wrong).iter().filter_map(|w| { let k = kinds.iter().position(|k| k.contains(&w.as_str())); if k.is_none() { wrong.push(format!("{}: there is no kind of business called `{w}`", q.at)); } k }).fold(0, |a, k| a | 1 << k),
                 of: q.known("of", &THINGS, wrong), says: q.text("says", true, wrong), done: effects(&mut q, "done", wrong), bad: effects(&mut q, "bad", wrong), undone: effects(&mut q, "undone", wrong), id,
             };
             q.end(wrong);
             if w.done.is_empty() || w.undone.is_empty() || w.risk > 0.0 && w.bad.is_empty() {
                 wrong.push(format!("{name}.json, {}: something has to come of it when it is done, when it is not (`undone`), and when it is done badly (`bad`, unless `risk` is 0). Else the job makes no difference", w.id));
+            }
+            for (k, l) in [("done", &w.done), ("bad", &w.bad), ("undone", &w.undone)] {
+                for (i, e) in l.iter().enumerate() {
+                    let news = matches!(e.act, Do::News(..));
+                    if w.to == To::Place && !news && !matches!(e.act, Do::Name(_)) && matches!(e.who, Who::Client | Who::Family) {
+                        wrong.push(format!("{name}.json, {}, {k} {}: it happens to a place, which has no client, no family and no home. Use street or all", w.id, i + 1));
+                    }
+                    if k == "undone" && (matches!(e.who, Who::Worker | Who::Kin | Who::Mates | Who::Boss) || matches!(e.act, Do::Name(_) | Do::Pay(_) | Do::Tie(_))) {
+                        wrong.push(format!("{name}.json, {}, {k} {}: nobody came, so there is no worker it could reach", w.id, i + 1));
+                    }
+                }
+            }
+            if w.more.iter().any(|t| t.fact >= LATER || FACTS[t.fact].starts_with("worker.")) {
+                wrong.push(format!("{name}.json, {}: `who.`, `case.` and `worker.` are not known yet when something turns up", w.id));
             }
             c.works.push(w);
         }
@@ -277,7 +302,7 @@ impl Card {
             let season = q.text("season", false, wrong);
             let d = Danger {
                 rate: q.num("rate", None, 0.000001, 12.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
-                more: times(&mut q, wrong), says: q.text("says", true, wrong), then: effects(&mut q, "then", wrong), id,
+                more: times(&mut q, wrong), of: q.known("of", &THINGS, wrong), says: q.text("says", true, wrong), then: effects(&mut q, "then", wrong), id,
             };
             q.end(wrong);
             c.dangers.push(d);
@@ -381,10 +406,22 @@ mod tests {
     }
     #[test]
     fn a_title_belongs_to_one_card() {
-        let card = |job: &str, title: &str| format!(r#"{{"job": "{job}", "titles": ["{title}"], "about": "x", "years": 1, "works": [{{"id": "w", "to": "place", "rate": 1, "days": 1, "wait": 3, "risk": 0, "says": "x", "done": [{{"wear": 0}}], "undone": [{{"wear": 0.1}}]}}]}}"#);
+        let card = |job: &str, title: &str| format!(r#"{{"job": "{job}", "titles": ["{title}"], "about": "x", "years": 1, "works": [{{"id": "w", "to": "home", "rate": 1, "days": 1, "wait": 3, "risk": 0, "says": "x", "done": [{{"wear": 0}}], "undone": [{{"wear": 0.1}}]}}]}}"#);
         let two = |a: &str, b: &str| Cards::read([("a", card("a", a).as_str()), ("b", card("b", b).as_str())].into_iter()).err().map(|w| w.join("\n"));
         assert!(two("plumber", "plumber").unwrap().contains("more than one card"));
         assert_eq!(two("porter at Hospital", "porter at Carters"), None);
         assert_eq!(two("plumber", "mason"), None);
+    }
+    #[test]
+    fn what_could_reach_nobody_is_said() {
+        let card = |to: &str, more: &str, done: &str, undone: &str| format!(r#"{{"job": "a", "titles": ["plumber"], "about": "x", "years": 1, "works": [{{"id": "w", "to": "{to}", "rate": 1, "more": [{more}], "at": ["Mine"], "urgent": true, "days": 1, "wait": 3, "risk": 0, "says": "x", "done": [{done}], "undone": [{undone}]}}]}}"#);
+        let read = |c: String| Cards::read([("a", c.as_str())].into_iter()).err().map_or(String::new(), |w| w.join("\n"));
+        let (joy, all, other) = (|who: &str| format!(r#"{{"feel": "joy", "by": 0.2, "of": "work", "who": "{who}"}}"#), r#"{"wear": 0.1, "who": "all", "share": 0.1}"#, r#"{"tie": 0.2, "who": "other", "says": "with {other}", "more": [{"if": "who.age", "from": 18, "to": 30, "times": 2}, {"if": "case.dead", "from": 1, "to": 0, "times": 0}]}"#);
+        assert_eq!(read(card("place", "", all, all)), "");
+        assert_eq!(read(card("person", "", other, all)), "");
+        assert!(read(card("place", "", &joy("client"), all)).contains("no client"));
+        assert!(read(card("person", "", &joy("client"), &joy("worker"))).contains("nobody came"));
+        assert!(read(card("person", r#"{"if": "who.age", "from": 1, "to": 2, "times": 2}"#, other, all)).contains("not known yet"));
+        assert!(read(card("person", "", r#"{"wear": 0.1, "who": "all"}"#, all)).contains("`share`"));
     }
 }
