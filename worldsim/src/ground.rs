@@ -336,8 +336,8 @@ mod tests {
         let r = vec![0u32; 4096 * 4096];
         let code = |y: f32| ((y - LW_LOW) / LW_STEP).round() as u16;
         let mut last: Option<(f32, f32)> = None;
-        for k in 0..=80 {
-            // a lake over low ground, a little higher every time
+        for k in 0..=140 {
+            // a lake over low ground, a little higher every time, until it is well over the 3 m from which it rises in full (the beach lowers it)
             let level = 0.6 + k as f32 * 0.05;
             for z in 0..4 {
                 for x in 0..4 {
