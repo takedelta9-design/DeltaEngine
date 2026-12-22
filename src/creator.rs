@@ -1,6 +1,6 @@
 // The character creator: a scene of its own (`treeworld creator`, creator.bat). Left drag turns the person, the wheel comes closer, right drag
 // moves up and down, middle drag moves the lamp. Pick a part at the top of the panel and its sliders change that part alone.
-// H opens the hair creator: haircuts, sliders and brushes that work on the hair itself.
+// H opens the hair creator: haircuts, sliders and brushes that work on the hair itself. Esc goes back from there, then quits.
 // G walks them around: recorded movement, steered (motion.rs).
 // Grab the skin and only that place moves (the wheel sets how much skin comes along); with Shift the whole shape follows instead.
 #[path = "groom.rs"]
@@ -113,6 +113,42 @@ fn scalp_tint(c: &Person) -> [f32; 3] {
     // between the hairs it is skin in the shade, not paint: less colour than the hair, or the edge looks like a rash
     let dull = tint[0] * 0.35 + tint[1] * 0.45 + tint[2] * 0.20;
     tint.map(|c| c + (dull - c) * 0.45)
+}
+// a save is written beside the old one and then takes its place: a full disk or a crash half way does not leave a cut-off file
+fn save_text(path: &str, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let new = format!("{}.new", path);
+    let mut f = std::fs::File::create(&new)?;
+    f.write_all(text.as_bytes())?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&new, path)
+}
+// Before the first save of a run over a file, the file as it was is set aside: last.txt as last.before.txt. The creator does not
+// open the saved person by itself, so F5 can put a new one over it. Says where it went, if there was anything to keep.
+fn keep_before(path: &str, kept: &mut HashSet<String>) -> std::io::Result<Option<String>> {
+    if kept.contains(path) {
+        return Ok(None);
+    }
+    let old = std::path::Path::new(path).with_extension("before.txt");
+    let did = match std::fs::copy(path, &old) {
+        Ok(_) => Some(old.to_string_lossy().replace('\\', "/")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    kept.insert(path.to_string());
+    Ok(did)
+}
+fn save_keeping(path: &str, text: &str, kept: &mut HashSet<String>) -> std::io::Result<String> {
+    let old = keep_before(path, kept)?;
+    save_text(path, text)?;
+    Ok(match old {
+        Some(o) => format!("saved; the one before: {}", o),
+        None => format!("saved {}", path),
+    })
 }
 // the whole outfits of the wardrobe library, which townspeople may be dressed in
 fn curated_outfits() -> Vec<std::path::PathBuf> {
@@ -1104,6 +1140,12 @@ impl Scene {
             }
         }
     }
+    // so many metres are free before them, should they stop at this moment
+    pub fn world_room(&mut self, metres: f32) {
+        if let Some(m) = self.mover.as_mut() {
+            m.room(metres);
+        }
+    }
     // turn on the spot until they face that way
     pub fn world_turn(&mut self, way: f32) {
         self.steer = Some(Want { go: Vec2::ZERO, face: Some(way), gait: 0, exact: true });
@@ -1886,7 +1928,14 @@ impl Panel {
         let pw = ui::PW as f32;
         rect(buf, w, h, 0.0, 0.0, pw, h as f32, [14, 16, 20], 0.86);
         let (mx, my) = self.ui.mouse;
-        for (id, b, name) in self.rows(s) {
+        let mut rows = self.rows(s);
+        // the list got shorter (a group folded) or the window taller: do not stay scrolled past its end
+        let past = self.scroll - rows.last().map_or(0.0, |r| (r.1[3] + self.scroll - h as f32 + 12.0).max(0.0));
+        if past > 0.0 {
+            self.scroll -= past;
+            rows = self.rows(s);
+        }
+        for (id, b, name) in rows {
             if b[3] < TOP || b[1] > h as f32 {
                 continue;
             }
@@ -2237,7 +2286,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 let t0 = Instant::now();
                 s.step(1.0 / rate);
                 worst = worst.max(t0.elapsed().as_secs_f32() * 1000.0);
-                let (Some(b), Some(m)) = (&s.bank, &s.mover) else { panic!("no recordings: python -I tools/motion.py") };
+                let (Some(b), Some(m)) = (&s.bank, &s.mover) else { panic!("no recordings: python tools/bake_mobility_pro.py") };
                 let low = s.body.iter().fold(f32::MAX, |a, p| a.min(p.y));
                 let (clip, f) = m.playing(b);
                 if skin && i % 12 == 0 {
@@ -2574,6 +2623,7 @@ fn live(st: Studio, s: Scene, v: View) {
         rate: f32,                            // time slows down while something is pulled
         back: Vec<(Person, cloth::Outfit)>,
         ahead: Vec<(Person, cloth::Outfit)>,
+        spare: Vec<(Person, cloth::Outfit)>, // the redo list the last remember() set aside
         ctrl: bool,
         last: Instant,
         acc: f32,
@@ -2581,6 +2631,7 @@ fn live(st: Studio, s: Scene, v: View) {
         info: String,
         driving: bool,
         keys: HashSet<KeyCode>,
+        kept: HashSet<String>, // saves whose older file has been set aside in this run
         slow: bool,   // walking, not running
         aside: bool,  // they look where the camera looks, whichever way they go
         path: bool,   // the way ahead is drawn on the floor
@@ -2589,7 +2640,7 @@ fn live(st: Studio, s: Scene, v: View) {
         // walk the person around, or back to making them
         fn drive(&mut self, on: bool) {
             if on && self.s.mover.is_none() {
-                self.p.note = "no recordings: python -I tools/motion.py".into();
+                self.p.note = "no recordings: python tools/bake_mobility_pro.py".into();
                 return;
             }
             if self.p.desk.open { self.clothing_mode(); }
@@ -2672,6 +2723,10 @@ fn live(st: Studio, s: Scene, v: View) {
             if matches!(id, Id::Soft(_)) && matches!(self.s.kind, 0 | 5) {
                 self.s.go(2); // soft tissue only shows in motion
             }
+            self.skin_follows(id);
+        }
+        // sex, age and origin of the whole body: the skin changes with them
+        fn skin_follows(&mut self, id: Id) {
             if matches!(id, Id::Macro(0 | 1 | 6 | 7 | 8)) && self.p.part == 0 {
                 let was = self.s.c.skin;
                 self.s.skin_for();
@@ -2826,11 +2881,10 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.c.hair_red = self.s.rnd() * 0.6;
                 }
                 4 => {
-                    let _ = std::fs::create_dir_all("characters");
                     let c = &self.s.c;
                     let t = format!("# treeworld hair\n{}look_hair_dark {}\nlook_hair_red {}\nlook_hair_grey {}\n", self.s.hair_text(), c.hair_dark, c.hair_red, c.hair_grey);
-                    self.p.note = match std::fs::write("characters/hair.txt", t) {
-                        Ok(_) => "saved characters/hair.txt".into(),
+                    self.p.note = match save_keeping("characters/hair.txt", &t, &mut self.kept) {
+                        Ok(said) => said,
                         Err(e) => format!("could not save: {}", e),
                     };
                 }
@@ -2838,10 +2892,16 @@ fn live(st: Studio, s: Scene, v: View) {
                     Ok(t) => {
                         self.s.c.fiber=FIBER_DEFAULT;
                         self.s.c.hair_gravity=0.5;
+                        // a haircut names no skin, and read() would then pick one anew: the chosen one stays
+                        let skin = self.s.c.skin;
                         self.s.read(&t);
+                        self.s.c.skin = skin;
                         self.p.note = "loaded characters/hair.txt".into();
                     }
-                    Err(_) => self.p.note = "no hair saved yet".into(),
+                    Err(_) => {
+                        self.forget();
+                        self.p.note = "no hair saved yet".into();
+                    }
                 },
             }
         }
@@ -2969,12 +3029,22 @@ fn live(st: Studio, s: Scene, v: View) {
         }
         fn remember(&mut self) {
             self.back.push((self.s.c.clone(),self.s.cloth.worn));
-            self.ahead.clear();
+            self.spare = std::mem::take(&mut self.ahead);
             if self.back.len() > 200 {
                 self.back.remove(0);
             }
         }
+        // the hand lets go: before the person is swapped for another, whose list of dents may be shorter
+        fn let_go(&mut self) {
+            (self.grip, self.dent, self.stroke) = (None, None, None);
+        }
+        // what was remembered changed nothing after all: no empty undo step, and the redo list stays
+        fn forget(&mut self) {
+            self.back.pop();
+            self.ahead = std::mem::take(&mut self.spare);
+        }
         fn undo(&mut self, again: bool) {
+            self.let_go();
             let (from, to) = if again { (&mut self.ahead, &mut self.back) } else { (&mut self.back, &mut self.ahead) };
             if let Some((c,outfit)) = from.pop() {
                 to.push((self.s.c.clone(),self.s.cloth.worn));
@@ -3014,6 +3084,7 @@ fn live(st: Studio, s: Scene, v: View) {
         fn act(&mut self, i: usize) {
             self.p.note.clear();
             if i != 4 {
+                self.let_go();
                 self.remember();
                 self.s.flow();
             }
@@ -3029,9 +3100,8 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.skin_for();
                 }
                 4 => {
-                    let _ = std::fs::create_dir_all("characters");
-                    self.p.note = match std::fs::write("characters/last.txt", self.s.text()) {
-                        Ok(_) => "saved characters/last.txt".into(),
+                    self.p.note = match save_keeping("characters/last.txt", &self.s.text(), &mut self.kept) {
+                        Ok(said) => said,
                         Err(e) => format!("could not save: {}", e),
                     };
                 }
@@ -3046,7 +3116,10 @@ fn live(st: Studio, s: Scene, v: View) {
                         self.s.read(&t);
                         self.p.note = "loaded characters/last.txt".into();
                     }
-                    Err(_) => self.p.note = "nothing saved yet".into(),
+                    Err(_) => {
+                        self.forget();
+                        self.p.note = "nothing saved yet".into();
+                    }
                 },
             }
             self.s.looks(&self.st);
@@ -3072,7 +3145,8 @@ fn live(st: Studio, s: Scene, v: View) {
             }
         }
         fn down(&mut self, button: MouseButton) {
-            if self.driving {
+            // a second button while the skin is held could switch the part it is held on
+            if self.driving || self.grip.is_some() {
                 return;
             }
             if self.p.open && (self.p.ui.mouse.0 as usize) < ui::PW {
@@ -3080,6 +3154,11 @@ fn live(st: Studio, s: Scene, v: View) {
             } else {
                 if self.film.take().is_some() {
                     self.goal = self.v;
+                    self.p.open = true; // filming hid it, as C brings it back
+                }
+                // with no haircut there is nothing to brush: say so, the drag only turns the view
+                if button == MouseButton::Left && self.p.hair && self.p.tool > 0 && self.s.c.hair == 0 {
+                    self.p.note = "pick a haircut first: the brushes work on hair".into();
                 }
                 if button == MouseButton::Left && self.p.hair && self.p.tool > 0 && self.s.c.hair > 0 {
                     if let Some(at) = self.brush_at() {
@@ -3205,6 +3284,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.c.wear(v);
                 }
                 Id::Pick(i) => {
+                    self.remember();
                     let l = &self.s.lists;
                     let n = [l.skins.len(), l.eyes.len(), l.brows.len(), l.lashes.len()][i];
                     let c = &mut self.s.c;
@@ -3218,16 +3298,22 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.looks(&self.st);
                 }
                 _ if right => {
-                    self.remember();
+                    // the brush is a tool, not part of the person: nothing to undo
+                    if !matches!(id, Id::Brush(_)) {
+                        self.remember();
+                    }
                     let def = match id {
                         Id::Knob(i) => { let mut s = groom::STYLES[self.s.c.hair.max(1) - 1]; *s.knob(i) } // as the haircut came
                         _ => Panel::range(&self.s.d, id).2,
                     };
                     self.p.set(&mut self.s.c, id, def);
                     self.shape = true;
+                    self.skin_follows(id);
                 }
                 _ if x > BAR.0 - 8.0 => {
-                    self.remember();
+                    if !matches!(id, Id::Brush(_)) {
+                        self.remember();
+                    }
                     self.p.drag = Some(id);
                     self.slide(id);
                 }
@@ -3293,8 +3379,15 @@ fn live(st: Studio, s: Scene, v: View) {
                 WindowEvent::MouseInput { state: ElementState::Released, .. } => {
                     self.p.drag = None;
                     self.hold = None;
-                    self.stroke = None;
+                    // the comb was put down and lifted again without drawing
+                    if self.stroke.take().is_some() && self.back.last().is_some_and(|b| b.0.dabs.len() == self.s.c.dabs.len()) {
+                        self.forget();
+                    }
                     if let Some(g) = self.grip.take() {
+                        // a click that pulled nothing
+                        if g.2 == self.p.ui.mouse {
+                            self.forget();
+                        }
                         println!("pulled {} by {:.0} mm, {:.0} mm from the hand", self.s.d.grip_names(&g.0), self.s.rest.p[g.0.v].distance(g.1) * 1000.0, self.s.rest.p[g.0.v].distance(g.0.goal) * 1000.0);
                         self.p.note.clear();
                         self.recipe(g.0.part).dents.retain(|d| d.by.length_squared() > 1e-10);
@@ -3329,6 +3422,9 @@ fn live(st: Studio, s: Scene, v: View) {
                     if let PhysicalKey::Code(k) = event.physical_key {
                         match k {
                             KeyCode::KeyG => self.drive(true),
+                            // out of the hair creator or the workshop first: quitting from there would lose the work by surprise
+                            KeyCode::Escape if self.p.desk.open => self.clothing_mode(),
+                            KeyCode::Escape if self.p.hair => self.hair_mode(),
                             KeyCode::Escape => el.exit(),
                             KeyCode::Tab => self.p.open = !self.p.open,
                             KeyCode::KeyZ if self.ctrl => self.undo(false),
@@ -3455,7 +3551,7 @@ fn live(st: Studio, s: Scene, v: View) {
     el.set_control_flow(ControlFlow::Poll);
     let goal = v;
     let seen = vec![0.0; s.handles.len()];
-    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), slow: false, aside: false, path: true };
+    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), kept: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
 }
 
@@ -3466,5 +3562,36 @@ mod outfit_tests {
         let l = super::curated_outfits();
         assert!(l.iter().any(|p| p.ends_with("Argyle.outfit")), "{l:?}");
         assert!(l.iter().all(|p| p.extension().is_some_and(|e| e == "outfit")), "{l:?}");
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn a_save_replaces_the_old_one_and_leaves_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!("treeworld-save-{}", std::process::id()));
+        let file = dir.join("sub/last.txt");
+        let path = file.to_str().unwrap();
+        save_text(path, "a long first save\n").unwrap();
+        save_text(path, "short\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "short\n");
+        assert_eq!(std::fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_file_from_before_this_run_is_kept_through_later_saves() {
+        let dir = std::env::temp_dir().join(format!("treeworld-before-{}", std::process::id()));
+        let file = dir.join("last.txt");
+        let path = file.to_str().unwrap();
+        let mut kept = HashSet::new();
+        save_text(path, "mine\n").unwrap();
+        assert!(save_keeping(path, "new one\n", &mut kept).unwrap().ends_with("last.before.txt"));
+        save_keeping(path, "newer\n", &mut kept).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("last.before.txt")).unwrap(), "mine\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "newer\n");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -197,6 +197,10 @@ pub fn fits(items: &[Item], i: usize, bag: usize) -> Result<(), String> {
     if i == bag {
         return Err("a bag does not go into itself".into());
     }
+    // (an empty one can lie in another bag: it is not open there. Asked for one after the other, something could still be sent into it)
+    if matches!(items[bag].place, Place::In(_)) {
+        return Err(format!("take the {} out first", items[bag].kind.name.to_lowercase()));
+    }
     if items[i].kind.bag.is_some() && inside(items, i).next().is_some() {
         return Err("empty it first".into());
     }
@@ -292,6 +296,34 @@ mod tests {
         let (kind, shape, tint) = ware(n).unwrap();
         Item::new(kind, shape, Vec3::ZERO, tint)
     }
+    // the rules of putting away, on the simple shapes: they hold without any files
+    #[test]
+    fn goods_putting_away() {
+        let simple = |n: &str| { let (kind, shape, tint) = plain_ware(n).unwrap(); Item::new(kind, shape, Vec3::ZERO, tint) };
+        let mut l = vec![simple("Backpack"), simple("Crowbar")];
+        // nothing goes into itself, nor into what is no container
+        assert!(fits(&l, 0, 0).is_err() && fits(&l, 0, 1).is_err() && fits(&l, 1, 1).is_err());
+        // a bag takes what there is room for, and no more
+        let mut tins = 0;
+        loop {
+            l.push(simple("Tin of beans"));
+            if fits(&l, l.len() - 1, 0).is_err() {
+                break;
+            }
+            l.last_mut().unwrap().place = Place::In(0);
+            tins += 1;
+        }
+        assert_eq!(tins, 70); // 35 litres, half a litre each
+        // what is in a full one may be put there again: it does not count twice
+        assert!(fits(&l, 2, 0).is_ok());
+        // the bag weighs what is in it, and with something in it goes into no other bag
+        assert!((weight(&l, 0) - (1.3 + 70.0 * 0.45)).abs() < 1e-3);
+        l.push(simple("Duffle"));
+        assert_eq!(fits(&l, 0, l.len() - 1), Err("empty it first".to_string()));
+        // taken out, a thing weighs on the bag no more
+        l[2].place = Place::Loose;
+        assert!((weight(&l, 0) - (1.3 + 69.0 * 0.45)).abs() < 1e-3 && inside(&l, 0).count() == 69);
+    }
     #[test]
     fn goods_rules() {
         let (mid, weak, strong) = (Traits::default(), Traits { strength: 1.0, left: true }, Traits { strength: 10.0, left: false });
@@ -341,5 +373,12 @@ mod tests {
         assert!(b.gait == 1 && b.pace < 1.0 && b.pace > 0.6, "{b:?}");
         assert!(chore(&t, &l[3], &l[0], 1) > chore(&t, &l[3], &l[1], 1), "the bag on the back is the slow one");
         assert!(chore(&t, &l[3], &l[1], 0) > chore(&t, &l[3], &l[1], 1), "the weaker hand is the slow one");
+    }
+    #[test]
+    fn goods_packed_bag() {
+        let mut l: Vec<Item> = ["Backpack", "Sling", "Tin of beans"].into_iter().map(thing).collect();
+        assert!(fits(&l, 2, 1).is_ok());
+        l[1].place = Place::In(0);
+        assert_eq!(fits(&l, 2, 1), Err("take the sling out first".to_string()));
     }
 }

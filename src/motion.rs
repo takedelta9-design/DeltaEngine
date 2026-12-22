@@ -101,7 +101,8 @@ impl Bank {
         }
         let u = |i: usize| u32::from_le_bytes(b[4 + i * 4..8 + i * 4].try_into().unwrap()) as usize;
         let (nc, nf, nb, nt) = (u(0), u(1), u(2), u(3));
-        if nb != N {
+        // a file that was cut off (a copy or a download that stopped) is as good as none
+        if nb != N || b.len() < 20 + nt + N * 16 + nf * (12 + 12 + N * 8 + 1) {
             return None;
         }
         let mut o = 20;
@@ -668,6 +669,7 @@ pub struct Mover {
     fidget_t: f32,
     next_fidget: usize,
     pivot_cd: f32,
+    room: f32,  // metres there are to come to a stand in, if they stop at this moment: whoever stops before somebody must not walk into them
     last_gait: usize,
     aim_want: [f32; 2], // where they look against where they face: to the left, up
     aim_now: [f32; 2],
@@ -684,7 +686,7 @@ impl Mover {
             root: Vec2::ZERO, way: 0.0, v: Vec2::ZERO, a: Vec2::ZERO, spin: 0.0, steer: 0.0, arc: 0.0, face: 0.0, goal: Vec2::ZERO, at: b.clips[b.idle].0 as f32, since: 0.0,
             off: [Ease::default(); N], hip: Ease::default(), slide: Ease::default(), soft: 1.0, coast: 0.10, feet: [Stand::default(); 2], sunk: 0.0, scale: 1.0, base: Vec2::ZERO,
             air: false, mode: LocoMode::Normal, again: false, clean: false, rate: 1.0, stride: 1.0, skew: 0.0, swing: 0.0, joined: false, bank: 0.0, hold: false, sway: Vec2::ZERO, hips: Vec2::ZERO, idle: 0.0,
-            state: MobState::Idle { variant: 0 }, low: false, rouse: false, lying: false, fidget_t: FIDGET, next_fidget: 0, pivot_cd: 0.0, last_gait: 1, aim_want: [0.0; 2], aim_now: [0.0; 2], crouch_w: 0.0, guard: Guard::default(),
+            state: MobState::Idle { variant: 0 }, low: false, rouse: false, lying: false, fidget_t: FIDGET, next_fidget: 0, pivot_cd: 0.0, room: f32::MAX, last_gait: 1, aim_want: [0.0; 2], aim_now: [0.0; 2], crouch_w: 0.0, guard: Guard::default(),
             pin: None, jumps: 0, cost: 0.0, reach: 0.0,
         }
     }
@@ -913,6 +915,10 @@ impl Mover {
         }
         (best.0, best.1, best.2)
     }
+    // so many metres are free before them; to be said each time as long as it matters
+    pub fn room(&mut self, metres: f32) {
+        self.room = metres.max(0.0);
+    }
     // pushed aside, by a wall or because something else carries them
     pub fn shove(&mut self, by: Vec2) {
         self.base += by;
@@ -1072,6 +1078,7 @@ impl Mover {
             if !self.air {
                 self.choose(b, &a, dt);
             }
+            self.room = f32::MAX;
         }
         self.play_inner(b, &a, dt, want_moment)
     }
@@ -1281,7 +1288,12 @@ impl Mover {
             let c = cs[i];
             l[i] = (c, 0.0, b.about[c].rest - 3.0);
         }
-        let (_, to, c) = self.enter(b, &l[..n], |c, f| 2.0 * (b.about[c].rest - f) / FPS);
+        let left = |c: usize, f: f32| {
+            let (a, z) = (b.clips[c].0, b.about[c].rest.max(f) as usize);
+            let (p, q) = (b.root[a + f as usize], b.root[(a + z).min(a + b.clips[c].1 - 1)]);
+            Vec2::new(q[0] - p[0], q[1] - p[1]).length() * self.scale
+        };
+        let (_, to, c) = self.enter(b, &l[..n], |c, f| 2.0 * (b.about[c].rest - f) / FPS + 40.0 * (left(c, f) - self.room).max(0.0));
         self.turn_to(MobState::Stop);
         self.cost = c;
         self.jump(b, to);
@@ -1779,5 +1791,33 @@ impl Rig {
             }
             o
         })
+    }
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    #[test]
+    fn cut_off_recordings_are_refused_not_a_crash() {
+        let dir = std::env::temp_dir().join(format!("treeworld-cut-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("motion.bin");
+        let mut b = b"MOTN".to_vec();
+        for n in [1u32, 100, N as u32, 8] {
+            b.extend(n.to_le_bytes());
+        }
+        b.extend(b"idle|100"); // the names, then nothing of the frames
+        std::fs::write(&file, &b).unwrap();
+        // the looks-around lie beside it, cut off too
+        let mut a = b"AIMO".to_vec();
+        for n in [1u32, 2, 9, N as u32] {
+            a.extend(n.to_le_bytes());
+        }
+        a.extend([0u8; 7]);
+        std::fs::write(dir.join("aim_offsets.bin"), &a).unwrap();
+        assert!(Bank::load(file.to_str().unwrap()).is_none());
+        assert!(super::AimGrid::load(dir.join("aim_offsets.bin").to_str().unwrap()).is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

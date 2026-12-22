@@ -44,6 +44,10 @@ pub fn ware(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
     let k = things::all().iter().position(|t| t.name == name && t.kind != "bag" && (!t.furniture() || t.opens))?;
     Some(of(k))
 }
+// the piece of furniture that holds things, by its name. ware() is no good for this where something to carry has the same name (a crate)
+pub fn container(name: &str) -> Option<(Kind, Shape, [f32; 3])> {
+    things::all().iter().position(|t| t.name == name && t.furniture() && t.opens).map(of)
+}
 pub fn of(k: usize) -> (Kind, Shape, [f32; 3]) {
     let m = &things::all()[k];
     if m.furniture() {
@@ -355,5 +359,34 @@ mod tests {
         let mut l: Vec<(usize, &str)> = n.iter().zip(all).filter(|(_, m)| !m.furniture()).map(|(n, m)| (*n, m.id.as_str())).collect();
         l.sort_by(|a, b| b.0.cmp(&a.0));
         println!("RESULT {}", l.iter().map(|x| format!("{} {}", x.1, x.0)).collect::<Vec<_>>().join(", "));
+    }
+    // when a house is forgotten and left out of the saved game, and when it must not be: what was moved would be there twice, or not at all
+    #[test]
+    fn houses_touched() {
+        let thing = |n: &str, place: Place| {
+            let (kind, shape, tint) = goods::ware(n).unwrap();
+            let mut i = Item::new(kind, shape, Vec3::ZERO, tint);
+            (i.place, i.still) = (place, true);
+            i
+        };
+        let mut st = Stage::default();
+        // a container with a tin in it and a torch on it, as the house was filled; and something of the player's own
+        st.items = vec![thing("Duffle", Place::Stands), thing("Tin of beans", Place::In(0)), thing("Torch", Place::Loose), thing("Crowbar", Place::Loose)];
+        st.stores.houses = vec![Stock { house: 0, list: vec![(0, Place::Stands), (1, Place::In(0)), (2, Place::Loose)] }];
+        let saved = |st: &Stage| st.worth_keeping().0;
+        assert_eq!(saved(&st), vec![3], "an untouched house is filled again, so none of it is saved");
+        // taken out: all of the house is saved
+        st.items[1].place = Place::Hand;
+        assert_eq!(saved(&st), vec![0, 1, 2, 3]);
+        // put back: as good as never touched
+        st.items[1].place = Place::In(0);
+        assert_eq!(saved(&st), vec![3]);
+        // the player's own thing put into it
+        st.items[3].place = Place::In(0);
+        assert_eq!(saved(&st), vec![0, 1, 2, 3]);
+        // something of the house is no more: it is not saved, the rest is
+        st.items[3].place = Place::Loose;
+        st.items[2].place = Place::Gone;
+        assert_eq!(saved(&st), vec![0, 1, 3]);
     }
 }

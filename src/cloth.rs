@@ -1657,6 +1657,13 @@ struct AdvanceScratch {
     leg: LegScratch,
 }
 
+// The drawing keeps the triangles until this number differs from the one it saw last. A place for a person in full
+// detail passes from one person to another, so no two wardrobes may ever come to the same number.
+fn next_change() -> u32 {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 // ---------------------------------------------------------------- what the person wears
 pub struct Wardrobe {
     pub worn: Outfit,
@@ -1674,7 +1681,7 @@ pub struct Wardrobe {
     pub left: f32,
     pub turns: usize,
     pub drape: bool,   // put everything on afresh
-    pub changed: u32,  // counts what the drawing has to take in anew
+    pub changed: u32,  // what the drawing has to take in anew: a number nobody else has had (next_change)
     hide: Vec<bool>,                 // the skin that is not drawn
     hide_new: std::cell::Cell<bool>, // it has changed since the skin was last painted
     skin: Vec<[f32; 4]>,             // the paint over the skin as the creator last gave it
@@ -1872,14 +1879,14 @@ impl Wardrobe {
                             self.pieces.clear();
                             self.hide.clear();
                             self.hide_new.set(true);
-                            self.changed+=1;
+                            self.changed = next_change();
                             return;
                         };
                         self.pieces.push(piece);
                     }
                 }
             }
-            self.changed += 1;
+            self.changed = next_change();
             let mut hide = vec![false; d.nb];
             // Keep the skin under clothes except on the trunk under a top. The top hangs from
             // the spine while the flesh moves, so chest and back would come through it. HIDE_SKIN hides all that is covered.
@@ -1910,7 +1917,9 @@ impl Wardrobe {
         let body = &s.body;
         t.body.normals_into(body, &mut self.scr.bn);
         // Snap to the animated anchors on teleports and after suspended frames.
-        let jump = self.prev.len() != body.len() || dt > 0.12 || body[0].distance_squared(self.prev[0]) > 0.09;
+        // (a runner covers more than 0.3 m in one long picture: what counts as a teleport grows with the time that passed)
+        let far = 0.3f32.max(dt * 12.0);
+        let jump = self.prev.len() != body.len() || dt > 0.12 || body[0].distance_squared(self.prev[0]) > far * far;
         if jump {
             self.prev.clear();
             self.prev.extend_from_slice(body);
@@ -2153,14 +2162,15 @@ impl Draw {
             now.push([p[0], p[1], p[2]]);
         }
         let mut old = self.old.borrow_mut();
-        let same = old.0.len() == now.len() && !now.is_empty() && Vec3::from(old.0[0]).distance_squared(now[0].into()) < 2.25;
+        let new = self.seen.replace(changed) != changed; // other clothes, or somebody else's in this place
+        let same = !new && old.0.len() == now.len() && !now.is_empty() && Vec3::from(old.0[0]).distance_squared(now[0].into()) < 2.25;
         let size = now.len() as u64 * 12;
         if old.1.as_ref().is_none_or(|b| b.size() < size) {
             old.1 = Some(dv.create_buffer(&wgpu::BufferDescriptor { label: Some("cloth before"), size: size * 2, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
         }
         q.write_buffer(old.1.as_ref().unwrap(), 0, bytemuck::cast_slice(if same { &old.0 } else { &now }));
         std::mem::swap(&mut old.0, now);
-        if self.seen.replace(changed) != changed {
+        if new {
             q.write_buffer(&b.1, 0, bytemuck::cast_slice(ix));
         }
     }

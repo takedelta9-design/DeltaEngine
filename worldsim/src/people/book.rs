@@ -10,6 +10,9 @@ use super::*;
 #[path = "folk.rs"]
 pub mod folk;
 
+#[path = "risen.rs"]
+pub mod risen;
+
 pub const TODAY: i32 = YEARS * YEAR;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -497,6 +500,8 @@ impl Book {
         }).filter(|t| t.0 > 4.5).collect();
         l.sort_by(|a, b| b.0.total_cmp(&a.0));
         let l: Vec<String> = l.iter().map(|t| format!("{}{}", if t.0 > 9.0 { "very " } else { "" }, t.1)).collect();
+        // said of one person, with "He" or "She" before it
+        let l: Vec<String> = l.into_iter().map(|t| t.replace("their ways", if self.woman(p) { "her ways" } else { "his ways" })).collect();
         match l.len() {
             0 => "of an ordinary nature".into(),
             1 => l[0].clone(),
@@ -722,7 +727,7 @@ impl Book {
         ];
         let mut large: Vec<u32> = (0..self.places.len() as u32).filter(|p| self.places[*p as usize].to == ALIVE).collect();
         large.sort_by_key(|p| std::cmp::Reverse(self.places[*p as usize].pop));
-        let large = large.iter().take(12).map(|p| line(NEVER, vec![self.place(*p), s(format!("  {} people", thousands(self.places[*p as usize].pop as usize)))])).collect();
+        let large = large.iter().take(12).map(|p| line(NEVER, vec![self.place(*p), s(format!("  {}", count(self.places[*p as usize].pop as usize, "person", "people")))])).collect();
         Page { title: format!("World {}", self.seed), kind: "", lead, parts: vec![("The largest places".into(), large), ("What happened".into(), self.news.iter().filter(|n| n.weight >= 0.8).map(|n| self.told(n)).collect())] }
     }
     fn person(&self, p: u32) -> Page {
@@ -783,7 +788,7 @@ impl Book {
             lead.extend([s(" by "), self.who(q.founder)]);
         }
         if q.mother != NONE {
-            lead.extend([s(", by people from "), self.place(q.mother)]);
+            lead.extend([s(if q.founder == NONE { ", by people from " } else { ", with people from " }), self.place(q.mother)]);
         }
         let mut homes: Vec<u32> = self.houses(t).iter().copied().filter(|h| !self.lives(*h).is_empty()).collect();
         let mut firms: Vec<(u32, usize)> = self.businesses(t).iter().filter(|f| self.open(**f)).map(|f| (*f, self.staff(*f, TODAY - 1).len())).collect();
@@ -862,7 +867,10 @@ impl Book {
         let mut gone: Vec<u32> = (0..self.people as u32).filter(|p| self.home(*p) == h && !self.alive(*p)).collect();
         gone.sort_by_key(|p| self.died(*p));
         if !gone.is_empty() {
-            parts.push(("Who died here".into(), gone.iter().map(|p| line(self.died(*p), vec![self.who(*p), s(format!("  at {}, {}", self.age(*p, self.died(*p)), self.dies(*p)))])).collect()));
+            parts.push(("Who died here".into(), gone.iter().map(|p| {
+                let (age, how) = (self.age(*p, self.died(*p)), self.dies(*p));
+                line(self.died(*p), vec![self.who(*p), s(if age < 1 { format!("  {how}") } else { format!("  at {age}, {how}") })])
+            }).collect()));
         }
         let (name, _) = self.about_home(h);
         Page { title: if now.is_empty() { name } else { format!("Home of {name}") }, kind: "Home", lead, parts }
@@ -946,12 +954,15 @@ impl Book {
             self.who(x.first),
             s(format!(", {}, was the first to have it, in ", self.age(x.first, x.from))),
             self.place(x.place),
-            s(format!(", on {}. {} fell ill in {}, {} died. At worst {} had it at the same time. {}", date(x.from), thousands(x.cases as usize), count(x.seen.len(), "place", "places"), thousands(x.dead as usize), thousands(x.peak as usize), if x.till >= TODAY { "It still goes round.".into() } else { format!("The last one got over it on {}.", date(x.till)) })),
+            s(format!(", on {}. {} fell ill in {}, {}. At worst {} had it at the same time. {}", date(x.from), thousands(x.cases as usize), count(x.seen.len(), "place", "places"), if x.dead == 0 { "nobody died".into() } else { format!("{} died", thousands(x.dead as usize)) }, thousands(x.peak as usize), if x.till >= TODAY { "It still goes round.".into() } else { format!("The last one got over it on {}.", date(x.till)) })),
         ];
         let l: Vec<Ill> = self.outbreak.of(k).iter().map(|c| self.case(*c)).collect();
-        let n = l.len().max(1) as f32;
+        // the shares are of those who caught it here, from somebody or the water: not of the first one, who brought it
+        let caught = l.iter().filter(|c| c.how <= 4).count();
+        let n = caught.max(1) as f32;
         let how = |h: u32| l.iter().filter(|c| c.how == h).count() as f32 / n * 100.0;
-        let mut round = vec![line(NEVER, vec![s(format!("{:.0} % caught it at home, {:.0} % at work, {:.0} % at school, {:.0} % in the street or from the water there, {:.0} % from somebody on a journey.", how(0), how(1), how(2), how(3), how(4)))])];
+        let shares = if caught == 0 { "Nobody else caught it.".into() } else { format!("{:.0} % caught it at home, {:.0} % at work, {:.0} % at school, {:.0} % in the street or from the water there, {:.0} % from somebody on a journey.", how(0), how(1), how(2), how(3), how(4)) };
+        let mut round = vec![line(NEVER, vec![s(shares)])];
         let mut gave: HashMap<u32, u32> = HashMap::new();
         l.iter().filter(|c| c.by != NONE).for_each(|c| *gave.entry(c.by).or_default() += 1);
         let mut gave: Vec<(u32, u32)> = gave.into_iter().collect();
@@ -1035,7 +1046,7 @@ impl Book {
             return o;
         }
         for (i, p) in self.places.iter().enumerate().filter(|p| p.1.name.to_lowercase().starts_with(&t)) {
-            o.push((p.name.clone(), if p.to == ALIVE { format!("{} people", thousands(p.pop as usize)) } else { "empty".into() }, To::Place(i as u32)));
+            o.push((p.name.clone(), if p.to == ALIVE { count(p.pop as usize, "person", "people") } else { "empty".into() }, To::Place(i as u32)));
         }
         for (i, x) in self.strains.iter().enumerate().filter(|x| x.1.cases >= 100 && GERMS[x.1.germ].name.contains(&t)).take(8) {
             o.push((upper(GERMS[x.germ].name), format!("year {}, {} ill", year(x.from), thousands(x.cases as usize)), To::Strain(i as u32)));
@@ -1072,3 +1083,7 @@ impl Page {
         o
     }
 }
+
+#[cfg(test)]
+#[path = "sane.rs"]
+mod sane;

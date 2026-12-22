@@ -132,12 +132,14 @@ pub struct Stage {
     pub others: Vec<Vec3>, // the feet of people nobody here holds, for the doors
     pub tramples: bool, // they run: branches are nothing to step over, they break (`trample`)
     terrain_at: Vec2,                  // centre of the current Rapier heightfield patch
+    terrain_half: f32,                 // and half the side of that patch: the one for a group is larger
     pub doll: bool, // a mannequin instead of the person
     pub blocks: Vec<Block>,
     pub items: Vec<Item>,
     pub stores: super::stores::Stores, // the houses that have their things
     pub grown: Vec<Grown>, // what those of them look like that come out of the forest (Look::Forest)
     pub taken: Vec<Taken>, // where they grew
+    pub unread: Vec<crate::saves::Thing>, // of the saved game: what there is no knowing how to make; it goes into the next one as it came
     pub steady: f32, // 1: somebody holds on to a tree or a rock, not easily pushed over (body.rs)
     pub door: Door,
     pub tall: f32, // how high the person is now: what hangs higher is not in their way
@@ -155,6 +157,14 @@ struct Real {
     items: Vec<Option<Thing>>, // whatever is near and not packed away has a body
     door: Option<(phys::Id, f32, f32, bool)>,       // body; angle, speed as read back; was held (None in world_mode)
     side: f32,                                      // opening turns the leaf this way round the upright axis
+    walls_at: Vec2,                                 // where the walls and floors of houses were last taken round
+}
+// walls and floors of houses are solid this far round the middle they were taken round
+const SOLID: f32 = 9.0;
+// a thing in a house farther from there has no floor under it for the physics
+fn floorless(walls_at: Vec2, at: Vec3, indoors: impl Fn(Vec2, f32) -> bool) -> bool {
+    let p = Vec2::new(at.x, at.z);
+    p.distance(walls_at) > SOLID && indoors(p, at.y)
 }
 struct Thing {
     id: phys::Id,
@@ -251,11 +261,13 @@ impl Default for Stage {
             others: vec![],
             tramples: false,
             terrain_at: Vec2::splat(1.0e9),
+            terrain_half: 0.0,
             doll: false,
             blocks: b,
             stores: Default::default(),
             grown: Vec::new(),
             taken: Vec::new(),
+            unread: Vec::new(),
             steady: 0.0,
             items: vec![
                 it("can", Shape::Can(0.033, 0.058), 0.9, 0.0, 2.0, [0.60, 0.10, 0.07]),
@@ -295,6 +307,7 @@ impl Stage {
         self.blocks.clear();
         (self.items, self.grown, self.taken) = (Vec::new(), Vec::new(), Vec::new());
         self.stores = Default::default();
+        self.unread.clear();
         self.cues.clear();
         self.real = None;
         self.body = None;
@@ -940,7 +953,11 @@ impl Stage {
             }
             // packed away, untouched or far off it has no body: the ground there is not known to the bodies either
             let far = self.world_mode && Vec2::new(i.at.x, i.at.z).distance(self.terrain_at) > 11.0;
-            let real = match i.place { Place::Hand => true, Place::Loose => !far && (!i.still || i.tow.is_some()), _ => false };
+            let mut real = match i.place { Place::Hand => true, Place::Loose => !far && (!i.still || i.tow.is_some()), _ => false };
+            // and in a house whose floor is not solid there it would fall through it: it stays where it is until it is
+            if real && self.world_mode && i.loose() && floorless(r.walls_at, i.at, |p, y| crate::inside::at(p, y).is_some()) {
+                real = false;
+            }
             if !real {
                 if let Some(t) = t.take() {
                     r.w.remove(t.id);
@@ -1122,12 +1139,13 @@ pub fn live(s: &mut Scene, dt: f32) {
     if s.stage.world_mode {
         if place.distance_squared(s.stage.terrain_at) > 25.0 {
             real.w.set_terrain(place.x, place.y, 28.0, 57, |x, z| crate::world::terrain_h(x, z));
-            s.stage.terrain_at = place;
+            (s.stage.terrain_at, s.stage.terrain_half) = (place, 28.0);
         }
         if std::mem::take(&mut s.stage.trunks_dirty) | (s.stage.walls_seen != crate::inside::news()) {
             s.stage.walls_seen = crate::inside::news();
             real.w.set_trunks(&s.stage.trunks);
-            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 26.0), &crate::inside::boxes(place, 9.0));
+            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 26.0), &crate::inside::boxes(place, SOLID));
+            real.walls_at = place;
         }
         s.stage.house_door(&[Vec3::new(place.x, s.act.ground(), place.y)], dt);
         s.stage.stores(place, dt);
@@ -1188,14 +1206,16 @@ pub fn live_world_group(player: &mut Scene, npcs: &mut [(u32, &mut Scene)], dt: 
     let mut real = player.stage.real.take().unwrap_or_else(|| Box::new(Real::new(&player.stage)));
     if player.stage.world_mode {
         // Wider 48 m terrain heightfield so NPCs walking/tumbling around the player have accurate Rapier terrain contact
-        if place.distance_squared(player.stage.terrain_at) > 36.0 {
+        // (the smaller ground of somebody alone will not do, even here: others may be up to 40 m away)
+        if place.distance_squared(player.stage.terrain_at) > 36.0 || player.stage.terrain_half < 48.0 {
             real.w.set_terrain(place.x, place.y, 48.0, 81, |x, z| crate::world::terrain_h(x, z));
-            player.stage.terrain_at = place;
+            (player.stage.terrain_at, player.stage.terrain_half) = (place, 48.0);
         }
         if std::mem::take(&mut player.stage.trunks_dirty) | (player.stage.walls_seen != crate::inside::news()) {
             player.stage.walls_seen = crate::inside::news();
             real.w.set_trunks(&player.stage.trunks);
-            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 30.0), &crate::inside::boxes(place, 9.0));
+            real.w.set_walls(&crate::towns::near(crate::world::to_abs2(place), 30.0), &crate::inside::boxes(place, SOLID));
+            real.walls_at = place;
         }
         let feet = |s: &Scene| Vec3::new(s.place.x, s.act.ground(), s.place.y);
         let who: Vec<Vec3> = std::iter::once(feet(player)).chain(npcs.iter().map(|n| feet(n.1))).collect();
@@ -1280,7 +1300,7 @@ impl Real {
     fn new(s: &Stage) -> Real {
         let mut w = phys::World::new();
         if s.world_mode {
-            return Real { w, items: Vec::new(), door: None, side: 1.0 };
+            return Real { w, items: Vec::new(), door: None, side: 1.0, walls_at: Vec2::splat(1.0e9) };
         }
         for b in &s.blocks {
             w.block(b.lo, b.hi);
@@ -1292,7 +1312,21 @@ impl Real {
         // (it swings both ways: away from whoever walks through, from either side)
         let (least, most) = (-1.75, 1.75);
         let door = w.door(Vec3::new(d.hinge.x, 0.0, d.hinge.y), along, Vec3::new(LEAF.0, LEAF.1, LEAF.2 * 2.0), DOOR_KG, least, most);
-        Real { w, items, door: Some((door, 0.0, 0.0, false)), side }
+        Real { w, items, door: Some((door, 0.0, 0.0, false)), side, walls_at: Vec2::splat(1.0e9) }
+    }
+}
+
+#[cfg(test)]
+mod floor_tests {
+    use super::*;
+
+    #[test]
+    fn no_body_in_a_house_without_its_floor() {
+        let (here, house) = (Vec2::new(100.0, 100.0), |_: Vec2, _: f32| true);
+        let out = |_: Vec2, _: f32| false;
+        assert!(!floorless(here, Vec3::new(108.0, 3.0, 100.0), house));
+        assert!(floorless(here, Vec3::new(110.0, 3.0, 100.0), house));
+        assert!(!floorless(here, Vec3::new(110.0, 3.0, 100.0), out));
     }
 }
 

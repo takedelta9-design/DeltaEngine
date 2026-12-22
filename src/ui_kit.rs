@@ -241,7 +241,10 @@ impl UiState {
     }
 
     pub fn toast(&mut self, text: impl Into<String>, accent: [f32; 4], now: f32) {
-        self.toasts.push(Toast { text: text.into(), accent, created: now, ttl: 2.6 });
+        let text = text.into();
+        // long ones stay long enough to be read: why something could not be saved, say
+        let ttl = (text.chars().count() as f32 * 0.07).clamp(2.6, 8.0);
+        self.toasts.push(Toast { text, accent, created: now, ttl });
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
         }
@@ -905,5 +908,18 @@ impl<'a> UiCtx<'a> {
             y -= 22.0;
         }
         self.state.toasts = toasts;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn toasts_stay_by_their_length() {
+        let mut s = super::UiState::new();
+        for t in ["Saved", "The game could not be saved: Access is denied. (os error 5)", &"long ".repeat(60)] {
+            s.toast(t, [1.0; 4], 0.0);
+        }
+        let ttl: Vec<f32> = s.toasts.iter().map(|t| t.ttl).collect();
+        assert!(ttl[0] == 2.6 && ttl[1] > 4.0 && ttl[1] < 4.2 && ttl[2] == 8.0, "{ttl:?}");
     }
 }

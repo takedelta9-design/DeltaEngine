@@ -305,6 +305,8 @@ impl Mixer {
         // the swell: it comes up, breaks and runs out, two trains of waves of different length
         let wave = |hz: f64, off: f64| { let u = (t * hz + off).fract() as f32; if u < 0.35 { (u / 0.35).powi(3) } else { (1.0 - (u - 0.35) / 0.65).powi(2) } };
         let surf = [0.22 + 0.62 * wave(0.108, 0.0) + 0.30 * wave(0.083, 0.45), 0.22 + 0.62 * wave(0.108, 0.96) + 0.30 * wave(0.083, 0.52)];
+        // white noise is spread over everything up to half the card's rate: on a fast card less of it falls where it is listened to
+        let even = (r / 48000.0).sqrt();
         let mut o = [0.0; 2];
         let (ss, rs) = (sides(sea_side * 0.7), sides(river_side * 0.8));
         let chirp = if crickets > 0.001 { (slow(4350.0, 0.0) * (0.5 + 0.5 * slow(38.0, 0.0)) * soft(slow(1.35, 0.0)), slow(4710.0, 0.0) * (0.5 + 0.5 * slow(33.0, 0.2)) * soft(slow(1.07, 0.4))) } else { (0.0, 0.0) };
@@ -316,6 +318,7 @@ impl Mixer {
             p[1] = 0.963 * p[1] + 0.0761 * w;
             p[2] = 0.570 * p[2] + 0.2100 * w;
             let pink = p[0] + p[1] + p[2] + 0.12 * w;
+            let w = w * even;
             let f = &mut self.beds[e];
             let g = self.gust;
             let mut out = 0.0;
@@ -363,7 +366,7 @@ impl Mixer {
                 let hz = n.from + (n.to - n.from) * u;
                 let begin = n.rise.max(0.002 / n.long).min(0.9);
                 let env = if u < begin { u / begin } else { let k = (1.0 - u) / (1.0 - begin); if n.rise < 0.1 { k * k * k } else { k.sqrt().min(k * 6.0) } };
-                let w = self.dice.next() * 2.0 - 1.0;
+                let w = (self.dice.next() * 2.0 - 1.0) * even;
                 st.0 = (st.0 + hz * dt).fract();
                 s += env * n.loud * match n.how {
                     Whistle => (st.0 * TAU).sin(),
@@ -415,6 +418,10 @@ fn play(post: Arc<Mutex<Post>>) {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     let mut told = false;
     loop {
+        // what was said while nobody could hear it is old news: without this a card that turns up plays all of it at once
+        if let Ok(mut p) = post.lock() {
+            p.said.clear();
+        }
         let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let open = || -> Result<cpal::Stream, String> {
             let dev = cpal::default_host().default_output_device().ok_or("no sound card")?;
@@ -442,16 +449,26 @@ fn play(post: Arc<Mutex<Post>>) {
             s.play().map_err(|e| e.to_string())?;
             Ok(s)
         };
+        // (Windows keeps a stream on the card it was made for: when another one becomes the usual one, that one is taken)
+        let usual = || cpal::default_host().default_output_device().and_then(|d| d.name().ok());
+        let taken = usual();
         let s = open();
         if let (Err(e), false) = (&s, told) {
             println!("no sound: {e}");
             told = true;
         }
         let since = Instant::now();
+        let mut looked = Instant::now();
         while !broken.load(std::sync::atomic::Ordering::Relaxed) && (s.is_ok() || since.elapsed().as_secs() < 5) {
             std::thread::sleep(std::time::Duration::from_millis(100));
             if post.lock().is_ok_and(|p| p.end) {
                 return;
+            }
+            if s.is_ok() && looked.elapsed().as_secs() >= 2 {
+                looked = Instant::now();
+                if usual().is_some_and(|now| Some(now) != taken) {
+                    break;
+                }
             }
         }
         drop(s);
@@ -658,7 +675,8 @@ impl Sound {
             });
             self.air.leaves = many.count() as f32 / 16.0;
         }
-        self.roof = n.player.is_some_and(|p| inside::at(p.place, p.act.ground()).is_some());
+        // (by where it is heard from: in free flight that is not where the player stands)
+        self.roof = inside::at(Vec2::new(e.x, e.z), e.y).is_some();
     }
     pub fn tick(&mut self, n: Now) {
         if !self.on {
@@ -723,14 +741,16 @@ impl Sound {
         let mut me = self.me;
         let (down, jumped) = me.tick(feet, p.act.ground(), n.dt);
         self.me = me;
-        if state != "fall" {
+        // (whoever falls, lies or gets up moves their feet without stepping)
+        let up = p.on_their_feet();
+        if up {
             for i in (0..2).filter(|i| down[*i]) {
                 let g = self.ground(feet[i], n.r, self.roof);
                 let c = step(g, 0.30 + me.pace * 0.20, &mut self.dice);
                 self.say(feet[i], c, 0.36, 7.0, self.roof);
             }
         }
-        if let Some(long) = jumped.filter(|_| state != "fall") {
+        if let Some(long) = jumped.filter(|_| up) {
             let g = self.ground(feet[0], n.r, self.roof);
             let c = step(g, 1.0 + long * 1.2, &mut self.dice);
             self.say(feet[0], c, 0.5, 8.0, self.roof);
@@ -764,7 +784,7 @@ impl Sound {
             let f = self.others.entry(p.id).or_default();
             let (down, _) = f.tick(feet, floor, n.dt);
             let pace = f.pace;
-            for i in (0..2).filter(|i| down[*i]) {
+            for i in (0..2).filter(|i| down[*i] && p.scene.on_their_feet()) {
                 let roofed = inside::at(p.scene.place, floor).is_some();
                 let g = self.ground(feet[i], n.r, roofed);
                 let c = step(g, 0.28 + pace * 0.20, &mut self.dice);
@@ -774,14 +794,7 @@ impl Sound {
     }
     fn doors(&mut self) {
         let now = inside::angles();
-        let mut heard = vec![];
-        for (k, a) in &now {
-            // one that is met for the first time was shut
-            let was = self.doors.get(k).copied().unwrap_or(0.0);
-            if (was == 0.0) != (*a == 0.0) {
-                heard.push((*k, *a == 0.0));
-            }
-        }
+        let heard = swung(&self.doors, &now, inside::ajar);
         self.doors = now.into_iter().collect();
         for (k, shut) in heard {
             if let Some((hinge, along, _, y)) = inside::gate(k) {
@@ -813,6 +826,14 @@ impl Sound {
         self.drops.clear();
         (self.hips, self.fell, self.look) = (None, 0.0, 0.0);
     }
+}
+// the doors that came open or shut since the last picture. One that is met for the first time stood as it was left: shut, or ajar
+fn swung(was: &HashMap<inside::Key, f32>, now: &[(inside::Key, f32)], ajar: impl Fn(inside::Key) -> f32) -> Vec<(inside::Key, bool)> {
+    let changed = |(k, a): &(inside::Key, f32)| {
+        let was = was.get(k).copied().unwrap_or_else(|| ajar(*k));
+        ((was == 0.0) != (*a == 0.0)).then_some((*k, *a == 0.0))
+    };
+    now.iter().filter_map(changed).collect()
 }
 impl Drop for Sound {
     fn drop(&mut self) {
@@ -856,6 +877,28 @@ mod tests {
         }
         (0..(secs * RATE) as usize).map(|_| m.next()).collect()
     }
+    // rain, rivers and steps are as loud on a card that runs fast as on one that does not
+    #[test]
+    fn sound_rates() {
+        let q = Air { all: 0.7, ..Default::default() };
+        let c = step(Ground::Stone, 1.0, &mut Dice(5));
+        let loud = |a: Air, c: Option<Cry>, rate: f32| {
+            let mut m = Mixer::new(rate);
+            m.to = a.list();
+            m.now = m.to;
+            c.into_iter().for_each(|cry| m.say(Said { cry, wait: 0.0, gain: [0.5; 2], dull: 15000.0 }));
+            let secs = if c.is_some() { 0.2 } else { 8.0 };
+            level(&(0..(secs * rate) as usize).map(|_| m.next()).collect::<Vec<_>>()).1
+        };
+        for (n, a, c) in [("rain", Air { rain: 0.8, ..q }, None), ("river", Air { river: 0.7, ..q }, None), ("step", Air { all: 1.0, ..Default::default() }, Some(c))] {
+            let usual = loud(a, c, 48000.0);
+            for rate in [44100.0, 96000.0, 192000.0] {
+                let l = loud(a, c, rate);
+                println!("{n:6} {rate:>6}: {:.2} of what it is at 48000", l / usual);
+                assert!((l / usual - 1.0).abs() < 0.15, "{n} at {rate}: {l} and {usual}");
+            }
+        }
+    }
     #[test]
     fn sound_weather() {
         let q = Air { all: 0.7, ..Default::default() };
@@ -886,6 +929,20 @@ mod tests {
         (0..(8.0 * RATE) as usize).for_each(|_| { m.next(); });
         assert!(m.next() == [0.0; 2] && m.voices.is_empty());
     }
+    // while there is no card to play it, nothing piles up (with a card it is played, silently here)
+    #[test]
+    fn sound_no_card() {
+        let post = Arc::new(Mutex::new(Post::default()));
+        let p = post.clone();
+        let t = std::thread::spawn(move || play(p));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        post.lock().unwrap().said.push(Said { cry: latch(true), wait: 0.0, gain: [0.0; 2], dull: 15000.0 });
+        // another card is looked for after five seconds and a bit
+        std::thread::sleep(std::time::Duration::from_millis(6500));
+        assert!(post.lock().unwrap().said.is_empty());
+        post.lock().unwrap().end = true;
+        t.join().unwrap();
+    }
     #[test]
     fn sound_voices() {
         let mut d = Dice(77);
@@ -913,6 +970,17 @@ mod tests {
             assert!(l.0 > 0.02 && l.0 < 0.95, "{n}: {l:?}");
             assert!(level(&s[s.len() - 480..]).0 < 0.02, "{n} does not end");
         }
+    }
+    // no creak from a door that only stands ajar
+    #[test]
+    fn sound_doors() {
+        let ajar = |k: inside::Key| if k.1 == 1 { 0.8 } else { 0.0 };
+        let (shut, open) = ((7, 0), (7, 1));
+        let mut was = HashMap::new();
+        assert!(swung(&was, &[(open, 0.8)], ajar).is_empty(), "walking up to an open door is silent");
+        assert_eq!(swung(&was, &[(shut, 0.3)], ajar), [(shut, false)], "a shut one that is pushed is heard");
+        was.extend([(shut, 0.3), (open, 0.8)]);
+        assert_eq!(swung(&was, &[(shut, 0.0), (open, 0.0)], ajar), [(shut, true), (open, true)]);
     }
     // somebody walks, runs and stands: as many steps as were made, at every frame rate
     #[test]

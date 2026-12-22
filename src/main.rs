@@ -140,8 +140,15 @@ struct Globals {
     org: [f32; 4],            // where fine things count from, and cam_pos from there
     cam_lo: [f32; 4],         // the rest of the camera's place that cam_pos cannot hold
     cut: [[f32; 4]; 2],       // what is opened round the player in the view from above
+    clouds: [f32; 4],         // x = how far the clouds have gone (cloud_step)
 }
 const WIN_OFF: u64 = 976;
+// The clouds go on from where they are at the speed of this moment: the time times the speed would move the whole sky at once when a
+// slider is moved. was: how far they have gone, and the time then
+fn cloud_step(was: (f64, f32), time: f32, p: &Params) -> (f64, f32) {
+    let speed = p.get("cloud_speed") * p.get("wind").max(0.15);
+    (was.0 + (time - was.1) as f64 * speed as f64, time)
+}
 // the day of the year the world starts on (DAY=): a June morning
 fn start_day() -> f32 {
     std::env::var("DAY").ok().and_then(|d| d.parse().ok()).unwrap_or(165.0)
@@ -180,7 +187,9 @@ fn init_gpu() -> Gpu {
     let al = adapter.limits();
     let mut limits = wgpu::Limits::default();
     // PHOTON WEAVE Vulkan RT (rays.rs / rt_gi.rs / rt_refl.rs): on by default on RT-capable Vulkan GPUs; RAYS=0 falls back cleanly
-    let rt = adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) && std::env::var("RAYS").map(|s| s != "0").unwrap_or(true);
+    let can = adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+    rays::CAN.store(can, std::sync::atomic::Ordering::Relaxed);
+    let rt = can && std::env::var("RAYS").map(|s| s != "0").unwrap_or(true);
     rays::ON.store(rt, std::sync::atomic::Ordering::Relaxed);
     if rt {
         limits = limits.using_minimum_supported_acceleration_structure_values();
@@ -208,9 +217,23 @@ fn init_gpu() -> Gpu {
     }
     let (device, queue) = fsr::open(&adapter, &desc).unwrap_or_else(|| pollster::block_on(adapter.request_device(&desc)).expect("device"));
     pipes::open(&adapter, &device);
+    // the driver was reset, updated or gave up: wgpu says so here and nowhere else (Destroyed is our own doing)
+    device.set_device_lost_callback(|reason, why| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            let _ = CARD_LOST.set(why);
+        }
+    });
+    // The frame it happens in still runs to its end, and what it asks of a card that is gone is an error: that must not end the program
+    // before the game is written down (card_lost). Any other error is fatal, as it is by default
+    device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| {
+        if CARD_LOST.get().is_none() {
+            panic!("wgpu error: {e}");
+        }
+    }));
     Gpu { instance, adapter, device, queue, name }
 }
-const MAX_T: usize = 64; // trees of one question
+static CARD_LOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+const MAX_T: usize = 640; // trees of one question: more than the 25 x 25 cells it can reach, or those on one side are left out
 // something the card was asked for: it is there a few frames later, and nobody waits for it
 pub struct Asked {
     buf: wgpu::Buffer,
@@ -474,6 +497,7 @@ struct Renderer {
     inst_buf: wgpu::Buffer,
     touch: std::cell::Cell<[[f32; 4]; 8]>,          // counted from world::org
     cut: std::cell::Cell<[[f32; 4]; 2]>,            // see above.rs
+    cloud_way: std::cell::Cell<(f64, f32)>,         // how far the clouds have gone, and the time that was
     focus: std::cell::Cell<Option<glam::DVec2>>,    // where the player is, from the middle of the world: round them houses have rooms
     lo: std::cell::Cell<Vec3>,                      // see frame_with_npcs
     gorg: std::cell::Cell<glam::DVec2>,             // where the shaders count fine things from (g.org)
@@ -611,6 +635,7 @@ impl Renderer {
             org: { let o = self.gorg.get(); [o.x as f32, o.y as f32, (here.x - o.x) as f32, (here.z - o.y) as f32] },
             cam_lo: self.lo.get().extend(0.0).to_array(),
             cut: self.cut.get(),
+            clouds: [self.cloud_way.get().0 as f32, 0.0, 0.0, 0.0],
             jit: [jit[0], jit[1], if self.taa.fsr_on() { 2.0 } else { self.taa.on as u32 as f32 }, fresh],
             rt: self.rays.built.get(),
             touch: {
@@ -802,6 +827,8 @@ impl Renderer {
         self.win.set([1.0e9; 2]);
         self.pgen.set(self.pgen.get() + 1.0);
         self.lgen.set(self.lgen.get() + 1.0);
+        // the ground's relief heaps soil and roots round the trunks as they were when it was baked
+        self.rgen.set(self.rgen.get() + 1.0);
     }
 
     pub fn set_params(&self, p: &Params) {
@@ -973,6 +1000,7 @@ impl Renderer {
             self.rays.stale();
             self.inf_org.set([f32::NAN; 14]);
         }
+        self.cloud_way.set(cloud_step(self.cloud_way.get(), time, &self.params.borrow()));
         // the camera as it is given counts from world::org. Everything that is drawn looks things up by places from the middle of the world,
         // and is placed by its way from the camera: cam is now the place as 32 bits can hold it, lo what that leaves out, seen the same place
         // counted as the simulation counts
@@ -1770,13 +1798,19 @@ impl Renderer {
                 pass(&mut e, &self.bloom_views[i - 1], &self.pipe_up, &self.bg_bloom_up[i], wgpu::LoadOp::Load);
             }
         }
+        if self.weather.get().rain >= 0.01 {
+            self.rain.keep_out(q, glam::DVec2::new(eye.x, eye.z));
+        }
         if self.taa.on {
             match &self.taa.fsr {
                 Some(f) if f.on.get() => e = f.draw(e, uw_on, gl.jit, 2.0 * gl.cam_up[3].atan()),
                 _ => self.taa.draw(&mut e, uw_on),
             }
             self.prof.mark(&mut e, "rebuild over time");
-            self.rain.draw(&mut e, self.taa.out(self.taa.n.get()), self.weather.get().rain);
+            // no drops fall past eyes that are under water
+            let (bed, wl) = world::land(own.x, own.z);
+            let rain = if bed < wl && own.y < wl { 0.0 } else { self.weather.get().rain };
+            self.rain.draw(&mut e, self.taa.out(self.taa.n.get()), rain);
         }
         let post_bg_use = if self.taa.on {
             &self.bg_post_taa[self.taa.which(self.taa.n.get())]
@@ -1901,7 +1935,7 @@ const NO_SHORE: &str = "fn sea_hand(p: vec2<f32>, depth: f32) -> f32 { return 1.
 // every 4.5 m. Nothing else may use this: what makes the cache, the mesh or the grass needs the land itself
 const GROUND_OUT: [(&str, &str); 2] = [
     ("fn th_out(p: vec2<f32>) -> f32 { return terrain_g(p); }", "fn th_out(p: vec2<f32>) -> f32 { let k = f32(HM / 2u) * TS - 3.0 * TS; return hmap_h(clamp(p, g.win.xy - k, g.win.xy + k)); }"),
-    ("fn land_out(p: vec2<f32>) -> f32 { return terrain_h(p); }", "fn land_out(p: vec2<f32>) -> f32 { water_y = 0.0; above_w = 1.0e4; fresh = 0.0; riv_q = vec4<f32>(0.0); riv_fall = 0.0; return th_out(p); }"),
+    ("fn land_out(p: vec2<f32>) -> f32 { return terrain_h(p); }", "fn land_out(p: vec2<f32>) -> f32 { let c = vec2<i32>(floor(p / LW_D - 0.5)); let lk = max(max(lw_lake(c), lw_lake(c + vec2<i32>(1, 0))), max(lw_lake(c + vec2<i32>(0, 1)), lw_lake(c + vec2<i32>(1, 1)))); water_y = select(0.0, lk, lk > 0.5); above_w = 1.0e4; fresh = 0.0; riv_q = vec4<f32>(0.0); riv_fall = 0.0; return th_out(p); }"),
 ];
 // The program for plain ground: the same text without the lines between `//<all` and `//>`, and with those that stand behind `//+`.
 // tilemax.wgsl hands it only tiles where what is cut out would not have shown
@@ -3271,7 +3305,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
                      if (y < -1.0e6) {{ continue; }}\n\
                      let px = bitcast<f32>(t.x);\n\
                      let pz = bitcast<f32>(t.z);\n\
-                     if (length(vec2<f32>(px - q.x, pz - q.y)) <= rad && count < 64u) {{\n\
+                     if (length(vec2<f32>(px - q.x, pz - q.y)) <= rad && count < {}u) {{\n\
                          count += 1u;\n\
                          out[count] = t;\n\
                      }}\n\
@@ -3279,12 +3313,12 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
              }}\n\
              out[0] = vec4<u32>(count, 0u, 0u, 0u);\n\
          }}\n",
-        GRID, CELL, GRID
+        GRID, CELL, GRID, MAX_T
     );
     let tnear_mod = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("tnear"), source: wgpu::ShaderSource::Wgsl(tnear_src.into()) });
     let pipe_tnear = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("tnear"), layout: None, module: &tnear_mod, entry_point: Some("tnear"), compilation_options: Default::default(), cache: None });
     let tnear_q = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear q"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let tnear_bytes = (65 * 16) as u64;
+    let tnear_bytes = ((1 + MAX_T) * 16) as u64;
     let tnear_out = d.create_buffer(&wgpu::BufferDescriptor { label: Some("tnear out"), size: tnear_bytes, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bg_tnear = landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("tnear"),
@@ -3361,6 +3395,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         rain,
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
         cut: Default::default(),
+        cloud_way: Default::default(),
         focus: Default::default(),
         lo: std::cell::Cell::new(Vec3::ZERO),
         gorg: std::cell::Cell::new(glam::DVec2::ZERO),
@@ -3445,11 +3480,37 @@ fn hide_console_if_owned() {
         // while preserving stdout when invoked directly from an existing PowerShell / terminal session.
         if force || n <= 1 {
             ShowWindow(hwnd, 0); // SW_HIDE
+            CONSOLE_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
 #[cfg(not(windows))]
 fn hide_console_if_owned() {}
+// Without the console nobody sees why the program is gone: a box says it. Only for the thread that the window lives on; when another one
+// breaks, the game is still there and says it itself
+#[cfg(windows)]
+static CONSOLE_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(windows)]
+fn say_it_stopped(why: String) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(window: *mut core::ffi::c_void, text: *const u16, title: *const u16, kind: u32) -> i32;
+        fn ClipCursor(rect: *const core::ffi::c_void) -> i32;
+    }
+    if !CONSOLE_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) || std::thread::current().name() != Some("main") {
+        return;
+    }
+    // (the pointer may be held inside the window)
+    unsafe { ClipCursor(std::ptr::null()) };
+    // on a thread of its own: the box runs a message loop, and that must not call back into the window that just broke
+    let _ = std::thread::spawn(move || {
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let text = wide(&format!("The game stopped:\n\n{why}\n\nThe whole report is in crash.log in the game's folder."));
+        // an error sign, in front of everything
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), wide("DELTAENGINE").as_ptr(), 0x10 | 0x10000 | 0x40000) };
+    })
+    .join();
+}
 
 struct LoadedWorld {
     r: Box<Renderer>,
@@ -3551,6 +3612,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         }
     }
 
+    // how near the camera over the shoulder comes and how far it goes: the wheel, and what a saved game may hold
+    const ORBIT: (f32, f32) = (1.2, 14.0);
+
     struct App {
         gpu: Gpu,
         gpu_name: String,
@@ -3621,6 +3685,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         emote_i: usize,
         death_i: usize,
         orbit_dist: f32,
+        arm: f32, // how far back the camera over the shoulder is at this moment
         above: above::Above,
         focus: Vec3,
         trunks_at: glam::Vec2,
@@ -3753,6 +3818,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let Some(r) = &self.r else { return };
             let mut g = r.birds.borrow_mut();
             let Some(b) = g.as_mut() else { return };
+            // asking for a herd switches the animals back on: it would be neither seen nor heard
+            b.fauna.on = true;
             let n = b.fauna.put(self.beast_kind, 0, at);
             let name = birds::fauna::Fauna::kinds().nth(self.beast_kind).unwrap_or("");
             drop(g);
@@ -3763,7 +3830,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let at = glam::Vec2::new(self.pos.x, self.pos.z) + glam::Vec2::new(self.yaw.cos(), self.yaw.sin()) * if many > 0 { 140.0 } else { 90.0 };
             let Some(r) = &self.r else { return };
             let mut g = r.birds.borrow_mut();
-            let Some(b) = g.as_mut() else { return };
+            let Some(b) = g.as_mut().filter(|b| !b.kinds.is_empty()) else { return };
             let k = self.flock_kind % b.kinds.len();
             let name = b.kinds[k].name.replace('_', " ");
             let n = b.flock_add(k, (many > 0).then_some(many), at);
@@ -3803,6 +3870,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 w.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
             }
         }
+        // F11, anywhere; it holds from the next start on as well
+        fn toggle_full_screen(&mut self) {
+            let on = self.win.as_ref().is_some_and(|w| w.fullscreen().is_none());
+            self.full_screen(on);
+            self.front.set.full = on;
+            let _ = self.front.set.write();
+        }
         // The game goes to the disk. asked: the player wants it now; by itself it happens every three minutes and at the end.
         // Not before everything of the last time is back in the world, and not for a game that has hardly begun
         fn save_game(&mut self, asked: bool) {
@@ -3814,7 +3888,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.game.is_empty() {
                 self.game = saves::fresh();
             }
-            let s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
+            let mut s = saves::Save::of(&self.game, self.front.world(), self.played, [self.yaw, self.pitch, self.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
+            s.far = Some(self.above.kept());
             self.saver = Some(s.write());
             self.unsaved = 0.0;
             if self.front.set.save != self.game {
@@ -3853,6 +3928,23 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 return false;
             }
             true
+        }
+        // Nothing can be drawn any more. The game is made from what is in memory, so it is written down first; then the program says why
+        // and ends (the panic goes into crash.log, and into a box where there is no console)
+        fn card_lost(&mut self, why: &str) -> ! {
+            let playing = self.debris_ready && self.player.is_some();
+            if playing {
+                self.save_game(true); // (also a game that has hardly begun: it is said to be saved)
+                self.saved(true);
+            }
+            let saved = if !playing {
+                ""
+            } else if self.lost.0 {
+                " The game could not be saved."
+            } else {
+                " The game is saved."
+            };
+            panic!("The graphics card stopped answering (a driver reset or update, say).{saved} Start the game again. ({why})");
         }
         // out of the program by the user's own wish
         fn leave(&mut self, el: &ActiveEventLoop) {
@@ -4188,14 +4280,20 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.walking {
                 let cam_xz = glam::Vec2::new(self.pos.x, self.pos.z);
                 let mut teleported = false;
+                let mut refused = false;
                 if let Some((sc, _)) = &mut self.player {
-                    if cam_xz.distance(sc.place) > 25.0 && terrain_h(cam_xz.x, cam_xz.y) > 0.5 {
+                    // they are put down under the camera, but not into the sea, nor on the bed of a lake or a river
+                    let (bed, water) = world::land(cam_xz.x, cam_xz.y);
+                    let far = cam_xz.distance(sc.place) > 25.0;
+                    let footing = bed > 0.5 && water - bed < 1.0;
+                    refused = far && !footing;
+                    if far && footing {
                         let facing = self.yaw.cos().atan2(self.yaw.sin());
                         sc.place_world(cam_xz, facing);
                         teleported = true;
                     } else if self.astray {
-                        let (at, yaw) = (sc.place, sc.world_facing());
-                        sc.place_world(at, yaw);
+                        let (at, yaw, high) = (sc.place, sc.world_facing(), sc.act.ground());
+                        sc.place_world_high(at, yaw, high);
                         teleported = true;
                     }
                     self.astray = false;
@@ -4206,7 +4304,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     self.refresh_trunks(true);
                 }
                 self.pitch = self.pitch.clamp(-1.15, 0.85);
-                self.toast("Character mode", ui_kit::PLAYER_COLORS[0]);
+                self.toast(if refused { "Character mode: no footing down there, back where you were" } else { "Character mode" }, ui_kit::PLAYER_COLORS[0]);
             } else {
                 self.toast("Free-fly mode", ui_kit::PLAYER_COLORS[1]);
             }
@@ -4240,9 +4338,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
         }
         fn reset_player(&mut self) {
+            // over the shoulder they are turned to where the camera looks; from above that is always one way, so they stay as they face
+            let over = self.from_above();
             if let Some((sc, _)) = &mut self.player {
                 let at = sc.place;
-                let facing = self.yaw.cos().atan2(self.yaw.sin());
+                let facing = if over { sc.world_facing() } else { self.yaw.cos().atan2(self.yaw.sin()) };
                 sc.place_world_high(at, facing, sc.act.ground());
                 self.focus = sc.world_hips() + Vec3::Y * 0.42;
             }
@@ -4317,25 +4417,33 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 WindowEvent::Focused(false) => {
                     self.keys.clear();
                     (self.rmb_down, self.mouse_down) = (false, false);
+                    // controllers are reported to every program: the game stops listening until it is in front again
+                    self.pads.away = true;
+                    (self.x_held, self.runs) = (0.0, false);
                 }
+                WindowEvent::Focused(true) => self.pads.away = false,
                 WindowEvent::CursorMoved { position, .. } => {
                     self.mouse = (position.x as f32, position.y as f32);
                     self.above.pad = false;
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
-                    if self.r.is_none() {
-                        return;
-                    }
                     let dy = match delta {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                     };
+                    if self.r.is_none() {
+                        // the start screen: a step for each event, however fine the wheel is
+                        if dy != 0.0 {
+                            self.front_keys.wheel -= dy.signum() as i32;
+                        }
+                        return;
+                    }
                     if self.atlas.open || self.bag_open() || self.pause.open || (self.ui_state.any_drawer_open() && !self.grabbed && self.ui_state.pointer_over_ui) {
                         self.wheel_y += dy;
                     } else if self.from_above() {
                         self.above.zoom(dy);
                     } else if self.walking {
-                        self.orbit_dist = (self.orbit_dist * 0.90f32.powf(dy)).clamp(1.2, 14.0);
+                        self.orbit_dist = (self.orbit_dist * 0.90f32.powf(dy)).clamp(ORBIT.0, ORBIT.1);
                     }
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
@@ -4380,6 +4488,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             if self.r.is_none() {
                                 if k == KeyCode::Escape && self.front.gone() {
                                     self.leave(el);
+                                }
+                                if k == KeyCode::F11 {
+                                    if !event.repeat {
+                                        self.toggle_full_screen();
+                                    }
+                                    return;
                                 }
                                 front_key(&mut self.front_keys, k, event.repeat);
                                 return;
@@ -4435,12 +4549,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     self.toast(msg, ui_kit::PLAYER_COLORS[0]);
                                 }
                                 KeyCode::F4 if !event.repeat => self.toggle_walk_fly(),
-                                KeyCode::F11 if !event.repeat => {
-                                    let on = self.win.as_ref().is_some_and(|w| w.fullscreen().is_none());
-                                    self.full_screen(on);
-                                    self.front.set.full = on;
-                                    let _ = self.front.set.write();
-                                }
+                                KeyCode::F11 if !event.repeat => self.toggle_full_screen(),
                                 // the same picture built the one way and the other, to compare
                                 KeyCode::F10 if !event.repeat => {
                                     let f = self.r.as_ref().and_then(|r| r.taa.fsr.as_ref());
@@ -4491,13 +4600,25 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                 }
                 WindowEvent::RedrawRequested => {
+                    if let Some(why) = CARD_LOST.get() {
+                        self.card_lost(why);
+                    }
+                    // out of sight nothing holds the frames back, as no picture is put anywhere: the card would run flat out. The world goes on, slower
+                    // (33 ms is within what a step may be, so its clock keeps time)
+                    let unseen = self.win.as_ref().is_some_and(|w| w.is_minimized() == Some(true));
+                    if unseen {
+                        std::thread::sleep(std::time::Duration::from_millis(33));
+                    }
                     let now = Instant::now();
                     let raw_dt = (now - self.last).as_secs_f32();
                     let dt = raw_dt.min(0.05);
                     self.last = now;
                     let t = (now - self.t0).as_secs_f32();
                     if self.r.is_some() {
-                        self.npcs.feed_frame_dt(raw_dt);
+                        // (that wait is no sign of a slow card: it must not cost the people their detail)
+                        if !unseen {
+                            self.npcs.feed_frame_dt(raw_dt);
+                        }
                         // timing: the frame time is always kept; the GPU marks and the rest only while the Timing page or its overlay shows
                         let pl = &self.ui_state.players[0];
                         let want = pl.show_timing || (pl.drawer_open && pl.tab == 3) || self.measure.is_some();
@@ -4535,6 +4656,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.params = loaded.params;
                             self.world_key = self.params.world_key();
                             if let Some(s) = &self.front.load {
+                                if let Some(far) = s.far {
+                                    self.above.restore(far);
+                                }
                                 s.sky(&loaded.r, &mut self.wild);
                                 if let Some(c) = s.clock {
                                     self.folk.clock = c;
@@ -4544,7 +4668,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     b.fauna.gone = s.gone.iter().copied().collect();
                                 }
                                 (self.game, self.played) = (s.id.clone(), s.played);
-                                (self.yaw, self.pitch, self.orbit_dist) = (s.look[0], s.look[1].clamp(-1.15, 0.85), s.look[2].clamp(1.0, 12.0));
+                                (self.yaw, self.pitch, self.orbit_dist) = (s.look[0], s.look[1].clamp(-1.15, 0.85), s.look[2].clamp(ORBIT.0, ORBIT.1));
                             }
                             if let Some((sc, _)) = &self.player {
                                 let f = sc.world_hips() + Vec3::Y * 0.42;
@@ -4730,6 +4854,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     let in_right = (k(KeyCode::KeyD) - k(KeyCode::KeyA) + pad_right).clamp(-1.0, 1.0);
                     let moving = in_fwd.hypot(in_right) > 0.05;
 
+                    let mut ticked = false;
                     let cam = if self.walking && self.player.is_some() {
                         let fwd_xz = glam::Vec2::new(fwd.x, fwd.z).normalize_or(glam::Vec2::Y);
                         let right_xz = glam::Vec2::new(right.x, right.z).normalize_or(glam::Vec2::X);
@@ -4771,6 +4896,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             sc.world_guard(guard);
                             sc.set_world_steer(go, face, gait, sight);
                             self.folk.tick(&mut self.npcs, sc, st, dt, over);
+                            ticked = true;
                             self.talk.tick(&mut self.folk, &mut self.npcs, sc, dt);
                             let npc_hit = self.npcs.step_all(sc, st, preview_eye, dt);
                             if let Some(f) = sc.act.hands.struck.take() {
@@ -4803,12 +4929,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         self.refresh_trunks(false);
                         let mut eye = if over { self.above.eye(self.focus) } else { self.focus - fwd * self.orbit_dist };
                         if let Some((sc, _)) = self.player.as_ref().filter(|_| !over) {
-                            if let Some(hit) = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15) {
-                                let d = (hit.distance(self.focus) - 0.15).max(0.55);
-                                eye = self.focus - fwd * d;
-                            }
+                            let room = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15).map_or(self.orbit_dist, |hit| (hit.distance(self.focus) - 0.15).max(0.55));
+                            self.arm = above::arm(self.arm, room, dt);
+                            eye = self.focus - fwd * self.arm;
                         }
-                        let min_y = world::land(eye.x, eye.z).0 + 0.25;
+                        // over the land, and over the water too while they are above it: a look upwards does not take the camera under
+                        let (bed, water) = world::land(eye.x, eye.z);
+                        let min_y = if self.focus.y > water { (bed + 0.25).max(water + 0.2) } else { bed + 0.25 };
                         if eye.y < min_y {
                             eye.y = min_y;
                         }
@@ -4829,16 +4956,20 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if let Some((sc, st)) = self.player.as_mut().filter(|_| !paused) {
                             if self.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0 {
                                 if std::mem::take(&mut self.astray) {
-                                    let (at, yaw) = (sc.place, sc.world_facing());
-                                    sc.place_world(at, yaw);
+                                    let (at, yaw, high) = (sc.place, sc.world_facing(), sc.act.ground());
+                                    sc.place_world_high(at, yaw, high);
                                 }
                                 sc.set_world_steer(glam::Vec2::ZERO, None, 1, (self.pos, fwd));
                                 self.folk.tick(&mut self.npcs, sc, st, dt, false);
+                                ticked = true;
                                 let _ = self.npcs.step_all(sc, st, self.pos, dt);
                             }
                         }
                         Cam { pos: self.pos, fwd }
                     };
+                    if !ticked {
+                        self.folk.pass(wdt);
+                    }
 
                     // Update real-time grass & soft-foliage bending spheres (4 live player spheres + nearest Hero NPC or trample marks)
                     for tr in &mut self.trample {
@@ -4907,7 +5038,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 sc.stage.models(cam.pos, 34.0, &mut o);
                             }
                         }
-                        let people: Vec<Vec3> = self.player.iter().map(|(sc, _)| sc.world_hips()).chain(self.npcs.npcs.iter().map(|n| Vec3::new(n.scene.place.x, self.pos.y, n.scene.place.y))).collect();
+                        let people: Vec<Vec3> = self.player.iter().map(|(sc, _)| sc.world_hips()).chain(self.npcs.npcs.iter().map(|n| n.scene.world_hips())).collect();
                         if !paused {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
@@ -4979,7 +5110,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         let (clip_name, mob_cov) = if ui_panel_on { self.player.as_ref().map_or((String::new(), (0, 304)), |(p, _)| p.world_clip_info()) } else { (String::new(), (0, 304)) };
                         let anim = if self.ui_state.players[0].show_anim { self.player.as_ref().and_then(|(p, _)| p.world_anim(self.yaw.cos().atan2(self.yaw.sin()))) } else { None };
                         let npc_summary = if ui_panel_on { self.npcs.status_summary() } else { String::new() };
-                        let (flock_summary, flock_kind, flocks_wild) = match self.r.as_ref().filter(|_| ui_panel_on).and_then(|r| r.birds.borrow().as_ref().map(|b| (b.flocks.many(), b.kinds[self.flock_kind % b.kinds.len()].name.replace('_', " "), b.flocks.wild))) {
+                        let (flock_summary, flock_kind, flocks_wild) = match self.r.as_ref().filter(|_| ui_panel_on).and_then(|r| r.birds.borrow().as_ref().filter(|b| !b.kinds.is_empty()).map(|b| (b.flocks.many(), b.kinds[self.flock_kind % b.kinds.len()].name.replace('_', " "), b.flocks.wild))) {
                             Some((n, k, w)) => (format!("{} birds in {} flocks", n.1, n.0), k, w),
                             None => (String::new(), String::new(), true),
                         };
@@ -5061,7 +5192,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 (k.up, k.down, k.left, k.right) = (k.up | n.up, k.down | n.down, k.left | n.left, k.right | n.right);
                                 (k.ok, k.back) = (k.ok | n.confirm, k.back | n.cancel);
                             }
-                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), walks: self.walking && self.player.is_some() };
+                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), failed: self.lost.0, walks: self.walking && self.player.is_some() };
                             wants = self.pause.draw(&mut ctx, k, &mut self.front, &mut self.params, &info);
                         }
                         if let Some(m) = &self.measure {
@@ -5373,6 +5504,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         walking: true,
         slow: false,
         orbit_dist: 3.6,
+        arm: 3.6,
         above,
         focus: Vec3::ZERO,
         trunks_at: glam::Vec2::ZERO,
@@ -5569,14 +5701,37 @@ fn ui_preview(w: u32, h: u32) {
     }
 }
 
+// The first panic of a run starts the file anew, later ones go below it: when a thread breaks, whoever waits for it panics as well, and
+// that one says nothing about the cause
+fn write_crash(file: &std::path::Path, msg: &str, again: &mut bool) {
+    use std::io::Write;
+    let later = std::mem::replace(again, true);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).append(later).truncate(!later).open(file) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+#[test]
+fn crash_log_keeps_the_cause() {
+    let file = std::env::temp_dir().join(format!("treeworld_crash_{}.log", std::process::id()));
+    std::fs::write(&file, "of an earlier run").unwrap();
+    let mut again = false;
+    write_crash(&file, "the cause", &mut again);
+    write_crash(&file, "what followed", &mut again);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "the cause\nwhat followed\n");
+    std::fs::remove_file(file).unwrap();
+}
+
 fn main() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let bt = std::backtrace::Backtrace::force_capture();
         let msg = format!("DELTAENGINE {}\nPANIC: {}\n\nBacktrace:\n{}\n", front::VERSION, info, bt);
-        let _ = std::fs::write("crash.log", &msg);
+        static CRASHED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+        write_crash(std::path::Path::new("crash.log"), &msg, &mut CRASHED.lock().unwrap_or_else(|e| e.into_inner()));
         eprintln!("{}", msg);
         default_hook(info);
+        #[cfg(windows)]
+        say_it_stopped(info.to_string());
     }));
     let a: Vec<String> = std::env::args().collect();
     // started by a double click there are no arguments: open the interactive window
@@ -5621,6 +5776,9 @@ fn main() {
     let mut start = Params::default();
     if let Ok(t) = std::fs::read_to_string("params.txt") {
         start.apply_text(&t);
+    }
+    if let (true, Some(fov)) = (mode == "fly", settings.fov) {
+        start.set("fov", fov);
     }
     let p_env = std::env::var("P").unwrap_or_default();
     let p_set = start.apply_text(&p_env);
@@ -7197,3 +7355,16 @@ mod world_interaction_tests {
 }
 
 
+#[cfg(test)]
+mod cloud_tests {
+    use super::*;
+    // moving a slider late in a game changes how fast the clouds go, not where they are
+    #[test]
+    fn clouds_do_not_jump_with_the_sliders() {
+        let mut p = Params::default();
+        let start = cloud_step((0.0, 0.0), 3600.0, &p);
+        p.set("wind", 2.0);
+        let next = cloud_step(start, 3600.5, &p);
+        assert!((next.0 - start.0 - 1.0).abs() < 1e-3, "{}", next.0 - start.0);
+    }
+}

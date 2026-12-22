@@ -7,7 +7,7 @@
 use crate::creator::settle::Settle;
 use crate::creator::{Looks, Scene, Stock};
 use crate::houses::{way_of, Use, HOME};
-use crate::npc::{Npc, NpcManager};
+use crate::npc::{Npc, NpcManager, MAX_NPCS};
 use crate::paths::{self, Step};
 use crate::studio::Studio;
 use crate::{inside, things, towns, world};
@@ -122,6 +122,10 @@ impl Town {
         // what they do when nothing has to be done
         let shop = nearest(t, &self.shops, d.home).filter(|k| walk(t, *k, d.home) < 1.2);
         let inn = nearest(t, &self.inns, d.home).filter(|k| walk(t, *k, d.home) < 1.2);
+        // nobody sets out for a door that is shut by then: the baker's at one, the shops in the late afternoon, on Saturday at one too. Nor for one
+        // that is not open yet: the baker is up before everybody, the shops are not
+        let baker = shop.is_some_and(|k| t.solids[k as usize].inner.is_some_and(|i| i.trade as usize == BAKER));
+        let (opens, shuts) = if shop.is_none() { (0.0, 0.0) } else { (if baker { 0.0 } else { 7.8 }, if week == 5 || baker { 12.6 } else { 17.0 }) };
         let free = |l: &mut Vec<(f32, Deed)>, r: &mut Dice, from: f32, to: f32| {
             let mut h = from;
             while h < to - 0.3 {
@@ -134,7 +138,7 @@ impl Town {
                     else { (home(Do::Rest), r.of(0.8, 2.0)) }
                 } else if week >= 5 && k > 0.62 {
                     if k < 0.75 { (self.visit(b, t, d, r).unwrap_or(home(Do::Rest)), r.of(0.7, 1.8)) } else { (home(Do::Rest), r.of(0.7, 2.0)) }
-                } else if k < 0.24 && !cold && h < 17.8 && shop.is_some() && week != 6 { (Deed { what: Do::Buy, house: shop.unwrap() }, r.of(0.25, 0.6)) }
+                } else if k < 0.24 && !cold && (opens..shuts).contains(&(h + shop.map_or(0.0, |s| walk(t, l.last().unwrap().1.house, s)))) && week != 6 { (Deed { what: Do::Buy, house: shop.unwrap() }, r.of(0.25, 0.6)) }
                 else if k < 0.42 && !cold { (home(Do::Garden), r.of(0.6, 1.6)) }
                 else if k < 0.60 && !cold { (home(Do::Stroll), r.of(0.6, 1.4)) }
                 else if k < 0.80 && !cold { (self.visit(b, t, d, r).unwrap_or(home(Do::Garden)), r.of(0.7, 1.6)) }
@@ -176,7 +180,7 @@ impl Town {
                 }
                 let end = e + r.of(-0.05, 0.25);
                 let mut h = end;
-                if shop.is_some() && end < 17.6 && r.next() < 0.3 && week != 6 {
+                if (opens..shuts).contains(&(end + shop.map_or(0.0, |s| walk(t, k, s)))) && r.next() < 0.3 && week != 6 {
                     l.push((h, Deed { what: Do::Buy, house: shop.unwrap() }));
                     h += walk(t, k, shop.unwrap()) + r.of(0.3, 0.5);
                 }
@@ -384,6 +388,15 @@ fn suits(what: Do, s: &Spot, trade: Option<u8>) -> f32 {
     }
 }
 
+// which of the places in a house that are free. Whoever goes to sleep has a bed of their own: counted among all beds of the house, taken or not
+fn choose(l: &[Spot], taken: impl Fn(usize) -> bool, what: Do, trade: Option<u8>, rank: u32, r: &mut Dice) -> Option<usize> {
+    let mut beds = 0;
+    let mine = l.iter().map(|s| s.sort == Sort::Bed && { beds += 1; what == Do::Sleep && beds - 1 == rank });
+    l.iter().zip(mine).enumerate().filter(|(i, _)| !taken(*i)).map(|(i, (s, mine))| {
+        (i, suits(what, s, trade) + if mine { 9.0 } else { 0.0 } + r.next() * 4.0)
+    }).max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
+}
+
 // ---------------------------------------------------------------- the thread that finds places and ways, and makes bodies
 #[derive(Clone, Copy, Debug)]
 pub enum From {
@@ -477,11 +490,7 @@ impl Errands {
         if end.is_none() {
             let l = spots(e.deed.house)?;
             let mut taken = self.taken.lock().unwrap();
-            let mut nth = 0;
-            let best = l.iter().enumerate().filter(|(i, _)| !taken.contains_key(&(e.deed.house, *i as u16))).map(|(i, s)| {
-                let own = if s.sort == Sort::Bed { nth += 1; if nth - 1 == e.rank as usize { 9.0 } else { 0.0 } } else { 0.0 };
-                (i, suits(e.deed.what, s, e.trade) + own + r.next() * 4.0)
-            }).max_by(|a, b| a.1.total_cmp(&b.1))?.0;
+            let best = choose(&l, |i| taken.contains_key(&(e.deed.house, i as u16)), e.deed.what, e.trade, e.rank, &mut r)?;
             taken.insert((e.deed.house, best as u16), e.who);
             let (s, h) = (&l[best], &t.solids[e.deed.house as usize]);
             let abs = |q: Vec2| h.at + h.turn(q).as_dvec2();
@@ -594,8 +603,14 @@ impl Body {
         let still = |sc: &mut Scene, look: Vec3| sc.set_world_steer(Vec2::ZERO, None, 0, (head - look * 2.5, look));
         let sits = sc.settle.is_some();
         let between = matches!(self.state, State::Down | State::Up);
+        // (whoever has just been talked to does not say hello again when it is over)
+        if self.talk {
+            self.greeted = 0.0;
+        }
         if self.talk && !between {
             let look = to_player.normalize_or(Vec3::Z);
+            // (they may have been walking: they stop before whoever talks to them, not against them)
+            sc.world_room(player.0.distance(me) - 0.9);
             still(sc, look);
             let w = to_player.x.atan2(to_player.z);
             if !sits && turned(w).abs() > 0.12 {
@@ -646,8 +661,9 @@ impl Body {
                 let d = place(s) - me;
                 let far = d.length();
                 let mut dir = d.normalize_or(Vec2::Y);
-                // round each other, to the right
-                for o in others {
+                // round each other, to the right, and round the player (not one on another floor)
+                let beside = ((player.1.y - head.y).abs() < 1.5).then_some(&player.0);
+                for o in others.iter().chain(beside) {
                     let q = *o - me;
                     let l = q.length();
                     if l > 0.05 && l < 1.5 && q.dot(dir) > 0.0 && far > 0.6 {
@@ -840,6 +856,14 @@ impl Folk {
     fn free_spots(&self, who: u32) {
         self.taken.lock().unwrap().retain(|_, w| *w != who);
     }
+    // time goes on when nobody is moved: free flight far from the character, or no character at all
+    pub fn pass(&mut self, dt: f32) {
+        // (switched off, their clock stands: tick does not move it either)
+        if !self.on {
+            return;
+        }
+        self.clock += dt as f64 / HOUR as f64;
+    }
     // once a frame, before the bodies are moved
     pub fn tick(&mut self, npcs: &mut NpcManager, player: &mut Scene, st: &Studio, dt: f32, over: bool) {
         if towns::get().is_none() || !self.on {
@@ -992,6 +1016,10 @@ impl Folk {
                 }
                 break;
             }
+            // spawned people can fill the whole list: a body made then would only be thrown away, and asked for again
+            if npcs.npcs.len() + self.waits.values().filter(|w| (0.0..6.0).contains(*w)).count() >= MAX_NPCS {
+                break;
+            }
             let d = &self.towns[a].all[b];
             let n = d.now(hour).unwrap();
             let e = Errand { who: d.who, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), from: From::Doing(n.from), deed: n.deed, turn: n.i as u32 * 16, part: n.part, make: Some(Looks { woman: d.woman, age: d.age as f32, kin: worldsim::grid::hash(d.kin) }) };
@@ -1005,7 +1033,13 @@ impl Folk {
     // the thread has found a way, or made somebody
     fn arrive(&mut self, npcs: &mut NpcManager, player: &mut Scene, st: &Studio, a: Arrival) {
         let Some(mut sc) = a.body else {
-            let Some(f) = npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).find(|f| f.who == a.who) else { return };
+            let Some(f) = npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).find(|f| f.who == a.who) else {
+                // gone while the way was looked for: the place kept at its end is free for others
+                if !self.waits.contains_key(&a.who) {
+                    self.free_spots(a.who);
+                }
+                return;
+            };
             if f.state == State::Ask && f.deed == a.deed && f.turn == a.turn {
                 (f.route, f.at, f.goal, f.state, f.t) = (a.route, 0, a.goal, State::Walk, 0.0);
                 (f.stuck, f.push, f.was.1) = (0, false, 0.0);
@@ -1013,7 +1047,11 @@ impl Folk {
             return;
         };
         self.waits.remove(&a.who);
-        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || a.route.is_empty() {
+        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) {
+            return;
+        }
+        if a.route.is_empty() {
+            self.free_spots(a.who);
             return;
         }
         // as far along the way as they have come
@@ -1056,16 +1094,25 @@ impl Folk {
     // friends who come across each other stop for a word; whoever knows the player says hello
     fn meet(&mut self, npcs: &mut NpcManager, player: &Scene, book: &Book) {
         let hour = self.hour();
+        // whoever stands talking to somebody who has gone, fallen or walked on goes their way too
+        let chats: Vec<(u32, u32)> = npcs.npcs.iter().filter(|n| !n.is_ragdoll_busy()).filter_map(|n| n.folk.as_ref()).filter_map(|f| Some((f.who, f.chat?.0))).collect();
+        for f in npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()) {
+            if f.chat.is_some_and(|(other, _)| !chats.contains(&(other, f.who))) {
+                (f.chat, f.state, f.since, f.asked) = (None, State::Ask, 0.0, false);
+            }
+        }
         let walks: Vec<(usize, Vec2, u32)> = npcs.npcs.iter().enumerate().filter_map(|(i, n)| {
             let f = n.folk.as_ref()?;
             (f.state == State::Walk && f.house.is_none() && f.chat.is_none() && !f.talk && f.since > 45.0 && f.deed.what != Do::Work && !n.is_ragdoll_busy()).then_some((i, n.scene.place, f.who))
         }).collect();
+        let mut busy = vec![false; walks.len()]; // stopped with somebody already: one word at a time
         for (x, a) in walks.iter().enumerate() {
-            for b in &walks[x + 1..] {
-                if a.1.distance(b.1) > 2.6 {
+            for (y, b) in walks.iter().enumerate().skip(x + 1) {
+                if busy[x] || busy[y] || a.1.distance(b.1) > 2.6 {
                     continue;
                 }
                 let good = book.home(a.2) == book.home(b.2) || book.bonds(a.2).iter().any(|k| k.who == b.2 && k.like > 0.0);
+                (busy[x], busy[y]) = (good, good);
                 let secs = 7.0 + (worldsim::grid::hash(a.2 ^ b.2 ^ self.turn as u32) >> 24) as f32 * 0.06;
                 self.turn += 1;
                 for (i, p, q, other) in [(a.0, a.1, b.1, b.2), (b.0, b.1, a.1, a.2)] {
@@ -1079,8 +1126,9 @@ impl Folk {
         }
         for n in &mut npcs.npcs {
             let d = n.scene.place.distance(player.place);
+            let seen = d < 3.4 && in_sight(player.world_head(), n.scene.world_head());
             let Some(f) = n.folk.as_mut() else { continue };
-            if d < 3.4 && f.greeted > 90.0 && !f.talk && f.state != State::Ask && self.known.get(&f.who).is_some_and(|l| *l > 0.05) && f.deed.what != Do::Sleep {
+            if seen && f.greeted > 90.0 && !f.talk && f.state != State::Ask && self.known.get(&f.who).is_some_and(|l| *l > 0.05) && f.deed.what != Do::Sleep {
                 f.greeted = 0.0;
                 let t = book.hello(f.who, true, self.known[&f.who], hour);
                 f.tell(t.split_inclusive(['.', '!']).next().unwrap_or("Hello.").to_string(), 3.0);
@@ -1096,6 +1144,11 @@ impl Folk {
         self.feel(who, -0.25);
     }
 }
+// no wall, floor or roof between two heads
+fn in_sight(a: Vec3, b: Vec3) -> bool {
+    let d = b - a;
+    towns::hit(a, d.normalize_or_zero(), d.length()).is_none()
+}
 // whom the player could talk to: who is right before them. A place in NpcManager::npcs
 pub fn before(npcs: &NpcManager, player: &Scene) -> Option<usize> {
     let f = flat(player.world_facing());
@@ -1105,7 +1158,7 @@ pub fn before(npcs: &NpcManager, player: &Scene) -> Option<usize> {
         let d = q - me;
         (d.length(), d.normalize_or_zero().dot(Vec2::new(f.x, f.z)), (n.scene.floor - player.act_ground()).abs())
     };
-    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| f.deed.what != Do::Sleep || f.state != State::Stay) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
+    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| f.deed.what != Do::Sleep || f.state != State::Stay) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 && in_sight(player.world_head(), n.scene.world_head()) }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
 }
 #[cfg(test)]
 mod tests {
@@ -1113,6 +1166,65 @@ mod tests {
     use crate::keys_test::Try;
     fn biggest(b: &Book) -> u32 {
         (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY).max_by_key(|p| b.places[*p as usize].pop).unwrap()
+    }
+    // #89: the day goes on while nobody is being moved
+    #[test]
+    fn clock_passes() {
+        let mut f = Folk { clock: 8.0, ..Default::default() };
+        f.pass(HOUR * 2.0);
+        assert!((f.clock - 10.0).abs() < 1e-6);
+        f.pass(0.0); // the pause menu
+        assert!((f.clock - 10.0).abs() < 1e-6);
+        f.on = false;
+        f.pass(HOUR);
+        assert!((f.clock - 10.0).abs() < 1e-6);
+    }
+    // heads see each other in a room and through the front door, and not through the wall under the windows
+    #[test]
+    fn walls_hide() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
+        let t = Town::new(&b, biggest(&b)).unwrap();
+        let (mut out, mut seen, mut doors, mut shut) = (0, 0, 0, 0);
+        for h in t.all.iter().map(|d| d.home).step_by(7).take(150) {
+            let (s, m) = (&w.solids[h as usize], inside::make(h).unwrap());
+            let head = |q: Vec2, high: f32| { let p = world::to_local2(s.at + s.turn(q).as_dvec2()); Vec3::new(p.x, s.floor() + high, p.y) };
+            // from outside, over the nearest outer wall, at the height of a knee: there are no windows that low
+            let half = s.inner.unwrap().half;
+            for q in spots(h).unwrap().iter().filter(|a| a.storey == 0).map(|a| a.stand) {
+                let o = if half.x - q.x.abs() < half.y - q.y.abs() { Vec2::new((s.half.x + 0.5) * q.x.signum(), q.y) } else { Vec2::new(q.x, (s.half.y + 0.5) * q.y.signum()) };
+                if o.distance(q) < 2.1 {
+                    out += 1;
+                    seen += in_sight(head(o, 0.5), head(q, 0.5)) as i32;
+                }
+            }
+            if let Some((i, o)) = paths::door(m, half) {
+                doors += 1;
+                shut += (!in_sight(head(o, 1.6), head(i, 1.6))) as i32;
+            }
+        }
+        println!("RESULT seen through an outer wall {seen} of {out}, front doors that hide {shut} of {doors}");
+        assert!(out > 0 && seen * 10 < out && doors > 0 && shut * 20 < doors);
+    }
+    // #87: each their own bed, whoever went to bed before; and nobody but a sleeper is drawn to a bed
+    #[test]
+    fn own_bed() {
+        let spot = |sort| Spot { sort, storey: 0, stand: Vec2::ZERO, face: Vec2::Y, seat: None, soft: false, table: false, desk: false, room: Use::Bed };
+        let l = [spot(Sort::Bed), spot(Sort::Seat), spot(Sort::Bed), spot(Sort::Bed)];
+        for seed in 0..200 {
+            let mut r = Dice(seed);
+            // the first is in bed: the second takes the second bed, not the third
+            assert_eq!(choose(&l, |i| i == 0, Do::Sleep, None, 1, &mut r), Some(2));
+            assert_eq!(choose(&l, |_| false, Do::Sleep, None, 2, &mut r), Some(3));
+            // a visitor or somebody at rest sits down, though the first bed is free
+            for what in [Do::Visit, Do::Rest, Do::Eat] {
+                assert_eq!(choose(&l, |_| false, what, None, 0, &mut r), Some(1), "{what:?}");
+            }
+        }
     }
     // PLACE=<nr>: who does what at which hour
     #[test]
@@ -1157,10 +1269,99 @@ mod tests {
         }
         println!("RESULT {} homes, {none} without a bed one can reach, places: {sorts:?}", homes.len());
     }
+    // A town is far from the middle of the world, so a test that lives in one has to move where the simulation counts from (world::set_org). That
+    // is one place for the whole program: tests running beside it would find other ground under their people. So it runs in a program of its own.
+    // True: this is that program, go on
+    fn alone(test: &str) -> bool {
+        const MARK: &str = "TEST_ALONE";
+        if std::env::var_os(MARK).is_some() {
+            return true;
+        }
+        let name = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
+        let out = std::process::Command::new(std::env::current_exe().unwrap()).args([&name, "--exact", "--nocapture"]).env(MARK, "1").output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        print!("{said}");
+        eprint!("{}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && said.contains("1 passed"), "{name} did not pass in a program of its own");
+        false
+    }
+    // nobody sets out shopping once the door is shut, on any day of the week
+    #[test]
+    fn town_shops_open() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
+        let mut t = Town::new(&b, biggest(&b)).unwrap();
+        let mut bought = 0;
+        for day in 0..7 {
+            for i in 0..t.all.len() {
+                for (h, deed) in t.plan(&b, i, day).into_iter().filter(|p| p.1.what == Do::Buy) {
+                    let baker = w.solids[deed.house as usize].inner.is_some_and(|i| i.trade as usize == BAKER);
+                    assert!(day != 6 && h < if day == 5 || baker { 12.6 } else { 17.0 }, "day {day}, {} at {h:.2}", if baker { "baker" } else { "shop" });
+                    // (from home or from work, nobody is an hour on the way)
+                    assert!(baker || h > 6.6, "day {day}, the shop is not open yet at {h:.2}");
+                    bought += 1;
+                }
+            }
+        }
+        println!("RESULT {bought} errands to a shop in the week");
+        assert!(bought > 0);
+    }
+    // and nobody who goes on to the shop from somewhere else, a visit say, gets there after it has shut
+    #[test]
+    fn town_shops_reached() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
+        let (mut bought, mut late) = (0, 0);
+        for p in (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY) {
+            let Some(t) = Town::new(&b, p) else { continue };
+            for day in 0..14 {
+                for i in 0..t.all.len() {
+                    for a in t.plan(&b, i, day).windows(2).filter(|a| a[1].1.what == Do::Buy) {
+                        let baker = w.solids[a[1].1.house as usize].inner.is_some_and(|i| i.trade as usize == BAKER);
+                        let shuts = if day % 7 == 5 || baker { 12.6 } else { 17.0 };
+                        late += (a[1].0 + walk(w, a[0].1.house, a[1].1.house) >= shuts + 0.01) as i32;
+                        bought += 1;
+                    }
+                }
+            }
+        }
+        println!("RESULT {late} of {bought} errands to a shop end at a shut door");
+        assert!(bought > 0 && late == 0);
+    }
+    // the way to a seat comes back after its walker has gone, and a body that could not be made: neither keeps the place
+    #[test]
+    fn places_are_given_back() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        let mut t = Try::new();
+        let (mut f, mut n) = (Folk::default(), NpcManager::default());
+        let goal = || Goal { way: 0.0, seat: None, stay: 1.0 };
+        f.taken.lock().unwrap().insert((3, 1), 7);
+        let deed = Deed { what: Do::Rest, house: 3 };
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        assert!(f.taken.lock().unwrap().is_empty(), "still kept for somebody without a body");
+        // a body is on its way: what is kept may be for that one
+        f.taken.lock().unwrap().insert((3, 1), 7);
+        f.waits.insert(7, 0.0);
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        assert_eq!(f.taken.lock().unwrap().len(), 1);
+    }
     // HOUR=8 SECS=60: a town lives round the player. Nobody goes through walls, gets stuck or stands where the ground is not
     #[test]
     fn town_lives() {
         let ask = |n: &str, d: f32| std::env::var(n).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        if !alone("town_lives") {
+            return;
+        }
         let mut t = Try::new();
         towns::load(&|_| ());
         let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
@@ -1202,7 +1403,9 @@ mod tests {
             most = most.max(n.npcs.len());
             // halfway through, the player steps before somebody and talks to them
             if k == frames / 2 {
-                if let Some(p) = n.npcs.iter().filter(|p| p.folk.as_ref().unwrap().state != State::Ask).min_by(|a, b| a.scene.place.distance(at).total_cmp(&b.scene.place.distance(at))) {
+                // (somebody on their feet under the sky: who sleeps cannot be talked to, who sits is somewhere else than their body counts, and in a
+                // house there may be a wall between. Who is about at that moment depends on how fast the other thread was)
+                if let Some(p) = n.npcs.iter().filter(|p| p.folk.as_ref().is_some_and(|f| f.state != State::Ask && f.house.is_none()) && p.scene.settle.is_none() && !p.hidden && !p.is_ragdoll_busy()).min_by(|a, b| a.scene.place.distance(at).total_cmp(&b.scene.place.distance(at))) {
                     let f = flat(p.scene.world_facing());
                     let (q, way) = (p.scene.place + Vec2::new(f.x, f.z) * 1.6, p.scene.world_facing() + std::f32::consts::PI);
                     t.sc.place_crowd_on(q, way, p.scene.floor);
@@ -1224,7 +1427,7 @@ mod tests {
             }
             if k == frames / 2 + 240 {
                 println!("RESULT after 8 s of talk: {near:.2} m apart, turned away by {:.0} degrees, still talking {}, knows {:?}", turned.to_degrees(), talk.open(), f.known);
-                assert!(talk.open() && near < 2.4 && turned < 0.5 && f.known.len() == 1);
+                assert!(talk.open() && (0.7..2.4).contains(&near) && turned < 0.5 && f.known.len() == 1);
                 talk.end(&mut n);
                 t.sc.place_world(at, 0.0);
             }

@@ -24,10 +24,8 @@ impl AimGrid {
         if ng != 2 || ns != 9 || nb != N_BONES {
             return None;
         }
-        let floats: &[f32] = bytemuck::cast_slice(&b[20..]);
-        if floats.len() < 2 * 9 * N_BONES * 4 {
-            return None;
-        }
+        // (only what the grids take, so that a cut-off or padded file cannot panic)
+        let floats: Vec<f32> = bytemuck::pod_collect_to_vec(b.get(20..20 + 2 * 9 * N_BONES * 16)?);
         let mut grids = [[[Quat::IDENTITY; N_BONES]; 9]; 2];
         let mut o = 0;
         for g in 0..2 {

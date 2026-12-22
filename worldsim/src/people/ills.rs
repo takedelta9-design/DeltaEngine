@@ -303,7 +303,7 @@ impl Sim<'_> {
             let (cases, dead, n, place) = (s.cases, s.dead, s.seen.len(), s.place);
             let months = ((s.till - s.from) as f32 / 30.4).round().max(1.0) as i32;
             let share = cases as f32 / self.living.len().max(1) as f32;
-            let t = format!("The {} is over after {}. {} fell ill in {n} {}, {} died.", g.name, if months == 1 { "a month".into() } else { format!("{months} months") }, thousands(cases as usize), one(n, "place", "places"), thousands(dead as usize));
+            let t = format!("The {} is over after {}. {} fell ill in {n} {}, {}.", g.name, if months == 1 { "a month".into() } else { format!("{months} months") }, thousands(cases as usize), one(n, "place", "places"), if dead == 0 { "nobody died".into() } else { format!("{} died", thousands(dead as usize)) });
             self.say(0.75 + (share * 1.6).min(0.9) + (dead as f32 / self.living.len().max(1) as f32 * 14.0).min(1.2), place, NONE, t);
         }
     }

@@ -70,7 +70,8 @@ impl Talk {
     pub fn end(&mut self, npcs: &mut NpcManager) {
         if let Some(f) = self.with.take().and_then(|id| npcs.npcs.iter_mut().find(|n| n.id == id)).and_then(|n| n.folk.as_mut()) {
             f.talk = false;
-            f.say = None;
+            // (what they call out, at being shoved, stays: only the movement of the hands that goes with an answer ends)
+            f.say.take_if(|s| s.0.is_empty());
         }
     }
     // did the key mean something here?
@@ -142,9 +143,9 @@ impl Talk {
     fn hear(&mut self, folk: &mut Folk, b: &worldsim::people::book::Book, ask: Ask, at: (f32, f32)) {
         let like = folk.like(self.who);
         self.said = b.answer(self.who, ask, at, like);
-        // names are known once somebody has said theirs, and whoever is asked about themselves warms to one
+        // names are known once somebody has said theirs, and whoever is asked about themselves warms to one (and neither, if they would not answer)
         let warm = b.mind(self.who)[1];
-        if !self.asked.contains(&ask) {
+        if !b.refuses(ask, like) && !self.asked.contains(&ask) {
             self.asked.push(ask);
             if ask == Ask::Who {
                 folk.meet_by_name(self.who);
@@ -321,5 +322,26 @@ mod tests {
             assert!(first > 200.0 && k.name == b.name(*who), "the name is known now");
         }
         println!("RESULT {} people asked everything, the panel is at most {most} high", folks.len());
+    }
+    // whoever was treated badly gives away neither their name nor anything else, and does not warm to one for being asked
+    #[test]
+    fn talk_refused() {
+        if !std::path::Path::new("assets").is_dir() {
+            return println!("SKIPPED: no assets/");
+        }
+        towns::load(&|_| {});
+        let Some(b) = towns::people() else { return };
+        let mut folk = Folk::with(b.clone());
+        let who = (0..b.homes as u32).flat_map(|h| b.lives(h).to_vec()).find(|p| b.alive(*p)).unwrap();
+        folk.feel(who, -0.5);
+        let mut k = Talk { with: Some(1), who, ..Default::default() };
+        k.names(&folk);
+        k.hear(&mut folk, &b, Ask::Who, (0.0, 0.0));
+        assert!(!folk.known.contains_key(&who), "their name is known after: {}", k.said);
+        assert!(folk.like(who) == -0.5 && k.name.contains("don't know"));
+        // on good terms again, they answer and are known
+        folk.feel(who, 0.5);
+        k.hear(&mut folk, &b, Ask::Who, (0.0, 0.0));
+        assert!(folk.known.contains_key(&who) && folk.like(who) > 0.0 && k.name == b.name(who), "{}", k.said);
     }
 }

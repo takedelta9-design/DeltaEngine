@@ -3,6 +3,30 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.12.0 (2026-12-22)
+About 170 repairs, found by going through the whole game.
+- Lions catch a gazelle now and then: once they are close, their last leaps are faster, as with the fox and the hare
+- Repaired: in a new world a few streets ran through a brook. Now the street stops at the bank and the path's bridge leads over. Worlds made before keep theirs
+- **Nothing gets lost**: a save that is interrupted or damaged costs no good copy; a crate of furniture comes back with what is in it; things whose model is missing are kept; what is left in a house stays on its
+  floor; a thing or a sling no longer vanishes when the hands change on the way to it, and what is dropped while it is being put away stays dropped. Nothing goes into a bag inside another bag, or from metres away
+- If the graphics card is lost, the game is saved first and then says why it stops. The pause menu says when it could not write
+- Start screen: all saved games can be reached, not only the newest eight; F11 works there; a typed seed replaces the suggested one; Load game stays in reach after a broken start; back wins over OK
+- Settings: the field of view is kept, the zoom of the view from above is saved with the game, nonsense in the files is ignored, and it says when the card cannot trace rays
+- Controllers work whatever number Windows gives them, and are not heard while another window is in front. Minimised, the game rests
+- **Townspeople**: they stop before you when you talk to them instead of walking into you, walk round you, sleep in their own beds, do not talk through walls, do not set out for a shop that is shut or shuts before
+  they are there, give beds and seats free again, and cut no corners of houses. One way along the edge of what was looked at stopped all of them; no more
+- Talking: no second hello right after a talk, no name from somebody who will not answer, no chat with somebody who has left
+- **Animals**: they see every tree near them and people at their real height, do not hit through floors or walls, lie still when dead, and are silent when switched off. Birds rest and come down on the right ground,
+  not inside houses
+- **Sound**: as loud on 96 and 192 kHz as elsewhere, follows when Windows changes the output, no burst of old sounds, no steps from somebody lying down
+- **Rain, water, light**: no rain through roofs or under water; the light of the waves shows on the ground under water; rivers reach the sea without a step; far lakes lie at their surface; clouds do not jump when the
+  wind changes; the camera stays above the water
+- **On floors and bridges** the slope of the land below no longer counts, and coming back from a flight far away leaves you upstairs or on the bridge, not in a lake
+- Plants: flowers keep their heads close by, shrubs thin out the right way in autumn, small plants no longer shrink at the new year, bare twigs have their own colour
+- Map: results of the search can be clicked, a click on a date stays in its year, mouse and controller take turns
+- Creator: undo covers skin, eyes, brows and lashes; saving leaves no cut-off file and keeps the one from before; a new haircut keeps the skin; no crash when the person changes while the skin is held
+- **New worlds**: making one no longer hangs when a town has no room, a full disk no longer ends in a world without people, nobody takes over a business after their death, and it says at once what is missing
+
 ## 0.11.0 (2026-12-21)
 - **Hands that look like hands**: picking up and putting down follow real people now, ten recordings chosen by how high a thing lies, how heavy it is and how many hands it takes: from the ground (four ways), by a
   handle, from a seat, a table, a shelf, a crate out of the knees or, if it is light, out of the back. The feet step there, and the hand comes down where the thing is

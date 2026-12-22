@@ -4,6 +4,9 @@
 use super::roads::{add, mid, to, Road, P};
 use super::trades::*;
 use super::*;
+#[cfg(test)]
+#[path = "town_room_tests.rs"]
+mod room_tests;
 
 pub const STREET: f32 = 2.6; // half as wide
 pub const PATH: f32 = 1.7;
@@ -134,7 +137,7 @@ impl Land {
         hi - lo < 0.26 * 2.0 * p.half.0.hypot(p.half.1)
     }
     fn walkable(&self, a: P, b: P) -> bool {
-        [0.33, 0.67, 1.0].iter().all(|t| { let q = mid(a, b, *t); self.steep_at(q) < 0.32 && self.spot_at(q).free(4.0) })
+        [0.33, 0.67, 1.0].iter().all(|t| { let q = mid(a, b, *t); self.steep_at(q) < 0.32 && self.spot_at(q).free(4.0) }) && self.dry(a, b)
     }
 }
 pub struct Plan {
@@ -164,6 +167,22 @@ impl Street {
                 p = *q;
             }
         }
+    }
+}
+#[cfg(test)]
+mod cramped {
+    use super::*;
+    // a place with more houses than there is ground for, here none at all: the layout still ends
+    #[test]
+    fn a_town_without_room_ends() {
+        let n = 4096;
+        // heights that jump from one end of the scale to the other: no plot is level enough
+        let levels = (0..n * n).map(|i| [if (i % n + i / n) % 2 == 0 { 40_000 } else { 100 }, 0]).collect();
+        let none = || Field::new(1, 0.0);
+        let land = Land { high: Field::new(n, 40.0), wet: none(), crop: none(), site: none(), coast: vec![], river: vec![], warm: none(), rain: none(), tint: vec![], way: none(), steep: none(), dug: vec![], seed: 1, levels, nodes: vec![0; n * n] };
+        let need = [((5.0, 4.0), 0); 5];
+        let p = plan(&land, (9000.0, 9000.0), 7, &need, &[], &Taken::default());
+        assert_eq!(p.plots.len(), need.len());
     }
 }
 // Streets and plots for everybody who ever had one here. need: for every plot, inner ones first, how large it has to be and since when it was
@@ -197,17 +216,19 @@ pub fn plan(land: &Land, at: P, h: u32, need: &[((f32, f32), i32)], ways: &[Vec<
     }
     let mut wide = 70.0 + 4.0 * (need.len() as f32).sqrt();
     loop {
-        if let Some(p) = lay(land, at, h, need, &out, taken, wide, wide > 3600.0) {
+        if let Some(p) = lay(land, at, h, need, &out, taken, wide, wide > 3600.0, wide > WIDEST) {
             return p;
         }
         wide *= 1.16;
     }
 }
+// a town that has grown this wide and still has a house without room takes what it gets: it would never end else
+const WIDEST: f32 = 5000.0;
 fn turn(a: f32) -> f32 {
     (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 #[allow(clippy::too_many_arguments)]
-fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], taken: &Taken, wide: f32, last: bool) -> Option<Plan> {
+fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], taken: &Taken, wide: f32, last: bool, cramped: bool) -> Option<Plan> {
     let here = |p: P| add(mid_, p);
     let mut own = Taken::default();
     let mut streets: Vec<Street> = vec![];
@@ -325,7 +346,9 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
             None if !last => return None,
             // wherever there is room
             None => {
-                let p = (0..60_000u32).map(|k| { let (r, a) = ((k as f32).sqrt() * 14.0 + 30.0, k as f32 * 2.399_963); Plot { at: here((a.cos() * r, a.sin() * r)), way: a + 1.6, half: *half } }).find(|p| own.room(p) && taken.room(p) && land.bears(p))?;
+                let spot = |k: u32| { let (r, a) = ((k as f32).sqrt() * 14.0 + 30.0, k as f32 * 2.399_963); Plot { at: here((a.cos() * r, a.sin() * r)), way: a + 1.6, half: *half } };
+                // (where there is none at all it stands badly, as one of the places outside does then)
+                let p = (0..60_000u32).map(spot).find(|p| own.room(p) && taken.room(p) && land.bears(p)).or_else(|| cramped.then(|| spot(plots.len() as u32)))?;
                 own.build(p);
                 plots.push(p);
             }
@@ -352,7 +375,7 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
         (1..s.pts.len()).filter(|i| d[*i] != ALIVE).for_each(|i| s.step(i, |a, b| done.push((a, b, d[i]))));
     }
     // over water it is the bridge of the path
-    done.retain(|s: &(P, P, i32)| !(0..=4).any(|i| land.spot_at(mid(s.0, s.1, i as f32 * 0.25)).wet()));
+    done.retain(|s: &(P, P, i32)| land.dry(s.0, s.1));
     let streets = done;
     Some(Plan { plots, streets, wide })
 }
@@ -410,8 +433,11 @@ pub fn faults(land: &Land, all: &[Plot], streets: &[(P, P, i32)], roads: &[Road]
         into += b.near(p.at).any(|k| p.meets(&b.plots[k as usize], 0.5)) as usize;
         b.build(*p);
     }
-    let in_water = streets.par_iter().filter(|s| (0..=4).any(|i| land.spot_at(mid(s.0, s.1, i as f32 * 0.25)).wet())).count() + roads.par_iter().filter(|r| r.kind & (roads::BRIDGE | roads::FERRY) == 0 && (1..8).any(|i| land.spot_at(mid(r.a, r.b, i as f32 * 0.125)).wet())).count();
-    [("buildings in water", wet), ("buildings on a street or a path", on), ("buildings in one another", into), ("streets in water", in_water)].iter().filter(|x| x.1 > 0).map(|x| format!("{}: {}", x.0, x.1)).collect()
+    // every 20 cm, not at the places the layout itself asked at
+    let wade = |a: P, b: P| { let d = to(a, b); let n = (d.0.hypot(d.1) * 5.0).ceil().max(1.0) as usize; (0..n).any(|i| land.spot_at(mid(a, b, (i as f32 + 0.5) / n as f32)).wet()) };
+    let in_water = streets.par_iter().filter(|s| wade(s.0, s.1)).count();
+    let paths = roads.par_iter().filter(|r| r.kind & (roads::BRIDGE | roads::FERRY) == 0 && wade(r.a, r.b)).count();
+    [("buildings in water", wet), ("buildings on a street or a path", on), ("buildings in one another", into), ("streets in water", in_water), ("paths in water without a bridge", paths)].iter().filter(|x| x.1 > 0).map(|x| format!("{}: {}", x.0, x.1)).collect()
 }
 // Everything that was ever built, and where: the paths first, then one place after the other, the large ones before the small ones next to them, and
 // at last what stands outside
@@ -472,5 +498,58 @@ impl Laid {
     pub(super) fn today(&self, s: &Sim) -> Vec<Plot> {
         let h = s.homes.iter().zip(&self.homes).filter(|h| h.0.to == ALIVE && h.0.plot != NONE).map(|h| *h.1);
         h.chain(s.firms.iter().zip(&self.firms).filter(|f| f.0.to == ALIVE).map(|f| *f.1)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // level land with one straight brook, two metres wide, from west to east through the middle of the row `Z` of the map
+    const Z: usize = 40;
+    fn with_brook() -> Land {
+        let n = 4096;
+        let height = ((40.0 - crate::ground::LW_LOW) / crate::ground::LW_STEP) as u16;
+        let mut nodes = vec![0u32; n * n];
+        for z in Z - 4..=Z + 4 {
+            nodes[z * n..(z + 1) * n].fill(1 << 31);
+        }
+        nodes[Z * n..(Z + 1) * n].fill(1 << 31 | 15 << 24 | 26 << 16 | 1 << 12 | 32 << 6 | 32);
+        let none = || Field::new(1, 0.0);
+        Land { high: Field::new(n, 40.0), wet: none(), crop: none(), site: none(), coast: vec![], river: vec![], warm: none(), rain: none(), tint: vec![], way: none(), steep: none(), dug: vec![], seed: 1, levels: vec![[height, 0]; n * n], nodes }
+    }
+    // every 10 cm
+    fn wades(land: &Land, a: P, b: P) -> bool {
+        let d = to(a, b);
+        let n = (d.0.hypot(d.1) * 10.0).ceil().max(1.0) as usize;
+        (0..=n).any(|i| land.spot_at(mid(a, b, i as f32 / n as f32)).wet())
+    }
+    #[test]
+    fn no_street_in_a_brook() {
+        let land = with_brook();
+        let brook = Z as f32 * 64.0 + 32.0;
+        let need = [((5.0, 4.0), 0); 60];
+        let (mut crossed, mut streets) = (0, 0);
+        for k in 0..60u32 {
+            // the path out of the town leads over the brook, each time a little further along and further off
+            let at = (900.0 + k as f32 * 37.0, brook - 60.0 - k as f32 * 0.9);
+            let way = vec![(0.0, 0.0), (8.0, 400.0)];
+            let p = plan(&land, at, hash(k), &need, &[way.clone()], &Taken::default());
+            crossed += wades(&land, at, add(at, way[1])) as u32;
+            streets += p.streets.len();
+            for s in &p.streets {
+                assert!(!wades(&land, s.0, s.1), "town {k}: the street from {:?} to {:?} runs through the brook", s.0, s.1);
+            }
+            assert_eq!(p.plots.len(), need.len());
+        }
+        assert!(crossed == 60 && streets > 600, "the test has to lead over water: {crossed} brooks, {streets} pieces of street");
+    }
+    // and what counts the faults sees such a street
+    #[test]
+    fn a_street_in_a_brook_is_a_fault() {
+        let land = with_brook();
+        let brook = Z as f32 * 64.0 + 32.0;
+        let through = (0..26).filter(|k| { let y = brook - *k as f32; !faults(&land, &[], &[((900.0, y), (900.0, y + 26.0), 0)], &[]).is_empty() }).count();
+        assert!(through > 20, "{through} of 26 seen");
+        assert!(faults(&land, &[], &[((900.0, brook - 80.0), (900.0, brook - 54.0), 0)], &[]).is_empty());
     }
 }

@@ -511,9 +511,9 @@ impl Fauna {
             lists: vec![], fars: vec![], low: false, hits: vec![], clock: 0.0, turn: 0, was: Vec3::ZERO, on: std::env::var("ANIMALS").map_or(true, |v| v != "0"),
         }
     }
-    // the living ones that are about, for what is heard of them
+    // the living ones that are about, for what is heard of them: nobody while the animals are switched off
     pub fn about(&self) -> impl Iterator<Item = (&'static str, Vec3)> + '_ {
-        self.all.iter().filter(|b| !b.dead()).map(|b| (MANNERS[b.kind].sim, b.at))
+        self.all.iter().filter(|b| self.on && !b.dead()).map(|b| (MANNERS[b.kind].sim, b.at))
     }
     pub fn name(&self, i: usize) -> &'static str {
         MANNERS[self.all[i].kind].sim
@@ -580,7 +580,11 @@ impl Fauna {
                 self.asked.insert(b.kind, rx);
             }
         }
-        let done = self.asked.iter().find_map(|(k, rx)| rx.try_recv().ok().map(|r| (*k, r)));
+        // (a reader that stopped on a broken file sends nothing: its place is free again, and that kind is left out)
+        let done = self.asked.iter().find_map(|(k, rx)| match rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            r => Some((*k, r.unwrap_or(None))),
+        });
         if let Some((k, r)) = done {
             self.asked.remove(&k);
             match r {
@@ -769,7 +773,8 @@ impl Fauna {
         self.clock += dt;
         self.gather(eye, day);
         let away = ABOUT + 260.0;
-        self.all.retain(|b| { let d = b.at.distance(eye); d < away && (b.kind < SMALL || d < 420.0) });
+        // (along the ground: height does not count, or those below somebody who climbs would be gone on the way back down on the same spot)
+        self.all.retain(|b| { let d = Vec2::new(b.at.x - eye.x, b.at.z - eye.z).length(); d < away && (b.kind < SMALL || d < 420.0) });
         self.models(&r.gpu);
         let me = Vec2::new(eye.x, eye.z);
         if self.trunks_at.distance(me) > 9.0 && self.turn % 20 == 0 {
@@ -898,8 +903,9 @@ impl Fauna {
                     // a little ahead of it
                     self.all[i].goal = q + self.all[o].ahead() * self.all[o].speed * (away / m.run.max(1.0)).min(1.2) * 0.6;
                     let run = matches!(b, Does::Chase(_));
-                    // (a hare is a little faster than a fox on the straight: only the last leaps get it)
-                    let leap = if m.sim == "fox" && away < 7.0 { 1.25 } else { 1.0 };
+                    // (a hare is a little faster than a fox on the straight, a gazelle much faster than a lion: only the last leaps get them)
+                    let leaps = m.sim == "fox" || m.sim == "lion" && MANNERS[self.all[o].kind].run > m.run;
+                    let leap = if leaps && away < 7.0 { 1.25 } else { 1.0 };
                     want = if run { m.run * self.all[i].fit().max(0.94) * leap } else if away > 42.0 { walk * 2.7 } else { walk * 1.25 };
                     if !run && away > 12.0 {
                         // from both sides
@@ -958,7 +964,9 @@ impl Fauna {
                 if let Some(p) = people.first() {
                     let to = Vec2::new(p.x, p.z);
                     self.all[i].goal = to;
-                    if to.distance(me) < 0.5 * long + 0.55 {
+                    // (only somebody level with it: not who stands on a floor or a rock above, or is far below; and not through a wall)
+                    let open = || (1..=4).all(|n| crate::towns::out_whole(me.lerp(to, n as f32 / 4.0), at.y, 0.05, tall, 0.35) == Vec2::ZERO);
+                    if to.distance(me) < 0.5 * long + 0.55 && (-1.0..tall + 1.2).contains(&(p.y - at.y)) && open() {
                         let v = self.all[i].ahead();
                         let kg = tall * tall * long * 60.0;
                         self.hits.push((Vec3::new(v.x, 0.25, v.y).normalize(), (kg * 4.0).clamp(300.0, 900.0)));
@@ -1180,14 +1188,20 @@ impl Fauna {
             }
             match m.kind.meshes.iter().position(|x| d < x.3 * b.size) {
                 Some(l) => seen.push((b.kind, l, i)),
-                None if d < 420.0 * m.rig.tall.max(0.3) + 300.0 => far.push((b.kind, i)),
+                // (the pictures know no way of lying: a dead one keeps its smallest mesh)
+                None if d < 420.0 * m.rig.tall.max(0.3) + 300.0 => if b.dead() { seen.push((b.kind, m.kind.meshes.len() - 1, i)) } else { far.push((b.kind, i)) },
                 None => {}
             }
         }
         // the nearest ones, if there are more than fit
         if seen.len() > MOST {
-            seen.sort_by(|a, b| self.all[a.2].at.distance_squared(cam.pos).total_cmp(&self.all[b.2].at.distance_squared(cam.pos)));
-            seen.truncate(MOST);
+            // (dead ones first: the pictures cannot lie down)
+            seen.sort_by(|a, b| {
+                let (a, b) = (&self.all[a.2], &self.all[b.2]);
+                b.dead().cmp(&a.dead()).then_with(|| a.at.distance_squared(cam.pos).total_cmp(&b.at.distance_squared(cam.pos)))
+            });
+            // the rest are drawn as pictures, not left out
+            far.extend(seen.split_off(MOST).into_iter().map(|s| (s.0, s.2)));
         }
         seen.sort();
         far.sort();
