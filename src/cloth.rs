@@ -1910,7 +1910,9 @@ impl Wardrobe {
         let body = &s.body;
         t.body.normals_into(body, &mut self.scr.bn);
         // Snap to the animated anchors on teleports and after suspended frames.
-        let jump = self.prev.len() != body.len() || dt > 0.12 || body[0].distance_squared(self.prev[0]) > 0.09;
+        // (a runner covers more than 0.3 m in one long picture: what counts as a teleport grows with the time that passed)
+        let far = 0.3f32.max(dt * 12.0);
+        let jump = self.prev.len() != body.len() || dt > 0.12 || body[0].distance_squared(self.prev[0]) > far * far;
         if jump {
             self.prev.clear();
             self.prev.extend_from_slice(body);
