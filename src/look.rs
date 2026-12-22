@@ -11,6 +11,7 @@
 // the real clothes, and there are no grass blades (their haze is drawn), trees, clouds, mist, water or rays.
 use super::*;
 use crate::houses;
+use crate::lamps;
 use crate::things;
 use glam::{DVec2, Vec2};
 use worldsim::people::trades;
@@ -696,6 +697,12 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     }
     d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     homes.pick(eye.as_dvec3(), vp, 8000.0);
+    lamps::set_hour(hour as f32);
+    if let Some(i) = house.filter(|_| made.is_some()).and_then(|h| h.inner) {
+        lamps::sits_up(i.seed);
+    }
+    let lamps = lamps::Lamps::new(&gpu, &g, hdr, 4);
+    lamps.prepare(q, eye);
     // (new houses get their rooms a few at a time)
     for _ in 0..80 {
         rooms.prepare(q, &homes, eye, vp, tan, s.focus.as_dvec2());
@@ -731,6 +738,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         p.set_bind_group(0, &sky_bg, &[]);
         p.draw(0..3, 0..1);
     }
+    lamps.draw(d, &mut e, &depth, &scene_view);
     q.submit(Some(e.finish()));
     last_pass(&gpu, &g, &depth, &scene_view, &display_view);
 

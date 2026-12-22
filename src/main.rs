@@ -13,6 +13,7 @@ mod folk;
 mod paths;
 mod human;
 mod inside;
+mod lamps;
 mod params;
 mod things;
 mod pipes;
@@ -412,6 +413,7 @@ struct Renderer {
     birds: std::cell::RefCell<Option<birds::Birds>>,
     homes: Option<towns::Homes>,
     rooms: Option<rooms::Rooms>,
+    lamps: lamps::Lamps,
     weather: std::cell::Cell<weather::Weather>,
     rain: weather::Rain,
     prof: prof::Prof,
@@ -1033,6 +1035,7 @@ impl Renderer {
             if let Some(r) = &self.rooms {
                 r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
             }
+            self.lamps.prepare(q, cam.pos);
         }
         self.update_inf(cam, scrolled);
         q.write_buffer(&self.args, 0, bytemuck::cast_slice(&[4u32, 0, 0, 0]));
@@ -1727,6 +1730,7 @@ impl Renderer {
                 b.trail(&mut e, &self.taa.trail);
             }
         }
+        self.lamps.draw(d, &mut e, &self.depth, &self.hdr_view);
         // Underwater optical shader & split half-above / half-below meniscus waterline pass
         let uw_on = self.underwater.draw(q, &mut e, cam.pos, p_waves);
         self.prof.mark(&mut e, "underwater + meniscus");
@@ -3285,6 +3289,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     ][..], &shadow_both_entry[..], &ray_entry[..], &cloud_sh[..]].concat() };
     let homes = towns::Homes::new(&gpu, &walls);
     let rooms = homes.as_ref().map(|h| rooms::Rooms::new(&gpu, &walls, h));
+    let lamps = lamps::Lamps::new(&gpu, &g_buf, fmt, msaa_n);
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
     taa.fsr = fsr::Fsr::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, &taa.trail, full_w, full_h);
@@ -3400,6 +3405,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         birds: std::cell::RefCell::new(birds),
         homes,
         rooms,
+        lamps,
         weather: Default::default(),
         rain,
         touch: std::cell::Cell::new([[0.0; 4]; 8]),
@@ -5052,6 +5058,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.wild.step(r, cam.pos, cam.fwd, &people, dt);
                         }
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
+                        lamps::set_hour(self.folk.hour());
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
                         span.1 = Instant::now();
