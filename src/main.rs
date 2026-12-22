@@ -3,6 +3,7 @@
 #[cfg(test)]
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
+mod build;
 mod above;
 mod creator;
 mod daylight;

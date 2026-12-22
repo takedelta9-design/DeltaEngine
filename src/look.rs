@@ -6,7 +6,7 @@
 // scenes: street, trades, square, interior, people. views: above (the camera the game is played with), wide (the same angle, far enough back for the
 // whole scene), eye. hours: 8, 13, 19, 23.
 //
-// Real: homes.wgsl, rooms.wgsl, the ground of ground.wgsl (with `built`, so the streets), the sky, the sun's shadow maps, ssao, bloom, post.wgsl,
+// Real: build.wgsl, homes.wgsl, rooms.wgsl, the ground of ground.wgsl (with `built`, so the streets), the sky, the sun's shadow maps, ssao, bloom, post.wgsl,
 // the light of the hour. Not real: the ground materials and the furniture are made up here, the people are featureless figures in the colours of
 // the real clothes, and there are no grass blades (their haze is drawn), trees, clouds, mist, water or rays.
 use super::*;

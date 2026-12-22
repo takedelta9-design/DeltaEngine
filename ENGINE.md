@@ -632,6 +632,13 @@ It does not show what a picture looks like.
 - The words are set once per page (`set`, `flow`); clickable is what has a `To` or a day. "Go there" sets `visit`; main.rs puts the player on a street there (`towns::arrive`).
 - `OUT=<folder> WORLD=<folder> cargo test --release atlas_by_hand` draws fourteen views on Windows' own renderer (the processor, never the card). Look at them after changing anything here.
 
+## The building kit (`build.rs`, `build.wgsl`)
+What a building is made of is worked out in one place, from its `houses::Inside` and size:
+- `openings`: windows, front door and business board, wall by wall. `homes.wgsl` paints the far house from this list, `houses.rs` cuts the holes near by from it.
+- masses: walls, roof with gables, chimney, bridge planks. `build.wgsl` makes their triangles (picture, cascades, close sun map); `towns.rs` gives walls and roof their ray shapes.
+Collision still uses the walls' rectangle and the roof (`towns::Solid`): a piece that sticks out past them has to be added there.
+To add a shape: a number in `build.rs`, its triangles in `mass_point` (`build.wgsl`), its ray shape in `towns::ray_shapes`.
+
 ## Test pictures (`treeworld look`; `look.rs`, `look.wgsl`)
 Small fixed scenes drawn on the processor (apt `mesa-vulkan-drivers`), with no asset file. The same build gives the same bytes.
 

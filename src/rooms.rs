@@ -21,7 +21,9 @@ struct House {
     paint: [f32; 4],
     cover: [f32; 4],
     more: [f32; 4],
+    open: [u32; 4],
 }
+pub const HOUSE: usize = std::mem::size_of::<House>();
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Box3 {
@@ -77,7 +79,7 @@ fn picture(gpu: &Gpu, file: &str, format: wgpu::TextureFormat, n: u32) -> Option
     t
 }
 pub fn source() -> String {
-    format!("{}\n{}", include_str!("homes.wgsl"), include_str!("rooms.wgsl"))
+    format!("{}\n{}\n{}", include_str!("build.wgsl"), include_str!("homes.wgsl"), include_str!("rooms.wgsl"))
 }
 impl Rooms {
     pub fn new(gpu: &Gpu, l: &towns::Look3, homes: &towns::Homes) -> Rooms {
@@ -108,7 +110,7 @@ impl Rooms {
         let part = pipe("vs_part", "fs_part", &[one(std::mem::size_of::<Box3>(), &part_at)], None);
         let bind = |p: &wgpu::RenderPipeline, e: &[wgpu::BindGroupEntry]| landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("rooms"), layout: &p.get_bind_group_layout(0), entries: e });
         let base = || vec![wgpu::BindGroupEntry { binding: 0, resource: l.g.as_entire_binding() }, wgpu::BindGroupEntry { binding: 249, resource: homes.houses.as_entire_binding() }];
-        let bg_part = bind(&part, &[&base()[..], l.scene].concat());
+        let bg_part = bind(&part, &[&base()[..], &[wgpu::BindGroupEntry { binding: 254, resource: homes.openings.as_entire_binding() }], l.scene].concat());
         let buf = |label, size: usize| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let suns = [0, 1].map(|_| d.create_buffer(&wgpu::BufferDescriptor { label: Some("things sun"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
         // ---- the models
@@ -226,6 +228,7 @@ impl Rooms {
                 paint,
                 cover,
                 more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), 0.0],
+                open: t.open(*k),
             };
             let gap = inside::gap(s, focus);
             if !sees(at + Vec3::Y * (s.eave - floor) * 0.5, s.half.length() + 7.0) {
