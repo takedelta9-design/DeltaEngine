@@ -43,6 +43,21 @@ pub const TONES: u8 = 20;
 
 const INNER_OFF: f32 = 0.045; // clear of the sills
 
+// ---- by the hour. When each thing of Plan::timed is there
+pub const UNMADE: u8 = 0; // a bed, from getting up until somebody makes it
+pub const LAID: u8 = 1;   // a table at a meal: the hours the chimney smokes for one (lamps::cooking)
+pub const LEFT: u8 = 2;   // and between meals, while somebody is up
+// which of them are so at this hour, a bit each. At night, with all abed, none
+pub fn now(who: (u32, u8), h: f32) -> u8 {
+    let (seed, trade) = who;
+    let inn = trade as usize == INN;
+    let rise = if inn { 7.0 } else { crate::lamps::rises(seed) };
+    let made = rise + 2.5 + 2.0 * (worldsim::grid::hash(seed ^ 0x6d_ade) >> 8) as f32 / 16_777_216.0;
+    let meal = crate::lamps::cooking(seed, HOME, h);
+    let up = crate::lamps::awake(seed, trade, h);
+    ((h >= rise && h < made) as u8) << UNMADE | (meal as u8) << LAID | ((up && !meal) as u8) << LEFT
+}
+
 impl Maker<'_> {
     fn cloth(&mut self, lo: Vec3, hi: Vec3, tone: u8, storey: usize) {
         let (a, b) = (lo.min(hi), lo.max(hi));
@@ -394,6 +409,160 @@ impl Maker<'_> {
                 }
             }
             _ => {}
+        }
+    }
+
+    // ---------------------------------------------------------------- what the hour brings
+    fn at_hour(&mut self, when: u8, a: Vec3, b: Vec3, tone: u8, storey: u8) {
+        self.p.timed.push((when, Part { lo: a.min(b), hi: a.max(b), stuff: CLOTH, storey, room: 0, tone }));
+    }
+    // the bedclothes thrown back: `p` is the bed, its head to the wall
+    fn unmade(&mut self, p: Put, t: u8) {
+        let m = &crate::things::all()[p.what as usize];
+        let (wide, long) = (m.size.x, m.size.z);
+        // (as high as one lies on it: folk::spots)
+        let high = p.at.y + m.slots.first().map_or(0.45, |s| s.y);
+        let feet = way_of(p.turn);
+        let side = feet.perp();
+        let at = Vec2::new(p.at.x, p.at.z);
+        // across the bed, along it towards the feet, up
+        let bx = |s: &mut Self, a: (f32, f32), b: (f32, f32), y: (f32, f32), tone: u8| {
+            let (p0, p1) = (at + side * a.0 + feet * b.0, at + side * a.1 + feet * b.1);
+            s.at_hour(UNMADE, Vec3::new(p0.x, high + y.0, p0.y), Vec3::new(p1.x, high + y.1, p1.y), tone, p.storey);
+        };
+        let sheet = if t == POOR { LINEN } else { WHITE };
+        let cover = match t {
+            POOR => self.d.one(&[SACKING, GREY, BROWN]),
+            PLAIN => self.d.one(&[GREY, BLUE, OCHRE, BROWN]),
+            COMFORTABLE => self.d.one(&[MADDER, BLUE, SAGE, OCHRE]),
+            _ => self.d.one(&[WINE, NAVY, GREEN, WHITE]),
+        };
+        let half = wide * 0.5;
+        bx(self, (-half + 0.05, half - 0.05), (-long * 0.18, long * 0.34), (-0.10, 0.012), sheet);
+        // the pillows, pushed about and dented in the middle
+        for k in 0..if wide > 1.2 { 2 } else { 1 } {
+            let mid = if wide > 1.2 { (k as f32 - 0.5) * half } else { 0.0 } + self.d.of(-0.07, 0.07);
+            let b = -long * 0.5 + self.d.of(0.16, 0.30);
+            bx(self, (mid - 0.24, mid - 0.05), (b, b + 0.28), (-0.10, 0.11), sheet);
+            bx(self, (mid - 0.06, mid + 0.06), (b + 0.02, b + 0.26), (-0.10, 0.065), sheet);
+            bx(self, (mid + 0.05, mid + 0.24), (b - 0.03, b + 0.25), (-0.10, 0.095), sheet);
+        }
+        // the cover in a heap towards the feet, more to one side
+        let s = if self.d.next() < 0.5 { -1.0 } else { 1.0 };
+        for k in 0..4 {
+            let a = s * (half - 0.14 - k as f32 * wide * 0.17) + self.d.of(-0.05, 0.05);
+            let b = long * 0.5 - 0.34 - self.d.of(0.0, 0.30);
+            let up = self.d.of(0.07, 0.17) - k as f32 * 0.018;
+            bx(self, (a - 0.13, a + 0.13), (b - 0.22, b + 0.24), (-0.09, up), cover);
+        }
+        // and a corner of it over the edge
+        let b = long * self.d.of(0.02, 0.22);
+        bx(self, (s * (half - 0.02), s * (half + 0.03)), (b - 0.28, b + 0.20), (-0.32, 0.05), cover);
+    }
+    // on a table: at a meal a place for everybody with food in the middle, else one or two things left out
+    fn set_table(&mut self, p: Put, t: u8, places: usize, meal: bool) {
+        let all = crate::things::all();
+        let size = all[p.what as usize].size;
+        let h = half_of(size, p.turn);
+        let top = p.at.y + size.y + 0.007; // on the cloth, where there is one
+        let at = Vec2::new(p.at.x, p.at.z);
+        let x = h.x >= h.y;
+        let (along, over) = if x { (Vec2::X, Vec2::Y) } else { (Vec2::Y, Vec2::X) };
+        let (long, deep) = (h.x.max(h.y), h.x.min(h.y));
+        // (a lamp or a candle may stand in the middle already)
+        let taken = self.p.puts.iter().any(|q| q.what != p.what && q.storey == p.storey && (q.at.y - p.at.y - size.y).abs() < 0.08 && (Vec2::new(q.at.x, q.at.z) - at).length() < 0.3);
+        let bx = |s: &mut Self, when: u8, c: Vec2, half: Vec2, y: (f32, f32), tone: u8| {
+            s.at_hour(when, Vec3::new(c.x - half.x, top + y.0, c.y - half.y), Vec3::new(c.x + half.x, top + y.1, c.y + half.y), tone, p.storey);
+        };
+        let plate = if t == POOR { WOOD } else { WHITE };
+        let cup = match t { POOR => BROWN, PLAIN => GREY, COMFORTABLE => BLUE, _ => WHITE };
+        if meal {
+            let a_side = ((long * 2.0 / 0.42) as usize).max(1);
+            for k in 0..places.min(a_side * 2) {
+                let (row, col) = (k % 2, k / 2);
+                let in_row = places.min(a_side * 2).saturating_sub(row).div_ceil(2);
+                let a = (col as f32 - (in_row as f32 - 1.0) * 0.5) * (long * 2.0 / a_side as f32);
+                let c = at + along * a + over * if row == 0 { -(deep - 0.15) } else { deep - 0.15 };
+                // (round enough from two boxes across each other)
+                bx(self, LAID, c, Vec2::new(0.11, 0.075), (0.0, 0.014), plate);
+                bx(self, LAID, c, Vec2::new(0.075, 0.11), (0.0, 0.0155), plate);
+                let food = self.d.one(&[OCHRE, BROWN, SAGE]);
+                bx(self, LAID, c, Vec2::splat(0.05), (0.014, 0.034), food);
+                bx(self, LAID, c + along * 0.15, Vec2::splat(0.033), (0.0, 0.09), cup);
+            }
+            if !taken {
+                if t >= COMFORTABLE {
+                    // a tureen with its lid
+                    bx(self, LAID, at, Vec2::splat(0.11), (0.0, 0.11), WHITE);
+                    bx(self, LAID, at, Vec2::splat(0.075), (0.11, 0.145), WHITE);
+                    bx(self, LAID, at, Vec2::splat(0.022), (0.145, 0.18), cup);
+                } else {
+                    // the pot from the stove, on a board
+                    bx(self, LAID, at, Vec2::splat(0.14), (0.0, 0.018), WOOD);
+                    bx(self, LAID, at, Vec2::splat(0.105), (0.018, 0.17), IRON);
+                }
+                bx(self, LAID, at + along * 0.27, Vec2::new(0.10, 0.065), (0.0, 0.075), BROWN);
+            }
+        } else {
+            let c = at + along * self.d.of(-0.5, 0.5) * long + over * self.d.of(-0.4, 0.4) * deep;
+            bx(self, LEFT, c, Vec2::splat(0.033), (0.0, 0.09), cup);
+            let c = at - along * self.d.of(0.25, 0.6) * long + over * self.d.of(-0.3, 0.3) * deep;
+            match (self.d.next() * 3.0) as u8 {
+                // a jug
+                0 => {
+                    bx(self, LEFT, c, Vec2::splat(0.06), (0.0, 0.15), plate);
+                    bx(self, LEFT, c, Vec2::splat(0.038), (0.15, 0.21), plate);
+                    bx(self, LEFT, c + along * 0.08, Vec2::splat(0.014), (0.05, 0.16), plate);
+                }
+                // mending, or the washed linen folded
+                1 => {
+                    let tone = self.d.one(&[LINEN, BLUE, MADDER, GREY]);
+                    bx(self, LEFT, c, Vec2::new(0.15, 0.11), (0.0, 0.035), tone);
+                    bx(self, LEFT, c + over * 0.04, Vec2::new(0.11, 0.08), (0.035, 0.065), LINEN);
+                }
+                // a paper and a letter
+                _ => {
+                    bx(self, LEFT, c, Vec2::new(0.16, 0.12), (0.0, 0.006), LINEN);
+                    bx(self, LEFT, c + along * 0.05 + over * 0.07, Vec2::new(0.07, 0.05), (0.006, 0.011), WHITE);
+                }
+            }
+        }
+    }
+    // after everything else: it has its own dice and moves nothing
+    pub(super) fn by_the_hour(&mut self) {
+        let i = *self.i;
+        self.p.who = (i.seed, i.trade);
+        let home = i.trade == HOME;
+        if !home && i.trade as usize != INN {
+            return;
+        }
+        self.d = Dice(i.seed ^ 0x70_0b5);
+        let t = tier(i.facts.wealth).max(if home { POOR } else { PLAIN });
+        let all = crate::things::all();
+        let puts = self.p.puts.clone();
+        let is = |p: &Put, id: &str| all[p.what as usize].id == id;
+        for p in puts.iter().filter(|p| is(p, "bed_single") || is(p, "bed_double")) {
+            // (one or another was made at once)
+            if self.d.next() < 0.85 {
+                self.unmade(*p, t);
+            }
+        }
+        // the family eats at one table: the kitchen's, else the living room's. An inn serves at all of them
+        let tables: Vec<Put> = puts.iter().filter(|p| is(p, "table")).copied().collect();
+        let what = |p: &Put| self.p.rooms[p.room as usize].what;
+        let eats = tables.iter().position(|p| what(p) == Use::Kitchen).or_else(|| tables.iter().position(|p| what(p) == Use::Living)).unwrap_or(0);
+        let who = i.facts.home;
+        for (k, p) in tables.iter().enumerate() {
+            if !home {
+                let guests = 1 + (self.d.next() * 4.0) as usize;
+                self.set_table(*p, t, guests, true);
+                self.set_table(*p, t, guests, false);
+                continue;
+            }
+            if k == eats {
+                self.set_table(*p, t, (who.heads.saturating_sub(who.babies) as usize).clamp(1, 8), true);
+            }
+            self.set_table(*p, t, 0, false);
         }
     }
 

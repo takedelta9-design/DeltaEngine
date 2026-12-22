@@ -66,6 +66,7 @@ pub struct Rooms {
     inst: wgpu::Buffer,
     // which houses have rooms now, and where their parts lie in the list
     now: RefCell<Vec<(u32, std::ops::Range<u32>)>>,
+    states: RefCell<Vec<u8>>, // of `now`: what of the hour is in the parts buffer
     seen: RefCell<Vec<std::ops::Range<u32>>>,
     n_leaves: Cell<u32>,
     insides: wgpu::Buffer,
@@ -207,6 +208,7 @@ impl Rooms {
             index,
             inst: buf("things placed", THINGS * std::mem::size_of::<Inst>()),
             now: Default::default(),
+            states: Default::default(),
             seen: Default::default(),
             n_leaves: Cell::new(0),
             drawn: Default::default(),
@@ -238,17 +240,23 @@ impl Rooms {
             }
         }
         want.sort();
-        if want.len() != now.len() || want.iter().zip(now.iter()).any(|(a, b)| *a != b.0) {
+        // what of the hour is so in each of them (beds, tables)
+        let hour = lamps::hour();
+        let states: Vec<u8> = want.iter().map(|k| inside::plan_of(*k).map_or(0, |m| houses::now(m.plan.who, hour))).collect();
+        let mut were = self.states.borrow_mut();
+        if want.len() != now.len() || want.iter().zip(now.iter()).any(|(a, b)| *a != b.0) || *were != states {
             let mut all: Vec<Box3> = vec![];
             let mut l: Vec<(u32, std::ops::Range<u32>)> = vec![];
             for k in &want {
                 let Some(m) = inside::plan_of(*k) else { continue };
-                if all.len() + m.plan.parts.len() > PARTS {
+                let state = houses::now(m.plan.who, hour);
+                let timed = m.plan.timed.iter().filter(|t| state & 1 << t.0 != 0).map(|t| &t.1);
+                if all.len() + m.plan.parts.len() + timed.clone().count() > PARTS {
                     break;
                 }
                 let first = all.len() as u32;
                 let house = l.len() as u32;
-                all.extend(m.plan.parts.iter().map(|p| Box3 { lo: p.lo.into(), tag: p.stuff as u32 | (p.storey as u32) << 8 | (p.room as u32) << 16 | (p.tone as u32) << 24, hi: p.hi.into(), house, turn: [0.0, 0.0, 1.0, 0.0] }));
+                all.extend(m.plan.parts.iter().chain(timed).map(|p| Box3 { lo: p.lo.into(), tag: p.stuff as u32 | (p.storey as u32) << 8 | (p.room as u32) << 16 | (p.tone as u32) << 24, hi: p.hi.into(), house, turn: [0.0, 0.0, 1.0, 0.0] }));
                 l.push((*k, first..all.len() as u32));
             }
             q.write_buffer(&self.parts, 0, bytemuck::cast_slice(&all));
@@ -259,6 +267,7 @@ impl Rooms {
                 homes.mark(q, *k, i as u32 + 1);
             }
             *now = l;
+            *were = states;
         }
         // ---- where they are, and which of them can be seen
         let r = vp.transpose();
