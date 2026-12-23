@@ -120,7 +120,7 @@ pub fn ago(m: f32) -> String {
 }
 
 // ---- The kept pictures: one after the other, each with its words in front. Four by four pixels are 8 bytes, the way graphics cards read them (BC1)
-const WORDS: usize = 160;
+pub const WORDS: usize = 160;
 const SIZE: usize = WORDS + M * M / 2;
 pub fn pack(px: &[[u8; 4]]) -> Vec<u8> {
     let m = (px.len() as f64).sqrt() as usize;

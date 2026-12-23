@@ -1,6 +1,7 @@
 // worldsim <seed>: makes a world into ../worlds/<seed>, or into the folder given after it
 // worldsim tell <folder> stories [how many] | job <name> [how many]: the longest chains of what came from what; what came of one job
 // worldsim tell <folder> [world | work | ills | place, person, business, home or sickness and its number | anything to look for]
+// worldsim page <folder> [<another folder>]: people.html once more, for a world that is there already; in the other folder the same for the net
 // worldsim jobs: the cards there are, and which titles have none. JOBS=<folder> before any command: the cards of that folder instead
 // worldsim people <folder> [<folder for pictures>]: people for a world that is there already. Nothing else in it changes. The pictures are what
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
@@ -93,6 +94,14 @@ fn main() {
             println!("{:14} {:10} in {:6} patches, at most {}", SMALL_KINDS[k].name, l.iter().sum::<u64>(), l.len(), l.iter().max().unwrap_or(&0));
         }
         return;
+    }
+    if a.get(1).is_some_and(|s| s == "page") {
+        let dir = a.get(2).expect("the folder of a world");
+        if let Err(e) = worldsim::people::book::page::again(dir.as_ref(), a.get(3).map(|s| s.as_ref())) {
+            eprintln!("{dir}: {e}");
+            std::process::exit(1);
+        }
+        return println!("{dir}/people.html");
     }
     if a.get(1).is_some_and(|s| s == "tell") {
         use worldsim::people::book::{Book, To};

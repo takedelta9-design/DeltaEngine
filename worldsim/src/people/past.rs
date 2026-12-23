@@ -11,15 +11,15 @@ pub struct Can { pub who: u32, pub card: u32, pub much: f32, pub years: f32 }
 pub struct Past {
     role: Vec<u32>,
     pub told: Vec<Told>,
-    texts: Vec<String>,
-    cards: Vec<String>,
-    kept: Vec<Kept>,
-    skills: Vec<Can>,
-    how: HashMap<u32, u32>, // who died of something with a name: what it was
+    pub(super) texts: Vec<String>,
+    pub(super) cards: Vec<String>,
+    pub(super) kept: Vec<Kept>,
+    pub(super) skills: Vec<Can>,
+    pub(super) how: HashMap<u32, u32>, // who died of something with a name: what it was
     mine: Index,  // of a person: what happened to them
-    keeps: Index, // what they remember
+    pub(super) keeps: Index, // what they remember
     can: Index,
-    after: Index, // of something that happened: what came of it
+    pub(super) after: Index, // of something that happened: what came of it
 }
 fn sum(d: &[u32]) -> u32 {
     d.iter().fold(7, |a, x| a.wrapping_mul(16777619) ^ x)

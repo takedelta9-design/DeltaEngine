@@ -3,6 +3,14 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## Next
+**The people of a world on the phone.** `people.html` (people.bat) is new: an app made for a phone that works on the PC too, half as large as before.
+- **Stories**: what led to what, step by step, with everybody in it to tap on. The best 3,000 of a world, by feeling or shuffled
+- **Lives**: anybody's life with work, family, what stays with them and what they know how to do. Somebody can be followed
+- **Years**: slide through 300 years on the map, see towns appear and grow, and read what was talked about
+- **Places**: every town with its stories, businesses and homes
+- `worldsim page <world>` makes it for a world that is there already, with no need to make a new one; `worldsim page <world> <folder>` makes the version for the net
+
 ## 0.12.5 (2026-12-23)
 The groundwork for a world with lives in it, and the first changes against the flat look.
 
@@ -12,7 +20,7 @@ The groundwork for a world with lives in it, and the first changes against the f
 - **All 144 job titles do something of their own**: 118 jobs with 531 kinds of work and 556 dangers. The doctor comes or comes too late, a roof is finished before winter or not, a bank shuts its doors, a mine runs short of air
 - Who has a trouble looks for a real person nearby who can help and has time. Work done well, done badly and never done each lead somewhere else. People get better by doing it and by standing beside somebody good
 - Businesses live and die by it: losses, strikes, people sent away, owners who can no longer lead. A hard winter, a storm or a failed harvest hits a whole region at once
-- People are called by what they really do and talk about what weighs on them. Their pages on the map and in `people.html` tell what they went through
+- People are called by what they really do and talk about what weighs on them. Their pages on the map tell what they went through
 - A new job is a file, not code: `docs/JOBS.md`
 
 **The look of towns, land and people**, not yet tried on every graphics card
