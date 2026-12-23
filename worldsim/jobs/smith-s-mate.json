@@ -129,7 +129,7 @@
         { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "the winter evenings by the forge fire with {other}" }
       ],
       "bad": [
-        { "need": "watchman/fire seen in time", "p": 0.5 },
+        { "need": "watchman/fire seen in time", "who": "client", "p": 0.5 },
         { "wear": 0.2, "p": 0.3 },
         { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "p": 0.2, "says": "the night the forge fire crept into the house" },
         { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "p": 0.6, "says": "banked the forge badly and it flared in the night" },
@@ -166,7 +166,7 @@
       "then": [
         { "hurt": [2, 10], "who": "worker" },
         { "hurt": [20, 40], "lasting": 0.2, "who": "worker", "p": 0.05, "says": "lost the sight of an eye to a spark off the anvil" },
-        { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.04, "says": "could not face the sparks any more" }
+        { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.04, "says": "flinched at every spark after that" }
       ]
     },
     {
@@ -180,12 +180,12 @@
         { "need": "doctor/burn", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "hurt": [3, 14], "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "learn": 0.03, "who": "worker" },
-        { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.03, "says": "could not go near the fire after a burn at the forge" }
+        { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.03, "says": "was afraid of the fire after a burn at the forge" }
       ]
     },
     {
       "id": "grindstone burst",
-      "rate": 0.004,
+      "rate": 0.0015,
       "years": [1, 119],
       "of": ["tools", "blade"],
       "says": "was at the grindstone when it flew apart",
@@ -201,14 +201,14 @@
     },
     {
       "id": "smoke and grit",
-      "rate": 0.008,
+      "rate": 0.005,
       "years": [1, 119],
       "more": [{ "if": "worker.years", "from": 5, "to": 30, "times": 5 }, { "if": "person.age", "from": 28, "to": 55, "times": 2 }],
       "of": ["sickness", "tools"],
       "says": "began to cough from the forge smoke and the grinding grit",
       "then": [
         { "need": "doctor/worn lungs", "who": "worker", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "hurt": [10, 40], "lasting": 0.12, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [10, 40], "lasting": 0.08, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" }
       ]
     }

@@ -12,7 +12,8 @@ All rates are guesses. Around 1900 Canada had a smith for about 100 families (Ca
 - **scythes for the mowing:** a farm or herd, in summer, 0.8 a year. It cannot wait long.
 - **fire in the forge at night:** a smithy in winter, 0.7 a year.
 
-Dangers: a horse's kick, hot scale in the eye, iron that only looks cold, a grindstone that flies apart, smoke and grit.
+Dangers: a horse's kick, hot scale in the eye, iron that only looks cold, a grindstone that flies apart (very seldom: it is
+turned by hand), smoke and grit.
 Sheffield's dry grinders hardly lived past 35, wet grinders rarely past 45 (old doctors, read second-hand). A mate grinds wet and not all day, so the cough here is far milder. Guess.
 
 ## 3. What it does to people
@@ -23,25 +24,30 @@ Sheffield's dry grinders hardly lived past 35, wet grinders rarely past 45 (old 
 - The mate can be proud of a first billhook, ashamed of spoilt work, lamed or killed. Fear of fire or tools can make them give up.
 
 ## 4. Threads
-- Asks: charcoal burner (bad or no coal), farm hand (bad or no scythes), watchman (night fire), bonesetter, later doctor (kick), doctor (burn, wound, lungs), healer (wound fever before 90).
-- Is asked: whoever needs tools ground or the forge fed.
+- Asks: charcoal burner (bad or no coal), farm hand (bad or no scythes), watchman (night fire, at the smith's own house), bonesetter, later doctor (kick), doctor (burn, wound, lungs), healer (wound fever before 90).
+- Is asked: the miner and the mine captain for tools to sharpen.
 - With no mate, the striker or the smith does it.
 
 ## 5. Measured
-`try_job.py`: nothing has to be changed. To look at: nobody does the job in years 251 to 300. That is right, it ends in 119.
-It prints busy 0 % for the same reason. My own estimate is 25 % in years 51 to 100, before other jobs ask.
+`try_job.py` with the smith, striker, metalworker and plumber beside it: nothing has to be changed. To look at: nobody does
+the job in years 251 to 300. That is right, it ends in 119. The numbers below come from a copy of the program that prints
+every 50 years; it lives the same world.
 
 | years 51 to 100 | a year |
 |---|---|
-| people (with smiths who do it on the side) | 29 |
-| tools / coal / scythes / night fire | 356 / 100 / 121 / 14 |
-| kick / eye / hot iron / cough / grindstone | 1.0 / 1.8 / 1.6 / 0.6 / 0.1 |
-| dead, mean of years 1 to 119 | 0.03 |
+| people (with smiths who do it on the side) | 42 |
+| tools / coal / scythes / night fire | 364 / 111 / 116 / 15 |
+| well, badly, by themselves or not (%) | 91/6/3, 86/7/6, 86/8/6, 87/3/10 |
+| kick / eye / hot iron / cough / grindstone | 1.3 / 2.7 / 2.3 / 0.5 / under 0.1 |
+| busy on its own works | 17 % |
+
+One mate died of it in years 1 to 119 in this try (a kick). Such counts swing; a few are to be expected.
+Of mates over fifty 33 in 100 are lame (0.3 or more), of all that age 1 (small sample).
 
 Three lives it printed:
-- Marek Sokol starts as a mate and dies of a horse's kick the same year, at 16.
-- Rose Thorne opens her own smithy at 31. She "brought home wet coal full of stone that would not weld". Later come "the weeks the forge stood cold and nothing was earned" and a billhook that held.
-- Jana Potter comes to the forge at 43. At 51 she "could not go near the fire after a burn". At 63 she "was at the grindstone when it flew apart". At 65 she "began to cough".
+- Kamila Morozov, 20: forged a billhook from the first heat to the last and it held.
+- Pavel Lisov, 46: the talk round the anvil with Goran Lisov while the irons heated.
+- Kathleen Devlin, 29: was afraid of the fire after a burn at the forge.
 
 ## 6. In the game (for later)
 At five the mate rakes out the ash and the bellows wheeze. All morning the anvil rings. Horses wait at noon. In the afternoon the grindstone throws sparks and neighbours stand talking. At dusk the fire is covered.
