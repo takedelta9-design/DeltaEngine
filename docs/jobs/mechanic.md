@@ -37,8 +37,9 @@ It is asked by: carter, delivery driver, digger driver, fire fighter, herdsman, 
 for starts, brakes and wrecks.
 
 ## 5. Measured
-`try_job.py` with this card, the plumber and the finished cards it works with: 313 mechanics, 39 % busy, about 0.6 deaths
-a year from the card. Nothing has to be changed.
+`try_job.py` with this card and the plumber: 321 mechanics, 37 % busy. With all finished cards and the three jobs beside
+this one: about 560 mechanics, 19 % busy (the whole world has more garage workers then), about 0.5 deaths a year from the
+card. Nothing has to be changed.
 - "had passed Yana Reyes's car out of pity, and it failed them on the road."
 - "knew engines by their sound, and could make nothing of the new cars."
 - "has not spoken to Josef Belov since Marko Thorsen drove off the hill."

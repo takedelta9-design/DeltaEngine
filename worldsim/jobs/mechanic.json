@@ -36,19 +36,19 @@
         { "name": 0.01 },
         { "need": "parts clerk/part to find", "who": "worker", "with": "client", "p": 0.07 },
         { "feel": "pride", "by": 0.18, "of": "machine", "who": "worker", "p": 0.006, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 3 }], "says": "heard what was wrong with {client}'s car before the bonnet was up" },
-        { "feel": "joy", "by": 0.1, "of": "road", "who": "client", "p": 0.02, "says": "had hardly said what was wrong before {by} had the engine running" },
+        { "feel": "joy", "by": 0.1, "of": "road", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "p": 0.02, "says": "had hardly said what was wrong before {by} had the engine running" },
         { "tie": 0.3, "who": "client", "p": 0.012, "more": [{ "if": "worker.warm", "from": 0.4, "to": 0.8, "times": 3 }, { "if": "who.purse", "from": 1.5, "to": 0.3, "times": 3 }], "call": "free" },
-        { "feel": "joy", "by": 0.18, "of": "road", "who": "client", "so": "free", "says": "was never sent a bill by {by} for getting the car going" }
+        { "feel": "joy", "by": 0.18, "of": "road", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "so": "free", "says": "was never sent a bill by {by} for getting the car going" }
       ],
       "bad": [
         { "tie": -0.2, "who": "client" },
         { "name": -0.05 },
-        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.25, "says": "paid {by} for a new part and the car still would not go" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "p": 0.25, "says": "paid {by} for a new part and the car still would not go" },
         { "pay": 2, "who": "client", "p": 0.15 },
         { "need": "mechanic/car that will not start", "who": "client", "p": 0.45, "same": true, "after": [3, 30] }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.08, "of": "road", "who": "client", "p": 0.4, "says": "walked for weeks past a car that would not start" },
+        { "feel": "weary", "by": 0.08, "of": "road", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "p": 0.4, "says": "walked for weeks past a car that would not start" },
         { "purse": -3, "who": "client", "p": 0.3 },
         { "leave": "sacked", "who": "client", "p": 0.015, "more": [{ "if": "year", "from": 272, "to": 232, "times": 0.2 }, { "if": "place.people", "from": 300, "to": 50, "times": 3 }], "says": "lost the work after being late too often for want of a car" }
       ]
@@ -84,14 +84,14 @@
         { "kill": "in a car whose brakes gave way on the hill", "cause": "accident", "who": "client", "p": 0.03, "so": "gave", "call": "dead" },
         { "need": "fire fighter/people in a wreck", "who": "client", "so": "gave", "p": 0.2, "call": "trapped" },
         { "need": "doctor/broken bone", "else": "trapped", "p": 0.2 },
-        { "need": "mechanic/wreck to repair", "who": "client", "so": "gave", "p": 0.7, "same": true },
-        { "feel": "fear", "by": 0.45, "of": "road", "who": "client", "so": "gave", "says": "trod on brakes that {by} had done, and they were not there" },
+        { "need": "mechanic/wreck to repair", "else": "trapped", "p": 0.75, "same": true },
+        { "feel": "fear", "by": 0.45, "of": "road", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "so": "gave", "says": "trod on brakes that {by} had done, and they were not there" },
         { "tie": -0.5, "who": "client", "so": "gave" },
         { "feel": "shame", "by": 0.45, "of": "machine", "who": "worker", "so": "gave", "says": "had done the brakes {client} went off the road with" },
         { "feel": "grief", "by": 0.4, "of": "road", "who": "worker", "so": "dead", "says": "had done the brakes {client} died with, and went over that job every night" },
         { "need": "lawyer/somebody accused", "who": "worker", "so": "gave", "p": 0.12 },
         { "need": "innkeeper/evening at the inn", "who": "worker", "so": "dead", "p": 0.4 },
-        { "feel": "anger", "by": 0.55, "of": "road", "who": "bereaved", "so": "dead", "says": "has not spoken to {by} since {client} drove off the hill" },
+        { "feel": "anger", "by": 0.55, "of": "road", "who": "bereaved", "more": [{ "if": "who.age", "from": 14, "to": 12, "times": 0 }], "so": "dead", "says": "has not spoken to {by} since {client} drove off the hill" },
         { "tie": -0.7, "who": "bereaved", "so": "dead" },
         { "tie": -0.15, "who": "client", "else": "gave" },
         { "name": -0.04, "else": "gave" },
@@ -99,7 +99,7 @@
       ],
       "undone": [
         { "kill": "on a hill, with brakes worn to the metal", "cause": "accident", "who": "client", "p": 0.0015 },
-        { "feel": "fear", "by": 0.25, "of": "road", "who": "client", "p": 0.04, "call": "ran off", "says": "drove on worn brakes and ended in the ditch" },
+        { "feel": "fear", "by": 0.25, "of": "road", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "p": 0.04, "call": "ran off", "says": "drove on worn brakes and ended in the ditch" },
         { "need": "mechanic/wreck to repair", "so": "ran off", "p": 0.8 },
         { "need": "doctor/broken bone", "so": "ran off", "p": 0.12 }
       ]
@@ -130,18 +130,18 @@
         { "tie": 0.1, "who": "client" },
         { "name": 0.04 },
         { "need": "parts clerk/part to find", "who": "worker", "with": "client", "p": 0.45 },
-        { "feel": "joy", "by": 0.15, "of": "road", "who": "client", "p": 0.12, "says": "got the car back from {by} looking as if nothing had happened" },
+        { "feel": "joy", "by": 0.15, "of": "road", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "p": 0.12, "says": "got the car back from {by} looking as if nothing had happened" },
         { "feel": "pride", "by": 0.2, "of": "machine", "who": "worker", "p": 0.015, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 3 }], "says": "made a whole car again out of the wreck {client} brought in" }
       ],
       "bad": [
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 },
-        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "p": 0.6, "says": "paid {by} a month's wage for a car that pulled to one side ever after" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "p": 0.6, "says": "paid {by} a month's wage for a car that pulled to one side ever after" },
         { "pay": 4, "who": "client", "p": 0.2 },
         { "need": "mechanic/brakes to mend", "who": "client", "p": 0.2, "after": [15, 120] }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.12, "of": "road", "who": "client", "p": 0.4, "says": "could not have the wreck put right, and did without" },
+        { "feel": "weary", "by": 0.12, "of": "road", "who": "client", "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }], "p": 0.4, "says": "could not have the wreck put right, and did without" },
         { "purse": -6, "who": "client", "p": 0.4 }
       ]
     },
@@ -169,7 +169,7 @@
       "done": [
         { "name": 0.004 },
         { "need": "mechanic/brakes to mend", "who": "client", "p": 0.06 },
-        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.015, "more": [{ "if": "who.purse", "from": 1.5, "to": 0.3, "times": 4 }], "call": "failed", "says": "was told by {by} that the old car would not be let on the road again" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.015, "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 80, "to": 90, "times": 0 }, { "if": "who.purse", "from": 1.5, "to": 0.3, "times": 4 }], "call": "failed", "says": "was told by {by} that the old car would not be let on the road again" },
         { "tie": -0.25, "who": "client", "so": "failed" }
       ],
       "bad": [
@@ -180,7 +180,7 @@
         { "need": "doctor/broken bone", "who": "client", "so": "gave", "p": 0.25, "after": [20, 200] },
         { "feel": "shame", "by": 0.5, "of": "machine", "who": "worker", "so": "gave", "says": "had passed {client}'s car out of pity, and it failed them on the road" },
         { "need": "lawyer/somebody accused", "who": "worker", "so": "gave", "p": 0.3 },
-        { "feel": "anger", "by": 0.5, "of": "law", "who": "bereaved", "so": "dead", "says": "found out that {by} had passed the car that killed {client}" }
+        { "feel": "anger", "by": 0.5, "of": "law", "who": "bereaved", "more": [{ "if": "who.age", "from": 14, "to": 12, "times": 0 }], "so": "dead", "says": "found out that {by} had passed the car that killed {client}" }
       ],
       "undone": [
         { "purse": -5, "who": "client", "p": 0.15 }
@@ -236,7 +236,7 @@
       ],
       "says": "was under a car when it came off the jack",
       "then": [
-        { "kill": "under a car that came off its jack", "cause": "accident", "who": "worker", "p": 0.04, "call": "dead" },
+        { "kill": "under a car that came off its jack", "cause": "accident", "who": "worker", "p": 0.02, "call": "dead" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.6, "call": "broke" },
         { "hurt": [4, 15], "else": "broke", "p": 0.8 },
         { "feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "p": 0.35, "says": "cannot lie under a car without hearing the jack give" },
