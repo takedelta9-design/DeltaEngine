@@ -4,44 +4,42 @@
 The skipper answers for everybody on the boat. Early that is reading the sky and counting shares, late a radio forecast and pay sheets. The choice stays: sail or stay. Without a skipper nobody calls the boats in, signs on a crew, makes a boat ready or shares out the catch. The catch and the boat in distress are the fisher's work.
 
 ## 2. What turns up
-All four happen to a place with boats, and a skipper comes.
+All four happen to a fishery, and its own skipper sees to them first.
 
-| work | a year, for each such place | in the last 50 years |
+| work | a year, for each fishery | a year, late |
 |---|---|---|
-| boat to fit out (spring) | 2 | 110 a year |
-| storm warning | 4, up to 6 where it is cold | 223 a year |
-| men to sign on | 2 | 111 a year |
-| shares to pay out (autumn) | 2 | 99 a year |
+| boat to fit out (spring) | 1.2 | 128 |
+| storm warning | 1.8, up to 1.8 times that in a stormy year, more where it is cold | 247 |
+| men to sign on | 1.2 | 127 |
+| shares to pay out (autumn) | 1.1 | 108 |
 
-For each skipper a year: boat lost 1 in 55 (1 in 220 from year 270, half that for a master), bad season 1 in 20, nights at the helm 1 in 33, crew walks off 1 in 65 (more if hot-tempered or unskilled), over the side after one of the crew 1 in 170. The last two need a crew. The rates are guesses. Lost boats lean on Gloucester, Massachusetts: about 2 boats and 1.5 men in 100 a year up to 1884. US fishing lost about 1 worker in 900 a year in 2000 to 2017. Both come from a web search summary, not checked at the source.
+For each skipper a year: boat lost 1 in 80 (up to three times that in the stormiest years, a quarter after year 270, half for a master), bad season 1 in 29 (more in stormy years), nights at the helm 1 in 45, crew walks off 1 in 65 (more if hot-tempered, unskilled or ill spoken of), over the side after one of the crew 1 in 250. The last two need a crew. The rates are guesses. Lost boats lean on Gloucester, Massachusetts: about 2 boats and 1.5 men in 100 a year up to 1884. US fishing lost about 1 worker in 900 a year in 2000 to 2017. Both come from a web search summary, not checked at the source.
 
 ## 3. What it does to people
-- **Crew:** a misjudged gale can sweep somebody off the deck, ever more seldom after year 150. Others are caught out, cheated of a share, left in a patched boat or turned away on the quay. The young remember being asked out for a first season.
-- **Skipper:** shame and lost nerve after a death, shame after a lost boat or a lost crew, pride after a rescue, debts. Some drown.
-- **Town:** somebody stops speaking to the skipper. A death or a rescue can reach the history of the land.
+- **Crew:** a misjudged gale can sweep somebody off the deck, ever more seldom after year 150. Only those who were out in the boats in the last years, not the shed. Others are caught out, cheated of a share, left in a patched boat or turned away on the quay. A young one remembers being asked out for a first season, once.
+- **Skipper:** shame and lost nerve after a death, shame after a lost boat, pride after a rescue, debts. Some drown.
+- **Fishery:** a lost boat or a bad season costs money. A broke one shares nothing out and finds no crew.
+- **Town:** somebody stops speaking to the skipper. In a very stormy year a bad call leaves several boats in trouble.
 
 ## 4. Threads
-- **Asks:** fisher (boat in distress), deckhand (heavy weather), net maker (nets), cooper (barrels), striker (chain), fitter (pump), bonesetter or doctor (bone, heart), banker and storekeeper (debt), police officer (missing, theft), lawyer (accused), innkeeper and barkeeper (brawl, grief), and itself for a new crew. A bad call on the weather sends a boat into distress one time in five, more for a bold or indebted skipper.
-- **Asked:** fisher and deckhand ask for a boat to fit out and men to sign on.
+- **Asks:** fisher (boat in distress), deckhand (heavy weather), net maker (nets), cooper (barrels), striker (chain), fitter (pump), bonesetter or doctor (bone, heart), banker and storekeeper (debt), police officer (theft), lawyer (accused), innkeeper and barkeeper (brawl, grief), and itself (new boat, new crew).
+- **Asked by:** fisher and deckhand, for a boat to fit out and men to sign on.
 
 ## 5. Measured
-Tried with the fisher, deckhand, net maker, fish packer and plumber cards: `nothing that has to be changed`. 91 skippers, busy 17 % of their days. About 360 people work at the boats in years 251 to 300. Of the works 0 to 5 % are not done. This card's deaths a year, in steps of 50 years: 0.14, 0.48, 0.74, 0.54, 0.46, 0.24. The five cards of the boats together lose 15, 13, 14, 8, 4 and 2 of 1,000 a year at sea or off the quay. Small numbers, so they swing from try to try.
+Tried with the fisher, deckhand, net maker and fish packer and the other finished cards: `nothing that has to be changed`. 99 skippers, busy 19 % of their days. Of the works 0 to 9 % are not done. This card's deaths a year, in steps of 50 years: 0.12, 0.28, 0.34, 0.50, 0.38, 0.20. The five cards of the boats together lose 12, 11, 13, 6, 4 and 2 of 1,000 a year at sea or off the quay. Small numbers, so they swing from try to try.
 
-To look at: `who.age` under bad season "hardly ever changes anything". It keeps children from asking for credit; the tool only knows grown-up ages.
-
-Three lives from the last try:
-- **Malachy Madden.** Fisher at 16, the boats are his at 20. That year he pulls one of the crew out of the sea. His brother drowns, a season does not pay, and at 27 he dies with the boat in a gale and leaves three children.
-- **Sorcha Burke.** Deckhand, then skipper. At 56 she loses one of the crew by putting out into a gale and does not trust the sea again. Three years on she is brought in half drowned herself. At 64 it happens again: another of the crew is lost.
-- **Lida Hruska.** Fisher at 16. At 18 she loses the boat on the rocks, clings to the wreck all night, and takes over the company the same year. At 23 she sends a boat to sea half caulked.
+Three lives it printed:
+- **Isaac Ivanov**, net maker, the boats are his at 53. He misreads the sky, brings every boat in before a gale, is saved by a man who does not come back, is called timid, loses one of the crew, and drowns the same year at 59.
+- **Liam Hale**, the boats his at 23. A season does not pay and he sees the gear taken. The same year a mast he did not change kills one of the crew. He dies of the cold at 32.
+- **Dragan Vik**, a skipper, later a deckhand. At 42 he goes over the side. His wife Ema goes in after him. Both drown, and four children are left.
 
 ## 6. In the game
 Before four the skipper stands on the quay and looks at the sky, later listens to the forecast. At five the boats go or stay. In spring hulls lie on the beach among tar pots and sails. In autumn shares are counted out, loudly. After a drowning the skipper drinks alone. When the dead walk, a skipper is the way out by water: who gets a place, when to cross, where to land, and food from the sea. None of this is built.
 
 ## 7. What the rules cannot do yet
-1. **Who is at sea.** `mates` are anybody who works for the same business, net makers and fish packers too. Of 96 people this card's gales and masts killed in the last try, 36 worked ashore. Wanted: `who` for those on the boat, or `mates` of named jobs only.
-2. **The owner's own work.** With `to: firm` the leader is the client and is never sent, so another skipper would fit out the boat. So all works are on the place, and a skipper may serve a boat that is not theirs.
-3. **Boats and money.** A card cannot take a boat, close a business or add a debt. The skipper "came home without the boat" and sails next spring. Fitting out costs nothing and shares move no money.
-4. **Crews.** A card cannot hire or dismiss. Signing on leaves ties and memories only. A crew that walks off stays.
-5. **Weather.** A gale should be one day that reaches every boat on a coast, with each skipper choosing. Now each case is alone, and the fisher's and deckhand's gales are thrown apart from this one.
-6. **The drowned one's family.** No effect reaches the kin of a mate. The one who blames the skipper is a random grown-up.
-7. **Risk.** `risk` cannot change with the year, boldness or debt. So radio and engines lower deaths, not bad calls.
+1. **Who sails.** `mates` are all who work there. The card asks for a mark `boats` that fisher and deckhand set. A card cannot name the boat's people.
+2. **Boats.** A lost boat costs money and a new one is fitted out, but no boat is a thing that is gone.
+3. **Crews.** A card cannot hire or dismiss. Signing on leaves ties and memories only. A crew that walks off stays.
+4. **One gale.** Every fishery's warning and every fisher's gale is its own case. A stormy year loads them all, but no one night reaches a whole coast.
+5. **The drowned one's family.** No effect reaches the home of a mate. The one who turns against the skipper is a random grown-up.
+6. **Risk.** `risk` cannot change with the year, boldness or debt. So radio and engines lower deaths, not bad calls.
