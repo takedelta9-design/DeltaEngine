@@ -14,24 +14,24 @@ The rates are guesses that keep the brewer's hands busy.
 
 ## 3. What it does to people
 - A cask badly rinsed sours the next brew. A mouldy malt floor does the same.
-- The air at the bottom of a vat takes somebody. A mate at the top pulls them out, or goes down after them and stays too. The master who sent them does not sleep.
-- The free beer (until 240) makes a drinker. The drinker falls asleep with a tap running and is turned off, or falls from a ramp.
-- A full cask gets away and crushes a back or kills.
-- From 170 the free pints are stopped at one works after another. The workers are bitter and somebody at home is glad.
+- The air at the bottom of a vat takes somebody. A mate at the top hauls out who came round, or goes down after who did not and may stay too. The master who sent them does not sleep, and the family blames the brewery.
+- The free beer (until 240) makes a drinker. The drinker falls asleep with a tap running and is sent away, or falls from a ramp.
+- A full cask gets away and crushes a back (the bonesetter before 90, the doctor after) or kills. Only a death stays with the mates.
+- From 170 the free pints are stopped at one works after another. The workers are bitter, and where there was drink somebody at home is glad.
 - Years of the malt shovel leave an arm hanging crooked.
 
 ## 4. Threads
 Asks: brewer (spoiled brew), cooper (leaking barrel), doctor, bonesetter, apothecary, innkeeper (evening, drinking too much), police officer (quarrel at home), storekeeper (credit), lawyer. Is asked by the brewer for vats and casks.
 
 ## 5. Measured
-Tried together with the 81 finished cards and the other three of this group. 221 at the end, busy 18 %. A year at the end: casks 566, vats 251, malt floors 175. Dangers: free beer 3 (until 240), cask 5.3 (0.02 dead), found asleep 1.1 to 1.8, free beer stopped 0.3 to 0.7 (170 to 270), malt arm up to 1.2 (until 210). Vat deaths 0 to 0.08 a year, about one in twenty years. Nothing has to be changed.
+Tried beside the newest cards of all other jobs: 50,443 alive, everything fits together, nothing to change. 215 at the end, busy 19 %. A year in 251 to 300: casks 571, vats 244, malt floors 172. Dangers a year: free beer 3 to 4 (until 240), cask 5.0 (0.04 dead), found asleep 1.3 to 1.8, free beer stopped 0.3 to 0.8 (170 to 270), malt arm up to 1.3 (until 210). Vat deaths are up to 0.2 a year in a fifty-year mean and far fewer late (none to 0.02).
 
 For comparison: a US count of 1944 gave brewing about 64 disabling injuries in a million hours, far more than here. Here only injuries that are remembered or keep somebody home are counted.
 
 Three lives:
-- Estela Peralta, 17, "hauled Marta Prado up out of a vat by the collar" (year 48).
-- Helga Moe, 38, dies "going down into a vat after a mate" (year 189).
-- Dragan Baran "could not stop at the free pints", then "drank more than was good for them" and dies "of drink" at 31 (year 69).
+- Year 181, Drumskerry: a brew turns sour after the casks were rinsed, and Eoin Quinn, 24, dies in the bad air at the bottom of the vat. His mother still carries the fear of it.
+- Year 166, Bukovovo: Vlad Borov, 36, went without Anton Hruska's wages after the sacking.
+- Year 257, Culnagh: Alva Cahill, 63, hauled Cathal Breen up out of a vat by the collar.
 
 ## 6. In the game
 Wooden shovels scrape at dawn on the malting floor. Steam and the smell of wet oak. At noon the ration jug goes round; in the evening the hands sit on empty casks. In a world with the dead: a vat is a place to hide, and the bad air in it kills whoever hides there too long; casks roll over what comes up a ramp.

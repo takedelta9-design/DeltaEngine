@@ -33,9 +33,9 @@
       "bad": [
         { "need": "brewer/spoiled brew", "who": "client", "p": 0.3, "after": [20, 90] },
         { "need": "cooper/leaking barrel", "who": "client", "p": 0.2 },
-        { "need": "doctor/burn", "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ], "call": "burnt" },
-        { "hurt": [3, 14], "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ], "says": "was scalded rinsing casks with boiling water" },
-        { "need": "apothecary/ointment", "who": "worker", "p": 0.08, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
+        { "hurt": [3, 14], "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ], "says": "was scalded rinsing casks with boiling water", "call": "scald" },
+        { "need": "apothecary/ointment", "who": "worker", "so": "scald", "p": 0.5, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
         { "tie": -0.2, "who": "client", "p": 0.4 },
         { "feel": "shame", "by": 0.1, "of": "work", "who": "worker", "p": 0.15, "says": "sent a cask back to be filled that still stank" }
       ],
@@ -67,16 +67,17 @@
       "bad": [
         { "kill": "in the bad air at the bottom of a vat", "cause": "accident", "who": "worker", "p": 0.022, "more": [ { "if": "case.hands", "from": 1, "to": 2, "times": 0.35 }, { "if": "year", "from": 180, "to": 240, "times": 0.3 } ], "call": "gas" },
         { "kill": "going down into a vat after a mate", "cause": "accident", "who": "crew", "p": 0.15, "so": "gas", "call": "followed" },
-        { "hurt": [2, 9], "who": "worker", "p": 0.4, "says": "was sick for days from the air in a vat" },
-        { "feel": "fear", "by": 0.35, "of": "dark", "who": "worker", "p": 0.2, "says": "came to on the brewery floor with no breath in them" },
-        { "feel": "pride", "by": 0.3, "of": "work", "who": "crew", "else": "gas", "p": 0.4, "says": "hauled {by} up out of a vat by the collar" },
-        { "tie": 0.35, "who": "crew", "else": "gas", "p": 0.2 },
+        { "hurt": [2, 9], "who": "worker", "else": "gas", "p": 0.4, "says": "was sick for days from the air in a vat", "call": "overcome" },
+        { "feel": "fear", "by": 0.35, "of": "dark", "who": "worker", "so": "overcome", "p": 0.4, "says": "came to on the brewery floor with no breath in them" },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "crew", "so": "overcome", "p": 0.6, "says": "hauled {by} up out of a vat by the collar" },
+        { "tie": 0.35, "who": "crew", "so": "overcome", "p": 0.4 },
         { "feel": "shame", "by": 0.55, "of": "work", "who": "boss", "so": "gas", "says": "sent {by} down without trying the air with a candle" },
-        { "feel": "fear", "by": 0.35, "of": "dark", "who": "mates", "so": "gas", "p": 0.5, "says": "will not go down a vat since {by} was carried out" },
+        { "feel": "fear", "by": 0.35, "of": "dark", "who": "mates", "so": "gas", "p": 0.5, "says": "could not face a vat after {by} was carried out of one" },
+        { "feel": "anger", "by": 0.35, "of": "drink", "who": "bereaved", "so": "gas", "p": 0.4, "says": "blamed the brewery for the vat {by} went down into" },
         { "mark": "dry", "on": "firm", "who": "boss", "so": "gas", "p": 0.6, "more": [ { "if": "worker.mark/drinks", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 140, "to": 139, "times": 0 } ] },
         { "need": "lawyer/somebody accused", "who": "boss", "so": "gas", "p": 0.3, "more": [ { "if": "year", "from": 170, "to": 169, "times": 0 } ] },
-        { "news": "At {place} the air in an empty vat takes {by}, and then the one who went down to fetch them.", "weight": 0.6, "more": [ { "if": "case.dead", "from": 1, "to": 2, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 } ] },
-        { "news": "{by} goes down into an empty vat at {place} and does not come up.", "weight": 0.45, "p": 0.5, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
+        { "news": "At {place} the air in an empty vat takes {by}, and then the one who went down to fetch them.", "weight": 0.6, "more": [ { "if": "case.dead", "from": 2, "to": 1, "times": 0 } ] },
+        { "news": "{by} goes down into an empty vat at {place} and does not come up.", "weight": 0.45, "p": 0.5, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "case.dead", "from": 1, "to": 2, "times": 0 } ] }
       ],
       "undone": [
         { "till": -15, "who": "client" },
@@ -103,7 +104,7 @@
       "done": [
         { "name": 0.01 },
         { "tie": 0.1, "who": "crew", "p": 0.2 },
-        { "feel": "joy", "by": 0.07, "of": "food", "who": "worker", "p": 0.01, "says": "warm nights on the malting floor with the snow outside" }
+        { "feel": "joy", "by": 0.07, "of": "food", "who": "worker", "p": 0.01, "says": "spent long winter nights on the warm malting floor" }
       ],
       "bad": [
         { "till": -12, "who": "client" },
@@ -156,8 +157,8 @@
         { "need": "brewer/spoiled brew", "who": "boss", "p": 0.25 },
         { "feel": "anger", "by": 0.2, "of": "drink", "who": "boss", "p": 0.5, "says": "found {by} asleep with a tap running into the drain" },
         { "tie": -0.3, "who": "boss" },
-        { "leave": "sacked", "who": "worker", "p": 0.4, "says": "was turned off for being found asleep among the casks", "call": "turned off" },
-        { "feel": "weary", "by": 0.2, "of": "money", "who": "kin", "so": "turned off", "p": 0.6, "says": "the wages stopped when {by} was turned off" },
+        { "leave": "sacked", "who": "worker", "p": 0.4, "says": "was sent away for being found asleep among the casks", "call": "turned off" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "kin", "so": "turned off", "p": 0.6, "says": "went without {by}'s wages after the sacking" },
         { "need": "storekeeper/credit until payday", "who": "worker", "so": "turned off", "p": 0.4 },
         { "feel": "shame", "by": 0.2, "of": "drink", "who": "worker", "else": "turned off", "p": 0.4 }
       ]
@@ -173,11 +174,12 @@
       ],
       "says": "was caught under a full cask that got away",
       "then": [
-        { "kill": "under a cask that broke loose on the ramp", "cause": "accident", "who": "worker", "p": 0.004 },
+        { "kill": "under a cask that broke loose on the ramp", "cause": "accident", "who": "worker", "p": 0.004, "call": "crushed" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.4, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ], "call": "doctor" },
-        { "need": "bonesetter/bone to set", "else": "doctor", "p": 0.4, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ], "call": "setter" },
-        { "hurt": [4, 18], "lasting": 0.05, "else": "setter", "p": 0.6, "says": "wrenched their back under a full cask" },
-        { "feel": "fear", "by": 0.2, "of": "work", "who": "mates", "p": 0.08, "says": "saw {by} go down under a cask" }
+        { "hurt": [4, 18], "lasting": 0.05, "who": "worker", "else": "doctor", "p": 0.6, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ], "says": "wrenched their back under a full cask" },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.4, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ], "call": "setter" },
+        { "hurt": [4, 18], "lasting": 0.05, "who": "worker", "else": "setter", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ], "says": "wrenched their back under a full cask" },
+        { "feel": "fear", "by": 0.35, "of": "work", "who": "mates", "so": "crushed", "p": 0.6, "says": "saw {by} crushed by a cask on the ramp" }
       ]
     },
     {
@@ -186,7 +188,8 @@
       "years": [170, 270],
       "of": ["drink", "work"],
       "more": [
-        { "if": "firm.mark/dry", "from": 0, "to": 1, "times": 0 }
+        { "if": "firm.mark/dry", "from": 0, "to": 1, "times": 0 },
+        { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }
       ],
       "says": "had the free beer stopped at the works",
       "then": [
@@ -194,8 +197,8 @@
         { "feel": "anger", "by": 0.25, "of": "drink", "who": "worker", "p": 0.6 },
         { "feel": "anger", "by": 0.2, "of": "drink", "who": "mates", "p": 0.4 },
         { "tie": -0.25, "who": "boss" },
-        { "feel": "joy", "by": 0.2, "of": "family", "who": "kin", "p": 0.25, "says": "had {by} come home sober once the works beer was stopped" },
-        { "leave": "quits", "who": "worker", "p": 0.04, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 } ], "says": "left the brewery the week the free beer ended" }
+        { "feel": "joy", "by": 0.2, "of": "family", "who": "kin", "p": 0.5, "more": [ { "if": "worker.mark/drinks", "from": 1, "to": 0, "times": 0 } ], "says": "had {by} come home sober once the works beer was stopped" },
+        { "leave": "quits", "who": "worker", "p": 0.04, "says": "left the brewery the week the free beer ended" }
       ]
     },
     {
