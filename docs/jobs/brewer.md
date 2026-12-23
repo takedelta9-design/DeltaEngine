@@ -26,14 +26,14 @@ All rates are guesses. Real brewers fought sour beer every summer; how often is 
 Asks: brewery worker (vat, barrels), cooper, carter, banker, laboratory assistant, healer (evil eye, before 89), doctor, apothecary, lawyer, police officer, mayor, innkeeper (brawl). Is asked by: cook, innkeeper, roofer.
 
 ## 5. Measured
-Tried with the cards of cook, innkeeper, roofer, healer, mayor, police officer and plumber beside it, so that their asks arrive. 140 brewers at the end, busy 34 %. A year at the end: casks 964, beer for feasts 167, hops 140, spoiled brews 41 (12 % badly), hungry barley 1.3. Small beer 17 to 67 until 149, then none, as meant. Dangers a year: dues man 4.8, preached against 4.8 (150 to 250), scalded 0.8 (0.06 dead), kiln fire 0.5, vat burst 0.1 to 0.2. Nothing has to be changed.
+Tried together with the 81 finished cards and the other three of this group. 115 brewers at the end, busy 38 %. A year at the end: casks 931, beer for feasts 170, hops 115, spoiled brews 33 (9 % badly), hungry barley 0.7. Small beer 12 to 42 until 149, then none, as meant. Barley is rare because harvests rarely fail. Dangers a year: dues man 2.0, preached against about 2 (150 to 250), scalded 0.3 (0.02 dead), kiln fire 0.2, vat burst up to 0.1. Nothing has to be changed.
 
 For comparison: a huge porter vat burst in London in 1814 and killed eight. A US count of 1944 gave brewing about 64 disabling injuries in a million hours; our brewer is hurt far less, because most lifting and vat work is the brewery worker's.
 
 Three lives:
-- Year 167, Kinbawn: Callum Ahern's vat burst. Sinead Farrell, 17, died under the staves. Finbar Farrell never forgave him.
-- Year 3: Lily Brook had the hops to buy. Daniel Norwood Langfield, 39, remembers "the autumn the hops nearly took the roof over them".
-- Year 293: Martha Thorsen had a wedding, the inn asked for beer, a brawl followed, a knife was drawn, and Jelena Hayward still carries what happened to Stefan Hayward.
+- Year 151, Seranza: Carmen Delgado's vat burst. Sofia Blanco, 19, was knocked off her feet. Johan Amaro, 64, never forgave her.
+- Year 9: Ingrid Solberg, 39, "staked the brewery on the price of hops and lost".
+- Year 230: a wedding, then beer for the feast, then a brawl, and Dougal Mendes, 36, dies of a blow.
 
 ## 6. In the game
 Smoke from the malt kiln before light. At five the mash steams, at noon the casks roll to the inn, at dusk the brewer tastes. In a world with the dead: beer keeps when water does not, strong drink cleans a wound, a full cellar is worth fighting for, and casks make a barricade.

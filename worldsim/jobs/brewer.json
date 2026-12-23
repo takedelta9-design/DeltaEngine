@@ -75,7 +75,7 @@
         { "hurt": [2, 7], "who": "all", "share": 0.015, "more": [ { "if": "who.age", "from": 14, "to": 13, "times": 0 } ], "says": "had the gripes from sour beer" },
         { "feel": "anger", "by": 0.2, "of": "drink", "who": "other", "p": 0.6, "says": "paid {by} good money for beer like vinegar" },
         { "tie": -0.3, "who": "other" },
-        { "feel": "shame", "by": 0.2, "of": "drink", "who": "worker", "p": 0.5, "says": "let sour beer go out of the door" },
+        { "feel": "shame", "by": 0.2, "of": "drink", "who": "worker", "p": 0.3, "says": "let sour beer go out of the door" },
         { "name": -0.12 },
         { "need": "healer/evil eye", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
         { "need": "brewery worker/barrels to clean", "who": "client", "p": 0.5 },
@@ -179,7 +179,7 @@
       "done": [
         { "tie": 0.08, "who": "client" },
         { "name": 0.02 },
-        { "till": -12, "who": "worker", "p": 0.04, "more": [ { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 3 } ], "call": "unpaid" },
+        { "till": -12, "who": "worker", "p": 0.015, "more": [ { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 3 } ], "call": "unpaid" },
         { "feel": "anger", "by": 0.2, "of": "debt", "who": "worker", "so": "unpaid", "says": "{client} never paid for the last casks" },
         { "tie": -0.45, "who": "client", "so": "unpaid" }
       ],
