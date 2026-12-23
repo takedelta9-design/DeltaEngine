@@ -11,6 +11,7 @@
     {
       "id": "torn nets",
       "to": "firm",
+      "dues": true,
       "at": ["Fishing boats"],
       "rate": 5,
       "more": [
@@ -29,8 +30,8 @@
         { "tie": 0.05, "who": "client" },
         { "name": 0.015 },
         { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.003, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 4 }], "says": "was told that no net on that shore held like theirs" },
-        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.001, "more": [{ "if": "who.lame", "from": 0.02, "to": 0.3, "times": 25 }], "says": "kept going by the needle with a body fit for little else" },
-        { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "p": 0.002, "more": [{ "if": "who.grief", "from": 0.05, "to": 0.5, "times": 40 }], "says": "found some quiet over the knots after a loss" }
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.03, "more": [{ "if": "who.lame", "from": 0.1, "to": 0.05, "times": 0 }], "says": "kept going by the needle with a body fit for little else" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "p": 0.06, "more": [{ "if": "who.grief", "from": 0.08, "to": 0.04, "times": 0 }], "says": "found some quiet over the knots after a loss" }
       ],
       "bad": [
         { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "lost a good haul through a knot that {by} had tied" },
@@ -89,6 +90,7 @@
     {
       "id": "nets to bark",
       "to": "firm",
+      "dues": true,
       "at": ["Fishing boats"],
       "rate": 1,
       "years": [1, 262],
@@ -165,10 +167,9 @@
       "of": ["sickness", "blade"],
       "says": "got a poisoned hand from a fouled hook left in a net",
       "then": [
-        { "kill": "of a poisoned hand", "who": "worker", "p": 0.012 },
-        { "hurt": [7, 35], "who": "worker", "lasting": 0.03, "says": "sat weeks with a swollen hand and no work" },
-        { "need": "healer/fever to watch", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
-        { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.12, "of": "blade", "who": "worker", "p": 0.3 },
+        { "need": "healer/fever to watch", "who": "worker", "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.25, "more": [{ "if": "who.purse", "from": 3, "to": 0.5, "times": 2 }] }
       ]
     },
@@ -184,11 +185,10 @@
       "of": ["fire", "water"],
       "says": "was scalded over the barking copper",
       "then": [
-        { "kill": "scalded at the barking copper", "who": "worker", "p": 0.02 },
-        { "hurt": [10, 45], "who": "worker", "lasting": 0.06, "says": "lay for weeks with scalded arms" },
+        { "kill": "scalded at the barking copper", "who": "worker", "p": 0.01 },
         { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.4 },
-        { "need": "doctor/burn", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "need": "healer/fever to watch", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] }
+        { "need": "doctor/burn", "who": "worker", "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "worker", "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] }
       ]
     },
     {
@@ -202,7 +202,6 @@
         { "hurt": [5, 30], "who": "worker", "lasting": 0.05, "p": 0.3, "says": "was burnt pulling nets out of the fire" },
         { "feel": "fear", "by": 0.35, "of": "fire", "who": "worker", "p": 0.6 },
         { "feel": "fear", "by": 0.12, "of": "fire", "who": "street", "p": 0.4, "says": "watched the nets go up in flames in the night" },
-        { "need": "fire fighter/house fire", "who": "worker", "p": 0.8 },
         { "need": "net maker/new net", "who": "boss" },
         { "news": "The net loft of {place} burns, and the nets of the boats with it.", "weight": 0.5, "p": 0.3 }
       ]
