@@ -14,7 +14,7 @@
       "to": "person",
       "rate": 0,
       "years": [165, 999],
-      "days": 12,
+      "days": 20,
       "days_more": [{ "if": "year", "from": 200, "to": 280, "times": 0.5 }],
       "wait": 30,
       "costs": 1,
@@ -25,7 +25,7 @@
       "done": [
         { "call": "found", "feel": "fear", "by": 0.12, "of": "poison", "who": "client", "p": 0.4, "says": "was told by {by} what had been in it" },
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "so": "found", "p": 0.08, "says": "found in a jar what nobody had thought to look for" },
-        { "feel": "anger", "by": 0.2, "of": "food", "who": "street", "so": "found", "p": 0.08, "says": "heard what had been in what they were sold" },
+        { "feel": "anger", "by": 0.2, "of": "food", "who": "street", "so": "found", "p": 0.08, "says": "heard what had been found, and did not like it" },
         { "need": "mayor/feud in the town", "who": "client", "so": "found", "p": 0.05 },
         { "ease": "fear", "by": 0.5, "who": "family", "else": "found" },
         { "feel": "joy", "by": 0.1, "of": "water", "who": "client", "else": "found", "p": 0.06, "says": "could sleep again once {by} had found it clean" },
@@ -51,13 +51,13 @@
     {
       "id": "water to trace",
       "to": "place",
-      "rate": 0.004,
+      "rate": 0.15,
       "years": [170, 999],
       "at": ["Apothecary"],
       "around": true,
       "more": [
-        { "if": "place.sick", "from": 0.02, "to": 0.25, "times": 50 },
-        { "if": "place.sick", "from": 0.02, "to": 0.2, "times": 3 }
+        { "if": "place.sick", "from": 0.02, "to": 0, "times": 0 },
+        { "if": "place.sick", "from": 0.02, "to": 0.25, "times": 3 }
       ],
       "days": 15,
       "hands": 2,
@@ -101,7 +101,7 @@
         { "if": "person.age", "from": 18, "to": 16, "times": 0.3 },
         { "if": "year", "from": 195, "to": 260, "times": 2.5 }
       ],
-      "days": 1,
+      "days": 2,
       "wait": 30,
       "costs": 1,
       "costs_more": [{ "if": "year", "from": 200, "to": 260, "times": 0.3 }],
@@ -189,8 +189,8 @@
       "of": ["poison"],
       "says": "breathed fumes over the flame for years",
       "then": [
-        { "need": "doctor/worn lungs", "who": "worker", "p": 0.45 },
-        { "hurt": [3, 12], "who": "worker", "p": 0.4, "says": "coughed and saw double for days from the fumes" },
+        { "call": "lungs", "need": "doctor/worn lungs", "who": "worker", "p": 0.4 },
+        { "hurt": [3, 12], "who": "worker", "else": "lungs", "p": 0.6, "says": "coughed and saw double for days from the fumes" },
         { "feel": "fear", "by": 0.2, "of": "poison", "who": "worker", "p": 0.2 }
       ]
     },
@@ -217,12 +217,11 @@
       "rate": 0.025,
       "years": [165, 999],
       "more": [{ "if": "worker.years", "from": 4, "to": 1, "times": 2 }],
-      "of": ["blade", "fire"],
+      "of": ["blade"],
       "says": "had a flask burst over the flame",
       "then": [
-        { "call": "deep", "need": "doctor/deep wound", "who": "worker", "p": 0.12 },
-        { "call": "scald", "need": "doctor/burn", "who": "worker", "p": 0.15, "else": "deep" },
-        { "hurt": [2, 6], "who": "worker", "p": 0.3, "else": "scald", "says": "picked glass out of their hands for a week" }
+        { "call": "deep", "need": "doctor/deep wound", "who": "worker", "p": 0.2 },
+        { "hurt": [2, 6], "who": "worker", "else": "deep", "p": 0.35, "says": "picked glass out of their hands for a week" }
       ]
     }
   ]
