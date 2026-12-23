@@ -4,6 +4,7 @@
   "about": "Gets the coal from the face to the shaft, bent double, by hand and behind a pony.",
   "years": 1.5,
   "age": 14,
+  "grows": ["miner", 8],
   "near": ["miner", "labourer", "carter"],
   "draw": { "hard": 0.5, "warm": 0.3, "bold": 0.2, "curious": -0.3 },
   "hours": [5, 17],
@@ -20,9 +21,9 @@
       ],
       "days": 18,
       "hands": 2,
-      "wait": 20,
+      "wait": 40,
       "risk": 0.14,
-      "alone": 0.5,
+      "alone": 0.75,
       "of": ["mine", "work"],
       "says": "the tubs had to be got from the face to the shaft",
       "done": [
@@ -35,24 +36,19 @@
         { "feel": "pride", "by": 0.18, "of": "work", "who": "worker", "p": 0.0007, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 5 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "put through more tubs in a shift than any in the pit" },
         { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.01, "more": [{ "if": "who.mark/pony", "from": 0, "to": 1, "times": 0 }], "says": "drew tubs by the girdle and chain, on hands and knees in the wet" },
         { "mark": "pony", "on": "person", "who": "worker", "for": 0, "p": 0.008, "more": [{ "if": "who.mark/pony", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "joy", "by": 0.25, "of": "horse", "so": true, "says": "led an old pony up into the daylight, to be worked below no more" },
-        { "need": "groom/sick horse", "who": "client", "p": 0.02 },
-        { "need": "striker/chain to weld", "who": "client", "p": 0.015 },
-        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.01 }
+        { "feel": "joy", "by": 0.25, "of": "horse", "so": true, "says": "led an old pony up into the daylight, to be worked below no more" }
       ],
       "bad": [
         { "tie": -0.2, "who": "mates", "p": 0.35 },
         { "feel": "anger", "by": 0.15, "of": "money", "who": "mates", "p": 0.04, "says": "stood idle by a full tub and lost the day's pay" },
-        { "pay": -2, "who": "mates", "p": 0.2 },
+        { "purse": -2, "who": "mates", "p": 0.2 },
         { "name": -0.05 },
         { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.12, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was docked for tubs that came up half empty" },
         { "feel": "shame", "by": 0.35, "of": "money", "who": "worker", "p": 0.01, "more": [{ "if": "who.purse", "from": 2, "to": 0.3, "times": 4 }, { "if": "who.hard", "from": 0.4, "to": 0.9, "times": 2 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was caught moving the tallies from one tub to another" },
         { "tie": -0.45, "who": "mates", "so": true },
         { "feel": "shame", "by": 0.2, "of": "horse", "who": "worker", "p": 0.03, "more": [{ "if": "who.mark/pony", "from": 1, "to": 0, "times": 0 }, { "if": "who.hot", "from": 0.3, "to": 0.9, "times": 4 }], "says": "drove a tired pony till it went lame" },
-        { "need": "groom/sick horse", "who": "client", "so": true },
         { "mark": "pony", "on": "person", "who": "worker", "for": 0, "p": 0.12, "more": [{ "if": "who.mark/pony", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "grief", "by": 0.3, "of": "horse", "so": true, "says": "had to have the pony put down when it broke a leg on the rails" },
-        { "need": "groom/horse to break in", "who": "client", "so": true },
         { "need": "hauler/runaway tub", "who": "client", "p": 0.12 },
         { "need": "colliery manager/firedamp", "p": 0.08 },
         { "feel": "shame", "by": 0.25, "of": "gas", "who": "worker", "so": true, "says": "left the air door standing open behind the tubs" },
@@ -60,10 +56,10 @@
         { "till": -8, "who": "client" }
       ],
       "undone": [
-        { "till": -30, "who": "client" },
+        { "till": -6, "who": "client" },
         { "need": "colliery manager/strike at the pit", "p": 0.01 },
-        { "need": "storekeeper/credit until payday", "who": "all", "share": 0.02, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.2, "says": "coal lay at the face with nobody to draw it" }
+        { "need": "storekeeper/credit until payday", "who": "staff", "share": 0.1 },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.2, "says": "saw coal lie at the face with nobody to draw it" }
       ]
     },
     {
@@ -98,18 +94,18 @@
         { "need": "doctor/broken bone", "who": "mates", "p": 0.08, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "mark": "pony", "on": "person", "who": "worker", "for": 0, "p": 0.25, "more": [{ "if": "who.mark/pony", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "grief", "by": 0.35, "of": "horse", "so": true, "says": "lost the pony under a runaway tub" },
-        { "need": "groom/horse to break in", "who": "client", "so": true },
         { "till": -25, "who": "client" },
         { "need": "striker/chain to weld", "who": "client" },
         { "feel": "shame", "by": 0.5, "of": "mine", "who": "worker", "p": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had coupled the tubs that ran away and killed" },
         { "feel": "anger", "by": 0.2, "of": "mine", "who": "mates", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "said the worn chain had been shown to the captain and nothing done" },
         { "news": "A runaway tub has killed in the pit at {place}.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "colliery manager/inquest on the pit", "who": "boss", "p": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "name": -0.06 }
       ],
       "undone": [
-        { "till": -40, "who": "client" },
+        { "till": -12, "who": "client" },
         { "need": "striker/chain to weld", "who": "client" },
-        { "need": "miner/cave-in", "who": "client", "p": 0.05 }
+        { "need": "miner/cave-in", "who": "staff", "share": 0.1, "p": 0.1 }
       ]
     }
   ],
@@ -126,6 +122,7 @@
       "then": [
         { "kill": "crushed by a loaded tub", "who": "worker", "p": 0.015 },
         { "feel": "shame", "by": 0.25, "of": "mine", "who": "boss", "so": true, "p": 0.5, "says": "had left the road with no holes to stand in, and {by} was crushed" },
+        { "need": "colliery manager/inquest on the pit", "who": "boss", "so": true, "p": 0.7 },
         { "feel": "fear", "by": 0.15, "of": "mine", "who": "kin", "p": 0.07, "says": "waited at the pithead when {by} was carried up off the haulage road" },
         { "hurt": [3, 14], "lasting": 0.04, "who": "worker", "p": 0.55, "says": "left the top of a finger in a coupling" },
         { "feel": "fear", "by": 0.15, "of": "mine", "so": true, "p": 0.3, "says": "left the top of a finger in a coupling" },
@@ -137,6 +134,7 @@
       "id": "bent back",
       "rate": 0.025,
       "more": [
+        { "if": "worker.years", "from": 3, "to": 2, "times": 0 },
         { "if": "worker.years", "from": 3, "to": 20, "times": 3 },
         { "if": "person.age", "from": 25, "to": 50, "times": 3 }
       ],
