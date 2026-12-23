@@ -78,6 +78,10 @@ impl Past {
     }
 }
 impl Book {
+    // what somebody is called who has learnt it: "roofer"
+    pub fn job_name(&self, card: u32) -> String {
+        self.past.as_ref().and_then(|l| l.cards.get(card as usize)).cloned().unwrap_or_default()
+    }
     // what somebody was at a business on a day
     pub fn title_in(&self, firm: u32, boss: bool, p: u32, day: i32) -> &'static str {
         let t = &TRADES[self.trade(firm)];

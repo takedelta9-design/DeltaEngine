@@ -21,6 +21,68 @@ fn a_made_world_has_nothing_that_cannot_be() {
     }
     assert!(!bad, "see above");
 }
+// What the game shows of a day while it lasts (ahead.rs) is what the book of the next morning tells of it.  WORLD=... LIBRARY=... AHEAD=165,166,350
+#[test]
+fn what_a_day_brings_comes_true() {
+    let Ok(w) = std::env::var("WORLD") else { return };
+    let library = std::env::var("LIBRARY").unwrap_or("../library".into());
+    let Some(mut l) = crate::people::living::Living::read(Path::new(&w), Path::new(&library)) else { return println!("SKIPPED: no living.bin") };
+    let first = crate::people::YEARS * YEAR;
+    let mut open: HashMap<(u32, u32), crate::people::ahead::Site> = HashMap::new();
+    let mut seen = [0; 6];
+    let days: Vec<i32> = std::env::var("AHEAD").unwrap_or("165,166,190,330,366,400".into()).split(',').filter_map(|d| d.parse().ok()).collect();
+    let (mut got, mut kept) = (HashMap::new(), vec![]);
+    for day in days.iter().flat_map(|d| [*d, *d + 1]).collect::<std::collections::BTreeSet<_>>() {
+        let b = l.book(first + day).expect("it does not go on");
+        got.insert(day, b.ahead.clone());
+        kept.push(day);
+        // ---- yesterday's list, if that was looked at
+        if let Some(a) = got.get(&(day - 1)) {
+            let was = first + day - 1;
+            for (p, q) in &a.weds {
+                assert!(b.wed(*p) == Some(*q) || !b.alive(*p) || !b.alive(*q), "{} and {} did not marry", b.name(*p), b.name(*q));
+            }
+            for (p, from, to) in &a.moves {
+                assert!(b.home(*p) == *to && from != to || !b.alive(*p), "{} did not move", b.name(*p));
+            }
+            let (weds, all) = (b.wed_on(was).len(), a.weds.len());
+            assert!(weds == all, "day {day}: {weds} weddings, {all} were known of");
+            for s in a.sites.iter().filter(|s| s.spot.from == was) {
+                let k = if s.home != NONE { b.house(s.home) } else { b.shop(s.firm) };
+                assert!(k.from == was && k.at == s.spot.at && k.way == s.spot.way && k.half == s.spot.half && k.place == s.spot.place, "{k:?} is not {s:?}");
+                seen[5] += 1;
+            }
+            seen[0] += a.weds.len();
+            seen[1] += a.moves.len();
+        }
+        let a = &b.ahead;
+        for s in &a.sites {
+            assert!(s.begun < s.spot.from && b.today <= s.spot.from && s.begun >= b.today / YEAR * YEAR && b.places[s.spot.place as usize].to > b.today, "{s:?}");
+            assert!((s.home == NONE) != (s.firm == NONE) && s.who.iter().all(|p| b.known(*p)));
+            // it does not change its mind within a year
+            if let Some(o) = open.get(&(s.home, s.firm)) {
+                assert!(o.spot.at == s.spot.at && o.spot.from == s.spot.from && o.begun == s.begun && o.by == s.by, "{o:?} became {s:?}");
+            }
+            // and nothing stands there
+            for h in b.houses(s.spot.place).iter().filter(|h| b.house(**h).to > b.today) {
+                let k = b.house(*h);
+                assert!((k.at.0 - s.spot.at.0).hypot(k.at.1 - s.spot.at.1) > k.half.1.min(k.half.0) + s.spot.half.1.min(s.spot.half.0) - 0.3, "{s:?} is built into house {h}");
+            }
+            open.insert((s.home, s.firm), s.clone());
+        }
+        let sites: Vec<_> = a.sites.iter().filter(|s| s.begun <= b.today).collect();
+        let by = sites.iter().filter(|s| s.by != NONE).count();
+        let people = sites.iter().map(|s| s.who.len()).sum::<usize>();
+        println!("day {day}: {} weddings, {} move ({} of them within a place), {} building sites ({by} by a builder, for {people} people) and {} to come, {} mend somebody's house", a.weds.len(), a.moves.len(),
+            a.moves.iter().filter(|m| m.1 != NONE && b.house(m.1).place == b.house(m.2).place).count(), sites.len(), a.sites.len() - sites.len(), a.stints.len());
+        let mut n: BTreeMap<String, usize> = BTreeMap::new();
+        a.stints.iter().for_each(|s| *n.entry(b.job_name(s.card)).or_default() += 1);
+        println!("   {n:?}");
+        (seen[2], seen[3], seen[4]) = (seen[2] + a.sites.len(), seen[3] + a.stints.len(), seen[4] + 1);
+    }
+    println!("RESULT {seen:?}");
+    assert!(seen[2] > 0 && seen[3] > 0);
+}
 fn bits(l: &[Bit]) -> String {
     l.iter().map(|b| match b { Bit::Say(t) | Bit::Link(t, _) => t.as_str() }).collect()
 }

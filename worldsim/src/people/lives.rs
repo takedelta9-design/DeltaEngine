@@ -98,6 +98,7 @@ pub struct Lives {
     later: Vec<Call>,
     pub open: Vec<Open>, // in the years while the game is played
     pub deeds: Vec<Deed>, // from outside, not in `keep`
+    pub stints: Vec<super::ahead::Stint>, // of this year, and neither is this: who worked at whose house
     starts: Vec<Vec<(u16, u16)>>, // by what happens: the works it starts
     asked: Vec<u16>,              // the card behind every job whose number is asked for
     many: Vec<u16>,               // place by card: how many there are
@@ -190,7 +191,7 @@ impl Lives {
         let asked = super::jobs::asked_jobs().iter().map(|j| c.all.iter().position(|c| c.job == *j).map_or(NO, |i| i as u16)).collect();
         Lives {
             values: vec![vec![]; FACTS.len()], minds: vec![], wear: vec![], past: vec![], texts: vec![], known: HashMap::new(), role: vec![], does, first, tally: vec![[Tally::default(); DECADES]; keys.len()], keys, hands: vec![[0.0; DECADES]; c.all.len()],
-            want: vec![], gone: vec![], quit: vec![], fatal: HashMap::new(), how: HashMap::new(), later: vec![], open: vec![], deeds: vec![], starts, asked, many: vec![], kinds: vec![], here: vec![], marks: HashMap::new(), broke: vec![], idle: vec![], barred: HashMap::new(), around: vec![], seen: 0,
+            want: vec![], gone: vec![], quit: vec![], fatal: HashMap::new(), how: HashMap::new(), later: vec![], open: vec![], deeds: vec![], stints: vec![], starts, asked, many: vec![], kinds: vec![], here: vec![], marks: HashMap::new(), broke: vec![], idle: vec![], barred: HashMap::new(), around: vec![], seen: 0,
             beside: c.all.iter().map(|k| k.near.iter().filter_map(|n| c.all.iter().position(|c| c.job == *n).map(|i| i as u16)).collect()).collect(), born: 0, told: HashMap::new(), dead: 0, toll: 0.0,
         }
     }
@@ -447,6 +448,7 @@ impl Sim<'_> {
         self.lives.role.resize(self.spells.len(), 255);
         self.lives.wear.iter_mut().for_each(|w| *w = (*w + 0.009).min(1.0));
         self.lives.dead = 0;
+        self.lives.stints.clear();
         let (new, dead) = (self.lives.seen, self.lives.gone.clone());
         self.hearts();
         self.mourn();
@@ -1089,7 +1091,12 @@ impl Sim<'_> {
         let days = long / (0.45 + 0.65 * skill) * w.hands as f32 / many;
         for p in std::iter::once(who).chain(crew.iter().copied()) {
             let m = &mut self.lives.minds[p as usize];
-            (m.load, m.till) = (m.load + days, m.till.max(start) + days * YEAR as f32 / WORKDAYS);
+            let from = m.till.max(start);
+            (m.load, m.till) = (m.load + days, from + days * YEAR as f32 / WORKDAYS);
+            if self.year > YEARS && on.home != NONE && super::homes::mends(w) {
+                let to = m.till.ceil() as i32;
+                self.lives.stints.push(super::ahead::Stint { who: p, home: on.home, card: ci as u32, from: from as i32, to });
+            }
         }
         if !dues && on.person != NONE {
             let owner = self.firms[firm as usize].owner;

@@ -12,6 +12,7 @@ use std::collections::{BinaryHeap, HashSet};
 use std::collections::HashMap;
 use std::path::Path;
 
+pub mod ahead;
 pub mod book;
 pub mod jobs;
 mod homes;
@@ -342,6 +343,12 @@ impl Sim<'_> {
     }
     fn say(&mut self, day: i32, weight: f32, place: u32, who: u32, text: String) {
         self.news.push(News { year: self.year, day, weight, place, who, text });
+    }
+    // somewhere on the ground, from the middle of its place, in quarters of a metre
+    fn packed(&self, place: u32, p: (f32, f32)) -> u32 {
+        let d = self.places.get(place as usize).map_or((0.0, 0.0), |q| roads::to(q.at, p));
+        let q = |v: f32| (v * 4.0).round().clamp(-32000.0, 32000.0) as i16 as u16 as u32;
+        q(d.0) | q(d.1) << 16
     }
     // how far along the years are, 0..1, between two of them
     fn era(&self, a: i32, b: i32) -> f32 {
@@ -1531,6 +1538,10 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     Ok(())
 }
 // what stands in people.bin. `today`: the first day that has not been yet
+// a way round, as the files hold it
+fn round(a: f32) -> u32 {
+    (a.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 65536.0) as u32 & 65535
+}
 fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     let q = |t: &str| serde_json::to_string(t).unwrap();
     let list = |l: Vec<String>| format!("[{}]", l.join(","));
@@ -1539,9 +1550,7 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     let id = |p: u32| if p == NONE { -1 } else { p as i64 };
     let end = |d: i32| if d == ALIVE { "null".into() } else { d.to_string() };
     let plans = &laid.plans;
-    // from the middle of its place, in quarters of a metre
-    let xy = |place: u32, p: (f32, f32)| { let d = s.places.get(place as usize).map_or((0.0, 0.0), |q| roads::to(q.at, p)); let q = |v: f32| (v * 4.0).round().clamp(-32000.0, 32000.0) as i16 as u16 as u32; q(d.0) | q(d.1) << 16 };
-    let round = |a: f32| (a.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 65536.0) as u32 & 65535;
+    let xy = |place: u32, p: (f32, f32)| s.packed(place, p);
     let places = list(s.places.iter().zip(plans).map(|(p, l)| format!("{{\"name\":{},\"x\":{:.0},\"y\":{:.0},\"region\":{},\"from\":{},\"to\":{},\"mother\":{},\"founder\":{},\"pop\":{},\"peak\":{},\"food\":{:.1},\"wide\":{:.0}}}", q(&p.name), p.at.0, p.at.1, p.region, p.from, end(p.to), id(p.mother), id(p.founder), p.pop, p.peak, p.food, l.wide)).collect());
     let news = list(s.news.iter().map(|n| format!("[{},{:.2},{},{},{}]", n.year, n.weight, id(n.place), id(n.who), q(&n.text))).collect());
     let counts = list(s.counts.iter().map(|c| format!("[{},{},{},{}]", c[0], c[1], c[2], c[3])).collect());

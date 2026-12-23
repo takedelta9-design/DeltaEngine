@@ -68,7 +68,10 @@ impl Living {
         let mut then = was.clone();
         then.goes_on();
         let laid = self.laid.later(&then);
-        Self::shown(&then.morning(&was, today), &laid, self.view, today)
+        let now = then.clone().morning(&was, today);
+        let mut b = Self::shown(&now, &laid, self.view, today)?;
+        b.ahead = then.ahead(&now, &laid, &b);
+        Some(b)
     }
     pub(super) fn shown(s: &Sim, laid: &Laid, view: View, today: i32) -> Option<Book> {
         let o = columns(s, laid, view, today);

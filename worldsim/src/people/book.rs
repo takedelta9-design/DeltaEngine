@@ -79,7 +79,7 @@ pub struct Ill {
     pub place: u32,
 }
 // where something stands, which way it faces, from and until when
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Spot {
     pub place: u32,
     pub at: (f32, f32),
@@ -159,6 +159,7 @@ pub struct Book {
     trades: Index,   // of a place: its businesses
     pub past: Option<past::Past>, // what they went through; worlds of before have none
     pub deals: usize,
+    pub ahead: super::ahead::Ahead, // what this day brings: for the game to show, not to be told
     owned: Index,  // of a person: the houses that are theirs
     dealt: Index,  // of a house: how it changed hands and was let
     dealer: Index, // of a person: what they bought, were left and rented
@@ -303,7 +304,7 @@ impl Book {
         let past = went.and_then(|l| past::Past::of(&l, &d));
         let today = v["today"].as_i64().map_or(years * YEAR, |t| t as i32);
         let sizes = v["built"].as_array().map_or(HashMap::new(), |l| l.iter().map(|b| (id(&b[0]), id(&b[1]))).collect());
-        Some(Book { today, years, sizes, past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades, deals, owned, dealt, dealer })
+        Some(Book { today, years, sizes, past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades, deals, owned, dealt, dealer, ahead: Default::default() })
     }
 
     // ---- What is in the columns
@@ -340,7 +341,7 @@ impl Book {
     fn parents(&self, p: u32) -> impl Iterator<Item = u32> + '_ {
         [self.pe(3, p), self.pe(4, p)].into_iter().filter(|m| *m != NONE)
     }
-    fn near(&self, xy: u32, place: u32) -> (f32, f32) {
+    pub(super) fn near(&self, xy: u32, place: u32) -> (f32, f32) {
         let p = self.places.get(place as usize).map_or((0.0, 0.0), |p| p.at); // what is not built yet has none
         (p.0 + (xy & 65535) as u16 as i16 as f32 * 0.25, p.1 + (xy >> 16) as u16 as i16 as f32 * 0.25)
     }
@@ -614,6 +615,13 @@ impl Book {
     fn event(&self, e: u32) -> (i32, u32, u32, u32, u32) {
         let c = |k: usize| self.d[self.at.event + k * self.events + e as usize];
         (c(0) as i32, c(1), c(2), c(3), c(4))
+    }
+    // who married on a day that has been
+    pub fn wed_on(&self, day: i32) -> Vec<(u32, u32)> {
+        // (they lie in order)
+        let c = &self.d[self.at.event..self.at.event + self.events];
+        let from = c.partition_point(|d| (*d as i32) < day);
+        (from..self.events).map(|e| self.event(e as u32)).take_while(|e| e.0 == day).filter(|e| e.1 == Kind::Wed as u32).map(|e| (e.3, e.4)).collect()
     }
     fn partners(&self, p: u32) -> Vec<u32> {
         self.happened.of(p).iter().map(|e| self.event(*e)).filter(|e| e.1 == Kind::Wed as u32).map(|e| if e.3 == p { e.4 } else { e.3 }).collect()
