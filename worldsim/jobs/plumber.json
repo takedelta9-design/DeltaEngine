@@ -5,12 +5,13 @@
   "draw": { "hard": 0.4, "curious": 0.3, "warm": 0.1 }, "of": ["water", "gas", "tools", "house"],
   "works": [
     {
-      "id": "burst pipe", "to": "home", "rate": 0.024, "years": [140, 999], "season": "winter",
+      "id": "burst pipe", "to": "home", "rate": 0.017, "years": [140, 999], "season": "winter",
       "days": 1.5, "wait": 4, "costs": 1,
       "risk": 0.1, "alone": 0.25,
       "of": ["water", "house"], "says": "a pipe burst at home",
       "more": [
-        { "if": "year", "from": 230, "to": 140, "times": 0.3 },
+        { "if": "home.mark/water", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.frost", "from": 0.3, "to": 1, "times": 2.5 },
         { "if": "place.warm", "from": 12, "to": -2, "times": 3 },
         { "if": "home.age", "from": 10, "to": 60, "times": 2.5 },
         { "if": "home.wear", "from": 0.2, "to": 0.8, "times": 2 }
@@ -19,17 +20,19 @@
         { "wear": 0.01 },
         { "tie": 0.1, "who": "client" },
         { "name": 0.03 },
-        { "feel": "joy", "by": 0.2, "of": "house", "who": "client", "p": 0.006, "says": "{by} came out in the night with the water on the stairs", "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }, { "if": "who.alone", "from": 0, "to": 1, "times": 5 }, { "if": "who.age", "from": 55, "to": 75, "times": 2 }] }
+        { "learn": 0.001, "who": "worker" },
+        { "feel": "joy", "by": 0.2, "of": "house", "who": "client", "so": true, "p": 0.006, "says": "{by} came out in the night with the water on the stairs", "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 5 }, { "if": "who.age", "from": 55, "to": 75, "times": 2 }] },
+        { "need": "plumber/burst pipe", "who": "client", "else": true, "p": 0.2, "after": [10, 400] }
       ],
       "bad": [
         { "wear": 0.08 },
         { "feel": "anger", "by": 0.3, "of": "house", "who": "client", "p": 0.2, "says": "the pipe {by} mended that burst again" },
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 },
-        { "need": "plumber/burst pipe", "who": "client", "p": 0.3 },
-        { "need": "mason/damp wall", "who": "client", "p": 0.2 },
-        { "tie": -0.25, "who": "other", "p": 0.15 },
-        { "feel": "anger", "by": 0.25, "of": "water", "who": "other", "p": 0.1, "says": "the water from {by}'s burst pipe coming through the wall" },
+        { "need": "plumber/burst pipe", "who": "client", "p": 0.3, "after": [10, 300] },
+        { "need": "mason/damp wall", "who": "client", "p": 0.2, "after": [60, 700] },
+        { "feel": "anger", "by": 0.25, "of": "water", "who": "other", "p": 0.12, "says": "the water from {by}'s burst pipe coming through the wall" },
+        { "tie": -0.25, "who": "other", "so": true },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.015 }
       ],
       "undone": [
@@ -37,8 +40,8 @@
         { "feel": "weary", "by": 0.25, "of": "house", "who": "family", "p": 0.5, "says": "the winter with water running down the walls" },
         { "need": "doctor/high fever", "who": "family", "p": 0.04 },
         { "need": "carpenter/new floor", "who": "client", "p": 0.15 },
-        { "need": "mason/damp wall", "who": "client", "p": 0.25 },
-        { "need": "electrician/faulty wiring", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 194, "to": 191, "times": 0 }] },
+        { "need": "mason/damp wall", "who": "client", "p": 0.25, "after": [60, 700] },
+        { "need": "electrician/faulty wiring", "who": "client", "p": 0.1, "after": [2, 60] },
         { "feel": "anger", "by": 0.25, "of": "water", "who": "other", "p": 0.2, "says": "the water from {by}'s burst pipe coming through the wall" }
       ]
     },
@@ -56,7 +59,7 @@
         { "tie": 0.05, "who": "client" }
       ],
       "bad": [
-        { "need": "plumber/blocked drain", "who": "client", "p": 0.6 },
+        { "need": "plumber/blocked drain", "who": "client", "p": 0.6, "after": [3, 40] },
         { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.25, "says": "paid {by} for a drain that was full again in a week" },
         { "name": -0.04 }
       ],
@@ -67,16 +70,20 @@
       ]
     },
     {
-      "id": "water laid on", "to": "home", "rate": 0.006, "years": [140, 999],
+      "id": "water laid on", "to": "home", "rate": 0.13, "years": [140, 999],
       "days": 10, "wait": 150, "costs": 12,
       "risk": 0.1, "near": ["fitter", "mason"],
       "of": ["water", "house"], "says": "wanted a bathroom",
       "more": [
-        { "if": "year", "from": 230, "to": 140, "times": 0.3 },
-        { "if": "person.purse", "from": 0.2, "to": 2, "times": 4 },
-        { "if": "home.age", "from": 3, "to": 40, "times": 1.5 }
+        { "if": "home.mark/water", "from": 0, "to": 1, "times": 0 },
+        { "if": "year", "from": 210, "to": 150, "times": 0.25 },
+        { "if": "year", "from": 260, "to": 200, "times": 0.3 },
+        { "if": "person.purse", "from": 0.2, "to": 2, "times": 2.5 },
+        { "if": "home.age", "from": 2, "to": 0, "times": 3 }
       ],
       "done": [
+        { "mark": "water" },
+        { "mark": "water", "on": "place" },
         { "wear": -0.08 },
         { "tie": 0.1, "who": "client" },
         { "name": 0.04 },
@@ -84,6 +91,8 @@
         { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.04, "says": "a bathroom that turned out well" }
       ],
       "bad": [
+        { "mark": "water" },
+        { "mark": "water", "on": "place" },
         { "kill": "in the bath from the fumes of a new water heater", "who": "family", "p": 0.0015, "more": [{ "if": "year", "from": 200, "to": 190, "times": 0 }, { "if": "year", "from": 260, "to": 290, "times": 0.2 }] },
         { "feel": "shame", "by": 0.7, "of": "gas", "who": "worker", "says": "a water heater they had put in killed somebody", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.5, "of": "gas", "who": "worker", "p": 0.5, "says": "what a badly set flue can do", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
@@ -96,18 +105,20 @@
         { "pay": 4, "who": "client", "p": 0.25 },
         { "tie": -0.35, "who": "client" },
         { "name": -0.1 },
-        { "need": "plumber/burst pipe", "who": "client", "p": 0.5 }
+        { "need": "plumber/burst pipe", "who": "client", "p": 0.5, "after": [20, 900] }
       ],
       "undone": [
         { "feel": "weary", "by": 0.03, "of": "house", "who": "client", "says": "carrying water in from the yard", "more": [{ "if": "year", "from": 205, "to": 235, "times": 0 }] }
       ]
     },
     {
-      "id": "frost in the pipes", "to": "place", "rate": 0.12, "years": [150, 999], "season": "winter",
+      "id": "frost in the pipes", "to": "place", "rate": 0.045, "years": [150, 999], "season": "winter",
       "days": 2, "wait": 3, "costs": 1, "dues": true,
       "risk": 0.1, "alone": 0.2,
       "of": ["water", "cold"], "says": "the great frost got into the pipes",
       "more": [
+        { "if": "place.mark/water", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.frost", "from": 0.55, "to": 0.95, "times": 8 },
         { "if": "place.warm", "from": 14, "to": 22, "times": 0 },
         { "if": "place.warm", "from": 12, "to": 4, "times": 3 }
       ],
@@ -128,12 +139,12 @@
       ]
     },
     {
-      "id": "smell of gas", "to": "home", "rate": 0.005, "years": [160, 999],
+      "id": "smell of gas", "to": "home", "rate": 0.009, "years": [160, 999],
       "days": 0.5, "wait": 2, "costs": 0.5, "urgent": true,
       "risk": 0.06, "alone": 0.3, "near": ["fitter", "fire fighter"],
       "of": ["gas", "fire", "house"], "says": "smelt gas in the house",
       "more": [
-        { "if": "year", "from": 220, "to": 160, "times": 0.3 },
+        { "if": "home.mark/gas", "from": 1, "to": 0, "times": 0 },
         { "if": "year", "from": 255, "to": 300, "times": 0.4 },
         { "if": "home.age", "from": 15, "to": 60, "times": 3 }
       ],
@@ -154,6 +165,34 @@
         { "kill": "in their sleep from leaking gas", "who": "family", "p": 0.02 },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.08 },
         { "feel": "fear", "by": 0.3, "of": "gas", "who": "family", "p": 0.5, "says": "lying awake with the smell of gas in the house" }
+      ]
+    },
+    {
+      "id": "gas laid on", "to": "home", "rate": 0.01, "years": [160, 999],
+      "days": 4, "wait": 150, "costs": 8,
+      "risk": 0.1, "near": ["fitter", "metalworker"],
+      "of": ["gas", "house"], "says": "wanted gas in the kitchen",
+      "more": [
+        { "if": "home.mark/gas", "from": 0, "to": 1, "times": 0 },
+        { "if": "year", "from": 200, "to": 160, "times": 0.3 },
+        { "if": "year", "from": 245, "to": 290, "times": 0.3 },
+        { "if": "place.people", "from": 60, "to": 500, "times": 4 },
+        { "if": "person.purse", "from": 0.3, "to": 3, "times": 2 }
+      ],
+      "done": [
+        { "mark": "gas" },
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "joy", "by": 0.15, "of": "gas", "who": "family", "p": 0.1, "says": "the first supper cooked over a blue flame", "more": [{ "if": "year", "from": 210, "to": 240, "times": 0 }, { "if": "who.age", "from": 55, "to": 45, "times": 0.5 }] }
+      ],
+      "bad": [
+        { "mark": "gas" },
+        { "need": "plumber/smell of gas", "who": "client", "p": 0.5, "after": [10, 1500] },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.03, "of": "house", "who": "client", "says": "still carried coal up for the stove", "more": [{ "if": "year", "from": 215, "to": 240, "times": 0 }] }
       ]
     }
   ],
@@ -199,7 +238,7 @@
         { "if": "worker.years", "from": 8, "to": 30, "times": 3 }
       ],
       "then": [
-        { "need": "doctor/worn lungs", "who": "worker" },
+        { "need": "doctor/worn lungs", "who": "worker", "after": [700, 3650] },
         { "feel": "fear", "by": 0.4, "of": "sickness", "who": "worker", "p": 0.5 },
         { "feel": "fear", "by": 0.25, "of": "sickness", "who": "kin", "p": 0.2, "says": "heard {by} coughing through the night" }
       ]
@@ -211,8 +250,9 @@
         { "if": "year", "from": 240, "to": 280, "times": 0.3 }
       ],
       "then": [
-        { "feel": "fear", "by": 0.35, "of": "dark", "who": "mates", "p": 0.4, "says": "dragged {by} out of a drain by the collar" },
         { "kill": "down a drain full of foul air", "who": "worker", "p": 0.15 },
+        { "feel": "grief", "by": 0.35, "of": "gas", "who": "crew", "so": true, "says": "could not get {by} up out of the drain in time" },
+        { "feel": "fear", "by": 0.35, "of": "dark", "who": "crew", "else": true, "p": 0.6, "says": "dragged {by} out of a drain by the collar" },
         { "hurt": [2, 12], "who": "worker", "lasting": 0.05 },
         { "feel": "fear", "by": 0.6, "of": "gas", "who": "worker", "p": 0.6 }
       ]
