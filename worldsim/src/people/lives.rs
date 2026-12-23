@@ -758,7 +758,10 @@ impl Sim<'_> {
         let nc = c.all.len();
         let start = self.now();
         let speaks = |h: u32| { let w = &self.homes[h as usize].who; w.iter().copied().find(|p| self.age(*p, start) >= 18.0).unwrap_or(w[0]) };
-        let mut throw = |l: &[u32], ci: usize, nth: usize, danger: bool, rate: f32, season: usize, more: &[Times], fits: &dyn Fn(&On) -> bool, on: &dyn Fn(u32) -> On| {
+        let throw = |out: &mut Vec<Call>, l: &[u32], ci: usize, nth: usize, danger: bool, rate: f32, season: usize, more: &[Times], fits: &dyn Fn(&On) -> bool, on: &dyn Fn(u32) -> On| {
+            // what goes by the year alone is the same for all of them
+            let (of_year, more): (Vec<Times>, Vec<Times>) = more.iter().copied().partition(|t| t.fact == 0);
+            let rate = rate * self.times(&of_year, &On::place(NONE));
             let most = rate * more.iter().map(|t| t.times.max(1.0)).product::<f32>();
             if most <= 0.0 {
                 return;
@@ -775,32 +778,38 @@ impl Sim<'_> {
                 let t = if season == 0 { t } else { (0.04 + (season - 1) as f32 * 0.25 + (t - 0.5) * 0.36).rem_euclid(1.0) };
                 let day = start + ((t * YEAR as f32) as i32).min(YEAR - 1);
                 let on = On { day, ..on(l[x as usize]) };
-                if d.f() * most >= rate * self.times(more, &on) || !fits(&on) {
+                let at = d.f() * most;
+                if at >= most || !fits(&on) || at >= rate * self.times(&more, &on) {
                     continue;
                 }
                 out.push(Call { day, card: ci as u16, nth: nth as u16, danger, on, because: NONE, deep: 0, by: NONE });
             }
         };
         let open = |y: (f32, f32)| (y.0..=y.1).contains(&(self.year as f32));
-        for (ci, card) in c.all.iter().enumerate() {
+        // every card has dice of its own, so it is the same in whatever order
+        let found: Vec<Vec<Call>> = c.all.par_iter().enumerate().map(|(ci, card)| {
+            let mut o = vec![];
+            let out = &mut o;
             for (n, w) in card.works.iter().enumerate().filter(|w| w.1.when == 0 && open(w.1.years)) {
                 let here = |o: &On| self.fits(w.at, w.around, w.to, o);
                 match w.to {
-                    To::Person => throw(&alive, ci, n, false, w.rate, w.season, &w.more, &here, &|p| self.on(p)),
-                    To::Home => throw(&homes, ci, n, false, w.rate, w.season, &w.more, &here, &|h| self.on(speaks(h))),
-                    To::Firm => throw(&firms, ci, n, false, w.rate, w.season, &w.more, &here, &|f| { let f_ = &self.firms[f as usize]; On { firm: f, place: f_.place, ..self.on(f_.owner) } }),
-                    To::Place => throw(&places, ci, n, false, w.rate, w.season, &w.more, &here, &|p| On::place(p)),
+                    To::Person => throw(out, &alive, ci, n, false, w.rate, w.season, &w.more, &here, &|p| self.on(p)),
+                    To::Home => throw(out, &homes, ci, n, false, w.rate, w.season, &w.more, &here, &|h| self.on(speaks(h))),
+                    To::Firm => throw(out, &firms, ci, n, false, w.rate, w.season, &w.more, &here, &|f| { let f_ = &self.firms[f as usize]; On { firm: f, place: f_.place, ..self.on(f_.owner) } }),
+                    To::Place => throw(out, &places, ci, n, false, w.rate, w.season, &w.more, &here, &|p| On::place(p)),
                 }
             }
             if card.dangers.is_empty() {
-                continue;
+                return o;
             }
             let who: Vec<u32> = (0..self.places.len()).flat_map(|p| hands[p * nc + ci].iter().copied()).collect();
             for (n, g) in card.dangers.iter().enumerate().filter(|g| open(g.1.years)) {
                 // who does two jobs is at each of them half the time
-                throw(&who, ci, n, true, g.rate, g.season, &g.more, &|o| self.lives.minds[o.person as usize].also == NO || crate::grid::unit(crate::grid::hash2(o.person as i32, self.year, (ci * 16 + n) as u32)) < 0.5, &|p| On { worker: p, card: ci as u16, team: self.all[p as usize].job, ..self.on(p) });
+                throw(out, &who, ci, n, true, g.rate, g.season, &g.more, &|o| self.lives.minds[o.person as usize].also == NO || crate::grid::unit(crate::grid::hash2(o.person as i32, self.year, (ci * 16 + n) as u32)) < 0.5, &|p| On { worker: p, card: ci as u16, team: self.all[p as usize].job, ..self.on(p) });
             }
-        }
+            o
+        }).collect();
+        out.extend(found.into_iter().flatten());
     }
     // the best one of those who could come in time
     fn send_for(&self, card: usize, nc: usize, on: &On, day: i32, wait: f32, urgent: bool, near: &[(u32, f32)], hands: &[Vec<u32>], d: &mut Dice) -> Option<(u32, f32)> {

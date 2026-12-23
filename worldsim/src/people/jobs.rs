@@ -70,6 +70,7 @@ pub enum Who { Client, Family, Street, Worker, Kin, Mates, Boss, All, Other, Cre
 const WHOS: [(&str, Who); 13] = [("staff", Who::Staff), ("relatives", Who::Relatives), ("bereaved", Who::Bereaved), ("client", Who::Client), ("family", Who::Family), ("street", Who::Street), ("worker", Who::Worker), ("kin", Who::Kin), ("mates", Who::Mates), ("boss", Who::Boss), ("all", Who::All), ("other", Who::Other), ("crew", Who::Crew)];
 
 // it is this many times as likely once the fact has gone from `from` to `to`, and in between it is in between
+#[derive(Clone, Copy)]
 pub struct Times { pub fact: usize, pub from: f32, pub to: f32, pub times: f32 }
 pub enum Do {
     Feel { what: usize, by: f32, of: usize },
