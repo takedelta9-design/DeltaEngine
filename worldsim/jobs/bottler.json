@@ -38,9 +38,9 @@
       "bad": [
         { "till": -12, "who": "client" },
         { "need": "bottler/broken glass", "who": "client", "p": 0.3 },
-        { "feel": "anger", "by": 0.25, "of": "drink", "who": "other", "p": 0.07, "says": "found a snail in a bottle filled by {by}", "call": "snail" },
-        { "need": "lawyer/somebody accused", "who": "client", "so": "snail", "p": 0.35, "more": [ { "if": "year", "from": 170, "to": 169, "times": 0 } ] },
-        { "feel": "anger", "by": 0.12, "of": "drink", "who": "other", "p": 0.05, "says": "paid for a bottle as flat as ditchwater" },
+        { "feel": "anger", "by": 0.25, "of": "drink", "who": "other", "p": 0.07, "says": "found a snail in a bottle of {by}'s beer", "call": "snail" },
+        { "purse": -8, "who": "client", "to": "other", "so": "snail", "p": 0.4 },
+        { "leave": "sacked", "who": "worker", "so": "snail", "p": 0.15, "says": "was sent away over a snail in a bottle" },
         { "need": "doctor/deep wound", "who": "other", "p": 0.03, "call": "glass" },
         { "hurt": [2, 8], "who": "other", "else": "glass", "p": 0.07, "says": "swallowed a sliver of glass out of a bottle of beer" },
         { "name": -0.05 }
@@ -96,15 +96,15 @@
       "says": "had a yard of empty bottles come back to be washed",
       "done": [
         { "name": 0.01 },
-        { "feel": "joy", "by": 0.1, "of": "money", "who": "street", "p": 0.01, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ], "says": "pushed a barrow of empties back to the brewery for the coins" },
-        { "purse": 0.3, "who": "street", "p": 0.03, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ] }
+        { "pay": 0.3, "who": "street", "p": 0.03, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ], "call": "coins" },
+        { "feel": "joy", "by": 0.1, "of": "money", "so": "coins", "p": 0.35, "says": "pushed a barrow of empties back to the brewery for the coins" }
       ],
       "bad": [
         { "need": "doctor/burn", "who": "worker", "p": 0.12, "call": "soda" },
-        { "hurt": [2, 6], "who": "worker", "else": "soda", "p": 0.15, "says": "had hands raw from the washing soda" },
-        { "need": "apothecary/ointment", "who": "worker", "p": 0.15 },
-        { "hurt": [2, 9], "who": "other", "p": 0.1, "says": "drank from a bottle that had held lamp oil" },
-        { "feel": "anger", "by": 0.2, "of": "drink", "who": "other", "p": 0.15, "says": "was sold a bottle from {by}'s wash that stank of lamp oil" },
+        { "hurt": [2, 6], "who": "worker", "else": "soda", "p": 0.15, "says": "had hands raw from the washing soda", "call": "raw" },
+        { "need": "apothecary/ointment", "who": "worker", "so": "raw" },
+        { "feel": "anger", "by": 0.2, "of": "drink", "who": "other", "p": 0.15, "says": "was sold a bottle from {by}'s wash that stank of lamp oil", "call": "oil" },
+        { "hurt": [2, 9], "who": "other", "so": "oil", "p": 0.5, "says": "drank from a bottle that had held lamp oil" },
         { "name": -0.04 }
       ],
       "undone": [
@@ -123,15 +123,16 @@
         { "if": "place.warm", "from": 10, "to": 26, "times": 1.6 },
         { "if": "worker.years", "from": 4, "to": 0, "times": 1.8 },
         { "if": "worker.mark/drinks", "from": 0, "to": 1, "times": 1.6 },
+        { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.5 },
         { "if": "year", "from": 190, "to": 260, "times": 0.35 }
       ],
       "says": "had a bottle burst in their hand",
       "then": [
         { "kill": "of a sliver of glass in the throat", "cause": "accident", "who": "worker", "p": 0.001 },
-        { "need": "doctor/deep wound", "who": "worker", "p": 0.45, "call": "seen" },
+        { "hurt": [15, 35], "lasting": 0.2, "who": "worker", "p": 0.04, "call": "eye", "says": "lost the sight of an eye to a bursting bottle" },
+        { "mark": "one eye", "on": "person", "who": "worker", "so": "eye" },
+        { "need": "doctor/deep wound", "who": "worker", "else": "eye", "p": 0.45, "call": "seen" },
         { "hurt": [2, 8], "who": "worker", "else": "seen", "p": 0.4, "says": "tied up a cut hand and went back to the bench" },
-        { "mark": "one eye", "on": "person", "who": "worker", "p": 0.04, "call": "eye" },
-        { "feel": "grief", "by": 0.4, "of": "blood", "who": "worker", "so": "eye", "says": "lost the sight of an eye to a bursting bottle" },
         { "feel": "fear", "by": 0.2, "of": "noise", "who": "worker", "p": 0.15 },
         { "feel": "fear", "by": 0.15, "of": "blood", "who": "mates", "p": 0.04, "says": "saw the glass fly past {by}'s face" }
       ]
@@ -141,13 +142,14 @@
       "rate": 0.025,
       "years": [215, 999],
       "of": ["machine"],
+      "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 } ],
       "says": "had the belt speeded up and could not keep pace",
       "then": [
         { "feel": "weary", "by": 0.2, "of": "machine", "who": "worker" },
-        { "feel": "anger", "by": 0.2, "of": "work", "who": "worker", "p": 0.4, "says": "had words with {other} over the speed of the line" },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "worker", "p": 0.4, "says": "had hot words over the speed of the line" },
         { "tie": -0.3, "to": "boss", "who": "mates", "p": 0.5 },
         { "tie": -0.3, "who": "boss" },
-        { "leave": "quits", "who": "worker", "p": 0.08, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 } ], "says": "walked off the line and did not go back" }
+        { "leave": "quits", "who": "worker", "p": 0.08, "says": "walked off the line and did not go back" }
       ]
     },
     {
@@ -160,7 +162,7 @@
       ],
       "says": "had wrists that went numb from the same turn all day",
       "then": [
-        { "hurt": [8, 30], "lasting": 0.06, "who": "worker" },
+        { "hurt": [8, 30], "lasting": 0.06, "who": "worker", "says": "could not close a hand round a bottle for weeks" },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.5 }
       ]
     },
@@ -171,11 +173,11 @@
       "of": ["noise"],
       "more": [
         { "if": "worker.years", "from": 3, "to": 20, "times": 3 },
-        { "if": "person.mark/hard of hearing", "from": 0, "to": 1, "times": 0 }
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 0 }
       ],
       "says": "could not hear for the clatter of glass, even at night",
       "then": [
-        { "mark": "hard of hearing", "on": "person", "who": "worker" },
+        { "mark": "deaf", "on": "person", "who": "worker" },
         { "feel": "weary", "by": 0.2, "of": "noise", "who": "worker" },
         { "feel": "anger", "by": 0.1, "of": "noise", "who": "kin", "p": 0.2, "says": "had to repeat everything twice to {by}" }
       ]

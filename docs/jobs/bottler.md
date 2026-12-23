@@ -13,22 +13,22 @@ From 150 the brewery sells beer in bottles. The bottler washes, fills and corks 
 The rates are guesses. A US count of 1944 gave bottling about 52 disabling injuries in a million hours, less than brewing as a whole.
 
 ## 3. What it does to people
-- A bottle bursts in the hand. Glass goes into a finger, an eye or once in a long while a throat. Mates see it pass their face.
-- A bad bottle reaches a drinker: flat, with a snail, or a sliver of glass. A filler who took lamp oil bottles for beer makes somebody ill.
-- From 215 the line is speeded up, and the clatter takes the hearing. Wrists go numb.
+- A bottle bursts in the hand. Glass goes into a finger, an eye (days in bed, and it stays) or once in a long while a throat. Mates see it pass their face.
+- A bad bottle reaches a drinker: a snail, a sliver of glass, or a bottle that had held lamp oil. Over a snail the brewery pays the drinker and now and then sends the filler away.
+- From 215 the line is speeded up and hands walk off. Wrists go numb. The clatter takes the hearing (the same "deaf" mark as at the loom and the forge).
 - From 225 the filling machine comes, and part of the works is let go.
-- Children push barrows of empties to the gate for coins.
+- Children bring back barrows of empties and the brewery pays them coins.
 
 ## 4. Threads
-Asks: carter, loader, doctor, apothecary, lawyer, fitter. Nobody asks the bottler.
+Asks: carter, loader, doctor, apothecary, fitter. Nobody asks the bottler.
 
 ## 5. Measured
-Tried together with the 81 finished cards and the other three of this group. 289 at the end, busy 18 %. A year from 151 on: bottles 475 to 1134, broken glass 170 to 244, empties 160 to 260 until 250 and 33 after. Dangers: burst 6 to 9, line 4 to 7, wrists 5 to 9, deaf 4 to 6, machine 0.5 to 1.4. Nothing has to be changed.
+Tried beside the newest cards of all other jobs: 50,443 alive, everything fits together, nothing to change. 276 at the end, busy 18 %. A year in 151 to 200, 201 to 250 and 251 to 300: bottles 624, 1049, 1116; broken glass 238, 309, 197; empties 211, 313, 34. Dangers a year in 251 to 300: burst 7.4, line 6.5, wrists 8.6, deaf 5.8, machine 0.4.
 
 Three lives:
-- Lena Strom, 32, lost the sight of an eye to a bursting bottle (year 207).
-- Abel Thorne, 67, found a snail in a bottle filled by Wendy Juhl (year 172).
-- Sorcha Coyle, 11, pushed a barrow of empties back to the brewery for the coins (year 197).
+- Year 299, Westfield: Martha Parker, 42, lost the sight of an eye to a bursting bottle.
+- Year 168, Zelopolje: Zora Walsh, 24, was sent away over a snail in a bottle.
+- Year 246, Kilmacroe: Agnes Nolan, 7, pushed a barrow of empties back to the brewery for the coins.
 
 ## 6. In the game
 Clink and hiss from seven. Crates on the pavement, steam from the washing tubs, a belt that never stops. Late the floor is loud enough to talk with hands only. In a world with the dead: bottles carry water and fire, broken ones cut what walks on them, and a wall of crates is quick to build.
@@ -38,3 +38,4 @@ Clink and hiss from seven. Crates on the pavement, steam from the washing tubs, 
 2. A deposit is not money that moves with a bottle.
 3. Being fast cannot earn more: pay per bottle is not there.
 4. A fewer of the machine lets the last who came go, not the slowest.
+5. A line in a memory cannot name the boss, so the quarrel over the speed of the line has no name in it.
