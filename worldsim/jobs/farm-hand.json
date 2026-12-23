@@ -14,10 +14,10 @@
       "at": ["Farm"],
       "rate": 0.9,
       "season": "summer",
-      "days": 26,
-      "hands": 4,
+      "days": 15,
+      "hands": 3,
       "wait": 20,
-      "costs": 2,
+      "costs": 1,
       "risk": 0.14,
       "alone": 0.35,
       "of": ["food", "tools"],
@@ -33,8 +33,6 @@
         { "pay": 3, "who": "worker" },
         { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.03, "more": [{ "if": "worker.skill", "from": 0.9, "to": 0.7, "times": 0 }, { "if": "year", "from": 199, "to": 201, "times": 0 }], "says": "led the mowers across the long field" },
         { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.03, "more": [{ "if": "worker.skill", "from": 0.9, "to": 0.7, "times": 0 }, { "if": "year", "from": 201, "to": 199, "times": 0 }], "says": "got the last field in ahead of the rain" },
-        { "feel": "joy", "by": 0.08, "of": "food", "who": "worker", "p": 0.04, "says": "sat at the harvest supper till it was light" },
-        { "feel": "joy", "by": 0.06, "of": "food", "who": "mates", "p": 0.02, "says": "sat at the harvest supper till it was light" },
         { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.08 }
       ],
       "bad": [
@@ -48,8 +46,8 @@
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.2 }
       ],
       "undone": [
-        { "feel": "shame", "by": 0.22, "of": "money", "who": "client", "p": 0.6, "more": [{ "if": "who.purse", "from": 1, "to": 0.4, "times": 0 }], "says": "watched the corn rot standing for want of hands" },
-        { "feel": "shame", "by": 0.28, "of": "money", "who": "client", "p": 0.7, "more": [{ "if": "who.purse", "from": 0.4, "to": 1, "times": 0 }], "says": "had no money for harvest hands and lost the crop" },
+        { "feel": "shame", "by": 0.22, "of": "money", "who": "client", "p": 0.6, "more": [{ "if": "who.purse", "from": 0.4, "to": 0.2, "times": 0 }], "says": "watched the corn rot standing for want of hands" },
+        { "feel": "shame", "by": 0.28, "of": "money", "who": "client", "p": 0.7, "more": [{ "if": "who.purse", "from": 0.2, "to": 0.4, "times": 0 }], "says": "had no money for harvest hands and lost the crop" },
         { "feel": "weary", "by": 0.12, "of": "food", "who": "family", "p": 0.5, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "went hungry after a harvest was lost" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.4 },
         { "need": "banker/loan for a business", "who": "client", "p": 0.15 },
@@ -143,6 +141,7 @@
       "days": 14,
       "hands": 2,
       "wait": 60,
+      "dues": true,
       "risk": 0.08,
       "alone": 0.5,
       "of": ["tools", "food"],
@@ -192,7 +191,7 @@
       "of": ["height"],
       "says": "fell from the top of a load",
       "then": [
-        { "feel": "fear", "by": 0.08, "of": "height", "who": "mates", "p": 0.15, "says": "saw {other} come off the top of a load" },
+        { "feel": "fear", "by": 0.08, "of": "height", "who": "mates", "p": 0.15, "says": "saw {by} come off the top of a load" },
         { "kill": "in a fall from a load of hay", "who": "worker", "p": 0.012, "more": [{ "if": "year", "from": 190, "to": 260, "times": 0.5 }] },
         { "need": "bonesetter/bone to set", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
@@ -238,9 +237,9 @@
       "of": ["dark"],
       "says": "sank into the grain in a silo",
       "then": [
-        { "kill": "in a silo, going in after a workmate", "who": "mates", "p": 0.01 },
-        { "feel": "fear", "by": 0.2, "of": "dark", "who": "mates", "p": 0.4, "says": "dug for {other} in the grain" },
-        { "kill": "smothered in the grain of a silo", "who": "worker", "p": 0.2 },
+        { "kill": "in a silo, going in after a workmate", "who": "mates", "p": 0.006 },
+        { "feel": "fear", "by": 0.2, "of": "dark", "who": "mates", "p": 0.4, "says": "dug for {by} in the grain" },
+        { "kill": "smothered in the grain of a silo", "who": "worker", "p": 0.1 },
         { "need": "doctor/worn lungs", "who": "worker", "p": 0.3 },
         { "feel": "fear", "by": 0.5, "of": "dark", "who": "worker", "p": 0.6 },
         { "news": "{who} goes under the grain in a silo at {place}, and not everybody comes out.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
