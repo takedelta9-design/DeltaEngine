@@ -4,8 +4,8 @@ use super::*;
 use crate::people::jobs::{cards, FEELINGS};
 use crate::people::{End, Sim};
 
-const LIVES: u32 = 0x3156_494C;
-pub struct Told { pub day: i32, pub who: u32, pub by: u32, pub text: u32, pub place: u32, pub because: u32, pub card: u32 }
+const LIVES: u32 = 0x3256_494C;
+pub struct Told { pub day: i32, pub who: u32, pub by: u32, pub and: u32, pub text: u32, pub place: u32, pub because: u32, pub card: u32 }
 pub struct Kept { pub who: u32, pub feel: usize, pub by: f32, pub day: i32, pub what: u32 }
 pub struct Can { pub who: u32, pub card: u32, pub much: f32, pub years: f32 }
 pub struct Past {
@@ -36,7 +36,7 @@ pub(in crate::people) fn write(s: &Sim, people: &[u8], dir: &Path) -> Result<(),
     let mut o: Vec<u32> = vec![LIVES, sum(&d), s.all.len() as u32, s.spells.len() as u32, l.past.len() as u32, kept as u32, skills as u32, how.len() as u32, words.len() as u32 / 4, s.homes.len() as u32];
     o.extend(words.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())));
     o.extend((0..s.spells.len()).map(|k| l.role.get(k).copied().unwrap_or(255) as u32));
-    o.extend(l.past.iter().flat_map(|h| [h.day as u32, h.who, h.by, h.text, h.place, h.because, h.card]));
+    o.extend(l.past.iter().flat_map(|h| [h.day as u32, h.who, h.by, h.and, h.text, h.place, h.because, h.card]));
     o.extend(l.minds.iter().enumerate().flat_map(|(p, m)| m.mem.iter().flat_map(move |m| [p as u32, m.feel as u32 | (m.of as u32) << 8, m.by.to_bits(), m.day as u32, m.what])));
     o.extend(l.minds.iter().enumerate().flat_map(|(p, m)| m.skill.iter().flat_map(move |s| [p as u32, s.card as u32, s.much.to_bits(), s.years.to_bits()])));
     o.extend(how.iter().flat_map(|h| [h.0, h.1]));
@@ -54,7 +54,7 @@ impl Past {
         }
         let n = |i: usize| d[i] as usize;
         let (many, spells, told, kept, skills, how, words, homes) = (n(2), n(3), n(4), n(5), n(6), n(7), n(8), n(9));
-        if d.len() != 10 + words + spells + told * 7 + kept * 5 + skills * 4 + how * 2 + homes {
+        if d.len() != 10 + words + spells + told * 8 + kept * 5 + skills * 4 + how * 2 + homes {
             return None;
         }
         let v: serde_json::Value = serde_json::from_slice(&b[40..40 + words * 4]).ok()?;
@@ -62,7 +62,7 @@ impl Past {
         let mut at = 10 + words;
         let mut take = |n: usize| { at += n; &d[at - n..at] };
         let role = take(spells).to_vec();
-        let told: Vec<Told> = take(told * 7).chunks_exact(7).map(|c| Told { day: c[0] as i32, who: c[1], by: c[2], text: c[3], place: c[4], because: c[5], card: c[6] }).collect();
+        let told: Vec<Told> = take(told * 8).chunks_exact(8).map(|c| Told { day: c[0] as i32, who: c[1], by: c[2], and: c[3], text: c[4], place: c[5], because: c[6], card: c[7] }).collect();
         let kept: Vec<Kept> = take(kept * 5).chunks_exact(5).map(|c| Kept { who: c[0], feel: (c[1] & 255) as usize, by: f32::from_bits(c[2]), day: c[3] as i32, what: c[4] }).collect();
         let skills: Vec<Can> = take(skills * 4).chunks_exact(4).map(|c| Can { who: c[0], card: c[1], much: f32::from_bits(c[2]), years: f32::from_bits(c[3]) }).collect();
         let how = take(how * 2).chunks_exact(2).map(|c| (c[0], c[1])).collect();
@@ -92,10 +92,15 @@ impl Book {
     fn words(&self, l: &Past, h: u32) -> Vec<Bit> {
         let t = &l.told[h as usize];
         let text = &l.texts[t.text as usize];
-        match text.split_once("{by}") {
-            Some((a, b)) => vec![s(a), if t.by == NONE { s("somebody") } else { self.who(t.by) }, s(b)],
-            None => vec![s(text.clone())],
+        let mut o = vec![];
+        let mut rest = text.as_str();
+        // {by} is the first one named, {and} the second
+        while let Some((i, w, who)) = [("{by}", t.by), ("{and}", t.and)].into_iter().filter_map(|(w, who)| rest.find(w).map(|i| (i, w, who))).min_by_key(|x| x.0) {
+            o.extend([s(&rest[..i]), if who == NONE { s("somebody") } else { self.who(who) }]);
+            rest = &rest[i + w.len()..];
         }
+        o.push(s(rest));
+        o
     }
     // what was behind it, back to where it began. Somebody else's part comes with their name
     fn behind(&self, l: &Past, h: u32) -> Vec<Bit> {
@@ -163,8 +168,8 @@ impl Book {
         let now = |k: &Kept| crate::people::lives::Memory { feel: k.feel as u8, of: 0, by: k.by, day: k.day, what: k.what }.now(day);
         let k = l.keeps.of(p).iter().map(|k| &l.kept[*k as usize]).filter(|k| now(k) > 0.25).max_by(|a, b| now(a).total_cmp(&now(b)))?;
         let t = &l.told[k.what as usize];
-        let by = if t.by == NONE { "somebody".to_string() } else { let r = self.related(p, t.by); if r.is_empty() { self.name(t.by) } else { format!("my {r} {}", self.first(t.by)) } };
-        let what = l.texts[t.text as usize].replace("{by}", &by);
+        let name = |q: u32| if q == NONE { "somebody".to_string() } else { let r = self.related(p, q); if r.is_empty() { self.name(q) } else { format!("my {r} {}", self.first(q)) } };
+        let what = l.texts[t.text as usize].replace("{by}", &name(t.by)).replace("{and}", &name(t.and));
         Some(match k.feel {
             0 if what.starts_with("lost ") => format!("I {what} in year {}. Some days are longer than others.", year(t.day)),
             0 => format!("{}. It does not leave me.", upper(&what)),
