@@ -15,22 +15,24 @@
       "rate": 3,
       "days": 25,
       "wait": 30,
-      "dues": true,
       "risk": 0.14,
       "alone": 0.3,
       "of": ["food"],
       "says": "a season of dinners for the house",
       "done": [
         { "name": 0.02 },
+        { "till": 1, "who": "client" },
         { "tie": 0.04, "who": "client" },
         { "tie": 0.2, "who": "street", "p": 0.01 },
         { "feel": "pride", "by": 0.25, "of": "food", "who": "worker", "p": 0.015, "says": "cooked a dish that people came back for" },
         { "pay": 5, "who": "worker", "p": 0.04 },
-        { "feel": "joy", "by": 0.2, "of": "food", "who": "street", "p": 0.03, "more": [ { "if": "who.purse", "from": 0.6, "to": 0.7, "times": 0 }, { "if": "who.age", "from": 15, "to": 14, "times": 0 } ], "says": "was fed at the kitchen door by {by}" },
-        { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "a season over the fires from dawn to midnight" }
+        { "feel": "joy", "by": 0.2, "of": "food", "who": "street", "p": 0.03, "more": [ { "if": "who.purse", "from": 0.6, "to": 0.7, "times": 0 }, { "if": "who.age", "from": 15, "to": 14, "times": 0 }, { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 3 } ], "says": "was fed at the kitchen door by {by}" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "a season over the fires from dawn to midnight" },
+        { "feel": "pride", "by": 0.15, "of": "food", "who": "worker", "p": 0.2, "more": [ { "if": "place.harvest", "from": 0.65, "to": 0.9, "times": 0 } ], "says": "kept the house fed through a failed harvest" }
       ],
       "bad": [
         { "name": -0.06 },
+        { "till": -6, "who": "client" },
         { "tie": -0.15, "who": "client" },
         { "feel": "shame", "by": 0.12, "of": "food", "who": "worker", "p": 0.12, "says": "plates came back to the kitchen full" },
         { "feel": "weary", "by": 0.12, "of": "money", "who": "client", "p": 0.2, "says": "a season of dinners that went back uneaten" },
@@ -38,16 +40,20 @@
       ],
       "undone": [
         { "feel": "weary", "by": 0.15, "of": "work", "who": "client", "p": 0.5, "says": "a season with nobody to cook" },
+        { "till": -6, "who": "client" },
         { "need": "cook/bad pot", "who": "client", "p": 0.04 }
       ]
     },
     {
       "id": "feast to cook",
       "to": "home",
-      "rate": 0.012,
+      "when": "birth",
+      "rate": 0.25,
       "more": [
         { "if": "person.purse", "from": 0.5, "to": 6, "times": 3 },
-        { "if": "home.people", "from": 2, "to": 7, "times": 1.5 }
+        { "if": "home.people", "from": 2, "to": 7, "times": 1.5 },
+        { "if": "person.grief", "from": 0.2, "to": 0.5, "times": 0.1 },
+        { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 0.5 }
       ],
       "days": 3,
       "hands": 2,
@@ -58,7 +64,7 @@
       "of": ["food", "family"],
       "says": "the cooking for a feast",
       "done": [
-        { "feel": "joy", "by": 0.18, "of": "food", "who": "family", "p": 0.1, "says": "a feast that was talked of" },
+        { "feel": "joy", "by": 0.18, "of": "food", "who": "family", "p": 0.1, "says": "a feast for {other} that was talked of" },
         { "feel": "pride", "by": 0.2, "of": "food", "who": "worker", "p": 0.08, "says": "cooked a feast they still speak of" },
         { "tie": 0.2, "who": "client" },
         { "tie": 0.15, "who": "street", "p": 0.05 },
@@ -87,12 +93,12 @@
       "more": [
         { "if": "place.warm", "from": 10, "to": 26, "times": 1.8 },
         { "if": "firm.money", "from": 1, "to": -1, "times": 1.8 },
+        { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 1.8 },
         { "if": "year", "from": 170, "to": 270, "times": 0.45 }
       ],
       "days": 1,
       "wait": 1,
       "costs": 2,
-      "dues": true,
       "urgent": true,
       "risk": 0.2,
       "alone": 0.45,
@@ -113,6 +119,7 @@
         { "feel": "fear", "by": 0.6, "of": "food", "who": "worker", "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ], "says": "could not trust their own pot any more" },
         { "feel": "shame", "by": 0.3, "of": "food", "who": "client", "p": 0.35, "says": "their house had made people ill" },
         { "name": -0.3 },
+        { "till": -30, "who": "client" },
         { "tie": -0.4, "who": "client" },
         { "tie": -0.45, "who": "other", "p": 0.6 },
         { "need": "laboratory assistant/sample to test", "who": "client", "p": 0.4, "more": [ { "if": "year", "from": 166, "to": 164, "times": 0 } ] },
@@ -123,7 +130,8 @@
       "undone": [
         { "kill": "of a meal from a bad pot", "who": "all", "share": 0.12, "p": 0.004, "more": [ { "if": "place.people", "from": 60, "to": 700, "times": 0.12 }, { "if": "who.age", "from": 45, "to": 80, "times": 5 }, { "if": "year", "from": 100, "to": 260, "times": 0.3 } ] },
         { "hurt": [2, 7], "who": "all", "share": 0.12, "p": 0.6, "more": [ { "if": "place.people", "from": 60, "to": 700, "times": 0.12 }, { "if": "who.age", "from": 59, "to": 60, "times": 0 } ], "says": "was ill from a meal at the inn" },
-        { "feel": "fear", "by": 0.15, "of": "food", "who": "all", "share": 0.02, "more": [ { "if": "place.people", "from": 60, "to": 700, "times": 0.2 } ], "says": "the pot that laid the street low" }
+        { "feel": "fear", "by": 0.15, "of": "food", "who": "all", "share": 0.02, "more": [ { "if": "place.people", "from": 60, "to": 700, "times": 0.2 } ], "says": "the pot that laid the street low" },
+        { "till": -20, "who": "client", "p": 0.6 }
       ]
     },
     {
@@ -135,13 +143,14 @@
       "season": "autumn",
       "days": 5,
       "wait": 30,
-      "dues": true,
       "risk": 0.12,
       "alone": 0.4,
       "of": ["food"],
       "says": "salting and pickling for the winter",
       "done": [
-        { "tie": 0.03, "who": "client" }
+        { "tie": 0.03, "who": "client" },
+        { "till": -8, "who": "client", "more": [ { "if": "place.harvest", "from": 0.65, "to": 0.9, "times": 0 } ] },
+        { "feel": "weary", "by": 0.12, "of": "food", "who": "client", "p": 0.4, "more": [ { "if": "place.harvest", "from": 0.65, "to": 0.9, "times": 0 } ], "says": "a failed harvest and little to put by for the winter" }
       ],
       "bad": [
         { "need": "cook/bad pot", "who": "client", "p": 0.6 },
@@ -171,7 +180,9 @@
         { "need": "apothecary/ointment", "who": "worker", "p": 0.25, "more": [ { "if": "year", "from": 49, "to": 47, "times": 0 } ] },
         { "feel": "fear", "by": 0.3, "of": "fire", "who": "worker", "p": 0.15 },
         { "need": "watchman/fire seen in time", "who": "boss", "p": 0.08, "more": [ { "if": "year", "from": 129, "to": 131, "times": 0 } ] },
-        { "need": "fire fighter/house fire", "who": "boss", "p": 0.08, "more": [ { "if": "year", "from": 131, "to": 129, "times": 0 } ], "says": "the kitchen fire that took hold" }
+        { "till": -15, "who": "boss", "so": true },
+        { "need": "fire fighter/house fire", "who": "boss", "p": 0.08, "more": [ { "if": "year", "from": 131, "to": 129, "times": 0 } ], "says": "the kitchen fire that took hold" },
+        { "till": -15, "who": "boss", "so": true }
       ]
     },
     {
@@ -184,9 +195,8 @@
       ],
       "says": "cut their hand badly over the chopping block",
       "then": [
-        { "need": "doctor/deep wound", "who": "worker", "p": 0.6, "more": [ { "if": "who.bold", "from": 0.46, "to": 0.47, "times": 0 }, { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "hurt": [3, 12], "lasting": 0.04, "who": "worker", "p": 0.6, "more": [ { "if": "who.bold", "from": 0.46, "to": 0.47, "times": 0 }, { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "hurt": [2, 8], "lasting": 0.04, "who": "worker", "more": [ { "if": "who.bold", "from": 0.47, "to": 0.46, "times": 0 } ] }
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [ { "if": "who.bold", "from": 0.2, "to": 0.8, "times": 0.3 }, { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "hurt": [2, 8], "lasting": 0.04, "who": "worker", "else": true }
       ]
     },
     {
@@ -211,10 +221,12 @@
       "of": ["drink"],
       "more": [
         { "if": "person.grief", "from": 0, "to": 0.6, "times": 4 },
-        { "if": "person.hot", "from": 0.2, "to": 0.8, "times": 2 }
+        { "if": "person.hot", "from": 0.2, "to": 0.8, "times": 2 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 }
       ],
       "says": "drank in the heat of the kitchen until it showed",
       "then": [
+        { "mark": "drinks", "on": "person", "who": "worker", "for": 8 },
         { "name": -0.15 },
         { "tie": -0.25, "who": "boss" },
         { "feel": "shame", "by": 0.2, "of": "drink", "who": "worker" },
