@@ -1,0 +1,253 @@
+{
+  "job": "delivery driver",
+  "titles": ["delivery driver"],
+  "about": "Takes the bread from door to door before the town is up, and knows which door should have opened.",
+  "years": 0.7,
+  "age": 14,
+  "near": ["baker", "carter", "shop assistant"],
+  "draw": { "warm": 0.4, "hard": 0.3, "curious": 0.2, "hot": -0.2 },
+  "hours": [4, 13],
+  "of": ["road", "dog", "cold"],
+  "works": [
+    {
+      "id": "morning round",
+      "to": "firm",
+      "at": ["Bakery"],
+      "rate": 5,
+      "years": [130, 999],
+      "days": 70,
+      "wait": 8,
+      "risk": 0.1,
+      "alone": 0.45,
+      "of": ["road", "night"],
+      "says": "the morning round",
+      "done": [
+        { "tie": 0.08, "who": "street", "p": 0.12 },
+        { "ease": "grief", "by": 0.15, "who": "street", "p": 0.04, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 5 }] },
+        { "feel": "joy", "by": 0.08, "of": "food", "who": "street", "p": 0.004, "more": [{ "if": "who.age", "from": 14, "to": 7, "times": 8 }], "says": "got the warm heel of a loaf from {by} on the step" },
+        { "feel": "shame", "by": 0.2, "of": "crowd", "who": "street", "p": 0.0012, "says": "found the whole town knew what {by} had seen through the kitchen window" },
+        { "tie": -0.3, "so": true },
+        { "feel": "joy", "by": 0.12, "of": "house", "who": "street", "p": 0.001, "more": [{ "if": "who.age", "from": 55, "to": 75, "times": 4 }, { "if": "who.alone", "from": 0, "to": 1, "times": 3 }], "says": "listened at the gate every morning for {by}, the one caller of the day" },
+        { "feel": "joy", "by": 0.2, "of": "road", "who": "street", "p": 0.003, "more": [{ "if": "who.age", "from": 12, "to": 14, "times": 0 }], "says": "was let ride along on the round beside {by}" },
+        { "feel": "pride", "by": 0.2, "of": "house", "who": "worker", "p": 0.006, "more": [{ "if": "worker.years", "from": 3, "to": 15, "times": 3 }], "says": "was trusted with the back door keys of half the old people on the round" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.012, "more": [{ "if": "worker.years", "from": 3, "to": 15, "times": 3 }], "says": "knew every door on the round, and who slept late behind it" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.03, "more": [{ "if": "year", "from": 262, "to": 250, "times": 0 }], "says": "had every door timed to the minute, and no minute left to knock" },
+        { "name": 0.012 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.05, "of": "food", "who": "street", "p": 0.12, "says": "no loaf came till half the morning was gone" },
+        { "tie": -0.15, "who": "street", "p": 0.15 },
+        { "tie": -0.12, "who": "client", "p": 0.4 },
+        { "till": -3, "who": "client" },
+        { "feel": "shame", "by": 0.1, "of": "work", "who": "worker", "p": 0.06, "says": "left the wrong bread at half the doors" },
+        { "name": -0.04 },
+        { "need": "dispatcher/round to plan", "who": "client", "p": 0.25, "more": [{ "if": "year", "from": 186, "to": 184, "times": 0 }] },
+        { "need": "police officer/theft", "who": "street", "p": 0.015, "more": [{ "if": "year", "from": 262, "to": 250, "times": 0 }] }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.12, "of": "food", "who": "street", "p": 0.1, "says": "went without breakfast when no bread came to the door" },
+        { "till": -6, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.3, "says": "carried the round on their own back after a night at the oven" }
+      ]
+    },
+    {
+      "id": "snowed-in customer",
+      "to": "home",
+      "rate": 0.005,
+      "years": [130, 999],
+      "season": "winter",
+      "more": [
+        { "if": "place.warm", "from": 9, "to": 14, "times": 0 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 5 },
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 2 },
+        { "if": "place.people", "from": 300, "to": 40, "times": 2 }
+      ],
+      "days": 0.7,
+      "wait": 5,
+      "risk": 0.14,
+      "alone": 0.4,
+      "dues": true,
+      "urgent": true,
+      "of": ["cold"],
+      "says": "the snow had shut the house in",
+      "done": [
+        { "tie": 0.25, "who": "client" },
+        { "feel": "joy", "by": 0.15, "of": "cold", "who": "family", "p": 0.25, "says": "{by} came through the drifts with the basket on their back" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.05, "says": "waded up to a house the snow had cut off" },
+        { "need": "woodcutter/firewood for the winter", "who": "client", "p": 0.08 },
+        { "need": "plumber/burst pipe", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 141, "to": 139, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "family", "p": 0.015 },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "kill": "of cold in a snowed-in house, before anybody got through", "p": 0.04, "who": "client", "more": [{ "if": "who.age", "from": 75, "to": 50, "times": 0.1 }] },
+        { "need": "doctor/high fever", "who": "family", "p": 0.12 },
+        { "feel": "anger", "by": 0.2, "of": "cold", "who": "family", "p": 0.3, "says": "burned a chair for warmth while waiting for {by}" },
+        { "tie": -0.2, "who": "client", "p": 0.6 },
+        { "name": -0.05 },
+        { "kill": "in a drift on the way up to a cut-off house", "p": 0.004, "who": "worker" },
+        { "hurt": [4, 18], "lasting": 0.02, "who": "worker", "p": 0.08, "says": "lost the feeling in two toes on the way to a cut-off house" },
+        { "feel": "fear", "by": 0.25, "of": "cold", "who": "worker", "p": 0.12, "says": "lost the road in a white field with the basket" }
+      ],
+      "undone": [
+        { "kill": "of cold and want in a house the snow had shut", "p": 0.025, "who": "client", "more": [{ "if": "who.age", "from": 75, "to": 50, "times": 0.1 }] },
+        { "need": "doctor/high fever", "who": "family", "p": 0.1 },
+        { "feel": "fear", "by": 0.2, "of": "cold", "who": "family", "p": 0.25, "says": "sat out a week of snow beside an empty bread crock" },
+        { "feel": "anger", "by": 0.1, "of": "food", "who": "client", "p": 0.3, "says": "nobody came up the hill all that week" }
+      ]
+    },
+    {
+      "id": "door that stays shut",
+      "to": "person",
+      "rate": 0.0006,
+      "years": [130, 999],
+      "more": [
+        { "if": "person.age", "from": 55, "to": 85, "times": 14 },
+        { "if": "person.age", "from": 20, "to": 12, "times": 0 },
+        { "if": "person.age", "from": 45, "to": 25, "times": 0.3 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 4 }
+      ],
+      "days": 0.15,
+      "wait": 2,
+      "risk": 0.18,
+      "alone": 0.45,
+      "dues": true,
+      "urgent": true,
+      "near": ["police officer", "street keeper"],
+      "of": ["house"],
+      "says": "lay helpless behind a shut door",
+      "done": [
+        { "need": "police officer/somebody missing", "who": "client", "p": 0.07, "more": [{ "if": "who.age", "from": 74, "to": 70, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "client", "else": true, "p": 0.45 },
+        { "need": "doctor/weak heart", "who": "client", "else": true, "p": 0.25, "more": [{ "if": "who.age", "from": 55, "to": 45, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "client", "else": true, "p": 0.2 },
+        { "need": "nurse/nights at a sickbed", "who": "client", "p": 0.12, "more": [{ "if": "who.age", "from": 66, "to": 62, "times": 0 }] },
+        { "tie": 0.45, "who": "client" },
+        { "feel": "joy", "by": 0.25, "of": "house", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 252, "to": 258, "times": 0 }], "says": "{by} saw yesterday's loaf on the step and broke a pane to get in" },
+        { "feel": "joy", "by": 0.25, "of": "house", "who": "client", "p": 0.18, "else": true, "says": "knocked on the floor with a shoe until {by} heard it" },
+        { "feel": "joy", "by": 0.25, "of": "night", "who": "client", "p": 0.15, "else": true, "says": "was found on the kitchen floor before light, when {by} came" },
+        { "feel": "joy", "by": 0.25, "of": "house", "who": "client", "p": 0.25, "else": true, "more": [{ "if": "year", "from": 258, "to": 252, "times": 0 }], "says": "{by} saw the blind still down at noon and would not drive off" },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.25, "says": "did not like the look of a shut door, and got in to {by}" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.2, "else": true, "says": "heard a thin voice under the knocking and would not go on to the next house" },
+        { "name": 0.08 },
+        { "news": "{by} finds {who} alive behind a door that had stayed shut at {place}.", "weight": 0.4, "p": 0.06, "more": [{ "if": "who.age", "from": 66, "to": 70, "times": 2 }] }
+      ],
+      "bad": [
+        { "kill": "on the floor behind a shut door, found a day too late", "p": 0.25, "who": "client", "more": [{ "if": "who.age", "from": 75, "to": 45, "times": 0.15 }] },
+        { "feel": "shame", "by": 0.5, "of": "work", "who": "worker", "so": true, "more": [{ "if": "year", "from": 252, "to": 258, "times": 0 }], "says": "set the loaf down beside yesterday's and went on, and {by} lay inside" },
+        { "feel": "shame", "by": 0.5, "of": "work", "who": "worker", "so": true, "more": [{ "if": "year", "from": 258, "to": 252, "times": 0 }], "says": "left a parcel on the mat and drove off, and {by} lay inside" },
+        { "name": -0.1, "so": true },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.4 },
+        { "need": "doctor/high fever", "who": "client", "p": 0.3 },
+        { "feel": "anger", "by": 0.3, "of": "house", "who": "client", "p": 0.4, "says": "lay a day and a night while {by} walked past the door" },
+        { "tie": -0.3, "so": true },
+        { "feel": "shame", "by": 0.25, "of": "family", "who": "other", "p": 0.3, "says": "had not looked in next door for days" }
+      ],
+      "undone": [
+        { "kill": "alone behind a shut door, with nobody knocking", "p": 0.2, "who": "client", "more": [{ "if": "who.age", "from": 75, "to": 45, "times": 0.15 }] },
+        { "feel": "fear", "by": 0.35, "of": "night", "who": "client", "says": "lay two nights on the floor before anybody came" },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.4 },
+        { "need": "doctor/high fever", "who": "client", "p": 0.35 },
+        { "feel": "shame", "by": 0.3, "of": "family", "who": "other", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "lived next door and never wondered at the drawn curtains" },
+        { "news": "{who} is found dead at {place}, days after anybody last saw the door open.", "weight": 0.6, "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "dog at the gate",
+      "rate": 0.055,
+      "years": [130, 999],
+      "more": [{ "if": "worker.years", "from": 1, "to": 12, "times": 0.4 }],
+      "of": ["dog"],
+      "says": "was bitten by a dog at a gate",
+      "then": [
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.35 },
+        { "hurt": [2, 7], "who": "worker", "else": true, "p": 0.25, "says": "limped for a week with a dog's teeth in the calf" },
+        { "feel": "fear", "by": 0.3, "of": "dog", "who": "worker", "p": 0.35, "says": "could not lift a gate latch without listening first" },
+        { "feel": "anger", "by": 0.18, "of": "dog", "who": "worker", "p": 0.35, "says": "was told by {other} that the dog had never bitten anybody" },
+        { "tie": -0.3, "who": "other", "p": 0.7 },
+        { "need": "mayor/feud in the town", "p": 0.02 }
+      ]
+    },
+    {
+      "id": "van in the ditch",
+      "rate": 0.014,
+      "years": [130, 999],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 },
+        { "if": "person.age", "from": 50, "to": 68, "times": 1.6 }
+      ],
+      "of": ["road"],
+      "says": "put the bread van in the ditch",
+      "then": [
+        { "kill": "under the van on the morning round", "p": 0.02, "who": "worker" },
+        { "need": "fire fighter/people in a wreck", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 205, "to": 195, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "else": true, "p": 0.4 },
+        { "feel": "fear", "by": 0.3, "of": "road", "who": "worker", "p": 0.35, "says": "went white at every bend after the van went over" },
+        { "need": "groom/sick horse", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 180, "to": 186, "times": 0 }] },
+        { "need": "mechanic/wreck to repair", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 199, "to": 197, "times": 0 }] },
+        { "till": -10, "who": "worker" },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.07 },
+        { "feel": "shame", "by": 0.5, "of": "road", "who": "worker", "so": true, "says": "knocked {other} down on the morning round" },
+        { "tie": -0.35, "who": "other", "so": true }
+      ]
+    },
+    {
+      "id": "iced step",
+      "rate": 0.05,
+      "years": [130, 999],
+      "season": "winter",
+      "more": [
+        { "if": "place.warm", "from": 9, "to": 14, "times": 0 },
+        { "if": "person.age", "from": 30, "to": 65, "times": 2 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 }
+      ],
+      "of": ["cold"],
+      "says": "went down on an iced step with a full basket, in the dark",
+      "then": [
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.3 },
+        { "hurt": [2, 12], "lasting": 0.02, "who": "worker", "else": true, "p": 0.4 },
+        { "feel": "fear", "by": 0.12, "of": "cold", "who": "worker", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "years of early starts",
+      "rate": 0.025,
+      "years": [130, 999],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 18, "times": 3 },
+        { "if": "person.kids", "from": 0, "to": 4, "times": 1.6 }
+      ],
+      "of": ["work"],
+      "says": "was worn down by years of the round",
+      "then": [
+        { "feel": "weary", "by": 0.3, "of": "work", "who": "worker", "says": "had not slept past three in years" },
+        { "feel": "anger", "by": 0.15, "of": "family", "who": "kin", "p": 0.2, "says": "{by} was asleep in the chair at every supper" },
+        { "hurt": [3, 12], "lasting": 0.04, "who": "worker", "p": 0.3, "says": "put their back out lifting the trays down" },
+        { "need": "dispatcher/driver too long at the wheel", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 186, "to": 184, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "short bag",
+      "rate": 0.05,
+      "years": [130, 999],
+      "more": [
+        { "if": "year", "from": 255, "to": 290, "times": 0.15 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["money"],
+      "says": "came back with the round money short",
+      "then": [
+        { "need": "police officer/theft", "who": "worker", "p": 0.2 },
+        { "feel": "fear", "by": 0.25, "of": "dark", "who": "worker", "so": true, "says": "was stopped in the dark lane and relieved of the bag" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "boss", "p": 0.4, "says": "did not believe what {by} said about the short bag" },
+        { "tie": -0.3, "so": true },
+        { "feel": "shame", "by": 0.25, "of": "money", "so": true, "who": "worker", "says": "could see the baker did not believe a word about the bag" },
+        { "pay": -4, "who": "worker", "p": 0.4 },
+        { "need": "cashier/money short in the till", "who": "boss", "p": 0.12, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] }
+      ]
+    }
+  ]
+}
