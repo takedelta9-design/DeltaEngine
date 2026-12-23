@@ -4,14 +4,14 @@
 Bookkeeper from year 82, accountant later. Finds what does not add up, and says so or not. Without one, errors stay in the books, a thief takes for years, and a business goes under without warning.
 
 ## 2. What turns up
-Rates in the last fifty years of one try. All are guesses. In real fraud studies a tip finds 43 % of frauds and an outside audit about 3 % (ACFE).
-- **books to close**: 1 in 5 businesses a year, more for big ones and after year 170. 2,250 a year. Most owners manage alone (65 %) when nobody comes.
-- **books that do not add up**: 6 in 1,000 businesses a year, and what other cards ask. 110 a year here.
-- **tax to reckon** (added): from year 190, the well off, once a year in spring. 420 a year.
+Rates a year in the last fifty years: this card alone, then with all the finished cards. All are guesses. In real fraud studies a tip finds 43 % of frauds and an outside audit about 3 % (ACFE).
+- **books to close**: 1 in 5 businesses a year, more for big ones and after year 170. 2,190, then 2,110. An owner nobody comes to manages alone 65 times in 100.
+- **books that do not add up**: 6 in 1,000 businesses a year, and what other cards ask, at most one look in 8 months for each. 105, then 120.
+- **tax to reckon** (added): from year 190, the well off, once a year in spring. 420, then 390.
 
 ## 3. What it does to people
 - A good accountant finds savings, warns in time (the owner lets people go and saves the business), or finds the fault.
-- A thief among the staff is sent away, sometimes to court.
+- A thief among the staff is sent away, sometimes to court. The poor are likelier to be found, and far likelier one whom the cashier's or the storeroom's card saw taking.
 - A boss who cooks the books is told to their face (bold ones, not poor ones): fines, people let go, court, news. Or the accountant holds their tongue, is liked for it, and it comes out again later.
 - A bad one blames somebody innocent, or misses it and it grows.
 - The accountant: year-end nights and a weak heart, being asked to cook the figures (refuse and be sacked, or do it and get a loan on a lie), being stopped in the dark, taking from the books and waiting to be found.
@@ -20,10 +20,10 @@ Rates in the last fifty years of one try. All are guesses. In real fraud studies
 Asked for by: mayor, lawyer, cashier, shop assistant, caretaker, head physician, baker, mill owner, master builder, storekeeper, banker, clerk. Asks for: banker (loan), lawyer (accused), doctor (heart, wound).
 
 ## 5. Measured
-121 accountants, busy 47 %. Nothing to change. Three lives:
-- "Malcolm Cameron, 33: was blamed by Aoife Grant for money they never touched. Behind it: Oona Finnegan, found that the books did not add up; and behind that: had the year's books to close."
-- "Camila Lima: her books were hiding it. Mararivo, Gaspar Prado, 70: saw what Camila Lima's books were hiding and held their tongue."
-- "Thora Bjork, 18: told Asger Borg to their face what the books showed."
+109 accountants, busy 50 %; with all cards 132 and 44 %. Nothing to change. Three lives:
+- "Ylva Bergstrom, 48: told Hugh Sundberg to their face what the books showed. Behind it: Hugh Sundberg, found that the books did not add up; and behind that: had the year's books to close."
+- "Estela Romano, 54: had to let people go when Enya Galvez showed them the figures."
+- With all cards: "Laura Wright, 27: was caught out by Peter Gale with books that lied. Behind it: found that the books did not add up; and behind that: found the till short at closing; and behind that: Agnes Vance, had not enough at the till."
 
 ## 6. In the game
 Morning: high stools and open ledgers. Noon: a visit to a mill with the books under one arm. Evening in winter: the one lit window in the street. Once the dead walk, a bookkeeper knows what is stored where, and what was taken.

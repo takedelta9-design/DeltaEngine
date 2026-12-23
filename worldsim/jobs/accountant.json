@@ -50,6 +50,7 @@
       "rate": 0.006,
       "years": [82, 999],
       "more": [
+        { "if": "firm.mark/audited", "from": 0, "to": 1, "times": 0 },
         { "if": "firm.people", "from": 2, "to": 12, "times": 2.5 },
         { "if": "firm.money", "from": 1, "to": -0.8, "times": 2 },
         { "if": "place.harvest", "from": 0.9, "to": 0.6, "times": 2 }
@@ -62,7 +63,8 @@
       "of": ["money", "law"],
       "says": "found that the books did not add up",
       "done": [
-        { "feel": "shame", "by": 0.45, "of": "money", "who": "staff", "p": 0.06, "call": "thief", "says": "was found out by {by} with a hand in the money" },
+        { "mark": "audited", "on": "firm", "who": "client", "for": 0.7 },
+        { "feel": "shame", "by": 0.45, "of": "money", "who": "staff", "p": 0.025, "call": "thief", "more": [{ "if": "who.purse", "from": 2, "to": 0.3, "times": 3 }, { "if": "who.mark/light fingers", "from": 0, "to": 1, "times": 10 }, { "if": "who.mark/caught taking", "from": 0, "to": 1, "times": 6 }], "says": "was found out by {by} with a hand in the money" },
         { "leave": "sacked", "so": "thief", "p": 0.85, "says": "was sent away for taking from the business" },
         { "need": "lawyer/somebody accused", "so": "thief", "p": 0.2 },
         { "tie": -0.5, "so": "thief", "to": "client" },
@@ -83,6 +85,7 @@
         { "need": "accountant/books that do not add up", "who": "client", "so": "quiet", "p": 0.6, "after": [500, 2000] }
       ],
       "bad": [
+        { "mark": "audited", "on": "firm", "who": "client", "for": 0.7 },
         { "till": -30, "who": "client" },
         { "feel": "anger", "by": 0.45, "of": "money", "who": "staff", "p": 0.05, "call": "wrong", "says": "was blamed by {by} for money they never touched" },
         { "leave": "sacked", "so": "wrong", "p": 0.6, "says": "was sent away over money they never touched" },
@@ -91,6 +94,7 @@
         { "name": -0.06 }
       ],
       "undone": [
+        { "mark": "audited", "on": "firm", "who": "client", "for": 0.7 },
         { "till": -40, "who": "client" },
         { "fewer": 0.3, "who": "client", "p": 0.2 },
         { "need": "banker/loan for a business", "who": "client", "p": 0.15 },
@@ -185,7 +189,7 @@
     },
     {
       "id": "took from the books",
-      "rate": 0.003,
+      "rate": 0.002,
       "more": [
         { "if": "person.purse", "from": 2, "to": 0.3, "times": 5 },
         { "if": "person.bold", "from": 0.4, "to": 0.9, "times": 2 }
