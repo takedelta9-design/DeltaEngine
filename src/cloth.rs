@@ -862,7 +862,8 @@ impl Tailor {
                 let q = b.p[v];
                 let cs = (q.z - nz) / (q.x * q.x + (q.z - nz) * (q.z - nz)).sqrt().max(1e-5);
                 let scoop = g.scoop(cs);
-                if q.y > top - scoop - 0.006 || q.y < base_hem + g.design[0]*0.055 + 0.012 {
+                // (whole faces are left out, and one on the chest is 25 mm high)
+                if q.y > top - scoop - 0.040 || q.y < base_hem + g.design[0]*0.055 + 0.012 {
                     hide[v] = false;
                 }
             }
@@ -1263,8 +1264,10 @@ impl Piece {
             for row in 0..=rows {
                 let y = top - row as f32 * step;
                 sl.clear();
+                // (the shoulders spread quickly under the collar: there only what is right at this height)
+                let high = 0.008 + 0.006 * ((top - y) * (1.0 / 0.05)).min(1.0);
                 for &(py, px, pz) in &trunk_pts {
-                    if (py - y).abs() < 0.014 {
+                    if (py - y).abs() < high {
                         sl.push((px, pz));
                     }
                 }
@@ -1324,8 +1327,10 @@ impl Piece {
             }
             for rr in 0..upper {
                 let fade = ((upper - rr) as f32 * (1.0 / 6.0)).min(1.0);
+                // the collar itself is not evened out towards the shoulders, or it stands off the neck
+                let slack = 0.002 + 0.45 * (rr as f32 * step);
                 for a in 0..m {
-                    rings[rr][a] = rings[rr][a].max(hull[rr][a] - 0.008) + 0.004 * fade;
+                    rings[rr][a] = rings[rr][a].min(hull[rr][a] + slack).max(hull[rr][a] - 0.008) + 0.004 * fade;
                 }
             }
             // The caps of the shoulders are the lining of the tube: they lie just under it, everywhere, and end under the edge of the

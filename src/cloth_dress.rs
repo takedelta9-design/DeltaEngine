@@ -423,7 +423,7 @@ pub fn hat_mesh(hat: &Hat, head: HeadSize, round: usize) -> HatMesh {
     let up = head.up + HAT_GAP;
     let level = |y: f32| [y, y];
     // a round crown from a ring at the edge: the rings above it
-    let dome = |z: f32, high: f32| -> [Ring; 4] { [(0.99, 0.0, level(up * 0.45), z, false), (0.86, 0.0, level(up * 0.80), z, false), (0.55, 0.0, level(up * 0.99), z, false), (0.0, 0.0, level(up + high), z, false)] };
+    let dome = |z: f32, high: f32| -> [Ring; 5] { [(0.98, 0.0, level(up * 0.40), z, false), (0.86, 0.0, level(up * 0.68), z, false), (0.64, 0.0, level(up * 0.88 + high * 0.5), z, false), (0.34, 0.0, level(up * 0.98 + high * 0.9), z, false), (0.0, 0.0, level(up + high), z, false)] };
     let (rings, edge, cloth): (Vec<Ring>, [f32; 2], usize) = match hat.kind {
         // flat and full on top, drawn forward over the peak
         FlatCap => (vec![(1.02, 0.0, [0.008, -0.012], 0.0, false), (1.22, 0.0, [up * 0.55, up * 0.35], 0.012, false), (1.02, 0.0, level(up * 0.93), 0.016, false), (0.0, 0.0, level(up + 0.004), 0.010, false)], [0.008, -0.012], WOOL),
