@@ -1,0 +1,358 @@
+{
+  "job": "founder",
+  "titles": ["founder"],
+  "about": "Rams sand into a mould for weeks and fills it with metal in a minute.",
+  "years": 5,
+  "age": 14,
+  "taught": true,
+  "near": ["furnace hand"],
+  "draw": { "bold": 0.3, "hard": 0.6, "curious": 0.3, "hot": -0.4 },
+  "hours": [6, 17],
+  "of": ["fire", "tools", "noise"],
+  "works": [
+    {
+      "id": "bell to cast",
+      "to": "place",
+      "rate": 0.012,
+      "years": [92, 999],
+      "more": [
+        { "if": "place.people", "from": 40, "to": 400, "times": 3 },
+        { "if": "place.mark/bell", "from": 0, "to": 1, "times": 0.02 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 2 },
+        { "if": "year", "from": 220, "to": 290, "times": 0.4 }
+      ],
+      "days": 25,
+      "hands": 3,
+      "wait": 365,
+      "costs": 40,
+      "dues": true,
+      "risk": 0.16,
+      "of": ["fire", "noise"],
+      "says": "a bell had to be cast for the town",
+      "done": [
+        { "mark": "bell", "on": "place", "for": 80 },
+        { "mark": "bell spoiled", "on": "place", "for": 0 },
+        { "name": 0.08 },
+        { "feel": "pride", "by": 0.45, "of": "work", "who": "worker", "says": "heard a bell of their own casting ring out over the roofs" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "crew", "says": "stood to the ladle on the day the bell was poured" },
+        { "feel": "joy", "by": 0.25, "of": "fire", "who": "kin", "p": 0.4, "more": [{ "if": "who.age", "from": 13, "to": 25, "times": 0.4 }], "says": "was let watch at night while {by} ran the bell metal into the pit" },
+        { "feel": "joy", "by": 0.12, "of": "noise", "who": "all", "share": 0.08, "says": "heard the first stroke of the bell that {by} cast" },
+        { "purse": -3, "who": "all", "share": 0.02, "call": "silver", "more": [{ "if": "who.age", "from": 18, "to": 14, "times": 0 }] },
+        { "feel": "pride", "by": 0.2, "of": "money", "so": "silver", "says": "threw a silver spoon into the bell metal to sweeten the tone" },
+        { "need": "carter/load to the next town", "who": "worker", "p": 0.7 },
+        { "need": "brewer/beer for the feast", "p": 0.4, "after": [5, 30] },
+        { "news": "A new bell hangs at {place}, with the name of {by} cast around its lip.", "weight": 0.3, "p": 0.3 }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.55, "of": "fire", "who": "worker", "says": "broke open the mould of a great bell and saw a crack from lip to crown" },
+        { "name": -0.2 },
+        { "till": -30, "who": "worker" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "boss", "says": "lost a bell's weight of bronze by {by}" },
+        { "leave": "sacked", "who": "worker", "p": 0.07, "says": "was sent away over a cracked bell" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "all", "share": 0.1, "says": "paid toward a bell from {by} that clanked like a cracked pot" },
+        { "purse": -3, "who": "all", "share": 0.02, "call": "silver", "more": [{ "if": "who.age", "from": 18, "to": 14, "times": 0 }] },
+        { "feel": "anger", "by": 0.3, "of": "money", "so": "silver", "says": "gave their mother's silver to a bell that came out cracked" },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "worker", "p": 0.12, "call": "talk", "says": "was said to have pocketed the silver meant for the bell" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "talk", "p": 0.5, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "need": "founder/bell to cast", "same": true, "p": 0.85, "after": [30, 150], "more": [{ "if": "place.mark/bell spoiled", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "founder/bell to cast", "p": 0.8, "after": [200, 700], "more": [{ "if": "place.mark/bell spoiled", "from": 1, "to": 0, "times": 0 }] },
+        { "mark": "bell spoiled", "on": "place", "for": 4 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "noise", "who": "all", "share": 0.08, "says": "had no bell to call the town together" }
+      ]
+    },
+    {
+      "id": "engine block to cast",
+      "to": "firm",
+      "rate": 0.012,
+      "years": [92, 999],
+      "at": ["Engine works", "Mill and bakery", "Weavers", "Mine", "Coal pit", "Quarry", "Brewery", "Smithy", "Power station", "Garage"],
+      "more": [
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 30 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2.5 }
+      ],
+      "days": 16,
+      "hands": 2,
+      "wait": 120,
+      "costs": 20,
+      "risk": 0.16,
+      "risk_more": [{ "if": "year", "from": 100, "to": 260, "times": 0.5 }],
+      "near": ["furnace hand", "fitter"],
+      "of": ["fire", "machine"],
+      "says": "an engine block had to be cast",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.04 },
+        { "need": "fitter/engine to put together", "who": "client", "p": 0.5, "after": [2, 10] },
+        { "need": "machinist/part to turn", "who": "client", "p": 0.4, "after": [2, 10] },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.04, "says": "struck a new casting with a hammer and heard it ring sound all through" },
+        { "need": "carter/load to the next town", "who": "worker", "p": 0.3 }
+      ],
+      "bad": [
+        { "till": -10, "who": "worker" },
+        { "feel": "shame", "by": 0.25, "of": "fire", "who": "worker", "p": 0.35, "says": "knocked the sand off a day's pour and found it full of blow holes" },
+        { "name": -0.07 },
+        { "tie": -0.2, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.35, "says": "waited weeks on a casting that {by} had to pour over again" },
+        { "need": "founder/casting that broke", "who": "client", "same": true, "with": "worker", "p": 0.3, "after": [100, 1500], "call": "hidden" },
+        { "need": "founder/engine block to cast", "who": "client", "same": true, "else": "hidden", "after": [10, 40] },
+        { "leave": "sacked", "who": "worker", "p": 0.025, "says": "spoilt one casting too many" }
+      ],
+      "undone": [
+        { "shut": 20, "who": "client", "p": 0.6, "more": [{ "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 0 }, { "if": "firm.is/Smithy", "from": 0, "to": 1, "times": 0 }, { "if": "firm.is/Garage", "from": 0, "to": 1, "times": 0 }] },
+        { "till": -12, "who": "client" },
+        { "need": "colliery manager/pumps failing", "who": "client", "p": 0.6, "more": [{ "if": "firm.is/Coal pit", "from": 1, "to": 0, "times": 0 }], "after": [3, 20] },
+        { "need": "baker/no bread in the morning", "p": 0.35, "more": [{ "if": "firm.is/Mill and bakery", "from": 1, "to": 0, "times": 0 }], "after": [3, 20] },
+        { "feel": "weary", "by": 0.2, "of": "machine", "who": "client", "p": 0.25, "says": "lost an order for want of a sound casting" }
+      ]
+    },
+    {
+      "id": "cog wheel to cast",
+      "to": "firm",
+      "rate": 0.02,
+      "years": [120, 999],
+      "at": ["Mill and bakery", "Weavers", "Mine", "Coal pit", "Quarry", "Brewery", "Joinery"],
+      "more": [
+        { "if": "firm.age", "from": 10, "to": 100, "times": 2 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 },
+        { "if": "year", "from": 200, "to": 270, "times": 0.35 }
+      ],
+      "days": 4,
+      "wait": 60,
+      "costs": 6,
+      "risk": 0.14,
+      "alone": 0.15,
+      "near": ["furnace hand", "smith"],
+      "of": ["machine", "tools"],
+      "says": "a great cog wheel had lost its teeth",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "name": -0.06 },
+        { "tie": -0.2, "who": "client" },
+        { "till": -6, "who": "worker" },
+        { "need": "founder/casting that broke", "who": "client", "same": true, "with": "worker", "p": 0.3, "after": [60, 900], "call": "hidden" },
+        { "need": "founder/cog wheel to cast", "who": "client", "same": true, "else": "hidden", "after": [5, 30] }
+      ],
+      "undone": [
+        { "shut": 15, "who": "client", "p": 0.5, "call": "stood" },
+        { "need": "baker/no bread in the morning", "p": 0.3, "so": "stood", "more": [{ "if": "firm.is/Mill and bakery", "from": 1, "to": 0, "times": 0 }], "after": [3, 15] },
+        { "feel": "weary", "by": 0.2, "of": "machine", "who": "client", "p": 0.3, "says": "ran the works on a wheel bound up with iron straps" }
+      ]
+    },
+    {
+      "id": "moulds to pour",
+      "to": "firm",
+      "rate": 3,
+      "years": [92, 999],
+      "at": ["Engine works", "Smithy"],
+      "more": [
+        { "if": "firm.people", "from": 8, "to": 4, "times": 0 },
+        { "if": "firm.people", "from": 10, "to": 40, "times": 2.5 }
+      ],
+      "days": 22,
+      "hands": 3,
+      "wait": 60,
+      "costs": 8,
+      "risk": 0.12,
+      "risk_more": [{ "if": "year", "from": 100, "to": 260, "times": 0.5 }],
+      "of": ["fire", "tools"],
+      "says": "a run of moulds was waiting to be poured",
+      "done": [
+        { "name": 0.015 },
+        { "tie": 0.03, "who": "boss" },
+        { "learn": 0.02, "who": "crew" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.01, "says": "knocked the sand off a great casting without a blemish on it" },
+        { "feel": "joy", "by": 0.2, "of": "fire", "who": "kin", "p": 0.003, "more": [{ "if": "who.age", "from": 13, "to": 25, "times": 0.3 }], "says": "brought {by} supper and saw the iron run white into the sand" },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.12 }
+      ],
+      "bad": [
+        { "till": -6, "who": "client" },
+        { "name": -0.04 },
+        { "tie": -0.1, "who": "boss" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.04, "says": "wheeled a whole week of their own castings to the scrap heap" },
+        { "feel": "anger", "by": 0.15, "of": "work", "who": "crew", "p": 0.03, "says": "lost a week's work to a mould that {by} had not dried" },
+        { "need": "founder/casting that broke", "same": true, "with": "worker", "p": 0.015, "after": [100, 1500] },
+        { "leave": "sacked", "who": "worker", "p": 0.006, "says": "was sent away after one heap of scrap too many" }
+      ],
+      "undone": [
+        { "till": -15, "who": "client" },
+        { "fewer": 0.04, "who": "client", "p": 0.05 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "client", "p": 0.05, "says": "had orders for castings and nobody to pour them" }
+      ]
+    },
+    {
+      "id": "stove to cast",
+      "to": "home",
+      "rate": 0.004,
+      "years": [110, 999],
+      "more": [
+        { "if": "year", "from": 200, "to": 260, "times": 0.1 },
+        { "if": "place.warm", "from": 20, "to": 8, "times": 3 },
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 }
+      ],
+      "days": 2,
+      "wait": 60,
+      "costs": 4,
+      "risk": 0.1,
+      "alone": 0.55,
+      "near": ["smith", "metalworker", "furnace hand"],
+      "of": ["fire", "house"],
+      "says": "the iron stove at home had cracked",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "wear": -0.02 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "paid {by} for a stove plate that split at the first fire" },
+        { "name": -0.05 },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.12, "after": [10, 200], "call": "fire" },
+        { "need": "watchman/fire seen in time", "who": "client", "p": 0.12, "after": [10, 200] },
+        { "need": "founder/stove to cast", "who": "client", "same": true, "else": "fire", "p": 0.6, "after": [5, 40] }
+      ],
+      "undone": [
+        { "wear": 0.04 },
+        { "feel": "weary", "by": 0.15, "of": "cold", "who": "family", "p": 0.25, "says": "sat a winter out in the smoke of a cracked stove" }
+      ]
+    },
+    {
+      "id": "casting that broke",
+      "to": "firm",
+      "rate": 0,
+      "years": [92, 999],
+      "at": ["Mill and bakery", "Weavers", "Mine", "Coal pit", "Quarry", "Brewery", "Joinery", "Builders", "Carters", "Farm", "Power station", "Garage"],
+      "days": 5,
+      "wait": 40,
+      "costs": 8,
+      "risk": 0.1,
+      "alone": 0.2,
+      "of": ["machine", "fire"],
+      "says": "a casting broke under load",
+      "done": [
+        { "kill": "when a flawed casting flew apart", "cause": "accident", "who": "staff", "share": 0.2, "p": 0.08 },
+        { "need": "doctor/broken bone", "who": "staff", "share": 0.2, "p": 0.3 },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "staff", "share": 0.2, "says": "stood beside it when a casting burst apart" },
+        { "shut": 8, "who": "client", "p": 0.5 },
+        { "feel": "shame", "by": 0.45, "of": "fire", "who": "other", "more": [{ "if": "other.is/founder", "from": 1, "to": 0, "times": 0 }], "says": "was shown the old blow hole inside their own casting, where it had broken" },
+        { "feel": "anger", "by": 0.45, "of": "machine", "who": "bereaved", "more": [{ "if": "other.is/founder", "from": 1, "to": 0, "times": 0 }], "says": "never forgave {other} the flaw left in the iron" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.5, "more": [{ "if": "other.is/founder", "from": 1, "to": 0, "times": 0 }], "says": "had trusted iron from {other} that was hollow inside" },
+        { "news": "A casting with a hollow heart flies apart at {place}.", "weight": 0.45, "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.12, "more": [{ "if": "other.is/founder", "from": 1, "to": 0, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 5 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] }
+      ],
+      "bad": [
+        { "kill": "when a flawed casting flew apart", "cause": "accident", "who": "staff", "share": 0.2, "p": 0.1 },
+        { "need": "doctor/broken bone", "who": "staff", "share": 0.2, "p": 0.3 },
+        { "shut": 25, "who": "client" },
+        { "feel": "anger", "by": 0.45, "of": "machine", "who": "bereaved", "more": [{ "if": "other.is/founder", "from": 1, "to": 0, "times": 0 }], "says": "never forgave {other} the flaw left in the iron" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "kill": "when a flawed casting flew apart", "cause": "accident", "who": "staff", "share": 0.2, "p": 0.08 },
+        { "need": "doctor/broken bone", "who": "staff", "share": 0.2, "p": 0.3 },
+        { "shut": 30, "who": "client" },
+        { "feel": "anger", "by": 0.4, "of": "machine", "who": "bereaved", "says": "lost them to a casting that was hollow inside" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "damp mould",
+      "rate": 0.035,
+      "more": [
+        { "if": "place.rain", "from": 600, "to": 2500, "times": 1.8 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.4 },
+        { "if": "person.hot", "from": 0.45, "to": 0.9, "times": 2.5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 },
+        { "if": "year", "from": 150, "to": 280, "times": 0.35 }
+      ],
+      "of": ["fire"],
+      "says": "was caught when a damp mould blew",
+      "then": [
+        { "kill": "when a damp mould threw the iron back over the floor", "cause": "accident", "who": "worker", "p": 0.015 },
+        { "kill": "when a damp mould threw the iron back over the floor", "cause": "accident", "who": "crew", "p": 0.004, "call": "mate" },
+        { "feel": "shame", "by": 0.65, "of": "fire", "who": "worker", "so": "mate", "says": "had rammed the damp mould that killed their mate on the ladle" },
+        { "need": "doctor/burn", "who": "worker", "p": 0.8, "call": "burnt" },
+        { "hurt": [4, 12], "who": "worker", "else": "burnt" },
+        { "need": "doctor/burn", "who": "crew", "p": 0.12 },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "worker", "p": 0.25, "more": [{ "if": "worker.years", "from": 3, "to": 1, "times": 0 }], "says": "heard the sand crack and saw the iron come up out of the mould" },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "worker", "p": 0.6, "more": [{ "if": "worker.years", "from": 1, "to": 3, "times": 0 }], "says": "saw a mould of their own ramming blow in the first year at the trade" },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "crew", "p": 0.1, "says": "ran from a mould that was spitting iron" },
+        { "news": "A damp mould blows at {place}, and there are dead on the foundry floor.", "weight": 0.4, "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "till": -6, "who": "worker" },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "boss", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "iron in the boot",
+      "rate": 0.11,
+      "more": [
+        { "if": "worker.years", "from": 0, "to": 12, "times": 0.5 },
+        { "if": "person.age", "from": 45, "to": 65, "times": 1.6 },
+        { "if": "year", "from": 180, "to": 280, "times": 0.35 }
+      ],
+      "of": ["fire"],
+      "says": "had a splash of iron run down into a boot",
+      "then": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.4, "call": "doctor" },
+        { "hurt": [3, 14], "lasting": 0.02, "who": "worker", "else": "doctor" },
+        { "feel": "weary", "by": 0.1, "of": "fire", "who": "worker", "p": 0.2, "says": "limped for months after iron ran into a boot" }
+      ]
+    },
+    {
+      "id": "brass fever",
+      "rate": 0.3,
+      "more": [
+        { "if": "year", "from": 190, "to": 270, "times": 0.2 },
+        { "if": "worker.years", "from": 0, "to": 4, "times": 0.5 }
+      ],
+      "of": ["sickness"],
+      "says": "shook with brass fever after a pour",
+      "then": [
+        { "hurt": [1, 2], "who": "worker" },
+        { "feel": "weary", "by": 0.06, "of": "sickness", "who": "worker", "p": 0.15, "says": "shook all night with brass fever and went back to the metal at six" },
+        { "feel": "fear", "by": 0.12, "of": "sickness", "who": "kin", "p": 0.04, "says": "sat up with {by}, whose teeth chattered so that it seemed the end" }
+      ]
+    },
+    {
+      "id": "sand in the lungs",
+      "rate": 0.012,
+      "more": [
+        { "if": "worker.years", "from": 5, "to": 30, "times": 5 },
+        { "if": "year", "from": 200, "to": 290, "times": 0.2 }
+      ],
+      "of": ["sickness"],
+      "says": "coughed up the black sand of the moulding floor",
+      "then": [
+        { "kill": "of a chest full of moulding sand", "cause": "illness", "who": "worker", "p": 0.028, "more": [{ "if": "person.age", "from": 40, "to": 65, "times": 3 }] },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.15, "of": "sickness", "who": "kin", "p": 0.2, "says": "lay awake listening to {by} cough on the other side of the wall" }
+      ]
+    },
+    {
+      "id": "crushed by a moulding box",
+      "rate": 0.03,
+      "more": [
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "person.age", "from": 45, "to": 65, "times": 1.8 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.5 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.4 }
+      ],
+      "of": ["tools"],
+      "says": "was caught under a moulding box that slipped from the chain",
+      "then": [
+        { "kill": "under a moulding box that slipped from the chain", "who": "worker", "p": 0.015 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.75, "call": "bone" },
+        { "hurt": [4, 15], "who": "worker", "else": "bone" },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "boss", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "tools", "who": "mates", "p": 0.15, "says": "saw the chain slip and the box come down on {by}" }
+      ]
+    }
+  ]
+}
