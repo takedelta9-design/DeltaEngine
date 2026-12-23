@@ -1,0 +1,328 @@
+{
+  "job": "lawyer",
+  "titles": ["lawyer"],
+  "about": "Speaks for people before the law, and puts on paper what is whose.",
+  "years": 6,
+  "taught": true,
+  "age": 23,
+  "draw": { "curious": 0.6, "bold": 0.4, "warm": -0.1, "hot": -0.2 },
+  "hours": [8, 19],
+  "of": ["law", "money"],
+  "works": [
+    {
+      "id": "estate to settle",
+      "to": "person",
+      "when": "death",
+      "rate": 0.04,
+      "more": [
+        { "if": "person.age", "from": 30, "to": 45, "times": 8 },
+        { "if": "person.purse", "from": 0.3, "to": 3, "times": 1.6 }
+      ],
+      "days": 3,
+      "wait": 150,
+      "costs": 8,
+      "risk": 0.1,
+      "alone": 0.6,
+      "near": ["scribe", "mayor"],
+      "of": ["law", "family"],
+      "says": "was left to settle an estate",
+      "done": [
+        { "mark": "heir", "on": "person", "who": "client", "for": 1 },
+        { "tie": 0.05, "who": "client" },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "mark": "heir", "on": "person", "who": "client", "for": 1 },
+        { "mark": "muddled estate", "on": "person", "who": "client", "for": 1 },
+        { "feel": "anger", "by": 0.12, "of": "law", "who": "client", "p": 0.4, "says": "found nothing but muddle in the papers after {other}" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "mark": "heir", "on": "person", "who": "client", "for": 1 }
+      ]
+    },
+    {
+      "id": "will that is contested",
+      "to": "person",
+      "rate": 0.042,
+      "more": [
+        { "if": "person.mark/heir", "from": 1, "to": 0, "times": 0 },
+        { "if": "person.mark/muddled estate", "from": 0, "to": 1, "times": 3 },
+        { "if": "person.age", "from": 22, "to": 18, "times": 0 },
+        { "if": "person.age", "from": 50, "to": 80, "times": 0.4 },
+        { "if": "person.purse", "from": 0.5, "to": 8, "times": 2.5 },
+        { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 2 },
+        { "if": "person.warm", "from": 0.3, "to": 0.8, "times": 0.5 }
+      ],
+      "days": 40,
+      "wait": 300,
+      "costs": 80,
+      "risk": 0.2,
+      "alone": 0.3,
+      "near": ["scribe"],
+      "of": ["law", "money"],
+      "says": "went to law over a will",
+      "done": [
+        { "mark": "heir", "on": "person", "who": "client", "for": 0 },
+        { "tie": -0.3, "who": "other" },
+        { "feel": "anger", "by": 0.2, "of": "family", "who": "other", "p": 0.5, "says": "lost out over a will against {other}" },
+        { "feel": "joy", "by": 0.15, "of": "money", "who": "client", "p": 0.4, "says": "got a share of what was left after all" },
+        { "feel": "weary", "by": 0.1, "of": "family", "who": "family", "p": 0.25, "says": "the family that broke up over a will" },
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.04 },
+        { "need": "scribe/will to write down", "who": "client", "p": 0.2, "more": [ { "if": "who.age", "from": 35, "to": 60, "times": 3 } ] },
+        { "need": "lawyer/quarrel over land", "who": "client", "p": 0.05 }
+      ],
+      "bad": [
+        { "mark": "heir", "on": "person", "who": "client", "for": 0 },
+        { "pay": -60, "who": "client" },
+        { "wear": 0.06 },
+        { "feel": "anger", "by": 0.35, "of": "law", "who": "client", "says": "saw an inheritance go in lawyers' bills" },
+        { "feel": "weary", "by": 0.2, "of": "law", "who": "family", "p": 0.6, "says": "the years the will lay in court" },
+        { "tie": -0.45, "who": "other" },
+        { "tie": -0.35, "who": "client" },
+        { "feel": "fear", "by": 0.2, "of": "stranger", "who": "worker", "p": 0.05, "more": [ { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 4 } ], "says": "the threats of {by} after a lost case" },
+        { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.4, "says": "let an estate melt away in costs" },
+        { "name": -0.07 },
+        { "mark": "heir", "on": "person", "who": "other", "p": 0.15, "for": 2 },
+        { "need": "lawyer/will that is contested", "so": true, "after": [60, 400] },
+        { "news": "What {who} of {place} went to law for has all gone to the lawyers.", "weight": 0.4, "p": 0.03 }
+      ],
+      "undone": [
+        { "mark": "heir", "on": "person", "who": "client", "for": 0 },
+        { "feel": "anger", "by": 0.3, "of": "family", "who": "client", "says": "was cut out of a will and could do nothing" },
+        { "feel": "weary", "by": 0.12, "of": "family", "who": "family", "p": 0.3, "says": "the quarrel over what was left" },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.15 },
+        { "need": "lawyer/quarrel over land", "who": "client", "p": 0.08 }
+      ]
+    },
+    {
+      "id": "quarrel over land",
+      "to": "home",
+      "rate": 0.005,
+      "season": "spring",
+      "more": [
+        { "if": "place.people", "from": 80, "to": 700, "times": 0.35 },
+        { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 3 },
+        { "if": "person.warm", "from": 0.3, "to": 0.8, "times": 0.4 },
+        { "if": "person.anger", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "place.job/farmer", "from": 0, "to": 6, "times": 1.8 },
+        { "if": "home.mark/boundary set", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "year", "from": 120, "to": 260, "times": 0.6 }
+      ],
+      "days": 25,
+      "wait": 150,
+      "costs": 70,
+      "risk": 0.2,
+      "alone": 0.4,
+      "near": ["mayor"],
+      "of": ["law", "house"],
+      "says": "quarrelled over where the land ends",
+      "done": [
+        { "mark": "boundary set", "on": "home", "who": "client", "for": 20 },
+        { "tie": -0.15, "who": "other" },
+        { "ease": "anger", "by": 0.3, "who": "client" },
+        { "feel": "joy", "by": 0.12, "of": "house", "who": "client", "p": 0.3, "says": "had the boundary set where they said it was" },
+        { "feel": "anger", "by": 0.15, "of": "law", "who": "other", "p": 0.35, "says": "lost a strip of land to {other}" },
+        { "tie": 0.2, "who": "client" },
+        { "name": 0.04 },
+        { "need": "lawyer/quarrel over land", "who": "other", "p": 0.07, "after": [200, 1500] }
+      ],
+      "bad": [
+        { "kill": "in a fight over a boundary", "who": "other", "p": 0.003 },
+        { "feel": "shame", "by": 0.7, "of": "law", "who": "client", "says": "struck the blow that killed {other}", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "need": "lawyer/somebody accused", "so": true },
+        { "mark": "caught", "on": "person", "so": true, "for": 1 },
+        { "pay": -30, "who": "client" },
+        { "feel": "anger", "by": 0.35, "of": "law", "who": "client", "says": "lost a piece of land in court" },
+        { "feel": "weary", "by": 0.18, "of": "money", "who": "family", "p": 0.5, "says": "what the case over the field cost" },
+        { "tie": -0.5, "who": "other" },
+        { "feel": "fear", "by": 0.2, "of": "stranger", "who": "worker", "p": 0.06, "more": [ { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 4 } ], "says": "the threats of {by} after a lost case" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.07 },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.12 },
+        { "need": "mayor/feud in the town", "who": "client", "p": 0.05 }
+      ],
+      "undone": [
+        { "kill": "in a fight over a field", "who": "other", "p": 0.01, "more": [ { "if": "year", "from": 130, "to": 260, "times": 0.3 } ] },
+        { "news": "A quarrel over a field in {place} ends in a death.", "weight": 1.0, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "feel": "shame", "by": 0.7, "of": "law", "who": "client", "says": "struck the blow that killed {other}", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "need": "lawyer/somebody accused", "so": true },
+        { "mark": "caught", "on": "person", "so": true, "for": 1 },
+        { "feel": "anger", "by": 0.25, "of": "house", "who": "client", "says": "the neighbour who took a strip of their ground" },
+        { "feel": "weary", "by": 0.1, "of": "house", "who": "family", "p": 0.35, "says": "the quarrel over the fence that never ended" },
+        { "need": "police officer/brawl in the street", "who": "other", "p": 0.12 },
+        { "need": "lawyer/quarrel over land", "who": "other", "p": 0.12, "after": [100, 1500] },
+        { "need": "mayor/feud in the town", "who": "client", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "somebody accused",
+      "to": "person",
+      "rate": 0.0014,
+      "more": [
+        { "if": "person.age", "from": 19, "to": 16, "times": 0 },
+        { "if": "person.age", "from": 28, "to": 60, "times": 0.3 },
+        { "if": "person.woman", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 3 },
+        { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 2.5 },
+        { "if": "place.people", "from": 100, "to": 900, "times": 1.6 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 2 },
+        { "if": "person.anger", "from": 0, "to": 0.3, "times": 2 },
+        { "if": "person.shame", "from": 0, "to": 0.4, "times": 2 },
+        { "if": "person.mark/police record", "from": 0, "to": 1, "times": 3 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 }
+      ],
+      "days": 14,
+      "wait": 40,
+      "costs": 90,
+      "risk": 0.25,
+      "alone": 0.12,
+      "near": ["scribe", "mayor"],
+      "of": ["law"],
+      "says": "was accused of a crime",
+      "done": [
+        { "feel": "joy", "by": 0.25, "of": "law", "who": "client", "says": "was cleared and walked home", "more": [ { "if": "who.mark/caught", "from": 0, "to": 1, "times": 0 } ] },
+        { "feel": "anger", "by": 0.2, "of": "law", "so": true, "p": 0.25, "says": "the false word of {other}" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "so": true, "p": 0.25, "says": "got {by} cleared of a charge" },
+        { "feel": "joy", "by": 0.15, "of": "law", "who": "client", "else": true, "says": "got off lighter than they had feared" },
+        { "feel": "fear", "by": 0.2, "of": "law", "who": "client", "p": 0.2, "says": "the weeks locked up before the trial" },
+        { "feel": "shame", "by": 0.12, "of": "law", "who": "family", "p": 0.3, "says": "the talk that went on after the trial" },
+        { "tie": 0.35, "who": "client" },
+        { "tie": -0.35, "who": "other", "p": 0.6 },
+        { "learn": 0.02, "who": "worker" },
+        { "name": 0.05 }
+      ],
+      "bad": [
+        { "kill": "on the gallows", "who": "client", "p": 0.02, "more": [ { "if": "year", "from": 100, "to": 170, "times": 0.1 }, { "if": "year", "from": 220, "to": 265, "times": 0 }, { "if": "who.age", "from": 20, "to": 17, "times": 0 } ] },
+        { "feel": "shame", "by": 0.45, "of": "law", "who": "client", "says": "was found guilty" },
+        { "feel": "anger", "by": 0.35, "of": "law", "who": "client", "p": 0.35, "says": "was found guilty of what somebody else did", "more": [ { "if": "who.mark/caught", "from": 0, "to": 1, "times": 0 } ] },
+        { "mark": "police record", "on": "person", "who": "client", "for": 15 },
+        { "feel": "shame", "by": 0.2, "of": "law", "who": "family", "p": 0.5, "says": "one of the family found guilty" },
+        { "need": "teacher/child that falls behind", "who": "family", "p": 0.35, "more": [ { "if": "who.age", "from": 14, "to": 16, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ] },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.12 },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "worker", "says": "saw a client hanged", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.3, "says": "could not save {by} from a verdict", "more": [ { "if": "case.dead", "from": 0, "to": 1, "times": 0 } ] },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "kill": "on the gallows", "who": "client", "p": 0.035, "more": [ { "if": "year", "from": 100, "to": 170, "times": 0.1 }, { "if": "year", "from": 220, "to": 265, "times": 0 }, { "if": "who.age", "from": 20, "to": 17, "times": 0 } ] },
+        { "feel": "shame", "by": 0.45, "of": "law", "who": "client", "says": "was found guilty with nobody to speak for them" },
+        { "mark": "police record", "on": "person", "who": "client", "for": 15 },
+        { "feel": "anger", "by": 0.4, "of": "law", "who": "client", "p": 0.35, "says": "was condemned without being heard" },
+        { "feel": "fear", "by": 0.3, "of": "law", "who": "client", "p": 0.35, "says": "what the court did to them" },
+        { "feel": "shame", "by": 0.2, "of": "law", "who": "family", "p": 0.5, "says": "one of the family found guilty" },
+        { "need": "teacher/child that falls behind", "who": "family", "p": 0.35, "more": [ { "if": "who.age", "from": 14, "to": 16, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ] },
+        { "need": "scribe/letter to write", "who": "family", "p": 0.08 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "deed to a house",
+      "to": "home",
+      "when": "new home",
+      "rate": 0.4,
+      "years": [170, 999],
+      "more": [
+        { "if": "person.purse", "from": 0.3, "to": 3, "times": 2.5 }
+      ],
+      "days": 6,
+      "wait": 100,
+      "costs": 6,
+      "risk": 0.08,
+      "alone": 0.45,
+      "near": ["clerk", "scribe"],
+      "of": ["law", "house"],
+      "says": "had a house made over on paper",
+      "done": [
+        { "mark": "boundary set", "on": "home", "who": "client", "p": 0.6, "for": 25 },
+        { "tie": 0.05, "who": "client" },
+        { "name": 0.01 },
+        { "feel": "joy", "by": 0.08, "of": "house", "who": "client", "p": 0.1, "says": "the house in their own name" }
+      ],
+      "bad": [
+        { "need": "lawyer/quarrel over land", "who": "client", "p": 0.35, "after": [200, 1800] },
+        { "feel": "anger", "by": 0.2, "of": "law", "who": "client", "p": 0.35, "says": "a deed with the line drawn wrong" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.07 }
+      ],
+      "undone": [
+        { "need": "lawyer/quarrel over land", "who": "client", "p": 0.04, "after": [200, 2500] }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "threatened by the side that lost",
+      "rate": 0.06,
+      "more": [
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 1.6 },
+        { "if": "place.people", "from": 100, "to": 800, "times": 0.6 }
+      ],
+      "of": ["stranger", "law"],
+      "says": "was threatened by somebody who had lost in court",
+      "then": [
+        { "kill": "at the hand of somebody who had lost in court", "who": "worker", "p": 0.001 },
+        { "feel": "fear", "by": 0.25, "of": "stranger", "who": "worker", "p": 0.4 },
+        { "wear": 0.02, "p": 0.3 },
+        { "feel": "fear", "by": 0.2, "of": "night", "who": "kin", "p": 0.2, "says": "a stone through the window at night" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.08 }
+      ]
+    },
+    {
+      "id": "drink after court",
+      "rate": 0.025,
+      "more": [
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.age", "from": 22, "to": 18, "times": 0 },
+        { "if": "person.weary", "from": 0, "to": 0.3, "times": 3 },
+        { "if": "person.grief", "from": 0.1, "to": 0.5, "times": 2 }
+      ],
+      "of": ["drink"],
+      "says": "drank to get through the court days",
+      "then": [
+        { "mark": "drinks", "on": "person", "who": "worker", "for": 8 },
+        { "feel": "shame", "by": 0.15, "of": "drink", "who": "worker", "p": 0.5 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "feel": "anger", "by": 0.15, "of": "drink", "who": "kin", "p": 0.3, "says": "one of the family coming home drunk" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.5 },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.12 },
+        { "name": -0.05 }
+      ]
+    },
+    {
+      "id": "short in the client's money",
+      "rate": 0.0015,
+      "more": [
+        { "if": "person.age", "from": 25, "to": 19, "times": 0 },
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 5 }
+      ],
+      "of": ["money", "law"],
+      "says": "was short of money held for a client",
+      "then": [
+        { "feel": "shame", "by": 0.55, "of": "money", "who": "worker" },
+        { "name": -0.45 },
+        { "feel": "shame", "by": 0.25, "of": "money", "who": "kin", "p": 0.6 },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.6 },
+        { "need": "accountant/books that do not add up", "who": "worker", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "nights over the papers",
+      "rate": 0.04,
+      "more": [
+        { "if": "person.age", "from": 35, "to": 60, "times": 1.5 },
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 1.5 }
+      ],
+      "of": ["work"],
+      "says": "sat night after night over a case",
+      "then": [
+        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker" },
+        { "feel": "weary", "by": 0.1, "of": "family", "who": "kin", "p": 0.2, "says": "one of the family who was never home" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.12, "more": [ { "if": "who.age", "from": 40, "to": 65, "times": 3 } ] }
+      ]
+    }
+  ]
+}

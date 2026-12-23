@@ -1,0 +1,221 @@
+{
+  "job": "smith's mate",
+  "titles": ["smith's mate"],
+  "about": "Blows the bellows, fetches the coal, grinds the edges, and learns the forge by watching it.",
+  "years": 4,
+  "near": ["striker", "smith", "metalworker", "fitter"],
+  "draw": { "hard": 0.6, "curious": 0.5, "bold": 0.3, "hot": 0.1 },
+  "hours": [5, 18],
+  "of": ["fire", "blade", "tools"],
+  "works": [
+    {
+      "id": "tools to sharpen",
+      "to": "home",
+      "rate": 0.4,
+      "years": [1, 119],
+      "more": [
+        { "if": "home.people", "from": 2, "to": 8, "times": 1.5 },
+        { "if": "place.woods", "from": 0, "to": 1, "times": 1.4 }
+      ],
+      "days": 0.6,
+      "wait": 20,
+      "costs": 0.1,
+      "risk": 0.1,
+      "alone": 0.6,
+      "of": ["blade", "tools"],
+      "says": "blunt tools had to go to the grindstone",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "tie": 0.2, "who": "other", "p": 0.08 },
+        { "feel": "joy", "by": 0.15, "of": "work", "who": "worker", "p": 0.006, "says": "the talk round the anvil with {other} while the irons heated" },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "p": 0.015, "more": [{ "if": "worker.years", "from": 4, "to": 1, "times": 0 }, { "if": "worker.years", "from": 6, "to": 10, "times": 0 }], "says": "forged a billhook from the first heat to the last and it held" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.006, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "worker.years", "from": 9, "to": 7, "times": 0 }], "says": "was still only the mate when younger ones had gone on" },
+        { "learn": 0.01, "who": "worker", "p": 0.3 },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "tie": -0.2, "who": "client" },
+        { "tie": -0.1, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "hurt": [4, 16], "who": "worker", "p": 0.04, "lasting": 0.05, "says": "caught a hand between the grindstone and its rest" },
+        { "feel": "shame", "by": 0.1, "of": "work", "who": "worker", "p": 0.08, "says": "drew the temper out of a good blade and had to own to it" },
+        { "feel": "anger", "by": 0.1, "of": "tools", "who": "client", "p": 0.15, "says": "a blade that came back from the forge as soft as lead" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.04, "of": "tools", "who": "client", "says": "hacking away with blunt tools" },
+        { "hurt": [4, 18], "who": "client", "p": 0.04, "says": "was cut when a blunt blade glanced off the wood" }
+      ]
+    },
+    {
+      "id": "coal for the forge",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 4,
+      "years": [1, 119],
+      "more": [{ "if": "firm.people", "from": 1, "to": 6, "times": 1.6 }],
+      "days": 10,
+      "wait": 20,
+      "costs": 4,
+      "risk": 0.1,
+      "alone": 0.6,
+      "of": ["fire"],
+      "near": ["striker", "carter", "labourer", "smith"],
+      "says": "the forge ran low on coal",
+      "done": [
+        { "name": 0.01 },
+        { "learn": 0.01, "who": "worker", "p": 0.2 },
+        { "hurt": [5, 20], "who": "worker", "lasting": 0.06, "p": 0.008, "more": [{ "if": "who.age", "from": 30, "to": 55, "times": 4 }], "says": "did their back under a sack of coal" }
+      ],
+      "bad": [
+        { "need": "charcoal burner/charcoal for the smith", "p": 0.3 },
+        { "till": -5, "who": "client" },
+        { "tie": -0.15, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "shame", "by": 0.08, "of": "work", "who": "worker", "p": 0.25, "says": "brought home wet coal full of stone that would not weld" },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "need": "charcoal burner/charcoal for the smith", "p": 0.5 },
+        { "till": -20, "who": "client", "p": 0.6 },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "client", "so": true, "says": "the weeks the forge stood cold and nothing was earned" }
+      ]
+    },
+    {
+      "id": "scythes for the mowing",
+      "to": "firm",
+      "at": ["Farm", "Herds"],
+      "rate": 0.8,
+      "years": [1, 119],
+      "season": "summer",
+      "days": 2.5,
+      "wait": 10,
+      "costs": 0.6,
+      "risk": 0.12,
+      "alone": 0.5,
+      "of": ["blade", "tools"],
+      "says": "the scythes had to be ground before the mowing",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "learn": 0.01, "who": "worker", "p": 0.3 },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "need": "farm hand/hands for the harvest", "who": "client", "p": 0.5 },
+        { "till": -8, "who": "client", "else": true },
+        { "feel": "anger", "by": 0.12, "of": "tools", "who": "client", "p": 0.4, "says": "scythes that turned their edge in the first swathe" },
+        { "tie": -0.3, "who": "client" },
+        { "tie": -0.1, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "need": "farm hand/hands for the harvest", "who": "client", "p": 0.5 },
+        { "till": -15, "who": "client", "else": true },
+        { "feel": "weary", "by": 0.15, "of": "tools", "who": "client", "says": "the summer of mowing with blunt scythes" },
+        { "hurt": [5, 20], "who": "family", "p": 0.02, "says": "was cut when a blunt sickle slipped" }
+      ]
+    },
+    {
+      "id": "fire in the forge at night",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 0.7,
+      "years": [1, 119],
+      "season": "winter",
+      "days": 4,
+      "wait": 5,
+      "dues": true,
+      "risk": 0.05,
+      "alone": 0.7,
+      "of": ["fire", "night"],
+      "says": "the forge fire had to be kept alive overnight",
+      "done": [
+        { "learn": 0.02, "who": "worker", "p": 0.3 },
+        { "tie": 0.25, "who": "other", "p": 0.2 },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "the winter evenings by the forge fire with {other}" }
+      ],
+      "bad": [
+        { "wear": 0.2, "p": 0.3 },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "so": true, "p": 0.7, "says": "the night the forge fire crept into the house" },
+        { "need": "watchman/fire seen in time", "who": "client", "else": true, "p": 0.7 },
+        { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "p": 0.6, "says": "banked the forge badly and it flared in the night" },
+        { "tie": -0.35, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "work", "who": "client", "says": "mornings spent blowing a dead fire back to life" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "kicked at the shoeing",
+      "rate": 0.03,
+      "years": [1, 119],
+      "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }, { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 2 }, { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.6 }],
+      "of": ["horse"],
+      "says": "was kicked while holding a hoof at the forge",
+      "then": [
+        { "kill": "of a horse's kick at the forge", "who": "worker", "p": 0.015 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.45, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.45, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "horse", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "scale in the eye",
+      "rate": 0.07,
+      "years": [1, 119],
+      "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }],
+      "of": ["fire", "tools"],
+      "says": "got a flake of hot scale in the eye",
+      "then": [
+        { "hurt": [20, 40], "lasting": 0.2, "who": "worker", "p": 0.05, "says": "lost the sight of an eye to a spark off the anvil" },
+        { "mark": "one eye", "on": "person", "who": "worker", "so": true },
+        { "hurt": [2, 10], "who": "worker", "else": true },
+        { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.04, "says": "flinched at every spark after that" }
+      ]
+    },
+    {
+      "id": "black hot iron",
+      "rate": 0.09,
+      "years": [1, 119],
+      "more": [{ "if": "worker.years", "from": 1, "to": 6, "times": 0.3 }, { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.5 }],
+      "of": ["fire"],
+      "says": "picked up iron that had only stopped glowing",
+      "then": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [3, 14], "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "learn": 0.03, "who": "worker" },
+        { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.03, "says": "was afraid of the fire after a burn at the forge" }
+      ]
+    },
+    {
+      "id": "grindstone burst",
+      "rate": 0.0015,
+      "years": [1, 119],
+      "of": ["tools", "blade"],
+      "says": "was at the grindstone when it flew apart",
+      "then": [
+        { "kill": "when the grindstone flew apart at the forge", "who": "worker", "p": 0.2 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [15, 60], "lasting": 0.2, "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "fear", "by": 0.6, "of": "tools", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.2, "of": "tools", "who": "kin", "says": "the day the grindstone flew apart under {by}" },
+        { "news": "A grindstone flies apart in the smithy at {place} and kills {who}.", "weight": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "smoke and grit",
+      "rate": 0.005,
+      "years": [1, 119],
+      "more": [{ "if": "worker.years", "from": 5, "to": 30, "times": 5 }, { "if": "person.age", "from": 28, "to": 55, "times": 2 }],
+      "of": ["sickness", "tools"],
+      "says": "began to cough from the forge smoke and the grinding grit",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [10, 40], "lasting": 0.08, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" }
+      ]
+    }
+  ]
+}

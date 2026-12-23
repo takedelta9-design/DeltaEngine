@@ -1,0 +1,195 @@
+{
+  "job": "apprentice mechanic",
+  "titles": ["apprentice mechanic"],
+  "about": "Changes the oil, holds the lamp, and learns what a thing sounds like by breaking one.",
+  "years": 3,
+  "age": [15, 24],
+  "grows": ["mechanic", 4],
+  "near": [],
+  "draw": { "curious": 0.7, "bold": 0.2, "hard": 0.1 },
+  "hours": [7, 18],
+  "of": ["machine", "tools"],
+  "works": [
+    {
+      "id": "oil to change",
+      "to": "firm",
+      "at": ["Garage"],
+      "rate": 12,
+      "years": [198, 999],
+      "more": [
+        { "if": "place.job/apprentice mechanic", "from": 1, "to": 0, "times": 0 }
+      ],
+      "days": 10,
+      "wait": 40,
+      "risk": 0.14,
+      "alone": 0.85,
+      "of": ["machine"],
+      "says": "had a row of cars waiting for oil and tyres",
+      "done": [
+        { "learn": 0.012, "who": "worker", "p": 0.4 },
+        { "purse": 0.5, "who": "worker", "to": "other", "p": 0.05 },
+        { "feel": "joy", "by": 0.2, "of": "machine", "who": "worker", "p": 0.006, "more": [{ "if": "worker.years", "from": 1, "to": 3, "times": 3 }, { "if": "who.age", "from": 24, "to": 28, "times": 0 }], "says": "heard a knock in an engine that nobody else had heard" },
+        { "tie": 0.14, "who": "boss", "p": 0.02, "more": [{ "if": "who.warm", "from": 0.3, "to": 0.75, "times": 4 }, { "if": "who.hot", "from": 0.35, "to": 0.75, "times": 0.3 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 0.5 }], "call": "kind" },
+        { "feel": "joy", "by": 0.2, "of": "work", "who": "worker", "so": "kind", "more": [{ "if": "who.age", "from": 24, "to": 28, "times": 0 }], "says": "was let stand beside {client} at an open bonnet and told why" },
+        { "tie": -0.14, "who": "boss", "p": 0.02, "more": [{ "if": "who.hot", "from": 0.35, "to": 0.75, "times": 4 }, { "if": "who.warm", "from": 0.3, "to": 0.75, "times": 0.3 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 1.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 }], "call": "cross" },
+        { "feel": "anger", "by": 0.22, "of": "work", "who": "worker", "so": "cross", "more": [{ "if": "who.age", "from": 24, "to": 28, "times": 0 }, { "if": "who.hot", "from": 0.55, "to": 0.4, "times": 0 }], "says": "was told by {client} to keep greasy hands off other people's seats, loud enough for the street" },
+        { "feel": "shame", "by": 0.22, "of": "work", "who": "worker", "so": "cross", "more": [{ "if": "who.age", "from": 24, "to": 28, "times": 0 }, { "if": "who.hot", "from": 0.4, "to": 0.55, "times": 0 }], "says": "was told by {client} to stick to sweeping, in front of a customer" }
+      ],
+      "bad": [
+        { "name": -0.02 },
+        { "name": -0.05, "p": 0.06, "call": "seized" },
+        { "need": "mechanic/car that will not start", "who": "other", "so": "seized" },
+        { "need": "parts clerk/part to find", "who": "worker", "with": "other", "so": "seized", "p": 0.6 },
+        { "till": -8, "who": "worker", "so": "seized" },
+        { "feel": "shame", "by": 0.45, "of": "machine", "who": "worker", "so": "seized", "says": "left the drain plug loose, and {other}'s engine seized on the road" },
+        { "feel": "anger", "by": 0.35, "of": "money", "who": "other", "so": "seized", "says": "had an engine seize ten miles after an oil change at {client}'s" },
+        { "tie": -0.3, "who": "other", "so": "seized" },
+        { "tie": -0.2, "who": "boss", "so": "seized" },
+        { "leave": "sacked", "who": "worker", "so": "seized", "p": 0.05, "says": "was sent home for good over an engine that ran dry" },
+        { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "else": "seized", "p": 0.12, "says": "upset the drain pan over a customer's back seat" },
+        { "till": -1, "who": "worker", "p": 0.3 },
+        { "learn": 0.04, "who": "worker", "p": 0.6 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "work", "who": "client", "p": 0.15, "says": "did the oil changes themselves after closing" }
+      ]
+    },
+    {
+      "id": "first engine",
+      "to": "firm",
+      "at": ["Garage"],
+      "rate": 0,
+      "days": 15,
+      "wait": 250,
+      "costs": 4,
+      "risk": 0.35,
+      "alone": 0,
+      "of": ["machine", "tools"],
+      "says": "had an engine to be taken down and put back by an apprentice",
+      "done": [
+        { "learn": 0.12, "who": "worker" },
+        { "feel": "pride", "by": 0.45, "of": "work", "who": "worker", "says": "turned the key on the first engine they had put together alone, and it ran" },
+        { "feel": "joy", "by": 0.2, "of": "family", "who": "kin", "p": 0.5, "more": [{ "if": "who.age", "from": 12, "to": 10, "times": 0 }], "says": "heard about nothing but {by}'s engine all week" },
+        { "tie": 0.25, "who": "boss", "p": 0.35, "more": [{ "if": "who.warm", "from": 0.3, "to": 0.75, "times": 2.5 }, { "if": "who.warm", "from": 0.55, "to": 0.45, "times": 0 }] },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "so": true, "says": "got a nod from {client} over the first engine, and has not forgotten it" },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "learn": 0.09, "who": "worker" },
+        { "name": -0.05 },
+        { "till": -6, "who": "worker" },
+        { "need": "parts clerk/part to find", "who": "worker", "with": "other", "p": 0.5 },
+        { "feel": "shame", "by": 0.35, "of": "machine", "who": "worker", "says": "found two bolts left over after the first engine was together again" },
+        { "tie": -0.3, "who": "boss", "p": 0.2, "more": [{ "if": "who.hot", "from": 0.35, "to": 0.75, "times": 3 }, { "if": "who.warm", "from": 0.3, "to": 0.75, "times": 0.35 }] },
+        { "feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "p": 0.05, "says": "has not trusted their own hands on an engine since the first one" },
+        { "name": -0.02, "p": 0.4, "call": "later" },
+        { "need": "mechanic/car that will not start", "who": "other", "so": "later", "after": [20, 200] },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "other", "so": "later", "says": "paid for an engine at {client}'s that came apart within the season" },
+        { "need": "apprentice mechanic/first engine", "who": "worker", "p": 0.3, "same": true, "after": [60, 300] }
+      ],
+      "undone": [
+        { "need": "apprentice mechanic/first engine", "who": "client", "p": 0.5, "after": [100, 250] }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "set a first engine",
+      "rate": 1.2,
+      "of": ["tools"],
+      "more": [
+        { "if": "worker.years", "from": 2, "to": 1, "times": 0 },
+        { "if": "person.mark/first engine", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.age", "from": 24, "to": 26, "times": 0 }
+      ],
+      "says": "was given a first engine to strip",
+      "then": [
+        { "need": "apprentice mechanic/first engine", "who": "worker", "same": true },
+        { "mark": "first engine", "on": "person", "who": "worker" }
+      ]
+    },
+    {
+      "id": "car left in gear",
+      "rate": 0.04,
+      "of": ["machine"],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 0, "times": 3 },
+        { "if": "person.hot", "from": 0.45, "to": 0.85, "times": 1.8 }
+      ],
+      "says": "started a car that had been left in gear",
+      "then": [
+        { "need": "mechanic/wreck to repair", "who": "other", "p": 0.6 },
+        { "need": "doctor/broken bone", "who": "mates", "p": 0.08, "call": "pinned" },
+        { "feel": "shame", "by": 0.4, "of": "machine", "who": "worker", "says": "watched a car jump the length of the shop with the key still in their hand" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "so": "pinned", "says": "heard somebody cry out under the bumper they had driven forward" },
+        { "feel": "anger", "by": 0.35, "of": "work", "who": "mates", "so": "pinned", "says": "was pinned to the bench by a car that {by} had started" },
+        { "tie": -0.3, "who": "mates", "so": "pinned" },
+        { "tie": -0.2, "who": "boss" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "other", "p": 0.5, "says": "got their car back from the garage with a front nobody would own up to" },
+        { "till": -10, "who": "worker" }
+      ]
+    },
+    {
+      "id": "borrowed a customer's car",
+      "rate": 0.03,
+      "of": ["road"],
+      "more": [
+        { "if": "person.age", "from": 22, "to": 25, "times": 0 },
+        { "if": "person.bold", "from": 0.35, "to": 0.85, "times": 4 },
+        { "if": "person.hot", "from": 0.4, "to": 0.85, "times": 2 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 }
+      ],
+      "says": "took a customer's car out for the evening",
+      "then": [
+        { "name": -0.06, "p": 0.35, "call": "crashed" },
+        { "kill": "against a tree in a car that was not theirs", "cause": "accident", "who": "worker", "p": 0.02, "so": "crashed", "call": "dead" },
+        { "need": "fire fighter/people in a wreck", "who": "worker", "so": "crashed", "p": 0.15, "call": "trapped" },
+        { "need": "doctor/broken bone", "else": "trapped", "p": 0.15 },
+        { "need": "mechanic/wreck to repair", "who": "other", "so": "crashed", "p": 0.8 },
+        { "till": -15, "who": "worker", "so": "crashed" },
+        { "leave": "sacked", "who": "worker", "so": "crashed", "p": 0.6, "says": "was put out of the garage for wrecking a customer's car" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "crashed", "p": 0.15 },
+        { "feel": "fear", "by": 0.45, "of": "road", "who": "worker", "so": "crashed", "p": 0.6, "says": "saw the tree coming in a car that was not theirs" },
+        { "feel": "anger", "by": 0.45, "of": "money", "who": "other", "so": "crashed", "says": "left the car to be seen to, and {by} drove it into a ditch" },
+        { "tie": -0.5, "who": "other", "so": "crashed" },
+        { "feel": "shame", "by": 0.4, "of": "family", "who": "kin", "so": "crashed", "p": 0.6, "more": [{ "if": "who.age", "from": 12, "to": 10, "times": 0 }], "says": "had to hear in the street what {by} did with a stranger's car" },
+        { "feel": "anger", "by": 0.4, "of": "work", "who": "boss", "so": "dead", "says": "had left the keys on the hook where {by} could reach them" },
+        { "feel": "joy", "by": 0.25, "of": "road", "who": "worker", "else": "crashed", "p": 0.4, "says": "drove up the valley with the window down in a car that was not theirs" },
+        { "tie": -0.2, "who": "boss", "else": "crashed", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "boiling radiator",
+      "rate": 0.06,
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.8, "times": 0.4 },
+        { "if": "person.bold", "from": 0.45, "to": 0.85, "times": 1.8 }
+      ],
+      "says": "took the cap off a boiling radiator",
+      "then": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.35, "call": "bad burn" },
+        { "hurt": [1, 6], "who": "worker", "else": "bad burn" },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "worker", "p": 0.25, "says": "keeps their face back from any engine that hisses" }
+      ]
+    },
+    {
+      "id": "engine run in a shut shed",
+      "rate": 0.015,
+      "season": "winter",
+      "of": ["gas"],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 0, "times": 2 },
+        { "if": "place.warm", "from": 14, "to": 2, "times": 2.5 },
+        { "if": "year", "from": 260, "to": 290, "times": 0.3 }
+      ],
+      "says": "ran an engine with the doors shut against the cold",
+      "then": [
+        { "kill": "of the fumes of an engine run in a shut garage", "cause": "accident", "who": "worker", "p": 0.025, "call": "dead" },
+        { "hurt": [1, 4], "who": "worker", "p": 0.6 },
+        { "feel": "fear", "by": 0.3, "of": "gas", "who": "worker", "p": 0.5, "says": "was dragged out into the snow with a head that would not clear" },
+        { "feel": "shame", "by": 0.45, "of": "work", "who": "boss", "so": "dead", "says": "had told {by} to keep the doors shut and the warmth in" }
+      ]
+    }
+  ]
+}

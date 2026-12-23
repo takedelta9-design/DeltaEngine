@@ -1,0 +1,337 @@
+{
+  "job": "herder",
+  "titles": ["herder", "stock farmer"],
+  "about": "Keeps a herd through the year and stakes everything on the autumn market.",
+  "years": 4,
+  "near": ["herdsman", "farmer"],
+  "draw": { "bold": 0.4, "hard": 0.5, "warm": 0.2 },
+  "hours": [5, 20],
+  "of": ["cattle", "animal"],
+  "works": [
+    {
+      "id": "autumn market",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 1,
+      "season": "autumn",
+      "days": 7,
+      "hands": 3,
+      "wait": 40,
+      "risk": 0.2,
+      "of": ["money", "cattle"],
+      "says": "drove the herd to the autumn market",
+      "done": [
+        { "name": 0.03 },
+        { "till": 10, "who": "client" },
+        { "pay": -12, "who": "other" },
+        { "pay": -1, "who": "all", "share": 0.06 },
+        { "tie": 0.1, "who": "other", "p": 0.2 },
+        { "feel": "pride", "by": 0.2, "of": "cattle", "who": "worker", "p": 0.03, "says": "got the best price of the autumn market" },
+        { "feel": "joy", "by": 0.2, "of": "money", "who": "family", "p": 0.05, "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 14, "to": 11, "times": 0 } ], "says": "the autumn the market paid for everything" },
+        { "need": "tailor/coat for the winter", "who": "client", "p": 0.08 },
+        { "need": "innkeeper/evening at the inn", "who": "client", "p": 0.1 },
+        { "need": "herdsman/stray cattle", "who": "client", "p": 0.06 },
+        { "need": "herder/cattle plague", "who": "client", "p": 0.004, "more": [ { "if": "year", "from": 150, "to": 290, "times": 0.3 } ] }
+      ],
+      "bad": [
+        { "name": -0.05 },
+        { "till": -30, "who": "client" },
+        { "feel": "shame", "by": 0.3, "of": "money", "who": "client", "p": 0.6, "more": [ { "if": "year", "from": 199, "to": 201, "times": 0 } ], "says": "sold the autumn beasts for less than it cost to rear them" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "p": 0.35, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ], "says": "was told the price by a buyer who never saw the cattle" },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "client", "p": 0.4, "else": true, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ], "says": "lost money on every beast that left the yard" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.3, "says": "was beaten down on the price by {other}" },
+        { "tie": -0.25, "who": "other", "so": true },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "family", "p": 0.4, "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 14, "to": 11, "times": 0 } ], "says": "a winter on next to nothing after a bad market" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.35 },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 83, "to": 81, "times": 0 } ] },
+        { "need": "barkeeper/somebody to listen", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 191, "to": 189, "times": 0 } ] },
+        { "need": "herdsman/stray cattle", "who": "client", "p": 0.15 },
+        { "need": "police officer/brawl in the street", "p": 0.06 },
+        { "need": "herder/cattle plague", "who": "client", "p": 0.02, "more": [ { "if": "year", "from": 150, "to": 290, "times": 0.3 } ] }
+      ],
+      "undone": [
+        { "need": "herder/winter fodder", "who": "client", "p": 0.3 },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "client", "says": "could not get the beasts to market that autumn" },
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "all", "share": 0.008, "says": "a year of hardly any meat at the market" }
+      ]
+    },
+    {
+      "id": "winter fodder",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 1,
+      "season": "summer",
+      "days": 14,
+      "hands": 4,
+      "wait": 50,
+      "risk": 0.18,
+      "of": ["cattle", "work"],
+      "says": "got the winter fodder in",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.08, "who": "mates", "p": 0.2 },
+        { "need": "farm hand/hands for the harvest", "who": "client", "p": 0.2 },
+        { "feel": "joy", "by": 0.1, "of": "work", "who": "worker", "p": 0.04, "says": "got the last load of hay in ahead of the rain" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "client", "p": 0.6, "more": [ { "if": "place.harvest", "from": 0.7, "to": 0.8, "times": 0 } ], "says": "bought fodder at any price after the harvest failed" },
+        { "till": -25, "who": "client", "so": true }
+      ],
+      "bad": [
+        { "name": -0.05 },
+        { "feel": "shame", "by": 0.2, "of": "cattle", "who": "client", "p": 0.3, "says": "had cows too weak to stand by spring" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.4, "says": "had to buy hay dear from {other}" },
+        { "pay": 25, "who": "other", "so": true },
+        { "tie": -0.15, "who": "other", "so": true, "p": 0.6 },
+        { "till": -20, "who": "client", "else": true },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "client", "else": true, "p": 0.4, "says": "sold good beasts in February because the loft was empty" },
+        { "need": "herder/herd to restock", "who": "client", "else": true, "p": 0.1 },
+        { "till": -40, "who": "client", "p": 0.8, "more": [ { "if": "place.harvest", "from": 0.7, "to": 0.8, "times": 0 } ] },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.25 },
+        { "need": "farm hand/barn to mend", "who": "client", "p": 0.15 }
+      ],
+      "undone": [
+        { "feel": "grief", "by": 0.2, "of": "cattle", "who": "client", "says": "the winter the cattle starved in their stalls" },
+        { "feel": "weary", "by": 0.15, "of": "food", "who": "all", "share": 0.008, "says": "heard the hungry cattle all winter" },
+        { "need": "mayor/bad winter", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "hay rotting in the rain",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 0.028,
+      "season": "summer",
+      "more": [
+        { "if": "place.rain", "from": 600, "to": 2500, "times": 5 },
+        { "if": "place.harvest", "from": 0.95, "to": 0.65, "times": 6 }
+      ],
+      "days": 4,
+      "hands": 4,
+      "wait": 8,
+      "risk": 0.35,
+      "of": ["cattle", "work"],
+      "says": "fought the rain for the hay",
+      "done": [
+        { "name": 0.06 },
+        { "tie": 0.1, "who": "mates", "p": 0.3 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.15, "says": "saved the hay out of three weeks of rain" }
+      ],
+      "bad": [
+        { "name": -0.05 },
+        { "till": -15, "who": "client" },
+        { "feel": "shame", "by": 0.25, "of": "cattle", "who": "client", "p": 0.5, "says": "saw the hay go black in the loft" },
+        { "pay": 35, "who": "other", "so": true },
+        { "need": "watchman/fire seen in time", "p": 0.15, "more": [ { "if": "year", "from": 129, "to": 131, "times": 0 } ] },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.12, "more": [ { "if": "year", "from": 131, "to": 129, "times": 0 } ] },
+        { "need": "doctor/worn lungs", "who": "mates", "p": 0.08, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.2 },
+        { "need": "herder/herd to restock", "who": "client", "p": 0.1 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.2, "of": "cattle", "who": "client", "says": "watched the hay rot where it lay" },
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "all", "share": 0.01, "says": "thin cattle and no milk after the wet summer" },
+        { "need": "mayor/bad winter", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "cattle plague",
+      "to": "firm",
+      "at": ["Herds", "Farm"],
+      "rate": 0.009,
+      "more": [
+        { "if": "place.people", "from": 80, "to": 800, "times": 1.5 },
+        { "if": "year", "from": 150, "to": 290, "times": 0.3 },
+        { "if": "firm.mark/had the plague", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 14,
+      "hands": 3,
+      "wait": 12,
+      "risk": 0.35,
+      "of": ["cattle", "animal", "sickness"],
+      "says": "fought a cattle plague",
+      "done": [
+        { "name": 0.1 },
+        { "mark": "had the plague", "on": "firm", "for": 8 },
+        { "till": -30, "who": "client" },
+        { "feel": "grief", "by": 0.25, "of": "cattle", "who": "client", "p": 0.5, "more": [ { "if": "year", "from": 199, "to": 201, "times": 0 } ], "says": "killed the sick beasts to save the rest" },
+        { "feel": "grief", "by": 0.3, "of": "cattle", "who": "client", "p": 0.5, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ], "says": "saw half the herd shot in the yard by order" },
+        { "need": "herder/herd to restock", "who": "client", "p": 0.25 },
+        { "pay": 25, "who": "other", "p": 0.5 },
+        { "tie": 0.2, "who": "other", "so": true },
+        { "feel": "pride", "by": 0.25, "of": "cattle", "who": "worker", "p": 0.15, "says": "stopped a cattle plague at the gate" },
+        { "learn": 0.05, "who": "mates", "p": 0.5 }
+      ],
+      "bad": [
+        { "name": -0.12 },
+        { "mark": "had the plague", "on": "firm", "for": 8 },
+        { "till": -105, "who": "client" },
+        { "feel": "grief", "by": 0.55, "of": "cattle", "who": "client", "says": "watched the cattle plague take the herd" },
+        { "feel": "weary", "by": 0.25, "of": "cattle", "who": "family", "p": 0.6, "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ], "says": "the year the byre stood empty" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "mates", "p": 0.5, "says": "dragging dead cattle to the pit" },
+        { "feel": "anger", "by": 0.35, "of": "cattle", "who": "other", "p": 0.6, "says": "blames {by} for the plague among the cattle" },
+        { "tie": -0.45, "who": "other", "so": true },
+        { "need": "lawyer/somebody accused", "who": "client", "so": true, "p": 0.2, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
+        { "need": "healer/evil eye", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "mayor/feud in the town", "p": 0.15 },
+        { "need": "herder/herd to restock", "who": "client", "p": 0.7 },
+        { "need": "herder/cattle plague", "p": 0.15, "after": [10, 60] },
+        { "news": "A cattle plague empties the byres of {place}.", "weight": 0.8 }
+      ],
+      "undone": [
+        { "mark": "had the plague", "on": "firm", "for": 8 },
+        { "till": -115, "who": "client" },
+        { "feel": "weary", "by": 0.25, "of": "cattle", "who": "all", "share": 0.08, "says": "the plague that nobody could stop among the cattle" },
+        { "hurt": [4, 12], "who": "all", "share": 0.01, "says": "ill from the meat of a dead beast" },
+        { "need": "healer/evil eye", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "herder/herd to restock", "who": "client", "p": 0.6 },
+        { "news": "Cattle die untended in the fields of {place}.", "weight": 0.8 }
+      ]
+    },
+    {
+      "id": "herd to restock",
+      "to": "person",
+      "rate": 0,
+      "days": 5,
+      "wait": 200,
+      "costs": 120,
+      "risk": 0.18,
+      "near": ["herdsman", "farmer"],
+      "of": ["cattle", "money"],
+      "says": "had to fill the byre again",
+      "done": [
+        { "till": -50, "who": "client" },
+        { "mark": "had the plague", "on": "firm", "for": 0 },
+        { "tie": 0.2, "who": "client" },
+        { "feel": "joy", "by": 0.2, "of": "cattle", "who": "client", "p": 0.3, "says": "brought home new beasts from {by}" },
+        { "feel": "pride", "by": 0.25, "of": "cattle", "who": "client", "p": 0.2, "says": "built the herd up again from almost nothing" }
+      ],
+      "bad": [
+        { "name": -0.12 },
+        { "till": -50, "who": "client" },
+        { "mark": "had the plague", "on": "firm", "for": 0 },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "says": "was sold sickly beasts by {by}" },
+        { "tie": -0.45, "who": "client" },
+        { "need": "herder/cattle plague", "who": "client", "p": 0.15, "after": [10, 90] }
+      ],
+      "undone": [
+        { "feel": "shame", "by": 0.5, "of": "money", "who": "client", "says": "could not fill the byre again" },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "family", "p": 0.6, "says": "the lean years after the herd was gone" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.5 },
+        { "need": "innkeeper/evening at the inn", "who": "client", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "bull to choose",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 0.06,
+      "season": "spring",
+      "days": 3,
+      "wait": 60,
+      "risk": 0.2,
+      "of": ["cattle", "money"],
+      "says": "chose a new bull",
+      "done": [
+        { "name": 0.04 },
+        { "mark": "bad bull", "on": "firm", "for": 0 },
+        { "mark": "no bull", "on": "firm", "for": 0 },
+        { "feel": "pride", "by": 0.12, "of": "cattle", "who": "worker", "p": 0.2, "says": "bred calves people came to see" }
+      ],
+      "bad": [
+        { "name": -0.04 },
+        { "mark": "bad bull", "on": "firm", "for": 6 },
+        { "mark": "no bull", "on": "firm", "for": 0 },
+        { "feel": "fear", "by": 0.2, "of": "cattle", "who": "mates", "p": 0.25, "says": "was charged by the new bull" },
+        { "need": "doctor/broken bone", "who": "mates", "so": true, "p": 0.5, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "bonesetter/bone to set", "who": "mates", "so": true, "p": 0.5, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "mates", "p": 0.2, "says": "had to mind the bad-tempered bull {by} bought" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "food", "who": "all", "share": 0.01, "says": "a thin year for calves" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "crushed by a beast",
+      "rate": 0.018,
+      "more": [
+        { "if": "person.age", "from": 40, "to": 70, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }
+      ],
+      "of": ["cattle"],
+      "says": "was crushed against the rails by a frightened beast",
+      "then": [
+        { "kill": "crushed by a beast in the pens", "who": "worker", "p": 0.008 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.7, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "feel": "fear", "by": 0.2, "of": "cattle", "who": "worker", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "beasts lost to a hard winter",
+      "rate": 0.004,
+      "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.75, "to": 1, "times": 50 },
+        { "if": "place.warm", "from": 8, "to": 20, "times": 0.25 }
+      ],
+      "of": ["cold", "cattle"],
+      "says": "lost beasts in a hard winter",
+      "then": [
+        { "till": -30, "who": "worker" },
+        { "feel": "weary", "by": 0.25, "of": "cold", "who": "worker", "p": 0.7, "says": "carried dead calves out of the byre in the cold" },
+        { "feel": "weary", "by": 0.15, "of": "cold", "who": "kin", "p": 0.25, "more": [ { "if": "who.age", "from": 14, "to": 11, "times": 0 } ], "says": "the winter {by} slept in the byre to keep the beasts alive" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.2 },
+        { "need": "herder/herd to restock", "who": "worker", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "robbed on the way home",
+      "rate": 0.01,
+      "years": [1, 190],
+      "season": "autumn",
+      "of": ["road", "stranger"],
+      "says": "was robbed on the way home from the market",
+      "then": [
+        { "kill": "at the hands of a robber on the road home from market", "who": "worker", "p": 0.02 },
+        { "feel": "anger", "by": 0.35, "of": "stranger", "who": "worker", "p": 0.7 },
+        { "pay": 60, "who": "other" },
+        { "need": "police officer/theft", "who": "worker", "p": 0.7 },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "lungs from mouldy hay",
+      "rate": 0.008,
+      "season": "winter",
+      "more": [
+        { "if": "place.rain", "from": 600, "to": 2500, "times": 3 },
+        { "if": "worker.years", "from": 3, "to": 25, "times": 2 }
+      ],
+      "of": ["sickness"],
+      "says": "coughed all winter from mouldy hay",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.8, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "sleepless over debts",
+      "rate": 0.025,
+      "more": [
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 3 },
+        { "if": "firm.money", "from": 0, "to": -1.5, "times": 5 }
+      ],
+      "of": ["debt", "money"],
+      "says": "lay awake half the winter over money owed",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "worker" },
+        { "feel": "weary", "by": 0.1, "of": "money", "who": "kin", "p": 0.25, "more": [ { "if": "who.age", "from": 14, "to": 11, "times": 0 } ], "says": "the nights {by} sat up over the debts" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 191, "to": 189, "times": 0 } ] },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2 },
+        { "need": "scribe/letter to write", "who": "worker", "p": 0.1 }
+      ]
+    }
+  ]
+}

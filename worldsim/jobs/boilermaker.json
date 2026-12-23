@@ -1,0 +1,359 @@
+{
+  "job": "boilermaker",
+  "titles": ["boilermaker"],
+  "about": "Rivets the boilers the age of steam runs on, and crawls into them when they leak.",
+  "years": 4,
+  "age": 14,
+  "taught": true,
+  "near": ["fitter", "smith", "metalworker"],
+  "draw": { "hard": 0.5, "bold": 0.3, "warm": 0.2, "curious": -0.2 },
+  "hours": [6, 18],
+  "of": ["noise", "fire", "tools", "dark"],
+  "works": [
+    {
+      "id": "boiler to rivet",
+      "to": "firm",
+      "at": ["Coal pit", "Mine", "Weavers", "Smithy", "Engine works", "Brewery", "Mill and bakery", "Joinery"],
+      "rate": 0.02,
+      "years": [92, 184],
+      "more": [
+        { "if": "firm.people", "from": 1, "to": 15, "times": 5 },
+        { "if": "firm.people", "from": 4, "to": 1, "times": 0.3 },
+        { "if": "year", "from": 92, "to": 150, "times": 3 },
+        { "if": "firm.is/Coal pit", "from": 0, "to": 1, "times": 2 },
+        { "if": "place.has/Engine works", "from": 1, "to": 0, "times": 0.3 },
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "firm.mark/sound boiler", "from": 0, "to": 1, "times": 0.1 }
+      ],
+      "days": 24,
+      "days_more": [{ "if": "year", "from": 140, "to": 184, "times": 0.7 }],
+      "hands": 4,
+      "wait": 240,
+      "costs": 30,
+      "risk": 0.12,
+      "alone": 0.3,
+      "of": ["noise", "tools"],
+      "says": "needed a boiler riveted",
+      "done": [
+        { "mark": "steam", "on": "firm", "who": "client" },
+        { "mark": "sound boiler", "on": "firm", "for": 9, "who": "client" },
+        { "mark": "weak boiler", "on": "firm", "for": 0, "who": "client" },
+        { "till": 25, "who": "client", "p": 0.6 },
+        { "tie": 0.08, "who": "crew", "p": 0.3 },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.04, "says": "saw a boiler of their riveting hold at the water test without weeping a drop" },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "p": 0.1, "more": [{ "if": "worker.years", "from": 1, "to": 3, "times": 0 }], "says": "drove a first row of rivets that held" },
+        { "feel": "joy", "by": 0.12, "of": "machine", "who": "street", "p": 0.03, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }], "says": "ran behind the wagon that took the new boiler through the street" },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.25 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.04 }
+      ],
+      "bad": [
+        { "mark": "steam", "on": "firm", "who": "client" },
+        { "need": "boilermaker/boiler about to burst", "who": "client", "p": 0.4, "after": [30, 900], "same": true },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "paid for a boiler that wept at every seam" },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.2, "says": "saw water spurt from a seam of their riveting at the test" },
+        { "tie": -0.2, "who": "crew", "p": 0.2 },
+        { "tie": -0.25, "who": "client" },
+        { "pay": 6, "who": "client", "p": 0.3 },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "mark": "steam", "on": "firm", "who": "client" },
+        { "mark": "weak boiler", "on": "firm", "for": 4, "who": "client", "p": 0.7 },
+        { "till": -20, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "money", "who": "client", "p": 0.15, "says": "ran the engine at half steam for want of anybody to rivet a new boiler" }
+      ]
+    },
+    {
+      "id": "boiler for the order book",
+      "to": "firm",
+      "at": ["Engine works"],
+      "rate": 2.5,
+      "years": [92, 184],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 30, "times": 3 },
+        { "if": "year", "from": 92, "to": 150, "times": 2 }
+      ],
+      "days": 22,
+      "days_more": [{ "if": "year", "from": 140, "to": 184, "times": 0.7 }],
+      "hands": 4,
+      "wait": 90,
+      "risk": 0.1,
+      "of": ["noise", "tools"],
+      "says": "had a boiler on the order book",
+      "done": [
+        { "till": 12, "who": "client" },
+        { "tie": 0.1, "who": "crew", "p": 0.15 },
+        { "name": 0.01 },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.15 },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.01, "more": [{ "if": "worker.skill", "from": 0.4, "to": 0.9, "times": 4 }], "says": "drove more rivets in a day than any gang in the yard before them" },
+        { "feel": "anger", "by": 0.25, "of": "machine", "who": "crew", "p": 0.05, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }], "says": "was told that the riveting press would do the work of the whole gang" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "crew", "p": 0.01, "says": "beat the gang on the next plate and drank on it" }
+      ],
+      "bad": [
+        { "till": -30, "who": "client" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.1, "says": "had a boiler of theirs sent back to the shop" },
+        { "tie": -0.2, "who": "crew", "p": 0.2 },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "crew", "p": 0.1, "says": "quarrelled with {by} over who had botched the holes" },
+        { "need": "boilermaker/boiler about to burst", "p": 0.2, "after": [60, 1500], "same": true },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "till": -25, "who": "client" },
+        { "fewer": 0.1, "who": "client", "p": 0.03 }
+      ]
+    },
+    {
+      "id": "boiler about to burst",
+      "to": "firm",
+      "at": ["Coal pit", "Mine", "Weavers", "Smithy", "Engine works", "Brewery", "Mill and bakery", "Joinery"],
+      "rate": 0.0015,
+      "years": [92, 184],
+      "more": [
+        { "if": "firm.mark/steam", "from": 0, "to": 1, "times": 6 },
+        { "if": "firm.mark/weak boiler", "from": 0, "to": 1, "times": 8 },
+        { "if": "firm.mark/sound boiler", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "firm.people", "from": 4, "to": 1, "times": 0.2 },
+        { "if": "firm.money", "from": 2, "to": -1, "times": 2 },
+        { "if": "year", "from": 100, "to": 135, "times": 2 },
+        { "if": "year", "from": 150, "to": 184, "times": 0.5 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.5 }
+      ],
+      "days": 3,
+      "hands": 2,
+      "wait": 4,
+      "costs": 4,
+      "urgent": true,
+      "risk": 0.16,
+      "alone": 0.35,
+      "near": ["fitter", "smith", "engineer"],
+      "of": ["fire", "noise"],
+      "says": "had a boiler about to burst",
+      "done": [
+        { "mark": "weak boiler", "on": "firm", "for": 0, "who": "client", "more": [{ "if": "case.came", "from": 1, "to": 0, "times": 0 }] },
+        { "till": -8, "who": "client" },
+        { "tie": 0.25, "who": "client" },
+        { "name": 0.06 },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "p": 0.15, "says": "lay under a bulging boiler with the fire still red and made the seam hold" },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "worker", "p": 0.06, "says": "heard the plates creak with an ear against them" },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "staff", "p": 0.03, "says": "saw the needle past the red mark and ran for the yard" },
+        { "need": "fitter/pump to mend", "who": "client", "p": 0.2 },
+        { "need": "boilermaker/boiler to rivet", "who": "client", "p": 0.2, "after": [30, 300] }
+      ],
+      "bad": [
+        { "shut": 30, "who": "client", "p": 0.45, "call": "burst" },
+        { "kill": "when the boiler burst", "cause": "accident", "who": "staff", "p": 0.05, "so": "burst" },
+        { "kill": "when the boiler burst over them", "cause": "accident", "who": "worker", "p": 0.1, "so": "burst" },
+        { "kill": "when the boiler burst over them", "cause": "accident", "who": "crew", "p": 0.08, "so": "burst" },
+        { "kill": "when their own boiler burst", "cause": "accident", "who": "client", "p": 0.03, "so": "burst" },
+        { "till": -120, "who": "client", "so": "burst" },
+        { "mark": "sound boiler", "on": "firm", "for": 0, "who": "client", "so": "burst" },
+        { "need": "doctor/burn", "who": "staff", "p": 0.12, "so": "burst" },
+        { "need": "doctor/burn", "who": "worker", "p": 0.4, "so": "burst" },
+        { "wear": 0.15, "who": "street", "p": 0.12, "so": "burst" },
+        { "feel": "fear", "by": 0.25, "of": "noise", "who": "street", "p": 0.1, "so": "burst", "says": "heard the boiler go and saw iron come down in the street" },
+        { "feel": "anger", "by": 0.45, "of": "machine", "who": "bereaved", "so": "burst", "says": "the boiler of {client}'s that took one of theirs" },
+        { "tie": -0.5, "who": "bereaved", "to": "client", "so": "burst" },
+        { "feel": "shame", "by": 0.55, "of": "work", "who": "worker", "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had patched the boiler that burst and killed" },
+        { "name": -0.2, "so": "burst" },
+        { "feel": "shame", "by": 0.35, "of": "money", "who": "client", "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had steam up on a boiler that killed" },
+        { "news": "A boiler bursts at {place} and takes the boiler house with it.", "weight": 0.9, "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "client", "p": 0.3, "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "client", "with": "worker", "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "colliery manager/strike at the pit", "who": "client", "p": 0.3, "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Coal pit", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "mill owner/strike at the mill", "who": "client", "p": 0.3, "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Weavers", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.2, "so": "burst" },
+        { "need": "engineer/engine that fails", "who": "client", "p": 0.25, "so": "burst" },
+        { "need": "boilermaker/boiler to rivet", "who": "client", "p": 0.7, "so": "burst", "after": [20, 120] },
+        { "need": "boilermaker/boiler about to burst", "who": "client", "p": 0.4, "else": "burst", "after": [5, 60], "same": true },
+        { "tie": -0.2, "who": "client", "else": "burst" },
+        { "name": -0.05, "else": "burst" }
+      ],
+      "undone": [
+        { "shut": 30, "who": "client", "p": 0.1, "call": "burst" },
+        { "kill": "when the boiler burst", "cause": "accident", "who": "staff", "p": 0.05, "so": "burst" },
+        { "kill": "when their own boiler burst", "cause": "accident", "who": "client", "p": 0.03, "so": "burst" },
+        { "till": -120, "who": "client", "so": "burst" },
+        { "mark": "sound boiler", "on": "firm", "for": 0, "who": "client", "so": "burst" },
+        { "need": "doctor/burn", "who": "staff", "p": 0.12, "so": "burst" },
+        { "wear": 0.15, "who": "street", "p": 0.12, "so": "burst" },
+        { "feel": "fear", "by": 0.25, "of": "noise", "who": "street", "p": 0.1, "so": "burst", "says": "heard the boiler go and saw iron come down in the street" },
+        { "feel": "anger", "by": 0.45, "of": "machine", "who": "bereaved", "so": "burst", "says": "nobody came to {client}'s boiler before it took one of theirs" },
+        { "tie": -0.5, "who": "bereaved", "to": "client", "so": "burst" },
+        { "feel": "shame", "by": 0.4, "of": "money", "who": "client", "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "kept steam up with nobody to see to the boiler, and it killed" },
+        { "news": "A boiler nobody had seen to bursts at {place}.", "weight": 0.9, "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "client", "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "client", "p": 0.3, "so": "burst", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.2, "so": "burst" },
+        { "need": "boilermaker/boiler to rivet", "who": "client", "p": 0.7, "so": "burst", "after": [20, 120] },
+        { "shut": 8, "who": "client", "else": "burst" },
+        { "mark": "weak boiler", "on": "firm", "for": 2, "who": "client", "else": "burst" }
+      ]
+    },
+    {
+      "id": "girders to rivet",
+      "to": "place",
+      "rate": 0.12,
+      "years": [100, 184],
+      "more": [
+        { "if": "place.mark/bridge", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.mark/iron bridge", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 30,
+      "hands": 6,
+      "wait": 365,
+      "costs": 60,
+      "dues": true,
+      "risk": 0.12,
+      "of": ["height", "noise", "river"],
+      "says": "a bridge of iron had to be riveted over the water",
+      "done": [
+        { "mark": "iron bridge", "on": "place", "for": 120 },
+        { "feel": "pride", "by": 0.45, "of": "work", "who": "worker", "says": "riveted a bridge that carts will cross long after them" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "crew", "p": 0.5, "says": "stood in the mud under the first girder with a red rivet in the tongs" },
+        { "name": 0.08 }
+      ],
+      "bad": [
+        { "mark": "iron bridge", "on": "place", "for": 120 },
+        { "kill": "in the river, off a girder of a bridge being riveted", "cause": "drowned", "who": "worker", "p": 0.05, "call": "fell" },
+        { "kill": "in the river, off a girder of a bridge being riveted", "cause": "drowned", "who": "crew", "p": 0.03 },
+        { "feel": "fear", "by": 0.35, "of": "height", "who": "crew", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "saw a mate go off the girders into the water" },
+        { "need": "engineer/bridge to check", "p": 0.6, "after": [1000, 6000] },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.1, "of": "river", "who": "street", "p": 0.2, "says": "waded the ford because nobody came to build the iron bridge" }
+      ]
+    },
+    {
+      "id": "boiler furred up",
+      "to": "firm",
+      "at": ["Coal pit", "Mine", "Weavers", "Smithy", "Engine works", "Brewery", "Mill and bakery", "Joinery"],
+      "rate": 0.25,
+      "years": [92, 184],
+      "more": [
+        { "if": "firm.mark/steam", "from": 1, "to": 0, "times": 0 }
+      ],
+      "days": 3,
+      "wait": 60,
+      "risk": 0.08,
+      "alone": 0.5,
+      "near": ["fitter", "labourer"],
+      "of": ["dark", "noise"],
+      "says": "had a boiler furred up with scale",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "feel": "fear", "by": 0.2, "of": "dark", "who": "worker", "p": 0.06, "more": [{ "if": "worker.years", "from": 1, "to": 3, "times": 0 }], "says": "lay inside a boiler chipping scale when the candle went out" }
+      ],
+      "bad": [
+        { "mark": "weak boiler", "on": "firm", "for": 2, "who": "client", "p": 0.5 },
+        { "name": -0.02 }
+      ],
+      "undone": [
+        { "mark": "weak boiler", "on": "firm", "for": 2, "who": "client", "p": 0.4 },
+        { "till": -4, "who": "client" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "boilermaker's ear",
+      "rate": 0.07,
+      "years": [92, 184],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 1, "times": 0 },
+        { "if": "worker.years", "from": 4, "to": 14, "times": 5 },
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 0 }
+      ],
+      "of": ["noise"],
+      "says": "went deaf from the hammering inside the boilers",
+      "then": [
+        { "mark": "deaf", "on": "person", "who": "worker" },
+        { "feel": "weary", "by": 0.3, "of": "noise", "who": "worker", "p": 0.6, "says": "could not follow the talk at their own table any more" },
+        { "feel": "shame", "by": 0.25, "of": "noise", "who": "worker", "p": 0.25, "says": "nodded and laughed at what they had not heard" },
+        { "feel": "weary", "by": 0.15, "of": "noise", "who": "kin", "p": 0.3, "says": "had to shout everything twice at {by}" },
+        { "tie": -0.15, "who": "kin", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "red rivet",
+      "rate": 0.1,
+      "years": [92, 184],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "worker.years", "from": 3, "to": 0, "times": 2 },
+        { "if": "person.grief", "from": 0, "to": 0.5, "times": 2 },
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 1.3 }
+      ],
+      "of": ["fire"],
+      "says": "was burnt by a red-hot rivet",
+      "then": [
+        { "hurt": [10, 30], "who": "worker", "p": 0.05, "lasting": 0.12, "call": "eye", "says": "lost an eye to a splinter off a rivet head" },
+        { "mark": "one eye", "on": "person", "who": "worker", "so": "eye" },
+        { "need": "doctor/burn", "who": "worker", "p": 0.4, "else": "eye", "call": "seen" },
+        { "hurt": [2, 7], "who": "worker", "else": "seen" },
+        { "feel": "anger", "by": 0.15, "of": "fire", "who": "worker", "p": 0.12, "says": "got a red rivet down the boot from a careless throw" },
+        { "tie": -0.15, "who": "crew", "p": 0.12 }
+      ]
+    },
+    {
+      "id": "under the plates",
+      "rate": 0.02,
+      "years": [92, 184],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 1.8 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 1.6 }
+      ],
+      "of": ["tools"],
+      "says": "was caught when a boiler drum rolled",
+      "then": [
+        { "kill": "under a rolling boiler drum", "cause": "accident", "who": "worker", "p": 0.03 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.8 },
+        { "feel": "fear", "by": 0.3, "of": "tools", "who": "worker", "p": 0.2, "says": "did not hear the shout before the drum rolled" },
+        { "purse": -2, "who": "mates", "p": 0.4, "to": "worker" },
+        { "feel": "joy", "by": 0.15, "of": "work", "who": "worker", "p": 0.2, "says": "the gang passed the hat while they lay up" },
+        { "tie": 0.15, "who": "mates", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "steam let in",
+      "rate": 0.006,
+      "years": [92, 184],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "firm.people", "from": 3, "to": 20, "times": 2 }
+      ],
+      "of": ["dark"],
+      "says": "was inside a boiler when steam was let in from the next one",
+      "then": [
+        { "kill": "scalded inside a boiler", "cause": "accident", "who": "worker", "p": 0.1, "call": "dead" },
+        { "news": "{by} is scalded to death inside a boiler at {place}, where somebody opened the wrong valve.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.65, "of": "dark", "who": "worker", "p": 0.4, "says": "was inside a boiler when the steam came in" },
+        { "feel": "shame", "by": 0.45, "of": "work", "who": "mates", "p": 0.12, "says": "had turned the valve with {by} still inside" },
+        { "tie": -0.3, "who": "boss", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "told to patch it",
+      "rate": 0.03,
+      "years": [92, 184],
+      "more": [
+        { "if": "firm.money", "from": 2, "to": -1, "times": 3 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 2 }
+      ],
+      "of": ["money", "work"],
+      "says": "was told to patch the works' own boiler once more",
+      "then": [
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.35, "more": [{ "if": "who.bold", "from": 0.2, "to": 0.8, "times": 2 }], "says": "would not patch what ought to be scrapped, and said so to the master", "call": "refused" },
+        { "tie": -0.35, "who": "boss", "so": "refused" },
+        { "leave": "sacked", "who": "worker", "p": 0.15, "so": "refused", "says": "was sent away for refusing to patch a rotten boiler" },
+        { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.4, "else": "refused", "says": "tarred over a patch they did not trust" },
+        { "need": "boilermaker/boiler about to burst", "who": "worker", "p": 0.35, "after": [100, 900], "same": true, "else": "refused" }
+      ]
+    }
+  ]
+}

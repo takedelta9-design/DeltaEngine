@@ -1,0 +1,204 @@
+{
+  "job": "stoker",
+  "titles": ["stoker"],
+  "about": "Shovels the coal into the fire that makes the steam that makes the light.",
+  "years": 1,
+  "age": 18,
+  "near": ["furnace hand", "labourer"],
+  "draw": { "hard": 0.7, "bold": 0.2, "curious": -0.3 },
+  "hours": [6, 18],
+  "of": ["fire", "work"],
+  "works": [
+    {
+      "id": "boiler to fire",
+      "to": "firm",
+      "at": ["Power station"],
+      "rate": 24,
+      "years": [192, 999],
+      "days": 24,
+      "days_more": [
+        { "if": "year", "from": 232, "to": 262, "times": 0.45 }
+      ],
+      "hands": 6,
+      "wait": 12,
+      "risk": 0.1,
+      "risk_more": [
+        { "if": "worker.age", "from": 45, "to": 62, "times": 1.6 },
+        { "if": "worker.mark/drinks", "from": 0, "to": 1, "times": 1.8 }
+      ],
+      "alone": 0.3,
+      "of": ["fire", "work"],
+      "says": "the fire under a boiler at the station gave trouble",
+      "done": [
+        { "feel": "pride", "by": 0.2, "of": "fire", "who": "worker", "p": 0.004, "more": [{ "if": "place.frost", "from": 0.5, "to": 0.95, "times": 4 }], "says": "held a full head of steam through the coldest night anybody knew" },
+        { "tie": 0.05, "who": "crew", "p": 0.3 },
+        { "tie": 0.01, "who": "client", "p": 0.2 }
+      ],
+      "bad": [
+        { "need": "station engineer/blackout", "p": 0.04 },
+        { "till": -4, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "boss", "p": 0.04, "call": "asleep", "says": "found {by} asleep on the coal with the needle falling" },
+        { "tie": -0.3, "who": "boss", "so": "asleep" },
+        { "leave": "sacked", "who": "worker", "p": 0.25, "so": "asleep", "call": "sacked", "says": "was put out of the station for letting the fire die" },
+        { "need": "doctor/burn", "who": "worker", "p": 0.03 },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "need": "station engineer/blackout", "p": 0.08 },
+        { "till": -8, "who": "client" },
+        { "feel": "weary", "by": 0.15, "of": "fire", "who": "client", "p": 0.3, "says": "shovelled coal through the night with nobody to take the next shift" }
+      ]
+    },
+    {
+      "id": "ash to clear",
+      "to": "firm",
+      "at": ["Power station"],
+      "rate": 14,
+      "years": [192, 999],
+      "days": 9,
+      "days_more": [
+        { "if": "year", "from": 232, "to": 262, "times": 0.5 }
+      ],
+      "hands": 3,
+      "wait": 14,
+      "risk": 0.1,
+      "alone": 0.3,
+      "of": ["fire", "house"],
+      "says": "the ash and clinker had to be raked out and wheeled to the heap",
+      "done": [
+        { "feel": "joy", "by": 0.07, "of": "cold", "who": "street", "p": 0.01, "more": [{ "if": "who.purse", "from": 2, "to": 0.3, "times": 5 }, { "if": "year", "from": 250, "to": 235, "times": 0 }, { "if": "place.warm", "from": 24, "to": 8, "times": 1.6 }], "says": "picked warm cinders off the station's ash heap for the stove at home" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.14, "of": "house", "who": "street", "p": 0.07, "call": "washing", "says": "found the washing grey with ash off the station's heap" },
+        { "tie": -0.2, "who": "street", "p": 0.07 },
+        { "need": "mayor/feud in the town", "p": 0.01 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.05 },
+        { "need": "doctor/burn", "who": "street", "p": 0.004, "call": "child", "more": [{ "if": "who.age", "from": 13, "to": 9, "times": 8 }] },
+        { "feel": "fear", "by": 0.25, "of": "fire", "so": "child", "says": "stepped on the ash heap where it was still red underneath" },
+        { "name": -0.02 }
+      ],
+      "undone": [
+        { "need": "station engineer/blackout", "p": 0.02 },
+        { "till": -4, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "staff", "share": 0.3, "says": "fed the fire knee deep in yesterday's clinker" }
+      ]
+    },
+    {
+      "id": "flues to scrape",
+      "to": "firm",
+      "at": ["Power station"],
+      "rate": 2,
+      "years": [192, 999],
+      "days": 9,
+      "hands": 4,
+      "wait": 30,
+      "risk": 0.08,
+      "alone": 0.25,
+      "of": ["dark", "fire"],
+      "says": "a cold boiler had to be crawled into and scraped clean",
+      "done": [
+        { "tie": 0.12, "who": "crew" },
+        { "feel": "fear", "by": 0.22, "of": "dark", "who": "worker", "p": 0.05, "says": "got stuck in a flue with the lamp gone out" }
+      ],
+      "bad": [
+        { "kill": "of the foul air inside a boiler they were scraping", "cause": "accident", "who": "worker", "p": 0.012, "call": "overcome" },
+        { "feel": "grief", "by": 0.35, "of": "dark", "who": "crew", "so": "overcome", "says": "hauled {by} out of the flue by the ankles, too late" },
+        { "need": "lawyer/somebody accused", "who": "boss", "so": "overcome", "p": 0.2 },
+        { "feel": "fear", "by": 0.25, "of": "dark", "who": "worker", "else": "overcome", "p": 0.15, "says": "came round on the boiler room floor after the foul air" },
+        { "till": -8, "who": "client" },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "need": "station engineer/blackout", "p": 0.04 },
+        { "feel": "weary", "by": 0.06, "of": "work", "who": "staff", "share": 0.2, "says": "burned twice the coal through flues thick with soot" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "firebox door",
+      "rate": 0.1,
+      "years": [192, 999],
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 232, "to": 265, "times": 0.25 }
+      ],
+      "says": "was licked by the flame as the firebox door swung open",
+      "then": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.35, "call": "doctor" },
+        { "hurt": [2, 8], "who": "worker", "else": "doctor", "p": 0.5 },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "worker", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "heat of the stokehold",
+      "rate": 0.07,
+      "years": [192, 999],
+      "season": "summer",
+      "of": ["fire"],
+      "more": [
+        { "if": "place.warm", "from": 9, "to": 25, "times": 2.5 },
+        { "if": "person.age", "from": 40, "to": 62, "times": 2.5 },
+        { "if": "year", "from": 232, "to": 265, "times": 0.3 }
+      ],
+      "says": "went down in the heat before the fires",
+      "then": [
+        { "kill": "of the heat before the fire door", "cause": "heart", "who": "worker", "p": 0.018 },
+        { "feel": "grief", "by": 0.3, "of": "fire", "who": "crew", "so": true, "says": "could not bring {by} round on the stokehold floor" },
+        { "hurt": [1, 5], "who": "worker", "else": true, "p": 0.7 },
+        { "mark": "drinks", "on": "person", "who": "worker", "else": true, "p": 0.12 }
+      ]
+    },
+    {
+      "id": "coal dust",
+      "rate": 0.03,
+      "years": [192, 999],
+      "of": ["sickness"],
+      "more": [
+        { "if": "worker.years", "from": 5, "to": 20, "times": 4 },
+        { "if": "year", "from": 245, "to": 280, "times": 0.3 }
+      ],
+      "says": "coughed up black after every shift",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "after": [100, 2500] },
+        { "feel": "fear", "by": 0.22, "of": "sickness", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "shovel back",
+      "rate": 0.025,
+      "years": [192, 999],
+      "of": ["work"],
+      "more": [
+        { "if": "person.age", "from": 36, "to": 58, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 20, "times": 2 },
+        { "if": "year", "from": 232, "to": 265, "times": 0.3 }
+      ],
+      "says": "could not lift the shovel any more for their back",
+      "then": [
+        { "hurt": [6, 30], "lasting": 0.12, "who": "worker" },
+        { "feel": "weary", "by": 0.18, "of": "work", "who": "worker" }
+      ]
+    },
+    {
+      "id": "slide in the bunker",
+      "rate": 0.008,
+      "years": [192, 999],
+      "of": ["dark"],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 0, "times": 3 },
+        { "if": "year", "from": 232, "to": 270, "times": 0.3 }
+      ],
+      "says": "went under when the coal in the bunker slid",
+      "then": [
+        { "kill": "under a slide of coal in the bunker", "cause": "accident", "who": "worker", "p": 0.09 },
+        { "feel": "grief", "by": 0.45, "of": "dark", "who": "crew", "so": true, "says": "dug for {by} in the coal with bare hands" },
+        { "news": "A stoker is smothered in the coal bunker of the power station at {place}.", "weight": 0.4, "so": true },
+        { "need": "doctor/broken bone", "else": true, "p": 0.35 },
+        { "feel": "fear", "by": 0.35, "of": "dark", "who": "worker", "else": true, "p": 0.5 }
+      ]
+    }
+  ]
+}

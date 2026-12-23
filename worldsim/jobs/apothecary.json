@@ -1,0 +1,321 @@
+{
+  "job": "apothecary",
+  "titles": ["apothecary", "chemist"],
+  "about": "Mixes and sells what is meant to make people well, and keeps the key to what kills.",
+  "years": 5,
+  "age": 18,
+  "near": ["apothecary's assistant", "doctor", "healer"],
+  "draw": { "curious": 0.7, "hard": 0.3, "warm": 0.2, "bold": -0.2, "hot": -0.4 },
+  "hours": [8, 19],
+  "of": ["medicine", "poison", "sickness"],
+  "works": [
+    {
+      "id": "medicine for a fever",
+      "to": "person",
+      "rate": 0,
+      "years": [48, 999],
+      "days": 3,
+      "wait": 4,
+      "costs": 1,
+      "costs_more": [{ "if": "year", "from": 190, "to": 250, "times": 0.4 }],
+      "risk": 0.09,
+      "risk_more": [
+        { "if": "year", "from": 140, "to": 250, "times": 0.4 },
+        { "if": "worker.mark/took from the shelf", "from": 0, "to": 1, "times": 2.5 }
+      ],
+      "alone": 0.5,
+      "of": ["medicine", "sickness"],
+      "says": "needed something for a fever",
+      "done": [
+        { "tie": 0.05, "who": "client" },
+        { "name": 0.012 },
+        { "ease": "fear", "by": 0.2, "who": "family", "p": 0.5 },
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 148, "to": 150, "times": 0 }], "says": "paid {by} for a bottle that did nothing" }
+      ],
+      "bad": [
+        { "need": "apothecary/wrong bottle", "who": "client", "with": "worker", "same": true, "p": 0.25, "call": "mix" },
+        { "hurt": [2, 9], "who": "client", "else": "mix", "p": 0.5, "says": "was worse for a week after the medicine" },
+        { "feel": "anger", "by": 0.2, "of": "medicine", "who": "client", "else": "mix", "p": 0.35, "says": "was made worse by what {by} mixed" },
+        { "tie": -0.2, "who": "client", "else": "mix" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "need": "apothecary's assistant/poor customer at the back door", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 164, "to": 165, "times": 0 }, { "if": "who.purse", "from": 0.4, "to": 1.4, "times": 0 }] },
+        { "feel": "fear", "by": 0.1, "of": "sickness", "who": "family", "p": 0.06, "says": "had nothing in the house for a fever" }
+      ]
+    },
+    {
+      "id": "ointment",
+      "to": "person",
+      "rate": 0,
+      "years": [48, 999],
+      "days": 1.2,
+      "wait": 25,
+      "costs": 0.4,
+      "risk": 0.08,
+      "risk_more": [{ "if": "worker.mark/took from the shelf", "from": 0, "to": 1, "times": 2 }],
+      "alone": 0.5,
+      "of": ["medicine", "blood"],
+      "says": "wanted a salve",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.008 },
+        { "ease": "weary", "by": 0.25, "who": "client", "p": 0.4 },
+        { "feel": "joy", "by": 0.07, "of": "medicine", "who": "client", "p": 0.02, "says": "could close a hand again after weeks, thanks to a salve from {by}" }
+      ],
+      "bad": [
+        { "call": "new", "need": "doctor/high fever", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [2, 9], "who": "client", "else": "new", "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "says": "a salve that left the skin raw and angry" },
+        { "call": "old", "need": "healer/fever to watch", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [2, 9], "who": "client", "else": "old", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "says": "a salve that left the skin raw and angry" },
+        { "feel": "anger", "by": 0.15, "of": "medicine", "who": "client", "p": 0.3, "says": "paid {by} for grease that burned" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.2, "says": "worked through weeks on raw skin" }
+      ]
+    },
+    {
+      "id": "wrong bottle",
+      "to": "person",
+      "rate": 0,
+      "years": [48, 999],
+      "days": 0.6,
+      "wait": 2,
+      "urgent": true,
+      "dues": true,
+      "risk": 0.3,
+      "alone": 0.45,
+      "of": ["poison", "medicine"],
+      "says": "was sent home with the wrong bottle",
+      "done": [
+        { "feel": "fear", "by": 0.25, "of": "medicine", "who": "client", "p": 0.3, "says": "{by} at the door out of breath, to take a bottle back" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "other", "p": 0.6, "says": "heard that the wrong bottle had gone to {by}" },
+        { "tie": -0.1, "who": "client" },
+        { "learn": 0.02, "who": "worker" }
+      ],
+      "bad": [
+        { "kill": "of what was in the wrong bottle", "cause": "accident", "who": "client", "p": 0.1, "more": [{ "if": "person.age", "from": 55, "to": 80, "times": 2.5 }, { "if": "person.age", "from": 8, "to": 2, "times": 1.3 }, { "if": "year", "from": 180, "to": 260, "times": 0.4 }], "call": "dead" },
+        { "hurt": [5, 30], "lasting": 0.05, "who": "client", "else": "dead", "says": "was poisoned by a bottle that was meant for another" },
+        { "feel": "fear", "by": 0.45, "of": "medicine", "who": "client", "else": "dead", "p": 0.6, "says": "will swallow nothing off a shelf since the wrong bottle" },
+        { "feel": "shame", "by": 0.7, "of": "medicine", "who": "other", "so": "dead", "says": "{by} died of a bottle from their hand" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "other", "else": "dead", "p": 0.7, "says": "saw what their bottle did to {by}" },
+        { "feel": "anger", "by": 0.65, "of": "medicine", "who": "bereaved", "so": "dead", "says": "would never forgive {other} the bottle" },
+        { "tie": -0.7, "who": "bereaved", "to": "other", "so": "dead" },
+        { "feel": "fear", "by": 0.2, "of": "medicine", "who": "all", "share": 0.02, "so": "dead", "says": "the talk about a bottle that killed" },
+        { "leave": "sacked", "who": "other", "so": "dead", "p": 0.5, "says": "was turned out of the shop after {by} died of it" },
+        { "need": "lawyer/somebody accused", "who": "other", "so": "dead", "p": 0.3, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "need": "mayor/feud in the town", "who": "other", "so": "dead", "p": 0.25, "more": [{ "if": "year", "from": 169, "to": 171, "times": 0 }] },
+        { "till": -30, "who": "other", "so": "dead" },
+        { "name": -0.15 },
+        { "news": "A bottle from the shelf kills in {place}.", "so": "dead", "weight": 0.55, "p": 0.4 }
+      ],
+      "undone": [
+        { "kill": "of what was in the wrong bottle", "cause": "accident", "who": "client", "p": 0.07, "more": [{ "if": "person.age", "from": 55, "to": 80, "times": 2.5 }, { "if": "person.age", "from": 8, "to": 2, "times": 1.3 }, { "if": "year", "from": 180, "to": 260, "times": 0.4 }], "call": "dead" },
+        { "hurt": [5, 30], "lasting": 0.05, "who": "client", "else": "dead", "p": 0.7, "says": "drank from the wrong bottle and was ill for weeks" },
+        { "feel": "shame", "by": 0.7, "of": "medicine", "who": "other", "so": "dead", "says": "{by} died of a bottle from their hand" },
+        { "feel": "anger", "by": 0.65, "of": "medicine", "who": "bereaved", "so": "dead", "says": "would never forgive {other} the bottle" },
+        { "tie": -0.7, "who": "bereaved", "to": "other", "so": "dead" },
+        { "need": "lawyer/somebody accused", "who": "other", "so": "dead", "p": 0.3, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "till": -30, "who": "other", "so": "dead" },
+        { "news": "A bottle from the shelf kills in {place}.", "so": "dead", "weight": 0.55, "p": 0.4 }
+      ]
+    },
+    {
+      "id": "something to sleep",
+      "to": "person",
+      "rate": 0.004,
+      "years": [48, 999],
+      "at": ["Apothecary"],
+      "around": true,
+      "more": [
+        { "if": "person.age", "from": 18, "to": 17, "times": 0 },
+        { "if": "person.grief", "from": 0.05, "to": 0.6, "times": 6 },
+        { "if": "person.weary", "from": 0.01, "to": 0.15, "times": 3 },
+        { "if": "person.mark/on the drops", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 0.8,
+      "wait": 20,
+      "costs": 0.6,
+      "risk": 0.08,
+      "alone": 0,
+      "of": ["medicine", "night"],
+      "says": "came to the counter for something to sleep",
+      "done": [
+        { "ease": "weary", "by": 0.35, "who": "client" },
+        { "ease": "grief", "by": 0.15, "who": "client", "p": 0.4 },
+        { "tie": 0.08, "who": "client" },
+        { "mark": "on the drops", "on": "person", "who": "client", "for": 6, "p": 0.05, "more": [{ "if": "year", "from": 165, "to": 200, "times": 0.3 }, { "if": "worker.hard", "from": 0.3, "to": 0.9, "times": 2 }, { "if": "worker.warm", "from": 0.4, "to": 0.9, "times": 0.6 }, { "if": "who.grief", "from": 0.1, "to": 0.6, "times": 2 }], "call": "hooked" },
+        { "feel": "shame", "by": 0.45, "of": "medicine", "who": "client", "so": "hooked", "says": "could not sleep a night without the drops {by} sold them" },
+        { "purse": -30, "who": "client", "so": "hooked" },
+        { "feel": "weary", "by": 0.3, "of": "medicine", "who": "family", "so": "hooked", "p": 0.6, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 14, "to": 13, "times": 0 }], "says": "watched one of the family live for the drops" },
+        { "need": "police officer/quarrel at home", "who": "client", "so": "hooked", "p": 0.15 },
+        { "feel": "shame", "by": 0.25, "of": "money", "who": "worker", "so": "hooked", "p": 0.35, "says": "went on selling {by} drops that should have been refused" }
+      ],
+      "bad": [
+        { "kill": "of too much of a sleeping draught", "cause": "accident", "who": "client", "p": 0.015, "more": [{ "if": "year", "from": 190, "to": 260, "times": 0.4 }], "call": "dead" },
+        { "hurt": [1, 5], "who": "client", "else": "dead", "p": 0.4, "says": "slept two days through and woke sick" },
+        { "feel": "shame", "by": 0.6, "of": "medicine", "who": "worker", "so": "dead", "says": "sold {by} the draught that was too strong" },
+        { "tie": -0.6, "who": "bereaved", "so": "dead" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "dead", "p": 0.25, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.12, "of": "night", "who": "client", "p": 0.4, "says": "lay awake night after night" }
+      ]
+    },
+    {
+      "id": "swallowed something",
+      "to": "person",
+      "rate": 0.006,
+      "years": [48, 999],
+      "at": ["Apothecary"],
+      "around": true,
+      "more": [
+        { "if": "person.age", "from": 4, "to": 8, "times": 0 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.5 }
+      ],
+      "days": 0.2,
+      "wait": 1,
+      "costs": 0.5,
+      "urgent": true,
+      "risk": 0.15,
+      "alone": 0.55,
+      "of": ["poison", "child"],
+      "says": "got at something in the house and swallowed it",
+      "done": [
+        { "feel": "joy", "by": 0.2, "of": "child", "who": "family", "p": 0.15, "more": [{ "if": "who.age", "from": 18, "to": 17, "times": 0 }], "says": "{by} got the child to bring it all up in time" },
+        { "feel": "fear", "by": 0.15, "of": "poison", "who": "family", "p": 0.2, "more": [{ "if": "who.age", "from": 18, "to": 17, "times": 0 }], "says": "found the little one with an open bottle" },
+        { "tie": 0.2, "who": "family", "p": 0.4 },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "kill": "of something swallowed at home", "cause": "accident", "who": "client", "p": 0.07, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.3 }], "call": "dead" },
+        { "hurt": [3, 14], "who": "client", "else": "dead" },
+        { "feel": "shame", "by": 0.55, "of": "child", "who": "family", "so": "dead", "p": 0.6, "more": [{ "if": "who.age", "from": 18, "to": 17, "times": 0 }], "says": "had left it where a child could reach" },
+        { "tie": -0.3, "who": "family", "so": "dead" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "kill": "of something swallowed at home", "cause": "accident", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.3 }], "call": "dead" },
+        { "hurt": [3, 14], "who": "client", "else": "dead", "p": 0.6 },
+        { "feel": "shame", "by": 0.55, "of": "child", "who": "family", "so": "dead", "p": 0.6, "more": [{ "if": "who.age", "from": 18, "to": 17, "times": 0 }], "says": "had left it where a child could reach" }
+      ]
+    },
+    {
+      "id": "something for the sickness",
+      "to": "place",
+      "rate": 0.4,
+      "years": [48, 999],
+      "at": ["Apothecary"],
+      "more": [{ "if": "place.sick", "from": 0.02, "to": 0, "times": 0 }, { "if": "place.sick", "from": 0.02, "to": 0.25, "times": 2.5 }],
+      "days": 15,
+      "hands": 2,
+      "wait": 14,
+      "risk": 0.15,
+      "alone": 0.2,
+      "of": ["sickness", "crowd"],
+      "says": "stood in line at the counter in the sickness",
+      "done": [
+        { "ease": "fear", "by": 0.2, "who": "all", "share": 0.3 },
+        { "till": 15, "who": "worker" },
+        { "name": 0.05 },
+        { "feel": "weary", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.6, "says": "served a queue from morning to night in the sickness" },
+        { "call": "dear", "feel": "anger", "by": 0.25, "of": "money", "who": "all", "share": 0.05, "p": 0.35, "more": [{ "if": "worker.warm", "from": 0.2, "to": 0.8, "times": 0.2 }, { "if": "worker.hard", "from": 0.3, "to": 0.9, "times": 2 }], "says": "paid {by} twice the price while the sickness was in the town" },
+        { "till": 20, "who": "worker", "so": "dear" },
+        { "feel": "joy", "by": 0.2, "of": "money", "who": "all", "share": 0.03, "p": 0.6, "more": [{ "if": "worker.warm", "from": 0.45, "to": 0.75, "times": 1.6 }, { "if": "worker.hard", "from": 0.3, "to": 0.8, "times": 0.3 }], "else": "dear", "says": "was given the medicine on tick in the sickness and never dunned for it" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "all", "share": 0.06, "says": "paid {by} dear for coloured water in the sickness" },
+        { "till": 25, "who": "worker" },
+        { "feel": "shame", "by": 0.3, "of": "money", "who": "worker", "p": 0.4, "says": "sold what did nothing to people who were frightened" },
+        { "name": -0.12 },
+        { "need": "mayor/feud in the town", "p": 0.15 },
+        { "news": "In {place} they say that {by} grew fat on the sickness.", "weight": 0.35, "p": 0.1 }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.15, "of": "sickness", "who": "all", "share": 0.08, "says": "stood before a shut shop in the sickness" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "the shelf",
+      "rate": 0.004,
+      "years": [48, 999],
+      "more": [
+        { "if": "person.weary", "from": 0.01, "to": 0.15, "times": 3 },
+        { "if": "person.grief", "from": 0.1, "to": 0.7, "times": 4 },
+        { "if": "person.shame", "from": 0.05, "to": 0.3, "times": 2 },
+        { "if": "person.age", "from": 24, "to": 22, "times": 0 },
+        { "if": "worker.mark/took from the shelf", "from": 0, "to": 1, "times": 0 }
+      ],
+      "of": ["medicine", "drink"],
+      "says": "began to take from their own shelf",
+      "then": [
+        { "kill": "of what they took from their own shelf", "cause": "accident", "who": "worker", "p": 0.02, "call": "dead" },
+        { "mark": "took from the shelf", "on": "person", "who": "worker", "for": 7 },
+        { "feel": "shame", "by": 0.45, "of": "medicine", "who": "worker", "says": "could not leave the key in the drawer any more" },
+        { "feel": "anger", "by": 0.3, "of": "medicine", "who": "kin", "p": 0.4, "says": "what the shelf made of {by}" },
+        { "tie": -0.3, "who": "kin", "p": 0.4 },
+        { "till": -20, "who": "worker" },
+        { "name": -0.2, "p": 0.5 },
+        { "leave": "sacked", "who": "worker", "p": 0.2, "says": "was caught at the shelf and turned out" },
+        { "news": "{who} of {place} is found asleep among the empty jars.", "weight": 0.35, "p": 0.04 }
+      ]
+    },
+    {
+      "id": "the drops counted twice",
+      "rate": 0.02,
+      "more": [
+        { "if": "person.weary", "from": 0.01, "to": 0.15, "times": 2 },
+        { "if": "worker.years", "from": 2, "to": 20, "times": 0.3 }
+      ],
+      "of": ["night"],
+      "says": "lay awake wondering if the weight had been right",
+      "then": [
+        { "feel": "fear", "by": 0.25, "of": "poison", "who": "worker", "says": "went down in the night to weigh it again, and was not sure" },
+        { "feel": "weary", "by": 0.25, "of": "night", "who": "worker" }
+      ]
+    },
+    {
+      "id": "quicksilver on the fingers",
+      "rate": 0.012,
+      "years": [48, 180],
+      "more": [{ "if": "worker.years", "from": 4, "to": 25, "times": 4 }],
+      "of": ["poison"],
+      "says": "had handled quicksilver and lead with bare hands for years",
+      "then": [
+        { "hurt": [5, 25], "who": "worker", "lasting": 0.1 },
+        { "feel": "fear", "by": 0.3, "of": "poison", "who": "worker", "p": 0.5, "says": "watched their own hands begin to shake" },
+        { "feel": "fear", "by": 0.2, "of": "poison", "who": "kin", "p": 0.2, "says": "watched {by} shake too much to hold a spoon" }
+      ]
+    },
+    {
+      "id": "the still boiled over",
+      "rate": 0.006,
+      "years": [48, 190],
+      "of": ["fire"],
+      "says": "let the still boil over in the back room",
+      "then": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.45 },
+        { "till": -10, "who": "worker" },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.35, "says": "put out the flames round the still with their own coat" }
+      ]
+    },
+    {
+      "id": "broken into for the drops",
+      "rate": 0.012,
+      "years": [185, 999],
+      "more": [{ "if": "place.people", "from": 80, "to": 600, "times": 2 }],
+      "of": ["stranger", "night"],
+      "says": "was broken into for what is kept behind the counter",
+      "then": [
+        { "till": -15, "who": "worker" },
+        { "feel": "fear", "by": 0.35, "of": "stranger", "who": "worker", "says": "heard the glass go at night and came down to a stranger at the shelves" },
+        { "hurt": [3, 20], "who": "worker", "p": 0.12, "says": "was knocked down by somebody wild for the drops" },
+        { "need": "police officer/theft", "who": "boss", "p": 0.8 }
+      ]
+    }
+  ]
+}

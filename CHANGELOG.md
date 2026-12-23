@@ -3,8 +3,20 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
-## Not numbered yet: the first changes against the flat look
-Not yet tried on a graphics card.
+## 0.12.5 (2026-12-23)
+The groundwork for a world with lives in it, and the first changes against the flat look.
+
+**Lives.** All of this happens in the 300 years before the game begins, so it needs a new world. Life does not go on yet while the game is played.
+- What happens to people stays with them: they remember it, grieve, fear, are proud or ashamed, bear a grudge or trust somebody, and that changes how they work, lead, court and choose. It fades with the years
+- One thing leads to another, and it is written down what was behind it. No story is written anywhere, only causes that hold for everybody
+- **All 144 job titles do something of their own**: 118 jobs with 531 kinds of work and 556 dangers. The doctor comes or comes too late, a roof is finished before winter or not, a bank shuts its doors, a mine runs short of air
+- Who has a trouble looks for a real person nearby who can help and has time. Work done well, done badly and never done each lead somewhere else. People get better by doing it and by standing beside somebody good
+- Businesses live and die by it: losses, strikes, people sent away, owners who can no longer lead. A hard winter, a storm or a failed harvest hits a whole region at once
+- People are called by what they really do and talk about what weighs on them. Their pages on the map and in `people.html` tell what they went through
+- A new job is a file, not code: `docs/JOBS.md`
+
+**The look of towns, land and people**, not yet tried on every graphics card
+- Far people no longer crash the Vulkan driver of AMD cards
 - **Buildings** have shapes of their own: roofs, porches, dormers, shutters and chimneys differ from house to house
 - Walls and roofs are made of brick, plaster, boards, stone, slate, tile, thatch and tin with relief, and show their age: fallen plaster, bare boards, patched and sagging roofs, moss and rust
 - **Yards** with fences, gardens, sheds, wells and woodpiles between the houses, and a centre with a tower in every larger town

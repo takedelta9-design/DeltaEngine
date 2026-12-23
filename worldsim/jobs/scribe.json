@@ -1,0 +1,275 @@
+{
+  "job": "scribe",
+  "titles": ["scribe", "secretary"],
+  "about": "Writes for those who cannot, and later for those who will not, and keeps what it hears.",
+  "years": 3,
+  "age": 15,
+  "near": ["head teacher", "clerk"],
+  "draw": { "curious": 0.4, "warm": 0.2, "bold": -0.2, "hot": -0.3 },
+  "hours": [8, 19],
+  "of": ["family", "school"],
+  "works": [
+    {
+      "id": "letter to write",
+      "to": "person",
+      "rate": 0.022,
+      "years": [2, 999],
+      "more": [
+        { "if": "person.age", "from": 16, "to": 14, "times": 0 },
+        { "if": "person.mark/letters", "from": 0, "to": 1, "times": 0.25 },
+        { "if": "person.grief", "from": 0, "to": 0.4, "times": 3 },
+        { "if": "person.anger", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "year", "from": 170, "to": 260, "times": 0.25 }
+      ],
+      "days": 1.5,
+      "wait": 30,
+      "costs": 0.3,
+      "risk": 0.12,
+      "alone": 0.25,
+      "of": ["school"],
+      "says": "needed a letter written",
+      "done": [
+        { "ease": "grief", "by": 0.2, "who": "client", "p": 0.35 },
+        { "feel": "joy", "by": 0.14, "of": "family", "who": "relatives", "p": 0.06, "says": "a letter from {client}, written out by another hand" },
+        { "feel": "joy", "by": 0.2, "of": "family", "who": "client", "p": 0.08, "says": "had an answer at last to a letter {by} wrote for them" },
+        { "tie": 0.12, "who": "client", "p": 0.4 },
+        { "tie": 0.2, "who": "other", "p": 0.15 },
+        { "need": "scribe/secret in a letter", "who": "client", "p": 0.05, "same": true },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "tie": -0.3, "who": "other", "p": 0.6 },
+        { "feel": "anger", "by": 0.25, "of": "family", "who": "client", "p": 0.35, "says": "what {by} made of their words" },
+        { "need": "mayor/feud in the town", "who": "client", "p": 0.06 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.05 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "family", "who": "client", "p": 0.3, "says": "had nobody to write the letter for them, and let it go" },
+        { "tie": -0.15, "who": "other", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "will to write down",
+      "to": "person",
+      "rate": 0.004,
+      "years": [2, 999],
+      "more": [
+        { "if": "person.age", "from": 22, "to": 18, "times": 0 },
+        { "if": "person.age", "from": 45, "to": 72, "times": 7 },
+        { "if": "person.purse", "from": 0.5, "to": 5, "times": 3 },
+        { "if": "person.mark/will made", "from": 0, "to": 1, "times": 0 },
+        { "if": "year", "from": 170, "to": 210, "times": 0.3 }
+      ],
+      "days": 3,
+      "wait": 25,
+      "costs": 1,
+      "risk": 0.12,
+      "alone": 0.12,
+      "of": ["grave", "family"],
+      "says": "had a will written down",
+      "done": [
+        { "mark": "will made", "on": "person", "who": "client" },
+        { "ease": "fear", "by": 0.3, "who": "client" },
+        { "tie": 0.1, "who": "client" },
+        { "need": "scribe/secret in a letter", "who": "client", "p": 0.05, "same": true },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "mark": "will made", "on": "person", "who": "client" },
+        { "mark": "muddled will", "on": "person", "who": "client" },
+        { "name": -0.02 }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.1, "of": "grave", "who": "client", "p": 0.15, "says": "meant to set things down on paper and found nobody to do it" }
+      ]
+    },
+    {
+      "id": "will read out",
+      "to": "person",
+      "when": "death",
+      "rate": 0.9,
+      "years": [2, 169],
+      "more": [
+        { "if": "other.mark/will made", "from": 1, "to": 0, "times": 0 }
+      ],
+      "days": 1,
+      "wait": 60,
+      "dues": true,
+      "risk": 0.1,
+      "risk_more": [{ "if": "other.mark/muddled will", "from": 0, "to": 1, "times": 6 }],
+      "alone": 0.2,
+      "near": ["clerk", "mayor"],
+      "of": ["grave", "family"],
+      "says": "heard a will read out",
+      "done": [
+        { "feel": "joy", "by": 0.14, "of": "house", "who": "client", "p": 0.2, "says": "was left more than they had hoped in {other}'s will" },
+        { "feel": "anger", "by": 0.3, "of": "family", "who": "relatives", "p": 0.06, "call": "left out", "says": "found themselves left out of {other}'s will" },
+        { "tie": -0.35, "who": "relatives", "so": "left out", "to": "client" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.3, "of": "family", "who": "relatives", "p": 0.2, "call": "two ways", "says": "the words in {other}'s will that could be read two ways" },
+        { "tie": -0.45, "who": "relatives", "so": "two ways", "to": "client" },
+        { "need": "mayor/feud in the town", "who": "client", "p": 0.12 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.12 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "family", "who": "client", "p": 0.3, "says": "nobody could tell what {other} had wanted" }
+      ]
+    },
+    {
+      "id": "secret in a letter",
+      "to": "person",
+      "rate": 0.0012,
+      "years": [2, 999],
+      "more": [
+        { "if": "person.age", "from": 20, "to": 16, "times": 0 }
+      ],
+      "days": 0.5,
+      "wait": 90,
+      "dues": true,
+      "risk": 0.12,
+      "risk_more": [
+        { "if": "worker.hot", "from": 0.3, "to": 0.8, "times": 2 },
+        { "if": "worker.warm", "from": 0.3, "to": 0.8, "times": 0.6 },
+        { "if": "worker.purse", "from": 1.5, "to": 0.3, "times": 2 },
+        { "if": "worker.mark/drinks", "from": 0, "to": 1, "times": 3 }
+      ],
+      "alone": 0.85,
+      "of": ["family"],
+      "says": "had put something in a letter that nobody else was to know",
+      "done": [
+        { "feel": "weary", "by": 0.14, "of": "family", "who": "worker", "p": 0.15, "says": "carried what {by} had told and could tell nobody" },
+        { "tie": 0.25, "who": "client", "p": 0.35 },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.45, "of": "family", "who": "client", "says": "heard their own private words passed round the town" },
+        { "tie": -0.7, "who": "client" },
+        { "tie": -0.45, "who": "other" },
+        { "feel": "anger", "by": 0.35, "of": "family", "who": "other", "p": 0.5, "says": "found out what {client} had kept from them" },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.15 },
+        { "need": "mayor/feud in the town", "who": "client", "p": 0.07 },
+        { "need": "lawyer/somebody accused", "who": "client", "p": 0.05 },
+        { "name": -0.25 },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.6, "says": "let slip what {by} had told them in trust" },
+        { "leave": "sacked", "who": "worker", "p": 0.2, "says": "was sent away for talking" }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.2, "of": "family", "who": "client", "p": 0.5, "says": "lay awake over what a letter might give away" }
+      ]
+    },
+    {
+      "id": "dictation from the boss",
+      "to": "firm",
+      "at": ["Counting house"],
+      "rate": 2.5,
+      "years": [170, 999],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 15, "times": 2.5 },
+        { "if": "year", "from": 270, "to": 300, "times": 0.4 }
+      ],
+      "days": 12,
+      "wait": 30,
+      "risk": 0.1,
+      "alone": 0.6,
+      "of": ["work"],
+      "says": "had a heap of letters to send out",
+      "done": [
+        { "tie": 0.04, "who": "client", "p": 0.3 },
+        { "need": "scribe/secret in a letter", "who": "client", "p": 0.015, "same": true },
+        { "name": 0.006 }
+      ],
+      "bad": [
+        { "till": -20, "who": "client" },
+        { "feel": "anger", "by": 0.15, "of": "work", "who": "client", "p": 0.3, "says": "a letter {by} sent to the wrong house" },
+        { "tie": -0.2, "who": "client" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.25, "says": "sent {by}'s letter to the wrong house" },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "cold at the market table",
+      "rate": 0.07,
+      "years": [2, 149],
+      "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 2.5 },
+        { "if": "person.age", "from": 45, "to": 70, "times": 2 }
+      ],
+      "of": ["cold"],
+      "says": "caught a chill writing at an open table in the cold",
+      "then": [
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.4 },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.4 },
+        { "feel": "weary", "by": 0.12, "of": "cold", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "fever from the sickbed",
+      "rate": 0.012,
+      "years": [2, 200],
+      "of": ["sickness"],
+      "says": "caught a fever taking down a will at a sickbed",
+      "then": [
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.7 },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.7 },
+        { "kill": "of a fever caught at a sickbed", "cause": "illness", "who": "worker", "p": 0.02 },
+        { "feel": "fear", "by": 0.2, "of": "sickness", "who": "worker", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "pressed to tell",
+      "rate": 0.025,
+      "more": [
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 0.6 },
+        { "if": "place.people", "from": 100, "to": 900, "times": 1.6 }
+      ],
+      "of": ["stranger"],
+      "says": "was pushed to say what somebody else had written",
+      "then": [
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.4, "more": [{ "if": "worker.bold", "from": 0.2, "to": 0.7, "times": 2 }], "says": "held their tongue when pushed to talk" },
+        { "feel": "fear", "by": 0.3, "of": "stranger", "who": "worker", "p": 0.4 },
+        { "need": "police officer/brawl in the street", "who": "worker", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "a petition that gave offence",
+      "rate": 0.006,
+      "years": [2, 220],
+      "more": [
+        { "if": "place.harvest", "from": 0.9, "to": 0.6, "times": 3 },
+        { "if": "person.bold", "from": 0.3, "to": 0.8, "times": 2 }
+      ],
+      "of": ["law"],
+      "says": "wrote a petition that angered the people it was about",
+      "then": [
+        { "feel": "fear", "by": 0.3, "of": "law", "who": "worker", "p": 0.6 },
+        { "name": 0.15 },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.3 },
+        { "need": "mayor/feud in the town", "who": "worker", "p": 0.2 },
+        { "leave": "sacked", "who": "worker", "p": 0.15, "says": "was turned out over a petition they had written" }
+      ]
+    },
+    {
+      "id": "never off the boss's call",
+      "rate": 0.05,
+      "years": [170, 999],
+      "more": [
+        { "if": "person.age", "from": 25, "to": 50, "times": 1.5 }
+      ],
+      "of": ["work"],
+      "says": "stayed on night after night over the boss's letters",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "feel": "weary", "by": 0.1, "of": "family", "who": "kin", "p": 0.25, "says": "one of the family who was never home before dark" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,333 @@
+{
+  "job": "joiner",
+  "titles": ["joiner"],
+  "about": "Makes the cradle, the table and the coffin, and planes what sticks.",
+  "years": 4,
+  "taught": true,
+  "near": ["carpenter", "turner", "furniture maker"],
+  "draw": { "curious": 0.4, "warm": 0.2, "hard": 0.2, "hot": -0.4 },
+  "hours": [7, 18],
+  "of": ["blade", "tools", "house", "grave"],
+  "works": [
+    {
+      "id": "coffin for the dead",
+      "to": "person",
+      "when": "death",
+      "rate": 1,
+      "more": [
+        { "if": "year", "from": 150, "to": 230, "times": 0.25 }
+      ],
+      "days": 1.5,
+      "wait": 3,
+      "urgent": true,
+      "costs": 1.5,
+      "risk": 0.04,
+      "alone": 0.35,
+      "of": ["grave"],
+      "says": "needed a coffin",
+      "done": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.015 },
+        { "pay": 3, "who": "client", "p": 0.6, "more": [{ "if": "who.purse", "from": 0.5, "to": 1.2, "times": 0 }, { "if": "worker.skill", "from": 0.06, "to": 0, "times": 0 }] },
+        { "tie": 0.35, "so": true },
+        { "feel": "joy", "by": 0.15, "of": "grave", "so": true, "says": "was never sent a bill by {by} for the coffin" },
+        { "feel": "shame", "by": 0.2, "of": "money", "else": true, "p": 0.3, "more": [{ "if": "who.purse", "from": 0.5, "to": 1.2, "times": 0 }, { "if": "worker.skill", "from": 0.06, "to": 0, "times": 0 }], "says": "could only pay {by} for the thinnest boards to lay their dead in" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.15, "more": [{ "if": "who.purse", "from": 0.5, "to": 1.2, "times": 0 }] },
+        { "feel": "weary", "by": 0.1, "of": "grave", "who": "worker", "p": 0.12, "says": "planed by candlelight till morning so that {by} could bury in time" },
+        { "feel": "weary", "by": 0.35, "of": "grave", "who": "worker", "p": 0.5, "more": [{ "if": "place.sick", "from": 0.1, "to": 0, "times": 0 }], "says": "made coffin after coffin while the sickness went round" },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.08, "more": [{ "if": "place.sick", "from": 0.1, "to": 0, "times": 0 }, { "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.08, "more": [{ "if": "place.sick", "from": 0.1, "to": 0, "times": 0 }, { "if": "year", "from": 91, "to": 89, "times": 0 }] }
+      ],
+      "bad": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "feel": "anger", "by": 0.25, "of": "grave", "who": "client", "p": 0.35, "says": "saw the boards of the coffin from {by} gape at the graveside" },
+        { "feel": "shame", "by": 0.2, "of": "grave", "who": "family", "p": 0.05, "says": "heard the bottom of the coffin give as it was lifted" },
+        { "tie": -0.35, "who": "client" },
+        { "name": -0.1 },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.25, "says": "had cut a coffin too short and had to begin again while {by} waited" }
+      ],
+      "undone": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "feel": "shame", "by": 0.3, "of": "grave", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 150, "to": 180, "times": 0 }, { "if": "who.purse", "from": 0.6, "to": 2, "times": 0.15 }], "says": "buried their dead in the parish box, with nobody to make a coffin of their own" },
+        { "feel": "shame", "by": 0.2, "of": "grave", "else": true, "p": 0.3, "more": [{ "if": "year", "from": 150, "to": 180, "times": 0 }], "says": "buried their dead in a sheet, there being no coffin to be had" }
+      ]
+    },
+    {
+      "id": "coffin",
+      "to": "person",
+      "rate": 0,
+      "more": [
+        { "if": "home.mark/bier", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 1.5,
+      "wait": 3,
+      "urgent": true,
+      "costs": 1.5,
+      "risk": 0.04,
+      "alone": 0.35,
+      "of": ["grave"],
+      "says": "needed a coffin",
+      "done": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.015 }
+      ],
+      "bad": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "feel": "anger", "by": 0.25, "of": "grave", "who": "client", "p": 0.35, "says": "saw the boards of the coffin from {by} gape at the graveside" },
+        { "tie": -0.35, "who": "client" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "feel": "shame", "by": 0.2, "of": "grave", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 150, "to": 180, "times": 0 }], "says": "buried their dead in a sheet, there being no coffin to be had" }
+      ]
+    },
+    {
+      "id": "cradle",
+      "to": "person",
+      "when": "birth",
+      "rate": 0.35,
+      "more": [
+        { "if": "home.mark/cradle", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.mark/rocked", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "person.purse", "from": 0.4, "to": 2, "times": 1.8 },
+        { "if": "year", "from": 150, "to": 220, "times": 0.3 }
+      ],
+      "days": 4,
+      "wait": 150,
+      "costs": 1.5,
+      "risk": 0.07,
+      "alone": 0.5,
+      "of": ["child", "house"],
+      "says": "wanted a cradle",
+      "done": [
+        { "mark": "cradle", "on": "home" },
+        { "mark": "rocked", "on": "person", "who": "other", "more": [{ "if": "who.age", "from": 1, "to": 1.05, "times": 0 }] },
+        { "tie": 0.12, "who": "client" },
+        { "name": 0.025 },
+        { "feel": "joy", "by": 0.15, "of": "child", "who": "client", "p": 0.3, "more": [{ "if": "worker.skill", "from": 0.06, "to": 0, "times": 0 }], "says": "laid the new child in a cradle {by} had made for them" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.07, "says": "made a cradle for {by} that the grandchildren will be laid in too" }
+      ],
+      "bad": [
+        { "feel": "fear", "by": 0.2, "of": "child", "who": "client", "p": 0.12, "says": "started up in the night as the cradle went over" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.3, "says": "paid {by} for a cradle that split in the first winter" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.07 },
+        { "pay": 3, "who": "client", "p": 0.3 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "child", "who": "client", "p": 0.4, "more": [{ "if": "year", "from": 120, "to": 160, "times": 0 }], "says": "put the new child to sleep in a drawer" }
+      ]
+    },
+    {
+      "id": "door that will not shut",
+      "to": "home",
+      "rate": 0.045,
+      "season": "autumn",
+      "more": [
+        { "if": "home.age", "from": 5, "to": 50, "times": 2.5 },
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 },
+        { "if": "place.rain", "from": 600, "to": 3000, "times": 1.6 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.5 }
+      ],
+      "days": 0.6,
+      "wait": 50,
+      "costs": 0.3,
+      "risk": 0.07,
+      "alone": 0.4,
+      "near": ["carpenter", "smith", "turner"],
+      "of": ["house"],
+      "says": "had a door that would not shut",
+      "done": [
+        { "wear": -0.03 },
+        { "tie": 0.06, "who": "client" },
+        { "name": 0.015 },
+        { "need": "smith/gate and hinges", "who": "client", "p": 0.08 },
+        { "feel": "joy", "by": 0.08, "of": "house", "who": "client", "p": 0.012, "more": [{ "if": "worker.skill", "from": 0.06, "to": 0, "times": 0 }], "says": "heard from {by}, over the planing, who was no longer speaking to whom" }
+      ],
+      "bad": [
+        { "wear": 0.02 },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.1, "says": "paid {by} for a door planed till the wind came in all round it" },
+        { "need": "police officer/somebody missing", "who": "family", "p": 0.03, "after": [20, 200], "more": [{ "if": "who.age", "from": 72, "to": 68, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "family", "p": 0.008, "after": [30, 120], "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "family", "p": 0.008, "after": [30, 120], "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "police officer/theft", "who": "client", "p": 0.03, "after": [20, 120] },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "need": "joiner/door that will not shut", "who": "client", "p": 0.25, "after": [90, 400] }
+      ],
+      "undone": [
+        { "wear": 0.06 },
+        { "feel": "weary", "by": 0.07, "of": "house", "who": "client", "p": 0.3, "says": "held the door shut with a chair all winter" },
+        { "need": "police officer/theft", "who": "client", "p": 0.05, "after": [20, 120] },
+        { "need": "police officer/somebody missing", "who": "family", "p": 0.04, "after": [20, 120], "more": [{ "if": "who.age", "from": 72, "to": 68, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "family", "p": 0.015, "after": [30, 120], "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "family", "p": 0.015, "after": [30, 120], "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "table for a new home",
+      "to": "person",
+      "when": "wedding",
+      "rate": 0.45,
+      "years": [1, 149],
+      "more": [
+        { "if": "person.purse", "from": 0.5, "to": 4, "times": 2 }
+      ],
+      "days": 7,
+      "wait": 150,
+      "costs": 5,
+      "risk": 0.08,
+      "alone": 0.45,
+      "of": ["house"],
+      "says": "wanted a table and a chest to set up house with {other}",
+      "done": [
+        { "feel": "joy", "by": 0.15, "of": "house", "who": "client", "p": 0.35, "more": [{ "if": "worker.skill", "from": 0.06, "to": 0, "times": 0 }], "says": "sat down for the first time at a table of their own, made by {by}" },
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.03 },
+        { "need": "turner/table legs", "who": "client", "p": 0.3 },
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.15 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.1, "says": "made {by} a table that their great-grandchildren will scrub" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "says": "paid {by} for a table of green wood that split down the middle" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.08 },
+        { "pay": 5, "who": "client", "p": 0.35 },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.25, "says": "heard the table made for {by} crack in the night of the wedding week" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "house", "who": "client", "p": 0.3, "says": "ate off the lid of a chest for the first year of the marriage" }
+      ]
+    },
+    {
+      "id": "crutch or wooden leg",
+      "to": "person",
+      "rate": 0.1,
+      "years": [1, 169],
+      "more": [
+        { "if": "person.lame", "from": 0.2, "to": 0.08, "times": 0 },
+        { "if": "person.mark/crutch", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 2,
+      "wait": 120,
+      "costs": 1,
+      "risk": 0.1,
+      "alone": 0.3,
+      "near": ["carpenter", "turner", "bonesetter"],
+      "of": ["tools"],
+      "says": "could hardly get about any more",
+      "done": [
+        { "mark": "crutch", "on": "person", "for": 20 },
+        { "hurt": [0, 0], "lasting": -0.07, "who": "client" },
+        { "feel": "joy", "by": 0.25, "of": "work", "who": "client", "p": 0.4, "more": [{ "if": "worker.skill", "from": 0.06, "to": 0, "times": 0 }], "says": "walked to the far end of the street again on a leg {by} had cut to fit" },
+        { "tie": 0.3, "who": "client" },
+        { "name": 0.035 },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.2, "says": "watched {by} walk off on wood from the workshop floor" }
+      ],
+      "bad": [
+        { "mark": "crutch", "on": "person", "for": 2 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.5, "says": "had a crutch from {by} that rubbed the arm raw" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "need": "bonesetter/bone to set", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] }
+      ],
+      "undone": [
+        { "mark": "crutch", "on": "person", "for": 5 },
+        { "feel": "weary", "by": 0.2, "of": "house", "who": "client", "p": 0.5, "says": "sat by the window, having nothing to walk on" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "chisel in the hand",
+      "rate": 0.08,
+      "more": [
+        { "if": "worker.years", "from": 6, "to": 0, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2.5 },
+        { "if": "year", "from": 150, "to": 200, "times": 0.5 }
+      ],
+      "of": ["blade", "tools"],
+      "says": "drove a chisel into their own hand",
+      "then": [
+        { "hurt": [3, 14], "lasting": 0.02, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [2, 6], "else": true, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "blade", "who": "worker", "p": 0.06, "says": "could not hold a chisel after laying their own hand open" }
+      ]
+    },
+    {
+      "id": "fingers in the planer",
+      "rate": 0.014,
+      "years": [150, 999],
+      "more": [
+        { "if": "worker.years", "from": 8, "to": 1, "times": 2 },
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "person.bold", "from": 0.4, "to": 0.9, "times": 1.6 },
+        { "if": "year", "from": 240, "to": 290, "times": 0.5 }
+      ],
+      "of": ["machine", "blade"],
+      "says": "put a hand into the planer",
+      "then": [
+        { "need": "doctor/deep wound", "who": "worker" },
+        { "feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "p": 0.4, "says": "left two fingers in the planer and never stood easy at it again" },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "mates", "p": 0.25, "says": "saw the fingers of {by} go into the planer" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "p": 0.35, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "had let {by} run the planer with the guard off" }
+      ]
+    },
+    {
+      "id": "shavings on fire",
+      "rate": 0.006,
+      "season": "winter",
+      "more": [
+        { "if": "worker.years", "from": 10, "to": 1, "times": 1.8 },
+        { "if": "year", "from": 150, "to": 250, "times": 0.4 }
+      ],
+      "of": ["fire"],
+      "says": "had the glue pot boil over into the shavings",
+      "then": [
+        { "till": -35, "who": "worker" },
+        { "kill": "in a fire among the shavings of the workshop", "who": "worker", "p": 0.01 },
+        { "need": "watchman/fire seen in time", "who": "worker", "p": 0.7 },
+        { "need": "fire fighter/house fire", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "worker", "p": 0.4, "says": "beat out burning shavings with their own coat" },
+        { "feel": "fear", "by": 0.15, "of": "fire", "who": "mates", "p": 0.3, "says": "saw the shavings go up where {by} stood" },
+        { "feel": "anger", "by": 0.25, "of": "fire", "who": "boss", "p": 0.4, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "lost a winter of seasoned boards to the glue pot of {by}" }
+      ]
+    },
+    {
+      "id": "sawdust on the chest",
+      "rate": 0.008,
+      "season": "winter",
+      "more": [
+        { "if": "person.age", "from": 30, "to": 60, "times": 4 },
+        { "if": "worker.years", "from": 3, "to": 25, "times": 2 }
+      ],
+      "of": ["work", "sickness"],
+      "says": "coughed sawdust the whole winter",
+      "then": [
+        { "hurt": [6, 25], "lasting": 0.03, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/worn lungs", "who": "worker", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.15, "of": "sickness", "who": "kin", "p": 0.2, "says": "lay listening to the cough of {by} at night" }
+      ]
+    },
+    {
+      "id": "hand work out of fashion",
+      "rate": 0.03,
+      "years": [150, 240],
+      "of": ["machine", "money"],
+      "says": "found that nobody would pay for hand work any more",
+      "then": [
+        { "till": -45, "who": "worker" },
+        { "feel": "anger", "by": 0.3, "of": "machine", "who": "worker", "p": 0.35, "says": "saw a chair from the works sold for less than the wood alone would cost" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "kin", "p": 0.25, "says": "went short when the orders dried up" },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.15 }
+      ]
+    }
+  ]
+}

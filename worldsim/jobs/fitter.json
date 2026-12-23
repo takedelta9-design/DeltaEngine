@@ -1,0 +1,192 @@
+{
+  "job": "fitter",
+  "titles": ["fitter"],
+  "about": "Makes it fit and makes it run.",
+  "years": 4,
+  "age": 14,
+  "near": ["mechanic", "boilermaker", "smith"],
+  "draw": { "hard": 0.5, "curious": 0.4, "bold": 0.3 },
+  "hours": [7, 17],
+  "of": ["machine", "tools"],
+  "works": [
+    {
+      "id": "engine to put together",
+      "to": "firm",
+      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Power station", "Fishing boats", "Farm"],
+      "rate": 0.05,
+      "years": [92, 999],
+      "more": [
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 40 },
+        { "if": "firm.money", "from": -0.5, "to": 2, "times": 1.6 },
+        { "if": "firm.people", "from": 3, "to": 40, "times": 2 }
+      ],
+      "days": 20,
+      "hands": 3,
+      "wait": 90,
+      "costs": 4,
+      "risk": 0.12,
+      "alone": 0.05,
+      "says": "an engine had to be put together",
+      "done": [
+        { "till": 6, "who": "client" },
+        { "tie": 0.06, "who": "crew", "p": 0.15 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.006, "says": "the engine ran at the first turn of the wheel" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "till": -20, "who": "client" },
+        { "need": "fitter/engine to put together", "who": "client", "same": true, "with": "worker", "p": 0.2, "after": [10, 60] },
+        { "need": "engineer/engine that fails", "who": "client", "p": 0.1, "after": [20, 200] },
+        { "need": "machinist/worn bearing", "who": "client", "p": 0.12, "after": [30, 250] },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.04, "says": "forgot a pin and the engine ate itself" },
+        { "tie": -0.15, "who": "client", "p": 0.3 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.25, "says": "the parts lay in the yard with nobody to put them together" }
+      ]
+    },
+    {
+      "id": "pump to mend",
+      "to": "firm",
+      "at": ["Coal pit", "Mine", "Brewery", "Engine works", "Ironworks", "Power station", "Fishing boats", "Stock farm", "Mill and bakery"],
+      "rate": 0.12,
+      "years": [92, 999],
+      "more": [
+        { "if": "firm.is/Coal pit", "from": 0, "to": 1, "times": 3 },
+        { "if": "firm.is/Mine", "from": 0, "to": 1, "times": 2 },
+        { "if": "place.rain", "from": 500, "to": 2500, "times": 1.8 },
+        { "if": "firm.age", "from": 5, "to": 60, "times": 1.5 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.4 }
+      ],
+      "days": 4,
+      "wait": 12,
+      "costs": 3,
+      "risk": 0.1,
+      "alone": 0.3,
+      "of": ["water", "machine"],
+      "says": "the pump stopped and the water came up",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.03, "says": "had the pump drawing again before the water reached the fires" },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "till": -15, "who": "client" },
+        { "need": "fitter/pump to mend", "who": "client", "same": true, "with": "worker", "p": 0.5, "after": [3, 40] },
+        { "tie": -0.15, "who": "client", "p": 0.3 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "shut": 8, "who": "client", "p": 0.6 },
+        { "till": -40, "who": "client" },
+        { "feel": "weary", "by": 0.15, "of": "water", "who": "staff", "share": 0.08, "says": "baled by hand for weeks with nobody to mend the pump" }
+      ]
+    },
+    {
+      "id": "harvest engine down",
+      "to": "firm",
+      "at": ["Farm"],
+      "rate": 0.12,
+      "years": [130, 999],
+      "season": "autumn",
+      "more": [
+        { "if": "year", "from": 130, "to": 230, "times": 2 },
+        { "if": "firm.age", "from": 5, "to": 60, "times": 1.3 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.5 }
+      ],
+      "days": 2,
+      "wait": 8,
+      "costs": 3,
+      "risk": 0.14,
+      "alone": 0.2,
+      "near": ["mechanic", "smith"],
+      "of": ["machine", "food"],
+      "says": "the machine broke down with the harvest standing",
+      "done": [
+        { "tie": 0.2, "who": "client", "p": 0.5 },
+        { "feel": "joy", "by": 0.15, "of": "machine", "who": "client", "p": 0.12, "says": "{by} came across the fields at dusk and had it turning by night" },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "till": -30, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "machine", "who": "client", "p": 0.4, "says": "{by} took it apart and left the corn standing" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "till": -60, "who": "client" },
+        { "feel": "weary", "by": 0.2, "of": "food", "who": "client", "p": 0.5, "says": "watched the rain take the harvest while the machine stood" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.15 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "fingers between the parts",
+      "rate": 0.03,
+      "years": [92, 999],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.hot", "from": 0.45, "to": 0.9, "times": 1.8 },
+        { "if": "year", "from": 190, "to": 290, "times": 0.6 }
+      ],
+      "says": "caught fingers between two parts coming together",
+      "then": [
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.35, "call": "broke" },
+        { "hurt": [3, 14], "who": "worker", "lasting": 0.03, "else": "broke" },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "worker", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "started with them inside",
+      "rate": 0.006,
+      "years": [92, 999],
+      "more": [
+        { "if": "worker.years", "from": 1, "to": 12, "times": 0.5 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.5 },
+        { "if": "year", "from": 230, "to": 280, "times": 0.3 }
+      ],
+      "says": "was inside the engine when somebody set it going",
+      "then": [
+        { "kill": "when the engine was started with them inside it", "who": "worker", "p": 0.05, "call": "dead" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.8, "else": "dead" },
+        { "feel": "anger", "by": 0.35, "of": "machine", "who": "worker", "p": 0.5, "else": "dead", "says": "had a mate set the engine going while their arm was in it" },
+        { "feel": "shame", "by": 0.7, "of": "machine", "who": "mates", "p": 0.18, "so": "dead", "says": "set the engine going with {by} still inside" },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.25, "says": "saw the engine start with somebody inside it" },
+        { "news": "An engine is set going at {place} with a fitter still inside.", "weight": 0.5, "so": "dead" }
+      ]
+    },
+    {
+      "id": "casting slips",
+      "rate": 0.008,
+      "years": [92, 999],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 180, "to": 280, "times": 0.4 }
+      ],
+      "says": "had a casting slip from the tackle",
+      "then": [
+        { "kill": "under a casting that slipped from the tackle", "who": "worker", "p": 0.06, "call": "dead" },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "else": "dead" },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "mates", "p": 0.25, "says": "jumped clear of a casting that came off the tackle" }
+      ]
+    },
+    {
+      "id": "back given out",
+      "rate": 0.022,
+      "years": [92, 999],
+      "more": [
+        { "if": "person.age", "from": 35, "to": 62, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 1.5 }
+      ],
+      "of": ["work"],
+      "says": "bent too long over an engine and could not straighten",
+      "then": [
+        { "hurt": [4, 25], "who": "worker", "lasting": 0.07 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.5 }
+      ]
+    }
+  ]
+}

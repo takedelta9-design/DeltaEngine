@@ -1,0 +1,240 @@
+{
+  "job": "ploughman",
+  "titles": ["ploughman", "tractor driver"],
+  "about": "Opens the soil, behind horses and later on a tractor.",
+  "years": 2.5,
+  "near": ["farm hand", "farmer", "carter"],
+  "draw": { "hard": 0.6, "warm": 0.2, "curious": 0.15, "hot": -0.4 },
+  "hours": [5, 17],
+  "of": ["horse", "machine", "tools"],
+  "works": [
+    {
+      "id": "field to plough",
+      "to": "firm",
+      "at": ["Farm"],
+      "rate": 2.5,
+      "days": 25,
+      "wait": 45,
+      "costs": 3,
+      "risk": 0.12,
+      "alone": 0.3,
+      "of": ["work"],
+      "says": "a field had to be ploughed",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.002, "says": "drew the straightest furrows anybody there had seen", "more": [{ "if": "worker.skill", "from": 0.6, "to": 0.95, "times": 4 }, { "if": "year", "from": 255, "to": 275, "times": 0.1 }] },
+        { "feel": "grief", "by": 0.25, "of": "horse", "who": "worker", "p": 0.03, "says": "saw the plough horses sold for a tractor", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "year", "from": 199, "to": 200, "times": 0 }, { "if": "who.warm", "from": 0.3, "to": 0.8, "times": 4 }, { "if": "who.mark/horses sold", "from": 0, "to": 1, "times": 0 }] },
+        { "mark": "horses sold", "on": "person", "who": "worker", "so": true },
+        { "feel": "joy", "by": 0.2, "of": "machine", "who": "worker", "p": 0.03, "says": "did a week's ploughing in a day on the new tractor", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "year", "from": 205, "to": 206, "times": 0 }, { "if": "who.curious", "from": 0.3, "to": 0.8, "times": 4 }, { "if": "who.mark/first tractor", "from": 0, "to": 1, "times": 0 }] },
+        { "mark": "first tractor", "on": "person", "who": "worker", "so": true },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.025, "says": "ploughed on into the night to get ahead of the rain", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "place.rain", "from": 600, "to": 2500, "times": 2 }] },
+        { "need": "technician/line down", "p": 0.003, "more": [{ "if": "year", "from": 195, "to": 194, "times": 0 }] },
+        { "need": "smith/plough to mend", "who": "client", "p": 0.05, "more": [{ "if": "place.hills", "from": 0, "to": 0.12, "times": 2 }, { "if": "year", "from": 200, "to": 260, "times": 0.5 }] },
+        { "need": "smith/horse to shoe", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 189, "to": 190, "times": 0 }] },
+        { "need": "groom/sick horse", "who": "client", "p": 0.015, "more": [{ "if": "year", "from": 189, "to": 190, "times": 0 }] }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "client", "p": 0.1, "says": "a field {by} ploughed too wet, and the seed rotted in it", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "client", "p": 0.1, "says": "a field {by} only scratched, and the weeds took it back", "else": true, "more": [{ "if": "year", "from": 199, "to": 200, "times": 0 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "machine", "who": "client", "p": 0.15, "says": "ground set like brick where {by} had driven over it wet", "more": [{ "if": "year", "from": 200, "to": 199, "times": 0 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "else": true },
+        { "feel": "shame", "by": 0.18, "of": "work", "who": "worker", "p": 0.25, "more": [{ "if": "worker.boss", "from": 1, "to": 0, "times": 0 }], "says": "ploughed their own field too wet and lost the seed in it" },
+        { "mark": "thin field", "on": "firm", "who": "client", "for": 0.7, "p": 0.5 },
+        { "till": -10, "who": "client", "so": true },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.07 },
+        { "tie": -0.4, "who": "other", "p": 0.2 },
+        { "feel": "anger", "by": 0.3, "of": "law", "who": "other", "p": 0.15, "says": "a furrow ploughed off their land for {by}" },
+        { "need": "mayor/feud in the town", "p": 0.04, "more": [{ "if": "year", "from": 169, "to": 170, "times": 0 }] },
+        { "need": "lawyer/quarrel over land", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "smith/plough to mend", "who": "client", "p": 0.3 }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.2, "of": "debt", "who": "client", "p": 0.25, "says": "a field lay unploughed past its time" },
+        { "till": -30, "who": "client" },
+        { "mark": "thin field", "on": "firm", "who": "client", "for": 0.7 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "family", "p": 0.4, "says": "turned a whole field with spades because no plough came" },
+        { "need": "head teacher/child who does not come", "who": "family", "p": 0.25, "more": [{ "if": "who.age", "from": 6, "to": 5, "times": 0 }, { "if": "who.age", "from": 14, "to": 15, "times": 0 }, { "if": "year", "from": 160, "to": 200, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "new land to clear",
+      "to": "firm",
+      "at": ["Farm"],
+      "rate": 0.08,
+      "more": [
+        { "if": "firm.age", "from": 15, "to": 1, "times": 4 },
+        { "if": "person.bold", "from": 0.3, "to": 0.8, "times": 2 },
+        { "if": "person.kids", "from": 2, "to": 5, "times": 2 },
+        { "if": "year", "from": 200, "to": 290, "times": 0.3 },
+        { "if": "firm.mark/new ground", "from": 0, "to": 1, "times": 0.15 }
+      ],
+      "days": 30,
+      "hands": 2,
+      "wait": 200,
+      "costs": 8,
+      "risk": 0.18,
+      "alone": 0.25,
+      "near": ["farm hand", "woodcutter", "labourer", "digger driver"],
+      "of": ["forest", "work"],
+      "says": "new ground was to be cleared",
+      "done": [
+        { "tie": 0.15, "who": "client" },
+        { "mark": "new ground", "on": "firm", "who": "client", "for": 12 },
+        { "name": 0.05 },
+        { "feel": "joy", "by": 0.2, "of": "work", "who": "client", "p": 0.5, "says": "the first crop off ground that had been waste" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.15, "says": "broke in ground that no plough had touched" },
+        { "feel": "fear", "by": 0.2, "of": "grave", "who": "worker", "p": 0.012, "says": "turned up old bones with the plough" },
+        { "need": "smith/plough to mend", "who": "client", "p": 0.2 },
+        { "need": "forester/fire in the woods", "p": 0.02, "more": [{ "if": "place.woods", "from": 0, "to": 1, "times": 2 }, { "if": "year", "from": 229, "to": 230, "times": 0 }] }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.6, "says": "paid {by} for new ground that stayed stumps and stones", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "till": -20, "who": "client" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.06 },
+        { "need": "smith/plough to mend", "who": "client", "p": 0.5 },
+        { "need": "groom/sick horse", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 189, "to": 190, "times": 0 }] },
+        { "need": "forester/fire in the woods", "p": 0.2, "more": [{ "if": "place.woods", "from": 0, "to": 1, "times": 2 }, { "if": "year", "from": 229, "to": 230, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "crew", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "so": true, "p": 0.8, "says": "let a stump swing loose into the one working beside them" },
+        { "need": "doctor/broken bone", "who": "crew", "p": 0.2, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "so": true, "p": 0.8, "says": "let a stump swing loose into the one working beside them" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "client", "p": 0.5, "says": "more mouths on the farm than its fields could feed" }
+      ]
+    },
+    {
+      "id": "strip to plough",
+      "to": "home",
+      "rate": 0.05,
+      "years": [1, 150],
+      "season": "spring",
+      "more": [
+        { "if": "place.people", "from": 300, "to": 60, "times": 2 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 2 },
+        { "if": "person.lame", "from": 0, "to": 0.2, "times": 3 },
+        { "if": "year", "from": 90, "to": 150, "times": 0.2 }
+      ],
+      "days": 1,
+      "wait": 40,
+      "costs": 0.5,
+      "risk": 0.06,
+      "alone": 0.5,
+      "near": ["farmer", "farm hand", "carter"],
+      "of": ["food"],
+      "says": "the strip behind the house had to be ploughed",
+      "done": [
+        { "tie": 0.12, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "joy", "by": 0.15, "of": "food", "who": "client", "p": 0.05, "says": "{by} came with the team when they could not have dug it themselves", "more": [{ "if": "person.grief", "from": 0.2, "to": 0.6, "times": 8 }, { "if": "person.lame", "from": 0, "to": 0.2, "times": 8 }, { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }] }
+      ],
+      "bad": [
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.04 },
+        { "feel": "anger", "by": 0.1, "of": "food", "who": "client", "p": 0.4, "says": "a strip {by} ploughed too wet, and a thin crop off it" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "client", "p": 0.4, "says": "dug the strip by hand and did not finish it" },
+        { "hurt": [3, 10], "who": "family", "p": 0.03, "says": "went short through the winter" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "the team bolts",
+      "rate": 0.025,
+      "years": [1, 189],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 2 },
+        { "if": "person.hot", "from": 0.45, "to": 0.9, "times": 2 }
+      ],
+      "of": ["horse"],
+      "says": "was dragged and kicked when the plough horses bolted",
+      "then": [
+        { "kill": "of a kick in the head from a plough horse", "who": "worker", "p": 0.012 },
+        { "feel": "shame", "by": 0.25, "of": "horse", "who": "boss", "so": true, "p": 0.5, "says": "had sent {by} out behind a team that would not stand" },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "else": true },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "groom/horse to break in", "who": "boss", "p": 0.15 },
+        { "feel": "fear", "by": 0.25, "of": "horse", "who": "worker", "p": 0.25 },
+        { "till": -15, "who": "boss", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "tractor turns over",
+      "rate": 0.005,
+      "years": [190, 999],
+      "more": [
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 2.5 },
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 2 },
+        { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 2 },
+        { "if": "person.bold", "from": 0.45, "to": 0.9, "times": 2 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.9, "times": 0.6 }
+      ],
+      "of": ["machine"],
+      "says": "turned a tractor over",
+      "then": [
+        { "need": "mechanic/wreck to repair", "who": "boss", "p": 0.7, "more": [{ "if": "year", "from": 198, "to": 197, "times": 0 }] },
+        { "need": "smith/plough to mend", "who": "boss", "p": 0.6, "more": [{ "if": "year", "from": 197, "to": 198, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "mates", "p": 0.4, "says": "saw {by} go over with the tractor" },
+        { "kill": "under a tractor that turned over", "who": "worker", "p": 0.06, "more": [{ "if": "year", "from": 252, "to": 268, "times": 0.15 }] },
+        { "feel": "shame", "by": 0.3, "of": "machine", "who": "boss", "so": true, "p": 0.6, "says": "had sent {by} out on that slope with the tractor" },
+        { "need": "fire fighter/people in a wreck", "who": "worker", "p": 0.2 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.6, "else": true },
+        { "feel": "fear", "by": 0.35, "of": "machine", "who": "worker", "p": 0.5 },
+        { "news": "{by} is crushed under a tractor near {place}.", "weight": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "till": -60, "who": "boss", "p": 0.7 }
+      ]
+    },
+    {
+      "id": "caught by the shaft",
+      "rate": 0.008,
+      "years": [195, 999],
+      "more": [
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 2 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.9, "times": 0.6 },
+        { "if": "year", "from": 255, "to": 290, "times": 0.35 }
+      ],
+      "of": ["machine"],
+      "says": "was caught by the turning shaft behind the tractor",
+      "then": [
+        { "kill": "caught in the turning shaft behind a tractor", "who": "worker", "p": 0.03 },
+        { "feel": "shame", "by": 0.25, "of": "machine", "who": "boss", "so": true, "p": 0.6, "says": "had never had a guard put on the shaft that took {by}" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.8 },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "worn by the furrows",
+      "rate": 0.015,
+      "more": [{ "if": "person.age", "from": 35, "to": 60, "times": 5 }, { "if": "worker.years", "from": 5, "to": 30, "times": 2 }],
+      "of": ["work"],
+      "says": "was stiff and worn from years of ploughing",
+      "then": [
+        { "hurt": [5, 25], "who": "worker", "lasting": 0.08 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker" }
+      ]
+    },
+    {
+      "id": "storm on the open field",
+      "rate": 0.018,
+      "more": [
+        { "if": "place.rain", "from": 600, "to": 2500, "times": 2 },
+        { "if": "year", "from": 245, "to": 265, "times": 0.15 },
+        { "if": "place.gales", "from": 0.3, "to": 1, "times": 2.5 }
+      ],
+      "of": ["storm"],
+      "says": "was caught by a storm far out on the open field",
+      "then": [
+        { "kill": "struck by lightning on the open field", "who": "worker", "p": 0.005 },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.1, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "storm", "who": "worker", "p": 0.2 }
+      ]
+    }
+  ]
+}

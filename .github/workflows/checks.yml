@@ -2,6 +2,7 @@
 name: checks
 on:
   push:
+    branches-ignore: ["claude/job-*"] # only the card of a job: cards.yml
 permissions:
   contents: read
 concurrency: # a newer push to the same branch makes the older run pointless

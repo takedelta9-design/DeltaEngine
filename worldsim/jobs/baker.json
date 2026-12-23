@@ -1,0 +1,339 @@
+{
+  "job": "baker",
+  "titles": ["baker"],
+  "about": "Gets up in the night so that there is bread in the morning.",
+  "years": 3,
+  "near": ["cook", "miller", "innkeeper"],
+  "draw": { "warm": 0.35, "hard": 0.5, "hot": -0.2, "curious": -0.15 },
+  "hours": [2, 13],
+  "of": ["food", "fire", "night"],
+  "works": [
+    {
+      "id": "bread for the week",
+      "to": "home",
+      "at": ["Bakery"],
+      "rate": 0.17,
+      "more": [
+        { "if": "year", "from": 1, "to": 160, "times": 1.5 },
+        { "if": "year", "from": 225, "to": 290, "times": 0.75 },
+        { "if": "home.people", "from": 3, "to": 9, "times": 0.6 },
+        { "if": "person.purse", "from": 0.3, "to": 3, "times": 1.6 }
+      ],
+      "days": 10,
+      "wait": 30,
+      "costs": 2,
+      "risk": 0.1,
+      "alone": 0.85,
+      "of": ["food"],
+      "says": "bought their bread from the baker",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.008 },
+        { "tie": 0.2, "who": "other", "p": 0.03 },
+        { "feel": "joy", "by": 0.08, "of": "food", "who": "family", "p": 0.015, "more": [{ "if": "who.age", "from": 12, "to": 13, "times": 0 }], "says": "was sent for the bread and ate the warm crust all the way home" },
+        { "feel": "pride", "by": 0.18, "of": "work", "who": "worker", "p": 0.004, "says": "had a loaf that people crossed the whole place for" },
+        { "feel": "joy", "by": 0.2, "of": "night", "who": "worker", "p": 0.004, "says": "loved the hour when the first loaves came out and nobody else was awake" },
+        { "till": -6, "who": "worker", "p": 0.025, "more": [{ "if": "person.purse", "from": 1, "to": 0.3, "times": 5 }] },
+        { "feel": "shame", "by": 0.14, "of": "money", "who": "client", "so": true, "p": 0.25, "says": "could not pay what stood on the slate at the baker's" },
+        { "feel": "anger", "by": 0.14, "of": "money", "who": "worker", "so": true, "p": 0.2, "says": "was left with a slate full of bread that nobody will pay for" },
+        { "feel": "joy", "by": 0.16, "of": "food", "who": "client", "p": 0.007, "more": [{ "if": "person.purse", "from": 0.8, "to": 0.3, "times": 3 }], "says": "found an extra loaf in the basket in a thin week, and not a word from {by}" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.12, "of": "food", "who": "client", "p": 0.07, "says": "cut open a loaf that was raw in the middle" },
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.03 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.08, "says": "put the loaf on the scales at home and found it short" },
+        { "tie": -0.25, "who": "client", "so": true },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "so": true, "p": 0.5, "says": "was told before the whole queue that their loaves weigh short" },
+        { "hurt": [1, 4], "who": "family", "p": 0.03, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "had the gripes from a sour loaf" },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "laboratory assistant/sample to test", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 166, "to": 164, "times": 0 }] }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "food", "who": "client", "p": 0.15, "says": "baked their own at night after a day's work" }
+      ]
+    },
+    {
+      "id": "dinner in the bake oven",
+      "to": "home",
+      "at": ["Bakery"],
+      "rate": 0.025,
+      "years": [1, 190],
+      "more": [
+        { "if": "person.purse", "from": 3, "to": 0.3, "times": 2 }
+      ],
+      "days": 0.3,
+      "wait": 6,
+      "costs": 0.1,
+      "risk": 0.1,
+      "alone": 0.7,
+      "of": ["food"],
+      "says": "carried the dinner to the baker's oven",
+      "done": [
+        { "tie": 0.05, "who": "client" },
+        { "tie": 0.25, "who": "other", "p": 0.12 },
+        { "feel": "joy", "by": 0.1, "of": "food", "who": "client", "p": 0.02, "says": "heard all the news of the place waiting at the bakehouse door" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.14, "of": "food", "who": "family", "p": 0.3, "says": "got the feast day roast back from the baker's oven burnt black" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.04 },
+        { "feel": "anger", "by": 0.12, "of": "food", "who": "client", "p": 0.2, "says": "was handed {other}'s thin pie for their own good one" },
+        { "tie": -0.2, "who": "other", "so": true }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.04, "of": "food", "who": "client", "p": 0.1, "says": "had only cold food on the feast day, with no oven to bake in" }
+      ]
+    },
+    {
+      "id": "wedding cake",
+      "to": "person",
+      "when": "wedding",
+      "rate": 0.45,
+      "more": [
+        { "if": "person.purse", "from": 0.4, "to": 4, "times": 2 },
+        { "if": "home.mark/wedding cake", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 2,
+      "wait": 20,
+      "costs": 3,
+      "risk": 0.12,
+      "alone": 0.45,
+      "of": ["food", "family"],
+      "says": "had a cake baked for the wedding",
+      "done": [
+        { "mark": "wedding cake", "on": "home", "for": 2, "who": "client" },
+        { "feel": "joy", "by": 0.14, "of": "food", "who": "family", "p": 0.1, "says": "ate wedding cake till there was not a crumb" },
+        { "tie": 0.2, "who": "client" },
+        { "name": 0.04 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.07, "says": "built a wedding cake that people talked of for years" }
+      ],
+      "bad": [
+        { "mark": "wedding cake", "on": "home", "for": 2, "who": "client" },
+        { "feel": "shame", "by": 0.22, "of": "food", "who": "client", "p": 0.6, "says": "saw the wedding cake sink in the middle before all the guests" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "paid good money for a cake that could not be cut" },
+        { "tie": -0.35, "who": "client" },
+        { "name": -0.1 },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.4, "says": "spoiled a bride's cake, and it is still brought up" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.08, "of": "family", "who": "client", "p": 0.25, "says": "sat up the night before the wedding baking their own cake" }
+      ]
+    },
+    {
+      "id": "no bread in the morning",
+      "to": "place",
+      "at": ["Bakery"],
+      "rate": 0.05,
+      "more": [
+        { "if": "place.sick", "from": 0, "to": 0.2, "times": 4 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 2 }
+      ],
+      "days": 2,
+      "hands": 2,
+      "wait": 3,
+      "costs": 3,
+      "risk": 0.25,
+      "alone": 0.35,
+      "of": ["food"],
+      "says": "there was no bread in the morning",
+      "done": [
+        { "name": 0.08 },
+        { "feel": "pride", "by": 0.18, "of": "food", "who": "worker", "p": 0.25, "says": "had bread at every door on a morning when there was to be none" },
+        { "feel": "joy", "by": 0.1, "of": "food", "who": "street", "p": 0.15, "says": "was given half a loaf by {by} on a morning without bread" },
+        { "tie": 0.25, "who": "other", "p": 0.4 },
+        { "need": "carter/load to the next town", "p": 0.2 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.18, "of": "food", "who": "all", "share": 0.08, "says": "stood in the dark for bread and went home with nothing" },
+        { "name": -0.12 },
+        { "feel": "fear", "by": 0.25, "of": "crowd", "who": "worker", "p": 0.25, "says": "had fists beating on the bakehouse shutters before light" },
+        { "need": "police officer/brawl in the street", "p": 0.15 },
+        { "tie": -0.3, "who": "other" },
+        { "feel": "anger", "by": 0.2, "of": "food", "who": "other", "says": "was sent away from the baker's with an empty basket while others got theirs" },
+        { "need": "woodcutter/firewood for the winter", "p": 0.15, "more": [{ "if": "year", "from": 199, "to": 201, "times": 0 }] }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "all", "share": 0.12, "says": "the week the shelf at the baker's stayed empty" },
+        { "hurt": [1, 5], "who": "all", "share": 0.015, "more": [{ "if": "year", "from": 130, "to": 250, "times": 0.15 }], "says": "went weak for want of bread" },
+        { "need": "teacher/hungry child", "who": "street", "p": 0.05, "more": [{ "if": "who.age", "from": 13, "to": 14, "times": 0 }, { "if": "who.age", "from": 6, "to": 5, "times": 0 }, { "if": "year", "from": 130, "to": 250, "times": 0.15 }] },
+        { "need": "mayor/bad winter", "p": 0.1, "more": [{ "if": "year", "from": 130, "to": 250, "times": 0.15 }] }
+      ]
+    },
+    {
+      "id": "loaf in a lean year",
+      "to": "firm",
+      "at": ["Bakery"],
+      "rate": 0.85,
+      "season": "autumn",
+      "more": [
+        { "if": "place.harvest", "from": 0.68, "to": 0.9, "times": 0 }
+      ],
+      "days": 6,
+      "wait": 40,
+      "costs": 4,
+      "risk": 0.3,
+      "alone": 0.3,
+      "of": ["food", "money"],
+      "says": "flour cost more than the loaf would fetch",
+      "done": [
+        { "till": -12, "who": "client" },
+        { "name": 0.12 },
+        { "feel": "pride", "by": 0.3, "of": "food", "who": "worker", "p": 0.6, "says": "held the loaf at its weight through a hungry year" },
+        { "feel": "joy", "by": 0.2, "of": "food", "who": "street", "p": 0.4, "says": "had bread on trust from {by} when flour was too dear to buy" },
+        { "tie": 0.35, "who": "other" },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 83, "to": 81, "times": 0 }] }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "food", "who": "all", "share": 0.1, "says": "ate bread that was half bran and pea meal and cost more than ever" },
+        { "hurt": [2, 9], "who": "all", "share": 0.02, "more": [{ "if": "year", "from": 130, "to": 250, "times": 0.15 }], "says": "was ill from bread stretched with what should not be in it" },
+        { "name": -0.25 },
+        { "feel": "shame", "by": 0.3, "of": "food", "who": "worker", "p": 0.6, "says": "stretched the flour with things they would not eat themselves" },
+        { "feel": "fear", "by": 0.35, "of": "crowd", "who": "client", "p": 0.3, "says": "had the shop broken open by a crowd over the price of bread" },
+        { "till": -10, "who": "client", "so": true },
+        { "need": "police officer/theft", "who": "client", "p": 0.25 },
+        { "need": "police officer/brawl in the street", "p": 0.2 },
+        { "tie": -0.45, "who": "other" },
+        { "feel": "anger", "by": 0.3, "of": "food", "who": "other", "says": "found chalk and bone in {by}'s flour" },
+        { "need": "laboratory assistant/sample to test", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 166, "to": 164, "times": 0 }] },
+        { "news": "At {place} the bread is found to be half sweepings, and a crowd goes to the baker's door.", "weight": 0.8, "p": 0.1, "more": [{ "if": "year", "from": 130, "to": 250, "times": 0.15 }] }
+      ],
+      "undone": [
+        { "till": -25, "who": "client" },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "client", "p": 0.7, "says": "could not find flour at any price they could pay" },
+        { "need": "baker/no bread in the morning", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "cheap loaf down the road",
+      "to": "firm",
+      "at": ["Bakery"],
+      "rate": 0.07,
+      "years": [228, 999],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 8, "times": 0.3 }
+      ],
+      "days": 8,
+      "wait": 120,
+      "costs": 6,
+      "risk": 0.3,
+      "alone": 0.4,
+      "of": ["money", "work"],
+      "says": "sliced bread from far away was sold cheaper down the road",
+      "done": [
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "client", "p": 0.5, "says": "kept the customers with a loaf no factory can make" },
+        { "name": 0.08 }
+      ],
+      "bad": [
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.3, "of": "money", "who": "client", "says": "watched the queue go past the door to the cheap loaf" },
+        { "feel": "fear", "by": 0.2, "of": "debt", "who": "kin", "p": 0.4, "says": "heard the till being counted again and again at night" },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.3 },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.2 }
+      ],
+      "undone": [
+        { "till": -20, "who": "client" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "client", "p": 0.6, "says": "baked for half as many as before" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "burnt at the oven",
+      "rate": 0.035,
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.grief", "from": 0.05, "to": 0.6, "times": 2 },
+        { "if": "year", "from": 190, "to": 260, "times": 0.45 }
+      ],
+      "says": "was burnt at the mouth of the oven",
+      "then": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [3, 14], "lasting": 0.02, "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 49, "to": 47, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "flour in the chest",
+      "rate": 0.0032,
+      "of": ["sickness"],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 20, "times": 4 },
+        { "if": "year", "from": 200, "to": 290, "times": 0.6 }
+      ],
+      "says": "could not get their breath for the flour",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [5, 25], "lasting": 0.07, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.7, "says": "coughed through every night shift and sat on the flour sacks to breathe" }
+      ]
+    },
+    {
+      "id": "never a whole night",
+      "rate": 0.022,
+      "of": ["night", "family"],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 20, "times": 2 },
+        { "if": "person.kids", "from": 0, "to": 3, "times": 2 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 0.3 }
+      ],
+      "says": "had slept in pieces for years",
+      "then": [
+        { "feel": "weary", "by": 0.22, "of": "night", "who": "worker" },
+        { "tie": -0.2, "who": "kin", "p": 0.5 },
+        { "feel": "anger", "by": 0.14, "of": "work", "who": "kin", "p": 0.2, "more": [{ "if": "who.age", "from": 15, "to": 14, "times": 0 }], "says": "ate supper alone for years because {by} was already asleep" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "kin", "p": 0.25, "more": [{ "if": "who.age", "from": 12, "to": 13, "times": 0 }], "says": "grew up on tiptoe so that {by} could sleep by day" },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 3, "to": 1, "times": 0 }, { "if": "who.alone", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.1, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "who.age", "from": 35, "to": 60, "times": 4 }] },
+        { "hurt": [3, 12], "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "says": "was so worn out that they kept to their bed" },
+        { "need": "baker/no bread in the morning", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "fire in the bakehouse",
+      "rate": 0.004,
+      "of": ["fire", "house"],
+      "more": [
+        { "if": "year", "from": 140, "to": 230, "times": 0.3 },
+        { "if": "person.grief", "from": 0.05, "to": 0.6, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }
+      ],
+      "says": "the fire that began in their own oven",
+      "then": [
+        { "need": "watchman/fire seen in time", "who": "worker", "more": [{ "if": "year", "from": 129, "to": 131, "times": 0 }] },
+        { "need": "fire fighter/house fire", "who": "worker", "more": [{ "if": "year", "from": 131, "to": 129, "times": 0 }] },
+        { "till": -30, "who": "worker" },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "kin", "p": 0.5, "says": "got out in the night with the bakehouse burning below" },
+        { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "says": "the whole street knew where the fire had started" },
+        { "need": "mason/chimney to build", "who": "worker", "p": 0.25 },
+        { "feel": "anger", "by": 0.25, "of": "fire", "who": "other", "p": 0.6, "says": "had their own roof catch from {by}'s oven" },
+        { "tie": -0.4, "who": "other", "so": true },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 83, "to": 81, "times": 0 }] },
+        { "news": "A fire out of a bakehouse runs from roof to roof at {place}.", "weight": 0.9, "p": 0.08, "more": [{ "if": "place.people", "from": 121, "to": 120, "times": 0 }, { "if": "year", "from": 140, "to": 141, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "hurt at the dough",
+      "rate": 0.014,
+      "more": [
+        { "if": "person.age", "from": 40, "to": 60, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }
+      ],
+      "of": ["machine", "work"],
+      "says": "was hurt over the dough",
+      "then": [
+        { "kill": "caught in the kneading machine", "who": "worker", "p": 0.006, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }] },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [4, 18], "lasting": 0.07, "who": "worker", "else": true, "p": 0.8, "more": [{ "if": "year", "from": 194, "to": 196, "times": 0 }], "says": "felt the back give out over the kneading trough" },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }], "says": "had an arm drawn into the kneading machine" },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }], "says": "torn by the dough hook" },
+        { "feel": "weary", "by": 0.14, "of": "work", "who": "worker", "p": 0.4 }
+      ]
+    }
+  ]
+}

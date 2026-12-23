@@ -1,5 +1,7 @@
 // worldsim <seed>: makes a world into ../worlds/<seed>, or into the folder given after it
+// worldsim tell <folder> stories [how many] | job <name> [how many]: the longest chains of what came from what; what came of one job
 // worldsim tell <folder> [world | work | ills | place, person, business, home or sickness and its number | anything to look for]
+// worldsim jobs: the cards there are, and which titles have none. JOBS=<folder> before any command: the cards of that folder instead
 // worldsim people <folder> [<folder for pictures>]: people for a world that is there already. Nothing else in it changes. The pictures are what
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
@@ -26,6 +28,23 @@ impl worldsim::look::Watch for Say {
 }
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    // JOBS=<folder>: the cards in it instead of those in the program, so that a card can be tried without building anything
+    if let Ok(d) = std::env::var("JOBS") {
+        match worldsim::people::jobs::Cards::folder(d.as_ref()) {
+            Ok(c) => worldsim::people::jobs::take(c),
+            Err(w) => {
+                eprintln!("{}", w.join("\n"));
+                std::process::exit(2);
+            }
+        }
+    }
+    if a.get(1).is_some_and(|s| s == "jobs") {
+        let c = worldsim::people::jobs::cards();
+        c.all.iter().for_each(|k| println!("{:24} {} works, {} dangers: {}", k.job, k.works.len(), k.dangers.len(), k.titles.iter().map(|t| t.0.as_str()).collect::<Vec<_>>().join(", ")));
+        println!("{} titles without a card: {}", c.bare().len(), c.bare().join(", "));
+        c.waits.iter().for_each(|w| println!("not there yet: {w}"));
+        return;
+    }
     if a.get(1).is_some_and(|s| s == "people") {
         let t = std::time::Instant::now();
         let dir = a.get(2).expect("the folder of a world");
@@ -83,6 +102,13 @@ fn main() {
         };
         let Some(dir) = a.get(2) else { stop("Which world? worldsim tell <folder of a world>".into()) };
         let Some(b) = Book::read(dir.as_ref()) else { stop(format!("{dir}: no people.bin there that can be read")) };
+        let most = |i: usize, usual: usize| a.get(i).and_then(|s| s.parse().ok()).unwrap_or(usual);
+        if a.get(3).is_some_and(|s| s == "stories") {
+            return println!("{}", b.stories(most(4, 15)));
+        }
+        if a.get(3).is_some_and(|s| s == "job") {
+            return println!("{}", b.job_tales(a.get(4).map_or("", |s| s.as_str()), most(5, 15)));
+        }
         // a page that is one of many is asked for by its number
         let many = match a.get(3).map_or("", |s| s.as_str()) {
             "place" => Some(b.places.len()),

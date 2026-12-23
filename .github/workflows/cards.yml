@@ -1,0 +1,20 @@
+# A branch that only brings the card of a job (docs/JOBS.md) changes no code: here only the cards are read. Everything else goes through checks.yml.
+name: cards
+on:
+  push:
+    branches: ["claude/job-*"]
+permissions:
+  contents: read
+concurrency:
+  group: cards-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  cards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read every card
+        run: 'cargo test --locked --manifest-path worldsim/Cargo.toml --lib jobs:: -- --nocapture'

@@ -1,0 +1,320 @@
+{
+  "job": "street keeper",
+  "titles": ["street keeper"],
+  "about": "Keeps the streets so that nobody has to think about them.",
+  "years": 0.5,
+  "near": ["labourer", "farm hand"],
+  "draw": { "hard": 0.5, "warm": 0.2, "curious": -0.2, "bold": -0.1 },
+  "hours": [5, 14],
+  "of": ["road", "cold", "tools"],
+  "works": [
+    {
+      "id": "icy street",
+      "to": "place",
+      "rate": 1.5,
+      "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.2, "to": 0.9, "times": 2.5 },
+        { "if": "place.warm", "from": 9, "to": 14, "times": 0 },
+        { "if": "place.people", "from": 60, "to": 900, "times": 4 },
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 1.3 },
+        { "if": "year", "from": 170, "to": 60, "times": 0.5 }
+      ],
+      "days": 8,
+      "hands": 3,
+      "wait": 2,
+      "costs": 2,
+      "risk": 0.15,
+      "alone": 0.3,
+      "dues": true,
+      "of": ["cold", "road"],
+      "says": "the streets froze",
+      "done": [
+        { "need": "doctor/broken bone", "who": "all", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "who.age", "from": 45, "to": 75, "times": 4 }], "share": 0.001, "p": 0.25 },
+        { "need": "bonesetter/bone to set", "who": "all", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "who.age", "from": 45, "to": 75, "times": 4 }], "share": 0.001, "p": 0.25 },
+        { "tie": 0.12, "who": "other", "p": 0.15 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.01, "says": "had every street safe to walk before the first door opened" },
+        { "feel": "joy", "by": 0.08, "of": "cold", "who": "worker", "p": 0.012, "says": "was called in to something hot for the strewn step" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "kill": "after a fall on a corner that had been strewn too thin", "p": 0.015, "who": "other", "more": [{ "if": "who.age", "from": 65, "to": 50, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "road", "who": "other", "p": 0.4, "says": "fell where the grit had been thrown too thin" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.65, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.65, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "shame", "by": 0.12, "of": "work", "who": "worker", "so": true, "p": 0.4, "says": "was blamed for a fall on a corner left unstrewn" },
+        { "need": "fire fighter/people in a wreck", "who": "street", "p": 0.01, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
+        { "need": "delivery driver/snowed-in customer", "p": 0.15 },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "an old neighbour died on the corner that was left bare" },
+        { "tie": -0.15, "who": "boss", "p": 0.15 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "kill": "after a fall on the ice", "p": 0.04, "who": "other", "more": [{ "if": "who.age", "from": 65, "to": 50, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "road", "who": "other", "p": 0.6, "more": [{ "if": "who.age", "from": 60, "to": 60.1, "times": 0 }], "says": "went down hard on the icy street" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.7, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.7, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "road", "who": "other", "p": 0.75, "more": [{ "if": "who.age", "from": 60.1, "to": 60, "times": 0 }], "says": "dared not go out alone while the ice lay, after a fall" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "fear", "by": 0.1, "of": "road", "who": "all", "share": 0.006, "p": 0.5, "more": [{ "if": "who.age", "from": 45, "to": 75, "times": 2 }, { "if": "place.mark/street lights", "from": 0, "to": 1, "times": 0.7 }, { "if": "place.mark/broken streets", "from": 0, "to": 1, "times": 1.6 }], "says": "slipped on the glassy street like half the town" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.8, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.8, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "fire fighter/people in a wreck", "who": "street", "p": 0.025, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
+        { "need": "delivery driver/snowed-in customer", "p": 0.25 },
+        { "news": "Somebody dies on the ice in {place}, on a street nobody had strewn.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "hole in the road",
+      "to": "place",
+      "rate": 0.55,
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 1.5 },
+        { "if": "place.mark/broken streets", "from": 0, "to": 1, "times": 1.6 },
+        { "if": "place.people", "from": 60, "to": 900, "times": 4 },
+        { "if": "place.rain", "from": 600, "to": 3000, "times": 1.6 },
+        { "if": "place.warm", "from": 12, "to": 4, "times": 1.5 },
+        { "if": "year", "from": 180, "to": 260, "times": 1.5 },
+        { "if": "year", "from": 170, "to": 60, "times": 0.4 }
+      ],
+      "days": 18,
+      "hands": 2,
+      "wait": 90,
+      "costs": 5,
+      "risk": 0.18,
+      "alone": 0.25,
+      "dues": true,
+      "of": ["road"],
+      "says": "there was a hole in the road",
+      "done": [
+        { "mark": "broken streets", "on": "place", "for": 0 },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.012, "says": "filled a hole so well that nobody could find it again" }
+      ],
+      "bad": [
+        { "mark": "broken streets", "on": "place", "for": 2 },
+        { "need": "street keeper/hole in the road", "p": 0.5, "after": [40, 300] },
+        { "feel": "anger", "by": 0.1, "of": "road", "who": "other", "p": 0.4, "says": "the patch that broke up after one rain" },
+        { "tie": -0.15, "who": "other", "so": true, "p": 0.75 },
+        { "feel": "shame", "by": 0.08, "of": "work", "who": "worker", "p": 0.08, "says": "had to dig up the same patch again with the neighbours watching" },
+        { "need": "carter/wreck on the road", "who": "street", "p": 0.04 },
+        { "need": "mechanic/wreck to repair", "who": "street", "p": 0.04, "more": [{ "if": "year", "from": 198, "to": 197, "times": 0 }] },
+        { "tie": -0.15, "who": "boss", "p": 0.2 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "mark": "broken streets", "on": "place", "for": 3 },
+        { "need": "carter/wreck on the road", "who": "street", "p": 0.06 },
+        { "need": "mechanic/wreck to repair", "who": "street", "p": 0.08, "more": [{ "if": "year", "from": 198, "to": 197, "times": 0 }] },
+        { "feel": "fear", "by": 0.1, "of": "road", "who": "other", "p": 0.14, "more": [{ "if": "place.mark/street lights", "from": 0, "to": 1, "times": 0.7 }], "says": "stepped into an unfilled hole in the dark" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "anger", "by": 0.12, "of": "road", "who": "other", "p": 0.35, "says": "the hole outside the door that nobody ever filled" },
+        { "need": "street keeper/hole in the road", "p": 0.15, "after": [30, 200] },
+        { "need": "mayor/feud in the town", "p": 0.02 }
+      ]
+    },
+    {
+      "id": "blocked gutter",
+      "to": "home",
+      "rate": 0.0055,
+      "more": [
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 1.8 },
+        { "if": "place.rain", "from": 500, "to": 3000, "times": 2.5 },
+        { "if": "place.woods", "from": 0, "to": 1, "times": 1.5 },
+        { "if": "home.wear", "from": 0.15, "to": 0.7, "times": 1.6 }
+      ],
+      "days": 3,
+      "wait": 12,
+      "costs": 0.3,
+      "risk": 0.1,
+      "alone": 0.45,
+      "dues": true,
+      "of": ["water", "road"],
+      "says": "the gutter outside choked and overflowed",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "feel": "anger", "by": 0.1, "of": "water", "who": "client", "p": 0.06, "says": "{other} had been tipping ash and slops into the gutter" },
+        { "tie": -0.25, "who": "other", "so": true },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "need": "street keeper/blocked gutter", "who": "client", "p": 0.5, "after": [5, 40] },
+        { "wear": 0.04 },
+        { "need": "mason/damp wall", "who": "client", "p": 0.1, "after": [100, 900] },
+        { "feel": "anger", "by": 0.15, "of": "water", "who": "client", "p": 0.5, "says": "the gutter {by} only half cleared" },
+        { "feel": "anger", "by": 0.12, "of": "work", "who": "worker", "p": 0.25, "says": "was shouted at on a doorstep by {by} over a choked gutter" },
+        { "tie": -0.25, "who": "client", "p": 0.6 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "wear": 0.09 },
+        { "feel": "weary", "by": 0.18, "of": "house", "who": "client", "says": "bailed the gutter water out of the cellar" },
+        { "need": "mason/damp wall", "who": "client", "p": 0.25, "after": [60, 600] },
+        { "need": "plumber/blocked drain", "who": "client", "p": 0.2, "after": [5, 60], "more": [{ "if": "year", "from": 150, "to": 149, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "family", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.03 },
+        { "need": "healer/fever to watch", "who": "family", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.03 }
+      ]
+    },
+    {
+      "id": "filth in the street",
+      "to": "place",
+      "rate": 0.45,
+      "season": "summer",
+      "more": [
+        { "if": "place.people", "from": 40, "to": 600, "times": 5 },
+        { "if": "place.warm", "from": 10, "to": 26, "times": 1.6 },
+        { "if": "year", "from": 200, "to": 260, "times": 0.6 },
+        { "if": "year", "from": 170, "to": 60, "times": 0.35 }
+      ],
+      "days": 42,
+      "hands": 2,
+      "wait": 25,
+      "costs": 2,
+      "risk": 0.1,
+      "alone": 0.35,
+      "dues": true,
+      "of": ["sickness", "road"],
+      "says": "filth lay rotting in the street",
+      "done": [
+        { "name": 0.01 },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "worker", "p": 0.025, "says": "swept the same street all summer and nobody said a word" }
+      ],
+      "bad": [
+        { "need": "street keeper/filth in the street", "p": 0.4 },
+        { "feel": "anger", "by": 0.08, "of": "sickness", "who": "street", "p": 0.2, "says": "the heap swept up against the doors and left there" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "need": "doctor/high fever", "who": "street", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.06 },
+        { "need": "healer/fever to watch", "who": "street", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.06 },
+        { "need": "storeroom hand/rats in the store", "who": "street", "p": 0.05, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "feel": "anger", "by": 0.1, "of": "sickness", "who": "other", "p": 0.3, "says": "a summer with the stink coming in at the window" },
+        { "news": "The streets of {place} stink, and the flies go from door to door.", "weight": 0.5, "p": 0.04, "more": [{ "if": "place.people", "from": 400, "to": 150, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "lying in the frost",
+      "to": "person",
+      "rate": 0.00045,
+      "years": [130, 999],
+      "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 2.5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 5 },
+        { "if": "place.warm", "from": 9, "to": 14, "times": 0 },
+        { "if": "person.age", "from": 55, "to": 85, "times": 6 },
+        { "if": "person.age", "from": 16, "to": 10, "times": 0 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 2 },
+        { "if": "person.grief", "from": 0.2, "to": 0.8, "times": 4 }
+      ],
+      "days": 0.3,
+      "wait": 0,
+      "urgent": true,
+      "risk": 0.1,
+      "alone": 0.45,
+      "dues": true,
+      "near": ["delivery driver", "police officer"],
+      "of": ["cold", "night"],
+      "says": "lay out in the frost one night",
+      "done": [
+        { "learn": 0.001, "who": "worker" },
+        { "feel": "joy", "by": 0.2, "of": "night", "who": "client", "so": true, "says": "was picked up off the frozen street by {by} and lived" },
+        { "tie": 0.45, "who": "client", "so": true },
+        { "feel": "joy", "by": 0.12, "of": "night", "who": "client", "else": true, "says": "was got in off the frozen street by a neighbour, just in time" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.6, "says": "found {by} half frozen before daylight and got help" },
+        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.4 }
+      ],
+      "bad": [
+        { "kill": "of cold in the street, found too late", "p": 0.3, "who": "client", "more": [{ "if": "place.mark/street lights", "from": 0, "to": 1, "times": 0.6 }] },
+        { "feel": "grief", "by": 0.3, "of": "cold", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "turned over a heap in the frost and it was {by}" },
+        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.6 }
+      ],
+      "undone": [
+        { "kill": "of cold in the street before anybody came by", "p": 0.5, "who": "client", "more": [{ "if": "place.mark/street lights", "from": 0, "to": 1, "times": 0.6 }] },
+        { "feel": "fear", "by": 0.2, "of": "cold", "who": "client", "says": "lay freezing until daylight" },
+        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.5 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "run down",
+      "rate": 0.012,
+      "more": [
+        { "if": "year", "from": 180, "to": 240, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }
+      ],
+      "of": ["road"],
+      "says": "was run down while working in the road",
+      "then": [
+        { "kill": "under a wheel while mending the road", "p": 0.025, "who": "worker" },
+        { "feel": "grief", "by": 0.35, "of": "road", "who": "crew", "so": true, "says": "saw {by} go under the wheels" },
+        { "feel": "shame", "by": 0.25, "of": "road", "who": "boss", "so": true, "p": 0.3, "says": "had sent {by} to work in the open road" },
+        { "feel": "fear", "by": 0.12, "of": "road", "who": "crew", "else": true, "p": 0.15, "says": "saw {by} knocked down in the road" },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.8 },
+        { "feel": "fear", "by": 0.35, "of": "road", "who": "worker", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "heart over the shovel",
+      "rate": 0.008,
+      "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 },
+        { "if": "place.warm", "from": 9, "to": 14, "times": 0 },
+        { "if": "person.age", "from": 45, "to": 68, "times": 6 }
+      ],
+      "of": ["cold"],
+      "says": "felt the heart give while shovelling snow",
+      "then": [
+        { "kill": "over the shovel in the snow", "p": 0.12, "who": "worker", "more": [{ "if": "who.age", "from": 55, "to": 45, "times": 0 }] },
+        { "feel": "grief", "by": 0.3, "of": "cold", "who": "crew", "so": true, "says": "found {by} fallen over the shovel" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.8 },
+        { "feel": "fear", "by": 0.25, "of": "cold", "who": "worker", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "worn back",
+      "rate": 0.015,
+      "more": [
+        { "if": "person.age", "from": 36, "to": 62, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 }
+      ],
+      "of": ["tools"],
+      "says": "wrecked the back with shovel and barrow",
+      "then": [
+        { "hurt": [5, 25], "lasting": 0.07, "who": "worker", "says": "lay flat for weeks and could not turn over" },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "says": "could not straighten up of a morning any more" }
+      ]
+    },
+    {
+      "id": "hot tar",
+      "rate": 0.012,
+      "years": [200, 999],
+      "season": "summer",
+      "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }],
+      "of": ["fire"],
+      "says": "was splashed with hot tar",
+      "then": [
+        { "need": "doctor/burn", "who": "worker" },
+        { "feel": "fear", "by": 0.18, "of": "fire", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "street dust",
+      "rate": 0.006,
+      "more": [
+        { "if": "person.age", "from": 40, "to": 65, "times": 3 },
+        { "if": "worker.years", "from": 10, "to": 30, "times": 3 }
+      ],
+      "of": ["road"],
+      "says": "coughed from years of sweeping dust",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker" },
+        { "feel": "weary", "by": 0.12, "of": "sickness", "who": "worker", "says": "was short of breath on every slope" }
+      ]
+    }
+  ]
+}

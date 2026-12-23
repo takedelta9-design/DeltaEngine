@@ -10,7 +10,7 @@ with 300 years of history who live in towns you can walk into, 34 kinds of anima
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
 no thirst, nothing to build.
 
-| part | today (0.12.0) | missing |
+| part | today (0.12.5) | missing |
 |---|---|---|
 | Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night; 2026-12-21, before 0.10.0) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |
@@ -39,6 +39,7 @@ Proposed on 2026-12-21, not decided: the order is the user's, and every big piec
    - far buildings into the impostor system, like the trees and plants
    - plants and items through the 300 years, as the animals are (`docs/LIVING_WORLD.md` has the list and its gaps)
    - the character creator in the game: game style, with points to grab (`docs/START_FLOW_PLAN.md`)
+   - deeper lives: memory, feelings, houses that are built and owned, about 150 lines of professions, going on while the game is played (`docs/LIVES.md`)
    - a second player with a second view, in split screen
 4. Faults known: the town frame (44 ms before 0.10.0), weak hunters, only 256 things of the forest can be moved in one game, children not shown, mirror and lamp glass not see-through
 
@@ -172,7 +173,7 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
    comes back later.
 3. **Alone or together?** A second player with a second view, in split screen on one machine. Over the internet is open.
 4. **Which machine is the floor?** This one, the RX 7700S with 8 GB, at 1080p. Textures Half is for cards with less memory.
-5. **The world's history** is worked out when the world is made, up to 30 minutes for a new one; nothing of it is invented while playing.
+5. **The world's history** is worked out when the world is made, up to 30 minutes for a new one. It goes on while the game is played (2026-12-22; the plan is `docs/LIVES.md`; of it jobs, memory, feelings and causes are built, for the 300 years before the game only).
 
 Open, for the user: oil or coal; what a player can take from animals and plants, and which skill that needs.
 

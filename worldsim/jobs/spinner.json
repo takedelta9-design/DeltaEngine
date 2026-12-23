@@ -1,0 +1,273 @@
+{
+  "job": "spinner",
+  "titles": ["spinner"],
+  "about": "Turns wool and flax into the thread everything is woven from, at home, among the talk.",
+  "years": 2,
+  "near": ["weaver", "net maker"],
+  "draw": { "warm": 0.5, "bold": -0.5, "hot": -0.3 },
+  "hours": [6, 20],
+  "of": ["work", "tools"],
+  "works": [
+    {
+      "id": "yarn for the loom",
+      "to": "firm",
+      "at": ["Weavers"],
+      "rate": 5,
+      "years": [1, 114],
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 12, "times": 2 },
+        { "if": "year", "from": 90, "to": 112, "times": 0.5 }
+      ],
+      "days": 30,
+      "wait": 60,
+      "costs": 6,
+      "risk": 0.14,
+      "alone": 0.45,
+      "of": ["work", "money"],
+      "says": "had yarn to get for the loom",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.015 },
+        { "tie": 0.3, "who": "worker", "p": 0.05, "says": "{other}" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "p": 0.02, "says": "spun the long evenings through beside {other}, talking" },
+        { "feel": "joy", "by": 0.12, "of": "family", "who": "kin", "p": 0.025, "more": [{ "if": "who.age", "from": 13, "to": 16, "times": 0 }], "says": "learnt to draw a thread at {by}'s knee" },
+        { "ease": "grief", "by": 0.2, "who": "worker", "p": 0.2 },
+        { "ease": "grief", "by": 0.2, "who": "other", "p": 0.15 },
+        { "feel": "joy", "by": 0.1, "of": "family", "who": "other", "so": true, "p": 0.15, "more": [{ "if": "who.grief", "from": 0.1, "to": 0.05, "times": 0 }], "says": "told all their trouble over a turning wheel" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.0015, "more": [{ "if": "worker.skill", "from": 0.6, "to": 0.95, "times": 5 }], "says": "spun a thread so fine that it was held up to the window" }
+      ],
+      "bad": [
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 },
+        { "till": -4, "who": "client" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.3, "says": "had a web spoilt by lumpy yarn from {by}", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "shame", "by": 0.35, "of": "law", "who": "worker", "p": 0.04, "more": [{ "if": "who.purse", "from": 1.5, "to": 0.3, "times": 3 }], "says": "was found to have reeled the hanks short" },
+        { "pay": -8, "who": "worker", "so": true },
+        { "name": -0.12, "so": true },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.3, "so": true },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.05, "says": "had the hanks thrown back as short when they were not", "else": true }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.3, "says": "had the loom stand idle for want of yarn" },
+        { "feel": "weary", "by": 0.06, "of": "money", "who": "family", "p": 0.1, "says": "a lean month with nothing on the loom" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.08 }
+      ]
+    },
+    {
+      "id": "old wheel",
+      "to": "home",
+      "when": "death",
+      "rate": 0.12,
+      "years": [1, 114],
+      "more": [
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 5 },
+        { "if": "person.woman", "from": 0, "to": 1, "times": 3 },
+        { "if": "person.age", "from": 9, "to": 7, "times": 0 },
+        { "if": "home.mark/wheel", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 4,
+      "wait": 60,
+      "costs": 0.5,
+      "risk": 0.14,
+      "alone": 0.4,
+      "of": ["work", "tools"],
+      "says": "got down the old wheel after a death in the family",
+      "done": [
+        { "tie": 0.25, "who": "client" },
+        { "name": 0.03 },
+        { "pay": 8, "who": "client" },
+        { "mark": "wheel", "on": "home", "for": 8 },
+        { "ease": "grief", "by": 0.25, "who": "client" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "client", "p": 0.07, "says": "kept the house together on what the old wheel earned" },
+        { "feel": "joy", "by": 0.1, "of": "family", "who": "client", "p": 0.07, "says": "heard the old wheel go round in the house again" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "client", "p": 0.05, "says": "learnt from {by} to spin on the wheel that was left" }
+      ],
+      "bad": [
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.04 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "client", "p": 0.5, "says": "sat weeks over the old wheel and spun nothing anyone would buy" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.35 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.08, "of": "money", "who": "client", "p": 0.4, "says": "left the old wheel in the corner with nobody to show how it went" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "spinning evenings",
+      "to": "place",
+      "at": ["Weavers"],
+      "rate": 0.8,
+      "years": [1, 114],
+      "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.3, "to": 0.9, "times": 1.4 },
+        { "if": "year", "from": 80, "to": 112, "times": 0.3 },
+        { "if": "place.sick", "from": 0, "to": 0.2, "times": 0.3 }
+      ],
+      "days": 5,
+      "hands": 3,
+      "wait": 40,
+      "costs": 1,
+      "risk": 0.15,
+      "alone": 0.6,
+      "of": ["night", "crowd"],
+      "says": "the spinning evenings",
+      "done": [
+        { "name": 0.03 },
+        { "tie": 0.15, "who": "street", "p": 0.4 },
+        { "tie": 0.4, "who": "street", "p": 0.2, "more": [{ "if": "who.age", "from": 17, "to": 15, "times": 0 }, { "if": "who.age", "from": 30, "to": 50, "times": 0.2 }], "says": "{other}" },
+        { "feel": "joy", "by": 0.12, "of": "crowd", "who": "street", "p": 0.08, "says": "the winter nights round the wheels at {by}'s" },
+        { "feel": "joy", "by": 0.2, "of": "crowd", "who": "street", "p": 0.04, "more": [{ "if": "who.age", "from": 17, "to": 15, "times": 0 }, { "if": "who.age", "from": 30, "to": 50, "times": 0.2 }], "says": "made a friend of {other} over the winding of the yarn" },
+        { "feel": "joy", "by": 0.12, "of": "crowd", "who": "worker", "p": 0.05, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 3 }], "says": "had a kitchen full of neighbours all winter" },
+        { "ease": "grief", "by": 0.25, "who": "street" },
+        { "ease": "weary", "by": 0.2, "who": "street", "p": 0.4 },
+        { "ease": "shame", "by": 0.2, "who": "street", "p": 0.3 },
+        { "ease": "fear", "by": 0.15, "who": "street", "p": 0.3 }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.3, "of": "crowd", "who": "other", "p": 0.5, "says": "was talked over all evening at the wheels" },
+        { "feel": "anger", "by": 0.25, "of": "crowd", "who": "other", "else": true, "says": "heard what had been said at {by}'s wheel" },
+        { "tie": -0.35, "who": "other" },
+        { "name": -0.05 },
+        { "need": "police officer/quarrel at home", "who": "other", "p": 0.2 },
+        { "need": "police officer/brawl in the street", "who": "other", "p": 0.05, "more": [{ "if": "who.hot", "from": 0.35, "to": 0.8, "times": 4 }] },
+        { "need": "mayor/feud in the town", "p": 0.08 },
+        { "news": "In {place} the talk at the spinning wheels sets two families against each other.", "weight": 0.3, "p": 0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.07, "of": "dark", "who": "street", "p": 0.3, "says": "a long dark winter with nowhere to sit of an evening" }
+      ]
+    },
+    {
+      "id": "linen for the wedding",
+      "to": "person",
+      "when": "wedding",
+      "rate": 0.35,
+      "years": [1, 100],
+      "more": [
+        { "if": "person.purse", "from": 0.4, "to": 3, "times": 2 },
+        { "if": "year", "from": 70, "to": 100, "times": 0.4 }
+      ],
+      "days": 20,
+      "wait": 80,
+      "costs": 4,
+      "risk": 0.1,
+      "alone": 0.55,
+      "of": ["house"],
+      "says": "wanted linen spun for the marriage chest",
+      "done": [
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "joy", "by": 0.15, "of": "house", "who": "client", "p": 0.25, "says": "laid by sheets that would outlast them" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.06, "says": "spun the sheets {by} was married on" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "house", "who": "client", "p": 0.6, "says": "got wedding linen back as coarse as sacking" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "feel": "shame", "by": 0.12, "of": "house", "who": "client", "p": 0.15, "more": [{ "if": "who.purse", "from": 2, "to": 0.4, "times": 2 }], "says": "went to be married with hardly a sheet to their name" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "split fingers",
+      "rate": 0.035,
+      "years": [1, 114],
+      "more": [
+        { "if": "person.age", "from": 35, "to": 62, "times": 3 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 }
+      ],
+      "of": ["work"],
+      "says": "drew flax till the fingers split and the lips were raw with wetting it",
+      "then": [
+        { "hurt": [3, 14], "who": "worker", "lasting": 0.02 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.4 },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "tow alight",
+      "rate": 0.008,
+      "years": [1, 114],
+      "season": "winter",
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.8, "times": 0.4 },
+        { "if": "person.grief", "from": 0.1, "to": 0.8, "times": 2.5 }
+      ],
+      "of": ["fire"],
+      "says": "saw the flax take light from the candle",
+      "then": [
+        { "kill": "of burns, when the flax at the wheel took light from the candle", "who": "worker", "p": 0.05 },
+        { "wear": 0.12, "p": 0.4 },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "worker", "p": 0.5 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.7 },
+        { "need": "watchman/fire seen in time", "who": "worker", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "fleece from a dead sheep",
+      "rate": 0.004,
+      "years": [1, 114],
+      "of": ["sickness", "animal"],
+      "says": "caught the sorter's fever off the fleece of a beast that had died",
+      "then": [
+        { "kill": "of the sorter's fever, caught off the fleece of a dead beast", "who": "worker", "p": 0.15 },
+        { "feel": "fear", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.12, "of": "sickness", "who": "kin", "p": 0.2, "says": "grew afraid of the wool that came into the house" },
+        { "need": "healer/fever to watch", "who": "worker" },
+        { "need": "doctor/high fever", "who": "worker" }
+      ]
+    },
+    {
+      "id": "called a witch",
+      "rate": 0.004,
+      "years": [1, 60],
+      "more": [
+        { "if": "person.woman", "from": 0, "to": 1, "times": 8 },
+        { "if": "person.age", "from": 35, "to": 20, "times": 0.3 },
+        { "if": "person.age", "from": 45, "to": 70, "times": 3 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 3 },
+        { "if": "place.harvest", "from": 1, "to": 0.6, "times": 3 },
+        { "if": "place.sick", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "person.mark/witch talk", "from": 0, "to": 1, "times": 2.5 }
+      ],
+      "of": ["crowd", "faith"],
+      "says": "was said to spin ill luck into the thread",
+      "then": [
+        { "feel": "shame", "by": 0.4, "of": "crowd", "who": "worker", "says": "was called a witch by {other}" },
+        { "feel": "fear", "by": 0.35, "of": "crowd", "who": "worker", "p": 0.4 },
+        { "name": -0.2 },
+        { "mark": "witch talk", "on": "person", "for": 10, "who": "worker" },
+        { "tie": -0.5, "who": "other" },
+        { "need": "healer/evil eye", "who": "other", "p": 0.5 },
+        { "need": "police officer/brawl in the street", "who": "other", "p": 0.12 },
+        { "news": "In {place} they say that {who}, who spins there, has the evil eye.", "weight": 0.35, "p": 0.1 }
+      ]
+    },
+    {
+      "id": "hank price cut",
+      "rate": 0.12,
+      "years": [85, 114],
+      "more": [
+        { "if": "year", "from": 85, "to": 110, "times": 3 }
+      ],
+      "of": ["machine", "money"],
+      "says": "had the price of a hank cut, now that engines spin",
+      "then": [
+        { "feel": "anger", "by": 0.3, "of": "machine", "who": "worker", "p": 0.7 },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "worker", "p": 0.4, "says": "span twice as long for the same bread" },
+        { "pay": -10, "who": "worker" },
+        { "tie": -0.2, "who": "boss" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.25 },
+        { "need": "police officer/brawl in the street", "who": "worker", "p": 0.02, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.9, "times": 5 }] },
+        { "news": "The spinners of {place} say the wheel will not put bread on the table any more.", "weight": 0.5, "p": 0.1 }
+      ]
+    }
+  ]
+}

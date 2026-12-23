@@ -1,0 +1,681 @@
+{
+  "job": "carter",
+  "titles": ["carter", "driver"],
+  "about": "Takes what one place has to the place that needs it, and comes back with what was heard and caught on the way.",
+  "years": 1.5,
+  "age": 17,
+  "near": ["haulier", "groom", "farm hand", "delivery driver", "labourer"],
+  "draw": { "bold": 0.4, "hard": 0.4, "curious": 0.5, "warm": -0.2 },
+  "hours": [4, 19],
+  "of": ["road", "horse"],
+  "works": [
+    {
+      "id": "load to the next town",
+      "to": "firm",
+      "at": [
+        "Farm",
+        "Herds",
+        "Fishing boats",
+        "Woodcutters",
+        "Quarry",
+        "Mine",
+        "Coal pit",
+        "Mill and bakery",
+        "Weavers",
+        "Smithy",
+        "Joinery",
+        "Brewery",
+        "Engine works",
+        "Store"
+      ],
+      "rate": 0.65,
+      "more": [{"if": "year", "from": 80, "to": 260, "times": 1.5}],
+      "days": 16,
+      "wait": 45,
+      "costs": 3,
+      "risk": 0.14,
+      "alone": 0.3,
+      "of": ["road"],
+      "says": "had a load for the next town",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.02 },
+        { "tie": 0.08, "who": "street", "p": 0.05 },
+        {
+          "feel": "joy",
+          "by": 0.12,
+          "of": "road",
+          "who": "street",
+          "says": "sat on the cart shaft while {by} told of the next town",
+          "p": 0.01,
+          "more": [
+            { "if": "who.age", "from": 13, "to": 14, "times": 0 },
+            { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 },
+            { "if": "year", "from": 184, "to": 185, "times": 0 }
+          ]
+        },
+        {
+          "feel": "joy",
+          "by": 0.15,
+          "of": "road",
+          "who": "street",
+          "says": "rode to the next town beside {by}, high up in the cab",
+          "p": 0.008,
+          "more": [
+            { "if": "who.age", "from": 13, "to": 14, "times": 0 },
+            { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 },
+            { "if": "year", "from": 185, "to": 184, "times": 0 }
+          ]
+        },
+        {
+          "feel": "joy",
+          "by": 0.1,
+          "of": "sickness",
+          "who": "street",
+          "says": "heard from {by} that the fever two towns over had burned out",
+          "p": 0.001,
+          "more": [
+            { "if": "who.age", "from": 17, "to": 14, "times": 0 },
+            { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 },
+            { "if": "year", "from": 189, "to": 190, "times": 0 }
+          ]
+        },
+        {
+          "feel": "fear",
+          "by": 0.12,
+          "of": "sickness",
+          "who": "street",
+          "says": "heard from {by} that people were dying two towns over",
+          "p": 0.0015,
+          "more": [
+            { "if": "who.age", "from": 17, "to": 14, "times": 0 },
+            { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 },
+            { "if": "year", "from": 189, "to": 190, "times": 0 }
+          ]
+        },
+        {
+          "feel": "joy",
+          "by": 0.2,
+          "of": "horse",
+          "who": "worker",
+          "says": "slept on the load while the old horse found its own way home",
+          "p": 0.005,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        {
+          "feel": "joy",
+          "by": 0.2,
+          "of": "road",
+          "who": "worker",
+          "says": "watched the sun come up from the cab with the whole road empty",
+          "p": 0.004,
+          "more": [{"if": "year", "from": 185, "to": 184, "times": 0}]
+        },
+        {
+          "feel": "pride",
+          "by": 0.15,
+          "of": "work",
+          "who": "worker",
+          "says": "brought the wagon in with the horse fresh and every sack dry",
+          "p": 0.003,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        {
+          "feel": "pride",
+          "by": 0.15,
+          "of": "work",
+          "who": "worker",
+          "says": "brought a load in to the hour through ice and fog",
+          "p": 0.003,
+          "more": [{"if": "year", "from": 185, "to": 184, "times": 0}]
+        },
+        {
+          "feel": "pride",
+          "by": 0.35,
+          "of": "road",
+          "who": "worker",
+          "says": "had twenty years on the road behind them",
+          "p": 0.05,
+          "more": [{"if": "worker.years", "from": 20, "to": 19, "times": 0}, {"if": "who.mark/twenty years", "from": 0, "to": 1, "times": 0}]
+        },
+        { "mark": "twenty years", "on": "person", "who": "worker", "so": true },
+        { "need": "stable hand/horses for the night", "who": "worker", "p": 0.03, "more": [{"if": "year", "from": 184, "to": 185, "times": 0}] },
+        {
+          "hurt": [10, 30],
+          "lasting": 0.1,
+          "who": "worker",
+          "p": 0.0012,
+          "more": [{"if": "worker.years", "from": 5, "to": 25, "times": 4}, {"if": "year", "from": 185, "to": 220, "times": 0.4}],
+          "says": "felt the back give way under one sack too many"
+        }
+      ],
+      "bad": [
+        {
+          "kill": "drowned at a ford with a loaded wagon", "cause": "drowned",
+          "who": "worker",
+          "p": 0.0012,
+          "more": [
+            { "if": "year", "from": 184, "to": 185, "times": 0 },
+            { "if": "place.rain", "from": 600, "to": 2500, "times": 3 },
+            { "if": "place.mark/bridge", "from": 0, "to": 1, "times": 0.2 }
+          ]
+        },
+        { "till": -25, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "says": "lost good money on a load {by} delivered short and spoiled", "p": 0.2 },
+        {
+          "feel": "anger",
+          "by": 0.2,
+          "of": "drink",
+          "who": "client",
+          "says": "found a cask broached and {by} asleep under the wagon",
+          "p": 0.07,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        { "mark": "drinks", "on": "person", "for": 10, "who": "worker", "p": 0.25, "so": true },
+        {
+          "feel": "weary",
+          "by": 0.15,
+          "of": "road",
+          "who": "client",
+          "says": "waited three days for goods that stood by the road with {by} asleep in the cab",
+          "p": 0.07,
+          "more": [{"if": "year", "from": 185, "to": 184, "times": 0}]
+        },
+        { "tie": -0.25, "who": "client" },
+        { "pay": 6, "who": "client", "p": 0.4 },
+        { "name": -0.06 },
+        {
+          "feel": "shame",
+          "by": 0.2,
+          "of": "work",
+          "who": "worker",
+          "says": "tipped a whole load into the river mud at the ford",
+          "p": 0.05,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        {
+          "feel": "shame",
+          "by": 0.2,
+          "of": "horse",
+          "who": "worker",
+          "says": "flogged a tired horse up the hill until it would not rise",
+          "p": 0.03,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}, {"if": "who.hot", "from": 0.45, "to": 0.9, "times": 4}]
+        },
+        {
+          "feel": "shame",
+          "by": 0.2,
+          "of": "work",
+          "who": "worker",
+          "says": "laid the lorry on its side on a bend and the load across the road",
+          "p": 0.05,
+          "more": [{"if": "year", "from": 185, "to": 184, "times": 0}]
+        },
+        { "hurt": [4, 18], "lasting": 0.05, "who": "worker", "p": 0.05, "more": [{"if": "year", "from": 185, "to": 220, "times": 0.4}], "says": "strained the back heaving a wheel out of the mud" },
+        { "need": "groom/sick horse", "who": "worker", "p": 0.3, "more": [{"if": "year", "from": 184, "to": 185, "times": 0}] },
+        {
+          "feel": "grief",
+          "by": 0.35,
+          "of": "horse",
+          "who": "worker",
+          "says": "lost the old horse that had known every rut of the road",
+          "p": 0.08,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        { "till": -40, "who": "worker", "so": true },
+        { "need": "mechanic/brakes to mend", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 198, "to": 197, "times": 0}] },
+        { "need": "loader/load that shifts", "who": "worker", "p": 0.3, "more": [{"if": "year", "from": 185, "to": 184, "times": 0}] }
+      ],
+      "undone": [
+        { "till": -15, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "road", "who": "client", "says": "watched good wares wait in the shed for want of a cart", "p": 0.3 },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "road in winter",
+      "to": "place",
+      "season": "winter",
+      "rate": 0.55,
+      "more": [
+        { "if": "place.warm", "from": 11, "to": 16, "times": 0 },
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 1.6 },
+        { "if": "place.frost", "from": 0.2, "to": 1, "times": 2.5 },
+        { "if": "year", "from": 170, "to": 260, "times": 0.5 }
+      ],
+      "days": 6,
+      "hands": 2,
+      "wait": 20,
+      "costs": 3,
+      "dues": true,
+      "risk": 0.18,
+      "alone": 0.25,
+      "of": ["road", "cold"],
+      "says": "had to take the winter road for the whole place",
+      "done": [
+        { "name": 0.05 },
+        { "tie": 0.12, "who": "street", "p": 0.3 },
+        {
+          "feel": "joy",
+          "by": 0.1,
+          "of": "road",
+          "who": "street",
+          "says": "ran out to see the first cart come through the snow",
+          "p": 0.2,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        {
+          "feel": "joy",
+          "by": 0.1,
+          "of": "road",
+          "who": "street",
+          "says": "stood in the snow and cheered the first lorry through",
+          "p": 0.2,
+          "more": [{"if": "year", "from": 185, "to": 184, "times": 0}]
+        },
+        { "feel": "pride", "by": 0.25, "of": "road", "who": "worker", "says": "brought the flour through when everybody said the road was gone", "p": 0.12 },
+        { "feel": "weary", "by": 0.1, "of": "cold", "who": "worker", "says": "came in with ice in the beard and feet like wood", "p": 0.15 },
+        { "need": "stable hand/horses for the night", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 184, "to": 185, "times": 0}] }
+      ],
+      "bad": [
+        {
+          "kill": "frozen on the winter road beside a stuck cart",
+          "who": "worker",
+          "p": 0.012,
+          "more": [{"if": "place.frost", "from": 0.3, "to": 1, "times": 3}, {"if": "year", "from": 150, "to": 230, "times": 0.15}]
+        },
+        { "need": "haulier/driver who does not come back", "who": "boss", "more": [{"if": "year", "from": 185, "to": 184, "times": 0}], "so": true },
+        {
+          "hurt": [8, 30],
+          "lasting": 0.12,
+          "who": "worker",
+          "p": 0.12,
+          "more": [{"if": "year", "from": 190, "to": 260, "times": 0.3}],
+          "says": "lost two toes to the frost on the road"
+        },
+        { "feel": "fear", "by": 0.35, "of": "cold", "who": "worker", "says": "sat out a night in the snow not sure of seeing morning", "p": 0.25 },
+        { "need": "police officer/somebody missing", "who": "worker", "p": 0.15 },
+        {
+          "feel": "grief",
+          "by": 0.3,
+          "of": "horse",
+          "who": "worker",
+          "says": "had to leave the old horse dead in the drift",
+          "p": 0.1,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        { "till": -30, "who": "worker", "so": true },
+        { "need": "mechanic/car that will not start", "who": "worker", "p": 0.3, "more": [{"if": "year", "from": 198, "to": 197, "times": 0}] },
+        {
+          "feel": "weary",
+          "by": 0.14,
+          "of": "food",
+          "who": "all",
+          "says": "went short while the road stayed shut",
+          "more": [{"if": "year", "from": 170, "to": 260, "times": 0.4}],
+          "share": 0.07
+        },
+        { "need": "baker/no bread in the morning", "p": 0.2 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        {
+          "feel": "weary",
+          "by": 0.2,
+          "of": "food",
+          "who": "all",
+          "says": "ate thin soup for weeks while no cart came through",
+          "more": [{"if": "year", "from": 170, "to": 260, "times": 0.4}],
+          "share": 0.1
+        },
+        { "need": "baker/no bread in the morning", "p": 0.35 },
+        { "need": "delivery driver/snowed-in customer", "p": 0.25, "more": [{"if": "year", "from": 130, "to": 129, "times": 0}] }
+      ]
+    },
+    {
+      "id": "wreck on the road",
+      "to": "person",
+      "rate": 0.0005,
+      "more": [
+        { "if": "person.age", "from": 17, "to": 15, "times": 0 },
+        { "if": "person.works", "from": 0, "to": 1, "times": 2 },
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 1.5 },
+        { "if": "place.rain", "from": 800, "to": 3000, "times": 1.6 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.6 },
+        { "if": "year", "from": 185, "to": 230, "times": 1.8 }
+      ],
+      "days": 1,
+      "hands": 3,
+      "wait": 3,
+      "costs": 1,
+      "risk": 0.12,
+      "alone": 0.35,
+      "of": ["road"],
+      "says": "was in a wreck on the road",
+      "done": [
+        { "tie": 0.2, "who": "client" },
+        { "name": 0.03 },
+        {
+          "feel": "joy",
+          "by": 0.12,
+          "of": "road",
+          "who": "client",
+          "says": "was hauled out of the ditch and set on the way again by {by}",
+          "p": 0.2,
+          "more": [{"if": "worker.skill", "from": 0.02, "to": 0, "times": 0}]
+        },
+        { "feel": "pride", "by": 0.18, "of": "road", "who": "worker", "says": "got {by} out of a ditch that others had given up on", "p": 0.03 },
+        { "need": "bonesetter/bone to set", "who": "client", "p": 0.1, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.1, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] },
+        { "need": "mechanic/wreck to repair", "who": "client", "p": 0.3, "more": [{"if": "year", "from": 198, "to": 197, "times": 0}] }
+      ],
+      "bad": [
+        { "need": "fire fighter/people in a wreck", "who": "client", "p": 0.12, "more": [{"if": "year", "from": 130, "to": 129, "times": 0}] },
+        { "need": "bonesetter/bone to set", "who": "client", "else": true, "p": 0.25, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/broken bone", "who": "client", "else": true, "p": 0.25, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] },
+        { "need": "mechanic/wreck to repair", "who": "client", "p": 0.4, "more": [{"if": "year", "from": 198, "to": 197, "times": 0}] },
+        { "need": "groom/sick horse", "who": "client", "p": 0.2, "more": [{"if": "year", "from": 184, "to": 185, "times": 0}] },
+        {
+          "feel": "anger",
+          "by": 0.2,
+          "of": "road",
+          "who": "client",
+          "says": "found what {by} dragged out of the ditch hardly worth taking home",
+          "p": 0.4,
+          "more": [{"if": "who.age", "from": 17, "to": 14, "times": 0}]
+        },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.06, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.06, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.15, "of": "road", "who": "client", "says": "walked home and left the wreck lying in the ditch", "p": 0.6 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "says": "came back to a ditched load picked clean", "p": 0.3 },
+        { "need": "fire fighter/people in a wreck", "who": "client", "p": 0.1, "more": [{"if": "year", "from": 130, "to": 129, "times": 0}] },
+        { "need": "bonesetter/bone to set", "who": "client", "else": true, "p": 0.2, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/broken bone", "who": "client", "else": true, "p": 0.2, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] }
+      ]
+    },
+    {
+      "id": "household to move",
+      "to": "home",
+      "when": "moving in",
+      "rate": 0.5,
+      "years": [185, 999],
+      "days": 2,
+      "hands": 2,
+      "wait": 20,
+      "costs": 1,
+      "risk": 0.1,
+      "alone": 0.6,
+      "of": ["road", "house"],
+      "says": "moved the household",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.02 },
+        {
+          "feel": "joy",
+          "by": 0.14,
+          "of": "house",
+          "who": "family",
+          "says": "rode to the new house in the cab beside {by}",
+          "p": 0.25,
+          "more": [
+            { "if": "who.age", "from": 13, "to": 14, "times": 0 },
+            { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }
+          ]
+        }
+      ],
+      "bad": [
+        {
+          "feel": "anger",
+          "by": 0.15,
+          "of": "house",
+          "who": "client",
+          "says": "found half the crockery broken when {by} opened the lorry",
+          "p": 0.4
+        },
+        { "tie": -0.25, "who": "client" },
+        { "pay": 4, "who": "client", "p": 0.4 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        {
+          "feel": "weary",
+          "by": 0.12,
+          "of": "house",
+          "who": "family",
+          "says": "carried the beds to the new house on their own backs",
+          "p": 0.4,
+          "more": [{"if": "who.age", "from": 17, "to": 14, "times": 0}]
+        }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "off the road",
+      "rate": 0.014,
+      "of": ["road"],
+      "more": [
+        { "if": "person.grief", "from": 0, "to": 0.5, "times": 2 },
+        { "if": "person.age", "from": 30, "to": 17, "times": 1.6 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 1.8 },
+        { "if": "year", "from": 270, "to": 300, "times": 0.6 }
+      ],
+      "says": "came off the road with a full load",
+      "then": [
+        { "kill": "under the wheels of their own wagon", "who": "worker", "p": 0.11, "more": [{"if": "year", "from": 184, "to": 185, "times": 0}] },
+        { "kill": "at the wheel of a lorry in the dead of night", "who": "worker", "p": 0.022, "more": [{"if": "year", "from": 185, "to": 184, "times": 0}] },
+        { "need": "haulier/driver who does not come back", "who": "boss", "more": [{"if": "year", "from": 185, "to": 184, "times": 0}], "so": true },
+        { "need": "police officer/somebody missing", "who": "worker", "p": 0.1 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.75, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.75, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] },
+        {
+          "feel": "fear",
+          "by": 0.3,
+          "of": "road",
+          "who": "worker",
+          "says": "dozed on the shaft and woke with a wheel across the leg",
+          "p": 0.4,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        {
+          "feel": "fear",
+          "by": 0.3,
+          "of": "road",
+          "who": "worker",
+          "says": "woke as the lorry left the road",
+          "p": 0.4,
+          "more": [{"if": "year", "from": 185, "to": 184, "times": 0}]
+        },
+        {
+          "feel": "fear",
+          "by": 0.2,
+          "of": "road",
+          "who": "kin",
+          "says": "sat up for {by}, who was carried home in the back of a stranger's cart",
+          "p": 0.4,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        { "need": "dispatcher/driver too long at the wheel", "who": "worker", "p": 0.5, "more": [{"if": "year", "from": 185, "to": 184, "times": 0}] },
+        { "need": "mechanic/wreck to repair", "who": "worker", "p": 0.6, "more": [{"if": "year", "from": 198, "to": 197, "times": 0}] },
+        { "till": -30, "who": "worker", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "ran somebody down",
+      "rate": 0.004,
+      "of": ["road"],
+      "more": [
+        { "if": "person.grief", "from": 0, "to": 0.5, "times": 2 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 3 },
+        { "if": "person.hot", "from": 0.45, "to": 0.9, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "place.people", "from": 60, "to": 900, "times": 2 },
+        { "if": "year", "from": 190, "to": 240, "times": 1.6 }
+      ],
+      "says": "ran somebody down on the road",
+      "then": [
+        { "kill": "under the wheels of a cart", "who": "other", "p": 0.2, "more": [{"if": "year", "from": 184, "to": 185, "times": 0}] },
+        { "kill": "under the wheels of a lorry", "who": "other", "p": 0.26, "more": [{"if": "year", "from": 185, "to": 184, "times": 0}] },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.9, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.9, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] },
+        { "feel": "fear", "by": 0.3, "of": "road", "who": "other", "says": "was knocked down by {by} and flinched at wheels ever after", "p": 0.6 },
+        { "tie": -0.5, "who": "other" },
+        { "feel": "shame", "by": 0.6, "of": "road", "who": "worker", "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "says": "could not forget that it was their own wheels that ran over {other}" },
+        { "feel": "shame", "by": 0.3, "of": "road", "who": "worker", "else": true, "says": "was slow to forget running {other} down" },
+        {
+          "feel": "fear",
+          "by": 0.5,
+          "of": "road",
+          "who": "worker",
+          "says": "could not take up the reins without seeing {other} in the road",
+          "p": 0.35,
+          "more": [{"if": "year", "from": 184, "to": 185, "times": 0}]
+        },
+        {
+          "feel": "fear",
+          "by": 0.5,
+          "of": "road",
+          "who": "worker",
+          "says": "could not climb into a cab without seeing {other} in the lamps",
+          "p": 0.35,
+          "more": [{"if": "year", "from": 185, "to": 184, "times": 0}]
+        },
+        {
+          "need": "lawyer/somebody accused",
+          "who": "worker",
+          "p": 0.5,
+          "more": [{"if": "year", "from": 170, "to": 169, "times": 0}, {"if": "case.dead", "from": 1, "to": 0, "times": 0}]
+        },
+        { "need": "police officer/brawl in the street", "who": "worker", "p": 0.08 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.35, "more": [{"if": "year", "from": 189, "to": 190, "times": 0}] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.35, "more": [{"if": "year", "from": 190, "to": 189, "times": 0}] },
+        {
+          "mark": "drinks",
+          "on": "person",
+          "for": 8,
+          "who": "worker",
+          "p": 0.15,
+          "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}, {"if": "who.hard", "from": 0.3, "to": 0.9, "times": 0.4}]
+        },
+        {
+          "feel": "anger",
+          "by": 0.35,
+          "of": "road",
+          "who": "street",
+          "says": "would not give {by} a good day after what the wheels did",
+          "p": 0.2,
+          "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}, {"if": "who.age", "from": 17, "to": 14, "times": 0}]
+        },
+        { "tie": -0.3, "who": "street", "p": 0.2 },
+        { "name": -0.15 }
+      ]
+    },
+    {
+      "id": "waylaid",
+      "rate": 0.006,
+      "of": ["night"],
+      "more": [
+        { "if": "place.woods", "from": 0.1, "to": 0.9, "times": 2.5 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 2 },
+        { "if": "year", "from": 60, "to": 200, "times": 0.25 }
+      ],
+      "says": "was stopped on a dark road",
+      "then": [
+        { "kill": "of a blow from robbers on the road", "who": "worker", "p": 0.02 },
+        { "feel": "fear", "by": 0.4, "of": "road", "who": "worker", "says": "saw men step out of the dark and take the whole load" },
+        { "till": -40, "who": "worker" },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] },
+        { "tie": -0.35, "who": "boss", "p": 0.35, "more": [{"if": "worker.boss", "from": 0, "to": 1, "times": 0}] },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "says": "saw the master wonder whether the load had been sold on the way", "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.25, "more": [{"if": "year", "from": 170, "to": 169, "times": 0}], "so": true }
+      ]
+    },
+    {
+      "id": "fever off the road",
+      "rate": 0.06,
+      "of": ["sickness"],
+      "more": [{"if": "year", "from": 120, "to": 240, "times": 0.4}, {"if": "place.frost", "from": 0.4, "to": 1, "times": 1.5}],
+      "says": "brought a fever home from a sick town",
+      "then": [
+        { "need": "healer/fever to watch", "who": "worker", "more": [{"if": "year", "from": 89, "to": 90, "times": 0}] },
+        { "need": "doctor/high fever", "who": "worker", "more": [{"if": "year", "from": 90, "to": 89, "times": 0}] },
+        { "need": "healer/fever to watch", "who": "kin", "p": 0.2, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}], "after": [4, 14] },
+        { "feel": "shame", "by": 0.25, "of": "sickness", "who": "worker", "says": "lay knowing who had carried the fever into the house", "p": 0.6, "so": true },
+        { "need": "doctor/high fever", "who": "kin", "p": 0.2, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}], "after": [4, 14] },
+        { "feel": "shame", "by": 0.25, "of": "sickness", "who": "worker", "says": "lay knowing who had carried the fever into the house", "p": 0.6, "so": true },
+        { "need": "healer/fever to watch", "who": "street", "p": 0.06, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}], "after": [5, 20] },
+        { "tie": -0.25, "so": true },
+        { "need": "doctor/high fever", "who": "street", "p": 0.06, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}], "after": [5, 20] },
+        { "tie": -0.25, "so": true },
+        {
+          "feel": "fear",
+          "by": 0.2,
+          "of": "stranger",
+          "who": "street",
+          "says": "shut the door on {by}, who came from where they were dying",
+          "p": 0.05,
+          "more": [{"if": "year", "from": 89, "to": 90, "times": 0}, {"if": "who.age", "from": 17, "to": 14, "times": 0}]
+        }
+      ]
+    },
+    {
+      "id": "never at home",
+      "rate": 0.05,
+      "of": ["family"],
+      "more": [
+        { "if": "person.alone", "from": 0, "to": 1, "times": 0.2 },
+        { "if": "person.kids", "from": 0, "to": 3, "times": 2.5 },
+        { "if": "year", "from": 170, "to": 230, "times": 1.5 }
+      ],
+      "says": "was hardly ever at home",
+      "then": [
+        {
+          "feel": "weary",
+          "by": 0.2,
+          "of": "family",
+          "who": "kin",
+          "says": "kept the house alone while {by} was on the road",
+          "p": 0.5,
+          "more": [{"if": "who.age", "from": 17, "to": 14, "times": 0}]
+        },
+        {
+          "feel": "weary",
+          "by": 0.12,
+          "of": "road",
+          "who": "kin",
+          "says": "grew up with {by} always somewhere down the road",
+          "p": 0.3,
+          "more": [{"if": "who.age", "from": 13, "to": 14, "times": 0}]
+        },
+        {
+          "feel": "joy",
+          "by": 0.15,
+          "of": "road",
+          "who": "kin",
+          "says": "waited up for {by}, who had something from the town in a coat pocket",
+          "p": 0.2,
+          "more": [{"if": "who.age", "from": 13, "to": 14, "times": 0}]
+        },
+        {
+          "feel": "shame",
+          "by": 0.25,
+          "of": "family",
+          "who": "worker",
+          "says": "came home to a child that hid from a stranger",
+          "p": 0.25,
+          "more": [{"if": "person.kids", "from": 1, "to": 0, "times": 0}, {"if": "person.age", "from": 45, "to": 55, "times": 0}]
+        },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.1, "more": [{"if": "person.alone", "from": 0, "to": 1, "times": 0}] },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 189, "to": 190, "times": 0}] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 190, "to": 189, "times": 0}] }
+      ]
+    }
+  ]
+}

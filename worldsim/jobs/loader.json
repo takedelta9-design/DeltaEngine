@@ -1,0 +1,200 @@
+{
+  "job": "loader",
+  "titles": ["loader"],
+  "about": "Puts the load on the lorry, so that it is all still there, and nobody under it, at the other end.",
+  "years": 0.7,
+  "age": 16,
+  "near": ["carter", "labourer", "storeroom hand"],
+  "draw": { "hard": 0.7, "bold": 0.2, "curious": -0.3, "warm": 0.1 },
+  "hours": [4, 16],
+  "of": ["work", "road"],
+  "works": [
+    {
+      "id": "lorry to load",
+      "to": "firm",
+      "at": ["Haulage", "Fishery", "Mill and bakery", "Brewery", "Engine works", "Joinery", "Weavers"],
+      "rate": 0.3,
+      "years": [185, 999],
+      "more": [{ "if": "firm.is/Haulage", "from": 0, "to": 1, "times": 30 }],
+      "days": 7,
+      "hands": 2,
+      "wait": 5,
+      "risk": 0.22,
+      "risk_more": [{ "if": "worker.age", "from": 22, "to": 16, "times": 1.6 }],
+      "alone": 0.55,
+      "of": ["work"],
+      "says": "had a lorry to load",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.02 },
+        { "tie": 0.12, "who": "crew", "p": 0.08 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.004, "says": "stacked a load to the roof that came through without one crate broken" },
+        { "feel": "joy", "by": 0.15, "of": "work", "who": "worker", "p": 0.004, "says": "sang the heave with the gang till the last sack was up", "more": [{ "if": "year", "from": 249, "to": 250, "times": 0 }] },
+        { "feel": "joy", "by": 0.15, "of": "machine", "who": "worker", "p": 0.004, "says": "was the first in the yard to drive the lifting truck", "more": [{ "if": "year", "from": 250, "to": 249, "times": 0 }] }
+      ],
+      "bad": [
+        { "till": -15, "who": "client" },
+        { "need": "loader/load that shifts", "who": "mates", "same": true, "p": 0.15, "more": [{ "if": "who.is/carter", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.18, "of": "money", "who": "client", "p": 0.12, "says": "opened crates that {by} had stowed and found them in pieces" },
+        { "tie": -0.15, "who": "client" },
+        { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.05, "says": "put the heavy crates on top of the light ones" },
+        { "need": "haulier/late delivery", "p": 0.08 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "need": "haulier/late delivery", "p": 0.2 },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "staff", "p": 0.15, "says": "heaved the whole load up alone because there was no loader", "more": [{ "if": "who.is/dispatcher", "from": 0, "to": 1, "times": 0 }] },
+        { "hurt": [3, 14], "lasting": 0.03, "who": "staff", "p": 0.03, "says": "wrenched the back loading alone", "more": [{ "if": "who.is/dispatcher", "from": 0, "to": 1, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "load that shifts",
+      "to": "person",
+      "rate": 0,
+      "years": [185, 999],
+      "days": 1,
+      "hands": 2,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.22,
+      "alone": 0.4,
+      "dues": true,
+      "of": ["road"],
+      "says": "had a load shift behind them",
+      "done": [
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.04 },
+        { "feel": "fear", "by": 0.2, "of": "road", "who": "client", "p": 0.05, "says": "felt the lorry lean as the load went over to one side" },
+        { "feel": "joy", "by": 0.14, "of": "work", "who": "worker", "p": 0.05, "says": "roped a leaning load tight again at the side of the road" }
+      ],
+      "bad": [
+        { "kill": "under a load that came down off a lorry", "who": "worker", "p": 0.015, "cause": "accident", "call": "crushed" },
+        { "need": "doctor/broken bone", "who": "worker", "else": "crushed", "p": 0.15 },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "else": "crushed", "p": 0.4, "says": "saw the load they had just made fast go over into the road" },
+        { "need": "carter/wreck on the road", "who": "client", "p": 0.25 },
+        { "till": -30, "who": "client" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "need": "carter/wreck on the road", "who": "client", "p": 0.3 },
+        { "hurt": [5, 20], "lasting": 0.03, "who": "client", "p": 0.08, "says": "was hurt making a load fast alone" },
+        { "feel": "fear", "by": 0.2, "of": "road", "who": "client", "p": 0.3, "says": "crept home with the load leaning over the side" }
+      ]
+    },
+    {
+      "id": "heavy piece to get aboard",
+      "to": "firm",
+      "at": ["Engine works", "Joinery", "Quarry"],
+      "rate": 0.5,
+      "years": [185, 999],
+      "days": 3,
+      "hands": 4,
+      "wait": 20,
+      "risk": 0.24,
+      "alone": 0.2,
+      "of": ["work", "machine"],
+      "says": "had a piece to get aboard that no two could lift",
+      "done": [
+        { "tie": 0.05, "who": "client" },
+        { "name": 0.04 },
+        { "tie": 0.15, "who": "crew", "p": 0.2 },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.06, "says": "got an engine block onto a lorry with ropes, planks and one shout" }
+      ],
+      "bad": [
+        { "kill": "under a piece that slipped the ropes", "who": "crew", "p": 0.006, "cause": "accident", "call": "crushed" },
+        { "feel": "grief", "by": 0.35, "of": "work", "who": "crew", "so": "crushed", "says": "lost a mate under a load they all had hold of" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.12 },
+        { "need": "doctor/broken bone", "who": "crew", "p": 0.05 },
+        { "feel": "fear", "by": 0.35, "of": "work", "who": "crew", "p": 0.12, "says": "heard the rope go and jumped just in time" },
+        { "till": -60, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "watched a new engine drop off the tail of the lorry" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "need": "crane operator/heavy lift", "who": "client", "p": 0.35 },
+        { "till": -20, "who": "client" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "caught by a backing lorry",
+      "rate": 0.005,
+      "years": [185, 999],
+      "of": ["road"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 },
+        { "if": "year", "from": 250, "to": 290, "times": 0.5 }
+      ],
+      "says": "was caught between a backing lorry and the loading bay",
+      "then": [
+        { "kill": "between a backing lorry and the loading bay", "who": "worker", "p": 0.14, "call": "dead" },
+        { "feel": "shame", "by": 0.55, "of": "road", "who": "mates", "p": 0.25, "so": "dead", "says": "backed the lorry and heard {by} cry out", "more": [{ "if": "who.is/carter", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "grief", "by": 0.3, "of": "work", "who": "mates", "so": "dead", "p": 0.5, "says": "lost the one who had always called them back" },
+        { "need": "doctor/broken bone", "who": "worker", "else": "dead", "p": 0.8 },
+        { "feel": "fear", "by": 0.4, "of": "road", "who": "worker", "else": "dead", "p": 0.4, "says": "will not stand behind a lorry with its engine running" }
+      ]
+    },
+    {
+      "id": "back gone",
+      "rate": 0.045,
+      "years": [185, 999],
+      "of": ["work"],
+      "more": [
+        { "if": "person.age", "from": 30, "to": 58, "times": 2.5 },
+        { "if": "worker.years", "from": 3, "to": 20, "times": 1.6 },
+        { "if": "year", "from": 250, "to": 290, "times": 0.5 }
+      ],
+      "says": "felt something give in the back under a sack",
+      "then": [
+        { "hurt": [6, 40], "lasting": 0.07, "who": "worker" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "leave": "quits", "who": "worker", "p": 0.05, "says": "could not lift any more and went home for good" }
+      ]
+    },
+    {
+      "id": "off the tail",
+      "rate": 0.016,
+      "years": [185, 999],
+      "of": ["height"],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 0, "times": 1.6 },
+        { "if": "place.frost", "from": 0.3, "to": 1, "times": 2 }
+      ],
+      "says": "stepped back off the tail of a loaded lorry",
+      "then": [
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.4, "call": "bone" },
+        { "hurt": [2, 10], "who": "worker", "else": "bone", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "strap across the hand",
+      "rate": 0.014,
+      "years": [185, 999],
+      "of": ["tools"],
+      "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }],
+      "says": "had a hand laid open by a strap that sprang",
+      "then": [
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.6 },
+        { "feel": "fear", "by": 0.2, "of": "tools", "who": "worker", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "leaking drum",
+      "rate": 0.006,
+      "years": [225, 999],
+      "of": ["poison"],
+      "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }],
+      "says": "breathed what ran out of a split drum",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.3, "call": "seen" },
+        { "hurt": [3, 20], "who": "worker", "lasting": 0.05, "else": "seen" },
+        { "feel": "fear", "by": 0.3, "of": "poison", "who": "worker", "p": 0.4, "says": "never again opened a lorry without sniffing first" },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "mates", "p": 0.2, "says": "learnt that the drums had never been marked for what was in them" }
+      ]
+    }
+  ]
+}

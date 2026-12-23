@@ -1,0 +1,164 @@
+{
+  "job": "assembler",
+  "titles": ["assembler"],
+  "about": "The same movement four thousand times a day, and the whole line waits on each.",
+  "years": 0.4,
+  "age": 14,
+  "near": ["fitter"],
+  "draw": { "hard": 0.4, "curious": -0.5, "warm": 0.2 },
+  "hours": [6, 14],
+  "of": ["machine", "noise", "work"],
+  "works": [
+    {
+      "id": "shift at the line",
+      "to": "firm",
+      "at": ["Engine works"],
+      "rate": 4,
+      "years": [185, 999],
+      "more": [
+        { "if": "firm.people", "from": 6, "to": 60, "times": 2 },
+        { "if": "firm.money", "from": -0.5, "to": 2, "times": 1.5 }
+      ],
+      "days": 20,
+      "hands": 8,
+      "wait": 40,
+      "risk": 0.1,
+      "of": ["machine", "work"],
+      "says": "the line had a month's order to get through",
+      "done": [
+        { "till": 8, "who": "client" },
+        { "tie": 0.14, "who": "crew", "p": 0.08 },
+        { "feel": "joy", "by": 0.15, "of": "crowd", "who": "crew", "p": 0.006, "says": "sang down the whole line to the beat of the machines" },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.003, "says": "kept the line going a month without one stop" }
+      ],
+      "bad": [
+        { "till": -20, "who": "client" },
+        { "need": "fitter/engine to put together", "who": "client", "p": 0.05, "after": [20, 120] },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.05, "says": "let a wrong part go by and saw it come back" },
+        { "tie": -0.2, "who": "crew", "p": 0.05 },
+        { "name": -0.02 }
+      ],
+      "undone": [
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "staff", "share": 0.03, "says": "stayed late night after night to make up the order" }
+      ]
+    },
+    {
+      "id": "slipped belt",
+      "to": "firm",
+      "at": ["Engine works"],
+      "rate": 3,
+      "years": [185, 999],
+      "more": [
+        { "if": "firm.age", "from": 10, "to": 70, "times": 1.4 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.8 },
+        { "if": "year", "from": 250, "to": 200, "times": 1.5 },
+        { "if": "firm.mark/guard", "from": 0, "to": 1, "times": 0.6 }
+      ],
+      "days": 0.3,
+      "wait": 2,
+      "risk": 0.2,
+      "alone": 0.2,
+      "of": ["machine"],
+      "says": "a belt slipped off and the line stood",
+      "done": [
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "kill": "drawn under a belt they had reached for while it ran", "who": "worker", "p": 0.0025, "more": [{ "if": "year", "from": 215, "to": 270, "times": 0.3 }], "call": "dead" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.12, "else": "dead", "call": "cut" },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "so": "cut", "says": "had a hand taken by a belt they reached for" },
+        { "feel": "shame", "by": 0.5, "of": "machine", "who": "boss", "so": "dead", "says": "would not stop the line for a slipped belt" },
+        { "news": "Somebody at {place} is taken by a running belt.", "weight": 0.4, "so": "dead" },
+        { "till": -10, "who": "client" }
+      ],
+      "undone": [
+        { "shut": 2, "who": "client", "p": 0.5 },
+        { "till": -15, "who": "client" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "first week on the line",
+      "rate": 0.6,
+      "years": [185, 999],
+      "more": [
+        { "if": "worker.years", "from": 1, "to": 2, "times": 0 }
+      ],
+      "says": "could not keep up on the first week at the line",
+      "then": [
+        { "feel": "shame", "by": 0.1, "of": "work", "who": "worker", "p": 0.25 },
+        { "tie": 0.35, "who": "mates", "p": 0.12 },
+        { "feel": "joy", "by": 0.15, "of": "work", "who": "worker", "p": 0.2, "says": "had an old hand take their place for an hour and show them the knack" }
+      ]
+    },
+    {
+      "id": "wrists give out",
+      "rate": 0.018,
+      "years": [185, 999],
+      "more": [
+        { "if": "worker.years", "from": 2, "to": 14, "times": 3 },
+        { "if": "person.age", "from": 30, "to": 55, "times": 1.6 },
+        { "if": "year", "from": 240, "to": 300, "times": 0.6 }
+      ],
+      "says": "could not close a hand on a spanner any more",
+      "then": [
+        { "hurt": [10, 40], "who": "worker", "lasting": 0.07 },
+        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker", "p": 0.6 },
+        { "leave": "quits", "who": "worker", "p": 0.06 }
+      ]
+    },
+    {
+      "id": "caught in the line",
+      "rate": 0.008,
+      "years": [185, 999],
+      "more": [
+        { "if": "worker.years", "from": 8, "to": 0, "times": 2 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.3 }
+      ],
+      "says": "was caught in the moving line",
+      "then": [
+        { "kill": "crushed where the line runs into the press", "who": "worker", "p": 0.02, "call": "dead" },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.8, "else": "dead" },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.5, "else": "dead" },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.15, "says": "saw the line take {by} and hammered on the stop" }
+      ]
+    },
+    {
+      "id": "the line runs faster",
+      "rate": 0.05,
+      "years": [185, 999],
+      "more": [
+        { "if": "firm.money", "from": 1, "to": -0.8, "times": 1.8 },
+        { "if": "year", "from": 190, "to": 230, "times": 2 },
+        { "if": "year", "from": 250, "to": 290, "times": 0.5 },
+        { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }
+      ],
+      "says": "had the line set faster than a hand could go",
+      "then": [
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "worker", "p": 0.25 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.4 },
+        { "need": "factory owner/strike at the factory", "who": "boss", "p": 0.025, "after": [3, 40] },
+        { "leave": "quits", "who": "worker", "p": 0.03, "says": "walked out rather than keep up with the line" }
+      ]
+    },
+    {
+      "id": "the same movement",
+      "rate": 0.03,
+      "years": [185, 999],
+      "more": [
+        { "if": "person.curious", "from": 0.3, "to": 0.9, "times": 2.5 },
+        { "if": "worker.years", "from": 1, "to": 8, "times": 1.5 }
+      ],
+      "of": ["work"],
+      "says": "could not stop their hands going through the movement in their sleep",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2 },
+        { "mark": "drinks", "on": "person", "for": 3, "who": "worker", "p": 0.1 },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "kin", "p": 0.3, "says": "lay awake beside {by} working the line in their sleep" }
+      ]
+    }
+  ]
+}

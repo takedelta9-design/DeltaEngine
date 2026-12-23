@@ -1,0 +1,336 @@
+{
+  "job": "stonecutter",
+  "titles": ["stonecutter"],
+  "about": "Cuts what stays: the stone over a door, the name on a grave, the stone that grinds the flour.",
+  "years": 5,
+  "near": ["mason", "quarryman"],
+  "draw": { "hard": 0.5, "curious": 0.3, "hot": -0.3, "bold": -0.1 },
+  "hours": [7, 17],
+  "of": ["tools", "grave"],
+  "works": [
+    {
+      "id": "gravestone",
+      "to": "home",
+      "when": "death",
+      "rate": 0.55,
+      "years": [4, 999],
+      "more": [
+        { "if": "year", "from": 200, "to": 4, "times": 0.3 },
+        { "if": "year", "from": 230, "to": 290, "times": 0.65 },
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 0.3 },
+        { "if": "person.purse", "from": 3, "to": 10, "times": 1.4 },
+        { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 1.25 },
+        { "if": "home.mark/headstone", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 7,
+      "wait": 250,
+      "costs": 14,
+      "risk": 0.1,
+      "of": ["grave"],
+      "says": "wanted a stone for {other}",
+      "done": [
+        { "mark": "headstone", "on": "home", "who": "client", "for": 1 },
+        { "ease": "grief", "by": 0.2, "who": "family" },
+        { "tie": 0.2, "who": "client", "says": "a stone cut well" },
+        { "name": 0.04 },
+        { "feel": "pride", "by": 0.15, "of": "grave", "who": "worker", "p": 0.016, "more": [{ "if": "worker.skill", "from": 0.8, "to": 0.5, "times": 0 }], "says": "cut a stone for {other} that people stop on the path to read" },
+        { "feel": "weary", "by": 0.12, "of": "grave", "who": "worker", "p": 0.01, "more": [{ "if": "worker.years", "from": 15, "to": 5, "times": 0 }], "says": "had cut the names of too many neighbours" },
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 119, "to": 120, "times": 0 }] },
+        { "need": "quarryman/stone to break", "who": "worker", "p": 0.15 }
+      ],
+      "bad": [
+        { "mark": "headstone", "on": "home", "who": "client", "for": 1 },
+        { "feel": "anger", "by": 0.3, "of": "grave", "who": "client", "p": 0.25, "more": [{ "if": "year", "from": 220, "to": 280, "times": 0.3 }], "says": "found the name of {other} cut wrong on the stone" },
+        { "tie": -0.4, "so": true, "says": "a name cut wrong" },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "so": true, "p": 0.6, "says": "cut a name wrong in a stone that will stand three hundred years" },
+        { "feel": "anger", "by": 0.2, "of": "grave", "else": true, "p": 0.25, "says": "saw the stone for {other} split within the year along a flaw in it" },
+        { "name": -0.09 },
+        { "pay": 6, "who": "client", "p": 0.3 },
+        { "need": "stonecutter/leaning headstone", "who": "client", "p": 0.2, "after": [700, 3600] }
+      ],
+      "undone": [
+        { "mark": "headstone", "on": "home", "who": "client", "for": 1 },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "client", "p": 0.5, "more": [{ "if": "who.purse", "from": 0.5, "to": 1.5, "times": 0 }], "says": "could not pay for a stone and let {other} lie without a name" },
+        { "feel": "weary", "by": 0.1, "of": "grave", "else": true, "p": 0.3, "says": "had nothing but two boards nailed in a cross to put over {other}" }
+      ]
+    },
+    {
+      "id": "stone for a doorway",
+      "to": "home",
+      "rate": 0.0035,
+      "years": [4, 999],
+      "more": [
+        { "if": "home.age", "from": 15, "to": 60, "times": 3 },
+        { "if": "home.wear", "from": 0.1, "to": 0.5, "times": 2 },
+        { "if": "year", "from": 185, "to": 260, "times": 0.3 }
+      ],
+      "days": 5,
+      "wait": 100,
+      "costs": 6,
+      "risk": 0.1,
+      "alone": 0.2,
+      "of": ["house", "tools"],
+      "says": "needed stone for a doorway",
+      "done": [
+        { "wear": -0.05 },
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "joy", "by": 0.12, "of": "house", "who": "family", "p": 0.05, "says": "saw the year cut into the new stone over the door at home" },
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 119, "to": 120, "times": 0 }] },
+        { "need": "quarryman/stone to break", "who": "worker", "p": 0.2 }
+      ],
+      "bad": [
+        { "wear": 0.06 },
+        { "feel": "anger", "by": 0.2, "of": "house", "who": "client", "p": 0.6, "says": "saw the new lintel crack over the door before the year was out" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.08 },
+        { "need": "mason/damp wall", "who": "client", "p": 0.15, "after": [100, 1100] },
+        { "need": "stonecutter/stone for a doorway", "who": "client", "p": 0.3, "after": [100, 700] }
+      ],
+      "undone": [
+        { "wear": 0.03 },
+        { "feel": "weary", "by": 0.06, "of": "house", "who": "client", "p": 0.15, "says": "stepped over a broken doorstone all winter" }
+      ]
+    },
+    {
+      "id": "mill stone",
+      "to": "firm",
+      "at": ["Mill and bakery"],
+      "rate": 0.045,
+      "years": [4, 179],
+      "more": [
+        { "if": "year", "from": 130, "to": 175, "times": 0.25 }
+      ],
+      "days": 18,
+      "hands": 2,
+      "wait": 90,
+      "costs": 24,
+      "risk": 0.15,
+      "of": ["tools", "machine"],
+      "says": "needed a new mill stone",
+      "done": [
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.07 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.25, "says": "dressed a mill stone that will grind for a lifetime" },
+        { "feel": "joy", "by": 0.08, "of": "work", "who": "client", "p": 0.15, "says": "saw white flour come off the new stone" },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.4 },
+        { "need": "quarryman/stone to break", "who": "worker", "p": 0.6 }
+      ],
+      "bad": [
+        { "kill": "when a new mill stone flies apart", "who": "client", "p": 0.02 },
+        { "feel": "shame", "by": 0.6, "of": "work", "who": "worker", "p": 0.85, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "a stone they had cut flew apart and killed {by}" },
+        { "name": -0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "A new mill stone bursts at {place} and kills the miller.", "weight": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "miller/dust fire", "who": "client", "p": 0.07, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.6, "says": "paid for a mill stone that shed grit into every sack" },
+        { "tie": -0.35, "who": "client" },
+        { "till": -20, "who": "client", "p": 0.6 },
+        { "name": -0.1 },
+        { "need": "miller's hand/millstone to dress", "who": "client", "p": 0.4, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] }
+      ],
+      "undone": [
+        { "till": -25, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "food", "who": "client", "p": 0.5, "says": "ground on a worn-out stone for want of a new one" },
+        { "need": "miller's hand/millstone to dress", "who": "client", "p": 0.7, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
+        { "need": "baker/no bread in the morning", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "memorial stone",
+      "to": "place",
+      "when": "violent death",
+      "rate": 0.2,
+      "years": [30, 999],
+      "more": [
+        { "if": "year", "from": 200, "to": 30, "times": 0.4 },
+        { "if": "place.people", "from": 40, "to": 200, "times": 1.5 },
+        { "if": "place.mark/memorial", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 14,
+      "hands": 2,
+      "wait": 300,
+      "costs": 20,
+      "dues": true,
+      "risk": 0.12,
+      "of": ["grave"],
+      "says": "the place wanted its dead cut in stone, and {other} among them",
+      "done": [
+        { "mark": "memorial", "on": "place", "for": 35 },
+        { "ease": "grief", "by": 0.15, "who": "all", "share": 0.25 },
+        { "feel": "pride", "by": 0.08, "of": "grave", "who": "street", "p": 0.15, "says": "stood in the rain while the stone with the names was uncovered" },
+        { "feel": "pride", "by": 0.25, "of": "grave", "who": "worker", "p": 0.4, "says": "cut the names on the stone the whole place stops at" },
+        { "name": 0.14 },
+        { "news": "A stone with the names of its dead is set up at {place}.", "weight": 0.4, "p": 0.25 }
+      ],
+      "bad": [
+        { "mark": "memorial", "on": "place", "for": 35 },
+        { "feel": "anger", "by": 0.3, "of": "grave", "who": "street", "p": 0.25, "more": [{ "if": "who.age", "from": 16, "to": 15, "times": 0 }], "says": "looked on the new stone for a name of their own and found that {by} had left it off" },
+        { "tie": -0.4, "so": true, "says": "a name left off" },
+        { "name": -0.2 },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.6, "says": "left a name off the stone for the dead" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "grave", "who": "street", "p": 0.15, "says": "heard talk of a stone for the dead that never came" }
+      ]
+    },
+    {
+      "id": "dressed stone",
+      "to": "firm",
+      "at": ["Builders"],
+      "rate": 1.2,
+      "years": [4, 999],
+      "more": [
+        { "if": "year", "from": 150, "to": 270, "times": 0.35 },
+        { "if": "firm.people", "from": 2, "to": 12, "times": 2 }
+      ],
+      "days": 12,
+      "hands": 2,
+      "wait": 60,
+      "costs": 8,
+      "risk": 0.12,
+      "alone": 0.25,
+      "of": ["house", "tools"],
+      "says": "waited for dressed stone",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.02 },
+        { "need": "quarryman/stone to break", "who": "worker", "p": 0.12 },
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.05, "more": [{ "if": "year", "from": 119, "to": 120, "times": 0 }] }
+      ],
+      "bad": [
+        { "till": -6, "who": "client" },
+        { "feel": "anger", "by": 0.12, "of": "work", "who": "client", "p": 0.06, "says": "had a load of stone that would not sit square in any wall" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -5, "who": "client" },
+        { "feel": "weary", "by": 0.06, "of": "work", "who": "client", "p": 0.1, "says": "stood the gang idle for want of dressed stone" }
+      ]
+    },
+    {
+      "id": "leaning headstone",
+      "to": "place",
+      "rate": 0.015,
+      "years": [4, 999],
+      "more": [
+        { "if": "year", "from": 30, "to": 180, "times": 3 },
+        { "if": "place.people", "from": 40, "to": 300, "times": 2 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 }
+      ],
+      "days": 1.5,
+      "hands": 2,
+      "wait": 300,
+      "costs": 1,
+      "dues": true,
+      "risk": 0.1,
+      "alone": 0.25,
+      "of": ["grave"],
+      "says": "a gravestone leaned out over the path",
+      "done": [
+        { "name": 0.02 },
+        { "feel": "joy", "by": 0.06, "of": "grave", "who": "street", "p": 0.04, "says": "saw an old family stone set upright again" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "grave", "who": "street", "p": 0.2, "more": [{ "if": "who.age", "from": 16, "to": 15, "times": 0 }], "says": "saw an old stone of their people broken in two by {by}" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.4, "says": "broke a stone that had stood longer than anybody living" },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "kill": "under a gravestone that toppled", "who": "street", "p": 0.0015, "more": [{ "if": "who.age", "from": 15, "to": 14, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "street", "p": 0.01, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "street", "p": 0.01, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.15, "of": "grave", "who": "street", "p": 0.03, "says": "had an old gravestone come down a step behind them" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "stone dust",
+      "rate": 0.022,
+      "more": [
+        { "if": "worker.years", "from": 6, "to": 2, "times": 0 },
+        { "if": "worker.years", "from": 6, "to": 25, "times": 5 },
+        { "if": "year", "from": 180, "to": 210, "times": 1.8 },
+        { "if": "year", "from": 235, "to": 265, "times": 0.2 },
+        { "if": "person.age", "from": 35, "to": 60, "times": 1.5 }
+      ],
+      "of": ["sickness"],
+      "says": "coughed white from the years of stone dust",
+      "then": [
+        { "kill": "of stone dust in the lungs", "who": "worker", "p": 0.13, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }, { "if": "person.age", "from": 35, "to": 60, "times": 2 }] },
+        { "hurt": [10, 50], "lasting": 0.12, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "could not get breath enough to swing the mallet" },
+        { "need": "herb gatherer/herbs for a cough", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }, { "if": "year", "from": 48, "to": 47, "times": 0 }] },
+        { "need": "doctor/worn lungs", "who": "worker", "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "sickness", "who": "worker", "p": 0.3 },
+        { "feel": "fear", "by": 0.15, "of": "sickness", "who": "kin", "p": 0.12, "says": "lay awake hearing {by} cough the stone up" }
+      ]
+    },
+    {
+      "id": "splinter in the eye",
+      "rate": 0.06,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 195, "to": 245, "times": 0.3 }
+      ],
+      "of": ["blade"],
+      "says": "had a splinter of stone fly into an eye",
+      "then": [
+        { "hurt": [2, 8], "who": "worker" },
+        { "hurt": [10, 30], "lasting": 0.14, "who": "worker", "p": 0.07, "says": "lost the sight of an eye to a splinter of stone" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 48, "to": 47, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "blade", "who": "worker", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "block that slipped",
+      "rate": 0.035,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.grief", "from": 0.1, "to": 0.8, "times": 1.8 },
+        { "if": "year", "from": 180, "to": 220, "times": 0.45 }
+      ],
+      "of": ["tools"],
+      "says": "had a block of stone slip off the rollers",
+      "then": [
+        { "kill": "under a block of stone that slipped", "who": "worker", "p": 0.015 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.8, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.8, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "work", "who": "mates", "p": 0.12, "says": "saw a block come down on {by}" }
+      ]
+    },
+    {
+      "id": "dead white fingers",
+      "rate": 0.025,
+      "years": [195, 999],
+      "season": "winter",
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 20, "times": 5 },
+        { "if": "year", "from": 240, "to": 280, "times": 0.4 }
+      ],
+      "of": ["tools", "cold"],
+      "says": "could not feel the chisel in dead white fingers",
+      "then": [
+        { "hurt": [3, 12], "lasting": 0.05, "who": "worker" },
+        { "feel": "weary", "by": 0.12, "of": "tools", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "worker", "p": 0.2, "says": "feared the hands would soon be no good for lettering" }
+      ]
+    },
+    {
+      "id": "an old piece of their own",
+      "rate": 0.01,
+      "more": [
+        { "if": "worker.years", "from": 10, "to": 30, "times": 6 }
+      ],
+      "of": ["work"],
+      "says": "ran a thumb along letters cut half a lifetime before",
+      "then": [
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker" },
+        { "ease": "weary", "by": 0.25, "who": "worker" },
+        { "feel": "pride", "by": 0.08, "of": "work", "who": "kin", "p": 0.15, "more": [{ "if": "who.age", "from": 8, "to": 7, "times": 0 }], "says": "was shown the stones {by} had cut" }
+      ]
+    }
+  ]
+}
