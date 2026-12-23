@@ -1,0 +1,396 @@
+{
+  "job": "groom",
+  "titles": ["groom"],
+  "about": "Reads horses better than people.",
+  "years": 4,
+  "near": ["carter", "stable hand", "herdsman", "smith"],
+  "draw": { "warm": 0.4, "hard": 0.4, "bold": 0.2, "hot": -0.5 },
+  "hours": [5, 20],
+  "of": ["horse", "animal"],
+  "works": [
+    {
+      "id": "horses of the yard",
+      "to": "firm",
+      "at": ["Carters"],
+      "rate": 2,
+      "years": [1, 184],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 10, "times": 2.5 },
+        { "if": "place.frost", "from": 0.5, "to": 0.95, "times": 1.3 }
+      ],
+      "days": 35,
+      "wait": 30,
+      "costs": 2,
+      "risk": 0.16,
+      "alone": 0.4,
+      "near": ["carter", "stable hand"],
+      "of": ["horse", "work"],
+      "says": "had the horses of the yard to see to",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.04, "who": "client" },
+        { "feel": "pride", "by": 0.2, "of": "horse", "who": "worker", "p": 0.006, "says": "turned the horses out so sleek that people stopped in the street" },
+        { "feel": "joy", "by": 0.15, "of": "horse", "who": "worker", "p": 0.006, "says": "had an old horse that would lift its feet for them and for nobody else" }
+      ],
+      "bad": [
+        { "name": -0.03 },
+        { "till": -25, "who": "client" },
+        { "tie": -0.1, "who": "client" },
+        { "feel": "anger", "by": 0.15, "of": "horse", "who": "client", "p": 0.06, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "found the horses rubbed raw under collars that {by} had not looked at" },
+        { "feel": "shame", "by": 0.15, "of": "horse", "who": "worker", "p": 0.04, "says": "let a sore under the collar go until it festered" },
+        { "need": "groom/sick horse", "who": "client", "p": 0.3 }
+      ],
+      "undone": [
+        { "till": -20, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.1, "says": "fed and mucked out by lantern after a day on the road" },
+        { "need": "groom/sick horse", "who": "client", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "sick horse",
+      "to": "firm",
+      "at": ["Farm", "Herds", "Carters", "Inn", "Mill and bakery", "Brewery"],
+      "rate": 0.12,
+      "years": [1, 189],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 10, "times": 3 },
+        { "if": "firm.money", "from": 1, "to": -1, "times": 1.6 },
+        { "if": "place.frost", "from": 0.5, "to": 0.95, "times": 1.7 },
+        { "if": "place.harvest", "from": 1.05, "to": 0.6, "times": 2.5 },
+        { "if": "year", "from": 150, "to": 189, "times": 0.4 }
+      ],
+      "days": 2,
+      "wait": 3,
+      "costs": 0.5,
+      "risk": 0.16,
+      "alone": 0.45,
+      "of": ["horse", "sickness"],
+      "says": "had a horse go down sick",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "joy", "by": 0.15, "of": "horse", "who": "client", "p": 0.1, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }], "says": "saw the horse get up after {by} had walked it till daylight" },
+        { "feel": "pride", "by": 0.2, "of": "horse", "who": "worker", "p": 0.02, "says": "walked a horse through the gripes till it stood easy" },
+        { "need": "smith/horse to shoe", "who": "client", "p": 0.05 }
+      ],
+      "bad": [
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 },
+        { "till": -90, "who": "client", "p": 0.4 },
+        { "feel": "grief", "by": 0.2, "of": "horse", "who": "client", "so": true, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "lost a good horse that {by} had dosed" },
+        { "feel": "shame", "by": 0.25, "of": "horse", "who": "worker", "so": true, "p": 0.6, "says": "dosed a horse that was dead by morning" },
+        { "need": "banker/loan for a business", "who": "client", "so": true, "p": 0.15 },
+        { "need": "groom/horse to break in", "who": "client", "so": true, "p": 0.35 },
+        { "feel": "anger", "by": 0.2, "of": "horse", "who": "client", "else": true, "p": 0.4, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "had a horse that {by} left lame for good" }
+      ],
+      "undone": [
+        { "till": -90, "who": "client", "p": 0.35 },
+        { "feel": "grief", "by": 0.2, "of": "horse", "who": "client", "so": true, "says": "watched a horse die with nobody to send for" },
+        { "need": "storekeeper/credit until payday", "who": "client", "so": true, "p": 0.2 },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.25, "says": "did the hauling by hand while a horse stood lame" }
+      ]
+    },
+    {
+      "id": "horse to break in",
+      "to": "firm",
+      "at": ["Farm", "Herds", "Carters", "Inn", "Mill and bakery", "Brewery"],
+      "rate": 0.1,
+      "years": [1, 189],
+      "more": [
+        { "if": "firm.age", "from": 10, "to": 1, "times": 3 },
+        { "if": "firm.people", "from": 2, "to": 10, "times": 3 },
+        { "if": "year", "from": 150, "to": 189, "times": 0.3 }
+      ],
+      "days": 10,
+      "wait": 150,
+      "costs": 1,
+      "risk": 0.18,
+      "alone": 0.3,
+      "of": ["horse"],
+      "says": "had a young horse to break in",
+      "done": [
+        { "tie": 0.12, "who": "client" },
+        { "name": 0.04 },
+        { "feel": "joy", "by": 0.2, "of": "horse", "who": "client", "p": 0.08, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }], "says": "got back a colt that {by} had going quietly between the shafts" },
+        { "feel": "pride", "by": 0.25, "of": "horse", "who": "worker", "p": 0.04, "says": "gentled a horse that two others had given up on" },
+        { "feel": "joy", "by": 0.2, "of": "horse", "who": "street", "p": 0.07, "more": [{ "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }, { "if": "who.age", "from": 14, "to": 16, "times": 0 }, { "if": "who.age", "from": 6, "to": 4, "times": 0 }], "says": "watched {by} talk a wild young horse quiet" },
+        { "need": "smith/horse to shoe", "who": "client", "p": 0.25 },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.03, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.025, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] }
+      ],
+      "bad": [
+        { "mark": "spoilt horse", "on": "firm", "for": 9, "who": "client" },
+        { "till": -40, "who": "client" },
+        { "feel": "anger", "by": 0.25, "of": "horse", "who": "client", "p": 0.6, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "had a good young horse spoilt in the breaking by {by}" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.08 },
+        { "feel": "shame", "by": 0.3, "of": "horse", "who": "worker", "p": 0.25, "more": [{ "if": "who.hot", "from": 0.45, "to": 0.8, "times": 3 }], "says": "lost their temper with a young horse and spoilt it for good" },
+        { "feel": "fear", "by": 0.3, "of": "horse", "who": "worker", "p": 0.15, "says": "was thrown hard by a horse they were breaking" },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "carter/wreck on the road", "who": "client", "p": 0.15 },
+        { "need": "stable hand/kicking horse", "who": "client", "p": 0.2, "after": [100, 900] }
+      ],
+      "undone": [
+        { "till": -15, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "horse", "who": "client", "p": 0.3, "says": "worked an old horse past its day for want of anybody to break the young one" }
+      ]
+    },
+    {
+      "id": "horse to judge at the fair",
+      "to": "firm",
+      "at": ["Farm", "Herds", "Carters", "Inn", "Mill and bakery", "Brewery"],
+      "rate": 0.05,
+      "years": [1, 184],
+      "season": "autumn",
+      "more": [
+        { "if": "firm.age", "from": 10, "to": 1, "times": 3 },
+        { "if": "firm.people", "from": 2, "to": 10, "times": 2 },
+        { "if": "year", "from": 150, "to": 184, "times": 0.4 }
+      ],
+      "days": 1.5,
+      "wait": 40,
+      "costs": 0.3,
+      "risk": 0.18,
+      "alone": 0.55,
+      "of": ["horse", "money"],
+      "says": "went to the fair to buy a horse",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "other", "p": 0.15, "more": [{ "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }], "says": "lost a sale to {by} when the groom said before the whole fair what ailed the horse" },
+        { "tie": -0.2, "who": "other", "so": true },
+        { "feel": "pride", "by": 0.2, "of": "horse", "who": "worker", "p": 0.03, "says": "saw through a doctored horse that had fooled the whole fair" },
+        { "need": "groom/horse to break in", "who": "client", "p": 0.15 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.12 }
+      ],
+      "bad": [
+        { "till": -60, "who": "client" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "bought on {by}'s word a horse that was broken in the wind" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.1 },
+        { "feel": "shame", "by": 0.3, "of": "money", "who": "worker", "p": 0.4, "says": "passed a horse that had been dosed and dressed up to look sound" },
+        { "tie": -0.4, "who": "other", "p": 0.5 },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.08, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "mayor/feud in the town", "who": "client", "p": 0.06 },
+        { "need": "groom/sick horse", "who": "client", "p": 0.4 }
+      ],
+      "undone": [
+        { "till": -60, "who": "client", "p": 0.3 },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "so": true, "says": "was sold a doctored horse by {other}" },
+        { "need": "groom/sick horse", "who": "client", "so": true, "p": 0.5 }
+      ]
+    },
+    {
+      "id": "farcy in the stable",
+      "to": "firm",
+      "at": ["Carters", "Inn", "Farm", "Brewery"],
+      "rate": 0.0025,
+      "years": [1, 184],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 10, "times": 3 },
+        { "if": "place.people", "from": 80, "to": 800, "times": 2 },
+        { "if": "firm.money", "from": 1, "to": -1, "times": 1.5 },
+        { "if": "year", "from": 80, "to": 140, "times": 1.6 },
+        { "if": "firm.mark/glanders", "from": 0, "to": 1, "times": 30 }
+      ],
+      "days": 4,
+      "wait": 10,
+      "costs": 2,
+      "risk": 0.22,
+      "of": ["horse", "sickness"],
+      "says": "had the farcy in the stable",
+      "done": [
+        { "kill": "of the farcy caught from a horse", "who": "worker", "p": 0.01 },
+        { "till": -120, "who": "client" },
+        { "feel": "grief", "by": 0.3, "of": "horse", "who": "worker", "p": 0.5, "says": "had every horse shot that had drunk from the same trough" },
+        { "feel": "anger", "by": 0.25, "of": "horse", "who": "client", "p": 0.3, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "had sound-looking horses shot because {by} said so" },
+        { "name": 0.05 },
+        { "feel": "pride", "by": 0.2, "of": "horse", "who": "worker", "p": 0.12, "says": "knew the farcy by the first running nose" },
+        { "mark": "farcy", "on": "firm", "for": 3, "who": "client" },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.2 },
+        { "news": "The farcy is found in a stable of {place}, and the horses are shot.", "weight": 0.4, "p": 0.4 }
+      ],
+      "bad": [
+        { "kill": "of the farcy caught from the horses", "who": "worker", "p": 0.06 },
+        { "kill": "of the farcy caught from the horses", "who": "mates", "p": 0.02 },
+        { "till": -220, "who": "client" },
+        { "feel": "shame", "by": 0.45, "of": "sickness", "who": "worker", "p": 0.5, "says": "took the farcy for a cold until the whole stable had it" },
+        { "feel": "anger", "by": 0.3, "of": "horse", "who": "client", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "lost the stable to a farcy that {by} did not see" },
+        { "tie": -0.4, "who": "client" },
+        { "name": -0.1 },
+        { "feel": "anger", "by": 0.3, "of": "horse", "who": "other", "p": 0.5, "says": "saw {by}'s horses bring the farcy to the public trough" },
+        { "tie": -0.3, "who": "other", "p": 0.5 },
+        { "need": "groom/farcy in the stable", "p": 0.3, "after": [20, 120] },
+        { "need": "doctor/high fever", "who": "mates", "p": 0.1, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "mates", "p": 0.1, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "mayor/feud in the town", "who": "other", "p": 0.15 },
+        { "news": "The farcy runs through the stables of {place}.", "weight": 0.6 }
+      ],
+      "undone": [
+        { "kill": "of the farcy, with nobody to say what the horses had", "who": "client", "p": 0.05 },
+        { "till": -200, "who": "client" },
+        { "feel": "grief", "by": 0.3, "of": "horse", "who": "client", "says": "lost the horses one after another to the farcy" },
+        { "feel": "fear", "by": 0.2, "of": "sickness", "who": "street", "p": 0.3, "says": "saw horses with running noses that nobody would go near" },
+        { "need": "groom/farcy in the stable", "p": 0.3, "after": [20, 120] }
+      ]
+    },
+    {
+      "id": "runaway horse",
+      "to": "place",
+      "rate": 0.045,
+      "years": [1, 184],
+      "more": [
+        { "if": "place.people", "from": 80, "to": 800, "times": 4 },
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 1.5 },
+        { "if": "place.gales", "from": 0.6, "to": 0.95, "times": 1.5 }
+      ],
+      "days": 0.3,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.18,
+      "alone": 0.4,
+      "of": ["horse", "road"],
+      "says": "ran out to a horse that had bolted in the street",
+      "done": [
+        { "kill": "dragged under a runaway horse they had caught by the head", "who": "worker", "p": 0.004 },
+        { "name": 0.06 },
+        { "feel": "pride", "by": 0.25, "of": "horse", "who": "worker", "p": 0.35, "says": "caught a runaway horse by the bridle and stopped it" },
+        { "feel": "joy", "by": 0.35, "of": "horse", "who": "other", "p": 0.4, "more": [{ "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }], "says": "was pulled out of the way of a runaway cart by {by}" },
+        { "tie": 0.35, "who": "other", "so": true },
+        { "feel": "joy", "by": 0.12, "of": "horse", "who": "street", "p": 0.12, "more": [{ "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }], "says": "saw {by} hang on a runaway's head until it stood" },
+        { "news": "{by} stops a runaway horse in {place}.", "weight": 0.25, "p": 0.1, "more": [{ "if": "worker.skill", "from": 0.02, "to": 0, "times": 0 }] },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.05, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] }
+      ],
+      "bad": [
+        { "kill": "under the wheels of a runaway cart", "who": "street", "p": 0.02 },
+        { "kill": "dragged at the head of a runaway horse", "who": "worker", "p": 0.015 },
+        { "need": "bonesetter/bone to set", "who": "street", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "street", "p": 0.12, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "horse", "who": "street", "p": 0.25, "says": "saw a runaway cart come down the street" },
+        { "feel": "shame", "by": 0.3, "of": "horse", "who": "worker", "p": 0.25, "says": "lost hold of a runaway horse" },
+        { "need": "carter/wreck on the road", "p": 0.4 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "mayor/feud in the town", "who": "other", "p": 0.05 }
+      ],
+      "undone": [
+        { "kill": "under the wheels of a runaway cart", "who": "street", "p": 0.025 },
+        { "need": "bonesetter/bone to set", "who": "street", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "street", "p": 0.15, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "horse", "who": "street", "p": 0.3, "says": "saw a runaway cart come down the street" },
+        { "need": "carter/wreck on the road", "p": 0.4 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "kicked in the stall",
+      "rate": 0.08,
+      "years": [1, 184],
+      "more": [
+        { "if": "firm.mark/spoilt horse", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 1.6 },
+        { "if": "person.grief", "from": 0.05, "to": 0.5, "times": 1.6 },
+        { "if": "person.hot", "from": 0.45, "to": 0.9, "times": 1.6 }
+      ],
+      "of": ["horse"],
+      "says": "was kicked and crushed in a stall",
+      "then": [
+        { "kill": "of a kick in the chest in the stable", "who": "worker", "p": 0.006 },
+        { "hurt": [2, 12], "who": "worker", "p": 0.55, "says": "was bitten and trodden on in the stall" },
+        { "need": "bonesetter/bone to set", "who": "worker", "else": true, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "else": true, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "horse", "who": "worker", "p": 0.12, "says": "was pinned to the boards by a horse that meant it" },
+        { "feel": "anger", "by": 0.2, "of": "horse", "who": "worker", "p": 0.5, "more": [{ "if": "firm.mark/spoilt horse", "from": 1, "to": 0, "times": 0 }], "says": "caught it from the horse that had been spoilt in the breaking" }
+      ]
+    },
+    {
+      "id": "stable fire",
+      "rate": 0.006,
+      "years": [1, 184],
+      "more": [
+        { "if": "place.rain", "from": 1200, "to": 450, "times": 2 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 3 },
+        { "if": "firm.money", "from": 0.5, "to": -1, "times": 1.5 }
+      ],
+      "of": ["fire"],
+      "says": "saw a lantern in the straw set the stable alight",
+      "then": [
+        { "till": -100, "who": "boss" },
+        { "need": "watchman/fire seen in time", "who": "boss", "p": 0.7, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
+        { "need": "fire fighter/house fire", "who": "boss", "p": 0.6, "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }] },
+        { "feel": "pride", "by": 0.35, "of": "horse", "who": "worker", "p": 0.6, "more": [{ "if": "who.bold", "from": 0.2, "to": 0.7, "times": 1.6 }], "says": "went back into the burning stable and brought the horses out" },
+        { "kill": "in a burning stable, going back for the horses", "who": "worker", "so": true, "p": 0.06 },
+        { "hurt": [5, 25], "who": "worker", "so": true, "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "so": true, "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "news": "A stable burns in {place}, and {by} goes in after the horses.", "weight": 0.5, "so": true, "p": 0.3 },
+        { "feel": "shame", "by": 0.4, "of": "fire", "who": "worker", "else": true, "says": "stood in the yard and heard the horses in the fire" },
+        { "feel": "anger", "by": 0.3, "of": "fire", "who": "boss", "p": 0.45, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "lost the stable to {by}'s lantern" },
+        { "tie": -0.3, "who": "boss", "so": true, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "words over a flogged horse",
+      "rate": 0.02,
+      "years": [1, 184],
+      "more": [
+        { "if": "person.warm", "from": 0.3, "to": 0.8, "times": 3 },
+        { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 2 },
+        { "if": "firm.money", "from": 1, "to": -1, "times": 2 }
+      ],
+      "of": ["horse", "work"],
+      "says": "had it out with the master over a flogged horse",
+      "then": [
+        { "tie": -0.3, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "anger", "by": 0.25, "of": "horse", "who": "worker", "p": 0.7, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "had it out with the master over a horse worked raw" },
+        { "feel": "pride", "by": 0.2, "of": "horse", "who": "worker", "else": true, "p": 0.6, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "took the whip out of the master's hand and was not sent off for it" },
+        { "feel": "anger", "by": 0.25, "of": "work", "who": "boss", "p": 0.55, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was called a brute before the whole yard by {by}" },
+        { "feel": "shame", "by": 0.25, "of": "horse", "who": "boss", "else": true, "p": 0.5, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was told by {by} what the whip had done, and could not answer" },
+        { "tie": 0.2, "who": "mates", "p": 0.2, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "police officer/brawl in the street", "who": "worker", "p": 0.04, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "nights in the straw",
+      "rate": 0.012,
+      "years": [1, 184],
+      "more": [
+        { "if": "person.grief", "from": 0, "to": 0.3, "times": 12 },
+        { "if": "person.anger", "from": 0, "to": 0.2, "times": 3 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 3 }
+      ],
+      "of": ["horse"],
+      "says": "took to sleeping in the straw beside the horses",
+      "then": [
+        { "ease": "grief", "by": 0.3, "who": "worker" },
+        { "ease": "anger", "by": 0.3, "who": "worker" },
+        { "learn": 0.03, "who": "worker" },
+        { "feel": "anger", "by": 0.2, "of": "horse", "who": "kin", "p": 0.35, "more": [{ "if": "who.age", "from": 16, "to": 13, "times": 0 }], "says": "found {by} more with the horses than at home" },
+        { "tie": -0.15, "who": "kin", "so": true }
+      ]
+    },
+    {
+      "id": "the horses go",
+      "rate": 0.2,
+      "years": [176, 184],
+      "more": [
+        { "if": "year", "from": 176, "to": 184, "times": 2.5 },
+        { "if": "person.mark/horses gone", "from": 0, "to": 1, "times": 0 }
+      ],
+      "of": ["machine", "work"],
+      "says": "saw the yard sell its horses for motor lorries",
+      "then": [
+        { "mark": "horses gone", "on": "person", "who": "worker" },
+        { "feel": "grief", "by": 0.35, "of": "horse", "who": "worker", "p": 0.7, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.7, "times": 1.4 }], "says": "led the last horses of the yard to the knacker" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.35, "says": "was told there would soon be no horses to look after" },
+        { "feel": "joy", "by": 0.2, "of": "machine", "who": "worker", "p": 0.1, "more": [{ "if": "who.curious", "from": 0.4, "to": 0.8, "times": 4 }], "says": "learnt to drive the lorry that took the horses' stalls" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2 }
+      ]
+    }
+  ]
+}
