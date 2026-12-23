@@ -235,7 +235,7 @@
       "of": ["drink"],
       "says": "drank the share of a trip in three nights ashore",
       "then": [
-        { "kill": "drowned off the quay, walking back to the boat full of drink", "who": "worker", "p": 0.002 },
+        { "kill": "drowned off the quay, walking back to the boat full of drink", "cause": "drowned", "who": "worker", "p": 0.002 },
         { "feel": "shame", "by": 0.12, "of": "drink", "who": "worker", "else": true, "p": 0.35, "says": "woke on the quay with nothing left of the trip's pay" },
         { "mark": "drinks", "on": "person", "who": "worker", "else": true, "p": 0.12, "for": 10 },
         { "feel": "anger", "by": 0.15, "of": "drink", "who": "kin", "else": true, "p": 0.35, "more": [{ "if": "who.age", "from": 16, "to": 12, "times": 0 }], "says": "saw none of a trip's pay, for {by} had drunk it" },

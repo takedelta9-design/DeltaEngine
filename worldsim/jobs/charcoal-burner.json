@@ -123,7 +123,7 @@
       "says": "wanted charcoal for the pan and the flat irons",
       "done": [
         { "tie": 0.03, "who": "client" },
-        { "kill": "of the fumes from a charcoal pan in a shut room", "who": "family", "p": 0.0001, "more": [{ "if": "place.frost", "from": 0.5, "to": 1, "times": 3 }] },
+        { "kill": "of the fumes from a charcoal pan in a shut room", "cause": "accident", "who": "family", "p": 0.0001, "more": [{ "if": "place.frost", "from": 0.5, "to": 1, "times": 3 }] },
         { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "so": true, "says": "the morning they did not all wake by the charcoal pan" }
       ],
       "bad": [

@@ -151,7 +151,7 @@
       ],
       "bad": [
         {
-          "kill": "drowned at a ford with a loaded wagon",
+          "kill": "drowned at a ford with a loaded wagon", "cause": "drowned",
           "who": "worker",
           "p": 0.0012,
           "more": [

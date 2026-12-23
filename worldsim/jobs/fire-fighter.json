@@ -352,7 +352,7 @@
       "of": ["fire"],
       "says": "the heart gave out at a fire",
       "then": [
-        { "kill": "of the heart, with the hose still in hand", "who": "worker", "p": 0.12 },
+        { "kill": "of the heart, with the hose still in hand", "cause": "heart", "who": "worker", "p": 0.12 },
         { "feel": "grief", "by": 0.35, "of": "fire", "who": "crew", "so": true, "says": "saw {by} go down with the hose still in hand" },
         { "feel": "fear", "by": 0.2, "of": "fire", "who": "kin", "else": true, "p": 0.5, "says": "saw {by} carried home with a bad heart" },
         { "need": "doctor/weak heart", "who": "worker", "p": 0.8 }

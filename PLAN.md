@@ -10,7 +10,7 @@ with 300 years of history who live in towns you can walk into, 34 kinds of anima
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
 no thirst, nothing to build.
 
-| part | today (0.12.0) | missing |
+| part | today (0.12.5) | missing |
 |---|---|---|
 | Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night; 2026-12-21, before 0.10.0) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |

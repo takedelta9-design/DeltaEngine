@@ -172,7 +172,7 @@
       ],
       "says": "could not get through a night behind the bar without drinking",
       "then": [
-        { "kill": "of what years of drinking behind a bar did", "who": "worker", "p": 0.012, "more": [{ "if": "who.age", "from": 35, "to": 60, "times": 5 }] },
+        { "kill": "of what years of drinking behind a bar did", "cause": "illness", "who": "worker", "p": 0.012, "more": [{ "if": "who.age", "from": 35, "to": 60, "times": 5 }] },
         { "mark": "drinks", "on": "person", "who": "worker", "for": 10 },
         { "feel": "shame", "by": 0.25, "of": "drink", "who": "worker" },
         { "need": "doctor/weak heart", "who": "worker", "p": 0.2 },

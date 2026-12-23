@@ -71,7 +71,7 @@
       "of": ["tools"],
       "says": "the millstones had worn smooth",
       "done": [
-        { "kill": "with a chest full of stone grit and meal dust", "who": "worker", "p": 0.00025, "more": [{ "if": "worker.years", "from": 3, "to": 20, "times": 5 }, { "if": "who.age", "from": 35, "to": 34, "times": 0 }, { "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "kill": "with a chest full of stone grit and meal dust", "cause": "illness", "who": "worker", "p": 0.00025, "more": [{ "if": "worker.years", "from": 3, "to": 20, "times": 5 }, { "if": "who.age", "from": 35, "to": 34, "times": 0 }, { "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "learn": 0.015, "who": "worker" },
         { "name": 0.025 },
         { "tie": 0.05, "who": "client" },

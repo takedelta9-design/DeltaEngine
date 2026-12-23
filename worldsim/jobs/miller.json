@@ -189,7 +189,7 @@
         { "feel": "weary", "by": 0.15, "of": "food", "who": "all", "share": 0.2, "says": "lived a lean winter on thin porridge" },
         { "hurt": [3, 14], "who": "all", "share": 0.04, "says": "was weak with hunger" },
         { "need": "mayor/bad winter", "p": 0.3 },
-        { "need": "teacher/hungry child", "who": "street", "p": 0.2, "more": [{ "if": "who.age", "from": 12, "to": 14, "times": 0 }] }
+        { "need": "teacher/hungry child", "who": "street", "p": 0.2, "more": [{ "if": "who.age", "from": 7, "to": 6, "times": 0 }, { "if": "who.age", "from": 12, "to": 14, "times": 0 }] }
       ]
     },
     {

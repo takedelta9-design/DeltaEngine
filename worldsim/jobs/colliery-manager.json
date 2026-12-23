@@ -146,7 +146,7 @@
         { "need": "mayor/feud in the town", "p": 0.25 },
         { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.6 },
         { "need": "woodcutter/firewood for the winter", "who": "mates", "p": 0.3, "more": [{"if": "place.frost", "from": 0.5, "to": 1, "times": 2}] },
-        { "need": "teacher/hungry child", "who": "all", "share": 0.03, "more": [{"if": "who.age", "from": 12, "to": 13, "times": 0}] },
+        { "need": "teacher/hungry child", "who": "all", "share": 0.03, "more": [{ "if": "who.age", "from": 7, "to": 6, "times": 0 }, {"if": "who.age", "from": 12, "to": 13, "times": 0}] },
         { "need": "station engineer/blackout", "p": 0.2, "more": [{"if": "year", "from": 193, "to": 191, "times": 0}] },
         { "news": "The strike at the pit in {place} ends in hunger and bad blood.", "weight": 0.7 },
         { "shut": 12, "who": "client" },

@@ -1187,7 +1187,8 @@ impl Sim<'_> {
                 Do::Hurt { days, lasting } => {
                     let n = days.0 + (days.1 - days.0) * d.f();
                     let m = &mut self.lives.minds[p as usize];
-                    m.well = m.well.max(day as f32) + n;
+                    // what heals at the same time does not take longer for it: the fall, and what the doctor says about it
+                    m.well = m.well.max(day as f32 + n);
                     let stays = lasting * (0.5 + d.f());
                     m.lame = (m.lame + stays).clamp(0.0, 1.0);
                     self.lives.tally[root.all][dec].hurt += 1;

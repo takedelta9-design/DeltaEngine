@@ -13,7 +13,8 @@ The dog is rabid and kills his wife. He fears dogs from then on, and his grief r
 - From before, and still so: animals cannot catch the outbreak; a new world may take up to 30 minutes; nobody under eighteen has a body in the game.
 
 - **Every title of the game gets its own depth** (2026-12-22), one plan, one card and one pull request each: `JOBS.md` says how, `jobs/roster.json` lists the 118 jobs behind the 144 titles
-  (a thatcher and a roofer are one job in two times).
+  (a thatcher and a roofer are one job in two times). **All 118 are in since 0.12.5** (2026-12-23). The first 14 were read again by a reviewer who saw all the others; the rest were tried together and
+  not read again side by side.
 
 Everything else below is proposed. Of the twelve rules, built since 2026-12-22 (`worldsim/src/people/lives.rs`): memory, feelings, fear that spreads to the kind, because, skill, jobs to do,
 danger, ties (as far as work goes), money for work done and losses a business can go broke on. Births, weddings, deaths, new houses and illness start work by themselves, and one hard

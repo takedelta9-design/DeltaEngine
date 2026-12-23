@@ -223,7 +223,7 @@
         { "name": -0.04 }
       ],
       "undone": [
-        { "kill": "of a rotten tooth that poisoned the blood", "who": "client", "p": 0.004 },
+        { "kill": "of a rotten tooth that poisoned the blood", "cause": "illness", "who": "client", "p": 0.004 },
         { "feel": "weary", "by": 0.06, "of": "sickness", "who": "client", "says": "nights awake with a rotten tooth" }
       ]
     }

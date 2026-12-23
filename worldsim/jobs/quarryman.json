@@ -36,7 +36,7 @@
         { "feel": "joy", "by": 0.12, "of": "work", "who": "mates", "p": 0.004, "says": "the arguing and the singing in the stone hut while it rained" },
         { "ease": "grief", "by": 0.25, "so": true },
         { "feel": "joy", "by": 0.25, "of": "work", "who": "worker", "p": 0.0025, "more": [{ "if": "who.curious", "from": 0.3, "to": 0.9, "times": 5 }], "says": "split a stone and found a shell shut inside it" },
-        { "need": "head teacher/gifted child", "who": "kin", "so": true, "p": 0.3, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 6, "to": 5, "times": 0 }] },
+        { "need": "head teacher/gifted child", "who": "kin", "so": true, "p": 0.3, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 9, "to": 8, "times": 0 }] },
         { "news": "{by} splits a stone at {place} and finds the bones of a fish inside it.", "weight": 0.3, "p": 0.0004 },
         { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.12 },
         { "need": "carter/load to the next town", "who": "boss", "p": 0.12 },

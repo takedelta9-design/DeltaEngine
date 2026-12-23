@@ -90,7 +90,7 @@
         { "feel": "anger", "by": 0.12, "of": "money", "who": "worker", "p": 0.1, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 } ], "says": "had a smashed jar taken out of their pay" },
         { "need": "healer/herb drink", "who": "street", "p": 0.04, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/high fever", "who": "street", "p": 0.03, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "kill": "of rat poison that was weighed out for flour", "who": "street", "p": 0.0004, "more": [ { "if": "year", "from": 169, "to": 170, "times": 0 } ] },
+        { "kill": "of rat poison that was weighed out for flour", "cause": "accident", "who": "street", "p": 0.0004, "more": [ { "if": "year", "from": 169, "to": 170, "times": 0 } ] },
         { "feel": "shame", "by": 0.6, "of": "poison", "who": "worker", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ], "says": "had weighed out what somebody died of" },
         { "news": "Poison from a shop shelf kills in {place}.", "who": "worker", "weight": 0.7, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "need": "storeroom hand/rats in the store", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },

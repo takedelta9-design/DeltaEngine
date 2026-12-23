@@ -15,6 +15,7 @@
       "rate": 0.12,
       "season": "autumn",
       "more": [
+        { "if": "home.mark/fuel", "from": 0, "to": 1, "times": 0 },
         { "if": "person.age", "from": 55, "to": 75, "times": 2.5 },
         { "if": "person.lame", "from": 0, "to": 0.2, "times": 2.5 },
         { "if": "person.purse", "from": 1.5, "to": 8, "times": 1.6 },
@@ -32,6 +33,7 @@
       "of": ["cold", "fire", "forest"],
       "says": "needed firewood for the winter",
       "done": [
+        { "mark": "fuel", "on": "home", "for": 0.6 },
         { "tie": 0.08, "who": "client" },
         { "name": 0.015 },
         { "feel": "joy", "by": 0.06, "of": "cold", "who": "family", "p": 0.012, "says": "had the wood split and stacked under the eaves before the cold came" },
@@ -39,6 +41,7 @@
         { "feel": "pride", "by": 0.16, "of": "cold", "who": "worker", "p": 0.08, "more": [{ "if": "place.frost", "from": 0.75, "to": 0.65, "times": 0 }, { "if": "person.age", "from": 64, "to": 60, "times": 0 }], "says": "kept the old people's fires in through a hard winter" }
       ],
       "bad": [
+        { "mark": "fuel", "on": "home", "for": 0.6 },
         { "need": "watchman/fire seen in time", "who": "client", "p": 0.05 },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.015 },
         { "need": "mason/chimney to build", "who": "client", "p": 0.05 },

@@ -93,7 +93,7 @@
       "bad": [
         { "mark": "water" },
         { "mark": "water", "on": "place" },
-        { "kill": "in the bath from the fumes of a new water heater", "who": "family", "p": 0.0015, "more": [{ "if": "year", "from": 200, "to": 190, "times": 0 }, { "if": "year", "from": 260, "to": 290, "times": 0.2 }] },
+        { "kill": "in the bath from the fumes of a new water heater", "cause": "accident", "who": "family", "p": 0.0015, "more": [{ "if": "year", "from": 200, "to": 190, "times": 0 }, { "if": "year", "from": 260, "to": 290, "times": 0.2 }] },
         { "feel": "shame", "by": 0.7, "of": "gas", "who": "worker", "says": "a water heater they had put in killed somebody", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.5, "of": "gas", "who": "worker", "p": 0.5, "says": "what a badly set flue can do", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.7, "of": "gas", "who": "family", "says": "the water heater {by} put in, and what it did", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },

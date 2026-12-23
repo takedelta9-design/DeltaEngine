@@ -224,20 +224,17 @@
         { "tie": 0.45, "who": "client", "so": true },
         { "feel": "joy", "by": 0.12, "of": "night", "who": "client", "else": true, "says": "was got in off the frozen street by a neighbour, just in time" },
         { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.6, "says": "found {by} half frozen before daylight and got help" },
-        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.4 },
-        { "need": "healer/fever to watch", "who": "client", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.4 }
+        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.4 }
       ],
       "bad": [
         { "kill": "of cold in the street, found too late", "p": 0.3, "who": "client", "more": [{ "if": "place.mark/street lights", "from": 0, "to": 1, "times": 0.6 }] },
         { "feel": "grief", "by": 0.3, "of": "cold", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "turned over a heap in the frost and it was {by}" },
-        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.6 },
-        { "need": "healer/fever to watch", "who": "client", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.6 }
+        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.6 }
       ],
       "undone": [
         { "kill": "of cold in the street before anybody came by", "p": 0.5, "who": "client", "more": [{ "if": "place.mark/street lights", "from": 0, "to": 1, "times": 0.6 }] },
         { "feel": "fear", "by": 0.2, "of": "cold", "who": "client", "says": "lay freezing until daylight" },
-        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.5 },
-        { "need": "healer/fever to watch", "who": "client", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.5 }
+        { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.5 }
       ]
     }
   ],

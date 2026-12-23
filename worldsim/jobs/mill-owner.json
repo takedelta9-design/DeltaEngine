@@ -87,7 +87,7 @@
         { "pay": -8, "who": "mates", "p": 0.8 },
         { "feel": "anger", "by": 0.3, "of": "money", "who": "mates", "p": 0.35, "says": "was put on three days a week when the cloth would not sell" },
         { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.45 },
-        { "need": "teacher/hungry child", "who": "all", "share": 0.02, "more": [{ "if": "who.age", "from": 12, "to": 13, "times": 0 }] },
+        { "need": "teacher/hungry child", "who": "all", "share": 0.02, "more": [{ "if": "who.age", "from": 7, "to": 6, "times": 0 }, { "if": "who.age", "from": 12, "to": 13, "times": 0 }] },
         { "need": "mill owner/strike at the mill", "who": "client", "p": 0.25, "after": [30, 150], "more": [{ "if": "firm.people", "from": 4, "to": 2, "times": 0 }] },
         { "need": "banker/loan for a business", "who": "client", "p": 0.45 },
         { "feel": "weary", "by": 0.3, "of": "money", "who": "client", "p": 0.4, "says": "walked the warehouse counting cloth nobody would buy" },

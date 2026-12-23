@@ -237,7 +237,7 @@
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.35 }
       ],
       "undone": [
-        { "kill": "of want, with nobody to turn to", "who": "client", "p": 0.004, "more": [{ "if": "year", "from": 100, "to": 250, "times": 0.2 }] },
+        { "kill": "of want, with nobody to turn to", "cause": "hunger", "who": "client", "p": 0.004, "more": [{ "if": "year", "from": 100, "to": 250, "times": 0.2 }] },
         { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "says": "asked for help and found nobody who would hear" },
         { "hurt": [5, 30], "who": "client", "p": 0.15, "says": "was weak from going without food" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.4 },

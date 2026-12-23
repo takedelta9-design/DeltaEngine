@@ -208,7 +208,7 @@
         { "need": "barkeeper/drunk who will not leave", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 190, "to": 189, "times": 0 } ] }
       ],
       "bad": [
-        { "kill": "of drink", "who": "client", "p": 0.012, "more": [ { "if": "who.age", "from": 25, "to": 50, "times": 3 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 } ] },
+        { "kill": "of drink", "cause": "illness", "who": "client", "p": 0.012, "more": [ { "if": "who.age", "from": 25, "to": 50, "times": 3 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 } ] },
         { "feel": "shame", "by": 0.35, "of": "drink", "who": "client", "says": "drank the savings away at the inn" },
         { "pay": -20, "who": "client" },
         { "feel": "anger", "by": 0.3, "of": "drink", "who": "family", "p": 0.6, "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ], "says": "the bread money went over the counter" },
@@ -222,7 +222,7 @@
         { "need": "innkeeper/drinking too much", "who": "client", "p": 0.45, "after": [200, 1500] }
       ],
       "undone": [
-        { "kill": "of drink", "who": "client", "p": 0.01, "more": [ { "if": "who.age", "from": 25, "to": 50, "times": 3 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 } ] },
+        { "kill": "of drink", "cause": "illness", "who": "client", "p": 0.01, "more": [ { "if": "who.age", "from": 25, "to": 50, "times": 3 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 } ] },
         { "feel": "shame", "by": 0.25, "of": "drink", "who": "client", "says": "the years nobody stopped them drinking" },
         { "feel": "weary", "by": 0.25, "of": "drink", "who": "family", "p": 0.6, "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ], "says": "waiting up for a drinker night after night" },
         { "feel": "fear", "by": 0.25, "of": "drink", "who": "family", "p": 0.25, "more": [ { "if": "who.age", "from": 25, "to": 16, "times": 4 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 } ], "says": "what drink did at home" },
@@ -283,7 +283,7 @@
       "of": ["drink"],
       "says": "began drinking from their own barrels",
       "then": [
-        { "kill": "of drink", "who": "worker", "p": 0.02, "more": [ { "if": "who.age", "from": 35, "to": 60, "times": 2 } ] },
+        { "kill": "of drink", "cause": "illness", "who": "worker", "p": 0.02, "more": [ { "if": "who.age", "from": 35, "to": 60, "times": 2 } ] },
         { "hurt": [8, 35], "who": "worker", "lasting": 0.07 },
         { "mark": "drinks", "on": "person", "who": "worker", "for": 10 },
         { "need": "innkeeper/drinking too much", "who": "worker", "p": 0.4, "after": [300, 1500] },

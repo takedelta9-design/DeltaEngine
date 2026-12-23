@@ -309,7 +309,7 @@
       "of": ["horse", "sickness"],
       "says": "took the glanders from a stranger's horse",
       "then": [
-        { "kill": "of the glanders, caught off a stranger's horse", "who": "worker", "p": 0.45 },
+        { "kill": "of the glanders, caught off a stranger's horse", "cause": "illness", "who": "worker", "p": 0.45 },
         { "need": "healer/fever to watch", "who": "worker", "else": true, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "doctor/high fever", "who": "worker", "else": true, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "till": -50, "who": "worker" },

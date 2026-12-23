@@ -188,7 +188,7 @@
         { "name": -0.05 }
       ],
       "undone": [
-        { "kill": "of a sore that poisoned the blood", "who": "client", "p": 0.008, "more": [{ "if": "year", "from": 190, "to": 250, "times": 0.2 }] },
+        { "kill": "of a sore that poisoned the blood", "cause": "illness", "who": "client", "p": 0.008, "more": [{ "if": "year", "from": 190, "to": 250, "times": 0.2 }] },
         { "hurt": [20, 70], "who": "client", "lasting": 0.06, "p": 0.6, "says": "a sore left to eat its way" },
         { "feel": "shame", "by": 0.2, "of": "sickness", "who": "client", "p": 0.3, "says": "the smell that kept people from the door" },
         { "need": "doctor/high fever", "who": "client", "p": 0.08 }
