@@ -170,7 +170,7 @@
         {"feel": "pride", "by": 0.45, "of": "work", "who": "worker", "says": "hung tons of steel over the town while it held its breath"},
         {"feel": "joy", "by": 0.12, "of": "crowd", "who": "street", "p": 0.6, "says": "stood with half the town while the great piece swung into place"},
         {"feel": "joy", "by": 0.2, "of": "family", "who": "kin", "p": 0.4, "says": "{by} high up with the whole town watching"},
-        {"need": "engineer/bridge to check", "p": 0.3},
+        {"need": "engineer/bridge to check", "p": 0.3, "more": [{"if": "place.river", "from": 1, "to": 0, "times": 0}]},
         {"news": "{by} lifts a great piece into place, and {place} stands and watches.", "weight": 0.35}
       ],
       "bad": [
@@ -180,7 +180,7 @@
         {"feel": "shame", "by": 0.65, "of": "crowd", "who": "worker", "says": "let the great piece fall with everybody looking"},
         {"name": -0.25},
         {"need": "mayor/feud in the town", "p": 0.35},
-        {"need": "engineer/bridge to check", "p": 0.5},
+        {"need": "engineer/bridge to check", "p": 0.5, "more": [{"if": "place.river", "from": 1, "to": 0, "times": 0}]},
         {"news": "A great piece slips from the crane in {place} with the whole town looking on.", "weight": 0.8}
       ],
       "undone": [
@@ -237,8 +237,8 @@
       "of": ["power"],
       "says": "swung the jib into the power lines",
       "then": [
-        {"kill": "when the jib of a crane touches the power lines", "who": "worker", "p": 0.06, "call": "dead"},
-        {"kill": "by the current, with a hand on the load of a crane that had touched the lines", "who": "mates", "p": 0.015},
+        {"kill": "when the jib of a crane touches the power lines", "who": "worker", "p": 0.05, "call": "dead"},
+        {"kill": "by the current, with a hand on the load of a crane that had touched the lines", "who": "mates", "p": 0.008},
         {"need": "doctor/burn", "who": "worker", "p": 0.4, "else": "dead"},
         {"need": "technician/line down"},
         {"feel": "fear", "by": 0.4, "of": "power", "who": "worker", "p": 0.5, "else": "dead", "says": "saw the blue flash run down the rope"}
