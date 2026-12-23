@@ -16,7 +16,8 @@ The dog is rabid and kills his wife. He fears dogs from then on, and his grief r
   (a thatcher and a roofer are one job in two times).
 
 Everything else below is proposed. Of the twelve rules, built since 2026-12-22 (`worldsim/src/people/lives.rs`): memory, feelings, fear that spreads to the kind, because, skill, jobs to do,
-danger, ties (as far as work goes) and money for work done. Not yet: owning, word that gets round, animals with people, and going on while the game is played.
+danger, ties (as far as work goes), money for work done and losses a business can go broke on. Births, weddings, deaths, new houses and illness start work by themselves, and one hard
+winter, storm or failed harvest hits a whole region in every job at once. Not yet: owning, word that gets round, animals with people, and going on while the game is played.
 
 ## Where we stand (measured on 2026-12-22, seed 4711, made without the library's own trees)
 | what | today |
