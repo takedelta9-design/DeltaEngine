@@ -16,22 +16,22 @@ All rates are guesses. One number to hold against the boilers: Hartford's record
 The town sees lamps for the first time, and some will not walk under the wires. In a blackout children lie awake or sit round one candle, shops stand still, candles start fires, thieves come, and in late years the old die of cold. A boiler that bursts kills the people who feed it, and their families never forgive the one who passed it. The engineer is fetched out at night, eats away from home, takes flashes at the switchboard and grows hard of hearing. A dead mate under a turbine or a boiler is shame for years, and a lawyer.
 
 ## 4. Threads
-Asks: electrician/light in the house, technician/line down, fitter/engine to put together, fire fighter/house fire, police officer/theft, colliery manager/pumps failing, fish packer/spoiled fish, baker/no bread in the morning, mayor/feud in the town, lawyer/quarrel over land and somebody accused, doctor/burn and broken bone. Asked by: colliery manager (a strike at the pit), and the stoker (a dead fire).
+Asks: electrician/light in the house, technician/line down, fitter/engine to put together, fire fighter/house fire, police officer/theft, colliery manager/pumps failing, fish packer/spoiled fish, baker/no bread in the morning, mayor/feud in the town, lawyer/quarrel over land and somebody accused, doctor/burn and broken bone. Asked by: colliery manager (a strike at the pit), and the stoker (a dead fire). The pit's strike arrives only where the pit town has a station within a day, so it is seldom.
 
 ## 5. Measured
-`try_job.py`: nothing that has to be changed. 50,766 alive at the end. There are only 4 power stations, so 4 engineers, busy 45 %. A year in 251-300: turbine 6.7, blackout 5.2, boiler 4.3, coal 2.9, power for the town 0.3 (it flags this as rare: it happens once per place). Dead a year: blackout 0.22, turbine 0.10, boiler 0.06.
+`try_job.py` with all 84 cards side by side: nothing that has to be changed, the world fits together, 51,437 alive at the end. 5 station engineers, busy 45 %. A year in 251-300: blackout 5.7, turbine 5.5, boiler 4.4, coal 2.8, power for the town 0.6. Alone it flags that last one as rare: it happens once per place. Dead a year: boiler 0.20, blackout 0.18, turbine 0.08, switchboard 0.02.
 
 Three it printed:
-- Cormac Lynch, 50, never forgave Lucy Ashby: Lucy Ashby had passed as sound the boiler that burst and killed Callum Vidal (275).
-- Nils Vinter, 69, lost Lena Sundberg, who died of cold while the town was dark; behind the blackout was a turbine out of true (271).
-- Solveig Holmberg, 49, was cut off first when Signe Brandt shared out the last of the coal (297).
+- Nessa Nordahl, 49, died when a boiler burst; Dragan Marsh had been due to pass it as sound.
+- Ralph Fisher, 71, died of cold in an unheated house while the town was dark, after a turbine ran out of true.
+- Hilda Voll, 75, found her street dark so that others could have light.
 
 ## 6. In the game
 At six the hum starts at the edge of town and the shift walks in. At dusk the windows light street by street. In a blackout there are candles, doors open, and people walk to the station to ask. When the dead walk, the engineer is the one who can keep the lamps and the pumps running, and the lit station is heard and seen from far off.
 
 ## 7. What the rules cannot do yet
 1. A station feeds a region. A blackout or a new line happens in one place only. Needed: a `need` for every place a station serves.
-2. Power before the line: the electrician puts light into any house from 192, with or without a station. Needed: the electrician's work asking `place.mark/grid`.
+2. Power before the line: the electrician puts light into any house from 192, with or without a station (in one world the first lamp burnt 22 years before the first station ran). Needed: the electrician's work asking `place.mark/grid`.
 3. A blackout cannot last: no number of days it goes on, and nothing that ends it.
 4. The choice of who goes dark is chance. Needed: an effect picked by the engineer's traits among several.
 5. A work to a `place` cannot reach the businesses of the place (mills that stand still), only people and their own jobs.

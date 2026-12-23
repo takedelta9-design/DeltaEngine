@@ -129,13 +129,13 @@
         { "name": 0.02 }
       ],
       "bad": [
-        { "need": "station engineer/blackout" },
+        { "need": "station engineer/blackout", "p": 0.6 },
         { "till": -20, "who": "client" },
         { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.4, "says": "miscounted the coal and ran the town dry in midwinter" },
         { "name": -0.1 }
       ],
       "undone": [
-        { "need": "station engineer/blackout", "p": 0.7 },
+        { "need": "station engineer/blackout", "p": 0.45 },
         { "till": -25, "who": "client" },
         { "feel": "weary", "by": 0.1, "of": "cold", "who": "staff", "share": 0.3, "says": "a winter of guessing how long the coal would last" }
       ]
@@ -222,7 +222,7 @@
       ],
       "bad": [
         { "kill": "of cold in an unheated house while the town was dark", "cause": "illness", "who": "all", "share": 0.05, "p": 0.04, "more": [{ "if": "who.age", "from": 75, "to": 55, "times": 0 }, { "if": "year", "from": 245, "to": 225, "times": 0 }, { "if": "place.frost", "from": 0.8, "to": 0.4, "times": 0.2 }] },
-        { "feel": "anger", "by": 0.2, "of": "dark", "who": "all", "share": 0.04, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.1 }], "says": "sat nights in the dark while nobody could say when the light would come back" },
+        { "feel": "anger", "by": 0.2, "of": "dark", "who": "all", "share": 0.025, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.1 }], "says": "sat nights in the dark while nobody could say when the light would come back" },
         { "feel": "fear", "by": 0.2, "of": "dark", "who": "all", "share": 0.03, "more": [{ "if": "who.age", "from": 9, "to": 14, "times": 0 }], "says": "lay awake when the whole town was black" },
         { "need": "fire fighter/house fire", "who": "all", "share": 0.004 },
         { "need": "police officer/theft", "who": "all", "share": 0.01 },
