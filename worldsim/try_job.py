@@ -31,9 +31,12 @@ works = {w.get("id") for w in card.get("works", [])}
 wrong += [f"the roster promises the others `{w}`, and it is not there" for w in mine["works"] if w not in works]
 effects = [e for w in card.get("works", []) for k in ("done", "bad", "undone") for e in w.get(k, [])] + [e for d in card.get("dangers", []) for e in d.get("then", [])]
 asked = {e["need"] for e in effects if "need" in e}
+def others(job):  # what a finished card has beyond what the roster promises
+    f = pathlib.Path(a.cards) / (roster.get(job, {}).get("file", "?") + ".json")
+    return {w.get("id") for w in json.loads(f.read_text(encoding="utf-8")).get("works", [])} if f.exists() else set()
 for n in sorted(asked):
     job, _, work = n.partition("/")
-    if work not in roster.get(job, {}).get("works", []) and not (job == a.job and work in works):
+    if work not in roster.get(job, {}).get("works", []) and not (job == a.job and work in works) and work not in others(job):
         wrong.append(f"`need`: {n} is not in the roster" + (f"; {job} has {roster[job]['works']}" if job in roster else ""))
 wrong += [f"`near`: there is no job {n}" for n in card.get("near", []) + [n for w in card.get("works", []) for n in w.get("near", [])] if n not in roster]
 if not {n.partition("/")[0] for n in asked} - {a.job}:
@@ -94,13 +97,16 @@ try:
             look.append(f"{name}: {n} a year in the whole land, nobody will meet it (years {years[0]} to {years[1]})")
     # does what makes it likelier ever happen? The report knows which values there are
     real = {m[1]: list(map(float, m[2].split())) for m in (re.match(r"  # (\S+)((?:\s+-?[\d.]+)+)$", l) for l in out) if m}
-    for w in set(re.findall(r'"place\.job/([^"]+)"', json.dumps(card))):
+    for k, w in set(re.findall(r'"(place\.job|person\.is|who\.is|worker\.is|other\.is)/([^"]+)"', json.dumps(card))):
         if w not in roster:
-            wrong.append(f"`place.job/{w}`: there is no such job in the roster")
+            wrong.append(f"`{k}/{w}`: there is no such job in the roster")
+    if card.get("grows") and card["grows"][0] not in roster:
+        wrong.append(f"`grows`: there is no job {card['grows'][0]}")
     for part_of in card.get("works", []) + card.get("dangers", []):
-        for t in part_of.get("more", []) + [t for k in ("done", "bad", "undone", "then") for e in part_of.get(k, []) for t in e.get("more", [])]:
-            v = real.get(t["if"].replace("who.", "person."))
-            if not v or t["if"].startswith(("place.sick", "who.age")):
+        for t in [t for k in ("more", "risk_more", "days_more", "costs_more") for t in part_of.get(k, [])] + [t for k in ("done", "bad", "undone", "then") for e in part_of.get(k, []) for t in e.get("more", [])]:
+            v = real.get(re.sub(r"^(who|other|worker)\.(?!skill|years)", "person.", t["if"]))
+            # a year of failed harvests need not be among the last ones, and who is reached can be a child
+            if not v or t["if"].startswith(("place.sick", "place.harvest", "who.age", "other.age")):
                 continue
             at = lambda x: min(1, max(0, (x - t["from"]) / (t["to"] - t["from"]))) if t["to"] != t["from"] else 1
             if abs(at(v[4]) - at(v[0])) < 0.15:
