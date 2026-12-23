@@ -50,7 +50,7 @@
         { "tie": -0.15, "who": "boss", "p": 0.5 },
         { "name": -0.05 },
         { "leave": "sacked", "who": "worker", "p": 0.03, "says": "was turned off after a spoiled cast" },
-        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "works owner/accident to answer for", "who": "client", "with": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
       ],
@@ -149,7 +149,7 @@
         { "feel": "fear", "by": 0.3, "of": "fire", "who": "crew", "p": 0.15, "says": "was thrown down when the furnace burst" },
         { "till": -30, "who": "client" },
         { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.15, "same": true },
-        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "works owner/accident to answer for", "who": "client", "with": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
       ],
@@ -198,7 +198,7 @@
         { "need": "mayor/feud in the town", "who": "other", "p": 0.05 },
         { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.08, "same": true },
         { "till": -25, "who": "client" },
-        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "works owner/accident to answer for", "who": "client", "with": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
       ],
@@ -261,7 +261,7 @@
         { "hurt": [2, 7], "lasting": 0.01, "who": "worker", "else": "doc", "p": 0.6 },
         { "feel": "fear", "by": 0.2, "of": "fire", "who": "worker", "p": 0.08 },
         { "feel": "fear", "by": 0.12, "of": "fire", "who": "kin", "p": 0.15, "says": "watched the glow over the works till the shift came home" },
-        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "boss", "so": "dead" },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "boss", "so": "dead" },
         { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "so": "dead" },
         { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
       ]
@@ -285,7 +285,7 @@
         { "feel": "pride", "by": 0.25, "of": "work", "who": "mates", "p": 0.05, "call": "saved", "says": "dragged a mate out of the gas" },
         { "tie": 0.4, "so": "saved" },
         { "need": "doctor/worn lungs", "who": "worker", "p": 0.08, "after": [600, 4000] },
-        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "boss", "so": "dead" },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "boss", "so": "dead" },
         { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "so": "dead" }
       ]
     },
@@ -301,9 +301,9 @@
       ],
       "says": "went down with cramps in the heat of the casting floor",
       "then": [
-        { "hurt": [2, 8], "who": "worker", "p": 0.3, "call": "down" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.03, "call": "seen", "more": [{ "if": "who.age", "from": 30, "to": 50, "times": 3 }] },
+        { "hurt": [2, 8], "who": "worker", "p": 0.3, "else": "seen", "call": "down" },
         { "kill": "of the heat on the casting floor", "cause": "heart", "who": "worker", "p": 0.025, "so": "down" },
-        { "need": "doctor/weak heart", "who": "worker", "p": 0.12, "so": "down", "more": [{ "if": "who.age", "from": 30, "to": 50, "times": 3 }] },
         { "mark": "drinks", "on": "person", "who": "worker", "else": "down", "p": 0.1, "for": 8, "call": "beer" },
         { "need": "innkeeper/drinking too much", "who": "worker", "so": "beer", "p": 0.3 },
         { "need": "innkeeper/evening at the inn", "who": "worker", "else": "down", "p": 0.15 },
