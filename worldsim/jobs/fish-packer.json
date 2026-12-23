@@ -1,0 +1,219 @@
+{
+  "job": "fish packer",
+  "titles": ["fish packer"],
+  "about": "Guts, salts, ices and boxes the catch before it turns.",
+  "years": 1,
+  "near": ["fisher", "deckhand", "labourer"],
+  "draw": { "hard": 0.6, "warm": 0.2, "curious": -0.4 },
+  "hours": [4, 13],
+  "of": ["cold", "blade", "food", "work"],
+  "works": [
+    {
+      "id": "fish to pack",
+      "to": "firm",
+      "at": ["Fishery"],
+      "rate": 4,
+      "years": [200, 999],
+      "days": 8,
+      "hands": 3,
+      "wait": 3,
+      "costs": 0.5,
+      "risk": 0.1,
+      "alone": 0.55,
+      "of": ["cold", "food", "work"],
+      "says": "had a hold full of fish to get into boxes",
+      "done": [
+        { "name": 0.01 },
+        { "tie": 0.06, "who": "mates", "p": 0.15 },
+        { "tie": -0.05, "who": "kin", "p": 0.01 },
+        { "hurt": [2, 7], "who": "worker", "p": 0.004, "more": [ { "if": "place.warm", "from": 14, "to": 2, "times": 2 } ], "says": "slipped on fish guts and went down hard" },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.002, "more": [ { "if": "person.age", "from": 40, "to": 70, "times": 2 }, { "if": "place.warm", "from": 14, "to": 2, "times": 2 } ] },
+        { "feel": "weary", "by": 0.1, "of": "cold", "who": "worker", "p": 0.02, "says": "gutted and packed with no feeling left in either hand" },
+        {
+          "feel": "pride",
+          "by": 0.12,
+          "of": "work",
+          "who": "worker",
+          "p": 0.003,
+          "more": [
+            { "if": "worker.skill", "from": 0.5, "to": 0.9, "times": 4 },
+            { "if": "who.age", "from": 35, "to": 55, "times": 0.1 }
+          ],
+          "says": "packed more boxes in a shift than anybody in the shed"
+        },
+        { "feel": "shame", "by": 0.08, "of": "work", "who": "worker", "p": 0.003, "more": [ { "if": "who.age", "from": 40, "to": 18, "times": 3 }, { "if": "who.age", "from": 30, "to": 55, "times": 0.1 } ], "says": "was told by {other} that they stank of fish" },
+        { "need": "cooper/barrels for the fish", "who": "client", "p": 0.1, "more": [ { "if": "year", "from": 235, "to": 250, "times": 0 } ] },
+        { "need": "loader/lorry to load", "who": "client", "p": 0.05, "more": [ { "if": "year", "from": 240, "to": 225, "times": 0 } ] }
+      ],
+      "bad": [
+        { "name": -0.04 },
+        { "need": "fish packer/spoiled fish", "who": "client", "p": 0.45 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.2, "says": "watched a catch rot on the quay with nobody to pack it" }
+      ]
+    },
+    {
+      "id": "big run of fish",
+      "to": "firm",
+      "at": ["Fishery"],
+      "rate": 0.5,
+      "years": [200, 999],
+      "season": "autumn",
+      "days": 6,
+      "hands": 5,
+      "wait": 4,
+      "costs": 1,
+      "risk": 0.12,
+      "alone": 0.35,
+      "of": ["cold", "food", "work"],
+      "says": "had the big run of fish come in all at once",
+      "done": [
+        { "pay": 4, "who": "worker" },
+        { "learn": 0.03, "who": "worker" },
+        { "tie": 0.15, "who": "mates", "p": 0.3 },
+        { "feel": "joy", "by": 0.1, "of": "work", "who": "client", "p": 0.05, "says": "got the whole of the big run into boxes with nothing lost" },
+        { "hurt": [2, 7], "who": "mates", "p": 0.008, "says": "went down on the wet floor in the rush of the big run" },
+        { "need": "doctor/broken bone", "who": "mates", "p": 0.004 },
+        { "feel": "joy", "by": 0.12, "of": "money", "who": "worker", "p": 0.06, "says": "came out of the big run with more money than ever before" },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.08, "says": "stood at the trough through the big run on two hours' sleep a night" },
+        { "need": "cooper/barrels for the fish", "who": "client", "p": 0.5, "more": [ { "if": "year", "from": 235, "to": 250, "times": 0 } ] },
+        { "need": "loader/lorry to load", "who": "client", "p": 0.25, "more": [ { "if": "year", "from": 240, "to": 225, "times": 0 } ] }
+      ],
+      "bad": [
+        { "need": "fish packer/spoiled fish", "who": "client", "p": 0.6 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.1, "says": "stood at the trough through the big run on two hours' sleep a night" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.25, "says": "lost the best of the season's fish for want of hands" }
+      ]
+    },
+    {
+      "id": "spoiled fish",
+      "to": "firm",
+      "at": ["Fishery"],
+      "rate": 0.3,
+      "years": [200, 999],
+      "more": [
+        { "if": "place.warm", "from": 11, "to": 26, "times": 1.8 },
+        { "if": "year", "from": 215, "to": 265, "times": 0.45 },
+        { "if": "firm.money", "from": 0.5, "to": -1, "times": 2 }
+      ],
+      "days": 2,
+      "hands": 2,
+      "wait": 4,
+      "costs": 1,
+      "risk": 0.3,
+      "alone": 0.3,
+      "of": ["food", "sickness"],
+      "says": "found a lot of fish on the turn",
+      "done": [
+        { "name": 0.04 },
+        { "feel": "anger", "by": 0.08, "of": "money", "who": "client", "p": 0.25, "says": "had to tip a week's fish back into the sea" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.04, "says": "smelled the turned box before it went out" }
+      ],
+      "bad": [
+        { "kill": "of bad fish", "who": "street", "p": 0.0025, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 5 }, { "if": "who.age", "from": 3, "to": 1, "times": 0 } ] },
+        { "hurt": [2, 8], "who": "street", "p": 0.35, "says": "was ill from bad fish" },
+        { "need": "doctor/high fever", "who": "street", "p": 0.08 },
+        { "feel": "fear", "by": 0.18, "of": "food", "who": "street", "p": 0.06, "says": "was ill from bad fish" },
+        { "feel": "shame", "by": 0.6, "of": "food", "who": "worker", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ], "says": "packed the fish that somebody died of" },
+        { "feel": "fear", "by": 0.5, "of": "food", "who": "worker", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ], "says": "could not nail down a lid after the death" },
+        { "feel": "shame", "by": 0.2, "of": "food", "who": "worker", "p": 0.35, "says": "passed a box of fish that made people ill" },
+        { "feel": "shame", "by": 0.15, "of": "money", "who": "client", "p": 0.05, "more": [ { "if": "firm.money", "from": 0.5, "to": -1, "times": 4 } ], "says": "had turned fish washed and sold all the same" },
+        { "tie": -0.3, "who": "street", "p": 0.3 },
+        { "name": -0.12 },
+        { "need": "lawyer/somebody accused", "who": "client", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "news": "Somebody in {place} dies of fish that should never have been sold.", "weight": 0.7, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
+      ],
+      "undone": [
+        { "kill": "of bad fish", "who": "street", "p": 0.0025, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 5 }, { "if": "who.age", "from": 3, "to": 1, "times": 0 } ] },
+        { "hurt": [2, 8], "who": "street", "p": 0.25, "says": "was ill from bad fish" },
+        { "need": "doctor/high fever", "who": "street", "p": 0.06 },
+        { "feel": "shame", "by": 0.15, "of": "food", "who": "client", "p": 0.3, "says": "let fish go out that nobody had looked at" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "festering cut",
+      "rate": 0.06,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "worker.years", "from": 5, "to": 0, "times": 2 },
+        { "if": "year", "from": 230, "to": 260, "times": 0.5 }
+      ],
+      "of": ["blade"],
+      "says": "ran a fish bone deep into a hand",
+      "then": [
+        { "hurt": [2, 9], "who": "worker", "p": 0.6 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "hands gone",
+      "rate": 0.004,
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 20, "times": 3 },
+        { "if": "person.age", "from": 30, "to": 58, "times": 3 },
+        { "if": "year", "from": 240, "to": 285, "times": 1.5 }
+      ],
+      "of": ["cold"],
+      "says": "could not close their hands of a morning any more",
+      "then": [
+        { "hurt": [6, 30], "who": "worker", "lasting": 0.08 },
+        { "feel": "weary", "by": 0.2, "of": "cold", "who": "worker" }
+      ]
+    },
+    {
+      "id": "fish cough",
+      "rate": 0.0025,
+      "more": [
+        { "if": "year", "from": 232, "to": 260, "times": 2.5 },
+        { "if": "worker.years", "from": 10, "to": 1, "times": 3 }
+      ],
+      "of": ["food"],
+      "says": "began to wheeze at the very smell of fish",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.4, "of": "food", "who": "worker", "p": 0.35 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" }
+      ]
+    },
+    {
+      "id": "gas from the ice machine",
+      "rate": 0.003,
+      "years": [212, 999],
+      "more": [
+        { "if": "year", "from": 240, "to": 280, "times": 0.4 },
+        { "if": "firm.money", "from": 0.5, "to": -1, "times": 2.5 }
+      ],
+      "of": ["gas"],
+      "says": "breathed the gas when the ice machine leaked",
+      "then": [
+        { "kill": "of the gas from the ice machine", "who": "worker", "p": 0.04 },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.35, "of": "gas", "who": "worker", "p": 0.6 },
+        { "hurt": [2, 10], "who": "mates", "p": 0.25, "says": "choked on the gas in the packing shed" },
+        { "need": "fitter/pump to mend", "who": "boss" }
+      ]
+    },
+    {
+      "id": "filleting machine",
+      "rate": 0.009,
+      "years": [235, 999],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "worker.years", "from": 4, "to": 0, "times": 2.5 }
+      ],
+      "of": ["machine", "blade"],
+      "says": "caught a hand in the filleting machine",
+      "then": [
+        { "need": "doctor/deep wound", "who": "worker" },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.6 },
+        { "feel": "shame", "by": 0.1, "of": "work", "who": "boss", "p": 0.2, "says": "ran the machine without its guard" }
+      ]
+    }
+  ]
+}
