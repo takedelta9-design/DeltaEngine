@@ -1,0 +1,280 @@
+{
+  "job": "caretaker",
+  "titles": ["caretaker"],
+  "about": "Keeps the building and sees too much.",
+  "years": 1,
+  "age": 20,
+  "near": ["labourer", "carpenter", "joiner"],
+  "draw": { "warm": 0.3, "curious": 0.3, "hard": 0.2, "bold": -0.2, "hot": -0.4 },
+  "hours": [5, 20],
+  "of": ["school", "house", "tools"],
+  "works": [
+    {
+      "id": "school heating",
+      "to": "firm",
+      "at": ["School"],
+      "rate": 2,
+      "years": [160, 999],
+      "season": "winter",
+      "more": [
+        { "if": "place.warm", "from": 16, "to": 22, "times": 0 },
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 1.6 }
+      ],
+      "days": 45,
+      "wait": 30,
+      "costs": 8,
+      "risk": 0.11,
+      "alone": 0.45,
+      "dues": true,
+      "of": ["cold", "fire", "school"],
+      "says": "the school had to be kept warm through a frost",
+      "done": [
+        { "name": 0.02 },
+        { "feel": "joy", "by": 0.14, "of": "school", "who": "street", "p": 0.04, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }], "says": "thawed blue fingers at the school stove that {by} had lit long before light" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.01, "more": [{ "if": "place.frost", "from": 0.5, "to": 0.9, "times": 3 }], "says": "never once let the school stove die in a winter people still talk of" },
+        { "tie": 0.1, "who": "client", "p": 0.2 }
+      ],
+      "bad": [
+        { "need": "doctor/high fever", "who": "all", "share": 0.012, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }] },
+        { "feel": "weary", "by": 0.12, "of": "cold", "who": "mates", "p": 0.25, "says": "taught in a coat and mittens because the stove had been let go out" },
+        { "hurt": [2, 8], "who": "street", "p": 0.015, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }], "says": "was carried out of the classroom sick from the smoke of a choked flue" },
+        { "news": "Children are carried sick out of the school at {place}: the stove had filled the room with fumes.", "weight": 0.5, "p": 0.02 },
+        { "need": "mayor/money for the school or the bridge", "p": 0.04 },
+        { "feel": "shame", "by": 0.18, "of": "work", "who": "worker", "p": 0.15, "says": "overslept and let the school stove die in the hardest week" },
+        { "tie": -0.2, "who": "client", "p": 0.5 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "need": "doctor/high fever", "who": "all", "share": 0.025, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }] },
+        { "feel": "weary", "by": 0.15, "of": "cold", "who": "client", "says": "fed the school stove alone before and after every lesson" },
+        { "feel": "weary", "by": 0.08, "of": "school", "who": "street", "p": 0.15, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }], "says": "sat through lessons too cold to hold a pencil" },
+        { "need": "head teacher/child who does not come", "who": "street", "p": 0.02, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }] },
+        { "need": "mayor/money for the school or the bridge", "p": 0.03 },
+        { "news": "The school at {place} stays shut in the frost, with nobody to feed its stove.", "weight": 0.5, "p": 0.02, "more": [{ "if": "place.frost", "from": 0.5, "to": 0.9, "times": 3 }] }
+      ]
+    },
+    {
+      "id": "broken window",
+      "to": "firm",
+      "at": ["School"],
+      "rate": 2,
+      "years": [160, 999],
+      "more": [
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 2 },
+        { "if": "firm.people", "from": 3, "to": 12, "times": 2.5 }
+      ],
+      "days": 1,
+      "wait": 30,
+      "costs": 2,
+      "risk": 0.08,
+      "alone": 0.3,
+      "dues": true,
+      "of": ["blade", "school"],
+      "says": "a window was broken at the school",
+      "done": [
+        { "name": 0.01 },
+        { "feel": "joy", "by": 0.16, "of": "school", "who": "street", "p": 0.015, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }], "says": "owned up to a broken pane, and {by} only handed over the putty knife and showed how it is done" },
+        { "tie": 0.3, "who": "worker", "so": true, "says": "made a friend of {other}" },
+        { "tie": -0.25, "who": "other", "p": 0.025, "more": [{ "if": "who.kids", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 55, "times": 0 }] },
+        { "feel": "anger", "by": 0.14, "of": "child", "who": "worker", "so": true, "says": "had {other} on the doorstep, shouting that no child of theirs breaks windows" },
+        { "tie": -0.2, "who": "worker", "so": true, "says": "fell out with {other} over a window" },
+        { "feel": "shame", "by": 0.2, "of": "law", "who": "worker", "p": 0.004, "says": "was looked at hard when money was missed the morning of a broken window, having the only key" },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.15 }
+      ],
+      "bad": [
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.05 },
+        { "need": "doctor/deep wound", "who": "street", "p": 0.02, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }] },
+        { "feel": "anger", "by": 0.08, "of": "school", "who": "client", "p": 0.2, "says": "the new pane that fell out in the first wind" },
+        { "need": "caretaker/broken window", "p": 0.3, "after": [30, 200] },
+        { "tie": -0.15, "who": "client", "p": 0.4 },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "need": "doctor/high fever", "who": "street", "p": 0.012, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }] },
+        { "feel": "weary", "by": 0.08, "of": "school", "who": "client", "p": 0.5, "says": "taught a whole term with a sack nailed over the window" },
+        { "need": "caretaker/something in the cellar", "p": 0.08, "after": [20, 300] }
+      ]
+    },
+    {
+      "id": "something in the cellar",
+      "to": "firm",
+      "at": ["School"],
+      "rate": 0.45,
+      "years": [160, 999],
+      "more": [
+        { "if": "place.rain", "from": 900, "to": 3000, "times": 1.6 },
+        { "if": "place.river", "from": 0, "to": 1, "times": 1.3 },
+        { "if": "firm.mark/cellar cat", "from": 0, "to": 1, "times": 0.6 },
+        { "if": "firm.age", "from": 20, "to": 100, "times": 1.6 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.3 }
+      ],
+      "days": 3,
+      "wait": 40,
+      "costs": 1,
+      "risk": 0.14,
+      "alone": 0.2,
+      "dues": true,
+      "of": ["dark", "animal"],
+      "says": "something was not right in the school cellar",
+      "done": [
+        { "name": 0.02 },
+        { "mark": "cellar cat", "on": "firm", "for": 12, "p": 0.06 },
+        { "feel": "joy", "by": 0.12, "of": "animal", "who": "street", "so": true, "p": 0.3, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }], "says": "carried scraps to the cat that {by} had put in the school cellar against the rats" },
+        { "feel": "joy", "by": 0.25, "of": "cold", "who": "other", "p": 0.02, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 5 }, { "if": "who.purse", "from": 2, "to": 0.3, "times": 6 }, { "if": "who.grief", "from": 0.1, "to": 0.6, "times": 4 }, { "if": "who.age", "from": 65, "to": 80, "times": 0 }], "says": "was found sleeping down in the school cellar, and {by} brought soup instead of a constable" },
+        { "tie": 0.45, "who": "worker", "so": true, "says": "made a friend of {other}" },
+        { "feel": "shame", "by": 0.3, "of": "drink", "who": "mates", "p": 0.005, "says": "had bottles hidden down in the school cellar, and {by} found them" },
+        { "mark": "drinks", "on": "person", "so": true },
+        { "tie": -0.25, "so": true },
+        { "need": "barkeeper/somebody to listen", "so": true, "p": 0.5 },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.04, "says": "cleared the rats out of the school cellar with a lamp, a dog and a shovel" },
+        { "feel": "fear", "by": 0.12, "of": "dark", "who": "worker", "p": 0.01, "says": "went down to a noise in the school cellar, found nothing, and heard it again on the way up" }
+      ],
+      "bad": [
+        { "feel": "fear", "by": 0.3, "of": "animal", "who": "street", "p": 0.05, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }], "says": "was bitten by a rat on the school cellar steps" },
+        { "need": "doctor/high fever", "so": true, "p": 0.35 },
+        { "need": "storeroom hand/rats in the store", "p": 0.15 },
+        { "feel": "fear", "by": 0.25, "of": "dark", "who": "worker", "p": 0.07, "says": "met something in the dark of the school cellar and did not care to go down again" },
+        { "need": "caretaker/something in the cellar", "p": 0.25, "after": [30, 250] },
+        { "tie": -0.2, "who": "client", "p": 0.3 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.2, "of": "dark", "who": "street", "p": 0.1, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }], "says": "heard something move under the classroom floor all winter" },
+        { "need": "doctor/high fever", "who": "all", "share": 0.012, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 5, "to": 4, "times": 0 }] },
+        { "need": "storeroom hand/rats in the store", "p": 0.1 },
+        { "news": "The children of {place} will not go near their school cellar, and say that something lives down there.", "weight": 0.4, "p": 0.05 }
+      ]
+    },
+    {
+      "id": "child who will not go home",
+      "to": "person",
+      "at": ["School"],
+      "rate": 0.006,
+      "years": [160, 999],
+      "more": [
+        { "if": "person.age", "from": 13, "to": 15, "times": 0 },
+        { "if": "person.age", "from": 6, "to": 5, "times": 0 },
+        { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 7 },
+        { "if": "person.fear", "from": 0.02, "to": 0.3, "times": 2.5 },
+        { "if": "home.wear", "from": 0.2, "to": 0.7, "times": 2.5 },
+        { "if": "home.people", "from": 6, "to": 12, "times": 1.8 }
+      ],
+      "days": 1.5,
+      "wait": 30,
+      "risk": 0.14,
+      "alone": 0.4,
+      "dues": true,
+      "near": ["teacher", "head teacher"],
+      "of": ["school", "stranger"],
+      "says": "hung about the school till dark rather than go home",
+      "done": [
+        { "ease": "grief", "by": 0.25, "who": "client" },
+        { "ease": "fear", "by": 0.2, "who": "client" },
+        { "feel": "joy", "by": 0.22, "of": "school", "who": "client", "p": 0.55, "says": "sat by the boiler with {by} and a crust of bread until there was somebody at home" },
+        { "feel": "joy", "by": 0.2, "of": "school", "else": true, "says": "was let carry the keys on the evening round with {by}, and had supper out of it" },
+        { "tie": 0.4, "who": "client" },
+        { "need": "teacher/hungry child", "who": "client", "p": 0.2 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.04 },
+        { "feel": "pride", "by": 0.14, "of": "child", "who": "worker", "p": 0.05, "says": "saw before anybody else that all was not well in a child's home" }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.3, "of": "school", "who": "client", "says": "had the whole street talking about home, after {by} had seen too much" },
+        { "tie": -0.35, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "school", "who": "family", "p": 0.4, "more": [{ "if": "who.age", "from": 17, "to": 15, "times": 0 }], "says": "heard at the school gate what {by} had been saying about the family" },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.1 },
+        { "feel": "shame", "by": 0.2, "of": "child", "who": "worker", "p": 0.25, "says": "said a word too many about what a child had let slip" },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.18, "of": "family", "who": "client", "says": "walked the streets after school and nobody asked why" },
+        { "need": "teacher/child that falls behind", "who": "client", "p": 0.2 },
+        { "need": "head teacher/child who does not come", "who": "client", "p": 0.12 },
+        { "need": "police officer/somebody missing", "who": "client", "p": 0.02 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "off the ladder",
+      "rate": 0.035,
+      "more": [
+        { "if": "person.age", "from": 45, "to": 68, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 1.6 }
+      ],
+      "of": ["height"],
+      "says": "fell off a ladder, getting balls and slates off the school roof",
+      "then": [
+        { "kill": "of a fall from the school ladder", "who": "worker", "p": 0.004 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.65 },
+        { "feel": "fear", "by": 0.3, "of": "height", "who": "worker", "p": 0.45 }
+      ]
+    },
+    {
+      "id": "boiler",
+      "rate": 0.07,
+      "season": "winter",
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "place.warm", "from": 16, "to": 22, "times": 0 },
+        { "if": "year", "from": 255, "to": 285, "times": 0.4 }
+      ],
+      "of": ["fire"],
+      "says": "was caught by a back-draught from the school boiler",
+      "then": [
+        { "kill": "of the fumes beside the school boiler", "who": "worker", "p": 0.012 },
+        { "news": "{who} is found dead beside the school boiler at {place}, before the first pupil has come.", "weight": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.35 }
+      ]
+    },
+    {
+      "id": "coal and desks",
+      "rate": 0.045,
+      "more": [
+        { "if": "person.age", "from": 38, "to": 62, "times": 3 },
+        { "if": "worker.years", "from": 4, "to": 25, "times": 1.6 },
+        { "if": "year", "from": 255, "to": 285, "times": 0.6 }
+      ],
+      "says": "wrenched the back carrying coal up and desks down",
+      "then": [
+        { "hurt": [5, 25], "lasting": 0.07, "who": "worker" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.5, "says": "lay flat on the floor at night to get the back to ease" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.08, "more": [{ "if": "who.age", "from": 55, "to": 45, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "dust of the lagging",
+      "rate": 0.01,
+      "years": [190, 999],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 20, "times": 3 },
+        { "if": "year", "from": 275, "to": 295, "times": 0.3 }
+      ],
+      "of": ["sickness"],
+      "says": "swept up the dust of the old pipe wrapping in the boiler room, year after year",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "after": [1500, 3600] }
+      ]
+    },
+    {
+      "id": "saw too much",
+      "rate": 0.04,
+      "more": [
+        { "if": "person.curious", "from": 0.2, "to": 0.8, "times": 2.5 },
+        { "if": "worker.years", "from": 1, "to": 15, "times": 1.6 }
+      ],
+      "of": ["school"],
+      "says": "saw something at the school that was not meant to be seen",
+      "then": [
+        { "feel": "weary", "by": 0.18, "of": "school", "who": "worker", "p": 0.4, "says": "lay awake over something seen through a classroom door that could be told to nobody" },
+        { "need": "barkeeper/somebody to listen", "so": true, "p": 0.4 },
+        { "need": "accountant/books that do not add up", "who": "boss", "p": 0.12 },
+        { "tie": -0.35, "who": "boss", "so": true },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "worker", "p": 0.12, "says": "held a key to every room, and was the first to be asked when the school money was short" },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.3 },
+        { "tie": -0.3, "who": "mates", "p": 0.08 }
+      ]
+    }
+  ]
+}
