@@ -23,8 +23,6 @@
       "says": "had the spring fields to sow",
       "done": [
         {"learn": 0.015, "who": "worker"},
-        {"need": "ploughman/field to plough", "who": "worker", "p": 0.3},
-        {"need": "smith/plough to mend", "who": "worker", "p": 0.08, "more": [{"if": "year", "from": 119, "to": 120, "times": 0}]},
         {"need": "groom/sick horse", "who": "worker", "p": 0.04, "more": [{"if": "year", "from": 189, "to": 190, "times": 0}]},
         {"need": "banker/loan for a business", "who": "worker", "p": 0.03, "more": [{"if": "year", "from": 82, "to": 81, "times": 0}, {"if": "year", "from": 150, "to": 250, "times": 2.5}]}
       ],
@@ -48,7 +46,7 @@
       "to": "place",
       "at": ["Farm"],
       "rate": 1.15,
-      "season": "autumn",
+      "season": "summer",
       "more": [{"if": "place.people", "from": 60, "to": 600, "times": 2.4}, {"if": "year", "from": 190, "to": 20, "times": 2.2}],
       "days": 42,
       "wait": 50,
@@ -57,19 +55,18 @@
       "of": ["storm", "food", "work"],
       "says": "had the harvest to bring in",
       "done": [
-        {"need": "farm hand/hands for the harvest", "who": "worker", "p": 0.45},
         {"need": "miller/grain to grind", "who": "worker", "p": 0.3, "more": [{"if": "year", "from": 129, "to": 130, "times": 0}]},
         {"need": "carter/load to the next town", "who": "worker", "p": 0.12},
         {"need": "head teacher/child who does not come", "who": "kin", "p": 0.14, "more": [{"if": "who.age", "from": 14, "to": 15, "times": 0}, {"if": "who.age", "from": 6, "to": 5, "times": 0}, {"if": "year", "from": 130, "to": 250, "times": 0.15}]},
         {"feel": "pride", "by": 0.12, "of": "work", "who": "worker", "says": "brought in a harvest that filled the barn to the beams", "p": 0.1},
         {"feel": "joy", "by": 0.14, "of": "storm", "who": "worker", "says": "got the last load under the roof as the first drops fell", "p": 0.05, "more": [{"if": "place.rain", "from": 1201, "to": 1200, "times": 0}]},
         {"feel": "joy", "by": 0.1, "of": "food", "who": "mates", "says": "danced at the harvest supper on {by}'s farm", "p": 0.12},
-        {"feel": "joy", "by": 0.07, "of": "food", "who": "street", "says": "sat at {by}'s table when the last sheaf was in", "p": 0.1},
+        {"feel": "joy", "by": 0.07, "of": "food", "who": "street", "says": "sat at {by}'s table when the last sheaf was in", "p": 0.1, "more": [{"if": "worker.skill", "from": 0.02, "to": 0, "times": 0}]},
         {"tie": 0.12, "who": "mates", "p": 0.15},
         {"name": 0.04}
       ],
       "bad": [
-        {"kill": "struck by lightning while getting the sheaves in ahead of a storm", "who": "mates", "p": 0.001, "more": [{"if": "year", "from": 150, "to": 260, "times": 0.3}]},
+        {"kill": "struck by lightning while getting the sheaves in ahead of a storm", "who": "mates", "p": 0.0003, "more": [{"if": "year", "from": 150, "to": 260, "times": 0.3}]},
         {"feel": "shame", "by": 0.24, "of": "work", "who": "worker", "says": "waited one day too long and lost the corn to a week of rain", "p": 0.55, "more": [{"if": "place.rain", "from": 1201, "to": 1200, "times": 0}]},
         {"feel": "shame", "by": 0.22, "of": "work", "who": "worker", "says": "threshed out half of what the field had promised", "p": 0.55, "more": [{"if": "place.rain", "from": 1200, "to": 1201, "times": 0}]},
         {"feel": "shame", "by": 0.2, "of": "work", "who": "worker", "says": "cut the corn too green and found it rotting in the barn", "p": 0.18, "more": [{"if": "worker.skill", "from": 0.3, "to": 0.9, "times": 0.4}]},
@@ -115,7 +112,7 @@
         {"learn": 0.04, "who": "worker"},
         {"feel": "pride", "by": 0.16, "of": "work", "who": "worker", "says": "caught the blight early and saved the crop", "p": 0.35},
         {"need": "laboratory assistant/sample to test", "who": "worker", "p": 0.15, "more": [{"if": "year", "from": 165, "to": 164, "times": 0}]},
-        {"hurt": [2, 9], "who": "other", "p": 0.05, "more": [{"if": "year", "from": 200, "to": 199, "times": 0}], "says": "was ill from the spray that drifted over from {by}'s field"},
+        {"hurt": [2, 9], "who": "other", "p": 0.05, "more": [{"if": "year", "from": 200, "to": 199, "times": 0}, {"if": "worker.skill", "from": 0.02, "to": 0, "times": 0}], "says": "was ill from the spray that drifted over from {by}'s field"},
         {"tie": -0.25, "who": "other", "p": 0.05, "more": [{"if": "year", "from": 200, "to": 199, "times": 0}]},
         {"name": 0.04}
       ],
@@ -153,7 +150,7 @@
       "of": ["food"],
       "says": "a neighbour's grain ran out before spring",
       "done": [
-        {"feel": "joy", "by": 0.24, "of": "food", "who": "other", "says": "was carried through a hungry winter on {by}'s grain"},
+        {"feel": "joy", "by": 0.24, "of": "food", "who": "other", "says": "was carried through a hungry winter on {by}'s grain", "more": [{"if": "worker.skill", "from": 0.02, "to": 0, "times": 0}]},
         {"tie": 0.45, "who": "other"},
         {"feel": "pride", "by": 0.1, "of": "work", "who": "worker", "says": "fed a neighbour out of the farm's own bin", "p": 0.3},
         {"name": 0.06}
@@ -186,7 +183,7 @@
       "says": "the rain did not come",
       "done": [
         {"feel": "pride", "by": 0.14, "of": "water", "who": "worker", "says": "led water to the fields in a dry summer", "p": 0.3},
-        {"need": "farm hand/ditch to clear", "who": "worker", "p": 0.5}
+        {"name": 0.04}
       ],
       "bad": [
         {"feel": "anger", "by": 0.2, "of": "water", "who": "worker", "says": "quarrelled with {other} over who might draw from the stream", "p": 0.5},
