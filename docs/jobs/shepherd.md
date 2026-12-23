@@ -13,7 +13,7 @@ Only at herd businesses. A case is a search, a night or a season. The rates are 
 | lambing in the night | spring, one case of 30 days | 1 |
 | wolf at the flock | winter, woods; rare by year 190, back after 262 | up to 0.45 |
 | flock caught by a storm | winter, hills; less where warm | 0.04 to 0.25 |
-| scab in the flock | wet country; comes back if badly treated | 0.12 to 0.2 |
+| scab in the flock | wet country; comes back if badly treated or not at all | 0.12 to 0.2 |
 
 Between years 160 and 230 the herd work thins to a fifth or a third.
 
@@ -34,22 +34,22 @@ Asks for: police officer (theft, somebody missing), spinner (yarn), innkeeper (b
 
 | years | shepherds (average) | cases a year | dead a year |
 |---|---|---|---|
-| 1 to 50 | 31 | 116 | 0.06 |
-| 101 to 150 | 168 | 542, and 53 mishaps of their own | 0.16 |
-| 251 to 300 | 0 | 316 still turn up | 0 |
+| 1 to 50 | 32 | 117 | 0.08 |
+| 101 to 150 | 171 | 562, and 54 mishaps of their own | 0.18 |
+| 251 to 300 | 0 | 330 still turn up | 0 |
 
-Shepherds are busy about 20 % of their days (worked out by hand). A test copy under a late title, so that somebody does it in year 300, gave 87 to 95 % done well and 4 to 10 % badly. With stand-in herdsman and farm hand cards, they take all of it after year 190.
+Shepherds are busy about 20 % of their days (worked out by hand). Beside the herder, herdsman and milker cards, other herd workers do about 9 in 10 of these works in years 251 to 300, at half a shepherd's skill: 70 to 81 % done well, 9 to 28 % badly.
 
 Three lives it printed:
-- "111, Eimear Gallagher, 43: came down from the hill with the flock short." By 114 she had also faced a wolf and buried a dog.
-- James Shepherd took over a dairy the year his wife died in childbirth. The same year he "dies of exposure on the hill in a storm at 32" and leaves two children.
-- "172, Rory Finnegan, 34: Hamish Sweeney away with the sheep while everything at home was left to others."
+- "71, Oscar Rafferty, 23: was suspected by Martha Hart of selling sheep on the quiet. Behind it: Martha Hart, sheep went missing from the flock."
+- "187, Maeve Carey, 9: the night Eamon Carey did not come home from the hill."
+- Rolf Bjork died of exposure on the hill at 52, in year 58. Behind it: did not come down from the hill in a storm.
 
 ## 6. In the game
 The fold is opened and counted before light. All day one figure and a dog on the hill, a whistle, sheep bells. At dusk they are counted in. A lamp in the hut at night. In summer the street is at the shearing pens. When the dead walk, shepherds know paths, huts and springs and live far from crowds. Their dogs bark first. The flock is food and wool that walks. Bells warn, or draw the dead away.
 
 ## 7. What the rules cannot do yet
-1. **A title that ends.** `done`, `bad` and busy are reported only for years 251 to 300. With no shepherds but others doing the work, busy prints nonsense (997684 %). Needed: figures for each fifty years.
+1. **A title that ends.** `done`, `bad` and busy are reported only for years 251 to 300. With no shepherds but others doing the work, busy prints nonsense (529356 % with the other herd cards). Needed: figures for each fifty years.
 2. **Lost stock.** `pay` only moves money between the worker's business and a person. A storm that takes half the flock costs nothing. Needed: a loss to a business.
 3. **Being away.** Weeks on the hill change nothing about who is at home, meets people or marries. Needed: a share of the year away.
 4. **Which other.** `other` is any grown-up. The corn should be a farmer's, the scab another flock's. A `need` for flock work would land on somebody without sheep.

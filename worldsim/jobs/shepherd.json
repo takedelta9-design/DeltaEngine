@@ -110,7 +110,8 @@
       "done": [
         { "tie": 0.05, "who": "client" },
         { "pay": 2, "who": "worker" },
-        { "feel": "joy", "by": 0.1, "of": "crowd", "who": "worker", "p": 0.15, "says": "the shearing supper after weeks without company" },
+        { "feel": "joy", "by": 0.1, "of": "crowd", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 189, "to": 191, "times": 0 } ], "says": "the shearing supper after weeks without company" },
+        { "feel": "joy", "by": 0.1, "of": "crowd", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 191, "to": 189, "times": 0 } ], "says": "the supper when the last fleece was rolled" },
         { "feel": "joy", "by": 0.2, "of": "crowd", "who": "worker", "p": 0.04, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 3 } ], "says": "sat all the shearing supper beside {other}" },
         { "tie": 0.3, "who": "worker", "p": 0.15, "says": "made a friend of {other}" },
         { "need": "spinner/yarn for the loom", "who": "other", "p": 0.4 },
@@ -190,6 +191,8 @@
       ],
       "bad": [
         { "kill": "of exposure, out looking for sheep in a storm", "who": "worker", "p": 0.004 },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "name": -0.04 },
         { "feel": "weary", "by": 0.2, "of": "storm", "who": "worker", "p": 0.5, "says": "found sheep lying dead after the storm" },
         { "feel": "weary", "by": 0.3, "of": "money", "who": "client", "says": "the storm that took half the flock" },
@@ -232,6 +235,7 @@
       "undone": [
         { "feel": "weary", "by": 0.15, "of": "animal", "who": "client", "p": 0.5, "says": "sheep rubbing themselves raw with scab" },
         { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "p": 0.4, "says": "the scabby sheep of {by} that gave it to every flock around" },
+        { "need": "shepherd/scab in the flock", "who": "client", "p": 0.5 },
         { "need": "mayor/feud in the town", "p": 0.06 }
       ]
     }
