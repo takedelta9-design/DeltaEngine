@@ -24,12 +24,12 @@ The rates are guesses. A big brewery in Burton in 1889 had 400 coopers who made 
 Asks: cooper (again, the same hands), brewer (spoiled brew), fish packer (spoiled fish), carter, storekeeper, doctor, apothecary. Is asked by fisher, skipper, fish packer, goods porter, brewer, brewery worker.
 
 ## 5. Measured
-Tried with brewer, brewery worker, fisher, skipper, fish packer, goods porter, innkeeper, cook, storekeeper, doctor, carter, joiner and carpenter beside it. Years 150 to 200, a year: casks 130, fish barrels 88, leaks 219. In years 250 to 300: casks 26, fish barrels 2, leaks 30. 91 people at 200 to 250, 63 at 300. Busy 2 % in the last fifty years: meant so, "until nobody wants them". Most of those still counted are brewers who learned it once. Salting tubs stop at 200, meant so. Cooper dangers a year: adze 0.9 to 1.7, fire 0.4 to 0.8, hearing 1.1 to 1.7, trussed 3 to 4, steel 5 to 6 after 250. Nothing has to be changed.
+Tried together with the 81 finished cards and the other three of this group. A year in the years 151 to 200: casks 147, fish barrels 48, leaks 168. In 201 to 250: casks 87, fish barrels 80, leaks 182. In 251 to 300: casks 19, fish barrels 2, leaks 28. 94 people at the end, busy 1 % in the last fifty years: meant so, "until nobody wants them". Most of those still counted are brewers who learned it once. Salting tubs stop at 200. Dangers a year: adze 1.4 to 1.7, fire 0.5 to 0.7, hearing 1.6 to 1.7, trussed 3 to 4 (until 240), steel 6 to 10 after 200. Nothing has to be changed.
 
 Three lives:
-- "had to shout everything twice at Aleksy Gorski" (year 91), from Aleksy's years at the hoops.
-- A family "lived thin all winter after the meat spoiled in a leaky tub" (year 47).
-- "gave up coopering when nobody had asked for a cask in years" (year 300).
+- Tanya Vasiliev, 28, "had a catch and no barrels to put it in" (year 30).
+- Valeria Delgado, 19, "lived thin all winter after the meat spoiled in a leaky tub" (year 80).
+- Grace Archer, 56, gave up coopering after she "watched steel casks come in off the lorry" (year 235).
 
 ## 6. In the game
 The hammers go all day, round and round the cask, and smoke and oak smell come out of the door. At noon a raised cask stands without a head. Late the shop is shut and the old tools hang on the wall. In a world with the dead: casks hold water and food, roll down stairs at whatever is coming, and the adze is a weapon.

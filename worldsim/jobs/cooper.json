@@ -83,11 +83,15 @@
     {
       "id": "leaking barrel",
       "to": "firm",
-      "at": ["Brewery", "Inn", "Store", "Fishery", "Haulage", "Apothecary"],
+      "at": ["Brewery", "Inn", "Store", "Fishery", "Haulage", "Apothecary", "Joinery", "Weavers", "Smithy", "Engine works"],
       "around": true,
       "rate": 0.25,
       "years": [2, 270],
       "more": [
+        { "if": "firm.is/Joinery", "from": 0, "to": 1, "times": 0.1 },
+        { "if": "firm.is/Weavers", "from": 0, "to": 1, "times": 0.1 },
+        { "if": "firm.is/Smithy", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 0.1 },
         { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 },
         { "if": "year", "from": 200, "to": 270, "times": 0.15 }
       ],
@@ -236,7 +240,7 @@
         { "feel": "anger", "by": 0.25, "of": "machine", "who": "worker", "p": 0.4, "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ], "says": "saw a trade of seven years' learning go for a steel drum" },
         { "leave": "quits", "who": "worker", "p": 0.15, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ], "says": "laid down the adze the week the steel casks came", "call": "gone" },
         { "feel": "weary", "by": 0.2, "of": "money", "who": "kin", "so": "gone", "p": 0.5, "says": "went short after {by} laid down the adze" },
-        { "leave": "quits", "who": "worker", "p": 0.5, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "firm.mark/steel casks", "from": 1, "to": 0, "times": 0 } ], "says": "gave up coopering when nobody had asked for a cask in years" },
+        { "leave": "quits", "who": "worker", "p": 0.5, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "firm.mark/steel casks", "from": 1, "to": 0, "times": 0 } ], "says": "gave up coopering, as nobody asked for casks any more" },
         { "news": "The brewery at {place} goes over to steel casks, and the cooper's fire goes out.", "weight": 0.35, "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ] },
         { "mark": "steel casks", "on": "firm", "who": "worker" }
       ]
