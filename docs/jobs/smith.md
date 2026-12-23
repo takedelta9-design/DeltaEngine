@@ -10,7 +10,8 @@ the cart stands and a bad tooth poisons the blood.
 All rates are guesses. A smith also does the work of a mate or striker.
 - **plough to mend**: each farm, 0.7 a year, spring, until 189. Four days for two.
 - **horse to shoe**: farms, herds, carters, inns, 0.8 a year, until 209, rarer from 150. One case is a season's shoeing.
-- **wheel to bind**: firms with carts, 0.2 a year, until 199. Three shrink a red-hot tyre on.
+- **wheel to bind**: all who keep carts (farms, carters, mills, woodcutters, quarries, breweries, builders, stores), 0.2 a
+  year, until 199. Three shrink a red-hot tyre on. The cart wheel is on this card alone; the striker helps at it.
 - **gate and hinges**: each home, 0.06 a year, more if worn, less after 119.
 - **tooth to draw**: each grown-up, 0.02 a year, more with age, until 119. Old prints show smiths doing this.
 
@@ -19,32 +20,37 @@ All rates are guesses. A smith also does the work of a mate or striker.
 - **Done badly:** the share breaks in the first furrow. A nail lames a horse. The tyre comes off on a hill.
   A tooth breaks in the jaw: fear of blood, fever, sometimes death.
 - **Not done:** late sowing, credit at the store, a lame horse, pigs in a neighbour's beans, nights awake with a tooth.
-- **The smith:** burns, a kick, a spark in the eye, an arm that gives out, a fire that takes roofs, waiting for harvest
-  to be paid, shame over a lamed horse, now and then pride in a gate that holds.
+- **The smith:** burns, a kick, a spark in the eye (one in five spoils the eye for good), an arm that gives out, a fire
+  that takes roofs, waiting for harvest to be paid, shame over a lamed horse, now and then pride in a gate that holds.
 
 ## 4. Threads
 Asks for: groom/sick horse, carter/wreck on the road, storekeeper/credit until payday, herdsman/stray cattle,
 watchman/fire seen in time, mason/chimney to build, roofer/leaking roof. Until 90 healer/herb drink and
 bonesetter/bone to set, from 90 doctor/high fever, burn and broken bone.
-Asked by others for plough to mend, horse to shoe, gate and hinges.
+Asked by others for plough to mend, horse to shoe, gate and hinges (farmer, ploughman, herdsman, miller).
 
 ## 5. Measured
-`try_job.py`: nothing that has to be changed. Its two notes are meant: nobody does it in years 251 to 300, and
-"person.age 16 to 12" keeps children from the pincers (the check only looks at grown-ups).
-The tool gives shares only for years 251 to 300. For years 51 to 100 I counted with extra works in a throwaway copy:
-- 22 smiths, 378 cases a year: plough 49, horse 177, wheel 37, gate 52, tooth 64.
-- Well / badly / not: plough 81/9/10 %, horse 81/7/12, wheel 77/9/14, gate 87/7/6, tooth 80/10/10.
-- Busy about 32 % of their days (my sum). About 0.1 dead a year, mostly of teeth.
-- Per 100 smiths a year: 5 burns, 2 kicks, 2 sparks, 6 worn arms, 1 fire.
+`try_job.py` with the smith's mate, striker, metalworker and plumber beside it: nothing that has to be changed. Its two
+notes are meant: nobody does it in years 251 to 300, and "person.age 16 to 12" keeps children from the pincers (the
+check only looks at grown-ups). The tool gives shares only for years 251 to 300. The numbers for other years come from a
+copy of the program that prints every 50 years; it lives the same world.
+- Years 51 to 100: 22 smiths, 368 cases a year: plough 45, horse 163, wheel 54, gate 47, tooth 59.
+- Well / badly / by themselves or not: plough 88/9/4 %, horse 89/7/4, wheel 88/8/4, gate 91/7/2, tooth 85/10/5.
+- Busy 32 % of their days. About 0.06 dead a year over years 1 to 119, mostly of teeth.
+- Per 100 smiths a year: 5 burns, 2 kicks, 2 sparks, 1 or 2 worn arms, 1 fire.
+- Lame (0.3 or more) among smiths over fifty, years 40 to 110: 28 in 100, badly (0.5) 3; of all that age 1. The sample is
+  small. It was 71 and 36 before the arm and the eye were made gentler: nearly every smith also does the striker's or the
+  mate's work and has their mishaps too.
+- Years 151 to 200, no smith left: 56 ploughs, 380 horses, 107 wheels and 139 gates a year, nearly all done by a
+  metalworker, 11 to 15 in 100 badly.
 
-One smith to 130 to 150 people here. From memory, not checked: Britain about 1850 had one to some 200. A London table
+One smith to about 130 people here. From memory, not checked: Britain about 1850 had one to some 200. A London table
 has smiths a little above the average death rate (23 against 20 per 1000 men; seen in a search result only).
-Here burns and kicks kill 1 or 2 in 1000 smiths a year.
+Here burns and kicks kill about 1 in 1000 smiths a year.
 
-- Yuri Zima: smith's mate at 16, takes over at 32, lames a horse at 43, dies of a kick at 48, leaves six children.
-- Agneta Larsen: striker at 16, takes over when her father dies. Within three years she is kicked, drops the hammer
-  in front of the whole forge and lames Aksel Haugen's horse.
-- Alberto Torres: his own smithy for 28 years, one of the best. At 52 he cannot swing the hammer.
+- Walter Marsh, 62: working a horse on broken hooves.
+- Amelia Soto, 13: watched Gaspar Santoro shrink a red-hot tyre onto a wheel.
+- Callum Munro, 42: the pincers that broke the tooth off in the jaw.
 
 ## 6. In the game
 At five the bellows, then the anvil. Forenoon: horses tied in the yard, owners talking. On tyre day an iron ring glows
@@ -62,3 +68,5 @@ But the hammer is heard far off. A group must choose between iron and quiet, and
 6. **Tools do not travel.** A badly forged axe cannot raise the woodcutter's danger.
 7. **`done` also runs when people managed alone.** Then `{by}` reads "somebody"; `worker.skill` in `more` hides it.
 8. **Teeth after 119** belong to nobody in the roster.
+9. **Two cards, one man.** A smith who also strikes or is mate gets both cards' mishaps: two kinds of worn arm, two
+   kicks, two sparks. Needed: a fact `worker.boss`, or dangers for the first card only.

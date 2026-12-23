@@ -88,7 +88,7 @@
     {
       "id": "wheel to bind",
       "to": "firm",
-      "at": ["Farm", "Carters", "Mill and bakery", "Woodcutters", "Quarry"],
+      "at": ["Farm", "Carters", "Mill and bakery", "Woodcutters", "Quarry", "Brewery", "Builders", "Store"],
       "rate": 0.2,
       "years": [1, 199],
       "more": [
@@ -231,23 +231,23 @@
       "of": ["fire"],
       "says": "took a spark of iron in the eye",
       "then": [
-        { "hurt": [5, 20], "who": "worker", "lasting": 0.12, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [5, 20], "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "need": "doctor/burn", "who": "worker", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "says": "an eye that never saw right again" }
+        { "hurt": [0, 0], "who": "worker", "p": 0.2, "lasting": 0.15, "says": "an eye that never saw right again" }
       ]
     },
     {
       "id": "hammer arm gone",
-      "rate": 0.018,
+      "rate": 0.01,
       "more": [
         { "if": "person.age", "from": 34, "to": 24, "times": 0.2 },
-        { "if": "person.age", "from": 38, "to": 60, "times": 5 },
-        { "if": "worker.years", "from": 8, "to": 30, "times": 2 }
+        { "if": "person.age", "from": 38, "to": 60, "times": 3 },
+        { "if": "worker.years", "from": 8, "to": 30, "times": 1.5 }
       ],
       "of": ["tools"],
       "says": "wore an arm out at the anvil",
       "then": [
-        { "hurt": [10, 45], "who": "worker", "lasting": 0.18, "says": "could not swing the hammer any more" },
+        { "hurt": [10, 45], "who": "worker", "lasting": 0.1, "says": "an arm that would not lift the hammer as before" },
         { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.2, "says": "dropped the hammer in front of the whole forge" }
       ]
     },
@@ -262,7 +262,7 @@
       "says": "sparks from the forge set the roof alight",
       "then": [
         { "wear": 0.2 },
-        { "need": "watchman/fire seen in time", "p": 0.6 },
+        { "need": "watchman/fire seen in time", "who": "worker", "p": 0.6 },
         { "need": "mason/chimney to build", "who": "worker", "p": 0.4 },
         { "need": "roofer/leaking roof", "who": "other", "p": 0.5 },
         { "tie": -0.35, "who": "other" },
