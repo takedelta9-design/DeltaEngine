@@ -13,8 +13,8 @@ All end in year 184, but sick horses and breaking in go on to 189, because ploug
   ([USDA](https://www.aphis.usda.gov/sites/default/files/equine98_is_colic.pdf)). The rate per firm is my guess from that.
 - **horse to break in**: new and big firms. Guess.
 - **horse to judge at the fair**: autumn, mostly new firms. The dealer is the "other". Guess.
-- **farcy in the stable** (glanders, catches people): rare. England had about 4 human deaths a year around 1900 (Commons answers 1903 to 1905, seen in a search result only). Here it
-  kills far more per head, so that anybody meets it.
+- **farcy in the stable** (glanders, catches people): rare, far likelier where the ostler of an inn has just caught glanders (stable hand). London had 4 human deaths in 1903 and
+  2 in 1904 (Commons answer of 1905, seen in a search result only). Here it kills far more per head, so that anybody meets it.
 - **runaway horse**: a place, more in towns, on hills and in stormy years. Guess.
 
 ## 3. What it does to people
@@ -25,18 +25,18 @@ All end in year 184, but sick horses and breaking in go on to 189, because ploug
   ashamed. Quarrels with a master who flogs. Sleeps in the straw when grieving, which eases it and vexes the family. Proud of a gentled horse. At the end sees the horses led off.
 
 ## 4. Threads
-Asks: smith, bonesetter, doctor, healer, watchman, fire fighter, carter, stable hand, innkeeper, police officer, lawyer, mayor, banker, storekeeper. Asked by: farmer, ploughman, smith.
+Asks: smith, bonesetter, doctor, healer, watchman, fire fighter, carter, stable hand, innkeeper, police officer, lawyer, mayor, banker, storekeeper. Asked by: farmer, ploughman, smith, stable hand, carter.
 Not mine: shoes (smith), the bolting plough team (ploughman), wrecks (carter), the inn's kicking horse (stable hand).
 
 ## 5. Measured
-`try_job.py`: nothing has to be changed, nothing to look at. Grooms from year 1, 51, 101, 151 on: 6, 21, 55, 68 (50-year means; the last has the years after 184 in it). Busy 38 %.
-A year in 151 to 200: yard 151, sick 109, break in 64, fair 25, runaway 6.5, farcy 2.2. Of 100 grooms 5.5 are kicked in a stall a year. About 0.2 die a year of all of it.
+`try_job.py`, this card with the plumber's: nothing has to be changed, nothing to look at. Grooms from year 1, 51, 101, 151 on: 7, 21, 53, 75 (50-year means; the last has the years after
+184 in it). Busy 35 %. A year in 151 to 200: yard 156, sick 107, break in 64, fair 27, runaway 6.3, farcy 2.7. Of 100 grooms 5.5 are kicked in a stall a year. About 0.2 die a year
+of all of it. With the 40 finished cards and stable hand, carter and goods porter: 95 grooms, busy 28 %, 7 of 100 kicked.
 
 Three of the lives printed:
-- Luisa Lobo led a small carting yard and did the groom's work herself. In year 48 a horse she dosed was dead by morning, a sore went bad under a collar, and she spoilt a colt and
-  was thrown. In 49 she was sold a doctored horse. In 51 she caught a runaway by the bridle.
-- Livia Salazar started as a groom at 15. A young horse threw her, and she lost her temper with it and spoilt it. Years later a horse she dosed was dead by morning.
-- Anya Dobrev, 66, a herder: "Nada Belov pulled them out of the way of a runaway cart."
+- Jorge Cabral at 61 "was thrown hard by a horse they were breaking", and at 63 "saw through a doctored horse that had fooled the whole fair".
+- Svea Thorsen, 48: "lost their temper with a young horse and spoilt it for good". Ulla Iversen, 11: "watched Svea Thorsen talk a wild young horse quiet".
+- Maeve Rafferty, 36: "was pulled out of the way of a runaway cart by Jorge Acosta."
 
 ## 6. In the game
 5: a lantern in the stable, buckets, forks. 7: horses led out and harnessed. Noon: nose bags at the roadside. 14: a colt going round on a long rope, children on the fence. 18: horses
