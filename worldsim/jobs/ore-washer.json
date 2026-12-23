@@ -19,7 +19,6 @@
       ],
       "days": 18,
       "wait": 40,
-      "dues": true,
       "risk": 0.15,
       "alone": 0.2,
       "of": ["work"],
@@ -34,6 +33,7 @@
         { "need": "ore washer/foul stream", "p": 0.08 },
         { "pay": -4, "who": "worker", "p": 0.5 },
         { "feel": "shame", "by": 0.1, "of": "work", "who": "worker", "p": 0.15, "says": "washed good ore away with the waste" },
+        { "till": -5, "who": "boss", "so": true },
         { "tie": -0.2, "who": "boss", "p": 0.4 },
         { "name": -0.05 }
       ],
@@ -45,11 +45,13 @@
       "id": "foul stream",
       "to": "place",
       "at": ["Mine"],
-      "rate": 0.3,
+      "rate": 0.5,
       "more": [
         { "if": "place.rain", "from": 1200, "to": 500, "times": 1.5 },
         { "if": "place.people", "from": 40, "to": 600, "times": 1.5 },
-        { "if": "year", "from": 230, "to": 290, "times": 0.3 }
+        { "if": "year", "from": 230, "to": 290, "times": 0.3 },
+        { "if": "place.mark/catch pits", "from": 0, "to": 1, "times": 0.25 },
+        { "if": "place.mark/foul stream", "from": 0, "to": 1, "times": 2 }
       ],
       "days": 14,
       "hands": 2,
@@ -63,6 +65,8 @@
       "done": [
         { "feel": "joy", "by": 0.08, "of": "water", "who": "street", "p": 0.2, "says": "saw the stream run clear again" },
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.08, "says": "dug the catch pits that gave the village clean water again" },
+        { "mark": "catch pits", "on": "place", "for": 8 },
+        { "mark": "foul stream", "on": "place", "for": 0 },
         { "name": 0.06 }
       ],
       "bad": [
@@ -70,6 +74,8 @@
         { "need": "doctor/high fever", "who": "street", "p": 0.08, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "anger", "by": 0.2, "of": "water", "who": "street", "p": 0.4, "says": "drank grey water because the catch pits did not hold" },
         { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.4, "says": "dug catch pits that let the slimes through" },
+        { "mark": "foul stream", "on": "place", "for": 4 },
+        { "till": -8, "who": "boss" },
         { "name": -0.1 }
       ],
       "undone": [
@@ -83,6 +89,7 @@
         { "need": "mayor/feud in the town", "p": 0.15 },
         { "need": "laboratory assistant/sample to test", "p": 0.4, "more": [{ "if": "year", "from": 165, "to": 164, "times": 0 }] },
         { "need": "lawyer/quarrel over land", "p": 0.2, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "mark": "foul stream", "on": "place", "for": 4 },
         { "news": "The stream below {place} runs grey and the fish float in it.", "weight": 0.5 }
       ]
     },
@@ -90,10 +97,12 @@
       "id": "pond bank giving way",
       "to": "place",
       "at": ["Mine"],
-      "rate": 0.022,
+      "rate": 0.018,
       "more": [
         { "if": "place.rain", "from": 600, "to": 3000, "times": 2.5 },
-        { "if": "year", "from": 230, "to": 290, "times": 0.3 }
+        { "if": "place.gales", "from": 0.6, "to": 1, "times": 3 },
+        { "if": "year", "from": 230, "to": 290, "times": 0.3 },
+        { "if": "place.mark/sound bank", "from": 0, "to": 1, "times": 0.2 }
       ],
       "days": 6,
       "hands": 4,
@@ -107,8 +116,9 @@
       "done": [
         { "name": 0.1 },
         { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "says": "held the pond bank through the night" },
-        { "tie": 0.2, "who": "mates" },
-        { "feel": "fear", "by": 0.1, "of": "water", "who": "street", "p": 0.4, "says": "lay awake while the pond bank above the houses was held" }
+        { "tie": 0.2, "who": "crew" },
+        { "feel": "fear", "by": 0.1, "of": "water", "who": "street", "p": 0.4, "says": "lay awake while the pond bank above the houses was held" },
+        { "mark": "sound bank", "on": "place", "for": 8 }
       ],
       "bad": [
         { "kill": "by drowning in the grey mud when a washing pond burst", "who": "street", "p": 0.05 },
@@ -121,6 +131,9 @@
         { "feel": "shame", "by": 0.4, "of": "work", "who": "worker", "says": "could not hold the pond bank, and the mud went into the houses" },
         { "feel": "anger", "by": 0.25, "of": "work", "who": "all", "share": 0.04, "says": "cursed the mine for the pond that burst" },
         { "need": "mayor/feud in the town", "p": 0.25 },
+        { "need": "ore washer/foul stream", "after": [2, 30] },
+        { "till": -60, "who": "boss" },
+        { "mark": "sound bank", "on": "place", "for": 8 },
         { "news": "The washing pond above {place} bursts and the mud comes down on the houses.", "weight": 1.0 }
       ],
       "undone": [
@@ -130,6 +143,8 @@
         { "feel": "fear", "by": 0.45, "of": "water", "who": "all", "share": 0.05, "says": "saw the washing pond come down on the houses" },
         { "feel": "anger", "by": 0.3, "of": "work", "who": "all", "share": 0.05, "says": "cursed the mine for the pond nobody looked after" },
         { "need": "mayor/feud in the town", "p": 0.3 },
+        { "need": "ore washer/foul stream", "after": [2, 30] },
+        { "mark": "sound bank", "on": "place", "for": 8 },
         { "news": "Nobody stops the washing pond above {place}, and the mud comes down on the houses.", "weight": 1.0 }
       ]
     },
@@ -137,12 +152,11 @@
       "id": "colour in the pan",
       "to": "firm",
       "at": ["Mine"],
-      "rate": 0.08,
+      "rate": 0.12,
       "years": [6, 199],
       "more": [{ "if": "year", "from": 120, "to": 190, "times": 0.5 }],
       "days": 8,
       "wait": 90,
-      "dues": true,
       "risk": 0.3,
       "of": ["work"],
       "says": "bright grit showed in the washing pan",
@@ -155,7 +169,8 @@
       ],
       "bad": [
         { "need": "mine captain/new gallery", "who": "client", "p": 0.5 },
-        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "says": "threw good money after a washer's word" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "so": true, "says": "threw good money after a washer's word" },
+        { "till": -20, "who": "client", "so": true },
         { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "says": "sent the miners after a lode that was not there" },
         { "tie": -0.35, "who": "boss" },
         { "name": -0.15 }
@@ -192,21 +207,23 @@
       ],
       "bad": [
         { "kill": "by drowning in the slimes of a washing pond", "who": "client", "p": 0.5 },
-        { "feel": "shame", "by": 0.3, "of": "water", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "could not get {by} out of the slimes in time" }
+        { "feel": "shame", "by": 0.3, "of": "water", "who": "worker", "so": true, "says": "could not get {by} out of the slimes in time" },
+        { "feel": "fear", "by": 0.45, "of": "water", "who": "client", "else": true, "says": "came out of the slimes hardly breathing" }
       ],
       "undone": [
         { "kill": "by drowning in the slimes of a washing pond", "who": "client", "p": 0.6 },
-        { "feel": "fear", "by": 0.25, "of": "water", "who": "family", "says": "had one of the family nearly go under in the slimes" }
+        { "feel": "fear", "by": 0.25, "of": "water", "who": "family", "else": true, "says": "had one of the family nearly go under in the slimes" }
       ]
     }
   ],
   "dangers": [
     {
       "id": "cold in the bones",
-      "rate": 0.022,
+      "rate": 0.018,
       "more": [
         { "if": "person.age", "from": 28, "to": 55, "times": 4 },
-        { "if": "worker.years", "from": 4, "to": 20, "times": 2 }
+        { "if": "worker.years", "from": 4, "to": 20, "times": 2 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 }
       ],
       "of": ["cold"],
       "says": "grew stiff in hands and back from the icy water",
@@ -219,9 +236,10 @@
     },
     {
       "id": "chill from the stream",
-      "rate": 0.05,
+      "rate": 0.04,
       "season": "winter",
       "more": [
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2.5 },
         { "if": "place.warm", "from": 16, "to": 3, "times": 2 },
         { "if": "person.age", "from": 40, "to": 70, "times": 2 }
       ],
@@ -278,9 +296,9 @@
       "says": "went under while digging out the settling pond",
       "then": [
         { "kill": "by drowning in the slimes of a settling pond", "who": "worker", "p": 0.12 },
-        { "feel": "fear", "by": 0.5, "of": "water", "who": "worker", "p": 0.6 },
-        { "tie": 0.35, "who": "mates", "p": 0.25 },
-        { "feel": "joy", "by": 0.15, "of": "family", "who": "kin", "p": 0.4, "says": "had somebody come home from the pond alive", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
+        { "feel": "fear", "by": 0.5, "of": "water", "who": "worker", "else": true, "p": 0.6 },
+        { "tie": 0.35, "who": "mates", "else": true, "p": 0.25 },
+        { "feel": "joy", "by": 0.15, "of": "family", "who": "kin", "else": true, "p": 0.4, "says": "had somebody come home from the pond alive" }
       ]
     }
   ]
