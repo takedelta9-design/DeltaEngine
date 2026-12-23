@@ -31,7 +31,7 @@
       "alone": 0.05,
       "dues": true,
       "of": ["power", "storm", "height"],
-      "says": "the storm brought the line down",
+      "says": "a power line came down",
       "done": [
         { "feel": "joy", "by": 0.09, "of": "power", "who": "street", "p": 0.12, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.2 }], "says": "cheered {by} down from the pole when the lamps came back" },
         { "feel": "pride", "by": 0.22, "of": "work", "who": "worker", "p": 0.06, "more": [{ "if": "worker.bold", "from": 0.3, "to": 0.8, "times": 2.5 }], "says": "put the line back up in a gale with the pole swaying" },
