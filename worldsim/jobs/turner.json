@@ -1,0 +1,264 @@
+{
+  "job": "turner",
+  "titles": ["turner"],
+  "about": "Turns legs, handles, bowls and bobbins at the lathe, until the works turns them by the thousand.",
+  "years": 4,
+  "near": ["joiner", "apprentice joiner", "carpenter"],
+  "draw": { "curious": 0.4, "hard": 0.35, "hot": -0.3 },
+  "hours": [6, 18],
+  "of": ["tools", "blade", "work"],
+  "works": [
+    {
+      "id": "table legs",
+      "to": "home",
+      "rate": 0.055,
+      "years": [1, 149],
+      "more": [
+        { "if": "home.age", "from": 4, "to": 1, "times": 2.5 },
+        { "if": "year", "from": 132, "to": 149, "times": 0.5 },
+        { "if": "home.children", "from": 0, "to": 3, "times": 2 },
+        { "if": "home.wear", "from": 0.05, "to": 0.4, "times": 1.6 },
+        { "if": "person.age", "from": 32, "to": 22, "times": 2.5 },
+        { "if": "person.purse", "from": 0.5, "to": 4, "times": 1.6 }
+      ],
+      "days": 4,
+      "wait": 60,
+      "costs": 0.5,
+      "risk": 0.12,
+      "alone": 0.4,
+      "of": ["tools", "house"],
+      "says": "wanted new legs under the table",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "feel": "joy", "by": 0.14, "of": "house", "who": "client", "p": 0.25, "says": "set up a first table of their own on legs from {by}", "more": [{ "if": "who.age", "from": 32, "to": 25, "times": 1 }, { "if": "who.age", "from": 33, "to": 34, "times": 0 }] },
+        { "feel": "joy", "by": 0.1, "of": "house", "who": "family", "p": 0.012, "says": "sat down to eat at a table that no longer rocked" },
+        { "feel": "joy", "by": 0.14, "of": "tools", "who": "family", "p": 0.05, "says": "got a spinning top that {by} turned from the end of a table leg", "more": [{ "if": "who.age", "from": 9, "to": 11, "times": 0 }] },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.02, "says": "turned four legs for {by} as like as four peas" },
+        { "name": 0.025 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.12, "of": "house", "who": "client", "p": 0.35, "says": "had legs from {by}, turned green, that shrank and dropped out" },
+        { "feel": "anger", "by": 0.08, "of": "house", "who": "client", "else": true, "p": 0.3, "says": "got four legs from {by} with one short, and wedged it with a chip" },
+        { "tie": -0.2, "who": "client" },
+        { "need": "doctor/burn", "who": "family", "p": 0.03, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [3, 10], "who": "family", "p": 0.03, "says": "was scalded when the table went over with the pot on it", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "name": -0.07 },
+        { "need": "turner/table legs", "who": "client", "p": 0.5, "after": [60, 400] }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "house", "who": "client", "p": 0.4, "says": "ate off an upturned tub for a season" }
+      ]
+    },
+    {
+      "id": "tool handles",
+      "to": "firm",
+      "at": ["Farm", "Herds", "Fishing boats", "Woodcutters", "Quarry", "Mine", "Coal pit", "Builders", "Smithy", "Brewery", "Mill and bakery", "Carters"],
+      "rate": 0.9,
+      "years": [1, 149],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 12, "times": 2.5 },
+        { "if": "year", "from": 115, "to": 149, "times": 0.5 }
+      ],
+      "days": 2,
+      "wait": 25,
+      "costs": 0.3,
+      "risk": 0.1,
+      "alone": 0.5,
+      "of": ["tools"],
+      "says": "had a handle snap at work",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "tie": 0.15, "who": "other", "p": 0.05 },
+        { "feel": "joy", "by": 0.08, "of": "tools", "who": "street", "p": 0.006, "says": "stood in {by}'s door and watched the shavings curl off the lathe", "more": [{ "if": "who.age", "from": 12, "to": 14, "times": 0 }] },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "kill": "of a blow from a tool head that flew off a new handle", "who": "other", "p": 0.001 },
+        { "feel": "fear", "by": 0.2, "of": "tools", "who": "other", "p": 0.05, "says": "was in the way when a head flew off a new handle" },
+        { "need": "doctor/deep wound", "so": true, "p": 0.6, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [4, 20], "so": true, "lasting": 0.02, "p": 0.7, "says": "was laid open by a tool head that flew", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "tie": -0.3, "so": true },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "so": true, "says": "heard that a head had flown off a handle they turned" },
+        { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "says": "had turned the handle that killed a neighbour", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "name": -0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "A tool head flies off a new handle in {place} and kills a neighbour.", "weight": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.12, "of": "tools", "who": "client", "p": 0.25, "says": "paid {by} for a handle of cross grain that split in a week" },
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.07 },
+        { "need": "turner/tool handles", "who": "client", "p": 0.5, "after": [10, 90] }
+      ],
+      "undone": [
+        { "till": -3, "who": "client" },
+        { "feel": "weary", "by": 0.05, "of": "tools", "who": "client", "p": 0.25, "says": "worked on with a split handle bound up in twine" },
+        { "need": "doctor/deep wound", "who": "client", "p": 0.01, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [3, 12], "who": "client", "p": 0.01, "says": "was cut when a split handle gave way", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "wooden bowls",
+      "to": "home",
+      "rate": 0.09,
+      "years": [1, 130],
+      "more": [
+        { "if": "year", "from": 40, "to": 115, "times": 0.15 },
+        { "if": "home.people", "from": 2, "to": 8, "times": 1.8 },
+        { "if": "place.woods", "from": 0, "to": 1, "times": 1.5 },
+        { "if": "person.purse", "from": 1.5, "to": 8, "times": 0.4 }
+      ],
+      "days": 1.2,
+      "wait": 90,
+      "costs": 0.2,
+      "risk": 0.08,
+      "alone": 0.55,
+      "of": ["food", "house"],
+      "says": "needed new bowls for the table",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.1, "says": "turned a bowl so thin that the light came through it", "more": [{ "if": "worker.skill", "from": 0.6, "to": 0.95, "times": 1 }, { "if": "worker.skill", "from": 0.5, "to": 0.6, "times": 0 }] },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "hurt": [2, 7], "who": "family", "p": 0.08, "says": "was ill from a split bowl that held the old food" },
+        { "feel": "anger", "by": 0.06, "of": "food", "who": "client", "p": 0.3, "says": "had a bowl from {by} that split the first time it was scalded" },
+        { "name": -0.04 },
+        { "need": "turner/wooden bowls", "who": "client", "p": 0.4, "after": [30, 200] }
+      ],
+      "undone": [
+        { "hurt": [2, 6], "who": "family", "p": 0.015, "says": "was ill from a split bowl that held the old food" }
+      ]
+    },
+    {
+      "id": "bobbins for the looms",
+      "to": "firm",
+      "at": ["Weavers"],
+      "rate": 0.8,
+      "years": [100, 149],
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 30, "times": 4 },
+        { "if": "year", "from": 105, "to": 130, "times": 2 }
+      ],
+      "days": 9,
+      "hands": 2,
+      "wait": 45,
+      "costs": 2,
+      "risk": 0.09,
+      "alone": 0.1,
+      "of": ["machine", "work"],
+      "says": "ran short of bobbins for the looms",
+      "done": [
+        { "tie": 0.05, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "turned bobbins from dark to dark to fill an order" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.02, "says": "sent a thousand bobbins to the mill on the day they were promised" },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.006, "after": [200, 2000], "more": [{ "if": "worker.years", "from": 4, "to": 15, "times": 4 }] }
+      ],
+      "bad": [
+        { "till": -6, "who": "client" },
+        { "feel": "anger", "by": 0.15, "of": "work", "who": "client", "says": "got a load of bobbins from {by} that snagged every thread" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 },
+        { "need": "turner/bobbins for the looms", "who": "client", "p": 0.4, "after": [10, 60] }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.4, "says": "stood looms idle for want of bobbins" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "gouge caught",
+      "rate": 0.06,
+      "years": [1, 149],
+      "more": [
+        { "if": "worker.years", "from": 5, "to": 0, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 2 }
+      ],
+      "of": ["blade", "tools"],
+      "says": "had the gouge dig in and wrench their hand",
+      "then": [
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.25 },
+        { "hurt": [3, 14], "lasting": 0.02, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.1, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [1, 5], "else": true, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "blade", "who": "worker", "p": 0.08, "says": "held the gouge timidly long after it dug in" }
+      ]
+    },
+    {
+      "id": "blank burst",
+      "rate": 0.014,
+      "years": [1, 149],
+      "more": [
+        { "if": "year", "from": 100, "to": 125, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["tools"],
+      "says": "was struck in the face when the wood burst on the lathe",
+      "then": [
+        { "kill": "of a blow to the head when a blank burst on the lathe", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 106, "to": 104, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.45, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [4, 18], "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [0, 0], "lasting": 0.2, "who": "worker", "p": 0.07, "says": "lost the sight of an eye to a splinter off the lathe" },
+        { "feel": "fear", "by": 0.3, "of": "tools", "who": "worker", "p": 0.12, "says": "stood well to one side whenever the lathe started" }
+      ]
+    },
+    {
+      "id": "caught in the belt",
+      "rate": 0.022,
+      "years": [105, 149],
+      "more": [
+        { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 2 },
+        { "if": "worker.years", "from": 3, "to": 0, "times": 2 },
+        { "if": "firm.mark/fenced", "from": 0, "to": 1, "times": 0.2 }
+      ],
+      "of": ["machine"],
+      "says": "had a sleeve caught by the belt of the lathe",
+      "then": [
+        { "kill": "dragged into the shafting of the lathe", "who": "worker", "p": 0.06 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.6 },
+        { "hurt": [3, 10], "else": true },
+        { "feel": "fear", "by": 0.35, "of": "machine", "who": "worker", "p": 0.3, "says": "could not hear a belt slap without stepping back" },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "mates", "p": 0.3, "says": "saw {by} pulled round by the belt" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "p": 0.3, "says": "had never boxed in the belt of the lathe" },
+        { "mark": "fenced", "on": "firm", "who": "boss", "p": 0.35, "for": 40 },
+        { "news": "A turner in {place} is dragged into the shafting and killed.", "weight": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "treading leg",
+      "rate": 0.035,
+      "years": [1, 110],
+      "more": [
+        { "if": "person.age", "from": 34, "to": 55, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 }
+      ],
+      "of": ["work"],
+      "says": "had a hip worn out from treading the lathe",
+      "then": [
+        { "hurt": [8, 30], "lasting": 0.1, "who": "worker" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.6, "says": "stood all day on one leg treading with the other till the hip gave" }
+      ]
+    },
+    {
+      "id": "trade gone to the works",
+      "rate": 0.12,
+      "years": [132, 149],
+      "more": [
+        { "if": "place.people", "from": 60, "to": 500, "times": 2 },
+        { "if": "person.mark/outpriced", "from": 0, "to": 1, "times": 0 }
+      ],
+      "of": ["work", "money"],
+      "says": "saw turned legs come in by the cartload from the works",
+      "then": [
+        { "mark": "outpriced", "on": "person", "who": "worker" },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.35, "says": "was told a machine turned a better leg in a minute than they did in an hour" },
+        { "feel": "anger", "by": 0.3, "of": "work", "else": true, "p": 0.6, "says": "saw legs come in from the works at half what theirs cost" },
+        { "till": -12, "who": "worker" },
+        { "tie": -0.2, "who": "boss", "p": 0.3 },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "kin", "p": 0.3, "says": "went short when the orders for the lathe dried up" }
+      ]
+    }
+  ]
+}
