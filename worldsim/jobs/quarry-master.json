@@ -1,0 +1,312 @@
+{
+  "job": "quarry master",
+  "titles": ["quarry master", "quarry manager"],
+  "about": "Says where the rock is cut, and whether a crack in it is taken seriously.",
+  "years": 8,
+  "near": ["mine captain", "quarryman", "stonecutter"],
+  "draw": { "hard": 0.4, "curious": 0.3, "bold": 0.2, "hot": -0.4 },
+  "hours": [6, 18],
+  "of": ["height", "work", "noise"],
+  "works": [
+    {
+      "id": "crack in the wall",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 0.45,
+      "more": [
+        { "if": "place.frost", "from": 0.3, "to": 0.95, "times": 2.2 },
+        { "if": "place.rain", "from": 800, "to": 3500, "times": 1.6 },
+        { "if": "year", "from": 90, "to": 130, "times": 1.3 },
+        { "if": "year", "from": 215, "to": 265, "times": 0.55 }
+      ],
+      "days": 3,
+      "hands": 3,
+      "wait": 8,
+      "costs": 1,
+      "urgent": true,
+      "risk": 0.12,
+      "alone": 0.25,
+      "of": ["height", "work"],
+      "says": "there was a crack in the quarry face",
+      "done": [
+        { "name": 0.03 },
+        { "tie": 0.05, "who": "mates" },
+        { "need": "quarryman/stone to break", "who": "mates", "p": 0.05 },
+        { "feel": "joy", "by": 0.3, "of": "work", "who": "mates", "p": 0.015, "says": "was called out from under the face an hour before it came down, by {by}" },
+        { "tie": 0.3, "so": true },
+        { "pay": -3, "who": "mates", "p": 0.15 },
+        { "feel": "anger", "by": 0.12, "of": "money", "so": true, "p": 0.3, "says": "lost days of pay over a crack that {by} would not trust" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.04, "says": "brought a bad face down with nobody under it" }
+      ],
+      "bad": [
+        { "kill": "under a face they had gone to sound themselves", "who": "worker", "p": 0.006, "more": [{ "if": "year", "from": 200, "to": 270, "times": 0.3 }] },
+        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
+        { "need": "quarryman/rock slide", "who": "mates", "p": 0.11, "more": [{ "if": "firm.money", "from": 1, "to": -1, "times": 1.7 }, { "if": "person.bold", "from": 0.35, "to": 0.85, "times": 1.5 }, { "if": "firm.mark/rockfall", "from": 0, "to": 1, "times": 0.5 }] },
+        { "feel": "shame", "by": 0.45, "of": "work", "who": "worker", "so": true, "says": "had called safe a face that came down on the men", "more": [{ "if": "who.hard", "from": 0.45, "to": 0.9, "times": 0.4 }] },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "mates", "so": true, "p": 0.5, "says": "said {by} had been shown the crack and sent them back under it" },
+        { "tie": -0.3, "who": "mates", "so": true },
+        { "name": -0.15, "who": "worker", "so": true },
+        { "learn": 0.06, "who": "worker", "so": true },
+        { "news": "The face of the quarry at {place} has come down. {by} had called it safe.", "weight": 0.5, "p": 0.2, "who": "worker", "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.2 },
+        { "mark": "rockfall", "on": "firm", "for": 10, "who": "client", "so": true },
+        { "need": "quarry master/crack in the wall", "who": "client", "after": [60, 400], "p": 0.35, "else": true },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "worker", "p": 0.3, "else": true, "says": "could not forget a crack they had passed as sound" }
+      ],
+      "undone": [
+        { "need": "quarryman/rock slide", "who": "client", "p": 0.1 },
+        { "feel": "fear", "by": 0.2, "of": "height", "who": "client", "p": 0.3, "says": "worked under a crack that nobody came to look at" },
+        { "till": -15, "who": "client" },
+        { "need": "quarry master/crack in the wall", "who": "client", "after": [30, 200], "p": 0.4 }
+      ]
+    },
+    {
+      "id": "new face to open",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 0.18,
+      "more": [
+        { "if": "firm.money", "from": 0, "to": 6, "times": 1.4 }
+      ],
+      "days": 30,
+      "hands": 4,
+      "wait": 250,
+      "costs": 8,
+      "risk": 0.22,
+      "alone": 0.2,
+      "of": ["work", "money"],
+      "says": "a new face was opened at the quarry",
+      "done": [
+        { "till": 20, "who": "client" },
+        { "name": 0.04 },
+        { "pay": 4, "who": "mates", "p": 0.4 },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.15, "says": "opened a face of sound stone that would outlast them" },
+        { "need": "quarryman/stone to break", "who": "mates", "p": 0.15 },
+        { "need": "digger driver/pit to dig", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 211, "to": 209, "times": 0 }] },
+        { "need": "striker/chain to weld", "who": "client", "p": 0.15 },
+        { "need": "quarry master/complaint about the quarry", "who": "client", "p": 0.2, "after": [20, 400] },
+        { "feel": "anger", "by": 0.3, "of": "water", "who": "other", "p": 0.07, "says": "found the spring gone dry after {by} cut the new face" },
+        { "tie": -0.3, "who": "other", "so": true },
+        { "need": "lawyer/quarrel over land", "who": "other", "so": true, "p": 0.4 },
+        { "need": "mayor/feud in the town", "who": "other", "so": true, "p": 0.3 }
+      ],
+      "bad": [
+        { "till": -30, "who": "client" },
+        { "pay": -4, "who": "mates", "p": 0.4 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "mates", "p": 0.25, "says": "stripped soil all summer off rock that was rotten underneath" },
+        { "feel": "shame", "by": 0.35, "of": "money", "who": "worker", "p": 0.4, "says": "set the men to open a face into rotten rock", "more": [{ "if": "who.hard", "from": 0.45, "to": 0.9, "times": 0.4 }] },
+        { "name": -0.08 },
+        { "need": "quarry master/crack in the wall", "who": "client", "p": 0.4, "after": [20, 300] },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.15 },
+        { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.12 }
+      ],
+      "undone": [
+        { "till": -35, "who": "client" },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "client", "says": "the old face was worked out and no new one had been found" },
+        { "need": "quarry master/crack in the wall", "who": "client", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "big order for stone",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 0.07,
+      "more": [
+        { "if": "place.people", "from": 40, "to": 700, "times": 2.5 },
+        { "if": "year", "from": 90, "to": 200, "times": 1.3 }
+      ],
+      "days": 20,
+      "hands": 5,
+      "wait": 90,
+      "risk": 0.2,
+      "alone": 0.35,
+      "of": ["work", "money"],
+      "says": "a big order for stone came to the quarry",
+      "done": [
+        { "till": 40, "who": "client" },
+        { "pay": 6, "who": "mates", "p": 0.6 },
+        { "name": 0.06 },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.2, "says": "sent out stone for a building that will stand when nobody remembers who cut it" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "mates", "p": 0.1, "says": "cut stone with the others for a building the whole town looks at" },
+        { "news": "{by}'s quarry is to give the stone for a great new building at {place}.", "weight": 0.3, "p": 0.06 }
+      ],
+      "bad": [
+        { "till": -30, "who": "client" },
+        { "name": -0.1 },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.3, "says": "sent out stone that split in the first frost" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "other", "p": 0.6, "says": "paid for stone from {by} that split in the first frost" },
+        { "tie": -0.3, "who": "other" },
+        { "need": "quarry master/crack in the wall", "who": "client", "p": 0.25, "after": [1, 90] },
+        { "need": "mason/damp wall", "who": "other", "p": 0.4, "after": [90, 700] }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "other", "p": 0.4, "says": "waited for stone from the quarry that never came" }
+      ]
+    },
+    {
+      "id": "complaint about the quarry",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 0.075,
+      "more": [
+        { "if": "place.people", "from": 40, "to": 700, "times": 2 },
+        { "if": "firm.people", "from": 3, "to": 12, "times": 1.5 },
+        { "if": "year", "from": 140, "to": 260, "times": 2 }
+      ],
+      "days": 2,
+      "wait": 60,
+      "risk": 0.25,
+      "alone": 0.3,
+      "of": ["noise", "house"],
+      "says": "the neighbours complained of the shots and the dust",
+      "done": [
+        { "tie": 0.15, "who": "other" },
+        { "name": 0.03 },
+        { "till": -5, "who": "client" }
+      ],
+      "bad": [
+        { "tie": -0.4, "who": "other" },
+        { "feel": "anger", "by": 0.3, "of": "noise", "who": "other", "p": 0.7, "says": "quarrelled with {by} about the shots that shook the house" },
+        { "feel": "anger", "by": 0.2, "of": "noise", "who": "worker", "p": 0.3, "says": "was cursed in the street for the noise of the quarry" },
+        { "name": -0.06 },
+        { "need": "mayor/feud in the town", "who": "other", "p": 0.3 },
+        { "need": "lawyer/quarrel over land", "who": "other", "p": 0.3 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.2, "of": "noise", "who": "other", "p": 0.6, "says": "had the house shaken by shots, and nobody at the quarry would listen" },
+        { "need": "mayor/feud in the town", "who": "other", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "old face to fence off",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 0.1,
+      "more": [
+        { "if": "firm.mark/quarry fence", "from": 0, "to": 1, "times": 0 },
+        { "if": "year", "from": 150, "to": 250, "times": 2 }
+      ],
+      "days": 6,
+      "hands": 2,
+      "wait": 120,
+      "costs": 6,
+      "risk": 0.1,
+      "alone": 0.15,
+      "of": ["height", "work"],
+      "says": "an old face stood open to anybody who walked that way",
+      "done": [
+        { "mark": "quarry fence", "on": "firm", "for": 30, "who": "client" },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "mark": "quarry fence", "on": "firm", "for": 4, "who": "client" }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.15, "of": "height", "who": "street", "p": 0.05, "says": "walked past the open drop behind the quarry" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "slipped at the top of the face",
+      "rate": 0.02,
+      "more": [
+        { "if": "place.frost", "from": 0.3, "to": 0.95, "times": 2 },
+        { "if": "person.age", "from": 45, "to": 68, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "year", "from": 210, "to": 270, "times": 0.45 }
+      ],
+      "of": ["height"],
+      "says": "slipped at the top of the face while looking for cracks",
+      "then": [
+        { "kill": "in a fall from the top of the quarry face", "who": "worker", "p": 0.05 },
+        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.6, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "height", "who": "worker", "p": 0.35 }
+      ]
+    },
+    {
+      "id": "a shot threw rock over the roofs",
+      "rate": 0.045,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.45 },
+        { "if": "person.hot", "from": 0.35, "to": 0.85, "times": 1.7 },
+        { "if": "place.people", "from": 40, "to": 700, "times": 1.5 },
+        { "if": "year", "from": 220, "to": 285, "times": 0.25 }
+      ],
+      "of": ["noise", "house"],
+      "says": "a shot at the quarry threw stones over the houses",
+      "then": [
+        { "wear": 0.08, "who": "street", "p": 0.15 },
+        { "need": "roofer/leaking roof", "who": "street", "p": 0.08 },
+        { "kill": "struck by a stone from a shot at the quarry", "who": "other", "p": 0.012 },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.06, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "other", "p": 0.06, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "noise", "who": "other", "p": 0.5, "says": "had a stone from one of {by}'s shots come down by the door" },
+        { "tie": -0.2, "who": "other" },
+        { "feel": "shame", "by": 0.25, "of": "noise", "who": "worker", "p": 0.25, "says": "sent stones over the houses with too heavy a charge" },
+        { "feel": "shame", "by": 0.55, "of": "noise", "who": "worker", "says": "killed a neighbour with a stone from one of their own shots", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "A stone from a shot at the quarry has killed somebody at {place}.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "quarry master/complaint about the quarry", "who": "worker", "p": 0.35 }
+      ]
+    },
+    {
+      "id": "somebody over the old face",
+      "rate": 0.018,
+      "more": [
+        { "if": "firm.mark/quarry fence", "from": 0, "to": 1, "times": 0.1 },
+        { "if": "place.people", "from": 40, "to": 700, "times": 2 },
+        { "if": "year", "from": 230, "to": 285, "times": 0.5 }
+      ],
+      "of": ["height", "night"],
+      "says": "somebody walked over the edge of the old face in the dark",
+      "then": [
+        { "kill": "in a fall over an old quarry face in the dark", "who": "other", "p": 0.2 },
+        { "need": "police officer/somebody missing", "who": "other", "p": 0.4 },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.6, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "height", "who": "other", "p": 0.5, "says": "walked over the edge of the old face in the dark" },
+        { "tie": -0.3, "who": "other" },
+        { "feel": "shame", "by": 0.45, "of": "height", "who": "worker", "says": "had left the old face open, and somebody fell to their death", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "Somebody has walked over the edge of the old quarry at {place} and is dead.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "name": -0.08 },
+        { "need": "quarry master/old face to fence off", "who": "worker" }
+      ]
+    },
+    {
+      "id": "pressed for stone",
+      "rate": 0.025,
+      "more": [
+        { "if": "firm.money", "from": 1, "to": -1, "times": 3 }
+      ],
+      "of": ["money", "work"],
+      "says": "was pressed for more stone than the face would give",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "worker", "p": 0.5 },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "mates", "p": 0.2, "says": "was driven by {by} to get stone out whatever the face looked like" },
+        { "tie": -0.2, "so": true },
+        { "need": "quarry master/new face to open", "who": "worker", "p": 0.4 },
+        { "need": "quarry master/crack in the wall", "who": "worker", "p": 0.35, "after": [3, 60] }
+      ]
+    },
+    {
+      "id": "lay awake in the thaw",
+      "rate": 0.03,
+      "season": "spring",
+      "more": [
+        { "if": "place.frost", "from": 0.3, "to": 0.95, "times": 2.5 },
+        { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 2 }
+      ],
+      "of": ["work", "night"],
+      "says": "lay awake in the thaw, listening for the face to go",
+      "then": [
+        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker" },
+        { "feel": "fear", "by": 0.2, "of": "height", "who": "worker", "p": 0.15 },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.12, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "quarry master/crack in the wall", "who": "worker", "p": 0.3 }
+      ]
+    }
+  ]
+}
