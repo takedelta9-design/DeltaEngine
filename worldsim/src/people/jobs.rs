@@ -9,15 +9,34 @@ use std::sync::OnceLock;
 include!(concat!(env!("OUT_DIR"), "/cards.rs")); // FILES: name and text of every card
 
 // what can be asked about whoever or whatever it happens to
-pub const FACTS: [&str; 59] = [
+pub const FACTS: [&str; 64] = [
     "year", "person.age", "person.woman", "person.purse", "person.kids", "person.alone", "person.lame", "person.bold", "person.warm", "person.hard", "person.curious", "person.hot", "person.grief", "person.joy", "person.fear",
     "person.anger", "person.pride", "person.shame", "person.weary", "person.works", "home.age", "home.wear", "home.people", "home.children", "place.people", "place.coast", "place.river", "place.warm", "place.rain", "place.sick",
     "place.idle", "place.hills", "place.woods", "firm.people", "firm.money", "firm.age", "worker.skill", "worker.years",
     // the same as `person.`, of whoever is reached; only where something comes of it
     "who.age", "who.woman", "who.purse", "who.kids", "who.alone", "who.lame", "who.bold", "who.warm", "who.hard", "who.curious", "who.hot", "who.grief", "who.joy", "who.fear", "who.anger", "who.pride", "who.shame", "who.weary",
     "who.works", "case.dead", "who.client",
+    // about whoever does it; about the year, the same for a whole region
+    "worker.boss", "worker.name", "place.harvest", "place.frost", "place.gales",
 ];
-pub const LATER: usize = 38; // from here on the facts are only known once something has happened
+// what really happens and starts a work by itself: then `rate` is the chance that it does
+pub const EVENTS: [&str; 10] = ["never", "birth", "wedding", "death", "violent death", "new home", "moving in", "new business", "broke", "illness"];
+// what can be marked, and how it is asked for: "home.mark/water". And how many of a job there are: "place.job/watchman"
+const MARKED: [&str; 5] = ["person", "who", "home", "place", "firm"];
+pub const MARK: usize = 1000; // the fact is this + 8 * the name + what is marked
+pub const MANY: usize = 1_000_000; // this + the name of the job
+static NAMES: std::sync::Mutex<[Vec<String>; 2]> = std::sync::Mutex::new([vec![], vec![]]);
+fn name(list: usize, w: &str) -> usize {
+    let l = &mut NAMES.lock().unwrap_or_else(|e| e.into_inner())[list];
+    l.iter().position(|n| n == w).unwrap_or_else(|| { l.push(w.into()); l.len() - 1 })
+}
+pub fn asked_jobs() -> Vec<String> {
+    NAMES.lock().unwrap_or_else(|e| e.into_inner())[1].clone()
+}
+// only known once something has happened, and somebody has come
+fn later(fact: usize) -> bool {
+    fact >= MARK && fact < MANY && (fact - MARK) % 8 == 1 || FACTS.get(fact).is_some_and(|f| ["who.", "case.", "worker."].iter().any(|k| f.starts_with(k)))
+}
 pub const FEELINGS: [&str; 7] = ["grief", "joy", "fear", "anger", "pride", "shame", "weary"];
 // what a feeling can be about. Who fears one of these keeps away from all work and all help that has to do with it
 pub const THINGS: [&str; 44] = [
@@ -33,8 +52,8 @@ pub enum To { Person, Home, Firm, Place }
 const TOS: [(&str, To); 4] = [("person", To::Person), ("home", To::Home), ("firm", To::Firm), ("place", To::Place)];
 // whom something that comes of it reaches
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Who { Client, Family, Street, Worker, Kin, Mates, Boss, All, Other, Place }
-const WHOS: [(&str, Who); 9] = [("client", Who::Client), ("family", Who::Family), ("street", Who::Street), ("worker", Who::Worker), ("kin", Who::Kin), ("mates", Who::Mates), ("boss", Who::Boss), ("all", Who::All), ("other", Who::Other)];
+pub enum Who { Client, Family, Street, Worker, Kin, Mates, Boss, All, Other, Crew, Place, Above }
+const WHOS: [(&str, Who); 10] = [("client", Who::Client), ("family", Who::Family), ("street", Who::Street), ("worker", Who::Worker), ("kin", Who::Kin), ("mates", Who::Mates), ("boss", Who::Boss), ("all", Who::All), ("other", Who::Other), ("crew", Who::Crew)];
 
 // it is this many times as likely once the fact has gone from `from` to `to`, and in between it is in between
 pub struct Times { pub fact: usize, pub from: f32, pub to: f32, pub times: f32 }
@@ -49,12 +68,16 @@ pub enum Do {
     Learn(f32),
     Name(f32),            // what is said about whoever did it
     News(f32, String),
+    Till(f32),                             // days' pay into the till of their business, or out of it; nobody gets or pays it
+    Ease { what: usize, by: f32 },         // a feeling gets weaker
+    Mark { what: usize, on: usize, years: f32 }, // stays true for so long
 }
-pub struct Effect { pub act: Do, pub who: Who, pub with: bool, pub share: f32, pub p: f32, pub more: Vec<Times>, pub says: String }
+pub struct Effect { pub act: Do, pub who: Who, pub so: bool, pub not: bool, pub after: (f32, f32), pub with: bool, pub share: f32, pub p: f32, pub more: Vec<Times>, pub says: String }
 pub struct Work {
     pub id: String,
     pub to: To,
     pub rate: f32, // how often a year, for each of them
+    pub when: usize, // what starts it, of EVENTS; 0: by itself, so often
     pub years: (f32, f32),
     pub season: usize,
     pub more: Vec<Times>,
@@ -70,16 +93,18 @@ pub struct Work {
     pub at: u32, // only where there is one of these kinds of business, a bit each; 0: anywhere
     pub of: Vec<usize>,
     pub says: String,
+    pub with: bool, // `{by}` in it is the other one
     pub done: Vec<Effect>,
     pub bad: Vec<Effect>,
     pub undone: Vec<Effect>,
 }
-pub struct Danger { pub id: String, pub rate: f32, pub years: (f32, f32), pub season: usize, pub more: Vec<Times>, pub of: Vec<usize>, pub says: String, pub then: Vec<Effect> }
+pub struct Danger { pub id: String, pub rate: f32, pub years: (f32, f32), pub season: usize, pub more: Vec<Times>, pub of: Vec<usize>, pub says: String, pub with: bool, pub then: Vec<Effect> }
 pub struct Card {
     pub job: String,
     pub about: String,
     pub titles: Vec<(String, Option<usize>)>, // and at which kind of business, where two share a word
     pub years: f32,         // until somebody has learnt it
+    pub age: f32,           // nobody younger is taken on for it
     pub taught: bool,       // only beside somebody who can, or at a school
     pub near: Vec<String>,  // jobs that can do some of it when there is nobody else
     pub draw: [f32; 5],     // who is drawn to it
@@ -169,7 +194,11 @@ fn times(p: &mut Part, wrong: &mut Wrong) -> Vec<Times> {
     p.list("more", wrong).iter().enumerate().filter_map(|(i, v)| {
         let mut q = Part::new(format!("{at}, more {}", i + 1), v, wrong);
         let fact = q.text("if", true, wrong);
-        let fact = find(&fact, &FACTS, &q.at, wrong);
+        let fact = match fact.split_once('/') {
+            Some(("place.job", w)) => Some(MANY + name(1, w.trim())),
+            Some((k, w)) if k.ends_with(".mark") => find(k.trim_end_matches(".mark"), &MARKED, &q.at, wrong).map(|k| MARK + 8 * name(0, w.trim()) + k),
+            _ => find(&fact, &FACTS, &q.at, wrong),
+        };
         let (from, to) = (q.num("from", None, -1e6, 1e6, wrong), q.num("to", None, -1e6, 1e6, wrong));
         let times = q.num("times", None, 0.0, 50.0, wrong);
         if from == to {
@@ -179,7 +208,7 @@ fn times(p: &mut Part, wrong: &mut Wrong) -> Vec<Times> {
         fact.map(|fact| Times { fact, from, to, times })
     }).collect()
 }
-const ACTS: [&str; 10] = ["feel", "hurt", "kill", "wear", "pay", "tie", "need", "learn", "name", "news"];
+const ACTS: [&str; 13] = ["feel", "hurt", "kill", "wear", "pay", "tie", "need", "learn", "name", "news", "till", "ease", "mark"];
 fn effects(p: &mut Part, k: &'static str, wrong: &mut Wrong) -> Vec<Effect> {
     let at = p.at.clone();
     p.list(k, wrong).iter().enumerate().filter_map(|(i, v)| {
@@ -190,12 +219,13 @@ fn effects(p: &mut Part, k: &'static str, wrong: &mut Wrong) -> Vec<Effect> {
             wrong.push(format!("{}: has to have exactly one of: {}", q.at, ACTS.join(", ")));
             return None;
         }
+        let (mut after, mut on) = ((1.0, 5.0), 0);
         let act = match is[0] {
             "feel" => {
                 let (w, by, of) = (q.text("feel", true, wrong), q.num("by", None, 0.02, 1.0, wrong), q.text("of", true, wrong));
                 Do::Feel { what: find(&w, &FEELINGS, &q.at, wrong)?, by, of: find(&of, &THINGS, &q.at, wrong)? }
             }
-            "hurt" => Do::Hurt { days: q.two("hurt", (1.0, 1.0), 365.0, wrong), lasting: q.num("lasting", Some(0.0), 0.0, 1.0, wrong) },
+            "hurt" => Do::Hurt { days: q.two("hurt", (1.0, 1.0), 365.0, wrong), lasting: q.num("lasting", Some(0.0), -0.5, 1.0, wrong) },
             "kill" => Do::Kill(q.text("kill", true, wrong)),
             "wear" => Do::Wear(q.num("wear", None, -1.0, 1.0, wrong)),
             "pay" => Do::Pay(q.num("pay", None, -2000.0, 2000.0, wrong)),
@@ -203,7 +233,18 @@ fn effects(p: &mut Part, k: &'static str, wrong: &mut Wrong) -> Vec<Effect> {
             "need" => {
                 let w = q.text("need", true, wrong);
                 let Some((a, b)) = w.split_once('/') else { wrong.push(format!("{}: `need` is written \"job/work\"", q.at)); return None };
+                after = q.two("after", after, 3650.0, wrong);
                 Do::Need(a.trim().into(), b.trim().into())
+            }
+            "till" => Do::Till(q.num("till", None, -5000.0, 5000.0, wrong)),
+            "ease" => {
+                let w = q.text("ease", true, wrong);
+                Do::Ease { what: find(&w, &FEELINGS, &q.at, wrong)?, by: q.num("by", None, 0.02, 1.0, wrong) }
+            }
+            "mark" => {
+                let (w, k) = (q.text("mark", true, wrong), q.text("on", false, wrong));
+                on = find(if k.is_empty() { "home" } else { &k }, &MARKED, &q.at, wrong)?;
+                Do::Mark { what: name(0, &w), on, years: q.num("for", Some(EVER), 0.0, EVER, wrong) }
             }
             "learn" => Do::Learn(q.num("learn", None, 0.0, 0.5, wrong)),
             "name" => Do::Name(q.num("name", None, -1.0, 1.0, wrong)),
@@ -211,12 +252,21 @@ fn effects(p: &mut Part, k: &'static str, wrong: &mut Wrong) -> Vec<Effect> {
         };
         // a death that is certain each time would be a story, not a danger
         let hi = if matches!(act, Do::Kill(_)) { 0.6 } else { 1.0 };
-        let who = q.text("who", !matches!(act, Do::Wear(_) | Do::Name(_) | Do::News(..) | Do::Need(..)), wrong);
-        let who = if !who.is_empty() { WHOS[find(&who, &WHOS.map(|w| w.0), &q.at, wrong)?].1 } else if matches!(act, Do::Need(..)) { Who::Place } else { Who::Client };
+        let (so, not) = (q.yes("so", wrong), q.yes("else", wrong));
+        if (so || not) && i == 0 || so && not {
+            wrong.push(format!("{}: `so` and `else` go on from the effect above: one of them, and not in the first one", q.at));
+        }
+        let free = matches!(act, Do::Wear(_) | Do::Name(_) | Do::News(..));
+        let who = q.text("who", !free && !so && !not && !matches!(act, Do::Need(..) | Do::Mark { .. }), wrong);
+        let who = if on == 3 {
+            Who::Place // the place is marked
+        } else if (so || not) && !free && who.is_empty() {
+            Who::Above
+        } else if !who.is_empty() { WHOS[find(&who, &WHOS.map(|w| w.0), &q.at, wrong)?].1 } else if matches!(act, Do::Need(..)) { Who::Place } else { Who::Client };
         let share = q.num("share", if who == Who::All { None } else { Some(1.0) }, 0.0001, 1.0, wrong);
         let says = q.text("says", false, wrong);
         let with = says.contains("{other}"); // `by` is the other one then, not whoever did the work
-        let e = Effect { act, who, with, share, p: q.num("p", if hi < 1.0 { None } else { Some(1.0) }, 0.0, hi, wrong), more: times(&mut q, wrong), says: says.replace("{other}", "{by}") };
+        let e = Effect { act, who, so, not, after, with, share, p: q.num("p", if hi < 1.0 { None } else { Some(1.0) }, 0.0, hi, wrong), more: times(&mut q, wrong), says: says.replace("{other}", "{by}") };
         q.end(wrong);
         Some(e)
     }).collect()
@@ -258,7 +308,7 @@ impl Card {
             q.end(wrong);
         }
         let mut c = Card {
-            job, titles, draw, about: p.text("about", true, wrong), years: p.num("years", None, 0.1, 12.0, wrong), taught: p.yes("taught", wrong), near: p.words("near", wrong),
+            job, titles, draw, about: p.text("about", true, wrong), years: p.num("years", None, 0.1, 12.0, wrong), age: p.num("age", Some(0.0), 0.0, 40.0, wrong), taught: p.yes("taught", wrong), near: p.words("near", wrong),
             hours: p.two("hours", (7.0, 17.0), 36.0, wrong), of: p.known("of", &THINGS, wrong), works: vec![], dangers: vec![],
         };
         for v in p.list("works", wrong) {
@@ -268,12 +318,13 @@ impl Card {
             let to = q.text("to", true, wrong);
             let to = find(&to, &TOS.map(|t| t.0), &q.at, wrong).map_or(To::Place, |i| TOS[i].1);
             let season = q.text("season", false, wrong);
+            let (when, says) = (q.text("when", false, wrong), q.text("says", true, wrong));
             let w = Work {
-                to, rate: q.num("rate", None, 0.0, 60.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
+                to, when: if when.is_empty() { 0 } else { find(&when, &EVENTS, &q.at, wrong).unwrap_or(0) }, with: says.contains("{other}"), says: says.replace("{other}", "{by}"), rate: q.num("rate", None, 0.0, 60.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
                 more: times(&mut q, wrong), days: q.num("days", None, 0.01, 400.0, wrong), hands: q.num("hands", Some(1.0), 1.0, 40.0, wrong) as u8, wait: q.num("wait", None, 0.0, 365.0, wrong),
                 costs: q.num("costs", Some(0.0), 0.0, 2000.0, wrong), risk: q.num("risk", None, 0.0, 0.6, wrong), alone: q.num("alone", Some(0.0), 0.0, 0.9, wrong), dues: q.yes("dues", wrong), urgent: q.yes("urgent", wrong), near: q.words("near", wrong),
                 at: q.words("at", wrong).iter().filter_map(|w| { let k = kinds.iter().position(|k| k.contains(&w.as_str())); if k.is_none() { wrong.push(format!("{}: there is no kind of business called `{w}`", q.at)); } k }).fold(0, |a, k| a | 1 << k),
-                of: q.known("of", &THINGS, wrong), says: q.text("says", true, wrong), done: effects(&mut q, "done", wrong), bad: effects(&mut q, "bad", wrong), undone: effects(&mut q, "undone", wrong), id,
+                of: q.known("of", &THINGS, wrong), done: effects(&mut q, "done", wrong), bad: effects(&mut q, "bad", wrong), undone: effects(&mut q, "undone", wrong), id,
             };
             q.end(wrong);
             if w.done.is_empty() || w.undone.is_empty() || w.risk > 0.0 && w.bad.is_empty() {
@@ -285,12 +336,15 @@ impl Card {
                     if w.to == To::Place && !news && !matches!(e.act, Do::Name(_)) && matches!(e.who, Who::Client | Who::Family) {
                         wrong.push(format!("{name}.json, {}, {k} {}: it happens to a place, which has no client, no family and no home. Use street or all", w.id, i + 1));
                     }
-                    if k == "undone" && (matches!(e.who, Who::Worker | Who::Kin | Who::Mates | Who::Boss) || matches!(e.act, Do::Name(_) | Do::Pay(_) | Do::Tie(_))) {
+                    if k == "undone" && (matches!(e.who, Who::Worker | Who::Kin | Who::Mates | Who::Boss | Who::Crew) || matches!(e.act, Do::Name(_) | Do::Pay(_) | Do::Tie(_))) {
                         wrong.push(format!("{name}.json, {}, {k} {}: nobody came, so there is no worker it could reach", w.id, i + 1));
                     }
                 }
             }
-            if w.more.iter().any(|t| t.fact >= LATER || FACTS[t.fact].starts_with("worker.")) {
+            if w.when > 0 && (w.rate > 1.0 || w.season > 0) {
+                wrong.push(format!("{name}.json, {}: `when` starts it, so `rate` is the chance that it does, at most 1, and there is no `season`", w.id));
+            }
+            if w.more.iter().any(|t| later(t.fact)) {
                 wrong.push(format!("{name}.json, {}: `who.`, `case.` and `worker.` are not known yet when something turns up", w.id));
             }
             c.works.push(w);
@@ -300,9 +354,11 @@ impl Card {
             let id = q.text("id", true, wrong);
             q.at = format!("{name}.json, {id}");
             let season = q.text("season", false, wrong);
+            let says = q.text("says", true, wrong);
             let d = Danger {
+                with: says.contains("{other}"), says: says.replace("{other}", "{by}"),
                 rate: q.num("rate", None, 0.000001, 12.0, wrong), years: q.two("years", (1.0, EVER), EVER, wrong), season: if season.is_empty() { 0 } else { find(&season, &SEASONS, &q.at, wrong).unwrap_or(0) },
-                more: times(&mut q, wrong), of: q.known("of", &THINGS, wrong), says: q.text("says", true, wrong), then: effects(&mut q, "then", wrong), id,
+                more: times(&mut q, wrong), of: q.known("of", &THINGS, wrong), then: effects(&mut q, "then", wrong), id,
             };
             q.end(wrong);
             c.dangers.push(d);
@@ -322,7 +378,7 @@ impl Card {
 pub struct Slot { pub kind: usize, pub boss: bool, pub late: bool, pub nth: usize, pub word: &'static str }
 pub fn slots() -> impl Iterator<Item = Slot> {
     TRADES.iter().enumerate().flat_map(|(kind, t)| [false, true].into_iter().flat_map(move |late| {
-        std::iter::once(Slot { kind, boss: true, late, nth: 0, word: t.boss[late as usize] }).chain(t.hand[late as usize].split('|').enumerate().map(move |(nth, word)| Slot { kind, boss: false, late, nth, word }))
+        std::iter::once(Slot { kind, boss: true, late, nth: 0, word: t.boss[late as usize] }).chain(t.words(late).enumerate().map(move |(nth, word)| Slot { kind, boss: false, late, nth, word }))
     }))
 }
 pub struct Cards {
@@ -333,7 +389,7 @@ impl Cards {
     pub fn read<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> Result<Cards, Wrong> {
         let mut wrong = vec![];
         let all: Vec<Card> = files.filter_map(|(n, t)| Card::read(n, t, &mut wrong)).collect();
-        for s in slots().filter(|s| s.boss || TRADES[s.kind].hand[s.late as usize].split('|').position(|w| w == s.word) == Some(s.nth)) {
+        for s in slots().filter(|s| s.boss || TRADES[s.kind].words(s.late).position(|w| w == s.word) == Some(s.nth)) {
             let by: Vec<&str> = all.iter().filter(|c| c.has(&s)).map(|c| c.job.as_str()).collect();
             if by.len() > 1 {
                 wrong.push(format!("`{}` at {} belongs to more than one card: {}. Write \"{} at {}\" in `titles` to share a word", s.word, TRADES[s.kind].name[1], by.join(", "), s.word, TRADES[s.kind].name[1]));
@@ -423,5 +479,12 @@ mod tests {
         assert!(read(card("person", "", &joy("client"), &joy("worker"))).contains("nobody came"));
         assert!(read(card("person", r#"{"if": "who.age", "from": 1, "to": 2, "times": 2}"#, other, all)).contains("not known yet"));
         assert!(read(card("person", "", r#"{"wear": 0.1, "who": "all"}"#, all)).contains("`share`"));
+        // what goes on from the effect above
+        let pair = r#"{"kill": "of it", "who": "worker", "p": 0.1}, {"feel": "shame", "by": 0.3, "of": "work", "who": "boss", "so": true}, {"need": "b/w", "else": true, "after": [300, 900]}, {"mark": "water", "so": true}, {"till": -5, "who": "boss"}, {"ease": "grief", "by": 0.3, "who": "crew"}"#;
+        assert_eq!(read(card("person", r#"{"if": "home.mark/water", "from": 0, "to": 1, "times": 0}, {"if": "place.job/doctor", "from": 0, "to": 3, "times": 0.5}, {"if": "place.frost", "from": 0.5, "to": 1, "times": 3}"#, pair, all)), "");
+        assert!(read(card("person", "", r#"{"tie": 0.2, "who": "client", "so": true}"#, all)).contains("not in the first one"));
+        assert!(read(card("person", r#"{"if": "who.mark/water", "from": 0, "to": 1, "times": 0}"#, all, all)).contains("not known yet"));
+        assert_eq!(read(card("person", "", all, all).replace(r#""rate": 1"#, r#""rate": 1, "when": "birth""#)), "");
+        assert!(read(card("person", "", all, all).replace(r#""rate": 1"#, r#""rate": 2, "when": "birth""#)).contains("the chance"));
     }
 }

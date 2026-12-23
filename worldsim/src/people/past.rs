@@ -82,7 +82,7 @@ impl Book {
             let k = self.worked.of(p).iter().find(|k| { let j = self.spell(**k); j.firm == firm && !j.boss && j.from <= day && day <= j.to })?;
             Some(l.role[*k as usize] >> (late * 4) & 15)
         });
-        k.and_then(|k| t.hand[late].split('|').nth(k as usize)).unwrap_or_else(|| t.title(boss, p, day))
+        k.and_then(|k| t.words(late == 1).nth(k as usize)).unwrap_or_else(|| t.title(boss, p, day))
     }
     // of something with a name: "in a fall from a roof"
     pub fn killed(&self, p: u32) -> Option<&str> {
