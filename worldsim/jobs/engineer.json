@@ -13,7 +13,7 @@
     {
       "id": "machine to design",
       "to": "firm",
-      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Power station"],
+      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery"],
       "rate": 0.02,
       "years": [92, 999],
       "more": [
@@ -21,7 +21,7 @@
         { "if": "firm.money", "from": -0.5, "to": 2, "times": 2 },
         { "if": "firm.people", "from": 3, "to": 30, "times": 2 }
       ],
-      "days": 60,
+      "days": 90,
       "costs": 25,
       "wait": 250,
       "risk": 0.18,
@@ -83,7 +83,7 @@
         { "name": 0.04 }
       ],
       "bad": [
-        { "mark": "bridge", "on": "place", "for": 0, "p": 0.04, "call": "fell" },
+        { "mark": "bridge", "on": "place", "for": 0, "p": 0.015, "call": "fell" },
         { "kill": "when the bridge gave way", "cause": "drowned", "who": "street", "p": 0.07, "so": "fell" },
         { "feel": "fear", "by": 0.4, "of": "river", "who": "street", "p": 0.4, "so": "fell", "says": "got to the bank while the bridge went down behind" },
         { "feel": "anger", "by": 0.4, "of": "river", "who": "bereaved", "so": "fell", "says": "never forgave {by} what the river took from the bridge" },
@@ -104,7 +104,7 @@
     {
       "id": "engine that fails",
       "to": "firm",
-      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Power station", "Farm"],
+      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Farm"],
       "rate": 0.05,
       "years": [92, 999],
       "more": [
@@ -114,7 +114,7 @@
         { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.6 },
         { "if": "year", "from": 240, "to": 140, "times": 1.6 }
       ],
-      "days": 8,
+      "days": 10,
       "costs": 8,
       "wait": 40,
       "risk": 0.16,
@@ -156,7 +156,7 @@
       ],
       "says": "stood too near on the first run of an engine",
       "then": [
-        { "kill": "when an engine burst at its first run", "who": "worker", "p": 0.06 },
+        { "kill": "when an engine burst at its first run", "who": "worker", "p": 0.02 },
         { "need": "doctor/deep wound", "who": "worker", "p": 0.7 },
         { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.5 }
       ]
@@ -172,7 +172,7 @@
       ],
       "says": "fell while looking over the girders",
       "then": [
-        { "kill": "in a fall from the girders", "who": "worker", "p": 0.05 },
+        { "kill": "in a fall from the girders", "who": "worker", "p": 0.015 },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.8 },
         { "feel": "fear", "by": 0.35, "of": "height", "who": "worker", "p": 0.5 }
       ]

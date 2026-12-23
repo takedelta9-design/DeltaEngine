@@ -4,9 +4,9 @@
 The engineer works it out on paper. Others trust their lives to it. From year 92 they lead the engine works. From 185 most are hands at a machine works, or sit in an office. Without them engines stay broken until a fitter guesses, new machines are not drawn, and nobody looks under the bridge.
 
 ## 2. What turns up
-- **machine to design** (from 92): at engine works above all, also at pits, mills and ironworks. A pit where the water wins asks for one. About 90 a year at the end.
-- **bridge to check** (from 92): only in places on a river, twice as often where the mayor got a new bridge built, more in big places. About 14 a year.
-- **engine that fails** (from 92): old or poor works, and early engines. Farmers, millers, mill owners and the pit's hoist man ask for it too. About 85 a year.
+- **machine to design** (from 92): at engine works above all, also at pits, mills and ironworks. A pit where the water wins asks for one. About 100 a year at the end.
+- **bridge to check** (from 92): only in places on a river, more often where the mayor got a new bridge built, and in big places. About 30 a year, over half of them asked for by others.
+- **engine that fails** (from 92): old or poor works, and early engines. Farmers, millers, mill owners and the pit's hoist man ask for it too. About 85 a year. Not at power stations: turbines are the station engineer's.
 The rates are guesses. Bridge numbers are set near one old count: about 40 bridges a year fell in the whole United States in the 1880s. Here that is a few a century.
 
 ## 3. What it does to people
@@ -18,10 +18,10 @@ Asks: fitter (engine to put together), machinist (part to turn), mayor (money fo
 Asked by: mine captain, mayor, colliery manager, farmer, hoist operator, machine operator, mill owner, miller.
 
 ## 5. Measured
-113 engineers, busy 26 % (years 251 to 300). Machine to design 88 a year, bridge 13.6, engine 86. About 1 in 7 designs and engine jobs goes wrong or is not done. Deaths from the card are a few a century. Nothing has to be changed.
-- "when the engine flew apart. Behind it: the engine failed and nobody knew why (142); and behind that: a new machine had to be drawn (141)."
-- "64: put their name to a thing they did not trust."
-- "189, 67: drew a machine that shook itself to pieces."
+With all cards together (years 251 to 300): 250 engineers, busy 17 %; alone 122, busy 31 %. About 1 in 17 designs, 1 in 8 bridges and 1 in 5 engine jobs goes wrong or is not done. Deaths are about 16 a century. Nothing has to be changed.
+- "226, 59: when the bridge gave way."
+- "256, 37: would not put their name to it, and paid for that."
+- "293, 46: drew a machine that shook itself to pieces."
 
 ## 6. In the game
 By day: lamps in a drawing office, a figure with a measuring rod on the riverbank, a crowd round a new engine at its first run. When the dead walk: the one who knows which bridge will take a cart and which engine still runs.
