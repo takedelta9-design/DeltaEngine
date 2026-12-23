@@ -16,18 +16,18 @@ Carries what others own, on their back. Early: trunks, casks, bales. Late: bigge
 London had about 5,000 full-time porters in the 1700s ([Cornell](https://zythophile.co.uk/2007/11/02/the-forgotten-story-of-londons-porters)). UK docks had 115 fatal accidents in 1899 ([Lloyd's Register Foundation](https://heritage.lrfoundation.org.uk/publications/hindsight-reports/reducing-the-dangers-of-dock-work-in-the-uk-1899-1939-how-past)). I aimed at about 1 death in 1,000 porters a year; that rate is my guess. I found no injury rate.
 
 ## 3. What it does to people
-A client gets a tie, a chest the neighbours watch, eased grief, or a smashed crate, a loss, linen in the mud. A bankrupt stands in the door while porters carry the beds out. A porter gets a bent back, a rupture, broken bones, rarely death. They are blamed for what is missing. A few take something, are marked for twenty years and searched first. The gate eases grief and makes friends, and also drink, fights and loose talk about what stands in a house. Pride: a crate held on one shoulder, a family that asks for them by name.
+A client gets a tie, a chest the neighbours watch, eased grief, or a smashed crate, a loss, linen in the mud. A bankrupt stands in the door while porters carry the beds out. A porter gets a bent back, a rupture, broken bones, rarely death. They are blamed for what is missing. A few take something, are marked for twenty years and searched first. A porter who drinks goes down under a load more often. The gate eases grief and makes friends, and also drink, fights and loose talk about what stands in a house. Pride: a crate held on one shoulder, a family that asks for them by name.
 
 ## 4. Threads
-Asks: police officer, bonesetter, doctor, apothecary, cooper, joiner, carpenter, innkeeper, lawyer. No finished card asks for a porter. The constable is pointed at a porter only if they have taken before; else he looks for another thief.
+Asks: police officer, bonesetter, doctor, apothecary, cooper, joiner, carpenter, innkeeper, lawyer. No finished card asks for a porter. The constable is pointed at a porter only if they have taken before. Else he comes for the owner and looks for a thief; the owner now holds a grudge against the porter, so an innocent porter is often the one suspected.
 
 ## 5. Measured
-This card alone: 5, 15, 37, 46 porters (years 1, 51, 101, 151 on), busy 36 %. A year in the last block: trunk 271, crate 774, household 31, bride's chest 33, carried off 5, dead 33; bent 2.0, load came down 0.6, blamed 2.3, light fingers 0.9, gate 4.4. 0.02 to 0.06 die. The block is years 151 to 200 but the job ends in 184, so while it lasts counts are about half as high again. Nothing to change or look at. With all finished cards: 57 porters, busy 31 %.
+This card with the plumber's: 5, 14, 44, 56 porters (years 1, 51, 101, 151 on), busy 33 %. A year in the last block: trunk 276, crate 884, household 33, bride's chest 31, carried off 6, dead 37; bent 2.4, load came down 0.5, blamed 3.0, light fingers 1.2, gate 5.0. 0.1 to 0.2 die. The block is years 151 to 200 but the job ends in 184, so while it lasts counts are about half as high again. Nothing to change or look at. With the 40 finished cards and stable hand, groom and carter: 57 porters, busy 30 %.
 
-Three lives from that run:
-- Igor Dolezal: at 58 let go of a crate worth more than a year's wages. At 60 called a thief over what they never touched. At 61 asked for by name to carry a family's silver. At 63 called a thief again on a doorstep.
-- Marina Horvat: at 33 had been at the jug the morning a crate went. At 36 held a sliding crate on one shoulder. At 39 at the jug again, and the same year died under a load on a ramp.
-- Luke Webb: at 41 found out with another's goods under the coat. At 46 the bundle was turned out at the gate again.
+Three lives from the run of this card alone:
+- Pavel Orlov: at 34 was on the other end of a crate when it went. At 41 was called a thief on a doorstep, and the same year asked for by name to carry a family's silver. At 44 let go of a crate worth more than a year's wages. At 46 died under a load on a ramp.
+- Grainne Campbell: at 53 went down on the ramp with the whole load on top. At 64 was kept to dance at a wedding. At 65 went bent from years of carrying.
+- Edward Sawyer: at 39 was found out with another's goods under the coat. At 45 was asked for by name to carry a family's silver.
 
 ## 6. In the game
 Five o'clock: men and women at the gate with shoulder pads. Morning: casks into the inn, "mind your end". Noon: they sit on empty boxes and talk of who has what. Afternoon: a bride's chest goes up the street. Evening: the inn. When the dead walk they know every stair and back door and which house has stores, can carry the hurt, and can get something heavy against a door.
