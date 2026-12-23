@@ -18,7 +18,7 @@ Asks: engineer (engine that fails), machinist (worn bearing), storekeeper (credi
 Asked by: engineer, hoist operator, machine operator, mill owner, colliery manager, mine captain, milker, skipper, fish packer, and later founder and boilermaker.
 
 ## 5. Measured
-With all cards together (years 251 to 300): 442 fitters, busy 22 %; alone 169, busy 41 %. About 1 in 20 engine and pump jobs and 1 in 12 harvest engines go badly; about 1 in 15 pumps find nobody in time. Deaths are about 8 a century. Nothing has to be changed.
+With all cards together (years 251 to 300): 443 fitters, busy 22 %; alone 169, busy 41 %. About 1 in 20 engine and pump jobs and 1 in 12 harvest engines go badly; about 1 in 15 pumps find nobody in time. Deaths are about 10 a century. Nothing has to be changed.
 - "93, 62: had the pump drawing again before the water reached the fires."
 - "188, 44: under a casting that slipped from the tackle."
 - "204, 19: saw the engine start with somebody inside it."
