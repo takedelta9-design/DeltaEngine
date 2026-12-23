@@ -170,7 +170,7 @@
         { "hurt": [5, 25], "lasting": 0.05, "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "apothecary/ointment", "who": "worker", "p": 0.25, "more": [ { "if": "year", "from": 49, "to": 47, "times": 0 } ] },
         { "feel": "fear", "by": 0.3, "of": "fire", "who": "worker", "p": 0.15 },
-        { "need": "watchman/fire seen in time", "p": 0.08, "more": [ { "if": "year", "from": 129, "to": 131, "times": 0 } ] },
+        { "need": "watchman/fire seen in time", "who": "boss", "p": 0.08, "more": [ { "if": "year", "from": 129, "to": 131, "times": 0 } ] },
         { "need": "fire fighter/house fire", "who": "boss", "p": 0.08, "more": [ { "if": "year", "from": 131, "to": 129, "times": 0 } ], "says": "the kitchen fire that took hold" }
       ]
     },
@@ -218,7 +218,7 @@
         { "name": -0.15 },
         { "tie": -0.25, "who": "boss" },
         { "feel": "shame", "by": 0.2, "of": "drink", "who": "worker" },
-        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.4 },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.4, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 0 } ] },
         { "need": "doctor/weak heart", "who": "worker", "p": 0.06, "more": [ { "if": "who.age", "from": 35, "to": 60, "times": 5 }, { "if": "year", "from": 91, "to": 89, "times": 0 } ] }
       ]
     },

@@ -13,8 +13,8 @@ Feeds whoever sits down at the inn and cooks the feasts of the town. Early: open
 
 For each cook a year, before skill and temper: burnt 0.035 (a third of it late), knife 0.022, smoke 0.012 (more with years), drink 0.01, rage 0.015.
 Held against:
-- 2.8 million cooks in the US in 2024 (BLS): 82 in 10,000 people. The game has 87.
-- 3,000 die of food poisoning a year in the US (CDC, 2011): 0.45 in 50,000. The card gives 0.3, high for inn kitchens alone.
+- 2.8 million cooks in the US in 2024 (BLS): 82 in 10,000 people. The game has about 100.
+- 3,000 die of food poisoning a year in the US (CDC, 2011): 0.45 in 50,000. The card gives 0.3 to 0.4, high for inn kitchens alone.
 - Restaurant workers with days off (BLS): cuts 24, burns 8 in 10,000. The card is many times that, as it counts what is treated or remembered.
 - Food and lodging staff: 11.8 % drink heavily (SAMHSA, 2008 to 2012).
 
@@ -28,16 +28,17 @@ Held against:
 ## 4. Threads
 - **Asks:** healer, doctor, apothecary (ointment), watchman and later fire fighter (kitchen fire), brewer (beer for the feast), police officer (quarrel at the drinker's home),
   laboratory assistant (what was in the pot), lawyer (cook accused after a death).
-- **Could ask it:** the innkeeper, and whoever sends bad food into a kitchen.
+- **Asks it:** the innkeeper (the feast for a wedding, and a bad pot after a thin one). Whoever sends bad food into a kitchen could.
 
 ## 5. Measured
-Years 251 to 300: 443 cooks, busy 35 % (every 50 years from year 1: 8, 26, 71, 192, 322, 443). Nothing has to be changed.
-A year: 1425 dinners (7 % badly), 402 feasts (5 %), 66 bad pots (9 % reach the table), 4 burns, 7 cuts, 9 drinkers, 25 rages; 94 laid up, 0.3 dead. With nobody there 55 of 100 bad pots would be served (the rule).
+Tried together with the innkeeper, waiter, barkeeper and plumber cards.
+Years 251 to 300: 512 cooks, busy 29 % (every 50 years from year 1: 5, 19, 47, 140, 325, 512). Nothing has to be changed.
+A year: 1332 dinners (7 % badly), 458 feasts (5 %), 60 bad pots (9 % reach the table), 5 burns, 7 cuts, 11 drinkers, 37 rages; 88 laid up, 0.4 dead. With nobody there 55 of 100 bad pots would be served (the rule).
 Two "to look at" are meant: stores end at year 235, and the age limit at the kitchen door is for children, whom the report's sample does not hold.
 
-- Kjell Berg, innkeeper and cook in Hallby, drank in the heat (year 5). His son threw a pan and screamed at him (9). His house made people ill (10). The business went under (11).
-- Renzo Cordero: plates came back full (87). Four years later he died of burns, his clothes alight at the hearth.
-- Cait Ross in Knockmore: the salting went wrong, a pot turned, somebody died of what she cooked (117). Four years later she cooked a dish people came back for.
+- Ada Bishop, 66 (year 226): "cooked a feast they still speak of. Behind it: Lily Moss, the cooking for a feast; and behind that: had a wedding to feast."
+- Sarah Vance, 38 (160): "of a meal from a bad pot. Behind it: Abel Wright, something in the kitchen had turned."
+- Adrian Lobo, 39 (135): "the pot that laid the street low. Behind it: Renzo Soto, something in the kitchen had turned; and behind that: salting and pickling for the winter."
 
 ## 6. In the game
 Not built. 6 h the fire is lit. 10 h chopping, smoke from the inn. 12 h people walk in. 19 h the rush: pans and shouting. 23 h pots scoured, a plate handed out at the back door. In autumn barrels in the yard.
