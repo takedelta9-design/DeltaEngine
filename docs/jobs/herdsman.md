@@ -21,7 +21,7 @@ that there is about one herdsman to a herd.
 - **Helped:** ties grow; whoever is good is sent for first.
 - **Not helped:** a neighbour finds cattle in the crop and thinks less of the herder; somebody is looked at hard over a missing cow; a bull kills a passer-by.
 - **The herdsman:** pride in a calf pulled alive, a bull walked home, a herd out of the flood. Shame at the calf that died in their hands. Broken nights.
-- **Dangers:** the bull, kicks, cattle fever (brucellosis, almost gone by year 280), worn hips, slurry gas (from 255; it can take the mate who goes in after).
+- **Dangers:** the bull, kicks, cattle fever (brucellosis, almost gone by year 280), worn hips, slurry gas (from 255; it can take the mate who goes in after; no other herd card has it).
 
 In Britain cattle killed 56 farm workers in 15 years (HSE, seen only in a press summary). US dairy farmers reported about 17 injuries per 100 a year (an older
 study); the card gives about 15. Its deaths are far above today's British rate, as most of the 300 years are rougher than today.
@@ -32,16 +32,16 @@ study); the card gives about 15. Its deaths are far above today's British rate, 
 - **Asked:** other jobs may ask for the three works of the roster.
 
 ## 5. Measured (years 251 to 300)
-- 367 herdsmen, busy 28 % of their days. The rest is the ordinary round, which has no case.
-- A year: cattle to see to 1224 (91 % well, 4 % badly), calving 767, stray 485, fence 269, flood 28, bull loose 8.
-- A year: kicked 27 (7 of 100), worn hips 15, bull 3, cattle fever 1.5 (6.6 in years 201 to 250), slurry 0.4.
-- Deaths from this card: 0.16 a year, 0.3 in years 201 to 250. 50,553 alive at the end. Nothing to be changed, nothing to look at.
+- 383 herdsmen, busy 28 % of their days. The rest is the ordinary round, which has no case. Beside the herder, milker and shepherd cards: 287 herdsmen, busy 36 %.
+- A year: cattle to see to 1288 (90 % well, 4 % badly), calving 805, stray 510, fence 285, flood 29, bull loose 9.
+- A year: kicked 28 (7 of 100), worn hips 16, bull 3, cattle fever 1.5 (6.8 in years 201 to 250), slurry 0.5.
+- Deaths from this card: 0.2 a year, 0.3 in years 201 to 250. 50,745 alive at the end. Nothing to be changed, nothing to look at.
 - 5 % of "cattle to see to" cannot be paid for: a poor herder's beasts go untended.
 
 Three printed chains:
-- Daria Morozov, 56: found another's cattle standing in the crop. Behind it: the cattle got out; behind that: a fence was down.
-- Clara Santoro, 48: lost Amelia Bishop, drowned bringing cattle out of a flood. Behind it: the water came over the low pasture.
-- Claudio Prado, 16: hauled Nora Lindqvist out of the gas. Behind it: Nora Lindqvist, stirred the slurry on a still day.
+- Thomas Ford, 71: found another's cattle standing in the crop. Behind it: Arthur Hayward, the cattle got out.
+- Ylva Haugen, 58: drove the herd out of the flood by night. Behind it: Kjell Moran, the water came over the low pasture.
+- Malachy Maclean, 23: hauled Nico Skov out of the gas. Behind it: Nico Skov, stirred the slurry on a still day.
 
 ## 6. In the game (nothing of this is built)
 Before five a lantern in the byre; at seven calls and hooves down the lane; all day posts being driven, late the tick of an electric fence; in winter one window
