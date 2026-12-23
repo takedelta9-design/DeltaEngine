@@ -1,0 +1,269 @@
+{
+  "job": "weaver",
+  "titles": ["weaver", "loom operator"],
+  "about": "Turns yarn into the cloth everybody stands up in, first by hand and then among sixty looms.",
+  "years": 3,
+  "near": ["spinner", "tailor"],
+  "draw": { "hard": 0.5, "hot": -0.4, "warm": 0.2, "curious": -0.2 },
+  "hours": [6, 19],
+  "of": ["work", "machine", "noise"],
+  "works": [
+    {
+      "id": "cloth for the winter",
+      "to": "home",
+      "rate": 0.12,
+      "season": "autumn",
+      "more": [
+        { "if": "year", "from": 105, "to": 190, "times": 0.05 },
+        { "if": "place.warm", "from": 22, "to": 6, "times": 1.8 },
+        { "if": "home.people", "from": 2, "to": 8, "times": 1.6 },
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 1.4 }
+      ],
+      "days": 6,
+      "wait": 80,
+      "costs": 4,
+      "risk": 0.1,
+      "alone": 0.45,
+      "of": ["work"],
+      "says": "needed cloth for the winter",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.02 },
+        { "need": "tailor/coat for the winter", "who": "client", "p": 0.25 },
+        { "need": "spinner/yarn for the loom", "who": "client", "p": 0.15 },
+        { "feel": "joy", "by": 0.07, "of": "house", "who": "family", "p": 0.012, "says": "slept warm all winter under cloth from {by}'s loom" },
+        { "hurt": [2, 10], "who": "worker", "p": 0.04, "lasting": 0.07, "more": [{ "if": "who.age", "from": 52, "to": 30, "times": 0 }, { "if": "year", "from": 110, "to": 130, "times": 0.2 }] },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "so": true, "says": "had a back that would not straighten any more from the bench of the loom" }
+      ],
+      "bad": [
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.08 },
+        { "feel": "anger", "by": 0.22, "of": "money", "who": "client", "p": 0.25, "more": [{ "if": "year", "from": 115, "to": 135, "times": 0 }], "says": "was sure that {by} had kept back half the yarn" },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "worker", "p": 0.12, "more": [{ "if": "year", "from": 115, "to": 135, "times": 0 }], "says": "was called a thief by {by} over yarn that had gone in waste and dust" },
+        { "need": "tailor/coat to mend", "who": "client", "p": 0.3 },
+        { "feel": "shame", "by": 0.18, "of": "work", "who": "worker", "p": 0.2, "says": "had a length for {by} come apart at the first washing" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "cold", "who": "family", "p": 0.2, "says": "went through the winter in patches and sacking" },
+        { "need": "tailor/coat to mend", "who": "client", "p": 0.35 },
+        { "need": "healer/fever to watch", "who": "family", "p": 0.03, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "family", "p": 0.02, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "broken loom",
+      "to": "firm",
+      "at": ["Weavers"],
+      "rate": 0.35,
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 30, "times": 5 },
+        { "if": "year", "from": 112, "to": 130, "times": 1.6 },
+        { "if": "year", "from": 220, "to": 275, "times": 0.5 }
+      ],
+      "days": 2.5,
+      "wait": 9,
+      "costs": 2,
+      "risk": 0.11,
+      "alone": 0.4,
+      "near": ["joiner", "fitter", "carpenter", "smith"],
+      "of": ["tools", "machine"],
+      "says": "had a loom break down",
+      "done": [
+        { "tie": 0.03, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.015, "says": "had a dead loom beating again before the noon bell" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.012, "more": [{ "if": "year", "from": 115, "to": 114, "times": 0 }, { "if": "year", "from": 225, "to": 260, "times": 0.2 }] },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "worker", "so": true, "says": "left a fingertip in a loom they would not stop, for the piece money" }
+      ],
+      "bad": [
+        { "name": -0.05 },
+        { "tie": -0.15, "who": "client" },
+        { "need": "weaver/broken loom", "who": "client", "p": 0.35 },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "mates", "p": 0.1, "says": "lost a week's piece money at a loom that {by} had botched" },
+        { "need": "mill owner/loom hall fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 115, "to": 114, "times": 0 }] }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "money", "who": "client", "p": 0.2, "says": "had a loom standing idle and the money standing with it" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.12 }
+      ]
+    },
+    {
+      "id": "piece to weave off",
+      "to": "firm",
+      "at": ["Weavers"],
+      "dues": true,
+      "rate": 3,
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 40, "times": 5 }
+      ],
+      "days": 18,
+      "hands": 3,
+      "wait": 50,
+      "risk": 0.14,
+      "alone": 0.3,
+      "of": ["work"],
+      "says": "had a long piece on the loom",
+      "done": [
+        { "name": 0.01 },
+        { "learn": 0.02, "who": "crew", "p": 0.3 },
+        { "tie": 0.15, "who": "mates", "p": 0.12 },
+        { "ease": "grief", "by": 0.15, "who": "worker", "p": 0.05 },
+        { "need": "seamstress/shirts by the dozen", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 115, "to": 114, "times": 0 }] },
+        { "need": "spinner/yarn for the loom", "who": "client", "p": 0.1 },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.008, "says": "wove a whole piece without a single fault in it" },
+        { "feel": "joy", "by": 0.08, "of": "work", "who": "mates", "p": 0.006, "more": [{ "if": "year", "from": 114, "to": 115, "times": 0 }], "says": "sang the old weaving songs all day across the room from {by}" },
+        { "feel": "weary", "by": 0.14, "of": "work", "who": "worker", "p": 0.01, "more": [{ "if": "year", "from": 115, "to": 114, "times": 0 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was given two more looms to mind for the same money" },
+        { "need": "mill owner/strike at the mill", "who": "boss", "so": true, "p": 0.08 },
+        { "hurt": [2, 10], "who": "worker", "p": 0.012, "lasting": 0.07, "more": [{ "if": "who.age", "from": 52, "to": 30, "times": 0 }, { "if": "year", "from": 110, "to": 130, "times": 0.2 }] },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "so": true, "says": "had a back that would not straighten any more from the bench of the loom" }
+      ],
+      "bad": [
+        { "name": -0.03 },
+        { "pay": -4, "who": "worker", "p": 0.4, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 115, "to": 114, "times": 0 }] },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "worker", "so": true, "p": 0.3, "says": "was fined for a flaw that the loom had made" },
+        { "need": "mill owner/strike at the mill", "who": "client", "p": 0.015, "more": [{ "if": "year", "from": 115, "to": 114, "times": 0 }] },
+        { "need": "cutter/spoiled cloth", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 115, "to": 114, "times": 0 }] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.05, "says": "had a spoiled piece held up before the whole shop" }
+      ],
+      "undone": [
+        { "till": -12, "who": "client" },
+        { "need": "mill owner/orders for cloth", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 115, "to": 114, "times": 0 }] },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.08 },
+        { "feel": "weary", "by": 0.08, "of": "money", "who": "client", "p": 0.15, "says": "lost an order because the cloth was not off the loom" }
+      ]
+    },
+    {
+      "id": "wedding linen",
+      "to": "person",
+      "when": "wedding",
+      "rate": 0.3,
+      "years": [1, 160],
+      "more": [
+        { "if": "year", "from": 100, "to": 160, "times": 0.2 }
+      ],
+      "days": 4,
+      "wait": 60,
+      "costs": 5,
+      "risk": 0.08,
+      "alone": 0.5,
+      "of": ["family"],
+      "says": "wanted linen for a new bed with {other}",
+      "done": [
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "joy", "by": 0.1, "of": "family", "who": "client", "p": 0.3, "says": "made up the wedding bed with linen from {by}'s loom" }
+      ],
+      "bad": [
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "says": "unfolded the wedding linen and found it full of knots" }
+      ],
+      "undone": [
+        { "feel": "shame", "by": 0.08, "of": "money", "who": "client", "p": 0.25, "says": "began married life on borrowed blankets" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "flying shuttle",
+      "rate": 0.012,
+      "years": [35, 999],
+      "more": [
+        { "if": "year", "from": 112, "to": 125, "times": 2 },
+        { "if": "year", "from": 225, "to": 260, "times": 0.15 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["machine", "tools"],
+      "says": "was struck in the face by a flying shuttle",
+      "then": [
+        { "kill": "struck on the temple by a flying shuttle", "who": "worker", "p": 0.004 },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "worker", "p": 0.35 },
+        { "feel": "fear", "by": 0.1, "of": "machine", "who": "mates", "p": 0.15, "says": "saw a shuttle leave the loom and take {by} in the face" },
+        { "hurt": [0, 0], "who": "worker", "p": 0.12, "lasting": 0.15, "says": "lost the sight of an eye to a flying shuttle" },
+        { "need": "doctor/deep wound", "else": true, "p": 0.6, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "else": true, "p": 0.35, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "caught in the belts",
+      "rate": 0.012,
+      "years": [115, 999],
+      "season": "winter",
+      "more": [
+        { "if": "year", "from": 160, "to": 210, "times": 0.35 },
+        { "if": "year", "from": 240, "to": 275, "times": 0.3 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "firm.people", "from": 6, "to": 30, "times": 2 }
+      ],
+      "of": ["machine"],
+      "says": "was caught by the hair and sleeve in the belts of the looms",
+      "then": [
+        { "kill": "drawn into the belts of a power loom", "who": "worker", "p": 0.07 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.8 },
+        { "feel": "fear", "by": 0.35, "of": "machine", "who": "worker", "p": 0.6 },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "mates", "p": 0.4, "says": "saw {by} dragged into the belts before anybody could stop the shaft" },
+        { "need": "lawyer/somebody accused", "who": "boss", "p": 0.06 },
+        { "need": "mill owner/strike at the mill", "who": "boss", "p": 0.04 },
+        { "news": "The belts of the cloth mill at {place} take a weaver: {by} is dead.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "deaf from the looms",
+      "rate": 0.07,
+      "years": [115, 999],
+      "more": [
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 0 },
+        { "if": "worker.years", "from": 3, "to": 18, "times": 4 },
+        { "if": "year", "from": 232, "to": 265, "times": 0.1 }
+      ],
+      "of": ["noise"],
+      "says": "found the din of the looms had taken their hearing",
+      "then": [
+        { "mark": "deaf", "on": "person", "who": "worker" },
+        { "hurt": [0, 0], "who": "worker", "lasting": 0.06 },
+        { "feel": "weary", "by": 0.2, "of": "noise", "who": "worker", "p": 0.45, "says": "could not follow the talk at their own table any more" },
+        { "feel": "joy", "by": 0.1, "of": "work", "who": "worker", "p": 0.25, "says": "learned to read lips and passed all the news across the looms without a sound" },
+        { "tie": 0.3, "who": "mates", "p": 0.25 },
+        { "feel": "anger", "by": 0.08, "of": "noise", "who": "kin", "p": 0.12, "says": "grew tired of shouting everything twice at {by}" },
+        { "tie": -0.12, "who": "kin", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "weaver's cough",
+      "rate": 0.009,
+      "more": [
+        { "if": "year", "from": 110, "to": 125, "times": 2.5 },
+        { "if": "year", "from": 225, "to": 265, "times": 0.2 },
+        { "if": "worker.years", "from": 4, "to": 22, "times": 3 }
+      ],
+      "of": ["sickness"],
+      "says": "got the weaver's cough from lint and mouldy size on the warps",
+      "then": [
+        { "feel": "weary", "by": 0.18, "of": "work", "who": "worker", "p": 0.6, "says": "coughed up fluff at every shift and went back for more" },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.35, "after": [1000, 3000], "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "undercut by the mill",
+      "rate": 0.12,
+      "years": [106, 150],
+      "more": [
+        { "if": "firm.people", "from": 5, "to": 14, "times": 0 }
+      ],
+      "of": ["machine", "money"],
+      "says": "saw the mill sell cloth for less than the yarn cost at home",
+      "then": [
+        { "till": -30, "who": "worker" },
+        { "feel": "anger", "by": 0.28, "of": "machine", "who": "worker", "p": 0.7, "says": "sat up at the loom half the night for a price the mill had halved" },
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "kin", "p": 0.25, "says": "went hungry when the loom at home no longer paid" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.3 },
+        { "need": "mayor/feud in the town", "who": "worker", "p": 0.04 },
+        { "need": "police officer/brawl in the street", "who": "worker", "p": 0.05, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.8, "times": 5 }] },
+        { "news": "The hand looms of {place} fall still one after another: mill cloth is cheaper than yarn.", "weight": 0.6, "p": 0.1 }
+      ]
+    }
+  ]
+}
