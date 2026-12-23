@@ -13,10 +13,11 @@
       "to": "firm",
       "dues": true,
       "at": ["Fishery"],
-      "rate": 2,
+      "rate": 1.5,
       "years": [200, 999],
       "season": "winter",
       "more": [
+        { "if": "place.gales", "from": 0.2, "to": 1, "times": 1.8 },
         { "if": "place.warm", "from": 16, "to": 5, "times": 1.6 },
         { "if": "firm.money", "from": 1, "to": -0.8, "times": 1.4 }
       ],
@@ -32,22 +33,24 @@
       "done": [
         { "name": 0.02 },
         { "tie": 0.1, "who": "client" },
-        { "tie": 0.2, "who": "mates", "p": 0.15 },
+        { "tie": 0.2, "who": "crew", "p": 0.3 },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 },
         { "feel": "pride", "by": 0.08, "of": "sea", "who": "worker", "p": 0.05, "says": "held the deck through a night of gales" },
         { "feel": "fear", "by": 0.04, "of": "sea", "who": "kin", "p": 0.02, "says": "lay at home listening to the wind while {by} was out" }
       ],
       "bad": [
-        { "feel": "fear", "by": 0.15, "of": "sea", "who": "mates", "p": 0.1, "says": "saw a sea break over the deck with {by} under it" },
-        { "kill": "swept off the deck in a gale", "who": "worker", "p": 0.003 },
-        { "feel": "shame", "by": 0.35, "of": "sea", "who": "client", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "sent {by} out on deck and did not get them back" },
-        { "need": "skipper/men to sign on", "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
-        { "feel": "fear", "by": 0.08, "of": "sea", "who": "street", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "saw the boat come in without {by}" },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.12 },
-        { "need": "doctor/deep wound", "who": "mates", "p": 0.02 },
+        { "kill": "swept off the deck in a gale", "who": "worker", "p": 0.003, "more": [{ "if": "place.gales", "from": 0.5, "to": 1, "times": 2 }] },
+        { "feel": "shame", "by": 0.35, "of": "sea", "who": "client", "so": true, "p": 0.8, "says": "sent {by} out on deck and did not get them back" },
+        { "need": "skipper/men to sign on", "who": "client", "so": true },
+        { "feel": "fear", "by": 0.18, "of": "sea", "who": "crew", "so": true, "says": "came in from the gale without {by}" },
+        { "feel": "fear", "by": 0.08, "of": "sea", "who": "street", "so": true, "p": 0.3, "says": "saw the boat come in without {by}" },
+        { "need": "doctor/broken bone", "who": "worker", "else": true, "p": 0.12 },
+        { "feel": "fear", "by": 0.15, "of": "sea", "who": "crew", "else": true, "p": 0.15, "says": "saw a sea break over the deck with {by} under it" },
+        { "need": "doctor/deep wound", "who": "crew", "p": 0.03 },
         { "need": "net maker/torn nets", "who": "client", "p": 0.5 },
         { "need": "skipper/boat to fit out", "who": "client", "p": 0.25 },
         { "feel": "fear", "by": 0.2, "of": "storm", "who": "worker", "p": 0.07, "says": "saw the sea come green over the rail" },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 },
         { "tie": -0.2, "who": "client" },
         { "name": -0.05 }
       ],
@@ -55,7 +58,8 @@
         { "need": "fisher/boat in distress", "who": "client", "p": 0.4 },
         { "need": "net maker/torn nets", "who": "client", "p": 0.6 },
         { "need": "skipper/boat to fit out", "who": "client", "p": 0.4 },
-        { "feel": "fear", "by": 0.18, "of": "storm", "who": "client", "p": 0.2, "says": "lost half the gear off the deck with nobody sent out to save it" }
+        { "feel": "fear", "by": 0.18, "of": "storm", "who": "client", "p": 0.25, "says": "lost half the gear off the deck with nobody sent out to save it" },
+        { "till": -10, "so": true }
       ]
     },
     {
@@ -82,12 +86,11 @@
       ],
       "bad": [
         { "kill": "overcome by the bad air of rotting fish in the hold", "who": "worker", "p": 0.0012 },
-        { "feel": "shame", "by": 0.35, "of": "sea", "who": "client", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "found {by} at the bottom of their own hold" },
-        { "need": "skipper/men to sign on", "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
+        { "feel": "shame", "by": 0.35, "of": "sea", "who": "client", "so": true, "p": 0.8, "says": "found {by} at the bottom of their own hold" },
+        { "need": "skipper/men to sign on", "who": "client", "so": true },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "worker", "else": true, "p": 0.2, "says": "had a share docked for fish that went bad below" },
+        { "pay": -3, "so": true },
         { "need": "fish packer/spoiled fish", "who": "client", "p": 0.4 },
-        { "feel": "anger", "by": 0.15, "of": "money", "who": "worker", "p": 0.2, "says": "had a share docked for fish that went bad below" },
-        { "pay": -3, "who": "worker", "p": 0.3 },
         { "tie": -0.2, "who": "client" },
         { "name": -0.05 }
       ],
@@ -113,21 +116,24 @@
       "says": "had the gear catch fast on the bottom",
       "done": [
         { "name": 0.02 },
-        { "tie": 0.05, "who": "client" }
+        { "tie": 0.05, "who": "client" },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 }
       ],
       "bad": [
         { "kill": "cut down by a wire that parted", "who": "worker", "p": 0.004 },
-        { "feel": "shame", "by": 0.3, "of": "tools", "who": "client", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had {by} cut down by a parted wire on their own deck" },
-        { "need": "skipper/men to sign on", "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.15 },
+        { "feel": "shame", "by": 0.3, "of": "tools", "who": "client", "so": true, "p": 0.8, "says": "had {by} cut down by a parted wire on their own deck" },
+        { "need": "skipper/men to sign on", "who": "client", "so": true },
+        { "feel": "fear", "by": 0.2, "of": "tools", "who": "crew", "so": true, "says": "saw the wire part and take {by}" },
+        { "need": "doctor/broken bone", "who": "worker", "else": true, "p": 0.15 },
         { "need": "net maker/new net", "who": "client", "p": 0.6 },
         { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.4, "says": "lost good gear to the bottom of the sea" },
+        { "till": -10, "so": true },
         { "tie": -0.15, "who": "client" }
       ],
       "undone": [
         { "need": "net maker/new net", "who": "client", "p": 0.7 },
-        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "says": "lost good gear to the bottom of the sea" }
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "says": "lost good gear to the bottom of the sea" },
+        { "till": -10, "who": "client" }
       ]
     },
     {
@@ -135,10 +141,11 @@
       "to": "firm",
       "dues": true,
       "at": ["Fishery"],
-      "rate": 2,
+      "rate": 1.4,
       "years": [200, 999],
       "season": "winter",
       "more": [
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 2.5 },
         { "if": "place.warm", "from": 10, "to": 14, "times": 0 }
       ],
       "days": 1.5,
@@ -150,12 +157,13 @@
       "of": ["cold", "sea"],
       "says": "had the boat ice up until it sat low",
       "done": [
-        { "tie": 0.2, "who": "mates", "p": 0.15 },
-        { "feel": "weary", "by": 0.1, "of": "cold", "who": "worker", "p": 0.1, "says": "spent a night chopping ice with no feeling in the hands" }
+        { "tie": 0.2, "who": "crew", "p": 0.3 },
+        { "feel": "weary", "by": 0.1, "of": "cold", "who": "worker", "p": 0.1, "says": "spent a night chopping ice with no feeling in the hands" },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 }
       ],
       "bad": [
         { "need": "doctor/broken bone", "who": "worker", "p": 0.15 },
-        { "need": "doctor/high fever", "who": "worker", "p": 0.15 },
+        { "need": "doctor/high fever", "who": "worker", "else": true, "p": 0.17 },
         { "need": "fisher/boat in distress", "who": "client", "p": 0.2 }
       ],
       "undone": [
@@ -167,8 +175,9 @@
   "dangers": [
     {
       "id": "over the side",
-      "rate": 0.012,
+      "rate": 0.009,
       "more": [
+        { "if": "place.gales", "from": 0.4, "to": 1, "times": 2 },
         { "if": "worker.skill", "from": 0.1, "to": 0.9, "times": 0.4 },
         { "if": "place.warm", "from": 16, "to": 5, "times": 1.8 },
         { "if": "year", "from": 230, "to": 290, "times": 0.6 },
@@ -177,18 +186,18 @@
       "of": ["sea", "water"],
       "says": "went over the side in a sea",
       "then": [
-        { "feel": "fear", "by": 0.2, "of": "sea", "who": "mates", "p": 0.5, "says": "saw {by} go over the side into the black water" },
-        { "need": "skipper/men to sign on", "who": "boss", "p": 0.5 },
-        { "kill": "drowned going in after a shipmate", "who": "mates", "p": 0.008 },
-        { "kill": "drowned after going over the side", "who": "worker", "p": 0.3 },
-        { "feel": "fear", "by": 0.1, "of": "sea", "who": "street", "p": 0.35, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "stood on the quay when the boat came in without {by}" },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
-        { "news": "A man of {place} is lost from the boats: {who} went over the side and was not found.", "weight": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "person.woman", "from": 0, "to": 1, "times": 0 }] },
-        { "news": "A woman of {place} is lost from the boats: {who} went over the side and was not found.", "weight": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "person.woman", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "fear", "by": 0.5, "of": "sea", "who": "worker", "p": 0.7, "says": "went over the side and was hauled back half dead" },
-        { "need": "doctor/high fever", "who": "worker", "p": 0.3 },
-        { "feel": "pride", "by": 0.25, "of": "sea", "who": "mates", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "hauled {by} back over the rail by the collar" },
-        { "tie": 0.5, "who": "mates", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
+        { "kill": "drowned going in after a shipmate", "who": "mates", "p": 0.008, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }] },
+        { "kill": "drowned after going over the side", "who": "worker", "p": 0.3, "more": [{ "if": "place.frost", "from": 0.5, "to": 1, "times": 1.5 }] },
+        { "need": "skipper/men to sign on", "who": "boss", "so": true },
+        { "feel": "fear", "by": 0.1, "of": "sea", "who": "street", "so": true, "p": 0.35, "says": "stood on the quay when the boat came in without {by}" },
+        { "news": "A man of {place} is lost from the boats: {who} went over the side and was not found.", "weight": 0.4, "so": true, "more": [{ "if": "person.woman", "from": 0, "to": 1, "times": 0 }] },
+        { "news": "A woman of {place} is lost from the boats: {who} went over the side and was not found.", "weight": 0.4, "so": true, "more": [{ "if": "person.woman", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.5, "of": "sea", "who": "worker", "else": true, "p": 0.7, "says": "went over the side and was hauled back half dead" },
+        { "need": "doctor/high fever", "who": "worker", "else": true, "p": 0.3 },
+        { "feel": "pride", "by": 0.25, "of": "sea", "who": "mates", "else": true, "p": 0.25, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "hauled {by} back over the rail by the collar" },
+        { "tie": 0.5, "so": true },
+        { "feel": "fear", "by": 0.2, "of": "sea", "who": "mates", "p": 0.5, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "saw {by} go over the side into the black water" },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 }
       ]
     },
     {
@@ -202,23 +211,24 @@
       "of": ["machine", "tools"],
       "says": "caught a hand in the winch",
       "then": [
-        { "need": "skipper/men to sign on", "who": "boss", "p": 0.3 },
-        { "feel": "fear", "by": 0.1, "of": "machine", "who": "mates", "p": 0.2, "says": "saw the winch take hold of {by}" },
         { "kill": "dragged into the winch drum", "who": "worker", "p": 0.01 },
-        { "feel": "fear", "by": 0.08, "of": "machine", "who": "street", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "heard how {by} went into the winch" },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
+        { "feel": "fear", "by": 0.08, "of": "machine", "who": "street", "so": true, "p": 0.2, "says": "heard how {by} went into the winch" },
+        { "need": "skipper/men to sign on", "who": "boss", "p": 0.3 },
+        { "feel": "fear", "by": 0.1, "of": "machine", "who": "mates", "p": 0.2, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "saw the winch take hold of {by}" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.6 },
-        { "need": "doctor/deep wound", "who": "worker", "p": 0.3 },
-        { "feel": "fear", "by": 0.25, "of": "machine", "who": "worker", "p": 0.3, "says": "lost the feeling of two fingers to the winch" }
+        { "need": "doctor/deep wound", "who": "worker", "else": true, "p": 0.75 },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "worker", "p": 0.3, "says": "lost the feeling of two fingers to the winch" },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 }
       ]
     },
     {
       "id": "drink ashore",
-      "rate": 0.13,
+      "rate": 0.12,
       "more": [
         { "if": "person.alone", "from": 0, "to": 1, "times": 1.8 },
         { "if": "person.hot", "from": 0.4, "to": 0.85, "times": 2 },
         { "if": "person.grief", "from": 0.1, "to": 0.7, "times": 3 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 },
         { "if": "person.age", "from": 25, "to": 50, "times": 0.5 },
         { "if": "person.age", "from": 20, "to": 16, "times": 0 }
       ],
@@ -226,13 +236,14 @@
       "says": "drank the share of a trip in three nights ashore",
       "then": [
         { "kill": "drowned off the quay, walking back to the boat full of drink", "who": "worker", "p": 0.002 },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
-        { "feel": "shame", "by": 0.12, "of": "drink", "who": "worker", "p": 0.35, "says": "woke on the quay with nothing left of the trip's pay" },
-        { "feel": "anger", "by": 0.15, "of": "drink", "who": "kin", "p": 0.35, "says": "saw none of a trip's pay, for {by} had drunk it", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "shame", "by": 0.12, "of": "drink", "who": "worker", "else": true, "p": 0.35, "says": "woke on the quay with nothing left of the trip's pay" },
+        { "mark": "drinks", "on": "person", "who": "worker", "else": true, "p": 0.12, "for": 10 },
+        { "feel": "anger", "by": 0.15, "of": "drink", "who": "kin", "else": true, "p": 0.35, "more": [{ "if": "who.age", "from": 16, "to": 12, "times": 0 }], "says": "saw none of a trip's pay, for {by} had drunk it" },
         { "need": "barkeeper/drunk who will not leave", "who": "worker", "p": 0.2 },
         { "need": "innkeeper/brawl", "who": "worker", "p": 0.12 },
         { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.15 },
-        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.1 }
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.1 },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 }
       ]
     },
     {
@@ -251,7 +262,8 @@
         { "feel": "weary", "by": 0.12, "of": "family", "who": "kin", "p": 0.35, "more": [{ "if": "who.age", "from": 20, "to": 16, "times": 0 }], "says": "ran the house alone while {by} was at sea" },
         { "need": "police officer/quarrel at home", "who": "worker", "p": 0.1 },
         { "need": "teacher/child that falls behind", "who": "kin", "p": 0.2, "more": [{ "if": "who.age", "from": 7, "to": 5, "times": 0 }, { "if": "who.age", "from": 12, "to": 14, "times": 0 }] },
-        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15 }
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15 },
+        { "mark": "boats", "on": "person", "who": "worker", "for": 5 }
       ]
     },
     {
