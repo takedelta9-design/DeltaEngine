@@ -12,7 +12,7 @@ stow their own lorries, loads come loose on the road, and nothing that two canno
 ## 3. What it does to people
 To the client: goods arrive whole or in pieces, the load leans, the driver goes over. To the loader: the back gives out (the common injury), a fall off the tail, a hand
 laid open by a strap, poison out of a split drum in late years, and death under a backing lorry or a load that comes down. Whoever backed the lorry, and the mates who
-were there, carry it. Workplace transport kills more in loading bays than any other cause; HSE counts about 15 dead a year in all of British transport and storage.
+were there, carry it. HSE names being struck by a moving vehicle as a leading cause of death at work, and counted 15 dead in British transport and storage in 2024/25.
 
 ## 4. Threads
 Asks: haulier (late delivery), crane operator (heavy lift), carter (wreck on the road), doctor (broken bone, deep wound, worn lungs). Asked by: fish packer and
