@@ -22,12 +22,14 @@ at home. Without the job a new house stays bare: the joiner has no table for a n
 
 ## 4. Threads
 Asks: upholsterer (a sofa after a new home, chairs to cover after a new fashion), finisher (tables), carter, police officer, storekeeper, banker,
-accountant, doctor, head physician. Asked by: fire fighter (a burnt house needs furniture). Fire in the works is the fire fighter's trouble and
-varnish fires are the finisher's, so this card has none of its own.
+accountant, doctor, head physician. Asked by: fire fighter, but only when nobody came to a house fire, which almost never happens; burnt-out
+families reach the works through the new house the master builder puts up. Fire in the works is the fire fighter's trouble and varnish fires are
+the finisher's, so this card has none of its own.
 
 ## 5. Measured
 72 to 76 makers at the end (one per 250 homes), busy 37 to 39 % of their days. 86 to 87 % of new houses served well, 10 % badly. Deaths: nose growth
 about 2 in a hundred years, the yard and tipping furniture rarer. 50,853 alive at the end.
+With all finished cards together: 65 makers, busy 36 %, 279 new houses and 18 unpaid instalments a year, 51,040 alive.
 - Ulla Malik fell behind (192). George Turner, 68, "carried a family's beds out to the cart and could not sleep for it".
 - Asger Norgaard drew a shape that would not sell (211). Tove Falk, 23, "told Asger Norgaard the new shape would never sell, and was not listened to".
 - Lida Sadov drew a chair people asked for by name (208), and five years later died "of a growth in the nose, after a life in hardwood dust".
