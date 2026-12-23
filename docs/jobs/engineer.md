@@ -18,7 +18,7 @@ Asks: fitter (engine to put together), machinist (part to turn), mayor (money fo
 Asked by: mine captain, mayor, colliery manager, farmer, hoist operator, machine operator, mill owner, miller.
 
 ## 5. Measured
-With all cards together (years 251 to 300): 250 engineers, busy 17 %; alone 122, busy 31 %. About 1 in 17 designs, 1 in 8 bridges and 1 in 5 engine jobs goes wrong or is not done. Deaths are about 16 a century. Nothing has to be changed.
+With all cards together (years 251 to 300): 257 engineers, busy 17 %; alone 122, busy 31 %. About 1 in 17 designs, 1 in 8 bridges and 1 in 5 engine jobs goes wrong or is not done. Deaths are about 15 a century. Nothing has to be changed.
 - "226, 59: when the bridge gave way."
 - "256, 37: would not put their name to it, and paid for that."
 - "293, 46: drew a machine that shook itself to pieces."
