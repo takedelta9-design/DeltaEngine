@@ -40,7 +40,6 @@
       ],
       "bad": [
         { "kill": "under a face they had gone to sound themselves", "who": "worker", "p": 0.006, "more": [{ "if": "year", "from": 200, "to": 270, "times": 0.3 }] },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
         { "need": "quarryman/rock slide", "who": "mates", "p": 0.11, "more": [{ "if": "firm.money", "from": 1, "to": -1, "times": 1.7 }, { "if": "person.bold", "from": 0.35, "to": 0.85, "times": 1.5 }, { "if": "firm.mark/rockfall", "from": 0, "to": 1, "times": 0.5 }] },
         { "feel": "shame", "by": 0.45, "of": "work", "who": "worker", "so": true, "says": "had called safe a face that came down on the men", "more": [{ "if": "who.hard", "from": 0.45, "to": 0.9, "times": 0.4 }] },
         { "feel": "anger", "by": 0.3, "of": "work", "who": "mates", "so": true, "p": 0.5, "says": "said {by} had been shown the crack and sent them back under it" },
@@ -221,35 +220,9 @@
       "says": "slipped at the top of the face while looking for cracks",
       "then": [
         { "kill": "in a fall from the top of the quarry face", "who": "worker", "p": 0.05 },
-        { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
         { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.6, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.3, "of": "height", "who": "worker", "p": 0.35 }
-      ]
-    },
-    {
-      "id": "a shot threw rock over the roofs",
-      "rate": 0.045,
-      "more": [
-        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.45 },
-        { "if": "person.hot", "from": 0.35, "to": 0.85, "times": 1.7 },
-        { "if": "place.people", "from": 40, "to": 700, "times": 1.5 },
-        { "if": "year", "from": 220, "to": 285, "times": 0.25 }
-      ],
-      "of": ["noise", "house"],
-      "says": "a shot at the quarry threw stones over the houses",
-      "then": [
-        { "wear": 0.08, "who": "street", "p": 0.15 },
-        { "need": "roofer/leaking roof", "who": "street", "p": 0.08 },
-        { "kill": "struck by a stone from a shot at the quarry", "who": "other", "p": 0.012 },
-        { "need": "bonesetter/bone to set", "who": "other", "p": 0.06, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
-        { "need": "doctor/deep wound", "who": "other", "p": 0.06, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "feel": "anger", "by": 0.2, "of": "noise", "who": "other", "p": 0.5, "says": "had a stone from one of {by}'s shots come down by the door" },
-        { "tie": -0.2, "who": "other" },
-        { "feel": "shame", "by": 0.25, "of": "noise", "who": "worker", "p": 0.25, "says": "sent stones over the houses with too heavy a charge" },
-        { "feel": "shame", "by": 0.55, "of": "noise", "who": "worker", "says": "killed a neighbour with a stone from one of their own shots", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "news": "A stone from a shot at the quarry has killed somebody at {place}.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "quarry master/complaint about the quarry", "who": "worker", "p": 0.35 }
       ]
     },
     {
