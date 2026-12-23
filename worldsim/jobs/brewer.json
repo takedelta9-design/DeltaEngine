@@ -1,0 +1,350 @@
+{
+  "job": "brewer",
+  "titles": ["brewer"],
+  "about": "Makes the beer that feasts and evenings live on, and stakes the year on a sack of hops.",
+  "years": 4,
+  "age": 16,
+  "near": ["brewery worker", "innkeeper"],
+  "draw": { "curious": 0.4, "hard": 0.3, "bold": 0.2, "warm": 0.2 },
+  "hours": [4, 15],
+  "of": ["drink", "fire", "money"],
+  "works": [
+    {
+      "id": "beer for the feast",
+      "to": "person",
+      "rate": 0,
+      "more": [ { "if": "person.mark/feast beer", "from": 0, "to": 1, "times": 0 } ],
+      "days": 2,
+      "hands": 2,
+      "wait": 40,
+      "costs": 3,
+      "risk": 0.14,
+      "risk_more": [ { "if": "year", "from": 130, "to": 200, "times": 0.4 } ],
+      "alone": 0.4,
+      "of": ["drink", "crowd"],
+      "says": "wanted beer for a feast",
+      "done": [
+        { "mark": "feast beer", "on": "person", "who": "client", "for": 0.2 },
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "joy", "by": 0.08, "of": "drink", "who": "street", "p": 0.05, "says": "drank {client}'s health in a brew worth the walk" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "brewed a feast ale that was talked of till the next one" },
+        { "need": "innkeeper/brawl", "who": "street", "p": 0.012, "more": [ { "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 35, "to": 65, "times": 0.2 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 } ] }
+      ],
+      "bad": [
+        { "mark": "feast beer", "on": "person", "who": "client", "for": 0.2 },
+        { "feel": "shame", "by": 0.2, "of": "drink", "who": "client", "says": "poured sour beer for their own guests" },
+        { "tie": -0.3, "who": "client" },
+        { "hurt": [1, 5], "who": "street", "p": 0.15, "says": "had the gripes from the beer at a feast" },
+        { "pay": 3, "who": "client", "p": 0.4 },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "mark": "feast beer", "on": "person", "who": "client", "for": 0.2 },
+        { "feel": "shame", "by": 0.12, "of": "money", "who": "client", "p": 0.35, "says": "had nothing better than water to pour for the guests" }
+      ]
+    },
+    {
+      "id": "spoiled brew",
+      "to": "firm",
+      "at": ["Brewery"],
+      "rate": 0.45,
+      "season": "summer",
+      "more": [
+        { "if": "year", "from": 130, "to": 200, "times": 0.25 },
+        { "if": "place.warm", "from": 8, "to": 26, "times": 2 },
+        { "if": "firm.money", "from": 0.7, "to": -0.8, "times": 1.7 },
+        { "if": "person.grief", "from": 0.05, "to": 0.5, "times": 2 }
+      ],
+      "days": 8,
+      "wait": 12,
+      "risk": 0.28,
+      "risk_more": [ { "if": "year", "from": 130, "to": 200, "times": 0.5 } ],
+      "alone": 0.2,
+      "of": ["drink", "money"],
+      "says": "had a brew turn sour in the vat",
+      "done": [
+        { "till": -6, "who": "client" },
+        { "need": "brewery worker/vat to empty", "who": "client", "p": 0.7 },
+        { "need": "cooper/leaking barrel", "who": "client", "p": 0.15 },
+        { "need": "laboratory assistant/sample to test", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 165, "to": 164, "times": 0 } ] },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.04, "says": "tipped a whole brew into the ditch sooner than sell it" }
+      ],
+      "bad": [
+        { "till": -20, "who": "client" },
+        { "hurt": [2, 7], "who": "all", "share": 0.015, "more": [ { "if": "who.age", "from": 14, "to": 13, "times": 0 } ], "says": "had the gripes from sour beer" },
+        { "feel": "anger", "by": 0.2, "of": "drink", "who": "other", "p": 0.6, "says": "paid {by} good money for beer like vinegar" },
+        { "tie": -0.3, "who": "other" },
+        { "feel": "shame", "by": 0.2, "of": "drink", "who": "worker", "p": 0.5, "says": "let sour beer go out of the door" },
+        { "name": -0.12 },
+        { "need": "healer/evil eye", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "brewery worker/barrels to clean", "who": "client", "p": 0.5 },
+        { "kill": "of something that was in the beer", "cause": "illness", "who": "other", "p": 0.006, "more": [ { "if": "year", "from": 150, "to": 190, "times": 4 }, { "if": "year", "from": 215, "to": 250, "times": 0 }, { "if": "who.age", "from": 14, "to": 13, "times": 0 } ], "call": "poisoned" },
+        { "need": "laboratory assistant/sample to test", "who": "client", "so": "poisoned", "more": [ { "if": "year", "from": 165, "to": 164, "times": 0 } ] },
+        { "feel": "shame", "by": 0.8, "of": "drink", "who": "worker", "so": "poisoned", "says": "sold the beer that killed {other}" },
+        { "feel": "anger", "by": 0.5, "of": "drink", "who": "bereaved", "so": "poisoned", "says": "never forgave {by} for what was in the beer" },
+        { "news": "At {place} beer out of {by}'s vats kills a drinker, and every cask in the town is stove in.", "weight": 0.8, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
+      ],
+      "undone": [
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "client", "p": 0.6, "says": "watched a whole brew go bad for want of hands" },
+        { "need": "brewery worker/vat to empty", "who": "client" }
+      ]
+    },
+    {
+      "id": "hops to buy",
+      "to": "firm",
+      "at": ["Brewery"],
+      "rate": 1,
+      "season": "autumn",
+      "days": 6,
+      "wait": 45,
+      "costs": 6,
+      "costs_more": [ { "if": "place.gales", "from": 0.5, "to": 0.95, "times": 2.5 } ],
+      "risk": 0.22,
+      "risk_more": [ { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 } ],
+      "alone": 0.3,
+      "of": ["money", "debt"],
+      "says": "had the year's hops to buy",
+      "done": [
+        { "tie": 0.2, "who": "other", "p": 0.15 },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.3 },
+        { "till": -10, "who": "client", "more": [ { "if": "place.gales", "from": 0.9, "to": 0.75, "times": 0 } ] },
+        { "till": 25, "who": "client", "p": 0.04, "call": "well bought" },
+        { "feel": "pride", "by": 0.25, "of": "money", "who": "worker", "so": "well bought", "says": "had the hops in before the price ran up" }
+      ],
+      "bad": [
+        { "till": -20, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.35, "says": "was sold mouldy hops by {other}" },
+        { "tie": -0.4, "who": "other" },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.15, "more": [ { "if": "year", "from": 82, "to": 81, "times": 0 } ] },
+        { "till": -220, "who": "client", "p": 0.06, "more": [ { "if": "worker.bold", "from": 0.2, "to": 0.8, "times": 3 } ], "call": "plunged" },
+        { "feel": "shame", "by": 0.5, "of": "debt", "who": "worker", "so": "plunged", "says": "staked the brewery on the price of hops and lost" },
+        { "feel": "fear", "by": 0.25, "of": "debt", "who": "kin", "so": "plunged", "p": 0.5, "more": [ { "if": "who.age", "from": 9, "to": 14, "times": 3 } ], "says": "the autumn the hops nearly took the roof over them" },
+        { "need": "brewer/spoiled brew", "who": "client", "p": 0.25, "after": [120, 300] }
+      ],
+      "undone": [
+        { "till": -15, "who": "client" },
+        { "need": "brewer/spoiled brew", "who": "client", "p": 0.3, "after": [120, 300] }
+      ]
+    },
+    {
+      "id": "small beer for the house",
+      "to": "home",
+      "rate": 0.03,
+      "years": [1, 149],
+      "season": "summer",
+      "more": [
+        { "if": "home.people", "from": 2, "to": 7, "times": 2.5 },
+        { "if": "place.people", "from": 50, "to": 400, "times": 2 },
+        { "if": "person.purse", "from": 0.3, "to": 2, "times": 2 },
+        { "if": "year", "from": 100, "to": 149, "times": 0.25 }
+      ],
+      "days": 0.5,
+      "wait": 30,
+      "costs": 1,
+      "risk": 0.08,
+      "alone": 0.65,
+      "of": ["drink"],
+      "says": "wanted small beer for the house, the water being bad",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "hurt": [2, 6], "who": "family", "p": 0.15, "says": "had the gripes from sour small beer" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "kill": "of the flux from bad water", "cause": "illness", "who": "family", "p": 0.006, "more": [ { "if": "who.age", "from": 12, "to": 3, "times": 4 }, { "if": "who.age", "from": 55, "to": 75, "times": 3 } ], "call": "flux" },
+        { "feel": "fear", "by": 0.25, "of": "sickness", "who": "client", "so": "flux", "says": "buried one of their own after a summer of well water" },
+        { "hurt": [5, 20], "who": "family", "p": 0.14, "says": "had the flux from the water in a hot summer" }
+      ]
+    },
+    {
+      "id": "casks for the inn",
+      "to": "firm",
+      "at": ["Inn"],
+      "around": true,
+      "rate": 2,
+      "days": 10,
+      "wait": 25,
+      "costs": 3,
+      "risk": 0.07,
+      "risk_more": [ { "if": "year", "from": 130, "to": 200, "times": 0.5 } ],
+      "alone": 0.2,
+      "of": ["drink"],
+      "says": "had casks to be filled at the inn",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.02 },
+        { "till": -12, "who": "worker", "p": 0.04, "more": [ { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 3 } ], "call": "unpaid" },
+        { "feel": "anger", "by": 0.2, "of": "debt", "who": "worker", "so": "unpaid", "says": "{client} never paid for the last casks" },
+        { "tie": -0.45, "who": "client", "so": "unpaid" }
+      ],
+      "bad": [
+        { "till": -8, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.5, "says": "{by} sent casks that had turned" },
+        { "tie": -0.3, "who": "client" },
+        { "pay": 4, "who": "client", "p": 0.4 },
+        { "need": "cooper/leaking barrel", "who": "client", "p": 0.25 },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "till": -8, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.3, "says": "turned guests away with the casks empty" }
+      ]
+    },
+    {
+      "id": "barley in a hungry year",
+      "to": "firm",
+      "at": ["Brewery"],
+      "rate": 0.85,
+      "season": "autumn",
+      "more": [
+        { "if": "place.harvest", "from": 0.65, "to": 0.94, "times": 0 }
+      ],
+      "days": 6,
+      "wait": 40,
+      "costs": 8,
+      "risk": 0.3,
+      "alone": 0.3,
+      "of": ["food", "money"],
+      "says": "wanted barley in a year with little bread to be had",
+      "done": [
+        { "till": -15, "who": "client" },
+        { "name": 0.12 },
+        { "feel": "pride", "by": 0.3, "of": "food", "who": "worker", "p": 0.5, "says": "brewed thin all winter and left the barley for bread" },
+        { "tie": 0.2, "who": "other" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "food", "who": "all", "share": 0.08, "says": "went short of bread while {by}'s vats took the barley" },
+        { "name": -0.2 },
+        { "tie": -0.45, "who": "other" },
+        { "feel": "fear", "by": 0.4, "of": "crowd", "who": "worker", "p": 0.4, "says": "had a hungry crowd in the brewery yard", "call": "crowd" },
+        { "till": -25, "who": "client", "so": "crowd" },
+        { "feel": "fear", "by": 0.3, "of": "crowd", "who": "kin", "so": "crowd", "p": 0.5, "says": "heard the crowd beat on the gates" },
+        { "need": "police officer/theft", "who": "client", "p": 0.2 },
+        { "need": "police officer/brawl in the street", "p": 0.2 },
+        { "need": "mayor/feud in the town", "p": 0.15 },
+        { "news": "With bread short, a crowd at {place} breaks into the brewery yard and staves in the vats.", "weight": 0.7, "p": 0.15 }
+      ],
+      "undone": [
+        { "till": -25, "who": "client" },
+        { "fewer": 0.5, "who": "client", "p": 0.4 },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "client", "p": 0.6, "says": "could get no barley at any price" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "scalded at the copper",
+      "rate": 0.015,
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.grief", "from": 0.05, "to": 0.5, "times": 2.5 },
+        { "if": "person.age", "from": 55, "to": 75, "times": 1.8 },
+        { "if": "year", "from": 150, "to": 220, "times": 0.35 }
+      ],
+      "says": "was scalded at the boiling copper",
+      "then": [
+        { "kill": "of scalds, having gone into the boiling copper", "cause": "accident", "who": "worker", "p": 0.08 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
+        { "hurt": [8, 40], "lasting": 0.06, "who": "worker", "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.4 },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "kin", "p": 0.3, "says": "saw {by} carried home scalded" },
+        { "news": "{by}, a brewer at {place}, goes into the boiling copper and does not live.", "weight": 0.6, "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
+      ]
+    },
+    {
+      "id": "fire on the malt kiln",
+      "rate": 0.014,
+      "season": "winter",
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "person.grief", "from": 0.05, "to": 0.5, "times": 2 },
+        { "if": "year", "from": 150, "to": 230, "times": 0.35 }
+      ],
+      "says": "had the malt catch fire on the kiln",
+      "then": [
+        { "till": -45, "who": "worker" },
+        { "shut": 30, "who": "worker", "p": 0.5 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
+        { "hurt": [5, 25], "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "feel": "shame", "by": 0.25, "of": "fire", "who": "worker", "p": 0.6, "says": "dozed by the kiln and let the malt catch" },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "kin", "p": 0.4, "says": "saw the malt house burn in the night" },
+        { "feel": "weary", "by": 0.15, "of": "money", "who": "mates", "p": 0.5, "says": "weeks without wages after the malt house burned" },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 82, "to": 81, "times": 0 } ] }
+      ]
+    },
+    {
+      "id": "caught by the dues man",
+      "rate": 0.012,
+      "of": ["law", "money"],
+      "more": [
+        { "if": "firm.money", "from": 0.7, "to": -0.8, "times": 4 },
+        { "if": "person.bold", "from": 0.2, "to": 0.8, "times": 2.5 }
+      ],
+      "says": "was caught with beer the dues man had not been told of",
+      "then": [
+        { "till": -30, "who": "worker" },
+        { "feel": "shame", "by": 0.25, "of": "law", "who": "worker", "p": 0.6 },
+        { "feel": "anger", "by": 0.3, "of": "law", "who": "worker", "else": true, "says": "was certain that {other} had told the dues man" },
+        { "tie": -0.4, "who": "other", "p": 0.5 },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 170, "to": 169, "times": 0 } ] },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "kin", "p": 0.4, "says": "a lean winter to pay off the fine" },
+        { "name": -0.05 }
+      ]
+    },
+    {
+      "id": "preached against",
+      "rate": 0.035,
+      "years": [150, 250],
+      "of": ["drink", "faith"],
+      "more": [
+        { "if": "place.people", "from": 600, "to": 60, "times": 1.8 },
+        { "if": "year", "from": 215, "to": 250, "times": 0.3 }
+      ],
+      "says": "was preached against as one who sells ruin",
+      "then": [
+        { "till": -15, "who": "worker" },
+        { "feel": "shame", "by": 0.3, "of": "drink", "who": "worker", "p": 0.35 },
+        { "feel": "anger", "by": 0.3, "of": "faith", "who": "worker", "else": true, "says": "fell out with {other} over the drink question" },
+        { "tie": -0.4, "who": "other", "p": 0.7 },
+        { "feel": "shame", "by": 0.2, "of": "drink", "who": "kin", "p": 0.3, "says": "had it thrown at them that theirs was a drink house" },
+        { "need": "mayor/feud in the town", "p": 0.12 },
+        { "leave": "quits", "who": "worker", "p": 0.05, "more": [ { "if": "who.warm", "from": 0.4, "to": 0.8, "times": 4 } ], "says": "gave up brewing, having come to think the preacher right" },
+        { "name": -0.08 }
+      ]
+    },
+    {
+      "id": "a great vat gives way",
+      "rate": 0.001,
+      "years": [80, 240],
+      "of": ["drink", "house"],
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 12, "times": 3 },
+        { "if": "firm.money", "from": 0.7, "to": -0.8, "times": 3 },
+        { "if": "year", "from": 190, "to": 240, "times": 0.3 }
+      ],
+      "says": "had a great vat burst its hoops",
+      "then": [
+        { "till": -120, "who": "worker" },
+        { "shut": 15, "who": "worker" },
+        { "kill": "in the flood of beer from a burst vat", "cause": "accident", "who": "street", "p": 0.03, "call": "swept away" },
+        { "kill": "under the staves of a vat that burst", "cause": "accident", "who": "mates", "p": 0.03, "call": "crushed" },
+        { "wear": 0.12, "who": "all", "share": 0.03 },
+        { "feel": "fear", "by": 0.35, "of": "drink", "who": "street", "p": 0.4, "says": "was knocked off their feet when {by}'s vat burst" },
+        { "feel": "shame", "by": 0.4, "of": "work", "who": "worker", "says": "had left the old vat's hoops one year too long" },
+        { "feel": "anger", "by": 0.5, "of": "drink", "who": "bereaved", "says": "never forgave {by} the vat that burst" },
+        { "need": "cooper/leaking barrel", "who": "worker" },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.4, "more": [ { "if": "year", "from": 82, "to": 81, "times": 0 } ] },
+        { "news": "A great vat bursts at the brewery in {place}, and beer runs down the street like a river.", "weight": 0.7 }
+      ]
+    }
+  ]
+}
