@@ -29,8 +29,8 @@ accountant (books), lawyer (somebody accused), innkeeper (evening at the inn). I
 parts clerk (the screen takes the numbers). The nights of a programmer come after a day at a queue or a counter.
 
 ## 5. Measured
-`try_job.py` with this card, the plumber, the mechanic, parts clerk and the finished cards they need: 96 programmers,
-53 % busy. With the plumber alone: 97, 51 % busy. No deaths. Nothing has to be changed.
+`try_job.py` with this card and the plumber: 97 programmers, 51 % busy. With all finished cards and the three jobs beside
+this one: 95 programmers, 51 % busy. No deaths. Nothing has to be changed.
 - "found the one wrong line at four in the morning" after a queue to the door for weeks.
 - "was billed twice by a machine that Tadhg Tully had written."
 - "lost the pictures of the children when Milos Sheridan wiped the machine."
