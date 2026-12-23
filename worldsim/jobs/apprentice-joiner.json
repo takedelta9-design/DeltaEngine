@@ -46,7 +46,7 @@
         { "feel": "fear", "by": 0.55, "of": "tools", "who": "worker", "so": true, "p": 0.1, "more": [{ "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "could not pick up a plane without hearing {by}" },
         { "mark": "shouted at", "on": "person", "who": "worker", "so": true },
         { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "so": true, "p": 0.12, "more": [{ "if": "who.mark/shouted at", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "heard the words of their own old master come out of their mouth at {by}" },
-        { "learn": 0.04, "who": "worker", "else": true, "p": 0.6 },
+        { "learn": 0.01, "who": "worker", "else": true, "p": 0.6 },
         { "need": "smith's mate/tools to sharpen", "who": "client", "p": 0.25 },
         { "need": "sawyer/saw to sharpen", "who": "client", "p": 0.15 },
         { "need": "watchman/fire seen in time", "who": "client", "p": 0.04 },
@@ -160,7 +160,7 @@
       "then": [
         { "need": "doctor/deep wound", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "hurt": [3, 14], "who": "worker", "lasting": 0.02, "else": true },
-        { "need": "healer/fever to watch", "who": "worker", "so": true, "p": 0.1, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.1, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "feel": "fear", "by": 0.45, "of": "blade", "who": "worker", "p": 0.02, "says": "cannot look at the edge of a chisel since it went through a hand" }
       ]
     },

@@ -21,11 +21,11 @@ Rates are guesses. I found no figure for joiners' apprentices. A quick search ga
 Asks for: watchman/fire seen in time, fire fighter/house fire, doctor/deep wound, doctor/burn, healer/fever to watch, smith's mate/tools to sharpen, sawyer/saw to sharpen (no card yet). Nobody asks for this job's works yet.
 
 ## 5. Measured
-`try_job.py`, years 251 to 300: 75 apprentices, busy 34 %. Sweeping 280 a year (89 % well, 10 % badly). First pieces 2 a year (3 in years 151 to 250), 68 % well. Chisel 4 a year (5 in 100). Fingers 0.5 to 0.9 a year; a death at the saw is rare (0 to 2 in fifty years). With the finished watchman and fire fighter cards beside it, fires that began in the shavings killed one person in one run and about seven in another, over 300 years.
+`try_job.py`, years 251 to 300: 71 apprentices, busy 34 %. Sweeping 268 a year (88 % well, 10 % badly). First pieces 2 a year, 67 % well. Chisel 4 a year (5 in 100). Fingers 0.4 to 0.9 a year from year 151; a death at the saw is very rare (none in this try). With all finished cards: 54 apprentices, busy 31 %, and four deaths in 300 years are still remembered as fires that began with shop shavings.
 
 - Rolf Solberg, 15, was shown by Runa Larsen how to read the grain of a board, with all the time in the world.
-- Luka Sawyer, 66, heard the words of their own old master come out of their mouth at Kamil Belov.
-- Tomas Cordero, 66, had put Luis Soto to the machine before they were ready for it.
+- Bjorn Ivanov, 17, was shouted at all season by Jan Archer over a floor that was clean enough, and at 20 heard Jan Archer find nothing but faults in a first piece that was sound.
+- Julio Borg, 65, had put Peter Ivanov to the machine before they were ready for it.
 
 ## 6. In the game
 At six the stove is lit and the glue pot set on. All morning planing, and a voice over it, quiet or loud. Somebody small is sent across the street for a left-handed plane. Noon on a sawhorse. At evening the broom, and the shavings carried out, or not. When the dead walk, an apprentice knows where the nails and sharp tools are and can board a window, not well. A first piece is what somebody goes back into a house for.
