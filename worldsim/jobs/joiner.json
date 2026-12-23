@@ -10,12 +10,11 @@
   "of": ["blade", "tools", "house", "grave"],
   "works": [
     {
-      "id": "coffin",
+      "id": "coffin for the dead",
       "to": "person",
       "when": "death",
       "rate": 1,
       "more": [
-        { "if": "home.mark/bier", "from": 0, "to": 1, "times": 0 },
         { "if": "year", "from": 150, "to": 230, "times": 0.25 }
       ],
       "days": 1.5,
@@ -50,8 +49,39 @@
       ],
       "undone": [
         { "mark": "bier", "on": "home", "for": 0.05 },
-        { "feel": "shame", "by": 0.3, "of": "money", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 150, "to": 180, "times": 0 }, { "if": "who.purse", "from": 0.6, "to": 2, "times": 0.15 }], "says": "had no money for a coffin and buried their dead in the parish box" },
+        { "feel": "shame", "by": 0.3, "of": "grave", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 150, "to": 180, "times": 0 }, { "if": "who.purse", "from": 0.6, "to": 2, "times": 0.15 }], "says": "buried their dead in the parish box, with nobody to make a coffin of their own" },
         { "feel": "shame", "by": 0.2, "of": "grave", "else": true, "p": 0.3, "more": [{ "if": "year", "from": 150, "to": 180, "times": 0 }], "says": "buried their dead in a sheet, there being no coffin to be had" }
+      ]
+    },
+    {
+      "id": "coffin",
+      "to": "person",
+      "rate": 0,
+      "more": [
+        { "if": "home.mark/bier", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 1.5,
+      "wait": 3,
+      "urgent": true,
+      "costs": 1.5,
+      "risk": 0.04,
+      "alone": 0.35,
+      "of": ["grave"],
+      "says": "needed a coffin",
+      "done": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.015 }
+      ],
+      "bad": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "feel": "anger", "by": 0.25, "of": "grave", "who": "client", "p": 0.35, "says": "saw the boards of the coffin from {by} gape at the graveside" },
+        { "tie": -0.35, "who": "client" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "mark": "bier", "on": "home", "for": 0.05 },
+        { "feel": "shame", "by": 0.2, "of": "grave", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 150, "to": 180, "times": 0 }], "says": "buried their dead in a sheet, there being no coffin to be had" }
       ]
     },
     {
@@ -157,7 +187,7 @@
         { "feel": "joy", "by": 0.15, "of": "house", "who": "client", "p": 0.35, "more": [{ "if": "worker.skill", "from": 0.06, "to": 0, "times": 0 }], "says": "sat down for the first time at a table of their own, made by {by}" },
         { "tie": 0.15, "who": "client" },
         { "name": 0.03 },
-        { "need": "turner/table legs", "who": "worker", "p": 0.3 },
+        { "need": "turner/table legs", "who": "client", "p": 0.3 },
         { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.15 },
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.1, "says": "made {by} a table that their great-grandchildren will scrub" }
       ],
