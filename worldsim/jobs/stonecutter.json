@@ -169,8 +169,7 @@
         { "feel": "anger", "by": 0.3, "of": "grave", "who": "street", "p": 0.25, "more": [{ "if": "who.age", "from": 16, "to": 15, "times": 0 }], "says": "looked on the new stone for a name of their own and found that {by} had left it off" },
         { "tie": -0.4, "so": true, "says": "a name left off" },
         { "name": -0.2 },
-        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.6, "says": "left a name off the stone for the dead" },
-        { "need": "mayor/feud in the town", "p": 0.15 }
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.6, "says": "left a name off the stone for the dead" }
       ],
       "undone": [
         { "feel": "weary", "by": 0.06, "of": "grave", "who": "street", "p": 0.15, "says": "heard talk of a stone for the dead that never came" }
