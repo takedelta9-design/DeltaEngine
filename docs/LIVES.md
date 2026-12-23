@@ -73,7 +73,8 @@ The first part of rules 6 and 7. In the numbers below one year's pay is 6,000 cr
 - **Inheritance**: partner, children (whoever lives there first), parents, siblings, else the parish. That is how most who own ten houses came to them
 - **Nothing is made from nothing**: what one pays another gets, checked every year of every run
 - **The player** can talk to a landlord for somebody who is to be put out: half of the debt is forgotten and they stay
-- Not yet: mortgages (the bank's card has loans, but no house stands for one), land without a house, businesses that are sold, theft, signs in gardens
+- Not yet: mortgages (the bank's card has loans, but no house stands for one), land without a house, businesses that are sold, theft
+- **What one sees of it**: a board in front of every empty house, red for sale and blue to let; whoever has houses to let lives in a better one; what stands empty for years looks poor
 
 ## A card, filled in: the roofer
 | field | |
@@ -428,7 +429,7 @@ Each step ends with something to see in the game, works at every speed, and is t
 | 0 | **Life goes on** while the game is played: steps a to e above | a today that moves on | as above |
 | 1 | **Memory, feelings, because** (rules 1 to 4) | people say what weighs on them, and why; the life page says "because" | leaders in grief fail more often, as in the try; most people get over it; 50 lives read and believed |
 | 2 | **Cards and skill** (rule 5). The 25 kinds and 144 titles become cards, nothing new yet | a roofer is a roofer, and good or bad at it | nobody leads a practice without having learnt it |
-| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes*. Houses with owners, prices and rent: in since 2026-12-23. To come: what one sees of it | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
+| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes*. Houses with owners, prices and rent, and the boards in front of them: in since 2026-12-23. To come: building sites with the crew at work | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
 | 4 | **Danger, health, the end of life** (rule 9), with *Health* and the cards that get people hurt | graves with names; somebody with a limp | deaths at work follow the work; doctors who are good lose fewer |
 | 5 | **Animals with people, rabies** (rule 12), animals and people in the same years | a man with his dog; a man who crosses the street because of one | the builder's story can be found |
 | 6 | **Ties, word, wrongdoing** (rules 10 and 11), with *Law* and *Outside the law* | feuds one can walk into; a thief; talk about the player | word reaches the next town at the speed of whoever carries it |

@@ -9,7 +9,7 @@ use trades::BUILDING;
 
 const USUAL: f32 = 2.4; // years' pay for a house of the middling size, in good repair and in a usual place
 const COST: f32 = 1.9; // and to have one built
-const RENT: f32 = 0.045; // of what it is worth, a year
+pub(super) const RENT: f32 = 0.045; // of what it is worth, a year
 const TIGHT: f32 = 0.08; // of a year's pay: so much rent somebody can find who has put nothing aside
 const OUT: u64 = 0x6f75_7420_6f66_2069; // the trouble of whoever is to be put out, as a deed calls it
 const RICH: f32 = 3.5; // from here on money looks for something to buy

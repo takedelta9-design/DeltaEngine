@@ -20,6 +20,7 @@ open. Second: something new to play with. Third: repairs.
 - The landlord has to mend the roof. If they put it off, the tenants remember it. Who falls behind with the rent is told to go by New Year
 - **You can talk to the landlord for them**, and they stay. Anybody can be asked who their house belongs to
 - People with houses to let live better, and it shows in the house and the clothes; a house nobody has lived in for years looks it
+- **A board stands in front of every empty house**: red, it is for sale; blue, it is to let. Nobody has washing out there. The map says for how much
 - In `people.html` and `worldsim tell`: a page for every house, what houses cost in a town, who owns the most, and what a landlord owns
 
 **The people of a world on the phone.** `people.html` (people.bat) is new: an app made for a phone that works on the PC too, half as large as before.

@@ -605,6 +605,17 @@ impl Yard<'_> {
         self.put(false, BOX, u + 0.52, 1.93, v, [0.24, 0.3, 0.042], 0.0, WHITE, PLAIN);
         self.block(u, v, Vec2::splat(0.1), 0.0, 2.4);
     }
+    // a low board on a post, in front of a house nobody lives in
+    fn notice(&mut self, u: f32, v: f32, col: [f32; 3]) -> bool {
+        if !self.room(u, v, Vec2::splat(0.2), 0.0) {
+            return false;
+        }
+        self.put(true, BOX, u, -0.2, v, [0.045, 1.75, 0.045], 0.0, WOOD, BOARDS);
+        self.put(true, BOX, u, 0.95, v - 0.06, [0.36, 0.5, 0.022], 0.0, WHITE, PLAIN);
+        self.put(false, BOX, u, 1.27, v - 0.085, [0.36, 0.18, 0.012], 0.0, col, PLAIN);
+        self.block(u, v, Vec2::splat(0.1), 0.0, 1.5);
+        true
+    }
     fn lamp(&mut self, u: f32, v: f32) {
         if !self.room(u, v, Vec2::splat(0.2), 0.0) {
             return;
@@ -661,7 +672,16 @@ struct Who {
     child: bool,
     old: bool,
     people: usize,
+    empty: Option<Empty>, // nobody lives there
 }
+// what the board in front of an empty house says: red, it is for sale; blue, it is to let. None: it is nobody's
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Empty {
+    years: f32,
+    board: Option<[f32; 3]>,
+}
+const FOR_SALE: [f32; 3] = [0.42, 0.045, 0.03];
+const TO_LET: [f32; 3] = [0.04, 0.12, 0.34];
 fn who(book: Option<&Book>, home: u32) -> Who {
     let mut w = Who::default();
     let Some(b) = book.filter(|b| (home as usize) < b.homes) else { return w };
@@ -674,6 +694,11 @@ fn who(book: Option<&Book>, home: u32) -> Who {
             w.trades.push(b.trade(f));
         }
     }
+    let h = b.held(home);
+    w.empty = h.empty.map(|since| Empty {
+        years: (b.today - since) as f32 / 365.0,
+        board: b.to_let(home).map(|let_| if let_ { TO_LET } else { FOR_SALE }),
+    });
     w
 }
 fn home_yard(y: &mut Yard, w: &Who) {
@@ -713,8 +738,23 @@ fn home_yard(y: &mut Yard, w: &Who) {
     if !(0.3..0.55).contains(&open) {
         y.fence(Vec2::new(-edge, back), Vec2::new(edge, back), round);
     }
-    // ---- by the front door
     let door = y.door;
+    // ---- nobody lives here: a board, and what was left standing behind
+    if let Some(e) = w.empty {
+        if let Some(col) = e.board {
+            // where there is room for it between the house and the street
+            let _ = [1.7f32, -1.7, 2.6, -2.6, 3.6, -3.6].iter().any(|u| [1.9f32, 1.2, 0.7].iter().any(|v| y.notice(door + side * u, -h.y - v, col)));
+        }
+        for _ in 0..if e.years < 2.0 { 5 } else { 3 } {
+            let (u, v) = (y.dice.in_(-edge + 1.0, edge - 1.0), y.dice.in_(h.y + 1.6, back - 0.8));
+            if y.dice.f() < 0.6 { y.tree(u, v) } else { y.shed(u, back - 1.4, 0.0); }
+        }
+        if e.years < 1.0 {
+            y.barrel(side * (h.x - 0.3), h.y + 1.55);
+        }
+        return;
+    }
+    // ---- by the front door
     if w.old || y.dice.f() < 0.25 {
         let u = door + side * 1.9;
         y.bench(u, -h.y - 1.45, 0.0);
@@ -1515,6 +1555,38 @@ mod tests {
         assert!(caster(&thing(GABLE, [1.0, 0.6, 0.8])).unwrap().gable);
         // a picket, a flower and a wheel: nothing
         assert!(caster(&thing(BOX, [0.04, 0.98, 0.015])).is_none() && caster(&thing(BLOB, [0.09, 0.2, 0.09])).is_none() && caster(&thing(WHEEL, [0.55, 1.1, 0.05])).is_none());
+    }
+    // WORLD=worlds/<seed>: a board stands in front of the empty houses and in front of no other
+    #[test]
+    fn boards_before_empty_houses() {
+        let dir = crate::landmap::dir();
+        if !std::path::Path::new(&dir).join("people.bin").is_file() {
+            return println!("SKIPPED: no people.bin in {dir}");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let (t, b) = (towns::get().unwrap(), towns::people().unwrap());
+        let (mut n, mut with, mut sale, mut without, mut boards) = (0, 0, 0, vec![], 0);
+        let mut cells: Vec<(i32, i32)> = index(t).houses.keys().copied().collect();
+        cells.sort();
+        for c in cells.into_iter().step_by(9) {
+            let all = make(t, Some(&b), c).items;
+            boards += all.iter().filter(|i| i.half == [0.36, 0.18, 0.012]).count();
+            for own in index(t).houses[&c].iter().map(|k| &t.solids[*k as usize]) {
+                let Some(inner) = own.inner.filter(|i| i.trade == crate::houses::HOME) else { continue };
+                // the strip of colour on top of the board
+                let near = |i: &&Item| i.half == [0.36, 0.18, 0.012] && own.mine(DVec2::new(i.at[0] as f64, i.at[2] as f64)).abs().cmplt(own.half + 4.0).all();
+                let board = all.iter().find(near);
+                n += 1;
+                if who(Some(&b), inner.seed).empty.is_some_and(|e| e.board.is_some()) {
+                    with += 1;
+                    sale += board.is_some_and(|i| i.colour[0] > i.colour[2]) as usize;
+                    if board.is_none() { without.push(inner.seed) }
+                }
+            }
+        }
+        println!("RESULT {n} homes looked at, {with} of them empty; {boards} boards, {sale} for sale; no room for one: {without:?}");
+        assert!(with > 20 && boards + without.len() == with && without.len() * 20 <= with);
     }
     // the numbers both sides go by are the same in yards.wgsl
     #[test]

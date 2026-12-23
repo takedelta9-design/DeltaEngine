@@ -521,9 +521,19 @@ impl Book {
             }
         }
         if names.is_empty() {
-            return ("A home".into(), "nobody lives here today".into());
+            let worth = self.held(h).worth;
+            return match self.to_let(h) {
+                Some(true) => ("An empty house".into(), format!("to let, for about {} a month", crowns(worth * super::homes::RENT / 12.0))),
+                Some(false) => ("An empty house".into(), format!("for sale, for about {}", crowns(worth))),
+                None => ("An empty house".into(), "it belongs to nobody".into()),
+            };
         }
         (names[..names.len().min(2)].join(" and "), count(l.len(), "person lives here", "people live here"))
+    }
+    // what the owner of an empty house wants: whoever has two more that are lived in lets it, others would sell. None: it has no owner
+    pub fn to_let(&self, h: u32) -> Option<bool> {
+        let owner = self.held(h).owner;
+        (owner != NONE).then(|| self.owns(owner).filter(|x| *x != h && !self.lives(*x).is_empty()).nth(1).is_some())
     }
     // where something is on the map, and how far one sees around it
     pub fn spot(&self, to: To) -> Option<((f32, f32), f32)> {
