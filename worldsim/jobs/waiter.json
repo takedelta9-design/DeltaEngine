@@ -92,7 +92,7 @@
         { "need": "doctor/deep wound", "who": "worker", "p": 0.04, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "need": "healer/herb drink", "who": "worker", "p": 0.04, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "pay": -3, "who": "worker", "p": 0.15 },
-        { "need": "innkeeper/brawl", "who": "boss", "p": 0.25 },
+        { "need": "innkeeper/brawl", "who": "client", "p": 0.25 },
         { "need": "barkeeper/drunk who will not leave", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 191, "to": 189, "times": 0 } ] }
       ],
       "undone": [
@@ -127,7 +127,6 @@
         { "pay": -3, "who": "worker" },
         { "tie": -0.45, "who": "client" },
         { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.5, "says": "paid out of their own pocket for the table {by} ran from" },
-        { "need": "police officer/theft", "who": "boss", "p": 0.25 },
         { "feel": "shame", "by": 0.1, "of": "debt", "who": "client", "p": 0.25, "says": "slipped out of the inn without paying" }
       ],
       "undone": [
@@ -222,9 +221,9 @@
         { "if": "year", "from": 100, "to": 300, "times": 0.5 }
       ],
       "of": ["height"],
-      "says": "went down the cellar stairs with a full load",
+      "says": "fell on the stairs with a load of hot dishes",
       "then": [
-        { "kill": "on the cellar stairs of the inn", "who": "worker", "p": 0.002, "more": [ { "if": "year", "from": 200, "to": 50, "times": 4 } ] },
+        { "kill": "of a fall on the inn stairs", "who": "worker", "p": 0.002, "more": [ { "if": "year", "from": 200, "to": 50, "times": 4 } ] },
         { "need": "bonesetter/bone to set", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "need": "doctor/burn", "who": "worker", "p": 0.25, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
@@ -238,6 +237,7 @@
       "rate": 0.03,
       "season": "winter",
       "more": [
+        { "if": "year", "from": 100, "to": 250, "times": 0.4 },
         { "if": "place.people", "from": 40, "to": 600, "times": 2 },
         { "if": "person.weary", "from": 0, "to": 0.15, "times": 2 }
       ],
@@ -265,7 +265,7 @@
         { "feel": "shame", "by": 0.15, "of": "drink", "who": "worker" },
         { "tie": -0.3, "who": "kin", "p": 0.6 },
         { "feel": "anger", "by": 0.12, "of": "drink", "who": "kin", "p": 0.3, "says": "heard {by} come home drunk on other people's dregs" },
-        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.2 },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.2, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 0 } ] },
         { "name": -0.12 }
       ]
     },
