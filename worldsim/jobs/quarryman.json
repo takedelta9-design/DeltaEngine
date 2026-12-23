@@ -1,0 +1,277 @@
+{
+  "job": "quarryman",
+  "titles": ["quarryman", "quarry worker"],
+  "about": "Breaks stone out of a hillside and gets it down, below a wall that can come down.",
+  "years": 3,
+  "age": 14,
+  "near": ["labourer", "miner"],
+  "draw": { "hard": 0.5, "bold": 0.4, "hot": 0.2, "curious": -0.1 },
+  "hours": [6, 17],
+  "of": ["height", "tools", "noise"],
+  "works": [
+    {
+      "id": "stone to break",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 5,
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 14, "times": 2.5 },
+        { "if": "year", "from": 190, "to": 290, "times": 0.7 }
+      ],
+      "days": 24,
+      "hands": 3,
+      "wait": 45,
+      "risk": 0.1,
+      "alone": 0.25,
+      "of": ["tools", "noise"],
+      "says": "had a load of stone to get out",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.15, "who": "crew", "p": 0.12 },
+        { "pay": 4, "who": "worker", "p": 0.05 },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.0025, "more": [{ "if": "worker.skill", "from": 0.4, "to": 0.9, "times": 3 }], "says": "split a great block along the grain at one blow" },
+        { "feel": "pride", "by": 0.35, "of": "height", "who": "worker", "p": 0.0008, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 4 }, { "if": "worker.years", "from": 3, "to": 20, "times": 3 }], "says": "tapped the face with a bar, heard it ring hollow and got the others out" },
+        { "tie": 0.35, "who": "mates", "so": true, "p": 0.5 },
+        { "need": "quarry master/crack in the wall", "who": "boss", "so": true },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "mates", "p": 0.004, "says": "the arguing and the singing in the stone hut while it rained" },
+        { "ease": "grief", "by": 0.25, "so": true },
+        { "feel": "joy", "by": 0.25, "of": "work", "who": "worker", "p": 0.0025, "more": [{ "if": "who.curious", "from": 0.3, "to": 0.9, "times": 5 }], "says": "split a stone and found a shell shut inside it" },
+        { "need": "head teacher/gifted child", "who": "kin", "so": true, "p": 0.3, "more": [{ "if": "who.age", "from": 13, "to": 15, "times": 0 }, { "if": "who.age", "from": 6, "to": 5, "times": 0 }] },
+        { "news": "{by} splits a stone at {place} and finds the bones of a fish inside it.", "weight": 0.3, "p": 0.0004 },
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.12 },
+        { "need": "carter/load to the next town", "who": "boss", "p": 0.12 },
+        { "need": "quarry master/new face to open", "who": "boss", "p": 0.012 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 189, "to": 190, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.01, "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }] }
+      ],
+      "bad": [
+        { "name": -0.05 },
+        { "pay": -4, "who": "worker" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.3, "says": "broke bad rock for weeks and was paid next to nothing" },
+        { "tie": -0.2, "who": "boss", "p": 0.4 },
+        { "till": -20, "who": "client", "p": 0.4 },
+        { "feel": "fear", "by": 0.2, "of": "noise", "who": "street", "p": 0.025, "more": [{ "if": "year", "from": 150, "to": 250, "times": 0.25 }], "says": "a stone from a shot at the quarry came through the roof" },
+        { "wear": 0.08, "so": true },
+        { "tie": -0.2, "so": true },
+        { "need": "roofer/leaking roof", "so": true, "p": 0.8 },
+        { "need": "mayor/feud in the town", "so": true, "p": 0.12 },
+        { "need": "lawyer/quarrel over land", "so": true, "p": 0.15 }
+      ],
+      "undone": [
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.25, "says": "had orders for stone that nobody could get out" }
+      ]
+    },
+    {
+      "id": "rock slide",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 0.045,
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 3 },
+        { "if": "place.rain", "from": 900, "to": 3000, "times": 2 },
+        { "if": "place.gales", "from": 0.6, "to": 1, "times": 1.5 },
+        { "if": "year", "from": 160, "to": 270, "times": 0.4 }
+      ],
+      "days": 6,
+      "hands": 4,
+      "wait": 3,
+      "urgent": true,
+      "risk": 0.3,
+      "alone": 0.2,
+      "near": ["miner", "labourer", "digger driver"],
+      "of": ["height", "noise"],
+      "says": "the face of the quarry came down",
+      "done": [
+        { "kill": "under the stone when the face came down", "who": "mates", "p": 0.007, "more": [{ "if": "year", "from": 180, "to": 290, "times": 0.12 }] },
+        { "news": "The face comes down in the quarry of {place} and one who worked there lies dead under it.", "weight": 0.55, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "boss", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had sent people to work under a face that came down" },
+        { "feel": "fear", "by": 0.3, "of": "height", "who": "mates", "p": 0.1, "says": "heard the face crack and ran for it" },
+        { "feel": "joy", "by": 0.35, "of": "work", "who": "mates", "p": 0.1, "says": "was dug out from under the stone by {by}" },
+        { "tie": 0.6, "so": true },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "so": true, "says": "dug a mate out from under the stone alive" },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "so": true, "p": 0.6, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "tie": 0.15, "who": "crew", "p": 0.5 },
+        { "need": "quarry master/crack in the wall", "who": "boss", "p": 0.35 },
+        { "till": -30, "who": "client" },
+        { "name": 0.06 }
+      ],
+      "bad": [
+        { "kill": "under the stone before anybody could get through", "who": "mates", "p": 0.03, "more": [{ "if": "year", "from": 180, "to": 290, "times": 0.12 }] },
+        { "kill": "under a second fall, digging for a mate", "who": "worker", "p": 0.012, "more": [{ "if": "year", "from": 180, "to": 290, "times": 0.12 }] },
+        { "feel": "shame", "by": 0.4, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "dug for a mate and got through too late" },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "mates", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "said the crack had been seen and nobody did a thing" },
+        { "need": "lawyer/somebody accused", "who": "boss", "p": 0.1, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "Those who dig at the quarry of {place} come too late for one of their own.", "weight": 0.55, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "mates", "p": 0.08, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "mates", "p": 0.08, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "height", "who": "street", "p": 0.02, "says": "rocks from the quarry came down behind the house" },
+        { "wear": 0.12, "so": true },
+        { "need": "mason/damp wall", "so": true, "p": 0.6 },
+        { "need": "quarry master/crack in the wall", "who": "boss", "p": 0.4 },
+        { "till": -60, "who": "client" }
+      ],
+      "undone": [
+        { "till": -90, "who": "client" },
+        { "feel": "fear", "by": 0.25, "of": "height", "who": "client", "says": "the face came down and lay where it fell" }
+      ]
+    },
+    {
+      "id": "great block to bring down",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 0.12,
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 12, "times": 2 },
+        { "if": "year", "from": 180, "to": 260, "times": 0.4 }
+      ],
+      "days": 7,
+      "hands": 5,
+      "wait": 80,
+      "risk": 0.22,
+      "alone": 0.05,
+      "of": ["tools", "height"],
+      "says": "a great block had to come down the hill",
+      "done": [
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.25, "says": "brought a great block down the hill without a chip off it" },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "crew", "p": 0.15, "says": "was on the ropes when the great block came down whole" },
+        { "feel": "joy", "by": 0.1, "of": "work", "who": "street", "p": 0.1, "says": "watched a stone as big as a shed come down through the street" },
+        { "pay": 6, "who": "worker", "p": 0.4 },
+        { "name": 0.05 },
+        { "need": "carter/load to the next town", "who": "boss", "p": 0.3 },
+        { "news": "{by} and the quarry crew at {place} bring down a single stone that takes eight horses to shift.", "weight": 0.3, "p": 0.015, "more": [{ "if": "year", "from": 180, "to": 181, "times": 0 }] }
+      ],
+      "bad": [
+        { "kill": "in front of a block that broke loose on the slope", "who": "crew", "p": 0.03, "more": [{ "if": "year", "from": 180, "to": 290, "times": 0.12 }] },
+        { "kill": "when a block broke loose on the slope", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 180, "to": 290, "times": 0.12 }] },
+        { "feel": "fear", "by": 0.35, "of": "tools", "who": "crew", "p": 0.25, "says": "saw the great block break loose and run down the slope" },
+        { "need": "bonesetter/bone to set", "who": "crew", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "crew", "p": 0.12, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "boss", "p": 0.6, "says": "the great block that split on the way down" },
+        { "till": -50, "who": "client" },
+        { "name": -0.08 },
+        { "feel": "fear", "by": 0.3, "of": "noise", "who": "street", "p": 0.03, "says": "a block off the quarry ran into the side of the house" },
+        { "wear": 0.2, "so": true },
+        { "need": "mason/walls of a house", "so": true, "p": 0.5 }
+      ],
+      "undone": [
+        { "till": -40, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.5, "says": "had a great block ordered and nobody to bring it down" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "stone off the face",
+      "rate": 0.11,
+      "of": ["height"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "person.bold", "from": 0.4, "to": 0.9, "times": 1.7 },
+        { "if": "person.grief", "from": 0.1, "to": 0.7, "times": 1.6 },
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 2 },
+        { "if": "year", "from": 160, "to": 270, "times": 0.3 }
+      ],
+      "says": "was struck by a stone off the quarry face",
+      "then": [
+        { "kill": "struck by a stone off the quarry face", "who": "worker", "p": 0.01, "more": [{ "if": "year", "from": 190, "to": 290, "times": 0.3 }] },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "p": 0.06, "says": "had kept people at work under loose stone" },
+        { "feel": "weary", "by": 0.03, "of": "work", "who": "worker", "p": 0.4 },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "doctor/deep wound", "else": true, "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "hurt": [4, 18], "else": true, "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "had the scalp laid open by a sharp stone" },
+        { "feel": "fear", "by": 0.3, "of": "height", "who": "worker", "p": 0.18, "says": "looked up too late when the small stones began to run" },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "feel": "fear", "by": 0.15, "of": "height", "who": "mates", "p": 0.05, "says": "saw {by} go down under a stone" },
+        { "feel": "fear", "by": 0.2, "of": "work", "who": "kin", "p": 0.06, "says": "the day {by} was carried home from the quarry" },
+        { "need": "quarry master/crack in the wall", "who": "boss", "p": 0.1 },
+        { "need": "quarryman/rock slide", "who": "boss", "p": 0.025 }
+      ]
+    },
+    {
+      "id": "shot that went early",
+      "rate": 0.022,
+      "of": ["noise"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.hot", "from": 0.3, "to": 0.9, "times": 2.5 },
+        { "if": "year", "from": 150, "to": 230, "times": 0.25 }
+      ],
+      "says": "was caught by a charge that went off early",
+      "then": [
+        { "kill": "in the blast of a charge that went off early", "who": "worker", "p": 0.045, "more": [{ "if": "year", "from": 200, "to": 280, "times": 0.3 }] },
+        { "news": "A charge goes off early in the quarry of {place} and takes the one who was tamping it.", "weight": 0.45, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "hurt": [15, 70], "who": "worker", "lasting": 0.15, "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "lost two fingers and both eyebrows to the powder" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "feel": "fear", "by": 0.45, "of": "noise", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.2, "of": "noise", "who": "mates", "p": 0.2, "says": "was near when a charge went off too soon" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "p": 0.1, "says": "had hurried the crew at the shot" }
+      ]
+    },
+    {
+      "id": "crushed by a block",
+      "rate": 0.075,
+      "of": ["tools"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.7 },
+        { "if": "person.age", "from": 34, "to": 55, "times": 2 },
+        { "if": "year", "from": 170, "to": 260, "times": 0.4 }
+      ],
+      "says": "was caught between two blocks",
+      "then": [
+        { "kill": "crushed under a block that slipped", "who": "worker", "p": 0.005, "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }] },
+        { "kill": "caught in the belt of the stone crusher", "who": "worker", "p": 0.003, "more": [{ "if": "year", "from": 210, "to": 209, "times": 0 }] },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "so": true, "p": 0.85, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "hurt": [10, 40], "else": true, "lasting": 0.1, "p": 0.5, "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }], "says": "put the back out on a stone too heavy for one" },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 210, "to": 209, "times": 0 }], "says": "had a sleeve catch in the belt of the stone crusher" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.6 },
+        { "need": "doctor/deep wound", "else": true, "p": 0.3, "more": [{ "if": "year", "from": 210, "to": 209, "times": 0 }] },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.15 },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.2, "more": [{ "if": "who.purse", "from": 2, "to": 0.3, "times": 4 }] },
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "kin", "p": 0.07, "says": "the weeks {by} could not work and nothing came in" }
+      ]
+    },
+    {
+      "id": "stone dust in the chest",
+      "rate": 0.004,
+      "of": ["sickness"],
+      "more": [
+        { "if": "worker.years", "from": 6, "to": 25, "times": 5 },
+        { "if": "year", "from": 185, "to": 235, "times": 2.5 },
+        { "if": "year", "from": 250, "to": 285, "times": 0.15 }
+      ],
+      "says": "coughed with the dust of the quarry in the chest",
+      "then": [
+        { "kill": "with lungs full of stone dust", "who": "worker", "p": 0.07, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "hurt": [10, 50], "who": "worker", "lasting": 0.14, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "had to stop on the path up for want of breath" },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.85, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.12, "of": "sickness", "who": "kin", "p": 0.3, "says": "lay awake hearing {by} fight for breath" }
+      ]
+    },
+    {
+      "id": "frost shut the quarry",
+      "rate": 0.05,
+      "season": "winter",
+      "of": ["cold"],
+      "more": [
+        { "if": "place.frost", "from": 0.3, "to": 1, "times": 5 },
+        { "if": "place.warm", "from": 18, "to": 8, "times": 3 },
+        { "if": "year", "from": 200, "to": 290, "times": 0.3 }
+      ],
+      "says": "was sent home while the frost had the quarry shut",
+      "then": [
+        { "feel": "weary", "by": 0.05, "of": "money", "who": "worker", "p": 0.15, "says": "weeks of frost with the quarry shut" },
+        { "feel": "fear", "by": 0.25, "of": "money", "who": "worker", "p": 0.06, "more": [{ "if": "who.purse", "from": 1.5, "to": 0.3, "times": 3 }, { "if": "who.kids", "from": 0, "to": 3, "times": 1.6 }], "says": "a winter with the quarry shut and no wage coming in" },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.02, "more": [{ "if": "who.purse", "from": 1.5, "to": 0.3, "times": 3 }], "says": "went from door to door all winter asking for any work at all" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.15, "more": [{ "if": "who.purse", "from": 2, "to": 0.3, "times": 4 }] },
+        { "feel": "joy", "by": 0.1, "of": "family", "who": "kin", "p": 0.04, "says": "the winter {by} was home by the fire with them" }
+      ]
+    }
+  ]
+}
