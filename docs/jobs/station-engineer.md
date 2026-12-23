@@ -30,8 +30,8 @@ Three it printed:
 At six the hum starts at the edge of town and the shift walks in. At dusk the windows light street by street. In a blackout there are candles, doors open, and people walk to the station to ask. When the dead walk, the engineer is the one who can keep the lamps and the pumps running, and the lit station is heard and seen from far off.
 
 ## 7. What the rules cannot do yet
-1. A station feeds a region. A blackout or a new line happens in one place only. Needed: a `need` for every place a station serves.
-2. Power before the line: the electrician puts light into any house from 192, with or without a station (in one world the first lamp burnt 22 years before the first station ran). Needed: the electrician's work asking `place.mark/grid`.
-3. A blackout cannot last: no number of days it goes on, and nothing that ends it.
-4. The choice of who goes dark is chance. Needed: an effect picked by the engineer's traits among several.
-5. A work to a `place` cannot reach the businesses of the place (mills that stand still), only people and their own jobs.
+1. A station feeds a region. A work to a `place`, and every `need` from it, stays in that one place. Needed: reaching every place a station serves.
+2. A blackout cannot last: no state that holds for days and that the mending ends.
+3. Coal is not a stock: burning does not use it up, so only chance and a strike make it run short.
+4. `shut` and `till` from a work to a `place` go by way of the people reached. There is no "every business of the place".
+5. Not a rule but another card: the electrician puts light into any house from 192, with or without a station (in one world the first lamp burnt 22 years before the first station ran). Their work would have to ask `place.mark/grid`.
