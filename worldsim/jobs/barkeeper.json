@@ -1,0 +1,192 @@
+{
+  "job": "barkeeper",
+  "titles": ["barkeeper"],
+  "about": "Pours, listens and remembers, and calls time.",
+  "years": 2,
+  "near": ["innkeeper", "waiter"],
+  "draw": { "warm": 0.5, "curious": 0.5, "hard": 0.2, "bold": 0.2 },
+  "hours": [16, 27],
+  "of": ["drink", "night", "crowd"],
+  "works": [
+    {
+      "id": "somebody to listen",
+      "to": "person",
+      "rate": 0.045,
+      "years": [190, 999],
+      "more": [
+        { "if": "person.age", "from": 21, "to": 16, "times": 0 },
+        { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 5 },
+        { "if": "person.shame", "from": 0, "to": 0.3, "times": 3 },
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "person.anger", "from": 0, "to": 0.3, "times": 2 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "person.warm", "from": 0.45, "to": 0.1, "times": 0.5 },
+        { "if": "person.woman", "from": 0, "to": 1, "times": 0.6 },
+        { "if": "person.purse", "from": 0.9, "to": 0.3, "times": 0.5 },
+        { "if": "person.age", "from": 60, "to": 80, "times": 0.2 },
+        { "if": "person.age", "from": 74, "to": 90, "times": 0.1 }
+      ],
+      "days": 5,
+      "wait": 60,
+      "costs": 4,
+      "risk": 0.1,
+      "alone": 0.45,
+      "of": ["drink", "crowd"],
+      "says": "sat late at the bar with something to tell",
+      "done": [
+        { "feel": "joy", "by": 0.2, "of": "drink", "who": "client", "p": 0.25, "more": [{ "if": "who.grief", "from": 0.25, "to": 0.05, "times": 0 }], "says": "talked about the dead to {by} until the chairs were up" },
+        { "feel": "joy", "by": 0.18, "of": "drink", "who": "client", "p": 0.3, "more": [{ "if": "who.shame", "from": 0.15, "to": 0.02, "times": 0 }], "says": "{by} did not look away when the shameful part came out" },
+        { "feel": "joy", "by": 0.14, "of": "drink", "who": "client", "p": 0.08, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 2 }], "says": "{by} at the bar was the one who asked how it went" },
+        { "feel": "joy", "by": 0.18, "of": "night", "who": "client", "p": 0.3, "more": [{ "if": "who.fear", "from": 0.15, "to": 0.02, "times": 0 }], "says": "told {by} what still came back in the dark" },
+        { "feel": "joy", "by": 0.12, "of": "drink", "who": "client", "p": 0.3, "more": [{ "if": "who.anger", "from": 0.12, "to": 0.02, "times": 0 }], "says": "cursed it all out across the bar, and {by} let it run" },
+        { "tie": 0.2, "who": "client" },
+        { "tie": 0.3, "who": "other", "p": 0.08 },
+        { "name": 0.03 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.02, "says": "a guest came back to say that the talk at the bar had held them up" }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.35, "of": "drink", "who": "client", "p": 0.6, "says": "{by} passed on to the wrong one what was said over a glass" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.3, "says": "let one thing slip to the wrong one across the bar" },
+        { "tie": -0.5, "who": "client" },
+        { "feel": "anger", "by": 0.3, "of": "drink", "who": "other", "p": 0.6, "says": "was told over the bar what {other} had said about them" },
+        { "tie": -0.45, "who": "other" },
+        { "name": -0.08 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.25, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "mayor/feud in the town", "p": 0.03 },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.04 },
+        { "need": "barkeeper/drunk who will not leave", "who": "client", "p": 0.15 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.12, "of": "family", "who": "client", "p": 0.4, "says": "had nobody to tell it to" },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.05, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 0 }, { "if": "who.hot", "from": 0.45, "to": 0.9, "times": 3 }] },
+        { "need": "barkeeper/drunk who will not leave", "who": "client", "p": 0.04 }
+      ]
+    },
+    {
+      "id": "drunk who will not leave",
+      "to": "person",
+      "rate": 0.015,
+      "years": [190, 999],
+      "at": ["Inn"],
+      "more": [
+        { "if": "person.age", "from": 21, "to": 16, "times": 0 },
+        { "if": "person.age", "from": 50, "to": 75, "times": 0.2 },
+        { "if": "person.age", "from": 75, "to": 90, "times": 0 },
+        { "if": "person.woman", "from": 0, "to": 1, "times": 0.25 },
+        { "if": "person.hot", "from": 0.3, "to": 0.9, "times": 3 },
+        { "if": "person.grief", "from": 0.1, "to": 0.7, "times": 3 },
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "person.works", "from": 1, "to": 0, "times": 1.7 }
+      ],
+      "days": 0.5,
+      "wait": 1,
+      "costs": 0.5,
+      "urgent": true,
+      "risk": 0.18,
+      "alone": 0.3,
+      "of": ["drink", "night"],
+      "says": "was drunk and would not leave the bar",
+      "done": [
+        { "tie": 0.1, "who": "client", "p": 0.5 },
+        { "need": "barkeeper/somebody to listen", "who": "client", "p": 0.1, "more": [{ "if": "who.grief", "from": 0, "to": 0.4, "times": 4 }] },
+        { "feel": "shame", "by": 0.08, "of": "drink", "who": "client", "p": 0.2, "says": "had to be walked home by {by}" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "kill": "of the cold, put out drunk into the night", "who": "client", "p": 0.02, "more": [{ "if": "place.warm", "from": 8, "to": 18, "times": 0 }, { "if": "who.age", "from": 40, "to": 70, "times": 2 }] },
+        { "kill": "on the road, driving home drunk", "who": "client", "p": 0.008, "more": [{ "if": "year", "from": 199, "to": 197, "times": 0 }] },
+        { "feel": "shame", "by": 0.6, "of": "drink", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "poured the last glass for somebody who never got home" },
+        { "feel": "anger", "by": 0.45, "of": "drink", "who": "family", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "{by} went on pouring the night somebody at home never got back" },
+        { "tie": -0.6, "who": "family", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.25, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 231, "to": 229, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.1 },
+        { "need": "fire fighter/people in a wreck", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 199, "to": 197, "times": 0 }] },
+        { "need": "police officer/brawl in the street", "p": 0.15 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.15 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.04 },
+        { "feel": "anger", "by": 0.15, "of": "drink", "who": "client", "p": 0.4, "says": "was thrown out of a bar by {by}" },
+        { "feel": "fear", "by": 0.2, "of": "drink", "who": "family", "p": 0.15, "more": [{ "if": "who.age", "from": 14, "to": 16, "times": 0 }], "says": "the night one of the grown-ups came home roaring drunk" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "kill": "of the cold, asleep outside after drinking", "who": "client", "p": 0.01, "more": [{ "if": "place.warm", "from": 8, "to": 18, "times": 0 }, { "if": "who.age", "from": 40, "to": 70, "times": 2 }] },
+        { "need": "police officer/brawl in the street", "p": 0.2 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.12 },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.05 },
+        { "feel": "shame", "by": 0.12, "of": "drink", "who": "client", "p": 0.35, "says": "woke on the floor of a bar" },
+        { "feel": "fear", "by": 0.2, "of": "drink", "who": "family", "p": 0.1, "more": [{ "if": "who.age", "from": 14, "to": 16, "times": 0 }], "says": "the night one of the grown-ups came home roaring drunk" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "struck at closing",
+      "rate": 0.08,
+      "of": ["night"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.hot", "from": 0.45, "to": 0.9, "times": 2 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.6 }
+      ],
+      "says": "was struck by a drinker at closing time",
+      "then": [
+        { "kill": "of a blow struck at closing time", "who": "worker", "p": 0.0013 },
+        { "news": "{who}, who kept the bar in {place}, is struck dead at closing time.", "weight": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.2 },
+        { "feel": "fear", "by": 0.45, "of": "night", "who": "worker", "p": 0.3 },
+        { "need": "police officer/brawl in the street", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "the drink behind the bar",
+      "rate": 0.012,
+      "of": ["drink"],
+      "more": [
+        { "if": "worker.years", "from": 2, "to": 20, "times": 3 },
+        { "if": "person.grief", "from": 0, "to": 0.5, "times": 3 },
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.6 }
+      ],
+      "says": "could not get through a night behind the bar without drinking",
+      "then": [
+        { "kill": "of what years of drinking behind a bar did", "who": "worker", "p": 0.012, "more": [{ "if": "who.age", "from": 35, "to": 60, "times": 5 }] },
+        { "feel": "shame", "by": 0.25, "of": "drink", "who": "worker" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.2 },
+        { "feel": "weary", "by": 0.25, "of": "drink", "who": "kin", "p": 0.6, "says": "the nights of waiting up for {by}, who drank at work" },
+        { "tie": -0.2, "who": "kin", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "never home at night",
+      "rate": 0.06,
+      "of": ["night"],
+      "more": [
+        { "if": "person.alone", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.kids", "from": 0, "to": 3, "times": 2 }
+      ],
+      "says": "was never at home in the evenings",
+      "then": [
+        { "feel": "anger", "by": 0.18, "of": "night", "who": "kin", "p": 0.3, "says": "the evenings {by} was behind the bar and not at home" },
+        { "tie": -0.2, "who": "kin", "p": 0.4 },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.15 },
+        { "feel": "weary", "by": 0.12, "of": "night", "who": "worker", "p": 0.4, "says": "home at four in the morning, and the house awake at six" }
+      ]
+    },
+    {
+      "id": "heard too much",
+      "rate": 0.03,
+      "of": ["work"],
+      "more": [
+        { "if": "person.warm", "from": 0.45, "to": 0.9, "times": 2.5 },
+        { "if": "worker.years", "from": 3, "to": 20, "times": 2 }
+      ],
+      "says": "could not hear one more trouble",
+      "then": [
+        { "feel": "weary", "by": 0.35, "of": "work", "who": "worker" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2 },
+        { "name": -0.04 }
+      ]
+    }
+  ]
+}
