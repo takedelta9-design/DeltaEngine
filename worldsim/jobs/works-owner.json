@@ -1,0 +1,525 @@
+{
+  "job": "works owner",
+  "titles": ["works owner"],
+  "about": "Owns the furnace a street lives by, and answers for what it does to them.",
+  "years": 6,
+  "near": ["founder", "furnace hand", "factory owner"],
+  "draw": {"bold": 0.5, "hard": 0.4, "curious": 0.3, "warm": -0.2},
+  "hours": [6, 19],
+  "of": ["fire", "work", "money"],
+  "works": [
+    {
+      "id": "large order",
+      "to": "firm",
+      "at": ["Ironworks"],
+      "rate": 0.5,
+      "years": [120, 999],
+      "more": [
+        {"if": "firm.people", "from": 12, "to": 3, "times": 0.3},
+        {"if": "person.bold", "from": 0.3, "to": 0.8, "times": 1.6},
+        {"if": "firm.money", "from": 1, "to": -0.7, "times": 1.4},
+        {"if": "year", "from": 130, "to": 170, "times": 1.4},
+        {"if": "year", "from": 250, "to": 285, "times": 0.6},
+        {"if": "person.mark/careful of the men", "from": 0, "to": 1, "times": 0.85}
+      ],
+      "days": 20,
+      "hands": 8,
+      "wait": 60,
+      "risk": 0.25,
+      "risk_more": [{"if": "worker.mark/careful of the men", "from": 0, "to": 1, "times": 0.6}, {"if": "worker.mark/hard on the men", "from": 0, "to": 1, "times": 1.4}],
+      "alone": 0.25,
+      "of": ["work", "money", "fire"],
+      "says": "had a great order to fill at the works",
+      "done": [
+        {"till": 110, "who": "client"},
+        {"pay": 4, "who": "mates", "p": 0.5},
+        {"feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.08, "says": "saw the last load of a great order leave the yard on the day promised"},
+        {"feel": "weary", "by": 0.2, "of": "work", "who": "mates", "p": 0.08, "says": "worked doubled shifts to fill a great order for {by}"},
+        {"need": "carter/load to the next town", "who": "client", "p": 0.4},
+        {"need": "founder/engine block to cast", "who": "client", "p": 0.15},
+        {"need": "miner/ore for the works", "p": 0.1},
+        {"need": "charcoal burner/charcoal for the smith", "who": "client", "p": 0.15},
+        {"need": "doctor/burn", "who": "mates", "p": 0.02},
+        {"learn": 0.02, "who": "worker"},
+        {"name": 0.04}
+      ],
+      "bad": [
+        {
+          "kill": "when a ladle tipped in the hurry over a great order",
+          "cause": "accident",
+          "who": "mates",
+          "p": 0.01,
+          "more": [
+            {"if": "year", "from": 190, "to": 280, "times": 0.25},
+            {"if": "firm.mark/guards fitted", "from": 0, "to": 1, "times": 0.4},
+            {"if": "firm.mark/guard", "from": 0, "to": 1, "times": 0.7}
+          ]
+        },
+        {
+          "kill": "drawn into the rolls while a great order was hurried through",
+          "cause": "accident",
+          "who": "mates",
+          "p": 0.006,
+          "more": [
+            {"if": "year", "from": 190, "to": 280, "times": 0.25},
+            {"if": "firm.mark/guards fitted", "from": 0, "to": 1, "times": 0.4},
+            {"if": "firm.mark/guard", "from": 0, "to": 1, "times": 0.5}
+          ]
+        },
+        {"need": "doctor/burn", "who": "mates", "p": 0.09},
+        {"need": "doctor/broken bone", "who": "mates", "p": 0.07, "call": "broke"},
+        {"mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
+        {"need": "works owner/accident to answer for", "who": "client", "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
+        {"need": "works owner/accident to answer for", "who": "client", "so": "broke", "p": 0.8, "more": [{"if": "case.dead", "from": 0, "to": 1, "times": 0}]},
+        {
+          "feel": "fear",
+          "by": 0.35,
+          "of": "fire",
+          "who": "mates",
+          "p": 0.3,
+          "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}],
+          "says": "stood an arm's length from the one who was killed"
+        },
+        {
+          "feel": "anger",
+          "by": 0.5,
+          "of": "work",
+          "who": "bereaved",
+          "p": 0.5,
+          "more": [{"if": "who.age", "from": 12, "to": 10, "times": 0}],
+          "says": "blamed the hurry at {by}'s works for the death"
+        },
+        {"pay": 80, "who": "bereaved", "p": 0.2, "more": [{"if": "year", "from": 180, "to": 190, "times": 4}]},
+        {"till": -120, "who": "client"},
+        {"fewer": 0.15, "who": "client", "p": 0.12},
+        {"need": "engineer/bridge to check", "p": 0.1, "after": [300, 3000]},
+        {"name": -0.08},
+        {"news": "A great order is hurried at the works in {place}, and it costs a life.", "weight": 0.5, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]}
+      ],
+      "undone": [
+        {"till": -40, "who": "client"},
+        {"fewer": 0.2, "who": "client", "p": 0.3},
+        {"need": "storekeeper/credit until payday", "who": "staff", "share": 0.15},
+        {"feel": "shame", "by": 0.25, "of": "money", "who": "client", "p": 0.4, "says": "saw a great order go to another works for want of hands and time"}
+      ]
+    },
+    {
+      "id": "furnace to rebuild",
+      "to": "firm",
+      "at": ["Ironworks"],
+      "rate": 0.12,
+      "years": [120, 999],
+      "more": [
+        {"if": "firm.mark/new lining", "from": 0, "to": 1, "times": 0},
+        {"if": "year", "from": 220, "to": 130, "times": 1.6},
+        {"if": "firm.people", "from": 12, "to": 3, "times": 0.5}
+      ],
+      "days": 25,
+      "hands": 6,
+      "wait": 120,
+      "risk": 0.15,
+      "risk_more": [
+        {"if": "firm.money", "from": 0.5, "to": -0.7, "times": 2},
+        {"if": "worker.mark/hard on the men", "from": 0, "to": 1, "times": 1.5},
+        {"if": "worker.hard", "from": 0.4, "to": 0.8, "times": 1.5},
+        {"if": "worker.mark/careful of the men", "from": 0, "to": 1, "times": 0.4}
+      ],
+      "alone": 0.15,
+      "of": ["fire", "work", "money"],
+      "says": "had a furnace whose lining was burnt thin",
+      "done": [
+        {"shut": 25, "who": "client"},
+        {"till": -100, "who": "client"},
+        {"mark": "new lining", "on": "firm", "for": 12, "who": "client"},
+        {"need": "storekeeper/credit until payday", "who": "staff", "share": 0.12},
+        {"need": "banker/loan for a business", "who": "client", "p": 0.1, "more": [{"if": "firm.money", "from": 0.5, "to": -0.7, "times": 4}]},
+        {"feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.2, "says": "lit the new furnace and watched the first iron run from it"},
+        {"name": 0.03}
+      ],
+      "bad": [{"till": -30, "who": "client"}, {"need": "works owner/iron breaks out", "who": "client", "p": 0.5, "after": [30, 700], "same": true}, {"name": -0.02}],
+      "undone": [{"need": "works owner/iron breaks out", "who": "client", "p": 0.5, "after": [20, 300]}]
+    },
+    {
+      "id": "iron breaks out",
+      "to": "firm",
+      "at": ["Ironworks"],
+      "rate": 0,
+      "years": [120, 999],
+      "days": 3,
+      "hands": 8,
+      "wait": 0,
+      "urgent": true,
+      "risk": 0.4,
+      "risk_more": [{"if": "firm.mark/guards fitted", "from": 0, "to": 1, "times": 0.6}],
+      "alone": 0.2,
+      "of": ["fire"],
+      "says": "the iron broke out through the side of the furnace",
+      "done": [
+        {"till": -60, "who": "client"},
+        {"shut": 15, "who": "client"},
+        {"feel": "fear", "by": 0.25, "of": "fire", "who": "mates", "p": 0.3, "says": "ran from the iron coming through the furnace wall"},
+        {"need": "doctor/burn", "who": "mates", "p": 0.06, "call": "burnt"},
+        {"need": "works owner/accident to answer for", "who": "client", "so": "burnt", "p": 0.6},
+        {"need": "furnace hand/furnace gone cold", "who": "client", "p": 0.4},
+        {"need": "works owner/furnace to rebuild", "who": "client", "after": [5, 40]}
+      ],
+      "bad": [
+        {
+          "kill": "in the molten iron when the furnace broke out",
+          "cause": "accident",
+          "who": "mates",
+          "p": 0.08,
+          "call": "dead",
+          "more": [{"if": "year", "from": 190, "to": 280, "times": 0.3}, {"if": "firm.mark/guards fitted", "from": 0, "to": 1, "times": 0.5}]
+        },
+        {"mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "so": "dead"},
+        {"need": "doctor/burn", "who": "mates", "p": 0.2},
+        {"feel": "fear", "by": 0.45, "of": "fire", "who": "mates", "p": 0.45, "says": "saw the furnace wall give way and the iron run over the floor"},
+        {"till": -200, "who": "client"},
+        {"shut": 35, "who": "client"},
+        {"need": "works owner/accident to answer for", "who": "client"},
+        {"need": "works owner/furnace to rebuild", "who": "client", "after": [5, 40]},
+        {"feel": "shame", "by": 0.6, "of": "fire", "who": "client", "so": "dead", "says": "had put off the new lining that would have held"},
+        {
+          "feel": "anger",
+          "by": 0.6,
+          "of": "fire",
+          "who": "bereaved",
+          "so": "dead",
+          "p": 0.6,
+          "more": [{"if": "who.age", "from": 12, "to": 10, "times": 0}],
+          "says": "knew that {by} had put off the new lining"
+        },
+        {"pay": 80, "who": "bereaved", "so": "dead", "p": 0.2, "more": [{"if": "year", "from": 180, "to": 190, "times": 4}]},
+        {"need": "banker/loan for a business", "who": "client", "p": 0.3},
+        {"need": "fire fighter/house fire", "who": "street", "p": 0.03},
+        {"name": -0.12},
+        {"news": "The furnace at {place} breaks open, and men die in the iron.", "weight": 1.0, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
+        {"news": "The furnace at {place} breaks open and the works stands cold.", "weight": 0.4, "more": [{"if": "case.dead", "from": 0, "to": 1, "times": 0}]}
+      ],
+      "undone": [
+        {"kill": "in the molten iron when the furnace broke out", "cause": "accident", "who": "staff", "p": 0.03, "call": "dead"},
+        {"mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "so": "dead"},
+        {"need": "doctor/burn", "who": "staff", "share": 0.1},
+        {"till": -400, "who": "client"},
+        {"shut": 60, "who": "client"},
+        {"need": "works owner/accident to answer for", "who": "client"},
+        {"need": "works owner/furnace to rebuild", "who": "client", "after": [30, 100]},
+        {"news": "The furnace at {place} breaks open with nobody to stop it.", "weight": 0.5}
+      ]
+    },
+    {
+      "id": "accident to answer for",
+      "to": "firm",
+      "at": ["Ironworks"],
+      "rate": 0,
+      "years": [120, 999],
+      "days": 4,
+      "wait": 300,
+      "risk": 0.3,
+      "risk_more": [
+        {"if": "year", "from": 180, "to": 270, "times": 0.6},
+        {"if": "worker.hard", "from": 0.3, "to": 0.8, "times": 1.8},
+        {"if": "worker.warm", "from": 0.3, "to": 0.8, "times": 0.5},
+        {"if": "worker.mark/hard on the men", "from": 0, "to": 1, "times": 1.6}
+      ],
+      "alone": 0.1,
+      "of": ["grave", "law"],
+      "says": "had an accident at the works to answer for",
+      "done": [
+        {
+          "feel": "weary",
+          "by": 0.45,
+          "of": "work",
+          "who": "client",
+          "more": [{"if": "who.mark/a death to answer for", "from": 1, "to": 0, "times": 0}, {"if": "firm.mark/a death at the works", "from": 1, "to": 0, "times": 0}],
+          "says": "had to knock at such a door for the second time"
+        },
+        {
+          "feel": "grief",
+          "by": 0.45,
+          "of": "work",
+          "who": "client",
+          "call": "death",
+          "more": [{"if": "firm.mark/a death at the works", "from": 1, "to": 0, "times": 0}],
+          "says": "stood bareheaded in the kitchen of somebody the works had killed"
+        },
+        {"mark": "a death to answer for", "on": "person", "who": "client", "so": "death"},
+        {
+          "feel": "grief",
+          "by": 0.45,
+          "of": "work",
+          "who": "client",
+          "call": "theirs",
+          "more": [{"if": "other.dead", "from": 1, "to": 0, "times": 0}],
+          "says": "had to go and tell the family of {other}"
+        },
+        {"mark": "a death to answer for", "on": "person", "who": "client", "so": "theirs"},
+        {
+          "feel": "shame",
+          "by": 0.25,
+          "of": "work",
+          "who": "client",
+          "p": 0.3,
+          "more": [{"if": "firm.mark/a death at the works", "from": 0, "to": 1, "times": 0}, {"if": "other.dead", "from": 0, "to": 1, "times": 0}],
+          "says": "sat by the bed of one of their own and saw what the works had done"
+        },
+        {
+          "mark": "careful of the men",
+          "on": "person",
+          "who": "client",
+          "p": 0.45,
+          "call": "careful",
+          "more": [{"if": "who.warm", "from": 0.2, "to": 0.7, "times": 1.7}, {"if": "who.hard", "from": 0.3, "to": 0.8, "times": 0.6}]
+        },
+        {"mark": "guards fitted", "on": "firm", "for": 30, "who": "client", "so": "careful"},
+        {"till": -40, "who": "client", "so": "careful"},
+        {"feel": "pride", "by": 0.2, "of": "work", "who": "client", "so": "careful", "p": 0.35, "says": "had rails and guards put up where the last one was hurt"},
+        {"need": "metalworker/guard for a machine", "who": "client", "so": "careful", "p": 0.5},
+        {"tie": 0.2, "who": "other", "p": 0.4},
+        {"name": 0.08}
+      ],
+      "bad": [
+        {"mark": "a death to answer for", "on": "person", "who": "client", "more": [{"if": "firm.mark/a death at the works", "from": 1, "to": 0, "times": 0}]},
+        {"mark": "a death to answer for", "on": "person", "who": "client", "more": [{"if": "other.dead", "from": 1, "to": 0, "times": 0}]},
+        {
+          "mark": "hard on the men",
+          "on": "person",
+          "who": "client",
+          "p": 0.45,
+          "call": "hard",
+          "more": [{"if": "who.hard", "from": 0.3, "to": 0.8, "times": 2}, {"if": "who.warm", "from": 0.3, "to": 0.8, "times": 0.4}]
+        },
+        {"feel": "anger", "by": 0.4, "of": "work", "who": "mates", "so": "hard", "p": 0.35, "says": "heard {by} put it down to carelessness"},
+        {"tie": -0.3, "who": "mates", "so": "hard"},
+        {"leave": "quits", "who": "mates", "so": "hard", "p": 0.05, "says": "would not work another shift under {by}"},
+        {"need": "works owner/strike at the works", "who": "client", "so": "hard", "p": 0.2, "after": [2, 40]},
+        {
+          "feel": "shame",
+          "by": 0.55,
+          "of": "work",
+          "who": "client",
+          "else": "hard",
+          "call": "broken",
+          "says": "could not meet the eyes of the families after the accident"
+        },
+        {"need": "innkeeper/drinking too much", "who": "client", "so": "broken", "p": 0.25},
+        {"leave": "quits", "who": "client", "so": "broken", "p": 0.07, "says": "gave up the works and could not hear a hammer after that"},
+        {"shut": 8, "who": "client", "p": 0.4},
+        {
+          "need": "lawyer/somebody accused",
+          "who": "client",
+          "p": 0.6,
+          "more": [{"if": "firm.mark/a death at the works", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 171, "to": 169, "times": 0}]
+        },
+        {
+          "need": "lawyer/somebody accused",
+          "who": "client",
+          "p": 0.6,
+          "more": [{"if": "other.dead", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 171, "to": 169, "times": 0}]
+        },
+        {"need": "mayor/feud in the town", "who": "other", "p": 0.15},
+        {"name": -0.15},
+        {
+          "news": "{who} is blamed for the dead at the works in {place}.",
+          "weight": 0.5,
+          "p": 0.3,
+          "more": [{"if": "firm.mark/a death at the works", "from": 1, "to": 0, "times": 0}]
+        }
+      ],
+      "undone": [
+        {"feel": "shame", "by": 0.35, "of": "work", "who": "client", "says": "never went to see whoever the works had hurt"},
+        {"feel": "anger", "by": 0.3, "of": "work", "who": "staff", "share": 0.3, "says": "the master never came to ask after the hurt"},
+        {"tie": -0.25, "who": "staff", "share": 0.3, "to": "client"},
+        {"need": "mayor/feud in the town", "who": "other", "p": 0.1}
+      ]
+    },
+    {
+      "id": "slack trade",
+      "to": "firm",
+      "at": ["Ironworks"],
+      "rate": 0.05,
+      "years": [125, 999],
+      "more": [
+        {"if": "firm.money", "from": 1.5, "to": -0.5, "times": 3},
+        {"if": "place.harvest", "from": 0.95, "to": 0.65, "times": 3},
+        {"if": "firm.people", "from": 3, "to": 12, "times": 2},
+        {"if": "year", "from": 150, "to": 160, "times": 1.6},
+        {"if": "year", "from": 175, "to": 185, "times": 0.65},
+        {"if": "year", "from": 245, "to": 285, "times": 2},
+        {"if": "firm.mark/short time", "from": 0, "to": 1, "times": 0}
+      ],
+      "days": 10,
+      "wait": 60,
+      "risk": 0.3,
+      "risk_more": [
+        {"if": "worker.hard", "from": 0.3, "to": 0.8, "times": 1.6},
+        {"if": "worker.warm", "from": 0.3, "to": 0.8, "times": 0.55},
+        {"if": "worker.mark/hard on the men", "from": 0, "to": 1, "times": 1.5},
+        {"if": "worker.mark/careful of the men", "from": 0, "to": 1, "times": 0.6}
+      ],
+      "alone": 0.2,
+      "of": ["money", "work"],
+      "says": "had an empty order book and a furnace to keep alight",
+      "done": [
+        {"purse": -30, "who": "client"},
+        {"till": -60, "who": "client"},
+        {"mark": "short time", "on": "firm", "for": 4, "who": "client"},
+        {"feel": "weary", "by": 0.15, "of": "money", "who": "staff", "share": 0.15, "says": "was kept on at three days a week when the works had no orders"},
+        {"tie": 0.15, "who": "mates", "p": 0.5},
+        {"need": "storekeeper/credit until payday", "who": "staff", "share": 0.08},
+        {"need": "banker/loan for a business", "who": "client", "p": 0.15},
+        {"name": 0.05},
+        {"feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.12, "says": "kept every hand on through a year without orders"}
+      ],
+      "bad": [
+        {"till": -40, "who": "client"},
+        {"mark": "short time", "on": "firm", "for": 2, "who": "client"},
+        {"fewer": 0.2, "who": "client", "p": 0.5},
+        {"feel": "anger", "by": 0.3, "of": "money", "who": "staff", "share": 0.35, "says": "had the pay cut by {by} when the orders stopped"},
+        {"tie": -0.2, "who": "mates"},
+        {"feel": "shame", "by": 0.3, "of": "money", "who": "client", "p": 0.25, "says": "turned off hands who had nowhere else to go"},
+        {"need": "works owner/strike at the works", "who": "client", "p": 0.35, "after": [3, 40]},
+        {"need": "storekeeper/credit until payday", "who": "staff", "share": 0.2},
+        {"name": -0.08}
+      ],
+      "undone": [
+        {"mark": "short time", "on": "firm", "for": 2, "who": "client"},
+        {"fewer": 0.3, "who": "client"},
+        {"shut": 30, "who": "client"},
+        {"till": -60, "who": "client"},
+        {"feel": "fear", "by": 0.2, "of": "money", "who": "staff", "share": 0.3, "says": "the winter the works had no orders and nobody to find any"},
+        {"need": "storekeeper/credit until payday", "who": "staff", "share": 0.2},
+        {"news": "The works at {place} stands without orders, and nobody goes to look for any.", "weight": 0.3}
+      ]
+    },
+    {
+      "id": "strike at the works",
+      "to": "firm",
+      "at": ["Ironworks"],
+      "rate": 0,
+      "years": [125, 999],
+      "days": 8,
+      "wait": 30,
+      "risk": 0.35,
+      "risk_more": [
+        {"if": "worker.hard", "from": 0.3, "to": 0.8, "times": 1.6},
+        {"if": "worker.warm", "from": 0.3, "to": 0.8, "times": 0.55},
+        {"if": "worker.mark/hard on the men", "from": 0, "to": 1, "times": 1.5},
+        {"if": "worker.mark/careful of the men", "from": 0, "to": 1, "times": 0.6}
+      ],
+      "alone": 0.25,
+      "of": ["crowd", "work", "money"],
+      "says": "found the furnace men standing at the gate and not going in",
+      "done": [
+        {"shut": 10, "who": "client"},
+        {"till": -60, "who": "client"},
+        {"ease": "anger", "by": 0.3, "who": "staff", "share": 0.6},
+        {"tie": 0.15, "who": "mates"},
+        {"feel": "pride", "by": 0.3, "of": "work", "who": "staff", "share": 0.25, "says": "stood at the works gate until {by} met them half way"},
+        {"name": 0.05}
+      ],
+      "bad": [
+        {"shut": 40, "who": "client"},
+        {"till": -120, "who": "client"},
+        {"feel": "anger", "by": 0.45, "of": "work", "who": "staff", "share": 0.4, "says": "was starved back to the furnace by {by}"},
+        {
+          "feel": "weary",
+          "by": 0.25,
+          "of": "money",
+          "who": "staff",
+          "share": 0.3,
+          "more": [{"if": "who.kids", "from": 1, "to": 0, "times": 0}],
+          "says": "watched the children go short through the weeks at the gate"
+        },
+        {"tie": -0.35, "who": "mates"},
+        {"leave": "sacked", "who": "mates", "p": 0.08, "says": "was named a ringleader and not taken back"},
+        {"need": "storekeeper/credit until payday", "who": "staff", "share": 0.25},
+        {"need": "police officer/brawl in the street", "who": "mates", "p": 0.08},
+        {"need": "mayor/feud in the town", "who": "other", "p": 0.2},
+        {
+          "feel": "shame",
+          "by": 0.35,
+          "of": "work",
+          "who": "client",
+          "p": 0.2,
+          "more": [{"if": "who.warm", "from": 0.3, "to": 0.8, "times": 3}],
+          "says": "beat the hands by waiting until their children were hungry"
+        },
+        {"name": -0.12},
+        {"news": "The furnace men of {place} go back beaten after weeks at the gate.", "weight": 0.45}
+      ],
+      "undone": [
+        {"shut": 50, "who": "client"},
+        {"till": -200, "who": "client"},
+        {"fewer": 0.2, "who": "client", "p": 0.5},
+        {"leave": "quits", "who": "staff", "share": 0.08, "says": "left the works in the strike and never went back"},
+        {"feel": "anger", "by": 0.3, "of": "work", "who": "staff", "share": 0.4, "says": "waited weeks at a gate where nobody came out to talk"},
+        {"news": "The furnace at {place} stands cold while the gate stays shut.", "weight": 0.4}
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "splash on the casting floor",
+      "rate": 0.02,
+      "years": [120, 999],
+      "more": [
+        {"if": "firm.people", "from": 3, "to": 15, "times": 0.5},
+        {"if": "year", "from": 180, "to": 270, "times": 0.4},
+        {"if": "firm.mark/guards fitted", "from": 0, "to": 1, "times": 0.5}
+      ],
+      "of": ["fire"],
+      "says": "caught a splash of iron walking the casting floor",
+      "then": [{"need": "doctor/burn", "who": "worker"}, {"feel": "fear", "by": 0.2, "of": "fire", "who": "worker", "p": 0.25}]
+    },
+    {
+      "id": "under a parted chain",
+      "rate": 0.004,
+      "years": [120, 999],
+      "more": [{"if": "year", "from": 190, "to": 280, "times": 0.25}, {"if": "firm.mark/guards fitted", "from": 0, "to": 1, "times": 0.3}],
+      "of": ["work"],
+      "says": "was under a crane chain in their own works when it parted",
+      "then": [
+        {"kill": "under a load that fell in their own works", "cause": "accident", "who": "worker", "p": 0.12, "call": "dead"},
+        {"need": "doctor/broken bone", "who": "worker", "else": "dead"},
+        {"news": "The master of the works at {place} dies under their own crane.", "weight": 0.4, "so": "dead"}
+      ]
+    },
+    {
+      "id": "awake over the furnace",
+      "rate": 0.025,
+      "years": [120, 999],
+      "more": [{"if": "firm.money", "from": 1, "to": -0.7, "times": 3}, {"if": "worker.mark/a death to answer for", "from": 0, "to": 1, "times": 2.5}],
+      "of": ["money", "night"],
+      "says": "lay awake thinking of the furnace that eats whether there is work or not",
+      "then": [
+        {"feel": "weary", "by": 0.3, "of": "money", "who": "worker", "more": [{"if": "worker.mark/a death to answer for", "from": 0, "to": 1, "times": 0}]},
+        {
+          "feel": "fear",
+          "by": 0.3,
+          "of": "night",
+          "who": "worker",
+          "more": [{"if": "worker.mark/a death to answer for", "from": 1, "to": 0, "times": 0}],
+          "says": "lay listening for the knock that meant another one at the works"
+        },
+        {"need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 189, "to": 191, "times": 0}]},
+        {"need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 191, "to": 189, "times": 0}]},
+        {"need": "doctor/weak heart", "who": "worker", "p": 0.15, "more": [{"if": "who.age", "from": 40, "to": 60, "times": 3}]}
+      ]
+    },
+    {
+      "id": "waited for at the gate",
+      "rate": 0.03,
+      "years": [120, 999],
+      "more": [{"if": "worker.mark/hard on the men", "from": 1, "to": 0, "times": 0}],
+      "of": ["crowd", "work"],
+      "says": "was waited for at the gate by somebody the works had maimed",
+      "then": [
+        {"feel": "fear", "by": 0.35, "of": "crowd", "who": "worker"},
+        {"need": "police officer/brawl in the street", "who": "worker", "p": 0.5},
+        {"need": "doctor/deep wound", "who": "worker", "p": 0.2}
+      ]
+    }
+  ]
+}
