@@ -1,0 +1,229 @@
+{
+  "job": "laboratory assistant",
+  "titles": ["laboratory assistant"],
+  "about": "Finds what is in the water, the milk and the blood, if anybody asks.",
+  "years": 3,
+  "age": 18,
+  "near": ["apothecary"],
+  "draw": { "curious": 0.8, "hard": 0.3, "bold": -0.2, "hot": -0.4 },
+  "hours": [8, 17],
+  "of": ["poison", "water", "sickness"],
+  "works": [
+    {
+      "id": "sample to test",
+      "to": "person",
+      "rate": 0,
+      "years": [165, 999],
+      "days": 12,
+      "days_more": [{ "if": "year", "from": 200, "to": 280, "times": 0.5 }],
+      "wait": 30,
+      "costs": 1,
+      "risk": 0.1,
+      "risk_more": [{ "if": "year", "from": 190, "to": 270, "times": 0.4 }],
+      "of": ["water", "poison"],
+      "says": "wanted to know what was in it",
+      "done": [
+        { "call": "found", "feel": "fear", "by": 0.12, "of": "poison", "who": "client", "p": 0.4, "says": "was told by {by} what had been in it" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "so": "found", "p": 0.08, "says": "found in a jar what nobody had thought to look for" },
+        { "feel": "anger", "by": 0.2, "of": "food", "who": "street", "so": "found", "p": 0.08, "says": "heard what had been in what they were sold" },
+        { "need": "mayor/feud in the town", "who": "client", "so": "found", "p": 0.05 },
+        { "ease": "fear", "by": 0.5, "who": "family", "else": "found" },
+        { "feel": "joy", "by": 0.1, "of": "water", "who": "client", "else": "found", "p": 0.06, "says": "could sleep again once {by} had found it clean" },
+        { "tie": 0.05, "who": "client" },
+        { "name": 0.015 }
+      ],
+      "bad": [
+        { "hurt": [3, 14], "who": "street", "p": 0.15, "says": "fell ill of what had been passed as clean" },
+        { "need": "doctor/high fever", "who": "client", "p": 0.1 },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "p": 0.45, "says": "had written clean on a sample that was not" },
+        { "feel": "anger", "by": 0.3, "of": "medicine", "who": "client", "p": 0.3, "says": "was told by {by} it was clean, and it was not" },
+        { "tie": -0.3, "who": "client" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.02 },
+        { "leave": "sacked", "who": "worker", "p": 0.03, "says": "was sent away over a wrong result" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.15, "of": "water", "who": "client", "p": 0.3, "says": "never found out what had made them ill" },
+        { "hurt": [3, 10], "who": "street", "p": 0.12, "says": "went on with what nobody had looked at, and was ill" },
+        { "need": "mayor/feud in the town", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "water to trace",
+      "to": "place",
+      "rate": 0.004,
+      "years": [170, 999],
+      "at": ["Apothecary"],
+      "around": true,
+      "more": [
+        { "if": "place.sick", "from": 0.02, "to": 0.25, "times": 50 },
+        { "if": "place.sick", "from": 0.02, "to": 0.2, "times": 3 }
+      ],
+      "days": 15,
+      "hands": 2,
+      "wait": 30,
+      "dues": true,
+      "risk": 0.18,
+      "alone": 0,
+      "of": ["water", "sickness"],
+      "says": "asked where the sickness came from",
+      "done": [
+        { "ease": "fear", "by": 0.3, "who": "all", "share": 0.4 },
+        { "feel": "pride", "by": 0.4, "of": "work", "who": "worker", "p": 0.7, "says": "traced a sickness to one well" },
+        { "feel": "joy", "by": 0.12, "of": "water", "who": "all", "share": 0.04, "says": "saw the sickness stop when {by} found where it came from" },
+        { "need": "plumber/blocked drain", "who": "street", "p": 0.15, "more": [{ "if": "year", "from": 150, "to": 149, "times": 0 }] },
+        { "name": 0.15 },
+        { "mark": "water traced", "on": "place", "for": 10 },
+        { "news": "At {place}, {by} traces a sickness to its water, and it stops.", "weight": 0.5, "p": 0.25 }
+      ],
+      "bad": [
+        { "hurt": [3, 12], "who": "all", "share": 0.05, "says": "went on drinking from the well that was passed" },
+        { "feel": "anger", "by": 0.35, "of": "water", "who": "other", "says": "was said to have fouled the water, and had not" },
+        { "tie": -0.4, "who": "all", "share": 0.02, "to": "other" },
+        { "need": "mayor/feud in the town", "who": "other", "p": 0.5 },
+        { "feel": "shame", "by": 0.4, "of": "work", "who": "worker", "says": "blamed the wrong well" },
+        { "name": -0.2 }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.2, "of": "sickness", "who": "all", "share": 0.12, "says": "nobody ever looked where the sickness came from" },
+        { "hurt": [3, 12], "who": "all", "share": 0.04 }
+      ]
+    },
+    {
+      "id": "blood to test",
+      "to": "person",
+      "rate": 0.005,
+      "years": [195, 999],
+      "at": ["Apothecary"],
+      "around": true,
+      "more": [
+        { "if": "person.age", "from": 35, "to": 75, "times": 6 },
+        { "if": "person.age", "from": 18, "to": 16, "times": 0.3 },
+        { "if": "year", "from": 195, "to": 260, "times": 2.5 }
+      ],
+      "days": 1,
+      "wait": 30,
+      "costs": 1,
+      "costs_more": [{ "if": "year", "from": 200, "to": 260, "times": 0.3 }],
+      "risk": 0.02,
+      "of": ["blood", "sickness"],
+      "says": "gave blood to be looked at",
+      "done": [
+        { "call": "ill", "feel": "fear", "by": 0.35, "of": "sickness", "who": "client", "p": 0.03, "says": "was told by what was in their blood that something was wrong" },
+        { "need": "receptionist/appointment", "who": "client", "so": "ill", "p": 0.8 },
+        { "need": "scribe/will to write down", "who": "client", "so": "ill", "p": 0.1 },
+        { "ease": "fear", "by": 0.5, "who": "client", "else": "ill" },
+        { "tie": 0.03, "who": "client" }
+      ],
+      "bad": [
+        { "call": "swapped", "feel": "fear", "by": 0.55, "of": "sickness", "who": "client", "p": 0.35, "says": "lived a whole season believing they were dying, after two tubes were swapped" },
+        { "need": "scribe/will to write down", "who": "client", "so": "swapped", "p": 0.25 },
+        { "feel": "anger", "by": 0.3, "of": "medicine", "who": "client", "so": "swapped", "p": 0.6, "says": "the result that {by} had got wrong" },
+        { "tie": -0.3, "who": "client", "so": "swapped" },
+        { "hurt": [10, 40], "who": "other", "so": "swapped", "p": 0.4, "says": "was told that all was well, and it was not" },
+        { "feel": "shame", "by": 0.45, "of": "work", "who": "worker", "so": "swapped", "says": "had swapped the names on two tubes" },
+        { "leave": "sacked", "who": "worker", "so": "swapped", "p": 0.05, "says": "was sent away for swapping two names" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "swapped", "p": 0.05 },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.15, "of": "sickness", "who": "client", "p": 0.3, "says": "waited for a result that never came" }
+      ]
+    },
+    {
+      "id": "spilled acid",
+      "to": "firm",
+      "at": ["Apothecary"],
+      "rate": 0.35,
+      "years": [165, 999],
+      "more": [{ "if": "firm.people", "from": 2, "to": 30, "times": 3 }],
+      "days": 0.5,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.12,
+      "alone": 0.5,
+      "near": ["packer", "apothecary"],
+      "of": ["poison", "tools"],
+      "says": "found acid running across the bench",
+      "done": [
+        { "till": -1, "who": "worker" },
+        { "feel": "fear", "by": 0.15, "of": "poison", "who": "worker", "p": 0.03, "says": "mopped up acid and could not wash the smell off" }
+      ],
+      "bad": [
+        { "call": "splash", "need": "doctor/burn", "who": "worker", "p": 0.25 },
+        { "feel": "fear", "by": 0.3, "of": "poison", "who": "worker", "so": "splash", "says": "felt the acid eat through their sleeve" },
+        { "till": -6, "who": "worker" },
+        { "feel": "shame", "by": 0.12, "of": "work", "who": "worker", "p": 0.2, "says": "knocked a whole bottle of acid off the shelf" }
+      ],
+      "undone": [
+        { "till": -20, "who": "client" },
+        { "shut": 2, "who": "client" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "caught it from a sample",
+      "rate": 0.008,
+      "years": [165, 999],
+      "more": [
+        { "if": "place.sick", "from": 0, "to": 0.3, "times": 3 },
+        { "if": "year", "from": 190, "to": 270, "times": 0.25 }
+      ],
+      "of": ["sickness"],
+      "says": "got what was in one of the bottles",
+      "then": [
+        { "need": "doctor/high fever", "who": "worker" },
+        { "need": "doctor/high fever", "who": "kin", "p": 0.08 },
+        { "feel": "fear", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.4, "says": "got what was in one of the bottles" }
+      ]
+    },
+    {
+      "id": "fumes in the back room",
+      "rate": 0.012,
+      "years": [165, 999],
+      "more": [
+        { "if": "worker.years", "from": 2, "to": 15, "times": 3 },
+        { "if": "year", "from": 220, "to": 260, "times": 0.15 }
+      ],
+      "of": ["poison"],
+      "says": "breathed fumes over the flame for years",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.45 },
+        { "hurt": [3, 12], "who": "worker", "p": 0.4, "says": "coughed and saw double for days from the fumes" },
+        { "feel": "fear", "by": 0.2, "of": "poison", "who": "worker", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "asked to write it cleaner",
+      "rate": 0.015,
+      "years": [180, 999],
+      "of": ["work"],
+      "says": "was asked to write a better number than the one in the glass",
+      "then": [
+        { "call": "bent", "feel": "shame", "by": 0.4, "of": "work", "who": "worker", "p": 0.45, "more": [{ "if": "worker.bold", "from": 0.2, "to": 0.8, "times": 0.4 }, { "if": "worker.hard", "from": 0.3, "to": 0.8, "times": 0.7 }, { "if": "worker.age", "from": 22, "to": 18, "times": 1.6 }], "says": "wrote the number that was wanted, and not the one in the glass" },
+        { "tie": 0.2, "who": "worker", "to": "boss", "so": "bent" },
+        { "hurt": [3, 12], "who": "street", "so": "bent", "p": 0.25, "says": "was ill from what had been passed as clean" },
+        { "news": "In {place} it comes out that a test was written cleaner than it was.", "so": "bent", "weight": 0.4, "p": 0.08 },
+        { "leave": "sacked", "who": "worker", "so": "bent", "p": 0.06, "says": "was sent away when the clean number came out" },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "else": "bent", "says": "would not write the number that was wanted" },
+        { "tie": -0.45, "who": "worker", "to": "boss", "else": "bent" },
+        { "leave": "sacked", "who": "worker", "else": "bent", "p": 0.12, "says": "was sent away for writing down what was there" },
+        { "need": "mayor/feud in the town", "else": "bent", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "burst flask",
+      "rate": 0.025,
+      "years": [165, 999],
+      "more": [{ "if": "worker.years", "from": 4, "to": 1, "times": 2 }],
+      "of": ["blade", "fire"],
+      "says": "had a flask burst over the flame",
+      "then": [
+        { "call": "deep", "need": "doctor/deep wound", "who": "worker", "p": 0.12 },
+        { "call": "scald", "need": "doctor/burn", "who": "worker", "p": 0.15, "else": "deep" },
+        { "hurt": [2, 6], "who": "worker", "p": 0.3, "else": "scald", "says": "picked glass out of their hands for a week" }
+      ]
+    }
+  ]
+}
