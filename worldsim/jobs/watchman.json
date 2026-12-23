@@ -3,6 +3,7 @@
   "titles": ["watchman"],
   "about": "Stays awake while the others sleep, and has to see it in time.",
   "years": 1,
+  "age": 18,
   "near": ["police officer"],
   "draw": { "bold": 0.3, "warm": -0.4, "hard": -0.1, "hot": -0.3 },
   "hours": [21, 29],
@@ -16,7 +17,7 @@
       "more": [
         { "if": "place.people", "from": 80, "to": 600, "times": 1.5 }
       ],
-      "days": 30,
+      "days": 20,
       "wait": 45,
       "risk": 0.15,
       "alone": 0.5,
@@ -33,7 +34,7 @@
         { "feel": "anger", "by": 0.08, "of": "night", "who": "other", "p": 0.1, "says": "was got out of bed by {by} for nothing" },
         { "feel": "shame", "by": 0.12, "of": "night", "who": "other", "p": 0.08, "says": "had the whole place hear from {by} at what hour they came home" },
         { "tie": -0.3, "who": "other", "p": 0.2 },
-        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.15, "says": "was found asleep on watch" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.15, "says": "was found asleep on watch", "more": [ { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 4 } ] },
         { "tie": -0.25, "who": "boss", "p": 0.15 },
         { "name": -0.06 }
       ],
@@ -46,9 +47,10 @@
     {
       "id": "fire seen in time",
       "to": "home",
-      "rate": 0.004,
+      "rate": 0.0027,
       "years": [2, 129],
       "more": [
+        { "if": "place.frost", "from": 0.4, "to": 0.95, "times": 2.5 },
         { "if": "place.warm", "from": 24, "to": 6, "times": 2 },
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2.5 },
         { "if": "person.age", "from": 60, "to": 85, "times": 2 }
@@ -71,7 +73,7 @@
         { "feel": "pride", "by": 0.3, "of": "fire", "who": "worker", "p": 0.35, "says": "saw the glow at {by}'s and got them all out" },
         { "name": 0.08 },
         { "need": "mason/chimney to build", "who": "client", "p": 0.2 },
-        { "need": "fire fighter/house fire", "who": "client", "more": [ { "if": "year", "from": 130, "to": 129, "times": 0 } ] },
+        { "need": "fire fighter/house fire", "who": "client" },
         { "news": "{by} saw a glow in the night and had {place} out with buckets before it could spread.", "weight": 0.5, "p": 0.1 }
       ],
       "bad": [
@@ -107,7 +109,8 @@
       "years": [2, 129],
       "more": [
         { "if": "place.people", "from": 60, "to": 600, "times": 2.5 },
-        { "if": "place.coast", "from": 0, "to": 1, "times": 1.5 }
+        { "if": "place.coast", "from": 0, "to": 1, "times": 1.5 },
+        { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 2.5 }
       ],
       "days": 0.5,
       "wait": 1,
@@ -125,10 +128,10 @@
       ],
       "bad": [
         { "need": "police officer/theft", "p": 0.4 },
-        { "need": "healer/fever to watch", "who": "street", "p": 0.05, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
-        { "need": "doctor/high fever", "who": "street", "p": 0.05, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "street", "p": 0.05 },
+        { "need": "doctor/high fever", "who": "street", "p": 0.05 },
         { "feel": "anger", "by": 0.25, "of": "stranger", "who": "other", "p": 0.2, "says": "was robbed by a man {by} had opened the gate to" },
-        { "feel": "shame", "by": 0.45, "of": "cold", "who": "worker", "p": 0.04, "says": "sent a man away from the gate who was found frozen in the morning", "more": [ { "if": "place.warm", "from": 12, "to": 18, "times": 0 } ] },
+        { "feel": "shame", "by": 0.45, "of": "cold", "who": "worker", "p": 0.04, "says": "sent a man away from the gate who was found frozen in the morning", "more": [ { "if": "place.warm", "from": 12, "to": 18, "times": 0 }, { "if": "place.frost", "from": 0.4, "to": 0.95, "times": 3 } ] },
         { "tie": -0.2, "who": "other", "p": 0.2 },
         { "name": -0.08 }
       ],
@@ -140,13 +143,15 @@
     {
       "id": "out in the cold",
       "to": "person",
-      "rate": 0.002,
+      "rate": 0.0012,
       "years": [2, 129],
       "season": "winter",
       "more": [
         { "if": "person.age", "from": 17, "to": 16, "times": 0 },
         { "if": "person.age", "from": 55, "to": 85, "times": 5 },
         { "if": "person.grief", "from": 0.2, "to": 0.8, "times": 5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 4 },
+        { "if": "place.frost", "from": 0.3, "to": 1, "times": 3 },
         { "if": "place.warm", "from": 12, "to": 18, "times": 0 },
         { "if": "place.warm", "from": 11, "to": 4, "times": 2 }
       ],
@@ -180,9 +185,10 @@
   "dangers": [
     {
       "id": "chill on watch",
-      "rate": 0.08,
+      "rate": 0.06,
       "season": "winter",
       "more": [
+        { "if": "place.frost", "from": 0.3, "to": 1, "times": 2 },
         { "if": "person.age", "from": 35, "to": 65, "times": 2 },
         { "if": "place.warm", "from": 16, "to": 5, "times": 2 },
         { "if": "place.warm", "from": 16, "to": 24, "times": 0.3 }
@@ -190,8 +196,8 @@
       "of": ["cold"],
       "says": "caught a chill on the night watch",
       "then": [
-        { "need": "healer/fever to watch", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
-        { "need": "doctor/high fever", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.6 },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.6 },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.4 }
       ]
     },
@@ -207,8 +213,10 @@
       "then": [
         { "kill": "of a blow taken on the night round", "who": "worker", "p": 0.01 },
         { "need": "lawyer/somebody accused", "who": "other", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "mark": "caught", "on": "person", "so": true, "for": 1 },
         { "tie": -0.6, "who": "other" },
         { "feel": "shame", "by": 0.3, "of": "night", "who": "other", "p": 0.6, "says": "lifted a hand to {by} one night, in drink", "more": [ { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 } ] },
+        { "mark": "police record", "on": "person", "so": true, "for": 15 },
         { "hurt": [4, 20], "lasting": 0.05, "who": "worker", "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
         { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.4, "of": "night", "who": "worker", "p": 0.5 },
@@ -226,8 +234,8 @@
       "of": ["dark"],
       "says": "fell in the dark on the night round",
       "then": [
-        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.6 },
         { "feel": "fear", "by": 0.15, "of": "dark", "who": "worker", "p": 0.3 }
       ]
     },
@@ -249,6 +257,7 @@
       "id": "drink against the cold",
       "rate": 0.025,
       "more": [
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 0 },
         { "if": "person.age", "from": 30, "to": 18, "times": 0.2 },
         { "if": "person.hard", "from": 0.7, "to": 0.2, "times": 2.5 },
         { "if": "person.grief", "from": 0.1, "to": 0.7, "times": 3 },
@@ -257,6 +266,7 @@
       "of": ["drink"],
       "says": "took to the bottle to get through the nights",
       "then": [
+        { "mark": "drinks", "on": "person", "who": "worker", "for": 10 },
         { "feel": "shame", "by": 0.3, "of": "drink", "who": "worker" },
         { "name": -0.15 },
         { "tie": -0.25, "who": "kin", "p": 0.6 },
