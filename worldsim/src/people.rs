@@ -402,6 +402,9 @@ impl Sim<'_> {
             return;
         }
         for k in left {
+            if self.dies_before(k, day) {
+                continue; // taken ill, and gone before that
+            }
             let by = self.guardian(k, day);
             if let Some(by) = by {
                 let to = self.all[by as usize].home;
