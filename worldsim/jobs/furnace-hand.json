@@ -1,0 +1,348 @@
+{
+  "job": "furnace hand",
+  "titles": ["furnace hand"],
+  "about": "Keeps the fire in the furnace alive day and night, and lets the iron out of it.",
+  "years": 3,
+  "age": 16,
+  "near": ["founder", "smith", "labourer"],
+  "draw": { "hard": 0.6, "bold": 0.4, "hot": 0.2, "curious": -0.2 },
+  "hours": [18, 30],
+  "of": ["fire", "tools"],
+  "works": [
+    {
+      "id": "furnace to tap",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 4,
+      "years": [120, 999],
+      "more": [
+        { "if": "firm.people", "from": 4, "to": 2, "times": 0 },
+        { "if": "firm.people", "from": 5, "to": 30, "times": 4 }
+      ],
+      "days": 11,
+      "hands": 3,
+      "wait": 8,
+      "risk": 0.09,
+      "risk_more": [
+        { "if": "worker.mark/drinks", "from": 0, "to": 1, "times": 1.6 },
+        { "if": "worker.age", "from": 45, "to": 65, "times": 1.4 },
+        { "if": "year", "from": 200, "to": 290, "times": 0.45 }
+      ],
+      "alone": 0.3,
+      "of": ["fire"],
+      "says": "the furnace was full and the iron had to come out",
+      "done": [
+        { "name": 0.01 },
+        { "tie": 0.08, "who": "crew", "p": 0.2 },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.006, "more": [{ "if": "worker.skill", "from": 0.6, "to": 0.95, "times": 3 }], "says": "read the furnace by the colour of its slag" }
+      ],
+      "bad": [
+        { "kill": "when the iron burst out at the tapping", "cause": "accident", "who": "worker", "p": 0.007, "more": [{ "if": "year", "from": 200, "to": 290, "times": 0.3 }] },
+        { "kill": "when the iron burst out across the casting floor", "cause": "accident", "who": "crew", "p": 0.003, "more": [{ "if": "year", "from": 200, "to": 290, "times": 0.3 }] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.12 },
+        { "need": "doctor/burn", "who": "crew", "p": 0.05 },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "crew", "p": 0.05, "says": "saw the iron run where the men stood" },
+        { "till": -20, "who": "client" },
+        { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.04, "same": true },
+        { "need": "watchman/fire seen in time", "who": "street", "p": 0.01 },
+        { "need": "fire fighter/house fire", "who": "street", "p": 0.01 },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.2, "says": "lost a whole cast of iron into the sand" },
+        { "tie": -0.15, "who": "boss", "p": 0.5 },
+        { "name": -0.05 },
+        { "leave": "sacked", "who": "worker", "p": 0.03, "says": "was turned off after a spoiled cast" },
+        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "client", "with": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
+      ],
+      "undone": [
+        { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.3 },
+        { "till": -30, "who": "client" },
+        { "shut": 3, "who": "client", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "furnace gone cold",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 0.025,
+      "years": [120, 999],
+      "more": [
+        { "if": "firm.people", "from": 4, "to": 2, "times": 0 },
+        { "if": "firm.people", "from": 5, "to": 30, "times": 2.5 },
+        { "if": "place.frost", "from": 0.7, "to": 1, "times": 3 },
+        { "if": "firm.money", "from": 1, "to": -1, "times": 2 },
+        { "if": "place.sick", "from": 0, "to": 0.2, "times": 2 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.4 }
+      ],
+      "days": 8,
+      "hands": 6,
+      "wait": 4,
+      "urgent": true,
+      "risk": 0.22,
+      "alone": 0.15,
+      "of": ["fire", "money"],
+      "says": "the furnace at the works was going cold",
+      "done": [
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.35, "says": "kept the furnace alive through two nights and a day" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "crew", "p": 0.15, "says": "fed the cold furnace till it roared again" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "crew", "p": 0.3, "says": "slept on the floor beside the furnace for a week" },
+        { "tie": 0.2, "who": "crew" },
+        { "tie": 0.2, "who": "boss", "p": 0.6 },
+        { "name": 0.08 },
+        { "shut": 2, "who": "client" },
+        { "till": -20, "who": "client" }
+      ],
+      "bad": [
+        { "need": "works owner/furnace to rebuild", "who": "client" },
+        { "shut": 20, "who": "client" },
+        { "till": -60, "who": "client" },
+        { "fewer": 0.2, "who": "client", "p": 0.4 },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "p": 0.5, "says": "the furnace froze solid while they had the watch" },
+        { "leave": "sacked", "who": "worker", "p": 0.12, "says": "was sent away for letting the furnace freeze" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "staff", "p": 0.2, "says": "went weeks without wages after the furnace froze" },
+        { "need": "storekeeper/credit until payday", "who": "staff", "p": 0.12 },
+        { "need": "doctor/deep wound", "who": "crew", "p": 0.05, "after": [5, 30] },
+        { "kill": "when the frozen iron was blasted out of the furnace", "cause": "accident", "who": "crew", "p": 0.004 },
+        { "tie": -0.3, "who": "boss" },
+        { "name": -0.1 },
+        { "news": "The furnace at {place} has frozen solid.", "weight": 0.35 }
+      ],
+      "undone": [
+        { "need": "works owner/furnace to rebuild", "who": "client" },
+        { "shut": 40, "who": "client" },
+        { "till": -100, "who": "client" },
+        { "fewer": 0.25, "who": "client", "p": 0.6 },
+        { "feel": "fear", "by": 0.25, "of": "money", "who": "staff", "p": 0.1, "says": "the season the works stood cold" },
+        { "need": "storekeeper/credit until payday", "who": "staff", "p": 0.2 },
+        { "news": "The furnace at {place} stands cold.", "weight": 0.35 }
+      ]
+    },
+    {
+      "id": "burnt tuyere",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 0.3,
+      "years": [140, 999],
+      "more": [
+        { "if": "firm.people", "from": 4, "to": 2, "times": 0 },
+        { "if": "firm.people", "from": 5, "to": 30, "times": 3 },
+        { "if": "year", "from": 210, "to": 290, "times": 0.4 }
+      ],
+      "days": 1.5,
+      "hands": 2,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.1,
+      "alone": 0.15,
+      "of": ["fire", "water"],
+      "says": "a tuyere burned through and water was running into the furnace",
+      "done": [
+        { "name": 0.03 },
+        { "tie": 0.1, "who": "crew", "p": 0.3 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.04, "says": "changed a burnt tuyere with the fire roaring a foot away" }
+      ],
+      "bad": [
+        { "kill": "when water met the iron and the furnace burst", "cause": "accident", "who": "worker", "p": 0.015 },
+        { "kill": "when water met the iron and the furnace burst", "cause": "accident", "who": "crew", "p": 0.008 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.35 },
+        { "need": "doctor/burn", "who": "crew", "p": 0.2 },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "crew", "p": 0.15, "says": "was thrown down when the furnace burst" },
+        { "till": -30, "who": "client" },
+        { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.15, "same": true },
+        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "client", "with": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
+      ],
+      "undone": [
+        { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.45 },
+        { "till": -30, "who": "client" }
+      ]
+    },
+    {
+      "id": "charge hung up",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 0.25,
+      "years": [120, 999],
+      "more": [
+        { "if": "firm.people", "from": 4, "to": 2, "times": 0 },
+        { "if": "firm.people", "from": 5, "to": 30, "times": 3 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2.5 },
+        { "if": "place.rain", "from": 800, "to": 3000, "times": 1.5 },
+        { "if": "year", "from": 200, "to": 260, "times": 0.3 }
+      ],
+      "days": 2,
+      "hands": 3,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.18,
+      "alone": 0.4,
+      "of": ["fire", "noise"],
+      "says": "the charge hung up inside the furnace",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.1, "who": "crew", "p": 0.3 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.05, "says": "barred a hung furnace free before it could drop" }
+      ],
+      "bad": [
+        { "kill": "when the hung charge fell and blew the top off the furnace", "cause": "accident", "who": "worker", "p": 0.008, "more": [{ "if": "year", "from": 190, "to": 280, "times": 0.3 }] },
+        { "kill": "when the hung charge fell and blew the top off the furnace", "cause": "accident", "who": "crew", "p": 0.005, "more": [{ "if": "year", "from": 190, "to": 280, "times": 0.3 }] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.15 },
+        { "need": "doctor/burn", "who": "crew", "p": 0.06 },
+        { "wear": 0.05, "who": "street", "p": 0.3 },
+        { "feel": "fear", "by": 0.25, "of": "noise", "who": "street", "p": 0.1, "says": "heard the furnace slip and saw burning coke come down on the roofs" },
+        { "need": "watchman/fire seen in time", "who": "street", "p": 0.02 },
+        { "need": "fire fighter/house fire", "who": "street", "p": 0.02 },
+        { "tie": -0.15, "who": "other", "p": 0.2 },
+        { "feel": "anger", "by": 0.2, "of": "house", "who": "other", "p": 0.2, "says": "swept red dust off the washing that the works threw over them again" },
+        { "need": "mayor/feud in the town", "who": "other", "p": 0.05 },
+        { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.08, "same": true },
+        { "till": -25, "who": "client" },
+        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "works owner/accident to answer for", "who": "client", "with": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
+      ],
+      "undone": [
+        { "need": "furnace hand/furnace gone cold", "who": "client", "p": 0.35 },
+        { "till": -30, "who": "client" }
+      ]
+    },
+    {
+      "id": "slag to tip",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 1,
+      "years": [120, 999],
+      "more": [
+        { "if": "firm.people", "from": 4, "to": 2, "times": 0 },
+        { "if": "firm.people", "from": 5, "to": 30, "times": 3 },
+        { "if": "year", "from": 220, "to": 280, "times": 0.3 }
+      ],
+      "days": 8,
+      "hands": 2,
+      "wait": 20,
+      "risk": 0.1,
+      "alone": 0.3,
+      "near": ["labourer", "carter"],
+      "of": ["fire"],
+      "says": "the slag had to be run off and tipped",
+      "done": [
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "need": "doctor/burn", "who": "street", "p": 0.05 },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "street", "p": 0.05, "says": "saw somebody go through the crust of the slag tip" },
+        { "feel": "anger", "by": 0.15, "of": "house", "who": "other", "p": 0.5, "says": "the works tipped red slag by their back wall" },
+        { "tie": -0.2, "who": "other" },
+        { "need": "mayor/feud in the town", "who": "other", "p": 0.08 },
+        { "name": -0.02 }
+      ],
+      "undone": [
+        { "till": -15, "who": "client" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "splashed with iron",
+      "rate": 0.05,
+      "years": [120, 999],
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "worker.years", "from": 2, "to": 0, "times": 1.8 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 1.6 },
+        { "if": "year", "from": 200, "to": 290, "times": 0.4 }
+      ],
+      "says": "was splashed with molten iron",
+      "then": [
+        { "kill": "of burns from the molten iron", "cause": "accident", "who": "worker", "p": 0.02, "call": "dead", "more": [{ "if": "year", "from": 200, "to": 290, "times": 0.3 }] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.4, "call": "doc" },
+        { "hurt": [2, 7], "lasting": 0.01, "who": "worker", "else": "doc", "p": 0.6 },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "worker", "p": 0.08 },
+        { "feel": "fear", "by": 0.12, "of": "fire", "who": "kin", "p": 0.15, "says": "watched the glow over the works till the shift came home" },
+        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "boss", "so": "dead" },
+        { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "so": "dead" },
+        { "feel": "anger", "by": 0.35, "of": "work", "who": "bereaved", "p": 0.4, "says": "the furnace took one of theirs" }
+      ]
+    },
+    {
+      "id": "furnace gas",
+      "rate": 0.03,
+      "years": [120, 999],
+      "of": ["gas"],
+      "more": [
+        { "if": "year", "from": 150, "to": 210, "times": 0.45 },
+        { "if": "worker.years", "from": 0, "to": 6, "times": 0.6 },
+        { "if": "year", "from": 230, "to": 290, "times": 0.5 }
+      ],
+      "says": "was overcome by the gas at the top of the furnace",
+      "then": [
+        { "kill": "of the gas at the top of the furnace", "cause": "accident", "who": "worker", "p": 0.04, "call": "dead" },
+        { "hurt": [1, 5], "lasting": 0.01, "who": "worker", "p": 0.6 },
+        { "feel": "fear", "by": 0.2, "of": "gas", "who": "worker", "p": 0.2 },
+        { "kill": "going in after a mate through the gas", "cause": "accident", "who": "mates", "p": 0.002, "call": "mate dead" },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "mates", "p": 0.05, "call": "saved", "says": "dragged a mate out of the gas" },
+        { "tie": 0.4, "so": "saved" },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.08, "after": [600, 4000] },
+        { "mark": "a death at the works", "on": "firm", "for": 1, "who": "boss", "so": "dead" },
+        { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "so": "dead" }
+      ]
+    },
+    {
+      "id": "heat of the shift",
+      "rate": 0.07,
+      "years": [120, 999],
+      "of": ["fire"],
+      "more": [
+        { "if": "place.warm", "from": 8, "to": 27, "times": 2 },
+        { "if": "person.age", "from": 35, "to": 60, "times": 1.8 },
+        { "if": "year", "from": 220, "to": 280, "times": 0.3 }
+      ],
+      "says": "went down with cramps in the heat of the casting floor",
+      "then": [
+        { "hurt": [2, 8], "who": "worker", "p": 0.3, "call": "down" },
+        { "kill": "of the heat on the casting floor", "cause": "heart", "who": "worker", "p": 0.025, "so": "down" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.12, "so": "down", "more": [{ "if": "who.age", "from": 30, "to": 50, "times": 3 }] },
+        { "mark": "drinks", "on": "person", "who": "worker", "else": "down", "p": 0.1, "for": 8, "call": "beer" },
+        { "need": "innkeeper/drinking too much", "who": "worker", "so": "beer", "p": 0.3 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "else": "down", "p": 0.15 },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.03, "more": [{ "if": "place.frost", "from": 0.5, "to": 1, "times": 4 }] }
+      ]
+    },
+    {
+      "id": "the long turn",
+      "rate": 0.25,
+      "years": [120, 225],
+      "of": ["night"],
+      "more": [
+        { "if": "firm.people", "from": 30, "to": 5, "times": 1.8 }
+      ],
+      "says": "worked the long turn, a day and a night without a break",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.35 },
+        { "feel": "weary", "by": 0.08, "of": "family", "who": "kin", "p": 0.06, "says": "crept round a sleeper all day after the long turn" },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.03 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.12 },
+        { "need": "innkeeper/brawl", "who": "worker", "p": 0.01 }
+      ]
+    },
+    {
+      "id": "clouded eyes",
+      "rate": 0.002,
+      "years": [120, 999],
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.years", "from": 5, "to": 25, "times": 8 },
+        { "if": "year", "from": 220, "to": 280, "times": 0.3 }
+      ],
+      "says": "could not see clearly any more from staring into the furnace",
+      "then": [
+        { "hurt": [5, 20], "lasting": 0.14, "who": "worker" },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.3 },
+        { "leave": "quits", "who": "worker", "p": 0.35, "says": "left the furnace because their eyes had clouded" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.25, "after": [60, 400] }
+      ]
+    }
+  ]
+}
