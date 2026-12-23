@@ -282,6 +282,7 @@
         { "feel": "fear", "by": 0.2, "of": "fire", "who": "crew", "p": 0.1, "says": "ran from a mould that was spitting iron" },
         { "news": "A damp mould blows at {place}, and there are dead on the foundry floor.", "weight": 0.4, "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "till": -6, "who": "worker" },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "boss", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
         { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
         { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] }
       ]
@@ -347,6 +348,7 @@
         { "kill": "under a moulding box that slipped from the chain", "who": "worker", "p": 0.015 },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.75, "call": "bone" },
         { "hurt": [4, 15], "who": "worker", "else": "bone" },
+        { "mark": "a death at the works", "on": "firm", "for": 0.25, "who": "boss", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
         { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
         { "need": "works owner/accident to answer for", "who": "boss", "with": "worker", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }, { "if": "firm.is/Smithy", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.2, "of": "tools", "who": "mates", "p": 0.15, "says": "saw the chain slip and the box come down on {by}" }
