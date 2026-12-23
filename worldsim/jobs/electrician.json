@@ -12,13 +12,14 @@
     {
       "id": "light in the house",
       "to": "home",
-      "rate": 0.03,
+      "rate": 0.012,
       "years": [192, 999],
       "more": [
-        { "if": "home.age", "from": 1, "to": 5, "times": 0.05 },
-        { "if": "year", "from": 206, "to": 192, "times": 0.25 },
-        { "if": "year", "from": 196, "to": 232, "times": 4.5 },
-        { "if": "year", "from": 255, "to": 290, "times": 0.6 },
+        { "if": "home.mark/power", "from": 0, "to": 1, "times": 0 },
+        { "if": "year", "from": 206, "to": 192, "times": 0.3 },
+        { "if": "year", "from": 196, "to": 232, "times": 5 },
+        { "if": "year", "from": 240, "to": 270, "times": 1.8 },
+        { "if": "home.age", "from": 2, "to": 0, "times": 3 },
         { "if": "person.purse", "from": 0.5, "to": 6, "times": 2.5 },
         { "if": "place.people", "from": 40, "to": 500, "times": 2 }
       ],
@@ -29,6 +30,9 @@
       "of": ["power", "house"],
       "says": "had electric light put in",
       "done": [
+        { "mark": "power" },
+        { "mark": "new wiring", "for": 30 },
+        { "mark": "lamps", "on": "person", "who": "family" },
         { "wear": -0.02 },
         { "news": "The first electric lamp burns in a house in {place}.", "weight": 0.8, "more": [{ "if": "year", "from": 200, "to": 204, "times": 0 }] },
         { "feel": "joy", "by": 0.2, "of": "power", "who": "family", "p": 0.55, "more": [{ "if": "year", "from": 215, "to": 250, "times": 0 }], "says": "the first evening with electric light" },
@@ -39,9 +43,13 @@
         { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.12, "more": [{ "if": "year", "from": 215, "to": 240, "times": 0 }], "says": "lit a house that had only known candles" }
       ],
       "bad": [
+        { "mark": "power" },
+        { "mark": "new wiring", "for": 30 },
+        { "mark": "lamps", "on": "person", "who": "family" },
         { "wear": 0.12 },
-        { "need": "electrician/faulty wiring", "who": "client", "p": 0.2 },
-        { "need": "fire fighter/house fire", "who": "client", "p": 0.04 },
+        { "need": "electrician/faulty wiring", "who": "client", "p": 0.15, "after": [10, 200] },
+        { "need": "electrician/faulty wiring", "else": true, "p": 0.3, "after": [700, 3650] },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.05, "after": [200, 3650] },
         { "tie": -0.15, "who": "client" },
         { "name": -0.04 }
       ],
@@ -52,10 +60,12 @@
     {
       "id": "faulty wiring",
       "to": "home",
-      "rate": 0.007,
+      "rate": 0.012,
       "years": [194, 999],
       "more": [
-        { "if": "year", "from": 238, "to": 194, "times": 0.1 },
+        { "if": "home.mark/power", "from": 1, "to": 0, "times": 0 },
+        { "if": "home.mark/new wiring", "from": 0, "to": 1, "times": 0.6 },
+        { "if": "year", "from": 245, "to": 200, "times": 1.5 },
         { "if": "home.wear", "from": 0.05, "to": 0.5, "times": 5 },
         { "if": "home.age", "from": 8, "to": 50, "times": 2.5 },
         { "if": "home.people", "from": 3, "to": 9, "times": 1.6 },
@@ -78,7 +88,8 @@
       ],
       "bad": [
         { "kill": "of a shock in their own kitchen", "who": "family", "p": 0.003, "more": [{ "if": "year", "from": 230, "to": 290, "times": 0.25 }] },
-        { "need": "fire fighter/house fire", "who": "client", "p": 0.15 },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.12 },
+        { "need": "electrician/faulty wiring", "who": "client", "p": 0.25, "after": [60, 900] },
         { "wear": 0.1 },
         { "feel": "anger", "by": 0.5, "of": "power", "who": "family", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "lost one of the house to wiring that {by} had passed" },
         { "tie": -0.8, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
@@ -92,8 +103,9 @@
       ],
       "undone": [
         { "kill": "of an electric shock at home", "who": "family", "p": 0.003, "more": [{ "if": "who.age", "from": 8, "to": 3, "times": 3 }, { "if": "year", "from": 230, "to": 290, "times": 0.25 }] },
+        { "need": "doctor/burn", "else": true, "p": 0.015 },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.08 },
-        { "need": "doctor/burn", "who": "family", "p": 0.015 },
+        { "need": "electrician/faulty wiring", "who": "client", "p": 0.2, "after": [200, 2500] },
         { "wear": 0.06 },
         { "feel": "fear", "by": 0.15, "of": "power", "who": "family", "p": 0.08, "says": "sparks from the wall in the night" }
       ]
@@ -101,10 +113,13 @@
     {
       "id": "power cut at home",
       "to": "home",
-      "rate": 0.03,
+      "rate": 0.018,
       "years": [194, 999],
       "more": [
-        { "if": "year", "from": 238, "to": 194, "times": 0.1 },
+        { "if": "home.mark/power", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 2.5 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.5 },
+        { "if": "year", "from": 245, "to": 200, "times": 1.3 },
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 },
         { "if": "home.people", "from": 3, "to": 9, "times": 1.8 },
         { "if": "year", "from": 240, "to": 285, "times": 0.5 }
@@ -117,7 +132,9 @@
       "of": ["power", "dark"],
       "says": "the house went dark",
       "done": [
-        { "tie": 0.05, "who": "client" }
+        { "learn": 0.001, "who": "worker" },
+        { "tie": 0.05, "who": "client", "so": true },
+        { "need": "electrician/faulty wiring", "who": "client", "else": true, "p": 0.08, "after": [20, 900] }
       ],
       "bad": [
         { "need": "electrician/faulty wiring", "who": "client", "p": 0.5 },
@@ -125,19 +142,21 @@
       ],
       "undone": [
         { "need": "doctor/broken bone", "who": "family", "p": 0.004, "more": [{ "if": "who.age", "from": 50, "to": 80, "times": 8 }] },
+        { "hurt": [3, 10], "else": true, "p": 0.02, "more": [{ "if": "year", "from": 260, "to": 240, "times": 0 }, { "if": "who.age", "from": 55, "to": 80, "times": 4 }], "says": "ill from days in an unheated house" },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.008 },
         { "feel": "fear", "by": 0.2, "of": "dark", "who": "family", "p": 0.15, "more": [{ "if": "who.age", "from": 9, "to": 13, "times": 0 }], "says": "the nights the house stayed black" },
-        { "feel": "anger", "by": 0.08, "of": "food", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 245, "to": 235, "times": 0 }], "says": "a cold box full of food gone bad" },
-        { "hurt": [3, 10], "who": "family", "p": 0.02, "more": [{ "if": "year", "from": 260, "to": 240, "times": 0 }, { "if": "who.age", "from": 55, "to": 80, "times": 4 }], "says": "ill from days in an unheated house" }
+        { "feel": "anger", "by": 0.08, "of": "food", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 245, "to": 235, "times": 0 }], "says": "a cold box full of food gone bad" }
       ]
     },
     {
       "id": "old wiring to tear out",
       "to": "home",
-      "rate": 0.004,
+      "rate": 0.012,
       "years": [235, 999],
       "more": [
-        { "if": "home.age", "from": 15, "to": 50, "times": 4 },
+        { "if": "home.mark/power", "from": 1, "to": 0, "times": 0 },
+        { "if": "home.mark/new wiring", "from": 0, "to": 1, "times": 0 },
+        { "if": "home.age", "from": 15, "to": 50, "times": 3 },
         { "if": "person.purse", "from": 0.5, "to": 4, "times": 2.5 }
       ],
       "days": 12,
@@ -147,13 +166,15 @@
       "of": ["power", "house"],
       "says": "had the old wiring torn out",
       "done": [
+        { "mark": "new wiring", "for": 40 },
         { "wear": -0.12 },
         { "tie": 0.1, "who": "client" },
         { "name": 0.03 }
       ],
       "bad": [
+        { "mark": "new wiring", "for": 40 },
         { "wear": 0.06 },
-        { "need": "electrician/faulty wiring", "who": "client", "p": 0.4 },
+        { "need": "electrician/faulty wiring", "who": "client", "p": 0.4, "after": [30, 1500] },
         { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "says": "paid for new wiring that was no better than the old", "p": 0.4 },
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 }
@@ -168,6 +189,7 @@
       "rate": 0.04,
       "years": [196, 999],
       "at": ["Cloth mill"],
+      "more": [ { "if": "firm.mark/power", "from": 0, "to": 1, "times": 0 } ],
       "days": 30,
       "wait": 90,
       "costs": 40,
@@ -175,11 +197,13 @@
       "of": ["power", "work"],
       "says": "had new lines laid through the loom hall",
       "done": [
+        { "mark": "power", "on": "firm", "for": 40 },
         { "tie": 0.1, "who": "client" },
         { "name": 0.04 }
       ],
       "bad": [
-        { "need": "mill owner/loom hall fire", "who": "client", "p": 0.2 },
+        { "mark": "power", "on": "firm", "for": 40 },
+        { "need": "mill owner/loom hall fire", "who": "client", "p": 0.25, "after": [30, 2000] },
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 }
       ],
@@ -228,9 +252,10 @@
       ],
       "says": "took a shock from a live wire",
       "then": [
-        { "feel": "fear", "by": 0.25, "of": "power", "who": "mates", "p": 0.2, "says": "saw the current take hold of {by}" },
         { "kill": "of an electric shock at work", "who": "worker", "p": 0.022, "more": [{ "if": "year", "from": 235, "to": 280, "times": 0.5 }] },
-        { "news": "{who} of {place}, who wired its houses, is killed by the current.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "grief", "by": 0.4, "of": "power", "who": "crew", "so": true, "says": "could not pull {by} off the live wire in time" },
+        { "news": "{who} of {place}, who wired its houses, is killed by the current.", "weight": 0.5, "so": true },
+        { "feel": "fear", "by": 0.25, "of": "power", "who": "crew", "else": true, "p": 0.3, "says": "saw the current take hold of {by}" },
         { "need": "doctor/burn", "who": "worker", "p": 0.45 },
         { "feel": "fear", "by": 0.25, "of": "power", "who": "worker", "p": 0.25 }
       ]
@@ -247,6 +272,7 @@
       "says": "came off a ladder with a coil of wire",
       "then": [
         { "kill": "in a fall from a ladder", "who": "worker", "p": 0.008, "more": [{ "if": "year", "from": 235, "to": 280, "times": 0.5 }] },
+        { "feel": "grief", "by": 0.3, "of": "height", "who": "crew", "so": true, "says": "was holding the foot of the ladder when {by} fell" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.6 },
         { "feel": "fear", "by": 0.2, "of": "height", "who": "worker", "p": 0.2 }
       ]
@@ -260,15 +286,15 @@
         { "if": "worker.years", "from": 8, "to": 30, "times": 5 },
         { "if": "year", "from": 270, "to": 300, "times": 0.5 }
       ],
-      "says": "began to cough from the dust of old walls and lofts",
+      "says": "breathed the dust of old walls and lofts for years",
       "then": [
-        { "need": "doctor/worn lungs", "who": "worker" },
+        { "need": "doctor/worn lungs", "who": "worker", "after": [300, 3000] },
         { "feel": "fear", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.5 }
       ]
     },
     {
       "id": "an old job burns",
-      "rate": 0.022,
+      "rate": 0.035,
       "years": [200, 999],
       "of": ["fire"],
       "more": [
@@ -279,12 +305,12 @@
       ],
       "says": "heard that a house they had wired years before was burning",
       "then": [
-        { "need": "fire fighter/house fire", "who": "other" },
-        { "feel": "anger", "by": 0.3, "of": "fire", "who": "other", "p": 0.6, "says": "the fire that began in wiring {by} laid" },
-        { "tie": -0.5, "who": "other" },
-        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker" },
-        { "name": -0.2 },
-        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.12 }
+        { "need": "fire fighter/house fire", "who": "other", "more": [{ "if": "who.mark/lamps", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.3, "of": "fire", "who": "other", "so": true, "p": 0.6, "says": "the fire that began in wiring {by} laid" },
+        { "tie": -0.5, "who": "other", "so": true },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "so": true },
+        { "name": -0.2, "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.12 }
       ]
     },
     {
