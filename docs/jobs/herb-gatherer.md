@@ -4,10 +4,10 @@
 Goes into the woods and up the slopes, brings home what the shop dries, and tells one leaf from the next. Without the job the drying loft stands empty, a cough gets nothing, and a doubtful basket is eaten unlooked at.
 
 ## 2. What turns up
-- **herbs for a cough**: only asked, by the healer, the doctor (worn lungs) and the stonecutter's dust. 15 a year.
-- **wrong plant**: a family's own basket in autumn (about 2 in 1,000 people a year, more in woods, poverty and bad harvests; not infants), and a wrong leaf from the gatherer. 34 a year, 0.3 dead. Plant poisoning is rare: modern mushroom deaths in France and Germany are about 0.04 per million a year. The old rate was surely higher, but by how much is a guess.
-- **herbs to dry**: 3 loads a year for each shop. 33 a year.
-- **what grows when the fields fail** (added): only in a failed harvest, mostly for poor homes. About 10 a year on average.
+- **herbs for a cough**: only asked, by the healer, the doctor (worn lungs) and the stonecutter's dust. 16 a year.
+- **wrong plant**: a family's own basket in autumn (about 2 in 1,000 people a year, more in woods, poverty and bad harvests; not infants), and a wrong leaf from the gatherer. 36 a year, about 0.1 dead. Plant poisoning is rare: modern mushroom deaths in France and Germany are about 0.04 per million a year. The old rate was surely higher, but by how much is a guess.
+- **herbs to dry**: 3 loads a year for each shop. 30 a year.
+- **what grows when the fields fail** (added): only in a failed harvest, mostly for poor homes. About 11 a year on average.
 
 ## 3. What it does to people
 The one helped sleeps, eats through a lean year, or has the wrong leaf thrown on the fire. A wrong leaf poisons the eater and sometimes the family at the same pot; after a death the family will not forgive the gatherer, will not eat from the woods, and the gatherer is sent off. Those the woods could not feed go to the back door of the shop. The gatherer falls on slopes, catches fever in the rain, is bitten by snakes, and finds the good ground felled.
@@ -16,10 +16,10 @@ The one helped sleeps, eats through a lean year, or has the wrong leaf thrown on
 Asked by: healer, doctor, stonecutter. Asks: apothecary's assistant (poor at the back door), bonesetter or doctor (broken bone), healer or doctor (fever), police officer (missing), mayor (feud). The healer's `near` lists the herb gatherer, so it also helps at sickbeds.
 
 ## 5. Measured (try_job.py with all finished cards, year 101 to 150)
-10 people, busy 16 %. In its worktree alone, herbs for a cough is 0, as the asking cards are missing.
-- "Inga Larsen, 66: let a wrong leaf go by at Ulla Haugen's."
-- "Olaf Eklund, 24: got through the lean year on what Runa Strom showed them grew wild."
-- "Inga Strom, 24: let a wrong leaf go by at Hakon Strom's." Behind it: a wrong plant, herbs for a cough, a herb drink.
+11 people, busy 11 %. In its worktree alone, herbs for a cough is 0, as the asking cards are missing.
+- "Alva Dunn, 20: let a wrong leaf go by at Shona Ryan's."
+- "Sheila Lennox, 16: got through the lean year on what Vlad Blaha showed them grew wild."
+- "Oisin Mackay, 28: will not reach into long grass without a stick."
 
 ## 6. In the game
 Before dawn a figure with a sack at the edge of the village; bunches under the rafters; in autumn people at the door with a basket to be looked at. When the dead walk, the gatherer knows what grows wild and what kills.

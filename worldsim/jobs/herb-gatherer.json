@@ -143,8 +143,8 @@
         { "name": 0.06 }
       ],
       "bad": [
-        { "hurt": [2, 8], "who": "family", "p": 0.3, "says": "had the gripes from roots that were not fit to eat" },
-        { "need": "herb gatherer/wrong plant", "who": "client", "with": "worker", "same": true, "p": 0.12 },
+        { "call": "leaf", "need": "herb gatherer/wrong plant", "who": "client", "with": "worker", "same": true, "p": 0.12 },
+        { "hurt": [2, 8], "who": "family", "else": "leaf", "p": 0.3, "says": "had the gripes from roots that were not fit to eat" },
         { "tie": -0.2, "who": "client" },
         { "name": -0.06 }
       ],
