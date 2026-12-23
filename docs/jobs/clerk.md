@@ -21,9 +21,9 @@ Asked for by: mayor (paper for the office). Asks for: scribe (complaint letter),
 
 ## 5. Measured
 348 clerks, busy 33 %; with all cards 531 and 22 %. Nothing to change. Three lives:
-- "Finbar Madden, 47: was turned down over a box Malcolm Kral had filled in wrong."
-- "Gaspar Nieves, 57: turned up a paper everybody had given up for lost. Behind it: Valeria Cruz, found that a paper of theirs had gone missing; and behind that: Cecilia Cruz, had a new child to be written into the register."
-- "Edith Sedlak, 17: turned up a paper everybody had given up for lost. Behind it: Ewan Connolly's paper had gone missing; and behind that: Alberto Ricci, had a stack of papers to get through."
+- "Jelena Svoboda, 75: was turned down over a box Ivana Krupa had filled in wrong. Behind it: had a claim to put in."
+- "Vera Bosco, 37: had Ylva Monti find the paper that settled it. Behind it: found that a paper of theirs had gone missing; and behind that: Flora Bosco, had a new child to be written into the register."
+- "Luz Aguilar, 84: waited a whole season for a paper that never came. Behind it: Svea Thorsen, had a stack of papers to get through."
 
 ## 6. In the game
 Morning: a queue at the window before it opens. Noon: pens, later keys, and a bell for the next one. Evening: stacks tied with string, one candle. Once the dead walk, the registers say who was born where, who is owed, and who never existed.
