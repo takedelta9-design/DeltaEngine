@@ -187,8 +187,8 @@ impl Rest {
 
 impl Data {
     pub fn load(path: &str) -> Data {
-        let b = std::fs::read(path).unwrap_or_else(|_| panic!("{} is missing: tools/humanoit/README.md says how it is made", path));
-        assert_eq!(&b[..4], b"HUMN");
+        let b = std::fs::read(path).unwrap_or_else(|_| panic!("The people are missing ({}). Run humanoit.bat once, it makes them.", path));
+        assert!(b.len() > 8 && &b[..4] == b"HUMN", "{} is no file of people. Run humanoit.bat once, it makes them.", path);
         let u = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
         let mut sec: HashMap<String, &[u8]> = HashMap::new();
         for i in 0..u(4) {
@@ -196,6 +196,7 @@ impl Data {
             let n = String::from_utf8_lossy(&b[o..o + 24]).trim_end_matches('\0').to_string();
             sec.insert(n, &b[u(o + 24)..u(o + 24) + u(o + 28)]);
         }
+        assert!(sec.contains_key("base"), "The people in {} are from before version 0.12.9. Run humanoit.bat once, it makes the new ones and keeps the old in backup.", path);
         fn get<T: bytemuck::Pod>(s: &HashMap<String, &[u8]>, n: &str) -> Vec<T> {
             bytemuck::pod_collect_to_vec(s[n])
         }

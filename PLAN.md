@@ -10,7 +10,7 @@ with 300 years of history who live in towns you can walk into, 34 kinds of anima
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
 no thirst, nothing to build.
 
-| part | today (0.12.5) | missing |
+| part | today (0.12.9) | missing |
 |---|---|---|
 | Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night; 2026-12-21, before 0.10.0) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |
@@ -30,6 +30,8 @@ no thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
+0. **Clothes and soft-body physics reworked** (the user, 2026-12-23, with 0.12.9). The people come from Humanoit now; clothes (`cloth.rs`, `cloth_dress.rs`, `tailoring.rs`) and soft tissue
+   (`human.rs`, `Soft`) were made for the bodies of before and only fitted to the new ones. How far the rework goes is not talked through yet
 1. **What came since 0.10.0 tried in the game** (up to 0.12.0 and the changes not numbered yet, `CHANGELOG.md`). To judge: how it sounds, and the frame time now that the sun no longer
    throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).

@@ -3,7 +3,12 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
-## Next
+## 0.12.9 (2026-12-23)
+New people, a life that goes on while the game is played, and houses that belong to somebody.
+
+**Still to be reworked: the clothes and the soft-body physics.** Both were made for the bodies of before and only fitted to the new ones. Known so far: shirt sleeves cut a ragged line
+where they come through a vest, big curls stick out beside a helmet, and eyes are dark under wide hats.
+
 **New people, from Humanoit.** Player, townspeople and everybody in the character creator have new bodies, faces, skins, eyes and teeth. MakeHuman is gone. **Run `humanoit.bat` once before you start the game**
 - 530 sliders, most of them in cm and mm: 34 body measurements, face, hands, feet, teeth
 - The character creator is laid out like Humanoit's editor: pages for body, face, hands, feet, skin and pose, eight starting faces, a search (Ctrl+F), and what the tape really measures. Click a number to type it, double-click a name to reset it, hold Shift for small steps
