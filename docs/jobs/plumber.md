@@ -18,7 +18,7 @@ Rates are guesses. A year, late in the history.
 - **The plumber:** scalds, knees, lead colic (to 235), old lagging in the lungs (205 to 290), foul air down a drain, frost nights. Proud of a street kept dry. One whose work killed carries shame, is accused, and may give up out of fear.
 
 ## 4. Threads
-It asks the mason, carpenter, electrician, fire fighter, doctor, lawyer and laboratory assistant. The master builder asks for water laid on. Fitter, metalworker and mason stand in; labourer and street keeper clear drains. No other job in the roster has gas in homes.
+It asks the mason, carpenter, electrician, fire fighter, doctor, lawyer and laboratory assistant. The master builder asks for water laid on, the street keeper for a drain where a gutter was left. Fitter, metalworker and mason stand in; labourer and street keeper clear drains. No other job in the roster has gas in homes.
 
 ## 5. Measured
 `try_job.py`, years 251 to 300, only this card there: nothing that has to be changed. 171 plumbers, busy 16 %. A year: 772 burst pipes (8 % badly, 2 % not done), 897 drains, 426 bathrooms, 10 frosts, 81 smells of gas. Dead a year: 0.12 by heaters, 0.10 by gas. Scalds 1.9, knees 5.5, lagging 0.5. 51,034 alive at the end. The one "to look at" (`who.age` 14 to 5) picks out children, whom the report does not count.
@@ -27,7 +27,7 @@ One plumber to 105 homes; the US has [504,500 plumbers](https://www.bls.gov/ooh/
 
 - **David Sawyer**, 21: a water heater he had put in killed somebody. At 26 he still fears what a badly set flue can do.
 - **Donal Horvat**, 11: heard Finlay Horvat coughing through the night. Behind it: Finlay had breathed the dust of old boiler lagging for years.
-- **Fergus Clancy**, 80: the pipe Malachy Orlov mended that burst again. Behind it: a pipe burst at home; and behind that: Valeria Clancy fought the great frost in the pipes.
+- **Fergus Clancy**, 80: the pipe Malachy Orlov mended that burst again. Behind it: a pipe burst at home; and behind that: Valeria Clancy, the great frost got into the pipes.
 
 ## 6. In the game
 Morning: a bag of tools and a length of pipe on the shoulder. By day: a trench in the street, hammering under a floor. A frost night: water down the steps, somebody running through the dark. Once the dead walk: the plumber knows where water and gas are shut off, draws the last clean water out of a house, and knows which drains a person fits through.

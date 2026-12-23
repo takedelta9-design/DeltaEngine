@@ -106,7 +106,7 @@
       "id": "frost in the pipes", "to": "place", "rate": 0.12, "years": [150, 999], "season": "winter",
       "days": 2, "wait": 3, "costs": 1, "dues": true,
       "risk": 0.1, "alone": 0.2,
-      "of": ["water", "cold"], "says": "fought the great frost in the pipes",
+      "of": ["water", "cold"], "says": "the great frost got into the pipes",
       "more": [
         { "if": "place.warm", "from": 14, "to": 22, "times": 0 },
         { "if": "place.warm", "from": 12, "to": 4, "times": 3 }
