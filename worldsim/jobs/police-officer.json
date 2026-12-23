@@ -12,7 +12,7 @@
       "id": "the round to walk",
       "to": "place",
       "rate": 4,
-      "years": [2, 999],
+      "years": [130, 999],
       "more": [
         { "if": "place.people", "from": 60, "to": 900, "times": 5 }
       ],
@@ -61,14 +61,14 @@
         { "feel": "joy", "by": 0.07, "of": "money", "who": "client", "p": 0.4, "says": "got back what a thief had taken" },
         { "tie": 0.12, "who": "client" },
         { "name": 0.03 },
-        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.25, "says": "never saw again what a thief took" },
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.25, "says": "did not get all of it back from a thief" },
         { "feel": "shame", "by": 0.3, "of": "law", "who": "other", "p": 0.35, "says": "was caught with what belonged to {by}", "more": [ { "if": "place.people", "from": 80, "to": 600, "times": 0.5 } ] },
         { "tie": -0.3, "who": "other", "p": 0.35, "more": [ { "if": "place.people", "from": 80, "to": 600, "times": 0.5 } ] },
         { "feel": "anger", "by": 0.25, "of": "law", "who": "other", "p": 0.08, "says": "was taken up over {by} and has not forgiven it", "more": [ { "if": "who.hot", "from": 0.3, "to": 0.8, "times": 2.5 } ] },
         { "feel": "weary", "by": 0.14, "of": "law", "who": "worker", "p": 0.15, "says": "had to take up {other}, a neighbour", "more": [ { "if": "place.people", "from": 80, "to": 400, "times": 0.1 } ] },
         { "tie": -0.15, "who": "worker", "p": 0.3, "says": "{other}" },
         { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "p": 0.12, "says": "tracked a thief down" },
-        { "need": "lawyer/somebody accused", "who": "other", "p": 0.1, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] }
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.1 }
       ],
       "bad": [
         { "feel": "anger", "by": 0.45, "of": "law", "who": "other", "p": 0.35, "says": "was taken up for a theft from {by} that was somebody else's doing" },
@@ -76,7 +76,7 @@
         { "feel": "fear", "by": 0.25, "of": "law", "who": "other", "p": 0.12, "says": "was locked up for nothing" },
         { "tie": -0.45, "who": "other", "p": 0.35 },
         { "tie": -0.35, "who": "worker", "p": 0.35, "says": "{other}" },
-        { "need": "lawyer/somebody accused", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.2 },
         { "need": "police officer/brawl in the street", "who": "other", "p": 0.08, "more": [ { "if": "who.hot", "from": 0.3, "to": 0.8, "times": 3 } ] },
         { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.5, "says": "never saw again what a thief took" },
         { "feel": "anger", "by": 0.25, "of": "law", "who": "client", "p": 0.25, "says": "{by} would not take up somebody they knew too well", "more": [ { "if": "place.people", "from": 80, "to": 400, "times": 0.2 } ] },
@@ -124,7 +124,9 @@
         { "need": "doctor/deep wound", "who": "client", "p": 0.05, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] }
       ],
       "bad": [
-        { "kill": "of a blow in a street fight", "who": "client", "p": 0.01, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
+        { "kill": "of a blow in a street fight", "who": "client", "p": 0.005, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
+        { "feel": "shame", "by": 0.7, "of": "law", "who": "other", "p": 0.6, "says": "struck the blow that killed {other}", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 } ] },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.6, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 } ] },
         { "need": "bonesetter/bone to set", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "need": "bonesetter/shoulder out of joint", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
@@ -139,8 +141,12 @@
       ],
       "undone": [
         { "kill": "in a street fight that nobody stopped", "who": "client", "p": 0.006, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
+        { "feel": "shame", "by": 0.7, "of": "law", "who": "other", "p": 0.6, "says": "struck the blow that killed {other}", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 } ] },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.6, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 } ] },
         { "need": "bonesetter/bone to set", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/deep wound", "who": "client", "p": 0.25, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "bonesetter/shoulder out of joint", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "anger", "by": 0.2, "of": "law", "who": "client", "p": 0.4, "says": "was beaten in the street and nobody came" },
         { "feel": "fear", "by": 0.12, "of": "crowd", "who": "street", "p": 0.2, "says": "watched a fight that nobody stopped" }
       ]
@@ -177,9 +183,9 @@
         { "need": "police officer/quarrel at home", "who": "client", "p": 0.08, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] }
       ],
       "bad": [
-        { "kill": "out in the open before the search came that way", "who": "client", "p": 0.07 },
-        { "need": "healer/fever to watch", "who": "client", "p": 0.4, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/high fever", "who": "client", "p": 0.4, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "kill": "out in the open before the search came that way", "who": "client", "p": 0.04 },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "anger", "by": 0.4, "of": "law", "who": "family", "p": 0.6, "says": "{by} led the search the wrong way", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
         { "tie": -0.3, "who": "family" },
         { "feel": "shame", "by": 0.45, "of": "night", "who": "worker", "says": "came too late for somebody who was missing", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
@@ -190,8 +196,8 @@
         { "kill": "alone out in the night, with nobody looking", "who": "client", "p": 0.05 },
         { "feel": "fear", "by": 0.3, "of": "night", "who": "family", "p": 0.4, "says": "waited all night for one who did not come", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
         { "feel": "anger", "by": 0.25, "of": "law", "who": "family", "p": 0.3, "says": "had to search alone", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
-        { "need": "healer/fever to watch", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/high fever", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] }
+        { "need": "healer/fever to watch", "who": "client", "p": 0.25, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.25, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] }
       ]
     },
     {
@@ -223,9 +229,10 @@
         { "need": "police officer/quarrel at home", "who": "client", "p": 0.08 }
       ],
       "bad": [
-        { "kill": "of a blow in a quarrel at home", "who": "client", "p": 0.003, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
-        { "need": "bonesetter/bone to set", "who": "client", "p": 0.12, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "client", "p": 0.12, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "kill": "of a blow in a quarrel at home", "who": "client", "p": 0.002, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
+        { "need": "lawyer/somebody accused", "who": "family", "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
+        { "need": "bonesetter/bone to set", "who": "client", "p": 0.06, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.06, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "anger", "by": 0.25, "of": "law", "who": "client", "p": 0.4, "says": "{by} called it their own affair and went away" },
         { "feel": "fear", "by": 0.2, "of": "law", "who": "family", "p": 0.15, "says": "saw {by} drag one of the family out of the house" },
         { "tie": -0.3, "who": "client" },
@@ -234,12 +241,13 @@
         { "need": "police officer/quarrel at home", "who": "client", "p": 0.25 }
       ],
       "undone": [
-        { "kill": "of a blow at home that nobody came to stop", "who": "client", "p": 0.002, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
+        { "kill": "of a blow at home that nobody came to stop", "who": "client", "p": 0.003, "more": [ { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
+        { "need": "lawyer/somebody accused", "who": "family", "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 18, "to": 16, "times": 0 } ] },
         { "feel": "weary", "by": 0.2, "of": "family", "who": "family", "p": 0.4, "says": "had a winter of shouting behind a shut door" },
         { "feel": "fear", "by": 0.18, "of": "house", "who": "family", "p": 0.12, "says": "was afraid to go home" },
         { "need": "police officer/somebody missing", "who": "family", "p": 0.02 },
-        { "need": "doctor/broken bone", "who": "client", "p": 0.06, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "need": "bonesetter/bone to set", "who": "client", "p": 0.06, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] }
+        { "need": "doctor/broken bone", "who": "client", "p": 0.07, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "bonesetter/bone to set", "who": "client", "p": 0.07, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] }
       ]
     },
     {
@@ -290,6 +298,7 @@
       "says": "was hurt taking somebody up",
       "then": [
         { "kill": "of a blow while taking somebody up", "who": "worker", "p": 0.001 },
+        { "need": "lawyer/somebody accused", "who": "other", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "kill": "in a crash on the way to a call", "who": "worker", "p": 0.0015, "more": [ { "if": "year", "from": 231, "to": 229, "times": 0 } ] },
         { "need": "bonesetter/bone to set", "who": "worker", "p": 0.35, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
@@ -346,7 +355,7 @@
     },
     {
       "id": "shot somebody",
-      "rate": 0.0007,
+      "rate": 0.0002,
       "years": [130, 999],
       "more": [
         { "if": "person.hot", "from": 0.3, "to": 0.9, "times": 3 },
@@ -359,7 +368,7 @@
         { "kill": "shot by the law", "who": "other", "p": 0.5 },
         { "feel": "shame", "by": 0.7, "of": "gun", "who": "worker", "says": "shot {other} dead on duty", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "feel": "fear", "by": 0.45, "of": "gun", "who": "worker", "p": 0.4 },
-        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.5 },
         { "name": -0.1 },
         { "news": "{who} shoots somebody dead on duty in {place}.", "weight": 1.2, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ]
