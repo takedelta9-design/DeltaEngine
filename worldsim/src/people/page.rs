@@ -62,7 +62,7 @@ pub fn pack(b: &Book, map: &[u8]) -> Vec<u8> {
     some(&["cwho", "cby", "cday", "cmore"], b.at.case, b.cases);
     // one row for every place, year after year: how many lived there
     let many = b.places.len();
-    o.put("pops", (0..many).flat_map(|p| (1..=YEARS).map(move |y| b.pop(y, p as u32))).collect());
+    o.put("pops", (0..many).flat_map(|p| (1..=b.years).map(move |y| b.pop(y, p as u32))).collect());
     let mut words = serde_json::from_str::<serde_json::Value>(&b.names()).unwrap_or_default();
     let job: Vec<u32> = words["job"].as_array().map(|l| l.iter().map(|x| x.as_u64().unwrap_or(0) as u32).collect()).unwrap_or_default();
     o.put("jtitle", job);
@@ -103,7 +103,7 @@ pub fn pack(b: &Book, map: &[u8]) -> Vec<u8> {
     for k in ["folks", "places", "news", "counts", "strains", "view"] {
         words[k] = v[k].clone();
     }
-    words["years"] = YEARS.into();
+    words["years"] = b.years.into();
     words["map"] = map.len().into();
     words["cols"] = serde_json::json!(o.cols);
     let w = words.to_string().into_bytes();
@@ -143,7 +143,7 @@ impl Book {
     }
     // whose life had the most in it
     fn fullest(&self, l: &past::Past, most: usize) -> Vec<u32> {
-        let mut found: Vec<(f32, u32)> = (0..self.people as u32).filter(|p| self.age(*p, if self.alive(*p) { TODAY } else { self.died(*p) }) > 24).map(|p| {
+        let mut found: Vec<(f32, u32)> = (0..self.people as u32).filter(|p| self.age(*p, if self.alive(*p) { self.today } else { self.died(*p) }) > 24).map(|p| {
             let kept: Vec<&past::Kept> = l.keeps.of(p).iter().map(|k| &l.kept[*k as usize]).collect();
             let feelings = kept.iter().map(|k| k.feel).collect::<HashSet<_>>().len() as f32;
             let why = kept.iter().map(|k| l.told[k.what as usize].text).collect::<HashSet<_>>().len() as f32;

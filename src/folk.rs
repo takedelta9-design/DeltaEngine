@@ -16,7 +16,7 @@ use crate::{inside, things, towns, world};
 use glam::{DVec2, Quat, Vec2, Vec3};
 use std::collections::HashMap;
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
-use worldsim::people::book::{Book, TODAY};
+use worldsim::people::book::Book;
 use worldsim::people::trades::*;
 
 pub const HOUR: f32 = 150.0; // seconds
@@ -101,17 +101,17 @@ impl Town {
         let t = towns::get()?;
         let (homes, firms) = numbers();
         let mut all: Vec<Dweller> = vec![];
-        for h in b.houses(place).iter().filter(|h| b.house(**h).to > TODAY) {
+        for h in b.houses(place).iter().filter(|h| b.house(**h).to > b.today) {
             let Some(home) = homes.get(h).copied() else { continue };
-            let mut l: Vec<u32> = b.lives(*h).iter().copied().filter(|p| b.alive(*p) && b.home(*p) == *h && b.age(*p, TODAY) >= ADULT).collect();
+            let mut l: Vec<u32> = b.lives(*h).iter().copied().filter(|p| b.alive(*p) && b.home(*p) == *h && b.age(*p, b.today) >= ADULT).collect();
             l.sort_by_key(|p| b.born(*p));
             let wealth = crate::build::of_home(b, *h, 0.0).wealth;
             for (rank, p) in l.into_iter().enumerate() {
-                let job = b.works_at(p, TODAY - 1).and_then(|f| Some((*firms.get(&f)?, b.trade(f) as u8)));
-                all.push(Dweller { who: p, home, job, woman: b.is_woman(p), age: b.age(p, TODAY), wealth, kin: b.family_of(p), rank: rank as u32, seed: worldsim::grid::hash(p ^ 0x7ea1), day: i32::MIN, plan: vec![] });
+                let job = b.works_at(p, b.today - 1).and_then(|f| Some((*firms.get(&f)?, b.trade(f) as u8)));
+                all.push(Dweller { who: p, home, job, woman: b.is_woman(p), age: b.age(p, b.today), wealth, kin: b.family_of(p), rank: rank as u32, seed: worldsim::grid::hash(p ^ 0x7ea1), day: i32::MIN, plan: vec![] });
             }
         }
-        let of = |kinds: &[usize]| -> Vec<u32> { b.businesses(place).iter().filter(|f| b.shop(**f).to > TODAY && kinds.contains(&b.trade(**f))).filter_map(|f| firms.get(f).copied()).collect() };
+        let of = |kinds: &[usize]| -> Vec<u32> { b.businesses(place).iter().filter(|f| b.shop(**f).to > b.today && kinds.contains(&b.trade(**f))).filter_map(|f| firms.get(f).copied()).collect() };
         let homes = all.iter().map(|d| (d.who, d.home)).collect();
         let _ = t;
         Some(Town { place, all, shops: of(&[SHOP, BAKER]), inns: of(&[INN]), homes })
@@ -437,7 +437,7 @@ struct Arrival {
     part: f32,
     body: Option<Box<Scene>>,
 }
-enum Ask { Town(u32), Way(Box<Errand>) }
+enum Ask { Book(Arc<Book>), Town(u32), Way(Box<Errand>) } // Book: another day has come, from now on this one counts
 enum Told { Town(Box<Town>), Way(Box<Arrival>), Lost(u32) }
 type Taken = Arc<Mutex<HashMap<(u32, u16), u32>>>;
 
@@ -1014,7 +1014,7 @@ impl Folk {
     }
     fn send(&mut self, player: &mut Scene, a: Ask) {
         if self.ask.is_none() {
-            let (Some(book), stock) = (self.book.clone(), player.stock()) else { return };
+            let (Some(mut book), stock) = (self.book.clone(), player.stock()) else { return };
             let (tx, rx) = mpsc::channel::<Ask>();
             let (out, back) = mpsc::channel::<Told>();
             let taken = self.taken.clone();
@@ -1022,6 +1022,7 @@ impl Folk {
                 let mut w = Errands { stock, taken };
                 for a in rx {
                     let r = match a {
+                        Ask::Book(b) => { book = b; None }
                         Ask::Town(p) => Town::new(&book, p).map(|t| Told::Town(Box::new(t))),
                         Ask::Way(e) => { let who = e.who; Some(w.run(*e).map_or(Told::Lost(who), |a| Told::Way(Box::new(a)))) }
                     };
@@ -1082,8 +1083,16 @@ impl Folk {
             }
             return;
         }
-        if self.book.is_none() {
-            self.book = towns::people();
+        crate::today::tick(self.day());
+        if let Some(b) = towns::people().filter(|b| self.book.as_ref().is_none_or(|o| !Arc::ptr_eq(o, b))) {
+            // Another day: the towns that are here are looked up again, and stay as they are until that is done
+            let first = self.book.replace(b.clone()).is_none();
+            if !first && self.ask.is_some() {
+                self.send(player, Ask::Book(b));
+                for p in self.towns.iter().map(|t| t.place).collect::<Vec<_>>() {
+                    self.send(player, Ask::Town(p));
+                }
+            }
         }
         let Some(book) = self.book.clone() else { return };
         self.trouble += dt;
@@ -1091,6 +1100,7 @@ impl Folk {
             match t {
                 Told::Town(t) => {
                     self.asked.retain(|p| *p != t.place);
+                    self.towns.retain(|o| o.place != t.place); // as it was yesterday
                     self.towns.push(*t);
                 }
                 Told::Lost(who) => {
@@ -1114,7 +1124,7 @@ impl Folk {
         let near = |p: u32| { let l = &book.places[p as usize]; towns::off(here, DVec2::new(l.at.0 as f64, l.at.1 as f64)).length() - l.wide };
         self.towns.retain(|t| near(t.place) < 520.0);
         for p in 0..book.places.len() as u32 {
-            if book.places[p as usize].to > TODAY && near(p) < 300.0 && !self.asked.contains(&p) && !self.towns.iter().any(|t| t.place == p) {
+            if book.places[p as usize].to > book.today && near(p) < 300.0 && !self.asked.contains(&p) && !self.towns.iter().any(|t| t.place == p) {
                 self.asked.push(p);
                 self.send(player, Ask::Town(p));
             }
@@ -1299,7 +1309,7 @@ impl Folk {
         let state = if !there { State::Walk } else { State::Stay };
         let stay = if a.goal.stay < 1.0e6 { a.goal.stay * (worldsim::grid::hash(a.who) >> 24) as f32 / 256.0 } else { f32::MAX };
         let goal = if there { Goal { stay, ..a.goal } } else { a.goal };
-        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, TODAY), None, a.deed.what, self.rain, self.warm), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, halt: 0.0, push: false, trade: None, laden: false };
+        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, book.today), None, a.deed.what, self.rain, self.warm), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, halt: 0.0, push: false, trade: None, laden: false };
         if !npcs.add(player, *sc, body, way) {
             self.free_spots(a.who);
         }
@@ -1408,7 +1418,7 @@ mod tests {
     use super::*;
     use crate::keys_test::Try;
     fn biggest(b: &Book) -> u32 {
-        (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY).max_by_key(|p| b.places[*p as usize].pop).unwrap()
+        (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > b.today).max_by_key(|p| b.places[*p as usize].pop).unwrap()
     }
     // #89: the day goes on while nobody is being moved
     #[test]
@@ -1458,6 +1468,66 @@ mod tests {
         for n in 2..=RING {
             let said: std::collections::HashSet<usize> = (0..40).map(|s| word(8.0 + s as f64 / HOUR as f64, 7, n)).collect();
             assert_eq!(said.len(), n);
+        }
+    }
+    // WORLD=worlds/<seed>, one with living.bin: days pass as in a game, and on each of them those who walk about are those who live there that morning
+    #[test]
+    fn days_pass() {
+        let dir = crate::landmap::dir();
+        if !std::path::Path::new(&dir).join("living.bin").is_file() {
+            return println!("SKIPPED: no living.bin in {dir}");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        crate::today::begin(8.2, &[]);
+        towns::load(&|_| {});
+        let w = towns::get().unwrap();
+        let first = towns::people().unwrap();
+        let begin = worldsim::people::YEARS * 365 + crate::start_day() as i32;
+        let mut before = first.clone();
+        let mut helped: Option<(u32, u64, i32)> = None;
+        for day in [0, 1, 2, 60, 200, 201] {
+            let t0 = std::time::Instant::now();
+            crate::today::tick(day);
+            while towns::people().unwrap().today != begin + day {
+                assert!(t0.elapsed().as_secs() < 60, "day {day} does not come");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let b = towns::people().unwrap();
+            let (mut here, mut work, mut died, mut away) = (0, 0, 0, 0);
+            for p in (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > b.today) {
+                let (t, old) = (Town::new(&b, p).unwrap(), Town::new(&before, p).unwrap());
+                for d in &t.all {
+                    assert!(b.alive(d.who) && b.known(d.who) && b.born(d.who) < b.today, "{} walks about", d.who);
+                    let s = w.solids[d.home as usize].inner.unwrap().seed;
+                    assert_eq!(s, b.home(d.who), "{} lives elsewhere", d.who);
+                    let job = b.works_at(d.who, b.today - 1).filter(|f| b.shop(*f).from < first.today);
+                    assert_eq!(d.job.map(|j| w.solids[j.0 as usize].inner.unwrap().seed ^ towns::FIRM), job, "{} works elsewhere", d.who);
+                    work += d.job.is_some() as usize;
+                }
+                here += t.all.len();
+                let now: std::collections::HashSet<u32> = t.all.iter().map(|d| d.who).collect();
+                for d in old.all.iter().filter(|d| !now.contains(&d.who)) {
+                    if b.alive(d.who) { away += 1 } else { died += 1 }
+                }
+            }
+            let new = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && !b.lives(*h).is_empty() && b.house(*h).from >= first.today).count();
+            println!("RESULT day {day}: {here} grown people about, {work} of them at work; since the day before {died} have died and {away} live elsewhere; {new} homes are not on the ground yet; {:.1} s", t0.elapsed().as_secs_f32());
+            // somebody is asked whether anybody needs help, and gets it: they do not wait any more on the next morning, and remember it
+            let open = &b.past.as_ref().unwrap().open;
+            if let Some(h) = helped.take() {
+                assert!(open.iter().all(|t| (t.who, t.what, t.since) != h), "nobody has seen to it");
+                let on_their_mind = b.weighs(h.0).unwrap_or_default();
+                println!("RESULT {} the next morning: {on_their_mind}", b.name(h.0));
+            }
+            if day < 2 {
+                let none = |_: &worldsim::people::book::past::Trouble| false;
+                let (said, t) = open.iter().find_map(|t| match b.help(t.who, b.house(b.home(t.who)).at, 0.0, &none) { (s, Some(t)) => Some((s, t)), _ => None }).unwrap();
+                println!("RESULT {}: {said} ({:.1} days, {})", b.name(t.who), t.days, if t.taught { "somebody is fetched" } else { "the player does it" });
+                crate::today::did(t.who, t.what, t.since);
+                assert!(b.help(t.who, (0.0, 0.0), 0.0, &|t| crate::today::seen_to(t.who, t.what, t.since)).1.is_none_or(|o| (o.what, o.since) != (t.what, t.since)), "it is offered again");
+                helped = Some((t.who, t.what, t.since));
+            }
+            before = b;
         }
     }
     // heads see each other in a room and through the front door, and not through the wall under the windows
@@ -1620,7 +1690,7 @@ mod tests {
         towns::load(&|_| {});
         let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return };
         let (mut bought, mut late) = (0, 0);
-        for p in (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > TODAY) {
+        for p in (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > b.today) {
             let Some(t) = Town::new(&b, p) else { continue };
             for day in 0..14 {
                 for i in 0..t.all.len() {

@@ -4,6 +4,15 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**Life goes on while the game is played.** Needs a new world: in one from before, time still stands still.
+- An hour of play is a day, and every midnight the world has gone on by one: people are born, die, marry, move, find work and lose it. The map, the talk and who is at work go along
+- It never runs out. The world is worked out a year at a time, as long as somebody plays
+- **You can change it.** Ask people whether anybody needs help. Who waits for a hand and nobody comes tells you so, or where to find a neighbour who does. See to it, and what would have come of it does not. It costs you up to four hours of the day, and they remember it
+- What was before you helped stays as it was; everything after follows from it. The saved game holds what you did
+- New houses stand, and empty ones are gone, the next time the world is loaded. No house ever moves
+- The first half of the year after the 300 has happened when the game begins, because it begins in June
+- Everybody has their own luck: one child more in one town no longer changes every life in the land. **The same seed makes another history than before**
+
 **The people of a world on the phone.** `people.html` (people.bat) is new: an app made for a phone that works on the PC too, half as large as before.
 - **Stories**: what led to what, step by step, with everybody in it to tap on. The best 3,000 of a world, by feeling or shuffled
 - **Lives**: anybody's life with work, family, what stays with them and what they know how to do. Somebody can be followed

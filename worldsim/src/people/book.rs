@@ -19,7 +19,6 @@ pub mod page;
 #[path = "risen.rs"]
 pub mod risen;
 
-pub const TODAY: i32 = YEARS * YEAR;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum To { World, Work, Ills, Place(u32), Person(u32), Firm(u32), Strain(u32), Home(u32) }
@@ -121,9 +120,16 @@ impl Index {
         &self.all[self.from[k as usize] as usize..self.from[k as usize + 1] as usize]
     }
 }
+// words that stand among the numbers
+fn letters(d: &[u32]) -> Vec<u8> {
+    d.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
 // where the columns of each kind begin
 struct At { person: usize, home: usize, event: usize, link: usize, cell: usize, firm: usize, job: usize, case: usize, street: usize, pop: usize, hit: usize, market: usize }
 pub struct Book {
+    pub today: i32, // the first day that has not been yet
+    pub years: i32, // so many have begun
+    sizes: HashMap<u32, u32>, // for how many people a business was built, where more have worked there since
     d: Vec<u32>,
     at: At,
     pub seed: u32,
@@ -151,7 +157,7 @@ pub struct Book {
     lives: Index,    // of a home: who is there today
     built: Index,    // of a place: its homes
     trades: Index,   // of a place: its businesses
-    past: Option<past::Past>, // what they went through; worlds of before have none
+    pub past: Option<past::Past>, // what they went through; worlds of before have none
 }
 
 const CAUSE: [&str; 12] = ["", "in infancy", "of a fever", "in an accident", "in childbirth", "by drowning", "of a weak heart", "of old age", "of it", "of hunger", "in a fire", "in the flood"];
@@ -203,15 +209,18 @@ fn an(t: &str) -> String {
 
 impl Book {
     pub fn read(dir: &Path) -> Option<Book> {
-        let b = std::fs::read(dir.join("people.bin")).ok()?;
-        let d: Vec<u32> = b.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
-        if d.len() < 16 || d[0] != MAGIC || d[2] != YEARS as u32 || d[14] != W as u32 {
+        let numbers = |name: &str| std::fs::read(dir.join(name)).ok().map(|b| b.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<u32>>());
+        Book::of(numbers("people.bin")?, numbers("lives.bin"))
+    }
+    pub(super) fn of(d: Vec<u32>, went: Option<Vec<u32>>) -> Option<Book> {
+        if d.len() < 16 || d[0] != MAGIC || d[2] < YEARS as u32 || d[14] != W as u32 {
             return None;
         }
         let n = |i: usize| d[i] as usize;
         let (people, homes, many, events, links, cells, words, firms, jobs, cases, streets) = (n(3), n(4), n(5), n(6), n(7), n(8), n(9), n(10), n(11), n(12), n(13));
-        let v: serde_json::Value = serde_json::from_slice(b.get(64..64 + words)?).ok()?;
-        let half = many.div_ceil(2) * YEARS as usize;
+        let v: serde_json::Value = serde_json::from_slice(&letters(d.get(16..16 + words / 4)?)).ok()?;
+        let years = d[2] as i32;
+        let half = many.div_ceil(2) * years as usize;
         let mut next = 16 + words / 4;
         let mut take = |n: usize| { next += n; next - n };
         let at = At { person: take(11 * people), home: take(5 * homes), event: take(5 * events), link: take(5 * links), cell: take(cells), firm: take(9 * firms), job: take(4 * jobs), case: take(4 * cases), street: take(4 * streets), pop: take(half), hit: take(half), market: take(many * 5 * W) };
@@ -272,8 +281,10 @@ impl Book {
         let built = of(many, at.home, homes, 0, NONE);
         let trades = of(many, at.firm, firms, 2, NONE);
         let rooms = v["rooms"].as_u64().unwrap_or(1) as u32;
-        let past = past::Past::read(dir, &d);
-        Some(Book { past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades })
+        let past = went.and_then(|l| past::Past::of(&l, &d));
+        let today = v["today"].as_i64().map_or(years * YEAR, |t| t as i32);
+        let sizes = v["built"].as_array().map_or(HashMap::new(), |l| l.iter().map(|b| (id(&b[0]), id(&b[1]))).collect());
+        Some(Book { today, years, sizes, past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades })
     }
 
     // ---- What is in the columns
@@ -311,7 +322,7 @@ impl Book {
         [self.pe(3, p), self.pe(4, p)].into_iter().filter(|m| *m != NONE)
     }
     fn near(&self, xy: u32, place: u32) -> (f32, f32) {
-        let p = self.places[place as usize].at;
+        let p = self.places.get(place as usize).map_or((0.0, 0.0), |p| p.at); // what is not built yet has none
         (p.0 + (xy & 65535) as u16 as i16 as f32 * 0.25, p.1 + (xy >> 16) as u16 as i16 as f32 * 0.25)
     }
     pub fn house(&self, h: u32) -> Spot {
@@ -328,11 +339,15 @@ impl Book {
         self.fi(0, f) >> 16
     }
     pub fn shop(&self, f: u32) -> Spot {
-        Spot { place: self.fi(2, f), at: self.near(self.fi(7, f), self.fi(2, f)), way: self.fi(8, f) as f32 / 65536.0 * std::f32::consts::TAU, half: firm_size(self.most(f)), from: self.fi(3, f) as i32, to: self.fi(4, f) as i32 }
+        Spot { place: self.fi(2, f), at: self.near(self.fi(7, f), self.fi(2, f)), way: self.fi(8, f) as f32 / 65536.0 * std::f32::consts::TAU, half: firm_size(self.size(f)), from: self.fi(3, f) as i32, to: self.fi(4, f) as i32 }
     }
     // how many worked there at most
     pub fn most(&self, f: u32) -> u32 {
         self.fi(1, f) >> 16
+    }
+    // and for how many it was built
+    pub fn size(&self, f: u32) -> u32 {
+        self.sizes.get(&f).copied().unwrap_or(self.most(f))
     }
     pub fn firm(&self, f: u32) -> String {
         called(self.trade(f), (self.fi(0, f) >> 8 & 255) as usize, self.family(self.fi(1, f) & 65535), &self.places[self.fi(2, f) as usize].name, f)
@@ -374,7 +389,7 @@ impl Book {
         (self.near(d[1], d[0]), self.near(d[2], d[0]), d[3] as i32)
     }
     fn yearly(&self, from: usize, year: i32, place: u32) -> u32 {
-        if !(1..=YEARS).contains(&year) {
+        if !(1..=self.years).contains(&year) {
             return 0;
         }
         self.d[from + (year as usize - 1) * self.places.len().div_ceil(2) + place as usize / 2] >> (16 * (place % 2)) & 65535
@@ -421,13 +436,13 @@ impl Book {
             *known.entry(t).or_insert_with(|| { titles.push(t); titles.len() - 1 })
         }).collect();
         let firms: Vec<String> = (0..self.firms as u32).map(|f| self.firm(f)).collect();
-        let what: Vec<String> = (0..self.firms as u32).map(|f| { let t = &TRADES[self.trade(f)]; t.word(&t.name, self.shop(f).to.min(TODAY - 1)).to_lowercase() }).collect();
+        let what: Vec<String> = (0..self.firms as u32).map(|f| { let t = &TRADES[self.trade(f)]; t.word(&t.name, self.shop(f).to.min(self.today - 1)).to_lowercase() }).collect();
         let ills: Vec<&str> = (0..self.strains.len() as u32).map(|k| self.ill_name(k)).collect();
         serde_json::json!({ "firms": firms, "what": what, "titles": titles, "job": job, "ills": ills, "public": TRADES.iter().map(|t| t.public).collect::<Vec<_>>() }).to_string()
     }
     // all that somebody worked at: the business, from and until when
     pub fn jobs(&self) -> impl Iterator<Item = (u32, i32, i32)> + '_ {
-        (0..self.jobs as u32).map(|k| self.spell(k)).map(|x| (x.firm, x.from, x.to))
+        (0..self.jobs as u32).map(|k| self.spell(k)).filter(|x| x.who != NONE).map(|x| (x.firm, x.from, x.to))
     }
     pub fn works_at(&self, p: u32, day: i32) -> Option<u32> {
         self.job(p, day).map(|j| j.firm)
@@ -464,7 +479,7 @@ impl Book {
     pub fn about_home(&self, h: u32) -> (String, String) {
         let l = self.lives(h);
         let mut names: Vec<&str> = vec![];
-        for p in l.iter().filter(|p| self.age(**p, TODAY) > 17) {
+        for p in l.iter().filter(|p| self.age(**p, self.today) > 17) {
             let n = self.family(self.pe(0, *p) >> 16);
             if !names.contains(&n) {
                 names.push(n);
@@ -570,7 +585,7 @@ impl Book {
     }
     fn life(&self, p: u32) -> Vec<Line> {
         let (he, his, him) = if self.woman(p) { ("She", "Her", "her") } else { ("He", "His", "him") };
-        let end = if self.alive(p) { TODAY } else { self.died(p) };
+        let end = if self.alive(p) { self.today } else { self.died(p) };
         let mut o: Vec<(i32, i32, Vec<Bit>)> = vec![];
         let mine = self.children(p);
         let (mother, from) = (self.pe(3, p), self.pe(7, p));
@@ -735,6 +750,13 @@ impl Book {
             To::Home(h) => self.home_page(h),
         }
     }
+    // Whoever is not born yet, and what is not built yet, has a number already in a year that is under way, but nobody knows of them
+    pub fn known(&self, p: u32) -> bool {
+        self.born(p) < self.today
+    }
+    fn begun(&self, f: u32) -> bool {
+        self.fi(2, f) != NONE
+    }
     fn open(&self, f: u32) -> bool {
         self.fi(4, f) as i32 == ALIVE
     }
@@ -742,7 +764,7 @@ impl Book {
         let c = self.counts.last().unwrap();
         let open = (0..self.firms as u32).filter(|f| self.open(*f)).count();
         let lead = vec![
-            s(format!("{} people have lived here in {YEARS} years. {} of them are alive today, in {} places, with {} businesses. See ", thousands(self.people), thousands(c[0] as usize), c[1], thousands(open))),
+            s(format!("{} people have lived here in {} years. {} of them are alive today, in {} places, with {} businesses. See ", thousands((0..self.people as u32).filter(|p| self.known(*p)).count()), self.years, thousands(c[0] as usize), c[1], thousands(open))),
             Bit::Link("what they do".into(), To::Work),
             s(" and "),
             Bit::Link("what made them ill".into(), To::Ills),
@@ -755,7 +777,7 @@ impl Book {
     }
     fn person(&self, p: u32) -> Page {
         let alive = self.alive(p);
-        let day = if alive { TODAY - 1 } else { self.died(p) };
+        let day = if alive { self.today - 1 } else { self.died(p) };
         let a = self.age(p, day);
         let mut lead = if alive {
             vec![s(if a < 1 { "Born this year, lives in ".into() } else { format!("{} old, lives in ", count(a as usize, "year", "years")) }), self.place(self.house(self.home(p)).place), s(".")]
@@ -813,7 +835,7 @@ impl Book {
             lead.extend([s(if q.founder == NONE { ", by people from " } else { ", with people from " }), self.place(q.mother)]);
         }
         let mut homes: Vec<u32> = self.houses(t).iter().copied().filter(|h| !self.lives(*h).is_empty()).collect();
-        let mut firms: Vec<(u32, usize)> = self.businesses(t).iter().filter(|f| self.open(**f)).map(|f| (*f, self.staff(*f, TODAY - 1).len())).collect();
+        let mut firms: Vec<(u32, usize)> = self.businesses(t).iter().filter(|f| self.open(**f)).map(|f| (*f, self.staff(*f, self.today - 1).len())).collect();
         firms.sort_by_key(|f| std::cmp::Reverse(f.1));
         lead.push(s(if q.to != ALIVE {
             format!(". Nobody has lived here since year {}.", year(q.to))
@@ -834,7 +856,7 @@ impl Book {
             parts.push(("Trade".to_string(), self.trade_of(t)));
             let mut l: Vec<Line> = firms.iter().take(60).map(|f| {
                 let t = &TRADES[self.trade(f.0)];
-                line(NEVER, vec![self.at_work(f.0), s(format!("  {}, {}", t.word(&t.name, TODAY - 1).to_lowercase(), count(f.1, "person", "people")))])
+                line(NEVER, vec![self.at_work(f.0), s(format!("  {}, {}", t.word(&t.name, self.today - 1).to_lowercase(), count(f.1, "person", "people")))])
             }).collect();
             if firms.len() > 60 {
                 l.push(line(NEVER, vec![s(format!("And {} smaller ones.", firms.len() - 60))]));
@@ -877,9 +899,9 @@ impl Book {
         let mut now = self.lives(h).to_vec();
         now.sort_by_key(|p| self.born(*p));
         let about = |p: u32| {
-            let mut b = vec![self.who(p), s(format!("  {}", self.age(p, TODAY - 1)))];
-            if let Some(j) = self.job(p, TODAY - 1) {
-                b.extend([s(format!(", {} at ", self.title_in(j.firm, j.boss, p, TODAY - 1))), self.at_work(j.firm)]);
+            let mut b = vec![self.who(p), s(format!("  {}", self.age(p, self.today - 1)))];
+            if let Some(j) = self.job(p, self.today - 1) {
+                b.extend([s(format!(", {} at ", self.title_in(j.firm, j.boss, p, self.today - 1))), self.at_work(j.firm)]);
             }
             line(NEVER, b)
         };
@@ -907,7 +929,7 @@ impl Book {
                 b.push(s(", "));
             }
             b.push(self.who(*p));
-            b.push(s(format!(" {}", self.age(*p, TODAY - 1))));
+            b.push(s(format!(" {}", self.age(*p, self.today - 1))));
         }
         b
     }
@@ -933,7 +955,7 @@ impl Book {
         let at = self.shop(f);
         let t = &TRADES[self.trade(f)];
         let open = at.to == ALIVE;
-        let day = if open { TODAY - 1 } else { at.to };
+        let day = if open { self.today - 1 } else { at.to };
         let staff = self.staff(f, day).len();
         let mut lead = vec![s(format!("{} in ", t.word(&t.name, day))), self.place(at.place), s(format!(", opened in year {} by ", year(at.from))), self.who(self.fi(6, f)), s(".")];
         lead.push(s(if open {
@@ -947,7 +969,7 @@ impl Book {
         }));
         lead.push(s(if self.most(f) as usize > staff + 1 { format!(", at most there were {}.", self.most(f)) } else { ".".into() }));
         if open {
-            let uses: Vec<String> = t.needs(YEARS).filter(|u| u.1 > 0.0).map(|u| WARES[u.0].name.to_lowercase()).collect();
+            let uses: Vec<String> = t.needs(self.years).filter(|u| u.1 > 0.0).map(|u| WARES[u.0].name.to_lowercase()).collect();
             lead.push(s(format!(" Here {} costs {:.0} % of the usual price.{}", WARES[t.ware].unit, self.market(at.place, 0, t.ware) * 100.0, if uses.is_empty() { String::new() } else { format!(" It needs {}.", uses.join(" and ")) })));
         }
         let l: Vec<Job> = self.staffed.of(f).iter().map(|k| self.spell(*k)).collect();
@@ -976,7 +998,7 @@ impl Book {
             self.who(x.first),
             s(format!(", {}, was the first to have it, in ", self.age(x.first, x.from))),
             self.place(x.place),
-            s(format!(", on {}. {} fell ill in {}, {}. At worst {} had it at the same time. {}", date(x.from), thousands(x.cases as usize), count(x.seen.len(), "place", "places"), if x.dead == 0 { "nobody died".into() } else { format!("{} died", thousands(x.dead as usize)) }, thousands(x.peak as usize), if x.till >= TODAY { "It still goes round.".into() } else { format!("The last one got over it on {}.", date(x.till)) })),
+            s(format!(", on {}. {} fell ill in {}, {}. At worst {} had it at the same time. {}", date(x.from), thousands(x.cases as usize), count(x.seen.len(), "place", "places"), if x.dead == 0 { "nobody died".into() } else { format!("{} died", thousands(x.dead as usize)) }, thousands(x.peak as usize), if x.till >= self.today { "It still goes round.".into() } else { format!("The last one got over it on {}.", date(x.till)) })),
         ];
         let l: Vec<Ill> = self.outbreak.of(k).iter().map(|c| self.case(*c)).collect();
         // the shares are of those who caught it here, from somebody or the water: not of the first one, who brought it
@@ -1008,7 +1030,7 @@ impl Book {
             Line { when: day_of(w.1), day: w.1, bits: b }
         }).collect();
         let mut parts = vec![("How it went round".to_string(), round), ("Where it went".into(), went)];
-        let dead: Vec<&Ill> = l.iter().filter(|c| c.dies && c.ends <= TODAY).collect();
+        let dead: Vec<&Ill> = l.iter().filter(|c| c.dies && c.ends <= self.today).collect();
         if !dead.is_empty() {
             let mut o: Vec<Line> = dead.iter().take(60).map(|c| Line { when: day_of(c.ends), day: c.ends, bits: vec![self.who(c.who), s(format!(", {}, in {}", self.age(c.who, c.ends), self.places[c.place as usize].name))] }).collect();
             if dead.len() > 60 {
@@ -1048,11 +1070,11 @@ impl Book {
         }
         let all: usize = n.iter().sum();
         let shut = (0..self.firms as u32).filter(|f| self.ended(*f) == Ended::Broke as u32).count();
-        let lead = vec![s(format!("{} people work today, in {} businesses. {} businesses have been opened since the landing, {} of them could not pay their debts.", thousands(all), thousands(size.iter().filter(|s| **s > 0).count()), thousands(self.firms), thousands(shut)))];
+        let lead = vec![s(format!("{} people work today, in {} businesses. {} businesses have been opened since the landing, {} of them could not pay their debts.", thousands(all), thousands(size.iter().filter(|s| **s > 0).count()), thousands((0..self.firms as u32).filter(|f| self.begun(*f)).count()), thousands(shut)))];
         let mut o: Vec<usize> = (0..K).filter(|k| n[*k] > 0).collect();
         o.sort_by_key(|k| std::cmp::Reverse(n[*k]));
         let what = o.iter().map(|k| line(NEVER, vec![s(format!("{}: {} people, {:.1} %", TRADES[*k].name[1], thousands(n[*k]), n[*k] as f32 / all as f32 * 100.0))])).collect();
-        let mut l: Vec<u32> = (0..self.firms as u32).collect();
+        let mut l: Vec<u32> = (0..self.firms as u32).filter(|f| self.begun(*f)).collect();
         l.sort_by_key(|f| std::cmp::Reverse(size[*f as usize]));
         let large = l.iter().take(25).map(|f| line(NEVER, vec![self.at_work(*f), s(" in "), self.place(self.fi(2, *f)), s(format!("  {} people", size[*f as usize]))])).collect();
         let mut old: Vec<u32> = (0..self.firms as u32).filter(|f| self.open(*f) && !TRADES[self.trade(*f)].public).collect();
@@ -1076,9 +1098,9 @@ impl Book {
         let inside = format!(" {t}");
         let hit = |n: &str| n.starts_with(&t) || n.contains(&inside);
         // who is alive first, then the latest
-        let mut l: Vec<(bool, u32)> = (0..self.people as u32).rev().filter(|p| hit(&self.name(*p).to_lowercase())).take(400).map(|p| (!self.alive(p), p)).collect();
+        let mut l: Vec<(bool, u32)> = (0..self.people as u32).rev().filter(|p| self.known(*p)).filter(|p| hit(&self.name(*p).to_lowercase())).take(400).map(|p| (!self.alive(p), p)).collect();
         l.sort();
-        let mut f: Vec<(bool, u32)> = (0..self.firms as u32).filter(|f| hit(&self.firm(*f).to_lowercase())).map(|f| (!self.open(f), f)).collect();
+        let mut f: Vec<(bool, u32)> = (0..self.firms as u32).filter(|f| self.begun(*f)).filter(|f| hit(&self.firm(*f).to_lowercase())).map(|f| (!self.open(f), f)).collect();
         f.sort();
         for (_, f) in f.iter().take(most.saturating_sub(o.len()) / 3) {
             let x = self.shop(*f);
@@ -1088,7 +1110,7 @@ impl Book {
             if o.len() >= most {
                 break;
             }
-            let about = if gone { format!("{} to {}", if year(self.born(p)) < 1 { "over the sea".into() } else { year(self.born(p)).to_string() }, year(self.died(p))) } else { format!("{}, {}", self.age(p, TODAY - 1), self.places[self.house(self.home(p)).place as usize].name) };
+            let about = if gone { format!("{} to {}", if year(self.born(p)) < 1 { "over the sea".into() } else { year(self.born(p)).to_string() }, year(self.died(p))) } else { format!("{}, {}", self.age(p, self.today - 1), self.places[self.house(self.home(p)).place as usize].name) };
             o.push((self.name(p), about, To::Person(p)));
         }
         o

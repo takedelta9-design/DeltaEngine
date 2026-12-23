@@ -56,6 +56,7 @@ mod trail;
 mod motes;
 mod tex;
 mod tour;
+mod today;
 mod towns;
 mod yards;
 mod gamepad;
@@ -3637,6 +3638,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let mut start = start;
             if let Some(s) = &save {
                 s.params(&mut start);
+                today::begin(s.clock.unwrap_or(0.0), &s.deeds);
                 grove::choose([s.at[0] as f32, s.at[1] as f32]);
                 world::set_org(world::org_near(glam::DVec2::new(s.at[0], s.at[1])));
             }
@@ -5019,6 +5021,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.folk.tick(&mut self.npcs, sc, st, dt, over);
                             ticked = true;
                             self.talk.tick(&mut self.folk, &mut self.npcs, sc, dt);
+                            // the hours the player has worked for somebody: for the sun, the weather and the stomach
+                            let h = std::mem::take(&mut self.talk.passed);
+                            if h > 0.0 {
+                                self.folk.clock += h as f64;
+                                self.wild.hours += h;
+                                self.sun_t = 0.0;
+                                sc.hunger.step(h, false);
+                            }
                             let npc_hit = self.npcs.step_all(sc, st, preview_eye, dt);
                             if let Some(f) = sc.act.hands.struck.take() {
                                 let hit = self.npcs.shoved(sc, f);

@@ -9,7 +9,7 @@ use crate::build::{self, Mass, Opening, OVER};
 use crate::pipes::Keeps;
 use glam::{DVec2, Vec2};
 use std::collections::HashMap;
-use worldsim::people::book::{Book, TODAY};
+use worldsim::people::book::Book;
 use worldsim::people::{roads, trades};
 
 const LONG: f64 = 262144.0;
@@ -161,10 +161,13 @@ enum Item {
     Field(DVec2, Vec2, Vec2, u32), // country.rs: middle, way, half, what grows and what goes round it
 }
 static TOWNS: std::sync::OnceLock<Option<Towns>> = std::sync::OnceLock::new();
-static PEOPLE: std::sync::OnceLock<std::sync::Arc<Book>> = std::sync::OnceLock::new();
-// everybody who lives there
+static PEOPLE: std::sync::RwLock<Option<std::sync::Arc<Book>>> = std::sync::RwLock::new(None);
+// everybody who lives there, as of this morning (today.rs)
 pub fn people() -> Option<std::sync::Arc<Book>> {
-    PEOPLE.get().cloned()
+    PEOPLE.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+pub fn now(b: std::sync::Arc<Book>) {
+    *PEOPLE.write().unwrap_or_else(|e| e.into_inner()) = Some(b);
 }
 pub fn get() -> Option<&'static Towns> {
     TOWNS.get()?.as_ref()
@@ -237,8 +240,10 @@ pub fn load(told: &(dyn Fn(f32) + Sync)) {
         let t0 = Instant::now();
         match book(landmap::dir().as_ref(), told) {
             Ok(b) => {
+                let n = std::thread::available_parallelism().map_or(6, |n| n.get() * 3 / 4).clamp(2, 12);
+                let b = crate::today::first(landmap::dir().as_ref(), n).unwrap_or(b);
                 let t = Towns::of(&b);
-                let _ = PEOPLE.set(std::sync::Arc::new(b));
+                now(std::sync::Arc::new(b));
                 println!("towns: {} houses and bridges in {} places, after {:.1} s", t.solids.len(), t.places.len(), t0.elapsed().as_secs_f32());
                 Some(t)
             }
@@ -252,15 +257,15 @@ pub fn load(told: &(dyn Fn(f32) + Sync)) {
 impl Towns {
     fn of(b: &Book) -> Towns {
         let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
-        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > TODAY).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
-        let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > TODAY).map(|f| (b.shop(f), firm_look(b.trade(f), b.most(f), f), f ^ FIRM, b.trade(f) as u8));
+        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
+        let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today).map(|f| (b.shop(f), firm_look(b.trade(f), b.size(f), f), f ^ FIRM, b.trade(f) as u8));
         let all: Vec<_> = homes.chain(firms).collect();
         // (in the order of `all`)
-        let who: Vec<(bool, u32)> = (0..b.homes as u32).filter(|h| b.house(*h).to > TODAY).map(|h| (false, h)).chain((0..b.firms as u32).filter(|f| b.shop(*f).to > TODAY).map(|f| (true, f))).collect();
+        let who: Vec<(bool, u32)> = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today).map(|h| (false, h)).chain((0..b.firms as u32).filter(|f| b.shop(*f).to > b.today).map(|f| (true, f))).collect();
         let facts = |i: usize, ground: f32| match who[i] { (false, h) => build::of_home(b, h, ground), (true, f) => build::of_firm(b, f, ground) };
         // ---- streets
         let streets = (0..b.streets).map(|k| { let (p, q, _) = b.street(k); Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
-        let places = b.places.iter().filter(|p| p.to > TODAY).map(|p| (xy(p.at), p.wide)).collect();
+        let places = b.places.iter().filter(|p| p.to > b.today).map(|p| (xy(p.at), p.wide)).collect();
         Towns::raise(all, &facts, streets, &b.roads, places)
     }
     // Stands up what is told: buildings, streets (`ways`), roads with their bridges, places. Heights are looked up on the ground they stand on

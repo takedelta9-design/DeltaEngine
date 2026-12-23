@@ -13,6 +13,7 @@ use super::hunger::Hunger;
 use super::*;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use worldsim::people::lives::Deed;
 
 const DIR: &str = "saves";
 const FORM: u32 = 1; // raise it when older programs could no longer read what is written
@@ -58,6 +59,7 @@ pub struct Save {
     pub houses: Vec<u32>, // the houses in which something was moved: all their things are in the list
     pub clock: Option<f64>, // hours since the midnight before the first day
     pub known: Vec<(u32, f32)>, // the people of the towns the player has talked to, and what they think of them
+    pub deeds: Vec<Deed>, // what the player did for somebody; what came of it follows from that
     pub gone: Vec<u64>, // the animals that have died
     pub hunger: Option<Hunger>, // games from before there was hunger do not say
     pub person: String,
@@ -134,6 +136,10 @@ impl Who {
 fn nums(t: &str) -> Vec<f64> {
     t.split_whitespace().map_while(|x| x.parse::<f64>().ok().filter(|v| v.is_finite())).collect()
 }
+fn deed(t: &str) -> Option<Deed> {
+    let mut l = t.split_whitespace();
+    Some(Deed { day: l.next()?.parse().ok()?, who: l.next()?.parse().ok()?, what: u64::from_str_radix(l.next()?, 16).ok()?, since: l.next()?.parse().ok()? })
+}
 fn some<const N: usize>(t: &str) -> Option<[f64; N]> {
     nums(t).get(..N)?.try_into().ok()
 }
@@ -187,6 +193,7 @@ impl Save {
         s.clock = Some(folk.clock);
         s.known = folk.known.iter().map(|(w, l)| (*w, *l)).collect();
         s.known.sort_by_key(|k| k.0);
+        s.deeds = today::deeds();
         s.gone = r.birds.borrow().iter().flat_map(|b| b.fauna.gone.iter().copied()).collect();
         s.gone.sort();
         s.scene(sc);
@@ -239,6 +246,7 @@ impl Save {
         self.houses.iter().for_each(|h| o += &format!("house {h}\n"));
         self.clock.iter().for_each(|c| o += &format!("clock {c:.4}\n"));
         self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
+        self.deeds.iter().for_each(|d| o += &format!("deed {} {} {:x} {}\n", d.day, d.who, d.what, d.since));
         self.hunger.iter().for_each(|h| o += &format!("hunger {} {}\n", h.kcal, h.starved));
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
@@ -279,6 +287,7 @@ impl Save {
                 "taken" => s.taken.extend(some::<4>(v).map(|n| (n[0] as u32, n[1] as u32, glam::IVec2::new(n[2] as i32, n[3] as i32)))),
                 "house" => s.houses.push(v.trim().parse().ok()?),
                 "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
+                "deed" => s.deeds.extend(deed(v)),
                 "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
                 "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
                 "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),

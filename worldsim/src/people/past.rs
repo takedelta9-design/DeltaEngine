@@ -2,17 +2,20 @@
 // exactly that one; a world without it, or from before there was one, reads as it always did.
 use super::*;
 use crate::people::jobs::{cards, FEELINGS};
-use crate::people::{End, Sim};
+use crate::people::Sim;
 
 const LIVES: u32 = 0x3256_494C;
 pub struct Told { pub day: i32, pub who: u32, pub by: u32, pub and: u32, pub text: u32, pub place: u32, pub because: u32, pub card: u32 }
 pub struct Kept { pub who: u32, pub feel: usize, pub by: f32, pub day: i32, pub what: u32 }
 pub struct Can { pub who: u32, pub card: u32, pub much: f32, pub years: f32 }
+// somebody has waited since that day, and nobody comes: `why`, as in lives.rs. Until `till` they hope for it. `taught`: nobody can do it who has not learnt it `days`: what work it is for one who knows how
+pub struct Trouble { pub who: u32, pub since: i32, pub what: u64, pub card: u32, pub text: u32, pub by: u32, pub and: u32, pub why: u8, pub days: f32, pub till: i32, pub taught: bool }
 pub struct Past {
     role: Vec<u32>,
     pub told: Vec<Told>,
     pub(super) texts: Vec<String>,
     pub(super) cards: Vec<String>,
+    pub open: Vec<Trouble>, // who waits for help this morning
     pub(super) kept: Vec<Kept>,
     pub(super) skills: Vec<Can>,
     pub(super) how: HashMap<u32, u32>, // who died of something with a name: what it was
@@ -24,16 +27,17 @@ pub struct Past {
 fn sum(d: &[u32]) -> u32 {
     d.iter().fold(7, |a, x| a.wrapping_mul(16777619) ^ x)
 }
-pub(in crate::people) fn write(s: &Sim, people: &[u8], dir: &Path) -> Result<(), End> {
+// what stands in lives.bin, beside these columns of people.bin
+pub(in crate::people) fn columns(s: &Sim, people: &[u32]) -> Vec<u32> {
     let l = &s.lives;
-    let d: Vec<u32> = people.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
-    let words = serde_json::json!({ "texts": l.texts, "cards": cards().all.iter().map(|c| c.job.as_str()).collect::<Vec<_>>() }).to_string();
+    let open: Vec<serde_json::Value> = l.open.iter().map(|o| serde_json::json!([o.who, o.since, format!("{:x}", o.what), o.card, o.text, o.by, o.and, o.why, o.days, o.till, o.taught])).collect();
+    let words = serde_json::json!({ "open": open, "texts": l.texts, "cards": cards().all.iter().map(|c| c.job.as_str()).collect::<Vec<_>>() }).to_string();
     let mut words = words.into_bytes();
     words.resize(words.len().div_ceil(4) * 4, b' ');
     let mut how: Vec<(u32, u32)> = l.how.iter().map(|h| (*h.0, *h.1)).collect();
     how.sort();
     let (kept, skills): (usize, usize) = (l.minds.iter().map(|m| m.mem.len()).sum(), l.minds.iter().map(|m| m.skill.len()).sum());
-    let mut o: Vec<u32> = vec![LIVES, sum(&d), s.all.len() as u32, s.spells.len() as u32, l.past.len() as u32, kept as u32, skills as u32, how.len() as u32, words.len() as u32 / 4, s.homes.len() as u32];
+    let mut o: Vec<u32> = vec![LIVES, sum(people), s.all.len() as u32, s.spells.len() as u32, l.past.len() as u32, kept as u32, skills as u32, how.len() as u32, words.len() as u32 / 4, s.homes.len() as u32];
     o.extend(words.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())));
     o.extend((0..s.spells.len()).map(|k| l.role.get(k).copied().unwrap_or(255) as u32));
     o.extend(l.past.iter().flat_map(|h| [h.day as u32, h.who, h.by, h.and, h.text, h.place, h.because, h.card]));
@@ -41,14 +45,10 @@ pub(in crate::people) fn write(s: &Sim, people: &[u8], dir: &Path) -> Result<(),
     o.extend(l.minds.iter().enumerate().flat_map(|(p, m)| m.skill.iter().flat_map(move |s| [p as u32, s.card as u32, s.much.to_bits(), s.years.to_bits()])));
     o.extend(how.iter().flat_map(|h| [h.0, h.1]));
     o.extend((0..s.homes.len()).map(|h| l.wear.get(h).copied().unwrap_or(0.0).to_bits()));
-    std::fs::write(dir.join("lives.new"), o.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>())?;
-    std::fs::rename(dir.join("lives.new"), dir.join("lives.bin"))?;
-    Ok(())
+    o
 }
 impl Past {
-    pub fn read(dir: &Path, people: &[u32]) -> Option<Past> {
-        let b = std::fs::read(dir.join("lives.bin")).ok()?;
-        let d: Vec<u32> = b.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+    pub fn of(d: &[u32], people: &[u32]) -> Option<Past> {
         if d.len() < 10 || d[0] != LIVES || d[1] != sum(people) {
             return None;
         }
@@ -57,7 +57,7 @@ impl Past {
         if d.len() != 10 + words + spells + told * 8 + kept * 5 + skills * 4 + how * 2 + homes {
             return None;
         }
-        let v: serde_json::Value = serde_json::from_slice(&b[40..40 + words * 4]).ok()?;
+        let v: serde_json::Value = serde_json::from_slice(&letters(&d[10..10 + words])).ok()?;
         let list = |k: &str| v[k].as_array().map(|l| l.iter().map(|t| t.as_str().unwrap_or("").to_string()).collect::<Vec<_>>()).unwrap_or_default();
         let mut at = 10 + words;
         let mut take = |n: usize| { at += n; &d[at - n..at] };
@@ -70,7 +70,11 @@ impl Past {
         let after = Index::new(told.len(), &|put| told.iter().enumerate().for_each(|(i, t)| put(t.because, i as u32)));
         let keeps = Index::new(many, &|put| kept.iter().enumerate().for_each(|(i, t)| put(t.who, i as u32)));
         let can = Index::new(many, &|put| skills.iter().enumerate().for_each(|(i, t)| put(t.who, i as u32)));
-        Some(Past { role, told, texts: list("texts"), cards: list("cards"), kept, skills, how, mine, keeps, can, after })
+        let num = |v: &serde_json::Value| v.as_i64().unwrap_or(0) as u32;
+        let open = v["open"].as_array().map_or(vec![], |l| l.iter().map(|o| Trouble {
+            who: num(&o[0]), since: num(&o[1]) as i32, what: u64::from_str_radix(o[2].as_str().unwrap_or(""), 16).unwrap_or(0), card: num(&o[3]), text: num(&o[4]), by: num(&o[5]), and: num(&o[6]), why: num(&o[7]) as u8, days: o[8].as_f64().unwrap_or(1.0) as f32, till: num(&o[9]) as i32, taught: o[10].as_bool().unwrap_or(false),
+        }).collect());
+        Some(Past { open, role, told, texts: list("texts"), cards: list("cards"), kept, skills, how, mine, keeps, can, after })
     }
 }
 impl Book {
@@ -142,7 +146,7 @@ impl Book {
     }
     pub(super) fn carries(&self, p: u32) -> Vec<Line> {
         let Some(l) = &self.past else { return vec![] };
-        let day = if self.alive(p) { TODAY - 1 } else { self.died(p) };
+        let day = if self.alive(p) { self.today - 1 } else { self.died(p) };
         let now = |k: &Kept| crate::people::lives::Memory { feel: k.feel as u8, of: 0, by: k.by, day: k.day, what: k.what }.now(day);
         let mut o: Vec<&Kept> = l.keeps.of(p).iter().map(|k| &l.kept[*k as usize]).collect();
         o.sort_by(|a, b| now(b).total_cmp(&now(a)));
@@ -164,7 +168,7 @@ impl Book {
     // what is on somebody's mind, in their own words
     pub fn weighs(&self, p: u32) -> Option<String> {
         let l = self.past.as_ref()?;
-        let day = TODAY - 1;
+        let day = self.today - 1;
         let now = |k: &Kept| crate::people::lives::Memory { feel: k.feel as u8, of: 0, by: k.by, day: k.day, what: k.what }.now(day);
         let k = l.keeps.of(p).iter().map(|k| &l.kept[*k as usize]).filter(|k| now(k) > 0.25).max_by(|a, b| now(a).total_cmp(&now(b)))?;
         let t = &l.told[k.what as usize];

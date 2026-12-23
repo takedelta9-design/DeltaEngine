@@ -13,7 +13,7 @@ use crate::towns::{self, off, Solid, Towns};
 use glam::{DVec2, Vec2};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use worldsim::people::book::{Book, TODAY};
+use worldsim::people::book::Book;
 use worldsim::people::trades::*;
 
 // ---- the shapes (yards.wgsl has the same numbers, and as many corners)
@@ -667,10 +667,10 @@ fn who(book: Option<&Book>, home: u32) -> Who {
     let Some(b) = book.filter(|b| (home as usize) < b.homes) else { return w };
     for &p in b.lives(home) {
         w.people += 1;
-        let age = b.age(p, TODAY);
+        let age = b.age(p, b.today);
         w.child |= age < 13;
         w.old |= age >= 62;
-        if let Some(f) = b.works_at(p, TODAY) {
+        if let Some(f) = b.works_at(p, b.today) {
             w.trades.push(b.trade(f));
         }
     }
@@ -1076,7 +1076,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
             home_yard(&mut y, &w);
         } else {
             let f = inner.seed ^ towns::FIRM;
-            let staff = book.filter(|b| (f as usize) < b.firms).map_or(6, |b| b.staff(f, TODAY).len());
+            let staff = book.filter(|b| (f as usize) < b.firms).map_or(6, |b| b.staff(f, b.today).len());
             firm_yard(&mut y, inner.trade as usize, staff);
         }
         finish(y);

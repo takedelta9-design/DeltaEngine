@@ -36,6 +36,9 @@ fn name(list: usize, w: &str) -> usize {
     let l = &mut NAMES.lock().unwrap_or_else(|e| e.into_inner())[list];
     l.iter().position(|n| n == w).unwrap_or_else(|| { l.push(w.into()); l.len() - 1 })
 }
+pub fn marks() -> Vec<String> {
+    NAMES.lock().unwrap_or_else(|e| e.into_inner())[0].clone()
+}
 pub fn asked_jobs() -> Vec<String> {
     NAMES.lock().unwrap_or_else(|e| e.into_inner())[1].clone()
 }

@@ -2,6 +2,7 @@
 // their own: parents, partner, children, home, what happened to them; nobody is only a number. It works from the files of a finished world alone,
 // so worlds of before can get people as well (`worldsim people <folder>`). What it leaves: people.bin (all of them, see `write`), people.html
 // (the same to read in a browser) and making_people.bin (pictures for the loading screen).
+use crate::beasts::Dice;
 use crate::grid::*;
 use crate::look::{self, Moment, Tape, Watch};
 use crate::names::FOLKS;
@@ -14,18 +15,22 @@ use std::path::Path;
 pub mod book;
 pub mod jobs;
 mod ills;
+mod keep;
 pub mod lives;
+pub mod living;
 pub mod map;
 pub mod roads;
 pub mod senses;
 pub mod town;
 pub mod trades;
+mod whatif;
 mod work;
 use ills::{Case, Strain, Wave, GERMS};
 use trades::{K, W};
 use work::{End as Ended, Firm, Market, Spell, Why};
 
 pub const YEARS: i32 = 300;
+const AHEAD: i32 = 2; // so many years more are worked out while a world is made, to keep land free for what will be built in them
 const GOAL: f32 = 57_000.0; // where it is heading; it ends at 50,000 and some, for the last years are slow ones
 const STAY: i32 = 6 * YEAR; // who has moved stays for a while
 const YEAR: i32 = 365; // days; day 0 is the first of year 1
@@ -146,7 +151,9 @@ impl Land {
 }
 
 // ---- Who they are
+#[derive(Clone)]
 pub struct Person {
+    key: u32, // whose luck it is: it stays the same, whatever comes to others. The number does not: one birth more, and all after it have another
     name: u16,
     family: u16,
     folk: u8,
@@ -177,13 +184,16 @@ pub struct Person {
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
 enum Cause { None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood }
+#[derive(Clone)]
 struct Home {
+    key: u32, // as with people
     place: u32,
     from: i32,
     to: i32,
     who: Vec<u32>, // the first one speaks for it
     plot: u32,
 }
+#[derive(Clone)]
 pub struct Place {
     name: String,
     at: (f32, f32),
@@ -204,6 +214,7 @@ pub struct Place {
     empty: BinaryHeap<std::cmp::Reverse<u32>>, // plots that are free again
     plots: u32,
 }
+#[derive(Clone)]
 struct Region {
     at: (f32, f32),
     folk: usize,
@@ -215,6 +226,7 @@ struct Region {
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
 enum Kind { Wed, Move, Found, Taken, Came, End }
+#[derive(Clone)]
 struct Event {
     day: i32,
     kind: Kind,
@@ -222,6 +234,7 @@ struct Event {
     a: u32,
     b: u32,
 }
+#[derive(Clone)]
 struct Link {
     a: u32,
     b: u32,
@@ -229,21 +242,24 @@ struct Link {
     cells: Vec<u32>,
     load: f32, // what was carried on it this year
 }
+#[derive(Clone)]
 struct News {
     year: i32,
+    day: i32,
     weight: f32,
     place: u32,
     who: u32,
     text: String,
 }
+#[derive(Clone)]
 struct Lists {
     women: Vec<&'static str>,
     men: Vec<&'static str>,
     families: Vec<&'static str>,
 }
+#[derive(Clone)]
 struct Sim<'a> {
     land: &'a Land,
-    rng: Rng,
     lists: Vec<Lists>,
     all: Vec<Person>,
     living: Vec<u32>,
@@ -266,15 +282,20 @@ struct Sim<'a> {
     active: Vec<u32>, // the cases that are not over
     waves: Vec<Wave>, // of this year
     pops: Vec<Vec<u16>>, // of every year: people in each place
+    freed: Vec<(u32, u32)>, // places and plots that somebody left this year: nothing new stands there before the next, while the game is played
+    went: Vec<(i32, u32, u32)>, // of this year: on which day who came to live in which home
+    old: [usize; 3], // how many people, homes and businesses there were at the end of history: what is newer has no fixed number yet
     hits: Vec<Vec<u16>>, // and how many fell ill there
     lives: lives::Lives,
 }
 impl Sim<'_> {
-    fn pick(&mut self, n: usize) -> usize {
-        ((self.rng.next() * n as f32) as usize).min(n.max(1) - 1)
+    // Chance comes from what it is about, whom, and when. There is no row of numbers everybody shares: what comes to one changes nothing for
+    // strangers. `what` is another number wherever it is asked for
+    fn dice(&self, what: u64, who: u32, when: i32) -> Dice {
+        Dice::new(self.land.seed as u64 ^ what, (who as u64) << 32 | when as u32 as u64)
     }
-    fn luck(&mut self, p: f32) -> bool {
-        self.rng.next() < p
+    fn key(&self, p: u32) -> u32 {
+        if p == NONE { NONE } else { self.all[p as usize].key }
     }
     fn now(&self) -> i32 {
         (self.year - 1) * YEAR
@@ -294,17 +315,17 @@ impl Sim<'_> {
         self.lists[f as usize >> 8].families[f as usize & 255]
     }
     // a day of this year on which all of them have time
-    fn day(&mut self, who: &[u32]) -> Option<i32> {
+    fn day(&self, who: &[u32], d: &mut Dice) -> Option<i32> {
         let from = who.iter().map(|p| self.all[*p as usize].busy + 1).fold(self.now(), i32::max);
         let left = self.now() + YEAR - from;
-        (left > 0).then(|| from + self.pick(left as usize) as i32)
+        (left > 0).then(|| from + d.below(left as usize) as i32)
     }
     fn tell(&mut self, day: i32, kind: Kind, a: u32, b: u32, place: u32) {
         self.all[a as usize].busy = self.all[a as usize].busy.max(day);
         self.events.push(Event { day, kind, place, a, b });
     }
-    fn say(&mut self, weight: f32, place: u32, who: u32, text: String) {
-        self.news.push(News { year: self.year, weight, place, who, text });
+    fn say(&mut self, day: i32, weight: f32, place: u32, who: u32, text: String) {
+        self.news.push(News { year: self.year, day, weight, place, who, text });
     }
     // how far along the years are, 0..1, between two of them
     fn era(&self, a: i32, b: i32) -> f32 {
@@ -312,9 +333,9 @@ impl Sim<'_> {
     }
 
     // ---- Homes
-    fn open(&mut self, place: u32, day: i32) -> u32 {
+    fn open(&mut self, place: u32, day: i32, by: u32) -> u32 {
         let plot = self.plot(place);
-        self.homes.push(Home { place, from: day, to: ALIVE, who: vec![], plot });
+        self.homes.push(Home { key: hash2(by as i32, day, 0x40e), place, from: day, to: ALIVE, who: vec![], plot });
         self.homes.len() as u32 - 1
     }
     // a piece of land to build on, the nearest to the middle that is free
@@ -323,7 +344,9 @@ impl Sim<'_> {
         p.empty.pop().map_or_else(|| { p.plots += 1; p.plots - 1 }, |r| r.0)
     }
     fn free(&mut self, place: u32, plot: u32) {
-        if plot != NONE {
+        if plot != NONE && self.year > YEARS {
+            self.freed.push((place, plot));
+        } else if plot != NONE {
             self.places[place as usize].empty.push(std::cmp::Reverse(plot));
         }
     }
@@ -339,9 +362,16 @@ impl Sim<'_> {
     fn enter(&mut self, p: u32, home: u32, day: i32) {
         self.leave(p, day);
         self.all[p as usize].home = home;
+        self.went.push((day, p, home));
         self.homes[home as usize].who.push(p);
         if self.homes[home as usize].to != ALIVE {
-            let plot = self.plot(self.homes[home as usize].place);
+            // on the same ground as before, if nothing else has been built there
+            let (place, old) = (self.homes[home as usize].place, self.homes[home as usize].plot);
+            let (empty, freed) = (&mut self.places[place as usize].empty, &mut self.freed);
+            let there = empty.len() + freed.len();
+            empty.retain(|r| r.0 != old);
+            freed.retain(|r| *r != (place, old));
+            let plot = if empty.len() + freed.len() < there { old } else { self.plot(place) };
             (self.homes[home as usize].to, self.homes[home as usize].plot) = (ALIVE, plot);
         }
     }
@@ -452,7 +482,7 @@ impl Sim<'_> {
         // somebody of the same place, else of the nearest
         let here = self.homes[c.home as usize].place;
         let at = self.places[here as usize].at;
-        let start = ((unit(hash(child ^ day as u32)) * self.living.len() as f32) as usize).min(self.living.len() - 1);
+        let start = ((unit(hash(c.key ^ day as u32)) * self.living.len() as f32) as usize).min(self.living.len() - 1);
         let mut best = (f32::MAX, None);
         for i in 0..self.living.len() {
             let p = self.living[(start + i) % self.living.len()];
@@ -470,29 +500,32 @@ impl Sim<'_> {
     }
     fn child(&mut self, mother: u32, father: u32, day: i32) -> u32 {
         let (m, f) = (mother as usize, father as usize);
-        let like = if self.luck(0.5) { m } else { f };
+        let key = hash2(self.all[m].key as i32, self.all[m].kids.len() as i32, 0xc41d);
+        let mut d = self.dice(0xc41d, key, 0);
+        let like = if d.luck(0.5) { m } else { f };
         let folk = self.all[like].folk;
-        let woman = self.luck(0.488);
+        let woman = d.luck(0.488);
         let many = { let l = &self.lists[folk as usize]; if woman { l.women.len() } else { l.men.len() } };
         // often after a grandparent, never like a living brother or sister
         let taken: Vec<u16> = self.all[m].kids.iter().map(|k| &self.all[*k as usize]).filter(|k| k.woman == woman && k.folk == folk && k.died == ALIVE).map(|k| k.name).collect();
         let old: Vec<u16> = [m, f].iter().flat_map(|p| [self.all[*p].mother, self.all[*p].father]).filter(|g| *g != NONE).map(|g| &self.all[g as usize]).filter(|g| g.woman == woman && g.folk == folk && !taken.contains(&g.name)).map(|g| g.name).collect();
-        let mut name = self.pick(many) as u16;
-        if !old.is_empty() && self.luck(0.3) {
-            name = old[self.pick(old.len())];
+        let mut name = d.below(many) as u16;
+        if !old.is_empty() && d.luck(0.3) {
+            name = old[d.below(old.len())];
         }
         for _ in 0..8 {
             if taken.contains(&name) {
-                name = self.pick(many) as u16;
+                name = d.below(many) as u16;
             }
         }
-        let line = if self.luck(0.45 * self.era(200, 290)) { m } else { f };
+        let line = if d.luck(0.45 * self.era(200, 290)) { m } else { f };
         let family = self.all[line].family;
-        let traits = std::array::from_fn(|i| { let a = (self.all[m].traits[i] + self.all[f].traits[i]) as f32 * 0.5; (lerp(a, 15.5, 0.25) + (self.rng.next() + self.rng.next() - 1.0) * 15.0).clamp(0.0, 31.0) as u8 });
-        let same = self.luck(0.04);
+        let traits = std::array::from_fn(|i| { let a = (self.all[m].traits[i] + self.all[f].traits[i]) as f32 * 0.5; (lerp(a, 15.5, 0.25) + (d.f() + d.f() - 1.0) * 15.0).clamp(0.0, 31.0) as u8 });
+        let same = d.luck(0.04);
         let home = self.all[m].home;
         let id = self.all.len() as u32;
-        self.all.push(Person { name, family, folk, woman, same, traits, born: day, died: ALIVE, cause: Cause::None, mother, father, partner: NONE, kids: vec![], home, from: self.homes[home as usize].place, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![] });
+        self.all.push(Person { key, name, family, folk, woman, same, traits, born: day, died: ALIVE, cause: Cause::None, mother, father, partner: NONE, kids: vec![], home, from: self.homes[home as usize].place, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![] });
+        self.went.push((day, id, home));
         self.homes[home as usize].who.push(id);
         self.all[m].kids.push(id);
         self.all[f].kids.push(id);
@@ -501,45 +534,46 @@ impl Sim<'_> {
         id
     }
     // somebody who comes over the sea
-    fn stranger(&mut self, folk: usize, family: u16, woman: bool, years: f32, home: u32, day: i32) -> u32 {
+    fn stranger(&mut self, folk: usize, family: u16, woman: bool, years: f32, home: u32, day: i32, d: &mut Dice) -> u32 {
+        let key = d.next() as u32;
         let many = if woman { self.lists[folk].women.len() } else { self.lists[folk].men.len() };
-        let name = self.pick(many) as u16;
-        let traits = std::array::from_fn(|i| ((self.rng.next() + self.rng.next()) * 15.5 + if i == 0 { 4.0 } else { 0.0 }).min(31.0) as u8);
-        let born = day - (years * YEAR as f32) as i32 - self.pick(300) as i32;
-        let same = self.luck(0.04);
+        let name = d.below(many) as u16;
+        let traits = std::array::from_fn(|i| ((d.f() + d.f()) * 15.5 + if i == 0 { 4.0 } else { 0.0 }).min(31.0) as u8);
+        let born = day - (years * YEAR as f32) as i32 - d.below(300) as i32;
+        let same = d.luck(0.04);
         let id = self.all.len() as u32;
-        self.all.push(Person { name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![] });
+        self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![] });
         self.homes[home as usize].who.push(id);
         self.living.push(id);
         id
     }
     // a ship full of families and a few who come alone; how many came
-    fn ship(&mut self, place: u32, folk: usize, about: usize, day: i32) -> usize {
+    fn ship(&mut self, place: u32, folk: usize, about: usize, day: i32, d: &mut Dice) -> usize {
         let start = self.all.len();
         while self.all.len() - start < about {
             let families = self.lists[folk].families.len();
-            let family = (folk << 8 | self.pick(families)) as u16;
-            let home = self.open(place, day);
-            if self.luck(0.25) {
-                let (w, y) = (self.luck(0.45), self.rng.range(19.0, 34.0));
-                self.stranger(folk, family, w, y, home, day);
+            let family = (folk << 8 | d.below(families)) as u16;
+            let home = self.open(place, day, d.next() as u32);
+            if d.luck(0.25) {
+                let (w, y) = (d.luck(0.45), d.range(19.0, 34.0));
+                self.stranger(folk, family, w, y, home, day, d);
                 continue;
             }
-            let hers = self.rng.range(20.0, 38.0);
-            let his = (hers + self.rng.range(-2.0, 7.0)).max(19.5);
-            let of = (folk << 8 | self.pick(families)) as u16;
-            let w = self.stranger(folk, of, true, hers, home, day);
-            let m = self.stranger(folk, family, false, his, home, day);
+            let hers = d.range(20.0, 38.0);
+            let his = (hers + d.range(-2.0, 7.0)).max(19.5);
+            let of = (folk << 8 | d.below(families)) as u16;
+            let w = self.stranger(folk, of, true, hers, home, day, d);
+            let m = self.stranger(folk, family, false, his, home, day, d);
             (self.all[w as usize].same, self.all[m as usize].same) = (false, false);
             (self.all[w as usize].partner, self.all[m as usize].partner) = (m, w);
-            let wed = (self.rng.range(18.0, hers.min(26.0)).max(18.0)).min(hers - 0.5);
+            let wed = (d.range(18.0, hers.min(26.0)).max(18.0)).min(hers - 0.5);
             let on = (self.all[w as usize].born + (wed * YEAR as f32) as i32 + 1).max(self.all[m as usize].born + 18 * YEAR + 1).min(day - 60);
             self.events.push(Event { day: on, kind: Kind::Wed, place: NONE, a: w, b: m });
-            let mut next = on + 300 + self.pick(500) as i32;
-            while next < day - 30 && self.luck(0.72) {
+            let mut next = on + 300 + d.below(500) as i32;
+            while next < day - 30 && d.luck(0.72) {
                 let k = self.child(w, m, next);
                 (self.all[k as usize].from, self.all[k as usize].busy) = (NONE, day);
-                next += 560 + self.pick(900) as i32;
+                next += 560 + d.below(900) as i32;
             }
         }
         for p in start..self.all.len() {
@@ -555,8 +589,9 @@ impl Sim<'_> {
         let f = &FOLKS[folk];
         let ends = if self.land.coast[i] { f.coast } else if self.land.river[i] { f.river } else if a.hypot(b) > 0.05 || self.land.high.v[cell(at, 4096)] > 260.0 { f.hill } else { f.flat };
         let (begin, ends): (Vec<&str>, Vec<&str>) = (f.begin.split(' ').collect(), ends.split(' ').chain(f.flat.split(' ').take(3)).collect());
+        let mut d = self.dice(0x4a3e, i as u32, 0);
         for k in 0..400 {
-            let (a, b) = (begin[self.pick(begin.len())], ends[self.pick(ends.len())]);
+            let (a, b) = (begin[d.below(begin.len())], ends[d.below(ends.len())]);
             if a.to_lowercase().ends_with(&b[..1]) && k < 60 || a.to_lowercase() == b {
                 continue;
             }
@@ -687,9 +722,27 @@ pub fn thousands(n: usize) -> String {
 }
 
 // ---- One year
-impl Sim<'_> {
+impl<'a> Sim<'a> {
+    // the next year, for a world whose history is over
+    fn goes_on(&mut self) {
+        self.year += 1;
+        self.count();
+        self.year();
+        for (place, plot) in std::mem::take(&mut self.freed) {
+            self.places[place as usize].empty.push(std::cmp::Reverse(plot));
+        }
+    }
+    // the land before anybody has come
+    fn new(land: &'a Land) -> Sim<'a> {
+        let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
+        Sim { lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![], old: [usize::MAX; 3] }
+    }
     fn year(&mut self) {
         let start = self.now();
+        self.went.clear();
+        if self.year == YEARS + 1 {
+            self.old = [self.all.len(), self.homes.len(), self.firms.len()];
+        }
         let before = self.all.len();
         self.hardship();
         self.spread();
@@ -719,35 +772,36 @@ impl Sim<'_> {
             if (was as usize) < n && self.living.len() >= n && !self.news.iter().any(|x| x.text.starts_with(&format!("{} people", thousands(n)))) {
                 let top = (0..self.places.len()).max_by_key(|p| self.places[*p].pop).unwrap();
                 let t = format!("{} people live in this land now. The largest place is {} with {}.", thousands(n), self.places[top].name, thousands(self.places[top].pop));
-                self.say(w, top as u32, NONE, t);
+                self.say(self.now() + YEAR - 1, w, top as u32, NONE, t);
             }
         }
         for p in 0..self.places.len() {
             if self.places[p].pop >= 1000 && !self.news.iter().any(|n| n.text.ends_with("has become a town.") && n.place == p as u32) {
                 let first = !self.news.iter().any(|n| n.text.ends_with("has become a town."));
                 let t = format!("{} has become a town.", self.places[p].name);
-                self.say(if first { 2.5 } else { 1.1 }, p as u32, NONE, t);
+                self.say(self.now() + YEAR - 1, if first { 2.5 } else { 1.1 }, p as u32, NONE, t);
             }
         }
     }
     // bad harvests, fire and high water; sickness: ills.rs
     fn hardship(&mut self) {
-        let day = self.now() + 20 + self.pick(300) as i32;
+        let day = self.now() + 20 + self.dice(0x4a2d, NONE, self.year).below(300) as i32;
         for r in 0..self.regions.len() {
             let in_it: Vec<usize> = (0..self.places.len()).filter(|p| self.places[*p].region == r && self.places[*p].to == ALIVE && self.places[*p].pop > 0).collect();
-            self.regions[r].harvest = self.rng.range(0.90, 1.12);
+            let mut d = self.dice(0x4a2e, r as u32, self.year);
+            self.regions[r].harvest = d.range(0.90, 1.12);
             if in_it.is_empty() || self.year < 4 {
                 continue;
             }
-            if self.luck(lerp(0.020, 0.004, self.era(110, 190))) {
-                self.regions[r].harvest = self.rng.range(0.45, 0.65);
+            if d.luck(lerp(0.020, 0.004, self.era(110, 190))) {
+                self.regions[r].harvest = d.range(0.45, 0.65);
                 // later on there is enough in store, and it is only dear
-                let bad = self.rng.range(0.02, 0.07) * lerp(1.0, 0.0, self.era(120, 200));
+                let bad = d.range(0.02, 0.07) * lerp(1.0, 0.0, self.era(120, 200));
                 let main = self.regions[r].first;
                 let dead: usize = in_it.iter().map(|p| self.strike(*p as u32, day, bad, Cause::Hunger)).sum();
                 if dead > 0 {
                     let t = format!("The harvest fails around {}. {} {} of hunger.", self.places[main as usize].name, thousands(dead), one(dead, "dies", "die"));
-                    self.say(1.0 + (dead as f32 / 60.0).min(1.2), main, NONE, t);
+                    self.say(day, 1.0 + (dead as f32 / 60.0).min(1.2), main, NONE, t);
                 }
             }
         }
@@ -755,16 +809,17 @@ impl Sim<'_> {
             if self.places[p].pop < 40 || self.places[p].to != ALIVE {
                 continue;
             }
-            if self.luck(lerp(0.0035, 0.0006, self.era(120, 260))) {
-                let many = (self.places[p].pop as f32 * self.rng.range(0.03, 0.20) / 4.5) as usize + 1;
+            let mut d = self.dice(0xf12e, p as u32, self.year);
+            if d.luck(lerp(0.0035, 0.0006, self.era(120, 260))) {
+                let many = (self.places[p].pop as f32 * d.range(0.03, 0.20) / 4.5) as usize + 1;
                 let dead = self.strike(p as u32, day, self.places[p].pop.min(200) as f32 * 0.00006, Cause::Fire);
                 let t = if dead == 0 { format!("Fire destroys {many} {} in {}. Nobody dies.", one(many, "home", "homes"), self.places[p].name) } else { format!("Fire destroys {many} {} in {}. {dead} {}.", one(many, "home", "homes"), self.places[p].name, one(dead, "dies", "die")) };
-                self.say(0.7 + (many as f32 / 30.0).min(1.0), p as u32, NONE, t);
-            } else if self.land.river[cell(self.places[p].at, N)] && self.luck(0.0012) {
+                self.say(day, 0.7 + (many as f32 / 30.0).min(1.0), p as u32, NONE, t);
+            } else if self.land.river[cell(self.places[p].at, N)] && d.luck(0.0012) {
                 let dead = self.strike(p as u32, day, 0.012, Cause::Flood);
                 if dead > 0 {
                     let t = format!("The river rises over {}. {dead} {}.", self.places[p].name, one(dead, "drowns", "drown"));
-                    self.say(0.9, p as u32, NONE, t);
+                    self.say(day, 0.9, p as u32, NONE, t);
                 }
             }
         }
@@ -777,7 +832,7 @@ impl Sim<'_> {
         for p in here {
             let a = self.age(p, day);
             let weak = if a < 5.0 { 2.2 } else if a < 50.0 { 0.75 } else { 1.0 + (a - 50.0) * 0.05 };
-            if self.luck(share * weak) {
+            if self.dice(0x57e1 + cause as u64, self.key(p), self.year).luck(share * weak) {
                 self.die(p, day, cause);
                 n += 1;
             }
@@ -791,7 +846,8 @@ impl Sim<'_> {
             if self.all[p as usize].died != ALIVE {
                 continue;
             }
-            let Some(day) = self.day(&[p]) else { continue };
+            let mut d = self.dice(0xdea7, self.key(p), self.year);
+            let Some(day) = self.day(&[p], &mut d) else { continue };
             let a = self.age(p, day);
             let old = 0.00004 * (0.092 * a).exp() * lerp(1.9, 1.0, better);
             let q = if a < 1.0 { lerp(0.16, 0.005, better) } else if a < 5.0 { lerp(0.026, 0.0004, better) } else if a < 15.0 { lerp(0.0055, 0.0002, better) } else { lerp(0.0075, 0.0010, better) + old };
@@ -799,15 +855,15 @@ impl Sim<'_> {
             let tight = (here.pop as f32 / here.room - 1.1).clamp(0.0, 0.6) * lerp(0.012, 0.0, better);
             let water = self.land.coast[cell(here.at, N)] || self.land.river[cell(here.at, N)];
             let q = if a < 15.0 { q } else { (q - self.lives.toll).max(q * 0.35) * self.lives.ails(p) };
-            if !self.luck((q + tight).min(0.62)) {
+            if !d.luck((q + tight).min(0.62)) {
                 continue;
             }
-            let x = self.rng.next();
+            let x = d.f();
             let cause = if a < 1.0 { Cause::Infancy } else if a > 74.0 && x < lerp(0.75, 0.85, better) { Cause::Age } else if a > 45.0 && x < lerp(0.5, 0.82, better) { Cause::Heart } else if x > 0.95 && water && a > 3.0 && (a < 45.0 || x > 0.985) { Cause::Drowned } else if x > if a > 45.0 { lerp(0.88, 0.95, better) } else { lerp(0.82, 0.45, better) } { Cause::Accident } else { Cause::Fever };
             if a >= 100.0 && !self.news.iter().any(|n| n.text.ends_with("the first to live that long.")) {
                 let t = format!("{} dies at {}, the first to live that long.", self.called(p), a as i32);
                 let at = self.place(p);
-                self.say(1.6, at, p, t);
+                self.say(day, 1.6, at, p, t);
             }
             self.die(p, day, cause);
         }
@@ -838,36 +894,40 @@ impl Sim<'_> {
             let a = self.age(p, start);
             let early = if a < 21.0 { 0.10 } else if a < 30.0 { 0.24 } else if a < 40.0 { 0.15 } else if a < 55.0 { 0.06 } else { 0.015 };
             let modern = if a < 21.0 { 0.01 } else if a < 25.0 { 0.05 } else if a < 36.0 { 0.15 } else if a < 50.0 { 0.06 } else { 0.015 };
-            if !self.luck(lerp(early, modern, late) * self.lives.courts(p)) || !single(self, p) {
+            let mut d = self.dice(0x3edd, self.key(p), self.year);
+            if !d.luck(lerp(early, modern, late) * self.lives.courts(p)) || !single(self, p) {
                 continue;
             }
             let here = self.place(p) as usize;
-            let from = if near[here].is_empty() || self.luck(0.68) { here } else { near[here][self.pick(near[here].len())] as usize };
+            let from = if near[here].is_empty() || d.luck(0.68) { here } else { near[here][d.below(near[here].len())] as usize };
             let sex = (self.all[p as usize].woman != self.all[p as usize].same) as usize;
             let mut best = (-1.1f32, NONE);
-            for _ in 0..14 {
-                if pool[from][sex].is_empty() {
-                    break;
-                }
-                let q = pool[from][sex][self.pick(pool[from][sex].len())];
+            // whom they meet of all who are there: the same ones, whoever else comes or goes
+            let mut meets: Vec<(u32, u32)> = pool[from][sex].iter().map(|q| (hash2(self.key(p) as i32, self.key(*q) as i32, self.year as u32), *q)).collect();
+            if meets.len() > 14 {
+                meets.select_nth_unstable(13);
+                meets.truncate(14);
+            }
+            meets.sort_unstable();
+            for (_, q) in meets {
                 let apart = (self.age(q, start) - a).abs();
                 if q == p || !single(self, q) || self.all[q as usize].same != self.all[p as usize].same || apart > 3.0 + a * 0.22 || self.kin(p, q) {
                     continue;
                 }
                 let (x, y) = (&self.all[p as usize].traits, &self.all[q as usize].traits);
                 let unlike: f32 = x.iter().zip(y).map(|(a, b)| (*a as f32 - *b as f32).abs()).sum::<f32>() / 80.0;
-                let s = self.rng.next() - unlike - apart / 12.0;
+                let s = d.f() - unlike - apart / 12.0;
                 if s > best.0 {
                     best = (s, q);
                 }
             }
             if best.1 != NONE {
-                self.wed(p, best.1);
+                self.wed(p, best.1, &mut d);
             }
         }
     }
-    fn wed(&mut self, a: u32, b: u32) {
-        let Some(day) = self.day(&[a, b]) else { return };
+    fn wed(&mut self, a: u32, b: u32, d: &mut Dice) {
+        let Some(day) = self.day(&[a, b], d) else { return };
         (self.all[a as usize].partner, self.all[b as usize].partner) = (b, a);
         let (pa, pb) = (self.place(a), self.place(b));
         let (own_a, own_b) = (!self.at_parents(a), !self.at_parents(b));
@@ -881,7 +941,7 @@ impl Sim<'_> {
             self.all[b as usize].home
         } else {
             let at = if pa == pb || free(self, pa) >= free(self, pb) { pa } else { pb };
-            self.open(at, day)
+            self.open(at, day, self.key(a))
         };
         let at = self.homes[home as usize].place;
         for p in [a, b] {
@@ -917,23 +977,24 @@ impl Sim<'_> {
             let f = if a < 18.8 { 0.0 } else if a < 30.0 { 0.40 } else if a < 35.0 { 0.33 } else if a < 40.0 { 0.20 } else if a < 44.5 { 0.07 } else { 0.0 };
             let here = &self.places[self.place(w) as usize];
             let tight = 1.0 - 0.5 * step(0.95, 1.5, here.pop as f32 / here.room);
-            if !self.luck(f * fewer * push * tight) {
+            let mut d = self.dice(0xb121, self.key(w), self.year);
+            if !d.luck(f * fewer * push * tight) {
                 continue;
             }
             let m = self.all[w as usize].partner;
-            let Some(day) = self.day(&[w]) else { continue };
+            let Some(day) = self.day(&[w], &mut d) else { continue };
             let first = self.year < 4 && !self.all.iter().any(|p| p.from != NONE);
             let kid = self.child(w, m, day);
             if first {
                 let at = self.place(kid);
                 let t = format!("{} is the first child born in this land.", self.called(kid));
-                self.say(2.2, at, kid, t);
+                self.say(day, 2.2, at, kid, t);
             }
-            if self.luck(0.012) {
+            if d.luck(0.012) {
                 self.child(w, m, day);
             }
             self.all[w as usize].busy = day;
-            if self.luck(risk) {
+            if d.luck(risk) {
                 self.die(w, day, Cause::Childbirth);
             }
         }
@@ -959,35 +1020,37 @@ impl Sim<'_> {
             // who has no work looks elsewhere, who leads a business stays with it
             let ties = if q.job == NONE { 2.0 } else if self.firms[q.job as usize].owner == p { 0.12 } else { 0.8 };
             let chance = ties * if alone { lerp(0.006, 0.07, late) * bold } else if head { (lerp(0.0025, 0.011, late) * lonely + 0.035 * tight) * bold } else { 0.0 };
-            if !self.luck(chance) {
+            let mut d = self.dice(0x30fe, self.key(p), self.year);
+            if !d.luck(chance) {
                 continue;
             }
             // towards work, room and people, not too far
             let mut best = (if alone { 0.55 } else { f32::MIN }, here);
             for _ in 0..9 {
-                let d = alive[self.pick(alive.len())];
-                let t = &self.places[d as usize];
+                let to = alive[d.below(alive.len())];
+                let t = &self.places[to as usize];
                 let other = t.region != self.places[here as usize].region;
-                if d == here || t.pop as f32 > t.room * 1.05 || t.pop < 8 || other && !(self.year > 60 && self.rng.next() < 0.10) {
+                if to == here || t.pop as f32 > t.room * 1.05 || t.pop < 8 || other && !(self.year > 60 && d.luck(0.10)) {
                     continue;
                 }
-                let s = (t.pop as f32 / 60.0).ln().max(0.0) * lerp(0.15, 0.75, late) + (1.0 - t.pop as f32 / t.room) * 0.8 - far(t.at, self.places[here as usize].at) / 14000.0 * if other { 0.3 } else { 1.0 } + (t.market.open * 5.0 - t.market.idle * 3.0).clamp(-0.5, 0.6) + self.rng.next() * 0.8;
+                let s = (t.pop as f32 / 60.0).ln().max(0.0) * lerp(0.15, 0.75, late) + (1.0 - t.pop as f32 / t.room) * 0.8 - far(t.at, self.places[here as usize].at) / 14000.0 * if other { 0.3 } else { 1.0 } + (t.market.open * 5.0 - t.market.idle * 3.0).clamp(-0.5, 0.6) + d.f() * 0.8;
                 if s > best.0 {
-                    best = (s, d);
+                    best = (s, to);
                 }
             }
             if best.1 == here && !alone {
                 continue;
             }
             let who = if alone { vec![p] } else { self.homes[home as usize].who.clone() };
-            let Some(day) = self.day(&who) else { continue };
-            let new = self.open(best.1, day);
+            let Some(day) = self.day(&who, &mut d) else { continue };
+            let new = self.open(best.1, day, self.key(p));
             self.shift(&who, new, day);
         }
     }
     fn ships(&mut self) {
         for r in 0..self.regions.len() {
-            if self.year < 3 || self.year > 140 || self.regions[r].pop == 0 || !self.luck(0.05) {
+            let mut d = self.dice(0x5419, r as u32, self.year);
+            if self.year < 3 || self.year > 140 || self.regions[r].pop == 0 || !d.luck(0.05) {
                 continue;
             }
             // the first place of the region, or the largest one if nobody lives there any more
@@ -995,20 +1058,24 @@ impl Sim<'_> {
             let alive = |p: u32| self.places[p as usize].to == ALIVE;
             let main = if alive(first) { Some(first) } else { (0..self.places.len() as u32).filter(|p| alive(*p) && self.places[*p as usize].region == self.places[first as usize].region).max_by_key(|p| self.places[*p as usize].pop) };
             let Some(main) = main else { continue };
-            let folk = if self.luck(0.6) { self.regions[r].folk } else { self.pick(FOLKS.len()) };
-            let about = 14 + self.pick(30);
-            let day = self.now() + 90 + self.pick(180) as i32;
-            let n = self.ship(main, folk, about, day);
+            let folk = if d.luck(0.6) { self.regions[r].folk } else { d.below(FOLKS.len()) };
+            let about = 14 + d.below(30);
+            let day = self.now() + 90 + d.below(180) as i32;
+            let n = self.ship(main, folk, about, day, &mut d);
             let t = format!("A ship brings {n} more settlers to {}.", self.places[main as usize].name);
-            self.say(0.8, main, NONE, t);
+            self.say(day, 0.8, main, NONE, t);
         }
     }
     // when a place grows too large some leave together and build one of their own
     fn settle(&mut self) {
+        if self.year > YEARS {
+            return; // the map and the roads of the game are finished by then
+        }
         for m in 0..self.places.len() {
             let p = &self.places[m];
             let (full, at, region) = (p.pop as f32 / p.room, p.at, p.region);
-            if p.to != ALIVE || p.pop < 72 || !self.luck((0.045 + 0.20 * step(0.5, 1.1, full)) * lerp(1.0, 0.25, self.era(200, 290))) {
+            let mut d = self.dice(0x5e77, m as u32, self.year);
+            if p.to != ALIVE || p.pop < 72 || !d.luck((0.045 + 0.20 * step(0.5, 1.1, full)) * lerp(1.0, 0.25, self.era(200, 290))) {
                 continue;
             }
             let centre = self.regions[region].at;
@@ -1017,11 +1084,11 @@ impl Sim<'_> {
                 for i in -18i32..=18 {
                     let c = cell((at.0 + i as f32 * 512.0, at.1 + j as f32 * 512.0), N);
                     let q = middle(c, N);
-                    let d = far(q, at);
-                    if self.land.site.v[c] < 0.35 || !(2600.0..9200.0).contains(&d) || far(q, centre) > REACH {
+                    let km = far(q, at);
+                    if self.land.site.v[c] < 0.35 || !(2600.0..9200.0).contains(&km) || far(q, centre) > REACH {
                         continue;
                     }
-                    let s = self.land.site.v[c] - d / 26000.0 + self.rng.next() * 0.15;
+                    let s = self.land.site.v[c] - km / 26000.0 + d.f() * 0.15;
                     if s > best.0 && self.places.iter().all(|o| far(o.at, q) > if o.to == ALIVE { 2300.0 } else { 900.0 }) {
                         best = (s, c as u32);
                     }
@@ -1033,7 +1100,7 @@ impl Sim<'_> {
             // young and bold families
             let mut l: Vec<(f32, u32)> = self.homes.iter().enumerate().filter(|h| h.1.place == m as u32 && h.1.to == ALIVE && !h.1.who.is_empty()).map(|h| { let q = h.1.who[0]; (self.age(q, self.now()) / 40.0 - self.all[q as usize].traits[0] as f32 / 31.0, h.0 as u32) }).filter(|h| h.0 < 1.3 && self.all[self.homes[h.1 as usize].who[0] as usize].moved < self.now() - STAY).collect();
             l.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-            let want = 18 + self.pick(26);
+            let want = 18 + d.below(26);
             let (mut who, mut go) = (vec![], vec![]);
             for (_, h) in l {
                 if who.len() >= want {
@@ -1047,19 +1114,19 @@ impl Sim<'_> {
             }
             let leader = who.iter().copied().filter(|p| self.age(*p, self.now()) >= 21.0).max_by_key(|p| (self.all[*p as usize].traits[0], std::cmp::Reverse(*p)));
             let (Some(leader), true) = (leader, who.len() >= 14) else { continue };
-            let Some(day) = self.day(&who) else { continue };
+            let Some(day) = self.day(&who, &mut d) else { continue };
             let spot = self.land.spot(best.1 as usize);
             let folk = self.all[leader as usize].folk as usize;
             let id = self.found(spot, region, m as u32, folk, day);
             self.places[id as usize].founder = leader;
             for w in go {
-                let h = self.open(id, day);
+                let h = self.open(id, day, self.key(w[0]));
                 self.shift(&w, h, day);
             }
             self.tell(day, Kind::Found, leader, NONE, id);
             let t = format!("{} leads {} people out of {} and founds {}.", self.called(leader), who.len(), self.places[m].name, self.places[id as usize].name);
-            let weight = 0.5 + self.rng.next() * 0.5;
-            self.say(weight, id, leader, t);
+            let weight = 0.5 + d.f() * 0.5;
+            self.say(day, weight, id, leader, t);
             self.places[m].pop -= who.len();
             self.places[id as usize].pop = who.len();
         }
@@ -1072,13 +1139,13 @@ impl Sim<'_> {
             }
             let who: Vec<u32> = self.living.iter().copied().filter(|q| self.place(*q) == p as u32).collect();
             let to = (0..self.places.len()).filter(|q| *q != p && self.places[*q].to == ALIVE && self.places[*q].pop > 15).min_by(|a, b| far(self.places[*a].at, self.places[p].at).total_cmp(&far(self.places[*b].at, self.places[p].at)));
-            let (Some(to), Some(day)) = (to, self.day(&who)) else { continue };
+            let (Some(to), Some(day)) = (to, self.day(&who, &mut self.dice(0xe3d0, p as u32, self.year))) else { continue };
             let mut homes: Vec<u32> = who.iter().map(|q| self.all[*q as usize].home).collect();
             homes.sort();
             homes.dedup();
             for h in homes {
                 let l = self.homes[h as usize].who.clone();
-                let new = self.open(to as u32, day);
+                let new = self.open(to as u32, day, self.key(l[0]));
                 self.shift(&l, new, day);
             }
             self.places[p].to = day;
@@ -1086,13 +1153,13 @@ impl Sim<'_> {
                 self.tell(day, Kind::End, *q, NONE, p as u32);
             }
             let t = match who.len() { 0 => format!("{} stands empty.", self.places[p].name), n => format!("The last {n} {} {}. It stands empty from now on.", one(n, "person leaves", "people leave"), self.places[p].name) };
-            self.say(0.9, p as u32, NONE, t);
+            self.say(day, 0.9, p as u32, NONE, t);
             self.share_land();
         }
     }
     // roads between the regions, once there is enough to carry
     fn roads(&mut self) {
-        if self.year < 70 || self.year % 11 != 0 {
+        if self.year < 70 || self.year % 11 != 0 || self.year > YEARS {
             return;
         }
         let mains: Vec<u32> = (0..self.regions.len()).filter_map(|r| (0..self.places.len()).filter(|p| self.places[*p].region == r && self.places[*p].to == ALIVE).max_by_key(|p| self.places[*p].pop).map(|p| p as u32)).collect();
@@ -1110,10 +1177,10 @@ impl Sim<'_> {
             if there || many > 1 || d > 95_000.0 {
                 continue;
             }
-            let day = self.now() + self.pick(360) as i32;
+            let day = self.now() + self.dice(0x20ad, NONE, self.year).below(360) as i32;
             if self.link(a, b, day) {
                 let t = format!("The road from {} to {} is finished, {:.0} km through the wilderness.", self.places[a as usize].name, self.places[b as usize].name, self.links.last().unwrap().cells.len() as f32 * 0.29);
-                self.say(2.3, a, NONE, t);
+                self.say(day, 2.3, a, NONE, t);
                 return;
             }
         }
@@ -1121,7 +1188,7 @@ impl Sim<'_> {
 }
 
 // ---- Where they come ashore
-fn regions(land: &Land, rng: &mut Rng) -> Vec<(f32, f32)> {
+fn regions(land: &Land) -> Vec<(f32, f32)> {
     let good = land.crop.blur(9.0);
     let mut o: Vec<(f32, f32)> = vec![];
     for k in 0..REGIONS {
@@ -1149,7 +1216,6 @@ fn regions(land: &Land, rng: &mut Rng) -> Vec<(f32, f32)> {
             o.push(land.spot(i));
         }
     }
-    let _ = rng.next();
     o
 }
 
@@ -1308,14 +1374,12 @@ fn dot(px: &mut [[u8; 4]], at: (f32, f32), r: f32, edge: f32, col: [f32; 3], k: 
 // ---- The whole of it
 pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End> {
     let land = Land::read(dir, library)?;
-    let mut rng = Rng(land.seed.wrapping_mul(2654435761) ^ 0x5eed);
-    let ats = regions(&land, &mut rng);
+    let ats = regions(&land);
     if ats.is_empty() {
         return Err(End::Broke("there is no land here that could feed anybody".into()));
     }
-    let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-    let mut s = Sim { lives: lives::Lives::new(), land: &land, rng, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![] };
-    let turn = s.pick(FOLKS.len());
+    let mut s = Sim::new(&land);
+    let turn = s.dice(0xf01c, NONE, 0).below(FOLKS.len());
     for (k, at) in ats.iter().enumerate() {
         let folk = (turn + k) % FOLKS.len();
         s.regions.push(Region { at: *at, folk, first: k as u32, pop: 0, wealth: 1.0, harvest: 1.0 });
@@ -1330,10 +1394,11 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
         // the ships come one after the other, over the first years
         for r in 0..s.regions.len() {
             if s.year == 1 + r as i32 * 3 {
-                let (at, folk, day) = (s.regions[r].at, s.regions[r].folk, s.now() + 100 + s.pick(60) as i32);
+                let mut d = s.dice(0x1a2d, r as u32, 0);
+                let (at, folk, day) = (s.regions[r].at, s.regions[r].folk, s.now() + 100 + d.below(60) as i32);
                 let id = s.found(at, r, NONE, folk, day);
                 s.regions[r].first = id;
-                let n = s.ship(id, folk, 88 + r * 6, day);
+                let n = s.ship(id, folk, 88 + r * 6, day, &mut d);
                 let lead = s.all.iter().enumerate().rev().take(n).filter(|p| p.1.born + 28 * YEAR < day).max_by_key(|p| p.1.traits[0]).map_or(NONE, |p| p.0 as u32);
                 s.places[id as usize].founder = lead;
                 if lead != NONE {
@@ -1341,7 +1406,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
                 }
                 let by = if land.coast[cell(at, N)] { "come ashore" } else { "come up the river" };
                 let t = format!("{n} settlers {by} and build {}.", s.places[id as usize].name);
-                s.say(if r == 0 { 3.0 } else { 2.0 }, id, lead, t);
+                s.say(day, if r == 0 { 3.0 } else { 2.0 }, id, lead, t);
             }
         }
         s.count();
@@ -1381,8 +1446,12 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
                 tape.add(&shot)?;
             }
             if last {
-                let l = town::Laid::of(&mut s);
+                let kept = s.keep();
+                let mut then = s.clone();
+                (0..AHEAD).for_each(|_| then.goes_on());
+                let l = town::Laid::of(&mut s, &then);
                 write(&s, &l, &view, &shot, dir)?;
+                living::write(&kept, &l, [view.from.0, view.from.1, view.wide], dir)?;
                 laid = Some(l);
             }
         }
@@ -1392,9 +1461,15 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
             return Err(End::Stopped);
         }
         if last {
+            if std::env::var_os("WHATIF").is_some() {
+                whatif::goes_on(&s, dir);
+            }
             break;
         }
         s.year += 1;
+        if s.year == YEARS - 1 && std::env::var_os("WHATIF").is_some() {
+            whatif::tell(&s);
+        }
     }
     drop(tape);
     std::fs::rename(dir.join("making_people.new"), dir.join("making_people.bin"))?;
@@ -1406,6 +1481,19 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
 const MAGIC: u32 = 0x334F4550;
 fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Result<(), End> {
     map::write(s.land, dir)?;
+    let o = columns(s, laid, [v.from.0, v.from.1, v.wide], YEARS * YEAR);
+    let bytes = |d: &[u32]| d.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    for (name, d) in [("people", &o), ("lives", &book::past::columns(s, &o))] {
+        std::fs::write(dir.join(name).with_extension("new"), bytes(d))?;
+        std::fs::rename(dir.join(name).with_extension("new"), dir.join(name).with_extension("bin"))?;
+    }
+    let b = book::Book::read(dir).ok_or_else(|| End::Broke("people.bin cannot be read again".into()))?;
+    let map = book::page::found(&dir.join("making_people.new"));
+    book::page::write(&b, &if map.is_empty() { look::pack(&shot.px) } else { map }, dir)?;
+    Ok(())
+}
+// what stands in people.bin. `today`: the first day that has not been yet
+fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     let q = |t: &str| serde_json::to_string(t).unwrap();
     let list = |l: Vec<String>| format!("[{}]", l.join(","));
     let words_of = |l: &[&str]| list(l.iter().map(|w| q(w)).collect());
@@ -1414,25 +1502,24 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     let end = |d: i32| if d == ALIVE { "null".into() } else { d.to_string() };
     let plans = &laid.plans;
     // from the middle of its place, in quarters of a metre
-    let xy = |place: u32, p: (f32, f32)| { let d = roads::to(s.places[place as usize].at, p); let q = |v: f32| (v * 4.0).round().clamp(-32000.0, 32000.0) as i16 as u16 as u32; q(d.0) | q(d.1) << 16 };
+    let xy = |place: u32, p: (f32, f32)| { let d = s.places.get(place as usize).map_or((0.0, 0.0), |q| roads::to(q.at, p)); let q = |v: f32| (v * 4.0).round().clamp(-32000.0, 32000.0) as i16 as u16 as u32; q(d.0) | q(d.1) << 16 };
     let round = |a: f32| (a.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 65536.0) as u32 & 65535;
     let places = list(s.places.iter().zip(plans).map(|(p, l)| format!("{{\"name\":{},\"x\":{:.0},\"y\":{:.0},\"region\":{},\"from\":{},\"to\":{},\"mother\":{},\"founder\":{},\"pop\":{},\"peak\":{},\"food\":{:.1},\"wide\":{:.0}}}", q(&p.name), p.at.0, p.at.1, p.region, p.from, end(p.to), id(p.mother), id(p.founder), p.pop, p.peak, p.food, l.wide)).collect());
     let news = list(s.news.iter().map(|n| format!("[{},{:.2},{},{},{}]", n.year, n.weight, id(n.place), id(n.who), q(&n.text))).collect());
     let counts = list(s.counts.iter().map(|c| format!("[{},{},{},{}]", c[0], c[1], c[2], c[3])).collect());
-    let strains = list(s.strains.iter().map(|x| format!("{{\"germ\":{},\"from\":{},\"till\":{},\"first\":{},\"place\":{},\"cases\":{},\"dead\":{},\"peak\":{},\"seen\":{}}}", x.germ, x.from, if x.now > 0 { book::TODAY } else { x.till }, x.first, x.place, x.cases, x.dead, x.peak, list(x.seen.iter().map(|w| format!("[{},{},{}]", w.0, w.1, id(w.2))).collect()))).collect());
+    let strains = list(s.strains.iter().map(|x| format!("{{\"germ\":{},\"from\":{},\"till\":{},\"first\":{},\"place\":{},\"cases\":{},\"dead\":{},\"peak\":{},\"seen\":{}}}", x.germ, x.from, if x.now > 0 { today } else { x.till }, x.first, x.place, x.cases, x.dead, x.peak, list(x.seen.iter().map(|w| format!("[{},{},{}]", w.0, w.1, id(w.2))).collect()))).collect());
     let germs = list(GERMS.iter().map(|g| q(g.name)).collect());
     let wares = list(trades::WARES.iter().map(|w| format!("{{\"name\":{},\"unit\":{},\"usual\":{:.1},\"goods\":{}}}", q(w.name), q(w.unit), w.usual, w.goods)).collect());
     let kinds = list(trades::TRADES.iter().map(|t| format!("{{\"name\":{},\"ware\":{},\"turn\":{},\"public\":{},\"boss\":{},\"hand\":{},\"called\":{}}}", words_of(&t.name), t.ware, t.turn, t.public, words_of(&t.boss), words_of(&t.hand.map(|h| h.split('+').next().unwrap())), words_of(&t.called.iter().map(|c| c.0).collect::<Vec<_>>()))).collect());
-    let mut words = format!("{{\"rooms\":2,\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", q(trades::INNS_1), q(trades::INNS_2), v.from.0, v.from.1, v.wide).into_bytes();
+    let built = list(s.firms.iter().zip(&laid.built).enumerate().filter(|(_, (f, n))| f.peak != **n).map(|(i, (_, n))| format!("[{i},{n}]")).collect());
+    let mut words = format!("{{\"rooms\":2,\n\"today\":{today},\n\"built\":{built},\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", q(trades::INNS_1), q(trades::INNS_2), view[0], view[1], view[2]).into_bytes();
     words.resize(words.len().div_ceil(4) * 4, b' ');
-    let mut o: Vec<u8> = vec![];
+    let mut o: Vec<u32> = vec![];
     let cells: usize = s.links.iter().map(|l| l.cells.len()).sum();
     let streets: usize = plans.iter().map(|p| p.streets.len()).sum();
-    for x in [MAGIC, s.land.seed, YEARS as u32, s.all.len() as u32, s.homes.len() as u32, s.places.len() as u32, s.events.len() as u32, s.links.len() as u32, cells as u32, words.len() as u32, s.firms.len() as u32, s.spells.len() as u32, s.cases.len() as u32, streets as u32, W as u32, s.strains.len() as u32] {
-        o.extend(x.to_le_bytes());
-    }
-    o.extend(&words);
-    let mut put = |l: &mut dyn Iterator<Item = u32>| l.for_each(|x| o.extend(x.to_le_bytes()));
+    o.extend([MAGIC, s.land.seed, s.year as u32, s.all.len() as u32, s.homes.len() as u32, s.places.len() as u32, s.events.len() as u32, s.links.len() as u32, cells as u32, words.len() as u32, s.firms.len() as u32, s.spells.len() as u32, s.cases.len() as u32, streets as u32, W as u32, s.strains.len() as u32]);
+    o.extend(words.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())));
+    let mut put = |l: &mut dyn Iterator<Item = u32>| o.extend(l);
     let mut col = |f: &dyn Fn(&Person) -> u32| put(&mut s.all.iter().map(f));
     col(&|p| p.name as u32 | (p.family as u32) << 16);
     col(&|p| p.born as u32);
@@ -1485,13 +1572,7 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     // at the end the paths as they run over the ground, how many first
     put(&mut std::iter::once(laid.roads.len() as u32));
     put(&mut laid.roads.iter().flat_map(|r| [r.a.0.to_bits(), r.a.1.to_bits(), r.b.0.to_bits(), r.b.1.to_bits(), r.from as u32, r.load.to_bits(), r.kind]));
-    std::fs::write(dir.join("people.new"), &o)?;
-    std::fs::rename(dir.join("people.new"), dir.join("people.bin"))?;
-    book::past::write(s, &o, dir)?;
-    let b = book::Book::read(dir).ok_or_else(|| End::Broke("people.bin cannot be read again".into()))?;
-    let map = book::page::found(&dir.join("making_people.new"));
-    book::page::write(&b, &if map.is_empty() { look::pack(&shot.px) } else { map }, dir)?;
-    Ok(())
+    o
 }
 fn base64(b: &[u8]) -> String {
     let t = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

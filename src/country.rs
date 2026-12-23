@@ -7,7 +7,7 @@ use crate::towns::{off, Look3};
 use glam::{DVec2, Vec2};
 use std::collections::HashMap;
 use worldsim::grid::hash;
-use worldsim::people::{book::TODAY, trades};
+use worldsim::people::trades;
 
 const LONG: f64 = 262144.0; // the world closes on itself
 // crops and kinds of edge: the same numbers are in common.wgsl, site.wgsl and grassgen.wgsl
@@ -459,7 +459,7 @@ pub fn fields() -> &'static [Field] {
         let t0 = Instant::now();
         let farms = match towns::people() {
             Some(b) => (0..b.firms as u32)
-                .filter(|f| b.shop(*f).to > TODAY && matches!(b.trade(*f), trades::FARM | trades::HERDS))
+                .filter(|f| b.shop(*f).to > b.today && matches!(b.trade(*f), trades::FARM | trades::HERDS))
                 .map(|f| { let s = b.shop(f); (DVec2::new(s.at.0 as f64, s.at.1 as f64), s.way) })
                 .collect(),
             None => MADE.get().into_iter().flatten().map(|f| (f.0.as_dvec2(), f.1)).collect(),
@@ -479,7 +479,7 @@ pub fn fields() -> &'static [Field] {
         let dead: Vec<(DVec2, f32)> = match towns::people() {
             Some(b) => (0..b.homes as u32)
                 .map(|h| b.house(h))
-                .filter(|s| b.places[s.place as usize].to <= TODAY)
+                .filter(|s| b.places.get(s.place as usize).is_some_and(|p| p.to <= b.today)) // (what is not built yet is nowhere)
                 .map(|s| (DVec2::new(s.at.0 as f64, s.at.1 as f64), s.way))
                 .collect(),
             None => DEAD.get().into_iter().flatten().map(|d| (d.0.as_dvec2(), d.1)).collect(),

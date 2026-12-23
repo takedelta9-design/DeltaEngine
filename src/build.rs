@@ -8,7 +8,7 @@
 use crate::houses::{Inside, HOME};
 use crate::landmap;
 use glam::{Vec2, Vec3};
-use worldsim::people::book::{year, Book, TODAY};
+use worldsim::people::book::{year, Book};
 use worldsim::people::trades;
 
 pub const OVER: f32 = 0.35; // how far a roof stands out (build.wgsl has the same)
@@ -109,14 +109,14 @@ pub fn wealth(jobs: &[(usize, bool)], heads: usize, floor: f32) -> f32 {
 pub fn of_home(b: &Book, h: u32, ground: f32) -> Facts {
     let s = b.house(h);
     let who = b.lives(h);
-    let jobs: Vec<(usize, bool)> = who.iter().filter_map(|p| b.work(*p, TODAY)).map(|(f, boss)| (b.trade(f), boss)).collect();
-    let home = household(&who.iter().map(|p| b.age(*p, TODAY)).collect::<Vec<_>>(), &jobs);
+    let jobs: Vec<(usize, bool)> = who.iter().filter_map(|p| b.work(*p, b.today)).map(|(f, boss)| (b.trade(f), boss)).collect();
+    let home = household(&who.iter().map(|p| b.age(*p, b.today)).collect::<Vec<_>>(), &jobs);
     Facts { wealth: wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home }
 }
 // of the business f: what its trade brings, and how many it employed
 pub fn of_firm(b: &Book, f: u32, ground: f32) -> Facts {
     let s = b.shop(f);
-    Facts { wealth: firm_wealth(b.trade(f), b.most(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home: Household { work: b.trade(f) as u8, ..Default::default() } }
+    Facts { wealth: firm_wealth(b.trade(f), b.size(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home: Household { work: b.trade(f) as u8, ..Default::default() } }
 }
 fn firm_wealth(trade: usize, most: u32) -> f32 {
     (pay(trade) + (most as f32 / 60.0).min(1.0) * 0.2).min(1.0)

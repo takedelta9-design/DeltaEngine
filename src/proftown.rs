@@ -5,7 +5,7 @@ use super::*;
 
 pub fn run(r: &Renderer, start: Params) {
     let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return println!("this world has no towns") };
-    let place = (0..b.places.len()).filter(|p| b.places[*p].to > worldsim::people::book::TODAY).max_by_key(|p| b.places[*p].pop).unwrap();
+    let place = (0..b.places.len()).filter(|p| b.places[*p].to > b.today).max_by_key(|p| b.places[*p].pop).unwrap();
     let mid = glam::DVec2::new(b.places[place].at.0 as f64, b.places[place].at.1 as f64);
     let s = w.solids.iter().filter(|s| s.inner.is_some()).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
     let door = paths::door(inside::make(s.k).unwrap(), s.inner.unwrap().half).unwrap().1;
