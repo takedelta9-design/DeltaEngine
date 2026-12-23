@@ -119,7 +119,7 @@
       ],
       "says": "was caught in the moving line",
       "then": [
-        { "kill": "crushed where the line runs into the press", "who": "worker", "p": 0.05, "call": "dead" },
+        { "kill": "crushed where the line runs into the press", "who": "worker", "p": 0.02, "call": "dead" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.8, "else": "dead" },
         { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.5, "else": "dead" },
         { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.15, "says": "saw the line take {by} and hammered on the stop" }
@@ -139,7 +139,7 @@
       "then": [
         { "feel": "anger", "by": 0.2, "of": "work", "who": "worker", "p": 0.25 },
         { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.4 },
-        { "need": "factory owner/strike at the factory", "who": "boss", "p": 0.04, "after": [3, 40] },
+        { "need": "factory owner/strike at the factory", "who": "boss", "p": 0.025, "after": [3, 40] },
         { "leave": "quits", "who": "worker", "p": 0.03, "says": "walked out rather than keep up with the line" }
       ]
     },

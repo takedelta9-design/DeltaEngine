@@ -4,8 +4,8 @@
 The same movement four thousand times a day, and the whole line waits on each. Assemblers work at the machine works from year 185. Learning takes weeks. Without them the orders stay in pieces and belts stay off.
 
 ## 2. What turns up
-- **shift at the line**: a month's order for a line of eight, about four a year for each works, more in big works with money. About 380 a year at the end.
-- **slipped belt**: a belt slips and the line stands. About three a year for each works, more in old and poor ones. About 190 a year. A guard helps.
+- **shift at the line**: a month's order for a line of eight, about four a year for each works, more in big works with money. About 430 a year at the end.
+- **slipped belt**: a belt slips and the line stands. About three a year for each works, more in old and poor ones. About 150 a year. A guard helps.
 The rates are guesses.
 
 ## 3. What it does to people
@@ -17,10 +17,10 @@ Asks: factory owner (strike), fitter (rework), barkeeper (to listen), doctor (wo
 Asked by: nobody in the roster. The factory owner's strike comes back to them.
 
 ## 5. Measured
-382 assemblers, busy 58 % (years 251 to 300). 1 shift in 50 and 1 belt in 20 go badly. About 1 in 100 get caught by the line each decade. Deaths are about 8 a century. Nothing has to be changed.
-- "had an old hand take their place for an hour and show them the knack."
-- "saw the line take Marina Horvat and hammered on the stop."
-- "could not stop their hands going through the movement in their sleep."
+With all cards together (years 251 to 300): 928 assemblers, busy 27 %; alone 402, busy 59 %. 1 shift in 50 and 1 belt in 20 go badly. About 3 in 100 are caught by the line each decade. Deaths are about 12 a century. Nothing has to be changed.
+- "198, 18: saw the line take Runa Ashby and hammered on the stop."
+- "285, 61: lay awake beside Ebba Cooper working the line in their sleep."
+- "287, 32: had a hand taken by a belt they reached for."
 
 ## 6. In the game
 At six and at two a crowd at the gate with lunch tins. The thump of the line through the walls, a belt squealing, somebody shouting for the stop. When the dead walk: many hands that can put one thing together fast, and can stop a line without being told twice.
