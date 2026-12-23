@@ -101,8 +101,8 @@
         { "need": "lawyer/somebody accused", "who": "worker", "p": 0.25, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 231, "to": 229, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "client", "p": 0.1 },
         { "need": "fire fighter/people in a wreck", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 199, "to": 197, "times": 0 }] },
-        { "need": "police officer/brawl in the street", "p": 0.15 },
-        { "need": "police officer/quarrel at home", "who": "client", "p": 0.15 },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.15 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.15, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 0 } ] },
         { "need": "doctor/deep wound", "who": "worker", "p": 0.04 },
         { "feel": "anger", "by": 0.15, "of": "drink", "who": "client", "p": 0.4, "says": "was thrown out of a bar by {by}" },
         { "feel": "fear", "by": 0.2, "of": "drink", "who": "family", "p": 0.15, "more": [{ "if": "who.age", "from": 14, "to": 16, "times": 0 }], "says": "the night one of the grown-ups came home roaring drunk" },
@@ -111,8 +111,9 @@
       ],
       "undone": [
         { "kill": "of the cold, asleep outside after drinking", "who": "client", "p": 0.01, "more": [{ "if": "place.warm", "from": 8, "to": 18, "times": 0 }, { "if": "who.age", "from": 40, "to": 70, "times": 2 }] },
-        { "need": "police officer/brawl in the street", "p": 0.2 },
-        { "need": "police officer/quarrel at home", "who": "client", "p": 0.12 },
+        { "kill": "on the road, driving home drunk", "who": "client", "p": 0.008, "more": [{ "if": "year", "from": 199, "to": 197, "times": 0 }] },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.2 },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.12, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "client", "p": 0.05 },
         { "feel": "shame", "by": 0.12, "of": "drink", "who": "client", "p": 0.35, "says": "woke on the floor of a bar" },
         { "feel": "fear", "by": 0.2, "of": "drink", "who": "family", "p": 0.1, "more": [{ "if": "who.age", "from": 14, "to": 16, "times": 0 }], "says": "the night one of the grown-ups came home roaring drunk" }
