@@ -37,7 +37,7 @@ Three lives:
 Dawn: the mender looks at what came back torn. Day: brown nets on poles, old men and widows talking. Spring: stink from the copper. Night: one lamp in the loft. When the dead walk: nets across lanes, snares, slings, and fish when the fields are lost.
 
 ## 7. What the rules cannot do yet
-1. **Lost money.** Nothing takes money from whoever had the problem or their business; `pay` is refused in `undone`. Needed: `"cost": days`.
+1. **Lost money.** `pay` only moves money between a person and the mender's business, and is refused in `undone`. A lost haul can only be felt. Needed: `"cost": days`.
 2. **No net maker from year 200.** The Fishery has `fisher|deckhand|fish packer` in `trades.rs`. It needs a fourth word.
 3. **Widows and the lamed.** `draw` knows only traits, not `lame`, `alone`, `woman` or `grief`. And the lame may give up any job, also one done sitting.
 4. **Paid twice.** The skipper's purse pays each mend, also when the mender works for that boat.
