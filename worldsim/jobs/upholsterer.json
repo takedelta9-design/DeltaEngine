@@ -314,8 +314,8 @@
       "says": "saw a spark run through the stuffing in the workshop",
       "then": [
         { "kill": "in the smoke of the stuffing store", "cause": "fire", "who": "worker", "p": 0.025, "call": "dead" },
-        { "till": -30, "who": "worker" },
-        { "need": "fire fighter/fire on the premises", "who": "worker", "p": 0.8 },
+        { "need": "fire fighter/fire on the premises", "who": "boss", "p": 0.8, "call": "engines" },
+        { "till": -30, "who": "boss", "else": "engines" },
         { "feel": "fear", "by": 0.3, "of": "fire", "who": "worker", "else": "dead", "p": 0.6 },
         { "feel": "fear", "by": 0.15, "of": "fire", "who": "mates", "p": 0.3, "says": "saw the stuffing go up round {by}" }
       ]

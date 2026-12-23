@@ -28,6 +28,7 @@ and finisher (chairs after their varnish).
 ## 5. Measured
 70 to 74 at the end (one per 250 homes), busy 30 to 33 %. 87 to 90 % of chairs and sofas well done. Deaths are rare, a few in 150 years.
 51,071 alive at the end.
+With all finished cards together there are more of them and less to do each: 101 upholsterers, busy 16 %, 750 chairs and 170 sofas a year.
 - Magda Orlov, 62, "kept the coins that were sewn into Grace Nash's chair" (178).
 - Elisa Hansen, 89, "had a second will come out of the arm of an old chair" (186).
 - Runa Moe, 23, "lay hearing Einar Engdahl cough up flock all night" (217).
