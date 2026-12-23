@@ -38,3 +38,4 @@ At dawn a wheel hums behind a shutter and children pick wool. At midday a woman 
 4. **No piece rate.** `pay` moves money once; a price per hank that falls for good cannot be said.
 5. **The wheel is not a thing.** It cannot be handed down, break or be mended; a mark stands in.
 6. **Events tell too little.** A `when: death` work cannot ask whether the dead one spun.
+7. **A tie cannot lead to a wedding.** Who marries does not look at ties, so nobody courts at the wheels.
