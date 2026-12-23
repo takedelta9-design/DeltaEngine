@@ -12,6 +12,8 @@ A case is a season of suppers, not one meal. All rates are guesses, tuned by wha
 - **guest taken ill**: mostly old, urgent, about 7 a year in the land.
 - **empty chair**: a regular who lives alone does not come, far more often the old. About 80 a year.
 
+No money moves for serving (`dues`): the market sells the meal and the inn pays the wage. Only what comes out of the waiter's pocket or the till is paid.
+
 ## 3. What it does to people
 - **Guests:** the lonely have somebody who asks. The poor eat on trust. Some are talked down, some are helped when they fall, some die at the table. A bad table ends being a regular.
 - **The empty chair:** somebody goes to look. The regular is found lying in a fever, or is gone and searched for, or has died alone. If nobody asks, days pass.
