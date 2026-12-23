@@ -11,13 +11,14 @@
     {
       "id": "railing to make",
       "to": "home",
-      "rate": 0.012,
+      "rate": 0.02,
       "years": [120, 999],
       "more": [
         { "if": "home.age", "from": 5, "to": 45, "times": 2 },
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 1.5 },
         { "if": "person.age", "from": 55, "to": 80, "times": 2.5 },
-        { "if": "home.children", "from": 0, "to": 3, "times": 1.6 }
+        { "if": "home.children", "from": 0, "to": 3, "times": 1.6 },
+        { "if": "home.mark/rail", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 5,
       "wait": 75,
@@ -29,6 +30,7 @@
       "says": "had steep stairs at home with nothing to hold on to",
       "done": [
         { "wear": -0.02 },
+        { "mark": "rail", "for": 40 },
         { "tie": 0.1, "who": "client" },
         { "name": 0.04 },
         { "feel": "joy", "by": 0.15, "of": "house", "who": "family", "p": 0.06, "more": [{ "if": "who.age", "from": 72, "to": 60, "times": 0 }], "says": "could manage the stairs again with a rail to hold" },
@@ -50,26 +52,29 @@
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 },
         { "pay": 2, "who": "client", "p": 0.3 },
-        { "need": "metalworker/railing to make", "who": "client", "p": 0.4 }
+        { "need": "metalworker/railing to make", "who": "client", "p": 0.4, "after": [20, 500] }
       ],
       "undone": [
-        { "kill": "of a fall down the stairs at home", "who": "family", "p": 0.0005, "more": [{ "if": "who.age", "from": 58, "to": 85, "times": 16 }] },
-        { "need": "doctor/broken bone", "who": "family", "p": 0.025, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }, { "if": "who.age", "from": 10, "to": 3, "times": 2 }] },
-        { "feel": "fear", "by": 0.15, "of": "height", "who": "family", "p": 0.04, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }], "says": "fell on the stairs where there was no rail" },
-        { "feel": "weary", "by": 0.12, "of": "house", "who": "family", "p": 0.25, "more": [{ "if": "who.age", "from": 72, "to": 60, "times": 0 }], "says": "hardly dared the stairs any more" },
+        { "kill": "of a fall down the stairs at home", "who": "family", "p": 0.0003, "more": [{ "if": "who.age", "from": 58, "to": 85, "times": 16 }] },
+        { "need": "doctor/broken bone", "who": "family", "p": 0.015, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }, { "if": "who.age", "from": 10, "to": 3, "times": 2 }] },
+        { "feel": "fear", "by": 0.15, "of": "height", "who": "family", "p": 0.025, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }], "says": "fell on the stairs where there was no rail" },
+        { "feel": "weary", "by": 0.12, "of": "house", "who": "family", "p": 0.15, "more": [{ "if": "who.age", "from": 72, "to": 60, "times": 0 }], "says": "hardly dared the stairs any more" },
         { "feel": "shame", "by": 0.35, "of": "house", "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had put off the rail on the stairs" }
       ]
     },
     {
       "id": "roof gutter",
       "to": "home",
-      "rate": 0.012,
+      "rate": 0.018,
       "years": [120, 999],
       "more": [
         { "if": "home.age", "from": 5, "to": 45, "times": 2 },
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 },
         { "if": "place.rain", "from": 500, "to": 2500, "times": 1.8 },
-        { "if": "place.woods", "from": 0, "to": 1, "times": 1.3 }
+        { "if": "place.woods", "from": 0, "to": 1, "times": 1.3 },
+        { "if": "place.gales", "from": 0.6, "to": 1, "times": 1.8 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.5 },
+        { "if": "home.mark/gutter", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 2.5,
       "wait": 60,
@@ -81,26 +86,27 @@
       "says": "had a gutter hanging off the eaves",
       "done": [
         { "wear": -0.03 },
+        { "mark": "gutter", "for": 20 },
         { "tie": 0.08, "who": "client" },
         { "name": 0.02 },
         { "need": "roofer/leaking roof", "who": "client", "p": 0.05 }
       ],
       "bad": [
         { "wear": 0.04 },
-        { "need": "mason/damp wall", "who": "client", "p": 0.3 },
-        { "feel": "anger", "by": 0.18, "of": "house", "who": "client", "p": 0.35, "says": "the new gutter that emptied down their own wall" },
+        { "feel": "anger", "by": 0.18, "of": "house", "who": "client", "p": 0.4, "says": "the new gutter that emptied down their own wall" },
+        { "need": "mason/damp wall", "who": "client", "so": true, "p": 0.7, "after": [90, 700] },
         { "feel": "anger", "by": 0.2, "of": "house", "who": "other", "p": 0.25, "says": "the water off {other}'s roof ran down their wall" },
-        { "tie": -0.25, "who": "other", "p": 0.25 },
+        { "tie": -0.25, "who": "other", "so": true },
         { "tie": -0.25, "who": "client" },
         { "name": -0.06 },
-        { "need": "metalworker/roof gutter", "who": "client", "p": 0.35 }
+        { "need": "metalworker/roof gutter", "who": "client", "p": 0.35, "after": [20, 300] }
       ],
       "undone": [
-        { "wear": 0.07 },
-        { "need": "mason/damp wall", "who": "client", "p": 0.4 },
-        { "need": "doctor/deep wound", "who": "street", "p": 0.004 },
-        { "feel": "weary", "by": 0.1, "of": "house", "who": "client", "p": 0.3, "says": "water running down the wall every time it rained" },
-        { "feel": "anger", "by": 0.15, "of": "house", "who": "other", "p": 0.1, "says": "{other}'s broken gutter pouring on their doorstep" }
+        { "wear": 0.05 },
+        { "need": "mason/damp wall", "who": "client", "p": 0.27, "after": [90, 700] },
+        { "need": "doctor/deep wound", "who": "street", "p": 0.0027 },
+        { "feel": "weary", "by": 0.1, "of": "house", "who": "client", "p": 0.2, "says": "water running down the wall every time it rained" },
+        { "feel": "anger", "by": 0.15, "of": "house", "who": "other", "p": 0.07, "says": "{other}'s broken gutter pouring on their doorstep" }
       ]
     },
     {
@@ -113,7 +119,9 @@
         { "if": "home.age", "from": 5, "to": 40, "times": 1.8 },
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 },
         { "if": "place.warm", "from": 24, "to": 8, "times": 2.5 },
-        { "if": "year", "from": 220, "to": 270, "times": 0.3 }
+        { "if": "year", "from": 220, "to": 270, "times": 0.3 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.5 },
+        { "if": "home.mark/stovepipe", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 1,
       "wait": 15,
@@ -124,13 +132,14 @@
       "near": ["smith", "mason"],
       "says": "had a stovepipe rusted through",
       "done": [
+        { "mark": "stovepipe", "for": 12 },
         { "tie": 0.08, "who": "client" },
         { "name": 0.03 }
       ],
       "bad": [
         { "kill": "of the stove's fumes, asleep", "who": "family", "p": 0.012 },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.2 },
-        { "feel": "fear", "by": 0.25, "of": "fire", "who": "family", "p": 0.18, "says": "woke to the wall smouldering behind a new stovepipe" },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "family", "so": true, "p": 0.8, "says": "woke to the wall smouldering behind a new stovepipe" },
         { "feel": "anger", "by": 0.25, "of": "house", "who": "client", "p": 0.5, "says": "the stovepipe {by} fitted and left open" },
         { "feel": "shame", "by": 0.5, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "fitted the pipe that poisoned somebody at {by}'s" },
         { "need": "lawyer/somebody accused", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
@@ -151,12 +160,13 @@
     {
       "id": "guard for a machine",
       "to": "firm",
-      "rate": 0.02,
+      "rate": 0.03,
       "years": [150, 999],
       "at": ["Mill and bakery", "Weavers", "Joinery", "Brewery", "Engine works", "Smithy"],
       "more": [
         { "if": "firm.people", "from": 3, "to": 20, "times": 2.5 },
-        { "if": "firm.age", "from": 10, "to": 80, "times": 1.5 }
+        { "if": "firm.age", "from": 10, "to": 80, "times": 1.5 },
+        { "if": "firm.mark/guard", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 6,
       "wait": 50,
@@ -166,6 +176,7 @@
       "near": ["fitter", "smith", "mechanic"],
       "says": "had belts and wheels running bare",
       "done": [
+        { "mark": "guard", "on": "firm", "for": 25 },
         { "tie": 0.08, "who": "client" },
         { "name": 0.03 }
       ],
@@ -177,12 +188,13 @@
         { "feel": "shame", "by": 0.5, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody died where their guard should have been" },
         { "tie": -0.2, "who": "client" },
         { "name": -0.08 },
-        { "need": "metalworker/guard for a machine", "who": "client", "p": 0.3 }
+        { "need": "metalworker/guard for a machine", "who": "client", "p": 0.3, "after": [20, 300] }
       ],
       "undone": [
-        { "kill": "caught in a bare belt", "who": "other", "p": 0.012, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "doctor/deep wound", "who": "other", "p": 0.12, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "fear", "by": 0.3, "of": "machine", "who": "other", "p": 0.15, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }], "says": "had a sleeve caught by a bare wheel" },
+        { "kill": "caught in a bare belt", "who": "other", "p": 0.008, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "other", "p": 0.08, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "other", "p": 0.1, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }], "says": "had a sleeve caught by a bare wheel" },
+        { "till": -30, "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "shame", "by": 0.4, "of": "law", "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody died at a wheel of theirs that was never boxed in" },
         { "need": "lawyer/somebody accused", "who": "client", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
         { "news": "Somebody at {place} is caught in a belt that was never boxed in.", "weight": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
@@ -196,7 +208,8 @@
       "more": [
         { "if": "place.people", "from": 40, "to": 600, "times": 3 },
         { "if": "place.river", "from": 0, "to": 1, "times": 1.8 },
-        { "if": "place.coast", "from": 0, "to": 1, "times": 1.8 }
+        { "if": "place.coast", "from": 0, "to": 1, "times": 1.8 },
+        { "if": "place.mark/water rail", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 8,
       "hands": 2,
@@ -207,6 +220,7 @@
       "of": ["water"],
       "says": "nothing stood between the path and the water",
       "done": [
+        { "mark": "water rail", "on": "place", "for": 30 },
         { "name": 0.05 },
         { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.2, "says": "put up the rail by the water" }
       ],
@@ -215,7 +229,7 @@
         { "feel": "shame", "by": 0.65, "of": "water", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody drowned where their rail gave way" },
         { "feel": "anger", "by": 0.15, "of": "water", "who": "street", "p": 0.2, "says": "the rail at the water that broke when it was leant on" },
         { "name": -0.1 },
-        { "need": "metalworker/rail along the water", "p": 0.5 }
+        { "need": "metalworker/rail along the water", "p": 0.5, "after": [30, 400] }
       ],
       "undone": [
         { "kill": "by drowning, off an unrailed bank in the dark", "who": "street", "p": 0.01, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 2 }] },
@@ -254,6 +268,7 @@
       "says": "got a splinter of hot iron in the eye",
       "then": [
         { "hurt": [4, 15], "who": "worker", "lasting": 0.06 },
+        { "mark": "one eye", "on": "person", "who": "worker", "p": 0.15 },
         { "feel": "fear", "by": 0.15, "of": "tools", "who": "worker", "p": 0.25 }
       ]
     },
@@ -264,7 +279,9 @@
       "more": [
         { "if": "person.age", "from": 40, "to": 65, "times": 2.5 },
         { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 },
-        { "if": "year", "from": 230, "to": 280, "times": 0.6 }
+        { "if": "year", "from": 230, "to": 280, "times": 0.6 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 1.8 },
+        { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.5 }
       ],
       "of": ["height"],
       "says": "fell from a ladder while hanging a gutter",
@@ -283,7 +300,9 @@
       "more": [
         { "if": "worker.skill", "from": 0.7, "to": 0.2, "times": 2.5 },
         { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 },
-        { "if": "year", "from": 240, "to": 270, "times": 0.35 }
+        { "if": "year", "from": 240, "to": 270, "times": 0.35 },
+        { "if": "firm.mark/guard", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 1.6 }
       ],
       "of": ["machine"],
       "says": "left two fingers under the press",
