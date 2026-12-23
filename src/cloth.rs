@@ -701,9 +701,9 @@ impl Tailor {
             }
         }
         let mut ring = vec![Vec::new(); d.nb];
-        for f in &d.face {
-            for k in 0..4 {
-                let (a, b) = (f[k], f[(k + 1) % 4]);
+        for f in d.face.iter().map(crate::human::around) {
+            for k in 0..f.len() {
+                let (a, b) = (f[k], f[(k + 1) % f.len()]);
                 if !ring[a as usize].contains(&b) {
                     ring[a as usize].push(b);
                     ring[b as usize].push(a);
@@ -712,7 +712,7 @@ impl Tailor {
         }
         let next = (0..d.nb).map(|v| ring[v].first().copied().unwrap_or(v as u32)).collect();
         let crotch = (0..d.nb).filter(|v| matches!(class[*v], 1 | 4 | 5) && base.p[*v].x.abs() < 0.012 && base.p[*v].y < j("root").y + 0.05).map(|v| base.p[v].y).fold(f32::MAX, f32::min);
-        let tri: Vec<[u32; 3]> = d.face.iter().filter(|f| f.iter().all(|v| class[*v as usize] > 0)).flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]).collect();
+        let tri: Vec<[u32; 3]> = d.face.iter().filter(|f| f.iter().all(|v| class[*v as usize] > 0)).flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]).filter(|t| t[1] != t[2]).collect();
         Tailor { class, along, next, ring, crotch, body: Shell::new(d.nb, tri), root: d.bone("root"), shoulders: [d.bone("upperarm01.L"),d.bone("upperarm01.R")], base }
     }
     // how the skin lies at a point: across, along, out
@@ -829,17 +829,18 @@ impl Tailor {
             let mut mid: HashMap<(u32, u32), u32> = HashMap::new();
             let mut out = Vec::with_capacity(quads.len() * 4);
             for q in &quads {
-                let e: Vec<u32> = (0..4).map(|i| {
-                    let (a, c) = (q[i], q[(i + 1) % 4]);
+                let q = crate::human::around(q);
+                let e: Vec<u32> = (0..q.len()).map(|i| {
+                    let (a, c) = (q[i], q[(i + 1) % q.len()]);
                     *mid.entry((a.min(c), a.max(c))).or_insert_with(|| {
                         binds.push(Bind::mix(&[(&binds[a as usize], 0.5), (&binds[c as usize], 0.5)]));
                         binds.len() as u32 - 1
                     })
                 }).collect();
-                binds.push(Bind::mix(&[(&binds[q[0] as usize], 0.25), (&binds[q[1] as usize], 0.25), (&binds[q[2] as usize], 0.25), (&binds[q[3] as usize], 0.25)]));
+                binds.push(Bind::mix(&q.iter().map(|v| (&binds[*v as usize], 1.0 / q.len() as f32)).collect::<Vec<_>>()));
                 let m = binds.len() as u32 - 1;
-                for i in 0..4 {
-                    out.push([q[i], e[i], m, e[(i + 3) % 4]]);
+                for i in 0..q.len() {
+                    out.push([q[i], e[i], m, e[(i + q.len() - 1) % q.len()]]);
                 }
             }
             quads = out;
@@ -1060,9 +1061,9 @@ impl Piece {
         let n = bind.len();
         let mut count: HashMap<(u32, u32), u32> = HashMap::new();
         let mut near = vec![Vec::new(); n];
-        for q in &quads {
-            for k in 0..4 {
-                let (a, b) = (q[k], q[(k + 1) % 4]);
+        for q in quads.iter().map(crate::human::around) {
+            for k in 0..q.len() {
+                let (a, b) = (q[k], q[(k + 1) % q.len()]);
                 *count.entry((a.min(b), a.max(b))).or_default() += 1;
                 if !near[a as usize].contains(&b) {
                     near[a as usize].push(b);
@@ -1084,7 +1085,7 @@ impl Piece {
             let c = q.map(|v| p.rest[v as usize]);
             let short = c[0].distance(c[2]) < c[1].distance(c[3]) * 0.98 || (c[0].distance(c[2]) < c[1].distance(c[3]) * 1.02 && i % 2 == 0);
             if short { [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] } else { [[q[0], q[1], q[3]], [q[1], q[2], q[3]]] }
-        }).collect();
+        }).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).collect();
         p.shell = Shell::new(n, tri.clone());
         p.sim = Sim::new(p.rest.clone(), tri, g.stuff());
         p.sim.hold = p.bind.iter().enumerate().filter(|b| b.1.hold > 0.3).map(|(i, b)| (i as u32, 25.0 * b.hold)).collect();

@@ -230,7 +230,7 @@ impl Scene {
         let soft = Some(Soft::new(&d, &rest, &c));
         let hang = (0..d.nb).map(|v| d.bone_of(v)).collect();
         let handles = marks::handles(&d, &rest);
-        let mut edges: Vec<[u32; 2]> = d.face.iter().flat_map(|f| (0..4).map(move |k| [f[k].min(f[(k + 1) % 4]), f[k].max(f[(k + 1) % 4])])).collect();
+        let mut edges: Vec<[u32; 2]> = d.face.iter().map(human::around).flat_map(|f| (0..f.len()).map(move |k| [f[k].min(f[(k + 1) % f.len()]), f[k].max(f[(k + 1) % f.len()])])).collect();
         edges.sort();
         edges.dedup();
         let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
@@ -548,7 +548,6 @@ impl Scene {
         let w = vec![
             (fixed("eyes"), l.eyes[self.c.eyes % l.eyes.len()].clone()),
             want(fixed("teeth")),
-            want(fixed("tongue")),
             want(l.brows[self.c.brows % l.brows.len()]),
             want(l.lashes[self.c.lashes % l.lashes.len()]),
         ];
@@ -706,26 +705,24 @@ impl Scene {
         for k in 0..3 {
             r.m[6 + k] = if k == race { 1.0 } else { 0.3 * self.rnd() * self.rnd() };
         }
-        let has_scan_face = self.d.sliders.iter().any(|s| s.group == "scan_face");
         for i in 0..self.d.sliders.len() {
-            let k = match self.d.sliders[i].group.as_str() {
-                "nose" | "mouth" | "chin" | "cheek" | "eyes" | "eyebrows" | "forehead" | "head" | "ears" => 0.5,
-                "asym" => 0.2,
-                "expression" => 0.0,
-                // measured on real people: everything that belongs together changes together. These make the person
-                g @ ("scan_body" | "scan_face") => {
-                    // together with age, weight and origin this gives the spread of real adults (creator people)
-                    let first = i == 0 || self.d.sliders[i - 1].group != g;
-                    let wide = match (g, first) { ("scan_face", true) => 0.4, ("scan_face", _) => 0.7, _ => 0.6 };
-                    let sum: f32 = (0..6).map(|_| self.rnd()).sum();
-                    r.s[i] = ((sum - 3.0) * 2f32.sqrt()).clamp(-2.2, 2.2) / human::SPREAD * wide; // a bell of spread 1
-                    continue;
-                }
-                _ => 0.2,
+            let s = &self.d.sliders[i];
+            let (group, both) = (s.group.as_str(), !s.neg.is_empty());
+            // measured on real people: everything that belongs together changes together. These make the person, with age, weight and
+            // origin they give the spread of real adults (creator people)
+            if let "scan_face" | "scan_body" = group {
+                let sum: f32 = (0..6).map(|_| self.rnd()).sum();
+                r.s[i] = ((sum - 3.0) * 2f32.sqrt()).clamp(-2.2, 2.2) / human::SPREAD * 0.85; // a bell of spread 0.85
+                continue;
+            }
+            // the drawn sliders know nothing of each other: they only add a little
+            let k = match group.split(" · ").next().unwrap() {
+                "Teeth" => 0.4,
+                "Face" | "Proportions" | "Chest shape" | "Glutes" => 0.2,
+                "Sculpt" | "Back & shoulders" => 0.15,
+                "Torso" | "Leg" | "Arm" => 0.07,
+                _ => 0.0, // body measurements move all the others with them; hands and feet are left alone
             };
-            // the drawn sliders know nothing of each other: with the measured ones there they only add a little
-            let k = if has_scan_face && self.d.sliders[i].group != "asym" { k * 0.35 } else { k };
-            let both = !self.d.sliders[i].neg.is_empty();
             if k > 0.0 && self.rnd() < 0.45 {
                 let v = (self.rnd() + self.rnd() - 1.0) * k;
                 r.s[i] = if both { v } else { v.max(0.0) };
@@ -758,7 +755,7 @@ impl Scene {
     }
     // a person as text: one value per line; a part of its own is written as "legs.weight 0.8"
     pub fn text(&self) -> String {
-        let mut o = String::from("# a treeworld person\n");
+        let mut o = format!("# a treeworld person\nbody_points {}\n", self.d.nb);
         let mut put = |pre: &str, r: &Recipe| {
             for (k, m) in MACROS.iter().enumerate() {
                 o += &format!("{}{} {}\n", pre, m.0.replace(' ', "_"), r.m[k]);
@@ -766,7 +763,7 @@ impl Scene {
             // a part starts as a copy of the whole body when it is read back: only what differs from that is written
             for ((s, v), was) in self.d.sliders.iter().zip(&r.s).zip(&self.c.base.s) {
                 if if pre.is_empty() { *v != 0.0 } else { v != was } {
-                    o += &format!("{}{}/{} {}\n", pre, s.group, s.name.replace(' ', "_"), v);
+                    o += &format!("{}{} {}\n", pre, s.key(), v);
                 }
             }
         };
@@ -843,6 +840,8 @@ impl Scene {
     }
     fn read(&mut self, t: &str) {
         let mut skin = false;
+        // dents are kept by the number of a point: those of people made on another body would sit anywhere
+        let same = t.lines().any(|l| l.trim().strip_prefix("body_points ").is_some_and(|n| n.trim().parse() == Ok(self.d.nb)));
         for l in t.split(['\n', ',']) {
             let Some((n, v)) = l.trim().split_once([' ', '=']) else { continue };
             if let Some(n) = n.strip_prefix("cloth.") {
@@ -855,7 +854,7 @@ impl Scene {
             }
             if let Some(pre) = n.strip_suffix("dent") {
                 let q: Vec<f32> = v.split(';').filter_map(|x| x.trim().parse().ok()).collect();
-                if q.len() == 6 && (q[0] as usize) < self.d.nb {
+                if same && q.len() == 6 && (q[0] as usize) < self.d.nb {
                     let b = self.c.base.clone();
                     let r = match PARTS.iter().position(|p| pre.strip_suffix('.') == Some(*p)) { Some(k) => self.c.own[k].get_or_insert(b), None => &mut self.c.base };
                     let d = human::Dent { v: q[0] as usize, by: Vec3::new(q[1], q[2], q[3]), reach: q[4].clamp(0.005, 0.4), even: q[5] > 0.5 };
@@ -921,8 +920,8 @@ impl Scene {
                     };
                     if let Some(k) = MACROS.iter().position(|m| m.0.replace(' ', "_") == n) {
                         r.m[k] = v.clamp(MACROS[k].1, MACROS[k].2);
-                    } else if let Some((g, s)) = n.split_once('/') {
-                        if let Some(k) = self.d.sliders.iter().position(|q| q.group == g && q.name.replace(' ', "_") == s) {
+                    } else if n.contains('/') {
+                        if let Some(k) = self.d.sliders.iter().position(|q| q.key() == n) {
                             r.s[k] = v.clamp(-1.0, 1.0);
                         }
                     }
@@ -1175,7 +1174,7 @@ impl Scene {
         let l = &self.lists;
         let fits = [l.brows[c.brows % l.brows.len()], l.lashes[c.lashes % l.lashes.len()]];
         let mut pics = vec![l.eyes[c.eyes % l.eyes.len()].clone()];
-        pics.extend(["teeth", "tongue"].iter().filter_map(|k| d.fits.iter().find(|f| f.kind == *k)).map(|f| f.tex.clone()));
+        pics.extend(d.fits.iter().find(|f| f.kind == "teeth").map(|f| f.tex.clone()));
         pics.extend(fits.iter().map(|f| d.fits[*f].tex.clone()));
         let hide = self.cloth.hides().to_vec();
         let leather = self.leather();
@@ -1751,14 +1750,9 @@ impl Panel {
     }
     fn fits(part: usize, g: &str) -> bool {
         let p = match g {
-            "torso" | "breast" | "stomach" | "hip" | "pelvis" | "buttocks" => 2,
-            "arms" => 3,
-            "hands" => 4,
-            "legs" => 5,
-            "feet" => 6,
             "looks" | "soft tissue" => 0,
-            "body" | "scan_body" => part,
-            _ => 1,
+            "body" => part,
+            g => human::belongs(g).map_or(part, |p| p + 1),
         };
         part == 0 || part == p
     }
@@ -1863,9 +1857,9 @@ impl Panel {
             o.push((Id::Fold(group), [6.0, y, w - 6.0, y + 22.0], name.into()));
             y += 26.0;
             if !self.folded.contains(&group) {
-                if group == 201 && Self::fits(self.part, "breast") {
+                if group == 201 && Self::fits(self.part, "Chest shape") {
                     let mut controls = vec![(Id::Macro(9), "bust size"), (Id::Macro(10), "firmness")];
-                    if let Some(i) = d.sliders.iter().position(|s| s.group == "breast" && s.name == "move") {
+                    if let Some(i) = d.sliders.iter().position(|s| s.group == "Chest shape" && s.name == "Lift") {
                         controls.push((Id::Fine(i), "bust height"));
                     }
                     for (id, label) in controls {
@@ -1884,9 +1878,6 @@ impl Panel {
                 continue;
             }
             let name = match g.as_str() {
-                "breast" => "chest",
-                "asym" => "asymmetry",
-                "buttocks" => "glutes",
                 "scan_face" => "face, from real people",
                 "scan_body" => "body, from real people",
                 g => g,
@@ -2491,7 +2482,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 for (n, is, real) in [
                     ("chest", around(0.70, 0.78, true), [94.7, 105.9]), ("waist", around(0.58, 0.68, false), [81.0, 92.0]), ("hips", around(0.47, 0.55, true), [102.1, 101.9]),
                     ("thigh", limb("upperleg01.L", "lowerleg01.L", 0.28, &["upperleg01.L", "upperleg02.L"]), [61.6, 62.5]), ("calf", (0..12).map(|i| limb("lowerleg01.L", "foot.L", 0.15 + i as f32 * 0.03, &["lowerleg01.L", "lowerleg02.L"])).fold(0.0, f32::max), [37.4, 39.2]),
-                    ("upper arm round", limb("upperarm01.L", "lowerarm01.L", 0.5, &["upperarm01.L", "upperarm02.L"]), [29.5, 34.0]), ("neck", (0..8).map(|i| girth(0.0, &["neck", "head", "spine"], Vec3::Y, j("neck02") + Vec3::Y * (i as f32 * 0.006 - 0.02))).fold(f32::MAX, f32::min), [33.0, 39.8]), ("wrist", limb("lowerarm01.L", "wrist.L", 0.95, &["lowerarm01.L", "lowerarm02.L", "wrist.L"]), [15.5, 17.6]),
+                    ("upper arm round", limb("upperarm01.L", "lowerarm01.L", 0.5, &["upperarm01.L", "upperarm02.L"]), [29.5, 34.0]), ("neck", (0..8).map(|i| girth(0.0, &["neck", "head", "spine"], Vec3::Y, j("neck02").lerp(j("head"), i as f32 / 8.0))).fold(f32::MAX, f32::min), [33.0, 39.8]), ("wrist", limb("lowerarm01.L", "wrist.L", 0.90, &["lowerarm01.L", "lowerarm02.L", "wrist.L"]), [15.5, 17.6]),
                 ] {
                     println!("  {:<24} {:.0} cm  real {:.0}  {:+.0}%", n, is, real[sex as usize], (is / real[sex as usize] - 1.0) * 100.0);
                 }

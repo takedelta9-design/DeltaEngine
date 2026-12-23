@@ -1,5 +1,6 @@
 // A person: one mesh whose shape comes from morph targets, parts that can be swapped between people, a skeleton, and soft tissue.
-// Data: assets/humans/body.bin (tools/humans.py). Everything here works on the cage (13,380 body points); the GPU refines it (refine.wgsl).
+// Data: assets/humans/body.bin, made from Humanoit's people by tools/humanoit/bake.mjs. Everything here works on the cage (13,575 body points); the
+// GPU refines it (refine.wgsl).
 use crate::creator::groom;
 use glam::{Mat3, Quat, Vec3};
 use std::collections::HashMap;
@@ -32,6 +33,36 @@ pub struct Slider {
     pub name: String,
     pub neg: Vec<usize>,
     pub pos: Vec<usize>,
+    pub unit: String,       // what it is measured in, and its smallest, middle and largest value in that
+    pub ends: [f32; 3],
+}
+impl Slider {
+    // its name in a saved person
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.group, self.name).replace(' ', "_")
+    }
+    // -1..1 as the slider's own number
+    pub fn says(&self, v: f32) -> f32 {
+        let [lo, mid, hi] = self.ends;
+        mid + if v < 0.0 { v * (mid - lo) } else { v * (hi - mid) }
+    }
+}
+// what part of the body a group of sliders is about (PARTS); none: all of it
+pub fn belongs(group: &str) -> Option<usize> {
+    let first = group.split(" · ").next().unwrap_or(group);
+    Some(match first {
+        "Face" | "Teeth" | "expression" | "scan_face" => 0,
+        "Upper Torso" | "Lower Torso" | "Neck" | "Chest shape" | "Glutes" | "Back & shoulders" | "Torso" => 1,
+        "Arms" | "Arm" => 2,
+        "Hands" => 3,
+        "Legs" | "Leg" => 4,
+        "Feet" => 5,
+        _ => return None,
+    })
+}
+// a face of the cage has four corners, or three: then the last is there twice
+pub fn around(f: &[u32; 4]) -> &[u32] {
+    if f[3] == f[2] { &f[..3] } else { f }
 }
 pub struct Bone {
     pub name: String,
@@ -50,7 +81,10 @@ pub struct Fit {
     scale: [(usize, usize, f32); 3],
 }
 pub struct Data {
+    // The place of every point on the measuring body. Whatever is looked up at a fixed place (hairline, marks, seams, muscles) is looked up here and
+    // so does not depend on how our people are built; their shape is `base`
     pub pos: Vec<Vec3>,
+    base: Vec<Vec3>,
     pub nb: usize,
     pub face: Vec<[u32; 4]>,
     pub face_uv: Vec<[u32; 4]>,
@@ -65,8 +99,6 @@ pub struct Data {
     bi: Vec<[u8; 4]>,
     bw: Vec<[f32; 4]>,
     part_w: Vec<[f32; 6]>,
-    frame: Vec<(usize, f32, f32)>,
-    mean: Vec<(u32, Vec3)>, // from the modelled face to the mean of scanned ones
     follow: Vec<(u32, u32)>, // points beside the skin that hair, brows and lashes are fixed to, and the skin nearest to each
     patches: std::sync::Mutex<HashMap<(usize, u32), std::sync::Arc<Vec<(u32, f32)>>>>,
     soft: Vec<[f32; 6]>,
@@ -83,12 +115,6 @@ pub struct Data {
 }
 
 pub const SPREAD: f32 = 2.5;
-// The modelled body has short arms and is thin at neck, wrists, arms, waist and thighs. How far each slider goes, for a woman and a man, so that
-// the average person has measured proportions (`creator body`)
-const FRAME: [(&str, &str, f32, f32); 9] = [
-    ("arms", "upperarm length", 0.30, 0.42), ("arms", "lowerarm length", 0.42, 0.14), ("arms", "upperarm circ", 0.80, 0.95), ("neck", "circ", 0.70, 0.95),
-    ("hands", "wrist circ", 0.45, 0.35), ("legs", "thigh circ", 0.90, 0.80), ("legs", "calf circ", 0.25, 0.25), ("torso", "waist circ", 0.90, 0.80), ("torso", "shoulder dist", 0.20, 0.0),
-];
 // one full set of sliders
 #[derive(Clone, PartialEq)]
 pub struct Recipe {
@@ -161,7 +187,7 @@ impl Rest {
 
 impl Data {
     pub fn load(path: &str) -> Data {
-        let b = std::fs::read(path).unwrap_or_else(|_| panic!("{} is missing: run tools/fetch_humans.py, then tools/humans.py", path));
+        let b = std::fs::read(path).unwrap_or_else(|_| panic!("{} is missing: tools/humanoit/README.md says how it is made", path));
         assert_eq!(&b[..4], b"HUMN");
         let u = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
         let mut sec: HashMap<String, &[u8]> = HashMap::new();
@@ -179,9 +205,9 @@ impl Data {
         let face: Vec<[u32; 4]> = get(&sec, "face");
         let nb = face.iter().flatten().max().unwrap() + 1;
         let mut ring = vec![Vec::new(); nb as usize];
-        for f in &face {
-            for k in 0..4 {
-                let (a, c) = (f[k], f[(k + 1) % 4]);
+        for f in face.iter().map(around) {
+            for k in 0..f.len() {
+                let (a, c) = (f[k], f[(k + 1) % f.len()]);
                 if !ring[a as usize].contains(&c) {
                     ring[a as usize].push(c);
                 }
@@ -192,6 +218,7 @@ impl Data {
         }
         let mut data = Data {
             pos: pos.iter().map(|p| Vec3::from(*p)).collect(),
+            base: get::<[f32; 3]>(&sec, "base").iter().map(|p| Vec3::from(*p)).collect(),
             nb: nb as usize,
             face,
             face_uv: get(&sec, "face_uv"),
@@ -204,7 +231,8 @@ impl Data {
                 .lines()
                 .map(|l| {
                     let q: Vec<&str> = l.split('|').collect();
-                    Slider { group: q[0].into(), name: q[1].into(), neg: list(q[2]), pos: list(q[3]) }
+                    let n = |i: usize| q.get(i).and_then(|x| x.parse().ok()).unwrap_or(0.0);
+                    Slider { group: q[0].into(), name: q[1].into(), neg: list(q[2]), pos: list(q[3]), unit: q.get(4).unwrap_or(&"").to_string(), ends: [n(5), n(6), n(7)] }
                 })
                 .collect(),
             bones: text("bones")
@@ -218,8 +246,6 @@ impl Data {
             bi: get(&sec, "bone_i"),
             bw: get(&sec, "bone_w"),
             part_w: get(&sec, "part_w"),
-            frame: Vec::new(),
-            mean: Vec::new(),
             follow: Vec::new(),
             patches: Default::default(),
             soft: get(&sec, "soft"),
@@ -249,63 +275,12 @@ impl Data {
             fweld: get(&sec, "fit_weld"),
         };
         data.bone_map = data.bones.iter().enumerate().map(|(i, b)| (b.name.clone(), i)).collect();
-        data.scanned(&path.replace("body.bin", "scan.bin"));
-        data.expressions();
         let joint: std::collections::HashSet<usize> = data.bones.iter().flat_map(|b| b.verts.iter().copied()).collect();
-        let mut beside: Vec<u32> = data.fits.iter().filter(|f| !matches!(f.kind.as_str(), "eyes" | "teeth" | "tongue")).flat_map(|f| data.fref[f.v0..f.v0 + f.nv].iter().flatten().copied()).filter(|i| *i as usize >= data.nb && !joint.contains(&(*i as usize))).collect();
+        let mut beside: Vec<u32> = data.fits.iter().filter(|f| !matches!(f.kind.as_str(), "eyes" | "teeth")).flat_map(|f| data.fref[f.v0..f.v0 + f.nv].iter().flatten().copied()).filter(|i| *i as usize >= data.nb && !joint.contains(&(*i as usize))).collect();
         beside.sort();
         beside.dedup();
         data.follow = beside.into_iter().map(|i| (i, data.nearest(data.pos[i as usize]) as u32)).collect();
-        data.frame = FRAME.iter().map(|f| (data.sliders.iter().position(|s| s.group == f.0 && s.name == f.1).unwrap_or_else(|| panic!("no slider {} {}", f.0, f.1)), f.2, f.3)).collect();
         data
-    }
-    // how real people differ, measured on many of them (tools/humans_scan.py): 20 ways for bodies, 20 for faces. A slider's end is 2.5 times the usual spread.
-    fn scanned(&mut self, path: &str) {
-        let Ok(b) = std::fs::read(path) else { return };
-        let u = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
-        let (n, nv, nt) = (u(4), u(8), u(12));
-        if &b[..4] != b"SCAN" || nv != self.pos.len() {
-            println!("{} does not belong to this body: left out", path);
-            return;
-        }
-        let names = String::from_utf8_lossy(&b[16..16 + nt]).trim_end().to_string();
-        let mut o = 16 + nt;
-        for l in names.lines().take(n) {
-            let (g, name) = l.split_once('|').unwrap();
-            let k = f32::from_le_bytes(b[o..o + 4].try_into().unwrap()) * SPREAD;
-            let q: Vec<i16> = bytemuck::pod_collect_to_vec(&b[o + 4..o + 4 + nv * 6]);
-            o += (4 + nv * 6).next_multiple_of(4);
-            if g == "mean" {
-                self.mean = q.chunks_exact(3).enumerate().map(|(i, d)| (i as u32, Vec3::new(d[0] as f32, d[1] as f32, d[2] as f32) * (k / SPREAD))).filter(|m| m.1.length() > 1e-5).collect();
-                continue;
-            }
-            let at = self.tab.len();
-            for way in [1, -1] {
-                let a = self.idx.len();
-                for (i, d) in q.chunks_exact(3).enumerate() {
-                    if d.iter().any(|x| (*x as f32 * k).abs() > 1e-5) {
-                        self.idx.push(i as u16);
-                        self.d.push([d[0] * way, d[1] * way, d[2] * way]);
-                    }
-                }
-                self.tab.push([a as u32, (self.idx.len() - a) as u32, k.to_bits()]);
-            }
-            self.sliders.push(Slider { group: g.into(), name: name.into(), neg: vec![at + 1], pos: vec![at] });
-        }
-    }
-    // what the face can do, left and right together; shutting the eyes belongs to the blinking
-    fn expressions(&mut self) {
-        let mut all: Vec<(String, usize)> = self.names.iter().filter_map(|(n, t)| Some((n.strip_prefix("expr-")?.replace("-left", "").replace("-right", "").replace('-', " "), *t))).collect();
-        all.sort();
-        for (n, t) in all {
-            if n == "eye closure" {
-                continue;
-            }
-            match self.sliders.iter_mut().find(|s| s.group == "expression" && s.name == n) {
-                Some(s) => s.pos.push(t),
-                None => self.sliders.push(Slider { group: "expression".into(), name: n, neg: Vec::new(), pos: vec![t] }),
-            }
-        }
     }
     pub fn bone(&self, n: &str) -> usize {
         *self.bone_map.get(n).unwrap_or_else(|| panic!("no bone {}", n))
@@ -401,64 +376,41 @@ impl Data {
     }
     // the large targets are corners of a space (sex, age, muscle, weight, ...): every one is weighted by how near the person is to it
     pub fn shape(&self, r: &Recipe) -> Vec<Vec3> {
-        let mut p = self.pos.clone();
-        for (i, d) in &self.mean {
-            p[*i as usize] += *d;
-        }
+        let mut p = self.base.clone();
         let m = &r.m;
-        let three = |v: f32, n: &str| {
-            [(format!("min{}", n), (1.0 - 2.0 * v).max(0.0)), (format!("average{}", n), 1.0 - (2.0 * v - 1.0).abs()), (format!("max{}", n), (2.0 * v - 1.0).max(0.0))]
-        };
+        // how much a value between 0 and 1 has of the smallest, the middle and the largest; past the end the last step simply goes on
+        let three = |v: f32| [("min", (1.0 - 2.0 * v).max(0.0)), ("average", 1.0 - (2.0 * v - 1.0).abs()), ("max", (2.0 * v - 1.0).max(0.0))];
         let old = ((m[1] - 25.0) / 65.0).clamp(0.0, 1.0);
-        let races = {
-            let s = (m[6] + m[7] + m[8]).max(1e-4);
-            [("african", m[6] / s), ("asian", m[7] / s), ("caucasian", m[8] / s)]
-        };
         let mut put = |n: String, w: f32| {
             if w.abs() > 1e-4 {
-                if let Some(&t) = self.names.get(&n) {
-                    // The large cup scan includes a downward translation. Keep its
-                    // projection and firmness detail without moving the whole chest down.
-                    let scale = if n.contains("-maxcup-") { Vec3::new(0.82, 0.61, 0.80) } else { Vec3::ONE };
-                    self.add_scaled(&mut p, t, scale * w);
-                }
+                self.add(&mut p, *self.names.get(&n).unwrap_or_else(|| panic!("no shape {n} in body.bin")), w);
             }
         };
+        let kin = (m[6] + m[7] + m[8]).max(1e-4);
+        for (n, k) in [("african", 6), ("asian", 7), ("caucasian", 8)] {
+            put(format!("kin-{n}"), m[k] / kin);
+        }
         for (g, gw) in [("female", 1.0 - m[0]), ("male", m[0])] {
+            for (n, w) in [("ideal", (2.0 * m[5] - 1.0).max(0.0)), ("uncommon", (1.0 - 2.0 * m[5]).max(0.0))] {
+                put(format!("{g}-{n}proportions"), gw * w);
+            }
             for (a, aw) in [("young", 1.0 - old), ("old", old)] {
-                for (race, rw) in races {
-                    put(format!("{}-{}-{}", race, g, a), gw * aw * rw);
-                }
-                for (mu, mw) in three(m[2], "muscle") {
-                    for (we, ww) in three(m[3], "weight") {
-                        let w = gw * aw * mw * ww;
-                        if w.abs() < 1e-4 {
-                            continue;
-                        }
-                        let id = format!("{}-{}-{}-{}", g, a, mu, we);
-                        put(format!("universal-{}", id), w);
-                        for (h, hw) in three(0.27 + 0.44 * m[4], "height") {
-                            put(format!("{}-{}", id, h), w * hw);
-                        }
-                        put(format!("{}-idealproportions", id), w * (2.0 * m[5] - 1.0).max(0.0));
-                        put(format!("{}-uncommonproportions", id), w * (1.0 - 2.0 * m[5]).max(0.0));
-                        if g == "female" {
-                            for (c, cw) in three(m[9], "cup") {
-                                for (f, fw) in three(m[10], "firmness") {
-                                    put(format!("{}-{}-{}", id, c, f), w * cw * fw);
-                                }
+                for (we, ww) in three(m[3]) {
+                    let w = gw * aw * ww;
+                    for (mu, mw) in three(m[2]) {
+                        put(format!("{g}-{a}-{mu}muscle-{we}weight"), w * mw);
+                    }
+                    for (h, hw) in three(m[4]).into_iter().filter(|h| h.0 != "average") {
+                        put(format!("{g}-{a}-{we}weight-{h}height"), w * hw);
+                    }
+                    if g == "female" {
+                        for (c, cw) in three(m[9]) {
+                            for (f, fw) in three(m[10]).into_iter().filter(|f| c != "average" || f.0 != "average") {
+                                put(format!("female-{a}-{we}weight-{c}cup-{f}firmness"), w * cw * fw);
                             }
                         }
                     }
                 }
-            }
-        }
-        if let Some(&t) = self.names.get("breast-trans-up") {
-            self.add_scaled(&mut p, t, Vec3::Y * (1.0 - m[0]) * (0.28 + 0.36 * m[9]));
-        }
-        for &(i, woman, man) in &self.frame {
-            for &t in &self.sliders[i].pos {
-                self.add(&mut p, t, woman + (man - woman) * m[0]);
             }
         }
         for (s, v) in self.sliders.iter().zip(&r.s) {
@@ -568,7 +520,7 @@ impl Data {
             q.m[3] = (q.m[3] - 0.5).clamp(0.0, 0.12);
             q.m[9] = 0.0;
             for (s, v) in self.sliders.iter().zip(q.s.iter_mut()) {
-                if s.name.contains("fat") || s.name.contains("volume") || s.name.contains("pregnant") {
+                if ["Abdomen", "Love handles", "Size", "Projection", "Width"].contains(&s.name.as_str()) && ["Sculpt", "Glutes", "Chest shape"].contains(&s.group.as_str()) {
                     *v = v.min(0.0);
                 }
             }
@@ -586,7 +538,7 @@ impl Data {
             .collect();
         self.landmarks(c, &mut p);
         if c.smile != 0.0 {
-            for (n, w) in [("expr-mouth-corner-puller", c.smile * 0.6), ("expr-eye-left-slit", c.smile * 0.15), ("expr-eye-right-slit", c.smile * 0.15)] {
+            for (n, w) in [("expr-smile", c.smile * 0.6), ("expr-cheekRaise", c.smile * 0.3)] {
                 if let Some(&t) = self.names.get(n) {
                     self.add(&mut p, t, w);
                 }
@@ -595,8 +547,8 @@ impl Data {
         // a face at rest is not quite still or level: brows a little up, or it looks angry
         let mut shut = vec![Vec3::ZERO; p.len()];
         for (eyebrow, closure) in [
-            ([("expr-eyebrows-left-inner-up", 0.22), ("expr-eyebrows-left-extern-up", 0.10)], "expr-eye-left-closure"),
-            ([("expr-eyebrows-right-inner-up", 0.22), ("expr-eyebrows-right-extern-up", 0.10)], "expr-eye-right-closure"),
+            ([("expr-frontalMedialL", 0.12), ("expr-frontalLateralL", 0.05)], "expr-blinkL"),
+            ([("expr-frontalMedialR", 0.12), ("expr-frontalLateralR", 0.05)], "expr-blinkR"),
         ] {
             for (n, w) in eyebrow {
                 if let Some(&t) = self.names.get(n) {
@@ -637,7 +589,7 @@ impl Data {
         for f in &self.face {
             let q = f.map(|i| p[i as usize]);
             let c = (q[2] - q[0]).cross(q[3] - q[1]);
-            for i in f {
+            for i in around(f) {
                 n[*i as usize] += c;
             }
         }
@@ -737,7 +689,6 @@ pub struct Grip {
     pub goal: Vec3, // where the point should be, on the body as modelled
     pulls: Vec<(usize, Vec3, Vec3, f32)>, // slider, what its plus and its minus do here, how much it is about this place
 }
-const PULL: [&str; 20] = ["head", "forehead", "eyebrows", "eyes", "nose", "cheek", "mouth", "chin", "ears", "neck", "torso", "breast", "stomach", "hip", "pelvis", "buttocks", "arms", "hands", "legs", "feet"];
 impl Data {
     // the point of the posed body under a ray
     pub fn hit(&self, body: &[Vec3], eye: Vec3, dir: Vec3) -> Option<(usize, f32)> {
@@ -781,7 +732,7 @@ impl Data {
         };
         let side = |l: &[usize]| l.iter().map(|&t| near(t)).fold((Vec3::ZERO, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
         let mut pulls: Vec<(usize, Vec3, Vec3, f32)> = Vec::new();
-        for (i, s) in self.sliders.iter().enumerate().filter(|s| PULL.contains(&s.1.group.as_str())) {
+        for (i, s) in self.sliders.iter().enumerate().filter(|s| !["expression", "Teeth"].contains(&s.1.group.as_str()) && !s.1.group.starts_with("scan_")) {
             let (p, m) = (side(&s.pos), side(&s.neg));
             let here = p.0.length_squared().max(m.0.length_squared());
             if here > 1e-7 {
@@ -1410,8 +1361,9 @@ pub fn refine(face: &[[u32; 4]], nv: usize) -> Level {
     let mut ends: Vec<(u32, u32)> = Vec::new();
     let ne0 = (nv + face.len()) as u32;
     for (fi, f) in face.iter().enumerate() {
-        for k in 0..4 {
-            let (a, b) = (f[k], f[(k + 1) % 4]);
+        let f = around(f);
+        for k in 0..f.len() {
+            let (a, b) = (f[k], f[(k + 1) % f.len()]);
             let key = (a.min(b), a.max(b));
             let e = edge.entry(key).or_insert_with(|| {
                 ends.push(key);
@@ -1447,15 +1399,17 @@ pub fn refine(face: &[[u32; 4]], nv: usize) -> Level {
             add(r, k.0, 0.25);
             add(r, k.1, 0.25);
             for f in e.1 {
-                for c in face[f as usize] {
-                    add(r, c, 0.0625);
+                let f = around(&face[f as usize]);
+                for c in f {
+                    add(r, *c, 0.25 / f.len() as f32);
                 }
             }
         }
     }
     for (fi, f) in face.iter().enumerate() {
+        let f = around(f);
         for c in f {
-            add(&mut rows[nv + fi], *c, 0.25);
+            add(&mut rows[nv + fi], *c, 1.0 / f.len() as f32);
         }
     }
     for v in 0..nv {
@@ -1483,24 +1437,25 @@ pub fn refine(face: &[[u32; 4]], nv: usize) -> Level {
             }
         }
     }
-    for f in face {
+    for f in face.iter().map(around) {
         for v in f {
             if rim[*v as usize].is_empty() {
                 let m = val[*v as usize] as f32;
                 for c in f {
-                    add(&mut rows[*v as usize], *c, 0.25 / (m * m));
+                    add(&mut rows[*v as usize], *c, 1.0 / (f.len() as f32 * m * m));
                 }
             }
         }
     }
     let mut out = Vec::with_capacity(face.len() * 4);
     for (fi, f) in face.iter().enumerate() {
+        let f = around(f);
         let e = |k: usize| {
-            let (a, b) = (f[k % 4], f[(k + 1) % 4]);
+            let (a, b) = (f[k % f.len()], f[(k + 1) % f.len()]);
             edge[&(a.min(b), a.max(b))].0
         };
-        for k in 0..4 {
-            out.push([f[k], e(k), (nv + fi) as u32, e(k + 3)]);
+        for k in 0..f.len() {
+            out.push([f[k], e(k), (nv + fi) as u32, e(k + f.len() - 1)]);
         }
     }
     let mut start = vec![0u32];
@@ -1558,8 +1513,11 @@ mod fit_tests {
         needs!(Assets);
         let d = Data::load("assets/humans/body.bin");
         let mut r = d.recipe();
-        let lift = d.sliders.iter().position(|s| s.group=="breast" && s.name=="move").unwrap();
-        let region = d.moves("breast-trans-up");
+        let lift = d.sliders.iter().position(|s| s.group=="Chest shape" && s.name=="Lift").unwrap();
+        let region = {
+            let size = d.sliders.iter().find(|s| s.group=="Chest shape" && s.name=="Size").unwrap().pos[0];
+            d.moves(d.names.iter().find(|n| *n.1 == size).unwrap().0)
+        };
         assert!(!region.is_empty());
         let centre = |r: &Recipe| {
             let mesh = d.shape(r);
