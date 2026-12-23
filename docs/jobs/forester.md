@@ -20,8 +20,9 @@ All rates are guesses.
 Dangers, a year and forester, as measured: a fall alone in the far woods 2.4 %, a fever from a tick 2.8 %, a dead limb 0.9 %, hard words over the felling 11 %.
 
 Two numbers shaped the deaths. The storm Lothar (Switzerland, 1999) killed 14, and clearing up after it killed 15 to 19 more (reports differ;
-[swissinfo](https://www.swissinfo.ch/eng/archive-alpine-environment/25-years-ago-lothar-wreaked-havoc-in-swiss-forests/88608333), read only as a search summary).
+[swissinfo](https://www.swissinfo.ch/eng/archive-alpine-environment/25-years-ago-lothar-wreaked-havoc-in-swiss-forests/88608333)).
 US logging had 100.7 deaths per 100,000 workers in 2022 ([NIOSH](https://www.cdc.gov/niosh/blogs/2024/forest-operations.html)).
+Both were read only as search summaries, not on the pages themselves.
 
 ## 3. What it does to people
 - **Good choice:** mostly nothing. Sometimes pride in a stand left for people not born yet, joy for those who fell it decades later, anger behind whose house the old trees go.
