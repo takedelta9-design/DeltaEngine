@@ -1,34 +1,37 @@
 # Fire fighter
 
 ## 1. The job
-At the town hall from year 130: long waiting, then all at once. Before that, neighbours carry water, and watchman, carpenter and labourer help. Without the job more houses burn down,
-more fires reach the next house, and nobody goes in.
+At the town hall from year 130: long waiting, then all at once. Before that the night watchman sees a fire and asks for the same work, and whoever is near fights it. Without the job more
+houses burn down, more fires reach the next house, and nobody goes in.
 
 ## 2. What turns up
 A year, in years 251 to 300. The rates are guesses, set against one or two real numbers.
-- **house fire** 57. Old days, worn, old and full homes, dry places, grief, old age. 0.3 % of homes; USA about 0.26 % (354,000 a year, NFPA 2014 to 2018; homes from memory).
-- **chimney fire** 35. Old days, worn homes, cold places. Can become a house fire.
-- **fire from next door** 2.5. Only when a fire jumps, likelier if fought badly or not at all. Can jump again.
+- **house fire** 63, from 130 (until 129 night fires are the watchman's). Old days, worn, old and full homes, dry places, grief, old age. About 0.35 % of homes; USA about 0.28 %
+  (354,000 a year, NFPA 2014 to 2018; homes from memory). Cooks, innkeepers, smiths, electricians, plumbers and others ask for more.
+- **chimney fire** 34. Old days, worn homes, cold places. Can become a house fire.
+- **fire from next door** 3. Only when a fire jumps, likelier if fought badly or not at all. Can jump again.
 - **trapped in a fire** 4. Only out of a fire. The very young and the old more often.
-- **people in a wreck** 40, from 130, far more with cars. 2.7 die, about 5 in 100,000: what roads kill today.
+- **people in a wreck** 40, from 130, far more with cars; carts before that when another card asks. 2.2 die, about 5 in 100,000: what roads kill in much of Europe.
 - **cat on the roof** 12, from 130. Homes with children, old people alone.
 
 ## 3. What it does to people
-- **Helped:** the house stands. Who is carried out is bound to who carried them. A child watches the climb for the cat.
-- **Not helped, or badly:** the house burns; fear, weariness, anger at the brigade or shame at oneself; somebody takes them in. Some die.
-- **Fire fighters:** pride; grief and shame at being too late; crews grow close or fall out; a falling roof, smoke, the heart, the back. Some freeze at the next door; by the rules a few then leave.
-  Their family sits up with them. About 0.14 die a year among 135, some ten times today's rate in the USA (62 to 90 among about a million). Meant so: they do not always come out.
+- **Helped:** the house stands. Who is carried out is bound to who carried them, and still wakes thinking of smoke. A child watches the climb for the cat.
+- **Not helped, or badly:** the house burns; fear, weariness, anger at the brigade, asking whether it was one's own fault; somebody takes them in. Some die.
+- **Fire fighters:** pride; shame at being too slow. Only when somebody died that they came for: grief, nights awake, the family sits up with them, the inn or the bar, and some freeze at the next fire
+  (by the rules a few then leave). A falling roof, smoke, the heart, the back. About 0.1 die a year among 103, some ten times the rate in the USA today (62 to 90 among about a million).
+  Meant so: they do not always come out.
 
 ## 4. Threads
 It asks: doctor (burn, broken bone, deep wound, worn lungs, weak heart), bonesetter, carpenter (new floor), master builder (house to build), mason (chimney), furniture maker,
-mechanic (wreck to repair), joiner (coffin), innkeeper or barkeeper (who cannot stop seeing it). The roster's three works are there for whoever asks, before 130 too.
+mechanic (wreck to repair), joiner (coffin), innkeeper (before 190) or barkeeper (from 190) after a death. Many cards ask for its house fire and its wreck; the street keeper asks
+for the wreck when ice is left lying.
 
 ## 5. Measured
-135 fire fighters, busy 3 %. Deaths a year: trapped 0.66, wreck 2.7, fire fighters 0.14. Trapped dead for 100 fires: about 8 before the brigades, about 1 after (partly the card,
-and no watchman or carpenter card was there). Low busy is left: a brigade mostly waits. The notes on `who.age` under 15 are left: the check looks at grown-ups, children are reached.
-- Frank Prado, a teacher and then a mine owner gone broke, joined at 50. At 53 he froze at the door of a burning house. At 59 he carried Mark Campbell, 76, out of one.
-- Cesar Cruz, 47: "What happened to Arturo Cruz. Behind it: in a house fire, reached too late; Camila Mendes, the house caught fire; the chimney caught fire."
-- Nessa Lisov joined at 16. She got one out of a wreck, was too slow for another, froze at a door, and at 37 her back gave way.
+With the street keeper, electrician and plumber beside it: 103 fire fighters, busy 5 %. Deaths a year: in fires 0.74 (about 1 for 100 house fires), in wrecks 2.2, fire fighters 0.1.
+Low busy is left: a brigade mostly waits. The notes on `who.age` under 15 are left: the check looks at grown-ups, children are reached.
+- Nessa Reilly, 47: could not stop seeing Edward Hayward in the wreck (233). The same year she carried Dana Sokol out of a fire that began where a pipe burst, and was too slow at the next wreck.
+- Niall Lennox, 65: "froze at the door of the next burning house, thinking of Ronan Rafferty. Behind it: Ronan Rafferty, was caught inside a burning house."
+- Luke Sawyer, 71: "kept asking whether the fire was their own fault. Behind it: the house caught fire; and behind that: the wiring at home sparked and smelled of burning."
 
 ## 6. In the game
 Morning: hoses drying, a drill in the yard. Day: polishing, cards. Night: one lamp, one awake. A bell, later a siren; a hand pump, horses, a motor; a ladder under a cat.
@@ -41,5 +44,6 @@ Once the dead walk: ladders and roofs as ways out, tools that open cars and door
 4. A home cannot burn down or take goods and money with it. Wear goes up; nobody is homeless or ruined.
 5. Distance costs no time: horses or motor, next street or next valley, all come alike.
 6. No house next door: the fire jumps to any grown-up's home. What a case asks for comes 1 to 5 days later, so somebody is "trapped" days after the fire.
-7. Effects are thrown one by one (only `case.dead` ties them), and a case cannot be told how big the fire was.
-8. A liking draws nobody to a job: the child who was carried out is no likelier to join. A life does not say that somebody left out of fear.
+7. Effects are thrown one by one (only `case.dead` ties them), and a case cannot be told how big the fire was, or what started it.
+8. Who dies has no work any more, so nobody is reached as `mates` or `boss` after a `kill`: a crew cannot mourn one of its own.
+9. A liking draws nobody to a job: the child who was carried out is no likelier to join. A life does not say that somebody left out of fear.

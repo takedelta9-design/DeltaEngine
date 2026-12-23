@@ -13,6 +13,7 @@
       "id": "house fire",
       "to": "home",
       "rate": 0.0017,
+      "years": [130, 999],
       "more": [
         { "if": "year", "from": 250, "to": 110, "times": 2.5 },
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 },
@@ -37,7 +38,7 @@
         { "need": "fire fighter/trapped in a fire", "who": "family", "p": 0.01, "more": [ { "if": "year", "from": 250, "to": 120, "times": 2 }, { "if": "who.age", "from": 12, "to": 4, "times": 3 }, { "if": "who.age", "from": 62, "to": 80, "times": 3 } ] },
         { "need": "fire fighter/fire from next door", "who": "other", "p": 0.025 },
         { "need": "carpenter/new floor", "who": "client", "p": 0.25 },
-        { "feel": "shame", "by": 0.2, "of": "fire", "who": "client", "p": 0.12, "says": "a fire that started through their own carelessness" },
+        { "feel": "shame", "by": 0.2, "of": "fire", "who": "client", "p": 0.12, "says": "kept asking whether the fire was their own fault" },
         { "tie": 0.15, "who": "client" },
         { "name": 0.03 },
         { "need": "doctor/burn", "who": "worker", "p": 0.025, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
@@ -51,7 +52,7 @@
         { "need": "master builder/house to build", "who": "client", "p": 0.4 },
         { "feel": "fear", "by": 0.25, "of": "fire", "who": "family", "p": 0.4, "says": "watched the house burn" },
         { "feel": "anger", "by": 0.3, "of": "house", "who": "client", "p": 0.35, "says": "the house burned down with {by} standing by" },
-        { "feel": "shame", "by": 0.35, "of": "fire", "who": "client", "p": 0.12, "says": "burned their own house down through carelessness" },
+        { "feel": "shame", "by": 0.35, "of": "fire", "who": "client", "p": 0.12, "says": "could not forgive themselves for what the fire took" },
         { "tie": -0.3, "who": "client", "p": 0.4 },
         { "name": -0.05 },
         { "tie": -0.2, "who": "mates", "p": 0.15 },
@@ -125,7 +126,8 @@
         { "hurt": [10, 45], "lasting": 0.12, "who": "client", "p": 0.35, "says": "was burned in a house fire", "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "bonesetter/bone to set", "who": "client", "p": 0.12, "says": "jumped from a window out of a fire", "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "client", "p": 0.12, "says": "jumped from a window out of a fire", "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "feel": "joy", "by": 0.5, "of": "family", "who": "client", "says": "was carried out of a burning house by {by}" },
+        { "feel": "joy", "by": 0.35, "of": "family", "who": "client", "says": "was carried out of a burning house by {by}" },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "client", "p": 0.6, "says": "still woke thinking the room was full of smoke" },
         { "tie": 0.6, "who": "client" },
         { "tie": 0.35, "who": "family", "p": 0.6 },
         { "feel": "pride", "by": 0.45, "of": "work", "who": "worker", "says": "carried {by} out of a burning house" },
@@ -138,16 +140,24 @@
       "bad": [
         { "kill": "in a house fire, reached too late", "who": "client", "p": 0.4 },
         { "need": "doctor/burn", "who": "client", "p": 0.7, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "hurt": [15, 60], "lasting": 0.18, "who": "client", "p": 0.6, "says": "was burned because help came too slowly", "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "feel": "fear", "by": 0.45, "of": "fire", "who": "client", "p": 0.8, "says": "could not sleep behind a shut door after the fire" },
         { "feel": "grief", "by": 0.4, "of": "fire", "who": "worker", "says": "got to {by} too late", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "feel": "anger", "by": 0.3, "of": "fire", "who": "family", "p": 0.3, "says": "they came too late for one of us", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "tie": -0.35, "who": "family", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "name": -0.06 },
+        { "feel": "fear", "by": 0.45, "of": "fire", "who": "worker", "p": 0.25, "says": "froze at the door of the next burning house, thinking of {by}", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.hard", "from": 0.3, "to": 0.9, "times": 0.4 } ] },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.5, "says": "lay awake listening for the bell", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "feel": "weary", "by": 0.15, "of": "family", "who": "kin", "p": 0.4, "says": "sat up with {by} through the bad nights", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.35, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 191, "times": 0 } ] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.35, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 191, "to": 189, "times": 0 } ] },
         { "need": "joiner/coffin", "who": "family", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ],
       "undone": [
         { "kill": "in a house fire, with nobody to get them out", "who": "client", "p": 0.55 },
         { "need": "doctor/burn", "who": "client", "p": 0.8, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "hurt": [20, 90], "lasting": 0.25, "who": "client", "p": 0.8, "says": "crawled out of a fire badly burned", "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "feel": "fear", "by": 0.45, "of": "fire", "who": "client", "p": 0.8, "says": "could not sleep behind a shut door after the fire" },
         { "feel": "fear", "by": 0.45, "of": "fire", "who": "family", "p": 0.6, "says": "heard them calling inside the fire" },
         { "need": "joiner/coffin", "who": "family", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ]
@@ -221,22 +231,29 @@
         { "tie": 0.35, "who": "client" },
         { "name": 0.04 },
         { "tie": 0.12, "who": "mates", "p": 0.15 },
-        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.12, "says": "got {by} out of a wreck alive" }
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.12, "says": "got {by} out of a wreck alive" },
+        { "feel": "grief", "by": 0.25, "of": "road", "who": "worker", "p": 0.15, "says": "could not stop seeing {by} in the wreck", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ],
       "bad": [
         { "kill": "in a wreck, while they were still cutting", "who": "client", "p": 0.2 },
         { "need": "bonesetter/bone to set", "who": "client", "p": 0.8, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "client", "p": 0.8, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "need": "doctor/deep wound", "who": "client", "p": 0.4 },
+        { "need": "mechanic/wreck to repair", "who": "client", "p": 0.6, "more": [ { "if": "year", "from": 199, "to": 197, "times": 0 } ] },
+        { "feel": "grief", "by": 0.25, "of": "road", "who": "worker", "p": 0.3, "says": "could not stop seeing {by} in the wreck", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 191, "times": 0 } ] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 191, "to": 189, "times": 0 } ] },
         { "feel": "shame", "by": 0.3, "of": "road", "who": "worker", "p": 0.4, "says": "was too slow getting {by} out of a wreck" },
         { "feel": "fear", "by": 0.4, "of": "road", "who": "family", "p": 0.4, "says": "the wreck that nearly took one of us" },
         { "name": -0.05 },
         { "need": "joiner/coffin", "who": "family", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ],
       "undone": [
-        { "kill": "in a wreck that nobody came to in time", "who": "client", "p": 0.2 },
+        { "kill": "in a wreck that nobody came to in time", "who": "client", "p": 0.35 },
         { "need": "bonesetter/bone to set", "who": "client", "p": 0.7, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "need": "doctor/broken bone", "who": "client", "p": 0.7, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "client", "p": 0.4 },
+        { "need": "mechanic/wreck to repair", "who": "client", "p": 0.6, "more": [ { "if": "year", "from": 199, "to": 197, "times": 0 } ] },
         { "feel": "fear", "by": 0.45, "of": "road", "who": "client", "says": "lay in a wreck for hours before anybody came" },
         { "feel": "fear", "by": 0.3, "of": "road", "who": "family", "p": 0.4, "says": "waited for one who lay in a wreck" },
         { "need": "joiner/coffin", "who": "family", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
@@ -290,12 +307,10 @@
       "of": ["fire"],
       "says": "was inside when a burning roof came down",
       "then": [
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "mates", "p": 0.3, "says": "saw the roof come down on {by}" },
         { "kill": "under a burning roof", "who": "worker", "p": 0.08 },
         { "need": "doctor/burn", "who": "worker", "p": 0.55 },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.35 },
-        { "feel": "fear", "by": 0.35, "of": "fire", "who": "mates", "p": 0.3, "says": "saw the roof come down on {by}" },
-        { "feel": "grief", "by": 0.45, "of": "fire", "who": "mates", "says": "carried {by} out of the fire, dead", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
-        { "feel": "shame", "by": 0.4, "of": "work", "who": "boss", "p": 0.5, "says": "sent {by} into the fire", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "feel": "fear", "by": 0.3, "of": "fire", "who": "kin", "p": 0.6, "says": "waited for news while {by} was at a fire" },
         { "need": "joiner/coffin", "who": "kin", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "news": "A fire fighter of {place} does not come out of the fire.", "weight": 0.8, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
@@ -330,26 +345,6 @@
       ]
     },
     {
-      "id": "one they did not reach",
-      "rate": 0.02,
-      "more": [
-        { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 2 },
-        { "if": "person.hard", "from": 0.3, "to": 0.9, "times": 0.5 },
-        { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 },
-        { "if": "worker.years", "from": 3, "to": 20, "times": 1.8 }
-      ],
-      "of": ["fire"],
-      "says": "could not stop seeing what they found after a fire",
-      "then": [
-        { "feel": "grief", "by": 0.3, "of": "fire", "who": "worker" },
-        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.6, "says": "lay awake listening for the bell" },
-        { "feel": "fear", "by": 0.45, "of": "fire", "who": "worker", "p": 0.2, "says": "froze at the door of a burning house" },
-        { "feel": "weary", "by": 0.15, "of": "family", "who": "kin", "p": 0.4, "says": "sat up with {by} through the bad nights" },
-        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.35, "more": [ { "if": "year", "from": 191, "to": 189, "times": 0 } ] },
-        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.35, "more": [ { "if": "year", "from": 189, "to": 191, "times": 0 } ] }
-      ]
-    },
-    {
       "id": "the weight of it",
       "rate": 0.02,
       "more": [
@@ -357,7 +352,7 @@
         { "if": "worker.years", "from": 5, "to": 25, "times": 2 }
       ],
       "of": ["work"],
-      "says": "back gave way under hose and ladder",
+      "says": "felt the back give way under hose and ladder",
       "then": [
         { "hurt": [5, 30], "who": "worker", "lasting": 0.1, "says": "lay stiff for weeks and was never as quick again" },
         { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.5 }
