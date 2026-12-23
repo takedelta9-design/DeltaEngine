@@ -16,20 +16,20 @@ The rates are guesses. A big brewery in Burton in 1889 had 400 coopers who made 
 ## 3. What it does to people
 - A leaking cask comes back to whoever mended it. A bad barrel for the fish loses a winter's catch.
 - A leaky salting tub spoils the family's meat and they live thin till spring.
-- The adze lays a hand open. The fire that bends the staves burns. The hoop hammers take the hearing, and the family shouts everything twice.
-- A learner is trussed: rolled in a cask of shavings and beer, and comes out a cooper.
+- The adze lays a hand open. The fire that bends the staves burns and can leave a fear of fire. The hoop hammers take the hearing (the same "deaf" mark as at the loom, the forge and the engine), and the family shouts everything twice.
+- A learner is trussed: rolled in a cask of shavings and beer, and comes out a cooper. Nobody trusses whoever owns the brewery.
 - Steel casks come in (from 200). The first year is bitter. Later the hands give it up.
 
 ## 4. Threads
 Asks: cooper (again, the same hands), brewer (spoiled brew), fish packer (spoiled fish), carter, storekeeper, doctor, apothecary. Is asked by fisher, skipper, fish packer, goods porter, brewer, brewery worker.
 
 ## 5. Measured
-Tried together with the 81 finished cards and the other three of this group. A year in the years 151 to 200: casks 147, fish barrels 48, leaks 168. In 201 to 250: casks 87, fish barrels 80, leaks 182. In 251 to 300: casks 19, fish barrels 2, leaks 28. 94 people at the end, busy 1 % in the last fifty years: meant so, "until nobody wants them". Most of those still counted are brewers who learned it once. Salting tubs stop at 200. Dangers a year: adze 1.4 to 1.7, fire 0.5 to 0.7, hearing 1.6 to 1.7, trussed 3 to 4 (until 240), steel 6 to 10 after 200. Nothing has to be changed.
+Tried beside the newest cards of all other jobs: 50,443 alive, everything fits together, nothing to change. A year in 151 to 200: casks 194, fish barrels 64, leaks 212. In 201 to 250: 107, 98, 205. In 251 to 300: 20, 2, 25. Tubs 22 to 145 a year until 200, then none. 81 people at the end, busy 1 % in the last fifty years, meant so: "until nobody wants them". Most of those still counted lead a brewery and learned it as a second job. Dangers a year: adze 1.5 to 2.0, fire 0.6 to 0.7, hearing 1.3 to 1.9, trussed 3 to 4 (until 240), steel 7 to 8 after 200.
 
 Three lives:
-- Tanya Vasiliev, 28, "had a catch and no barrels to put it in" (year 30).
-- Valeria Delgado, 19, "lived thin all winter after the meat spoiled in a leaky tub" (year 80).
-- Grace Archer, 56, gave up coopering after she "watched steel casks come in off the lorry" (year 235).
+- Year 187, Vrbopolje: Harold Norwood, 66, woke to the cask Hazel Cooper had mended lying empty.
+- Year 216, Hvitbro: Karin Jensen, 45, saw years of learning thrown over for a steel drum.
+- Year 279, Myrvad: Signe Aas, 24, gave up coopering, as nobody asked for casks any more.
 
 ## 6. In the game
 The hammers go all day, round and round the cask, and smoke and oak smell come out of the door. At noon a raised cask stands without a head. Late the shop is shut and the old tools hang on the wall. In a world with the dead: casks hold water and food, roll down stairs at whatever is coming, and the adze is a weapon.
@@ -37,5 +37,4 @@ The hammers go all day, round and round the cask, and smoke and oak smell come o
 ## 7. What the rules cannot do yet
 1. A job cannot really die: nobody is told the trade is gone, and a brewer keeps "cooper" as a second job for life.
 2. Casks cannot be counted, stored or sold. A fishery cannot run out of them.
-3. A cask cannot be made of bad wood that shows years later, except by dice.
-4. A custom like trussing cannot be tied to the day somebody finishes learning, only to the years at the job.
+3. A custom like trussing cannot be tied to the day somebody finishes learning, only to the years at the job.

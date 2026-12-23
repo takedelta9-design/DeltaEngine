@@ -72,7 +72,7 @@
         { "need": "fish packer/spoiled fish", "who": "client", "p": 0.45, "after": [10, 60] },
         { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "p": 0.5, "says": "lost a winter's fish to brine that ran out of {by}'s barrels" },
         { "tie": -0.3, "who": "client" },
-        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.35, "says": "sent barrels to the boats that did not hold" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.35, "says": "sent the boats barrels that would not hold brine" },
         { "name": -0.1 }
       ],
       "undone": [
@@ -116,7 +116,7 @@
       ],
       "undone": [
         { "till": -8, "who": "client" },
-        { "feel": "weary", "by": 0.08, "of": "money", "who": "client", "p": 0.3, "says": "mopped good drink off the floor" }
+        { "feel": "weary", "by": 0.08, "of": "money", "who": "client", "p": 0.3, "says": "found the floor awash from a split barrel" }
       ]
     },
     {
@@ -151,7 +151,7 @@
         { "name": -0.04 }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.1, "of": "food", "who": "family", "p": 0.25, "says": "a winter with nothing salted down" },
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "family", "p": 0.25, "says": "went through a winter with nothing salted down" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.15, "after": [30, 120] }
       ]
     }
@@ -171,8 +171,8 @@
         { "kill": "of an adze cut that would not heal", "cause": "illness", "who": "worker", "p": 0.004, "more": [ { "if": "year", "from": 120, "to": 200, "times": 0.2 } ] },
         { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ], "call": "seen" },
         { "hurt": [5, 20], "lasting": 0.04, "who": "worker", "else": "seen" },
-        { "need": "apothecary/ointment", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
-        { "feel": "weary", "by": 0.15, "of": "work", "who": "kin", "p": 0.2, "says": "watched {by} tie up a hand and go on working" }
+        { "need": "apothecary/ointment", "who": "worker", "else": "seen", "p": 0.25, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "kin", "p": 0.2, "says": "saw {by} come home with a hand bound in a bloody rag" }
       ]
     },
     {
@@ -188,7 +188,8 @@
         { "kill": "of burns, when the shavings caught under a half-raised cask", "cause": "fire", "who": "worker", "p": 0.01 },
         { "need": "doctor/burn", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ], "call": "dressed" },
         { "hurt": [4, 18], "lasting": 0.04, "who": "worker", "else": "dressed" },
-        { "need": "apothecary/ointment", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
+        { "need": "apothecary/ointment", "who": "worker", "else": "dressed", "p": 0.3, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "worker", "p": 0.25 },
         { "till": -25, "who": "worker", "p": 0.12, "call": "shop fire" },
         { "feel": "fear", "by": 0.2, "of": "fire", "who": "mates", "so": "shop fire", "says": "beat out burning shavings in the cooperage" }
       ]
@@ -199,11 +200,11 @@
       "of": ["work", "noise"],
       "more": [
         { "if": "worker.years", "from": 4, "to": 25, "times": 3 },
-        { "if": "person.mark/hard of hearing", "from": 0, "to": 1, "times": 0 }
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 0 }
       ],
       "says": "had the hoop hammers take their hearing",
       "then": [
-        { "mark": "hard of hearing", "on": "person", "who": "worker" },
+        { "mark": "deaf", "on": "person", "who": "worker" },
         { "feel": "weary", "by": 0.2, "of": "noise", "who": "worker" },
         { "feel": "anger", "by": 0.1, "of": "noise", "who": "kin", "p": 0.25, "says": "had to shout everything twice at {by}" }
       ]
@@ -216,13 +217,14 @@
       "more": [
         { "if": "worker.years", "from": 4, "to": 3, "times": 0 },
         { "if": "worker.years", "from": 8, "to": 9, "times": 0 },
+        { "if": "worker.boss", "from": 0, "to": 1, "times": 0 },
         { "if": "person.mark/trussed", "from": 0, "to": 1, "times": 0 }
       ],
       "says": "was trussed in a cask of shavings and beer and came out a cooper",
       "then": [
         { "mark": "trussed", "on": "person", "who": "worker" },
         { "feel": "pride", "by": 0.35, "of": "work", "who": "worker" },
-        { "feel": "joy", "by": 0.12, "of": "work", "who": "mates", "p": 0.25, "says": "rolled {by} about the yard in a cask on their last day as a boy or girl" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "mates", "p": 0.25, "says": "rolled {by} about the yard in a cask to mark the end of their learning" },
         { "tie": 0.25, "who": "mates", "p": 0.5 }
       ]
     },
@@ -237,7 +239,7 @@
       "says": "watched steel casks come in off the lorry",
       "then": [
         { "feel": "weary", "by": 0.3, "of": "work", "who": "worker", "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ] },
-        { "feel": "anger", "by": 0.25, "of": "machine", "who": "worker", "p": 0.4, "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ], "says": "saw a trade of seven years' learning go for a steel drum" },
+        { "feel": "anger", "by": 0.25, "of": "machine", "who": "worker", "p": 0.4, "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ], "says": "saw years of learning thrown over for a steel drum" },
         { "leave": "quits", "who": "worker", "p": 0.15, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ], "says": "laid down the adze the week the steel casks came", "call": "gone" },
         { "feel": "weary", "by": 0.2, "of": "money", "who": "kin", "so": "gone", "p": 0.5, "says": "went short after {by} laid down the adze" },
         { "leave": "quits", "who": "worker", "p": 0.5, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "firm.mark/steel casks", "from": 1, "to": 0, "times": 0 } ], "says": "gave up coopering, as nobody asked for casks any more" },
