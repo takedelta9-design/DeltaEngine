@@ -148,8 +148,8 @@
       "of": ["medicine"],
       "says": "breathed powders off the pill board all day",
       "then": [
-        { "need": "doctor/worn lungs", "who": "worker", "p": 0.4 },
-        { "hurt": [3, 14], "who": "worker", "p": 0.5, "lasting": 0.02, "says": "was sick and giddy from the powders" },
+        { "call": "lungs", "need": "doctor/worn lungs", "who": "worker", "p": 0.35 },
+        { "hurt": [3, 14], "who": "worker", "else": "lungs", "p": 0.6, "lasting": 0.02, "says": "was sick and giddy from the powders" },
         { "feel": "fear", "by": 0.2, "of": "medicine", "who": "worker", "p": 0.2 }
       ]
     },
