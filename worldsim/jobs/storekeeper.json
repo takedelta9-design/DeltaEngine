@@ -59,23 +59,23 @@
       "of": ["debt", "money"],
       "says": "had to ask for goods on the slate",
       "done": [
-        { "pay": 8, "who": "client", "more": [{ "if": "home.mark/slate", "from": 0, "to": 1, "times": 0.4 }, { "if": "who.works", "from": 1, "to": 0, "times": 0.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 0.4 }] },
+        { "pay": 8, "who": "client", "more": [{ "if": "home.mark/slate", "from": 0, "to": 1, "times": 0.4 }, { "if": "who.works", "from": 1, "to": 0, "times": 0.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 0.4 }, { "if": "person.age", "from": 17, "to": 16, "times": 0 }] },
         { "mark": "slate", "on": "home", "for": 1, "so": true },
         { "tie": 0.2, "who": "client", "so": true },
         { "feel": "joy", "by": 0.12, "of": "food", "who": "family", "so": true, "p": 0.1, "says": "lived off the slate at {by}'s till there was money again" },
         { "need": "storekeeper/slate to settle", "who": "client", "so": true, "after": [60, 200] },
-        { "feel": "shame", "by": 0.2, "of": "debt", "who": "client", "else": true, "more": [{ "if": "home.mark/slate", "from": 1, "to": 0, "times": 0 }], "says": "was told by {by} that the slate was full already" },
-        { "feel": "shame", "by": 0.2, "of": "debt", "who": "client", "else": true, "more": [{ "if": "home.mark/slate", "from": 0, "to": 1, "times": 0 }], "says": "{by} would not open a slate for them" },
-        { "need": "police officer/theft", "who": "other", "else": true, "p": 0.04 }
+        { "feel": "shame", "by": 0.2, "of": "debt", "who": "client", "else": true, "more": [{ "if": "home.mark/slate", "from": 1, "to": 0, "times": 0 }, { "if": "person.age", "from": 17, "to": 16, "times": 0 }], "says": "was told by {by} that the slate was full already" },
+        { "feel": "shame", "by": 0.2, "of": "debt", "who": "client", "else": true, "more": [{ "if": "home.mark/slate", "from": 0, "to": 1, "times": 0 }, { "if": "person.age", "from": 17, "to": 16, "times": 0 }], "says": "{by} would not open a slate for them" },
+        { "need": "police officer/theft", "who": "other", "else": true, "p": 0.04, "more": [{ "if": "person.age", "from": 17, "to": 16, "times": 0 }] }
       ],
       "bad": [
-        { "pay": 14, "who": "client", "p": 0.4 },
+        { "pay": 14, "who": "client", "p": 0.4, "more": [{ "if": "person.age", "from": 17, "to": 16, "times": 0 }] },
         { "mark": "slate", "on": "home", "for": 2, "so": true },
         { "feel": "anger", "by": 0.2, "of": "debt", "who": "worker", "so": true, "says": "let {by} run up more than they could ever pay" },
         { "till": -12, "who": "worker", "so": true },
-        { "feel": "shame", "by": 0.35, "of": "debt", "who": "client", "else": true, "says": "was refused by {by} in front of the neighbours" },
-        { "tie": -0.4, "who": "client", "else": true },
-        { "need": "police officer/theft", "who": "other", "else": true, "p": 0.1 },
+        { "feel": "shame", "by": 0.35, "of": "debt", "who": "client", "else": true, "more": [{ "if": "person.age", "from": 17, "to": 16, "times": 0 }], "says": "was refused by {by} in front of the neighbours" },
+        { "tie": -0.4, "who": "client", "else": true, "more": [{ "if": "person.age", "from": 17, "to": 16, "times": 0 }] },
+        { "need": "police officer/theft", "who": "other", "else": true, "p": 0.1, "more": [{ "if": "person.age", "from": 17, "to": 16, "times": 0 }] },
         { "name": -0.04 }
       ],
       "undone": [
@@ -127,7 +127,7 @@
       "rate": 0.015,
       "season": "winter",
       "more": [
-        { "if": "place.harvest", "from": 1.0, "to": 0.65, "times": 20 },
+        { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 20 },
         { "if": "place.frost", "from": 0.6, "to": 0.95, "times": 4 }
       ],
       "days": 5,
@@ -189,12 +189,12 @@
         { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "p": 0.08, "says": "had the shutters up and the shelves filled again by noon" }
       ],
       "bad": [
-        { "kill": "struck down by a thief in the dark among the sacks", "who": "worker", "p": 0.006 },
+        { "kill": "at the hands of a thief in the dark among the sacks", "who": "worker", "p": 0.006 },
         { "need": "doctor/deep wound", "who": "worker", "p": 0.15, "else": true, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "need": "bonesetter/bone to set", "who": "worker", "p": 0.15, "else": true, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
-        { "feel": "shame", "by": 0.7, "of": "law", "who": "other", "p": 0.4, "says": "killed {other} over what could be carried out of a shop", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 }, { "if": "who.purse", "from": 1, "to": 5, "times": 0.1 }] },
+        { "feel": "shame", "by": 0.7, "of": "law", "who": "other", "p": 0.4, "says": "killed a shopkeeper at {other}'s over what could be carried off", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 }, { "if": "who.purse", "from": 1, "to": 5, "times": 0.1 }] },
         { "need": "lawyer/somebody accused", "who": "other", "so": true },
-        { "news": "{who} is killed by a thief in the shop at {place}.", "weight": 1.0, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "{by} is killed by a thief among the shelves of a shop in {place}.", "weight": 1.0, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.35, "of": "stranger", "who": "worker", "p": 0.3, "says": "met a thief among the sacks at night" },
         { "till": -20, "who": "client" },
         { "feel": "anger", "by": 0.35, "of": "law", "who": "other", "p": 0.45, "says": "was named a thief by {by} with nothing to show for it", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
@@ -253,7 +253,7 @@
       "id": "windows put in",
       "rate": 0.003,
       "more": [
-        { "if": "place.harvest", "from": 1.0, "to": 0.65, "times": 25 },
+        { "if": "place.harvest", "from": 0.9, "to": 0.65, "times": 25 },
         { "if": "place.idle", "from": 0, "to": 0.05, "times": 4 },
         { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 2 },
         { "if": "worker.name", "from": 0, "to": -0.5, "times": 3 }
@@ -300,11 +300,11 @@
       "says": "had a fire break out among the goods in the shop",
       "then": [
         { "till": -60, "who": "worker" },
-        { "wear": 0.2 },
+        { "wear": 0.2, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
         { "feel": "fear", "by": 0.25, "of": "fire", "who": "kin", "p": 0.5, "says": "woke to smoke coming up from the shop" },
         { "need": "watchman/fire seen in time", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
         { "need": "fire fighter/house fire", "who": "worker", "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }] },
-        { "need": "carpenter/new floor", "who": "worker", "p": 0.5 }
+        { "need": "carpenter/new floor", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] }
       ]
     }
   ]

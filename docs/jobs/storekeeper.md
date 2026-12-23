@@ -10,25 +10,25 @@ Rates without a source are guesses.
 - **slate to settle** (new, 60 to 200 days after credit): pays, gets more time and is asked again, or is pressed.
 - **run on the shop** (shop, 0.015 a winter): 20 times after a failed harvest, 4 times in a hard frost.
 - **shop robbed** (shop, 0.05 a year): more in big or idle places, less with a watch or constables. Real burglary of retail premises: 8 to 11 in 100 a year (England and Wales victim survey, 2014 to 2021). Game: 11 alone, 8 with watch and constables.
-- **Dangers:** wrenched back, lying awake over the slates, windows stoned when food is dear, rot and rats, fire.
+- **Dangers:** wrenched back, lying awake over the slates, windows stoned after a failed harvest, rot and rats, fire.
 
 ## 3. What it does to people
 - **Served:** eats till payday, now and then finds more in the basket, grieves a little less for a talk at the counter. Served badly: short weight, or a fever from bad stores.
 - **Turned away:** shame, sometimes in front of the neighbours. A few then take from one. If nobody can be asked, the home goes short.
-- **The keeper:** shares out the last sacks, or sells to whoever pays most and is hated. Trusts too much and loses money. Now and then dies under a thief's blow. By the sums, a shop loses about 4 days' takings a year to the card, so it ruins only a weak one.
+- **The keeper:** shares out the last sacks, or sells to whoever pays most and is hated. Trusts too much and loses money. Now and then dies under a thief's blow. By the sums, a shop loses about 6 days' takings a year to the card, so it ruins only a weak one.
 
 ## 4. Threads
 - **Asks:** police officer, watchman, lawyer, mayor, banker, accountant, carter, shop assistant, storeroom hand, doctor, healer, bonesetter, innkeeper, barkeeper, teacher, carpenter, fire fighter.
-- **Asked by** (credit): farmer, farm hand, herder, shepherd, fisher, deckhand, skipper, net maker, smith, miner, mine captain, colliery manager, bonesetter, master builder, innkeeper, mayor.
+- **Asked by** (credit): farmer, farm hand, herder, shepherd, fisher, deckhand, skipper, net maker, smith, miner, mine captain, colliery manager, bonesetter, master builder, innkeeper, mayor, and in this trade the shop assistant, pedlar, cashier and storeroom hand. Some ask for a child; a child gets no slate and no refusal.
 
 ## 5. Measured
-`try_job.py`, years 251 to 300: 533 people, busy 24 %. A year: shopping 5168 (5 % badly), credit 354 (17 %), slates 315 (11 %), runs 26 (23 %), break-ins 58 (21 %), backs 14, lying awake 12, windows 6, rot 10, fires 0.6. Nothing has to be changed. With the 41 finished cards: credit 636, slates 569, break-ins 42.
-Keepers killed: 0.02 to 0.08 a year after 200, about 4 to 15 per 100,000. US sales counter clerks had about 11 (BLS, 1993 to 1997).
+`try_job.py` with the 41 finished cards and the four other shop jobs, years 251 to 300: 487 people, busy 26 %. Nothing has to be changed, nothing to look at. A year: shopping 5,188 (5 % badly), credit 762 (17 %), slates 675 (11 %), runs on the shop 14 (20 %), break-ins 39 (19 %), backs 10, lying awake 7, windows 2, rot 6.5, fires 0.4.
+Keepers killed: by the card's chances about 9 per 100,000 a year. The counts are tiny and swing from 0 to 0.1 a year between runs. US sales counter clerks had about 11 (BLS, 1993 to 1997).
 
-Three lives, with the finished cards:
-- Lily Tanner, 46: had the boat out, tore the nets, was refused credit in front of the neighbours, and was then caught with what belonged to Thomas Thorne.
-- Yuri Zelenka, 4: things went out of the house to pay the shop. Behind it: Radek Zelenka's slate, run up after torn nets.
-- Kate Moss, shopkeeper: at 35 slept badly after a break-in, at 48 let Edith Ford run up more than could ever be paid, at 51 was struck down by a thief among the sacks.
+Three lives it printed:
+- Peter Juhl, 28: had the debt called in and could not pay it. Behind it: the slate; behind that: Saga Aas found the till short at closing.
+- Edmund Gale, 57: had the debt called in. Behind it: the slate; behind that: a pedlar's tally.
+- Mateo Sheridan, keeper, 63: let Mairead Burke run up more than they could ever pay.
 
 ## 6. In the game
 At 6 the shutters come down. From 7 to 10 a queue for flour and salt, and the talk of the place. Noon: the scales and the slate book. Afternoon: a cart is unloaded. At 19 the shutters go up and the keeper sits late over the book. Once the dead walk, the shop is where the food is. The keeper knows what each cellar holds, and who was refused remembers it.
@@ -41,3 +41,5 @@ At 6 the shutters come down. From 7 to 10 a queue for flour and salt, and the ta
 - `when: "broke"` cannot be limited to shops, so a closed shop's slates never fall due. A debt dies with the debtor.
 - `other` is picked by chance or tie: a thief cannot be chosen for being hungry.
 - No prices: a card cannot make flour dear.
+- A `need` does not look at the ages a work asks for, so the slate guards each effect against children itself.
+- A `need` that is for a child still counts as a case.
