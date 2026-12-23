@@ -271,8 +271,8 @@
       "of": ["fire"],
       "says": "was caught when a damp mould blew",
       "then": [
-        { "kill": "when a damp mould threw the iron back over the floor", "cause": "accident", "who": "worker", "p": 0.025 },
-        { "kill": "when a damp mould threw the iron back over the floor", "cause": "accident", "who": "crew", "p": 0.006, "call": "mate" },
+        { "kill": "when a damp mould threw the iron back over the floor", "cause": "accident", "who": "worker", "p": 0.015 },
+        { "kill": "when a damp mould threw the iron back over the floor", "cause": "accident", "who": "crew", "p": 0.004, "call": "mate" },
         { "feel": "shame", "by": 0.65, "of": "fire", "who": "worker", "so": "mate", "says": "had rammed the damp mould that killed their mate on the ladle" },
         { "need": "doctor/burn", "who": "worker", "p": 0.8, "call": "burnt" },
         { "hurt": [4, 12], "who": "worker", "else": "burnt" },
@@ -328,7 +328,7 @@
       "of": ["sickness"],
       "says": "coughed up the black sand of the moulding floor",
       "then": [
-        { "kill": "of a chest full of moulding sand", "cause": "illness", "who": "worker", "p": 0.04, "more": [{ "if": "person.age", "from": 40, "to": 65, "times": 3 }] },
+        { "kill": "of a chest full of moulding sand", "cause": "illness", "who": "worker", "p": 0.028, "more": [{ "if": "person.age", "from": 40, "to": 65, "times": 3 }] },
         { "need": "doctor/worn lungs", "who": "worker", "p": 0.7 },
         { "feel": "fear", "by": 0.15, "of": "sickness", "who": "kin", "p": 0.2, "says": "lay awake listening to {by} cough on the other side of the wall" }
       ]
