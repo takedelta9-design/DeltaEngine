@@ -13,7 +13,6 @@
       "to": "firm",
       "at": ["Farm"],
       "rate": 0.7,
-      "years": [1, 189],
       "season": "spring",
       "more": [
         { "if": "firm.people", "from": 2, "to": 8, "times": 1.5 },
@@ -31,19 +30,22 @@
         { "tie": 0.05, "who": "client" },
         { "tie": 0.1, "who": "other", "p": 0.1 },
         { "name": 0.02 },
-        { "feel": "anger", "by": 0.1, "of": "money", "who": "worker", "p": 0.02, "says": "waited till after harvest for {by} to pay for the iron" },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "worker", "p": 0.012, "more": [{ "if": "place.harvest", "from": 0.95, "to": 0.65, "times": 10 }], "says": "waited till after harvest for {by} to pay for the iron" },
+        { "till": -4, "who": "worker", "so": true },
         { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "p": 0.015, "says": "laid a share that cut clean till harvest" }
       ],
       "bad": [
-        { "feel": "anger", "by": 0.2, "of": "tools", "who": "client", "says": "the share that broke off in the first furrow" },
+        { "pay": 1.5, "who": "client", "p": 0.3 },
+        { "feel": "anger", "by": 0.2, "of": "tools", "who": "client", "else": true, "says": "the share that broke off in the first furrow" },
+        { "till": -8, "who": "client" },
         { "tie": -0.25, "who": "client" },
         { "name": -0.07 },
-        { "pay": 1.5, "who": "client", "p": 0.3 },
         { "need": "smith/plough to mend", "who": "client", "p": 0.5 }
       ],
       "undone": [
         { "feel": "weary", "by": 0.1, "of": "tools", "who": "client", "p": 0.5, "says": "turned the ground with a broken plough" },
-        { "feel": "fear", "by": 0.2, "of": "food", "who": "client", "p": 0.15, "says": "sowing late for want of a plough" },
+        { "till": -15, "who": "client", "p": 0.5 },
+        { "feel": "fear", "by": 0.2, "of": "food", "who": "client", "so": true, "p": 0.3, "says": "sowing late for want of a plough" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.2 }
       ]
     },
@@ -55,7 +57,8 @@
       "years": [1, 209],
       "more": [
         { "if": "firm.people", "from": 1, "to": 8, "times": 2 },
-        { "if": "year", "from": 150, "to": 200, "times": 0.2 }
+        { "if": "year", "from": 150, "to": 200, "times": 0.2 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.4 }
       ],
       "days": 2.5,
       "hands": 2,
@@ -73,15 +76,17 @@
         { "name": 0.02 }
       ],
       "bad": [
-        { "feel": "anger", "by": 0.25, "of": "horse", "who": "client", "p": 0.6, "says": "a good horse lamed by a nail {by} drove wrong" },
+        { "pay": 8, "who": "client", "p": 0.25 },
+        { "feel": "anger", "by": 0.25, "of": "horse", "who": "client", "else": true, "p": 0.75, "says": "a good horse lamed by a nail {by} drove wrong" },
         { "feel": "shame", "by": 0.2, "of": "horse", "who": "worker", "p": 0.3, "says": "lamed a horse with a nail driven into the quick" },
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 },
-        { "pay": 8, "who": "client", "p": 0.25 },
+        { "till": -5, "who": "client" },
         { "need": "groom/sick horse", "who": "client", "p": 0.8 }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.08, "of": "horse", "who": "client", "p": 0.4, "says": "working a horse on broken hooves" },
+        { "till": -6, "who": "client", "p": 0.4 },
+        { "feel": "weary", "by": 0.08, "of": "horse", "who": "client", "so": true, "says": "working a horse on broken hooves" },
         { "need": "groom/sick horse", "who": "client", "p": 0.3 }
       ]
     },
@@ -114,7 +119,8 @@
         { "need": "carter/wreck on the road", "who": "client", "p": 0.4 }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.08, "of": "road", "who": "client", "says": "the cart that stood in the yard with a sprung wheel" },
+        { "till": -8, "who": "client", "p": 0.6 },
+        { "feel": "weary", "by": 0.08, "of": "road", "who": "client", "so": true, "says": "the cart that stood in the yard with a sprung wheel" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.1 }
       ]
     },
@@ -124,7 +130,8 @@
       "rate": 0.06,
       "more": [
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2.5 },
-        { "if": "year", "from": 119, "to": 180, "times": 0.3 }
+        { "if": "year", "from": 119, "to": 180, "times": 0.3 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 2 }
       ],
       "days": 1,
       "wait": 60,
@@ -151,6 +158,39 @@
         { "feel": "weary", "by": 0.04, "of": "house", "who": "client", "p": 0.4, "says": "a door hanging by one hinge all winter" },
         { "feel": "anger", "by": 0.15, "of": "animal", "who": "other", "p": 0.08, "says": "{by}'s pigs came through a broken gate into the beans", "more": [{ "if": "year", "from": 150, "to": 220, "times": 0 }] },
         { "need": "herdsman/stray cattle", "p": 0.08, "more": [{ "if": "year", "from": 150, "to": 220, "times": 0.2 }] }
+      ]
+    },
+    {
+      "id": "tools to temper",
+      "to": "firm",
+      "at": ["Quarry", "Mine", "Coal pit", "Builders", "Woodcutters"],
+      "rate": 0.6,
+      "years": [120, 999],
+      "more": [{ "if": "firm.people", "from": 2, "to": 20, "times": 2 }],
+      "days": 5,
+      "wait": 20,
+      "costs": 2,
+      "risk": 0.1,
+      "alone": 0.2,
+      "near": ["metalworker", "fitter"],
+      "of": ["tools", "fire"],
+      "says": "the picks and drills had gone blunt",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "p": 0.01, "more": [{ "if": "worker.skill", "from": 0.8, "to": 0.5, "times": 0 }], "says": "tempered a drill so well that the gang asked for no other smith" }
+      ],
+      "bad": [
+        { "hurt": [3, 12], "who": "client", "p": 0.04, "says": "was struck by a chip off a badly tempered pick" },
+        { "feel": "anger", "by": 0.12, "of": "tools", "who": "client", "p": 0.4, "says": "picks that snapped at the first hard stone" },
+        { "till": -5, "who": "client" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 },
+        { "need": "smith/tools to temper", "who": "client", "p": 0.4 }
+      ],
+      "undone": [
+        { "till": -12, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "tools", "who": "client", "p": 0.4, "says": "the gang that hacked on with blunt picks" }
       ]
     },
     {
@@ -194,7 +234,8 @@
       "rate": 0.045,
       "more": [
         { "if": "person.age", "from": 32, "to": 19, "times": 1.8 },
-        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.5 }
       ],
       "of": ["fire"],
       "says": "was burned by hot iron at the forge",
@@ -231,9 +272,10 @@
       "of": ["fire"],
       "says": "took a spark of iron in the eye",
       "then": [
-        { "hurt": [5, 20], "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
-        { "need": "doctor/burn", "who": "worker", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "hurt": [0, 0], "who": "worker", "p": 0.2, "lasting": 0.15, "says": "an eye that never saw right again" }
+        { "hurt": [10, 30], "who": "worker", "p": 0.2, "lasting": 0.15, "says": "an eye that never saw right again" },
+        { "mark": "one eye", "on": "person", "who": "worker", "so": true },
+        { "hurt": [5, 20], "who": "worker", "else": true, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "else": true, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] }
       ]
     },
     {
@@ -242,7 +284,8 @@
       "more": [
         { "if": "person.age", "from": 34, "to": 24, "times": 0.2 },
         { "if": "person.age", "from": 38, "to": 60, "times": 3 },
-        { "if": "worker.years", "from": 8, "to": 30, "times": 1.5 }
+        { "if": "worker.years", "from": 8, "to": 30, "times": 1.5 },
+        { "if": "year", "from": 140, "to": 200, "times": 0.6 }
       ],
       "of": ["tools"],
       "says": "wore an arm out at the anvil",
@@ -254,6 +297,7 @@
     {
       "id": "forge fire",
       "rate": 0.009,
+      "years": [1, 119],
       "more": [
         { "if": "place.rain", "from": 1300, "to": 450, "times": 2.5 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
@@ -261,14 +305,14 @@
       "of": ["fire"],
       "says": "sparks from the forge set the roof alight",
       "then": [
-        { "wear": 0.2 },
-        { "need": "watchman/fire seen in time", "who": "worker", "p": 0.6 },
-        { "need": "mason/chimney to build", "who": "worker", "p": 0.4 },
-        { "need": "roofer/leaking roof", "who": "other", "p": 0.5 },
-        { "tie": -0.35, "who": "other" },
-        { "feel": "anger", "by": 0.25, "of": "fire", "who": "other", "p": 0.6, "says": "sparks from {by}'s forge in the thatch" },
-        { "feel": "fear", "by": 0.3, "of": "fire", "who": "family", "p": 0.6, "says": "the night the forge burned" },
-        { "news": "Fire from the forge of {by} takes a roof in {place}.", "weight": 0.8, "p": 0.25 }
+        { "wear": 0.2, "p": 0.6 },
+        { "need": "mason/chimney to build", "who": "worker", "so": true, "p": 0.7 },
+        { "need": "roofer/leaking roof", "who": "other", "so": true, "p": 0.6 },
+        { "tie": -0.35, "who": "other", "so": true },
+        { "feel": "anger", "by": 0.25, "of": "fire", "who": "other", "so": true, "p": 0.8, "says": "sparks from {by}'s forge in the thatch" },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "family", "so": true, "p": 0.8, "says": "the night the forge burned" },
+        { "news": "Fire from the forge of {by} takes a roof in {place}.", "so": true, "weight": 0.8, "p": 0.35 },
+        { "need": "watchman/fire seen in time", "who": "worker", "else": true }
       ]
     }
   ]
