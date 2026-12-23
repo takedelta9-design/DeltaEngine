@@ -28,6 +28,7 @@
         { "need": "milker/sour milk", "who": "client", "p": 0.15 },
         { "need": "herder/cattle plague", "who": "client", "p": 0.012 },
         { "feel": "anger", "by": 0.12, "of": "cattle", "who": "client", "p": 0.2, "says": "beasts that came through the season thin and lame" },
+        { "till": -15, "who": "client", "so": true },
         { "tie": -0.15, "who": "client" },
         { "name": -0.04 }
       ],
@@ -59,16 +60,17 @@
       ],
       "bad": [
         { "feel": "anger", "by": 0.15, "of": "cattle", "who": "other", "p": 0.6, "says": "found another's cattle standing in the crop" },
-        { "tie": -0.3, "who": "other" },
-        { "pay": 10, "who": "other", "p": 0.5 },
+        { "tie": -0.3, "who": "other", "so": true },
+        { "pay": 10, "who": "other", "so": true, "p": 0.6 },
+        { "need": "carter/wreck on the road", "who": "other", "else": true, "p": 0.08, "more": [ { "if": "year", "from": 199, "to": 201, "times": 0 } ] },
+        { "need": "fire fighter/people in a wreck", "who": "other", "else": true, "p": 0.12, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
+        { "need": "mechanic/wreck to repair", "who": "other", "else": true, "p": 0.3, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
+        { "feel": "shame", "by": 0.15, "of": "cattle", "who": "worker", "p": 0.15, "says": "lost a beast that was in their care" },
+        { "till": -15, "who": "client", "so": true },
         { "need": "herder/cattle plague", "who": "client", "p": 0.004 },
         { "need": "police officer/theft", "who": "client", "p": 0.06 },
-        { "need": "carter/wreck on the road", "who": "other", "p": 0.03, "more": [ { "if": "year", "from": 199, "to": 201, "times": 0 } ] },
-        { "feel": "shame", "by": 0.15, "of": "cattle", "who": "worker", "p": 0.15, "says": "lost a beast that was in their care" },
         { "need": "mayor/feud in the town", "p": 0.015 },
         { "need": "lawyer/quarrel over land", "who": "other", "p": 0.08, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
-        { "need": "fire fighter/people in a wreck", "who": "other", "p": 0.05, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
-        { "need": "mechanic/wreck to repair", "who": "other", "p": 0.12, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
         { "need": "police officer/somebody missing", "who": "worker", "p": 0.02 },
         { "name": -0.04 }
       ],
@@ -76,7 +78,7 @@
         { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "says": "a beast that went out and never came back" },
         { "need": "police officer/theft", "who": "client", "p": 0.2 },
         { "feel": "shame", "by": 0.12, "of": "cattle", "who": "other", "p": 0.2, "says": "was looked at hard when a cow went missing" },
-        { "feel": "anger", "by": 0.15, "of": "cattle", "who": "other", "p": 0.6, "says": "found another's cattle standing in the crop" },
+        { "feel": "anger", "by": 0.15, "of": "cattle", "who": "other", "else": true, "p": 0.75, "says": "found another's cattle standing in the crop" },
         { "need": "carter/wreck on the road", "who": "other", "p": 0.04, "more": [ { "if": "year", "from": 199, "to": 201, "times": 0 } ] },
         { "need": "fire fighter/people in a wreck", "who": "other", "p": 0.06, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
         { "need": "mechanic/wreck to repair", "who": "other", "p": 0.15, "more": [ { "if": "year", "from": 201, "to": 199, "times": 0 } ] },
@@ -87,8 +89,11 @@
       "id": "calving at night",
       "to": "firm",
       "at": ["Herds"],
-      "rate": 2.5,
+      "rate": 2.3,
       "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.4 }
+      ],
       "days": 3,
       "wait": 1,
       "urgent": true,
@@ -101,12 +106,13 @@
         { "name": 0.02 },
         { "feel": "pride", "by": 0.14, "of": "cattle", "who": "worker", "p": 0.03, "says": "pulled a calf alive into the straw before dawn" },
         { "feel": "weary", "by": 0.25, "of": "night", "who": "worker", "p": 0.04, "says": "up night after night through the calving" },
-        { "need": "healer/fever to watch", "who": "worker", "p": 0.008, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/high fever", "who": "worker", "p": 0.005, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] }
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.006, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "place.frost", "from": 0.6, "to": 1, "times": 4 } ] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.004, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "place.frost", "from": 0.6, "to": 1, "times": 4 } ] }
       ],
       "bad": [
         { "feel": "anger", "by": 0.2, "of": "cattle", "who": "client", "p": 0.4, "says": "lost a cow and her calf in one night" },
-        { "feel": "shame", "by": 0.22, "of": "birth", "who": "worker", "p": 0.35, "says": "the calf that died in their hands" },
+        { "till": -20, "who": "client", "so": true },
+        { "feel": "shame", "by": 0.22, "of": "birth", "who": "worker", "else": true, "p": 0.55, "says": "the calf that died in their hands" },
         { "tie": -0.2, "who": "client" },
         { "name": -0.05 },
         { "hurt": [2, 9], "who": "worker", "p": 0.2, "says": "was flattened by a cow guarding her calf" },
@@ -121,10 +127,11 @@
       "id": "broken fence",
       "to": "firm",
       "at": ["Herds"],
-      "rate": 1.5,
+      "rate": 1.2,
       "more": [
         { "if": "year", "from": 150, "to": 260, "times": 0.5 },
-        { "if": "place.rain", "from": 700, "to": 3000, "times": 1.6 }
+        { "if": "place.rain", "from": 700, "to": 3000, "times": 1.6 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 2 }
       ],
       "days": 4,
       "wait": 25,
@@ -138,11 +145,11 @@
         { "need": "smith/gate and hinges", "who": "client", "p": 0.04, "more": [ { "if": "year", "from": 150, "to": 200, "times": 0 } ] }
       ],
       "bad": [
-        { "need": "herdsman/stray cattle", "who": "client", "p": 0.6 },
+        { "need": "herdsman/stray cattle", "who": "client", "p": 0.6, "after": [10, 90] },
         { "name": -0.03 }
       ],
       "undone": [
-        { "need": "herdsman/stray cattle", "who": "client", "p": 0.7 },
+        { "need": "herdsman/stray cattle", "who": "client", "p": 0.7, "after": [2, 30] },
         { "need": "smith/gate and hinges", "who": "client", "p": 0.1, "more": [ { "if": "year", "from": 150, "to": 200, "times": 0 } ] }
       ]
     },
@@ -150,9 +157,11 @@
       "id": "bull loose",
       "to": "firm",
       "at": ["Herds"],
-      "rate": 0.09,
+      "rate": 0.08,
       "more": [
-        { "if": "year", "from": 200, "to": 270, "times": 0.3 }
+        { "if": "year", "from": 200, "to": 270, "times": 0.3 },
+        { "if": "firm.mark/bad bull", "from": 0, "to": 1, "times": 4 },
+        { "if": "firm.mark/no bull", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 0.5,
       "hands": 3,
@@ -170,25 +179,37 @@
       ],
       "bad": [
         { "kill": "gored by a bull that had got loose", "who": "other", "p": 0.025 },
+        { "feel": "shame", "by": 0.3, "of": "cattle", "who": "client", "so": true, "says": "had the bull shot that had killed a neighbour" },
+        { "mark": "bad bull", "on": "firm", "for": 0, "who": "client", "so": true },
+        { "mark": "no bull", "on": "firm", "for": 3, "who": "client", "so": true },
+        { "till": -15, "who": "client", "so": true },
         { "need": "bonesetter/bone to set", "who": "other", "p": 0.5, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "other", "p": 0.4, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "need": "doctor/deep wound", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "need": "healer/fever to watch", "who": "other", "p": 0.15, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "other", "else": true, "p": 0.25, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.45, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "other", "else": true, "p": 0.3, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.35, "of": "cattle", "who": "other", "says": "was run down by a loose bull" },
+        { "tie": -0.45, "who": "other", "so": true },
         { "feel": "shame", "by": 0.3, "of": "cattle", "who": "client", "says": "their bull ran somebody down" },
+        { "mark": "no bull", "on": "firm", "for": 2, "who": "client", "p": 0.4 },
+        { "mark": "bad bull", "on": "firm", "for": 0, "who": "client", "so": true },
         { "feel": "fear", "by": 0.15, "of": "cattle", "who": "street", "p": 0.4, "says": "saw a bull run somebody down" },
-        { "tie": -0.45, "who": "other" },
         { "need": "lawyer/somebody accused", "who": "client", "p": 0.15, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
         { "news": "The bull of {who} got loose at {place} and killed somebody.", "weight": 0.8, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ],
       "undone": [
         { "kill": "gored by a bull that nobody came to catch", "who": "other", "p": 0.03 },
+        { "feel": "shame", "by": 0.3, "of": "cattle", "who": "client", "so": true, "says": "had the bull shot that had killed a neighbour" },
+        { "mark": "bad bull", "on": "firm", "for": 0, "who": "client", "so": true },
+        { "mark": "no bull", "on": "firm", "for": 3, "who": "client", "so": true },
+        { "till": -15, "who": "client", "so": true },
         { "need": "bonesetter/bone to set", "who": "other", "p": 0.5, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "other", "p": 0.4, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "need": "doctor/deep wound", "who": "other", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "need": "healer/fever to watch", "who": "other", "p": 0.15, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "other", "else": true, "p": 0.25, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.45, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "other", "else": true, "p": 0.3, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.35, "of": "cattle", "who": "other", "says": "was run down by a loose bull" },
         { "feel": "shame", "by": 0.3, "of": "cattle", "who": "client", "says": "their bull ran somebody down" },
+        { "mark": "no bull", "on": "firm", "for": 2, "who": "client", "p": 0.4 },
+        { "mark": "bad bull", "on": "firm", "for": 0, "who": "client", "so": true },
         { "feel": "fear", "by": 0.2, "of": "cattle", "who": "street", "p": 0.5, "says": "a bull in the street and nobody to take it" },
         { "need": "lawyer/somebody accused", "who": "client", "p": 0.15, "more": [ { "if": "year", "from": 171, "to": 169, "times": 0 } ] },
         { "news": "The bull of {who} got loose at {place} and killed somebody.", "weight": 0.8, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
@@ -198,11 +219,12 @@
       "id": "herd in the flood",
       "to": "firm",
       "at": ["Herds"],
-      "rate": 0.016,
+      "rate": 0.011,
       "season": "spring",
       "more": [
         { "if": "place.river", "from": 0, "to": 1, "times": 5 },
-        { "if": "place.rain", "from": 700, "to": 3000, "times": 2 }
+        { "if": "place.rain", "from": 700, "to": 3000, "times": 2 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 3 }
       ],
       "days": 3,
       "hands": 4,
@@ -223,32 +245,39 @@
         { "need": "doctor/high fever", "who": "worker", "p": 0.1, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.3, "of": "water", "who": "worker", "p": 0.4, "says": "was swept off their feet among the swimming cattle" },
         { "feel": "anger", "by": 0.3, "of": "water", "who": "client", "says": "half the herd drowned on the low pasture" },
+        { "till": -65, "who": "client" },
         { "name": -0.03 }
       ],
       "undone": [
-        { "feel": "grief", "by": 0.25, "of": "cattle", "who": "client", "says": "heard the herd in the water all night" }
+        { "feel": "grief", "by": 0.25, "of": "cattle", "who": "client", "says": "heard the herd in the water all night" },
+        { "till": -105, "who": "client" }
       ]
     }
   ],
   "dangers": [
     {
       "id": "caught by the bull",
-      "rate": 0.018,
+      "rate": 0.017,
       "more": [
         { "if": "year", "from": 200, "to": 270, "times": 0.35 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.45 },
         { "if": "person.hot", "from": 0.2, "to": 0.8, "times": 2 },
-        { "if": "person.age", "from": 52, "to": 72, "times": 2 }
+        { "if": "person.age", "from": 52, "to": 72, "times": 2 },
+        { "if": "firm.mark/bad bull", "from": 0, "to": 1, "times": 3 },
+        { "if": "firm.mark/no bull", "from": 0, "to": 1, "times": 0 }
       ],
       "of": ["cattle"],
       "says": "was caught by the bull in the yard",
       "then": [
         { "kill": "crushed against the wall by a bull", "who": "worker", "p": 0.03 },
-        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "need": "doctor/deep wound", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "need": "healer/fever to watch", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "feel": "fear", "by": 0.3, "of": "cattle", "who": "worker", "p": 0.5 },
+        { "mark": "bad bull", "on": "firm", "for": 0, "who": "boss", "so": true },
+        { "mark": "no bull", "on": "firm", "for": 3, "who": "boss", "so": true },
+        { "feel": "shame", "by": 0.3, "of": "cattle", "who": "boss", "so": true, "says": "had the bull shot that had killed {by}" },
+        { "feel": "fear", "by": 0.3, "of": "cattle", "who": "worker", "p": 0.6 },
+        { "need": "bonesetter/bone to set", "who": "worker", "so": true, "p": 0.9, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "so": true, "p": 0.85, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "worker", "else": true, "p": 0.4, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "worker", "else": true, "p": 0.6, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.12, "of": "cattle", "who": "mates", "p": 0.15, "says": "saw {by} go down under the bull" }
       ]
     },
@@ -261,7 +290,10 @@
       "of": ["cattle"],
       "says": "was kicked and trodden on by a cow",
       "then": [
-        { "hurt": [2, 16], "who": "worker", "lasting": 0.015 }
+        { "feel": "fear", "by": 0.15, "of": "cattle", "who": "worker", "p": 0.08, "says": "had a bone broken by a kick in the byre" },
+        { "need": "bonesetter/bone to set", "who": "worker", "so": true, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "so": true, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "hurt": [2, 14], "who": "worker", "lasting": 0.01, "else": true }
       ]
     },
     {
