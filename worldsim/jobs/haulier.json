@@ -1,0 +1,261 @@
+{
+  "job": "haulier",
+  "titles": ["haulier"],
+  "about": "Owns the lorries, finds the work for them and lies awake while they are out.",
+  "years": 3,
+  "age": 21,
+  "near": ["carter", "dispatcher"],
+  "draw": { "bold": 0.7, "hard": 0.4, "curious": 0.1, "warm": -0.1 },
+  "hours": [6, 20],
+  "of": ["road", "money", "debt"],
+  "works": [
+    {
+      "id": "season's contract",
+      "to": "firm",
+      "at": ["Haulage"],
+      "rate": 2.5,
+      "years": [185, 999],
+      "days": 14,
+      "wait": 60,
+      "risk": 0.16,
+      "risk_more": [{ "if": "firm.money", "from": 1, "to": -1, "times": 1.6 }],
+      "alone": 0.35,
+      "of": ["money"],
+      "says": "had a year's hauling to bid for",
+      "done": [
+        { "till": 6, "who": "client" },
+        { "name": 0.02 },
+        { "need": "clerk/paper for the office", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 81, "to": 82, "times": 1 }] },
+        { "feel": "pride", "by": 0.18, "of": "work", "who": "worker", "p": 0.04, "says": "won a year's hauling that two others were after" },
+        { "feel": "joy", "by": 0.15, "of": "money", "who": "kin", "p": 0.03, "says": "there was meat on the table the week {by} got the contract" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "all", "share": 1, "p": 0.06, "says": "was undercut by {by} for the season's hauling", "call": "rival", "more": [{ "if": "who.is/haulier", "from": 1, "to": 0, "times": 0 }, { "if": "who.worker", "from": 0, "to": 1, "times": 0 }] },
+        { "tie": -0.2, "so": "rival" },
+        { "till": -6, "so": "rival" }
+      ],
+      "bad": [
+        { "till": -24, "who": "client" },
+        { "feel": "shame", "by": 0.25, "of": "debt", "who": "worker", "p": 0.08, "says": "took on hauling that paid less than the fuel cost" },
+        { "fewer": 0.25, "who": "client", "p": 0.04 },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 81, "to": 82, "times": 1 }] },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "till": -18, "who": "client" },
+        { "fewer": 0.25, "who": "client", "p": 0.03 }
+      ]
+    },
+    {
+      "id": "lorry to buy",
+      "to": "firm",
+      "at": ["Haulage"],
+      "rate": 0.2,
+      "years": [185, 999],
+      "more": [
+        { "if": "firm.money", "from": 0, "to": 4, "times": 1.8 },
+        { "if": "firm.people", "from": 2, "to": 15, "times": 2.5 },
+        { "if": "firm.mark/new lorry", "from": 0, "to": 1, "times": 0.15 }
+      ],
+      "days": 8,
+      "wait": 120,
+      "risk": 0.16,
+      "risk_more": [{ "if": "firm.money", "from": 1, "to": -1, "times": 2 }],
+      "alone": 0.3,
+      "of": ["road", "debt"],
+      "says": "had a lorry to buy",
+      "done": [
+        { "till": -45, "who": "client" },
+        { "mark": "new lorry", "on": "firm", "who": "client", "for": 5 },
+        { "name": 0.03 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.15, "says": "drove the new lorry slowly through the whole town" },
+        { "feel": "joy", "by": 0.18, "of": "road", "who": "staff", "p": 0.08, "says": "was handed the keys of a new lorry by {by}", "more": [{ "if": "who.is/dispatcher", "from": 0, "to": 1, "times": 0 }, { "if": "who.is/loader", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "joy", "by": 0.15, "of": "road", "who": "street", "p": 0.08, "says": "was let sit up in the cab of a brand new lorry", "more": [{ "if": "who.age", "from": 13, "to": 14, "times": 0 }] }
+      ],
+      "bad": [
+        { "till": -90, "who": "client" },
+        { "mark": "new lorry", "on": "firm", "who": "client", "for": 3 },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "worker", "p": 0.4, "says": "paid for a lorry that had been hiding a cracked frame" },
+        { "feel": "shame", "by": 0.3, "of": "debt", "who": "worker", "p": 0.25, "says": "signed for a lorry the work could never pay for" },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.35 },
+        { "need": "mechanic/car that will not start", "who": "client", "p": 0.35, "more": [{ "if": "year", "from": 197, "to": 198, "times": 1 }] },
+        { "need": "mechanic/brakes to mend", "who": "client", "p": 0.25 },
+        { "need": "haulier/late delivery", "p": 0.3 },
+        { "fewer": 0.25, "who": "client", "p": 0.12 }
+      ],
+      "undone": [
+        { "till": -25, "who": "client" },
+        { "need": "mechanic/brakes to mend", "who": "client", "p": 0.2 },
+        { "feel": "weary", "by": 0.15, "of": "road", "who": "staff", "p": 0.25, "says": "drove a lorry that should have gone for scrap years before", "more": [{ "if": "who.is/dispatcher", "from": 0, "to": 1, "times": 0 }, { "if": "who.is/loader", "from": 0, "to": 1, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "late delivery",
+      "to": "firm",
+      "at": ["Store", "Mill and bakery", "Brewery", "Inn", "Apothecary", "Joinery", "Engine works", "Weavers", "Smithy", "Builders", "Fishing boats", "Farm"],
+      "rate": 0.05,
+      "years": [185, 999],
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 2.2 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 1.5 },
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 1.3 },
+        { "if": "year", "from": 270, "to": 185, "times": 1.5 }
+      ],
+      "days": 4,
+      "wait": 6,
+      "risk": 0.2,
+      "alone": 0.4,
+      "of": ["road"],
+      "says": "waited for a load that did not come",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.04 },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.02, "says": "took the run themselves through the night and had it there by opening" }
+      ],
+      "bad": [
+        { "till": -20, "who": "client" },
+        { "till": -20, "who": "worker" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "lost a week's trade waiting for {by}'s lorry" },
+        { "tie": -0.3, "who": "client" },
+        { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.08, "says": "stood in somebody's doorway and said the lorry was not coming" },
+        { "need": "police officer/brawl in the street", "who": "worker", "p": 0.04, "more": [{ "if": "who.hot", "from": 0.45, "to": 0.9, "times": 3 }] },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "till": -25, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "client", "p": 0.35, "says": "stood between empty shelves waiting for a lorry that nobody sent" },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "driver who does not come back",
+      "to": "firm",
+      "at": ["Haulage"],
+      "rate": 0.04,
+      "years": [185, 999],
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 30, "times": 3 },
+        { "if": "place.frost", "from": 0.4, "to": 1, "times": 2 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 1.4 },
+        { "if": "year", "from": 270, "to": 300, "times": 0.6 }
+      ],
+      "days": 3,
+      "wait": 2,
+      "urgent": true,
+      "risk": 0.2,
+      "alone": 0.3,
+      "of": ["road", "night"],
+      "says": "had a driver who did not come in",
+      "done": [
+        { "name": 0.05 },
+        { "feel": "weary", "by": 0.12, "of": "night", "who": "worker", "says": "drove the night road until the lamps picked out their own lorry" },
+        { "feel": "weary", "by": 0.1, "of": "night", "who": "staff", "p": 0.07, "says": "sat up in the yard with {by} until the last lorry was in" },
+        { "tie": 0.15, "who": "staff", "p": 0.4 },
+        { "leave": "quits", "who": "staff", "p": 0.02, "says": "handed back the keys after that night and did not ask for them again", "more": [{ "if": "who.is/dispatcher", "from": 0, "to": 1, "times": 0 }, { "if": "who.is/loader", "from": 0, "to": 1, "times": 0 }] }
+      ],
+      "bad": [
+        { "till": -35, "who": "client" },
+        { "feel": "shame", "by": 0.45, "of": "road", "who": "worker", "p": 0.7, "says": "waited for daylight before anybody went to look for a driver" },
+        { "feel": "anger", "by": 0.3, "of": "road", "who": "staff", "p": 0.25, "says": "did not forgive {by} for waiting till morning to go looking" },
+        { "tie": -0.3, "who": "staff", "p": 0.4 },
+        { "leave": "quits", "who": "staff", "p": 0.1, "says": "would not take another lorry out for {by}", "more": [{ "if": "who.is/dispatcher", "from": 0, "to": 1, "times": 0 }, { "if": "who.is/loader", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.12, "more": [{ "if": "year", "from": 169, "to": 170, "times": 1 }] },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.05 },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "till": -40, "who": "client" },
+        { "feel": "grief", "by": 0.2, "of": "road", "who": "client", "p": 0.5, "says": "left a driver's coat hanging on the nail by the yard door" },
+        { "feel": "fear", "by": 0.2, "of": "road", "who": "staff", "p": 0.3, "says": "learnt that nobody would come out looking" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "crushed in the yard",
+      "rate": 0.007,
+      "years": [185, 999],
+      "of": ["road"],
+      "more": [
+        { "if": "person.age", "from": 45, "to": 68, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "year", "from": 250, "to": 290, "times": 0.5 }
+      ],
+      "says": "was caught by a backing lorry in their own yard",
+      "then": [
+        { "kill": "under a lorry in their own yard", "who": "worker", "p": 0.07, "call": "dead" },
+        { "feel": "fear", "by": 0.4, "of": "road", "who": "staff", "p": 0.4, "so": "dead", "says": "heard {by} go under the wheels in the yard" },
+        { "need": "doctor/broken bone", "who": "worker", "else": "dead", "p": 0.8 },
+        { "feel": "fear", "by": 0.3, "of": "road", "who": "worker", "else": "dead", "p": 0.5, "says": "cannot hear a lorry reverse without stepping back" }
+      ]
+    },
+    {
+      "id": "nights over the debts",
+      "rate": 0.05,
+      "years": [185, 999],
+      "of": ["debt"],
+      "more": [
+        { "if": "person.purse", "from": 2, "to": 0.4, "times": 2.5 },
+        { "if": "person.fear", "from": 0, "to": 0.3, "times": 2 },
+        { "if": "person.age", "from": 30, "to": 60, "times": 1.5 }
+      ],
+      "says": "lay awake over what was still owing on the lorries",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "debt", "who": "worker" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.08 },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.1, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 0 }] },
+        { "mark": "drinks", "on": "person", "who": "worker", "for": 8, "p": 0.05 }
+      ]
+    },
+    {
+      "id": "overloaded lorry",
+      "rate": 0.035,
+      "years": [215, 999],
+      "of": ["law"],
+      "more": [
+        { "if": "person.hard", "from": 0.4, "to": 0.9, "times": 2 },
+        { "if": "person.purse", "from": 2, "to": 0.4, "times": 1.6 }
+      ],
+      "says": "was stopped with a lorry loaded past its mark",
+      "then": [
+        { "till": -25, "who": "worker" },
+        { "feel": "anger", "by": 0.2, "of": "law", "who": "worker", "p": 0.3, "says": "paid the fine and could name ten yards that loaded heavier" },
+        { "name": -0.05 },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.1 },
+        { "need": "loader/load that shifts", "who": "mates", "p": 0.12, "more": [{ "if": "who.is/dispatcher", "from": 0, "to": 1, "times": 0 }, { "if": "who.is/loader", "from": 0, "to": 1, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "driver sent out worn",
+      "rate": 0.06,
+      "years": [185, 999],
+      "of": ["road"],
+      "more": [
+        { "if": "person.hard", "from": 0.3, "to": 0.9, "times": 2 },
+        { "if": "person.warm", "from": 0.4, "to": 0.9, "times": 0.5 },
+        { "if": "person.purse", "from": 2, "to": 0.4, "times": 1.5 }
+      ],
+      "says": "sent a driver out again because the load could not wait",
+      "then": [
+        { "need": "dispatcher/driver too long at the wheel", "who": "mates", "p": 0.3, "call": "worn", "more": [{ "if": "who.is/carter", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "carter/wreck on the road", "who": "mates", "p": 0.05, "more": [{ "if": "who.is/carter", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "weary", "by": 0.1, "of": "road", "who": "mates", "p": 0.15, "says": "was sent back on the road by {by} with no sleep", "more": [{ "if": "who.is/carter", "from": 1, "to": 0, "times": 0 }] },
+        { "tie": -0.2, "who": "mates", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "money that never came",
+      "rate": 0.05,
+      "years": [185, 999],
+      "of": ["money"],
+      "more": [
+        { "if": "person.warm", "from": 0.4, "to": 0.9, "times": 1.8 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 1.8 }
+      ],
+      "says": "was never paid for a season's runs",
+      "then": [
+        { "till": -35, "who": "worker" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "worker", "p": 0.5, "says": "carried somebody's goods all season and never saw the money" },
+        { "need": "accountant/books that do not add up", "who": "worker", "p": 0.3 }
+      ]
+    }
+  ]
+}
