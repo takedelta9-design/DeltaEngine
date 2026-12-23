@@ -24,14 +24,15 @@ Without the job fewer get cut in time, nobody says who gets the last bed, and no
 - Asked by: doctor (wound or bone gone bad, weak heart late) and midwife (hard birth), for operation.
 
 ## 5. Measured (years 251 to 300)
-- This card alone: 15 head physicians, busy 66%. 495 operations a year: 60% well, 10% badly, 29% nobody came; 6.8 dead a year.
-  Ward 67 a year (0.7 dead), ward fever 3.7 (0.2 dead). Night and day 3.2, lay awake 2.4, blamed 1.2, nick 0.6, glass 0.4.
-- With the 41 finished cards: doctors do 30% of operations, none left undone, 6 dead a year, busy 93% (helpers' days count in it).
-- Ella Wright, a nurse at 16, leads Fairton Hospital at 57. She saves Bozena Vance, loses Pearl Brook, cannot hold the knife steady, is
-  blamed at the door and takes to a glass.
-- Breda Grady, a metal founder, leads the first hospital from 175. At 40 she sends Helena Baran home, who dies waiting. At 71 Rory Walsh,
-  who leads it now, puts her back behind those who can pay. At 73 she dies waiting for a bed there.
-- Mary Hale, 80, "paid Frank Vance and was taken in ahead of the others".
+- With all 46 cards (the 41 finished ones and nurse, head physician, orderly, hospital porter, receptionist): 15 head physicians, busy 91%. 575 operations a year:
+  84% well, 16% badly, none left undone, doctors do 29%; 7.3 dead a year. Ward 67 a year (0.7 dead), ward fever 3.2 (0.3 dead).
+  Night and day 2.8, lay awake 2.2, blamed 0.8, nick 0.6, glass 0.4.
+- This card alone: 15, busy 65%, 495 operations, 29% nobody came, 6.9 dead a year.
+- `busy` counts the days of the helpers at the table too.
+- Knut Norgaard, an orderly from year 192, leads Sundvik Hospital from 236. He loses two on the table, sews a third shut without counting the cloths,
+  is found guilty, and dies at 68 of blood poisoning from a nick taken at the table.
+- Paul Gale, a doctor at 16, leads Westedge Hospital at 54. A family blames him at the door, he takes to a glass, loses Ralph Dale and cannot hold the knife steady after.
+- Dunja Lisov, 36, in year 99: "held down awake while Zora Koval cut".
 
 ## 6. In the game
 7: the round, relatives on the bench. 8 to 14: the theatre. Noon: the list goes up and people argue. Night: one lit window, a porter running.

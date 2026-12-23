@@ -42,9 +42,9 @@
         { "need": "nurse/nights at a sickbed", "who": "client", "p": 0.1 },
         { "need": "orderly/patient to lift", "who": "client", "p": 0.25 },
         { "need": "hospital porter/patient to bring", "who": "client", "p": 0.15 },
-        { "need": "orderly/raging patient", "who": "client", "p": 0.03, "more": [{ "if": "person.age", "from": 55, "to": 75, "times": 3 }] },
-        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.008, "says": "brought {by} through an operation that nobody had thought they would live through" },
-        { "news": "{by} of {place} has opened a living body, sewn it shut again, and the patient is up and walking.", "weight": 0.6, "p": 0.05, "more": [{ "if": "year", "from": 190, "to": 210, "times": 0 }] }
+        { "need": "orderly/raging patient", "who": "client", "p": 0.03, "more": [{ "if": "person.age", "from": 55, "to": 75, "times": 3 }, { "if": "person.age", "from": 16, "to": 12, "times": 0 }] },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.008, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "brought {by} through an operation that nobody had thought they would live through" },
+        { "news": "{by} of {place} has opened a living body, sewn it shut again, and the patient is up and walking.", "weight": 0.6, "p": 0.05, "more": [{ "if": "year", "from": 190, "to": 210, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
       ],
       "bad": [
         { "kill": "under the knife", "who": "client", "p": 0.35, "more": [{ "if": "year", "from": 165, "to": 200, "times": 0.4 }, { "if": "year", "from": 225, "to": 270, "times": 0.3 }] },
@@ -57,7 +57,7 @@
         { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 191, "times": 0 }] },
         { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 191, "to": 189, "times": 0 }] },
         { "hurt": [20, 70], "who": "client", "lasting": 0.1, "says": "was never right again after {by} had cut" },
-        { "feel": "anger", "by": 0.4, "of": "medicine", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }], "says": "a cloth that {by}'s people had sewn up inside them" },
+        { "feel": "anger", "by": 0.4, "of": "medicine", "who": "client", "p": 0.006, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }], "says": "a cloth that {by}'s people had sewn up inside them" },
         { "need": "head physician/operation", "so": true, "after": [60, 900] },
         { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.25 },
         { "feel": "shame", "by": 0.3, "of": "blade", "who": "worker", "so": true, "p": 0.7, "says": "had not counted the cloths before sewing {by} shut" },
@@ -159,13 +159,13 @@
         { "kill": "of the fever on the ward where they worked", "who": "mates", "p": 0.04, "more": [{ "if": "year", "from": 165, "to": 230, "times": 0.25 }] },
         { "need": "doctor/high fever", "who": "street", "p": 0.2 },
         { "need": "doctor/high fever", "who": "mates", "p": 0.2 },
-        { "need": "nurse/dying patient", "who": "street", "p": 0.04 },
+        { "need": "nurse/nights at a sickbed", "who": "street", "p": 0.04 },
         { "feel": "shame", "by": 0.45, "of": "sickness", "who": "worker", "p": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 185, "to": 189, "times": 0 }], "says": "carried the fever from bed to bed on their own hands" },
         { "feel": "shame", "by": 0.35, "of": "sickness", "who": "worker", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 189, "to": 185, "times": 0 }], "says": "let a fever nothing would cure get round the ward" },
         { "feel": "fear", "by": 0.3, "of": "doctor", "who": "all", "share": 0.03, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "the talk that people go into the hospital to catch their death" },
         { "need": "head physician/plague on the ward", "who": "worker", "p": 0.2, "after": [20, 90] },
         { "name": -0.1 },
-        { "news": "More die inside the hospital at {place} than lie sick outside it.", "weight": 0.6, "more": [{ "if": "case.dead", "from": 2, "to": 3, "times": 3 }], "p": 0.15 }
+        { "news": "More die inside the hospital at {place} than lie sick outside it.", "weight": 0.6, "more": [{ "if": "case.dead", "from": 2, "to": 1, "times": 0 }], "p": 0.4 }
       ],
       "undone": [
         { "kill": "of a fever caught on the ward", "who": "street", "p": 0.09, "more": [{ "if": "year", "from": 165, "to": 230, "times": 0.3 }] },
