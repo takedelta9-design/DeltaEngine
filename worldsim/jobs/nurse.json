@@ -29,23 +29,23 @@
       "of": ["night", "sickness"],
       "says": "could not be left alone at night",
       "done": [
-        { "ease": "weary", "by": 0.2, "who": "family" },
+        { "ease": "weary", "by": 0.2, "who": "family", "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
         { "tie": 0.15, "who": "client" },
-        { "feel": "joy", "by": 0.18, "of": "night", "who": "client", "p": 0.007, "says": "woke at the worst hour and {by} was still there" },
-        { "feel": "joy", "by": 0.2, "of": "night", "who": "client", "p": 0.02, "more": [{ "if": "who.alone", "from": 1, "to": 0, "times": 0 }], "says": "had nobody of their own, and {by} stayed" },
-        { "feel": "joy", "by": 0.18, "of": "night", "who": "client", "p": 0.007, "more": [{ "if": "who.age", "from": 70, "to": 55, "times": 0 }], "says": "told {by} the whole of their life between two and five in the morning" },
-        { "feel": "joy", "by": 0.2, "of": "night", "who": "client", "p": 0.05, "more": [{ "if": "who.age", "from": 9, "to": 14, "times": 0 }], "says": "{by} singing by the bed until the cough let them sleep" },
+        { "feel": "joy", "by": 0.18, "of": "night", "who": "client", "p": 0.007, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "woke at the worst hour and {by} was still there" },
+        { "feel": "joy", "by": 0.2, "of": "night", "who": "client", "p": 0.02, "more": [{ "if": "who.alone", "from": 1, "to": 0, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "had nobody of their own, and {by} stayed" },
+        { "feel": "joy", "by": 0.18, "of": "night", "who": "client", "p": 0.007, "more": [{ "if": "who.age", "from": 70, "to": 55, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "told {by} the whole of their life between two and five in the morning" },
+        { "feel": "joy", "by": 0.2, "of": "night", "who": "client", "p": 0.05, "more": [{ "if": "who.age", "from": 9, "to": 14, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} singing by the bed until the cough let them sleep" },
         { "feel": "weary", "by": 0.06, "of": "night", "who": "worker", "p": 0.018, "says": "nights upright in a hard chair" },
         { "feel": "weary", "by": 0.07, "of": "night", "who": "worker", "p": 0.01, "says": "counted {by}'s breaths until it was light" },
         { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.0025, "says": "brought {by} through on spoonfuls and cold cloths" },
         { "feel": "joy", "by": 0.2, "of": "food", "who": "worker", "p": 0.002, "says": "{by} at the door weeks later with a cake, on their own two legs" },
         { "name": 0.007 },
         { "mark": "seen", "on": "person", "for": 0, "who": "worker", "more": [{ "if": "who.mark/numb", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "anger", "by": 0.2, "of": "night", "who": "client", "so": true, "p": 0.02, "says": "asked {by} for water and got a look" },
+        { "feel": "anger", "by": 0.1, "of": "night", "who": "client", "so": true, "p": 0.02, "says": "asked {by} for water and got a look" },
         { "news": "In {place} they send for {by} before they send for the doctor.", "weight": 0.35, "p": 0.002, "more": [{ "if": "worker.years", "from": 20, "to": 14, "times": 0 }, { "if": "year", "from": 140, "to": 130, "times": 0 }] }
       ],
       "bad": [
-        { "kill": "in the night, while the nurse slept in the chair", "who": "client", "p": 0.004, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }, { "if": "place.job/nurse", "from": 8, "to": 1, "times": 2 }, { "if": "year", "from": 200, "to": 280, "times": 0.4 }] },
+        { "kill": "in the night, while the nurse slept in the chair", "who": "client", "p": 0.002, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }, { "if": "place.job/nurse", "from": 8, "to": 1, "times": 2 }, { "if": "year", "from": 200, "to": 280, "times": 0.4 }] },
         { "feel": "shame", "by": 0.6, "of": "night", "who": "worker", "so": true, "says": "woke in the chair and {by} had stopped breathing" },
         { "feel": "anger", "by": 0.45, "of": "night", "who": "family", "so": true, "p": 0.6, "says": "came down and found {by} asleep beside the dead" },
         { "tie": -0.5, "who": "family", "so": true },
@@ -58,7 +58,7 @@
         { "name": -0.04 }
       ],
       "undone": [
-        { "kill": "in the night with nobody awake to notice", "who": "client", "p": 0.002, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }, { "if": "who.alone", "from": 0, "to": 1, "times": 2 }] },
+        { "kill": "in the night with nobody awake to notice", "who": "client", "p": 0.004, "more": [{ "if": "who.age", "from": 55, "to": 80, "times": 4 }, { "if": "who.alone", "from": 0, "to": 1, "times": 2 }] },
         { "feel": "weary", "by": 0.25, "of": "night", "who": "family", "p": 0.4, "says": "sat up night after night with nobody to take a turn" },
         { "hurt": [3, 10], "who": "family", "p": 0.04, "says": "came down sick from want of sleep" },
         { "need": "doctor/high fever", "who": "client", "p": 0.08 }
@@ -88,7 +88,7 @@
         { "feel": "pride", "by": 0.14, "of": "work", "who": "worker", "p": 0.006, "says": "saved {by}'s hand by dressing it twice a day" },
         { "name": 0.01 },
         { "mark": "seen", "on": "person", "for": 0, "who": "worker", "more": [{ "if": "who.mark/numb", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "fear", "by": 0.22, "of": "blood", "who": "client", "so": true, "p": 0.04, "says": "{by} ripping the old cloth off without a word" }
+        { "feel": "fear", "by": 0.14, "of": "blood", "who": "client", "so": true, "p": 0.04, "says": "{by} ripping the old cloth off without a word" }
       ],
       "bad": [
         { "need": "doctor/high fever", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 200, "to": 260, "times": 0.4 }] },
@@ -109,7 +109,8 @@
       "rate": 0.65,
       "years": [90, 999],
       "more": [
-        { "if": "year", "from": 260, "to": 110, "times": 0.5 }
+        { "if": "year", "from": 260, "to": 110, "times": 0.5 },
+        { "if": "place.job/orderly", "from": 0, "to": 1, "times": 0.5 }
       ],
       "days": 5,
       "wait": 1,
@@ -118,39 +119,39 @@
       "risk": 0.07,
       "alone": 0.75,
       "of": ["grave", "night"],
-      "says": "had death in the house",
+      "says": "had death at the door",
       "done": [
-        { "ease": "grief", "by": 0.12, "who": "client" },
+        { "ease": "grief", "by": 0.12, "who": "client", "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
         { "tie": 0.3, "who": "client" },
-        { "feel": "joy", "by": 0.14, "of": "grave", "who": "client", "p": 0.07, "says": "{by} staying till it was light and saying nothing" },
-        { "feel": "joy", "by": 0.14, "of": "grave", "who": "client", "p": 0.05, "says": "{by} saying when it was time to call the others in" },
-        { "feel": "joy", "by": 0.16, "of": "grave", "who": "client", "p": 0.05, "more": [{ "if": "person.age", "from": 66, "to": 75, "times": 0 }], "says": "{by} washing the body as if it could still feel it" },
-        { "feel": "weary", "by": 0.12, "of": "grave", "who": "worker", "p": 0.2, "more": [{ "if": "person.age", "from": 66, "to": 75, "times": 0 }], "says": "another body to wash before it was light" },
+        { "feel": "joy", "by": 0.14, "of": "grave", "who": "client", "p": 0.07, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} staying till it was light and saying nothing" },
+        { "feel": "joy", "by": 0.14, "of": "grave", "who": "client", "p": 0.05, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} saying when it was time to call the others in" },
+        { "feel": "joy", "by": 0.16, "of": "grave", "who": "client", "p": 0.05, "more": [{ "if": "person.age", "from": 66, "to": 75, "times": 0 }, { "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} washing the body as if it could still feel it" },
+        { "feel": "weary", "by": 0.12, "of": "grave", "who": "worker", "p": 0.2, "more": [{ "if": "person.age", "from": 66, "to": 75, "times": 0 }, { "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }], "says": "another body to wash before it was light" },
         { "feel": "grief", "by": 0.22, "of": "grave", "who": "worker", "p": 0.15, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.8, "times": 2 }, { "if": "who.mark/numb", "from": 0, "to": 1, "times": 0 }], "says": "could not leave off thinking of the night at {by}'s" },
-        { "feel": "weary", "by": 0.2, "of": "grave", "who": "worker", "p": 0.02, "says": "was told something in the last hours that will not leave them" },
-        { "need": "police officer/quarrel at home", "who": "client", "so": true, "p": 0.4 },
+        { "feel": "weary", "by": 0.2, "of": "grave", "who": "worker", "p": 0.02, "more": [{ "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }], "says": "was told something in the last hours that will not leave them" },
+        { "need": "police officer/quarrel at home", "who": "client", "so": true, "p": 0.4, "more": [{ "if": "person.alone", "from": 0, "to": 1, "times": 0 }] },
         { "mark": "seen", "on": "person", "for": 0, "who": "worker", "more": [{ "if": "who.mark/numb", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "anger", "by": 0.3, "of": "grave", "who": "client", "so": true, "p": 0.09, "says": "{by} folding the sheets before the body was cold" },
-        { "feel": "anger", "by": 0.35, "of": "stranger", "who": "client", "p": 0.008, "more": [{ "if": "person.age", "from": 66, "to": 75, "times": 0 }], "says": "the ring that was gone after {by} had been alone with the body" },
+        { "feel": "anger", "by": 0.3, "of": "grave", "who": "client", "so": true, "p": 0.09, "more": [{ "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }], "says": "{by} being brisk about it, as about any other night" },
+        { "feel": "anger", "by": 0.35, "of": "stranger", "who": "client", "p": 0.008, "more": [{ "if": "person.age", "from": 66, "to": 75, "times": 0 }, { "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "the ring that was gone after {by} had been left alone in the room" },
         { "need": "police officer/theft", "who": "client", "so": true, "p": 0.6 },
         { "feel": "shame", "by": 0.4, "of": "crowd", "who": "worker", "so": true, "says": "was looked at as a thief by {by}'s people" },
         { "tie": -0.5, "who": "client", "so": true },
         { "name": -0.12, "so": true },
-        { "feel": "joy", "by": 0.3, "of": "money", "who": "worker", "p": 0.005, "more": [{ "if": "person.purse", "from": 1, "to": 6, "times": 3 }, { "if": "person.age", "from": 66, "to": 75, "times": 0 }], "says": "was left something in a will by {by}'s dead" },
+        { "feel": "joy", "by": 0.3, "of": "money", "who": "worker", "p": 0.005, "more": [{ "if": "person.purse", "from": 1, "to": 6, "times": 3 }, { "if": "person.age", "from": 66, "to": 75, "times": 0 }, { "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }], "says": "was left something in a will by {by}'s dead" },
         { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "so": true, "p": 0.7, "says": "what {by} got that should have stayed in the house" },
         { "need": "lawyer/will that is contested", "who": "client", "so": true, "p": 0.4 },
         { "name": 0.015 }
       ],
       "bad": [
-        { "feel": "anger", "by": 0.3, "of": "grave", "who": "client", "p": 0.3, "says": "{by} being asleep when it happened" },
+        { "feel": "anger", "by": 0.3, "of": "grave", "who": "client", "p": 0.3, "says": "{by} being asleep when it was at its worst" },
         { "feel": "anger", "by": 0.25, "of": "grave", "who": "client", "p": 0.3, "says": "{by} having gone home an hour too soon" },
-        { "feel": "shame", "by": 0.3, "of": "grave", "who": "worker", "p": 0.5, "says": "slept through the end in {by}'s house" },
+        { "feel": "shame", "by": 0.3, "of": "grave", "who": "worker", "p": 0.5, "more": [{ "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }], "says": "slept through the worst of it in {by}'s house" },
         { "tie": -0.3, "who": "client" },
         { "name": -0.06 }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.15, "of": "grave", "who": "client", "p": 0.3, "says": "sat it out alone and washed the body themselves" },
-        { "feel": "fear", "by": 0.2, "of": "grave", "who": "client", "p": 0.08, "says": "did not know it was the end until it was over" }
+        { "feel": "weary", "by": 0.15, "of": "grave", "who": "client", "p": 0.3, "more": [{ "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }], "says": "sat it out alone and washed the body themselves" },
+        { "feel": "fear", "by": 0.2, "of": "grave", "who": "client", "p": 0.08, "more": [{ "if": "person.grief", "from": 0.2, "to": 0.05, "times": 0 }], "says": "did not know it was the end until it was over" }
       ]
     },
     {
@@ -209,8 +210,8 @@
       "says": "had what was going round",
       "done": [
         { "tie": 0.2, "who": "client" },
-        { "ease": "fear", "by": 0.2, "who": "family" },
-        { "feel": "joy", "by": 0.18, "of": "sickness", "who": "client", "p": 0.08, "says": "was washed and fed by {by} when nobody else would cross the step" },
+        { "ease": "fear", "by": 0.2, "who": "family", "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
+        { "feel": "joy", "by": 0.18, "of": "sickness", "who": "client", "p": 0.08, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "was washed and fed by {by} when nobody else would cross the step" },
         { "feel": "weary", "by": 0.1, "of": "sickness", "who": "worker", "p": 0.3, "says": "going from one sick house to the next" },
         { "need": "doctor/high fever", "who": "worker", "p": 0.01, "more": [{ "if": "year", "from": 170, "to": 240, "times": 0.3 }] },
         { "name": 0.02 }
@@ -233,7 +234,7 @@
       "years": [90, 999],
       "more": [
         { "if": "place.sick", "from": 0, "to": 0.3, "times": 4 },
-        { "if": "year", "from": 150, "to": 250, "times": 0.2 },
+        { "if": "year", "from": 150, "to": 250, "times": 0.35 },
         { "if": "worker.years", "from": 4, "to": 1, "times": 2 }
       ],
       "of": ["sickness"],
@@ -267,7 +268,7 @@
     },
     {
       "id": "nothing left to feel",
-      "rate": 0.035,
+      "rate": 0.02,
       "years": [90, 999],
       "more": [
         { "if": "worker.years", "from": 1, "to": 3, "times": 2 },
@@ -305,7 +306,7 @@
     },
     {
       "id": "said to have hastened it",
-      "rate": 0.002,
+      "rate": 0.001,
       "years": [90, 999],
       "more": [
         { "if": "worker.name", "from": 0.3, "to": -0.2, "times": 3 }
