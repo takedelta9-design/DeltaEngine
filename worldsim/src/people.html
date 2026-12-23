@@ -291,7 +291,7 @@ ${houses(p)}<h2>Family and others</h2><div class="kin">${row(parents(p).flatMap(
 ${skill.length ? `<h2>What ${woman(p) ? "she" : "he"} ${alive(p) ? "knows" : "knew"} how to do</h2><ul class="rows">${skill.map(s => `<li><div><span>${esc(upper(W.cards[S.card[s]]))}</span><small>${grade(S.much[s] & 255)}, ${many(S.much[s] >>> 8, "year", "years")}</small></div></li>`).join("")}</ul>` : ""}</div>
 ${in_.length ? `<div class="in"><h2>Stories with ${esc(first(p))}</h2><div class="tales">${in_.slice(0, 6).map(tale).join("")}</div></div>` : ""}`;
 }
-let follow = []; const KEY = "deltaengine-follow-{{SEED}}"; try { follow = JSON.parse(localStorage.getItem(KEY) || "[]").filter(p => p < np); } catch (e) { }
+let follow = []; const KEY = "deltaengine-follow-{{SEED}}-" + np; /* the same seed can have had another history, with other people */ try { follow = JSON.parse(localStorage.getItem(KEY) || "[]").filter(p => p < np); } catch (e) { }
 const full = [...col("full")], look = { n: 12, s: "" };
 const lifeRow = p => { const end = last(p), k = [...worked(p)].pop(), top = [...keeps(p)].sort((a, b) => K.by[b] - K.by[a])[0]; return `<a class="tale" href="#p${p}"><div class="land">${small(homeOf(p), top === undefined ? 7 : K.feel[top])}</div><div><h3>${esc(name(p))}</h3><small>${lived(p)}, ${k === undefined ? "" : esc(titleOf(k)) + ", "}${esc(W.places[homeOf(p)].name)}${top === undefined ? "" : `<br>${plain(K.what[top])}`}</small></div></a>`; };
 function results(s) {
