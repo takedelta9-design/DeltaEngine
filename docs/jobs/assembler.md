@@ -17,7 +17,7 @@ Asks: factory owner (strike), fitter (rework), barkeeper (to listen), doctor (wo
 Asked by: nobody in the roster. The factory owner's strike comes back to them.
 
 ## 5. Measured
-With all cards together (years 251 to 300): 928 assemblers, busy 27 %; alone 402, busy 59 %. 1 shift in 50 and 1 belt in 20 go badly. About 3 in 100 are caught by the line each decade. Deaths are about 12 a century. Nothing has to be changed.
+With all cards together (years 251 to 300): 926 assemblers, busy 28 %; alone 402, busy 59 %. 1 shift in 50 and 1 belt in 20 go badly. About 3 in 100 are caught by the line each decade. Deaths are between 4 and 12 a century, by the run. Nothing has to be changed.
 - "198, 18: saw the line take Runa Ashby and hammered on the stop."
 - "285, 61: lay awake beside Ebba Cooper working the line in their sleep."
 - "287, 32: had a hand taken by a belt they reached for."
