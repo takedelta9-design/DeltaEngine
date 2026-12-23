@@ -1,0 +1,304 @@
+{
+  "job": "charcoal burner",
+  "titles": ["charcoal burner"],
+  "about": "Turns wood into the fire that iron needs, ten days and nights beside a smoking kiln, alone in the woods.",
+  "years": 4,
+  "age": 16,
+  "near": ["woodcutter", "forester", "sawyer"],
+  "draw": { "hard": 0.4, "warm": -0.7, "hot": -0.4, "bold": 0.2 },
+  "hours": [5, 29],
+  "of": ["fire", "forest", "night"],
+  "works": [
+    {
+      "id": "charcoal for the smith",
+      "to": "firm",
+      "at": ["Smithy"],
+      "rate": 6,
+      "years": [1, 199],
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 8, "times": 1.6 },
+        { "if": "year", "from": 62, "to": 130, "times": 0.35 }
+      ],
+      "days": 20,
+      "wait": 45,
+      "costs": 4,
+      "risk": 0.14,
+      "alone": 0.25,
+      "near": ["woodcutter", "forester", "smith's mate"],
+      "says": "the forge needed a burn of charcoal",
+      "done": [
+        { "tie": 0.05, "who": "worker" },
+        { "feel": "joy", "by": 0.08, "of": "night", "who": "street", "so": true, "p": 0.01, "more": [{ "if": "who.age", "from": 9, "to": 14, "times": 0 }], "says": "{by}'s tales of what walks past a kiln at night" },
+        { "feel": "fear", "by": 0.15, "of": "stranger", "who": "street", "so": true, "p": 0.005, "more": [{ "if": "who.age", "from": 8, "to": 12, "times": 0 }], "says": "was frightened by {by}, black from hat to boots" },
+        { "name": 0.02 },
+        { "feel": "weary", "by": 0.12, "of": "night", "who": "worker", "p": 0.04, "says": "ten days and nights without lying down" },
+        { "feel": "pride", "by": 0.15, "of": "fire", "who": "worker", "p": 0.012, "says": "drew a kiln of charcoal that rang like crockery" },
+        { "feel": "joy", "by": 0.12, "of": "forest", "who": "worker", "p": 0.015, "says": "the dawn the smoke ran blue and the burn was done" },
+        { "need": "forester/stand to choose", "p": 0.04 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.4, "says": "paid for charcoal that was half raw wood" },
+        { "feel": "shame", "by": 0.2, "of": "fire", "who": "worker", "p": 0.3, "says": "opened a kiln and found ash and half-burnt logs" },
+        { "till": -3, "who": "client" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.07 },
+        { "need": "charcoal burner/kiln on fire", "who": "worker", "p": 0.25 },
+        { "need": "charcoal burner/charcoal for the smith", "who": "client", "p": 0.35 }
+      ],
+      "undone": [
+        { "till": -8, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.5, "says": "the forge stood cold for want of charcoal" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "kiln on fire",
+      "to": "firm",
+      "at": ["Woodcutters"],
+      "rate": 0.06,
+      "years": [1, 199],
+      "season": "summer",
+      "more": [
+        { "if": "place.rain", "from": 1300, "to": 450, "times": 2 },
+        { "if": "place.gales", "from": 0.6, "to": 1, "times": 3 },
+        { "if": "place.mark/scorched", "from": 0, "to": 1, "times": 0.5 }
+      ],
+      "days": 1.5,
+      "hands": 3,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.22,
+      "alone": 0.2,
+      "near": ["woodcutter", "forester", "labourer", "farm hand"],
+      "says": "a kiln broke into open flame",
+      "done": [
+        { "till": -2, "who": "client" },
+        { "tie": 0.2, "who": "crew", "p": 0.6 },
+        { "feel": "joy", "by": 0.1, "of": "crowd", "who": "crew", "p": 0.1, "says": "threw earth on a burning kiln shoulder to shoulder with {by}" },
+        { "feel": "pride", "by": 0.2, "of": "fire", "who": "worker", "p": 0.15, "says": "smothered a burning kiln with turf and saved the charge" },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "kill": "when the burning kiln caved in underfoot", "who": "worker", "p": 0.008 },
+        { "hurt": [10, 40], "lasting": 0.06, "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "was burnt beating down a flaring kiln" },
+        { "need": "doctor/burn", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 48, "to": 47, "times": 0 }, { "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/burn", "who": "crew", "p": 0.08, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "till": -8, "who": "client" },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "worker", "p": 0.2, "says": "flames as high as the trees out of the kiln" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.25, "says": "watched weeks of work go up in one roar" },
+        { "need": "forester/fire in the woods", "p": 0.3 },
+        { "mark": "scorched", "on": "place", "for": 8, "so": true },
+        { "feel": "anger", "by": 0.2, "of": "fire", "who": "other", "so": true, "p": 0.5, "says": "saw the woods burn from a kiln of {by}" },
+        { "tie": -0.25, "who": "other", "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.15 },
+        { "need": "mayor/feud in the town", "so": true, "p": 0.2 },
+        { "news": "A kiln of {by} sets the woods alight above {place}.", "so": true, "weight": 0.6, "p": 0.25 },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "till": -12, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "fire", "who": "client", "p": 0.4, "says": "a whole kiln burnt to ash with nobody to smother it" },
+        { "need": "forester/fire in the woods", "p": 0.6 },
+        { "mark": "scorched", "on": "place", "for": 8, "so": true },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "street", "so": true, "p": 0.4, "says": "a red glow over the woods all night" }
+      ]
+    },
+    {
+      "id": "charcoal for the pan",
+      "to": "home",
+      "rate": 0.06,
+      "years": [1, 199],
+      "season": "winter",
+      "more": [
+        { "if": "place.people", "from": 30, "to": 400, "times": 2.5 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 }
+      ],
+      "days": 2,
+      "wait": 30,
+      "costs": 0.6,
+      "risk": 0.1,
+      "alone": 0.5,
+      "of": ["fire", "house"],
+      "says": "wanted charcoal for the pan and the flat irons",
+      "done": [
+        { "tie": 0.03, "who": "client" },
+        { "kill": "of the fumes from a charcoal pan in a shut room", "who": "family", "p": 0.0001, "more": [{ "if": "place.frost", "from": 0.5, "to": 1, "times": 3 }] },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "so": true, "says": "the morning they did not all wake by the charcoal pan" }
+      ],
+      "bad": [
+        { "kill": "of the smoke from half-burnt charcoal", "who": "family", "p": 0.001 },
+        { "feel": "shame", "by": 0.35, "of": "fire", "who": "worker", "so": true, "says": "heard that their charcoal had killed at {by}'s house" },
+        { "hurt": [2, 6], "who": "family", "p": 0.12, "says": "lay sick and giddy from smoking charcoal" },
+        { "feel": "anger", "by": 0.1, "of": "fire", "who": "client", "p": 0.2, "says": "charcoal that smoked them out of their own house" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "need": "woodcutter/firewood for the winter", "who": "client", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "tar for the boats",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 0.6,
+      "years": [1, 199],
+      "season": "spring",
+      "days": 8,
+      "wait": 60,
+      "costs": 2,
+      "risk": 0.12,
+      "alone": 0.4,
+      "near": ["woodcutter", "cooper", "net maker"],
+      "says": "the boats needed tar for their seams",
+      "done": [
+        { "tie": 0.06, "who": "client" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "need": "fisher/boat in distress", "who": "client", "p": 0.2 },
+        { "feel": "anger", "by": 0.2, "of": "sea", "who": "client", "p": 0.5, "says": "seams that wept after they were payed with watery tar" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.07 }
+      ],
+      "undone": [
+        { "till": -6, "who": "client" },
+        { "need": "fisher/boat in distress", "who": "client", "p": 0.06 },
+        { "feel": "weary", "by": 0.08, "of": "sea", "who": "client", "p": 0.2, "says": "bailing all season for want of tar" }
+      ]
+    },
+    {
+      "id": "lost in the woods",
+      "to": "person",
+      "rate": 0.002,
+      "years": [1, 199],
+      "more": [
+        { "if": "place.woods", "from": 0.5, "to": 0, "times": 0 },
+        { "if": "person.age", "from": 5, "to": 3, "times": 0 },
+        { "if": "person.age", "from": 16, "to": 8, "times": 2 },
+        { "if": "person.age", "from": 55, "to": 80, "times": 2 },
+        { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 }
+      ],
+      "days": 0.5,
+      "wait": 1,
+      "urgent": true,
+      "dues": true,
+      "risk": 0.1,
+      "alone": 0.7,
+      "near": ["woodcutter", "forester", "shepherd"],
+      "of": ["forest", "night"],
+      "says": "lost the way in the woods at dusk",
+      "done": [
+        { "tie": 0.35, "who": "worker" },
+        { "feel": "joy", "by": 0.15, "of": "forest", "who": "client", "so": true, "p": 0.7, "says": "sat out the night by {by}'s fire in the woods till it grew light" },
+        { "ease": "grief", "by": 0.2, "who": "client", "so": true, "p": 0.5 },
+        { "feel": "joy", "by": 0.12, "of": "stranger", "who": "worker", "p": 0.5, "says": "had {by} for company by the fire a whole night" }
+      ],
+      "bad": [
+        { "hurt": [3, 10], "who": "client", "p": 0.3, "says": "was sent the wrong way and wandered till morning" },
+        { "need": "police officer/somebody missing", "who": "client", "p": 0.3 }
+      ],
+      "undone": [
+        { "hurt": [3, 14], "who": "client", "p": 0.3, "says": "a night out in the cold under the trees" },
+        { "feel": "fear", "by": 0.25, "of": "forest", "who": "client", "p": 0.5, "says": "a night alone among the trees" },
+        { "need": "police officer/somebody missing", "who": "client", "p": 0.25 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "asleep on watch",
+      "rate": 0.12,
+      "years": [1, 199],
+      "more": [
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2.5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 },
+        { "if": "person.age", "from": 45, "to": 70, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["night"],
+      "says": "nodded off on the tenth night",
+      "then": [
+        { "need": "charcoal burner/kiln on fire", "who": "worker", "p": 0.7 },
+        { "feel": "shame", "by": 0.25, "of": "night", "so": true, "p": 0.5, "says": "slept on watch and woke to the kiln in flames" }
+      ]
+    },
+    {
+      "id": "through the crust",
+      "rate": 0.01,
+      "years": [1, 199],
+      "more": [
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.age", "from": 45, "to": 70, "times": 1.8 }
+      ],
+      "says": "went through the crust while treading down a soft spot on the kiln",
+      "then": [
+        { "kill": "after going through the crust into the heart of a kiln", "who": "worker", "p": 0.09 },
+        { "hurt": [20, 70], "lasting": 0.12, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 48, "to": 47, "times": 0 }, { "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.5 },
+        { "feel": "fear", "by": 0.15, "of": "fire", "who": "kin", "says": "the day {by} was carried home burnt from the woods", "p": 0.6 },
+        { "news": "A charcoal burner of {place} falls into their own kiln.", "weight": 0.5, "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "kiln fumes",
+      "rate": 0.02,
+      "years": [1, 199],
+      "more": [
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 2 }
+      ],
+      "says": "slept in the turf hut with the smoke creeping in",
+      "then": [
+        { "kill": "of the fumes, asleep in the turf hut beside the kiln", "who": "worker", "p": 0.03 },
+        { "hurt": [3, 12], "who": "worker", "says": "lay sick and giddy from the fumes of the kiln" },
+        { "need": "charcoal burner/kiln on fire", "who": "worker", "p": 0.15 },
+        { "feel": "fear", "by": 0.2, "of": "night", "who": "worker", "p": 0.3, "says": "woke beside the kiln hardly able to stand" }
+      ]
+    },
+    {
+      "id": "smoke on the chest",
+      "rate": 0.006,
+      "years": [1, 199],
+      "more": [
+        { "if": "worker.years", "from": 5, "to": 30, "times": 5 },
+        { "if": "person.age", "from": 30, "to": 60, "times": 2 }
+      ],
+      "of": ["sickness"],
+      "says": "began to cough from years of kiln smoke",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "hurt": [10, 40], "lasting": 0.1, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" }
+      ]
+    },
+    {
+      "id": "weeks alone",
+      "rate": 0.1,
+      "years": [1, 199],
+      "more": [
+        { "if": "person.warm", "from": 0.2, "to": 0.75, "times": 2 },
+        { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 }
+      ],
+      "of": ["night"],
+      "says": "had spoken to nobody for weeks",
+      "then": [
+        { "feel": "joy", "by": 0.15, "of": "night", "who": "worker", "p": 0.3, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.45, "times": 0 }], "says": "wanted no other company than the owls and the red glow" },
+        { "feel": "weary", "by": 0.2, "of": "night", "who": "worker", "p": 0.4, "more": [{ "if": "who.warm", "from": 0.7, "to": 0.45, "times": 0 }], "says": "ached for a human voice through the long nights" },
+        { "tie": -0.12, "who": "kin", "p": 0.4 },
+        { "feel": "anger", "by": 0.12, "of": "work", "who": "kin", "p": 0.12, "says": "{by} away in the woods again when wanted at home" },
+        { "feel": "shame", "by": 0.15, "of": "drink", "who": "worker", "p": 0.06, "says": "began taking a bottle up to the kiln" },
+        { "mark": "drinks", "on": "person", "for": 8, "so": true },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.3 },
+        { "need": "innkeeper/brawl", "who": "worker", "p": 0.02, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.9, "times": 5 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15 },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.03, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.9, "times": 4 }] }
+      ]
+    }
+  ]
+}
