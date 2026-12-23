@@ -19,17 +19,19 @@ Rates are guesses.
 - A knife cut goes to the doctor and may leave fear of blades. Much fear or a lame hand ends the job (shared rules).
 - A fire can kill the cutter and those beside them. A cutter who lives carries it.
 - Missing cloth: caught and ashamed, or searched for nothing and angry.
-- The machine: old hands watch it do in an hour what took them years.
+- The machine: old hands, who learnt before it came, watch it do in an hour what took them years.
 
 ## 4. Threads
 Asks `doctor/deep wound`, `doctor/burn`, `mill owner/loom hall fire`, `mill owner/strike at the mill`, `mill owner/orders for cloth`, `lawyer/somebody accused`.
-No finished card asks for the cutter yet; the mill owner and the cloth trades should. Near: tailor, seamstress.
+The seamstress asks for `cutter/spoiled cloth` (a dress or a dozen shirts sewn badly). No finished card asks
+for the cutter yet; the mill owner should. Near: tailor, seamstress.
 
 ## 5. Measured
 Years 251 to 300, with the plumber only: 139 cutters, busy 36 %. A year: 398 patterns (94 % well, 5 % badly), 83 spoiled cloth (87 % well), 1.2 knife cuts, 2.7 worn hands, 1.4 bad legs, 0.3 fires
 with 0.04 dead, 1.2 short counts. Cutters from year 101, by half century: 63, 161, 192, 139. About a dozen die by fire in 300 years. "Nothing that has to be changed", nothing to look at.
-With the 41 finished cards beside it: 134 cutters, busy 37 %, the same verdict.
-139 of about 475 cloth mill people is too many: one blog's example has 3 in 100 cutting. The other mill jobs have no finished card yet.
+With the tailor, the seamstress and the 41 finished cards beside it: 100 cutters, busy 46 %, the same verdict.
+139 of about 475 cloth mill people is too many: one blog's example has 3 in 100 cutting. Beside 140 seamstresses and
+67 tailors, 100 cutters are still too many: the weaver and the mill owner have no finished card yet.
 - "Lorcan Clancy, 58: people died in the fire that began under their table." (115)
 - "Blathnaid Clancy, 16: lost a day of piece pay waiting after Clodagh Grady cut wrong." (211)
 - "Eoin Grady, 59: laid a pattern so close that a whole coat's cloth was left over." (277)

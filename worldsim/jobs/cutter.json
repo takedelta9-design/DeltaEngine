@@ -40,6 +40,7 @@
         { "tie": 0.1, "who": "crew", "p": 0.15 },
         { "feel": "weary", "by": 0.35, "of": "work", "who": "worker", "p": 0.3, "more": [
             { "if": "year", "from": 268, "to": 267, "times": 0 },
+            { "if": "year", "from": 279, "to": 280, "times": 0 },
             { "if": "who.mark/newknife", "from": 0, "to": 1, "times": 0 },
             { "if": "worker.years", "from": 12, "to": 6, "times": 0 }
           ], "says": "watched a machine cut in an hour what their own hands had needed years to learn" },
@@ -169,7 +170,7 @@
         { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "p": 0.5, "says": "let the scraps pile up under the table until they caught" },
         { "feel": "shame", "by": 0.7, "of": "fire", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "people died in the fire that began under their table" },
         { "news": "A cloth mill in {place} burns. The fire began in the scraps under a cutting table.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 2, "to": 0, "times": 0 }] },
-        { "mark": "swept", "on": "firm", "who": "worker", "for": 25 }
+        { "mark": "swept", "on": "firm", "who": "boss", "for": 25 }
       ]
     },
     {
