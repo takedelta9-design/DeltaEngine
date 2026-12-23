@@ -1,0 +1,376 @@
+{
+  "job": "mill owner",
+  "titles": ["mill owner"],
+  "about": "Owns the looms a whole street lives by.",
+  "years": 5,
+  "near": ["factory owner", "weaver"],
+  "draw": { "bold": 0.5, "hard": 0.4, "curious": 0.3, "warm": -0.2 },
+  "hours": [6, 19],
+  "of": ["work", "money", "machine"],
+  "works": [
+    {
+      "id": "orders for cloth",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 2.5,
+      "years": [115, 999],
+      "more": [
+        { "if": "year", "from": 230, "to": 290, "times": 0.6 }
+      ],
+      "days": 40,
+      "wait": 90,
+      "risk": 0.16,
+      "alone": 0.35,
+      "of": ["money", "work"],
+      "says": "a large order for cloth had to be bargained for",
+      "done": [
+        { "till": 6, "who": "boss" },
+        { "name": 0.015 },
+        { "pay": 3, "who": "mates", "p": 0.08 },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.08 },
+        { "need": "cutter/pattern to cut", "who": "client", "p": 0.06 },
+        { "need": "seamstress/shirts by the dozen", "who": "client", "p": 0.06 },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "mates", "p": 0.015, "says": "wove by lamplight to get an order away" },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "p": 0.004, "says": "gave the whole mill a feast after a great year" },
+        { "need": "cook/feast to cook", "who": "worker", "so": true },
+        { "pay": 3, "who": "mates", "so": true }
+      ],
+      "bad": [
+        { "till": -45, "who": "boss" },
+        { "pay": -4, "who": "mates", "p": 0.6 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "mates", "p": 0.25, "says": "had the piece rate cut at the mill" },
+        { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.12 },
+        { "need": "weaver/broken loom", "who": "client", "p": 0.12 },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.08 },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.1 },
+        { "need": "mill owner/strike at the mill", "who": "client", "p": 0.08, "after": [20, 120], "more": [{ "if": "firm.people", "from": 4, "to": 2, "times": 0 }] },
+        { "need": "mill owner/loom hall fire", "who": "client", "p": 0.02, "after": [2, 40] },
+        { "till": -20, "who": "worker", "p": 0.06, "more": [{ "if": "year", "from": 135, "to": 133, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "law", "who": "worker", "so": true, "says": "was fined for running the looms past the lawful hour" },
+        { "feel": "fear", "by": 0.3, "of": "crowd", "who": "worker", "p": 0.025, "says": "had stones come through the window after cutting the rate" },
+        { "feel": "fear", "by": 0.2, "of": "night", "who": "kin", "so": true, "p": 0.5, "says": "woke to breaking glass and shouting in the dark" },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.08, "says": "took an order at a price that would not pay the wages" },
+        { "tie": -0.2, "who": "mates", "p": 0.5 },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.15, "of": "money", "who": "street", "p": 0.2, "more": [{ "if": "who.age", "from": 16, "to": 14, "times": 0 }], "says": "the months the looms stood idle for want of an order" },
+        { "need": "storekeeper/credit until payday", "who": "street", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "cloth left unsold",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 0.07,
+      "years": [115, 999],
+      "more": [
+        { "if": "place.harvest", "from": 1.0, "to": 0.6, "times": 6 },
+        { "if": "year", "from": 230, "to": 290, "times": 2.5 }
+      ],
+      "days": 25,
+      "wait": 150,
+      "risk": 0.3,
+      "alone": 0.25,
+      "of": ["money", "debt"],
+      "says": "bale on bale of cloth lay unsold",
+      "done": [
+        { "till": -25, "who": "boss" },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.25 },
+        { "pay": -2, "who": "mates", "p": 0.5 },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "mates", "p": 0.15, "says": "a winter on short time while the cloth found no buyer" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "till": -120, "who": "boss" },
+        { "pay": -8, "who": "mates", "p": 0.8 },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "mates", "p": 0.35, "says": "was put on three days a week when the cloth would not sell" },
+        { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.45 },
+        { "need": "teacher/hungry child", "who": "all", "share": 0.02, "more": [{ "if": "who.age", "from": 12, "to": 13, "times": 0 }] },
+        { "need": "mill owner/strike at the mill", "who": "client", "p": 0.25, "after": [30, 150], "more": [{ "if": "firm.people", "from": 4, "to": 2, "times": 0 }] },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.45 },
+        { "feel": "weary", "by": 0.3, "of": "money", "who": "worker", "p": 0.4, "says": "walked the warehouse counting cloth nobody would buy" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -150, "who": "client" },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "street", "p": 0.4, "more": [{ "if": "who.age", "from": 16, "to": 14, "times": 0 }], "says": "the winter the mill opened two days in the week" },
+        { "need": "storekeeper/credit until payday", "who": "street", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "strike at the mill",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 0.025,
+      "years": [115, 999],
+      "more": [
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 2.5 },
+        { "if": "person.warm", "from": 0.2, "to": 0.7, "times": 0.4 },
+        { "if": "firm.people", "from": 4, "to": 2, "times": 0 },
+        { "if": "firm.people", "from": 4, "to": 30, "times": 3 },
+        { "if": "firm.money", "from": 0.5, "to": -0.7, "times": 1.8 },
+        { "if": "year", "from": 200, "to": 160, "times": 1.8 },
+        { "if": "year", "from": 240, "to": 285, "times": 0.5 }
+      ],
+      "days": 15,
+      "hands": 12,
+      "wait": 60,
+      "risk": 0.35,
+      "alone": 0.25,
+      "of": ["work", "money", "crowd"],
+      "says": "the hands struck at the mill",
+      "done": [
+        { "till": -40, "who": "boss" },
+        { "pay": 5, "who": "crew", "p": 0.8 },
+        { "tie": 0.2, "who": "crew", "p": 0.6 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "crew", "p": 0.2, "says": "stood with the others at the mill gate and won a better rate" },
+        { "name": 0.06 }
+      ],
+      "bad": [
+        { "till": -120, "who": "boss" },
+        { "feel": "anger", "by": 0.4, "of": "work", "who": "crew", "p": 0.35, "says": "was locked out by {by} till hunger brought them back" },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "crew", "p": 0.35, "says": "weeks of the strike with no wage coming in" },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "crew", "p": 0.08, "says": "crept back to the looms before the others did" },
+        { "tie": -0.4, "who": "crew", "p": 0.7 },
+        { "need": "storekeeper/credit until payday", "who": "crew", "p": 0.35 },
+        { "need": "police officer/brawl in the street", "who": "crew", "p": 0.07 },
+        { "need": "mayor/feud in the town", "who": "crew", "p": 0.05 },
+        { "need": "lawyer/somebody accused", "who": "crew", "p": 0.03, "more": [{ "if": "year", "from": 170, "to": 168, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "crowd", "who": "worker", "p": 0.25, "says": "faced a yard full of their own hands shouting" },
+        { "feel": "fear", "by": 0.3, "of": "crowd", "who": "worker", "p": 0.25, "more": [{ "if": "person.hard", "from": 0.3, "to": 0.8, "times": 2 }], "says": "had stones come through the window after the lock-out" },
+        { "feel": "fear", "by": 0.2, "of": "night", "who": "kin", "so": true, "p": 0.5, "says": "woke to breaking glass and shouting in the dark" },
+        { "need": "mill owner/loom hall fire", "who": "client", "p": 0.03, "after": [2, 40] },
+        { "name": -0.1 },
+        { "news": "The mill at {place} locks out its weavers until they give in.", "weight": 0.5 }
+      ],
+      "undone": [
+        { "till": -200, "who": "client" },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "street", "p": 0.5, "more": [{ "if": "who.age", "from": 16, "to": 14, "times": 0 }], "says": "the strike that nobody came to talk over" },
+        { "need": "storekeeper/credit until payday", "who": "street", "p": 0.5 },
+        { "need": "police officer/brawl in the street", "who": "street", "p": 0.1 },
+        { "need": "mayor/feud in the town", "who": "street", "p": 0.06 }
+      ]
+    },
+    {
+      "id": "loom hall fire",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 0.012,
+      "years": [115, 999],
+      "more": [
+        { "if": "year", "from": 260, "to": 150, "times": 2.5 },
+        { "if": "firm.people", "from": 3, "to": 25, "times": 2 },
+        { "if": "firm.money", "from": 0.5, "to": -0.7, "times": 1.8 },
+        { "if": "firm.age", "from": 10, "to": 90, "times": 1.4 },
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 1.4 },
+        { "if": "place.job/watchman", "from": 0, "to": 2, "times": 0.7 },
+        { "if": "firm.mark/iron-floors", "from": 0, "to": 1, "times": 0.3 }
+      ],
+      "days": 2,
+      "hands": 10,
+      "wait": 0,
+      "urgent": true,
+      "near": ["fire fighter", "watchman"],
+      "risk": 0.35,
+      "alone": 0.15,
+      "of": ["fire", "work"],
+      "says": "fire broke out in the loom hall",
+      "done": [
+        { "till": -25, "who": "boss" },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "crew", "p": 0.12, "says": "beat out burning fluff among the looms" },
+        { "need": "doctor/burn", "who": "crew", "p": 0.04 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.12, "says": "held a fire to one corner of the loom hall" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "kill": "when the loom hall burned", "who": "mates", "p": 0.05, "more": [{ "if": "year", "from": 190, "to": 260, "times": 0.3 }, { "if": "place.job/fire fighter", "from": 0, "to": 2, "times": 0.5 }, { "if": "firm.mark/doors-locked", "from": 0, "to": 1, "times": 2.5 }] },
+        { "kill": "fighting the fire in the loom hall", "who": "crew", "p": 0.015, "more": [{ "if": "place.job/fire fighter", "from": 0, "to": 2, "times": 0.5 }] },
+        { "till": -600, "who": "boss" },
+        { "need": "doctor/burn", "who": "mates", "p": 0.2 },
+        { "feel": "fear", "by": 0.4, "of": "fire", "who": "mates", "p": 0.45, "says": "got down the stair with the fluff alight behind" },
+        { "feel": "weary", "by": 0.3, "of": "money", "who": "mates", "p": 0.5, "says": "stood without work while the mill was a black shell" },
+        { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.4 },
+        { "feel": "shame", "by": 0.7, "of": "fire", "who": "worker", "p": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.mark/doors-locked", "from": 1, "to": 0, "times": 0 }], "says": "had the doors locked against pilfering, and they died behind them" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "more": [{ "if": "year", "from": 170, "to": 168, "times": 0 }] },
+        { "feel": "grief", "by": 0.3, "of": "fire", "who": "worker", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "firm.mark/doors-locked", "from": 0, "to": 1, "times": 0 }], "says": "stood counting who had not come down from the loom hall" },
+        { "mark": "doors-locked", "on": "firm", "for": 0, "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "weary", "by": 0.35, "of": "money", "who": "worker", "p": 0.5, "says": "watched everything they owned burn with the mill" },
+        { "feel": "anger", "by": 0.2, "of": "fire", "who": "all", "share": 0.02, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 16, "to": 14, "times": 0 }], "says": "said the mill was a trap and everybody had known it" },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.6 },
+        { "need": "fire fighter/house fire", "who": "street", "p": 0.02 },
+        { "need": "watchman/fire seen in time", "who": "street", "p": 0.02 },
+        { "mark": "iron-floors", "on": "firm", "for": 60, "who": "worker", "p": 0.4 },
+        { "name": -0.08 },
+        { "news": "Fire takes the mill at {place}, and not all who worked there get out.", "weight": 1.1, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "The mill at {place} burns to its walls.", "weight": 0.6, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
+      ],
+      "undone": [
+        { "kill": "going into the burning mill after the others", "who": "street", "p": 0.008, "more": [{ "if": "who.age", "from": 16, "to": 14, "times": 0 }] },
+        { "till": -900, "who": "client" },
+        { "need": "doctor/burn", "who": "street", "p": 0.08 },
+        { "feel": "weary", "by": 0.35, "of": "money", "who": "street", "p": 0.5, "more": [{ "if": "who.age", "from": 16, "to": 14, "times": 0 }], "says": "the mill burned down and the wages with it" },
+        { "need": "storekeeper/credit until payday", "who": "street", "p": 0.4 },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.4 },
+        { "news": "The mill at {place} burns to its walls.", "weight": 0.6 }
+      ]
+    },
+    {
+      "id": "new looms",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 0.05,
+      "years": [115, 999],
+      "more": [
+        { "if": "firm.money", "from": -0.3, "to": 1.5, "times": 3 },
+        { "if": "person.curious", "from": 0.3, "to": 0.8, "times": 2 },
+        { "if": "firm.mark/new-looms", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 20,
+      "wait": 200,
+      "risk": 0.18,
+      "alone": 0.15,
+      "of": ["machine", "money"],
+      "says": "new looms were wanted at the mill",
+      "done": [
+        { "till": 60, "who": "boss" },
+        { "mark": "new-looms", "on": "firm", "for": 25, "who": "worker" },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.25, "says": "saw one new loom do the work of three weavers" },
+        { "learn": 0.03, "who": "mates" },
+        { "need": "mill owner/strike at the mill", "who": "client", "p": 0.15, "after": [10, 200], "more": [{ "if": "firm.people", "from": 4, "to": 2, "times": 0 }] },
+        { "need": "fitter/engine to put together", "who": "client", "p": 0.25 },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "till": -200, "who": "boss" },
+        { "mark": "new-looms", "on": "firm", "for": 8, "who": "worker" },
+        { "need": "mill owner/loom hall fire", "who": "client", "p": 0.03, "after": [5, 200] },
+        { "feel": "anger", "by": 0.25, "of": "machine", "who": "worker", "p": 0.4, "says": "paid dearly for looms that never ran right" },
+        { "need": "weaver/broken loom", "who": "client", "p": 0.6 },
+        { "need": "engineer/engine that fails", "who": "client", "p": 0.15 },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.3 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -20, "who": "client" }
+      ]
+    },
+    {
+      "id": "mill cottages to see to",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 0.15,
+      "years": [115, 999],
+      "more": [
+        { "if": "firm.people", "from": 6, "to": 4, "times": 0 },
+        { "if": "firm.people", "from": 3, "to": 20, "times": 3 },
+        { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 2.5 },
+        { "if": "year", "from": 220, "to": 270, "times": 0.15 }
+      ],
+      "days": 8,
+      "wait": 150,
+      "risk": 0.2,
+      "alone": 0.2,
+      "of": ["house", "money"],
+      "says": "the cottages in the mill's own row needed seeing to",
+      "done": [
+        { "till": -20, "who": "boss" },
+        { "wear": -0.12, "who": "mates", "p": 0.7 },
+        { "tie": 0.2, "who": "mates", "p": 0.4 },
+        { "feel": "joy", "by": 0.12, "of": "house", "who": "mates", "p": 0.06, "says": "was given a dry cottage in the mill's row by {by}" },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "wear": 0.04, "who": "mates", "p": 0.4 },
+        { "feel": "anger", "by": 0.15, "of": "house", "who": "mates", "p": 0.15, "says": "paid rent to {by} for walls that ran with water" },
+        { "need": "mason/damp wall", "who": "mates", "p": 0.12 },
+        { "need": "roofer/leaking roof", "who": "mates", "p": 0.12 },
+        { "tie": -0.25, "who": "mates", "p": 0.5 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "wear": 0.08, "who": "street", "p": 0.5 },
+        { "feel": "weary", "by": 0.12, "of": "house", "who": "street", "p": 0.1, "says": "a winter in the damp end of the mill's row" },
+        { "hurt": [3, 12], "who": "street", "p": 0.04, "says": "ill from the damp in the mill's row" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "sleepless over the wages",
+      "rate": 0.03,
+      "years": [115, 999],
+      "more": [
+        { "if": "firm.money", "from": 1.0, "to": -0.7, "times": 5 },
+        { "if": "person.hard", "from": 0.4, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["money", "debt"],
+      "says": "could not sleep for thinking where the wages would come from",
+      "then": [
+        { "feel": "weary", "by": 0.35, "of": "money", "who": "worker" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.25 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.12, "more": [{ "if": "who.age", "from": 40, "to": 60, "times": 3 }] }
+      ]
+    },
+    {
+      "id": "cloth that was never paid for",
+      "rate": 0.035,
+      "years": [115, 999],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "place.harvest", "from": 1.0, "to": 0.6, "times": 3 }
+      ],
+      "of": ["money", "stranger"],
+      "says": "sent the cloth off to a merchant who never paid",
+      "then": [
+        { "till": -90, "who": "worker" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "worker" },
+        { "need": "accountant/books to close", "who": "worker", "p": 0.2 },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.2 },
+        { "need": "scribe/letter to write", "who": "worker", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "cloth gone from the loft",
+      "rate": 0.035,
+      "years": [115, 999],
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 20, "times": 2 },
+        { "if": "firm.money", "from": 0.5, "to": -0.7, "times": 1.5 }
+      ],
+      "of": ["money", "stranger"],
+      "says": "found lengths of cloth gone from the loft",
+      "then": [
+        { "till": -15, "who": "worker" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.5 },
+        { "mark": "doors-locked", "on": "firm", "for": 15, "who": "worker", "p": 0.4, "more": [{ "if": "person.hard", "from": 0.3, "to": 0.8, "times": 1.8 }, { "if": "person.warm", "from": 0.3, "to": 0.8, "times": 0.4 }] },
+        { "feel": "anger", "by": 0.15, "of": "work", "who": "mates", "p": 0.3, "says": "was searched at the mill gate like a thief" },
+        { "tie": -0.2, "who": "mates", "so": true },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.12, "more": [{ "if": "year", "from": 170, "to": 168, "times": 0 }] },
+        { "tie": -0.5, "who": "other", "so": true }
+      ]
+    },
+    {
+      "id": "the wheel standing still",
+      "rate": 0.06,
+      "years": [115, 190],
+      "season": "summer",
+      "more": [
+        { "if": "place.river", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.rain", "from": 1500, "to": 500, "times": 3 }
+      ],
+      "of": ["river", "money"],
+      "says": "saw the mill wheel stand still for want of water",
+      "then": [
+        { "till": -30, "who": "worker" },
+        { "pay": -3, "who": "mates" },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "mates", "p": 0.3, "says": "a dry summer with the looms still and half a wage" },
+        { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.15 },
+        { "feel": "weary", "by": 0.15, "of": "river", "who": "worker", "p": 0.4 },
+        { "need": "engineer/engine that fails", "who": "worker", "p": 0.05 }
+      ]
+    }
+  ]
+}
