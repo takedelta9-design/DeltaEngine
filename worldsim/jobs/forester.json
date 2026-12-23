@@ -24,13 +24,14 @@
         { "name": 0.02 },
         { "mark": "old wood", "on": "place", "p": 0.04, "more": [{ "if": "place.mark/old wood", "from": 0, "to": 1, "times": 0 }] },
         { "feel": "pride", "by": 0.3, "of": "forest", "who": "worker", "so": true, "says": "marked a stand of great trees to be left for people not born yet" },
-        { "mark": "old wood", "on": "place", "for": 0, "p": 0.025, "more": [{ "if": "place.mark/old wood", "from": 1, "to": 0, "times": 0 }] },
+        { "mark": "lately left", "on": "place", "for": 25, "so": true },
+        { "mark": "old wood", "on": "place", "for": 0, "p": 0.025, "more": [{ "if": "place.mark/old wood", "from": 1, "to": 0, "times": 0 }, { "if": "place.mark/lately left", "from": 0, "to": 1, "times": 0 }] },
         { "till": 40, "who": "client", "so": true },
         { "feel": "joy", "by": 0.25, "of": "forest", "who": "mates", "so": true, "p": 0.4, "says": "brought down great trees that had been left standing for them long ago" },
         { "mark": "stripped", "on": "place", "for": 25, "p": 0.05, "more": [{ "if": "firm.money", "from": -0.3, "to": 0.3, "times": 0 }] },
         { "till": 40, "who": "client", "so": true },
         { "feel": "shame", "by": 0.35, "of": "debt", "who": "worker", "so": true, "says": "marked the old wood for the axe to pay what was owed" },
-        { "feel": "joy", "by": 0.35, "of": "forest", "who": "worker", "p": 0.15, "says": "walked under trees they had planted themselves", "more": [{ "if": "who.mark/planted", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 55, "to": 45, "times": 0 }] },
+        { "feel": "joy", "by": 0.35, "of": "forest", "who": "worker", "p": 0.15, "says": "walked under trees they had planted themselves", "more": [{ "if": "who.mark/planted", "from": 1, "to": 0, "times": 0 }, { "if": "who.mark/saplings", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 55, "to": 45, "times": 0 }] },
         { "feel": "anger", "by": 0.2, "of": "forest", "who": "other", "p": 0.05, "says": "saw {by} mark the old trees behind their house for the axe" },
         { "tie": -0.2, "so": true }
       ],
@@ -153,7 +154,7 @@
         { "need": "carpenter/frame of a house", "so": true, "p": 0.5 },
         { "need": "fire fighter/house fire", "who": "all", "share": 0.02, "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }] },
         { "feel": "fear", "by": 0.3, "of": "fire", "who": "street", "p": 0.4, "says": "watched the fire come down through the trees" },
-        { "till": -40, "who": "worker" },
+        { "till": -40, "who": "worker", "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
         { "feel": "shame", "by": 0.65, "of": "fire", "who": "worker", "says": "led them into a fire and the wind turned", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "news": "Fire in the woods above {place}, and not all who went to fight it come back.", "weight": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "name": -0.1 }
@@ -181,7 +182,6 @@
       "days": 3,
       "wait": 30,
       "risk": 0.16,
-      "alone": 0.4,
       "of": ["night", "forest", "law"],
       "says": "wood was going out of the forest by night",
       "done": [
@@ -232,6 +232,7 @@
       "done": [
         { "mark": "stripped", "on": "place", "for": 0 },
         { "mark": "planted", "on": "person", "who": "worker" },
+        { "mark": "saplings", "on": "person", "for": 20, "who": "worker" },
         { "feel": "pride", "by": 0.25, "of": "forest", "who": "worker", "p": 0.5, "says": "planted a bare hill that others will one day call the wood" },
         { "feel": "joy", "by": 0.12, "of": "forest", "who": "crew", "p": 0.1, "says": "set little trees in rows all one spring" },
         { "name": 0.04 }
