@@ -112,10 +112,10 @@
         { "mark": "sawmill", "on": "place" },
         { "name": 0.1 },
         { "feel": "pride", "by": 0.35, "of": "machine", "who": "worker", "says": "set up a saw that does in a morning what took a week by hand" },
-        { "feel": "anger", "by": 0.35, "of": "machine", "who": "mates", "p": 0.35, "more": [{ "if": "year", "from": 160, "to": 159, "times": 0 }], "says": "the mill that took the pit work from under their hands" },
-        { "need": "police officer/brawl in the street", "who": "mates", "p": 0.12, "more": [{ "if": "year", "from": 160, "to": 159, "times": 0 }] },
+        { "feel": "anger", "by": 0.35, "of": "machine", "who": "mates", "p": 0.35, "more": [{ "if": "year", "from": 200, "to": 240, "times": 0 }], "says": "the mill that took the pit work from under their hands" },
+        { "need": "police officer/brawl in the street", "who": "mates", "p": 0.12, "more": [{ "if": "year", "from": 200, "to": 240, "times": 0 }] },
         { "need": "mayor/feud in the town", "p": 0.2 },
-        { "news": "A mill saw is set going at {place}, and the hand sawyers stand and watch it.", "weight": 0.55, "more": [{ "if": "year", "from": 160, "to": 159, "times": 0 }] }
+        { "news": "A mill saw is set going at {place}, and the hand sawyers stand and watch it.", "weight": 0.55, "more": [{ "if": "year", "from": 200, "to": 240, "times": 0 }] }
       ],
       "bad": [
         { "name": -0.15 },
@@ -148,8 +148,8 @@
         { "wear": -0.03 },
         { "feel": "joy", "by": 0.18, "of": "forest", "who": "family", "p": 0.03, "says": "boards from the old tree that had shaded the door all those years" },
         { "feel": "joy", "by": 0.15, "of": "forest", "who": "family", "p": 0.02, "says": "the tree the children had climbed, stacked in boards behind the house" },
-        { "feel": "joy", "by": 0.15, "of": "house", "who": "client", "p": 0.01, "says": "hung up a horseshoe that {by} found grown deep inside their old tree" },
-        { "tie": 0.15, "who": "client" },
+        { "tie": 0.15, "who": "worker" },
+        { "feel": "joy", "by": 0.15, "of": "house", "who": "client", "so": true, "p": 0.01, "says": "hung up a horseshoe that {by} found grown deep inside their old tree" },
         { "feel": "pride", "by": 0.12, "of": "forest", "who": "worker", "p": 0.04, "says": "opened an old tree for {by} and found it sound to the heart" },
         { "name": 0.02 }
       ],
@@ -223,7 +223,7 @@
       "then": [
         { "kill": "under a log at the saw", "who": "worker", "p": 0.022 },
         { "feel": "shame", "by": 0.25, "of": "work", "who": "crew", "p": 0.35, "says": "had the wedge in their hand when the log rolled onto {by}" },
-        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 1 }, { "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.55, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.25, "of": "work", "who": "worker", "p": 0.3 }
