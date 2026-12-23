@@ -1,0 +1,245 @@
+{
+  "job": "cooper",
+  "titles": ["cooper"],
+  "about": "Raises casks out of split oak for the brewer, the fisher and the salter, until steel takes over.",
+  "years": 6,
+  "age": 14,
+  "taught": true,
+  "near": ["carpenter", "joiner"],
+  "draw": { "hard": 0.5, "curious": 0.2, "bold": 0.1, "hot": -0.3 },
+  "hours": [6, 18],
+  "of": ["tools", "fire", "work"],
+  "works": [
+    {
+      "id": "casks for the brewery",
+      "to": "firm",
+      "at": ["Brewery"],
+      "rate": 2.5,
+      "years": [2, 300],
+      "more": [
+        { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0.05 },
+        { "if": "year", "from": 190, "to": 260, "times": 0.3 },
+        { "if": "firm.people", "from": 2, "to": 12, "times": 1.8 }
+      ],
+      "days": 8,
+      "wait": 30,
+      "costs": 5,
+      "risk": 0.12,
+      "risk_more": [ { "if": "year", "from": 150, "to": 220, "times": 0.6 } ],
+      "alone": 0,
+      "of": ["tools", "drink"],
+      "says": "needed new casks raised for the beer",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.05, "who": "client" },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.01, "more": [ { "if": "worker.skill", "from": 0.5, "to": 0.9, "times": 4 } ], "says": "raised a cask that held for twenty years" }
+      ],
+      "bad": [
+        { "need": "cooper/leaking barrel", "who": "client", "same": true, "p": 0.5, "after": [10, 90] },
+        { "need": "brewer/spoiled brew", "who": "client", "p": 0.2, "after": [20, 80] },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -12, "who": "client" },
+        { "need": "brewer/spoiled brew", "who": "client", "p": 0.2, "after": [20, 90] }
+      ]
+    },
+    {
+      "id": "barrels for the fish",
+      "to": "firm",
+      "at": ["Fishery"],
+      "around": true,
+      "rate": 0,
+      "years": [2, 255],
+      "days": 9,
+      "hands": 2,
+      "wait": 30,
+      "costs": 5,
+      "risk": 0.12,
+      "alone": 0.1,
+      "of": ["tools", "sea", "food"],
+      "says": "wanted barrels to salt the catch into",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.08, "who": "client" },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.15 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.03, "says": "made barrels for a whole run of fish and not one wept" }
+      ],
+      "bad": [
+        { "till": -30, "who": "client" },
+        { "need": "cooper/leaking barrel", "who": "client", "same": true, "p": 0.55, "after": [10, 70] },
+        { "need": "fish packer/spoiled fish", "who": "client", "p": 0.45, "after": [10, 60] },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "p": 0.5, "says": "lost a winter's fish to brine that ran out of {by}'s barrels" },
+        { "tie": -0.3, "who": "client" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.35, "says": "sent barrels to the boats that did not hold" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.15, "of": "money", "who": "client", "p": 0.5, "says": "had a catch and no barrels to put it in" }
+      ]
+    },
+    {
+      "id": "leaking barrel",
+      "to": "firm",
+      "at": ["Brewery", "Inn", "Store", "Fishery", "Haulage", "Apothecary"],
+      "around": true,
+      "rate": 0.25,
+      "years": [2, 270],
+      "more": [
+        { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 },
+        { "if": "year", "from": 200, "to": 270, "times": 0.15 }
+      ],
+      "days": 1.5,
+      "wait": 10,
+      "costs": 1,
+      "risk": 0.1,
+      "alone": 0.25,
+      "of": ["tools", "drink"],
+      "says": "had a barrel that was weeping at the seams",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.01, "says": "stopped a leak with the cask still full" }
+      ],
+      "bad": [
+        { "till": -8, "who": "client" },
+        { "need": "cooper/leaking barrel", "who": "client", "same": true, "p": 0.4, "after": [5, 40] },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.25, "says": "woke to the cask {by} had mended lying empty" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -8, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "money", "who": "client", "p": 0.3, "says": "mopped good drink off the floor" }
+      ]
+    },
+    {
+      "id": "salting tub",
+      "to": "home",
+      "rate": 0.04,
+      "years": [2, 200],
+      "season": "autumn",
+      "more": [
+        { "if": "home.people", "from": 2, "to": 7, "times": 2 },
+        { "if": "place.people", "from": 400, "to": 50, "times": 2 },
+        { "if": "place.coast", "from": 0, "to": 1, "times": 1.3 },
+        { "if": "year", "from": 100, "to": 200, "times": 0.3 }
+      ],
+      "days": 1.5,
+      "wait": 30,
+      "costs": 2,
+      "risk": 0.1,
+      "alone": 0.5,
+      "of": ["food", "house"],
+      "says": "needed a tight tub for the winter's salting",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.01 },
+        { "feel": "joy", "by": 0.06, "of": "food", "who": "family", "p": 0.02, "says": "ate salt pork out of a tight tub till the spring" }
+      ],
+      "bad": [
+        { "feel": "weary", "by": 0.15, "of": "food", "who": "family", "p": 0.25, "says": "lived thin all winter after the meat spoiled in a leaky tub" },
+        { "hurt": [2, 7], "who": "family", "p": 0.15, "says": "was ill from meat that had turned in the tub" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.25, "after": [30, 120] },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "family", "p": 0.25, "says": "a winter with nothing salted down" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.15, "after": [30, 120] }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "adze that slipped",
+      "rate": 0.04,
+      "of": ["tools", "blood"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.45 },
+        { "if": "worker.mark/drinks", "from": 0, "to": 1, "times": 2 },
+        { "if": "year", "from": 180, "to": 240, "times": 0.6 }
+      ],
+      "says": "laid their hand open with the adze",
+      "then": [
+        { "kill": "of an adze cut that would not heal", "cause": "illness", "who": "worker", "p": 0.004, "more": [ { "if": "year", "from": 120, "to": 200, "times": 0.2 } ] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ], "call": "seen" },
+        { "hurt": [5, 20], "lasting": 0.04, "who": "worker", "else": "seen" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "kin", "p": 0.2, "says": "watched {by} tie up a hand and go on working" }
+      ]
+    },
+    {
+      "id": "burnt at the cresset",
+      "rate": 0.02,
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 180, "to": 240, "times": 0.4 }
+      ],
+      "says": "was burnt at the fire that bends the staves",
+      "then": [
+        { "kill": "of burns, when the shavings caught under a half-raised cask", "cause": "fire", "who": "worker", "p": 0.01 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ], "call": "dressed" },
+        { "hurt": [4, 18], "lasting": 0.04, "who": "worker", "else": "dressed" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 48, "to": 47, "times": 0 } ] },
+        { "till": -25, "who": "worker", "p": 0.12, "call": "shop fire" },
+        { "feel": "fear", "by": 0.2, "of": "fire", "who": "mates", "so": "shop fire", "says": "beat out burning shavings in the cooperage" }
+      ]
+    },
+    {
+      "id": "hammering in the ears",
+      "rate": 0.02,
+      "of": ["work", "noise"],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 25, "times": 3 },
+        { "if": "person.mark/hard of hearing", "from": 0, "to": 1, "times": 0 }
+      ],
+      "says": "had the hoop hammers take their hearing",
+      "then": [
+        { "mark": "hard of hearing", "on": "person", "who": "worker" },
+        { "feel": "weary", "by": 0.2, "of": "noise", "who": "worker" },
+        { "feel": "anger", "by": 0.1, "of": "noise", "who": "kin", "p": 0.25, "says": "had to shout everything twice at {by}" }
+      ]
+    },
+    {
+      "id": "trussed by the shop",
+      "rate": 0.8,
+      "years": [2, 240],
+      "of": ["work", "crowd"],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 3, "times": 0 },
+        { "if": "worker.years", "from": 8, "to": 9, "times": 0 },
+        { "if": "person.mark/trussed", "from": 0, "to": 1, "times": 0 }
+      ],
+      "says": "was trussed in a cask of shavings and beer and came out a cooper",
+      "then": [
+        { "mark": "trussed", "on": "person", "who": "worker" },
+        { "feel": "pride", "by": 0.35, "of": "work", "who": "worker" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "mates", "p": 0.25, "says": "rolled {by} about the yard in a cask on their last day as a boy or girl" },
+        { "tie": 0.25, "who": "mates", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "steel casks came in",
+      "rate": 0.04,
+      "years": [200, 300],
+      "of": ["work", "machine"],
+      "more": [
+        { "if": "year", "from": 200, "to": 250, "times": 3 }
+      ],
+      "says": "watched steel casks come in off the lorry",
+      "then": [
+        { "feel": "weary", "by": 0.3, "of": "work", "who": "worker", "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ] },
+        { "feel": "anger", "by": 0.25, "of": "machine", "who": "worker", "p": 0.4, "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ], "says": "saw a trade of seven years' learning go for a steel drum" },
+        { "leave": "quits", "who": "worker", "p": 0.15, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ], "says": "laid down the adze the week the steel casks came", "call": "gone" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "kin", "so": "gone", "p": 0.5, "says": "went short after {by} laid down the adze" },
+        { "leave": "quits", "who": "worker", "p": 0.5, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "firm.mark/steel casks", "from": 1, "to": 0, "times": 0 } ], "says": "gave up coopering when nobody had asked for a cask in years" },
+        { "news": "The brewery at {place} goes over to steel casks, and the cooper's fire goes out.", "weight": 0.35, "more": [ { "if": "firm.mark/steel casks", "from": 0, "to": 1, "times": 0 } ] },
+        { "mark": "steel casks", "on": "firm", "who": "worker" }
+      ]
+    }
+  ]
+}
