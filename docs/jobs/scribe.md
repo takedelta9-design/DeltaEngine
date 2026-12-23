@@ -5,7 +5,7 @@ The scribe from year 2, the secretary late. Writes for those who cannot, later f
 
 ## 2. What turns up
 All rates are guesses. About 6 in 10 men and 4 in 10 women could sign their names in England around 1750 (from memory of Schofield, not checked). The teacher's mark `letters` makes a letter rarer for who can write.
-- **letter to write**: about 2 in 100 grown-ups a year, more in grief or anger, less after year 170, plus what other cards ask. 250 a year here.
+- **letter to write**: about 2 in 100 grown-ups a year, more in grief or anger, less after year 170, plus what other cards ask. 250 a year alone, 170 with all cards, because the teacher gives many their letters.
 - **will to write down**: the old and the well off, once each. 190 a year.
 - **will read out** (added): at a death, if a will was made, years 2 to 169. About 8 to 19 a year in the early centuries. After 170 the lawyer does this.
 - **secret in a letter**: 1 in 1,000 grown-ups, and from letters, wills and dictation. 65 a year.
@@ -22,7 +22,7 @@ All rates are guesses. About 6 in 10 men and 4 in 10 women could sign their name
 Asked for by: teacher, head teacher, mayor, lawyer, doctor, herder, mill owner, pedlar. Asks for: healer and doctor (fever), police officer, mayor (feud), lawyer (accused). The scribe's own secrets come back to the same scribe.
 
 ## 5. Measured
-135 scribes, busy 24 %. Nothing to change. "will read out" shows 0 in the last 50 years on purpose: it ends at 169. Three lives:
+135 scribes, busy 24 %; with all cards 160 and 18 %. Nothing to change. "will read out" shows 0 in the last 50 years on purpose: it ends at 169. Three lives:
 - "Orlando Prado, 17: what Livia Alvar made of their words. Behind it: needed a letter written."
 - "Saga Cooper, 32: heard their own private words passed round the town. Behind it: had put something in a letter that nobody else was to know; and behind that: had a will written down."
 - "Lea Ricci, 40: held their tongue when pushed to talk."
