@@ -14,7 +14,7 @@
       "to": "person",
       "rate": 0,
       "years": [48, 999],
-      "days": 1.8,
+      "days": 3,
       "wait": 4,
       "costs": 1,
       "costs_more": [{ "if": "year", "from": 190, "to": 250, "times": 0.4 }],
@@ -64,10 +64,11 @@
         { "feel": "joy", "by": 0.07, "of": "medicine", "who": "client", "p": 0.02, "says": "could close a hand again after weeks, thanks to a salve from {by}" }
       ],
       "bad": [
-        { "hurt": [2, 9], "who": "client", "p": 0.4, "says": "a salve that left the skin raw and angry" },
+        { "call": "new", "need": "doctor/high fever", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [2, 9], "who": "client", "else": "new", "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "says": "a salve that left the skin raw and angry" },
+        { "call": "old", "need": "healer/fever to watch", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [2, 9], "who": "client", "else": "old", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "says": "a salve that left the skin raw and angry" },
         { "feel": "anger", "by": 0.15, "of": "medicine", "who": "client", "p": 0.3, "says": "paid {by} for grease that burned" },
-        { "need": "doctor/high fever", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "need": "healer/fever to watch", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "tie": -0.2, "who": "client" },
         { "name": -0.04 }
       ],
@@ -95,7 +96,7 @@
         { "learn": 0.02, "who": "worker" }
       ],
       "bad": [
-        { "kill": "of what was in the wrong bottle", "cause": "accident", "who": "client", "p": 0.1, "more": [{ "if": "person.age", "from": 55, "to": 80, "times": 2.5 }, { "if": "person.age", "from": 8, "to": 2, "times": 2 }, { "if": "year", "from": 180, "to": 260, "times": 0.4 }], "call": "dead" },
+        { "kill": "of what was in the wrong bottle", "cause": "accident", "who": "client", "p": 0.1, "more": [{ "if": "person.age", "from": 55, "to": 80, "times": 2.5 }, { "if": "person.age", "from": 8, "to": 2, "times": 1.3 }, { "if": "year", "from": 180, "to": 260, "times": 0.4 }], "call": "dead" },
         { "hurt": [5, 30], "lasting": 0.05, "who": "client", "else": "dead", "says": "was poisoned by a bottle that was meant for another" },
         { "feel": "fear", "by": 0.45, "of": "medicine", "who": "client", "else": "dead", "p": 0.6, "says": "will swallow nothing off a shelf since the wrong bottle" },
         { "feel": "shame", "by": 0.7, "of": "medicine", "who": "other", "so": "dead", "says": "{by} died of a bottle from their hand" },
@@ -111,7 +112,7 @@
         { "news": "A bottle from the shelf kills in {place}.", "so": "dead", "weight": 0.55, "p": 0.4 }
       ],
       "undone": [
-        { "kill": "of what was in the wrong bottle", "cause": "accident", "who": "client", "p": 0.07, "more": [{ "if": "person.age", "from": 55, "to": 80, "times": 2.5 }, { "if": "person.age", "from": 8, "to": 2, "times": 2 }, { "if": "year", "from": 180, "to": 260, "times": 0.4 }], "call": "dead" },
+        { "kill": "of what was in the wrong bottle", "cause": "accident", "who": "client", "p": 0.07, "more": [{ "if": "person.age", "from": 55, "to": 80, "times": 2.5 }, { "if": "person.age", "from": 8, "to": 2, "times": 1.3 }, { "if": "year", "from": 180, "to": 260, "times": 0.4 }], "call": "dead" },
         { "hurt": [5, 30], "lasting": 0.05, "who": "client", "else": "dead", "p": 0.7, "says": "drank from the wrong bottle and was ill for weeks" },
         { "feel": "shame", "by": 0.7, "of": "medicine", "who": "other", "so": "dead", "says": "{by} died of a bottle from their hand" },
         { "feel": "anger", "by": 0.65, "of": "medicine", "who": "bereaved", "so": "dead", "says": "would never forgive {other} the bottle" },
@@ -204,10 +205,10 @@
     {
       "id": "something for the sickness",
       "to": "place",
-      "rate": 0.006,
+      "rate": 0.4,
       "years": [48, 999],
       "at": ["Apothecary"],
-      "more": [{ "if": "place.sick", "from": 0.02, "to": 0.25, "times": 50 }, { "if": "place.sick", "from": 0.02, "to": 0.2, "times": 5 }],
+      "more": [{ "if": "place.sick", "from": 0.02, "to": 0, "times": 0 }, { "if": "place.sick", "from": 0.02, "to": 0.25, "times": 2.5 }],
       "days": 15,
       "hands": 2,
       "wait": 14,
