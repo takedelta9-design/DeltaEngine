@@ -37,7 +37,7 @@ fn a_deed_changes_what_comes() {
     let a = l.book(day).unwrap();
     let open = &a.past.as_ref().unwrap().open;
     let mut n = BTreeMap::new();
-    for t in open { *n.entry(["nobody comes", "cannot pay", "is afraid"][t.why as usize]).or_insert(0) += 1 }
+    for t in open { *n.entry(WHY[t.why as usize]).or_insert(0) += 1 }
     println!("{} wait for help on this morning: {n:?}", open.len());
     let mut town: HashMap<u32, usize> = HashMap::new();
     open.iter().for_each(|t| *town.entry(a.house(a.home(t.who)).place).or_default() += 1);
@@ -45,21 +45,23 @@ fn a_deed_changes_what_comes() {
     if std::env::var("LIST").is_ok() {
         let l = a.past.as_ref().unwrap();
         let mut n: BTreeMap<String, (usize, f32, i32)> = BTreeMap::new();
-        for t in open { let e = n.entry(format!("{}: {}", l.cards[t.card as usize], l.texts[t.text as usize])).or_insert((0, t.days, t.till - t.since)); e.0 += 1 }
+        for t in open { let e = n.entry(format!("{}: {}", l.cards.get(t.card as usize).map_or("rent", |c| c), l.texts[t.text as usize])).or_insert((0, t.days, t.till - t.since)); e.0 += 1 }
         let mut n: Vec<_> = n.into_iter().collect();
         n.sort_by_key(|x| std::cmp::Reverse(x.1 .0));
         n.iter().for_each(|(w, (n, d, long))| println!("LIST {n} x {w} ({d:.1} days, waits {long})"));
     }
-    let words = |b: &Book, t: &past::Trouble| { let l = b.past.as_ref().unwrap(); format!("{} ({}), {}: {}", b.name(t.who), b.age(t.who, day), l.cards[t.card as usize], l.texts[t.text as usize]) };
+    let words = |b: &Book, t: &past::Trouble| { let l = b.past.as_ref().unwrap(); format!("{} ({}), {}: {}", b.name(t.who), b.age(t.who, day), l.cards.get(t.card as usize).map_or("rent", |c| c), l.texts[t.text as usize]) };
     let usual: Vec<Book> = [166, 365, 730].iter().map(|d| l.book(first + d).unwrap()).collect();
     let many: usize = std::env::var("MANY").ok().and_then(|m| m.parse().ok()).unwrap_or(4);
     let mut bad = false;
-    let one: Vec<&past::Trouble> = open.iter().filter(|t| t.days <= 6.0).collect();
+    // (FOR=4: only those who are to be put out of the house, by the numbers in lives.rs)
+    let of: Option<u8> = std::env::var("FOR").ok().and_then(|w| w.parse().ok());
+    let one: Vec<&past::Trouble> = open.iter().filter(|t| t.days <= 6.0 && of.is_none_or(|w| w == t.why)).collect();
     println!("{} of them are for one pair of hands", one.len());
     for t in one.iter().step_by((one.len() / many.max(1)).max(1)).take(many) {
         let mut l = living().unwrap();
         l.did(crate::people::lives::Deed { day, who: t.who, what: t.what, since: t.since });
-        println!("{} [{}]", words(&a, t), ["nobody comes", "cannot pay", "is afraid"][t.why as usize]);
+        println!("{} [{}]", words(&a, t), WHY[t.why as usize]);
         let then = l.book(day).unwrap();
         bad |= gone_on(&a, &then);
         for (u, d) in usual.iter().zip([166, 365, 730]) {
@@ -73,7 +75,7 @@ fn a_deed_changes_what_comes() {
             println!("  day {d}: {} live another life; {} things did not happen, {} others did", other.len(), x.difference(&y).count(), y.difference(&x).count());
             if d == 166 {
                 assert!(k.open.iter().all(|o| (o.who, o.what, o.since) != (t.who, t.what, t.since)), "still waits");
-                assert!(b.marks(t.who).iter().any(|l| bits(&l.bits).contains("a stranger came and helped")) || b.carries(t.who).iter().any(|l| bits(&l.bits).contains("a stranger came and helped")), "does not remember it");
+                assert!(b.marks(t.who).iter().any(|l| bits(&l.bits).contains("a stranger ")) || b.carries(t.who).iter().any(|l| bits(&l.bits).contains("a stranger ")), "does not remember it");
             }
             if d == 365 {
                 for l in b.carries(t.who).iter().filter(|l| l.day >= day) { println!("    carries: {}", bits(&l.bits)) }
@@ -111,6 +113,17 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         let (x, new) = (b.house(h), h as usize >= a.homes || a.house(h).place == NONE);
         built += (new && x.place != NONE) as usize;
         if x.place != NONE && (x.from >= b.today || x.to != ALIVE && x.to > b.today) { no("a house of days to come", format!("{h}")) }
+        // whose it is follows from what has happened to it so far, and nothing of that is still to come
+        let (k, l): (Vec<_>, Vec<_>) = (if new { vec![] } else { a.deals_of(h) }, b.deals_of(h));
+        if l.iter().any(|d| d.day >= b.today) { no("a deal of days to come", format!("{h}")) }
+        if l.len() < k.len() || k.iter().any(|d| !l.iter().any(|e| (e.day, e.to, e.how, e.price) == (d.day, d.to, d.how, d.price))) { no("a deal has gone or is another", format!("{h}")) }
+        if x.place != NONE && x.to == ALIVE {
+            let held = b.held(h);
+            if l.iter().filter(|d| d.how.owns()).last().map_or(NONE, |d| d.to) != held.owner { no("belongs to somebody nobody sold it to", format!("{h}")) }
+            if held.owner != NONE && !b.alive(held.owner) { no("belongs to somebody who is dead", format!("{h}")) }
+            if held.rent > 0.0 && (b.lives(h).is_empty() || b.lives(h).contains(&held.owner)) { no("rent for an empty house or from the owner", format!("{h}")) }
+            if held.empty.is_some() != b.lives(h).is_empty() || held.empty.is_some_and(|d| d >= b.today) { no("said to be empty, or not to be, and it is not so", format!("{h} {:?}", held.empty)) }
+        }
         if !new && a.house(h).to == ALIVE && (far(x.at, a.house(h).at) > 0.4 || x.way != a.house(h).way) { no("a house has moved", format!("{h}")) } // (they are written down to a quarter of a metre)
     }
     for f in 0..b.firms as u32 {
@@ -136,6 +149,7 @@ fn gone_on(a: &Book, b: &Book) -> bool {
     println!("  since then {born} born, {died} died, {moved} live elsewhere, {wed} have married; {built} homes new, {opened} businesses opened, {shut} closed; {} news", b.news.len() - a.news.len().min(b.news.len()));
     tell(&bad)
 }
+const WHY: [&str; 5] = ["nobody comes", "cannot pay", "is afraid", "the landlord will not pay", "is to be put out"];
 fn tell(bad: &BTreeMap<&str, (usize, String)>) -> bool {
     bad.iter().for_each(|(what, (n, how))| println!("  {n} x {what} (first: {how})"));
     !bad.is_empty()

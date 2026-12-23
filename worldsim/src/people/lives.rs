@@ -63,6 +63,8 @@ pub struct Open { pub who: u32, pub since: i32, pub till: i32, pub what: u64, pu
 pub const NOBODY: u8 = 0; // nobody has the time, or there is nobody who can
 pub const POOR: u8 = 1;
 pub const AFRAID: u8 = 2;
+pub const LANDLORD: u8 = 3; // the house belongs to somebody who does not want to pay for it
+pub const OWES: u8 = 4; // they are to be put out of the house: there is somebody to talk to, not something to do
 // The player saw to it, on this day. What they did is all a saved game holds of the world: the rest follows from it
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Deed { pub day: i32, pub who: u32, pub what: u64, pub since: i32 }
@@ -246,7 +248,7 @@ impl Lives {
     pub fn barred(&self, p: u32, firm: u32, day: i32) -> bool {
         self.barred.get(&(p, firm)).is_some_and(|until| *until > day)
     }
-    fn text(&mut self, t: &str) -> u32 {
+    pub(super) fn text(&mut self, t: &str) -> u32 {
         if let Some(i) = self.known.get(t) {
             return *i;
         }
@@ -254,12 +256,28 @@ impl Lives {
         self.known.insert(t.into(), self.texts.len() as u32 - 1);
         self.texts.len() as u32 - 1
     }
-    fn write(&mut self, h: Happening) -> u32 {
+    pub(super) fn write(&mut self, h: Happening) -> u32 {
         self.past.push(h);
         self.past.len() as u32 - 1
     }
     // what happens again and again is one memory that stays fresh
-    fn remember(&mut self, p: u32, feel: usize, of: usize, by: f32, day: i32, what: &mut dyn FnMut(&mut Lives) -> u32, text: u32) {
+    // what two of them think of each other
+    pub(super) fn tie(&mut self, a: u32, b: u32, by: f32) {
+        for (a, b) in [(a, b), (b, a)] {
+            let t = &mut self.minds[a as usize].ties;
+            match t.iter().position(|t| t.0 == b) {
+                Some(i) => t[i].1 = (t[i].1 + by).clamp(-1.0, 1.0),
+                None => {
+                    if t.len() >= 12 {
+                        let i = (0..12).min_by(|a, b| t[*a].1.abs().total_cmp(&t[*b].1.abs())).unwrap();
+                        t.swap_remove(i);
+                    }
+                    t.push((b, by));
+                }
+            }
+        }
+    }
+    pub(super) fn remember(&mut self, p: u32, feel: usize, of: usize, by: f32, day: i32, what: &mut dyn FnMut(&mut Lives) -> u32, text: u32) {
         let by = by.clamp(0.0, 0.97);
         let m = &self.minds[p as usize];
         if let Some(i) = m.mem.iter().position(|m| m.feel as usize == feel && self.past[m.what as usize].text == text && m.day > day - 3 * YEAR && (feel != GRIEF || !self.texts[text as usize].contains("{by}"))) {
@@ -766,7 +784,8 @@ impl Sim<'_> {
         }
         let what = is("new home");
         for (h, _) in self.homes.iter().enumerate().filter(|h| h.1.from >= start && h.1.to == ALIVE && !h.1.who.is_empty()) {
-            self.starts(c, what, self.on(self.speaks(h as u32)), self.homes[h].from, NONE, 0, out);
+            // (whoever had it built has paid for all of it already)
+            self.starts(c, what, On { dues: self.homes[h].built, ..self.on(self.speaks(h as u32)) }, self.homes[h].from, NONE, 0, out);
         }
         let what = is("new business");
         for (i, f) in self.firms.iter().enumerate().filter(|f| f.1.from >= start && f.1.to == ALIVE && alive(f.1.owner)) {
@@ -999,11 +1018,15 @@ impl Sim<'_> {
         let afraid = !w.urgent && on.person != NONE && d.f() < self.lives.minds[on.person as usize].fears(&w.of, call.day) * 0.8;
         // for a child the grown-ups pay
         let pays = if on.person == NONE || self.age(on.person, call.day) >= 18.0 { on.person } else { self.homes[self.all[on.person as usize].home as usize].who.iter().copied().filter(|p| self.age(*p, call.day) >= 18.0).max_by(|a, b| self.all[*a as usize].purse.total_cmp(&self.all[*b as usize].purse)).unwrap_or(on.person) };
+        // what has to be done to the house itself is for whoever it belongs to, and some of those put it off
+        let landlord = if on.home != NONE && self.homes[on.home as usize].rent > 0.0 && super::homes::mends(w) { self.homes[on.home as usize].owner } else { NONE };
+        let pays = if landlord != NONE { landlord } else { pays };
+        let puts_off = landlord != NONE && !w.urgent && d.f() < lerp(0.55, 0.0, self.all[landlord as usize].traits[1] as f32 / 24.0);
         // what a business needs all the time it pays out of what it runs on (work.rs); only one that is nearly broke cannot
         let firm = if w.to == To::Firm { on.firm } else { NONE };
         let dues = w.dues || on.dues || firm != NONE;
         let short = firm != NONE && !w.dues && { let f = &self.firms[firm as usize]; !TRADES[f.kind as usize].public && f.money < -0.4 - 0.35 * f.staff.len() as f32 };
-        let poor = short || !dues && pays != NONE && self.all[pays as usize].purse + 0.04 < price;
+        let poor = puts_off || short || !dues && pays != NONE && self.all[pays as usize].purse + 0.04 < price;
         // their own people first, whoever leads it among them
         let mut found = if firm == NONE { None } else {
             self.firms[firm as usize].staff.iter().copied().filter(|p| [self.lives.minds[*p as usize].card, self.lives.minds[*p as usize].also].contains(&(ci as u16))).map(|p| {
@@ -1041,7 +1064,7 @@ impl Sim<'_> {
                 let mut wait = Call { day: call.day + w.wait.min(WAITS) as i32, since: call.day, on, ..call.clone() };
                 let (by, and) = self.named(&w.names, on.person, &on);
                 let text = self.lives.text(&w.says);
-                self.lives.open.push(Open { who: on.person, since: call.day, till: wait.day, what: self.lives.keys[all], card: ci as u32, text, by, and, why: if poor { POOR } else if afraid { AFRAID } else { NOBODY }, taught: card.taught, days: w.days });
+                self.lives.open.push(Open { who: on.person, since: call.day, till: wait.day, what: self.lives.keys[all], card: ci as u32, text, by, and, why: if puts_off { LANDLORD } else if poor { POOR } else if afraid { AFRAID } else { NOBODY }, taught: card.taught, days: w.days });
                 if let Some(d) = self.seen_to(&wait) {
                     wait.day = d.day.max(call.day);
                 }
@@ -1049,6 +1072,9 @@ impl Sim<'_> {
             }
             let well = w.alone > 0.0 && d.f() < w.alone;
             if well { t.alone += 1 } else { t.undone += 1 }
+            if puts_off && !well && on.person != NONE {
+                self.lives.tie(on.person, landlord, -0.12);
+            }
             // the one who did it is nobody: what is said about them goes nowhere
             return self.comes_of(c, if well { &w.done } else { &w.undone }, &on, call.day, &mut root, dec, folk, &mut d, more);
         };
@@ -1361,19 +1387,7 @@ impl Sim<'_> {
                     if other == NONE || other == p {
                         continue;
                     }
-                    for (a, b) in [(p, other), (other, p)] {
-                        let t = &mut self.lives.minds[a as usize].ties;
-                        match t.iter().position(|t| t.0 == b) {
-                            Some(i) => t[i].1 = (t[i].1 + by).clamp(-1.0, 1.0),
-                            None => {
-                                if t.len() >= 12 {
-                                    let i = (0..12).min_by(|a, b| t[*a].1.abs().total_cmp(&t[*b].1.abs())).unwrap();
-                                    t.swap_remove(i);
-                                }
-                                t.push((b, *by));
-                            }
-                        }
-                    }
+                    self.lives.tie(p, other, *by);
                 }
                 Do::Learn(by) => {
                     if let Some(k) = Some(self.lives.minds[p as usize].card).filter(|k| *k != NO) {

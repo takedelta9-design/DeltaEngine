@@ -13,10 +13,11 @@ const RULE: [f32; 4] = [0.92, 0.89, 0.84, 0.14];
 fn soft(c: [f32; 4], a: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * a]
 }
-const FIRST: [(&str, Option<Ask>); 11] = [
+const FIRST: [(&str, Option<Ask>); 12] = [
     ("Who are you?", Some(Ask::Who)),
     ("What do you do for a living?", Some(Ask::Work)),
     ("Do you have a family?", Some(Ask::Family)),
+    ("Who does your house belong to?", Some(Ask::House)),
     ("Who are your friends?", Some(Ask::Friends)),
     ("Is there anybody you don't get along with?", Some(Ask::Feuds)),
     ("Tell me about this place.", Some(Ask::Town)),
@@ -28,13 +29,14 @@ const FIRST: [(&str, Option<Ask>); 11] = [
 ];
 const OFFER: [&str; 2] = ["I will see to it.", "I can't help with that."];
 const FETCH: &str = "I will get somebody to come."; // to what has to be learnt first
+const SPEAK: &str = "I will talk to them for you."; // where it is not work that helps
 const DARK: f32 = 3.4; // seconds the picture is away while the player is at work, with coming and going
 #[derive(Clone, Copy, PartialEq, Default)]
 enum Page { #[default] First, Places, Offer } // what is asked, places to ask for, a trouble the player can see to
 // somebody's trouble, as today.rs wants to hear of it
 #[derive(Clone, Copy)]
-struct Job { who: u32, what: u64, since: i32, hours: f32, fetch: bool }
-const WHERE_AT: usize = 9; // the line of FIRST that leads to the places
+struct Job { who: u32, what: u64, since: i32, hours: f32, fetch: bool, speak: bool }
+const WHERE_AT: usize = 10; // the line of FIRST that leads to the places
 #[derive(Default)]
 pub struct Talk {
     with: Option<u32>, // the number of their body (Npc::id)
@@ -60,7 +62,7 @@ impl Talk {
         match self.page {
             Page::First => FIRST.iter().map(|f| f.0.to_string()).collect(),
             Page::Places => WHERE.iter().map(|w| format!("Where do I find {}?", w.0)).chain(["Something else.".to_string()]).collect(),
-            Page::Offer => vec![if self.job.is_some_and(|j| j.fetch) { FETCH } else { OFFER[0] }.to_string(), OFFER[1].to_string()],
+            Page::Offer => vec![if self.job.is_some_and(|j| j.speak) { SPEAK } else if self.job.is_some_and(|j| j.fetch) { FETCH } else { OFFER[0] }.to_string(), OFFER[1].to_string()],
         }
     }
     fn names(&mut self, folk: &Folk) {
@@ -199,7 +201,7 @@ impl Talk {
             let (said, own) = b.help(self.who, at, like, &|t| crate::today::seen_to(t.who, t.what, t.since));
             if let Some(t) = own {
                 // half a day at most: what takes longer is begun, and they get through the rest
-                self.job = Some(Job { who: t.who, what: t.what, since: t.since, hours: (t.days * 8.0).clamp(0.5, 4.0), fetch: t.taught });
+                self.job = Some(Job { who: t.who, what: t.what, since: t.since, hours: (t.days * 8.0).clamp(0.5, 4.0), fetch: t.taught, speak: t.why == worldsim::people::lives::OWES });
                 (self.page, self.at) = (Page::Offer, 0);
             }
             said
@@ -274,7 +276,7 @@ impl Talk {
             }
             if dark > 0.0 {
                 ui.rect(vp, 0.0, [0.0, 0.0, 0.0, dark]);
-                let t = if self.job.is_some_and(|j| j.fetch) { "You go and find somebody who can." } else { "You see to it." };
+                let t = if self.job.is_some_and(|j| j.speak) { "You go and talk to the landlord." } else if self.job.is_some_and(|j| j.fetch) { "You go and find somebody who can." } else { "You see to it." };
                 let w = ui.measure(16.0, false, t).0;
                 ui.text(vp.x + (vp.w - w) * 0.5, vp.y + vp.h * 0.48, 16.0, false, t, soft(INK, dark));
             }

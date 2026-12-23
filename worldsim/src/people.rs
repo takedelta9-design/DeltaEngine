@@ -14,6 +14,7 @@ use std::path::Path;
 
 pub mod book;
 pub mod jobs;
+mod homes;
 mod ills;
 mod keep;
 pub mod lives;
@@ -25,6 +26,7 @@ pub mod town;
 pub mod trades;
 mod whatif;
 mod work;
+use homes::{Deal, Estate, Got};
 use ills::{Case, Strain, Wave, GERMS};
 use trades::{K, W};
 use work::{End as Ended, Firm, Market, Spell, Why};
@@ -180,6 +182,7 @@ pub struct Person {
     purse: f32, // what they have put aside, in what one earns in a year
     ill: i32,   // until when
     had: Vec<(u8, u16, i32)>, // what they are safe from, and until when
+    owns: Vec<u32>, // houses
 }
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
@@ -192,6 +195,15 @@ struct Home {
     to: i32,
     who: Vec<u32>, // the first one speaks for it
     plot: u32,
+    owner: u32,  // NONE: the parish
+    since: i32,  // since when it is theirs
+    free: i32,   // the day the last one left
+    rent: f32,   // a year, in a year's pay; 0: none
+    owed: f32,   // rent that was not paid
+    leased: i32, // since when the tenants pay
+    worth: f32,  // at the end of last year
+    built: bool, // by a building firm, for money
+    notice: i32, // the day the tenants were told to go; 0: they were not
 }
 #[derive(Clone)]
 pub struct Place {
@@ -213,6 +225,8 @@ pub struct Place {
     fever: f32, // for the picture: how badly it was hit lately, 0..1
     empty: BinaryHeap<std::cmp::Reverse<u32>>, // plots that are free again
     plots: u32,
+    dear: f32,  // what houses cost here: 1 as usual
+    chest: f32, // what the parish has got for houses nobody was left
 }
 #[derive(Clone)]
 struct Region {
@@ -287,6 +301,8 @@ struct Sim<'a> {
     old: [usize; 3], // how many people, homes and businesses there were at the end of history: what is newer has no fixed number yet
     hits: Vec<Vec<u16>>, // and how many fell ill there
     lives: lives::Lives,
+    deals: Vec<Deal>, // all that ever happened to houses
+    estate: Estate,
 }
 impl Sim<'_> {
     // Chance comes from what it is about, whom, and when. There is no row of numbers everybody shares: what comes to one changes nothing for
@@ -335,7 +351,7 @@ impl Sim<'_> {
     // ---- Homes
     fn open(&mut self, place: u32, day: i32, by: u32) -> u32 {
         let plot = self.plot(place);
-        self.homes.push(Home { key: hash2(by as i32, day, 0x40e), place, from: day, to: ALIVE, who: vec![], plot });
+        self.homes.push(Home { key: hash2(by as i32, day, 0x40e), place, from: day, to: ALIVE, who: vec![], plot, owner: NONE, since: day, free: day, rent: 0.0, owed: 0.0, leased: day, worth: 0.0, built: false, notice: 0 });
         self.homes.len() as u32 - 1
     }
     // a piece of land to build on, the nearest to the middle that is free
@@ -351,18 +367,24 @@ impl Sim<'_> {
         }
     }
     fn leave(&mut self, p: u32, day: i32) {
-        let h = &mut self.homes[self.all[p as usize].home as usize];
+        let home = self.all[p as usize].home;
+        let h = &mut self.homes[home as usize];
+        let there = h.who.len();
         h.who.retain(|q| *q != p);
-        if h.who.is_empty() && h.to == ALIVE {
-            h.to = day;
-            let (place, plot) = (h.place, h.plot);
-            self.free(place, plot);
+        if h.who.is_empty() && there > 0 && h.to == ALIVE {
+            // it stands empty until somebody buys or rents it, or it falls down (homes.rs)
+            (h.free, h.rent, h.owed) = (h.free.max(day), 0.0, 0.0);
+            self.estate.vacant[h.place as usize].push(home);
         }
     }
     fn enter(&mut self, p: u32, home: u32, day: i32) {
         self.leave(p, day);
         self.all[p as usize].home = home;
         self.went.push((day, p, home));
+        if self.homes[home as usize].who.is_empty() {
+            let place = self.homes[home as usize].place as usize;
+            self.estate.vacant[place].retain(|h| *h != home);
+        }
         self.homes[home as usize].who.push(p);
         if self.homes[home as usize].to != ALIVE {
             // on the same ground as before, if nothing else has been built there
@@ -426,6 +448,7 @@ impl Sim<'_> {
             let kids: Vec<u32> = self.all[p as usize].kids.iter().copied().filter(|k| self.all[*k as usize].died == ALIVE).collect();
             kids.iter().for_each(|k| self.all[*k as usize].purse += purse * 0.9 / kids.len() as f32);
         }
+        self.leaves(p, with, day);
         // children who are left alone go to their kin, else to neighbours
         let left = self.homes[home as usize].who.clone();
         if left.is_empty() || left.iter().any(|k| self.age(*k, day) >= 18.0) {
@@ -524,7 +547,7 @@ impl Sim<'_> {
         let same = d.luck(0.04);
         let home = self.all[m].home;
         let id = self.all.len() as u32;
-        self.all.push(Person { key, name, family, folk, woman, same, traits, born: day, died: ALIVE, cause: Cause::None, mother, father, partner: NONE, kids: vec![], home, from: self.homes[home as usize].place, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![] });
+        self.all.push(Person { key, name, family, folk, woman, same, traits, born: day, died: ALIVE, cause: Cause::None, mother, father, partner: NONE, kids: vec![], home, from: self.homes[home as usize].place, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![], owns: vec![] });
         self.went.push((day, id, home));
         self.homes[home as usize].who.push(id);
         self.all[m].kids.push(id);
@@ -542,7 +565,7 @@ impl Sim<'_> {
         let born = day - (years * YEAR as f32) as i32 - d.below(300) as i32;
         let same = d.luck(0.04);
         let id = self.all.len() as u32;
-        self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![] });
+        self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![], owns: vec![] });
         self.homes[home as usize].who.push(id);
         self.living.push(id);
         id
@@ -556,7 +579,8 @@ impl Sim<'_> {
             let home = self.open(place, day, d.next() as u32);
             if d.luck(0.25) {
                 let (w, y) = (d.luck(0.45), d.range(19.0, 34.0));
-                self.stranger(folk, family, w, y, home, day, d);
+                let p = self.stranger(folk, family, w, y, home, day, d);
+                self.raised(home, p, day);
                 continue;
             }
             let hers = d.range(20.0, 38.0);
@@ -566,6 +590,7 @@ impl Sim<'_> {
             let m = self.stranger(folk, family, false, his, home, day, d);
             (self.all[w as usize].same, self.all[m as usize].same) = (false, false);
             (self.all[w as usize].partner, self.all[m as usize].partner) = (m, w);
+            self.raised(home, m, day);
             let wed = (d.range(18.0, hers.min(26.0)).max(18.0)).min(hers - 0.5);
             let on = (self.all[w as usize].born + (wed * YEAR as f32) as i32 + 1).max(self.all[m as usize].born + 18 * YEAR + 1).min(day - 60);
             self.events.push(Event { day: on, kind: Kind::Wed, place: NONE, a: w, b: m });
@@ -604,7 +629,10 @@ impl Sim<'_> {
     }
     fn found(&mut self, at: (f32, f32), region: usize, mother: u32, folk: usize, day: i32) -> u32 {
         let name = self.name_place(at, folk);
-        self.places.push(Place { name, at, region, from: day, to: ALIVE, mother, founder: NONE, pop: 0, peak: 0, food: 0.0, room: 60.0, suits: [1.0; K], market: Market::new(), sick: 0, hit: 0, fever: 0.0, empty: BinaryHeap::new(), plots: 0 });
+        self.places.push(Place { name, at, region, from: day, to: ALIVE, mother, founder: NONE, pop: 0, peak: 0, food: 0.0, room: 60.0, suits: [1.0; K], market: Market::new(), sick: 0, hit: 0, fever: 0.0, empty: BinaryHeap::new(), plots: 0, dear: 0.8, chest: 0.0 });
+        self.estate.vacant.push(vec![]);
+        self.estate.rich.push(vec![]);
+        self.estate.builders.push(vec![]);
         let id = self.places.len() as u32 - 1;
         self.places[id as usize].suits = self.suits(at);
         if mother != NONE {
@@ -735,7 +763,7 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![], old: [usize::MAX; 3] }
+        Sim { deals: vec![], estate: Estate::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![], old: [usize::MAX; 3] }
     }
     fn year(&mut self) {
         let start = self.now();
@@ -743,6 +771,8 @@ impl<'a> Sim<'a> {
         if self.year == YEARS + 1 {
             self.old = [self.all.len(), self.homes.len(), self.firms.len()];
         }
+        self.estate();
+        self.out_they_go();
         let before = self.all.len();
         self.hardship();
         self.spread();
@@ -755,10 +785,12 @@ impl<'a> Sim<'a> {
         self.count();
         self.settle();
         self.empty();
+        self.houses();
         self.roads();
         self.count();
         self.work();
         self.lives();
+        self.spoken_for();
         self.alone();
         self.pops.push(self.places.iter().map(|p| p.pop as u16).collect());
         self.hits.push(self.places.iter().map(|p| p.hit as u16).collect());
@@ -941,13 +973,13 @@ impl<'a> Sim<'a> {
             self.all[b as usize].home
         } else {
             let at = if pa == pb || free(self, pa) >= free(self, pb) { pa } else { pb };
-            self.open(at, day, self.key(a))
+            self.roof(at, &[a, b], day, self.key(a))
         };
         let at = self.homes[home as usize].place;
         for p in [a, b] {
             if self.all[p as usize].home != home {
                 let mut l = self.with_kids(p);
-                l.retain(|k| self.all[*k as usize].busy < day);
+                l.retain(|k| *k == p || self.all[*k as usize].busy < day);
                 self.shift(&l, home, day);
                 // nobody under age stays behind alone
                 let left: Vec<u32> = self.all[p as usize].kids.iter().copied().filter(|k| { let k = &self.all[*k as usize]; k.died == ALIVE && k.partner == NONE && k.home != home }).filter(|k| { let h = &self.homes[self.all[*k as usize].home as usize]; !h.who.iter().any(|q| self.age(*q, day) >= 18.0) }).collect();
@@ -1043,7 +1075,7 @@ impl<'a> Sim<'a> {
             }
             let who = if alone { vec![p] } else { self.homes[home as usize].who.clone() };
             let Some(day) = self.day(&who, &mut d) else { continue };
-            let new = self.open(best.1, day, self.key(p));
+            let new = self.roof(best.1, &who, day, self.key(p));
             self.shift(&who, new, day);
         }
     }
@@ -1122,6 +1154,8 @@ impl<'a> Sim<'a> {
             for w in go {
                 let h = self.open(id, day, self.key(w[0]));
                 self.shift(&w, h, day);
+                let head = w.iter().copied().find(|p| self.age(*p, day) >= 18.0).unwrap_or(w[0]);
+                self.raised(h, head, day);
             }
             self.tell(day, Kind::Found, leader, NONE, id);
             let t = format!("{} leads {} people out of {} and founds {}.", self.called(leader), who.len(), self.places[m].name, self.places[id as usize].name);
@@ -1145,10 +1179,14 @@ impl<'a> Sim<'a> {
             homes.dedup();
             for h in homes {
                 let l = self.homes[h as usize].who.clone();
-                let new = self.open(to as u32, day, self.key(l[0]));
+                let new = self.roof(to as u32, &l, day, self.key(l[0]));
                 self.shift(&l, new, day);
             }
             self.places[p].to = day;
+            for h in std::mem::take(&mut self.estate.vacant[p]) {
+                let day = day.max(self.homes[h as usize].since);
+                self.falls(h, day);
+            }
             if let Some(q) = who.first() {
                 self.tell(day, Kind::End, *q, NONE, p as u32);
             }
@@ -1478,7 +1516,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
 // people.bin: 16 numbers (below), then words as JSON, then columns of 4 bytes each: people, homes, what happened, paths, businesses, who worked
 // there, who was ill, streets, then for every year and place how many lived there and fell ill, and what things cost. Little endian. `book.rs`
 // and people.html read it.
-const MAGIC: u32 = 0x334F4550;
+const MAGIC: u32 = 0x344F4550;
 fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Result<(), End> {
     map::write(s.land, dir)?;
     let o = columns(s, laid, [v.from.0, v.from.1, v.wide], YEARS * YEAR);
@@ -1512,7 +1550,7 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     let wares = list(trades::WARES.iter().map(|w| format!("{{\"name\":{},\"unit\":{},\"usual\":{:.1},\"goods\":{}}}", q(w.name), q(w.unit), w.usual, w.goods)).collect());
     let kinds = list(trades::TRADES.iter().map(|t| format!("{{\"name\":{},\"ware\":{},\"turn\":{},\"public\":{},\"boss\":{},\"hand\":{},\"called\":{}}}", words_of(&t.name), t.ware, t.turn, t.public, words_of(&t.boss), words_of(&t.hand.map(|h| h.split('+').next().unwrap())), words_of(&t.called.iter().map(|c| c.0).collect::<Vec<_>>()))).collect());
     let built = list(s.firms.iter().zip(&laid.built).enumerate().filter(|(_, (f, n))| f.peak != **n).map(|(i, (_, n))| format!("[{i},{n}]")).collect());
-    let mut words = format!("{{\"rooms\":2,\n\"today\":{today},\n\"built\":{built},\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", q(trades::INNS_1), q(trades::INNS_2), view[0], view[1], view[2]).into_bytes();
+    let mut words = format!("{{\"rooms\":2,\n\"deals\":{},\n\"today\":{today},\n\"built\":{built},\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", s.deals.len(), q(trades::INNS_1), q(trades::INNS_2), view[0], view[1], view[2]).into_bytes();
     words.resize(words.len().div_ceil(4) * 4, b' ');
     let mut o: Vec<u32> = vec![];
     let cells: usize = s.links.iter().map(|l| l.cells.len()).sum();
@@ -1537,6 +1575,10 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     put(&mut s.homes.iter().map(|h| h.to as u32));
     put(&mut s.homes.iter().zip(&laid.homes).map(|(h, p)| xy(h.place, p.at)));
     put(&mut laid.homes.iter().map(|p| round(p.way)));
+    put(&mut s.homes.iter().map(|h| h.owner));
+    put(&mut s.homes.iter().map(|h| h.rent.to_bits()));
+    put(&mut s.homes.iter().map(|h| if h.to == ALIVE { h.worth } else { 0.0 }.to_bits()));
+    put(&mut s.homes.iter().map(|h| if h.who.is_empty() { h.free } else { ALIVE } as u32));
     let mut order: Vec<&Event> = s.events.iter().collect();
     order.sort_by_key(|e| e.day);
     put(&mut order.iter().map(|e| e.day as u32));
@@ -1569,6 +1611,12 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
         put(&mut l.chunks(2).map(|c| c[0] as u32 | (c[1] as u32) << 16));
     }
     put(&mut s.places.iter().flat_map(|p| [&p.market.price, &p.market.want, &p.market.made, &p.market.sent, &p.market.got].into_iter().flatten().map(|x| x.to_bits())));
+    let mut deals: Vec<&Deal> = s.deals.iter().collect();
+    deals.sort_by_key(|d| d.day);
+    put(&mut deals.iter().map(|d| d.day as u32 | (d.how as u32) << 24));
+    put(&mut deals.iter().map(|d| d.home));
+    put(&mut deals.iter().map(|d| d.to));
+    put(&mut deals.iter().map(|d| d.price.to_bits()));
     // at the end the paths as they run over the ground, how many first
     put(&mut std::iter::once(laid.roads.len() as u32));
     put(&mut laid.roads.iter().flat_map(|r| [r.a.0.to_bits(), r.a.1.to_bits(), r.b.0.to_bits(), r.b.1.to_bits(), r.from as u32, r.load.to_bits(), r.kind]));
@@ -1620,6 +1668,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
         o += &format!("{} buildings stand; {} pieces of street, {:.0} km; {} of path, {:.0} km; bridges {:?}, ferries {:?} (how many, the longest); the widest place {:.0} m\n", all.len(), streets.len(), streets.iter().map(|s| far(s.0, s.1)).sum::<f32>() / 1000.0, l.roads.len(), l.roads.iter().map(|r| far(r.a, r.b)).sum::<f32>() / 1000.0, long(roads::BRIDGE), long(roads::FERRY), l.plans.iter().map(|p| p.wide).fold(0.0, f32::max));
     }
     s.lives_wrong().into_iter().for_each(|(w, n)| bad(w, n));
+    s.homes_wrong().into_iter().for_each(|(w, n)| bad(w, n));
     // sickness
     let mut first: std::collections::HashMap<(u32, u16), usize> = std::collections::HashMap::new();
     let mut odd = 0;
@@ -1673,6 +1722,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
     s.homes.iter().filter(|h| !h.who.is_empty()).for_each(|h| sizes[h.who.len().min(8)] += 1);
     o += &format!("homes of 1..8 and more: {:?}; {} news\n", &sizes[1..], s.news.len());
     wrong.extend(wrong_places);
+    o += &s.homes_report();
     o += &s.jobs_report();
     o += &if wrong.is_empty() { "everything fits together".into() } else { format!("WRONG: {}", wrong.join("; ")) };
     o

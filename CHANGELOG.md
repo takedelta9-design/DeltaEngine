@@ -13,6 +13,15 @@ open. Second: something new to play with. Third: repairs.
 - The first half of the year after the 300 has happened when the game begins, because it begins in June
 - Everybody has their own luck: one child more in one town no longer changes every life in the land. **The same seed makes another history than before**
 
+**Houses belong to somebody.** Needs a new world.
+- Every house has an owner, a price and a history since the day it was built: who had it built and for how much, who bought it, who was left it, who rented it, who was put out
+- Towns get dear when many want to live there, and houses stand empty and fall down where people leave. Building firms build for money, and whoever has some builds to let
+- Some end up owning ten houses or more, some with nothing but their hands. Rent goes from one purse to another, and nothing comes from nowhere
+- The landlord has to mend the roof. If they put it off, the tenants remember it. Who falls behind with the rent is told to go by New Year
+- **You can talk to the landlord for them**, and they stay. Anybody can be asked who their house belongs to
+- People with houses to let live better, and it shows in the house and the clothes; a house nobody has lived in for years looks it
+- In `people.html` and `worldsim tell`: a page for every house, what houses cost in a town, who owns the most, and what a landlord owns
+
 **The people of a world on the phone.** `people.html` (people.bat) is new: an app made for a phone that works on the PC too, half as large as before.
 - **Stories**: what led to what, step by step, with everybody in it to tap on. The best 3,000 of a world, by feeling or shuffled
 - **Lives**: anybody's life with work, family, what stays with them and what they know how to do. Somebody can be followed

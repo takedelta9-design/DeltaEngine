@@ -153,9 +153,11 @@ keep_one_of!(Cause: None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, 
 keep_one_of!(Kind: Wed, Move, Found, Taken, Came, End);
 keep_one_of!(Why: Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid, Grew, Sacked, Quit);
 keep_one_of!(Ended: Open, Broke, NoHeir, Empty);
-keep!(Person { key, name, family, folk, woman, same, traits, born, died, cause, mother, father, partner, kids, home, from, busy, free, birth, moved, last, job, spell, trade, purse, ill, had });
-keep!(Home { key, place, from, to, who, plot });
-keep!(Place { name, at, region, from, to, mother, founder, pop, peak, food, room, suits, market, sick, hit, fever, empty, plots });
+keep_one_of!(Got: Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out);
+keep!(Person { key, name, family, folk, woman, same, traits, born, died, cause, mother, father, partner, kids, home, from, busy, free, birth, moved, last, job, spell, trade, purse, ill, had, owns });
+keep!(Home { key, place, from, to, who, plot, owner, since, free, rent, owed, leased, worth, built, notice });
+keep!(Deal { day, home, to, price, how });
+keep!(Place { name, at, region, from, to, mother, founder, pop, peak, food, room, suits, market, sick, hit, fever, empty, plots, dear, chest });
 keep!(Market { want, have, made, sent, got, price, idle, open });
 keep!(Region { at, folk, first, pop, wealth, harvest });
 keep!(Event { day, kind, place, a, b });
@@ -166,14 +168,14 @@ keep!(Spell { who, firm, from, to, boss, why });
 keep!(Strain { germ, from, till, first, place, cases, dead, now, peak, told, seen });
 keep!(Case { who, by, day, shows, ends, strain, how, dies, place });
 
-const LIVING: u32 = 0x314E_564C;
+const LIVING: u32 = 0x324E_564C;
 impl<'a> Sim<'a> {
     // Who lives here now, for the years to come. At the end of a year, when nothing of it is still open
     pub fn keep(&self) -> Vec<u8> {
         let mut o = vec![];
         (LIVING, self.lives.form(), self.land.seed, self.year).put(&mut o);
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(&mut o);)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old deals);
         self.lives.keep(&mut o);
         let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
         z.write_all(&o).and_then(|_| z.finish()).unwrap_or_default()
@@ -189,7 +191,7 @@ impl<'a> Sim<'a> {
         }
         s.year = year;
         macro_rules! all { ($($f:ident)*) => { $(s.$f = Keep::get(i)?;)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old deals);
         s.lives.again(i)?;
         i.is_empty().then_some(s)
     }

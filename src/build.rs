@@ -111,7 +111,14 @@ pub fn of_home(b: &Book, h: u32, ground: f32) -> Facts {
     let who = b.lives(h);
     let jobs: Vec<(usize, bool)> = who.iter().filter_map(|p| b.work(*p, b.today)).map(|(f, boss)| (b.trade(f), boss)).collect();
     let home = household(&who.iter().map(|p| b.age(*p, b.today)).collect::<Vec<_>>(), &jobs);
-    Facts { wealth: wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home }
+    let mut wealth = wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1);
+    // whoever has houses to let lives better than by their work alone; and where nobody has lived for years, it shows
+    let more: usize = who.iter().map(|p| b.owns(*p).filter(|x| *x != h).count()).sum();
+    wealth = (wealth + 0.05 * more.min(6) as f32).min(1.0);
+    if let Some(since) = b.held(h).empty {
+        wealth = (0.36 - 0.05 * (b.today - since) as f32 / 365.0).max(0.04);
+    }
+    Facts { wealth, year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home }
 }
 // of the business f: what its trade brings, and how many it employed
 pub fn of_firm(b: &Book, f: u32, ground: f32) -> Facts {

@@ -12,11 +12,11 @@ pub struct Bond {
     why: u32,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Ask { Who, Work, Family, Friends, Feuds, Town, News, Health, Help, Where(u8) }
+pub enum Ask { Who, Work, Family, Friends, Feuds, Town, News, Health, House, Help, Where(u8) }
 // what one can ask the way to
 pub const WHERE: [(&str, &[usize]); 6] = [("a shop", &[SHOP]), ("the baker", &[BAKER]), ("a doctor", &[DOCTOR, HOSPITAL]), ("a smith", &[SMITH]), ("an inn", &[INN]), ("medicine", &[CHEMIST, DOCTOR, HOSPITAL])];
 use super::past::Trouble;
-use crate::people::lives::{AFRAID, POOR};
+use crate::people::lives::{AFRAID, LANDLORD, OWES, POOR};
 use super::trades::*;
 
 const FEUD: [[&str; 5]; 4] = [
@@ -55,11 +55,13 @@ fn way(from: (f32, f32), to: (f32, f32)) -> Option<(&'static str, f32)> {
 }
 // The cards tell what happened without saying to whom: "broke a bone", "the old roof was worn through". The first kind needs somebody before it
 const THINGS: [&str; 30] = ["the", "a", "an", "there", "something", "somebody", "nothing", "two", "bale", "beetles", "blunt", "brick", "bright", "filth", "fire", "flour", "goods", "new", "rain", "salting", "sawdust", "scab", "sheep", "water", "wood", "one", "no", "some", "cattle", "smoke"];
+// told by the one it happened to
+pub(super) fn of_me(what: &str) -> String {
+    what.split(' ').map(|w| match w { "their" => "my", "they" => "I", "them" => "me", "theirs" => "mine", "themselves" => "myself", w => w }).collect::<Vec<_>>().join(" ")
+}
 fn said(what: &str, who: Option<&str>) -> String {
     let first = what.split(' ').next().unwrap_or("");
-    let what = if who.is_some() { what.to_string() } else {
-        what.split(' ').map(|w| match w { "their" => "my", "they" => "I", "them" => "me", "theirs" => "mine", "themselves" => "myself", w => w }).collect::<Vec<_>>().join(" ")
-    };
+    let what = if who.is_some() { what.to_string() } else { of_me(what) };
     if THINGS.contains(&first) { format!("{}.", upper(&what)) } else { format!("{} {what}.", who.unwrap_or("I")) }
 }
 
@@ -169,6 +171,9 @@ impl Book {
         let why = |t: &Trouble, i: bool| match (t.why, i) {
             (POOR, true) => " And I cannot pay for it.",
             (POOR, _) => " And there is no money for it.",
+            (LANDLORD, _) => " And whoever the house belongs to does not want to pay for it.",
+            (OWES, true) => " Somebody would have to talk to them.",
+            (OWES, _) => " Somebody ought to talk to that landlord.",
             (AFRAID, true) => " I should have sent for somebody, but I am afraid to.",
             (AFRAID, _) => " They are afraid to send for anybody.",
             (_, true) => " I have asked around, and nobody comes.",
@@ -277,6 +282,35 @@ impl Book {
                 let why = FEUD[b.how as usize][(b.why >> 8) as usize % 5];
                 let worst = if b.why >> 20 & 3 == 0 { " We have not spoken a word since." } else if m[4] > 0.3 { " One of these days I will say what I think." } else { "" };
                 format!("{}. It began with {why}.{worst}", upper(&self.as_said(p, b.who)))
+            }
+            Ask::House => {
+                let (h, day_of) = (self.held(self.home(p)), |d: i32| self.today - d < 3 * YEAR);
+                let last = self.dealt.of(self.home(p)).iter().map(|k| self.deal(*k)).filter(|d| d.how.owns()).last();
+                let ours = h.owner == p || self.wed(p) == Some(h.owner);
+                let mut o = if ours {
+                    let we = if h.owner == p { "It is mine." } else { "It is ours." };
+                    match last {
+                        Some(d) if d.how == Got::Raised => format!("{we} Built with our own hands, and you can see it here and there."),
+                        Some(d) if d.how == Got::Built => format!("{we} It was built for us, and it cost {}.", crowns(d.price)),
+                        Some(d) if d.how == Got::Bought => format!("{we} We bought it {} for {}.", if day_of(d.day) { "not long ago".to_string() } else { format!("in the year {}", year(d.day)) }, crowns(d.price)),
+                        Some(d) if d.how == Got::Left => format!("{we} It has been in the family. I would not sell it."),
+                        _ => we.to_string(),
+                    }
+                } else if h.owner == NONE {
+                    "It belongs to the parish, as long as nobody asks.".into()
+                } else if h.rent > 0.0 {
+                    let up: Vec<f32> = self.dealt.of(self.home(p)).iter().map(|k| self.deal(*k)).filter(|d| matches!(d.how, Got::Let | Got::Rent)).map(|d| d.price).collect();
+                    let more = up.len() > 1 && up[up.len() - 1] > up[up.len() - 2] * 1.1;
+                    format!("It belongs to {}. We pay {} a month.{}", self.as_said(p, h.owner), crowns(h.rent / 12.0), if more { " It used to be less." } else { "" })
+                } else {
+                    format!("It belongs to {}. Family does not pay rent.", self.as_said(p, h.owner))
+                };
+                let let_: Vec<u32> = self.owns(p).filter(|x| *x != self.home(p) && self.held(*x).rent > 0.0).collect();
+                if !let_.is_empty() {
+                    let much: f32 = let_.iter().map(|x| self.held(*x).rent).sum();
+                    o += &format!(" And I let {}, for {} a month.", if let_.len() == 1 { "another one".to_string() } else { format!("{} others", let_.len()) }, crowns(much / 12.0));
+                }
+                o
             }
             Ask::Town => {
                 let old = year(self.today) - year(town.from);

@@ -87,7 +87,18 @@ impl Sim<'_> {
         // who lives where, and with whom
         let mut home: Vec<u32> = was.all.iter().map(|p| p.home).collect();
         home.resize(s.all.len(), NONE);
-        s.went.iter().filter(|w| there(w.0)).for_each(|w| home[w.1 as usize] = w.2);
+        // and since when nobody has lived in the houses that stand empty
+        let mut free: Vec<i32> = was.homes.iter().map(|h| h.free).collect();
+        free.resize(s.homes.len(), i32::MIN);
+        for w in s.went.iter().filter(|w| there(w.0)) {
+            let of = std::mem::replace(&mut home[w.1 as usize], w.2);
+            if of != NONE {
+                free[of as usize] = free[of as usize].max(w.0);
+            }
+        }
+        for (p, of) in s.all.iter().zip(&home).filter(|p| *p.1 != NONE && p.0.died >= start && there(p.0.died)) {
+            free[*of as usize] = free[*of as usize].max(p.died);
+        }
         let mut with: Vec<u32> = was.all.iter().map(|p| p.partner).collect();
         with.resize(s.all.len(), NONE);
         for e in s.events[was.events.len()..].iter().filter(|e| e.kind == Kind::Wed && there(e.day)) {
@@ -117,12 +128,14 @@ impl Sim<'_> {
         for (k, h) in s.homes.iter_mut().enumerate() {
             if k >= homes && !there(h.from) {
                 (h.place, h.to) = (NONE, today);
-            } else if !h.who.is_empty() {
+            } else if !h.who.is_empty() || !there(h.to) {
                 h.to = ALIVE;
-            } else if !there(h.to) {
-                h.to = was.homes.get(k).map_or(today, |w| if w.to == ALIVE { today } else { w.to }); // the last one has just gone, or it stood empty before
             }
+            h.free = free[k].max(h.from);
         }
+        // whom they belong to
+        s.deals.retain(|d| there(d.day));
+        s.deeds_say();
         // work
         for x in &mut s.spells[..] {
             if !there(x.from) {

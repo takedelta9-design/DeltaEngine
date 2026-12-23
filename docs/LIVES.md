@@ -18,7 +18,8 @@ The dog is rabid and kills his wife. He fears dogs from then on, and his grief r
 
 Everything else below is proposed. Of the twelve rules, built since 2026-12-22 (`worldsim/src/people/lives.rs`): memory, feelings, fear that spreads to the kind, because, skill, jobs to do,
 danger, ties (as far as work goes), money for work done and losses a business can go broke on. Births, weddings, deaths, new houses and illness start work by themselves, and one hard
-winter, storm or failed harvest hits a whole region in every job at once. Not yet: owning, word that gets round, animals with people, and going on while the game is played.
+winter, storm or failed harvest hits a whole region in every job at once. Since 2026-12-23 it goes on while the game is played, and houses belong to somebody (below, *Whose house it is*).
+Not yet: owning anything else, word that gets round, and animals with people.
 
 ## Where we stand (measured on 2026-12-22, seed 4711, made without the library's own trees)
 | what | today |
@@ -58,6 +59,21 @@ Stories come from the rules meeting each other. The same rule that makes the bui
 | 10 | **Ties.** Friends and feuds are kept, and change with what people do to each other. They begin as the game works them out today | up to 12 each: who, how much, why | who helps, hires, lends, marries, lies, takes revenge |
 | 11 | **Word gets round.** People know only what they saw or were told, and it can be wrong | up to 8 each: what, from whom, how sure | reputation, whom one trusts, panic; how soon a town understands the outbreak |
 | 12 | **Animals have people.** Dogs, cats and horses get an owner, a name and a temper that comes from breeding and treatment. Rabies goes from fox to dog to person | with the animal | company, guarding, bites, grief |
+
+## Whose house it is (built 2026-12-23, `worldsim/src/people/homes.rs`)
+The first part of rules 6 and 7. In the numbers below one year's pay is 6,000 crowns; two seeds of 300 years, around year 300.
+- **Every house is raised, built, bought, left to somebody or given by the parish**, and all of it is written down: 200,000 such days in a world. A house whose people die or move away stays standing,
+  empty, until somebody takes it or it falls down after years of neglect
+- **What it is worth** follows from its size, its wear and the place: where many come and few houses are free it gets dear, where people leave it is almost given away (0.14 to 1.05 of the usual price).
+  A usual house is worth two years' pay
+- **A building firm builds for money**: three quarters go to its till, the rest to the master and the hands. Whoever cannot pay raises a poorer house with their own hands
+- **Rent** goes from the purse of who lives there to the purse of the owner. 38 of 100 homes are let, 61 belong to who lives in them. Who falls far behind is told to go by New Year; how long an
+  owner waits depends on how warm they are. Around 7 households a year are put out: they are ashamed or furious, and the owner's name suffers
+- **The owner pays for roof and walls**, or puts it off, and the tenants remember who did not come
+- **Inheritance**: partner, children (whoever lives there first), parents, siblings, else the parish. That is how most who own ten houses came to them
+- **Nothing is made from nothing**: what one pays another gets, checked every year of every run
+- **The player** can talk to a landlord for somebody who is to be put out: half of the debt is forgotten and they stay
+- Not yet: mortgages (the bank's card has loans, but no house stands for one), land without a house, businesses that are sold, theft, signs in gardens
 
 ## A card, filled in: the roofer
 | field | |
@@ -412,7 +428,7 @@ Each step ends with something to see in the game, works at every speed, and is t
 | 0 | **Life goes on** while the game is played: steps a to e above | a today that moves on | as above |
 | 1 | **Memory, feelings, because** (rules 1 to 4) | people say what weighs on them, and why; the life page says "because" | leaders in grief fail more often, as in the try; most people get over it; 50 lives read and believed |
 | 2 | **Cards and skill** (rule 5). The 25 kinds and 144 titles become cards, nothing new yet | a roofer is a roofer, and good or bad at it | nobody leads a practice without having learnt it |
-| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes* | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
+| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes*. Houses with owners, prices and rent: in since 2026-12-23. To come: what one sees of it | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
 | 4 | **Danger, health, the end of life** (rule 9), with *Health* and the cards that get people hurt | graves with names; somebody with a limp | deaths at work follow the work; doctors who are good lose fewer |
 | 5 | **Animals with people, rabies** (rule 12), animals and people in the same years | a man with his dog; a man who crosses the street because of one | the builder's story can be found |
 | 6 | **Ties, word, wrongdoing** (rules 10 and 11), with *Law* and *Outside the law* | feuds one can walk into; a thief; talk about the player | word reaches the next town at the speed of whoever carries it |

@@ -173,7 +173,7 @@ impl Book {
         let k = l.keeps.of(p).iter().map(|k| &l.kept[*k as usize]).filter(|k| now(k) > 0.25).max_by(|a, b| now(a).total_cmp(&now(b)))?;
         let t = &l.told[k.what as usize];
         let name = |q: u32| if q == NONE { "somebody".to_string() } else { let r = self.related(p, q); if r.is_empty() { self.name(q) } else { format!("my {r} {}", self.first(q)) } };
-        let what = l.texts[t.text as usize].replace("{by}", &name(t.by)).replace("{and}", &name(t.and));
+        let what = super::folk::of_me(&l.texts[t.text as usize]).replace("{by}", &name(t.by)).replace("{and}", &name(t.and));
         Some(match k.feel {
             0 if what.starts_with("lost ") => format!("I {what} in year {}. Some days are longer than others.", year(t.day)),
             0 => format!("{}. It does not leave me.", upper(&what)),
