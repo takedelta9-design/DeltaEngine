@@ -766,6 +766,10 @@ impl Sim<'_> {
             if most <= 0.0 {
                 return;
             }
+            // most of them are ruled out by one question or two: those that take away the most are asked first
+            let mut order: Vec<usize> = (0..more.len()).collect();
+            order.sort_by(|a, b| (more[*a].times.min(1.0) / more[*a].times.max(1.0)).total_cmp(&(more[*b].times.min(1.0) / more[*b].times.max(1.0))));
+            let mut is = vec![1.0f32; more.len()];
             let all = self.lives.first[ci] + nth + if danger { c.all[ci].works.len() } else { 0 };
             let mut d = Dice::new(self.land.seed as u64 ^ self.lives.keys[all], self.year as u64);
             let mut x = 0.0f64;
@@ -779,7 +783,17 @@ impl Sim<'_> {
                 let day = start + ((t * YEAR as f32) as i32).min(YEAR - 1);
                 let on = On { day, ..on(l[x as usize]) };
                 let at = d.f() * most;
-                if at >= most || !fits(&on) || at >= rate * self.times(&more, &on) {
+                if at >= most || !fits(&on) {
+                    continue;
+                }
+                let mut can = most * 1.0001;
+                let out_ = order.iter().any(|k| {
+                    let t = &more[*k];
+                    is[*k] = lerp(1.0, t.times, step(t.from, t.to, self.fact(t.fact, &on)));
+                    can *= is[*k] / t.times.max(1.0);
+                    at >= can
+                });
+                if out_ || at >= rate * is.iter().product::<f32>() {
                     continue;
                 }
                 out.push(Call { day, card: ci as u16, nth: nth as u16, danger, on, because: NONE, deep: 0, by: NONE });
