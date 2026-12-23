@@ -1,0 +1,311 @@
+{
+  "job": "storekeeper",
+  "titles": ["storekeeper", "shop owner"],
+  "about": "Keeps the shelves full, and decides whose name goes on the slate.",
+  "years": 4,
+  "near": ["shop assistant", "pedlar", "innkeeper"],
+  "draw": { "warm": 0.6, "curious": 0.3, "hard": 0.3, "hot": -0.4 },
+  "hours": [7, 19],
+  "of": ["money", "debt", "food"],
+  "works": [
+    {
+      "id": "week's shopping",
+      "to": "home",
+      "rate": 0.3,
+      "more": [
+        { "if": "home.people", "from": 2, "to": 8, "times": 1.6 }
+      ],
+      "days": 6,
+      "wait": 30,
+      "risk": 0.1,
+      "alone": 0.6,
+      "of": ["food", "money"],
+      "says": "did the week's buying at the shop",
+      "done": [
+        { "tie": 0.05, "who": "client" },
+        { "tie": 0.15, "who": "other", "p": 0.15 },
+        { "name": 0.008 },
+        { "feel": "joy", "by": 0.16, "of": "food", "who": "client", "p": 0.04, "more": [{ "if": "who.purse", "from": 1, "to": 1.4, "times": 0 }, { "if": "who.kids", "from": 1, "to": 4, "times": 2.5 }], "says": "found more in the basket than was paid for, from {by}" },
+        { "ease": "grief", "by": 0.1, "who": "client", "p": 0.3, "more": [{ "if": "who.alone", "from": 0, "to": 1, "times": 2 }] }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.14, "of": "money", "who": "client", "p": 0.25, "says": "was given short weight by {by}" },
+        { "tie": -0.3, "who": "client", "so": true },
+        { "need": "healer/fever to watch", "who": "family", "p": 0.05, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "family", "p": 0.03, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "name": -0.05 },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.07, "of": "food", "who": "client", "p": 0.4, "says": "walked to the next place for flour and salt" }
+      ]
+    },
+    {
+      "id": "credit until payday",
+      "to": "person",
+      "rate": 0.012,
+      "more": [
+        { "if": "person.age", "from": 20, "to": 17, "times": 0 },
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 4 },
+        { "if": "person.purse", "from": 2, "to": 8, "times": 0.1 },
+        { "if": "person.kids", "from": 0, "to": 5, "times": 2 },
+        { "if": "person.works", "from": 1, "to": 0, "times": 2 },
+        { "if": "place.harvest", "from": 1.0, "to": 0.65, "times": 3 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.4 }
+      ],
+      "days": 0.3,
+      "wait": 10,
+      "risk": 0.22,
+      "of": ["debt", "money"],
+      "says": "had to ask for goods on the slate",
+      "done": [
+        { "pay": 8, "who": "client", "more": [{ "if": "home.mark/slate", "from": 0, "to": 1, "times": 0.4 }, { "if": "who.works", "from": 1, "to": 0, "times": 0.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 0.4 }] },
+        { "mark": "slate", "on": "home", "for": 1, "so": true },
+        { "tie": 0.2, "who": "client", "so": true },
+        { "feel": "joy", "by": 0.12, "of": "food", "who": "family", "so": true, "p": 0.1, "says": "lived off the slate at {by}'s till there was money again" },
+        { "need": "storekeeper/slate to settle", "who": "client", "so": true, "after": [60, 200] },
+        { "feel": "shame", "by": 0.2, "of": "debt", "who": "client", "else": true, "more": [{ "if": "home.mark/slate", "from": 1, "to": 0, "times": 0 }], "says": "was told by {by} that the slate was full already" },
+        { "feel": "shame", "by": 0.2, "of": "debt", "who": "client", "else": true, "more": [{ "if": "home.mark/slate", "from": 0, "to": 1, "times": 0 }], "says": "{by} would not open a slate for them" },
+        { "need": "police officer/theft", "who": "other", "else": true, "p": 0.04 }
+      ],
+      "bad": [
+        { "pay": 14, "who": "client", "p": 0.4 },
+        { "mark": "slate", "on": "home", "for": 2, "so": true },
+        { "feel": "anger", "by": 0.2, "of": "debt", "who": "worker", "so": true, "says": "let {by} run up more than they could ever pay" },
+        { "till": -12, "who": "worker", "so": true },
+        { "feel": "shame", "by": 0.35, "of": "debt", "who": "client", "else": true, "says": "was refused by {by} in front of the neighbours" },
+        { "tie": -0.4, "who": "client", "else": true },
+        { "need": "police officer/theft", "who": "other", "else": true, "p": 0.1 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.2, "of": "food", "who": "family", "p": 0.4, "says": "went short till payday" },
+        { "hurt": [3, 12], "who": "family", "p": 0.04, "more": [{ "if": "who.age", "from": 14, "to": 5, "times": 3 }], "says": "ill from going hungry" },
+        { "need": "teacher/hungry child", "who": "family", "p": 0.2, "more": [{ "if": "who.age", "from": 6, "to": 5, "times": 0 }, { "if": "who.age", "from": 14, "to": 15, "times": 0 }, { "if": "year", "from": 6, "to": 5, "times": 0 }] },
+        { "need": "police officer/theft", "who": "other", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "slate to settle",
+      "to": "person",
+      "rate": 0,
+      "days": 0.2,
+      "wait": 60,
+      "risk": 0.25,
+      "of": ["debt", "money"],
+      "says": "had a slate at the shop to pay off",
+      "done": [
+        { "pay": -8, "who": "client", "p": 0.92, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0.55 }, { "if": "who.purse", "from": 1.2, "to": 0.3, "times": 0.6 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 0.5 }] },
+        { "mark": "slate", "on": "home", "for": 0, "so": true },
+        { "tie": 0.1, "who": "client", "so": true },
+        { "feel": "pride", "by": 0.08, "of": "money", "who": "client", "so": true, "p": 0.08, "says": "paid off the slate to the last penny" },
+        { "mark": "slate", "on": "home", "for": 3, "else": true },
+        { "feel": "joy", "by": 0.14, "of": "debt", "who": "client", "else": true, "p": 0.5, "says": "was given more time by {by} to pay the slate" },
+        { "feel": "weary", "by": 0.1, "of": "debt", "who": "client", "else": true, "p": 0.5, "says": "carried a debt at the shop from one year into the next" },
+        { "need": "storekeeper/slate to settle", "who": "client", "else": true, "p": 0.6, "after": [200, 500] },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "pay": -2, "who": "client", "p": 0.5 },
+        { "till": -20, "who": "worker" },
+        { "feel": "shame", "by": 0.3, "of": "debt", "who": "client", "says": "had the debt called in by {by} and could not pay it" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "family", "p": 0.4, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "things went out of the house to pay the shop" },
+        { "feel": "anger", "by": 0.25, "of": "debt", "who": "worker", "p": 0.5, "says": "{by} would not pay what stood on the slate" },
+        { "tie": -0.4, "who": "client" },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.05, "more": [{ "if": "who.hot", "from": 0.3, "to": 0.8, "times": 3 }] },
+        { "need": "mayor/feud in the town", "p": 0.02 },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.08, "of": "debt", "who": "client", "p": 0.4, "says": "lived with an unpaid slate at the shop" }
+      ]
+    },
+    {
+      "id": "run on the shop",
+      "to": "firm",
+      "at": ["Store"],
+      "rate": 0.015,
+      "season": "winter",
+      "more": [
+        { "if": "place.harvest", "from": 1.0, "to": 0.65, "times": 20 },
+        { "if": "place.frost", "from": 0.6, "to": 0.95, "times": 4 }
+      ],
+      "days": 5,
+      "wait": 25,
+      "costs": 8,
+      "risk": 0.22,
+      "alone": 0.2,
+      "of": ["food", "crowd"],
+      "says": "saw the shelves go bare in a hard winter",
+      "done": [
+        { "name": 0.08 },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.35, "says": "shared out the last sacks so that nobody went without" },
+        { "tie": 0.25, "who": "street", "p": 0.5 },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.4 },
+        { "need": "shop assistant/shelves to fill", "who": "client", "p": 0.5 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "street", "p": 0.5, "says": "the winter {by} sold the last flour to whoever paid most" },
+        { "tie": -0.35, "who": "street", "so": true },
+        { "name": -0.15 },
+        { "wear": 0.06, "p": 0.4 },
+        { "need": "mayor/feud in the town", "p": 0.1 },
+        { "need": "storekeeper/shop robbed", "who": "client", "p": 0.25 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.2, "of": "food", "who": "street", "p": 0.5, "says": "the winter there was nothing on the shelves at the shop" },
+        { "hurt": [3, 12], "who": "street", "p": 0.04, "says": "ill from going hungry" },
+        { "till": -10, "who": "client" },
+        { "need": "mayor/bad winter", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "shop robbed",
+      "to": "firm",
+      "at": ["Store"],
+      "rate": 0.05,
+      "more": [
+        { "if": "place.people", "from": 50, "to": 600, "times": 2 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 2 },
+        { "if": "place.harvest", "from": 1.0, "to": 0.65, "times": 2 },
+        { "if": "place.job/watchman", "from": 0, "to": 2, "times": 0.6 },
+        { "if": "place.job/police officer", "from": 0, "to": 3, "times": 0.6 },
+        { "if": "year", "from": 100, "to": 250, "times": 1.3 }
+      ],
+      "days": 2,
+      "wait": 12,
+      "costs": 3,
+      "risk": 0.2,
+      "alone": 0.3,
+      "near": ["police officer", "watchman"],
+      "of": ["night", "stranger"],
+      "says": "had the shop broken into",
+      "done": [
+        { "till": -8, "who": "client" },
+        { "need": "police officer/theft", "who": "client", "p": 0.6 },
+        { "need": "watchman/night round", "p": 0.1 },
+        { "feel": "fear", "by": 0.2, "of": "night", "who": "family", "p": 0.08, "says": "slept badly after the shop was broken into" },
+        { "need": "shop assistant/shelves to fill", "who": "client", "p": 0.3 },
+        { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "p": 0.08, "says": "had the shutters up and the shelves filled again by noon" }
+      ],
+      "bad": [
+        { "kill": "struck down by a thief in the dark among the sacks", "who": "worker", "p": 0.006 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.15, "else": true, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.15, "else": true, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "feel": "shame", "by": 0.7, "of": "law", "who": "other", "p": 0.4, "says": "killed {other} over what could be carried out of a shop", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 }, { "if": "who.purse", "from": 1, "to": 5, "times": 0.1 }] },
+        { "need": "lawyer/somebody accused", "who": "other", "so": true },
+        { "news": "{who} is killed by a thief in the shop at {place}.", "weight": 1.0, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "stranger", "who": "worker", "p": 0.3, "says": "met a thief among the sacks at night" },
+        { "till": -20, "who": "client" },
+        { "feel": "anger", "by": 0.35, "of": "law", "who": "other", "p": 0.45, "says": "was named a thief by {by} with nothing to show for it", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "tie": -0.45, "who": "other", "so": true },
+        { "need": "lawyer/somebody accused", "who": "other", "so": true, "p": 0.2 },
+        { "need": "police officer/brawl in the street", "who": "other", "so": true, "p": 0.1 },
+        { "need": "police officer/theft", "who": "client", "p": 0.4 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -15, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "law", "who": "client", "p": 0.5, "says": "swept up the glass and got nothing back" },
+        { "need": "police officer/theft", "who": "client", "p": 0.3 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "back under the sacks",
+      "rate": 0.015,
+      "more": [
+        { "if": "person.age", "from": 35, "to": 60, "times": 3 },
+        { "if": "worker.years", "from": 5, "to": 30, "times": 2 },
+        { "if": "year", "from": 180, "to": 260, "times": 0.5 }
+      ],
+      "of": ["work"],
+      "says": "wrenched their back over a barrel",
+      "then": [
+        { "hurt": [5, 25], "who": "worker", "lasting": 0.06 },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "awake over the slates",
+      "rate": 0.015,
+      "more": [
+        { "if": "person.warm", "from": 0.3, "to": 0.8, "times": 3 },
+        { "if": "place.harvest", "from": 1.0, "to": 0.65, "times": 4 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 2 },
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 0.4 }
+      ],
+      "of": ["debt", "money"],
+      "says": "lay awake over what was owed to the shop",
+      "then": [
+        { "feel": "weary", "by": 0.25, "of": "debt", "who": "worker" },
+        { "till": -30, "who": "worker" },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "kin", "p": 0.4, "says": "lean months while half the street owed the shop" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.08 },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "accountant/books to close", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 82, "to": 81, "times": 0 }] },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15 },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "windows put in",
+      "rate": 0.003,
+      "more": [
+        { "if": "place.harvest", "from": 1.0, "to": 0.65, "times": 25 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 4 },
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 2 },
+        { "if": "worker.name", "from": 0, "to": -0.5, "times": 3 }
+      ],
+      "of": ["crowd"],
+      "says": "had the windows put in over the price of flour",
+      "then": [
+        { "wear": 0.07 },
+        { "till": -10, "who": "worker" },
+        { "feel": "fear", "by": 0.35, "of": "crowd", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.25, "of": "crowd", "who": "kin", "p": 0.4, "says": "the night stones came through the window" },
+        { "name": -0.1 },
+        { "need": "mayor/feud in the town", "p": 0.3 },
+        { "need": "police officer/brawl in the street", "who": "other", "p": 0.3 },
+        { "news": "With food dear, a crowd at {place} puts in the windows of {who}'s shop.", "weight": 0.4, "p": 0.3 }
+      ]
+    },
+    {
+      "id": "rot in the stores",
+      "rate": 0.03,
+      "more": [
+        { "if": "place.rain", "from": 600, "to": 3000, "times": 2.5 },
+        { "if": "place.warm", "from": 8, "to": 25, "times": 1.6 },
+        { "if": "year", "from": 150, "to": 230, "times": 0.3 }
+      ],
+      "of": ["food"],
+      "says": "found the sacks in the store mouldy and gnawed",
+      "then": [
+        { "till": -6, "who": "worker" },
+        { "need": "storeroom hand/rats in the store", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "street", "p": 0.02, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "street", "p": 0.012, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "shame", "by": 0.15, "of": "food", "who": "worker", "p": 0.15, "says": "sold what should have gone to the pigs" }
+      ]
+    },
+    {
+      "id": "fire in the storeroom",
+      "rate": 0.004,
+      "season": "winter",
+      "more": [
+        { "if": "year", "from": 100, "to": 250, "times": 0.3 }
+      ],
+      "of": ["fire", "house"],
+      "says": "had a fire break out among the goods in the shop",
+      "then": [
+        { "till": -60, "who": "worker" },
+        { "wear": 0.2 },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "kin", "p": 0.5, "says": "woke to smoke coming up from the shop" },
+        { "need": "watchman/fire seen in time", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
+        { "need": "fire fighter/house fire", "who": "worker", "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }] },
+        { "need": "carpenter/new floor", "who": "worker", "p": 0.5 }
+      ]
+    }
+  ]
+}
