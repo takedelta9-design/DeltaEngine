@@ -19,15 +19,15 @@ a tired driver, so sending a worn driver out again is a danger of its own.
 
 ## 4. Threads
 Asks: dispatcher (driver too long at the wheel), carter (wreck on the road, load to the next town), loader (load that shifts), mechanic (car, brakes), banker (loan),
-accountant (books), clerk (paper), police (brawl, quarrel at home), lawyer (accused), doctor (bone, heart). Asked by: carter (driver who does not come back), and later
-by dispatcher and loader (late delivery).
+accountant (books), clerk (paper), police (brawl, quarrel at home), lawyer (accused), doctor (bone, heart). Asked by: carter and dispatcher (driver who does not come
+back), dispatcher and loader (late delivery). The carter's card carries the goods; "late delivery" is the customer who waits for them.
 
 ## 5. Measured
-`try_job.py`, years 251 to 300: 96 hauliers, busy 21 %. A year: 242 contracts, 22 lorries, 214 late deliveries (6 % not done, mostly shops that cannot pay), 7 missing
-drivers. Dangers a year: crushed in the yard 0.5 (0.08 dead), debts 7, fines 5, worn driver sent out 8, unpaid 6. Done badly: 11 to 16 %.
-- 271 Jack Parker, 68: waited for daylight before anybody went to look for a driver.
-- 286 Ruairi Madden, 64: carried somebody's goods all season and never saw the money.
-- 298 Oliver Aguilar, 59: lost a week's trade waiting for Hakon Sundberg's lorry.
+All finished cards with haulier, dispatcher and loader, years 251 to 300: 109 hauliers, busy 18 %. A year: 268 contracts, 24 lorries, 224 late deliveries (4 % not done),
+9 missing drivers. Dangers a year: crushed in the yard 0.4 (0.04 dead), debts 7, fines 4, worn driver sent out 7, unpaid 5. 9 % of the work is done badly.
+- 213 Iain Brogan, 68: waited for daylight before anybody went to look for a driver.
+- 191 Shona Corrigan, 67: carried somebody's goods all season and never saw the money.
+- 185 Harry Wright, 30: lost a week's trade waiting for Ada Wright's lorry.
 
 ## 6. In the game
 Early in the day the haulier stands in the yard with the keys, counting lorries out. By noon they are at a customer's door with an apology or a bill. At night one lamp burns in
