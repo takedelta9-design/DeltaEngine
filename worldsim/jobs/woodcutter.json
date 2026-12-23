@@ -1,0 +1,314 @@
+{
+  "job": "woodcutter",
+  "titles": ["woodcutter", "forest worker"],
+  "about": "Brings trees down and wood home, and does not always come home.",
+  "years": 3,
+  "age": 16,
+  "near": ["sawyer", "charcoal burner", "farm hand", "labourer"],
+  "draw": { "bold": 0.5, "hard": 0.5, "warm": -0.1 },
+  "hours": [6, 17],
+  "of": ["forest", "blade", "tools"],
+  "works": [
+    {
+      "id": "firewood for the winter",
+      "to": "home",
+      "rate": 0.12,
+      "season": "autumn",
+      "more": [
+        { "if": "person.age", "from": 55, "to": 75, "times": 2.5 },
+        { "if": "person.lame", "from": 0, "to": 0.2, "times": 2.5 },
+        { "if": "person.purse", "from": 1.5, "to": 8, "times": 1.6 },
+        { "if": "place.warm", "from": 11, "to": 23, "times": 0.35 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.6 },
+        { "if": "place.woods", "from": 0.4, "to": 0, "times": 0.5 },
+        { "if": "year", "from": 70, "to": 150, "times": 0.6 },
+        { "if": "year", "from": 200, "to": 270, "times": 0.3 }
+      ],
+      "days": 3,
+      "wait": 60,
+      "costs": 3,
+      "risk": 0.12,
+      "alone": 0.6,
+      "of": ["cold", "fire", "forest"],
+      "says": "needed firewood for the winter",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.015 },
+        { "feel": "joy", "by": 0.06, "of": "cold", "who": "family", "p": 0.012, "says": "had the wood split and stacked under the eaves before the cold came" },
+        { "feel": "joy", "by": 0.12, "of": "cold", "who": "client", "p": 0.03, "more": [{ "if": "who.alone", "from": 1, "to": 0, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "had {by} stack the wood and stay for a cup, the only caller that week" },
+        { "feel": "pride", "by": 0.16, "of": "cold", "who": "worker", "p": 0.004, "more": [{ "if": "place.frost", "from": 0.7, "to": 0.95, "times": 6 }], "says": "kept the old people's fires in through a hard winter" }
+      ],
+      "bad": [
+        { "need": "watchman/fire seen in time", "who": "client", "p": 0.05 },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.015 },
+        { "need": "mason/chimney to build", "who": "client", "p": 0.05 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.14, "says": "paid {by} for a full stack of wood and got one that was half air" },
+        { "hurt": [3, 10], "who": "family", "p": 0.04, "says": "coughed all winter over a fire of wet wood" },
+        { "pay": 1.5, "who": "client", "p": 0.25 },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.12, "says": "was told to their face that the wood they brought was green" }
+      ],
+      "undone": [
+        { "kill": "of cold in a house with no wood left", "who": "family", "p": 0.0012, "more": [{ "if": "who.age", "from": 55, "to": 85, "times": 15 }, { "if": "place.warm", "from": 11, "to": 17, "times": 0 }, { "if": "place.frost", "from": 0.5, "to": 1, "times": 3 }] },
+        { "hurt": [4, 14], "who": "family", "p": 0.05, "more": [{ "if": "place.warm", "from": 12, "to": 24, "times": 0.3 }], "says": "lay ill in a house that never got warm" },
+        { "feel": "weary", "by": 0.14, "of": "cold", "who": "family", "p": 0.3, "says": "a winter in one room with the fire let out after supper" },
+        { "wear": 0.05, "p": 0.25 },
+        { "need": "police officer/theft", "p": 0.07 },
+        { "feel": "shame", "by": 0.2, "of": "law", "who": "client", "so": true, "says": "took wood by night from a neighbour's stack" },
+        { "need": "doctor/deep wound", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [5, 20], "lasting": 0.02, "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "says": "laid a foot open getting their own wood" }
+      ]
+    },
+    {
+      "id": "tree over the road",
+      "to": "place",
+      "rate": 0.4,
+      "more": [
+        { "if": "place.woods", "from": 0.6, "to": 0, "times": 0.15 },
+        { "if": "place.gales", "from": 0.4, "to": 1, "times": 5 }
+      ],
+      "days": 0.7,
+      "hands": 2,
+      "wait": 4,
+      "risk": 0.1,
+      "alone": 0.65,
+      "dues": true,
+      "of": ["road", "storm", "forest"],
+      "says": "had a tree down across the road",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.08, "who": "street", "p": 0.15 },
+        { "feel": "pride", "by": 0.08, "of": "road", "who": "worker", "p": 0.05, "says": "had the road open again before the first cart came" }
+      ],
+      "bad": [
+        { "kill": "when a fallen trunk sprang back under the saw", "who": "worker", "p": 0.008 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.12 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.12 },
+        { "feel": "fear", "by": 0.25, "of": "storm", "who": "worker", "p": 0.12, "says": "had a windblown trunk spring up at them" },
+        { "need": "carter/wreck on the road", "p": 0.1 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "need": "carter/wreck on the road", "p": 0.15 },
+        { "feel": "anger", "by": 0.08, "of": "road", "who": "street", "p": 0.2, "says": "a week with the road shut and nobody to open it" },
+        { "till": -3, "who": "street", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "beams for a house",
+      "to": "home",
+      "when": "new home",
+      "rate": 0.2,
+      "more": [
+        { "if": "year", "from": 100, "to": 180, "times": 0.35 },
+        { "if": "place.woods", "from": 0.4, "to": 0, "times": 0.4 }
+      ],
+      "days": 6,
+      "hands": 2,
+      "wait": 120,
+      "costs": 6,
+      "risk": 0.12,
+      "alone": 0.35,
+      "of": ["house", "forest", "blade"],
+      "says": "needed beams for the house",
+      "done": [
+        { "wear": -0.03 },
+        { "tie": 0.12, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.06, "says": "squared a roof beam that will be there when nobody remembers who did it" }
+      ],
+      "bad": [
+        { "need": "roofer/leaking roof", "who": "client", "p": 0.6, "after": [500, 3000] },
+        { "wear": 0.04 },
+        { "feel": "anger", "by": 0.2, "of": "house", "who": "client", "p": 0.4, "says": "was sold a beam by {by} with rot at its heart" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "house", "who": "client", "p": 0.5, "says": "waited a winter for timber that never came" },
+        { "wear": 0.05 }
+      ]
+    },
+    {
+      "id": "tree too near the house",
+      "to": "home",
+      "rate": 0.003,
+      "more": [
+        { "if": "place.woods", "from": 0.5, "to": 0, "times": 0.3 },
+        { "if": "home.age", "from": 10, "to": 60, "times": 2 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 2.5 }
+      ],
+      "days": 1,
+      "hands": 2,
+      "wait": 60,
+      "costs": 1,
+      "risk": 0.1,
+      "alone": 0.25,
+      "of": ["house", "forest", "storm"],
+      "says": "had an old tree leaning over the house",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "grief", "by": 0.1, "of": "forest", "who": "family", "p": 0.07, "says": "saw the big tree by the door come down, that they had climbed as children" },
+        { "feel": "anger", "by": 0.22, "of": "forest", "who": "other", "p": 0.09, "says": "saw {by} have the old tree felled that half the street sat under" },
+        { "tie": -0.3, "who": "other", "so": true },
+        { "need": "mayor/feud in the town", "who": "client", "so": true, "p": 0.3 }
+      ],
+      "bad": [
+        { "kill": "under a tree felled onto the house", "who": "family", "p": 0.004 },
+        { "wear": 0.15 },
+        { "need": "roofer/leaking roof", "who": "client", "p": 0.7 },
+        { "feel": "anger", "by": 0.35, "of": "house", "who": "client", "says": "had a tree laid through the roof by {by}" },
+        { "tie": -0.35, "who": "client" },
+        { "pay": 4, "who": "client", "p": 0.4 },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.6, "says": "dropped a tree through the roof of {by}" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "wear": 0.12, "p": 0.25 },
+        { "need": "roofer/storm took the roof", "who": "client", "so": true },
+        { "kill": "under a tree that came through the roof in a storm", "who": "family", "p": 0.012, "so": true },
+        { "feel": "fear", "by": 0.2, "of": "storm", "who": "family", "p": 0.15, "says": "lay awake in every wind hearing the old tree creak over the bed" }
+      ]
+    },
+    {
+      "id": "timber to fell",
+      "to": "firm",
+      "at": ["Woodcutters"],
+      "rate": 2.5,
+      "days": 24,
+      "hands": 3,
+      "wait": 90,
+      "risk": 0.14,
+      "alone": 0.2,
+      "of": ["forest", "blade", "work"],
+      "says": "had a stand of trees to bring down",
+      "done": [
+        { "name": 0.01 },
+        { "tie": 0.1, "who": "crew", "p": 0.25 },
+        { "feel": "joy", "by": 0.08, "of": "forest", "who": "crew", "p": 0.03, "says": "a winter in the woods with a good crew round one fire" },
+        { "feel": "pride", "by": 0.2, "of": "forest", "who": "worker", "p": 0.02, "says": "laid a tree older than the village down clean between two others" },
+        { "feel": "weary", "by": 0.07, "of": "family", "who": "kin", "p": 0.015, "says": "a winter at home with {by} away at the felling" },
+        { "need": "carter/load to the next town", "p": 0.12 },
+        { "need": "smith's mate/tools to sharpen", "who": "worker", "p": 0.08 }
+      ],
+      "bad": [
+        { "kill": "under a tree that was felled the wrong way", "who": "crew", "p": 0.004, "more": [{ "if": "year", "from": 220, "to": 290, "times": 0.6 }] },
+        { "feel": "shame", "by": 0.65, "of": "forest", "who": "worker", "so": true, "says": "felled the tree that killed one of their own crew" },
+        { "news": "A tree felled the wrong way kills one of the woodcutters at {place}.", "weight": 0.4, "so": true },
+        { "feel": "fear", "by": 0.2, "of": "forest", "who": "crew", "p": 0.08, "says": "jumped clear of a tree that {by} had felled the wrong way" },
+        { "tie": -0.2, "who": "crew", "p": 0.25 },
+        { "till": -10, "who": "client" },
+        { "need": "forester/fire in the woods", "p": 0.015 },
+        { "need": "lawyer/quarrel over land", "who": "client", "p": 0.03 }
+      ],
+      "undone": [
+        { "till": -12, "who": "client" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "struck by a tree",
+      "rate": 0.07,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.65 },
+        { "if": "person.age", "from": 45, "to": 68, "times": 1.6 },
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 2 },
+        { "if": "person.grief", "from": 0.3, "to": 0.8, "times": 1.6 },
+        { "if": "person.bold", "from": 0.45, "to": 0.9, "times": 1.7 },
+        { "if": "place.gales", "from": 0.6, "to": 1, "times": 1.7 },
+        { "if": "year", "from": 230, "to": 290, "times": 0.35 }
+      ],
+      "of": ["forest"],
+      "says": "was struck by a falling tree",
+      "then": [
+        { "kill": "under a falling tree", "who": "worker", "p": 0.035 },
+        { "feel": "fear", "by": 0.25, "of": "forest", "who": "crew", "p": 0.13, "says": "saw {by} go down under a tree" },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.55 },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.15 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.6 },
+        { "need": "police officer/somebody missing", "who": "worker", "p": 0.07 },
+        { "feel": "fear", "by": 0.4, "of": "forest", "who": "worker", "p": 0.18, "says": "lay pinned under a limb and has not trusted the woods since" },
+        { "feel": "fear", "by": 0.2, "of": "forest", "who": "kin", "p": 0.12, "says": "saw {by} carried out of the woods on a gate" }
+      ]
+    },
+    {
+      "id": "axe in the leg",
+      "rate": 0.06,
+      "years": [1, 254],
+      "more": [
+        { "if": "worker.years", "from": 6, "to": 0, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "person.hot", "from": 0.4, "to": 0.9, "times": 1.5 },
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 1.8 }
+      ],
+      "of": ["blade"],
+      "says": "put the axe into their own leg",
+      "then": [
+        { "hurt": [6, 25], "lasting": 0.02, "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.15 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "blade", "who": "worker", "p": 0.06, "says": "flinched at every stroke after the axe went in" }
+      ]
+    },
+    {
+      "id": "saw kicked back",
+      "rate": 0.045,
+      "years": [255, 999],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.45 },
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 1.8 },
+        { "if": "person.bold", "from": 0.45, "to": 0.9, "times": 1.6 }
+      ],
+      "of": ["blade", "machine"],
+      "says": "had the chain saw kick back at them",
+      "then": [
+        { "kill": "when the chain saw kicked back", "who": "worker", "p": 0.01 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.85 },
+        { "feel": "fear", "by": 0.25, "of": "blade", "who": "worker", "p": 0.12, "says": "cannot start a saw any more without the hands shaking" }
+      ]
+    },
+    {
+      "id": "caught by running logs",
+      "rate": 0.025,
+      "season": "winter",
+      "more": [
+        { "if": "place.hills", "from": 0.02, "to": 0.12, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.6 },
+        { "if": "year", "from": 200, "to": 260, "times": 0.5 }
+      ],
+      "of": ["forest", "tools"],
+      "says": "was caught when the logs ran on the slope",
+      "then": [
+        { "kill": "under logs that ran away on the slope", "who": "worker", "p": 0.025 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.45 },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.2 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.5 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "crew", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "got a log off {by} with a pole and all their weight" },
+        { "tie": 0.35, "who": "crew", "so": true }
+      ]
+    },
+    {
+      "id": "worn by the winters",
+      "rate": 0.025,
+      "season": "winter",
+      "more": [
+        { "if": "person.age", "from": 36, "to": 60, "times": 4 },
+        { "if": "worker.years", "from": 8, "to": 28, "times": 2 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.6 }
+      ],
+      "of": ["cold"],
+      "says": "came out of the winter in the woods stiff and coughing",
+      "then": [
+        { "hurt": [8, 25], "lasting": 0.06, "who": "worker", "p": 0.7 },
+        { "need": "healer/fever to watch", "who": "worker", "else": true },
+        { "need": "doctor/high fever", "who": "worker", "else": true },
+        { "feel": "weary", "by": 0.16, "of": "work", "who": "worker", "p": 0.6, "says": "could hardly straighten up any more after years in the woods" },
+        { "feel": "weary", "by": 0.14, "of": "machine", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 256, "to": 254, "times": 0 }], "says": "woke at night with dead white fingers from the saw" }
+      ]
+    }
+  ]
+}
