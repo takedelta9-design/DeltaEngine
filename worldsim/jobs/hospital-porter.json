@@ -27,12 +27,12 @@
       "risk": 0.09,
       "alone": 0.55,
       "of": ["sickness", "doctor"],
-      "says": "was wheeled into the hospital",
+      "says": "had to be taken up to a ward",
       "done": [
-        { "ease": "fear", "by": 0.3, "who": "client", "p": 0.2 },
-        { "feel": "joy", "by": 0.12, "of": "doctor", "who": "client", "p": 0.008, "more": [{ "if": "who.age", "from": 12, "to": 8, "times": 0.3 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} making jokes the whole long way to the knife" },
+        { "ease": "fear", "by": 0.3, "who": "client", "p": 0.2, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
+        { "feel": "joy", "by": 0.12, "of": "doctor", "who": "client", "p": 0.008, "more": [{ "if": "who.age", "from": 12, "to": 8, "times": 0.3 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} making jokes the whole long way to the ward" },
         { "feel": "joy", "by": 0.15, "of": "night", "who": "client", "p": 0.007, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "the tea {by} brought in the middle of a sleepless night" },
-        { "feel": "joy", "by": 0.15, "of": "doctor", "who": "client", "p": 0.007, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} holding their hand as far as the theatre doors" },
+        { "feel": "joy", "by": 0.15, "of": "doctor", "who": "client", "p": 0.007, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} holding their hand all the way up to the ward" },
         { "tie": 0.15, "who": "client", "p": 0.3 },
         { "feel": "anger", "by": 0.25, "of": "doctor", "who": "family", "p": 0.02, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 254, "to": 256, "times": 0 }, { "if": "who.age", "from": 17, "to": 14, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} shutting the door on them when visiting was over" },
         { "feel": "anger", "by": 0.15, "of": "money", "who": "family", "p": 0.008, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 244, "to": 246, "times": 0 }, { "if": "who.age", "from": 17, "to": 14, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "having to slip {by} a coin to be let in after the bell" },
@@ -72,7 +72,7 @@
       "to": "person",
       "at": ["Hospital"],
       "when": "death",
-      "rate": 0.75,
+      "rate": 0.58,
       "years": [180, 999],
       "more": [
         { "if": "year", "from": 280, "to": 180, "times": 0.3 }
@@ -83,9 +83,9 @@
       "risk": 0.05,
       "alone": 0.3,
       "of": ["grave"],
-      "says": "saw {other} taken down to the mortuary",
+      "says": "had {other} lying dead at the hospital",
       "done": [
-        { "ease": "grief", "by": 0.12, "who": "client", "p": 0.12 },
+        { "ease": "grief", "by": 0.12, "who": "client", "p": 0.12, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
         { "tie": 0.15, "who": "client", "p": 0.2 },
         { "feel": "grief", "by": 0.2, "of": "grave", "who": "worker", "p": 0.025, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.8, "times": 3 }, { "if": "worker.years", "from": 2, "to": 15, "times": 0.4 }], "says": "the walk down to the mortuary with {other}" },
         { "tie": 0.2, "who": "mates", "p": 0.01 },
@@ -138,7 +138,7 @@
         { "name": 0.04 }
       ],
       "bad": [
-        { "kill": "of cold, out in the hospital yard at night", "who": "client", "p": 0.25, "more": [{ "if": "place.frost", "from": 0.4, "to": 1, "times": 2 }, { "if": "place.warm", "from": 14, "to": 24, "times": 0.3 }] },
+        { "kill": "of cold, out in the hospital yard at night", "who": "client", "p": 0.15, "more": [{ "if": "place.frost", "from": 0.4, "to": 1, "times": 2 }, { "if": "place.warm", "from": 14, "to": 24, "times": 0.3 }] },
         { "feel": "grief", "by": 0.45, "of": "night", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "came on {by} too late, stiff behind the bins" },
         { "feel": "anger", "by": 0.5, "of": "doctor", "who": "family", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "one of theirs walking out of a ward and nobody seeing" },
         { "mark": "locked wards", "on": "place", "for": 20, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
@@ -147,7 +147,7 @@
         { "name": -0.06 }
       ],
       "undone": [
-        { "kill": "of cold, having walked out of a ward at night", "who": "client", "p": 0.2, "more": [{ "if": "place.frost", "from": 0.4, "to": 1, "times": 2 }, { "if": "place.warm", "from": 14, "to": 24, "times": 0.3 }] },
+        { "kill": "of cold, having walked out of a ward at night", "who": "client", "p": 0.25, "more": [{ "if": "place.frost", "from": 0.4, "to": 1, "times": 2 }, { "if": "place.warm", "from": 14, "to": 24, "times": 0.3 }] },
         { "need": "police officer/somebody missing", "who": "client" },
         { "feel": "anger", "by": 0.35, "of": "doctor", "who": "family", "p": 0.4, "says": "the night the hospital lost one of theirs" }
       ]
