@@ -20,7 +20,7 @@ Asks: banker (loan), storekeeper (credit), engineer, fitter, electrician, police
 Asked by: assembler (the line set faster), and itself: bad order, bad hall and cruel dismissal lead on.
 
 ## 5. Measured
-With all cards together (years 251 to 300): 52 factory owners, busy 26 %; alone 59, busy 27 %. About 1 in 8 orders goes badly, 1 in 5 halls, 1 in 3 dismissals and 2 in 5 strikes. Deaths are a few a century. Nothing has to be changed.
+With all cards together (years 251 to 300): 53 factory owners, busy 27 %; alone 59, busy 27 %. About 1 in 8 orders goes badly, 1 in 5 halls, 1 in 3 dismissals and 2 in 5 strikes. Deaths are a few a century. Nothing has to be changed.
 - "299, 49: was asked by name after the children by Karin Bjork, on the floor."
 - "299, 21: was shouted at by Johanna Madsen for stopping to wipe their hands."
 - "300, 25: was turned off at the gate by Callum Kane without a word."
