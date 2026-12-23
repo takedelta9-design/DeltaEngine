@@ -1,0 +1,202 @@
+{
+  "job": "bottler",
+  "titles": ["bottler"],
+  "about": "Washes, fills and corks bottles faster than anybody can think.",
+  "years": 0.5,
+  "age": 14,
+  "near": ["brewery worker", "packer"],
+  "draw": { "hard": 0.4, "bold": 0.2, "warm": 0.2, "curious": -0.5 },
+  "hours": [7, 17],
+  "of": ["machine", "blood", "noise"],
+  "works": [
+    {
+      "id": "bottles to fill",
+      "to": "firm",
+      "at": ["Brewery"],
+      "rate": 8,
+      "years": [150, 999],
+      "more": [ { "if": "firm.people", "from": 2, "to": 14, "times": 2 } ],
+      "days": 6,
+      "hands": 2,
+      "wait": 14,
+      "costs": 1,
+      "risk": 0.09,
+      "risk_more": [
+        { "if": "worker.mark/drinks", "from": 0, "to": 1, "times": 2 },
+        { "if": "year", "from": 220, "to": 280, "times": 0.4 }
+      ],
+      "alone": 0.35,
+      "of": ["machine", "noise"],
+      "says": "had a vat of beer to get into bottles",
+      "done": [
+        { "name": 0.01 },
+        { "tie": 0.08, "who": "crew", "p": 0.15 },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.0015, "more": [ { "if": "worker.skill", "from": 0.4, "to": 0.9, "times": 3 }, { "if": "who.age", "from": 30, "to": 45, "times": 0.2 } ], "says": "had the fastest pair of hands on the bottling floor" },
+        { "need": "carter/load to the next town", "who": "client", "p": 0.04 },
+        { "need": "loader/lorry to load", "who": "client", "p": 0.04, "more": [ { "if": "year", "from": 230, "to": 229, "times": 0 } ] }
+      ],
+      "bad": [
+        { "till": -12, "who": "client" },
+        { "need": "bottler/broken glass", "who": "client", "p": 0.3 },
+        { "feel": "anger", "by": 0.25, "of": "drink", "who": "other", "p": 0.07, "says": "found a snail in a bottle filled by {by}", "call": "snail" },
+        { "need": "lawyer/somebody accused", "who": "client", "so": "snail", "p": 0.35, "more": [ { "if": "year", "from": 170, "to": 169, "times": 0 } ] },
+        { "feel": "anger", "by": 0.12, "of": "drink", "who": "other", "p": 0.05, "says": "paid for a bottle as flat as ditchwater" },
+        { "need": "doctor/deep wound", "who": "other", "p": 0.03, "call": "glass" },
+        { "hurt": [2, 8], "who": "other", "else": "glass", "p": 0.07, "says": "swallowed a sliver of glass out of a bottle of beer" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -20, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.3, "says": "watched beer go flat in the vat for want of hands" }
+      ]
+    },
+    {
+      "id": "broken glass",
+      "to": "firm",
+      "at": ["Brewery"],
+      "rate": 2,
+      "years": [150, 999],
+      "season": "summer",
+      "more": [
+        { "if": "place.warm", "from": 10, "to": 26, "times": 2 },
+        { "if": "year", "from": 200, "to": 270, "times": 0.5 }
+      ],
+      "days": 0.5,
+      "wait": 3,
+      "risk": 0.1,
+      "alone": 0.7,
+      "of": ["blood"],
+      "says": "had bottles burst in the heat",
+      "done": [
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.3, "call": "cut" },
+        { "hurt": [2, 7], "who": "worker", "else": "cut", "p": 0.4, "says": "cut their hand picking up glass" },
+        { "tie": -0.1, "who": "client", "p": 0.3 }
+      ],
+      "undone": [
+        { "till": -5, "who": "client" },
+        { "need": "doctor/deep wound", "who": "staff", "share": 0.05 }
+      ]
+    },
+    {
+      "id": "empties to wash",
+      "to": "firm",
+      "at": ["Brewery"],
+      "rate": 3,
+      "years": [150, 265],
+      "more": [ { "if": "year", "from": 235, "to": 265, "times": 0.2 } ],
+      "days": 5,
+      "wait": 25,
+      "costs": 1,
+      "risk": 0.12,
+      "alone": 0.5,
+      "of": ["machine"],
+      "says": "had a yard of empty bottles come back to be washed",
+      "done": [
+        { "name": 0.01 },
+        { "feel": "joy", "by": 0.1, "of": "money", "who": "street", "p": 0.01, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 } ], "says": "pushed a barrow of empties back to the brewery for the coins" },
+        { "purse": 0.3, "who": "street", "p": 0.03, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 } ] }
+      ],
+      "bad": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.12, "call": "soda" },
+        { "hurt": [2, 6], "who": "worker", "else": "soda", "p": 0.15, "says": "had hands raw from the washing soda" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.15 },
+        { "hurt": [2, 9], "who": "other", "p": 0.1, "says": "drank from a bottle that had held lamp oil" },
+        { "feel": "anger", "by": 0.2, "of": "drink", "who": "other", "p": 0.15, "says": "was sold a bottle from {by}'s wash that stank of lamp oil" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "till": -8, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "client", "p": 0.3, "says": "had a yard full of dirty empties and no one to wash them" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "burst in the hand",
+      "rate": 0.05,
+      "years": [150, 999],
+      "of": ["blood", "noise"],
+      "more": [
+        { "if": "place.warm", "from": 10, "to": 26, "times": 1.6 },
+        { "if": "worker.years", "from": 4, "to": 0, "times": 1.8 },
+        { "if": "worker.mark/drinks", "from": 0, "to": 1, "times": 1.6 },
+        { "if": "year", "from": 190, "to": 260, "times": 0.35 }
+      ],
+      "says": "had a bottle burst in their hand",
+      "then": [
+        { "kill": "of a sliver of glass in the throat", "cause": "accident", "who": "worker", "p": 0.001 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.45, "call": "seen" },
+        { "hurt": [2, 8], "who": "worker", "else": "seen", "p": 0.4, "says": "tied up a cut hand and went back to the bench" },
+        { "mark": "one eye", "on": "person", "who": "worker", "p": 0.04, "call": "eye" },
+        { "feel": "grief", "by": 0.4, "of": "blood", "who": "worker", "so": "eye", "says": "lost the sight of an eye to a bursting bottle" },
+        { "feel": "fear", "by": 0.2, "of": "noise", "who": "worker", "p": 0.15 },
+        { "feel": "fear", "by": 0.15, "of": "blood", "who": "mates", "p": 0.04, "says": "saw the glass fly past {by}'s face" }
+      ]
+    },
+    {
+      "id": "the line speeded up",
+      "rate": 0.025,
+      "years": [215, 999],
+      "of": ["machine"],
+      "says": "had the belt speeded up and could not keep pace",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "machine", "who": "worker" },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "worker", "p": 0.4, "says": "had words with {other} over the speed of the line" },
+        { "tie": -0.3, "to": "boss", "who": "mates", "p": 0.5 },
+        { "tie": -0.3, "who": "boss" },
+        { "leave": "quits", "who": "worker", "p": 0.08, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 } ], "says": "walked off the line and did not go back" }
+      ]
+    },
+    {
+      "id": "wrists gone numb",
+      "rate": 0.015,
+      "years": [215, 999],
+      "of": ["work"],
+      "more": [
+        { "if": "worker.years", "from": 2, "to": 12, "times": 3 }
+      ],
+      "says": "had wrists that went numb from the same turn all day",
+      "then": [
+        { "hurt": [8, 30], "lasting": 0.06, "who": "worker" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "deaf from the clatter",
+      "rate": 0.02,
+      "years": [195, 999],
+      "of": ["noise"],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 20, "times": 3 },
+        { "if": "person.mark/hard of hearing", "from": 0, "to": 1, "times": 0 }
+      ],
+      "says": "could not hear for the clatter of glass, even at night",
+      "then": [
+        { "mark": "hard of hearing", "on": "person", "who": "worker" },
+        { "feel": "weary", "by": 0.2, "of": "noise", "who": "worker" },
+        { "feel": "anger", "by": 0.1, "of": "noise", "who": "kin", "p": 0.2, "says": "had to repeat everything twice to {by}" }
+      ]
+    },
+    {
+      "id": "the filling machine",
+      "rate": 0.03,
+      "years": [225, 280],
+      "of": ["machine", "work"],
+      "more": [
+        { "if": "firm.mark/filling machine", "from": 0, "to": 1, "times": 0 }
+      ],
+      "says": "saw a machine come that filled bottles faster than a floor of hands",
+      "then": [
+        { "mark": "filling machine", "on": "firm", "who": "worker" },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "worker", "p": 0.6 },
+        { "need": "fitter/pump to mend", "who": "boss", "p": 0.4 },
+        { "fewer": 0.3, "who": "worker", "p": 0.8 },
+        { "feel": "anger", "by": 0.25, "of": "machine", "who": "mates", "p": 0.3 },
+        { "news": "A machine at the brewery in {place} fills bottles faster than twenty hands, and hands are let go.", "weight": 0.35 }
+      ]
+    }
+  ]
+}
