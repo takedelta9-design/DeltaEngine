@@ -11,6 +11,7 @@
     {
       "id": "fish to pack",
       "to": "firm",
+      "dues": true,
       "at": ["Fishery"],
       "rate": 4,
       "years": [200, 999],
@@ -19,7 +20,7 @@
       "wait": 3,
       "costs": 0.5,
       "risk": 0.1,
-      "alone": 0.55,
+      "alone": 0.7,
       "of": ["cold", "food", "work"],
       "says": "had a hold full of fish to get into boxes",
       "done": [
@@ -56,6 +57,7 @@
     {
       "id": "big run of fish",
       "to": "firm",
+      "dues": true,
       "at": ["Fishery"],
       "rate": 0.5,
       "years": [200, 999],
@@ -92,6 +94,7 @@
     {
       "id": "spoiled fish",
       "to": "firm",
+      "dues": true,
       "at": ["Fishery"],
       "rate": 0.3,
       "years": [200, 999],
@@ -114,9 +117,9 @@
         { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.04, "says": "smelled the turned box before it went out" }
       ],
       "bad": [
-        { "kill": "of bad fish", "who": "street", "p": 0.0025, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 5 }, { "if": "who.age", "from": 3, "to": 1, "times": 0 } ] },
-        { "hurt": [2, 8], "who": "street", "p": 0.35, "says": "was ill from bad fish" },
-        { "need": "doctor/high fever", "who": "street", "p": 0.08 },
+        { "kill": "of bad fish", "who": "street", "p": 0.001, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 5 }, { "if": "who.age", "from": 3, "to": 1, "times": 0 } ] },
+        { "hurt": [2, 8], "who": "street", "p": 0.35, "says": "was ill from bad fish", "more": [ { "if": "who.age", "from": 55, "to": 56, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "street", "p": 0.3, "more": [ { "if": "who.age", "from": 56, "to": 55, "times": 0 } ] },
         { "feel": "fear", "by": 0.18, "of": "food", "who": "street", "p": 0.06, "says": "was ill from bad fish" },
         { "feel": "shame", "by": 0.6, "of": "food", "who": "worker", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ], "says": "packed the fish that somebody died of" },
         { "feel": "fear", "by": 0.5, "of": "food", "who": "worker", "p": 0.3, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ], "says": "could not nail down a lid after the death" },
@@ -128,9 +131,9 @@
         { "news": "Somebody in {place} dies of fish that should never have been sold.", "weight": 0.7, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
       ],
       "undone": [
-        { "kill": "of bad fish", "who": "street", "p": 0.0025, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 5 }, { "if": "who.age", "from": 3, "to": 1, "times": 0 } ] },
-        { "hurt": [2, 8], "who": "street", "p": 0.25, "says": "was ill from bad fish" },
-        { "need": "doctor/high fever", "who": "street", "p": 0.06 },
+        { "kill": "of bad fish", "who": "street", "p": 0.001, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 5 }, { "if": "who.age", "from": 3, "to": 1, "times": 0 } ] },
+        { "hurt": [2, 8], "who": "street", "p": 0.25, "says": "was ill from bad fish", "more": [ { "if": "who.age", "from": 55, "to": 56, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "street", "p": 0.2, "more": [ { "if": "who.age", "from": 56, "to": 55, "times": 0 } ] },
         { "feel": "shame", "by": 0.15, "of": "food", "who": "client", "p": 0.3, "says": "let fish go out that nobody had looked at" }
       ]
     }
@@ -147,8 +150,8 @@
       "of": ["blade"],
       "says": "ran a fish bone deep into a hand",
       "then": [
-        { "hurt": [2, 9], "who": "worker", "p": 0.6 },
-        { "need": "doctor/deep wound", "who": "worker", "p": 0.2 }
+        { "hurt": [2, 9], "who": "worker", "p": 0.7, "more": [ { "if": "who.age", "from": 45, "to": 46, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.4, "more": [ { "if": "who.age", "from": 46, "to": 45, "times": 0 } ] }
       ]
     },
     {
