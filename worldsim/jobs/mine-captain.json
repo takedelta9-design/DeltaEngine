@@ -10,15 +10,17 @@
   "works": [
     {
       "id": "bad air below",
-      "to": "place",
+      "to": "firm",
       "at": ["Mine"],
-      "rate": 0.5,
+      "rate": 0.3,
       "years": [6, 999],
       "season": "summer",
       "more": [
         { "if": "year", "from": 20, "to": 130, "times": 1.6 },
         { "if": "year", "from": 180, "to": 260, "times": 0.45 },
-        { "if": "place.hills", "from": 0.02, "to": 0.14, "times": 0.7 }
+        { "if": "place.hills", "from": 0.02, "to": 0.14, "times": 0.7 },
+        { "if": "firm.age", "from": 5, "to": 80, "times": 1.6 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.6 }
       ],
       "days": 3,
       "hands": 3,
@@ -37,30 +39,34 @@
         { "name": 0.03 }
       ],
       "bad": [
-        { "kill": "of foul air in the mine", "who": "mates", "p": 0.012, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }] },
-        { "hurt": [2, 14], "lasting": 0.03, "who": "mates", "p": 0.25, "says": "was carried up senseless out of bad air" },
-        { "feel": "fear", "by": 0.3, "of": "gas", "who": "mates", "p": 0.3, "says": "nearly smothered in the dark" },
+        { "kill": "of foul air in the mine", "who": "mates", "p": 0.01, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }, { "if": "person.bold", "from": 0.35, "to": 0.85, "times": 2.2 }, { "if": "person.mark/pressed", "from": 0, "to": 1, "times": 2 }, { "if": "worker.skill", "from": 0.6, "to": 0.1, "times": 1.5 }] },
+        { "feel": "shame", "by": 0.5, "of": "mine", "who": "worker", "says": "sent men into air that killed them", "so": true, "more": [{ "if": "who.hard", "from": 0.45, "to": 0.9, "times": 0.3 }] },
+        { "learn": 0.08, "who": "worker", "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.35, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "need": "mine captain/men who will not go down", "who": "client", "so": true, "p": 0.6 },
+        { "news": "Foul air has killed in the mine at {place}. {by} had sent them in.", "weight": 0.9, "so": true },
+        { "mark": "deaths", "on": "firm", "for": 8, "who": "client", "so": true },
+        { "till": -15, "who": "client", "so": true },
+        { "need": "mine captain/men who will not go down", "who": "client", "else": true, "p": 0.1 },
+        { "hurt": [2, 14], "lasting": 0.03, "else": true, "p": 0.25, "says": "was carried up senseless out of bad air" },
+        { "feel": "fear", "by": 0.3, "of": "gas", "else": true, "p": 0.3, "says": "nearly smothered in the dark" },
         { "tie": -0.2, "who": "mates" },
-        { "kill": "going back into foul air after the men", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }] },
-        { "feel": "shame", "by": 0.5, "of": "mine", "who": "worker", "says": "sent men into air that killed them", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.hard", "from": 0.45, "to": 0.9, "times": 0.3 }] },
-        { "learn": 0.08, "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "mine captain/men who will not go down", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "mine captain/men who will not go down", "p": 0.1, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
-        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.35, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
-        { "news": "Foul air has killed in the mine at {place}. {by} had sent them in.", "weight": 0.9, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "kill": "going back into foul air after the men", "who": "worker", "p": 0.01, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }, { "if": "who.bold", "from": 0.35, "to": 0.85, "times": 2.5 }] },
         { "name": -0.1 }
       ],
       "undone": [
         { "feel": "weary", "by": 0.15, "of": "mine", "who": "all", "share": 0.04, "says": "the mine stood for want of air and nobody was paid", "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "mine captain/men who will not go down", "p": 0.4 }
+        { "need": "mine captain/men who will not go down", "who": "client", "p": 0.4 },
+        { "till": -8, "who": "client" }
       ]
     },
     {
       "id": "new gallery",
-      "to": "place",
+      "to": "firm",
       "at": ["Mine"],
       "rate": 0.25,
       "years": [6, 999],
+      "more": [{ "if": "firm.money", "from": 0.5, "to": -0.8, "times": 0.4 }],
       "days": 45,
       "hands": 4,
       "wait": 250,
@@ -71,35 +77,44 @@
         { "pay": 10, "who": "mates", "p": 0.5 },
         { "feel": "joy", "by": 0.1, "of": "money", "who": "mates", "p": 0.1, "says": "the year the new gallery fed everybody" },
         { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.3, "says": "drove a gallery into good ore" },
+        { "till": 60, "who": "client", "so": true },
         { "name": 0.07 },
         { "need": "ore washer/ore to wash", "who": "worker", "p": 0.5 },
         { "need": "smith's mate/tools to sharpen", "who": "mates", "p": 0.05 },
-        { "news": "{by} has struck a rich lode at {place}.", "weight": 0.8, "p": 0.1 }
+        { "feel": "joy", "by": 0.25, "of": "money", "who": "mates", "p": 0.04, "says": "was there when the rich lode was struck" },
+        { "pay": 40, "so": true },
+        { "news": "{by} has struck a rich lode at {place}.", "weight": 0.8, "so": true, "p": 0.5 },
+        { "till": 200, "who": "client", "so": true }
       ],
       "bad": [
         { "need": "miner/cave-in", "who": "mates", "p": 0.07 },
-        { "need": "mine captain/water in the workings", "p": 0.3 },
+        { "need": "mine captain/water in the workings", "who": "client", "p": 0.3 },
         { "pay": -8, "who": "mates", "p": 0.6 },
-        { "feel": "anger", "by": 0.18, "of": "money", "who": "mates", "p": 0.2, "says": "a season's digging in dead rock for next to nothing" },
+        { "feel": "anger", "by": 0.18, "of": "money", "says": "a season's digging in dead rock for next to nothing", "so": true, "p": 0.35 },
         { "pay": -25, "who": "other", "p": 0.6 },
-        { "feel": "anger", "by": 0.25, "of": "money", "who": "other", "p": 0.4, "says": "had money in {by}'s gallery and never saw it again" },
-        { "tie": -0.2, "who": "other" },
+        { "feel": "anger", "by": 0.25, "of": "money", "says": "had money in {by}'s gallery and never saw it again", "so": true, "p": 0.65 },
+        { "tie": -0.25, "so": true },
+        { "till": -25, "who": "client" },
         { "feel": "shame", "by": 0.3, "of": "money", "who": "worker", "p": 0.35, "says": "put a year and the money into dead rock", "more": [{ "if": "who.hard", "from": 0.45, "to": 0.9, "times": 0.4 }] },
-        { "need": "banker/loan for a business", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 83, "to": 81, "times": 0 }] },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.25, "more": [{ "if": "year", "from": 83, "to": 81, "times": 0 }] },
         { "name": -0.1 }
       ],
       "undone": [
         { "feel": "weary", "by": 0.2, "of": "work", "who": "all", "share": 0.06, "says": "the old levels gave out and there was little work", "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "storekeeper/credit until payday", "who": "other", "p": 0.4 }
+        { "need": "storekeeper/credit until payday", "who": "other", "p": 0.4 },
+        { "till": -10, "who": "client" }
       ]
     },
     {
       "id": "men who will not go down",
-      "to": "place",
+      "to": "firm",
       "at": ["Mine"],
       "rate": 0.07,
       "years": [6, 999],
-      "more": [{ "if": "year", "from": 175, "to": 215, "times": 2 }],
+      "more": [
+        { "if": "year", "from": 175, "to": 215, "times": 2 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 2 }
+      ],
       "days": 2,
       "wait": 10,
       "risk": 0.25,
@@ -108,6 +123,7 @@
       "says": "the men would not go down",
       "done": [
         { "feel": "pride", "by": 0.2, "of": "mine", "who": "worker", "p": 0.3, "says": "went down first and the men came after", "more": [{ "if": "who.bold", "from": 0.2, "to": 0.8, "times": 2.5 }] },
+        { "ease": "fear", "by": 0.3, "who": "mates", "so": true },
         { "feel": "fear", "by": 0.2, "of": "dark", "who": "mates", "p": 0.12, "says": "heard knocking in the rock where nobody was", "more": [{ "if": "year", "from": 119, "to": 121, "times": 0 }] },
         { "tie": 0.2, "who": "mates" },
         { "name": 0.06 }
@@ -120,29 +136,34 @@
         { "need": "police officer/brawl in the street", "who": "mates", "p": 0.06 },
         { "need": "mayor/feud in the town", "p": 0.25 },
         { "feel": "anger", "by": 0.2, "of": "crowd", "who": "worker", "p": 0.35, "says": "was shouted down by the men at the shaft" },
+        { "till": -8, "who": "client" },
         { "name": -0.12 }
       ],
       "undone": [
         { "feel": "weary", "by": 0.2, "of": "money", "who": "all", "share": 0.06, "says": "the mine stood still and the money ran out", "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
         { "need": "innkeeper/evening at the inn", "p": 0.5 },
-        { "need": "mayor/feud in the town", "p": 0.2 }
+        { "need": "mayor/feud in the town", "p": 0.2 },
+        { "till": -10, "who": "client" }
       ]
     },
     {
       "id": "water in the workings",
-      "to": "place",
+      "to": "firm",
       "at": ["Mine"],
-      "rate": 0.2,
+      "rate": 0.12,
       "years": [6, 999],
       "season": "spring",
       "more": [
         { "if": "place.rain", "from": 600, "to": 3000, "times": 2.5 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.8 },
+        { "if": "firm.age", "from": 5, "to": 80, "times": 1.5 },
         { "if": "year", "from": 20, "to": 130, "times": 1.5 },
         { "if": "year", "from": 190, "to": 250, "times": 0.5 }
       ],
       "days": 8,
       "hands": 5,
       "wait": 15,
+      "urgent": true,
       "risk": 0.15,
       "alone": 0.1,
       "of": ["water", "mine"],
@@ -154,22 +175,28 @@
         { "name": 0.04 }
       ],
       "bad": [
-        { "kill": "when water broke into the workings", "who": "mates", "p": 0.012, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }] },
-        { "feel": "fear", "by": 0.3, "of": "water", "who": "mates", "p": 0.3, "says": "got out with the water at their heels" },
+        { "kill": "when water broke into the workings", "who": "mates", "p": 0.012, "more": [{ "if": "year", "from": 180, "to": 260, "times": 0.4 }, { "if": "person.bold", "from": 0.35, "to": 0.85, "times": 2 }, { "if": "person.mark/pressed", "from": 0, "to": 1, "times": 2 }] },
+        { "feel": "shame", "by": 0.45, "of": "water", "who": "worker", "says": "drove towards the old water, and men drowned", "so": true },
+        { "need": "mine captain/men who will not go down", "who": "client", "so": true, "p": 0.3 },
+        { "mark": "deaths", "on": "firm", "for": 8, "who": "client", "so": true },
+        { "feel": "fear", "by": 0.3, "of": "water", "else": true, "p": 0.3, "says": "got out with the water at their heels" },
         { "pay": -10, "who": "mates", "p": 0.7 },
+        { "till": -15, "who": "client" },
         { "feel": "shame", "by": 0.25, "of": "water", "who": "worker", "p": 0.4, "says": "lost the deep levels to water" },
         { "need": "engineer/machine to design", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 93, "to": 91, "times": 0 }] },
         { "news": "The mine at {place} is drowned to its second level.", "weight": 0.8, "p": 0.08 },
+        { "till": -50, "who": "client", "so": true },
         { "name": -0.08 }
       ],
       "undone": [
         { "feel": "weary", "by": 0.15, "of": "water", "who": "all", "share": 0.05, "says": "the mine flooded and there was no work", "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "ore washer/foul stream", "p": 0.2 }
+        { "need": "ore washer/foul stream", "p": 0.2 },
+        { "till": -20, "who": "client" }
       ]
     },
     {
       "id": "pitches to set",
-      "to": "place",
+      "to": "firm",
       "at": ["Mine"],
       "rate": 0.5,
       "years": [6, 999],
@@ -182,13 +209,15 @@
       "says": "the pitches were set at the mine",
       "done": [
         { "tie": 0.04, "who": "mates" },
-        { "feel": "joy", "by": 0.25, "of": "money", "who": "mates", "p": 0.006, "says": "struck rich ore in a pitch nobody wanted" }
+        { "feel": "joy", "by": 0.25, "of": "money", "who": "mates", "p": 0.006, "says": "struck rich ore in a pitch nobody wanted" },
+        { "pay": 30, "so": true },
+        { "till": 60, "who": "client", "so": true }
       ],
       "bad": [
         { "pay": -5, "who": "mates", "p": 0.4 },
+        { "feel": "anger", "by": 0.15, "of": "money", "says": "was set a pitch that would not feed a family", "so": true, "p": 0.4 },
+        { "need": "storekeeper/credit until payday", "so": true, "p": 0.5 },
         { "tie": -0.15, "who": "mates" },
-        { "feel": "anger", "by": 0.15, "of": "money", "who": "mates", "p": 0.15, "says": "was set a pitch that would not feed a family" },
-        { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.2 },
         { "name": -0.05 }
       ],
       "undone": [
@@ -228,8 +257,11 @@
     },
     {
       "id": "lay awake",
-      "rate": 0.025,
-      "more": [{ "if": "person.warm", "from": 0.2, "to": 0.8, "times": 2.5 }],
+      "rate": 0.022,
+      "more": [
+        { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 2.5 },
+        { "if": "firm.mark/deaths", "from": 0, "to": 1, "times": 3 }
+      ],
       "of": ["mine", "work"],
       "says": "lay awake counting who was still below",
       "then": [
@@ -240,12 +272,14 @@
     },
     {
       "id": "pressed for ore",
-      "rate": 0.025,
+      "rate": 0.02,
       "years": [80, 999],
+      "more": [{ "if": "firm.money", "from": 0.5, "to": -0.8, "times": 2.5 }],
       "of": ["money", "work"],
       "says": "was pressed for more ore by those with money in the mine",
       "then": [
-        { "need": "mine captain/new gallery", "p": 0.6 },
+        { "mark": "pressed", "on": "person", "for": 3, "who": "worker" },
+        { "need": "mine captain/new gallery", "who": "worker", "p": 0.6 },
         { "feel": "anger", "by": 0.15, "of": "money", "who": "worker", "p": 0.5 }
       ]
     },
