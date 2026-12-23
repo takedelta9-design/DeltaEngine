@@ -11,9 +11,9 @@
     {
       "id": "house to build",
       "to": "home",
+      "when": "new home",
       "rate": 0.6,
       "more": [
-        { "if": "home.age", "from": 1, "to": 1.2, "times": 0 },
         { "if": "person.purse", "from": 0.5, "to": 4, "times": 1.6 }
       ],
       "days": 26,
@@ -38,25 +38,24 @@
         { "need": "mason/walls of a house", "who": "client", "p": 0.4 },
         { "need": "roofer/roof for a new house", "who": "client", "p": 0.6 },
         { "need": "sawyer/planks for a house", "who": "client", "p": 0.2 },
-        { "need": "woodcutter/beams for a house", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 140, "to": 200, "times": 0 }] },
         { "need": "plumber/water laid on", "who": "client", "p": 0.4, "more": [{ "if": "year", "from": 170, "to": 140, "times": 0 }] },
         { "need": "electrician/light in the house", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 215, "to": 192, "times": 0 }] }
       ],
       "bad": [
-        { "kill": "when the new house comes down", "who": "family", "p": 0.006, "more": [{ "if": "year", "from": 150, "to": 270, "times": 0.15 }] },
         { "wear": 0.1 },
-        { "feel": "anger", "by": 0.35, "of": "house", "who": "client", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "a new house {by} built that cracked in its first winter" },
         { "tie": -0.4, "who": "client" },
         { "name": -0.15 },
-        { "feel": "anger", "by": 0.7, "of": "house", "who": "family", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "the house {by} built came down on them" },
-        { "feel": "shame", "by": 0.65, "of": "house", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "a house of theirs that came down on the people in it" },
-        { "news": "A new house in {place} comes down on the family in it. {by} built it.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 170, "to": 169, "times": 0 }] },
-        { "need": "police officer/brawl in the street", "who": "client", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "master builder/unpaid bill", "who": "client", "p": 0.25, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
-        { "need": "mason/damp wall", "who": "client", "p": 0.35, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
-        { "need": "roofer/leaking roof", "who": "client", "p": 0.35, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
-        { "need": "carpenter/rotten stairs", "who": "client", "p": 0.2, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] }
+        { "kill": "when the new house comes down", "who": "family", "p": 0.006, "more": [{ "if": "year", "from": 150, "to": 270, "times": 0.15 }] },
+        { "feel": "anger", "by": 0.7, "of": "house", "who": "family", "so": true, "says": "the house {by} built came down on them" },
+        { "feel": "shame", "by": 0.65, "of": "house", "who": "worker", "so": true, "says": "a house of theirs that came down on the people in it" },
+        { "news": "A new house in {place} comes down on the family in it. {by} built it.", "weight": 0.8, "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.8, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "police officer/brawl in the street", "who": "client", "so": true, "p": 0.5 },
+        { "feel": "anger", "by": 0.35, "of": "house", "who": "client", "else": true, "says": "a new house {by} built that cracked in its first winter" },
+        { "need": "master builder/unpaid bill", "who": "client", "else": true, "p": 0.25 },
+        { "need": "mason/damp wall", "who": "client", "else": true, "p": 0.35, "after": [60, 700] },
+        { "need": "roofer/leaking roof", "who": "client", "else": true, "p": 0.35, "after": [20, 500] },
+        { "need": "carpenter/rotten stairs", "who": "client", "else": true, "p": 0.2, "after": [600, 2500] }
       ],
       "undone": [
         { "wear": 0.2 },
@@ -72,7 +71,8 @@
       "more": [
         { "if": "home.people", "from": 3, "to": 9, "times": 5 },
         { "if": "home.children", "from": 1, "to": 4, "times": 2 },
-        { "if": "person.purse", "from": 0.5, "to": 4, "times": 2 }
+        { "if": "person.purse", "from": 0.5, "to": 4, "times": 2 },
+        { "if": "home.mark/extended", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 10,
       "hands": 2,
@@ -88,15 +88,17 @@
         { "tie": 0.15, "who": "client" },
         { "name": 0.04 },
         { "need": "carpenter/new floor", "who": "client", "p": 0.3 },
-        { "need": "mason/chimney to build", "who": "client", "p": 0.2 }
+        { "need": "mason/chimney to build", "who": "client", "p": 0.2 },
+        { "mark": "extended", "for": 20 }
       ],
       "bad": [
         { "wear": 0.15 },
         { "feel": "anger", "by": 0.25, "of": "house", "who": "client", "says": "the new room that pulled the old wall apart" },
         { "tie": -0.3, "who": "client" },
         { "name": -0.1 },
-        { "need": "mason/damp wall", "who": "client", "p": 0.4 },
-        { "need": "master builder/unpaid bill", "who": "client", "p": 0.3 }
+        { "need": "mason/damp wall", "who": "client", "p": 0.4, "after": [60, 700] },
+        { "need": "master builder/unpaid bill", "who": "client", "p": 0.3 },
+        { "mark": "extended", "for": 20 }
       ],
       "undone": [
         { "feel": "weary", "by": 0.15, "of": "house", "who": "family", "p": 0.5, "says": "years of sleeping three to a bed" },
@@ -106,11 +108,12 @@
     {
       "id": "unpaid bill",
       "to": "home",
-      "rate": 0.004,
+      "rate": 0.0037,
       "more": [
         { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 3 },
         { "if": "place.idle", "from": 0, "to": 0.05, "times": 2 },
-        { "if": "home.age", "from": 3, "to": 15, "times": 0.4 }
+        { "if": "home.age", "from": 3, "to": 15, "times": 0.4 },
+        { "if": "place.harvest", "from": 1, "to": 0.65, "times": 2.5 }
       ],
       "days": 1,
       "wait": 90,
@@ -125,6 +128,7 @@
         { "tie": 0.05, "who": "client" }
       ],
       "bad": [
+        { "till": -25, "who": "worker" },
         { "tie": -0.5, "who": "client" },
         { "name": -0.05 },
         { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "says": "shouting on the doorstep with {by} over a bill" },
@@ -145,7 +149,8 @@
       "rate": 0.012,
       "years": [30, 999],
       "more": [
-        { "if": "place.people", "from": 74, "to": 600, "times": 3 }
+        { "if": "place.people", "from": 74, "to": 600, "times": 3 },
+        { "if": "place.mark/hall", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 40,
       "hands": 4,
@@ -159,13 +164,15 @@
         { "feel": "pride", "by": 0.4, "of": "house", "who": "worker", "says": "raising a hall the whole place walks into" },
         { "feel": "joy", "by": 0.12, "of": "house", "who": "street", "says": "the dance when the new hall opened" },
         { "name": 0.15 },
-        { "news": "{by} raises a new hall in {place}.", "weight": 0.35, "p": 0.4 }
+        { "news": "{by} raises a new hall in {place}.", "weight": 0.35, "p": 0.4 },
+        { "mark": "hall", "on": "place", "for": 80 }
       ],
       "bad": [
         { "name": -0.25 },
         { "feel": "shame", "by": 0.45, "of": "house", "who": "worker", "says": "a hall of theirs that the rain came into" },
         { "feel": "anger", "by": 0.12, "of": "money", "who": "all", "share": 0.08, "says": "paying dues for a hall that leaked" },
-        { "need": "mayor/feud in the town", "p": 0.3 }
+        { "need": "mayor/feud in the town", "p": 0.3 },
+        { "mark": "hall", "on": "place", "for": 80 }
       ],
       "undone": [
         { "feel": "anger", "by": 0.06, "of": "house", "who": "street", "p": 0.5, "says": "the hall that was promised and never built" }
@@ -175,19 +182,21 @@
   "dangers": [
     {
       "id": "money that never came",
-      "rate": 0.06,
+      "rate": 0.055,
       "more": [
         { "if": "place.idle", "from": 0, "to": 0.05, "times": 3 },
-        { "if": "firm.money", "from": 2, "to": -1, "times": 2.5 }
+        { "if": "firm.money", "from": 2, "to": -1, "times": 2.5 },
+        { "if": "place.harvest", "from": 1, "to": 0.65, "times": 2.5 }
       ],
       "of": ["debt"],
       "says": "finished a house and the money for it never came",
       "then": [
+        { "till": -150, "who": "worker" },
         { "feel": "weary", "by": 0.2, "of": "debt", "who": "worker" },
         { "feel": "fear", "by": 0.45, "of": "debt", "who": "worker", "p": 0.2, "says": "the week the wages were due and the box was empty" },
         { "pay": 20, "who": "mates", "p": 0.6 },
-        { "feel": "pride", "by": 0.2, "of": "money", "who": "worker", "p": 0.15, "more": [{ "if": "who.warm", "from": 0.4, "to": 0.8, "times": 3 }], "says": "paying every wage out of their own box" },
-        { "feel": "anger", "by": 0.2, "of": "money", "who": "mates", "p": 0.2, "says": "a Saturday when {by} had no wages for them" },
+        { "feel": "pride", "by": 0.2, "of": "money", "who": "worker", "so": true, "p": 0.15, "more": [{ "if": "who.warm", "from": 0.4, "to": 0.8, "times": 3 }], "says": "paying every wage out of their own box" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "mates", "else": true, "p": 0.5, "says": "a Saturday when {by} had no wages for them" },
         { "feel": "weary", "by": 0.12, "of": "money", "who": "kin", "p": 0.4, "says": "thin suppers while {by} chased money" },
         { "need": "master builder/unpaid bill", "who": "other", "p": 0.6 },
         { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.2 },
@@ -206,21 +215,22 @@
       "of": ["house", "money"],
       "says": "saved on the timber in a house they built",
       "then": [
-        { "need": "carpenter/rotten stairs", "who": "other", "p": 0.3 },
-        { "need": "mason/damp wall", "who": "other", "p": 0.4 },
-        { "need": "roofer/leaking roof", "who": "other", "p": 0.3 },
+        { "need": "carpenter/rotten stairs", "who": "other", "p": 0.3, "after": [400, 2500] },
+        { "need": "mason/damp wall", "who": "other", "p": 0.4, "after": [200, 1800] },
+        { "need": "roofer/leaking roof", "who": "other", "p": 0.3, "after": [100, 1500] },
         { "feel": "anger", "by": 0.25, "of": "house", "who": "other", "p": 0.5, "says": "soft timber that {by} put into their house" },
-        { "tie": -0.3, "who": "other", "p": 0.5 },
-        { "name": -0.08, "p": 0.5 },
+        { "tie": -0.3, "who": "other", "so": true },
+        { "name": -0.08, "so": true },
         { "feel": "shame", "by": 0.25, "of": "house", "who": "worker", "p": 0.2, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.7, "times": 2 }], "says": "knowing the timber was bad and building with it" }
       ]
     },
     {
       "id": "scaffold gave way",
-      "rate": 0.012,
+      "rate": 0.0105,
       "more": [
         { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.5 },
         { "if": "place.rain", "from": 800, "to": 3000, "times": 1.6 },
+        { "if": "place.gales", "from": 0.7, "to": 0.95, "times": 1.8 },
         { "if": "year", "from": 150, "to": 270, "times": 0.3 }
       ],
       "of": ["height"],
