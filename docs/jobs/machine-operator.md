@@ -35,25 +35,25 @@ It asks: doctor (`broken bone`, `deep wound`, `worn lungs`), lawyer (`somebody a
 No finished card asks for its works. Miners, fitters and mechanics stand in when no operator is free. A miner's roof fall stays the miner's.
 
 ## 5. Measured
-`try_job.py`, this card with the plumber's only, years 251 to 300: "nothing that has to be changed", nothing to look at. 35 operators, busy 76 %. 51,068 people live at the end.
+`try_job.py`, this card with the plumber's only, years 251 to 300: "nothing that has to be changed", nothing to look at. 35 operators, busy 77 %. 50,590 people live at the end.
 
 | a year | cases | done well | badly | by themselves | not |
 |---|---|---|---|---|---|
-| drill to run | 118 | 84 % | 5 % | 3 % | 8 % |
-| jammed machine | 71 | 58 % | 7 % | 14 % | 21 % |
-| new machine below | 3.7 | 83 % | 11 % | 2 % | 4 % |
-| caught in a machine | 0.8 | 89 % | 3 % | 0 % | 8 % |
+| drill to run | 121 | 81 % | 5 % | 4 % | 10 % |
+| jammed machine | 73 | 52 % | 7 % | 17 % | 24 % |
+| new machine below | 4.4 | 84 % | 11 % | 1 % | 4 % |
+| caught in a machine | 0.9 | 79 % | 7 % | 7 % | 7 % |
 
-Of 100 operators a year, late: 2.2 catch a hand, 1.1 get the dust, 2.1 go hard of hearing, 1.8 get white fingers. Deaths are very few and swing from run to run: about 3 to 6 in 1,000 a year before year 250, 0 to 2 after.
+Of 100 operators a year, late: 2.5 catch a hand, 1.3 get the dust, 1.9 go hard of hearing, 1.6 get white fingers. Deaths are very few and swing from run to run: about 3 to 5 in 1,000 a year before year 250, 0.5 to 1.5 after. A belt started with somebody inside is kept rare (4 in 1,000 jams done badly), so that it is one cause among several.
 
 Three lives it printed:
 ```
 211  Rocco Morales, 37: dies when the belt was started with them inside it. He leaves 4 children.
 211  Lea Marino, 37: threw the switch with Rocco Morales still inside the machine.
      A year later she won the drilling match at the summer fair.
-231  Tilda Moe: waited with an arm in the rollers while George Moller took them apart.
-241  Tilda Moe: stopped the rollers and got George Moller out.
-216  Karin Madden, 50: could no longer do up the buttons on a child's coat.
+235  Lily Miller, 65: waited with an arm in the rollers while Moira Clancy took them apart.
+237  Moira Clancy, 43: stopped the rollers and got Manuel Wright out.
+216  Karin Madden, 50: could no longer feel a button well enough to do it up.
 221  Karin Madden, 55: was the first at the mine to run the new machine.
 ```
 

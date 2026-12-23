@@ -78,7 +78,7 @@
         { "feel": "pride", "by": 0.15, "of": "machine", "who": "worker", "p": 0.01, "says": "had the belt running again before the shift lost its pay" }
       ],
       "bad": [
-        { "kill": "when the belt was started with them inside it", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 230, "to": 280, "times": 0.15 }] },
+        { "kill": "when the belt was started with them inside it", "who": "worker", "p": 0.004, "more": [{ "if": "year", "from": 230, "to": 280, "times": 0.15 }] },
         { "feel": "shame", "by": 0.75, "of": "machine", "who": "crew", "p": 0.8, "so": true, "says": "threw the switch with {by} still inside the machine" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.15, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
         { "feel": "fear", "by": 0.2, "of": "machine", "who": "worker", "p": 0.05, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "felt the rollers start to take a sleeve" },
@@ -97,7 +97,7 @@
       "undone": [
         { "till": -30, "who": "client" },
         { "need": "fitter/engine to put together", "who": "client", "p": 0.3 },
-        { "need": "storekeeper/credit until payday", "who": "street", "p": 0.1 }
+        { "need": "storekeeper/credit until payday", "who": "street", "p": 0.1, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] }
       ]
     },
     {
@@ -248,7 +248,7 @@
       "then": [
         { "mark": "numb", "on": "person", "who": "worker" },
         { "hurt": [1, 4], "lasting": 0.05, "who": "worker" },
-        { "feel": "shame", "by": 0.2, "of": "tools", "who": "worker", "p": 0.6, "says": "could no longer do up the buttons on a child's coat" }
+        { "feel": "shame", "by": 0.2, "of": "tools", "who": "worker", "p": 0.6, "says": "could no longer feel a button well enough to do it up" }
       ]
     },
     {
