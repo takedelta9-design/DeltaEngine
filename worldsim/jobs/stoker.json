@@ -28,7 +28,7 @@
       ],
       "alone": 0.3,
       "of": ["fire", "work"],
-      "says": "the fire under the boiler had to be fed day and night",
+      "says": "the fire under a boiler at the station gave trouble",
       "done": [
         { "feel": "pride", "by": 0.2, "of": "fire", "who": "worker", "p": 0.004, "more": [{ "if": "place.frost", "from": 0.5, "to": 0.95, "times": 4 }], "says": "held a full head of steam through the coldest night anybody knew" },
         { "tie": 0.05, "who": "crew", "p": 0.3 },

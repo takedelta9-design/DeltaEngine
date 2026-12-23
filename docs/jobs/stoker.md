@@ -17,12 +17,12 @@ A bad fire or a missing shift darkens the town. The ash greys the neighbours' wa
 Asks: station engineer/blackout, doctor/burn, worn lungs and broken bone, mayor/feud in the town, lawyer/somebody accused. Nobody asks for the stoker's works.
 
 ## 5. Measured
-`try_job.py` with the electrician's, station engineer's and technician's cards: nothing that has to be changed. 50,928 alive at the end. 69 stokers, busy 30 %. A year in 251-300: boiler 75, ash 43, flues 6. Dead a year: heat 0.10, bunker 0.02. Alone there are 21 stokers, busy 93 %: how many take it up depends on the other jobs at the station.
+`try_job.py` with all 84 cards side by side: the world fits together, 51,437 alive at the end. 75 stokers, busy 38 %. A year in 251-300: boiler 112, ash 64, flues 9. Dead a year: heat 0.10, bunker 0.04. Alone there are 21 stokers, busy 93 %: how many take it up depends on the other jobs at the station.
 
 Three it printed:
-- Clara Campos, 52, could not bring Luis Cabral round on the stokehold floor.
-- Petar Jensen, 45, held a full head of steam through the coldest night anybody knew.
-- Cait Rafferty, 26, picked warm cinders off the station's ash heap for the stove at home.
+- Helga Westergaard, 53, held a full head of steam through the coldest night anybody knew.
+- Gloria Vargas, 35, went under when the coal in the bunker slid.
+- Jaroslav Volkov, 73, picked warm cinders off the station's ash heap for the stove at home.
 
 ## 6. In the game
 At six the shift goes down black into the red, and comes up black at six. You hear the shovel and the clang of the door, and smell coal and wet ash. Carts of clinker go to the heap, where people with sacks wait. When the dead walk, the stoker is the one who keeps the light on, and nobody else can stand the heat for long.
