@@ -1,0 +1,346 @@
+{
+  "job": "pedlar",
+  "titles": ["pedlar"],
+  "about": "Walks from village to village with a pack, and brings whatever is in it.",
+  "years": 3,
+  "age": 15,
+  "near": [],
+  "draw": { "bold": 0.5, "curious": 0.6, "warm": 0.2, "hard": 0.2, "hot": -0.3 },
+  "hours": [6, 19],
+  "of": ["road", "stranger", "money"],
+  "works": [
+    {
+      "id": "goods from far away",
+      "to": "home",
+      "rate": 0.55,
+      "years": [1, 169],
+      "more": [
+        { "if": "place.people", "from": 360, "to": 40, "times": 1.8 },
+        { "if": "home.children", "from": 0, "to": 3, "times": 1.4 },
+        { "if": "person.purse", "from": 0.4, "to": 4, "times": 1.4 },
+        { "if": "year", "from": 100, "to": 169, "times": 0.5 },
+        { "if": "place.mark/pedlar-fever", "from": 0, "to": 1, "times": 0.3 }
+      ],
+      "days": 8,
+      "wait": 90,
+      "costs": 2,
+      "risk": 0.16,
+      "alone": 0.35,
+      "of": ["stranger"],
+      "says": "bought from a pedlar at the door",
+      "done": [
+        { "tie": 0.05, "who": "client" },
+        { "wear": -0.02, "p": 0.2 },
+        { "feel": "joy", "by": 0.15, "of": "stranger", "who": "family", "p": 0.07, "more": [ { "if": "who.age", "from": 11, "to": 13, "times": 0 } ], "says": "got a painted top out of the pack of {by}" },
+        { "feel": "joy", "by": 0.12, "of": "noise", "else": true, "p": 0.05, "more": [ { "if": "who.age", "from": 11, "to": 13, "times": 0 } ], "says": "blew a tin whistle out of the pack until somebody took it away" },
+        { "feel": "joy", "by": 0.12, "of": "crowd", "who": "family", "p": 0.07, "more": [ { "if": "who.age", "from": 16, "to": 14, "times": 0 }, { "if": "who.age", "from": 25, "to": 32, "times": 0 } ], "says": "went to the dance in something new out of a pedlar's pack" },
+        { "feel": "joy", "by": 0.2, "of": "tools", "who": "client", "p": 0.12, "more": [ { "if": "who.age", "from": 52, "to": 40, "times": 0 }, { "if": "who.mark/spectacles", "from": 0, "to": 1, "times": 0 } ], "says": "bought spectacles from {by} and could do close work again" },
+        { "ease": "weary", "by": 0.25, "so": true },
+        { "mark": "spectacles", "on": "person", "so": true },
+        { "need": "pedlar/money owed on the tally", "who": "client", "p": 0.11, "after": [60, 300], "more": [ { "if": "who.purse", "from": 2.5, "to": 0.5, "times": 2.5 } ] },
+        { "feel": "joy", "by": 0.1, "of": "road", "who": "worker", "p": 0.02, "says": "was given a bed by the fire at the house of {by}" },
+        { "need": "tailor/coat for the winter", "who": "client", "p": 0.02 },
+        { "feel": "pride", "by": 0.15, "of": "money", "who": "worker", "p": 0.004, "says": "came home from the round with an empty pack and a full purse" },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.25, "says": "paid silver to {by} for a ring that turned green" },
+        { "feel": "anger", "by": 0.15, "of": "money", "else": true, "p": 0.4, "says": "saw the colour run out of a pedlar's cloth at the first wash" },
+        { "feel": "anger", "by": 0.15, "of": "tools", "else": true, "p": 0.25, "says": "bought a knife from {by} that bent on the first loaf" },
+        { "hurt": [2, 8], "who": "client", "p": 0.04, "says": "was cut when a cheap blade out of a pedlar's pack snapped" },
+        { "feel": "shame", "by": 0.15, "of": "money", "who": "worker", "p": 0.03, "says": "knew the thread was rotten when they sold it to {by}", "more": [ { "if": "who.warm", "from": 0.3, "to": 0.8, "times": 3 } ] },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "wear": 0.02, "p": 0.3 },
+        { "feel": "weary", "by": 0.06, "of": "house", "who": "client", "p": 0.05, "says": "made do all winter with no needle or salt to be had" },
+        { "need": "tailor/coat to mend", "who": "client", "p": 0.04 }
+      ]
+    },
+    {
+      "id": "news from the next town",
+      "to": "place",
+      "rate": 1.5,
+      "years": [1, 169],
+      "more": [
+        { "if": "place.people", "from": 40, "to": 400, "times": 1.6 },
+        { "if": "year", "from": 100, "to": 169, "times": 0.6 },
+        { "if": "place.mark/pedlar-fever", "from": 0, "to": 1, "times": 0.3 }
+      ],
+      "days": 4,
+      "wait": 120,
+      "risk": 0.22,
+      "alone": 0.3,
+      "near": ["carter"],
+      "of": ["stranger", "road"],
+      "says": "heard news from the next town",
+      "done": [
+        { "feel": "joy", "by": 0.1, "of": "stranger", "who": "street", "p": 0.025, "more": [ { "if": "who.curious", "from": 0.2, "to": 0.8, "times": 3 } ], "says": "sat up to hear a pedlar tell of places they would never see" },
+        { "ease": "fear", "by": 0.15, "who": "street", "p": 0.15 },
+        { "ease": "grief", "by": 0.15, "who": "other", "p": 0.3, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 2.5 } ] },
+        { "tie": 0.2, "who": "other", "p": 0.4 },
+        { "need": "scribe/letter to write", "who": "other", "p": 0.07 },
+        { "feel": "pride", "by": 0.1, "of": "road", "who": "worker", "p": 0.015, "says": "was watched for on the road and run to meet" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "feel": "fear", "by": 0.2, "of": "sickness", "who": "street", "p": 0.07, "says": "lay awake over a pedlar's tale of plague over the hill" },
+        { "feel": "fear", "by": 0.15, "of": "fire", "who": "street", "p": 0.04, "says": "heard from a pedlar how a whole street burnt in one night and nobody got out" },
+        { "feel": "anger", "by": 0.3, "of": "crowd", "who": "other", "p": 0.45, "says": "heard what {by} had told about them from door to door" },
+        { "tie": -0.45, "who": "other", "so": true },
+        { "need": "mayor/feud in the town", "p": 0.1 },
+        { "need": "healer/evil eye", "p": 0.05 },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.04, "of": "road", "who": "street", "p": 0.05, "says": "heard nothing from outside from one harvest to the next" }
+      ]
+    },
+    {
+      "id": "sickness in the bag",
+      "to": "place",
+      "rate": 0.14,
+      "years": [1, 169],
+      "more": [
+        { "if": "place.people", "from": 40, "to": 400, "times": 2 },
+        { "if": "year", "from": 100, "to": 169, "times": 0.5 }
+      ],
+      "days": 2,
+      "wait": 90,
+      "risk": 0.4,
+      "of": ["sickness"],
+      "says": "had a fever come in a pedlar's bundle",
+      "done": [
+        { "till": -3, "who": "worker", "p": 0.3 },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "mark": "pedlar-fever", "on": "place", "for": 6 },
+        { "need": "healer/fever to watch", "who": "street", "p": 0.35 },
+        { "need": "doctor/high fever", "who": "street", "p": 0.35 },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.4 },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.4 },
+        { "need": "healer/fever to watch", "who": "kin", "p": 0.2 },
+        { "need": "doctor/high fever", "who": "kin", "p": 0.2 },
+        { "need": "watchman/stranger at the gate", "p": 0.5, "after": [10, 90] },
+        { "feel": "fear", "by": 0.3, "of": "stranger", "who": "street", "p": 0.4, "more": [ { "if": "who.age", "from": 14, "to": 12, "times": 0 } ], "says": "barred the door to anybody with a pack after the fever that came in one" },
+        { "feel": "shame", "by": 0.3, "of": "sickness", "who": "worker", "p": 0.3, "says": "learnt that the fever had gone from door to door in their own bundle" },
+        { "name": -0.1 },
+        { "news": "A fever has come to {place} in a pedlar's bundle, and doors stay shut to all who come by road.", "weight": 0.3, "p": 0.08 }
+      ],
+      "undone": [
+        { "mark": "nothing came", "on": "place", "for": 0 }
+      ]
+    },
+    {
+      "id": "money owed on the tally",
+      "to": "home",
+      "rate": 0,
+      "years": [1, 169],
+      "days": 2,
+      "wait": 90,
+      "costs": 5,
+      "risk": 0.22,
+      "alone": 0.1,
+      "says": "had a pedlar's tally to pay off",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "feel": "pride", "by": 0.1, "of": "debt", "who": "client", "p": 0.03, "says": "paid off the last penny of a pedlar's tally" },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.2, "of": "debt", "who": "client", "p": 0.45, "says": "had {by} at the door for money while the neighbours listened" },
+        { "feel": "anger", "by": 0.2, "of": "debt", "else": true, "p": 0.5, "says": "found that the pedlar had written more on the tally than was ever bought" },
+        { "feel": "anger", "by": 0.2, "of": "debt", "who": "worker", "p": 0.2, "says": "walked three times to the door of {by} for money that was not there" },
+        { "tie": -0.35, "who": "client" },
+        { "need": "police officer/quarrel at home", "who": "client", "p": 0.25 },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.2 },
+        { "till": -6, "who": "worker", "p": 0.5 },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.04 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.08, "of": "debt", "who": "client", "p": 0.4, "says": "owed a pedlar and watched the road with a sinking heart" }
+      ]
+    },
+    {
+      "id": "drops from the pack",
+      "to": "person",
+      "rate": 0.004,
+      "years": [1, 169],
+      "more": [
+        { "if": "person.age", "from": 22, "to": 16, "times": 0 },
+        { "if": "person.lame", "from": 0, "to": 0.15, "times": 4 },
+        { "if": "person.weary", "from": 0, "to": 0.14, "times": 3 },
+        { "if": "person.grief", "from": 0, "to": 0.5, "times": 2 },
+        { "if": "person.purse", "from": 2, "to": 0.4, "times": 2 },
+        { "if": "year", "from": 90, "to": 169, "times": 0.6 }
+      ],
+      "days": 2,
+      "wait": 90,
+      "costs": 1.5,
+      "risk": 0.3,
+      "alone": 0.25,
+      "of": ["medicine", "stranger"],
+      "says": "bought a bottle of drops from a pedlar",
+      "done": [
+        { "ease": "weary", "by": 0.3, "who": "client", "p": 0.6 },
+        { "feel": "joy", "by": 0.1, "of": "medicine", "who": "client", "p": 0.12, "says": "swore by the drops out of the pack of {by}" },
+        { "tie": 0.12, "who": "client" }
+      ],
+      "bad": [
+        { "kill": "after drinking a pedlar's drops", "who": "client", "p": 0.006, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 3 } ] },
+        { "feel": "shame", "by": 0.45, "of": "medicine", "who": "worker", "says": "sold the drops that {by} died of", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.15 },
+        { "need": "doctor/high fever", "who": "client", "p": 0.15 },
+        { "hurt": [3, 20], "who": "client", "p": 0.4, "says": "was sick for days from a pedlar's drops" },
+        { "feel": "anger", "by": 0.3, "of": "medicine", "who": "client", "p": 0.4, "says": "paid {by} good money for coloured water" },
+        { "tie": -0.4, "who": "client" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "need": "healer/herb drink", "who": "client", "p": 0.3 },
+        { "need": "apothecary/ointment", "who": "client", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "something to sell",
+      "to": "home",
+      "rate": 0.05,
+      "years": [1, 169],
+      "more": [
+        { "if": "person.purse", "from": 1.6, "to": 0.4, "times": 4 },
+        { "if": "person.purse", "from": 1.6, "to": 4, "times": 0.2 },
+        { "if": "place.harvest", "from": 1.0, "to": 0.55, "times": 3 }
+      ],
+      "days": 2,
+      "wait": 90,
+      "risk": 0.2,
+      "alone": 0.2,
+      "dues": true,
+      "says": "looked out something to sell to a pedlar",
+      "done": [
+        { "pay": 4, "who": "client" },
+        { "till": 4, "who": "worker" },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "family", "p": 0.12, "more": [ { "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 16, "to": 14, "times": 0 }, { "if": "who.age", "from": 35, "to": 50, "times": 0 } ], "says": "sold her hair to a pedlar for the price of bread" },
+        { "feel": "pride", "by": 0.12, "of": "money", "who": "family", "p": 0.12, "more": [ { "if": "who.age", "from": 12, "to": 15, "times": 0 } ], "says": "earned a first penny with a bag of rags and rabbit skins" }
+      ],
+      "bad": [
+        { "pay": 1, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.5, "says": "saw {by} weigh the rags with a thumb on the scale" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "money", "who": "client", "p": 0.2, "says": "had something to sell and nobody came by to buy it" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.15 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "robbed on the road",
+      "rate": 0.025,
+      "years": [1, 169],
+      "more": [
+        { "if": "place.woods", "from": 0, "to": 1, "times": 2 },
+        { "if": "year", "from": 40, "to": 140, "times": 0.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }
+      ],
+      "of": ["road", "night"],
+      "says": "was robbed on the road",
+      "then": [
+        { "kill": "at the hands of robbers on the road", "who": "worker", "p": 0.06 },
+        { "news": "{who} the pedlar was found dead beside the road near {place}, and the pack was gone.", "weight": 0.4, "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "need": "police officer/somebody missing", "who": "kin", "p": 0.5, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "till": -25, "who": "boss" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "boss", "p": 0.5, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 } ], "says": "lost a packload of goods to the thieves who stopped {by}" },
+        { "feel": "fear", "by": 0.5, "of": "road", "who": "worker", "p": 0.7, "says": "was stopped on the road and stripped of the pack" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.35 },
+        { "hurt": [3, 18], "lasting": 0.04, "else": true, "says": "was beaten and left in the ditch by robbers" },
+        { "feel": "fear", "by": 0.2, "of": "road", "who": "kin", "p": 0.4, "says": "heard what had been done to {by} on the road" }
+      ]
+    },
+    {
+      "id": "set on by a farm dog",
+      "rate": 0.1,
+      "years": [1, 169],
+      "more": [
+        { "if": "worker.skill", "from": 0.1, "to": 0.8, "times": 0.4 }
+      ],
+      "of": ["dog", "animal"],
+      "says": "was set on by a farm dog",
+      "then": [
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.12 },
+        { "hurt": [1, 10], "lasting": 0.02, "else": true, "says": "was bitten in the leg at a farm gate" },
+        { "feel": "fear", "by": 0.25, "of": "dog", "who": "worker", "p": 0.2, "says": "was pulled down by the dog {other} keeps" },
+        { "tie": -0.2, "who": "other", "p": 0.5 },
+        { "feel": "anger", "by": 0.15, "of": "dog", "who": "other", "p": 0.12, "says": "saw {by} take a stick to the dog" }
+      ]
+    },
+    {
+      "id": "caught by snow on the road",
+      "rate": 0.02,
+      "season": "winter",
+      "years": [1, 169],
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 0.95, "times": 4 },
+        { "if": "place.warm", "from": 16, "to": 4, "times": 2 },
+        { "if": "place.warm", "from": 16, "to": 24, "times": 0.15 },
+        { "if": "person.age", "from": 45, "to": 70, "times": 2 }
+      ],
+      "of": ["cold", "road", "night"],
+      "says": "was caught by snow between two villages",
+      "then": [
+        { "kill": "of cold on the road between two villages", "who": "worker", "p": 0.05, "more": [ { "if": "who.age", "from": 45, "to": 70, "times": 2 } ] },
+        { "news": "{who} the pedlar was found frozen in a drift near {place} with the pack still on.", "weight": 0.4, "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "need": "police officer/somebody missing", "who": "kin", "p": 0.6, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "feel": "joy", "by": 0.3, "of": "house", "who": "worker", "p": 0.3, "says": "was taken in out of the snow by {other}" },
+        { "tie": 0.4, "who": "other", "so": true },
+        { "hurt": [8, 40], "lasting": 0.07, "who": "worker", "p": 0.3, "says": "lost toes to the frost on the road" },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.35 },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.35 },
+        { "feel": "fear", "by": 0.3, "of": "cold", "who": "worker", "p": 0.3, "says": "thought they would die in the snow with the pack on" },
+        { "feel": "fear", "by": 0.15, "of": "night", "who": "kin", "p": 0.35, "says": "sat up all night for {by} to come in out of the snow" }
+      ]
+    },
+    {
+      "id": "bent under the pack",
+      "rate": 0.015,
+      "years": [1, 169],
+      "more": [
+        { "if": "worker.years", "from": 7, "to": 3, "times": 0 },
+        { "if": "worker.years", "from": 8, "to": 25, "times": 5 },
+        { "if": "person.age", "from": 35, "to": 65, "times": 2 }
+      ],
+      "of": ["work"],
+      "says": "could not straighten their back any more from carrying the pack",
+      "then": [
+        { "hurt": [5, 25], "lasting": 0.12, "who": "worker" },
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "worker", "p": 0.4, "says": "wondered what they would eat once the pack was too heavy to lift" },
+        { "tie": -0.2, "who": "kin", "p": 0.25 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.25, "after": [5, 60] }
+      ]
+    },
+    {
+      "id": "taken for a thief",
+      "rate": 0.04,
+      "years": [1, 169],
+      "more": [
+        { "if": "place.people", "from": 300, "to": 40, "times": 2 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 2 },
+        { "if": "year", "from": 100, "to": 169, "times": 0.6 }
+      ],
+      "of": ["stranger", "law", "crowd"],
+      "says": "was at the door the day something went missing",
+      "then": [
+        { "need": "police officer/theft", "who": "other", "p": 0.5 },
+        { "feel": "shame", "by": 0.25, "of": "law", "who": "worker", "p": 0.6, "says": "had the pack turned out in the street by {other}" },
+        { "tie": -0.35, "who": "other" },
+        { "feel": "fear", "by": 0.1, "of": "stranger", "who": "other", "p": 0.3, "says": "counted the spoons after {by} had gone" },
+        { "hurt": [2, 12], "who": "worker", "p": 0.07, "says": "was beaten by men who swore they had been robbed" },
+        { "name": -0.06 }
+      ]
+    }
+  ]
+}
