@@ -22,16 +22,16 @@ All rates are guesses. I found no count of hurt or killed mill men.
 - **Asked by:** the miller, when the stones ran empty and split. The miller also takes the hand as second best for grinding.
 
 ## 5. Measured
-"nothing that has to be changed".
-- People: 21 in years 1 to 50, 58 in 51 to 100, 63 in 101 to 150. The last figure averages 50 years, the job lasts 29 of them: about 110 while it exists.
-- Busy 55 % (61 % beside the other finished cards). Sacks 262 a year (93 % well, 2 % not done), stones 79, door 14, wheel 5. The same averaging makes these low for 101 to 129.
-- A year, of 100 hands: back 5.5, itch 5.9, ladder 0.9, flour taken 0.9, rupture 0.7. About 14 dead in 129 years, some of them customers under the hoist.
-- Two "to look at" lines (`person.lame`, `person.weary`): alone, nobody is lame or tired. Beside the other cards both are gone.
+"nothing that has to be changed", beside all other cards.
+- People: 16 in years 1 to 50, 40 in 51 to 100, 43 in 101 to 150. The last figure averages 50 years, the job lasts 29 of them: about 75 while it exists.
+- Busy 70 %. In years 101 to 150, a year: sacks 219 (89 % well, 4 % not done), stones 66, door 40, wheel 4. The same averaging makes these low for 101 to 129.
+- A year, of 100 hands: back 6, itch 7, ladder 1, flour taken 1, rupture 0.6.
+- In 129 years: 8 dead, 5 hands and 3 people under the hoist. It swings between runs.
 
 Lives it printed:
-- "Johanna Lund, 56: was told to leave the full sacks to younger ones. Behind it: felt the back give way under a sack."
-- "Jack Gale, 68: heard what had been coming home in Luke Gale's pockets."
-- With the other cards: "Zora Stanek, 16: weeks in a chair waiting for a bone to knit. Behind it: broke a bone; and behind that: went down the mill ladder with a sack on top."
+- "the weeks Frank Miller lay flat and nothing came in. Behind it: Frank Miller, felt the back give way under a sack." (Henry Miller, 74, year 106)
+- "has worn a truss since and dreads every full sack. Behind it: was ruptured swinging a sack on to the shoulder." (Elisa Herrera, 54, year 64)
+- "lost a leg under Simon Hayward's saw. Behind it: broke a bone; and behind that: went down the mill ladder with a sack on top." (Wendy Mercer, 47, year 102)
 
 ## 6. In the game
 From five the hoist creaks and carts queue. All day a white figure climbs the ladder bent under a sack. On dressing days the steel bill taps on stone. At dusk the hand wheels a sack to an old woman's door. Once the dead walk: a strong carrier who knows every loft and can keep a mill turning. Not built.

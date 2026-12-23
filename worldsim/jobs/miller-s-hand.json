@@ -23,7 +23,7 @@
       "wait": 14,
       "risk": 0.1,
       "alone": 0.3,
-      "of": ["work", "height"],
+      "of": ["height", "work"],
       "says": "the grain stood in sacks at the mill door",
       "done": [
         { "tie": 0.04, "who": "client" },
@@ -38,7 +38,7 @@
         { "hurt": [6, 20], "lasting": 0.08, "so": true, "p": 0.15, "says": "showed off with one sack too many and paid for it with the back" }
       ],
       "bad": [
-        { "kill": "under a sack that fell from the mill hoist", "who": "other", "p": 0.004 },
+        { "kill": "under a sack that fell from the mill hoist", "who": "other", "p": 0.0012 },
         { "feel": "shame", "by": 0.6, "of": "work", "who": "worker", "so": true, "says": "let a sack fall from the hoist on {other}" },
         { "news": "A sack falls from the hoist of the mill at {place} on somebody standing below.", "weight": 0.5, "so": true },
         { "till": -4, "who": "client", "p": 0.5 },
@@ -206,7 +206,7 @@
         { "if": "person.age", "from": 22, "to": 45, "times": 2 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
       ],
-      "of": ["work"],
+      "of": ["sickness"],
       "says": "was ruptured swinging a sack on to the shoulder",
       "then": [
         { "kill": "of a rupture that twisted in the night", "who": "worker", "p": 0.05, "more": [{ "if": "year", "from": 99, "to": 101, "times": 0.2 }] },
