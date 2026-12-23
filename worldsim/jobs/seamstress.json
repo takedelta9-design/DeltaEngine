@@ -56,7 +56,7 @@
         { "feel": "shame", "by": 0.2, "of": "crowd", "who": "client", "p": 0.5, "says": "stood at the feast in a dress that did not fit" },
         { "tie": -0.25, "who": "client" },
         { "name": -0.07 },
-        { "need": "cutter/spoiled cloth", "p": 0.15 }
+        { "need": "cutter/spoiled cloth", "who": "worker", "p": 0.15 }
       ],
       "undone": [
         { "feel": "shame", "by": 0.1, "of": "money", "who": "client", "p": 0.12, "more": [{ "if": "person.purse", "from": 3, "to": 0.5, "times": 2 }], "says": "went to the feast in the old dress and felt every eye" }
@@ -78,7 +78,7 @@
       "risk": 0.1,
       "alone": 0.45,
       "of": ["crowd", "money"],
-      "says": "needed a dress for the wedding",
+      "says": "had a wedding dress to be sewn",
       "done": [
         { "feel": "joy", "by": 0.15, "of": "family", "who": "client", "p": 0.5, "more": [{ "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }], "says": "was married in a dress {by} had sat up three nights over" },
         { "feel": "joy", "by": 0.15, "of": "family", "who": "other", "p": 0.5, "more": [{ "if": "who.woman", "from": 1, "to": 0, "times": 0 }], "says": "was married in a dress sewn new for the day" },
@@ -95,7 +95,8 @@
         { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.3, "says": "spoiled the dress for {by}'s wedding the night before it was wanted" }
       ],
       "undone": [
-        { "feel": "shame", "by": 0.1, "of": "money", "who": "client", "p": 0.3, "more": [{ "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 2, "to": 0.4, "times": 2 }], "says": "was married in a borrowed dress" }
+        { "feel": "shame", "by": 0.1, "of": "money", "who": "client", "p": 0.3, "more": [{ "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 2, "to": 0.4, "times": 2 }], "says": "was married in a borrowed dress" },
+        { "feel": "shame", "by": 0.1, "of": "money", "who": "other", "p": 0.3, "more": [{ "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 2, "to": 0.4, "times": 2 }], "says": "was married in a borrowed dress" }
       ]
     },
     {

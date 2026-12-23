@@ -4,7 +4,7 @@
 From year 115, at the cloth mill. Sews by the piece: feast and wedding dresses, black for a burial, shirts for the mill. First needle and lamp, from about 165 the treadle, late clothes off the shelf. Without the job people sew at home or go in old clothes, the mill loses orders, and mourners have no black.
 
 ## 2. What turns up
-A year, at the end (most): dress for a feast 740 (1100), by women with money or joy. Wedding dress 140 (170). Shirts by the dozen 600 (1300), a mill's order. Mourning black 70 (130). The last three thin out after 220 to 240, feast dresses after 190.
+A year, at the end (most): dress for a feast 740 (1100), by women with money or joy. Wedding dress 140 (170). Shirts by the dozen 600 (1300), a mill's order. Mourning black 70 (130). The last three thin out after 220 to 240, feast dresses after 190. The bride's dress is hers, the groom's suit the tailor's.
 
 - A plain shirt by hand took 11 hours (a magazine of 1782) or 14, by machine 1 h 16 (a maker's test of 1861, seen quoted in a forum). In the 1820s a woman sewed 6 to 9 a week. Days per work are still guesses.
 - A mid-19th century London table has 6,269 seamstresses in some 2.4 million people, 1 in 375. The game has 1 in 350 at the end.
@@ -22,16 +22,16 @@ I saw these only in search summaries. The pages did not open.
 Asks: doctor (worn lungs, fever, burn), fire fighter and watchman (lamp), mayor (feud), mill owner (orders, strike when the price is cut), cutter (spoiled cloth), storekeeper (credit), apothecary (eyes), itself (the copied dress, the dozen sewn again). No finished card asks for its works yet.
 
 ## 5. Measured
-Nothing to be changed, nothing to look at. 84, 198, 230, 148 seamstresses in the last four half-centuries, busy 47 % at the end. Slack weeks 23 a year (15 of 100), eyes 3 to 12, cough 2 to 7, needle 1 to 6, lamp 0.2 to 2. About 0.1 die of it a year, not counting lungs.
+Nothing to be changed, nothing to look at. 84, 198, 230, 148 seamstresses in the last four half-centuries, busy 47 % at the end. Slack weeks 23 a year (15 of 100), eyes 3 to 12, cough 2 to 7, needle 1 to 6, lamp 0.2 to 2. 0.02 to 0.26 die of it a year by half-century, not counting lungs.
 
 - 115 Tove Eklund, 26: thought Linnea Norgaard dressed above their station at the feast.
 - 138 Johanna Moller, 39: found that what they had told Kjell Eklund over the pins was all round the street.
 - 155 Marina Ahern, 28: kept the children fed by the needle after a death in the family.
 
-With the 41 finished cards (one line of this card was fixed afterwards):
-- 167 Igor Ivanov, 33: lost the house of Zora Babic to the fire. Behind it: Zora dozed over the sewing and knocked the lamp into it.
-- 172 Britta Halvorsen, 40: of worn lungs. Behind it: the close, linty sewing room.
-- 154 Dervla Sweeney, 70: got the better of Aideen Rennie in a feud. Behind it: a new dress for a feast.
+With the tailor, the cutter and the 41 finished cards: nothing to be changed, 140 seamstresses, busy 51 %.
+- 177 Catalina Silva, 35: lost Mats Silva to a fire. Behind it: dozed over the sewing and knocked the lamp into it.
+- 216 Pilar Westergaard, 41: of worn lungs. Behind it: the close, linty sewing room.
+- 298 Harry Parker, 60: got the better of Clodagh Wright in a feud. Behind it: Clodagh's new dress for a feast.
 
 ## 6. In the game
 Morning: bundles of cut cloth carried from the mill. Day: fittings, pins in the mouth, talk at an open door, a treadle clattering. Evening: one lit window till ten, all night before a feast. After a death: black cloth on the table. Late summer: idle on the step. When the dead walk: mends, sews bandages, bags, tents and sleeves too thick to bite through. The lit window draws them.
