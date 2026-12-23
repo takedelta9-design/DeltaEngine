@@ -28,18 +28,18 @@
         { "tie": 0.15, "who": "other", "p": 0.2 }
       ],
       "bad": [
-        { "need": "police officer/theft", "p": 0.35 },
-        { "need": "herdsman/stray cattle", "p": 0.15 },
-        { "feel": "anger", "by": 0.2, "of": "night", "who": "other", "p": 0.1, "says": "was got out of bed by {by} for nothing" },
-        { "feel": "shame", "by": 0.25, "of": "night", "who": "other", "p": 0.08, "says": "had the whole place hear from {by} at what hour they came home" },
+        { "need": "police officer/theft", "p": 0.15 },
+        { "need": "herdsman/stray cattle", "p": 0.1 },
+        { "feel": "anger", "by": 0.08, "of": "night", "who": "other", "p": 0.1, "says": "was got out of bed by {by} for nothing" },
+        { "feel": "shame", "by": 0.12, "of": "night", "who": "other", "p": 0.08, "says": "had the whole place hear from {by} at what hour they came home" },
         { "tie": -0.3, "who": "other", "p": 0.2 },
         { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.15, "says": "was found asleep on watch" },
         { "tie": -0.25, "who": "boss", "p": 0.15 },
         { "name": -0.06 }
       ],
       "undone": [
-        { "need": "police officer/theft", "p": 0.15 },
-        { "need": "herdsman/stray cattle", "p": 0.1 },
+        { "need": "police officer/theft", "p": 0.2 },
+        { "need": "herdsman/stray cattle", "p": 0.15 },
         { "feel": "fear", "by": 0.2, "of": "night", "who": "street", "p": 0.012, "says": "heard somebody try the shutters with nobody about" }
       ]
     },
@@ -84,7 +84,7 @@
         { "need": "roofer/leaking roof", "who": "client", "p": 0.3 },
         { "feel": "anger", "by": 0.3, "of": "fire", "who": "client", "p": 0.35, "says": "heard {by} shout only when the roof was already alight" },
         { "tie": -0.35, "who": "client", "p": 0.5 },
-        { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "p": 0.35, "says": "saw the fire at {by}'s too late" },
+        { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "p": 0.35, "says": "saw the fire at {by}'s too late", "more": [ { "if": "case.dead", "from": 0, "to": 1, "times": 0 } ] },
         { "feel": "shame", "by": 0.7, "of": "fire", "who": "worker", "says": "was on watch the night somebody burned at {by}'s", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "need": "mayor/feud in the town", "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "name": -0.12 }
@@ -134,7 +134,7 @@
       ],
       "undone": [
         { "need": "police officer/theft", "p": 0.12 },
-        { "feel": "fear", "by": 0.25, "of": "stranger", "who": "other", "p": 0.08, "says": "saw a strange face at the window in the dead of night" }
+        { "feel": "fear", "by": 0.15, "of": "stranger", "who": "other", "p": 0.08, "says": "saw a strange face at the window in the dead of night" }
       ]
     },
     {
@@ -167,13 +167,13 @@
       ],
       "bad": [
         { "kill": "of the cold, found too late in the night", "who": "client", "p": 0.15 },
-        { "hurt": [10, 40], "lasting": 0.08, "who": "client", "says": "lost toes to the frost" },
+        { "hurt": [10, 40], "lasting": 0.08, "who": "client", "p": 0.4, "says": "lost toes to the frost" },
         { "feel": "shame", "by": 0.3, "of": "cold", "who": "worker", "p": 0.4, "says": "went past {by} in the dark and found them only on the way back" },
         { "name": -0.04 }
       ],
       "undone": [
         { "kill": "of the cold, lying out in the night", "who": "client", "p": 0.2 },
-        { "hurt": [10, 40], "lasting": 0.08, "who": "client", "p": 0.4, "says": "was half frozen after a night out of doors" }
+        { "hurt": [10, 40], "lasting": 0.08, "who": "client", "p": 0.6, "says": "was half frozen after a night out of doors" }
       ]
     }
   ],
@@ -206,6 +206,7 @@
       "says": "was set upon on the night round",
       "then": [
         { "kill": "of a blow taken on the night round", "who": "worker", "p": 0.01 },
+        { "need": "lawyer/somebody accused", "who": "other", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "tie": -0.6, "who": "other" },
         { "feel": "shame", "by": 0.3, "of": "night", "who": "other", "p": 0.6, "says": "lifted a hand to {by} one night, in drink", "more": [ { "if": "who.age", "from": 45, "to": 65, "times": 0.05 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 } ] },
         { "hurt": [4, 20], "lasting": 0.05, "who": "worker", "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
@@ -251,7 +252,7 @@
         { "if": "person.age", "from": 30, "to": 18, "times": 0.2 },
         { "if": "person.hard", "from": 0.7, "to": 0.2, "times": 2.5 },
         { "if": "person.grief", "from": 0.1, "to": 0.7, "times": 3 },
-        { "if": "person.weary", "from": 0.05, "to": 0.5, "times": 2 }
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2 }
       ],
       "of": ["drink"],
       "says": "took to the bottle to get through the nights",
