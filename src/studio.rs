@@ -969,7 +969,7 @@ struct VO {
                 .fold(0.0,f32::max);
             q.write_buffer(&self.air, 0, bytemuck::bytes_of(&air));
             let head_j = s.rest.j[s.d.bone("head")];
-            let finish = [s.c.fiber[2], s.c.fiber[3]];
+            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
@@ -1314,7 +1314,7 @@ struct VO {
                 .fold(0.0, f32::max);
             q.write_buffer(&self.air, 0, bytemuck::bytes_of(&air));
             let head_j = s.rest.j[head_b];
-            let finish = [s.c.fiber[2], s.c.fiber[3]];
+            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
@@ -1801,7 +1801,7 @@ struct VO {
                 .fold(0.0, f32::max);
             q.write_buffer(&cg.air, 0, bytemuck::bytes_of(&air));
             let head_j = s.rest.j[head_b];
-            let finish = [s.c.fiber[2], s.c.fiber[3]];
+            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
