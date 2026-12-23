@@ -1,0 +1,175 @@
+{
+  "job": "parts clerk",
+  "titles": ["parts clerk"],
+  "about": "Finds the one number among ten thousand that fits. If it is wrong, a car stops somewhere.",
+  "years": 2,
+  "near": ["storekeeper", "storeroom hand", "clerk"],
+  "draw": { "curious": 0.4, "bold": -0.4, "hard": 0.1 },
+  "hours": [7, 17],
+  "of": ["machine", "tools"],
+  "works": [
+    {
+      "id": "part to find",
+      "to": "firm",
+      "at": ["Garage"],
+      "rate": 12,
+      "years": [198, 999],
+      "days": 12,
+      "wait": 30,
+      "costs": 3,
+      "risk": 0.1,
+      "alone": 0.35,
+      "of": ["machine"],
+      "says": "needed parts that nobody had on the shelf",
+      "done": [
+        { "name": 0.01 },
+        { "tie": 0.04, "who": "client", "p": 0.2 },
+        { "feel": "pride", "by": 0.22, "of": "work", "who": "worker", "p": 0.001, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 3 }], "says": "found a part three valleys away for a car nobody makes any more" },
+        { "feel": "joy", "by": 0.18, "of": "road", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "p": 0.003, "call": "saved", "says": "had a part turned up for a car everybody had given up on" },
+        { "tie": 0.2, "who": "other", "so": "saved" }
+      ],
+      "bad": [
+        { "need": "parts clerk/wrong part", "who": "client", "same": true, "p": 0.7, "call": "noticed" },
+        { "name": -0.03, "else": "noticed", "call": "fitted" },
+        { "need": "mechanic/brakes to mend", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "so": "fitted", "p": 0.35, "call": "pads", "after": [10, 90] },
+        { "need": "mechanic/car that will not start", "else": "pads", "p": 0.5, "after": [3, 60] },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "so": "fitted", "p": 0.35, "says": "found out on the road that {client}'s garage had fitted the wrong thing" },
+        { "till": -3, "who": "client" }
+      ],
+      "undone": [
+        { "till": -4, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.2, "says": "had a car on the ramp for weeks while nobody could find its part" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "p": 0.3, "says": "waited a month for a part that never came" },
+        { "need": "machinist/part to turn", "who": "client", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "wrong part",
+      "to": "firm",
+      "at": ["Garage"],
+      "rate": 1,
+      "years": [198, 999],
+      "more": [
+        { "if": "year", "from": 270, "to": 300, "times": 0.6 }
+      ],
+      "days": 3,
+      "wait": 6,
+      "risk": 0.14,
+      "alone": 0.4,
+      "of": ["machine"],
+      "says": "was sent the wrong part",
+      "done": [
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "p": 0.06, "says": "waited another week because the wrong part came first" },
+        { "tie": -0.05, "who": "other", "p": 0.3 },
+        { "feel": "pride", "by": 0.16, "of": "work", "who": "worker", "p": 0.01, "says": "caught a wrong number on a box before it went into a car" }
+      ],
+      "bad": [
+        { "name": -0.1, "p": 0.3, "call": "gave" },
+        { "kill": "when a wrong part gave way on the road", "cause": "accident", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "p": 0.02, "so": "gave", "call": "dead" },
+        { "need": "mechanic/brakes to mend", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "so": "gave", "p": 0.5, "call": "brakes" },
+        { "need": "mechanic/car that will not start", "else": "brakes" },
+        { "need": "fire fighter/people in a wreck", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "so": "gave", "p": 0.05, "call": "trapped" },
+        { "need": "mechanic/wreck to repair", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "so": "gave", "p": 0.15 },
+        { "feel": "fear", "by": 0.35, "of": "road", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "so": "gave", "says": "felt something give under the floor, far from anywhere" },
+        { "tie": -0.3, "who": "other", "so": "gave" },
+        { "feel": "shame", "by": 0.45, "of": "work", "who": "worker", "so": "gave", "says": "sent out one wrong number, and {other} was left at the roadside with it" },
+        { "feel": "grief", "by": 0.55, "of": "work", "who": "worker", "so": "dead", "says": "read one figure wrong on a box, and {other} died of it" },
+        { "feel": "anger", "by": 0.55, "of": "money", "who": "bereaved", "more": [{ "if": "who.age", "from": 14, "to": 12, "times": 0 }], "so": "dead", "says": "learnt that one wrong number from {by} had cost them {other}" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "dead", "p": 0.2 },
+        { "leave": "sacked", "who": "worker", "so": "gave", "p": 0.08, "says": "was let go over a wrong part that stopped a car on the road" }
+      ],
+      "undone": [
+        { "till": -3, "who": "client" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "p": 0.2, "says": "was told the wrong part would have to do until somebody came" },
+        { "need": "mechanic/car that will not start", "who": "other", "more": [{ "if": "who.age", "from": 19, "to": 17, "times": 0 }, { "if": "who.age", "from": 72, "to": 86, "times": 0 }], "p": 0.1 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "shelf comes down",
+      "rate": 0.012,
+      "of": ["tools"],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 0, "times": 2 },
+        { "if": "person.grief", "from": 0, "to": 0.4, "times": 1.6 }
+      ],
+      "says": "pulled a top shelf of gearboxes down on themselves",
+      "then": [
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.4, "call": "broke" },
+        { "hurt": [2, 10], "who": "worker", "else": "broke", "p": 0.8 },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "boss", "p": 0.25, "says": "had stacked the heavy boxes high to save a shelf" }
+      ]
+    },
+    {
+      "id": "the count does not come out",
+      "rate": 0.03,
+      "of": ["money"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 270, "to": 300, "times": 0.4 }
+      ],
+      "says": "came up short when the shelves were counted",
+      "then": [
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "worker", "p": 0.6, "says": "counted the shelves three times over and came up short each time" },
+        { "tie": -0.25, "who": "boss", "p": 0.5 },
+        { "need": "accountant/books that do not add up", "who": "boss", "p": 0.2 },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "worker", "p": 0.2, "call": "eyed", "says": "was looked at as if they had carried the stock home under their coat" },
+        { "leave": "sacked", "who": "worker", "p": 0.06, "so": "eyed", "says": "was let go over a count that would not come out" }
+      ]
+    },
+    {
+      "id": "took from the shelf",
+      "rate": 0.009,
+      "of": ["law"],
+      "more": [
+        { "if": "person.purse", "from": 1.2, "to": 0.3, "times": 4 },
+        { "if": "person.bold", "from": 0.3, "to": 0.75, "times": 2.5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 }
+      ],
+      "says": "began to sell parts out of the back door",
+      "then": [
+        { "purse": 6, "who": "worker" },
+        { "name": -0.3, "p": 0.3, "call": "caught" },
+        { "leave": "sacked", "who": "worker", "so": "caught", "says": "was turned out of the garage for selling its parts" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "caught", "p": 0.4 },
+        { "feel": "shame", "by": 0.45, "of": "family", "who": "kin", "so": "caught", "p": 0.7, "more": [{ "if": "who.age", "from": 12, "to": 10, "times": 0 }], "says": "found out that {by} had been selling what was not theirs" },
+        { "tie": -0.5, "who": "boss", "so": "caught" },
+        { "feel": "fear", "by": 0.2, "of": "law", "who": "worker", "else": "caught", "p": 0.4, "says": "lay awake counting what had gone out in their coat pocket" }
+      ]
+    },
+    {
+      "id": "crates of iron",
+      "rate": 0.01,
+      "of": ["tools"],
+      "more": [
+        { "if": "person.age", "from": 30, "to": 55, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 1.6 }
+      ],
+      "says": "lifted one crate of iron too many",
+      "then": [
+        { "hurt": [3, 14], "who": "worker", "lasting": 0.06 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.5, "says": "can no longer lift a gearbox without thinking of their back" }
+      ]
+    },
+    {
+      "id": "the screen takes the numbers",
+      "rate": 0.05,
+      "years": [268, 999],
+      "of": ["machine"],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 12, "times": 4 },
+        { "if": "worker.years", "from": 3, "to": 2, "times": 0 },
+        { "if": "person.mark/old catalogue", "from": 0, "to": 1, "times": 0 }
+      ],
+      "says": "was told that the numbers would live in a machine now",
+      "then": [
+        { "mark": "old catalogue", "on": "person", "who": "worker" },
+        { "need": "programmer/system to write", "who": "boss", "p": 0.35 },
+        { "feel": "shame", "by": 0.3, "of": "machine", "who": "worker", "more": [{ "if": "who.curious", "from": 0.6, "to": 0.5, "times": 0 }], "call": "lost", "says": "knew every number by heart, and now the screen did not want them" },
+        { "feel": "joy", "by": 0.2, "of": "machine", "who": "worker", "more": [{ "if": "who.curious", "from": 0.5, "to": 0.6, "times": 0 }], "p": 0.7, "says": "took to the new catalogue on the screen faster than anyone had thought" },
+        { "leave": "quits", "who": "worker", "so": "lost", "p": 0.12, "says": "gave up the counter rather than learn the machine" }
+      ]
+    }
+  ]
+}
