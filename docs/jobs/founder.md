@@ -20,7 +20,7 @@ Others: a town hears its new bell, or pays for one that clanks. A casting that f
 Asks: carter, brewer, fitter, machinist, colliery manager, baker, doctor, lawyer, fire fighter, watchman, works owner (a dead or hurt founder at the ironworks). Asked by: works owner (engine block).
 
 ## 5. Measured
-`try_job.py` with all finished cards and the four of this group: nothing to be changed. Busy 24 %. 50,726 alive at the end.
+`try_job.py` with all finished cards and the four of this group: nothing to be changed. Busy 24 %. 50,630 alive at the end.
 - Year 129, Gudrun Bergstrom, 18: lay awake listening to Olaf Bergstrom cough on the other side of the wall.
 - Year 157, Keiran Kerr, 48: saw the chain slip and the box come down on Esteban Kerr.
 - Year 286, Eimear Grady, 80: threw a silver spoon into the bell metal to sweeten the tone.
