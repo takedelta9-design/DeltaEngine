@@ -4,9 +4,9 @@
 The fitter makes it fit and makes it run. From year 92 they work at the engine works, later at the machine works, and go out to whatever stands still. Without them engines lie in pieces in the yard, the pit fills with water and the harvest engine stays broken in the field.
 
 ## 2. What turns up
-- **engine to put together** (from 92): at engine works above all, and wherever a design, a repair or new looms want one. About 270 a year at the end.
-- **pump to mend** (from 92): at pits and mines most, more where it rains much. Asked for by colliery manager, mine captain, milker, skipper and fish packer. About 250 a year.
-- **harvest engine down** (from 130): farms, in autumn, more in the early machine years. About 70 a year.
+- **engine to put together** (from 92): at engine works above all, and wherever a design, a repair or new looms want one. About 390 a year at the end, with the others asking.
+- **pump to mend** (from 92): at pits and mines most, more where it rains much. Asked for by colliery manager, mine captain, milker, skipper and fish packer. About 240 a year.
+- **harvest engine down** (from 130): farms, in autumn, more in the early machine years. About 65 a year.
 The rates are guesses: a works puts together a few engines a season, a pit pump stops some times a year.
 
 ## 3. What it does to people
@@ -18,10 +18,10 @@ Asks: engineer (engine that fails), machinist (worn bearing), storekeeper (credi
 Asked by: engineer, hoist operator, machine operator, mill owner, colliery manager, mine captain, milker, skipper, fish packer, and later founder and boilermaker.
 
 ## 5. Measured
-129 fitters, busy 35 % (years 251 to 300). About 1 in 20 engine and pump jobs goes badly; 1 in 5 pumps and 1 in 6 harvest engines find nobody in time. Deaths are a few a century. Nothing has to be changed.
-- "197, 57: watched the rain take the harvest while the machine stood."
-- "274, 24: when the engine was started with them inside it."
-- "298, 50: forgot a pin and the engine ate itself."
+With all cards together (years 251 to 300): 442 fitters, busy 22 %; alone 169, busy 41 %. About 1 in 20 engine and pump jobs and 1 in 12 harvest engines go badly; about 1 in 15 pumps find nobody in time. Deaths are about 8 a century. Nothing has to be changed.
+- "93, 62: had the pump drawing again before the water reached the fires."
+- "188, 44: under a casting that slipped from the tackle."
+- "204, 19: saw the engine start with somebody inside it."
 
 ## 6. In the game
 By day: overalls and oil, a chain block over a bed plate, a crank turned by hand before the steam comes. At dusk in autumn a fitter walks to a farm with a canvas roll of spanners. When the dead walk: whoever can get a pump or an engine going again.
