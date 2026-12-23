@@ -23,19 +23,19 @@ unseen. Some carry goods home. The caught lose the master's trust and get no key
 
 ## 4. Threads
 Asks: doctor (broken bone, deep wound, high fever, worn lungs), lawyer (somebody accused), police officer (quarrel at home), barkeeper, innkeeper, shop assistant (shelves to fill), storekeeper
-(credit until payday). Asked by the street keeper: filth in the street brings rats to a store.
+(credit until payday). Asked by (rats): the street keeper, when filth in the street brings them to a store, the storekeeper after mouldy sacks and the shop assistant after bad shelving.
 
 ## 5. Measured (`try_job.py`, years 251 to 300)
-1,228 people, busy 47 %. A year: 3,543 deliveries, 274 rat troubles, 117 lots on the turn, 113 cases of missing goods, 60 dangers. 91 to 95 % done well, 1 to 3 % not done. The card's own
-dangers hurt 23 a year; with those sent to the doctor about 4 in 100 hands (worked out from the chances). Dead: 0.04 a year, 0.10 in years 201 to 250. 2 in 100 start taking things each year.
+With the 41 finished cards and the four other shop jobs: 1,409 people, busy 36 %. A year: 3,167 deliveries, 217 rat troubles, 87 lots on the turn, 96 cases of missing goods, 42 accidents. 91 to 95 % done well, 1 to 3 % not done. The card's own
+dangers hurt 29 a year; with those sent to the doctor about 3 or 4 in 100 hands (worked out from the chances). Dead: 0.04 a year, 0.08 in years 201 to 250. 3 in 100 start taking things each year.
 
 Real numbers, from search results only: US warehouses 4.8 injuries per 100 workers (BLS, 2024). Stock and freight movers about 4 or 5 deaths per 100,000 (BLS counts 2016 to 2020, my division).
 Staff cause about 30 % of shop losses (NRF, 2016). One employee in 35 was caught stealing (Hayes, 2017).
 
 Three lives it printed:
-- Helga Moller opened a store in Kverna in 199. A stack caught her in 202, and she kept hearing it go. In 210 another killed her, at 47. She left four children.
-- Gaspar Castello, a cook of 34, died in 171 of rat poison that had got into the sugar.
-- Lena Moe, shop assistant, was blamed in 206, on the word of Hanna Bjork, for goods she never touched.
+- Mary Slater, 20, died in 170 of a broken neck at the foot of the storeroom steps.
+- Carlo Duarte, 55, died in 200 of rat poison that had got into the sugar.
+- Ivana Tichy, 43, was blamed, on the word of Edgar Costa, for goods she never touched.
 
 ## 6. In the game
 Early: a cart or lorry at the back door, casks rolled, somebody calling the count. Day: stacking, a fork truck in the yard. Dusk: the yard gate locked. Night: rats, and a cat on the sacks.

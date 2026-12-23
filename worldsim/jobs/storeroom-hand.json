@@ -228,7 +228,7 @@
       ],
       "undone": [
         { "till": -4, "who": "client" },
-        { "feel": "fear", "by": 0.12, "of": "food", "who": "street", "p": 0.03, "says": "was ill from something bought at the store" },
+        { "feel": "fear", "by": 0.12, "of": "food", "who": "street", "p": 0.06, "says": "was ill from something bought at the store" },
         { "need": "doctor/high fever", "so": true, "p": 0.6 }
       ]
     }
@@ -313,20 +313,19 @@
         { "if": "person.hard", "from": 0.6, "to": 0.2, "times": 1.6 },
         { "if": "home.children", "from": 0, "to": 3, "times": 1.6 },
         { "if": "person.mark/keys", "from": 0, "to": 1, "times": 0.5 },
-        { "if": "person.mark/caught taking", "from": 0, "to": 1, "times": 0.2 },
-        { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }
+        { "if": "person.mark/caught taking", "from": 0, "to": 1, "times": 0.2 }
       ],
       "of": ["money", "law"],
       "says": "began carrying things home from the store",
       "then": [
-        { "pay": 6, "who": "worker" },
-        { "feel": "shame", "by": 0.45, "of": "law", "who": "worker", "p": 0.35, "says": "was stopped at the yard gate with the store's goods in their bag" },
+        { "pay": 6, "who": "worker", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "shame", "by": 0.45, "of": "law", "who": "worker", "p": 0.35, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was stopped at the yard gate with the store's goods in their bag" },
         { "tie": -0.5, "who": "boss", "so": true },
         { "mark": "caught taking", "on": "person", "so": true },
         { "name": -0.3, "so": true },
         { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.4 },
         { "need": "police officer/quarrel at home", "who": "worker", "so": true, "p": 0.25 },
-        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.25, "says": "fed the family for a winter on what was never paid for" }
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.25, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "fed the family for a winter on what was never paid for" }
       ]
     }
   ]
