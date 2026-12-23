@@ -30,7 +30,7 @@
       "says": "wanted new legs under the table",
       "done": [
         { "tie": 0.08, "who": "client" },
-        { "feel": "joy", "by": 0.14, "of": "house", "who": "client", "p": 0.25, "says": "set up a first table of their own on legs from {by}", "more": [{ "if": "who.age", "from": 32, "to": 25, "times": 1 }, { "if": "who.age", "from": 33, "to": 34, "times": 0 }] },
+        { "feel": "joy", "by": 0.14, "of": "house", "who": "client", "p": 0.25, "says": "set up a first table of their own on legs from {by}", "more": [{ "if": "home.age", "from": 2, "to": 3, "times": 0 }, { "if": "who.age", "from": 33, "to": 34, "times": 0 }] },
         { "feel": "joy", "by": 0.1, "of": "house", "who": "family", "p": 0.012, "says": "sat down to eat at a table that no longer rocked" },
         { "feel": "joy", "by": 0.14, "of": "tools", "who": "family", "p": 0.05, "says": "got a spinning top that {by} turned from the end of a table leg", "more": [{ "if": "who.age", "from": 9, "to": 11, "times": 0 }] },
         { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.02, "says": "turned four legs for {by} as like as four peas" },
@@ -198,9 +198,9 @@
       "says": "was struck in the face when the wood burst on the lathe",
       "then": [
         { "kill": "of a blow to the head when a blank burst on the lathe", "who": "worker", "p": 0.015, "more": [{ "if": "year", "from": 106, "to": 104, "times": 0 }] },
-        { "need": "doctor/deep wound", "who": "worker", "p": 0.45, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "hurt": [4, 18], "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
-        { "hurt": [0, 0], "lasting": 0.2, "who": "worker", "p": 0.07, "says": "lost the sight of an eye to a splinter off the lathe" },
+        { "hurt": [10, 30], "lasting": 0.2, "who": "worker", "p": 0.07, "says": "lost the sight of an eye to a splinter off the lathe" },
+        { "need": "doctor/deep wound", "who": "worker", "else": true, "p": 0.45, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [4, 18], "who": "worker", "else": true, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "feel": "fear", "by": 0.3, "of": "tools", "who": "worker", "p": 0.12, "says": "stood well to one side whenever the lathe started" }
       ]
     },

@@ -12,16 +12,16 @@ The turner works at the lathe in the joinery, from year 1 to 149. Early it is a 
 The sources are search summaries, not pages I read. A Chiltern chair-leg turner is remembered to have made 144 parts a day. Stott Park bobbin mill made up to 250,000 bobbins a week (Geograph). English Heritage names machine accidents and lung disease from sawdust there. I found no figure for injuries or deaths at the lathe. All rates, days and risks in the card are guesses.
 
 ## 3. What it does to people
-- Helped: ties and a good name. A young household has its first own table. A child gets a spinning top, or watches the shavings.
+- Helped: ties and a good name. A young household in a new house has its first own table. A child gets a spinning top, or watches the shavings.
 - Badly: green legs drop out, or one is short. A handle of cross grain splits, and now and then the head flies and hurts or kills a neighbour. A split bowl makes a family ill. Bad bobbins cost the mill.
 - Not at all: people eat off a tub, work with a handle bound in twine, lose days, and looms stand idle.
 - To the turner: the gouge digs in, a blank bursts and takes an eye, the belt catches a sleeve (the master may then box it in), the treading wears out a hip, and after 132 legs come in from the works. Pride in four matched legs, a thin bowl, a big order in time. Shame for the handle that killed.
 
 ## 4. Threads
-It asks for doctor (deep wound, broken bone, burn, worn lungs), healer (fever to watch), smith's mate (tools to sharpen), and its own work again after a bad job. The roster promises table legs and tool handles to the others. No finished card asks for them yet.
+It asks for doctor (deep wound, broken bone, burn, worn lungs), healer (fever to watch), smith's mate (tools to sharpen), and its own work again after a bad job. The roster promises table legs and tool handles to the others. The joiner asks for table legs for a new couple; nobody asks for tool handles yet.
 
 ## 5. Measured
-`try_job.py`, turner alone: nothing to be changed, nothing to look at. 9, 19 and 43 turners in the three half centuries. Busy 34 % of their days (year 101-150). A year then: 227 table legs, 588 handles, 16 bowl jobs, 87 bobbin orders, so about 5 table jobs and 14 handle jobs for each turner. 82-87 % done well, 5-8 % badly, 3-7 % not at all. To turners a year: 2.0 gouge, 0.4 burst blank, 0.5 belt, 0.4 hip, 0.8 trade gone. Dead a year: 0.04 from handles, 0.06 from the belt.
+`try_job.py`, turner alone: nothing to be changed, nothing to look at. 9, 19 and 43 turners in the three half centuries. Busy 34 % of their days (year 101-150). A year then: 227 table legs, 588 handles, 16 bowl jobs, 87 bobbin orders, so about 5 table jobs and 14 handle jobs for each turner. 82-87 % done well, 5-8 % badly, 3-7 % not at all. To turners a year: 2.0 gouge, 0.4 burst blank, 0.5 belt, 0.4 hip, 0.8 trade gone. Dead a year: 0.04 from handles, 0.06 from the belt. With all finished cards, the joiner and the apprentice joiner: 56 turners, busy 29 %.
 
 - "Antonio Torres, 58: what happened to Tomas Torres. Behind it: lost Tomas Torres; Tomas Torres, dragged into the shafting of the lathe; had a sleeve caught by the belt of the lathe."
 - "Helga Bjork, 52: had turned the handle that killed a neighbour. Behind it: Sigrid Bjork had a handle snap at work."
