@@ -9,6 +9,7 @@ open. Second: something new to play with. Third: repairs.
 - The character creator is laid out like Humanoit's editor: pages for body, face, hands, feet, skin and pose, eight starting faces, a search (Ctrl+F), and what the tape really measures. Click a number to type it, double-click a name to reset it, hold Shift for small steps
 - Saved looks from before keep their clothes and hair; body and face start anew
 - Skin and clothes no longer go dark and grey when the camera comes close, and necks are no longer nearly black
+- The character creator no longer draws a fine pattern of holes over the person while its panel is open
 - Hair stays under hats, hats are round, collars lie at the neck, and shoes are closed at the toes
 - The colour of the eyes follows where somebody's family comes from
 **Life goes on while the game is played.** Needs a new world: in one from before, time still stands still.

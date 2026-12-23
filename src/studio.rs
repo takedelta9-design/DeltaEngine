@@ -990,7 +990,7 @@ struct VO {
         let u = U {
             vp: vp.to_cols_array_2d(),
             sun: sun.to_cols_array_2d(),
-            eye: eye.extend(s.shift).into(),
+            eye: eye.extend(0.0).into(), // (the last: the share of dots left out while somebody is handed over to the crowd)
             right: right.extend(th).into(),
             up: up.extend(asp).into(),
             fwd: fwd.extend(s.reach).into(),
