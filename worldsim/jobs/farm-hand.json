@@ -11,9 +11,8 @@
     {
       "id": "hands for the harvest",
       "to": "firm",
-      "at": ["Farm"],
-      "rate": 0.9,
-      "season": "summer",
+      "at": ["Farm", "Herds"],
+      "rate": 0,
       "days": 15,
       "hands": 3,
       "wait": 20,
@@ -25,29 +24,33 @@
       "done": [
         { "hurt": [10, 30], "lasting": 0.12, "who": "worker", "p": 0.012, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 199, "to": 201, "times": 0 }], "says": "lifted sheaves until the back gave out" },
         { "hurt": [10, 30], "lasting": 0.12, "who": "worker", "p": 0.012, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 201, "to": 199, "times": 0 }], "says": "heaved bales and sacks until the back gave out" },
-        { "hurt": [10, 30], "lasting": 0.12, "who": "mates", "p": 0.004, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 199, "to": 201, "times": 0 }], "says": "lifted sheaves until the back gave out" },
-        { "hurt": [10, 30], "lasting": 0.12, "who": "mates", "p": 0.004, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 201, "to": 199, "times": 0 }], "says": "heaved bales and sacks until the back gave out" },
+        { "hurt": [10, 30], "lasting": 0.12, "who": "crew", "p": 0.008, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 199, "to": 201, "times": 0 }], "says": "lifted sheaves until the back gave out" },
+        { "hurt": [10, 30], "lasting": 0.12, "who": "crew", "p": 0.008, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 201, "to": 199, "times": 0 }], "says": "heaved bales and sacks until the back gave out" },
         { "tie": 0.08, "who": "client" },
-        { "tie": 0.12, "who": "mates", "p": 0.3 },
+        { "tie": 0.12, "who": "crew", "p": 0.5 },
         { "name": 0.02 },
-        { "pay": 3, "who": "worker" },
+        { "pay": 3, "who": "worker", "more": [{ "if": "place.harvest", "from": 0.8, "to": 0.7, "times": 0 }] },
         { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.03, "more": [{ "if": "worker.skill", "from": 0.9, "to": 0.7, "times": 0 }, { "if": "year", "from": 199, "to": 201, "times": 0 }], "says": "led the mowers across the long field" },
-        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.03, "more": [{ "if": "worker.skill", "from": 0.9, "to": 0.7, "times": 0 }, { "if": "year", "from": 201, "to": 199, "times": 0 }], "says": "got the last field in ahead of the rain" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.02, "more": [{ "if": "worker.skill", "from": 0.9, "to": 0.7, "times": 0 }, { "if": "year", "from": 201, "to": 199, "times": 0 }, { "if": "place.gales", "from": 0.4, "to": 0.9, "times": 3 }], "says": "got the last field in ahead of the rain" },
+        { "feel": "weary", "by": 0.14, "of": "money", "who": "worker", "p": 0.4, "more": [{ "if": "place.harvest", "from": 0.7, "to": 0.8, "times": 0 }], "says": "was paid off early the year the harvest failed" },
+        { "feel": "weary", "by": 0.14, "of": "money", "who": "crew", "p": 0.4, "more": [{ "if": "place.harvest", "from": 0.7, "to": 0.8, "times": 0 }], "says": "was paid off early the year the harvest failed" },
         { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.08 }
       ],
       "bad": [
         { "hurt": [10, 30], "lasting": 0.12, "who": "worker", "p": 0.012, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 199, "to": 201, "times": 0 }], "says": "lifted sheaves until the back gave out" },
         { "hurt": [10, 30], "lasting": 0.12, "who": "worker", "p": 0.012, "more": [{ "if": "who.age", "from": 32, "to": 58, "times": 5 }, { "if": "who.age", "from": 62, "to": 74, "times": 0.3 }, { "if": "year", "from": 201, "to": 199, "times": 0 }], "says": "heaved bales and sacks until the back gave out" },
-        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.5, "says": "saw the corn come in wet and heat in the barn" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.5, "says": "saw the harvest come in wet and heat in the barn" },
+        { "till": -20, "who": "client", "so": true },
+        { "need": "watchman/fire seen in time", "who": "client", "so": true, "p": 0.1 },
         { "tie": -0.2, "who": "client" },
-        { "tie": -0.2, "who": "mates", "p": 0.2 },
+        { "tie": -0.2, "who": "crew", "p": 0.4 },
         { "name": -0.05 },
-        { "need": "watchman/fire seen in time", "who": "client", "p": 0.05 },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.2 }
       ],
       "undone": [
-        { "feel": "shame", "by": 0.22, "of": "money", "who": "client", "p": 0.6, "more": [{ "if": "who.purse", "from": 0.4, "to": 0.2, "times": 0 }], "says": "watched the corn rot standing for want of hands" },
-        { "feel": "shame", "by": 0.28, "of": "money", "who": "client", "p": 0.7, "more": [{ "if": "who.purse", "from": 0.2, "to": 0.4, "times": 0 }], "says": "had no money for harvest hands and lost the crop" },
+        { "feel": "shame", "by": 0.22, "of": "money", "who": "client", "p": 0.6, "more": [{ "if": "firm.money", "from": -0.4, "to": -0.8, "times": 0 }], "says": "watched the harvest rot standing for want of hands" },
+        { "feel": "shame", "by": 0.28, "of": "money", "who": "client", "p": 0.7, "more": [{ "if": "firm.money", "from": -0.8, "to": -0.4, "times": 0 }], "says": "had no money for harvest hands and lost the crop" },
+        { "till": -60, "who": "client" },
         { "feel": "weary", "by": 0.12, "of": "food", "who": "family", "p": 0.5, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "went hungry after a harvest was lost" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.4 },
         { "need": "banker/loan for a business", "who": "client", "p": 0.15 },
@@ -84,6 +87,7 @@
       ],
       "undone": [
         { "feel": "weary", "by": 0.12, "of": "water", "who": "client", "says": "had water standing in the fields all winter" },
+        { "till": -10, "who": "client" },
         { "wear": 0.05 },
         { "need": "healer/fever to watch", "who": "street", "p": 0.05, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "place.warm", "from": 8, "to": 22, "times": 2.5 }] },
         { "need": "doctor/high fever", "who": "street", "p": 0.03, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "place.warm", "from": 8, "to": 22, "times": 2.5 }] },
@@ -96,7 +100,7 @@
       "at": ["Farm", "Herds"],
       "rate": 0.1,
       "season": "autumn",
-      "more": [{ "if": "firm.age", "from": 8, "to": 120, "times": 2 }],
+      "more": [{ "if": "firm.age", "from": 8, "to": 120, "times": 2 }, { "if": "place.gales", "from": 0.3, "to": 1, "times": 2.5 }],
       "days": 8,
       "hands": 2,
       "wait": 60,
@@ -112,21 +116,23 @@
         { "tie": 0.08, "who": "client" },
         { "name": 0.03 },
         { "learn": 0.02, "who": "worker" },
-        { "feel": "pride", "by": 0.07, "of": "work", "who": "worker", "p": 0.05, "says": "set a barn right that stood through the gales" }
+        { "feel": "pride", "by": 0.07, "of": "work", "who": "worker", "p": 0.12, "says": "set a barn right that stood through the gales", "more": [{ "if": "place.gales", "from": 0.85, "to": 0.6, "times": 0 }] }
       ],
       "bad": [
         { "need": "bonesetter/bone to set", "who": "mates", "p": 0.03, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "mates", "p": 0.03, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "says": "found the winter's corn spoilt under a mended roof" },
+        { "till": -15, "who": "client", "so": true },
+        { "need": "farm hand/barn to mend", "who": "client", "so": true, "p": 0.3 },
         { "tie": -0.2, "who": "client" },
-        { "name": -0.06 },
-        { "need": "farm hand/barn to mend", "who": "client", "p": 0.3 }
+        { "name": -0.06 }
       ],
       "undone": [
-        { "kill": "under a beam when an old barn came down", "who": "client", "p": 0.02 },
+        { "kill": "under a beam when an old barn came down", "who": "client", "p": 0.02, "more": [{ "if": "place.gales", "from": 0.4, "to": 1, "times": 3 }] },
         { "need": "bonesetter/bone to set", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "weary", "by": 0.12, "of": "house", "who": "client", "says": "saw the hay rot under a broken barn roof" },
+        { "till": -15, "who": "client" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.12 }
       ]
     },
@@ -141,7 +147,6 @@
       "days": 14,
       "hands": 2,
       "wait": 60,
-      "dues": true,
       "risk": 0.08,
       "alone": 0.5,
       "of": ["tools", "food"],
@@ -158,6 +163,7 @@
       ],
       "undone": [
         { "feel": "weary", "by": 0.08, "of": "food", "who": "client", "says": "lost half the corn to rats and mould" },
+        { "till": -15, "who": "client" },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.12 }
       ]
     }
@@ -173,9 +179,13 @@
       "then": [
         { "kill": "of a cut that bled out in the harvest field", "who": "worker", "p": 0.002, "more": [{ "if": "year", "from": 119, "to": 121, "times": 0 }] },
         { "kill": "in the drum of a threshing machine", "who": "worker", "p": 0.003, "more": [{ "if": "year", "from": 121, "to": 119, "times": 0 }, { "if": "year", "from": 199, "to": 201, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "mates", "so": true, "p": 0.6, "says": "stood by when the machine took {by}" },
+        { "feel": "shame", "by": 0.25, "of": "machine", "who": "boss", "so": true, "p": 0.6, "says": "lost {by} to their own machine" },
         { "kill": "caught in a baler", "who": "worker", "p": 0.002, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
-        { "hurt": [4, 20], "who": "worker", "lasting": 0.03, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "mates", "so": true, "p": 0.6, "says": "stood by when the machine took {by}" },
+        { "feel": "shame", "by": 0.25, "of": "machine", "who": "boss", "so": true, "p": 0.6, "says": "lost {by} to their own machine" },
         { "need": "healer/fever to watch", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "hurt": [4, 20], "who": "worker", "lasting": 0.03, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "else": true },
         { "need": "doctor/deep wound", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "pay": -6, "who": "worker", "p": 0.6 },
         { "feel": "fear", "by": 0.25, "of": "blade", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 129, "to": 131, "times": 0 }] },
@@ -193,6 +203,7 @@
       "then": [
         { "feel": "fear", "by": 0.08, "of": "height", "who": "mates", "p": 0.15, "says": "saw {by} come off the top of a load" },
         { "kill": "in a fall from a load of hay", "who": "worker", "p": 0.012, "more": [{ "if": "year", "from": 190, "to": 260, "times": 0.5 }] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "boss", "so": true, "p": 0.5, "says": "saw {by} die under one of their own wagons" },
         { "need": "bonesetter/bone to set", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.25, "of": "height", "who": "worker", "p": 0.35 }
@@ -202,11 +213,16 @@
       "id": "felled by the heat",
       "rate": 0.012,
       "season": "summer",
-      "more": [{ "if": "place.warm", "from": 14, "to": 27, "times": 3 }, { "if": "person.age", "from": 40, "to": 68, "times": 3 }, { "if": "year", "from": 190, "to": 260, "times": 0.4 }],
+      "more": [
+        { "if": "place.warm", "from": 14, "to": 27, "times": 3 },
+        { "if": "person.age", "from": 40, "to": 68, "times": 3 },
+        { "if": "year", "from": 190, "to": 260, "times": 0.4 }
+      ],
       "of": ["sickness"],
       "says": "dropped in the harvest field with the heat",
       "then": [
         { "kill": "of the heat in the harvest field", "who": "worker", "p": 0.005 },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "so": true, "p": 0.6, "says": "had kept {by} at work through the worst of the heat" },
         { "need": "healer/fever to watch", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
         { "need": "doctor/high fever", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "weary", "by": 0.1, "of": "work", "who": "worker", "p": 0.5 }
@@ -216,18 +232,26 @@
       "id": "no work for the winter",
       "rate": 0.55,
       "season": "winter",
-      "more": [{ "if": "year", "from": 120, "to": 180, "times": 1.4 }, { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.6 }, { "if": "firm.money", "from": 0.5, "to": 6, "times": 0.6 }, { "if": "person.purse", "from": 1.5, "to": 6, "times": 0.3 }, { "if": "person.lame", "from": 0.03, "to": 0.35, "times": 2 }, { "if": "person.age", "from": 52, "to": 68, "times": 1.5 }],
+      "more": [
+        { "if": "year", "from": 120, "to": 180, "times": 1.4 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.6 },
+        { "if": "firm.money", "from": 0.5, "to": 6, "times": 0.6 },
+        { "if": "person.purse", "from": 1.5, "to": 6, "times": 0.3 },
+        { "if": "person.lame", "from": 0.03, "to": 0.35, "times": 2 },
+        { "if": "person.age", "from": 52, "to": 68, "times": 1.5 },
+        { "if": "place.harvest", "from": 0.8, "to": 0.7, "times": 1.6 }
+      ],
       "of": ["money"],
       "says": "had no work for the winter",
       "then": [
-        { "pay": -12, "who": "worker" },
-        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.2 },
-        { "feel": "weary", "by": 0.12, "of": "money", "who": "worker", "p": 0.25, "says": "got through a winter with nothing coming in" },
-        { "feel": "shame", "by": 0.18, "of": "money", "who": "worker", "p": 0.2, "more": [{ "if": "home.children", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 0.3, "to": 2, "times": 0.2 }], "says": "could not feed the children till spring" },
-        { "feel": "anger", "by": 0.15, "of": "work", "who": "worker", "p": 0.04, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.9, "times": 3 }], "says": "stood idle from the first frost to the thaw" },
-        { "tie": -0.15, "who": "boss", "p": 0.12, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.9, "times": 3 }] },
-        { "feel": "weary", "by": 0.08, "of": "family", "who": "kin", "p": 0.05, "says": "had a thin winter at home" },
-        { "need": "police officer/theft", "who": "other", "p": 0.015, "more": [{ "if": "person.purse", "from": 0.6, "to": 0.1, "times": 4 }] }
+        { "pay": -12, "who": "worker", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.2, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "worker", "p": 0.25, "says": "got through a winter with nothing coming in", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "shame", "by": 0.18, "of": "money", "who": "worker", "p": 0.2, "more": [{ "if": "home.children", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 0.3, "to": 2, "times": 0.2 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "could not feed the children till spring" },
+        { "feel": "anger", "by": 0.15, "of": "work", "who": "worker", "p": 0.04, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.9, "times": 3 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "stood idle from the first frost to the thaw" },
+        { "tie": -0.15, "who": "boss", "p": 0.12, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.9, "times": 3 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "weary", "by": 0.08, "of": "family", "who": "kin", "p": 0.05, "says": "had a thin winter at home", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "police officer/theft", "who": "other", "p": 0.015, "more": [{ "if": "person.purse", "from": 0.6, "to": 0.1, "times": 4 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] }
       ]
     },
     {
