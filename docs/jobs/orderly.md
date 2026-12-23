@@ -6,10 +6,10 @@ From year 95, in hospitals. The lowest hands on the ward. They turn, lift and wa
 ## 2. What turns up
 | work | to whom, and what makes it likelier | a year at the end |
 |---|---|---|
-| patient to lift | somebody in a hospital town: old, lame, fever year. One case is a whole stay | 650 |
-| raging patient | the old, drinkers, hot heads, fever years | 53 |
-| newcomer to scrub | the poor and alone from bad houses, years 95 to 210 | 14 in years 101-150, 0 now |
-| dead to lay out | a death in a hospital town: 17 of 100 in year 95, 55 from year 250 | 78 |
+| patient to lift | somebody in a hospital town: old, lame, fever year. One case is a whole stay | 880 |
+| raging patient | the old, drinkers, hot heads, fever years | 65 |
+| newcomer to scrub | the poor and alone from bad houses, years 95 to 210 | 11 in years 151-200, 0 now |
+| dead to lay out | a death in a hospital town: 17 of 100 in year 95, 55 from year 250 | 80 |
 
 The share of deaths follows England, where 58 of 100 died in hospital in 2004. The other rates are guesses.
 Dangers: the back (inside a lift, so the memory names the patient), blows from a raging one, a fever off the sheets, too many carried out, and the pockets of the dead.
@@ -17,20 +17,22 @@ Dangers: the back (inside a lift, so the memory names the patient), blows from a
 ## 3. What it does to people
 Patients are washed, shaved, combed and talked to, or dropped, scalded, handled roughly, left in wet straw. One held too hard can die (rare): the orderly never gets over it and is accused. Families take both their hands, or remember the ring that did not come home. The orderly gets a bad back, fever, blows, sometimes drink (a drinker is 6 times likelier to rage), and sometimes pride: somebody carried for weeks walks out.
 
-Back: US figures give about 2 muscle and back injuries with days off per 100 nursing assistants a year (BLS 2015). We have 4, as most years have no hoists (guess). A US survey found 35 of 100 nursing home assistants hurt by residents in a year. Ours: 9 of 100 are hurt badly enough to lie down.
+Back: US figures give about 2 muscle and back injuries with days off per 100 nursing assistants a year (BLS 2015). We have 3 with all cards and 8 with this card alone, where one orderly lifts more; most years have no hoists (guess). A US survey found 35 of 100 nursing home assistants hurt by residents in a year. Ours, hurt badly enough to lie down: 4 of 100 (all cards), 12 (alone).
 
 ## 4. Threads
-Asks: doctor (broken bone, burn, high fever), nurse (wound to dress), head physician (plague on the ward), hospital porter (way to the mortuary, from 180), police officer (somebody missing, theft), lawyer (somebody accused), innkeeper (until 190) and barkeeper (from 190).
-Asked by: none of the finished cards, so it has its own rates.
+Asks: doctor (broken bone, burn, high fever), nurse (wound to dress), head physician (plague on the ward), police officer (somebody missing, theft), lawyer (somebody accused), innkeeper (until 190) and barkeeper (from 190).
+Asked by: the head physician (patient to lift, raging patient, after an operation). Both have rates of their own besides.
+The dead: the orderly lays them out. From 180 the porter takes them down by his own card, so the orderly asks for nothing there; before 180 carrying them out is the orderly's.
 
 ## 5. Measured
-Years 251 to 300: 36 orderlies, busy 41 %. Lifts: 90 % well, 3 % badly, 1 % by themselves, 5 % not. About 0.3 dead a year from falls and holding down (small: it moved between 0.2 and 0.8 over the tries). Per 100 orderlies a year: back 4, blows 9, fever 2, numb 8, pockets 1.
-`try_job.py`: nothing has to be changed. To look at: newcomer to scrub is 0 at the end because it stops in 210. `person.lame` and `person.weary` are 0 when this card is nearly alone. In a try with the other finished cards (an earlier version) the warning was gone, with 52 orderlies, busy 38 %.
+Years 251 to 300, with all 46 cards (the 41 finished ones and nurse, head physician, orderly, hospital porter, receptionist): 106 orderlies, busy 19 %. Lifts: 96 % well, 3 % badly, the rest by themselves or not. About 0.14 dead a year from falls and holding down (small, and it moves between tries). Per 100 orderlies a year: back 3, blows 4, fever 2, numb 6, pockets 2.
+Only this card and the plumber's: 34 orderlies, busy 43 %, 0.3 dead a year.
+`try_job.py`: nothing has to be changed. To look at: newcomer to scrub is 0 at the end because it stops in 210. Alone, `person.lame` and `person.weary` are 0 as well.
 
 Three of the lives:
-- Enya Quinn, 29 years an orderly: "the night Finbar Breen wrenched a rail off the bed and swung it", "talked Mairead Ahern round without laying a hand on them", "saw Sorcha Madden walk out of the door after weeks of being carried", and years later "washed Sorcha Madden and could not bring themselves to draw the sheet up".
-- Galina Sokol, 51: "felt the back give while heaving Daisy Miller up".
-- Kaja Borg, 74: "seeing Olaf Holmberg carried out on a board with one arm hanging", "the ring that did not come home with Olaf Holmberg".
+- Sven Borg, 23 years an orderly: "the night Hamish Campos wrenched a rail off the bed and swung it", "let Malcolm Burke slip between the bed and the chair", "washed Eimear Casey and could not bring themselves to draw the sheet up", "saw Laura Cooper walk out of the door after weeks of being carried".
+- Eimear Burke, 70: "Irene Dunn washing their hair and talking when nobody else came".
+- Oleg Aguilar, 75: "how Luisa Silva let one of their own fall".
 
 ## 6. In the game
 Six in the morning: buckets at the back door, a grey orderly walking home. Day: two voices count to three and heave. Evening: a shout from a window, somebody in a nightshirt in the street. Night: one lamp, a basin, a sheet drawn up.
@@ -43,3 +45,4 @@ When the dead walk: they can lift the hurt and tie somebody to a bed. They are a
 4. `risk` and effects cannot ask how many hands came. Lifting alone is as safe as lifting in pairs.
 5. A place cannot buy a hoist. The year stands in for it, the same everywhere.
 6. One line cannot name both `{by}` and `{other}`: the second stays unfilled.
+7. No fact says that somebody came: the lines with a name are kept from who managed alone by `worker.skill`, which also drops them for whoever stands in.

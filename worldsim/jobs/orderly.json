@@ -34,12 +34,12 @@
         { "tie": 0.06, "who": "client" },
         { "name": 0.01 },
         { "tie": 0.03, "who": "crew" },
-        { "ease": "fear", "by": 0.25, "who": "client", "p": 0.12 },
-        { "feel": "joy", "by": 0.2, "of": "sickness", "who": "client", "p": 0.006, "more": [{ "if": "person.alone", "from": 0, "to": 1, "times": 5 }], "says": "{by} washing their hair and talking when nobody else came" },
-        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "client", "p": 0.008, "more": [{ "if": "person.woman", "from": 0, "to": 1, "times": 0 }, { "if": "person.age", "from": 16, "to": 13, "times": 0 }], "says": "{by} shaving them so that they looked like themselves again" },
-        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "client", "p": 0.008, "more": [{ "if": "person.woman", "from": 1, "to": 0, "times": 0 }], "says": "{by} combing out their hair before the family came" },
+        { "ease": "fear", "by": 0.25, "who": "client", "p": 0.12, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
+        { "feel": "joy", "by": 0.2, "of": "sickness", "who": "client", "p": 0.006, "more": [{ "if": "person.alone", "from": 0, "to": 1, "times": 5 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} washing their hair and talking when nobody else came" },
+        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "client", "p": 0.008, "more": [{ "if": "person.woman", "from": 0, "to": 1, "times": 0 }, { "if": "person.age", "from": 16, "to": 13, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} shaving them so that they looked like themselves again" },
+        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "client", "p": 0.008, "more": [{ "if": "person.woman", "from": 1, "to": 0, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "{by} combing out their hair before the family came" },
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.01, "says": "saw {by} walk out of the door after weeks of being carried" },
-        { "hurt": [10, 45], "who": "worker", "p": 0.001, "lasting": 0.07, "more": [{ "if": "who.age", "from": 28, "to": 52, "times": 2.5 }, { "if": "worker.years", "from": 2, "to": 15, "times": 1.6 }, { "if": "place.job/orderly", "from": 1, "to": 8, "times": 0.6 }, { "if": "year", "from": 260, "to": 295, "times": 0.45 }], "says": "felt the back give while heaving {by} up" },
+        { "hurt": [10, 45], "who": "worker", "p": 0.002, "lasting": 0.07, "more": [{ "if": "who.age", "from": 28, "to": 52, "times": 2.5 }, { "if": "worker.years", "from": 2, "to": 15, "times": 1.6 }, { "if": "place.job/orderly", "from": 1, "to": 8, "times": 0.6 }, { "if": "year", "from": 260, "to": 295, "times": 0.45 }], "says": "felt the back give while heaving {by} up" },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "kin", "so": true, "p": 0.25, "says": "having to heave {by} out of bed now, who lifted others all day", "more": [{ "if": "who.age", "from": 15, "to": 11, "times": 0 }] }
       ],
       "bad": [
@@ -54,7 +54,7 @@
         { "need": "nurse/wound to dress", "who": "client", "p": 0.12, "more": [{ "if": "person.age", "from": 50, "to": 80, "times": 2 }] },
         { "tie": -0.25, "who": "client" },
         { "name": -0.05 },
-        { "hurt": [10, 45], "who": "worker", "p": 0.01, "lasting": 0.07, "more": [{ "if": "who.age", "from": 28, "to": 52, "times": 2.5 }, { "if": "worker.years", "from": 2, "to": 15, "times": 1.6 }, { "if": "place.job/orderly", "from": 1, "to": 8, "times": 0.6 }, { "if": "year", "from": 260, "to": 295, "times": 0.45 }], "says": "felt the back give while heaving {by} up" },
+        { "hurt": [10, 45], "who": "worker", "p": 0.02, "lasting": 0.07, "more": [{ "if": "who.age", "from": 28, "to": 52, "times": 2.5 }, { "if": "worker.years", "from": 2, "to": 15, "times": 1.6 }, { "if": "place.job/orderly", "from": 1, "to": 8, "times": 0.6 }, { "if": "year", "from": 260, "to": 295, "times": 0.45 }], "says": "felt the back give while heaving {by} up" },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "kin", "so": true, "p": 0.25, "says": "having to heave {by} out of bed now, who lifted others all day", "more": [{ "if": "who.age", "from": 15, "to": 11, "times": 0 }] }
       ],
       "undone": [
@@ -175,10 +175,9 @@
       "done": [
         { "tie": 0.1, "who": "client" },
         { "name": 0.015 },
-        { "ease": "grief", "by": 0.1, "who": "client", "p": 0.25 },
+        { "ease": "grief", "by": 0.1, "who": "client", "p": 0.25, "more": [{ "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }] },
         { "feel": "grief", "by": 0.2, "of": "grave", "who": "worker", "p": 0.03, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.8, "times": 3 }], "says": "washed {other} and could not bring themselves to draw the sheet up" },
-        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.02, "says": "{by} taking both their hands for the way the body was laid out" },
-        { "need": "hospital porter/way to the mortuary", "who": "client", "more": [{ "if": "year", "from": 181, "to": 179, "times": 0 }] }
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.02, "says": "{by} taking both their hands for the way the body was laid out" }
       ],
       "bad": [
         { "feel": "anger", "by": 0.35, "of": "doctor", "who": "client", "p": 0.4, "says": "{other} handed back unwashed, the mouth hanging open", "more": [{ "if": "year", "from": 181, "to": 179, "times": 0 }] },
@@ -191,8 +190,7 @@
         { "name": -0.05 }
       ],
       "undone": [
-        { "feel": "anger", "by": 0.25, "of": "doctor", "who": "client", "p": 0.35, "says": "{other} left lying under a sheet among the living till next day" },
-        { "need": "hospital porter/way to the mortuary", "who": "client", "more": [{ "if": "year", "from": 181, "to": 179, "times": 0 }] }
+        { "feel": "anger", "by": 0.25, "of": "doctor", "who": "client", "p": 0.35, "says": "{other} left lying under a sheet among the living till next day" }
       ]
     }
   ],
@@ -243,7 +241,7 @@
       "then": [
         { "feel": "shame", "by": 0.3, "of": "money", "who": "worker", "p": 0.5 },
         { "need": "police officer/theft", "who": "other", "p": 0.4 },
-        { "feel": "anger", "by": 0.3, "of": "money", "who": "other", "so": true, "says": "found that {by} had been through the pockets of their dead" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "other", "so": true, "says": "found that {by} had been through a dead neighbour's pockets" },
         { "tie": -0.45, "who": "other", "so": true },
         { "name": -0.2, "so": true },
         { "need": "lawyer/somebody accused", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }], "so": true }
