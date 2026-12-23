@@ -1,0 +1,218 @@
+{
+  "job": "technician",
+  "titles": ["technician"],
+  "about": "Goes up the pole after the storm, and knocks on every door to read the meter.",
+  "years": 3,
+  "age": 17,
+  "taught": true,
+  "near": ["electrician", "fitter"],
+  "draw": { "bold": 0.5, "curious": 0.3, "hard": 0.3 },
+  "hours": [7, 17],
+  "of": ["power", "height", "tools"],
+  "works": [
+    {
+      "id": "line down",
+      "to": "place",
+      "rate": 0.13,
+      "years": [192, 999],
+      "at": ["Power station"],
+      "around": true,
+      "more": [
+        { "if": "place.gales", "from": 0.45, "to": 0.95, "times": 5 },
+        { "if": "place.frost", "from": 0.65, "to": 0.95, "times": 2 },
+        { "if": "place.woods", "from": 0.2, "to": 0.9, "times": 1.6 },
+        { "if": "place.mark/grid", "from": 1, "to": 0, "times": 0.3 },
+        { "if": "year", "from": 260, "to": 290, "times": 0.45 }
+      ],
+      "days": 8,
+      "hands": 2,
+      "wait": 10,
+      "risk": 0.12,
+      "alone": 0.05,
+      "dues": true,
+      "of": ["power", "storm", "height"],
+      "says": "the storm brought the line down",
+      "done": [
+        { "feel": "joy", "by": 0.09, "of": "power", "who": "street", "p": 0.12, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.2 }], "says": "cheered {by} down from the pole when the lamps came back" },
+        { "feel": "pride", "by": 0.22, "of": "work", "who": "worker", "p": 0.06, "more": [{ "if": "worker.bold", "from": 0.3, "to": 0.8, "times": 2.5 }], "says": "put the line back up in a gale with the pole swaying" },
+        { "tie": 0.12, "who": "crew", "p": 0.4 },
+        { "name": 0.05 }
+      ],
+      "bad": [
+        { "need": "technician/line down", "same": true, "p": 0.6, "after": [20, 300] },
+        { "need": "forester/fire in the woods", "p": 0.04, "more": [{ "if": "place.woods", "from": 0.5, "to": 0.1, "times": 0 }] },
+        { "need": "fire fighter/house fire", "who": "street", "p": 0.008 },
+        { "kill": "on a splice that came apart and left the wire in the road", "cause": "accident", "who": "street", "p": 0.003, "call": "bare" },
+        { "feel": "shame", "by": 0.55, "of": "work", "who": "worker", "so": "bare", "says": "had joined the wire that came apart and killed" },
+        { "feel": "anger", "by": 0.5, "of": "power", "who": "bereaved", "says": "never forgave {by} the joint that came apart" },
+        { "feel": "anger", "by": 0.12, "of": "power", "who": "all", "share": 0.02, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.1 }, { "if": "who.age", "from": 14, "to": 13, "times": 0 }], "says": "sat in the dark again a week after the line was said to be mended" },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "kill": "on a live wire that lay across the road", "cause": "accident", "who": "street", "p": 0.01 },
+        { "feel": "anger", "by": 0.5, "of": "power", "who": "bereaved", "says": "the wire had lain across the road for days and nobody had come" },
+        { "purse": -12, "who": "other", "p": 0.15, "more": [{ "if": "year", "from": 250, "to": 215, "times": 2 }], "call": "cow" },
+        { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "so": "cow", "says": "lost a cow to a wire that lay in the wet grass" },
+        { "feel": "weary", "by": 0.1, "of": "dark", "who": "all", "share": 0.04, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.1 }], "says": "weeks by candle with the line still in the ditch" }
+      ]
+    },
+    {
+      "id": "meter to check",
+      "to": "home",
+      "rate": 0.07,
+      "years": [194, 999],
+      "at": ["Power station"],
+      "around": true,
+      "more": [
+        { "if": "home.mark/power", "from": 1, "to": 0, "times": 0 },
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 1.8 },
+        { "if": "year", "from": 255, "to": 290, "times": 0.35 }
+      ],
+      "days": 1.5,
+      "wait": 45,
+      "risk": 0.08,
+      "dues": true,
+      "of": ["power", "house"],
+      "says": "somebody from the station came to look at the meter",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "mark": "tapped", "who": "client", "p": 0.05, "call": "tapped", "more": [{ "if": "who.purse", "from": 1.5, "to": 0.3, "times": 3 }, { "if": "year", "from": 240, "to": 285, "times": 0.3 }] },
+        { "tie": 0.35, "who": "client", "so": "tapped", "p": 0.45, "call": "looked away", "more": [{ "if": "worker.warm", "from": 0.45, "to": 0.8, "times": 1.8 }, { "if": "worker.warm", "from": 0.45, "to": 0.1, "times": 0.3 }] },
+        { "feel": "joy", "by": 0.15, "of": "money", "so": "looked away", "says": "was let off by {by}, who saw the wire past the meter and said nothing" },
+        { "leave": "sacked", "who": "worker", "p": 0.04, "so": "looked away", "says": "was sent away for letting a house burn current for nothing" },
+        { "feel": "shame", "by": 0.3, "of": "law", "else": "looked away", "call": "caught", "says": "was caught by {by} with a wire laid past the meter" },
+        { "purse": -12, "so": "caught" },
+        { "tie": -0.4, "so": "caught" },
+        { "need": "lawyer/somebody accused", "so": "caught", "p": 0.2 },
+        { "feel": "joy", "by": 0.3, "of": "family", "who": "client", "p": 0.0018, "call": "found", "more": [{ "if": "who.age", "from": 55, "to": 75, "times": 10 }, { "if": "who.alone", "from": 1, "to": 0, "times": 0.2 }], "says": "was found lying on the floor by {by}, who had only come to read the meter" },
+        { "need": "doctor/broken bone", "so": "found" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.6, "says": "was billed for light they never burned" },
+        { "purse": -3, "who": "client" },
+        { "tie": -0.2, "who": "client" },
+        { "need": "technician/meter to check", "who": "client", "same": true, "p": 0.3, "after": [20, 120] },
+        { "need": "electrician/faulty wiring", "who": "client", "p": 0.05 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.15, "says": "paid a bill for a meter nobody had read" },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.001 }
+      ]
+    },
+    {
+      "id": "telephone to put in",
+      "to": "home",
+      "rate": 0.008,
+      "years": [200, 262],
+      "at": ["Power station"],
+      "around": true,
+      "more": [
+        { "if": "home.mark/telephone", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.purse", "from": 0.5, "to": 6, "times": 4 },
+        { "if": "place.people", "from": 40, "to": 500, "times": 2 },
+        { "if": "year", "from": 200, "to": 215, "times": 2 },
+        { "if": "year", "from": 225, "to": 245, "times": 2 }
+      ],
+      "days": 7,
+      "wait": 150,
+      "costs": 8,
+      "risk": 0.08,
+      "of": ["power", "house"],
+      "says": "had a telephone put in",
+      "done": [
+        { "mark": "telephone" },
+        { "feel": "joy", "by": 0.14, "of": "family", "who": "relatives", "p": 0.06, "more": [{ "if": "who.home.mark/telephone", "from": 0, "to": 1, "times": 0 }], "says": "heard {client} speak down the wire from the other end of the land" },
+        { "feel": "joy", "by": 0.12, "of": "house", "who": "family", "p": 0.15, "more": [{ "if": "year", "from": 240, "to": 220, "times": 0 }], "says": "the first time the bell rang in the hall" },
+        { "tie": 0.15, "who": "other", "p": 0.5 },
+        { "feel": "anger", "by": 0.2, "of": "house", "who": "client", "p": 0.07, "call": "listening", "more": [{ "if": "year", "from": 238, "to": 225, "times": 0 }], "says": "heard {other} breathing on the shared line" },
+        { "tie": -0.45, "who": "other", "so": "listening" },
+        { "need": "mayor/feud in the town", "who": "client", "so": "listening", "p": 0.05 },
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "mark": "telephone" },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "says": "paid for a telephone that brought only hiss" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "house", "who": "client", "p": 0.25, "says": "waited a year for a telephone that never came" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "off the pole",
+      "rate": 0.06,
+      "years": [192, 999],
+      "of": ["height"],
+      "more": [
+        { "if": "place.gales", "from": 0.55, "to": 0.95, "times": 2 },
+        { "if": "place.frost", "from": 0.65, "to": 0.95, "times": 1.6 },
+        { "if": "person.bold", "from": 0.3, "to": 0.8, "times": 1.8 },
+        { "if": "person.age", "from": 40, "to": 62, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 240, "to": 275, "times": 0.2 }
+      ],
+      "says": "came off a pole",
+      "then": [
+        { "kill": "in a fall from a pole", "who": "worker", "p": 0.07, "more": [{ "if": "year", "from": 220, "to": 270, "times": 0.5 }] },
+        { "feel": "grief", "by": 0.35, "of": "height", "who": "crew", "so": true, "says": "watched {by} come down from the top of the pole" },
+        { "need": "doctor/broken bone", "else": true, "p": 0.6 },
+        { "feel": "fear", "by": 0.3, "of": "height", "who": "worker", "else": true, "p": 0.3 }
+      ]
+    },
+    {
+      "id": "live line",
+      "rate": 0.04,
+      "years": [192, 999],
+      "of": ["power"],
+      "more": [
+        { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 1.8 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 220, "to": 270, "times": 0.15 }
+      ],
+      "says": "touched a line that was not dead",
+      "then": [
+        { "kill": "touching a line they had been told was dead", "who": "worker", "p": 0.07 },
+        { "feel": "shame", "by": 0.55, "of": "work", "who": "crew", "so": true, "p": 0.3, "says": "had called up to {by} that the line was dead" },
+        { "news": "{who} is killed on the line at {place}.", "weight": 0.4, "so": true },
+        { "need": "doctor/burn", "else": true, "p": 0.6 },
+        { "feel": "fear", "by": 0.3, "of": "power", "who": "worker", "else": true, "p": 0.35 }
+      ]
+    },
+    {
+      "id": "cold up the pole",
+      "rate": 0.08,
+      "years": [192, 999],
+      "season": "winter",
+      "of": ["cold"],
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 0.95, "times": 2.5 },
+        { "if": "year", "from": 245, "to": 285, "times": 0.4 }
+      ],
+      "says": "spliced wire at the top of a pole with no feeling in their hands",
+      "then": [
+        { "hurt": [3, 12], "lasting": 0.11, "who": "worker", "p": 0.12, "says": "lost the feeling in two fingers to the frost on a pole" },
+        { "feel": "weary", "by": 0.15, "of": "cold", "who": "worker", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "yard dog",
+      "rate": 0.04,
+      "years": [194, 999],
+      "of": ["dog"],
+      "more": [
+        { "if": "worker.years", "from": 2, "to": 12, "times": 0.5 }
+      ],
+      "says": "was bitten in a yard while looking for the meter",
+      "then": [
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.25, "call": "doctor" },
+        { "hurt": [1, 4], "else": "doctor" },
+        { "feel": "fear", "by": 0.25, "of": "dog", "who": "worker", "p": 0.4 }
+      ]
+    }
+  ]
+}
