@@ -1,0 +1,215 @@
+{
+  "job": "engineer",
+  "titles": ["engineer"],
+  "about": "Works it out on paper, and others trust their lives to it.",
+  "years": 6,
+  "age": 18,
+  "taught": true,
+  "near": ["fitter", "boilermaker"],
+  "draw": { "curious": 0.9, "hard": 0.4, "bold": 0.1, "hot": -0.3 },
+  "hours": [7, 18],
+  "of": ["machine", "work"],
+  "works": [
+    {
+      "id": "machine to design",
+      "to": "firm",
+      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Power station"],
+      "rate": 0.02,
+      "years": [92, 999],
+      "more": [
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 25 },
+        { "if": "firm.money", "from": -0.5, "to": 2, "times": 2 },
+        { "if": "firm.people", "from": 3, "to": 30, "times": 2 }
+      ],
+      "days": 60,
+      "costs": 25,
+      "wait": 250,
+      "risk": 0.18,
+      "risk_more": [
+        { "if": "worker.age", "from": 34, "to": 22, "times": 1.6 },
+        { "if": "year", "from": 100, "to": 260, "times": 0.5 },
+        { "if": "worker.curious", "from": 0.2, "to": 0.8, "times": 0.7 }
+      ],
+      "of": ["machine", "work"],
+      "says": "a new machine had to be drawn",
+      "done": [
+        { "till": 60, "who": "client" },
+        { "need": "fitter/engine to put together", "who": "client", "p": 0.6, "after": [5, 60] },
+        { "need": "machinist/part to turn", "who": "client", "p": 0.4, "after": [3, 40] },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.12, "says": "saw their own drawing turn and take the load" },
+        { "fewer": 0.08, "who": "client", "p": 0.04, "more": [{ "if": "firm.people", "from": 4, "to": 20, "times": 2 }], "call": "spared" },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "staff", "share": 0.04, "so": "spared", "says": "saw a new machine do what they had done by hand" },
+        { "feel": "joy", "by": 0.2, "of": "machine", "who": "client", "p": 0.07, "says": "stood by as a new machine started up and ran" },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "till": -150, "who": "client" },
+        { "need": "engineer/engine that fails", "who": "client", "same": true, "with": "worker", "after": [30, 500], "p": 0.7 },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.4, "says": "drew a machine that shook itself to pieces" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.35, "says": "paid for a machine that never ran right" },
+        { "kill": "when a new machine flew apart", "who": "staff", "share": 0.05, "p": 0.003, "more": [{ "if": "year", "from": 120, "to": 260, "times": 0.3 }], "call": "flew apart" },
+        { "feel": "shame", "by": 0.7, "of": "machine", "who": "worker", "so": "flew apart", "says": "killed somebody with a sum that was wrong" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.6, "so": "flew apart", "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "news": "A new machine flies apart at {place}. {by} had drawn it.", "weight": 0.7, "so": "flew apart" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.07 }
+      ],
+      "undone": [
+        { "till": -20, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.3, "says": "waited a year for a drawing that nobody made" }
+      ]
+    },
+    {
+      "id": "bridge to check",
+      "to": "place",
+      "dues": true,
+      "rate": 0.09,
+      "years": [92, 999],
+      "more": [
+        { "if": "place.river", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.mark/bridge", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "place.people", "from": 100, "to": 1500, "times": 2 }
+      ],
+      "days": 6,
+      "costs": 2,
+      "wait": 200,
+      "risk": 0.14,
+      "near": ["mason", "carpenter"],
+      "of": ["river", "height"],
+      "says": "the bridge wanted looking at",
+      "done": [
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.07, "says": "found a crack under the arch before a cart found it" },
+        { "need": "mayor/money for the school or the bridge", "p": 0.12, "after": [30, 300] },
+        { "name": 0.04 }
+      ],
+      "bad": [
+        { "mark": "bridge", "on": "place", "for": 0, "p": 0.04, "call": "fell" },
+        { "kill": "when the bridge gave way", "cause": "drowned", "who": "street", "p": 0.07, "so": "fell" },
+        { "feel": "fear", "by": 0.4, "of": "river", "who": "street", "p": 0.4, "so": "fell", "says": "got to the bank while the bridge went down behind" },
+        { "feel": "anger", "by": 0.4, "of": "river", "who": "bereaved", "so": "fell", "says": "never forgave {by} what the river took from the bridge" },
+        { "feel": "shame", "by": 0.6, "of": "work", "who": "worker", "so": "fell", "says": "had passed the bridge as sound" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.4, "so": "fell", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "need": "mayor/money for the school or the bridge", "so": "fell", "after": [20, 200] },
+        { "news": "The bridge at {place} goes down, a season after {by} passed it as sound.", "weight": 0.9, "so": "fell" },
+        { "name": -0.2, "so": "fell" }
+      ],
+      "undone": [
+        { "mark": "bridge", "on": "place", "for": 0, "p": 0.006, "call": "fell" },
+        { "kill": "when the old bridge gave way", "cause": "drowned", "who": "street", "p": 0.07, "so": "fell" },
+        { "feel": "anger", "by": 0.3, "of": "river", "who": "bereaved", "so": "fell", "says": "said the bridge was rotten and nobody looked" },
+        { "need": "mayor/money for the school or the bridge", "so": "fell", "after": [20, 200] },
+        { "news": "The old bridge at {place} goes down. Nobody had looked at it.", "weight": 0.8, "so": "fell" }
+      ]
+    },
+    {
+      "id": "engine that fails",
+      "to": "firm",
+      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Power station", "Farm"],
+      "rate": 0.05,
+      "years": [92, 999],
+      "more": [
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 6 },
+        { "if": "firm.is/Farm", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "firm.age", "from": 5, "to": 60, "times": 1.5 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.6 },
+        { "if": "year", "from": 240, "to": 140, "times": 1.6 }
+      ],
+      "days": 8,
+      "costs": 8,
+      "wait": 40,
+      "risk": 0.16,
+      "alone": 0.2,
+      "of": ["machine", "tools"],
+      "says": "the engine failed and nobody knew why",
+      "done": [
+        { "need": "fitter/engine to put together", "who": "client", "p": 0.3, "after": [2, 15] },
+        { "need": "machinist/part to turn", "who": "client", "p": 0.3, "after": [2, 10] },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.07, "says": "heard one knock and knew where the fault lay" },
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "shut": 8, "who": "client" },
+        { "till": -40, "who": "client" },
+        { "need": "engineer/engine that fails", "who": "client", "same": true, "with": "worker", "after": [10, 80], "p": 0.5 },
+        { "kill": "when the engine flew apart", "who": "staff", "share": 0.1, "p": 0.003, "more": [{ "if": "year", "from": 120, "to": 260, "times": 0.3 }], "call": "flew apart" },
+        { "need": "doctor/burn", "who": "staff", "share": 0.06, "p": 0.3 },
+        { "feel": "shame", "by": 0.6, "of": "machine", "who": "worker", "so": "flew apart", "says": "had said the engine was safe to run" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "shut": 25, "who": "client" },
+        { "till": -80, "who": "client" },
+        { "feel": "weary", "by": 0.15, "of": "money", "who": "staff", "share": 0.08, "says": "stood about unpaid while the engine was silent" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "trial run",
+      "rate": 0.02,
+      "years": [92, 999],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 140, "to": 260, "times": 0.4 }
+      ],
+      "says": "stood too near on the first run of an engine",
+      "then": [
+        { "kill": "when an engine burst at its first run", "who": "worker", "p": 0.06 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "fall from the gantry",
+      "rate": 0.012,
+      "years": [92, 999],
+      "of": ["height"],
+      "more": [
+        { "if": "person.age", "from": 35, "to": 65, "times": 2 },
+        { "if": "year", "from": 200, "to": 280, "times": 0.5 }
+      ],
+      "says": "fell while looking over the girders",
+      "then": [
+        { "kill": "in a fall from the girders", "who": "worker", "p": 0.05 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.8 },
+        { "feel": "fear", "by": 0.35, "of": "height", "who": "worker", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "pressed to pass it",
+      "rate": 0.03,
+      "years": [92, 999],
+      "more": [
+        { "if": "worker.boss", "from": 0, "to": 1, "times": 0.2 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 2 }
+      ],
+      "of": ["work", "law"],
+      "says": "was told to pass what they did not trust",
+      "then": [
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "worker", "p": 0.35, "more": [{ "if": "worker.bold", "from": 0.2, "to": 0.8, "times": 2.2 }], "call": "refused", "says": "would not put their name to it, and paid for that" },
+        { "tie": -0.3, "who": "worker", "to": "boss", "so": "refused" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "else": "refused", "says": "put their name to a thing they did not trust" },
+        { "need": "engineer/engine that fails", "who": "worker", "else": "refused", "p": 0.35, "after": [60, 900], "same": true, "with": "worker" }
+      ]
+    },
+    {
+      "id": "nights over the figures",
+      "rate": 0.025,
+      "years": [92, 999],
+      "of": ["work"],
+      "more": [
+        { "if": "person.age", "from": 30, "to": 60, "times": 2 },
+        { "if": "person.curious", "from": 0.3, "to": 0.9, "times": 1.8 },
+        { "if": "person.kids", "from": 0, "to": 3, "times": 1.3 }
+      ],
+      "says": "sat over figures till the lamp gave out",
+      "then": [
+        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker" },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "kin", "p": 0.35, "says": "saw little of {by} but a back bent over drawings" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.06, "more": [{ "if": "who.age", "from": 40, "to": 60, "times": 2 }] }
+      ]
+    }
+  ]
+}
