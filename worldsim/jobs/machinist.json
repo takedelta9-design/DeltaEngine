@@ -21,7 +21,7 @@
         { "if": "firm.money", "from": -0.5, "to": 2, "times": 1.6 },
         { "if": "firm.people", "from": 3, "to": 40, "times": 1.8 }
       ],
-      "days": 14,
+      "days": 20,
       "wait": 80,
       "costs": 2,
       "risk": 0.14,
@@ -57,7 +57,7 @@
         { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.7 },
         { "if": "firm.people", "from": 3, "to": 30, "times": 1.4 }
       ],
-      "days": 2,
+      "days": 3,
       "wait": 14,
       "costs": 2,
       "risk": 0.1,
@@ -128,7 +128,7 @@
       ],
       "says": "had a loose sleeve caught in the lathe",
       "then": [
-        { "kill": "when the lathe caught a loose sleeve", "who": "worker", "p": 0.05, "call": "dead" },
+        { "kill": "when the lathe caught a loose sleeve", "who": "worker", "p": 0.03, "call": "dead" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "else": "dead" },
         { "feel": "fear", "by": 0.35, "of": "machine", "who": "worker", "p": 0.6, "else": "dead" },
         { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.35, "says": "saw {by} caught by the sleeve and could not reach the lever" },
