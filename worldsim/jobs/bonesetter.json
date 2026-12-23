@@ -18,7 +18,8 @@
         { "if": "person.age", "from": 5, "to": 1, "times": 0.15 },
         { "if": "person.age", "from": 55, "to": 80, "times": 1.8 },
         { "if": "person.bold", "from": 0.4, "to": 1, "times": 1.6 },
-        { "if": "place.warm", "from": 10, "to": 3, "times": 1.5 }
+        { "if": "place.warm", "from": 10, "to": 3, "times": 1.5 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.6 }
       ],
       "days": 3,
       "wait": 5,
@@ -31,7 +32,7 @@
         { "hurt": [28, 50], "lasting": 0.01, "who": "client", "says": "lay for weeks with a limb tied between two laths" },
         { "tie": 0.2, "who": "client" },
         { "name": 0.05 },
-        { "feel": "joy", "by": 0.2, "of": "work", "who": "client", "p": 0.12, "says": "got back the use of a limb that {by} set straight" },
+        { "feel": "joy", "by": 0.2, "of": "work", "who": "client", "p": 0.12, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }], "says": "got back the use of a limb that {by} set straight" },
         { "tie": 0.15, "who": "family", "p": 0.4, "more": [{ "if": "person.age", "from": 14, "to": 22, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }] },
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.06, "says": "set a bad break of {by}'s so that nobody could tell" },
         { "need": "healer/fever to watch", "who": "client", "p": 0.03 }
@@ -47,12 +48,14 @@
         { "name": -0.1 },
         { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "p": 0.35, "says": "sees {by} go by lame and knows whose splints did it" },
         { "need": "healer/fever to watch", "who": "client", "p": 0.2 },
+        { "need": "healer/herb drink", "who": "client", "p": 0.35, "after": [600, 3000] },
         { "need": "healer/evil eye", "who": "client", "p": 0.07 },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.4, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 1, "to": 3, "times": 0 }] }
       ],
       "undone": [
         { "kill": "of a broken bone that nobody set and that festered", "p": 0.04, "who": "client" },
         { "hurt": [50, 130], "lasting": 0.25, "who": "client", "says": "had a bone knit by itself, the wrong way round" },
+        { "need": "healer/herb drink", "who": "client", "p": 0.35, "after": [600, 3000] },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "family", "p": 0.15, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 8, "to": 30, "times": 2.5 }], "says": "did a lamed one's work on top of their own" },
         { "need": "healer/fever to watch", "who": "client", "p": 0.2 },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.4, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 1, "to": 3, "times": 0 }] }
@@ -68,7 +71,7 @@
         { "if": "person.age", "from": 24, "to": 6, "times": 0.2 },
         { "if": "person.works", "from": 0, "to": 1, "times": 2 },
         { "if": "person.woman", "from": 0, "to": 1, "times": 0.4 },
-        { "if": "person.lame", "from": 0.02, "to": 0.15, "times": 5 }
+        { "if": "person.mark/loose shoulder", "from": 0, "to": 1, "times": 25 }
       ],
       "days": 0.3,
       "wait": 3,
@@ -78,13 +81,16 @@
       "of": ["doctor"],
       "says": "put a shoulder out",
       "done": [
-        { "hurt": [6, 18], "lasting": 0.03, "who": "client" },
+        { "hurt": [6, 18], "lasting": 0.02, "who": "client" },
+        { "feel": "weary", "by": 0.3, "of": "work", "who": "client", "p": 0.5, "more": [{ "if": "who.mark/loose shoulder", "from": 1, "to": 0, "times": 0 }], "says": "the same shoulder out again" },
+        { "mark": "loose shoulder", "on": "person", "who": "client", "for": 25 },
         { "tie": 0.2, "who": "client" },
         { "name": 0.04 },
-        { "feel": "joy", "by": 0.12, "of": "work", "who": "client", "p": 0.2, "says": "heard the click when {by} put the shoulder home" }
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "client", "p": 0.2, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }], "says": "heard the click when {by} put the shoulder home" }
       ],
       "bad": [
         { "hurt": [30, 70], "lasting": 0.12, "who": "client", "says": "has an arm that will not lift since {by} hauled on it" },
+        { "mark": "loose shoulder", "on": "person", "who": "client", "for": 25 },
         { "feel": "anger", "by": 0.3, "of": "doctor", "who": "client", "p": 0.5, "says": "had something torn when {by} hauled on the shoulder" },
         { "tie": -0.35, "who": "client" },
         { "name": -0.08 },
@@ -93,6 +99,7 @@
       ],
       "undone": [
         { "hurt": [30, 90], "lasting": 0.2, "who": "client", "says": "has an arm hanging useless from a shoulder left out too long" },
+        { "mark": "loose shoulder", "on": "person", "who": "client", "for": 25 },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.3, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }, { "if": "who.purse", "from": 1, "to": 3, "times": 0 }] }
       ]
     },
@@ -119,7 +126,7 @@
         { "tie": 0.4, "who": "client" },
         { "tie": 0.2, "who": "family" },
         { "name": 0.12 },
-        { "feel": "joy", "by": 0.35, "of": "work", "who": "client", "p": 0.4, "says": "still has every limb, thanks to {by}" },
+        { "feel": "joy", "by": 0.35, "of": "work", "who": "client", "p": 0.4, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }], "says": "still has every limb, thanks to {by}" },
         { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "p": 0.4, "says": "put a bone back through the flesh and saw {by} get up again" },
         { "need": "healer/fever to watch", "who": "client", "p": 0.4 }
       ],
@@ -140,13 +147,14 @@
     {
       "id": "old hip broken",
       "to": "person",
-      "rate": 0.004,
+      "rate": 0.005,
       "years": [1, 89],
       "more": [
         { "if": "person.age", "from": 68, "to": 52, "times": 0 },
         { "if": "person.age", "from": 68, "to": 88, "times": 3 },
         { "if": "person.woman", "from": 0, "to": 1, "times": 1.8 },
-        { "if": "place.warm", "from": 10, "to": 3, "times": 1.5 }
+        { "if": "place.warm", "from": 10, "to": 3, "times": 1.5 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 1.8 }
       ],
       "days": 6,
       "wait": 8,
@@ -184,7 +192,7 @@
         { "if": "person.age", "from": 24, "to": 10, "times": 0 },
         { "if": "person.age", "from": 24, "to": 45, "times": 2 },
         { "if": "person.works", "from": 0, "to": 1, "times": 2.5 },
-        { "if": "person.weary", "from": 0, "to": 0.15, "times": 1.5 }
+        { "if": "person.mark/bad back", "from": 0, "to": 1, "times": 4 }
       ],
       "days": 0.3,
       "wait": 14,
@@ -196,15 +204,20 @@
       "done": [
         { "tie": 0.1, "who": "client" },
         { "name": 0.02 },
-        { "feel": "joy", "by": 0.08, "of": "work", "who": "client", "p": 0.15, "says": "stood straight again after {by} had worked the back loose" }
+        { "mark": "bad back", "on": "person", "who": "client", "for": 8 },
+        { "hurt": [1, 3], "lasting": -0.08, "who": "client", "p": 0.2, "more": [{ "if": "who.lame", "from": 0.12, "to": 0.05, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }, { "if": "worker.skill", "from": 0.5, "to": 0.9, "times": 2 }] },
+        { "feel": "joy", "by": 0.25, "of": "work", "who": "client", "so": true, "says": "walks better than for years since {by} worked the stiffness loose" },
+        { "feel": "joy", "by": 0.08, "of": "work", "who": "client", "p": 0.15, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }], "says": "stood straight again after {by} had worked the back loose" }
       ],
       "bad": [
         { "hurt": [12, 40], "lasting": 0.05, "who": "client", "says": "had a back made far worse by {by}" },
+        { "mark": "bad back", "on": "person", "who": "client", "for": 8 },
         { "tie": -0.25, "who": "client" },
         { "name": -0.05 }
       ],
       "undone": [
-        { "hurt": [4, 18], "lasting": 0.02, "who": "client", "says": "went bent double for weeks with a bad back" }
+        { "hurt": [4, 18], "lasting": 0.02, "who": "client", "says": "went bent double for weeks with a bad back" },
+        { "mark": "bad back", "on": "person", "who": "client", "for": 8 }
       ]
     },
     {
@@ -224,14 +237,16 @@
       "done": [
         { "tie": 0.15, "who": "client" },
         { "name": 0.04 },
-        { "feel": "joy", "by": 0.15, "of": "animal", "who": "client", "p": 0.25, "says": "saw a beast walk that {by} had splinted with two laths and a rope" }
+        { "feel": "joy", "by": 0.15, "of": "animal", "who": "client", "p": 0.25, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }], "says": "saw a beast walk that {by} had splinted with two laths and a rope" }
       ],
       "bad": [
+        { "till": -12, "who": "client" },
         { "feel": "anger", "by": 0.15, "of": "animal", "who": "client", "p": 0.4, "says": "paid {by} to splint a beast and had to kill it after all" },
         { "tie": -0.2, "who": "client" },
         { "name": -0.07 }
       ],
       "undone": [
+        { "till": -15, "who": "client" },
         { "feel": "grief", "by": 0.08, "of": "animal", "who": "client", "p": 0.3, "says": "had to cut the throat of a beast that nobody could splint" }
       ]
     }
@@ -284,7 +299,8 @@
       "years": [1, 89],
       "of": ["crowd"],
       "more": [
-        { "if": "worker.skill", "from": 0.8, "to": 0.15, "times": 4 }
+        { "if": "worker.skill", "from": 0.8, "to": 0.15, "times": 4 },
+        { "if": "worker.name", "from": 0.2, "to": -0.3, "times": 3 }
       ],
       "says": "was shouted down in the street over a crooked leg",
       "then": [
