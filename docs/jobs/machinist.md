@@ -18,7 +18,7 @@ Asks: engineer (engine that fails), metalworker (guard), fire fighter (fire on t
 Asked by: engineer, fitter, machine operator, founder.
 
 ## 5. Measured
-With all cards together (years 251 to 300): 178 machinists, busy 17 %; with the fire fighter and metalworker cards only: 58, busy 36 %. About 1 in 12 parts and 1 in 14 bearings goes badly. Deaths are about 2 a century. Nothing has to be changed.
+With all cards together (years 251 to 300): 188 machinists, busy 16 %; with the fire fighter and metalworker cards only: 58, busy 36 %. About 1 in 12 parts and 1 in 14 bearings goes badly. Deaths are at most a few a century. Nothing has to be changed.
 - "188, 67: saw Bjorn Moe caught by the sleeve and could not reach the lever."
 - "213, 6: was given a brass spinning top that Ragnar Cooper had turned."
 - "224, 43: heard it run rough and had it changed before it seized."
