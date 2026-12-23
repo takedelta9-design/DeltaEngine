@@ -1,6 +1,7 @@
 // What a world goes on from when its history is over, in living.bin: everything the simulation knows at the end of it (keep.rs), and where every
 // plot lies, so that no house ever moves. Worlds from before have no such file: there life stands still at the end of the last year.
 use super::book::{self, Book};
+use super::fallen::{Fall, NEVER};
 use super::keep::Keep;
 use super::lives::Deed;
 use super::town::Laid;
@@ -29,6 +30,7 @@ pub struct Living {
     pub(super) laid: Laid,
     pub(super) view: View,
     deeds: Vec<Deed>, // what the player did, from the first day of the game on
+    falls: Vec<Fall>, // and who was killed since then, by whomever
 }
 impl Living {
     pub fn read(dir: &Path, library: &Path) -> Option<Living> {
@@ -38,12 +40,18 @@ impl Living {
         let mut o = vec![];
         flate2::read::ZlibDecoder::new(z).read_to_end(&mut o).ok()?;
         let o = &mut o.as_slice();
-        Some(Living { dir: dir.into(), library: library.into(), kept: kept.to_vec(), year: YEARS, laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![] })
+        Some(Living { dir: dir.into(), library: library.into(), kept: kept.to_vec(), year: YEARS, laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![], falls: vec![] })
     }
     // The player has seen to somebody's trouble. The book of the next morning knows of it, and all that follows does
     pub fn did(&mut self, d: Deed) {
         if !self.deeds.contains(&d) {
             self.deeds.push(d);
+        }
+    }
+    // Somebody is dead who was not to die. Nobody does twice
+    pub fn fell(&mut self, f: Fall) {
+        if !self.falls.iter().any(|g| g.who == f.who) {
+            self.falls.push(f);
         }
     }
     pub fn deeds(&self) -> &[Deed] {
@@ -53,7 +61,7 @@ impl Living {
     pub fn book(&mut self, today: i32) -> Option<Book> {
         let land = Land::read(&self.dir, &self.library).ok()?;
         let mut was = Sim::again(&land, &self.kept)?;
-        was.lives.deeds = self.deeds.clone();
+        (was.lives.deeds, was.lives.falls) = (self.deeds.clone(), self.falls.clone());
         let year = book::year(today);
         if year <= was.year {
             return None;
@@ -108,7 +116,7 @@ impl Sim<'_> {
             (with[e.a as usize], with[e.b as usize]) = (e.b, e.a);
         }
         for (k, p) in s.all.iter_mut().enumerate() {
-            if k >= people && !there(p.born) {
+            if p.born == NEVER || k >= people && !there(p.born) {
                 (p.mother, p.father, p.partner, p.home, p.died) = (NONE, NONE, NONE, NONE, p.born);
                 continue;
             }
@@ -150,7 +158,7 @@ impl Sim<'_> {
         for (k, f) in s.firms.iter_mut().enumerate() {
             f.owner = NONE;
             f.staff.clear();
-            if k >= firms && !there(f.from) {
+            if f.from == NEVER || k >= firms && !there(f.from) {
                 (f.place, f.to, f.end) = (NONE, today, Ended::Open);
             } else if !there(f.to) {
                 (f.to, f.end) = (ALIVE, Ended::Open);

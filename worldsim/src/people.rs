@@ -15,6 +15,7 @@ use std::path::Path;
 pub mod ahead;
 pub mod book;
 pub mod jobs;
+pub mod fallen;
 mod homes;
 mod ills;
 mod keep;
@@ -187,7 +188,7 @@ pub struct Person {
 }
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
-enum Cause { None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood }
+enum Cause { None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood, Killed, Bitten }
 #[derive(Clone)]
 struct Home {
     key: u32, // as with people
@@ -462,6 +463,8 @@ impl Sim<'_> {
             return;
         }
         for k in left {
+            // (who only comes to live here later on goes elsewhere on that day)
+            let day = self.went.iter().rev().find(|w| w.1 == k).filter(|w| w.2 == home).map_or(day, |w| day.max(w.0));
             if self.dies_before(k, day) {
                 continue; // taken ill, and gone before that
             }
@@ -778,6 +781,7 @@ impl<'a> Sim<'a> {
         if self.year == YEARS + 1 {
             self.old = [self.all.len(), self.homes.len(), self.firms.len()];
         }
+        self.remembers();
         self.estate();
         self.out_they_go();
         let before = self.all.len();
@@ -803,7 +807,7 @@ impl<'a> Sim<'a> {
         self.hits.push(self.places.iter().map(|p| p.hit as u16).collect());
         self.places.iter_mut().for_each(|p| p.fever = (p.fever * 0.4).max((p.hit as f32 / p.pop.max(1) as f32 * 2.5).min(1.0)));
         let born = self.all.len() - before;
-        let died = self.all.iter().filter(|p| p.died != ALIVE && p.died >= start).count();
+        let died = self.all.iter().filter(|p| p.died != ALIVE && p.died >= start && p.home != NONE).count();
         let places = self.places.iter().filter(|p| p.to == ALIVE).count();
         self.counts.push([self.living.len() as u32, places as u32, born as u32, died as u32]);
         for (n, w) in [(1000, 2.0), (5000, 2.0), (10000, 2.6), (20000, 2.2), (30000, 2.2), (40000, 2.2)] {
