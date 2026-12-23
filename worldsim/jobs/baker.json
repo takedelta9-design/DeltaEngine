@@ -111,8 +111,8 @@
       ],
       "bad": [
         { "mark": "wedding cake", "on": "home", "for": 2, "who": "client" },
-        { "feel": "shame", "by": 0.22, "of": "food", "who": "client", "p": 0.6, "says": "the wedding cake that sank in the middle before all the guests" },
-        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "paid a month of savings for a cake that could not be cut" },
+        { "feel": "shame", "by": 0.22, "of": "food", "who": "client", "p": 0.6, "says": "saw the wedding cake sink in the middle before all the guests" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "paid good money for a cake that could not be cut" },
         { "tie": -0.35, "who": "client" },
         { "name": -0.1 },
         { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.4, "says": "spoiled a bride's cake, and it is still brought up" }
@@ -168,8 +168,7 @@
       "rate": 0.85,
       "season": "autumn",
       "more": [
-        { "if": "place.harvest", "from": 0.66, "to": 0.95, "times": 0.08 },
-        { "if": "year", "from": 130, "to": 250, "times": 0.3 }
+        { "if": "place.harvest", "from": 0.68, "to": 0.9, "times": 0 }
       ],
       "days": 6,
       "wait": 40,
@@ -196,7 +195,7 @@
         { "need": "police officer/theft", "who": "client", "p": 0.25 },
         { "need": "police officer/brawl in the street", "p": 0.2 },
         { "tie": -0.45, "who": "other" },
-        { "feel": "anger", "by": 0.3, "of": "food", "who": "other", "says": "found chalk and bone in {by}'s flour and will never forgive it" },
+        { "feel": "anger", "by": 0.3, "of": "food", "who": "other", "says": "found chalk and bone in {by}'s flour" },
         { "need": "laboratory assistant/sample to test", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 166, "to": 164, "times": 0 }] },
         { "news": "At {place} the bread is found to be half sweepings, and a crowd goes to the baker's door.", "weight": 0.8, "p": 0.1, "more": [{ "if": "year", "from": 130, "to": 250, "times": 0.15 }] }
       ],
@@ -329,7 +328,7 @@
       "then": [
         { "kill": "caught in the kneading machine", "who": "worker", "p": 0.006, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }] },
         { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
-        { "hurt": [4, 18], "lasting": 0.07, "who": "worker", "else": true, "p": 0.8, "more": [{ "if": "year", "from": 194, "to": 196, "times": 0 }], "says": "the back that gave out over the kneading trough" },
+        { "hurt": [4, 18], "lasting": 0.07, "who": "worker", "else": true, "p": 0.8, "more": [{ "if": "year", "from": 194, "to": 196, "times": 0 }], "says": "felt the back give out over the kneading trough" },
         { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }], "says": "had an arm drawn into the kneading machine" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }] },
         { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 196, "to": 194, "times": 0 }], "says": "torn by the dough hook" },
