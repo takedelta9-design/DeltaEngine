@@ -12,10 +12,10 @@
     {
       "id": "frame of a house",
       "to": "home",
+      "when": "new home",
       "rate": 0.2,
-      "season": "summer",
       "more": [
-        { "if": "home.age", "from": 1, "to": 1.5, "times": 0 },
+        { "if": "home.mark/framed", "from": 0, "to": 1, "times": 0 },
         { "if": "place.woods", "from": 0, "to": 0.6, "times": 1.5 },
         { "if": "year", "from": 150, "to": 230, "times": 0.6 }
       ],
@@ -34,26 +34,29 @@
         { "feel": "joy", "by": 0.12, "of": "crowd", "who": "other", "p": 0.5, "says": "hauled on the ropes to raise a house for {other}", "more": [ { "if": "year", "from": 184, "to": 186, "times": 0 } ] },
         { "feel": "joy", "by": 0.08, "of": "drink", "who": "street", "p": 0.08, "says": "was at a raising, with a green bough on the ridge and beer after" },
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.15, "says": "knocked the last peg into a frame that stood true" },
-        { "name": 0.04 }
+        { "name": 0.04 },
+        { "mark": "framed", "for": 1 }
       ],
       "bad": [
         { "wear": 0.15 },
         { "kill": "under a wall that came down at a raising", "who": "other", "p": 0.012, "more": [ { "if": "year", "from": 150, "to": 230, "times": 0.15 } ] },
-        { "need": "bonesetter/bone to set", "who": "other", "p": 0.12, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "other", "p": 0.12, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "so": true, "says": "raised the wall that came down on a neighbour" },
+        { "news": "A wall came down at a raising in {place}, and a neighbour who had come to help is dead.", "weight": 0.6, "so": true },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "else": true, "p": 0.3, "says": "raised a frame for {by} that leaned from the first day" },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.12, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.12, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
         { "feel": "anger", "by": 0.3, "of": "house", "who": "family", "p": 0.6, "says": "got a house from {by} that has never stood straight" },
         { "tie": -0.35, "who": "client" },
-        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.3, "says": "raised a frame for {by} that leaned from the first day" },
-        { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "says": "raised the wall that came down on a neighbour", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "pay": 12, "who": "client", "p": 0.25 },
         { "name": -0.1 },
-        { "need": "carpenter/sagging beam", "who": "client", "p": 0.25 },
-        { "news": "A wall came down at a raising in {place}, and a neighbour who had come to help is dead.", "weight": 0.6, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
+        { "need": "carpenter/sagging beam", "who": "client", "p": 0.25, "after": [300, 2500] },
+        { "mark": "framed", "for": 1 }
       ],
       "undone": [
         { "wear": 0.25 },
         { "feel": "weary", "by": 0.25, "of": "house", "who": "family", "p": 0.7, "says": "wintered in a lean-to, the frame of the house still not raised" },
-        { "hurt": [3, 14], "who": "family", "p": 0.05, "says": "was ill from the draughts of a half-built house" }
+        { "hurt": [3, 14], "who": "family", "p": 0.05, "says": "was ill from the draughts of a half-built house" },
+        { "mark": "framed", "for": 1 }
       ]
     },
     {
@@ -103,6 +106,7 @@
         { "if": "person.purse", "from": 0.5, "to": 6, "times": 2.5 },
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 3 },
         { "if": "home.age", "from": 15, "to": 60, "times": 2 },
+        { "if": "home.mark/floor", "from": 0, "to": 1, "times": 0.2 },
         { "if": "year", "from": 150, "to": 250, "times": 0.5 }
       ],
       "days": 6,
@@ -114,10 +118,12 @@
       "says": "needed a new floor",
       "done": [
         { "wear": -0.1 },
-        { "feel": "joy", "by": 0.2, "of": "house", "who": "family", "p": 0.5, "says": "got boards underfoot instead of trodden earth", "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "feel": "joy", "by": 0.2, "of": "house", "who": "family", "p": 0.5, "says": "got boards underfoot instead of trodden earth", "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "home.mark/boards", "from": 0, "to": 1, "times": 0 } ] },
         { "tie": 0.1, "who": "client" },
         { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "p": 0.08, "says": "laid a floor a marble could not roll on" },
-        { "name": 0.03 }
+        { "name": 0.03 },
+        { "mark": "floor", "for": 20 },
+        { "mark": "boards" }
       ],
       "bad": [
         { "wear": 0.05 },
@@ -164,7 +170,7 @@
         { "feel": "anger", "by": 0.2, "of": "house", "who": "client", "says": "had a beam propped by {by} that went on sinking" },
         { "tie": -0.2, "who": "client" },
         { "name": -0.08 },
-        { "need": "carpenter/sagging beam", "who": "client", "p": 0.35 }
+        { "need": "carpenter/sagging beam", "who": "client", "p": 0.35, "after": [30, 300] }
       ],
       "undone": [
         { "kill": "under a ceiling that came down in the night", "who": "family", "p": 0.0025 },
@@ -181,7 +187,8 @@
       "rate": 0.02,
       "more": [
         { "if": "person.age", "from": 66, "to": 60, "times": 0 },
-        { "if": "person.lame", "from": 0, "to": 0.15, "times": 3 }
+        { "if": "person.lame", "from": 0, "to": 0.15, "times": 3 },
+        { "if": "home.mark/rail", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 0.7,
       "wait": 90,
@@ -194,7 +201,8 @@
       "done": [
         { "feel": "joy", "by": 0.12, "of": "house", "who": "client", "p": 0.5, "says": "could get up their own stairs again, holding on to a new rail" },
         { "tie": 0.25, "who": "client" },
-        { "name": 0.02 }
+        { "name": 0.02 },
+        { "mark": "rail", "for": 40 }
       ],
       "bad": [
         { "need": "bonesetter/bone to set", "who": "client", "p": 0.15, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
@@ -266,12 +274,14 @@
       "of": ["height"],
       "says": "fell from the frame of a house",
       "then": [
-        { "feel": "fear", "by": 0.12, "of": "height", "who": "mates", "p": 0.25, "says": "saw {by} come off the ridge" },
-        { "feel": "shame", "by": 0.2, "of": "work", "who": "boss", "p": 0.2, "says": "sent {by} up a frame that was not yet pinned", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
         { "kill": "in a fall from the frame of a house", "who": "worker", "p": 0.022 },
-        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "feel": "fear", "by": 0.25, "of": "height", "who": "mates", "so": true, "p": 0.6, "says": "was on the frame when {by} fell to their death" },
+        { "feel": "shame", "by": 0.45, "of": "work", "who": "boss", "so": true, "p": 0.7, "says": "sent {by} up a frame and saw them carried away dead", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
+        { "feel": "fear", "by": 0.12, "of": "height", "who": "mates", "else": true, "p": 0.25, "says": "saw {by} come off the ridge" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "boss", "else": true, "p": 0.2, "says": "sent {by} up a frame that was not yet pinned", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "bonesetter/bone to set", "who": "worker", "else": true, "p": 0.75, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "else": true, "p": 0.7, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.45, "of": "height", "who": "worker", "p": 0.35, "says": "would not go up high again after falling off a frame" },
         { "feel": "fear", "by": 0.15, "of": "height", "who": "kin", "p": 0.25, "says": "saw {by} carried home from a raising" }
       ]
@@ -279,6 +289,7 @@
     {
       "id": "cut with the adze",
       "rate": 0.07,
+      "years": [1, 189],
       "more": [
         { "if": "worker.years", "from": 6, "to": 0, "times": 2 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
@@ -304,17 +315,19 @@
       "of": ["work", "height"],
       "says": "was under a beam that slipped at a raising",
       "then": [
-        { "feel": "fear", "by": 0.15, "of": "work", "who": "mates", "p": 0.3, "says": "had the other end of the beam when it slipped on {by}" },
-        { "feel": "shame", "by": 0.2, "of": "work", "who": "boss", "p": 0.25, "says": "gave the word to heave when the beam slipped on {by}", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
         { "kill": "under a beam at the raising of a house", "who": "worker", "p": 0.035 },
-        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "feel": "fear", "by": 0.3, "of": "work", "who": "mates", "so": true, "p": 0.6, "says": "had the other end of the beam that killed {by}" },
+        { "feel": "shame", "by": 0.45, "of": "work", "who": "boss", "so": true, "p": 0.8, "says": "gave the word to heave on the day a beam killed {by}", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
+        { "feel": "fear", "by": 0.15, "of": "work", "who": "mates", "else": true, "p": 0.3, "says": "had the other end of the beam when it slipped on {by}" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "boss", "else": true, "p": 0.25, "says": "gave the word to heave when the beam slipped on {by}", "more": [ { "if": "who.client", "from": 0, "to": 1, "times": 0 } ] },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.25, "of": "work", "who": "worker", "p": 0.25 },
         { "kill": "under a beam at a neighbour's raising", "who": "street", "p": 0.004 },
-        { "need": "bonesetter/bone to set", "who": "street", "p": 0.035, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "street", "p": 0.035, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
-        { "feel": "fear", "by": 0.25, "of": "work", "who": "mates", "p": 0.4, "says": "could not forget the neighbour under the beam", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
-        { "feel": "shame", "by": 0.3, "of": "work", "who": "boss", "says": "had called the neighbours to a raising that one of them did not walk home from", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] }
+        { "feel": "fear", "by": 0.25, "of": "work", "who": "mates", "so": true, "p": 0.4, "says": "could not forget the neighbour under the beam" },
+        { "feel": "shame", "by": 0.4, "of": "work", "who": "boss", "so": true, "says": "had called the neighbours to a raising that one of them did not walk home from" },
+        { "need": "bonesetter/bone to set", "who": "street", "p": 0.035, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "street", "p": 0.035, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] }
       ]
     },
     {
@@ -333,17 +346,21 @@
       ]
     },
     {
-      "id": "tools stolen",
-      "rate": 0.008,
+      "id": "caught by the saw",
+      "rate": 0.025,
+      "years": [185, 999],
       "more": [
-        { "if": "place.people", "from": 80, "to": 600, "times": 2.5 }
+        { "if": "worker.years", "from": 6, "to": 0, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 1.6 },
+        { "if": "year", "from": 230, "to": 290, "times": 0.5 }
       ],
-      "of": ["tools"],
-      "says": "had the chest of tools stolen",
+      "of": ["machine", "blade"],
+      "says": "caught a hand in a power saw",
       "then": [
-        { "feel": "anger", "by": 0.35, "of": "money", "who": "worker", "says": "saw a lifetime of chisels and planes go off with a thief" },
-        { "need": "police officer/theft", "who": "worker", "p": 0.7 },
-        { "feel": "weary", "by": 0.15, "of": "money", "who": "kin", "p": 0.3, "says": "went short while there were no tools to earn with" }
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.9 },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "worker", "p": 0.25, "says": "flinched at the whine of a saw ever after" },
+        { "feel": "fear", "by": 0.12, "of": "machine", "who": "mates", "p": 0.2, "says": "saw {by}'s hand go into the saw" }
       ]
     }
   ]
