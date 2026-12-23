@@ -191,9 +191,9 @@
       "bad": [
         { "kill": "after drinking a pedlar's drops", "who": "client", "p": 0.006, "more": [ { "if": "who.age", "from": 50, "to": 80, "times": 3 } ] },
         { "feel": "shame", "by": 0.45, "of": "medicine", "who": "worker", "says": "sold the drops that {by} died of", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
-        { "need": "healer/fever to watch", "who": "client", "p": 0.15 },
-        { "need": "doctor/high fever", "who": "client", "p": 0.15 },
         { "hurt": [3, 20], "who": "client", "p": 0.4, "says": "was sick for days from a pedlar's drops" },
+        { "need": "healer/fever to watch", "who": "client", "else": true, "p": 0.25 },
+        { "need": "doctor/high fever", "who": "client", "else": true, "p": 0.25 },
         { "feel": "anger", "by": 0.3, "of": "medicine", "who": "client", "p": 0.4, "says": "paid {by} good money for coloured water" },
         { "tie": -0.4, "who": "client" },
         { "name": -0.1 }
@@ -223,7 +223,7 @@
         { "pay": 4, "who": "client" },
         { "till": 4, "who": "worker" },
         { "feel": "shame", "by": 0.2, "of": "money", "who": "family", "p": 0.12, "more": [ { "if": "who.woman", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 16, "to": 14, "times": 0 }, { "if": "who.age", "from": 35, "to": 50, "times": 0 } ], "says": "sold her hair to a pedlar for the price of bread" },
-        { "feel": "pride", "by": 0.12, "of": "money", "who": "family", "p": 0.12, "more": [ { "if": "who.age", "from": 12, "to": 15, "times": 0 } ], "says": "earned a first penny with a bag of rags and rabbit skins" }
+        { "feel": "pride", "by": 0.12, "of": "money", "who": "family", "p": 0.12, "more": [ { "if": "who.age", "from": 12, "to": 15, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ], "says": "earned a first penny with a bag of rags and rabbit skins" }
       ],
       "bad": [
         { "pay": 1, "who": "client" },
@@ -250,7 +250,7 @@
       "of": ["road", "night"],
       "says": "was robbed on the road",
       "then": [
-        { "kill": "at the hands of robbers on the road", "who": "worker", "p": 0.06 },
+        { "kill": "at the hands of robbers on the road", "who": "worker", "p": 0.04 },
         { "news": "{who} the pedlar was found dead beside the road near {place}, and the pack was gone.", "weight": 0.4, "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "need": "police officer/somebody missing", "who": "kin", "p": 0.5, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "till": -25, "who": "boss" },
@@ -292,7 +292,7 @@
       "of": ["cold", "road", "night"],
       "says": "was caught by snow between two villages",
       "then": [
-        { "kill": "of cold on the road between two villages", "who": "worker", "p": 0.05, "more": [ { "if": "who.age", "from": 45, "to": 70, "times": 2 } ] },
+        { "kill": "of cold on the road between two villages", "who": "worker", "p": 0.025, "more": [ { "if": "who.age", "from": 45, "to": 70, "times": 2 } ] },
         { "news": "{who} the pedlar was found frozen in a drift near {place} with the pack still on.", "weight": 0.4, "p": 0.4, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "need": "police officer/somebody missing", "who": "kin", "p": 0.6, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "feel": "joy", "by": 0.3, "of": "house", "who": "worker", "p": 0.3, "says": "was taken in out of the snow by {other}" },

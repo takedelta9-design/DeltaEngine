@@ -5,14 +5,14 @@ Years 1 to 169. The pedlar walks from village to village. Early they are the onl
 
 ## 2. What turns up
 All rates are guesses. A case of goods is a year's custom of one house. Cases a year are for years 101 to 150.
-- **goods from far away** (home, 0.55; more in small places, with children and money): 1,360.
-- **news from the next town** (place, 1.5): 95.
+- **goods from far away** (home, 0.55; more in small places, with children and money): 1,270.
+- **news from the next town** (place, 1.5): 100.
 - **sickness in the bag** (place, 0.14; about one in four passes it on): 10.
-- **money owed on the tally** (about one sale in six, more for the poor): 215.
-- **drops from the pack** (person, 0.004; the lamed, worn, grieving, poor): 21.
-- **something to sell** (home, 0.05; more for poor homes and after a bad harvest): 135.
+- **money owed on the tally** (about one sale in six, more for the poor): 220.
+- **drops from the pack** (person, 0.004; the lamed, worn, grieving, poor): 49.
+- **something to sell** (home, 0.05; more for poor homes and after a bad harvest): 175.
 
-Dangers, of 100 pedlars a year: thief 4, dog 4, bent back 2.5, snow 2, robbed 1.
+Dangers, of 100 pedlars a year: thief 5, dog 4.6, bent back 2.3, snow 2, robbed 1.3.
 
 History: about 2,300 foot licences in England (treasury account of 1707, British History Online) and 30,000 hawkers and pedlars in Britain in 1851 (History Today). That is one for 700 to 2,400 people. I found nothing on how often they were hurt or killed.
 
@@ -26,15 +26,15 @@ History: about 2,300 foot licences in England (treasury account of 1707, British
 It asks: healer, doctor, apothecary, police officer, storekeeper, tailor, scribe, mayor, watchman, innkeeper, and itself for the tally. Sickness goes to healer and doctor, theft and quarrels to the police, gossip to mayor and healer. No finished card asks for the pedlar yet.
 
 ## 5. Measured
-- This card alone: 159 pedlars, busy 31 %. Nothing to change. Two ranges to look at (`lame`, `weary` of who buys drops): only other cards make anybody lame or weary.
-- With the 41 finished cards: 139 pedlars, busy 31 %, nothing to change or look at.
-- Dead a year: snow 0.1, robbers 0.06, buyers of drops up to 0.04. Fever deaths are counted by healer and doctor.
+With the 41 finished cards and the four other shop jobs, years 101 to 150:
+- 142 pedlars, busy 33 %. Nothing to change or look at.
+- Dead a year: snow 0.14, robbers 0.08, buyers of drops 0.02. About 1.5 in 1,000 pedlars die on the road a year, as in the hardest trades; a guess. Fever deaths are counted by healer and doctor.
 - That is more pedlars than history had. The Store's hands decide it.
 
 Three lives it printed:
-- Charles Krogh, 22: "had Ruth Moss at the door for money while the neighbours listened. Behind it: had a pedlar's tally to pay off."
-- Paul Krogh, 78: "barred the door to anybody with a pack after the fever that came in one. Behind it: Harald Skov, had a fever come in a pedlar's bundle."
-- Greta Mercer, 36: "sold her hair to a pedlar for the price of bread."
+- Ana Luna, 39: "had Hakon Lundgren at the door for money while the neighbours listened. Behind it: had a pedlar's tally to pay off."
+- Finlay Ahern, 24: "barred the door to anybody with a pack after the fever that came in one. Behind it: Kathleen Kane, had a fever come in a pedlar's bundle."
+- Grace Fisher, 30: "sold her hair to a pedlar for the price of bread."
 
 ## 6. In the game
 Six: out of a barn with the pack. Morning: dogs at farm gates, the pack opened on a doorstep. Noon: news at the well. Afternoon: a knock at a house that owes. Seven: on the road, or by the inn fire. When the dead walk the job is long gone, but somebody can take it up: carry word and medicine between cut-off places, and maybe sickness too.
