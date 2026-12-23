@@ -284,6 +284,8 @@ it by itself; only a jump of more than 1.6 degrees counts. **Whoever adds a slid
 
 ## People (`creator.bat`; human.rs, creator.rs, studio.rs, human.wgsl, refine.wgsl, scatter.wgsl)
 The creator is a scene of its own; the world is not loaded for it. How the world uses people: "People in the world" below.
+- Its panel (`creator_pages.rs`): `sections_of` says what stands on which page, `say` and `hear` turn a slider's value into cm, mm or per cent and back. A group of sliders that is new in the
+  people file lands at the end of the body page by itself; the test `every_slider_has_a_page` watches that none is lost or there twice. `creator still out.png --panel face [--find nose] [--open 1] [--face Iris]` draws it.
 
 - Data: `humanoit.bat` (`tools/humanoit/`, see its README) writes `assets/humans/`: `body.bin` with one closed mesh of 13,575 points (four- and three-cornered faces), 1,111 shapes,
   530 sliders in cm, mm and %, 99 bones, 17 fitted parts (eyes, teeth, lashes, brows), and the pictures. All of it comes out of Humanoit's own code and people; our bones, movements,

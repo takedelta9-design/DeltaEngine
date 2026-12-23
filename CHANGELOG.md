@@ -6,6 +6,7 @@ open. Second: something new to play with. Third: repairs.
 ## Next
 **New people, from Humanoit.** Player, townspeople and everybody in the character creator have new bodies, faces, skins, eyes and teeth. MakeHuman is gone. **Run `humanoit.bat` once before you start the game**
 - 530 sliders, most of them in cm and mm: 34 body measurements, face, hands, feet, teeth
+- The character creator is laid out like Humanoit's editor: pages for body, face, hands, feet, skin and pose, eight starting faces, a search (Ctrl+F), and what the tape really measures. Click a number to type it, double-click a name to reset it, hold Shift for small steps
 - Saved looks from before keep their clothes and hair; body and face start anew
 - Skin and clothes no longer go dark and grey when the camera comes close, and necks are no longer nearly black
 - Hair stays under hats, hats are round, collars lie at the neck, and shoes are closed at the toes

@@ -1,5 +1,5 @@
 // The character creator: a scene of its own (`treeworld creator`, creator.bat). Left drag turns the person, the wheel comes closer, right drag
-// moves up and down, middle drag moves the lamp. Pick a part at the top of the panel and its sliders change that part alone.
+// moves up and down, middle drag moves the lamp. The panel has a page for every part of the body (creator_pages.rs); under "Change one part only" its sliders change that part alone.
 // H opens the hair creator: haircuts, sliders and brushes that work on the hair itself. Esc goes back from there, then quits.
 // G walks them around: recorded movement, steered (motion.rs).
 // Grab the skin and only that place moves (the wheel sets how much skin comes along); with Shift the whole shape follows instead.
@@ -14,6 +14,8 @@ pub mod cloth_dress;
 use cloth_dress::Shoes;
 #[path = "workbench.rs"]
 mod workbench;
+#[path = "creator_pages.rs"]
+mod pages;
 #[path = "stage.rs"]
 pub mod stage;
 #[path = "goods.rs"]
@@ -1659,6 +1661,9 @@ fn film_view(t: f32, h: f32) -> View {
 // ---------------------------------------------------------------- the panel
 #[derive(Clone, Copy, PartialEq)]
 enum Id {
+    Room(usize), // pages::ROOMS
+    Face(usize), // pages::FACES
+    Find,        // the search
     Part(usize), // 0 the whole body, 1.. the parts
     Move(usize),
     See(usize),  // where the camera stands
@@ -1716,11 +1721,16 @@ const LOOKS: [&str; 7] = ["skin tone", "hair dark", "hair red", "hair grey", "sm
 const PICKS: [&str; 5] = ["skin", "eyes", "brows", "lashes", "hair"];
 const ROW: f32 = 22.0;
 const TOP: f32 = 34.0;
-const BAR: (f32, f32) = (138.0, 290.0);
+const BAR: (f32, f32) = (138.0, 274.0);
 type Row = (Id, [f32; 4], String); // x0, y0, x1, y1
 struct Panel {
     ui: ui::Panel,
     part: usize,
+    room: usize,
+    find: String,                 // what is looked for among all sliders
+    typing: Option<(Id, String)>, // a number, or the search, is being typed
+    fine: Option<(f32, f32)>,     // Shift was pressed while dragging: the mouse and the slider at that moment
+    tap: Option<(Id, std::time::Instant)>,
     folded: HashSet<usize>,
     scroll: f32,
     drag: Option<Id>,
@@ -1735,30 +1745,7 @@ struct Panel {
 }
 impl Panel {
     fn new() -> Panel {
-        Panel { desk: Default::default(), ui: ui::Panel::new(), part: 0, folded: (3..40).chain([103, 104, 105, 106]).collect(), scroll: 0.0, drag: None, note: String::new(), open: true, even: true, hair: false, tool: 0, brush: [0.035, 0.6], still: false }
-    }
-    // 0 body, 1 looks, 2 soft tissue, then the fine ones in the order of the file
-    fn groups(d: &Data) -> Vec<String> {
-        let mut g: Vec<String> = vec!["body".into(), "looks".into(), "soft tissue".into()];
-        for n in ["scan_face", "scan_body", "expression"] {
-            if d.sliders.iter().any(|s| s.group == n) {
-                g.push(n.into());
-            }
-        }
-        for s in &d.sliders {
-            if !g.contains(&s.group) {
-                g.push(s.group.clone());
-            }
-        }
-        g
-    }
-    fn fits(part: usize, g: &str) -> bool {
-        let p = match g {
-            "looks" | "soft tissue" => 0,
-            "body" => part,
-            g => human::belongs(g).map_or(part, |p| p + 1),
-        };
-        part == 0 || part == p
+        Panel { desk: Default::default(), ui: ui::Panel::new(), part: 0, room: 0, find: String::new(), typing: None, fine: None, tap: None, folded: Self::folds().chain([103, 104, 105, 106]).collect(), scroll: 0.0, drag: None, note: String::new(), open: true, even: true, hair: false, tool: 0, brush: [0.035, 0.6], still: false }
     }
     fn hair_rows(&self) -> Vec<Row> {
         let w = ui::PW as f32;
@@ -1824,86 +1811,10 @@ impl Panel {
     }
     fn rows(&self, scene: &Scene) -> Vec<Row> {
         if self.desk.open { return self.work_rows(scene); }
-        let d = &scene.d;
         if self.hair {
             return self.hair_rows();
         }
-        let mut o: Vec<Row> = Vec::new();
-        let mut y = TOP - self.scroll;
-        let w = ui::PW as f32;
-        let mut chips = |per: usize, l: Vec<(Id, String)>| {
-            let c = (w - 16.0) / per as f32;
-            let lines = l.len().div_ceil(per);
-            for (i, (id, s)) in l.into_iter().enumerate() {
-                let (cx, cy) = ((i % per) as f32, (i / per) as f32);
-                o.push((id, [8.0 + cx * c + 1.5, y + cy * 26.0, 8.0 + (cx + 1.0) * c - 1.5, y + cy * 26.0 + 23.0], s));
-            }
-            y += lines as f32 * 26.0 + 5.0;
-        };
-        chips(3, vec![(Id::Hair, "Hair   H".into()), (Id::Closet, "Clothing   T".into()), (Id::Drive, "Walk   G".into())]);
-        chips(7, std::iter::once("whole").chain(PARTS).enumerate().map(|(i, p)| (Id::Part(i), p.to_string())).collect());
-        chips(7, MOVES.iter().enumerate().map(|(i, p)| (Id::Move(i), p.to_string())).collect());
-        chips(6, SEES.iter().enumerate().map(|(i, p)| (Id::See(i), p.to_string())).collect());
-        chips(7, marks::SHOW.iter().enumerate().map(|(i, p)| (Id::Show(i), p.to_string())).chain([(Id::Even, "even".into())]).collect());
-        chips(3, ACTS.iter().enumerate().map(|(i, p)| (Id::Act(i), p.to_string())).collect());
-        o.push((Id::Fold(203), [6.0, y, w - 6.0, y + 22.0], "Survivor".into()));
-        y += 26.0;
-        if !self.folded.contains(&203) {
-            o.push((Id::Strength, [8.0, y, w - 8.0, y + ROW], "strength".into()));
-            y += ROW;
-            let half = (w - 16.0) / 2.0;
-            for (k, name) in ["left-handed", "right-handed"].iter().enumerate() {
-                o.push((Id::Handed(k), [8.0 + k as f32 * half + 1.5, y, 8.0 + (k + 1) as f32 * half - 1.5, y + 23.0], name.to_string()));
-            }
-            y += 28.0;
-        }
-        for (group, name, range) in [(201, "Anatomy", 8..12), (202, "Skin detail", 0..8)] {
-            o.push((Id::Fold(group), [6.0, y, w - 6.0, y + 22.0], name.into()));
-            y += 26.0;
-            if !self.folded.contains(&group) {
-                if group == 201 && Self::fits(self.part, "Chest shape") {
-                    let mut controls = vec![(Id::Macro(9), "bust size"), (Id::Macro(10), "firmness")];
-                    if let Some(i) = d.sliders.iter().position(|s| s.group == "Chest shape" && s.name == "Lift") {
-                        controls.push((Id::Fine(i), "bust height"));
-                    }
-                    for (id, label) in controls {
-                        o.push((id, [8.0, y, w - 8.0, y + ROW], label.into()));
-                        y += ROW;
-                    }
-                }
-                for i in range {
-                    o.push((Id::Detail(i), [8.0, y, w - 8.0, y + ROW], DETAIL[i].into()));
-                    y += ROW;
-                }
-            }
-        }
-        for (gi, g) in Self::groups(d).iter().enumerate() {
-            if !Self::fits(self.part, g) {
-                continue;
-            }
-            let name = match g.as_str() {
-                "scan_face" => "face, from real people",
-                "scan_body" => "body, from real people",
-                g => g,
-            };
-            o.push((Id::Fold(gi), [6.0, y, w - 6.0, y + 22.0], name.to_string()));
-            y += 26.0;
-            if self.folded.contains(&gi) {
-                continue;
-            }
-            let list: Vec<(Id, String)> = match gi {
-                0 => MACROS.iter().enumerate().map(|(i, m)| (Id::Macro(i), m.0.to_string())).collect(),
-                1 => PICKS.iter().enumerate().map(|(i, m)| (Id::Pick(i), m.to_string())).chain(LOOKS.iter().enumerate().map(|(i, m)| (Id::Look(i), m.to_string()))).collect(),
-                2 => SOFT.iter().enumerate().map(|(i, m)| (Id::Soft(i), m.to_string())).collect(),
-                _ => d.sliders.iter().enumerate().filter(|s| s.1.group == *g).map(|(i, s)| (Id::Fine(i), s.name.clone())).collect(),
-            };
-            for (id, s) in list {
-                o.push((id, [8.0, y, w - 8.0, y + ROW], s));
-                y += ROW;
-            }
-            y += 4.0;
-        }
-        o
+        self.room_rows(scene)
     }
     // where a value sits on its bar, 0 to 1. Some bars are finer at the small end
     fn spot(d: &Data, id: Id, v: f32) -> f32 {
@@ -2005,6 +1916,7 @@ impl Panel {
             self.scroll -= past;
             rows = self.rows(s);
         }
+        let mut whole = String::new();
         for (id, b, name) in rows {
             if b[3] < TOP || b[1] > h as f32 {
                 continue;
@@ -2012,7 +1924,7 @@ impl Panel {
             let hot = mx >= b[0] && mx < b[2] && my >= b[1] && my < b[3] || self.drag == Some(id);
             let tc = if hot { [255, 255, 255] } else { [202, 207, 216] };
             match id {
-                Id::Handed(_) | Id::Part(_) | Id::Move(_) | Id::Act(_) | Id::See(_) | Id::Show(_) | Id::Even | Id::Hair | Id::Drive | Id::Cut(_) | Id::Flow(_) | Id::Tool(_) | Id::Still | Id::Do(_) | Id::Wear(_) | Id::Tailor(_) | Id::Closet | Id::Page(_) | Id::Layer(_) | Id::Choice(..) | Id::Remove | Id::Load(_) => {
+                Id::Room(_) | Id::Face(_) | Id::Handed(_) | Id::Part(_) | Id::Move(_) | Id::Act(_) | Id::See(_) | Id::Show(_) | Id::Even | Id::Hair | Id::Drive | Id::Cut(_) | Id::Flow(_) | Id::Tool(_) | Id::Still | Id::Do(_) | Id::Wear(_) | Id::Tailor(_) | Id::Closet | Id::Page(_) | Id::Layer(_) | Id::Choice(..) | Id::Remove | Id::Load(_) => {
                     let on = match id {
                         Id::Layer(i) => i==self.desk.layer,
                         Id::Page(i) => i==self.desk.page,
@@ -2020,6 +1932,7 @@ impl Panel {
                         Id::Wear(i) => s.cloth.worn[self.desk.layer].is_some_and(|g| g.wear==i),
                         Id::Tailor(1) => s.cloth.hold,
                         Id::Tailor(2) => s.cloth.inspect,
+                        Id::Room(i) => i == self.room && self.part == 0 && self.find.is_empty(),
                         Id::Part(i) => i == self.part,
                         Id::Move(i) => i == s.kind,
                         Id::Show(i) => s.show[i],
@@ -2036,6 +1949,15 @@ impl Panel {
                         rect(buf, w, h, b[0], b[3] - 3.0, b[2], b[3], [240, 196, 120], 1.0); // this part is its own
                     }
                     self.ui.text(buf, w, h, b[0] + 6.0, b[1] + 16.0, 13, &name, if on { [255, 255, 255] } else { tc });
+                }
+                Id::Find => {
+                    let typing = self.typing.as_ref().is_some_and(|t| t.0 == id);
+                    rect(buf, w, h, b[0], b[1], b[2], b[3], if typing { [64, 72, 88] } else if hot { [48, 54, 64] } else { [30, 34, 41] }, 1.0);
+                    let (t, c) = if typing || !self.find.is_empty() { (format!("{}{}", self.find, if typing { "_" } else { "" }), [255, 255, 255]) } else { ("Find a slider   Ctrl+F".into(), [140, 146, 158]) };
+                    self.ui.text(buf, w, h, 14.0, b[1] + 16.0, 13, &t, c);
+                    if !self.find.is_empty() {
+                        self.ui.text(buf, w, h, b[2] - 16.0, b[1] + 16.0, 13, "x", tc);
+                    }
                 }
                 Id::Caption => {
                     rect(buf,w,h,b[0],b[1],b[2],b[3],[34,39,47],1.0);
@@ -2080,7 +2002,12 @@ impl Panel {
                         g.get(i)
                     } else { self.get(&s.c,id) };
                     let at = |v: f32| BAR.0 + (BAR.1 - BAR.0) * Self::spot(&s.d, id, v);
-                    self.ui.text(buf, w, h, 14.0, b[1] + 16.0, 13, &name, tc);
+                    // a name too long for its place is cut; the line at the top says it whole
+                    let short: String = if name.chars().count() > 19 { name.chars().take(18).chain(['.', '.']).collect() } else { name.clone() };
+                    self.ui.text(buf, w, h, 14.0, b[1] + 16.0, 13, &short, tc);
+                    if hot && short != name {
+                        whole = name.clone();
+                    }
                     rect(buf, w, h, BAR.0, b[1] + 10.0, BAR.1, b[1] + 12.0, [92, 98, 110], 1.0);
                     rect(buf, w, h, at(def).min(at(v)), b[1] + 9.0, at(def).max(at(v)), b[1] + 13.0, [224, 150, 96], 1.0);
                     rect(buf, w, h, at(v) - 3.0, b[1] + 4.0, at(v) + 3.0, b[1] + 18.0, if hot { [255, 255, 255] } else { [226, 229, 236] }, 1.0);
@@ -2093,7 +2020,14 @@ impl Panel {
                         }
                         rect(buf, w, h, at(v) - 2.0, b[1] + 4.0, at(v) + 2.0, b[1] + 18.0, [255, 255, 255], 1.0);
                     }
+                    if let Some((_, t)) = self.typing.as_ref().filter(|t| t.0 == id) {
+                        let t = format!("{t}_");
+                        rect(buf, w, h, BAR.1 + 5.0, b[1] + 2.0, pw - 5.0, b[1] + 20.0, [64, 72, 88], 1.0);
+                        self.ui.text(buf, w, h, BAR.1 + 9.0, b[1] + 16.0, 13, &t, [255, 255, 255]);
+                        continue;
+                    }
                     let t = match id {
+                        _ if Self::say(s, id, v).is_some() => Self::say(s, id, v).unwrap(),
                         Id::Knob(i) if i < groom::KNOBS.len() => s.c.style.say(i),
                         Id::Sew(32) | Id::HairGravity => format!("{:.2}g",2.0*v),
                         Id::Sew(24..=28) => format!("{:.0}mm",65.0*v),
@@ -2105,12 +2039,12 @@ impl Panel {
                         _ if hi > 20.0 => format!("{:.0}", v),
                         _ => format!("{:.2}", v),
                     };
-                    self.ui.text(buf, w, h, 298.0, b[1] + 16.0, 13, &t, tc);
+                    self.ui.text(buf, w, h, BAR.1 + 9.0, b[1] + 16.0, 13, &t, tc);
                 }
             }
         }
         rect(buf, w, h, 0.0, 0.0, pw, TOP - 4.0, [22, 25, 31], 1.0);
-        let t = if self.desk.open && self.note.is_empty() { "CLOTHING    /    Right-click a slider to reset".into() } else if self.note.is_empty() { info.to_string() } else { self.note.clone() };
+        let t = if self.desk.open && self.note.is_empty() { "CLOTHING    /    Right-click a slider to reset".into() } else if !whole.is_empty() { whole } else if self.note.is_empty() { info.to_string() } else { self.note.clone() };
         self.ui.text(buf, w, h, 12.0, 20.0, 13, &t, [214, 220, 230]);
     }
 }
@@ -2174,6 +2108,9 @@ pub fn run(w: u32, h: u32, a: &[String]) {
         s.dress_for(&cloth_dress::Wearer { trade, wealth: n(4, 0.5), warm: n(5, 14.0), ..cloth_dress::Wearer::plain(woman, age) });
         println!("{} {age:.0}: {}", ["man", "woman"][woman as usize], s.cloth.text().trim().replace('\n', ", "));
     }
+    if let Some(i) = arg("--face").and_then(|n| pages::FACES.iter().position(|f| f.0.eq_ignore_ascii_case(n))) {
+        Panel::new().start_face(&mut s, i);
+    }
     s.reshape();
     s.looks(&st);
     // --at: metres above the floor, or below the top of the head if negative
@@ -2214,6 +2151,14 @@ pub fn run(w: u32, h: u32, a: &[String]) {
             if shown {
                 let mut b: Vec<u32> = px.chunks(4).map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect();
                 let mut p = Panel::new();
+                if let Some(i) = arg("--panel").and_then(|n| pages::ROOMS.iter().position(|r| r.eq_ignore_ascii_case(n))) {
+                    p.room = i;
+                    p.find = arg("--find").cloned().unwrap_or_default();
+                    if arg("--open").is_some() {
+                        p.folded.clear();
+                    }
+                    s.tapes = marks::tapes(&s.d, &s.rest, &s.hang);
+                }
                 if arg("--panel").is_some_and(|x| x == "hair") {
                     p.hair = true;
                     p.folded.clear();
@@ -2794,7 +2739,18 @@ fn live(st: Studio, s: Scene, v: View) {
             }
         }
         fn slide(&mut self, id: Id) {
-            let f = ((self.p.ui.mouse.0 - BAR.0) / (BAR.1 - BAR.0)).clamp(0.0, 1.0);
+            let x = self.p.ui.mouse.0;
+            let f = if self.shift {
+                let now = match id {
+                    Id::Sew(i) => self.s.cloth.worn[self.p.desk.layer].map_or(0.0, |g| g.get(i)),
+                    _ => Panel::spot(&self.s.d, id, self.p.get(&self.s.c, id)),
+                };
+                let (x0, f0) = *self.p.fine.get_or_insert((x, now));
+                f0 + (x - x0) * 0.1 / (BAR.1 - BAR.0)
+            } else {
+                self.p.fine = None;
+                (x - BAR.0) / (BAR.1 - BAR.0)
+            }.clamp(0.0, 1.0);
             if let Id::Sew(i) = id {
                 if let Some(g)=&mut self.s.cloth.worn[self.p.desk.layer] { g.set(i,f); }
                 return;
@@ -2805,6 +2761,21 @@ fn live(st: Studio, s: Scene, v: View) {
             if matches!(id, Id::Soft(_)) && matches!(self.s.kind, 0 | 5) {
                 self.s.go(2); // soft tissue only shows in motion
             }
+            self.skin_follows(id);
+        }
+        // what has been typed becomes the slider's value
+        fn typed(&mut self) {
+            let Some((id, t)) = self.p.typing.take() else { return };
+            let number: String = t.chars().map(|c| if c == ',' { '.' } else { c }).filter(|c| c.is_ascii_digit() || "+-.".contains(*c)).collect();
+            if let Some(v) = number.parse::<f32>().ok().and_then(|x| Panel::hear(&self.s, id, x)) {
+                self.remember();
+                self.put(id, v);
+            }
+        }
+        // a slider gets a value, and what hangs on it follows
+        fn put(&mut self, id: Id, v: f32) {
+            self.p.set(&mut self.s.c, id, v);
+            self.shape = true;
             self.skin_follows(id);
         }
         // sex, age and origin of the whole body: the skin changes with them
@@ -3286,12 +3257,32 @@ fn live(st: Studio, s: Scene, v: View) {
             }
             let Some((id, _, _)) = self.p.rows(&self.s).into_iter().find(|r| x >= r.1[0] && x < r.1[2] && y >= r.1[1] && y < r.1[3]) else { return };
             self.p.note.clear();
+            self.typed();
+            self.p.fine = None;
+            let twice = self.p.tap.replace((id, std::time::Instant::now())).is_some_and(|t| t.0 == id && t.1.elapsed().as_millis() < 400);
             match id {
+                Id::Room(i) => {
+                    (self.p.room, self.p.part, self.p.scroll) = (i, 0, 0.0);
+                    self.p.find.clear();
+                    let h = self.s.rest.height;
+                    self.film = None;
+                    (self.goal.at, self.goal.dist) = [(0.54 * h, 2.85 * h), (h - 0.12, 1.0), (0.46 * h, 1.7), (0.06, 1.4), (h - 0.12, 1.0), (0.54 * h, 2.85 * h)][i];
+                }
+                Id::Find if right || x > ui::PW as f32 - 30.0 => {
+                    self.p.find.clear();
+                    self.p.scroll = 0.0;
+                }
+                Id::Find => self.p.typing = Some((Id::Find, String::new())),
+                Id::Face(i) => {
+                    self.remember();
+                    self.p.start_face(&mut self.s, i);
+                    self.shape = true;
+                }
                 Id::Part(i) => {
                     self.p.part = i;
                     self.p.scroll = 0.0;
-                    // a part opens with its own sliders showing, and the view goes there
-                    self.p.folded = self.p.folded.iter().copied().filter(|g| *g >= 100).chain(if i == 0 { 3..40 } else { 0..0 }).collect();
+                    self.p.find.clear();
+                    // the view goes where the part is
                     let h = self.s.rest.height;
                     self.film = None;
                     (self.goal.at, self.goal.dist) = [(0.54 * h, 2.85 * h), (h - 0.12, 1.2), (0.62 * h, 2.3), (0.6 * h, 2.6), (0.46 * h, 1.7), (0.27 * h, 2.7), (0.06, 1.4)][i];
@@ -3383,7 +3374,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     *v = (*v + if x < BAR.0 - 4.0 { n - 1 } else { 1 }) % n;
                     self.s.looks(&self.st);
                 }
-                _ if right => {
+                _ if right || twice && x < BAR.0 - 8.0 => {
                     // the brush is a tool, not part of the person: nothing to undo
                     if !matches!(id, Id::Brush(_)) {
                         self.remember();
@@ -3396,6 +3387,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.shape = true;
                     self.skin_follows(id);
                 }
+                _ if x > BAR.1 + 5.0 && Panel::hear(&self.s, id, 0.0).is_some() => self.p.typing = Some((id, String::new())),
                 _ if x > BAR.0 - 8.0 => {
                     if !matches!(id, Id::Brush(_)) {
                         self.remember();
@@ -3504,9 +3496,34 @@ fn live(st: Studio, s: Scene, v: View) {
                         }
                     }
                 }
+                // a number or a name is being typed: the keys mean letters now
+                WindowEvent::KeyboardInput { event, .. } if self.p.typing.is_some() => {
+                    if event.state == ElementState::Pressed {
+                        let search = self.p.typing.as_ref().is_some_and(|t| t.0 == Id::Find);
+                        match event.physical_key {
+                            PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => self.typed(),
+                            PhysicalKey::Code(KeyCode::Escape) => {
+                                self.p.typing = None;
+                                if search { self.p.find.clear(); }
+                            }
+                            k => if let Some((_, t)) = &mut self.p.typing {
+                                let t = if search { &mut self.p.find } else { t };
+                                if k == PhysicalKey::Code(KeyCode::Backspace) {
+                                    t.pop();
+                                } else if t.chars().count() < if search { 30 } else { 6 } {
+                                    t.extend(event.text.iter().flat_map(|t| t.chars()).filter(|c| !c.is_control()));
+                                }
+                                self.p.scroll = if search { 0.0 } else { self.p.scroll };
+                            }
+                        }
+                    }
+                }
                 WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !event.repeat => {
                     if let PhysicalKey::Code(k) = event.physical_key {
                         match k {
+                            KeyCode::KeyF if self.ctrl => if !self.p.hair && !self.p.desk.open {
+                                (self.p.open, self.p.scroll, self.p.typing) = (true, 0.0, Some((Id::Find, String::new())));
+                            },
                             KeyCode::KeyG => self.drive(true),
                             // out of the hair creator or the workshop first: quitting from there would lose the work by surprise
                             KeyCode::Escape if self.p.desk.open => self.clothing_mode(),
@@ -3592,7 +3609,8 @@ fn live(st: Studio, s: Scene, v: View) {
                     };
                     let held = self.grip.as_ref().map(|g| format!("{:.0} mm", self.s.rest.p[g.0.v].distance(g.1) * 1000.0));
                     let (hot, part) = (if self.grip.is_some() { None } else { self.hot }, self.over);
-                    if self.p.desk.open && self.p.desk.page==4 && self.s.said.0!=self.s.made {
+                    if (self.p.desk.open && self.p.desk.page==4 || self.p.sees_tapes()) && self.s.said.0!=self.s.made {
+                        self.stale = true;
                         self.s.tapes=marks::tapes(&self.s.d,&self.s.rest,&self.s.hang);
                         self.s.said.0=self.s.made;
                     }
@@ -3625,7 +3643,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.acc += dt;
                     self.n += 1;
                     if self.acc > 0.5 {
-                        self.info = if self.p.hair { format!("{:.0} fps   Shift: the opposite   Ctrl+wheel: brush size", self.n as f32 / self.acc) } else { format!("{:.0} fps   {:.0} cm   P points  V views  Shift: whole shape", self.n as f32 / self.acc, self.s.rest.height * 100.0) };
+                        self.info = if self.p.hair { format!("{:.0} fps   Shift: the opposite   Ctrl+wheel: brush size", self.n as f32 / self.acc) } else { format!("{:.0} fps   {:.0} cm   Click a number to type it", self.n as f32 / self.acc, self.s.rest.height * 100.0) };
                         (self.acc, self.n, self.stale) = (0.0, 0, true);
                     }
                 }

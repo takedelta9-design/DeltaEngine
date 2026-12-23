@@ -24,12 +24,12 @@ pub(super) const SWATCHES: [[f32; 3]; 10] = [
     [0.0, 1.0, 0.0],
 ];
 
-struct Layout {
-    rows: Vec<Row>,
-    y: f32,
+pub(super) struct Layout {
+    pub rows: Vec<Row>,
+    pub y: f32,
 }
 impl Layout {
-    fn title(&mut self, text: impl Into<String>) {
+    pub fn title(&mut self, text: impl Into<String>) {
         self.rows.push((
             Id::Caption,
             [9.0, self.y, ui::PW as f32 - 9.0, self.y + 24.0],
@@ -37,7 +37,11 @@ impl Layout {
         ));
         self.y += 29.0;
     }
-    fn chips(&mut self, n: usize, labels: impl IntoIterator<Item = (Id, String)>) {
+    pub fn bar(&mut self, id: Id, name: String) {
+        self.rows.push((id, [8.0, self.y, ui::PW as f32 - 8.0, self.y + ROW], name));
+        self.y += ROW;
+    }
+    pub fn chips(&mut self, n: usize, labels: impl IntoIterator<Item = (Id, String)>) {
         let width = (ui::PW as f32 - 16.0) / n as f32;
         let mut lines = 0;
         for (i, (id, label)) in labels.into_iter().enumerate() {

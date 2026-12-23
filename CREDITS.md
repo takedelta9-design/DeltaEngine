@@ -10,6 +10,7 @@
   - The licence players agree to has to say that Epic gives no warranty and is not liable. That licence is not written yet.
   - The people may be given away as part of the game, not as files for others to build with: `body.bin` and the pictures stay out of the repository.
   - They must not be used to build a database or to train or test an AI.
+  - The starting faces in `src/creator_pages.rs` are slider values copied from Humanoit's program: MIT licence, Copyright (c) 2026 Avetis Zakharyan and Humanoit contributors, https://github.com/azakhary/humanoit/blob/main/LICENSE.
 - **FSR 4**: AMD FSR SDK 2.4.0, Copyright (C) Advanced Micro Devices, Inc. Its licence text has to lie beside the two files in `fsr/`.
 - Scans of ground, rock and wood: Poly Haven, CC0. No naming needed, but kind.
 
