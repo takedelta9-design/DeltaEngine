@@ -1,0 +1,258 @@
+{
+  "job": "skipper",
+  "titles": ["skipper"],
+  "about": "Leads the boat and answers for everybody on it.",
+  "years": 8,
+  "near": ["fisher", "deckhand"],
+  "draw": { "bold": 0.7, "hard": 0.5, "curious": 0.2 },
+  "hours": [4, 18],
+  "of": ["sea", "storm", "night"],
+  "works": [
+    {
+      "id": "boat to fit out",
+      "to": "firm",
+      "at": ["Fishery"],
+      "rate": 1.2,
+      "season": "spring",
+      "days": 9,
+      "hands": 3,
+      "wait": 70,
+      "risk": 0.11,
+      "alone": 0.3,
+      "of": ["sea", "tools"],
+      "says": "fitted out a boat",
+      "done": [
+        { "tie": 0.08, "who": "crew", "p": 0.5 },
+        { "learn": 0.04, "who": "crew", "p": 0.2, "more": [{ "if": "worker.skill", "from": 0.3, "to": 0.9, "times": 3 }] },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.2 },
+        { "need": "net maker/new net", "who": "client", "p": 0.05 },
+        { "need": "cooper/barrels for the fish", "who": "client", "p": 0.2 },
+        { "need": "striker/chain to weld", "who": "client", "p": 0.03 },
+        { "need": "fitter/pump to mend", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 150, "to": 149, "times": 0 }] },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "kill": "struck down by a rotten mast", "who": "crew", "p": 0.01, "more": [{ "if": "year", "from": 100, "to": 280, "times": 0.15 }] },
+        { "feel": "shame", "by": 0.35, "of": "sea", "who": "worker", "so": true, "says": "lost one of the crew to a mast that should have been changed" },
+        { "need": "bonesetter/bone to set", "else": true, "p": 0.08, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "else": true, "p": 0.08, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "fisher/boat in distress", "who": "client", "else": true, "p": 0.2, "after": [20, 150] },
+        { "feel": "shame", "by": 0.15, "of": "sea", "who": "worker", "p": 0.3, "says": "sent a boat to sea half caulked" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "crew", "p": 0.4, "says": "baled all season in a boat patched on the cheap" },
+        { "tie": -0.2, "who": "crew", "p": 0.4 },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.5 },
+        { "feel": "weary", "by": 0.15, "of": "money", "who": "street", "p": 0.25, "says": "saw a spring when the boats were left on the beach" }
+      ]
+    },
+    {
+      "id": "storm warning",
+      "to": "firm",
+      "at": ["Fishery"],
+      "rate": 1.8,
+      "more": [
+        { "if": "place.gales", "from": 0.2, "to": 1, "times": 1.8 },
+        { "if": "place.warm", "from": 22, "to": 6, "times": 1.4 }
+      ],
+      "urgent": true,
+      "dues": true,
+      "days": 0.6,
+      "wait": 2,
+      "risk": 0.13,
+      "alone": 0.35,
+      "of": ["storm", "sea"],
+      "says": "had to say whether the boats would sail",
+      "done": [
+        { "feel": "fear", "by": 0.12, "of": "storm", "who": "mates", "p": 0.008, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "ran for harbour just ahead of a gale" },
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "mates", "p": 0.008, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "was held ashore for a gale that never came" },
+        { "feel": "shame", "by": 0.12, "of": "money", "who": "worker", "p": 0.012, "says": "was called timid for keeping the boats in" },
+        { "feel": "pride", "by": 0.25, "of": "sea", "who": "worker", "p": 0.006, "more": [{ "if": "place.gales", "from": 0.5, "to": 1, "times": 5 }], "says": "brought every boat in before a gale broke" },
+        { "tie": 0.25, "so": true, "who": "mates", "p": 0.3 },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "kill": "swept off the deck in a gale the boat should never have sailed into", "who": "mates", "p": 0.012, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }, { "if": "place.gales", "from": 0.4, "to": 1, "times": 2 }, { "if": "year", "from": 150, "to": 280, "times": 0.1 }] },
+        { "feel": "shame", "by": 0.55, "of": "sea", "who": "worker", "so": true, "says": "lost one of the crew by putting out into a gale" },
+        { "feel": "fear", "by": 0.4, "of": "sea", "who": "worker", "so": true, "p": 0.25, "says": "did not trust the sea again after one of the crew drowned" },
+        { "news": "{by} of {place} takes a boat out into a gale and comes home without all the crew.", "weight": 0.8, "so": true, "p": 0.2 },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.2, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "so": true, "p": 0.3, "more": [{ "if": "year", "from": 189, "to": 190, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "so": true, "p": 0.4, "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }] },
+        { "tie": -0.45, "who": "other", "so": true },
+        { "need": "fisher/boat in distress", "who": "worker", "else": true, "p": 0.15, "more": [{ "if": "who.bold", "from": 0.3, "to": 0.9, "times": 1.6 }, { "if": "who.purse", "from": 2, "to": 0.3, "times": 1.5 }] },
+        { "need": "deckhand/deck in heavy weather", "who": "client", "p": 0.4 },
+        { "need": "fisher/boat in distress", "who": "all", "share": 0.12, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "place.gales", "from": 0.85, "to": 0.7, "times": 0 }] },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.3 },
+        { "feel": "fear", "by": 0.25, "of": "storm", "who": "mates", "p": 0.08, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "was caught out in a gale the skipper did not see coming" },
+        { "tie": -0.2, "who": "mates", "p": 0.3 },
+        { "feel": "shame", "by": 0.2, "of": "storm", "who": "worker", "p": 0.09, "says": "misread the sky and was caught out" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "need": "fisher/boat in distress", "who": "all", "share": 0.15, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "storm", "who": "all", "share": 0.15, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "was out when a gale came with no word of warning" }
+      ]
+    },
+    {
+      "id": "men to sign on",
+      "to": "firm",
+      "at": ["Fishery"],
+      "rate": 1.2,
+      "days": 2,
+      "wait": 40,
+      "risk": 0.14,
+      "alone": 0.4,
+      "of": ["sea", "work"],
+      "says": "signed on men for the boat",
+      "done": [
+        { "tie": 0.2, "who": "other" },
+        { "feel": "joy", "by": 0.25, "of": "sea", "who": "other", "p": 0.5, "says": "was asked by {other} to come out for a first season at sea", "more": [{ "if": "who.age", "from": 19, "to": 25, "times": 0 }, { "if": "who.mark/boats", "from": 0, "to": 1, "times": 0 }] },
+        { "mark": "boats", "on": "person", "so": true, "for": 3 },
+        { "feel": "joy", "by": 0.3, "of": "work", "who": "other", "p": 0.8, "says": "was offered a place on {other}'s boat, lame as they were", "more": [{ "if": "who.lame", "from": 0.2, "to": 0.02, "times": 0 }, { "if": "who.age", "from": 55, "to": 65, "times": 0 }, { "if": "who.works", "from": 0, "to": 1, "times": 0 }] },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.25, "of": "work", "who": "other", "p": 0.6, "says": "was turned away from {other}'s boat in front of the whole quay", "more": [{ "if": "who.age", "from": 50, "to": 62, "times": 0 }, { "if": "who.works", "from": 0, "to": 1, "times": 0 }] },
+        { "tie": -0.3, "who": "other" },
+        { "feel": "anger", "by": 0.15, "of": "drink", "who": "mates", "p": 0.08, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "had a drunk for a shipmate all season" },
+        { "need": "police officer/theft", "who": "client", "p": 0.12 },
+        { "need": "innkeeper/brawl", "who": "client", "p": 0.15 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "street", "p": 0.2, "says": "went through a lean winter when the boats could find no crew" }
+      ]
+    },
+    {
+      "id": "shares to pay out",
+      "to": "firm",
+      "at": ["Fishery"],
+      "rate": 1.1,
+      "season": "autumn",
+      "days": 1,
+      "wait": 40,
+      "risk": 0.12,
+      "alone": 0.4,
+      "of": ["money", "work"],
+      "says": "shared out the season's catch",
+      "done": [
+        { "tie": 0.12, "who": "mates", "p": 0.4 },
+        { "feel": "joy", "by": 0.2, "of": "money", "who": "mates", "p": 0.03, "says": "came home with a fat share of the season's catch" },
+        { "pay": 8, "so": true },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "mates", "p": 0.17, "says": "was cheated of a share of the catch" },
+        { "pay": -6, "so": true },
+        { "tie": -0.3, "so": true },
+        { "need": "innkeeper/brawl", "who": "client", "p": 0.2 },
+        { "need": "lawyer/somebody accused", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.8 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "all", "share": 0.15, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "waited all winter for a share that was never paid" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "boat lost",
+      "rate": 0.012,
+      "more": [
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 3 },
+        { "if": "year", "from": 100, "to": 270, "times": 0.25 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.5 }
+      ],
+      "of": ["sea", "storm"],
+      "says": "lost the boat on the rocks",
+      "then": [
+        { "kill": "going down with the boat", "who": "worker", "p": 0.18 },
+        { "kill": "when the boat broke up on the rocks", "who": "mates", "p": 0.05, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 100, "to": 270, "times": 0.3 }] },
+        { "news": "A boat of {place} goes to pieces on the rocks, and not all who sailed in her come ashore.", "weight": 0.7, "so": true, "p": 0.5 },
+        { "till": -150, "who": "mates" },
+        { "till": -150, "who": "worker", "else": true },
+        { "need": "net maker/new net", "who": "mates" },
+        { "need": "skipper/boat to fit out", "who": "worker", "p": 0.8, "after": [30, 200] },
+        { "need": "fisher/boat in distress", "who": "worker", "p": 0.7 },
+        { "feel": "fear", "by": 0.35, "of": "sea", "who": "worker", "p": 0.4, "says": "clung to the wreck of the boat all night" },
+        { "feel": "shame", "by": 0.45, "of": "sea", "who": "worker", "p": 0.6, "says": "came home without the boat" },
+        { "feel": "fear", "by": 0.25, "of": "sea", "who": "mates", "p": 0.3, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "watched the boat break up under them" },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "bad season",
+      "rate": 0.035,
+      "more": [
+        { "if": "place.gales", "from": 0.4, "to": 1, "times": 3 }
+      ],
+      "of": ["debt", "money"],
+      "says": "had a season that did not pay for the boat",
+      "then": [
+        { "till": -25, "who": "worker" },
+        { "feel": "weary", "by": 0.25, "of": "debt", "who": "worker", "says": "lay awake over what was owed on the boat" },
+        { "need": "banker/loan for a business", "who": "worker", "p": 0.4 },
+        { "need": "storekeeper/credit until payday", "who": "kin", "p": 0.15, "more": [{ "if": "who.age", "from": 18, "to": 17, "times": 0 }] },
+        { "feel": "weary", "by": 0.1, "of": "money", "who": "mates", "p": 0.15, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "had next to nothing to take home from a poor season" },
+        { "feel": "shame", "by": 0.4, "of": "debt", "who": "worker", "p": 0.12, "more": [{ "if": "person.purse", "from": 3, "to": 0.5, "times": 2 }], "says": "saw the boat's gear taken by those who were owed" },
+        { "feel": "anger", "by": 0.2, "of": "debt", "who": "kin", "so": true, "p": 0.5, "says": "went without all winter because of the debts on the boat" }
+      ]
+    },
+    {
+      "id": "nights at the helm",
+      "rate": 0.022,
+      "more": [
+        { "if": "place.gales", "from": 0.3, "to": 1, "times": 2 },
+        { "if": "person.age", "from": 35, "to": 60, "times": 2 }
+      ],
+      "of": ["night", "sea"],
+      "says": "stood at the helm three nights without sleep",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "sea", "who": "worker" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.08, "more": [{ "if": "who.age", "from": 40, "to": 65, "times": 4 }, { "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "crew walked off",
+      "rate": 0.015,
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 1, "times": 0 },
+        { "if": "person.hot", "from": 0.4, "to": 0.85, "times": 3 },
+        { "if": "worker.skill", "from": 0.7, "to": 0.2, "times": 3 },
+        { "if": "worker.name", "from": 0.1, "to": -0.4, "times": 3 }
+      ],
+      "of": ["work", "sea"],
+      "says": "could not hold a crew",
+      "then": [
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "says": "heard the crew say they would not sail with them again" },
+        { "tie": -0.35, "who": "mates", "p": 0.5 },
+        { "need": "skipper/men to sign on", "who": "worker" }
+      ]
+    },
+    {
+      "id": "over the side",
+      "rate": 0.004,
+      "more": [
+        { "if": "firm.people", "from": 2, "to": 1, "times": 0 },
+        { "if": "place.gales", "from": 0.3, "to": 1, "times": 2.5 },
+        { "if": "year", "from": 150, "to": 280, "times": 0.3 },
+        { "if": "person.bold", "from": 0.3, "to": 0.9, "times": 2 }
+      ],
+      "of": ["sea", "water"],
+      "says": "went over the side after one of the crew",
+      "then": [
+        { "kill": "in the sea, going in after one of the crew", "who": "worker", "p": 0.08 },
+        { "feel": "fear", "by": 0.25, "of": "sea", "who": "mates", "so": true, "p": 0.4, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "saw the skipper go over the side and not come up" },
+        { "news": "{who} of {place} goes over the side in a heavy sea and brings one of the crew back alive.", "weight": 0.6, "else": true, "p": 0.3 },
+        { "feel": "pride", "by": 0.45, "of": "sea", "who": "worker", "else": true, "says": "pulled one of the crew out of the sea alive" },
+        { "name": 0.1, "else": true },
+        { "feel": "joy", "by": 0.35, "of": "sea", "who": "mates", "else": true, "p": 0.2, "more": [{ "if": "who.mark/boats", "from": 1, "to": 0, "times": 0 }], "says": "was dragged back out of the sea by {by}" },
+        { "tie": 0.5, "so": true }
+      ]
+    }
+  ]
+}
