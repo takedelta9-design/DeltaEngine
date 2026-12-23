@@ -20,18 +20,16 @@ For deaths: US loggers died at 140 to 165 in 100,000 a year (NIOSH, 1980 to 1988
 - **Who does it:** dies under trees and logs, lies pinned until somebody searches, fears the woods, wears out. Whoever fells a tree onto one of the crew carries that shame. Some are proud of a giant laid down clean.
 
 ## 4. Threads
-- **Asks for it:** mayor (bad winter) and colliery manager (strike) for firewood, master builder for beams.
+- **Asks for it:** mayor (bad winter), colliery manager (strike), forester (a stripped wood) and charcoal burner (no charcoal for the pan) for firewood; forester (a storm) for a tree over the road; master builder for beams.
 - **It asks:** bonesetter, healer, doctor (wounds, bones, chills); police officer (theft, somebody missing); watchman, fire fighter, mason (green wood); roofer (rotten beam, tree on the roof); mayor (feud over an old tree); lawyer (felled across a boundary); carter (timber, a shut road); forester (brush fire); smith's mate (axes).
 
 ## 5. Measured
-This card alone, years 251 to 300: 147 people, busy 66 %. About 870 cases and 0.42 dead a year (firewood 361, felling 305, road 107, old tree 64, beams 31). Of 100 woodcutters about 12 a year have an accident or break down and 0.26 die. With the 41 finished cards beside it: 129 people, busy 67 %, 0.28 dead a year, nothing to look at.
-
-The notes "to look at" (`person.weary`, `person.lame`): alone, no other card tires or lames anybody. With the finished cards both change something and the notes are gone.
+With the 41 other finished cards and the forester, sawyer and charcoal burner beside it, years 251 to 300: 183 people, busy 41 %. About 960 cases a year (firewood 505, felling 240, road 113, old tree 65, beams 32) and 0.48 dead, up to 0.55 from run to run. Of 100 woodcutters about 8 a year have an accident, 8 more break down over a winter, and 0.26 die; the forester's card kills a few more in storm-thrown woods. Nothing to be changed, nothing to look at. (With this card alone there are "to look at" notes on `person.weary` and `person.lame`, because no other card tires or lames anybody there.)
 
 Lives it printed:
-- Damian Fiala, 18: jumped clear of a tree that Marek Zeman had felled the wrong way.
-- Ella Alder, 29: saw William Walker have the old tree felled that half the street sat under.
-- With all cards, David Farrow, 63: paid for a patch that let the rain straight back in. Behind it: rain through the roof; behind that: the beams for the house.
+- Johanna Dahl, 64: jumped clear of a tree that Harald Moe had felled the wrong way.
+- Dermot Sweeney, 67: saw Paloma Lennox have the old tree felled that half the street sat under.
+- Viggo Lundgren, 29: waited a winter for timber that never came. Behind it: needed beams for the house.
 
 ## 6. In the game
 Out before light, axes on shoulders. Strokes all day, then a crash in the woods; later the saw's whine. Smoke from the felling camp in winter. At dusk logs come in and somebody stacks wood under an old person's eaves. Once the dead walk: fuel and barricade timber, roads opened or shut with a felled tree, people who know the forest paths. The saw's noise draws the dead.

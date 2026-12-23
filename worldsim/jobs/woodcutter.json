@@ -36,7 +36,7 @@
         { "name": 0.015 },
         { "feel": "joy", "by": 0.06, "of": "cold", "who": "family", "p": 0.012, "says": "had the wood split and stacked under the eaves before the cold came" },
         { "feel": "joy", "by": 0.12, "of": "cold", "who": "client", "p": 0.03, "more": [{ "if": "who.alone", "from": 1, "to": 0, "times": 0 }, { "if": "worker.skill", "from": 0.001, "to": 0, "times": 0 }], "says": "had {by} stack the wood and stay for a cup, the only caller that week" },
-        { "feel": "pride", "by": 0.16, "of": "cold", "who": "worker", "p": 0.004, "more": [{ "if": "place.frost", "from": 0.7, "to": 0.95, "times": 6 }], "says": "kept the old people's fires in through a hard winter" }
+        { "feel": "pride", "by": 0.16, "of": "cold", "who": "worker", "p": 0.08, "more": [{ "if": "place.frost", "from": 0.75, "to": 0.65, "times": 0 }, { "if": "person.age", "from": 64, "to": 60, "times": 0 }], "says": "kept the old people's fires in through a hard winter" }
       ],
       "bad": [
         { "need": "watchman/fire seen in time", "who": "client", "p": 0.05 },
@@ -150,7 +150,7 @@
       "done": [
         { "tie": 0.1, "who": "client" },
         { "name": 0.02 },
-        { "feel": "grief", "by": 0.1, "of": "forest", "who": "family", "p": 0.07, "says": "saw the big tree by the door come down, that they had climbed as children" },
+        { "feel": "grief", "by": 0.1, "of": "forest", "who": "family", "p": 0.07, "says": "saw the big old tree by the door come down" },
         { "feel": "anger", "by": 0.22, "of": "forest", "who": "other", "p": 0.09, "says": "saw {by} have the old tree felled that half the street sat under" },
         { "tie": -0.3, "who": "other", "so": true },
         { "need": "mayor/feud in the town", "who": "client", "so": true, "p": 0.3 }
