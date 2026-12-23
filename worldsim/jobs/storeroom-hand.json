@@ -1,0 +1,332 @@
+{
+  "job": "storeroom hand",
+  "titles": ["storeroom hand"],
+  "about": "Carries the goods in, keeps the rats off them and knows what is missing.",
+  "years": 0.8,
+  "age": 14,
+  "near": ["shop assistant", "loader", "labourer"],
+  "draw": { "hard": 0.5, "curious": -0.3, "warm": -0.2, "hot": -0.2 },
+  "hours": [6, 18],
+  "of": ["work", "tools", "dark", "animal"],
+  "works": [
+    {
+      "id": "delivery to stow",
+      "to": "firm",
+      "at": ["Store"],
+      "rate": 5,
+      "years": [170, 999],
+      "more": [{ "if": "firm.people", "from": 2, "to": 20, "times": 2 }],
+      "days": 22,
+      "hands": 2,
+      "wait": 10,
+      "risk": 0.1,
+      "alone": 0.65,
+      "of": ["work", "tools"],
+      "says": "a load of goods stood waiting at the back door",
+      "done": [
+        { "name": 0.01 },
+        { "tie": 0.04, "who": "client" },
+        { "tie": 0.1, "who": "crew", "p": 0.1 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.004, "more": [{ "if": "worker.years", "from": 4, "to": 0, "times": 2 }] },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.0015, "more": [{ "if": "worker.years", "from": 5, "to": 20, "times": 4 }, { "if": "year", "from": 225, "to": 250, "times": 0.25 }] },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "worker", "p": 0.006, "more": [{ "if": "worker.years", "from": 6, "to": 20, "times": 3 }], "says": "carried boxes for years without anybody at the front knowing their name" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "worker", "p": 0.006, "more": [{ "if": "year", "from": 224, "to": 226, "times": 0 }], "says": "carried sacks heavier than they were up from the cart all autumn" },
+        { "feel": "weary", "by": 0.1, "of": "dark", "who": "worker", "p": 0.006, "more": [{ "if": "year", "from": 254, "to": 252, "times": 0 }], "says": "filled racks through the night and slept while the others lived" },
+        { "feel": "weary", "by": 0.1, "of": "cold", "who": "worker", "p": 0.005, "more": [{ "if": "place.warm", "from": 16, "to": 4, "times": 3 }, { "if": "year", "from": 240, "to": 270, "times": 0.3 }], "says": "had hands split open from a winter in an unheated store" },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.0012, "more": [{ "if": "worker.skill", "from": 0.6, "to": 0.95, "times": 3 }], "says": "counted a load at the back door and found it short before the driver had gone" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.0012, "more": [{ "if": "worker.years", "from": 2, "to": 8, "times": 2 }, { "if": "worker.skill", "from": 0.55, "to": 0.9, "times": 3 }, { "if": "year", "from": 278, "to": 282, "times": 0 }], "says": "knew where every box in the storeroom stood without looking at any list" },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.003, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.9, "times": 2 }, { "if": "year", "from": 224, "to": 226, "times": 0 }], "says": "got a whole cartload under cover before the rain came down" },
+        { "feel": "pride", "by": 0.1, "of": "machine", "who": "worker", "p": 0.0015, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.9, "times": 2 }, { "if": "year", "from": 258, "to": 256, "times": 0 }], "says": "took the fork truck down the narrowest row with a finger to spare" },
+        { "mark": "keys", "on": "person", "who": "worker", "p": 0.008, "more": [{ "if": "worker.years", "from": 4, "to": 10, "times": 1.5 }, { "if": "worker.years", "from": 2, "to": 4, "times": 3 }, { "if": "worker.skill", "from": 0.55, "to": 0.75, "times": 2 }, { "if": "who.mark/keys", "from": 0, "to": 1, "times": 0 }, { "if": "who.mark/caught taking", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 21, "to": 20, "times": 0 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "pride", "by": 0.3, "of": "work", "so": true, "says": "was given the keys of the store by {by}" },
+        { "need": "shop assistant/shelves to fill", "who": "client", "p": 0.08 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.02 }
+      ],
+      "bad": [
+        { "name": -0.03 },
+        { "tie": -0.15, "who": "client", "p": 0.4 },
+        { "tie": -0.2, "who": "crew", "p": 0.2 },
+        { "feel": "fear", "by": 0.15, "of": "tools", "who": "mates", "p": 0.012, "more": [{ "if": "year", "from": 254, "to": 256, "times": 0 }], "says": "had a stack that {by} built come down beside them" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.3 },
+        { "feel": "fear", "by": 0.15, "of": "machine", "who": "mates", "p": 0.012, "more": [{ "if": "year", "from": 256, "to": 254, "times": 0 }], "says": "had a pallet that {by} set down crooked go over at their feet" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.3 },
+        { "till": -6, "who": "client", "p": 0.3 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 244, "to": 246, "times": 0 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "found flour caked solid where {by} had stacked it against a wet wall" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.1, "more": [{ "if": "year", "from": 246, "to": 244, "times": 0 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "found a row of boxes gone out of date behind what {by} had stacked in front" },
+        { "till": -10, "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 252, "to": 248, "times": 0 }] },
+        { "feel": "shame", "by": 0.2, "of": "cold", "who": "worker", "so": true, "says": "left the cold room door open all night" },
+        { "need": "storeroom hand/stock on the turn", "who": "client", "so": true, "p": 0.4 },
+        { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.05, "says": "had signed for a full load that was half a load" },
+        { "need": "storeroom hand/goods gone missing", "who": "client", "p": 0.05 },
+        { "need": "storeroom hand/rats in the store", "who": "client", "p": 0.05 }
+      ],
+      "undone": [
+        { "till": -5, "who": "client" },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.08, "says": "watched goods spoil in the yard for want of hands to carry them in" },
+        { "need": "storeroom hand/rats in the store", "who": "client", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "rats in the store",
+      "to": "firm",
+      "at": ["Store"],
+      "rate": 0.4,
+      "years": [170, 999],
+      "season": "autumn",
+      "more": [
+        { "if": "place.river", "from": 0, "to": 1, "times": 1.4 },
+        { "if": "place.warm", "from": 6, "to": 24, "times": 1.5 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.6 },
+        { "if": "firm.age", "from": 8, "to": 80, "times": 1.6 },
+        { "if": "year", "from": 245, "to": 265, "times": 0.4 },
+        { "if": "firm.mark/cat", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "place.mark/rats", "from": 0, "to": 1, "times": 1.8 },
+        { "if": "place.job/street keeper", "from": 0, "to": 4, "times": 0.7 }
+      ],
+      "days": 5,
+      "wait": 40,
+      "costs": 1,
+      "risk": 0.2,
+      "alone": 0.3,
+      "of": ["animal", "poison"],
+      "says": "there were rats among the stores",
+      "done": [
+        { "name": 0.03 },
+        { "tie": 0.1, "who": "client" },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.004, "more": [{ "if": "year", "from": 240, "to": 260, "times": 0.4 }] },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.05, "more": [{ "if": "year", "from": 249, "to": 251, "times": 0 }], "says": "laid thirty dead rats out in a row in the yard" },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.05, "more": [{ "if": "year", "from": 251, "to": 249, "times": 0 }], "says": "found the hole the rats came in by and stopped it for good" },
+        { "mark": "cat", "on": "firm", "for": 9, "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 245, "to": 260, "times": 0.15 }] },
+        { "feel": "joy", "by": 0.08, "of": "animal", "who": "worker", "so": true, "p": 0.35, "says": "was taken up by a stray cat that would sit with nobody else" }
+      ],
+      "bad": [
+        { "till": -5, "who": "client" },
+        { "name": -0.04 },
+        { "tie": -0.15, "who": "client", "p": 0.4 },
+        { "feel": "shame", "by": 0.4, "of": "poison", "who": "worker", "p": 0.03, "more": [{ "if": "year", "from": 236, "to": 244, "times": 0 }], "says": "set the rat poison down beside the sugar" },
+        { "kill": "of rat poison that had got into the sugar", "who": "street", "so": true, "p": 0.02, "more": [{ "if": "who.age", "from": 14, "to": 13, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "street", "so": true, "p": 0.3 },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "Rat poison gets into the sugar at a store in {place}.", "weight": 0.7, "so": true, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "till": -40, "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 200, "to": 196, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "client", "so": true, "says": "saw the storeroom burn where rats had gnawed through the wires" },
+        { "news": "Rats gnaw through the wires and a store in {place} burns.", "weight": 0.5, "so": true, "p": 0.3 },
+        { "feel": "fear", "by": 0.15, "of": "food", "who": "street", "p": 0.015, "says": "was sick from flour that rats had been over" },
+        { "need": "doctor/high fever", "so": true, "p": 0.5 },
+        { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "p": 0.15, "says": "had rats come through the wall from the store of {by}" },
+        { "tie": -0.2, "who": "other", "so": true },
+        { "need": "storeroom hand/rats in the store", "who": "client", "p": 0.35, "after": [40, 150] },
+        { "mark": "rats", "on": "place", "for": 2, "p": 0.6 }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "mark": "rats", "on": "place", "for": 2 },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.2, "says": "lost the best of the winter stock to rats" },
+        { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "p": 0.25, "says": "had rats come through the wall from the store of {by}" },
+        { "feel": "fear", "by": 0.15, "of": "animal", "who": "street", "p": 0.03, "says": "woke with a rat from the store on the bed" },
+        { "need": "doctor/high fever", "who": "street", "p": 0.015 }
+      ]
+    },
+    {
+      "id": "goods gone missing",
+      "to": "firm",
+      "at": ["Store"],
+      "rate": 0.14,
+      "years": [170, 999],
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 20, "times": 2.5 },
+        { "if": "firm.money", "from": 1, "to": -0.8, "times": 1.6 },
+        { "if": "place.idle", "from": 0, "to": 0.05, "times": 1.6 },
+        { "if": "place.harvest", "from": 0.85, "to": 0.55, "times": 2 },
+        { "if": "year", "from": 270, "to": 295, "times": 0.55 }
+      ],
+      "days": 4,
+      "wait": 40,
+      "risk": 0.16,
+      "alone": 0.25,
+      "of": ["money", "law"],
+      "says": "goods were going missing from the store",
+      "done": [
+        { "till": 5, "who": "client" },
+        { "name": 0.04 },
+        { "tie": 0.12, "who": "client" },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "mates", "p": 0.055, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.mark/keys", "from": 0, "to": 1, "times": 0.3 }, { "if": "year", "from": 244, "to": 246, "times": 0 }], "says": "was caught by {by} with tins and tea from the store under their coat" },
+        { "tie": -0.45, "so": true },
+        { "mark": "caught taking", "on": "person", "so": true },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.25 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "so": true, "p": 0.12, "says": "had to say which of the people they ate with every day was stealing" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "so": true, "p": 0.04 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "so": true, "p": 0.04, "more": [{ "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "mates", "p": 0.055, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.mark/keys", "from": 0, "to": 1, "times": 0.3 }, { "if": "year", "from": 246, "to": 244, "times": 0 }, { "if": "year", "from": 279, "to": 281, "times": 0 }], "says": "was caught by {by} with a car boot full of the store's goods" },
+        { "tie": -0.45, "so": true },
+        { "mark": "caught taking", "on": "person", "so": true },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.25 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "so": true, "p": 0.12, "says": "had to say which of the people they ate with every day was stealing" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "so": true, "p": 0.04 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "so": true, "p": 0.04, "more": [{ "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "mates", "p": 0.055, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.mark/keys", "from": 0, "to": 1, "times": 0.3 }, { "if": "year", "from": 281, "to": 279, "times": 0 }], "says": "was found out by {by}, who had watched the back door on a screen all week" },
+        { "tie": -0.45, "so": true },
+        { "mark": "caught taking", "on": "person", "so": true },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.25 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "so": true, "p": 0.12, "says": "had to say which of the people they ate with every day was stealing" },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "so": true, "p": 0.04 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "so": true, "p": 0.04, "more": [{ "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "feel": "shame", "by": 0.3, "of": "law", "who": "other", "p": 0.07, "says": "was seen going out by the yard gate with goods belonging to {by}" },
+        { "tie": -0.35, "so": true },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.3 },
+        { "feel": "shame", "by": 0.25, "of": "law", "who": "other", "p": 0.05, "says": "was found to have been buying what went out of the back door of {by}" },
+        { "tie": -0.35, "so": true },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.3 },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.08, "says": "traced a missing crate to where it had been put down and forgotten" }
+      ],
+      "bad": [
+        { "till": -6, "who": "client" },
+        { "name": -0.05 },
+        { "tie": -0.2, "who": "client", "p": 0.4 },
+        { "feel": "anger", "by": 0.35, "of": "work", "who": "mates", "p": 0.07, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.mark/caught taking", "from": 0, "to": 1, "times": 3 }], "says": "was blamed, on the word of {by}, for goods they never touched" },
+        { "tie": -0.45, "so": true },
+        { "need": "lawyer/somebody accused", "so": true, "p": 0.12 },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.12, "more": [{ "if": "who.mark/keys", "from": 0, "to": 1, "times": 2 }], "says": "was looked at sideways when the count came up short" }
+      ],
+      "undone": [
+        { "till": -14, "who": "client" },
+        { "feel": "anger", "by": 0.18, "of": "money", "who": "client", "p": 0.2, "says": "watched the stock shrink and could not say who was taking it" },
+        { "need": "storeroom hand/goods gone missing", "who": "client", "p": 0.25, "after": [60, 200] }
+      ]
+    },
+    {
+      "id": "stock on the turn",
+      "to": "firm",
+      "at": ["Store"],
+      "rate": 0.2,
+      "years": [170, 999],
+      "season": "summer",
+      "more": [
+        { "if": "place.warm", "from": 10, "to": 26, "times": 2 },
+        { "if": "year", "from": 230, "to": 265, "times": 0.45 },
+        { "if": "firm.money", "from": 0.5, "to": -1, "times": 2 }
+      ],
+      "days": 2,
+      "wait": 10,
+      "risk": 0.14,
+      "alone": 0.45,
+      "of": ["food", "sickness"],
+      "says": "something at the back of the store had begun to smell",
+      "done": [
+        { "till": -2, "who": "client" },
+        { "name": 0.03 },
+        { "tie": 0.05, "who": "client" },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.03, "says": "smelled out a bad lot before any of it was sold" }
+      ],
+      "bad": [
+        { "name": -0.07 },
+        { "feel": "fear", "by": 0.15, "of": "food", "who": "street", "p": 0.06, "says": "was ill from something bought at the store" },
+        { "need": "doctor/high fever", "so": true, "p": 0.6 },
+        { "feel": "anger", "by": 0.08, "of": "food", "who": "other", "p": 0.2, "says": "was sold meal full of weevils by {by}" },
+        { "tie": -0.2, "so": true },
+        { "feel": "shame", "by": 0.2, "of": "food", "who": "worker", "p": 0.15, "says": "passed stock that made people ill" }
+      ],
+      "undone": [
+        { "till": -4, "who": "client" },
+        { "feel": "fear", "by": 0.12, "of": "food", "who": "street", "p": 0.06, "says": "was ill from something bought at the store" },
+        { "need": "doctor/high fever", "so": true, "p": 0.6 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "back gone",
+      "rate": 0.018,
+      "more": [
+        { "if": "person.age", "from": 28, "to": 50, "times": 2.5 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "year", "from": 215, "to": 275, "times": 0.55 }
+      ],
+      "of": ["work"],
+      "says": "lifted more than a back will bear",
+      "then": [
+        { "hurt": [8, 35], "who": "worker", "lasting": 0.07, "says": "lay flat for weeks with a back that would not lift" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.4, "says": "could not straighten up for a week after a sack" },
+        { "tie": 0.15, "who": "mates", "p": 0.15 },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.15, "more": [{ "if": "person.purse", "from": 2, "to": 0.5, "times": 2 }] }
+      ]
+    },
+    {
+      "id": "stack came down",
+      "rate": 0.008,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "firm.money", "from": 0.5, "to": -1, "times": 1.8 },
+        { "if": "year", "from": 260, "to": 285, "times": 0.6 }
+      ],
+      "of": ["tools"],
+      "says": "was caught under a falling stack",
+      "then": [
+        { "kill": "under a stack of sacks and casks that came down", "who": "worker", "p": 0.012, "more": [{ "if": "year", "from": 254, "to": 256, "times": 0 }] },
+        { "kill": "crushed against the racks by a fork truck", "who": "worker", "p": 0.006, "more": [{ "if": "year", "from": 256, "to": 254, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.5 },
+        { "hurt": [3, 12], "else": true, "says": "was black and blue for a fortnight from a stack that fell" },
+        { "feel": "fear", "by": 0.3, "of": "tools", "who": "worker", "p": 0.25, "says": "still hears the stack begin to go" },
+        { "feel": "fear", "by": 0.12, "of": "tools", "who": "mates", "p": 0.15, "says": "helped to dig {by} out from under the load" },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "boss", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had told {by} to stack it higher" }
+      ]
+    },
+    {
+      "id": "fell with a load",
+      "rate": 0.01,
+      "more": [
+        { "if": "person.age", "from": 45, "to": 68, "times": 2.5 },
+        { "if": "worker.years", "from": 3, "to": 0, "times": 1.8 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.6 },
+        { "if": "year", "from": 230, "to": 270, "times": 0.6 }
+      ],
+      "of": ["height", "dark"],
+      "says": "fell on the steps with a load in both arms",
+      "then": [
+        { "kill": "of a broken neck at the foot of the storeroom steps", "who": "worker", "p": 0.004, "more": [{ "if": "year", "from": 230, "to": 270, "times": 0.4 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.35 },
+        { "hurt": [2, 12], "else": true, "says": "went about on a stick after a tumble with a crate" },
+        { "feel": "fear", "by": 0.2, "of": "height", "who": "worker", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "rat bite",
+      "rate": 0.012,
+      "more": [
+        { "if": "year", "from": 240, "to": 265, "times": 0.3 },
+        { "if": "place.river", "from": 0, "to": 1, "times": 1.5 }
+      ],
+      "of": ["animal"],
+      "says": "was bitten by a rat in the storeroom",
+      "then": [
+        { "need": "doctor/high fever", "who": "worker", "p": 0.2 },
+        { "hurt": [1, 5], "else": true, "p": 0.3 },
+        { "feel": "fear", "by": 0.25, "of": "animal", "who": "worker", "p": 0.2, "says": "cannot reach in behind a stack without flinching" }
+      ]
+    },
+    {
+      "id": "took from the store",
+      "rate": 0.012,
+      "more": [
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 4 },
+        { "if": "person.anger", "from": 0, "to": 0.25, "times": 2.5 },
+        { "if": "person.hard", "from": 0.6, "to": 0.2, "times": 1.6 },
+        { "if": "home.children", "from": 0, "to": 3, "times": 1.6 },
+        { "if": "person.mark/keys", "from": 0, "to": 1, "times": 0.5 },
+        { "if": "person.mark/caught taking", "from": 0, "to": 1, "times": 0.2 }
+      ],
+      "of": ["money", "law"],
+      "says": "began carrying things home from the store",
+      "then": [
+        { "pay": 6, "who": "worker", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "shame", "by": 0.45, "of": "law", "who": "worker", "p": 0.35, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was stopped at the yard gate with the store's goods in their bag" },
+        { "tie": -0.5, "who": "boss", "so": true },
+        { "mark": "caught taking", "on": "person", "so": true },
+        { "name": -0.3, "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.4 },
+        { "need": "police officer/quarrel at home", "who": "worker", "so": true, "p": 0.25 },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.25, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "fed the family for a winter on what was never paid for" }
+      ]
+    }
+  ]
+}
