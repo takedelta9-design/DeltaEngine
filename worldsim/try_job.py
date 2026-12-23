@@ -71,8 +71,9 @@ try:
     at = next(i for i, l in enumerate(out) if l.startswith(a.job + ": "))
     part = [out[at]] + [l for l in out[at + 1:next(i for i in range(at + 1, len(out)) if not out[i].startswith("  "))]]
     people, busy = map(float, re.search(r": (\d+) people, busy (\d+) %", part[0]).groups())
+    years = re.search(r"\(year (\d+) to (\d+)\)", part[0]).groups()
     if people < 1:
-        look.append("nobody does it in the years 251 to 300. Right for a job of the old days; else see its titles")
+        wrong.append("nobody ever does it: see its titles")
     elif busy < 8 or busy > 97:
         look.append(f"busy {busy:.0f} % of their days: {'they hardly have anything to do; days or rates are too small' if busy < 50 else 'nobody else gets through; days or rates are too large'}")
     cases = dead = 0
@@ -90,13 +91,16 @@ try:
             look.append(f"{name}: {undone:.0f} % are not done. Too long to do, too short a wait, too dear, or meant so?")
         rate = next((w.get("rate") for w in card["works"] if w["id"] == name), 1)
         if n < 1 and people >= 1 and rate:
-            look.append(f"{name}: {n} a year in the whole land, nobody will meet it (years 251 to 300)")
+            look.append(f"{name}: {n} a year in the whole land, nobody will meet it (years {years[0]} to {years[1]})")
     # does what makes it likelier ever happen? The report knows which values there are
     real = {m[1]: list(map(float, m[2].split())) for m in (re.match(r"  # (\S+)((?:\s+-?[\d.]+)+)$", l) for l in out) if m}
+    for w in set(re.findall(r'"place\.job/([^"]+)"', json.dumps(card))):
+        if w not in roster:
+            wrong.append(f"`place.job/{w}`: there is no such job in the roster")
     for part_of in card.get("works", []) + card.get("dangers", []):
         for t in part_of.get("more", []) + [t for k in ("done", "bad", "undone", "then") for e in part_of.get(k, []) for t in e.get("more", [])]:
             v = real.get(t["if"].replace("who.", "person."))
-            if not v or t["if"].startswith("place.sick"):
+            if not v or t["if"].startswith(("place.sick", "who.age")):
                 continue
             at = lambda x: min(1, max(0, (x - t["from"]) / (t["to"] - t["from"]))) if t["to"] != t["from"] else 1
             if abs(at(v[4]) - at(v[0])) < 0.15:
