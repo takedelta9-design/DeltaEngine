@@ -16,6 +16,7 @@
       "days": 25,
       "wait": 45,
       "costs": 3,
+      "dues": true,
       "risk": 0.12,
       "alone": 0.3,
       "of": ["work"],
@@ -26,7 +27,7 @@
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.002, "says": "drew the straightest furrows anybody there had seen", "more": [{ "if": "worker.skill", "from": 0.6, "to": 0.95, "times": 4 }, { "if": "year", "from": 255, "to": 275, "times": 0.1 }] },
         { "feel": "grief", "by": 0.25, "of": "horse", "who": "worker", "p": 0.03, "says": "saw the plough horses sold for a tractor", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "year", "from": 199, "to": 200, "times": 0 }, { "if": "who.warm", "from": 0.3, "to": 0.8, "times": 4 }] },
         { "feel": "joy", "by": 0.2, "of": "machine", "who": "worker", "p": 0.03, "says": "did a week's ploughing in a day on the new tractor", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "year", "from": 205, "to": 206, "times": 0 }, { "if": "who.curious", "from": 0.3, "to": 0.8, "times": 4 }] },
-        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker", "p": 0.025, "says": "ploughed on into the night to get ahead of the rain", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "place.rain", "from": 600, "to": 2500, "times": 2 }] },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.025, "says": "ploughed on into the night to get ahead of the rain", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "place.rain", "from": 600, "to": 2500, "times": 2 }] },
         { "need": "technician/line down", "p": 0.003, "more": [{ "if": "year", "from": 195, "to": 194, "times": 0 }] },
         { "need": "smith/plough to mend", "who": "client", "p": 0.05, "more": [{ "if": "place.hills", "from": 0, "to": 0.12, "times": 2 }, { "if": "year", "from": 200, "to": 260, "times": 0.5 }] },
         { "need": "smith/horse to shoe", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 189, "to": 190, "times": 0 }] },
@@ -46,7 +47,7 @@
       ],
       "undone": [
         { "feel": "fear", "by": 0.2, "of": "debt", "who": "client", "p": 0.25, "says": "a field lay unploughed past its time" },
-        { "feel": "weary", "by": 0.2, "of": "work", "who": "family", "p": 0.4, "says": "turning a whole field with spades because no plough came" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "family", "p": 0.4, "says": "turned a whole field with spades because no plough came" },
         { "need": "head teacher/child who does not come", "who": "family", "p": 0.25, "more": [{ "if": "who.age", "from": 6, "to": 5, "times": 0 }, { "if": "who.age", "from": 14, "to": 15, "times": 0 }, { "if": "year", "from": 160, "to": 200, "times": 0 }] }
       ]
     },
@@ -165,14 +166,13 @@
       "of": ["machine"],
       "says": "turned a tractor over",
       "then": [
+        { "need": "mechanic/wreck to repair", "who": "boss", "p": 0.7, "more": [{ "if": "year", "from": 198, "to": 197, "times": 0 }] },
+        { "need": "smith/plough to mend", "who": "boss", "p": 0.6, "more": [{ "if": "year", "from": 197, "to": 198, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "mates", "p": 0.4, "says": "saw {by} go over with the tractor" },
         { "kill": "under a tractor that turned over", "who": "worker", "p": 0.06, "more": [{ "if": "year", "from": 252, "to": 268, "times": 0.15 }] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.5 },
         { "need": "fire fighter/people in a wreck", "who": "worker", "p": 0.2 },
-        { "need": "mechanic/wreck to repair", "who": "boss", "p": 0.7, "more": [{ "if": "year", "from": 198, "to": 197, "times": 0 }] },
-        { "need": "smith/plough to mend", "who": "boss", "p": 0.6, "more": [{ "if": "year", "from": 197, "to": 198, "times": 0 }] },
         { "feel": "fear", "by": 0.35, "of": "machine", "who": "worker", "p": 0.5 },
-        { "feel": "shame", "by": 0.3, "of": "machine", "who": "boss", "says": "the day {by} did not come back from the field", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "fear", "by": 0.2, "of": "machine", "who": "mates", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "news": "{by} is crushed under a tractor near {place}.", "weight": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
       ]
     },
