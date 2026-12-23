@@ -14,7 +14,7 @@ they do, and they keep what was strong enough as a memory that changes how someb
 
 **One trouble belongs to one card.** Before anything else, look in the roster for who else could have the same trouble.
 - The one who does it in the old days has it until the year the other begins (`year` in the roster), then the other: fevers are the healer's until 90 and the doctor's from 90 on, set with
-  `years` or `more`. So your works begin with your own `year`, unless nobody in the roster had them before.
+  `years` or `more`. `until` in the roster is the last year somebody still has the title. So your works begin with your own `year`, unless nobody in the roster had them before.
 - What follows from yours and is another's work, you ask for with `need`, and leave to them what comes of it. **Whoever is hurt and sent to the doctor or the bonesetter gets no `hurt` from you**:
   the days in bed and what stays come from there, or they count twice. `hurt` is for what needs nobody. `kill` in your card is for who dies on the spot.
 
@@ -28,6 +28,7 @@ the cards meeting each other.
   "titles": ["thatcher", "roofer"],     exactly as in the roster, with " at Hospital" and the like where it says so
   "about": "Keeps the rain out.",
   "years": 3,                           until somebody has mostly learnt it, 0.1 to 12
+  "age": 0,                             nobody younger is taken on (18 for a watchman). Leaders are heirs and can be younger
   "taught": false,                      true: hardly to be learnt without somebody who can
   "near": ["carpenter"],                who does it, half as well, when there is nobody
   "draw": { "bold": 0.5, "hard": 0.3 }, who likes it, -1 to 1 each: bold, warm, hard, curious, hot
@@ -45,16 +46,17 @@ the cards meeting each other.
 | `id` | what it is called, from the side of whoever has it: "burst pipe". Those in the roster have to be there, others may be added |
 | `to` | whom it happens to: `person`, `home`, `firm` (a business of any kind) or `place` (the whole town or village) |
 | `rate` | how often in a year, for each of them. 0: only when a `need` asks for it |
-| `years` | `[from, until]`, 1 to 999; left out: always |
+| `when` | **what really happens and starts it**: `birth`, `wedding`, `death`, `violent death` (accident, drowning, fire), `new home` (a house was built), `moving in`, `new business`, `broke`, `illness` (somebody caught what is going round). `rate` is then the chance that it does (1: each time), and there is no `season`. Use this instead of guessing from joy or grief. See below |
+| `years` | `[from, until]`, 1 to 999; left out: always. Holds for a `need` too: who asks before or after gets nothing, so nobody has to know the years of others |
 | `season` | `winter`, `spring`, `summer`, `autumn`; left out: any time |
 | `more` | what makes it likelier or less likely, see below |
 | `days`, `hands` | so many days' work for so many people (`hands` left out: 1) |
 | `wait` | so many days until it is too late |
 | `costs` | what it takes besides the work, in days' pay |
-| `dues` | `true`: the place pays, nobody is too poor for it |
+| `dues` | `true`: the place pays, nobody is too poor for it. What happens to a `firm` needs no `dues`: its own people see to it first, whoever leads it among them, the business pays out of what it runs on, and only one that is nearly broke goes without |
 | `urgent` | `true`: whoever can comes at once and leaves everything else, even orders they have. For life and death only |
 | `near` | who else can do this one, half as well (left out: as the card says) |
-| `at` | `["Mine"]`: only where there is such a business, and for `firm` only in those; the kinds are below |
+| `at` | `["Mine"]` (also for who asks with `need`): only where there is such a business, and for `firm` only in those; the kinds are below |
 | `risk` | how often somebody of middling skill does it badly, 0 to 0.6. Skill, grief and weariness change it by themselves |
 | `alone` | how likely people manage by themselves when nobody comes, 0 to 0.9 |
 | `of` | what it has to do with; whoever fears that does not send for help |
@@ -62,6 +64,19 @@ the cards meeting each other.
 | `done`, `bad`, `undone` | what comes of it |
 
 The kinds of business for `at` (old and new name of the same one, either will do): Farm, Herds/Stock farm, Fishing boats/Fishery, Woodcutters/Forestry, Quarry, Mine, Coal pit/Colliery, Mill and bakery/Bakery, Weavers/Cloth mill, Smithy/Ironworks, Joinery/Furniture works, Brewery, Engine works/Machine works, Apothecary/Pharmacy, Store/Shop, Inn/Restaurant, Healer's house/Doctor's practice, Hospital, School, Builders, Carters/Haulage, Counting house/Office, Garage, Power station, Village hall/Town hall.
+
+**What starts it, and who is who:**
+
+| `when` | client | `other`, and `{other}` in `says` |
+|---|---|---|
+| `birth` | the mother, or the father if she died | the child |
+| `wedding` | one of the two | the other one |
+| `death`, `violent death` | who was closest and is alive | the dead: "needed a coffin for {other}". Nothing can reach them any more |
+| `new home`, `moving in` | who speaks for the home | |
+| `new business`, `broke` | who leads it or led it | |
+| `illness` | who is ill. Whether they die is settled already, a card cannot save them | |
+
+Of all that happens, at the end of the 300 years: 730 births, 430 deaths, 40 of them violent, 310 weddings, 520 new homes, 40 new businesses, 15 that go broke, 400 to 2,500 ill in a year.
 
 ### What can go wrong: `dangers`
 `id`, `rate` (a year, for each who does the job), `years`, `season`, `more`, `of` (left out: the first one of the card; a death by dust should not leave a family afraid of heights), `says` ("fell from a roof") and `then`, what comes of it.
@@ -79,6 +94,11 @@ Only before the year 90: `{ "if": "year", "from": 89, "to": 91, "times": 0 }`. O
 | `place.` | `people`, `coast`, `river` (0, 1), `warm` (degrees, the mean of the year), `rain` (mm), `sick` (share who fell ill this year), `idle` (share without work), `hills`, `woods` (0 to 1) |
 | `firm.` | `people`, `money`, `age` |
 | `worker.` | `skill` (0 to 1), `years`; only in `dangers` and in what comes of something |
+| `worker.boss`, `worker.name` | 1: leads the business; what is said about them, -1 to 1. Where `worker.` holds |
+| `place.harvest` | of this year: 0.9 to 1.12, and 0.45 to 0.65 where it failed, about one year in thirty |
+| `place.frost`, `place.gales` | how hard this winter was and how stormy this year, 0 to 1, evenly spread: above 0.9 is one year in ten. **The same for a whole region and for every card**, so a hard winter loads roofer, plumber and doctor together |
+| `place.job/watchman` | how many of a job there are in the place: `{ "if": "place.job/watchman", "from": 0, "to": 2, "times": 0.5 }` is how a watch prevents thefts |
+| `home.mark/water` | 1 while it is marked so, else 0. Also `person.mark/`, `who.mark/`, `place.mark/`, `firm.mark/`. See `mark` |
 | `who.` | all that `person.` has, of whoever this effect reaches, and `who.client` (1: it is the one who had the problem); only in what comes of something |
 | `case.dead` | how many have died in this very case, by the effects above this one: `{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }` is "only if somebody died" |
 
@@ -132,23 +152,38 @@ Each is one `{ }` with exactly one of these, and `who` it reaches:
 | `other` | one other grown-up of the place, the same one through the whole case; every second time somebody there is something with already, good or bad. This is how quarrels go on and friends turn up. A `tie` with `who: "other"` is between them and the client |
 | `street` | up to six others of the place, children too |
 | `all` | everybody of the place, each with the chance `share` (needed, 0.0001 to 1). For a `wear` or a `need` that is a home's: every home. A gale: `"need": "roofer/storm took the roof", "who": "all", "share": 0.06` |
-| `worker`, `kin`, `mates`, `boss` | who did it, their family, up to six who work there, who leads the business. Not in `undone`: nobody came |
+| `worker`, `kin`, `mates`, `boss` | who did it, their family, up to six who work there, who leads the business. Not in `undone`: nobody came. They are reached after the worker has died, too |
+| `crew` | those who did it together with the worker (`hands`); in a danger up to six who do the same job there: whoever is on the same boat, not whoever mends nets ashore |
 
 | | |
 |---|---|
 | `"feel": "fear", "by": 0.3, "of": "height"` | a feeling (`grief joy fear anger pride shame weary`), how strong (0.02 to 1), about what |
-| `"hurt": [5, 30], "lasting": 0.1` | so many days in bed; `lasting` stays for good (all of them added up, 0.5 is a cripple) |
+| `"hurt": [5, 30], "lasting": 0.1` | so many days in bed; `lasting` stays for good (all of them added up, 0.5 is a cripple), less than 0 makes better, down to -0.5 |
 | `"kill": "in a fall from a roof", "p": 0.05` | dies; the words go after "dies". `p` is needed, at most 0.6 |
 | `"wear": 0.1` | on the home: worse, or better when less than 0. No `who` |
 | `"pay": 3` | days' pay from the business of whoever did it; less than 0: to it. The usual price is paid anyway |
 | `"tie": -0.3` | what the two think of each other, -1 to 1 |
-| `"need": "doctor/broken bone"` | something for another job turns up, for that person. **This is how stories get long.** Only names from the roster. A card that is not there yet does no harm. Without `who` it is for the place, and the place pays |
+| `"need": "doctor/broken bone"` | something for another job turns up, for that person. **This is how stories get long.** Only names from the roster. A card that is not there yet does no harm. Without `who` it is for the place, and the place pays. `"after": [300, 900]` is how many days later (left out: 1 to 5, at most 3650): an old break that aches, a roof laid badly that leaks in the third winter. `other` goes along, so a quarrel stays between the same two |
+| `"till": -40` | days' pay out of the till of their business, or into it; nobody gets it: a dead herd, a burnt store. Who loses more than they earn goes broke by the rules of the market. A business is given up when it is about 200 days' pay in debt, and 140 more for each who works there |
+| `"ease": "grief", "by": 0.2` | a feeling gets weaker, all memories of that kind: somebody to listen |
+| `"mark": "water", "on": "home", "for": 50` | stays true for so many years (left out: for good; 0: not any more). `on`: `home` (left out), `person`, `place`, `firm`. This is how something is done only once: `"more": [{ "if": "home.mark/water", "from": 0, "to": 1, "times": 0 }]` |
 | `"learn": 0.05` | the job of that person, a step better |
 | `"name": 0.04` | what is said about the worker: who is well spoken of is sent for first. No `who` |
 | `"news": "The bell of {place} cracks.", "weight": 0.9` | for the history of the land: once in twelve years at most, only for what everybody would talk of. `{who}`, `{by}` (the worker), `{place}` |
 
 All of them can have `p` (how likely), `more`, and `says` (how it is remembered, if not as the work says; `{by}` is the name of who did it, or of the client for who did it, and `{other}` that of
 the other one).
+
+**What belongs together.** `"so": true` goes on from the effect above: without `who` it reaches the very same people the one above did reach, with a `who` it reaches those, but only if the one above came
+about. `"else": true` is the opposite: those it missed, or only if it did not come about. Several can follow one after the other, all go on from the last one that stands by itself.
+```json
+{ "kill": "in a fall from a roof", "who": "worker", "p": 0.05 },
+{ "feel": "shame", "by": 0.4, "of": "work", "who": "boss", "so": true, "says": "sent {by} up in the rain" },
+{ "need": "doctor/broken bone", "else": true }
+```
+Either dead, and the master has it on his conscience, or alive and with a broken bone. Never both.
+
+**Marks others use too:** on a home `water`, `gas`, `power`, `telephone`; on a person `drinks`; on a place `bridge`, `street lights`. Any other word is your own.
 
 **`p` and `more` are thrown for each who is reached**, not once for all: `mates` with `p` 0.03 is each of six with 3 in 100. They are gone through from top to bottom, so put `kill` first: who is
 dead gets no crutches. Children under four remember nothing.
