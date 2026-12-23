@@ -1,0 +1,241 @@
+{
+  "job": "net maker",
+  "titles": ["net maker"],
+  "about": "Keeps whole, ashore, the nets the boats live by.",
+  "years": 3,
+  "near": ["fisher", "deckhand"],
+  "draw": { "bold": -0.6, "hot": -0.4, "warm": 0.3, "curious": -0.2 },
+  "hours": [7, 18],
+  "of": ["tools", "work"],
+  "works": [
+    {
+      "id": "torn nets",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 5,
+      "more": [
+        { "if": "firm.money", "from": 2, "to": -1, "times": 1.6 },
+        { "if": "firm.people", "from": 4, "to": 14, "times": 1.8 },
+        { "if": "year", "from": 250, "to": 265, "times": 0.5 }
+      ],
+      "days": 12,
+      "wait": 16,
+      "costs": 1,
+      "risk": 0.1,
+      "alone": 0.55,
+      "of": ["work"],
+      "says": "had the nets torn",
+      "done": [
+        { "tie": 0.05, "who": "client" },
+        { "name": 0.015 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.003, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 4 }], "says": "was told that no net on that shore held like theirs" },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.001, "more": [{ "if": "who.lame", "from": 0.02, "to": 0.3, "times": 25 }], "says": "kept going by the needle with a body fit for little else" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "p": 0.002, "more": [{ "if": "who.grief", "from": 0.05, "to": 0.5, "times": 40 }], "says": "found some quiet over the knots after a loss" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "lost a good haul through a knot that {by} had tied" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.25, "says": "had a knot slip and lost {by} a haul" },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "mates", "p": 0.1, "says": "went home with no share after a net gave way" },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.4 },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.06 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.12, "says": "lay ashore with torn nets while other boats filled up" },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "family", "p": 0.05, "says": "had a lean month with the nets in holes" },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.1 },
+        { "need": "net maker/new net", "who": "client", "p": 0.02 }
+      ]
+    },
+    {
+      "id": "new net",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 0.3,
+      "season": "winter",
+      "more": [
+        { "if": "firm.money", "from": -0.5, "to": 5, "times": 2 },
+        { "if": "firm.age", "from": 12, "to": 1, "times": 2.5 }
+      ],
+      "days": 35,
+      "wait": 110,
+      "costs": 55,
+      "risk": 0.12,
+      "alone": 0.35,
+      "of": ["work", "money"],
+      "says": "had a new net made",
+      "done": [
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.04 },
+        { "feel": "joy", "by": 0.12, "of": "sea", "who": "client", "p": 0.15, "says": "shot a new net and filled the boat with the first haul" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.15, "says": "watched a net braided all winter by their own hands go out to sea" },
+        { "feel": "joy", "by": 0.1, "of": "work", "who": "worker", "p": 0.1, "says": "talked a winter away in the net loft with {other}" },
+        { "tie": 0.3, "who": "worker", "p": 0.1, "says": "{other}" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "says": "paid for a net from {by} that hung all askew" },
+        { "tie": -0.35, "who": "client" },
+        { "name": -0.1 },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.5, "says": "made {by} a net that came up empty" },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.6 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "money", "who": "client", "p": 0.35, "says": "went to sea with rotten nets for another year" },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.7 },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.02, "more": [{ "if": "who.purse", "from": 1, "to": 0.3, "times": 25 }, { "if": "year", "from": 82, "to": 81, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "nets to bark",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 1,
+      "years": [1, 262],
+      "season": "spring",
+      "days": 4,
+      "hands": 2,
+      "wait": 40,
+      "costs": 5,
+      "risk": 0.08,
+      "alone": 0.5,
+      "of": ["fire", "work"],
+      "says": "had the nets due for barking",
+      "done": [
+        { "tie": 0.03, "who": "client" },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "says": "found the nets rotting on the poles after {by} barked them" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.8 }
+      ],
+      "undone": [
+        { "need": "net maker/torn nets", "who": "client", "p": 0.8 },
+        { "need": "net maker/new net", "who": "client", "p": 0.07 },
+        { "feel": "weary", "by": 0.06, "of": "work", "who": "client", "p": 0.2, "says": "let the nets go rotten for want of hands" }
+      ]
+    },
+    {
+      "id": "nets cut at night",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 0.05,
+      "more": [
+        { "if": "place.people", "from": 40, "to": 400, "times": 2.5 }
+      ],
+      "days": 10,
+      "wait": 14,
+      "costs": 6,
+      "risk": 0.08,
+      "alone": 0.4,
+      "of": ["work"],
+      "says": "found nets slashed and some carried off in the night",
+      "done": [
+        { "feel": "anger", "by": 0.25, "of": "night", "who": "client", "p": 0.6, "says": "was sure that {other} had cut the nets" },
+        { "tie": -0.4, "who": "other", "p": 0.6 },
+        { "need": "police officer/theft", "who": "client", "p": 0.4 },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.08, "more": [{ "if": "who.hot", "from": 0.4, "to": 0.8, "times": 5 }] },
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.35, "of": "night", "who": "client", "says": "was sure that {other} had cut the nets" },
+        { "tie": -0.45, "who": "other", "p": 0.7 },
+        { "need": "police officer/theft", "who": "client", "p": 0.4 },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.5 },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.35, "of": "night", "who": "client", "says": "was sure that {other} had cut the nets" },
+        { "need": "police officer/theft", "who": "client", "p": 0.4 },
+        { "need": "storekeeper/credit until payday", "who": "client", "p": 0.25 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "poisoned hand",
+      "rate": 0.04,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.grief", "from": 0.1, "to": 0.8, "times": 2 }
+      ],
+      "of": ["sickness", "blade"],
+      "says": "got a poisoned hand from a fouled hook left in a net",
+      "then": [
+        { "kill": "of a poisoned hand", "who": "worker", "p": 0.012 },
+        { "hurt": [7, 35], "who": "worker", "lasting": 0.03, "says": "sat weeks with a swollen hand and no work" },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.25, "more": [{ "if": "who.purse", "from": 3, "to": 0.5, "times": 2 }] }
+      ]
+    },
+    {
+      "id": "scalded barking",
+      "rate": 0.012,
+      "years": [1, 262],
+      "season": "spring",
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.grief", "from": 0.1, "to": 0.8, "times": 2 }
+      ],
+      "of": ["fire", "water"],
+      "says": "was scalded over the barking copper",
+      "then": [
+        { "kill": "scalded at the barking copper", "who": "worker", "p": 0.02 },
+        { "hurt": [10, 45], "who": "worker", "lasting": 0.06, "says": "lay for weeks with scalded arms" },
+        { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.4 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.7, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "loft fire",
+      "rate": 0.004,
+      "season": "summer",
+      "of": ["fire"],
+      "says": "saw the tarred nets take fire in the loft",
+      "then": [
+        { "kill": "in a fire among the tarred nets", "who": "worker", "p": 0.05 },
+        { "hurt": [5, 30], "who": "worker", "lasting": 0.05, "p": 0.3, "says": "was burnt pulling nets out of the fire" },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "worker", "p": 0.6 },
+        { "feel": "fear", "by": 0.12, "of": "fire", "who": "street", "p": 0.4, "says": "watched the nets go up in flames in the night" },
+        { "need": "fire fighter/house fire", "who": "worker", "p": 0.8 },
+        { "need": "net maker/new net", "who": "boss" },
+        { "news": "The net loft of {place} burns, and the nets of the boats with it.", "weight": 0.5, "p": 0.3 }
+      ]
+    },
+    {
+      "id": "stiff hands",
+      "rate": 0.012,
+      "more": [
+        { "if": "person.age", "from": 35, "to": 62, "times": 5 },
+        { "if": "worker.years", "from": 4, "to": 25, "times": 2 }
+      ],
+      "of": ["work"],
+      "says": "could hardly close their fingers round the needle",
+      "then": [
+        { "hurt": [4, 20], "who": "worker", "lasting": 0.1, "says": "had to lay the needle down for weeks" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.6, "more": [{ "if": "year", "from": 48, "to": 47, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "weak eyes",
+      "rate": 0.008,
+      "more": [
+        { "if": "person.age", "from": 40, "to": 65, "times": 7 },
+        { "if": "year", "from": 110, "to": 200, "times": 0.6 }
+      ],
+      "of": ["dark"],
+      "says": "could no longer see the mesh by lamplight",
+      "then": [
+        { "hurt": [1, 4], "who": "worker", "lasting": 0.08 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.3, "says": "had their knots gone over by another" }
+      ]
+    }
+  ]
+}
