@@ -14,6 +14,7 @@
       "to": "firm",
       "at": ["School"],
       "rate": 2.5,
+      "years": [6, 999],
       "season": "spring",
       "more": [{ "if": "firm.mark/year begun", "from": 0, "to": 1, "times": 0 }],
       "days": 100,
@@ -29,19 +30,17 @@
         { "learn": 0.02, "who": "mates" },
         { "tie": 0.06, "who": "mates", "p": 0.4 },
         { "feel": "joy", "by": 0.09, "of": "school", "who": "street", "p": 0.04, "says": "won a book from {by} on prize day", "more": [{ "if": "who.age", "from": 6, "to": 5, "times": 0 }, { "if": "who.age", "from": 13, "to": 14, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] },
-        { "feel": "joy", "by": 0.09, "of": "school", "who": "street", "p": 0.04, "says": "stood up and sang at the school feast", "more": [{ "if": "who.age", "from": 6, "to": 5, "times": 0 }, { "if": "who.age", "from": 13, "to": 14, "times": 0 }] },
         { "learn": 0.04, "who": "street", "p": 0.07, "more": [{ "if": "who.age", "from": 17, "to": 16, "times": 0 }, { "if": "who.age", "from": 45, "to": 60, "times": 0.3 }, { "if": "year", "from": 80, "to": 79, "times": 0 }] },
         { "feel": "pride", "by": 0.09, "of": "school", "so": true, "p": 0.3, "says": "sat on a child's bench at night and learnt to figure", "more": [{ "if": "year", "from": 189, "to": 190, "times": 0 }] },
         { "feel": "pride", "by": 0.09, "of": "school", "so": true, "p": 0.3, "says": "went to evening classes at the school and got a paper for it", "more": [{ "if": "year", "from": 190, "to": 189, "times": 0 }] },
-        { "feel": "joy", "by": 0.3, "of": "school", "so": true, "says": "learnt to read after all, grown, at a night class", "more": [{ "if": "who.mark/unschooled", "from": 1, "to": 0, "times": 0 }] },
-        { "mark": "unschooled", "on": "person", "so": true, "for": 0 },
         { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "had every bench taken and children sitting on the floor" },
         { "feel": "weary", "by": 0.1, "of": "work", "who": "worker", "p": 0.12, "says": "sat over the school's forms until past midnight", "more": [{ "if": "year", "from": 215, "to": 260, "times": 2 }, { "if": "year", "from": 190, "to": 180, "times": 0 }] }
       ],
       "bad": [
         { "mark": "year begun", "on": "firm", "who": "client", "for": 0.45 },
-        { "feel": "shame", "by": 0.3, "of": "school", "who": "worker", "p": 0.45, "says": "had the school written down as badly run when the inspector came", "more": [{ "if": "year", "from": 140, "to": 139, "times": 0 }] },
-        { "till": -25, "who": "worker", "so": true, "more": [{ "if": "year", "from": 219, "to": 220, "times": 0 }] },
+        { "feel": "shame", "by": 0.3, "of": "school", "who": "worker", "p": 0.45, "says": "had the school written down as badly run when the inspector came", "more": [{ "if": "year", "from": 140, "to": 139, "times": 0 }], "call": "inspected" },
+        { "leave": "sacked", "who": "worker", "so": "inspected", "p": 0.07, "says": "was put out of the school after a bad report" },
+        { "till": -25, "who": "worker", "so": "inspected", "more": [{ "if": "year", "from": 219, "to": 220, "times": 0 }] },
         { "feel": "anger", "by": 0.2, "of": "school", "who": "worker", "p": 0.25, "says": "was told to their face that the children learnt nothing" },
         { "feel": "weary", "by": 0.16, "of": "school", "who": "worker", "p": 0.25, "says": "could not keep order among the big ones for one whole winter" },
         { "tie": -0.3, "who": "other", "p": 0.5 },
@@ -67,6 +66,7 @@
       "to": "person",
       "at": ["School"],
       "rate": 0.035,
+      "years": [6, 999],
       "more": [
         { "if": "person.age", "from": 6.5, "to": 6, "times": 0 },
         { "if": "person.age", "from": 14, "to": 15, "times": 0 },
@@ -90,6 +90,7 @@
         { "feel": "joy", "by": 0.1, "of": "school", "who": "client", "p": 0.15, "says": "was fetched back to school by {by}, and was secretly glad", "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] },
         { "tie": 0.2, "who": "client" },
         { "feel": "joy", "by": 0.14, "of": "school", "who": "client", "p": 0.04, "says": "got a pair of boots from {by} and walked to school in them", "more": [{ "if": "home.wear", "from": 0.05, "to": 0.4, "times": 5 }, { "if": "year", "from": 199, "to": 200, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] },
+        { "purse": -4, "who": "worker", "so": true },
         { "feel": "pride", "by": 0.12, "of": "school", "who": "worker", "p": 0.05, "says": "talked the parents of {by} round at their own table" },
         { "feel": "anger", "by": 0.12, "of": "school", "who": "family", "p": 0.12, "says": "lost a pair of hands because {by} would have the child on the school bench", "more": [{ "if": "who.age", "from": 18, "to": 17, "times": 0 }, { "if": "who.age", "from": 55, "to": 60, "times": 0 }, { "if": "year", "from": 169, "to": 170, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] },
         { "name": 0.01 },
@@ -106,21 +107,21 @@
         { "name": -0.04 },
         { "need": "police officer/quarrel at home", "who": "client", "p": 0.05 },
         { "need": "police officer/somebody missing", "who": "client", "p": 0.04 },
-        { "need": "head teacher/child who does not come", "who": "client", "p": 0.3, "after": [90, 400] }
+        { "need": "head teacher/child who does not come", "who": "client", "p": 0.3, "after": [90, 400], "same": true }
       ],
       "undone": [
-        { "mark": "unschooled", "on": "person", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 219, "to": 220, "times": 0 }] },
-        { "feel": "shame", "by": 0.3, "of": "school", "who": "client", "so": true, "says": "was let drift from school and lost the years for reading and writing" },
+        { "feel": "shame", "by": 0.3, "of": "school", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 219, "to": 220, "times": 0 }, { "if": "who.mark/letters", "from": 0, "to": 1, "times": 0 }], "says": "was let drift from school and lost the years for reading and writing" },
         { "need": "scribe/letter to write", "who": "client", "so": true, "p": 0.6, "after": [2500, 3600] },
         { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "else": true, "p": 0.25, "says": "was kept home to work and nobody came to ask" },
-        { "need": "teacher/child that falls behind", "who": "client", "p": 0.35 }
+        { "need": "teacher/child that falls behind", "who": "client", "else": true, "p": 0.35 }
       ]
     },
     {
       "id": "gifted child",
       "to": "person",
       "at": ["School"],
-      "rate": 0.012,
+      "rate": 0.008,
+      "years": [6, 999],
       "more": [
         { "if": "person.age", "from": 10, "to": 9, "times": 0 },
         { "if": "person.age", "from": 12, "to": 13, "times": 0 },
@@ -136,24 +137,25 @@
       "done": [
         { "tie": 0.2, "who": "family", "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 18, "to": 17, "times": 0 }, { "if": "who.purse", "from": 9, "to": 1, "times": 0 }, { "if": "year", "from": 209, "to": 210, "times": 0 }] },
         { "mark": "scholar", "on": "person", "who": "client", "so": true },
+        { "purse": -30, "who": "client", "so": true },
         { "feel": "joy", "by": 0.5, "of": "school", "who": "client", "so": true, "says": "was sent on to the higher school because {by} would not let the matter rest" },
         { "tie": 0.4, "who": "client", "so": true },
         { "feel": "pride", "by": 0.25, "of": "school", "who": "family", "so": true, "p": 0.5, "says": "let a child of the house go on studying because {by} asked", "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 18, "to": 17, "times": 0 }, { "if": "who.age", "from": 55, "to": 60, "times": 0 }] },
         { "feel": "pride", "by": 0.2, "of": "school", "who": "worker", "so": true, "says": "wrote the letters that got {by} into the higher school" },
         { "news": "{who} of {place} is sent away to study, and half the street comes out to see the cart go.", "weight": 0.2, "who": "client", "so": true, "more": [{ "if": "year", "from": 179, "to": 180, "times": 0 }] },
-        { "need": "head teacher/old pupil at the door", "who": "client", "so": true, "p": 0.6, "after": [3000, 3650] },
+        { "need": "head teacher/old pupil at the door", "who": "client", "so": true, "p": 0.6, "after": [3000, 3650], "same": true },
         { "need": "scribe/letter to write", "who": "family", "so": true, "p": 0.25, "after": [60, 300], "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 30, "to": 28, "times": 0 }, { "if": "year", "from": 159, "to": 160, "times": 0 }] },
-        { "feel": "grief", "by": 0.4, "of": "school", "who": "client", "else": true, "says": "was not sent on, for the family could not do without the wage", "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }] },
+        { "feel": "grief", "by": 0.2, "of": "school", "who": "client", "else": true, "says": "was not sent on, for the family could not do without the wage", "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }] },
         { "feel": "weary", "by": 0.14, "of": "school", "who": "worker", "else": true, "p": 0.3, "says": "argued a whole evening for {by} and went home with a no", "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }] },
-        { "need": "head teacher/old pupil at the door", "who": "client", "else": true, "p": 0.2, "after": [3000, 3650], "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }] },
+        { "need": "head teacher/old pupil at the door", "who": "client", "else": true, "p": 0.2, "after": [3000, 3650], "same": true, "more": [{ "if": "year", "from": 209, "to": 210, "times": 0 }] },
 
         { "tie": 0.15, "who": "family", "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 18, "to": 17, "times": 0 }, { "if": "who.purse", "from": 2, "to": 0.4, "times": 0 }, { "if": "year", "from": 210, "to": 209, "times": 0 }] },
         { "mark": "scholar", "on": "person", "who": "client", "so": true },
         { "feel": "joy", "by": 0.4, "of": "school", "who": "client", "so": true, "says": "won a place that {by} had made them try for" },
         { "tie": 0.3, "who": "client", "so": true },
         { "feel": "pride", "by": 0.2, "of": "school", "who": "family", "so": true, "p": 0.18, "says": "saw a child of the house go further at school than anybody in it", "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 18, "to": 17, "times": 0 }, { "if": "who.age", "from": 55, "to": 60, "times": 0 }] },
-        { "need": "head teacher/old pupil at the door", "who": "client", "so": true, "p": 0.3, "after": [3000, 3650] },
-        { "feel": "grief", "by": 0.3, "of": "school", "who": "client", "else": true, "says": "gave up the place, for there was no money at home even for the fare", "more": [{ "if": "year", "from": 210, "to": 209, "times": 0 }] },
+        { "need": "head teacher/old pupil at the door", "who": "client", "so": true, "p": 0.3, "after": [3000, 3650], "same": true },
+        { "feel": "grief", "by": 0.2, "of": "school", "who": "client", "else": true, "says": "gave up the place, for there was no money at home even for the fare", "more": [{ "if": "year", "from": 210, "to": 209, "times": 0 }] },
 
         { "mark": "looked at", "on": "person", "who": "client" },
         { "name": 0.03 }
@@ -161,7 +163,7 @@
       "bad": [
         { "feel": "weary", "by": 0.14, "of": "school", "who": "client", "p": 0.5, "says": "sat at the back knowing it all already, and {by} never saw it" },
         { "mark": "overlooked", "on": "person", "who": "client", "so": true },
-        { "need": "head teacher/old pupil at the door", "who": "client", "so": true, "p": 0.25, "after": [3000, 3650] },
+        { "need": "head teacher/old pupil at the door", "who": "client", "so": true, "p": 0.25, "after": [3000, 3650], "same": true },
         { "feel": "shame", "by": 0.4, "of": "school", "who": "client", "else": true, "p": 0.6, "says": "failed the examination {by} had promised they would pass", "more": [{ "if": "year", "from": 120, "to": 119, "times": 0 }] },
         { "feel": "anger", "by": 0.3, "of": "school", "who": "client", "else": true, "p": 0.3, "says": "was called idle and pert by {by} for having the answer too soon" },
         { "tie": -0.2, "who": "client" },
@@ -171,6 +173,7 @@
       ],
       "undone": [
         { "feel": "weary", "by": 0.1, "of": "school", "who": "client", "p": 0.4, "says": "sat at the back knowing it all already, and nobody looked" },
+        { "mark": "overlooked", "on": "person", "who": "client" },
         { "need": "head teacher/old pupil at the door", "who": "client", "p": 0.12, "after": [3000, 3650] },
         { "mark": "looked at", "on": "person", "who": "client" }
       ]
@@ -245,7 +248,8 @@
         { "feel": "weary", "by": 0.4, "of": "school", "who": "worker" },
         { "hurt": [20, 90], "who": "worker", "lasting": 0.02, "p": 0.6, "says": "was off for a term with nerves", "more": [{ "if": "year", "from": 219, "to": 220, "times": 0 }] },
         { "mark": "drinks", "on": "person", "who": "worker", "else": true, "p": 0.25, "for": 15 },
-        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.3 }
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.3 },
+        { "leave": "quits", "who": "worker", "p": 0.12, "says": "gave the school up, worn right through" }
       ]
     },
     {
@@ -260,17 +264,19 @@
       ],
       "says": "was complained of by a parent to whoever would listen",
       "then": [
-        { "feel": "anger", "by": 0.3, "of": "school", "who": "worker", "says": "was called to account by {other} for something said to a child" },
+        { "feel": "anger", "by": 0.3, "of": "school", "who": "worker", "says": "was called to account by {other} for something said to a child", "more": [{ "if": "other.kids", "from": 1, "to": 0, "times": 0 }], "call": "to their face" },
+        { "feel": "anger", "by": 0.3, "of": "school", "who": "worker", "else": "to their face", "says": "was reported to the school board for something said to a child" },
         { "tie": -0.35, "who": "other" },
         { "name": -0.05, "p": 0.6 },
-        { "need": "mayor/feud in the town", "who": "worker", "p": 0.12 }
+        { "need": "mayor/feud in the town", "who": "worker", "p": 0.12 },
+        { "leave": "sacked", "who": "worker", "p": 0.04, "more": [{ "if": "worker.name", "from": 0, "to": -0.4, "times": 4 }], "says": "was sent from the school over a parent's complaint" }
       ]
     },
     {
       "id": "school money owing",
       "rate": 0.07,
       "of": ["money"],
-      "years": [1, 170],
+      "years": [6, 170],
       "more": [
         { "if": "place.harvest", "from": 1, "to": 0.6, "times": 4 },
         { "if": "place.people", "from": 300, "to": 40, "times": 2 }
@@ -278,6 +284,7 @@
       "says": "could not get the school money out of the parents",
       "then": [
         { "feel": "weary", "by": 0.2, "of": "money", "who": "worker", "says": "lived a winter on eggs and turf that parents brought instead of pay" },
+        { "purse": -10, "who": "worker" },
         { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.5 },
         { "tie": -0.2, "who": "other", "p": 0.5 }
       ]
