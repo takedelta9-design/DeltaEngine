@@ -11,11 +11,14 @@
     {
       "id": "leaking roof",
       "to": "home",
-      "rate": 0.035,
+      "rate": 0.027,
       "more": [
         { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 3 },
         { "if": "home.age", "from": 10, "to": 60, "times": 1.8 },
-        { "if": "place.rain", "from": 500, "to": 1500, "times": 1.6 }
+        { "if": "place.rain", "from": 500, "to": 1500, "times": 1.6 },
+        { "if": "place.frost", "from": 0.5, "to": 0.95, "times": 1.6 },
+        { "if": "place.gales", "from": 0.6, "to": 0.95, "times": 1.6 },
+        { "if": "home.mark/new roof", "from": 0, "to": 1, "times": 0.4 }
       ],
       "days": 2.5,
       "wait": 25,
@@ -38,8 +41,8 @@
         { "need": "mason/damp wall", "who": "client", "p": 0.12 },
         { "need": "electrician/faulty wiring", "who": "client", "p": 0.06, "more": [{ "if": "year", "from": 193, "to": 192, "times": 0 }] },
         { "feel": "anger", "by": 0.14, "of": "house", "who": "other", "p": 0.15, "says": "loose tiles off {by}'s roof kept landing in their yard", "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "tie": -0.2, "who": "other", "p": 0.15, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "need": "doctor/deep wound", "who": "other", "p": 0.03, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] }
+        { "tie": -0.2, "who": "other", "so": true },
+        { "need": "doctor/deep wound", "who": "other", "so": true, "p": 0.2 }
       ],
       "undone": [
         { "wear": 0.11 },
@@ -54,9 +57,10 @@
     {
       "id": "roof for a new house",
       "to": "home",
+      "when": "new home",
       "rate": 0.2,
       "more": [
-        { "if": "home.age", "from": 0.99, "to": 1, "times": 0 }
+        { "if": "home.mark/roofing", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 12,
       "hands": 2,
@@ -73,7 +77,9 @@
         { "need": "brewer/beer for the feast", "who": "client", "p": 0.12 },
         { "need": "metalworker/roof gutter", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 121, "to": 120, "times": 0 }] },
         { "tie": 0.2, "who": "client" },
-        { "name": 0.05 }
+        { "name": 0.05 },
+        { "mark": "roofing", "for": 1 },
+        { "mark": "new roof", "for": 20 }
       ],
       "bad": [
         { "wear": 0.1 },
@@ -82,30 +88,34 @@
         { "pay": 4, "who": "client", "p": 0.25 },
         { "tie": -0.45, "who": "client" },
         { "name": -0.18 },
-        { "need": "roofer/leaking roof", "who": "client", "p": 0.8 },
-        { "tie": -0.3, "who": "other", "p": 0.25 },
+        { "need": "roofer/leaking roof", "who": "client", "p": 0.8, "after": [30, 600] },
         { "feel": "anger", "by": 0.25, "of": "house", "who": "other", "p": 0.25, "says": "the rain off {by}'s new roof ran down into their wall" },
-        { "need": "mason/damp wall", "who": "other", "p": 0.12 },
+        { "tie": -0.3, "who": "other", "so": true },
+        { "need": "mason/damp wall", "who": "other", "so": true, "p": 0.5 },
         { "need": "mayor/feud in the town", "who": "client", "p": 0.05 },
         { "need": "watchman/fire seen in time", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }, { "if": "year", "from": 170, "to": 171, "times": 0 }] },
-        { "need": "fire fighter/house fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] }
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] },
+        { "mark": "roofing", "for": 1 },
+        { "mark": "new roof", "for": 20 }
       ],
       "undone": [
         { "wear": 0.18 },
         { "feel": "weary", "by": 0.2, "of": "house", "who": "family", "says": "moved in under half a roof and boards" },
-        { "hurt": [4, 14], "who": "family", "p": 0.06, "says": "had a bad chest from the damp beds" }
+        { "hurt": [4, 14], "who": "family", "p": 0.06, "says": "had a bad chest from the damp beds" },
+        { "mark": "roofing", "for": 1 }
       ]
     },
     {
       "id": "storm took the roof",
       "to": "home",
-      "rate": 0.0008,
+      "rate": 0.0005,
       "season": "winter",
       "more": [
         { "if": "place.coast", "from": 0, "to": 1, "times": 2.2 },
         { "if": "place.hills", "from": 0.02, "to": 0.12, "times": 1.5 },
-        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 3 }
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 3 },
+        { "if": "place.gales", "from": 0.6, "to": 0.95, "times": 4 }
       ],
       "days": 4,
       "hands": 3,
@@ -139,7 +149,7 @@
         { "wear": 0.2 },
         { "tie": -0.3, "who": "client" },
         { "name": -0.1 },
-        { "need": "roofer/leaking roof", "who": "client", "p": 0.7 }
+        { "need": "roofer/leaking roof", "who": "client", "p": 0.7, "after": [10, 200] }
       ],
       "undone": [
         { "feel": "fear", "by": 0.35, "of": "storm", "who": "family", "p": 0.35, "says": "lay awake under open rafters with the wind in the house" },
@@ -156,9 +166,10 @@
     {
       "id": "gale over the roofs",
       "to": "place",
-      "rate": 0.025,
+      "rate": 0.16,
       "season": "autumn",
       "more": [
+        { "if": "place.gales", "from": 0.92, "to": 0.82, "times": 0.05 },
         { "if": "place.coast", "from": 0, "to": 1, "times": 2 },
         { "if": "place.hills", "from": 0.02, "to": 0.12, "times": 1.4 }
       ],
@@ -186,7 +197,8 @@
       "rate": 0.006,
       "more": [
         { "if": "home.age", "from": 15, "to": 45, "times": 3.5 },
-        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 }
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 },
+        { "if": "home.mark/new roof", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 12,
       "hands": 2,
@@ -202,7 +214,8 @@
         { "feel": "joy", "by": 0.2, "of": "money", "who": "worker", "p": 0.002, "says": "found a purse of old coins under an old roof" },
         { "need": "metalworker/roof gutter", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 121, "to": 120, "times": 0 }] },
         { "tie": 0.15, "who": "client" },
-        { "name": 0.05 }
+        { "name": 0.05 },
+        { "mark": "new roof", "for": 20 }
       ],
       "bad": [
         { "wear": -0.1 },
@@ -210,15 +223,16 @@
         { "tie": -0.4, "who": "client" },
         { "name": -0.14 },
         { "pay": 4, "who": "client", "p": 0.2 },
-        { "need": "roofer/leaking roof", "who": "client", "p": 0.7 },
+        { "need": "roofer/leaking roof", "who": "client", "p": 0.7, "after": [30, 600] },
         { "need": "watchman/fire seen in time", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 129, "to": 130, "times": 0 }] },
         { "need": "fire fighter/house fire", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 130, "to": 129, "times": 0 }, { "if": "year", "from": 170, "to": 171, "times": 0 }] },
-        { "need": "fire fighter/house fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] }
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 221, "to": 220, "times": 0 }] },
+        { "mark": "new roof", "for": 20 }
       ],
       "undone": [
         { "wear": 0.12 },
         { "feel": "shame", "by": 0.1, "of": "money", "who": "client", "p": 0.35, "says": "a roof sagging where everybody could see it" },
-        { "need": "roofer/leaking roof", "who": "client", "p": 0.5 }
+        { "need": "roofer/leaking roof", "who": "client", "p": 0.5, "after": [30, 400] }
       ]
     },
     {
@@ -227,7 +241,8 @@
       "rate": 0.05,
       "more": [
         { "if": "place.people", "from": 80, "to": 600, "times": 2 },
-        { "if": "place.rain", "from": 500, "to": 1500, "times": 1.5 }
+        { "if": "place.rain", "from": 500, "to": 1500, "times": 1.5 },
+        { "if": "place.mark/hall roof", "from": 0, "to": 1, "times": 0 }
       ],
       "days": 14,
       "hands": 3,
@@ -239,7 +254,8 @@
       "says": "the roof of the hall was failing",
       "done": [
         { "feel": "pride", "by": 0.25, "of": "height", "who": "worker", "p": 0.5, "says": "roofed the hall the whole place looks up at" },
-        { "name": 0.12 }
+        { "name": 0.12 },
+        { "mark": "hall roof", "on": "place", "for": 25 }
       ],
       "bad": [
         { "feel": "anger", "by": 0.12, "of": "money", "who": "street", "says": "their dues spent on a hall roof that still leaks" },
@@ -255,11 +271,13 @@
   "dangers": [
     {
       "id": "fall from a roof",
-      "rate": 0.033,
+      "rate": 0.028,
       "more": [
         { "if": "year", "from": 150, "to": 290, "times": 0.45 },
         { "if": "place.rain", "from": 700, "to": 1600, "times": 1.3 },
         { "if": "place.warm", "from": 12, "to": 4, "times": 1.4 },
+        { "if": "place.frost", "from": 0.5, "to": 0.95, "times": 1.4 },
+        { "if": "place.gales", "from": 0.6, "to": 0.95, "times": 1.3 },
         { "if": "firm.money", "from": 1, "to": -0.8, "times": 1.7 },
         { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 1.6 },
         { "if": "person.bold", "from": 0.5, "to": 0.9, "times": 1.5 },
@@ -270,8 +288,9 @@
       "then": [
         { "feel": "fear", "by": 0.2, "of": "height", "who": "mates", "p": 0.35, "says": "saw {by} come off a roof" },
         { "kill": "in a fall from a roof", "who": "worker", "p": 0.035, "more": [{ "if": "person.age", "from": 35, "to": 55, "times": 2.5 }, { "if": "year", "from": 190, "to": 300, "times": 0.6 }] },
-        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.85, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.85, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "hurt": [3, 12], "who": "worker", "p": 0.15, "says": "came off a roof black and blue" },
+        { "need": "bonesetter/bone to set", "who": "worker", "else": true, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "else": true, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.45, "of": "height", "who": "worker", "p": 0.45 },
         { "feel": "fear", "by": 0.2, "of": "height", "who": "kin", "p": 0.4, "says": "the day {by} was carried home off a roof" },
         { "feel": "shame", "by": 0.45, "of": "work", "who": "boss", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had somebody die falling from one of their roofs" },
