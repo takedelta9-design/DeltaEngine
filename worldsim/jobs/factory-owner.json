@@ -246,7 +246,6 @@
       "says": "was waited for at the gate by somebody who had been let go",
       "then": [
         { "feel": "fear", "by": 0.3, "of": "stranger", "who": "worker", "p": 0.6 },
-        { "hurt": [3, 15], "who": "worker", "p": 0.2 },
         { "need": "police officer/brawl in the street", "who": "worker", "p": 0.4 },
         { "feel": "fear", "by": 0.2, "of": "night", "who": "kin", "p": 0.4, "says": "waited up for {by} after what happened at the gate" }
       ]
