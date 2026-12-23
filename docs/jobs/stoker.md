@@ -29,6 +29,6 @@ At six the shift goes down black into the red, and comes up black at six. You he
 
 ## 7. What the rules cannot do yet
 1. Coal as a stock: the station does not run out of it by what is burnt. Only a chance brings "coal running short".
-2. Shifts: the fire needs people day and night, and a card cannot say that the same boiler wants a hand now.
-3. A stoker who drinks to beat the heat is only marked; the mark does not spread to the home.
-4. A boiler that bursts belongs to the engineer's signature. The stoker's own mistake cannot burst it.
+2. Shifts: the fire needs somebody day and night. A work is only so many days, and a card cannot say it must never stop.
+3. `hands` cannot change with the years. Machine stoking can only shorten the days, not the shift.
+4. A card cannot say how many a station needs: who takes up the job follows the work of all jobs there.
