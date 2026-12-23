@@ -11,7 +11,7 @@ All rates are guesses. That a burn takes 10 days to 2 weeks comes from US Nation
 - **kiln on fire:** 0.06 a year for a woodcutting business, more in dry or stormy years, half after a woods fire. Bad burns and dozing start it too.
 - **charcoal for the pan:** 0.06 a year for a home, in winter, more in towns and hard frost.
 - **tar for the boats:** 0.6 a year for a boat business.
-- **lost in the woods:** 0.002 a year where there are woods, more for the young, the old and the grieving.
+- **lost in the woods:** 0.002 a year where there are woods, more for the young, the old and the grieving. Nobody under four.
 
 Dangers a year for each burner: dozing 0.12, weeks alone 0.1, fumes in the turf hut 0.02, through the crust 0.01, smoke on the chest 0.006.
 
@@ -26,22 +26,20 @@ Asked for by smith's mate and striker.
 Asks: forester (stand to choose, fire in the woods), doctor (burn, worn lungs), apothecary (ointment), woodcutter (firewood), fisher (boat in distress), police officer (somebody missing, quarrel at home), innkeeper (evening at the inn, brawl), barkeeper (somebody to listen), lawyer (somebody accused), mayor (feud), storekeeper (credit).
 
 ## 5. Measured
-19, 39, 65 and 94 burners in the four half centuries. Busy 29 % of their days late.
+With the 41 other finished cards and the forester, woodcutter and sawyer beside it: 13, 31, 53 and 86 burners in the four half centuries (65 to 95 late, from run to run). Busy 29 % of their days late.
 
 | a year, years | 1-50 | 51-100 | 101-150 | 151-200 |
 |---|---|---|---|---|
-| charcoal for the smith | 65 | 132 | 117 | 241 |
-| kiln on fire | 5 | 10 | 14 | 21 |
-| charcoal for the pan | 23 | 52 | 144 | 466 |
-| tar for the boats | 10 | 24 | 43 | 75 |
+| charcoal for the smith | 69 | 143 | 142 | 227 |
+| kiln on fire | 4 | 11 | 17 | 23 |
+| charcoal for the pan | 22 | 67 | 154 | 467 |
+| tar for the boats | 9 | 25 | 43 | 64 |
 | lost in the woods | 2 | 5 | 14 | 31 |
 
-Late: 0.4 a year die of pan fumes and about 0.1 burners die at the kiln. About 45 dead in 200 years.
-- "lost Klaus Falk. Behind it: Klaus Falk, of the fumes from a charcoal pan in a shut room; behind that: Maja Berg wanted charcoal for the pan"
-- "saw the woods burn from a kiln of Ines Bosco. Behind it: a kiln broke into open flame"
+Late: 0.2 to 0.4 a year die of pan fumes and 0.1 to 0.2 burners die at the kiln. 30 to 45 dead in 200 years. Nothing to be changed, nothing to look at.
+- "lost Oscar Sweeney. Behind it: Oscar Sweeney, of the fumes from a charcoal pan in a shut room; behind that: Kathleen Farrell wanted charcoal for the pan"
+- "saw the woods burn from a kiln of Magnus Berg. Behind it: a kiln broke into open flame; behind that: nodded off on the tenth night"
 - "began taking a bottle up to the kiln. Behind it: had spoken to nobody for weeks"
-
-One "to look at" stays: `person.weary` is nearly always 0 in the land, but this card makes burners weary, and those doze.
 
 ## 6. In the game
 Smoke over the trees by day, a red glow by night. At dawn the burner walks round the kiln and reads the smoke, white, then blue. At noon they tread down soft spots. Now and then a black figure comes to town with sacks.

@@ -27,13 +27,13 @@
       "near": ["woodcutter", "forester", "smith's mate"],
       "says": "the forge needed a burn of charcoal",
       "done": [
-        { "tie": 0.05, "who": "client" },
+        { "tie": 0.05, "who": "worker" },
+        { "feel": "joy", "by": 0.08, "of": "night", "who": "street", "so": true, "p": 0.01, "more": [{ "if": "who.age", "from": 9, "to": 14, "times": 0 }], "says": "{by}'s tales of what walks past a kiln at night" },
+        { "feel": "fear", "by": 0.15, "of": "stranger", "who": "street", "so": true, "p": 0.005, "more": [{ "if": "who.age", "from": 8, "to": 12, "times": 0 }], "says": "was frightened by {by}, black from hat to boots" },
         { "name": 0.02 },
         { "feel": "weary", "by": 0.12, "of": "night", "who": "worker", "p": 0.04, "says": "ten days and nights without lying down" },
         { "feel": "pride", "by": 0.15, "of": "fire", "who": "worker", "p": 0.012, "says": "drew a kiln of charcoal that rang like crockery" },
         { "feel": "joy", "by": 0.12, "of": "forest", "who": "worker", "p": 0.015, "says": "the dawn the smoke ran blue and the burn was done" },
-        { "feel": "joy", "by": 0.08, "of": "night", "who": "street", "p": 0.01, "more": [{ "if": "who.age", "from": 9, "to": 14, "times": 0 }], "says": "{by}'s tales of what walks past a kiln at night" },
-        { "feel": "fear", "by": 0.15, "of": "stranger", "who": "street", "p": 0.005, "more": [{ "if": "who.age", "from": 8, "to": 12, "times": 0 }], "says": "was frightened by {by}, black from hat to boots" },
         { "need": "forester/stand to choose", "p": 0.04 }
       ],
       "bad": [
@@ -175,6 +175,7 @@
       "years": [1, 199],
       "more": [
         { "if": "place.woods", "from": 0.5, "to": 0, "times": 0 },
+        { "if": "person.age", "from": 5, "to": 3, "times": 0 },
         { "if": "person.age", "from": 16, "to": 8, "times": 2 },
         { "if": "person.age", "from": 55, "to": 80, "times": 2 },
         { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 }
@@ -189,9 +190,9 @@
       "of": ["forest", "night"],
       "says": "lost the way in the woods at dusk",
       "done": [
-        { "tie": 0.35, "who": "client" },
-        { "feel": "joy", "by": 0.15, "of": "forest", "who": "client", "says": "sat out the night by {by}'s fire in the woods till it grew light", "p": 0.7 },
-        { "ease": "grief", "by": 0.2, "who": "client", "p": 0.5 },
+        { "tie": 0.35, "who": "worker" },
+        { "feel": "joy", "by": 0.15, "of": "forest", "who": "client", "so": true, "p": 0.7, "says": "sat out the night by {by}'s fire in the woods till it grew light" },
+        { "ease": "grief", "by": 0.2, "who": "client", "so": true, "p": 0.5 },
         { "feel": "joy", "by": 0.12, "of": "stranger", "who": "worker", "p": 0.5, "says": "had {by} for company by the fire a whole night" }
       ],
       "bad": [
