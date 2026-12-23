@@ -29,12 +29,13 @@
         { "tie": 0.2, "who": "other", "p": 0.08 },
         { "feel": "joy", "by": 0.15, "of": "work", "who": "worker", "p": 0.006, "says": "the talk round the anvil with {other} while the irons heated" },
         { "feel": "pride", "by": 0.35, "of": "work", "who": "worker", "p": 0.015, "more": [{ "if": "worker.years", "from": 4, "to": 1, "times": 0 }, { "if": "worker.years", "from": 6, "to": 10, "times": 0 }], "says": "forged a billhook from the first heat to the last and it held" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.006, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }, { "if": "worker.years", "from": 9, "to": 7, "times": 0 }], "says": "was still only the mate when younger ones had gone on" },
         { "learn": 0.01, "who": "worker", "p": 0.3 },
         { "name": 0.02 }
       ],
       "bad": [
         { "tie": -0.2, "who": "client" },
-        { "tie": -0.1, "who": "boss" },
+        { "tie": -0.1, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
         { "hurt": [4, 16], "who": "worker", "p": 0.04, "lasting": 0.05, "says": "caught a hand between the grindstone and its rest" },
         { "feel": "shame", "by": 0.1, "of": "work", "who": "worker", "p": 0.08, "says": "drew the temper out of a good blade and had to own to it" },
         { "feel": "anger", "by": 0.1, "of": "tools", "who": "client", "p": 0.15, "says": "a blade that came back from the forge as soft as lead" },
@@ -55,7 +56,6 @@
       "days": 10,
       "wait": 20,
       "costs": 4,
-      "dues": true,
       "risk": 0.1,
       "alone": 0.6,
       "of": ["fire"],
@@ -68,13 +68,15 @@
       ],
       "bad": [
         { "need": "charcoal burner/charcoal for the smith", "p": 0.3 },
-        { "tie": -0.15, "who": "boss" },
+        { "till": -5, "who": "client" },
+        { "tie": -0.15, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
         { "feel": "shame", "by": 0.08, "of": "work", "who": "worker", "p": 0.25, "says": "brought home wet coal full of stone that would not weld" },
         { "name": -0.03 }
       ],
       "undone": [
         { "need": "charcoal burner/charcoal for the smith", "p": 0.5 },
-        { "feel": "weary", "by": 0.12, "of": "money", "who": "client", "says": "the weeks the forge stood cold and nothing was earned" }
+        { "till": -20, "who": "client", "p": 0.6 },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "client", "so": true, "says": "the weeks the forge stood cold and nothing was earned" }
       ]
     },
     {
@@ -98,13 +100,15 @@
       ],
       "bad": [
         { "need": "farm hand/hands for the harvest", "who": "client", "p": 0.5 },
+        { "till": -8, "who": "client", "else": true },
         { "feel": "anger", "by": 0.12, "of": "tools", "who": "client", "p": 0.4, "says": "scythes that turned their edge in the first swathe" },
         { "tie": -0.3, "who": "client" },
-        { "tie": -0.1, "who": "boss" },
+        { "tie": -0.1, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
         { "name": -0.1 }
       ],
       "undone": [
         { "need": "farm hand/hands for the harvest", "who": "client", "p": 0.5 },
+        { "till": -15, "who": "client", "else": true },
         { "feel": "weary", "by": 0.15, "of": "tools", "who": "client", "says": "the summer of mowing with blunt scythes" },
         { "hurt": [5, 20], "who": "family", "p": 0.02, "says": "was cut when a blunt sickle slipped" }
       ]
@@ -129,11 +133,11 @@
         { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "the winter evenings by the forge fire with {other}" }
       ],
       "bad": [
-        { "need": "watchman/fire seen in time", "who": "client", "p": 0.5 },
         { "wear": 0.2, "p": 0.3 },
-        { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "p": 0.2, "says": "the night the forge fire crept into the house" },
+        { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "so": true, "p": 0.7, "says": "the night the forge fire crept into the house" },
+        { "need": "watchman/fire seen in time", "who": "client", "else": true, "p": 0.7 },
         { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "p": 0.6, "says": "banked the forge badly and it flared in the night" },
-        { "tie": -0.35, "who": "boss" },
+        { "tie": -0.35, "who": "boss", "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
         { "name": -0.08 }
       ],
       "undone": [
@@ -146,7 +150,7 @@
       "id": "kicked at the shoeing",
       "rate": 0.03,
       "years": [1, 119],
-      "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }, { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 2 }],
+      "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 }, { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 2 }, { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.6 }],
       "of": ["horse"],
       "says": "was kicked while holding a hoof at the forge",
       "then": [
@@ -164,8 +168,9 @@
       "of": ["fire", "tools"],
       "says": "got a flake of hot scale in the eye",
       "then": [
-        { "hurt": [2, 10], "who": "worker" },
         { "hurt": [20, 40], "lasting": 0.2, "who": "worker", "p": 0.05, "says": "lost the sight of an eye to a spark off the anvil" },
+        { "mark": "one eye", "on": "person", "who": "worker", "so": true },
+        { "hurt": [2, 10], "who": "worker", "else": true },
         { "feel": "fear", "by": 0.5, "of": "fire", "who": "worker", "p": 0.04, "says": "flinched at every spark after that" }
       ]
     },
@@ -173,7 +178,7 @@
       "id": "black hot iron",
       "rate": 0.09,
       "years": [1, 119],
-      "more": [{ "if": "worker.years", "from": 1, "to": 6, "times": 0.3 }],
+      "more": [{ "if": "worker.years", "from": 1, "to": 6, "times": 0.3 }, { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.5 }],
       "of": ["fire"],
       "says": "picked up iron that had only stopped glowing",
       "then": [
