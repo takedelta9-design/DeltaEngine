@@ -1,0 +1,253 @@
+{
+  "job": "orderly",
+  "titles": ["orderly"],
+  "about": "Lifts and washes those who cannot, holds those who do not know where they are, and lays out the dead.",
+  "years": 1.5,
+  "age": 16,
+  "near": ["nurse", "hospital porter"],
+  "draw": { "hard": 0.5, "warm": 0.4, "bold": 0.2, "curious": -0.3, "hot": -0.2 },
+  "hours": [18, 30],
+  "of": ["sickness", "blood", "night"],
+  "works": [
+    {
+      "id": "patient to lift",
+      "to": "person",
+      "rate": 0.012,
+      "years": [95, 999],
+      "at": ["Hospital"],
+      "more": [
+        { "if": "person.age", "from": 45, "to": 80, "times": 7 },
+        { "if": "person.lame", "from": 0.03, "to": 0.3, "times": 3 },
+        { "if": "place.sick", "from": 0.02, "to": 0.3, "times": 2 },
+        { "if": "year", "from": 95, "to": 240, "times": 2 },
+        { "if": "person.age", "from": 16, "to": 8, "times": 0.4 }
+      ],
+      "days": 3,
+      "hands": 2,
+      "wait": 3,
+      "dues": true,
+      "risk": 0.1,
+      "alone": 0.25,
+      "of": ["sickness"],
+      "says": "lay in the hospital and could not turn over",
+      "done": [
+        { "tie": 0.06, "who": "client" },
+        { "name": 0.01 },
+        { "tie": 0.03, "who": "crew" },
+        { "ease": "fear", "by": 0.25, "who": "client", "p": 0.12 },
+        { "feel": "joy", "by": 0.2, "of": "sickness", "who": "client", "p": 0.006, "more": [{ "if": "person.alone", "from": 0, "to": 1, "times": 5 }], "says": "{by} washing their hair and talking when nobody else came" },
+        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "client", "p": 0.008, "more": [{ "if": "person.woman", "from": 0, "to": 1, "times": 0 }, { "if": "person.age", "from": 16, "to": 13, "times": 0 }], "says": "{by} shaving them so that they looked like themselves again" },
+        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "client", "p": 0.008, "more": [{ "if": "person.woman", "from": 1, "to": 0, "times": 0 }], "says": "{by} combing out their hair before the family came" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.01, "says": "saw {by} walk out of the door after weeks of being carried" },
+        { "hurt": [10, 45], "who": "worker", "p": 0.001, "lasting": 0.07, "more": [{ "if": "who.age", "from": 28, "to": 52, "times": 2.5 }, { "if": "worker.years", "from": 2, "to": 15, "times": 1.6 }, { "if": "place.job/orderly", "from": 1, "to": 8, "times": 0.6 }, { "if": "year", "from": 260, "to": 295, "times": 0.45 }], "says": "felt the back give while heaving {by} up" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "kin", "so": true, "p": 0.25, "says": "having to heave {by} out of bed now, who lifted others all day", "more": [{ "if": "who.age", "from": 15, "to": 11, "times": 0 }] }
+      ],
+      "bad": [
+        { "need": "doctor/broken bone", "who": "client", "p": 0.06, "more": [{ "if": "person.age", "from": 50, "to": 80, "times": 3 }] },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "so": true, "says": "let {by} slip between the bed and the chair" },
+        { "feel": "anger", "by": 0.3, "of": "doctor", "who": "family", "so": true, "p": 0.5, "says": "how {by} let one of their own fall" },
+        { "need": "doctor/burn", "who": "client", "p": 0.03, "more": [{ "if": "year", "from": 200, "to": 290, "times": 0.3 }] },
+        { "feel": "shame", "by": 0.4, "of": "water", "who": "worker", "so": true, "says": "did not try the water before lowering {by} into it" },
+        { "feel": "shame", "by": 0.2, "of": "sickness", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 199, "to": 201, "times": 0 }], "says": "being washed like a sack with the whole ward looking on" },
+        { "feel": "shame", "by": 0.2, "of": "sickness", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }], "says": "being washed with the curtain left open" },
+        { "feel": "fear", "by": 0.2, "of": "doctor", "who": "client", "p": 0.12, "says": "rough hands on the ward in the dark" },
+        { "need": "nurse/wound to dress", "who": "client", "p": 0.12, "more": [{ "if": "person.age", "from": 50, "to": 80, "times": 2 }] },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.05 },
+        { "hurt": [10, 45], "who": "worker", "p": 0.01, "lasting": 0.07, "more": [{ "if": "who.age", "from": 28, "to": 52, "times": 2.5 }, { "if": "worker.years", "from": 2, "to": 15, "times": 1.6 }, { "if": "place.job/orderly", "from": 1, "to": 8, "times": 0.6 }, { "if": "year", "from": 260, "to": 295, "times": 0.45 }], "says": "felt the back give while heaving {by} up" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "kin", "so": true, "p": 0.25, "says": "having to heave {by} out of bed now, who lifted others all day", "more": [{ "if": "who.age", "from": 15, "to": 11, "times": 0 }] }
+      ],
+      "undone": [
+        { "kill": "of a fall, trying to get out of a hospital bed alone", "who": "client", "p": 0.004, "more": [{ "if": "person.age", "from": 55, "to": 85, "times": 6 }] },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.06, "more": [{ "if": "person.age", "from": 50, "to": 80, "times": 2 }] },
+        { "need": "nurse/wound to dress", "who": "client", "p": 0.25, "more": [{ "if": "person.age", "from": 50, "to": 80, "times": 1.6 }] },
+        { "feel": "shame", "by": 0.3, "of": "sickness", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 179, "to": 181, "times": 0 }], "says": "lying in wet straw until somebody had time" },
+        { "feel": "shame", "by": 0.3, "of": "sickness", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 181, "to": 179, "times": 0 }], "says": "ringing for an hour and lying in their own wet" },
+        { "feel": "anger", "by": 0.25, "of": "doctor", "who": "family", "p": 0.08, "says": "finding one of their own unwashed and sore on the ward" }
+      ]
+    },
+    {
+      "id": "raging patient",
+      "to": "person",
+      "rate": 0.003,
+      "years": [95, 999],
+      "at": ["Hospital"],
+      "more": [
+        { "if": "person.age", "from": 60, "to": 85, "times": 4 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 6 },
+        { "if": "place.sick", "from": 0.02, "to": 0.3, "times": 3 },
+        { "if": "person.hot", "from": 0.45, "to": 0.95, "times": 2 },
+        { "if": "person.age", "from": 14, "to": 8, "times": 0 }
+      ],
+      "days": 1,
+      "hands": 2,
+      "wait": 1,
+      "urgent": true,
+      "dues": true,
+      "risk": 0.2,
+      "alone": 0.15,
+      "of": ["sickness", "night"],
+      "says": "did not know where they were and fought everybody",
+      "done": [
+        { "tie": 0.1, "who": "family", "p": 0.3 },
+        { "tie": 0.04, "who": "crew" },
+        { "name": 0.02 },
+        { "hurt": [2, 8], "who": "worker", "p": 0.05, "says": "was bitten holding {by} down" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.02, "says": "talked {by} round without laying a hand on them" },
+        { "feel": "shame", "by": 0.2, "of": "sickness", "who": "client", "p": 0.08, "says": "being told afterwards what they had shouted on the ward" }
+      ],
+      "bad": [
+        { "kill": "held down too hard on a hospital ward", "who": "client", "p": 0.012, "more": [{ "if": "year", "from": 220, "to": 290, "times": 0.3 }] },
+        { "feel": "shame", "by": 0.7, "of": "sickness", "who": "worker", "so": true, "says": "held {by} down until the breathing stopped" },
+        { "feel": "anger", "by": 0.55, "of": "doctor", "who": "family", "so": true, "says": "how {by} held their own down until it was over" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }] },
+        { "name": -0.2, "so": true },
+        { "news": "Somebody is held down on the ward at {place} until they stop breathing.", "weight": 0.5, "so": true, "p": 0.3 },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.05 },
+        { "hurt": [4, 18], "who": "worker", "else": true, "p": 0.35, "lasting": 0.02, "says": "was beaten black and blue by {by} in a fit" },
+        { "feel": "fear", "by": 0.3, "of": "night", "who": "worker", "p": 0.1, "says": "the night {by} got a hand round their throat" },
+        { "feel": "fear", "by": 0.3, "of": "night", "who": "worker", "p": 0.1, "says": "the night {by} wrenched a rail off the bed and swung it" },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "kin", "p": 0.15, "says": "{by} coming home with marks on their face" },
+        { "need": "police officer/somebody missing", "who": "client", "p": 0.12 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "kill": "of a fall from a ward window, out of their head", "who": "client", "p": 0.02 },
+        { "need": "police officer/somebody missing", "who": "client", "p": 0.25 },
+        { "need": "doctor/broken bone", "who": "client", "p": 0.1 },
+        { "feel": "fear", "by": 0.25, "of": "sickness", "who": "street", "p": 0.2, "says": "somebody off the ward running shouting through the street" },
+        { "feel": "shame", "by": 0.25, "of": "sickness", "who": "family", "p": 0.2, "says": "having one of their own tied to the bed for want of hands" }
+      ]
+    },
+    {
+      "id": "newcomer to scrub",
+      "to": "person",
+      "rate": 0.006,
+      "years": [95, 210],
+      "at": ["Hospital"],
+      "more": [
+        { "if": "person.purse", "from": 1.2, "to": 0.3, "times": 5 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 2 },
+        { "if": "home.wear", "from": 0.1, "to": 0.6, "times": 2 },
+        { "if": "year", "from": 150, "to": 210, "times": 0.3 },
+        { "if": "person.age", "from": 14, "to": 8, "times": 0.3 }
+      ],
+      "days": 0.5,
+      "wait": 2,
+      "dues": true,
+      "risk": 0.1,
+      "alone": 0.3,
+      "of": ["water"],
+      "says": "was brought into the hospital crawling with lice",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "feel": "shame", "by": 0.2, "of": "water", "who": "client", "p": 0.12, "says": "being shorn and scrubbed at the ward door" },
+        { "feel": "joy", "by": 0.2, "of": "water", "who": "client", "p": 0.08, "says": "the first warm bath in a year" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.25, "of": "doctor", "who": "client", "p": 0.5, "says": "the only coat they had, burnt at the ward door by {by}" },
+        { "tie": -0.25, "who": "client" },
+        { "need": "head physician/plague on the ward", "p": 0.06 }
+      ],
+      "undone": [
+        { "need": "head physician/plague on the ward", "p": 0.08 },
+        { "need": "doctor/high fever", "who": "client", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "dead to lay out",
+      "to": "person",
+      "when": "death",
+      "rate": 0.55,
+      "years": [95, 999],
+      "at": ["Hospital"],
+      "more": [
+        { "if": "year", "from": 250, "to": 95, "times": 0.3 }
+      ],
+      "days": 0.6,
+      "hands": 2,
+      "wait": 1,
+      "dues": true,
+      "risk": 0.07,
+      "alone": 0.5,
+      "of": ["grave"],
+      "says": "went to the hospital to see {other} one last time",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.015 },
+        { "ease": "grief", "by": 0.1, "who": "client", "p": 0.25 },
+        { "feel": "grief", "by": 0.2, "of": "grave", "who": "worker", "p": 0.03, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.8, "times": 3 }], "says": "washed {other} and could not bring themselves to draw the sheet up" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.02, "says": "{by} taking both their hands for the way the body was laid out" },
+        { "need": "hospital porter/way to the mortuary", "who": "client", "more": [{ "if": "year", "from": 181, "to": 179, "times": 0 }] }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.35, "of": "doctor", "who": "client", "p": 0.4, "says": "{other} handed back unwashed, the mouth hanging open", "more": [{ "if": "year", "from": 181, "to": 179, "times": 0 }] },
+        { "feel": "anger", "by": 0.35, "of": "grave", "who": "client", "p": 0.4, "more": [{ "if": "year", "from": 179, "to": 181, "times": 0 }], "says": "seeing {other} carried out on a board with one arm hanging" },
+        { "feel": "anger", "by": 0.35, "of": "money", "who": "client", "p": 0.15, "says": "the ring that did not come home with {other}" },
+        { "need": "police officer/theft", "who": "client", "so": true, "p": 0.6 },
+        { "name": -0.1, "so": true },
+        { "feel": "shame", "by": 0.25, "of": "grave", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 179, "to": 181, "times": 0 }], "says": "let {other} slide off the board on the stairs" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.25, "of": "doctor", "who": "client", "p": 0.35, "says": "{other} left lying under a sheet among the living till next day" },
+        { "need": "hospital porter/way to the mortuary", "who": "client", "more": [{ "if": "year", "from": 181, "to": 179, "times": 0 }] }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "caught it off the sheets",
+      "rate": 0.06,
+      "more": [
+        { "if": "place.sick", "from": 0.0, "to": 0.3, "times": 3 },
+        { "if": "year", "from": 150, "to": 230, "times": 0.35 }
+      ],
+      "says": "caught a fever from the sheets and the slops",
+      "then": [
+        { "need": "doctor/high fever", "who": "worker" },
+        { "need": "doctor/high fever", "who": "kin", "p": 0.08 },
+        { "feel": "fear", "by": 0.2, "of": "sickness", "who": "kin", "p": 0.2, "says": "what {by} carried home on their clothes" }
+      ]
+    },
+    {
+      "id": "carried too many out",
+      "rate": 0.022,
+      "more": [
+        { "if": "worker.years", "from": 1, "to": 12, "times": 2.5 },
+        { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 2 },
+        { "if": "person.weary", "from": 0.02, "to": 0.3, "times": 2 },
+        { "if": "place.sick", "from": 0.02, "to": 0.3, "times": 2 }
+      ],
+      "of": ["grave", "work"],
+      "says": "could not stop seeing the faces of those carried out",
+      "then": [
+        { "feel": "weary", "by": 0.35, "of": "grave", "who": "worker" },
+        { "mark": "drinks", "on": "person", "for": 20, "who": "worker", "p": 0.15 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 189, "to": 191, "times": 0 }] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 191, "to": 189, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "kin", "p": 0.25, "says": "{by} sitting at table like a stone" },
+        { "tie": -0.2, "who": "kin", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "pockets of the dead",
+      "rate": 0.008,
+      "more": [
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 4 },
+        { "if": "person.warm", "from": 0.6, "to": 0.1, "times": 2 }
+      ],
+      "of": ["money", "grave"],
+      "says": "took what was in a dead person's pockets",
+      "then": [
+        { "feel": "shame", "by": 0.3, "of": "money", "who": "worker", "p": 0.5 },
+        { "need": "police officer/theft", "who": "other", "p": 0.4 },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "other", "so": true, "says": "found that {by} had been through the pockets of their dead" },
+        { "tie": -0.45, "who": "other", "so": true },
+        { "name": -0.2, "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }], "so": true }
+      ]
+    }
+  ]
+}
