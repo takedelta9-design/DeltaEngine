@@ -170,9 +170,9 @@
         { "name": 0.03 }
       ],
       "bad": [
-        { "kill": "caught in a belt whose guard had been taken off again", "who": "other", "p": 0.015, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "need": "doctor/deep wound", "who": "other", "p": 0.25, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
-        { "feel": "fear", "by": 0.25, "of": "machine", "who": "other", "p": 0.2, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }], "says": "caught by a belt after the ill-fitting guard came off" },
+        { "kill": "caught in a belt whose guard had been taken off again", "who": "other", "p": 0.008, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "other", "p": 0.08, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "other", "p": 0.12, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }], "says": "caught by a belt after the ill-fitting guard came off" },
         { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.15, "says": "a guard of theirs was so ill fitted that it was taken off" },
         { "feel": "shame", "by": 0.5, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody died where their guard should have been" },
         { "tie": -0.2, "who": "client" },
@@ -180,10 +180,10 @@
         { "need": "metalworker/guard for a machine", "who": "client", "p": 0.3 }
       ],
       "undone": [
-        { "kill": "caught in a bare belt at work", "who": "other", "p": 0.012, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
+        { "kill": "caught in a bare belt", "who": "other", "p": 0.012, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
         { "need": "doctor/deep wound", "who": "other", "p": 0.12, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.3, "of": "machine", "who": "other", "p": 0.15, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }], "says": "had a sleeve caught by a bare wheel" },
-        { "feel": "shame", "by": 0.4, "of": "law", "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody died at a wheel they would not box in" },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "client", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody died at a wheel of theirs that was never boxed in" },
         { "need": "lawyer/somebody accused", "who": "client", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 171, "to": 169, "times": 0 }] },
         { "news": "Somebody at {place} is caught in a belt that was never boxed in.", "weight": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
       ]
