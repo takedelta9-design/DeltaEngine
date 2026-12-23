@@ -150,8 +150,8 @@
         { "feel": "shame", "by": 0.2, "of": "law", "who": "family", "p": 0.5, "says": "one of the family found guilty" },
         { "need": "teacher/child that falls behind", "who": "family", "p": 0.35, "more": [ { "if": "who.age", "from": 14, "to": 16, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ] },
         { "need": "police officer/quarrel at home", "who": "client", "p": 0.12 },
-        { "feel": "grief", "by": 0.4, "of": "law", "who": "worker", "says": "saw a client hanged", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
-        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.3, "says": "could not save {by} from a verdict" },
+        { "feel": "shame", "by": 0.4, "of": "law", "who": "worker", "says": "saw a client hanged", "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.3, "says": "could not save {by} from a verdict", "more": [ { "if": "case.dead", "from": 0, "to": 1, "times": 0 } ] },
         { "tie": -0.3, "who": "client" },
         { "name": -0.08 }
       ],
