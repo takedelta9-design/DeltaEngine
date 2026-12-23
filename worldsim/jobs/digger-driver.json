@@ -1,0 +1,317 @@
+{
+  "job": "digger driver",
+  "titles": ["digger driver"],
+  "about": "Moves in a day what fifty did before, and cuts through what nobody knew was there.",
+  "years": 2,
+  "age": 18,
+  "near": ["labourer", "farm hand", "quarryman"],
+  "draw": { "hard": 0.35, "hot": -0.4, "curious": 0.25, "bold": 0.2, "warm": -0.1 },
+  "hours": [7, 17],
+  "of": ["machine", "noise", "tools"],
+  "works": [
+    {
+      "id": "pit to dig",
+      "to": "home",
+      "rate": 0.007,
+      "years": [210, 999],
+      "more": [
+        { "if": "home.age", "from": 8, "to": 1, "times": 4 },
+        { "if": "person.purse", "from": 0.5, "to": 3, "times": 2 }
+      ],
+      "days": 2,
+      "hands": 2,
+      "wait": 60,
+      "costs": 3,
+      "risk": 0.12,
+      "alone": 0.4,
+      "of": ["machine"],
+      "says": "had a pit that needed digging",
+      "done": [
+        { "wear": -0.02 },
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "joy", "by": 0.14, "of": "machine", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 228, "to": 240, "times": 0 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} dug by noon what would have taken a month of evenings" },
+        { "feel": "anger", "by": 0.2, "of": "machine", "who": "street", "p": 0.3, "more": [{ "if": "place.mark/digger", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 232, "to": 245, "times": 0 }, { "if": "who.age", "from": 16, "to": 14, "times": 0 }, { "if": "who.age", "from": 60, "to": 62, "times": 0 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "watched a machine dig in a morning what had fed them all week" },
+        { "mark": "digger", "on": "place", "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.1, "of": "water", "who": "client", "p": 0.01, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} dug through an old drain that no paper showed" },
+        { "need": "plumber/blocked drain", "so": true },
+        { "feel": "joy", "by": 0.25, "of": "money", "who": "client", "p": 0.0025, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} brought a crock of old coins up out of the ground" },
+        { "tie": 0.2, "so": true },
+        { "feel": "anger", "by": 0.35, "of": "money", "who": "client", "p": 0.002, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} went home with the old coins out of their ground" },
+        { "tie": -0.5, "so": true },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.6 },
+        { "feel": "fear", "by": 0.25, "of": "grave", "who": "worker", "p": 0.003, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "lifted a skull out of the ground with the bucket" },
+        { "news": "A digger at {place} turns up bones that nobody can put a name to.", "weight": 0.4, "so": true },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.005, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.9, "times": 3 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "took the soil off an old pipe with the bucket and never scratched it" },
+        { "feel": "pride", "by": 0.25, "of": "machine", "who": "worker", "p": 0.0015, "more": [{ "if": "worker.skill", "from": 0.75, "to": 0.95, "times": 3 }, { "if": "worker.skill", "from": 0.75, "to": 0.74, "times": 0 }], "says": "lifted a hen's egg with the bucket and set it down whole" }
+      ],
+      "bad": [
+        { "kill": "under the side of a pit that fell in", "who": "crew", "p": 0.002, "more": [{ "if": "year", "from": 250, "to": 215, "times": 2.5 }] },
+        { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "a mate died in a pit they had dug" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.4, "of": "work", "who": "crew", "p": 0.07, "says": "stood to the waist in earth when the side of the pit came in" },
+        { "need": "doctor/broken bone", "so": true, "p": 0.4 },
+        { "kill": "digging into a live cable that no plan showed", "who": "worker", "p": 0.001 },
+        { "feel": "fear", "by": 0.35, "of": "power", "who": "worker", "p": 0.05, "says": "saw the flash on cutting into a cable nobody had drawn" },
+        { "need": "technician/line down", "who": "other", "so": true },
+        { "need": "electrician/power cut at home", "who": "street", "so": true, "p": 0.4 },
+        { "need": "doctor/burn", "who": "worker", "so": true, "p": 0.25 },
+        { "feel": "anger", "by": 0.22, "of": "water", "who": "client", "p": 0.2, "says": "{by} broke the water pipe while digging" },
+        { "need": "plumber/burst pipe", "so": true },
+        { "feel": "fear", "by": 0.35, "of": "gas", "who": "client", "p": 0.06, "says": "smelt gas where {by} had been digging" },
+        { "need": "fire fighter/house fire", "so": true, "p": 0.2 },
+        { "feel": "anger", "by": 0.35, "of": "house", "who": "client", "p": 0.15, "says": "the wall that cracked after {by} dug up against it" },
+        { "wear": 0.12, "so": true },
+        { "need": "mason/damp wall", "so": true, "p": 0.5 },
+        { "feel": "anger", "by": 0.3, "of": "law", "who": "other", "p": 0.15, "says": "had a trench dug on their side of the line" },
+        { "tie": -0.3, "so": true },
+        { "need": "lawyer/quarrel over land", "who": "client", "so": true, "p": 0.4 },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.07 }
+      ],
+      "undone": [
+        { "wear": 0.03 },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.3, "says": "gave up on a half-dug pit full of water" },
+        { "hurt": [3, 14], "who": "family", "p": 0.04, "more": [{ "if": "who.age", "from": 18, "to": 16, "times": 0 }], "says": "wrenched their back digging by hand" }
+      ]
+    },
+    {
+      "id": "buried pipe",
+      "to": "home",
+      "rate": 0.0035,
+      "years": [210, 999],
+      "more": [
+        { "if": "home.age", "from": 15, "to": 60, "times": 3 },
+        { "if": "home.wear", "from": 0.15, "to": 0.7, "times": 2 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 3 },
+        { "if": "home.mark/new pipe", "from": 0, "to": 1, "times": 0.1 }
+      ],
+      "days": 1.5,
+      "hands": 2,
+      "wait": 20,
+      "costs": 4,
+      "risk": 0.12,
+      "alone": 0.2,
+      "of": ["water"],
+      "says": "a pipe had split somewhere under the ground",
+      "done": [
+        { "mark": "new pipe", "for": 35 },
+        { "wear": -0.03 },
+        { "tie": 0.12, "who": "client" },
+        { "name": 0.03 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.03, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "found {by}'s leak with the first bite of the bucket" },
+        { "feel": "fear", "by": 0.3, "of": "dark", "who": "worker", "p": 0.004, "says": "felt the ground give way into an old well nobody knew of" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "water", "who": "client", "p": 0.35, "says": "paid {by} to open the ground and the water came back" },
+        { "need": "digger driver/buried pipe", "so": true, "after": [20, 200] },
+        { "feel": "anger", "by": 0.2, "of": "power", "who": "other", "p": 0.2, "says": "sat in the dark after {by} cut through a cable" },
+        { "need": "electrician/power cut at home", "so": true },
+        { "need": "technician/line down", "so": true, "p": 0.5 },
+        { "need": "street keeper/hole in the road", "p": 0.3, "after": [60, 500] },
+        { "tie": -0.25, "who": "client" },
+        { "wear": 0.04 },
+        { "name": -0.07 }
+      ],
+      "undone": [
+        { "wear": 0.07 },
+        { "feel": "weary", "by": 0.2, "of": "water", "who": "family", "p": 0.35, "says": "a winter with water welling up in the yard" },
+        { "need": "doctor/high fever", "who": "family", "p": 0.03 },
+        { "need": "mason/damp wall", "who": "client", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "ground to strip",
+      "to": "firm",
+      "at": ["Quarry"],
+      "rate": 3,
+      "years": [210, 999],
+      "days": 30,
+      "wait": 60,
+      "costs": 2,
+      "risk": 0.12,
+      "alone": 0.25,
+      "of": ["machine", "mine"],
+      "says": "the soil had to come off the next stretch of rock",
+      "done": [
+        { "name": 0.01 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.02, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "worked the machine from light to dark all through the dry months" },
+        { "feel": "joy", "by": 0.2, "of": "work", "who": "client", "p": 0.004, "says": "the stripping laid bare better stone than the quarry had ever had" },
+        { "till": 20, "so": true },
+        { "feel": "fear", "by": 0.25, "of": "grave", "who": "worker", "p": 0.0015, "says": "broke into a hollow in the hill full of old bones" },
+        { "need": "quarry master/crack in the wall", "who": "boss", "p": 0.015 }
+      ],
+      "bad": [
+        { "need": "quarryman/rock slide", "who": "mates", "p": 0.07 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.12, "says": "saw a week's good stone go to the tip with the spoil" },
+        { "till": -8, "so": true },
+        { "tie": -0.2, "so": true },
+        { "need": "mechanic/wreck to repair", "who": "boss", "p": 0.12 },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "client", "p": 0.15, "says": "the quarry stood still under a cap of soil nobody shifted" }
+      ]
+    },
+    {
+      "id": "trench through the town",
+      "to": "place",
+      "rate": 0.12,
+      "years": [215, 999],
+      "more": [
+        { "if": "place.people", "from": 60, "to": 900, "times": 5 }
+      ],
+      "days": 15,
+      "hands": 3,
+      "wait": 150,
+      "costs": 15,
+      "dues": true,
+      "risk": 0.15,
+      "alone": 0.1,
+      "of": ["road", "machine"],
+      "says": "the street was to be opened for new drains and mains",
+      "done": [
+        { "name": 0.04 },
+        { "feel": "joy", "by": 0.12, "of": "water", "who": "street", "p": 0.05, "says": "the street stopped stinking once the new drain was in" },
+        { "need": "plumber/water laid on", "who": "street", "p": 0.1 },
+        { "feel": "joy", "by": 0.2, "of": "machine", "who": "street", "p": 0.12, "more": [{ "if": "who.age", "from": 10, "to": 13, "times": 0 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "was lifted into the seat of the digger and let pull a lever" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.025, "says": "laid a main past a dozen old pipes and touched none of them" },
+        { "feel": "fear", "by": 0.25, "of": "grave", "who": "worker", "p": 0.02, "says": "laid open a row of graves under the street" },
+        { "news": "Digging the new drain at {place} lays open graves that nobody knew were there.", "weight": 0.4, "so": true }
+      ],
+      "bad": [
+        { "kill": "under the side of a trench that fell in", "who": "crew", "p": 0.005, "more": [{ "if": "year", "from": 250, "to": 215, "times": 2.5 }] },
+        { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "a mate died in a trench they had dug" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "electrician/power cut at home", "who": "all", "share": 0.05 },
+        { "need": "plumber/burst pipe", "who": "all", "share": 0.03 },
+        { "need": "technician/line down", "p": 0.25 },
+        { "need": "fire fighter/house fire", "who": "street", "p": 0.015 },
+        { "need": "street keeper/hole in the road", "p": 0.6, "after": [60, 500] },
+        { "feel": "anger", "by": 0.25, "of": "road", "who": "street", "p": 0.12, "says": "the street {by} left lying open for a whole summer" },
+        { "need": "mayor/feud in the town", "p": 0.08 },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "need": "doctor/high fever", "who": "street", "p": 0.04 },
+        { "feel": "anger", "by": 0.12, "of": "water", "who": "street", "p": 0.2, "says": "the drains that were promised and never dug" },
+        { "need": "mayor/feud in the town", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "grave to dig",
+      "to": "home",
+      "when": "death",
+      "rate": 0.35,
+      "years": [210, 999],
+      "days": 0.5,
+      "wait": 4,
+      "costs": 0.5,
+      "risk": 0.04,
+      "alone": 0.8,
+      "near": ["labourer", "farm hand", "farmer"],
+      "of": ["grave", "machine"],
+      "says": "needed a grave dug for {other}",
+      "done": [
+        { "tie": 0.1, "who": "client", "says": "thought well of who dug the grave" },
+        { "name": 0.02 },
+        { "feel": "grief", "by": 0.2, "of": "grave", "who": "worker", "p": 0.025, "says": "dug the grave for {other} and sat a while before driving home" },
+        { "feel": "weary", "by": 0.15, "of": "cold", "who": "worker", "p": 0.15, "more": [{ "if": "place.frost", "from": 0.7, "to": 0.95, "times": 4 }, { "if": "place.warm", "from": 8, "to": 14, "times": 0 }], "says": "broke open frozen ground for a grave before daylight" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.4, "of": "grave", "who": "client", "p": 0.35, "says": "the grave {by} dug ran into the one beside it" },
+        { "feel": "shame", "by": 0.35, "of": "grave", "who": "worker", "else": true, "p": 0.3, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "broke an old coffin open with the bucket" },
+        { "tie": -0.4, "who": "client", "says": "would not forgive who dug the grave" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.2, "of": "grave", "who": "client", "p": 0.5, "says": "stood with the coffin beside a grave that was not dug" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "swung into somebody",
+      "rate": 0.022,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.grief", "from": 0.1, "to": 0.6, "times": 2 },
+        { "if": "year", "from": 245, "to": 215, "times": 2.5 }
+      ],
+      "says": "swung the bucket where somebody was standing",
+      "then": [
+        { "kill": "struck by the bucket of a digger", "who": "other", "p": 0.05 },
+        { "need": "doctor/broken bone", "else": true, "p": 0.7 },
+        { "feel": "anger", "by": 0.4, "of": "machine", "who": "other", "p": 0.6, "says": "{by} swung the bucket into them without looking" },
+        { "tie": -0.45, "so": true },
+        { "feel": "shame", "by": 0.75, "of": "machine", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody walked in under the bucket and did not get up" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "laid somebody out by swinging without a look behind" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "A digger kills somebody at {place}. {who} was at the levers.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "machine goes over",
+      "rate": 0.014,
+      "more": [
+        { "if": "place.hills", "from": 0, "to": 0.12, "times": 2.5 },
+        { "if": "person.bold", "from": 0.45, "to": 0.9, "times": 2 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 250, "to": 215, "times": 2 }
+      ],
+      "says": "went over the edge of a bank with the digger",
+      "then": [
+        { "kill": "under a digger that rolled down a bank", "who": "worker", "p": 0.035 },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.2, "says": "saw {by} go over the edge with the machine" },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.45 },
+        { "feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "p": 0.55 },
+        { "need": "mechanic/wreck to repair", "who": "boss", "p": 0.6 },
+        { "till": -25, "who": "boss" }
+      ]
+    },
+    {
+      "id": "shaken in the cab",
+      "rate": 0.015,
+      "more": [
+        { "if": "person.age", "from": 35, "to": 60, "times": 5 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 },
+        { "if": "year", "from": 240, "to": 285, "times": 0.5 }
+      ],
+      "of": ["machine"],
+      "says": "had a back shaken to pieces on the iron seat",
+      "then": [
+        { "hurt": [5, 30], "who": "worker", "lasting": 0.07, "says": "could not climb up into the cab any more without swearing" },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.6 }
+      ]
+    },
+    {
+      "id": "deaf from the engine",
+      "rate": 0.018,
+      "years": [210, 270],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 20, "times": 4 }
+      ],
+      "of": ["noise"],
+      "says": "went hard of hearing beside the engine",
+      "then": [
+        { "feel": "weary", "by": 0.15, "of": "noise", "who": "worker" },
+        { "feel": "anger", "by": 0.12, "of": "noise", "who": "kin", "p": 0.3, "says": "had to say everything to {by} twice over" }
+      ]
+    },
+    {
+      "id": "old poison",
+      "rate": 0.003,
+      "years": [230, 999],
+      "of": ["poison"],
+      "says": "dug into something foul that had been buried and forgotten",
+      "then": [
+        { "need": "doctor/high fever", "who": "worker", "p": 0.6 },
+        { "feel": "fear", "by": 0.4, "of": "poison", "who": "worker", "p": 0.7 },
+        { "need": "laboratory assistant/sample to test", "p": 0.7 },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.15, "after": [700, 3000] },
+        { "feel": "fear", "by": 0.2, "of": "poison", "who": "street", "p": 0.25, "says": "the stink that came out of the ground where {by} dug" }
+      ]
+    }
+  ]
+}
