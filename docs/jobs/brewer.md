@@ -6,34 +6,34 @@ The brewer makes what people drink at feasts and at the inn. Early it is small b
 ## 2. What turns up
 | work | why and how often |
 |---|---|
-| beer for the feast | only when another card asks (cook, innkeeper, roofer). A mark stops one feast being brewed for twice. |
+| beer for the feast | only when another card asks (cook, innkeeper, roofer, founder). A mark stops one feast being brewed for twice. |
 | spoiled brew | 0.45 a brewery a year in summer. More in warm places, with little money or a grieving brewer. A quarter as often after 200. |
 | hops to buy | once a year in autumn for each brewery. Stormy years make hops dear. |
 | small beer for the house | until 149, 0.03 a home. More for big homes in big places. |
 | casks for the inn | twice a year for each inn. |
-| barley in a hungry year | only in the years the harvest fails. |
+| barley in a hungry year | when the harvest fails, seldom after a poor one. |
 
 All rates are guesses. Real brewers fought sour beer every summer; how often is not known to me.
 
 ## 3. What it does to people
-- A sour brew gives the drinkers the gripes, rarely kills one, and whoever buried that one does not forgive.
-- A wrong bet on hops can nearly take the roof from the family.
-- A hungry year: beer takes barley that could be bread. A crowd may come into the yard. A brewer who brews thin is proud of it.
+- A sour brew gives the drinkers the gripes and rarely kills one. Then every cask is stove in, the works stand still, money goes, the brewer answers in court (from 170), and whoever buried that one does not forgive.
+- A wrong bet on hops can nearly take the roof from the family. Hops are mouldy or too dear, not both.
+- A hungry year: beer takes barley that could be bread. A crowd may come into the yard, break in, and fight in the street. A brewer who brews thin is proud of it.
 - Without small beer a family drinks bad water, and a child or an old one can die of the flux.
-- The brewer is scalded, lets the malt catch, hides beer from the dues man, is preached against (150 to 250), or a great vat bursts (80 to 240) into the street and the homes nearby.
+- The brewer is scalded, lets the malt catch (from 130 the fire can get out and the fire fighters come), hides beer from the dues man, is preached against (150 to 250), or a great vat bursts (80 to 240) into the street and the homes nearby. A vat that killed is answered for in court (from 170).
 
 ## 4. Threads
-Asks: brewery worker (vat, barrels), cooper, carter, banker, laboratory assistant, healer (evil eye, before 89), doctor, apothecary, lawyer, police officer, mayor, innkeeper (brawl). Is asked by: cook, innkeeper, roofer.
+Asks: brewery worker (vat, barrels), cooper, carter, banker, laboratory assistant, healer (evil eye, before 90), doctor, apothecary, fire fighter, lawyer, police officer, mayor, innkeeper (brawl). Is asked by: cook, innkeeper, roofer, founder, brewery worker, cooper.
 
 ## 5. Measured
-Tried together with the 81 finished cards and the other three of this group. 115 brewers at the end, busy 38 %. A year at the end: casks 931, beer for feasts 170, hops 115, spoiled brews 33 (9 % badly), hungry barley 0.7. Small beer 12 to 42 until 149, then none, as meant. Barley is rare because harvests rarely fail. Dangers a year: dues man 2.0, preached against about 2 (150 to 250), scalded 0.3 (0.02 dead), kiln fire 0.2, vat burst up to 0.1. Nothing has to be changed.
+Tried beside the newest cards of all other jobs: 50,443 alive, everything fits together, nothing to change. 114 brewers at the end, busy 35 %. A year in 251 to 300: casks for inns 810, beer for feasts 161, hops 114, spoiled brews 33 (9 % badly), hungry barley 0.7. Small beer 14 to 60 until 149, then none, as meant. Barley is rare because harvests rarely fail. Dangers a year: dues man 1.6, preached against about 2 (150 to 250), scalded 0.3, kiln fire 0.2 to 0.5, vat burst up to 0.1. Under 0.1 brewers die a year.
 
 For comparison: a huge porter vat burst in London in 1814 and killed eight. A US count of 1944 gave brewing about 64 disabling injuries in a million hours; our brewer is hurt far less, because most lifting and vat work is the brewery worker's.
 
 Three lives:
-- Year 151, Seranza: Carmen Delgado's vat burst. Sofia Blanco, 19, was knocked off her feet. Johan Amaro, 64, never forgave her.
-- Year 9: Ingrid Solberg, 39, "staked the brewery on the price of hops and lost".
-- Year 230: a wedding, then beer for the feast, then a brawl, and Dougal Mendes, 36, dies of a blow.
+- Year 158, Clonarra: Oscar Breen dies of something that was in the beer, out of a brew of Lachlan Nolan's that turned sour. His mother Moira Connolly, 50, still carries the fear of it.
+- Year 58, Kingsbridge: Ruth Dale, 53, lay awake the autumn the hops nearly cost the family its roof.
+- Year 167, Ostby: Adam Turner, 12, had it thrown at him that his was a drink house.
 
 ## 6. In the game
 Smoke from the malt kiln before light. At five the mash steams, at noon the casks roll to the inn, at dusk the brewer tastes. In a world with the dead: beer keeps when water does not, strong drink cleans a wound, a full cellar is worth fighting for, and casks make a barricade.
