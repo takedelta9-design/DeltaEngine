@@ -1,0 +1,291 @@
+{
+  "job": "waiter",
+  "titles": ["innservant", "waiter"],
+  "about": "Carries what others eat and drink, and takes what they give back.",
+  "years": 1,
+  "near": ["innkeeper", "barkeeper", "cook"],
+  "draw": { "warm": 0.5, "bold": 0.2, "hard": 0.2, "hot": -0.5 },
+  "hours": [11, 24],
+  "of": ["crowd", "food", "drink", "night", "stranger"],
+  "works": [
+    {
+      "id": "table to serve",
+      "to": "person",
+      "rate": 0.04,
+      "more": [
+        { "if": "person.age", "from": 17, "to": 16, "times": 0 },
+        { "if": "person.alone", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "person.purse", "from": 0.4, "to": 4, "times": 3 },
+        { "if": "year", "from": 100, "to": 280, "times": 2.5 }
+      ],
+      "at": ["Inn"],
+      "days": 8,
+      "wait": 40,
+      "dues": true,
+      "risk": 0.12,
+      "alone": 0.6,
+      "of": ["food", "crowd"],
+      "says": "took their suppers at the inn",
+      "done": [
+        { "tie": 0.08, "who": "client" },
+        { "name": 0.01 },
+        { "feel": "joy", "by": 0.12, "of": "crowd", "who": "client", "p": 0.0008,
+          "more": [ { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }, { "if": "who.alone", "from": 0, "to": 1, "times": 6 }, { "if": "who.grief", "from": 0, "to": 0.4, "times": 6 } ],
+          "says": "had somebody in {by}, who asked at every supper how things were" },
+        { "feel": "joy", "by": 0.1, "of": "money", "who": "worker", "p": 0.0015, "says": "was left more beside the plate by {by} than a week brings in" },
+        { "feel": "shame", "by": 0.1, "of": "food", "who": "worker", "p": 0.002,
+          "more": [ { "if": "who.purse", "from": 1.2, "to": 0.3, "times": 8 }, { "if": "year", "from": 180, "to": 60, "times": 4 } ],
+          "says": "had no supper but what {by} left on the plate" },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.0007,
+          "more": [ { "if": "worker.skill", "from": 0.6, "to": 1, "times": 3 } ],
+          "says": "had a full room's orders by heart and got none wrong" }
+      ],
+      "bad": [
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.03 },
+        { "need": "tailor/coat to mend", "who": "client", "p": 0.15 },
+        { "pay": -2, "who": "worker", "p": 0.35 },
+        { "feel": "shame", "by": 0.08, "of": "work", "who": "worker", "p": 0.12, "says": "tipped a full tray over {by} before the whole room" },
+        { "feel": "anger", "by": 0.06, "of": "food", "who": "client", "p": 0.06, "says": "was served cold and last at the inn by {by}" }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.05, "of": "food", "who": "client", "p": 0.1, "says": "sat an hour at the inn and nobody came to the table" }
+      ]
+    },
+    {
+      "id": "rude guest",
+      "to": "person",
+      "rate": 0.012,
+      "more": [
+        { "if": "person.age", "from": 17, "to": 16, "times": 0 },
+        { "if": "person.age", "from": 45, "to": 75, "times": 0.3 },
+        { "if": "person.hot", "from": 0.3, "to": 0.9, "times": 4 },
+        { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 0.3 },
+        { "if": "person.anger", "from": 0, "to": 0.3, "times": 3 },
+        { "if": "person.grief", "from": 0, "to": 0.4, "times": 2 },
+        { "if": "person.purse", "from": 3, "to": 15, "times": 2 },
+        { "if": "person.woman", "from": 0, "to": 1, "times": 0.4 }
+      ],
+      "at": ["Inn"],
+      "days": 0.5,
+      "wait": 2,
+      "dues": true,
+      "risk": 0.25,
+      "alone": 0.55,
+      "of": ["drink", "crowd", "stranger"],
+      "says": "made a scene at the inn",
+      "done": [
+        { "name": 0.03 },
+        { "tie": 0.15, "who": "client", "p": 0.2 },
+        { "learn": 0.02, "who": "worker" },
+        { "feel": "shame", "by": 0.07, "of": "drink", "who": "client", "p": 0.1, "more": [ { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 } ], "says": "was quietly talked down at the inn by {by}" },
+        { "feel": "weary", "by": 0.08, "of": "crowd", "who": "worker", "p": 0.25, "says": "smiled all evening at {by}, who had nothing but insults" },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "turned {by} from a fight with a joke and a full jug" }
+      ],
+      "bad": [
+        { "tie": -0.3, "who": "client" },
+        { "tie": -0.25, "who": "other", "p": 0.35 },
+        { "name": -0.05 },
+        { "feel": "anger", "by": 0.18, "of": "stranger", "who": "worker", "p": 0.45, "says": "was called names by {by} before the whole room" },
+        { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.12, "says": "stood crying in the kitchen over what {by} had said" },
+        { "feel": "fear", "by": 0.25, "of": "crowd", "who": "worker", "p": 0.04, "says": "had a mug thrown at their head by {by}" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.04, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.04, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "pay": -3, "who": "worker", "p": 0.15 },
+        { "need": "innkeeper/brawl", "who": "boss", "p": 0.25 },
+        { "need": "barkeeper/drunk who will not leave", "who": "client", "p": 0.2, "more": [ { "if": "year", "from": 191, "to": 189, "times": 0 } ] }
+      ],
+      "undone": [
+        { "need": "innkeeper/brawl", "who": "client", "p": 0.25 }
+      ]
+    },
+    {
+      "id": "unpaid supper",
+      "to": "person",
+      "rate": 0.0025,
+      "more": [
+        { "if": "person.age", "from": 17, "to": 16, "times": 0 },
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 8 },
+        { "if": "person.bold", "from": 0.2, "to": 0.9, "times": 2.5 },
+        { "if": "person.shame", "from": 0, "to": 0.2, "times": 0.5 }
+      ],
+      "at": ["Inn"],
+      "days": 0.3,
+      "wait": 1,
+      "dues": true,
+      "risk": 0.3,
+      "alone": 0,
+      "of": ["money", "debt"],
+      "says": "could not pay for a supper at the inn",
+      "done": [
+        { "pay": -1, "who": "worker", "p": 0.12, "more": [ { "if": "who.warm", "from": 0.2, "to": 0.8, "times": 4 } ] },
+        { "tie": 0.3, "who": "client", "p": 0.35 },
+        { "feel": "shame", "by": 0.12, "of": "money", "who": "client", "p": 0.1, "says": "had not the price of a supper, and {by} let it wait" },
+        { "feel": "joy", "by": 0.08, "of": "money", "who": "worker", "p": 0.05, "more": [ { "if": "who.warm", "from": 0.2, "to": 0.8, "times": 3 } ], "says": "let {by} eat on trust against the next pay" }
+      ],
+      "bad": [
+        { "pay": -3, "who": "worker" },
+        { "tie": -0.45, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.5, "says": "paid out of their own pocket for the table {by} ran from" },
+        { "need": "police officer/theft", "who": "boss", "p": 0.25 },
+        { "feel": "shame", "by": 0.1, "of": "debt", "who": "client", "p": 0.25, "says": "slipped out of the inn without paying" }
+      ],
+      "undone": [
+        { "feel": "shame", "by": 0.08, "of": "debt", "who": "client", "p": 0.2, "says": "slipped out of the inn without paying" }
+      ]
+    },
+    {
+      "id": "full house",
+      "to": "firm",
+      "rate": 0.8,
+      "at": ["Inn"],
+      "days": 14,
+      "hands": 3,
+      "wait": 15,
+      "dues": true,
+      "risk": 0.18,
+      "of": ["crowd", "night"],
+      "says": "had every table taken for days",
+      "done": [
+        { "pay": 3, "who": "worker", "p": 0.5 },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "worker", "p": 0.25, "says": "was on their feet till midnight every night for weeks" },
+        { "feel": "weary", "by": 0.08, "of": "night", "who": "mates", "p": 0.1, "says": "was on their feet till midnight every night for weeks" },
+        { "tie": 0.1, "who": "mates", "p": 0.3 },
+        { "feel": "anger", "by": 0.08, "of": "family", "who": "kin", "p": 0.03, "says": "hardly saw {by}, who served strangers till midnight" },
+        { "tie": -0.08, "who": "kin", "p": 0.1 },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.012, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "year", "from": 270, "to": 300, "times": 0.3 } ] }
+      ],
+      "bad": [
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.5, "says": "lost count of tables and nights in a full house" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "mates", "p": 0.25, "says": "fell out with {by} over how the table money was shared" },
+        { "tie": -0.25, "who": "mates", "p": 0.3 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.3, "says": "carried every plate themselves through a full house" }
+      ]
+    },
+    {
+      "id": "guest taken ill",
+      "to": "person",
+      "rate": 0.00012,
+      "more": [
+        { "if": "person.age", "from": 17, "to": 16, "times": 0 },
+        { "if": "person.age", "from": 50, "to": 80, "times": 6 }
+      ],
+      "at": ["Inn"],
+      "days": 0.3,
+      "wait": 0,
+      "urgent": true,
+      "dues": true,
+      "risk": 0.2,
+      "alone": 0.4,
+      "of": ["food", "sickness"],
+      "says": "went down at a table at the inn",
+      "done": [
+        { "need": "doctor/weak heart", "who": "client", "p": 0.4, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/herb drink", "who": "client", "p": 0.4, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "tie": 0.5, "who": "client" },
+        { "feel": "pride", "by": 0.3, "of": "work", "who": "worker", "p": 0.6, "says": "saw {by} go down at a table and had help there in time" },
+        { "name": 0.08 }
+      ],
+      "bad": [
+        { "kill": "at a table in the inn, in clumsy hands", "who": "client", "p": 0.2 },
+        { "feel": "shame", "by": 0.3, "of": "food", "who": "worker", "p": 0.4, "says": "did the wrong thing while {by} lay between the tables" }
+      ],
+      "undone": [
+        { "kill": "at a table in the inn, with nobody who knows what to do", "who": "client", "p": 0.3 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "bad legs",
+      "rate": 0.008,
+      "more": [
+        { "if": "person.age", "from": 30, "to": 55, "times": 4 },
+        { "if": "worker.years", "from": 4, "to": 25, "times": 2.5 }
+      ],
+      "of": ["work"],
+      "says": "could not stand another evening on those legs",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "hurt": [5, 30], "who": "worker", "lasting": 0.09 }
+      ]
+    },
+    {
+      "id": "fall with a load",
+      "rate": 0.045,
+      "more": [
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 3 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "year", "from": 100, "to": 300, "times": 0.5 }
+      ],
+      "of": ["height"],
+      "says": "went down the cellar stairs with a full load",
+      "then": [
+        { "kill": "on the cellar stairs of the inn", "who": "worker", "p": 0.002, "more": [ { "if": "year", "from": 200, "to": 50, "times": 4 } ] },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.25, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.35, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "pay": -2, "who": "worker", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "a guest's fever",
+      "rate": 0.03,
+      "season": "winter",
+      "more": [
+        { "if": "place.people", "from": 40, "to": 600, "times": 2 },
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 2 }
+      ],
+      "of": ["sickness", "stranger"],
+      "says": "caught a fever off the guests",
+      "then": [
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.35, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "kin", "p": 0.12, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "kin", "p": 0.08, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] }
+      ]
+    },
+    {
+      "id": "the dregs",
+      "rate": 0.01,
+      "more": [
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 3 },
+        { "if": "person.grief", "from": 0, "to": 0.4, "times": 4 },
+        { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 0.4 },
+        { "if": "worker.years", "from": 2, "to": 15, "times": 2 }
+      ],
+      "of": ["drink"],
+      "says": "took to finishing what the guests left in their cups",
+      "then": [
+        { "feel": "shame", "by": 0.15, "of": "drink", "who": "worker" },
+        { "tie": -0.3, "who": "kin", "p": 0.6 },
+        { "feel": "anger", "by": 0.12, "of": "drink", "who": "kin", "p": 0.3, "says": "heard {by} come home drunk on other people's dregs" },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.2 },
+        { "name": -0.12 }
+      ]
+    },
+    {
+      "id": "the way home",
+      "rate": 0.0015,
+      "more": [
+        { "if": "place.people", "from": 60, "to": 700, "times": 4 },
+        { "if": "year", "from": 1, "to": 120, "times": 1.6 }
+      ],
+      "of": ["night", "stranger"],
+      "says": "was set upon walking home after closing with the night's coins",
+      "then": [
+        { "kill": "of a blow on the way home from the inn", "who": "worker", "p": 0.012 },
+        { "news": "{who} is struck down on the way home from the inn in {place}.", "weight": 0.7, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
+        { "feel": "fear", "by": 0.45, "of": "night", "who": "worker" },
+        { "need": "police officer/theft", "who": "worker", "p": 0.5 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] }
+      ]
+    }
+  ]
+}
