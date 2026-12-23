@@ -14,17 +14,18 @@ Old papers say a hand milker did 8 to 10 cows an hour. English raw milk outbreak
 
 ## 3. What it does to people
 The helped get milk and a neighbour at the gate. The others get bellowing cows, a lost cow or a sick street, children most.
-The milker is kicked (4 in 100 a year; US dairy work has 5 to 7 injuries per 100 workers, and about a third of cattle handling claims are kicks at milking), crushed, loses the strength of the hands, catches a cow fever and carries it to the pail, is caught watering the milk (mostly the poor, the hard, those with many children), never sleeps past four, misses feasts, grieves for a cow, and early on gets the cow pox. The other rates are guesses.
+The milker is kicked (4 in 100 a year; US dairy work has 5 to 7 injuries per 100 workers, and about a third of cattle handling claims are kicks at milking), crushed (less once there are parlours, after year 210), loses the strength of the hands, catches a cow fever (brucellosis, almost gone by year 285, as on the herdsman's card) and carries it to the pail, is caught watering the milk (mostly the poor, the hard, those with many children), never sleeps past four, misses feasts, grieves for a cow, and early on gets the cow pox. The other rates are guesses.
 
 ## 4. Threads
-Asks: healer/fever to watch and doctor/high fever (bad milk, cow fever; they decide who dies), bonesetter/bone to set and doctor/broken bone (crushed), apothecary/ointment (hands), laboratory assistant/sample to test and mayor/feud in the town (bad milk), fitter/pump to mend (machine). Others may ask for morning milk or sour milk. Cattle plague stays with the herder, calving with the herdsman.
+Asks: healer/fever to watch and doctor/high fever (bad milk, cow fever; they decide who dies), bonesetter/bone to set and doctor/broken bone (crushed), apothecary/ointment (hands, from year 48), mayor/feud in the town and, from year 165, laboratory assistant/sample to test (bad milk), fitter/pump to mend (machine). Others may ask for morning milk or sour milk. Cattle plague stays with the herder, calving with the herdsman.
 
 ## 5. Measured
-Milkers by fifty years: 55, 151, 288, 499, 728, 620. Busy 56 %. Nothing to be changed.
-Years 251 to 300, a year: morning milk 1242 (96 % well, 2 % badly, 1 % by themselves, 1 % not). Sour milk 29 (87 % well, 13 % badly, 30 hurt); 75 a year in years 151 to 200. Hot udder 238 (91 % well). Kicked 25, hands 10, cow fever 4, crushed 4 (0.04 dead). Watering 7 in years 201 to 250. "Bad milk goes round" a town is in the history 11 times. Healer and doctor cards are not here, so their fevers and deaths are not counted.
-- Elin Lindqvist, 13: the morning the milk made the street sick. Behind it: the milk had turned; behind that: the morning milking.
-- Ivar Sundberg, 63: smelt the bad can and poured it away before anybody drank. Behind it: the milk had turned; behind that: a cow had a hot udder.
-- Ewan Shepherd, 41: had been paying Dougal Halvorsen for water. Behind it: Dougal Halvorsen was caught putting water in the milk.
+Milkers by fifty years: 55, 151, 288, 499, 728, 607. Busy 57 %. Nothing to be changed.
+Years 251 to 300, a year: morning milk 1245 (97 % well, 2 % badly, 1 % by themselves, 1 % not). Sour milk 29 (88 % well, 12 % badly, 20 hurt); 75 a year in years 151 to 200. Hot udder 234 (91 % well). Kicked 24, hands 10, cow fever 4, crushed 2 (0.02 dead). Watering 7 in years 201 to 250. "Bad milk goes round" a town is in the history 11 times. Healer and doctor cards are not here, so their fevers and deaths are not counted.
+Beside the herder, herdsman and shepherd cards there are 47 sour milks a year, since a badly kept byre turns milk too.
+- Galina Popov, 55: the morning the milk made the street sick. Behind it: Mila Popov, the milk had turned; behind that: Vlad Zeman, caught a fever from the cows that came back for months.
+- Natalia Novak, 71: smelt the bad can and poured it away before anybody drank. Behind it: the milk had turned; behind that: Owen Vlcek, a cow had a hot udder.
+- Birgit Westergaard, 58: had been paying Siri Roche for water. Behind it: Siri Roche was caught putting water in the milk.
 
 ## 6. In the game
 4 h: a lantern in the byre, milk ringing in a pail. 6 h: cans at the gate, people with jugs. 8 h: pails scalded at the pump. Noon in summer: the churn, cheese in cloths. 16 h: cows called in. Once the dead walk, milk is food without a harvest, and unmilked cows bellow and draw the dead.

@@ -22,7 +22,7 @@
       "done": [
         { "tie": 0.1, "who": "street", "p": 0.04 },
         { "name": 0.01 },
-        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "worker", "p": 0.004, "more": [{ "if": "year", "from": 99, "to": 101, "times": 0 }], "says": "had the cow pox, and was never marked by the worse one" },
+        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "worker", "p": 0.004, "more": [{ "if": "year", "from": 99, "to": 101, "times": 0 }], "says": "had the cow pox, said to keep off the worse one" },
         { "feel": "weary", "by": 0.25, "of": "work", "who": "worker", "p": 0.012, "more": [{ "if": "who.kids", "from": 0, "to": 4, "times": 2.5 }], "says": "had not slept past four in the morning for years" },
         { "feel": "anger", "by": 0.1, "of": "work", "who": "kin", "p": 0.002, "says": "waited at every feast for {by} to come from the cows" }
       ],
@@ -69,7 +69,7 @@
         { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "p": 0.6, "says": "sent out milk that made people ill" },
         { "tie": -0.3, "who": "street", "p": 0.4 },
         { "name": -0.12 },
-        { "need": "laboratory assistant/sample to test", "p": 0.6 },
+        { "need": "laboratory assistant/sample to test", "p": 0.6, "more": [{ "if": "year", "from": 166, "to": 164, "times": 0 }] },
         { "need": "mayor/feud in the town", "p": 0.12 },
         { "news": "Bad milk goes round {place}, and house after house lies sick.", "weight": 0.8, "p": 0.08, "more": [{ "if": "place.people", "from": 250, "to": 120, "times": 0 }] }
       ],
@@ -188,7 +188,8 @@
       "rate": 0.008,
       "more": [
         { "if": "person.age", "from": 45, "to": 70, "times": 2 },
-        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "year", "from": 210, "to": 270, "times": 0.4 }
       ],
       "says": "was crushed against the stall by a cow",
       "then": [
@@ -211,7 +212,7 @@
       "then": [
         { "hurt": [6, 25], "who": "worker", "lasting": 0.08, "says": "lay awake with cramp in both hands" },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
-        { "need": "apothecary/ointment", "who": "worker", "p": 0.4 }
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 49, "to": 47, "times": 0 }] }
       ]
     },
     {
@@ -219,7 +220,7 @@
       "rate": 0.022,
       "more": [
         { "if": "place.rain", "from": 500, "to": 3000, "times": 1.6 },
-        { "if": "year", "from": 215, "to": 265, "times": 0.25 }
+        { "if": "year", "from": 230, "to": 285, "times": 0.05 }
       ],
       "of": ["sickness", "cattle"],
       "says": "caught a fever from the cows that came back for months",
