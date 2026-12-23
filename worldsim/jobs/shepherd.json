@@ -16,7 +16,7 @@
       "more": [
         { "if": "place.hills", "from": 0, "to": 0.1, "times": 1.8 },
         { "if": "place.woods", "from": 0.2, "to": 0.9, "times": 1.4 },
-        { "if": "year", "from": 170, "to": 230, "times": 0.3 }
+        { "if": "year", "from": 170, "to": 230, "times": 0.5 }
       ],
       "days": 1.5,
       "wait": 4,
@@ -33,11 +33,12 @@
         { "name": -0.05 },
         { "tie": -0.2, "who": "client" },
         { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.4, "says": "came down from the hill with the flock short" },
-        { "feel": "anger", "by": 0.2, "of": "law", "who": "worker", "p": 0.12, "says": "was suspected by {by} of selling sheep on the quiet" },
-        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.4, "says": "sheep that were never found" },
         { "need": "police officer/theft", "who": "client", "p": 0.2 },
+        { "feel": "anger", "by": 0.2, "of": "law", "who": "worker", "so": true, "p": 0.6, "more": [ { "if": "worker.boss", "from": 0, "to": 1, "times": 0 } ], "says": "was suspected by {by} of selling sheep on the quiet" },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.4, "says": "sheep that were never found" },
+        { "till": -5, "who": "client", "so": true },
         { "feel": "anger", "by": 0.15, "of": "animal", "who": "other", "p": 0.15, "says": "found the sheep of {by} in the corn" },
-        { "tie": -0.2, "who": "other", "p": 0.15 }
+        { "tie": -0.2, "who": "other", "so": true }
       ],
       "undone": [
         { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.4, "says": "sheep lost because nobody went to look" },
@@ -49,12 +50,13 @@
       "id": "wolf at the flock",
       "to": "firm",
       "at": ["Herds"],
-      "rate": 0.15,
+      "rate": 0.11,
       "season": "winter",
       "more": [
         { "if": "place.woods", "from": 0.2, "to": 0.9, "times": 3 },
         { "if": "year", "from": 70, "to": 190, "times": 0.03 },
-        { "if": "year", "from": 262, "to": 295, "times": 6 }
+        { "if": "year", "from": 262, "to": 295, "times": 6 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 3 }
       ],
       "days": 1,
       "hands": 2,
@@ -78,14 +80,17 @@
         { "need": "doctor/deep wound", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.3, "of": "wolf", "who": "worker", "p": 0.6, "says": "saw what a wolf left of the flock" },
         { "feel": "grief", "by": 0.25, "of": "dog", "who": "worker", "p": 0.2, "says": "the dog that went for the wolf and was torn to death" },
+        { "mark": "young dog", "on": "person", "for": 9, "who": "worker", "so": true },
         { "feel": "shame", "by": 0.2, "of": "night", "who": "worker", "p": 0.25, "says": "slept while the wolf got in among the sheep" },
         { "name": -0.1 },
         { "tie": -0.25, "who": "client" },
         { "feel": "anger", "by": 0.2, "of": "wolf", "who": "client", "says": "the night a wolf got into the fold" },
+        { "till": -15, "who": "client" },
         { "feel": "fear", "by": 0.15, "of": "wolf", "who": "street", "p": 0.2, "says": "the wolf that came down as far as the houses" }
       ],
       "undone": [
         { "feel": "anger", "by": 0.25, "of": "wolf", "who": "client", "says": "the wolf that took what it liked from the fold" },
+        { "till": -30, "who": "client" },
         { "feel": "fear", "by": 0.2, "of": "wolf", "who": "family", "p": 0.4, "says": "wolves howling at the fold with nobody to drive them off" },
         { "feel": "fear", "by": 0.2, "of": "wolf", "who": "street", "p": 0.25, "says": "the wolf that came down as far as the houses" }
       ]
@@ -97,7 +102,7 @@
       "rate": 1,
       "season": "summer",
       "more": [
-        { "if": "year", "from": 180, "to": 230, "times": 0.35 }
+        { "if": "year", "from": 180, "to": 230, "times": 0.6 }
       ],
       "days": 4,
       "hands": 4,
@@ -111,7 +116,9 @@
         { "tie": 0.05, "who": "client" },
         { "pay": 2, "who": "worker" },
         { "feel": "joy", "by": 0.1, "of": "crowd", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 189, "to": 191, "times": 0 } ], "says": "the shearing supper after weeks without company" },
+        { "ease": "weary", "by": 0.3, "who": "worker", "so": true },
         { "feel": "joy", "by": 0.1, "of": "crowd", "who": "worker", "p": 0.15, "more": [ { "if": "year", "from": 191, "to": 189, "times": 0 } ], "says": "the supper when the last fleece was rolled" },
+        { "ease": "weary", "by": 0.3, "who": "worker", "so": true },
         { "feel": "joy", "by": 0.2, "of": "crowd", "who": "worker", "p": 0.04, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 3 } ], "says": "sat all the shearing supper beside {other}" },
         { "tie": 0.3, "who": "worker", "p": 0.15, "says": "made a friend of {other}" },
         { "need": "spinner/yarn for the loom", "who": "other", "p": 0.4 },
@@ -121,7 +128,8 @@
         { "hurt": [2, 8], "who": "worker", "p": 0.15, "says": "was cut by the shears" },
         { "name": -0.05 },
         { "tie": -0.2, "who": "client" },
-        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.5, "says": "fleeces spoilt at the shearing" }
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.5, "says": "fleeces spoilt at the shearing" },
+        { "till": -5, "who": "client", "so": true }
       ],
       "undone": [
         { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.5, "says": "a summer with the flock still in its wool" },
@@ -135,7 +143,7 @@
       "rate": 1,
       "season": "spring",
       "more": [
-        { "if": "year", "from": 180, "to": 230, "times": 0.25 }
+        { "if": "year", "from": 180, "to": 230, "times": 0.6 }
       ],
       "days": 30,
       "wait": 3,
@@ -152,8 +160,9 @@
       "bad": [
         { "name": -0.05 },
         { "tie": -0.15, "who": "client" },
-        { "feel": "weary", "by": 0.15, "of": "night", "who": "worker", "p": 0.3, "says": "a lambing when ewe after ewe died" },
-        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.4, "says": "the spring the lambs were lost" },
+        { "feel": "weary", "by": 0.15, "of": "night", "who": "worker", "p": 0.3, "more": [ { "if": "place.frost", "from": 0.5, "to": 1, "times": 3 } ], "says": "a lambing when ewe after ewe died" },
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.4, "more": [ { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 } ], "says": "the spring the lambs were lost" },
+        { "till": -15, "who": "client", "so": true },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.15 }
       ],
       "undone": [
@@ -165,12 +174,14 @@
       "id": "flock caught by a storm",
       "to": "firm",
       "at": ["Herds"],
-      "rate": 0.14,
+      "rate": 0.075,
       "season": "winter",
       "more": [
         { "if": "place.warm", "from": 8, "to": 20, "times": 0.3 },
         { "if": "place.hills", "from": 0, "to": 0.1, "times": 1.8 },
-        { "if": "year", "from": 170, "to": 230, "times": 0.3 }
+        { "if": "year", "from": 170, "to": 230, "times": 0.5 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 3 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 2 }
       ],
       "days": 3,
       "hands": 3,
@@ -196,11 +207,13 @@
         { "name": -0.04 },
         { "feel": "weary", "by": 0.2, "of": "storm", "who": "worker", "p": 0.5, "says": "found sheep lying dead after the storm" },
         { "feel": "weary", "by": 0.3, "of": "money", "who": "client", "says": "the storm that took half the flock" },
+        { "till": -60, "who": "client" },
         { "need": "banker/loan for a business", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 83, "to": 81, "times": 0 } ] },
         { "news": "A storm kills the flocks around {place}.", "weight": 0.5, "p": 0.15 }
       ],
       "undone": [
         { "feel": "weary", "by": 0.35, "of": "money", "who": "client", "says": "the flock that was left to the storm" },
+        { "till": -85, "who": "client" },
         { "need": "banker/loan for a business", "who": "client", "p": 0.25, "more": [ { "if": "year", "from": 83, "to": 81, "times": 0 } ] },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.25 }
       ]
@@ -212,7 +225,7 @@
       "rate": 0.12,
       "more": [
         { "if": "place.rain", "from": 800, "to": 3000, "times": 1.8 },
-        { "if": "year", "from": 160, "to": 220, "times": 0.2 }
+        { "if": "year", "from": 160, "to": 220, "times": 0.35 }
       ],
       "days": 5,
       "hands": 2,
@@ -228,14 +241,17 @@
       ],
       "bad": [
         { "name": -0.06 },
-        { "need": "shepherd/scab in the flock", "who": "client", "p": 0.35 },
-        { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "p": 0.35, "says": "the scabby sheep of {by} that gave it to every flock around" },
-        { "tie": -0.3, "who": "other", "p": 0.35 }
+        { "till": -15, "who": "client" },
+        { "need": "shepherd/scab in the flock", "who": "client", "p": 0.3, "after": [30, 200] },
+        { "need": "shepherd/scab in the flock", "p": 0.15, "after": [10, 60] },
+        { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "so": true, "says": "the scabby sheep of {by} that gave it to every flock around" },
+        { "tie": -0.3, "who": "other", "so": true }
       ],
       "undone": [
         { "feel": "weary", "by": 0.15, "of": "animal", "who": "client", "p": 0.5, "says": "sheep rubbing themselves raw with scab" },
-        { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "p": 0.4, "says": "the scabby sheep of {by} that gave it to every flock around" },
-        { "need": "shepherd/scab in the flock", "who": "client", "p": 0.5 },
+        { "need": "shepherd/scab in the flock", "who": "client", "p": 0.45, "after": [30, 200] },
+        { "need": "shepherd/scab in the flock", "p": 0.2, "after": [10, 60] },
+        { "feel": "anger", "by": 0.2, "of": "animal", "who": "other", "so": true, "says": "the scabby sheep of {by} that gave it to every flock around" },
         { "need": "mayor/feud in the town", "p": 0.06 }
       ]
     }
@@ -243,13 +259,15 @@
   "dangers": [
     {
       "id": "lost on the hill in a storm",
-      "rate": 0.025,
+      "rate": 0.018,
       "season": "winter",
       "more": [
         { "if": "place.warm", "from": 20, "to": 8, "times": 2.5 },
         { "if": "place.hills", "from": 0, "to": 0.12, "times": 2 },
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
-        { "if": "person.age", "from": 45, "to": 65, "times": 2 }
+        { "if": "person.age", "from": 45, "to": 65, "times": 2 },
+        { "if": "place.frost", "from": 0.5, "to": 1, "times": 2 },
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 1.5 }
       ],
       "of": ["storm", "cold"],
       "says": "did not come down from the hill in a storm",
@@ -257,10 +275,10 @@
         { "kill": "of exposure on the hill in a storm", "who": "worker", "p": 0.015 },
         { "need": "police officer/somebody missing", "who": "boss", "p": 0.6 },
         { "feel": "fear", "by": 0.35, "of": "storm", "who": "worker", "p": 0.35, "says": "a night out on the hill, sure of not seeing morning" },
-        { "feel": "fear", "by": 0.3, "of": "storm", "who": "worker", "p": 0.35, "says": "walked all night in the storm for fear of lying down" },
+        { "feel": "fear", "by": 0.3, "of": "storm", "who": "worker", "else": true, "p": 0.5, "says": "walked all night in the storm for fear of lying down" },
         { "hurt": [10, 40], "lasting": 0.08, "who": "worker", "p": 0.12, "more": [ { "if": "place.warm", "from": 10, "to": 16, "times": 0 } ], "says": "lost toes to the frost" },
-        { "need": "healer/fever to watch", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
-        { "need": "doctor/high fever", "who": "worker", "p": 0.2, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
+        { "need": "healer/fever to watch", "who": "worker", "else": true, "p": 0.22, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
+        { "need": "doctor/high fever", "who": "worker", "else": true, "p": 0.22, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "feel": "fear", "by": 0.2, "of": "storm", "who": "kin", "p": 0.35, "says": "the night {by} did not come home from the hill" }
       ]
     },
@@ -285,12 +303,14 @@
       "id": "the dog died",
       "rate": 0.02,
       "more": [
-        { "if": "worker.years", "from": 1, "to": 8, "times": 4 }
+        { "if": "worker.years", "from": 1, "to": 8, "times": 4 },
+        { "if": "person.mark/young dog", "from": 0, "to": 1, "times": 0 }
       ],
       "of": ["dog"],
       "says": "one of the dogs grew old and slow",
       "then": [
         { "feel": "grief", "by": 0.25, "of": "dog", "who": "worker", "says": "buried a dog that had worked beside them for years" },
+        { "mark": "young dog", "on": "person", "for": 9, "who": "worker" },
         { "feel": "grief", "by": 0.12, "of": "dog", "who": "kin", "p": 0.3, "says": "the day an old sheepdog was buried" }
       ]
     },
