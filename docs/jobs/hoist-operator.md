@@ -3,6 +3,7 @@
 ## 1. The job
 Lets the shift down a coal pit on one rope and brings it up again, from year 120, with a banksman above and an onsetter below.
 First a steam engine, a hemp rope and judging by eye. Later wire rope, cages, catches, electricity.
+From year 230 to 260 the rope, the brake and the wheel come to kill a third as often (a guess).
 Without the job the pit stands or men climb ladders, and rope and brake fail unseen.
 
 ## 2. What turns up
@@ -25,9 +26,9 @@ It asks: doctor, colliery manager (strike), lawyer, engineer, fitter, boilermake
 An inquest would fit, but `colliery manager/inquest on the pit` is not in the roster.
 
 ## 5. Measured
-Alone, years 251-300: 21 people, busy 73 %; 83 % of shifts done well, 5 % badly, 11 % not.
-By 50 years from 101: shifts 26, 49, 47, 53 a year; dead by winding 0.22, 0.48, 0.12, 0.06 a year, about 50 in all with the dangers.
-With the 41 finished cards beside it: 75 people, busy 36 %, dead 0.30, 0.24, 0.12, 0.10.
+Alone, years 251-300: 22 people, busy 75 %; 88 % of shifts done well, 5 % badly, 6 % not.
+By 50 years from 101: shifts 26, 49, 54, 56 a year; dead by winding 0.22, 0.48, 0.10, 0.02 a year, about 45 in all with the dangers.
+With the finished cards and the other three of this group beside it: 78 people, busy 27 %, dead by winding 0.20, 0.14, 0.18, 0.06.
 Britain: about 1860 a fifth of violent pit deaths were in the shaft (All the Year Round, date not checked). In 1907, 97 died in shafts, 6 by overwinding.
 1916-1926 one fatal broken rope (answers in Parliament). The game's pits likely lose more; pit sizes are a guess.
 

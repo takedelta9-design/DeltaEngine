@@ -25,7 +25,7 @@
       "says": "needed the men let down the shaft and brought up again",
       "done": [
         {"name": -0.1, "p": 0.022, "more": [{"if": "firm.mark/worn rope", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 135, "to": 165, "times": 0.4}, {"if": "year", "from": 215, "to": 245, "times": 0.25}]},
-        {"kill": "when the winding rope parted", "who": "mates", "p": 0.2, "more": [{"if": "year", "from": 160, "to": 184, "times": 0.35}], "so": true},
+        {"kill": "when the winding rope parted", "who": "mates", "p": 0.2, "more": [{"if": "year", "from": 160, "to": 184, "times": 0.35}, {"if": "year", "from": 230, "to": 260, "times": 0.3}], "so": true},
         {"feel": "fear", "by": 0.45, "of": "height", "who": "mates", "p": 0.35, "more": [{"if": "year", "from": 164, "to": 166, "times": 0}], "says": "was on the rope when it parted", "so": true},
         {"feel": "fear", "by": 0.45, "of": "height", "who": "mates", "p": 0.35, "more": [{"if": "year", "from": 166, "to": 164, "times": 0}], "says": "was in the cage when the rope parted and the catches bit", "so": true},
         {"feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "says": "saw the rope part and the loose end lash round the engine house", "so": true},
@@ -36,7 +36,7 @@
         {"need": "lawyer/somebody accused", "who": "boss", "p": 0.3, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 171, "to": 169, "times": 0}], "so": true},
         {"news": "The winding rope parts at the pit in {place}.", "weight": 0.9, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "so": true},
         {"name": -0.08, "p": 0.004, "more": [{"if": "firm.mark/worn brake", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 225, "to": 255, "times": 0.5}]},
-        {"kill": "when the brake gave and they ran to the bottom of the shaft", "who": "mates", "p": 0.16, "so": true},
+        {"kill": "when the brake gave and they ran to the bottom of the shaft", "who": "mates", "p": 0.16, "more": [{"if": "year", "from": 230, "to": 260, "times": 0.3}], "so": true},
         {"need": "doctor/broken bone", "who": "mates", "p": 0.3, "so": true},
         {"feel": "fear", "by": 0.6, "of": "machine", "who": "worker", "says": "hauled on the brake and felt nothing hold", "so": true},
         {"mark": "worn brake", "on": "firm", "for": 0, "who": "client", "so": true},
@@ -44,8 +44,8 @@
         {"need": "colliery manager/strike at the pit", "p": 0.15, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "so": true},
         {"news": "The winding brake gives way at {place} and the men run free down the shaft.", "weight": 0.8, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "so": true},
         {"name": -0.08, "p": 0.03, "more": [{"if": "firm.mark/hurried winding", "from": 1, "to": 0, "times": 0}]},
+        {"kill": "when the winding was run too fast", "who": "mates", "p": 0.03, "more": [{"if": "year", "from": 230, "to": 260, "times": 0.3}], "so": true},
         {"need": "doctor/broken bone", "who": "mates", "p": 0.2, "so": true},
-        {"kill": "when the winding was run too fast", "who": "mates", "p": 0.03, "so": true},
         {"feel": "shame", "by": 0.35, "of": "machine", "who": "boss", "p": 0.5, "says": "had wanted the coal up faster, and men were hurt for it", "so": true},
         {"name": 0.012},
         {"tie": 0.06, "who": "mates", "p": 0.12},
@@ -55,7 +55,7 @@
       ],
       "bad": [
         {"name": -0.1, "p": 0.07, "more": [{"if": "firm.mark/worn rope", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 135, "to": 165, "times": 0.4}, {"if": "year", "from": 215, "to": 245, "times": 0.25}]},
-        {"kill": "when the winding rope parted", "who": "mates", "p": 0.2, "more": [{"if": "year", "from": 160, "to": 184, "times": 0.35}], "so": true},
+        {"kill": "when the winding rope parted", "who": "mates", "p": 0.2, "more": [{"if": "year", "from": 160, "to": 184, "times": 0.35}, {"if": "year", "from": 230, "to": 260, "times": 0.3}], "so": true},
         {"feel": "fear", "by": 0.45, "of": "height", "who": "mates", "p": 0.35, "more": [{"if": "year", "from": 164, "to": 166, "times": 0}], "says": "was on the rope when it parted", "so": true},
         {"feel": "fear", "by": 0.45, "of": "height", "who": "mates", "p": 0.35, "more": [{"if": "year", "from": 166, "to": 164, "times": 0}], "says": "was in the cage when the rope parted and the catches bit", "so": true},
         {"feel": "shame", "by": 0.35, "of": "machine", "who": "worker", "says": "was at the lever when the rope parted", "so": true},
@@ -66,7 +66,7 @@
         {"need": "lawyer/somebody accused", "who": "boss", "p": 0.3, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 171, "to": 169, "times": 0}], "so": true},
         {"news": "The winding rope parts at the pit in {place}.", "weight": 0.9, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "so": true},
         {"name": -0.15, "p": 0.08, "more": [{"if": "year", "from": 160, "to": 180, "times": 0.45}, {"if": "year", "from": 205, "to": 225, "times": 0.3}, {"if": "firm.mark/hurried winding", "from": 0, "to": 1, "times": 2.5}]},
-        {"kill": "wound up over the wheel at the top of the shaft", "who": "mates", "p": 0.07, "more": [{"if": "year", "from": 170, "to": 190, "times": 0.4}], "so": true},
+        {"kill": "wound up over the wheel at the top of the shaft", "who": "mates", "p": 0.07, "more": [{"if": "year", "from": 170, "to": 190, "times": 0.4}, {"if": "year", "from": 230, "to": 260, "times": 0.3}], "so": true},
         {"need": "doctor/broken bone", "who": "mates", "p": 0.22, "so": true},
         {"feel": "shame", "by": 0.55, "of": "machine", "who": "worker", "says": "wound men up over the wheel at the top of the shaft", "so": true},
         {"feel": "fear", "by": 0.55, "of": "machine", "who": "worker", "p": 0.35, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "says": "could not take hold of the lever without shaking", "so": true},
@@ -86,7 +86,7 @@
         {"till": -4, "who": "client", "p": 0.5},
         {"need": "colliery manager/strike at the pit", "p": 0.015},
         {"name": -0.08, "p": 0.012, "more": [{"if": "firm.mark/worn brake", "from": 1, "to": 0, "times": 0}, {"if": "year", "from": 225, "to": 255, "times": 0.5}]},
-        {"kill": "when the brake gave and they ran to the bottom of the shaft", "who": "mates", "p": 0.16, "so": true},
+        {"kill": "when the brake gave and they ran to the bottom of the shaft", "who": "mates", "p": 0.16, "more": [{"if": "year", "from": 230, "to": 260, "times": 0.3}], "so": true},
         {"need": "doctor/broken bone", "who": "mates", "p": 0.3, "so": true},
         {"feel": "fear", "by": 0.6, "of": "machine", "who": "worker", "says": "hauled on the brake and felt nothing hold", "so": true},
         {"mark": "worn brake", "on": "firm", "for": 0, "who": "client", "so": true},
@@ -194,7 +194,7 @@
       ],
       "undone": [
         {"till": -8, "who": "client"},
-        {"feel": "fear", "by": 0.35, "of": "height", "who": "all", "share": 0.01, "more": [{"if": "who.works", "from": 1, "to": 0, "times": 0}], "says": "climbed up the guides out of a stuck cage"}
+        {"feel": "shame", "by": 0.25, "of": "mine", "who": "client", "p": 0.5, "says": "let men climb up the guides out of a stuck cage"}
       ]
     }
   ],
