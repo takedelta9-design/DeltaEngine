@@ -24,14 +24,14 @@ The rates are guesses that keep the brewer's hands busy.
 Asks: brewer (spoiled brew), cooper (leaking barrel), doctor, bonesetter, apothecary, innkeeper (evening, drinking too much), police officer (quarrel at home), storekeeper (credit), lawyer. Is asked by the brewer for vats and casks.
 
 ## 5. Measured
-Tried with brewer, cook, innkeeper, roofer, healer, doctor, bonesetter, police officer and storekeeper beside it. 152 at the end, busy 31 %. A year at the end: casks 668, vats 291, malt floors 201. Dangers: free beer 2 to 4 (until 240), cask 2.6 (0.04 dead), found asleep 0.6, free beer stopped 0.2 to 0.9 (170 to 270), malt arm 0.5 to 1.6 (until 210). Vat deaths 0.04 a year. Nothing has to be changed.
+Tried together with the 81 finished cards and the other three of this group. 221 at the end, busy 18 %. A year at the end: casks 566, vats 251, malt floors 175. Dangers: free beer 3 (until 240), cask 5.3 (0.02 dead), found asleep 1.1 to 1.8, free beer stopped 0.3 to 0.7 (170 to 270), malt arm up to 1.2 (until 210). Vat deaths 0 to 0.08 a year, about one in twenty years. Nothing has to be changed.
 
 For comparison: a US count of 1944 gave brewing about 64 disabling injuries in a million hours, far more than here. Here only injuries that are remembered or keep somebody home are counted.
 
 Three lives:
-- Iris Hart took over the Hazelham brewery, took to the free pints at 45, let a brew go sour and at 47, when nobody would go down, went into the vat herself. Gilbert Turner, 59, went down after her. Neither came up (year 101).
-- Marek Zima, 17, hauled a mate out of a vat by the collar. At 23 he went down after another and did not come up (year 141).
-- "had Luisa Arroyo come home sober once the works beer was stopped" (year 199).
+- Estela Peralta, 17, "hauled Marta Prado up out of a vat by the collar" (year 48).
+- Helga Moe, 38, dies "going down into a vat after a mate" (year 189).
+- Dragan Baran "could not stop at the free pints", then "drank more than was good for them" and dies "of drink" at 31 (year 69).
 
 ## 6. In the game
 Wooden shovels scrape at dawn on the malting floor. Steam and the smell of wet oak. At noon the ration jug goes round; in the evening the hands sit on empty casks. In a world with the dead: a vat is a place to hide, and the bad air in it kills whoever hides there too long; casks roll over what comes up a ramp.
