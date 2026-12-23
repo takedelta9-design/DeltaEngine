@@ -26,19 +26,20 @@ Dangers, a mayor a year: sleepless 0.05, enemies at the door 0.007 (far more wit
 
 ## 4. Threads
 **Asks:** scribe then clerk (letters to the county), labourer, engineer, accountant, police officer, lawyer, healer then doctor, bonesetter, carter, woodcutter, street keeper, delivery driver, technician, watchman, storekeeper, apothecary's assistant.
+The lawyer is asked when a blow in a feud kills and when the mayor is accused over the chest. Before 170 that court is another mayor standing in.
 **Is asked:** any card may ask for the three works in the roster.
 The other one in a case is one real neighbour, half the time somebody there is already something with. So friends get let off again and old enemies meet again.
 
 ## 5. Measured
-`try_job.py`, the plumber the only other card: 159 mayors, busy 14 %. "nothing that has to be changed".
-A year (years 251 to 300): money 53 (14 % badly), feud 124 (21 %, 0.26 dead), winter 6.6 (19 %, 0.6 dead), bread 56 (11 %), road 9 (23 %), dues 22 (16 %). Sleepless 6.7, enemies 2.3, accused 1.2, thrown on the road 1.4 (0.1 dead). The road follows the sicknesses: in other runs it was 0.1.
-The same works with no mayor (a test card under a title nobody has then): 2.7 die and 12 are hurt a year, against about 1 dead with mayors. Years 151 to 200, winter alone: 4.9 dead against 1.0.
+`try_job.py` with the cards of mayor, police officer, watchman, lawyer and plumber together: 160 mayors, busy 13 %. "nothing that has to be changed".
+A year (years 251 to 300): money 54 (13 % badly), feud 125 (19 %, 0.06 to 0.18 dead from run to run), winter 5.7 (23 %, 0.5 dead), bread 60 (12 %), road 4 (25 %), dues 22 (14 %). Sleepless 6.9, enemies 2.9, accused 1.1, thrown on the road 1.4 (0.06 dead). The road follows the sicknesses: between runs it was 0.1 to 9.
+The same works with no mayor (a test card under a title nobody has then, only the plumber beside it): 3.0 die and 11 are hurt a year, against 0.6 dead with mayors. Years 151 to 200, winter alone: 4.5 dead against 1.1.
 
-**To look at, and why it stays.** The `who.age` gates are said to change nothing. The check holds them against the ages of grown-ups only; the street has children in it. `person.lame` and `person.weary` are 0 in this run because no card here lames or tires anybody. The guide's table has both above that.
+**To look at, and why it stays.** The `who.age` gates are said to change nothing. The check holds them against the ages of grown-ups only; the street has children in it. `person.lame` is 0 in this run because no card here lames anybody for good. The guide's table has it above that.
 
 Three lives it printed:
-- **Niall Campbell** of Strathavon: "was accused by Niamh Breen of taking from the common chest" (48), "had the store key in a winter that people did not live through" (52), "brought the whole place through a hard winter" (55). In 57: "Dies on the road, going to plead for the place at 42".
-- **Ana Kral**, 69, of Galamar: "was made by Angelo Malik to pay the same dues twice over", and a year later "to pay for those who could not".
+- **Oisin Brogan**, mayor, 44 to 47: "came up short when the county asked for the dues", "found the store empty before the snow was gone", "got the money and saw it built", and then "had the store key in a winter that people did not live through".
+- **Adela Fuentes**, 62: "had a field cut in two by Niamh Dunn for a road that was never finished", and a year later "was made by Niamh Dunn to pay the same dues twice over".
 - **Elin Forsberg** came over the sea to Hallby in year 4. In year 5 she had a son, and "Dies of a blow struck in a feud between neighbours at 30".
 
 ## 6. In the game (for later)

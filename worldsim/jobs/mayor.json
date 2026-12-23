@@ -89,9 +89,9 @@
         { "feel": "anger", "by": 0.14, "of": "law", "who": "street", "p": 0.02, "says": "thought the mayor had favoured the wrong side", "more": [{ "if": "who.age", "from": 17, "to": 14, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }] }
       ],
       "bad": [
-        { "kill": "of a blow struck in a feud between neighbours", "who": "client", "p": 0.01 },
+        { "kill": "of a blow struck in a feud between neighbours", "who": "client", "p": 0.005 },
         { "feel": "shame", "by": 0.75, "of": "law", "who": "other", "p": 0.6, "says": "struck the blow that killed {other}", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 17, "to": 14, "times": 0 }] },
-        { "need": "lawyer/somebody accused", "who": "other", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "news": "A quarrel between neighbours in {place} ends with {who} dead.", "weight": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.4, "of": "law", "who": "client", "says": "swore that {other} would pay for that ruling yet", "more": [{ "if": "who.hot", "from": 0.4, "to": 0.55, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
         { "feel": "anger", "by": 0.3, "of": "law", "who": "client", "says": "was told to give way to {other}", "more": [{ "if": "who.hot", "from": 0.55, "to": 0.4, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
@@ -102,7 +102,7 @@
         { "wear": 0.02, "p": 0.4 },
         { "feel": "weary", "by": 0.15, "of": "crowd", "who": "worker", "p": 0.4, "says": "was shouted at by both sides of a feud" },
         { "feel": "anger", "by": 0.12, "of": "law", "who": "family", "p": 0.5, "says": "grew up hearing at every meal what sort {other} was", "more": [{ "if": "who.age", "from": 12, "to": 15, "times": 0 }] },
-        { "need": "police officer/brawl in the street", "who": "client", "p": 0.35 },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.3 },
         { "need": "lawyer/quarrel over land", "who": "client", "p": 0.3, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
         { "need": "healer/evil eye", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] }
       ],
@@ -110,6 +110,7 @@
         { "kill": "of a blow struck in a feud between neighbours", "who": "client", "p": 0.006 },
         { "news": "A quarrel between neighbours in {place} ends with {who} dead.", "weight": 0.7, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "shame", "by": 0.75, "of": "law", "who": "other", "p": 0.6, "says": "struck the blow that killed {other}", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 17, "to": 14, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.6, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.18, "of": "law", "who": "family", "says": "the feud with {other} that nobody put an end to" },
         { "feel": "fear", "by": 0.2, "of": "night", "who": "family", "p": 0.1, "says": "lay awake for fear of what {other} might do" },
         { "wear": 0.03, "p": 0.4 },
@@ -164,8 +165,8 @@
         { "tie": -0.5, "who": "other" },
         { "tie": -0.3, "who": "street", "p": 0.5 },
         { "name": -0.15 },
-        { "need": "healer/fever to watch", "who": "street", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
-        { "need": "doctor/high fever", "who": "street", "p": 0.2, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "street", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "street", "p": 0.12, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "news": "Hungry winter in {place}: the store is empty and they blame {who}.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 199, "to": 200, "times": 0 }] },
         { "news": "{place} sits days in the cold and the dark, and they ask what {who} has been doing.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 200, "to": 199, "times": 0 }] }
       ],
@@ -174,8 +175,8 @@
         { "news": "{place} buries its dead after a winter that nobody had made ready for.", "weight": 0.9, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.3, "of": "cold", "who": "street", "p": 0.3, "says": "the winter when nobody came to help" },
         { "feel": "weary", "by": 0.2, "of": "cold", "who": "street", "p": 0.4, "says": "a winter of burning the furniture" },
-        { "need": "healer/fever to watch", "who": "street", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
-        { "need": "doctor/high fever", "who": "street", "p": 0.12, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] }
+        { "need": "healer/fever to watch", "who": "street", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "street", "p": 0.15, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] }
       ]
     },
     {
@@ -356,7 +357,7 @@
         { "tie": -0.35, "who": "street", "p": 0.5 },
         { "name": -0.35 },
         { "need": "accountant/books that do not add up", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 82, "to": 81, "times": 0 }] },
-        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 170, "to": 169, "times": 0 }] },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.5 },
         { "news": "{who} of {place} stands accused of taking from the common chest.", "weight": 0.5 }
       ]
     },
