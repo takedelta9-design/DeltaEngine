@@ -96,8 +96,8 @@
       "says": "had a yard of empty bottles come back to be washed",
       "done": [
         { "name": 0.01 },
-        { "feel": "joy", "by": 0.1, "of": "money", "who": "street", "p": 0.01, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 } ], "says": "pushed a barrow of empties back to the brewery for the coins" },
-        { "purse": 0.3, "who": "street", "p": 0.03, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 } ] }
+        { "feel": "joy", "by": 0.1, "of": "money", "who": "street", "p": 0.01, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ], "says": "pushed a barrow of empties back to the brewery for the coins" },
+        { "purse": 0.3, "who": "street", "p": 0.03, "more": [ { "if": "who.age", "from": 13, "to": 17, "times": 0 }, { "if": "who.age", "from": 7, "to": 5, "times": 0 } ] }
       ],
       "bad": [
         { "need": "doctor/burn", "who": "worker", "p": 0.12, "call": "soda" },

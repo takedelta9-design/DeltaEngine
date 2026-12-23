@@ -23,12 +23,12 @@ The rates are guesses. A US count of 1944 gave bottling about 52 disabling injur
 Asks: carter, loader, doctor, apothecary, lawyer, fitter. Nobody asks the bottler.
 
 ## 5. Measured
-Tried with brewer, brewery worker, cooper, carter, doctor, innkeeper, cook and storekeeper beside it. 275 at the end, busy 20 %. A year: bottles 730 to 1220, broken glass 220 to 330, empties 250 to 330 until 250. Dangers: burst 7 to 10, line 4 to 7, wrists 6 to 9, deaf 5, machine 0.5 to 1.6. Nothing has to be changed.
+Tried together with the 81 finished cards and the other three of this group. 289 at the end, busy 18 %. A year from 151 on: bottles 475 to 1134, broken glass 170 to 244, empties 160 to 260 until 250 and 33 after. Dangers: burst 6 to 9, line 4 to 7, wrists 5 to 9, deaf 4 to 6, machine 0.5 to 1.4. Nothing has to be changed.
 
 Three lives:
-- Einar Norgaard lost the sight of an eye to a bursting bottle (year 170).
-- Yuri Svoboda, 91, found a snail in a bottle filled by Natalia Belov (year 156).
-- Dino Pardo, 4, pushed a barrow of empties back to the brewery for the coins (year 164).
+- Lena Strom, 32, lost the sight of an eye to a bursting bottle (year 207).
+- Abel Thorne, 67, found a snail in a bottle filled by Wendy Juhl (year 172).
+- Sorcha Coyle, 11, pushed a barrow of empties back to the brewery for the coins (year 197).
 
 ## 6. In the game
 Clink and hiss from seven. Crates on the pavement, steam from the washing tubs, a belt that never stops. Late the floor is loud enough to talk with hands only. In a world with the dead: bottles carry water and fire, broken ones cut what walks on them, and a wall of crates is quick to build.
