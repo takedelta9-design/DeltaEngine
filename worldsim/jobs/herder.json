@@ -255,7 +255,7 @@
       "of": ["road", "stranger"],
       "says": "was robbed on the way home from the market",
       "then": [
-        { "kill": "killed for the market purse on the road home", "who": "worker", "p": 0.02 },
+        { "kill": "at the hands of a robber on the road home from market", "who": "worker", "p": 0.02 },
         { "feel": "anger", "by": 0.35, "of": "stranger", "who": "worker", "p": 0.7 },
         { "pay": 60, "who": "other" },
         { "need": "police officer/theft", "who": "worker", "p": 0.7 },
@@ -276,19 +276,6 @@
         { "need": "doctor/worn lungs", "who": "worker", "p": 0.8, "more": [ { "if": "year", "from": 91, "to": 89, "times": 0 } ] },
         { "need": "healer/fever to watch", "who": "worker", "p": 0.6, "more": [ { "if": "year", "from": 89, "to": 91, "times": 0 } ] },
         { "feel": "weary", "by": 0.2, "of": "work", "who": "worker", "p": 0.6 }
-      ]
-    },
-    {
-      "id": "gas at the slurry pit",
-      "rate": 0.002,
-      "years": [215, 999],
-      "of": ["gas"],
-      "says": "was overcome by gas at the slurry pit",
-      "then": [
-        { "kill": "overcome by gas at the slurry pit", "who": "worker", "p": 0.06 },
-        { "hurt": [3, 20], "who": "worker", "lasting": 0.03 },
-        { "feel": "fear", "by": 0.3, "of": "gas", "who": "worker", "p": 0.5 },
-        { "feel": "fear", "by": 0.2, "of": "gas", "who": "kin", "p": 0.4, "more": [ { "if": "case.dead", "from": 0, "to": 1, "times": 0 } ], "says": "the day the slurry gas nearly took {by}" }
       ]
     },
     {
