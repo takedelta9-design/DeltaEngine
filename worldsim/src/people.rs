@@ -800,7 +800,7 @@ impl Sim<'_> {
                 continue;
             }
             let x = self.rng.next();
-            let cause = if a < 1.0 { Cause::Infancy } else if a > 74.0 && x < 0.75 { Cause::Age } else if a > 45.0 && x < 0.5 { Cause::Heart } else if x > 0.95 && water && a > 3.0 { Cause::Drowned } else if x > lerp(0.82, 0.45, better) { Cause::Accident } else { Cause::Fever };
+            let cause = if a < 1.0 { Cause::Infancy } else if a > 74.0 && x < lerp(0.75, 0.85, better) { Cause::Age } else if a > 45.0 && x < lerp(0.5, 0.82, better) { Cause::Heart } else if x > 0.95 && water && a > 3.0 && (a < 45.0 || x > 0.985) { Cause::Drowned } else if x > if a > 45.0 { lerp(0.88, 0.95, better) } else { lerp(0.82, 0.45, better) } { Cause::Accident } else { Cause::Fever };
             if a >= 100.0 && !self.news.iter().any(|n| n.text.ends_with("the first to live that long.")) {
                 let t = format!("{} dies at {}, the first to live that long.", self.called(p), a as i32);
                 let at = self.place(p);
@@ -1419,7 +1419,7 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     let strains = list(s.strains.iter().map(|x| format!("{{\"germ\":{},\"from\":{},\"till\":{},\"first\":{},\"place\":{},\"cases\":{},\"dead\":{},\"peak\":{},\"seen\":{}}}", x.germ, x.from, if x.now > 0 { book::TODAY } else { x.till }, x.first, x.place, x.cases, x.dead, x.peak, list(x.seen.iter().map(|w| format!("[{},{},{}]", w.0, w.1, id(w.2))).collect()))).collect());
     let germs = list(GERMS.iter().map(|g| q(g.name)).collect());
     let wares = list(trades::WARES.iter().map(|w| format!("{{\"name\":{},\"unit\":{},\"usual\":{:.1},\"goods\":{}}}", q(w.name), q(w.unit), w.usual, w.goods)).collect());
-    let kinds = list(trades::TRADES.iter().map(|t| format!("{{\"name\":{},\"ware\":{},\"turn\":{},\"public\":{},\"boss\":{},\"hand\":{},\"called\":{}}}", words_of(&t.name), t.ware, t.turn, t.public, words_of(&t.boss), words_of(&t.hand), words_of(&t.called.iter().map(|c| c.0).collect::<Vec<_>>()))).collect());
+    let kinds = list(trades::TRADES.iter().map(|t| format!("{{\"name\":{},\"ware\":{},\"turn\":{},\"public\":{},\"boss\":{},\"hand\":{},\"called\":{}}}", words_of(&t.name), t.ware, t.turn, t.public, words_of(&t.boss), words_of(&t.hand.map(|h| h.split('+').next().unwrap())), words_of(&t.called.iter().map(|c| c.0).collect::<Vec<_>>()))).collect());
     let mut words = format!("{{\"rooms\":2,\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", q(trades::INNS_1), q(trades::INNS_2), v.from.0, v.from.1, v.wide).into_bytes();
     words.resize(words.len().div_ceil(4) * 4, b' ');
     let mut o: Vec<u8> = vec![];
