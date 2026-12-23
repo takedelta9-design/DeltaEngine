@@ -1,0 +1,300 @@
+{
+  "job": "station engineer",
+  "titles": ["station engineer"],
+  "about": "Runs the power station and answers for every window that is lit, or dark.",
+  "years": 6,
+  "age": 25,
+  "near": ["engineer", "fitter", "electrician"],
+  "draw": { "curious": 0.6, "hard": 0.3, "bold": 0.1, "hot": -0.3 },
+  "hours": [6, 20],
+  "of": ["power", "machine"],
+  "works": [
+    {
+      "id": "power for the town",
+      "to": "place",
+      "rate": 0.025,
+      "years": [192, 999],
+      "at": ["Power station"],
+      "around": true,
+      "more": [
+        { "if": "place.mark/grid", "from": 0, "to": 1, "times": 0 },
+        { "if": "place.has/Power station", "from": 0, "to": 1, "times": 12 },
+        { "if": "place.people", "from": 30, "to": 400, "times": 4 },
+        { "if": "year", "from": 196, "to": 225, "times": 2 }
+      ],
+      "days": 40,
+      "hands": 6,
+      "wait": 300,
+      "risk": 0.15,
+      "dues": true,
+      "of": ["power", "work"],
+      "says": "had the power brought into the town",
+      "done": [
+        { "mark": "grid", "on": "place" },
+        { "mark": "street lights", "on": "place", "p": 0.5 },
+        { "news": "{by} throws the big switch, and {place} has electric light.", "weight": 0.8 },
+        { "feel": "joy", "by": 0.18, "of": "power", "who": "all", "share": 0.07, "more": [{ "if": "year", "from": 215, "to": 235, "times": 0.3 }], "says": "saw the lamps come on along the street for the first time" },
+        { "feel": "fear", "by": 0.18, "of": "power", "who": "all", "share": 0.015, "more": [{ "if": "who.age", "from": 40, "to": 65, "times": 4 }, { "if": "year", "from": 200, "to": 225, "times": 0 }], "says": "would not walk under the new wires" },
+        { "feel": "pride", "by": 0.4, "of": "work", "who": "worker", "p": 0.35, "says": "brought the light to a whole town" },
+        { "need": "electrician/light in the house", "who": "all", "share": 0.08 },
+        { "feel": "anger", "by": 0.3, "of": "house", "who": "other", "p": 0.35, "call": "poles", "says": "found the line poles set across their ground by {by}" },
+        { "tie": -0.35, "who": "other", "so": "poles" },
+        { "need": "lawyer/quarrel over land", "who": "other", "so": "poles", "p": 0.4 },
+        { "tie": 0.12, "who": "street" },
+        { "name": 0.12 }
+      ],
+      "bad": [
+        { "mark": "grid", "on": "place" },
+        { "need": "technician/line down", "after": [20, 600] },
+        { "kill": "on a wire of the new line that was left bare", "cause": "accident", "who": "street", "p": 0.012, "more": [{ "if": "year", "from": 215, "to": 250, "times": 0.3 }] },
+        { "feel": "shame", "by": 0.6, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody died on a line they had strung in a hurry" },
+        { "feel": "anger", "by": 0.6, "of": "power", "who": "bereaved", "says": "never forgave {by} the wire that was left bare" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "all", "share": 0.04, "more": [{ "if": "who.age", "from": 18, "to": 17, "times": 0 }], "says": "paid for a light that came and went all winter" },
+        { "need": "mayor/feud in the town", "p": 0.2 },
+        { "name": -0.12 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "dark", "who": "all", "share": 0.03, "says": "was promised electric light year after year" }
+      ]
+    },
+    {
+      "id": "turbine out of true",
+      "to": "firm",
+      "at": ["Power station"],
+      "rate": 1.4,
+      "years": [192, 999],
+      "more": [
+        { "if": "firm.age", "from": 8, "to": 60, "times": 2 },
+        { "if": "year", "from": 240, "to": 285, "times": 0.5 }
+      ],
+      "days": 8,
+      "hands": 3,
+      "wait": 10,
+      "risk": 0.14,
+      "risk_more": [
+        { "if": "worker.hot", "from": 0.3, "to": 0.8, "times": 1.8 },
+        { "if": "worker.years", "from": 2, "to": 15, "times": 0.6 }
+      ],
+      "alone": 0.1,
+      "near": ["fitter", "engineer"],
+      "of": ["machine", "power"],
+      "says": "a turbine at the station ran out of true",
+      "done": [
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.07, "says": "heard the turbine was wrong before any needle moved" },
+        { "need": "fitter/engine to put together", "who": "client", "p": 0.12 },
+        { "tie": 0.08, "who": "crew" }
+      ],
+      "bad": [
+        { "kill": "when a turbine blade tore loose", "who": "mates", "p": 0.012 },
+        { "kill": "when a turbine blade tore loose", "who": "worker", "p": 0.004 },
+        { "feel": "shame", "by": 0.55, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had kept a shaking turbine running and lost a mate to it" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "crew", "p": 0.25, "says": "felt the floor shake as a turbine ran itself to pieces" },
+        { "till": -40, "who": "client" },
+        { "need": "fitter/engine to put together", "who": "client", "p": 0.5 },
+        { "need": "station engineer/blackout", "p": 0.5 },
+        { "name": -0.08 }
+      ],
+      "undone": [
+        { "need": "station engineer/blackout", "p": 0.4 },
+        { "till": -30, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "noise", "who": "staff", "share": 0.4, "says": "worked beside a turbine that shook the whole hall" }
+      ]
+    },
+    {
+      "id": "coal running short",
+      "to": "firm",
+      "at": ["Power station"],
+      "rate": 0.6,
+      "years": [192, 999],
+      "season": "winter",
+      "more": [
+        { "if": "place.frost", "from": 0.4, "to": 0.95, "times": 3 },
+        { "if": "year", "from": 245, "to": 285, "times": 0.4 }
+      ],
+      "days": 4,
+      "wait": 12,
+      "risk": 0.2,
+      "alone": 0.2,
+      "near": ["engineer"],
+      "of": ["power", "cold"],
+      "says": "the coal ran short at the station and somebody had to go dark",
+      "done": [
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.15, "says": "brought the town through the winter on the last of the coal" },
+        { "feel": "anger", "by": 0.12, "of": "dark", "who": "street", "p": 0.15, "says": "found their street dark so that others could have light" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "other", "p": 0.3, "call": "cut off", "says": "was cut off first when {by} shared out the last of the coal" },
+        { "tie": -0.4, "who": "other", "so": "cut off" },
+        { "need": "mayor/feud in the town", "who": "other", "so": "cut off", "p": 0.25 },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "need": "station engineer/blackout" },
+        { "till": -20, "who": "client" },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.4, "says": "miscounted the coal and ran the town dry in midwinter" },
+        { "name": -0.1 }
+      ],
+      "undone": [
+        { "need": "station engineer/blackout", "p": 0.7 },
+        { "till": -25, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "cold", "who": "staff", "share": 0.3, "says": "a winter of guessing how long the coal would last" }
+      ]
+    },
+    {
+      "id": "boiler to pass as sound",
+      "to": "firm",
+      "at": ["Power station"],
+      "rate": 1,
+      "years": [192, 999],
+      "more": [
+        { "if": "firm.age", "from": 8, "to": 60, "times": 1.6 },
+        { "if": "year", "from": 245, "to": 285, "times": 0.7 }
+      ],
+      "days": 9,
+      "hands": 2,
+      "wait": 40,
+      "risk": 0.1,
+      "risk_more": [
+        { "if": "worker.hot", "from": 0.3, "to": 0.8, "times": 1.8 }
+      ],
+      "alone": 0.15,
+      "near": ["engineer"],
+      "of": ["machine", "fire"],
+      "says": "a boiler at the station was due to be passed as sound",
+      "done": [
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.08, "call": "crack", "says": "found a crack in the boiler the others had walked past" },
+        { "feel": "anger", "by": 0.2, "of": "power", "who": "other", "so": "crack", "p": 0.4, "says": "wanted the light back and was told by {by} that the boiler would stay cold" },
+        { "tie": -0.2, "who": "other", "so": "crack" },
+        { "tie": 0.08, "who": "crew" }
+      ],
+      "bad": [
+        { "till": -10, "who": "client" },
+        { "till": -60, "who": "client", "p": 0.14, "call": "burst" },
+        { "kill": "when a boiler burst at the power station", "who": "mates", "p": 0.16, "so": "burst" },
+        { "kill": "when a boiler burst at the power station", "who": "worker", "p": 0.04, "so": "burst" },
+        { "need": "doctor/burn", "who": "mates", "p": 0.3, "so": "burst" },
+        { "need": "station engineer/blackout", "so": "burst" },
+        { "news": "A boiler bursts at the power station of {place}.", "weight": 0.8, "so": "burst" },
+        { "feel": "fear", "by": 0.45, "of": "fire", "who": "mates", "so": "burst", "p": 0.5, "says": "was blown off their feet when the boiler burst" },
+        { "feel": "shame", "by": 0.7, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "had passed as sound the boiler that burst" },
+        { "feel": "anger", "by": 0.7, "of": "work", "who": "bereaved", "says": "never forgave {by} for passing that boiler as sound" },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "name": -0.25, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "till": -40, "who": "client", "p": 0.02, "call": "burst" },
+        { "kill": "when a boiler burst at the power station", "who": "staff", "p": 0.12, "so": "burst" },
+        { "need": "station engineer/blackout", "so": "burst" },
+        { "news": "A boiler nobody had looked inside bursts at the power station of {place}.", "weight": 0.8, "so": "burst" },
+        { "feel": "fear", "by": 0.15, "of": "machine", "who": "staff", "share": 0.2, "says": "worked beside a boiler nobody had looked inside for years" }
+      ]
+    },
+    {
+      "id": "blackout",
+      "to": "place",
+      "rate": 0.035,
+      "years": [193, 999],
+      "at": ["Power station"],
+      "around": true,
+      "more": [
+        { "if": "place.mark/grid", "from": 1, "to": 0, "times": 0.3 },
+        { "if": "place.frost", "from": 0.45, "to": 0.95, "times": 2.5 },
+        { "if": "year", "from": 205, "to": 235, "times": 2 },
+        { "if": "year", "from": 250, "to": 290, "times": 0.35 },
+        { "if": "place.people", "from": 40, "to": 500, "times": 2 }
+      ],
+      "days": 2,
+      "hands": 4,
+      "wait": 3,
+      "urgent": true,
+      "risk": 0.14,
+      "alone": 0.35,
+      "dues": true,
+      "near": ["electrician", "engineer"],
+      "of": ["power", "dark"],
+      "says": "the whole town went dark",
+      "done": [
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.1, "says": "had the whole town lit again before midnight" },
+        { "feel": "joy", "by": 0.1, "of": "family", "who": "all", "share": 0.03, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 13, "to": 15, "times": 0.2 }], "says": "the night the lights failed and everybody sat round one candle" },
+        { "need": "doctor/broken bone", "who": "all", "share": 0.001, "more": [{ "if": "who.age", "from": 55, "to": 75, "times": 4 }] },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "kill": "of cold in an unheated house while the town was dark", "cause": "illness", "who": "all", "share": 0.05, "p": 0.04, "more": [{ "if": "who.age", "from": 75, "to": 55, "times": 0 }, { "if": "year", "from": 245, "to": 225, "times": 0 }, { "if": "place.frost", "from": 0.8, "to": 0.4, "times": 0.2 }] },
+        { "feel": "anger", "by": 0.2, "of": "dark", "who": "all", "share": 0.04, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.1 }], "says": "sat nights in the dark while nobody could say when the light would come back" },
+        { "feel": "fear", "by": 0.2, "of": "dark", "who": "all", "share": 0.03, "more": [{ "if": "who.age", "from": 9, "to": 14, "times": 0 }], "says": "lay awake when the whole town was black" },
+        { "need": "fire fighter/house fire", "who": "all", "share": 0.004 },
+        { "need": "police officer/theft", "who": "all", "share": 0.01 },
+        { "shut": 3, "who": "all", "share": 0.02, "more": [{ "if": "year", "from": 235, "to": 205, "times": 0 }] },
+        { "need": "colliery manager/pumps failing", "p": 0.35 },
+        { "need": "fish packer/spoiled fish", "p": 0.3, "more": [{ "if": "year", "from": 235, "to": 215, "times": 0 }] },
+        { "need": "baker/no bread in the morning", "p": 0.25, "more": [{ "if": "year", "from": 245, "to": 225, "times": 0 }] },
+        { "need": "mayor/feud in the town", "p": 0.12 },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.25, "says": "left a whole town in the dark for nights" },
+        { "name": -0.1 },
+        { "news": "{place} has been dark for days, and the talk is all of {by} at the power station.", "weight": 0.5, "p": 0.3 }
+      ],
+      "undone": [
+        { "kill": "of cold in an unheated house while the town was dark", "cause": "illness", "who": "all", "share": 0.05, "p": 0.06, "more": [{ "if": "who.age", "from": 75, "to": 55, "times": 0 }, { "if": "year", "from": 245, "to": 225, "times": 0 }, { "if": "place.frost", "from": 0.8, "to": 0.4, "times": 0.2 }] },
+        { "feel": "anger", "by": 0.25, "of": "dark", "who": "all", "share": 0.06, "more": [{ "if": "who.home.mark/power", "from": 1, "to": 0, "times": 0.1 }], "says": "the week the town stayed dark and nobody came" },
+        { "need": "fire fighter/house fire", "who": "all", "share": 0.006 },
+        { "need": "police officer/theft", "who": "all", "share": 0.015 },
+        { "need": "colliery manager/pumps failing", "p": 0.4 },
+        { "need": "mayor/feud in the town", "p": 0.2 },
+        { "news": "The lamps of {place} stay out for a week, and candles sell for the price of bread.", "weight": 0.6, "p": 0.2 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "flash at the switchboard",
+      "rate": 0.03,
+      "years": [192, 999],
+      "of": ["power"],
+      "more": [
+        { "if": "person.bold", "from": 0.3, "to": 0.8, "times": 2 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.5 },
+        { "if": "year", "from": 225, "to": 270, "times": 0.3 }
+      ],
+      "says": "stood in the flash of a switch that blew",
+      "then": [
+        { "kill": "in a flash at the switchboard", "who": "worker", "p": 0.05 },
+        { "feel": "grief", "by": 0.35, "of": "power", "who": "crew", "so": true, "says": "was in the switch room when {by} was killed" },
+        { "news": "{who}, who ran the power station at {place}, is killed at the switchboard.", "weight": 0.5, "so": true },
+        { "need": "doctor/burn", "else": true, "p": 0.6 },
+        { "feel": "fear", "by": 0.3, "of": "power", "who": "worker", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "fetched out at night",
+      "rate": 0.05,
+      "years": [192, 999],
+      "of": ["work"],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 20, "times": 2 },
+        { "if": "year", "from": 250, "to": 290, "times": 0.5 }
+      ],
+      "says": "was fetched out of bed for the station night after night",
+      "then": [
+        { "feel": "weary", "by": 0.18, "of": "work", "who": "worker" },
+        { "feel": "anger", "by": 0.15, "of": "family", "who": "kin", "p": 0.25, "call": "cold supper", "says": "ate alone while {by} was down at the station again" },
+        { "tie": -0.1, "who": "kin", "so": "cold supper" }
+      ]
+    },
+    {
+      "id": "roar of the hall",
+      "rate": 0.015,
+      "years": [192, 999],
+      "of": ["noise"],
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 25, "times": 4 },
+        { "if": "year", "from": 245, "to": 285, "times": 0.25 }
+      ],
+      "says": "grew hard of hearing in the roar of the turbine hall",
+      "then": [
+        { "hurt": [1, 3], "lasting": 0.11, "who": "worker" }
+      ]
+    }
+  ]
+}
