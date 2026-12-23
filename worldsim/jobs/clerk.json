@@ -139,7 +139,7 @@
       "done": [
         { "purse": 40, "who": "client" },
         { "mark": "claim paid", "on": "person", "who": "client", "for": 20 },
-        { "feel": "joy", "by": 0.18, "of": "money", "who": "client", "p": 0.12, "says": "got what was owed them, with {by}'s help" },
+        { "feel": "joy", "by": 0.18, "of": "money", "who": "client", "p": 0.08, "says": "got what was owed them, with {by}'s help" },
         { "tie": 0.2, "who": "client" },
         { "name": 0.02 }
       ],
