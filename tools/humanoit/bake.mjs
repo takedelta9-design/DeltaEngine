@@ -1,6 +1,6 @@
 // The people of the game out of Humanoit (https://github.com/azakhary/humanoit):
 //   node tools/humanoit/bake.mjs <humanoit's folder> <its home with PrivateAssets> assets/humans [--jobs 4]
-// writes assets/humans/body.bin (read by src/human.rs). Humanoit's program is MIT; the people it opens are MetaHuman data under Epic's Unreal Engine
+// writes assets/humans/body.bin (read by src/human.rs) and teeth.png. Humanoit's program is MIT; the people it opens are MetaHuman data under Epic's Unreal Engine
 // terms: they may be part of a game, with any engine, but neither they nor body.bin belong into a public repository, and nothing made here may be used
 // to build a database or to train or test an AI. See CREDITS.md.
 import {fork} from 'node:child_process'
@@ -13,6 +13,7 @@ import {coarse, corners as solve, refined} from './mesh.mjs'
 import {BONES, skeleton} from './skeleton.mjs'
 import {corners, faces, sliders} from './people.mjs'
 import {brows} from './brows.mjs'
+import {teeth} from './teeth.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const HEAD = {values: {}, symmetry: true, edits: {}, strokes: {}, pairedLayout: true, pins: [], transforms: {}, blend: {}, blendMode: 'both', hfVariant: 0, hfStrength: 1, hfRegions: {}, expression: {}, rawExpression: {}, lashes: 'default', teeth: {}, globalDelta: 1, detailScale: 1, scale: 1, added: [], removed: [], preset: 'neutral'}
@@ -25,12 +26,17 @@ async function workshop(repo, home) {
   const h = await openHumanoit(repo, home), {body} = h
   const measure = JSON.parse(await readFile(join(HERE, 'measure.json'), 'utf8'))
   const zero = new Array(body.rawNames.length).fill(0)
+  let bite // the teeth, made on the average face
   function show(s = {}) {
     const m = body.evaluate(s.targets ?? {}, 'a', {reference: true, clean: false, sourceRaw: s.raw ?? zero, bodyDelta: 1, detail: s.detail, digits: s.digits, head: {...HEAD, ...s.head}, correctives: true})
-    // eyes, teeth and lashes lie in the head's own space
-    const q = m.rest.headProjection, parts = PARTS.flatMap(k => {
-      const v = m.head[k], o = new Array(v.length)
-      for (let i = 0; i < v.length; i += 3) for (let c = 0; c < 3; c++) o[i + c] = q[c] * v[i] + q[4 + c] * v[i + 1] + q[8 + c] * v[i + 2] + q[12 + c]
+    // eyes, teeth and lashes lie in the head's own space. headProjection turns and scales them as this head is; where it sits is read off the skin at the
+    // eyes and the nose, which is there in both spaces
+    bite ??= teeth(h, m)
+    const q = m.rest.headProjection, put = (p, i) => [0, 1, 2].map(c => q[c] * p[i] + q[4 + c] * p[i + 1] + q[8 + c] * p[i + 2]), F = h.frameVertices, at = [0, 0, 0]
+    for (const v of F) put(m.head.anchor, 3 * v).forEach((x, c) => { at[c] += (m.restPositions[3 * v + c] - x) / F.length })
+    const parts = PARTS.flatMap(k => {
+      const v = k === 'teeth' ? bite.at(m) : m.head[k], o = new Array(v.length)
+      for (let i = 0; i < v.length; i += 3) put(v, i).forEach((x, c) => { o[i + c] = x + at[c] })
       return o
     })
     return {fine: Float64Array.from(m.restPositions), joints: Float64Array.from(m.restJoints), parts: Float64Array.from(parts), m}
@@ -38,7 +44,7 @@ async function workshop(repo, home) {
   const mesh = coarse(h.coarse, body.vertexCount), average = show()
   const start = solve(mesh, average.fine, 60)
   const bones = skeleton(h, mesh, average.fine, average.joints, measure)
-  const count = PARTS.map(k => average.m.head[k].length / 3), first = count.map((_, i) => count.slice(0, i).reduce((a, b) => a + b, 0))
+  const count = PARTS.map(k => k === 'teeth' ? bite.count : average.m.head[k].length / 3), first = count.map((_, i) => count.slice(0, i).reduce((a, b) => a + b, 0))
   const near = v => { let b = 0, d = 9; for (let i = 0; i < mesh.n; i++) { const e = Math.hypot(...[0, 1, 2].map(c => start[3 * i + c] - average.fine[3 * v + c])); if (e < d) { d = e; b = i } } return b }
   const jaw = [22111, 19098, 4384, 1313].map(near) // in front of the ears and at the lobes
   // corners, then one point for every bone, then the parts
@@ -70,7 +76,7 @@ async function workshop(repo, home) {
   let model
   async function face(ids, k, n) {
     model ??= await h.readFaceFitModel()
-    const HEADS = 24049, off = model.mean.length / 3 - HEADS - count[0] - count[1] - count[2], total = new Float64Array(HEADS * 3), a = average.m.head.layout.dnaToAnchor
+    const HEADS = 24049, off = model.mean.length / 3 - HEADS - count[0] - count[1] - average.m.head.teeth.length / 3, total = new Float64Array(HEADS * 3), a = average.m.head.layout.dnaToAnchor
     const other = v => body.head.mirrorVertex(v)
     for (const p of model.patches) {
       if (!ids.includes(p.id)) continue
@@ -131,7 +137,7 @@ async function workshop(repo, home) {
     return [l.label ?? l.id, q.slice(o).map((x, i) => x - average.parts[o + i])]
   })
   const up = [0, 1, 2].map(c => base[3 * (mesh.n + BONES.length) + c] - average.parts[c]), mark = [5117, 5120, 5118].map(v => [0, 1, 2].map(c => average.fine[3 * v + c] + up[c]))
-  return {h, mesh, average, start, bones, base, count, first, list, knobs, show, lashes: styles, brows: b => brows(mesh, b, mark), real}
+  return {h, mesh, average, start, bones, base, count, first, list, knobs, show, teeth: bite, lashes: styles, brows: b => brows(mesh, b, mark), real}
 }
 
 // what a change moves, small: which points, by how much in 1/32767 of the largest
@@ -184,8 +190,23 @@ if (process.send) {
     const {assemble} = await import('./assemble.mjs')
     await mkdir(out, {recursive: true})
     const shape = async i => { const b = await readFile(join(dir, i + '.bin')), n = got[i].n; return {id: new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + 2 * n)), by: new Int16Array(b.buffer.slice(b.byteOffset + 2 * n, b.byteOffset + 8 * n)), scale: got[i].scale} }
+    // the left eye has to go wherever the skin round it goes: if a shape takes them apart, something in here or in Humanoit has changed
+    const e0 = 3 * (w.mesh.n + BONES.length), eye = [0, 1, 2].map(c => { let s = 0; for (let i = 0; i < w.count[0]; i++) s += w.base[e0 + 3 * i + c]; return s / w.count[0] })
+    const lid = Array.from({length: w.mesh.n}, (_, i) => i).filter(i => Math.hypot(w.base[3 * i] - eye[0], w.base[3 * i + 1] - eye[1]) < 0.018 && w.base[3 * i + 2] > eye[2] - 0.01), group = new Map()
+    lid.forEach(i => group.set(i, 1 / lid.length)); for (let i = 0; i < w.count[0]; i++) group.set(e0 / 3 + i, -1 / w.count[0])
+    let worst = [0, '']
+    for (let k = 0; k < w.list.length; k++) {
+      if (!w.list[k].run || !got[k].n) continue
+      const {id, by} = await shape(k), d = [0, 0, 0]
+      id.forEach((v, i) => { const g = group.get(v); if (g) for (let c = 0; c < 3; c++) d[c] += g * by[3 * i + c] * got[k].scale })
+      const far = Math.hypot(...d)
+      if (far > worst[0]) worst = [far, w.list[k].name]
+    }
+    said(`the eyes stay within ${(1000 * worst[0]).toFixed(1)} mm of their lids (farthest: ${worst[1]})`)
+    if (worst[0] > 0.02) throw Error('eyes and lids come apart')
     const file = await assemble(w, shape, {refined})
     await writeFile(join(out, 'body.bin'), file)
+    await writeFile(join(out, 'teeth.png'), w.teeth.picture)
     said(`body.bin, ${(file.length / 1e6).toFixed(1)} MB`)
     w.h.close()
   } finally { await rm(dir, {recursive: true, force: true}) }

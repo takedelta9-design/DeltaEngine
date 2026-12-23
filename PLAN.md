@@ -162,7 +162,7 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 - [ ] Recovery when the graphics driver resets (a start that broke off is offered without ray tracing); crash reports the player chooses to send
 - [ ] Text in several languages, subtitles, key settings, colour-blind modes
 - [ ] A second player in split screen (decided); playing over the internet not decided
-- [ ] Licence texts: AMD's for FSR, the recorded movements; Rashad Patterson named for the skins
+- [ ] Licence texts: AMD's for FSR, the recorded movements; Epic's two lines for the people, and a licence for players
 
 **Done when** it installs and runs on a machine that has never seen this code.
 
@@ -183,6 +183,6 @@ Open, for the user: oil or coal; what a player can take from animals and plants,
   (a music model holds 3.7 GB) leaves too little for Full.
 - **Frame time in towns.** People, houses, grass and shadows together are far over budget from above.
 - **Sound** is all worked out from noise and tones. If it does not convince, single voices can be replaced by recordings with a free licence.
-- **Characters.** The people are made from MakeHuman with Rashad Patterson's skins (CC BY 4.0) and recorded movements without a licence
-  file; that must be in order before anything is shown to others.
+- **Characters.** The people come from Humanoit, whose data is Epic's (CREDITS.md says what that asks for: two lines in the credits, a licence for
+  players), and the recorded movements have no licence file; both must be in order before anything is shown to others.
 - **Breadth.** Much was started in a few days. Each piece wants finishing before the next big one.

@@ -17,7 +17,13 @@ export * as ranges from './src/epic/ranges.js'
 export * as catalog from './src/head/catalog.js'
 export * as extremities from './src/extremities/controls.js'
 export {readFaceFitModel} from './src/conform/face-fit-model.js'
-export {spatialParents} from './src/character/spatial.js'`
+export {spatialParents} from './src/character/spatial.js'
+export {restDentition} from './src/head/dental-envelope.js'
+export {posedJaws} from './src/head/dental-frame.js'
+export {tongueFit} from './src/head/tongue-fit.js'
+export {dentalColors} from './src/head/dental-color.js'
+export {frameVertices} from './src/head/projection.js'
+export {Vector3} from 'three'`
 
 export async function openHumanoit(repo, home) {
   repo = resolve(repo)

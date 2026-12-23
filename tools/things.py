@@ -22,7 +22,7 @@ def mips(a, light):
         f = f.reshape(n // 2, 2, n // 2, 2, -1).mean((1, 3)); n //= 2
     return l
 def pack(d):
-    from skins_4k import bc5, bc7
+    from blocks import bc5, bc7
     raw = [(d / f).read_bytes() for f in ('albedo.rgba', 'normal.rgba')]
     k = C / (d.name + '-' + hashlib.md5(raw[0] + raw[1]).hexdigest()[:12] + '.npz')
     if k.exists():

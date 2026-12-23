@@ -1911,12 +1911,12 @@ mod tests {
             }
             println!("RESULT day {day}\n  hour  walk {}", ["sleep", "wash", "cook", "eat", "rest", "work", "buy", "drink", "visit", "garden", "stroll"].map(|n| format!("{n:>7}")).concat());
             for h in 0..24 {
-                let mut n = [0; 12];
+                let mut n = [0; 64]; // on the way at 63
                 for d in &t.all {
                     let w = d.now(h as f32 + 0.5).unwrap();
-                    n[if w.part < 1.0 { 11 } else { w.deed.what as usize }] += 1;
+                    n[if w.part < 1.0 { 63 } else { w.deed.what as usize }] += 1;
                 }
-                println!("  {h:>4} {:>5} {}", n[11], n[..11].iter().map(|n| format!("{n:>7}")).collect::<String>());
+                println!("  {h:>4} {:>5} {}", n[63], n[..11].iter().map(|n| format!("{n:>7}")).collect::<String>());
             }
         }
         println!("RESULT {:.3} ms a plan", t0.elapsed().as_secs_f32() * 1000.0 / 3.0 / t.all.len() as f32);
@@ -1941,7 +1941,7 @@ mod tests {
         // what there is to sit on and lie in
         let mut sorts: HashMap<String, usize> = HashMap::new();
         let mut none = 0;
-        let homes: std::collections::HashSet<u32> = t.all.iter().map(|d| d.home).collect();
+        let homes: std::collections::HashSet<u32> = t.all.iter().map(|d| d.home).filter(|h| *h < GROUND).collect(); // who has no house sleeps under the sky
         for h in &homes {
             let s = spots(*h).unwrap();
             none += (!s.iter().any(|s| s.sort == Sort::Bed)) as usize;

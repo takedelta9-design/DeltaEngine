@@ -140,7 +140,7 @@ export async function assemble(w, shape, {refined}) {
     }
   }
   fitted('eyes', 'eyes', 'eye', [...balls, ...fronts], [...ballT, ...frontT.map(i => i + balls.length)])
-  fitted('teeth', 'teeth', 'teeth.png', Array.from({length: count[2]}, (_, i) => own(O + first[2] + i, 'head', [L.toothUV[2 * i], L.toothUV[2 * i + 1]])), [...L.teeth])
+  fitted('teeth', 'teeth', 'teeth.png', Array.from({length: count[2]}, (_, i) => own(O + first[2] + i, 'head', w.teeth.uv[i])), [...w.teeth.tri])
   // every lash is a strip of pairs from the lid outwards
   for (const [name, off] of w.lashes) {
     const l = [], t = []

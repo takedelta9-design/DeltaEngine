@@ -202,7 +202,7 @@ impl Scene {
             v.sort();
             v
         };
-        // the base skins (tools/skins_4k.py); the old photographs only where those are missing
+        // the skins of tools/humanoit/pictures.mjs; plain pictures only where those are missing
         let mut skins = files("skin4k_");
         if skins.is_empty() {
             skins = files("skin_");
@@ -241,10 +241,9 @@ impl Scene {
         s.step(0.0);
         s
     }
-    // The skins nearest to this person's sex, origin and age. own: those in their true colours come first, not the recoloured ones
-    fn skin_best(&self, own: bool) -> Vec<usize> {
+    // The skins nearest to this person's sex, origin and age
+    fn skin_best(&self) -> Vec<usize> {
         const AGES: [&str; 3] = ["young", "middleage", "old"];
-        const OWN: [(&str, &str); 5] = [("hannah", "caucasian"), ("mike", "caucasian"), ("dave", "caucasian"), ("tinasia", "african"), ("hwang", "asian")];
         let m = &self.c.base.m;
         let age = if m[1] < 40.0 { 0 } else if m[1] < 62.0 { 1 } else { 2i32 };
         let race = if m[6] >= m[7] && m[6] >= m[8] { "african" } else if m[7] >= m[8] { "asian" } else { "caucasian" };
@@ -252,14 +251,13 @@ impl Scene {
         let score = |s: &String| {
             let w: Vec<&str> = s.split(['_', '.']).collect(); // skin4k, age, origin, sex, person, bc7
             let a = AGES.iter().position(|a| w.get(1) == Some(a)).unwrap_or(0) as i32;
-            let mine = w.len() > 5 && OWN.contains(&(w[4], w[2]));
-            (w.get(3) == Some(&sex)) as i32 * 100 + (w.get(2) == Some(&race)) as i32 * 20 - (a - age).abs() * 5 + (own && mine) as i32 * 2
+            (w.get(3) == Some(&sex)) as i32 * 100 + (w.get(2) == Some(&race)) as i32 * 20 - (a - age).abs() * 5
         };
         let top = self.lists.skins.iter().map(score).max().unwrap_or(0);
         (0..self.lists.skins.len()).filter(|&i| score(&self.lists.skins[i]) == top).collect()
     }
     fn skin_for(&mut self) {
-        let b = self.skin_best(true);
+        let b = self.skin_best();
         if !b.contains(&self.c.skin) {
             self.c.skin = b.first().copied().unwrap_or(0);
         }
@@ -730,9 +728,14 @@ impl Scene {
         }
         self.c.base = r;
         self.c.own = Default::default();
-        let b = self.skin_best(false);
+        let b = self.skin_best();
         self.c.skin = b[(self.rnd() * b.len() as f32) as usize % b.len()];
-        self.c.eyes = (self.rnd() * self.lists.eyes.len() as f32) as usize;
+        // brown is the commonest nearly everywhere; the light colours come with fair skin
+        let light = race == 2 && self.rnd() < 0.55;
+        let (dark, fair): (Vec<usize>, Vec<usize>) = (0..self.lists.eyes.len()).partition(|&i| self.lists.eyes[i].contains("brown") || self.lists.eyes[i].contains("hazel") && race == 2);
+        let from = if light && !fair.is_empty() || dark.is_empty() { &fair } else { &dark };
+        let k = (self.rnd() * from.len() as f32) as usize;
+        self.c.eyes = from.get(k).copied().unwrap_or(0);
         self.c.brows = (self.rnd() * self.lists.brows.len() as f32) as usize;
         let cut = 1 + (self.rnd() * groom::STYLES.len() as f32) as usize;
         self.c.wear(cut);
@@ -2157,6 +2160,18 @@ pub fn run(w: u32, h: u32, a: &[String]) {
     }
     if arg("--mix").is_some() {
         s.mix_parts();
+    }
+    // --as "woman 34 2 [trade or -] [means 0..1] [degrees]" [--seed 7]: somebody of the towns, of that sex, age and origin (0 african, 1 asian, 2 european), in the clothes they would wear
+    if let Some(t) = arg("--as") {
+        let q: Vec<&str> = t.split_whitespace().collect();
+        let n = |i: usize, d: f32| q.get(i).and_then(|x| x.parse::<f32>().ok()).unwrap_or(d);
+        let (woman, age) = (q.first() != Some(&"man"), n(1, 30.0).max(18.0));
+        let trade = q.get(3).filter(|x| **x != "-").map(|x| { let x = x.replace('_', " "); worldsim::people::trades::TRADES.iter().position(|t| t.name.iter().any(|n| **n == *x)).unwrap_or_else(|| panic!("no trade {x}")) });
+        s.seed = num("--seed", 1.0) as u32;
+        s.random_as(Some(Looks { woman, age, kin: n(2, 2.0) as u32 }));
+        s.reshape();
+        s.dress_for(&cloth_dress::Wearer { trade, wealth: n(4, 0.5), warm: n(5, 14.0), ..cloth_dress::Wearer::plain(woman, age) });
+        println!("{} {age:.0}: {}", ["man", "woman"][woman as usize], s.cloth.text().trim().replace('\n', ", "));
     }
     s.reshape();
     s.looks(&st);

@@ -4,6 +4,10 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**New people, from Humanoit.** Player, townspeople and everybody in the character creator have new bodies, faces, skins, eyes and teeth. MakeHuman is gone. **Run `humanoit.bat` once before you start the game**
+- 555 sliders, most of them in cm and mm: 34 body measurements, face, hands, feet, teeth
+- Saved looks from before keep their clothes and hair; body and face start anew
+- The colour of the eyes follows where somebody's family comes from
 **Life goes on while the game is played.** Needs a new world: in one from before, time still stands still.
 - An hour of play is a day, and every midnight the world has gone on by one: people are born, die, marry, move, find work and lose it. The map, the talk and who is at work go along
 - It never runs out. The world is worked out a year at a time, as long as somebody plays

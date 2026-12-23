@@ -680,11 +680,10 @@ fn fs_wet(v: V, @builtin(front_facing) front: bool) -> Out {
         let iris = 1.0 - smoothstep(109.0, 117.0, r);
         let ring = smoothstep(30.0, 36.0, r) * iris;
         if (ring > 0.001) {
-            // the picture's colours are those of paint: real ones are greyer, above all brown
-            alb = mix(alb, mix(vec3<f32>(lum(alb)) * vec3<f32>(1.30, 0.95, 0.70), alb, 0.45) * 1.15, ring);
+            alb *= mix(1.0, 1.15, ring);
             // fibres run from the pupil outwards, thicker and paler near it
             let fib = n3(vec3<f32>(a * 26.0, r * 0.030)) * 0.6 + n3(vec3<f32>(a * 62.0, r * 0.05 + 4.0)) * 0.4;
-            alb *= mix(1.0, 0.45 + 1.15 * fib, ring);
+            alb *= mix(1.0, 0.80 + 0.42 * fib, ring); // most of them are in the picture
             let er = (r - 50.0) * (1.0 / 13.0);
             alb *= mix(vec3<f32>(1.0), vec3<f32>(1.22, 1.12, 0.98), ring * exp2(-er * er * 1.44269504));
             // the clear front gathers the light on the far side of the iris

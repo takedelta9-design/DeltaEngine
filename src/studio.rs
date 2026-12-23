@@ -843,7 +843,7 @@ struct VO {
         self.tex_cache.borrow_mut().insert(name.to_string(), tex.clone());
         tex
     }
-    // a picture that tools/skins_4k.py has packed for the card, with all its smaller sizes: "SK4K", how many, the side of the first
+    // a picture that tools/humanoit/pack.mjs has packed for the card, with all its smaller sizes: "SK4K", how many, the side of the first
     fn pressed(&self, name: &str, format: wgpu::TextureFormat) -> wgpu::TextureView {
         if let Some(v) = self.pressed.borrow().get(name) {
             return v.clone();
