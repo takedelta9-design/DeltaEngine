@@ -1,0 +1,259 @@
+{
+  "job": "crane operator",
+  "titles": ["crane operator"],
+  "about": "Lifts what no hands can, high above the people who wait below.",
+  "years": 2,
+  "age": 18,
+  "near": ["digger driver", "fitter", "loader"],
+  "draw": {"hot": -0.6, "bold": 0.4, "hard": 0.3, "warm": -0.2},
+  "hours": [6, 17],
+  "of": ["height", "machine", "storm"],
+  "works": [
+    {
+      "id": "heavy lift",
+      "to": "firm",
+      "at": ["Builders"],
+      "rate": 3.5,
+      "years": [185, 999],
+      "more": [{"if": "year", "from": 225, "to": 185, "times": 0.4}, {"if": "firm.people", "from": 2, "to": 12, "times": 2}],
+      "days": 6,
+      "days_more": [{"if": "year", "from": 250, "to": 290, "times": 0.75}],
+      "hands": 2,
+      "wait": 14,
+      "costs": 2,
+      "risk": 0.09,
+      "risk_more": [{"if": "worker.age", "from": 55, "to": 68, "times": 1.6}, {"if": "worker.mark/drinks", "from": 0, "to": 1, "times": 2.5}, {"if": "place.gales", "from": 0.7, "to": 1, "times": 1.8}],
+      "alone": 0.45,
+      "near": ["digger driver", "fitter", "loader"],
+      "of": ["height", "machine"],
+      "says": "a load too heavy for hands had to go up",
+      "done": [
+        {"tie": 0.03, "who": "client"},
+        {"name": 0.008},
+        {"feel": "pride", "by": 0.18, "of": "work", "who": "worker", "p": 0.012, "says": "set a load down in a gap a hand could hardly get into"},
+        {"tie": 0.1, "who": "crew", "p": 0.15},
+        {"feel": "pride", "by": 0.12, "of": "work", "who": "crew", "p": 0.01, "says": "gave {by} the signals from below and never had to shout"},
+        {"feel": "joy", "by": 0.07, "of": "work", "who": "mates", "p": 0.005, "says": "{by} setting a beam down as if it weighed nothing"},
+        {"feel": "joy", "by": 0.12, "of": "height", "who": "street", "p": 0.004, "more": [{"if": "who.age", "from": 12, "to": 14, "times": 0}], "says": "stood a whole morning watching the crane turn overhead"}
+      ],
+      "bad": [
+        {"till": -15, "who": "client", "p": 0.12, "call": "slip"},
+        {"kill": "under a load that slipped from a crane", "who": "mates", "p": 0.002, "so": "slip"},
+        {"kill": "under a load that slipped from a crane into the street", "who": "street", "p": 0.0005, "so": "slip"},
+        {"need": "doctor/broken bone", "who": "mates", "p": 0.08, "so": "slip"},
+        {"feel": "fear", "by": 0.4, "of": "machine", "who": "mates", "p": 0.1, "so": "slip", "says": "saw a load come down where a workmate had just stood"},
+        {"feel": "shame", "by": 0.6, "of": "work", "who": "worker", "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "says": "a load of theirs came down on somebody"},
+        {"feel": "anger", "by": 0.45, "of": "work", "who": "bereaved", "says": "would not speak to {by} after the load came down"},
+        {"need": "lawyer/somebody accused", "who": "worker", "p": 0.6, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
+        {"leave": "sacked", "who": "worker", "p": 0.25, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "says": "was taken off the cranes after the load came down"},
+        {"news": "A load slips from {by}'s crane in {place}, and not everybody below gets out from under it.", "weight": 0.5, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
+        {"feel": "fear", "by": 0.2, "of": "height", "who": "worker", "p": 0.05, "more": [{"if": "case.dead", "from": 0, "to": 1, "times": 0}], "says": "felt a sling slip and saw the load swing"},
+        {"feel": "anger", "by": 0.2, "of": "work", "who": "mates", "p": 0.05, "more": [{"if": "case.dead", "from": 0, "to": 1, "times": 0}], "says": "stood under {by}'s load when the sling gave"},
+        {"feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.1, "more": [{"if": "case.dead", "from": 0, "to": 1, "times": 0}], "says": "a load that {by} broke and somebody had to pay for"},
+        {"tie": -0.2, "who": "client"},
+        {"name": -0.05}
+      ],
+      "undone": [
+        {"till": -6, "who": "client"},
+        {"hurt": [5, 20], "lasting": 0.03, "who": "staff", "p": 0.04, "says": "was hurt heaving up by hand what wanted a crane"},
+        {"feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.25, "says": "the weeks a job stood waiting for a crane"}
+      ]
+    },
+    {
+      "id": "crane in the wind",
+      "to": "firm",
+      "at": ["Builders"],
+      "rate": 0.6,
+      "years": [185, 999],
+      "season": "autumn",
+      "more": [{"if": "place.gales", "from": 0.2, "to": 1, "times": 4}, {"if": "year", "from": 250, "to": 290, "times": 0.6}, {"if": "year", "from": 225, "to": 185, "times": 0.4}],
+      "days": 1,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.1,
+      "risk_more": [{"if": "place.gales", "from": 0.6, "to": 1, "times": 2.5}, {"if": "worker.hot", "from": 0.4, "to": 0.8, "times": 1.6}],
+      "alone": 0.4,
+      "near": ["digger driver", "fitter"],
+      "of": ["storm", "height"],
+      "says": "the wind got up with a load still on the hook",
+      "done": [
+        {"name": 0.012},
+        {"tie": 0.04, "who": "client"},
+        {"feel": "fear", "by": 0.2, "of": "height", "who": "worker", "p": 0.02, "says": "sat in a swaying cab until the wind dropped"},
+        {"feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.025, "says": "brought a load down in a gale without a scratch on it"},
+        {"feel": "joy", "by": 0.08, "of": "work", "who": "mates", "p": 0.01, "says": "watched from below while {by} got the load down in a gale"},
+        {"feel": "fear", "by": 0.14, "of": "storm", "who": "kin", "p": 0.007, "says": "waited for {by} to come down while the wind rose"}
+      ],
+      "bad": [
+        {"shut": 14, "who": "client", "p": 0.018, "call": "over"},
+        {"kill": "in the cab when a crane goes over in a gale", "who": "worker", "p": 0.2, "so": "over"},
+        {"kill": "under a crane that comes down in the wind", "who": "mates", "p": 0.02, "so": "over"},
+        {"kill": "under a crane that comes down in the wind", "who": "street", "p": 0.012, "so": "over"},
+        {"need": "doctor/broken bone", "who": "worker", "p": 0.6, "so": "over"},
+        {"wear": 0.25, "who": "street", "p": 0.25, "so": "over"},
+        {"need": "labourer/rubble to clear", "who": "street", "p": 0.25, "so": "over"},
+        {"till": -60, "who": "client", "so": "over"},
+        {"feel": "shame", "by": 0.45, "of": "work", "who": "worker", "so": "over", "p": 0.8, "says": "was at the levers when the crane went over"},
+        {"feel": "fear", "by": 0.45, "of": "machine", "who": "street", "so": "over", "p": 0.4, "says": "saw a crane come down across the back yards"},
+        {"need": "lawyer/somebody accused", "who": "worker", "p": 0.4, "so": "over"},
+        {"news": "A crane goes over in a gale in {place}.", "weight": 0.6, "so": "over"},
+        {"till": -10, "who": "client", "p": 0.6, "else": "over"},
+        {"feel": "anger", "by": 0.12, "of": "money", "who": "client", "p": 0.15, "else": "over", "says": "new brickwork that a swinging load knocked out"},
+        {"name": -0.04}
+      ],
+      "undone": [
+        {"till": -8, "who": "client"},
+        {"wear": 0.2, "who": "street", "p": 0.03},
+        {"need": "labourer/rubble to clear", "who": "street", "p": 0.03},
+        {"kill": "under a crane that was left to itself in a storm", "who": "street", "p": 0.001}
+      ]
+    },
+    {
+      "id": "machine to set down",
+      "to": "firm",
+      "at": ["Engine works", "Smithy", "Power station", "Weavers", "Brewery", "Joinery"],
+      "around": true,
+      "rate": 0.12,
+      "years": [185, 999],
+      "more": [{"if": "year", "from": 225, "to": 185, "times": 0.5}, {"if": "firm.money", "from": -0.5, "to": 3, "times": 2}],
+      "days": 4,
+      "hands": 2,
+      "wait": 40,
+      "costs": 4,
+      "risk": 0.1,
+      "risk_more": [{"if": "worker.mark/drinks", "from": 0, "to": 1, "times": 2.5}, {"if": "place.frost", "from": 0.6, "to": 1, "times": 1.5}],
+      "alone": 0.35,
+      "near": ["fitter", "digger driver"],
+      "of": ["machine", "height"],
+      "says": "a new machine had to be lifted in",
+      "done": [
+        {"name": 0.03},
+        {"tie": 0.1, "who": "client"},
+        {"feel": "joy", "by": 0.12, "of": "machine", "who": "client", "p": 0.2, "says": "watched a new machine come down through the open roof"},
+        {"feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.05, "says": "lowered a machine onto its bolts at the first try"},
+        {"need": "fitter/engine to put together", "who": "client", "p": 0.5}
+      ],
+      "bad": [
+        {"till": -80, "who": "client", "p": 0.25, "call": "dropped"},
+        {"feel": "anger", "by": 0.3, "of": "money", "who": "client", "so": "dropped", "says": "a new machine that {by} let fall from the hook"},
+        {"feel": "shame", "by": 0.35, "of": "money", "who": "worker", "so": "dropped", "says": "let a new machine fall from the hook"},
+        {"kill": "under a machine that slipped out of the slings", "who": "staff", "p": 0.0015, "so": "dropped"},
+        {"need": "doctor/broken bone", "who": "staff", "p": 0.05, "so": "dropped"},
+        {"need": "fitter/engine to put together", "who": "client", "so": "dropped"},
+        {"tie": -0.3, "who": "client"},
+        {"name": -0.1}
+      ],
+      "undone": [
+        {"till": -10, "who": "client"},
+        {"feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.3, "says": "a new machine that stood out in the rain for weeks"},
+        {"hurt": [5, 25], "lasting": 0.04, "who": "staff", "p": 0.03, "says": "was crushed shifting a machine on rollers"}
+      ]
+    },
+    {
+      "id": "great piece to set",
+      "to": "place",
+      "rate": 0.012,
+      "years": [200, 999],
+      "more": [{"if": "place.people", "from": 74, "to": 600, "times": 3}, {"if": "place.river", "from": 0, "to": 1, "times": 2}],
+      "days": 4,
+      "hands": 3,
+      "wait": 90,
+      "costs": 25,
+      "dues": true,
+      "risk": 0.1,
+      "alone": 0.1,
+      "near": ["digger driver", "fitter"],
+      "of": ["height", "crowd"],
+      "says": "a great piece was to be lifted into place with the town looking on",
+      "done": [
+        {"name": 0.12},
+        {"feel": "pride", "by": 0.45, "of": "work", "who": "worker", "says": "hung tons of steel over the town while it held its breath"},
+        {"feel": "joy", "by": 0.12, "of": "crowd", "who": "street", "p": 0.6, "says": "stood with half the town while the great piece swung into place"},
+        {"feel": "joy", "by": 0.2, "of": "family", "who": "kin", "p": 0.4, "says": "{by} high up with the whole town watching"},
+        {"need": "engineer/bridge to check", "p": 0.3, "more": [{"if": "place.river", "from": 1, "to": 0, "times": 0}]},
+        {"news": "{by} lifts a great piece into place, and {place} stands and watches.", "weight": 0.35}
+      ],
+      "bad": [
+        {"kill": "when a great piece breaks loose from the crane", "who": "street", "p": 0.006},
+        {"kill": "when a great piece breaks loose from the crane", "who": "crew", "p": 0.015},
+        {"feel": "fear", "by": 0.4, "of": "crowd", "who": "street", "p": 0.6, "says": "saw tons of steel drop in front of the whole town"},
+        {"feel": "shame", "by": 0.65, "of": "crowd", "who": "worker", "says": "let the great piece fall with everybody looking"},
+        {"name": -0.25},
+        {"need": "mayor/feud in the town", "p": 0.35},
+        {"need": "engineer/bridge to check", "p": 0.5, "more": [{"if": "place.river", "from": 1, "to": 0, "times": 0}]},
+        {"news": "A great piece slips from the crane in {place} with the whole town looking on.", "weight": 0.8}
+      ],
+      "undone": [
+        {"feel": "anger", "by": 0.1, "of": "money", "who": "street", "p": 0.3, "says": "paid dues for steel that lay rusting for want of a crane"}
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "alone up there",
+      "rate": 0.06,
+      "more": [{"if": "person.alone", "from": 0, "to": 1, "times": 1.8}, {"if": "person.grief", "from": 0.1, "to": 0.8, "times": 1.8}],
+      "of": ["work"],
+      "says": "sat alone in the cab from dark to dark",
+      "then": [
+        {"feel": "joy", "by": 0.2, "of": "height", "who": "worker", "p": 0.2, "says": "watched the sun come up over the roofs before anybody else"},
+        {"feel": "weary", "by": 0.14, "of": "work", "who": "worker", "p": 0.35, "says": "ate alone above everybody for another year"},
+        {"need": "barkeeper/somebody to listen", "who": "worker", "p": 0.2},
+        {"need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2, "more": [{"if": "year", "from": 190, "to": 189, "times": 0}]},
+        {"need": "police officer/quarrel at home", "who": "worker", "p": 0.04},
+        {"mark": "drinks", "on": "person", "who": "worker", "p": 0.02, "for": 6}
+      ]
+    },
+    {
+      "id": "a near miss",
+      "rate": 0.05,
+      "more": [{"if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4}, {"if": "place.gales", "from": 0.6, "to": 1, "times": 2}, {"if": "person.grief", "from": 0.2, "to": 0.8, "times": 1.8}, {"if": "person.mark/drinks", "from": 0, "to": 1, "times": 2.5}],
+      "of": ["height"],
+      "says": "swung a load within a hand of somebody's head",
+      "then": [
+        {"feel": "fear", "by": 0.35, "of": "height", "who": "worker", "p": 0.35, "says": "still saw the load go past somebody's head at night"},
+        {"feel": "anger", "by": 0.2, "of": "machine", "who": "mates", "p": 0.12, "says": "had a load of {by}'s pass a hand from their head"},
+        {"tie": -0.25, "who": "mates", "p": 0.12}
+      ]
+    },
+    {
+      "id": "fall from the ladder",
+      "rate": 0.006,
+      "more": [{"if": "person.age", "from": 45, "to": 65, "times": 2}, {"if": "place.frost", "from": 0.6, "to": 1, "times": 2.5}, {"if": "year", "from": 250, "to": 290, "times": 0.4}],
+      "of": ["height"],
+      "says": "slipped on the ladder of the crane",
+      "then": [
+        {"kill": "in a fall from the ladder of a crane", "who": "worker", "p": 0.035, "call": "dead"},
+        {"need": "doctor/broken bone", "who": "worker", "p": 0.5, "else": "dead"},
+        {"feel": "fear", "by": 0.55, "of": "height", "who": "worker", "p": 0.4, "else": "dead", "says": "hung by one hand with nothing but air below"},
+        {"feel": "fear", "by": 0.3, "of": "height", "who": "kin", "p": 0.2, "says": "{by} coming home grey in the face from the crane"}
+      ]
+    },
+    {
+      "id": "jib in the wires",
+      "rate": 0.004,
+      "years": [200, 999],
+      "more": [{"if": "year", "from": 250, "to": 290, "times": 0.5}, {"if": "place.rain", "from": 900, "to": 3000, "times": 1.5}],
+      "of": ["power"],
+      "says": "swung the jib into the power lines",
+      "then": [
+        {"kill": "when the jib of a crane touches the power lines", "who": "worker", "p": 0.05, "call": "dead"},
+        {"kill": "by the current, with a hand on the load of a crane that had touched the lines", "who": "mates", "p": 0.008},
+        {"need": "doctor/burn", "who": "worker", "p": 0.4, "else": "dead"},
+        {"need": "technician/line down"},
+        {"feel": "fear", "by": 0.4, "of": "power", "who": "worker", "p": 0.5, "else": "dead", "says": "saw the blue flash run down the rope"}
+      ]
+    },
+    {
+      "id": "neck and back",
+      "rate": 0.02,
+      "more": [{"if": "person.age", "from": 35, "to": 55, "times": 3}, {"if": "worker.years", "from": 4, "to": 20, "times": 2}, {"if": "year", "from": 250, "to": 290, "times": 0.6}],
+      "of": ["work"],
+      "says": "could not turn the neck after years of looking down",
+      "then": [
+        {"hurt": [4, 20], "who": "worker", "lasting": 0.07},
+        {"feel": "weary", "by": 0.14, "of": "work", "who": "worker", "p": 0.5}
+      ]
+    }
+  ]
+}
