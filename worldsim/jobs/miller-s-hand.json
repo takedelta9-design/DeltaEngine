@@ -1,0 +1,273 @@
+{
+  "job": "miller's hand",
+  "titles": ["miller's hand"],
+  "about": "Carries the sacks up and the flour down, and keeps the millstones sharp.",
+  "years": 2,
+  "near": ["labourer", "miller", "farm hand"],
+  "draw": { "hard": 0.5, "bold": 0.3, "warm": 0.1, "curious": -0.2 },
+  "hours": [5, 20],
+  "of": ["work", "height", "tools"],
+  "works": [
+    {
+      "id": "sacks to carry",
+      "to": "firm",
+      "at": ["Mill and bakery"],
+      "rate": 4,
+      "years": [1, 129],
+      "more": [
+        { "if": "place.harvest", "from": 0.92, "to": 1.08, "times": 1.5 },
+        { "if": "firm.people", "from": 1, "to": 3, "times": 1.6 }
+      ],
+      "days": 17,
+      "hands": 2,
+      "wait": 14,
+      "risk": 0.1,
+      "alone": 0.3,
+      "of": ["work", "height"],
+      "says": "the grain stood in sacks at the mill door",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "name": 0.012 },
+        { "tie": 0.12, "who": "crew", "p": 0.15 },
+        { "feel": "joy", "by": 0.12, "of": "food", "who": "worker", "p": 0.006, "more": [{ "if": "who.age", "from": 35, "to": 19, "times": 4 }, { "if": "who.warm", "from": 0.3, "to": 0.8, "times": 2 }], "says": "took {other}'s corn up the ladder and talked until the stones had done with it" },
+        { "tie": 0.3, "who": "worker", "so": true, "says": "got to know {other}" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.015, "says": "carried from dark to dark while the whole harvest came in at once" },
+        { "feel": "weary", "by": 0.08, "of": "night", "who": "worker", "p": 0.008, "says": "slept on the sacks and was up each time the hopper bell rang" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.015 },
+        { "feel": "pride", "by": 0.18, "of": "work", "who": "worker", "p": 0.006, "more": [{ "if": "who.age", "from": 32, "to": 45, "times": 0 }, { "if": "who.age", "from": 32, "to": 20, "times": 3 }, { "if": "who.bold", "from": 0.4, "to": 0.9, "times": 3 }], "says": "carried the heaviest sack in the yard up the ladder without setting it down" },
+        { "hurt": [6, 20], "lasting": 0.08, "so": true, "p": 0.15, "says": "showed off with one sack too many and paid for it with the back" }
+      ],
+      "bad": [
+        { "kill": "under a sack that fell from the mill hoist", "who": "other", "p": 0.004 },
+        { "feel": "shame", "by": 0.6, "of": "work", "who": "worker", "so": true, "says": "let a sack fall from the hoist on {other}" },
+        { "news": "A sack falls from the hoist of the mill at {place} on somebody standing below.", "weight": 0.5, "so": true },
+        { "till": -4, "who": "client", "p": 0.5 },
+        { "feel": "shame", "by": 0.12, "of": "work", "who": "worker", "p": 0.07, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }, { "if": "worker.skill", "from": 0.3, "to": 0.9, "times": 0.3 }], "says": "burst a sack of clean wheat all over the yard" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.12, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "was blamed by {other} for a sack that weighed short" },
+        { "tie": -0.3, "who": "worker", "so": true, "says": "quarrelled with {other} over a short sack" },
+        { "tie": -0.1, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -6, "who": "client" },
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "client", "p": 0.3, "says": "carried every sack up the mill ladder alone" },
+        { "hurt": [8, 25], "lasting": 0.06, "who": "client", "p": 0.08, "says": "put the back out carrying sacks with no hand to help" },
+        { "feel": "anger", "by": 0.12, "of": "food", "who": "street", "p": 0.1, "more": [{ "if": "who.age", "from": 16, "to": 15, "times": 0 }], "says": "found the grain still standing wet in the mill yard" },
+        { "need": "baker/no bread in the morning", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "millstone to dress",
+      "to": "firm",
+      "at": ["Mill and bakery"],
+      "rate": 2,
+      "years": [1, 129],
+      "days": 4,
+      "wait": 25,
+      "costs": 0.5,
+      "risk": 0.18,
+      "alone": 0.15,
+      "near": ["miller", "stonecutter"],
+      "of": ["tools"],
+      "says": "the millstones had worn smooth",
+      "done": [
+        { "kill": "with a chest full of stone grit and meal dust", "who": "worker", "p": 0.00025, "more": [{ "if": "worker.years", "from": 3, "to": 20, "times": 5 }, { "if": "who.age", "from": 35, "to": 34, "times": 0 }, { "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "learn": 0.015, "who": "worker" },
+        { "name": 0.025 },
+        { "tie": 0.05, "who": "client" },
+        { "feel": "pride", "by": 0.15, "of": "tools", "who": "worker", "p": 0.006, "more": [{ "if": "worker.skill", "from": 0.5, "to": 0.95, "times": 4 }], "says": "dressed the stones so keenly that the flour came off white and cool" },
+        { "feel": "pride", "by": 0.2, "of": "tools", "who": "worker", "p": 0.003, "more": [{ "if": "worker.years", "from": 1, "to": 6, "times": 6 }], "says": "had blue specks of steel under the skin of both hands, the mark of a stone dresser" },
+        { "hurt": [3, 15], "lasting": 0.04, "who": "worker", "p": 0.006, "says": "caught a chip of millstone in an eye" },
+        { "hurt": [10, 40], "lasting": 0.1, "who": "worker", "p": 0.004, "more": [{ "if": "worker.years", "from": 3, "to": 20, "times": 5 }, { "if": "who.age", "from": 28, "to": 27, "times": 0 }, { "if": "year", "from": 89, "to": 91, "times": 0 }], "says": "began to cough up the grit of the millstones" },
+        { "need": "healer/herb drink", "who": "worker", "so": true, "p": 0.6 },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.004, "more": [{ "if": "worker.years", "from": 3, "to": 20, "times": 5 }, { "if": "who.age", "from": 28, "to": 27, "times": 0 }, { "if": "year", "from": 91, "to": 89, "times": 0 }] }
+      ],
+      "bad": [
+        { "kill": "crushed under the runner stone when it slipped", "who": "worker", "p": 0.0025 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.07, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.07, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "shame", "by": 0.2, "of": "tools", "who": "worker", "p": 0.25, "says": "spoilt the face of a good millstone with a clumsy hand" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.08 },
+        { "till": -6, "who": "client" },
+        { "feel": "anger", "by": 0.2, "of": "food", "who": "street", "p": 0.06, "says": "broke a tooth on stone grit in the bread" },
+        { "need": "miller/dust fire", "who": "client", "p": 0.015 },
+        { "need": "stonecutter/mill stone", "who": "client", "p": 0.08 },
+        { "need": "miller's hand/millstone to dress", "who": "client", "p": 0.35, "after": [20, 90] }
+      ],
+      "undone": [
+        { "till": -8, "who": "client" },
+        { "feel": "anger", "by": 0.12, "of": "food", "who": "street", "p": 0.15, "says": "took home coarse grey meal from stones worn smooth" },
+        { "need": "miller/dust fire", "who": "client", "p": 0.012 },
+        { "need": "stonecutter/mill stone", "who": "client", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "wheel frozen fast",
+      "to": "firm",
+      "at": ["Mill and bakery"],
+      "rate": 1.2,
+      "years": [1, 129],
+      "season": "winter",
+      "more": [
+        { "if": "place.warm", "from": 8, "to": 15, "times": 0 },
+        { "if": "place.frost", "from": 0.9, "to": 0.2, "times": 0.2 },
+        { "if": "place.river", "from": 1, "to": 0, "times": 0 }
+      ],
+      "days": 1,
+      "hands": 2,
+      "wait": 7,
+      "risk": 0.15,
+      "alone": 0.25,
+      "near": ["miller", "labourer"],
+      "of": ["cold", "water"],
+      "says": "the mill wheel froze fast",
+      "done": [
+        { "feel": "pride", "by": 0.15, "of": "cold", "who": "worker", "p": 0.06, "says": "broke the ice off the mill wheel before light and had the stones turning by day" },
+        { "name": 0.04 },
+        { "tie": 0.1, "who": "client" },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.04, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.025, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] }
+      ],
+      "bad": [
+        { "kill": "under the ice in the mill race", "who": "worker", "p": 0.012 },
+        { "feel": "fear", "by": 0.35, "of": "cold", "who": "worker", "p": 0.3, "says": "went into the mill race to the neck among the ice" },
+        { "need": "healer/fever to watch", "who": "worker", "so": true, "p": 0.3, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "worker", "so": true, "p": 0.25, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "smith/gate and hinges", "who": "client", "p": 0.3 },
+        { "till": -8, "who": "client" }
+      ],
+      "undone": [
+        { "till": -12, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "food", "who": "all", "share": 0.06, "says": "went short of flour while the mill wheel stood frozen" },
+        { "need": "baker/no bread in the morning", "p": 0.35 }
+      ]
+    },
+    {
+      "id": "flour to the door",
+      "to": "home",
+      "at": ["Mill and bakery"],
+      "rate": 0.012,
+      "years": [1, 129],
+      "more": [
+        { "if": "person.age", "from": 55, "to": 75, "times": 12 },
+        { "if": "person.lame", "from": 0.05, "to": 0.3, "times": 8 },
+        { "if": "home.people", "from": 1, "to": 4, "times": 0.25 }
+      ],
+      "days": 0.5,
+      "wait": 12,
+      "costs": 0.2,
+      "risk": 0.06,
+      "alone": 0.45,
+      "of": ["food", "stranger"],
+      "says": "could not fetch the flour from the mill",
+      "done": [
+        { "tie": 0.15, "who": "client" },
+        { "name": 0.025 },
+        { "ease": "grief", "by": 0.2, "who": "client", "p": 0.4 },
+        { "feel": "joy", "by": 0.08, "of": "food", "who": "client", "p": 0.1, "says": "had the sack carried in and a long talk with {by}" },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.04, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.1, "of": "food", "who": "client", "p": 0.5, "says": "found the flour left out on the step in the rain" },
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "hurt": [5, 20], "lasting": 0.04, "who": "client", "p": 0.15, "says": "dragged a sack home from the mill and lay a week for it" },
+        { "feel": "weary", "by": 0.1, "of": "food", "who": "family", "p": 0.3, "says": "lived on what could be carried home from the mill in an apron" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "back gone",
+      "rate": 0.022,
+      "more": [
+        { "if": "person.age", "from": 24, "to": 48, "times": 3 },
+        { "if": "person.age", "from": 22, "to": 16, "times": 1.6 },
+        { "if": "worker.years", "from": 2, "to": 20, "times": 2 }
+      ],
+      "of": ["work"],
+      "says": "felt the back give way under a sack",
+      "then": [
+        { "hurt": [10, 45], "lasting": 0.16, "who": "worker" },
+        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker", "p": 0.6, "says": "could not stand up straight again after all those sacks" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.25, "more": [{ "if": "who.age", "from": 32, "to": 55, "times": 2 }], "says": "was told to leave the full sacks to younger ones" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.2 },
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "kin", "p": 0.1, "says": "the weeks {by} lay flat and nothing came in" }
+      ]
+    },
+    {
+      "id": "ruptured",
+      "rate": 0.012,
+      "more": [
+        { "if": "person.age", "from": 22, "to": 45, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["work"],
+      "says": "was ruptured swinging a sack on to the shoulder",
+      "then": [
+        { "kill": "of a rupture that twisted in the night", "who": "worker", "p": 0.05, "more": [{ "if": "year", "from": 99, "to": 101, "times": 0.2 }] },
+        { "need": "head physician/operation", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 101, "to": 99, "times": 0 }] },
+        { "hurt": [10, 30], "lasting": 0.08, "else": true },
+        { "feel": "fear", "by": 0.3, "of": "work", "who": "worker", "p": 0.3, "says": "has worn a truss since and dreads every full sack" }
+      ]
+    },
+    {
+      "id": "fall on the mill ladder",
+      "rate": 0.018,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.weary", "from": 0, "to": 0.15, "times": 2.5 },
+        { "if": "person.age", "from": 40, "to": 65, "times": 2 }
+      ],
+      "of": ["height"],
+      "says": "went down the mill ladder with a sack on top",
+      "then": [
+        { "kill": "in a fall from the mill loft with a sack on top", "who": "worker", "p": 0.015 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "height", "who": "worker", "p": 0.35 }
+      ]
+    },
+    {
+      "id": "miller's itch",
+      "rate": 0.04,
+      "more": [
+        { "if": "place.warm", "from": 8, "to": 24, "times": 2 },
+        { "if": "worker.years", "from": 6, "to": 1, "times": 2 }
+      ],
+      "of": ["work"],
+      "says": "came out in the miller's itch from the meal sacks",
+      "then": [
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 49, "to": 47, "times": 0 }] },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 47, "to": 49, "times": 0 }] },
+        { "feel": "weary", "by": 0.08, "of": "food", "who": "worker", "p": 0.25, "says": "scratched through every night of a warm autumn" },
+        { "feel": "shame", "by": 0.2, "of": "sickness", "who": "worker", "p": 0.08, "more": [{ "if": "who.age", "from": 30, "to": 18, "times": 4 }], "says": "stood by the wall at the dance with arms like that" }
+      ]
+    },
+    {
+      "id": "flour taken home",
+      "rate": 0.004,
+      "more": [
+        { "if": "worker.boss", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 4 },
+        { "if": "place.harvest", "from": 1.0, "to": 0.6, "times": 4 },
+        { "if": "person.kids", "from": 0, "to": 3, "times": 2 }
+      ],
+      "of": ["money"],
+      "says": "was caught with flour scooped out of other people's sacks",
+      "then": [
+        { "feel": "shame", "by": 0.4, "of": "money", "who": "worker" },
+        { "name": -0.2 },
+        { "tie": -0.4, "who": "boss" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "other", "says": "found out that {by} had been taking flour from the sacks" },
+        { "tie": -0.45, "who": "other" },
+        { "need": "police officer/brawl in the street", "who": "other", "p": 0.2, "more": [{ "if": "who.hot", "from": 0.3, "to": 0.8, "times": 3 }] },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "kin", "p": 0.4, "says": "heard what had been coming home in {by}'s pockets" }
+      ]
+    }
+  ]
+}
