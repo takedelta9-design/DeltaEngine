@@ -1,0 +1,258 @@
+{
+  "job": "programmer",
+  "titles": ["programmer"],
+  "about": "Writes what does the counting, the tills and the lights. Nobody at home can say what they do.",
+  "years": 4,
+  "age": 17,
+  "taught": true,
+  "near": [],
+  "draw": { "curious": 1, "warm": -0.4, "bold": 0.1 },
+  "hours": [10, 22],
+  "of": ["machine", "night"],
+  "works": [
+    {
+      "id": "system to write",
+      "to": "firm",
+      "at": ["Counting house", "Store", "Weavers", "Hospital", "Village hall", "Garage", "Power station", "Engine works", "Carters", "Brewery"],
+      "rate": 0.07,
+      "years": [210, 999],
+      "more": [
+        { "if": "year", "from": 300, "to": 250, "times": 0.3 },
+        { "if": "year", "from": 250, "to": 210, "times": 0.3 },
+        { "if": "firm.people", "from": 2, "to": 15, "times": 3 },
+        { "if": "firm.mark/system", "from": 0, "to": 1, "times": 0.2 }
+      ],
+      "days": 60,
+      "hands": 2,
+      "wait": 320,
+      "costs": 25,
+      "risk": 0.24,
+      "alone": 0,
+      "of": ["machine"],
+      "says": "wanted the counting done by a machine",
+      "done": [
+        { "mark": "system", "on": "firm", "who": "client", "for": 20 },
+        { "name": 0.04 },
+        { "tie": 0.1, "who": "client" },
+        { "feel": "pride", "by": 0.25, "of": "machine", "who": "worker", "p": 0.12, "says": "got it running at last, and had nobody at home to tell it to" },
+        { "feel": "pride", "by": 0.4, "of": "work", "who": "worker", "p": 0.04, "more": [{ "if": "worker.years", "from": 10, "to": 20, "times": 4 }, { "if": "worker.years", "from": 8, "to": 7, "times": 0 }], "says": "came upon something they had written long ago, still doing its work" },
+        { "feel": "weary", "by": 0.15, "of": "machine", "who": "staff", "p": 0.07, "more": [{ "if": "who.age", "from": 38, "to": 58, "times": 3 }, { "if": "who.age", "from": 25, "to": 20, "times": 0 }], "says": "had to learn a new machine at work, late in the day" },
+        { "name": 0.01, "p": 0.14, "call": "cut" },
+        { "fewer": 0.25, "who": "client", "so": "cut" },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "so": "cut", "p": 0.4, "says": "saw people sent home because of what they had written" },
+        { "news": "The counting at {place} is done by a machine now, and it is {by} who told it how.", "weight": 0.3, "p": 0.04 },
+        { "need": "programmer/error in the night", "who": "client", "p": 0.5, "same": true, "after": [10, 200] }
+      ],
+      "bad": [
+        { "till": -40, "who": "client" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "says": "paid for a machine that never did what {by} said it would" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.12 },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "says": "watched a year of their work thrown away at {client}'s" },
+        { "feel": "weary", "by": 0.15, "of": "machine", "who": "staff", "p": 0.2, "says": "worked the old way and the new way at once for a year, because the new one was wrong" },
+        { "leave": "quits", "who": "worker", "p": 0.04, "says": "walked out over a system that never ran" },
+        { "need": "programmer/error in the night", "who": "client", "p": 0.5, "same": true, "after": [5, 60] },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.15 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "client", "p": 0.3, "says": "gave up on the machine and went on counting by hand" }
+      ]
+    },
+    {
+      "id": "error in the night",
+      "to": "firm",
+      "at": ["Counting house", "Store", "Weavers", "Hospital", "Village hall", "Garage", "Power station", "Engine works", "Carters", "Brewery"],
+      "rate": 1.1,
+      "years": [210, 999],
+      "more": [
+        { "if": "firm.mark/system", "from": 1, "to": 0, "times": 0.004 },
+        { "if": "firm.people", "from": 2, "to": 15, "times": 2 },
+        { "if": "year", "from": 300, "to": 260, "times": 0.6 }
+      ],
+      "days": 3,
+      "wait": 3,
+      "risk": 0.14,
+      "alone": 0.35,
+      "of": ["night", "machine"],
+      "near": ["technician"],
+      "says": "had the system stop in the night",
+      "done": [
+        { "tie": 0.1, "who": "client" },
+        { "name": 0.01 },
+        { "feel": "pride", "by": 0.16, "of": "night", "who": "worker", "p": 0.01, "says": "found the one wrong line at four in the morning" },
+        { "feel": "weary", "by": 0.1, "of": "night", "who": "worker", "p": 0.015, "says": "was got out of bed for a fault nobody else could even name" },
+        { "feel": "anger", "by": 0.12, "of": "night", "who": "kin", "p": 0.008, "more": [{ "if": "who.age", "from": 14, "to": 12, "times": 0 }], "says": "woke to find {by} gone out to a machine again" }
+      ],
+      "bad": [
+        { "shut": 2, "who": "client" },
+        { "till": -5, "who": "client" },
+        { "name": -0.05 },
+        { "tie": -0.15, "who": "client" },
+        { "feel": "shame", "by": 0.25, "of": "night", "who": "worker", "p": 0.25, "says": "made it worse at four in the morning, and everybody knew by eight" },
+        { "need": "programmer/error in the night", "who": "client", "same": true, "p": 0.35, "after": [1, 8] },
+        { "need": "station engineer/blackout", "who": "client", "p": 0.5, "more": [{ "if": "firm.is/Power station", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "clerk/lost file", "who": "client", "p": 0.3, "more": [{ "if": "firm.is/Counting house", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "cashier/money short in the till", "who": "client", "p": 0.3, "more": [{ "if": "firm.is/Store", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.18, "of": "money", "who": "street", "p": 0.05, "more": [{ "if": "firm.is/Store", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 14, "to": 12, "times": 0 }], "says": "stood in a dead queue while the machine did nothing" }
+      ],
+      "undone": [
+        { "shut": 3, "who": "client" },
+        { "till": -8, "who": "client" },
+        { "feel": "weary", "by": 0.14, "of": "machine", "who": "staff", "p": 0.12, "says": "stood about all day with nothing that would work" }
+      ]
+    },
+    {
+      "id": "somebody in the system",
+      "to": "firm",
+      "at": ["Counting house", "Store", "Hospital", "Village hall", "Power station"],
+      "rate": 0.06,
+      "years": [272, 999],
+      "more": [
+        { "if": "firm.mark/system", "from": 1, "to": 0, "times": 0 },
+        { "if": "firm.money", "from": 0, "to": 8, "times": 3 }
+      ],
+      "days": 10,
+      "hands": 2,
+      "wait": 30,
+      "risk": 0.2,
+      "alone": 0.1,
+      "of": ["machine", "law"],
+      "says": "found that somebody had got into the system",
+      "done": [
+        { "tie": 0.2, "who": "client" },
+        { "name": 0.05 },
+        { "feel": "pride", "by": 0.25, "of": "machine", "who": "worker", "p": 0.2, "says": "shut the door that somebody had found open, before anything was gone" }
+      ],
+      "bad": [
+        { "till": -60, "who": "client" },
+        { "feel": "anger", "by": 0.35, "of": "money", "who": "client", "says": "was robbed by somebody they never set eyes on" },
+        { "feel": "shame", "by": 0.45, "of": "machine", "who": "worker", "says": "missed the open door, and watched the money go" },
+        { "tie": -0.25, "who": "boss" },
+        { "leave": "sacked", "who": "worker", "p": 0.12, "says": "was let go after money went out through a door they had left open" },
+        { "need": "lawyer/somebody accused", "who": "other", "p": 0.2 }
+      ],
+      "undone": [
+        { "till": -100, "who": "client" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "says": "was robbed through the machine and found nobody who could say how" }
+      ]
+    },
+    {
+      "id": "the machine at home",
+      "to": "home",
+      "rate": 0.006,
+      "years": [282, 999],
+      "more": [
+        { "if": "person.purse", "from": 0.3, "to": 3, "times": 2 },
+        { "if": "person.age", "from": 55, "to": 75, "times": 1.6 }
+      ],
+      "days": 0.5,
+      "wait": 30,
+      "risk": 0.1,
+      "alone": 0.55,
+      "of": ["machine", "family"],
+      "near": ["technician", "electrician"],
+      "says": "had the machine at home stop with everything on it",
+      "done": [
+        { "tie": 0.12, "who": "client" },
+        { "feel": "joy", "by": 0.22, "of": "family", "who": "family", "p": 0.09, "more": [{ "if": "who.age", "from": 14, "to": 12, "times": 0 }], "says": "got every picture back after {by} had sat an evening at the machine" }
+      ],
+      "bad": [
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.04 },
+        { "feel": "grief", "by": 0.3, "of": "family", "who": "family", "p": 0.3, "more": [{ "if": "who.age", "from": 22, "to": 18, "times": 0 }], "says": "lost the pictures of the children when {by} wiped the machine" }
+      ],
+      "undone": [
+        { "feel": "grief", "by": 0.2, "of": "family", "who": "client", "p": 0.2, "says": "lost years of pictures with a machine nobody could open" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "sat too long",
+      "rate": 0.015,
+      "years": [268, 999],
+      "of": ["machine"],
+      "more": [
+        { "if": "person.age", "from": 32, "to": 52, "times": 3 },
+        { "if": "worker.years", "from": 5, "to": 20, "times": 1.6 }
+      ],
+      "says": "sat hunched over a screen for one night too many",
+      "then": [
+        { "hurt": [2, 12], "who": "worker", "lasting": 0.04 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "p": 0.4, "says": "cannot hold a pen or lift a child without the wrists complaining" }
+      ]
+    },
+    {
+      "id": "nights at the machine",
+      "rate": 0.045,
+      "years": [210, 999],
+      "of": ["night"],
+      "more": [
+        { "if": "person.curious", "from": 0.5, "to": 0.85, "times": 2 },
+        { "if": "person.warm", "from": 0.4, "to": 0.75, "times": 0.5 },
+        { "if": "person.age", "from": 45, "to": 28, "times": 1.6 }
+      ],
+      "says": "worked through night after night on something that would not come right",
+      "then": [
+        { "tie": -0.2, "who": "kin", "p": 0.4, "more": [{ "if": "who.age", "from": 16, "to": 14, "times": 0 }], "call": "cold" },
+        { "feel": "weary", "by": 0.2, "of": "family", "who": "kin", "so": "cold", "says": "had {by} at the table in body only, night after night" },
+        { "feel": "shame", "by": 0.2, "of": "family", "who": "worker", "p": 0.2, "says": "missed supper and a birthday for one line that would not come right" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "burnt out",
+      "rate": 0.01,
+      "years": [210, 999],
+      "of": ["night"],
+      "more": [
+        { "if": "worker.years", "from": 3, "to": 15, "times": 2.5 },
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2.5 },
+        { "if": "person.grief", "from": 0, "to": 0.4, "times": 1.8 }
+      ],
+      "says": "sat before the machine and could not make the first line come",
+      "then": [
+        { "feel": "weary", "by": 0.6, "of": "work", "who": "worker", "says": "sat before the machine and could not make the first line come" },
+        { "hurt": [15, 60], "who": "worker" },
+        { "mark": "drinks", "on": "person", "who": "worker", "for": 12, "p": 0.12 },
+        { "leave": "quits", "who": "worker", "p": 0.22, "says": "left the machines behind and would not say why" }
+      ]
+    },
+    {
+      "id": "nobody at home understands",
+      "rate": 0.05,
+      "years": [210, 999],
+      "of": ["family"],
+      "more": [
+        { "if": "year", "from": 260, "to": 295, "times": 0.5 },
+        { "if": "person.mark/explained", "from": 0, "to": 1, "times": 0 }
+      ],
+      "says": "tried to say at the table what the work was",
+      "then": [
+        { "mark": "explained", "on": "person", "who": "worker", "for": 8 },
+        { "feel": "weary", "by": 0.14, "of": "family", "who": "worker", "p": 0.4, "call": "blank", "says": "tried to say at the table what the work was, and watched the eyes go blank" },
+        { "feel": "pride", "by": 0.18, "of": "family", "who": "kin", "p": 0.3, "more": [{ "if": "who.age", "from": 14, "to": 12, "times": 0 }], "says": "tells the neighbours that {by} does something with machines that nobody can follow" }
+      ]
+    },
+    {
+      "id": "their own slip",
+      "rate": 0.014,
+      "years": [240, 999],
+      "of": ["machine"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.weary", "from": 0, "to": 0.2, "times": 2 }
+      ],
+      "says": "found that their own program had been wrong for a year",
+      "then": [
+        { "name": -0.15 },
+        { "feel": "shame", "by": 0.4, "of": "money", "who": "worker", "says": "found a slip of their own that had been charging half the place twice" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "all", "share": 0.012, "more": [{ "if": "who.age", "from": 20, "to": 18, "times": 0 }], "says": "was billed twice by a machine that {by} had written" },
+        { "tie": -0.2, "who": "boss" },
+        { "till": -15, "who": "worker" },
+        { "news": "Half of {place} has paid twice for a month, by a slip that {by} made.", "weight": 0.5, "p": 0.25 },
+        { "need": "lawyer/somebody accused", "who": "worker", "p": 0.08 }
+      ]
+    }
+  ]
+}
