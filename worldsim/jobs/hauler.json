@@ -62,7 +62,7 @@
       "undone": [
         { "till": -30, "who": "client" },
         { "need": "colliery manager/strike at the pit", "p": 0.01 },
-        { "need": "storekeeper/credit until payday", "who": "all", "share": 0.02 },
+        { "need": "storekeeper/credit until payday", "who": "all", "share": 0.02, "more": [{ "if": "who.works", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.2, "says": "coal lay at the face with nobody to draw it" }
       ]
     },
@@ -145,7 +145,6 @@
       "then": [
         { "hurt": [5, 25], "lasting": 0.1, "who": "worker" },
         { "feel": "weary", "by": 0.25, "of": "work", "who": "worker" },
-        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.12 },
         { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.1 }
       ]
     },
