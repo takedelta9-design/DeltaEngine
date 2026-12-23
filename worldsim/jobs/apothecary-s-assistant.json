@@ -1,0 +1,169 @@
+{
+  "job": "apothecary's assistant",
+  "titles": ["apothecary's assistant"],
+  "about": "Weighs and labels, sleeps under the counter, and is the one the poor dare to ask.",
+  "years": 3,
+  "age": 14,
+  "near": ["apothecary"],
+  "draw": { "warm": 0.5, "curious": 0.4, "hard": 0.2, "bold": -0.2 },
+  "hours": [7, 20],
+  "of": ["medicine", "money", "night"],
+  "works": [
+    {
+      "id": "pills to roll",
+      "to": "firm",
+      "at": ["Apothecary"],
+      "rate": 10,
+      "years": [48, 164],
+      "days": 5,
+      "wait": 25,
+      "risk": 0.1,
+      "risk_more": [{ "if": "worker.years", "from": 1, "to": 6, "times": 0.5 }, { "if": "worker.age", "from": 20, "to": 14, "times": 1.6 }],
+      "alone": 0.15,
+      "of": ["medicine", "tools"],
+      "says": "had pills to be weighed and rolled",
+      "done": [
+        { "name": 0.004 },
+        { "tie": 0.1, "who": "worker", "to": "boss", "p": 0.04 },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.006, "says": "rolled three hundred pills without a lopsided one" }
+      ],
+      "bad": [
+        { "need": "apothecary/wrong bottle", "who": "other", "with": "worker", "same": true, "p": 0.1 },
+        { "till": -5, "who": "worker" },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.12, "says": "weighed a batch wrong and only saw it after" },
+        { "tie": -0.15, "who": "worker", "to": "boss", "p": 0.3 },
+        { "leave": "sacked", "who": "worker", "p": 0.012, "says": "was sent home for getting the weights wrong once too often" }
+      ],
+      "undone": [
+        { "till": -5, "who": "client" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "client", "p": 0.05, "says": "sat over the pill board long after the shutters were up" }
+      ]
+    },
+    {
+      "id": "poor customer at the back door",
+      "to": "person",
+      "when": "illness",
+      "rate": 0.5,
+      "years": [48, 164],
+      "at": ["Apothecary"],
+      "around": true,
+      "more": [{ "if": "person.purse", "from": 0.4, "to": 1.5, "times": 0 }],
+      "days": 1,
+      "wait": 8,
+      "dues": true,
+      "risk": 0.1,
+      "alone": 0.35,
+      "of": ["money", "sickness"],
+      "says": "knocked at the back door with nothing to pay with",
+      "done": [
+        { "call": "gave", "feel": "joy", "by": 0.25, "of": "medicine", "who": "client", "p": 0.65, "more": [{ "if": "worker.warm", "from": 0.2, "to": 0.8, "times": 1.6 }, { "if": "worker.hard", "from": 0.3, "to": 0.9, "times": 0.5 }, { "if": "who.age", "from": 8, "to": 7, "times": 0 }], "says": "was given what they needed at the back door by {by}, and asked for nothing" },
+        { "tie": 0.4, "who": "client", "so": "gave" },
+        { "purse": -2, "who": "worker", "so": "gave", "p": 0.4 },
+        { "till": -2, "who": "worker", "so": "gave", "p": 0.6 },
+        { "feel": "pride", "by": 0.2, "of": "money", "who": "worker", "so": "gave", "p": 0.1, "says": "slipped out of the back door what may have kept {by} alive" },
+        { "leave": "sacked", "who": "worker", "so": "gave", "p": 0.02, "says": "was turned out for giving the master's stock away at the back door" },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "client", "else": "gave", "more": [{ "if": "who.age", "from": 14, "to": 13, "times": 0 }], "p": 0.6, "says": "was sent from the back door with empty hands" },
+        { "feel": "anger", "by": 0.3, "of": "money", "who": "client", "else": "gave", "p": 0.25, "more": [{ "if": "who.hot", "from": 0.3, "to": 0.8, "times": 2 }, { "if": "who.age", "from": 18, "to": 16, "times": 0 }], "says": "begged at the back door for credit and {by} would not give it" },
+        { "tie": -0.35, "who": "client", "else": "gave" },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "else": "gave", "p": 0.12, "more": [{ "if": "worker.warm", "from": 0.3, "to": 0.8, "times": 2.5 }], "says": "shut the back door on {by}, and has not forgotten the face" },
+        { "need": "police officer/theft", "who": "boss", "else": "gave", "p": 0.04 }
+      ],
+      "bad": [
+        { "need": "apothecary/wrong bottle", "who": "client", "with": "worker", "same": true, "p": 0.1, "call": "mix" },
+        { "hurt": [2, 7], "who": "client", "else": "mix", "p": 0.3, "says": "was worse for dregs handed out at the back door" },
+        { "tie": -0.15, "who": "client", "else": "mix" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "client", "p": 0.3, "says": "lay ill with nothing, for want of a few coins" }
+      ]
+    },
+    {
+      "id": "a plea for more drops",
+      "to": "person",
+      "rate": 0.7,
+      "years": [48, 164],
+      "at": ["Apothecary"],
+      "around": true,
+      "more": [{ "if": "person.mark/on the drops", "from": 1, "to": 0, "times": 0 }],
+      "days": 0.3,
+      "wait": 10,
+      "dues": true,
+      "risk": 0.1,
+      "alone": 0.2,
+      "of": ["medicine", "money"],
+      "says": "came back pleading for more of the drops",
+      "done": [
+        { "call": "gave", "ease": "weary", "by": 0.3, "who": "client", "p": 0.55, "more": [{ "if": "worker.warm", "from": 0.2, "to": 0.8, "times": 1.6 }, { "if": "worker.hard", "from": 0.3, "to": 0.9, "times": 0.5 }] },
+        { "mark": "on the drops", "on": "person", "who": "client", "for": 6, "so": "gave", "p": 0.5 },
+        { "purse": -8, "who": "client", "so": "gave" },
+        { "tie": 0.2, "who": "client", "so": "gave" },
+        { "feel": "shame", "by": 0.25, "of": "medicine", "who": "worker", "so": "gave", "p": 0.15, "says": "could not say no to {by}, and knew what it would do" },
+        { "leave": "sacked", "who": "worker", "so": "gave", "p": 0.01, "says": "was turned out for handing {by} drops behind the master's back" },
+        { "call": "no", "feel": "anger", "by": 0.3, "of": "medicine", "who": "client", "else": "gave", "p": 0.7, "says": "was refused at the counter by {by} and went away shaking" },
+        { "tie": -0.3, "who": "client", "else": "gave" },
+        { "call": "free", "mark": "on the drops", "on": "person", "who": "client", "for": 0, "else": "gave", "p": 0.35 },
+        { "feel": "pride", "by": 0.3, "of": "medicine", "who": "client", "so": "free", "p": 0.8, "says": "got off the drops after {by} would not sell one more" },
+        { "need": "police officer/quarrel at home", "who": "client", "else": "gave", "p": 0.12 }
+      ],
+      "bad": [
+        { "hurt": [2, 6], "who": "client", "p": 0.5, "says": "was given too much to be rid of them" },
+        { "purse": -8, "who": "client" },
+        { "mark": "on the drops", "on": "person", "who": "client", "for": 6 },
+        { "feel": "shame", "by": 0.2, "of": "medicine", "who": "worker", "p": 0.3, "says": "gave {by} what they asked, to have the shop quiet" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.2, "of": "night", "who": "family", "p": 0.4, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "who.age", "from": 14, "to": 13, "times": 0 }], "says": "sat up with one of the family who had no drops" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "the night bell",
+      "rate": 0.07,
+      "more": [{ "if": "place.sick", "from": 0, "to": 0.2, "times": 3 }],
+      "of": ["night"],
+      "says": "slept under the counter and was rung out of it night after night",
+      "then": [
+        { "feel": "weary", "by": 0.3, "of": "night", "who": "worker" },
+        { "feel": "anger", "by": 0.12, "of": "work", "who": "kin", "p": 0.08, "says": "{by} never once sleeping at home" }
+      ]
+    },
+    {
+      "id": "blamed for the master's weights",
+      "rate": 0.016,
+      "of": ["work"],
+      "says": "was blamed for a mistake that was the master's",
+      "then": [
+        { "call": "out", "leave": "sacked", "who": "worker", "p": 0.35, "says": "was sent away for a weight the master had got wrong" },
+        { "feel": "anger", "by": 0.45, "of": "work", "who": "worker", "p": 0.6, "says": "took the blame for the master's mistake" },
+        { "tie": -0.5, "who": "worker", "to": "boss" },
+        { "name": -0.1 },
+        { "need": "police officer/quarrel at home", "who": "worker", "so": "out", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "powders in the throat",
+      "rate": 0.012,
+      "more": [{ "if": "worker.years", "from": 1, "to": 15, "times": 3 }],
+      "of": ["medicine"],
+      "says": "breathed powders off the pill board all day",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.4 },
+        { "hurt": [3, 14], "who": "worker", "p": 0.5, "lasting": 0.02, "says": "was sick and giddy from the powders" },
+        { "feel": "fear", "by": 0.2, "of": "medicine", "who": "worker", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "cut on a broken flask",
+      "rate": 0.03,
+      "more": [{ "if": "worker.age", "from": 22, "to": 14, "times": 1.8 }],
+      "of": ["blade"],
+      "says": "cut a hand washing bottles",
+      "then": [
+        { "call": "deep", "need": "doctor/deep wound", "who": "worker", "p": 0.12 },
+        { "need": "apothecary/ointment", "who": "worker", "else": "deep", "p": 0.5 },
+        { "hurt": [2, 5], "who": "worker", "else": "deep", "p": 0.25 }
+      ]
+    }
+  ]
+}
