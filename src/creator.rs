@@ -2497,7 +2497,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 for (n, is, real) in [
                     ("chest", around(0.70, 0.78, true), [94.7, 105.9]), ("waist", around(0.58, 0.68, false), [81.0, 92.0]), ("hips", around(0.47, 0.55, true), [102.1, 101.9]),
                     ("thigh", limb("upperleg01.L", "lowerleg01.L", 0.28, &["upperleg01.L", "upperleg02.L"]), [61.6, 62.5]), ("calf", (0..12).map(|i| limb("lowerleg01.L", "foot.L", 0.15 + i as f32 * 0.03, &["lowerleg01.L", "lowerleg02.L"])).fold(0.0, f32::max), [37.4, 39.2]),
-                    ("upper arm round", limb("upperarm01.L", "lowerarm01.L", 0.5, &["upperarm01.L", "upperarm02.L"]), [29.5, 34.0]), ("neck", (0..8).map(|i| girth(0.0, &["neck", "head", "spine"], Vec3::Y, j("neck02").lerp(j("head"), i as f32 / 8.0))).fold(f32::MAX, f32::min), [33.0, 39.8]), ("wrist", limb("lowerarm01.L", "wrist.L", 0.90, &["lowerarm01.L", "lowerarm02.L", "wrist.L"]), [15.5, 17.6]),
+                    ("upper arm round", limb("upperarm01.L", "lowerarm01.L", 0.5, &["upperarm01.L", "upperarm02.L"]), [29.5, 34.0]), ("neck", (3..15).map(|i| girth(0.0, &["neck", "head", "spine"], Vec3::new(0.0, 0.940, 0.342), j("neck01").lerp(j("head"), i as f32 / 16.0))).fold(f32::MAX, f32::min), [33.0, 39.8]), ("wrist", limb("lowerarm01.L", "wrist.L", 0.90, &["lowerarm01.L", "lowerarm02.L", "wrist.L"]), [15.5, 17.6]),
                 ] {
                     println!("  {:<24} {:.0} cm  real {:.0}  {:+.0}%", n, is, real[sex as usize], (is / real[sex as usize] - 1.0) * 100.0);
                 }
