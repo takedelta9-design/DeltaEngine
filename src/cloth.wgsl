@@ -314,7 +314,7 @@ fn fabric(v:CV,n:vec3<f32>) -> Finish {
     let dq = bx.x * by.y - bx.y * by.x;
     let wr = (py * bx.x - px * by.x) * select(-1.0, 1.0, dq >= 0.0);
     let w2 = dot(wr, wr);
-    let warp = select(vec3<f32>(0.0, 1.0, 0.0), wr * inverseSqrt(max(w2, 1.0e-12)), w2 > 1.0e-12);
+    let warp = select(vec3<f32>(0.0, 1.0, 0.0), wr * inverseSqrt(max(w2, 1.0e-30)), w2 > 1.0e-30);
     return Finish(alb, nb, run * s, hardware, cave, warp, foot);
 }
 // Bake the same fabric into an unlit sRGB atlas for DCC tools.

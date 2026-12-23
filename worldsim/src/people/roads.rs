@@ -9,6 +9,7 @@ pub const BETWEEN: u32 = 1; // it joins two regions
 pub const BRIDGE: u32 = 2;
 pub const FERRY: u32 = 4; // too wide for a bridge: there is nothing to walk on
 pub type P = (f32, f32);
+#[derive(Clone)]
 pub struct Road {
     pub a: P,
     pub b: P,

@@ -4,13 +4,13 @@ use super::*;
 use crate::pipes::Keeps;
 use gamepad::*;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc, Arc};
 use ui_kit::{rgba, Rect, UiCtx};
 use wgpu::util::DeviceExt;
 use winit::keyboard::KeyCode;
-use worldsim::people::book::{self, Bit, Book, To, NEVER, TODAY};
+use worldsim::people::book::{self, Bit, Book, To, NEVER};
 use worldsim::people::{map as land, roads, thousands, trades};
 
 const LONG: f32 = 262144.0;
@@ -93,7 +93,7 @@ pub trait Under {
 }
 // A world that was read: the book and what lies on the card
 struct World {
-    book: Book,
+    book: Arc<Book>,
     queue: wgpu::Queue,
     pipes: [wgpu::RenderPipeline; 2], // the land, the shapes
     groups: [wgpu::BindGroup; 2],
@@ -187,12 +187,13 @@ pub struct Atlas {
 fn read(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat, dir: PathBuf, told: Arc<AtomicU32>) -> Result<World, String> {
     let file = dir.join("map.bin");
     let whole = || std::fs::metadata(&file).is_ok_and(|m| m.len() as usize == land::bytes());
-    let mut book = if whole() { Book::read(&dir) } else { None };
-    if book.is_none() {
+    // the world that is being played knows more than its files: what has happened since
+    let playing = towns::people().filter(|_| dir == Path::new(&landmap::dir()) && whole());
+    let book = match playing.or_else(|| if whole() { Book::read(&dir).map(Arc::new) } else { None }) {
+        Some(b) => b,
         // a world from before there were people, or from before they worked
-        book = Some(towns::book(&dir, &|p| told.store((p * 1000.0) as u32, Relaxed))?);
-    }
-    let book = book.ok_or("people.bin cannot be read")?;
+        None => Arc::new(towns::book(&dir, &|p| told.store((p * 1000.0) as u32, Relaxed))?),
+    };
     let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
     let mut from = 0;
     let mut views = vec![];
@@ -242,7 +243,7 @@ fn read(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat,
     let mut work = vec![[0u16; 4]; years * n];
     for (firm, from, to) in book.jobs() {
         let (p, k) = (book.shop(firm).place as usize, sort(book.trade(firm)));
-        for y in (from as usize + 364) / 365..(to.min(TODAY) as usize).div_ceil(365).min(years) {
+        for y in (from as usize + 364) / 365..(to.min(book.today) as usize).div_ceil(365).min(years) {
             work[y * n + p][k] += 1;
         }
     }
@@ -301,7 +302,7 @@ fn built(b: &Book) -> (Vec<Shape>, [u32; 4], Vec<f32>) {
 impl Atlas {
     pub fn new() -> Atlas {
         Atlas {
-            open: false, show: 0.0, state: State::Closed, mid: (0.0, 0.0), mpp: 60.0, fly: None, day: TODAY as f32, play: false, speed: 1, mode: 0, watch: None, to: To::World, back: vec![], sheet: None, scroll: 0.0,
+            open: false, show: 0.0, state: State::Closed, mid: (0.0, 0.0), mpp: 60.0, fly: None, day: 0.0, play: false, speed: 1, mode: 0, watch: None, to: To::World, back: vec![], sheet: None, scroll: 0.0,
             typing: false, text: String::new(), found: Default::default(), pointer: (0.0, 0.0), by_pad: false, drag: Drag::No, was: (0.0, 0.0), mouse: (0.0, 0.0), hover: None, draws: (0, 0), map: Rect::new(0.0, 0.0, 1.0, 1.0), time: 0.0, me: None, began: false, returns: false, visit: None,
         }
     }
@@ -315,7 +316,9 @@ impl Atlas {
     pub fn toggle(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) {
         self.open = !self.open;
         (self.typing, self.drag) = (false, Drag::No);
-        if self.open && matches!(self.state, State::Closed | State::Failed(_)) {
+        // another day has come since it was read
+        let old = if let State::There(w) = &self.state { towns::people().is_some_and(|b| !Arc::ptr_eq(&b, &w.book)) } else { false };
+        if self.open && (old || matches!(self.state, State::Closed | State::Failed(_))) {
             let (tx, rx) = mpsc::channel();
             let told = Arc::new(AtomicU32::new(0));
             self.state = State::Reading(rx, told.clone());
@@ -329,11 +332,13 @@ impl Atlas {
     // read at once, for the check without a window
     pub fn ready(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, dir: &str) -> Result<(), String> {
         let w = read(&gpu.device, &gpu.queue, format, dir.into(), Default::default())?;
+        self.day = w.book.today as f32;
         (self.state, self.open, self.show) = (State::There(Box::new(w)), true, 1.0);
         Ok(())
     }
     fn span(&self) -> (f32, f32) {
-        self.watch.as_ref().map_or((0.0, TODAY as f32), |w| (w.from as f32 - 5.0, w.till as f32 + 5.0))
+        let today = if let State::There(w) = &self.state { w.book.today } else { 0 };
+        self.watch.as_ref().map_or((0.0, today as f32), |w| (w.from as f32 - 5.0, w.till as f32 + 5.0))
     }
     // to another page
     pub fn go(&mut self, to: To) {
@@ -359,7 +364,7 @@ impl Atlas {
             _ => {}
         }
         if matches!(to, To::World | To::Work | To::Ills) && self.watch.take().is_some() {
-            (day, self.play) = (TODAY as f32, false);
+            (day, self.play) = (b.today as f32, false);
         }
         // a time at which it was there
         let there = match to {
@@ -370,7 +375,7 @@ impl Atlas {
             _ => (0, ALIVE),
         };
         if to != To::World && self.watch.is_none() && (day < there.0 as f32 || day >= there.1 as f32) {
-            (day, self.play) = (if there.1 == ALIVE { TODAY as f32 } else { there.1 as f32 - 1.0 }, false);
+            (day, self.play) = (if there.1 == ALIVE { b.today as f32 } else { there.1 as f32 - 1.0 }, false);
         }
         if let To::Strain(s) = to {
             if self.watch.as_ref().is_none_or(|w| w.strain != s) {
@@ -474,7 +479,12 @@ impl Atlas {
 
         if let State::Reading(rx, told) = &self.state {
             match rx.try_recv() {
-                Ok(Ok(w)) => self.state = State::There(Box::new(w)),
+                Ok(Ok(w)) => {
+                    self.day = w.book.today as f32;
+                    self.state = State::There(Box::new(w));
+                    // (the page that lay open last, as it reads today)
+                    self.sheet = None;
+                }
                 Ok(Err(e)) => self.state = State::Failed(e),
                 Err(mpsc::TryRecvError::Disconnected) => self.state = State::Failed("it ended too early".into()),
                 Err(mpsc::TryRecvError::Empty) => {
@@ -840,7 +850,7 @@ impl Atlas {
         };
         let modern = 0.92 + 0.10 * era;
         let u = U {
-            mid: self.mid.into(), mpp: self.mpp, day: self.day.min(TODAY as f32 - 0.5), rect: [self.map.x, self.map.y, self.map.w, self.map.h], win: [0.0, 0.0], time: self.time, show: self.show,
+            mid: self.mid.into(), mpp: self.mpp, day: self.day.min(b.today as f32 - 0.5), rect: [self.map.x, self.map.y, self.map.w, self.map.h], win: [0.0, 0.0], time: self.time, show: self.show,
             tone: [[modern, modern, modern, 1.0], [modern, modern, modern, near], homes, firms, [1.0; 4], [1.0, 1.0, 1.0, 0.95]],
             flat: 0.73, grey: if self.mode == 2 { 0.55 } else if self.mode == 1 { 0.25 } else { 0.0 }, pad: [0.0; 2],
         };
@@ -967,7 +977,7 @@ impl Atlas {
             let c = b.counts[year as usize - 1];
             let t = format!("{} in {}", book::count(c[0] as usize, "person", "people"), book::count(c[1] as usize, "place", "places"));
             match b.news.iter().rev().find(|n| n.year <= year && n.year > year - 4 && n.weight > 0.75) {
-                Some(n) if self.play || self.day < TODAY as f32 - 1.0 => format!("{t}.  {}", n.text),
+                Some(n) if self.play || self.day < b.today as f32 - 1.0 => format!("{t}.  {}", n.text),
                 _ => t,
             }
         };
@@ -1019,9 +1029,9 @@ impl Atlas {
         let top = 104.0 * k;
         // a place, a house or a business that stands today can be walked to
         let there = match self.to {
-            To::Place(p) => Some(&b.places[p as usize]).filter(|p| p.to > TODAY).map(|p| (p.at, p.wide)),
-            To::Home(h) => Some(b.house(h)).filter(|s| s.to > TODAY).map(|s| (s.at, 30.0)),
-            To::Firm(f) => Some(b.shop(f)).filter(|s| s.to > TODAY).map(|s| (s.at, 30.0)),
+            To::Place(p) => Some(&b.places[p as usize]).filter(|p| p.to > b.today).map(|p| (p.at, p.wide)),
+            To::Home(h) => Some(b.house(h)).filter(|s| s.to > b.today).map(|s| (s.at, 30.0)),
+            To::Firm(f) => Some(b.shop(f)).filter(|s| s.to > b.today).map(|s| (s.at, 30.0)),
             _ => None,
         };
         let there = there.filter(|_| self.me.is_some() && !self.typing);
@@ -1115,7 +1125,7 @@ impl Atlas {
             }
             // over all the years: to the end of the year in which it was, so that it has happened and the year shown is the one clicked
             let d = if self.watch.is_some() { d } else { d.div_euclid(365) * 365 + 364 };
-            (self.day, self.play) = ((d as f32).clamp(0.0, TODAY as f32), false);
+            (self.day, self.play) = ((d as f32).clamp(0.0, b.today as f32), false);
         }
         self.returns |= back;
         goes
@@ -1248,8 +1258,8 @@ mod tests {
             let State::There(x) = &a.state else { panic!() };
             let b = &x.book;
             let big = (0..b.places.len()).max_by_key(|p| b.places[*p].pop).unwrap() as u32;
-            let firm = *b.businesses(big).iter().max_by_key(|f| b.staff(**f, TODAY - 1).len()).unwrap();
-            let person = b.staff(firm, TODAY - 1).into_iter().find(|p| b.kin(*p).len() > 3).unwrap();
+            let firm = *b.businesses(big).iter().max_by_key(|f| b.staff(**f, b.today - 1).len()).unwrap();
+            let person = b.staff(firm, b.today - 1).into_iter().find(|p| b.kin(*p).len() > 3).unwrap();
             let ill = (0..b.strains.len() as u32).max_by_key(|s| b.strains[*s as usize].cases).unwrap();
             (b.places[big as usize].at, big, person, firm, ill, b.home(person))
         };
@@ -1318,7 +1328,7 @@ mod tests {
         a.key(KeyCode::KeyF, None);
         "berg".chars().for_each(|c| { a.key(KeyCode::KeyA, Some(&c.to_string())); });
         shot(&mut a, "12_search", no);
-        (a.fly, a.mpp, a.mid, a.day, a.typing) = (None, 0.35, first, TODAY as f32, false);
+        (a.fly, a.mpp, a.mid, a.day, a.typing) = (None, 0.35, first, a.span().1, false);
         shot(&mut a, "13_near", no);
         // a stretch of coast with a river, and a lake
         let r = &landmap::maps().r;

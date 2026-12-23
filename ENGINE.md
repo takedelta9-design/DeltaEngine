@@ -284,19 +284,21 @@ it by itself; only a jump of more than 1.6 degrees counts. **Whoever adds a slid
 
 ## People (`creator.bat`; human.rs, creator.rs, studio.rs, human.wgsl, refine.wgsl, scatter.wgsl)
 The creator is a scene of its own; the world is not loaded for it. How the world uses people: "People in the world" below.
+- Its panel (`creator_pages.rs`): `sections_of` says what stands on which page, `say` and `hear` turn a slider's value into cm, mm or per cent and back. A group of sliders that is new in the
+  people file lands at the end of the body page by itself; the test `every_slider_has_a_page` watches that none is lost or there twice. `creator still out.png --panel face [--find nose] [--open 1] [--face Iris]` draws it.
 
-- Data: `tools/fetch_humans.py` then `python -I tools/humans.py` write `assets/humans/body.bin`: one closed mesh of 13,380 points, 948 morph
-  targets, 229 sliders, 163 bones, 29 fitted parts (eyes, teeth, brows, lashes, hair), 20 photographed skins. Everything from MakeHuman / MPFB2,
-  assets CC0. No code of theirs is used (it is GPL / AGPL). Adults only: the age slider starts at 25 and the younger targets are left out.
+- Data: `humanoit.bat` (`tools/humanoit/`, see its README) writes `assets/humans/`: `body.bin` with one closed mesh of 13,575 points (four- and three-cornered faces), 1,111 shapes,
+  530 sliders in cm, mm and %, 99 bones, 17 fitted parts (eyes, teeth, lashes, brows), and the pictures. All of it comes out of Humanoit's own code and people; our bones, movements,
+  clothes and hair stay as they were. Every point also has a place on the old measuring body (`pos`): whatever is looked up at a fixed place (hairline, seams, marks) is looked up there.
+  Adults only: the age slider starts at 25.
 - Shape: the large targets are corners of a space (sex, age, muscle, weight, ...) weighted by nearness; weight may go past 1 (to 1.7).
 - Parts: head, torso, arms, hands, legs, feet. Each can have a full recipe of its own. A bone takes its length from its part's recipe; a point
   moves with its bones, and its six part weights add up to one, so seams close without welding.
 - Soft tissue: 2,963 points on springs (stomach, glutes, chest, thighs, upper arms, calves), pulled by their neighbours, each region keeping its volume.
   Softness and reach come from the fat under a point (the shape minus the same recipe made lean). Runs at 240 steps a second on the CPU.
   It knows nothing of touch: thighs do not press on each other, a hand does not dent a belly.
-- Real differences (`assets/humans/scan.bin`, `Data::scanned`): 20 ways bodies and 20 ways faces vary in Meta's MHR body model (Apache 2.0, licence in
-  `assets/humans/LICENSE-MHR.txt`). `tools/humans_scan.py` lays our mesh over theirs (middle distance 0.3 mm) and reads the differences off (4 min),
-  `tools/humans_pack.py` relaxes torn spots and writes the file. body.bin is not touched; without scan.bin the sliders are just missing.
+- Real differences (groups `scan_face`, `scan_body`): the measured ways faces and bodies differ in Humanoit's own fitting model, by region (skull, brow, eyes, nose, cheeks, mouth, jaw, ears) and
+  for the body as a whole, without what sex, height, fat and muscle already say.
   `Scene::random` draws these as bells; the drawn sliders only add a little. `creator people` compares the spread with real adults: keep it there.
 - Expressions: the 25 or so face movements of the base data as sliders (`Data::expressions`).
 - Pulling (`Data::grip`, `Data::pull`): the grabbed point's 14 most local sliders are solved together so the point follows the mouse, a step every
@@ -751,5 +753,9 @@ and there is no far land, forest, water, grass, cloud, mist or rays.
 
 ## Skins (2026-12-20)
 
-- The base skins are `assets/humans/skin4k_*.bc7` with `skinrelief_*.bc5`, by Rashad Patterson (ZSTUDIOS, https://rpatterson-zstudios.itch.io/), CC BY 4.0: **the game has to name him** wherever it is given away
-  (`assets/humans/LICENSE-SKINS.txt`).
+- The skins are `assets/humans/skin4k_*.bc7` with `skinrelief_*.bc5`: three ages, three origins, both sexes, painted by Humanoit's own skin shaders (`tools/humanoit/pictures.mjs`). The
+  layout is ours (`tools/humanoit/layout.mjs`): Humanoit's own is 861 scraps that cut through the middle of our coarse faces, which showed as cracks. Head and neck are one piece in the upper half (72 dots
+  per centimetre at 4096), cut open at the back under the hair; 18 pieces of body lie below. Every seam runs along an edge of the coarse mesh, because the engine refines the layout with the mesh.
+  Nostrils, ears and mouth are darkened in the picture. Blush and rings under the eyes are painted too, so `colour()` in `human.wgsl` adds only a little of its own. The middle colour of each is set by hand to one typical of real skin (CIE Lab, at the top of that file). They are plain by nature: Humanoit paints no intimate detail.
+- Light on skin and cloth goes through `bump()`. Its normal is made of screen steps squared, so the floor of its division has to be far below 1e-14: at 1e-12 everything went dark the nearer the camera came.
+- Eyes come from its eye painter, teeth from its teeth builder (28 crowns and the gums, thinned from 81,000 to about 5,200 points).

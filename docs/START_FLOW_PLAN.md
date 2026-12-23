@@ -47,7 +47,7 @@ Done on 2026-12-20 as a flat map from above, as you asked ("a 2d slice of the wo
 - [ ] Faster: rivers and ice on the finest ground take the longest
 
 ## Step 4: your person, inside the game
-Decided on 2026-12-20: **we stay with the MakeHuman body.** A bought woman and man with a framework of our own were considered and dropped. So the 229 sliders, clothes, hair, skins and movements stay as they are, and
+(Overtaken on 2026-12-23: the people now come from Humanoit, see ENGINE.md, "People".) Decided on 2026-12-20: **we stay with the MakeHuman body.** A bought woman and man with a framework of our own were considered and dropped. So the 229 sliders, clothes, hair, skins and movements stay as they are, and
 the creator is built on them.
 - [ ] One person has to be able to become many: **throw the dice** gives random people by rules (age, build, origin), also for zombies and strangers in the world
 - [ ] The creator opens in the same window. First a row of ready people, then **Change**

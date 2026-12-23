@@ -94,17 +94,17 @@ fn fs_develop(@builtin(position) c: vec4<f32>) -> @location(0) vec4<f32> {
         if (rad_px >= 1.5) {
             let turn = ign(c.xy) * 6.2832;
             var dir = vec2<f32>(cos(turn), sin(turn));
-            for (var i = 0; i < 14; i++) {
-                let r = sqrt((f32(i) + 0.5) * (1.0 / 14.0));
+            for (var i = 0; i < 26; i++) {
+                let r = sqrt((f32(i) + 0.5) * (1.0 / 26.0));
                 let o = dir * (r * rad_px);
                 dir = vec2<f32>(dir.x * GA_C - dir.y * GA_S, dir.x * GA_S + dir.y * GA_C);
                 let d1 = z - textureLoad(alb, at(c.xy + o), 0).a;
                 let d2 = z - textureLoad(alb, at(c.xy - o), 0).a;
                 let rr = r * 0.055 + 0.002;
                 // a pair of opposite points that both stand nearer than the line between them makes a hollow
-                occ += clamp(((d1 + d2) * 0.5) / rr, 0.0, 1.0) * smoothstep(0.25, 0.08, max(abs(d1), abs(d2)));
+                occ += clamp(((d1 + d2) * 0.5) / rr, 0.0, 1.0) * smoothstep(0.13, 0.03, max(abs(d1), abs(d2)));
             }
-            occ = clamp(occ * (1.7 / 14.0), 0.0, 0.85);
+            occ = clamp(occ * (1.3 / 26.0), 0.0, 0.80);
         }
     }
     let ao = 1.0 - occ;
@@ -203,10 +203,10 @@ fn fs_world(@builtin(position) c: vec4<f32>) -> @location(0) vec4<f32> {
                     let d1 = z - za1;
                     let d2 = z - za2;
                     let rr = r * 0.055 + 0.002;
-                    occ += clamp(((d1 + d2) * 0.5) / rr, 0.0, 1.0) * smoothstep(0.25, 0.08, max(abs(d1), abs(d2)));
+                    occ += clamp(((d1 + d2) * 0.5) / rr, 0.0, 1.0) * smoothstep(0.13, 0.03, max(abs(d1), abs(d2)));
                 }
             }
-            occ = clamp(occ * 0.15, 0.0, 0.80);
+            occ = clamp(occ * 0.13, 0.0, 0.80);
         }
     }
     let ao = 1.0 - occ;

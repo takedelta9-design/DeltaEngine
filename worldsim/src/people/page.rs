@@ -55,14 +55,22 @@ pub fn pack(b: &Book, map: &[u8]) -> Vec<u8> {
     let mut o = Pack { cols: vec![], bytes: vec![] };
     let mut some = |names: &[&'static str], at: usize, n: usize| names.iter().enumerate().filter(|x| !x.1.is_empty()).for_each(|(i, w)| o.put(w, b.d[at + i * n..at + (i + 1) * n].to_vec()));
     some(&["pname", "born", "died", "mother", "father", "", "phome", "pfrom", "flags", "traits", ""], b.at.person, b.people);
-    some(&["hplace", "hfrom", "hto", "hxy", ""], b.at.home, b.homes);
+    some(&["hplace", "hfrom", "hto", "hxy", "", "hown", "", "", "hempty"], b.at.home, b.homes);
+    some(&["", "ghome", "gto", ""], b.at.deal, b.deals);
     some(&["eday", "ekind", "eplace", "ea", "eb"], b.at.event, b.events);
     some(&["fkind", "fsize", "fplace", "ffrom", "fto", "fowner", "ffounder", "fxy", ""], b.at.firm, b.firms);
     some(&["jwho", "jfirm", "jfrom", "jto"], b.at.job, b.jobs);
     some(&["cwho", "cby", "cday", "cmore"], b.at.case, b.cases);
+    // what is worth how much, in whole crowns; and what happened to houses: the day, and how much and what in one number
+    let crowns = |x: u32| (f32::from_bits(x) * book::CROWNS).round() as u32;
+    let col = |at: usize, n: usize, k: usize| b.d[at + k * n..at + (k + 1) * n].iter().copied();
+    o.put("hrent", col(b.at.home, b.homes, 6).map(crowns).collect());
+    o.put("hworth", col(b.at.home, b.homes, 7).map(crowns).collect());
+    o.put("gday", col(b.at.deal, b.deals, 0).map(|x| x & 0xff_ffff).collect());
+    o.put("gwhat", col(b.at.deal, b.deals, 0).zip(col(b.at.deal, b.deals, 3)).map(|(d, p)| d >> 24 | crowns(p) << 4).collect());
     // one row for every place, year after year: how many lived there
     let many = b.places.len();
-    o.put("pops", (0..many).flat_map(|p| (1..=YEARS).map(move |y| b.pop(y, p as u32))).collect());
+    o.put("pops", (0..many).flat_map(|p| (1..=b.years).map(move |y| b.pop(y, p as u32))).collect());
     let mut words = serde_json::from_str::<serde_json::Value>(&b.names()).unwrap_or_default();
     let job: Vec<u32> = words["job"].as_array().map(|l| l.iter().map(|x| x.as_u64().unwrap_or(0) as u32).collect()).unwrap_or_default();
     o.put("jtitle", job);
@@ -103,7 +111,7 @@ pub fn pack(b: &Book, map: &[u8]) -> Vec<u8> {
     for k in ["folks", "places", "news", "counts", "strains", "view"] {
         words[k] = v[k].clone();
     }
-    words["years"] = YEARS.into();
+    words["years"] = b.years.into();
     words["map"] = map.len().into();
     words["cols"] = serde_json::json!(o.cols);
     let w = words.to_string().into_bytes();
@@ -143,7 +151,7 @@ impl Book {
     }
     // whose life had the most in it
     fn fullest(&self, l: &past::Past, most: usize) -> Vec<u32> {
-        let mut found: Vec<(f32, u32)> = (0..self.people as u32).filter(|p| self.age(*p, if self.alive(*p) { TODAY } else { self.died(*p) }) > 24).map(|p| {
+        let mut found: Vec<(f32, u32)> = (0..self.people as u32).filter(|p| self.age(*p, if self.alive(*p) { self.today } else { self.died(*p) }) > 24).map(|p| {
             let kept: Vec<&past::Kept> = l.keeps.of(p).iter().map(|k| &l.kept[*k as usize]).collect();
             let feelings = kept.iter().map(|k| k.feel).collect::<HashSet<_>>().len() as f32;
             let why = kept.iter().map(|k| l.told[k.what as usize].text).collect::<HashSet<_>>().len() as f32;

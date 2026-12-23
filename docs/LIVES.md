@@ -18,7 +18,8 @@ The dog is rabid and kills his wife. He fears dogs from then on, and his grief r
 
 Everything else below is proposed. Of the twelve rules, built since 2026-12-22 (`worldsim/src/people/lives.rs`): memory, feelings, fear that spreads to the kind, because, skill, jobs to do,
 danger, ties (as far as work goes), money for work done and losses a business can go broke on. Births, weddings, deaths, new houses and illness start work by themselves, and one hard
-winter, storm or failed harvest hits a whole region in every job at once. Not yet: owning, word that gets round, animals with people, and going on while the game is played.
+winter, storm or failed harvest hits a whole region in every job at once. Since 2026-12-23 it goes on while the game is played, and houses belong to somebody (below, *Whose house it is*).
+Not yet: owning anything else, word that gets round, and animals with people.
 
 ## Where we stand (measured on 2026-12-22, seed 4711, made without the library's own trees)
 | what | today |
@@ -58,6 +59,22 @@ Stories come from the rules meeting each other. The same rule that makes the bui
 | 10 | **Ties.** Friends and feuds are kept, and change with what people do to each other. They begin as the game works them out today | up to 12 each: who, how much, why | who helps, hires, lends, marries, lies, takes revenge |
 | 11 | **Word gets round.** People know only what they saw or were told, and it can be wrong | up to 8 each: what, from whom, how sure | reputation, whom one trusts, panic; how soon a town understands the outbreak |
 | 12 | **Animals have people.** Dogs, cats and horses get an owner, a name and a temper that comes from breeding and treatment. Rabies goes from fox to dog to person | with the animal | company, guarding, bites, grief |
+
+## Whose house it is (built 2026-12-23, `worldsim/src/people/homes.rs`)
+The first part of rules 6 and 7. In the numbers below one year's pay is 6,000 crowns; two seeds of 300 years, around year 300.
+- **Every house is raised, built, bought, left to somebody or given by the parish**, and all of it is written down: 200,000 such days in a world. A house whose people die or move away stays standing,
+  empty, until somebody takes it or it falls down after years of neglect
+- **What it is worth** follows from its size, its wear and the place: where many come and few houses are free it gets dear, where people leave it is almost given away (0.14 to 1.05 of the usual price).
+  A usual house is worth two years' pay
+- **A building firm builds for money**: three quarters go to its till, the rest to the master and the hands. Whoever cannot pay raises a poorer house with their own hands
+- **Rent** goes from the purse of who lives there to the purse of the owner. 38 of 100 homes are let, 61 belong to who lives in them. Who falls far behind is told to go by New Year; how long an
+  owner waits depends on how warm they are. Around 7 households a year are put out: they are ashamed or furious, and the owner's name suffers
+- **The owner pays for roof and walls**, or puts it off, and the tenants remember who did not come
+- **Inheritance**: partner, children (whoever lives there first), parents, siblings, else the parish. That is how most who own ten houses came to them
+- **Nothing is made from nothing**: what one pays another gets, checked every year of every run
+- **The player** can talk to a landlord for somebody who is to be put out: half of the debt is forgotten and they stay
+- Not yet: mortgages (the bank's card has loans, but no house stands for one), land without a house, businesses that are sold, theft
+- **What one sees of it**: a board in front of every empty house, red for sale and blue to let; whoever has houses to let lives in a better one; what stands empty for years looks poor
 
 ## A card, filled in: the roofer
 | field | |
@@ -349,39 +366,88 @@ a shop that does not open.
 **There is time for it.** By the rules of `risen.rs`, nobody stepping in, 44,276 of 51,487 are alive after 30 days, 34,408 after 45, 15,254 after 60. That is 45 hours of play with
 most of the land still living. And afterwards the same rules go on: grief, fear, skill, ties and word are what a band of survivors is made of.
 
-**One set of rules, at every speed.** Each rule says how likely something is in a year, and each job how many days it takes. Then the step can be of any length:
+**The world is worked out ahead, but only as a draft** (2026-12-23). The yearly step already gives everything it does a day. So the game works out the year it is in as a whole and shows
+of it only what has been up to this morning. Nothing in it is settled: when the player does something that matters, the year is worked out again from its beginning, with the deed in it on
+its day. What was before that day stays as it was, what comes after it follows from the deed. No rule is changed for it, so all 118 jobs go on as they are balanced.
 
-| when | step | who |
-|---|---|---|
-| the 300 years | a month | everybody |
-| while playing | a day, worked out once an hour on a thread of its own | everybody |
-| the towns near you | the hours of the day (`folk.rs`), with jobs to do in them | who lives there |
-| in sight | as they move (`npc.rs`) | up to 34 |
+Two things had to be true first:
+- **Everybody has their own luck.** All chance used to come out of one row of numbers, so that one child more changed every life after it. Now each throw belongs to a person (or a business,
+  a home, a place), a matter and a day (`Sim::dice`), and people keep a number of their own (`key`) however many are born before them.
+- **Life has no end.** Every new world also gets `living.bin`: all the simulation knew at the end of year 300, and where every plot lies. The game goes on from there, for as many years as
+  somebody plays. A saved game only holds its day and what the player did (`deed` lines, `src/saves.rs`).
 
-The day only plans. What comes of it is counted in the evening, by who was really there: if you kept the mason from work, or he is dead, the wall is not higher.
+| | measured (seeds 4711, 11, 222, 3333) |
+|---|---|
+| nothing changed, run twice | exactly the same |
+| one person more dies: who lives another life a year later | 3 to 56 of 51,000, most of them nearby (before: everybody) |
+| ... and after two years | 10 to 170 |
+| read from `living.bin` and gone on, against gone on without it | exactly the same, four years long |
+| a year more | about 2 s on four cores; `living.bin` has 45 MB |
+| a new morning, from reading to the finished book | 3 s, on a thread of its own |
+| houses of before that stand elsewhere four years later | none; every new one found a plot that was kept free |
+| from the end of history to June | 322 born, 286 died, 326 married, 544 moved, 248 homes new, 16 businesses opened and 14 closed |
+| the balance of the 300 years | births +1 %, deaths +2 %, people -1 %, as far apart as seeds are anyway |
 
-**What it costs** (worked out, not measured). 300 yearly steps take 13 s here. Monthly ones cost at most twelve times that, under 3 minutes of the 30, of which a new world took 12 and a half when it was
-last timed. A day of 50,000 people should be well under half a second, once an hour.
+What follows from it:
+- **It is June.** The history ends on the last of December, the game begins on day 165 of a year. The first half of year 301 has then happened when the player comes.
+- **A place keeps plots free** (3 and a twelfth of what it has, and all that the first two years need), at streets that are there. Building sites will stand there.
+- **One today for everything.** The book has it (`Book::today`); talk, work, the map and the homes go along. Whoever is not born yet has a number in it already, but nobody knows of them.
+- **Buildings do not grow** when more people work in them, and no house moves.
+- **Worlds from before** have no `living.bin`: there life stands still, as it did. And the same seed makes another history than before.
+- What the rest of a year brings to weddings, births and hiring is decided at its beginning. A deed changes what *happens* to people from its day on, and all of that from New Year on.
 
-**Houses, to see if the numbers can hold.** If a home takes six people two months, then 1.6 new homes a day mean about 95 building sites at any time, one for every second town, and 570 of the 2,076
-builders. The others mend, roof and rebuild. That is about right without bending anything.
+To look at while building: a small kindness (a good day, half a year's pay) changes no life in a year. What does is trouble that is met or not: who came in time, who did not.
 
-**What has to be there first**
-- The history has to end in something that can go on. `people.bin` leaves out what a business has in hand, how many people it wants, who is safe from which sickness. That goes into
-  a second file, `living.bin`, and a changed copy of it into each save (a few MB, written when a day has passed).
-- Chance has to come from who throws and when (`Dice`, as for animals and the outbreak), not from one row of numbers for all. Else one thing the player does changes everybody's luck.
-- The outbreak and the living need **one** record of who is alive, where, and what they know. The outbreak in the game (next in `PLAN.md`) needs the same, so this is no detour.
-- Saves know people by their number. Worlds from before therefore keep their people as they are, and stay readable. New rules are for new worlds.
+**Somebody in trouble** (`Open` and `Deed` in `lives.rs`). In the years while the game is played, a call that nobody comes for is not over at once: whoever it is waits, as long as its
+card says (`wait`, 60 days at most), and only then comes of it what comes when nobody helps. All that time it stands in the book (`Past::open`), and they tell whoever asks them. When the
+player sees to it, the card's good end follows instead, on that day. On a morning in June 370 to 460 people wait in the whole land, in two places of three. Most of them cannot pay, some
+are afraid to ask, for the others nobody has the time.
+- What takes one who knows how more than six days (a house, a harvest) is nothing for one stranger, and nobody asks them for it. 115 are left for the player in the land on a morning, and
+  new ones every day.
+- What has to be learnt first (a doctor, a lawyer) the player does not do: they go and get somebody who can.
+- It costs time, up to four hours of the game, for the sun, the weather and the stomach too. There is no money yet for either side.
+- A deed needs no rule of its own: it only chooses between ends that every card has. So all 118 jobs can be helped with.
+- Most help changes one memory and nothing else within the year, now and then many lives: a house that got built in June was 83 other lives a year and a half later, a pit that was dug 5.
+- The day of a deed is the day the books are of. If somebody is helped while midnight is being worked out, it is worked out again.
+- **An update that changes cards or rules changes what came of old deeds**, because the years since 300 are worked out anew whenever a game is loaded. What is on the ground stays.
+
+**What today brings** (built 2026-12-23). The year is worked out ahead, so on every morning it is known who marries today, who moves, what is being built and whose house is mended.
+The book hands that to the game (`Book::ahead`, `worldsim/src/people/ahead.rs`); in the book itself nobody hears of it before it has been.
+- **A building site** (`src/works.rs`) is worked out from the house that will stand there: its size, windows, roof and colours. It is staked out with pegs and string, gets a footing, a floor, walls
+  a course at a time with scaffolding round them, rafters, tiles, windows and paint, while the heaps before it dwindle. 60 days or so, not on Sundays, faster only for what is done early in January:
+  next year is not known before it begins. 25 to 40 are open in the land at a time. The hands of the building firm are at work there, or those who will live in it
+- **It is never swapped for a house while one looks**: what is finished stays a finished shell with its door shut, and becomes a house one can go into the next time the world is loaded
+- **A burial**, three days after a death: people gather at the home of the dead, walk to the graveyard together in black, stand round the grave, and go back. Somebody dug it in the morning and fills
+  it afterwards. Every place has a graveyard with the grown-ups who died there last, a stone or in the first weeks a cross for each, with the name to be read. Children are not shown
+- **A wedding**: an arch of flowers on some green near the hall, the couple under it, families and friends before it, then the inn until the evening
+- **Moving house**: a hand cart before the old door is loaded in the morning, pulled through the streets and unloaded before the new one. Who leaves goes down the road with it and is gone; who comes
+  from elsewhere arrives in the afternoon
+- **Whoever mends a roof** has a ladder at the eaves and tiles beside it
+- Who takes part, where they stand and what they wear follows from the book alone (`src/doings.rs`): whoever goes away and comes back finds the same day. Everything is made on a thread of its own
+- **The player** can stand by: whoever does at a wedding or a burial for a while is not forgotten by those who are there. Everybody says what the day is about for them when talked to
+- Checked on two worlds, eight days each (`out_of_the_ordinary`): everybody who takes part has a dry and free place of their own, nobody is in two places at once, and no way leads through a wall or a building
+  site. 3 of 2,846 ways are not found, all across water. What is new adds 150 to 480 pieces to the 24,000 to 63,000 of the yards within 200 m; what that costs on a real graphics card has still to be measured
+- Not yet: a coffin that is carried, a graveyard for a whole village that has died out, children who are seen, music
+
+**In steps**, each with something to see:
+
+| | step | what is to be seen | done when |
+|---|---|---|---|
+| a | own luck, `living.bin`, plots kept free | nothing yet | read again it goes on the same; no house moves |
+| b | a today that moves, and is saved (`src/today.rs`) | the date on the map; who died is gone, who was hired is at work; new houses stand the next time the world is loaded | every check holds on seven days over two years (`sane.rs`, `DAYS=`), and the game shows it |
+| c | what the player does changes what comes, first by helping somebody in trouble (below) | they are thankful and remember it, and what was going to happen does not | the same world with and without the deed: the same until then, and another life after |
+| d | towns that change while one is there (above) | building sites on the free plots with the crew at work, moving house, a funeral, a wedding, graves with names | no house changes in sight, and no slower frame |
+| e | what the outbreak and a death at the player's hand do | a death that leaves a gap | whoever is dead does nothing any more, and nothing that hung on them happens |
 
 ## Order of work
 Each step ends with something to see in the game, works at every speed, and is tried by the user before the next begins.
 
 | | step | what is to be seen | done when |
 |---|---|---|---|
-| 0 | **Ground.** Steps of any length, `Dice`, `living.bin`, one record for the living and the outbreak, old worlds still read | the map has a today that moves on | ten years by the month and by the day end within 5 % of each other; 60 days without a player "fit together"; saved and loaded it goes on the same |
+| 0 | **Life goes on** while the game is played: steps a to e above | a today that moves on | as above |
 | 1 | **Memory, feelings, because** (rules 1 to 4) | people say what weighs on them, and why; the life page says "because" | leaders in grief fail more often, as in the try; most people get over it; 50 lives read and believed |
 | 2 | **Cards and skill** (rule 5). The 25 kinds and 144 titles become cards, nothing new yet | a roofer is a roofer, and good or bad at it | nobody leads a practice without having learnt it |
-| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes* | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
+| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes*. Houses with owners, prices and rent, the boards in front of them, and building sites with the crew at work: in since 2026-12-23 | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
 | 4 | **Danger, health, the end of life** (rule 9), with *Health* and the cards that get people hurt | graves with names; somebody with a limp | deaths at work follow the work; doctors who are good lose fewer |
 | 5 | **Animals with people, rabies** (rule 12), animals and people in the same years | a man with his dog; a man who crosses the street because of one | the builder's story can be found |
 | 6 | **Ties, word, wrongdoing** (rules 10 and 11), with *Law* and *Outside the law* | feuds one can walk into; a thief; talk about the player | word reaches the next town at the speed of whoever carries it |

@@ -5,7 +5,7 @@
 // (`Dice`), one thread, no sums whose order could change: the same world and the same number always give the same outbreak.
 use super::super::trades::*;
 use super::super::{cell, ALIVE, N, NONE};
-use super::{Book, TODAY};
+use super::Book;
 use crate::beasts::Dice;
 use crate::grid::LONG;
 use std::cmp::Reverse;
@@ -85,7 +85,7 @@ impl Land {
         let b = Book::read(dir)?;
         let mut l = Land::of(&b);
         if let Some(sea) = Sea::read(dir) {
-            let boats: Vec<bool> = l.towns.iter().map(|t| b.businesses(t.place).iter().any(|f| b.trade(*f) == BOATS && b.shop(*f).to > TODAY)).collect();
+            let boats: Vec<bool> = l.towns.iter().map(|t| b.businesses(t.place).iter().any(|f| b.trade(*f) == BOATS && b.shop(*f).to > b.today)).collect();
             l.ships(&sea, &boats);
         }
         Some(l)
@@ -104,8 +104,8 @@ impl Land {
             }
             let from = l.souls.len() as u32;
             for p in b.lives(h) {
-                let trade = b.works_at(*p, TODAY - 1).map_or(255, |f| b.trade(f) as u8);
-                l.souls.push(Soul { who: *p, age: (TODAY - b.born(*p)) as f32 / 365.0, bold: b.mind(*p)[0] * 0.5 + 0.5, home: l.homes.len() as u32, trade });
+                let trade = b.works_at(*p, b.today - 1).map_or(255, |f| b.trade(f) as u8);
+                l.souls.push(Soul { who: *p, age: (b.today - b.born(*p)) as f32 / 365.0, bold: b.mind(*p)[0] * 0.5 + 0.5, home: l.homes.len() as u32, trade });
             }
             l.homes.push((t, (from..l.souls.len() as u32).collect()));
         }

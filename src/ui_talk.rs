@@ -13,18 +13,30 @@ const RULE: [f32; 4] = [0.92, 0.89, 0.84, 0.14];
 fn soft(c: [f32; 4], a: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * a]
 }
-const FIRST: [(&str, Option<Ask>); 10] = [
+const FIRST: [(&str, Option<Ask>); 12] = [
     ("Who are you?", Some(Ask::Who)),
     ("What do you do for a living?", Some(Ask::Work)),
     ("Do you have a family?", Some(Ask::Family)),
+    ("Who does your house belong to?", Some(Ask::House)),
     ("Who are your friends?", Some(Ask::Friends)),
     ("Is there anybody you don't get along with?", Some(Ask::Feuds)),
     ("Tell me about this place.", Some(Ask::Town)),
     ("Any news?", Some(Ask::News)),
     ("Is anybody ill?", Some(Ask::Health)),
+    ("Does anybody here need help?", Some(Ask::Help)),
     ("Where do I find ...", None),
     ("Goodbye.", None),
 ];
+const OFFER: [&str; 2] = ["I will see to it.", "I can't help with that."];
+const FETCH: &str = "I will get somebody to come."; // to what has to be learnt first
+const SPEAK: &str = "I will talk to them for you."; // where it is not work that helps
+const DARK: f32 = 3.4; // seconds the picture is away while the player is at work, with coming and going
+#[derive(Clone, Copy, PartialEq, Default)]
+enum Page { #[default] First, Places, Offer } // what is asked, places to ask for, a trouble the player can see to
+// somebody's trouble, as today.rs wants to hear of it
+#[derive(Clone, Copy)]
+struct Job { who: u32, what: u64, since: i32, hours: f32, fetch: bool, speak: bool }
+const WHERE_AT: usize = 10; // the line of FIRST that leads to the places
 #[derive(Default)]
 pub struct Talk {
     with: Option<u32>, // the number of their body (Npc::id)
@@ -33,7 +45,10 @@ pub struct Talk {
     under: String,
     said: String,
     at: usize,
-    places: bool, // the list of places to ask for
+    page: Page,
+    job: Option<Job>,
+    busy: Option<f32>, // the player is at it, so many seconds
+    pub passed: f32, // hours that have gone by over it; whoever keeps the time takes them
     asked: Vec<Ask>,
     choice: Option<usize>,
     mouse: (f32, f32),
@@ -44,7 +59,11 @@ impl Talk {
         self.with.is_some()
     }
     fn lines(&self) -> Vec<String> {
-        if self.places { WHERE.iter().map(|w| format!("Where do I find {}?", w.0)).chain(["Something else.".to_string()]).collect() } else { FIRST.iter().map(|f| f.0.to_string()).collect() }
+        match self.page {
+            Page::First => FIRST.iter().map(|f| f.0.to_string()).collect(),
+            Page::Places => WHERE.iter().map(|w| format!("Where do I find {}?", w.0)).chain(["Something else.".to_string()]).collect(),
+            Page::Offer => vec![if self.job.is_some_and(|j| j.speak) { SPEAK } else if self.job.is_some_and(|j| j.fetch) { FETCH } else { OFFER[0] }.to_string(), OFFER[1].to_string()],
+        }
     }
     fn names(&mut self, folk: &Folk) {
         let Some(b) = folk.book() else { return };
@@ -60,7 +79,12 @@ impl Talk {
         f.talk = true;
         let known = folk.known.contains_key(&f.who);
         let like = folk.like(f.who);
-        *self = Talk { with: Some(n.id), who: f.who, said: b.hello(f.who, known, like, folk.hour()), show: self.show, mouse: self.mouse, ..Default::default() };
+        // what the day is about for them comes first
+        let mut said = b.hello(f.who, known, like, folk.hour());
+        if let Some(t) = folk.dweller(f.who).and_then(|d| d.part.as_ref()).and_then(|p| crate::doings::said(&b, f.who, p, folk.hour())).filter(|_| like > -0.45) {
+            said = format!("{said} {t}");
+        }
+        *self = Talk { with: Some(n.id), who: f.who, said, show: self.show, mouse: self.mouse, ..Default::default() };
         f.tell("", 3.0);
         if known {
             folk.feel(self.who, 0.02);
@@ -68,6 +92,7 @@ impl Talk {
         self.names(folk);
     }
     pub fn end(&mut self, npcs: &mut NpcManager) {
+        (self.job, self.busy) = (None, None);
         if let Some(f) = self.with.take().and_then(|id| npcs.npcs.iter_mut().find(|n| n.id == id)).and_then(|n| n.folk.as_mut()) {
             f.talk = false;
             // (what they call out, at being shoved, stays: only the movement of the hands that goes with an answer ends)
@@ -79,8 +104,12 @@ impl Talk {
     pub fn key(&mut self, k: winit::keyboard::KeyCode, again: bool) -> bool {
         use winit::keyboard::KeyCode::*;
         let n = self.lines().len();
-        let digits = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit0];
+        let digits = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        if self.busy.is_some() {
+            return digits.contains(&k) || matches!(k, Digit0 | ArrowUp | ArrowDown | KeyE | Enter | NumpadEnter | Escape); // there is nothing to choose now
+        }
         match k {
+            Digit0 if n > 9 => if !again { (self.at, self.choice) = (n - 1, Some(n - 1)) },
             ArrowUp => self.at = (self.at + n - 1) % n,
             ArrowDown => self.at = (self.at + 1) % n,
             KeyE | Enter | NumpadEnter | Escape if again => {}
@@ -95,14 +124,17 @@ impl Talk {
         true
     }
     pub fn step(&mut self, by: i32) {
+        if self.busy.is_some() {
+            return;
+        }
         let n = self.lines().len() as i32;
         self.at = (self.at as i32 + by).rem_euclid(n) as usize;
     }
     pub fn choose(&mut self) {
-        self.choice = Some(self.at);
+        self.choice = Some(self.at).filter(|_| self.busy.is_none());
     }
     pub fn back(&mut self) {
-        self.choice = Some(self.lines().len() - 1);
+        self.choice = Some(self.lines().len() - 1).filter(|_| self.busy.is_none());
     }
     // once a frame: the answer to what was asked, and whether they still stand before each other
     pub fn tick(&mut self, folk: &mut Folk, npcs: &mut NpcManager, player: &Scene, dt: f32) {
@@ -113,11 +145,39 @@ impl Talk {
             self.end(npcs);
             return;
         };
+        if let Some(t) = self.busy {
+            // in the dark in between it gets done, and the hours are gone
+            self.busy = (t + dt < DARK).then_some(t + dt);
+            self.choice = None; // (a click in the dark)
+            if let Some(j) = self.job.filter(|_| t <= DARK * 0.5 && t + dt > DARK * 0.5) {
+                crate::today::did(j.who, j.what, j.since);
+                self.passed += j.hours;
+                folk.feel(self.who, 0.35);
+                if j.who != self.who {
+                    folk.feel(j.who, 0.35);
+                }
+                self.said = if j.who == self.who { "I don't know what to say. Nobody else would have come. Thank you. I will not forget it." } else { "That was good of you. We will not forget it, none of us in this house." }.into();
+                if let Some(f) = npcs.npcs.iter_mut().find(|n| n.id == id).and_then(|n| n.folk.as_mut()) {
+                    f.tell("", 5.0);
+                }
+            }
+            if self.busy.is_none() {
+                self.job = None;
+            }
+            return;
+        }
         let Some(c) = self.choice.take() else { return };
         let last = self.lines().len() - 1;
-        let ask = if self.places {
-            self.places = false;
-            self.at = 8;
+        let ask = if self.page == Page::Offer {
+            (self.page, self.at) = (Page::First, 0);
+            if c == 0 && self.job.is_some() {
+                self.busy = Some(0.0);
+            } else {
+                (self.job, self.said) = (None, "No. Of course not. It was good of you to ask.".into());
+            }
+            return;
+        } else if self.page == Page::Places {
+            (self.page, self.at) = (Page::First, WHERE_AT);
             if c == last { return }
             Ask::Where(c as u8)
         } else {
@@ -128,7 +188,7 @@ impl Talk {
                     return;
                 }
                 None => {
-                    (self.places, self.at) = (true, 0);
+                    (self.page, self.at) = (Page::Places, 0);
                     return;
                 }
             }
@@ -142,7 +202,17 @@ impl Talk {
     }
     fn hear(&mut self, folk: &mut Folk, b: &worldsim::people::book::Book, ask: Ask, at: (f32, f32)) {
         let like = folk.like(self.who);
-        self.said = b.answer(self.who, ask, at, like);
+        self.said = if ask == Ask::Help {
+            let (said, own) = b.help(self.who, at, like, &|t| crate::today::seen_to(t.who, t.what, t.since));
+            if let Some(t) = own {
+                // half a day at most: what takes longer is begun, and they get through the rest
+                self.job = Some(Job { who: t.who, what: t.what, since: t.since, hours: (t.days * 8.0).clamp(0.5, 4.0), fetch: t.taught, speak: t.why == worldsim::people::lives::OWES });
+                (self.page, self.at) = (Page::Offer, 0);
+            }
+            said
+        } else {
+            b.answer(self.who, ask, at, like)
+        };
         // names are known once somebody has said theirs, and whoever is asked about themselves warms to one (and neither, if they would not answer)
         let warm = b.mind(self.who)[1];
         if !b.refuses(ask, like) && !self.asked.contains(&ask) {
@@ -170,6 +240,7 @@ impl Talk {
         let said = wrapped(ui, 14.0, &self.said, left - 40.0);
         let high = (rows as f32 * row + 30.0).max(said.len() as f32 * 20.0 + 82.0);
         let r = Rect::new(vp.x + (vp.w - w) * 0.5, vp.y + vp.h - high - 28.0 + (1.0 - a) * 18.0, w, high);
+        let dark = self.busy.map_or(0.0, |t| (t.min(DARK - t) / 0.7).clamp(0.0, 1.0));
         ui.scope_viewport(p, vp, |ui| {
             ui.capture_area(r);
             ui.rect_grad(r, 10.0, rgba(18, 20, 19, 0.92 * a), rgba(12, 13, 13, 0.94 * a), 1.0, soft(RULE, 0.9 * a), 18.0);
@@ -201,12 +272,18 @@ impl Talk {
                 if on {
                     ui.rect(q, 5.0, soft(acc, 0.20 * a));
                 }
-                let old = !self.places && FIRST[k].1.is_some_and(|a| self.asked.contains(&a));
-                let n = if k == 9 { "0".to_string() } else { (k + 1).to_string() };
-                if !by_pad {
+                let old = self.page == Page::First && FIRST[k].1.is_some_and(|a| self.asked.contains(&a));
+                let n = if k > 8 { "0".to_string() } else { (k + 1).to_string() };
+                if !by_pad && (k < 9 || k + 1 == rows) {
                     ui.text(q.x + 8.0, q.y + 3.5, 11.5, true, &n, soft(if on { acc } else { INK_DIM }, a));
                 }
                 ui.text(q.x + if by_pad { 10.0 } else { 26.0 }, q.y + 3.0, 13.0, false, l, soft(if on { INK } else if old { INK_DIM } else { INK_MUTED }, a));
+            }
+            if dark > 0.0 {
+                ui.rect(vp, 0.0, [0.0, 0.0, 0.0, dark]);
+                let t = if self.job.is_some_and(|j| j.speak) { "You go and talk to the landlord." } else if self.job.is_some_and(|j| j.fetch) { "You go and find somebody who can." } else { "You see to it." };
+                let w = ui.measure(16.0, false, t).0;
+                ui.text(vp.x + (vp.w - w) * 0.5, vp.y + vp.h * 0.48, 16.0, false, t, soft(INK, dark));
             }
         });
     }
@@ -303,7 +380,7 @@ mod tests {
             high
         };
         let town = (0..b.places.len() as u32).max_by_key(|p| b.places[*p as usize].pop).unwrap();
-        let folks: Vec<u32> = b.houses(town).iter().flat_map(|h| b.lives(*h).iter().copied()).filter(|p| b.alive(*p) && b.age(*p, worldsim::people::book::TODAY) >= 18).step_by(97).take(12).collect();
+        let folks: Vec<u32> = b.houses(town).iter().flat_map(|h| b.lives(*h).iter().copied()).filter(|p| b.alive(*p) && b.age(*p, b.today) >= 18).step_by(97).take(12).collect();
         let at = b.places[town as usize].at;
         for (n, who) in folks.iter().enumerate() {
             let mut k = Talk { with: Some(1), who: *who, said: b.hello(*who, false, 0.0, 9.0), show: 1.0, ..Default::default() };
@@ -318,7 +395,7 @@ mod tests {
                 most = most.max(high as i32);
                 assert!(high < 420.0, "{a:?}: too long: {}", k.said);
             }
-            k.places = true;
+            k.page = Page::Places;
             frame(&mut k, if n == 0 { "talk_where" } else { "" });
             assert!(first > 200.0 && k.name == b.name(*who), "the name is known now");
         }

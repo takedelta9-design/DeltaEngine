@@ -4,6 +4,9 @@ use super::cloth::Garment;
 use glam::{Vec2, Vec3};
 use worldsim::people::trades::*;
 
+// what the day asks for: nothing out of the ordinary, mourning, a wedding, their own or somebody else's
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Dress { #[default] Own, Black, Bride, Groom, Best }
 // what is known about somebody who is to be dressed
 #[derive(Clone, Copy, Debug)]
 pub struct Wearer {
@@ -12,11 +15,12 @@ pub struct Wearer {
     pub trade: Option<usize>, // none: at home, or nobody has said
     pub wealth: f32,          // of the household, 0 poor .. 1 rich (build::Facts)
     pub warm: f32,            // degrees where they are, that day and hour
+    pub dress: Dress,         // (whoever is dressed for a feast or a burial has left their work and its clothes at home: trade is none)
 }
 impl Wearer {
     // somebody of whom only the sex and the age are known: a household in the middle, a mild day
     pub fn plain(woman: bool, age: f32) -> Wearer {
-        Wearer { woman, age, trade: None, wealth: 0.4, warm: 14.0 }
+        Wearer { woman, age, trade: None, wealth: 0.4, warm: 14.0, dress: Dress::Own }
     }
 }
 
@@ -116,7 +120,25 @@ pub fn outfit(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> [Option<Garment>; 3] 
     let (old, young) = (w.age >= 62.0, w.age < 26.0);
     let (rich, poor) = (w.wealth >= 0.62, w.wealth < 0.34);
     let (cold, hot) = (w.warm < 9.0, w.warm > 20.0);
-    let own: &[Dye] = if rich { &RICH } else if poor { &POOR } else { &MIDDLING };
+    // ---- mourning, and those who marry
+    if matches!(w.dress, Dress::Black | Dress::Bride | Dress::Groom) {
+        let (black, bride) = (w.dress == Dress::Black, w.dress == Dress::Bride);
+        let cloth = if poor { FLAX } else { WOOL };
+        let r = rnd();
+        if w.woman {
+            if bride || r < 0.6 {
+                let mut g = garment(DRESS, 0, if bride { WHITE } else { BLACK }, if bride { COTTON } else { cloth });
+                (g.k[0], g.k[1]) = (if bride { 0.95 } else { 0.78 }, 1.0);
+                return [Some(g), None, (black && (cold || old)).then(|| garment(COAT, 2, BLACK, WOOL))];
+            }
+            return [Some(garment(BLOUSE, 0, BLACK, COTTON)), Some(garment(LONG_SKIRT, 1, BLACK, cloth)), (cold || r > 0.75).then(|| garment(if cold { COAT } else { JACKET }, 2, BLACK, WOOL))];
+        }
+        let dye = if black || r < 0.5 { BLACK } else if r < 0.8 { CHARCOAL } else { NAVY };
+        return [Some(garment(SHIRT, 0, WHITE, COTTON)), Some(garment(TROUSERS, 1, dye, cloth)), Some(garment(if black && (cold || r > 0.7) { COAT } else { JACKET }, 2, dye, WOOL))];
+    }
+    // (one's best clothes are the best one has)
+    let rich = rich || w.dress == Dress::Best && !poor;
+    let own: &[Dye] = if rich { &RICH } else if poor && w.dress != Dress::Best { &POOR } else { &MIDDLING };
     let job = w.trade.filter(|_| w.age < 70.0).map(work_of);
 
     // the old keep to dark cloth
@@ -233,6 +255,9 @@ pub struct Hat {
 
 pub fn hat(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Option<Hat> {
     use HatKind::*;
+    if matches!(w.dress, Dress::Bride | Dress::Groom) || w.dress == Dress::Black && !w.woman {
+        return None; // (men take theirs off)
+    }
     let job = w.trade.filter(|_| w.age < 70.0);
     let below = matches!(job, Some(MINE | COLLIERY));
     let (bare, r) = (rnd() < 0.08, rnd());
@@ -293,6 +318,7 @@ pub fn hat(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Option<Hat> {
         }
         Miner => (one(&[BLACK, WALNUT, CHARCOAL]), OCHRE),
     };
+    let (colour, trim) = if w.dress == Dress::Black { (BLACK, BLACK) } else { (colour, trim) };
     let lin = |d: Dye| super::cloth::dye(&d).to_array();
     Some(Hat { kind, colour: lin(colour), trim: lin(trim) })
 }
@@ -386,18 +412,18 @@ impl HatMesh {
     }
 }
 
-const ROUND: usize = 12; // points round a hat
 // one ring of a hat: how far out as a share of the crown's radius and in metres more, how high in front and behind (from where the
 // hat sits), how far forward; then the colour of the band that ends here (false: the hat's, true: the trim)
 type Ring = (f32, f32, [f32; 2], f32, bool);
 
 // The one builder of hats: for the body drawn in full (cloth.rs), the meshes and so the pictures (npc_lod.rs) and the stand-ins (look.rs)
-pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
+// round: how many points round the head
+pub fn hat_mesh(hat: &Hat, head: HeadSize, round: usize) -> HatMesh {
     use HatKind::*;
     let up = head.up + HAT_GAP;
     let level = |y: f32| [y, y];
     // a round crown from a ring at the edge: the rings above it
-    let dome = |z: f32, high: f32| -> [Ring; 4] { [(0.99, 0.0, level(up * 0.45), z, false), (0.86, 0.0, level(up * 0.80), z, false), (0.55, 0.0, level(up * 0.99), z, false), (0.0, 0.0, level(up + high), z, false)] };
+    let dome = |z: f32, high: f32| -> [Ring; 5] { [(0.98, 0.0, level(up * 0.40), z, false), (0.86, 0.0, level(up * 0.68), z, false), (0.64, 0.0, level(up * 0.88 + high * 0.5), z, false), (0.34, 0.0, level(up * 0.98 + high * 0.9), z, false), (0.0, 0.0, level(up + high), z, false)] };
     let (rings, edge, cloth): (Vec<Ring>, [f32; 2], usize) = match hat.kind {
         // flat and full on top, drawn forward over the peak
         FlatCap => (vec![(1.02, 0.0, [0.008, -0.012], 0.0, false), (1.22, 0.0, [up * 0.55, up * 0.35], 0.012, false), (1.02, 0.0, level(up * 0.93), 0.016, false), (0.0, 0.0, level(up + 0.004), 0.010, false)], [0.008, -0.012], WOOL),
@@ -413,7 +439,7 @@ pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
         let (s, c) = t.sin_cos();
         head.mid + Vec3::new(s * ((head.wide + HAT_GAP) * mul + out), around_at(y, c), c * ((head.long + HAT_GAP) * mul + out) + z)
     };
-    let ring = |r: &Ring| -> Vec<Vec3> { (0..ROUND).map(|i| at(r.0, r.1, r.2, r.3, i as f32 / ROUND as f32 * std::f32::consts::TAU)).collect() };
+    let ring = |r: &Ring| -> Vec<Vec3> { (0..round).map(|i| at(r.0, r.1, r.2, r.3, i as f32 / round as f32 * std::f32::consts::TAU)).collect() };
     for w in rings.windows(2) {
         m.band(&ring(&w[0]), &ring(&w[1]), if w[1].4 { hat.trim } else { hat.colour }, true);
     }
@@ -452,6 +478,17 @@ pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
         let p = at(1.06, 0.012, level(-0.09), 0.0, std::f32::consts::PI);
         ball(&mut m, p, Vec3::new(0.030, 0.038, 0.018), hat.colour);
     }
+    // bands that meet at a flat angle are one round surface; brims and edges stay sharp
+    let mut same: std::collections::HashMap<[i32; 3], Vec<usize>> = Default::default();
+    for (i, p) in m.points.iter().enumerate() {
+        same.entry((p.0 * 1e4).round().as_ivec3().to_array()).or_default().push(i);
+    }
+    let was: Vec<Vec3> = m.points.iter().map(|p| p.1).collect();
+    for l in same.values() {
+        for &i in l {
+            m.points[i].1 = l.iter().map(|k| was[*k]).filter(|n| n.dot(was[i]) > 0.62).sum::<Vec3>().normalize_or(was[i]);
+        }
+    }
     m
 }
 
@@ -477,7 +514,7 @@ impl Extras {
 
 // `worn`: what outfit() gave them
 pub fn extras(w: &Wearer, worn: &[Option<Garment>; 3], rnd: &mut dyn FnMut() -> f32) -> Extras {
-    if w.age < 15.0 {
+    if w.age < 15.0 || matches!(w.dress, Dress::Black | Dress::Bride | Dress::Groom) {
         return Extras::default();
     }
     let job = w.trade.filter(|_| w.age < 70.0);
@@ -746,7 +783,9 @@ pub fn sew_extras(e: &Extras, s: &Stature, under: &[Under]) -> SewnMesh {
 // of one leg below the knee; ankle, ball: its joints. In front of the ankle all points go onto one smooth outline round the toes
 // (flat sole on the floor, round toe cap), so that no toe shows; round the heel and the shaft they move out by the leather's
 // thickness. Returns the points that are leather.
-pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], ankle: Vec3, ball: Vec3, floor: f32, boot: bool) -> Vec<usize> {
+// toe: which toe each of the leg's points belongs to, 1 to 5, 0 for the rest of it.
+#[allow(clippy::too_many_arguments)]
+pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], toe: &[usize], ankle: Vec3, ball: Vec3, floor: f32, boot: bool) -> Vec<usize> {
     let ankle_h = ankle.y - floor;
     let k = ankle_h / 0.075;
     let thick = if boot { 0.007 } else { 0.004 } * k;
@@ -778,8 +817,28 @@ pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], ankle: Vec3, ball: Ve
         let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
+    // Toes stand apart, and leather does not go in between: towards its tip each is spread until it lies a little over its neighbours
+    let lap = 0.003 * k;
+    let mut toes: Vec<(usize, f32, f32, f32)> = (1..=5).filter_map(|t| {
+        let of = || leg.iter().zip(toe).filter(move |q| *q.1 == t).map(|q| on(p[*q.0]));
+        let end = of().fold(f32::MIN, |m, q| m.max(q.0));
+        let (lo, hi) = of().filter(|q| q.0 > end - 0.016 * k).fold((f32::MAX, f32::MIN), |m, q| (m.0.min(q.1), m.1.max(q.1)));
+        (lo < hi).then_some((t, lo, hi, end))
+    }).collect();
+    toes.sort_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)));
+    let mut aside = vec![0.0f32; if toes.is_empty() { 0 } else { p.len() }];
+    for (i, &(t, lo, hi, end)) in toes.iter().enumerate() {
+        let from = if i > 0 { ((toes[i - 1].2 + lo) * 0.5 - lap).min(lo) } else { lo };
+        let to = if i + 1 < toes.len() { ((hi + toes[i + 1].1) * 0.5 + lap).max(hi) } else { hi };
+        for (&v, _) in leg.iter().zip(toe).filter(|q| *q.1 == t) {
+            let (a, s, _) = on(p[v]);
+            let u = ((s - lo) / (hi - lo)).clamp(0.0, 1.0);
+            aside[v] = (from + (to - from) * u - (lo + (hi - lo) * u)) * smooth(end - 0.034 * k, end - 0.016 * k, a);
+        }
+    }
     for &v in &leather {
-        let (a, s, h) = on(p[v]);
+        let (a, mut s, h) = on(p[v]);
+        s += aside.get(v).copied().unwrap_or(0.0);
         // heel and shaft: out along the normal, the sole flat
         let mut back = p[v] + n[v] * thick;
         back.y = if back.y - floor < 0.015 * k { floor } else { back.y };
@@ -837,7 +896,7 @@ mod tests {
                         for warm in [-5.0, 14.0, 27.0] {
                             for _ in 0..4 {
                                 seed += 1;
-                                let w = Wearer { woman, age, trade, wealth, warm };
+                                let w = Wearer { woman, age, trade, wealth, warm, dress: Dress::Own };
                                 f(&w, outfit(&w, &mut dice(seed)));
                             }
                         }
@@ -981,7 +1040,7 @@ mod tests {
     fn a_hat_covers_the_skull_and_the_hair_under_it() {
         let h = head();
         for kind in KINDS {
-            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h);
+            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h, 12);
             assert!(m.idx.len() / 3 <= 200, "{kind:?}: {} triangles", m.idx.len() / 3);
             assert!(m.idx.iter().all(|i| (*i as usize) < m.points.len()));
             assert!(m.points.iter().all(|p| p.0.is_finite() && p.1.is_normalized() && (p.0 - h.mid).length() < 0.25), "{kind:?}");
@@ -1009,7 +1068,7 @@ mod tests {
     fn brims_and_peaks_stand_out() {
         let h = head();
         let reach = |kind| {
-            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h);
+            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h, 12);
             let side = m.points.iter().fold(0.0f32, |a, p| a.max(p.0.x.abs())) - h.wide;
             let front = m.points.iter().fold(0.0f32, |a, p| a.max(p.0.z)) - h.mid.z - h.long;
             (side, front)
@@ -1079,9 +1138,11 @@ mod tests {
             pts.extend((0..8).map(|i| (i as f32 / 8.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| (Vec3::new(0.1 + 0.035 * c, floor + y, 0.035 * s), Vec3::new(c, 0.0, s))));
         }
         let all: Vec<usize> = (0..pts.len()).collect();
+        let each = (shin - toes) / 5;
+        let toe: Vec<usize> = all.iter().map(|v| if (toes..shin).contains(v) { 1 + (v - toes) / each } else { 0 }).collect();
         for boot in [false, true] {
             let (mut p, mut n): (Vec<Vec3>, Vec<Vec3>) = pts.iter().copied().unzip();
-            let leather = last(&mut p, &mut n, &all, ankle, ball, floor, boot);
+            let leather = last(&mut p, &mut n, &all, &toe, ankle, ball, floor, boot);
             assert!(leather.iter().all(|v| p[*v].y >= floor - 1e-5 && p[*v].is_finite() && n[*v].is_normalized()), "below the floor");
             assert!((leather.iter().fold(f32::MAX, |a, v| a.min(p[*v].y)) - floor).abs() < 1e-5, "the sole hangs in the air");
             // the toes have become one surface: none stands out past the leather, and the gaps between them are closed
@@ -1091,6 +1152,10 @@ mod tests {
             let inside = |q: Vec3| (q.x - 0.1).abs() < 0.03 && (q.y - floor - 0.014).abs() < 0.007 && q.z < 0.17;
             assert!(pts[toes..shin].iter().any(|q| inside(q.0)));
             assert!(!p[toes..shin].iter().any(|q| inside(*q)), "a gap between two toes is left");
+            for t in 0..4 {
+                let of = |t: usize| p[toes + t * each..toes + (t + 1) * each].iter().map(|q| q.x);
+                assert!(of(t).fold(f32::MIN, f32::max) > of(t + 1).fold(f32::MAX, f32::min), "the leather is open between two toes");
+            }
             assert_eq!(leather.contains(&shin), boot, "only a boot goes up the shin");
             assert_eq!(p[pts.len() - 1], pts[pts.len() - 1].0, "the leg above is as it was");
         }
@@ -1115,7 +1180,7 @@ mod tests {
     #[test]
     fn trades_look_different() {
         let of = |t| {
-            let w = Wearer { woman: false, age: 40.0, trade: Some(t), wealth: 0.5, warm: 14.0 };
+            let w = Wearer { woman: false, age: 40.0, trade: Some(t), wealth: 0.5, warm: 14.0, dress: Dress::Own };
             (0..40).map(|s| outfit(&w, &mut dice(s)).map(|g| g.map(|g| (g.wear, g.colour().to_array().map(|c| (c * 100.0) as i32))))).collect::<std::collections::HashSet<_>>()
         };
         let l = [of(MINE), of(DOCTOR), of(FARM), of(BAKER), of(BOATS), of(SMITH)];

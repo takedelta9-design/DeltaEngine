@@ -1,9 +1,18 @@
 # Credits: who has to be named when the game is given away
 
-- **Skins**: based on the texture packs "Skins" Vol. 0 and Vol. 1 by Rashad Patterson (ZSTUDIOS), https://rpatterson-zstudios.itch.io/, CC BY 4.0. Changed: recoloured in three origins, compressed, relief made from them.
-- **Body shapes**: differences between real bodies and faces from Meta's MHR body model, Apache 2.0 (`assets/humans/LICENSE-MHR.txt`).
+- **People** (bodies, faces, bones, skins, eyes, teeth): made with Humanoit, https://github.com/azakhary/humanoit, MIT licence, from MetaHuman data of Epic Games. Its data comes under the Unreal Engine
+  End User License Agreement, https://www.unrealengine.com/eula/unrealengine (a copy is in Humanoit's `public/licenses/Unreal-Engine.txt`). For the game that means:
+  - It may be used with this engine too, and there is no share of the income to pay outside Unreal Engine. From 1 million US dollars of yearly income on, Epic asks for paid seats.
+  - These two lines have to be in the credits of the game:
+    > DeltaEngine uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+    >
+    > Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+  - The licence players agree to has to say that Epic gives no warranty and is not liable. That licence is not written yet.
+  - The people may be given away as part of the game, not as files for others to build with: `body.bin` and the pictures stay out of the repository.
+  - They must not be used to build a database or to train or test an AI.
+  - The starting faces in `src/creator_pages.rs` are slider values copied from Humanoit's program: MIT licence, Copyright (c) 2026 Avetis Zakharyan and Humanoit contributors, https://github.com/azakhary/humanoit/blob/main/LICENSE.
 - **FSR 4**: AMD FSR SDK 2.4.0, Copyright (C) Advanced Micro Devices, Inc. Its licence text has to lie beside the two files in `fsr/`.
-- Body, eyes, teeth, hair cards: MakeHuman / MPFB2 assets, CC0. Scans of ground, rock and wood: Poly Haven, CC0. No naming needed, but kind.
+- Scans of ground, rock and wood: Poly Haven, CC0. No naming needed, but kind.
 
 Still open: the recorded movements in `../animations` have no licence file beside them. Clear that up before anything is shipped.
 

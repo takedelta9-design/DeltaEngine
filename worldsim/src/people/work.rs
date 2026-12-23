@@ -10,7 +10,9 @@ pub enum Why { Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
 pub enum End { Open, Broke, NoHeir, Empty }
+#[derive(Clone)]
 pub struct Firm {
+    pub key: u32, // as with people
     pub kind: u8,
     pub name: u8, // which of the names of its kind
     pub family: u16,
@@ -28,6 +30,7 @@ pub struct Firm {
     pub end: End,
 }
 // somebody's time at a business
+#[derive(Clone)]
 pub struct Spell {
     pub who: u32,
     pub firm: u32,
@@ -149,7 +152,7 @@ impl Sim<'_> {
         self.free(place, plot);
         if many >= 25 {
             let t = format!("{} in {} closes. {many} people lose their work.", self.firm(f), self.places[place as usize].name);
-            self.say(0.7 + (many as f32 / 90.0).min(1.2), place, NONE, t);
+            self.say(day, 0.7 + (many as f32 / 90.0).min(1.2), place, NONE, t);
         }
     }
     pub fn firm(&self, f: u32) -> String {
@@ -157,8 +160,8 @@ impl Sim<'_> {
         called(g.kind as usize, g.name as usize, self.family(g.family), &self.places[g.place as usize].name, f)
     }
     // a day of this year for something about work, after all that happened to them
-    fn workday(&mut self, p: u32) -> i32 {
-        let r = self.now() + self.pick(YEAR as usize) as i32;
+    fn workday(&self, p: u32, d: &mut Dice) -> i32 {
+        let r = self.now() + d.below(YEAR as usize) as i32;
         r.max(self.all[p as usize].busy)
     }
     pub fn reach(&self) -> f32 {
@@ -172,7 +175,7 @@ impl Sim<'_> {
         if c.died != ALIVE || c.home != q.home || self.now() + YEAR - c.born > 3 * YEAR {
             return false;
         }
-        let h = hash(*k ^ 0x5151);
+        let h = hash(c.key ^ 0x5151);
         if q.woman { unit(h) < lerp(0.75, 0.32, self.era(150, 290)) } else { unit(hash(h)) < lerp(0.0, 0.10, self.era(220, 290)) }
     }
     // taken ill, and will not live to see that day. Their days are only counted on, so it would not be noticed otherwise
@@ -221,7 +224,7 @@ impl Sim<'_> {
             let g = &self.firms[f as usize];
             if g.staff.len() >= 60 && !public {
                 let t = format!("{} takes over {} in {}, with {} people.", self.called(heir), self.firm(f), self.places[place as usize].name, g.staff.len());
-                self.say(0.8, place, heir, t);
+                self.say(day, 0.8, place, heir, t);
             }
         }
     }
@@ -237,11 +240,12 @@ impl Sim<'_> {
                 continue;
             }
             let (a, boss) = (self.age(p, end), self.firms[f as usize].owner == p);
-            if if boss { a > 67.0 && self.luck(0.22) || a > 80.0 } else { a > 67.0 || a > 60.0 && self.luck(0.12) } {
-                let day = self.workday(p);
+            let mut d = self.dice(0x01d0, self.key(p), self.year);
+            if if boss { a > 67.0 && d.luck(0.22) || a > 80.0 } else { a > 67.0 || a > 60.0 && d.luck(0.12) } {
+                let day = self.workday(p, &mut d);
                 self.stop(p, day, Why::Old);
             } else if !boss && self.cares(p) {
-                let day = self.workday(p);
+                let day = self.workday(p, &mut d);
                 self.stop(p, day, Why::Child);
             }
         }
@@ -251,10 +255,8 @@ impl Sim<'_> {
         // who looks for work
         let doomed: HashSet<u32> = self.active.iter().map(|c| &self.cases[*c as usize]).filter(|c| c.dies).map(|c| c.who).collect();
         let mut seek: Vec<u32> = self.living.iter().copied().filter(|p| !doomed.contains(p) && self.all[*p as usize].job == NONE && (16.0..67.0).contains(&self.age(*p, end)) && !self.cares(*p)).collect();
-        for i in (1..seek.len()).rev() {
-            let j = self.pick(i + 1);
-            seek.swap(i, j);
-        }
+        // who asks first is another one every year
+        seek.sort_by_cached_key(|p| (hash2(self.key(*p) as i32, self.year, 0x5ee4), *p));
         let reach = self.reach();
         let np = self.places.len();
         let near: Vec<Vec<(u32, f32)>> = (0..np).map(|a| if self.places[a].to != ALIVE { vec![] } else { (0..np).filter(|b| self.places[*b].to == ALIVE).map(|b| (b as u32, far(self.places[a].at, self.places[b].at))).filter(|b| b.1 < reach).collect() }).collect();
@@ -270,19 +272,25 @@ impl Sim<'_> {
             let q = &self.all[p as usize];
             let kin = [q.mother, q.father, q.partner].map(|m| if m == NONE { NONE } else { self.all[m as usize].job });
             let (mother, traits, trade) = (kin, q.traits, q.trade);
+            let mut d = self.dice(0x5ee4, self.key(p), self.year);
             let mut best = (-0.9f32, NONE);
-            for (b, d) in &near[here] {
+            for (b, km) in &near[here] {
                 // the own place first; in large ones not everybody asks everywhere
                 let l = &vacant[*b as usize];
-                let from = if l.len() > 24 { self.rng.next() * l.len() as f32 } else { 0.0 } as usize;
+                let mut some: Vec<(u32, u32)> = vec![];
+                if l.len() > 24 {
+                    some.extend(l.iter().map(|f| (hash2(self.key(p) as i32, self.firms[*f as usize].key as i32, self.year as u32), *f)));
+                    some.select_nth_unstable(23);
+                    some[..24].sort_unstable();
+                }
                 for i in 0..l.len().min(24) {
-                    let f = l[(from + i) % l.len()];
+                    let f = if some.is_empty() { l[i] } else { some[i].1 };
                     if self.lives.barred(p, f, start) {
                         continue;
                     }
                     let t = &TRADES[self.firms[f as usize].kind as usize];
                     let like: f32 = t.like.iter().zip(traits).map(|(a, b)| a * (b as f32 - 15.5) / 15.5).sum();
-                    let s = mother.contains(&f) as u32 as f32 * 1.1 + (trade == self.firms[f as usize].kind) as u32 as f32 * 0.9 + like * 0.5 + self.lives.suited(p, self.firms[f as usize].kind as usize, self.year) * 0.8 - self.lives.shuns(p, self.firms[f as usize].kind as usize, start) * 3.0 - d * 0.00016 + unit(hash(p ^ f.wrapping_mul(7919))) * 0.6;
+                    let s = mother.contains(&f) as u32 as f32 * 1.1 + (trade == self.firms[f as usize].kind) as u32 as f32 * 0.9 + like * 0.5 + self.lives.suited(p, self.firms[f as usize].kind as usize, self.year) * 0.8 - self.lives.shuns(p, self.firms[f as usize].kind as usize, start) * 3.0 - km * 0.00016 + unit(hash2(self.key(p) as i32, self.firms[f as usize].key as i32, 7919)) * 0.6;
                     if s > best.0 {
                         best = (s, f);
                     }
@@ -293,7 +301,7 @@ impl Sim<'_> {
                 continue;
             }
             let f = best.1;
-            let day = self.workday(p).max(self.firms[f as usize].from);
+            let day = self.workday(p, &mut d).max(self.firms[f as usize].from);
             self.start(p, f, day, false);
             let g = &self.firms[f as usize];
             if g.staff.len() >= g.size.round() as usize {
@@ -402,10 +410,11 @@ impl Sim<'_> {
             if self.firms[i].to != ALIVE {
                 continue;
             }
+            let mut d = self.dice(0x512e, self.firms[i].key, self.year);
             let (kind, place, n) = (self.firms[i].kind as usize, self.firms[i].place as usize, self.firms[i].staff.len());
             let t = &TRADES[kind];
             if n == 0 || self.places[place].to != ALIVE {
-                let day = self.now() + self.pick(YEAR as usize) as i32;
+                let day = self.now() + d.below(YEAR as usize) as i32;
                 self.close(i as u32, day, End::Empty);
                 continue;
             }
@@ -417,10 +426,10 @@ impl Sim<'_> {
             // a good year or a bad one, and whoever leads it makes a difference
             let head = self.firms[i].owner;
             let wits = if head == NONE { 0.0 } else { let t = &self.all[head as usize].traits; (t[2] as f32 + t[3] as f32 * 0.6 - t[4] as f32 * 0.4 - 18.6) / 160.0 + self.lives.steers(head) };
-            let each = each + self.rng.range(-0.22, 0.22) + wits;
+            let each = each + d.range(-0.22, 0.22) + wits;
             let gain = (n as f32 * each - (n as f32 - 1.0) - 0.9).clamp(-0.6 * n as f32, 1.5 * n as f32);
             let pop = self.places[place].pop as f32;
-            let most = (room(kind, pop, y) * if t.public { 1.0 } else { own_size(i as u32) }).max(1.0);
+            let most = (room(kind, pop, y) * if t.public { 1.0 } else { own_size(self.firms[i].key) }).max(1.0);
             let f = &mut self.firms[i];
             f.money = (f.money * 0.9 + gain * 0.5).min(3.0 * n as f32);
             let v = (s * good.max(0.2).sqrt() * (1.0 + 0.1 * wits)).powf(0.9).clamp(0.78, 1.35);
@@ -435,7 +444,7 @@ impl Sim<'_> {
                 self.all[owner as usize].purse += gain * 0.25;
             }
             if !t.public && money < -(0.8 + 0.55 * n as f32) || t.public && pop < 25.0 {
-                let day = self.now() + self.pick(YEAR as usize) as i32;
+                let day = self.now() + d.below(YEAR as usize) as i32;
                 self.close(i as u32, day, End::Broke);
                 continue;
             }
@@ -444,13 +453,13 @@ impl Sim<'_> {
             let off = n.saturating_sub(keep).min(1 + n / 5);
             for _ in 0..off {
                 let Some(p) = self.firms[i].staff.iter().rev().copied().find(|p| *p != owner) else { break };
-                let day = self.workday(p).max(self.spells[self.all[p as usize].spell as usize].from);
+                let day = self.workday(p, &mut d).max(self.spells[self.all[p as usize].spell as usize].from);
                 self.stop(p, day, Why::LetGo);
             }
             if n >= 100 && !self.firsts.contains(&1000) {
                 self.firsts.insert(1000);
                 let t = format!("{} in {} is the first business with more than 100 people.", self.firm(i as u32), self.places[place].name);
-                self.say(1.8, place as u32, NONE, t);
+                self.say(self.now() + YEAR - 1, 1.8, place as u32, NONE, t);
             }
         }
         self.heirs();
@@ -485,6 +494,7 @@ impl Sim<'_> {
                 continue;
             }
             let (pop, r) = (self.places[p].pop as f32, self.places[p].region);
+            let mut d = self.dice(0x09e4, p as u32, self.year);
             let mut own: Vec<(usize, u32)> = here[p].clone();
             let room = |k: usize| room(k, pop, y);
             for _ in 0..60 {
@@ -509,7 +519,7 @@ impl Sim<'_> {
                     }
                     let m = &self.places[p].market;
                     let s = (m.want[w] + 0.05) / ((m.want[w] - lack[p][w]).max(0.0) + 0.05);
-                    let v = s.clamp(0.75, 3.0) * good.powf(0.9) * (1.0 + 0.25 * self.rng.next()) * (1.0 + 0.1 * g.min(6.0));
+                    let v = s.clamp(0.75, 3.0) * good.powf(0.9) * (1.0 + 0.25 * d.f()) * (1.0 + 0.1 * g.min(6.0));
                     if v > best.0 {
                         best = (v, k, g);
                     }
@@ -520,13 +530,13 @@ impl Sim<'_> {
                 }
                 let t = &TRADES[k];
                 // where there is one already, they ask there first
-                let one = own.iter().filter(|o| o.0 == k && (self.firms[o.1 as usize].staff.len() as f32) < room(k) * own_size(o.1) && self.firms[o.1 as usize].money > -0.5).map(|o| o.1).min_by_key(|f| hash(*f ^ y as u32));
-                if let Some(f) = one.filter(|_| self.luck(0.82)) {
+                let one = own.iter().filter(|o| o.0 == k && (self.firms[o.1 as usize].staff.len() as f32) < room(k) * own_size(self.firms[o.1 as usize].key) && self.firms[o.1 as usize].money > -0.5).map(|o| o.1).min_by_key(|f| hash(self.firms[*f as usize].key ^ y as u32));
+                if let Some(f) = one.filter(|_| d.luck(0.82)) {
                     let many = (g.ceil() as usize).min(1 + self.firms[f as usize].staff.len() / 3).min(rest[p].len());
                     let with: Vec<u32> = rest[p].drain(..many).collect();
                     for q in with {
-                        let d = self.workday(q);
-                        self.start(q, f, d, false);
+                        let day = self.workday(q, &mut self.dice(0x10b5, self.key(q), y));
+                        self.start(q, f, day, false);
                     }
                     let n = self.firms[f as usize].staff.len() as f32;
                     self.firms[f as usize].size = self.firms[f as usize].size.max(n);
@@ -549,7 +559,7 @@ impl Sim<'_> {
                     break;
                 }
                 let boss = rest[p].swap_remove(who);
-                let day = self.workday(boss);
+                let day = self.workday(boss, &mut d);
                 let f = self.open_firm(k, p as u32, boss, day);
                 own.push((k, f));
                 // the partner and the grown children first, then who else is there
@@ -558,8 +568,8 @@ impl Sim<'_> {
                 let many = (plan - 1).min(rest[p].len());
                 let with: Vec<u32> = rest[p].drain(..many).collect();
                 for q in with {
-                    let d = self.workday(q).max(day);
-                    self.start(q, f, d, false);
+                    let day = self.workday(q, &mut self.dice(0x10b5, self.key(q), y)).max(day);
+                    self.start(q, f, day, false);
                 }
                 let n = self.firms[f as usize].staff.len() as f32;
                 self.firms[f as usize].size = n;
@@ -576,11 +586,11 @@ impl Sim<'_> {
             for q in std::mem::take(&mut rest[p]) {
                 let x = &self.all[q as usize];
                 let f = [x.partner, x.father, x.mother].into_iter().filter(|m| *m != NONE).map(|m| self.all[m as usize].job).find(|f| *f != NONE && !TRADES[self.firms[*f as usize].kind as usize].public && self.firms[*f as usize].place == p as u32 && (self.firms[*f as usize].staff.len() as f32) < room(self.firms[*f as usize].kind as usize) * 1.3);
-                let f = f.or_else(|| (y < 120).then(|| own.iter().filter(|o| o.0 <= WOODS && (self.firms[o.1 as usize].staff.len() as f32) < room(o.0)).map(|o| o.1).min_by_key(|f| hash(*f ^ q))).flatten());
+                let f = f.or_else(|| (y < 120).then(|| own.iter().filter(|o| o.0 <= WOODS && (self.firms[o.1 as usize].staff.len() as f32) < room(o.0)).map(|o| o.1).min_by_key(|f| hash(self.firms[*f as usize].key ^ x.key))).flatten());
                 match f {
-                    Some(f) if self.luck(help) => {
-                        let d = self.workday(q);
-                        self.start(q, f, d, false);
+                    Some(f) if self.dice(0x4e19, self.key(q), y).luck(help) => {
+                        let day = self.workday(q, &mut self.dice(0x10b5, self.key(q), y));
+                        self.start(q, f, day, false);
                         let g = &mut self.firms[f as usize];
                         g.size = g.size.max(g.staff.len() as f32);
                     }
@@ -592,13 +602,14 @@ impl Sim<'_> {
     pub fn open_firm(&mut self, kind: usize, place: u32, boss: u32, day: i32) -> u32 {
         let y = self.year;
         let fit: Vec<u8> = TRADES[kind].called.iter().enumerate().filter(|c| (c.1.1..c.1.2).contains(&y)).map(|c| c.0 as u8).collect();
-        let mut name = fit[self.pick(fit.len())];
+        let key = hash2(self.key(boss) as i32, day, 0xf12a + kind as u32);
+        let mut name = fit[self.dice(0xf12a, key, 0).below(fit.len())];
         // a name after the place only once
         if TRADES[kind].called[name as usize].0.contains("{P}") && !TRADES[kind].public && self.firms.iter().any(|f| f.place == place && f.kind as usize == kind && f.name == name) {
             name = fit.iter().copied().find(|n| !TRADES[kind].called[*n as usize].0.contains("{P}")).unwrap_or(name);
         }
         let plot = if matches!(TRADES[kind].site, Site::Town) { self.plot(place) } else { NONE };
-        self.firms.push(Firm { kind: kind as u8, name, family: self.all[boss as usize].family, place, from: day, to: ALIVE, owner: NONE, founder: boss, staff: vec![], size: 1.0, money: 0.5, peak: 0, busy: day, plot, end: End::Open });
+        self.firms.push(Firm { key, kind: kind as u8, name, family: self.all[boss as usize].family, place, from: day, to: ALIVE, owner: NONE, founder: boss, staff: vec![], size: 1.0, money: 0.5, peak: 0, busy: day, plot, end: End::Open });
         let f = self.firms.len() as u32 - 1;
         self.start(boss, f, day, true);
         if self.firsts.insert(kind as u32) && y > 2 {
@@ -617,7 +628,7 @@ impl Sim<'_> {
                 _ => None,
             };
             if let Some((w, t)) = t {
-                self.say(w, place, boss, t);
+                self.say(day, w, place, boss, t);
             }
         }
         f

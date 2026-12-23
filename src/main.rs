@@ -12,6 +12,7 @@ mod creator;
 mod daylight;
 mod gi;
 mod houses;
+mod doings;
 mod folk;
 mod held;
 mod paths;
@@ -56,6 +57,7 @@ mod trail;
 mod motes;
 mod tex;
 mod tour;
+mod today;
 mod towns;
 mod yards;
 mod gamepad;
@@ -3637,6 +3639,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let mut start = start;
             if let Some(s) = &save {
                 s.params(&mut start);
+                today::begin(s.clock.unwrap_or(0.0), &s.deeds);
                 grove::choose([s.at[0] as f32, s.at[1] as f32]);
                 world::set_org(world::org_near(glam::DVec2::new(s.at[0], s.at[1])));
             }
@@ -5019,6 +5022,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.folk.tick(&mut self.npcs, sc, st, dt, over);
                             ticked = true;
                             self.talk.tick(&mut self.folk, &mut self.npcs, sc, dt);
+                            // the hours the player has worked for somebody: for the sun, the weather and the stomach
+                            let h = std::mem::take(&mut self.talk.passed);
+                            if h > 0.0 {
+                                self.folk.clock += h as f64;
+                                self.wild.hours += h;
+                                self.sun_t = 0.0;
+                                sc.hunger.step(h, false);
+                            }
                             let npc_hit = self.npcs.step_all(sc, st, preview_eye, dt);
                             if let Some(f) = sc.act.hands.struck.take() {
                                 let hit = self.npcs.shoved(sc, f);
@@ -5151,6 +5162,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         r.motes.tell(motes::Now::of(r, cam.pos, self.folk.hour(), self.player.as_ref().map(|p| &p.0), &self.npcs));
                         let show_player = self.player.as_ref().filter(|(sc, _)| cam.pos.distance_squared(sc.world_hips()) < 160.0 * 160.0);
                         lamps::set_hour(self.folk.hour());
+                        doings::tick(self.folk.hour(), world::to_abs2(glam::Vec2::new(self.pos.x, self.pos.z)));
                         lamps::tell(|| self.folk.homes_now());
                         span.0 = Instant::now();
                         let s = r.frame_with_npcs(&cam, self.clock, true, true, 1500000.0, false, show_player.map(|(sc, st)| (sc, st)), Some(&mut self.npcs), wdt);
@@ -5351,7 +5363,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                     let who = if self.folk.known.contains_key(&f.who) { f.name.clone() } else if f.woman { "the woman".into() } else { "the man".into() };
                                     (Some(("Talk to", who, true)), on_screen(n.scene.world_head() + Vec3::Y * 0.26))
                                 }
-                                None => (hands::hint(p), mark),
+                                None => {
+                                    let f = p.world_facing();
+                                    let look = glam::Vec2::new(f.sin(), f.cos());
+                                    (hands::hint(p).or_else(|| yards::works::sign(world::to_abs2(p.place), look).map(|t| ("", t, false))), mark)
+                                }
                             };
                             ui_bag::hud(&mut ctx, 0, vp, &ui_bag::Seen { hint, mark, view: &v });
                             self.talk.draw(&mut ctx, 0, vp);

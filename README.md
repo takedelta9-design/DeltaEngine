@@ -23,6 +23,9 @@ a graphics card that is not there, say `SKIPPED` and why. `.github/workflows/che
 The code builds without these folders, but **the game does not start without `assets/` and `library/`**. They stay on the PC because they are too big for an ordinary repository
 or belong to somebody else. Keep a backup of them.
 
+The people in `assets/humans/` come from [Humanoit](https://github.com/azakhary/humanoit). **`humanoit.bat` makes them**, once: it fetches Humanoit, asks you to accept Epic's
+terms for its people, and puts bodies, skins and eyes in their place. The people from before are kept in `backup/`; `humanoit.bat back` brings them back.
+
 | Folder | About | What it is |
 | --- | --- | --- |
 | `assets/` | 3 GB | ground and rock scans, people, skins, cloth, recorded movements, the first world |

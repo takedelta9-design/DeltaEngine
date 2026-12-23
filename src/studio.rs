@@ -843,7 +843,7 @@ struct VO {
         self.tex_cache.borrow_mut().insert(name.to_string(), tex.clone());
         tex
     }
-    // a picture that tools/skins_4k.py has packed for the card, with all its smaller sizes: "SK4K", how many, the side of the first
+    // a picture that tools/humanoit/pack.mjs has packed for the card, with all its smaller sizes: "SK4K", how many, the side of the first
     fn pressed(&self, name: &str, format: wgpu::TextureFormat) -> wgpu::TextureView {
         if let Some(v) = self.pressed.borrow().get(name) {
             return v.clone();
@@ -969,11 +969,11 @@ struct VO {
                 .fold(0.0,f32::max);
             q.write_buffer(&self.air, 0, bytemuck::bytes_of(&air));
             let head_j = s.rest.j[s.d.bone("head")];
-            let finish = [s.c.fiber[2], s.c.fiber[3]];
+            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs) {
+                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
                     h.n.set(g.count as u32);
                     q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
                     q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
@@ -990,7 +990,7 @@ struct VO {
         let u = U {
             vp: vp.to_cols_array_2d(),
             sun: sun.to_cols_array_2d(),
-            eye: eye.extend(s.shift).into(),
+            eye: eye.extend(0.0).into(), // (the last: the share of dots left out while somebody is handed over to the crowd)
             right: right.extend(th).into(),
             up: up.extend(asp).into(),
             fwd: fwd.extend(s.reach).into(),
@@ -1314,11 +1314,11 @@ struct VO {
                 .fold(0.0, f32::max);
             q.write_buffer(&self.air, 0, bytemuck::bytes_of(&air));
             let head_j = s.rest.j[head_b];
-            let finish = [s.c.fiber[2], s.c.fiber[3]];
+            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs) {
+                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
                     h.n.set(g.count as u32);
                     q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
                     q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
@@ -1801,11 +1801,11 @@ struct VO {
                 .fold(0.0, f32::max);
             q.write_buffer(&cg.air, 0, bytemuck::bytes_of(&air));
             let head_j = s.rest.j[head_b];
-            let finish = [s.c.fiber[2], s.c.fiber[3]];
+            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs) {
+                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
                     h.n.set(g.count as u32);
                     q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
                     q.write_buffer(kids, 0, bytemuck::cast_slice(&k));

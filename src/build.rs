@@ -8,7 +8,7 @@
 use crate::houses::{Inside, HOME};
 use crate::landmap;
 use glam::{Vec2, Vec3};
-use worldsim::people::book::{year, Book, TODAY};
+use worldsim::people::book::{year, Book, Spot};
 use worldsim::people::trades;
 
 pub const OVER: f32 = 0.35; // how far a roof stands out (build.wgsl has the same)
@@ -108,15 +108,32 @@ pub fn wealth(jobs: &[(usize, bool)], heads: usize, floor: f32) -> f32 {
 // the facts of the home h of a world. ground: metres over the sea where it stands
 pub fn of_home(b: &Book, h: u32, ground: f32) -> Facts {
     let s = b.house(h);
-    let who = b.lives(h);
-    let jobs: Vec<(usize, bool)> = who.iter().filter_map(|p| b.work(*p, TODAY)).map(|(f, boss)| (b.trade(f), boss)).collect();
-    let home = household(&who.iter().map(|p| b.age(*p, TODAY)).collect::<Vec<_>>(), &jobs);
-    Facts { wealth: wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home }
+    let mut f = home_of(b, h, &s, b.lives(h), ground);
+    // where nobody has lived for years, it shows
+    if let Some(since) = b.held(h).empty {
+        f.wealth = (0.36 - 0.05 * (b.today - since) as f32 / 365.0).max(0.04);
+    }
+    f
+}
+fn home_of(b: &Book, h: u32, s: &Spot, who: &[u32], ground: f32) -> Facts {
+    let jobs: Vec<(usize, bool)> = who.iter().filter_map(|p| b.work(*p, b.today)).map(|(f, boss)| (b.trade(f), boss)).collect();
+    let home = household(&who.iter().map(|p| b.age(*p, b.today)).collect::<Vec<_>>(), &jobs);
+    let wealth = wealth(&jobs, who.len(), 4.0 * s.half.0 * s.half.1);
+    // whoever has houses to let lives better than by their work alone
+    let more: usize = who.iter().map(|p| b.owns(*p).filter(|x| *x != h).count()).sum();
+    Facts { wealth: (wealth + 0.05 * more.min(6) as f32).min(1.0), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home }
+}
+// of a building that does not stand yet: for whom it is, is known
+pub fn of_site(b: &Book, s: &worldsim::people::ahead::Site, ground: f32) -> Facts {
+    if s.firm == u32::MAX {
+        return home_of(b, s.home, &s.spot, &s.who, ground);
+    }
+    Facts { wealth: firm_wealth(s.trade, s.size), year: year(s.spot.from).clamp(1, 300), land: land_at(s.spot.at, ground), home: Household { work: s.trade as u8, ..Default::default() } }
 }
 // of the business f: what its trade brings, and how many it employed
 pub fn of_firm(b: &Book, f: u32, ground: f32) -> Facts {
     let s = b.shop(f);
-    Facts { wealth: firm_wealth(b.trade(f), b.most(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home: Household { work: b.trade(f) as u8, ..Default::default() } }
+    Facts { wealth: firm_wealth(b.trade(f), b.size(f)), year: year(s.from).clamp(1, 300), land: land_at(s.at, ground), home: Household { work: b.trade(f) as u8, ..Default::default() } }
 }
 fn firm_wealth(trade: usize, most: u32) -> f32 {
     (pay(trade) + (most as f32 / 60.0).min(1.0) * 0.2).min(1.0)

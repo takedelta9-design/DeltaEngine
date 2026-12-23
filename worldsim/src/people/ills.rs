@@ -44,6 +44,7 @@ pub const GERMS: [Germ; 12] = [
     germ("harbour fever", 0.34, TOUCH, 4.0, 7.0, 0.30, 1.1, 1.2, 9.0, -0.20, -50.0, (4, 190), (999, 0.0), From::Ship),
 ];
 // one time that one of them went round
+#[derive(Clone)]
 pub struct Strain {
     pub germ: u8,
     pub from: i32,
@@ -57,6 +58,7 @@ pub struct Strain {
     pub told: bool,
     pub seen: Vec<(u32, i32, u32)>, // the places it came to, when, and from which
 }
+#[derive(Clone)]
 pub struct Case {
     pub who: u32,
     pub by: u32,
@@ -69,6 +71,7 @@ pub struct Case {
     pub place: u32,
 }
 // how many are ill in each place on a day, for the pictures
+#[derive(Clone)]
 pub struct Wave {
     pub day: i32,
     pub strain: usize,
@@ -86,8 +89,9 @@ impl Sim<'_> {
         let mut come: Vec<i32> = vec![];
         if self.year >= 4 {
             let mut left = lerp(0.50, 0.85, self.era(60, 250));
-            while self.rng.next() < left {
-                come.push(start + self.pick(YEAR as usize) as i32);
+            let mut d = self.dice(0xc03e, NONE, self.year);
+            while d.luck(left) {
+                come.push(start + d.below(YEAR as usize) as i32);
                 left *= 0.5;
             }
         }
@@ -144,6 +148,7 @@ impl Sim<'_> {
                 if day < shows - 1 {
                     continue;
                 }
+                let mut luck = self.dice(0x5b2e, self.key(who), day);
                 let g = &GERMS[self.strains[strain as usize].germ as usize];
                 let careful = 1.0 / (1.0 + shy * self.places[at].sick as f32 / folk[at].len().max(8) as f32);
                 let p = g.catch * (1.0 + g.winter * cold);
@@ -151,40 +156,40 @@ impl Sim<'_> {
                 let home = self.all[who as usize].home as usize;
                 for j in 0..self.homes[home].who.len() {
                     let q = self.homes[home].who[j];
-                    self.meet(c, q, day, p * g.ways[0], 0);
+                    self.meet(c, q, day, p * g.ways[0], 0, &mut luck);
                 }
                 let job = self.all[who as usize].job;
                 if job != NONE && g.ways[1] > 0.0 {
                     let n = self.firms[job as usize].staff.len();
                     for _ in 0..n.saturating_sub(1).min(4) {
-                        let j = self.pick(n);
+                        let j = luck.below(n);
                         let q = self.firms[job as usize].staff[j];
-                        self.meet(c, q, day, p * g.ways[1] * out, 1);
+                        self.meet(c, q, day, p * g.ways[1] * out, 1, &mut luck);
                     }
                 }
                 let a = self.age(who, day);
                 if (6.0..16.0).contains(&a) && !pupils[at].is_empty() {
                     for _ in 0..5 {
-                        let q = pupils[at][self.pick(pupils[at].len())];
-                        self.meet(c, q, day, p * g.ways[2] * out, 2);
+                        let q = pupils[at][luck.below(pupils[at].len())];
+                        self.meet(c, q, day, p * g.ways[2] * out, 2, &mut luck);
                     }
                 }
                 if !folk[at].is_empty() {
                     for _ in 0..4 {
-                        let q = folk[at][self.pick(folk[at].len())];
-                        self.meet(c, q, day, p * g.ways[3] * out, 3);
+                        let q = folk[at][luck.below(folk[at].len())];
+                        self.meet(c, q, day, p * g.ways[3] * out, 3, &mut luck);
                     }
                 }
                 // on the road: carters more than anybody
                 let goes = if job != NONE && self.firms[job as usize].kind as usize == CARTER { 0.35 } else if a > 15.0 { travel } else { travel * 0.3 };
-                if !roads[at].is_empty() && self.luck(goes * out) {
+                if !roads[at].is_empty() && luck.luck(goes * out) {
                     let all: f32 = roads[at].iter().map(|r| r.1).sum();
-                    let mut x = self.rng.next() * all;
+                    let mut x = luck.f() * all;
                     let to = roads[at].iter().find(|r| { x -= r.1; x <= 0.0 }).unwrap_or(&roads[at][0]).0 as usize;
                     if !folk[to].is_empty() {
                         for _ in 0..4 {
-                            let q = folk[to][self.pick(folk[to].len())];
-                            self.meet(c, q, day, p * 0.16, 4);
+                            let q = folk[to][luck.below(folk[to].len())];
+                            self.meet(c, q, day, p * 0.16, 4, &mut luck);
                         }
                     }
                 }
@@ -200,7 +205,8 @@ impl Sim<'_> {
         let y = self.year;
         let lately = |s: &Sim, g: usize| s.strains.iter().rev().find(|t| t.germ as usize == g).map_or(60.0, |t| (day - t.from) as f32 / YEAR as f32);
         let w: Vec<f32> = GERMS.iter().enumerate().map(|(i, g)| if y < g.years.0 || y > g.years.1 { 0.0 } else { (lately(self, i) / 12.0).min(3.0) * if i == 2 { 2.4 } else { 1.0 } }).collect();
-        let mut x = self.rng.next() * w.iter().sum::<f32>();
+        let mut d = self.dice(0xa221, NONE, day);
+        let mut x = d.f() * w.iter().sum::<f32>();
         let Some(gi) = w.iter().position(|w| { x -= w; x < 0.0 }) else { return };
         let g = &GERMS[gi];
         // the larger a place the more comes to it
@@ -208,13 +214,13 @@ impl Sim<'_> {
         if fit.is_empty() {
             return;
         }
-        let mut x = self.rng.next() * fit.iter().map(|f| f.1).sum::<f32>();
+        let mut x = d.f() * fit.iter().map(|f| f.1).sum::<f32>();
         let at = fit.iter().find(|f| { x -= f.1; x <= 0.0 }).unwrap_or(&fit[0]).0;
         // whoever is near to where it comes from
         let want: &[usize] = match g.from { From::Ship => &[CARTER, BOATS, INN], From::Animals => &[HERDS, FARM], From::Water => &[], From::Journey => &[CARTER, INN, SHOP, OFFICE] };
         let mut who = NONE;
         for k in 0..60 {
-            let q = folk[at][self.pick(folk[at].len())];
+            let q = folk[at][d.below(folk[at].len())];
             let x = &self.all[q as usize];
             if x.died != ALIVE || x.ill >= day || self.at_sea(q, day) || k < 45 && !want.is_empty() && (x.job == NONE || !want.contains(&(self.firms[x.job as usize].kind as usize))) {
                 continue;
@@ -238,12 +244,12 @@ impl Sim<'_> {
         let g = &GERMS[germ];
         let x = &self.all[q as usize];
         if let Some(i) = x.had.iter().find(|h| h.0 as usize == germ && h.2 > day) {
-            return i.1 == strain || g.keeps > 50.0 || unit(hash(q ^ (strain as u32) << 18)) < 0.72;
+            return i.1 == strain || g.keeps > 50.0 || unit(hash(x.key ^ (strain as u32) << 18)) < 0.72;
         }
-        self.year >= g.cure.0 && unit(hash(q.wrapping_mul(31) ^ germ as u32)) < g.cure.1 * ((self.year - g.cure.0) as f32 / 35.0 + 0.25).min(1.0)
+        self.year >= g.cure.0 && unit(hash(x.key.wrapping_mul(31) ^ germ as u32)) < g.cure.1 * ((self.year - g.cure.0) as f32 / 35.0 + 0.25).min(1.0)
     }
-    fn meet(&mut self, case: usize, q: u32, day: i32, p: f32, how: u8) {
-        if !self.luck(p) {
+    fn meet(&mut self, case: usize, q: u32, day: i32, p: f32, how: u8, d: &mut Dice) {
+        if !d.luck(p) {
             return;
         }
         let (by, strain) = (self.cases[case].who, self.cases[case].strain);
@@ -262,9 +268,10 @@ impl Sim<'_> {
         let m = &self.places[at as usize].market;
         let help = (m.have[CARE] / m.want[CARE].max(0.1)).min(1.0);
         let med = lerp(1.0, 0.10, self.era(130, 285)) * (1.25 - 0.45 * help);
-        let dies = self.luck((g.kill * weak * med).min(0.85));
-        let shows = day + (g.hatch * self.rng.range(0.7, 1.4)).round().max(1.0) as i32;
-        let ends = shows + (g.lasts * self.rng.range(0.7, 1.4) * if dies { 0.85 } else { 1.0 }).round().max(2.0) as i32;
+        let mut d = self.dice(0x1115, self.key(q), day);
+        let dies = d.luck((g.kill * weak * med).min(0.85));
+        let shows = day + (g.hatch * d.range(0.7, 1.4)).round().max(1.0) as i32;
+        let ends = shows + (g.lasts * d.range(0.7, 1.4) * if dies { 0.85 } else { 1.0 }).round().max(2.0) as i32;
         self.cases.push(Case { who: q, by, day, shows, ends, strain, how, dies, place: at });
         self.active.push(self.cases.len() as u32 - 1);
         let x = &mut self.all[q as usize];
@@ -282,7 +289,7 @@ impl Sim<'_> {
             s.told = true;
             let (first, place, name) = (s.first, s.place, g.name);
             let t = format!("The {name} breaks out in {}. {}, {}, was the first to fall ill.", self.places[place as usize].name, self.called(first), self.age(first, day) as i32);
-            self.say(0.8, place, first, t);
+            self.say(day, 0.8, place, first, t);
         }
     }
     fn over(&mut self, who: u32, strain: u16, day: i32, dies: bool, at: usize) {
@@ -304,7 +311,7 @@ impl Sim<'_> {
             let months = ((s.till - s.from) as f32 / 30.4).round().max(1.0) as i32;
             let share = cases as f32 / self.living.len().max(1) as f32;
             let t = format!("The {} is over after {}. {} fell ill in {n} {}, {}.", g.name, if months == 1 { "a month".into() } else { format!("{months} months") }, thousands(cases as usize), one(n, "place", "places"), if dead == 0 { "nobody died".into() } else { format!("{} died", thousands(dead as usize)) });
-            self.say(0.75 + (share * 1.6).min(0.9) + (dead as f32 / self.living.len().max(1) as f32 * 14.0).min(1.2), place, NONE, t);
+            self.say(day, 0.75 + (share * 1.6).min(0.9) + (dead as f32 / self.living.len().max(1) as f32 * 14.0).min(1.2), place, NONE, t);
         }
     }
 }

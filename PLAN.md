@@ -10,7 +10,7 @@ with 300 years of history who live in towns you can walk into, 34 kinds of anima
 movements, bags and an inventory, a pause menu, saves and a map. What it does not have yet is what makes it a game to play: no zombies,
 no thirst, nothing to build.
 
-| part | today (0.12.5) | missing |
+| part | today (0.12.9) | missing |
 |---|---|---|
 | Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night; 2026-12-21, before 0.10.0) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |
@@ -30,6 +30,8 @@ no thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
+0. **Clothes and soft-body physics reworked** (the user, 2026-12-23, with 0.12.9). The people come from Humanoit now; clothes (`cloth.rs`, `cloth_dress.rs`, `tailoring.rs`) and soft tissue
+   (`human.rs`, `Soft`) were made for the bodies of before and only fitted to the new ones. How far the rework goes is not talked through yet
 1. **What came since 0.10.0 tried in the game** (up to 0.12.0 and the changes not numbered yet, `CHANGELOG.md`). To judge: how it sounds, and the frame time now that the sun no longer
    throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).
@@ -162,7 +164,7 @@ In the largest town at noon, seen from above at 17 m, 17 people about (2026-12-2
 - [ ] Recovery when the graphics driver resets (a start that broke off is offered without ray tracing); crash reports the player chooses to send
 - [ ] Text in several languages, subtitles, key settings, colour-blind modes
 - [ ] A second player in split screen (decided); playing over the internet not decided
-- [ ] Licence texts: AMD's for FSR, the recorded movements; Rashad Patterson named for the skins
+- [ ] Licence texts: AMD's for FSR, the recorded movements; Epic's two lines for the people, and a licence for players
 
 **Done when** it installs and runs on a machine that has never seen this code.
 
@@ -183,6 +185,6 @@ Open, for the user: oil or coal; what a player can take from animals and plants,
   (a music model holds 3.7 GB) leaves too little for Full.
 - **Frame time in towns.** People, houses, grass and shadows together are far over budget from above.
 - **Sound** is all worked out from noise and tones. If it does not convince, single voices can be replaced by recordings with a free licence.
-- **Characters.** The people are made from MakeHuman with Rashad Patterson's skins (CC BY 4.0) and recorded movements without a licence
-  file; that must be in order before anything is shown to others.
+- **Characters.** The people come from Humanoit, whose data is Epic's (CREDITS.md says what that asks for: two lines in the credits, a licence for
+  players), and the recorded movements have no licence file; both must be in order before anything is shown to others.
 - **Breadth.** Much was started in a few days. Each piece wants finishing before the next big one.

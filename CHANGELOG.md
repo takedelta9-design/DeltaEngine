@@ -3,7 +3,43 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
-## Next
+## 0.12.9 (2026-12-23)
+New people, a life that goes on while the game is played, and houses that belong to somebody.
+
+**Still to be reworked: the clothes and the soft-body physics.** Both were made for the bodies of before and only fitted to the new ones. Known so far: shirt sleeves cut a ragged line
+where they come through a vest, big curls stick out beside a helmet, and eyes are dark under wide hats.
+
+**New people, from Humanoit.** Player, townspeople and everybody in the character creator have new bodies, faces, skins, eyes and teeth. MakeHuman is gone. **Run `humanoit.bat` once before you start the game**
+- 530 sliders, most of them in cm and mm: 34 body measurements, face, hands, feet, teeth
+- The character creator is laid out like Humanoit's editor: pages for body, face, hands, feet, skin and pose, eight starting faces, a search (Ctrl+F), and what the tape really measures. Click a number to type it, double-click a name to reset it, hold Shift for small steps
+- Saved looks from before keep their clothes and hair; body and face start anew
+- Skin and clothes no longer go dark and grey when the camera comes close, and necks are no longer nearly black
+- The character creator no longer draws a fine pattern of holes over the person while its panel is open
+- Hair stays under hats, hats are round, collars lie at the neck, and shoes are closed at the toes
+- The colour of the eyes follows where somebody's family comes from
+**Life goes on while the game is played.** Needs a new world: in one from before, time still stands still.
+- An hour of play is a day, and every midnight the world has gone on by one: people are born, die, marry, move, find work and lose it. The map, the talk and who is at work go along
+- It never runs out. The world is worked out a year at a time, as long as somebody plays
+- **You can change it.** Ask people whether anybody needs help. Who waits for a hand and nobody comes tells you so, or where to find a neighbour who does. See to it, and what would have come of it does not. It costs you up to four hours of the day, and they remember it
+- What was before you helped stays as it was; everything after follows from it. The saved game holds what you did
+- **Towns change while you are there.** Building sites grow a little every day, from pegs and string to the last tile, with the builders at work. You can go into the house the next time the world is loaded
+- **Weddings, burials, moving house.** Under an arch of flowers with family and friends, and then to the inn; in black to the graveyard, where every stone has a name; with a loaded cart through the streets
+- Stand by when somebody is married or buried and they will not forget it. Ask people what they are doing, and they tell you
+- A ladder at the eaves where somebody mends a roof
+- Houses that have fallen down are gone the next time the world is loaded. No house ever moves
+- The first half of the year after the 300 has happened when the game begins, because it begins in June
+- Everybody has their own luck: one child more in one town no longer changes every life in the land. **The same seed makes another history than before**
+
+**Houses belong to somebody.** Needs a new world.
+- Every house has an owner, a price and a history since the day it was built: who had it built and for how much, who bought it, who was left it, who rented it, who was put out
+- Towns get dear when many want to live there, and houses stand empty and fall down where people leave. Building firms build for money, and whoever has some builds to let
+- Some end up owning ten houses or more, some with nothing but their hands. Rent goes from one purse to another, and nothing comes from nowhere
+- The landlord has to mend the roof. If they put it off, the tenants remember it. Who falls behind with the rent is told to go by New Year
+- **You can talk to the landlord for them**, and they stay. Anybody can be asked who their house belongs to
+- People with houses to let live better, and it shows in the house and the clothes; a house nobody has lived in for years looks it
+- **A board stands in front of every empty house**: red, it is for sale; blue, it is to let. Nobody has washing out there. The map says for how much
+- In `people.html` and `worldsim tell`: a page for every house, what houses cost in a town, who owns the most, and what a landlord owns
+
 **The people of a world on the phone.** `people.html` (people.bat) is new: an app made for a phone that works on the PC too, half as large as before.
 - **Stories**: what led to what, step by step, with everybody in it to tap on. The best 3,000 of a world, by feeling or shuffled
 - **Lives**: anybody's life with work, family, what stays with them and what they know how to do. Somebody can be followed

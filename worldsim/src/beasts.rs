@@ -56,6 +56,14 @@ impl Dice {
     pub fn below(&mut self, n: usize) -> usize {
         (((self.next() >> 32) * n as u64) >> 32) as usize
     }
+    #[inline]
+    pub fn luck(&mut self, p: f32) -> bool {
+        self.f() < p
+    }
+    #[inline]
+    pub fn range(&mut self, a: f32, b: f32) -> f32 {
+        a + (b - a) * self.f()
+    }
     fn about(&mut self, r: i32) -> i32 {
         self.below(r as usize * 2 + 1) as i32 - r
     }

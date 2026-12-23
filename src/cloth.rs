@@ -666,6 +666,7 @@ pub struct Tailor {
     next: Vec<u32>,      // a neighbour of each point, to tell which way the skin has turned
     ring: Vec<Vec<u32>>,
     crotch: f32,
+    nape: f32,           // how far above the joint of the neck a collar lies
     body: Shell,
     root: usize,
     shoulders: [usize; 2],
@@ -701,9 +702,9 @@ impl Tailor {
             }
         }
         let mut ring = vec![Vec::new(); d.nb];
-        for f in &d.face {
-            for k in 0..4 {
-                let (a, b) = (f[k], f[(k + 1) % 4]);
+        for f in d.face.iter().map(crate::human::around) {
+            for k in 0..f.len() {
+                let (a, b) = (f[k], f[(k + 1) % f.len()]);
                 if !ring[a as usize].contains(&b) {
                     ring[a as usize].push(b);
                     ring[b as usize].push(a);
@@ -712,8 +713,13 @@ impl Tailor {
         }
         let next = (0..d.nb).map(|v| ring[v].first().copied().unwrap_or(v as u32)).collect();
         let crotch = (0..d.nb).filter(|v| matches!(class[*v], 1 | 4 | 5) && base.p[*v].x.abs() < 0.012 && base.p[*v].y < j("root").y + 0.05).map(|v| base.p[v].y).fold(f32::MAX, f32::min);
-        let tri: Vec<[u32; 3]> = d.face.iter().filter(|f| f.iter().all(|v| class[*v as usize] > 0)).flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]).collect();
-        Tailor { class, along, next, ring, crotch, body: Shell::new(d.nb, tri), root: d.bone("root"), shoulders: [d.bone("upperarm01.L"),d.bone("upperarm01.R")], base }
+        let tri: Vec<[u32; 3]> = d.face.iter().filter(|f| f.iter().all(|v| class[*v as usize] > 0)).flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]).filter(|t| t[1] != t[2]).collect();
+        // The collar goes where the neck comes out of the shoulders: as high as the trunk is still a little wider than a neck. Where the joint
+        // of the neck lies says little about that, it differs from skeleton to skeleton
+        let (joint, size) = (j("neck01").y, base.height / 1.65);
+        let wide = |y: f32| (0..d.nb).filter(|v| matches!(class[*v], 1 | 6) && (base.p[*v].y - y).abs() < 0.008 * size).map(|v| base.p[v].x.abs()).fold(0.0, f32::max);
+        let nape = (0..24).map(|i| i as f32 * 0.004 * size).filter(|up| wide(joint + up) > 0.070 * size).fold(0.0, f32::max);
+        Tailor { class, along, next, ring, crotch, nape, body: Shell::new(d.nb, tri), root: d.bone("root"), shoulders: [d.bone("upperarm01.L"),d.bone("upperarm01.R")], base }
     }
     // how the skin lies at a point: across, along, out
     // the same for a point of cloth that belongs to several points of skin: which way is out is their mean, so one sharp
@@ -739,7 +745,7 @@ impl Tailor {
             0 => {
                 let hem = (j("spine03").y + 0.03) + (self.crotch + 0.02 - j("spine03").y - 0.03) * if g.below().is_some() { 0.45 } else { k[0] };
                 let sleeve = 0.04 + 1.88 * k[1];
-                let neck = j("neck01") + Vec3::new(0.0, 0.012, 0.0);
+                let neck = self.nape(d, b);
                 let r = 0.066 + 0.030 * k[3];
                 (0..d.nb).map(|v| {
                     let p = b.p[v];
@@ -816,7 +822,7 @@ impl Tailor {
                     _ => loose,
                 };
                 // held to the body: a waistband, and lightly the collar of a top, which is what a shirt hangs from
-                let collar = (b.p[v as usize] - j("neck01") - Vec3::new(0.0, 0.012, 0.0)).length() - 0.066 - 0.030 * k[3];
+                let collar = (b.p[v as usize] - self.nape(d, b)).length() - 0.066 - 0.030 * k[3];
                 let hold = if b.p[v as usize].y > waist_y - 0.03 { 1.0 } else if g.kind() == 0 && collar < 0.03 { 0.5 } else { 0.0 };
                 // closer at the collar: it lies on the neck, under the hair
                 let ease = if g.kind() == 0 { ease * (0.35 + collar / 0.10).clamp(0.35, 1.0) } else { ease };
@@ -829,17 +835,18 @@ impl Tailor {
             let mut mid: HashMap<(u32, u32), u32> = HashMap::new();
             let mut out = Vec::with_capacity(quads.len() * 4);
             for q in &quads {
-                let e: Vec<u32> = (0..4).map(|i| {
-                    let (a, c) = (q[i], q[(i + 1) % 4]);
+                let q = crate::human::around(q);
+                let e: Vec<u32> = (0..q.len()).map(|i| {
+                    let (a, c) = (q[i], q[(i + 1) % q.len()]);
                     *mid.entry((a.min(c), a.max(c))).or_insert_with(|| {
                         binds.push(Bind::mix(&[(&binds[a as usize], 0.5), (&binds[c as usize], 0.5)]));
                         binds.len() as u32 - 1
                     })
                 }).collect();
-                binds.push(Bind::mix(&[(&binds[q[0] as usize], 0.25), (&binds[q[1] as usize], 0.25), (&binds[q[2] as usize], 0.25), (&binds[q[3] as usize], 0.25)]));
+                binds.push(Bind::mix(&q.iter().map(|v| (&binds[*v as usize], 1.0 / q.len() as f32)).collect::<Vec<_>>()));
                 let m = binds.len() as u32 - 1;
-                for i in 0..4 {
-                    out.push([q[i], e[i], m, e[(i + 3) % 4]]);
+                for i in 0..q.len() {
+                    out.push([q[i], e[i], m, e[(i + q.len() - 1) % q.len()]]);
                 }
             }
             quads = out;
@@ -855,7 +862,8 @@ impl Tailor {
                 let q = b.p[v];
                 let cs = (q.z - nz) / (q.x * q.x + (q.z - nz) * (q.z - nz)).sqrt().max(1e-5);
                 let scoop = g.scoop(cs);
-                if q.y > top - scoop - 0.006 || q.y < base_hem + g.design[0]*0.055 + 0.012 {
+                // (whole faces are left out, and one on the chest is 25 mm high)
+                if q.y > top - scoop - 0.040 || q.y < base_hem + g.design[0]*0.055 + 0.012 {
                     hide[v] = false;
                 }
             }
@@ -919,15 +927,17 @@ impl Tailor {
         }
         (binds, quads, around)
     }
+    // the middle of the neck where a collar lies round it
+    fn nape(&self, d: &Data, r: &Rest) -> Vec3 { r.j[d.bone("neck01")] + Vec3::Y * (self.nape * r.height / self.base.height) }
     // a top's trunk: how high its collar is and how low its hem, on this body
     fn top_span(&self, d: &Data, r: &Rest, g: &Garment) -> (f32, f32) {
         let j = |n: &str| r.j[d.bone(n)];
         let crotch = j("root").y + self.crotch - self.base.j[self.root].y;
         if let Some(lower)=g.below() {
-            return (j("neck01").y+0.012,self.skirt_span(d,r,&lower).0);
+            return (self.nape(d, r).y, self.skirt_span(d,r,&lower).0);
         }
         let len=g.k[0];
-        (j("neck01").y + 0.012, (j("spine03").y + 0.03) + (crotch + 0.02 - j("spine03").y - 0.03) * len)
+        (self.nape(d, r).y, (j("spine03").y + 0.03) + (crotch + 0.02 - j("spine03").y - 0.03) * len)
     }
     fn skirt_span(&self, d: &Data, r: &Rest, g: &Garment) -> (f32, f32) {
         let j = |n: &str| r.j[d.bone(n)];
@@ -1060,9 +1070,9 @@ impl Piece {
         let n = bind.len();
         let mut count: HashMap<(u32, u32), u32> = HashMap::new();
         let mut near = vec![Vec::new(); n];
-        for q in &quads {
-            for k in 0..4 {
-                let (a, b) = (q[k], q[(k + 1) % 4]);
+        for q in quads.iter().map(crate::human::around) {
+            for k in 0..q.len() {
+                let (a, b) = (q[k], q[(k + 1) % q.len()]);
                 *count.entry((a.min(b), a.max(b))).or_default() += 1;
                 if !near[a as usize].contains(&b) {
                     near[a as usize].push(b);
@@ -1084,7 +1094,7 @@ impl Piece {
             let c = q.map(|v| p.rest[v as usize]);
             let short = c[0].distance(c[2]) < c[1].distance(c[3]) * 0.98 || (c[0].distance(c[2]) < c[1].distance(c[3]) * 1.02 && i % 2 == 0);
             if short { [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] } else { [[q[0], q[1], q[3]], [q[1], q[2], q[3]]] }
-        }).collect();
+        }).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).collect();
         p.shell = Shell::new(n, tri.clone());
         p.sim = Sim::new(p.rest.clone(), tri, g.stuff());
         p.sim.hold = p.bind.iter().enumerate().filter(|b| b.1.hold > 0.3).map(|(i, b)| (i as u32, 25.0 * b.hold)).collect();
@@ -1254,8 +1264,10 @@ impl Piece {
             for row in 0..=rows {
                 let y = top - row as f32 * step;
                 sl.clear();
+                // (the shoulders spread quickly under the collar: there only what is right at this height)
+                let high = 0.008 + 0.006 * ((top - y) * (1.0 / 0.05)).min(1.0);
                 for &(py, px, pz) in &trunk_pts {
-                    if (py - y).abs() < 0.014 {
+                    if (py - y).abs() < high {
                         sl.push((px, pz));
                     }
                 }
@@ -1315,8 +1327,10 @@ impl Piece {
             }
             for rr in 0..upper {
                 let fade = ((upper - rr) as f32 * (1.0 / 6.0)).min(1.0);
+                // the collar itself is not evened out towards the shoulders, or it stands off the neck
+                let slack = 0.002 + 0.45 * (rr as f32 * step);
                 for a in 0..m {
-                    rings[rr][a] = rings[rr][a].max(hull[rr][a] - 0.008) + 0.004 * fade;
+                    rings[rr][a] = rings[rr][a].min(hull[rr][a] + slack).max(hull[rr][a] - 0.008) + 0.004 * fade;
                 }
             }
             // The caps of the shoulders are the lining of the tube: they lie just under it, everywhere, and end under the edge of the
@@ -1810,7 +1824,7 @@ impl Wardrobe {
         let j = |n: &str| b.j[d.bone(n)];
         let spine3_y = j("spine03").y;
         let spine5_y = j("spine05").y;
-        let neck_p = j("neck01") + Vec3::new(0.0, 0.012, 0.0);
+        let neck_p = t.nape(d, b);
 
         let mut tubes = vec![];
         for slot_i in [1usize, 0, 2] {

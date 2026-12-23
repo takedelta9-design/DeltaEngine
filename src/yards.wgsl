@@ -7,6 +7,7 @@ const Y_ROUND: u32 = 2u;
 const Y_BLOB: u32 = 3u;
 const Y_CONE: u32 = 4u;
 const Y_WHEEL: u32 = 5u;
+const Y_LEAN: u32 = 6u;
 const Y_PLAIN: u32 = 0u;
 const Y_BOARDS: u32 = 1u;
 const Y_STONE: u32 = 2u;
@@ -91,6 +92,23 @@ fn y_point(vi: u32, v: YIn) -> YP {
         o.q = select(vec3<f32>(a.x * h.x, 0.0, a.y * h.z), vec3<f32>(0.0, h.y, 0.0), k == 1u);
         let m = normalize(mid);
         o.n = normalize(vec3<f32>(m.x * h.y, h.x, m.y * h.y));
+    } else if (v.shape == Y_LEAN) {
+        // a hand thick; its underside rises from the front (-z) to the back
+        const T = 0.09;
+        let up = normalize(vec3<f32>(0.0, 2.0 * h.z, -h.y));
+        if (vi < 12u) {
+            let top = vi < 6u;
+            o.q = vec3<f32>((c.x * 2.0 - 1.0) * h.x, h.y * c.y + select(0.0, T, top), (c.y * 2.0 - 1.0) * h.z);
+            o.n = select(-up, up, top);
+        } else if (vi < 24u) {
+            let s = select(-1.0, 1.0, vi >= 18u);
+            o.q = vec3<f32>(s * h.x, h.y * c.x + T * c.y, (c.x * 2.0 - 1.0) * h.z);
+            o.n = vec3<f32>(s, 0.0, 0.0);
+        } else {
+            let e = select(-1.0, 1.0, vi >= 30u);
+            o.q = vec3<f32>((c.x * 2.0 - 1.0) * h.x, select(0.0, h.y, e > 0.0) + T * c.y, e * h.z);
+            o.n = vec3<f32>(0.0, 0.0, e);
+        }
     } else {
         let r = vec2<f32>(h.x, h.y * 0.5);
         if (vi < 48u) {
@@ -238,6 +256,7 @@ fn fs_yard(in: YV) -> @location(0) vec4<f32> {
     let gi = gi_at(wp, q.y + 0.3, n);
     // darker towards the ground it stands on
     var ao = 0.55 + 0.45 * smoothstep(-0.1, 0.55, q.y);
+    if (sort != Y_PAVE && (in.what.z & 0x80000000u) != 0u) { ao = 1.0; }        // it hangs, or stands on something
     if (sort == Y_LEAVES) { ao *= 0.7 + 0.3 * smoothstep(0.0, 1.0, q.y / max(in.half.y, 0.01)); }
     if (n.y < -0.1) { ao *= 0.6; }
     if (sort == Y_PAVE) { ao = 1.0; }                           // it is the ground
