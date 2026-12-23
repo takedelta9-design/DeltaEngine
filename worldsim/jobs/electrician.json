@@ -228,12 +228,11 @@
       ],
       "says": "took a shock from a live wire",
       "then": [
+        { "feel": "fear", "by": 0.25, "of": "power", "who": "mates", "p": 0.2, "says": "saw the current take hold of {by}" },
         { "kill": "of an electric shock at work", "who": "worker", "p": 0.022, "more": [{ "if": "year", "from": 235, "to": 280, "times": 0.5 }] },
         { "news": "{who} of {place}, who wired its houses, is killed by the current.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "doctor/burn", "who": "worker", "p": 0.45 },
-        { "feel": "fear", "by": 0.25, "of": "power", "who": "worker", "p": 0.25 },
-        { "feel": "fear", "by": 0.3, "of": "power", "who": "mates", "p": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "saw {by} die on a live wire" },
-        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "sent {by} to a job that killed" }
+        { "feel": "fear", "by": 0.25, "of": "power", "who": "worker", "p": 0.25 }
       ]
     },
     {
@@ -299,7 +298,7 @@
       ],
       "says": "could not work with their arms above their head any more",
       "then": [
-        { "hurt": [5, 25], "who": "worker", "lasting": 0.1 },
+        { "hurt": [5, 25], "who": "worker", "lasting": 0.1, "says": "was laid up with a shoulder that would not lift" },
         { "feel": "weary", "by": 0.15, "of": "work", "who": "worker" }
       ]
     }
