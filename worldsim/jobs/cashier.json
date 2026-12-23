@@ -80,7 +80,7 @@
         { "need": "lawyer/somebody accused", "who": "other", "so": true, "p": 0.1 }
       ],
       "bad": [
-        { "kill": "behind the counter, by a thief who wanted the takings", "who": "worker", "p": 0.0012, "more": [ { "if": "year", "from": 190, "to": 250, "times": 2 } ] },
+        { "kill": "behind the counter at the hands of a thief who wanted the takings", "who": "worker", "p": 0.0012, "more": [ { "if": "year", "from": 190, "to": 250, "times": 2 } ] },
         { "news": "{by} is killed by a thief at a shop counter in {place}.", "weight": 1.0, "more": [ { "if": "case.dead", "from": 1, "to": 0, "times": 0 } ] },
         { "till": -8, "who": "client" },
         { "feel": "fear", "by": 0.45, "of": "stranger", "who": "worker", "p": 0.3, "says": "had a blade held out at them over the counter" },
@@ -219,7 +219,7 @@
   "dangers": [
     {
       "id": "worn out at the till",
-      "rate": 0.015,
+      "rate": 0.006,
       "more": [
         { "if": "person.age", "from": 35, "to": 60, "times": 3 },
         { "if": "worker.years", "from": 3, "to": 20, "times": 2 },

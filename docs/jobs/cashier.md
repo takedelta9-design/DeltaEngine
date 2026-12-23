@@ -27,19 +27,19 @@ Asks for: police officer, storekeeper, accountant, lawyer, doctor, barkeeper or 
 No finished card asks for a cashier yet.
 
 ## 5. Measured
-`try_job.py`, years 251 to 300: 1,160 cashiers, busy 40 %. "Nothing that has to be changed."
-A year: short till 486, thief 193, queue 2,496, quarrel 311, not enough 570. Worn out 57, fingers in the till 14, hard words 84, walk to the bank 5, fever 62.
-Deaths: 8 in 50 years, 2 in another run. A guess; no real figure for cashiers was found.
-"To look at": `place.harvest` 0.9 to 0.6 is meant so. Only a failed harvest counts, and the sampled years had none.
-British shops count 258 cases of violence or abuse per 1,000 workers a year (BRC, 2023-24); here hard words wear down 72 per 1,000. A blade: about 5 per 1,000 there (my division), 3 here.
-The USA has one cashier for about 100 people (BLS, 2024), the game one for 44. That comes from shop sizes, not from the card.
+`try_job.py` with the 41 finished cards and the four other shop jobs, years 251 to 300: 1,332 cashiers, busy 32 %. Nothing to change, nothing to look at.
+A year: short till 466, thief 139, queue 2,321, quarrel 359, not enough 832. Worn out 26 (2 in 100), fingers in the till 28, hard words 108, walk to the bank 5, fever 80.
+Deaths: about 3 per 100,000 by the card's chances; the counts are tiny and jump between runs. A guess; no real figure for cashiers was found.
+`place.harvest` 0.9 to 0.6 is meant so: only a failed harvest counts.
+British shops count 258 cases of violence or abuse per 1,000 workers a year (BRC, 2023-24); here hard words wear down 81 per 1,000. A blade: about 5 per 1,000 there (my division), 2 here.
+The USA has one cashier for about 100 people (BLS, 2024), the game one for 38. That comes from shop sizes, not from the card.
 
 Three lives:
-- Luka Sadov, year 276: had a shortfall stopped out of their own wages. Behind it: Flora Delgado found the till short; behind that: Sean Ashby began to take from the till.
-- Arturo Cruz, 235: was looked at as a thief when the till came up short. Behind it: Carmen Romano found it short; behind that: Bruno Brannan had not enough at the till.
-- Grainne Moran, 227: let a neighbour through short and waited for the count. Behind it: Blathnaid Clancy had not enough at the till.
+- Sofia Duarte, 37: was looked at as a thief when the till came up short. Behind it: Ema Ivanov found it short; behind that: Diego Fisher had not enough at the till.
+- Klaus Aas, 29: let a neighbour through short and waited for the count. Behind it: Alice Marsh had not enough at the till.
+- Renzo Amaro, 62: was eyed along with Sofia Dolan when money went missing. Behind it: Hugo Marino found the till short; behind that: had a thief at the counter.
 
-Beside the 41 finished cards, a thief at the counter led to the constable, to an accusation, and to a lawyer who got the accused cleared.
+With the finished cards, a thief at the counter leads to the constable, an accusation, and a lawyer who gets the accused cleared or does not.
 
 ## 6. In the game
 Before 8 the drawer is counted. Queues at noon and after work. At 8 at night the count, and until about year 285 a walk to the bank with a bag.
