@@ -1,0 +1,303 @@
+{
+  "job": "fisher",
+  "titles": ["fisher"],
+  "about": "Goes out after fish and, most days, comes back.",
+  "years": 4,
+  "near": ["skipper", "deckhand"],
+  "draw": { "bold": 0.6, "hard": 0.5, "hot": 0.1, "curious": -0.2 },
+  "hours": [3, 15],
+  "of": ["sea", "water", "storm", "river"],
+  "works": [
+    {
+      "id": "day's catch",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 6,
+      "days": 11,
+      "hands": 3,
+      "wait": 30,
+      "dues": true,
+      "risk": 0.25,
+      "alone": 0.4,
+      "of": ["sea"],
+      "says": "had the boat out after fish",
+      "done": [
+        { "name": 0.02 },
+        { "tie": 0.08, "who": "mates", "p": 0.15 },
+        { "pay": 5, "who": "worker", "p": 0.15 },
+        { "feel": "joy", "by": 0.1, "of": "sea", "who": "worker", "p": 0.02, "says": "came in with the boat low in the water" },
+        { "feel": "pride", "by": 0.2, "of": "sea", "who": "worker", "p": 0.012, "says": "took a child of theirs out on the boat for the first time", "more": [{ "if": "who.kids", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 28, "to": 27, "times": 0 }, { "if": "who.age", "from": 50, "to": 51, "times": 0 }] },
+        { "feel": "fear", "by": 0.18, "of": "sea", "who": "worker", "p": 0.0006, "says": "hauled up a drowned stranger in the net" },
+        { "news": "{by} of {place} brings in a fish longer than a grown man.", "weight": 0.4, "p": 0.002, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0.0, "times": 0 }] },
+        { "need": "cooper/barrels for the fish", "who": "client", "p": 0.05, "more": [{ "if": "year", "from": 219, "to": 221, "times": 0 }] },
+        { "need": "fish packer/fish to pack", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
+        { "need": "deckhand/catch to stow", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.12 }
+      ],
+      "bad": [
+        { "need": "net maker/torn nets", "who": "client", "p": 0.45 },
+        { "feel": "weary", "by": 0.07, "of": "sea", "who": "worker", "p": 0.15, "says": "weeks of hauling up nothing" },
+        { "feel": "fear", "by": 0.12, "of": "money", "who": "client", "p": 0.008, "more": [{ "if": "who.purse", "from": 2, "to": 0.5, "times": 5 }], "says": "did not know how to get the boat through another season of empty nets" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.15, "more": [{ "if": "who.purse", "from": 3, "to": 0.5, "times": 2 }] },
+        { "tie": -0.15, "who": "worker", "p": 0.15 },
+        { "feel": "anger", "by": 0.2, "of": "sea", "who": "worker", "p": 0.04, "says": "came to blows with {other} over the fishing grounds" },
+        { "tie": -0.35, "who": "other", "p": 0.1 },
+        { "need": "healer/fever to watch", "who": "street", "p": 0.012, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "place.warm", "from": 12, "to": 26, "times": 3 }] },
+        { "need": "doctor/high fever", "who": "street", "p": 0.008, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "year", "from": 199, "to": 201, "times": 0 }, { "if": "place.warm", "from": 12, "to": 26, "times": 3 }] }
+      ],
+      "undone": [
+        { "feel": "fear", "by": 0.12, "of": "money", "who": "client", "p": 0.015, "says": "had a boat on the beach and nobody to crew it" },
+        { "need": "skipper/men to sign on", "who": "client", "p": 0.15 },
+        { "feel": "weary", "by": 0.05, "of": "food", "who": "street", "p": 0.012, "says": "went weeks without fish on the table" }
+      ]
+    },
+    {
+      "id": "boat in distress",
+      "to": "person",
+      "rate": 0,
+      "days": 1,
+      "hands": 3,
+      "wait": 2,
+      "urgent": true,
+      "dues": true,
+      "risk": 0.4,
+      "alone": 0.4,
+      "says": "was in a boat that got into trouble",
+      "done": [
+        { "kill": "of the cold before the boat could be brought in", "who": "client", "p": 0.02, "more": [{ "if": "year", "from": 110, "to": 270, "times": 0.12 }, { "if": "place.warm", "from": 22, "to": 6, "times": 1.6 }] },
+        { "kill": "of the cold on the way out to another boat", "who": "worker", "p": 0.008, "more": [{ "if": "year", "from": 110, "to": 270, "times": 0.12 }] },
+        { "tie": 0.6, "who": "client" },
+        { "feel": "joy", "by": 0.3, "of": "family", "who": "client", "p": 0.5, "says": "was brought in alive by {by}", "more": [{ "if": "worker.skill", "from": 0.05, "to": 0.0, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "shame", "by": 0.4, "of": "sea", "who": "client", "says": "was saved by {by}, who did not come back from it", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.3, "of": "sea", "who": "client", "p": 0.18, "says": "came home half drowned" },
+        { "feel": "joy", "by": 0.2, "of": "family", "who": "family", "p": 0.5, "says": "waited on the shore till {by} brought the boat in", "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }, { "if": "worker.skill", "from": 0.05, "to": 0.0, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "pride", "by": 0.3, "of": "sea", "who": "worker", "p": 0.3, "says": "put out in a gale and brought {by} home" },
+        { "name": 0.12 },
+        { "news": "{by} of {place} puts out into a gale and brings {who} home alive.", "weight": 0.7, "p": 0.03, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0.0, "times": 0 }, { "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "healer/fever to watch", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "place.warm", "from": 22, "to": 6, "times": 1.6 }] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.12, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "place.warm", "from": 22, "to": 6, "times": 1.6 }] }
+      ],
+      "bad": [
+        { "kill": "with the boat before help could reach it", "who": "client", "p": 0.16, "more": [{ "if": "year", "from": 110, "to": 270, "times": 0.12 }, { "if": "place.warm", "from": 22, "to": 6, "times": 1.6 }] },
+        { "need": "fisher/drowned to be found", "who": "family", "p": 0.35, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "sea", "who": "family", "p": 0.25, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "was sure that help had put out too late" },
+        { "kill": "when the boat went down in a gale", "who": "mates", "p": 0.07, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "year", "from": 110, "to": 270, "times": 0.12 }] },
+        { "news": "A gale off {place} takes more than one from the same boat.", "weight": 1.0, "more": [{ "if": "case.dead", "from": 2, "to": 1, "times": 0 }] },
+        { "need": "skipper/boat to fit out", "who": "boss", "p": 0.4 },
+        { "need": "net maker/new net", "who": "boss", "p": 0.3 },
+        { "need": "skipper/men to sign on", "who": "boss", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "kill": "in going out to another boat", "who": "worker", "p": 0.035, "more": [{ "if": "year", "from": 110, "to": 270, "times": 0.12 }] },
+        { "feel": "shame", "by": 0.35, "of": "sea", "who": "worker", "says": "could not get to {by} in time", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.45, "of": "sea", "who": "client", "p": 0.6, "says": "hung on to the wreck until morning" },
+        { "feel": "shame", "by": 0.4, "of": "sea", "who": "client", "says": "was saved by {by}, who did not come back from it", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ],
+      "undone": [
+        { "kill": "on the water with no boat put out to help", "who": "client", "p": 0.2, "more": [{ "if": "year", "from": 110, "to": 270, "times": 0.12 }, { "if": "place.warm", "from": 22, "to": 6, "times": 1.6 }] },
+        { "feel": "anger", "by": 0.3, "of": "sea", "who": "family", "p": 0.5, "says": "no boat put out when one of the house was drowning", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.45, "of": "sea", "who": "client", "p": 0.6, "says": "drifted all night and nobody came" },
+        { "need": "fisher/drowned to be found", "who": "family", "p": 0.35, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "the shoals come in",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 0.5,
+      "season": "autumn",
+      "days": 14,
+      "hands": 4,
+      "wait": 8,
+      "dues": true,
+      "risk": 0.2,
+      "alone": 0.2,
+      "of": ["sea"],
+      "says": "was out when the shoals came in",
+      "more": [
+        { "if": "year", "from": 190, "to": 280, "times": 0.5 }
+      ],
+      "done": [
+        { "pay": 10, "who": "worker", "p": 0.5 },
+        { "feel": "pride", "by": 0.15, "of": "sea", "who": "worker", "p": 0.08, "says": "filled the boat to the rail when the shoals came in" },
+        { "feel": "joy", "by": 0.12, "of": "food", "who": "street", "p": 0.04, "says": "saw the autumn when the whole place smelled of fish" },
+        { "need": "cooper/barrels for the fish", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 229, "to": 231, "times": 0 }] },
+        { "need": "fish packer/fish to pack", "who": "client", "p": 0.6, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
+        { "need": "net maker/torn nets", "who": "client", "p": 0.3 },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.15 },
+        { "news": "The fish come into {place} so thick that the boats cannot carry them.", "weight": 0.4, "p": 0.02 }
+      ],
+      "bad": [
+        { "need": "net maker/new net", "who": "client", "p": 0.5 },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "worker", "p": 0.2, "says": "the net burst with the best catch of the year in it" },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.25, "more": [{ "if": "who.purse", "from": 3, "to": 0.5, "times": 2 }] },
+        { "tie": -0.35, "who": "other", "p": 0.3 },
+        { "feel": "anger", "by": 0.25, "of": "sea", "who": "worker", "p": 0.1, "says": "found {other} shooting nets right across theirs" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "client", "p": 0.4, "says": "watched the shoals go by with the boat on the beach" },
+        { "feel": "weary", "by": 0.06, "of": "food", "who": "street", "p": 0.08, "says": "a thin winter with no fish salted down", "more": [{ "if": "year", "from": 179, "to": 181, "times": 0 }] },
+        { "hurt": [3, 12], "who": "street", "p": 0.02, "says": "weak after a winter with too little to eat", "more": [{ "if": "year", "from": 119, "to": 121, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "far grounds",
+      "to": "firm",
+      "at": ["Fishing boats"],
+      "rate": 0.6,
+      "years": [210, 999],
+      "days": 16,
+      "hands": 4,
+      "wait": 40,
+      "dues": true,
+      "risk": 0.3,
+      "alone": 0.25,
+      "of": ["sea"],
+      "says": "sent the boat out for weeks to the far grounds",
+      "more": [
+        { "if": "year", "from": 210, "to": 270, "times": 2 },
+        { "if": "place.coast", "from": 1, "to": 0, "times": 0 }
+      ],
+      "done": [
+        { "pay": 12, "who": "worker", "p": 0.3 },
+        { "feel": "joy", "by": 0.12, "of": "family", "who": "kin", "p": 0.08, "says": "had {by} home again after weeks at sea" },
+        { "feel": "weary", "by": 0.1, "of": "family", "who": "kin", "p": 0.08, "says": "managed the house alone while {by} was weeks away at sea" },
+        { "need": "fish packer/fish to pack", "who": "client", "p": 0.4 },
+        { "need": "deckhand/catch to stow", "who": "client", "p": 0.3 },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "kill": "far out on the fishing grounds", "who": "worker", "p": 0.004 },
+        { "feel": "shame", "by": 0.15, "of": "money", "who": "worker", "p": 0.12, "says": "came home after three weeks with nothing to show for it" },
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "client", "p": 0.06, "more": [{ "if": "who.purse", "from": 3, "to": 0.5, "times": 3 }], "says": "a trip that did not pay for its own fuel" },
+        { "tie": -0.2, "who": "worker", "p": 0.2 },
+        { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.2, "more": [{ "if": "who.purse", "from": 3, "to": 0.5, "times": 2 }] },
+        { "need": "skipper/boat to fit out", "who": "client", "p": 0.2 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.1, "of": "money", "who": "client", "p": 0.15, "says": "the boat tied up while the grounds near home were fished out" },
+        { "need": "skipper/men to sign on", "who": "client", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "drowned to be found",
+      "to": "home",
+      "rate": 0,
+      "days": 2,
+      "hands": 3,
+      "wait": 40,
+      "dues": true,
+      "risk": 0.45,
+      "alone": 0.15,
+      "says": "searched the shore for somebody who had drowned",
+      "done": [
+        { "need": "joiner/coffin", "who": "client", "p": 0.8 },
+        { "need": "stonecutter/gravestone", "who": "client", "p": 0.2 },
+        { "feel": "weary", "by": 0.2, "of": "sea", "who": "worker", "p": 0.5, "says": "hooked a drowned neighbour out of the water" },
+        { "tie": 0.3, "who": "client" }
+      ],
+      "bad": [
+        { "feel": "weary", "by": 0.3, "of": "sea", "who": "family", "p": 0.6, "says": "had nobody to bury because the water kept them" },
+        { "need": "stonecutter/gravestone", "who": "client", "p": 0.1 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.3, "of": "sea", "who": "family", "p": 0.6, "says": "had nobody to bury because the water kept them" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "caught in a gale",
+      "rate": 0.11,
+      "season": "winter",
+      "says": "was caught out in a gale",
+      "more": [
+        { "if": "person.bold", "from": 0.3, "to": 0.9, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 },
+        { "if": "place.coast", "from": 1, "to": 0, "times": 0.4 },
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 1.5 },
+        { "if": "year", "from": 150, "to": 280, "times": 0.6 }
+      ],
+      "then": [
+        { "need": "net maker/new net", "who": "boss", "p": 0.2 },
+        { "need": "skipper/boat to fit out", "who": "boss", "p": 0.25 },
+        { "kill": "with the boat in a gale", "who": "worker", "p": 0.025, "more": [{ "if": "year", "from": 110, "to": 270, "times": 0.12 }, { "if": "place.warm", "from": 22, "to": 6, "times": 1.6 }] },
+        { "need": "fisher/drowned to be found", "who": "kin", "p": 0.3, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.25, "of": "sea", "who": "kin", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "held it against the skipper that {by} was out in such weather" },
+        { "feel": "fear", "by": 0.12, "of": "sea", "who": "kin", "p": 0.09, "says": "stood on the shore all night waiting for {by}" },
+        { "need": "storekeeper/credit until payday", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 24, "to": 14, "times": 0 }] },
+        { "need": "fisher/boat in distress", "who": "worker", "p": 0.8 }
+      ]
+    },
+    {
+      "id": "over the side",
+      "rate": 0.012,
+      "says": "went over the side",
+      "more": [
+        { "if": "person.grief", "from": 0, "to": 0.6, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "person.age", "from": 45, "to": 68, "times": 2 },
+        { "if": "year", "from": 150, "to": 280, "times": 0.6 }
+      ],
+      "then": [
+        { "feel": "fear", "by": 0.2, "of": "sea", "who": "mates", "p": 0.2, "says": "saw {by} go over the side" },
+        { "kill": "after going over the side in rough water", "who": "worker", "p": 0.16, "more": [{ "if": "year", "from": 110, "to": 270, "times": 0.12 }, { "if": "place.warm", "from": 22, "to": 6, "times": 1.6 }] },
+        { "need": "storekeeper/credit until payday", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 24, "to": 14, "times": 0 }] },
+        { "need": "fisher/drowned to be found", "who": "kin", "p": 0.35, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "sea", "who": "worker", "p": 0.45, "says": "went over the side and was hauled back by the collar" },
+        { "tie": 0.4, "who": "mates", "p": 0.2 },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "hook, line and knife",
+      "rate": 0.1,
+      "of": ["blade"],
+      "says": "had a hand torn by the work on the boat",
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "place.warm", "from": 22, "to": 6, "times": 1.5 },
+        { "if": "worker.years", "from": 4, "to": 0, "times": 2 }
+      ],
+      "then": [
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.45, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "weary", "by": 0.06, "of": "cold", "who": "worker", "p": 0.1, "says": "had hands that the salt and cold split open" },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "worker", "p": 0.12, "more": [{ "if": "year", "from": 216, "to": 214, "times": 0 }], "says": "caught a hand in the winch" }
+      ]
+    },
+    {
+      "id": "worn by the sea",
+      "rate": 0.02,
+      "of": ["cold"],
+      "says": "had years of cold, salt and wet nets",
+      "more": [
+        { "if": "person.age", "from": 36, "to": 60, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 },
+        { "if": "year", "from": 190, "to": 280, "times": 0.5 }
+      ],
+      "then": [
+        { "hurt": [8, 35], "who": "worker", "lasting": 0.14, "says": "could hardly haul a net any more" }
+      ]
+    },
+    {
+      "id": "off the quay",
+      "rate": 0.004,
+      "of": ["drink"],
+      "says": "fell off the quay in the dark after a night at the inn",
+      "more": [
+        { "if": "person.grief", "from": 0, "to": 0.5, "times": 4 },
+        { "if": "person.shame", "from": 0, "to": 0.3, "times": 2.5 },
+        { "if": "person.hot", "from": 0.3, "to": 0.9, "times": 2 }
+      ],
+      "then": [
+        { "kill": "between a boat and the quay at night", "who": "worker", "p": 0.18, "more": [{ "if": "year", "from": 150, "to": 270, "times": 0.25 }] },
+        { "need": "police officer/somebody missing", "who": "kin", "p": 0.25, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "storekeeper/credit until payday", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 24, "to": 14, "times": 0 }] },
+        { "feel": "shame", "by": 0.15, "of": "drink", "who": "worker", "p": 0.5, "says": "was fished out of the harbour too drunk to stand" },
+        { "feel": "anger", "by": 0.15, "of": "drink", "who": "kin", "p": 0.2, "says": "had {by} carried home wet and drunk" }
+      ]
+    }
+  ]
+}
