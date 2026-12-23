@@ -24,26 +24,28 @@ All rates are guesses. Looked up: the old English toll was one part in sixteen (
 
 ## 4. Threads
 The miller asks the stonecutter (mill stone), miller's hand (dressing), baker (no bread), carter, mason, carpenter, smith (sluice gate), banker (after a fire, from 82), bonesetter, healer, doctor, police officer, mayor and teacher (hungry child).
-Others may ask for his three works. His own dry stones can start a dust fire. Miller's hand and baker help out.
+Others may ask for his three works; the farmer sends the farm's own grain to him after a harvest. His own dry stones can start a dust fire. Miller's hand and baker help out.
 
 ## 5. Measured
-`try_job.py`: nothing has to be changed. 50,959 people live at the end.
+`try_job.py`: nothing has to be changed. 50,810 people live at the end.
 
-| averages over the years | 1-50 | 51-100 | 101-150 (ends 129) |
+| a year, while there are millers | 1-50 | 51-100 | 101-129 |
 |---|---|---|---|
-| millers | 15 | 40 | 40 |
-| grindings a year | 185 | 482 | 573 |
-| dry stream, lean winter, flood, fire, a year | 2.9 | 9.3 | 9.4 |
-| dead of race, gears, flood, fire, a year (some are neighbours) | 0 | 0.04 | 0.20 |
+| millers | 15 | 40 | about 72 |
+| grindings | 185 | 482 | about 990 |
+| dry stream, lean winter, flood, fire | 2.9 | 9.3 | about 17 |
+| dead of race, gears, flood, fire (some are neighbours) | 0 | 0.04 | about 0.1 |
 
-A miller is busy about four days in ten (my own sum). The tool gives shares only for years 251-300. In a trial copy where skilled bakers counted as millers, these went well: grinding 96 in 100, stream 84, lean winter 83, flood 92, fire 92.
+The last column is worked out from the tool's line for 101 to 150, of which only 29 years have millers. A miller is busy about a third of the days (my own sum). The death odds are set so
+that a few in a hundred millers die at the work in a life of it; that is a guess. The tool gives shares only for years 251-300. In a trial copy where bakers counted as millers, these went
+well: grinding 97 in 100, stream 84, lean winter 85, flood 92, fire 90.
 
 Left to look at. "Nobody does it in 251 to 300" is right. "who.age hardly ever changes anything" is right to keep: it keeps small children out of memories, and the script samples only grown-ups.
 
 Lives it printed:
-- Konrad Orlov gave out flour on trust in a lean winter (year 98), got the sluices open in the night (101), and was swept off the sluice of his mill pond (103).
-- Irene Cruz, a miller, died in a dust fire at Elisa Bosco's mill. The next year her father closed his timber business, ashamed: "Behind it: lost Irene Cruz."
-- "Olive Ashby, 45: lost the water from the meadows when Lewis Parker dammed it for the mill."
+- Konrad Orlov gave out flour on trust in a lean winter (year 98), was known for giving honest measure (99) and got the sluices open in the night (101).
+- Magda Popov, 20, died in a dust fire at Marco Olivares's mill (128). Emilia Nieves, 62, carries what happened.
+- "Svetlana Zima, 22: lost the water from the meadows when Vesna Sadov dammed it for the mill."
 
 ## 6. In the game
 Dawn: the sluice goes up, the wheel creaks. Morning: carts, sacks, a queue and talk. Evening: a white miller counts sacks. Night: a lantern while there is water.
@@ -53,7 +55,8 @@ When the dead walk: a stone house with grain, a mill race as a ditch, power with
 1. **A miller never comes to his own mill.** In a work for a business its head is the client, so only other millers or hands fight his fire.
 2. **No miller after 129.** Roller mills and their blasts have nobody. Calls for his works then go to bakers.
 3. **No toll in kind.** A price is days and costs. A share of the grain, and getting rich by it, cannot be said.
-4. **No harvest or weather of the year.** A lean winter and a dry summer come by chance, not after a blight or drought.
+4. **No harvest or weather of the year.** A lean winter and a dry summer come by chance, not after a blight or drought. The farmer cannot ask for `flour grows dear` after a lost harvest:
+   it is not among the works the roster promises.
 5. **No flour store or price of bread.** A stopped mill only asks the baker and leaves memories.
 6. **No wind.** A windmill cannot be told from a water mill.
 7. **A crowd cannot act.** It cannot break or burn a mill.

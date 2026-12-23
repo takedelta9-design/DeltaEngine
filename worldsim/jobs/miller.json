@@ -116,8 +116,8 @@
         { "name": 0.04 }
       ],
       "bad": [
-        { "kill": "in a dust fire at the mill", "who": "client", "p": 0.05 },
-        { "kill": "in a dust fire at the mill", "who": "worker", "p": 0.04 },
+        { "kill": "in a dust fire at the mill", "who": "client", "p": 0.02 },
+        { "kill": "in a dust fire at the mill", "who": "worker", "p": 0.015 },
         { "wear": 0.5 },
         { "feel": "weary", "by": 0.5, "of": "fire", "who": "family", "says": "watched the mill burn down to the stones" },
         { "feel": "fear", "by": 0.35, "of": "fire", "who": "family", "p": 0.4, "says": "got out of the burning mill in a nightshirt" },
@@ -131,8 +131,8 @@
         { "news": "The mill at {place} burns to the ground.", "weight": 1.0, "p": 0.3 }
       ],
       "undone": [
-        { "kill": "in a dust fire at the mill", "who": "client", "p": 0.09 },
-        { "kill": "in a dust fire at the mill", "who": "family", "p": 0.01 },
+        { "kill": "in a dust fire at the mill", "who": "client", "p": 0.035 },
+        { "kill": "in a dust fire at the mill", "who": "family", "p": 0.004 },
         { "wear": 0.7 },
         { "feel": "weary", "by": 0.55, "of": "fire", "who": "family", "says": "stood by while the mill burned and nobody came" },
         { "need": "mason/walls of a house", "who": "client", "p": 0.7 },
@@ -201,12 +201,12 @@
       "of": ["river", "water"],
       "says": "the mill pond rose in the night",
       "done": [
-        { "kill": "swept off the sluice of the mill pond", "who": "worker", "p": 0.008 },
+        { "kill": "swept off the sluice of the mill pond", "who": "worker", "p": 0.002 },
         { "feel": "pride", "by": 0.2, "of": "river", "who": "worker", "p": 0.3, "says": "got the sluices open in the night and saved the houses below" },
         { "name": 0.08 }
       ],
       "bad": [
-        { "kill": "swept off the sluice of the mill pond", "who": "worker", "p": 0.07 },
+        { "kill": "swept off the sluice of the mill pond", "who": "worker", "p": 0.02 },
         { "wear": 0.2, "who": "all", "share": 0.06 },
         { "feel": "fear", "by": 0.3, "of": "river", "who": "all", "share": 0.05, "says": "woke with the mill water coming through the house" },
         { "feel": "anger", "by": 0.2, "of": "river", "who": "other", "says": "was flooded out because {by} opened the sluices too late" },
@@ -237,7 +237,7 @@
       "of": ["machine"],
       "says": "was dragged into the mill gears by a sleeve",
       "then": [
-        { "kill": "crushed in the mill gears", "who": "worker", "p": 0.05 },
+        { "kill": "crushed in the mill gears", "who": "worker", "p": 0.025 },
         { "feel": "fear", "by": 0.3, "of": "machine", "who": "worker", "p": 0.4 },
         { "feel": "fear", "by": 0.15, "of": "machine", "who": "kin", "p": 0.25, "more": [{ "if": "who.age", "from": 8, "to": 7, "times": 0 }], "says": "saw what the mill gears can do to an arm" },
         { "need": "bonesetter/bone to set", "who": "worker", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
@@ -255,7 +255,7 @@
       "of": ["water", "river", "cold"],
       "says": "fell into the mill race while clearing the wheel",
       "then": [
-        { "kill": "drowned under the mill wheel", "who": "worker", "p": 0.05 },
+        { "kill": "drowned under the mill wheel", "who": "worker", "p": 0.02 },
         { "hurt": [2, 12], "who": "worker" },
         { "feel": "fear", "by": 0.3, "of": "water", "who": "worker", "p": 0.4 },
         { "feel": "fear", "by": 0.2, "of": "water", "who": "kin", "p": 0.3, "more": [{ "if": "who.age", "from": 8, "to": 7, "times": 0 }], "says": "saw {by} hauled out of the mill race blue with cold" }
