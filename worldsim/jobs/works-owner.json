@@ -68,7 +68,7 @@
         },
         {"need": "doctor/burn", "who": "mates", "p": 0.09},
         {"need": "doctor/broken bone", "who": "mates", "p": 0.07, "call": "broke"},
-        {"mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
+        {"mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
         {"need": "works owner/accident to answer for", "who": "client", "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
         {"need": "works owner/accident to answer for", "who": "client", "so": "broke", "p": 0.8, "more": [{"if": "case.dead", "from": 0, "to": 1, "times": 0}]},
         {
@@ -172,7 +172,7 @@
           "call": "dead",
           "more": [{"if": "year", "from": 190, "to": 280, "times": 0.3}, {"if": "firm.mark/guards fitted", "from": 0, "to": 1, "times": 0.5}]
         },
-        {"mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "so": "dead"},
+        {"mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "so": "dead"},
         {"need": "doctor/burn", "who": "mates", "p": 0.2},
         {"feel": "fear", "by": 0.45, "of": "fire", "who": "mates", "p": 0.45, "says": "saw the furnace wall give way and the iron run over the floor"},
         {"till": -200, "who": "client"},
@@ -199,7 +199,7 @@
       ],
       "undone": [
         {"kill": "in the molten iron when the furnace broke out", "cause": "accident", "who": "staff", "p": 0.03, "call": "dead"},
-        {"mark": "a death at the works", "on": "firm", "for": 1, "who": "client", "so": "dead"},
+        {"mark": "a death at the works", "on": "firm", "for": 0.25, "who": "client", "so": "dead"},
         {"need": "doctor/burn", "who": "staff", "share": 0.1},
         {"till": -400, "who": "client"},
         {"shut": 60, "who": "client"},
@@ -241,7 +241,7 @@
           "of": "work",
           "who": "client",
           "call": "death",
-          "more": [{"if": "firm.mark/a death at the works", "from": 1, "to": 0, "times": 0}],
+          "more": [{"if": "firm.mark/a death at the works", "from": 1, "to": 0, "times": 0}, {"if": "other.dead", "from": 0, "to": 1, "times": 0}],
           "says": "stood bareheaded in the kitchen of somebody the works had killed"
         },
         {"mark": "a death to answer for", "on": "person", "who": "client", "so": "death"},
