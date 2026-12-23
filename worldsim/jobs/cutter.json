@@ -1,0 +1,193 @@
+{
+  "job": "cutter",
+  "titles": ["cutter"],
+  "about": "Lays the patterns on the cloth and cuts many layers at once, so one mistake is made a hundred times.",
+  "years": 5,
+  "age": 14,
+  "near": ["tailor", "seamstress"],
+  "draw": { "curious": 0.3, "hard": 0.2, "hot": -0.4, "bold": -0.1 },
+  "hours": [7, 18],
+  "of": ["blade", "work", "tools"],
+  "works": [
+    {
+      "id": "pattern to cut",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 3,
+      "years": [115, 999],
+      "more": [
+        { "if": "firm.people", "from": 3, "to": 40, "times": 5 },
+        { "if": "place.harvest", "from": 0.98, "to": 0.65, "times": 0.6 },
+        { "if": "year", "from": 265, "to": 290, "times": 0.65 }
+      ],
+      "days": 14,
+      "hands": 2,
+      "wait": 40,
+      "risk": 0.08,
+      "alone": 0.35,
+      "of": ["blade", "work"],
+      "says": "a pattern was laid and cut at the mill",
+      "done": [
+        { "name": 0.03 },
+        { "tie": 0.06, "who": "client", "p": 0.3 },
+        { "till": 8, "who": "client", "p": 0.04, "more": [{ "if": "worker.skill", "from": 0.55, "to": 0.95, "times": 3 }] },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.02, "more": [
+            { "if": "worker.skill", "from": 0.9, "to": 0.6, "times": 0 },
+            { "if": "who.mark/closelay", "from": 0, "to": 1, "times": 0 }
+          ], "says": "laid a pattern so close that a whole coat's cloth was left over" },
+        { "mark": "closelay", "on": "person", "who": "worker", "so": true },
+        { "feel": "joy", "by": 0.08, "of": "family", "who": "kin", "p": 0.004, "says": "wore a coat {by} had pieced together from the ends of bolts" },
+        { "tie": 0.1, "who": "crew", "p": 0.15 },
+        { "feel": "weary", "by": 0.35, "of": "work", "who": "worker", "p": 0.3, "more": [
+            { "if": "year", "from": 268, "to": 267, "times": 0 },
+            { "if": "who.mark/newknife", "from": 0, "to": 1, "times": 0 },
+            { "if": "worker.years", "from": 12, "to": 6, "times": 0 }
+          ], "says": "watched a machine cut in an hour what their own hands had needed years to learn" },
+        { "mark": "newknife", "on": "person", "who": "worker", "so": true }
+      ],
+      "bad": [
+        { "pay": -6, "who": "worker", "p": 0.6, "more": [{ "if": "year", "from": 215, "to": 245, "times": 0.15 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "anger", "by": 0.22, "of": "money", "who": "worker", "so": true, "p": 0.7, "says": "had a week's pay stopped for one wrong cut" },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "kin", "so": true, "p": 0.3, "says": "went short the week {by} paid for a spoiled cut" },
+        { "need": "mill owner/strike at the mill", "who": "client", "so": true, "p": 0.02 },
+        { "feel": "shame", "by": 0.22, "of": "work", "who": "worker", "else": true, "p": 0.35, "says": "cut a whole stack wrong" },
+        { "till": -6, "who": "client" },
+        { "tie": -0.25, "who": "client" },
+        { "feel": "anger", "by": 0.1, "of": "work", "who": "mates", "p": 0.08, "says": "lost a day of piece pay waiting after {by} cut wrong" },
+        { "tie": -0.15, "who": "mates", "so": true },
+        { "name": -0.07 },
+        { "need": "cutter/spoiled cloth", "who": "client", "p": 0.6 }
+      ],
+      "undone": [
+        { "till": -5, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "client", "p": 0.2, "says": "lost an order for want of a cutter" },
+        { "need": "mill owner/orders for cloth", "who": "client", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "spoiled cloth",
+      "to": "firm",
+      "at": ["Cloth mill"],
+      "rate": 0.4,
+      "years": [115, 999],
+      "more": [
+        { "if": "place.rain", "from": 900, "to": 3000, "times": 2 },
+        { "if": "firm.people", "from": 3, "to": 40, "times": 3 }
+      ],
+      "days": 4,
+      "wait": 20,
+      "risk": 0.15,
+      "alone": 0.2,
+      "of": ["work", "money"],
+      "says": "a bolt of cloth was spoiled",
+      "done": [
+        { "till": 4, "who": "client" },
+        { "name": 0.03 },
+        { "tie": 0.1, "who": "client" },
+        { "feel": "pride", "by": 0.18, "of": "work", "who": "worker", "p": 0.025, "says": "saved a bolt everybody had given up" },
+        { "feel": "joy", "by": 0.08, "of": "family", "who": "kin", "p": 0.01, "says": "had something made from the cuttings {by} carried home" }
+      ],
+      "bad": [
+        { "till": -5, "who": "client" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 },
+        { "feel": "shame", "by": 0.12, "of": "work", "who": "worker", "p": 0.3, "says": "could make nothing of spoiled cloth" }
+      ],
+      "undone": [
+        { "till": -10, "who": "client" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.25, "says": "watched good cloth rot on the shelf" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "knife through the fingers",
+      "rate": 0.012,
+      "years": [115, 999],
+      "of": ["blade", "blood"],
+      "more": [
+        { "if": "year", "from": 155, "to": 175, "times": 4 },
+        { "if": "year", "from": 215, "to": 240, "times": 0.55 },
+        { "if": "year", "from": 265, "to": 285, "times": 0.5 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.9, "times": 0.5 }
+      ],
+      "says": "ran the knife into their own hand",
+      "then": [
+        { "kill": "of a knife through the wrist at the cutting table", "who": "worker", "p": 0.004 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.8 },
+        { "hurt": [3, 9], "who": "worker", "else": true },
+        { "feel": "fear", "by": 0.3, "of": "blade", "who": "worker", "p": 0.35, "says": "lost the top of a finger under the knife" },
+        { "feel": "fear", "by": 0.1, "of": "blade", "who": "mates", "p": 0.1, "says": "saw {by} hold up a bleeding hand at the table" }
+      ]
+    },
+    {
+      "id": "worn hand",
+      "rate": 0.012,
+      "more": [
+        { "if": "person.age", "from": 35, "to": 60, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 },
+        { "if": "year", "from": 155, "to": 185, "times": 0.6 }
+      ],
+      "of": ["work", "tools"],
+      "says": "could no longer close a hand round the shears",
+      "then": [
+        { "hurt": [8, 30], "who": "worker", "lasting": 0.1 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "kin", "p": 0.2, "says": "did without while {by}'s hand mended" }
+      ]
+    },
+    {
+      "id": "legs gave out",
+      "rate": 0.012,
+      "years": [115, 999],
+      "more": [
+        { "if": "person.age", "from": 38, "to": 62, "times": 4 },
+        { "if": "year", "from": 190, "to": 250, "times": 0.5 }
+      ],
+      "says": "could not stand bent over the table any longer",
+      "then": [
+        { "hurt": [6, 25], "who": "worker", "lasting": 0.06 },
+        { "feel": "weary", "by": 0.14, "of": "work", "who": "worker" }
+      ]
+    },
+    {
+      "id": "scraps caught fire",
+      "rate": 0.008,
+      "of": ["fire"],
+      "more": [
+        { "if": "firm.mark/swept", "from": 0, "to": 1, "times": 0.25 },
+        { "if": "year", "from": 200, "to": 260, "times": 0.3 }
+      ],
+      "says": "had the scraps under the cutting table catch fire",
+      "then": [
+        { "kill": "in a fire that began under the cutting table", "who": "worker", "p": 0.02 },
+        { "kill": "in a fire that began under the cutting table", "who": "mates", "p": 0.04, "more": [{ "if": "year", "from": 190, "to": 250, "times": 0.15 }] },
+        { "need": "mill owner/loom hall fire", "who": "worker", "p": 0.35 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.3 },
+        { "need": "doctor/burn", "who": "mates", "p": 0.05 },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "mates", "p": 0.35, "says": "saw the scraps under the cutting table go up in flames" },
+        { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "p": 0.5, "says": "let the scraps pile up under the table until they caught" },
+        { "feel": "shame", "by": 0.7, "of": "fire", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "people died in the fire that began under their table" },
+        { "news": "A cloth mill in {place} burns. The fire began in the scraps under a cutting table.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 2, "to": 0, "times": 0 }] },
+        { "mark": "swept", "on": "firm", "who": "worker", "for": 25 }
+      ]
+    },
+    {
+      "id": "cloth that went missing",
+      "rate": 0.008,
+      "more": [
+        { "if": "firm.money", "from": 1, "to": -1, "times": 2.5 },
+        { "if": "person.purse", "from": 1.5, "to": 0.3, "times": 2 }
+      ],
+      "of": ["law", "work"],
+      "says": "was short of cloth when the bolts were counted",
+      "then": [
+        { "feel": "shame", "by": 0.35, "of": "law", "who": "worker", "p": 0.3, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was caught carrying cloth home under their coat" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.15 },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "worker", "else": true, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was searched at the mill gate for cloth they never took" },
+        { "tie": -0.35, "who": "boss" },
+        { "name": -0.06, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }] }
+      ]
+    }
+  ]
+}
