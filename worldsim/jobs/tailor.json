@@ -50,7 +50,7 @@
       ],
       "bad": [
         { "mark": "coat", "on": "person", "for": 3, "who": "client" },
-        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "paid for a coat from {by} that hung like a sack" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "got a new coat from {by} that hung like a sack" },
         { "tie": -0.25, "who": "client" },
         { "name": -0.07 },
         { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.25, "says": "cut {by}'s good cloth wrong, and it could not be uncut" },
@@ -66,10 +66,48 @@
       ]
     },
     {
+      "id": "wedding clothes",
+      "to": "person",
+      "when": "wedding",
+      "rate": 0.8,
+      "years": [1, 114],
+      "more": [
+        { "if": "person.purse", "from": 0.5, "to": 4, "times": 1.4 }
+      ],
+      "days": 8,
+      "wait": 30,
+      "costs": 14,
+      "risk": 0.1,
+      "of": ["money", "family"],
+      "says": "had clothes made for the wedding",
+      "done": [
+        { "mark": "coat", "on": "person", "for": 5, "who": "client" },
+        { "tie": 0.12, "who": "client" },
+        { "name": 0.04 },
+        { "feel": "joy", "by": 0.12, "of": "family", "who": "client", "p": 0.25, "says": "was married in clothes that {by} had sat up three nights to finish" },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.04, "says": "saw the whole street turn to look at a wedding they had dressed" },
+        { "need": "tailor/coat for the winter", "who": "street", "p": 0.03, "more": [{ "if": "who.age", "from": 18, "to": 15, "times": 0 }] },
+        { "till": -10, "who": "worker", "p": 0.03, "more": [{ "if": "person.purse", "from": 1, "to": 0.3, "times": 3 }] },
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "worker", "so": true, "says": "was never paid by {by} for a set of wedding clothes" }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.22, "of": "crowd", "who": "client", "p": 0.35, "says": "stood up to be married in sleeves that came down to the knuckles" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "else": true, "p": 0.5, "says": "split a seam of {by}'s making in the middle of the wedding dance" },
+        { "tie": -0.3, "who": "client" },
+        { "name": -0.09 },
+        { "feel": "shame", "by": 0.22, "of": "work", "who": "worker", "p": 0.4, "says": "sent {by} to be married in clothes still held by pins" },
+        { "need": "tailor/coat to mend", "who": "client", "p": 0.3 }
+      ],
+      "undone": [
+        { "feel": "shame", "by": 0.12, "of": "money", "who": "client", "p": 0.2, "more": [{ "if": "who.purse", "from": 2, "to": 0.4, "times": 2.5 }], "says": "was married in borrowed clothes" }
+      ]
+    },
+    {
       "id": "wedding suit",
       "to": "person",
       "when": "wedding",
       "rate": 0.8,
+      "years": [115, 999],
       "more": [
         { "if": "person.purse", "from": 0.5, "to": 4, "times": 1.4 },
         { "if": "year", "from": 160, "to": 260, "times": 0.3 }
@@ -79,27 +117,33 @@
       "costs": 14,
       "risk": 0.1,
       "of": ["money", "family"],
-      "says": "had clothes made to be married in",
+      "says": "had clothes made for the wedding",
       "done": [
-        { "mark": "coat", "on": "person", "for": 5, "who": "client" },
+        { "mark": "coat", "on": "person", "for": 5, "who": "client", "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }] },
+        { "mark": "coat", "on": "person", "for": 5, "who": "other", "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }] },
         { "tie": 0.12, "who": "client" },
         { "name": 0.04 },
-        { "feel": "joy", "by": 0.12, "of": "family", "who": "client", "p": 0.25, "says": "was married in clothes that {by} had sat up three nights to finish" },
+        { "feel": "joy", "by": 0.12, "of": "family", "who": "client", "p": 0.25, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }], "says": "was married in a suit that {by} had sat up three nights to finish" },
+        { "feel": "joy", "by": 0.12, "of": "family", "who": "other", "p": 0.25, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }], "says": "was married in a suit sewn new for the day" },
         { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.04, "says": "saw the whole street turn to look at a wedding they had dressed" },
         { "need": "tailor/coat for the winter", "who": "street", "p": 0.03, "more": [{ "if": "who.age", "from": 18, "to": 15, "times": 0 }] },
         { "till": -10, "who": "worker", "p": 0.03, "more": [{ "if": "person.purse", "from": 1, "to": 0.3, "times": 3 }] },
-        { "feel": "weary", "by": 0.12, "of": "money", "who": "worker", "so": true, "says": "was still waiting for the price of a wedding suit when the first child came" }
+        { "feel": "weary", "by": 0.12, "of": "money", "who": "worker", "so": true, "says": "was never paid by {by} for a wedding suit" }
       ],
       "bad": [
-        { "feel": "shame", "by": 0.22, "of": "crowd", "who": "client", "p": 0.35, "says": "stood up to be married in sleeves that came down to the knuckles" },
-        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "else": true, "p": 0.5, "says": "split a seam of {by}'s making in the middle of the wedding dance" },
+        { "feel": "shame", "by": 0.22, "of": "crowd", "who": "client", "p": 0.35, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }], "says": "stood up to be married in sleeves that came down to the knuckles" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "client", "else": true, "p": 0.5, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }], "says": "split a seam of {by}'s making in the middle of the wedding dance" },
+        { "feel": "shame", "by": 0.22, "of": "crowd", "who": "other", "p": 0.35, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }], "says": "stood up to be married in sleeves that came down to the knuckles" },
+        { "feel": "anger", "by": 0.25, "of": "money", "who": "other", "else": true, "p": 0.5, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }], "says": "split a seam of a new suit in the middle of the wedding dance" },
         { "tie": -0.3, "who": "client" },
         { "name": -0.09 },
-        { "feel": "shame", "by": 0.22, "of": "work", "who": "worker", "p": 0.4, "says": "sent {by} to be married in a suit still held by pins" },
-        { "need": "tailor/coat to mend", "who": "client", "p": 0.3 }
+        { "feel": "shame", "by": 0.22, "of": "work", "who": "worker", "p": 0.4, "says": "sent a groom to be married in a suit still held by pins" },
+        { "need": "tailor/coat to mend", "who": "client", "p": 0.3, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }] },
+        { "need": "tailor/coat to mend", "who": "other", "p": 0.3, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }] }
       ],
       "undone": [
-        { "feel": "shame", "by": 0.12, "of": "money", "who": "client", "p": 0.2, "more": [{ "if": "who.purse", "from": 2, "to": 0.4, "times": 2.5 }], "says": "was married in borrowed clothes" }
+        { "feel": "shame", "by": 0.12, "of": "money", "who": "client", "p": 0.2, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }, { "if": "who.purse", "from": 2, "to": 0.4, "times": 2.5 }], "says": "was married in borrowed clothes" },
+        { "feel": "shame", "by": 0.12, "of": "money", "who": "other", "p": 0.2, "more": [{ "if": "who.woman", "from": 0, "to": 1, "times": 0 }, { "if": "who.purse", "from": 2, "to": 0.4, "times": 2.5 }], "says": "was married in borrowed clothes" }
       ]
     },
     {
@@ -124,8 +168,7 @@
         { "name": 0.008 },
         { "mark": "coat", "on": "person", "for": 4, "who": "client", "p": 0.25 },
         { "feel": "joy", "by": 0.07, "of": "money", "who": "client", "so": true, "p": 0.08, "says": "had an old coat turned inside out and got years more from it" },
-        { "learn": 0.01, "who": "worker", "p": 0.005 },
-        { "feel": "anger", "by": 0.1, "of": "stranger", "who": "client", "so": true, "says": "heard at the tailor's what {other} had been saying about them" },
+        { "feel": "anger", "by": 0.1, "of": "stranger", "who": "client", "p": 0.005, "more": [{ "if": "worker.skill", "from": 0.05, "to": 0, "times": 0 }], "says": "heard at the tailor's what {other} had been saying about them" },
         { "tie": -0.25, "who": "other", "so": true },
         { "tie": 0.3, "who": "client", "p": 0.015 },
         { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.004, "more": [{ "if": "year", "from": 171, "to": 169, "times": 0 }, { "if": "year", "from": 180, "to": 230, "times": 3 }], "says": "did nothing all year but shorten and patch what came out of shops" },
@@ -139,7 +182,8 @@
       ],
       "undone": [
         { "feel": "weary", "by": 0.05, "of": "cold", "who": "client", "p": 0.15, "says": "went out at the elbows all winter" },
-        { "need": "healer/fever to watch", "who": "client", "p": 0.01, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }, { "if": "place.frost", "from": 0.5, "to": 1, "times": 4 }] }
+        { "need": "healer/fever to watch", "who": "client", "p": 0.01, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }, { "if": "place.frost", "from": 0.5, "to": 1, "times": 4 }] },
+        { "need": "doctor/high fever", "who": "client", "p": 0.01, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }, { "if": "place.frost", "from": 0.5, "to": 1, "times": 4 }] }
       ]
     },
     {
@@ -163,11 +207,10 @@
         { "tie": 0.1, "who": "client" },
         { "name": 0.015 },
         { "ease": "grief", "by": 0.12, "who": "client", "p": 0.5 },
-        { "feel": "joy", "by": 0.1, "of": "family", "who": "client", "so": true, "p": 0.4, "says": "saw the coat of {other} go out of the door again, made to fit another" },
-        { "feel": "joy", "by": 0.14, "of": "family", "who": "client", "p": 0.015, "says": "came on a ring that {other} had sewn into a lining and never spoken of" }
+        { "feel": "joy", "by": 0.1, "of": "family", "who": "client", "so": true, "p": 0.4, "says": "saw the clothes of {other} go out of the door again, made to fit another" }
       ],
       "bad": [
-        { "feel": "anger", "by": 0.22, "of": "family", "who": "client", "p": 0.7, "says": "had the one good coat of {other} cut about till it would fit nobody" },
+        { "feel": "anger", "by": 0.22, "of": "family", "who": "client", "p": 0.7, "says": "had the good clothes of {other} cut about till they would fit nobody" },
         { "tie": -0.3, "who": "client" },
         { "name": -0.06 }
       ],
@@ -212,7 +255,7 @@
         { "name": -0.07 }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.05, "of": "money", "who": "client", "p": 0.12, "says": "sent the children out in patched clothes another winter" }
+        { "feel": "weary", "by": 0.05, "of": "money", "who": "client", "p": 0.12, "more": [{ "if": "home.children", "from": 1, "to": 0, "times": 0 }], "says": "sent the children out in patched clothes another winter" }
       ]
     }
   ],
