@@ -71,8 +71,7 @@
         { "kill": "under a load that came down off a lorry", "who": "worker", "p": 0.015, "cause": "accident", "call": "crushed" },
         { "need": "doctor/broken bone", "who": "worker", "else": "crushed", "p": 0.15 },
         { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "else": "crushed", "p": 0.4, "says": "saw the load they had just made fast go over into the road" },
-        { "need": "doctor/broken bone", "who": "client", "p": 0.08 },
-        { "need": "carter/wreck on the road", "who": "client", "p": 0.2 },
+        { "need": "carter/wreck on the road", "who": "client", "p": 0.25 },
         { "till": -30, "who": "client" },
         { "tie": -0.25, "who": "client" },
         { "name": -0.08 }
@@ -191,8 +190,8 @@
       "more": [{ "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }],
       "says": "breathed what ran out of a split drum",
       "then": [
-        { "hurt": [3, 20], "who": "worker", "lasting": 0.05 },
-        { "need": "doctor/worn lungs", "who": "worker", "p": 0.3 },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.3, "call": "seen" },
+        { "hurt": [3, 20], "who": "worker", "lasting": 0.05, "else": "seen" },
         { "feel": "fear", "by": 0.3, "of": "poison", "who": "worker", "p": 0.4, "says": "never again opened a lorry without sniffing first" },
         { "feel": "anger", "by": 0.2, "of": "work", "who": "mates", "p": 0.2, "says": "learnt that the drums had never been marked for what was in them" }
       ]

@@ -16,15 +16,15 @@ were there, carry it. Workplace transport kills more in loading bays than any ot
 
 ## 4. Threads
 Asks: haulier (late delivery), crane operator (heavy lift), carter (wreck on the road), doctor (broken bone, deep wound, worn lungs). Asked by: fish packer and
-dispatcher (lorry to load), carter and haulier (load that shifts).
+dispatcher (lorry to load), carter and haulier (load that shifts). The goods porter carries until year 184, the loader from 185.
 
 ## 5. Measured
-With the haulier, dispatcher, carter, fish packer and doctor cards, years 251 to 300: 302 loaders, busy 21 %. A year: 1176 lorries loaded (7 % badly), 54 shifting loads,
-87 heavy pieces. Dangers a year: back 16 (5 of 100 loaders), tail 6, strap 2, drum 1, backing lorry 0.7 (0.04 to 0.14 dead across runs). Alone in this branch "load that
+All finished cards with haulier, dispatcher and loader, years 251 to 300: 310 loaders, busy 22 %. A year: 1285 lorries loaded (7 % badly), 52 shifting loads, 75 heavy
+pieces. Dangers a year: back 18 (6 of 100 loaders), tail 7, strap 2, drum 1, backing lorry 0.8. Deaths a year: about 0.25 in all. Alone in this branch "load that
 shifts" is 0: it needs carters. With nobody else 121 loaders are busy 49 %.
-- 185 Fiona Madden, 44: saw the load they had just made fast go over into the road.
-- 237 Jakub Havel, 69: lost the one who had always called them back.
-- 185 Mabel Fisher, 54: opened crates that Laura Vance had stowed and found them in pieces.
+- 185 Katya Bergstrom, 48: saw the load they had just made fast go over into the road.
+- 260 Lada Grant, 20: lost the one who had always called them back.
+- 185 Viggo Gorski, 26: opened crates that Karel Moe had stowed and found them in pieces.
 
 ## 6. In the game
 Loaders are at the bay before light, throwing ropes over and shouting "back a bit". At noon they sit on the tailboard with their bread. At night the last lorry is sheeted.
