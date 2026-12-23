@@ -30,8 +30,8 @@ bone), fire fighter (people in a wreck), lawyer (somebody accused), accountant (
 It is asked by: mechanic (part to find), which the apprentice mechanic also asks.
 
 ## 5. Measured
-`try_job.py` with this card, the plumber, the two mechanic cards and the finished cards they ask: 470 clerks, 39 % busy.
-With the plumber alone: 331 clerks, 48 % busy. Nothing has to be changed. Many garage bosses do the job too.
+`try_job.py` with this card and the plumber: 328 clerks, 48 % busy. With all finished cards and the three jobs beside
+this one: about 480 clerks, 39 % busy. Nothing has to be changed. Many garage bosses do the job too.
 - "sent out one wrong number, and Hedda Engdahl was left at the roadside with it."
 - "learnt that one wrong number from Karin Vik had cost them Francisco Vik."
 - "found a part three valleys away for a car nobody makes any more."

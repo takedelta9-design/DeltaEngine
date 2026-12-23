@@ -74,7 +74,7 @@
         { "tie": -0.3, "who": "other", "so": "gave" },
         { "feel": "shame", "by": 0.45, "of": "work", "who": "worker", "so": "gave", "says": "sent out one wrong number, and {other} was left at the roadside with it" },
         { "feel": "grief", "by": 0.55, "of": "work", "who": "worker", "so": "dead", "says": "read one figure wrong on a box, and {other} died of it" },
-        { "feel": "anger", "by": 0.55, "of": "money", "who": "bereaved", "so": "dead", "says": "learnt that one wrong number from {by} had cost them {other}" },
+        { "feel": "anger", "by": 0.55, "of": "money", "who": "bereaved", "more": [{ "if": "who.age", "from": 14, "to": 12, "times": 0 }], "so": "dead", "says": "learnt that one wrong number from {by} had cost them {other}" },
         { "need": "lawyer/somebody accused", "who": "worker", "so": "dead", "p": 0.2 },
         { "leave": "sacked", "who": "worker", "so": "gave", "p": 0.08, "says": "was let go over a wrong part that stopped a car on the road" }
       ],
