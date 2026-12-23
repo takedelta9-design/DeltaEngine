@@ -22,30 +22,25 @@ Dangers: a fall from the ladders (until 150), dust, lying awake (three times as 
 
 ## 3. What it does to people
 Done well: men get up in time, a rich lode pays those who were there and fills the till. A captain who goes down first eases the men's fear.
-Badly: men die of foul air or water, more of them under a bold or a pressed captain or a green one. Then, and only then, comes the captain's shame, the lawyer, the news and the refusal. The others are carried up senseless or get out with the water at their heels; never both fates.
-Dead rock, a drowned level and a stopped mine cost the mine; backers lose money.
-British metal mines lost 1.6 to 2.9 underground workers in 1,000 a year to accidents, 1873 to 1900 ([study](https://www.informahealthcare.com/doi/abs/10.1080/0023656X.2023.2243456), seen only as a search result). This card kills about 0.8 in 1,000 at the end. Cave-ins come on top. The share is a guess.
+Badly: men die of foul air or water, more of them under a bold or a pressed captain or a green one. Then, and only then, come the captain's shame, the lawyer, the news, the refusal, and families who never forgive who sent them down. The others are carried up senseless or get out with the water at their heels; never both fates. Lost pay is lost to the men. A drowned level can lose some of them the work.
+Not at all: the mine stands, and it is its own people who go short.
+British metal mines lost 1.6 to 2.9 underground workers in 1,000 a year to accidents, 1873 to 1900 ([study](https://www.informahealthcare.com/doi/abs/10.1080/0023656X.2023.2243456), seen only as a search result). Cave-ins come on top of this card's dead. The share is a guess.
 
 ## 4. Threads
-Asks: miner (cave-in), ore washer, smith's mate, storekeeper, police officer, mayor, innkeeper, banker, fitter, engineer, lawyer, bonesetter, doctor.
-Asked by the miner (bad air, new gallery, refusal) and the ore washer (new gallery). The miner's card does not kill with bad air in ore mines.
+Asks: miner (cave-in), ore washer, smith's mate until 119 and the smith after, storekeeper, police officer, mayor, innkeeper, banker, fitter, engineer, lawyer, bonesetter, doctor.
+Asked by the miner (bad air, new gallery, water, refusal), the ore washer (new gallery) and the machine operator. The miner's card does not kill with bad air in ore mines.
 
-## 5. Measured (`try_job.py`, years 251 to 300, nothing to change, nothing to look at)
-31 captains, busy 35 %. A year: bad air 8.9 (18 % badly, 0.08 dead), new gallery 7.7 (32 % badly), refusals 5.2, water 7.7 (0.08 dead), pitches 5.6, lay awake 1.3, pressed 0.9, dust 0.6, waylaid 0.2. About 40 dead in 300 years; 24 with all finished cards. History there told 6 times of foul air, 10 of a drowned mine, 16 of a rich lode.
-The number of mines, and so of captains, moves a lot from try to try (21 to 35). Money matters: with losses three times as heavy, small mines starved and only 17 were left.
-- `64 Alonso Luna, 27: was there when the rich lode was struck. Behind it: Irene Pinto, a new gallery was driven in the mine.`
-- `74 Gunnar Lind, 25: went down first and the men came after. Behind it: the men would not go down.` (At 21 he had struck a rich lode as a miner.)
-- `149 Karel Horvat, 48: drove towards the old water, and men drowned.`
+## 5. Measured (`try_job.py` with the newest cards of all jobs, years 251 to 300, nothing to change, nothing to look at)
+22 captains, busy 44 %. A year: bad air 6.8 (14 % badly), new gallery 9.0 (22 %), refusals 4.4 (22 %), water 5.8 (15 %), pitches 4.1. About 26 dead by this card in 300 years. The number of mines, and so of captains, moves from try to try (16 to 22 in these runs).
+- Nessa Quinn lost her husband Rolf to foul air in 269 and "never forgave Svea Dvorak for sending them down into that air".
+- `196 Grainne Casey, 59: lost the deep levels to water. Behind it: water rose in the mine.`
+- `120 Frode Solberg, 82: had money in Jens Kral's gallery and never saw it again. Behind it: Jens Kral, a new gallery was driven in the mine.`
 
 ## 6. In the game
 Before six the captain counts the men down the shaft. A shift may come up early, coughing. The pump thumps all night. Some mornings the men stand with folded arms.
 When the dead walk: the captain knows the levels, the second way out and where the air is good. If the pumps stop, the low levels drown. Bad air stops the living who hide there, not the dead.
 
 ## 7. What the rules cannot do yet
-1. `risk` goes by skill and mood only. A bold or pressed captain can only be made to lose more men once the work has gone badly, not to take the risk.
-2. `undone` cannot reach `mates`, and `mates` are six at most: nobody can reach all of a mine's people.
-3. `pay` comes from the owner's purse, not the business, so backers' money lands there.
-4. After a death, `so` without `who` reaches the dead; with `who` it throws afresh, not for those the one above reached.
-5. Whoever owns the mine is captain, at 18 and never below. Needed: a title that asks for years as a miner.
-6. No work exists for pit timber (woodcutter or sawyer).
-7. A new gallery should be able to sink a house. The miner's `ground giving way` is not in the roster, so it cannot be asked.
+1. Follow the same people past a death: `so` without `who` reaches the dead, with `who` it throws afresh.
+2. Whoever owns the mine is captain, at 18 and never having been below. Needed: a title that asks for years as a miner.
+3. No work exists for pit timber (woodcutter or sawyer).
