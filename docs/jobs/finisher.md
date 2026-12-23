@@ -24,8 +24,8 @@ Asks: fire fighter (fire in the works), doctor (burns, lungs), apothecary, polic
 varnish). Asked by: furniture maker (a table after a new home or a new fashion).
 
 ## 5. Measured
-92 to 100 at the end (one per 50 works and shops), busy 46 to 48 %. 82 to 94 % done well. Deaths are rare: about 1 in 10 years in the thinner
-years, rags and fumes less. 50,264 alive at the end.
+92 to 100 at the end, busy 46 to 48 %. 82 to 94 % done well. Deaths are rare: about 1 in 7 to 10 years in the thinner years, rags and fumes
+less. 50,264 alive at the end. With all finished cards together there are twice as many, 197, busy only 19 %, with about the same cases.
 - Leandro Barros, 27, died "in a fire that began in a heap of oily rags" (159).
 - Stefan Grady, 45, "could not find the old burn on their mother's table after Kathleen Donnelly had been over it" (298).
 - Karin Norgaard, 13, "lived with the temper Torsten Norgaard brought home from the varnish shop" (217).
