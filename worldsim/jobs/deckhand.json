@@ -11,6 +11,7 @@
     {
       "id": "deck in heavy weather",
       "to": "firm",
+      "dues": true,
       "at": ["Fishery"],
       "rate": 2,
       "years": [200, 999],
@@ -27,13 +28,13 @@
       "risk": 0.14,
       "alone": 0.35,
       "of": ["storm"],
-      "says": "the boat was caught in a gale",
+      "says": "had the boat caught in a gale",
       "done": [
         { "name": 0.02 },
         { "tie": 0.1, "who": "client" },
         { "tie": 0.2, "who": "mates", "p": 0.15 },
         { "feel": "pride", "by": 0.08, "of": "sea", "who": "worker", "p": 0.05, "says": "held the deck through a night of gales" },
-        { "feel": "fear", "by": 0.04, "of": "sea", "who": "kin", "p": 0.02, "says": "a night at home listening to the wind while {by} was out" }
+        { "feel": "fear", "by": 0.04, "of": "sea", "who": "kin", "p": 0.02, "says": "lay at home listening to the wind while {by} was out" }
       ],
       "bad": [
         { "feel": "fear", "by": 0.15, "of": "sea", "who": "mates", "p": 0.1, "says": "saw a sea break over the deck with {by} under it" },
@@ -60,6 +61,7 @@
     {
       "id": "catch to stow",
       "to": "firm",
+      "dues": true,
       "at": ["Fishery"],
       "rate": 6,
       "years": [200, 999],
@@ -67,13 +69,14 @@
       "hands": 2,
       "wait": 3,
       "risk": 0.12,
-      "alone": 0.45,
+      "alone": 0.75,
+      "near": ["fisher", "fish packer"],
       "of": ["sea", "cold"],
-      "says": "a catch had to be gutted and iced below",
+      "says": "had a catch to gut and ice below",
       "done": [
         { "tie": 0.03, "who": "client" },
         { "name": 0.01 },
-        { "feel": "joy", "by": 0.12, "of": "money", "who": "worker", "p": 0.04, "says": "a share out of a hold full to the hatch" },
+        { "feel": "joy", "by": 0.12, "of": "money", "who": "worker", "p": 0.04, "says": "had a share out of a hold full to the hatch" },
         { "pay": 5, "who": "worker", "p": 0.06 },
         { "need": "fish packer/fish to pack", "who": "client", "p": 0.1 }
       ],
@@ -89,14 +92,15 @@
         { "name": -0.05 }
       ],
       "undone": [
-        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "says": "a catch that turned soft on the deck" },
-        { "need": "fish packer/spoiled fish", "who": "client", "p": 0.3 },
+        { "feel": "anger", "by": 0.12, "of": "money", "who": "client", "says": "had a catch turn soft on the deck" },
+        { "need": "fish packer/spoiled fish", "who": "client", "p": 0.15 },
         { "need": "storekeeper/credit until payday", "who": "client", "p": 0.05 }
       ]
     },
     {
       "id": "gear caught fast",
       "to": "firm",
+      "dues": true,
       "at": ["Fishery"],
       "rate": 0.7,
       "years": [200, 999],
@@ -104,9 +108,9 @@
       "hands": 2,
       "wait": 2,
       "risk": 0.16,
-      "alone": 0.3,
+      "alone": 0.6,
       "of": ["tools", "sea"],
-      "says": "the gear caught fast on the bottom",
+      "says": "had the gear catch fast on the bottom",
       "done": [
         { "name": 0.02 },
         { "tie": 0.05, "who": "client" }
@@ -118,17 +122,18 @@
         { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.15 },
         { "need": "net maker/new net", "who": "client", "p": 0.6 },
-        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.4, "says": "good gear left on the bottom of the sea" },
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "p": 0.4, "says": "lost good gear to the bottom of the sea" },
         { "tie": -0.15, "who": "client" }
       ],
       "undone": [
         { "need": "net maker/new net", "who": "client", "p": 0.7 },
-        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "says": "good gear left on the bottom of the sea" }
+        { "feel": "anger", "by": 0.1, "of": "money", "who": "client", "says": "lost good gear to the bottom of the sea" }
       ]
     },
     {
       "id": "ice on the rigging",
       "to": "firm",
+      "dues": true,
       "at": ["Fishery"],
       "rate": 2,
       "years": [200, 999],
@@ -143,10 +148,10 @@
       "risk": 0.1,
       "alone": 0.3,
       "of": ["cold", "sea"],
-      "says": "the boat iced up until she sat low",
+      "says": "had the boat ice up until it sat low",
       "done": [
         { "tie": 0.2, "who": "mates", "p": 0.15 },
-        { "feel": "weary", "by": 0.1, "of": "cold", "who": "worker", "p": 0.1, "says": "a night of chopping ice with no feeling in the hands" }
+        { "feel": "weary", "by": 0.1, "of": "cold", "who": "worker", "p": 0.1, "says": "spent a night chopping ice with no feeling in the hands" }
       ],
       "bad": [
         { "need": "doctor/broken bone", "who": "worker", "p": 0.15 },
@@ -155,7 +160,7 @@
       ],
       "undone": [
         { "need": "fisher/boat in distress", "who": "client", "p": 0.6 },
-        { "feel": "fear", "by": 0.25, "of": "cold", "who": "client", "p": 0.4, "says": "a boat that all but rolled over under her ice" }
+        { "feel": "fear", "by": 0.25, "of": "cold", "who": "client", "p": 0.4, "says": "had a boat all but roll over under its ice" }
       ]
     }
   ],
@@ -176,7 +181,6 @@
         { "need": "skipper/men to sign on", "who": "boss", "p": 0.5 },
         { "kill": "drowned going in after a shipmate", "who": "mates", "p": 0.008 },
         { "kill": "drowned after going over the side", "who": "worker", "p": 0.3 },
-        { "feel": "grief", "by": 0.25, "of": "sea", "who": "other", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "lost {by} to the sea" },
         { "feel": "fear", "by": 0.1, "of": "sea", "who": "street", "p": 0.35, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "stood on the quay when the boat came in without {by}" },
         { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
         { "news": "A man of {place} is lost from the boats: {who} went over the side and was not found.", "weight": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "person.woman", "from": 0, "to": 1, "times": 0 }] },
@@ -224,7 +228,7 @@
         { "kill": "drowned off the quay, walking back to the boat full of drink", "who": "worker", "p": 0.002 },
         { "need": "stonecutter/gravestone", "who": "kin", "p": 0.2, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }, { "if": "who.age", "from": 20, "to": 16, "times": 0 }] },
         { "feel": "shame", "by": 0.12, "of": "drink", "who": "worker", "p": 0.35, "says": "woke on the quay with nothing left of the trip's pay" },
-        { "feel": "anger", "by": 0.15, "of": "drink", "who": "kin", "p": 0.35, "says": "{by} drank the trip's money before it got home", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
+        { "feel": "anger", "by": 0.15, "of": "drink", "who": "kin", "p": 0.35, "says": "saw none of a trip's pay, for {by} had drunk it", "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }] },
         { "need": "barkeeper/drunk who will not leave", "who": "worker", "p": 0.2 },
         { "need": "innkeeper/brawl", "who": "worker", "p": 0.12 },
         { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.15 },
