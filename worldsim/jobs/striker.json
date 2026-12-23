@@ -32,8 +32,8 @@
       ],
       "bad": [
         { "kill": "under a load when a welded chain parts", "who": "other", "p": 0.025 },
-        { "need": "bonesetter/bone to set", "who": "other", "p": 0.2, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "need": "doctor/broken bone", "who": "other", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.2, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "somebody died under a chain of their welding" },
         { "feel": "shame", "by": 0.15, "of": "work", "who": "worker", "p": 0.3, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "a link of their welding opened again" },
         { "news": "A chain welded at {place} parts under its load and kills.", "weight": 1.0, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
@@ -85,35 +85,6 @@
         { "feel": "weary", "by": 0.15, "of": "work", "who": "client", "says": "the work stood still for want of one piece of iron" },
         { "need": "carter/load to the next town", "who": "client", "p": 0.25 }
       ]
-    },
-    {
-      "id": "wheel to tyre",
-      "to": "firm",
-      "rate": 0.25,
-      "years": [1, 119],
-      "at": ["Farm", "Woodcutters", "Quarry", "Mill and bakery", "Brewery", "Carters", "Builders", "Store"],
-      "days": 1,
-      "hands": 3,
-      "wait": 25,
-      "costs": 2,
-      "risk": 0.1,
-      "of": ["tools", "road"],
-      "says": "a cart wheel needed a new iron tyre",
-      "done": [
-        { "tie": 0.05, "who": "client" },
-        { "tie": 0.08, "who": "other", "p": 0.4 },
-        { "feel": "joy", "by": 0.05, "of": "fire", "who": "street", "p": 0.12, "more": [{ "if": "who.age", "from": 9, "to": 22, "times": 0 }], "says": "watched a red hot tyre hiss onto a wheel" },
-        { "name": 0.01 }
-      ],
-      "bad": [
-        { "need": "carter/wreck on the road", "who": "client", "p": 0.2 },
-        { "tie": -0.2, "who": "client" },
-        { "name": -0.05 },
-        { "need": "striker/wheel to tyre", "who": "client", "p": 0.4 }
-      ],
-      "undone": [
-        { "feel": "weary", "by": 0.08, "of": "road", "who": "client", "p": 0.5, "says": "a cart that stood with a loose tyre" }
-      ]
     }
   ],
   "dangers": [
@@ -128,14 +99,13 @@
       ],
       "says": "brought the sledge down wrong at the anvil",
       "then": [
-        { "need": "bonesetter/bone to set", "who": "mates", "p": 0.4, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "need": "doctor/broken bone", "who": "mates", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "mates", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "mates", "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "anger", "by": 0.2, "of": "work", "who": "mates", "p": 0.5, "says": "the striker's sledge came down where the hand was" },
         { "tie": -0.3, "who": "mates", "p": 0.6 },
         { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.6 },
         { "feel": "fear", "by": 0.3, "of": "tools", "who": "worker", "p": 0.12, "says": "could not trust their own arm after a wild blow" },
-        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "hurt": [5, 20], "who": "worker", "p": 0.15, "lasting": 0.03, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "wrenched a shoulder with a blow that missed" }
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.15 }
       ]
     },
     {
@@ -147,23 +117,23 @@
       ],
       "says": "was burnt by hot scale flying off the iron",
       "then": [
-        { "hurt": [3, 14], "who": "worker", "lasting": 0.02, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
-        { "need": "doctor/burn", "who": "worker", "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "hurt": [3, 14], "who": "worker", "lasting": 0.02, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "hurt": [0, 0], "who": "worker", "p": 0.12, "lasting": 0.15, "says": "lost the sight of one eye to a flake of hot iron" },
         { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.2 }
       ]
     },
     {
       "id": "spent arm",
-      "rate": 0.015,
+      "rate": 0.012,
       "more": [
         { "if": "person.age", "from": 30, "to": 20, "times": 0 },
-        { "if": "person.age", "from": 32, "to": 52, "times": 6 },
-        { "if": "worker.years", "from": 4, "to": 20, "times": 2 }
+        { "if": "person.age", "from": 32, "to": 52, "times": 3 },
+        { "if": "worker.years", "from": 4, "to": 20, "times": 1.5 }
       ],
       "says": "could not swing the sledge from dawn to dark any more",
       "then": [
-        { "hurt": [5, 30], "who": "worker", "lasting": 0.18 },
+        { "hurt": [5, 30], "who": "worker", "lasting": 0.1 },
         { "feel": "weary", "by": 0.3, "of": "work", "who": "worker" },
         { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.3, "says": "was told a younger arm would do it better" },
         { "feel": "weary", "by": 0.08, "of": "noise", "who": "kin", "p": 0.4, "says": "shouting to be heard by a striker gone deaf" }
