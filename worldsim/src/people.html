@@ -1,284 +1,380 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The people of world {{SEED}}</title>
+<title>World {{SEED}}</title>
+<meta name="claude:search" content="A companion app for the people of a simulated world: read stories of what led to what, open anybody's life with family, work and memories, slide through 300 years on a map and visit every town. Deep blue sea, sand and turquoise, made for a phone. A family chronicle or legends viewer for a game world.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Vollkorn:wght@600;700&display=swap">
 <style>
-:root { --ground: #0f1210; --panel: #171b18; --line: #2b312c; --paper: #ebe4d7; --grey: #a09c90; --brass: #cfa75e; --red: #d3705a; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--ground); color: var(--paper); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
-a { color: var(--brass); text-decoration: none; cursor: pointer; }
-a:hover, a:focus-visible { text-decoration: underline; }
-h1, h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; line-height: 1.2; text-wrap: balance; margin: 0; }
-h1 { font-size: 32px; }
-h2 { font-size: 20px; margin: 32px 0 12px; }
-.frame { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 100vh; }
-nav { border-right: 1px solid var(--line); padding: 24px 20px; position: sticky; top: 0; height: 100vh; overflow: auto; }
-nav .world { font-family: Georgia, serif; font-size: 20px; color: var(--paper); }
-nav p { color: var(--grey); margin: 4px 0 20px; }
-input { width: 100%; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--paper); font: inherit; }
-input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-button { padding: 9px 14px; background: none; border: 1px solid var(--line); border-radius: 4px; color: var(--paper); font: inherit; cursor: pointer; }
-button:hover { border-color: var(--brass); }
-nav button { width: 100%; margin: 8px 0 16px; }
-.found a { display: block; padding: 6px 0; border-bottom: 1px solid var(--line); color: var(--paper); }
-.found small, .soft { color: var(--grey); }
-.found small { display: block; }
-main { padding: 32px 40px 80px; max-width: 1080px; }
-.lead { color: var(--grey); margin: 8px 0 0; max-width: 68ch; }
-canvas { width: 100%; max-width: 760px; display: block; border-radius: 4px; cursor: crosshair; margin-top: 20px; }
-#tip { min-height: 24px; color: var(--brass); margin-top: 8px; }
-.story { list-style: none; margin: 0; padding: 0; max-width: 72ch; }
-.story li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; padding: 5px 0; }
-.story time { color: var(--grey); font-variant-numeric: tabular-nums; }
-.tree { display: grid; gap: 10px; margin-top: 8px; }
-.row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: baseline; }
-.row > span { color: var(--grey); }
-.row > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.one { display: inline-block; padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--paper); }
-.one small { color: var(--grey); }
-.one.self { border-color: var(--brass); }
-.homes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-.home { border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; background: var(--panel); }
-.home b { display: block; font-weight: 600; margin-bottom: 4px; }
-.home a { display: block; color: var(--paper); }
-svg { display: block; width: 100%; max-width: 760px; height: 130px; margin-top: 20px; }
-@media (max-width: 800px) { .frame { grid-template-columns: minmax(0, 1fr); } nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); } main { padding: 24px 16px 60px; } .story li, .row { grid-template-columns: 1fr; gap: 0; } }
+:root { color-scheme: light dark; --bg: light-dark(#ffffff, #071828); --ink: light-dark(#0d2036, #eef4f8); --soft: light-dark(#4f6277, #9bb0c4); --line: light-dark(#d8e2ea, #1b3650); --lift: light-dark(#eef5f8, #0e2740);
+  --sea: #12386a; --deep: #0b2547; --shoal: #6cc5d9; --sand: #f0dfb9; --link: light-dark(#0d5c9e, #7fd0e4); --hot: #ee4b32; --map: none; --g: max(16px, 4vw, calc(50vw - 560px));
+  --f0: #5c78e0; --f1: #f0ac10; --f2: #8f55d1; --f3: #ee4b32; --f4: #17a07d; --f5: #cc5c98; --f6: #8797a8; --f7: #4a9fbd; }
+:root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 64px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 "Source Sans 3", system-ui, "Segoe UI", sans-serif; overflow-x: clip; padding-bottom: 76px; }
+h1, h2, h3 { font-family: Vollkorn, Georgia, serif; font-weight: 700; line-height: 1.12; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(32px, 8.4vw, 48px); } h2 { font-size: 25px; margin: 38px 0 12px; } h3 { font-size: 20px; font-weight: 600; line-height: 1.22; }
+p { margin: 0; } a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; text-underline-offset: 3px; }
+small, .soft { color: var(--soft); font-size: 15px; }
+button, input { font: inherit; color: inherit; } button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--shoal); outline-offset: 2px; border-radius: 4px; }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+/* the frame of the app */
+#top { position: sticky; top: 0; z-index: 5; background: var(--deep); color: #fff; display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px 0 16px; }
+#top b { font: 600 19px Vollkorn, Georgia, serif; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#top button { width: 44px; height: 44px; border: 0; background: none; color: #fff; display: grid; place-items: center; } #top button[hidden] { display: none; } #back { margin-left: -12px; }
+#star[aria-pressed=true] svg { fill: var(--sand); stroke: var(--sand); }
+#tabs { position: fixed; z-index: 5; inset: auto 0 0 0; height: 64px; background: var(--deep); display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom, 0); }
+#tabs a { color: #b9cde0; display: grid; justify-items: center; align-content: center; gap: 1px; font-size: 14px; } #tabs a:hover { text-decoration: none; color: #fff; } #tabs a[aria-current] { color: #fff; font-weight: 600; box-shadow: inset 0 3px 0 var(--shoal); }
+.in { padding: 0 var(--g); } .read > * { max-width: 760px; }
+/* land: a piece of the map with something in the middle of it */
+.land { position: relative; overflow: hidden; background: var(--sea); isolation: isolate; }
+.land > i { position: absolute; left: 50%; top: 50%; width: var(--b); height: var(--b); background: var(--map) 0 0 / 100% 100%; transform: translate(calc(var(--x) * -100%), calc(var(--y) * -100%)); }
+.land > u { position: absolute; left: calc(50% + (var(--px) - var(--x)) * var(--b)); top: calc(50% + (var(--py) - var(--y)) * var(--b)); width: 15px; height: 15px; margin: -7.5px; border-radius: 50%; background: var(--c, var(--hot)); border: 2.5px solid #fff; box-shadow: 0 1px 5px #0009; }
+.hero { min-height: min(56vh, 480px); display: flex; align-items: flex-end; color: #fff; } .hero:hover { text-decoration: none; } .hero.low { min-height: 330px; } .hero > i { top: 96px; } .hero > u { top: calc(96px + (var(--py) - var(--y)) * var(--b)); width: 20px; height: 20px; margin: -10px; }
+.hero > div { position: relative; width: 100%; padding: 90px var(--g) 22px; background: linear-gradient(#0b254700, #0b2547d9 46%, #0b2547); } .hero > div > * { max-width: 760px; } .hero p { color: #d5e4ef; margin-top: 8px; } .hero h1 a { color: #fff; } .hero p a { color: #a9e3f0; }
+.sea { background: var(--sea); color: #fff; padding: 26px var(--g) 24px; } .sea p { color: #d5e4ef; margin-top: 10px; max-width: 700px; } .sea p a { color: #a9e3f0; font-weight: 600; }
+/* lists */
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 18px var(--g) 14px; scrollbar-width: none; } .chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; height: 44px; padding: 0 16px; border-radius: 22px; border: 1.5px solid var(--line); background: none; display: inline-flex; align-items: center; gap: 8px; color: var(--ink); } .chip:hover { text-decoration: none; border-color: var(--shoal); } .chip[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: var(--c); flex: none; display: inline-block; }
+.tales { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); column-gap: 36px; }
+.tale { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 15px 0; border-bottom: 1px solid var(--line); color: var(--ink); align-items: center; } .tale:hover { text-decoration: none; } .tale:hover h3 { color: var(--link); } .tale .land { width: 92px; height: 92px; border-radius: 10px; } .tale small { display: block; margin-top: 5px; }
+.more { display: block; width: 100%; max-width: 420px; margin: 24px auto; height: 50px; border-radius: 25px; border: 0; background: var(--sea); color: #fff; font-weight: 600; text-align: center; line-height: 50px; } .more:hover { text-decoration: none; background: #1a4a89; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two .more { margin: 24px 0; }
+/* what led to what */
+.thread { list-style: none; margin: 26px 0 0; padding: 0; } .thread li { position: relative; padding: 0 0 24px 38px; } .thread li::before { content: ""; position: absolute; left: 8px; top: 10px; bottom: -10px; width: 3px; background: var(--line); } .thread li:last-child::before { display: none; }
+.thread li::after { content: ""; position: absolute; left: 0; top: 5px; width: 19px; height: 19px; border-radius: 50%; background: var(--c); border: 4px solid var(--bg); box-shadow: 0 0 0 2px var(--c); }
+.thread li.gap { padding: 0 0 20px 38px; color: var(--soft); font-size: 15px; } .thread li.gap::after { display: none; } .thread li.gap::before { background: none; border-left: 3px dotted var(--soft); width: 0; opacity: .6; }
+.thread p { font-size: 18px; } .thread li:last-child p { font: 600 23px/1.25 Vollkorn, Georgia, serif; } .thread .y { font-weight: 700; margin-right: 8px; }
+/* a life */
+.life { margin-top: 20px; } .life .bar { position: relative; height: 40px; background: #ffffff1f; border-radius: 6px; overflow: hidden; } .life .bar span { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--c); } .life .bar span.s { top: 26px; background: #ffffffb0; width: 3px; }
+.life .jobs { position: relative; height: 26px; margin-top: 5px; } .life .jobs a { position: absolute; top: 0; height: 26px; background: var(--shoal); color: #06203a; font-size: 14px; line-height: 26px; padding: 0 6px; border-radius: 4px; overflow: hidden; white-space: nowrap; border-right: 2px solid var(--sea); } .life .jobs a:hover { background: #fff; }
+.life .ends { display: flex; justify-content: space-between; font-size: 14px; color: #d5e4ef; margin-top: 5px; }
+.years { list-style: none; margin: 0; padding: 0; } .years li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; padding: 7px 0; } .years time { font-weight: 700; color: var(--soft); } .years .felt { background: var(--lift); border-radius: 10px; padding: 9px 12px; margin: 2px 0; } .years .felt .dot { margin-right: 8px; } .years .why { display: inline-block; padding: 6px 0 2px; font-weight: 600; }
+.keeps { list-style: none; margin: 0; padding: 0; } .keeps li { padding: 12px 0; border-bottom: 1px solid var(--line); } .keeps small { display: flex; align-items: center; gap: 8px; }
+.kin { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; } .kin > span { color: var(--soft); padding-top: 9px; } .kin > div { display: flex; flex-wrap: wrap; gap: 8px; } .one { padding: 8px 13px; min-height: 44px; border-radius: 10px; background: var(--lift); color: var(--ink); } .one small { margin-left: 5px; }
+.rows { list-style: none; margin: 0; padding: 0; } .rows li { border-bottom: 1px solid var(--line); } .rows li > a, .rows li > div { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 11px 0; min-height: 46px; } .rows li > a:hover { text-decoration: none; background: var(--lift); } .rows b { font-weight: 600; color: var(--link); } .rows small { text-align: right; flex: none; max-width: 56%; } details summary { padding: 14px 0; min-height: 48px; color: var(--link); font-weight: 600; cursor: pointer; } .rows em { font-style: normal; display: block; height: 6px; border-radius: 3px; background: var(--shoal); margin: -4px 0 10px; }
+/* the years */
+#map { display: block; width: 100%; background: var(--sea); cursor: pointer; touch-action: manipulation; } .tip { min-height: 26px; }
+.when { position: sticky; top: 56px; z-index: 4; background: var(--bg); padding: 12px var(--g) 10px; border-bottom: 1px solid var(--line); } .when > div { display: flex; align-items: center; gap: 14px; } .when strong { font: 700 34px/1 Vollkorn, Georgia, serif; } .when .soft { flex: 1; line-height: 1.25; }
+#go { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--hot); color: #fff; display: grid; place-items: center; } #curve { display: block; width: 100%; height: 54px; margin-top: 8px; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 34px; margin: -14px 0 0; background: none; display: block; } input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--shoal); border-radius: 2px; } input[type=range]::-moz-range-track { height: 4px; background: var(--shoal); border-radius: 2px; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: var(--hot); border: 3px solid #fff; box-shadow: 0 1px 5px #0007; } input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--hot); border: 3px solid #fff; }
+#find { width: 100%; height: 52px; border-radius: 26px; border: 0; padding: 0 22px; background: #fff; color: #0d2036; margin-top: 18px; max-width: 620px; display: block; } #find::placeholder { color: #5b6c80; }
+#wait { min-height: 78vh; display: grid; align-content: center; gap: 14px; max-width: 520px; } #wait div { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } #wait div i { display: block; height: 100%; width: 4%; background: var(--hot); transition: width .2s; }
+@media (min-width: 900px) { body { padding-bottom: 40px; } #tabs { inset: 0 0 auto auto; height: 56px; width: 460px; z-index: 6; margin-right: 60px; background: none; } #tabs a { grid-auto-flow: column; justify-content: center; gap: 8px; font-size: 16px; } #top b { flex: 0 1 auto; margin-right: auto; } .tale { grid-template-columns: 110px minmax(0, 1fr); } .tale .land { width: 110px; height: 110px; } .side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } .side #map { position: sticky; top: 56px; } .side.y #map { top: 192px; max-width: calc(100vh - 192px); } .side > .in { padding: 0 var(--g) 40px 32px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="frame">
-<nav>
-<a class="world" href="#">World {{SEED}}</a>
-<p id="sum"></p>
-<p><a href="#w">What they do</a> &nbsp; <a href="#s">What made them ill</a></p>
-<label for="find" class="soft">Find a person, a place, a business</label>
-<input id="find" autocomplete="off" placeholder="Mara Holt">
-<button id="any">Somebody at random</button>
-<div class="found" id="found"></div>
+<header id="top"><button id="back" aria-label="Back" hidden><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b id="name">World {{SEED}}</b><button id="star" aria-label="Follow" aria-pressed="false" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg></button></header>
+<nav id="tabs">
+<a href="#home"><svg class="i" viewBox="0 0 24 24"><path d="M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.600 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14"/></svg>Stories</a>
+<a href="#lives"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M15.500 4.800a3.500 3.500 0 010 6.400M18 14.600c2 .8 3.200 2.600 3.500 5.400"/></svg>Lives</a>
+<a href="#years"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></svg>Years</a>
+<a href="#places"><svg class="i" viewBox="0 0 24 24"><path d="M12 21c4.500-5 6.800-8.300 6.800-11.200a6.800 6.800 0 00-13.600 0C5.200 12.700 7.500 16 12 21z"/><circle cx="12" cy="9.800" r="2.300"/></svg>Places</a>
 </nav>
-<main id="main">Reading everybody's life ...</main>
-</div>
-<script id="map" type="text/plain">{{MAP}}</script>
-<script id="data" type="text/plain">{{DATA}}</script>
-<script id="names" type="application/json">{{NAMES}}</script>
+<main id="main"><div class="in" id="wait"><h1>Opening world {{SEED}}</h1><p class="soft" id="far">300 years and everybody who lived in them</p><div><i id="part"></i></div></div></main>
+<script id="data" type="text/plain" data-from="world.bin">{{DATA}}</script>
 <script>
 "use strict";
-const raw = id => { const e = document.getElementById(id), s = atob(e.textContent.trim()), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); e.remove(); return b; };
-const buf = raw("data").buffer, head = new Uint32Array(buf, 0, 16);
-const [, , YEARS, np, nh, , ne, nl, nc, nw, nf, nj, nk] = head;
-const W = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 64, nw)));
-let at = 64 + nw;
-const col = (n, T) => { const a = new T(buf, at, n); at += n * 4; return a; };
-const U = Uint32Array, I = Int32Array, NONE = 0xffffffff, ALIVE = 0x7fffffff, DAY = 365, TODAY = YEARS * DAY;
-const P = { name: col(np, U), born: col(np, I), died: col(np, I), mother: col(np, U), father: col(np, U), partner: col(np, U), home: col(np, U), from: col(np, U), flags: col(np, U), traits: col(np, U), purse: col(np, Float32Array) };
-const H = { place: col(nh, U), from: col(nh, I), to: col(nh, I), xy: col(nh, U), way: col(nh, U) };
-const E = { day: col(ne, I), kind: col(ne, U), place: col(ne, U), a: col(ne, U), b: col(ne, U) };
-col(nl * 5 + nc, U); // the paths
-const F = { kind: col(nf, U), size: col(nf, U), place: col(nf, U), from: col(nf, I), to: col(nf, I), owner: col(nf, U), founder: col(nf, U), xy: col(nf, U), way: col(nf, U) };
-const J = { who: col(nj, U), firm: col(nj, U), from: col(nj, U), to: col(nj, I) };
-const C = { who: col(nk, U), by: col(nk, U), day: col(nk, U), more: col(nk, U) };
-const N = JSON.parse(document.getElementById("names").textContent);
-const [WED, MOVE, FOUND, TAKEN, CAME, END] = [0, 1, 2, 3, 4, 5];
-const folks = W.folks.map(f => ({ women: f.women.split(" "), men: f.men.split(" "), families: f.families.split(" ") }));
-// who belongs to whom, as lists one behind the other
-const index = (n, fill) => { const c = new U(n + 1); fill(i => c[i + 1]++); for (let i = 0; i < n; i++) c[i + 1] += c[i]; const o = new U(c[n]), k = c.slice(); fill((i, v) => { o[k[i]++] = v; }); return i => o.subarray(c[i], c[i + 1]); };
-const kids = index(np, f => { for (let i = 0; i < np; i++) { if (P.mother[i] !== NONE) f(P.mother[i], i); if (P.father[i] !== NONE) f(P.father[i], i); } });
-const happened = index(np, f => { for (let i = 0; i < ne; i++) { f(E.a[i], i); if (E.b[i] !== NONE && E.kind[i] === WED) f(E.b[i], i); } });
-const jobFirm = k => J.firm[k] & 0x7fffffff, boss = k => J.firm[k] >>> 31 === 1, jobFrom = k => J.from[k] & 0xffffff, why = k => J.from[k] >>> 24;
-const caseOf = k => ({ who: C.who[k], by: C.by[k], day: C.day[k] & 0x1ffff, strain: C.day[k] >>> 17 & 16383, dies: C.day[k] >>> 31 === 1, shows: (C.day[k] & 0x1ffff) + (C.more[k] & 63), ends: (C.day[k] & 0x1ffff) + (C.more[k] >>> 6 & 255), how: C.more[k] >>> 14 & 15, place: C.more[k] >>> 18 });
-const worked = index(np, f => { for (let k = 0; k < nj; k++) f(J.who[k], k); });
-const staffed = index(nf, f => { for (let k = 0; k < nj; k++) f(jobFirm(k), k); });
-const sick = index(np, f => { for (let k = 0; k < nk; k++) f(C.who[k], k); });
-const outbreak = index(W.strains.length, f => { for (let k = 0; k < nk; k++) f(C.day[k] >>> 17 & 16383, k); });
-const trades = index(W.places.length, f => { for (let k = 0; k < nf; k++) f(F.place[k], k); });
-const firm = f => `<a href="#f${f}">${N.firms[f]}</a>`;
-const ill = k => `<a href="#s${k}">${N.ills[k]}</a>`;
-const an = t => (/^[aeiou]/.test(t) ? "an " : "a ") + t;
-const upper = t => t[0].toUpperCase() + t.slice(1);
-const job = (p, d) => [...worked(p)].find(k => jobFrom(k) <= d && J.to[k] > d);
-const dies = p => { const c = CAUSE[P.flags[p] >> 4 & 15]; if (c !== "of it") return c; const l = sick(p); return l.length ? "of the " + N.ills[caseOf(l[l.length - 1]).strain] : "of a sickness"; };
-const woman = p => (P.flags[p] & 1) === 1;
-const first = p => { const f = folks[P.flags[p] >> 8 & 255]; return (woman(p) ? f.women : f.men)[P.name[p] & 65535]; };
-const family = p => { const f = P.name[p] >>> 16; return folks[f >> 8].families[f & 255]; };
-const name = p => first(p) + " " + family(p);
-const alive = p => P.died[p] === ALIVE;
-const age = (p, d) => Math.floor((d - P.born[p]) / DAY);
-const year = d => Math.floor(d / DAY) + 1;
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], LONG = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const date = d => { const y = year(d); let k = ((d % DAY) + DAY) % DAY, m = 0; while (k >= LONG[m]) k -= LONG[m++]; return y < 1 ? `${1 - y} ${1 - y === 1 ? "year" : "years"} before the landing` : `${k + 1} ${MONTHS[m]}, year ${y}`; };
-const when = d => { const y = year(d); return y < 1 ? "before" : "Year " + y; };
-const who = (p, more = "") => `<a href="#p${p}">${name(p)}</a>${more}`;
-const place = t => t === NONE || t < 0 ? "over the sea" : `<a href="#t${t}">${W.places[t].name}</a>`;
-const num = n => n.toLocaleString("en-US");
-const some = (n, a, b) => n === 1 ? a : b;
-const many = (n, a, b) => `${num(n)} ${some(n, a, b)}`;
-const CAUSE = ["", "in infancy", "of a fever", "in an accident", "in childbirth", "by drowning", "of a weak heart", "of old age", "of it", "of hunger", "in a fire", "in the flood"];
-const ORDER = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
-const TRAIT = [["careful", "bold"], ["cool", "warm-hearted"], ["easy-going", "hard-working"], ["set in their ways", "curious"], ["even-tempered", "hot-tempered"]];
-function nature(p) {
-  const l = TRAIT.map((t, i) => [(P.traits[p] >>> i * 5 & 31) - 15.5, t]).filter(t => Math.abs(t[0]) > 4.5).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).map(t => (Math.abs(t[0]) > 9 ? "very " : "") + t[1][+(t[0] > 0)].replace("their ways", woman(p) ? "her ways" : "his ways"));
-  return l.length ? l.join(", ").replace(/, ([^,]*)$/, " and $1") : "of an ordinary nature";
+{
+const $ = id => document.getElementById(id), main = $("main"), NONE = 0xffffffff, ALIVE = 0x7fffffff, DAY = 365, U = Uint32Array;
+const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"), num = n => n.toLocaleString("en-US"), some = (n, a, b) => n === 1 ? a : b, many = (n, a, b) => num(n) + " " + some(n, a, b), upper = t => t ? t[0].toUpperCase() + t.slice(1) : t, an = t => (/^[aeiou]/i.test(t) ? "an " : "a ") + t;
+
+// ---- the world, out of its one packed file (worldsim/src/people/page.rs)
+async function open() {
+  const e = $("data"), text = e.textContent.trim(); let all;
+  if (text) { e.remove(); const s = atob(text); all = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) all[i] = s.charCodeAt(i); }
+  else {
+    const r = await fetch(e.dataset.from); if (!r.ok) throw new Error("the world could not be loaded (" + r.status + ")");
+    const got = [], from = r.body.getReader(), whole = +e.dataset.size || 0; let n = 0;
+    for (;;) { const x = await from.read(); if (x.done) break; got.push(x.value); n += x.value.length; $("far").textContent = (n / 1048576).toFixed(1) + (whole ? " of " + (whole / 1048576).toFixed(1) : "") + " MB"; $("part").style.width = whole ? Math.min(100, n / whole * 100) + "%" : "50%"; }
+    all = new Uint8Array(n); let at = 0; for (const g of got) { all.set(g, at); at += g.length; }
+  }
+  $("far").textContent = "Reading everybody's life"; $("part").style.width = "100%"; await new Promise(r => setTimeout(r, 30));
+  const b = new Uint8Array(await new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const w = new DataView(b.buffer).getUint32(0, true), W = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + w))), D = {}; let at = 4 + w;
+  for (const [name, n, less] of W.cols) {
+    const o = new U(n), p = at, q = p + n, r = q + n, s = r + n; let last = 0;
+    if (less) for (let i = 0; i < n; i++) { const x = b[p + i] | b[q + i] << 8 | b[r + i] << 16 | b[s + i] << 24; last = last + (x >>> 1 ^ -(x & 1)) | 0; o[i] = last; }
+    else for (let i = 0; i < n; i++) o[i] = b[p + i] | b[q + i] << 8 | b[r + i] << 16 | b[s + i] << 24;
+    D[name] = o; at += n * 4;
+  }
+  return [W, D, b.slice(at, at + W.map)];
 }
-const chip = (p, self) => `<a class="one${self ? " self" : ""}" href="#p${p}">${name(p)} <small>${year(P.born[p]) < 1 ? "over the sea" : year(P.born[p])}${alive(p) ? "" : " – " + year(P.died[p])}</small></a>`;
-const parents = p => [P.mother[p], P.father[p]].filter(x => x !== NONE);
+function app([W, D, picture]) {
+const YEARS = W.years, TODAY = YEARS * DAY, int = k => D[k] ? new Int32Array(D[k].buffer) : new Int32Array(0), col = k => D[k] || new U(0);
+const P = { name: col("pname"), born: int("born"), died: int("died"), mother: col("mother"), father: col("father"), home: col("phome"), from: col("pfrom"), flags: col("flags"), traits: col("traits") }, np = P.name.length;
+const H = { place: col("hplace"), to: int("hto") }, nh = H.place.length, E = { day: int("eday"), kind: col("ekind"), place: col("eplace"), a: col("ea"), b: col("eb") }, ne = E.day.length;
+const F = { kind: col("fkind"), size: col("fsize"), place: col("fplace"), from: int("ffrom"), to: int("fto"), founder: col("ffounder") }, nf = F.kind.length;
+const J = { who: col("jwho"), firm: col("jfirm"), from: col("jfrom"), to: int("jto"), title: col("jtitle") }, nj = J.who.length, C = { who: col("cwho"), by: col("cby"), day: col("cday"), more: col("cmore") }, nk = C.who.length;
+const T = { day: int("tday"), who: col("twho"), by: col("tby"), and: col("tand"), text: col("ttext"), place: col("tplace"), back: col("tback"), card: col("tcard") }, nt = T.day.length;
+const K = { who: col("kwho"), feel: col("kfeel"), by: col("kby"), day: int("kday"), what: col("kwhat") }, nm = K.who.length, S = { who: col("swho"), card: col("scard"), much: col("smuch") };
+const FEEL = ["Grief", "Joy", "Fear", "Anger", "Pride", "Shame", "Weary"], [WED, MOVE, FOUND, TAKEN, CAME, END] = [0, 1, 2, 3, 4, 5];
+// who belongs to what, as lists one behind the other
+const index = (n, fill) => { const c = new U(n + 1); fill(i => { if (i < n) c[i + 1]++; }); for (let i = 0; i < n; i++) c[i + 1] += c[i]; const o = new U(c[n]), k = c.slice(); fill((i, v) => { if (i < n) o[k[i]++] = v; }); return i => o.subarray(c[i], c[i + 1]); };
+const over = (l, n) => f => { for (let i = 0; i < n; i++) f(l[i], i); }, later = make => { let x; return i => (x ||= make())(i); };
+const kids = index(np, f => { for (let i = 0; i < np; i++) { f(P.mother[i], i); f(P.father[i], i); } }), happened = index(np, f => { for (let i = 0; i < ne; i++) { f(E.a[i], i); if (E.kind[i] === WED) f(E.b[i], i); } });
+const jobFirm = k => J.firm[k] & 0x7fffffff, boss = k => J.firm[k] >>> 31 === 1, jobFrom = k => J.from[k] & 0xffffff, why = k => J.from[k] >>> 24;
+const worked = index(np, over(J.who, nj)), staffed = later(() => index(nf, f => { for (let k = 0; k < nj; k++) f(jobFirm(k), k); })), sick = index(np, over(C.who, nk)), outbreak = later(() => index(W.strains.length, f => { for (let k = 0; k < nk; k++) f(C.day[k] >>> 17 & 16383, k); }));
+const trades = later(() => index(W.places.length, over(F.place, nf))), inHome = later(() => index(nh, f => { for (let i = 0; i < np; i++) if (alive(i)) f(P.home[i], i); }));
+const mine = index(np, over(T.who, nt)), keeps = index(np, over(K.who, nm)), can = index(np, over(S.who, S.who.length)), after = index(nt, f => { for (let i = 0; i < nt; i++) if (T.back[i]) f(i - T.back[i], i); });
+const deaths = new Map(); for (let i = 0; i < col("dwho").length; i++) deaths.set(D.dwho[i], D.dhow[i]);
+const isDeath = new Set(deaths.values()), felt = new Uint8Array(nt).fill(7), strong = new Float32Array(nt); for (let i = 0; i < nm; i++) { const h = K.what[i]; if (K.by[i] > strong[h]) { strong[h] = K.by[i]; felt[h] = K.feel[i]; } }
+for (const h of isDeath) felt[h] = 0;
+
+// ---- names, days, words
+const folks = W.folks.map(f => ({ women: f.women.split(" "), men: f.men.split(" "), families: f.families.split(" ") }));
+const woman = p => (P.flags[p] & 1) === 1, first = p => { const f = folks[P.flags[p] >> 8 & 255]; return (woman(p) ? f.women : f.men)[P.name[p] & 65535]; }, family = p => { const f = P.name[p] >>> 16; return folks[f >> 8].families[f & 255]; }, name = p => first(p) + " " + family(p);
+const alive = p => P.died[p] === ALIVE, age = (p, d) => Math.floor((d - P.born[p]) / DAY), year = d => Math.floor(d / DAY) + 1, homeOf = p => H.place[P.home[p]], last = p => alive(p) ? TODAY - 1 : P.died[p];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], LONG = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const date = d => { const y = year(d); let k = (d % DAY + DAY) % DAY, m = 0; while (k >= LONG[m]) k -= LONG[m++]; return y < 1 ? "before the landing" : `${k + 1} ${MONTHS[m]}, year ${y}`; };
+const who = p => `<a href="#p${p}">${esc(name(p))}</a>`, town = t => t === NONE || t < 0 || t === null ? "over the sea" : `<a href="#t${t}">${esc(W.places[t].name)}</a>`, firm = f => `<a href="#f${f}">${esc(W.firms[f])}</a>`, ill = k => `<a href="#s${k}">${esc(W.ills[k])}</a>`;
+const old = (p, d) => { const a = age(p, d); return a < 1 ? "a baby" : a; }, job = (p, d) => [...worked(p)].find(k => jobFrom(k) <= d && J.to[k] > d), titleOf = k => W.titles[J.title[k]];
+const CAUSE = ["", "in infancy", "of a fever", "in an accident", "in childbirth", "by drowning", "of a weak heart", "of old age", "of it", "of hunger", "in a fire", "in the flood"], ORDER = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
+const caseOf = k => ({ who: C.who[k], by: C.by[k], day: C.day[k] & 0x1ffff, strain: C.day[k] >>> 17 & 16383, dies: C.day[k] >>> 31 === 1, shows: (C.day[k] & 0x1ffff) + (C.more[k] & 63), ends: (C.day[k] & 0x1ffff) + (C.more[k] >>> 6 & 255), how: C.more[k] >>> 14 & 15, place: C.more[k] >>> 18 });
+// what happened, in words: {by} is the first one named, {and} the second
+const words = (h, link = who) => esc(W.texts[T.text[h]]).replace(/\{(by|and)\}/g, (_, k) => { const q = T[k][h]; return q === NONE ? "somebody" : link(q); });
+const said = (h, link) => { const t = (isDeath.has(h) ? "Died " : "") + words(h, link); return t[0] === "<" ? t : upper(t); }, plain = h => said(h, p => esc(name(p)));
+const dies = p => { if (deaths.has(p)) return words(deaths.get(p)); const c = CAUSE[P.flags[p] >> 4 & 15]; if (c !== "of it") return c; const l = sick(p); return l.length ? "of the " + esc(W.ills[caseOf(l[l.length - 1]).strain]) : "of a sickness"; };
+const parents = p => [P.mother[p], P.father[p]].filter(x => x !== NONE), weddings = p => [...happened(p)].filter(i => E.kind[i] === WED).map(i => E.a[i] === p ? E.b[i] : E.a[i]);
 function related(a, b) { // what b is to a
   if (parents(a).includes(b)) return woman(b) ? "mother" : "father";
   if (parents(b).includes(a)) return woman(b) ? "daughter" : "son";
   if (parents(a).some(m => parents(b).includes(m))) return woman(b) ? "sister" : "brother";
-  if ([...happened(a)].some(i => E.kind[i] === WED && (E.a[i] === b || E.b[i] === b))) return woman(b) ? "wife" : "husband";
+  if (weddings(a).includes(b)) return woman(b) ? "wife" : "husband";
   if (parents(a).some(m => parents(m).includes(b))) return woman(b) ? "grandmother" : "grandfather";
   if (parents(b).some(m => parents(m).includes(a))) return woman(b) ? "granddaughter" : "grandson";
   if (parents(a).some(m => parents(m).some(g => parents(b).includes(g)))) return woman(b) ? "aunt" : "uncle";
-  return "neighbour";
+  return "";
 }
-function line(p, side) { const o = []; for (let q = side[p]; q !== NONE; q = side[q]) o.push(q); return o; }
-function after(p) { const seen = new Set(), l = [p]; let living = 0; while (l.length) for (const k of kids(l.pop())) if (!seen.has(k)) { seen.add(k); l.push(k); living += alive(k); } return [seen.size, living]; }
-function life(p) {
-  const he = woman(p) ? "She" : "He", his = woman(p) ? "Her" : "His", end = alive(p) ? TODAY : P.died[p], o = [], say = (d, t, k = 1) => o.push([d, k, t]);
-  const mine = [...kids(p)].sort((a, b) => P.born[a] - P.born[b]);
-  if (P.mother[p] === NONE) say(P.born[p], "Born over the sea.", 0);
-  else { const l = [...kids(P.mother[p])].sort((a, b) => P.born[a] - P.born[b]), k = l.indexOf(p); say(P.born[p], `Born ${P.from[p] === NONE ? "over the sea" : "in " + place(P.from[p])}, ${l.length === 1 ? "the only" : "the " + (ORDER[k] || k + 1 + "th")} child of ${who(P.mother[p])} and ${who(P.father[p])}.`, 0); }
-  for (const i of happened(p)) {
-    const d = E.day[i], t = E.place[i], b = E.a[i] === p ? E.b[i] : E.a[i];
-    if (E.kind[i] === WED) { say(d, `Marries ${who(b)}, ${age(b, d)}. ${he} is ${age(p, d)}.`); if (!alive(b) && P.died[b] <= end) { const n = age(b, P.died[b]) - age(b, d); say(P.died[b], `${first(b)} dies ${dies(b)}. They were married for ${n < 1 ? "less than a year" : n + some(n, " year", " years")}.`, 2); } }
-    else if (E.kind[i] === MOVE) { if (W.places[t].founder !== p || W.places[t].from !== d) say(d, age(p, d) < 18 ? `Moves with the family to ${place(t)}.` : `Moves to ${place(t)}.`); }
-    else if (E.kind[i] === FOUND) say(d, `Leads the first people to a new place and founds ${place(t)}.`, 2);
-    else if (E.kind[i] === TAKEN) say(d, `Is left without parents. ${who(b)}, ${related(p, b) === "neighbour" ? "a neighbour" : his.toLowerCase() + " " + related(p, b)}, takes ${woman(p) ? "her" : "him"} in, in ${place(t)}.`, 3);
-    else if (E.kind[i] === CAME) say(d, `Comes over the sea to ${place(t)}, ${age(p, d) < 1 ? "still a baby" : age(p, d) + some(age(p, d), " year old", " years old")}.`);
-    else if (E.kind[i] === END) say(d, `Is among the last to leave ${place(t)}.`, 2);
-  }
-  for (const k of mine) {
-    say(P.born[k], `${his} ${woman(k) ? "daughter" : "son"} ${who(k)} is born.`);
-    if (!alive(k) && P.died[k] <= end) say(P.died[k], `${his} ${woman(k) ? "daughter" : "son"} ${first(k)} dies ${dies(k)}${age(k, P.died[k]) < 1 ? "" : ", " + age(k, P.died[k]) + some(age(k, P.died[k]), " year old", " years old")}.`, 2);
-  }
-  for (const m of parents(p)) if (!alive(m) && P.died[m] <= end && P.died[m] > P.born[p]) say(P.died[m], `${his} ${woman(m) ? "mother" : "father"} ${first(m)} dies ${dies(m)}.`, 2);
-  const jobs = [...worked(p)];
-  jobs.forEach((k, i) => {
-    const f = jobFirm(k), t = an(N.titles[N.job[k]]), pub = N.public[F.kind[f] & 255], town = W.places[F.place[f]].name, rose = i > 0 && jobFirm(jobs[i - 1]) === f && why(jobs[i - 1]) === 7;
-    say(jobFrom(k), boss(k) && F.founder[f] === p && F.from[f] === jobFrom(k) ? `${pub ? "Is the first to lead" : "Opens"} ${firm(f)} in ${place(F.place[f])}, as ${t}.` : boss(k) ? `${pub ? "Is chosen to lead" : "Takes over"} ${firm(f)}${rose ? "" : " in " + town}.` : `Starts as ${t} at ${firm(f)} in ${town}.`, 4);
-    if (J.to[k] === ALIVE || J.to[k] > end) return;
-    const broke = (F.kind[f] >>> 16) === 1, w = why(k);
-    const x = w === 2 ? "Is too old to work any longer." : w === 3 ? "Stays at home for the children." : w === 6 ? "Is let go: there is not enough work." : w === 5 ? (broke ? (boss(k) ? "Cannot pay the debts any more and closes the business." : "Loses the work: the business cannot pay its debts.") : "The business closes.") : "";
-    if (x) say(J.to[k], x, 3);
-  });
-  for (const k of sick(p)) {
-    const c = caseOf(k), r = c.by === NONE ? "" : related(p, c.by);
-    say(Math.min(c.shows, end), `Has the ${ill(c.strain)}${c.by === NONE ? { 5: ", brought by a ship. Nobody here had it before.", 6: ", caught from the animals.", 7: ", from bad water." }[c.how] || ", brought back from a journey." : `, caught from ${r === "neighbour" ? "" : his.toLowerCase() + " " + r + " "}${who(c.by)}${{ 1: " at work.", 2: " at school.", 4: ", who came through." }[c.how] || "."}`}`, 5);
-  }
-  if (!alive(p)) { const l = mine.filter(k => P.died[k] > end).length; say(end, `Dies ${dies(p)}${age(p, end) < 1 ? "" : " at " + age(p, end)}, in ${place(H.place[P.home[p]])}.${l ? ` ${he} leaves ${l} ${some(l, "child", "children")} behind.` : ""}`, 9); }
-  return o.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-}
-const main = document.getElementById("main");
-function person(p) {
-  const t = H.place[P.home[p]], grand = parents(p).flatMap(parents), mine = [...kids(p)].sort((a, b) => P.born[a] - P.born[b]);
-  const wed = [...happened(p)].filter(i => E.kind[i] === WED).map(i => E.a[i] === p ? E.b[i] : E.a[i]);
-  const sib = [...new Set(parents(p).flatMap(m => [...kids(m)]))].filter(k => k !== p).sort((a, b) => P.born[a] - P.born[b]);
-  const [all, living] = after(p), up = [line(p, P.mother), line(p, P.father)];
-  const under = alive(p) ? happenedAt(P.home[p]).filter(q => q !== p) : [];
-  const row = (l, t) => l.length ? `<div class="row"><span>${t}</span><div>${l.map(q => chip(q)).join("")}</div></div>` : "";
-  const root = (l, t) => l.length > 1 ? row(l, t) : "", old = age(p, alive(p) ? TODAY : P.died[p]);
-  const now = job(p, (alive(p) ? TODAY : P.died[p]) - 1);
-  main.innerHTML = `<h1>${name(p)}</h1><p class="lead">${alive(p) ? `${old < 1 ? "Born this year" : old + some(old, " year old", " years old")}, lives in ${place(t)}` : `${date(P.born[p])} to ${date(P.died[p])}`}.${now === undefined ? "" : ` ${upper(N.titles[N.job[now]])} at ${firm(jobFirm(now))}.`}${old < 6 ? "" : ` ${woman(p) ? "She" : "He"} ${alive(p) ? "is" : "was"} ${nature(p)}.`}${all ? ` ${num(all)} ${some(all, "descendant", "descendants")}, ${num(living)} of them alive today.` : ""}</p>
-<h2>Family</h2><div class="tree">${row(grand, "Grandparents")}${row(parents(p), "Parents")}${row(sib, "Siblings")}<div class="row"><span></span><div>${chip(p, true)}</div></div>${row(wed, wed.length > 1 ? "Partners" : "Partner")}${row(mine, "Children")}${row(under.filter(q => !wed.includes(q) && !mine.includes(q) && !parents(p).includes(q) && !sib.includes(q)), "Also at home")}</div>
-<h2>Life</h2><ul class="story">${life(p).map(l => `<li><time>${when(l[0])}</time><div>${l[2]}</div></li>`).join("")}</ul>
-${up.some(l => l.length > 1) ? `<h2>Where ${woman(p) ? "she" : "he"} comes from</h2><div class="tree">${root(up[0], "Mother's line")}${root(up[1], "Father's line")}</div>` : ""}`;
-}
-const inHome = index(nh, f => { for (let i = 0; i < np; i++) if (P.died[i] === ALIVE) f(P.home[i], i); });
-const happenedAt = h => [...inHome(h)].sort((a, b) => P.born[a] - P.born[b]);
-function town(t) {
-  const q = W.places[t], own = [];
-  for (let h = 0; h < nh; h++) if (H.place[h] === t) { const l = happenedAt(h); if (l.length) own.push(l); }
-  let empty = 0; for (let h = 0; h < nh; h++) empty += H.place[h] === t && H.to[h] !== ALIVE;
-  own.sort((a, b) => b.length - a.length);
-  const shops = [...trades(t)].filter(f => F.to[f] === ALIVE).map(f => [f, staff(f, TODAY - 1).length]).sort((a, b) => b[1] - a[1]);
-  const from = W.places.map((x, i) => i).filter(i => W.places[i].mother === t), news = W.news.filter(n => n[2] === t);
-  main.innerHTML = `<h1>${q.name}</h1><p class="lead">Founded in year ${year(q.from)}${q.founder >= 0 ? " by " + who(q.founder) : ""}${q.mother >= 0 ? (q.founder >= 0 ? ", with" : ", by") + " people from " + place(q.mother) : ""}. ${q.to !== null ? `Nobody has lived here since year ${year(q.to)}.` : `${many(q.pop, "person lives", "people live")} here in ${many(own.length, "home", "homes")}, and there ${some(shops.length, "is", "are")} ${many(shops.length, "business", "businesses")}.`} ${q.peak > q.pop * 1.1 ? `At most there were ${num(q.peak)}.` : ""}${from.length ? ` From here people went on to build ${from.map(place).join(", ")}.` : ""}</p>
-${news.length ? `<h2>What happened here</h2><ul class="story">${news.map(tell).join("")}</ul>` : ""}
-${shops.length ? `<h2>Businesses</h2><div class="homes">${shops.map(([f, n]) => `<div class="home"><b>${firm(f)}</b><span class="soft">${N.what[f]}, ${num(n)} ${some(n, "person", "people")}</span></div>`).join("")}</div>` : ""}
-${own.length ? `<h2>Homes</h2><div class="homes">${own.slice(0, 300).map(l => `<div class="home"><b>${[...new Set(l.filter(p => age(p, TODAY) > 17).map(family))].slice(0, 2).join(" and ")}</b>${l.map(p => `<a href="#p${p}">${name(p)} <small class="soft">${age(p, TODAY)}</small></a>`).join("")}</div>`).join("")}</div>${own.length > 300 ? `<p class="soft">And ${num(own.length - 300)} more homes. The search finds everybody.</p>` : ""}` : ""}`;
-}
-const staff = (f, d) => [...staffed(f)].filter(k => jobFrom(k) <= d && J.to[k] > d);
-function business(f) {
-  const l = [...staffed(f)], day = F.to[f] === ALIVE ? TODAY - 1 : F.to[f] - 1, now = F.to[f] === ALIVE ? staff(f, day) : [], led = l.filter(boss), old = l.filter(k => !now.includes(k) && !boss(k)).sort((a, b) => (J.to[b] - jobFrom(b)) - (J.to[a] - jobFrom(a))).slice(0, 12);
-  const how = ["", "it could not pay its debts", "there was nobody to take it over", "nobody was left to work there"][F.kind[f] >>> 16];
-  main.innerHTML = `<h1>${N.firms[f]}</h1><p class="lead">${upper(N.what[f])} in ${place(F.place[f])}, opened in year ${year(F.from[f])}${F.founder[f] === NONE ? "" : " by " + who(F.founder[f])}. ${F.to[f] === ALIVE ? `${num(now.length)} ${some(now.length, "person works", "people work")} here.` : `Closed in year ${year(F.to[f])}${how ? ": " + how : ""}, at most there were ${num(F.size[f] >>> 16)}.`}</p>
-<h2>Whose it was</h2><ul class="story">${led.map(k => `<li><time>Year ${year(jobFrom(k))}</time><div>${who(J.who[k])}, until ${J.to[k] === ALIVE ? "today" : "year " + year(J.to[k])}</div></li>`).join("")}</ul>
-${now.length ? `<h2>Who works here</h2><ul class="story">${now.map(k => `<li><time>since ${year(jobFrom(k))}</time><div>${who(J.who[k])} <span class="soft">${N.titles[N.job[k]]}, ${age(J.who[k], TODAY)}</span></div></li>`).join("")}</ul>` : ""}
-${old.length ? `<h2>Who was here the longest, before</h2><ul class="story">${old.map(k => `<li><time>Year ${year(jobFrom(k))}</time><div>${who(J.who[k])} <span class="soft">${N.titles[N.job[k]]}, until year ${year(J.to[k])}</span></div></li>`).join("")}</ul>` : ""}`;
-}
-function work() {
-  const open = []; for (let f = 0; f < nf; f++) if (F.to[f] === ALIVE) open.push([f, staff(f, TODAY - 1).length]);
-  const kinds = {}; for (const [f, n] of open) { const k = kinds[N.what[f]] ||= [0, 0]; k[0]++; k[1] += n; }
-  const all = open.reduce((a, x) => a + x[1], 0), top = open.sort((a, b) => b[1] - a[1]).slice(0, 40);
-  main.innerHTML = `<h1>What they do</h1><p class="lead">${many(all, "person works", "people work")} in ${many(open.length, "business", "businesses")} today. ${num(nf)} were opened in ${YEARS} years.</p>
-<h2>Work today</h2><ul class="story">${Object.entries(kinds).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `<li><time>${(v[1] / all * 100).toFixed(1)} %</time><div>${upper(k)} <span class="soft">${many(v[1], "person", "people")} in ${num(v[0])}</span></div></li>`).join("")}</ul>
-<h2>The largest</h2><ul class="story">${top.map(([f, n]) => `<li><time>${many(n, "person", "people")}</time><div>${firm(f)} <span class="soft">${N.what[f]} in ${W.places[F.place[f]].name}</span></div></li>`).join("")}</ul>`;
-}
-const strainLine = (k, x) => `<li><time>Year ${year(x.from)}</time><div>${upper(N.ills[k]).replace(/^.*$/, t => `<a href="#s${k}">${t}</a>`)} <span class="soft">${num(x.cases)} fell ill in ${num(x.seen.length)} ${some(x.seen.length, "place", "places")}, ${num(x.dead)} died</span></div></li>`;
-function sickness(k) {
-  const x = W.strains[k];
-  if (!x) {
-    const l = W.strains.map((x, i) => [i, x]).filter(a => a[1].cases > 20);
-    main.innerHTML = `<h1>What made them ill</h1><p class="lead">${num(nk)} times somebody fell ill, ${num(W.strains.reduce((a, x) => a + x.dead, 0))} died of it. Every case was caught from somebody, at home, at work, at school, in the street or from a traveller, or came from a ship, animals or bad water.</p>
-<h2>The worst</h2><ul class="story">${[...l].sort((a, b) => b[1].dead - a[1].dead).slice(0, 12).map(a => strainLine(...a)).join("")}</ul><h2>All of them</h2><ul class="story">${l.map(a => strainLine(...a)).join("")}</ul>`;
-    return;
-  }
-  const l = [...outbreak(k)].map(caseOf), caught = l.filter(c => c.how <= 4).length, how = h => Math.round(l.filter(c => c.how === h).length / Math.max(1, caught) * 100), sum = {}, gave = {};
-  for (const c of l) { const e = sum[c.place] ||= [0, 0]; e[0]++; e[1] += c.dies; if (c.by !== NONE) gave[c.by] = (gave[c.by] || 0) + 1; }
-  const dead = l.filter(c => c.dies);
-  main.innerHTML = `<h1>${upper(N.ills[k])}, year ${year(x.from)}</h1><p class="lead">${who(x.first)}, ${age(x.first, x.from)}, was the first to have it, in ${place(x.place)}, on ${date(x.from)}. ${num(x.cases)} fell ill in ${num(x.seen.length)} ${some(x.seen.length, "place", "places")}, ${x.dead ? num(x.dead) + " died" : "nobody died"}. At worst ${num(x.peak)} had it at the same time.</p>
-<h2>How it went round</h2><p class="lead">${caught ? `${how(0)} % caught it at home, ${how(1)} % at work, ${how(2)} % at school, ${how(3)} % in the street or from the water there, ${how(4)} % from somebody on a journey.` : "Nobody else caught it."}</p><ul class="story">${Object.entries(gave).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(g => g[1] > 2).map(g => `<li><time>${many(g[1], "other", "others")}</time><div>had it from ${who(+g[0])}</div></li>`).join("")}</ul>
-<h2>Where it went</h2><ul class="story">${x.seen.slice(0, 200).map(([t, d, f]) => `<li><time>${date(d).split(",")[0]}</time><div>${place(t)}${f >= 0 && f !== t && f !== NONE ? ", from " + place(f) : ""} <span class="soft">${num((sum[t] || [0])[0])} ill${(sum[t] || [0, 0])[1] ? ", " + num(sum[t][1]) + " died" : ""}</span></div></li>`).join("")}</ul>
-${dead.length ? `<h2>Who died of it</h2><ul class="story">${dead.slice(0, 200).map(c => `<li><time>${date(c.ends).split(",")[0]}</time><div>${who(c.who)} <span class="soft">${age(c.who, c.ends)}, in ${W.places[c.place].name}</span></div></li>`).join("")}</ul>` : ""}`;
-}
-// a name in a piece of news leads to its place or person
-const tell = n => { let t = n[4]; if (n[3] >= 0) t = t.replace(name(n[3]), who(n[3])); if (n[2] >= 0) t = t.replace(W.places[n[2]].name, place(n[2])); return `<li><time>Year ${n[0]}</time><div>${t}</div></li>`; };
-let picture = null;
-function ground() {
-  if (picture) return picture;
-  const b = raw("map"), n = 1024, o = new ImageData(n, n), d = new DataView(b.buffer), c = v => [(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31];
+const chain = h => { const o = [h]; while (T.back[h]) o.push(h -= T.back[h]); return o.reverse(); };
+
+// ---- the map: the land as it was found, the places drawn on it
+const [x0, y0, wide] = W.view, pos = W.places.map(p => [((p.x - x0) % 262144 + 262144) % 262144 / wide, ((p.y - y0) % 262144 + 262144) % 262144 / wide]), sheet = document.createElement("canvas");
+if (picture.length) {
+  const n = sheet.width = sheet.height = 1024, o = new ImageData(n, n), d = new DataView(picture.buffer), c = v => [(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31];
   for (let y = 0; y < n / 4; y++) for (let x = 0; x < n / 4; x++) {
     const i = (y * n / 4 + x) * 8, p = d.getUint16(i, true), q = d.getUint16(i + 2, true), bits = d.getUint32(i + 4, true), a = c(p), e = c(q);
     const l = p > q ? [a, e, a.map((v, k) => (2 * v + e[k]) / 3), a.map((v, k) => (v + 2 * e[k]) / 3)] : [a, e, a.map((v, k) => (v + e[k]) / 2), [0, 0, 0]];
     for (let k = 0; k < 16; k++) { const r = l[bits >>> k * 2 & 3], j = ((y * 4 + (k >> 2)) * n + x * 4 + (k & 3)) * 4; o.data[j] = r[0]; o.data[j + 1] = r[1]; o.data[j + 2] = r[2]; o.data[j + 3] = 255; }
   }
-  return picture = o;
+  sheet.getContext("2d").putImageData(o, 0, 0);
+  sheet.toBlob(b => document.documentElement.style.setProperty("--map", `url(${URL.createObjectURL(b)})`), "image/jpeg", .92);
 }
-function world() {
-  const c = W.counts, most = Math.max(...c.map(x => x[0])), pts = c.map((x, i) => `${(i / (c.length - 1) * 760).toFixed(1)},${(120 - x[0] / most * 112).toFixed(1)}`).join(" ");
-  main.innerHTML = `<h1>The people of world {{SEED}}</h1><p class="lead">${num(np)} people have lived here in ${YEARS} years. ${num(c[c.length - 1][0])} of them are alive today, in ${num(c[c.length - 1][1])} places. Pick a place on the map, search for somebody, or begin with anybody.</p>
-<canvas id="c" width="1024" height="1024" aria-label="Map of the settled land"></canvas><div id="tip"></div>
-<h2>How many there were</h2><svg viewBox="0 0 760 130" preserveAspectRatio="none" role="img" aria-label="People by year, up to ${num(most)}"><polygon points="0,120 ${pts} 760,120" fill="#cfa75e33"/><polyline points="${pts}" fill="none" stroke="#cfa75e" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-<h2>What happened</h2><ul class="story">${W.news.filter(n => n[1] >= 0.8).map(tell).join("")}</ul>`;
-  const cv = document.getElementById("c"), g = cv.getContext("2d"), tip = document.getElementById("tip"), [x0, y0, wide] = W.view, S = 262144;
-  g.putImageData(ground(), 0, 0);
-  const pos = W.places.map(p => [((p.x - x0) % S + S) % S / wide * 1024, ((p.y - y0) % S + S) % S / wide * 1024]);
-  const near = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 1024, y = (e.clientY - r.top) / r.height * 1024; let b = [18, -1]; pos.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < b[0]) b = [d, i]; }); return b[1]; };
-  cv.onmousemove = e => { const i = near(e); tip.textContent = i < 0 ? "" : W.places[i].name + (W.places[i].to === null ? `, ${many(W.places[i].pop, "person", "people")}` : ", empty"); };
-  cv.onclick = e => { const i = near(e); if (i >= 0) location.hash = "t" + i; };
+// a piece of it around a place, the whole map b wide. Near its edge the place moves out of the middle, so that no edge shows
+const land = (t, f, b, side, up, down) => { const p = pos[t] || [.5, .5], c = (v, l, r) => Math.max(l / b, Math.min(1 - r / b, v)).toFixed(4), x = c(p[0], side, side), y = c(p[1], up, down), s = `--b:${Math.round(b)}px;--x:${x};--y:${y}`; return `<i style="${s}"></i><u style="${s};--px:${p[0].toFixed(4)};--py:${p[1].toFixed(4)};--c:var(--f${f})"></u>`; };
+const small = (t, f) => land(t, f, 900, 55, 55, 55), broad = (t, f) => land(t, f, Math.max(1500, innerWidth * 1.5), innerWidth / 2, 96, Math.max(480, innerHeight * .56));
+const pops = col("pops"), pop = (t, y) => pops[t * YEARS + y - 1] || 0;
+function draw(cv, y) {
+  const g = cv.getContext("2d"), n = cv.width; g.drawImage(sheet, 0, 0, n, n);
+  for (const t of W.places.map((_, i) => i).sort((a, b) => pop(b, y) - pop(a, y))) { const k = pop(t, y); if (!k) continue; const r = (4 + Math.sqrt(k) * .42) * n / 1024; g.beginPath(); g.arc(pos[t][0] * n, pos[t][1] * n, r, 0, 7); g.fillStyle = "#fff"; g.fill(); g.beginPath(); g.arc(pos[t][0] * n, pos[t][1] * n, r * .68, 0, 7); g.fillStyle = "#ee4b32"; g.fill(); }
 }
-function show() {
-  const h = location.hash.slice(1), k = +h.slice(1);
-  if (h[0] === "p" && k < np) person(k); else if (h[0] === "t" && W.places[k]) town(k); else if (h[0] === "f" && k < nf) business(k); else if (h[0] === "w") work(); else if (h[0] === "s") sickness(h.length > 1 ? k : -1); else world();
-  scrollTo(0, 0);
-}
-const find = document.getElementById("find"), found = document.getElementById("found");
-find.oninput = () => {
-  const s = find.value.trim().toLowerCase(), o = [];
-  if (s.length > 1) {
-    W.places.forEach((p, i) => { if (p.name.toLowerCase().startsWith(s)) o.push(`<a href="#t${i}">${p.name}<small>${p.to === null ? many(p.pop, "person", "people") : "empty"}</small></a>`); });
-    let m = 0; for (let f = nf - 1; f >= 0 && m < 12; f--) if (N.firms[f].toLowerCase().startsWith(s)) { m++; o.push(`<a href="#f${f}">${N.firms[f]}<small>${N.what[f]}, ${F.to[f] === ALIVE ? W.places[F.place[f]].name : "until year " + year(F.to[f])}</small></a>`); }
-    const l = []; for (let p = np - 1; p >= 0 && l.length < 60; p--) { const n = name(p).toLowerCase(); if (n.startsWith(s) || n.includes(" " + s)) l.push(p); }
-    l.sort((a, b) => alive(b) - alive(a)); for (const p of l) o.push(`<a href="#p${p}">${name(p)}<small>${alive(p) ? age(p, TODAY) + ", " + W.places[H.place[P.home[p]]].name : (year(P.born[p]) < 1 ? "over the sea" : year(P.born[p])) + " – " + year(P.died[p])}</small></a>`);
-  }
-  found.innerHTML = o.join("") || (s.length > 1 ? "<p>Nobody of that name.</p>" : "");
+// the place nearest to a finger
+const hit = (cv, e, y) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, z = (e.clientY - r.top) / r.height; let b = [26 / r.width, -1]; pos.forEach((p, i) => { if (!pop(i, y)) return; const d = Math.hypot(p[0] - x, p[1] - z); if (d < b[0]) b = [d, i]; }); return b[1]; };
+
+// ---- stories
+const stories = [...col("stories")], tellers = later(() => { const m = new Map(); for (const h of stories) for (const p of new Set(chain(h).map(i => T.who[i]))) if (p !== NONE) (m.get(p) || m.set(p, []).get(p)).push(h); return p => m.get(p) || []; });
+const span = c => { const a = year(T.day[c[0]]), b = year(T.day[c[c.length - 1]]); return a === b ? "Year " + a : `Years ${a} to ${b}`; };
+const tale = h => { const c = chain(h), p = T.who[h]; return `<a class="tale" href="#h${h}"><div class="land">${small(T.place[h], felt[h])}</div><div><h3>${plain(h)}</h3><small>${esc(name(p))}, ${old(p, T.day[h])}, in ${esc(W.places[T.place[h]].name)}<br>${span(c)}, ${c.length} steps</small></div></a>`; };
+const mood = { f: -1, n: 12, seed: Math.floor(Math.random() * 1e6) };
+// the best come up more often, but never in the same order, and what ends alike stands far apart
+const mixed = (l, same = h => T.text[h]) => {
+  const n = new Map(), o = l.map((h, i) => [i + ((h * 7919 + mood.seed * 104729) % 1000) / 1000 * 900, h]).sort((a, b) => a[0] - b[0]);
+  for (const x of o) { const k = same(x[1]), m = n.get(k) || 0; n.set(k, m + 1); x[0] += m * 400; }
+  return o.sort((a, b) => a[0] - b[0]).map(x => x[1]);
 };
-document.getElementById("any").onclick = () => { let p; do p = Math.floor(Math.random() * np); while (!alive(p) && Math.random() < 0.6 || age(p, alive(p) ? TODAY : P.died[p]) < 18); location.hash = "p" + p; };
-document.getElementById("sum").textContent = `${many(W.counts[W.counts.length - 1][0], "person", "people")} today, ${num(np)} since the landing`;
-addEventListener("hashchange", show);
+function home() {
+  if (!stories.length) { main.innerHTML = `<div class="sea"><h1>No stories yet</h1><p>This world was made before people remembered what happened to them. A new world has stories.</p></div>`; return; }
+  const l = mixed(stories).filter(h => mood.f < 0 || felt[h] === mood.f), top = l[0], c = chain(top);
+  main.innerHTML = `<a class="land hero" href="#h${top}">${broad(T.place[top], felt[top])}<div><h1>${plain(top)}</h1><p>${esc(name(T.who[top]))}, ${old(T.who[top], T.day[top])}, in ${esc(W.places[T.place[top]].name)}. ${span(c)}. Read how it came to that.</p></div></a>
+<div class="chips"><button class="chip" data-mix>Shuffle</button><button class="chip" data-f="-1" aria-pressed="${mood.f < 0}">All</button>${[0, 1, 2, 3, 4, 5].map(f => `<button class="chip" data-f="${f}" aria-pressed="${mood.f === f}"><i class="dot" style="--c:var(--f${f})"></i>${FEEL[f]}</button>`).join("")}</div>
+<div class="in"><div class="tales">${l.slice(1, mood.n + 1).map(tale).join("")}</div>${l.length > mood.n + 1 ? `<button class="more" data-more>More stories</button>` : ""}</div>`;
+}
+function thread(c) {
+  let o = "", before = null;
+  c.forEach((h, i) => {
+    const p = T.who[h], d = T.day[h], gap = before === null || d - before < DAY ? 0 : year(d) - year(before), next = c.slice(i + 1).map(x => T.who[x]).find(q => q !== p && q !== NONE); before = d;
+    if (gap > 0) o += `<li class="gap">${many(gap, "year", "years")} later</li>`;
+    let tag = ""; if (p !== NONE) { const r = next === undefined ? "" : related(next, p), j = job(p, d); tag = `${who(p)} <small>${old(p, d)}${r ? `, ${r} of ${esc(first(next))}` : j === undefined ? "" : ", " + esc(titleOf(j))}</small>`; }
+    o += `<li style="--c:var(--f${felt[h]})"><div><span class="y">${year(d)}</span>${tag}</div><p>${said(h)}.</p></li>`;
+  });
+  return `<ol class="thread">${o}</ol>`;
+}
+function story(h) {
+  const c = chain(h), p = T.who[h], came = [...after(h)], t = T.place[h], i = stories.indexOf(h), l = mixed(stories), next = l[(l.indexOf(h) + 1) % l.length], near = stories.filter(x => T.place[x] === t && x !== h).slice(0, 4);
+  title(p === NONE ? "A story" : name(p));
+  main.innerHTML = `<div class="land hero low">${broad(t, felt[h])}<div><h1>${plain(h)}</h1><p>${p === NONE ? "" : who(p) + ", "}${town(t)}, ${date(T.day[h])}</p></div></div>
+<div class="in read">${c.length > 1 ? `<h2>How it came to that</h2>` : ""}${thread(c)}
+${came.length ? `<h2>What came of it</h2><ul class="rows">${came.slice(0, 12).map(x => `<li><a href="#h${x}"><b>${plain(x)}</b><small>${T.who[x] === NONE ? "" : esc(name(T.who[x])) + ", "}${year(T.day[x])}</small></a></li>`).join("")}</ul>` : ""}
+<div class="two"><button class="more" data-copy="${h}">Copy story</button>${next === undefined ? "" : `<a class="more" href="#h${next}">Next story</a>`}</div></div>
+${near.length ? `<div class="in"><h2>More from ${esc(W.places[t].name)}</h2><div class="tales">${near.map(tale).join("")}</div></div>` : ""}`;
+}
+
+// ---- a life
+const now = (k, d) => K.by[k] / 1000 * Math.exp(-Math.max(0, d - K.day[k]) / ((W.fades || [])[K.feel[k]] * DAY || DAY));
+const strip = p => {
+  const a = P.born[p], z = alive(p) ? TODAY : P.died[p], len = Math.max(1, z - a), at = d => (Math.max(0, Math.min(1, (d - a) / len)) * 100).toFixed(2) + "%";
+  const js = [...worked(p)].map(k => { const l = Math.max(0, jobFrom(k) - a) / len, r = (Math.min(z, J.to[k]) - a) / len; return `<a href="#f${jobFirm(k)}" style="left:${(l * 100).toFixed(2)}%;width:${Math.max(1, (r - l) * 100).toFixed(2)}%" title="${esc(titleOf(k))}">${r - l > .16 ? esc(upper(titleOf(k))) : ""}</a>`; }).join("");
+  return `<div class="life"><div class="bar" role="img" aria-label="A life from birth to ${alive(p) ? "today" : "death"}, marked where something stayed with them">${[...kids(p)].map(k => `<span class="s" style="left:${at(P.born[k])}"></span>`).join("")}${[...keeps(p)].map(k => `<span style="left:${at(K.day[k])};--c:var(--f${K.feel[k]})"></span>`).join("")}</div>${js ? `<div class="jobs">${js}</div>` : ""}<div class="ends"><span>${year(a) < 1 ? "over the sea" : "born " + year(a)}</span><span>${alive(p) ? "today, " + old(p, TODAY) : `died ${year(z)}, ${old(p, z) === "a baby" ? "a baby" : "aged " + old(p, z)}`}</span></div></div>`;
+};
+function life(p) {
+  const he = woman(p) ? "She" : "He", his = woman(p) ? "Her" : "His", end = last(p), o = [], say = (d, t, k = 1, h = -1) => o.push([d, k, t, h]), mates = [...kids(p)].sort((a, b) => P.born[a] - P.born[b]), some_ = n => n + some(n, " year", " years") + " old";
+  if (P.mother[p] === NONE) say(P.born[p], "Born over the sea.", 0);
+  else { const l = [...kids(P.mother[p])].sort((a, b) => P.born[a] - P.born[b]), k = l.indexOf(p); say(P.born[p], `Born ${P.from[p] === NONE ? "over the sea" : "in " + town(P.from[p])}, ${l.length === 1 ? "the only" : "the " + (ORDER[k] || k + 1 + "th")} child of ${who(P.mother[p])}${P.father[p] === NONE ? "" : " and " + who(P.father[p])}.`, 0); }
+  for (const i of happened(p)) {
+    const d = E.day[i], t = E.place[i], b = E.a[i] === p ? E.b[i] : E.a[i], k = E.kind[i];
+    if (k === WED) { say(d, `Marries ${who(b)}, ${age(b, d)}. ${he} is ${age(p, d)}.`); if (!alive(b) && P.died[b] <= end) { const n = age(b, P.died[b]) - age(b, d); say(P.died[b], `${esc(first(b))} dies ${dies(b)}. They were married for ${n < 1 ? "less than a year" : many(n, "year", "years")}.`, 2); } }
+    else if (k === MOVE) { if (W.places[t].founder !== p || W.places[t].from !== d) say(d, age(p, d) < 18 ? `Moves with the family to ${town(t)}.` : `Moves to ${town(t)}.`); }
+    else if (k === FOUND) say(d, `Leads the first people to a new place and founds ${town(t)}.`, 2);
+    else if (k === TAKEN) say(d, `Is left without parents. ${who(b)} takes ${woman(p) ? "her" : "him"} in, in ${town(t)}.`, 3);
+    else if (k === CAME) say(d, `Comes over the sea to ${town(t)}, ${age(p, d) < 1 ? "still a baby" : some_(age(p, d))}.`);
+    else if (k === END) say(d, `Is among the last to leave ${town(t)}.`, 2);
+  }
+  for (const k of mates) { say(P.born[k], `${his} ${woman(k) ? "daughter" : "son"} ${who(k)} is born.`); if (!alive(k) && P.died[k] <= end) say(P.died[k], `${his} ${woman(k) ? "daughter" : "son"} ${esc(first(k))} dies ${dies(k)}${age(k, P.died[k]) < 1 ? "" : ", " + some_(age(k, P.died[k]))}.`, 2); }
+  for (const m of parents(p)) if (!alive(m) && P.died[m] <= end && P.died[m] > P.born[p]) say(P.died[m], `${his} ${woman(m) ? "mother" : "father"} ${esc(first(m))} dies ${dies(m)}.`, 2);
+  const jobs = [...worked(p)];
+  jobs.forEach((k, i) => {
+    const f = jobFirm(k), t = an(titleOf(k)), pub = W.public[F.kind[f] & 255], where = town(F.place[f]), d = jobFrom(k), prev = i > 0 && jobFirm(jobs[i - 1]) === f ? why(jobs[i - 1]) : 0;
+    say(d, boss(k) && F.founder[f] === p && F.from[f] === d ? `${pub ? "Is the first to lead" : "Opens"} ${firm(f)} in ${where}, as ${t}.` : boss(k) ? `${pub ? "Is chosen to lead" : "Takes over"} ${firm(f)} in ${where}, as ${t}.` : prev === 10 ? `Has learnt enough, and goes on as ${t} at ${firm(f)}.` : prev === 7 ? `Goes on as ${t} at ${firm(f)}.` : `Starts as ${t} at ${firm(f)} in ${where}.`);
+    if (J.to[k] === ALIVE || J.to[k] > end) return;
+    const broke = F.kind[f] >>> 16 === 1, x = { 2: "Is too old to work any longer.", 3: "Stays at home for the children.", 5: broke ? (boss(k) ? `Cannot pay the debts any more and closes ${firm(f)}.` : `${firm(f)} goes broke, and the work is gone.`) : `${firm(f)} closes, and the work is gone.`, 6: "Is let go: there is not enough work.", 8: "Cannot do the work any longer.", 9: "Gives up the work, for fear of what it can do.", 11: "Is sent away.", 12: "Gives up the work." }[why(k)];
+    if (x) say(J.to[k], x, 3);
+  });
+  for (const k of sick(p)) { const c = caseOf(k), r = c.by === NONE ? "" : related(p, c.by); if (c.shows <= end) say(c.shows, `Has the ${ill(c.strain)}${c.by === NONE ? { 5: ", brought by a ship", 6: ", caught from the animals", 7: ", from bad water" }[c.how] || ", brought back from a journey" : `, caught from ${r ? his.toLowerCase() + " " + r + " " : ""}${who(c.by)}`}.`); }
+  // what stayed, or led to something, and what no other line tells
+  for (const h of mine(p)) if (deaths.get(p) !== h && ![...after(h)].some(a => T.who[a] === p) && (T.card[h] !== NONE || T.back[h] && !W.texts[T.text[h]].includes("{by}"))) say(T.day[h], said(h) + ".", 6, h);
+  if (!alive(p)) { const l = mates.filter(k => P.died[k] > end).length, h = deaths.get(p); say(end, `Dies ${dies(p)}${age(p, end) < 1 ? "" : " at " + age(p, end)}, in ${town(homeOf(p))}.${l ? ` ${he} leaves ${l} ${some(l, "child", "children")}.` : ""}`, 9, h === undefined ? -1 : h); }
+  return o.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const TRAIT = [["careful", "bold"], ["cool", "warm-hearted"], ["easy-going", "hard-working"], ["set in their ways", "curious"], ["even-tempered", "hot-tempered"]];
+const nature = p => { const l = TRAIT.map((t, i) => [(P.traits[p] >>> i * 5 & 31) - 15.5, t]).filter(t => Math.abs(t[0]) > 4.5).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).map(t => (Math.abs(t[0]) > 9 ? "very " : "") + t[1][+(t[0] > 0)].replace("their ways", woman(p) ? "her ways" : "his ways")); return l.length ? l.join(", ").replace(/, ([^,]*)$/, " and $1") : "of an ordinary nature"; };
+const descend = p => { const all = new Set(), l = [p]; while (l.length) for (const k of kids(l.pop())) if (!all.has(k)) { all.add(k); l.push(k); } let n = 0; for (const k of all) n += alive(k); return all.size ? ` ${many(all.size, "descendant", "descendants")}, ${num(n)} of them alive today.` : ""; };
+const lived = p => year(P.born[p]) < 1 ? (alive(p) ? "over the sea" : "to " + year(P.died[p])) : alive(p) ? "born " + year(P.born[p]) : year(P.born[p]) + " to " + year(P.died[p]), chip = p => `<a class="one" href="#p${p}">${esc(name(p))}<small>${lived(p)}</small></a>`;
+const fold = (l, n, f, what) => l.slice(0, n).map(f).join("") + (l.length > n ? `</ul><details><summary>${num(l.length - n)} more ${what}</summary><ul class="rows tales">${l.slice(n, n + 400).map(f).join("")}</ul></details><ul class="rows">` : "");
+const cap = (l, n, f, what) => l.slice(0, n).map(f).join("") + (l.length > n ? `<li><div class="soft">and ${num(l.length - n)} more ${what}</div></li>` : "");
+function person(p) {
+  title(name(p), p);
+  const end = last(p), k = job(p, alive(p) ? end : end - 1), she = woman(p) ? "She" : "He", byAge = (a, b) => P.born[a] - P.born[b], row = (l, t) => l.length ? `<span>${t}</span><div>${l.map(chip).join("")}</div>` : "", wed = weddings(p), mates = [...kids(p)].sort(byAge), sib = [...new Set(parents(p).flatMap(m => [...kids(m)]))].filter(x => x !== p).sort(byAge);
+  const also = alive(p) ? [...inHome(P.home[p])].filter(q => q !== p && !wed.includes(q) && !mates.includes(q) && !sib.includes(q) && !parents(p).includes(q)) : [], team = k === undefined ? [] : staff(jobFirm(k), alive(p) ? end : end - 1).map(j => J.who[j]).filter(q => q !== p).slice(0, 9);
+  const kept = [...keeps(p)].map(i => [now(i, end), i]).sort((a, b) => b[0] - a[0]), in_ = tellers(p), skill = [...can(p)].sort((a, b) => (S.much[b] & 255) - (S.much[a] & 255));
+  const grade = m => m > 85 ? "one of the best" : m > 60 ? "good at it" : m > 30 ? "knows the work" : "a beginner";
+  main.innerHTML = `<div class="sea"><h1>${esc(name(p))}</h1><p>${alive(p) ? `${old(p, TODAY) === "a baby" ? "A baby" : many(age(p, TODAY), "year", "years") + " old"}, lives in ${town(homeOf(p))}.` : `Lived ${age(p, end) < 1 ? "less than a year" : many(age(p, end), "year", "years")}, died ${dies(p)} in ${town(homeOf(p))}.`} ${k === undefined ? "" : `${upper(esc(titleOf(k)))} at ${firm(jobFirm(k))}. `}${age(p, end) > 5 ? `${she} ${alive(p) ? "is" : "was"} ${nature(p)}.` : ""}${descend(p)}</p>${strip(p)}</div>
+<div class="in read">
+${kept.length ? `<h2>What ${alive(p) ? "stays" : "stayed"} with ${woman(p) ? "her" : "him"}</h2><ul class="keeps">${kept.slice(0, 6).map(([m, i]) => { const h = K.what[i]; return `<li><small><i class="dot" style="--c:var(--f${K.feel[i]})"></i>${FEEL[K.feel[i]]}${m > .5 ? ", deep" : m > .2 ? "" : ", fading"}, year ${year(K.day[i])}</small>${said(h)}.${T.back[h] ? ` <a href="#h${h}">How it came to that</a>` : ""}</li>`; }).join("")}</ul>` : ""}
+<h2>Life</h2><ol class="years">${(() => { let b = null; return life(p).map(([d, , t, h]) => { const y = year(d), w = y === b ? "" : y < 1 ? "before" : y; b = y; return `<li><time>${w}</time>${h < 0 ? `<div>${t}</div>` : `<div class="felt"><i class="dot" style="--c:var(--f${felt[h]})"></i>${t}${T.back[h] || after(h).length ? `<br><a class="why" href="#h${h}">${T.back[h] ? "How it came to that" : "What came of it"}</a>` : ""}</div>`}</li>`; }).join(""); })()}</ol>
+<h2>Family and others</h2><div class="kin">${row(parents(p).flatMap(parents), "Grand&shy;parents")}${row(parents(p), "Parents")}${row(sib, "Siblings")}${row(wed, some(wed.length, "Partner", "Partners"))}${row(mates, "Children")}${row(also, "Also at home")}${row(team, alive(p) ? "Works with" : "Worked with")}</div>
+${skill.length ? `<h2>What ${woman(p) ? "she" : "he"} ${alive(p) ? "knows" : "knew"} how to do</h2><ul class="rows">${skill.map(s => `<li><div><span>${esc(upper(W.cards[S.card[s]]))}</span><small>${grade(S.much[s] & 255)}, ${many(S.much[s] >>> 8, "year", "years")}</small></div></li>`).join("")}</ul>` : ""}</div>
+${in_.length ? `<div class="in"><h2>Stories with ${esc(first(p))}</h2><div class="tales">${in_.slice(0, 6).map(tale).join("")}</div></div>` : ""}`;
+}
+let follow = []; const KEY = "deltaengine-follow-{{SEED}}"; try { follow = JSON.parse(localStorage.getItem(KEY) || "[]").filter(p => p < np); } catch (e) { }
+const full = [...col("full")], look = { n: 12, s: "" };
+const lifeRow = p => { const end = last(p), k = [...worked(p)].pop(), top = [...keeps(p)].sort((a, b) => K.by[b] - K.by[a])[0]; return `<a class="tale" href="#p${p}"><div class="land">${small(homeOf(p), top === undefined ? 7 : K.feel[top])}</div><div><h3>${esc(name(p))}</h3><small>${lived(p)}, ${k === undefined ? "" : esc(titleOf(k)) + ", "}${esc(W.places[homeOf(p)].name)}${top === undefined ? "" : `<br>${plain(K.what[top])}`}</small></div></a>`; };
+function results(s) {
+  const o = [], q = s.trim().toLowerCase(); if (q.length < 2) return "";
+  W.places.forEach((p, i) => { if (p.name.toLowerCase().startsWith(q)) o.push(`<li><a href="#t${i}"><b>${esc(p.name)}</b><small>${p.to === null ? many(p.pop, "person", "people") : "empty"}</small></a></li>`); });
+  let m = 0; for (let f = nf - 1; f >= 0 && m < 8; f--) if (W.firms[f].toLowerCase().startsWith(q)) { m++; o.push(`<li><a href="#f${f}"><b>${esc(W.firms[f])}</b><small>${esc(W.what[f])}, ${F.to[f] === ALIVE ? esc(W.places[F.place[f]].name) : "until " + year(F.to[f])}</small></a></li>`); }
+  const l = []; for (let p = np - 1; p >= 0 && l.length < 60; p--) { const n = name(p).toLowerCase(); if (n.startsWith(q) || n.includes(" " + q)) l.push(p); }
+  l.sort((a, b) => alive(b) - alive(a)); for (const p of l) o.push(`<li><a href="#p${p}"><b>${esc(name(p))}</b><small>${alive(p) ? age(p, TODAY) + ", " + esc(W.places[homeOf(p)].name) : lived(p)}</small></a></li>`);
+  return `<ul class="rows">${o.join("") || `<li><div class="soft">Nobody and nothing of that name</div></li>`}</ul>`;
+}
+function lives() {
+  main.innerHTML = `<div class="sea"><h1>Lives</h1><p>${num(np)} people have lived here since the landing. ${num(W.counts[W.counts.length - 1][0])} are alive today.</p><input id="find" type="search" autocomplete="off" aria-label="Find a person, a place or a business" placeholder="Find a person, a town, a business" value="${esc(look.s)}"></div>
+<div class="in"><div id="found">${results(look.s)}</div>
+${follow.length ? `<h2>People you follow</h2><div class="tales">${follow.map(lifeRow).join("")}</div>` : ""}
+<h2>Lives with much in them</h2><div class="tales">${mixed(full, homeOf).slice(0, look.n).map(lifeRow).join("")}</div><div class="two"><button class="more" data-lives>More lives</button><button class="more" data-any>Anybody</button></div></div>`;
+  $("find").oninput = e => { look.s = e.target.value; $("found").innerHTML = results(look.s); };
+}
+
+// ---- the years
+const at = { y: YEARS, go: 0 }, ends = later(() => { const m = new Map(); for (const h of stories) { const y = year(T.day[h]); (m.get(y) || m.set(y, []).get(y)).push(h); } return y => m.get(y) || []; });
+const news = n => { let t = esc(n[4]); if (n[3] >= 0) t = t.replace(esc(name(n[3])), who(n[3])); if (n[2] >= 0) t = t.replace(esc(W.places[n[2]].name), town(n[2])); return `<li><time>${n[0]}</time><div>${t}</div></li>`; };
+function years() {
+  const c = W.counts, most = Math.max(...c.map(x => x[0]));
+  main.innerHTML = `<div class="when"><div><strong id="yy"></strong><span class="soft" id="yn"></span><button id="go" aria-label="Let the years pass"></button></div>
+<svg id="curve" viewBox="0 0 300 54" preserveAspectRatio="none" role="img" aria-label="How many people there were, up to ${num(most)}"><polygon points="0,54 ${c.map((x, i) => `${(i / (c.length - 1) * 300).toFixed(1)},${(52 - x[0] / most * 48).toFixed(1)}`).join(" ")} 300,54" fill="var(--shoal)" opacity=".5"/></svg><input type="range" id="yr" min="1" max="${YEARS}" value="${at.y}" aria-label="Year"></div>
+<div class="side y"><canvas id="map" width="1024" height="1024" aria-label="Map of the land in that year"></canvas><div class="in"><p class="soft tip" style="padding-top:10px">Every dot is a town. Tap one to go there.</p><div id="then"></div></div></div>`;
+  const cv = $("map"), icon = () => { $("go").innerHTML = `<svg class="i" viewBox="0 0 24 24"><path d="${at.go ? "M9 6v12M15 6v12" : "M8 5l11 7-11 7z"}"/></svg>`; };
+  const tell = () => { const y = at.y, l = W.news.filter(n => n[0] > y - 5 && n[0] <= y).sort((a, b) => b[1] - a[1]).slice(0, 7).sort((a, b) => a[0] - b[0]), s = []; for (let k = 0; k < 4 && s.length < 6; k++) s.push(...ends(y - k)); $("then").innerHTML = `${l.length ? `<h2>What was talked about</h2><ol class="years">${l.map(news).join("")}</ol>` : ""}${s.length ? `<h2>Stories of these years</h2><div class="tales">${s.slice(0, 6).map(tale).join("")}</div>` : ""}`; };
+  const set = (y, whole = true) => { at.y = y; $("yr").value = y; $("yy").textContent = "Year " + y; const x = c[y - 1] || c[c.length - 1]; $("yn").innerHTML = `${num(x[0])} people<br>${many(x[1], "town", "towns")}`; draw(cv, y); if (whole) tell(); };
+  $("yr").oninput = e => { stop(); icon(); set(+e.target.value, false); }; $("yr").onchange = () => tell(); cv.onclick = e => { const t = hit(cv, e, at.y); if (t >= 0) location.hash = "t" + t; };
+  $("go").onclick = () => { if (at.go) { stop(); tell(); } else { if (at.y >= YEARS) at.y = 1; at.go = setInterval(() => { if (!$("yr") || at.y >= YEARS) { stop(); if ($("go")) { icon(); tell(); } return; } set(at.y + 1, false); }, 70); } icon(); };
+  icon(); set(at.y);
+}
+const stop = () => { clearInterval(at.go); at.go = 0; };
+
+// ---- places, businesses, sicknesses
+function places() {
+  const l = W.places.map((p, i) => [i, p]).filter(x => x[1].to === null).sort((a, b) => b[1].pop - a[1].pop), most = l.length ? l[0][1].pop : 1;
+  main.innerHTML = `<div class="side"><canvas id="map" width="1024" height="1024" aria-label="Map of the land today"></canvas><div class="in"><div class="chips" style="padding-inline:0"><a class="chip" href="#work">What they do</a><a class="chip" href="#ills">What made them ill</a></div><h1>${num(l.length)} places</h1><p class="soft" style="margin:8px 0 14px">Tap a town on the map, or pick one here. ${W.places.length - l.length ? `${num(W.places.length - l.length)} more were given up.` : ""}</p><ul class="rows tales">${l.map(([i, p]) => `<li><a href="#t${i}"><b>${esc(p.name)}</b><small>${many(p.pop, "person", "people")}, since ${year(p.from)}</small></a><em style="width:${Math.max(1, p.pop / most * 100).toFixed(1)}%"></em></li>`).join("")}</ul></div></div>`;
+  const cv = $("map"); draw(cv, YEARS); cv.onclick = e => { const t = hit(cv, e, YEARS); if (t >= 0) location.hash = "t" + t; };
+}
+const staff = (f, d) => [...staffed(f)].filter(k => jobFrom(k) <= d && J.to[k] > d);
+function townPage(t) {
+  const q = W.places[t], own = []; title(q.name);
+  for (let h = 0; h < nh; h++) if (H.place[h] === t) { const l = [...inHome(h)].sort((a, b) => P.born[a] - P.born[b]); if (l.length) own.push(l); } own.sort((a, b) => b.length - a.length);
+  const shops = [...trades(t)].filter(f => F.to[f] === ALIVE).map(f => [f, staff(f, TODAY - 1).length]).sort((a, b) => b[1] - a[1]), from = W.places.map((_, i) => i).filter(i => W.places[i].mother === t), told = W.news.filter(n => n[2] === t), big = [...told].sort((a, b) => b[1] - a[1]).slice(0, 12).sort((a, b) => a[0] - b[0]), s = stories.filter(h => T.place[h] === t), most = Math.max(1, q.peak || 1), line = Array.from({ length: 101 }, (_, i) => `${i * 3},${(52 - Math.min(1, pop(t, Math.max(1, Math.round(i / 100 * YEARS))) / most) * 48).toFixed(1)}`).join(" ");
+  main.innerHTML = `<div class="land hero low">${broad(t, 3)}<div><h1>${esc(q.name)}</h1><p>Founded in year ${year(q.from)}${q.founder >= 0 ? " by " + who(q.founder) : ""}${q.mother >= 0 ? (q.founder >= 0 ? ", with" : ", by") + " people from " + town(q.mother) : ""}. ${q.to === null ? `${many(q.pop, "person lives", "people live")} here in ${many(own.length, "home", "homes")}.` : `Nobody has lived here since year ${year(q.to)}.`}</p></div></div>
+<div class="in read"><h2>How it grew</h2><svg id="curve" viewBox="0 0 300 54" preserveAspectRatio="none" role="img" aria-label="People living here by year, at most ${num(q.peak)}"><polygon points="0,54 ${line} 300,54" fill="var(--shoal)"/></svg><p class="soft" style="display:flex;justify-content:space-between"><span>Year 1</span><span>at most ${many(q.peak, "person", "people")}</span><span>Year ${YEARS}</span></p>${from.length ? `<p style="margin-top:8px">From here people went on to build ${from.map(town).join(", ")}.</p>` : ""}
+</div>
+${s.length ? `<div class="in"><h2>Stories from ${esc(q.name)}</h2><div class="tales">${mixed(s).slice(0, 6).map(tale).join("")}</div></div>` : ""}
+<div class="in">${told.length ? `<h2>What happened here</h2><ol class="years">${big.map(news).join("")}</ol>${told.length > big.length ? `<details><summary>All ${num(told.length)} things that were talked about</summary><ol class="years">${told.map(news).join("")}</ol></details>` : ""}` : ""}${shops.length ? `<h2>Businesses</h2><ul class="rows tales">${fold(shops, 12, ([f, n]) => `<li><a href="#f${f}"><b>${esc(W.firms[f])}</b><small>${esc(W.what[f])}, ${n}</small></a></li>`, "businesses")}</ul>` : ""}
+${own.length ? `<h2>Homes</h2><ul class="rows tales">${fold(own, 12, l => `<li><div><span>${l.map(p => `${who(p)} <small>${age(p, TODAY)}</small>`).join(", ")}</span></div></li>`, "homes")}</ul>` : ""}</div>`;
+}
+function business(f) {
+  title(W.firms[f]);
+  const l = [...staffed(f)], open = F.to[f] === ALIVE, day = open ? TODAY - 1 : F.to[f] - 1, nowHere = open ? staff(f, day) : [], led = l.filter(boss), before = l.filter(k => !nowHere.includes(k) && !boss(k)).sort((a, b) => (J.to[b] - jobFrom(b)) - (J.to[a] - jobFrom(a))).slice(0, 12), how = ["", "it could not pay its debts", "there was nobody to take it over", "nobody was left to work there"][F.kind[f] >>> 16];
+  const row = (k, t) => `<li><a href="#p${J.who[k]}"><b>${esc(name(J.who[k]))}</b><small>${t}</small></a></li>`, till = k => J.to[k] === ALIVE ? "today" : year(J.to[k]);
+  main.innerHTML = `<div class="sea"><h1>${esc(W.firms[f])}</h1><p>${esc(upper(W.what[f]))} in ${town(F.place[f])}, opened in year ${year(F.from[f])}${F.founder[f] === NONE ? "" : " by " + who(F.founder[f])}. ${open ? `${many(nowHere.length, "person works", "people work")} here.` : `Closed in year ${year(F.to[f])}${how ? ": " + how : ""}. At most there were ${num(F.size[f] >>> 16)}.`}</p></div>
+<div class="in read"><h2>Whose it was</h2><ul class="rows">${led.map(k => row(k, `${year(jobFrom(k))} to ${till(k)}`)).join("")}</ul>${nowHere.length ? `<h2>Who works here</h2><ul class="rows">${nowHere.map(k => row(k, `${esc(titleOf(k))}, since ${year(jobFrom(k))}`)).join("")}</ul>` : ""}${before.length ? `<h2>Who was here the longest, before</h2><ul class="rows">${before.map(k => row(k, `${esc(titleOf(k))}, ${year(jobFrom(k))} to ${till(k)}`)).join("")}</ul>` : ""}</div>`;
+}
+function work() {
+  title("What they do"); const count = new U(nf), kinds = {}; let all = 0; for (let k = 0; k < nj; k++) if (jobFrom(k) <= TODAY - 1 && J.to[k] > TODAY - 1) count[jobFirm(k)]++;
+  const open = []; for (let f = 0; f < nf; f++) if (F.to[f] === ALIVE) { open.push([f, count[f]]); const k = kinds[W.what[f]] ||= [0, 0]; k[0]++; k[1] += count[f]; all += count[f]; } const l = Object.entries(kinds).sort((a, b) => b[1][1] - a[1][1]);
+  main.innerHTML = `<div class="sea"><h1>What they do</h1><p>${many(all, "person works", "people work")} in ${many(open.length, "business", "businesses")} today. ${num(nf)} were opened in ${YEARS} years.</p></div><div class="in"><h2>Work today</h2><ul class="rows tales">${l.map(([k, v]) => `<li><div><span>${esc(upper(k))}</span><small>${many(v[1], "person", "people")} in ${num(v[0])}</small></div><em style="width:${(v[1] / l[0][1][1] * 100).toFixed(1)}%"></em></li>`).join("")}</ul><h2>The largest</h2><ul class="rows tales">${open.sort((a, b) => b[1] - a[1]).slice(0, 40).map(([f, n]) => `<li><a href="#f${f}"><b>${esc(W.firms[f])}</b><small>${many(n, "person", "people")}, ${esc(W.places[F.place[f]].name)}</small></a></li>`).join("")}</ul></div>`;
+}
+const strain = ([k, x]) => `<li><a href="#s${k}"><b>${esc(upper(W.ills[k]))}, year ${year(x.from)}</b><small>${num(x.cases)} ill, ${num(x.dead)} died</small></a></li>`;
+function ills() {
+  title("What made them ill"); const l = W.strains.map((x, i) => [i, x]).filter(a => a[1].cases > 20);
+  main.innerHTML = `<div class="sea"><h1>What made them ill</h1><p>${num(nk)} times somebody fell ill in a wave, and ${num(W.strains.reduce((a, x) => a + x.dead, 0))} died of it. Every case was caught from somebody, or came from a ship, animals or bad water.</p></div><div class="in"><h2>The worst</h2><ul class="rows tales">${[...l].sort((a, b) => b[1].dead - a[1].dead).slice(0, 12).map(strain).join("")}</ul><h2>All of them</h2><ul class="rows tales">${l.map(strain).join("")}</ul></div>`;
+}
+function sickness(k) {
+  const x = W.strains[k]; title(upper(W.ills[k])); const l = [...outbreak(k)].map(caseOf), caught = l.filter(c => c.how <= 4).length, sum = {}, gave = {}, dead = l.filter(c => c.dies); for (const c of l) { const e = sum[c.place] ||= [0, 0]; e[0]++; e[1] += c.dies; if (c.by !== NONE) gave[c.by] = (gave[c.by] || 0) + 1; }
+  const ways = ["at home", "at work", "at school", "in the street", "from a traveller"].map((w, h) => [w, l.filter(c => c.how === h).length / Math.max(1, caught) * 100]).filter(w => w[1] > 0), givers = Object.entries(gave).sort((a, b) => b[1] - a[1]).filter(g => g[1] > 2).slice(0, 5);
+  main.innerHTML = `<div class="sea"><h1>${esc(upper(W.ills[k]))}, year ${year(x.from)}</h1><p>${who(x.first)}, ${age(x.first, x.from)}, was the first to have it, in ${town(x.place)}, on ${date(x.from)}. ${num(x.cases)} fell ill in ${many(x.seen.length, "place", "places")}, ${x.dead ? num(x.dead) + " died" : "nobody died"}.</p></div><div class="in read">
+${caught ? `<h2>Where they caught it</h2><ul class="rows">${ways.map(([w, v]) => `<li><div><span>${upper(w)}</span><small>${Math.round(v)} %</small></div><em style="width:${v.toFixed(1)}%"></em></li>`).join("")}</ul>` : ""}${givers.length ? `<h2>Who gave it to the most</h2><ul class="rows">${givers.map(g => `<li><a href="#p${g[0]}"><b>${esc(name(+g[0]))}</b><small>${g[1]} others</small></a></li>`).join("")}</ul>` : ""}
+<h2>Where it went</h2><ul class="rows">${cap(x.seen, 40, ([t, d]) => `<li><a href="#t${t}"><b>${esc(W.places[t].name)}</b><small>${date(d).split(",")[0]}, ${num((sum[t] || [0])[0])} ill${(sum[t] || [0, 0])[1] ? ", " + num(sum[t][1]) + " died" : ""}</small></a></li>`, "places")}</ul>
+${dead.length ? `<h2>Who died of it</h2><ul class="rows">${cap(dead, 60, c => `<li><a href="#p${c.who}"><b>${esc(name(c.who))}</b><small>${old(c.who, c.ends)}, ${esc(W.places[c.place].name)}</small></a></li>`, "people")}</ul>` : ""}</div>`;
+}
+
+// ---- finding the way
+const at_ = () => location.hash.slice(1) || "home", way = [at_()], seen = {}; let shown = -1;
+function title(t, p = -1) { $("name").textContent = t; shown = p; $("star").hidden = p < 0; $("star").setAttribute("aria-pressed", follow.includes(p)); $("star").setAttribute("aria-label", follow.includes(p) ? "Stop following" : "Follow"); }
+function show() {
+  stop(); const h = at_(), k = +h.slice(1), one = /^[phtfs]\d+$/.test(h) ? h[0] : "", tab = { home: 0, lives: 1, years: 2, places: 3, work: 3, ills: 3 }[h] ?? (one === "p" ? 1 : one === "h" || !one ? 0 : 3), root = ["home", "lives", "years", "places"].includes(h);
+  title("World {{SEED}}"); $("back").hidden = root; [...$("tabs").children].forEach((a, i) => i === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  if (one === "p" && k < np) person(k); else if (one === "h" && k < nt) story(k); else if (one === "t" && W.places[k]) townPage(k); else if (one === "f" && k < nf) business(k); else if (one === "s" && W.strains[k]) sickness(k); else if (h === "work") work(); else if (h === "ills") ills(); else if (h === "lives") lives(); else if (h === "years") years(); else if (h === "places") places(); else home();
+  scrollTo(0, seen[h] || 0);
+}
+addEventListener("scroll", () => { seen[way[way.length - 1]] = scrollY; }, { passive: true });
+// one page back is where one was, at the height one was reading; anything else begins at its top
+addEventListener("hashchange", () => { const h = at_(); if (h === way[way.length - 1]) return; if (h === way[way.length - 2]) way.pop(); else { way.push(h); if (h !== "home" && h !== "lives") seen[h] = 0; } show(); });
+$("back").onclick = () => { location.hash = way[way.length - 2] || "home"; };
+$("star").onclick = () => { if (shown < 0) return; follow = follow.includes(shown) ? follow.filter(p => p !== shown) : [shown, ...follow]; try { localStorage.setItem(KEY, JSON.stringify(follow)); } catch (e) { } title(name(shown), shown); };
+main.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if ("mix" in d) { mood.seed = Math.floor(Math.random() * 1e6); mood.n = 12; home(); } else if ("f" in d) { mood.f = +d.f; mood.n = 12; const x = document.querySelector(".chips").scrollLeft; home(); document.querySelector(".chips").scrollLeft = x; } else if ("more" in d) { mood.n += 12; const y = scrollY; home(); scrollTo(0, y); }
+  else if ("lives" in d) { look.n += 12; const y = scrollY; lives(); scrollTo(0, y); } else if ("any" in d) { let p; do p = Math.floor(Math.random() * np); while (age(p, last(p)) < 18); location.hash = "p" + p; }
+  else if ("copy" in d) { const un = s => { const x = document.createElement("i"); x.innerHTML = s; return x.textContent; }, t = chain(+d.copy).map(h => `Year ${year(T.day[h])}: ${T.who[h] === NONE ? "" : name(T.who[h]) + ": "}${un(plain(h))}.`).join("\n"); try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch (x) { b.textContent = "Could not copy"; } }
+});
 show();
+}
+open().then(app).catch(e => { $("main").innerHTML = `<div class="in" id="wait"><h1>This world could not be opened</h1><p>${esc(e.message || e)}</p><p class="soft">It needs a browser from 2023 or newer.</p></div>`; console.error(e); });
+}
 </script>
 </body>
 </html>

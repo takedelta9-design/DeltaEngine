@@ -13,6 +13,9 @@ pub mod folk;
 #[path = "past.rs"]
 pub mod past;
 
+#[path = "page.rs"]
+pub mod page;
+
 #[path = "risen.rs"]
 pub mod risen;
 
