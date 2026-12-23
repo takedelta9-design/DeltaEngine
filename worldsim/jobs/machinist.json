@@ -1,0 +1,203 @@
+{
+  "job": "machinist",
+  "titles": ["machinist"],
+  "about": "Turns steel to a hair, and keeps what turns from running hot.",
+  "years": 5,
+  "age": 16,
+  "taught": true,
+  "near": ["fitter", "smith"],
+  "draw": { "curious": 0.5, "hard": 0.4, "hot": -0.5 },
+  "hours": [6, 17],
+  "of": ["machine", "blade", "tools"],
+  "works": [
+    {
+      "id": "part to turn",
+      "to": "firm",
+      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Power station", "Farm", "Garage", "Haulage", "Fishing boats"],
+      "rate": 0.05,
+      "years": [185, 999],
+      "more": [
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 30 },
+        { "if": "firm.money", "from": -0.5, "to": 2, "times": 1.6 },
+        { "if": "firm.people", "from": 3, "to": 40, "times": 1.8 }
+      ],
+      "days": 14,
+      "wait": 80,
+      "costs": 2,
+      "risk": 0.14,
+      "alone": 0.03,
+      "says": "a part had to be turned to size",
+      "done": [
+        { "till": 4, "who": "client" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.005, "says": "made a part that dropped into place without a tap" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "till": -14, "who": "client" },
+        { "need": "machinist/part to turn", "who": "client", "same": true, "with": "worker", "p": 0.3, "after": [2, 20] },
+        { "need": "engineer/engine that fails", "who": "client", "p": 0.05, "after": [30, 300] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.03, "says": "cut a week of good steel to the wrong size" },
+        { "tie": -0.2, "who": "worker", "to": "boss", "p": 0.1 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "till": -25, "who": "client" },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "client", "p": 0.2, "says": "waited on one small part that nobody could turn" }
+      ]
+    },
+    {
+      "id": "worn bearing",
+      "to": "firm",
+      "at": ["Engine works", "Coal pit", "Mine", "Cloth mill", "Mill and bakery", "Ironworks", "Brewery", "Power station", "Farm", "Garage", "Haulage", "Fishing boats"],
+      "rate": 0.09,
+      "years": [185, 999],
+      "more": [
+        { "if": "firm.is/Engine works", "from": 0, "to": 1, "times": 6 },
+        { "if": "firm.age", "from": 5, "to": 60, "times": 1.6 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.7 },
+        { "if": "firm.people", "from": 3, "to": 30, "times": 1.4 }
+      ],
+      "days": 2,
+      "wait": 14,
+      "costs": 2,
+      "risk": 0.1,
+      "alone": 0.25,
+      "of": ["machine"],
+      "says": "a bearing was running hot",
+      "done": [
+        { "feel": "pride", "by": 0.2, "of": "machine", "who": "worker", "p": 0.01, "says": "heard it run rough and had it changed before it seized" },
+        { "tie": 0.05, "who": "client", "p": 0.4 },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "till": -15, "who": "client" },
+        { "need": "machinist/worn bearing", "who": "client", "same": true, "with": "worker", "p": 0.4, "after": [3, 40] },
+        { "shut": 5, "who": "client", "p": 0.3 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "shut": 8, "who": "client" },
+        { "till": -40, "who": "client" },
+        { "need": "fire fighter/fire on the premises", "who": "client", "p": 0.03 },
+        { "need": "engineer/engine that fails", "who": "client", "p": 0.2 },
+        { "kill": "when a shaft broke loose from its bearing", "who": "staff", "share": 0.05, "p": 0.006, "call": "broke loose" },
+        { "feel": "anger", "by": 0.35, "of": "machine", "who": "bereaved", "so": "broke loose", "says": "said the bearing had screamed for a week and nobody came" },
+        { "news": "A shaft breaks loose at {place} after a week of running hot.", "weight": 0.5, "so": "broke loose" }
+      ]
+    },
+    {
+      "id": "a favour at the lathe",
+      "to": "person",
+      "rate": 0.0014,
+      "years": [185, 999],
+      "more": [
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 1.6 },
+        { "if": "person.age", "from": 18, "to": 14, "times": 0 }
+      ],
+      "days": 1,
+      "wait": 80,
+      "costs": 0.3,
+      "risk": 0.05,
+      "of": ["tools"],
+      "says": "wanted a small thing made that no shop sold",
+      "done": [
+        { "feel": "joy", "by": 0.14, "of": "tools", "who": "client", "p": 0.25, "says": "had a part turned after hours that no shop sold" },
+        { "tie": 0.25, "who": "client" },
+        { "feel": "joy", "by": 0.14, "of": "tools", "who": "street", "p": 0.08, "more": [{ "if": "who.age", "from": 12, "to": 14, "times": 0 }], "says": "was given a brass spinning top that {by} had turned" },
+        { "feel": "shame", "by": 0.14, "of": "work", "who": "worker", "p": 0.03, "says": "was caught using the works lathe on a job of their own", "call": "caught" },
+        { "tie": -0.2, "who": "worker", "to": "boss", "so": "caught" },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.04, "of": "tools", "who": "client", "p": 0.3, "says": "made do with a thing that wanted one small part" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "caught by the sleeve",
+      "rate": 0.012,
+      "years": [185, 999],
+      "more": [
+        { "if": "worker.years", "from": 10, "to": 30, "times": 1.6 },
+        { "if": "person.hot", "from": 0.4, "to": 0.9, "times": 1.6 },
+        { "if": "year", "from": 190, "to": 270, "times": 0.35 }
+      ],
+      "says": "had a loose sleeve caught in the lathe",
+      "then": [
+        { "kill": "when the lathe caught a loose sleeve", "who": "worker", "p": 0.05, "call": "dead" },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.7, "else": "dead" },
+        { "feel": "fear", "by": 0.35, "of": "machine", "who": "worker", "p": 0.6, "else": "dead" },
+        { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.35, "says": "saw {by} caught by the sleeve and could not reach the lever" },
+        { "need": "metalworker/guard for a machine", "who": "boss", "p": 0.4, "after": [5, 60] },
+        { "news": "A machinist at {place} is taken by their own lathe.", "weight": 0.5, "so": "dead" }
+      ]
+    },
+    {
+      "id": "chip in the eye",
+      "rate": 0.05,
+      "years": [185, 999],
+      "more": [
+        { "if": "year", "from": 215, "to": 270, "times": 0.3 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.6 }
+      ],
+      "of": ["blade"],
+      "says": "caught a chip of hot steel in the eye",
+      "then": [
+        { "hurt": [2, 8], "who": "worker", "lasting": 0.01, "p": 0.92, "call": "sore" },
+        { "hurt": [12, 30], "who": "worker", "lasting": 0.16, "else": "sore", "says": "lost the sight of an eye to a flying chip" }
+      ]
+    },
+    {
+      "id": "oil on the chest",
+      "rate": 0.006,
+      "years": [200, 999],
+      "of": ["sickness"],
+      "more": [
+        { "if": "worker.years", "from": 6, "to": 25, "times": 4 },
+        { "if": "year", "from": 260, "to": 300, "times": 0.4 }
+      ],
+      "says": "coughed from years of breathing the oil mist",
+      "then": [
+        { "need": "doctor/worn lungs", "who": "worker" },
+        { "feel": "fear", "by": 0.2, "of": "sickness", "who": "kin", "p": 0.3, "says": "lay listening to {by} cough in the night" }
+      ]
+    },
+    {
+      "id": "going deaf",
+      "rate": 0.012,
+      "years": [185, 999],
+      "more": [
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 0 },
+        { "if": "worker.years", "from": 4, "to": 25, "times": 3 },
+        { "if": "year", "from": 232, "to": 270, "times": 0.2 }
+      ],
+      "of": ["noise"],
+      "says": "could not hear a mate over the machines any longer",
+      "then": [
+        { "mark": "deaf", "on": "person", "who": "worker" },
+        { "hurt": [0, 0], "who": "worker", "lasting": 0.04 },
+        { "feel": "weary", "by": 0.2, "of": "noise", "who": "worker", "p": 0.45, "says": "asked at table for everything to be said again" }
+      ]
+    },
+    {
+      "id": "the machine that turns itself",
+      "rate": 0.01,
+      "years": [255, 999],
+      "more": [
+        { "if": "person.age", "from": 30, "to": 55, "times": 2.5 },
+        { "if": "firm.money", "from": -0.2, "to": 3, "times": 2 }
+      ],
+      "of": ["machine", "work"],
+      "says": "watched a machine do in an hour a week of their own work",
+      "then": [
+        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker", "p": 0.6 },
+        { "need": "programmer/system to write", "who": "boss", "p": 0.4 },
+        { "leave": "quits", "who": "worker", "p": 0.05, "says": "would not stand by and watch a machine do the craft" }
+      ]
+    }
+  ]
+}
