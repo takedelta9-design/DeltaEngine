@@ -1,0 +1,204 @@
+{
+  "job": "apprentice joiner",
+  "titles": ["apprentice joiner"],
+  "about": "Sweeps, fetches and watches, until the hands can make a whole thing; the master decides how that feels.",
+  "years": 5,
+  "near": [],
+  "draw": { "curious": 0.6, "hard": 0.3, "warm": 0.1 },
+  "hours": [6, 18],
+  "of": ["tools", "blade"],
+  "works": [
+    {
+      "id": "shop to sweep",
+      "to": "firm",
+      "at": ["Joinery"],
+      "rate": 4,
+      "more": [
+        { "if": "place.job/apprentice joiner", "from": 1, "to": 0, "times": 0 }
+      ],
+      "days": 20,
+      "wait": 30,
+      "risk": 0.14,
+      "alone": 0.85,
+      "of": ["tools"],
+      "says": "had shavings lying to be swept out of the shop",
+      "done": [
+        { "learn": 0.015, "who": "worker", "p": 0.4 },
+        { "feel": "weary", "by": 0.18, "of": "work", "who": "worker", "p": 0.002, "more": [{ "if": "who.age", "from": 30, "to": 29, "times": 0 }, { "if": "worker.years", "from": 6, "to": 12, "times": 3 }], "says": "was still pushing the broom at an age when others have a shop of their own" },
+        { "tie": -0.12, "who": "boss", "p": 0.025, "more": [{ "if": "who.hot", "from": 0.35, "to": 0.75, "times": 4 }, { "if": "who.warm", "from": 0.3, "to": 0.75, "times": 0.35 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 1.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 }, { "if": "who.mark/shouted at", "from": 0, "to": 1, "times": 2 }, { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 2 }, { "if": "worker.years", "from": 5, "to": 9, "times": 0 }] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "so": true, "more": [{ "if": "who.hot", "from": 0.45, "to": 0.6, "times": 0 }, { "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "was shouted at all season by {by} over a floor that was clean enough" },
+        { "feel": "anger", "by": 0.22, "of": "work", "who": "worker", "so": true, "more": [{ "if": "who.hot", "from": 0.6, "to": 0.45, "times": 0 }, { "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "got the rough side of {by}'s tongue all season and gave some of it back" },
+        { "feel": "fear", "by": 0.55, "of": "tools", "who": "worker", "so": true, "p": 0.05, "more": [{ "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "could not pick up a plane without hearing {by}" },
+        { "mark": "shouted at", "on": "person", "who": "worker", "so": true },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "so": true, "p": 0.12, "more": [{ "if": "who.mark/shouted at", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "heard the words of their own old master come out of their mouth at {by}" },
+        { "tie": 0.2, "who": "boss", "p": 0.025, "more": [{ "if": "who.warm", "from": 0.3, "to": 0.75, "times": 4 }, { "if": "who.hot", "from": 0.35, "to": 0.75, "times": 0.3 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 0.5 }, { "if": "who.mark/shown patiently", "from": 0, "to": 1, "times": 2 }, { "if": "worker.years", "from": 5, "to": 9, "times": 0 }] },
+        { "feel": "joy", "by": 0.2, "of": "work", "who": "worker", "so": true, "more": [{ "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "was shown by {by} how to read the grain of a board, with all the time in the world" },
+        { "learn": 0.06, "who": "worker", "so": true },
+        { "ease": "shame", "by": 0.4, "who": "worker", "so": true },
+        { "mark": "shown patiently", "on": "person", "who": "worker", "so": true },
+        { "feel": "joy", "by": 0.2, "of": "work", "who": "boss", "so": true, "p": 0.12, "more": [{ "if": "who.mark/shown patiently", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "stood behind {by} and showed it slowly, as they had once been shown" }
+      ],
+      "bad": [
+        { "till": -1, "who": "worker", "p": 0.4 },
+        { "tie": -0.12, "who": "boss", "p": 0.25, "more": [{ "if": "who.hot", "from": 0.35, "to": 0.75, "times": 4 }, { "if": "who.warm", "from": 0.3, "to": 0.75, "times": 0.35 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 1.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 }, { "if": "who.mark/shouted at", "from": 0, "to": 1, "times": 2 }, { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 2 }, { "if": "worker.years", "from": 5, "to": 9, "times": 0 }] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "so": true, "more": [{ "if": "who.hot", "from": 0.45, "to": 0.6, "times": 0 }, { "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "swept a finished peg into the stove and was called useless by {by}" },
+        { "feel": "anger", "by": 0.22, "of": "work", "who": "worker", "so": true, "more": [{ "if": "who.hot", "from": 0.6, "to": 0.45, "times": 0 }, { "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "was bawled out by {by} in front of a customer over the shavings, and has not forgiven it" },
+        { "feel": "fear", "by": 0.55, "of": "tools", "who": "worker", "so": true, "p": 0.1, "more": [{ "if": "who.age", "from": 24, "to": 32, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "could not pick up a plane without hearing {by}" },
+        { "mark": "shouted at", "on": "person", "who": "worker", "so": true },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "boss", "so": true, "p": 0.12, "more": [{ "if": "who.mark/shouted at", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "heard the words of their own old master come out of their mouth at {by}" },
+        { "learn": 0.04, "who": "worker", "else": true, "p": 0.6 },
+        { "need": "smith's mate/tools to sharpen", "who": "client", "p": 0.25 },
+        { "need": "sawyer/saw to sharpen", "who": "client", "p": 0.15 },
+        { "need": "watchman/fire seen in time", "who": "client", "p": 0.04 },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.04 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "work", "who": "client", "p": 0.3, "says": "waded in shavings with nobody to sweep them" },
+        { "need": "fire fighter/house fire", "who": "client", "p": 0.005 },
+        { "need": "watchman/fire seen in time", "who": "client", "p": 0.005 }
+      ]
+    },
+    {
+      "id": "first piece",
+      "to": "firm",
+      "at": ["Joinery"],
+      "rate": 0,
+      "days": 15,
+      "wait": 300,
+      "costs": 3,
+      "risk": 0.32,
+      "alone": 0,
+      "of": ["tools"],
+      "says": "had an apprentice at work on a first piece",
+      "done": [
+        { "feel": "pride", "by": 0.4, "of": "work", "who": "worker", "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }], "says": "finished a first piece that stood true on all its feet" },
+        { "learn": 0.1, "so": true },
+        { "feel": "joy", "by": 0.18, "of": "family", "who": "kin", "so": true, "p": 0.5, "says": "was given the first thing {by} ever made, and will not hear a word against it" },
+        { "pay": 4, "who": "worker", "so": true, "p": 0.15 },
+        { "feel": "joy", "by": 0.14, "of": "work", "who": "worker", "so": true, "p": 0.15, "says": "carried the first piece over to show {other}, who turned it over twice and asked for one" },
+        { "news": "A first piece made by {by} at {place} is so fine that people come to look at it.", "weight": 0.35, "so": true, "p": 0.02 },
+        { "feel": "pride", "by": 0.4, "of": "work", "who": "mates", "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }], "says": "finished a first piece that stood true on all its feet" },
+        { "learn": 0.1, "so": true },
+        { "tie": 0.25, "who": "boss", "p": 0.35, "more": [{ "if": "who.warm", "from": 0.3, "to": 0.75, "times": 4 }, { "if": "who.hot", "from": 0.35, "to": 0.75, "times": 0.3 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 0.5 }, { "if": "who.mark/shown patiently", "from": 0, "to": 1, "times": 2 }, { "if": "who.warm", "from": 0.55, "to": 0.45, "times": 0 }] },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "held their breath while {by} looked the first piece over, and heard that it would do" },
+        { "mark": "shown patiently", "on": "person", "who": "worker", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "mates", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "held their breath while the master looked the first piece over, and heard that it would do" },
+        { "mark": "shown patiently", "on": "person", "who": "mates", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "tie": -0.2, "who": "boss", "p": 0.12, "more": [{ "if": "who.hot", "from": 0.35, "to": 0.75, "times": 4 }, { "if": "who.warm", "from": 0.3, "to": 0.75, "times": 0.35 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 1.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 }, { "if": "who.mark/shouted at", "from": 0, "to": 1, "times": 2 }, { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 2 }, { "if": "who.warm", "from": 0.45, "to": 0.55, "times": 0 }] },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "worker", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "heard {by} find nothing but faults in a first piece that was sound" },
+        { "mark": "shouted at", "on": "person", "who": "worker", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "mates", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "heard the master find nothing but faults in a first piece that was sound" },
+        { "mark": "shouted at", "on": "person", "who": "mates", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "name": 0.04 },
+        { "mark": "boards", "on": "person", "who": "worker", "for": 0, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "mark": "boards", "on": "person", "who": "mates", "for": 0, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] }
+      ],
+      "bad": [
+        { "till": -3, "who": "worker" },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "worker", "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }], "says": "split the last joint of a first piece, and weeks of work with it" },
+        { "need": "apprentice joiner/first piece", "who": "worker", "so": true, "p": 0.6, "after": [60, 300] },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "mates", "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }], "says": "split the last joint of a first piece, and weeks of work with it" },
+        { "need": "apprentice joiner/first piece", "who": "mates", "so": true, "p": 0.6, "after": [60, 300] },
+        { "tie": -0.35, "who": "boss", "p": 0.2, "more": [{ "if": "who.hot", "from": 0.35, "to": 0.75, "times": 4 }, { "if": "who.warm", "from": 0.3, "to": 0.75, "times": 0.35 }, { "if": "who.grief", "from": 0, "to": 0.5, "times": 1.8 }, { "if": "who.mark/drinks", "from": 0, "to": 1, "times": 2 }, { "if": "who.mark/shouted at", "from": 0, "to": 1, "times": 2 }, { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 2 }] },
+        { "feel": "fear", "by": 0.6, "of": "tools", "who": "worker", "so": true, "p": 0.4, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "watched {by} feed the first piece to the stove" },
+        { "mark": "shouted at", "on": "person", "who": "worker", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "fear", "by": 0.6, "of": "tools", "who": "mates", "so": true, "p": 0.4, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "watched the master feed the first piece to the stove" },
+        { "mark": "shouted at", "on": "person", "who": "mates", "so": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "learn": 0.07, "who": "worker", "else": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "joy", "by": 0.1, "of": "work", "who": "worker", "else": true, "p": 0.4, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "was told by {by} that everybody's first one leans" },
+        { "learn": 0.07, "who": "mates", "else": true, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }] },
+        { "feel": "joy", "by": 0.1, "of": "work", "who": "mates", "else": true, "p": 0.4, "more": [{ "if": "who.mark/boards", "from": 1, "to": 0, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "was told by the master that everybody's first one leans" }
+      ],
+      "undone": [
+        { "need": "apprentice joiner/first piece", "who": "client", "p": 0.5, "after": [100, 250] }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "set a first piece",
+      "rate": 1.2,
+      "of": ["tools"],
+      "more": [
+        { "if": "worker.years", "from": 2, "to": 1, "times": 0 },
+        { "if": "person.mark/first piece", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.age", "from": 28, "to": 36, "times": 0 }
+      ],
+      "says": "was given boards for a first piece",
+      "then": [
+        { "need": "apprentice joiner/first piece", "who": "worker", "more": [{ "if": "who.mark/first piece", "from": 0, "to": 1, "times": 0 }] },
+        { "mark": "boards", "on": "person", "who": "worker", "for": 3, "more": [{ "if": "who.mark/first piece", "from": 0, "to": 1, "times": 0 }] },
+        { "mark": "first piece", "on": "person", "who": "worker" }
+      ]
+    },
+    {
+      "id": "fool's errand",
+      "rate": 1.3,
+      "of": ["tools"],
+      "more": [
+        { "if": "worker.years", "from": 0, "to": 1, "times": 0 },
+        { "if": "person.age", "from": 24, "to": 30, "times": 0 }
+      ],
+      "says": "was sent on a fool's errand",
+      "then": [
+        { "tie": 0.12, "who": "mates", "p": 0.5 },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "worker", "p": 0.6, "more": [{ "if": "who.hot", "from": 0.6, "to": 0.45, "times": 0 }], "says": "was sent across the whole place for a left-handed plane, and did not find it funny" },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "worker", "else": true, "p": 0.5, "says": "was sent for a bucket of steam, and has laughed about it since" }
+      ]
+    },
+    {
+      "id": "chisel in the hand",
+      "rate": 0.16,
+      "of": ["blade"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.8, "times": 0.4 },
+        { "if": "worker.years", "from": 0, "to": 4, "times": 0.5 },
+        { "if": "person.grief", "from": 0, "to": 0.4, "times": 1.6 },
+        { "if": "person.hot", "from": 0.45, "to": 0.8, "times": 1.5 }
+      ],
+      "says": "drove a chisel into the hand that held the wood",
+      "then": [
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [3, 14], "who": "worker", "lasting": 0.02, "else": true },
+        { "need": "healer/fever to watch", "who": "worker", "so": true, "p": 0.1, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "feel": "fear", "by": 0.45, "of": "blade", "who": "worker", "p": 0.02, "says": "cannot look at the edge of a chisel since it went through a hand" }
+      ]
+    },
+    {
+      "id": "glue pot",
+      "rate": 0.08,
+      "years": [1, 219],
+      "of": ["fire"],
+      "more": [
+        { "if": "worker.years", "from": 1, "to": 6, "times": 0.4 },
+        { "if": "person.hot", "from": 0.45, "to": 0.8, "times": 1.6 }
+      ],
+      "says": "upset the boiling glue pot over a hand",
+      "then": [
+        { "need": "doctor/burn", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [2, 10], "who": "worker", "lasting": 0.01, "else": true },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "worker", "p": 0.03, "says": "keeps well back from the glue pot since it went over" }
+      ]
+    },
+    {
+      "id": "fingers in the machine",
+      "rate": 0.022,
+      "years": [150, 999],
+      "of": ["blade", "machine"],
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.bold", "from": 0.4, "to": 0.8, "times": 1.8 },
+        { "if": "year", "from": 245, "to": 285, "times": 0.3 }
+      ],
+      "says": "put a hand too near the spinning cutter",
+      "then": [
+        { "kill": "at the saw bench of the joinery", "who": "worker", "p": 0.005 },
+        { "hurt": [12, 35], "who": "worker", "lasting": 0.14, "p": 0.35, "says": "left two fingers on the saw bench of the joinery" },
+        { "need": "doctor/deep wound", "who": "worker", "else": true },
+        { "feel": "fear", "by": 0.55, "of": "blade", "who": "worker", "p": 0.15, "says": "cannot stand beside a running saw any more" },
+        { "feel": "fear", "by": 0.14, "of": "machine", "who": "mates", "p": 0.15, "says": "saw what the cutter did to {by}'s hand" },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "boss", "p": 0.5, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "had put {by} to the machine before they were ready for it" }
+      ]
+    }
+  ]
+}
