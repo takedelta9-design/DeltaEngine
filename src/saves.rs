@@ -602,6 +602,15 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    // what the player did for somebody comes back as it was, a line that says less is none, and a game from before has done nothing
+    #[test]
+    fn deeds_are_kept() {
+        let deeds = vec![Deed { day: 109_665, who: 70_610, what: u64::MAX - 5, since: 109_610 }, Deed { day: 109_666, who: 3, what: 0, since: 109_666 }];
+        let text = Save { world: "42".into(), deeds: deeds.clone(), ..Default::default() }.text();
+        assert_eq!(Save::read(&text).unwrap().deeds, deeds);
+        assert_eq!(Save::read(&text.replace(" 109610", "")).unwrap().deeds, deeds[1..]);
+        assert!(Save::read(&Save { world: "42".into(), ..Default::default() }.text()).unwrap().deeds.is_empty());
+    }
     // what is known of a broken piece is written down with it; a game from before says nothing
     #[test]
     fn saves_litter() {

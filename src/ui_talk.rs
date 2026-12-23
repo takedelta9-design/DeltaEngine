@@ -98,8 +98,10 @@ impl Talk {
         use winit::keyboard::KeyCode::*;
         let n = self.lines().len();
         let digits = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        if self.busy.is_some() {
+            return digits.contains(&k) || matches!(k, Digit0 | ArrowUp | ArrowDown | KeyE | Enter | NumpadEnter | Escape); // there is nothing to choose now
+        }
         match k {
-            _ if self.busy.is_some() => {}
             Digit0 if n > 9 => if !again { (self.at, self.choice) = (n - 1, Some(n - 1)) },
             ArrowUp => self.at = (self.at + n - 1) % n,
             ArrowDown => self.at = (self.at + 1) % n,
@@ -139,6 +141,7 @@ impl Talk {
         if let Some(t) = self.busy {
             // in the dark in between it gets done, and the hours are gone
             self.busy = (t + dt < DARK).then_some(t + dt);
+            self.choice = None; // (a click in the dark)
             if let Some(j) = self.job.filter(|_| t <= DARK * 0.5 && t + dt > DARK * 0.5) {
                 crate::today::did(j.who, j.what, j.since);
                 self.passed += j.hours;
