@@ -41,6 +41,7 @@
         { "need": "doctor/broken bone", "who": "other", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.25 },
         { "need": "bonesetter/bone to set", "who": "other", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.25 },
         { "feel": "fear", "by": 0.2, "of": "road", "who": "other", "p": 0.3, "says": "fell where the grit had been thrown too thin" },
+        { "need": "fire fighter/people in a wreck", "who": "street", "p": 0.01, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
         { "need": "delivery driver/snowed-in customer", "p": 0.15 },
         { "feel": "shame", "by": 0.12, "of": "work", "who": "worker", "p": 0.15, "says": "was blamed for a fall on a corner left unstrewn" },
         { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "an old neighbour died on the corner that was left bare" },
@@ -55,6 +56,7 @@
         { "feel": "fear", "by": 0.35, "of": "road", "who": "other", "p": 0.5, "more": [{ "if": "who.age", "from": 65, "to": 50, "times": 0 }], "says": "dared not go out alone while the ice lay, after a fall" },
         { "need": "doctor/broken bone", "who": "all", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "who.age", "from": 45, "to": 75, "times": 2.5 }], "share": 0.006, "p": 0.4 },
         { "need": "bonesetter/bone to set", "who": "all", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "who.age", "from": 45, "to": 75, "times": 2.5 }], "share": 0.006, "p": 0.4 },
+        { "need": "fire fighter/people in a wreck", "who": "street", "p": 0.025, "more": [{ "if": "year", "from": 201, "to": 199, "times": 0 }] },
         { "need": "delivery driver/snowed-in customer", "p": 0.25 },
         { "news": "Somebody dies on the ice in {place}, on a street nobody had strewn.", "weight": 0.8, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
       ]
@@ -185,6 +187,7 @@
       "id": "lying in the frost",
       "to": "person",
       "rate": 0.0008,
+      "years": [130, 999],
       "season": "winter",
       "more": [
         { "if": "place.warm", "from": 9, "to": 14, "times": 0 },
@@ -199,7 +202,7 @@
       "risk": 0.1,
       "alone": 0.45,
       "dues": true,
-      "near": ["watchman", "delivery driver"],
+      "near": ["delivery driver", "police officer"],
       "of": ["cold", "night"],
       "says": "lay out in the frost one night",
       "done": [
@@ -210,13 +213,13 @@
         { "need": "healer/fever to watch", "who": "client", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.4 }
       ],
       "bad": [
-        { "kill": "of cold in the street, found too late", "p": 0.5, "who": "client" },
+        { "kill": "of cold in the street, found too late", "p": 0.3, "who": "client" },
         { "feel": "grief", "by": 0.3, "of": "cold", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "turned over a heap in the frost and it was {by}" },
         { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.6 },
         { "need": "healer/fever to watch", "who": "client", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.6 }
       ],
       "undone": [
-        { "kill": "of cold in the street before anybody came by", "p": 0.3, "who": "client" },
+        { "kill": "of cold in the street before anybody came by", "p": 0.5, "who": "client" },
         { "feel": "fear", "by": 0.2, "of": "cold", "who": "client", "says": "lay freezing until daylight" },
         { "need": "doctor/high fever", "who": "client", "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }], "p": 0.5 },
         { "need": "healer/fever to watch", "who": "client", "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }], "p": 0.5 }
@@ -234,10 +237,10 @@
       "of": ["road"],
       "says": "was run down while working in the road",
       "then": [
+        { "feel": "fear", "by": 0.12, "of": "road", "who": "mates", "p": 0.15, "says": "saw a workmate go under the wheels" },
         { "kill": "under a wheel while mending the road", "p": 0.025, "who": "worker" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.8 },
-        { "feel": "fear", "by": 0.35, "of": "road", "who": "worker", "p": 0.6 },
-        { "feel": "fear", "by": 0.12, "of": "road", "who": "mates", "p": 0.15, "says": "saw a workmate go under the wheels" }
+        { "feel": "fear", "by": 0.35, "of": "road", "who": "worker", "p": 0.6 }
       ]
     },
     {
@@ -266,7 +269,7 @@
       "of": ["tools"],
       "says": "wrecked the back with shovel and barrow",
       "then": [
-        { "hurt": [5, 25], "lasting": 0.07, "who": "worker" },
+        { "hurt": [5, 25], "lasting": 0.07, "who": "worker", "says": "lay flat for weeks and could not turn over" },
         { "feel": "weary", "by": 0.15, "of": "work", "who": "worker", "says": "could not straighten up of a morning any more" }
       ]
     },
