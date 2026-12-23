@@ -14,7 +14,8 @@ pub const ALL: [Item; 9] = [Item::Hammer, Item::Trowel, Item::Ladle, Item::Hatch
 pub fn choose(trade: Option<u8>, what: Do, sort: Option<Sort>) -> Option<Item> {
     use Item::*;
     match what {
-        Do::Sleep | Do::Eat | Do::Rest | Do::Visit | Do::Stroll => None,
+        Do::Sleep | Do::Eat | Do::Rest | Do::Visit | Do::Stroll | Do::Wed | Do::Mourn | Do::Away => None,
+        Do::Haul => Some(Basket),
         Do::Cook => Some(Ladle),
         Do::Wash => Some(Rag),
         Do::Buy => Some(Basket),

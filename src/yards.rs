@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use worldsim::people::book::Book;
 use worldsim::people::trades::*;
+#[path = "works.rs"]
+pub mod works;
 
 // ---- the shapes (yards.wgsl has the same numbers, and as many corners)
 pub const BOX: u32 = 0;
@@ -23,8 +25,9 @@ pub const ROUND: u32 = 2; // eight sides and a top: barrels, trunks, wells
 pub const BLOB: u32 = 3; // a rough ball: leaves, bushes, heaps of vegetables
 pub const CONE: u32 = 4; // eight sides to a point: hay, coal, spires
 pub const WHEEL: u32 = 5; // a round disc that stands, its axis along z
-const SHAPES: usize = 6;
-const CORNERS: [u32; SHAPES] = [36, 18, 72, 60, 24, 96];
+pub const LEAN: u32 = 6; // a beam or a board that rises along z: rafters, ladders, rows of tiles
+const SHAPES: usize = 7;
+const CORNERS: [u32; SHAPES] = [36, 18, 72, 60, 24, 96, 36];
 // ---- what a surface looks like
 pub const PLAIN: u32 = 0;
 pub const BOARDS: u32 = 1;
@@ -1109,7 +1112,8 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let Some(inner) = own.inner else { continue };
         let openings = build::openings(&inner);
         let door = build::front_door(&openings).at;
-        let houses = towns::near(own.at, 22.0).into_iter().filter(|s| !s.deck).collect();
+        // (what will be built this year has its ground already)
+        let houses = towns::near(own.at, 22.0).into_iter().filter(|s| !s.deck).chain(t.due.iter().filter(|s| off(own.at, s.at).length() < 22.0 + s.half.length()).copied()).collect();
         let mut y = Yard { own, houses, ways, centres: centres.clone(), door, facts: inner.facts, dice: Dice(inner.seed ^ 0x7a2d), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
         if inner.trade == crate::houses::HOME {
             let w = who(book, inner.seed);
@@ -1172,6 +1176,10 @@ fn cell(c: (i32, i32)) -> Option<Arc<Cell>> {
 // ---------------------------------------------------------------- for those who walk about
 // everything one bumps into near a place (from the middle of the world): what is found, at most twice when it lies in two cells
 fn blocks_near(p: DVec2, mut f: impl FnMut(&Block)) {
+    yard_blocks(p, &mut f);
+    works::blocks(p, 3.0, f);
+}
+fn yard_blocks(p: DVec2, mut f: impl FnMut(&Block)) {
     // (a yard reaches at most 24 m beyond the cell of its building)
     let (lo, hi) = (cell_of(p - DVec2::splat(24.0)), cell_of(p + DVec2::splat(24.0)));
     for j in lo.1..=hi.1 {
@@ -1244,6 +1252,35 @@ pub fn each_block(p: DVec2, far: f32, mut f: impl FnMut(DVec2, Vec2, Vec2)) {
             }
         }
     }
+    works::blocks(p, far, |b| f(b.at, b.along, b.half));
+}
+// how many things the yards have within `far` of a place, those that are drawn from far away and all
+#[cfg(test)]
+pub fn things_near(p: DVec2, far: f32) -> (usize, usize) {
+    let (lo, hi) = (cell_of(p - DVec2::splat(far as f64)), cell_of(p + DVec2::splat(far as f64)));
+    let l = (lo.1..=hi.1).flat_map(|j| (lo.0..=hi.0).map(move |i| (i, j))).filter_map(cell);
+    l.fold((0, 0), |n, c| (n.0 + c.big, n.1 + c.items.len()))
+}
+// whether somebody can stand there: dry, in no house and clear of everything by so much
+pub fn free(p: DVec2, r: f32) -> bool {
+    let mut free = clear(p, r);
+    if free {
+        works::blocks(p, 3.0, |b| free &= beyond(b, p) > r);
+    }
+    free
+}
+fn beyond(b: &Block, p: DVec2) -> f32 {
+    let d = off(b.at, p);
+    let q = Vec2::new(d.dot(b.along), d.dot(Vec2::new(-b.along.y, b.along.x)));
+    (q - q.clamp(-b.half, b.half)).length()
+}
+// the same without what is there only for some days (works.rs)
+fn clear(p: DVec2, r: f32) -> bool {
+    let mut free = dry(p) && towns::near(p, r + 1.0).iter().all(|s| s.deck || (s.mine(p).abs() - s.half).max(Vec2::ZERO).length() > r);
+    if free {
+        yard_blocks(p, |b| free &= beyond(b, p) > r);
+    }
+    free
 }
 // the lamps of the squares and before the larger buildings near a place: where their flames are (x and z from the middle of the world)
 #[allow(dead_code)] // (lamps.rs asks, when it is in)
@@ -1287,6 +1324,8 @@ pub struct Yards {
     held: std::cell::RefCell<HashMap<(i32, i32), Option<Held>>>,
     seen: std::cell::RefCell<Seen>,
     towers: std::cell::OnceCell<Option<Held>>,
+    works: std::cell::RefCell<Vec<(Arc<works::Group>, Option<Held>, f32)>>, // what comes and goes, and how far off it is
+    carts: std::cell::RefCell<(Vec<works::Cart>, Option<Held>)>,
     told: std::cell::RefCell<Vec<(i32, i32)>>, // the cells whose things the rays have now
     planted: std::cell::RefCell<Vec<(i32, i32)>>, // the cells whose trees the forest has
     balls: bool, // trees of balls instead of the forest's
@@ -1377,7 +1416,7 @@ impl Yards {
         let bg_casc = which.iter().map(|w| group(&casc, &[g0(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub(&[0u8; 64]));
         let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Yards { device: d.clone(), held: Default::default(), seen: Default::default(), towers: Default::default(), told: Default::default(), planted: Default::default(), balls: false, draw, bg, casc, bg_casc, sun, suns, bg_sun })
+        Some(Yards { device: d.clone(), held: Default::default(), seen: Default::default(), towers: Default::default(), works: Default::default(), carts: Default::default(), told: Default::default(), planted: Default::default(), balls: false, draw, bg, casc, bg_casc, sun, suns, bg_sun })
     }
     // for pictures without a forest: its trees are made of balls
     pub fn without_forest(&mut self) {
@@ -1394,6 +1433,32 @@ impl Yards {
             let n = l.len();
             hold(&self.device, &l, n)
         });
+        // ---- what comes and goes: only what has changed is given to the card, a piece a picture
+        let mut other = false;
+        {
+            let mut mine = self.works.borrow_mut();
+            let now = works::laid();
+            mine.retain(|w| now.iter().any(|g| g.key == w.0.key) || { other = true; false });
+            let mut left = most.max(1);
+            for g in now {
+                let at = mine.iter().position(|w| w.0.key == g.key);
+                if at.is_some_and(|k| Arc::ptr_eq(&mine[k].0, &g)) || left == 0 {
+                    continue;
+                }
+                (left, other) = (left - 1, true);
+                let h = g.held(&self.device);
+                match at { Some(k) => mine[k] = (g, h, 0.0), None => mine.push((g, h, 0.0)) }
+            }
+            mine.iter_mut().for_each(|w| w.2 = off(at, w.0.at).length());
+            let carts: Vec<works::Cart> = works::rolling().into_iter().filter(|c| off(at, c.at).length() < NEAR + 40.0).take(8).collect();
+            let mut mine = self.carts.borrow_mut();
+            if mine.0 != carts {
+                let mut l: Vec<Item> = carts.iter().flat_map(works::cart).collect();
+                l.sort_by_key(|i| i.shape);
+                let n = l.len();
+                *mine = (carts, hold(&self.device, &l, n));
+            }
+        }
         let mut held = self.held.borrow_mut();
         let mut seen = self.seen.borrow_mut();
         *seen = Default::default();
@@ -1461,9 +1526,11 @@ impl Yards {
             let mut close: Vec<(i32, i32)> = seen.shade.iter().map(|c| c.0).filter(|c| held[c].is_some()).collect();
             close.sort_unstable();
             let mut told = self.told.borrow_mut();
-            if *told != close {
+            if *told != close || other {
                 let towers = self.towers.get().into_iter().flatten().flat_map(|h| &h.cast);
-                let list = close.iter().filter_map(|c| held[c].as_ref()).flat_map(|h| &h.cast).chain(towers).copied().collect();
+                let works = self.works.borrow();
+                let works = works.iter().filter_map(|w| w.1.as_ref()).flat_map(|h| &h.cast);
+                let list = close.iter().filter_map(|c| held[c].as_ref()).flat_map(|h| &h.cast).chain(towers).chain(works).copied().collect();
                 rays::cast(rays::From::Yards, list);
                 *told = close;
             }
@@ -1491,6 +1558,17 @@ impl Yards {
             }
         }
     }
+    // what comes and goes, as far off as `far`; the small things of it only near by
+    fn show_works(&self, p: &mut wgpu::RenderPass, far: f32) {
+        for (_, h, gap) in self.works.borrow().iter().filter(|w| w.2 < far) {
+            if let Some(h) = h {
+                Self::show(p, h, *gap < NEAR);
+            }
+        }
+        if let Some(h) = &self.carts.borrow().1 {
+            Self::show(p, h, true);
+        }
+    }
     pub fn draw(&self, p: &mut wgpu::RenderPass) {
         let s = self.seen.borrow();
         p.set_pipeline(&self.draw);
@@ -1500,6 +1578,7 @@ impl Yards {
             // (towers are few: all of them, the card leaves out what it does not see)
             Self::show(p, t, false);
         }
+        self.show_works(p, FAR + 40.0);
     }
     // into a cascade of the shadow maps (without rays)
     pub fn shade(&self, p: &mut wgpu::RenderPass, c: usize) {
@@ -1510,6 +1589,7 @@ impl Yards {
         if let Some(Some(t)) = self.towers.get() {
             Self::show(p, t, false);
         }
+        self.show_works(p, 180.0);
     }
     // into a map of the sun at close range, where the people get their shadows from
     pub fn cast(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
@@ -1526,6 +1606,7 @@ impl Yards {
         p.set_pipeline(&self.sun);
         p.set_bind_group(0, &self.bg_sun[k], &[]);
         self.show_all(&mut p, s.shade.iter().filter(|k| k.1).map(|k| (k.0, true)));
+        self.show_works(&mut p, NEAR);
     }
     // instances and triangles asked of the card last frame, for the pictures and the pull request
     pub fn counted(&self) -> (usize, usize) {
@@ -1592,7 +1673,7 @@ mod tests {
     #[test]
     fn the_card_has_the_same_numbers() {
         let text = include_str!("yards.wgsl");
-        for (name, is) in [("BOX", BOX), ("GABLE", GABLE), ("ROUND", ROUND), ("BLOB", BLOB), ("CONE", CONE), ("WHEEL", WHEEL), ("PLAIN", PLAIN), ("BOARDS", BOARDS), ("STONE", STONE), ("LEAVES", LEAVES), ("SOIL", SOIL), ("CLOTH", CLOTH), ("STRAW", STRAW), ("LOGS", LOGS), ("DARK", DARK), ("GLASS", GLASS), ("PAVE", PAVE)] {
+        for (name, is) in [("BOX", BOX), ("GABLE", GABLE), ("ROUND", ROUND), ("BLOB", BLOB), ("CONE", CONE), ("WHEEL", WHEEL), ("LEAN", LEAN), ("PLAIN", PLAIN), ("BOARDS", BOARDS), ("STONE", STONE), ("LEAVES", LEAVES), ("SOIL", SOIL), ("CLOTH", CLOTH), ("STRAW", STRAW), ("LOGS", LOGS), ("DARK", DARK), ("GLASS", GLASS), ("PAVE", PAVE)] {
             assert!(text.contains(&format!("const Y_{name}: u32 = {is}u;")), "{name} is {is} here");
         }
     }

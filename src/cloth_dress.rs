@@ -4,6 +4,9 @@ use super::cloth::Garment;
 use glam::{Vec2, Vec3};
 use worldsim::people::trades::*;
 
+// what the day asks for: nothing out of the ordinary, mourning, a wedding, their own or somebody else's
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Dress { #[default] Own, Black, Bride, Groom, Best }
 // what is known about somebody who is to be dressed
 #[derive(Clone, Copy, Debug)]
 pub struct Wearer {
@@ -12,11 +15,12 @@ pub struct Wearer {
     pub trade: Option<usize>, // none: at home, or nobody has said
     pub wealth: f32,          // of the household, 0 poor .. 1 rich (build::Facts)
     pub warm: f32,            // degrees where they are, that day and hour
+    pub dress: Dress,         // (whoever is dressed for a feast or a burial has left their work and its clothes at home: trade is none)
 }
 impl Wearer {
     // somebody of whom only the sex and the age are known: a household in the middle, a mild day
     pub fn plain(woman: bool, age: f32) -> Wearer {
-        Wearer { woman, age, trade: None, wealth: 0.4, warm: 14.0 }
+        Wearer { woman, age, trade: None, wealth: 0.4, warm: 14.0, dress: Dress::Own }
     }
 }
 
@@ -116,7 +120,25 @@ pub fn outfit(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> [Option<Garment>; 3] 
     let (old, young) = (w.age >= 62.0, w.age < 26.0);
     let (rich, poor) = (w.wealth >= 0.62, w.wealth < 0.34);
     let (cold, hot) = (w.warm < 9.0, w.warm > 20.0);
-    let own: &[Dye] = if rich { &RICH } else if poor { &POOR } else { &MIDDLING };
+    // ---- mourning, and those who marry
+    if matches!(w.dress, Dress::Black | Dress::Bride | Dress::Groom) {
+        let (black, bride) = (w.dress == Dress::Black, w.dress == Dress::Bride);
+        let cloth = if poor { FLAX } else { WOOL };
+        let r = rnd();
+        if w.woman {
+            if bride || r < 0.6 {
+                let mut g = garment(DRESS, 0, if bride { WHITE } else { BLACK }, if bride { COTTON } else { cloth });
+                (g.k[0], g.k[1]) = (if bride { 0.95 } else { 0.78 }, 1.0);
+                return [Some(g), None, (black && (cold || old)).then(|| garment(COAT, 2, BLACK, WOOL))];
+            }
+            return [Some(garment(BLOUSE, 0, BLACK, COTTON)), Some(garment(LONG_SKIRT, 1, BLACK, cloth)), (cold || r > 0.75).then(|| garment(if cold { COAT } else { JACKET }, 2, BLACK, WOOL))];
+        }
+        let dye = if black || r < 0.5 { BLACK } else if r < 0.8 { CHARCOAL } else { NAVY };
+        return [Some(garment(SHIRT, 0, WHITE, COTTON)), Some(garment(TROUSERS, 1, dye, cloth)), Some(garment(if black && (cold || r > 0.7) { COAT } else { JACKET }, 2, dye, WOOL))];
+    }
+    // (one's best clothes are the best one has)
+    let rich = rich || w.dress == Dress::Best && !poor;
+    let own: &[Dye] = if rich { &RICH } else if poor && w.dress != Dress::Best { &POOR } else { &MIDDLING };
     let job = w.trade.filter(|_| w.age < 70.0).map(work_of);
 
     // the old keep to dark cloth
@@ -233,6 +255,9 @@ pub struct Hat {
 
 pub fn hat(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Option<Hat> {
     use HatKind::*;
+    if matches!(w.dress, Dress::Bride | Dress::Groom) || w.dress == Dress::Black && !w.woman {
+        return None; // (men take theirs off)
+    }
     let job = w.trade.filter(|_| w.age < 70.0);
     let below = matches!(job, Some(MINE | COLLIERY));
     let (bare, r) = (rnd() < 0.08, rnd());
@@ -293,6 +318,7 @@ pub fn hat(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> Option<Hat> {
         }
         Miner => (one(&[BLACK, WALNUT, CHARCOAL]), OCHRE),
     };
+    let (colour, trim) = if w.dress == Dress::Black { (BLACK, BLACK) } else { (colour, trim) };
     let lin = |d: Dye| super::cloth::dye(&d).to_array();
     Some(Hat { kind, colour: lin(colour), trim: lin(trim) })
 }
@@ -477,7 +503,7 @@ impl Extras {
 
 // `worn`: what outfit() gave them
 pub fn extras(w: &Wearer, worn: &[Option<Garment>; 3], rnd: &mut dyn FnMut() -> f32) -> Extras {
-    if w.age < 15.0 {
+    if w.age < 15.0 || matches!(w.dress, Dress::Black | Dress::Bride | Dress::Groom) {
         return Extras::default();
     }
     let job = w.trade.filter(|_| w.age < 70.0);
@@ -837,7 +863,7 @@ mod tests {
                         for warm in [-5.0, 14.0, 27.0] {
                             for _ in 0..4 {
                                 seed += 1;
-                                let w = Wearer { woman, age, trade, wealth, warm };
+                                let w = Wearer { woman, age, trade, wealth, warm, dress: Dress::Own };
                                 f(&w, outfit(&w, &mut dice(seed)));
                             }
                         }
@@ -1115,7 +1141,7 @@ mod tests {
     #[test]
     fn trades_look_different() {
         let of = |t| {
-            let w = Wearer { woman: false, age: 40.0, trade: Some(t), wealth: 0.5, warm: 14.0 };
+            let w = Wearer { woman: false, age: 40.0, trade: Some(t), wealth: 0.5, warm: 14.0, dress: Dress::Own };
             (0..40).map(|s| outfit(&w, &mut dice(s)).map(|g| g.map(|g| (g.wear, g.colour().to_array().map(|c| (c * 100.0) as i32))))).collect::<std::collections::HashSet<_>>()
         };
         let l = [of(MINE), of(DOCTOR), of(FARM), of(BAKER), of(BOATS), of(SMITH)];

@@ -5,7 +5,9 @@
 //   - a day lasts an hour; the sun goes with it
 //   - nobody under eighteen has a body
 use crate::creator::settle::Settle;
-use crate::creator::cloth_dress::Wearer;
+use crate::creator::cloth_dress::{Dress, Wearer};
+use crate::doings::{self, Part, GROUND};
+use crate::yards::works;
 use crate::creator::{Looks, Scene, Stock};
 use crate::human::motion::Carriage;
 use crate::houses::{way_of, Use, HOME};
@@ -26,21 +28,28 @@ pub const MOST: usize = 34; // bodies
 const SEEN: f32 = 78.0; // from so far they have one, outside
 const GONE: f32 = 100.0;
 const ROOMS: f32 = 13.0; // the same for people in a house, from its walls
-const ADULT: i32 = 18;
+pub const ADULT: i32 = 18;
+const SHAFT: f32 = 1.7; // metres from the middle of a cart to whoever pulls it
+const STANDS_BY: f32 = 35.0; // seconds
 const TURNS: f32 = 0.5; // radians: less than this the head turns alone, more they step round
 
 // ---------------------------------------------------------------- the day
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Do { Sleep, Wash, Cook, Eat, Rest, Work, Buy, Drink, Visit, Garden, Stroll }
+pub enum Do { Sleep, Wash, Cook, Eat, Rest, Work, Buy, Drink, Visit, Garden, Stroll, Wed, Mourn, Haul, Away }
 impl Do {
     pub fn outside(self) -> bool {
-        matches!(self, Do::Garden | Do::Stroll)
+        matches!(self, Do::Garden | Do::Stroll | Do::Wed | Do::Mourn | Do::Haul | Do::Away)
     }
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Deed {
     pub what: Do,
-    pub house: u32, // a place in Towns::solids: where, or near which
+    pub house: u32, // a place in Towns::solids: where, or near which. From GROUND on: one of those of doings.rs, under the sky
+}
+impl Deed {
+    pub fn outside(self) -> bool {
+        self.what.outside() || self.house >= GROUND
+    }
 }
 pub struct Dweller {
     pub who: u32,
@@ -49,6 +58,7 @@ pub struct Dweller {
     pub woman: bool,
     pub age: i32,
     pub wealth: f32, // of the household, 0 poor .. 1 rich: it shows in their clothes
+    pub part: Option<Arc<Part>>, // what is out of the ordinary for them today
     kin: u32,
     rank: u32, // which of those at home
     seed: u32,
@@ -61,6 +71,7 @@ pub struct Town {
     shops: Vec<u32>,
     inns: Vec<u32>,
     homes: HashMap<u32, u32>, // person -> building, for visits
+    hauls: Vec<doings::Haul>, // who moves house today
 }
 struct Dice(u32);
 impl Dice {
@@ -89,8 +100,11 @@ fn hours(trade: usize, shift: u32, day: i32) -> Option<(f32, f32)> {
         _ => if day == 5 { (6.9, 12.5) } else { (6.9, 16.3) },
     })
 }
-fn walk(t: &towns::Towns, a: u32, b: u32) -> f32 {
-    if a == b { 0.0 } else { towns::off(t.solids[a as usize].at, t.solids[b as usize].at).length() * ROUND / PACE / HOUR }
+pub fn walk(t: &towns::Towns, a: u32, b: u32) -> f32 {
+    if a == b { 0.0 } else { towns::off(lies(t, a), lies(t, b)).length() * ROUND / PACE / HOUR }
+}
+fn lies(t: &towns::Towns, k: u32) -> DVec2 {
+    match t.solids.get(k as usize) { Some(s) => s.at, None => doings::ground(k).map_or(DVec2::ZERO, |g| g.at) }
 }
 // near: which of these is the closest to a building
 fn nearest(t: &towns::Towns, l: &[u32], to: u32) -> Option<u32> {
@@ -108,15 +122,35 @@ impl Town {
             let wealth = crate::build::of_home(b, *h, 0.0).wealth;
             for (rank, p) in l.into_iter().enumerate() {
                 let job = b.works_at(p, b.today - 1).and_then(|f| Some((*firms.get(&f)?, b.trade(f) as u8)));
-                all.push(Dweller { who: p, home, job, woman: b.is_woman(p), age: b.age(p, b.today), wealth, kin: b.family_of(p), rank: rank as u32, seed: worldsim::grid::hash(p ^ 0x7ea1), day: i32::MIN, plan: vec![] });
+                all.push(Dweller { who: p, home, job, woman: b.is_woman(p), age: b.age(p, b.today), wealth, part: None, kin: b.family_of(p), rank: rank as u32, seed: worldsim::grid::hash(p ^ 0x7ea1), day: i32::MIN, plan: vec![] });
             }
         }
         let of = |kinds: &[usize]| -> Vec<u32> { b.businesses(place).iter().filter(|f| b.shop(**f).to > b.today && kinds.contains(&b.trade(**f))).filter_map(|f| firms.get(f).copied()).collect() };
         let homes = all.iter().map(|d| (d.who, d.home)).collect();
+        // who has something out of the ordinary to do, and who comes from elsewhere for it
+        if let Some(day) = doings::of(b) {
+            all.iter_mut().for_each(|d| d.part = day.part(place, d.who));
+            for p in day.strangers(place) {
+                let Some((part, edge)) = day.part(place, *p).and_then(|q| Some((q.clone(), q.away?))) else { continue };
+                let home = part.home.unwrap_or(edge);
+                let wealth = if (b.home(*p) as usize) < b.homes { crate::build::of_home(b, b.home(*p), 0.0).wealth } else { 0.4 };
+                all.push(Dweller { who: *p, home, job: None, woman: b.is_woman(*p), age: b.age(*p, b.today), wealth, part: Some(part), kin: b.family_of(*p), rank: 0, seed: worldsim::grid::hash(p ^ 0x7ea1), day: i32::MIN, plan: vec![] });
+            }
+        }
+        let hauls = doings::of(b).map_or(vec![], |d| d.hauls.iter().filter(|h| h.places.contains(&place)).cloned().collect());
         let _ = t;
-        Some(Town { place, all, shops: of(&[SHOP, BAKER]), inns: of(&[INN]), homes })
+        Some(Town { hauls, place, all, shops: of(&[SHOP, BAKER]), inns: of(&[INN]), homes })
     }
+    // their day: an ordinary one, and over it what is out of the ordinary
     fn plan(&self, b: &Book, i: usize, day: i32) -> Vec<(f32, Deed)> {
+        let (Some(t), d) = (towns::get(), &self.all[i]) else { return vec![] };
+        let l = if d.home < GROUND { self.ordinary(b, i, day) } else { vec![] };
+        match &d.part {
+            Some(p) => with_part(t, d, l, p, day.rem_euclid(7)),
+            None => l,
+        }
+    }
+    fn ordinary(&self, b: &Book, i: usize, day: i32) -> Vec<(f32, Deed)> {
         let (Some(t), d) = (towns::get(), &self.all[i]) else { return vec![] };
         let mut r = Dice(d.seed ^ (day as u32).wrapping_mul(0x85eb_ca77));
         let mut habit = Dice(d.seed ^ 0x33);
@@ -235,8 +269,57 @@ impl Town {
         Some(Deed { what: Do::Visit, house: r.one(&l)? })
     }
 }
+fn with_part(t: &towns::Towns, d: &Dweller, mut l: Vec<(f32, Deed)>, p: &Part, week: i32) -> Vec<(f32, Deed)> {
+    // the same work somewhere else
+    if let Some((at, to)) = p.swap {
+        for x in l.iter_mut().filter(|x| x.1.house == at && matches!(x.1.what, Do::Work | Do::Eat)) {
+            x.1.house = to;
+        }
+    }
+    if let Some(to) = p.spare.filter(|_| week != 6) {
+        for x in l.iter_mut().filter(|x| (7.0..18.5).contains(&x.0) && matches!(x.1.what, Do::Garden | Do::Stroll | Do::Buy)) {
+            x.1 = Deed { what: Do::Work, house: to };
+        }
+    }
+    let Some(first) = p.deeds.first() else { return l };
+    // ---- up to then, in the middle, and afterwards
+    let gone = p.away.map(|house| Deed { what: Do::Away, house });
+    let from = gone.map_or(d.home, |g| g.house);
+    let set = first.0 - if first.1 { walk(t, from, first.2.house) } else { 0.0 };
+    let mut o: Vec<(f32, Deed)> = match gone {
+        Some(g) => vec![(0.0, g)],
+        None => {
+            // (they get ready at home, unless it is so early that they get up for it)
+            let ready = (set - 0.7).max(0.1);
+            let mut o: Vec<(f32, Deed)> = l.iter().copied().filter(|x| x.0 < ready).collect();
+            o.push((ready, Deed { what: if p.dress == Dress::Own { Do::Eat } else { Do::Wash }, house: d.home }));
+            o
+        }
+    };
+    let mut at = from;
+    for (h, by, deed) in &p.deeds {
+        let h = (h - if *by { walk(t, at, deed.house) } else { 0.0 }).max(o.last().map_or(0.0, |x| x.0 + 0.02));
+        o.push((h, *deed));
+        at = deed.house;
+    }
+    if p.till < 24.0 {
+        match (gone, p.home) {
+            (Some(g), None) => o.push((p.till, g)),
+            // (a house that is not finished: they go in at its door, and are not seen again today)
+            (_, Some(home)) if home >= GROUND => o.push((p.till, Deed { what: Do::Away, house: home })),
+            (_, home) => {
+                let home = home.unwrap_or(d.home);
+                let moved = |x: Deed| if x.house == d.home { Deed { house: home, ..x } } else { x };
+                let now = l.iter().rposition(|x| x.0 <= p.till);
+                o.push((p.till, now.map_or(Deed { what: Do::Rest, house: home }, |i| moved(l[i].1))));
+                o.extend(l.iter().filter(|x| x.0 > p.till).map(|x| (x.0, moved(x.1))));
+            }
+        }
+    }
+    o
+}
 // where in its list a home and a business stands: by their numbers in the book
-fn numbers() -> &'static (HashMap<u32, u32>, HashMap<u32, u32>) {
+pub fn numbers() -> &'static (HashMap<u32, u32>, HashMap<u32, u32>) {
     static ALL: OnceLock<(HashMap<u32, u32>, HashMap<u32, u32>)> = OnceLock::new();
     ALL.get_or_init(|| {
         let (mut h, mut f) = (HashMap::new(), HashMap::new());
@@ -255,7 +338,16 @@ pub struct Now {
     pub part: f32,  // how much of the way there is behind them, 1: they are there
     pub at: DVec2,
 }
+impl Now {
+    // out of the place, and not to be seen
+    pub fn gone(&self) -> bool {
+        self.deed.what == Do::Away && self.part >= 1.0
+    }
+}
 impl Dweller {
+    pub fn dress(&self) -> Dress {
+        self.part.as_ref().map_or(Dress::Own, |p| p.dress)
+    }
     // what they do at an hour of the day, and where on the way they are
     pub fn now(&self, hour: f32) -> Option<Now> {
         let t = towns::get()?;
@@ -264,7 +356,7 @@ impl Dweller {
         let from = if i > 0 { self.plan[i - 1].1 } else { deed };
         let way = walk(t, from.house, deed.house);
         let part = if way < 0.004 { 1.0 } else { ((hour - self.plan[i].0) / way).min(1.0) };
-        let (a, b) = (t.solids[from.house as usize].at, t.solids[deed.house as usize].at);
+        let (a, b) = (lies(t, from.house), lies(t, deed.house));
         Some(Now { i, deed, from, part, at: a + (towns::off(a, b) * part).as_dvec2() })
     }
 }
@@ -415,6 +507,7 @@ struct Errand {
     rank: u32,
     trade: Option<u8>,
     wealth: f32,
+    dress: Dress,
     from: From,
     deed: Deed,
     turn: u32,   // the how manieth place for the same deed
@@ -436,6 +529,7 @@ struct Arrival {
     goal: Goal,
     part: f32,
     body: Option<Box<Scene>>,
+    dress: Dress,
 }
 enum Ask { Book(Arc<Book>), Town(u32), Way(Box<Errand>) } // Book: another day has come, from now on this one counts
 enum Told { Town(Box<Town>), Way(Box<Arrival>), Lost(u32) }
@@ -483,7 +577,12 @@ impl Errands {
         let mut goal = Goal { way: r.of(-3.1, 3.1), seat: None, stay: f32::MAX, sort: None };
         let mut to: Option<(u32, usize, Vec2)> = None;
         let mut end: Option<DVec2> = None;
-        if e.deed.what.outside() || open {
+        let there = doings::ground(e.deed.house);
+        if let Some(g) = &there {
+            let (p, way, stay) = g.stand(e.who, e.turn);
+            end = Some(p);
+            (goal.way, goal.stay) = (way, stay);
+        } else if e.deed.what.outside() || open {
             end = match e.deed.what {
                 Do::Stroll => {
                     let s = t.solids[e.deed.house as usize].at;
@@ -522,8 +621,9 @@ impl Errands {
         };
         let (from, at) = match e.from {
             From::Here { house, at } => (house, at),
+            From::Doing(d) if d.house >= GROUND => (None, doings::ground(d.house)?.stand(e.who, 0).0),
             // they were in the first room, or before the house
-            From::Doing(d) if !d.what.outside() || d.house == e.deed.house => {
+            From::Doing(d) if !d.outside() || d.house == e.deed.house => {
                 let (i, _) = door(d.house)?;
                 (Some((d.house, 0, i)), DVec2::ZERO)
             }
@@ -555,14 +655,14 @@ impl Errands {
             let (woman, age) = (l.woman, l.age);
             let mut s = Box::new(Scene::from_stock(&self.stock, e.seed, Some(l)));
             // dressed for their work, their means and the season where they live (cloth_dress.rs)
-            let home = world::to_local2(t.solids[e.home as usize].at);
-            s.dress_for(&Wearer { woman, age, trade: e.trade.map(|t| t as usize), wealth: e.wealth, warm: crate::wild::warmth(home.x, home.y, crate::start_day()) });
+            let home = world::to_local2(lies(t, e.home));
+            s.dress_for(&Wearer { woman, age, trade: e.trade.map(|t| t as usize).filter(|_| e.dress == Dress::Own), wealth: e.wealth, warm: crate::wild::warmth(home.x, home.y, crate::start_day()), dress: e.dress });
             // what is slow about them is done here, so that it does not hold up the picture
             crate::studio::read_ahead(s.skin_file());
             s.ready_for_hero();
             s
         });
-        Some(Arrival { who: e.who, turn: e.turn, deed: e.deed, route, goal, part: e.part, body })
+        Some(Arrival { who: e.who, turn: e.turn, deed: e.deed, route, goal, part: e.part, body, dress: e.dress })
     }
 }
 
@@ -611,6 +711,8 @@ pub fn manner(seed: u32, day: i32, hour: f32, age: i32, trade: Option<u8>, what:
     }
     match what {
         Do::Stroll | Do::Garden => pace *= 0.8,
+        Do::Mourn => (pace, c.nod, c.swing) = (pace * 0.78, c.nod + 0.2, c.swing * 0.6),
+        Do::Haul => (pace, c.stoop) = (pace * 0.85, c.stoop + 0.08),
         Do::Work if hour < 9.0 => c.tempo *= 1.05,
         _ => {}
     }
@@ -665,6 +767,7 @@ pub struct Body {
     halt: f32,              // seconds they still stand, having got no further
     pub push: bool,         // through whatever holds them
     pub trade: Option<u8>,
+    dress: Dress,
     laden: bool,            // on the way from the shop, with what they bought
 }
 fn flat(way: f32) -> Vec3 {
@@ -694,7 +797,7 @@ fn ring_place(middle: Vec2, from: Vec2, others: &[Vec2]) -> Vec2 {
 }
 // what hands and back do at what stands there (motion.rs, play_emote: 8 table, 9 and 10 shelf, 12 table, 13 and 14 down to the ground)
 fn work_moves(what: Do, sort: Option<Sort>) -> &'static [usize] {
-    if !matches!(what, Do::Work | Do::Cook | Do::Wash | Do::Buy | Do::Garden) {
+    if !matches!(what, Do::Work | Do::Cook | Do::Wash | Do::Buy | Do::Garden | Do::Haul) {
         return &[];
     }
     match sort {
@@ -964,12 +1067,15 @@ pub struct Folk {
     asked: Vec<u32>, // towns on their way
     since: f32,
     turn: usize,
+    carts: HashMap<u32, works::Cart>, // of those who move house
+    stood: (u32, f32), // at whose wedding or burial the player stands, and for how many seconds
+    been: Vec<u32>, // and where they have stood long enough
     trouble: f32, // seconds since somebody told them off
     fresh: (f32, DVec2), // seconds since the player came here from far away
 }
 impl Default for Folk {
     fn default() -> Folk {
-        Folk { on: true, sun: true, rain: 0.0, warm: 10.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
+        Folk { on: true, sun: true, rain: 0.0, warm: 10.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, carts: HashMap::new(), stood: (0, 0.0), been: vec![], trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
     }
 }
 // how high the sun stands at an hour, and where. It never goes far under the horizon: nights are blue, not black
@@ -981,6 +1087,13 @@ pub fn sun(hour: f32) -> (f32, f32) {
     let n = if hour >= 20.0 { hour - 20.0 } else { hour + 4.0 }; // hours since it went down, of 9.6
     let low = (n / 0.8).min((9.6 - n) / 0.8).clamp(0.0, 1.0);
     (-6.0 * low, 180.0 + 180.0 * n / 9.6)
+}
+// (whoever is seen in two places today, at home and where they are on a visit: where they are now)
+fn found(towns: &[Town], who: u32, hour: f32) -> Option<&Dweller> {
+    let mut l = towns.iter().filter_map(|t| t.all.iter().find(|d| d.who == who));
+    let first = l.next()?;
+    let here = |d: &Dweller| d.now(hour).is_none_or(|n| !n.gone());
+    if here(first) { Some(first) } else { l.find(|d| here(d)).or(Some(first)) }
 }
 impl Folk {
     pub fn hour(&self) -> f32 {
@@ -1041,7 +1154,7 @@ impl Folk {
     }
     // everybody in the towns near the player, and what they do right now
     pub fn dweller(&self, who: u32) -> Option<&Dweller> {
-        self.towns.iter().find_map(|t| t.all.iter().find(|d| d.who == who))
+        found(&self.towns, who, self.hour())
     }
     // every home of the towns that are loaded, and whether somebody is in it and awake: the light in its windows. A home whose people have no
     // plan for today yet is left out. It looks through everybody: call it now and then, not every picture
@@ -1052,7 +1165,7 @@ impl Folk {
             let mut lit: HashMap<u32, bool> = t.all.iter().filter(|d| d.day == day).map(|d| (d.home, false)).collect();
             // (those who are visiting light the house they are in)
             for n in t.all.iter().filter(|d| d.day == day).filter_map(|d| d.now(hour)) {
-                if n.part >= 1.0 && !n.deed.what.outside() && n.deed.what != Do::Sleep {
+                if n.part >= 1.0 && !n.deed.outside() && n.deed.what != Do::Sleep {
                     if let Some(on) = lit.get_mut(&n.deed.house) {
                         *on = true;
                     }
@@ -1113,6 +1226,7 @@ impl Folk {
                 Told::Way(a) => self.arrive(npcs, player, st, *a),
             }
         }
+        self.carts(npcs, world::to_abs2(player.place));
         self.since += dt;
         if self.since < 0.35 {
             return;
@@ -1162,7 +1276,10 @@ impl Folk {
             let at = world::to_abs2(place);
             let far = towns::off(here, at).length();
             let out = match f.house { Some((k, _)) => inside::gap(&towns::get().unwrap().solids[k as usize], here) > ROOMS + 9.0 && far > 20.0, None => far > GONE };
-            let d = self.towns.iter().find_map(|t| t.all.iter().find(|d| d.who == f.who));
+            let d = found(&self.towns, f.who, hour);
+            // (gone down the road, or in other clothes than an hour ago: not before the player's eyes)
+            let unseen = far > 30.0 || f.house.is_some_and(|h| mine.is_none_or(|m| m.0 != h.0));
+            let out = out || f.deed.what == Do::Away && f.state == State::Stay && far > 16.0 || unseen && d.is_some_and(|d| d.dress() != f.dress);
             let (Some(d), false) = (d, out) else {
                 if !f.talk {
                     gone.push((n.id, f.who));
@@ -1196,7 +1313,7 @@ impl Folk {
             if f.state == State::Ask && !f.asked {
                 (f.asked, f.t) = (true, 0.0);
                 let house = f.house.map(|(k, s)| (k, s, towns::get().unwrap().solids[k as usize].mine(at)));
-                errands.push(Errand { who: f.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Here { house, at }, deed: f.deed, turn: f.turn, part: 0.0, make: None });
+                errands.push(Errand { who: f.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Here { house, at }, deed: f.deed, turn: f.turn, dress: d.dress(), part: 0.0, make: None });
             } else if f.state == State::Ask && f.t > 12.0 {
                 f.asked = false;
             }
@@ -1210,18 +1327,19 @@ impl Folk {
             self.free_spots(who);
         }
         self.meet(npcs, player, &book);
+        self.stand_by(npcs, player, long);
         // ---- who else would be seen
         let bodies: Vec<(u32, u32, f32)> = npcs.npcs.iter().filter_map(|n| Some((n.folk.as_ref()?.who, n.id, n.scene.place.distance(player.place)))).collect();
         let t = towns::get().unwrap();
         let mut want: Vec<(f32, usize, usize)> = vec![];
         for (a, town) in self.towns.iter().enumerate() {
             for (b, d) in town.all.iter().enumerate() {
-                let Some(n) = d.now(hour) else { continue };
+                let Some(n) = d.now(hour).filter(|n| !n.gone()) else { continue };
                 let far = towns::off(here, n.at).length();
                 if far > SEEN + 25.0 {
                     continue;
                 }
-                let inside = n.part >= 1.0 && !n.deed.what.outside();
+                let inside = n.part >= 1.0 && !n.deed.outside();
                 let gap = if inside { inside::gap(&t.solids[n.deed.house as usize], here) } else { far };
                 if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) {
                     want.push((gap + if inside { 0.0 } else { 4.0 }, a, b));
@@ -1245,7 +1363,7 @@ impl Folk {
             }
             let d = &self.towns[a].all[b];
             let n = d.now(hour).unwrap();
-            let e = Errand { who: d.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, from: From::Doing(n.from), deed: n.deed, turn: n.i as u32 * 16, part: n.part, make: Some(Looks { woman: d.woman, age: d.age as f32, kin: worldsim::grid::hash(d.kin) }) };
+            let e = Errand { who: d.who, home: d.home, seed: d.seed, rank: d.rank, trade: d.job.map(|j| j.1), wealth: d.wealth, dress: d.dress(), from: From::Doing(n.from), deed: n.deed, turn: n.i as u32 * 16, part: n.part, make: Some(Looks { woman: d.woman, age: d.age as f32, kin: worldsim::grid::hash(d.kin) }) };
             self.waits.insert(d.who, 0.0);
             errands.push(e);
         }
@@ -1309,7 +1427,7 @@ impl Folk {
         let state = if !there { State::Walk } else { State::Stay };
         let stay = if a.goal.stay < 1.0e6 { a.goal.stay * (worldsim::grid::hash(a.who) >> 24) as f32 / 256.0 } else { f32::MAX };
         let goal = if there { Goal { stay, ..a.goal } } else { a.goal };
-        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, book.today), None, a.deed.what, self.rain, self.warm), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, halt: 0.0, push: false, trade: None, laden: false };
+        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, book.today), None, a.deed.what, self.rain, self.warm), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, halt: 0.0, push: false, trade: None, dress: a.dress, laden: false };
         if !npcs.add(player, *sc, body, way) {
             self.free_spots(a.who);
         }
@@ -1326,7 +1444,7 @@ impl Folk {
         }
         let walks: Vec<(usize, Vec2, u32)> = npcs.npcs.iter().enumerate().filter_map(|(i, n)| {
             let f = n.folk.as_ref()?;
-            (f.state == State::Walk && f.house.is_none() && f.chat.is_none() && !f.talk && f.since > 45.0 && f.deed.what != Do::Work && !n.is_ragdoll_busy()).then_some((i, n.scene.place, f.who))
+            (f.state == State::Walk && f.house.is_none() && f.chat.is_none() && !f.talk && f.since > 45.0 && !matches!(f.deed.what, Do::Work | Do::Wed | Do::Mourn | Do::Haul | Do::Away) && !n.is_ragdoll_busy()).then_some((i, n.scene.place, f.who))
         }).collect();
         let knows = |a: u32, b: u32| book.home(a) == book.home(b) || book.bonds(a).iter().any(|k| k.who == b && k.like > 0.0);
         let mut busy = vec![false; walks.len()]; // stopped with somebody already: one word at a time
@@ -1377,12 +1495,70 @@ impl Folk {
             let d = n.scene.place.distance(player.place);
             let seen = d < 3.4 && in_sight(player.world_head(), n.scene.world_head());
             let Some(f) = n.folk.as_mut() else { continue };
-            if seen && f.greeted > 90.0 && !f.talk && f.state != State::Ask && self.known.get(&f.who).is_some_and(|l| *l > 0.05) && f.deed.what != Do::Sleep {
+            if seen && f.greeted > 90.0 && !f.talk && f.state != State::Ask && self.known.get(&f.who).is_some_and(|l| *l > 0.05) && !matches!(f.deed.what, Do::Sleep | Do::Mourn) {
                 f.greeted = 0.0;
                 let t = book.hello(f.who, true, self.known[&f.who], hour);
                 f.tell(t.split_inclusive(['.', '!']).next().unwrap_or("Hello.").to_string(), 3.0);
             }
         }
+    }
+    // The carts of those who move house: behind whoever pulls them, else where they were left
+    fn carts(&mut self, npcs: &NpcManager, here: DVec2) {
+        let hour = self.hour();
+        let hauls: Vec<&doings::Haul> = self.towns.iter().flat_map(|t| &t.hauls).collect();
+        self.carts.retain(|k, _| hauls.iter().any(|h| h.key == *k));
+        for h in hauls {
+            // (on their first way there; after that they go to and fro between the cart and the door)
+            let pulls = npcs.npcs.iter().filter_map(|n| Some((n, n.folk.as_ref()?))).find(|(_, f)| f.who == h.puller && hour >= h.go && matches!(f.deed.what, Do::Haul | Do::Away) && Some(f.deed.house) != h.old && f.turn & 15 == 0 && f.state == State::Walk);
+            let load = h.load(hour);
+            match (pulls, h.parked(hour)) {
+                (Some((n, _)), _) => {
+                    let (p, f) = (world::to_abs2(n.scene.place), flat(n.scene.world_facing()));
+                    let f = Vec2::new(f.x, f.z);
+                    let c = self.carts.entry(h.key).or_insert(works::Cart { at: p - (f * SHAFT).as_dvec2(), way: f, seed: h.puller, load });
+                    let d = towns::off(c.at, p);
+                    if d.length() > SHAFT {
+                        c.way = d.normalize();
+                        c.at = p - (c.way * SHAFT).as_dvec2();
+                    }
+                }
+                (None, Some((at, way))) => {
+                    let c = self.carts.entry(h.key).or_insert(works::Cart { at, way, seed: h.puller, load });
+                    let far = |p: DVec2| towns::off(here, p).length() > 60.0;
+                    if towns::off(c.at, at).length() > 2.5 && far(c.at) && far(at) {
+                        (c.at, c.way) = (at, way);
+                    }
+                }
+                (None, None) => { self.carts.retain(|k, c| *k != h.key || towns::off(here, c.at).length() < 60.0); }
+            }
+            if let Some(c) = self.carts.get_mut(&h.key) {
+                c.load = load;
+            }
+        }
+        works::roll(self.carts.values().copied().collect());
+    }
+    // Whoever stands by for a while when somebody is married or buried is not forgotten by those who are there
+    fn stand_by(&mut self, npcs: &mut NpcManager, player: &Scene, long: f32) {
+        let mut l: Vec<(f32, usize, u32)> = npcs.npcs.iter().enumerate().filter_map(|(i, n)| {
+            let f = n.folk.as_ref()?;
+            let d = n.scene.place.distance(player.place);
+            (matches!(f.deed.what, Do::Wed | Do::Mourn) && f.state == State::Stay && d < 12.0).then_some((d, i, f.deed.house))
+        }).collect();
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let Some(&(_, first, at)) = l.first() else { return self.stood = (0, 0.0) };
+        l.retain(|x| x.2 == at);
+        self.stood = (at, if self.stood.0 == at { self.stood.1 + long } else { 0.0 });
+        if self.stood.1 < STANDS_BY || self.been.contains(&at) || l.len() < 2 {
+            return;
+        }
+        self.been.push(at);
+        for (_, i, _) in &l {
+            let who = npcs.npcs[*i].folk.as_ref().unwrap().who;
+            self.feel(who, 0.12);
+        }
+        let f = npcs.npcs[first].folk.as_mut().unwrap();
+        let k = worldsim::grid::hash(f.who) as usize % 2;
+        f.tell(if f.deed.what == Do::Wed { ["How good of you to come!", "Come and drink with us afterwards!"][k] } else { ["Thank you for coming.", "It is good of you to stand by us."][k] }, 5.0);
     }
     // somebody shoved them
     pub fn shoved(&mut self, npcs: &mut NpcManager, id: u32) {
@@ -1496,7 +1672,7 @@ mod tests {
             let (mut here, mut work, mut died, mut away) = (0, 0, 0, 0);
             for p in (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > b.today) {
                 let (t, old) = (Town::new(&b, p).unwrap(), Town::new(&before, p).unwrap());
-                for d in &t.all {
+                for d in t.all.iter().filter(|d| d.part.as_ref().is_none_or(|p| p.away.is_none())) {
                     assert!(b.alive(d.who) && b.known(d.who) && b.born(d.who) < b.today, "{} walks about", d.who);
                     let s = w.solids[d.home as usize].inner.unwrap().seed;
                     assert_eq!(s, b.home(d.who), "{} lives elsewhere", d.who);
@@ -1529,6 +1705,140 @@ mod tests {
             }
             before = b;
         }
+    }
+    // WORLD=worlds/<seed>, DAYS=<how many>: what is out of the ordinary on a day. Everybody who has a part in it has a place of their own, dry and clear
+    // of walls, and a way there from where they were; their day goes on in order, and nobody is in two places at once
+    #[test]
+    fn out_of_the_ordinary() {
+        let dir = crate::landmap::dir();
+        if !std::path::Path::new(&dir).join("living.bin").is_file() {
+            return println!("SKIPPED: no living.bin in {dir}");
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        crate::today::begin(8.2, &[]);
+        let t0 = std::time::Instant::now();
+        towns::load(&|_| {});
+        let (w, b) = (towns::get().unwrap(), towns::people().unwrap());
+        let alive: Vec<u32> = (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > b.today).collect();
+        let with = alive.iter().filter(|p| w.graves[**p as usize].is_some()).count();
+        let far: Vec<f32> = alive.iter().filter_map(|p| Some(towns::off(w.graves[*p as usize]?.at, DVec2::new(b.places[*p as usize].at.0 as f64, b.places[*p as usize].at.1 as f64)).length())).collect();
+        println!("RESULT {with} of {} places have a graveyard, {:.0} to {:.0} m from their middle; loaded in {:.1} s", alive.len(), far.iter().copied().fold(f32::MAX, f32::min), far.iter().copied().fold(0.0, f32::max), t0.elapsed().as_secs_f32());
+        assert!(with * 20 >= alive.len() * 19);
+        let days: i32 = std::env::var("DAYS").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+        let begin = b.today;
+        let (mut routes, mut lost, mut tight, mut places) = (0, 0, 0, 0);
+        let mut narrow: HashMap<String, usize> = HashMap::new();
+        for day in 0..days {
+            let t0 = std::time::Instant::now();
+            crate::today::tick(day);
+            while towns::people().unwrap().today != begin + day {
+                assert!(t0.elapsed().as_secs() < 60, "day {day} does not come");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let b = towns::people().unwrap();
+            let t0 = std::time::Instant::now();
+            let d = doings::of(&b).unwrap();
+            let took = t0.elapsed().as_secs_f32();
+            let mut roles: HashMap<String, usize> = HashMap::new();
+            let mut told: HashMap<String, String> = HashMap::new();
+            let mut there: HashMap<u32, Vec<(f32, u32)>> = HashMap::new(); // who is seen where, hour by hour
+            for p in &alive {
+                let mut t = Town::new(&b, *p).unwrap();
+                for i in 0..t.all.len() {
+                    let Some(part) = t.all[i].part.clone() else { continue };
+                    t.all[i].plan = t.plan(&b, i, day);
+                    let x = &t.all[i];
+                    assert!(x.plan.first().is_some_and(|x| x.0 == 0.0) && x.plan.windows(2).all(|w| w[0].0 <= w[1].0), "{}: {:?}", b.name(x.who), x.plan);
+                    *roles.entry(format!("{:?}{}", part.role, if part.away.is_some() { " from elsewhere" } else { "" })).or_default() += 1;
+                    for h in [6.0f32, 9.0, 11.2, 12.3, 16.0, 20.0, 23.9] {
+                        let n = x.now(h).unwrap();
+                        if !n.gone() {
+                            there.entry(x.who).or_default().push((h, *p));
+                        }
+                        if let Some(s) = doings::said(&b, x.who, &part, h).filter(|_| h == 9.0 || h == 12.3) {
+                            told.entry(format!("{:?} {h}", part.role)).or_insert(format!("{}: {s}", b.name(x.who)));
+                        }
+                    }
+                    // the ways of the day (some of them: they are looked for as in the game)
+                    let many = matches!(part.role, doings::Role::Mender | doings::Role::Crew) && worldsim::grid::hash(x.who) % 6 != 0;
+                    for k in x.plan.windows(2).filter(|_| !many).filter(|k| k[0].1.house != k[1].1.house && (k[0].1.house >= GROUND || k[1].1.house >= GROUND)) {
+                        let at = |d: Deed| match doings::ground(d.house) {
+                            Some(g) => Some(g.stand(x.who, 0).0),
+                            None => { let s = &w.solids[d.house as usize]; paths::door(inside::make(d.house)?, s.inner?.half).map(|o| s.at + s.turn(o.1).as_dvec2()) }
+                        };
+                        let (Some(a), Some(z)) = (at(k[0].1), at(k[1].1)) else { continue };
+                        if towns::off(a, z).length() > 1400.0 {
+                            continue; // (their work is in another town: on an ordinary day too)
+                        }
+                        routes += 1;
+                        if paths::outside(a, z, x.seed).is_none() {
+                            lost += 1;
+                            let water = |p: DVec2| { let (g, w) = crate::world::land_abs(p.x, p.y); w > g - 0.05 };
+                            let n = (towns::off(a, z).length() / 3.0).ceil() as i32;
+                            let wet = (0..=n).filter(|i| water(a.lerp(z, *i as f64 / n as f64))).count();
+                            // from which end it does not go: to the nearest street that is not under the house
+                            let street = |p: DVec2| w.ways().map(|s| (s.0 + s.1) * 0.5).min_by(|a, b| towns::off(p, *a).length().total_cmp(&towns::off(p, *b).length())).and_then(|q| paths::outside(p, q, 1)).is_some();
+                            println!("no way for {} ({:?}) from {:?} to {:?}, {:.0} m, {wet} of {n} under water; to a street from there {}, from here {}", b.name(x.who), part.role, k[0], k[1], towns::off(a, z).length(), street(a), street(z));
+                        }
+                    }
+                    for g in x.plan.iter().filter_map(|k| doings::ground(k.1.house)) {
+                        let p = g.stand(x.who, 0).0;
+                        places += 1;
+                        if !crate::yards::free(p, 0.22) {
+                            tight += 1;
+                            *narrow.entry(format!("{:?}", g.kind)).or_default() += 1;
+                        }
+                        if matches!(g.kind, doings::Kind::Wedding | doings::Kind::Burial) {
+                            assert!(g.spots.len() >= g.who.len() && g.spots.iter().enumerate().all(|(i, a)| g.spots[..i].iter().all(|b| towns::off(a.0, b.0).length() > 0.6)), "{g:?}");
+                        }
+                    }
+                }
+                // everybody of an ordinary day still has one
+                for i in (0..t.all.len()).filter(|i| t.all[*i].part.is_none()).take(20) {
+                    assert!(!t.plan(&b, i, day).is_empty());
+                }
+            }
+            // what is seen of it near the player: made quickly, and nobody goes through a wall of it but by the gate
+            let (mut made, mut things, mut longest, mut through, mut ways) = (0, 0, 0.0f32, 0, 0);
+            let mut seen = (0, 0);
+            for (h, spots) in d.stages() {
+                let t0 = std::time::Instant::now();
+                doings::show(h, spots[0].0);
+                longest = longest.max(t0.elapsed().as_secs_f32());
+                let l = works::laid();
+                if seen.0 == 0 {
+                    let yards = crate::yards::things_near(spots[0].0, 200.0);
+                    seen = (l.iter().filter(|g| towns::off(g.at, spots[0].0).length() < 200.0).map(|g| g.things()).sum::<usize>().max(1), yards.1);
+                }
+                made += l.len();
+                things = things.max(l.iter().map(|g| g.things()).sum());
+                let door = spots[0].0 + DVec2::new(45.0, 38.0);
+                let from = (0..60).map(|k| door + DVec2::new((k % 8) as f64 * 3.0, (k / 8) as f64 * 3.0)).find(|p| crate::yards::free(*p, 0.5));
+                for s in spots.iter().step_by(3) {
+                    let Some(way) = from.and_then(|f| paths::outside(f, s.0, 7)) else { continue };
+                    ways += 1;
+                    let mut hit = false;
+                    works::each_block(s.0, 120.0, |at, along, half| {
+                        let c = |p: DVec2| { let d = towns::off(at, p); Vec2::new(d.dot(along), d.dot(along.perp())) };
+                        hit |= half.x > 0.8 && way.windows(2).any(|w| { let (a, b) = (c(w[0]), c(w[1])); (0..=20).any(|i| a.lerp(b, i as f32 / 20.0).abs().cmplt(half - 0.02).all()) });
+                    });
+                    through += hit as usize;
+                }
+            }
+            println!("RESULT {made} things to see round the {} places of the day, at most {things} pieces at once, made in {:.0} ms at most; {through} of {ways} ways lead through a wall; within 200 m of the first {} pieces, and {} in the yards", d.stages().len(), longest * 1000.0, seen.0, seen.1);
+            assert!(through * 20 <= ways);
+            let twice = there.iter().filter(|(_, l)| l.iter().any(|a| l.iter().any(|b| a.0 == b.0 && a.1 != b.1))).count();
+            let mut roles: Vec<_> = roles.into_iter().collect();
+            roles.sort();
+            println!("RESULT day {day} ({}): {roles:?}; {} carts, {} people in two places at once; worked out in {took:.2} s", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day.rem_euclid(7) as usize], d.hauls.len(), twice);
+            let mut told: Vec<_> = told.into_iter().collect();
+            told.sort();
+            told.iter().for_each(|t| println!("   {} | {}", t.0, t.1));
+            assert!(twice == 0);
+        }
+        println!("RESULT {routes} ways, {lost} of them not found; {tight} of {places} places too tight {narrow:?}");
+        // (some live across a river, or behind their own fence)
+        assert!(routes > 50 && lost * 16 < routes && tight * 12 < places);
     }
     // heads see each other in a room and through the front door, and not through the wall under the windows
     #[test]
@@ -1717,12 +2027,12 @@ mod tests {
         let goal = || Goal { way: 0.0, seat: None, stay: 1.0, sort: None };
         f.taken.lock().unwrap().insert((3, 1), 7);
         let deed = Deed { what: Do::Rest, house: 3 };
-        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None, dress: Dress::Own });
         assert!(f.taken.lock().unwrap().is_empty(), "still kept for somebody without a body");
         // a body is on its way: what is kept may be for that one
         f.taken.lock().unwrap().insert((3, 1), 7);
         f.waits.insert(7, 0.0);
-        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None });
+        f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None, dress: Dress::Own });
         assert_eq!(f.taken.lock().unwrap().len(), 1);
     }
     // HOUR=8 SECS=60: a town lives round the player. Nobody goes through walls, gets stuck or stands where the ground is not

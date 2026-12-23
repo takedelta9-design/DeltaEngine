@@ -467,7 +467,7 @@ pub fn fields() -> &'static [Field] {
         let a = Around {
             towns: t.places.clone(),
             farms,
-            houses: t.solids.iter().filter(|s| !s.deck).map(|s| (s.at, s.along, s.half)).collect(),
+            houses: t.solids.iter().filter(|s| !s.deck).chain(&t.due).map(|s| (s.at, s.along, s.half)).chain(t.graves.iter().flatten().map(|g| (g.at, g.along, g.half))).collect(),
             ways: t.ways().collect(),
         };
         let maps = landmap::maps();
@@ -489,6 +489,7 @@ pub fn fields() -> &'static [Field] {
         l.retain(|f| !m.iter().any(|m| m.kind == crate::landmarks::RUIN && off(m.at, f.at).length() < f.half.length() + 4.0 && meet((m.at, m.along, Vec2::new(4.2, 3.2)), (f.at, f.along, f.half))));
         println!("country: {} fields round {} places and {} farms, {} things to walk to, after {:.1} s", l.len(), a.towns.len(), a.farms.len(), m.len(), t0.elapsed().as_secs_f32());
         l.extend(m.iter().map(crate::landmarks::glade));
+        l.extend(t.graves.iter().flatten().map(|g| Field::bare(g.at, g.along, g.half + 1.0)));
         let _ = MARKS.set(m);
         grove::plant(grove::From::Fields, orchards(&l));
         let decks: Vec<_> = t.solids.iter().filter(|s| s.deck).map(|s| crate::landmarks::Deck { at: s.at, along: s.along, half: s.half.x - 0.25, wide: s.half.y, high: s.eave, rise: s.rise * 0.5 / s.half.x }).collect();

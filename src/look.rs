@@ -3,7 +3,7 @@
 //   treeworld look <scene>_<view>_<hour> <out.png>     e.g. street_eye_13
 //   treeworld look all <folder>                        every picture there is (--only <text>: those whose name has it)
 //   treeworld look compare <a> <b> [out]               two pictures (or two folders of them) side by side, a on the left
-// scenes: street, trades, square, interior, people. views: above (the camera the game is played with), wide (the same angle, far enough back for the
+// scenes: street, trades, square, interior, people, works (a street that is being built), graves, wedding. views: above (the camera the game is played with), wide (the same angle, far enough back for the
 // whole scene), eye. hours: 8, 13, 19, 23.
 //
 // Real: build.wgsl, homes.wgsl, rooms.wgsl, the ground of ground.wgsl (with `built`, so the streets), the sky, the sun's shadow maps, ssao, bloom, post.wgsl,
@@ -16,6 +16,7 @@ use crate::yards;
 use crate::things;
 use glam::{DVec2, Vec2};
 use worldsim::people::trades;
+use creator::cloth_dress::Dress;
 
 const W: u32 = 1280;
 const H: u32 = 720;
@@ -23,7 +24,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 8] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge"];
+const SCENES: [&str; 11] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -109,6 +110,7 @@ struct Figure {
     way: f32,
     male: bool,
     seed: u32,
+    dress: Dress,
 }
 struct Stage {
     buildings: Vec<towns::Made1>,
@@ -206,10 +208,43 @@ fn stage(scene: &str) -> Stage {
             }
             for i in 0..10u32 {
                 let at = m + Vec2::new(-4.0 + (i % 5) as f32 * 1.9 + (i / 5) as f32 * 0.9, -1.0 + (i / 5) as f32 * 2.0);
-                s.figures.push(Figure { at, way: (i * 7 % FIGURE_SEEDS) as f32 * 0.9, male: i % 2 == 0, seed: 1 + i });
+                s.figures.push(Figure { at, way: (i * 7 % FIGURE_SEEDS) as f32 * 0.9, male: i % 2 == 0, seed: 1 + i, dress: Dress::Own });
             }
             s.wide = 34.0;
             s.eye = (m + Vec2::new(-6.6, -2.6), 1.6, m + Vec2::new(0.0, 0.6));
+        }
+        "works" => {
+            for i in [0u32, 5, 6, 11] {
+                let half = HOMES[(i * 5 % 6) as usize];
+                let (at, way) = beside(-32.5 + (i / 2) as f32 * 13.0, 0.0, half.1, i % 2 == 0);
+                s.buildings.push(home(m + at, way, half, 101 + i * 37));
+            }
+            s.eye = (m + Vec2::new(-24.0, 0.0), 2.6, m + Vec2::new(-4.0, 3.5));
+        }
+        "wedding" => {
+            for (i, x) in [-9.0f32, 4.0].iter().enumerate() {
+                let (at, way) = beside(*x, 0.0, HOMES[i + 2].1, true);
+                s.buildings.push(home(m + at, way, HOMES[i + 2], 71 + i as u32));
+            }
+            let g = green();
+            for (i, (at, way)) in yards::works::before_arch(&g, 15).1.into_iter().enumerate() {
+                s.figures.push(Figure { at: at.as_vec2(), way, male: i % 2 == 1, seed: 3 + i as u32, dress: match i { 0 => Dress::Bride, 1 => Dress::Groom, _ => Dress::Best } });
+            }
+            (s.wide, s.focus) = (30.0, m + Vec2::new(0.0, -9.0));
+            s.eye = (m + Vec2::new(-6.5, -4.6), 2.2, m + Vec2::new(0.6, -11.0));
+        }
+        "graves" => {
+            let (g, dead) = (yard_of_dead(), dead());
+            for (i, (at, way)) in yards::works::round_grave(&g, &dead[TODAY], &dead, 14).0.into_iter().enumerate() {
+                s.figures.push(Figure { at: at.as_vec2(), way, male: i % 2 == 1, seed: 3 + i as u32, dress: Dress::Black });
+            }
+            for (i, x) in [-9.0f32, 4.0].iter().enumerate() {
+                let (at, way) = beside(*x, 0.0, HOMES[i + 1].1, false);
+                s.buildings.push(home(m + at, way, HOMES[i + 1], 61 + i as u32));
+            }
+            s.wide = 44.0;
+            s.focus = m + Vec2::new(0.0, 8.0);
+            s.eye = (m + Vec2::new(-5.5, 2.0), 2.4, m + Vec2::new(1.5, 14.0));
         }
         "country" => {
             // a farm with its barn, one track, and the fields it works all round
@@ -421,6 +456,22 @@ fn furniture() -> things::StandIn {
     things::StandIn { table, files: [("mesh.bin", mesh), ("alb.bc7", alb), ("nrm.bc5", nrm), ("sur.bc5", sur)] }
 }
 
+// ---------------------------------------------------------------- a green for a wedding, and a graveyard with a burial
+fn green() -> towns::Plot {
+    towns::Plot { at: (MID + Vec2::new(0.0, -10.0)).as_dvec2(), along: -Vec2::X, half: Vec2::new(4.0, 3.8) }
+}
+fn yard_of_dead() -> towns::Plot {
+    towns::Plot { at: (MID + Vec2::new(1.5, 14.0)).as_dvec2(), along: Vec2::X, half: Vec2::new(9.4, 7.6) }
+}
+const TODAY: usize = 30; // which of them is buried today
+fn burial(hour: u32) -> f32 {
+    if hour < 12 { hour as f32 } else { hour as f32 - 2.0 }
+}
+fn dead() -> Vec<yards::works::Grave> {
+    let n = yards::works::room_for(&yard_of_dead());
+    (0..n).map(|k| yards::works::Grave { who: k as u32 * 77 + 5, row: k, days: if k == TODAY { 0 } else { [9000, 4000, 2000, 800, 300, 120, 30][k * 7 / n] + k as i32 }, loved: k % 4 == 0 }).collect()
+}
+
 // ---------------------------------------------------------------- the figures that stand for people
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -461,8 +512,8 @@ fn limb(o: &mut Vec<Vert>, a: Vec3, b: Vec3, ra: f32, rb: f32, c: Vec3) {
 fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let mut d = Dice(f.seed * 7919);
     // one of each in turn: a household in the middle or not, young or old, at work or at home
-    let trade = [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10];
-    let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0 };
+    let trade = if f.dress != Dress::Own { None } else { [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10] };
+    let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0, dress: f.dress };
     let worn = creator::cloth_dress::outfit(&who, &mut || d.next());
     let shod = creator::cloth_dress::shoes(&who, &mut || d.next());
     let leather = Vec3::from_array(shod.colour);
@@ -590,6 +641,29 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
         yards::centre_at(MID.as_dvec2()); // (a scene has no places that would get one)
     }
     let t = towns::get().expect("the scene");
+    if scene == "wedding" {
+        let g = green();
+        yards::works::made(vec![yards::works::arch(yards::works::before_arch(&g, 0).0, g.along, 2)]);
+    }
+    // what is being built, from the first pegs to the last tile, and what else comes and goes
+    if scene == "works" {
+        use yards::works;
+        let all = [(2u32, -0.05f32), (1, 0.07), (4, 0.33), (3, 0.56), (8, 0.70), (7, 0.80), (10, 0.92), (9, 1.0)];
+        works::made(all.iter().map(|(i, p)| {
+            let half = HOMES[(i * 5 % 6) as usize];
+            let (at, way) = beside(-32.5 + (i / 2) as f32 * 13.0, 0.0, half.1, i % 2 == 0);
+            let (own, openings) = towns::planned_by_hand(&home(MID + at, way, half, 101 + i * 37), towns::DUE + i);
+            works::site(works::ways_at(t, own.at), &own, &openings, *p, *i as u64)
+        }).collect());
+    } else if scene == "graves" {
+        use yards::works;
+        let (g, dead) = (yard_of_dead(), dead());
+        let mut l = vec![works::graves(&g, &dead, crate::build::LIMESTONE, burial(hour), 1), works::arch((MID + Vec2::new(-12.5, 7.0)).as_dvec2(), Vec2::X, 2)];
+        l.extend(works::mended(t, &t.solids[0], true, 3));
+        l.extend(works::mended(t, &t.solids[1], false, 4));
+        works::made(l);
+        works::roll(vec![works::Cart { at: (MID + Vec2::new(-1.5, 1.0)).as_dvec2(), way: Vec2::new(0.95, -0.2).normalize(), seed: 3, load: 1.0 }]);
+    }
 
     // ---- textures
     let hdr = wgpu::TextureFormat::Rgba16Float;

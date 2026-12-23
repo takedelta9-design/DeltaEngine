@@ -411,6 +411,24 @@ are afraid to ask, for the others nobody has the time.
 - The day of a deed is the day the books are of. If somebody is helped while midnight is being worked out, it is worked out again.
 - **An update that changes cards or rules changes what came of old deeds**, because the years since 300 are worked out anew whenever a game is loaded. What is on the ground stays.
 
+**What today brings** (built 2026-12-23). The year is worked out ahead, so on every morning it is known who marries today, who moves, what is being built and whose house is mended.
+The book hands that to the game (`Book::ahead`, `worldsim/src/people/ahead.rs`); in the book itself nobody hears of it before it has been.
+- **A building site** (`src/works.rs`) is worked out from the house that will stand there: its size, windows, roof and colours. It is staked out with pegs and string, gets a footing, a floor, walls
+  a course at a time with scaffolding round them, rafters, tiles, windows and paint, while the heaps before it dwindle. 60 days or so, not on Sundays, faster only for what is done early in January:
+  next year is not known before it begins. 25 to 40 are open in the land at a time. The hands of the building firm are at work there, or those who will live in it
+- **It is never swapped for a house while one looks**: what is finished stays a finished shell with its door shut, and becomes a house one can go into the next time the world is loaded
+- **A burial**, three days after a death: people gather at the home of the dead, walk to the graveyard together in black, stand round the grave, and go back. Somebody dug it in the morning and fills
+  it afterwards. Every place has a graveyard with the grown-ups who died there last, a stone or in the first weeks a cross for each, with the name to be read. Children are not shown
+- **A wedding**: an arch of flowers on some green near the hall, the couple under it, families and friends before it, then the inn until the evening
+- **Moving house**: a hand cart before the old door is loaded in the morning, pulled through the streets and unloaded before the new one. Who leaves goes down the road with it and is gone; who comes
+  from elsewhere arrives in the afternoon
+- **Whoever mends a roof** has a ladder at the eaves and tiles beside it
+- Who takes part, where they stand and what they wear follows from the book alone (`src/doings.rs`): whoever goes away and comes back finds the same day. Everything is made on a thread of its own
+- **The player** can stand by: whoever does at a wedding or a burial for a while is not forgotten by those who are there. Everybody says what the day is about for them when talked to
+- Checked on two worlds, eight days each (`out_of_the_ordinary`): everybody who takes part has a dry and free place of their own, nobody is in two places at once, and no way leads through a wall or a building
+  site. 3 of 2,846 ways are not found, all across water. What is new adds 150 to 480 pieces to the 24,000 to 63,000 of the yards within 200 m; what that costs on a real graphics card has still to be measured
+- Not yet: a coffin that is carried, a graveyard for a whole village that has died out, children who are seen, music
+
 **In steps**, each with something to see:
 
 | | step | what is to be seen | done when |
@@ -418,7 +436,7 @@ are afraid to ask, for the others nobody has the time.
 | a | own luck, `living.bin`, plots kept free | nothing yet | read again it goes on the same; no house moves |
 | b | a today that moves, and is saved (`src/today.rs`) | the date on the map; who died is gone, who was hired is at work; new houses stand the next time the world is loaded | every check holds on seven days over two years (`sane.rs`, `DAYS=`), and the game shows it |
 | c | what the player does changes what comes, first by helping somebody in trouble (below) | they are thankful and remember it, and what was going to happen does not | the same world with and without the deed: the same until then, and another life after |
-| d | towns that change while one is there | building sites on the free plots, moving house, a funeral, a wedding | no house changes in sight, and no slower frame |
+| d | towns that change while one is there (above) | building sites on the free plots with the crew at work, moving house, a funeral, a wedding, graves with names | no house changes in sight, and no slower frame |
 | e | what the outbreak and a death at the player's hand do | a death that leaves a gap | whoever is dead does nothing any more, and nothing that hung on them happens |
 
 ## Order of work
@@ -429,7 +447,7 @@ Each step ends with something to see in the game, works at every speed, and is t
 | 0 | **Life goes on** while the game is played: steps a to e above | a today that moves on | as above |
 | 1 | **Memory, feelings, because** (rules 1 to 4) | people say what weighs on them, and why; the life page says "because" | leaders in grief fail more often, as in the try; most people get over it; 50 lives read and believed |
 | 2 | **Cards and skill** (rule 5). The 25 kinds and 144 titles become cards, nothing new yet | a roofer is a roofer, and good or bad at it | nobody leads a practice without having learnt it |
-| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes*. Houses with owners, prices and rent, and the boards in front of them: in since 2026-12-23. To come: building sites with the crew at work | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
+| 3 | **Houses, money, jobs** (rules 6 to 8), with the cards of *Building* and *Homes*. Houses with owners, prices and rent, the boards in front of them, and building sites with the crew at work: in since 2026-12-23 | building sites with the crew at work; signs in gardens; a rich house belongs to somebody rich | every home has a builder and an owner; what is paid is what is got; the land still ends near 50,000 people |
 | 4 | **Danger, health, the end of life** (rule 9), with *Health* and the cards that get people hurt | graves with names; somebody with a limp | deaths at work follow the work; doctors who are good lose fewer |
 | 5 | **Animals with people, rabies** (rule 12), animals and people in the same years | a man with his dog; a man who crosses the street because of one | the builder's story can be found |
 | 6 | **Ties, word, wrongdoing** (rules 10 and 11), with *Law* and *Outside the law* | feuds one can walk into; a thief; talk about the player | word reaches the next town at the speed of whoever carries it |

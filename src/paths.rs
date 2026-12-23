@@ -228,9 +228,29 @@ pub fn outside(a: DVec2, b: DVec2, seed: u32) -> Option<Vec<DVec2>> {
     let far = towns::off(a, b).length();
     let cell = if far < 70.0 { 0.6 } else if far < 260.0 { 1.2 } else if far < 700.0 { 2.0 } else { 3.2f32 };
     // (between two houses there may be less room than a square is wide)
-    street(a, b, seed, cell).or_else(|| street(a, b, seed, if far < 350.0 { 0.55 } else { 0.9 }))
+    let wide = 26.0 + far * 0.22;
+    street(a, b, seed, cell, wide).or_else(|| street(a, b, seed, if far < 350.0 { 0.55 } else { 0.9 }, wide)).or_else(|| {
+        // water between them: the bridge may be a good way off
+        let wet = |p: DVec2| { let (ground, water) = crate::world::land_abs(p.x, p.y); water > ground - 0.05 };
+        let n = (far / 2.5).ceil().max(1.0) as i32;
+        (0..=n).any(|i| wet(a.lerp(b, i as f64 / n as f64))).then(|| street(a, b, seed, cell.max(1.2), wide + 160.0)).flatten()
+    })
 }
-fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
+// whether the line from a to b goes through a rectangle round the middle, half as large as h
+fn crosses(a: Vec2, b: Vec2, h: Vec2) -> bool {
+    let (mut from, mut to) = (0.0f32, 1.0f32);
+    for k in 0..2 {
+        let d = b[k] - a[k];
+        if d.abs() < 1e-5 {
+            if a[k].abs() > h[k] { return false }
+        } else {
+            let (u, v) = ((-h[k] - a[k]) / d, (h[k] - a[k]) / d);
+            (from, to) = (from.max(u.min(v)), to.min(u.max(v)));
+        }
+    }
+    from <= to
+}
+fn street(a: DVec2, b: DVec2, seed: u32, cell: f32, wide: f32) -> Option<Vec<DVec2>> {
     let t = towns::get()?;
     let d = towns::off(a, b);
     let far = d.length();
@@ -240,7 +260,6 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
     if far > 1500.0 {
         return None;
     }
-    let wide = 26.0 + far * 0.22;
     // places are counted from a
     let (lo, hi) = (d.min(Vec2::ZERO) - wide, d.max(Vec2::ZERO) + wide);
     let n = (((hi.x - lo.x) / cell) as usize + 1, ((hi.y - lo.y) / cell) as usize + 1);
@@ -284,11 +303,18 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
             }
         }
     }
+    // what is being built, and the wall of a graveyard, count on a long way too: there nobody goes across
+    let mut walls: Vec<(Vec2, Vec2, Vec2, Vec2)> = vec![];
+    crate::yards::works::each_block(a + mid.as_dvec2(), reach, |at, along, half| if half.x > 0.8 { walls.push((towns::off(a, at), along, half + (cell * 0.4).max(0.2), half)) });
+    for w in &walls {
+        paint(w.0, w.1, w.2, 1);
+    }
     for (s, at) in near.iter().filter(|s| s.0.deck) {
         paint(*at, s.along, Vec2::new(s.half.x + cell, (s.half.y - 0.3).max(cell * 0.75)), 4);
     }
     // where they start and arrive is close to a house as a rule
     let own = |p: Vec2| near.iter().all(|(s, at)| s.deck || { let c = p - *at; c.dot(s.along).abs() > s.half.x + 0.3 || c.dot(s.back()).abs() > s.half.y + 0.3 });
+    let shut = |p: Vec2| walls.iter().any(|w| w.2.y < 0.8 && (p - w.0).dot(w.1).abs() < w.2.x && (p - w.0).dot(w.1.perp()).abs() < w.2.y);
     let mut close = vec![false; kind.len()];
     for e in [Vec2::ZERO, d] {
         let r = (1.6 / cell).ceil() as i32 + 1;
@@ -298,7 +324,7 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
                 let (i, j) = (c.x as i32 + i, c.y as i32 + j);
                 if i >= 0 && j >= 0 && (i as usize) < n.0 && (j as usize) < n.1 {
                     let c = j as usize * n.0 + i as usize;
-                    if kind[c] == 1 && own(lo + Vec2::new(i as f32, j as f32) * cell) {
+                    if kind[c] == 1 && own(lo + Vec2::new(i as f32, j as f32) * cell) && !shut(lo + Vec2::new(i as f32, j as f32) * cell) {
                         (kind[c], close[c]) = (2, true);
                     }
                 }
@@ -328,18 +354,10 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32) -> Option<Vec<DVec2>> {
         let (m, r) = ((p + q) * 0.5, p.distance(q) * 0.5);
         near.iter().filter(|(s, at)| !s.deck && at.distance(m) < r + s.half.length() + 0.4).all(|(s, at)| {
             let mine = |c: Vec2| Vec2::new((c - *at).dot(s.along), (c - *at).dot(s.back()));
-            let (a, b, h) = (mine(p), mine(q), s.half + 0.3);
-            let (mut from, mut to) = (0.0f32, 1.0f32);
-            for k in 0..2 {
-                let d = b[k] - a[k];
-                if d.abs() < 1e-5 {
-                    if a[k].abs() > h[k] { return true }
-                } else {
-                    let (u, v) = ((-h[k] - a[k]) / d, (h[k] - a[k]) / d);
-                    (from, to) = (from.max(u.min(v)), to.min(u.max(v)));
-                }
-            }
-            from > to
+            !crosses(mine(p), mine(q), s.half + 0.3)
+        }) && walls.iter().all(|w| {
+            let mine = |c: Vec2| Vec2::new((c - w.0).dot(w.1), (c - w.0).dot(w.1.perp()));
+            !crosses(mine(p), mine(q), w.3 + 0.12)
         })
     };
     let goal = place(cell_of(d));

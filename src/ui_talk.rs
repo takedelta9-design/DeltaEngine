@@ -79,7 +79,12 @@ impl Talk {
         f.talk = true;
         let known = folk.known.contains_key(&f.who);
         let like = folk.like(f.who);
-        *self = Talk { with: Some(n.id), who: f.who, said: b.hello(f.who, known, like, folk.hour()), show: self.show, mouse: self.mouse, ..Default::default() };
+        // what the day is about for them comes first
+        let mut said = b.hello(f.who, known, like, folk.hour());
+        if let Some(t) = folk.dweller(f.who).and_then(|d| d.part.as_ref()).and_then(|p| crate::doings::said(&b, f.who, p, folk.hour())).filter(|_| like > -0.45) {
+            said = format!("{said} {t}");
+        }
+        *self = Talk { with: Some(n.id), who: f.who, said, show: self.show, mouse: self.mouse, ..Default::default() };
         f.tell("", 3.0);
         if known {
             folk.feel(self.who, 0.02);

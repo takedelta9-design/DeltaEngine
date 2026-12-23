@@ -9,7 +9,11 @@ open. Second: something new to play with. Third: repairs.
 - It never runs out. The world is worked out a year at a time, as long as somebody plays
 - **You can change it.** Ask people whether anybody needs help. Who waits for a hand and nobody comes tells you so, or where to find a neighbour who does. See to it, and what would have come of it does not. It costs you up to four hours of the day, and they remember it
 - What was before you helped stays as it was; everything after follows from it. The saved game holds what you did
-- New houses stand, and empty ones are gone, the next time the world is loaded. No house ever moves
+- **Towns change while you are there.** Building sites grow a little every day, from pegs and string to the last tile, with the builders at work. You can go into the house the next time the world is loaded
+- **Weddings, burials, moving house.** Under an arch of flowers with family and friends, and then to the inn; in black to the graveyard, where every stone has a name; with a loaded cart through the streets
+- Stand by when somebody is married or buried and they will not forget it. Ask people what they are doing, and they tell you
+- A ladder at the eaves where somebody mends a roof
+- Houses that have fallen down are gone the next time the world is loaded. No house ever moves
 - The first half of the year after the 300 has happened when the game begins, because it begins in June
 - Everybody has their own luck: one child more in one town no longer changes every life in the land. **The same seed makes another history than before**
 

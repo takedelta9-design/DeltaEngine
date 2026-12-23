@@ -43,6 +43,10 @@ pub fn seen_to(who: u32, what: u64, since: i32) -> bool {
 fn date(day: i32) -> i32 {
     worldsim::people::YEARS * 365 + crate::start_day() as i32 + day
 }
+// which day of the week one of the book is: 0 Monday .. 6 Sunday, as folk.rs counts them
+pub fn week(day: i32) -> i32 {
+    (day - date(0)).rem_euclid(7)
+}
 fn look_up(l: &mut Living, day: i32, threads: usize) -> Option<Book> {
     let t0 = Instant::now();
     let b = loop {

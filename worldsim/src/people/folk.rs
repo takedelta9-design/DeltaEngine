@@ -135,7 +135,7 @@ impl Book {
         (0..l.len()).filter(|i| *i < LIST.min(good) || *i >= good && *i >= l.len() - bad.min(3)).map(|i| l[i]).collect()
     }
     // what somebody is to them, in a word
-    fn as_said(&self, p: u32, q: u32) -> String {
+    pub fn as_said(&self, p: u32, q: u32) -> String {
         let r = self.related(p, q);
         if r.is_empty() { self.name(q) } else { format!("my {r} {}", self.first(q)) }
     }

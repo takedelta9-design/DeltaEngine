@@ -128,6 +128,7 @@ fn letters(d: &[u32]) -> Vec<u8> {
 struct At { person: usize, home: usize, event: usize, link: usize, cell: usize, firm: usize, job: usize, case: usize, street: usize, pop: usize, hit: usize, market: usize, deal: usize }
 pub struct Book {
     pub today: i32, // the first day that has not been yet
+    pub nr: usize,  // no other book that was read since the program began has it
     pub years: i32, // so many have begun
     sizes: HashMap<u32, u32>, // for how many people a business was built, where more have worked there since
     d: Vec<u32>,
@@ -304,7 +305,9 @@ impl Book {
         let past = went.and_then(|l| past::Past::of(&l, &d));
         let today = v["today"].as_i64().map_or(years * YEAR, |t| t as i32);
         let sizes = v["built"].as_array().map_or(HashMap::new(), |l| l.iter().map(|b| (id(&b[0]), id(&b[1]))).collect());
-        Some(Book { today, years, sizes, past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades, deals, owned, dealt, dealer, ahead: Default::default() })
+        static READ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let nr = READ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Some(Book { today, nr, years, sizes, past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades, deals, owned, dealt, dealer, ahead: Default::default() })
     }
 
     // ---- What is in the columns
