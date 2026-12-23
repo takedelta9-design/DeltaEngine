@@ -222,7 +222,7 @@ impl Garment {
     }
     pub(super) fn scoop(&self, cs: f32) -> f32 {
         let k = self.k[3];
-        let side = 0.006 + 0.050 * k;
+        let side = 0.003 + 0.020 * k;
         let c = cs.clamp(-1.0, 1.0);
         if c < 0.0 {
             return side + (0.004 + 0.03 * k - side) * (-c).powf(1.5);

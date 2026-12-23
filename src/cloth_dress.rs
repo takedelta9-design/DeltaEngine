@@ -412,13 +412,13 @@ impl HatMesh {
     }
 }
 
-const ROUND: usize = 12; // points round a hat
 // one ring of a hat: how far out as a share of the crown's radius and in metres more, how high in front and behind (from where the
 // hat sits), how far forward; then the colour of the band that ends here (false: the hat's, true: the trim)
 type Ring = (f32, f32, [f32; 2], f32, bool);
 
 // The one builder of hats: for the body drawn in full (cloth.rs), the meshes and so the pictures (npc_lod.rs) and the stand-ins (look.rs)
-pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
+// round: how many points round the head
+pub fn hat_mesh(hat: &Hat, head: HeadSize, round: usize) -> HatMesh {
     use HatKind::*;
     let up = head.up + HAT_GAP;
     let level = |y: f32| [y, y];
@@ -439,7 +439,7 @@ pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
         let (s, c) = t.sin_cos();
         head.mid + Vec3::new(s * ((head.wide + HAT_GAP) * mul + out), around_at(y, c), c * ((head.long + HAT_GAP) * mul + out) + z)
     };
-    let ring = |r: &Ring| -> Vec<Vec3> { (0..ROUND).map(|i| at(r.0, r.1, r.2, r.3, i as f32 / ROUND as f32 * std::f32::consts::TAU)).collect() };
+    let ring = |r: &Ring| -> Vec<Vec3> { (0..round).map(|i| at(r.0, r.1, r.2, r.3, i as f32 / round as f32 * std::f32::consts::TAU)).collect() };
     for w in rings.windows(2) {
         m.band(&ring(&w[0]), &ring(&w[1]), if w[1].4 { hat.trim } else { hat.colour }, true);
     }
@@ -477,6 +477,17 @@ pub fn hat_mesh(hat: &Hat, head: HeadSize) -> HatMesh {
     if hat.kind == Scarf {
         let p = at(1.06, 0.012, level(-0.09), 0.0, std::f32::consts::PI);
         ball(&mut m, p, Vec3::new(0.030, 0.038, 0.018), hat.colour);
+    }
+    // bands that meet at a flat angle are one round surface; brims and edges stay sharp
+    let mut same: std::collections::HashMap<[i32; 3], Vec<usize>> = Default::default();
+    for (i, p) in m.points.iter().enumerate() {
+        same.entry((p.0 * 1e4).round().as_ivec3().to_array()).or_default().push(i);
+    }
+    let was: Vec<Vec3> = m.points.iter().map(|p| p.1).collect();
+    for l in same.values() {
+        for &i in l {
+            m.points[i].1 = l.iter().map(|k| was[*k]).filter(|n| n.dot(was[i]) > 0.62).sum::<Vec3>().normalize_or(was[i]);
+        }
     }
     m
 }
@@ -772,7 +783,9 @@ pub fn sew_extras(e: &Extras, s: &Stature, under: &[Under]) -> SewnMesh {
 // of one leg below the knee; ankle, ball: its joints. In front of the ankle all points go onto one smooth outline round the toes
 // (flat sole on the floor, round toe cap), so that no toe shows; round the heel and the shaft they move out by the leather's
 // thickness. Returns the points that are leather.
-pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], ankle: Vec3, ball: Vec3, floor: f32, boot: bool) -> Vec<usize> {
+// toe: which toe each of the leg's points belongs to, 1 to 5, 0 for the rest of it.
+#[allow(clippy::too_many_arguments)]
+pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], toe: &[usize], ankle: Vec3, ball: Vec3, floor: f32, boot: bool) -> Vec<usize> {
     let ankle_h = ankle.y - floor;
     let k = ankle_h / 0.075;
     let thick = if boot { 0.007 } else { 0.004 } * k;
@@ -804,8 +817,28 @@ pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], ankle: Vec3, ball: Ve
         let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
+    // Toes stand apart, and leather does not go in between: towards its tip each is spread until it lies a little over its neighbours
+    let lap = 0.003 * k;
+    let mut toes: Vec<(usize, f32, f32, f32)> = (1..=5).filter_map(|t| {
+        let of = || leg.iter().zip(toe).filter(move |q| *q.1 == t).map(|q| on(p[*q.0]));
+        let end = of().fold(f32::MIN, |m, q| m.max(q.0));
+        let (lo, hi) = of().filter(|q| q.0 > end - 0.016 * k).fold((f32::MAX, f32::MIN), |m, q| (m.0.min(q.1), m.1.max(q.1)));
+        (lo < hi).then_some((t, lo, hi, end))
+    }).collect();
+    toes.sort_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)));
+    let mut aside = vec![0.0f32; if toes.is_empty() { 0 } else { p.len() }];
+    for (i, &(t, lo, hi, end)) in toes.iter().enumerate() {
+        let from = if i > 0 { ((toes[i - 1].2 + lo) * 0.5 - lap).min(lo) } else { lo };
+        let to = if i + 1 < toes.len() { ((hi + toes[i + 1].1) * 0.5 + lap).max(hi) } else { hi };
+        for (&v, _) in leg.iter().zip(toe).filter(|q| *q.1 == t) {
+            let (a, s, _) = on(p[v]);
+            let u = ((s - lo) / (hi - lo)).clamp(0.0, 1.0);
+            aside[v] = (from + (to - from) * u - (lo + (hi - lo) * u)) * smooth(end - 0.034 * k, end - 0.016 * k, a);
+        }
+    }
     for &v in &leather {
-        let (a, s, h) = on(p[v]);
+        let (a, mut s, h) = on(p[v]);
+        s += aside.get(v).copied().unwrap_or(0.0);
         // heel and shaft: out along the normal, the sole flat
         let mut back = p[v] + n[v] * thick;
         back.y = if back.y - floor < 0.015 * k { floor } else { back.y };
@@ -1007,7 +1040,7 @@ mod tests {
     fn a_hat_covers_the_skull_and_the_hair_under_it() {
         let h = head();
         for kind in KINDS {
-            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h);
+            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h, 12);
             assert!(m.idx.len() / 3 <= 200, "{kind:?}: {} triangles", m.idx.len() / 3);
             assert!(m.idx.iter().all(|i| (*i as usize) < m.points.len()));
             assert!(m.points.iter().all(|p| p.0.is_finite() && p.1.is_normalized() && (p.0 - h.mid).length() < 0.25), "{kind:?}");
@@ -1035,7 +1068,7 @@ mod tests {
     fn brims_and_peaks_stand_out() {
         let h = head();
         let reach = |kind| {
-            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h);
+            let m = hat_mesh(&Hat { kind, colour: [0.1; 3], trim: [0.2; 3] }, h, 12);
             let side = m.points.iter().fold(0.0f32, |a, p| a.max(p.0.x.abs())) - h.wide;
             let front = m.points.iter().fold(0.0f32, |a, p| a.max(p.0.z)) - h.mid.z - h.long;
             (side, front)
@@ -1105,9 +1138,11 @@ mod tests {
             pts.extend((0..8).map(|i| (i as f32 / 8.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| (Vec3::new(0.1 + 0.035 * c, floor + y, 0.035 * s), Vec3::new(c, 0.0, s))));
         }
         let all: Vec<usize> = (0..pts.len()).collect();
+        let each = (shin - toes) / 5;
+        let toe: Vec<usize> = all.iter().map(|v| if (toes..shin).contains(v) { 1 + (v - toes) / each } else { 0 }).collect();
         for boot in [false, true] {
             let (mut p, mut n): (Vec<Vec3>, Vec<Vec3>) = pts.iter().copied().unzip();
-            let leather = last(&mut p, &mut n, &all, ankle, ball, floor, boot);
+            let leather = last(&mut p, &mut n, &all, &toe, ankle, ball, floor, boot);
             assert!(leather.iter().all(|v| p[*v].y >= floor - 1e-5 && p[*v].is_finite() && n[*v].is_normalized()), "below the floor");
             assert!((leather.iter().fold(f32::MAX, |a, v| a.min(p[*v].y)) - floor).abs() < 1e-5, "the sole hangs in the air");
             // the toes have become one surface: none stands out past the leather, and the gaps between them are closed
@@ -1117,6 +1152,10 @@ mod tests {
             let inside = |q: Vec3| (q.x - 0.1).abs() < 0.03 && (q.y - floor - 0.014).abs() < 0.007 && q.z < 0.17;
             assert!(pts[toes..shin].iter().any(|q| inside(q.0)));
             assert!(!p[toes..shin].iter().any(|q| inside(*q)), "a gap between two toes is left");
+            for t in 0..4 {
+                let of = |t: usize| p[toes + t * each..toes + (t + 1) * each].iter().map(|q| q.x);
+                assert!(of(t).fold(f32::MIN, f32::max) > of(t + 1).fold(f32::MAX, f32::min), "the leather is open between two toes");
+            }
             assert_eq!(leather.contains(&shin), boot, "only a boot goes up the shin");
             assert_eq!(p[pts.len() - 1], pts[pts.len() - 1].0, "the leg above is as it was");
         }

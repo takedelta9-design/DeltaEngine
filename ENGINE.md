@@ -286,7 +286,7 @@ it by itself; only a jump of more than 1.6 degrees counts. **Whoever adds a slid
 The creator is a scene of its own; the world is not loaded for it. How the world uses people: "People in the world" below.
 
 - Data: `humanoit.bat` (`tools/humanoit/`, see its README) writes `assets/humans/`: `body.bin` with one closed mesh of 13,575 points (four- and three-cornered faces), 1,111 shapes,
-  555 sliders in cm, mm and %, 99 bones, 17 fitted parts (eyes, teeth, lashes, brows), and the pictures. All of it comes out of Humanoit's own code and people; our bones, movements,
+  530 sliders in cm, mm and %, 99 bones, 17 fitted parts (eyes, teeth, lashes, brows), and the pictures. All of it comes out of Humanoit's own code and people; our bones, movements,
   clothes and hair stay as they were. Every point also has a place on the old measuring body (`pos`): whatever is looked up at a fixed place (hairline, seams, marks) is looked up there.
   Adults only: the age slider starts at 25.
 - Shape: the large targets are corners of a space (sex, age, muscle, weight, ...) weighted by nearness; weight may go past 1 (to 1.7).
@@ -751,6 +751,9 @@ and there is no far land, forest, water, grass, cloud, mist or rays.
 
 ## Skins (2026-12-20)
 
-- The skins are `assets/humans/skin4k_*.bc7` with `skinrelief_*.bc5`: three ages, three origins, both sexes, painted by Humanoit's own skin shaders (`tools/humanoit/pictures.mjs`) in its layout, face in the
-  left half, body in the right. The middle colour of each is set by hand to one typical of real skin (CIE Lab, at the top of that file). They are plain by nature: Humanoit paints no intimate detail.
+- The skins are `assets/humans/skin4k_*.bc7` with `skinrelief_*.bc5`: three ages, three origins, both sexes, painted by Humanoit's own skin shaders (`tools/humanoit/pictures.mjs`). The
+  layout is ours (`tools/humanoit/layout.mjs`): Humanoit's own is 861 scraps that cut through the middle of our coarse faces, which showed as cracks. Head and neck are one piece in the upper half (72 dots
+  per centimetre at 4096), cut open at the back under the hair; 18 pieces of body lie below. Every seam runs along an edge of the coarse mesh, because the engine refines the layout with the mesh.
+  Nostrils, ears and mouth are darkened in the picture. Blush and rings under the eyes are painted too, so `colour()` in `human.wgsl` adds only a little of its own. The middle colour of each is set by hand to one typical of real skin (CIE Lab, at the top of that file). They are plain by nature: Humanoit paints no intimate detail.
+- Light on skin and cloth goes through `bump()`. Its normal is made of screen steps squared, so the floor of its division has to be far below 1e-14: at 1e-12 everything went dark the nearer the camera came.
 - Eyes come from its eye painter, teeth from its teeth builder (28 crowns and the gums, thinned from 81,000 to about 5,200 points).

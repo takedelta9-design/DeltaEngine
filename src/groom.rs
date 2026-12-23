@@ -347,6 +347,7 @@ pub struct Groom {
     ears: Vec<u32>,
     seen: Vec<Vec3>,
     dabs: Vec<Dab>,      // brushed so far
+    hat: Option<std::sync::Arc<super::cloth_dress::HatMesh>>, // what it was combed under
     pub hair: Vec<Hair>, // the guides as they are combed and brushed, from the joint of the head
     beside: Vec<[f32; 4]>, // four neighbours of every guide: hair moves together
 }
@@ -593,6 +594,7 @@ pub fn impostor_guides(d: &Data, r: &Rest, head: Vec3, style: &Style) -> Vec<Vec
         ears: vec![],
         seen: vec![],
         dabs: vec![],
+        hat: None,
         hair: vec![],
         beside: vec![],
     };
@@ -706,7 +708,7 @@ impl Groom {
             let mut l = l.into_iter().take(5).filter(|q| q.0 > 0.0).map(|q| q.1 as f32);
             std::array::from_fn(|_| l.next().unwrap_or(0.0))
         }).collect();
-        Groom { s, size, usual: [size.2, size.0], on: vec![], shown: vec![], count: size.2, roots: vec![], guides, kids, near, skin, ears: (0..nb).filter(|i| ear[*i as usize]).collect(), seen: vec![], dabs: vec![], hair: vec![], beside }
+        Groom { s, size, usual: [size.2, size.0], on: vec![], shown: vec![], count: size.2, roots: vec![], guides, kids, near, skin, ears: (0..nb).filter(|i| ear[*i as usize]).collect(), seen: vec![], dabs: vec![], hat: None, hair: vec![], beside }
     }
     // room for this many strands: a usual head of hair and half as much again
     pub fn room(&self) -> usize {
@@ -728,10 +730,12 @@ impl Groom {
         Info { per: self.size.1 as u32, kind: 0, width: s.width * (70000.0 / self.size.2 as f32).clamp(1.0, 2.2).powf(0.6), v0: 0, count: (self.count * self.size.1) as u32, a: 0, b: 0, guides: self.guides.len() as u32, gper: GPER as u32, braid, clump: s.clump, frizz: s.frizz, wave: s.wave, curl: s.curl, tube, loose: s.loose, finish: [0.36, 0.51] }
     }
     // comb it for this head; nothing if all is as it was. Guides (place, and in w how loose and how gathered it is there), strands
-    pub fn comb(&mut self, r: &Rest, head: Vec3, style: &Style, dabs: &[Dab]) -> Option<(Vec<[f32; 4]>, Vec<Kid>)> {
+    // hat: what presses it flat
+    pub fn comb(&mut self, r: &Rest, head: Vec3, style: &Style, dabs: &[Dab], hat: Option<&std::sync::Arc<super::cloth_dress::HatMesh>>) -> Option<(Vec<[f32; 4]>, Vec<Kid>)> {
         let same_shape = self.skin.len() == self.seen.len()
             && self.skin.iter().zip(&self.seen).all(|(&i, b)| (r.p[i as usize] - head).distance_squared(*b) < 1e-10);
-        let same = same_shape && *style == self.s;
+        let same_hat = match (hat, &self.hat) { (None, None) => true, (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b), _ => false };
+        let same = same_shape && same_hat && *style == self.s;
         if same && self.dabs == dabs {
             return None;
         }
@@ -807,6 +811,16 @@ impl Groom {
                 h
             });
         }
+        // Under a hat it lies inside the crown, whatever the haircut: pushed in on the way from the root to the brim
+        if let Some(hat) = hat {
+            for h in &mut hair {
+                for p in &mut h[1..] {
+                    let q = hat.tuck(place(p));
+                    *p = [q.x, q.y, q.z, p[3]];
+                }
+            }
+        }
+        self.hat = hat.cloned();
         self.dabs = dabs.to_vec();
         self.hair = hair;
         let lens: Vec<f32> = self.hair.iter().map(|h| h.windows(2).map(|w| place(&w[0]).distance(place(&w[1]))).sum()).collect();

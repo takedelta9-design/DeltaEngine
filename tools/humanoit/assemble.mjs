@@ -1,6 +1,7 @@
 // Puts everything into one file for src/human.rs: magic "HUMN", how many sections, then for each its name (24 bytes), where it is and how long.
 import {BONES} from './skeleton.mjs'
 import {SPREAD} from './people.mjs'
+import {finer, layout} from './layout.mjs'
 
 const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }, DEG = 180 / Math.PI
 
@@ -17,16 +18,13 @@ export async function assemble(w, shape, {refined}) {
   put('pos', old)
   put('base', Float32Array.from(base))
   put('face', Uint32Array.from(mesh.face.flatMap(f => f.length === 3 ? [...f, f[2]] : f)))
-  // the picture on the skin: Humanoit's own layout. A corner of a face finds its place in it through the small face it shares with the middle
-  const {baseIndex, indices, uv} = h.body, at = new Map(), ids = new Map(), uvs = [], centre = new Map(h.coarse.map((f, i) => [f.center, i]))
-  for (let q = 0; q < indices.length; q += 6) {
-    const v = [...new Set(indices.slice(q, q + 6))], c = v.find(i => centre.has(baseIndex[i])), k = v.find(i => mesh.at[baseIndex[i]] >= 0)
-    if (c === undefined || k === undefined) throw Error('the picture layout does not fit the mesh')
-    at.set(centre.get(baseIndex[c]) * 65536 + mesh.at[baseIndex[k]], k)
-  }
-  const corner = i => { if (!ids.has(i)) { ids.set(i, ids.size); uvs.push(uv[2 * i], uv[2 * i + 1]) } return ids.get(i) }
-  put('face_uv', Uint32Array.from(mesh.face.flatMap((f, i) => { const q = f.map(v => corner(at.get(i * 65536 + v))); return q.length === 3 ? [...q, q[2]] : q })))
-  put('uv', Float32Array.from(uvs))
+  // the picture on the skin: our own layout
+  const inner = new Set(); if (h.body.lining) h.body.lining.forEach((x, i) => { if (x) inner.add(h.body.baseIndex[i]) })
+  const lay = layout(mesh, w.start, bones.boneW, BONES.map(b => b[0]), h.coarse.map(f => inner.has(f.center)))
+  for (const r of lay.report) if (r.flips || r.rims < 1) throw Error(`the picture is folded at ${r.name}`)
+  put('face_uv', Uint32Array.from(lay.corner.flatMap(q => q.length === 3 ? [...q, q[2]] : q)))
+  put('uv', lay.uv)
+  w.layout = painted(h, mesh, lay)
 
   // shapes
   const names = [], tab = [], idx = [], by = []
@@ -173,4 +171,23 @@ export async function assemble(w, shape, {refined}) {
     body.push(b); off += b.length
   })
   return Buffer.concat([table, ...body])
+}
+
+// the same layout on Humanoit's own fine mesh, for pictures.mjs: every point with the row of Humanoit's it comes from and its place in the picture, then the
+// triangles in Humanoit's order. "LAY1", how many points, how many indices
+export function painted(h, mesh, lay) {
+  const {baseIndex, indices} = h.body, small = finer(lay.corner, lay.uv), centre = new Map(h.coarse.map((f, i) => [f.center, i])), rows = [], place = [], ids = new Map(), index = new Uint32Array(indices.length)
+  for (let q = 0; q < indices.length; q += 6) {
+    const six = indices.slice(q, q + 6), f = centre.get(baseIndex[six.find(i => centre.has(baseIndex[i]))])
+    if (f === undefined) throw Error('a small face without a middle')
+    six.forEach((row, k) => {
+      const v = baseIndex[row], c = h.coarse[f], a = v === c.center ? small[f].middle : [...c.corners].includes(v) ? small[f].corner[[...c.corners].indexOf(v)] : small[f].edge[[...c.mids].indexOf(v)]
+      if (!a) throw Error('a small face has a point of another')
+      const id = row + '|' + a[0].toFixed(7) + '|' + a[1].toFixed(7)
+      if (!ids.has(id)) { ids.set(id, rows.length); rows.push(row); place.push(...a) }
+      index[q + k] = ids.get(id)
+    })
+  }
+  const r = Uint32Array.from(rows), u = Float32Array.from(place)
+  return Buffer.concat([Buffer.from('LAY1'), Buffer.from(Uint32Array.of(r.length, index.length).buffer), Buffer.from(r.buffer), Buffer.from(u.buffer), Buffer.from(index.buffer)])
 }

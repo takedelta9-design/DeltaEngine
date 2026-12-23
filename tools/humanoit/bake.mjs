@@ -207,6 +207,7 @@ if (process.send) {
     const file = await assemble(w, shape, {refined})
     await writeFile(join(out, 'body.bin'), file)
     await writeFile(join(out, 'teeth.png'), w.teeth.picture)
+    await writeFile(join(out, 'layout.bin'), w.layout) // for pictures.mjs
     said(`body.bin, ${(file.length / 1e6).toFixed(1)} MB`)
     w.h.close()
   } finally { await rm(dir, {recursive: true, force: true}) }

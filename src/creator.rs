@@ -1389,9 +1389,10 @@ impl Scene {
                 let n = self.d.bones[self.hang[*v]].name.as_str();
                 n.ends_with(e) && ["foot", "toe", "lowerleg"].iter().any(|b| n.starts_with(b))
             }).collect();
+            let toe: Vec<usize> = leg.iter().map(|v| self.d.bones[self.hang[*v]].name.strip_prefix("toe").and_then(|n| n[..1].parse().ok()).unwrap_or(0)).collect();
             let (ankle, ball) = (self.rest.j[self.d.bone(&format!("foot{e}"))], self.rest.j[self.d.bone(&format!("toe3-1{e}"))]);
             let (p, n, floor) = (&mut self.rest.p, &mut self.rest.n, self.rest.floor);
-            self.shod.extend(cloth_dress::last(p, n, &leg, ankle, ball, floor, s.boot));
+            self.shod.extend(cloth_dress::last(p, n, &leg, &toe, ankle, ball, floor, s.boot));
         }
     }
     // A hat for their head as it is (dice of its own). Under it the hair lies flat, so that the strands drawn in full stay inside
@@ -1403,7 +1404,7 @@ impl Scene {
         });
         let hat = hat.map(|h| {
             let head = cloth_dress::HeadSize::of(&self.rest.p[..self.d.nb], self.rest.j[self.d.bone("head")]);
-            std::sync::Arc::new(cloth_dress::hat_mesh(&h, head))
+            std::sync::Arc::new(cloth_dress::hat_mesh(&h, head, 28))
         });
         if hat.is_some() {
             // volume, lift at roots, tie height, wave size, curl size, frizz (groom::KNOBS)
@@ -2413,7 +2414,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                         s.c.base.m[0] = sex;
                         p.set(&mut s.c, id, v);
                         let now = s.d.rest(&s.c);
-                        far = now.p[..s.d.nb].iter().zip(&was.p).fold(far, |a, q| a.max(q.0.distance(*q.1)));
+                        far = now.p[..s.d.nb].iter().zip(&was.p).chain(now.fit.iter().zip(&was.fit)).fold(far, |a, q| a.max(q.0.distance(*q.1))); // the fitted parts too: teeth
                     }
                 }
                 if far < 0.0005 {

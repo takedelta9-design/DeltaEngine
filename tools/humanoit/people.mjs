@@ -84,7 +84,8 @@ export function sliders(h, average) {
   for (const c of h.contour.contourControls) put(c.group, c.label, c.unit, c.min, c.default ?? 0, c.max, v => ({detail: {localContours: {[c.id]: v}}}))
   const toe = /^(Big|Second|Third|Fourth|Little) toe$/
   for (const c of h.extremities.digitControls) {
-    if (c.kind !== 'shape' || /Nail|Residual/.test(c.id) || (c.area === 'Feet' && toe.test(c.group) && !/(Length|Width|Depth)$/.test(c.id))) continue
+    // nails are plates of their own there and part of the skin here: their shape, polish and gloss have nothing to work on
+    if (c.kind !== 'shape' || c.group === 'Nails' || /Nail|Residual/.test(c.id) || (c.area === 'Feet' && toe.test(c.group) && !/(Length|Width|Depth)$/.test(c.id))) continue
     put(c.area + ' · ' + c.group, c.label, c.unit, c.min, 0, c.max, v => ({digits: both({[c.id]: v})}))
   }
   for (const [group, id, label] of h.catalog.semantics) put('Face · ' + group, label, '%', -100, 0, 100, v => ({head: {values: {[id]: v}}}))

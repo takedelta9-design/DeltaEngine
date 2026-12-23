@@ -5,7 +5,7 @@
 //         eye_<colour>.png, lashes.png, brow_full.png, brow_thin.png      (teeth.png comes from bake.mjs)
 // Nothing leaves the computer: the page is served to this program only. As with body.bin, what comes out belongs into the game, not into a public repository.
 import {createRequire} from 'node:module'
-import {mkdir, writeFile, readdir, rm} from 'node:fs/promises'
+import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import {realpathSync} from 'node:fs'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
@@ -52,35 +52,85 @@ async function open() {
   if (!browser) throw Error('no Chrome, Edge or Chromium found: ' + String(why).split('\n')[0])
   const page = await browser.newPage({viewport: {width: 480, height: 320}})
   page.setDefaultTimeout(0)
+  // Humanoit's figures always wear a fitted top and shorts in the colour of the skin. They stay on, but without sleeves and with a lower neckline: what is
+  // seen of a neck and arms in the game is to be skin, not hems and folds
+  await page.route(/\/src\/studio\/base-layer\.js/, async route => {
+    const answer = await route.fetch(), text = await answer.text(), was = 'float upper=min(collar,min(crop,cuff));'
+    if (text.split(was).length !== 2) throw Error("Humanoit's base layer has changed")
+    await route.fulfill({response: answer, body: text.replace(was, 'float upper=min(collar-.045,min(crop,.178-x));')})
+  })
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/editor.html`, {waitUntil: 'domcontentloaded'})
   await page.waitForFunction(() => window.humanoit?.stage && !window.humanoit.loading && window.humanoit.body)
   said('Humanoit is open,', await page.evaluate(() => { const g = window.humanoit.stage.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'no name for the graphics card' }))
   return {page, close: async () => { await browser.close(); await server.close() }}
 }
 
-// in the page: paints face and body, and puts them side by side in one square picture. The rows run as the engine reads them
-async function paint([look, size, relief, whole]) {
-  const c = window.humanoit, {bakeOutfit, exportGeometry} = await import('/src/studio/bake.js')
-  c.stage.update(c.stage.model, {...c.s.look, clothing: false, shade: 'studio', faceFidelity: true, fiberOutput: 'none', head: 'none', hair: 'none', ...look})
-  const g = exportGeometry(c.stage.figure), LIN = Float32Array.from({length: 256}, (_, i) => { const x = i / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
-  const enc = l => 255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055), half = size / 2, rgb = new Uint8Array(size * size * 3), slope = relief ? new Uint8Array(size * size * 2).fill(128) : null, sum = [0, 0, 0], bare = []
-  let n = 0
-  for (const tile of whole ? [0, 1] : [1]) {
-    const {maps: [colour, , normal], w, h} = bakeOutfit(c.stage, g, size, {tile})
-    if (w !== size || h !== size) throw Error('this graphics card cannot paint ' + size + ' points')
-    for (let y = 0; y < size; y++) for (let x = 0; x < half; x++) {
-      const i = 4 * (y * size + 2 * x), o = y * size + tile * half + x, a = colour[i + 3] ? 1 : 0, b = colour[i + 7] ? 1 : 0
-      if (!a && !b) { bare.push(o); continue }
-      for (let k = 0; k < 3; k++) { const l = (a * LIN[colour[i + k]] + b * LIN[colour[i + 4 + k]]) / (a + b); rgb[3 * o + k] = Math.round(enc(l)); if (tile) sum[k] += l }
-      if (tile) n++
-      if (slope) for (let k = 0; k < 2; k++) slope[2 * o + k] = Math.round((a * normal[i + k] + b * normal[i + 4 + k]) / (a + b))
+// in the page: takes in the layout of body.bin (layout.bin), so that Humanoit paints its skin where our faces look for it
+async function lay({rows, place, index}) {
+  const c = window.humanoit, body = c.stage.figure.body, old = body.tileUV, take = (a, n) => { const o = new a.constructor(rows.length * n); rows.forEach((r, i) => { for (let k = 0; k < n; k++) o[n * i + k] = a[n * r + k] }); return o }
+  if (rows.length < body.baseIndex.length || Math.max(...index.slice(0, 1000)) >= rows.length || index.length !== body.indices.length) throw Error('layout.bin belongs to another version')
+  const ours = Object.create(body, Object.fromEntries(Object.entries({baseIndex: take(body.baseIndex, 1), tileUV: take(old, 2), uv: take(body.uv, 2), indices: Uint32Array.from(index), lining: body.lining && take(body.lining, 1)}).map(([k, value]) => [k, {value, writable: true, enumerable: true}])))
+  // Humanoit paints the head (left in its own layout) with other rules than the body
+  const parts = [[], []]
+  for (let i = 0; i < index.length; i += 3) parts[(old[2 * rows[index[i]]] + old[2 * rows[index[i + 1]]] + old[2 * rows[index[i + 2]]]) / 3 < 0.5 ? 0 : 1].push(index[i], index[i + 1], index[i + 2])
+  window.ours = {body: ours, place: Float32Array.from(place), parts: parts.map(p => Uint32Array.from(p)), owner: {}}
+}
+// which dot belongs to the head (1), the body (2) or nobody (0)
+function owners(size) {
+  const {place, parts} = window.ours, o = new Uint8Array(size * size)
+  parts.forEach((index, part) => {
+    for (let i = 0; i < index.length; i += 3) {
+      const p = [0, 1, 2].map(k => [place[2 * index[i + k]] * size, place[2 * index[i + k] + 1] * size]), [a, b, c] = p, way = Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]))
+      if (!way) continue
+      const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(size - 1, Math.ceil(Math.max(a[0], b[0], c[0]))), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(size - 1, Math.ceil(Math.max(a[1], b[1], c[1])))
+      const side = (p, q, x, y) => way * ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) >= 0
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (side(a, b, x + 0.5, y + 0.5) && side(b, c, x + 0.5, y + 0.5) && side(c, a, x + 0.5, y + 0.5)) o[y * size + x] = part + 1
     }
+  })
+  return o
+}
+// what lies between the pieces takes the colour of what is nearest, from fine to coarse: nothing foreign may seep in, however small the picture is drawn
+function fill(data, n, size, has) {
+  const steps = []
+  let w = size, v = data, h = i => has[i] ? 1 : 0
+  while (w > 1) {
+    const W = w / 2, o = new Float32Array(W * W * n), k = new Float32Array(W * W)
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const i = y * w + x, q = h(i); if (!q) continue; const j = (y >> 1) * W + (x >> 1); k[j] += q; for (let c = 0; c < n; c++) o[n * j + c] += q * v[n * i + c] }
+    for (let j = 0; j < W * W; j++) if (k[j]) { for (let c = 0; c < n; c++) o[n * j + c] /= k[j]; k[j] = Math.min(1, k[j]) }
+    steps.push({W, o, k}); w = W; v = o; h = i => k[i]
   }
-  g.dispose()
-  const mid = sum.map(s => s / n)
-  for (const o of bare) for (let k = 0; k < 3; k++) rgb[3 * o + k] = Math.round(enc(mid[k])) // nothing dark seeps in from the gaps
+  for (let s = steps.length - 2; s >= 0; s--) { const {W, o, k} = steps[s], up = steps[s + 1]; for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const j = y * W + x; if (!k[j]) { const i = (y >> 1) * up.W + (x >> 1); for (let c = 0; c < n; c++) o[n * j + c] = up.o[n * i + c] } } }
+  const {W, o} = steps[0]
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = y * size + x; if (!has[i]) for (let c = 0; c < n; c++) data[n * i + c] = Math.round(o[n * ((y >> 1) * W + (x >> 1)) + c]) }
+}
+// in the page: paints head and body into one square picture. The rows run as the engine reads them. Back comes the middle colour of the body
+async function paint([look, size, relief, whole]) {
+  const c = window.humanoit, {bakeOutfit, exportGeometry} = await import('/src/studio/bake.js'), {body, place, parts, owner} = window.ours, LIN = Float32Array.from({length: 256}, (_, i) => { const x = i / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
+  c.stage.update(c.stage.model, {...c.s.look, clothing: false, shade: 'studio', faceFidelity: true, fiberOutput: 'none', head: 'none', hair: 'none', ...look})
+  owner[size] ??= window.owners(size)
+  const figure = c.stage.figure, was = figure.body, has = owner[size], rgb = new Uint8Array(size * size * 3), slope = relief ? new Uint8Array(size * size * 2).fill(128) : null, sum = [0, 0, 0]
+  let n = 0
+  figure.body = body
+  try {
+    for (const tile of whole ? [0, 1] : [1]) {
+      const g = exportGeometry(figure), uv = g.attributes.uv
+      for (let i = 0; i < uv.count; i++) { uv.array[2 * i] = place[2 * i] / 2 + tile / 2; uv.array[2 * i + 1] = place[2 * i + 1] }
+      g.setIndex(new g.index.constructor(parts[tile], 1))
+      const {maps: [colour, , normal, hidden], w, h} = bakeOutfit(c.stage, g, size, {tile})
+      g.dispose()
+      if (w !== size || h !== size) throw Error('this graphics card cannot paint ' + size + ' points')
+      for (let i = 0; i < has.length; i++) if (has[i] === tile + 1) {
+        // hardly any light finds its way into nostrils, ears and the mouth, and the engine cannot know: it is in the colour (hidden: 0 closed in, 255 open)
+        const deep = Math.min(1, 0.18 + 0.82 * hidden[4 * i] / 95)
+        for (let k = 0; k < 3; k++) { rgb[3 * i + k] = colour[4 * i + k] * (deep < 1 ? deep ** [0.8, 1.1, 1.15][k] : 1); if (tile) sum[k] += LIN[colour[4 * i + k]] }
+        if (tile) n++
+        if (slope) { slope[2 * i] = normal[4 * i]; slope[2 * i + 1] = normal[4 * i + 1] }
+      }
+    }
+  } finally { figure.body = was }
+  if (whole) { window.fill(rgb, 3, size, has); if (slope) window.fill(slope, 2, size, has) }
   window.painted = {rgb, slope}
-  return mid
+  return sum.map(s => s / n)
 }
 async function fetchPicture(page, key) {
   const parts = [], STEP = 6 << 20
@@ -105,6 +155,11 @@ async function pack(file, data, light) {
 }
 
 async function skins(page) {
+  const file = await readFile(join(out, 'layout.bin')).catch(() => { throw Error('layout.bin is missing beside the pictures: run bake.mjs first') }), points = file.readUInt32LE(4), corners = file.readUInt32LE(8)
+  if (file.toString('latin1', 0, 4) !== 'LAY1' || file.length !== 12 + 12 * points + 4 * corners) throw Error('layout.bin is damaged')
+  const part32 = (T, from, n) => [...new T(file.buffer.slice(file.byteOffset + from, file.byteOffset + from + 4 * n))]
+  await page.addScriptTag({content: `window.owners=${owners};window.fill=${fill}`})
+  await page.evaluate(lay, {rows: part32(Uint32Array, 12, points), place: part32(Float32Array, 12 + 4 * points, 2 * points), index: part32(Uint32Array, 12 + 12 * points, corners)})
   const all = []
   for (const [age, A] of Object.entries(AGES)) for (const [sex, S] of Object.entries(SEXES)) for (const [origin, O] of Object.entries(ORIGINS)) all.push({age, sex, origin, A, S, O, who: sex[0] + A.years})
   const failed = []
@@ -112,14 +167,11 @@ async function skins(page) {
     const name = `skin4k_${age}_${origin}_${sex}_${who}.bc7`
     if (part && !name.includes(part)) continue
     const goal = fromLab([O.skin[0] + A.light + S.light, O.skin[1], O.skin[2]]), look = {...A.look, ...S.look, skinPoreScale: A.look.skinPoreScale + (S.pores ?? 0), lipColor: O.lips, lipLowerColor: O.lips}
-    // the base colour that gives this middle colour once blood, spots and all the rest are on it: tried out small
-    let base = goal
-    for (let k = 0; k < 3; k++) { const got = await page.evaluate(paint, [{...look, skin: hex(base)}, 256, false, false]); base = base.map((x, c) => Math.min(1, x * (goal[c] / got[c]))) }
-    const first = origin === Object.keys(ORIGINS)[0], mid = await page.evaluate(paint, [{...look, skin: hex(base)}, SIZE, first, true]), off = Math.max(...mid.map((x, c) => Math.abs(255 * (enc(x) - enc(goal[c])))))
+    const first = origin === Object.keys(ORIGINS)[0], mid = await page.evaluate(paint, [{...look, skin: hex(goal)}, SIZE, first, true]), off = Math.max(...mid.map((x, c) => Math.abs(255 * (enc(x) - enc(goal[c])))))
     if (off > 6) failed.push(`${name}: middle colour is ${off.toFixed(0)} of 255 off`)
     await pack(join(out, name), await fetchPicture(page, 'rgb'), true)
     if (first) await pack(join(out, `skinrelief_${who}.bc5`), await fetchPicture(page, 'slope'), false)
-    said(name, 'middle colour', hex(mid), 'from', hex(base))
+    said(name, 'middle colour', hex(mid), 'wanted', hex(goal))
   }
   await Promise.all(busy)
   if (failed.length) throw Error(failed.join('\n'))

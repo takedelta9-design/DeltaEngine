@@ -590,7 +590,7 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let mut dh = Dice(f.seed.wrapping_mul(104729) ^ 0x5a17);
     dh.next();
     let Some(h) = creator::cloth_dress::hat(&who, &mut || dh.next()) else { return };
-    let h = creator::cloth_dress::hat_mesh(&h, creator::cloth_dress::HeadSize { mid: Vec3::ZERO, wide: 0.092, long: 0.100, up: 0.078 });
+    let h = creator::cloth_dress::hat_mesh(&h, creator::cloth_dress::HeadSize { mid: Vec3::ZERO, wide: 0.092, long: 0.100, up: 0.078 }, 12);
     let mid = p(0.0, 1.70) - fwd * 0.012;
     let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
     let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));

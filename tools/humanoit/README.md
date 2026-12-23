@@ -22,6 +22,8 @@ the coarse mesh the engine refines, and writes one file.
 - `people.mjs` says which people and which sliders. Humanoit knows no age: sixty years are a mix of its sliders. Everybody is an adult.
 - `skeleton.mjs` makes the engine's 99 bones of its 342 and turns the body into the engine's own resting pose. `measure.json` lays every point onto the
   measuring body: hairline, marks, muscles and seams are looked up at places there, and so stay where they were.
+- `layout.mjs` lays the skin flat for the pictures: head and neck in one piece, every seam along an edge of the coarse mesh. `bake.mjs` writes it into
+  `body.bin` and, for `pictures.mjs`, into `layout.bin`.
 - `teeth.mjs` makes the 28 teeth, the gums and the inside of the mouth, and thins them to what a game can draw.
 - `pictures.mjs` opens Humanoit in a browser without a window and lets its own shaders paint 18 skins (three ages, three origins, both sexes), their relief,
   ten eye colours, lashes and brows; `pack.mjs` packs them for the graphics card.

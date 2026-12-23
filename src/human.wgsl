@@ -380,7 +380,8 @@ fn colour(c: vec3<f32>, b: vec3<f32>, w: Where, pit: f32, foot: f32) -> vec3<f32
         let elbow = blob(b, vec3<f32>(0.313, 0.35, 0.01), vec3<f32>(0.05, 0.04, 0.07));
         let knee = blob(b, vec3<f32>(0.158, -0.369, 0.084), vec3<f32>(0.057, 0.055, 0.064));
         let joint = knee + elbow + hands * 0.52;
-        let blood = joint * 0.38 + 0.45 * w.cheek + 0.40 * nose + 0.35 * ear + patches * 0.55 + 0.05;
+        // (the picture has its own flush: this is only what makes each a little different)
+        let blood = joint * 0.38 + 0.20 * w.cheek + 0.18 * nose + 0.22 * ear + patches * 0.40 + 0.03;
         od += blood * (2.8132553 * u.surface.z) * mix(0.35, 1.0, pale) * vec3<f32>(0.03, 0.34, 0.30);
     }
     // pigment: broad and fine mottling, some freckles and a few moles
@@ -409,7 +410,7 @@ fn colour(c: vec3<f32>, b: vec3<f32>, w: Where, pit: f32, foot: f32) -> vec3<f32
         od += vec3<f32>(0.375101, 0.137056, 0.086562) * vessel * vessel_k;
     }
     // thin skin under the eyes: darker and bluer
-    od += w.under * (0.10 + 0.16 * u.skin.w) * vec3<f32>(1.442695, 1.514830, 1.082021);
+    od += w.under * (0.03 + 0.07 * u.skin.w) * vec3<f32>(1.442695, 1.514830, 1.082021);
     o *= exp2(-od);
     let limb_fol = limb * u.body_detail.w;
     var fuzz_mul = 1.0;
@@ -452,7 +453,8 @@ fn bump(n: vec3<f32>, px: vec3<f32>, py: vec3<f32>, dh: vec2<f32>) -> vec3<f32> 
     let det = dot(px, r1);
     let g = sign(det) * (dh.x * r1 + dh.y * r2);
     let bv = abs(det) * n - g;
-    return bv * inverseSqrt(max(dot(bv, bv), 1.0e-12));
+    // close up a pixel is a millionth of a square metre and less: the floor has to lie far below that, or the light goes out the nearer one comes
+    return bv * inverseSqrt(max(dot(bv, bv), 1.0e-30));
 }
 
 // how much of the surface mud hides: it sticks in patches and spatters
@@ -689,7 +691,7 @@ fn fs_wet(v: V, @builtin(front_facing) front: bool) -> Out {
             // the clear front gathers the light on the far side of the iris
             let gv = ux * dot(px, u.key.xyz) + uy * dot(py, u.key.xyz);
             let gl2 = dot(gv, gv);
-            let ldir_2d = select(vec2<f32>(0.0), gv * inverseSqrt(max(gl2, 1.0e-12)), gl2 > 1.0e-12);
+            let ldir_2d = select(vec2<f32>(0.0), gv * inverseSqrt(max(gl2, 1.0e-30)), gl2 > 1.0e-30);
             alb *= 1.0 + 0.55 * ring * smoothstep(35.0, 100.0, r) * clamp(0.5 - 0.5 * dot(ldir_2d, a), 0.0, 1.0);
         }
         alb *= mix(1.0, IRIS, iris);

@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url)), GAME = resolve(HERE, '../..'), BESIDE = dirname(GAME)
 const FROM = 'https://github.com/azakhary/humanoit.git', VERSION = '933db0b9be735772aaec8ba076e97b060e168213' // the version all this was tried with
 const REPO = join(BESIDE, 'humanoit-program'), HOME = join(BESIDE, 'humanoit-people'), PEOPLE = join(GAME, 'assets/humans'), NEW = join(GAME, 'assets/humans-new'), OLD = join(GAME, 'backup/people-before-humanoit')
-const OURS = /^(body\.bin|scan\.bin|skin.*|eye_.*|teeth\.png|tongue\.png|lashes\.png|brow.*\.png|LICENSE-SKINS\.txt)$/ // motion.bin and whatever else is there stays
+const OURS = /^(body\.bin|scan\.bin|skin.*|eye_.*|teeth\.png|layout\.bin|tongue\.png|lashes\.png|brow.*\.png|LICENSE-SKINS\.txt)$/ // motion.bin and whatever else is there stays
 const args = process.argv.slice(2), k = args.indexOf('--size'), size = k < 0 ? '4096' : args[k + 1]
 
 function stop(text) { console.log('\n' + text); process.exit(1) }
@@ -54,7 +54,7 @@ else {
 run('Painting skins and eyes (a few minutes, needs Chrome or Edge)', 'node', [join(HERE, 'pictures.mjs'), REPO, HOME, NEW, '--size', size], GAME)
 
 const made = readdirSync(NEW), skins = made.filter(f => f.startsWith('skin4k_')).length
-if (skins !== 18 || !['body.bin', 'teeth.png', 'lashes.png', 'brow_full.png', 'eye_brown.png'].every(f => made.includes(f) && statSync(join(NEW, f)).size > 0)) stop('Something is missing among the new people. Nothing in the game was changed.')
+if (skins !== 18 || !['body.bin', 'layout.bin', 'teeth.png', 'lashes.png', 'brow_full.png', 'eye_brown.png'].every(f => made.includes(f) && statSync(join(NEW, f)).size > 0)) stop('Something is missing among the new people. Nothing in the game was changed.')
 console.log('\n== Changing places')
 if (!existsSync(join(OLD, 'body.bin'))) move(PEOPLE, OLD) // the people from before Humanoit are kept once, later rounds replace only what came from it
 else for (const f of readdirSync(PEOPLE)) if (OURS.test(f)) rmSync(join(PEOPLE, f))

@@ -973,7 +973,7 @@ struct VO {
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs) {
+                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
                     h.n.set(g.count as u32);
                     q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
                     q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
@@ -1318,7 +1318,7 @@ struct VO {
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs) {
+                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
                     h.n.set(g.count as u32);
                     q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
                     q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
@@ -1805,7 +1805,7 @@ struct VO {
             for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
                 let mut g = g.borrow_mut();
                 let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs) {
+                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
                     h.n.set(g.count as u32);
                     q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
                     q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
