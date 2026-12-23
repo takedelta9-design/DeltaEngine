@@ -11,7 +11,9 @@
     {
       "id": "walls of a house",
       "to": "home",
-      "rate": 0,
+      "when": "new home",
+      "rate": 0.15,
+      "more": [{"if": "home.mark/walled", "from": 0, "to": 1, "times": 0}],
       "days": 25,
       "hands": 2,
       "wait": 150,
@@ -27,35 +29,39 @@
         {"feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.35, "more": [{"if": "worker.years", "from": 2, "to": 8, "times": 0.02}], "says": "built their first walls, which will outlast them"},
         {"feel": "joy", "by": 0.1, "of": "family", "who": "kin", "p": 0.012, "says": "{by} showing them a wall they had built"},
         {"need": "mason/chimney to build", "who": "client", "p": 0.6, "more": [{"if": "year", "from": 259, "to": 261, "times": 0}]},
-        {"need": "stonecutter/stone for a doorway", "who": "client", "p": 0.12, "more": [{"if": "who.purse", "from": 1, "to": 6, "times": 4}]}
+        {"need": "stonecutter/stone for a doorway", "who": "client", "p": 0.12, "more": [{"if": "who.purse", "from": 1, "to": 6, "times": 4}]},
+        {"mark": "walled", "for": 1}
       ],
       "bad": [
-        {"kill": "when a new wall of the house gives way", "who": "family", "p": 0.0015, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
-        {"need": "bonesetter/bone to set", "who": "family", "p": 0.01, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
-        {"need": "doctor/broken bone", "who": "family", "p": 0.01, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
-        {"feel": "shame", "by": 0.6, "of": "work", "who": "worker", "p": 0.85, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "says": "a house they built came down on the people in it"},
-        {"name": -0.3, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
-        {"news": "A new wall {by} built in {place} comes down on the people it was built for.", "weight": 0.7, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]},
-        {"kill": "under a wall that came down on the building site", "who": "mates", "p": 0.001, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
-        {"need": "bonesetter/bone to set", "who": "mates", "p": 0.02, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
-        {"need": "doctor/broken bone", "who": "mates", "p": 0.02, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
-        {"kill": "under a wall that came down while it was going up", "who": "worker", "p": 0.006, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
         {"wear": 0.06},
-        {"pay": 8, "who": "client", "p": 0.3},
-        {"feel": "anger", "by": 0.25, "of": "money", "who": "client", "p": 0.3, "says": "paid for a wall that would not stand straight"},
         {"tie": -0.35, "who": "client"},
         {"name": -0.12},
-        {"need": "mason/damp wall", "who": "client", "p": 0.35}
+        {"kill": "when a new wall of the house gives way", "who": "family", "p": 0.0015, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
+        {"feel": "shame", "by": 0.6, "of": "work", "who": "worker", "so": true, "p": 0.85, "says": "a house they built came down on the people in it"},
+        {"name": -0.3, "so": true},
+        {"news": "A new wall {by} built in {place} comes down on the people it was built for.", "weight": 0.7, "so": true},
+        {"feel": "anger", "by": 0.25, "of": "money", "who": "client", "else": true, "p": 0.3, "says": "paid for a wall that would not stand straight"},
+        {"pay": 8, "who": "client", "else": true, "p": 0.3},
+        {"need": "mason/damp wall", "who": "client", "else": true, "p": 0.35, "after": [100, 700]},
+        {"need": "mason/leaning wall", "who": "client", "else": true, "p": 0.15, "after": [1200, 3650]},
+        {"need": "bonesetter/bone to set", "who": "family", "p": 0.01, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
+        {"need": "doctor/broken bone", "who": "family", "p": 0.01, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
+        {"kill": "under a wall that came down on the building site", "who": "crew", "p": 0.004, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
+        {"need": "bonesetter/bone to set", "who": "crew", "p": 0.08, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
+        {"need": "doctor/broken bone", "who": "crew", "p": 0.08, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
+        {"kill": "under a wall that came down while it was going up", "who": "worker", "p": 0.006, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
+        {"mark": "walled", "for": 1}
       ],
       "undone": [
         {"wear": 0.12},
-        {"feel": "weary", "by": 0.2, "of": "house", "who": "family", "p": 0.6, "says": "made do with boards and sacking where the walls should stand"}
+        {"feel": "weary", "by": 0.2, "of": "house", "who": "family", "p": 0.6, "says": "made do with boards and sacking where the walls should stand"},
+        {"mark": "walled", "for": 1}
       ]
     },
     {
       "id": "damp wall",
       "to": "home",
-      "rate": 0.014,
+      "rate": 0.0115,
       "season": "winter",
       "days": 4,
       "wait": 100,
@@ -69,6 +75,7 @@
         {"if": "home.wear", "from": 0.1, "to": 0.5, "times": 2.5},
         {"if": "place.rain", "from": 900, "to": 3000, "times": 2},
         {"if": "place.river", "from": 0, "to": 1, "times": 1.4},
+        {"if": "place.frost", "from": 0.5, "to": 0.95, "times": 1.8},
         {"if": "year", "from": 180, "to": 280, "times": 0.6}
       ],
       "done": [
@@ -81,14 +88,14 @@
       ],
       "bad": [
         {"wear": 0.08},
-        {"feel": "anger", "by": 0.18, "of": "house", "who": "client", "p": 0.35, "says": "the damp that came back through new plaster"},
         {"feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.4, "more": [{"if": "year", "from": 180, "to": 178, "times": 0}], "says": "the old wall that was sealed with cement and rotted behind it"},
-        {"wear": 0.08, "who": "client", "p": 0.4, "more": [{"if": "year", "from": 180, "to": 178, "times": 0}]},
+        {"wear": 0.08, "so": true},
+        {"feel": "anger", "by": 0.18, "of": "house", "who": "client", "else": true, "p": 0.35, "says": "the damp that came back through new plaster"},
         {"tie": -0.3, "who": "client"},
         {"name": -0.08},
         {"need": "healer/fever to watch", "who": "family", "p": 0.01, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}, {"if": "who.age", "from": 12, "to": 3, "times": 3}, {"if": "who.age", "from": 55, "to": 80, "times": 3}]},
         {"need": "doctor/high fever", "who": "family", "p": 0.01, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}, {"if": "who.age", "from": 12, "to": 3, "times": 3}, {"if": "who.age", "from": 55, "to": 80, "times": 3}]},
-        {"need": "mason/damp wall", "who": "client", "p": 0.35}
+        {"need": "mason/damp wall", "who": "client", "p": 0.35, "after": [150, 500]}
       ],
       "undone": [
         {"wear": 0.12},
@@ -114,6 +121,7 @@
         {"if": "home.wear", "from": 0.1, "to": 0.5, "times": 2},
         {"if": "home.age", "from": 15, "to": 60, "times": 1.6},
         {"if": "place.warm", "from": 22, "to": 6, "times": 2},
+        {"if": "home.mark/chimney", "from": 0, "to": 1, "times": 0.1},
         {"if": "year", "from": 1, "to": 90, "times": 0.7},
         {"if": "year", "from": 230, "to": 290, "times": 0.45}
       ],
@@ -121,18 +129,20 @@
         {"wear": -0.06},
         {"name": 0.04},
         {"tie": 0.1, "who": "client"},
-        {"feel": "joy", "by": 0.14, "of": "house", "who": "family", "p": 0.2, "more": [{"if": "year", "from": 119, "to": 121, "times": 0}], "says": "the first winter without smoke in the room"}
+        {"feel": "joy", "by": 0.14, "of": "house", "who": "family", "p": 0.2, "more": [{"if": "year", "from": 119, "to": 121, "times": 0}], "says": "the first winter without smoke in the room"},
+        {"mark": "chimney", "for": 60}
       ],
       "bad": [
         {"wear": 0.08},
-        {"feel": "fear", "by": 0.35, "of": "fire", "who": "family", "p": 0.1, "says": "the night the chimney caught fire"},
-        {"need": "watchman/fire seen in time", "who": "client", "p": 0.3, "more": [{"if": "year", "from": 129, "to": 131, "times": 0}]},
-        {"need": "fire fighter/house fire", "who": "client", "p": 0.3, "more": [{"if": "year", "from": 130, "to": 128, "times": 0}]},
-        {"kill": "in their sleep, of the fumes from a flue that did not draw", "who": "family", "p": 0.002, "more": [{"if": "year", "from": 180, "to": 178, "times": 0}]},
         {"tie": -0.35, "who": "client"},
         {"name": -0.12},
-        {"need": "mason/chimney to build", "who": "client", "p": 0.3},
-        {"news": "A chimney {by} built in {place} fills a house with fumes in the night, and not all of them wake.", "weight": 0.5, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]}
+        {"need": "watchman/fire seen in time", "who": "client", "p": 0.3, "more": [{"if": "year", "from": 129, "to": 131, "times": 0}]},
+        {"feel": "fear", "by": 0.35, "of": "fire", "who": "family", "so": true, "p": 0.35, "says": "the night the chimney caught fire"},
+        {"need": "fire fighter/house fire", "who": "client", "p": 0.3, "more": [{"if": "year", "from": 130, "to": 128, "times": 0}]},
+        {"feel": "fear", "by": 0.35, "of": "fire", "who": "family", "so": true, "p": 0.35, "says": "the night the chimney caught fire"},
+        {"kill": "in their sleep, of the fumes from a flue that did not draw", "who": "family", "p": 0.002, "more": [{"if": "year", "from": 180, "to": 178, "times": 0}]},
+        {"news": "A chimney {by} built in {place} fills a house with fumes in the night, and not all of them wake.", "weight": 0.5, "so": true},
+        {"need": "mason/chimney to build", "who": "client", "p": 0.3}
       ],
       "undone": [
         {"feel": "weary", "by": 0.1, "of": "house", "who": "family", "p": 0.35, "says": "a winter in a room full of smoke"},
@@ -166,15 +176,15 @@
         {"need": "joiner/door that will not shut", "who": "client", "p": 0.2}
       ],
       "bad": [
-        {"feel": "fear", "by": 0.12, "of": "house", "who": "mates", "p": 0.15, "says": "was beside the old wall when it moved"},
-        {"need": "bonesetter/bone to set", "who": "mates", "p": 0.04, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
-        {"need": "doctor/broken bone", "who": "mates", "p": 0.04, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
+        {"feel": "fear", "by": 0.12, "of": "house", "who": "crew", "p": 0.5, "says": "was beside the old wall when it moved"},
+        {"need": "bonesetter/bone to set", "who": "crew", "p": 0.15, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
+        {"need": "doctor/broken bone", "who": "crew", "p": 0.15, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
         {"kill": "under an old wall that gave way while it was being propped", "who": "worker", "p": 0.02, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
         {"wear": 0.12},
         {"feel": "anger", "by": 0.2, "of": "house", "who": "client", "says": "the wall that was propped and moved again"},
         {"tie": -0.25, "who": "client"},
         {"name": -0.1},
-        {"need": "mason/leaning wall", "who": "client", "p": 0.35}
+        {"need": "mason/leaning wall", "who": "client", "p": 0.35, "after": [100, 600]}
       ],
       "undone": [
         {"wear": 0.25},
@@ -245,10 +255,10 @@
         {"feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.3, "says": "lined a well the whole place drinks from"}
       ],
       "bad": [
-        {"kill": "when the side of a well falls in on them", "who": "mates", "p": 0.01},
-        {"feel": "fear", "by": 0.45, "of": "dark", "who": "mates", "p": 0.3, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "says": "pulled a workmate out of a well too late"},
-        {"feel": "fear", "by": 0.15, "of": "dark", "who": "mates", "p": 0.15, "says": "was at the rope when the air went bad down a well"},
+        {"kill": "when the side of a well falls in on them", "who": "crew", "p": 0.04},
         {"kill": "at the bottom of a well, in the bad air", "who": "worker", "p": 0.05},
+        {"feel": "fear", "by": 0.45, "of": "dark", "who": "crew", "p": 0.8, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}], "says": "pulled a workmate out of a well too late"},
+        {"feel": "fear", "by": 0.15, "of": "dark", "who": "crew", "p": 0.5, "more": [{"if": "case.dead", "from": 0, "to": 1, "times": 0}], "says": "was at the rope when the air went bad down a well"},
         {"name": -0.1},
         {"need": "mason/well to line", "p": 0.4},
         {"news": "The new well in {place} takes the life of one who dug it.", "weight": 0.5, "more": [{"if": "case.dead", "from": 1, "to": 0, "times": 0}]}
@@ -277,8 +287,9 @@
       "then": [
         {"feel": "fear", "by": 0.25, "of": "height", "who": "mates", "p": 0.12, "says": "saw a workmate fall from a scaffold"},
         {"kill": "in a fall from a scaffold", "who": "worker", "p": 0.035, "more": [{"if": "year", "from": 160, "to": 270, "times": 0.25}]},
-        {"need": "bonesetter/bone to set", "who": "worker", "p": 0.65, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
-        {"need": "doctor/broken bone", "who": "worker", "p": 0.65, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
+        {"hurt": [3, 10], "who": "worker", "p": 0.35, "says": "came off a scaffold black and blue"},
+        {"need": "bonesetter/bone to set", "who": "worker", "else": true, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
+        {"need": "doctor/broken bone", "who": "worker", "else": true, "more": [{"if": "year", "from": 90, "to": 89, "times": 0}]},
         {"feel": "fear", "by": 0.45, "of": "height", "who": "worker", "p": 0.3},
         {"feel": "fear", "by": 0.3, "of": "height", "who": "kin", "p": 0.12, "says": "{by} carried home after a fall from a scaffold"}
       ]
@@ -309,9 +320,9 @@
         {"if": "year", "from": 250, "to": 299, "times": 0.4}
       ],
       "then": [
-        {"hurt": [2, 9], "who": "worker", "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
-        {"need": "apothecary/ointment", "who": "worker", "p": 0.5, "more": [{"if": "year", "from": 48, "to": 46, "times": 0}]},
         {"hurt": [15, 40], "who": "worker", "lasting": 0.1, "p": 0.07, "says": "lost the sight of an eye to lime", "more": [{"if": "year", "from": 239, "to": 241, "times": 0}]},
+        {"hurt": [2, 9], "who": "worker", "else": true, "more": [{"if": "year", "from": 89, "to": 90, "times": 0}]},
+        {"need": "apothecary/ointment", "who": "worker", "else": true, "p": 0.5, "more": [{"if": "year", "from": 48, "to": 46, "times": 0}]},
         {"feel": "weary", "by": 0.08, "of": "work", "who": "worker", "p": 0.3}
       ]
     },
@@ -334,13 +345,14 @@
     },
     {
       "id": "weather stopped the work",
-      "rate": 0.03,
+      "rate": 0.018,
       "season": "winter",
       "of": ["cold"],
-      "says": "stood idle while frost and rain spoilt the mortar",
+      "says": "stood idle while a hard winter spoilt the mortar",
       "more": [
         {"if": "place.warm", "from": 20, "to": 8, "times": 4},
         {"if": "place.rain", "from": 1200, "to": 3000, "times": 2.5},
+        {"if": "place.frost", "from": 0.4, "to": 0.95, "times": 3},
         {"if": "year", "from": 220, "to": 290, "times": 0.4}
       ],
       "then": [
