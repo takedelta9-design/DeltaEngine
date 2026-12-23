@@ -6,7 +6,7 @@ use super::*;
 
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
-pub enum Why { Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid }
+pub enum Why { Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid, Grew, Sacked, Quit }
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
 pub enum End { Open, Broke, NoHeir, Empty }
@@ -176,7 +176,7 @@ impl Sim<'_> {
         if q.woman { unit(h) < lerp(0.75, 0.32, self.era(150, 290)) } else { unit(hash(h)) < lerp(0.0, 0.10, self.era(220, 290)) }
     }
     // taken ill, and will not live to see that day. Their days are only counted on, so it would not be noticed otherwise
-    fn dies_before(&self, p: u32, day: i32) -> bool {
+    pub fn dies_before(&self, p: u32, day: i32) -> bool {
         let day = day.max(self.all[p as usize].busy);
         self.active.iter().map(|c| &self.cases[*c as usize]).any(|c| c.who == p && c.dies && c.ends < day)
     }
@@ -197,7 +197,7 @@ impl Sim<'_> {
                     return;
                 }
                 let leads = x.job != NONE && x.job != f && self.firms[x.job as usize].owner == p;
-                let s = s + (x.job == f) as u32 as f32 * 1.6 + x.traits[2] as f32 / 62.0 - leads as u32 as f32 * 2.2;
+                let s = s + if public { self.lives.suited(p, g.kind as usize, self.year) * 1.2 } else { 0.0 } + (x.job == f) as u32 as f32 * 1.6 + x.traits[2] as f32 / 62.0 - leads as u32 as f32 * 2.2;
                 if s > best.0 {
                     best = (s, p);
                 }
@@ -277,6 +277,9 @@ impl Sim<'_> {
                 let from = if l.len() > 24 { self.rng.next() * l.len() as f32 } else { 0.0 } as usize;
                 for i in 0..l.len().min(24) {
                     let f = l[(from + i) % l.len()];
+                    if self.lives.barred(p, f, start) {
+                        continue;
+                    }
                     let t = &TRADES[self.firms[f as usize].kind as usize];
                     let like: f32 = t.like.iter().zip(traits).map(|(a, b)| a * (b as f32 - 15.5) / 15.5).sum();
                     let s = mother.contains(&f) as u32 as f32 * 1.1 + (trade == self.firms[f as usize].kind) as u32 as f32 * 0.9 + like * 0.5 + self.lives.suited(p, self.firms[f as usize].kind as usize, self.year) * 0.8 - self.lives.shuns(p, self.firms[f as usize].kind as usize, start) * 3.0 - d * 0.00016 + unit(hash(p ^ f.wrapping_mul(7919))) * 0.6;
