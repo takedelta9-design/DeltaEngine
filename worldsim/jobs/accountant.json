@@ -1,0 +1,211 @@
+{
+  "job": "accountant",
+  "titles": ["bookkeeper", "accountant"],
+  "about": "Reads what a business has written down, finds what does not add up, and says so or does not.",
+  "years": 3,
+  "age": 16,
+  "near": ["clerk", "banker"],
+  "draw": { "curious": 0.6, "hard": 0.2, "bold": -0.1, "hot": -0.5 },
+  "hours": [8, 18],
+  "of": ["money", "debt"],
+  "works": [
+    {
+      "id": "books to close",
+      "to": "firm",
+      "rate": 0.2,
+      "years": [82, 999],
+      "more": [
+        { "if": "firm.people", "from": 1, "to": 10, "times": 3 },
+        { "if": "year", "from": 170, "to": 250, "times": 1.5 }
+      ],
+      "days": 6,
+      "wait": 90,
+      "risk": 0.14,
+      "alone": 0.65,
+      "of": ["money", "work"],
+      "says": "had the year's books to close",
+      "done": [
+        { "till": 6, "who": "client" },
+        { "tie": 0.05, "who": "client", "p": 0.2 },
+        { "name": 0.01 },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.01, "same": true },
+        { "fewer": 0.2, "who": "client", "p": 0.4, "call": "let go", "more": [{ "if": "firm.money", "from": -0.5, "to": 0.2, "times": 0 }] },
+        { "till": 40, "who": "client", "so": "let go" },
+        { "feel": "weary", "by": 0.2, "of": "debt", "who": "client", "so": "let go", "says": "had to let people go when {by} showed them the figures" }
+      ],
+      "bad": [
+        { "till": -15, "who": "client" },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.2, "after": [100, 700] },
+        { "tie": -0.2, "who": "client", "p": 0.3 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "till": -8, "who": "client" },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.03, "after": [200, 900] }
+      ]
+    },
+    {
+      "id": "books that do not add up",
+      "to": "firm",
+      "rate": 0.006,
+      "years": [82, 999],
+      "more": [
+        { "if": "firm.mark/audited", "from": 0, "to": 1, "times": 0 },
+        { "if": "firm.people", "from": 2, "to": 12, "times": 2.5 },
+        { "if": "firm.money", "from": 1, "to": -0.8, "times": 2 },
+        { "if": "place.harvest", "from": 0.9, "to": 0.6, "times": 2 }
+      ],
+      "days": 5,
+      "wait": 90,
+      "risk": 0.15,
+      "alone": 0.2,
+      "near": ["clerk", "lawyer"],
+      "of": ["money", "law"],
+      "says": "found that the books did not add up",
+      "done": [
+        { "mark": "audited", "on": "firm", "who": "client", "for": 0.7 },
+        { "feel": "shame", "by": 0.45, "of": "money", "who": "staff", "p": 0.025, "call": "thief", "more": [{ "if": "who.purse", "from": 2, "to": 0.3, "times": 3 }, { "if": "who.mark/light fingers", "from": 0, "to": 1, "times": 10 }, { "if": "who.mark/caught taking", "from": 0, "to": 1, "times": 6 }], "says": "was found out by {by} with a hand in the money" },
+        { "leave": "sacked", "so": "thief", "p": 0.85, "says": "was sent away for taking from the business" },
+        { "need": "lawyer/somebody accused", "so": "thief", "p": 0.2 },
+        { "tie": -0.5, "so": "thief", "to": "client" },
+        { "till": 30, "who": "client", "so": "thief" },
+        { "mark": "crooked books", "on": "firm", "who": "client", "p": 0.25, "call": "crooked", "else": "thief", "for": 4 },
+        { "till": 20, "else": "crooked" },
+        { "tie": 0.15, "who": "client", "else": "thief", "p": 0.3 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "so": "crooked", "p": 0.55, "call": "said", "more": [{ "if": "worker.bold", "from": 0.2, "to": 0.7, "times": 1.6 }, { "if": "worker.purse", "from": 1.5, "to": 0.3, "times": 0.6 }, { "if": "worker.tie", "from": 0, "to": 0.5, "times": 0.5 }], "says": "told {by} to their face what the books showed" },
+        { "tie": -0.6, "who": "client", "so": "said" },
+        { "need": "lawyer/somebody accused", "who": "client", "so": "said", "p": 0.5 },
+        { "till": -80, "who": "client", "so": "said" },
+        { "fewer": 0.25, "who": "client", "so": "said", "p": 0.4 },
+        { "feel": "shame", "by": 0.5, "of": "law", "who": "client", "so": "said", "says": "was caught out by {by} with books that lied" },
+        { "name": 0.08, "so": "said" },
+        { "news": "The books of {who} in {place} do not add up, and {by} will not say otherwise.", "weight": 0.5, "p": 0.06 },
+        { "feel": "shame", "by": 0.3, "of": "money", "else": "said", "call": "quiet", "says": "saw what {by}'s books were hiding and held their tongue" },
+        { "tie": 0.3, "who": "client", "so": "quiet" },
+        { "need": "accountant/books that do not add up", "who": "client", "so": "quiet", "p": 0.6, "after": [500, 2000] }
+      ],
+      "bad": [
+        { "mark": "audited", "on": "firm", "who": "client", "for": 0.7 },
+        { "till": -30, "who": "client" },
+        { "feel": "anger", "by": 0.45, "of": "money", "who": "staff", "p": 0.05, "call": "wrong", "says": "was blamed by {by} for money they never touched" },
+        { "leave": "sacked", "so": "wrong", "p": 0.6, "says": "was sent away over money they never touched" },
+        { "need": "lawyer/somebody accused", "so": "wrong", "p": 0.15 },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.35, "after": [300, 1500] },
+        { "name": -0.06 }
+      ],
+      "undone": [
+        { "mark": "audited", "on": "firm", "who": "client", "for": 0.7 },
+        { "till": -40, "who": "client" },
+        { "fewer": 0.3, "who": "client", "p": 0.2 },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.15 },
+        { "need": "accountant/books that do not add up", "who": "client", "p": 0.25, "after": [400, 1500] },
+        { "feel": "weary", "by": 0.15, "of": "money", "who": "client", "p": 0.4, "says": "never found out where the money had gone" }
+      ]
+    },
+    {
+      "id": "tax to reckon",
+      "to": "person",
+      "rate": 0.008,
+      "years": [190, 999],
+      "season": "spring",
+      "more": [
+        { "if": "person.age", "from": 22, "to": 18, "times": 0 },
+        { "if": "person.purse", "from": 2, "to": 10, "times": 6 },
+        { "if": "year", "from": 270, "to": 300, "times": 0.6 }
+      ],
+      "days": 1.5,
+      "wait": 60,
+      "costs": 2,
+      "risk": 0.12,
+      "alone": 0.55,
+      "of": ["law", "money"],
+      "says": "had their taxes to reckon up",
+      "done": [
+        { "purse": 8, "who": "client", "p": 0.5 },
+        { "tie": 0.05, "who": "client", "p": 0.3 },
+        { "name": 0.01 }
+      ],
+      "bad": [
+        { "purse": -30, "who": "client" },
+        { "feel": "anger", "by": 0.25, "of": "law", "who": "client", "p": 0.6, "says": "paid a fine over a sum {by} had got wrong" },
+        { "tie": -0.25, "who": "client" },
+        { "need": "lawyer/somebody accused", "who": "client", "p": 0.05 },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "purse": -6, "who": "client", "p": 0.5 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "nights at the year's end",
+      "rate": 0.06,
+      "season": "winter",
+      "more": [
+        { "if": "year", "from": 170, "to": 260, "times": 1.6 },
+        { "if": "person.age", "from": 40, "to": 65, "times": 1.4 }
+      ],
+      "of": ["work"],
+      "says": "sat up night after night to close the books",
+      "then": [
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "feel": "weary", "by": 0.1, "of": "family", "who": "kin", "p": 0.18, "says": "one of the family who was never at the table that winter" },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.05, "more": [{ "if": "who.age", "from": 45, "to": 68, "times": 3 }] }
+      ]
+    },
+    {
+      "id": "pressed to make the figures look better",
+      "rate": 0.016,
+      "more": [
+        { "if": "place.harvest", "from": 0.9, "to": 0.6, "times": 2 }
+      ],
+      "of": ["money", "law"],
+      "says": "was asked to make the figures look better than they were",
+      "then": [
+        { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.55, "call": "refused", "more": [{ "if": "worker.bold", "from": 0.2, "to": 0.7, "times": 1.4 }, { "if": "worker.purse", "from": 1.5, "to": 0.3, "times": 0.6 }], "says": "would not write a figure that was not so" },
+        { "leave": "sacked", "who": "worker", "p": 0.35, "so": "refused", "says": "was sent away for not cooking the books" },
+        { "feel": "shame", "by": 0.3, "of": "money", "else": "refused", "call": "cooked", "says": "made the figures look better than they were" },
+        { "mark": "cooked books", "on": "firm", "who": "worker", "so": "cooked", "for": 6 },
+        { "need": "banker/loan for a business", "who": "worker", "so": "cooked", "p": 0.4 },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "cooked", "p": 0.12, "after": [300, 1500] }
+      ]
+    },
+    {
+      "id": "threatened by somebody found out",
+      "rate": 0.014,
+      "more": [
+        { "if": "worker.name", "from": 0, "to": 0.4, "times": 2 },
+        { "if": "person.hard", "from": 0.3, "to": 0.8, "times": 0.7 }
+      ],
+      "of": ["stranger"],
+      "says": "was stopped in the dark by somebody they had found out",
+      "then": [
+        { "kill": "at the hands of somebody they had found out", "who": "worker", "p": 0.003 },
+        { "feel": "fear", "by": 0.3, "of": "stranger", "who": "worker", "p": 0.5 },
+        { "wear": 0.02, "p": 0.3 },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.05 }
+      ]
+    },
+    {
+      "id": "took from the books",
+      "rate": 0.002,
+      "more": [
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 5 },
+        { "if": "person.bold", "from": 0.4, "to": 0.9, "times": 2 }
+      ],
+      "of": ["money", "law"],
+      "says": "moved a little money where the books would not show it",
+      "then": [
+        { "purse": 25, "who": "worker" },
+        { "till": -25, "who": "worker" },
+        { "feel": "shame", "by": 0.45, "of": "money", "who": "worker", "p": 0.55, "call": "out", "says": "was found out over money moved from one page to another" },
+        { "leave": "sacked", "so": "out", "says": "was sent away for taking from the books" },
+        { "need": "lawyer/somebody accused", "who": "worker", "so": "out", "p": 0.4 },
+        { "name": -0.35, "so": "out" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "mates", "p": 0.3, "so": "out", "says": "learnt that {by} had been taking from the books" },
+        { "feel": "fear", "by": 0.2, "of": "money", "who": "worker", "else": "out", "p": 0.7, "says": "took money from the books and has waited ever since for somebody to look" }
+      ]
+    }
+  ]
+}
