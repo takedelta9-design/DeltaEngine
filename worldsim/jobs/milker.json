@@ -1,0 +1,302 @@
+{
+  "job": "milker",
+  "titles": ["milker"],
+  "about": "Milks every morning for the whole place, and sees that the milk is good.",
+  "years": 1.5,
+  "near": ["herdsman", "farm hand", "herder", "shepherd"],
+  "draw": { "warm": 0.3, "hard": 0.2, "curious": -0.3, "hot": -0.3 },
+  "hours": [4, 17],
+  "of": ["cattle", "animal"],
+  "works": [
+    {
+      "id": "morning milk",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 4,
+      "days": 75,
+      "wait": 8,
+      "risk": 0.06,
+      "alone": 0.5,
+      "dues": true,
+      "says": "the morning milking",
+      "done": [
+        { "tie": 0.1, "who": "street", "p": 0.04 },
+        { "name": 0.01 },
+        { "feel": "joy", "by": 0.15, "of": "sickness", "who": "worker", "p": 0.004, "more": [{ "if": "year", "from": 99, "to": 101, "times": 0 }, { "if": "who.mark/had cow pox", "from": 0, "to": 1, "times": 0 }], "says": "had the cow pox, said to keep off the worse one" },
+        { "mark": "had cow pox", "on": "person", "who": "worker", "so": true },
+        { "feel": "joy", "by": 0.12, "of": "crowd", "who": "worker", "p": 0.012, "more": [{ "if": "who.alone", "from": 1, "to": 0, "times": 0 }], "says": "had {other} stopping at the gate every morning" },
+        { "tie": 0.3, "who": "worker", "so": true, "says": "a friend in {other}" },
+        { "feel": "weary", "by": 0.25, "of": "work", "who": "worker", "p": 0.012, "more": [{ "if": "who.kids", "from": 0, "to": 4, "times": 2.5 }], "says": "had not slept past four in the morning for years" },
+        { "feel": "anger", "by": 0.1, "of": "work", "who": "kin", "p": 0.002, "says": "waited at every feast for {by} to come from the cows" }
+      ],
+      "bad": [
+        { "need": "milker/sour milk", "p": 0.5 },
+        { "need": "milker/hot udder", "who": "client", "p": 0.3 },
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "need": "milker/hot udder", "who": "client", "p": 0.35 },
+        { "feel": "weary", "by": 0.12, "of": "cattle", "who": "client", "p": 0.5, "says": "cows bellowing at the gate with nobody to milk them" },
+        { "feel": "anger", "by": 0.1, "of": "food", "who": "all", "share": 0.008, "says": "no milk for the children that week" }
+      ]
+    },
+    {
+      "id": "sour milk",
+      "to": "place",
+      "at": ["Herds"],
+      "rate": 0.2,
+      "season": "summer",
+      "more": [
+        { "if": "place.warm", "from": 11, "to": 26, "times": 2.5 },
+        { "if": "place.people", "from": 40, "to": 400, "times": 1.5 },
+        { "if": "year", "from": 190, "to": 260, "times": 0.25 }
+      ],
+      "days": 1,
+      "wait": 2,
+      "risk": 0.45,
+      "alone": 0.25,
+      "dues": true,
+      "urgent": true,
+      "of": ["food", "sickness"],
+      "says": "the milk had turned",
+      "done": [
+        { "name": 0.04 },
+        { "feel": "pride", "by": 0.08, "of": "work", "who": "worker", "p": 0.15, "says": "smelt the bad can and poured it away before anybody drank" },
+        { "till": -5, "who": "worker", "so": true }
+      ],
+      "bad": [
+        { "need": "healer/fever to watch", "who": "all", "share": 0.12, "p": 0.12, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }] },
+        { "hurt": [2, 7], "else": true, "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }] },
+        { "need": "doctor/high fever", "who": "all", "share": 0.12, "p": 0.12, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }, { "if": "year", "from": 200, "to": 260, "times": 0.3 }] },
+        { "hurt": [2, 7], "else": true, "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }, { "if": "year", "from": 200, "to": 260, "times": 0.3 }] },
+        { "till": -10, "who": "worker" },
+        { "feel": "anger", "by": 0.15, "of": "food", "who": "all", "share": 0.02, "says": "the morning the milk made the street sick" },
+        { "feel": "shame", "by": 0.35, "of": "work", "who": "worker", "p": 0.6, "says": "sent out milk that made people ill" },
+        { "tie": -0.3, "who": "street", "p": 0.4 },
+        { "name": -0.12 },
+        { "need": "laboratory assistant/sample to test", "p": 0.6, "more": [{ "if": "year", "from": 166, "to": 164, "times": 0 }] },
+        { "need": "mayor/feud in the town", "p": 0.12 },
+        { "news": "Bad milk goes round {place}, and house after house lies sick.", "weight": 0.8, "p": 0.08, "more": [{ "if": "place.people", "from": 250, "to": 120, "times": 0 }] }
+      ],
+      "undone": [
+        { "need": "healer/fever to watch", "who": "all", "share": 0.18, "p": 0.13, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }] },
+        { "hurt": [3, 10], "else": true, "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }] },
+        { "need": "doctor/high fever", "who": "all", "share": 0.18, "p": 0.13, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }, { "if": "year", "from": 200, "to": 260, "times": 0.3 }] },
+        { "hurt": [3, 10], "else": true, "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }, { "if": "who.age", "from": 30, "to": 4, "times": 3 }, { "if": "year", "from": 200, "to": 260, "times": 0.3 }] },
+        { "feel": "fear", "by": 0.12, "of": "food", "who": "all", "share": 0.02, "says": "would not touch milk for a year after" }
+      ]
+    },
+    {
+      "id": "hot udder",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 0.5,
+      "more": [
+        { "if": "place.rain", "from": 500, "to": 2500, "times": 1.6 },
+        { "if": "firm.people", "from": 1, "to": 8, "times": 1.6 }
+      ],
+      "days": 3,
+      "wait": 5,
+      "risk": 0.2,
+      "alone": 0.35,
+      "says": "a cow had a hot udder",
+      "done": [
+        { "tie": 0.06, "who": "client" },
+        { "name": 0.02 },
+        { "feel": "pride", "by": 0.12, "of": "cattle", "who": "worker", "p": 0.04, "says": "stripped a bad udder every two hours and saved the cow" }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.15, "of": "cattle", "who": "client", "p": 0.35, "says": "lost a good cow to a bad udder" },
+        { "till": -20, "who": "client", "so": true },
+        { "feel": "grief", "by": 0.25, "of": "cattle", "who": "worker", "so": true, "p": 0.4, "more": [{ "if": "who.warm", "from": 0.2, "to": 0.8, "times": 4 }], "says": "led a cow they had milked for years to the butcher" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.06 },
+        { "need": "milker/sour milk", "p": 0.2, "more": [{ "if": "year", "from": 244, "to": 246, "times": 0 }] },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.3, "more": [{ "if": "year", "from": 246, "to": 244, "times": 0 }], "says": "let a doctored cow into the tank, and the whole load was poured away" },
+        { "till": -15, "who": "client", "so": true },
+        { "pay": -6, "who": "worker", "so": true, "p": 0.6 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.12, "of": "cattle", "who": "client", "p": 0.3, "says": "lost a cow because nobody saw to her udder" },
+        { "need": "milker/sour milk", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "milking with sickness in the byre",
+      "to": "firm",
+      "at": ["Herds"],
+      "when": "illness",
+      "rate": 1,
+      "days": 5,
+      "wait": 2,
+      "risk": 0.25,
+      "alone": 0.6,
+      "dues": true,
+      "of": ["sickness", "cattle"],
+      "says": "the milking went on while one of them was sick",
+      "done": [
+        { "feel": "weary", "by": 0.12, "of": "work", "who": "worker", "p": 0.15, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "did two people's milking while {by} lay sick" }
+      ],
+      "bad": [
+        { "need": "milker/sour milk", "p": 0.6 },
+        { "feel": "shame", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.5, "more": [{ "if": "who.client", "from": 1, "to": 0, "times": 0 }], "says": "milked with a sickness on them, and the can turned" },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "need": "milker/hot udder", "who": "client", "p": 0.2 }
+      ]
+    },
+    {
+      "id": "cheese for the winter",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 0.6,
+      "years": [1, 200],
+      "season": "summer",
+      "days": 8,
+      "wait": 60,
+      "risk": 0.15,
+      "alone": 0.4,
+      "dues": true,
+      "says": "the summer's cheese",
+      "done": [
+        { "name": 0.03 },
+        { "tie": 0.12, "who": "street", "p": 0.1 },
+        { "feel": "pride", "by": 0.15, "of": "food", "who": "worker", "p": 0.05, "says": "cheeses that kept until spring" }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.2, "of": "food", "who": "worker", "p": 0.4, "says": "a whole summer's cheese rotted on the shelf" },
+        { "till": -5, "who": "client", "so": true },
+        { "feel": "anger", "by": 0.15, "of": "food", "who": "client", "so": true, "says": "the cheese that had to go to the pigs" },
+        { "tie": -0.2, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "food", "who": "client", "p": 0.3, "says": "a winter without cheese" }
+      ]
+    },
+    {
+      "id": "milking machine",
+      "to": "firm",
+      "at": ["Herds"],
+      "rate": 0.04,
+      "years": [205, 999],
+      "more": [
+        { "if": "firm.money", "from": 0, "to": 8, "times": 3 },
+        { "if": "home.mark/power", "from": 0, "to": 1, "times": 3 },
+        { "if": "firm.mark/milking machine", "from": 0, "to": 1, "times": 0 }
+      ],
+      "days": 8,
+      "wait": 200,
+      "costs": 50,
+      "risk": 0.25,
+      "of": ["machine"],
+      "says": "a milking machine came to the shed",
+      "done": [
+        { "mark": "milking machine", "on": "firm", "who": "client" },
+        { "till": -30, "who": "client" },
+        { "feel": "joy", "by": 0.2, "of": "machine", "who": "worker", "p": 0.5, "more": [{ "if": "who.age", "from": 30, "to": 60, "times": 0.3 }], "says": "the first morning without cramp, the machine doing the pulling" },
+        { "feel": "anger", "by": 0.15, "of": "machine", "who": "worker", "p": 0.05, "more": [{ "if": "who.age", "from": 30, "to": 60, "times": 6 }], "says": "a machine put between their hands and the cows" }
+      ],
+      "bad": [
+        { "mark": "milking machine", "on": "firm", "who": "client" },
+        { "till": -40, "who": "client" },
+        { "need": "milker/hot udder", "who": "client", "p": 0.7 },
+        { "need": "fitter/pump to mend", "who": "client", "p": 0.4 },
+        { "feel": "fear", "by": 0.2, "of": "machine", "who": "worker", "p": 0.25, "says": "the milking machine that made the cows kick" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.4, "says": "money sunk in a machine that hurt the herd" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "work", "who": "client", "p": 0.3, "says": "still milking by hand when others had a machine" }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "kicked over the pail",
+      "rate": 0.065,
+      "more": [
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.4 },
+        { "if": "person.hot", "from": 0.3, "to": 0.8, "times": 1.8 }
+      ],
+      "says": "was kicked by a cow at milking",
+      "then": [
+        { "feel": "fear", "by": 0.2, "of": "cattle", "who": "worker", "p": 0.08, "says": "had a bone broken by a kick at milking" },
+        { "need": "bonesetter/bone to set", "who": "worker", "so": true, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "so": true, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "hurt": [2, 12], "who": "worker", "lasting": 0.01, "else": true },
+        { "feel": "fear", "by": 0.15, "of": "cattle", "who": "worker", "else": true, "p": 0.08 }
+      ]
+    },
+    {
+      "id": "crushed in the stall",
+      "rate": 0.008,
+      "more": [
+        { "if": "person.age", "from": 45, "to": 70, "times": 2 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 },
+        { "if": "firm.mark/milking machine", "from": 0, "to": 1, "times": 0.4 }
+      ],
+      "says": "was crushed against the stall by a cow",
+      "then": [
+        { "kill": "crushed by a cow against the wall", "who": "worker", "p": 0.03 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.8, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.8, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "cattle", "who": "worker", "p": 0.4 }
+      ]
+    },
+    {
+      "id": "milker's hands",
+      "rate": 0.015,
+      "more": [
+        { "if": "person.age", "from": 30, "to": 55, "times": 3 },
+        { "if": "worker.years", "from": 3, "to": 20, "times": 2 },
+        { "if": "firm.mark/milking machine", "from": 0, "to": 1, "times": 0.2 }
+      ],
+      "of": ["work"],
+      "says": "could hardly close their hands any more",
+      "then": [
+        { "hurt": [6, 25], "who": "worker", "lasting": 0.08, "says": "lay awake with cramp in both hands" },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "worker" },
+        { "need": "apothecary/ointment", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 49, "to": 47, "times": 0 }] }
+      ]
+    },
+    {
+      "id": "cow fever",
+      "rate": 0.022,
+      "more": [
+        { "if": "place.rain", "from": 500, "to": 3000, "times": 1.6 },
+        { "if": "year", "from": 230, "to": 285, "times": 0.05 }
+      ],
+      "of": ["sickness", "cattle"],
+      "says": "caught a fever from the cows that came back for months",
+      "then": [
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.9, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/high fever", "who": "worker", "p": 0.9, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "feel": "weary", "by": 0.25, "of": "sickness", "who": "worker", "p": 0.7 },
+        { "need": "milker/sour milk", "p": 0.3, "more": [{ "if": "year", "from": 220, "to": 260, "times": 0.2 }] }
+      ]
+    },
+    {
+      "id": "watered the milk",
+      "rate": 0.003,
+      "years": [1, 240],
+      "more": [
+        { "if": "person.purse", "from": 2, "to": 0.3, "times": 4 },
+        { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 2.5 },
+        { "if": "person.kids", "from": 0, "to": 4, "times": 1.8 }
+      ],
+      "of": ["money"],
+      "says": "was caught putting water in the milk",
+      "then": [
+        { "feel": "shame", "by": 0.4, "of": "money", "who": "worker" },
+        { "feel": "anger", "by": 0.12, "of": "food", "who": "street", "p": 0.5, "says": "had been paying {by} for water" },
+        { "tie": -0.3, "who": "street", "p": 0.6 },
+        { "feel": "shame", "by": 0.2, "of": "family", "who": "kin", "p": 0.5, "says": "the talk about the watered milk at home" },
+        { "name": -0.25 },
+        { "pay": -6, "who": "worker", "p": 0.7 },
+        { "need": "milker/sour milk", "p": 0.2 }
+      ]
+    }
+  ]
+}
