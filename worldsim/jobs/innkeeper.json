@@ -39,7 +39,8 @@
         { "need": "barkeeper/somebody to listen", "who": "client", "p": 0.05, "more": [ { "if": "year", "from": 190, "to": 189, "times": 0 }, { "if": "who.grief", "from": 0.1, "to": 0.6, "times": 8 } ] }
       ],
       "bad": [
-        { "kill": "in a ditch on the way home from the inn", "who": "client", "p": 0.002 },
+        { "kill": "in a ditch on the way home from the inn", "who": "client", "p": 0.002, "more": [ { "if": "year", "from": 189, "to": 190, "times": 0 } ] },
+        { "need": "barkeeper/drunk who will not leave", "who": "client", "p": 0.08, "more": [ { "if": "year", "from": 190, "to": 189, "times": 0 } ] },
         { "need": "innkeeper/brawl", "who": "client", "p": 0.12, "more": [ { "if": "who.hot", "from": 0.3, "to": 0.8, "times": 3 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.2 } ] },
         { "need": "innkeeper/drinking too much", "who": "client", "p": 0.1 },
         { "feel": "anger", "by": 0.2, "of": "crowd", "who": "client", "p": 0.25, "says": "had it out with {other} over what was said at the inn" },
@@ -60,7 +61,7 @@
     {
       "id": "wedding feast",
       "to": "person",
-      "rate": 0.6,
+      "rate": 0.45,
       "more": [
         { "if": "person.woman", "from": 1, "to": 0, "times": 0 },
         { "if": "person.joy", "from": 0.53, "to": 0.45, "times": 0 },
@@ -148,6 +149,9 @@
       ],
       "undone": [
         { "kill": "of a blow that nobody stepped in to stop", "who": "other", "p": 0.02, "more": [ { "if": "year", "from": 100, "to": 250, "times": 0.3 }, { "if": "who.woman", "from": 0, "to": 1, "times": 0.1 }, { "if": "who.age", "from": 35, "to": 70, "times": 0.2 } ] },
+        { "kill": "of a blow in a fight at the inn", "who": "client", "p": 0.015, "more": [ { "if": "year", "from": 100, "to": 250, "times": 0.3 } ] },
+        { "need": "bonesetter/shoulder out of joint", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "doctor/deep wound", "who": "client", "p": 0.3, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
         { "need": "bonesetter/bone to set", "who": "other", "p": 0.35, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
         { "need": "doctor/deep wound", "who": "other", "p": 0.35, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
         { "need": "police officer/brawl in the street", "who": "client", "p": 0.6 },
@@ -243,7 +247,7 @@
   "dangers": [
     {
       "id": "own best guest",
-      "rate": 0.012,
+      "rate": 0.008,
       "more": [
         { "if": "person.grief", "from": 0.1, "to": 0.7, "times": 4 },
         { "if": "person.lame", "from": 0, "to": 0.15, "times": 1.5 },
@@ -258,7 +262,7 @@
         { "hurt": [8, 35], "who": "worker", "lasting": 0.07 },
         { "feel": "shame", "by": 0.25, "of": "drink", "who": "worker" },
         { "feel": "weary", "by": 0.2, "of": "drink", "who": "kin", "p": 0.6, "says": "a drinker behind their own counter" },
-        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.25 },
+        { "need": "police officer/quarrel at home", "who": "worker", "p": 0.25, "more": [ { "if": "who.alone", "from": 0, "to": 1, "times": 0 } ] },
         { "name": -0.15 }
       ]
     },
@@ -310,9 +314,9 @@
       "of": ["dark", "house"],
       "says": "fell down the cellar stairs with a barrel",
       "then": [
-        { "kill": "of a fall down the cellar stairs", "who": "worker", "p": 0.008 },
-        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.8, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
-        { "need": "doctor/broken bone", "who": "worker", "p": 0.8, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
+        { "kill": "of a fall down the cellar stairs", "who": "worker", "p": 0.004 },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.35, "more": [ { "if": "year", "from": 89, "to": 90, "times": 0 } ] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.35, "more": [ { "if": "year", "from": 90, "to": 89, "times": 0 } ] },
         { "feel": "weary", "by": 0.08, "of": "work", "who": "worker", "p": 0.3 }
       ]
     },
@@ -328,7 +332,7 @@
       "then": [
         { "wear": 0.2, "more": [ { "if": "year", "from": 129, "to": 130, "times": 0 } ] },
         { "feel": "fear", "by": 0.25, "of": "fire", "who": "kin", "p": 0.5, "says": "woke to the inn full of smoke" },
-        { "need": "watchman/fire seen in time", "p": 0.5, "more": [ { "if": "year", "from": 129, "to": 130, "times": 0 } ] },
+        { "need": "watchman/fire seen in time", "who": "worker", "p": 0.5, "more": [ { "if": "year", "from": 129, "to": 130, "times": 0 } ] },
         { "need": "fire fighter/house fire", "who": "worker", "more": [ { "if": "year", "from": 130, "to": 129, "times": 0 } ] },
         { "need": "carpenter/new floor", "who": "worker", "p": 0.6 }
       ]
