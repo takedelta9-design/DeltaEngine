@@ -233,14 +233,12 @@ impl Sim<'_> {
         self.raised(h, head, day);
         h
     }
-    // Who is left the houses: the partner, else the children, whoever lives in one that one, else parents or brothers and sisters
-    pub(super) fn leaves(&mut self, p: u32, with: u32, day: i32) {
-        let mut mine = std::mem::take(&mut self.all[p as usize].owns);
-        if mine.is_empty() {
-            return;
-        }
+    // Who gets what somebody leaves behind: the partner, else the children, else parents or brothers and sisters. `with`: the partner, if they have been
+    // told apart already
+    pub(super) fn next_of(&self, p: u32, with: u32) -> Vec<u32> {
         let there = |s: &Sim, k: u32| k != NONE && k != p && s.all[k as usize].died == ALIVE;
         let q = &self.all[p as usize];
+        let with = if with == NONE { q.last } else { with };
         let mut to: Vec<u32> = if there(self, with) { vec![with] } else { q.kids.iter().copied().filter(|k| there(self, *k)).collect() };
         if to.is_empty() {
             to = [q.mother, q.father].into_iter().filter(|k| there(self, *k)).take(1).collect();
@@ -248,6 +246,15 @@ impl Sim<'_> {
         if to.is_empty() {
             to = [q.mother, q.father].into_iter().filter(|k| *k != NONE).flat_map(|m| self.all[m as usize].kids.iter().copied()).filter(|k| there(self, *k)).collect();
         }
+        to
+    }
+    // Who is left the houses: the partner, else the children, whoever lives in one that one, else parents or brothers and sisters
+    pub(super) fn leaves(&mut self, p: u32, with: u32, day: i32) {
+        let mut mine = std::mem::take(&mut self.all[p as usize].owns);
+        if mine.is_empty() {
+            return;
+        }
+        let to = self.next_of(p, with);
         // the dearest first, in turn
         mine.sort_by(|a, b| self.worth(*b).total_cmp(&self.worth(*a)).then(a.cmp(b)));
         let mut turn = 0;

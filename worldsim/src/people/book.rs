@@ -177,7 +177,7 @@ pub fn crowns(n: f32) -> String {
     format!("{} {}", thousands(n as usize), one(n as usize, "crown", "crowns"))
 }
 
-const CAUSE: [&str; 12] = ["", "in infancy", "of a fever", "in an accident", "in childbirth", "by drowning", "of a weak heart", "of old age", "of it", "of hunger", "in a fire", "in the flood"];
+const CAUSE: [&str; 14] = ["", "in infancy", "of a fever", "in an accident", "in childbirth", "by drowning", "of a weak heart", "of old age", "of it", "of hunger", "in a fire", "in the flood", "at the hands of a stranger", "of a bite"];
 const ORDER: [&str; 12] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
 const TRAIT: [[&str; 2]; 5] = [["careful", "bold"], ["cool", "warm-hearted"], ["easy-going", "hard-working"], ["set in their ways", "curious"], ["even-tempered", "hot-tempered"]];
 const MONTHS: [(&str, i32); 12] = [("January", 31), ("February", 28), ("March", 31), ("April", 30), ("May", 31), ("June", 30), ("July", 31), ("August", 31), ("September", 30), ("October", 31), ("November", 30), ("December", 31)];
@@ -630,7 +630,7 @@ impl Book {
         self.happened.of(p).iter().map(|e| self.event(*e)).filter(|e| e.1 == Kind::Wed as u32).map(|e| if e.3 == p { e.4 } else { e.3 }).collect()
     }
     fn dies(&self, p: u32) -> String {
-        let c = CAUSE[(self.pe(8, p) >> 4 & 15) as usize % 12];
+        let c = CAUSE[(self.pe(8, p) >> 4 & 15) as usize % 14];
         if let Some(how) = self.killed(p) {
             return how.into();
         }
