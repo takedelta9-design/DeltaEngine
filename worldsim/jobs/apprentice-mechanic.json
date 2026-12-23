@@ -131,7 +131,7 @@
     },
     {
       "id": "borrowed a customer's car",
-      "rate": 0.06,
+      "rate": 0.03,
       "of": ["road"],
       "more": [
         { "if": "person.age", "from": 22, "to": 25, "times": 0 },

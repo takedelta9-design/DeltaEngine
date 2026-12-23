@@ -19,7 +19,7 @@ A good master shows things patiently, a hot one shouts in front of the customers
 remembered for life. Bolts left over make some never trust their hands again.
 
 Dangers: a car left in gear jumps the length of the shop and may pin a colleague. A young hothead takes a customer's car
-out for the evening: a tree, a ditch, the sack, or just the best evening of the year. A boiling radiator burns.
+out for the evening (about one apprentice in thirty a year): a tree, a ditch, the sack, or just the best evening of the year. A boiling radiator burns.
 Running an engine in a shut shed in winter can kill. The injury rates of young workers are higher than of old ones,
 but the numbers here are guesses, about one death in twenty years from the card.
 
@@ -29,8 +29,8 @@ fire fighter (people in a wreck), lawyer (somebody accused), and itself (another
 Nobody else asks it for work. It becomes a mechanic by the `grows` rule.
 
 ## 5. Measured
-`try_job.py` with this card, the plumber, the mechanic card and the finished cards it asks for: 96 apprentices, 76 % busy.
-Alone with the plumber: 121, 65 % busy. Nothing has to be changed.
+`try_job.py` with this card and the plumber: 125 apprentices, 63 % busy. With all finished cards and the three jobs
+beside this one: about 100 apprentices, 76 % busy. Nothing has to be changed.
 - "left the drain plug loose, and David Medved's engine seized on the road."
 - "was pinned to the bench by a car that Lena Zima had started."
 - "turned the key on the first engine they had put together alone, and it ran."
