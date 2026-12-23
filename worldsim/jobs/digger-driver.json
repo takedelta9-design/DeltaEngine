@@ -31,14 +31,15 @@
         { "tie": 0.08, "who": "client" },
         { "name": 0.03 },
         { "feel": "joy", "by": 0.14, "of": "machine", "who": "client", "p": 0.15, "more": [{ "if": "year", "from": 228, "to": 240, "times": 0 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} dug by noon what would have taken a month of evenings" },
-        { "feel": "anger", "by": 0.2, "of": "machine", "who": "street", "p": 0.3, "more": [{ "if": "place.mark/digger", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 232, "to": 245, "times": 0 }, { "if": "who.age", "from": 16, "to": 14, "times": 0 }, { "if": "who.age", "from": 60, "to": 62, "times": 0 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "watched a machine dig in a morning what had fed them all week" },
+        { "feel": "anger", "by": 0.2, "of": "machine", "who": "street", "p": 0.3, "more": [{ "if": "place.mark/digger", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 232, "to": 245, "times": 0 }, { "if": "who.age", "from": 16, "to": 14, "times": 0 }, { "if": "who.age", "from": 60, "to": 62, "times": 0 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "watched a machine dig in a morning what a gang with spades dug in a week" },
         { "mark": "digger", "on": "place", "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }] },
         { "feel": "anger", "by": 0.1, "of": "water", "who": "client", "p": 0.01, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} dug through an old drain that no paper showed" },
         { "need": "plumber/blocked drain", "so": true },
         { "feel": "joy", "by": 0.25, "of": "money", "who": "client", "p": 0.0025, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} brought a crock of old coins up out of the ground" },
         { "tie": 0.2, "so": true },
-        { "feel": "anger", "by": 0.35, "of": "money", "who": "client", "p": 0.002, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "{by} went home with the old coins out of their ground" },
-        { "tie": -0.5, "so": true },
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.0004, "more": [{ "if": "who.purse", "from": 2, "to": 0.3, "times": 4 }, { "if": "who.hard", "from": 0.4, "to": 0.9, "times": 3 }], "says": "went home with old coins out of {by}'s ground in a pocket" },
+        { "feel": "anger", "by": 0.35, "of": "money", "who": "client", "so": true, "says": "{by} went home with the old coins out of their ground" },
+        { "tie": -0.5, "who": "client", "so": true },
         { "need": "lawyer/somebody accused", "who": "worker", "so": true, "p": 0.6 },
         { "feel": "fear", "by": 0.25, "of": "grave", "who": "worker", "p": 0.003, "more": [{ "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "lifted a skull out of the ground with the bucket" },
         { "news": "A digger at {place} turns up bones that nobody can put a name to.", "weight": 0.4, "so": true },
@@ -46,7 +47,7 @@
         { "feel": "pride", "by": 0.25, "of": "machine", "who": "worker", "p": 0.0015, "more": [{ "if": "worker.skill", "from": 0.75, "to": 0.95, "times": 3 }, { "if": "worker.skill", "from": 0.75, "to": 0.74, "times": 0 }], "says": "lifted a hen's egg with the bucket and set it down whole" }
       ],
       "bad": [
-        { "kill": "under the side of a pit that fell in", "who": "crew", "p": 0.002, "more": [{ "if": "year", "from": 250, "to": 215, "times": 2.5 }] },
+        { "kill": "under the side of a pit that fell in", "who": "crew", "p": 0.001, "more": [{ "if": "year", "from": 250, "to": 215, "times": 2.5 }] },
         { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "a mate died in a pit they had dug" },
         { "need": "lawyer/somebody accused", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "feel": "fear", "by": 0.4, "of": "work", "who": "crew", "p": 0.07, "says": "stood to the waist in earth when the side of the pit came in" },
@@ -177,11 +178,11 @@
         { "need": "plumber/water laid on", "who": "street", "p": 0.1 },
         { "feel": "joy", "by": 0.2, "of": "machine", "who": "street", "p": 0.12, "more": [{ "if": "who.age", "from": 10, "to": 13, "times": 0 }, { "if": "worker.skill", "from": 0.01, "to": 0, "times": 0 }], "says": "was lifted into the seat of the digger and let pull a lever" },
         { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.025, "says": "laid a main past a dozen old pipes and touched none of them" },
-        { "feel": "fear", "by": 0.25, "of": "grave", "who": "worker", "p": 0.02, "says": "laid open a row of graves under the street" },
+        { "feel": "fear", "by": 0.25, "of": "grave", "who": "worker", "p": 0.008, "says": "laid open a row of graves under the street" },
         { "news": "Digging the new drain at {place} lays open graves that nobody knew were there.", "weight": 0.4, "so": true }
       ],
       "bad": [
-        { "kill": "under the side of a trench that fell in", "who": "crew", "p": 0.005, "more": [{ "if": "year", "from": 250, "to": 215, "times": 2.5 }] },
+        { "kill": "under the side of a trench that fell in", "who": "crew", "p": 0.0025, "more": [{ "if": "year", "from": 250, "to": 215, "times": 2.5 }] },
         { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "a mate died in a trench they had dug" },
         { "need": "lawyer/somebody accused", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
         { "need": "electrician/power cut at home", "who": "all", "share": 0.05 },
@@ -216,7 +217,6 @@
       "done": [
         { "tie": 0.1, "who": "client", "says": "thought well of who dug the grave" },
         { "name": 0.02 },
-        { "feel": "grief", "by": 0.2, "of": "grave", "who": "worker", "p": 0.025, "says": "dug the grave for {other} and sat a while before driving home" },
         { "feel": "weary", "by": 0.15, "of": "cold", "who": "worker", "p": 0.15, "more": [{ "if": "place.frost", "from": 0.7, "to": 0.95, "times": 4 }, { "if": "place.warm", "from": 8, "to": 14, "times": 0 }], "says": "broke open frozen ground for a grave before daylight" }
       ],
       "bad": [
@@ -241,7 +241,7 @@
       ],
       "says": "swung the bucket where somebody was standing",
       "then": [
-        { "kill": "struck by the bucket of a digger", "who": "other", "p": 0.05 },
+        { "kill": "struck by the bucket of a digger", "who": "other", "p": 0.025 },
         { "need": "doctor/broken bone", "else": true, "p": 0.7 },
         { "feel": "anger", "by": 0.4, "of": "machine", "who": "other", "p": 0.6, "says": "{by} swung the bucket into them without looking" },
         { "tie": -0.45, "so": true },
@@ -262,7 +262,7 @@
       ],
       "says": "went over the edge of a bank with the digger",
       "then": [
-        { "kill": "under a digger that rolled down a bank", "who": "worker", "p": 0.035 },
+        { "kill": "under a digger that rolled down a bank", "who": "worker", "p": 0.025 },
         { "feel": "fear", "by": 0.25, "of": "machine", "who": "mates", "p": 0.2, "says": "saw {by} go over the edge with the machine" },
         { "need": "doctor/broken bone", "who": "worker", "p": 0.45 },
         { "feel": "fear", "by": 0.45, "of": "machine", "who": "worker", "p": 0.55 },
@@ -290,11 +290,13 @@
       "rate": 0.018,
       "years": [210, 270],
       "more": [
-        { "if": "worker.years", "from": 4, "to": 20, "times": 4 }
+        { "if": "worker.years", "from": 4, "to": 20, "times": 4 },
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 0 }
       ],
       "of": ["noise"],
       "says": "went hard of hearing beside the engine",
       "then": [
+        { "mark": "deaf", "on": "person", "who": "worker" },
         { "feel": "weary", "by": 0.15, "of": "noise", "who": "worker" },
         { "feel": "anger", "by": 0.12, "of": "noise", "who": "kin", "p": 0.3, "says": "had to say everything to {by} twice over" }
       ]
