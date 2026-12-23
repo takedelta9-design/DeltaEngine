@@ -633,7 +633,8 @@ impl Book {
             } else if x.boss {
                 vec![s(if t.public { "Is chosen to lead " } else { "Takes over " }), self.at_work(x.firm), s(if rose { ".".into() } else { format!(" in {town}.") })]
             } else {
-                vec![s(format!("Starts as {title} at ")), self.at_work(x.firm), s(format!(" in {town}."))]
+                let grew = i > 0 && l[i - 1].firm == x.firm && l[i - 1].why == Why::Grew as u32;
+                vec![s(format!("{} as {title} at ", if grew { "Has learnt enough, and goes on" } else { "Starts" })), self.at_work(x.firm), s(format!(" in {town}."))]
             }));
             if x.to == ALIVE || x.to > end {
                 continue;
@@ -643,6 +644,10 @@ impl Book {
                 w if w == Why::Old as u32 => "Is too old to work any longer.",
                 w if w == Why::Child as u32 => "Stays at home for the children.",
                 w if w == Why::LetGo as u32 => "Is let go: there is not enough work.",
+                w if w == Why::Sacked as u32 => "Is sent away.",
+                w if w == Why::Quit as u32 => "Gives up the work.",
+                w if w == Why::Afraid as u32 => "Gives up the work, for fear of what it can do.",
+                w if w == Why::Hurt as u32 => "Cannot do the work any longer.",
                 w if w == Why::Closed as u32 && x.boss && broke => "Cannot pay the debts any more and closes the business.",
                 w if w == Why::Closed as u32 && broke => "Loses the work: the business cannot pay its debts.",
                 w if w == Why::Closed as u32 => "The business closes.",
