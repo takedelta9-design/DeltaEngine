@@ -1,0 +1,297 @@
+{
+  "job": "colliery manager",
+  "titles": ["pit captain", "colliery manager"],
+  "about": "Leads the coal pit, and weighs the coal against the men who fetch it.",
+  "years": 5,
+  "near": ["miner", "mine captain"],
+  "draw": { "bold": 0.4, "hard": 0.5, "curious": 0.2, "hot": -0.3 },
+  "hours": [5, 18],
+  "of": ["mine", "gas", "dark", "work"],
+  "works": [
+    {
+      "id": "firedamp",
+      "to": "firm",
+      "at": ["Coal pit"],
+      "rate": 0.22,
+      "more": [
+        { "if": "year", "from": 200, "to": 280, "times": 0.5 },
+        { "if": "firm.age", "from": 5, "to": 80, "times": 1.5 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.5 }
+      ],
+      "days": 5,
+      "hands": 3,
+      "wait": 5,
+      "urgent": true,
+      "risk": 0.12,
+      "alone": 0.3,
+      "of": ["mine", "gas"],
+      "says": "there was firedamp in the pit",
+      "done": [
+        { "name": 0.03 },
+        { "feel": "pride", "by": 0.12, "of": "work", "who": "worker", "p": 0.05, "says": "brought every man up before the gas caught" },
+        { "feel": "fear", "by": 0.08, "of": "gas", "who": "mates", "p": 0.1, "says": "came up from a pit that was full of gas" }
+      ],
+      "bad": [
+        { "kill": "in an explosion of firedamp", "who": "mates", "p": 0.15, "more": [{"if": "year", "from": 100, "to": 230, "times": 0.4}, {"if": "year", "from": 230, "to": 290, "times": 0.3}] },
+        { "feel": "anger", "by": 0.25, "of": "gas", "who": "mates", "p": 0.3, "so": true, "says": "said the gas had been smelt and nothing done" },
+        { "feel": "fear", "by": 0.35, "of": "mine", "who": "crew", "p": 0.5, "so": true, "says": "carried the dead up the shaft" },
+        { "feel": "fear", "by": 0.5, "of": "mine", "who": "worker", "p": 0.2, "so": true, "says": "carried the dead up the shaft" },
+        { "feel": "fear", "by": 0.15, "of": "mine", "who": "all", "share": 0.03, "so": true, "says": "heard the pit blow up under the village" },
+        { "feel": "shame", "by": 0.45, "of": "mine", "who": "worker", "p": 0.5, "so": true, "says": "had passed the pit as safe the morning it blew up" },
+        { "feel": "weary", "by": 0.35, "of": "mine", "who": "worker", "p": 0.5, "so": true, "says": "could not stop counting the ones who never came up" },
+        { "feel": "anger", "by": 0.45, "of": "mine", "who": "bereaved", "so": true, "p": 0.35, "says": "never forgave {by} for the morning the pit blew up", "more": [{"if": "who.age", "from": 12, "to": 11, "times": 0}] },
+        { "tie": -0.5, "who": "bereaved", "so": true, "p": 0.5 },
+        { "need": "colliery manager/inquest on the pit", "who": "client", "p": 0.9, "so": true },
+        { "need": "colliery manager/strike at the pit", "who": "client", "p": 0.12, "so": true },
+        { "mark": "deaths", "on": "firm", "for": 10, "who": "client", "so": true },
+        { "till": -50, "who": "client", "so": true },
+        { "shut": 6, "who": "client", "so": true },
+        { "news": "Firedamp explodes in the pit at {place}.", "weight": 0.9, "so": true },
+        { "hurt": [10, 60], "lasting": 0.08, "who": "mates", "p": 0.2, "more": [{"if": "year", "from": 89, "to": 91, "times": 0}], "says": "was burnt in the pit" },
+        { "need": "miner/cave-in", "else": true, "p": 0.15, "more": [{"if": "year", "from": 89, "to": 91, "times": 0}] },
+        { "need": "doctor/burn", "who": "mates", "p": 0.2, "more": [{"if": "year", "from": 91, "to": 89, "times": 0}] },
+        { "need": "miner/cave-in", "else": true, "p": 0.15, "more": [{"if": "year", "from": 91, "to": 89, "times": 0}] },
+        { "feel": "fear", "by": 0.45, "of": "mine", "who": "mates", "p": 0.4, "says": "was below the day the pit blew up" },
+        { "kill": "going back into the pit after the blast", "who": "worker", "p": 0.04, "more": [{"if": "year", "from": 100, "to": 230, "times": 0.4}, {"if": "year", "from": 230, "to": 290, "times": 0.3}] },
+        { "name": -0.15 }
+      ],
+      "undone": [
+        { "shut": 4, "who": "client" },
+        { "feel": "weary", "by": 0.15, "of": "money", "who": "staff", "share": 0.6, "says": "went unpaid while the pit stood shut for gas" },
+        { "need": "storekeeper/credit until payday", "who": "staff", "share": 0.2 }
+      ]
+    },
+    {
+      "id": "pumps failing",
+      "to": "firm",
+      "at": ["Coal pit"],
+      "rate": 0.16,
+      "more": [
+        { "if": "place.rain", "from": 800, "to": 3000, "times": 1.8 },
+        { "if": "firm.age", "from": 5, "to": 80, "times": 1.5 },
+        { "if": "year", "from": 130, "to": 260, "times": 0.5 }
+      ],
+      "days": 10,
+      "hands": 4,
+      "wait": 8,
+      "urgent": true,
+      "risk": 0.14,
+      "alone": 0.25,
+      "of": ["water", "mine"],
+      "says": "the pumps failed at the pit",
+      "done": [
+        { "name": 0.03 },
+        { "need": "fitter/pump to mend", "who": "worker", "p": 0.7, "more": [{"if": "year", "from": 93, "to": 91, "times": 0}] },
+        { "pay": 2, "who": "mates", "p": 0.3 },
+        { "feel": "pride", "by": 0.1, "of": "work", "who": "worker", "p": 0.04, "says": "held the water off the pit for three nights running" }
+      ],
+      "bad": [
+        { "kill": "when water broke into the workings", "who": "mates", "p": 0.08, "more": [{"if": "year", "from": 100, "to": 230, "times": 0.4}, {"if": "year", "from": 230, "to": 290, "times": 0.3}] },
+        { "feel": "anger", "by": 0.4, "of": "water", "who": "bereaved", "so": true, "p": 0.3, "says": "never forgave {by} for the water in the pit", "more": [{"if": "who.age", "from": 12, "to": 11, "times": 0}] },
+        { "tie": -0.4, "who": "bereaved", "so": true, "p": 0.5 },
+        { "need": "colliery manager/inquest on the pit", "who": "client", "so": true },
+        { "mark": "deaths", "on": "firm", "for": 10, "who": "client", "so": true },
+        { "till": -25, "who": "client", "so": true },
+        { "feel": "fear", "by": 0.3, "of": "water", "else": true, "p": 0.35, "says": "got out of the pit with the water rising behind" },
+        { "shut": 8, "who": "client" },
+        { "feel": "weary", "by": 0.2, "of": "money", "who": "mates", "p": 0.6, "says": "went weeks without wages while the pit was drowned" },
+        { "feel": "shame", "by": 0.25, "of": "water", "who": "worker", "p": 0.3, "says": "let the water take half the workings" },
+        { "name": -0.08 },
+        { "need": "fitter/pump to mend", "who": "worker", "more": [{"if": "year", "from": 93, "to": 91, "times": 0}] },
+        { "need": "engineer/engine that fails", "who": "worker", "p": 0.4, "more": [{"if": "year", "from": 121, "to": 119, "times": 0}] },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.4, "more": [{"if": "year", "from": 83, "to": 81, "times": 0}] },
+        { "till": -30, "who": "client" }
+      ],
+      "undone": [
+        { "shut": 10, "who": "client" },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "staff", "share": 0.6, "says": "lost the wages when the pit drowned" },
+        { "need": "storekeeper/credit until payday", "who": "staff", "share": 0.3 },
+        { "till": -50, "who": "client" }
+      ]
+    },
+    {
+      "id": "strike at the pit",
+      "to": "firm",
+      "at": ["Coal pit"],
+      "rate": 0.045,
+      "more": [
+        { "if": "year", "from": 125, "to": 160, "times": 2.2 },
+        { "if": "year", "from": 285, "to": 298, "times": 0.35 },
+        { "if": "firm.mark/deaths", "from": 0, "to": 1, "times": 2 },
+        { "if": "firm.money", "from": 0.5, "to": -0.8, "times": 1.6 },
+        { "if": "place.harvest", "from": 1.02, "to": 0.6, "times": 2.5 }
+      ],
+      "days": 25,
+      "wait": 90,
+      "risk": 0.3,
+      "alone": 0.3,
+      "of": ["work", "money"],
+      "says": "the men struck at the pit",
+      "done": [
+        { "pay": 6, "who": "mates", "p": 0.8 },
+        { "name": 0.06 },
+        { "tie": 0.25, "who": "other", "p": 0.5 },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "mates", "p": 0.3, "says": "stood with the others at the pit gate, and won" },
+        { "ease": "anger", "by": 0.3, "who": "mates", "p": 0.6 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.4, "of": "work", "who": "mates", "p": 0.5, "says": "went hungry and was beaten back to work after the strike" },
+        { "feel": "anger", "by": 0.3, "of": "work", "who": "mates", "p": 0.25, "says": "fell out with those who went back before the rest" },
+        { "tie": -0.3, "who": "mates" },
+        { "tie": -0.5, "who": "other" },
+        { "feel": "weary", "by": 0.25, "of": "money", "who": "mates", "p": 0.5, "says": "had no wage coming in for the weeks of the strike" },
+        { "feel": "fear", "by": 0.25, "of": "crowd", "who": "worker", "p": 0.4, "says": "had stones thrown at the window in the strike" },
+        { "name": -0.1 },
+        { "need": "police officer/brawl in the street", "p": 0.5 },
+        { "need": "mayor/feud in the town", "p": 0.25 },
+        { "need": "storekeeper/credit until payday", "who": "mates", "p": 0.6 },
+        { "need": "woodcutter/firewood for the winter", "who": "mates", "p": 0.3, "more": [{"if": "place.frost", "from": 0.5, "to": 1, "times": 2}] },
+        { "need": "teacher/hungry child", "who": "all", "share": 0.03, "more": [{"if": "who.age", "from": 12, "to": 13, "times": 0}] },
+        { "need": "station engineer/blackout", "p": 0.2, "more": [{"if": "year", "from": 193, "to": 191, "times": 0}] },
+        { "news": "The strike at the pit in {place} ends in hunger and bad blood.", "weight": 0.7 },
+        { "shut": 12, "who": "client" },
+        { "leave": "sacked", "who": "staff", "share": 0.06, "says": "was not taken back at the pit after the strike" },
+        { "till": -25, "who": "client" }
+      ],
+      "undone": [
+        { "shut": 20, "who": "client" },
+        { "feel": "anger", "by": 0.25, "of": "work", "who": "staff", "share": 0.6, "says": "saw a strike that nobody would talk over" },
+        { "need": "police officer/brawl in the street", "p": 0.6 },
+        { "need": "storekeeper/credit until payday", "who": "staff", "share": 0.4 },
+        { "till": -35, "who": "client" }
+      ]
+    },
+    {
+      "id": "year's coal to settle",
+      "to": "firm",
+      "at": ["Coal pit"],
+      "rate": 1,
+      "season": "autumn",
+      "days": 10,
+      "wait": 60,
+      "risk": 0.25,
+      "alone": 0.6,
+      "of": ["money", "work"],
+      "says": "the year's coal and its price had to be settled",
+      "done": [
+        { "tie": 0.15, "who": "other", "p": 0.12 },
+        { "pay": 2, "who": "mates", "p": 0.12 },
+        { "name": 0.015 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "mates", "p": 0.12, "says": "had the price for a tub of coal cut" },
+        { "need": "colliery manager/strike at the pit", "who": "client", "so": true, "p": 0.25 },
+        { "need": "colliery manager/strike at the pit", "who": "client", "else": true, "p": 0.05 },
+        { "need": "miner/cave-in", "who": "mates", "p": 0.1 },
+        { "need": "colliery manager/firedamp", "who": "client", "p": 0.1 },
+        { "feel": "weary", "by": 0.2, "of": "work", "who": "mates", "p": 0.15, "says": "worked double shifts all winter to fill the order" },
+        { "feel": "shame", "by": 0.2, "of": "mine", "who": "worker", "p": 0.08, "says": "sent men where they should not have gone, for the sake of coal" },
+        { "tie": -0.3, "who": "other", "p": 0.4 },
+        { "name": -0.04 }
+      ],
+      "undone": [
+        { "need": "colliery manager/strike at the pit", "who": "client", "p": 0.1 }
+      ]
+    },
+    {
+      "id": "workings to go over",
+      "to": "firm",
+      "at": ["Coal pit"],
+      "rate": 2,
+      "days": 24,
+      "wait": 90,
+      "risk": 0.12,
+      "alone": 0.4,
+      "of": ["mine", "dark"],
+      "says": "the workings had to be gone over, prop by prop",
+      "done": [
+        { "name": 0.008 },
+        { "feel": "pride", "by": 0.15, "of": "work", "who": "worker", "p": 0.003, "more": [{"if": "worker.years", "from": 2, "to": 15, "times": 3}], "says": "heard the old colliers praise the timbering" }
+      ],
+      "bad": [
+        { "need": "miner/cave-in", "who": "mates", "p": 0.08 },
+        { "need": "colliery manager/firedamp", "who": "client", "p": 0.08 },
+        { "need": "colliery manager/pumps failing", "who": "client", "p": 0.05 },
+        { "name": -0.03 }
+      ],
+      "undone": [
+        { "need": "colliery manager/firedamp", "who": "client", "p": 0.15 }
+      ]
+    },
+    {
+      "id": "inquest on the pit",
+      "to": "firm",
+      "at": ["Coal pit"],
+      "rate": 0,
+      "days": 3,
+      "wait": 90,
+      "risk": 0.3,
+      "alone": 0.2,
+      "of": ["law", "mine"],
+      "says": "there was an inquest on the dead of the pit",
+      "done": [
+        { "name": 0.04 },
+        { "tie": 0.2, "who": "other", "p": 0.3 }
+      ],
+      "bad": [
+        { "feel": "shame", "by": 0.6, "of": "law", "who": "client", "says": "was blamed by the inquest for the dead of the pit" },
+        { "name": -0.3 },
+        { "tie": -0.4, "who": "other" },
+        { "feel": "anger", "by": 0.2, "of": "mine", "who": "all", "share": 0.03, "says": "heard what the inquest had found out about the pit", "more": [{"if": "who.age", "from": 14, "to": 13, "times": 0}] },
+        { "need": "lawyer/somebody accused", "who": "client", "more": [{"if": "year", "from": 171, "to": 169, "times": 0}] },
+        { "news": "{who} is blamed for the dead in the pit at {place}.", "weight": 0.5 }
+      ],
+      "undone": [
+        { "feel": "anger", "by": 0.2, "of": "law", "who": "all", "share": 0.02, "says": "saw nobody ever asked about the dead in the pit", "more": [{"if": "who.age", "from": 14, "to": 13, "times": 0}] }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "bad air on the round",
+      "rate": 0.04,
+      "more": [
+        { "if": "year", "from": 110, "to": 260, "times": 0.35 },
+        { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.5 }
+      ],
+      "of": ["gas", "mine"],
+      "says": "went down to try the air and was carried up senseless",
+      "then": [
+        { "kill": "of bad air in the old workings", "who": "worker", "p": 0.05 },
+        { "hurt": [3, 18], "lasting": 0.03, "who": "worker" },
+        { "feel": "fear", "by": 0.3, "of": "mine", "who": "worker", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "nights over the pit",
+      "rate": 0.05,
+      "more": [
+        { "if": "worker.years", "from": 4, "to": 20, "times": 2 },
+        { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 2 },
+        { "if": "firm.mark/deaths", "from": 0, "to": 1, "times": 3 }
+      ],
+      "of": ["work"],
+      "says": "could not sleep for thinking of the men below",
+      "then": [
+        { "feel": "weary", "by": 0.35, "of": "work", "who": "worker" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.25, "more": [{"if": "year", "from": 189, "to": 191, "times": 0}] },
+        { "need": "barkeeper/somebody to listen", "who": "worker", "p": 0.3, "more": [{"if": "year", "from": 191, "to": 189, "times": 0}] },
+        { "need": "doctor/weak heart", "who": "worker", "p": 0.25, "more": [{"if": "year", "from": 91, "to": 89, "times": 0}, {"if": "who.age", "from": 40, "to": 60, "times": 3}] }
+      ]
+    },
+    {
+      "id": "coal dust in the chest",
+      "rate": 0.02,
+      "more": [
+        { "if": "person.age", "from": 40, "to": 60, "times": 4 },
+        { "if": "worker.years", "from": 8, "to": 30, "times": 2 }
+      ],
+      "of": ["mine", "sickness"],
+      "says": "coughed black after years below",
+      "then": [
+        { "hurt": [6, 30], "lasting": 0.08, "who": "worker", "more": [{"if": "year", "from": 89, "to": 91, "times": 0}] },
+        { "need": "doctor/worn lungs", "who": "worker", "more": [{"if": "year", "from": 91, "to": 89, "times": 0}] }
+      ]
+    }
+  ]
+}
