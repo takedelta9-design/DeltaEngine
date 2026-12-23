@@ -50,12 +50,16 @@
         { "feel": "anger", "by": 0.2, "of": "money", "who": "worker", "p": 0.3, "says": "broke bad rock for weeks and was paid next to nothing" },
         { "tie": -0.2, "who": "boss", "p": 0.4 },
         { "till": -20, "who": "client", "p": 0.4 },
-        { "feel": "fear", "by": 0.2, "of": "noise", "who": "street", "p": 0.025, "more": [{ "if": "year", "from": 150, "to": 250, "times": 0.25 }], "says": "a stone from a shot at the quarry came through the roof" },
-        { "wear": 0.08, "so": true },
-        { "tie": -0.2, "so": true },
-        { "need": "roofer/leaking roof", "so": true, "p": 0.8 },
-        { "need": "mayor/feud in the town", "so": true, "p": 0.12 },
-        { "need": "lawyer/quarrel over land", "so": true, "p": 0.15 }
+        { "kill": "struck by a stone from a shot at the quarry", "who": "other", "p": 0.001, "more": [{ "if": "year", "from": 200, "to": 280, "times": 0.3 }] },
+        { "feel": "shame", "by": 0.55, "of": "noise", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "killed a neighbour with a stone from one of their own shots" },
+        { "news": "A stone from a shot at the quarry has killed somebody at {place}.", "weight": 0.5, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "bonesetter/bone to set", "who": "other", "p": 0.02, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "other", "p": 0.02, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.2, "of": "noise", "who": "other", "p": 0.15, "more": [{ "if": "year", "from": 150, "to": 250, "times": 0.25 }], "says": "a stone from a shot at the quarry came through the roof" },
+        { "tie": -0.2, "who": "other", "so": true },
+        { "need": "roofer/leaking roof", "who": "other", "so": true, "p": 0.8 },
+        { "need": "mayor/feud in the town", "who": "other", "so": true, "p": 0.12 },
+        { "need": "lawyer/quarrel over land", "who": "other", "so": true, "p": 0.15 }
       ],
       "undone": [
         { "till": -30, "who": "client" },
@@ -107,12 +111,12 @@
         { "need": "bonesetter/bone to set", "who": "mates", "p": 0.08, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
         { "need": "doctor/broken bone", "who": "mates", "p": 0.08, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.35, "of": "height", "who": "street", "p": 0.02, "says": "rocks from the quarry came down behind the house" },
-        { "wear": 0.12, "so": true },
         { "need": "mason/damp wall", "so": true, "p": 0.6 },
         { "need": "quarry master/crack in the wall", "who": "boss", "p": 0.4 },
         { "till": -60, "who": "client" }
       ],
       "undone": [
+        { "kill": "under the stone with nobody there to dig", "who": "client", "p": 0.08, "more": [{ "if": "year", "from": 180, "to": 290, "times": 0.12 }] },
         { "till": -90, "who": "client" },
         { "feel": "fear", "by": 0.25, "of": "height", "who": "client", "says": "the face came down and lay where it fell" }
       ]
@@ -151,9 +155,9 @@
         { "feel": "anger", "by": 0.2, "of": "money", "who": "boss", "p": 0.6, "says": "the great block that split on the way down" },
         { "till": -50, "who": "client" },
         { "name": -0.08 },
-        { "feel": "fear", "by": 0.3, "of": "noise", "who": "street", "p": 0.03, "says": "a block off the quarry ran into the side of the house" },
-        { "wear": 0.2, "so": true },
-        { "need": "mason/walls of a house", "so": true, "p": 0.5 }
+        { "feel": "fear", "by": 0.3, "of": "noise", "who": "other", "p": 0.18, "says": "a block off the quarry ran into the side of the house" },
+        { "tie": -0.2, "who": "other", "so": true },
+        { "need": "mason/walls of a house", "who": "other", "so": true, "p": 0.5 }
       ],
       "undone": [
         { "till": -40, "who": "client" },
