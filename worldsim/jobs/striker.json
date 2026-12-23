@@ -15,7 +15,8 @@
       "years": [1, 119],
       "at": ["Farm", "Herds", "Fishing boats", "Woodcutters", "Quarry", "Mine", "Coal pit", "Carters"],
       "more": [
-        { "if": "firm.people", "from": 1, "to": 10, "times": 3 }
+        { "if": "firm.people", "from": 1, "to": 10, "times": 3 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.6 }
       ],
       "days": 1.5,
       "hands": 2,
@@ -40,11 +41,12 @@
         { "feel": "anger", "by": 0.15, "of": "money", "who": "client", "p": 0.4, "says": "paid for a weld that did not hold" },
         { "tie": -0.3, "who": "client" },
         { "name": -0.1 },
-        { "need": "striker/chain to weld", "who": "client", "p": 0.3 }
+        { "need": "striker/chain to weld", "who": "client", "p": 0.3, "after": [10, 200] }
       ],
       "undone": [
         { "hurt": [3, 15], "who": "client", "p": 0.06, "says": "hurt when a chain tied up with rope slipped" },
-        { "feel": "weary", "by": 0.08, "of": "work", "who": "client", "p": 0.5, "says": "a season of making do with a broken chain" }
+        { "till": -4, "who": "client", "p": 0.5 },
+        { "feel": "weary", "by": 0.08, "of": "work", "who": "client", "so": true, "says": "a season of making do with a broken chain" }
       ]
     },
     {
@@ -75,14 +77,15 @@
       "bad": [
         { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.3, "says": "a great piece cracked in the middle and was scrap" },
         { "tie": -0.2, "who": "mates", "p": 0.4 },
-        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.4, "says": "paid for iron that cracked at the first strain" },
         { "pay": 3, "who": "client", "p": 0.5 },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "else": true, "p": 0.8, "says": "paid for iron that cracked at the first strain" },
         { "tie": -0.25, "who": "client" },
         { "name": -0.08 },
         { "need": "striker/heavy piece to forge", "who": "client", "p": 0.4 }
       ],
       "undone": [
-        { "feel": "weary", "by": 0.15, "of": "work", "who": "client", "says": "the work stood still for want of one piece of iron" },
+        { "till": -12, "who": "client", "p": 0.6 },
+        { "feel": "weary", "by": 0.15, "of": "work", "who": "client", "so": true, "says": "the work stood still for want of one piece of iron" },
         { "need": "carter/load to the next town", "who": "client", "p": 0.25 }
       ]
     }
@@ -95,14 +98,17 @@
         { "if": "worker.skill", "from": 0.2, "to": 0.9, "times": 0.3 },
         { "if": "worker.years", "from": 3, "to": 0, "times": 2.5 },
         { "if": "person.grief", "from": 0, "to": 0.7, "times": 2.5 },
-        { "if": "person.hot", "from": 0.4, "to": 0.9, "times": 1.8 }
+        { "if": "person.hot", "from": 0.4, "to": 0.9, "times": 1.8 },
+        { "if": "person.mark/one eye", "from": 0, "to": 1, "times": 1.8 },
+        { "if": "person.mark/deaf", "from": 0, "to": 1, "times": 1.5 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 1.8 }
       ],
       "says": "brought the sledge down wrong at the anvil",
       "then": [
-        { "need": "bonesetter/bone to set", "who": "mates", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
-        { "need": "doctor/broken bone", "who": "mates", "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "feel": "anger", "by": 0.2, "of": "work", "who": "mates", "p": 0.5, "says": "the striker's sledge came down where the hand was" },
-        { "tie": -0.3, "who": "mates", "p": 0.6 },
+        { "feel": "anger", "by": 0.2, "of": "work", "who": "boss", "p": 0.6, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "the striker's sledge came down where the hand was" },
+        { "need": "bonesetter/bone to set", "who": "boss", "so": true, "p": 0.6, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "boss", "so": true, "p": 0.6, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
+        { "tie": -0.3, "who": "boss", "so": true },
         { "feel": "shame", "by": 0.25, "of": "work", "who": "worker", "p": 0.6 },
         { "feel": "fear", "by": 0.3, "of": "tools", "who": "worker", "p": 0.12, "says": "could not trust their own arm after a wild blow" },
         { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.15 }
@@ -117,9 +123,10 @@
       ],
       "says": "was burnt by hot scale flying off the iron",
       "then": [
-        { "hurt": [3, 14], "who": "worker", "lasting": 0.02, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
-        { "need": "doctor/burn", "who": "worker", "p": 0.35, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
-        { "hurt": [0, 0], "who": "worker", "p": 0.12, "lasting": 0.15, "says": "lost the sight of one eye to a flake of hot iron" },
+        { "hurt": [20, 40], "who": "worker", "p": 0.12, "lasting": 0.15, "says": "lost the sight of one eye to a flake of hot iron" },
+        { "mark": "one eye", "on": "person", "who": "worker", "so": true },
+        { "hurt": [3, 14], "who": "worker", "else": true, "lasting": 0.02, "more": [{ "if": "year", "from": 89, "to": 91, "times": 0 }] },
+        { "need": "doctor/burn", "who": "worker", "else": true, "p": 0.4, "more": [{ "if": "year", "from": 91, "to": 89, "times": 0 }] },
         { "feel": "fear", "by": 0.25, "of": "fire", "who": "worker", "p": 0.2 }
       ]
     },
@@ -135,8 +142,10 @@
       "then": [
         { "hurt": [5, 30], "who": "worker", "lasting": 0.1 },
         { "feel": "weary", "by": 0.3, "of": "work", "who": "worker" },
-        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.3, "says": "was told a younger arm would do it better" },
-        { "feel": "weary", "by": 0.08, "of": "noise", "who": "kin", "p": 0.4, "says": "shouting to be heard by a striker gone deaf" }
+        { "feel": "shame", "by": 0.2, "of": "money", "who": "worker", "p": 0.3, "more": [{ "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "was told a younger arm would do it better" },
+        { "feel": "fear", "by": 0.65, "of": "tools", "who": "worker", "p": 0.35, "more": [{ "if": "who.age", "from": 55, "to": 40, "times": 0 }, { "if": "worker.boss", "from": 0, "to": 1, "times": 0 }], "says": "knew the sledge had grown too heavy for them" },
+        { "mark": "deaf", "on": "person", "who": "worker", "p": 0.4 },
+        { "feel": "weary", "by": 0.08, "of": "noise", "who": "kin", "so": true, "says": "shouting to be heard by a striker gone deaf" }
       ]
     },
     {
@@ -153,6 +162,7 @@
       "says": "drank the week's wage after a day at the fire",
       "then": [
         { "need": "police officer/brawl in the street", "who": "worker", "p": 0.3 },
+        { "mark": "drinks", "on": "person", "who": "worker", "for": 8, "p": 0.2 },
         { "feel": "shame", "by": 0.15, "of": "drink", "who": "worker", "p": 0.4 },
         { "feel": "weary", "by": 0.2, "of": "drink", "who": "kin", "p": 0.5, "says": "waiting up while the striker drank the wage" },
         { "tie": -0.15, "who": "mates", "p": 0.3 }
