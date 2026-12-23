@@ -70,10 +70,10 @@
         { "feel": "joy", "by": 0.2, "of": "road", "who": "client", "p": 0.12, "says": "was taken off the road by {by} and slept the clock round" }
       ],
       "bad": [
-        { "kill": "asleep at the wheel on a run they should never have had", "who": "client", "p": 0.03, "cause": "accident", "call": "dead" },
+        { "kill": "asleep at the wheel on a run they should never have had", "who": "client", "p": 0.012, "cause": "accident", "call": "dead" },
         { "feel": "shame", "by": 0.6, "of": "night", "who": "worker", "so": "dead", "says": "sent {client} out for one run too many" },
         { "feel": "anger", "by": 0.5, "of": "road", "who": "bereaved", "so": "dead", "says": "knew that {by} had sent {client} out again that night" },
-        { "need": "haulier/driver who does not come back", "who": "boss", "so": "dead" },
+        { "need": "haulier/driver who does not come back", "who": "boss", "so": "dead", "more": [{ "if": "person.is/carter", "from": 1, "to": 0, "times": 0 }] },
         { "need": "lawyer/somebody accused", "who": "worker", "so": "dead", "p": 0.25 },
         { "leave": "quits", "who": "worker", "so": "dead", "p": 0.12, "says": "could not stand at the board any more" },
         { "need": "carter/wreck on the road", "who": "client", "else": "dead", "p": 0.2 },

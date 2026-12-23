@@ -16,16 +16,16 @@ the wheel; the dispatcher carries "sent them out for one run too many" and the f
 To the dispatcher: nights waiting for a lorry that has not rung in, shouting in the yard, nerves that make them jump at a telephone, and the temptation to sell good runs.
 
 ## 4. Threads
-Asks: haulier (late delivery; driver who does not come back, after a death), loader (lorry to load), carter (wreck on the road), police (brawl, quarrel at home), lawyer
-(accused), doctor (heart). Asked by: carter and delivery driver (driver too long), delivery driver (round to plan), haulier (driver sent out worn).
+Asks: haulier (late delivery; driver who does not come back, after a carter's death), loader (lorry to load), carter (wreck on the road), police (brawl, quarrel at
+home), lawyer (accused), doctor (heart). Asked by: carter and delivery driver (driver too long), delivery driver (round to plan), haulier (driver sent out worn).
 
 ## 5. Measured
-With the haulier, carter and delivery driver cards, years 251 to 300: 88 dispatchers, busy 45 %. A year: 643 rounds, 463 night rotas, 63 drivers stopped or sent out again
-(11 % badly), 0.2 dead. Dangers a year: nights up 6, yard rows 4, nerves 2, bribes 2. Alone in this branch "driver too long" is 0 a year: it is about carters, who have no
-card here. That is the one "to look at" and it is right.
-- 297 Olivia Connolly, 64: sent Alva Ashby out for one run too many.
-- 185 Maura Ahern, 56: knew that Kenneth Coyle had sent Bridget Moss out again that night.
-- 195 Alice Serra, 73: lost a night's pay when Damian Wright would not let them go out again.
+All finished cards with haulier, dispatcher and loader, years 251 to 300: 214 dispatchers, busy 21 %. A year: 714 rounds, 545 night rotas, 131 drivers stopped or sent out
+again (8 % badly), 0.24 dead. Dangers a year: nights up 16, yard rows 9, nerves 6, bribes 8. Alone in this branch "driver too long" is 0 a year: it is about carters, who
+have no card here. That is the one "to look at" and it is right.
+- 216 Angus Cameron, 55: sent Moira Murphy out for one run too many.
+- 192 Marina Ferrara, 61: knew that Janko Duarte had sent Luca Ferrara out again that night.
+- 189 Maire Devlin, 68: lost a night's pay when Karin Skov would not let them go out again.
 
 ## 6. In the game
 At five the dispatcher is first in the yard, chalking the board and handing out sheets. At noon the telephone rings without a stop. At night one window is lit and somebody
