@@ -1,0 +1,318 @@
+{
+  "job": "sawyer",
+  "titles": ["sawyer", "saw operator"],
+  "about": "Turns trunks into planks. Hands and blades.",
+  "years": 4,
+  "age": 14,
+  "near": ["carpenter", "woodcutter", "joiner"],
+  "draw": { "hard": 0.6, "curious": 0.2, "bold": 0.15, "hot": -0.2 },
+  "hours": [6, 18],
+  "of": ["blade", "tools"],
+  "works": [
+    {
+      "id": "planks for a house",
+      "to": "home",
+      "rate": 0.016,
+      "more": [
+        { "if": "home.wear", "from": 0.05, "to": 0.5, "times": 5 },
+        { "if": "home.age", "from": 10, "to": 60, "times": 1.6 },
+        { "if": "person.purse", "from": 0.3, "to": 3, "times": 1.6 }
+      ],
+      "days": 11,
+      "hands": 2,
+      "wait": 150,
+      "costs": 4,
+      "risk": 0.14,
+      "alone": 0.2,
+      "of": ["house"],
+      "says": "needed boards for the house",
+      "done": [
+        { "wear": -0.08 },
+        { "feel": "joy", "by": 0.12, "of": "house", "who": "family", "p": 0.02, "says": "new boards in the house that still smelled of resin" },
+        { "feel": "joy", "by": 0.12, "of": "cold", "who": "family", "p": 0.02, "says": "the first night with no wind coming up between the boards" },
+        { "feel": "pride", "by": 0.2, "of": "work", "who": "worker", "p": 0.012, "more": [{ "if": "place.mark/sawmill", "from": 0, "to": 1, "times": 0 }], "says": "ran a whole oak into boards for {by} and never once left the chalk line" },
+        { "feel": "pride", "by": 0.18, "of": "machine", "who": "worker", "p": 0.015, "more": [{ "if": "place.mark/sawmill", "from": 1, "to": 0, "times": 0 }], "says": "set the mill saw so that {by}'s boards came off as smooth as a table" },
+        { "tie": 0.1, "who": "client" },
+        { "tie": 0.25, "who": "crew", "p": 0.12 },
+        { "feel": "joy", "by": 0.12, "of": "work", "who": "crew", "p": 0.015, "more": [{ "if": "place.mark/sawmill", "from": 0, "to": 1, "times": 0 }], "says": "a summer on the other end of the saw from {by}, stroke for stroke" },
+        { "feel": "weary", "by": 0.1, "of": "work", "who": "crew", "p": 0.03, "more": [{ "if": "place.mark/sawmill", "from": 0, "to": 1, "times": 0 }], "says": "stood under in the pit all day with {by}'s sawdust in their eyes" },
+        { "tie": 0.2, "who": "street", "p": 0.04, "more": [{ "if": "who.purse", "from": 1, "to": 0.3, "times": 4 }] },
+        { "name": 0.03 }
+      ],
+      "bad": [
+        { "wear": 0.04 },
+        { "feel": "anger", "by": 0.25, "of": "house", "who": "client", "p": 0.2, "says": "boards from {by} that shrank till a coin dropped through the floor" },
+        { "feel": "anger", "by": 0.2, "of": "money", "who": "client", "p": 0.12, "says": "paid {by} for boards thick at one end and thin at the other" },
+        { "feel": "anger", "by": 0.18, "of": "house", "who": "client", "p": 0.1, "says": "boards from {by} that curled like old leaves in the first warm week" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.06 },
+        { "need": "carpenter/new floor", "who": "client", "p": 0.25, "after": [250, 700] },
+        { "need": "joiner/door that will not shut", "who": "client", "p": 0.3, "after": [150, 450] },
+        { "feel": "shame", "by": 0.2, "of": "work", "who": "worker", "p": 0.08, "says": "sold {by} boards that were still green, and knew it" },
+        { "need": "police officer/brawl in the street", "who": "client", "p": 0.03 },
+        { "tie": -0.3, "who": "crew", "p": 0.25 },
+        { "feel": "anger", "by": 0.12, "of": "work", "who": "crew", "p": 0.08, "more": [{ "if": "place.mark/sawmill", "from": 0, "to": 1, "times": 0 }], "says": "was blamed by {by} for a cut that wandered off the line" }
+      ],
+      "undone": [
+        { "wear": 0.08 },
+        { "feel": "weary", "by": 0.12, "of": "house", "who": "client", "p": 0.4, "says": "patched the floor with whatever lay about, for want of boards" },
+        { "hurt": [3, 10], "who": "family", "p": 0.03, "says": "ill from the draught through the gaps" }
+      ]
+    },
+    {
+      "id": "saw to sharpen",
+      "to": "firm",
+      "at": ["Woodcutters", "Joinery", "Builders"],
+      "rate": 0.5,
+      "days": 0.5,
+      "wait": 20,
+      "costs": 0.2,
+      "risk": 0.1,
+      "alone": 0.55,
+      "of": ["blade", "tools"],
+      "says": "had a saw that would only scrape",
+      "done": [
+        { "tie": 0.04, "who": "client" },
+        { "tie": 0.15, "who": "other", "p": 0.06 },
+        { "feel": "pride", "by": 0.15, "of": "tools", "who": "worker", "p": 0.01, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "filed a saw for {by} so true that it sang in the cut" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "tie": -0.15, "who": "client" },
+        { "name": -0.04 },
+        { "till": -4, "who": "client" },
+        { "hurt": [3, 12], "who": "client", "p": 0.07, "says": "cut by a saw that jumped out of the kerf" },
+        { "need": "sawyer/saw to sharpen", "who": "client", "p": 0.4 }
+      ],
+      "undone": [
+        { "till": -6, "who": "client" },
+        { "feel": "weary", "by": 0.04, "of": "tools", "who": "client", "p": 0.5, "says": "sweating over a saw that nobody had set" }
+      ]
+    },
+    {
+      "id": "saw mill to set up",
+      "to": "place",
+      "rate": 0.014,
+      "years": [70, 999],
+      "more": [
+        { "if": "place.mark/sawmill", "from": 0, "to": 1, "times": 0 },
+        { "if": "place.job/sawyer", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.river", "from": 1, "to": 0, "times": 0.4 },
+        { "if": "place.people", "from": 60, "to": 400, "times": 2 }
+      ],
+      "days": 30,
+      "hands": 3,
+      "wait": 360,
+      "costs": 90,
+      "risk": 0.14,
+      "near": ["miller", "carpenter", "smith"],
+      "of": ["machine", "blade"],
+      "says": "wanted a saw that runs by itself",
+      "done": [
+        { "mark": "sawmill", "on": "place" },
+        { "name": 0.1 },
+        { "feel": "pride", "by": 0.35, "of": "machine", "who": "worker", "says": "set up a saw that does in a morning what took a week by hand" },
+        { "feel": "anger", "by": 0.35, "of": "machine", "who": "mates", "p": 0.35, "more": [{ "if": "year", "from": 160, "to": 159, "times": 0 }], "says": "the mill that took the pit work from under their hands" },
+        { "need": "police officer/brawl in the street", "who": "mates", "p": 0.12, "more": [{ "if": "year", "from": 160, "to": 159, "times": 0 }] },
+        { "need": "mayor/feud in the town", "p": 0.2 },
+        { "news": "A mill saw is set going at {place}, and the hand sawyers stand and watch it.", "weight": 0.55, "more": [{ "if": "year", "from": 160, "to": 159, "times": 0 }] }
+      ],
+      "bad": [
+        { "name": -0.15 },
+        { "feel": "shame", "by": 0.35, "of": "machine", "who": "worker", "says": "built a mill saw that shook itself to pieces" },
+        { "till": -40, "who": "boss" },
+        { "feel": "anger", "by": 0.15, "of": "money", "who": "all", "share": 0.04, "says": "paid dues for a mill that never cut a board" }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.06, "of": "work", "who": "street", "p": 0.3, "says": "heard a year of talk about a saw mill that nobody built" }
+      ]
+    },
+    {
+      "id": "great tree to saw",
+      "to": "home",
+      "rate": 0.0025,
+      "season": "autumn",
+      "more": [
+        { "if": "place.gales", "from": 0.5, "to": 1, "times": 6 },
+        { "if": "place.woods", "from": 0, "to": 1, "times": 2 }
+      ],
+      "days": 3,
+      "hands": 2,
+      "wait": 250,
+      "costs": 0.3,
+      "risk": 0.1,
+      "alone": 0.25,
+      "of": ["forest"],
+      "says": "had a great tree down that was too good to burn",
+      "done": [
+        { "wear": -0.03 },
+        { "feel": "joy", "by": 0.18, "of": "forest", "who": "family", "p": 0.03, "says": "boards from the old tree that had shaded the door all those years" },
+        { "feel": "joy", "by": 0.15, "of": "forest", "who": "family", "p": 0.02, "says": "the tree the children had climbed, stacked in boards behind the house" },
+        { "feel": "joy", "by": 0.15, "of": "house", "who": "client", "p": 0.01, "says": "hung up a horseshoe that {by} found grown deep inside their old tree" },
+        { "tie": 0.15, "who": "client" },
+        { "feel": "pride", "by": 0.12, "of": "forest", "who": "worker", "p": 0.04, "says": "opened an old tree for {by} and found it sound to the heart" },
+        { "name": 0.02 }
+      ],
+      "bad": [
+        { "feel": "anger", "by": 0.22, "of": "forest", "who": "client", "p": 0.35, "says": "{by} sawed the old tree so badly that it was only fit to burn" },
+        { "tie": -0.25, "who": "client" },
+        { "name": -0.05 }
+      ],
+      "undone": [
+        { "feel": "weary", "by": 0.05, "of": "forest", "who": "client", "p": 0.3, "says": "watched the great tree rot where it fell" }
+      ]
+    },
+    {
+      "id": "sawdust smouldering",
+      "to": "firm",
+      "at": ["Woodcutters"],
+      "rate": 0.09,
+      "years": [70, 999],
+      "season": "summer",
+      "more": [
+        { "if": "place.mark/sawmill", "from": 1, "to": 0, "times": 0 },
+        { "if": "place.warm", "from": 10, "to": 25, "times": 2 },
+        { "if": "firm.mark/mill rebuilt", "from": 0, "to": 1, "times": 0.3 },
+        { "if": "year", "from": 200, "to": 290, "times": 0.4 }
+      ],
+      "days": 0.5,
+      "wait": 1,
+      "urgent": true,
+      "risk": 0.12,
+      "alone": 0.3,
+      "near": ["watchman", "fire fighter", "woodcutter"],
+      "of": ["fire"],
+      "says": "sawdust smouldered at the mill",
+      "done": [
+        { "name": 0.04 },
+        { "tie": 0.15, "who": "client" },
+        { "feel": "pride", "by": 0.15, "of": "fire", "who": "worker", "p": 0.12, "says": "smelt the sawdust heap burning inside and raked it out in time" }
+      ],
+      "bad": [
+        { "kill": "in a fire at the saw mill", "who": "worker", "p": 0.03 },
+        { "need": "doctor/burn", "who": "worker", "p": 0.3 },
+        { "till": -60, "who": "client" },
+        { "mark": "mill rebuilt", "on": "firm", "for": 15, "who": "client" },
+        { "feel": "fear", "by": 0.3, "of": "fire", "who": "mates", "p": 0.2, "says": "the night the saw mill burned" },
+        { "feel": "shame", "by": 0.3, "of": "fire", "who": "worker", "says": "let the mill burn that they had been trusted to watch" },
+        { "name": -0.12 },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.5, "more": [{ "if": "year", "from": 82, "to": 81, "times": 0 }] },
+        { "news": "The saw mill at {place} burns in the night.", "weight": 0.45 }
+      ],
+      "undone": [
+        { "till": -120, "who": "client" },
+        { "mark": "mill rebuilt", "on": "firm", "for": 15, "who": "client" },
+        { "feel": "weary", "by": 0.3, "of": "fire", "who": "client", "says": "lost the whole mill to a heap of smouldering sawdust" },
+        { "need": "banker/loan for a business", "who": "client", "p": 0.5, "more": [{ "if": "year", "from": 82, "to": 81, "times": 0 }] },
+        { "news": "The saw mill at {place} burns in the night.", "weight": 0.45 }
+      ]
+    }
+  ],
+  "dangers": [
+    {
+      "id": "under a log",
+      "rate": 0.03,
+      "more": [
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.5 },
+        { "if": "person.grief", "from": 0.2, "to": 0.8, "times": 2 },
+        { "if": "place.frost", "from": 0.6, "to": 1, "times": 1.6 },
+        { "if": "year", "from": 150, "to": 260, "times": 0.35 }
+      ],
+      "of": ["work"],
+      "says": "had a log roll onto them at the saw",
+      "then": [
+        { "kill": "under a log at the saw", "who": "worker", "p": 0.022 },
+        { "feel": "shame", "by": 0.25, "of": "work", "who": "crew", "p": 0.35, "says": "had the wedge in their hand when the log rolled onto {by}" },
+        { "need": "bonesetter/bone to set", "who": "worker", "p": 0.5, "more": [{ "if": "year", "from": 90, "to": 89, "times": 1 }, { "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "bonesetter/shoulder out of joint", "who": "worker", "p": 0.15, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "worker", "p": 0.55, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.25, "of": "work", "who": "worker", "p": 0.3 }
+      ]
+    },
+    {
+      "id": "hand in the saw",
+      "rate": 0.015,
+      "more": [
+        { "if": "place.mark/sawmill", "from": 0, "to": 1, "times": 2.5 },
+        { "if": "year", "from": 230, "to": 285, "times": 0.5 },
+        { "if": "firm.mark/saw guard", "from": 0, "to": 1, "times": 0.4 },
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.5 },
+        { "if": "person.grief", "from": 0.2, "to": 0.8, "times": 1.8 },
+        { "if": "person.mark/drinks", "from": 0, "to": 1, "times": 2 }
+      ],
+      "of": ["blade"],
+      "says": "lost fingers to the saw",
+      "then": [
+        { "kill": "of a wound from the saw", "who": "worker", "p": 0.02 },
+        { "hurt": [0, 1], "lasting": 0.13, "who": "worker", "says": "has been short of fingers since the saw took them" },
+        { "hurt": [10, 40], "who": "worker", "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }], "says": "weeks with a hand bound in rags" },
+        { "need": "healer/fever to watch", "who": "worker", "p": 0.2, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.95, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "fear", "by": 0.35, "of": "blade", "who": "worker", "p": 0.25, "says": "cannot hear the saw bite without feeling it in the hand" },
+        { "feel": "shame", "by": 0.3, "of": "work", "who": "boss", "p": 0.4, "more": [{ "if": "place.mark/sawmill", "from": 1, "to": 0, "times": 0 }, { "if": "firm.mark/saw guard", "from": 0, "to": 1, "times": 0 }, { "if": "year", "from": 150, "to": 149, "times": 0 }, { "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "had let the saw run with no guard when {by} lost fingers to it" },
+        { "mark": "saw guard", "on": "firm", "for": 40, "who": "boss", "p": 0.7, "more": [{ "if": "year", "from": 200, "to": 130, "times": 0 }, { "if": "place.mark/sawmill", "from": 1, "to": 0, "times": 0 }, { "if": "who.warm", "from": 0.6, "to": 0.2, "times": 0.5 }] },
+        { "feel": "pride", "by": 0.1, "of": "machine", "so": true, "more": [{ "if": "who.client", "from": 0, "to": 1, "times": 0 }], "says": "had a guard put over the saw after {by} lost fingers to it" },
+        { "feel": "fear", "by": 0.15, "of": "blade", "who": "mates", "p": 0.2, "says": "picked {by}'s fingers out of the sawdust" }
+      ]
+    },
+    {
+      "id": "iron in the log",
+      "rate": 0.02,
+      "more": [
+        { "if": "place.people", "from": 60, "to": 500, "times": 2 }
+      ],
+      "of": ["blade", "machine"],
+      "says": "drove the saw into iron buried in a log",
+      "then": [
+        { "kill": "of a piece of saw blade in the neck", "who": "worker", "p": 0.015, "more": [{ "if": "place.mark/sawmill", "from": 1, "to": 0, "times": 0 }] },
+        { "till": -10, "who": "worker" },
+        { "hurt": [0, 1], "lasting": 0.15, "who": "worker", "p": 0.07, "says": "lost an eye to a tooth flung off the saw" },
+        { "need": "doctor/deep wound", "who": "worker", "p": 0.25, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "anger", "by": 0.2, "of": "tools", "who": "worker", "p": 0.2, "says": "a good blade ruined on a spike that {other} once drove into that tree" },
+        { "tie": -0.25, "who": "other", "p": 0.2 },
+        { "need": "sawyer/saw to sharpen", "who": "worker", "p": 0.5 }
+      ]
+    },
+    {
+      "id": "worn by the saw",
+      "rate": 0.016,
+      "more": [
+        { "if": "person.age", "from": 36, "to": 58, "times": 4 },
+        { "if": "worker.years", "from": 5, "to": 25, "times": 2 }
+      ],
+      "of": ["work", "sickness"],
+      "says": "was worn out by the saw",
+      "then": [
+        { "hurt": [5, 25], "lasting": 0.09, "who": "worker", "more": [{ "if": "place.mark/sawmill", "from": 0, "to": 1, "times": 0 }], "says": "could not drag the saw up over their head any more" },
+        { "need": "healer/herb drink", "who": "worker", "p": 0.4, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/worn lungs", "who": "worker", "p": 0.55, "more": [{ "if": "place.mark/sawmill", "from": 1, "to": 0, "times": 0 }] },
+        { "hurt": [0, 1], "lasting": 0.05, "who": "worker", "p": 0.4, "more": [{ "if": "place.mark/sawmill", "from": 1, "to": 0, "times": 0 }], "says": "went hard of hearing beside the screaming saw" },
+        { "feel": "weary", "by": 0.14, "of": "work", "who": "worker" },
+        { "need": "innkeeper/evening at the inn", "who": "worker", "p": 0.2 },
+        { "mark": "drinks", "on": "person", "for": 8, "who": "worker", "p": 0.08, "more": [{ "if": "year", "from": 150, "to": 220, "times": 0.3 }] },
+        { "feel": "weary", "by": 0.08, "of": "sickness", "who": "kin", "p": 0.2, "says": "heard {by} coughing up sawdust all night" }
+      ]
+    },
+    {
+      "id": "the log stack rolled",
+      "rate": 0.012,
+      "more": [
+        { "if": "worker.skill", "from": 0.3, "to": 0.95, "times": 0.5 },
+        { "if": "place.gales", "from": 0.6, "to": 1, "times": 1.6 }
+      ],
+      "of": ["work", "child"],
+      "says": "had a stack of logs give way in the saw yard",
+      "then": [
+        { "kill": "under logs that rolled off the stack in the saw yard", "who": "street", "p": 0.006 },
+        { "need": "bonesetter/bone to set", "who": "street", "p": 0.06, "more": [{ "if": "year", "from": 89, "to": 90, "times": 0 }] },
+        { "need": "doctor/broken bone", "who": "street", "p": 0.06, "more": [{ "if": "year", "from": 90, "to": 89, "times": 0 }] },
+        { "feel": "shame", "by": 0.65, "of": "work", "who": "worker", "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }], "says": "stacked the logs that rolled and killed somebody" },
+        { "feel": "shame", "by": 0.12, "of": "work", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 0, "to": 1, "times": 0 }], "says": "saw a stack of their own logs go and only just miss" },
+        { "name": -0.15, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "police officer/brawl in the street", "who": "worker", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "need": "mayor/feud in the town", "p": 0.4, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] },
+        { "news": "Logs break loose in the saw yard at {place}, and somebody who was only passing is dead.", "weight": 0.45, "more": [{ "if": "case.dead", "from": 1, "to": 0, "times": 0 }] }
+      ]
+    }
+  ]
+}
