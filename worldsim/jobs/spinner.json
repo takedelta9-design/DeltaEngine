@@ -33,7 +33,7 @@
         { "feel": "joy", "by": 0.12, "of": "family", "who": "kin", "p": 0.025, "more": [{ "if": "who.age", "from": 13, "to": 16, "times": 0 }], "says": "learnt to draw a thread at {by}'s knee" },
         { "ease": "grief", "by": 0.2, "who": "worker", "p": 0.2 },
         { "ease": "grief", "by": 0.2, "who": "other", "p": 0.15 },
-        { "feel": "joy", "by": 0.1, "of": "family", "who": "other", "so": true, "p": 0.15, "more": [{ "if": "who.grief", "from": 0.1, "to": 0.05, "times": 0 }], "says": "told their trouble to {by} over the turning wheel" },
+        { "feel": "joy", "by": 0.1, "of": "family", "who": "other", "so": true, "p": 0.15, "more": [{ "if": "who.grief", "from": 0.1, "to": 0.05, "times": 0 }], "says": "told all their trouble over a turning wheel" },
         { "feel": "pride", "by": 0.25, "of": "work", "who": "worker", "p": 0.0015, "more": [{ "if": "worker.skill", "from": 0.6, "to": 0.95, "times": 5 }], "says": "spun a thread so fine that it was held up to the window" }
       ],
       "bad": [
@@ -185,7 +185,7 @@
       "of": ["work"],
       "says": "drew flax till the fingers split and the lips were raw with wetting it",
       "then": [
-        { "hurt": [3, 14], "who": "worker", "lasting": 0.06 },
+        { "hurt": [3, 14], "who": "worker", "lasting": 0.02 },
         { "feel": "weary", "by": 0.15, "of": "work", "who": "worker" },
         { "need": "apothecary/ointment", "who": "worker", "p": 0.4 },
         { "need": "storekeeper/credit until payday", "who": "worker", "p": 0.15 }
