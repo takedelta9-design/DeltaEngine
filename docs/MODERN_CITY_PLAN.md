@@ -1,0 +1,128 @@
+# The new game: a living modern city
+
+Decided by the user on 2026-12-24. It takes the place of the zombie survival game and of everything in `PLAN.md`, `ROADMAP.md` and `docs/LIVING_WORLD_HANDOFF.md` that speaks of one.
+
+## 1. What it is
+A life simulation in the present day, in a big city, for one or two people at one PC. In other games of this kind the household one plays is alive and the city is scenery. **Here everybody is real.** Some 50,000 people
+have a family, a home, a job at a business that belongs to somebody, money, friends, feuds, an illness now and then, and a memory. Nothing is a script: somebody who learnt bricklaying can end up owning the construction
+company that builds the tower at the corner, and it is seen going up.
+
+**Decided**
+| | |
+|---|---|
+| Who one plays | One person, walked around directly. One can switch to anybody of the household. Everybody else lives on by themselves |
+| Splitscreen | Two players on one PC, each with a person of their own, anywhere in the city, also at opposite ends of it |
+| Zombies | Out. The last version with them is 0.12.9 |
+| Models | Made by code and by the user's modelling agents, and free ones with a clear licence. Nothing is downloaded before the user has seen name, source, licence and size |
+| Clothes | The user's other agent builds a new system (after the manner of Marvelous Designer) and takes the old clothes out. Nobody else touches them, see 6 |
+| Stays as it was | Nothing is a script, only causes. The player changes what happens. No sexual content, no cruelty to children |
+
+**Better than the others means** something one can check:
+1. *Nobody disappears.* Follow any passer-by home: there is a flat with their name, a job they go to, people who know them. In inZOI players missed simulation and found its people lifeless.
+2. *What happens has a cause and goes on.* A bankruptcy costs real people their jobs, and some move away.
+3. *Work is a life, not a timer.* 118 jobs already have their own troubles, dangers and careers.
+4. *The city changes.* Shops open and close, houses are built, sold and left empty.
+5. *Two people can live in it together.* None of the big ones has that on one screen, as far as we know.
+6. *Building a home and a person is as good as theirs.* That is where Paralives and The Sims are strong, and where we have the most to catch up on.
+
+## 2. Where we stand
+| Part | What is there | What it means for the city |
+|---|---|---|
+| Lives (`worldsim/src/people`) | 50,000 people through 300 years, families, 25 kinds of business, 118 job cards, sickness, memories, houses with owners, prices and rent; a new day every midnight | **The heart of the new game; stays.** The last years are already nearly modern: garages, power stations, offices, programmers |
+| Towns | 165 places in 5 regions; the largest has 1,893 people and is 610 m wide; houses of 1 or 2 storeys | **Made anew:** one city that holds most of them, with districts, blocks and towers |
+| Buildings | walls, windows, roofs, rooms, stairs, doors that open, 42 pieces of furniture, 95 things | The way they are made stays; shapes and furniture become modern |
+| People on the street | 34 bodies at once at the most; daily rounds, talking, sitting, sleeping | **Far too few.** A city needs hundreds in view |
+| Traffic | none; cars exist only in the stories | **New** |
+| Speed | 44 ms a frame in the largest town on the user's RX 7700S (1080p, noon, from above, 2026-12-21). That is 23 pictures a second with one view | **The greatest risk.** A good third of it is for what a city hardly has (grass 9.2 ms) or can have cheaper (near shadows 7.2) |
+| One view | `Renderer` in main.rs holds about 150 things for one camera; the player, too, exists once | Has to be taken apart into what belongs to the world and what to a view |
+| Controllers | the program reads two already, on Windows | good |
+| People, faces, hair, soft bodies, creator | new since 0.12.9 | stay |
+| Forest, sea, weather, animals, birds, sound | there | stay, as the country round the city; farms and pets |
+| Needs of the player | hunger only | **New:** the whole of daily life, see lane 4 |
+
+## 3. What it has to reach
+On the user's PC (RX 7700S, 8 GB, 16 threads), 1920 x 1080:
+- **One view: 60 pictures a second** (16.6 ms) downtown at noon.
+- **Two views: 45 at the least**, 60 is the aim. Two halves have as many pixels as one whole, so what counts is what is done once for each view: finding what is seen, shadows, the rebuild over time. Shared: the land,
+  models, textures, bodies, the sun's far shadows.
+- 300 people and 150 vehicles in view, of whom 30 drawn in full.
+- Below 7 GB of the card's memory with two views.
+- A new world in under 30 minutes, and a new day worked out without a stutter.
+
+There is no graphics card where the agents work. **Times come from the user's PC only**; whoever changes the speed says how to measure it and what they expect.
+
+## 4. The order
+**A. Foundations** (now, four lanes at once, see 5).
+**B. One street corner that is right.** Four blocks downtown out of the real city: towers, a café, a supermarket, flats up to the top floor with a lift, people, cars, lights, rain at night. One and two players, at the speed above.
+   *The user walks through it. Nothing is made larger before they like it.*
+**C. The whole city.** Every district, buses and trains, traffic that brings people to work, streets that fill and empty with the hours.
+**D. A life to play.** Create a person or a family, move in, needs, work, friends, love, money, phone, buying and furnishing, building a home.
+**E. What no other has.** Found a business and build it up, politics, news, crime and courts, a career that changes the city; telling a life afterwards.
+
+Every step ends with something the user can start and judge.
+
+## 5. The first round: four lanes
+Each belongs to one agent and has files of its own. All of them agree on `worldsim/src/city.rs` (what a city is; `City::sample()` is there to work with until the real one is).
+
+### Lane 1: the city maker (`worldsim`)
+*Owns `worldsim/src/people.rs`, `worldsim/src/people/`, `worldsim/src/main.rs`, `worldsim/src/city/`.*
+- A new kind of world: **one region, one city of about 45,000 people with some villages round it**, today is the year 2026, and year 1 of the 300 is 1727. The history stays: the old town has the oldest houses, and rings of
+  later years lie round it. Growth has to have causes (work, railway, university, harbour), not a number that is set.
+- The city has a plan: main roads, blocks, districts (`Zone`), motorway, station, parks, a river or the sea where the land has them. Homes stand in buildings of many storeys; a household has a flat, a business has a floor or a house.
+- Writes `city.bin` beside `people.bin`. Every home and business in the city has its `Unit`.
+- The outbreak goes out of the program (`risen.rs`, its command, its words in the book).
+- **Done when** `worldsim people <folder>` makes such a city for three different lands, `City::faults` is empty, the report says "everything fits together", the same seed gives the same bytes, it stays under 10 minutes on 4 threads,
+  and a picture of the plan from above (drawn by a command of its own) looks like a city.
+
+### Lane 2: buildings and streets (`src`)
+*Owns `build.rs/.wgsl`, `houses.rs`, `homely.rs`, `inside.rs`, `rooms.rs/.wgsl`, `homes.wgsl`, `towns.rs`, `works.rs`, `yards.rs/.wgsl`, `country.rs/.wgsl`, `look.rs/.wgsl`, new `streets.rs/.wgsl`.*
+- Draws a `City`: towers, offices, flats, shops under flats, terraces, villas and the rest of `Build`, by their year of building. Modern walls: glass, concrete, brick, render, balconies, shop windows with signs, flat roofs with what stands on them.
+- Streets: asphalt, kerbs, pavements, markings, crossings, traffic lights, lamps, signs, parked cars (made by code until there are models).
+- Inside: a flat on any storey, with a corridor, stairs and a lift, made only when somebody is near. A tower costs nothing for the floors nobody sees.
+- Old towns keep working until the city takes their place.
+- **Done when** `treeworld look` has scenes `city` (street corner, avenue, flat on the 8th floor, from above) by day and night drawn from `City::sample()`, and a test walks from the street through the front door and the lift into a flat.
+
+### Lane 3: two views, and speed (`src`)
+*Owns `main.rs`, `front.rs`, `pause.rs`, `gamepad.rs`, `fsr.rs`, `taa.rs`, `near.rs`, `trail.rs`, `lamps.rs`, new `view.rs`.*
+- First take `Renderer` apart: what belongs to the world, and `View` (camera, targets, history, what it sees, its near shadows). With one view the picture stays exactly the same.
+- Then a player is something there can be two of: person, camera, input, what they hold, their own panel. The second joins with a controller at any time and leaves again. Screen side by side or one over the other.
+- What is done once for both views is done once. In a city the program does no work for grass and forest that nobody sees.
+- **Done when** two people walk about in one world in the tests, each with their own view, far apart too; one view gives the same bytes as before; and there is a one-line command that measures both on the user's PC.
+
+### Lane 4: daily life (`worldsim/src/household/`)
+*Owns that folder only. Everything in it is new; it reads the world and does not change `people/`.*
+- What people do all day, the same rules for the player's household and everybody near them: needs (hunger, sleep, washing, toilet, company, fun, comfort, quiet), moods with causes, skills, and what they decide to do next.
+- What can be done with things and with one another comes from **cards**, as with the jobs: `worldsim/life/*.json`. A stove says what it offers, whom it needs, how long it takes, what it changes and what can go wrong. New ones need no code.
+- Getting on with others: getting to know, friendship, attraction, quarrel, trust; from what was done, with their characters and memories. Adults only where it is about love.
+- Money by the month: wages, rent, bills, debts. Time: pause and three speeds, one clock for both players.
+- **Done when** `worldsim live <folder> <person> <days>` tells a week of a real household that a stranger would believe, two different people live clearly differently, nobody starves beside a full fridge in 1,000 households
+  over 30 days, and a day of 1,000 people takes under 100 ms.
+
+### After that, in this order
+Crowd and traffic (hundreds of people, cars that follow the lanes) needs lanes 1 and 3. Panels, phone and building mode need lane 4. Jobs, shops and things of today come as cards.
+
+## 6. Rules for everybody
+1. One lane, one branch `claude/city-<lane>`, small pull requests against `claude/wizardly-bell-sn1vab`. Not against `main`: that gets it when the user says so.
+2. Do not touch files of another lane. If there is no way round it: the smallest possible lines, named in the pull request.
+3. Every state that is pushed compiles without new warnings and passes its tests. No test is switched off to get there.
+4. `city.rs` is changed only with a new `MAGIC` and a word in the pull request.
+5. **Clothes belong to the other agent:** `cloth*.rs/.wgsl`, `cloth_dress.rs`, `cuts.rs/.wgsl`, `tailoring.rs`, `hang.rs`, `drape.rs`, `collar.rs`, `worn.rs`, `workbench.rs`, `tools/humanoit/garments.mjs`.
+   While the old ones are out and the new ones are not in, everybody still wears something plain and opaque. Nobody is ever shown undressed, in the game or in a picture.
+6. No picture of people is opened that could show somebody undressed. Buildings, streets and plans are fine.
+7. No downloads. Nothing about the user goes anywhere outside.
+8. No model names, no private data in code, commits or pull requests beyond the usual lines at the end of a commit.
+
+## 7. Models for the modelling agents
+Real sizes in metres, y up, front to +z, standing on y = 0, two levels of detail, textures of colour, normal, roughness and metalness; one folder for each as `tools/things.py` reads them. The first forty, in this order:
+- **Kitchen and bath:** fridge, cooker with oven, extractor hood, sink unit, kitchen cabinet (base, wall), dishwasher, washing machine, microwave, kettle, shower, bath, wash basin, toilet, radiator.
+- **Living:** sofa, armchair, coffee table, television, bookcase, desk, office chair, computer with screen, dining table, chair, double bed, single bed, wardrobe, chest of drawers, floor lamp, ceiling lamp.
+- **Street:** street lamp, traffic light, bench, bin, bus stop, hydrant, bicycle.
+- **Vehicles, wheels as parts of their own:** small car, saloon, van, bus.
+
+After that: shop shelves and tills, café counter, office desks, lift, gym machines, hospital bed, police car, ambulance, lorry, tram.
+
+## 8. Still open
+- **Children.** So far nobody under eighteen has a body in the game. A family life without children that are seen is hard to imagine. If they come: always dressed, with fixed builds, not in the body editor.
+- **How large.** 45,000 people in one city first. Whether 100,000 or a second city follows depends on how fast it is.
+- **The name**, and where the city lies (a made-up country, as so far).
+- **How dark it may get:** accidents, crime, drink and death are in; more only if the user says so.

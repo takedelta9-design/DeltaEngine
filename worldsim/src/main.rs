@@ -7,6 +7,7 @@
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
 // worldsim beasts <folder>: what is in its animals.bin
+// worldsim live <folder> <person> [days]: what somebody and their household do all day (docs/MODERN_CITY_PLAN.md, lane 4)
 // worldsim outbreak <folder> [days] [seed]: what would happen from the first day of the game on, as nobody steps in. It changes nothing in the folder
 struct Say(std::time::Instant, Option<std::path::PathBuf>, std::sync::atomic::AtomicUsize);
 impl worldsim::look::Watch for Say {
@@ -45,6 +46,9 @@ fn main() {
         println!("{} titles without a card: {}", c.bare().len(), c.bare().join(", "));
         c.waits.iter().for_each(|w| println!("not there yet: {w}"));
         return;
+    }
+    if a.get(1).is_some_and(|s| s == "live") {
+        std::process::exit(worldsim::household::command(&a[2..]));
     }
     if a.get(1).is_some_and(|s| s == "people") {
         let t = std::time::Instant::now();

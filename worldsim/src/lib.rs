@@ -1,11 +1,13 @@
 // A world, made the way worlds are: plates that drift and collide, rivers and ice that wear the land down, trees that come back after the
 // cold. The game runs it on threads of its own and shows what happens (src/making.rs there); `cargo run --release <seed>` makes one without.
+pub mod city;
 pub mod climate;
 pub mod fine;
 pub mod flow;
 pub mod grid;
 pub mod beasts;
 pub mod ground;
+pub mod household;
 pub mod ice;
 pub mod life;
 pub mod look;

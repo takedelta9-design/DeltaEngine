@@ -1,5 +1,7 @@
 # The plan: from a forest renderer to a game engine
 
+**Since 2026-12-24 the game is something else: a living modern city, `docs/MODERN_CITY_PLAN.md`. What follows is the plan of before; the zombies are out.**
+
 Written 2026-12-18, brought up to date 2026-12-22 with 0.12.0 (the frame times are older, each with its date). `ROADMAP.md` keeps the detailed list for the look of the world (still as of
 2026-12-18); this file is the order of work for everything. `CHANGELOG.md` says what each version brought, `ENGINE.md` how it works today,
 `docs/LIVING_WORLD.md` what lives in the world and what is still missing from it.
