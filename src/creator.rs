@@ -1333,7 +1333,7 @@ impl Scene {
         let land = crate::world::terrain_h(at.x, at.y);
         self.place_world_on(at, yaw, crate::towns::top(at, high + 0.3).map_or(land, |t| t.max(land)));
     }
-    fn place_world_on(&mut self, at: Vec2, yaw: f32, y: f32) {
+    pub(crate) fn place_world_on(&mut self, at: Vec2, yaw: f32, y: f32) {
         self.place = at;
         self.floor = y;
         self.going = Vec3::ZERO;
@@ -1383,7 +1383,7 @@ impl Scene {
     }
     // each tells what came of it
     pub fn world_jump(&mut self) -> String {
-        act::climb_it(self)
+        act::jump_it(self)
     }
     pub fn world_hop(&mut self) -> String {
         act::hop_it(self)
@@ -1429,7 +1429,6 @@ impl Scene {
         Some(crate::ui_proto::AnimInfo {
             doing: if !self.on_their_feet() { q.body } else if q.doing != "-" { q.doing } else { q.state },
             clip: q.clip.strip_prefix("MOB1_").unwrap_or(&q.clip).to_string(),
-            computed: self.act.computed(),
             sec,
             of,
             rate,
@@ -2664,7 +2663,7 @@ fn live(st: Studio, s: Scene, v: View) {
                 let _ = if on { w.set_cursor_grab(G::Locked).or_else(|_| w.set_cursor_grab(G::Confined)) } else { w.set_cursor_grab(G::None) };
                 w.set_cursor_visible(!on);
                 println!("{}", if on { "walking around".to_string() } else { format!("back from a walk: {:.1} m away, {} recorded moments joined", self.s.place.length(), self.s.mover.as_ref().map_or(0, |m| m.jumps)) });
-                w.set_title(if on { "DELTAENGINE creator    WASD move   mouse looks   Shift sprint   X walk or run   Q face the camera   E use, put down   Space climb, jump   C crouch   B mannequin   V path   G or Esc back" } else { "DELTAENGINE creator" });
+                w.set_title(if on { "DELTAENGINE creator    WASD move   mouse looks   Shift sprint   X walk or run   Q face the camera   E use, put down   Space jump   C crouch   B mannequin   V path   G or Esc back" } else { "DELTAENGINE creator" });
             }
             if on {
                 let h = self.s.rest.height;
@@ -3459,7 +3458,7 @@ fn live(st: Studio, s: Scene, v: View) {
                                 KeyCode::KeyQ => self.aside = !self.aside,
                                 KeyCode::KeyV => self.path = !self.path,
                                 KeyCode::KeyE => act::use_it(&mut self.s, None),
-                                KeyCode::Space => { act::climb_it(&mut self.s); }
+                                KeyCode::Space => { act::jump_it(&mut self.s); }
                                 KeyCode::KeyC => { act::crouch_it(&mut self.s); }
                                 KeyCode::KeyB => self.s.stage.doll = !self.s.stage.doll,
                                 KeyCode::KeyJ | KeyCode::KeyK | KeyCode::KeyL => self.cloth_key(k),
