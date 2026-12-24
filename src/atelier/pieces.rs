@@ -58,6 +58,11 @@ struct Piece {
     home: Vec<Home>, // once it is on: what carries every point
     were: Vec<Vec3>, // where that was a picture ago
     joins: Vec<Vec<u32>>, // the points next to each
+    cut: Option<Tailor>, // of a design
+    mesh: dress::Mesh,
+    under: Vec<bool>, // these points lie deep under something else
+    pins: Vec<(usize, usize, Vec3)>, // pinned to the body by hand: the point, the point of the skin, how far off it
+    from: Vec<Vec3>, // where those were before they went there
     cloth: Cloth,
 }
 // Once it is on, clothing goes where the body goes, like the skin does; only what hangs loose is left to swing, as far as it is loose
@@ -69,6 +74,44 @@ struct Home {
     firm: f32,  // how much of the body's movement it takes at once
     near: f32,  // 1: it lies on the skin and goes along with what the flesh does as well
 }
+// how the pieces of a design became one cloth
+struct Tailor {
+    cuts: Vec<Result<pattern::Cut, &'static str>>,
+    first: Vec<u32>,
+    names: Vec<u32>, // of all their points: which point of the cloth
+    whose: Vec<u16>, // of every triangle: which piece
+}
+impl Tailor {
+    fn name(&self, i: usize, k: u32) -> u32 {
+        self.names[(self.first[i] + k) as usize]
+    }
+    // the pins of a pattern on this cloth
+    fn pins(&self, p: &pattern::Pattern) -> Vec<(usize, usize, Vec3)> {
+        p.pieces.iter().enumerate().flat_map(|(i, q)| q.held.iter().map(move |h| (i, h))).filter_map(|(i, h)| {
+            let c = self.cuts[i].as_ref().ok()?;
+            let k = (0..c.flat.len()).min_by(|a, b| c.flat[*a].distance_squared(h.at).total_cmp(&c.flat[*b].distance_squared(h.at)))?;
+            Some((self.name(i, k as u32) as usize, h.v as usize, h.off))
+        }).collect()
+    }
+}
+// a place on the cloth that somebody points at
+#[derive(Clone, Copy)]
+pub struct Hit {
+    pub at: Vec3,
+    pub far: f32,
+    point: usize, // the nearest point of it
+    piece: usize,
+    flat: Vec2,
+}
+// somebody pulls at what is worn
+struct Pull {
+    hit: Hit,
+    was: Vec<Vec3>, // where every point was when they took it
+    by: Vec3,
+    with: Vec<f32>, // how much of each goes with the hand
+    free: Vec<bool>, // these the body does not carry meanwhile: they follow, and come to rest anew
+    done: Option<f32>, // let go, so long ago
+}
 const ELASTIC: f32 = 0.028; // how wide it is
 const CLOSING: f32 = 1.9; // how long the seams take to come together
 
@@ -78,6 +121,7 @@ pub struct Rack {
     pub skirt: bool,
     pub stuff: usize,
     design: Option<(pattern::Pattern, Hold)>,
+    pull: Option<Pull>,
     pub at_board: bool, // somebody is drawing: they hold their arms out
     dressing: bool,     // or something is just being put on
     on: [Option<Box<Piece>>; 3],
@@ -96,8 +140,77 @@ impl Rack {
     }
     // other pieces, or held another way: they begin afresh
     pub fn wear(&mut self, p: &pattern::Pattern, hold: Hold) {
+        // (only its colours, prints, stitches: it stays on)
+        let same = self.design.as_ref().is_some_and(|d| d.1 == hold && d.0.bare() == p.bare() && d.0.pieces.iter().zip(&p.pieces).all(|(a, b)| a.held.len() <= b.held.len()));
         self.design = (!p.pieces.is_empty()).then(|| (p.clone(), hold));
-        self.on[2] = None;
+        if let (true, Some(on), Some((dv, q))) = (same, &mut self.on[2], &self.card) {
+            let t = on.cut.as_ref().unwrap();
+            on.mesh = dress::Mesh::new(p, &t.cuts, &|i, k| t.name(i, k), hold != Hold::Flat);
+            on.sim.redress(dv, q, &on.mesh);
+            if on.under.contains(&true) {
+                on.sim.hide(dv, &on.mesh, &on.under);
+            }
+            return;
+        }
+        (self.on[2], self.pull) = (None, None);
+    }
+    // where a look along a line meets what is worn (waits for the card)
+    pub fn hit(&self, eye: Vec3, dir: Vec3) -> Option<Hit> {
+        let p = self.on[2].as_ref().filter(|p| !p.home.is_empty())?;
+        let (dv, q) = self.card.as_ref()?;
+        let t = p.cut.as_ref()?;
+        let at = p.sim.read(dv, q).0;
+        let mut best: Option<Hit> = None;
+        for (k, v) in p.cloth.tris.iter().enumerate() {
+            let [a, b, c] = v.map(|i| at[i as usize]);
+            let (e1, e2) = (b - a, c - a);
+            let n = dir.cross(e2);
+            let det = e1.dot(n);
+            if det.abs() < 1e-12 {
+                continue;
+            }
+            let s = eye - a;
+            let u = s.dot(n) / det;
+            let m = s.cross(e1);
+            let (w, far) = (dir.dot(m) / det, e2.dot(m) / det);
+            if u < 0.0 || w < 0.0 || u + w > 1.0 || far < 0.0 || best.is_some_and(|h| h.far < far) {
+                continue;
+            }
+            let on = [1.0 - u - w, u, w];
+            let most = (0..3).max_by(|a, b| on[*a].total_cmp(&on[*b])).unwrap();
+            let uv = p.cloth.uv[k];
+            best = Some(Hit { at: eye + dir * far, far, point: v[most] as usize, piece: t.whose[k] as usize, flat: uv[0] * on[0] + uv[1] * on[1] + uv[2] * on[2] });
+        }
+        best
+    }
+    pub fn take(&mut self, h: Hit) {
+        let (Some(p), Some((dv, q))) = (&self.on[2], &self.card) else { return };
+        let was = p.sim.read(dv, q).0;
+        // how far along the cloth every point is: only what hangs together goes along
+        let mut far = vec![f32::MAX; was.len()];
+        far[h.point] = 0.0;
+        let mut next = std::collections::BinaryHeap::from([(std::cmp::Reverse(0u32), h.point)]);
+        while let Some((_, i)) = next.pop() {
+            for j in &p.joins[i] {
+                let d = far[i] + was[i].distance(was[*j as usize]);
+                if d < far[*j as usize] && d < 0.40 {
+                    far[*j as usize] = d;
+                    next.push((std::cmp::Reverse((d * 1e6) as u32), *j as usize));
+                }
+            }
+        }
+        let with = far.iter().map(|d| (1.0 - d / 0.035).clamp(0.0, 1.0)).collect();
+        // (a waistband that is pulled at stays where it is further round)
+        let free = far.iter().enumerate().map(|(i, d)| *d < if p.cloth.grip[i] { 0.12 } else { 0.40 }).collect();
+        self.pull = Some(Pull { hit: h, was, by: Vec3::ZERO, with, free, done: None });
+    }
+    pub fn pull(&mut self, by: Vec3) {
+        if let Some(p) = self.pull.as_mut().filter(|p| p.done.is_none()) {
+            p.by = by.clamp_length_max(0.6);
+        }
+    }
+    pub fn pulling(&self) -> bool {
+        self.pull.as_ref().is_some_and(|p| p.done.is_none())
     }
     // for stills and videos
     pub fn ask(&mut self, what: &str, stuff: Option<&str>) {
@@ -164,15 +277,16 @@ pub fn step(s: &mut Scene, dt: f32) {
                     continue;
                 }
                 let f = &FABRICS[stuff];
-                let (cloth, grips, hooks, mesh) = match k {
-                    0 => { let c = sheet(s); let m = dress::Mesh::plain(&c, f); (c, vec![], vec![], m) }
-                    1 => { let (c, g) = skirt(s, &r.tris, &out); let m = dress::Mesh::plain(&c, f); (c, g, vec![], m) }
+                let (cloth, grips, hooks, mesh, cut) = match k {
+                    0 => { let c = sheet(s); let m = dress::Mesh::plain(&c, f); (c, vec![], vec![], m, None) }
+                    1 => { let (c, g) = skirt(s, &r.tris, &out); let m = dress::Mesh::plain(&c, f); (c, g, vec![], m, None) }
                     _ => {
                         let (p, hold) = r.design.as_ref().unwrap();
-                        let Some((c, h, m)) = lay(s, p, *hold) else { continue };
-                        (c, vec![], h, m)
+                        let Some((c, h, m, t)) = lay(s, p, *hold) else { continue };
+                        (c, vec![], h, m, Some(t))
                     }
                 };
+                let pins = match (&cut, &r.design) { (Some(t), Some((p, Hold::Hang))) => t.pins(p), _ => vec![] };
                 let made = cloth.mean(f);
                 let sewn = k == 2 && r.design.as_ref().is_some_and(|d| !d.0.seams.is_empty() && d.1 != Hold::Flat);
                 let sim = gpu::Sim::new(&dv, &q, &cloth, f, &mesh, s.body.len());
@@ -181,7 +295,7 @@ pub fn step(s: &mut Scene, dt: f32) {
                     (0..3).for_each(|k| joins[t[k] as usize].extend([t[(k + 1) % 3], t[(k + 2) % 3]]));
                 }
                 let held = cloth.pins.iter().map(|p| p.1).collect();
-                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff, made, age: 0.0, sewn, home: vec![], were: vec![], joins, cloth }));
+                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff, made, age: 0.0, sewn, home: vec![], were: vec![], joins, cloth, cut, mesh, under: vec![], pins, from: vec![] }));
             }
             let p = r.on[k].as_mut().unwrap();
             for (held, g) in p.held.iter_mut().zip(&p.grips) {
@@ -205,21 +319,68 @@ pub fn step(s: &mut Scene, dt: f32) {
             let hang = k == 2 && r.design.as_ref().is_some_and(|d| d.1 == Hold::Hang);
             if hang && p.home.is_empty() {
                 r.dressing = true;
-                if p.age > CLOSING + 0.5 {
+                // what is pinned to the body goes to its place once the seams are closed
+                let pinned = if p.pins.is_empty() { 0.0 } else { 0.9 };
+                if pinned > 0.0 && p.age > CLOSING {
+                    if p.from.is_empty() {
+                        let at = p.sim.read(&dv, &q).0;
+                        p.from = p.pins.iter().map(|x| at[x.0]).collect();
+                    }
+                    let (here, turn) = stand(s);
+                    let mut all: Vec<[[f32; 4]; 2]> = p.cloth.out.iter().map(|o| [[0.0; 4], o.extend(0.0).into()]).collect();
+                    let part = |age: f32| { let t = ((age - CLOSING) / 0.6).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+                    for (x, from) in p.pins.iter().zip(&p.from) {
+                        let to = here + turn * (s.rest.p[x.1] + x.2);
+                        all[x.0] = [from.lerp(to, part(p.age - dt.min(1.0 / 45.0))).extend(0.002).into(), from.lerp(to, part(p.age)).extend(1.0).into()];
+                    }
+                    p.sim.carry(&q, &all);
+                }
+                if p.age > CLOSING + 0.5 + pinned {
                     let mut at = p.sim.read(&dv, &q).0;
                     if p.sewn {
-                        let moved = p.cloth.iron(&mut at, &p.cloth.keep);
+                        let mut moved = p.cloth.iron(&mut at, &p.cloth.keep);
+                        p.cloth.even(&mut at);
+                        moved.extend((0..at.len()).filter(|i| p.cloth.grip[*i]));
+                        let (l, under) = tuck(s, &p.cloth, &p.joins, &mut at);
+                        moved.extend(l);
+                        if under.contains(&true) {
+                            p.sim.hide(&dv, &p.mesh, &under);
+                        }
+                        p.under = under;
                         p.cloth.fit(&at);
                         p.sim.refit(&q, &p.cloth);
                         p.sim.put(&q, &moved.iter().map(|i| (*i, at[*i])).collect::<Vec<_>>());
                     }
-                    p.home = homes(s, &at, &p.joins, &p.cloth.grip);
+                    p.home = homes(s, &at, &p.joins, &p.cloth.grip, &p.pins);
                     p.were = carried(s, &p.home);
                 }
             }
             if !p.home.is_empty() {
-                let now = carried(s, &p.home);
-                let all: Vec<[[f32; 4]; 2]> = p.home.iter().zip(p.were.iter().zip(&now)).map(|(h, (a, b))| [a.extend(h.far).into(), b.extend(h.firm).into()]).collect();
+                // let go again: it has come to rest, and from now on that is how it is worn
+                if k == 2 && r.pull.as_mut().is_some_and(|p| p.done.as_mut().is_some_and(|t| { *t += dt; *t > 0.7 })) {
+                    r.pull = None;
+                    let mut at = p.sim.read(&dv, &q).0;
+                    p.cloth.iron(&mut at, &p.cloth.keep);
+                    p.cloth.even(&mut at);
+                    tuck(s, &p.cloth, &p.joins, &mut at);
+                    p.home = homes(s, &at, &p.joins, &p.cloth.grip, &p.pins);
+                    p.were = carried(s, &p.home);
+                }
+                let mut now = carried(s, &p.home);
+                let mut all: Vec<[[f32; 4]; 2]> = p.home.iter().zip(p.were.iter().zip(&now)).map(|(h, (a, b))| [a.extend(h.far).into(), b.extend(h.firm).into()]).collect();
+                if let Some(pull) = r.pull.as_ref().filter(|_| k == 2) {
+                    let pinned: std::collections::HashSet<usize> = p.pins.iter().map(|x| x.0).collect();
+                    for i in (0..all.len()).filter(|i| pull.free[*i] && !pinned.contains(i)) {
+                        let w = pull.with[i];
+                        if w > 0.0 && pull.done.is_none() {
+                            // (what the hand holds is there; what is beside it gives)
+                            now[i] = pull.was[i] + pull.by;
+                            all[i] = [p.were[i].extend(0.001 + 0.05 * (1.0 - w)).into(), now[i].extend(w).into()];
+                        } else {
+                            all[i][0][3] = 0.0;
+                        }
+                    }
+                }
                 p.sim.loose = false;
                 p.sim.carry(&q, &all);
                 p.were = now;
@@ -259,7 +420,7 @@ fn stand(s: &Scene) -> (Vec3, glam::Quat) {
 }
 // What carries every point of something that has just been put on: the skin nearest to it, evened out over the cloth, the more the looser it is.
 // (Now, while they stand with their arms out: nothing is near an arm that does not belong to it)
-fn homes(s: &Scene, at: &[Vec3], joins: &[Vec<u32>], grip: &[bool]) -> Vec<Home> {
+fn homes(s: &Scene, at: &[Vec3], joins: &[Vec<u32>], grip: &[bool], pins: &[(usize, usize, Vec3)]) -> Vec<Home> {
     let (here, turn) = stand(s);
     let on: Vec<Vec3> = at.iter().map(|q| turn.inverse() * (*q - here)).collect();
     let (skin, ways) = (&s.rest.p[..s.d.nb], normals(&s.rest.p[..s.d.nb], &sides(s)));
@@ -298,7 +459,7 @@ fn homes(s: &Scene, at: &[Vec3], joins: &[Vec<u32>], grip: &[bool]) -> Vec<Home>
             }
         });
     }
-    (0..on.len()).map(|i| {
+    let mut o: Vec<Home> = (0..on.len()).map(|i| {
         let row = &w[i * bones..(i + 1) * bones];
         let mut l: Vec<usize> = (0..bones).filter(|b| row[*b] > 1e-4).collect();
         l.sort_by(|a, b| row[*b].total_cmp(&row[*a]));
@@ -310,11 +471,120 @@ fn homes(s: &Scene, at: &[Vec3], joins: &[Vec<u32>], grip: &[bool]) -> Vec<Home>
             v,
             off: on[i] - skin[v],
             on: std::array::from_fn(|k| l.get(k).map_or((0, 0.0), |b| (*b as u8, row[*b] / all))),
-            far: if grip[i] { 0.004 } else { (0.012 + (d - SKIN).max(0.0)).min(0.20) },
+            far: if grip[i] { 0.001 } else { (0.012 + (d - SKIN).max(0.0)).min(0.20) },
             firm: 1.0 - 0.3 * loose,
             near: (1.0 - d / 0.05).max(0.0),
         }
-    }).collect()
+    }).collect();
+    // (a band goes with the very skin it lies on, or that comes through where the belly folds)
+    for i in (0..o.len()).filter(|i| grip[*i] && near[*i].1 < 0.03) {
+        let (b, k) = s.d.hung(o[i].v);
+        (o[i].on, o[i].near) = (std::array::from_fn(|x| (b[x], k[x])), 1.0);
+    }
+    for (i, v, off) in pins {
+        let (b, k) = s.d.hung(*v);
+        o[*i] = Home { v: *v, off: *off, on: std::array::from_fn(|x| (b[x], k[x])), far: 0.003, firm: 1.0, near: 1.0 };
+    }
+    o
+}
+// The hand lets go of what it pulled at. pin: and leaves a pin there. Which piece, and what the pattern should know of it
+pub fn let_go(s: &mut Scene, pin: bool) -> Option<(usize, pattern::Held)> {
+    let mut r = std::mem::take(&mut s.atelier);
+    let mut o = None;
+    if let (Some(pull), Some(p)) = (r.pull.as_mut().filter(|p| p.done.is_none()), r.on[2].as_mut()) {
+        pull.done = Some(0.0);
+        if pin {
+            let (here, turn) = stand(s);
+            let at = turn.inverse() * (pull.was[pull.hit.point] + pull.by - here);
+            let v = (0..s.d.nb).min_by(|a, b| s.rest.p[*a].distance_squared(at).total_cmp(&s.rest.p[*b].distance_squared(at))).unwrap();
+            let off = at - s.rest.p[v];
+            p.pins.retain(|x| x.0 != pull.hit.point);
+            p.pins.push((pull.hit.point, v, off));
+            let (b, k) = s.d.hung(v);
+            p.home[pull.hit.point] = Home { v, off, on: std::array::from_fn(|x| (b[x], k[x])), far: 0.003, firm: 1.0, near: 1.0 };
+            o = Some((pull.hit.piece, pattern::Held { at: pull.hit.flat, v: v as u32, off }));
+        }
+    }
+    s.atelier = r;
+    o
+}
+// What is worn under something else is pressed flat by it, and what lies over it is lifted where there is no room left. The points that moved, and which lie so
+// deep under it that nobody sees them
+fn tuck(s: &Scene, c: &Cloth, joins: &[Vec<u32>], at: &mut [Vec3]) -> (Vec<usize>, Vec<bool>) {
+    const APART: f32 = 0.005;
+    let layer = |i: usize| c.order[i] / 64;
+    let (low, high) = (0..at.len()).fold((u32::MAX, 0), |(a, b), i| (a.min(layer(i)), b.max(layer(i))));
+    if low >= high {
+        return (vec![], vec![]);
+    }
+    let (here, turn) = stand(s);
+    let (skin, ways) = (&s.rest.p[..s.d.nb], normals(&s.rest.p[..s.d.nb], &sides(s)));
+    // for every point: the way out from the skin, and how far out it is
+    let out: Vec<(Vec3, f32)> = {
+        let part = at.len().div_ceil(std::thread::available_parallelism().map_or(8, |n| n.get())).max(1);
+        let mut o = vec![(Vec3::Y, 0.0f32); at.len()];
+        std::thread::scope(|t| for (l, o) in at.chunks(part).zip(o.chunks_mut(part)) {
+            let ways = &ways;
+            t.spawn(move || for (q, o) in l.iter().zip(o) {
+                let q = turn.inverse() * (*q - here);
+                let v = (0..ways.len()).min_by(|a, b| skin[*a].distance_squared(q).total_cmp(&skin[*b].distance_squared(q))).unwrap();
+                *o = (turn * ways[v], (q - skin[v]).dot(ways[v]));
+            });
+        });
+        o
+    };
+    let start = at.to_vec();
+    let mut under = vec![false; at.len()];
+    let cell = |p: Vec3| (p / 0.03).floor().as_ivec3();
+    let mut moved = std::collections::BTreeSet::new();
+    // first those under something, then those over something (a band is tight: it does not give), and what is still in the way after that
+    for over in [false, true, false] {
+        let mut cells: std::collections::HashMap<glam::IVec3, Vec<usize>> = Default::default();
+        for (k, t) in c.tris.iter().enumerate() {
+            let [a, b, d] = t.map(|i| at[i as usize]);
+            let (lo, hi) = (cell(a.min(b).min(d)), cell(a.max(b).max(d)));
+            for x in lo.x..=hi.x { for y in lo.y..=hi.y { for z in lo.z..=hi.z { cells.entry(glam::IVec3::new(x, y, z)).or_default().push(k) } } }
+        }
+        let was = at.to_vec();
+        for i in 0..at.len() {
+            let (n, d) = out[i];
+            // how far out the nearest to the skin of what is over it lies (or the furthest out of what is under it)
+            let mut to: Option<f32> = None;
+            let mut seen = glam::IVec3::MAX;
+            for k in -12..=12 {
+                let at_ = cell(was[i] + n * (k as f32 * 0.005));
+                if at_ == seen { continue }
+                seen = at_;
+                for t in cells.get(&at_).into_iter().flatten() {
+                    let v = c.tris[*t].map(|v| v as usize);
+                    if if over { layer(v[0]) >= layer(i) } else { layer(v[0]) <= layer(i) } { continue }
+                    let (e1, e2) = (was[v[1]] - was[v[0]], was[v[2]] - was[v[0]]);
+                    let h = n.cross(e2);
+                    let det = e1.dot(h);
+                    if det.abs() < 1e-10 { continue }
+                    let r = was[i] - was[v[0]];
+                    let u = r.dot(h) / det;
+                    let q = r.cross(e1);
+                    let (w, far) = (n.dot(q) / det, e2.dot(q) / det);
+                    if u < 0.0 || w < 0.0 || u + w > 1.0 || far.abs() > 0.06 { continue }
+                    to = Some(to.map_or(far, |t| if over { t.max(far) } else { t.min(far) }));
+                }
+            }
+            let Some(far) = to else { continue };
+            under[i] |= !over && far < 0.04;
+            let by = if over { (far + APART).clamp(0.0, if c.grip[i] { 0.0 } else { 0.008 }) } else { (far - APART).min(0.0).max((0.003 - (d + (at[i] - start[i]).dot(n))).min(0.0)) };
+            if by.abs() > 1e-5 {
+                at[i] += n * by;
+                moved.insert(i);
+            }
+        }
+    }
+    // (not at its edges: there it may swing aside)
+    for _ in 0..4 {
+        let was = under.clone();
+        (0..at.len()).for_each(|i| under[i] &= joins[i].iter().all(|j| was[*j as usize]));
+    }
+    (moved.into_iter().collect(), under)
 }
 // where the body carries them now
 fn carried(s: &Scene, home: &[Home]) -> Vec<Vec3> {
@@ -523,7 +793,7 @@ fn heights(c: &pattern::Cut, drawn: &[pattern::Drawn], i: usize) -> Vec<u32> {
 }
 // The pieces of a design put up round the person, each a little off the skin of what it was drawn over; points that are sewn together are one
 // from the start, halfway between where the two sides are. None: there is not one that can be cut
-fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>, dress::Mesh)> {
+fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>, dress::Mesh, Tailor)> {
     let folk = standing(s);
     let (at, turn) = stand(s);
     let at = at + Vec3::Y * s.rest.floor;
@@ -532,6 +802,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>,
     let mut keep: Vec<u32> = vec![];
     let creases = p.creases();
     let (mut stuff, mut layer): (Vec<u8>, Vec<u32>) = (vec![], vec![]);
+    let mut whose: Vec<u16> = vec![];
     let mut out: Vec<Vec3> = vec![];
     let mut put: Vec<(bool, Vec2, Vec2)> = vec![];
     let mut first = vec![0u32; cuts.len()];
@@ -587,6 +858,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>,
         uv.extend(c.tris.iter().map(|t| t.map(|i| c.flat[i as usize])));
         tris.extend(c.tris.iter().map(|t| t.map(|k| k + first[i])));
         snug.extend(piece.snug(c, ELASTIC));
+        whose.extend(vec![i as u16; c.tris.len()]);
         stuff.extend(vec![p.look(i).stuff as u8; c.tris.len()]);
         layer.extend(heights(c, &drawn, i).into_iter().map(|h| piece.layer as u32 * 64 + rank[i] as u32 * 8 + h));
         out.extend(ways[i].take().unwrap());
@@ -652,6 +924,8 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>,
         snug.retain(|_| kept(&mut k));
         let mut m = 0;
         stuff.retain(|_| kept(&mut m));
+        let mut m = 0;
+        whose.retain(|_| kept(&mut m));
         // (sewn to each other, both belong to the lower)
         let was = std::mem::replace(&mut layer, vec![u32::MAX; pos.len()]);
         let ways = std::mem::replace(&mut out, vec![Vec3::ZERO; pos.len()]);
@@ -692,7 +966,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>,
         hooks.push(Hook { bone, off: s.pose.r[bone].inverse() * (q - s.pose.t[bone]) });
         cloth.pin(i, q);
     }
-    Some((cloth, hooks, mesh))
+    Some((cloth, hooks, mesh, Tailor { cuts, first, names, whose }))
 }
 
 fn sheet(s: &Scene) -> Cloth {

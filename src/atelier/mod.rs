@@ -196,12 +196,60 @@ impl Cloth {
     pub fn fit(&mut self, at: &[Vec3]) {
         for (t, r) in self.tris.iter().zip(&mut self.rest) {
             let [a, b, c] = t.map(|i| at[i as usize]);
+            // (a band is just as big as it lies there: nothing in it pushes or pulls any more)
+            if t.iter().all(|i| self.grip[*i as usize]) {
+                let [x, y] = [0, 1].map(|k| (b - a) * r[k] + (c - a) * r[k + 2]);
+                let (xx, xy, yy) = (x.dot(x), x.dot(y), y.dot(y));
+                let d = (xx * yy - xy * xy).max(0.0).sqrt();
+                if d > 0.05 {
+                    // the square root of the stretch, turned round
+                    let k = 1.0 / ((xx + yy + 2.0 * d).sqrt() * d);
+                    let m = [(yy + d) * k, -xy * k, (xx + d) * k];
+                    *r = [r[0] * m[0] + r[1] * m[1], r[0] * m[1] + r[1] * m[2], r[2] * m[0] + r[3] * m[1], r[2] * m[1] + r[3] * m[2]];
+                }
+                continue;
+            }
             for k in 0..2 {
                 let long = ((b - a) * r[k] + (c - a) * r[k + 2]).length();
                 if long > 1.01 {
                     r[k] *= 1.01 / long;
                     r[k + 2] *= 1.01 / long;
                 }
+            }
+        }
+    }
+    // A band that is pulled tight lies smooth, and its edges run in one line: what the threads fight out among themselves is evened out
+    pub fn even(&self, at: &mut [Vec3]) {
+        let mut edges = std::collections::HashMap::<(u32, u32), u32>::new();
+        for t in &self.tris {
+            for k in 0..3 {
+                let (a, b) = (t[k], t[(k + 1) % 3]);
+                *edges.entry((a.min(b), a.max(b))).or_default() += 1;
+            }
+        }
+        // a point of the rim goes by the rim only, and where the band ends (gathers are sewn on there) nothing moves
+        let (mut rim, mut ends) = (vec![0u8; at.len()], vec![false; at.len()]);
+        for ((a, b), n) in &edges {
+            [a, b].map(|i| rim[*i as usize] += (*n == 1) as u8);
+        }
+        for ((a, b), n) in &edges {
+            for (i, j) in [(*a as usize, *b as usize), (*b as usize, *a as usize)] {
+                ends[i] |= !self.grip[i] || !self.grip[j] && (rim[i] == 0 || *n == 1);
+            }
+        }
+        for step in 0..24 {
+            let mut sum = vec![(Vec3::ZERO, 0.0f32); at.len()];
+            for ((a, b), n) in &edges {
+                for (i, j) in [(*a as usize, *b as usize), (*b as usize, *a as usize)] {
+                    if rim[i] == 0 || *n == 1 {
+                        sum[i] = (sum[i].0 + at[j], sum[i].1 + 1.0);
+                    }
+                }
+            }
+            // in and out by turns: it gets smooth, not smaller (but first whatever is folded back on itself is pulled out)
+            let by = if step < 8 || step % 2 == 0 { 0.5 } else { -0.52 };
+            for i in (0..at.len()).filter(|i| !ends[*i] && sum[*i].1 > 1.0 && (rim[*i] == 0 || rim[*i] == 2)) {
+                at[i] = at[i] + (sum[i].0 / sum[i].1 - at[i]) * by;
             }
         }
     }

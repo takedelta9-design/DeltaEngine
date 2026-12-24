@@ -252,6 +252,7 @@ fn insert_tris(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
 }
+fn rank(i: u32) -> u32 { return pts[i].order; }
 // for every point, the triangles of the cloth it could meet, and on which side of each it is now (the top bit)
 @compute @workgroup_size(64)
 fn find_self(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -279,6 +280,8 @@ fn find_self(@builtin(global_invocation_id) id: vec3<u32>) {
             }
         }
         if (near) { continue; }
+        // (a band pulled tight lies in one layer: its threads are close, they do not push each other about)
+        if ((pts[i].grip & pts[v.x].grip & pts[v.y].grip & pts[v.z].grip) == 1u && rank(i) / 64u == rank(v.x) / 64u) { continue; }
         var seen = false;
         for (var k = 0u; k < 8u; k++) {
             if (best[k] != NONE && (best[k] & 0x7fffffffu) == t) { seen = true; }
@@ -307,7 +310,7 @@ fn find_self(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         // While it is put on: what is worn over something else, or lies on top in a pleat, goes further from the body
         else {
-            let more = f32(pts[i].order) - f32(pts[v.x].order + pts[v.y].order + pts[v.z].order) / 3.0;
+            let more = f32(rank(i)) - f32(rank(v.x) + rank(v.y) + rank(v.z)) / 3.0;
             let its = cross(b - a, c - a);
             let away = dot(carried[i * 2u + 1u].xyz, its);
             if (abs(more) > 0.9 && abs(away) > 0.25 * length(its)) { over = more * away; }
@@ -548,6 +551,11 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             let back = (home - p.x) * (1.0 - exp(-h * mix(6.0, 1.2, clamp(was.w / 0.15, 0.0, 1.0))));
             p.x += back;
             p.q += back;
+            // (a band is worn tight: it stays exactly there)
+            if (p.grip == 1u) {
+                p.x = home;
+                p.q = home;
+            }
         }
         // the skin where it is at this moment: the two nearest of the eight, the second only as another way out (arm and ribs)
         let t = now();
@@ -594,7 +602,7 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             if (d >= skin || d < select(-0.035, -0.07, was.w > 0.0) || dot(beside, beside) > 0.012 * 0.012) { continue; }
             let push = skin - d;
             p.x += out * push;
-            if (k == 0u && u.c.w <= 0.0) {
+            if (k == 0u && u.c.w <= 0.0 && (p.grip == 0u || was.w == 0.0)) {
                 // friction: against how the skin itself moved in this step
                 let step = 1.0 / f32(u.n.w);
                 let slides = ((body[u.n.z + v.x].xyz - body[v.x].xyz) * s.x + (body[u.n.z + v.y].xyz - body[v.y].xyz) * s.y + (body[u.n.z + v.z].xyz - body[v.z].xyz) * s.z) * step;

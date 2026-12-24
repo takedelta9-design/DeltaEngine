@@ -1940,7 +1940,8 @@ pub fn run(w: u32, h: u32, a: &[String]) {
     let mut v = View { yaw: num("--yaw", 18.0).to_radians(), pitch: num("--pitch", 3.0).to_radians(), dist: num("--dist", 2.85 * s.rest.height), at, fov: num("--fov", 26.0), lamp: num("--lamp", 42.0), lens: num("--lens", 0.0), on: [0.0; 2] };
     s.soft_on = arg("--soft").is_none_or(|x| x != "0");
     // --pattern patterns/x.txt [--hold flat|hang|loose]: a design is worn from the start
-    if let Some(p) = arg("--pattern").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| crate::atelier::pattern::Pattern::read(&t)) {
+    // (a.txt+b.txt: b over a)
+    if let Some(p) = arg("--pattern").and_then(|f| f.split('+').filter_map(|f| crate::atelier::pattern::Pattern::read(&std::fs::read_to_string(f).ok()?)).reduce(|mut a, b| { a.over(&b); a })) {
         use crate::atelier::pieces::Hold;
         s.atelier.wear(&p, match arg("--hold").map(|h| h.as_str()) { Some("flat") => Hold::Flat, Some("loose") => Hold::Loose, _ => Hold::Hang });
     }
@@ -1964,6 +1965,17 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 if let (Some(way), true) = (arg("--fall"), i == n / 2) {
                     println!("falls: {:?}", act::collapse_it(&mut s, way.parse().unwrap_or(0)));
                 }
+                // --tug "x y dx dy dz": 1.2 s before the end the cloth is taken there from in front, pulled that far and let go; "... pin": pinned there
+                if let Some(t) = arg("--tug") {
+                    let l: Vec<f32> = t.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    let k = i as i32 - (n as i32 - 130);
+                    s.atelier.at_board = true;
+                    if k == 0 {
+                        match s.atelier.hit(Vec3::new(l[0], l[1], 3.0), -Vec3::Z) { Some(h) => s.atelier.take(h), None => println!("nothing there") }
+                    }
+                    if k > 0 && k <= 60 { s.atelier.pull(Vec3::new(l[2], l[3], l[4]) * (k as f32 / 50.0).min(1.0)) }
+                    if k == 70 && !t.contains("hold") { println!("pinned: {:?}", crate::atelier::pieces::let_go(&mut s, t.contains("pin"))) }
+                }
                 let Some(high) = on else { s.step(1.0 / 60.0); continue };
                 let (lie, seat) = (arg("--lie").is_some(), crate::world::to_abs2(s.place) - glam::DVec2::Y * 0.5);
                 let at = if lie { seat - glam::DVec2::Y * 0.3 } else { seat };
@@ -1975,9 +1987,10 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 s.pose = s.settled(p);
                 s.step_post_phys(1.0 / 60.0);
             }
-            // --board: with the board beside them
-            let mut board = arg("--board").map(|_| {
+            // --board 1 to 4: with the board beside them, open at that tab
+            let mut board = arg("--board").map(|t| {
                 let mut b = crate::atelier::board::Board::new();
+                b.tab = t.parse::<usize>().unwrap_or(1).clamp(1, 4) - 1;
                 b.show(crate::atelier::pieces::standing(&s), crate::atelier::pieces::sides(&s));
                 if let Some(p) = arg("--pattern").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| crate::atelier::pattern::Pattern::read(&t)) {
                     b.set(p);
@@ -2568,6 +2581,7 @@ fn live(st: Studio, s: Scene, v: View) {
         v: View,
         p: Panel,
         b: atelier::board::Board, // where clothes are drawn
+        tug: Vec3,                // where the hand took hold of the cloth
         win: Option<Arc<Window>>,
         screen: Option<window::Screen>,
         stale: bool,
@@ -3117,6 +3131,12 @@ fn live(st: Studio, s: Scene, v: View) {
             if self.grip.is_some() || self.stroke.is_some() || self.driving {
                 return;
             }
+            // the cloth goes where the hand is, as far away as it was taken
+            if self.s.atelier.pulling() {
+                let (eye, dir, fwd) = self.ray();
+                self.s.atelier.pull(eye + dir * ((self.tug - eye).dot(fwd) / dir.dot(fwd).max(0.1)) - self.tug);
+                return;
+            }
             if self.b.open && self.hold.is_none() {
                 self.b.moved(x, y);
                 return;
@@ -3136,6 +3156,26 @@ fn live(st: Studio, s: Scene, v: View) {
             // a second button while the skin is held could switch the part it is held on
             if self.driving || self.grip.is_some() {
                 return;
+            }
+            // the hand holds the cloth: the other button pins it there
+            if self.s.atelier.pulling() {
+                if button == MouseButton::Right {
+                    if let Some((i, h)) = atelier::pieces::let_go(&mut self.s, true) {
+                        self.b.pinned(i, h);
+                        self.stale = true;
+                    }
+                }
+                return;
+            }
+            if self.b.open && self.p.ui.mouse.0 >= self.b.width && button == MouseButton::Left {
+                let (eye, dir, _) = self.ray();
+                // (not what is behind the body)
+                let skin = self.s.d.hit(&self.s.body, eye, dir).map_or(f32::MAX, |h| h.1);
+                if let Some(h) = self.s.atelier.hit(eye, dir).filter(|h| h.far < skin + 0.02) {
+                    self.tug = h.at;
+                    self.s.atelier.take(h);
+                    return;
+                }
             }
             if self.b.open && self.p.ui.mouse.0 < self.b.width {
                 self.b.down(button);
@@ -3357,6 +3397,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     }
                 }
                 WindowEvent::MouseInput { state: ElementState::Released, .. } => {
+                    atelier::pieces::let_go(&mut self.s, false);
                     self.p.drag = None;
                     self.hold = None;
                     if self.b.open {
@@ -3502,7 +3543,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     let ease = |a: f32, b: f32, speed: f32| a + (b - a) * (1.0 - (-dt * speed).exp());
                     self.rate = ease(self.rate, if self.grip.is_some() { 0.06 } else { 1.0 }, 7.0);
                     if std::mem::take(&mut self.b.fresh) {
-                        self.s.atelier.wear(&self.b.pattern, self.b.hold);
+                        self.s.atelier.wear(&self.b.worn().0, self.b.hold);
                     }
                     self.s.atelier.at_board = self.b.open;
                     let up = self.s.act.up;
@@ -3588,7 +3629,7 @@ fn live(st: Studio, s: Scene, v: View) {
     el.set_control_flow(ControlFlow::Poll);
     let goal = v;
     let seen = vec![0.0; s.handles.len()];
-    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), b: atelier::board::Board::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), kept: HashSet::new(), slow: false, aside: false, path: true };
+    let mut app = App { tug: Vec3::ZERO, stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), b: atelier::board::Board::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), kept: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
 }
 

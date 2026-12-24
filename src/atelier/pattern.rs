@@ -52,7 +52,7 @@ pub struct Held {
     pub v: u32,
     pub off: glam::Vec3,
 }
-pub const PRINTS: [&str; 10] = ["plain", "stripes", "hoops", "check", "tartan", "dots", "diamonds", "flowers", "camouflage", "fade"];
+pub const PRINTS: [&str; 10] = ["plain", "stripes", "hoops", "check", "tartan", "dots", "diamonds", "flowers", "camo", "fade"];
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Look {
     pub stuff: usize, // of FABRICS
@@ -1202,6 +1202,21 @@ impl Pattern {
     pub fn gap(&self) -> f32 {
         let all: f32 = self.pieces.iter().map(|p| p.area()).sum();
         (all / 7000.0 / 0.866).sqrt().max(0.014)
+    }
+    // The same cut, whatever it looks like: two patterns that agree in this fall the same way
+    pub fn bare(&self) -> Pattern {
+        let mut p = self.clone();
+        for i in 0..p.pieces.len() {
+            let l = self.look(i);
+            let q = &mut p.pieces[i];
+            q.look = Some(Look { stuff: l.stuff, colour: [0; 3], second: [0; 3], print: 0, size: 0.0, turn: 0.0 });
+            q.knots.iter_mut().for_each(|k| k.trim = Trim::None);
+            q.buttons.iter_mut().for_each(|b| (b.wide, b.colour) = (0.0, [0; 3]));
+            // (a pin is put in while it is worn: it is there already)
+            q.held.clear();
+        }
+        p.stuff = 0;
+        p
     }
     // what a piece is made of
     pub fn look(&self, i: usize) -> Look {

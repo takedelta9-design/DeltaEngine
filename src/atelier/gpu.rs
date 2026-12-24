@@ -23,6 +23,7 @@ pub struct Sim {
     carried: wgpu::Buffer,
     work: wgpu::Buffer,
     hash: wgpu::Buffer,
+    dress: wgpu::ComputePipeline,
     once: Vec<(wgpu::ComputePipeline, wgpu::BindGroup, u32)>, // find_body, insert_tris, find_self
     start: Vec<(wgpu::ComputePipeline, wgpu::BindGroup, u32)>, // tick, predict
     hold: Vec<(wgpu::ComputePipeline, wgpu::BindGroup, u32)>, // every colour of threads and of bends
@@ -35,6 +36,19 @@ pub struct Sim {
     pub ease: f32, // the most speed of any point, m/s, while it is put on; 0: it is on
 }
 
+const DRESS: &[u32] = &[0, 1, 7, 9, 10, 12]; // what the kernel that dresses it is bound to
+use wgpu::BufferUsages as U;
+fn storage(dv: &wgpu::Device, label: &str, size: u64, extra: U) -> wgpu::Buffer {
+    dv.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: U::STORAGE | U::COPY_DST | U::COPY_SRC | extra, mapped_at_creation: false })
+}
+fn filled(dv: &wgpu::Device, label: &str, data: &[u32], usage: U) -> wgpu::Buffer {
+    dv.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(data), usage })
+}
+// the points as drawn, a picture ago, which make a triangle, what does not change of them, and what they hang on
+fn drawn(dv: &wgpu::Device, mesh: &dress::Mesh) -> [wgpu::Buffer; 5] {
+    let n = mesh.spots.len() as u64;
+    [storage(dv, "cloth drawn", n * 40, U::VERTEX), storage(dv, "cloth drawn before", n * 12, U::VERTEX), filled(dv, "cloth indices", &mesh.ix, U::INDEX), filled(dv, "cloth paint", bytemuck::cast_slice(&mesh.paint), U::VERTEX), filled(dv, "cloth spots", bytemuck::cast_slice(&mesh.spots), U::STORAGE)]
+}
 // nobody in one colour shares a point with another of it
 fn colours(items: &[Vec<u32>], points: usize) -> Vec<Vec<usize>> {
     let mut used = vec![0u64; points];
@@ -55,7 +69,6 @@ fn colours(items: &[Vec<u32>], points: usize) -> Vec<Vec<usize>> {
 impl Sim {
     // f: what it is made of, unless its triangles say so themselves; mesh: what is drawn of it
     pub fn new(dv: &wgpu::Device, q: &wgpu::Queue, c: &Cloth, f: &Fabric, mesh: &dress::Mesh, body_points: usize) -> Sim {
-        use wgpu::BufferUsages as U;
         let (n, nt) = (c.pos.len(), c.tris.len());
         let mass = c.mass(f);
         let mut state = vec![0u32; n * 16];
@@ -95,8 +108,8 @@ impl Sim {
         }
         topo.extend(c.tris.iter().flatten());
 
-        let storage = |label, size: u64, extra: U| dv.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: U::STORAGE | U::COPY_DST | U::COPY_SRC | extra, mapped_at_creation: false });
-        let filled = |label, data: &[u32], usage: U| dv.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(data), usage });
+        let storage = |label, size: u64, extra: U| storage(dv, label, size, extra);
+        let filled = |label, data: &[u32], usage: U| filled(dv, label, data, usage);
         let state = filled("cloth points", &state, U::STORAGE | U::COPY_SRC | U::COPY_DST);
         let topo = filled("cloth topology", &topo, U::STORAGE);
         let params = dv.create_buffer(&wgpu::BufferDescriptor { label: Some("cloth params"), size: 176, usage: U::UNIFORM | U::COPY_DST, mapped_at_creation: false });
@@ -108,12 +121,8 @@ impl Sim {
         let bgrid = storage("cloth body grid", BGRID as u64 * 4, U::empty());
         let work = storage("cloth work", (16 + n * 19) as u64 * 4, U::empty());
         let hash = storage("cloth hash", BUCKETS * 4, U::empty());
-        let verts = storage("cloth drawn", mesh.spots.len() as u64 * 40, U::VERTEX);
-        let old = storage("cloth drawn before", mesh.spots.len() as u64 * 12, U::VERTEX);
+        let [verts, old, index, paint, spots] = drawn(dv, mesh);
         let indices = mesh.ix.len() as u32;
-        let index = filled("cloth indices", &mesh.ix, U::INDEX);
-        let paint = filled("cloth paint", bytemuck::cast_slice(&mesh.paint), U::VERTEX);
-        let spots = filled("cloth spots", bytemuck::cast_slice(&mesh.spots), U::STORAGE);
 
         // the threads and bends, colour after colour, each beginning where a binding may
         let pack = |groups: &[Vec<usize>], size: usize, write: &dyn Fn(usize, &mut [u32])| {
@@ -183,10 +192,36 @@ impl Sim {
             }
         }
         let end = vec![one("leash", &[0, 1], n), one("layers", &[0, 1, 4, 7], n), one("settle", &[0, 1, 5, 6, 7, 11], n)];
-        let finish = [one("finish", &[0, 1, 4, 7], n), one("dress", &[0, 1, 7, 9, 10, 12], mesh.spots.len())];
-        Sim { verts, old, paint, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, carried, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect(), putting: false, threads: (tris.clone(), tri_at.iter().zip(&tri_groups).flat_map(|(at, g)| g.iter().enumerate().map(|(k, i)| (at.0 + k as u64 * 48, *i))).collect()), loose: true, ease: 0.0 }
+        let finish = [one("finish", &[0, 1, 4, 7], n), one("dress", DRESS, mesh.spots.len())];
+        let dress = finish[1].0.clone();
+        Sim { dress, verts, old, paint, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, carried, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect(), putting: false, threads: (tris.clone(), tri_at.iter().zip(&tri_groups).flat_map(|(at, g)| g.iter().enumerate().map(|(k, i)| (at.0 + k as u64 * 48, *i))).collect()), loose: true, ease: 0.0 }
     }
 
+    // the same cloth looks another way: other colours, prints, stitches
+    pub fn redress(&mut self, dv: &wgpu::Device, q: &wgpu::Queue, mesh: &dress::Mesh) {
+        let [verts, old, index, paint, spots] = drawn(dv, mesh);
+        // (until the next step it is where it was, if it is made of the same points)
+        if verts.size() == self.verts.size() {
+            let mut e = dv.create_command_encoder(&Default::default());
+            e.copy_buffer_to_buffer(&self.verts, 0, &verts, 0, verts.size());
+            e.copy_buffer_to_buffer(&self.old, 0, &old, 0, old.size());
+            q.submit([e.finish()]);
+        }
+        let of = |b: u32| match b { 0 => &self.params, 1 => &self.state, 7 => &self.work, 9 => &verts, 10 => &old, _ => &spots };
+        let entries: Vec<wgpu::BindGroupEntry> = DRESS.iter().map(|b| wgpu::BindGroupEntry { binding: *b, resource: of(*b).as_entire_binding() }).collect();
+        let g = dv.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("cloth"), layout: &self.dress.get_bind_group_layout(0), entries: &entries });
+        self.finish[1] = (self.dress.clone(), g, (mesh.spots.len() as u32).div_ceil(64));
+        self.indices = mesh.ix.len() as u32;
+        (self.verts, self.old, self.index, self.paint) = (verts, old, index, paint);
+    }
+    // what lies deep under something else is not drawn: it cannot come through
+    pub fn hide(&mut self, dv: &wgpu::Device, mesh: &dress::Mesh, under: &[bool]) {
+        let gone = |i: &u32| mesh.spots[*i as usize].v.iter().all(|v| under[*v as usize]);
+        let l: Vec<u32> = mesh.ix.chunks_exact(3).filter(|t| !t.iter().all(gone)).flatten().copied().collect();
+        // (a buffer of nothing is not allowed)
+        self.index = filled(dv, "cloth indices", if l.is_empty() { &[0, 0, 0] } else { &l }, U::INDEX);
+        self.indices = l.len() as u32;
+    }
     // where the body carries every point: a picture ago and how far off it may be, now and how firmly it goes along
     pub fn carry(&self, q: &wgpu::Queue, all: &[[[f32; 4]; 2]]) {
         q.write_buffer(&self.carried, 0, bytemuck::cast_slice(all));
