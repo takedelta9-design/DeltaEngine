@@ -520,7 +520,7 @@ const TUBE: usize = 56; // points round the trunk of a top
 #[path = "drape.rs"]
 mod drape;
 #[path = "hang.rs"]
-mod hang;
+pub(crate) mod hang;
 #[path = "tailoring.rs"]
 mod tailoring;
 pub use tailoring::*;

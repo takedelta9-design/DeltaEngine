@@ -424,4 +424,48 @@ mod tests {
         println!("RESULT sitting and lying: bones off by {:.4} m, fastest {:.1} m/s, lying: head {:.2} m and feet {:.2} m from the height of the hips, sitting: feet off by {:.3} m, hands {:.3} m, thumbs {:.2}", worst[0], worst[1], worst[2], worst[3], worst[4], worst[5], worst[6]);
         assert!(worst[0] < 0.002 && worst[1] < 6.0 && worst[2] < 0.25 && worst[3] < 0.25 && worst[4] < 0.03 && worst[5] < 0.09);
     }
+    // flesh gives way to the chair and to the hands on it, as far as there is any, and fills again once they stand up
+    #[test]
+    fn flesh_gives_way_and_comes_back() {
+        needs!(Assets);
+        let mut t = Try::new();
+        let stock = t.sc.stock();
+        let at = t.sc.place;
+        for seed in 1..7u32 {
+            let mut s = Scene::from_stock(&stock, seed * 7919, None);
+            s.place_world_crowd(at, seed as f32);
+            for _ in 0..30 {
+                s.step_crowd_light(1.0 / 30.0);
+            }
+            let stand = { let (bk, m) = (s.bank.clone().unwrap(), s.mover.as_mut().unwrap()); s.rig.dress_current(&s.d, &s.rest, &bk, m, s.clock, s.wide) };
+            let copy = |p: &Pose| Pose { r: p.r.clone(), t: p.t.clone(), blink: 0.0 };
+            let mut soft = crate::human::Soft::new(&s.d, &s.rest, &s.c);
+            let way = seed as f32 * 0.7;
+            let to = crate::world::to_abs2(at) + DVec2::new(way.sin() as f64, way.cos() as f64) * -0.35;
+            let mut dents = [[0.0f32; 6]; 3];
+            // stands, sits, stands
+            for (k, sits) in [false, true, false].into_iter().enumerate() {
+                s.settle = sits.then_some(Settle { at: to, high: 0.455, way, lie: false, edge: (to, way), k: 1.0 });
+                s.pose = s.settled(copy(&stand));
+                let floor = s.floor; // (as `pose_for_impostor` does)
+                s.pose.t.iter_mut().for_each(|t| t.y += floor);
+                let round = s.touches();
+                assert_eq!(round.block.is_some(), sits);
+                for _ in 0..90 {
+                    s.d.skin(&s.rest, &s.pose, &mut s.body);
+                    soft.step(&s.d, &s.rest, &s.pose, &round, &mut s.body, 1.0 / 60.0);
+                    assert!(s.body.iter().all(|p| p.is_finite()));
+                }
+                let p = soft.pressed(&s.pose, &round);
+                dents[k] = p.map(|q| q.1);
+                if sits {
+                    println!("RESULT {seed}: the chair is {:.0} mm in their seat, it gives way by {:.0}, {:.0} are left", p[1].0 * 1000.0, p[1].1 * 1000.0, p[1].2 * 1000.0);
+                    assert!(p[1].3 > 5 && p[1].1 > 0.010 && p[1].1 < 0.12, "the seat");
+                    assert!(p[1].2 < p[1].0 * 0.6, "still in the chair");
+                }
+            }
+            println!("RESULT {seed}: dents standing {:.0?}, sitting {:.0?}, standing again {:.0?} mm", dents[0].map(|x| x * 1000.0), dents[1].map(|x| x * 1000.0), dents[2].map(|x| x * 1000.0));
+            assert!((0..6).all(|k| (dents[2][k] - dents[0][k]).abs() < 0.002), "the dents stay");
+        }
+    }
 }

@@ -4,6 +4,13 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**Clothes and soft bodies, reworked for the new people.**
+- **Skirts, dresses, long coats and aprons are real cloth now.** They fall into folds, swing with the step, and lie over the lap when somebody sits down
+- Checks and dots run along the sleeves. Not everybody wears them any more: checks on many work shirts, checks or dots on many dresses. No more pale piping on everything
+- Vests have clean, round armholes, neck scarves are rolled and knotted, and shoes end in a straight line round the leg
+- **Flesh gives way to what touches it.** Hands on the lap press in instead of disappearing in the legs, a chair flattens what sits on it, a belly rests on the thighs, and it all comes back when they get up
+- Softer bodies swing a little more
+
 **A death that leaves a gap.** Somebody can be killed while the game is played, and the world goes on without them. Needs a world of 0.12.9 or later.
 - With the hands up (right mouse button), the left one is a blow now, one hand after the other. A shove without it still hurts nobody. Six blows or so within a day are more than anybody can take; before that they
   go down, call for help and get up again

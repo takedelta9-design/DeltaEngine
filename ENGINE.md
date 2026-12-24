@@ -294,9 +294,13 @@ The creator is a scene of its own; the world is not loaded for it. How the world
 - Shape: the large targets are corners of a space (sex, age, muscle, weight, ...) weighted by nearness; weight may go past 1 (to 1.7).
 - Parts: head, torso, arms, hands, legs, feet. Each can have a full recipe of its own. A bone takes its length from its part's recipe; a point
   moves with its bones, and its six part weights add up to one, so seams close without welding.
-- Soft tissue: 2,963 points on springs (stomach, glutes, chest, thighs, upper arms, calves), pulled by their neighbours, each region keeping its volume.
+- Soft tissue (`Soft` in `human.rs`): 2,628 points on springs (stomach, glutes, chest, thighs, upper arms, calves), pulled by their neighbours, each region keeping its volume.
   Softness and reach come from the fat under a point (the shape minus the same recipe made lean). Runs at 240 steps a second on the CPU.
-  It knows nothing of touch: thighs do not press on each other, a hand does not dent a belly.
+  - Touch (`src/touch.rs`): thighs, calves, forearms, hands, the trunk, a chair, a bed and the ground press into it. Limbs are measured from this body (`Limb` in `hang.rs`), how deep they are in
+    each other as modelled does not count. The dents are worked out once a picture from the pose alone, so they cannot start to shake; the springs pull towards the dented skin. What goes in on one
+    side comes out beside it, and a dent takes 0.1 to 0.25 s to fill again. A chair is 18 to 40 mm in the seat and the flesh gives way by two thirds of that; the rest is still in the chair.
+  - Only for who is worked out in full (the player and the nearest). Clothes follow the flesh, they do not press on it: a belt or a waistband leaves no dent.
+  - `creator soft` prints for four bodies, standing, walking, running, sitting and lying: time (0.7 ms a picture, touch included), how far each part swings, what is in what, the worst jolt.
 - Real differences (groups `scan_face`, `scan_body`): the measured ways faces and bodies differ in Humanoit's own fitting model, by region (skull, brow, eyes, nose, cheeks, mouth, jaw, ears) and
   for the body as a whole, without what sex, height, fat and muscle already say.
   `Scene::random` draws these as bells; the drawn sliders only add a little. `creator people` compares the spread with real adults: keep it there.
@@ -423,21 +427,24 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     the body. The text above about tops cut from the body's faces holds for trousers and sleeves only.
   - Skin is hidden only on the trunk under a top, where flesh would come through the tube (`HIDE_SKIN = false` in `cloth.rs`; true hides all that is covered). Hidden skin throws no shadow (`vs_body_sun`).
     The trunk of a top hangs from spine, root and pelvis only; the neckline is an opening cut into it (knob 3).
-  - Movement is **not** a cloth simulation (the user dropped that on 2026-12-19: too slow, clipped and fell off when running). Every
-    point has its place on the body and follows it; it may lag and swing back as far as that part of the garment is free, never inwards,
-    neighbours kept together; a skirt is pushed out by the legs, a top lies over the bottom. About 1 ms a picture. The cloth sets how
-    hard it is pulled back, how soon it calms and how far it may swing.
+  - A top without sleeves (`Garment::sleeveless`) is the trunk alone. Its armhole is a round opening about the line of the arm (`Tailor::armholes`), cut in `cloth.wgsl` along its edge.
+  - Tops and trousers are **not** simulated (a simulation of everything was dropped on 2026-12-19: too slow, clipped and fell off when running). Every point has its place on the body and follows
+    it; it may lag and swing back as far as that part of the garment is free, never inwards, neighbours kept together (`drape.rs`).
+  - **What hangs is cloth** (`src/hang.rs`, since 2026-12-24): skirts, the lower part of dresses and coats, aprons. Threads that hardly stretch, askew and bending, 480 small steps a second, counted
+    from the hips so that walking does not tear at it; legs, feet and hips are `Limb`s that push it out, a chair or bed is a block that stands still (`Seat`). Worked out half as fine as it is drawn.
+    Sitting and lying it is laid over the lap and smoothed down. If it gets caught it is put on afresh. 1.1 to 1.5 ms a picture for it, 2.5 to 3.9 ms for everything worn. It never shakes loose from
+    the band. Running, 1 to 10 of its points are in a leg on average.
+  - Prints and threads run by `Piece::grain` (`Piece::lay`): across and along the trunk, and across and along every sleeve, joined at the shoulder.
   - Skin under clothes is not drawn: `Wardrobe::over` / `repaint` set the fourth number of the skin's paint to -1 there and `fs_body`
     discards it. A ring of skin under each rim stays.
   - Saved with the person as `cloth.top name;k0;..;k7` and `cloth.bottom ...`; `--person "cloth.top=dress,cloth.bottom=leggings"`.
-    `creator cloth` prints points, time and hidden skin.
+    `creator cloth` prints for what hangs: time, points in the legs, stretch, jolts, and how wide the hem is near by and far away.
   - `src/nedo.rs`, `src/nedo_gpu.rs`, `src/nedo_gpu.wgsl`, `assets/cloth/nedo.bin` (Apache 2.0, `LICENSE-NEDO.txt`): the Neural
     Deformable Optimizer of Zhou et al. 2026, on the processor and on the graphics card (the two agree to 1e-5). Nothing calls it now;
     it is kept for the soft tissue of the body. `Sim` in cloth.rs is the paper's cloth energy with body contact, also unused. Measured
     on cloth of 3260 points: 5 passes of the network 19 ms a step, too slow and too loose at 60 steps a second.
-  - Wrong still: the seam where sleeve meets trunk is lumpy; hair lying on the chest goes through tops; one round collar only; no folds or wrinkles; no
-    shoes, hats or layers beyond top and bottom; a dress shows a seam at the waist; every cloth is drawn with the same weave.
-- Next: shoes and layers of clothes, finer skin relief, face expressions and gaze, touch for soft tissue, then people in the world
+  - Wrong still: hair lying on the chest goes through tops; one round collar only; a dress shows a little through an apron over the lap; toe caps have a crease; bonnets are stiff.
+- Next: finer skin relief, face expressions and gaze, then people in the world
   (`Mover` on the ground height).
 
 ## Where the scans come from (all CC0)

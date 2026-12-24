@@ -30,8 +30,8 @@ no thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-0. **Clothes and soft-body physics reworked** (the user, 2026-12-23, with 0.12.9). The people come from Humanoit now; clothes (`cloth.rs`, `cloth_dress.rs`, `tailoring.rs`) and soft tissue
-   (`human.rs`, `Soft`) were made for the bodies of before and only fitted to the new ones. How far the rework goes is not talked through yet
+0. **Clothes and soft-body physics reworked** (the user, 2026-12-23, with 0.12.9): built on 2026-12-24, to be judged in the game. What hangs is cloth (`hang.rs`), prints, armholes, scarves and
+   shoe tops are sewn properly, flesh gives way to what touches it (`touch.rs`). Not done: clothes that press into flesh, tissue that moves on people farther away
 1. **What came since 0.10.0 tried in the game** (up to 0.12.0 and the changes not numbered yet, `CHANGELOG.md`). To judge: how it sounds, and the frame time now that the sun no longer
    throws the caches away (Timing page)
 2. **The outbreak**: the next step in the order agreed for 1 to 5 (animals, the camera from above, houses, things, people in them).

@@ -14,12 +14,12 @@ const ROUND: usize = 16; // directions round a limb
 const ALONG: usize = 10; // places along it
 
 // ---------------------------------------------------------------- the body as cloth feels it
-pub(super) struct Limb {
-    bone: usize,
-    off: Vec3, // of the body as it was modelled: where the limb begins, from the joint, which way it goes, and two ways across
-    axis: Vec3,
-    side: [Vec3; 2],
-    span: (f32, f32), // along the axis, from its beginning
+pub(crate) struct Limb {
+    pub(crate) bone: usize,
+    pub(crate) off: Vec3, // of the body as it was modelled: where the limb begins, from the joint, which way it goes, and two ways across
+    pub(crate) axis: Vec3,
+    pub(crate) side: [Vec3; 2],
+    pub(crate) span: (f32, f32), // along the axis, from its beginning
     caps: [bool; 2],  // rounded off at its beginning, at its end. Where it is not, it is open: another one goes on there
     r: [[f32; ROUND + 1]; ALONG],
     most: f32,
@@ -40,7 +40,7 @@ fn sixteenths(x: f32, z: f32) -> f32 {
 }
 impl Limb {
     // points: the skin of it, as modelled
-    fn new(bone: usize, joint: Vec3, from: Vec3, to: Vec3, front: Vec3, span: Option<(f32, f32)>, caps: [bool; 2], points: &[Vec3]) -> Option<Limb> {
+    pub(crate) fn new(bone: usize, joint: Vec3, from: Vec3, to: Vec3, front: Vec3, span: Option<(f32, f32)>, caps: [bool; 2], points: &[Vec3]) -> Option<Limb> {
         let axis = (to - from).normalize_or(Vec3::NEG_Y);
         let u = front.reject_from(axis).normalize_or(axis.any_orthonormal_vector());
         let side = [axis.cross(u), u];
@@ -91,7 +91,7 @@ impl Limb {
         Some(Limb { bone, off: from - joint, axis, side, span: (lo, hi), caps, r, most })
     }
     // how far a place is off its middle line, which way that is, and how thick it is there. In its own axes: across, along, across
-    fn near(&self, q: Vec3, gap: f32) -> Option<(Vec3, f32)> {
+    pub(crate) fn near(&self, q: Vec3, gap: f32) -> Option<(Vec3, f32)> {
         let s = q.y;
         let c = s.clamp(self.span.0, self.span.1);
         if s < c && !self.caps[0] || s > c && !self.caps[1] {

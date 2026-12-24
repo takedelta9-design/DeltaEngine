@@ -657,13 +657,33 @@ impl Scene {
     pub fn step_post_phys(&mut self, dt: f32) {
         self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
+        let round = self.touches();
         if self.soft_on {
             if let Some(soft) = &mut self.soft {
-                soft.step(&self.d, &self.rest, &self.pose, &mut self.body, dt);
+                soft.step(&self.d, &self.rest, &self.pose, &round, &mut self.body, dt);
             }
         }
         cloth::step(self, dt);
         bags::hang(self, dt);
+    }
+    // what their flesh can meet besides themselves: the chair or the bed they are on, or the ground
+    pub(super) fn touches(&self) -> human::touch::Around {
+        let block = self.settle.filter(|q| q.k > 0.3).map(|q| {
+            let at = crate::world::to_local2(q.at);
+            let half = if q.lie { (q.edge.0 - q.at).length() as f32 + 0.17 } else { 0.22 };
+            human::touch::Block { at: Vec3::new(at.x, self.floor + q.high, at.y), way: Vec3::new(q.way.sin(), 0.0, q.way.cos()), span: if q.lie { (-0.95, 0.95) } else { (-0.20, 0.25) }, half }
+        });
+        // (the ground only counts for who kneels or lies: it slopes as it does under their hips)
+        let hips = self.pose.t[self.d.bone("root")];
+        let ground = (block.is_none() && hips.y - self.floor < 0.55 * self.rest.j[self.d.bone("root")].y).then(|| {
+            let at = |x: f32, z: f32| {
+                let p = Vec2::new(hips.x + x, hips.z + z);
+                Vec3::new(p.x, self.stage.ground(p, hips.y, 0.3), p.y)
+            };
+            let up = (at(0.0, 0.35) - at(0.0, -0.35)).cross(at(0.35, 0.0) - at(-0.35, 0.0)).normalize_or(Vec3::Y);
+            (at(0.0, 0.0), if up.y > 0.7 { up } else { Vec3::Y })
+        });
+        human::touch::Around { block, ground, gap: if self.cloth.pieces.is_empty() { 0.0 } else { 0.005 } }
     }
     // The same for one of many: no soft tissue, and of the clothes only what hangs moves by itself.
     pub fn step_post_phys_crowd(&mut self, dt: f32) {
@@ -2655,6 +2675,68 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 println!("{}: moves between {:.0} and {:.0} mm", SOFT[k], lo[k] * 1000.0, hi[k] * 1000.0);
             }
             println!("a frame: {:.2} ms, of which skeleton and soft tissue {:.2} ms ({}x{}, 4x anti-aliasing)", ms, c / 0.3, w, h);
+        }
+        // creator soft: how far the tissue swings and gives way, on four different bodies
+        Some("soft") => {
+            for (who, m) in [("a slight woman", [0.0, 30.0, 0.4, 0.35]), ("a heavy woman", [0.0, 45.0, 0.4, 1.15]), ("a slight man", [1.0, 30.0, 0.5, 0.40]), ("a heavy man", [1.0, 50.0, 0.5, 1.15])] {
+                s.c.base = s.d.recipe();
+                s.c.base.m[..4].copy_from_slice(&m);
+                s.reshape();
+                s.soft = Some(Soft::new(&s.d, &s.rest, &s.c));
+                for (name, kind, on) in [("stands", 0, None), ("walks", 1, None), ("runs", 2, None), ("sits", 0, Some((0.455, false))), ("lies", 0, Some((0.545, true)))] {
+                    (s.kind, s.from, s.blend, s.settle) = (kind, kind, 1.0, None);
+                    let (mut swing, mut left, mut ms) = ([0.0f32; 6], [(0.0f32, 0.0f32, 0.0f32, 0usize); 6], 0.0);
+                    let mut jolt = 0.0f32;
+                    let mut last: [Vec<Vec3>; 2] = Default::default();
+                    let mut hard = [0.0f32; 3];
+                    for i in 0..240 {
+                        s.step_pre_phys(1.0 / 60.0);
+                        if let Some((high, lie)) = on {
+                            let seat = crate::world::to_abs2(s.place) - glam::DVec2::Y * 0.5;
+                            let mut q = settle::Settle { at: if lie { seat - glam::DVec2::Y * 0.3 } else { seat }, high, way: if lie { 1.57 } else { 0.0 }, lie, edge: (seat, 0.0), k: 0.0 };
+                            q.k = (i as f32 / 60.0 / q.takes()).clamp(0.0, 1.0);
+                            s.settle = Some(q);
+                            let p = std::mem::replace(&mut s.pose, human::Pose { r: vec![], t: vec![], blink: 0.0 });
+                            s.pose = s.settled(p);
+                        }
+                        s.d.skin(&s.rest, &s.pose, &mut s.body);
+                        let round = s.touches();
+                        let mut soft = s.soft.take().unwrap();
+                        let clock = Instant::now();
+                        soft.step(&s.d, &s.rest, &s.pose, &round, &mut s.body, 1.0 / 60.0);
+                        ms += clock.elapsed().as_secs_f32() * 1000.0 / 240.0;
+                        if i > 60 {
+                            for (k, o) in soft.swing(&s.body).into_iter().enumerate() {
+                                swing[k] = swing[k].max(o);
+                            }
+                        }
+                        if i > 200 {
+                            for (a, b) in left.iter_mut().zip(soft.pressed(&s.pose, &round)) {
+                                *a = (a.0.max(b.0), a.1.max(b.1), a.2.max(b.2), a.3.max(b.3));
+                            }
+                        }
+                        // how much the way of a point changes from one picture to the next, beside what the skeleton does
+                        let mut bare = vec![];
+                        s.d.skin(&s.rest, &s.pose, &mut bare);
+                        let off: Vec<Vec3> = s.body.iter().zip(&bare).map(|(a, b)| *a - *b).collect();
+                        if i > 60 && last[1].len() == off.len() {
+                            for k in 0..off.len() {
+                                let t = (off[k] - last[0][k] * 2.0 + last[1][k]).length() * 1000.0;
+                                hard = [hard[0].max(t), hard[1] + (t > 4.0) as u32 as f32, hard[2] + (t > 8.0) as u32 as f32];
+                            }
+                        }
+                        let [a, _] = std::mem::take(&mut last);
+                        last = [off, a];
+                        jolt = jolt.max(s.body.iter().map(|p| if p.is_finite() { 0.0 } else { 1.0 }).fold(0.0, f32::max));
+                        if i == 239 {
+                            println!("    {}", soft.pressed_by(&s.pose, &round));
+                        }
+                        s.soft = Some(soft);
+                    }
+                    println!("{who} {name}: {ms:.2} ms a picture, worst jolt {:.0} mm, over 4 mm {:.1} points a picture, over 8 mm {:.1}{}", hard[0], hard[1] / 179.0, hard[2] / 179.0, if jolt > 0.0 { ", BROKEN" } else { "" });
+                    println!("    mm: {}", (0..6).map(|k| format!("{} swings {:.0}{}", SOFT[k], swing[k] * 1000.0, if left[k].3 > 0 { format!(" (in it {:.0}, dent {:.0}, left {:.0}, {} points)", left[k].0 * 1000.0, left[k].1 * 1000.0, left[k].2 * 1000.0, left[k].3) } else { String::new() })).collect::<Vec<_>>().join("; "));
+                }
+            }
         }
         // creator cloth: is the slope right, how fast is a step, does skin show through
         Some("cloth") => cloth::check(&mut s),
