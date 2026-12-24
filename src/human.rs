@@ -594,7 +594,7 @@ impl Data {
         }).fold(0.04, f32::max);
         Rest { lap, shut, shut_fit, head, p, n, j, floor: lo, height: hi - lo, fat, fit }
     }
-    fn normals(&self, p: &[Vec3]) -> Vec<Vec3> {
+    pub fn normals(&self, p: &[Vec3]) -> Vec<Vec3> {
         let mut n = vec![Vec3::ZERO; self.nb];
         for f in &self.face {
             let q = f.map(|i| p[i as usize]);

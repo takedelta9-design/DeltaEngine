@@ -9,7 +9,11 @@ open. Second: something new to play with. Third: repairs.
 - Checks and dots run along the sleeves. Not everybody wears them any more: checks on many work shirts, checks or dots on many dresses. No more pale piping on everything
 - Vests have clean, round armholes, neck scarves are rolled and knotted, and shoes end in a straight line round the leg
 - **Flesh gives way to what touches it.** Hands on the lap press in instead of disappearing in the legs, a chair flattens what sits on it, a belly rests on the thighs, and it all comes back when they get up
-- Softer bodies swing a little more
+- **Stomach, chest, thighs and buttocks move about twice as much**, slower and longer, and it can be seen: shirts and dresses used to follow the spine alone and hid it, now they go with the body
+- **Necklines lie on the shoulders** beside the neck on every build. They used to climb the neck and leave a keyhole. Shirts, blouses, jackets and coats have a real collar with points
+- **New hair physics.** Hair has weight, swings through when somebody stops, whips round when they turn and streams back at a run. It lies on shoulders, collars, coats and backs instead of going through them.
+  Every haircut keeps its shape
+- Leather no longer sparkles, aprons lie over the shirt, and tan trousers no longer look like bare legs
 
 **A death that leaves a gap.** Somebody can be killed while the game is played, and the world goes on without them. Needs a world of 0.12.9 or later.
 - With the hands up (right mouse button), the left one is a blow now, one hand after the other. A shove without it still hurts nobody. Six blows or so within a day are more than anybody can take; before that they

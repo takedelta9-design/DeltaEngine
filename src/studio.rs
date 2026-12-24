@@ -5,6 +5,7 @@ use crate::creator::Scene;
 use crate::human::{self, Data};
 use crate::creator::groom::{self, Groom};
 use crate::creator::marks::{self, Mark};
+use crate::creator::rind;
 use crate::{init_gpu, wait, Gpu};
 use glam::{Mat4, Vec3, Vec4};
 use wgpu::util::DeviceExt;
@@ -90,16 +91,18 @@ impl Hairs {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Air {
-    pull: [f32; 4],
+    time: [f32; 4],
     wind: [f32; 4],
     hold: [f32; 4],
     head: [f32; 4],
     turn: [f32; 4],
-    cap: [[f32; 4]; 24],
+    cap: [[f32; 4]; 8],
     mid: [f32; 4],
     moved: [f32; 4],
     flow: [f32; 4],
+    trunk: [[f32; 4]; 4],
     skull: [[f32; 4]; 144],
+    rind: [[f32; 4]; rind::ROUND * rind::ROWS / 4],
 }
 #[derive(Clone)]
 pub struct Tex {
@@ -767,7 +770,7 @@ struct VO {
         let info = g.info();
         let gp = (info.guides as usize * groom::GPER) as u64;
         let buf = |l: &str, size: u64, u: wgpu::BufferUsages| dv.create_buffer(&wgpu::BufferDescriptor { label: Some(l), size, usage: u, mapped_at_creation: false });
-        let (kids, rest, out, guide) = (buf("strands", n as u64 * 64, st | to), buf("guide hairs at rest", (gp + info.guides as u64) * 16, st | to), buf("strands placed", (n * per) as u64 * 32, st), buf("guide hairs", gp * 80, st | wgpu::BufferUsages::COPY_SRC));
+        let (kids, rest, out, guide) = (buf("strands", n as u64 * 64, st | to), buf("guide hairs at rest", (gp + info.guides as u64) * 16, st | to), buf("strands placed", (n * per) as u64 * 32, st), buf("guide hairs", gp * 96, st | wgpu::BufferUsages::COPY_SRC));
         let ub = dv.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("style"), contents: bytemuck::bytes_of(&info), usage: wgpu::BufferUsages::UNIFORM | to });
         let (ib, cuts) = self.ribbons(per);
         Hairs { fit: usize::MAX, place: self.bind(&self.move_layout, &[&kids, &rest, &out, &ub, &guide, air]), show: self.bind(&self.strand_layout, &[&out, &ub]), cuts, n: std::cell::Cell::new(n as u32), per: per as u32, guides: info.guides, hang: Some(guide), ib, groom: Some((std::cell::RefCell::new(g), rest, kids, ub)), last_finish: std::cell::Cell::new(None) }
@@ -955,37 +958,7 @@ struct VO {
         // put somewhere else, they did not go there
         let led = head - s.led.replace(head);
         if !doll {
-            let mut air = Air { pull: s.hair_pull().extend(dt).into(), wind: s.breeze().extend((dt * 150.0).ceil().clamp(1.0, 10.0)).into(), hold: [0.55 + 1.18 * s.c.hold, time, 0.0, s.still as u32 as f32], head: head.extend(2.0*s.c.hair_gravity).into(), turn: s.pose.r[s.d.bone("head")].into(), cap: [[0.0; 4]; 24], mid: s.skull.0.extend(0.0).into(), moved: [0.0; 4], flow: (-s.going).extend(s.gone).into(), skull: std::array::from_fn(|i| std::array::from_fn(|k| s.skull.1[i * 4 + k])) };
-            for (c, (a, b, r)) in air.cap.chunks_mut(2).zip(s.caps()) {
-                c[0] = a.extend(r).into();
-                c[1] = b.extend(0.0).into();
-                air.hold[2] += 1.0;
-            }
-            if dt > 0.0 && led.length_squared() < 0.49 {
-                air.moved = led.extend(0.0).into();
-            }
-            air.moved[3]=[s.cloth.worn[0],s.cloth.worn[2]].into_iter().flatten()
-                .map(|g|0.004 + (1.0-g.k[2])*0.022 + g.design[3]*0.015 + if g.layer==2 {0.012} else {0.0})
-                .fold(0.0,f32::max);
-            q.write_buffer(&self.air, 0, bytemuck::bytes_of(&air));
-            let head_j = s.rest.j[s.d.bone("head")];
-            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
-            for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
-                let mut g = g.borrow_mut();
-                let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
-                    h.n.set(g.count as u32);
-                    q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
-                    q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
-                    combed = true;
-                }
-                if combed || h.last_finish.get() != Some(finish) {
-                    let mut params = g.info();
-                    params.finish = finish;
-                    q.write_buffer(info, 0, bytemuck::bytes_of(&params));
-                    h.last_finish.set(Some(finish));
-                }
-            }
+            self.ready_hair(s, &self.air, time, dt, led);
         }
         let u = U {
             vp: vp.to_cols_array_2d(),
@@ -1287,50 +1260,7 @@ struct VO {
         let dt = s.tick.replace(0.0);
         let led = head - s.led.replace(head);
         if !doll {
-            let mut air = Air {
-                pull: s.hair_pull().extend(dt).into(),
-                wind: s.breeze().extend((dt * 150.0).ceil().clamp(1.0, 10.0)).into(),
-                hold: [0.55 + 1.18 * s.c.hold, time, 0.0, s.still as u32 as f32],
-                head: head.extend(2.0 * s.c.hair_gravity).into(),
-                turn: s.pose.r[head_b].into(),
-                cap: [[0.0; 4]; 24],
-                mid: s.skull.0.extend(0.0).into(),
-                moved: [0.0; 4],
-                flow: (-s.going).extend(s.gone).into(),
-                skull: std::array::from_fn(|i| std::array::from_fn(|k| s.skull.1[i * 4 + k])),
-            };
-            for (c, (a, b, r)) in air.cap.chunks_mut(2).zip(s.caps()) {
-                c[0] = a.extend(r).into();
-                c[1] = b.extend(0.0).into();
-                air.hold[2] += 1.0;
-            }
-            if dt > 0.0 && led.length_squared() < 0.49 {
-                air.moved = led.extend(0.0).into();
-            }
-            air.moved[3] = [s.cloth.worn[0], s.cloth.worn[2]]
-                .into_iter()
-                .flatten()
-                .map(|g| 0.004 + (1.0 - g.k[2]) * 0.022 + g.design[3] * 0.015 + if g.layer == 2 { 0.012 } else { 0.0 })
-                .fold(0.0, f32::max);
-            q.write_buffer(&self.air, 0, bytemuck::bytes_of(&air));
-            let head_j = s.rest.j[head_b];
-            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
-            for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
-                let mut g = g.borrow_mut();
-                let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
-                    h.n.set(g.count as u32);
-                    q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
-                    q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
-                    combed = true;
-                }
-                if combed || h.last_finish.get() != Some(finish) {
-                    let mut params = g.info();
-                    params.finish = finish;
-                    q.write_buffer(info, 0, bytemuck::bytes_of(&params));
-                    h.last_finish.set(Some(finish));
-                }
-            }
+            self.ready_hair(s, &self.air, time, dt, led);
         }
         let sun_strength = (sun_dir.y * 3.5).clamp(0.18, 1.0);
         let u = U {
@@ -1774,50 +1704,7 @@ struct VO {
         let dt = s.tick.replace(0.0);
         let led = head - s.led.replace(head);
         if !doll {
-            let mut air = Air {
-                pull: s.hair_pull().extend(dt).into(),
-                wind: s.breeze().extend((dt * 150.0).ceil().clamp(1.0, 10.0)).into(),
-                hold: [0.55 + 1.18 * s.c.hold, time, 0.0, s.still as u32 as f32],
-                head: head.extend(2.0 * s.c.hair_gravity).into(),
-                turn: s.pose.r[head_b].into(),
-                cap: [[0.0; 4]; 24],
-                mid: s.skull.0.extend(0.0).into(),
-                moved: [0.0; 4],
-                flow: (-s.going).extend(s.gone).into(),
-                skull: std::array::from_fn(|i| std::array::from_fn(|k| s.skull.1[i * 4 + k])),
-            };
-            for (c, (a, b, r)) in air.cap.chunks_mut(2).zip(s.caps()) {
-                c[0] = a.extend(r).into();
-                c[1] = b.extend(0.0).into();
-                air.hold[2] += 1.0;
-            }
-            if dt > 0.0 && led.length_squared() < 0.49 {
-                air.moved = led.extend(0.0).into();
-            }
-            air.moved[3] = [s.cloth.worn[0], s.cloth.worn[2]]
-                .into_iter()
-                .flatten()
-                .map(|g| 0.004 + (1.0 - g.k[2]) * 0.022 + g.design[3] * 0.015 + if g.layer == 2 { 0.012 } else { 0.0 })
-                .fold(0.0, f32::max);
-            q.write_buffer(&cg.air, 0, bytemuck::bytes_of(&air));
-            let head_j = s.rest.j[head_b];
-            let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
-            for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
-                let mut g = g.borrow_mut();
-                let mut combed = false;
-                if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
-                    h.n.set(g.count as u32);
-                    q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
-                    q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
-                    combed = true;
-                }
-                if combed || h.last_finish.get() != Some(finish) {
-                    let mut params = g.info();
-                    params.finish = finish;
-                    q.write_buffer(info, 0, bytemuck::bytes_of(&params));
-                    h.last_finish.set(Some(finish));
-                }
-            }
+            self.ready_hair(s, &cg.air, time, dt, led);
         }
         let sun_strength = (sun_dir.y * 3.5).clamp(0.18, 1.0);
         let u = U {
@@ -2230,6 +2117,78 @@ struct VO {
     }
 
     // where the guide hairs are, from the joint of the head: for measuring how hair moves
+    // what moves the hair of one person in this picture, and their style if it changed
+    fn ready_hair(&self, s: &Scene, air_buf: &wgpu::Buffer, time: f32, dt: f32, led: Vec3) {
+        let q = &self.gpu.queue;
+        let hd = s.d.bone("head");
+        let head = s.pose.t[hd];
+        let went = dt > 0.0 && led.length_squared() < 0.49;
+        let mut air = Air {
+            time: [dt, (dt * 240.0).ceil().clamp(1.0, 16.0), time, s.still as u32 as f32],
+            wind: s.breeze().extend(2.0 * s.c.hair_gravity).into(),
+            hold: [0.55 + 0.9 * s.c.hold, 0.0, 0.0, 0.0],
+            head: head.extend(0.0).into(),
+            turn: s.pose.r[hd].into(),
+            cap: [[0.0; 4]; 8],
+            mid: s.skull.0.extend(0.0).into(),
+            moved: if went { led.extend(0.0).into() } else { [0.0; 4] },
+            flow: (-s.going).extend(s.gone).into(),
+            trunk: [[0.0; 4]; 4],
+            skull: std::array::from_fn(|i| std::array::from_fn(|k| s.skull.1[i * 4 + k])),
+            rind: [[0.0; 4]; rind::ROUND * rind::ROWS / 4],
+        };
+        for (c, (a, b, r)) in air.cap.chunks_mut(2).zip(s.caps()) {
+            // (a sleeve goes round it)
+            let sleeve = s.cloth.worn[0].map_or(0.0, |g| if g.sleeveless() { 0.0 } else { 0.004 + 0.022 * (1.0 - g.k[2]) }).max(s.cloth.worn[2].map_or(0.0, |g| if g.sleeveless() { 0.0 } else { 0.024 }));
+            c[0] = a.extend(r + sleeve).into();
+            c[1] = b.extend(0.0).into();
+            air.hold[1] += 1.0;
+        }
+        if let Some(r) = &s.rind {
+            let now = (r.at.0 - head, r.at.1);
+            let was = s.borne.replace(Some(now)).filter(|w| went && w.0.distance(now.0) < 0.3).unwrap_or(now);
+            let was = (was.0, if was.1.dot(now.1) < 0.0 { -was.1 } else { was.1 });
+            air.trunk = [now.0.extend(1.0).into(), now.1.into(), was.0.extend(0.0).into(), was.1.into()];
+            bytemuck::cast_slice_mut::<_, f32>(&mut air.rind).copy_from_slice(&r.out);
+        }
+        q.write_buffer(air_buf, 0, bytemuck::bytes_of(&air));
+        let head_j = s.rest.j[hd];
+        let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
+        for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
+            let mut g = g.borrow_mut();
+            let mut combed = false;
+            if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
+                h.n.set(g.count as u32);
+                q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
+                q.write_buffer(kids, 0, bytemuck::cast_slice(&k));
+                combed = true;
+            }
+            if combed || h.last_finish.get() != Some(finish) {
+                let mut params = g.info();
+                params.finish = finish;
+                q.write_buffer(info, 0, bytemuck::bytes_of(&params));
+                h.last_finish.set(Some(finish));
+            }
+        }
+    }
+    // moves the hair by dt and draws nothing (creator hair)
+    pub fn only_hair(&self, s: &Scene, time: f32) {
+        let head = s.pose.t[s.d.bone("head")];
+        let (dt, led) = (s.tick.replace(0.0), head - s.led.replace(head));
+        self.ready_hair(s, &self.air, time, dt, led);
+        let mut e = self.gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut p = e.begin_compute_pass(&Default::default());
+            for h in s.hairs.iter().filter(|h| h.groom.is_some()) {
+                p.set_bind_group(0, &h.place, &[]);
+                for (pipe, n) in self.moves.iter().zip([(h.guides * groom::GPER as u32).div_ceil(64), h.guides.div_ceil(32)]) {
+                    p.set_pipeline(pipe);
+                    p.dispatch_workgroups(n, 1, 1);
+                }
+            }
+        }
+        self.gpu.queue.submit(Some(e.finish()));
+    }
     pub fn guides(&self, h: &Hairs) -> Vec<Vec<Vec3>> {
         let Some(b) = &h.hang else { return vec![] };
         let rb = self.gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("read"), size: b.size(), usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -2239,7 +2198,7 @@ struct VO {
         rb.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         wait(&self.gpu);
         let m = rb.slice(..).get_mapped_range().unwrap();
-        bytemuck::cast_slice::<u8, [[f32; 4]; 5]>(&m).chunks(groom::GPER).map(|g| g.iter().map(|p| Vec3::new(p[2][0], p[2][1], p[2][2])).collect()).collect()
+        bytemuck::cast_slice::<u8, [[f32; 4]; 6]>(&m).chunks(groom::GPER).map(|g| g.iter().map(|p| Vec3::new(p[2][0], p[2][1], p[2][2])).collect()).collect()
     }
     pub fn pixels(&self) -> Vec<u8> {
         let bpr = (self.w * 4).next_multiple_of(256);

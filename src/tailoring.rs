@@ -220,17 +220,6 @@ impl Garment {
         let c = if accent { self.accent() } else { self.colour() };
         c.to_array().map(|v| (255.0 * v.powf(1.0 / 2.2)) as u8)
     }
-    pub(super) fn scoop(&self, cs: f32) -> f32 {
-        let k = self.k[3];
-        let side = 0.003 + 0.020 * k;
-        let c = cs.clamp(-1.0, 1.0);
-        if c < 0.0 {
-            return side + (0.004 + 0.03 * k - side) * (-c).powf(1.5);
-        }
-        let v = 1.0 - (1.0 - c * c).max(0.0).sqrt();
-        side + (0.025 + 0.17 * k - side)
-            * (c.powf(1.5) * (1.0 - self.design[2]) + v * self.design[2])
-    }
     fn line(&self) -> String {
         let values = self
             .k

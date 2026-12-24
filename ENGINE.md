@@ -301,6 +301,7 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     side comes out beside it, and a dent takes 0.1 to 0.25 s to fill again. A chair is 18 to 40 mm in the seat and the flesh gives way by two thirds of that; the rest is still in the chair.
   - Only for who is worked out in full (the player and the nearest). Clothes follow the flesh, they do not press on it: a belt or a waistband leaves no dent.
   - `creator soft` prints for four bodies, standing, walking, running, sitting and lying: time (0.7 ms a picture, touch included), how far each part swings, what is in what, the worst jolt.
+    Since 2026-12-24 it swings about twice as far, slower and longer (`CALM`): walking, a slight body 9 to 17 mm at stomach, chest, glutes and thighs, a heavy one 16 to 24; running up to 30.
 - Real differences (groups `scan_face`, `scan_body`): the measured ways faces and bodies differ in Humanoit's own fitting model, by region (skull, brow, eyes, nose, cheeks, mouth, jaw, ears) and
   for the body as a whole, without what sex, height, fat and muscle already say.
   `Scene::random` draws these as bells; the drawn sliders only add a little. `creator people` compares the spread with real adults: keep it there.
@@ -405,12 +406,17 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   Pictures of many builds: `tools/dev/builds.sh`, `moves.sh`, `faces.sh`, `people_video.sh`. A saved person is text: `characters/last.txt`.
 - Hair (groom.rs, comb.wgsl): 22 haircuts are only starting values of `Style` (KNOBS); guides are grown from the scalp, strands run between three guides.
   Brush strokes (`Dab`) are kept in the character file and replayed over the cut. Roots also wait all over the face and neck: "add roots" shows them, "shave" hides them.
-  Scissors cut along the line of sight. Motion: each piece of a strand is a pendulum on the piece above (`swing`), all of it
-  seen from the joint of the head: worked out in the room's own measure, neighbours and shoulders run ahead of a strand within the frame and hold it
-  back like a gale. Running, air pushes across a strand with the square of the speed. `creator video --sway out.txt` writes how the strands hang and
-  `out/bark/sway.sh <name> [person]` gives angle and bounce for walk, run and sprint (long hair at a run: 21 degrees, 5 cm; a ponytail 12 cm). Never clamp positions every step:
-  that was what made hair snap back. On the head, hair slides over the true shape of the skull (`skull` in comb.wgsl, `skull_map` in creator.rs),
-  or the wind of running would press it through the skin. `out/bark/fall2.py` checks one strand by numbers; `creator video --follow` films a head.
+  Scissors cut along the line of sight.
+- **How hair moves** (`swing` in comb.wgsl, redone on 2026-12-24). A guide is a chain of 16 pieces with weight that cannot stretch: all lengths are put right at once in every step (`taut`, a
+  tridiagonal system), so a lock whips and swings as one. About 240 steps a second, seen from the joint of the head: worked out in the room's own measure, neighbours and shoulders run ahead of a
+  strand within the frame and hold it back like a gale.
+  - The style stays because every piece carries exactly what it takes to hang as it was combed on an upright head (`bear`); that turns with the head, the weight does not, so a head that tilts lets it fall.
+    On top of it: stiff near the root, a memory of its own line (`give`), the hair beside it (`crowd`), air across it with the square of the speed.
+  - It lies on what is there: `src/rind.rs` maps neck, shoulders, chest and back with collar and clothes every picture (48 directions, 32 heights, 0.1 to 0.3 ms); it rubs on that and goes along
+    with it. The arms are round pieces, the skull is `skull_map`. `place` also keeps every single strand out of the map.
+  - Somebody who has just appeared gets 200 steps in the first picture, so hair never drops into place while one looks.
+  - `creator hair [--styles "long straight,bob"]` measures it without drawing: how it hangs, swings, comes to rest and jerks, and how much of it is inside something. Long hair: 13 mm walking, streams back 30 degrees
+    running, swings through after a stop and rests after 0.9 s; ponytail 38 mm walking, five swings after a stop. `creator video --pick 20,50,90` draws only these pictures of a film.
 - Hairline: the table in `above()` (angle round the head, height). Strands within 16 mm of it are finer and partly short. Check any change to hair from
   all sides with `out/bark/round.sh <name> "<person>" "<styles>"` (eight sides, above, behind) and `out/bark/styles.sh <name> <yaw>` (all 22); heads only.
 - **Clothes** (`src/cloth.rs`, `src/cloth.wgsl`; panel group "clothes" in the creator). A top and a bottom, 22 styles (`WEARS`), each
@@ -426,7 +432,9 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     (`Piece::skel`; breasts count as ribs), so flesh moving under it does not mould it. Only sleeves and shoulder caps are cut from
     the body. The text above about tops cut from the body's faces holds for trousers and sleeves only.
   - Skin is hidden only on the trunk under a top, where flesh would come through the tube (`HIDE_SKIN = false` in `cloth.rs`; true hides all that is covered). Hidden skin throws no shadow (`vs_body_sun`).
-    The trunk of a top hangs from spine, root and pelvis only; the neckline is an opening cut into it (knob 3).
+    The trunk of a top hangs from spine, root and pelvis; on top of that it goes with the flesh under it and rests on the shoulders (`Piece::lie_on`), or neither chest nor belly would be seen to move.
+  - The opening is measured on every body (`Tailor::neckline`: how wide the neck is where it leaves the shoulders, in cross-sections of the skin) and lies on the shoulders beside the neck; knob 3 makes
+    it wider and deeper. Shirt, blouse, jacket and long coat have a real collar sewn to it (`src/collar.rs`: a band, a fold, a leaf with points).
   - A top without sleeves (`Garment::sleeveless`) is the trunk alone. Its armhole is a round opening about the line of the arm (`Tailor::armholes`), cut in `cloth.wgsl` along its edge.
   - Tops and trousers are **not** simulated (a simulation of everything was dropped on 2026-12-19: too slow, clipped and fell off when running). Every point has its place on the body and follows
     it; it may lag and swing back as far as that part of the garment is free, never inwards, neighbours kept together (`drape.rs`).
@@ -443,7 +451,7 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     Deformable Optimizer of Zhou et al. 2026, on the processor and on the graphics card (the two agree to 1e-5). Nothing calls it now;
     it is kept for the soft tissue of the body. `Sim` in cloth.rs is the paper's cloth energy with body contact, also unused. Measured
     on cloth of 3260 points: 5 passes of the network 19 ms a step, too slow and too loose at 60 steps a second.
-  - Wrong still: hair lying on the chest goes through tops; one round collar only; a dress shows a little through an apron over the lap; toe caps have a crease; bonnets are stiff.
+  - Wrong still: a dress shows a little through an apron over the lap; toe caps have a crease; bonnets are stiff.
 - Next: finer skin relief, face expressions and gaze, then people in the world
   (`Mover` on the ground height).
 

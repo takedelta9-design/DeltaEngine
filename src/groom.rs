@@ -129,6 +129,10 @@ pub const KNOBS: [Knob; 22] = [
 ];
 pub const LOOSE: (f32, f32) = (0.0, 1.5);
 impl Style {
+    // long enough to reach neck or shoulders
+    pub fn falls(&self) -> bool {
+        self.len.iter().any(|l| *l > 0.08)
+    }
     pub fn knob(&mut self, i: usize) -> &mut f32 {
         match i {
             0..=3 => &mut self.len[i],

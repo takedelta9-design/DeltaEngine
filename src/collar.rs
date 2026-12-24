@@ -47,6 +47,7 @@ pub struct Collar {
     rest_n: Vec<Vec3>,
     on: Vec<Hold>,
     off: Vec<Vec3>,       // where it is from there, in that place's frame
+    pub(super) falls: crate::creator::rind::Net, // what of it hair falls on
     chart: Vec<[f32; 3]>, // metres to the edge of the leaf; along and across the cloth
 }
 
@@ -145,6 +146,7 @@ impl Collar {
             }
         }
         faces(&c.rest, &mut c.rest_n);
+        c.falls = crate::creator::rind::Net::new(&c.rest, Collar::tri());
         c
     }
     // `x`: the trunk as it is cut
@@ -161,9 +163,15 @@ impl Collar {
         self.off = self.rest.iter().zip(&self.on).map(|(p, h)| { let (at, m) = frame(x, &n, h); m.transpose() * (*p - at) }).collect();
     }
     // The collar where the cloth is now. `over`: the opening of what is worn over it, and z of its axis: under that it lies flat
-    pub(super) fn show(&self, g: &Garment, x: &[Vec3], over: Option<(Neckline, f32)>, v: &mut Vec<ClothVertex>, ix: &mut Vec<u32>) {
+    // its two sides as triangles, for a list of points that holds only it
+    fn tri() -> impl Iterator<Item = [u32; 3]> {
+        let c = COLS as u32;
+        (0..(ROWS as u32 - 1) * c).filter(move |i| i % c != c - 1).flat_map(move |i| [[i, i + 1, i + c], [i + 1, i + c + 1, i + c]])
+    }
+    // where it is now, on the trunk of its top
+    pub(super) fn now(&self, x: &[Vec3], over: Option<(Neckline, f32)>) -> Vec<Vec3> {
         let n = trunk(x);
-        let now: Vec<Vec3> = self.on.iter().zip(&self.off).zip(&self.rest).map(|((h, off), rest)| {
+        self.on.iter().zip(&self.off).zip(&self.rest).map(|((h, off), rest)| {
             let (at, m) = frame(x, &n, h);
             let mut off = *off;
             if let Some((line, z)) = over {
@@ -171,7 +179,10 @@ impl Collar {
                 off.z += (off.z.min(0.0005) - off.z) * deep;
             }
             at + m * off
-        }).collect();
+        }).collect()
+    }
+    pub(super) fn show(&self, g: &Garment, x: &[Vec3], over: Option<(Neckline, f32)>, v: &mut Vec<ClothVertex>, ix: &mut Vec<u32>) {
+        let now = self.now(x, over);
         let mut out = Vec::new();
         faces(&now, &mut out);
         let (from, c, t, d) = (v.len() as u32, g.colour(), g.accent(), &g.design);

@@ -1156,6 +1156,7 @@ pub struct Piece {
     rests: Vec<f32>,            // and how much it rests on that, or hangs from where it does, 1 to 0
     high: usize,                // the rows that lie on the shoulders,
     bare: Vec<f32>,             // and how much of each point of these no sleeve covers
+    falls: crate::creator::rind::Net, // what of it hair can fall on: all but the arms
     line: Option<(Neckline, f32)>, // a top: its opening for the neck, and z of the trunk's axis there
     collar: Option<collar::Collar>,
     placed: bool,
@@ -1195,7 +1196,7 @@ impl Piece {
                 edge[e.1 as usize] = true;
             }
         }
-        let mut p = Piece { g, fine, chart: vec![], grain: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, skin: vec![], rests: vec![], high: 0, bare: vec![], line: None, collar: None, placed: false };
+        let mut p = Piece { g, fine, chart: vec![], grain: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, skin: vec![], rests: vec![], high: 0, bare: vec![], falls: Default::default(), line: None, collar: None, placed: false };
         p.shape(t, d, r);
         // each face is cut into two triangles the short way
         let tri: Vec<[u32; 3]> = p.quads.iter().enumerate().flat_map(|(i, q)| {
@@ -1665,6 +1666,9 @@ impl Piece {
         }
         if self.g.kind() == 0 && self.tube < n {
             self.feel_skin(t, r, &p, r.j[t.shoulders[0]].y);
+            let wide = r.j[t.shoulders[0]].x.abs() + 0.02;
+            let quads = self.quads.iter().filter(|q| q.iter().all(|v| *v as usize >= self.tube || p[*v as usize].x.abs() < wide));
+            self.falls = crate::creator::rind::Net::new(&p, quads.flat_map(|q| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]));
         }
         if let (Some((hull, top, inv_step, c)), Some(cut)) = (round, self.g.collar()) {
             let (tube, rows) = (&p[self.tube..], hull.len() - 1);
@@ -2331,22 +2335,24 @@ impl Wardrobe {
     pub fn dressed(&self) -> bool {
         !self.pieces.is_empty() || self.worn.iter().all(|g| g.is_none())
     }
-    pub fn hair_contacts(&self) -> Option<[(Vec3,Vec3,f32); 4]> {
-        let p = self.pieces.iter().rev().find(|p| p.g.kind()==0 && p.placed)?;
-        let rows = (p.sim.x.len()-p.tube)/TUBE;
-        Some(std::array::from_fn(|i| {
-            let a = if i%2==0 { 3 } else { TUBE-3 };
-            let start = p.tube + a;
-            let row = |drop:f32| (0..rows).find(|&k| p.chart[start+k*TUBE][3]>=drop).unwrap_or(rows-1);
-            let surface = |k:usize| {
-                let ring = &p.sim.x[p.tube+k*TUBE..][..TUBE];
-                let across = ring[TUBE/4]-ring[3*TUBE/4];
-                let forward = (ring[0]-ring[TUBE/2]).reject_from(across.normalize_or(Vec3::X)).normalize_or(Vec3::Z);
-                ring[a] - forward*0.072
-            };
-            let h = 0.065 + (i/2) as f32*0.095;
-            (surface(row(h)),surface(row(h+0.095)),0.072)
-        }))
+    // points and normals of the tops as they hang now
+    pub fn outside(&self) -> Vec<(Vec3, Vec3)> {
+        self.pieces.iter().filter(|p| p.g.kind() == 0 && p.placed).flat_map(|p| p.sim.x.iter().copied().zip(p.shell.normals(&p.sim.x))).collect()
+    }
+    // the points of all tops, and whether nothing is worn over them (a sleeve ends under the trunk of its top)
+    #[cfg(test)]
+    pub fn layers(&self) -> Vec<(Vec3, bool)> {
+        let most = self.pieces.iter().filter(|p| p.g.kind() == 0).map(|p| p.g.layer).max();
+        self.pieces.iter().filter(|p| p.g.kind() == 0).flat_map(|p| p.sim.x.iter().enumerate().map(move |(i, x)| (*x, i >= p.tube && Some(p.g.layer) == most))).collect()
+    }
+    // everything of the tops that hair can fall on: points, and triangles between them
+    pub fn on_top(&self, mut f: impl FnMut(&[Vec3], &crate::creator::rind::Net)) {
+        for p in self.pieces.iter().filter(|p| p.g.kind() == 0 && p.placed) {
+            f(&p.sim.x, &p.falls);
+            if let Some(c) = &p.collar {
+                f(&c.now(&p.sim.x[p.tube..], None), &c.falls);
+            }
+        }
     }
     fn advance(&mut self, s: &Scene, dt: f32) {
         if self.worn.iter().all(|g| g.is_none()) && self.pieces.is_empty() {

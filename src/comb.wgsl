@@ -1,6 +1,7 @@
-// Hair on the GPU, three steps a frame. `aim`: where the guide hairs would hang if the head stood still (groom.rs). `swing`: the guides move
-// (each piece hangs from the one above it, head and shoulders in the way). `place`: every strand that will be drawn runs between its three
-// guides, with the waves, curls and loose ends of the style. Shadow and picture both read the result.
+// Hair on the GPU, three steps a frame. `aim`: where the guide hairs would hang if the head stood still (groom.rs). `swing`: the guides move.
+// Each is a chain of 16 pieces that cannot stretch, with the weight and the give of hair; head, arms and what is under the hair are in its way.
+// `place`: every strand that will be drawn runs between its three guides, with the waves, curls and loose ends of the style. Shadow and
+// picture both read the result.
 struct Kid { g: vec4<u32>, w: vec4<f32>, root: vec4<f32>, n: vec4<f32> }
 struct Info {
     per: u32, kind: u32, width: f32, v0: u32, count: u32, a: u32, b: u32, guides: u32,
@@ -8,20 +9,23 @@ struct Info {
     wave: vec2<f32>, curl: vec2<f32>,
     tube: f32, loose: f32, flyaways: f32, variation: f32,
 }
-// the place it is drawn to, the same a frame ago, where it is, speed. All seen from the joint of the head: in the room's own measure, everything the
-// strand touches would have run ahead of it within the frame, and that holds it back like a gale, the more the faster they run
-struct Guide { now: vec4<f32>, was: vec4<f32>, x: vec4<f32>, v: vec4<f32>, previous: vec4<f32> }
+// the place the style gives it, the same a frame ago, where it is, speed; what its neighbours see of it: how far it is from its place, speed.
+// All seen from the joint of the head: in the room's own measure, everything the strand touches would have run ahead of it within the frame,
+// and that holds it back like a gale, the more the faster they run. (now.w: 0 before the first picture. x.w: 2 if it has just appeared.)
+struct Guide { now: vec4<f32>, was: vec4<f32>, x: vec4<f32>, v: vec4<f32>, off: vec4<f32>, pace: vec4<f32> }
 struct Air {
-    pull: vec4<f32>,    // gravity as far as the style does not hold it already; seconds since the last frame
-    wind: vec4<f32>,    // breeze, steps this frame
-    hold: vec4<f32>,    // how firmly the style is kept, clock, number of round bodies, 1: it stands still
-    head: vec4<f32>,    // head joint, gravity multiplier
+    time: vec4<f32>,    // seconds since the last frame, steps in it, clock, 1: it stands still
+    wind: vec4<f32>,    // breeze, how heavy hair is
+    hold: vec4<f32>,    // how firmly the style is kept, number of arms' pieces
+    head: vec4<f32>,    // head joint
     turn: vec4<f32>,
-    cap: array<vec4<f32>, 24>,  // pairs: one end and radius, other end
+    cap: array<vec4<f32>, 8>,   // the arms, in pairs: one end and radius, other end
     mid: vec4<f32>,     // the middle of the skull, from the joint of the head
-    moved: vec4<f32>,   // head translation, clothing clearance
+    moved: vec4<f32>,   // how far the head went
     flow: vec4<f32>,    // the air that comes towards them as they go, m/s; metres gone so far
+    trunk: array<vec4<f32>, 4>, // the line through the chest that `rind` is measured from (w 1: there is one) and how it is turned; the same a frame ago
     skull: array<vec4<f32>, 144>, // how far out its skin is, for 24 x 24 directions (an octahedron unfolded; the neck is where the corners meet)
+    rind: array<vec4<f32>, 384>,  // neck, shoulders, chest, back and what is worn there: how far out, for 48 directions on 32 heights (rind.rs)
 }
 @group(0) @binding(0) var<storage, read> kid: array<Kid>;
 @group(0) @binding(1) var<storage, read> rest: array<vec4<f32>>;      // from the joint of the head; w: whole part how gathered (255), rest how loose; after the guides four neighbours of each
@@ -35,26 +39,31 @@ fn turned(v: vec3<f32>) -> vec3<f32> {
     return v + air.turn.w * t + cross(air.turn.xyz, t);
 }
 
+fn spun(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
+    let t = 2.0 * cross(q.xyz, v);
+    return v + q.w * t + cross(q.xyz, t);
+}
 @compute @workgroup_size(64)
 fn aim(@builtin(global_invocation_id) g: vec3<u32>) {
     let i = g.x;
     if (i >= info.guides * info.gper) { return; }
     let p = turned(rest[i].xyz);
     let old = guide[i].now;
-    // new hair, or a person who jumped: start at rest
     let dp = old.xyz - p;
+    // new hair, or a person who jumped: start as the style has it
     if (old.w < 0.5 || dot(dp, dp) > 0.49) {
-        guide[i] = Guide(vec4<f32>(p, 1.0), vec4<f32>(p, 1.0), vec4<f32>(p, 1.0), vec4<f32>(0.0), vec4<f32>(p,1.0));
+        guide[i] = Guide(vec4<f32>(p, 1.0), vec4<f32>(p, 1.0), vec4<f32>(p, 2.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
         return;
     }
-    // Read only this snapshot when coupling guides across workgroups.
-    guide[i].previous = guide[i].x;
+    // what the hair beside it goes by is written down before anything moves
+    guide[i].off = vec4<f32>(guide[i].x.xyz - old.xyz, 0.0);
+    guide[i].pace = guide[i].v;
     guide[i].was = old;
     guide[i].now = vec4<f32>(p, 1.0);
 }
 
-// how far outside the round body k, and the way out
-fn round_body(k: u32, p: vec3<f32>) -> vec4<f32> {
+// how far outside the round piece k of an arm, and the way out
+fn round_arm(k: u32, p: vec3<f32>) -> vec4<f32> {
     let a = air.cap[k * 2u];
     let ab = air.cap[k * 2u + 1u].xyz - a.xyz;
     let h = clamp(dot(p + air.head.xyz - a.xyz, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
@@ -65,9 +74,7 @@ fn round_body(k: u32, p: vec3<f32>) -> vec4<f32> {
 }
 // the same for the head itself, as it is shaped
 fn skull(p: vec3<f32>) -> vec4<f32> {
-    let w = p;
-    let t = 2.0 * cross(-air.turn.xyz, w);
-    let v = w + air.turn.w * t + cross(-air.turn.xyz, t) - air.mid.xyz;
+    let v = spun(vec4<f32>(-air.turn.xyz, air.turn.w), p) - air.mid.xyz;
     let l2 = dot(v, v);
     if (l2 < 1.0e-8) { return vec4<f32>(0.0, 1.0, 0.0, 1.0); }
     let inv_l = inverseSqrt(l2);
@@ -86,145 +93,248 @@ fn skull(p: vec3<f32>) -> vec4<f32> {
     let f = fract(g);
     return vec4<f32>(turned(d), l - mix(mix(r.x, r.y, f.x), mix(r.z, r.w, f.x), f.y));
 }
+// and for neck, shoulders and trunk with their clothes, when the line through the chest stands at c, turned by q
+fn trunk(p: vec3<f32>, c: vec3<f32>, q: vec4<f32>) -> vec4<f32> {
+    let none = vec4<f32>(0.0, 1.0, 0.0, 1.0);
+    let v = spun(vec4<f32>(-q.xyz, q.w), p - c);
+    let y = (v.y + 0.42) * (31.0 / 0.52);
+    if (y < 0.0 || y >= 31.0) { return none; }
+    let r = max(length(v.xz), 1.0e-4);
+    let a = (atan2(v.x, v.z) * (1.0 / 6.2831853) + 1.0) * 48.0;
+    let i = u32(y) * 48u;
+    let j = u32(a) % 48u;
+    let k = vec4<u32>(i + j, i + (j + 1u) % 48u, i + 48u + j, i + 48u + (j + 1u) % 48u);
+    let s = vec4<f32>(air.rind[k.x >> 2u][k.x & 3u], air.rind[k.y >> 2u][k.y & 3u], air.rind[k.z >> 2u][k.z & 3u], air.rind[k.w >> 2u][k.w & 3u]);
+    if (min(min(s.x, s.y), min(s.z, s.w)) <= 0.0) { return none; }
+    let f = vec2<f32>(fract(a), fract(y));
+    let row = mix(s.xz, s.yw, f.x);
+    let steep = (row.y - row.x) * (31.0 / 0.52);
+    let round = mix(s.y - s.x, s.w - s.z, f.y) * (48.0 / 6.2831853) / max(r, 0.03);
+    let l = inverseSqrt(1.0 + steep * steep + round * round);
+    let o = v.xz / r;
+    return vec4<f32>(spun(q, vec3<f32>(o.x - o.y * round, -steep, o.y + o.x * round) * l), (r - mix(row.x, row.y, f.y)) * l);
+}
 fn safe_dir(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
     let l2 = dot(v, v);
     if (l2 > 1.0e-12) { return v * inverseSqrt(l2); }
     return fallback;
 }
+
+const N: u32 = 17u; // points of a guide (GPER in groom.rs)
+var<private> x: array<vec3<f32>, 17>;    // where they were at the last step
+var<private> p: array<vec3<f32>, 17>;    // where they go
+var<private> v: array<vec3<f32>, 17>;
+var<private> pull: array<vec3<f32>, 17>; // forces, for a weight of one
+var<private> bear: array<vec3<f32>, 17>; // what holds the style up against its own weight
+var<private> touch_n: array<vec4<f32>, 17>; // what it lies on: the way out; 1 if it does
+var<private> loose: array<f32, 17>;      // 0: tied down
+var<private> long: array<f32, 17>;       // of the piece that ends here
+
+// every piece gets its length back at once: a chain pulls as a whole, so it whips and swings as one, and gives nothing away
+fn taut() {
+    var s: array<vec3<f32>, 17>;
+    var c: array<f32, 17>;
+    var d: array<f32, 17>;
+    for (var j = 1u; j < N; j++) {
+        let e = p[j] - p[j - 1u];
+        let l = length(e);
+        s[j] = e / max(l, 1.0e-6);
+        let a = select(0.0, 1.0, loose[j - 1u] > 0.0);
+        let b = select(0.0, 1.0, loose[j] > 0.0);
+        let off = select(0.0, a * dot(s[j - 1u], s[j]), j > 1u);   // (times -1)
+        let m = a + b + off * select(0.0, c[j - 1u], j > 1u);
+        if (m < 1.0e-4) { c[j] = 0.0; d[j] = 0.0; continue; }
+        // c holds minus the entry above the diagonal, d what is left on the right
+        c[j] = 0.0;
+        if (j + 1u < N) { let e2 = p[j + 1u] - p[j]; c[j] = -b * dot(s[j], e2 / max(length(e2), 1.0e-6)) / m; }
+        d[j] = (l - long[j] + off * select(0.0, d[j - 1u], j > 1u)) / m;
+    }
+    var below = 0.0;
+    var push = array<f32, 18>();
+    for (var j = N - 1u; j > 0u; j--) {
+        below = d[j] - c[j] * below;
+        push[j] = below;
+    }
+    for (var j = 1u; j < N; j++) {
+        if (loose[j] <= 0.0) { continue; }
+        p[j] -= s[j] * push[j];
+        if (j + 1u < N) { p[j] += s[j + 1u] * push[j + 1u]; }
+    }
+}
+
 @compute @workgroup_size(32)
 fn swing(@builtin(global_invocation_id) g: vec3<u32>) {
-    if (g.x >= info.guides || info.gper < 2u || air.pull.w <= 0.0 || air.wind.w < 0.5) { return; }
-    let o = g.x * info.gper;
-    if (air.hold.w > 0.5) {
-        for (var j = 0u; j < info.gper; j++) { guide[o + j].x = guide[o + j].now; guide[o + j].v = vec4<f32>(0.0); }
+    if (g.x >= info.guides || info.gper != N) { return; }
+    let o = g.x * N;
+    let fresh = guide[o].x.w > 1.5;
+    if (air.time.w > 0.5) {
+        for (var j = 0u; j < N; j++) { guide[o + j].x = guide[o + j].now; guide[o + j].v = vec4<f32>(0.0); }
         return;
     }
-    let len = max(distance(rest[o].xyz, rest[o + 1u].xyz) * f32(info.gper - 1u), 0.004);
-    let inv_len = 1.0 / len;
-    let steps = u32(air.wind.w);
-    let inv_steps = 1.0 / air.wind.w;
-    let inv_dt = 1.0 / air.pull.w;
-    let h = air.pull.w * inv_steps;
+    if (!fresh && air.time.x <= 0.0) { return; }
+    // hair that has just appeared comes to rest first, unseen
+    let steps = select(u32(air.time.y), 200u, fresh);
+    let h = select(air.time.x / air.time.y, 1.0 / 120.0, fresh);
     let inv_h = 1.0 / h;
-    // Every piece of a strand is a weight on the piece above it and turns towards where it hangs. So it falls at the pace its weight gives,
-    // keeps its length by itself, and has no spring that could throw it back
-    let slow = (sqrt(13.0 * inv_len) + 0.30 * inv_len) * air.hold.x;
-    // loose hair rubs on the hair around it and lies down where it lands; a tied tail swings past and back
-    let along = select(1.0 - exp2(-h * (10.0 * 1.44269504)), 0.0, info.tube > 0.0 && info.braid == 0u);
-    var by = vec4<u32>(0u);
-    if (along > 0.0) { by = vec4<u32>(rest[info.guides * info.gper + g.x]) * info.gper; }
-    let damp_k = exp2(-h * (5.0 * 1.44269504));
+    let inv_dt = select(1.0 / max(air.time.x, 1.0e-4), 0.0, fresh);
+    let tail = info.tube > 0.0 && info.braid == 0u;
+    let bound = info.tube > 0.0;
+    var len = 0.0;
+    loose[0] = 0.0;
+    x[0] = guide[o].x.xyz;
+    for (var j = 1u; j < N; j++) {
+        long[j] = max(distance(rest[o + j].xyz, rest[o + j - 1u].xyz), 1.0e-5);
+        len += long[j];
+        let f = fract(rest[o + j].w);
+        loose[j] = select(f, 0.0, f < 0.004);
+        x[j] = guide[o + j].x.xyz;
+        v[j] = guide[o + j].v.xyz;
+    }
+    len = max(len, 0.004);
+    // The style hangs the way hair does on an upright head: what each piece carries there, and what is left over is what the style itself
+    // (roots, the head under it, the hair under it) has to bear. That turns with the head; the weight does not, so a head that tilts lets it fall
+    let down = turned(vec3<f32>(0.0, -9.81, 0.0));
+    var carry = vec3<f32>(0.0);
+    for (var j = N - 1u; j > 0u; j--) {
+        let d = (guide[o + j].now.xyz - guide[o + j - 1u].now.xyz) / long[j];
+        let all = down + carry;
+        let t = d * max(dot(all, d), 0.0);
+        bear[j] = t - all;
+        carry = t;
+    }
     // the head speeds up or stops: the hair stays behind or runs on
     let before = guide[o].v.xyz;
-    let ride = mix(before, (air.moved.xyz + guide[o].now.xyz - guide[o].was.xyz) * inv_dt, 1.0 - exp2(-air.pull.w * (26.0 * 1.44269504)));
-    guide[o].v = vec4<f32>(ride, 0.0);
-    var jolt = (before - ride) * inv_dt;
-    let jl2 = dot(jolt, jolt);
-    let jl = sqrt(min(jl2, 900.0));
-    if (jl2 > 900.0) { jolt *= 30.0 * inverseSqrt(jl2); }
-    // loose hair that is being shaken is off the hair around it and swings more freely
-    let rub = select(mix(0.85, 0.54, min(jl * (1.0 / 16.0), 1.0)), 0.46, info.tube > 0.0 && info.braid == 0u);
+    var ride = vec3<f32>(0.0);
+    var jolt = vec3<f32>(0.0);
+    if (!fresh) {
+        ride = mix(before, air.moved.xyz * inv_dt, 1.0 - exp(-air.time.x * 30.0));
+        jolt = (before - ride) * inv_dt;
+        jolt *= min(1.0, 45.0 / max(length(jolt), 1.0e-3));
+    }
+    let by = vec4<u32>(rest[info.guides * N + g.x]) * N;
+    let heavy = vec3<f32>(0.0, -9.81 * air.wind.w, 0.0);
+    let hold = air.hold.x;
+    // how stiff a lock is: a braid or curls keep their line, straight hair bends round everything
+    let give = hold * select(select(15.0, 22.0, info.curl.x > 0.0 || tail), 34.0, info.braid == 1u);
+    let crowd = select(vec2<f32>(8.0, 9.0), vec2<f32>(16.0, 14.0), bound); // how much it goes with the hair beside it: speed, place
+    let aside = vec3<f32>(air.flow.z, 0.0, -air.flow.x) * 0.24;
     let fast = length(air.flow.xyz);
-    let aside = vec3<f32>(air.flow.z, 0.0, -air.flow.x);
-    let gravity = vec3<f32>(0.0, -9.81, 0.0) * air.head.w;
-    let rest_g = (vec3<f32>(0.0, -9.81, 0.0) - air.pull.xyz) * 0.87;
-    let caps = min(u32(air.hold.z), 12u);
+    let arms = min(u32(air.hold.y), 4u);
+    // hair has a thickness where it lies: some of it lies on the rest
+    let thick = 0.005 + 0.9 * info.tube + 0.5 * (info.wave.x + info.curl.x) + select(0.011 * fract(f32(g.x) * 0.6180340), 0.0, bound);
+    let there = air.trunk[0].w > 0.5;
     for (var s = 0u; s < steps; s++) {
-        let k = f32(s + 1u) * inv_steps;
-        var up = mix(guide[o].was.xyz, guide[o].now.xyz, k);
-        var up_to = up;
-        var up_old = guide[o].x.xyz;
-        let root_delta = guide[o].now.xyz - guide[o].was.xyz;
-        guide[o].x = vec4<f32>(up, 1.0);
-        for (var j = 1u; j < info.gper; j++) {
+        let k = select(f32(s + 1u) / f32(steps), 1.0, fresh);
+        // the trunk on its way through the frame, and how it moves
+        let tc = mix(air.trunk[2].xyz, air.trunk[0].xyz, k);
+        let tq = normalize(mix(air.trunk[3], air.trunk[1], k));
+        p[0] = mix(guide[o].was.xyz, guide[o].now.xyz, k);
+        v[0] = (guide[o].now.xyz - guide[o].was.xyz) * inv_dt;
+        for (var j = 0u; j < N; j++) { pull[j] = vec3<f32>(0.0); }
+        // it remembers its line: every piece wants to go on from the one before it as it did when it was combed
+        for (var j = 2u; j < N; j++) {
+            let r0 = (guide[o + j - 1u].now.xyz - guide[o + j - 2u].now.xyz) / long[j - 1u];
+            let r1 = guide[o + j].now.xyz - guide[o + j - 1u].now.xyz;
+            let u0 = safe_dir(x[j - 1u] - x[j - 2u], r0);
+            let w = cross(r0, u0);
+            let c = max(dot(r0, u0), -0.9);
+            let e = (x[j] - x[j - 1u] - (r1 + cross(w, r1) + cross(w, cross(w, r1)) / (1.0 + c))) * (give * give);
+            pull[j] -= e;
+            pull[j - 1u] += e * 2.0;
+            pull[j - 2u] -= e;
+        }
+        for (var j = 1u; j < N; j++) {
             let i = o + j;
-            let gj_now = guide[i].now.xyz;
-            let gj_was = guide[i].was.xyz;
-            let to = mix(gj_was, gj_now, k);
-            let x = guide[i].x.xyz;
-            let f = fract(rest[i].w);
-            if (f < 0.004) {
-                // tied down
-                guide[i].x = vec4<f32>(to, 1.0);
-                guide[i].v = vec4<f32>(0.0);
-                up = to;
-                up_to = to;
-                up_old = x;
-                continue;
-            }
-            let seg = max(distance(to, up_to), 1e-5);
-            let goal = (to - up_to) * (1.0 / seg);
-            var u = safe_dir(x - up_old, goal);
-            var v = guide[i].v.xyz;                         // how fast it turns
-            let firm = max(1.0 - f * 2.0, 0.0);
-            let w = slow * (1.38 - 0.54 * f) + 60.0 * firm * firm * firm * air.hold.x;
-            let gust = air.wind.xyz * (0.6 + 0.4 * sin(air.hold.y * 2.3 + dot(to, vec3<f32>(9.0, 4.0, 7.0)))) * 0.4;
-            // running, the air pushes as it does on a thread: only across it, with the square of the speed. Behind the head it goes in eddies that
-            // run down the hair; close to the head there is little of it
-            var blow = vec3<f32>(0.0);
+            let to = mix(guide[i].was.xyz, guide[i].now.xyz, k);
+            touch_n[j] = vec4<f32>(0.0);
+            if (loose[j] <= 0.0) { p[j] = to; v[j] = (guide[i].now.xyz - guide[i].was.xyz) * inv_dt; continue; }
+            let f = loose[j];
+            let to_v = (guide[i].now.xyz - guide[i].was.xyz) * inv_dt;
+            let u = safe_dir(x[j] - x[j - 1u], vec3<f32>(0.0, -1.0, 0.0));
+            var a = heavy + bear[j] + jolt * f32(!fresh) + pull[j];
+            // Air pushes across a thread far more than along it, with the square of the speed. Behind the head it goes in eddies that run down
+            // the hair; close to the head there is little of it
+            var blow = air.wind.xyz * (0.6 + 0.4 * sin(air.time.z * 2.3 + dot(to, vec3<f32>(9.0, 4.0, 7.0)))) * 0.5;
             if (fast > 1.0e-3) {
                 let eddy = air.flow.w * 4.3 - f32(j) * 0.21 + dot(to, vec3<f32>(11.0, 5.0, 8.0));
-                blow = (air.flow.xyz * (1.0 + 0.22 * sin(eddy * 0.7 + 1.3)) + aside * 0.24 * sin(eddy) + vec3<f32>(0.0, 0.17 * fast * sin(eddy * 1.3), 0.0)) * mix(0.35, 1.0, f);
+                blow += air.flow.xyz * (1.0 + 0.22 * sin(eddy * 0.7 + 1.3)) + aside * sin(eddy) + vec3<f32>(0.0, 0.17 * fast * sin(eddy * 1.3), 0.0);
             }
-            blow -= (up - up_old) * inv_h + v * seg;
-            blow -= u * dot(blow, u);
-            let push = blow * min(length(blow) * 0.55, 6.0);
-            // The authored style already includes the static bend due to
-            // gravity. Cancel only the perpendicular load in that rest pose.
-            // The remaining torque acts on the moving segment, even at rest.
-            let balance = rest_g - goal * dot(rest_g,goal);
-            // Subtract root travel to isolate the sweep due to head rotation.
-            // Let the ends trail the turn and settle through the new heading.
-            let spin = ((gj_now - gj_was) - root_delta) * inv_dt;
-            let trail = spin * min(3.8, 6.0 * inverseSqrt(max(dot(spin, spin), 1.0e-10)));
-            let load = gravity - balance + gust + push + jolt * 0.76 - trail*f;
-            let lever = max(0.035,len * (0.65 + 0.35*f));
-            var a = w*w*(goal-u) + load*(f/lever);
-            a -= u * dot(a, u);
-            let wh = w * h;
-            v = (v + a * h) * (1.0 / (1.0 + 2.0 * rub * wh + wh * wh));
-            let vl2 = dot(v, v);
-            if (vl2 > 625.0) { v *= 25.0 * inverseSqrt(vl2); }
-            u = safe_dir(u + v * h, goal);
-            var q = up + u * seg;
-            // hair drags the hair beside it along
-            if (along > 0.0) {
-                let n = by + j;
-                let o4 = guide[n.x].previous.xyz + guide[n.y].previous.xyz + guide[n.z].previous.xyz + guide[n.w].previous.xyz
-                    - (guide[n.x].was.xyz + guide[n.y].was.xyz + guide[n.z].was.xyz + guide[n.w].was.xyz);
-                q = mix(q, to + o4 * 0.25, along);
-            }
-            // head, neck and shoulders. The style may lie a little inside them: never push farther out than where it rests
-            let sm_f = smoothstep(0.06, 0.22, f);
-            for (var c = 0u; c < caps; c++) {
-                let r = round_body(c, q);
-                let clearance = select(0.009 + select(0.0, air.moved.w, c >= 2u) * sm_f, 0.011, c >= 8u);
-                if (r.w < clearance) {
-                    let original = min(round_body(c, to).w + 0.65*(clearance-0.009),clearance);
-                    // The last four capsules already include the outer garment.
-                    let rests = select(original, 0.011, c>=8u && f>0.09);
-                    q += r.xyz * max(rests - r.w, 0.0);
-                    if (rests > r.w) {
-                        v = (v-r.xyz*min(dot(v,r.xyz),0.0))*damp_k;
-                    }
+            blow = blow * mix(0.3, 1.0, f) - v[j];
+            blow -= u * (0.7 * dot(blow, u));
+            a += blow * min(0.8 + 0.19 * length(blow), 5.0);
+            // the hair beside it takes it along
+            let gone = (guide[by.x + j].off.xyz + guide[by.y + j].off.xyz + guide[by.z + j].off.xyz + guide[by.w + j].off.xyz) * 0.25;
+            let pace = (guide[by.x + j].pace.xyz + guide[by.y + j].pace.xyz + guide[by.z + j].pace.xyz + guide[by.w + j].pace.xyz) * 0.25;
+            if (!fresh) { a += (pace - v[j]) * crowd.x + (gone - (x[j] - to)) * (crowd.y * crowd.y); }
+            // near the head the style is kept, short hair altogether; the ends of long hair hardly know of it
+            let firm = max(1.0 - 2.0 * f, 0.0);
+            let w = hold * (0.9 + 0.40 / len * (1.0 - 0.6 * f) + 55.0 * firm * firm * firm);
+            let calm = select(1.1, 5.0, fresh) + 1.3 * w * min(w * 0.12, 1.0);
+            v[j] = (v[j] + h * (a + (to - x[j]) * (w * w) + to_v * calm)) / (1.0 + h * calm + h * h * w * w);
+        }
+        // no kinks run up and down a lock: it rubs on itself
+        let rub = 1.0 - exp(-h * 16.0);
+        for (var j = 1u; j + 1u < N; j++) {
+            if (loose[j] > 0.0) { v[j] = mix(v[j], (v[j - 1u] + v[j + 1u]) * 0.5, rub); }
+        }
+        for (var j = 1u; j < N; j++) {
+            if (loose[j] <= 0.0) { continue; }
+            v[j] *= min(1.0, 14.0 / max(length(v[j]), 1.0e-3));
+            p[j] = x[j] + v[j] * h;
+        }
+        taut();
+        for (var j = 1u; j < N; j++) {
+            if (loose[j] <= 0.0) { continue; }
+            let i = o + j;
+            var q = p[j];
+            if (there) {
+                let on = trunk(q, tc, tq);
+                // (what is combed close to the neck lies as close as that)
+                let close = min(thick, max(trunk(guide[i].now.xyz, tc, tq).w, 0.003) + thick * smoothstep(0.10, 0.25, loose[j]));
+                if (on.w < close) {
+                    let deep = min(close - on.w, select(0.02, 0.004, fresh));
+                    q += on.xyz * deep;
+                    // it goes along with what it lies on, and slides only when pulled hard enough
+                    let wo = spun(vec4<f32>(-tq.xyz, tq.w), q - tc);
+                    let under = (air.trunk[0].xyz + spun(air.trunk[1], wo) - air.trunk[2].xyz - spun(air.trunk[3], wo)) * (inv_dt * h);
+                    var slip = q - x[j] - under;
+                    slip -= on.xyz * dot(slip, on.xyz);
+                    let far = length(slip);
+                    q -= slip * min(0.35 * deep / max(far, 1.0e-7), 1.0);
+                    touch_n[j] = vec4<f32>(on.xyz, 1.0);
                 }
+            }
+            for (var c = 0u; c < arms; c++) {
+                let r = round_arm(c, q);
+                if (r.w < thick) { q += r.xyz * min(thick - r.w, 0.02); touch_n[j] = vec4<f32>(r.xyz, 1.0); }
             }
             // on the head it slides over the skin, as high above it as it lies there at rest
             let on_head = skull(q);
             if (on_head.w < 0.012) {
-                let rests = min(skull(to).w, 0.012);
-                q += on_head.xyz * max(rests - on_head.w, 0.0);
-                v -= on_head.xyz * min(dot(v, on_head.xyz), 0.0);
+                let high = min(skull(guide[i].now.xyz).w, 0.012);
+                if (high > on_head.w) { q += on_head.xyz * (high - on_head.w); touch_n[j] = vec4<f32>(on_head.xyz, 1.0); }
             }
-            // hair does not stretch
-            u = safe_dir(q - up, goal);
-            q = up + u * seg;
-            guide[i].x = vec4<f32>(q, 1.0);
-            guide[i].v = vec4<f32>(v - u * dot(v, u), 0.0);
-            up = q;
-            up_to = to;
-            up_old = x;
+            p[j] = q;
         }
+        // what was pushed aside pulls on the rest; then the lengths to the hair's breadth
+        taut();
+        for (var j = 1u; j < N; j++) {
+            if (loose[j] <= 0.0) { x[j] = p[j]; continue; }
+            p[j] = p[j - 1u] + safe_dir(p[j] - p[j - 1u], vec3<f32>(0.0, -1.0, 0.0)) * long[j];
+            var w = (p[j] - x[j]) * inv_h;
+            // being pushed out of something is no swing
+            if (touch_n[j].w > 0.5) { w -= touch_n[j].xyz * max(dot(w - v[0], touch_n[j].xyz), 0.0); }
+            v[j] = w;
+            x[j] = p[j];
+        }
+        x[0] = p[0];
+    }
+    guide[o].x = vec4<f32>(p[0], 1.0);
+    guide[o].v = vec4<f32>(ride, 0.0);
+    for (var j = 1u; j < N; j++) {
+        guide[o + j].x = vec4<f32>(x[j], 1.0);
+        guide[o + j].v = vec4<f32>(select(v[j], vec3<f32>(0.0), fresh), 0.0);
+        if (fresh) { guide[o + j].off = vec4<f32>(x[j] - guide[o + j].now.xyz, 0.0); }
     }
 }
 
@@ -362,6 +472,11 @@ fn place(@builtin(global_invocation_id) g: vec3<u32>) {
     if (fly > 0.0) {
         p += up * sin(f * 3.14159) * fly * (0.004 + 0.011 * id) * long * (1.0 - ga);
         p += (up * abs(s1) * 0.0055 + side * s2 * 0.0045) * fly * smoothstep(0.15, 0.9, f) * long;
+    }
+    if (air.trunk[0].w > 0.5 && s > 0.05 && ga < 0.5) {
+        let on = trunk(p, air.trunk[0].xyz, air.trunk[1]);
+        let least = 0.0015 + 0.003 * r2;
+        if (on.w < least) { p += on.xyz * min(least - on.w, 0.03); }
     }
     if (seg_i == 0u) { p = root; }
     out[i * 2u] = vec4<f32>(air.head.xyz + p, f);

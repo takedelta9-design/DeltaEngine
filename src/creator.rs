@@ -5,6 +5,10 @@
 // Grab the skin and only that place moves (the wheel sets how much skin comes along); with Shift the whole shape follows instead.
 #[path = "groom.rs"]
 pub mod groom;
+#[path = "sway.rs"]
+mod sway;
+#[path = "rind.rs"]
+pub mod rind;
 #[path = "marks.rs"]
 pub mod marks;
 #[path = "cloth.rs"]
@@ -86,7 +90,9 @@ pub struct Scene {
     extra: Vec<marks::Mark>,          // what else is drawn over the picture
     scalp: Vec<f32>,                  // how much the roots of the hair hide the skin
     pub tick: std::cell::Cell<f32>,   // seconds lived since the last picture: the hair moves on the GPU, once a picture
-    round: Vec<(usize, Vec3, Vec3, f32)>, // what hair cannot fall through: bone, two ends and radius, on the body as modelled
+    round: Vec<(usize, Vec3, Vec3, f32)>, // the arms, for hair: bone, two ends and radius, on the body as modelled
+    pub rind: Option<rind::Rind>,         // neck, shoulders and trunk with the clothes, for hair (only who has hair that reaches them)
+    pub borne: std::cell::Cell<Option<(Vec3, glam::Quat)>>, // where that stood in the last picture, from the head
     was: Option<(Box<[Recipe; 7]>, f32)>, // the shape before this one, and how far the change has come
     pub cloth: cloth::Wardrobe,       // what is worn (cloth.rs)
     bank: Option<std::sync::Arc<Bank>>,   // recorded movement, and the person in it
@@ -235,7 +241,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().map(human::around).flat_map(|f| (0..f.len()).map(move |k| [f[k].min(f[(k + 1) % f.len()]), f[k].max(f[(k + 1) % f.len()])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -299,6 +305,7 @@ impl Scene {
         }
         self.soft = Some(next_soft);
         self.round = self.bodies();
+        self.rind = None;
         self.skull = self.skull_map();
         self.made += 1;
         if let Some(m) = &mut self.mover {
@@ -451,21 +458,12 @@ impl Scene {
     // head, neck, shoulders, back and upper arms as round bodies, as thick as this person is
     fn bodies(&self) -> Vec<(usize, Vec3, Vec3, f32)> {
         let (d, r) = (&self.d, &self.rest);
-        let hd = d.bone("head");
         let j = |n: &str| r.j[d.bone(n)];
-        let hy = r.j[hd].y;
-        let c = r.p[..d.nb].iter().zip(&self.hang).filter(|q| *q.1 == hd && q.0.y > hy).fold((Vec3::ZERO, 0.0), |a, q| (a.0 + *q.0, a.1 + 1.0));
-        let c = c.0 / c.1;
-        let x = Vec3::X * 0.065;
         let l = [
-            ("head", c - Vec3::Z * 0.03, c + Vec3::Z * 0.02),
-            ("neck02", j("neck01"), r.j[hd]),
-            ("spine01", j("spine03") + x, j("neck01") + x - Vec3::Y * 0.03),
-            ("spine01", j("spine03") - x, j("neck01") - x - Vec3::Y * 0.03),
-            ("clavicle.L", j("clavicle.L"), j("upperarm01.L")),
             ("upperarm01.L", j("upperarm01.L"), j("lowerarm01.L")),
-            ("clavicle.R", j("clavicle.R"), j("upperarm01.R")),
             ("upperarm01.R", j("upperarm01.R"), j("lowerarm01.R")),
+            ("lowerarm01.L", j("lowerarm01.L"), j("wrist.L")),
+            ("lowerarm01.R", j("lowerarm01.R"), j("wrist.R")),
         ];
         let mut q: Vec<f32> = Vec::with_capacity(512);
         l.into_iter().map(|(n, a, b)| {
@@ -524,14 +522,10 @@ impl Scene {
         (c - j, sum.iter().zip(&all).map(|(s, a)| if *a > 0.0 { s / a } else { 0.0 }).collect())
     }
     pub fn caps(&self) -> impl Iterator<Item = (Vec3, Vec3, f32)> + '_ {
-        self.round.iter().take(12).map(|(b, p, q, r)| {
+        self.round.iter().map(|(b, p, q, r)| {
             let at = |v: Vec3| self.pose.t[*b] + self.pose.r[*b] * (v - self.rest.j[*b]);
             (at(*p), at(*q), *r)
-        }).chain(self.cloth.hair_contacts().into_iter().flatten()).take(12)
-    }
-    // the style already hangs the way hair does on an upright head: only what changes when the head tilts is left to pull
-    pub fn hair_pull(&self) -> Vec3 {
-        (self.pose.r[self.d.bone("head")] * Vec3::Y - Vec3::Y) * 9.81
+        })
     }
     pub fn breeze(&self) -> Vec3 {
         let t = self.clock;
@@ -665,6 +659,11 @@ impl Scene {
         }
         cloth::step(self, dt);
         bags::hang(self, dt);
+        if self.c.hair > 0 && self.c.style.falls() {
+            let mut rind = self.rind.take().unwrap_or_else(|| rind::Rind::new(&self.d, &self.rest));
+            rind.make(&self.rest, &self.pose, &self.body, &self.cloth);
+            self.rind = Some(rind);
+        }
     }
     // what their flesh can meet besides themselves: the chair or the bed they are on, or the ground
     pub(super) fn touches(&self) -> human::touch::Around {
@@ -1077,6 +1076,8 @@ impl Scene {
             planted: 0,
             tick: Default::default(),
             round: vec![],
+            rind: None,
+            borne: Default::default(),
             was: None,
             cloth: Default::default(),
             bank,
@@ -2309,6 +2310,11 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                     v.at = p.y + num("--follow", 0.06);
                     v.on = [p.x, p.z];
                 }
+                // --pick 20,50,90: only these pictures; the hair goes on in between without being drawn
+                if arg("--pick").is_some_and(|l| !l.split(',').any(|n| n.parse() == Ok(i))) {
+                    st.only_hair(&s, i as f32 / 60.0);
+                    continue;
+                }
                 st.draw(&s, &v, i as f32 / 60.0);
                 // --sway out.txt: how the longest strands behind the head hang, in every picture
                 if let Some(f) = arg("--sway") {
@@ -2738,6 +2744,8 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 }
             }
         }
+        // creator hair [--styles "long straight,ponytail"]: how it moves, without drawing
+        Some("hair") => sway::check(&st, &mut s, arg("--styles").map_or("long straight,ponytail,bob,long braid", |x| x)),
         // creator cloth: is the slope right, how fast is a step, does skin show through
         Some("cloth") => cloth::check(&mut s),
         _ => live(st, s, v),
