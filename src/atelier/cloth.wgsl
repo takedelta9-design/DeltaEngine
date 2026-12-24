@@ -55,6 +55,7 @@ struct Hinge {
 const NONE: u32 = 0xffffffffu;
 const SKIN: f32 = 0.006;  // how far cloth lies off the skin
 const THICK: f32 = 0.005; // how close two layers come
+const GENTLE: f32 = 0.6;  // m/s of one layer past another
 const GIVE: f32 = 0.004;  // pushed together it gives: it folds instead
 const RING: u32 = 32u;
 const STRIDE: u32 = 40u;
@@ -122,7 +123,7 @@ fn find_body(@builtin(global_invocation_id) id: vec3<u32>) {
         far[k] = 1e9;
     }
     let ahead = pts[i].v * u.a.y;
-    let reach = 0.025 + min(length(ahead), 0.04);
+    let reach = 0.03 + min(length(ahead), 0.04);
     let mid = pts[i].x + ahead * 0.5;
     let dim = vec3<i32>(u.grid.xyz);
     let lo = vec3<i32>(floor((mid - reach - u.grid_lo.xyz) / u.grid_lo.w));
@@ -140,13 +141,19 @@ fn find_body(@builtin(global_invocation_id) id: vec3<u32>) {
                         if (best[k] == t) { seen = true; }
                     }
                     if (seen) { continue; }
+                    // how near they come anywhere on the way: a running leg goes further in a picture than the reach
                     let v = corner(t);
-                    let a = body_at(v.x, 0.5);
-                    let b = body_at(v.y, 0.5);
-                    let cc = body_at(v.z, 0.5);
-                    let s = closest(mid, a, b, cc);
-                    let to = a * s.x + b * s.y + cc * s.z - mid;
-                    var d = dot(to, to);
+                    var d = 1e9;
+                    for (var j = 0u; j < 3u; j++) {
+                        let at = f32(j) * 0.5;
+                        let a = body_at(v.x, at);
+                        let b = body_at(v.y, at);
+                        let cc = body_at(v.z, at);
+                        let there = pts[i].x + ahead * at;
+                        let s = closest(there, a, b, cc);
+                        let to = a * s.x + b * s.y + cc * s.z - there;
+                        d = min(d, dot(to, to));
+                    }
                     if (d >= reach * reach || d >= far[7]) { continue; }
                     var tt = t;
                     for (var k = 0u; k < 8u; k++) {
@@ -385,6 +392,9 @@ fn layers(@builtin(global_invocation_id) id: vec3<u32>) {
             if (d >= THICK || d < -0.012 || dot(beside, beside) > 0.003 * 0.003) { continue; }
             // the two slide on each other with some grip
             let went = (p.x - p.q) - ((a - pts[v.x].q) * s.x + (b - pts[v.y].q) * s.y + (c - pts[v.z].q) * s.z);
+            // Layers meeting gently rest on each other. Ones flung through each other are let through: held on the side they were seen,
+            // a half crossed fold is pulled both ways and ties itself into a knot that never comes undone
+            if (length(went) > GENTLE * u.a.x) { continue; }
             let slid = went - n * dot(went, n);
             let grip = min(u.b.y * (THICK - d) / max(length(slid), 1e-9), 1.0) * 0.5;
             // no harder than stops them coming together, and a little: a push all at once becomes speed, and the cloth jumps

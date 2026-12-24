@@ -212,7 +212,7 @@ impl Sim {
         let params: [[f32; 4]; 10] = [
             [dt / steps, dt, f.stretch, f.shear],
             [f.bend, f.friction, f.air, f.calm],
-            [f.density, around.floor, f.friction * 0.5, 0.0],
+            [f.density, around.floor, f.friction * 0.15, 0.0],
             u([self.n[0] as u32, self.n[1] as u32, self.n[2] as u32, steps as u32]),
             v(block.at, if around.block.is_some() { 1.0 } else { 0.0 }),
             v(block.way, block.half),
@@ -223,20 +223,24 @@ impl Sim {
         ];
         q.write_buffer(&self.params, 0, bytemuck::cast_slice(&params));
         let mut e = dv.create_command_encoder(&Default::default());
-        e.clear_buffer(&self.hash, 0, None);
         e.clear_buffer(&self.work, 0, Some(4)); // which small step
-        {
+        // the cloth looks for itself again halfway: what moves fast is elsewhere by then, and a layer not seen goes through
+        let steps = steps as u32;
+        for (half, (from, to)) in [(0, steps / 2), (steps / 2, steps)].into_iter().enumerate() {
+            e.clear_buffer(&self.hash, 0, None);
             let mut pass = e.begin_compute_pass(&Default::default());
             let mut run = |k: &(wgpu::ComputePipeline, wgpu::BindGroup, u32)| {
                 pass.set_pipeline(&k.0);
                 pass.set_bind_group(0, &k.1, &[]);
                 pass.dispatch_workgroups(k.2, 1, 1);
             };
-            self.once.iter().for_each(&mut run);
-            for _ in 0..steps as u32 {
+            self.once.iter().skip(half).for_each(&mut run); // (the body's triangles were found for the whole picture)
+            for _ in from..to {
                 self.start.iter().chain(&self.hold).chain(&self.end).for_each(&mut run);
             }
-            run(&self.finish);
+            if half == 1 {
+                run(&self.finish);
+            }
         }
         q.submit([e.finish()]);
     }
