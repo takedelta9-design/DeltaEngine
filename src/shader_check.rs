@@ -21,6 +21,8 @@ fn programs_are_sound() {
         ("grass", vec![GROUND, w!("grass.wgsl")]),
         ("homes and rooms", vec![w!("build.wgsl"), w!("homes.wgsl"), w!("finish.wgsl"), w!("rooms.wgsl")]),
         ("country", vec![w!("country.wgsl")]),
+        ("city streets", vec![w!("city.wgsl"), w!("streets.wgsl")]),
+        ("city things", vec![w!("city.wgsl"), w!("kit.wgsl")]),
         ("yards", vec![w!("build.wgsl"), w!("homes.wgsl"), w!("finish.wgsl"), w!("rooms.wgsl"), w!("yards.wgsl")]),
         ("bird", vec![sea, w!("treewind.wgsl"), w!("bird.wgsl")]),
         ("flocks", vec![w!("flock.wgsl")]),

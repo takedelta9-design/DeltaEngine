@@ -305,6 +305,7 @@ pub fn book(dir: &std::path::Path, told: &(dyn Fn(f32) + Sync)) -> Result<Book, 
 }
 // once, when a world is loaded, before the maps go to the card
 pub fn load(told: &(dyn Fn(f32) + Sync)) {
+    downtown::load();
     TOWNS.get_or_init(|| {
         let t0 = Instant::now();
         match book(landmap::dir().as_ref(), told) {
@@ -670,7 +671,8 @@ fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
 // the highest roof or bridge over a place that is not above `most`
 pub fn top(p: Vec2, most: f32) -> Option<f32> {
     let p = world::to_abs2(p);
-    get()?.at(p).filter_map(|s| {
+    let city = downtown::get().and_then(|c| c.top(c.mine(p), most));
+    let old = get().into_iter().flat_map(|t| t.at(p)).filter_map(|s| {
         let q = s.mine(p);
         let roof = (q.x.abs() <= s.half.x && q.y.abs() <= s.half.y).then(|| s.roof(q)).filter(|h| *h <= most);
         // a house somebody is near to has floors, stairs and tables
@@ -679,7 +681,8 @@ pub fn top(p: Vec2, most: f32) -> Option<f32> {
         let t = get()?;
         let against = t.blocks(s.k).iter().filter(|b| !b.bare && q.cmpge(b.lo).all() && q.cmple(b.hi).all()).map(|b| s.foot + b.top).filter(|h| *h <= most);
         own.into_iter().chain(against).max_by(f32::total_cmp)
-    }).max_by(f32::total_cmp)
+    });
+    old.chain(city).max_by(f32::total_cmp)
 }
 // how far somebody who is round, `r` wide, whose feet are at `y` has to move to be out of every wall. What is not higher than `step` over the feet
 // does not count, nor what begins above their head
@@ -693,8 +696,18 @@ pub fn out_whole(p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
     out_of(p, y, r, tall, step, false)
 }
 fn out_of(p: Vec2, y: f32, r: f32, tall: f32, step: f32, rooms: bool) -> Vec2 {
-    let Some(t) = get() else { return Vec2::ZERO };
     let mut by = Vec2::ZERO;
+    if let Some(c) = downtown::get() {
+        let q = c.mine(world::to_abs2(p));
+        for _ in 0..4 {
+            let m = c.out(q + by, y, r, tall, step);
+            by += m;
+            if m.length() < 0.005 {
+                break;
+            }
+        }
+    }
+    let Some(t) = get() else { return by };
     // where a post, a wall and a fence meet, out of one can be into the next: go round again until clear of all
     for _ in 0..8 {
         let was = by;
@@ -721,7 +734,7 @@ fn out_of(p: Vec2, y: f32, r: f32, tall: f32, step: f32, rooms: bool) -> Vec2 {
     by
 }
 // how far somebody round, `r` wide, at q has to move to be clear of a box of half `half` round 0
-fn push_out(q: Vec2, half: Vec2, r: f32) -> Vec2 {
+pub fn push_out(q: Vec2, half: Vec2, r: f32) -> Vec2 {
     let d = q - q.clamp(-half, half);
     let l = d.length();
     if l >= r {
@@ -735,7 +748,7 @@ fn push_out(q: Vec2, half: Vec2, r: f32) -> Vec2 {
     }
 }
 // how far along a ray from o it enters the box lo..hi, if it does before `far`
-fn into_box(o: Vec3, d: Vec3, lo: Vec3, hi: Vec3, far: f32) -> Option<f32> {
+pub fn into_box(o: Vec3, d: Vec3, lo: Vec3, hi: Vec3, far: f32) -> Option<f32> {
     let (mut t0, mut t1) = (0.0f32, far);
     for k in 0..3 {
         if d[k].abs() < 1e-7 {
@@ -752,8 +765,8 @@ fn into_box(o: Vec3, d: Vec3, lo: Vec3, hi: Vec3, far: f32) -> Option<f32> {
 // how far along a ray the first wall, roof or bridge is. The ray is short: what stands closer to its begin than 14 m is looked at
 pub fn hit(o: Vec3, d: Vec3, far: f32) -> Option<f32> {
     let p = world::to_abs2(Vec2::new(o.x, o.z));
-    let mut best = None;
-    let t = get()?;
+    let mut best = downtown::get().and_then(|c| { let q = c.mine(p); c.hit(Vec3::new(q.x, o.y, q.y), d, far) });
+    let Some(t) = get() else { return best };
     for s in t.at(p) {
         let q = s.mine(p);
         let f = Vec2::new(d.x, d.z);
@@ -1043,6 +1056,7 @@ pub struct Homes {
     bg_sun: Vec<wgpu::BindGroup>,
     seen: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
     close: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
+    pub city: Option<(downtown::Drawn, downtown::Eye)>, // where the world has one
 }
 const CORNERS: u32 = 42; // MASS_CORNERS in build.wgsl
 pub struct Look3<'a> {
@@ -1054,15 +1068,17 @@ pub struct Look3<'a> {
 }
 impl Homes {
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
-        let t = get().filter(|t| !t.inst.is_empty())?;
+        let city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
+        let t = get().filter(|t| !t.inst.is_empty() || city.is_some())?;
         let d = &gpu.device;
-        let init = |label, data: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage });
+        // (beside a city there may be no village at all)
+        let init = |label, data: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: if data.is_empty() { &[0u8; 256] } else { data }, usage });
         let buf = init("homes", bytemuck::cast_slice(&t.masses), wgpu::BufferUsages::VERTEX);
         let buildings = init("buildings", bytemuck::cast_slice(&t.inst), wgpu::BufferUsages::STORAGE);
         let openings = init("openings", bytemuck::cast_slice(if t.openings.is_empty() { &[[0u32; 4]][..] } else { &t.openings }), wgpu::BufferUsages::STORAGE);
         let m = shader(gpu, "homes", &crate::rooms::source());
         let store = |label, size: usize| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let (houses, nears) = (store("houses", crate::rooms::MOST * crate::rooms::HOUSE), store("houses near by", t.inst.len() * 4));
+        let (houses, nears) = (store("houses", crate::rooms::MOST * crate::rooms::HOUSE), store("houses near by", t.inst.len().max(1) * 4));
         let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Float32x3, 3 => Uint32];
         let buffers = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Mass>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &attrs })];
         let draw = d.render_pipe(&wgpu::RenderPipelineDescriptor {
@@ -1100,7 +1116,7 @@ impl Homes {
         let bg_casc = which.iter().map(|w| group(&casc, &[g0(), b253(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub("homes sun", &[0u8; 64]));
         let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), b253(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Homes { walls, houses, nears, openings, buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, seen: Default::default(), close: Default::default() })
+        Some(Homes { walls, houses, nears, openings, buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, seen: Default::default(), close: Default::default(), city })
     }
     // a house has rooms from now on (which of `houses` it is, + 1), or none any more (0)
     pub fn mark(&self, q: &wgpu::Queue, k: u32, v: u32) {
@@ -1113,12 +1129,14 @@ impl Homes {
     }
     // which of them can be seen. eye from the middle of the world; vp for places counted from the eye
     pub fn pick(&self, eye: glam::DVec3, vp: Mat4, far: f32) {
+        if let Some((c, e)) = &self.city {
+            e.pick(c, eye, vp, far);
+        }
         let Some(t) = get() else { return };
         let (mut seen, mut close) = (self.seen.borrow_mut(), self.close.borrow_mut());
         (seen.clear(), close.clear());
         // the four sides of what the camera sees
-        let r = vp.transpose();
-        let sides = [r.w_axis + r.x_axis, r.w_axis - r.x_axis, r.w_axis + r.y_axis, r.w_axis - r.y_axis].map(|p| p / p.truncate().length());
+        let sides = downtown::sides(vp);
         for (small, (mid, wide, y, l)) in t.parts.iter().map(|p| (false, p)).chain(t.fine.iter().map(|p| (true, p))) {
             let d = off(DVec2::new(eye.x, eye.z), *mid);
             let gap = d.length() - wide;
@@ -1143,6 +1161,9 @@ impl Homes {
         l.iter().for_each(|r| p.draw(0..CORNERS, r.clone()));
     }
     pub fn draw(&self, p: &mut wgpu::RenderPass) {
+        if let Some((c, e)) = &self.city {
+            e.draw(c, p);
+        }
         let l = self.seen.borrow();
         if !l.is_empty() {
             p.set_pipeline(&self.draw);
@@ -1152,6 +1173,9 @@ impl Homes {
     }
     // into a cascade of the shadow maps (without rays)
     pub fn shade(&self, p: &mut wgpu::RenderPass, c: usize) {
+        if let Some((t, e)) = &self.city {
+            e.shade(t, p, c);
+        }
         let l = self.close.borrow();
         if !l.is_empty() {
             p.set_pipeline(&self.casc);
@@ -1162,7 +1186,7 @@ impl Homes {
     // into a map of the sun at close range, where the people get their shadows from. m: from places counted from the camera
     pub fn cast(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
         let l = self.close.borrow();
-        if l.is_empty() {
+        if l.is_empty() && self.city.is_none() {
             return;
         }
         q.write_buffer(&self.suns[k], 0, bytemuck::cast_slice(&m.to_cols_array()));
@@ -1177,6 +1201,10 @@ impl Homes {
         p.set_pipeline(&self.sun);
         p.set_bind_group(0, &self.bg_sun[k], &[]);
         self.show(&mut p, &l);
+        if let Some((c, s)) = &self.city {
+            s.sun(q, k, m);
+            s.cast(c, &mut p, k);
+        }
     }
 }
 
