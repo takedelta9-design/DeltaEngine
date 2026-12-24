@@ -1042,8 +1042,10 @@ impl Sim<'_> {
                 if let Some(o) = self.lives.open.iter_mut().find(|o| o.who == on.person && o.what == self.lives.keys[all] && o.since == call.since) {
                     o.till = call.day;
                 }
-                let (because, text, place) = (self.root(&mut root, &on, call.day), self.lives.text("a stranger came and helped"), on.place);
-                self.lives.remember(on.person, JOY, thing("stranger"), 0.45, call.day, &mut |l| l.write(Happening { day: call.day, who: on.person, by: NONE, and: NONE, text, place, because, card: ci as u32 }), text);
+                // (within the year, as everything that comes of it)
+                let day = call.day.min(self.now() + YEAR - 1);
+                let (because, text, place) = (self.root(&mut root, &on, day), self.lives.text("a stranger came and helped"), on.place);
+                self.lives.remember(on.person, JOY, thing("stranger"), 0.45, day, &mut |l| l.write(Happening { day, who: on.person, by: NONE, and: NONE, text, place, because, card: ci as u32 }), text);
             }
             let well = deed.is_some() || w.alone > 0.0 && d.f() < w.alone;
             let t = &mut self.lives.tally[all][dec];

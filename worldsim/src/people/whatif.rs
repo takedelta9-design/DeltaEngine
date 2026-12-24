@@ -40,6 +40,10 @@ pub fn goes_on(s: &Sim, dir: &Path) {
         let clock = std::time::Instant::now();
         let mid = x.clone().morning(&was, x.now() + 165);
         let v_ = clock.elapsed().as_secs_f32();
+        for day in [1, 40, 165, 300, YEAR] {
+            let m = if day == 165 { mid.clone() } else { x.clone().morning(&was, x.now() + day) };
+            println!("WHATIF the city on day {day}: {:?}", m.plan_wrong(x.now() + day).iter().map(|w| w.1).collect::<Vec<_>>());
+        }
         let b = living::Living::shown(&mid, &l, view, x.now() + 165);
         // the words among the numbers by their names, the rest one by one
         let parts = |o: &[u32]| -> (serde_json::Value, Vec<u32>) { let n = 16 + o[9] as usize / 4; (serde_json::from_slice(&o[16..n].iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap(), o[n..].to_vec()) };

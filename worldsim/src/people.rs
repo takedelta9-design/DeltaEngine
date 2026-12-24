@@ -1,4 +1,4 @@
-// People: who came to the finished land, the families they had and the places they built, year by year, 300 years long. Everybody has a record of
+// People: who came to the finished land, the families they had and the places they built, year by year, from 1727 to today. Everybody has a record of
 // their own: parents, partner, children, home, what happened to them; nobody is only a number. It works from the files of a finished world alone,
 // so worlds of before can get people as well (`worldsim people <folder>`). What it leaves: people.bin (all of them, see `write`), people.html
 // (the same to read in a browser) and making_people.bin (pictures for the loading screen).
@@ -16,33 +16,36 @@ pub mod ahead;
 pub mod book;
 pub mod jobs;
 pub mod fallen;
+mod grows;
 mod homes;
 mod ills;
-mod keep;
+pub(crate) mod keep;
 pub mod lives;
 pub mod living;
 pub mod map;
 pub mod roads;
+mod settled;
+pub mod street;
 pub mod town;
 pub mod trades;
 mod whatif;
 mod work;
 use homes::{Deal, Estate, Got};
 use ills::{Case, Strain, Wave, GERMS};
-use trades::{K, W};
+use trades::{over, K, W};
 use work::{End as Ended, Firm, Market, Spell, Why};
 
-pub const YEARS: i32 = 300;
+pub const FIRST: i32 = 1727; // the year in which the first of them came: year 1 of all that is counted here
+pub const YEARS: i32 = 299; // until New Year 2026, when the game begins
 const AHEAD: i32 = 2; // so many years more are worked out while a world is made, to keep land free for what will be built in them
-const GOAL: f32 = 57_000.0; // where it is heading; it ends at 50,000 and some, for the last years are slow ones
 const STAY: i32 = 6 * YEAR; // who has moved stays for a while
 const YEAR: i32 = 365; // days; day 0 is the first of year 1
 pub const NONE: u32 = u32::MAX;
 const ALIVE: i32 = i32::MAX;
 const N: usize = 512; // cells of 512 m
 const R: usize = 1024; // the grid of the paths, cells of 256 m
-const REGIONS: usize = 5;
-const REACH: f32 = 15_000.0; // how far from its first place a region spreads: wilderness lies between them
+const REACH: f32 = 9_600.0; // how far from the city the villages lie at most: behind them is wilderness
+const APART: f32 = 4_900.0; // and how much room the city has for itself
 
 // ---- The land, as far as it matters to people
 pub struct Land {
@@ -195,7 +198,8 @@ struct Home {
     from: i32,
     to: i32,
     who: Vec<u32>, // the first one speaks for it
-    plot: u32,
+    plot: u32,   // which one of its place; in the city: which of the rooms there (city/)
+    space: f32,  // square metres, in the city
     owner: u32,  // NONE: the parish
     since: i32,  // since when it is theirs
     free: i32,   // the day the last one left
@@ -205,6 +209,11 @@ struct Home {
     worth: f32,  // at the end of last year
     built: bool, // by a building firm, for money
     notice: i32, // the day the tenants were told to go; 0: they were not
+}
+impl Home {
+    fn new(day: i32) -> Home {
+        Home { key: 0, place: 0, from: day, to: ALIVE, who: vec![], plot: NONE, space: 0.0, owner: NONE, since: day, free: day, rent: 0.0, owed: 0.0, leased: day, worth: 0.0, built: false, notice: 0 }
+    }
 }
 #[derive(Clone)]
 pub struct Place {
@@ -304,6 +313,8 @@ struct Sim<'a> {
     lives: lives::Lives,
     deals: Vec<Deal>, // all that ever happened to houses
     estate: Estate,
+    ways: grows::Ways,
+    town: crate::city::grown::Town, // the plan of the city: every house and every room of it
 }
 impl Sim<'_> {
     // Chance comes from what it is about, whom, and when. There is no row of numbers everybody shares: what comes to one changes nothing for
@@ -319,6 +330,11 @@ impl Sim<'_> {
     }
     fn age(&self, p: u32, day: i32) -> f32 {
         (day - self.all[p as usize].born) as f32 / YEAR as f32
+    }
+    // the day on which somebody from elsewhere came
+    fn since(&self, p: u32) -> i32 {
+        let q = &self.all[p as usize];
+        if q.from == NONE { q.moved } else { i32::MIN }
     }
     fn place(&self, p: u32) -> u32 {
         self.homes[self.all[p as usize].home as usize].place
@@ -358,7 +374,7 @@ impl Sim<'_> {
     // ---- Homes
     fn open(&mut self, place: u32, day: i32, by: u32) -> u32 {
         let plot = self.plot(place);
-        self.homes.push(Home { key: hash2(by as i32, day, 0x40e), place, from: day, to: ALIVE, who: vec![], plot, owner: NONE, since: day, free: day, rent: 0.0, owed: 0.0, leased: day, worth: 0.0, built: false, notice: 0 });
+        self.homes.push(Home { key: hash2(by as i32, day, 0x40e), place, plot, ..Home::new(day) });
         self.homes.len() as u32 - 1
     }
     // a piece of land to build on, the nearest to the middle that is free
@@ -385,6 +401,7 @@ impl Sim<'_> {
         }
     }
     fn enter(&mut self, p: u32, home: u32, day: i32) {
+        let home = self.stands_again(home, day);
         self.leave(p, day);
         self.all[p as usize].home = home;
         self.went.push((day, p, home));
@@ -393,7 +410,9 @@ impl Sim<'_> {
             self.estate.vacant[place].retain(|h| *h != home);
         }
         self.homes[home as usize].who.push(p);
-        if self.homes[home as usize].to != ALIVE {
+        if self.homes[home as usize].to != ALIVE && self.in_town(self.homes[home as usize].place) {
+            self.homes[home as usize].to = ALIVE;
+        } else if self.homes[home as usize].to != ALIVE {
             // on the same ground as before, if nothing else has been built there
             let (place, old) = (self.homes[home as usize].place, self.homes[home as usize].plot);
             let (empty, freed) = (&mut self.places[place as usize].empty, &mut self.freed);
@@ -437,8 +456,8 @@ impl Sim<'_> {
     // ---- Living and dying
     fn die(&mut self, p: u32, day: i32, cause: Cause) {
         let home = self.all[p as usize].home;
-        // whoever comes by ship this year is there from the day it lands
-        let day = day.max(self.homes[home as usize].from);
+        // whoever comes from elsewhere this year is there from that day on
+        let day = day.max(self.homes[home as usize].from).max(self.since(p));
         self.stop(p, day, Why::Died);
         self.leave(p, day);
         let q = &mut self.all[p as usize];
@@ -574,7 +593,7 @@ impl Sim<'_> {
         let born = day - (years * YEAR as f32) as i32 - d.below(300) as i32;
         let same = d.luck(0.04);
         let id = self.all.len() as u32;
-        self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: i32::MIN, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![], owns: vec![] });
+        self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: day, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![], owns: vec![] });
         self.homes[home as usize].who.push(id);
         self.living.push(id);
         id
@@ -583,37 +602,42 @@ impl Sim<'_> {
     fn ship(&mut self, place: u32, folk: usize, about: usize, day: i32, d: &mut Dice) -> usize {
         let start = self.all.len();
         while self.all.len() - start < about {
-            let families = self.lists[folk].families.len();
-            let family = (folk << 8 | d.below(families)) as u16;
-            let home = self.open(place, day, d.next() as u32);
-            if d.luck(0.25) {
-                let (w, y) = (d.luck(0.45), d.range(19.0, 34.0));
-                let p = self.stranger(folk, family, w, y, home, day, d);
-                self.raised(home, p, day);
-                continue;
-            }
-            let hers = d.range(20.0, 38.0);
-            let his = (hers + d.range(-2.0, 7.0)).max(19.5);
-            let of = (folk << 8 | d.below(families)) as u16;
-            let w = self.stranger(folk, of, true, hers, home, day, d);
-            let m = self.stranger(folk, family, false, his, home, day, d);
-            (self.all[w as usize].same, self.all[m as usize].same) = (false, false);
-            (self.all[w as usize].partner, self.all[m as usize].partner) = (m, w);
-            self.raised(home, m, day);
-            let wed = (d.range(18.0, hers.min(26.0)).max(18.0)).min(hers - 0.5);
-            let on = (self.all[w as usize].born + (wed * YEAR as f32) as i32 + 1).max(self.all[m as usize].born + 18 * YEAR + 1).min(day - 60);
-            self.events.push(Event { day: on, kind: Kind::Wed, place: NONE, a: w, b: m });
-            let mut next = on + 300 + d.below(500) as i32;
-            while next < day - 30 && d.luck(0.72) {
-                let k = self.child(w, m, next);
-                (self.all[k as usize].from, self.all[k as usize].busy) = (NONE, day);
-                next += 560 + d.below(900) as i32;
-            }
+            let (by, alone) = (d.next() as u32, d.luck(0.25));
+            let home = self.new_home(place, day, by, if alone { 1 } else { 4 }, 0.0);
+            let head = self.household(folk, home, day, alone, d);
+            self.first_in(home, head, day);
         }
         for p in start..self.all.len() {
             self.tell(day, Kind::Came, p as u32, NONE, place);
         }
         self.all.len() - start
+    }
+    // one household from elsewhere moves into this home; who speaks for it
+    fn household(&mut self, folk: usize, home: u32, day: i32, alone: bool, d: &mut Dice) -> u32 {
+        let families = self.lists[folk].families.len();
+        let family = (folk << 8 | d.below(families)) as u16;
+        if alone {
+            let (w, y) = (d.luck(0.45), d.range(19.0, 34.0));
+            return self.stranger(folk, family, w, y, home, day, d);
+        }
+        let hers = d.range(20.0, 38.0);
+        let his = (hers + d.range(-2.0, 7.0)).max(19.5);
+        let of = (folk << 8 | d.below(families)) as u16;
+        let w = self.stranger(folk, of, true, hers, home, day, d);
+        let m = self.stranger(folk, family, false, his, home, day, d);
+        (self.all[w as usize].same, self.all[m as usize].same) = (false, false);
+        (self.all[w as usize].partner, self.all[m as usize].partner) = (m, w);
+        let wed = (d.range(18.0, hers.min(26.0)).max(18.0)).min(hers - 0.5);
+        let on = (self.all[w as usize].born + (wed * YEAR as f32) as i32 + 1).max(self.all[m as usize].born + 18 * YEAR + 1).min(day - 60);
+        self.events.push(Event { day: on, kind: Kind::Wed, place: NONE, a: w, b: m });
+        let mut next = on + 300 + d.below(500) as i32;
+        while next < day - 30 && d.luck(lerp(0.72, 0.5, self.era(150, 260))) {
+            let k = self.child(w, m, next);
+            let q = &mut self.all[k as usize];
+            (q.from, q.busy, q.moved) = (NONE, day, day);
+            next += 560 + d.below(900) as i32;
+        }
+        m
     }
 
     // ---- Places
@@ -637,7 +661,13 @@ impl Sim<'_> {
         format!("Place {}", self.places.len() + 1)
     }
     fn found(&mut self, at: (f32, f32), region: usize, mother: u32, folk: usize, day: i32) -> u32 {
+        // the city stands on dry ground, to the metre: its plan is drawn from there
+        let city = self.places.is_empty();
+        let at = if city { self.land.dry_near(at, 14.0, 215.0).map_or(at, |q| (q.0.round(), q.1.round())) } else { at };
         let name = self.name_place(at, folk);
+        if city {
+            self.town = crate::city::grown::Town::found(self.land, at, self.land.seed, &name);
+        }
         self.places.push(Place { name, at, region, from: day, to: ALIVE, mother, founder: NONE, pop: 0, peak: 0, food: 0.0, room: 60.0, suits: [1.0; K], market: Market::new(), sick: 0, hit: 0, fever: 0.0, empty: BinaryHeap::new(), plots: 0, dear: 0.8, chest: 0.0 });
         self.estate.vacant.push(vec![]);
         self.estate.rich.push(vec![]);
@@ -675,7 +705,7 @@ impl Sim<'_> {
     }
     // the easiest way on foot from one place to another, rather where somebody has walked before
     fn link(&mut self, a: u32, b: u32, day: i32) -> bool {
-        let (p, q) = (self.places[a as usize].at, self.places[b as usize].at);
+        let (p, q) = (self.door(a, self.places[b as usize].at), self.door(b, self.places[a as usize].at));
         let to = |v: f32| (v / LONG * R as f32).floor() as i32;
         let (ax, ay) = (to(p.0), to(p.1));
         let (bx, by) = (to(p.0 + wrap(q.0 - p.0)), to(p.1 + wrap(q.1 - p.1)));
@@ -705,7 +735,8 @@ impl Sim<'_> {
                 }
                 let g = id(u + x0, v + y0);
                 let long = if dx != 0 && dy != 0 { 141.0 } else { 100.0 };
-                let n = c + (long * self.land.way.v[g] * if self.trod[g] { 0.45 } else { 1.0 }) as u32;
+                // (not across the land the city grows on)
+                let n = c + (long * self.land.way.v[g] * if self.trod[g] { 0.45 } else { 1.0 } * if self.keeps_off(middle(g, R)) { 30.0 } else { 1.0 }) as u32;
                 let j = v as usize * w + u as usize;
                 if n < cost[j] {
                     (cost[j], from[j]) = (n, i as u32);
@@ -742,12 +773,10 @@ impl Sim<'_> {
             p.peak = p.peak.max(p.pop);
             p.room = 22.0 + p.food * yields + if self.land.coast[cell(p.at, N)] { 60.0 } else { 0.0 };
         }
-        for r in 0..self.regions.len() {
-            let mut l: Vec<usize> = (0..self.places.len()).filter(|p| self.places[*p].region == r && self.places[*p].to == ALIVE).collect();
-            l.sort_by_key(|p| std::cmp::Reverse(self.places[*p].pop));
-            let all = self.regions[r].pop as f32;
-            let share = [lerp(0.06, 0.34, self.era(50, 280)), 0.10 * self.era(90, 280), 0.06 * self.era(110, 280), 0.035 * self.era(130, 280)];
-            l.iter().zip(share).for_each(|(p, s)| self.places[*p].room += s * all);
+        // (before the first of them have landed there is nobody it could feed)
+        if !self.places.is_empty() {
+            let c = self.city();
+            self.places[c].room += self.ways.served * self.mouths();
         }
     }
 }
@@ -772,7 +801,7 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { deals: vec![], estate: Estate::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![], old: [usize::MAX; 3] }
+        Sim { deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![], old: [usize::MAX; 3] }
     }
     fn year(&mut self) {
         let start = self.now();
@@ -782,6 +811,7 @@ impl<'a> Sim<'a> {
         }
         self.remembers();
         self.estate();
+        self.renews();
         self.out_they_go();
         let before = self.all.len();
         self.hardship();
@@ -793,6 +823,7 @@ impl<'a> Sim<'a> {
         self.ships();
         self.living.retain(|p| self.all[*p as usize].died == ALIVE);
         self.count();
+        self.ways();
         self.settle();
         self.empty();
         self.houses();
@@ -1002,11 +1033,7 @@ impl<'a> Sim<'a> {
         self.all[b as usize].busy = day;
     }
     fn births(&mut self) {
-        // as many children as it takes to fill the land in time, within what is usual
-        let y = self.year as f32;
-        let want = |y: f32| { let t = (y / YEARS as f32).min(1.0); (560f32.ln() + (GOAL.ln() - 560f32.ln()) * (t * 1.5 - 0.5 * t * t)).exp() };
-        let push = (want(y + 9.0) / self.living.len() as f32).powf(2.2).clamp(0.45, 1.6);
-        let fewer = lerp(0.86, 0.46, self.era(140, 270));
+        let fewer = over(&[0.95, 0.95, 0.92, 0.80, 0.56, 0.46, 0.42], 1.0, YEARS as f32, self.year);
         let risk = lerp(0.010, 0.0001, self.era(60, 250));
         let start = self.now();
         for k in 0..self.living.len() {
@@ -1020,7 +1047,7 @@ impl<'a> Sim<'a> {
             let here = &self.places[self.place(w) as usize];
             let tight = 1.0 - 0.5 * step(0.95, 1.5, here.pop as f32 / here.room);
             let mut d = self.dice(0xb121, self.key(w), self.year);
-            if !d.luck(f * fewer * push * tight) {
+            if !d.luck(f * fewer * tight) {
                 continue;
             }
             let m = self.all[w as usize].partner;
@@ -1089,25 +1116,6 @@ impl<'a> Sim<'a> {
             self.shift(&who, new, day);
         }
     }
-    fn ships(&mut self) {
-        for r in 0..self.regions.len() {
-            let mut d = self.dice(0x5419, r as u32, self.year);
-            if self.year < 3 || self.year > 140 || self.regions[r].pop == 0 || !d.luck(0.05) {
-                continue;
-            }
-            // the first place of the region, or the largest one if nobody lives there any more
-            let first = self.regions[r].first;
-            let alive = |p: u32| self.places[p as usize].to == ALIVE;
-            let main = if alive(first) { Some(first) } else { (0..self.places.len() as u32).filter(|p| alive(*p) && self.places[*p as usize].region == self.places[first as usize].region).max_by_key(|p| self.places[*p as usize].pop) };
-            let Some(main) = main else { continue };
-            let folk = if d.luck(0.6) { self.regions[r].folk } else { d.below(FOLKS.len()) };
-            let about = 14 + d.below(30);
-            let day = self.now() + 90 + d.below(180) as i32;
-            let n = self.ship(main, folk, about, day, &mut d);
-            let t = format!("A ship brings {n} more settlers to {}.", self.places[main as usize].name);
-            self.say(day, 0.8, main, NONE, t);
-        }
-    }
     // when a place grows too large some leave together and build one of their own
     fn settle(&mut self) {
         if self.year > YEARS {
@@ -1122,16 +1130,16 @@ impl<'a> Sim<'a> {
             }
             let centre = self.regions[region].at;
             let mut best = (0.50f32, NONE);
-            for j in -18i32..=18 {
-                for i in -18i32..=18 {
+            for j in -19i32..=19 {
+                for i in -19i32..=19 {
                     let c = cell((at.0 + i as f32 * 512.0, at.1 + j as f32 * 512.0), N);
                     let q = middle(c, N);
                     let km = far(q, at);
-                    if self.land.site.v[c] < 0.35 || !(2600.0..9200.0).contains(&km) || far(q, centre) > REACH {
+                    if self.land.site.v[c] < 0.35 || !(3200.0..9600.0).contains(&km) || !(APART..REACH).contains(&far(q, centre)) {
                         continue;
                     }
                     let s = self.land.site.v[c] - km / 26000.0 + d.f() * 0.15;
-                    if s > best.0 && self.places.iter().all(|o| far(o.at, q) > if o.to == ALIVE { 2300.0 } else { 900.0 }) {
+                    if s > best.0 && self.places.iter().all(|o| far(o.at, q) > if o.to == ALIVE { 4400.0 } else { 900.0 }) {
                         best = (s, c as u32);
                     }
                 }
@@ -1236,35 +1244,36 @@ impl<'a> Sim<'a> {
 }
 
 // ---- Where they come ashore
-fn regions(land: &Land) -> Vec<(f32, f32)> {
+// The best place for a town that shall become a city one day: fields to live on, the sea or a river for ships, and level ground to grow on. Not far
+// from the middle of the world, where the game begins, if there is one
+pub(crate) fn regions(land: &Land) -> Vec<(f32, f32)> {
     let good = land.crop.blur(9.0);
-    let mut o: Vec<(f32, f32)> = vec![];
-    for k in 0..REGIONS {
-        // the first one near the place where the game begins, the others around it
-        let mut found = None;
-        for reach in if k == 0 { [9_000.0, 16_000.0, 30_000.0, 70_000.0] } else { [62_000.0, 75_000.0, 95_000.0, 125_000.0] } {
-            let mut best = (if k == 0 { 0.05 } else { 0.09 }, None);
-            for i in 0..N * N {
-                let p = middle(i, N);
-                let d = p.0.hypot(p.1);
-                if d > reach || land.site.v[i] < 0.5 || o.iter().any(|q| far(*q, p) < REACH * 2.55) {
-                    continue;
-                }
-                let s = good.v[i] * (1.0 + 0.25 * (land.coast[i] as u32 + land.river[i] as u32) as f32) * (0.85 + 0.3 * unit(hash2((i % N) as i32 / 16, (i / N) as i32 / 16, land.seed + 70)));
-                if s > best.0 {
-                    best = (s, Some(i));
-                }
+    // the share of the land within 2.3 km that can be built on
+    let firm = |i: usize| {
+        let (x, y) = ((i % N) as i32, (i / N) as i32);
+        let l = (-4..=4).flat_map(|b| (-4..=4).map(move |a| (a, b))).filter(|o| o.0 * o.0 + o.1 * o.1 <= 20);
+        let (ok, all) = l.fold((0, 0), |s, (a, b)| { let c = ((y + b) & (N as i32 - 1)) as usize * N + ((x + a) & (N as i32 - 1)) as usize; let p = middle(c, N); (s.0 + (land.steep.v[c] < 0.07 && land.high.v[cell(p, 4096)] > 2.0 && land.wet.v[cell(p, 4096)] < 1.0) as u32, s.1 + 1) });
+        ok as f32 / all as f32
+    };
+    for reach in [30_000.0, 50_000.0, 80_000.0, 131_000.0] {
+        let best = (0..N * N).into_par_iter().filter(|i| { let p = middle(*i, N); p.0.hypot(p.1) < reach && land.site.v[*i] >= 0.35 }).filter_map(|i| {
+            let ground = firm(i);
+            if ground < 0.52 {
+                return None;
             }
-            found = best.1;
-            if found.is_some() {
-                break;
+            // a river a ship can go up, next to it
+            let (x, y) = ((i % N * 8) as i32, (i / N * 8) as i32);
+            let river = (-4..12).flat_map(|b| (-4..12).map(move |a| (a, b))).map(|(a, b)| land.wet.at(x + a, y + b)).filter(|w| *w < 1.0).fold(0.0, f32::max) * 200.0;
+            let water = (land.coast[i] as u32 as f32 * 0.8).max(step(8.0, 45.0, river));
+            Some((good.v[i] * (0.35 + water) * step(0.45, 0.85, ground).max(0.2) * (0.85 + 0.3 * unit(hash2((i % N) as i32 / 16, (i / N) as i32 / 16, land.seed + 70))), i))
+        }).max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
+        if let Some((s, i)) = best {
+            if s > 0.12 || reach > 100_000.0 {
+                return vec![land.spot(i)];
             }
-        }
-        if let Some(i) = found {
-            o.push(land.spot(i));
         }
     }
-    o
+    vec![]
 }
 
 // ---- The pictures: the part of the world they live in, from above
@@ -1375,7 +1384,8 @@ impl View {
                 dot(at, 1.6, 0.0, [70.0, 62.0, 56.0], 0.9);
                 continue;
             }
-            let r = 0.9 + 0.085 * (p.pop as f32).sqrt();
+            // (a city is as wide as it is)
+            let r = (0.9 + 0.085 * (p.pop as f32).sqrt()).max((p.pop as f32 / lerp(11_000.0, 4_600.0, modern) / 3.1416).sqrt() * 1000.0 * k);
             dot(at, r + 1.3, 0.0, [38.0, 24.0, 18.0], 0.85);
             dot(at, r, 0.0, [lerp(235.0, 240.0, modern), lerp(196.0, 222.0, modern), lerp(138.0, 200.0, modern)], 1.0);
             let young = (today - p.from) as f32 / (9.0 * YEAR as f32);
@@ -1471,7 +1481,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
                 view.ill(&mut px, &s, w);
                 let month = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][((w.day % YEAR) as f32 / 30.42) as usize % 12];
                 let g = &GERMS[s.strains[w.strain].germ as usize];
-                watch.show(&Moment { px, when: format!("{month}, year {}", s.year), what: format!("The {}: {} {} ill, {} have died.", g.name, thousands(w.all as usize), one(w.all as usize, "person is", "people are"), thousands(w.dead as usize)) });
+                watch.show(&Moment { px, when: format!("{month} {}", s.year + FIRST - 1), what: format!("The {}: {} {} ill, {} have died.", g.name, thousands(w.all as usize), one(w.all as usize, "person is", "people are"), thousands(w.dead as usize)) });
                 watch.wait();
                 if watch.stop() {
                     return Err(End::Stopped);
@@ -1487,7 +1497,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
         }
         if watch.looks() || last || !quick && (s.year % 10 == 0 || s.year == 1) {
             let many = thousands(s.living.len());
-            let (when, what) = if last { (format!("Today: {many} people"), "The land as you will find it, and everybody who lives on it.".into()) } else { (format!("Year {}: {many} people", s.year), line.0.clone()) };
+            let (when, what) = if last { (format!("Today: {many} people"), "The land as you will find it, and everybody who lives on it.".into()) } else { (format!("{}: {many} people", s.year + FIRST - 1), line.0.clone()) };
             let shot = Moment { px: view.draw(&s), when, what };
             watch.show(&shot);
             if s.year % 10 == 0 || s.year == 1 {
@@ -1526,7 +1536,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
 // people.bin: 16 numbers (below), then words as JSON, then columns of 4 bytes each: people, homes, what happened, paths, businesses, who worked
 // there, who was ill, streets, then for every year and place how many lived there and fell ill, and what things cost. Little endian. `book.rs`
 // and people.html read it.
-const MAGIC: u32 = 0x344F4550;
+const MAGIC: u32 = 0x354F4550;
 fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Result<(), End> {
     map::write(s.land, dir)?;
     let o = columns(s, laid, [v.from.0, v.from.1, v.wide], YEARS * YEAR);
@@ -1535,6 +1545,7 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
         std::fs::write(dir.join(name).with_extension("new"), bytes(d))?;
         std::fs::rename(dir.join(name).with_extension("new"), dir.join(name).with_extension("bin"))?;
     }
+    s.plan_of(YEARS * YEAR).write(dir)?;
     let b = book::Book::read(dir).ok_or_else(|| End::Broke("people.bin cannot be read again".into()))?;
     let map = book::page::found(&dir.join("making_people.new"));
     book::page::write(&b, &if map.is_empty() { look::pack(&shot.px) } else { map }, dir)?;
@@ -1562,7 +1573,7 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     let wares = list(trades::WARES.iter().map(|w| format!("{{\"name\":{},\"unit\":{},\"usual\":{:.1},\"goods\":{}}}", q(w.name), q(w.unit), w.usual, w.goods)).collect());
     let kinds = list(trades::TRADES.iter().map(|t| format!("{{\"name\":{},\"ware\":{},\"turn\":{},\"public\":{},\"boss\":{},\"hand\":{},\"called\":{}}}", words_of(&t.name), t.ware, t.turn, t.public, words_of(&t.boss), words_of(&t.hand.map(|h| h.split('+').next().unwrap())), words_of(&t.called.iter().map(|c| c.0).collect::<Vec<_>>()))).collect());
     let built = list(s.firms.iter().zip(&laid.built).enumerate().filter(|(_, (f, n))| f.peak != **n).map(|(i, (_, n))| format!("[{i},{n}]")).collect());
-    let mut words = format!("{{\"rooms\":2,\n\"deals\":{},\n\"today\":{today},\n\"built\":{built},\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", s.deals.len(), q(trades::INNS_1), q(trades::INNS_2), view[0], view[1], view[2]).into_bytes();
+    let mut words = format!("{{\"rooms\":2,\n\"houses\":{},\n\"streets\":{},\n\"deals\":{},\n\"today\":{today},\n\"built\":{built},\n\"folks\":{folks},\n\"places\":{places},\n\"news\":{news},\n\"counts\":{counts},\n\"strains\":{strains},\n\"germs\":{germs},\n\"wares\":{wares},\n\"kinds\":{kinds},\n\"inns\":[{},{}],\n\"view\":[{:.0},{:.0},{:.0}]}}", s.town.houses.len(), list(s.town.roads.iter().map(|r| q(&r.name)).collect()), s.deals.len(), q(trades::INNS_1), q(trades::INNS_2), view[0], view[1], view[2]).into_bytes();
     words.resize(words.len().div_ceil(4) * 4, b' ');
     let mut o: Vec<u32> = vec![];
     let cells: usize = s.links.iter().map(|l| l.cells.len()).sum();
@@ -1629,6 +1640,10 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     put(&mut deals.iter().map(|d| d.home));
     put(&mut deals.iter().map(|d| d.to));
     put(&mut deals.iter().map(|d| d.price.to_bits()));
+    // where in the city: the rooms of every home and business, and the houses
+    put(&mut s.room_columns(&s.homes.iter().map(|h| if s.in_town(h.place) { h.plot } else { NONE }).collect::<Vec<_>>()).into_iter());
+    put(&mut s.room_columns(&s.firms.iter().map(|f| if s.in_town(f.place) { f.plot } else { NONE }).collect::<Vec<_>>()).into_iter());
+    put(&mut s.house_columns(today).into_iter());
     // at the end the paths as they run over the ground, how many first
     put(&mut std::iter::once(laid.roads.len() as u32));
     put(&mut laid.roads.iter().flat_map(|r| [r.a.0.to_bits(), r.a.1.to_bits(), r.b.0.to_bits(), r.b.1.to_bits(), r.from as u32, r.load.to_bits(), r.kind]));
@@ -1644,6 +1659,9 @@ fn base64(b: &[u8]) -> String {
     String::from_utf8(o).unwrap()
 }
 
+fn said(year: i32) -> i32 {
+    if year == 0 { 0 } else { year + FIRST - 1 }
+}
 // ---- Does it all fit together? In numbers, for whoever works on it
 fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
     let today = YEARS * YEAR;
@@ -1679,6 +1697,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
         let long = |k: u32| l.roads.iter().filter(|r| r.kind & k != 0).map(|r| far(r.a, r.b)).fold((0, 0.0f32), |s, d| (s.0 + 1, s.1.max(d)));
         o += &format!("{} buildings stand; {} pieces of street, {:.0} km; {} of path, {:.0} km; bridges {:?}, ferries {:?} (how many, the longest); the widest place {:.0} m\n", all.len(), streets.len(), streets.iter().map(|s| far(s.0, s.1)).sum::<f32>() / 1000.0, l.roads.len(), l.roads.iter().map(|r| far(r.a, r.b)).sum::<f32>() / 1000.0, long(roads::BRIDGE), long(roads::FERRY), l.plans.iter().map(|p| p.wide).fold(0.0, f32::max));
     }
+    s.plan_wrong(s.now() + YEAR).into_iter().for_each(|(w, n)| bad(w, n));
     s.lives_wrong().into_iter().for_each(|(w, n)| bad(w, n));
     s.homes_wrong().into_iter().for_each(|(w, n)| bad(w, n));
     // sickness
@@ -1708,8 +1727,11 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
         let mid = l.get(l.len() / 2).map_or(0, |p| p.pop);
         o += &format!("region {r} at {:.0} {:.0} km: {} people in {} places: {} ... middle {mid}, smallest {}; {:.0} km2 of fields\n", g.at.0 / 1000.0, g.at.1 / 1000.0, g.pop, l.len(), l.iter().take(5).map(|p| format!("{} {}", p.name, p.pop)).collect::<Vec<_>>().join(", "), l.last().map_or(0, |p| p.pop), l.iter().map(|p| p.food).sum::<f32>());
     }
+    let city = s.city();
+    o += &format!("{} was home to {}; the railway came in {}, the university in {}, the motorway in {} (0: never)\n", s.places[city].name, [26, 51, 76, 101, 126, 151, 176, 201, 226, 251, 276, YEARS].map(|y| format!("{} in {}", s.pops[y as usize - 1][city], y + FIRST - 1)).join(", "), said(s.ways.rail), said(s.ways.study), said(s.ways.fast));
+    o += &format!("the city: {}\n", crate::city::draw::says(&s.plan_of(today)));
     let grown = |d: i32| s.all.iter().filter(|p| p.born <= d && p.died > d && (16.0..67.0).contains(&old(p, d))).count();
-    for y in [5, 50, 100, 150, 200, 250, 300] {
+    for y in [5, 50, 100, 150, 200, 250, YEARS] {
         let d = y * YEAR - 1;
         let mut n = [0usize; K];
         s.spells.iter().filter(|x| x.from <= d && x.to > d).for_each(|x| n[s.firms[x.firm as usize].kind as usize] += 1);

@@ -295,7 +295,7 @@ impl Sim<'_> {
             let was = g.from;
             (g.from, g.to, g.owner) = (NEVER, NEVER, NONE);
             let (place, plot) = (g.place, g.plot);
-            self.free(place, plot);
+            if self.in_town(place) { self.town.moves_out(*f, was) } else { self.free(place, plot) }
             self.lives.unbuilt.push((*f, was, day));
         }
         // and what they did on that day they did until then, whatever they would have done afterwards

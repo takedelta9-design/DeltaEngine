@@ -8,6 +8,8 @@
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
 // worldsim beasts <folder>: what is in its animals.bin
 // worldsim live <folder> <person> [days]: what somebody and their household do all day (docs/MODERN_CITY_PLAN.md, lane 4)
+// worldsim plan <folder> [<folder for the pictures>]: the plan of its city from above, plan.png and plan_middle.png, out of city.bin. With
+// `rough <year>` after both: no people are needed, a town by rough numbers grows on the land until then, in seconds
 struct Say(std::time::Instant, Option<std::path::PathBuf>, std::sync::atomic::AtomicUsize);
 impl worldsim::look::Watch for Say {
     fn looks(&self) -> bool {
@@ -44,6 +46,19 @@ fn main() {
         c.all.iter().for_each(|k| println!("{:24} {} works, {} dangers: {}", k.job, k.works.len(), k.dangers.len(), k.titles.iter().map(|t| t.0.as_str()).collect::<Vec<_>>().join(", ")));
         println!("{} titles without a card: {}", c.bare().len(), c.bare().join(", "));
         c.waits.iter().for_each(|w| println!("not there yet: {w}"));
+        return;
+    }
+    if a.get(1).is_some_and(|s| s == "plan") {
+        let dir: &std::path::Path = a.get(2).expect("the folder of a world").as_ref();
+        let to: &std::path::Path = a.get(3).map_or(dir, |s| s.as_ref());
+        let rough = a.get(4).is_some_and(|s| s == "rough").then(|| a.get(5).and_then(|s| s.parse().ok()).unwrap_or(2026));
+        match worldsim::threads(4).install(|| worldsim::city::draw::plan(dir, "../library".as_ref(), to, rough)) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("{}: {e}", dir.display());
+                std::process::exit(1);
+            }
+        }
         return;
     }
     if a.get(1).is_some_and(|s| s == "live") {

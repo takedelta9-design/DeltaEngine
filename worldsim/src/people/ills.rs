@@ -237,7 +237,7 @@ impl Sim<'_> {
     }
     // who comes by ship is in the lists of the whole year, and cannot catch anything here before it lands
     fn at_sea(&self, q: u32, day: i32) -> bool {
-        self.homes[self.all[q as usize].home as usize].from > day
+        self.homes[self.all[q as usize].home as usize].from > day || self.since(q) > day
     }
     // somebody who has had it, or was inoculated. What comes round again has changed a little
     fn safe(&self, q: u32, germ: usize, strain: u16, day: i32) -> bool {

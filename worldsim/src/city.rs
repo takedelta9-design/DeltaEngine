@@ -5,6 +5,16 @@
 use std::io;
 use std::path::Path;
 
+pub mod build;
+pub mod draw;
+pub mod grown;
+pub mod lay;
+pub mod net;
+pub mod quarter;
+pub mod renew;
+pub mod rooms;
+pub mod show;
+
 pub const MAGIC: u32 = 0x4349_5401;
 pub const NONE: u32 = u32::MAX;
 pub type P = (f32, f32);

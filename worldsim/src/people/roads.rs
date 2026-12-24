@@ -67,6 +67,20 @@ impl Land {
         let d = |a: f32, b: f32, c: f32, e: f32| (self.high.line(a, b) - self.high.line(c, e)) / 64.0;
         d(x + 0.5, y, x - 0.5, y).hypot(d(x, y + 0.5, x, y - 0.5))
     }
+    // the river next to it, if there is one within about a hundred metres
+    pub fn river_at(&self, p: P) -> Option<crate::ground::River> {
+        self.shape().river(wrap(p.0) as f64, wrap(p.1) as f64)
+    }
+    // for a picture: how dense the woods are, and how the light falls
+    pub fn looks_at(&self, p: P) -> (f32, f32) {
+        let (x, y) = (p.0 / 64.0 - 0.5, p.1 / 64.0 - 0.5);
+        let slope = |a: f32, b: f32| self.high.line(x + a, y + b);
+        ((self.tint[cell(p, N)][3] * (1.0 - self.crop.v[cell(p, N)])).clamp(0.0, 1.0), ((slope(0.5, 0.0) - slope(-0.5, 0.0) + slope(0.0, 0.5) - slope(0.0, -0.5)) / 64.0 * 1.1).clamp(-0.25, 0.2))
+    }
+    // how good it is to live there
+    pub fn site_at(&self, p: P) -> f32 {
+        self.site.v[cell(p, N)]
+    }
     // the nearest place that is dry and not steep, within about so many metres
     pub fn dry_near(&self, p: P, bank: f32, most: f32) -> Option<P> {
         (0..400).map(|k| { let (r, a) = ((k as f32).sqrt() * 11.0, k as f32 * 2.399_963); (r, add(p, (a.cos() * r, a.sin() * r))) }).take_while(|q| q.0 < most).find(|q| self.spot_at(q.1).free(bank) && self.steep_at(q.1) < 0.3).map(|q| q.1)
@@ -243,7 +257,8 @@ fn one_water(roads: &mut [Road]) {
     }
 }
 // Every path, and for every place the ways that lead out of it, from its middle on, some kilometres far
-pub(super) fn lay(land: &Land, places: &[Place], links: &[Link]) -> (Vec<Road>, Vec<Vec<Vec<P>>>) {
+// `door`: where one that leads that way begins
+pub(super) fn lay(land: &Land, places: &[Place], links: &[Link], door: &dyn Fn(u32, P) -> P) -> (Vec<Road>, Vec<Vec<Vec<P>>>) {
     struct Piece { from: i32, load: f32, between: bool }
     let mut pieces: BTreeMap<(u32, u32), Piece> = BTreeMap::new();
     let mut at: BTreeMap<u32, P> = BTreeMap::new();
@@ -256,8 +271,8 @@ pub(super) fn lay(land: &Land, places: &[Place], links: &[Link]) -> (Vec<Road>, 
             (p.from, p.load, p.between) = (p.from.min(l.from), p.load + l.load, p.between || between);
         }
         l.cells.iter().for_each(|c| { at.entry(*c).or_insert(middle(*c as usize, R)); });
-        for (c, p) in [(l.cells[0], l.b), (l.cells[l.cells.len() - 1], l.a)] {
-            at.insert(c, places[p as usize].at);
+        for (c, p, q) in [(l.cells[0], l.b, l.a), (l.cells[l.cells.len() - 1], l.a, l.b)] {
+            at.insert(c, door(p, places[q as usize].at));
             fixed.insert(c);
         }
     }

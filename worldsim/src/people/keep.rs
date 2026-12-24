@@ -147,15 +147,15 @@ macro_rules! keep_one_of {
         }
     } };
 }
-pub(super) use keep;
+pub(crate) use {keep, keep_one_of};
 
 keep_one_of!(Cause: None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood, Killed);
 keep_one_of!(Kind: Wed, Move, Found, Taken, Came, End);
 keep_one_of!(Why: Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid, Grew, Sacked, Quit);
 keep_one_of!(Ended: Open, Broke, NoHeir, Empty);
-keep_one_of!(Got: Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out);
+keep_one_of!(Got: Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out, Razed);
 keep!(Person { key, name, family, folk, woman, same, traits, born, died, cause, mother, father, partner, kids, home, from, busy, free, birth, moved, last, job, spell, trade, purse, ill, had, owns });
-keep!(Home { key, place, from, to, who, plot, owner, since, free, rent, owed, leased, worth, built, notice });
+keep!(Home { key, place, from, to, who, plot, space, owner, since, free, rent, owed, leased, worth, built, notice });
 keep!(Deal { day, home, to, price, how });
 keep!(Place { name, at, region, from, to, mother, founder, pop, peak, food, room, suits, market, sick, hit, fever, empty, plots, dear, chest });
 keep!(Market { want, have, made, sent, got, price, idle, open });
@@ -168,14 +168,14 @@ keep!(Spell { who, firm, from, to, boss, why });
 keep!(Strain { germ, from, till, first, place, cases, dead, now, peak, told, seen });
 keep!(Case { who, by, day, shows, ends, strain, how, dies, place });
 
-const LIVING: u32 = 0x324E_564C;
+const LIVING: u32 = 0x334E_564C;
 impl<'a> Sim<'a> {
     // Who lives here now, for the years to come. At the end of a year, when nothing of it is still open
     pub fn keep(&self) -> Vec<u8> {
         let mut o = vec![];
         (LIVING, self.lives.form(), self.land.seed, self.year).put(&mut o);
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(&mut o);)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old deals);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old deals ways town);
         self.lives.keep(&mut o);
         let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
         z.write_all(&o).and_then(|_| z.finish()).unwrap_or_default()
@@ -191,7 +191,7 @@ impl<'a> Sim<'a> {
         }
         s.year = year;
         macro_rules! all { ($($f:ident)*) => { $(s.$f = Keep::get(i)?;)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old deals);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went old deals ways town);
         s.lives.again(i)?;
         i.is_empty().then_some(s)
     }

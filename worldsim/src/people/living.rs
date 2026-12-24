@@ -6,6 +6,7 @@ use super::keep::Keep;
 use super::lives::Deed;
 use super::town::Laid;
 use super::*;
+use crate::city::City;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
@@ -31,6 +32,7 @@ pub struct Living {
     pub(super) view: View,
     deeds: Vec<Deed>, // what the player did, from the first day of the game on
     falls: Vec<Fall>, // and who was killed since then, by whomever
+    city: Option<City>, // as it was on the morning of the last book
 }
 impl Living {
     pub fn read(dir: &Path, library: &Path) -> Option<Living> {
@@ -40,7 +42,7 @@ impl Living {
         let mut o = vec![];
         flate2::read::ZlibDecoder::new(z).read_to_end(&mut o).ok()?;
         let o = &mut o.as_slice();
-        Some(Living { dir: dir.into(), library: library.into(), kept: kept.to_vec(), year: YEARS, laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![], falls: vec![] })
+        Some(Living { dir: dir.into(), library: library.into(), kept: kept.to_vec(), year: YEARS, laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![], falls: vec![], city: None })
     }
     // The player has seen to somebody's trouble. The book of the next morning knows of it, and all that follows does
     pub fn did(&mut self, d: Deed) {
@@ -79,7 +81,12 @@ impl Living {
         let now = then.clone().morning(&was, today);
         let mut b = Self::shown(&now, &laid, self.view, today)?;
         b.ahead = then.ahead(&now, &laid, &b);
+        self.city = Some(now.plan_of(today));
         Some(b)
+    }
+    // its streets and houses on the same morning. What is in city.bin is the city at the end of history
+    pub fn city(&self) -> Option<&City> {
+        self.city.as_ref()
     }
     pub(super) fn shown(s: &Sim, laid: &Laid, view: View, today: i32) -> Option<Book> {
         let o = columns(s, laid, view, today);
@@ -173,6 +180,14 @@ impl Sim<'_> {
         }
         for (f, w) in s.firms.iter_mut().zip(&was.firms) {
             f.peak = f.peak.min(w.peak.max(f.staff.len() as u32));
+        }
+        // (whoever has other rooms by the end of the year is still where they were)
+        for k in 0..s.firms.len() as u32 {
+            if s.firms[k as usize].to == ALIVE && s.firms[k as usize].place != NONE && s.in_rooms(k) {
+                if let Some(r) = s.town.room_on(k, s.firms[k as usize].plot, today) {
+                    s.firms[k as usize].plot = r;
+                }
+            }
         }
         // what there is to tell
         s.events.retain(|e| there(e.day));
