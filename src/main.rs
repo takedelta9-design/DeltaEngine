@@ -3093,7 +3093,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let hdr_tex = tex("hdr", fmt, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC);
     let hdr_view = hdr_tex.create_view(&Default::default());
     let out_fmt = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let resolve = d.own_texture(view::Kind::Drawn(view::DISPLAY), &wgpu::TextureDescriptor { label: Some("display"), size: wgpu::Extent3d { width: full_w, height: full_h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: out_fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+    let resolve = d.own_texture(view::Kind::Drawn(view::DISPLAY), &wgpu::TextureDescriptor { label: Some("display"), size: wgpu::Extent3d { width: full_w, height: full_h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: out_fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
     let post_view = resolve.create_view(&Default::default());
     // post: bloom chain + tone mapping
     let lin = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
@@ -3434,7 +3434,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     };
     let forests = [0; 2].map(|_| view::Forest::new(inst.clone(), inf_meta.clone(), 0));
     let view = view::View {
-        w: full_w, h: full_h, rw: w, rh: h, msaa, hdr_tex: hdr_tex.tex, hdr_view, depth, pre_view, ao_views, mist_views, mist_zero: std::cell::Cell::new(false),
+        w: full_w, h: full_h, rw: w, rh: h, msaa, hdr_view, depth, pre_view, ao_views, mist_views, mist_zero: std::cell::Cell::new(false),
         bloom_views, under: [shore_under.0, shore_under.1], underwater, rt_refl, rt_sun, resolve: resolve.tex, post_view, frame_rb, bpr, taa, prev_cam: std::cell::Cell::new(None), here: Some(Box::new(here)),
     };
     Renderer {

@@ -74,6 +74,18 @@ forest cover, tree line, rivers, temperature, moisture).
 - `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
   two builds of the program can be compared in it byte by byte (`treeworld looks <list>`, `treeworld still`).
 
+## Two views in one picture (2026-12-24; `view.rs`, `Renderer::split`, `Renderer::frame_two`)
+- Both halves are whole pictures of half the size, drawn one after the other: the first is handed to the card before the second one is written. So whatever is written anew for every picture (`g`, the lists of
+  what is to be drawn, cascades of the lamps, people) is there once and shared. Only what a picture leaves for the next one of the same eye exists twice: the targets, the history of TAA, FSR and the rays,
+  exposure, and all of `Here`.
+- `Set` makes the second one. `Swap` knows for every texture and buffer of the first eye the one of the second, and the bind groups are made again from their descriptions with those (`Bound`). A new cache that
+  is one eye's own needs a line in `Here::other` or `View::half` (`twin`), and nothing else. What was forgotten shows in the test below.
+- Done once for both (`view::place() == 0` begins a moment, `view::last()` ends it): weather, wind, birds, animals, skinning, hair, clothes, the pictures of far people, the sea's waves, what is loaded.
+- Trees and the maps of the far land (`Forest`) are shared while both are within 7.1 km: the window lies in the middle between them. Farther apart the second one gets a window of its own.
+- `world::org` is one place for both, in the middle. A float is exact to 2 mm at 18 km from it and to 8 mm at 65 km: that is the limit for how far apart two may be.
+- Checked by `view::tests::two_halves_are_two_pictures` (a real picture, here with the software driver): the same camera twice gives the same halves, each half is the picture that eye has alone at that size,
+  also when the other one looks at something else. To the byte it is not: the order in which cells are noted down differs from run to run of one and the same program.
+
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
 - `raw_land`: continents, hills, knolls, ridged mountains with ledges (slider `cliffs`). `terrain_h` cuts lakes and rivers into it.
   It also reports `water_y` (height of the nearest water: there is water where the ground is lower), `above_w` (height above it, for shores),
