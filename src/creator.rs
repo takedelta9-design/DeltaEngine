@@ -297,6 +297,9 @@ impl Scene {
         let c = self.shown();
         self.rest = self.d.rest(&c);
         self.put_shoes_on();
+        if let Some(i) = self.cloth.rack.shoes {
+            self.rest.floor -= cloth::cuts::sole(i, &self.d);
+        }
         let b = &c.base.m;
         self.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         let mut next_soft = Soft::new(&self.d, &self.rest, &c);
@@ -1972,7 +1975,8 @@ impl Panel {
                         Id::Layer(i) => i==self.desk.layer,
                         Id::Page(i) => i==self.desk.page,
                         Id::Choice(k,i,max) => s.cloth.worn[self.desk.layer].is_some_and(|g| (g.get(k)*max as f32).round() as usize==i),
-                        Id::Wear(i) => s.cloth.worn[self.desk.layer].is_some_and(|g| g.wear==i),
+                        Id::Wear(i) if i >= cloth::WEARS.len() => s.cloth.rack.shoes == Some(i - cloth::WEARS.len()) || s.cloth.worn[self.desk.layer].is_some_and(|g| g.cut as usize == i - cloth::WEARS.len() + 1),
+                        Id::Wear(i) => s.cloth.worn[self.desk.layer].is_some_and(|g| g.wear==i && g.cut==0),
                         Id::Tailor(1) => s.cloth.hold,
                         Id::Tailor(2) => s.cloth.inspect,
                         Id::Room(i) => i == self.room && self.part == 0 && self.find.is_empty(),
@@ -2141,6 +2145,12 @@ pub fn run(w: u32, h: u32, a: &[String]) {
         s.cloth.read("top", top);
         s.cloth.read("bottom", bottom);
     }
+    if let Some(over) = arg("--over") {
+        s.cloth.read("outer", over);
+    }
+    if let Some(shoes) = arg("--shoes") {
+        s.cloth.read("shoes", shoes);
+    }
     if arg("--mix").is_some() {
         s.mix_parts();
     }
@@ -2198,6 +2208,10 @@ pub fn run(w: u32, h: u32, a: &[String]) {
             if s.cloth.pieces.is_empty() && s.cloth.worn.iter().any(Option::is_some) { s.step(0.0); }
             if let Some(path)=arg("--export") {
                 s.cloth.export(&st.gpu,std::path::Path::new(path)).expect("Could not export outfit");
+            }
+            if !s.cloth.worn.iter().all(Option::is_none) {
+                let [chest, hips] = s.cloth.bare(&s.d);
+                println!("bare: chest {:.0} %, hips {:.0} %", chest * 100.0, hips * 100.0);
             }
             s.cloth.inspect = arg("--stretch").is_some();
             let shown = arg("--panel").is_some();
@@ -2781,9 +2795,9 @@ fn live(st: Studio, s: Scene, v: View) {
         stroke: Option<(Vec3, f32)>,          // the brush is down: where it was last, how long since it last touched
         hover: f32,
         rate: f32,                            // time slows down while something is pulled
-        back: Vec<(Person, cloth::Outfit)>,
-        ahead: Vec<(Person, cloth::Outfit)>,
-        spare: Vec<(Person, cloth::Outfit)>, // the redo list the last remember() set aside
+        back: Vec<(Person, cloth::Outfit, Option<usize>)>, // (and the shoes)
+        ahead: Vec<(Person, cloth::Outfit, Option<usize>)>,
+        spare: Vec<(Person, cloth::Outfit, Option<usize>)>, // the redo list the last remember() set aside
         ctrl: bool,
         last: Instant,
         acc: f32,
@@ -3214,7 +3228,7 @@ fn live(st: Studio, s: Scene, v: View) {
             (self.goal.pitch, self.goal.at, self.goal.dist) = (pitch.to_radians(), at, dist);
         }
         fn remember(&mut self) {
-            self.back.push((self.s.c.clone(),self.s.cloth.worn));
+            self.back.push((self.s.c.clone(),self.s.cloth.worn,self.s.cloth.rack.shoes));
             self.spare = std::mem::take(&mut self.ahead);
             if self.back.len() > 200 {
                 self.back.remove(0);
@@ -3232,9 +3246,10 @@ fn live(st: Studio, s: Scene, v: View) {
         fn undo(&mut self, again: bool) {
             self.let_go();
             let (from, to) = if again { (&mut self.ahead, &mut self.back) } else { (&mut self.back, &mut self.ahead) };
-            if let Some((c,outfit)) = from.pop() {
-                to.push((self.s.c.clone(),self.s.cloth.worn));
+            if let Some((c,outfit,shoes)) = from.pop() {
+                to.push((self.s.c.clone(),self.s.cloth.worn,self.s.cloth.rack.shoes));
                 self.s.cloth.worn=outfit;
+                self.s.cloth.rack.shoes=shoes;
                 self.s.flow();
                 self.s.c = c;
                 self.s.looks(&self.st);
@@ -3302,6 +3317,7 @@ fn live(st: Studio, s: Scene, v: View) {
                         self.s.c.fiber = FIBER_DEFAULT;
                         self.s.c.hair_gravity=0.5;
                         self.s.cloth.worn.fill(None);
+                        self.s.cloth.rack.shoes = None;
                         self.s.c.own = Default::default();
                         self.s.read(&t);
                         self.p.note = "loaded characters/last.txt".into();
@@ -3434,20 +3450,33 @@ fn live(st: Studio, s: Scene, v: View) {
                 Id::Remove | Id::Wear(_) => {
                     self.remember();
                     let layer=self.p.desk.layer;
-                    self.s.cloth.worn[layer]=match id {
+                    if let Some(i) = match id { Id::Wear(i) => i.checked_sub(cloth::WEARS.len()), _ => None } {
+                        let name = cloth::cuts::CUTS[i].0;
+                        match cloth::cuts::cage(name, layer) {
+                            Some(g) => self.s.cloth.worn[layer] = Some(g),
+                            None => {
+                                let shoes = &mut self.s.cloth.rack.shoes;
+                                *shoes = if *shoes == Some(i) { None } else { Some(i) };
+                                self.s.reshape(); // (the soles lift them)
+                            }
+                        }
+                    } else { self.s.cloth.worn[layer]=match id {
                         Id::Wear(i)=>Some(cloth::Garment::template(i,layer)),
                         _=>None
-                    };
+                    } };
                 }
                 Id::Load(i)=>{
                     let path=&self.p.desk.files[i];
-                    let old=self.s.cloth.worn;
+                    let (old,shod)=(self.s.cloth.worn,self.s.cloth.rack.shoes);
                     match self.s.cloth.load_design(path) {
                         Ok(())=>{
                             self.p.note=format!("Wearing {}",path.file_name().unwrap().to_string_lossy());
                             let new=std::mem::replace(&mut self.s.cloth.worn,old);
+                            let shoes=std::mem::replace(&mut self.s.cloth.rack.shoes,shod);
                             self.remember();
                             self.s.cloth.worn=new;
+                            self.s.cloth.rack.shoes=shoes;
+                            self.s.reshape();
                         }
                         Err(e)=>self.p.note=e.to_string()
                     }

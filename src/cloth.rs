@@ -525,6 +525,8 @@ pub(crate) mod hang;
 mod tailoring;
 #[path = "collar.rs"]
 mod collar;
+#[path = "cuts.rs"]
+pub mod cuts;
 pub use tailoring::*;
 pub const SLOTS: [&str; 3] = ["top", "bottom", "outer"];
 // name, slot, kind (0 top, 1 legs, 2 skirt), how it comes
@@ -580,6 +582,7 @@ pub struct Garment {
     pub profile: [f32; 8],
     pub motion: [f32; 3],
     pub wear: usize, // which of WEARS it began as
+    pub cut: u8,     // from 1: which of the real garments is seen in its place (cuts.rs)
     pub k: [f32; 8],
 }
 impl Garment {
@@ -619,7 +622,7 @@ impl Garment {
     }
     // Ease and width also affect bindings and motion limits.
     fn same_cut(&self, o: &Garment, fine: bool, was: bool) -> bool {
-        self.layer == o.layer && self.wear == o.wear && fine == was
+        self.layer == o.layer && self.wear == o.wear && self.cut == o.cut && fine == was
             && self.k[..4] == o.k[..4] && self.cloth() == o.cloth() && self.design[..5] == o.design[..5] && self.profile==o.profile
     }
 }
@@ -1145,6 +1148,7 @@ pub struct Piece {
     pub rest_n: Vec<Vec3>,
     pub sim: Sim,
     before: Vec<Vec3>,
+    sway: Vec<Vec3>, // how far it has swung from its place, for the garment it carries (cuts.rs)
     chains: drape::Chains,
     hang: Option<hang::Sheet>, // skirts: what is worked out; `sim.x` is the same twice as fine
     hide: Vec<bool>,  // the skin it covers, point by point of the body
@@ -1196,7 +1200,7 @@ impl Piece {
                 edge[e.1 as usize] = true;
             }
         }
-        let mut p = Piece { g, fine, chart: vec![], grain: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, skin: vec![], rests: vec![], high: 0, bare: vec![], falls: Default::default(), line: None, collar: None, placed: false };
+        let mut p = Piece { g, fine, chart: vec![], grain: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], sway: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, skin: vec![], rests: vec![], high: 0, bare: vec![], falls: Default::default(), line: None, collar: None, placed: false };
         p.shape(t, d, r);
         // each face is cut into two triangles the short way
         let tri: Vec<[u32; 3]> = p.quads.iter().enumerate().flat_map(|(i, q)| {
@@ -1939,6 +1943,7 @@ pub struct Wardrobe {
     afresh: bool,     // everything has been put on afresh in this picture
     limbs: Option<hang::Limbs>, // this body, for what hangs on it
     pub hat: Option<std::sync::Arc<super::cloth_dress::HatMesh>>, // townspeople only (cloth_dress.rs)
+    pub rack: cuts::Rack,                                         // garments cut from real patterns (cuts.rs)
     hat_now: Vec<ClothVertex>,                                    // where it is on their head
     pub held: Option<crate::held::Item>,                          // in the right hand (held.rs)
     held_now: Vec<ClothVertex>,                                   // where it is
@@ -1947,7 +1952,7 @@ pub struct Wardrobe {
 }
 impl Default for Wardrobe {
     fn default() -> Wardrobe {
-        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hips: glam::Quat::IDENTITY, floor: 0.0, few: false, seat: None, hung: 0.0, afresh: false, limbs: None, hat: None, hat_now: vec![], held: None, held_now: vec![], extras: Default::default(), sewn: Default::default() }
+        Wardrobe { rack: Default::default(), worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hips: glam::Quat::IDENTITY, floor: 0.0, few: false, seat: None, hung: 0.0, afresh: false, limbs: None, hat: None, hat_now: vec![], held: None, held_now: vec![], extras: Default::default(), sewn: Default::default() }
     }
 }
 impl Wardrobe {
@@ -2281,7 +2286,7 @@ impl Wardrobe {
     // The paint over the skin, point by point of the body: where clothes cover the skin its fourth number is made -1, and the body's
     // shader draws nothing there (human.wgsl, fs_body). `over`: the creator has new paint; `repaint`: the clothes have changed.
     fn hidden(&self) -> Vec<[f32; 4]> {
-        self.skin.iter().enumerate().map(|(v, c)| if self.hide.get(v).copied().unwrap_or(false) { [c[0], c[1], c[2], -1.0] } else { *c }).collect()
+        self.skin.iter().enumerate().map(|(v, c)| if self.hide.get(v).copied().unwrap_or(false) || self.rack.on.iter().any(|f| f.hide[v]) { [c[0], c[1], c[2], -1.0] } else { *c }).collect()
     }
     pub fn over(&mut self, c: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
         self.skin = c;
@@ -2308,6 +2313,7 @@ pub fn step(s: &mut Scene, dt: f32) {
         w.drape = true;
     }
     w.advance(s, dt);
+    w.wear_cuts(s);
     w.place_hat(s);
     w.place_held(s);
     w.place_extras(s, dt);
@@ -2320,6 +2326,7 @@ pub fn step_fast(s: &mut Scene, dt: f32) {
     (w.drape, w.few) = (w.drape || dt <= 0.0, true);
     w.advance(s, dt);
     w.few = false;
+    w.wear_cuts(s);
     w.place_hat(s);
     w.place_held(s);
     w.place_extras(s, dt);
@@ -2355,6 +2362,7 @@ impl Wardrobe {
         }
     }
     fn advance(&mut self, s: &Scene, dt: f32) {
+        self.under_open();
         if self.worn.iter().all(|g| g.is_none()) && self.pieces.is_empty() {
             return;
         }
@@ -2404,7 +2412,7 @@ impl Wardrobe {
             let mut hide = vec![false; d.nb];
             // Keep the skin under clothes except on the trunk under a top. The top hangs from
             // the spine while the flesh moves, so chest and back would come through it. HIDE_SKIN hides all that is covered.
-            for p in &self.pieces {
+            for p in self.pieces.iter().filter(|p| p.g.cut == 0) {
                 let trunk = p.g.kind() == 0;
                 for v in 0..d.nb {
                     hide[v] |= p.hide[v] && (HIDE_SKIN || (trunk && t.class[v] == 1));
@@ -2479,6 +2487,7 @@ impl Wardrobe {
             p.sim.still();
             p.before.clear();
             p.before.extend_from_slice(&p.sim.x);
+            p.sway.clear();
             p.chains.reset(&p.sim.x);
             p.placed = true;
         }
@@ -2532,6 +2541,10 @@ impl Wardrobe {
             let normal_arg: &[Vec3] = if frozen { &[] } else { &self.scr.out };
             if !hangs {
                 p.chains.swing(&mut p.sim.x, &mut p.sim.v, &self.scr.home, normal_arg, &p.free, &p.bind, &p.chart, &p.g, wind, dt, frozen);
+                if p.g.cut > 0 {
+                    p.sway.clear();
+                    p.sway.extend(p.sim.x.iter().zip(&self.scr.home).map(|(x, h)| *x - *h));
+                }
             }
             // a skirt is moved by the legs under it; a top lies over what is worn below it
             let [a, b] = &mut p.sim.planes;
@@ -2666,12 +2679,13 @@ pub struct Draw {
     vb: std::cell::RefCell<Option<(wgpu::Buffer, wgpu::Buffer, u64, u64)>>,
     n: std::cell::Cell<u32>,
     seen: std::cell::Cell<u32>,
+    pub cuts: cuts::Draw,
     old: std::cell::RefCell<(Vec<[f32; 3]>, Option<wgpu::Buffer>)>, // where the points were the last time, and the same on the GPU (trail.rs)
     scratch: std::cell::RefCell<DrawScratch>,
 }
 impl Draw {
-    pub fn new(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool) -> Draw {
-        let m = dv.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cloth"), source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", crate::daylight::human(reverse_z), include_str!("cloth.wgsl")).into()) });
+    pub fn new(dv: &wgpu::Device, q: &wgpu::Queue, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool) -> Draw {
+        let m = dv.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cloth"), source: wgpu::ShaderSource::Wgsl(format!("{}\n{}\n{}", crate::daylight::human(reverse_z), include_str!("cloth.wgsl"), include_str!("cuts.wgsl")).into()) });
         let pl = dv.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("cloth"), bind_group_layouts: &[Some(g0)], immediate_size: 0 });
         let vb = vertex_layout();
         let pipe = |vs: &str, fs: Option<&str>, shadow: bool| {
@@ -2690,12 +2704,14 @@ impl Draw {
                 cache: None,
             })
         };
-        Draw { pipe: pipe("vs_cloth", Some("fs_cloth"), false), sun: pipe("vs_cloth_sun", None, true), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default(), scratch: Default::default() }
+        let cuts = cuts::Draw::new(dv, q, &m, g0, hdr, reverse_z);
+        Draw { cuts, pipe: pipe("vs_cloth", Some("fs_cloth"), false), sun: pipe("vs_cloth_sun", None, true), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default(), scratch: Default::default() }
     }
     pub fn clone_shared(&self) -> Draw {
         Draw {
             pipe: self.pipe.clone(),
             sun: self.sun.clone(),
+            cuts: self.cuts.clone_shared(),
             vb: Default::default(),
             n: Default::default(),
             seen: std::cell::Cell::new(u32::MAX),
@@ -2709,7 +2725,8 @@ impl Draw {
         let DrawScratch { v, ix, now, sum, squeeze, normals } = &mut *s;
         v.clear();
         ix.clear();
-        for (k, p) in w.pieces.iter().enumerate() {
+        self.cuts.ready(dv, q, w);
+        for (k, p) in w.pieces.iter().enumerate().filter(|(_, p)| !w.rack.shows(p.g.cut)) {
             let from = v.len() as u32;
             p.points_with(v, w.inspect, sum, squeeze, normals);
             if let Some(c) = p.collar.as_ref().filter(|_| !w.inspect) {
@@ -2786,6 +2803,7 @@ impl Draw {
         p.draw_indexed(0..n, 0, 0..1);
     }
     pub fn show(&self, p: &mut wgpu::RenderPass, shadow: bool) {
+        self.cuts.show(p, shadow);
         let b = self.vb.borrow();
         let (Some(b), n @ 1..) = (b.as_ref(), self.n.get()) else { return };
         p.set_pipeline(if shadow { &self.sun } else { &self.pipe });

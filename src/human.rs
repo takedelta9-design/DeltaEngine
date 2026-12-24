@@ -614,6 +614,14 @@ impl Data {
     pub fn hung(&self, v: usize) -> ([u8; 4], [f32; 4]) {
         (self.bi[v], self.bw[v])
     }
+    // how much soft tissue of each kind (SOFT) a point of the body has under it, 0 to 1
+    pub fn softness(&self, v: usize) -> [f32; 6] {
+        self.soft[v]
+    }
+    // the points of the body next to one of them
+    pub fn beside(&self, v: usize) -> &[u32] {
+        &self.ring[v]
+    }
     pub fn skin(&self, r: &Rest, pose: &Pose, body: &mut Vec<Vec3>) {
         thread_local! {
             static SKIN_MATS: std::cell::RefCell<Vec<(Mat3, Vec3)>> = const { std::cell::RefCell::new(Vec::new()) };

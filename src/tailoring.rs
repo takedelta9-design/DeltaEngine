@@ -145,6 +145,7 @@ impl Garment {
             _ => {}
         }
         Self {
+            cut: 0,
             wear,
             layer,
             k,
@@ -164,7 +165,7 @@ impl Garment {
         (self.profile[i] * (1.0 - k) + self.profile[i + 1] * k) * 0.065
     }
     pub fn name(&self) -> &'static str {
-        WEARS[self.wear].0
+        if self.cut > 0 { super::cuts::CUTS[self.cut as usize - 1].0 } else { WEARS[self.wear].0 }
     }
     pub fn label(&self, i: usize) -> &'static str {
         match i {
@@ -237,13 +238,13 @@ impl Garment {
             values
         )
     }
-    fn parse(layer: usize, data: &str) -> Option<Self> {
+    pub(super) fn parse(layer: usize, data: &str) -> Option<Self> {
         let mut fields = data.trim().split(';');
         let name = fields.next()?.replace('_', " ");
-        let wear = WEARS
-            .iter()
-            .position(|w| w.0 == name && w.1 == usize::from(layer == 1))?;
-        let mut g = Self::template(wear, layer);
+        let mut g = match super::cuts::cage(&name, layer) {
+            Some(g) => g,
+            None => Self::template(WEARS.iter().position(|w| w.0 == name && w.1 == usize::from(layer == 1))?, layer),
+        };
         for (i, value) in fields.enumerate() {
             let v = value.trim().parse::<f32>().ok()?;
             if i >= 35 || !v.is_finite() {
@@ -530,9 +531,13 @@ impl Piece {
 
 impl Wardrobe {
     pub fn text(&self) -> String {
-        self.worn.iter().flatten().map(Garment::line).collect()
+        let shoes = self.rack.shoes.map(|i| format!("cloth.shoes {}\n", super::cuts::CUTS[i].0));
+        self.worn.iter().flatten().map(Garment::line).chain(shoes).collect()
     }
     pub fn read(&mut self, name: &str, data: &str) {
+        if name == "shoes" {
+            self.rack.shoes = super::cuts::by_name(data);
+        }
         if name == "none" {
             self.worn.fill(None);
         }
@@ -545,6 +550,7 @@ impl Wardrobe {
         let bad = || io::Error::new(io::ErrorKind::InvalidData, "Invalid wardrobe file");
         let single = path.extension().is_some_and(|e| e == "garment");
         let mut next = if single { self.worn } else { [None; 3] };
+        let mut shoes = self.rack.shoes.filter(|_| single);
         let mut seen = [false; 3];
         for line in data
             .lines()
@@ -555,6 +561,10 @@ impl Wardrobe {
                 .strip_prefix("cloth.")
                 .and_then(|l| l.split_once(' '))
                 .ok_or_else(bad)?;
+            if name == "shoes" {
+                shoes = super::cuts::by_name(values);
+                continue;
+            }
             let i = SLOTS.iter().position(|s| *s == name).ok_or_else(bad)?;
             if seen[i] || (single && seen.contains(&true)) {
                 return Err(bad());
@@ -566,6 +576,7 @@ impl Wardrobe {
             return Err(bad());
         }
         self.worn = next;
+        self.rack.shoes = shoes;
         Ok(())
     }
     pub fn save_design(&self, layer: Option<usize>) -> io::Result<String> {

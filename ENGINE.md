@@ -419,6 +419,15 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     running, swings through after a stop and rests after 0.9 s; ponytail 38 mm walking, five swings after a stop. `creator video --pick 20,50,90` draws only these pictures of a film.
 - Hairline: the table in `above()` (angle round the head, height). Strands within 16 mm of it are finer and partly short. Check any change to hair from
   all sides with `out/bark/round.sh <name> "<person>" "<styles>"` (eight sides, above, behind) and `out/bark/styles.sh <name> <yaw>` (all 22); heads only.
+- **Garments cut from real patterns** (`src/cuts.rs`, `src/cuts.wgsl`, `CUTS`; made by `tools/humanoit/garments.mjs` into `assets/clothes`). 15 pieces so far.
+  Each is there for six bodies (woman and man; thin, average, heavy) with the same points on all of them, so it is mixed for any person; what else the
+  person has of their own moves the cloth over it (`Bodies`, `Fitted::new`). Every picture a point goes with the bones and the flesh of the skin round it
+  (`Fitted::place`), plus the swing of the drawn garment below that belongs to it: that one is no longer seen but is still worked out (`Garment::cut`,
+  `Piece::sway`). What is worn on top is let out over what is below; what lies deep under something, cloth or skin, is not drawn (`outward`, `hide`).
+  Open shirts and jackets always get a top under them (`under_open`), `Wardrobe::bare` counts what is not covered (`creator still` prints it: look at it
+  before you open a picture). Without `assets/clothes` whoever wears one gets the drawn garment that belongs to it (`cage`).
+  Try it: `creator still out.png --wear "long tee,cargo jeans" --over "flannel shirt" --shoes "lace-up boots"`.
+  Not yet: townspeople, far figures, wind in long skirts, see-through lace, dyes.
 - **Clothes** (`src/cloth.rs`, `src/cloth.wgsl`; panel group "clothes" in the creator). A top and a bottom, 22 styles (`WEARS`), each
   with 8 sliders: length, sleeves / leg width / flare, tightness, neckline / rise, colour, shade, colour strength, cloth (cotton, linen,
   silk, denim, wool, leather: `CLOTHS`). Right click on a slider puts it back.

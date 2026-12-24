@@ -56,6 +56,7 @@ pub struct Trail {
     size: u64,
     body: wgpu::RenderPipeline,
     cloth: wgpu::RenderPipeline,
+    cuts: wgpu::RenderPipeline, // garments from real patterns (cuts.rs)
     fill: wgpu::RenderPipeline,
     body_layout: wgpu::BindGroupLayout,
     body_bg: wgpu::BindGroup,
@@ -121,6 +122,7 @@ impl Trail {
             body_bg: bind(&g1, vec![(0, pos.as_entire_binding()), (1, old.as_entire_binding()), (2, corner.as_entire_binding())]),
             fill_bg: bind(&g2, vec![(3, wgpu::BindingResource::TextureView(&mesh)), (4, wgpu::BindingResource::TextureView(alb))]),
             body: pipe("vs_body", "fs_move", Some(&g1), &[]),
+            cuts: pipe("vs_cloth", "fs_move", None, &[Some(wgpu::VertexBufferLayout { array_stride: 24, ..now.clone() }), Some(then.clone())]),
             cloth: pipe("vs_cloth", "fs_move", None, &[Some(now), Some(then)]),
             fill: pipe("vs_fill", "fs_fill", Some(&g2), &[]),
             body_layout: g1,
@@ -219,6 +221,8 @@ impl Trail {
                 p.draw_indexed(0..n, 0, 0..1);
                 p.set_pipeline(&self.cloth);
                 cloth.show_trail(&mut p);
+                p.set_pipeline(&self.cuts);
+                cloth.cuts.show_trail(&mut p);
             }
             for (ex, ib, n, cloth) in extras {
                 p.set_pipeline(&self.body);
@@ -227,6 +231,8 @@ impl Trail {
                 p.draw_indexed(0..*n, 0, 0..1);
                 p.set_pipeline(&self.cloth);
                 cloth.show_trail(&mut p);
+                p.set_pipeline(&self.cuts);
+                cloth.cuts.show_trail(&mut p);
             }
         }
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {

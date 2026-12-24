@@ -586,7 +586,7 @@ struct VO {
             cache: None,
         });
         let body_n = ib.len() as u32;
-        let cloth = crate::creator::cloth::Draw::new(dv, &g0, HDR, reverse_z);
+        let cloth = crate::creator::cloth::Draw::new(dv, &gpu.queue, &g0, HDR, reverse_z);
         let stage = crate::creator::stage::Draw::new(dv, &g0, HDR, reverse_z);
         let refined = (l2.n, ib.len() / 3);
         let impostors = std::cell::RefCell::new(if reverse_z {

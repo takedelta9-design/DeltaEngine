@@ -13,6 +13,9 @@ open. Second: something new to play with. Third: repairs.
 - **Necklines lie on the shoulders** beside the neck on every build. They used to climb the neck and leave a keyhole. Shirts, blouses, jackets and coats have a real collar with points
 - **New hair physics.** Hair has weight, swings through when somebody stops, whips round when they turn and streams back at a run. It lies on shoulders, collars, coats and backs instead of going through them.
   Every haircut keeps its shape
+- **First real garments.** Fifteen pieces cut and sewn from real patterns, with seams, pockets, folds and thickness: flannel shirt, tees, hoodie, knits, biker jacket, tie blouse, slip dress, plaid dress,
+  mini skirt, cargo jeans, cut-offs, boots and high tops. They fit every build and are moved by the same cloth and soft-body physics. Run `humanoit.bat clothes` once; they are in the wardrobe of
+  `creator.bat`. Townspeople do not wear them yet
 - Leather no longer sparkles, aprons lie over the shirt, and tan trousers no longer look like bare legs
 
 **A death that leaves a gap.** Somebody can be killed while the game is played, and the world goes on without them. Needs a world of 0.12.9 or later.

@@ -23,7 +23,12 @@ export {posedJaws} from './src/head/dental-frame.js'
 export {tongueFit} from './src/head/tongue-fit.js'
 export {dentalColors} from './src/head/dental-color.js'
 export {frameVertices} from './src/head/projection.js'
-export {Vector3} from 'three'`
+export {Vector3} from 'three'
+export {createTailored} from './src/clothing/tailored.js'
+export {addGarmentPreset} from './src/clothing/atelier.js'
+export {createGarment} from './src/clothing/wardrobe.js'
+export {garmentUniforms, shaderOptions} from './src/clothing/shader.js'
+export {weaveMaps} from './src/clothing/weave-export.js'`
 
 export async function openHumanoit(repo, home) {
   repo = resolve(repo)

@@ -120,6 +120,13 @@ impl Panel {
             ["TOP", "BOTTOM", "OUTERWEAR"][d.layer]
         ));
         if d.page == 0 || g.is_none() {
+            let cut = |l: Option<usize>| cloth::cuts::choice(l).into_iter().map(|(i, n)| (Id::Wear(cloth::WEARS.len() + i), n.to_string())).collect::<Vec<_>>();
+            let (sewn, shoes) = (cut(Some(d.layer)), cut(None));
+            if !sewn.is_empty() {
+                l.title("Cut and sewn from real patterns");
+                l.chips(3, sewn.into_iter());
+                l.title("Drawn patterns    /    yours to change");
+            }
             l.chips(
                 3,
                 cloth::WEARS
@@ -129,9 +136,19 @@ impl Panel {
                     .map(|(i, w)| (Id::Wear(i), w.0.to_string()))
                     .chain([(Id::Remove, "Remove".into())]),
             );
+            if !shoes.is_empty() {
+                l.title("Shoes    /    click again to take them off");
+                l.chips(3, shoes.into_iter());
+            }
         }
         if let Some(g) = g {
             match d.page {
+                // the sliders for cut and colour are for the drawn ones
+                0 if g.cut > 0 => {
+                    l.title("Drape & motion");
+                    l.bars(g, &[12, 13, 32, 33, 34]);
+                }
+                1 | 2 if g.cut > 0 => l.title("Sewn garments keep their cloth and colour for now"),
                 0 => {
                     l.title("Cut & fit");
                     l.bars(g, &[0, 1, 2, 3, 8, 9, 10, 11]);
