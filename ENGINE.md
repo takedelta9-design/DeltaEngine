@@ -67,6 +67,13 @@ forest cover, tree line, rivers, temperature, moisture).
    so its picture is what the window shows after a moment.
 6. Bloom (6 mips, blur.wgsl), then post.wgsl: exposure, white balance, AgX tone curve, contrast, saturation, vignette, dither.
 
+## Views (2026-12-24; `view.rs`)
+- `Renderer` is the world: what is loaded, all programs, and what is written anew for every picture. `View` (the picture's size, targets and the picture before) and in it `Here` (what is kept round one eye:
+  land, relief and grass caches, surf, debris, shadows, light volumes) are what an eye has for itself. The rule: what one picture leaves behind for the next one of the same eye goes there, all else not.
+- `self.depth`, `self.near` and so on are read through `Deref`: they are those of the view that is being drawn.
+- `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
+  two builds of the program can be compared in it byte by byte (`treeworld looks <list>`, `treeworld still`).
+
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
 - `raw_land`: continents, hills, knolls, ridged mountains with ledges (slider `cliffs`). `terrain_h` cuts lakes and rivers into it.
   It also reports `water_y` (height of the nearest water: there is water where the ground is lower), `above_w` (height above it, for shores),
