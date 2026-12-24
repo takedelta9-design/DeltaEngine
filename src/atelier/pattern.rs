@@ -3,6 +3,7 @@
 //! The board is the person's own size. x = 0 is the middle of the person seen from the front, x = BACK the middle of the person seen from
 //! behind, y is the height above the floor: where a piece is drawn is where it hangs. A piece can be the same on both sides of a line
 //! (`fold`): then only one half is kept, from the line round to the line again, and the other follows it.
+//! A seam joins two stretches of outline, of two pieces or of one. Its ends are named by the points they lie at, so it lives through changes.
 //! `cut` fills a piece with even triangles for the solver, and says which of their points lie along which edge (for sewing).
 use glam::Vec2;
 use spade::Triangulation;
@@ -14,6 +15,7 @@ pub struct Knot {
     pub at: Vec2,
     pub bend: Option<[Vec2; 2]>, // the edge from here to the next is a curve: its handles, from this point and from the next
     pub pin: bool,               // held in the air when the piece hangs
+    pub id: u32,                 // its name within the piece, for the seams
 }
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Piece {
@@ -23,11 +25,29 @@ pub struct Piece {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Pattern {
     pub pieces: Vec<Piece>,
+    pub seams: Vec<Seam>,
     pub stuff: usize, // of FABRICS
 }
 
+// a point of an outline by name, and whether it is the one in the mirror
+pub type End = (u32, bool);
+// the outline of a piece from one of its points on to another (the same one: all the way round)
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Run {
+    pub piece: usize,
+    pub from: End,
+    pub to: End,
+}
+// Two of them, sewn. Which end meets which follows from both pieces being seen from outside; turn: the other way round
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Seam {
+    pub a: Run,
+    pub b: Run,
+    pub turn: bool,
+}
+
 pub fn knot(x: f32, y: f32) -> Knot {
-    Knot { at: Vec2::new(x, y), bend: None, pin: false }
+    Knot { at: Vec2::new(x, y), bend: None, pin: false, id: 0 }
 }
 fn over(p: Vec2, line: f32) -> Vec2 {
     Vec2::new(2.0 * line - p.x, p.y)
@@ -60,8 +80,12 @@ impl Edge {
     }
     // n equal steps along it, both ends too
     pub fn even(&self, n: usize) -> Vec<Vec2> {
+        self.along(&(0..=n).map(|i| i as f32 / n as f32).collect::<Vec<_>>())
+    }
+    // the places these shares of its length along it, from 0 rising to 1
+    pub fn along(&self, at: &[f32]) -> Vec<Vec2> {
         if self.bend.is_none() {
-            return self.line(n);
+            return at.iter().map(|t| if *t >= 1.0 { self.b } else { self.a.lerp(self.b, *t) }).collect();
         }
         let fine = self.line(256);
         let mut far = vec![0.0f32];
@@ -70,11 +94,11 @@ impl Edge {
         }
         let all = far[256];
         let mut k = 0;
-        (0..=n)
-            .map(|i| {
-                if i == 0 { return self.a }
-                if i == n { return self.b }
-                let want = all * i as f32 / n as f32;
+        at.iter()
+            .map(|t| {
+                if *t <= 0.0 { return self.a }
+                if *t >= 1.0 { return self.b }
+                let want = all * t;
                 while k < 255 && far[k + 1] < want {
                     k += 1;
                 }
@@ -101,7 +125,13 @@ impl Edge {
 
 impl Piece {
     pub fn new(knots: Vec<Knot>) -> Piece {
-        Piece { knots, fold: None }
+        let mut p = Piece { knots, fold: None };
+        p.name();
+        p
+    }
+    // every point gets a name of its own
+    fn name(&mut self) {
+        (0..).zip(&mut self.knots).for_each(|(i, k)| k.id = i + 1);
     }
     pub fn square(a: Vec2, b: Vec2) -> Piece {
         Piece::new(vec![knot(a.x, a.y), knot(b.x, a.y), knot(b.x, b.y), knot(a.x, b.y)])
@@ -110,7 +140,7 @@ impl Piece {
         let (m, r) = ((a + b) * 0.5, (b - a) * 0.5);
         let k = 0.5522848;
         let (x, y) = (Vec2::new(r.x, 0.0), Vec2::new(0.0, r.y));
-        let one = |at: Vec2, p: Vec2, q: Vec2| Knot { at, bend: Some([p * k, q * k]), pin: false };
+        let one = |at: Vec2, p: Vec2, q: Vec2| Knot { at, bend: Some([p * k, q * k]), pin: false, id: 0 };
         Piece::new(vec![one(m + x, y, x), one(m + y, -x, y), one(m - x, -y, -x), one(m - y, x, -y)])
     }
 
@@ -132,6 +162,24 @@ impl Piece {
     // the edge that lies the same on the other side
     pub fn twin(&self, e: usize) -> Option<usize> {
         self.fold.map(|_| 2 * self.knots.len() - 3 - e)
+    }
+    // the name of a point of the outline, and the point of that name
+    pub fn end(&self, i: usize) -> End {
+        let (k, m) = self.own(i % self.count());
+        (self.knots[k].id, m)
+    }
+    pub fn find(&self, e: End) -> Option<usize> {
+        let k = self.knots.iter().position(|k| k.id == e.0)?;
+        Some(if e.1 && self.fold.is_some() && !self.on_fold(k) { 2 * self.knots.len() - 2 - k } else { k })
+    }
+    // the same place on the other side
+    fn across(&self, e: End) -> End {
+        let k = self.knots.iter().position(|k| k.id == e.0).unwrap_or(0);
+        (e.0, !e.1 && !self.on_fold(k))
+    }
+    // does it go round against the clock?
+    fn left(&self) -> bool {
+        area(&self.outline()) > 0.0
     }
     // the ends of the kept half stay on the line
     pub fn on_fold(&self, i: usize) -> bool {
@@ -205,7 +253,7 @@ impl Piece {
         let next = self.knots[(k + 1) % self.knots.len()].at;
         let here = self.knots[k];
         let g = Edge { a: here.at, b: next, bend: here.bend };
-        let mut new = Knot { at: g.at(t), bend: None, pin: false };
+        let mut new = Knot { at: g.at(t), bend: None, pin: false, id: self.knots.iter().map(|k| k.id).max().unwrap_or(0) + 1 };
         if let Some([p, q]) = here.bend {
             let (a, b, c, d) = (g.a, g.a + p, g.b + q, g.b);
             let (ab, bc, cd) = (a.lerp(b, t), b.lerp(c, t), c.lerp(d, t));
@@ -350,8 +398,9 @@ impl Piece {
     }
     pub fn fold_off(&mut self) {
         if self.fold.is_some() {
-            let l = (0..self.count()).map(|i| Knot { at: self.at(i), bend: self.edge(i).bend, pin: self.knots[self.own(i).0].pin }).collect();
+            let l = (0..self.count()).map(|i| Knot { at: self.at(i), bend: self.edge(i).bend, ..self.knots[self.own(i).0] }).collect();
             (self.knots, self.fold) = (l, None);
+            self.name();
         }
     }
     // the points it hangs from: those that are pinned, or else the highest
@@ -395,19 +444,22 @@ pub struct Cut {
     pub along: Vec<Vec<u32>>, // for every edge of the outline: the points on it, both ends too
 }
 
-// gap: how far apart its points are
-pub fn cut(p: &Piece, gap: f32) -> Result<Cut, &'static str> {
+// gap: how far apart its points are. marks: where on an edge they have to be (shares of its length, 0 to 1), for those that are sewn
+pub fn cut(p: &Piece, gap: f32, marks: &[Vec<f32>]) -> Result<Cut, &'static str> {
     let n = p.count();
     if n < 2 || p.area() < 0.0004 {
         return Err("too small");
     }
     let (mut flat, mut along): (Vec<Vec2>, Vec<Vec<u32>>) = (vec![], vec![]);
-    for e in p.edges() {
+    for (k, e) in p.edges().enumerate() {
         let long = e.long();
         if long < 0.002 {
             return Err("two points lie on each other");
         }
-        let l = e.even(((long / gap).round() as usize).max(if e.bend.is_some() { 2 } else { 1 }));
+        let l = match marks.get(k).filter(|m| m.len() > 1) {
+            Some(m) => e.along(m),
+            None => e.even(((long / gap).round() as usize).max(if e.bend.is_some() { 2 } else { 1 })),
+        };
         let from = flat.len() as u32;
         along.push((0..l.len() as u32).map(|i| from + i).collect());
         flat.extend(&l[..l.len() - 1]);
@@ -496,8 +548,280 @@ fn fill(flat: &[Vec2], rim: usize) -> Result<Vec<[u32; 3]>, &'static str> {
 
 impl Pattern {
     pub fn new() -> Pattern {
-        Pattern { pieces: vec![], stuff: 1 }
+        Pattern { pieces: vec![], seams: vec![], stuff: 1 }
     }
+
+    // ---- seams
+    // the edges of a run, in turn. Empty: one of its ends is no more
+    pub fn edges(&self, r: &Run) -> Vec<usize> {
+        let Some(p) = self.pieces.get(r.piece) else { return vec![] };
+        let (Some(a), Some(b)) = (p.find(r.from), p.find(r.to)) else { return vec![] };
+        let n = p.count();
+        let many = if a == b { n } else { (b + n - a) % n };
+        (0..many).map(|i| (a + i) % n).collect()
+    }
+    pub fn run(&self, piece: usize, edge: usize) -> Run {
+        let p = &self.pieces[piece];
+        Run { piece, from: p.end(edge), to: p.end(edge + 1) }
+    }
+    // One more edge at either end of a run. None: it is not next to it
+    pub fn longer(&self, r: &Run, piece: usize, edge: usize) -> Option<Run> {
+        let l = self.edges(r);
+        let p = &self.pieces[r.piece];
+        let n = p.count();
+        if piece != r.piece || l.contains(&edge) || l.is_empty() {
+            return None;
+        }
+        if (l[l.len() - 1] + 1) % n == edge {
+            Some(Run { to: p.end(edge + 1), ..*r })
+        } else if (edge + 1) % n == l[0] {
+            Some(Run { from: p.end(edge), ..*r })
+        } else {
+            None
+        }
+    }
+    pub fn long(&self, r: &Run) -> f32 {
+        self.edges(r).iter().map(|e| self.pieces[r.piece].edge(*e).long()).sum()
+    }
+    fn other(&self, r: &Run) -> Run {
+        let p = &self.pieces[r.piece];
+        Run { piece: r.piece, from: p.across(r.to), to: p.across(r.from) }
+    }
+    fn touch(&self, a: &Run, b: &Run) -> bool {
+        a.piece == b.piece && { let l = self.edges(b); self.edges(a).iter().any(|e| l.contains(e)) }
+    }
+    // both pieces are the same on both sides: what is sewn on one side is sewn on the other as well
+    pub fn twin(&self, s: &Seam) -> Option<Seam> {
+        if [&s.a, &s.b].iter().any(|r| self.pieces[r.piece].fold.is_none()) {
+            return None;
+        }
+        let t = Seam { a: self.other(&s.a), b: self.other(&s.b), turn: s.turn };
+        let free = [&t.a, &t.b].iter().all(|x| [&s.a, &s.b].iter().all(|y| !self.touch(x, y)));
+        free.then_some(t)
+    }
+    // Seen from outside, two edges that meet run against each other. Is the beginning of one sewn to the end of the other?
+    pub fn reversed(&self, s: &Seam) -> bool {
+        (self.pieces[s.a.piece].left() == self.pieces[s.b.piece].left()) != s.turn
+    }
+    pub fn all(&self) -> Vec<Seam> {
+        self.seams.iter().flat_map(|s| [Some(*s), self.twin(s)]).flatten().collect()
+    }
+    pub fn sewn(&self, piece: usize) -> bool {
+        self.seams.iter().any(|s| s.a.piece == piece || s.b.piece == piece)
+    }
+    // the seam an edge is in, and the stretch of it that edge lies on
+    pub fn seam_at(&self, piece: usize, edge: usize) -> Option<(usize, Run)> {
+        let r = self.run(piece, edge);
+        self.seams.iter().enumerate().find_map(|(i, s)| [Some(*s), self.twin(s)].into_iter().flatten().flat_map(|s| [s.a, s.b]).find(|x| self.touch(x, &r)).map(|x| (i, x)))
+    }
+    // Where a stretch is on the person: x from the middle, y the height
+    fn place(&self, r: &Run) -> Vec2 {
+        let p = &self.pieces[r.piece];
+        let l = self.edges(r);
+        let m = l.iter().map(|e| p.edge(*e).at(0.5)).sum::<Vec2>() / l.len().max(1) as f32;
+        if p.back() { Vec2::new(BACK - m.x, m.y) } else { m }
+    }
+    // Two stretches are sewn. A piece that is the same on both sides offers two places: the one on the side of the other is meant.
+    // What was sewn there before is undone. None: they cannot be sewn to each other
+    pub fn sew(&mut self, a: Run, b: Run) -> Option<usize> {
+        let mut b = b;
+        if a.piece != b.piece && self.pieces[b.piece].fold.is_some() {
+            let o = self.other(&b);
+            if self.place(&o).distance(self.place(&a)) + 0.01 < self.place(&b).distance(self.place(&a)) {
+                b = o;
+            }
+        }
+        if self.edges(&a).is_empty() || self.edges(&b).is_empty() || self.touch(&a, &b) {
+            return None;
+        }
+        self.seams.push(Seam { a, b, turn: false });
+        self.clean();
+        Some(self.seams.len() - 1)
+    }
+    // no edge in two seams (the later one stays), none whose ends are gone
+    pub fn clean(&mut self) {
+        let mut taken: Vec<Run> = vec![];
+        let mut keep = vec![];
+        for s in self.seams.iter().rev() {
+            if s.a.piece >= self.pieces.len() || s.b.piece >= self.pieces.len() || self.edges(&s.a).is_empty() || self.edges(&s.b).is_empty() || self.touch(&s.a, &s.b) {
+                continue;
+            }
+            let l: Vec<Run> = [Some(*s), self.twin(s)].into_iter().flatten().flat_map(|s| [s.a, s.b]).collect();
+            if l.iter().all(|r| taken.iter().all(|t| !self.touch(r, t))) {
+                taken.extend(l);
+                keep.push(*s);
+            }
+        }
+        keep.reverse();
+        self.seams = keep;
+    }
+    // ---- changes of a piece that its seams have to follow
+    pub fn remove(&mut self, i: usize) {
+        self.pieces.remove(i);
+        self.seams.retain(|s| s.a.piece != i && s.b.piece != i);
+        for s in &mut self.seams {
+            for r in [&mut s.a, &mut s.b] {
+                r.piece -= (r.piece > i) as usize;
+            }
+        }
+    }
+    pub fn drop_knot(&mut self, i: usize, k: usize) -> bool {
+        let p = &self.pieces[i];
+        let n = p.count();
+        let (gone, before, after) = (p.end(k), p.end(k + n - 1), p.end(k + 1));
+        let twins = [(gone, before, after), (p.across(gone), p.across(after), p.across(before))];
+        if !self.pieces[i].drop_knot(k) {
+            return false;
+        }
+        // (a seam that ended there goes on to the next point)
+        for s in &mut self.seams {
+            for r in [&mut s.a, &mut s.b].into_iter().filter(|r| r.piece == i) {
+                for t in &twins {
+                    if r.from == t.0 { r.from = t.1 }
+                    if r.to == t.0 { r.to = t.2 }
+                }
+            }
+        }
+        self.clean();
+        true
+    }
+    // the same on both sides, or not any more: the ends of the seams are found again where they lay
+    pub fn fold(&mut self, i: usize, edge: Option<usize>) -> Result<(), &'static str> {
+        let mut new = self.pieces[i].clone();
+        let mut seams = self.seams.clone();
+        if new.fold.is_some() {
+            new.fold_off();
+            seams = self.all();
+        } else {
+            new.fold_on(edge)?;
+        }
+        let old = &self.pieces[i];
+        let to = |e: End| -> Option<End> {
+            let at = old.at(old.find(e)?);
+            let k = (0..new.count()).min_by(|a, b| new.at(*a).distance(at).total_cmp(&new.at(*b).distance(at)))?;
+            (new.at(k).distance(at) < 0.01).then(|| new.end(k))
+        };
+        seams.retain_mut(|s| [&mut s.a, &mut s.b].into_iter().filter(|r| r.piece == i).all(|r| match (to(r.from), to(r.to)) {
+            (Some(a), Some(b)) => { (r.from, r.to) = (a, b); true }
+            _ => false,
+        }));
+        (self.pieces[i], self.seams) = (new, seams);
+        self.clean();
+        Ok(())
+    }
+    // Another piece like this one (already changed to `p`), sewn to itself as this one is. `sides`: it is its mirror image, and is sewn to the
+    // other side of whatever this one is sewn to
+    pub fn like(&mut self, i: usize, p: Piece, sides: bool) -> usize {
+        self.pieces.push(p);
+        let n = self.pieces.len() - 1;
+        let mut new = vec![];
+        for s in &self.seams {
+            let mut t = *s;
+            if s.a.piece == i && s.b.piece == i {
+                (t.a.piece, t.b.piece) = (n, n);
+                new.push(t);
+            } else if sides && (s.a.piece == i || s.b.piece == i) {
+                let (me, it) = if s.a.piece == i { (&mut t.a, &mut t.b) } else { (&mut t.b, &mut t.a) };
+                me.piece = n;
+                if self.pieces[it.piece].fold.is_some() && !self.touch(it, &self.other(it)) {
+                    *it = self.other(it);
+                    if self.edges(it).first().is_some_and(|e| self.seam_at(it.piece, *e).is_none()) {
+                        new.push(t);
+                    }
+                }
+            }
+        }
+        self.seams.extend(new);
+        self.clean();
+        n
+    }
+
+    // ---- all pieces filled with cloth, and which of their points are one: ((piece, point), (piece, point))
+    pub fn cut(&self) -> (Vec<Result<Cut, &'static str>>, Vec<[(usize, u32); 2]>) {
+        let gap = self.gap();
+        let mut marks: Vec<Vec<Vec<f32>>> = self.pieces.iter().map(|p| vec![vec![]; p.count()]).collect();
+        // of every seam: where along each of the two stretches the points lie that are sewn
+        let mut pairs: Vec<(Seam, Vec<[f32; 2]>)> = vec![];
+        // how far along (0..1) the points of a run are
+        let shares = |r: &Run| -> Vec<f32> {
+            let mut o = vec![0.0f32];
+            for e in self.edges(r) {
+                o.push(o[o.len() - 1] + self.pieces[r.piece].edge(e).long());
+            }
+            let all = o[o.len() - 1].max(1e-6);
+            o.iter().map(|x| x / all).collect()
+        };
+        for s in self.all() {
+            let (la, lb) = (self.long(&s.a), self.long(&s.b));
+            if la < 0.004 || lb < 0.004 {
+                continue;
+            }
+            let back = self.reversed(&s);
+            let there = |f: f32| if back { 1.0 - f } else { f };
+            let (a, mut b) = (shares(&s.a), shares(&s.b).into_iter().map(there).collect::<Vec<_>>());
+            b.sort_by(f32::total_cmp);
+            // a corner of one side meets the corner of the other if there is one near, else the same share of the way
+            let near = 0.5 * gap / la.max(lb);
+            let mut at: Vec<[f32; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
+            let mut met = vec![];
+            for &x in &a[1..a.len() - 1] {
+                let y = b[1..b.len() - 1].iter().copied().filter(|y| (y - x).abs() < near).min_by(|p, q| (p - x).abs().total_cmp(&(q - x).abs()));
+                met.extend(y);
+                at.push([x, y.unwrap_or(x)]);
+            }
+            at.extend(b[1..b.len() - 1].iter().filter(|y| !met.contains(y)).map(|y| [*y, *y]));
+            at.sort_by(|p, q| p[0].total_cmp(&q[0]));
+            // (none so near the last that nothing fits between)
+            let mut stops: Vec<[f32; 2]> = vec![at[0]];
+            for p in &at[1..] {
+                let l = stops[stops.len() - 1];
+                let end = p[0] >= 1.0;
+                if (p[0] - l[0]) * la > 0.0015 && (p[1] - l[1]) * lb > 0.0015 {
+                    stops.push(*p);
+                } else if end && stops.len() > 1 {
+                    *stops.last_mut().unwrap() = *p;
+                }
+            }
+            let mut all = vec![stops[0]];
+            for w in stops.windows(2) {
+                let n = (((w[1][0] - w[0][0]) * la).max((w[1][1] - w[0][1]) * lb) / gap).round().max(1.0) as usize;
+                all.extend((1..=n).map(|i| { let t = i as f32 / n as f32; [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t] }));
+            }
+            for p in &mut all {
+                p[1] = there(p[1]);
+            }
+            for (k, r) in [(0, &s.a), (1, &s.b)] {
+                let f = shares(r);
+                for (j, e) in self.edges(r).into_iter().enumerate() {
+                    let (lo, hi) = (f[j], f[j + 1]);
+                    let slack = 0.02 * gap / la.max(lb);
+                    let mut m: Vec<f32> = all.iter().map(|p| p[k]).filter(|x| *x > lo + slack && *x < hi - slack).map(|x| (x - lo) / (hi - lo)).chain([0.0, 1.0]).collect();
+                    m.sort_by(f32::total_cmp);
+                    marks[r.piece][e] = m;
+                }
+            }
+            pairs.push((s, all));
+        }
+        let cuts: Vec<_> = self.pieces.iter().zip(&marks).map(|(p, m)| cut(p, gap, m)).collect();
+        let mut same = vec![];
+        for (s, all) in &pairs {
+            let (Ok(ca), Ok(cb)) = (&cuts[s.a.piece], &cuts[s.b.piece]) else { continue };
+            // the points along a stretch with their shares, and the one at a share
+            let line = |r: &Run, c: &Cut| -> Vec<(f32, u32)> {
+                let f = shares(r);
+                self.edges(r).into_iter().enumerate().flat_map(|(j, e)| {
+                    let m = marks[r.piece][e].clone();
+                    let (lo, hi) = (f[j], f[j + 1]);
+                    c.along[e].clone().into_iter().zip(m).map(move |(i, t)| (lo + (hi - lo) * t, i)).collect::<Vec<_>>()
+                }).collect()
+            };
+            let (a, b) = (line(&s.a, ca), line(&s.b, cb));
+            let at = |l: &[(f32, u32)], f: f32| l.iter().min_by(|p, q| (p.0 - f).abs().total_cmp(&(q.0 - f).abs())).unwrap().1;
+            same.extend(all.iter().map(|p| [(s.a.piece, at(&a, p[0])), (s.b.piece, at(&b, p[1]))]));
+        }
+        (cuts, same)
+    }
+
     // how far apart the points of the cloth are: finer where there is little of it
     pub fn gap(&self) -> f32 {
         let all: f32 = self.pieces.iter().map(|p| p.area()).sum();
@@ -519,6 +843,15 @@ impl Pattern {
                 o += if k.pin { " pin\n" } else { "\n" };
             }
         }
+        // a stretch: its piece, then the points it begins and ends at (counted from 0; m: the one in the mirror)
+        let end = |r: &Run, e: End| format!(" {}{}", self.pieces[r.piece].knots.iter().position(|k| k.id == e.0).unwrap_or(0), if e.1 { "m" } else { "" });
+        for s in &self.seams {
+            o += "seam";
+            for r in [&s.a, &s.b] {
+                o += &format!(" {}{}{}", r.piece, end(r, r.from), end(r, r.to));
+            }
+            o += if s.turn { " turned\n" } else { "\n" };
+        }
         o
     }
     // none: it is not a pattern, or not a whole one
@@ -534,6 +867,11 @@ impl Pattern {
             match w[0] {
                 "fabric" => o.stuff = super::fabric(w.get(1)?).unwrap_or(1),
                 "piece" => o.pieces.push(Piece { knots: vec![], fold: if w.get(1) == Some(&"fold") { Some(num(2)?) } else { None } }),
+                "seam" => {
+                    let end = |i: usize| -> Option<End> { let t = w.get(i)?; Some((t.trim_end_matches('m').parse::<u32>().ok()? + 1, t.ends_with('m'))) };
+                    let run = |i: usize| -> Option<Run> { Some(Run { piece: w.get(i)?.parse().ok()?, from: end(i + 1)?, to: end(i + 2)? }) };
+                    o.seams.push(Seam { a: run(1)?, b: run(4)?, turn: w.get(7) == Some(&"turned") });
+                }
                 _ => {
                     let mut k = knot(num(0)?, num(1)?);
                     if w.get(2) == Some(&"curve") {
@@ -545,7 +883,12 @@ impl Pattern {
             }
         }
         // (a line of the fold needs its two ends, any other outline three points; a circle keeps two)
-        o.pieces.iter().all(|p| p.knots.len() >= 2 && p.count() >= 2).then_some(o)
+        if !o.pieces.iter().all(|p| p.knots.len() >= 2 && p.count() >= 2) {
+            return None;
+        }
+        o.pieces.iter_mut().for_each(|p| p.name());
+        o.clean();
+        Some(o)
     }
 }
 
@@ -558,6 +901,7 @@ mod tests {
         let mut p = Piece { knots: vec![knot(0.0, 1.38), knot(0.08, 1.46), knot(0.2, 1.42), knot(0.24, 1.2), knot(0.25, 0.8), knot(0.0, 0.8)], fold: Some(0.0) };
         p.knots[0].bend = Some([Vec2::new(0.05, 0.0), Vec2::new(0.0, -0.05)]);
         p.knots[2].bend = Some([Vec2::new(-0.04, -0.08), Vec2::new(-0.05, 0.0)]);
+        p.name();
         p
     }
     fn close(a: f32, b: f32, by: f32) {
@@ -567,7 +911,7 @@ mod tests {
     #[test]
     fn cloth_fills_the_outline_with_even_triangles() {
         for p in [front(), Piece::square(Vec2::ZERO, Vec2::new(0.5, 0.3)), Piece::round(Vec2::ZERO, Vec2::new(0.4, 0.4))] {
-            let c = cut(&p, 0.015).unwrap();
+            let c = cut(&p, 0.015, &[]).unwrap();
             let size = |t: &[u32; 3]| { let [a, b, c] = t.map(|i| c.flat[i as usize]); (b - a).perp_dot(c - a) * 0.5 };
             close(c.tris.iter().map(size).sum::<f32>(), p.area(), p.area() * 0.004);
             // the thinnest corner anywhere, and how many triangles meet at a point (the solver has room for 8)
@@ -591,7 +935,7 @@ mod tests {
     #[ignore]
     fn how_long_a_cut_takes() {
         let t = std::time::Instant::now();
-        let c = cut(&front(), 0.014).unwrap();
+        let c = cut(&front(), 0.014, &[]).unwrap();
         println!("{} points, {} triangles: {:?}", c.flat.len(), c.tris.len(), t.elapsed());
     }
     #[test]
@@ -653,18 +997,101 @@ mod tests {
     #[test]
     fn a_crossed_outline_is_refused_not_a_crash() {
         let p = Piece::new(vec![knot(0.0, 0.0), knot(0.4, 0.3), knot(0.4, 0.0), knot(0.0, 0.4)]);
-        assert!(cut(&p, 0.015).is_err());
-        assert!(cut(&Piece::square(Vec2::ZERO, Vec2::new(0.3, 0.0)), 0.015).is_err());
+        assert!(cut(&p, 0.015, &[]).is_err());
+        assert!(cut(&Piece::square(Vec2::ZERO, Vec2::new(0.3, 0.0)), 0.015, &[]).is_err());
         let p = Piece::new(vec![knot(0.0, 0.0), knot(0.0, 0.0), knot(0.4, 0.0), knot(0.0, 0.4)]);
-        assert!(cut(&p, 0.015).is_err());
+        assert!(cut(&p, 0.015, &[]).is_err());
     }
     #[test]
     fn a_saved_pattern_comes_back() {
-        let mut a = Pattern { pieces: vec![front(), Piece::round(Vec2::new(1.0, 1.0), Vec2::new(1.25, 1.5))], stuff: 2 };
+        let mut a = Pattern { pieces: vec![front(), Piece::round(Vec2::new(1.0, 1.0), Vec2::new(1.25, 1.5))], seams: vec![], stuff: 2 };
         a.pieces[0].knots[1].pin = true;
         let b = Pattern::read(&a.text()).unwrap();
         assert_eq!(a.text(), b.text());
         assert_eq!((b.stuff, b.pieces[0].fold, b.pieces[0].knots[1].pin), (2, Some(0.0), true));
         assert!(Pattern::read("pattern 1\npiece\n 1 x\n").is_none() && Pattern::read("").is_none());
+    }
+    // a shirt's front and back, sides and shoulders sewn on one side: the other follows
+    fn shirt() -> Pattern {
+        let mut p = Pattern { pieces: vec![front(), front().mirrored(BACK * 0.5)], seams: vec![], stuff: 1 };
+        for e in [1, 3] {
+            // (the wrong side of the back is clicked: the right one is taken)
+            let far = p.pieces[1].twin(e).unwrap();
+            let (a, b) = (p.run(0, e), p.run(1, far));
+            p.sew(a, b).unwrap();
+        }
+        p
+    }
+    #[test]
+    fn what_is_sewn_lies_together_on_the_person() {
+        let p = shirt();
+        assert_eq!((p.seams.len(), p.all().len()), (2, 4));
+        let (cuts, same) = p.cut();
+        let cuts: Vec<Cut> = cuts.into_iter().map(|c| c.unwrap()).collect();
+        assert!(same.len() >= 80, "{}", same.len());
+        for [a, b] in &same {
+            let (x, y) = (cuts[a.0].flat[a.1 as usize], cuts[b.0].flat[b.1 as usize]);
+            let on = |i: usize, q: Vec2| if i == 1 { Vec2::new(BACK - q.x, q.y) } else { q };
+            assert!(on(a.0, x).distance(on(b.0, y)) < 1e-3, "{x} {y}");
+        }
+    }
+    #[test]
+    fn seams_live_through_changes() {
+        let mut p = shirt();
+        let n = p.cut().1.len();
+        // more points on one side only: still every point of the seam has its partner
+        p.pieces[0].split(3, 0.37);
+        p.clean();
+        assert_eq!((p.seams.len(), p.edges(&p.seams[1].a).len()), (2, 2));
+        assert!(p.cut().1.len() >= n);
+        assert!(p.drop_knot(0, 4));
+        assert_eq!(p.edges(&p.seams[1].a).len(), 1);
+        p.fold(0, None).unwrap();
+        assert_eq!((p.pieces[0].fold, p.seams.len(), p.all().len()), (None, 4, 4));
+        p.fold(0, None).unwrap();
+        assert_eq!((p.seams.len(), p.all().len()), (2, 4));
+        assert_eq!(Pattern::read(&p.text()).unwrap().text(), p.text());
+        // the end of a seam is taken out: it goes on to the next point
+        assert!(p.drop_knot(0, 3));
+        assert!(!p.seams.is_empty() && p.cut().0.iter().all(|c| c.is_ok()));
+        p.remove(0);
+        assert!(p.seams.is_empty());
+    }
+    #[test]
+    fn stretches_of_different_length_and_a_dart_are_sewn() {
+        let mut p = Pattern::new();
+        p.pieces = vec![Piece::square(Vec2::ZERO, Vec2::new(0.3, 0.2)), Piece::square(Vec2::new(0.0, 0.3), Vec2::new(0.42, 0.5))];
+        p.pieces[0].split(2, 0.3);
+        let a = p.longer(&p.run(0, 2), 0, 3).unwrap();
+        assert_eq!(p.edges(&a), [2, 3]);
+        let b = p.run(1, 0);
+        p.sew(a, b).unwrap();
+        let (c, same) = p.cut();
+        assert_eq!(same.len(), (0.42f32 / p.gap()).round() as usize + 1);
+        // each point once, and in turn
+        let (c0, c1) = (c[0].as_ref().unwrap(), c[1].as_ref().unwrap());
+        for w in same.windows(2) {
+            assert!(c0.flat[w[0][0].1 as usize].x > c0.flat[w[1][0].1 as usize].x && c1.flat[w[0][1].1 as usize].x > c1.flat[w[1][1].1 as usize].x + 0.005 || c1.flat[w[0][1].1 as usize].x < c1.flat[w[1][1].1 as usize].x);
+        }
+        // two edges that share a point
+        let mut p = Pattern::new();
+        p.pieces = vec![Piece::new(vec![knot(0.0, 0.0), knot(0.2, 0.0), knot(0.2, 0.3), knot(0.12, 0.3), knot(0.1, 0.1), knot(0.08, 0.3), knot(0.0, 0.3)])];
+        let (a, b) = (p.run(0, 3), p.run(0, 4));
+        p.sew(a, b).unwrap();
+        let (c, same) = p.cut();
+        assert!(c[0].is_ok() && same.iter().any(|s| s[0] == s[1]));
+    }
+    #[test]
+    fn a_mirrored_sleeve_is_sewn_to_the_other_side() {
+        let mut p = shirt();
+        p.pieces.push(Piece::square(Vec2::new(0.3, 1.0), Vec2::new(0.5, 1.4)));
+        let (a, b) = (p.run(2, 2), p.run(0, 2));
+        p.sew(a, b).unwrap();
+        let (a, b) = (p.run(2, 1), p.run(2, 3));
+        p.sew(a, b).unwrap();
+        assert_eq!(p.all().len(), 6);
+        let m = p.pieces[2].mirrored(0.0);
+        p.like(2, m, true);
+        assert_eq!(p.all().len(), 8);
     }
 }

@@ -105,6 +105,7 @@ pub struct Scene {
     imp_hair_ready: bool,         // lazily populated on first impostor bake
     pub held: inhand::Held, // what is in their right hand, for drawing
     pub atelier: crate::atelier::pieces::Rack, // cloth of our own design (atelier)
+    pub fit: f32, // 1: they stand as modelled, arms out, to be dressed (atelier)
     pub grown: Option<Grown>, // hair that is ready to be given to the card
     pub handed: f32,               // drawn in full: the share of pixels already left to the mesh (npc.rs, human.wgsl)
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
@@ -233,7 +234,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().map(human::around).flat_map(|f| (0..f.len()).map(move |k| [f[k].min(f[(k + 1) % f.len()]), f[k].max(f[(k + 1) % f.len()])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, held: Default::default(), atelier: crate::atelier::pieces::Rack::new(), grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, held: Default::default(), atelier: crate::atelier::pieces::Rack::new(), fit: 0.0, grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -637,6 +638,7 @@ impl Scene {
     }
     pub fn step_post_phys(&mut self, dt: f32) {
         self.close_hand();
+        crate::atelier::pieces::stand_still(self, dt);
         self.d.skin(&self.rest, &self.pose, &mut self.body);
         let round = self.touches();
         if self.soft_on {
@@ -1071,6 +1073,7 @@ impl Scene {
             imp_hair_ready: false,
             held: Default::default(),
             atelier: crate::atelier::pieces::Rack::new(),
+            fit: 0.0,
             grown: None,
             handed: 0.0,
             hero_ready: false,
@@ -3488,6 +3491,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     if std::mem::take(&mut self.b.fresh) {
                         self.s.atelier.wear(&self.b.pattern, self.b.hold);
                     }
+                    self.s.atelier.at_board = self.b.open;
                     let up = self.s.act.up;
                     self.s.step(dt * self.rate);
                     if self.driving {

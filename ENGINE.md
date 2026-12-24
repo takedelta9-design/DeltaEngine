@@ -426,6 +426,9 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   Test pieces: `pieces.rs`; `--cloth skirt|sheet --fabric silk|cotton|denim`.
   Designs: `pattern.rs` (outlines of points and curves in metres, x = 0 the front's middle, x = 1.3 the back's, y the height; `cut` fills them with even
   triangles and lists the points along each edge, for sewing) and `board.rs` (T in the creator). All pieces of a design are one `Cloth`.
+  Seams (`Seam`, `Run` in `pattern.rs`) join two stretches of outline between named points; `Pattern::cut` puts matching points on both sides, and `lay` in
+  `pieces.rs` makes each pair one point from the start, halfway. While it closes (`CLOSING`, `Sim::ease`) no point moves faster than 0.7 m/s and gravity
+  hardly pulls. `Scene::fit` holds the person in the modelled pose, arms out, for that and while the board is open.
   Stills: `--pattern patterns/x.txt --hold flat|hang|loose [--board 1]`.
 - **No clothes for now** (2026-12-24). Every garment of before is gone (drawn ones, the Humanoit patterns, shoes, hats), to start again with an
   engine of our own for designing clothes. Everybody has a plain layer painted on the skin, briefs and for women a band round the chest: `BASE_LAYER` in

@@ -4,7 +4,7 @@ rem Grab the body and pull to shape it. Drag beside the body to turn, wheel come
 rem The panel has a page for body, face, hands, feet, skin and pose. Click a number to type it, double-click a name (or right-click) to reset it, Shift: small steps, Ctrl+F: find.
 rem Ctrl+Z / Ctrl+Y undo and redo, C films by itself, F opens the lens, R random, M mix parts, 1-6 moves, F5 save, F9 load, Tab panel, Esc back from hair, then quits.
 rem H hair creator: pick a brush and draw on the hair (Shift: the opposite, Ctrl+wheel: brush size). P grab points, V views, E both sides.
-rem T the board: draw pieces of clothing flat beside the person, on their own outline, and see them hang as cloth. Every change is saved in patterns\.
+rem T the board: draw pieces of clothing flat beside the person, on their own outline, and see them as cloth. S sews two edges together. Every change is saved in patterns\.
 rem G walk the person around: WASD, mouse looks, Shift sprint, X walk or run, Q face the camera, V path on the floor, G or Esc back.
 rem   While walking: E takes the thing with the ring, puts it down again where the camera points, opens the door. Space climbs, vaults or jumps.
 rem   C crouches and stands up again.

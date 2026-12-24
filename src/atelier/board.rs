@@ -1,7 +1,7 @@
 //! The board clothes are drawn on (T in the creator): the person flat on paper, from the front and from behind, in their own size, and the
 //! pieces of cloth over them (pattern.rs). It knows its mouse, its keys and how it is painted; the creator hands those on and takes the
 //! pattern back whenever `fresh` says it changed. Painted on the CPU like the panel (ui.rs), but only when something moved.
-use super::pattern::{Knot, Pattern, Piece, BACK};
+use super::pattern::{Knot, Pattern, Piece, Run, BACK};
 use super::pieces::Hold;
 use super::FABRICS;
 use crate::ui;
@@ -22,8 +22,11 @@ pub enum Tool {
     Curve,
     Add,
     Pin,
+    Sew,
 }
-const TOOLS: [(Tool, &str, K, &str); 7] = [
+// of the seams, one after the other
+const THREADS: [[u8; 3]; 6] = [[96, 214, 176], [232, 120, 196], [122, 170, 255], [240, 208, 92], [170, 226, 96], [255, 138, 110]];
+const TOOLS: [(Tool, &str, K, &str); 8] = [
     (Tool::Move, "V  move", K::KeyV, "Drag a point, an edge or a whole piece. Type a number to give the picked edge that length."),
     (Tool::Draw, "D  draw", K::KeyD, "Click from point to point, hold and drag for a curve. Click the first point or press Enter to finish."),
     (Tool::Box, "B  box", K::KeyB, "Drag from corner to corner."),
@@ -31,6 +34,7 @@ const TOOLS: [(Tool, &str, K, &str); 7] = [
     (Tool::Curve, "C  curve", K::KeyC, "Drag an edge to bend it. Drag the round handles for more. Right click: straight again."),
     (Tool::Add, "A  add point", K::KeyA, "Click on an edge to put a point there."),
     (Tool::Pin, "N  pin", K::KeyN, "Click the points the piece hangs from."),
+    (Tool::Sew, "S  sew", K::KeyS, "Click one edge, then the edge it is sewn to. Shift+click: the next edge belongs to it too. Del: undo a seam. R: the other way round."),
 ];
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Do {
@@ -42,6 +46,7 @@ enum Do {
     Turn(i32),
     Straight,
     Delete,
+    Twist,
     Hold(Hold),
     Stuff(usize),
     Undo,
@@ -87,6 +92,8 @@ pub struct Board {
     drag: Option<Drag>,
     smooth: Option<(usize, bool)>, // the handle in line with the one that is dragged
     pen: Vec<Knot>, // what is being drawn
+    thread: Option<Run>, // the first of two edges that are being sewn
+    seam: Option<usize>, // the picked seam
     back: Vec<Pattern>,
     ahead: Vec<Pattern>,
     held: Option<Pattern>, // as it was when the mouse went down
@@ -107,7 +114,7 @@ impl Board {
     pub fn new() -> Board {
         Board {
             open: false, pattern: Pattern::new(), hold: Hold::Hang, fresh: false, ctrl: false, shift: false, say: String::new(), width: 900.0, height: 900.0, tool: Tool::Move,
-            mid: Vec2::new(BACK * 0.5, 0.92), scale: 300.0, mouse: (0.0, 0.0), pick: Pick::default(), drag: None, smooth: None, pen: vec![], back: vec![], ahead: vec![], held: None, typing: None,
+            mid: Vec2::new(BACK * 0.5, 0.92), scale: 300.0, mouse: (0.0, 0.0), pick: Pick::default(), drag: None, smooth: None, pen: vec![], thread: None, seam: None, back: vec![], ahead: vec![], held: None, typing: None,
             lines: (None, None), faults: vec![], name: "design 1".into(), files: vec![], folk: vec![], tris: vec![], paper: vec![], paper_for: (0, 0, Vec2::ZERO, 0.0, 0), folks: 0, keep: false,
         }
     }
@@ -156,7 +163,7 @@ impl Board {
             return false;
         };
         (self.pattern, self.name) = (p, name.to_string());
-        (self.back, self.ahead, self.pick, self.pen) = (vec![], vec![], Pick::default(), vec![]);
+        (self.back, self.ahead, self.pick, self.pen, self.thread, self.seam) = (vec![], vec![], Pick::default(), vec![], None, None);
         self.changed();
         true
     }
@@ -193,8 +200,7 @@ impl Board {
         }
     }
     fn changed(&mut self) {
-        let gap = self.pattern.gap();
-        self.faults = self.pattern.pieces.iter().map(|p| super::pattern::cut(p, gap).err()).collect();
+        self.faults = self.pattern.cut().0.into_iter().map(|c| c.err()).collect();
         self.fresh = true;
     }
     fn undo(&mut self, again: bool) {
@@ -203,6 +209,7 @@ impl Board {
             to.push(std::mem::replace(&mut self.pattern, p));
             let n = self.pattern.pieces.len();
             self.pick = Pick { piece: self.pick.piece.filter(|p| *p < n), ..Pick::default() };
+            (self.thread, self.seam) = (None, None);
             self.changed();
             self.save();
         }
@@ -419,6 +426,7 @@ impl Board {
                 if let Some((i, e, t)) = self.edge_under() {
                     self.before();
                     let k = self.pattern.pieces[i].split(e, t);
+                    self.pattern.clean();
                     self.pick = Pick { piece: Some(i), knot: Some(k), edge: None };
                     self.drag = Some(Drag::Knot);
                 } else {
@@ -444,13 +452,65 @@ impl Board {
                     self.pick = Pick { piece: self.piece_under(), ..Pick::default() };
                 }
             }
+            Tool::Sew => {
+                let Some((i, e, _)) = self.edge_under() else {
+                    (self.thread, self.seam) = (None, None);
+                    self.pick = Pick::default();
+                    self.drag = Some(Drag::Pan);
+                    return;
+                };
+                self.pick = Pick::default();
+                // one more edge to the stretch that was clicked last
+                if self.shift {
+                    if let Some(r) = self.thread {
+                        match self.pattern.longer(&r, i, e) {
+                            Some(l) => self.thread = Some(l),
+                            None => self.say = "only the edge next to it can be added".into(),
+                        }
+                        return;
+                    }
+                    if let Some(k) = self.seam {
+                        let s = self.pattern.seams[k];
+                        if let Some(b) = self.pattern.longer(&s.b, i, e) {
+                            self.before();
+                            self.pattern.seams.remove(k);
+                            self.seam = self.pattern.sew(s.a, b);
+                            self.after();
+                            self.tell();
+                        } else {
+                            self.say = "only the edge next to it can be added".into();
+                        }
+                    }
+                    return;
+                }
+                let on = self.pattern.seam_at(i, e);
+                if let Some(a) = self.thread.take() {
+                    let b = on.map_or(self.pattern.run(i, e), |o| o.1);
+                    self.before();
+                    self.seam = self.pattern.sew(a, b);
+                    if self.seam.is_none() {
+                        self.say = "an edge cannot be sewn to itself".into();
+                    }
+                    if self.hold == Hold::Flat {
+                        self.hold = Hold::Hang;
+                    }
+                    self.after();
+                    self.tell();
+                } else if let Some((k, _)) = on {
+                    self.seam = Some(k);
+                    self.tell();
+                } else {
+                    self.seam = None;
+                    self.thread = Some(self.pattern.run(i, e));
+                }
+            }
             Tool::Draw => {
                 if self.pen.len() > 1 && self.to(self.pen[0].at).distance(Vec2::new(self.mouse.0, self.mouse.1)) < NEAR * 1.2 {
                     self.finish();
                 } else {
                     let at = self.snap(hand, None);
                     if self.pen.last().is_none_or(|k| k.at.distance(at) > 0.004) {
-                        self.pen.push(Knot { at, bend: None, pin: false });
+                        self.pen.push(Knot { at, bend: None, pin: false, id: 0 });
                         let n = self.pen.len();
                         // a curve that was begun at the last point ends here
                         if let Some(b) = n.checked_sub(2).and_then(|i| self.pen[i].bend.as_mut()) {
@@ -476,6 +536,13 @@ impl Board {
         self.drag = None;
         self.lines = (None, None);
         self.after();
+    }
+    // how long both sides of the picked seam are: if they differ, one is gathered or stretched
+    fn tell(&mut self) {
+        if let Some(s) = self.seam.and_then(|k| self.pattern.seams.get(k)) {
+            let (a, b) = (self.pattern.long(&s.a) * 100.0, self.pattern.long(&s.b) * 100.0);
+            self.say = format!("sewn: {a:.1} cm to {b:.1} cm{}", if (a - b).abs() > 0.03 * a.max(b) { ".  The longer side is eased into the shorter one" } else { "" });
+        }
     }
     fn spanned(&self, from: Vec2) -> (Vec2, Vec2) {
         let h = self.hand();
@@ -568,6 +635,7 @@ impl Board {
         }
         match k {
             K::Escape if !self.pen.is_empty() => self.pen.clear(),
+            K::Escape if self.thread.is_some() || self.seam.is_some() => (self.thread, self.seam) = (None, None),
             K::Escape if self.pick != Pick::default() || self.tool != Tool::Move => (self.pick, self.tool) = (Pick::default(), Tool::Move),
             K::Escape | K::KeyT => self.act(Do::Leave),
             K::Enter | K::NumpadEnter if !self.pen.is_empty() => self.finish(),
@@ -576,7 +644,8 @@ impl Board {
             K::KeyF => self.act(Do::Fold),
             K::KeyM => self.act(Do::Mirror),
             K::KeyX => self.act(Do::Across),
-            K::KeyS => self.act(Do::Straight),
+            K::KeyI => self.act(Do::Straight),
+            K::KeyR => self.act(Do::Twist),
             K::KeyQ => self.act(Do::Turn(1)),
             K::KeyE => self.act(Do::Turn(-1)),
             K::KeyL => self.act(Do::Stuff((self.pattern.stuff + 1) % FABRICS.len())),
@@ -602,6 +671,25 @@ impl Board {
     }
 
     fn act(&mut self, d: Do) {
+        // the picked seam
+        if let (Some(k), Do::Delete | Do::Twist) = (self.seam.filter(|k| *k < self.pattern.seams.len()), d) {
+            self.before();
+            if d == Do::Delete {
+                self.pattern.seams.remove(k);
+                self.seam = None;
+            } else {
+                self.pattern.seams[k].turn ^= true;
+            }
+            return self.after();
+        }
+        if d == Do::Twist {
+            self.say = "click a seam first, with the sewing tool".into();
+            return;
+        }
+        // (what follows can renumber them)
+        if !matches!(d, Do::Hold(_)) {
+            (self.thread, self.seam) = (None, None);
+        }
         let i = self.pick.piece;
         if !matches!(d, Do::Tool(_)) {
             self.pen.clear();
@@ -639,12 +727,11 @@ impl Board {
             _ => {}
         }
         self.before();
-        let l = &mut self.pattern.pieces;
+        let all = &mut self.pattern;
+        let l = &mut all.pieces;
         match d {
             Do::Fold => {
-                if l[i].fold.is_some() {
-                    l[i].fold_off();
-                } else if let Err(e) = l[i].fold_on(self.pick.edge) {
+                if let Err(e) = all.fold(i, self.pick.edge) {
                     self.say = e.into();
                 }
                 self.pick = Pick { piece: Some(i), ..Pick::default() };
@@ -654,20 +741,17 @@ impl Board {
                 let x = if l[i].back() { BACK } else { 0.0 };
                 let (a, b) = l[i].span();
                 let p = l[i].mirrored(if a.x < x - 0.005 && b.x > x + 0.005 { b.x + 0.015 } else { x });
-                l.push(p);
-                self.pick = Pick { piece: Some(l.len() - 1), ..Pick::default() };
+                self.pick = Pick { piece: Some(all.like(i, p, true)), ..Pick::default() };
             }
             Do::Copy => {
                 let mut p = l[i].clone();
                 p.shift(Vec2::new(0.03, -0.03));
-                l.push(p);
-                self.pick = Pick { piece: Some(l.len() - 1), ..Pick::default() };
+                self.pick = Pick { piece: Some(all.like(i, p, false)), ..Pick::default() };
             }
             Do::Across => {
                 // the same cut for the other side of the body: seen from behind, left and right change places
                 let p = l[i].mirrored(BACK * 0.5);
-                l.push(p);
-                self.pick = Pick { piece: Some(l.len() - 1), ..Pick::default() };
+                self.pick = Pick { piece: Some(all.like(i, p, false)), ..Pick::default() };
             }
             Do::Turn(by) => {
                 if !l[i].turn((by as f32 * if self.shift { 1.0 } else { 15.0 }).to_radians()) {
@@ -680,10 +764,10 @@ impl Board {
             },
             Do::Delete => match self.pick.knot {
                 Some(k) => {
-                    if l[i].drop_knot(k) { self.pick.knot = None } else { self.say = "this point is needed".into() }
+                    if all.drop_knot(i, k) { self.pick.knot = None } else { self.say = "this point is needed".into() }
                 }
                 None => {
-                    l.remove(i);
+                    all.remove(i);
                     self.pick = Pick::default();
                 }
             },
@@ -711,8 +795,8 @@ impl Board {
         };
         let s = |s: &str| s.to_string();
         put("Tools", 2, TOOLS.iter().enumerate().map(|(i, t)| (Do::Tool(i), s(t.1))).collect());
-        put("The picked piece", 2, vec![(Do::Fold, s("F  same sides")), (Do::Mirror, s("M  mirror copy")), (Do::Across, s("X  front / back")), (Do::Copy, s("Ctrl+D  copy")), (Do::Turn(1), s("Q  turn left")), (Do::Turn(-1), s("E  turn right")), (Do::Straight, s("S  straight")), (Do::Delete, s("Del  remove"))]);
-        put("On the person   Space", 3, [(Hold::Flat, "flat"), (Hold::Hang, "hang"), (Hold::Loose, "let go")].map(|h| (Do::Hold(h.0), s(h.1))).to_vec());
+        put("The picked piece", 2, vec![(Do::Fold, s("F  same sides")), (Do::Mirror, s("M  mirror copy")), (Do::Across, s("X  front / back")), (Do::Copy, s("Ctrl+D  copy")), (Do::Turn(1), s("Q  turn left")), (Do::Turn(-1), s("E  turn right")), (Do::Straight, s("I  straight")), (Do::Delete, s("Del  remove"))]);
+        put("On the person   Space", 3, [(Hold::Flat, "flat"), (Hold::Hang, "wear"), (Hold::Loose, "let go")].map(|h| (Do::Hold(h.0), s(h.1))).to_vec());
         put("Fabric   L", 3, FABRICS.iter().enumerate().map(|(i, f)| (Do::Stuff(i), s(f.name))).collect());
         put("Design", 3, vec![(Do::Undo, s("undo")), (Do::Redo, s("redo")), (Do::New, s("new"))]);
         if !self.files.is_empty() {
@@ -727,6 +811,10 @@ impl Board {
         self.mouse.0 >= b[0] && self.mouse.0 < b[2] && self.mouse.1 >= b[1] && self.mouse.1 < b[3]
     }
 
+    // a stretch of outline as a chain of short lines
+    fn stretch(&self, r: &Run) -> Vec<Vec2> {
+        self.pattern.edges(r).iter().flat_map(|e| self.pattern.pieces[r.piece].edge(*e).line(24)).collect()
+    }
     // the whole board, `w` pixels wide
     pub fn draw(&mut self, ui: &mut ui::Panel, buf: &mut [u32], w: usize, h: usize, info: &str) {
         self.background(w, h);
@@ -770,7 +858,7 @@ impl Board {
                     disc(buf, w, h, q, if hot { 5.5 } else if on { 4.0 } else { 2.8 }, if hot { [240, 146, 82] } else { col });
                 }
             }
-            if self.hold == Hold::Hang && bad.is_none() {
+            if self.hold == Hold::Hang && bad.is_none() && (!self.pattern.sewn(i) || p.knots.iter().any(|k| k.pin)) {
                 for k in p.hung() {
                     ring(buf, w, h, px(p.at(k)), 7.5, [120, 200, 250]);
                 }
@@ -778,6 +866,34 @@ impl Board {
             if let Some(b) = bad {
                 let m = px(p.middle());
                 tag(ui, buf, w, h, m.x - 60.0, m.y, b, [255, 200, 190]);
+            }
+        }
+        // the seams, each in its colour, with a few threads over to the other side for the picked one
+        for (k, s) in self.pattern.seams.iter().enumerate() {
+            let hot = self.seam == Some(k);
+            for (n, s) in [Some(*s), self.pattern.twin(s)].into_iter().flatten().enumerate() {
+                let l = [&s.a, &s.b].map(|r| self.stretch(r));
+                for l in &l {
+                    l.windows(2).for_each(|q| line(buf, w, h, px(q[0]), px(q[1]), if hot { 5.0 } else { 3.4 }, THREADS[k % 6], if n == 0 || hot { 1.0 } else { 0.75 }));
+                }
+                if hot && n == 0 {
+                    for t in 0..=6 {
+                        let t = t as f32 / 6.0;
+                        let b = if self.pattern.reversed(&s) { 1.0 - t } else { t };
+                        line(buf, w, h, px(share(&l[0], t)), px(share(&l[1], b)), 1.0, THREADS[k % 6], 0.8);
+                    }
+                }
+            }
+        }
+        if let Some(r) = self.thread {
+            let l = self.stretch(&r);
+            l.windows(2).for_each(|q| line(buf, w, h, px(q[0]), px(q[1]), 5.0, [240, 146, 82], 1.0));
+            line(buf, w, h, px(share(&l, 0.5)), Vec2::new(self.mouse.0, self.mouse.1), 1.2, [240, 146, 82], 0.9);
+        }
+        // the edge a click would take
+        if self.tool == Tool::Sew && self.drag.is_none() && self.mouse.0 > COL {
+            if let Some((i, e, _)) = self.edge_under() {
+                self.pattern.pieces[i].edge(e).line(32).windows(2).for_each(|q| line(buf, w, h, px(q[0]), px(q[1]), 4.0, [255, 255, 255], 0.55));
             }
         }
         for (e, far, at) in self.handles() {
@@ -948,6 +1064,19 @@ impl Board {
         self.paper = o;
     }
 }
+// the place that share of the way along a chain of lines
+fn share(l: &[Vec2], t: f32) -> Vec2 {
+    let all: f32 = l.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = all * t;
+    for w in l.windows(2) {
+        let d = w[0].distance(w[1]);
+        if d >= left && d > 0.0 {
+            return w[0].lerp(w[1], left / d);
+        }
+        left -= d;
+    }
+    l.last().copied().unwrap_or_default()
+}
 fn file(name: &str) -> String {
     format!("{DIR}/{name}.txt")
 }
@@ -1098,6 +1227,37 @@ mod tests {
         b.key(K::KeyX, "x");
         assert_eq!(b.pattern.pieces.len(), 3);
         assert!((b.pattern.pieces[1].middle().x + 0.25).abs() < 1e-4 && b.pattern.pieces[2].back());
+    }
+    #[test]
+    fn two_clicks_sew_and_shift_adds_the_next_edge() {
+        let mut b = board();
+        b.key(K::KeyB, "b");
+        drag(&mut b, (-0.25, 0.8), (0.25, 1.3));
+        b.key(K::KeyX, "x");
+        b.key(K::KeyS, "s");
+        click(&mut b, 0.25, 1.0);
+        click(&mut b, BACK - 0.25, 1.0);
+        assert_eq!((b.pattern.seams.len(), b.seam), (1, Some(0)));
+        assert!(b.say.contains("50.0 cm to 50.0 cm"), "{}", b.say);
+        // the other side in two parts
+        b.key(K::KeyA, "a");
+        click(&mut b, -0.25, 1.1);
+        b.key(K::KeyS, "s");
+        click(&mut b, -0.25, 1.2);
+        b.shift = true;
+        click(&mut b, -0.25, 0.9);
+        b.shift = false;
+        click(&mut b, BACK + 0.25, 1.0);
+        assert_eq!(b.pattern.seams.len(), 2);
+        assert_eq!(b.pattern.edges(&b.pattern.seams[1].a).len(), 2);
+        let mut ui = ui::Panel::new();
+        let (w, h) = (b.width as usize, b.height as usize);
+        b.draw(&mut ui, &mut vec![0; w * h], w, h, "");
+        b.key(K::Delete, "");
+        assert_eq!(b.pattern.seams.len(), 1);
+        b.ctrl = true;
+        b.key(K::KeyZ, "");
+        assert_eq!(b.pattern.seams.len(), 2);
     }
     #[test]
     fn everything_can_be_painted_from_near_and_far() {

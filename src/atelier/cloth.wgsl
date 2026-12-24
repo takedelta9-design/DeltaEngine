@@ -5,7 +5,7 @@
 struct Params {
     a: vec4<f32>,         // small step (s), picture (s), stretch, shear
     b: vec4<f32>,         // bend, friction, air, calm
-    c: vec4<f32>,         // density, floor, friction on the skin, -
+    c: vec4<f32>,         // density, floor, friction on the skin, the most speed while it is put on (0: it is on)
     n: vec4<u32>,         // points, triangles, body points, small steps
     block_at: vec4<f32>,  // xyz, there is one
     block_way: vec4<f32>, // xyz, half width
@@ -44,7 +44,7 @@ struct Hinge {
 @group(0) @binding(1) var<storage, read_write> pts: array<Point>;
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;     // one colour of them: no two share a point
 @group(0) @binding(3) var<storage, read> hinges: array<Hinge>; // the same
-@group(0) @binding(4) var<storage, read> topo: array<u32>;     // per point 32 near points and 8 triangles of its own; then every triangle
+@group(0) @binding(4) var<storage, read> topo: array<u32>;     // per point 48 near points and 16 triangles of its own; then every triangle
 @group(0) @binding(5) var<storage, read> body: array<vec4<f32>>; // points a picture ago, now, their ways out; pins a picture ago, now
 @group(0) @binding(6) var<storage, read> bgrid: array<u32>;    // body triangles (3 each), where each cell begins, what is in the cells
 @group(0) @binding(7) var<storage, read_write> work: array<u32>; // [0] which small step; per point 8 body triangles, 8 of the cloth, a push
@@ -57,8 +57,8 @@ const SKIN: f32 = 0.006;  // how far cloth lies off the skin
 const THICK: f32 = 0.005; // how close two layers come
 const GENTLE: f32 = 0.6;  // m/s of one layer past another
 const GIVE: f32 = 0.004;  // pushed together it gives: it folds instead
-const RING: u32 = 32u;
-const STRIDE: u32 = 40u;
+const RING: u32 = 48u;
+const STRIDE: u32 = 64u;
 const CELL: f32 = 0.025;
 const BUCKETS: u32 = 16384u;
 const SLOTS: u32 = 96u;
@@ -275,7 +275,7 @@ fn predict(@builtin(global_invocation_id) id: vec3<u32>) {
     var p = pts[i];
     p.q = p.x;
     if (p.w > 0.0) {
-        p.v.y -= 9.81 * h;
+        p.v.y -= 9.81 * h * select(1.0, 0.1, u.c.w > 0.0);
         p.x += p.v * h;
     } else {
         let at = u.n.z * 3u + p.pin;
@@ -418,6 +418,14 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
     if (p.w > 0.0) {
         let at = 16u + u.n.x * 16u + i * 3u;
         p.x += vec3<f32>(bitcast<f32>(work[at]), bitcast<f32>(work[at + 1u]), bitcast<f32>(work[at + 2u]));
+        // being put on: seams that are far apart come together calmly, however hard the threads pull
+        if (u.c.w > 0.0) {
+            let went = p.x - p.q;
+            let l = length(went);
+            if (l > u.c.w * h) {
+                p.x = p.q + went * (u.c.w * h / l);
+            }
+        }
         // the skin where it is at this moment: the two nearest of the eight, the second only as another way out (arm and ribs)
         let t = now();
         var first = NONE;
@@ -462,7 +470,7 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             if (d >= SKIN || d < -0.035 || dot(beside, beside) > 0.012 * 0.012) { continue; }
             let push = SKIN - d;
             p.x += out * push;
-            if (k == 0u) {
+            if (k == 0u && u.c.w <= 0.0) {
                 // friction: against how the skin itself moved in this step
                 let step = 1.0 / f32(u.n.w);
                 let skin = ((body[u.n.z + v.x].xyz - body[v.x].xyz) * s.x + (body[u.n.z + v.y].xyz - body[v.y].xyz) * s.y + (body[u.n.z + v.z].xyz - body[v.z].xyz) * s.z) * step;

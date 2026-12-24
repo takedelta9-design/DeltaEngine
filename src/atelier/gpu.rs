@@ -26,6 +26,7 @@ pub struct Sim {
     end: Vec<(wgpu::ComputePipeline, wgpu::BindGroup, u32)>,  // leash, layers, settle
     finish: (wgpu::ComputePipeline, wgpu::BindGroup, u32),
     pins: Vec<Vec3>, // where they were held a picture ago
+    pub ease: f32, // the most speed of any point, m/s, while it is put on; 0: it is on
 }
 
 // nobody in one colour shares a point with another of it
@@ -68,16 +69,16 @@ impl Sim {
             state[i as usize * 16 + 7] = far.to_bits();
             state[i as usize * 16 + 11] = pin;
         }
-        let mut topo = vec![u32::MAX; n * 40];
+        let mut topo = vec![u32::MAX; n * 64];
         for (i, l) in c.close.iter().enumerate() {
             // (itself first, then its neighbours: there is room for more than a regular cloth has)
-            for (k, &j) in l.iter().take(32).enumerate() {
-                topo[i * 40 + k] = j;
+            for (k, &j) in l.iter().take(48).enumerate() {
+                topo[i * 64 + k] = j;
             }
         }
         for (t, v) in c.tris.iter().enumerate() {
             for &i in v {
-                if let Some(s) = topo[i as usize * 40 + 32..i as usize * 40 + 40].iter_mut().find(|s| **s == u32::MAX) {
+                if let Some(s) = topo[i as usize * 64 + 48..i as usize * 64 + 64].iter_mut().find(|s| **s == u32::MAX) {
                     *s = t as u32;
                 }
             }
@@ -163,7 +164,7 @@ impl Sim {
         }
         let end = vec![one("leash", &[0, 1], n), one("layers", &[0, 1, 4, 7], n), one("settle", &[0, 1, 5, 6, 7], n)];
         let finish = one("finish", &[0, 1, 4, 9, 10], n);
-        Sim { verts, old, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect() }
+        Sim { verts, old, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect(), ease: 0.0 }
     }
 
     // one picture on. pins: where they are held now, in the order the cloth was pinned
@@ -211,8 +212,8 @@ impl Sim {
         let block = around.block.unwrap_or(Block { at: Vec3::ZERO, way: Vec3::Z, span: (0.0, 0.0), half: 0.0 });
         let params: [[f32; 4]; 10] = [
             [dt / steps, dt, f.stretch, f.shear],
-            [f.bend, f.friction, f.air, f.calm],
-            [f.density, around.floor, f.friction * 0.15, 0.0],
+            [f.bend, f.friction, f.air, if self.ease > 0.0 { 12.0 } else { f.calm }],
+            [f.density, around.floor, f.friction * 0.15, self.ease],
             u([self.n[0] as u32, self.n[1] as u32, self.n[2] as u32, steps as u32]),
             v(block.at, if around.block.is_some() { 1.0 } else { 0.0 }),
             v(block.way, block.half),
