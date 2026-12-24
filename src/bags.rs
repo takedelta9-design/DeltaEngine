@@ -330,7 +330,7 @@ const SPEED: f32 = 25.0; // pictures of the recorded kneel in a second, while th
 const HEAVE: f32 = 1.38; // getting up takes this much longer with a full bag
 const ARM: f32 = 0.036; // a forearm is this thick, from its middle
 const GRIP: f32 = 0.034; // half of what a hand covers of a strap
-const FIST: Hand = Hand { c: [[0.45, 0.60, 0.55], [1.20, 1.40, 0.80], [1.22, 1.45, 0.82], [1.25, 1.45, 0.82], [1.25, 1.42, 0.80]], thumb: 0.85 };
+pub const FIST: Hand = Hand { c: [[0.45, 0.60, 0.55], [1.20, 1.40, 0.80], [1.22, 1.45, 0.82], [1.25, 1.45, 0.82], [1.25, 1.42, 0.80]], thumb: 0.85 };
 struct Dig {
     t: f32,
     plan: Plan,

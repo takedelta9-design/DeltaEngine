@@ -31,7 +31,7 @@ is `assets/materials.json`).
 ## Controls
 Seen from above (`above.rs`): she faces, reaches and aims where the pointer or the right stick points, the wheel zooms. Debug has the view over the shoulder.
 On foot: WASD, Shift run, X walk or jog, Space jump / leap over / climb, H hop, C crouch. **E** talk, open, take, drag, hold on, let go; **G** put down; **F** into the other
-hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
+hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing, with the left one a blow. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
 B mannequin, R reset, F3 what is being played. Controller: A jump, B crouch, X use (held: put down), Y other hand, LT stance, RT shove, LB strafe, L3 run, cross left inventory, Back the map,
 cross down look through the bag, Menu the pause. P and O: people.
 One key does one thing: every one goes through `App::press` (main.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).

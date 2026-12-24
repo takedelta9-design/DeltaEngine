@@ -1316,7 +1316,7 @@ pub fn wish(s: &mut Scene, mut w: Want) -> Want {
     let w = allowed(s, w);
     s.act.jumps = hop_over(s, &w);
     let h = &s.act.hands;
-    let free = free_to_act(&s.act, s) && !s.act.low && h.empty() && h.grab.is_none() && h.push.is_none() && h.chore.is_none() && !s.bags.in_hand();
+    let free = free_to_act(&s.act, s) && !s.act.low && h.empty() && h.grab.is_none() && (h.push.is_none() || h.strikes()) && h.chore.is_none() && !s.bags.in_hand();
     let on = s.act.guard;
     if let Some(m) = &mut s.mover {
         m.set_guard(on, free);

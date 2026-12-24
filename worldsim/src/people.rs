@@ -465,7 +465,7 @@ impl Sim<'_> {
         for k in left {
             // (who only comes to live here later on goes elsewhere on that day)
             let day = self.went.iter().rev().find(|w| w.1 == k).filter(|w| w.2 == home).map_or(day, |w| day.max(w.0));
-            if self.dies_before(k, day) {
+            if self.dies_before(k, day) || self.lives.falling.contains(&k) {
                 continue; // taken ill, and gone before that
             }
             let by = self.guardian(k, day);
@@ -508,7 +508,7 @@ impl Sim<'_> {
                 kin.extend(self.all[*g as usize].kids.iter().copied());
             }
         }
-        let fit = |p: u32| self.all[p as usize].died == ALIVE && self.age(p, day) >= 18.0;
+        let fit = |p: u32| self.all[p as usize].died == ALIVE && self.age(p, day) >= 18.0 && !self.lives.falling.contains(&p);
         if let Some(k) = kin.iter().copied().find(|k| fit(*k)) {
             return Some(k);
         }

@@ -38,7 +38,7 @@ the inventory in `src/ui_bag.rs`, the three real bags in `src/bags.rs`. Decided 
 | into the other hand | F | Y |
 | inventory | Tab (or I) | cross left |
 | look through the bag | V | cross down |
-| shove, later the attack | left mouse | RT |
+| shove; in the fighting stance a blow | left mouse | RT |
 | fighting stance and strafing | right mouse | LT |
 | run | Shift | L3 |
 | pause | Esc | Menu |
@@ -58,7 +58,7 @@ tried in both halves side by side and one above the other. Still missing: a seco
 - **Health for each limb:** the body picture in the inventory has 13 parts that can each show an injury. A hurt arm could lift less (`Traits::one`), a hurt leg
   walk slower.
 - **Metabolism:** there is hunger, and food can be eaten; what is missing is a movement for eating, thirst, tiredness, warmth, food that spoils, and cooking.
-- **Weapons:** left mouse / RT shoves as long as there is no attack. Throwing what is in the hand would be near.
+- **Weapons:** left mouse / RT shoves, and in the fighting stance strikes with the bare hand (`Hands::fist`, computed). Nothing one holds counts as a weapon yet. Throwing what is in the hand would be near.
 - **Steep ground:** holding on to a tree steadies against shoves; slipping on slopes is not in the game yet, so there it does nothing so far.
 - **Saving:** what is where is not kept between two runs of the game.
 - **Still computed:** carrying, dragging, shoving, handing over and stowing. Lifting and setting down are recorded (`src/takes.rs`, ENGINE.md). There are recordings of carrying and pushing in the Quaternius packs

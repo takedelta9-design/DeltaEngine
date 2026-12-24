@@ -13,6 +13,7 @@ use super::hunger::Hunger;
 use super::*;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use worldsim::people::fallen::{By, Fall};
 use worldsim::people::lives::Deed;
 
 const DIR: &str = "saves";
@@ -60,6 +61,7 @@ pub struct Save {
     pub clock: Option<f64>, // hours since the midnight before the first day
     pub known: Vec<(u32, f32)>, // the people of the towns the player has talked to, and what they think of them
     pub deeds: Vec<Deed>, // what the player did for somebody; what came of it follows from that
+    pub falls: Vec<Fall>, // who has been killed in this game, and by whom
     pub gone: Vec<u64>, // the animals that have died
     pub hunger: Option<Hunger>, // games from before there was hunger do not say
     pub person: String,
@@ -140,6 +142,10 @@ fn deed(t: &str) -> Option<Deed> {
     let mut l = t.split_whitespace();
     Some(Deed { day: l.next()?.parse().ok()?, who: l.next()?.parse().ok()?, what: u64::from_str_radix(l.next()?, 16).ok()?, since: l.next()?.parse().ok()? })
 }
+fn fall(t: &str) -> Option<Fall> {
+    let mut l = t.split_whitespace();
+    Some(Fall { day: l.next()?.parse().ok()?, who: l.next()?.parse().ok()?, how: match l.next()? { "killed" => By::Stranger, "bitten" => By::Risen, _ => return None }, late: l.next()? != "0" })
+}
 fn some<const N: usize>(t: &str) -> Option<[f64; N]> {
     nums(t).get(..N)?.try_into().ok()
 }
@@ -194,6 +200,7 @@ impl Save {
         s.known = folk.known.iter().map(|(w, l)| (*w, *l)).collect();
         s.known.sort_by_key(|k| k.0);
         s.deeds = today::deeds();
+        s.falls = today::falls();
         s.gone = r.birds.borrow().iter().flat_map(|b| b.fauna.gone.iter().copied()).collect();
         s.gone.sort();
         s.scene(sc);
@@ -247,6 +254,7 @@ impl Save {
         self.clock.iter().for_each(|c| o += &format!("clock {c:.4}\n"));
         self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
         self.deeds.iter().for_each(|d| o += &format!("deed {} {} {:x} {}\n", d.day, d.who, d.what, d.since));
+        self.falls.iter().for_each(|f| o += &format!("fallen {} {} {} {}\n", f.day, f.who, if f.how == By::Risen { "bitten" } else { "killed" }, f.late as u8));
         self.hunger.iter().for_each(|h| o += &format!("hunger {} {}\n", h.kcal, h.starved));
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
@@ -288,6 +296,7 @@ impl Save {
                 "house" => s.houses.push(v.trim().parse().ok()?),
                 "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
                 "deed" => s.deeds.extend(deed(v)),
+                "fallen" => s.falls.extend(fall(v)),
                 "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
                 "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
                 "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
@@ -610,6 +619,15 @@ mod tests {
         assert_eq!(Save::read(&text).unwrap().deeds, deeds);
         assert_eq!(Save::read(&text.replace(" 109610", "")).unwrap().deeds, deeds[1..]);
         assert!(Save::read(&Save { world: "42".into(), ..Default::default() }.text()).unwrap().deeds.is_empty());
+    }
+    // and who has been killed; a line that cannot be read is left out
+    #[test]
+    fn the_dead_are_kept() {
+        let falls = vec![Fall { day: 109_665, who: 70_610, how: By::Stranger, late: false }, Fall { day: 109_700, who: 3, how: By::Risen, late: true }];
+        let text = Save { world: "42".into(), falls: falls.clone(), ..Default::default() }.text();
+        assert_eq!(Save::read(&text).unwrap().falls, falls);
+        assert_eq!(Save::read(&text.replace("bitten", "lost")).unwrap().falls, falls[..1]);
+        assert!(Save::read(&Save { world: "42".into(), ..Default::default() }.text()).unwrap().falls.is_empty());
     }
     // what is known of a broken piece is written down with it; a game from before says nothing
     #[test]

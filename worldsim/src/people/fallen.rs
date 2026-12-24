@@ -46,6 +46,9 @@ impl Sim<'_> {
         // from which day on nothing happens to them any more
         let mut cut: HashMap<u32, i32> = l.iter().map(|f| (f.who, f.cut())).collect();
         let Some(first) = cut.values().min().copied() else { self.lives.fresh = fresh; return };
+        // (whoever has died this year until now is mourned first: with so many more to mourn they could be forgotten)
+        self.mourn();
+        self.lives.falling = cut.keys().copied().collect();
         // ---- children who would have been born to them
         let never: Vec<u32> = (fresh.all..self.all.len()).filter(|k| {
             let q = &self.all[*k];
@@ -156,6 +159,7 @@ impl Sim<'_> {
             let id = self.lives.write(Happening { day, who: f.who, by: NONE, and: NONE, text, place, because: NONE, card: NONE });
             self.lives.died_of(f.who, id, thing(match f.how { By::Stranger => "stranger", By::Risen => "sickness" }));
         }
+        self.lives.falling.clear();
         for (k, d) in later {
             // (whoever lived there has just been looked after, on the day they came)
             let q = &self.all[k as usize];
@@ -288,10 +292,11 @@ impl Sim<'_> {
         }
         for f in &shut {
             let g = &mut self.firms[*f as usize];
+            let was = g.from;
             (g.from, g.to, g.owner) = (NEVER, NEVER, NONE);
             let (place, plot) = (g.place, g.plot);
             self.free(place, plot);
-            self.lives.unbuilt.push(*f);
+            self.lives.unbuilt.push((*f, was, day));
         }
         // and what they did on that day they did until then, whatever they would have done afterwards
         for x in self.spells.iter_mut().filter(|x| x.who != NONE && x.to != ALIVE && x.to > day && gone(x.who, i32::MAX)) {

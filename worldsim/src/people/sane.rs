@@ -204,9 +204,12 @@ fn a_death_leaves_a_gap() {
     for (k, who, late) in rows {
         say(&k, &who);
         let mut l = living().unwrap();
-        who.iter().for_each(|p| l.fell(Fall { day, who: *p, how: By::Stranger, late }));
+        // (one by a stranger, the next by one of the risen)
+        let by = |p: u32| if p % 2 == 0 { By::Stranger } else { By::Risen };
+        who.iter().for_each(|p| l.fell(Fall { day, who: *p, how: by(*p), late }));
         let dead: std::collections::HashSet<u32> = who.iter().copied().collect();
         let gone = |p: u32| dead.contains(&p);
+        let fell = |t: &str| t == "at the hands of a stranger" || t == "of a bite";
         let cut = day + late as i32;
         let mut before = l.book(day).unwrap();
         let mut wrong: BTreeMap<&str, (usize, String)> = BTreeMap::new();
@@ -233,13 +236,28 @@ fn a_death_leaves_a_gap() {
             }
             for c in (0..b.cases as u32).map(|c| b.case(c)).filter(|c| c.day >= cut && (gone(c.who) || gone(c.by))) { no("falls ill afterwards, or gives it to somebody", format!("{}", c.who)) }
             let k = b.past.as_ref().unwrap();
+            // (whoever is called to them, buries them or wants a stone for them does so because they are dead: that is told of, and nothing else)
+            let of_it = |t: &crate::people::book::past::Told| {
+                let mut t = t;
+                (0..60).any(|_| {
+                    let it = gone(t.who) && t.day == day && fell(&k.texts[t.text as usize]);
+                    if !it && t.because != NONE { t = &k.told[t.because as usize] }
+                    it
+                })
+            };
             for t in k.told.iter().filter(|t| t.who != NONE && t.day >= cut) {
                 let text = &k.texts[t.text as usize];
-                if gone(t.who) && !text.contains("stranger") || (gone(t.by) || t.and != NONE && gone(t.and)) && !["lost {by}", "what happened to {by}", "what a stranger did to {by}"].contains(&text.as_str()) && b.pe(3, t.who) != NONE {
+                if gone(t.who) && !fell(text) || (gone(t.by) || t.and != NONE && gone(t.and)) && !of_it(t) && b.pe(3, t.who) != NONE {
                     no("is told of afterwards", format!("day {}: {}: {text}", t.day - first, b.name(t.who)));
                 }
             }
             if k.open.iter().any(|o| gone(o.who)) { no("still waits for help", String::new()) }
+            // what was being built for them stays as it is, and is not finished
+            for s in b.ahead.sites.iter().filter(|s| s.who.iter().any(|p| gone(*p))) {
+                if s.over != day + 1 || s.begun > day { no("is still being built for them", format!("{s:?}")) }
+            }
+            let left = b.ahead.sites.iter().filter(|s| s.over != ALIVE).count();
+            if left > 0 && who.len() == 1 { println!("    a building site is given up: {left}") }
             let life = |b: &Book, p: u32| if (p as usize) < b.people && b.known(p) { (b.died(p), b.home(p), b.pe(5, p), b.work(p, b.today - 1)) } else { (0, 0, 0, None) };
             let other = all.iter().filter(|p| !gone(**p) && life(u, **p) != life(&b, **p)).count();
             println!("  day {}: {other} others live another life ({took:.1} s)", d - first);

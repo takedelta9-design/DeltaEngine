@@ -109,9 +109,10 @@ pub struct Lives {
     // from outside too, and what goes with it (fallen.rs)
     pub falls: Vec<Fall>,
     pub(super) fallen: Vec<Fall>, // those of this year who are still to come, the next one at the end
+    pub(super) falling: HashSet<u32>, // whose turn it is right now: nobody is left in their care
     pub(super) fresh: super::fallen::Fresh,
     pub(super) promised: HashMap<u32, u32>, // who would have been married to whom
-    pub(super) unbuilt: Vec<u32>, // businesses nobody will open
+    pub(super) unbuilt: Vec<(u32, i32, i32)>, // businesses nobody will open: from which day it was to be, and on which one that was over
     starts: Vec<Vec<(u16, u16)>>, // by what happens: the works it starts
     asked: Vec<u16>,              // the card behind every job whose number is asked for
     many: Vec<u16>,               // place by card: how many there are
@@ -204,7 +205,7 @@ impl Lives {
         let asked = super::jobs::asked_jobs().iter().map(|j| c.all.iter().position(|c| c.job == *j).map_or(NO, |i| i as u16)).collect();
         Lives {
             values: vec![vec![]; FACTS.len()], minds: vec![], wear: vec![], past: vec![], texts: vec![], known: HashMap::new(), role: vec![], does, first, tally: vec![[Tally::default(); DECADES]; keys.len()], keys, hands: vec![[0.0; DECADES]; c.all.len()],
-            want: vec![], gone: vec![], quit: vec![], fatal: HashMap::new(), how: HashMap::new(), later: vec![], open: vec![], deeds: vec![], stints: vec![], falls: vec![], fallen: vec![], fresh: Default::default(), promised: HashMap::new(), unbuilt: vec![], starts, asked, many: vec![], kinds: vec![], here: vec![], marks: HashMap::new(), broke: vec![], idle: vec![], barred: HashMap::new(), around: vec![], seen: 0,
+            want: vec![], gone: vec![], quit: vec![], fatal: HashMap::new(), how: HashMap::new(), later: vec![], open: vec![], deeds: vec![], stints: vec![], falls: vec![], fallen: vec![], falling: HashSet::new(), fresh: Default::default(), promised: HashMap::new(), unbuilt: vec![], starts, asked, many: vec![], kinds: vec![], here: vec![], marks: HashMap::new(), broke: vec![], idle: vec![], barred: HashMap::new(), around: vec![], seen: 0,
             beside: c.all.iter().map(|k| k.near.iter().filter_map(|n| c.all.iter().position(|c| c.job == *n).map(|i| i as u16)).collect()).collect(), born: 0, told: HashMap::new(), dead: 0, toll: 0.0,
         }
     }
@@ -646,7 +647,7 @@ impl Sim<'_> {
         self.heirs();
     }
     // whoever was close to somebody who died; and what took them is feared
-    fn mourn(&mut self) {
+    pub(super) fn mourn(&mut self) {
         let family = thing("family");
         for (p, day) in std::mem::take(&mut self.lives.gone) {
             let q = &self.all[p as usize];
@@ -1173,7 +1174,8 @@ impl Sim<'_> {
             Who::Client if on.person != NONE => vec![on.person],
             // who does it for their own family is not one more of them
             Who::Family if on.home != NONE => self.homes[on.home as usize].who.iter().copied().filter(|p| *p != on.worker || *p == on.person).collect(),
-            Who::All => folk[on.place as usize].iter().copied().filter(|p| (!homes || self.homes[self.all[*p as usize].home as usize].who.first() == Some(p)) && share(*p, k)).collect(),
+            // (NONE: who was to be born this year and now will not be, fallen.rs)
+            Who::All => folk[on.place as usize].iter().copied().filter(|p| self.all[*p as usize].home != NONE && (!homes || self.homes[self.all[*p as usize].home as usize].who.first() == Some(p)) && share(*p, k)).collect(),
             Who::Street => some(&folk[on.place as usize], on.person, d).into_iter().filter(|p| *p != on.worker).collect(),
             Who::Other if on.other != NONE => vec![on.other],
             Who::Worker if on.worker != NONE => vec![on.worker],

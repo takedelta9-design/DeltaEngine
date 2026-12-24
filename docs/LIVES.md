@@ -427,7 +427,21 @@ The book hands that to the game (`Book::ahead`, `worldsim/src/people/ahead.rs`);
 - **The player** can stand by: whoever does at a wedding or a burial for a while is not forgotten by those who are there. Everybody says what the day is about for them when talked to
 - Checked on two worlds, eight days each (`out_of_the_ordinary`): everybody who takes part has a dry and free place of their own, nobody is in two places at once, and no way leads through a wall or a building
   site. 3 of 2,846 ways are not found, all across water. What is new adds 150 to 480 pieces to the 24,000 to 63,000 of the yards within 200 m; what that costs on a real graphics card has still to be measured
+- **Given up**: what was begun for somebody who has been killed since stays as it is, without a crew, until the year is over (`Site::over`)
 - Not yet: a coffin that is carried, a graveyard for a whole village that has died out, children who are seen, music
+
+**A death that was not to be** (built 2026-12-23, `worldsim/src/people/fallen.rs`). When somebody is killed the year has been worked out already, with them in it. It is worked out again, just the same up to
+that day; the day begins with taking back what they would still have done, and then they die like anybody else.
+- Taken back: weddings, children, moving house, new work, a business of their own, buying and selling, illnesses they would have caught or given on, what others would have remembered of it, what was in the news
+- What follows is what follows any death: who inherits, who takes over, who mourns, who is called to them, who takes in the children. Whoever was to marry them mourns, too
+- `By::Stranger`: the player. `By::Risen`: a bite, for the outbreak; nothing in the game calls it yet
+- **In the game**: in the fighting stance the shove is a blow (`Folk::beaten`). Each takes 0.16 to 0.20 of the 1 that anybody can take, more when they are on the ground; it wears off within a day. At 0.55 they go
+  down, at 1 they die. Nobody under eighteen has a body in the game, so it can only be grown-ups. No blood, no wounds
+- Who sees it (26 m, no wall between) thinks as badly of the player as can be, and if anybody has seen it so does the family. If nobody has, nobody knows. How word of it gets round is mission 4
+- The books of that day are worked out again at once (`today::fell`, some seconds on a thread of its own). A saved game holds a line for each: `fallen <day> <who> killed|bitten <late>`
+- Checked on two worlds (`a_death_leaves_a_gap`, `sane.rs`): people of 13 kinds, from "was to marry" to "has children and nobody else", and hundreds on one day; each looked at a day, forty days, half a year and a
+  year and a half later. In a town as it is played: `beaten_to_death` (`folk.rs`)
+- Not yet: running away, hitting back, a constable who comes, weapons
 
 **In steps**, each with something to see:
 
@@ -437,7 +451,7 @@ The book hands that to the game (`Book::ahead`, `worldsim/src/people/ahead.rs`);
 | b | a today that moves, and is saved (`src/today.rs`) | the date on the map; who died is gone, who was hired is at work; new houses stand the next time the world is loaded | every check holds on seven days over two years (`sane.rs`, `DAYS=`), and the game shows it |
 | c | what the player does changes what comes, first by helping somebody in trouble (below) | they are thankful and remember it, and what was going to happen does not | the same world with and without the deed: the same until then, and another life after |
 | d | towns that change while one is there (above) | building sites on the free plots with the crew at work, moving house, a funeral, a wedding, graves with names | no house changes in sight, and no slower frame |
-| e | what the outbreak and a death at the player's hand do | a death that leaves a gap | whoever is dead does nothing any more, and nothing that hung on them happens |
+| e | what the outbreak (as far as the world goes) and a death at the player's hand do. In since 2026-12-23 | a death that leaves a gap | whoever is dead does nothing any more, and nothing that hung on them happens |
 
 ## Order of work
 Each step ends with something to see in the game, works at every speed, and is tried by the user before the next begins.

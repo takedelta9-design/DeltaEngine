@@ -769,6 +769,7 @@ pub struct Body {
     pub trade: Option<u8>,
     dress: Dress,
     laden: bool,            // on the way from the shop, with what they bought
+    dead: Option<f64>,      // since then: they lie where they fell
 }
 fn flat(way: f32) -> Vec3 {
     Vec3::new(way.sin(), 0.0, way.cos())
@@ -1058,6 +1059,7 @@ pub struct Folk {
     warm: f32,      // degrees where the player is, this day of the year
     pub known: HashMap<u32, f32>, // whom the player has talked to, and what they think of them, -1 to 1
     moods: HashMap<u32, f32>, // the same for those whose name the player does not know
+    hurts: HashMap<u32, (f32, f64)>, // whom the player has beaten: how much they had to take, of 1, and when that was
     book: Option<Arc<Book>>,
     pub towns: Vec<Town>,
     ask: Option<mpsc::Sender<Ask>>,
@@ -1075,7 +1077,7 @@ pub struct Folk {
 }
 impl Default for Folk {
     fn default() -> Folk {
-        Folk { on: true, sun: true, rain: 0.0, warm: 10.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, carts: HashMap::new(), stood: (0, 0.0), been: vec![], trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
+        Folk { on: true, sun: true, rain: 0.0, warm: 10.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), hurts: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, carts: HashMap::new(), stood: (0, 0.0), been: vec![], trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
     }
 }
 // how high the sun stands at an hour, and where. It never goes far under the horizon: nights are blue, not black
@@ -1266,6 +1268,9 @@ impl Folk {
         let mut errands = vec![];
         let mut gone = vec![];
         let mut told_off = None;
+        // (each of them needs the physics as long as they lie there)
+        let lie: Vec<(u32, f32)> = npcs.npcs.iter().filter(|n| n.folk.as_ref().is_some_and(|f| f.dead.is_some())).map(|n| (n.id, n.scene.place.distance(player.place))).collect();
+        let too_many = lie.iter().filter(|_| lie.len() > LIE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|l| l.0);
         for n in npcs.npcs.iter_mut() {
             let place = n.scene.place;
             let floor = n.scene.act_ground();
@@ -1275,6 +1280,13 @@ impl Folk {
             n.hidden = over && matches!((f.house, mine), (Some(a), Some(b)) if a.0 == b.0 && a.1 > b.1);
             let at = world::to_abs2(place);
             let far = towns::off(here, at).length();
+            if let Some(since) = f.dead {
+                // until they are fetched, and nobody stands by
+                if far > 60.0 || Some(n.id) == too_many || self.clock - since > FETCHED && far > 16.0 && !in_sight(player.world_head(), n.scene.world_hips()) {
+                    gone.push((n.id, f.who));
+                }
+                continue;
+            }
             let out = match f.house { Some((k, _)) => inside::gap(&towns::get().unwrap().solids[k as usize], here) > ROOMS + 9.0 && far > 20.0, None => far > GONE };
             let d = found(&self.towns, f.who, hour);
             // (gone down the road, or in other clothes than an hour ago: not before the player's eyes)
@@ -1341,7 +1353,7 @@ impl Folk {
                 }
                 let inside = n.part >= 1.0 && !n.deed.outside();
                 let gap = if inside { inside::gap(&t.solids[n.deed.house as usize], here) } else { far };
-                if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) {
+                if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) && !crate::today::fallen(d.who) {
                     want.push((gap + if inside { 0.0 } else { 4.0 }, a, b));
                 }
             }
@@ -1388,7 +1400,7 @@ impl Folk {
             return;
         };
         self.waits.remove(&a.who);
-        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) {
+        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || crate::today::fallen(a.who) {
             return;
         }
         if a.route.is_empty() {
@@ -1427,7 +1439,7 @@ impl Folk {
         let state = if !there { State::Walk } else { State::Stay };
         let stay = if a.goal.stay < 1.0e6 { a.goal.stay * (worldsim::grid::hash(a.who) >> 24) as f32 / 256.0 } else { f32::MAX };
         let goal = if there { Goal { stay, ..a.goal } } else { a.goal };
-        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, book.today), None, a.deed.what, self.rain, self.warm), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, halt: 0.0, push: false, trade: None, dress: a.dress, laden: false };
+        let body = Body { who: a.who, name: book.name(a.who), woman: book.is_woman(a.who), deed: a.deed, state, house: None, turn: a.turn, route: a.route, at: i, goal, t: 0.0, asked: false, talk: false, chat: None, group: Group::default(), manner: manner(worldsim::grid::hash(a.who ^ 0x7ea1), self.day(), self.hour(), book.age(a.who, book.today), None, a.deed.what, self.rain, self.warm), weight: (0.0, (worldsim::grid::hash(a.who) % 7) as f32), glance: (0.0, (worldsim::grid::hash(a.who) % 5) as f32), noticed: 20.0, since: 0.0, say: None, greeted: 100.0, emote: 6.0, was: (at, 0.0), stuck: 0, halt: 0.0, push: false, trade: None, dress: a.dress, laden: false, dead: None };
         if !npcs.add(player, *sc, body, way) {
             self.free_spots(a.who);
         }
@@ -1564,11 +1576,69 @@ impl Folk {
     pub fn shoved(&mut self, npcs: &mut NpcManager, id: u32) {
         let Some(f) = npcs.npcs.iter_mut().find(|n| n.id == id).and_then(|n| n.folk.as_mut()) else { return };
         let who = f.who;
+        if f.dead.is_some() {
+            return;
+        }
         f.tell(["Hey! Watch it!", "Are you out of your mind?", "Don't touch me!", "What was that for?"][worldsim::grid::hash(who ^ self.turn as u32) as usize % 4], 3.5);
         self.turn += 1;
         self.feel(who, -0.25);
     }
+    // A blow from the player, `harm` of the 1 that anybody can take. It wears off again within a day. Whoever has had too much dies of it: from then on
+    // the world goes on without them (today.rs). Whoever sees it does not forget it, nor does the family if somebody has seen it. Who has died of it,
+    // in the words the player has for them
+    pub fn beaten(&mut self, npcs: &mut NpcManager, player: &Scene, id: u32, harm: f32) -> Option<String> {
+        let n = npcs.npcs.iter_mut().find(|n| n.id == id)?;
+        let (at, head, down) = (n.scene.place, n.scene.world_head(), !n.scene.on_their_feet());
+        let f = n.folk.as_mut().filter(|f| f.dead.is_none())?;
+        let who = f.who;
+        let was = self.hurts.get(&who).map_or(0.0, |h| (h.0 - ((self.clock - h.1) / 24.0) as f32).max(0.0));
+        let now = was + harm * if down { 1.4 } else { 1.0 };
+        self.hurts.insert(who, (now, self.clock));
+        let dies = now >= 1.0;
+        let k = worldsim::grid::hash(who ^ self.turn as u32) as usize % 4;
+        self.turn += 1;
+        if dies {
+            (f.dead, f.say, f.chat) = (Some(self.clock), None, None);
+        } else {
+            f.tell(["Stop! Please!", "Help! Somebody help me!", "What do you want from me?", "No! Leave me alone!"][k], 3.5);
+        }
+        if dies || was < 0.55 && now >= 0.55 {
+            npcs.fell(id, player.place, dies);
+        }
+        // ---- who sees it
+        let mut saw: Vec<(f32, u32)> = vec![];
+        for o in &npcs.npcs {
+            let Some(f) = o.folk.as_ref().filter(|f| f.who != who && f.dead.is_none() && (f.deed.what != Do::Sleep || f.state != State::Stay)) else { continue };
+            let (far, eyes) = (o.scene.place.distance(at), o.scene.world_head());
+            if far < WITNESS && (in_sight(eyes, head) || in_sight(eyes, player.world_head())) {
+                saw.push((far, f.who));
+            }
+        }
+        saw.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.feel(who, -0.6);
+        saw.iter().for_each(|s| self.feel(s.1, if dies { -1.0 } else { -0.3 }));
+        // (the nearest cries out; not all of them at once)
+        for (i, (_, s)) in saw.iter().take(1 + dies as usize).enumerate() {
+            if let Some(f) = npcs.npcs.iter_mut().filter_map(|n| n.folk.as_mut()).find(|f| f.who == *s && !f.talk) {
+                f.tell(if dies { ["What have you done?", "Somebody help! Quick!", "Get away from there!", "No! No, no..."][(k + i) % 4] } else { ["Stop that!", "Leave them alone!", "Have you gone mad?", "Somebody do something!"][k] }, 4.0);
+            }
+        }
+        if !dies {
+            return None;
+        }
+        if let (Some(b), false) = (self.book.clone(), saw.is_empty()) {
+            let near = b.kin(who).into_iter().chain(b.lives(b.home(who)).to_vec()).filter(|q| *q != who);
+            near.for_each(|q| self.feel(q, -1.0));
+        }
+        crate::today::fell(who, worldsim::people::fallen::By::Stranger, self.hour());
+        self.free_spots(who);
+        let f = npcs.npcs.iter().find(|n| n.id == id)?.folk.as_ref()?;
+        Some(if self.known.contains_key(&who) { format!("{} is", f.name) } else if f.woman { "She is".into() } else { "He is".into() })
+    }
 }
+const WITNESS: f32 = 26.0; // metres
+const FETCHED: f64 = 1.5; // hours until whoever lies dead somewhere is fetched
+const LIE: usize = 3; // at most so many of them
 // whose turn it is among so many: it goes on every few seconds
 fn word(clock: f64, key: u32, of: usize) -> usize {
     ((clock * HOUR as f64 / 3.5) as u64).wrapping_add(key as u64) as usize % of.max(1)
@@ -1654,7 +1724,7 @@ mod tests {
             return println!("SKIPPED: no living.bin in {dir}");
         }
         crate::world::set_world(&crate::params::Params::default());
-        crate::today::begin(8.2, &[]);
+        crate::today::begin(8.2, &[], &[]);
         towns::load(&|_| {});
         let w = towns::get().unwrap();
         let first = towns::people().unwrap();
@@ -1715,7 +1785,7 @@ mod tests {
             return println!("SKIPPED: no living.bin in {dir}");
         }
         crate::world::set_world(&crate::params::Params::default());
-        crate::today::begin(8.2, &[]);
+        crate::today::begin(8.2, &[], &[]);
         let t0 = std::time::Instant::now();
         towns::load(&|_| {});
         let (w, b) = (towns::get().unwrap(), towns::people().unwrap());
@@ -2034,6 +2104,128 @@ mod tests {
         f.waits.insert(7, 0.0);
         f.arrive(&mut n, &mut t.sc, &t._st, Arrival { who: 7, turn: 0, deed, route: vec![], goal: goal(), part: 1.0, body: None, dress: Dress::Own });
         assert_eq!(f.taken.lock().unwrap().len(), 1);
+    }
+    // WORLD=worlds/<seed>, one with living.bin: somebody is shoved, and nothing comes of it. Then they are beaten until they die: they lie there and do
+    // not get up, who saw it does not forget it, they are nowhere to be found any more, and so it is the next morning and in a saved game
+    #[test]
+    fn beaten_to_death() {
+        needs!(Assets);
+        if !alone("beaten_to_death") {
+            return;
+        }
+        let mut t = Try::new();
+        crate::today::begin(8.2, &[], &[]);
+        towns::load(&|_| ());
+        let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return println!("SKIPPED: no world") };
+        let place = biggest(&b) as usize;
+        let mid = DVec2::new(b.places[place].at.0 as f64, b.places[place].at.1 as f64);
+        let s = w.solids.iter().filter(|s| s.inner.is_some_and(|i| i.trade == HOME)).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
+        let door = paths::door(inside::make(s.k).unwrap(), s.inner.unwrap().half).unwrap().1;
+        crate::world::set_org(crate::world::org_near(s.at));
+        t.sc.place_world(world::to_local2(s.at + s.turn(door * 1.1).as_dvec2()), 0.0);
+        let mut f = Folk { clock: 12.4, ..Default::default() };
+        let mut n = NpcManager::default();
+        n.at_once = false;
+        let dt = 1.0 / 30.0;
+        let mut victim: Option<(u32, u32)> = None;
+        let (mut blows, mut shoves, mut dead, mut hit_at, mut states) = (0, 0, None, 0.0f32, vec![]);
+        let mut low = f32::MAX;
+        let (mut up, mut least) = (false, 1.0f32); // how far the hands go down when they strike
+        for k in 0..30 * 70 {
+            let now = k as f32 * dt;
+            let (mut go, mut face) = (Vec2::ZERO, None);
+            let mut near = false;
+            if let Some(v) = victim.and_then(|v| n.npcs.iter().find(|p| p.id == v.0)) {
+                let d = v.scene.place - t.sc.place;
+                near = d.length() < 1.15;
+                (go, face) = (if near { Vec2::ZERO } else { d.normalize() }, Some(yaw(d)));
+            } else if now > 12.0 && dead.is_none() {
+                assert!(victim.is_none(), "they were taken away before they were dead");
+                let free = |p: &&crate::npc::Npc| p.folk.as_ref().is_some_and(|f| f.state != State::Ask && f.house.is_none()) && p.scene.settle.is_none() && !p.hidden && !p.is_ragdoll_busy();
+                if let Some(p) = n.npcs.iter().filter(free).min_by(|a, b| a.scene.place.distance(t.sc.place).total_cmp(&b.scene.place.distance(t.sc.place))) {
+                    victim = Some((p.id, p.folk.as_ref().unwrap().who));
+                    let way = flat(p.scene.world_facing());
+                    let (q, turn, floor) = (p.scene.place + Vec2::new(way.x, way.z) * 1.4, p.scene.world_facing() + std::f32::consts::PI, p.scene.floor);
+                    t.sc.place_crowd_on(q, turn, floor);
+                    hit_at = now + 0.4;
+                }
+            }
+            let shoved = shoves >= 2;
+            if k % 60 == 0 && std::env::var("SAY").is_ok() {
+                let v = victim.and_then(|v| n.npcs.iter().find(|p| p.id == v.0));
+                println!("  {now:5.1} s {} people, guard {:.2}, me {} {}, them {:?}", n.npcs.len(), t.sc.world_guarding(), t.sc.world_ragdoll_state(), t.sc.act.name(), v.map(|v| (v.scene.place.distance(t.sc.place), v.scene.world_ragdoll_state(), v.folk.as_ref().unwrap().state, v.in_phys)));
+            }
+            t.sc.world_guard(shoved && dead.is_none() && victim.is_some());
+            (up, least) = (up || t.sc.world_guarding() > 0.95, if up && dead.is_none() && t.sc.act.hands.strikes() { least.min(t.sc.world_guarding()) } else { least });
+            t.sc.set_world_steer(go, face, 1, (t.sc.world_head(), face.map_or(Vec3::Z, flat)));
+            if victim.is_some() && dead.is_none() && near && now > hit_at && (!shoved || t.sc.world_guarding() > 0.7) && crate::creator::act::hands::shove(&mut t.sc) {
+                assert_eq!(t.sc.act.hands.strikes(), shoved);
+                hit_at = now + if shoved { 0.7 } else { 2.5 };
+            }
+            f.tick(&mut n, &mut t.sc, &t._st, dt, false);
+            let eye = t.sc.world_head();
+            let _ = n.step_all(&mut t.sc, &t._st, eye, dt);
+            if let Some(newton) = t.sc.act.hands.struck.take() {
+                let (hit, harm) = (n.shoved(&mut t.sc, newton), std::mem::take(&mut t.sc.act.hands.harm));
+                println!("  {now:5.1} s {} {newton:.0} N, harm {harm:.2}: hits {hit:?}", if shoved { "blow" } else { "shove" });
+                assert_eq!(harm > 0.0, shoved);
+                match hit {
+                    Some(id) if harm > 0.0 => {
+                        blows += (victim.unwrap().0 == id) as u32;
+                        if let Some(said) = f.beaten(&mut n, &t.sc, id, harm) {
+                            dead = Some((now, id, said));
+                            if victim.unwrap().0 != id { victim = n.npcs.iter().find(|p| p.id == id).map(|p| (id, p.folk.as_ref().unwrap().who)) }
+                        }
+                    }
+                    Some(id) => {
+                        shoves += 1;
+                        f.shoved(&mut n, id);
+                        assert!(f.hurts.is_empty(), "a shove hurts nobody");
+                    }
+                    None => {}
+                }
+            }
+            if let Some((at, id, _)) = &dead {
+                let p = n.npcs.iter().find(|p| p.id == *id).expect("they are gone, right before the player");
+                let state = p.scene.world_ragdoll_state();
+                if states.last() != Some(&state) { states.push(state) }
+                if now > at + 5.0 {
+                    low = low.min(p.scene.world_hips().y - p.scene.floor);
+                    assert_eq!(state, "down", "{:.1} s after", now - at);
+                }
+                if now > at + 14.0 { break }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(3)); // the thread needs its time too
+        }
+        let ((_, who), (at, _, said)) = (victim.expect("nobody is about"), dead.expect("they are still alive"));
+        println!("RESULT {} shoved {shoves} times, then {blows} blows, dead after {at:.1} s: \"{said} dead.\" Then {states:?}, hips {low:.2} m over the floor; {} people think badly of the player", b.name(who), f.moods.values().chain(f.known.values()).filter(|l| **l <= -0.3).count());
+        assert!((4..=7).contains(&blows) && low < 0.45 && least > 0.9, "guard {least}");
+        // the same day without them, then the next morning
+        let falls = crate::today::falls();
+        assert!(falls.len() == 1 && falls[0].who == who && falls[0].day == b.today && !falls[0].late, "{falls:?}");
+        let wait = |day: i32, not: &Arc<Book>| {
+            let t0 = std::time::Instant::now();
+            loop {
+                crate::today::tick(day);
+                let b2 = towns::people().unwrap();
+                if !Arc::ptr_eq(&b2, not) && b2.today == b.today + day { return b2 }
+                assert!(t0.elapsed().as_secs() < 60, "the day is not worked out again");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        let same = wait(0, &b);
+        assert!(same.today == b.today && same.ahead.weds.iter().all(|w| w.0 != who && w.1 != who) && same.ahead.moves.iter().all(|m| m.0 != who));
+        let next = wait(1, &same);
+        assert!(!next.alive(who) && next.died(who) == b.today);
+        assert!(Town::new(&next, b.house(b.home(who)).place).is_none_or(|t| t.all.iter().all(|d| d.who != who)), "they walk about");
+        let kin: Vec<String> = next.kin(who).into_iter().filter(|k| next.alive(*k)).filter_map(|k| Some(format!("{}: {}", next.name(k), next.weighs(k)?))).take(4).collect();
+        println!("RESULT the next morning: {kin:#?}");
+        // and as a saved game would have it
+        crate::today::begin(24.0 + 8.2, &[], &falls);
+        assert!(crate::today::fallen(who) && !crate::today::fallen(who + 1));
+        let dir = crate::landmap::dir();
+        let again = crate::today::first(std::path::Path::new(&dir), 2).unwrap();
+        assert!(again.today == next.today && again.people == next.people && (0..next.people as u32).all(|p| again.died(p) == next.died(p) && again.home(p) == next.home(p)), "a saved game goes on differently");
     }
     // HOUR=8 SECS=60: a town lives round the player. Nobody goes through walls, gets stuck or stands where the ground is not
     #[test]
