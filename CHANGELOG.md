@@ -4,6 +4,10 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
+No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
+The notes below about clothes describe what was there before.
+
 **Clothes and soft bodies, reworked for the new people.**
 - **Skirts, dresses, long coats and aprons are real cloth now.** They fall into folds, swing with the step, and lie over the lap when somebody sits down
 - Checks and dots run along the sleeves. Not everybody wears them any more: checks on many work shirts, checks or dots on many dresses. No more pale piping on everything

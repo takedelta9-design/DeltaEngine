@@ -11,13 +11,8 @@ mod sway;
 pub mod rind;
 #[path = "marks.rs"]
 pub mod marks;
-#[path = "cloth.rs"]
-pub mod cloth;
-#[path = "cloth_dress.rs"]
-pub mod cloth_dress;
-use cloth_dress::Shoes;
-#[path = "workbench.rs"]
-mod workbench;
+#[path = "inhand.rs"]
+pub mod inhand;
 #[path = "creator_pages.rs"]
 mod pages;
 #[path = "stage.rs"]
@@ -91,10 +86,9 @@ pub struct Scene {
     scalp: Vec<f32>,                  // how much the roots of the hair hide the skin
     pub tick: std::cell::Cell<f32>,   // seconds lived since the last picture: the hair moves on the GPU, once a picture
     round: Vec<(usize, Vec3, Vec3, f32)>, // the arms, for hair: bone, two ends and radius, on the body as modelled
-    pub rind: Option<rind::Rind>,         // neck, shoulders and trunk with the clothes, for hair (only who has hair that reaches them)
+    pub rind: Option<rind::Rind>,         // neck, shoulders and trunk, for hair (only who has hair that reaches them)
     pub borne: std::cell::Cell<Option<(Vec3, glam::Quat)>>, // where that stood in the last picture, from the head
     was: Option<(Box<[Recipe; 7]>, f32)>, // the shape before this one, and how far the change has come
-    pub cloth: cloth::Wardrobe,       // what is worn (cloth.rs)
     bank: Option<std::sync::Arc<Bank>>,   // recorded movement, and the person in it
     mover: Option<Mover>,
     steer: Option<Want>,  // somebody walks them around
@@ -109,9 +103,7 @@ pub struct Scene {
     pub skull: (Vec3, Vec<f32>), // the shape of the head that hair slides over: see comb.wgsl
     pub imp_hair: Vec<Vec<Vec3>>, // lightweight head-local guide strands for crowd impostor baking
     imp_hair_ready: bool,         // lazily populated on first impostor bake
-    pub imp_cloth: Vec<([f32; 3], f32, usize)>, // cached per-vertex impostor clothing (rgb, outward_offset_m, of cloth::CLOTHS)
-    shoes: Option<cloth_dress::Shoes>,   // townspeople only
-    pub shod: Vec<usize>,                // points of the body that are leather
+    pub held: inhand::Held, // what is in their right hand, for drawing
     pub grown: Option<Grown>, // hair that is ready to be given to the card
     pub handed: f32,               // drawn in full: the share of pixels already left to the mesh (npc.rs, human.wgsl)
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
@@ -178,7 +170,6 @@ pub struct Stock {
     d: std::sync::Arc<Data>,
     rig: std::sync::Arc<Rig>,
     bank: Option<std::sync::Arc<Bank>>,
-    tailor: std::sync::Arc<cloth::Tailor>,
     hang: Vec<usize>,
     lists: Lists,
     ball: Vec<std::ops::Range<u32>>,
@@ -241,7 +232,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().map(human::around).flat_map(|f| (0..f.len()).map(move |k| [f[k].min(f[(k + 1) % f.len()]), f[k].max(f[(k + 1) % f.len()])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, held: Default::default(), grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -296,10 +287,6 @@ impl Scene {
     pub(crate) fn reshape(&mut self) {
         let c = self.shown();
         self.rest = self.d.rest(&c);
-        self.put_shoes_on();
-        if let Some(i) = self.cloth.rack.shoes {
-            self.rest.floor -= cloth::cuts::sole(i, &self.d);
-        }
         let b = &c.base.m;
         self.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         let mut next_soft = Soft::new(&self.d, &self.rest, &c);
@@ -359,7 +346,7 @@ impl Scene {
             let tint = scalp_tint(&self.c);
             let col = [[0.75, 0.24, 0.16], [0.14, 0.34, 0.75], [0.78, 0.52, 0.10], [0.50, 0.20, 0.62], [0.12, 0.52, 0.30], [0.10, 0.50, 0.58]];
             let give = if soft && !parts { self.soft.as_ref().map_or_else(|| vec![0.0; self.d.nb], |s| s.give(self.d.nb)) } else { vec![] };
-            let mut c: Vec<[f32; 4]> = (0..self.d.nb).map(|v| {
+            let c: Vec<[f32; 4]> = (0..self.d.nb).map(|v| {
                 if parts {
                     let k = self.d.bones[self.hang[v]].part;
                     let [r, g, b] = col[k];
@@ -371,15 +358,11 @@ impl Scene {
                     [tint[0], tint[1], tint[2], self.scalp.get(v).copied().unwrap_or(0.0)]
                 }
             }).collect();
-            if !parts && !soft {
-                self.leather()(&mut c);
-            }
-            let painted = self.cloth.over(c);
             let fine = self.grown.as_mut().and_then(|g| g.fine.take());
             match cg {
                 Some(t) if fine.is_some() && !parts && !soft => st.paint_ready(t, &fine.unwrap()),
-                Some(t) => st.paint_extra(t, &painted),
-                None => st.paint(&painted),
+                Some(t) => st.paint_extra(t, &c),
+                None => st.paint(&c),
             }
         }
     }
@@ -660,11 +643,11 @@ impl Scene {
                 soft.step(&self.d, &self.rest, &self.pose, &round, &mut self.body, dt);
             }
         }
-        cloth::step(self, dt);
+        inhand::step(self);
         bags::hang(self, dt);
         if self.c.hair > 0 && self.c.style.falls() {
             let mut rind = self.rind.take().unwrap_or_else(|| rind::Rind::new(&self.d, &self.rest));
-            rind.make(&self.rest, &self.pose, &self.body, &self.cloth);
+            rind.make(&self.rest, &self.pose, &self.body);
             self.rind = Some(rind);
         }
     }
@@ -685,13 +668,13 @@ impl Scene {
             let up = (at(0.0, 0.35) - at(0.0, -0.35)).cross(at(0.35, 0.0) - at(-0.35, 0.0)).normalize_or(Vec3::Y);
             (at(0.0, 0.0), if up.y > 0.7 { up } else { Vec3::Y })
         });
-        human::touch::Around { block, ground, gap: if self.cloth.pieces.is_empty() { 0.0 } else { 0.005 } }
+        human::touch::Around { block, ground }
     }
-    // The same for one of many: no soft tissue, and of the clothes only what hangs moves by itself.
-    pub fn step_post_phys_crowd(&mut self, dt: f32) {
+    // The same for one of many: no soft tissue.
+    pub fn step_post_phys_crowd(&mut self) {
         self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
-        cloth::step_fast(self, dt);
+        inhand::step(self);
     }
     fn step(&mut self, dt: f32) {
         self.step_pre_phys(dt);
@@ -816,7 +799,6 @@ impl Scene {
         }
         o += &format!("stat_strength {}\nstat_left_handed {}\n", c.traits.strength, c.traits.left as u8);
         o += &self.hair_text();
-        o += &self.cloth.text();
         for (k, n) in SOFT.iter().enumerate() {
             o += &format!("soft_{} {}\n", n.replace(' ', "_"), c.soft[k]);
         }
@@ -871,10 +853,6 @@ impl Scene {
         let same = t.lines().any(|l| l.trim().strip_prefix("body_points ").is_some_and(|n| n.trim().parse() == Ok(self.d.nb)));
         for l in t.split(['\n', ',']) {
             let Some((n, v)) = l.trim().split_once([' ', '=']) else { continue };
-            if let Some(n) = n.strip_prefix("cloth.") {
-                self.cloth.read(n, v);
-                continue;
-            }
             if let Some(n) = n.strip_prefix("hair.") {
                 self.hair_read(n, v);
                 continue;
@@ -972,19 +950,15 @@ impl Scene {
         if let Some(t) = person.or_else(|| std::fs::read_to_string("characters/last.txt").ok()) {
             s.read(&t);
         }
-        if s.cloth.worn.iter().all(Option::is_none) {
-            s.cloth.read("top", "shirt");
-            s.cloth.read("bottom", "trousers");
-        }
         s.reshape();
         s.looks(&st);
         s.stage.enter_world();
         s.soft_on = true;
-        println!("player ready in {:.2} s: {} cage verts -> {} refined, {} cloth pieces", t0.elapsed().as_secs_f32(), s.d.nb, st.refined.0, s.cloth.worn.iter().filter(|w| w.is_some()).count());
+        println!("player ready in {:.2} s: {} cage verts -> {} refined", t0.elapsed().as_secs_f32(), s.d.nb, st.refined.0);
         Some((s, st))
     }
 
-    // Spawn a lightweight randomized crowd NPC sharing immutable Data, Rig, Bank, and Tailor with the player.
+    // Spawn a lightweight randomized crowd NPC sharing immutable Data, Rig and Bank with the player.
     // Allocates ZERO per-NPC GPU buffers (no CharGpu, no GPU Hairs, no Soft, no skull_map, no Piece::new) until promoted to a Hero Slot!
     pub fn new_random_npc_crowd(template: &mut Scene, st: &Studio, seed: u32) -> Scene {
         let mut s = Scene::from_stock(&template.stock(), seed, None);
@@ -992,8 +966,7 @@ impl Scene {
         s
     }
     pub fn stock(&mut self) -> Stock {
-        let tailor = self.cloth.tailor_shared(&self.d, &self.c);
-        Stock { d: self.d.clone(), rig: self.rig.clone(), bank: self.bank.clone(), tailor, hang: self.hang.clone(), lists: self.lists.clone(), ball: self.ball.clone(), cornea: self.cornea.clone() }
+        Stock { d: self.d.clone(), rig: self.rig.clone(), bank: self.bank.clone(), hang: self.hang.clone(), lists: self.lists.clone(), ball: self.ball.clone(), cornea: self.cornea.clone() }
     }
     // the picture their skin needs
     pub fn skin_file(&self) -> &str {
@@ -1010,7 +983,6 @@ impl Scene {
         let d = std::sync::Arc::clone(&template.d);
         let rig = std::sync::Arc::clone(&template.rig);
         let bank = template.bank.as_ref().map(std::sync::Arc::clone);
-        let shared_tailor = template.tailor.clone();
         let c = Person {
             base: d.recipe(),
             own: Default::default(),
@@ -1082,7 +1054,6 @@ impl Scene {
             rind: None,
             borne: Default::default(),
             was: None,
-            cloth: Default::default(),
             bank,
             mover,
             steer: None,
@@ -1096,15 +1067,12 @@ impl Scene {
             skull: (Vec3::ZERO, vec![0.0; 576]),
             imp_hair: vec![],
             imp_hair_ready: false,
-            imp_cloth: vec![],
-            shoes: None,
-            shod: vec![],
+            held: Default::default(),
             grown: None,
             handed: 0.0,
             hero_ready: false,
             settle: None,
         };
-        s.cloth.set_tailor(shared_tailor);
         // Mix seed a few times so sequential spawns diverge completely
         for _ in 0..5 {
             let _ = s.rnd();
@@ -1123,18 +1091,12 @@ impl Scene {
         let thick = s.c.style.knob(20);
         *thick = (*thick * thick_scale).clamp(0.18, 0.30);
         s.c.smile = 0.05 + 0.28 * s.rnd();
-        s.dress_random();
-        s.shoes = Some(s.shoes_for(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1])));
 
-        // Build exact randomized rest mesh ONCE + instant (~0.08 ms) impostor clothing vertex map
+        // the exact randomized rest mesh, once
         s.rest = s.d.rest(&s.c);
-        s.put_shoes_on();
-        s.put_hat_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
-        s.put_extras_on(&cloth_dress::Wearer::plain(s.c.base.m[0] < 0.5, s.c.base.m[1]));
         let b = &s.c.base.m;
         s.wide = ((b[3] - 0.5) * 2.0).clamp(0.0, 2.4) * 0.6 + b[2].max(0.5) * 0.3 - 0.15;
         s.made += 1;
-        s.clothes_for_pictures();
 
         // (impostor hair guides build lazily on first bake!)
         if s.c.hair > 0 {
@@ -1157,7 +1119,7 @@ impl Scene {
         }
     }
 
-    // Fast world placement for crowd NPCs: initializes Mover + Rig pose + scale without running full cloth/soft simulation.
+    // Fast world placement for crowd NPCs: initializes Mover + Rig pose + scale without running the full soft simulation.
     pub fn place_world_crowd(&mut self, at: Vec2, yaw: f32) {
         self.place_crowd_on(at, yaw, crate::world::terrain_h(at.x, at.y));
     }
@@ -1196,7 +1158,7 @@ impl Scene {
         self.steer = Some(Want { go: Vec2::ZERO, face: Some(way), gait: 0, exact: true });
     }
 
-    // Promote a crowd NPC into a pooled Hero Slot: lazily allocates Soft, hair collision capsules/skull, dynamic cloth, and GPU strand Hairs.
+    // Promote a crowd NPC into a pooled Hero Slot: lazily allocates Soft, hair collision capsules/skull, and GPU strand Hairs.
     // The slow part of what somebody needs to be drawn in full, their hair: what it takes to grow it on any thread. The rest is promote_hero
     pub fn growth(&self) -> impl FnOnce() -> Grown + Send + 'static {
         let (d, c, rest) = (std::sync::Arc::clone(&self.d), self.c.clone(), self.rest.clone());
@@ -1205,8 +1167,6 @@ impl Scene {
         let mut pics = vec![l.eyes[c.eyes % l.eyes.len()].clone()];
         pics.extend(d.fits.iter().find(|f| f.kind == "teeth").map(|f| f.tex.clone()));
         pics.extend(fits.iter().map(|f| d.fits[*f].tex.clone()));
-        let hide = self.cloth.hides().to_vec();
-        let leather = self.leather();
         move || {
             pics.iter().for_each(|p| crate::studio::read_ahead(p));
             let style = (c.hair > 0).then_some(c.style);
@@ -1214,8 +1174,7 @@ impl Scene {
             let scalp = style.map_or(vec![], |s| groom::scalp(&d, &s, &rest, &c.dabs));
             let fits: Vec<_> = fits.iter().map(|f| (*f, crate::strands::grow(&d, *f, &rest.fit, &crate::studio::png(&format!("{}{}", DIR, d.fits[*f].tex))))).collect();
             let t = scalp_tint(&c);
-            let mut skin: Vec<[f32; 4]> = (0..d.nb).map(|v| [t[0], t[1], t[2], if hide.get(v).copied().unwrap_or(false) { -1.0 } else { scalp.get(v).copied().unwrap_or(0.0) }]).collect();
-            leather(&mut skin);
+            let skin: Vec<[f32; 4]> = (0..d.nb).map(|v| [t[0], t[1], t[2], scalp.get(v).copied().unwrap_or(0.0)]).collect();
             Grown { groom, scalp: Some(scalp), fine: crate::studio::finer(&skin), fits }
         }
     }
@@ -1227,10 +1186,6 @@ impl Scene {
         if self.round.is_empty() {
             self.round = self.bodies();
             self.skull = self.skull_map();
-        }
-        if !self.cloth.dressed() {
-            self.pose_for_impostor(0.0);
-            cloth::step(self, 0.0);
         }
     }
     pub fn promote_hero(&mut self, st: &Studio, cg: &crate::studio::CharGpu) {
@@ -1244,12 +1199,11 @@ impl Scene {
         self.said.1 = u32::MAX;
         self.looks_target(st, Some(cg));
         let b = ms();
-        self.pose_for_impostor(0.0);
-        cloth::step_fast(self, 0.0);
+        self.pose_for_impostor();
         self.hero_ready = true;
         self.grown = None;
         if cfg!(test) {
-            println!("PROMOTE body {a:.0} ms, looks {:.0}, cloth {:.0}", b - a, ms() - b);
+            println!("PROMOTE body {a:.0} ms, looks {:.0}, pose {:.0}", b - a, ms() - b);
         }
     }
 
@@ -1264,7 +1218,7 @@ impl Scene {
     }
 
     // Ultra-fast (~0.005 ms) per-frame locomotion step for Impostor NPCs: advances Mobility Pro state machine & root position
-    // smoothly at 60+ fps without running 160-bone IK, skinning, or cloth physics on unbaked frames.
+    // smoothly at 60+ fps without running 160-bone IK, or skinning on unbaked frames.
     pub fn step_crowd_light(&mut self, dt: f32) {
         self.clock += dt;
         self.gone = (self.gone + self.going.length() * dt) % 4000.0;
@@ -1301,16 +1255,15 @@ impl Scene {
         } else if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
             let pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
             let mut pose = self.settled(pose);
-            if self.cloth.held.is_some() {
+            if self.held.item.is_some() {
                 crate::held::curl(&self.d, &self.rest, &mut pose);
             }
             crate::npc_lod::bones(self, &pose, at, out);
         }
     }
 
-    // Build exact posed body cage on demand right before baking an impostor tile (~0.35 ms, zero Piece::new cost!).
-    // dt: they sit or lie near by, and are drawn in full with the time going on; 0 for a picture of them
-    pub fn pose_for_impostor(&mut self, dt: f32) {
+    // Build exact posed body cage on demand right before baking an impostor tile (~0.35 ms).
+    pub fn pose_for_impostor(&mut self) {
         if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
             let pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
             self.pose = self.settled(pose);
@@ -1321,14 +1274,12 @@ impl Scene {
         }
         self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
-        if !self.cloth.pieces.is_empty() {
-            cloth::step_fast(self, dt);
-        }
+        inhand::step(self);
     }
 
     // the fingers round what is held (held.rs)
     fn close_hand(&mut self) {
-        if self.cloth.held.is_some() {
+        if self.held.item.is_some() {
             crate::held::curl(&self.d, &self.rest, &mut self.pose);
         }
     }
@@ -1354,142 +1305,6 @@ impl Scene {
         let center = self.settled_at().map_or(center, |(hip, head)| (hip + head) * 0.5 + Vec3::Y * self.floor);
         let radius = (h * 0.60).max(1.05);
         (center, radius)
-    }
-
-    // Dress a character in a full, cohesive randomized outfit using the wardrobe library and procedural garments.
-    fn dress_random(&mut self) {
-        self.cloth.worn = [None, None, None];
-        // 25% chance to pick a curated wardrobe .outfit and tint it uniquely
-        if self.rnd() < 0.25 {
-            let lib: Vec<_> = cloth::library().into_iter().filter(|p| p.ends_with(".outfit")).collect();
-            if !lib.is_empty() {
-                let pick = (self.rnd() * lib.len() as f32) as usize % lib.len();
-                if self.cloth.load_design(&lib[pick]).is_ok() {
-                    for i in 0..self.cloth.worn.len() {
-                        let dh = (self.rnd() - 0.5) * 0.25;
-                        let dv = (self.rnd() - 0.5) * 0.18;
-                        if let Some(g) = &mut self.cloth.worn[i] {
-                            g.k[4] = (g.k[4] + dh).rem_euclid(1.0);
-                            g.k[5] = (g.k[5] + dv).clamp(0.12, 0.86);
-                        }
-                    }
-                    return;
-                }
-            }
-        }
-        let who = cloth_dress::Wearer::plain(self.c.base.m[0] < 0.5, self.c.base.m[1]);
-        self.cloth.worn = cloth_dress::outfit(&who, &mut || self.rnd());
-    }
-
-    // Dresses somebody for who they are, once more: by trade, means, age and the warmth of the day (cloth_dress.rs). The same
-    // person gets the same clothes. What the impostor and the mesh read is made again with it.
-    pub fn dress_for(&mut self, who: &cloth_dress::Wearer) {
-        let mut s = self.seed ^ 0x00c1_0713;
-        self.cloth.worn = cloth_dress::outfit(who, &mut || {
-            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-            (s >> 8) as f32 / 16777216.0
-        });
-        self.shoes = Some(self.shoes_for(who));
-        self.rest = self.d.rest(&self.c);
-        self.put_shoes_on();
-        self.put_hat_on(who);
-        self.put_extras_on(who);
-        self.imp_hair_ready = false;
-        self.made += 1;
-        self.said.1 = u32::MAX;
-        self.clothes_for_pictures();
-    }
-    // (dice of its own: the rest of the person stays as it was)
-    fn shoes_for(&self, who: &cloth_dress::Wearer) -> cloth_dress::Shoes {
-        let mut s = self.seed ^ 0x0051_0e50;
-        cloth_dress::shoes(who, &mut || {
-            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-            (s >> 8) as f32 / 16777216.0
-        })
-    }
-    // Their feet in the rest mesh become shoes: the body drawn in full, the meshes and the pictures are all bent from it
-    fn put_shoes_on(&mut self) {
-        self.shod.clear();
-        let Some(s) = self.shoes else { return };
-        for e in [".L", ".R"] {
-            let leg: Vec<usize> = (0..self.d.nb).filter(|v| {
-                let n = self.d.bones[self.hang[*v]].name.as_str();
-                n.ends_with(e) && ["foot", "toe", "lowerleg"].iter().any(|b| n.starts_with(b))
-            }).collect();
-            let toe: Vec<usize> = leg.iter().map(|v| self.d.bones[self.hang[*v]].name.strip_prefix("toe").and_then(|n| n[..1].parse().ok()).unwrap_or(0)).collect();
-            let (ankle, ball) = (self.rest.j[self.d.bone(&format!("foot{e}"))], self.rest.j[self.d.bone(&format!("toe3-1{e}"))]);
-            let (p, n, floor) = (&mut self.rest.p, &mut self.rest.n, self.rest.floor);
-            let leather = cloth_dress::last(p, n, &leg, &toe, ankle, ball, floor, s.boot);
-            // Its upper edge is one line round the leg, whatever way the mesh of the body runs there: the last points that are leather go
-            // onto it, the first that are skin right over it
-            let (mut is, mut over) = (vec![0u8; self.d.nb], vec![]);
-            leather.iter().for_each(|v| is[*v] = 1);
-            for f in &self.d.face {
-                let some = f.iter().any(|v| is[*v as usize] == 1 || is[*v as usize] == 2);
-                if some && f.iter().any(|v| is[*v as usize] == 0 || is[*v as usize] == 3) {
-                    for v in f {
-                        is[*v as usize] = match is[*v as usize] { 1 | 2 => 2, _ => { over.push(*v as usize); 3 } };
-                    }
-                }
-            }
-            let line = cloth_dress::collar(ankle, floor, s.boot);
-            let edge = |q: Vec3| line - 0.10 * (q - ankle).dot(((ball - ankle) * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::Z));
-            for v in leather.iter().copied().filter(|v| is[*v] == 2) {
-                p[v].y = edge(p[v]);
-            }
-            for v in over {
-                p[v].y = p[v].y.clamp(edge(p[v]) + 0.0015, edge(p[v]) + 0.004);
-            }
-            self.shod.extend(leather);
-        }
-    }
-    // A hat for their head as it is (dice of its own). Under it the hair lies flat, so that the strands drawn in full stay inside
-    fn put_hat_on(&mut self, who: &cloth_dress::Wearer) {
-        let mut s = self.seed ^ 0x0007_a7a5;
-        let hat = cloth_dress::hat(who, &mut || {
-            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-            (s >> 8) as f32 / 16777216.0
-        });
-        let hat = hat.map(|h| {
-            let head = cloth_dress::HeadSize::of(&self.rest.p[..self.d.nb], self.rest.j[self.d.bone("head")]);
-            std::sync::Arc::new(cloth_dress::hat_mesh(&h, head, 28))
-        });
-        if hat.is_some() {
-            // volume, lift at roots, tie height, wave size, curl size, frizz (groom::KNOBS)
-            for (k, most) in [(9, 0.004), (10, 0.15), (12, 0.74), (13, 0.004), (15, 0.003), (18, 0.3)] {
-                let v = self.c.style.knob(k);
-                *v = v.min(most);
-            }
-        }
-        self.cloth.set_hat(hat);
-    }
-    // apron, belt and neck scarf (dice of their own)
-    fn put_extras_on(&mut self, who: &cloth_dress::Wearer) {
-        let mut s = self.seed ^ 0x00a9_0211;
-        let e = cloth_dress::extras(who, &self.cloth.worn, &mut || {
-            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-            (s >> 8) as f32 / 16777216.0
-        });
-        self.cloth.set_extras(e);
-    }
-    // what meshes and pictures are coloured by. Trouser legs hang over the boots
-    fn clothes_for_pictures(&mut self) {
-        self.imp_cloth = self.cloth.impostor_clothes(&self.d);
-        let Some(s) = self.shoes else { return };
-        for &v in &self.shod {
-            if self.imp_cloth[v].1 <= 0.0 {
-                self.imp_cloth[v] = (s.colour, 1e-5, 5); // leather
-            }
-        }
-    }
-    // the same for the body drawn in full: in the paint over the skin, 2 says leather (human.wgsl)
-    fn leather(&self) -> impl Fn(&mut [[f32; 4]]) + Send + 'static {
-        let (shoes, shod) = (self.shoes, self.shod.clone());
-        move |paint| {
-            if let Some(Shoes { colour: [r, g, b], .. }) = shoes {
-                shod.iter().for_each(|v| paint[*v] = [r, g, b, 2.0]);
-            }
-        }
     }
 
     pub fn place_world(&mut self, at: Vec2, yaw: f32) {
@@ -1737,17 +1552,7 @@ enum Id {
     Look(usize), // sliders
     Handed(usize), // 0 left, 1 right
     Pick(usize), // choices
-    Closet,
-    Layer(usize),
-    Page(usize),
     Caption,
-    Choice(usize,usize,usize),
-    Swatch(usize,usize),
-    Load(usize),
-    Remove,
-    Wear(usize),
-    Sew(usize),    // sliders on the active garment
-    Tailor(usize),
 }
 const SEES: [&str; 6] = ["front", "half", "side", "back", "face", "above"];
 const HAIR_SEES: [&str; 5] = ["front", "half", "side", "back", "top"];
@@ -1783,7 +1588,6 @@ struct Panel {
     note: String,
     open: bool,
     even: bool,
-    desk: workbench::Desk,
     hair: bool, // the hair creator is open
     tool: usize,
     brush: [f32; 2],
@@ -1791,7 +1595,7 @@ struct Panel {
 }
 impl Panel {
     fn new() -> Panel {
-        Panel { desk: Default::default(), ui: ui::Panel::new(), part: 0, room: 0, find: String::new(), typing: None, fine: None, tap: None, folded: Self::folds().chain([103, 104, 105, 106]).collect(), scroll: 0.0, drag: None, note: String::new(), open: true, even: true, hair: false, tool: 0, brush: [0.035, 0.6], still: false }
+        Panel { ui: ui::Panel::new(), part: 0, room: 0, find: String::new(), typing: None, fine: None, tap: None, folded: Self::folds().chain([103, 104, 105, 106]).collect(), scroll: 0.0, drag: None, note: String::new(), open: true, even: true, hair: false, tool: 0, brush: [0.035, 0.6], still: false }
     }
     fn hair_rows(&self) -> Vec<Row> {
         let w = ui::PW as f32;
@@ -1856,7 +1660,6 @@ impl Panel {
         o
     }
     fn rows(&self, scene: &Scene) -> Vec<Row> {
-        if self.desk.open { return self.work_rows(scene); }
         if self.hair {
             return self.hair_rows();
         }
@@ -1970,15 +1773,8 @@ impl Panel {
             let hot = mx >= b[0] && mx < b[2] && my >= b[1] && my < b[3] || self.drag == Some(id);
             let tc = if hot { [255, 255, 255] } else { [202, 207, 216] };
             match id {
-                Id::Room(_) | Id::Face(_) | Id::Handed(_) | Id::Part(_) | Id::Move(_) | Id::Act(_) | Id::See(_) | Id::Show(_) | Id::Even | Id::Hair | Id::Drive | Id::Cut(_) | Id::Flow(_) | Id::Tool(_) | Id::Still | Id::Do(_) | Id::Wear(_) | Id::Tailor(_) | Id::Closet | Id::Page(_) | Id::Layer(_) | Id::Choice(..) | Id::Remove | Id::Load(_) => {
+                Id::Room(_) | Id::Face(_) | Id::Handed(_) | Id::Part(_) | Id::Move(_) | Id::Act(_) | Id::See(_) | Id::Show(_) | Id::Even | Id::Hair | Id::Drive | Id::Cut(_) | Id::Flow(_) | Id::Tool(_) | Id::Still | Id::Do(_) => {
                     let on = match id {
-                        Id::Layer(i) => i==self.desk.layer,
-                        Id::Page(i) => i==self.desk.page,
-                        Id::Choice(k,i,max) => s.cloth.worn[self.desk.layer].is_some_and(|g| (g.get(k)*max as f32).round() as usize==i),
-                        Id::Wear(i) if i >= cloth::WEARS.len() => s.cloth.rack.shoes == Some(i - cloth::WEARS.len()) || s.cloth.worn[self.desk.layer].is_some_and(|g| g.cut as usize == i - cloth::WEARS.len() + 1),
-                        Id::Wear(i) => s.cloth.worn[self.desk.layer].is_some_and(|g| g.wear==i && g.cut==0),
-                        Id::Tailor(1) => s.cloth.hold,
-                        Id::Tailor(2) => s.cloth.inspect,
                         Id::Room(i) => i == self.room && self.part == 0 && self.find.is_empty(),
                         Id::Part(i) => i == self.part,
                         Id::Move(i) => i == s.kind,
@@ -2009,16 +1805,6 @@ impl Panel {
                 Id::Caption => {
                     rect(buf,w,h,b[0],b[1],b[2],b[3],[34,39,47],1.0);
                     self.ui.text(buf,w,h,15.0,b[1]+16.0,13,&name,[242,191,145]);
-                    if matches!(name.as_str(), "Base dye" | "Accent dye") {
-                        if let Some(g)=s.cloth.worn[self.desk.layer] {
-                            rect(buf,w,h,b[2]-80.0,b[1]+4.0,b[2]-6.0,b[3]-4.0,g.swatch(name=="Accent dye"),1.0);
-                        }
-                    }
-                }
-                Id::Swatch(_,i) => {
-                    let c=cloth::dye(&workbench::SWATCHES[i]).to_array().map(|v|(255.0*v.powf(1.0/2.2)) as u8);
-                    rect(buf,w,h,b[0],b[1],b[2],b[3],c,1.0);
-                    if hot {rect(buf,w,h,b[0],b[3]-2.0,b[2],b[3],[255;3],1.0);}
                 }
                 Id::Fold(g) => {
                     rect(buf, w, h, b[0], b[1], b[2], b[3], [38, 42, 50], 1.0);
@@ -2042,12 +1828,8 @@ impl Panel {
                     self.ui.text(buf, w, h, pw - 24.0, b[1] + 16.0, 15, ">", tc);
                 }
                 _ => {
-                    let (_, hi, mut def) = Self::range(&s.d, id);
-                    let v=if let Id::Sew(i)=id {
-                        let Some(g)=s.cloth.worn[self.desk.layer] else { continue };
-                        def=cloth::Garment::template(g.wear,g.layer).get(i);
-                        g.get(i)
-                    } else { self.get(&s.c,id) };
+                    let (_, hi, def) = Self::range(&s.d, id);
+                    let v = self.get(&s.c, id);
                     let at = |v: f32| BAR.0 + (BAR.1 - BAR.0) * Self::spot(&s.d, id, v);
                     // a name too long for its place is cut; the line at the top says it whole
                     let short: String = if name.chars().count() > 19 { name.chars().take(18).chain(['.', '.']).collect() } else { name.clone() };
@@ -2058,7 +1840,7 @@ impl Panel {
                     rect(buf, w, h, BAR.0, b[1] + 10.0, BAR.1, b[1] + 12.0, [92, 98, 110], 1.0);
                     rect(buf, w, h, at(def).min(at(v)), b[1] + 9.0, at(def).max(at(v)), b[1] + 13.0, [224, 150, 96], 1.0);
                     rect(buf, w, h, at(v) - 3.0, b[1] + 4.0, at(v) + 3.0, b[1] + 18.0, if hot { [255, 255, 255] } else { [226, 229, 236] }, 1.0);
-                    if matches!(id, Id::Dye(0) | Id::Sew(4 | 17)) {
+                    if id == Id::Dye(0) {
                         // the colours themselves
                         for i in 0..38 {
                             let f = i as f32 / 38.0;
@@ -2076,12 +1858,7 @@ impl Panel {
                     let t = match id {
                         _ if Self::say(s, id, v).is_some() => Self::say(s, id, v).unwrap(),
                         Id::Knob(i) if i < groom::KNOBS.len() => s.c.style.say(i),
-                        Id::Sew(32) | Id::HairGravity => format!("{:.2}g",2.0*v),
-                        Id::Sew(24..=28) => format!("{:.0}mm",65.0*v),
-                        Id::Sew(29..=30) => format!("{:.0}mm",50.0*v),
-                        Id::Sew(31) => format!("{:.0}mm",120.0*v),
-                        Id::Sew(15) => format!("{:.0}mm",14.0+120.0*v),
-                        Id::Sew(20) => format!("{:.0}mm",42.0*v),
+                        Id::HairGravity => format!("{:.2}g",2.0*v),
                         Id::Brush(0) => format!("{:.0} mm", v * 1000.0),
                         _ if hi > 20.0 => format!("{:.0}", v),
                         _ => format!("{:.2}", v),
@@ -2091,7 +1868,7 @@ impl Panel {
             }
         }
         rect(buf, w, h, 0.0, 0.0, pw, TOP - 4.0, [22, 25, 31], 1.0);
-        let t = if self.desk.open && self.note.is_empty() { "CLOTHING    /    Right-click a slider to reset".into() } else if !whole.is_empty() { whole } else if self.note.is_empty() { info.to_string() } else { self.note.clone() };
+        let t = if !whole.is_empty() { whole } else if self.note.is_empty() { info.to_string() } else { self.note.clone() };
         self.ui.text(buf, w, h, 12.0, 20.0, 13, &t, [214, 220, 230]);
     }
 }
@@ -2134,37 +1911,16 @@ pub fn run(w: u32, h: u32, a: &[String]) {
         let t = std::fs::read_to_string(p).unwrap_or_else(|_| p.clone());
         s.read(&t);
     }
-    if let Some(path)=arg("--outfit") {
-        s.cloth.load_design(std::path::Path::new(path)).expect("Could not read outfit");
-    } else if arg("--person").is_none() && a.first().is_none_or(|opt|opt.starts_with("--")) {
-        s.cloth.read("top","shirt");
-        s.cloth.read("bottom","trousers");
-    }
-    // --wear "dress,leggings"
-    if let Some((top, bottom)) = arg("--wear").and_then(|w| w.split_once(',')) {
-        s.cloth.read("top", top);
-        s.cloth.read("bottom", bottom);
-    }
-    if let Some(over) = arg("--over") {
-        s.cloth.read("outer", over);
-    }
-    if let Some(shoes) = arg("--shoes") {
-        s.cloth.read("shoes", shoes);
-    }
     if arg("--mix").is_some() {
         s.mix_parts();
     }
-    // --as "woman 34 2 [trade or -] [means 0..1] [degrees]" [--seed 7]: somebody of the towns, of that sex, age and origin (0 african, 1 asian, 2 european), in the clothes they would wear
+    // --as "woman 34 2" [--seed 7]: somebody of the towns, of that sex, age and origin (0 african, 1 asian, 2 european)
     if let Some(t) = arg("--as") {
         let q: Vec<&str> = t.split_whitespace().collect();
         let n = |i: usize, d: f32| q.get(i).and_then(|x| x.parse::<f32>().ok()).unwrap_or(d);
         let (woman, age) = (q.first() != Some(&"man"), n(1, 30.0).max(18.0));
-        let trade = q.get(3).filter(|x| **x != "-").map(|x| { let x = x.replace('_', " "); worldsim::people::trades::TRADES.iter().position(|t| t.name.iter().any(|n| **n == *x)).unwrap_or_else(|| panic!("no trade {x}")) });
         s.seed = num("--seed", 1.0) as u32;
         s.random_as(Some(Looks { woman, age, kin: n(2, 2.0) as u32 }));
-        s.reshape();
-        s.dress_for(&cloth_dress::Wearer { trade, wealth: n(4, 0.5), warm: n(5, 14.0), ..cloth_dress::Wearer::plain(woman, age) });
-        println!("{} {age:.0}: {}", ["man", "woman"][woman as usize], s.cloth.text().trim().replace('\n', ", "));
     }
     if let Some(i) = arg("--face").and_then(|n| pages::FACES.iter().position(|f| f.0.eq_ignore_ascii_case(n))) {
         Panel::new().start_face(&mut s, i);
@@ -2205,15 +1961,6 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 s.pose = s.settled(p);
                 s.step_post_phys(1.0 / 60.0);
             }
-            if s.cloth.pieces.is_empty() && s.cloth.worn.iter().any(Option::is_some) { s.step(0.0); }
-            if let Some(path)=arg("--export") {
-                s.cloth.export(&st.gpu,std::path::Path::new(path)).expect("Could not export outfit");
-            }
-            if !s.cloth.worn.iter().all(Option::is_none) {
-                let [chest, hips] = s.cloth.bare(&s.d);
-                println!("bare: chest {:.0} %, hips {:.0} %", chest * 100.0, hips * 100.0);
-            }
-            s.cloth.inspect = arg("--stretch").is_some();
             let shown = arg("--panel").is_some();
             if let Some(l) = arg("--show") {
                 s.show = std::array::from_fn(|i| l.split(',').any(|n| n == marks::SHOW[i]));
@@ -2242,13 +1989,6 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                     p.folded.clear();
                     p.scroll = num("--scroll", 0.0);
                 }
-                if let Some(index) = arg("--panel").and_then(|name| workbench::TABS.iter().position(|x| x.eq_ignore_ascii_case(name))) {
-                    p.desk.open=true;
-                    p.desk.page=index;
-                    p.desk.layer=num("--layer",0.0).clamp(0.0,2.0) as usize;
-                    p.desk.files=cloth::library();
-                }
-                if p.desk.page==4 { s.tapes=marks::tapes(&s.d,&s.rest,&s.hang); }
                 p.scroll = num("--scroll",0.0);
                 p.draw(&mut b, w as usize, h as usize, &s, "DELTAENGINE creator");
                 px = b.iter().flat_map(|c| [(c >> 16) as u8, (c >> 8) as u8, *c as u8, 255]).collect();
@@ -2760,8 +2500,6 @@ pub fn run(w: u32, h: u32, a: &[String]) {
         }
         // creator hair [--styles "long straight,ponytail"]: how it moves, without drawing
         Some("hair") => sway::check(&st, &mut s, arg("--styles").map_or("long straight,ponytail,bob,long braid", |x| x)),
-        // creator cloth: is the slope right, how fast is a step, does skin show through
-        Some("cloth") => cloth::check(&mut s),
         _ => live(st, s, v),
     }
 }
@@ -2795,9 +2533,9 @@ fn live(st: Studio, s: Scene, v: View) {
         stroke: Option<(Vec3, f32)>,          // the brush is down: where it was last, how long since it last touched
         hover: f32,
         rate: f32,                            // time slows down while something is pulled
-        back: Vec<(Person, cloth::Outfit, Option<usize>)>, // (and the shoes)
-        ahead: Vec<(Person, cloth::Outfit, Option<usize>)>,
-        spare: Vec<(Person, cloth::Outfit, Option<usize>)>, // the redo list the last remember() set aside
+        back: Vec<Person>,
+        ahead: Vec<Person>,
+        spare: Vec<Person>, // the redo list the last remember() set aside
         ctrl: bool,
         last: Instant,
         acc: f32,
@@ -2817,7 +2555,6 @@ fn live(st: Studio, s: Scene, v: View) {
                 self.p.note = "no recordings: python tools/bake_mobility_pro.py".into();
                 return;
             }
-            if self.p.desk.open { self.clothing_mode(); }
             if self.p.hair {
                 self.hair_mode();
             }
@@ -2888,20 +2625,13 @@ fn live(st: Studio, s: Scene, v: View) {
         fn slide(&mut self, id: Id) {
             let x = self.p.ui.mouse.0;
             let f = if self.shift {
-                let now = match id {
-                    Id::Sew(i) => self.s.cloth.worn[self.p.desk.layer].map_or(0.0, |g| g.get(i)),
-                    _ => Panel::spot(&self.s.d, id, self.p.get(&self.s.c, id)),
-                };
+                let now = Panel::spot(&self.s.d, id, self.p.get(&self.s.c, id));
                 let (x0, f0) = *self.p.fine.get_or_insert((x, now));
                 f0 + (x - x0) * 0.1 / (BAR.1 - BAR.0)
             } else {
                 self.p.fine = None;
                 (x - BAR.0) / (BAR.1 - BAR.0)
             }.clamp(0.0, 1.0);
-            if let Id::Sew(i) = id {
-                if let Some(g)=&mut self.s.cloth.worn[self.p.desk.layer] { g.set(i,f); }
-                return;
-            }
             let v = Panel::value(&self.s.d, id, f);
             self.p.set(&mut self.s.c, id, v);
             self.shape |= !matches!(id, Id::Strength | Id::Knob(_) | Id::Brush(_) | Id::Dye(_) | Id::Detail(0..=7) | Id::Fiber(_) | Id::HairGravity | Id::Look(1..=3 | 5 | 6)); // hair alone does not change the body
@@ -3105,42 +2835,8 @@ fn live(st: Studio, s: Scene, v: View) {
                 },
             }
         }
-        fn clothing_mode(&mut self) {
-            self.p.desk.open=!self.p.desk.open;
-            self.p.hair=false;
-            self.p.open=true;
-            self.p.tool=0;
-            self.p.scroll=0.0;
-            self.p.note.clear();
-            self.s.cloth.inspect=false;
-            self.p.drag=None;
-            self.stroke=None;
-            self.p.desk.files=cloth::library();
-            self.look_from(0);
-        }
-        fn tailor(&mut self, i:usize) {
-            let layer=self.p.desk.layer;
-            let result=match i {
-                0=>{self.s.cloth.drape=true; return;}
-                1=>{self.s.cloth.hold=!self.s.cloth.hold; return;}
-                2=>{self.s.cloth.inspect=!self.s.cloth.inspect; return;}
-                3=>{
-                    let (inside,outside)=self.s.cloth.through(&self.s);
-                    self.p.note=format!("Fit scan   {inside} inside / {outside} near protrusions");
-                    return;
-                }
-                4=>self.s.cloth.save_design(Some(layer)),
-                5=>self.s.cloth.save_design(None),
-                6=>self.s.cloth.export_next(&self.st.gpu),
-                _=>Ok("Library refreshed".into())
-            };
-            self.p.note=result.unwrap_or_else(|e|e.to_string());
-            self.p.desk.files=cloth::library();
-        }
         fn hair_mode(&mut self) {
-            self.p.desk.open=false;
             self.p.drag=None;
-            self.s.cloth.inspect=false;
             self.p.open=true;
             self.p.hair = !self.p.hair;
             (self.p.scroll, self.p.tool) = (0.0, 0);
@@ -3153,7 +2849,7 @@ fn live(st: Studio, s: Scene, v: View) {
                 return None;
             }
             let decay = (-dt * 14.0).exp();
-            if self.p.hair || self.p.desk.open {
+            if self.p.hair {
                 (self.over, self.hot) = (None, None);
                 self.seen.iter_mut().for_each(|s| *s *= decay);
                 return None;
@@ -3228,7 +2924,7 @@ fn live(st: Studio, s: Scene, v: View) {
             (self.goal.pitch, self.goal.at, self.goal.dist) = (pitch.to_radians(), at, dist);
         }
         fn remember(&mut self) {
-            self.back.push((self.s.c.clone(),self.s.cloth.worn,self.s.cloth.rack.shoes));
+            self.back.push(self.s.c.clone());
             self.spare = std::mem::take(&mut self.ahead);
             if self.back.len() > 200 {
                 self.back.remove(0);
@@ -3246,10 +2942,8 @@ fn live(st: Studio, s: Scene, v: View) {
         fn undo(&mut self, again: bool) {
             self.let_go();
             let (from, to) = if again { (&mut self.ahead, &mut self.back) } else { (&mut self.back, &mut self.ahead) };
-            if let Some((c,outfit,shoes)) = from.pop() {
-                to.push((self.s.c.clone(),self.s.cloth.worn,self.s.cloth.rack.shoes));
-                self.s.cloth.worn=outfit;
-                self.s.cloth.rack.shoes=shoes;
+            if let Some(c) = from.pop() {
+                to.push(self.s.c.clone());
                 self.s.flow();
                 self.s.c = c;
                 self.s.looks(&self.st);
@@ -3316,8 +3010,6 @@ fn live(st: Studio, s: Scene, v: View) {
                         self.s.c.detail = DETAIL_DEFAULT;
                         self.s.c.fiber = FIBER_DEFAULT;
                         self.s.c.hair_gravity=0.5;
-                        self.s.cloth.worn.fill(None);
-                        self.s.cloth.rack.shoes = None;
                         self.s.c.own = Default::default();
                         self.s.read(&t);
                         self.p.note = "loaded characters/last.txt".into();
@@ -3376,7 +3068,7 @@ fn live(st: Studio, s: Scene, v: View) {
                         return;
                     }
                 }
-                if button == MouseButton::Left && self.s.was.is_none() && !self.p.hair && !self.p.desk.open {
+                if button == MouseButton::Left && self.s.was.is_none() && !self.p.hair {
                     if let Some(v) = self.feel(0.0) {
                         self.remember();
                         let dist = self.v.frame()[0].distance(self.s.body[v]);
@@ -3443,59 +3135,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     }
                 }
                 Id::Act(i) => self.act(i),
-                Id::Closet=>self.clothing_mode(),
                 Id::Caption=>{},
-                Id::Layer(i)=>{self.p.desk.layer=i; self.p.scroll=0.0;}
-                Id::Page(i)=>{self.p.desk.page=i; self.p.scroll=0.0;}
-                Id::Remove | Id::Wear(_) => {
-                    self.remember();
-                    let layer=self.p.desk.layer;
-                    if let Some(i) = match id { Id::Wear(i) => i.checked_sub(cloth::WEARS.len()), _ => None } {
-                        let name = cloth::cuts::CUTS[i].0;
-                        match cloth::cuts::cage(name, layer) {
-                            Some(g) => self.s.cloth.worn[layer] = Some(g),
-                            None => {
-                                let shoes = &mut self.s.cloth.rack.shoes;
-                                *shoes = if *shoes == Some(i) { None } else { Some(i) };
-                                self.s.reshape(); // (the soles lift them)
-                            }
-                        }
-                    } else { self.s.cloth.worn[layer]=match id {
-                        Id::Wear(i)=>Some(cloth::Garment::template(i,layer)),
-                        _=>None
-                    } };
-                }
-                Id::Load(i)=>{
-                    let path=&self.p.desk.files[i];
-                    let (old,shod)=(self.s.cloth.worn,self.s.cloth.rack.shoes);
-                    match self.s.cloth.load_design(path) {
-                        Ok(())=>{
-                            self.p.note=format!("Wearing {}",path.file_name().unwrap().to_string_lossy());
-                            let new=std::mem::replace(&mut self.s.cloth.worn,old);
-                            let shoes=std::mem::replace(&mut self.s.cloth.rack.shoes,shod);
-                            self.remember();
-                            self.s.cloth.worn=new;
-                            self.s.cloth.rack.shoes=shoes;
-                            self.s.reshape();
-                        }
-                        Err(e)=>self.p.note=e.to_string()
-                    }
-                }
-                Id::Tailor(i) => self.tailor(i),
-                Id::Sew(i) if right => {
-                    self.remember();
-                    if let Some(g)=&mut self.s.cloth.worn[self.p.desk.layer] {g.reset(i);}
-                }
-                Id::Choice(..) | Id::Swatch(..) => {
-                    self.remember();
-                    if let Some(g)=&mut self.s.cloth.worn[self.p.desk.layer] {
-                        match id {
-                            Id::Choice(k,i,max)=>g.set(k,i as f32/max as f32),
-                            Id::Swatch(k,i)=>for (j,v) in workbench::SWATCHES[i].into_iter().enumerate(){g.set(k+j,v);},
-                            _=>{}
-                        }
-                    }
-                }
                 Id::See(i) => self.look_from(i),
                 Id::Show(i) => self.s.show[i] = !self.s.show[i],
                 Id::Even => self.p.even = !self.p.even,
@@ -3620,7 +3260,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.p.drag = None;
                     self.hold = None;
                     // the comb was put down and lifted again without drawing
-                    if self.stroke.take().is_some() && self.back.last().is_some_and(|b| b.0.dabs.len() == self.s.c.dabs.len()) {
+                    if self.stroke.take().is_some() && self.back.last().is_some_and(|b| b.dabs.len() == self.s.c.dabs.len()) {
                         self.forget();
                     }
                     if let Some(g) = self.grip.take() {
@@ -3683,12 +3323,11 @@ fn live(st: Studio, s: Scene, v: View) {
                 WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !event.repeat => {
                     if let PhysicalKey::Code(k) = event.physical_key {
                         match k {
-                            KeyCode::KeyF if self.ctrl => if !self.p.hair && !self.p.desk.open {
+                            KeyCode::KeyF if self.ctrl => if !self.p.hair {
                                 (self.p.open, self.p.scroll, self.p.typing) = (true, 0.0, Some((Id::Find, String::new())));
                             },
                             KeyCode::KeyG => self.drive(true),
-                            // out of the hair creator or the workshop first: quitting from there would lose the work by surprise
-                            KeyCode::Escape if self.p.desk.open => self.clothing_mode(),
+                            // out of the hair creator first: quitting from there would lose the work by surprise
                             KeyCode::Escape if self.p.hair => self.hair_mode(),
                             KeyCode::Escape => el.exit(),
                             KeyCode::Tab => self.p.open = !self.p.open,
@@ -3701,7 +3340,6 @@ fn live(st: Studio, s: Scene, v: View) {
                             }
                             KeyCode::KeyF => self.goal.lens = if self.goal.lens > 0.0 { 0.0 } else { 0.8 },
                             KeyCode::KeyH => self.hair_mode(),
-                            KeyCode::KeyT => self.clothing_mode(),
                             KeyCode::KeyP => self.s.show[0] = !self.s.show[0],
                             KeyCode::KeyE => self.p.even = !self.p.even,
                             KeyCode::KeyV => {
@@ -3771,7 +3409,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     };
                     let held = self.grip.as_ref().map(|g| format!("{:.0} mm", self.s.rest.p[g.0.v].distance(g.1) * 1000.0));
                     let (hot, part) = (if self.grip.is_some() { None } else { self.hot }, self.over);
-                    if (self.p.desk.open && self.p.desk.page==4 || self.p.sees_tapes()) && self.s.said.0!=self.s.made {
+                    if self.p.sees_tapes() && self.s.said.0!=self.s.made {
                         self.stale = true;
                         self.s.tapes=marks::tapes(&self.s.d,&self.s.rest,&self.s.hang);
                         self.s.said.0=self.s.made;
