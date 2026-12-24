@@ -772,7 +772,8 @@ impl Renderer {
             old[l * 2].is_nan() || (org[l * 2] - old[l * 2]).abs() > 400.0 * ts || (org[l * 2 + 1] - old[l * 2 + 1]).abs() > 400.0 * ts
         };
         if !(0..7).any(far) {
-            let mut busy = scrolled;
+            // (and none for the second eye if it has had its turn with the first)
+            let mut busy = scrolled || view::place() == 1 && std::ptr::eq(forest, &self.forests[0]);
             for l in 0..7 {
                 if (old[l * 2], old[l * 2 + 1]) != (org[l * 2], org[l * 2 + 1]) {
                     if busy {
