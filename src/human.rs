@@ -180,10 +180,11 @@ pub struct Rest {
     shut: Vec<(u32, Vec3)>,     // what closing the eyes moves, and the same for what is fitted on the lids
     shut_fit: Vec<(u32, Vec3)>,
     head: usize,
+    pub lap: f32, // how thick the front of a thigh is, from the line between hip and knee: what hands lie on when they sit
 }
 impl Rest {
     pub fn empty() -> Rest {
-        Rest { p: vec![], n: vec![], j: vec![], floor: 0.0, height: 0.0, fat: vec![], fit: vec![], shut: vec![], shut_fit: vec![], head: 0 }
+        Rest { lap: 0.075, p: vec![], n: vec![], j: vec![], floor: 0.0, height: 0.0, fat: vec![], fit: vec![], shut: vec![], shut_fit: vec![], head: 0 }
     }
 }
 
@@ -585,7 +586,13 @@ impl Data {
         shut.truncate(self.nb);
         let (shut, shut_fit, head) = (moved(shut), moved(lid), self.bone("head"));
         let n = self.normals(&p);
-        Rest { shut, shut_fit, head, p, n, j, floor: lo, height: hi - lo, fat, fit }
+        let (hip, knee) = (j[self.bone("upperleg01.L")], j[self.bone("lowerleg01.L")]);
+        let lap = (0..self.nb).filter(|v| self.bones[self.bone_of(*v)].name.starts_with("upperleg")).filter_map(|v| {
+            let k = (p[v] - hip).dot(knee - hip) / hip.distance_squared(knee);
+            let off = p[v] - hip.lerp(knee, k);
+            ((0.5..0.7).contains(&k) && off.x.abs() < 0.05).then_some(off.z)
+        }).fold(0.04, f32::max);
+        Rest { lap, shut, shut_fit, head, p, n, j, floor: lo, height: hi - lo, fat, fit }
     }
     fn normals(&self, p: &[Vec3]) -> Vec<Vec3> {
         let mut n = vec![Vec3::ZERO; self.nb];

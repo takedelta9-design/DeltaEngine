@@ -129,7 +129,8 @@ fn sit(t: &Tree, b: &Bones, r: &Rest, p: &Pose, from: f32, at: Vec2, high: f32, 
         let [a, c, half, e] = b.arms[k];
         let (hip, knee) = (o.t[b.legs[k][0]], o.t[b.legs[k][1]]);
         let out = (o.t[a] - to).dot(side).signum();
-        let on = hip.lerp(knee, 0.60) + Vec3::Y * 0.098 - side * (out * 0.012);
+        // (on this person's thighs: the wrist lies as high over the cloth as a hand is thick)
+        let on = hip.lerp(knee, 0.60) + Vec3::Y * (r.lap + 0.028).clamp(0.08, 0.19) - side * (out * 0.012);
         t.reach(&mut o, [a, c, e], on, side * (out * 0.7) - f * 0.6 - Vec3::Y * 0.35);
         // the palm goes down: half the turn in the forearm, half at the wrist
         let bone = (o.t[e] - o.t[c]).normalize();
@@ -408,7 +409,7 @@ mod tests {
                                 let knee = p.t[b.legs[k][1]];
                                 assert!((knee - h).dot(flat(way)) > 0.25 && knee.y > high - 0.06 && knee.y < high + 0.32, "knee {:?}", knee - h);
                                 let thigh = p.t[b.legs[k][0]].lerp(knee, 0.6);
-                                worst[5] = worst[5].max((p.t[b.arms[k][3]] - thigh - Vec3::Y * 0.098).length());
+                                worst[5] = worst[5].max((p.t[b.arms[k][3]] - thigh - Vec3::Y * (s.rest.lap + 0.028).clamp(0.08, 0.19)).length());
                                 // the thumbs point to each other: then the palms lie on the thighs
                                 let thumb = p.r[b.arms[k][3]] * Vec3::Z;
                                 let out = (p.t[b.arms[k][0]] - h).dot(Vec3::Y.cross(flat(way))).signum();
