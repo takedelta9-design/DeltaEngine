@@ -429,6 +429,8 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   Seams (`Seam`, `Run` in `pattern.rs`) join two stretches of outline between named points; `Pattern::cut` puts matching points on both sides, and `lay` in
   `pieces.rs` makes each pair one point from the start, halfway. While it closes (`CLOSING`, `Sim::ease`) no point moves faster than 0.7 m/s and gravity
   hardly pulls. `Scene::fit` holds the person in the modelled pose, arms out, for that and while the board is open.
+  Fullness: `cut_all` also returns every stretch sewn to a shorter one (`Drawn`), and `bunched` in `pieces.rs` lays the cloth there in even waves, or drawn over
+  itself for pleats (`Seam::pleats`, `folds`: three layers sewn into one point of the short side). Such pieces are cut finer (`FINE`).
   Elastic (`Knot::pull`, `Cloth::snug`): the triangles along the edge want to be shorter, give more, and do not slide on the skin; they keep their height
   while they are put on. Once a design is on (`Home`, `homes`, `carried` in `pieces.rs`), every point is carried by the bones of the skin nearest to it, evened
   out over the cloth, and may only stray from there as far as it hung loose. `--clip 1` with `creator video` says how many points are under the skin,

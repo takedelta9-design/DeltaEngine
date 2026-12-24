@@ -35,7 +35,7 @@ const TOOLS: [(Tool, &str, K, &str); 9] = [
     (Tool::Curve, "C  curve", K::KeyC, "Drag an edge to bend it. Drag the round handles for more. Right click: straight again."),
     (Tool::Add, "A  add point", K::KeyA, "Click on an edge to put a point there."),
     (Tool::Pin, "N  pin", K::KeyN, "Click the points the piece hangs from."),
-    (Tool::Sew, "S  sew", K::KeyS, "Click one edge, then the edge it is sewn to. Shift+click: the next edge belongs to it too. Del: undo a seam. R: the other way round."),
+    (Tool::Sew, "S  sew", K::KeyS, "Click one edge, then the edge it is sewn to. Shift+click: the next edge belongs to it too. Del: undo a seam. R: the other way round. P: pleats (type how many)."),
     (Tool::Elastic, "W  elastic", K::KeyW, "Click an edge: it pulls in and holds on to the body. Type how long it shall be, in percent. Del: take it out."),
 ];
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -489,6 +489,9 @@ impl Board {
                             self.before();
                             self.pattern.seams.remove(k);
                             self.seam = self.pattern.sew(s.a, b);
+                            if let Some(n) = self.seam {
+                                self.pattern.seams[n].pleats = s.pleats;
+                            }
                             self.after();
                             self.tell();
                         } else {
@@ -566,11 +569,29 @@ impl Board {
             self.say = if k < 0.999 { format!("elastic: {cm:.1} cm of cloth pulled in to {:.1} cm ({:.0} %).  Type another percentage and press Enter", cm * k, k * 100.0) } else { "no elastic here".into() };
         }
     }
+    // the longer side of the picked seam in pleats, so many; 0: gathered
+    fn pleat(&mut self, n: i32) {
+        let Some(k) = self.seam.filter(|k| *k < self.pattern.seams.len()) else { return };
+        if n != 0 && self.pattern.share(&self.pattern.seams[k]) > 0.95 {
+            self.say = "both sides are as long as each other: make one longer first (click its edge with V and type its length)".into();
+            return;
+        }
+        self.before();
+        self.pattern.seams[k].pleats = n.clamp(-super::pattern::MOST, super::pattern::MOST);
+        self.after();
+        self.seam = Some(k);
+        self.tell();
+    }
     // how long both sides of the picked seam are: if they differ, one is gathered or stretched
     fn tell(&mut self) {
         if let Some(s) = self.seam.and_then(|k| self.pattern.seams.get(k)) {
             let (a, b) = (self.pattern.long(&s.a) * 100.0, self.pattern.long(&s.b) * 100.0);
-            self.say = format!("sewn: {a:.1} cm to {b:.1} cm{}", if (a - b).abs() > 0.03 * a.max(b) { ".  The longer side is eased into the shorter one" } else { "" });
+            let (n, k) = (s.pleats.unsigned_abs(), a.max(b) / a.min(b).max(0.1));
+            let how = if k < 1.05 { "".into() }
+                else if n > 0 { format!(".  {n} pleats, {:.1} cm wide and {:.1} cm deep.  Type another number, Shift+P: they lie the other way, P: gathers", a.min(b) / n as f32, (a - b).abs() / n as f32 / 2.0) }
+                else if k < 1.15 { ".  The longer side is eased into the shorter one".into() }
+                else { format!(".  Gathered, {k:.1} times as full.  P: pleats") };
+            self.say = format!("sewn: {a:.1} cm to {b:.1} cm{how}");
         }
     }
     fn spanned(&self, from: Vec2) -> (Vec2, Vec2) {
@@ -629,7 +650,12 @@ impl Board {
                 K::Enter | K::NumpadEnter | K::Tab => {
                     let cm = t.replace(',', ".").parse::<f32>();
                     self.typing = None;
-                    if self.tool == Tool::Elastic {
+                    if self.tool == Tool::Sew && self.seam.is_some() {
+                        if let Ok(n) = cm {
+                            let way = self.seam.and_then(|k| self.pattern.seams.get(k)).map_or(1, |s| if s.pleats < 0 { -1 } else { 1 });
+                            self.pleat(n.round() as i32 * way);
+                        }
+                    } else if self.tool == Tool::Elastic {
                         if let Ok(k) = cm {
                             self.elastic(if k >= 100.0 { 1.0 } else { (k / 100.0).max(0.3) });
                             self.tell_elastic();
@@ -660,7 +686,7 @@ impl Board {
             return true;
         }
         if text.chars().all(|c| c.is_ascii_digit()) && !text.is_empty() {
-            if self.pick.edge.is_some() {
+            if self.pick.edge.is_some() || self.tool == Tool::Sew && self.seam.is_some() {
                 self.typing = Some(text.into());
             } else {
                 self.say = "click an edge first, then type its length".into();
@@ -678,6 +704,11 @@ impl Board {
             K::KeyF => self.act(Do::Fold),
             K::KeyM => self.act(Do::Mirror),
             K::KeyX => self.act(Do::Across),
+            K::KeyP => match self.seam.and_then(|k| self.pattern.seams.get(k)).copied() {
+                // (about 5 cm of what is seen to a pleat, to begin with)
+                Some(s) => self.pleat(if self.shift { -s.pleats } else if s.pleats != 0 { 0 } else { (self.pattern.long(&s.a).min(self.pattern.long(&s.b)) / 0.05).round().max(1.0) as i32 }),
+                None => self.say = "pleats: click a seam first, with the sewing tool (S)".into(),
+            },
             K::KeyI => self.act(Do::Straight),
             K::KeyR => self.act(Do::Twist),
             K::KeyQ => self.act(Do::Turn(1)),
@@ -924,6 +955,16 @@ impl Board {
                 let l = [&s.a, &s.b].map(|r| self.stretch(r));
                 for l in &l {
                     l.windows(2).for_each(|q| line(buf, w, h, px(q[0]), px(q[1]), if hot { 5.0 } else { 3.4 }, THREADS[k % 6], if n == 0 || hot { 1.0 } else { 0.75 }));
+                }
+                // where the pleats are: a mark across the longer side for each
+                if s.pleats != 0 && self.pattern.share(&s) < 0.95 {
+                    let l = &l[(self.pattern.long(&s.a) < self.pattern.long(&s.b)) as usize];
+                    let n = s.pleats.unsigned_abs();
+                    for i in 0..n {
+                        let t = (i as f32 + 0.5) / n as f32;
+                        let (at, way) = (px(share(l, t)), (px(share(l, (t + 0.01).min(1.0))) - px(share(l, (t - 0.01).max(0.0)))).normalize_or(Vec2::X).perp() * 7.0);
+                        line(buf, w, h, at - way, at + way, 2.0, THREADS[k % 6], 1.0);
+                    }
                 }
                 if hot && n == 0 {
                     for t in 0..=6 {
@@ -1307,6 +1348,32 @@ mod tests {
         b.ctrl = true;
         b.key(K::KeyZ, "");
         assert_eq!(b.pattern.seams.len(), 2);
+    }
+    #[test]
+    fn a_seam_is_laid_in_pleats() {
+        let mut b = board();
+        for (from, to) in [((-0.2, 1.0), (0.2, 1.05)), ((-0.4, 0.5), (0.4, 0.95))] {
+            b.key(K::KeyB, "b");
+            drag(&mut b, from, to);
+        }
+        b.key(K::KeyS, "s");
+        click(&mut b, 0.05, 1.0);
+        click(&mut b, 0.25, 0.95);
+        assert_eq!(b.pattern.seams.len(), 1);
+        b.key(K::KeyP, "p");
+        assert_eq!(b.pattern.seams[0].pleats, 8);
+        for (k, t) in [(K::Digit1, "1"), (K::Digit2, "2"), (K::Enter, "")] {
+            b.key(k, t);
+        }
+        assert_eq!(b.pattern.seams[0].pleats, 12);
+        b.shift = true;
+        b.key(K::KeyP, "P");
+        b.shift = false;
+        assert_eq!(b.pattern.seams[0].pleats, -12);
+        b.key(K::KeyR, "r");
+        assert_eq!((b.pattern.seams[0].pleats, b.pattern.seams[0].turn), (-12, true));
+        b.key(K::KeyP, "p");
+        assert_eq!((b.pattern.seams.len(), b.pattern.seams[0].pleats), (1, 0));
     }
     #[test]
     fn elastic_is_put_in_changed_and_taken_out() {

@@ -254,7 +254,7 @@ fn homes(s: &Scene, at: &[Vec3], joins: &[Vec<u32>], grip: &[bool]) -> Vec<Home>
     let on: Vec<Vec3> = at.iter().map(|q| turn.inverse() * (*q - here)).collect();
     let (skin, ways) = (&s.rest.p[..s.d.nb], normals(&s.rest.p[..s.d.nb], &sides(s)));
     let mut near = vec![(0usize, 0.0f32); on.len()];
-    let part = on.len().div_ceil(8).max(1);
+    let part = on.len().div_ceil(std::thread::available_parallelism().map_or(8, |n| n.get())).max(1);
     std::thread::scope(|t| {
         for (l, o) in on.chunks(part).zip(near.chunks_mut(part)) {
             let ways = &ways;
@@ -274,15 +274,19 @@ fn homes(s: &Scene, at: &[Vec3], joins: &[Vec<u32>], grip: &[bool]) -> Vec<Home>
     }
     for _ in 0..16 {
         let was = w.clone();
-        for i in (0..on.len()).filter(|i| !joins[*i].is_empty()) {
-            let soft = (0.25 + near[i].1 * 12.0).min(0.9);
-            let n = joins[i].len() as f32;
-            let row = &mut w[i * bones..(i + 1) * bones];
-            row.iter_mut().for_each(|x| *x *= 1.0 - soft);
-            for j in &joins[i] {
-                row.iter_mut().zip(&was[*j as usize * bones..]).for_each(|(x, y)| *x += y * soft / n);
+        std::thread::scope(|t| {
+            for (first, rows) in w.chunks_mut(part * bones).enumerate() {
+                let (was, near) = (&was, &near);
+                t.spawn(move || for (i, row) in rows.chunks_mut(bones).enumerate().map(|(i, r)| (first * part + i, r)).filter(|(i, _)| !joins[*i].is_empty()) {
+                    let soft = (0.25 + near[i].1 * 12.0).min(0.9);
+                    let n = joins[i].len() as f32;
+                    row.iter_mut().for_each(|x| *x *= 1.0 - soft);
+                    for j in &joins[i] {
+                        row.iter_mut().zip(&was[*j as usize * bones..]).for_each(|(x, y)| *x += y * soft / n);
+                    }
+                });
             }
-        }
+        });
     }
     (0..on.len()).map(|i| {
         let row = &w[i * bones..(i + 1) * bones];
@@ -433,13 +437,54 @@ fn tube(s: &Scene, p: &pattern::Pattern, i: usize, c: &pattern::Cut, seen: &[Vec
     let turn = (-17..=18).map(|k| k as f32 * std::f32::consts::TAU / 36.0).map(|by| (by, beside.iter().map(|(k, to)| place(c.flat[*k], by).distance(*to)).sum::<f32>())).min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.abs().total_cmp(&b.0.abs())))?.0;
     Some(c.flat.iter().map(|q| place(*q, turn)).collect())
 }
+// What is longer than it may be begins in even waves, or in its pleats: left to itself it would crumple anywhere. `there`: where the points of
+// the piece are; the same comes back, drawn towards what they are sewn to
+fn bunched(there: Vec<Vec3>, piece: &pattern::Piece, c: &pattern::Cut, drawn: &[&pattern::Drawn], round: bool) -> Vec<Vec3> {
+    const WAVE: f32 = 0.05; // of cloth in one
+    const LAYER: f32 = 0.006;
+    // the elastic gathers by itself, where it is: a line that goes nowhere
+    let elastic: Vec<pattern::Drawn> = piece.edges().enumerate().filter(|(e, _)| piece.elastic(*e) < 0.93).map(|(e, g)| pattern::Drawn { piece: 0, line: g.line(48).into_iter().map(|q| (q, None, 0.0)).collect(), share: piece.elastic(e), pleats: false }).collect();
+    let all: Vec<&pattern::Drawn> = drawn.iter().copied().chain(&elastic).collect();
+    if all.is_empty() {
+        return there;
+    }
+    let ways = normals(&there, &c.tris);
+    c.flat.iter().zip(&there).zip(&ways).map(|((q, at), way)| {
+        let (mut by, mut up, mut sum) = (Vec2::ZERO, 0.0, 0.0);
+        for d in &all {
+            // the nearest place of the line, and how far along that is
+            let (mut best, mut gone) = ((f32::MAX, 0.0, Vec2::ZERO, 0.0), 0.0);
+            for w in d.line.windows(2) {
+                let side = w[1].0 - w[0].0;
+                let t = ((*q - w[0].0).dot(side) / side.length_squared().max(1e-12)).clamp(0.0, 1.0);
+                let far = q.distance(w[0].0 + side * t);
+                if far < best.0 {
+                    let to = |k: usize| w[k].1.map_or(Vec2::ZERO, |to| to - w[k].0);
+                    best = (far, gone + side.length() * t, to(0).lerp(to(1), t), w[0].2 + (w[1].2 - w[0].2) * t);
+                }
+                gone += side.length();
+            }
+            let (far, along, to, layer) = best;
+            let k = 1.0 / (far + 0.005).powi(2);
+            sum += k;
+            // pleats keep their folds a long way down, gathers open soon
+            let left = (-far / if d.pleats { 0.5 } else { 0.25 }).exp();
+            by += to * left * k;
+            // as high as a wave has to be to hold the cloth there is
+            let wave = gone / (gone / WAVE).round().max(1.0);
+            let high = (wave * d.share / std::f32::consts::PI * (1.0 / d.share - 1.0).sqrt()).min(0.012) * (-far / 0.12).exp();
+            up += k * if d.pleats { layer * LAYER * left } else { high * (1.0 - (along / wave * std::f32::consts::TAU).cos()) };
+        }
+        *at + if round { Vec3::ZERO } else { (by / sum).extend(0.0) } + *way * (up / sum)
+    }).collect()
+}
 // The pieces of a design put up round the person, each a little off the skin of what it was drawn over; points that are sewn together are one
 // from the start, halfway between where the two sides are. None: there is not one that can be cut
 fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)> {
     let folk = standing(s);
     let (at, turn) = stand(s);
     let at = at + Vec3::Y * s.rest.floor;
-    let (cuts, same) = p.cut();
+    let (cuts, same, drawn) = p.cut_all();
     let (mut pos, mut tris, mut uv, mut pins, mut snug) = (vec![], vec![], vec![], vec![], vec![]);
     let mut put: Vec<(bool, Vec2, Vec2)> = vec![];
     let mut first = vec![0u32; cuts.len()];
@@ -472,9 +517,10 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         let there = c.flat.iter().enumerate().map(|(k, q)| {
             // (perfectly flat it would not know which way to fold first)
             let wave = 0.0015 * ((q.x * 61.0).sin() + (q.x * 23.0 + q.y * 17.0).sin());
-            let q = round.as_ref().map_or(q.extend(z + wave), |r| r[k]);
-            see(q)
-        }).collect();
+            round.as_ref().map_or(q.extend(z + wave), |r| r[k])
+        }).collect::<Vec<Vec3>>();
+        let there = if hold == Hold::Flat { there } else { bunched(there, piece, c, &drawn.iter().filter(|d| d.piece == i).collect::<Vec<_>>(), round.is_some()) };
+        let there = there.into_iter().map(see).collect();
         laid[i] = Some(there);
     }
     for (i, (piece, c)) in p.pieces.iter().zip(&cuts).enumerate() {

@@ -45,8 +45,44 @@ pub struct Seam {
     pub a: Run,
     pub b: Run,
     pub turn: bool,
+    pub pleats: i32, // the longer side lies in this many folds, below 0 the other way over; 0: it is gathered evenly
+}
+// Where a stretch is sewn to a shorter one: the points along it, where each of them goes (None: not on this side of the person), and how high
+// it lies on the others (0..2, pleats). share: how much shorter the other side is
+pub struct Drawn {
+    pub piece: usize,
+    pub line: Vec<(Vec2, Option<Vec2>, f32)>,
+    pub share: f32,
+    pub pleats: bool,
+}
+// how pleats lie: how far along the long side (0..1), how far along the short one that is, and how high it lies there
+fn folds(pleats: i32, share: f32) -> Vec<[f32; 3]> {
+    // (more than three layers everywhere there is no room for: what is left over is gathered)
+    let long = (1.0 / share.max(0.01)).clamp(1.0, 3.0);
+    let n = pleats.unsigned_abs().max(1);
+    let w = 1.0 / n as f32;
+    let deep = (long - 1.0) * 0.5 * w;
+    let out = (w + deep) * 0.5;
+    let mut l = vec![[0.0, 0.0, 0.0]];
+    for i in 0..n {
+        let at = i as f32 * w;
+        l.push([(at * long + out) / long, at + out, 2.0]);
+        l.push([(at * long + out + deep) / long, at + out - deep, 0.0]);
+        l.push([(at + w).min(1.0), (at + w).min(1.0), 0.0]);
+    }
+    if pleats < 0 {
+        l = l.iter().rev().map(|p| [1.0 - p[0], 1.0 - p[1], p[2]]).collect();
+    }
+    l
+}
+fn on(l: &[[f32; 3]], x: f32) -> [f32; 3] {
+    let i = l.windows(2).position(|w| x <= w[1][0]).unwrap_or(l.len() - 2);
+    let (a, b) = (l[i], l[i + 1]);
+    let t = ((x - a[0]) / (b[0] - a[0]).max(1e-6)).clamp(0.0, 1.0);
+    std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t)
 }
 
+pub const MOST: i32 = 80; // pleats in a seam
 pub fn knot(x: f32, y: f32) -> Knot {
     Knot { at: Vec2::new(x, y), bend: None, pin: false, pull: 1.0, id: 0 }
 }
@@ -562,6 +598,8 @@ fn fill(flat: &[Vec2], rim: usize) -> Result<Vec<[u32; 3]>, &'static str> {
     if l.is_empty() { Err(BAD) } else { Ok(l) }
 }
 
+const FINE: f32 = 0.7;
+
 impl Pattern {
     pub fn new() -> Pattern {
         Pattern { pieces: vec![], seams: vec![], stuff: 1 }
@@ -611,7 +649,7 @@ impl Pattern {
         if [&s.a, &s.b].iter().any(|r| self.pieces[r.piece].fold.is_none()) {
             return None;
         }
-        let t = Seam { a: self.other(&s.a), b: self.other(&s.b), turn: s.turn };
+        let t = Seam { a: self.other(&s.a), b: self.other(&s.b), ..*s };
         let free = [&t.a, &t.b].iter().all(|x| [&s.a, &s.b].iter().all(|y| !self.touch(x, y)));
         free.then_some(t)
     }
@@ -650,7 +688,7 @@ impl Pattern {
         if self.edges(&a).is_empty() || self.edges(&b).is_empty() || self.touch(&a, &b) {
             return None;
         }
-        self.seams.push(Seam { a, b, turn: false });
+        self.seams.push(Seam { a, b, turn: false, pleats: 0 });
         self.clean();
         Some(self.seams.len() - 1)
     }
@@ -754,7 +792,21 @@ impl Pattern {
 
     // ---- all pieces filled with cloth, and which of their points are one: ((piece, point), (piece, point))
     pub fn cut(&self) -> (Vec<Result<Cut, &'static str>>, Vec<[(usize, u32); 2]>) {
+        let c = self.cut_all();
+        (c.0, c.1)
+    }
+    // how much shorter the shorter side of a seam is
+    pub fn share(&self, s: &Seam) -> f32 {
+        let (a, b) = (self.long(&s.a), self.long(&s.b));
+        a.min(b) / a.max(b).max(1e-6)
+    }
+    pub fn cut_all(&self) -> (Vec<Result<Cut, &'static str>>, Vec<[(usize, u32); 2]>, Vec<Drawn>) {
         let gap = self.gap();
+        // what is bunched up needs finer cloth: four points to a wave
+        let mut gaps: Vec<f32> = self.pieces.iter().map(|p| if (0..p.count()).any(|e| p.elastic(e) < 0.8) { gap * FINE } else { gap }).collect();
+        for s in self.all().iter().filter(|s| self.share(s) < 0.85) {
+            gaps[if self.long(&s.a) > self.long(&s.b) { s.a.piece } else { s.b.piece }] = gap * FINE;
+        }
         let mut marks: Vec<Vec<Vec<f32>>> = self.pieces.iter().map(|p| vec![vec![]; p.count()]).collect();
         // of every seam: where along each of the two stretches the points lie that are sewn
         let mut pairs: Vec<(Seam, Vec<[f32; 2]>)> = vec![];
@@ -773,6 +825,7 @@ impl Pattern {
                 continue;
             }
             let back = self.reversed(&s);
+            let gap = gaps[s.a.piece].min(gaps[s.b.piece]);
             let there = |f: f32| if back { 1.0 - f } else { f };
             let (a, mut b) = (shares(&s.a), shares(&s.b).into_iter().map(there).collect::<Vec<_>>());
             b.sort_by(f32::total_cmp);
@@ -803,6 +856,36 @@ impl Pattern {
                 let n = (((w[1][0] - w[0][0]) * la).max((w[1][1] - w[0][1]) * lb) / gap).round().max(1.0) as usize;
                 all.extend((1..=n).map(|i| { let t = i as f32 / n as f32; [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t] }));
             }
+            // Pleats: the long side goes forward, back and forward again over the short one. Wherever something begins or ends on either
+            // side (a fold, a corner) all layers there get a point, and as many between as the cloth has
+            if s.pleats != 0 && la.min(lb) / la.max(lb) < 0.95 {
+                let (l, s_) = if la > lb { (0, 1) } else { (1, 0) };
+                let f = folds(s.pleats, la.min(lb) / la.max(lb));
+                let corners = |k: usize| if k == 0 { &a } else { &b };
+                let mut y: Vec<f32> = f.iter().map(|p| p[1].clamp(0.0, 1.0)).chain(corners(s_).iter().copied()).chain(corners(l).iter().map(|x| on(&f, *x)[1].clamp(0.0, 1.0))).collect();
+                y.sort_by(f32::total_cmp);
+                let mut some = vec![0.0f32];
+                for q in y {
+                    if (q - some[some.len() - 1]) * la.min(lb) > 0.0015 {
+                        some.push(q);
+                    }
+                }
+                *some.last_mut().unwrap() = 1.0;
+                let y: Vec<f32> = some.windows(2).flat_map(|w| { let n = ((w[1] - w[0]) * la.min(lb) / gap).round().max(1.0) as usize; let w = [w[0], w[1]]; (0..n).map(move |i| w[0] + (w[1] - w[0]) * i as f32 / n as f32) }).chain([1.0]).collect();
+                all.clear();
+                for w in f.windows(2) {
+                    let (lo, hi) = (w[0][1].min(w[1][1]), w[0][1].max(w[1][1]));
+                    if hi - lo < 1e-5 {
+                        continue;
+                    }
+                    let mut row: Vec<[f32; 2]> = y.iter().filter(|q| **q > lo - 5e-4 && **q < hi + 5e-4).map(|q| { let mut p = [0.0; 2]; p[l] = w[0][0] + (w[1][0] - w[0][0]) * ((*q - w[0][1]) / (w[1][1] - w[0][1])).clamp(0.0, 1.0); p[s_] = *q; p }).collect();
+                    if w[1][1] < w[0][1] {
+                        row.reverse();
+                    }
+                    all.extend(row);
+                }
+                all.dedup_by(|p, q| (p[l] - q[l]).abs() * la.max(lb) < 0.0012);
+            }
             for p in &mut all {
                 p[1] = there(p[1]);
             }
@@ -813,13 +896,14 @@ impl Pattern {
                     let slack = 0.02 * gap / la.max(lb);
                     let mut m: Vec<f32> = all.iter().map(|p| p[k]).filter(|x| *x > lo + slack && *x < hi - slack).map(|x| (x - lo) / (hi - lo)).chain([0.0, 1.0]).collect();
                     m.sort_by(f32::total_cmp);
+                    m.dedup_by(|p, q| (*p - *q).abs() < 1e-4);
                     marks[r.piece][e] = m;
                 }
             }
             pairs.push((s, all));
         }
-        let cuts: Vec<_> = self.pieces.iter().zip(&marks).map(|(p, m)| cut(p, gap, m)).collect();
-        let mut same = vec![];
+        let cuts: Vec<_> = self.pieces.iter().zip(&marks).zip(&gaps).map(|((p, m), gap)| cut(p, *gap, m)).collect();
+        let (mut same, mut drawn) = (vec![], vec![]);
         for (s, all) in &pairs {
             let (Ok(ca), Ok(cb)) = (&cuts[s.a.piece], &cuts[s.b.piece]) else { continue };
             // the points along a stretch with their shares, and the one at a share
@@ -834,11 +918,25 @@ impl Pattern {
             let (a, b) = (line(&s.a, ca), line(&s.b, cb));
             let at = |l: &[(f32, u32)], f: f32| l.iter().min_by(|p, q| (p.0 - f).abs().total_cmp(&(q.0 - f).abs())).unwrap().1;
             same.extend(all.iter().map(|p| [(s.a.piece, at(&a, p[0])), (s.b.piece, at(&b, p[1]))]));
+            let share = self.share(s);
+            if share < 0.93 {
+                let l = (self.long(&s.a) < self.long(&s.b)) as usize;
+                let (from, to) = if l == 0 { (s.a.piece, s.b.piece) } else { (s.b.piece, s.a.piece) };
+                let beside = from != to && self.pieces[from].back() == self.pieces[to].back();
+                let f = folds(s.pleats, share);
+                let line = all.iter().map(|p| {
+                    let (i, j) = if l == 0 { (at(&a, p[0]), at(&b, p[1])) } else { (at(&b, p[1]), at(&a, p[0])) };
+                    // (`folds` counts along the first side)
+                    let x = if l == 1 && self.reversed(s) { 1.0 - p[l] } else { p[l] };
+                    (cuts[from].as_ref().unwrap().flat[i as usize], beside.then(|| cuts[to].as_ref().unwrap().flat[j as usize]), if s.pleats != 0 { on(&f, x)[2] } else { 0.0 })
+                }).collect();
+                drawn.push(Drawn { piece: from, line, share, pleats: s.pleats != 0 });
+            }
         }
-        (cuts, same)
+        (cuts, same, drawn)
     }
 
-    // how far apart the points of the cloth are: finer where there is little of it
+    // how far apart the points of the cloth are (what is gathered: FINE of it): finer where there is little of it
     pub fn gap(&self) -> f32 {
         let all: f32 = self.pieces.iter().map(|p| p.area()).sum();
         (all / 6000.0 / 0.866).sqrt().max(0.014)
@@ -869,7 +967,8 @@ impl Pattern {
             for r in [&s.a, &s.b] {
                 o += &format!(" {}{}{}", r.piece, end(r, r.from), end(r, r.to));
             }
-            o += if s.turn { " turned\n" } else { "\n" };
+            o += if s.turn { " turned" } else { "" };
+            o += &if s.pleats != 0 { format!(" pleats {}\n", s.pleats) } else { "\n".into() };
         }
         o
     }
@@ -889,7 +988,7 @@ impl Pattern {
                 "seam" => {
                     let end = |i: usize| -> Option<End> { let t = w.get(i)?; Some((t.trim_end_matches('m').parse::<u32>().ok()? + 1, t.ends_with('m'))) };
                     let run = |i: usize| -> Option<Run> { Some(Run { piece: w.get(i)?.parse().ok()?, from: end(i + 1)?, to: end(i + 2)? }) };
-                    o.seams.push(Seam { a: run(1)?, b: run(4)?, turn: w.get(7) == Some(&"turned") });
+                    o.seams.push(Seam { a: run(1)?, b: run(4)?, turn: w.get(7) == Some(&"turned"), pleats: w.iter().position(|w| *w == "pleats").and_then(|i| w.get(i + 1)?.parse().ok()).unwrap_or(0).clamp(-MOST, MOST) });
                 }
                 _ => {
                     let mut k = knot(num(0)?, num(1)?);
@@ -1073,6 +1172,45 @@ mod tests {
         let n = l.iter().flatten().inspect(|(way, k)| assert!(way.x.abs() > 0.999 && *k == 0.75)).count();
         assert!(n > 60 && n < 400, "{n}");
     }
+    // a band with something twice as long sewn under it
+    fn full(pleats: i32) -> Pattern {
+        let mut p = Pattern::new();
+        p.pieces.push(Piece::square(Vec2::new(-0.2, 1.0), Vec2::new(0.2, 1.05)));
+        p.pieces.push(Piece::square(Vec2::new(-0.4, 0.5), Vec2::new(0.4, 0.98)));
+        let find = |p: &Piece, y: f32| (0..4).find(|e| { let e = p.edge(*e); (e.a.y - y).abs() < 1e-4 && (e.b.y - y).abs() < 1e-4 }).unwrap();
+        let (a, b) = (p.run(0, find(&p.pieces[0], 1.0)), p.run(1, find(&p.pieces[1], 0.98)));
+        let k = p.sew(a, b).unwrap();
+        p.seams[k].pleats = pleats;
+        p
+    }
+    #[test]
+    fn pleats_lie_three_deep_and_all_the_same() {
+        for n in [5, -5, 1, 12] {
+            let p = full(n);
+            assert_eq!(Pattern::read(&p.text()).unwrap().seams[0].pleats, n);
+            let (c, same, drawn) = p.cut_all();
+            let (band, skirt) = (c[0].as_ref().unwrap(), c[1].as_ref().unwrap());
+            // every point of both edges is sewn
+            let edge = |c: &Cut, y: f32| c.flat.iter().filter(|q| (q.y - y).abs() < 1e-4).count();
+            let l: std::collections::BTreeSet<u32> = same.iter().map(|s| s[1].1).collect();
+            let s: std::collections::BTreeSet<u32> = same.iter().map(|s| s[0].1).collect();
+            assert_eq!((l.len(), s.len()), (edge(skirt, 0.98), edge(band, 1.0)), "{n}");
+            // along the skirt it goes forward, back, forward: twice as often as there are pleats it turns round, and no thread is stretched
+            let mut way: Vec<(f32, f32)> = same.iter().map(|s| (skirt.flat[s[1].1 as usize].x, band.flat[s[0].1 as usize].x)).collect();
+            way.sort_by(|a, b| a.0.total_cmp(&b.0));
+            way.dedup();
+            let steps: Vec<(f32, f32)> = way.windows(2).map(|w| (w[1].0 - w[0].0, w[1].1 - w[0].1)).collect();
+            steps.iter().for_each(|s| close(s.0, s.1.abs(), 0.0025));
+            assert_eq!(steps.windows(2).filter(|w| (w[0].1 > 0.0) != (w[1].1 > 0.0)).count(), 2 * n.unsigned_abs() as usize, "{n}");
+            assert_eq!(drawn.len(), 1);
+            assert!(drawn[0].line.iter().any(|l| l.2 > 1.9) && drawn[0].line.iter().all(|l| l.1.is_some()));
+        }
+        // gathered: the same share everywhere
+        let (c, same, _) = full(0).cut_all();
+        for [(_, i), (_, j)] in same {
+            close(c[0].as_ref().unwrap().flat[i as usize].x * 2.0, c[1].as_ref().unwrap().flat[j as usize].x, 0.001);
+        }
+    }
     #[test]
     fn seams_live_through_changes() {
         let mut p = shirt();
@@ -1105,7 +1243,7 @@ mod tests {
         let b = p.run(1, 0);
         p.sew(a, b).unwrap();
         let (c, same) = p.cut();
-        assert_eq!(same.len(), (0.42f32 / p.gap()).round() as usize + 1);
+        assert_eq!(same.len(), (0.42f32 / (p.gap() * FINE)).round() as usize + 1);
         // each point once, and in turn
         let (c0, c1) = (c[0].as_ref().unwrap(), c[1].as_ref().unwrap());
         for w in same.windows(2) {

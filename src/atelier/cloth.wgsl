@@ -569,7 +569,10 @@ fn finish(@builtin(global_invocation_id) id: vec3<u32>) {
         let t = topo[i * STRIDE + k];
         if (t == NONE) { break; }
         let v = own(t);
-        n += cross(pts[v.y].x - pts[v.x].x, pts[v.z].x - pts[v.x].x);
+        let c = cross(pts[v.y].x - pts[v.x].x, pts[v.z].x - pts[v.x].x);
+        // (where a pleat is sewn in, one layer lies face down: it does not count)
+        if (dot(c, n) < -0.3 * length(c) * length(n)) { continue; }
+        n += c;
     }
     n /= max(length(n), 1e-12);
     let p = pts[i].x;
