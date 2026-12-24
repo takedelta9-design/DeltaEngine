@@ -424,6 +424,9 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   triangles, sorted into cells on the processor each picture; contact of cloth with itself is points against triangles. Nothing is read back: the
   card writes the drawn points. About 3 ms a picture for 3,700 points on the RX 7700S (`cargo test --release how_long -- --ignored --nocapture`).
   Test pieces: `pieces.rs`; `--cloth skirt|sheet --fabric silk|cotton|denim`.
+  Designs: `pattern.rs` (outlines of points and curves in metres, x = 0 the front's middle, x = 1.3 the back's, y the height; `cut` fills them with even
+  triangles and lists the points along each edge, for sewing) and `board.rs` (T in the creator). All pieces of a design are one `Cloth`.
+  Stills: `--pattern patterns/x.txt --hold flat|hang|loose [--board 1]`.
 - **No clothes for now** (2026-12-24). Every garment of before is gone (drawn ones, the Humanoit patterns, shoes, hats), to start again with an
   engine of our own for designing clothes. Everybody has a plain layer painted on the skin, briefs and for women a band round the chest: `BASE_LAYER` in
   `src/human.rs`, the same numbers in `src/human.wgsl` (a test compares them), said on the measuring body so that it lies alike on everyone. Far figures and

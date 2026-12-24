@@ -1,5 +1,7 @@
 //! The two test pieces of the creator: a square sheet let fall over the person (J) and a skirt cut as a ring sector, held at the waist (K).
 //! L changes the stuff. `--cloth sheet|skirt|both --fabric silk|cotton|denim` for stills and videos.
+//! And the design from the board (board.rs): all its pieces are one cloth, each beginning flat in the air in front of the place it was drawn over,
+//! or behind it.
 use super::*;
 use crate::creator::Scene;
 
@@ -24,6 +26,19 @@ pub fn grid(nx: usize, ny: usize, round: bool, flat: impl Fn(usize, usize) -> Ve
 
 const SKIN: f32 = 0.006; // how far cloth lies off the skin (cloth.wgsl)
 
+// what happens to the pieces of a design
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Hold {
+    Flat, // in the air, as drawn
+    #[default]
+    Hang, // from its pinned points
+    Loose, // it falls
+}
+// a point that stays where it is seen from a bone
+struct Hook {
+    bone: usize,
+    off: Vec3,
+}
 // a point that stays on the skin
 #[derive(Clone, Copy)]
 struct Grip {
@@ -34,6 +49,7 @@ struct Grip {
 struct Piece {
     sim: gpu::Sim,
     grips: Vec<Grip>, // as the pins of the cloth
+    hooks: Vec<Hook>, // or these, of a design
     held: Vec<Vec3>,  // where they are
     stuff: usize,
 }
@@ -43,7 +59,8 @@ pub struct Rack {
     pub sheet: bool, // wanted: it is made at the next step
     pub skirt: bool,
     pub stuff: usize,
-    on: [Option<Box<Piece>>; 2],
+    design: Option<(pattern::Pattern, Hold)>,
+    on: [Option<Box<Piece>>; 3],
     tris: Vec<[u32; 3]>, // of the body
     was: Vec<Vec3>,
     hips: Vec3,
@@ -55,7 +72,12 @@ impl Rack {
         Rack { stuff: 1, ..Default::default() }
     }
     pub fn any(&self) -> bool {
-        self.sheet || self.skirt
+        self.sheet || self.skirt || self.design.is_some()
+    }
+    // other pieces, or held another way: they begin afresh
+    pub fn wear(&mut self, p: &pattern::Pattern, hold: Hold) {
+        self.design = (!p.pieces.is_empty()).then(|| (p.clone(), hold));
+        self.on[2] = None;
     }
     // for stills and videos
     pub fn ask(&mut self, what: &str, stuff: Option<&str>) {
@@ -70,9 +92,14 @@ impl Rack {
         format!("cloth: {} in {}   J sheet  K skirt  L stuff", if on.is_empty() { "nothing" } else { &on }, FABRICS[self.stuff].name)
     }
     // the pieces as the card drew them: points, triangles, places a picture ago, how many indices
-    pub fn drawn(&self) -> [Option<(&wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, u32)>; 2] {
+    pub fn drawn(&self) -> [Option<(&wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, u32)>; 3] {
         self.on.each_ref().map(|p| p.as_ref().map(|p| (&p.sim.verts, &p.sim.index, &p.sim.old, p.sim.indices)))
     }
+}
+
+// the triangles of the body
+pub fn sides(s: &Scene) -> Vec<[u32; 3]> {
+    s.d.face.iter().flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).collect()
 }
 
 pub fn step(s: &mut Scene, dt: f32) {
@@ -83,7 +110,7 @@ pub fn step(s: &mut Scene, dt: f32) {
     } else if dt > 0.0 {
         let (dv, q) = r.card.clone().unwrap();
         if r.tris.is_empty() {
-            r.tris = s.d.face.iter().flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).collect();
+            r.tris = sides(s);
         }
         // put somewhere else at once, or another body: everything is put on afresh
         let hips = s.pose.t[s.d.bone("root")];
@@ -99,18 +126,28 @@ pub fn step(s: &mut Scene, dt: f32) {
             floor,
             block: s.touches().block.map(|b| Block { at: b.at + Vec3::Y * (floor - s.floor), way: b.way, span: b.span, half: b.half }),
         };
-        for k in 0..2 {
-            if ![r.sheet, r.skirt][k] || r.on[k].as_ref().is_some_and(|p| p.stuff != r.stuff) {
+        for k in 0..3 {
+            let wanted = [r.sheet, r.skirt, r.design.is_some()][k];
+            let stuff = if k == 2 { r.design.as_ref().map_or(0, |d| d.0.stuff) } else { r.stuff };
+            if !wanted || r.on[k].as_ref().is_some_and(|p| p.stuff != stuff) {
                 r.on[k] = None;
             }
-            if ![r.sheet, r.skirt][k] {
+            if !wanted {
                 continue;
             }
             if r.on[k].is_none() {
-                let (cloth, grips) = if k == 0 { (sheet(s), vec![]) } else { skirt(s, &r.tris, &out) };
-                let sim = gpu::Sim::new(&dv, &cloth, &FABRICS[r.stuff], s.body.len());
+                let (cloth, grips, hooks) = match k {
+                    0 => (sheet(s), vec![], vec![]),
+                    1 => { let (c, g) = skirt(s, &r.tris, &out); (c, g, vec![]) }
+                    _ => {
+                        let (p, hold) = r.design.as_ref().unwrap();
+                        let Some((c, h)) = lay(s, p, *hold) else { continue };
+                        (c, vec![], h)
+                    }
+                };
+                let sim = gpu::Sim::new(&dv, &cloth, &FABRICS[stuff], s.body.len());
                 let held = cloth.pins.iter().map(|p| p.1).collect();
-                r.on[k] = Some(Box::new(Piece { sim, grips, held, stuff: r.stuff }));
+                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff }));
             }
             let p = r.on[k].as_mut().unwrap();
             for (held, g) in p.held.iter_mut().zip(&p.grips) {
@@ -119,12 +156,77 @@ pub fn step(s: &mut Scene, dt: f32) {
                 let n = out[v[0]] * g.share.x + out[v[1]] * g.share.y + out[v[2]] * g.share.z;
                 *held = at + n.normalize_or(Vec3::Y) * g.off;
             }
+            for (held, h) in p.held.iter_mut().zip(&p.hooks) {
+                *held = s.pose.t[h.bone] + s.pose.r[h.bone] * h.off;
+            }
             let body = Body { was: &r.was, now: &s.body, tris: &r.tris };
             p.sim.step(&dv, &q, dt, &FABRICS[p.stuff], &body, &around, &p.held);
         }
         r.was.clone_from(&s.body);
     }
     s.atelier = r;
+}
+
+// The person as the board shows them: standing in the middle and facing x = 0, whichever way they stand in the room
+pub fn standing(s: &Scene) -> Vec<Vec3> {
+    let (at, turn) = stand(s);
+    s.body.iter().map(|p| turn.inverse() * (*p - at)).collect()
+}
+fn stand(s: &Scene) -> (Vec3, glam::Quat) {
+    let root = s.d.bone("root");
+    let face = s.pose.r[root] * Vec3::Z;
+    let turn = glam::Quat::from_rotation_y(face.x.atan2(face.z));
+    let hips = s.pose.t[root] - turn * s.rest.j[root].with_y(0.0);
+    (Vec3::new(hips.x, s.body.iter().map(|p| p.y).fold(f32::MAX, f32::min), hips.z), turn)
+}
+// The pieces of a design put up round the person, each a little off the skin of what it was drawn over. None: there is not one that can be cut
+fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)> {
+    let folk = standing(s);
+    let (at, turn) = stand(s);
+    let gap = p.gap();
+    let (mut pos, mut tris, mut uv, mut pins) = (vec![], vec![], vec![], vec![]);
+    let mut put: Vec<(bool, Vec2, Vec2)> = vec![];
+    for piece in &p.pieces {
+        let Ok(c) = pattern::cut(piece, gap) else { continue };
+        let back = piece.back();
+        let (lo, hi) = piece.span();
+        // (which of the person's points lie behind it, seen from its side)
+        let own = |x: f32| if back { pattern::BACK - x } else { x };
+        let (a, b) = (own(lo.x).min(own(hi.x)) - 0.02, own(lo.x).max(own(hi.x)) + 0.02);
+        let deep = folk.iter().filter(|q| q.x > a && q.x < b && q.y > lo.y - 0.02 && q.y < hi.y + 0.02).map(|q| if back { -q.z } else { q.z }).fold(f32::MIN, f32::max);
+        // one over the other in the order they were drawn
+        let under = put.iter().filter(|q| q.0 == back && q.1.cmplt(hi).all() && lo.cmplt(q.2).all()).count();
+        put.push((back, lo, hi));
+        let z = if deep == f32::MIN { 0.12 } else { deep } + 0.022 + 0.009 * under as f32;
+        let from = pos.len() as u32;
+        for q in &c.flat {
+            // (perfectly flat it would not know which way to fold first)
+            let wave = 0.0015 * ((q.x * 61.0).sin() + (q.x * 23.0 + q.y * 17.0).sin());
+            let z = z + wave;
+            pos.push(at + turn * Vec3::new(own(q.x), q.y, if back { -z } else { z }));
+        }
+        uv.extend(c.tris.iter().map(|t| t.map(|i| c.flat[i as usize])));
+        tris.extend(c.tris.iter().map(|t| t.map(|i| i + from)));
+        match hold {
+            Hold::Flat => pins.extend((from..pos.len() as u32).map(|i| (i, true))),
+            Hold::Hang => pins.extend(piece.hung().into_iter().map(|k| (from + c.along[k][0], false))),
+            Hold::Loose => {}
+        }
+    }
+    if pos.is_empty() {
+        return None;
+    }
+    let root = s.d.bone("root");
+    let mut cloth = Cloth::new(pos, tris, uv);
+    let mut hooks = vec![];
+    for (i, whole) in pins {
+        let q = cloth.pos[i as usize];
+        // what is flat goes with the hips; what hangs, with the part of the body it hangs at
+        let bone = if whole { root } else { s.d.bone_of((0..s.d.nb).min_by(|a, b| s.body[*a].distance_squared(q).total_cmp(&s.body[*b].distance_squared(q))).unwrap_or(0)) };
+        hooks.push(Hook { bone, off: s.pose.r[bone].inverse() * (q - s.pose.t[bone]) });
+        cloth.pin(i, q);
+    }
+    Some((cloth, hooks))
 }
 
 fn sheet(s: &Scene) -> Cloth {

@@ -2507,6 +2507,7 @@ dependencies = [
  "png",
  "pollster",
  "rapier3d",
+ "spade",
  "wgpu",
  "winit",
  "worldsim",

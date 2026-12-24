@@ -8,6 +8,9 @@ open. Second: something new to play with. Third: repairs.
 No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
 **The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every
 point is simulated on the graphics card, lies on the skin and on itself, and swings with the walk.
+**The board clothes are drawn on** (creator room, **T**). The person flat on paper in their own size, front and back, and the pieces over them: draw
+from point to point, boxes and circles, bend edges, both sides the same or a mirror copy, a copy for the back, exact lengths typed in cm, undo.
+Each piece hangs on the person as real cloth where it was drawn. Every change is saved in `patterns/`. The pieces cannot be sewn together yet.
 The notes below about clothes describe what was there before.
 
 **Clothes and soft bodies, reworked for the new people.**

@@ -123,7 +123,7 @@ fn scalp_tint(c: &Person) -> [f32; 3] {
     tint.map(|c| c + (dull - c) * 0.45)
 }
 // a save is written beside the old one and then takes its place: a full disk or a crash half way does not leave a cut-off file
-fn save_text(path: &str, text: &str) -> std::io::Result<()> {
+pub fn save_text(path: &str, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(dir) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(dir)?;
@@ -1936,6 +1936,11 @@ pub fn run(w: u32, h: u32, a: &[String]) {
     let at = if at < 0.0 { s.rest.height + at } else { at };
     let mut v = View { yaw: num("--yaw", 18.0).to_radians(), pitch: num("--pitch", 3.0).to_radians(), dist: num("--dist", 2.85 * s.rest.height), at, fov: num("--fov", 26.0), lamp: num("--lamp", 42.0), lens: num("--lens", 0.0), on: [0.0; 2] };
     s.soft_on = arg("--soft").is_none_or(|x| x != "0");
+    // --pattern patterns/x.txt [--hold flat|hang|loose]: a design is worn from the start
+    if let Some(p) = arg("--pattern").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| crate::atelier::pattern::Pattern::read(&t)) {
+        use crate::atelier::pieces::Hold;
+        s.atelier.wear(&p, match arg("--hold").map(|h| h.as_str()) { Some("flat") => Hold::Flat, Some("loose") => Hold::Loose, _ => Hold::Hang });
+    }
     // --cloth sheet|skirt|both --fabric silk|cotton|denim: the test cloth is on from the start
     s.atelier.ask(arg("--cloth").map_or("", |x| x.as_str()), arg("--fabric").map(|x| x.as_str()));
     s.kind = num("--move", 0.0) as usize % MOVES.len();
@@ -1967,6 +1972,16 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 s.pose = s.settled(p);
                 s.step_post_phys(1.0 / 60.0);
             }
+            // --board: with the board beside them
+            let mut board = arg("--board").map(|_| {
+                let mut b = crate::atelier::board::Board::new();
+                b.show(crate::atelier::pieces::standing(&s), crate::atelier::pieces::sides(&s));
+                if let Some(p) = arg("--pattern").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| crate::atelier::pattern::Pattern::read(&t)) {
+                    b.set(p);
+                }
+                b.size(w as f32, h as f32);
+                b
+            });
             let shown = arg("--panel").is_some();
             if let Some(l) = arg("--show") {
                 s.show = std::array::from_fn(|i| l.split(',').any(|n| n == marks::SHOW[i]));
@@ -1976,9 +1991,18 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 }
                 s.overlay(&st, &mut ui::Panel::new(), &seen, hot, None, None);
             }
-            s.shift = if shown { ui::PW as f32 / w as f32 } else { 0.0 };
+            s.shift = board.as_ref().map_or(if shown { ui::PW as f32 / w as f32 } else { 0.0 }, |b| b.width / w as f32);
             st.draw(&s, &v, 0.0);
             let mut px = st.pixels();
+            if let Some(b) = &mut board {
+                let bw = b.width as usize;
+                let mut buf = vec![0u32; bw * h as usize];
+                b.draw(&mut ui::Panel::new(), &mut buf, bw, h as usize, "");
+                for (i, c) in buf.iter().enumerate() {
+                    let k = (i / bw * w as usize + i % bw) * 4;
+                    px[k..k + 3].copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, *c as u8]);
+                }
+            }
             if shown {
                 let mut b: Vec<u32> = px.chunks(4).map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect();
                 let mut p = Panel::new();
@@ -2521,11 +2545,13 @@ fn live(st: Studio, s: Scene, v: View) {
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
     use winit::keyboard::{KeyCode, PhysicalKey};
     use winit::window::{Window, WindowId};
+    use crate::atelier;
     struct App {
         st: Studio,
         s: Scene,
         v: View,
         p: Panel,
+        b: atelier::board::Board, // where clothes are drawn
         win: Option<Arc<Window>>,
         screen: Option<window::Screen>,
         stale: bool,
@@ -2568,6 +2594,7 @@ fn live(st: Studio, s: Scene, v: View) {
             if self.p.hair {
                 self.hair_mode();
             }
+            self.b.open = false;
             self.driving = on;
             self.s.stage.on = on;
             (self.film, self.grip, self.stroke, self.hold, self.p.drag) = (None, None, None, None, None);
@@ -2676,6 +2703,28 @@ fn live(st: Studio, s: Scene, v: View) {
             }
         }
         // where the mouse points in the picture, -1 to 1
+        // how much of the window the panel or the board takes, pixels
+        fn wide(&self) -> f32 {
+            if self.b.open { self.b.width } else if self.p.open { ui::PW as f32 } else { 0.0 }
+        }
+        // T: the board clothes are drawn on, or back to the body
+        fn board(&mut self) {
+            if self.b.open {
+                self.b.open = false;
+                self.look_from(1);
+                return;
+            }
+            if self.p.hair {
+                self.hair_mode();
+            }
+            self.let_go();
+            (self.film, self.hold, self.p.drag, self.p.typing, self.p.open) = (None, None, None, None, true);
+            self.p.note.clear();
+            self.s.go(0);
+            let tris = atelier::pieces::sides(&self.s);
+            self.b.enter(atelier::pieces::standing(&self.s), tris);
+            self.look_from(1);
+        }
         fn ndc(&self, m: (f32, f32)) -> (f32, f32) {
             let (w, h) = self.win.as_ref().map_or((self.st.w, self.st.h), |w| (w.inner_size().width.max(1), w.inner_size().height.max(1)));
             let (win, pic) = (w as f32 / h as f32, self.st.w as f32 / self.st.h as f32);
@@ -2870,7 +2919,7 @@ fn live(st: Studio, s: Scene, v: View) {
                 return None;
             }
             let decay = (-dt * 14.0).exp();
-            if self.p.hair {
+            if self.p.hair || self.b.open {
                 (self.over, self.hot) = (None, None);
                 self.seen.iter_mut().for_each(|s| *s *= decay);
                 return None;
@@ -3052,6 +3101,10 @@ fn live(st: Studio, s: Scene, v: View) {
             if self.grip.is_some() || self.stroke.is_some() || self.driving {
                 return;
             }
+            if self.b.open && self.hold.is_none() {
+                self.b.moved(x, y);
+                return;
+            }
             match (self.p.drag, self.hold) {
                 (Some(id), _) => self.slide(id),
                 (_, Some(MouseButton::Left)) => {
@@ -3068,7 +3121,12 @@ fn live(st: Studio, s: Scene, v: View) {
             if self.driving || self.grip.is_some() {
                 return;
             }
-            if self.p.open && (self.p.ui.mouse.0 as usize) < ui::PW {
+            if self.b.open && self.p.ui.mouse.0 < self.b.width {
+                self.b.down(button);
+                if !self.b.open {
+                    self.look_from(1);
+                }
+            } else if self.p.open && self.p.ui.mouse.0 < self.wide() {
                 self.press(button == MouseButton::Right);
             } else {
                 if self.film.take().is_some() {
@@ -3089,7 +3147,7 @@ fn live(st: Studio, s: Scene, v: View) {
                         return;
                     }
                 }
-                if button == MouseButton::Left && self.s.was.is_none() && !self.p.hair {
+                if button == MouseButton::Left && self.s.was.is_none() && !self.p.hair && !self.b.open {
                     if let Some(v) = self.feel(0.0) {
                         self.remember();
                         let dist = self.v.frame()[0].distance(self.s.body[v]);
@@ -3239,7 +3297,7 @@ fn live(st: Studio, s: Scene, v: View) {
             if !matches!(ev, WindowEvent::RedrawRequested) {
                 self.stale = true;
             }
-            let over = self.p.open && (self.p.ui.mouse.0 as usize) < ui::PW;
+            let over = self.p.ui.mouse.0 < self.wide();
             match ev {
                 WindowEvent::CloseRequested => el.exit(),
                 WindowEvent::CursorMoved { position, .. } => self.moved(position.x as f32, position.y as f32),
@@ -3249,14 +3307,19 @@ fn live(st: Studio, s: Scene, v: View) {
                         self.down(MouseButton::Left);
                     }
                     winit::event::TouchPhase::Moved => self.moved(t.location.x as f32, t.location.y as f32),
-                    _ => (self.p.drag, self.hold, self.grip, self.stroke) = (None, None, None, None),
+                    _ => {
+                        self.b.up();
+                        (self.p.drag, self.hold, self.grip, self.stroke) = (None, None, None, None)
+                    }
                 },
                 WindowEvent::MouseWheel { delta, .. } => {
                     let dy = match delta {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                     };
-                    if let Some((g, ..)) = &self.grip {
+                    if self.b.open && over {
+                        self.b.wheel(dy);
+                    } else if let Some((g, ..)) = &self.grip {
                         // the hand opens or closes while it holds
                         let (part, k) = (g.part, 1.12f32.powf(dy));
                         self.size = (self.size * k).clamp(0.3, 4.0);
@@ -3280,6 +3343,9 @@ fn live(st: Studio, s: Scene, v: View) {
                 WindowEvent::MouseInput { state: ElementState::Released, .. } => {
                     self.p.drag = None;
                     self.hold = None;
+                    if self.b.open {
+                        self.b.up();
+                    }
                     // the comb was put down and lifted again without drawing
                     if self.stroke.take().is_some() && self.back.last().is_some_and(|b| b.dabs.len() == self.s.c.dabs.len()) {
                         self.forget();
@@ -3296,7 +3362,10 @@ fn live(st: Studio, s: Scene, v: View) {
                 }
                 WindowEvent::MouseInput { button, .. } => self.down(button),
                 WindowEvent::Focused(false) if self.driving => self.drive(false),
-                WindowEvent::ModifiersChanged(m) => (self.ctrl, self.shift) = (m.state().control_key(), m.state().shift_key()),
+                WindowEvent::ModifiersChanged(m) => {
+                    (self.ctrl, self.shift) = (m.state().control_key(), m.state().shift_key());
+                    (self.b.ctrl, self.b.shift) = (self.ctrl, self.shift);
+                }
                 WindowEvent::KeyboardInput { event, .. } if self.driving => {
                     if let PhysicalKey::Code(k) = event.physical_key {
                         if event.state == ElementState::Released {
@@ -3317,6 +3386,17 @@ fn live(st: Studio, s: Scene, v: View) {
                                 KeyCode::KeyN => if let Some(b) = &mut self.s.stage.body { b.poke(if self.shift { 1150.0 } else { 480.0 }) },
                                 _ => {}
                             }
+                        }
+                    }
+                }
+                // at the board the keys are its tools; G walks from there too
+                WindowEvent::KeyboardInput { event, .. } if self.b.open => {
+                    if let (PhysicalKey::Code(k), true) = (event.physical_key, event.state == ElementState::Pressed) {
+                        let arrow = matches!(k, KeyCode::ArrowLeft | KeyCode::ArrowRight | KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::Backspace);
+                        if (!event.repeat || arrow) && !self.b.key(k, event.text.as_deref().unwrap_or("")) && k == KeyCode::KeyG {
+                            self.drive(true);
+                        } else if !self.b.open {
+                            self.look_from(1);
                         }
                     }
                 }
@@ -3362,6 +3442,7 @@ fn live(st: Studio, s: Scene, v: View) {
                             }
                             KeyCode::KeyF => self.goal.lens = if self.goal.lens > 0.0 { 0.0 } else { 0.8 },
                             KeyCode::KeyH => self.hair_mode(),
+                            KeyCode::KeyT => self.board(),
                             KeyCode::KeyJ => self.cloth_key(KeyCode::KeyJ),
                             KeyCode::KeyK => self.cloth_key(KeyCode::KeyK),
                             KeyCode::KeyL => self.cloth_key(KeyCode::KeyL),
@@ -3404,6 +3485,9 @@ fn live(st: Studio, s: Scene, v: View) {
                     }
                     let ease = |a: f32, b: f32, speed: f32| a + (b - a) * (1.0 - (-dt * speed).exp());
                     self.rate = ease(self.rate, if self.grip.is_some() { 0.06 } else { 1.0 }, 7.0);
+                    if std::mem::take(&mut self.b.fresh) {
+                        self.s.atelier.wear(&self.b.pattern, self.b.hold);
+                    }
                     let up = self.s.act.up;
                     self.s.step(dt * self.rate);
                     if self.driving {
@@ -3415,7 +3499,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.s.floor = ease(self.s.floor, self.driving as u32 as f32, 5.0);
                     self.goal.on = self.s.place.into();
                     let on = [ease(self.v.on[0], self.goal.on[0], 16.0), ease(self.v.on[1], self.goal.on[1], 16.0)];
-                    self.s.shift = ease(self.s.shift, if self.p.open { ui::PW as f32 / self.st.w as f32 } else { 0.0 }, 6.0);
+                    self.s.shift = ease(self.s.shift, self.wide() / self.win.as_ref().map_or(self.st.w, |w| w.inner_size().width.max(1)) as f32, 6.0);
                     // the camera glides after the hand; filming, it follows its shots
                     match &mut self.film {
                         Some(t) => {
@@ -3456,7 +3540,14 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.st.draw(&self.s, &v, self.s.clock);
                     if let (Some(sc), Some(w)) = (self.screen.as_mut(), self.win.as_ref()) {
                         let sz = w.inner_size();
-                        if sc.fit(&self.st.gpu, sz.width, sz.height) || self.stale {
+                        self.b.size(sz.width as f32, sz.height as f32);
+                        self.stale |= sc.fit(&self.st.gpu, sz.width, sz.height);
+                        self.stale |= sc.widen(&self.st.gpu, if self.b.open { self.b.width as usize } else { ui::PW });
+                        if self.b.open && self.stale {
+                            let (b, ui, info) = (&mut self.b, &mut self.p.ui, &self.info);
+                            sc.set_solid(&self.st.gpu, |buf, w, h| b.draw(ui, buf, w, h, info));
+                            self.stale = false;
+                        } else if self.stale {
                             let (p, s, info) = (&mut self.p, &self.s, &self.info);
                             sc.set_panel(&self.st.gpu, |b, w, h| p.draw(b, w, h, s, info));
                             self.stale = false;
@@ -3468,7 +3559,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.acc += dt;
                     self.n += 1;
                     if self.acc > 0.5 {
-                        self.info = if self.p.hair { format!("{:.0} fps   Shift: the opposite   Ctrl+wheel: brush size", self.n as f32 / self.acc) } else { format!("{:.0} fps   {:.0} cm   Click a number to type it", self.n as f32 / self.acc, self.s.rest.height * 100.0) };
+                        self.info = if self.b.open { format!("{:.0} fps", self.n as f32 / self.acc) } else if self.p.hair { format!("{:.0} fps   Shift: the opposite   Ctrl+wheel: brush size", self.n as f32 / self.acc) } else { format!("{:.0} fps   {:.0} cm   Click a number to type it", self.n as f32 / self.acc, self.s.rest.height * 100.0) };
                         (self.acc, self.n, self.stale) = (0.0, 0, true);
                     }
                 }
@@ -3480,7 +3571,7 @@ fn live(st: Studio, s: Scene, v: View) {
     el.set_control_flow(ControlFlow::Poll);
     let goal = v;
     let seen = vec![0.0; s.handles.len()];
-    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), kept: HashSet::new(), slow: false, aside: false, path: true };
+    let mut app = App { stroke: None, dent: None, seen, hot: None, over: None, size: 1.0, shift: false, st, s, v, goal, film: None, grip: None, hover: 0.0, rate: 1.0, back: vec![], ahead: vec![], spare: vec![], ctrl: false, p: Panel::new(), b: atelier::board::Board::new(), win: None, screen: None, stale: true, shape: false, hold: None, last: Instant::now(), acc: 0.0, n: 0, info: String::new(), driving: false, keys: HashSet::new(), kept: HashSet::new(), slow: false, aside: false, path: true };
     el.run_app(&mut app).unwrap();
 }
 

@@ -1,0 +1,670 @@
+//! What is drawn on the board: flat pieces of cloth, each an outline of points joined by straight lines or curves, in metres.
+//!
+//! The board is the person's own size. x = 0 is the middle of the person seen from the front, x = BACK the middle of the person seen from
+//! behind, y is the height above the floor: where a piece is drawn is where it hangs. A piece can be the same on both sides of a line
+//! (`fold`): then only one half is kept, from the line round to the line again, and the other follows it.
+//! `cut` fills a piece with even triangles for the solver, and says which of their points lie along which edge (for sewing).
+use glam::Vec2;
+use spade::Triangulation;
+
+pub const BACK: f32 = 1.3;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Knot {
+    pub at: Vec2,
+    pub bend: Option<[Vec2; 2]>, // the edge from here to the next is a curve: its handles, from this point and from the next
+    pub pin: bool,               // held in the air when the piece hangs
+}
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Piece {
+    pub knots: Vec<Knot>,
+    pub fold: Option<f32>, // the x of the line it is the same on both sides of; the knots begin and end on it
+}
+#[derive(Clone, PartialEq, Debug)]
+pub struct Pattern {
+    pub pieces: Vec<Piece>,
+    pub stuff: usize, // of FABRICS
+}
+
+pub fn knot(x: f32, y: f32) -> Knot {
+    Knot { at: Vec2::new(x, y), bend: None, pin: false }
+}
+fn over(p: Vec2, line: f32) -> Vec2 {
+    Vec2::new(2.0 * line - p.x, p.y)
+}
+fn flip(p: Vec2) -> Vec2 {
+    Vec2::new(-p.x, p.y)
+}
+
+// an edge by itself: its two ends and its handles
+#[derive(Clone, Copy)]
+pub struct Edge {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub bend: Option<[Vec2; 2]>,
+}
+impl Edge {
+    pub fn at(&self, t: f32) -> Vec2 {
+        let Some([p, q]) = self.bend else { return self.a.lerp(self.b, t) };
+        let u = 1.0 - t;
+        self.a * u * u * u + (self.a + p) * 3.0 * u * u * t + (self.b + q) * 3.0 * u * t * t + self.b * t * t * t
+    }
+    pub fn line(&self, n: usize) -> Vec<Vec2> {
+        (0..=n).map(|i| self.at(i as f32 / n as f32)).collect()
+    }
+    pub fn long(&self) -> f32 {
+        if self.bend.is_none() {
+            return self.a.distance(self.b);
+        }
+        self.line(64).windows(2).map(|w| w[0].distance(w[1])).sum()
+    }
+    // n equal steps along it, both ends too
+    pub fn even(&self, n: usize) -> Vec<Vec2> {
+        if self.bend.is_none() {
+            return self.line(n);
+        }
+        let fine = self.line(256);
+        let mut far = vec![0.0f32];
+        for w in fine.windows(2) {
+            far.push(far[far.len() - 1] + w[0].distance(w[1]));
+        }
+        let all = far[256];
+        let mut k = 0;
+        (0..=n)
+            .map(|i| {
+                if i == 0 { return self.a }
+                if i == n { return self.b }
+                let want = all * i as f32 / n as f32;
+                while k < 255 && far[k + 1] < want {
+                    k += 1;
+                }
+                fine[k].lerp(fine[k + 1], ((want - far[k]) / (far[k + 1] - far[k]).max(1e-9)).clamp(0.0, 1.0))
+            })
+            .collect()
+    }
+    // the place of it nearest to p: how far along (0..1), and how far away
+    pub fn near(&self, p: Vec2) -> (f32, f32) {
+        let n = if self.bend.is_some() { 48 } else { 1 };
+        let l = self.line(n);
+        let mut best = (0.0, f32::MAX);
+        for (i, w) in l.windows(2).enumerate() {
+            let d = w[1] - w[0];
+            let t = ((p - w[0]).dot(d) / d.length_squared().max(1e-12)).clamp(0.0, 1.0);
+            let far = p.distance(w[0] + d * t);
+            if far < best.1 {
+                best = ((i as f32 + t) / n as f32, far);
+            }
+        }
+        best
+    }
+}
+
+impl Piece {
+    pub fn new(knots: Vec<Knot>) -> Piece {
+        Piece { knots, fold: None }
+    }
+    pub fn square(a: Vec2, b: Vec2) -> Piece {
+        Piece::new(vec![knot(a.x, a.y), knot(b.x, a.y), knot(b.x, b.y), knot(a.x, b.y)])
+    }
+    pub fn round(a: Vec2, b: Vec2) -> Piece {
+        let (m, r) = ((a + b) * 0.5, (b - a) * 0.5);
+        let k = 0.5522848;
+        let (x, y) = (Vec2::new(r.x, 0.0), Vec2::new(0.0, r.y));
+        let one = |at: Vec2, p: Vec2, q: Vec2| Knot { at, bend: Some([p * k, q * k]), pin: false };
+        Piece::new(vec![one(m + x, y, x), one(m + y, -x, y), one(m - x, -y, -x), one(m - y, x, -y)])
+    }
+
+    // ---- the whole outline, both halves. Points and edges are counted along it; an edge has the number of the point it begins at
+    pub fn count(&self) -> usize {
+        let n = self.knots.len();
+        if self.fold.is_some() { 2 * n - 2 } else { n }
+    }
+    // which kept point that is, and whether it is seen in the mirror
+    pub fn own(&self, i: usize) -> (usize, bool) {
+        let n = self.knots.len();
+        if self.fold.is_some() && i >= n { (2 * n - 2 - i, true) } else { (i, false) }
+    }
+    // the same for an edge
+    pub fn own_edge(&self, e: usize) -> (usize, bool) {
+        let n = self.knots.len();
+        if self.fold.is_some() && e >= n - 1 { (2 * n - 3 - e, true) } else { (e, false) }
+    }
+    // the edge that lies the same on the other side
+    pub fn twin(&self, e: usize) -> Option<usize> {
+        self.fold.map(|_| 2 * self.knots.len() - 3 - e)
+    }
+    // the ends of the kept half stay on the line
+    pub fn on_fold(&self, i: usize) -> bool {
+        self.fold.is_some() && (i == 0 || i == self.knots.len() - 1)
+    }
+    pub fn at(&self, i: usize) -> Vec2 {
+        let (k, m) = self.own(i);
+        if m { over(self.knots[k].at, self.fold.unwrap()) } else { self.knots[k].at }
+    }
+    pub fn edge(&self, e: usize) -> Edge {
+        let (k, m) = self.own_edge(e);
+        let b = self.knots[k].bend;
+        let bend = if m { b.map(|[p, q]| [flip(q), flip(p)]) } else { b };
+        Edge { a: self.at(e), b: self.at((e + 1) % self.count()), bend }
+    }
+    pub fn edges(&self) -> impl Iterator<Item = Edge> + '_ {
+        (0..self.count()).map(|e| self.edge(e))
+    }
+    // the outline as a chain of short lines
+    pub fn outline(&self) -> Vec<Vec2> {
+        self.edges().flat_map(|e| { let mut l = e.line(if e.bend.is_some() { 32 } else { 1 }); l.pop(); l }).collect()
+    }
+    pub fn span(&self) -> (Vec2, Vec2) {
+        self.outline().iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), p| (a.min(*p), b.max(*p)))
+    }
+    pub fn middle(&self) -> Vec2 {
+        let (a, b) = self.span();
+        (a + b) * 0.5
+    }
+    pub fn holds(&self, p: Vec2) -> bool {
+        inside(&self.outline(), p)
+    }
+    pub fn area(&self) -> f32 {
+        area(&self.outline()).abs()
+    }
+    pub fn back(&self) -> bool {
+        self.middle().x > BACK * 0.5
+    }
+
+    // ---- changing it
+    pub fn put(&mut self, i: usize, at: Vec2) {
+        let (k, m) = self.own(i);
+        let at = match self.fold {
+            Some(f) if self.on_fold(k) => Vec2::new(f, at.y),
+            Some(f) if m => over(at, f),
+            _ => at,
+        };
+        self.knots[k].at = at;
+    }
+    pub fn shape(&mut self, e: usize, bend: Option<[Vec2; 2]>) {
+        let (k, m) = self.own_edge(e);
+        self.knots[k].bend = if m { bend.map(|[p, q]| [flip(q), flip(p)]) } else { bend };
+    }
+    // bends an edge so that the place t of it comes to lie at `to`
+    pub fn pull(&mut self, e: usize, t: f32, to: Vec2) {
+        let mut g = self.edge(e);
+        let third = (g.b - g.a) / 3.0;
+        let [p, q] = g.bend.unwrap_or([third, -third]);
+        g.bend = Some([p, q]);
+        let t = t.clamp(0.12, 0.88);
+        let by = to - g.at(t);
+        // (near one end mostly the handle of that end moves)
+        let w = if t < 1.0 / 6.0 { 0.0 } else if t < 0.5 { ((6.0 * t - 1.0) / 2.0).powi(3) / 2.0 } else if t < 5.0 / 6.0 { (1.0 - ((6.0 * (1.0 - t) - 1.0) / 2.0).powi(3)) / 2.0 + 0.5 } else { 1.0 };
+        let u = 1.0 - t;
+        self.shape(e, Some([p + by * ((1.0 - w) / (3.0 * t * u * u)), q + by * (w / (3.0 * t * t * u))]));
+    }
+    // a new point on an edge, which keeps its shape. Says which point of the outline it is
+    pub fn split(&mut self, e: usize, t: f32) -> usize {
+        let (k, m) = self.own_edge(e);
+        let t = (if m { 1.0 - t } else { t }).clamp(0.02, 0.98);
+        let next = self.knots[(k + 1) % self.knots.len()].at;
+        let here = self.knots[k];
+        let g = Edge { a: here.at, b: next, bend: here.bend };
+        let mut new = Knot { at: g.at(t), bend: None, pin: false };
+        if let Some([p, q]) = here.bend {
+            let (a, b, c, d) = (g.a, g.a + p, g.b + q, g.b);
+            let (ab, bc, cd) = (a.lerp(b, t), b.lerp(c, t), c.lerp(d, t));
+            let (abc, bcd) = (ab.lerp(bc, t), bc.lerp(cd, t));
+            self.knots[k].bend = Some([ab - a, abc - new.at]);
+            new.bend = Some([bcd - new.at, cd - d]);
+        }
+        self.knots.insert(k + 1, new);
+        if m { self.count() - (k + 1) } else { k + 1 }
+    }
+    // takes a point out; false: it is needed
+    pub fn drop_knot(&mut self, i: usize) -> bool {
+        let (k, _) = self.own(i);
+        let n = self.knots.len();
+        if self.on_fold(k) || n <= 3 {
+            return false;
+        }
+        let before = (k + n - 1) % n;
+        let (a, b) = (self.knots[before].bend, self.knots[k].bend);
+        self.knots[before].bend = match (a, b) {
+            (None, None) => None,
+            _ => {
+                let (from, to) = (self.knots[before].at, self.knots[(k + 1) % n].at);
+                let third = (to - from) / 3.0;
+                // (one curve over both edges: its handles reach about as much further as it is longer)
+                Some([a.map_or(third, |a| a[0] * 1.6), b.map_or(-third, |b| b[1] * 1.6)])
+            }
+        };
+        self.knots.remove(k);
+        true
+    }
+    pub fn shift(&mut self, by: Vec2) {
+        self.knots.iter_mut().for_each(|k| k.at += by);
+        self.fold = self.fold.map(|f| f + by.x);
+    }
+    // turned round its middle. (On the fold it cannot be: the line is upright)
+    pub fn turn(&mut self, angle: f32) -> bool {
+        if self.fold.is_some() {
+            return false;
+        }
+        let (m, r) = (self.middle(), Vec2::from_angle(angle));
+        for k in &mut self.knots {
+            k.at = m + r.rotate(k.at - m);
+            k.bend = k.bend.map(|b| b.map(|h| r.rotate(h)));
+        }
+        true
+    }
+    // seen in a mirror that stands at x
+    pub fn mirrored(&self, x: f32) -> Piece {
+        let mut p = self.clone();
+        for k in &mut p.knots {
+            k.at = over(k.at, x);
+            k.bend = k.bend.map(|b| b.map(flip));
+        }
+        p.fold = p.fold.map(|f| 2.0 * x - f);
+        p
+    }
+    // An edge as long as asked. The edge and its curve grow or shrink as they are; the far end moves (the near one if the far one is on the fold)
+    pub fn stretch(&mut self, e: usize, long: f32) -> bool {
+        let g = self.edge(e);
+        let now = g.long();
+        if !(now > 1e-4 && long > 0.004 && long < 9.0) {
+            return false;
+        }
+        let k = long / now;
+        let far = (e + 1) % self.count();
+        let (stuck, stuck_too) = (self.on_fold(self.own(far).0), self.on_fold(self.own(e).0));
+        // (both ends on the fold, or an end that can only go up and down while the edge goes askew: it is not a matter of moving one point)
+        if stuck && stuck_too {
+            return false;
+        }
+        if stuck {
+            self.put(e, g.b + (g.a - g.b) * k);
+        } else {
+            self.put(far, g.a + (g.b - g.a) * k);
+        }
+        self.shape(e, g.bend.map(|b| b.map(|h| h * k)));
+        true
+    }
+    // Both sides the same from now on. With an upright straight edge picked that edge is the line and the piece is doubled over it;
+    // else the line is the piece's own middle, and what is left of it follows what is right of it
+    pub fn fold_on(&mut self, edge: Option<usize>) -> Result<(), &'static str> {
+        if self.fold.is_some() {
+            return Ok(());
+        }
+        let n = self.knots.len();
+        if let Some(e) = edge {
+            let g = self.edge(e);
+            let x = (g.a.x + g.b.x) * 0.5;
+            if g.bend.is_none() && (g.a.x - g.b.x).abs() < 0.004 {
+                let mut l: Vec<Knot> = (0..n).map(|i| self.knots[(e + 1 + i) % n]).collect();
+                let side = (self.middle().x - x).signum();
+                if l[1..n - 1].iter().all(|k| (k.at.x - x) * side > 0.001) {
+                    (l[0].at.x, l[n - 1].at.x, l[n - 1].bend) = (x, x, None);
+                    (self.knots, self.fold) = (l, Some(x));
+                    return Ok(());
+                }
+            }
+        }
+        let x = self.middle().x;
+        let mut p = self.clone();
+        p.knots.iter_mut().filter(|k| (k.at.x - x).abs() < 0.002).for_each(|k| k.at.x = x);
+        // a point wherever an edge goes over the line
+        let mut e = 0;
+        while e < p.knots.len() {
+            let g = p.edge(e);
+            let side = |t: f32| g.at(t).x - x;
+            let mut cut = None;
+            for i in 0..64 {
+                let (mut a, mut b) = (i as f32 / 64.0, (i + 1) as f32 / 64.0);
+                if side(a) * side(b) < 0.0 || side(b) == 0.0 && b < 1.0 {
+                    for _ in 0..24 {
+                        let m = (a + b) * 0.5;
+                        if side(a) * side(m) <= 0.0 { b = m } else { a = m }
+                    }
+                    if a > 0.001 && b < 0.999 {
+                        cut = Some((a + b) * 0.5);
+                        break;
+                    }
+                }
+            }
+            if let Some(t) = cut {
+                let k = p.split(e, t);
+                p.knots[k].at.x = x;
+            }
+            e += 1;
+        }
+        let on: Vec<usize> = (0..p.knots.len()).filter(|i| p.knots[*i].at.x == x).collect();
+        let [a, b] = on[..] else { return Err("the middle line has to go through the piece just once") };
+        let n = p.knots.len();
+        let half = |from: usize, to: usize| -> Vec<Knot> { (0..=(to + n - from) % n).map(|i| p.knots[(from + i) % n]).collect() };
+        let right = |l: &Vec<Knot>| l.len() > 2 && l[1..l.len() - 1].iter().all(|k| k.at.x > x);
+        let one = |l: &Vec<Knot>| l.len() == 2 && l[0].bend.is_some_and(|b| b[0].x + b[1].x > 0.0);
+        let l = [half(a, b), half(b, a)].into_iter().find(|l| right(l) || one(l)).ok_or("the middle line has to go through the piece just once")?;
+        (self.knots, self.fold) = (l, Some(x));
+        let last = self.knots.len() - 1;
+        self.knots[last].bend = None;
+        // (level where it goes over the line, or there would be a corner)
+        if let Some(b) = &mut self.knots[0].bend { if b[0].y.abs() < 0.35 * b[0].x.abs() { b[0].y = 0.0 } }
+        if let Some(b) = &mut self.knots[last - 1].bend { if b[1].y.abs() < 0.35 * b[1].x.abs() { b[1].y = 0.0 } }
+        Ok(())
+    }
+    pub fn fold_off(&mut self) {
+        if self.fold.is_some() {
+            let l = (0..self.count()).map(|i| Knot { at: self.at(i), bend: self.edge(i).bend, pin: self.knots[self.own(i).0].pin }).collect();
+            (self.knots, self.fold) = (l, None);
+        }
+    }
+    // the points it hangs from: those that are pinned, or else the highest
+    pub fn hung(&self) -> Vec<usize> {
+        let n = self.count();
+        let l: Vec<usize> = (0..n).filter(|i| self.knots[self.own(*i).0].pin).collect();
+        if !l.is_empty() {
+            return l;
+        }
+        let top = (0..n).map(|i| self.at(i).y).fold(f32::MIN, f32::max);
+        (0..n).filter(|i| self.at(*i).y > top - 0.02).collect()
+    }
+}
+
+fn area(l: &[Vec2]) -> f32 {
+    (0..l.len()).map(|i| l[i].perp_dot(l[(i + 1) % l.len()])).sum::<f32>() * 0.5
+}
+fn inside(l: &[Vec2], p: Vec2) -> bool {
+    let mut odd = false;
+    for i in 0..l.len() {
+        let (a, b) = (l[i], l[(i + 1) % l.len()]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y) {
+            odd = !odd;
+        }
+    }
+    odd
+}
+fn crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool {
+    if a.min(b).cmpgt(c.max(d)).any() || c.min(d).cmpgt(a.max(b)).any() {
+        return false;
+    }
+    let side = |p: Vec2, q: Vec2, r: Vec2| (q - p).perp_dot(r - p);
+    side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0
+}
+
+// a piece filled with triangles
+#[derive(Debug)]
+pub struct Cut {
+    pub flat: Vec<Vec2>,
+    pub tris: Vec<[u32; 3]>,
+    pub along: Vec<Vec<u32>>, // for every edge of the outline: the points on it, both ends too
+}
+
+// gap: how far apart its points are
+pub fn cut(p: &Piece, gap: f32) -> Result<Cut, &'static str> {
+    let n = p.count();
+    if n < 2 || p.area() < 0.0004 {
+        return Err("too small");
+    }
+    let (mut flat, mut along): (Vec<Vec2>, Vec<Vec<u32>>) = (vec![], vec![]);
+    for e in p.edges() {
+        let long = e.long();
+        if long < 0.002 {
+            return Err("two points lie on each other");
+        }
+        let l = e.even(((long / gap).round() as usize).max(if e.bend.is_some() { 2 } else { 1 }));
+        let from = flat.len() as u32;
+        along.push((0..l.len() as u32).map(|i| from + i).collect());
+        flat.extend(&l[..l.len() - 1]);
+    }
+    let rim = flat.len();
+    *along.last_mut().unwrap().last_mut().unwrap() = 0;
+    for i in 0..rim {
+        for j in i + 2..rim {
+            if (i > 0 || j < rim - 1) && crosses(flat[i], flat[(i + 1) % rim], flat[j], flat[(j + 1) % rim]) {
+                return Err("its outline crosses itself");
+            }
+        }
+    }
+    let edge = flat.clone();
+    let free = |q: Vec2| (0..rim).all(|i| {
+        let (a, d) = (edge[i], edge[(i + 1) % rim] - edge[i]);
+        let t = ((q - a).dot(d) / d.length_squared()).clamp(0.0, 1.0);
+        q.distance_squared(a + d * t) > gap * gap * 0.36
+    });
+    // inside: rows of points, every other row half a step over, so that the triangles are nearly all alike
+    let (lo, hi) = edge.iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), q| (a.min(*q), b.max(*q)));
+    let up = gap * 0.8660254;
+    let mid = (lo + hi) * 0.5;
+    let (rows, cols) = (((hi.y - lo.y) / up * 0.5) as i32 + 1, ((hi.x - lo.x) / gap * 0.5) as i32 + 2);
+    for j in -rows..=rows {
+        for i in -cols..=cols {
+            let q = mid + Vec2::new((i as f32 + if j % 2 != 0 { 0.5 } else { 0.0 }) * gap, j as f32 * up);
+            if inside(&edge, q) && free(q) {
+                flat.push(q);
+            }
+        }
+    }
+    let mut tris = fill(&flat, rim)?;
+    // those near the outline move to the middle of their neighbours: no thin triangles there
+    for _ in 0..3 {
+        let mut sum = vec![(Vec2::ZERO, 0.0f32); flat.len()];
+        for t in &tris {
+            for k in 0..3 {
+                for o in [t[(k + 1) % 3], t[(k + 2) % 3]] {
+                    let s = &mut sum[t[k] as usize];
+                    *s = (s.0 + flat[o as usize], s.1 + 1.0);
+                }
+            }
+        }
+        for i in rim..flat.len() {
+            if sum[i].1 > 0.0 {
+                flat[i] = sum[i].0 / sum[i].1;
+            }
+        }
+        tris = fill(&flat, rim)?;
+    }
+    Ok(Cut { flat, tris, along })
+}
+
+// Delaunay triangles between the points, the first `rim` of which are the outline, in turn
+fn fill(flat: &[Vec2], rim: usize) -> Result<Vec<[u32; 3]>, &'static str> {
+    const BAD: &str = "it cannot be filled with cloth";
+    let mut t = spade::ConstrainedDelaunayTriangulation::<spade::Point2<f64>>::new();
+    let mut who = vec![];
+    for (i, p) in flat.iter().enumerate() {
+        let h = t.insert(spade::Point2::new(p.x as f64, p.y as f64)).map_err(|_| BAD)?;
+        if h.index() != i {
+            return Err(BAD);
+        }
+        who.push(h);
+    }
+    for i in 0..rim {
+        let (a, b) = (who[i], who[(i + 1) % rim]);
+        if !t.can_add_constraint(a, b) {
+            return Err(BAD);
+        }
+        t.add_constraint(a, b);
+    }
+    let edge = &flat[..rim];
+    let l: Vec<[u32; 3]> = t
+        .inner_faces()
+        .map(|f| f.vertices().map(|v| v.fix().index() as u32))
+        .filter(|t| {
+            let [a, b, c] = t.map(|i| flat[i as usize]);
+            // (one with a point that is not on the outline is inside: no triangle goes over the outline)
+            (b - a).perp_dot(c - a) > 1e-7 && (t.iter().any(|i| *i as usize >= rim) || inside(edge, (a + b + c) / 3.0))
+        })
+        .collect();
+    if l.is_empty() { Err(BAD) } else { Ok(l) }
+}
+
+impl Pattern {
+    pub fn new() -> Pattern {
+        Pattern { pieces: vec![], stuff: 1 }
+    }
+    // how far apart the points of the cloth are: finer where there is little of it
+    pub fn gap(&self) -> f32 {
+        let all: f32 = self.pieces.iter().map(|p| p.area()).sum();
+        (all / 6000.0 / 0.866).sqrt().max(0.014)
+    }
+    pub fn text(&self) -> String {
+        let mut o = format!("pattern 1\nfabric {}\n", super::FABRICS[self.stuff].name);
+        for p in &self.pieces {
+            o += "piece";
+            if let Some(f) = p.fold {
+                o += &format!(" fold {f:.5}");
+            }
+            o += "\n";
+            for k in &p.knots {
+                o += &format!("  {:.5} {:.5}", k.at.x, k.at.y);
+                if let Some([a, b]) = k.bend {
+                    o += &format!(" curve {:.5} {:.5} {:.5} {:.5}", a.x, a.y, b.x, b.y);
+                }
+                o += if k.pin { " pin\n" } else { "\n" };
+            }
+        }
+        o
+    }
+    // none: it is not a pattern, or not a whole one
+    pub fn read(text: &str) -> Option<Pattern> {
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+        if lines.next()?.trim() != "pattern 1" {
+            return None;
+        }
+        let mut o = Pattern::new();
+        for l in lines {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            let num = |i: usize| w.get(i).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.abs() < 100.0);
+            match w[0] {
+                "fabric" => o.stuff = super::fabric(w.get(1)?).unwrap_or(1),
+                "piece" => o.pieces.push(Piece { knots: vec![], fold: if w.get(1) == Some(&"fold") { Some(num(2)?) } else { None } }),
+                _ => {
+                    let mut k = knot(num(0)?, num(1)?);
+                    if w.get(2) == Some(&"curve") {
+                        k.bend = Some([Vec2::new(num(3)?, num(4)?), Vec2::new(num(5)?, num(6)?)]);
+                    }
+                    k.pin = w.last() == Some(&"pin");
+                    o.pieces.last_mut()?.knots.push(k);
+                }
+            }
+        }
+        // (a line of the fold needs its two ends, any other outline three points; a circle keeps two)
+        o.pieces.iter().all(|p| p.knots.len() >= 2 && p.count() >= 2).then_some(o)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // half the front of a shirt: neck, shoulder, armhole, side, hem
+    fn front() -> Piece {
+        let mut p = Piece { knots: vec![knot(0.0, 1.38), knot(0.08, 1.46), knot(0.2, 1.42), knot(0.24, 1.2), knot(0.25, 0.8), knot(0.0, 0.8)], fold: Some(0.0) };
+        p.knots[0].bend = Some([Vec2::new(0.05, 0.0), Vec2::new(0.0, -0.05)]);
+        p.knots[2].bend = Some([Vec2::new(-0.04, -0.08), Vec2::new(-0.05, 0.0)]);
+        p
+    }
+    fn close(a: f32, b: f32, by: f32) {
+        assert!((a - b).abs() <= by, "{a} is not {b}");
+    }
+
+    #[test]
+    fn cloth_fills_the_outline_with_even_triangles() {
+        for p in [front(), Piece::square(Vec2::ZERO, Vec2::new(0.5, 0.3)), Piece::round(Vec2::ZERO, Vec2::new(0.4, 0.4))] {
+            let c = cut(&p, 0.015).unwrap();
+            let size = |t: &[u32; 3]| { let [a, b, c] = t.map(|i| c.flat[i as usize]); (b - a).perp_dot(c - a) * 0.5 };
+            close(c.tris.iter().map(size).sum::<f32>(), p.area(), p.area() * 0.004);
+            // the thinnest corner anywhere, and how many triangles meet at a point (the solver has room for 8)
+            let mut meet = vec![0; c.flat.len()];
+            let mut sharp = 0;
+            for t in &c.tris {
+                t.iter().for_each(|i| meet[*i as usize] += 1);
+                let q = t.map(|i| c.flat[i as usize]);
+                sharp += (0..3).any(|k| (q[(k + 1) % 3] - q[k]).angle_to(q[(k + 2) % 3] - q[k]).abs() < 0.35) as usize;
+            }
+            assert!(sharp * 100 <= c.tris.len(), "{sharp} thin triangles of {}", c.tris.len());
+            assert!(meet.iter().all(|m| (1..=8).contains(m)), "{:?}", meet.iter().max());
+            assert_eq!(c.along.len(), p.count());
+            for (e, l) in c.along.iter().enumerate() {
+                assert!(c.flat[l[0] as usize].distance(p.at(e)) < 1e-5 && c.flat[l[l.len() - 1] as usize].distance(p.at((e + 1) % p.count())) < 1e-5);
+            }
+        }
+    }
+    // cargo test --release how_long_a_cut_takes -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn how_long_a_cut_takes() {
+        let t = std::time::Instant::now();
+        let c = cut(&front(), 0.014).unwrap();
+        println!("{} points, {} triangles: {:?}", c.flat.len(), c.tris.len(), t.elapsed());
+    }
+    #[test]
+    fn both_sides_stay_the_same() {
+        let mut p = front();
+        assert_eq!(p.count(), 10);
+        p.put(7, Vec2::new(-0.3, 1.1)); // on the left: the right one goes along
+        close(p.at(3).x, 0.3, 1e-6);
+        p.put(0, Vec2::new(0.2, 1.3));
+        assert_eq!(p.at(0), Vec2::new(0.0, 1.3));
+        for (e, g) in p.edges().enumerate() {
+            let t = p.edge(p.twin(e).unwrap());
+            assert!(over(g.at(0.3), 0.0).distance(t.at(0.7)) < 1e-5);
+        }
+        let area = p.area();
+        p.fold_off();
+        close(p.area(), area, 1e-6);
+        p.fold_on(None).unwrap();
+        close(p.area(), area, 1e-4);
+        assert_eq!(p.count(), 10);
+    }
+    #[test]
+    fn a_half_is_doubled_over_its_straight_edge() {
+        let mut p = Piece::square(Vec2::new(0.1, 0.0), Vec2::new(0.3, 0.5));
+        p.fold_on(Some(3)).unwrap();
+        assert_eq!(p.fold, Some(0.1));
+        close(p.area(), 0.2, 1e-5);
+        let mut p = Piece::round(Vec2::ZERO, Vec2::splat(0.4));
+        let area = p.area();
+        p.fold_on(None).unwrap();
+        close(p.area(), area, 1e-4);
+    }
+    #[test]
+    fn a_new_point_leaves_the_curve_as_it_was() {
+        let mut p = front();
+        let g = p.edge(2);
+        let twin = p.twin(2).unwrap();
+        let i = p.split(twin, 0.4);
+        assert!(p.at(i).distance(over(g.at(0.6), 0.0)) < 1e-5);
+        close(p.edge(2).long() + p.edge(3).long(), g.long(), 1e-3);
+        assert!(p.drop_knot(i) && p.count() == 10);
+    }
+    #[test]
+    fn an_edge_gets_the_length_asked_for() {
+        let mut p = front();
+        for (e, long) in [(1, 0.15), (2, 0.31), (8, 0.12), (4, 0.33)] {
+            assert!(p.stretch(e, long));
+            close(p.edge(e).long(), long, 1e-3);
+        }
+    }
+    #[test]
+    fn a_curve_goes_through_the_hand() {
+        let mut p = Piece::square(Vec2::ZERO, Vec2::splat(0.4));
+        for t in [0.2, 0.5, 0.8] {
+            p.pull(0, t, Vec2::new(0.4 * t, -0.07));
+            assert!(p.edge(0).at(t).distance(Vec2::new(0.4 * t, -0.07)) < 1e-4);
+        }
+    }
+    #[test]
+    fn a_crossed_outline_is_refused_not_a_crash() {
+        let p = Piece::new(vec![knot(0.0, 0.0), knot(0.4, 0.3), knot(0.4, 0.0), knot(0.0, 0.4)]);
+        assert!(cut(&p, 0.015).is_err());
+        assert!(cut(&Piece::square(Vec2::ZERO, Vec2::new(0.3, 0.0)), 0.015).is_err());
+        let p = Piece::new(vec![knot(0.0, 0.0), knot(0.0, 0.0), knot(0.4, 0.0), knot(0.0, 0.4)]);
+        assert!(cut(&p, 0.015).is_err());
+    }
+    #[test]
+    fn a_saved_pattern_comes_back() {
+        let mut a = Pattern { pieces: vec![front(), Piece::round(Vec2::new(1.0, 1.0), Vec2::new(1.25, 1.5))], stuff: 2 };
+        a.pieces[0].knots[1].pin = true;
+        let b = Pattern::read(&a.text()).unwrap();
+        assert_eq!(a.text(), b.text());
+        assert_eq!((b.stuff, b.pieces[0].fold, b.pieces[0].knots[1].pin), (2, Some(0.0), true));
+        assert!(Pattern::read("pattern 1\npiece\n 1 x\n").is_none() && Pattern::read("").is_none());
+    }
+}

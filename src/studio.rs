@@ -203,7 +203,7 @@ pub struct Studio {
     smp: wgpu::Sampler,
     pub refined: (usize, usize), // points, triangles
     hand: crate::creator::inhand::Draw,
-    cloth: [crate::creator::inhand::Draw; 2], // the test cloth (atelier), drawn like a thing of cloth
+    cloth: [crate::creator::inhand::Draw; 3], // the test cloth and the design (atelier), drawn like a thing of cloth
     stage: crate::creator::stage::Draw,
     pub impostors: std::cell::RefCell<Option<crate::npc_imp::NpcImpostors>>,
     prep_scratch: std::cell::RefCell<PrepScratch>,
@@ -588,7 +588,7 @@ struct VO {
         let body_n = ib.len() as u32;
         let hand = crate::creator::inhand::Draw::new(dv, &g0, HDR, reverse_z);
         let stage = crate::creator::stage::Draw::new(dv, &g0, HDR, reverse_z);
-        let cloth = [(); 2].map(|_| crate::creator::inhand::Draw::cloth(dv, &g0, HDR, reverse_z));
+        let cloth = [(); 3].map(|_| crate::creator::inhand::Draw::cloth(dv, &g0, HDR, reverse_z));
         let refined = (l2.n, ib.len() / 3);
         let impostors = std::cell::RefCell::new(if reverse_z {
             Some(crate::npc_imp::NpcImpostors::new(&gpu, d, &g2, &blank, HDR, reverse_z))

@@ -7,8 +7,11 @@
 //!            it is what moves it. Nothing is read back: the card writes the points straight into what is drawn
 //!   touch    the skin itself (every triangle of the body, moving between two pictures), the cloth itself (points against triangles,
 //!            each staying on the side it was on), the floor and what somebody sits on
-//! Test pieces and how they sit in the creator: pieces.rs
+//!   design   the flat pieces somebody draws and how they are filled with triangles (pattern.rs), and the board they are drawn on (board.rs)
+//! Test pieces, and how all of it sits in the creator: pieces.rs
+pub mod board;
 pub mod gpu;
+pub mod pattern;
 pub mod pieces;
 #[cfg(test)]
 mod tests;
