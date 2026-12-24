@@ -26,6 +26,7 @@ mod things;
 mod pipes;
 mod prof;
 mod proftown;
+mod speed;
 mod timing;
 mod seam;
 mod strands;
@@ -5776,7 +5777,7 @@ fn main() {
     // started by a double click there are no arguments: open the interactive window
     let mode = a.get(1).map(|s| s.as_str()).unwrap_or("fly");
     let settings = front::Settings::read();
-    if mode == "fly" {
+    if mode == "fly" || mode == "speed" {
         let _ = SHARE.set(settings.share);
         tex::HALF.store(std::env::var("TEXTURES").map_or(settings.half, |v| v == "half"), std::sync::atomic::Ordering::Relaxed);
         if !settings.rays && std::env::var("RAYS").is_err() {
@@ -5829,10 +5830,13 @@ fn main() {
         hide_console_if_owned();
         return fly_with_loading(w, h, start, settings);
     }
-    if mode == "proftown" {
+    if mode == "speed" && std::env::var("WORLD").is_err() {
+        landmap::choose(front::world_dir(&front::last_world(&settings)));
+    }
+    if mode == "proftown" || mode == "speed" {
         fsr::WANT.store(std::env::var("FSR").map_or(true, |v| v != "0"), std::sync::atomic::Ordering::Relaxed);
     }
-    let r = build(w, h, &trees_here(), start);
+    let mut r = build(w, h, &trees_here(), start);
     match mode {
         "bench" => bench(&r),
         "video" => {
@@ -5842,6 +5846,7 @@ fn main() {
         }
         "prof" => prof::run(&r),
         "proftown" => proftown::run(&r, start),
+        "speed" => speed::run(&mut r, start, settings.above),
         "views" => views::run(&r, a.get(2).map(|s| s.as_str()).unwrap_or("now")),
         "clip" => views::clip(&r, a.get(2).and_then(|s| s.parse().ok()).unwrap_or(0), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(8.0), a.get(4).map(|s| s.as_str()).unwrap_or("out/clip.mp4")),
         "seam" => seam::run(&r),
