@@ -13,6 +13,7 @@ struct Params {
     grid_lo: vec4<f32>,   // xyz, cell
     grid: vec4<u32>,      // cells x y z, body triangles
     colour: vec4<f32>,    // rgb, what it shines like
+    along: vec4<f32>,     // how far the whole person went in this picture: the cells go along with them. w 1: the body carries the cloth, the cells hold the skin only where it is now
 }
 struct Point {
     x: vec3<f32>,
@@ -132,8 +133,14 @@ fn find_body(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let ahead = pts[i].v * u.a.y + taken(i);
     // (what is carried and already inside is looked for further away: it has to find the way out)
-    let reach = select(0.03, 0.045, carried[i * 2u].w > 0.0) + min(length(ahead), 0.04);
-    let mid = pts[i].x + ahead * 0.5;
+    // (running, everything goes far, but skin and cloth go together: only how they move past each other counts)
+    let past = ahead - u.along.xyz;
+    // (what is carried stays beside the same skin: it is enough to look where both end up, as far round as it moves of its own)
+    let on = u.along.w > 0.5;
+    let lag = length(pts[i].v) * u.a.y + length(carried[i * 2u + 1u].xyz - carried[i * 2u].xyz) * (1.0 - carried[i * 2u + 1u].w);
+    let reach = select(0.03 + min(length(past), 0.04), 0.04 + min(lag, 0.04), on);
+    let mid = pts[i].x + past * select(0.5, 1.0, on);
+    let begin = pts[i].x + select(vec3<f32>(0.0), past, on);
     let dim = vec3<i32>(u.grid.xyz);
     let lo = vec3<i32>(floor((mid - reach - u.grid_lo.xyz) / u.grid_lo.w));
     let hi = vec3<i32>(floor((mid + reach - u.grid_lo.xyz) / u.grid_lo.w));
@@ -145,15 +152,30 @@ fn find_body(@builtin(global_invocation_id) id: vec3<u32>) {
                 let c = u32((z * dim.y + y) * dim.x + x);
                 for (var e = bgrid[starts + c]; e < bgrid[starts + c + 1u]; e++) {
                     let t = bgrid[items + e];
+                    let v = corner(t);
+                    let first = select(0.0, 1.0, on);
+                    let a0 = body_at(v.x, first) - u.along.xyz * first;
+                    let b0 = body_at(v.y, first) - u.along.xyz * first;
+                    let c0 = body_at(v.z, first) - u.along.xyz * first;
+                    let a1 = body_at(v.x, 1.0) - u.along.xyz;
+                    let b1 = body_at(v.y, 1.0) - u.along.xyz;
+                    let c1 = body_at(v.z, 1.0) - u.along.xyz;
+                    let tlo = min(min(min(a0, b0), c0), min(min(a1, b1), c1));
+                    let thi = max(max(max(a0, b0), c0), max(max(a1, b1), c1));
+                    // it is in many cells: looked at in the first of them only. (A hair late, so that rounding never loses one)
+                    let begins = max(vec3<i32>(floor((tlo + 2.0e-5 - u.grid_lo.xyz) / u.grid_lo.w)), lo);
+                    if (any(vec3<i32>(x, y, z) > begins)) { continue; }
+                    // the boxes both pass through are too far apart
+                    let apart = max(max(tlo - max(begin, pts[i].x + past), min(begin, pts[i].x + past) - thi), vec3<f32>(0.0));
+                    if (dot(apart, apart) >= min(reach * reach, far[7])) { continue; }
                     var seen = false;
                     for (var k = 0u; k < 8u; k++) {
                         if (best[k] == t) { seen = true; }
                     }
                     if (seen) { continue; }
                     // how near they come anywhere on the way: a running leg goes further in a picture than the reach
-                    let v = corner(t);
                     var d = 1e9;
-                    for (var j = 0u; j < 3u; j++) {
+                    for (var j = select(0u, 2u, on); j < 3u; j++) {
                         let at = f32(j) * 0.5;
                         let a = body_at(v.x, at);
                         let b = body_at(v.y, at);

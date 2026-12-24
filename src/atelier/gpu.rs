@@ -3,6 +3,7 @@ use super::*;
 use wgpu::util::DeviceExt;
 
 const RATE: f32 = 900.0; // small steps a second
+const CARRIED: f32 = 360.0; // the same once the body carries it: only what hangs loose is left to work out
 const MOST: f32 = 1.0 / 45.0; // the most time one picture moves it: a slow picture slows the cloth down, it never piles up work
 const BUCKETS: u64 = 16384 * 96;
 const BGRID: usize = 1 << 20; // room for the body's triangles and the cells they are in
@@ -27,6 +28,7 @@ pub struct Sim {
     end: Vec<(wgpu::ComputePipeline, wgpu::BindGroup, u32)>,  // leash, layers, settle
     finish: (wgpu::ComputePipeline, wgpu::BindGroup, u32),
     pins: Vec<Vec3>, // where they were held a picture ago
+    pub loose: bool, // nothing carries it (yet)
     pub ease: f32, // the most speed of any point, m/s, while it is put on; 0: it is on
 }
 
@@ -92,7 +94,7 @@ impl Sim {
         let filled = |label, data: &[u32], usage: U| dv.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(data), usage });
         let state = filled("cloth points", &state, U::STORAGE | U::COPY_SRC);
         let topo = filled("cloth topology", &topo, U::STORAGE);
-        let params = dv.create_buffer(&wgpu::BufferDescriptor { label: Some("cloth params"), size: 160, usage: U::UNIFORM | U::COPY_DST, mapped_at_creation: false });
+        let params = dv.create_buffer(&wgpu::BufferDescriptor { label: Some("cloth params"), size: 176, usage: U::UNIFORM | U::COPY_DST, mapped_at_creation: false });
         let body = storage("cloth body", (body_points * 3 + c.pins.len().max(1) * 2) as u64 * 16, U::empty());
         let carried = storage("cloth carried", n as u64 * 32, U::empty());
         let bgrid = storage("cloth body grid", BGRID as u64 * 4, U::empty());
@@ -168,7 +170,7 @@ impl Sim {
         }
         let end = vec![one("leash", &[0, 1], n), one("layers", &[0, 1, 4, 7], n), one("settle", &[0, 1, 5, 6, 7, 11], n)];
         let finish = one("finish", &[0, 1, 4, 9, 10], n);
-        Sim { verts, old, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, carried, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect(), ease: 0.0 }
+        Sim { verts, old, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, carried, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect(), loose: true, ease: 0.0 }
     }
 
     // where the body carries every point: a picture ago and how far off it may be, now and how firmly it goes along
@@ -182,7 +184,7 @@ impl Sim {
         if dt <= 0.0 {
             return;
         }
-        let steps = (dt * RATE).round().max(4.0);
+        let steps = (dt * if self.loose { RATE } else { CARRIED }).round().max(4.0);
         // the body: its points, then its triangles sorted into cells
         let out = normals(body.now, body.tris);
         let four = |p: &Vec3| [p.x, p.y, p.z, 0.0];
@@ -191,9 +193,11 @@ impl Sim {
             q.write_buffer(&self.body, 0, bytemuck::cast_slice(&all));
         }
         self.pins = pins.to_vec();
+        // how far the whole person went: the cells go along, or every triangle of somebody running would be in all it passed
+        let along = body.now.iter().zip(body.was).map(|(a, b)| *a - *b).sum::<Vec3>() / body.now.len().max(1) as f32;
         let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
-        for p in body.now.iter().chain(body.was) {
-            (lo, hi) = (lo.min(*p), hi.max(*p));
+        for p in body.now.iter().map(|p| *p - along).chain(body.was.iter().copied()) {
+            (lo, hi) = (lo.min(p), hi.max(p));
         }
         if body.now.is_empty() {
             (lo, hi) = (Vec3::ZERO, Vec3::ZERO);
@@ -204,7 +208,7 @@ impl Sim {
         let mut cell = CELL;
         let (grid, cells) = loop {
             let grid = Grid::new(lo, hi, cell, body.tris.iter().map(|t| {
-                let p = t.map(|v| (body.was[v as usize], body.now[v as usize]));
+                let p = t.map(|v| { let to = body.now[v as usize] - along; (if self.loose { body.was[v as usize] } else { to }, to) });
                 (p.iter().fold(Vec3::MAX, |a, q| a.min(q.0).min(q.1)), p.iter().fold(Vec3::MIN, |a, q| a.max(q.0).max(q.1)))
             }));
             if body.tris.len() * 3 + grid.start.len() + grid.items.len() <= BGRID {
@@ -219,7 +223,7 @@ impl Sim {
         let v = |a: Vec3, w: f32| [a.x, a.y, a.z, w];
         let u = |a: [u32; 4]| a.map(f32::from_bits);
         let block = around.block.unwrap_or(Block { at: Vec3::ZERO, way: Vec3::Z, span: (0.0, 0.0), half: 0.0 });
-        let params: [[f32; 4]; 10] = [
+        let params: [[f32; 4]; 11] = [
             [dt / steps, dt, f.stretch, f.shear],
             [f.bend, f.friction, f.air, if self.ease > 0.0 { 12.0 } else { f.calm }],
             [f.density, around.floor, f.friction * 0.15, self.ease],
@@ -230,6 +234,7 @@ impl Sim {
             v(lo, cell),
             u([grid.dim[0] as u32, grid.dim[1] as u32, grid.dim[2] as u32, body.tris.len() as u32]),
             [f.colour[0], f.colour[1], f.colour[2], f.made as f32],
+            v(along, if self.loose { 0.0 } else { 1.0 }),
         ];
         q.write_buffer(&self.params, 0, bytemuck::cast_slice(&params));
         let mut e = dv.create_command_encoder(&Default::default());

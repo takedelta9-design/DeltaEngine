@@ -210,6 +210,7 @@ pub fn step(s: &mut Scene, dt: f32) {
             if !p.home.is_empty() {
                 let now = carried(s, &p.home);
                 let all: Vec<[[f32; 4]; 2]> = p.home.iter().zip(p.were.iter().zip(&now)).map(|(h, (a, b))| [a.extend(h.far).into(), b.extend(h.firm).into()]).collect();
+                p.sim.loose = false;
                 p.sim.carry(&q, &all);
                 p.were = now;
             }

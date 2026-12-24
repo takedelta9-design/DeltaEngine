@@ -2085,7 +2085,9 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                     let [e, f, ..] = v.frame();
                     act::cue(&mut s, t, i as f32 / 60.0, (i + 1) as f32 / 60.0, arg("--cam").map(|_| (e, f)));
                 }
-                s.step(1.0 / 60.0);
+                let clock = Instant::now();
+                s.step(1.0 / num("--fps", 60.0));
+                let moved = clock.elapsed().as_secs_f32() * 1000.0;
                 // --clip: how much of the design is under the skin
                 if arg("--clip").is_some() && i % 6 == 0 {
                     if let Some((n, all, deep)) = crate::atelier::pieces::under(&s) {
@@ -2113,6 +2115,11 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                     continue;
                 }
                 st.draw(&s, &v, i as f32 / 60.0);
+                // --clock: what a picture costs: moving everything, and all of it until the card is done
+                if arg("--clock").is_some() {
+                    st.gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+                    println!("CLOCK {:.2} {moved:.2} {:.2}", i as f32 / 60.0, clock.elapsed().as_secs_f32() * 1000.0);
+                }
                 // --sway out.txt: how the longest strands behind the head hang, in every picture
                 if let Some(f) = arg("--sway") {
                     use std::fmt::Write;
