@@ -370,7 +370,7 @@ impl Piece {
             }
             // Only the cuff is a finished edge. Shoulder cap edges are hidden
             // seams and must not receive a band around the armhole.
-            let finished = kind != 0 || ring || (!lining && tailor.along[seed] > hem - 0.16);
+            let finished = kind != 0 || ring || (!lining && tailor.along[seed] > (hem - 0.16).max(hem * 0.88));
             // x = distance from a cut edge, y = vertical position,
             // z = front-facing panel, w = distance down the garment.
             chart.push([

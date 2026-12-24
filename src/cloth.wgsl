@@ -200,7 +200,8 @@ fn fabric(v:CV,n:vec3<f32>) -> Finish {
         if (v.motif.w > 0.001) {
             facing = ink(edge, binding, aa) * smoothstep(0.0, 0.05, v.motif.w);
         }
-        let side = ink(v.panel.z, 0.024, aa * 6.0);
+        // (the seam at the side, from the armpit down)
+        let side = ink(v.panel.z, 0.024, aa * 6.0) * smoothstep(0.17, 0.23, v.panel.w);
         var stitch = 0.0;
         if (v.finish.x > 0.001) {
             let threadline = ink(edge - binding - 0.0035, 0.00064, aa);
@@ -271,7 +272,7 @@ fn fabric(v:CV,n:vec3<f32>) -> Finish {
             if (s_r > 0.0) { mat_rel = 0.00029 * sin(q.x * 1580.0 + sin(q.y * 1050.0)) * s_r; }
         } else if (material == 5u) {
             // leather: small plates with creases between them
-            ls = seen(0.0016, foot);
+            ls = seen(0.0008, foot);
             if (ls > 0.0) {
                 let plates = cells(v.b * 520.0);
                 hide = smoothstep(0.02, 0.22, plates.y - plates.x);
@@ -408,7 +409,9 @@ fn fs_cloth(v: CV, @builtin(front_facing) front: bool) -> Out {
     let fuzz = omnv4 * CLOTH_FUZZ[material] * (1.0 - 0.85 * wet) * (1.0 - 0.7 * cake) * open;
     var sh = alb * fuzz * ((key * l * clamp(dot(n, u.key.xyz) * 0.5 + 0.5, 0.0, 1.0) + edge(v.p, n)) * 0.31830989 + soft_val);
     // a dull shine, a little stronger across the thread on top
-    let rough = mix(CLOTH_ROUGH[material] - 0.07 * result.gloss, 0.19, hardware);
+    // (plates of leather too small to be seen one by one still spread its shine)
+    let plates = select(0.0, 0.13 * (1.0 - seen(0.0008, foot)), material == 5u);
+    let rough = mix(CLOTH_ROUGH[material] - 0.07 * result.gloss + plates, 0.19, hardware);
     let spec = CLOTH_SPEC[material];
     if (l > 0.001) {
         if (material == 2u) {
@@ -424,7 +427,7 @@ fn fs_cloth(v: CV, @builtin(front_facing) front: bool) -> Out {
     let omnv5 = omnv4 * omnv;
     if (gleam > 0.0) {
         let fr = 0.045 + 0.70 * omnv5;
-        sh += mirror(v.p, reflect(-w, nb), mix(0.42, 0.30, f32(material == 5u))) * fr * gleam * open;
+        sh += mirror(v.p, reflect(-w, nb), mix(0.42, 0.30, f32(material == 5u)) + 1.3 * plates) * fr * gleam * (1.0 - 2.0 * plates) * open;
     }
     if (sk.y + cake > 0.003) {
         sh *= 1.0 - 0.7 * cake;

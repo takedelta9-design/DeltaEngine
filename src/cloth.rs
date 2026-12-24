@@ -523,6 +523,8 @@ mod drape;
 pub(crate) mod hang;
 #[path = "tailoring.rs"]
 mod tailoring;
+#[path = "collar.rs"]
+mod collar;
 pub use tailoring::*;
 pub const SLOTS: [&str; 3] = ["top", "bottom", "outer"];
 // name, slot, kind (0 top, 1 legs, 2 skirt), how it comes
@@ -670,6 +672,25 @@ fn armhole(holes: &[(Vec3, Vec3, f32); 2], q: Vec3) -> f32 {
         let t = ((q - *a).dot(*e - *a) / a.distance_squared(*e)).max(0.0);
         q.distance(*a + (*e - *a) * t) - r
     }).fold(f32::MAX, f32::min)
+}
+// How high the edge of the opening for the neck lies, seen from the front and from the back
+#[derive(Clone, Copy)]
+struct Neckline {
+    half: f32,  // how far beside the middle it lies on the shoulders
+    side: f32,  // how high there, at the nape and in front
+    back: f32,
+    front: f32,
+    sharp: f32, // in front: 0 round to 1 pointed
+}
+impl Neckline {
+    fn at(&self, x: f32, ahead: bool) -> f32 {
+        let u = (x.abs() / self.half).min(1.0);
+        if !ahead {
+            return self.back + (self.side - self.back) * u * u * u;
+        }
+        let round = 0.35 * (1.0 - (1.0 - u * u).sqrt()) + 0.65 * u * u;
+        self.front + (self.side - self.front) * (round * (1.0 - self.sharp) + u * self.sharp)
+    }
 }
 // what is known of the body before any cloth is cut
 pub struct Tailor {
@@ -873,15 +894,18 @@ impl Tailor {
         }
         if g.kind() == 0 {
             // skin that the neckline leaves open is seen (the same opening as in `Piece::shape`)
-            let (top, base_hem) = self.top_span(d, b, g);
+            let (line, base_hem) = (self.neckline(d, b, g), self.top_span(d, b, g).1);
             let nz = j("neck01").z;
-
+            let (sleeve, shoulder) = (0.04 + 1.88 * g.k[1], j("upperarm01.L").x.abs());
             for v in 0..d.nb {
                 let q = b.p[v];
-                let cs = (q.z - nz) / (q.x * q.x + (q.z - nz) * (q.z - nz)).sqrt().max(1e-5);
-                let scoop = g.scoop(cs);
+                // under the seam where a sleeve is set in nothing is ever seen of the skin
+                if sleeve > 0.15 && (matches!(self.class[v], 2 | 3) && self.along[v] < 0.45 * sleeve || self.class[v] == 1 && q.x.abs() > (line.half + 0.035).min(0.75 * shoulder) && q.y > j("upperarm01.L").y - 0.08) {
+                    hide[v] = true;
+                }
                 // (whole faces are left out, and one on the chest is 25 mm high)
-                if q.y > top - scoop - 0.040 || q.y < base_hem + g.design[0]*0.055 + 0.012 {
+                // (well inside the edge, also sideways: one looks in under it)
+                if q.y > line.at((q.x.abs() - 0.035).max(0.0), q.z > nz) - 0.040 || q.y < base_hem + g.design[0]*0.055 + 0.012 {
                     hide[v] = false;
                 }
             }
@@ -965,15 +989,55 @@ impl Tailor {
     }
     // the middle of the neck where a collar lies round it
     fn nape(&self, d: &Data, r: &Rest) -> Vec3 { r.j[d.bone("neck01")] + Vec3::Y * (self.nape * r.height / self.base.height) }
+    // The opening of a top on this body: it lies on the shoulders beside this neck, wherever they are, and hangs from there
+    fn neckline(&self, d: &Data, r: &Rest, g: &Garment) -> Neckline {
+        let (joint, size, k) = (r.j[d.bone("neck01")], r.height / 1.65, g.k[3]);
+        // half of how wide the neck and the shoulders beside it are, from above the root of the neck downwards
+        const N: usize = 48;
+        let (from, step) = (joint.y + 0.10 * size, 0.005 * size);
+        let mut wide = [0.0f32; N];
+        for t in self.body.tri.iter().filter(|t| t.iter().all(|v| matches!(self.class[*v as usize], 1 | 6))) {
+            for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                // (where the edge of a triangle goes through each height)
+                let (mut a, mut b) = (r.p[t[a] as usize], r.p[t[b] as usize]);
+                if a.y < b.y {
+                    std::mem::swap(&mut a, &mut b);
+                }
+                let first = ((from - a.y) / step).ceil().max(0.0) as usize;
+                for (i, w) in wide.iter_mut().enumerate().skip(first).take_while(|(i, _)| from - *i as f32 * step >= b.y) {
+                    let q = a.lerp(b, ((a.y - from + i as f32 * step) / (a.y - b.y).max(1e-6)).clamp(0.0, 1.0));
+                    if (q.z - joint.z).abs() < 0.07 * size {
+                        *w = w.max(q.x.abs());
+                    }
+                }
+            }
+        }
+        for i in 1..N {
+            wide[i] = if wide[i] > 0.0 { wide[i] } else { wide[i - 1] };
+        }
+        // the neck itself: from its root upwards, as long as it still gets narrower
+        let mut slim = 20;
+        while slim > 4 && wide[slim - 1] > 0.03 * size && wide[slim - 1] < wide[slim] - 0.0004 {
+            slim -= 1;
+        }
+        let neck = wide[slim];
+        // (what has a collar is closed nearer to the neck, or the collar would stand away from it)
+        let half = neck + (0.008 + if g.collar().is_some() { 0.030 } else { 0.055 } * k) * size;
+        let i = (slim + 1..N).find(|i| wide[*i] >= half).unwrap_or(24);
+        let f = ((half - wide[i - 1]) / (wide[i] - wide[i - 1]).max(1e-4)).clamp(0.0, 1.0);
+        let side = from - (i as f32 - 1.0 + f) * step;
+        Neckline { half, side, back: side - (0.002 + 0.035 * k) * size, front: side - (0.044 + 0.140 * k) * size, sharp: g.design[2] }
+    }
     // a top's trunk: how high its collar is and how low its hem, on this body
     fn top_span(&self, d: &Data, r: &Rest, g: &Garment) -> (f32, f32) {
         let j = |n: &str| r.j[d.bone(n)];
         let crotch = j("root").y + self.crotch - self.base.j[self.root].y;
+        let top = self.neckline(d, r, g).side + 0.03;
         if let Some(lower)=g.below() {
-            return (self.nape(d, r).y, self.skirt_span(d,r,&lower).0);
+            return (top, self.skirt_span(d,r,&lower).0);
         }
         let len=g.k[0];
-        (self.nape(d, r).y, (j("spine03").y + 0.03) + (crotch + 0.02 - j("spine03").y - 0.03) * len)
+        (top, (j("spine03").y + 0.03) + (crotch + 0.02 - j("spine03").y - 0.03) * len)
     }
     fn skirt_span(&self, d: &Data, r: &Rest, g: &Garment) -> (f32, f32) {
         let j = |n: &str| r.j[d.bone(n)];
@@ -1088,6 +1152,12 @@ pub struct Piece {
     // Pairs of spine joints and vertical blend weight for each bodice point.
     skel: Vec<(usize, usize, f32)>,
     tube: usize, // a top: where the points of its trunk begin
+    skin: Vec<[(u32, f32); 4]>, // its points: the skin under each,
+    rests: Vec<f32>,            // and how much it rests on that, or hangs from where it does, 1 to 0
+    high: usize,                // the rows that lie on the shoulders,
+    bare: Vec<f32>,             // and how much of each point of these no sleeve covers
+    line: Option<(Neckline, f32)>, // a top: its opening for the neck, and z of the trunk's axis there
+    collar: Option<collar::Collar>,
     placed: bool,
 }
 impl Piece {
@@ -1125,7 +1195,7 @@ impl Piece {
                 edge[e.1 as usize] = true;
             }
         }
-        let mut p = Piece { g, fine, chart: vec![], grain: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, placed: false };
+        let mut p = Piece { g, fine, chart: vec![], grain: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, skin: vec![], rests: vec![], high: 0, bare: vec![], line: None, collar: None, placed: false };
         p.shape(t, d, r);
         // each face is cut into two triangles the short way
         let tri: Vec<[u32; 3]> = p.quads.iter().enumerate().flat_map(|(i, q)| {
@@ -1270,6 +1340,7 @@ impl Piece {
                 }).collect();
             }
         }
+        let mut round = None; // how far the trunk's tube is from its axis, and where that is
         if self.g.kind() == 0 && self.tube < n {
             // The trunk of a top. At every height the outline a band round the body would take, plus the ease the tightness gives;
             // from the armpits down it never narrows faster than cloth hangs, so it falls from the fullest of the chest and of the
@@ -1277,6 +1348,7 @@ impl Piece {
             let m = TUBE;
             let rows = (n - self.tube) / m - 1;
             let (top, hem) = t.top_span(d, r, &self.g);
+            let line = t.neckline(d, r, &self.g);
             let step = (top - hem) / rows as f32;
             let inv_step = 1.0 / step;
             let trunk_pts: Vec<(f32, f32, f32)> = (0..d.nb)
@@ -1309,7 +1381,7 @@ impl Piece {
                         sl.push((px, pz));
                     }
                 }
-                let near = 0.009 + (ease - 0.009) * ((top - y) * (1.0 / 0.08)).min(1.0);
+                let near = 0.009 + (ease - 0.009) * ((line.side - y) * (1.0 / 0.08)).clamp(0.0, 1.0);
                 let mut ring = [0.1f32; TUBE];
                 if sl.len() >= 3 {
                     for (dst, x) in ring.iter_mut().zip(outline(&sl, c, m)) {
@@ -1366,9 +1438,85 @@ impl Piece {
             for rr in 0..upper {
                 let fade = ((upper - rr) as f32 * (1.0 / 6.0)).min(1.0);
                 // the collar itself is not evened out towards the shoulders, or it stands off the neck
-                let slack = 0.002 + 0.45 * (rr as f32 * step);
+                let slack = 0.002 + 0.45 * (line.side - top + rr as f32 * step).max(0.0);
                 for a in 0..m {
                     rings[rr][a] = rings[rr][a].min(hull[rr][a] + slack).max(hull[rr][a] - 0.008) + 0.004 * fade;
+                }
+            }
+            // Round its opening it lies on the neck and the shoulders themselves: a band stretched round them would bridge the hollows there
+            let upper = (((top - line.front) + 0.08) * inv_step).ceil().min(rows as f32) as usize + 1;
+            let mut skin_r = vec![[0.0f32; TUBE]; upper];
+            for tri in t.body.tri.iter().filter(|q| q.iter().all(|v| matches!(t.class[*v as usize], 1 | 6))) {
+                let q = tri.map(|v| r.p[v as usize]);
+                let (low, high) = (q[0].y.min(q[1].y).min(q[2].y), q[0].y.max(q[1].y).max(q[2].y));
+                for rr in ((top - high) * inv_step).ceil().max(0.0) as usize..upper {
+                    let y = top - rr as f32 * step;
+                    if y < low {
+                        break;
+                    }
+                    // the stretch in which the triangle crosses this height, seen from the axis
+                    let mut ends = [(0.0f32, 0.0f32); 3];
+                    let mut e = 0;
+                    for (a, b) in [(q[0], q[1]), (q[1], q[2]), (q[2], q[0])] {
+                        if (a.y >= y) != (b.y >= y) && e < 3 {
+                            let f = (a.y - y) / (a.y - b.y);
+                            ends[e] = (a.x + (b.x - a.x) * f - c.0, a.z + (b.z - a.z) * f - c.1);
+                            e += 1;
+                        }
+                    }
+                    if e < 2 {
+                        continue;
+                    }
+                    let angle = |p: (f32, f32)| p.0.atan2(p.1).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * m as f32;
+                    let (mut a0, mut a1) = (angle(ends[0]), angle(ends[1]));
+                    if a0 > a1 {
+                        std::mem::swap(&mut a0, &mut a1);
+                    }
+                    if a1 - a0 > m as f32 * 0.5 {
+                        (a0, a1) = (a1, a0 + m as f32);
+                    }
+                    for k in a0.ceil() as usize..=a1.floor() as usize {
+                        let (sn, cs) = (k as f32 / m as f32 * std::f32::consts::TAU).sin_cos();
+                        let (dx, dz) = (ends[1].0 - ends[0].0, ends[1].1 - ends[0].1);
+                        let turn = sn * dz - cs * dx;
+                        if turn.abs() > 1e-7 {
+                            let far = (ends[0].0 * dz - ends[0].1 * dx) / turn;
+                            skin_r[rr][k % m] = skin_r[rr][k % m].max(far);
+                        }
+                    }
+                }
+            }
+            for rr in 0..upper {
+                let mut pull = [(0.0f32, 0.0f32); TUBE]; // how far in, and the least it must be from the axis
+                for a in 0..m {
+                    let (sn, cs) = (a as f32 / m as f32 * std::f32::consts::TAU).sin_cos();
+                    let deep = line.at(rings[rr][a] * sn, cs > 0.0) - (top - rr as f32 * step);
+                    let w = (1.0 - deep * (1.0 / 0.06)).clamp(0.0, 1.0);
+                    let w = w * w * (3.0 - 2.0 * w);
+                    let far = skin_r[rr][a].max(skin_r[rr][(a + 1) % m].min(skin_r[rr][(a + m - 1) % m]));
+                    // (only where the trunk is all round the place: at its edges, where the arms begin, nothing can be measured)
+                    let (up, below) = (skin_r[rr.saturating_sub(1)][a], skin_r[(rr + 1).min(upper - 1)][a]);
+                    if far > 0.0 && (w > 0.0 || [up, skin_r[rr][a], skin_r[rr][(a + 1) % m], skin_r[rr][(a + m - 1) % m]].iter().all(|r| *r > 0.0)) {
+                        // (where the shoulder slopes gently, a little off it is a lot sideways)
+                        let slope = match (up > 0.0, below > 0.0) {
+                            (true, true) => (below - up) * 0.5,
+                            (true, false) => far - up,
+                            (false, true) => below - far,
+                            _ => 0.0,
+                        } * inv_step;
+                        let off = (1.0 + slope * slope).sqrt().min(6.0);
+                        let to = (far + 0.0085 * off).max(rings[rr][a] - 0.035);
+                        pull[a] = ((to - rings[rr][a]).min(0.0) * w, (far + 0.0065 * off).min(rings[rr][a] + 0.012 + 0.03 * w));
+                    }
+                }
+                for _ in 0..3 {
+                    let was = pull;
+                    for a in 0..m {
+                        pull[a].0 = 0.5 * was[a].0 + 0.25 * (was[(a + 1) % m].0 + was[(a + m - 1) % m].0);
+                    }
+                }
+                for a in 0..m {
+                    rings[rr][a] = (rings[rr][a] + pull[a].0).max(pull[a].1);
                 }
             }
             // The caps of the shoulders are the lining of the tube: they lie just under it, everywhere, and end under the edge of the
@@ -1382,10 +1530,7 @@ impl Piece {
                 let (dx, dz) = (q.x - c.0, q.z - c.1);
                 let now = (dx * dx + dz * dz).sqrt().max(1e-5);
                 let inv_now = 1.0 / now;
-                let cs = dz * inv_now;
-
-                let scoop = self.g.scoop(cs);
-                let y = q.y.min(top - scoop - 0.006);
+                let y = q.y.min(line.at(q.x, dz > 0.0) - 0.006);
                 let fa = (dx.atan2(dz) * (1.0 / std::f32::consts::TAU)).rem_euclid(1.0) * m as f32;
                 let fr = ((top - y) * inv_step).clamp(0.0, rows as f32 - 0.001);
                 let a0 = fa as usize % m;
@@ -1412,33 +1557,60 @@ impl Piece {
                 }
             }
             let inv_m_tau = std::f32::consts::TAU / m as f32;
+            let radius = |a: usize, y: f32| {
+                let f = ((top - y) * inv_step).clamp(0.0, rows as f32 - 0.001);
+                let i = f as usize;
+                rings[i][a] * (1.0 - (f - i as f32)) + rings[i + 1][a] * (f - i as f32)
+            };
+            // where the opening for the neck meets the tube, all round: from above, the first place that is under its edge
+            let edge: [f32; TUBE] = std::array::from_fn(|a| {
+                let (sn, cs) = (a as f32 * inv_m_tau).sin_cos();
+                let over = |y: f32| y - line.at(radius(a, y) * sn, cs > 0.0);
+                let (mut y, mut was) = (top, over(top));
+                while was > 0.0 && y > line.front - 0.02 {
+                    let next = over(y - 0.003);
+                    if next <= 0.0 {
+                        y -= 0.003 * was / (was - next).max(1e-6);
+                        break;
+                    }
+                    (y, was) = (y - 0.003, next);
+                }
+                y
+            });
+            self.line = Some((line, c.1));
+            // evened out where it climbs the side of the neck; the point in front stays one
+            let mut edge = edge;
+            for _ in 0..8 {
+                let was = edge;
+                for a in 0..TUBE {
+                    let w = (1.6 * (a as f32 * inv_m_tau).sin().abs() - 0.35).clamp(0.0, 1.0);
+                    edge[a] += (0.5 * (was[(a + TUBE - 1) % TUBE] + was[(a + 1) % TUBE]) - was[a]) * 0.6 * w;
+                }
+            }
+            // and so is how far out it lies: the hollows and tendons of a neck are not seen in it
+            let far: [f32; TUBE] = std::array::from_fn(|a| radius(a, edge[a]));
+            let mut even = far;
+            for _ in 0..10 {
+                let was = even;
+                for a in 0..TUBE {
+                    even[a] = (0.5 * was[a] + 0.25 * (was[(a + TUBE - 1) % TUBE] + was[(a + 1) % TUBE])).max(far[a] - 0.004);
+                }
+            }
             let ring_trig: [(f32, f32, f32, f32); TUBE] = std::array::from_fn(|a| {
                 let (sn, cs) = (a as f32 * inv_m_tau).sin_cos();
-                let scoop = self.g.scoop(cs);
-                let s2 = 1.0 - cs * cs;
-                (sn, cs, scoop, 0.010 * s2 * s2)
+                (sn, cs, edge[a], even[a] - far[a])
             });
             let inv_rows = 1.0 / rows as f32;
             for row in 0..=rows {
                 let rt = row as f32 * inv_rows;
-                let rm = 1.0 - rt;
-                let rm2 = rm * rm;
-                let rm4 = rm2 * rm2;
                 let base_i = self.tube + row * m;
-                for (a, &(sn, cs, scoop, b_a)) in ring_trig.iter().enumerate() {
-                    // The neckline is an opening of its own, cut into the tube: how far down it comes at the nape, over the shoulders
-                    // (which is how wide it is) and in front, from close round the neck to a deep scoop.
-                    // Ease the collar over the high points of the shoulder
-                    // caps instead of making a notch at either end of the back.
-                    let bridge = b_a * rm4;
-                    let y = top - scoop - rt * (top - scoop - hem) + bridge;
-                    let f = ((top - y + bridge) * inv_step).clamp(0.0, rows as f32 - 0.001);
-                    let fi = f as usize;
-                    let ff = f - fi as f32;
-                    let rad = rings[fi][a] * (1.0 - ff) + rings[fi + 1][a] * ff;
+                for (a, &(sn, cs, edge, even)) in ring_trig.iter().enumerate() {
+                    let y = edge - rt * (edge - hem);
+                    let rad = radius(a, y) + even * (1.0 - (edge - y) * (1.0 / 0.05)).max(0.0);
                     p[base_i + a] = Vec3::new(c.0 + rad * sn, y, c.1 + rad * cs);
                 }
             }
+            round = Some((hull, top, inv_step, c));
         }
         self.finish_cut(&mut p, &out, t);
         // The last smoothing pass can sink a sleeve into the deltoid.
@@ -1490,6 +1662,37 @@ impl Piece {
                     p[i] = q + out[i]*(min_gap-(q-skin[i]).dot(out[i])).max(0.0);
                 }
             }
+        }
+        if self.g.kind() == 0 && self.tube < n {
+            self.feel_skin(t, r, &p, r.j[t.shoulders[0]].y);
+        }
+        if let (Some((hull, top, inv_step, c)), Some(cut)) = (round, self.g.collar()) {
+            let (tube, rows) = (&p[self.tube..], hull.len() - 1);
+            let around = |a: f32| {
+                let f = (a / std::f32::consts::TAU).rem_euclid(1.0) * TUBE as f32;
+                (f as usize % TUBE, (f as usize + 1) % TUBE, f.fract())
+            };
+            // how far the cloth is from the axis at a height, and the neck
+            let column = |a: usize, y: f32| {
+                let far = |row: usize| { let q = tube[row * TUBE + a]; ((q.x - c.0).powi(2) + (q.z - c.1).powi(2)).sqrt() };
+                let above = |row: usize| tube[row * TUBE + a].y;
+                if y >= above(0) {
+                    return far(0);
+                }
+                let row = (1..rows).find(|r| above(*r) <= y).unwrap_or(rows);
+                let f = ((above(row - 1) - y) / (above(row - 1) - above(row)).max(1e-5)).clamp(0.0, 1.0);
+                far(row - 1) * (1.0 - f) + far(row) * f
+            };
+            let edge = |a: f32| { let (i, k, f) = around(a); tube[i].y * (1.0 - f) + tube[k].y * f };
+            let out = |a: f32, y: f32| { let (i, k, f) = around(a); column(i, y) * (1.0 - f) + column(k, y) * f };
+            let skin = |a: f32, y: f32| {
+                let ((i, k, f), g) = (around(a), ((top - y) * inv_step).clamp(0.0, rows as f32 - 0.001));
+                let at = |row: usize| hull[row][i] * (1.0 - f) + hull[row][k] * f;
+                at(g as usize) * (1.0 - g.fract()) + at(g as usize + 1) * g.fract() - 0.009
+            };
+            let mut made = collar::Collar::cut(cut, c, &edge, &out, &skin);
+            made.pin(c, tube);
+            self.collar = Some(made);
         }
         let moved = if self.rest.len() == n { p.iter().zip(&self.rest).map(|(a, b)| a.distance(*b)).fold(0.0, f32::max) } else { f32::MAX };
         let rn = t.body.normals(&r.p);
@@ -1554,7 +1757,8 @@ impl Piece {
         self.sim.rest(&small);
     }
     // where a point of the garment belongs on the body as it stands now (hoisted invariants across all vertices)
-    fn place_into(&self, t: &Tailor, r: &Rest, pose: &Pose, body: &[Vec3], bn: &[Vec3], out: &mut Vec<Vec3>) {
+    // `flesh`: how far the tissue has moved each point of the body, if it moves
+    fn place_into(&self, t: &Tailor, r: &Rest, pose: &Pose, body: &[Vec3], bn: &[Vec3], flesh: &[Vec3], out: &mut Vec<Vec3>) {
         let n = self.bind.len();
         out.clear();
         out.reserve(n);
@@ -1585,12 +1789,94 @@ impl Piece {
                 out.push(b.at(body) + t.frame_of(body, bn, b) * b.off);
             }
         }
+        if !self.skin.is_empty() {
+            self.lie_on(body, bn, flesh, &mut out[self.tube..]);
+        }
+    }
+    // The trunk of a top hangs from the spine. What it rests on moves of its own, though: the shoulders with the arms, and the flesh.
+    fn lie_on(&self, body: &[Vec3], bn: &[Vec3], flesh: &[Vec3], out: &mut [Vec3]) {
+        let under = |i: usize, of: &[Vec3]| self.skin[i].iter().map(|(v, w)| of[*v as usize] * *w).sum::<Vec3>();
+        if !flesh.is_empty() {
+            // from above downwards: what hangs free goes with what it hangs from
+            let mut carry = [Vec3::ZERO; TUBE];
+            for (i, p) in out.iter_mut().enumerate() {
+                let (c, k) = (&mut carry[i % TUBE], self.rests[i]);
+                *c = under(i, flesh) * k + *c * ((1.0 - k) * 0.985);
+                *p += *c;
+            }
+        }
+        let n = self.high * TUBE;
+        let mut push = vec![(0.0f32, Vec3::ZERO); n];
+        for (i, q) in push.iter_mut().enumerate() {
+            let m = under(i, bn).normalize_or(Vec3::Y);
+            *q = ((0.006 - (out[i] - under(i, body)).dot(m)).clamp(0.0, 0.04) * self.bare[i], m);
+        }
+        for _ in 0..2 {
+            let was: Vec<f32> = push.iter().map(|q| q.0).collect();
+            for (i, q) in push.iter_mut().enumerate() {
+                let (row, a) = (i / TUBE * TUBE, i % TUBE);
+                let near = was[row + (a + 1) % TUBE] + was[row + (a + TUBE - 1) % TUBE] + was[if i >= TUBE { i - TUBE } else { i }] + was[if i + TUBE < n { i + TUBE } else { i }];
+                q.0 = q.0.max(near * 0.2 * self.bare[i]);
+            }
+        }
+        for (p, (far, m)) in out.iter_mut().zip(push) {
+            *p += m * far;
+        }
+    }
+    // which skin lies under each point of the trunk
+    fn feel_skin(&mut self, t: &Tailor, r: &Rest, p: &[Vec3], shoulder: f32) {
+        const HIGH: f32 = 0.02;
+        let ok = |v: usize| match t.class[v] { 1 | 6 => true, 2 | 3 => t.along[v] < 0.3, 4 | 5 => t.along[v] < 0.5, _ => false };
+        let all: Vec<u32> = (0..t.class.len() as u32).filter(|v| ok(*v as usize)).collect();
+        let low = all.iter().map(|v| r.p[*v as usize].y).fold(f32::MAX, f32::min);
+        let bin = |y: f32| ((y - low) / HIGH).max(0.0) as usize;
+        let mut bins: Vec<Vec<u32>> = vec![];
+        for v in all {
+            let k = bin(r.p[v as usize].y);
+            if bins.len() <= k {
+                bins.resize(k + 1, vec![]);
+            }
+            bins[k].push(v);
+        }
+        let tube = &p[self.tube..];
+        let mut far = vec![0.0f32; tube.len()];
+        self.skin = tube.iter().zip(&mut far).map(|(q, far)| {
+            let k = bin(q.y).min(bins.len() - 1);
+            let mut best = [(0u32, f32::MAX); 4];
+            for v in bins[k.saturating_sub(3)..(k + 4).min(bins.len())].iter().flatten() {
+                let d = r.p[*v as usize].distance_squared(*q);
+                if d < best[3].1 {
+                    best[3] = (*v, d);
+                    best.sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
+                }
+            }
+            *far = best[0].1.min(1.0).sqrt();
+            let sum: f32 = best.iter().map(|b| 1.0 / (b.1 + 1e-4)).sum();
+            best.map(|b| (b.0, 1.0 / (b.1 + 1e-4) / sum))
+        }).collect();
+        self.high = tube.chunks_exact(TUBE).position(|row| row[0].y < shoulder - 0.07).unwrap_or(0).min(30);
+        let sleeves = !self.g.sleeveless();
+        self.bare = self.skin[..self.high * TUBE].iter().map(|s| {
+            let arm: f32 = s.iter().filter(|q| matches!(t.class[q.0 as usize], 2 | 3)).map(|q| q.1).sum();
+            let out = s.iter().map(|q| r.p[q.0 as usize].x.abs() * q.1).sum::<f32>() / r.j[t.shoulders[0]].x.abs().max(0.08);
+            if sleeves { (1.0 - 1.2 * arm).max(0.0) * ((1.0 - out) * 6.0).clamp(0.0, 1.0) } else { 1.0 }
+        }).collect();
+        // it rests where it is nearest to the skin of all the way down from the shoulders
+        self.rests = vec![1.0; tube.len()];
+        for a in 0..TUBE {
+            let mut least = f32::MAX;
+            for i in (self.high * TUBE + a..tube.len()).step_by(TUBE) {
+                least = least.min(far[i]);
+                self.rests[i] = (-(far[i] - least) / 0.014).exp();
+            }
+        }
     }
 }
 
 #[derive(Default)]
 struct AdvanceScratch {
     bn: Vec<Vec3>,
+    flesh: Vec<Vec3>,
     home: Vec<Vec3>,
     out: Vec<Vec3>,
     under_nrm: Vec<Vec<Vec3>>,
@@ -1618,6 +1904,7 @@ struct Sewn {
     key: (u32, u32),     // the clothes and the body it was sewn for
     now: Vec<ClothVertex>,
     flap: Option<hang::Sheet>, // what of it hangs free
+    trunk: Option<(usize, Shell)>, // which piece is the top right under it, and that without its sleeves
 }
 pub struct Wardrobe {
     pub worn: Outfit,
@@ -1713,8 +2000,12 @@ impl Wardrobe {
             self.changed = next_change();
             self.sewn.key = (self.changed, s.made);
             self.sewn.flap = None;
+            self.sewn.trunk = self.pieces.iter().enumerate().filter(|(_, p)| p.g.kind() == 0).max_by_key(|(_, p)| p.g.layer).map(|(i, p)| {
+                let quads = p.quads.iter().filter(|q| q.iter().all(|v| *v as usize >= p.tube));
+                (i, Shell::new(p.rest.len(), quads.flat_map(|q| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]).filter(|t| t[1] != t[2]).collect()))
+            });
         }
-        let Sewn { mesh, under, at, now, flap, .. } = &mut self.sewn;
+        let Sewn { mesh, under, at, now, flap, trunk, .. } = &mut self.sewn;
         let (d, pieces) = (&s.d, &self.pieces);
         let live = |i: u32| match at.get(i as usize) {
             Some(&(k, j)) => pieces[k as usize].sim.x[j as usize],
@@ -1749,9 +2040,10 @@ impl Wardrobe {
         h.show(&mut x);
         // over what is worn under it, layer by layer
         let mut planes = vec![Plane::default(); x.len()];
-        for u in pieces.iter().filter(|u| u.g.kind() != 0) {
-            u.shell.normals_into(&u.sim.x, &mut self.scr.out);
-            u.shell.planes_with(&u.sim.x, &self.scr.out, &u.before, &x, 0.05, 0.006, &mut planes, &mut self.scr.planes);
+        let lower = pieces.iter().filter(|u| u.g.kind() != 0).map(|u| (u, &u.shell));
+        for (u, shell) in lower.chain(trunk.as_ref().map(|(i, shell)| (&pieces[*i], shell))) {
+            shell.normals_into(&u.sim.x, &mut self.scr.out);
+            shell.planes_with(&u.sim.x, &self.scr.out, &u.before, &x, 0.05, 0.006, &mut planes, &mut self.scr.planes);
             for (p, pl) in x.iter_mut().zip(&planes).filter(|q| q.1.r > 0.0) {
                 *p += pl.n * (pl.r - (*p - pl.p).dot(pl.n)).max(0.0);
             }
@@ -2140,6 +2432,10 @@ impl Wardrobe {
             self.limbs = None;
         }
         t.body.normals_into(body, &mut self.scr.bn);
+        self.scr.flesh.clear();
+        if let Some(soft) = s.soft.as_ref().filter(|_| s.soft_on && !self.few) {
+            soft.moved(d.nb, &mut self.scr.flesh);
+        }
         // Snap to the animated anchors on teleports and after suspended frames.
         // (a runner covers more than 0.3 m in one long picture: what counts as a teleport grows with the time that passed)
         let far = 0.3f32.max(dt * 12.0);
@@ -2162,7 +2458,7 @@ impl Wardrobe {
         let few = self.few;
         for p in self.pieces.iter_mut().filter(|p| !p.placed || again || few && p.hang.is_none()) {
             let mut x = std::mem::take(&mut p.sim.x);
-            p.place_into(t, &s.rest, &s.pose, body, &self.scr.bn, &mut x);
+            p.place_into(t, &s.rest, &s.pose, body, &self.scr.bn, &self.scr.flesh, &mut x);
             let (m, feel) = (p.around, p.feel());
             let pattern = if m > 0 { p.coarse(&p.rest) } else { vec![] };
             if let (Some(h), Some(limbs)) = (&mut p.hang, &self.limbs) {
@@ -2203,7 +2499,7 @@ impl Wardrobe {
                 continue;
             }
             let n = p.bind.len();
-            p.place_into(t, &s.rest, &s.pose, body, &self.scr.bn, &mut self.scr.home);
+            p.place_into(t, &s.rest, &s.pose, body, &self.scr.bn, &self.scr.flesh, &mut self.scr.home);
             let frozen = self.hold || p.g.design[5] <= 0.0001;
             let (m, feel) = (p.around, p.feel());
             let hangs = if let (Some(h), Some(limbs)) = (&mut p.hang, &self.limbs) {
@@ -2407,9 +2703,13 @@ impl Draw {
         let DrawScratch { v, ix, now, sum, squeeze, normals } = &mut *s;
         v.clear();
         ix.clear();
-        for p in &w.pieces {
+        for (k, p) in w.pieces.iter().enumerate() {
             let from = v.len() as u32;
             p.points_with(v, w.inspect, sum, squeeze, normals);
+            if let Some(c) = p.collar.as_ref().filter(|_| !w.inspect) {
+                let over = w.pieces.iter().enumerate().filter(|(i, o)| *i != k && o.g.layer > p.g.layer).find_map(|(_, o)| o.line);
+                c.show(&p.g, &p.sim.x[p.tube..], over, v, ix);
+            }
             if p.g.sleeveless() {
                 // (what lies in an armhole altogether is no cloth; cloth.wgsl cuts the rest along the edge)
                 ix.extend(p.sim.tri.iter().filter(|t| t.iter().any(|i| p.grain[*i as usize][2] < -10.0)).flatten().map(|i| i + from));
@@ -2664,6 +2964,62 @@ mod hang_tests {
     use super::*;
     use crate::creator::settle::Settle;
     use crate::keys_test::Try;
+
+    // On every build the opening of a top lies on the shoulders beside the neck and the cloth round it on the skin
+    #[test]
+    fn necklines_lie_on_the_shoulders() {
+        needs!(Assets);
+        let mut t = Try::new();
+        t.begin("necklines");
+        for (sex, weight) in [(0.0, 0.2), (0.0, 0.5), (0.0, 1.2), (1.0, 0.2), (1.0, 0.5), (1.0, 1.2)] {
+            t.sc.c.base.m[0] = sex;
+            t.sc.c.base.m[3] = weight;
+            t.sc.reshape();
+            for top in ["crop top", "vest", "t-shirt", "shirt", "blouse", "sweater", "jacket", "dress", "long coat"] {
+                t.sc.cloth.read("top", top);
+                t.sc.cloth.read("bottom", "trousers");
+                (0..20).for_each(|_| t.go(glam::Vec2::ZERO, None, 1, 1.0 / 60.0));
+                let s = &t.sc;
+                let p = s.cloth.pieces.iter().find(|p| p.g.kind() == 0).unwrap();
+                let (line, who) = (p.line.unwrap().0, format!("{top}, sex {sex}, weight {weight}"));
+                let shoulder = s.rest.j[s.d.bone("upperarm01.L")].x.abs();
+                assert!(line.half > 0.055 && line.half < 0.75 * shoulder, "{who}: opens {:.3} beside the middle, the shoulder is at {shoulder:.3}", line.half);
+                assert!(line.front < line.back && line.back < line.side, "{who}: {:.3} {:.3} {:.3}", line.front, line.back, line.side);
+                let off = p.sim.x[p.tube..].iter().zip(&p.skin).take(TUBE).map(|(x, l)| x.distance(l.iter().map(|(v, w)| s.body[*v as usize] * *w).sum()));
+                let off = off.fold(0.0, f32::max);
+                assert!(off < 0.035, "{who}: the edge stands {:.0} mm off the skin", off * 1000.0);
+                assert_eq!(p.collar.is_some(), matches!(top, "shirt" | "blouse" | "jacket" | "long coat"), "{who}");
+            }
+        }
+    }
+    // The flesh under a top is seen to move in it
+    #[test]
+    fn a_top_goes_with_the_flesh() {
+        needs!(Assets);
+        let mut t = Try::new();
+        t.begin("flesh in a shirt");
+        t.sc.c.base.m[3] = 1.1;
+        t.sc.reshape();
+        t.sc.cloth.read("top", "t-shirt");
+        t.sc.cloth.read("bottom", "trousers");
+        let (mut cloth, mut flesh) = (0.0f32, 0.0f32);
+        for k in 0..150 {
+            t.go(glam::Vec2::Y, None, 2, 1.0 / 60.0);
+            let s = &t.sc;
+            let p = s.cloth.pieces.iter().find(|p| p.g.kind() == 0).unwrap();
+            let tailor = s.cloth.tailor.as_ref().unwrap();
+            let (bn, mut moved, mut with, mut without) = (tailor.body.normals(&s.body), vec![], vec![], vec![]);
+            s.soft.as_ref().unwrap().moved(s.d.nb, &mut moved);
+            p.place_into(tailor, &s.rest, &s.pose, &s.body, &bn, &moved, &mut with);
+            p.place_into(tailor, &s.rest, &s.pose, &s.body, &bn, &[], &mut without);
+            if k > 60 {
+                cloth = with.iter().zip(&without).map(|(a, b)| a.distance(*b)).fold(cloth, f32::max);
+                flesh = p.skin.iter().flatten().map(|(v, _)| moved[*v as usize].length()).fold(flesh, f32::max);
+            }
+        }
+        assert!(flesh > 0.012, "the flesh moves {:.0} mm", flesh * 1000.0);
+        assert!(cloth > 0.7 * flesh, "the flesh moves {:.0} mm, the shirt {:.0}", flesh * 1000.0, cloth * 1000.0);
+    }
 
     // Whatever they do, what hangs round their legs hangs round their legs: both legs stay in it, it does not come apart, it is not
     // left behind. Standing, walking, running and stopping, sitting down, lying down

@@ -1173,11 +1173,12 @@ impl Rig {
 // Every point of the soft regions is a weight on a spring around the place the skeleton wants it to be. Neighbours pull on each other, so a
 // knock travels through the tissue as a wave; every region keeps its volume, so what is pushed in on one side comes out on the other.
 // How far a point can go, and how slowly it swings, comes from how much fat lies under it.
+const CALM: f32 = 0.20; // how soon it comes to rest: 1 would be without a single swing
 pub struct Soft {
     v: Vec<u32>,         // which points
     amp: Vec<f32>,       // how much of the motion shows
     w2: Vec<f32>,        // spring
-    damp: Vec<f32>,      // 2.0 * 0.34 * sqrt(w2)
+    damp: Vec<f32>,      // 2.0 * CALM * sqrt(w2)
     reach: Vec<f32>,     // metres
     inv_reach: Vec<f32>, // 1.0 / reach
     region: Vec<u8>,
@@ -1189,13 +1190,14 @@ pub struct Soft {
     turn: Vec<Quat>,
     nrm: Vec<Vec3>,
     off: Vec<Vec3>,
+    shown: Vec<Vec3>,    // how far each point is from where the skeleton alone puts it
     ready: bool,
     touch: touch::Touch, // what presses on it
 }
 impl Soft {
     pub fn new(d: &Data, r: &Rest, c: &Person) -> Soft {
         let mut most: Vec<f32> = vec![];
-        let mut s = Soft { v: vec![], amp: vec![], w2: vec![], damp: vec![], reach: vec![], inv_reach: vec![], region: vec![], link: vec![], x: vec![], vel: vec![], before: vec![], aim: vec![], turn: vec![], nrm: vec![], off: vec![], ready: false, touch: touch::Touch::new(d, r, &[], &[], vec![]) };
+        let mut s = Soft { v: vec![], amp: vec![], w2: vec![], damp: vec![], reach: vec![], inv_reach: vec![], region: vec![], link: vec![], x: vec![], vel: vec![], before: vec![], aim: vec![], turn: vec![], nrm: vec![], off: vec![], shown: vec![], ready: false, touch: touch::Touch::new(d, r, &[], &[], vec![]) };
         let mut at = vec![u32::MAX; d.nb]; // u32::MAX: firm flesh, it does not move; u32::MAX - 1: no neighbour
         for v in 0..d.nb {
             let m = &d.soft[v];
@@ -1212,18 +1214,18 @@ impl Soft {
                 continue;
             }
             // the layer every body has, plus what this body carries
-            let own = [0.004, 0.012, 0.004, 0.007, 0.004, 0.003][best.0];
+            let own = [0.007, 0.017, 0.007, 0.013, 0.006, 0.004][best.0];
             let depth = own + r.fat[v].min(0.12);
             let rec = c.own[if best.0 == 4 { 2 } else if best.0 == 3 || best.0 == 5 { 4 } else { 1 }].as_ref().unwrap_or(&c.base);
             let firm = 1.0 - 0.45 * rec.m[2].min(1.0) * (1.0 - rec.m[3]).clamp(0.2, 1.0);
             let thick = (depth / 0.05).min(1.6);
             at[v] = s.v.len() as u32;
             s.v.push(v as u32);
-            s.amp.push((sum.min(1.5) * firm * (0.25 + 0.75 * thick.min(1.0))).min(1.2));
-            let hz = 5.7 - 2.5 * (thick / 1.6).sqrt() + if best.0 == 2 { 0.6 } else { 0.0 };
+            s.amp.push((sum.min(1.5) * firm * (0.40 + 0.60 * thick.min(1.0))).min(1.3));
+            let hz = [4.7, 4.6, 4.1, 4.9, 5.4, 5.7][best.0] - [2.0, 1.8, 1.6, 1.8, 1.9, 1.6][best.0] * (thick / 1.6).sqrt();
             let w = hz * std::f32::consts::TAU;
             s.w2.push(w * w);
-            s.reach.push(0.005 + depth * [0.40, 0.42, 0.30, 0.34, 0.34, 0.25][best.0]);
+            s.reach.push(0.007 + depth * [0.72, 0.66, 0.80, 0.62, 0.50, 0.34][best.0]);
             s.region.push(best.0 as u8 * 2 + (d.pos[v].x < 0.0) as u8);
             // how far it can be pressed: muscle and skin give as well, towards the edge of the tissue nothing does
             most.push(([0.020, 0.030, 0.012, 0.026, 0.010, 0.012][best.0] + 0.55 * r.fat[v].min(0.12)) * (sum * 1.6).min(1.0));
@@ -1253,7 +1255,7 @@ impl Soft {
             (s.amp, s.reach, s.w2) = (a, b, c);
             most = around(&most);
         }
-        s.damp = s.w2.iter().map(|&w2| 2.0 * 0.34 * w2.sqrt()).collect();
+        s.damp = s.w2.iter().map(|&w2| 2.0 * CALM * w2.sqrt()).collect();
         s.inv_reach = s.reach.iter().map(|&r| 1.0 / r).collect();
         let n = s.v.len();
         s.x = vec![Vec3::ZERO; n];
@@ -1263,6 +1265,7 @@ impl Soft {
         s.turn = vec![Quat::IDENTITY; n];
         s.nrm = s.x.clone();
         s.off = s.x.clone();
+        s.shown = s.x.clone();
         s.touch = touch::Touch::new(d, r, &s.v, &s.region, most);
         s
     }
@@ -1275,6 +1278,7 @@ impl Soft {
         for (dst, &v) in self.aim.iter_mut().zip(&self.v) {
             *dst = body[v as usize];
         }
+        self.shown.copy_from_slice(&self.aim);
         for i in 0..n {
             let v = self.v[i] as usize;
             let q = pose.r[d.bi[v][0] as usize];
@@ -1338,6 +1342,15 @@ impl Soft {
                 o *= top * (l * self.inv_reach[i]).tanh() / l; // never past what the tissue allows
             }
             body[self.v[i] as usize] = self.aim[i] + o;
+            self.shown[i] = self.aim[i] + o - self.shown[i];
+        }
+    }
+    // the same for every point of the body: what lies on the flesh goes along with it
+    pub fn moved(&self, nb: usize, out: &mut Vec<Vec3>) {
+        out.clear();
+        out.resize(nb, Vec3::ZERO);
+        for (o, &v) in self.shown.iter().zip(&self.v) {
+            out[v as usize] = *o;
         }
     }
     // a slider moved: the new tissue goes on swinging where the old one was
