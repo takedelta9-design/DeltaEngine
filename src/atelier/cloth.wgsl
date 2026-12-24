@@ -9,7 +9,7 @@ struct Params {
     n: vec4<u32>,         // points, triangles, body points, small steps
     block_at: vec4<f32>,  // xyz, there is one
     block_way: vec4<f32>, // xyz, half width
-    span: vec4<f32>,      // from, to, -, -
+    span: vec4<f32>,      // from, to, 1: it is being put on (it gives where it is tight, and does not slip), -
     grid_lo: vec4<f32>,   // xyz, cell
     grid: vec4<u32>,      // cells x y z, body triangles
     colour: vec4<f32>,    // rgb, what it shines like
@@ -273,7 +273,19 @@ fn find_self(@builtin(global_invocation_id) id: vec3<u32>) {
         let reach = THICK + min(length(pts[i].v - pts[v.x].v) * u.a.y, 0.008);
         if (d >= reach * reach || d >= far[7]) { continue; }
         var tt = t;
-        if (dot(to, cross(b - a, c - a)) < 0.0) { tt = t | 0x80000000u; }
+        var over = dot(to, cross(b - a, c - a));
+        // What the body carries knows how it lay when it was put on. Layers that lay close then belong on the sides they had: a bit that was
+        // turned inside out in a run finds its way back instead of being held there
+        if (carried[i * 2u].w > 0.0) {
+            let ha = carried[v.x * 2u + 1u].xyz;
+            let hb = carried[v.y * 2u + 1u].xyz;
+            let hc = carried[v.z * 2u + 1u].xyz;
+            let hp = carried[i * 2u + 1u].xyz;
+            let hs = closest(hp, ha, hb, hc);
+            let ht = hp - (ha * hs.x + hb * hs.y + hc * hs.z);
+            if (dot(ht, ht) < 0.02 * 0.02) { over = dot(ht, cross(hb - ha, hc - ha)); }
+        }
+        if (over < 0.0) { tt = t | 0x80000000u; }
         for (var k = 0u; k < 8u; k++) {
             if (d < far[k]) {
                 let od = far[k];
@@ -334,7 +346,7 @@ fn weave(@builtin(global_invocation_id) id: vec3<u32>) {
         let dir = (x1 - x0) * ka + (x2 - x0) * kc;
         let len = length(dir);
         if (len < 1e-9) { continue; }
-        let stiff = select(u.a.z * GIVE, u.a.z, len > 1.0);
+        let stiff = select(u.a.z * GIVE, u.a.z * select(1.0, 0.05, u.span.z > 0.5 && len > 1.01), len > 1.0);
         let g = dir / len;
         let g1 = g * ka;
         let g2 = g * kc;
@@ -458,6 +470,10 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             if (l > u.c.w * h) {
                 p.x = p.q + went * (u.c.w * h / l);
             }
+            // (it is held where it was drawn: something tight would slip off upwards before there is any grip)
+            let lift = min(p.high - p.x.y, 0.0) * (1.0 - exp(-h * 90.0));
+            p.x.y += lift;
+            p.q.y += lift;
             if (p.grip == 1u) {
                 p.x.y = clamp(p.x.y, p.high - 0.004, p.high + 0.004);
             }
@@ -471,6 +487,10 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             if (l > was.w) {
                 p.x = home + off * (was.w / l);
             }
+            // and by and by it hangs as it did: small folds do not stay crumpled. (No speed comes from this: it is laid right, not pulled)
+            let back = (home - p.x) * (1.0 - exp(-h * mix(6.0, 1.2, clamp(was.w / 0.15, 0.0, 1.0))));
+            p.x += back;
+            p.q += back;
         }
         // the skin where it is at this moment: the two nearest of the eight, the second only as another way out (arm and ribs)
         let t = now();
@@ -524,7 +544,7 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
                 slid -= out * dot(slid, out);
                 let l = length(slid);
                 if (l > 1e-9) {
-                    p.x -= slid * select(min(u.c.z * max(push, 2.0e-6) / l, 1.0), 1.0, p.grip == 1u);
+                    p.x -= slid * select(min(u.c.z * max(push, 2.0e-6) / l, 1.0), 1.0, p.grip == 1u || u.span.z > 0.5);
                 }
             }
         }

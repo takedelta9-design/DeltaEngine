@@ -57,7 +57,7 @@ struct Piece {
     home: Vec<Home>, // once it is on: what carries every point
     were: Vec<Vec3>, // where that was a picture ago
     joins: Vec<Vec<u32>>, // the points next to each
-    grip: Vec<bool>,
+    cloth: Cloth,
 }
 // Once it is on, clothing goes where the body goes, like the skin does; only what hangs loose is left to swing, as far as it is loose
 struct Home {
@@ -178,7 +178,7 @@ pub fn step(s: &mut Scene, dt: f32) {
                     (0..3).for_each(|k| joins[t[k] as usize].extend([t[(k + 1) % 3], t[(k + 2) % 3]]));
                 }
                 let held = cloth.pins.iter().map(|p| p.1).collect();
-                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff, age: 0.0, sewn, home: vec![], were: vec![], joins, grip: cloth.grip }));
+                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff, age: 0.0, sewn, home: vec![], were: vec![], joins, cloth }));
             }
             let p = r.on[k].as_mut().unwrap();
             for (held, g) in p.held.iter_mut().zip(&p.grips) {
@@ -192,6 +192,7 @@ pub fn step(s: &mut Scene, dt: f32) {
             }
             let body = Body { was: &r.was, now: &s.body, tris: &r.tris };
             p.sim.ease = 0.0;
+            p.sim.putting = p.sewn && p.home.is_empty() && r.design.as_ref().is_some_and(|d| d.1 == Hold::Hang);
             if p.sewn && p.age < CLOSING {
                 // slow as long as the seams are open, then faster and faster until it is simply on
                 p.sim.ease = 0.7 + 3.0 * (p.age / CLOSING - 0.75).max(0.0);
@@ -202,8 +203,14 @@ pub fn step(s: &mut Scene, dt: f32) {
             if hang && p.home.is_empty() {
                 r.dressing = true;
                 if p.age > CLOSING + 0.5 {
-                    let at = p.sim.read(&dv, &q).0;
-                    p.home = homes(s, &at, &p.joins, &p.grip);
+                    let mut at = p.sim.read(&dv, &q).0;
+                    if p.sewn {
+                        let moved = p.cloth.iron(&mut at, &p.cloth.keep);
+                        p.cloth.fit(&at);
+                        p.sim.refit(&q, &p.cloth);
+                        p.sim.put(&q, &moved.iter().map(|i| (*i, at[*i])).collect::<Vec<_>>());
+                    }
+                    p.home = homes(s, &at, &p.joins, &p.cloth.grip);
                     p.were = carried(s, &p.home);
                 }
             }
@@ -486,6 +493,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
     let at = at + Vec3::Y * s.rest.floor;
     let (cuts, same, drawn) = p.cut_all();
     let (mut pos, mut tris, mut uv, mut pins, mut snug) = (vec![], vec![], vec![], vec![], vec![]);
+    let mut keep: Vec<u32> = vec![];
     let mut put: Vec<(bool, Vec2, Vec2)> = vec![];
     let mut first = vec![0u32; cuts.len()];
     let mut n = 0;
@@ -529,6 +537,9 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         uv.extend(c.tris.iter().map(|t| t.map(|i| c.flat[i as usize])));
         tris.extend(c.tris.iter().map(|t| t.map(|k| k + first[i])));
         snug.extend(piece.snug(c, ELASTIC));
+        if drawn.iter().any(|d| d.piece == i && d.pleats) {
+            keep.extend(first[i]..pos.len() as u32);
+        }
         // sewn pieces hold each other: only what was pinned on purpose is held in the air
         match hold {
             Hold::Flat => pins.extend((first[i]..pos.len() as u32).map(|k| (k, true))),
@@ -585,6 +596,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         tris.retain(|_| kept(&mut i));
         uv.retain(|_| kept(&mut j));
         snug.retain(|_| kept(&mut k));
+        keep.iter_mut().for_each(|i| *i = name[*i as usize]);
         for q in &mut pins {
             q.0 = name[q.0 as usize];
         }
@@ -597,6 +609,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
     if hold != Hold::Flat {
         snug.iter().enumerate().filter_map(|(t, e)| Some((t, (*e)?))).for_each(|(t, (way, share))| cloth.snug(t, way, share));
     }
+    keep.into_iter().for_each(|i| cloth.keep[i as usize] = true);
     let mut hooks = vec![];
     for (i, whole) in pins {
         let q = cloth.pos[i as usize];

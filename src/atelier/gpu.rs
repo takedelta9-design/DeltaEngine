@@ -28,6 +28,8 @@ pub struct Sim {
     end: Vec<(wgpu::ComputePipeline, wgpu::BindGroup, u32)>,  // leash, layers, settle
     finish: (wgpu::ComputePipeline, wgpu::BindGroup, u32),
     pins: Vec<Vec3>, // where they were held a picture ago
+    pub putting: bool, // it is being put on
+    threads: (wgpu::Buffer, Vec<(u64, usize)>), // and where in it each colour begins: which triangles
     pub loose: bool, // nothing carries it (yet)
     pub ease: f32, // the most speed of any point, m/s, while it is put on; 0: it is on
 }
@@ -92,7 +94,7 @@ impl Sim {
 
         let storage = |label, size: u64, extra: U| dv.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: U::STORAGE | U::COPY_DST | U::COPY_SRC | extra, mapped_at_creation: false });
         let filled = |label, data: &[u32], usage: U| dv.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(data), usage });
-        let state = filled("cloth points", &state, U::STORAGE | U::COPY_SRC);
+        let state = filled("cloth points", &state, U::STORAGE | U::COPY_SRC | U::COPY_DST);
         let topo = filled("cloth topology", &topo, U::STORAGE);
         let params = dv.create_buffer(&wgpu::BufferDescriptor { label: Some("cloth params"), size: 176, usage: U::UNIFORM | U::COPY_DST, mapped_at_creation: false });
         let body = storage("cloth body", (body_points * 3 + c.pins.len().max(1) * 2) as u64 * 16, U::empty());
@@ -133,7 +135,7 @@ impl Sim {
             (0..4).for_each(|k| d[4 + k] = c.hinges[i].k[k].to_bits());
             d[8] = c.hinges[i].area.to_bits();
         });
-        let tris = filled("cloth threads", &tris, U::STORAGE);
+        let tris = filled("cloth threads", &tris, U::STORAGE | U::COPY_DST);
         let hinges = filled("cloth bends", &hinges, U::STORAGE);
 
         let m = dv.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cloth"), source: wgpu::ShaderSource::Wgsl(include_str!("cloth.wgsl").into()) });
@@ -158,7 +160,7 @@ impl Sim {
             let g = bind(&p, names, None);
             (p, g, (count as u32).div_ceil(64))
         };
-        let once = vec![one("find_body", &[0, 1, 5, 6, 7, 11], n), one("insert_tris", &[0, 1, 4, 8], nt), one("find_self", &[0, 1, 4, 7, 8], n)];
+        let once = vec![one("find_body", &[0, 1, 5, 6, 7, 11], n), one("insert_tris", &[0, 1, 4, 8], nt), one("find_self", &[0, 1, 4, 7, 8, 11], n)];
         let start = vec![one("tick", &[7], 1), one("predict", &[0, 1, 5, 7, 11], n)];
         let mut hold = vec![];
         for (entry, binding, at) in [("weave", 2u32, &tri_at), ("bend", 3, &hinge_at)] {
@@ -170,12 +172,29 @@ impl Sim {
         }
         let end = vec![one("leash", &[0, 1], n), one("layers", &[0, 1, 4, 7], n), one("settle", &[0, 1, 5, 6, 7, 11], n)];
         let finish = one("finish", &[0, 1, 4, 9, 10], n);
-        Sim { verts, old, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, carried, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect(), loose: true, ease: 0.0 }
+        Sim { verts, old, index, indices, points: n, n: [n, nt, body_points], state, params, body, bgrid, carried, work, hash, once, start, hold, end, finish, pins: c.pins.iter().map(|p| p.1).collect(), putting: false, threads: (tris.clone(), tri_at.iter().zip(&tri_groups).flat_map(|(at, g)| g.iter().enumerate().map(|(k, i)| (at.0 + k as u64 * 32, *i))).collect()), loose: true, ease: 0.0 }
     }
 
     // where the body carries every point: a picture ago and how far off it may be, now and how firmly it goes along
     pub fn carry(&self, q: &wgpu::Queue, all: &[[[f32; 4]; 2]]) {
         q.write_buffer(&self.carried, 0, bytemuck::cast_slice(all));
+    }
+
+    // another size and softness for the triangles (as `Cloth::rest`)
+    pub fn refit(&self, q: &wgpu::Queue, c: &Cloth) {
+        for &(at, i) in &self.threads.1 {
+            let r = c.rest[i];
+            q.write_buffer(&self.threads.0, at + 12, bytemuck::cast_slice(&[c.area[i] * c.soft[i], r[0], r[1], r[2], r[3]]));
+        }
+    }
+    // the points somewhere else, at rest
+    pub fn put(&self, q: &wgpu::Queue, at: &[(usize, Vec3)]) {
+        for (i, p) in at {
+            let o = *i as u64 * 64;
+            q.write_buffer(&self.state, o, bytemuck::cast_slice(&[p.x, p.y, p.z]));
+            q.write_buffer(&self.state, o + 16, bytemuck::cast_slice(&[0.0f32; 3]));
+            q.write_buffer(&self.state, o + 32, bytemuck::cast_slice(&[p.x, p.y, p.z]));
+        }
     }
 
     // one picture on. pins: where they are held now, in the order the cloth was pinned
@@ -230,7 +249,7 @@ impl Sim {
             u([self.n[0] as u32, self.n[1] as u32, self.n[2] as u32, steps as u32]),
             v(block.at, if around.block.is_some() { 1.0 } else { 0.0 }),
             v(block.way, block.half),
-            [block.span.0, block.span.1, 0.0, 0.0],
+            [block.span.0, block.span.1, if self.putting { 1.0 } else { 0.0 }, 0.0],
             v(lo, cell),
             u([grid.dim[0] as u32, grid.dim[1] as u32, grid.dim[2] as u32, body.tris.len() as u32]),
             [f.colour[0], f.colour[1], f.colour[2], f.made as f32],

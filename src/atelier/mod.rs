@@ -78,6 +78,7 @@ pub struct Cloth {
     pub area: Vec<f32>,
     pub hinges: Vec<Hinge>,
     pub soft: Vec<f32>,   // of each triangle: how much softer than the fabric (1: as it is)
+    pub keep: Vec<bool>,  // of each point: near a crease that is meant
     pub grip: Vec<bool>,  // of each point: it does not slide on the skin
     pub close: Vec<Vec<u32>>, // the points two edges or fewer away: they are not "the cloth touching itself"
 }
@@ -137,8 +138,8 @@ impl Cloth {
                 l
             })
             .collect();
-        let (soft, grip) = (vec![1.0; area.len()], vec![false; n]);
-        Cloth { pos, tris, uv, soft, grip, pins: vec![], leash: vec![], rest, area, hinges, close }
+        let (soft, grip, keep) = (vec![1.0; area.len()], vec![false; n], vec![false; n]);
+        Cloth { pos, tris, uv, soft, keep, grip, pins: vec![], leash: vec![], rest, area, hinges, close }
     }
     pub fn pin(&mut self, i: u32, at: Vec3) {
         self.pos[i as usize] = at;
@@ -152,6 +153,51 @@ impl Cloth {
         self.rest[t] = [e2.y / det, -e2.x / det, -e1.y / det, e1.x / det];
         self.soft[t] = 0.08;
         self.tris[t].iter().for_each(|i| self.grip[*i as usize] = true);
+    }
+    // It is on: where it is too small for who wears it, it is that much bigger from now on. Else it would creep to where they are thinner
+    pub fn fit(&mut self, at: &[Vec3]) {
+        for (t, r) in self.tris.iter().zip(&mut self.rest) {
+            let [a, b, c] = t.map(|i| at[i as usize]);
+            for k in 0..2 {
+                let long = ((b - a) * r[k] + (c - a) * r[k + 2]).length();
+                if long > 1.01 {
+                    r[k] *= 1.01 / long;
+                    r[k + 2] *= 1.01 / long;
+                }
+            }
+        }
+    }
+    // Bits that are folded right over are laid flat between what is round them. keep: creases that are meant. The points that moved
+    pub fn iron(&self, at: &mut [Vec3], keep: &[bool]) -> Vec<usize> {
+        let mut moved = std::collections::BTreeSet::new();
+        for _ in 0..24 {
+            let face = |a: u32, b: u32, c: u32, at: &[Vec3]| (at[b as usize] - at[a as usize]).cross(at[c as usize] - at[a as usize]);
+            let mut bad = vec![false; at.len()];
+            for h in &self.hinges {
+                let [a, b, c, d] = h.v;
+                let (m, n) = (face(a, b, c, at), face(b, a, d, at));
+                if m.dot(n) < -0.1 * m.length() * n.length() {
+                    h.v.iter().for_each(|i| bad[*i as usize] |= !keep[*i as usize]);
+                }
+            }
+            if !bad.contains(&true) {
+                break;
+            }
+            let mut sum = vec![(Vec3::ZERO, 0.0f32); at.len()];
+            for t in &self.tris {
+                for k in 0..3 {
+                    for o in [t[(k + 1) % 3], t[(k + 2) % 3]] {
+                        let s = &mut sum[t[k] as usize];
+                        *s = (s.0 + at[o as usize], s.1 + 1.0);
+                    }
+                }
+            }
+            for i in (0..at.len()).filter(|i| bad[*i] && sum[*i].1 > 0.0) {
+                at[i] = at[i].lerp(sum[i].0 / sum[i].1, 0.7);
+                moved.insert(i);
+            }
+        }
+        moved.into_iter().collect()
     }
     // kilograms at every point
     pub fn mass(&self, density: f32) -> Vec<f32> {
