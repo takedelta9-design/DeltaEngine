@@ -1,12 +1,14 @@
 // PHOTON WEAVE — Adaptive Half-to-4x Resolution Hardware Vulkan RT Reflections (rt_refl.wgsl).
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
+#[derive(Clone)]
 pub struct RtRefl {
     pub samp: wgpu::Sampler,
     views: [wgpu::TextureView; 2],
     pipe: wgpu::ComputePipeline,
-    bg: [wgpu::BindGroup; 2],
+    bg: [view::Bound; 2],
     last: std::cell::Cell<usize>,
     w: u32,
     h: u32,
@@ -32,7 +34,7 @@ impl RtRefl {
     ) -> Self {
         let d = &gpu.device;
         let mk = |label: &str| {
-            d.create_texture(&wgpu::TextureDescriptor {
+            d.own_texture(Kind::Past(view::SCENE), &wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
                 mip_level_count: 1,
@@ -121,5 +123,12 @@ impl RtRefl {
     #[allow(dead_code)]
     pub fn entries(&self) -> [wgpu::BindGroupEntry<'_>; 2] {
         self.entries_for(self.cur_idx())
+    }
+}
+impl Twin for RtRefl {
+    fn twin(&self, s: &Swap) -> RtRefl {
+        let views = self.views.twin(s);
+        let size = views[0].texture().size();
+        RtRefl { views, last: Default::default(), w: size.width, h: size.height, ..self.clone() }
     }
 }

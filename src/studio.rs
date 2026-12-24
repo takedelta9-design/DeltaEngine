@@ -109,6 +109,8 @@ pub struct Tex {
     pub bg: wgpu::BindGroup,
 }
 // Per-NPC lightweight GPU state sharing Studio's compiled pipelines, mesh topology, and full-res MRT/SSS targets.
+// For which moment (view.rs) somebody's skin, clothes and hair are on the card, and what share of their hair: two eyes see the same body
+type Done = std::cell::Cell<Option<(u32, f32)>>;
 pub struct CharGpu {
     ub: wgpu::Buffer,
     cage: wgpu::Buffer,
@@ -123,12 +125,13 @@ pub struct CharGpu {
     near_ub: [wgpu::Buffer; 2],
     near_bg: [wgpu::BindGroup; 2],
     day_ub: wgpu::Buffer,
-    day_bg: std::cell::OnceCell<wgpu::BindGroup>,
+    day_bg: std::cell::OnceCell<crate::view::Bound>,
     seed_ub: wgpu::Buffer,
-    seed_bg: std::cell::OnceCell<wgpu::BindGroup>,
+    seed_bg: std::cell::OnceCell<crate::view::Bound>,
     pub soak: std::cell::RefCell<crate::soak::Soak>,
     cloth: crate::creator::cloth::Draw,
     trail: Option<crate::trail::TrailExtra>,
+    done: Done,
 }
 #[derive(Default)]
 struct PrepScratch {
@@ -162,28 +165,26 @@ pub struct Studio {
     reverse_z: bool,
     trail: Option<crate::trail::Trail>, // only in the world
     tick: std::cell::Cell<u32>,
+    done: Done,
     pub soak: std::cell::RefCell<crate::soak::Soak>, // what water and soil have left on the person
     pub stood: [f32; 2], // lowest and highest point of the body as modelled
     pub samples: std::cell::Cell<bool>, // draw only the cloth it was handed (daylight.rs, pictures to check by)
     cmp: wgpu::Sampler,
     day_ub: wgpu::Buffer,
-    day_bg: std::cell::OnceCell<wgpu::BindGroup>, // as bg, with the light of the world in it
+    day_bg: std::cell::OnceCell<crate::view::Bound>, // as bg, with the light of the world in it
     near_ub: [wgpu::Buffer; 2],
     near_bg: [wgpu::BindGroup; 2],
     seed_pipe: wgpu::RenderPipeline,
     seed_ub: wgpu::Buffer,
-    seed_bg: std::cell::OnceCell<wgpu::BindGroup>,
+    seed_bg: std::cell::OnceCell<crate::view::Bound>,
     seed_layout: wgpu::BindGroupLayout,
     pipes: Vec<wgpu::RenderPipeline>, // body, wet, hair, cornea, room, body shadow, fitted shadow
     shadow: wgpu::TextureView,
-    ms: [wgpu::TextureView; 3],
-    flat: [wgpu::TextureView; 3],
-    depth: wgpu::TextureView,
-    blur: [wgpu::TextureView; 2],
+    on: crate::view::Each<Canvas>, // what people are drawn on, for each eye (view.rs)
     spread: wgpu::RenderPipeline,
     develop: wgpu::RenderPipeline,
     world_pipe: wgpu::RenderPipeline,
-    post: [(wgpu::BindGroup, wgpu::Buffer); 3],
+    post: [(crate::view::Bound, wgpu::Buffer); 3],
     pub out: wgpu::Texture,
     out_view: wgpu::TextureView,
     tex_layout: wgpu::BindGroupLayout,
@@ -209,6 +210,17 @@ pub struct Studio {
     prep_scratch: std::cell::RefCell<PrepScratch>,
 }
 
+struct Canvas {
+    ms: [wgpu::TextureView; 3],
+    flat: [wgpu::TextureView; 3],
+    depth: wgpu::TextureView,
+    blur: [wgpu::TextureView; 2],
+}
+impl crate::view::Twin for Canvas {
+    fn twin(&self, s: &crate::view::Swap) -> Canvas {
+        Canvas { ms: self.ms.twin(s), flat: self.flat.twin(s), depth: self.depth.twin(s), blur: self.blur.twin(s) }
+    }
+}
 pub struct WorldPrep {
     calls: Vec<(usize, usize, i32, std::ops::Range<u32>)>,
     doll: bool,
@@ -506,11 +518,23 @@ struct VO {
         });
         let seed_ub = empty("world shadow seed ub", 144, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
 
-        let ms = ["shine", "glow", "albedo"].map(|l| view(l, w, h, HDR, 4));
-        let flat = ["shine", "glow", "albedo"].map(|l| view(l, w, h, HDR, 1));
-        let depth = view("depth", w, h, wgpu::TextureFormat::Depth32Float, 4);
-        let blur = view("spread", w, h, HDR, 1);
-        let blur2 = view("spread 2", w, h, HDR, 1);
+        let target = |l: &str, f: wgpu::TextureFormat, n: u32| {
+            let made = crate::view::Own::own_texture(dv, crate::view::Kind::Drawn(crate::view::SCENE), &wgpu::TextureDescriptor {
+                label: Some(l),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: n,
+                dimension: wgpu::TextureDimension::D2,
+                format: f,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | if n == 1 { wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() },
+                view_formats: &[],
+            });
+            made.create_view(&Default::default())
+        };
+        let ms = ["shine", "glow", "albedo"].map(|l| target(l, HDR, 4));
+        let flat = ["shine", "glow", "albedo"].map(|l| target(l, HDR, 1));
+        let depth = target("depth", wgpu::TextureFormat::Depth32Float, 4);
+        let (blur, blur2) = (target("spread", HDR, 1), target("spread 2", HDR, 1));
         let out = tex("creator", w, h, wgpu::TextureFormat::Rgba8UnormSrgb, 1);
         let out_view = out.create_view(&Default::default());
         let sm = module("scatter", include_str!("scatter.wgsl"));
@@ -539,7 +563,7 @@ struct VO {
         };
         let post_bind = |glow: &wgpu::TextureView| {
             let b = empty("scatter", 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-            let g = dv.create_bind_group(&wgpu::BindGroupDescriptor {
+            let g = crate::view::Bound::new(dv, &wgpu::BindGroupDescriptor {
                 label: Some("scatter"),
                 layout: &g3,
                 entries: &[
@@ -551,6 +575,7 @@ struct VO {
             });
             (g, b)
         };
+        let on = crate::view::Each::new(dv, Canvas { ms, flat: flat.clone(), depth, blur: [blur.clone(), blur2.clone()] });
         let post = [post_bind(&flat[1]), post_bind(&blur), post_bind(&blur2)];
         let (spread, develop, world_pipe) = (
             full("fs_spread", HDR, None),
@@ -594,7 +619,7 @@ struct VO {
         } else {
             None
         });
-        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, samples: Default::default(), day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, cloth, stage, impostors, prep_scratch: Default::default() }
+        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), done: Default::default(), soak: Default::default(), stood, samples: Default::default(), day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, on, spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, cloth, stage, impostors, prep_scratch: Default::default() }
     }
 
     // Create a lightweight per-NPC GPU state sharing all compiled pipelines, topology, and screen-size MRTs.
@@ -691,6 +716,7 @@ struct VO {
             soak: Default::default(),
             cloth: self.cloth.clone_shared(),
             trail,
+            done: Default::default(),
         }
     }
 
@@ -1051,8 +1077,8 @@ struct VO {
             }
         }
         {
-            let at = |i: usize| Some(wgpu::RenderPassColorAttachment { view: &self.ms[i], depth_slice: None, resolve_target: Some(&self.flat[i]), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard } });
-            let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("studio"), color_attachments: &[at(0), at(1), at(2)], depth_stencil_attachment: cleared(&self.depth), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+            let at = |i: usize| Some(wgpu::RenderPassColorAttachment { view: &self.on.ms[i], depth_slice: None, resolve_target: Some(&self.on.flat[i]), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard } });
+            let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("studio"), color_attachments: &[at(0), at(1), at(2)], depth_stencil_attachment: cleared(&self.on.depth), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
             p.set_bind_group(0, &self.bg, &[]);
             p.set_bind_group(1, &self.body_bg, &[]);
             p.set_bind_group(2, skin, &[]);
@@ -1112,7 +1138,7 @@ struct VO {
                 }
             }
         }
-        for (i, (pipe, to)) in [(&self.spread, &self.blur[0]), (&self.spread, &self.blur[1]), (&self.develop, &self.out_view)].into_iter().enumerate() {
+        for (i, (pipe, to)) in [(&self.spread, &self.on.blur[0]), (&self.spread, &self.on.blur[1]), (&self.develop, &self.out_view)].into_iter().enumerate() {
             let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("after"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: to, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
@@ -1155,7 +1181,7 @@ struct VO {
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.smp) },
             ];
             entries.extend(crate::daylight::entries(&self.day_ub, v));
-            self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("daylight"), layout: &self.g0, entries: &entries })
+            crate::view::Bound::new(&self.gpu.device, &wgpu::BindGroupDescriptor { label: Some("daylight"), layout: &self.g0, entries: &entries })
         });
     }
 
@@ -1191,10 +1217,14 @@ struct VO {
         let (gpu, q) = (&self.gpu, &self.gpu.queue);
         let d = &s.d;
         let doll = s.stage.doll;
+        let (w, h) = (self.on.depth.texture().width(), self.on.depth.texture().height());
+        // (the eye before this one has had it all done)
+        let had = self.done.get().filter(|d| crate::view::place() > 0 && d.0 == crate::view::moment()).map(|d| d.1);
+        let fresh = had.is_none();
         let mut calls: Vec<(usize, usize, i32, std::ops::Range<u32>)> = if doll { Vec::new() } else { Vec::with_capacity(s.worn.len()) };
         {
             let mut scr = self.prep_scratch.borrow_mut();
-            if !doll {
+            if !doll && fresh {
                 scr.cage.clear();
                 scr.cage.extend(s.body.iter().map(|p| [p.x, p.y, p.z, 1.0]));
                 q.write_buffer(&self.cage, 0, bytemuck::cast_slice(&scr.cage));
@@ -1202,6 +1232,10 @@ struct VO {
             if !doll {
                 for &(f, tex) in &s.worn {
                     let fit = &d.fits[f];
+                    calls.push((f, tex, fit.v0 as i32, fit.i0 as u32..(fit.i0 + fit.ni) as u32));
+                    if !fresh {
+                        continue;
+                    }
                     scr.p.clear();
                     d.skin_fit(&s.rest, &s.pose, fit, &mut scr.p);
                     let pn = scr.p.len();
@@ -1227,7 +1261,6 @@ struct VO {
                         }
                     }
                     scr.vb.clear();
-                    calls.push((f, tex, fit.v0 as i32, fit.i0 as u32..(fit.i0 + fit.ni) as u32));
                     for i in 0..pn {
                         let w = d.fweld[fit.v0 + i] as usize;
                         let m = scr.n[w].normalize_or(Vec3::Y);
@@ -1240,7 +1273,7 @@ struct VO {
                 }
             }
         }
-        let asp = self.w as f32 / self.h as f32;
+        let asp = w as f32 / h as f32;
         let th = (fov_y * 0.5).tan();
         let mut key = sun_dir.normalize_or(Vec3::new(0.4, 0.7, 0.5).normalize());
         if key.y.abs() > 0.995 {
@@ -1253,13 +1286,13 @@ struct VO {
         let sun = Mat4::from_cols(Vec4::X / 1.3, Vec4::Y / 1.3, -Vec4::Z / 6.0, Vec4::W) * look_at(c + key * 3.0, c);
         let head = s.pose.t[head_b];
         let head_dist = eye.distance(head).max(0.1);
-        let fine = self.h as f32 * 0.5 / th / head_dist;
+        let fine = h as f32 * 0.5 / th / head_dist;
         let share = (fine / 3500.0).clamp(0.22, 1.0);
         let cut = (fine < 1500.0) as usize;
         let drawn = |h: &Hairs| if h.guides > 0 { ((h.n.get() as f32 * share).ceil() as u32).min(h.n.get()) } else { h.n.get() };
         let dt = s.tick.replace(0.0);
         let led = head - s.led.replace(head);
-        if !doll {
+        if !doll && fresh {
             self.ready_hair(s, &self.air, time, dt, led);
         }
         let sun_strength = (sun_dir.y * 3.5).clamp(0.18, 1.0);
@@ -1275,38 +1308,43 @@ struct VO {
             hair: [s.c.hair_dark, s.c.hair_red, s.c.hair_grey, share],
             pick: [0.0; 4],
             dye: [s.c.dye[0], s.c.dye[1], s.c.dye[2], s.hairs.iter().any(|h| h.guides > 0) as u32 as f32],
-            spot: [s.place.x, s.place.y, s.act.ground(), self.h as f32],
+            spot: [s.place.x, s.place.y, s.act.ground(), h as f32],
             surface: s.c.detail[0..4].try_into().unwrap(),
             body_detail: s.c.detail[4..8].try_into().unwrap(),
             fiber: s.c.fiber,
         };
         q.write_buffer(&self.ub, 0, bytemuck::bytes_of(&u));
-        let scale = self.h as f32 * 0.5 / th;
+        let scale = h as f32 * 0.5 / th;
         let _ = exposure;
         self.tick.set(self.tick.get() + 1);
-        self.soak.borrow_mut().step(s, time, self.stood);
+        if fresh {
+            self.soak.borrow_mut().step(s, time, self.stood);
+        }
         let hdr_scale = 1.0f32; // daylight is in the world's own measure already
         for (i, dir) in [[1.0f32, 0.0], [0.0, 1.0], [hdr_scale, head_dist]].iter().enumerate() {
             // another noise every frame: the rebuild over time (taa.wgsl) averages it
             q.write_buffer(&self.post[i].1, 0, bytemuck::cast_slice(&[dir[0], dir[1], scale, (self.tick.get() % 64) as f32 * 5.588]));
         }
 
-        if !doll && !self.samples.get() {
+        if !doll && fresh && !self.samples.get() {
             self.cloth.ready(&gpu.device, q, &s.cloth);
         }
-        self.stage.ready(&gpu.device, q, s);
-        if !doll {
+        if fresh {
+            self.stage.ready(&gpu.device, q, s);
+        }
+        if !doll && fresh {
             if let Some(c) = s.cloth.repaint() {
                 self.paint(&c);
             }
         }
         {
-            if let Some(t) = &self.trail {
+            if let Some(t) = self.trail.as_ref().filter(|_| fresh) {
                 t.before(e, time, hips);
             }
-            if !doll {
+            // (nearer to this eye than to the one before: more of their hair is wanted)
+            if !doll && had.is_none_or(|h| h < share) {
                 let mut p = e.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("player skin+hair"), timestamp_writes: None });
-                for (pipe, bg, n) in &self.fine {
+                for (pipe, bg, n) in self.fine.iter().filter(|_| fresh) {
                     p.set_pipeline(pipe);
                     p.set_bind_group(0, bg, &[]);
                     p.dispatch_workgroups(*n, 1, 1);
@@ -1318,7 +1356,7 @@ struct VO {
                         p.dispatch_workgroups((h.n.get() * h.per).div_ceil(64), 1, 1);
                         continue;
                     }
-                    for (pipe, n) in self.moves.iter().zip([(h.guides * groom::GPER as u32).div_ceil(64), h.guides.div_ceil(32), (drawn(h) * h.per).div_ceil(64)]) {
+                    for (pipe, n) in self.moves.iter().zip([(h.guides * groom::GPER as u32).div_ceil(64), h.guides.div_ceil(32), (drawn(h) * h.per).div_ceil(64)]).skip(if fresh { 0 } else { 2 }) {
                         if n > 0 {
                             p.set_pipeline(pipe);
                             p.dispatch_workgroups(n.min(65535), n.div_ceil(65535), 1);
@@ -1327,9 +1365,10 @@ struct VO {
                 }
             }
         }
-        if let Some(t) = &self.trail {
+        if let Some(t) = self.trail.as_ref().filter(|_| fresh) {
             t.after(e);
         }
+        self.done.set(Some((crate::view::moment(), had.unwrap_or(0.0).max(share))));
         WorldPrep { calls, doll, cut, share, sun_mat: sun, u }
     }
 
@@ -1361,7 +1400,7 @@ struct VO {
         data[32..36].copy_from_slice(&[near_r0, casc_r0, if near_on { 1.0 } else { 0.0 }, if casc_on { 1.0 } else { 0.0 }]);
         self.gpu.queue.write_buffer(&self.seed_ub, 0, bytemuck::cast_slice(&data));
         let bg = self.seed_bg.get_or_init(|| {
-            self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            crate::view::Bound::new(&self.gpu.device, &wgpu::BindGroupDescriptor {
                 label: Some("world shadow seed bg"),
                 layout: &self.seed_layout,
                 entries: &[
@@ -1506,14 +1545,14 @@ struct VO {
             }
         }
         {
-            let at = |i: usize| Some(wgpu::RenderPassColorAttachment { view: &self.ms[i], depth_slice: None, resolve_target: Some(&self.flat[i]), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard } });
+            let at = |i: usize| Some(wgpu::RenderPassColorAttachment { view: &self.on.ms[i], depth_slice: None, resolve_target: Some(&self.on.flat[i]), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard } });
             let depth_att = Some(wgpu::RenderPassDepthStencilAttachment {
                 view: world_depth,
                 depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             });
             let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("player world"), color_attachments: &[at(0), at(1), at(2)], depth_stencil_attachment: depth_att, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
-            p.set_bind_group(0, self.day_bg.get().unwrap_or(&self.bg), &[]);
+            p.set_bind_group(0, self.day_bg.get().map_or(&self.bg, |b| b), &[]);
             p.set_bind_group(1, &self.body_bg, &[]);
             p.set_bind_group(2, skin, &[]);
             p.set_pipeline(&self.pipes[0]);
@@ -1571,7 +1610,7 @@ struct VO {
                 }
             }
         }
-        for (i, to) in [(&self.blur[0]), (&self.blur[1])].into_iter().enumerate() {
+        for (i, to) in [(&self.on.blur[0]), (&self.on.blur[1])].into_iter().enumerate() {
             let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("player sss"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: to, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
@@ -1611,7 +1650,7 @@ struct VO {
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.smp) },
             ];
             entries.extend(crate::daylight::entries(&cg.day_ub, v));
-            self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("npc daylight"), layout: &self.g0, entries: &entries })
+            crate::view::Bound::new(&self.gpu.device, &wgpu::BindGroupDescriptor { label: Some("npc daylight"), layout: &self.g0, entries: &entries })
         });
     }
 
@@ -1635,10 +1674,14 @@ struct VO {
         let (gpu, q) = (&self.gpu, &self.gpu.queue);
         let d = &s.d;
         let doll = s.stage.doll;
+        let (w, h) = (self.on.depth.texture().width(), self.on.depth.texture().height());
+        // (the eye before this one has had it all done)
+        let had = cg.done.get().filter(|d| crate::view::place() > 0 && d.0 == crate::view::moment()).map(|d| d.1);
+        let fresh = had.is_none();
         let mut calls: Vec<(usize, usize, i32, std::ops::Range<u32>)> = if doll { Vec::new() } else { Vec::with_capacity(s.worn.len()) };
         {
             let mut scr = self.prep_scratch.borrow_mut();
-            if !doll {
+            if !doll && fresh {
                 scr.cage.clear();
                 scr.cage.extend(s.body.iter().map(|p| [p.x, p.y, p.z, 1.0]));
                 q.write_buffer(&cg.cage, 0, bytemuck::cast_slice(&scr.cage));
@@ -1646,6 +1689,10 @@ struct VO {
             if !doll {
                 for &(f, tex) in &s.worn {
                     let fit = &d.fits[f];
+                    calls.push((f, tex, fit.v0 as i32, fit.i0 as u32..(fit.i0 + fit.ni) as u32));
+                    if !fresh {
+                        continue;
+                    }
                     scr.p.clear();
                     d.skin_fit(&s.rest, &s.pose, fit, &mut scr.p);
                     let pn = scr.p.len();
@@ -1671,7 +1718,6 @@ struct VO {
                         }
                     }
                     scr.vb.clear();
-                    calls.push((f, tex, fit.v0 as i32, fit.i0 as u32..(fit.i0 + fit.ni) as u32));
                     for i in 0..pn {
                         let w = d.fweld[fit.v0 + i] as usize;
                         let m = scr.n[w].normalize_or(Vec3::Y);
@@ -1684,7 +1730,7 @@ struct VO {
                 }
             }
         }
-        let asp = self.w as f32 / self.h as f32;
+        let asp = w as f32 / h as f32;
         let th = (fov_y * 0.5).tan();
         let mut key = sun_dir.normalize_or(Vec3::new(0.4, 0.7, 0.5).normalize());
         if key.y.abs() > 0.995 {
@@ -1697,13 +1743,13 @@ struct VO {
         let sun = Mat4::from_cols(Vec4::X / 1.3, Vec4::Y / 1.3, -Vec4::Z / 6.0, Vec4::W) * look_at(c + key * 3.0, c);
         let head = s.pose.t[head_b];
         let head_dist = eye.distance(head).max(0.1);
-        let fine = self.h as f32 * 0.5 / th / head_dist;
+        let fine = h as f32 * 0.5 / th / head_dist;
         let share = (fine / 4200.0).clamp(0.18, 0.85);
         let cut = (fine < 1800.0) as usize;
         let drawn = |h: &Hairs| if h.guides > 0 { ((h.n.get() as f32 * share).ceil() as u32).min(h.n.get()) } else { h.n.get() };
         let dt = s.tick.replace(0.0);
         let led = head - s.led.replace(head);
-        if !doll {
+        if !doll && fresh {
             self.ready_hair(s, &cg.air, time, dt, led);
         }
         let sun_strength = (sun_dir.y * 3.5).clamp(0.18, 1.0);
@@ -1719,26 +1765,29 @@ struct VO {
             hair: [s.c.hair_dark, s.c.hair_red, s.c.hair_grey, share],
             pick: [0.0; 4],
             dye: [s.c.dye[0], s.c.dye[1], s.c.dye[2], s.hairs.iter().any(|h| h.guides > 0) as u32 as f32],
-            spot: [s.place.x, s.place.y, s.act.ground(), self.h as f32],
+            spot: [s.place.x, s.place.y, s.act.ground(), h as f32],
             surface: s.c.detail[0..4].try_into().unwrap(),
             body_detail: s.c.detail[4..8].try_into().unwrap(),
             fiber: s.c.fiber,
         };
         q.write_buffer(&cg.ub, 0, bytemuck::bytes_of(&u));
-        cg.soak.borrow_mut().step(s, time, self.stood);
-        if !doll {
+        if fresh {
+            cg.soak.borrow_mut().step(s, time, self.stood);
+        }
+        if !doll && fresh {
             cg.cloth.ready(&gpu.device, q, &s.cloth);
             if let Some(c) = s.cloth.repaint() {
                 self.paint_extra(cg, &c);
             }
         }
         {
-            if let Some(t) = &cg.trail {
+            if let Some(t) = cg.trail.as_ref().filter(|_| fresh) {
                 t.before(e, time, hips);
             }
-            if !doll {
+            // (nearer to this eye than to the one before: more of their hair is wanted)
+            if !doll && had.is_none_or(|h| h < share) {
                 let mut p = e.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("npc skin+hair"), timestamp_writes: None });
-                for (idx, (bg, n)) in cg.fine_bgs.iter().enumerate() {
+                for (idx, (bg, n)) in cg.fine_bgs.iter().enumerate().filter(|_| fresh) {
                     p.set_pipeline(&self.fine[idx].0);
                     p.set_bind_group(0, bg, &[]);
                     p.dispatch_workgroups(*n, 1, 1);
@@ -1750,7 +1799,7 @@ struct VO {
                         p.dispatch_workgroups((h.n.get() * h.per).div_ceil(64), 1, 1);
                         continue;
                     }
-                    for (pipe, n) in self.moves.iter().zip([(h.guides * groom::GPER as u32).div_ceil(64), h.guides.div_ceil(32), (drawn(h) * h.per).div_ceil(64)]) {
+                    for (pipe, n) in self.moves.iter().zip([(h.guides * groom::GPER as u32).div_ceil(64), h.guides.div_ceil(32), (drawn(h) * h.per).div_ceil(64)]).skip(if fresh { 0 } else { 2 }) {
                         if n > 0 {
                             p.set_pipeline(pipe);
                             p.dispatch_workgroups(n.min(65535), n.div_ceil(65535), 1);
@@ -1759,9 +1808,10 @@ struct VO {
                 }
             }
         }
-        if let Some(t) = &cg.trail {
+        if let Some(t) = cg.trail.as_ref().filter(|_| fresh) {
             t.after(e);
         }
+        cg.done.set(Some((crate::view::moment(), had.unwrap_or(0.0).max(share))));
         WorldPrep { calls, doll, cut, share, sun_mat: sun, u }
     }
 
@@ -1792,7 +1842,7 @@ struct VO {
         data[32..36].copy_from_slice(&[near_r0, casc_r0, if near_on { 1.0 } else { 0.0 }, if casc_on { 1.0 } else { 0.0 }]);
         self.gpu.queue.write_buffer(&cg.seed_ub, 0, bytemuck::cast_slice(&data));
         let bg = cg.seed_bg.get_or_init(|| {
-            self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            crate::view::Bound::new(&self.gpu.device, &wgpu::BindGroupDescriptor {
                 label: Some("npc world shadow seed bg"),
                 layout: &self.seed_layout,
                 entries: &[
@@ -1976,7 +2026,7 @@ struct VO {
         // Single 4x MSAA MRT color pass for Player + Hero NPCs + all Crowd Impostors sharing world_depth
         {
             let imp_ref = self.impostors.borrow();
-            let at = |i: usize| Some(wgpu::RenderPassColorAttachment { view: &self.ms[i], depth_slice: None, resolve_target: Some(&self.flat[i]), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard } });
+            let at = |i: usize| Some(wgpu::RenderPassColorAttachment { view: &self.on.ms[i], depth_slice: None, resolve_target: Some(&self.on.flat[i]), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard } });
             let depth_att = Some(wgpu::RenderPassDepthStencilAttachment {
                 view: world_depth,
                 depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
@@ -2055,15 +2105,15 @@ struct VO {
                     }
                 }
             };
-            draw_one(&mut p, self.day_bg.get().unwrap_or(&self.bg), &self.body_bg, &self.fit_vb, &self.cloth, true, s, prep);
+            draw_one(&mut p, self.day_bg.get().map_or(&self.bg, |b| b), &self.body_bg, &self.fit_vb, &self.cloth, true, s, prep);
             for (ns, cg, np) in extras {
-                draw_one(&mut p, cg.day_bg.get().unwrap_or(&cg.bg), &cg.body_bg, &cg.fit_vb, &cg.cloth, false, ns, np);
+                draw_one(&mut p, cg.day_bg.get().map_or(&cg.bg, |b| b), &cg.body_bg, &cg.fit_vb, &cg.cloth, false, ns, np);
             }
             if let Some(imp) = imp_ref.as_ref() {
                 imp.draw_in_pass(&mut p);
             }
         }
-        for (i, to) in [(&self.blur[0]), (&self.blur[1])].into_iter().enumerate() {
+        for (i, to) in [(&self.on.blur[0]), (&self.on.blur[1])].into_iter().enumerate() {
             let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("characters sss"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: to, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],

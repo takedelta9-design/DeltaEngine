@@ -2,6 +2,7 @@
 // about once a second and read back without waiting for it.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Bound, Own, Swap, Twin};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 const N: i32 = 96;
@@ -22,10 +23,12 @@ impl Tops {
         if self.y.is_empty() || i < 0 || j < 0 || i >= N || j >= N { -1.0e9 } else { self.y[(j * N + i) as usize] }
     }
 }
+#[derive(Clone)]
 pub struct Canopy {
     pipe: wgpu::ComputePipeline,
-    bg: wgpu::BindGroup,
+    bg: Bound,
     q: wgpu::Buffer,
+    kinds: [[f32; 4]; 16],
     out: wgpu::Buffer,
     rb: wgpu::Buffer,
     busy: std::sync::Arc<AtomicU8>, // 0 free, 1 under way, 2 there
@@ -61,17 +64,16 @@ impl Canopy {
         );
         let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("treetops"), source: wgpu::ShaderSource::Wgsl(src.into()) });
         let pipe = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("treetops"), layout: None, module: &m, entry_point: Some("tops"), compilation_options: Default::default(), cache: None });
-        let buf = |size: u64, usage| d.create_buffer(&wgpu::BufferDescriptor { label: Some("treetops"), size, usage, mapped_at_creation: false });
+        let buf = |size: u64, usage| d.own_buffer(&wgpu::BufferDescriptor { label: Some("treetops"), size, usage, mapped_at_creation: false });
         let size = (N * N * 4) as u64;
         let q = buf(17 * 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-        gpu.queue.write_buffer(&q, 16, bytemuck::cast_slice(variants));
         let out = buf(size, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST);
         let rb = buf(size, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
         fn e(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
             wgpu::BindGroupEntry { binding, resource: b.as_entire_binding() }
         }
-        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("treetops"), layout: &pipe.get_bind_group_layout(0), entries: &[e(0, &q), e(1, inst), e(2, &out)] });
-        Canopy { pipe, bg, q, out, rb, busy: Default::default(), asked: Default::default(), tops: Tops::none().into() }
+        let bg = Bound::new(d, &wgpu::BindGroupDescriptor { label: Some("treetops"), layout: &pipe.get_bind_group_layout(0), entries: &[e(0, &q), e(1, inst), e(2, &out)] });
+        Canopy { pipe, bg, q, kinds: *variants, out, rb, busy: Default::default(), asked: Default::default(), tops: Tops::none().into() }
     }
     // every frame; `now` in seconds. Takes what has come back and asks again when the last answer is old
     pub fn update(&self, gpu: &Gpu, at: Vec3, now: f32) {
@@ -90,6 +92,7 @@ impl Canopy {
         let first = [(at.x / W).floor() as i32 - N / 2, (at.z / W).floor() as i32 - N / 2];
         self.asked.set((first, now));
         gpu.queue.write_buffer(&self.q, 0, bytemuck::cast_slice(&[first[0] as f32 * W, first[1] as f32 * W, 0.0, 0.0]));
+        gpu.queue.write_buffer(&self.q, 16, bytemuck::cast_slice(&self.kinds));
         let mut e = gpu.device.create_command_encoder(&Default::default());
         gpu.queue.write_buffer(&self.out, 0, bytemuck::cast_slice(&vec![-100_000_000i32; (N * N) as usize]));
         {
@@ -104,5 +107,10 @@ impl Canopy {
         self.busy.store(1, Ordering::Release);
         let busy = self.busy.clone();
         self.rb.slice(..).map_async(wgpu::MapMode::Read, move |r| busy.store(if r.is_ok() { 2 } else { 0 }, Ordering::Release));
+    }
+}
+impl Twin for Canopy {
+    fn twin(&self, s: &Swap) -> Canopy {
+        Canopy { q: self.q.twin(s), out: self.out.twin(s), rb: self.rb.twin(s), busy: Default::default(), asked: Default::default(), tops: Tops::none().into(), ..self.clone() }
     }
 }

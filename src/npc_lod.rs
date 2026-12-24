@@ -60,7 +60,7 @@ pub struct Lod {
     part: [std::ops::Range<u32>; LEVELS],
     bones: wgpu::Buffer,
     whos: wgpu::Buffer,
-    pub bg: wgpu::BindGroup,
+    pub bg: crate::view::Bound,
     draw: wgpu::RenderPipeline,
     cast: wgpu::RenderPipeline,
     bake: wgpu::RenderPipeline,

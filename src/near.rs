@@ -2,11 +2,13 @@
 // that things on the ground hide. Layer 0 and 1 hold debris, plants, trunks and branches; layer 2 holds grass, which only shades the ground.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
 const NRES: u32 = 2048; // sun maps
 const HRES: u32 = 1024; // maps of hidden sky
 const R: [f32; 3] = [18.0, 64.0, 14.0]; // half width of the sun maps in metres
 const TREES: u32 = 256; // trees per variant in a map (as in neartree.wgsl)
+#[derive(Clone)]
 pub struct Near {
     pub sun: wgpu::TextureView,
     pub sky: wgpu::TextureView,
@@ -35,11 +37,30 @@ pub struct Scene<'a> {
     pub land: &'a tess::Tess,
     pub grass: Option<&'a wgpu::Buffer>, // its indirect draws: clumps with half the blades, blades
 }
+impl Twin for Near {
+    fn twin(&self, s: &Swap) -> Near {
+        Near {
+            sun: self.sun.twin(s),
+            sky: self.sky.twin(s),
+            ub: self.ub.twin(s),
+            hgt: self.hgt.twin(s),
+            sun_l: self.sun_l.twin(s),
+            sky_l: self.sky_l.twin(s),
+            hgt_l: self.hgt_l.twin(s),
+            sun_t: self.sun_t.twin(s),
+            still: self.still.twin(s),
+            key: Default::default(),
+            moves: Default::default(),
+            sky_key: Default::default(),
+            empty_cleared: Default::default(),
+        }
+    }
+}
 impl Near {
     pub fn new(gpu: &Gpu) -> Near {
         let d = &gpu.device;
         let mk = |label, n: u32, layers: u32, format, more| {
-            let t = d.create_texture(&wgpu::TextureDescriptor {
+            let t = d.own_texture(Kind::Land, &wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d { width: n, height: n, depth_or_array_layers: layers },
                 mip_level_count: 1,
@@ -53,14 +74,14 @@ impl Near {
             let one: Vec<_> = (0..layers)
                 .map(|l| t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: l, array_layer_count: Some(1), ..Default::default() }))
                 .collect();
-            (all, one, t)
+            (all, one, t.tex)
         };
         let (copy, none) = (wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST, wgpu::TextureUsages::empty());
         let (sun, sun_l, sun_t) = mk("near sun", NRES, 3, wgpu::TextureFormat::Depth32Float, copy);
         let (_, _, still) = mk("near sun, wide, without people", NRES, 1, wgpu::TextureFormat::Depth32Float, copy);
         let (hgt, hgt_l, _) = mk("near heights", HRES, 2, wgpu::TextureFormat::R16Float, none);
         let (sky, sky_l, _) = mk("near sky", HRES, 2, wgpu::TextureFormat::R8Unorm, none);
-        let ub = d.create_buffer(&wgpu::BufferDescriptor { label: Some("near maps"), size: 256, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let ub = d.own_buffer(&wgpu::BufferDescriptor { label: Some("near maps"), size: 256, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         Near { sun, sky, ub, sun_l, sky_l, hgt, hgt_l, sun_t, still, moves: Default::default(), sky_key: Default::default(), key: Default::default(), empty_cleared: std::cell::Cell::new([false; 2]) }
     }
     pub fn off(&self, q: &wgpu::Queue) {
@@ -247,14 +268,14 @@ impl Near {
 // What else throws shadows into the maps: the stems of the trees around, wherever the camera looks, and the grass drawn this frame
 pub struct Casters {
     pipe_pick: wgpu::ComputePipeline,
-    bg_pick: Vec<wgpu::BindGroup>,
+    bg_pick: Vec<view::Bound>,
     args: Vec<wgpu::Buffer>,
     bark: Vec<(wgpu::Buffer, wgpu::Buffer, u32)>, // the light meshes: vertices, indices, how many of those are bark
     pick_init: Vec<[u32; 5]>,
     pipe_tree: wgpu::RenderPipeline,
-    bg_tree: Vec<wgpu::BindGroup>,
+    bg_tree: Vec<view::Bound>,
     pipe_grass: wgpu::RenderPipeline,
-    bg_grass: Vec<wgpu::BindGroup>,
+    bg_grass: Vec<view::Bound>,
     grass_args: wgpu::Buffer,
 }
 impl Casters {

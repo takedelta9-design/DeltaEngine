@@ -187,17 +187,17 @@ impl Flock {
 // points and pictures of a kind on the graphics card
 struct Look {
     many: [u32; 2], // indices of the two meshes
-    draw: [wgpu::BindGroup; 2],
-    trail: [wgpu::BindGroup; 2],
-    far: wgpu::BindGroup,
-    far_trail: wgpu::BindGroup,
+    draw: [crate::view::Bound; 2],
+    trail: [crate::view::Bound; 2],
+    far: crate::view::Bound,
+    far_trail: crate::view::Bound,
     beats: f32,
 }
 pub struct Flocks {
     flocks: Vec<Flock>,
     looks: Vec<Look>,
     compute: wgpu::ComputePipeline,
-    bg: wgpu::BindGroup,
+    bg: crate::view::Bound,
     draw: wgpu::RenderPipeline,
     trail: wgpu::RenderPipeline,
     far: wgpu::RenderPipeline,
@@ -257,7 +257,7 @@ impl Flocks {
             wgpu::BindGroupEntry { binding: b, resource: r }
         }
         let light: Vec<wgpu::BindGroupEntry> = shared.iter().filter(|e| [0, 52, 53, 54].contains(&e.binding)).cloned().collect();
-        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bg = crate::view::Bound::new(d, &wgpu::BindGroupDescriptor {
             label: Some("flocks"),
             layout: &compute.get_bind_group_layout(0),
             entries: &[
@@ -310,7 +310,7 @@ impl Flocks {
                 let poses = [0, 1].map(|l| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("flock poses"), contents: bytemuck::cast_slice(&m.poses[l]), usage: st }));
                 let (pic, nor) = (sheet(&m.pic, true), sheet(&m.nor, false));
                 let v = wgpu::BindingResource::TextureView;
-                let group = |label, pipe: &wgpu::RenderPipeline, list: &[wgpu::BindGroupEntry]| d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout: &pipe.get_bind_group_layout(0), entries: list });
+                let group = |label, pipe: &wgpu::RenderPipeline, list: &[wgpu::BindGroupEntry]| crate::view::Bound::new(d, &wgpu::BindGroupDescriptor { label: Some(label), layout: &pipe.get_bind_group_layout(0), entries: list });
                 Look {
                     many: [k.meshes[1].2, k.meshes[2].2],
                     draw: [0, 1].map(|l| group("flock", &draw, &[&light[..], &[
@@ -429,7 +429,10 @@ impl Flocks {
         q.write_buffer(&self.b_args, 0, bytemuck::cast_slice(&args));
         let t = self.threat - from;
         // (the time is used up: a frame with no step before it, as when paused, has birds that did not move)
-        q.write_buffer(&self.b_fall, 0, bytemuck::cast_slice(&[t.x, t.y, t.z, std::mem::take(&mut self.dt)]));
+        q.write_buffer(&self.b_fall, 0, bytemuck::cast_slice(&[t.x, t.y, t.z, self.dt]));
+        if crate::view::last() {
+            self.dt = 0.0;
+        }
         let mut v: Vec<[f32; 4]> = Vec::with_capacity(self.flocks.len() * (4 + WAY));
         for f in &self.flocks {
             let k = &kinds[f.kind];

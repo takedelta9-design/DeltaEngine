@@ -2,6 +2,7 @@
 // as two signed libraries only; they lie in `fsr/`. Without them, with `FSR=0` or on a card that cannot run them, taa.rs does the work.
 // What AMD writes about it: gpuopen.com/manuals/fsr_sdk. The shapes of the structures here are those of SDK 2.4.0.
 use super::*;
+use crate::view::{Kind, Own};
 use crate::pipes::Keeps;
 use ash::vk::{self, Handle};
 use std::cell::Cell;
@@ -321,7 +322,7 @@ pub struct Fsr {
     pub on: Cell<bool>,
     reset: Cell<bool>,
     pipe: wgpu::RenderPipeline,
-    bg: [wgpu::BindGroup; 2],     // for the drawn picture, and for the one seen from under water
+    bg: [view::Bound; 2],     // for the drawn picture, and for the one seen from under water
     made: [wgpu::TextureView; 3], // motion, depth and the clean picture
     pub out: wgpu::TextureView,
     images: [Image; 4],           // those, and out
@@ -339,7 +340,7 @@ fn image(t: &wgpu::Texture, format: u32, usage: u32, state: u32) -> Option<Image
     Some(Image { image: h.as_raw() as *mut c_void, kind: 2, format, w: t.width(), h: t.height(), depth: 1, mips: 1, flags: 0, usage, state })
 }
 impl Fsr {
-    pub fn new(gpu: &Gpu, g_buf: &wgpu::Buffer, hdr: &wgpu::TextureView, uw: &wgpu::TextureView, depth: &wgpu::TextureView, trail: &wgpu::TextureView, w: u32, h: u32) -> Option<Fsr> {
+    pub fn new(gpu: &Gpu, g_buf: &wgpu::Buffer, hdr: &wgpu::TextureView, uw: &wgpu::TextureView, depth: &wgpu::TextureView, trail: &wgpu::TextureView, out: Option<wgpu::TextureView>, w: u32, h: u32) -> Option<Fsr> {
         if !wanted() {
             return None;
         }
@@ -368,14 +369,16 @@ impl Fsr {
             note(format!("{n}: {dw} x {dh} -> {w} x {h}"));
             let _ = NAME.set(n);
         }
-        let tex = |label, w, h, format, more| {
-            d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | more, view_formats: &[] })
+        let desc = |label, w, h, format, more| {
+            wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | more, view_formats: &[] }
         };
+        let tex = |label, w, h, format, more| d.create_texture(&desc(label, w, h, format, more));
         let none = wgpu::TextureUsages::empty();
         let motion = tex("fsr motion", dw, dh, wgpu::TextureFormat::Rg16Float, none);
         let z = tex("fsr depth", dw, dh, wgpu::TextureFormat::R32Float, none);
         let col = tex("fsr picture", dw, dh, wgpu::TextureFormat::Rgba16Float, none);
-        let out = tex("fsr out", w, h, wgpu::TextureFormat::Rgba16Float, wgpu::TextureUsages::STORAGE_BINDING);
+        let made_here = || d.own_texture(Kind::Drawn(view::DISPLAY), &desc("fsr out", w, h, wgpu::TextureFormat::Rgba16Float, wgpu::TextureUsages::STORAGE_BINDING)).create_view(&Default::default());
+        let out = out.unwrap_or_else(made_here); // a half of the picture brings its own
         let module = shader(gpu, "motion", include_str!("motion.wgsl"));
         let pipe = d.render_pipe(&wgpu::RenderPipelineDescriptor {
             label: Some("motion"),
@@ -398,9 +401,8 @@ impl Fsr {
                 wgpu::BindGroupEntry { binding: 110, resource: wgpu::BindingResource::TextureView(from) },
             ],
         }));
-        let images = [image(&motion, RG16F, 0, READ)?, image(&z, R32F, 0, READ)?, image(&col, RGBA16F, 0, READ)?, image(&out, RGBA16F, 2, WRITE)?];
+        let images = [image(&motion, RG16F, 0, READ)?, image(&z, R32F, 0, READ)?, image(&col, RGBA16F, 0, READ)?, image(out.texture(), RGBA16F, 2, WRITE)?];
         let made = [motion, z, col].map(|t| t.create_view(&Default::default()));
-        let out = out.create_view(&Default::default());
         // filled once by wgpu itself: otherwise it would wipe what FSR wrote before the first look at it
         let mut e = d.create_command_encoder(&Default::default());
         e.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("fsr begin"), color_attachments: &[Some(clear(&out))], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });

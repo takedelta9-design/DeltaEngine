@@ -2,7 +2,7 @@
 // Only the `prof` command switches it on; without it every call is a no-op.
 use super::*;
 
-const MAX: u32 = 64;
+const MAX: u32 = 128; // (two pictures in one take twice as many)
 // the live way: a few readback buffers, one frame each, none of them waited for
 const SLOTS: usize = 3;
 pub const IDLE_GAP: &str = "(waits for the processor)";

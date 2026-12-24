@@ -61,8 +61,11 @@ pub struct Npc {
     blend_dur: f32,
     age_since_bake: f32,
     pub level: usize, // the size of their mesh, LEVELS: a picture
+    levels: [usize; 2], // the same as each eye last saw them (view.rs)
+    eye: usize,         // whom their pictures are taken for: they are right from where that one stands only
     pub mix: f32,     // 0 only the mesh .. 1 only the picture
     bones: Vec<[f32; 4]>,
+    bent: u32, // the moment (view.rs) they are from
     pub home: Vec2,
     goal: Option<Vec2>,
     gait: usize,
@@ -613,6 +616,9 @@ impl NpcManager {
                 blend_dur: 0.16,
                 age_since_bake: 99.0, // forces immediate priority bake
                 level: 0,
+                levels: [0; 2],
+                eye: 0,
+                bent: 0,
                 mix: 0.0,
                 bones: vec![],
                 home: at,
@@ -679,6 +685,9 @@ impl NpcManager {
             blend_dur: 0.16,
             age_since_bake: 99.0,
             level: 0,
+            levels: [0; 2],
+            eye: 0,
+            bent: 0,
             mix: 0.0,
             bones: vec![],
             home: at,
@@ -1103,7 +1112,11 @@ impl NpcManager {
             return;
         }
 
-        self.frame = self.frame.wrapping_add(1);
+        let me = crate::view::place();
+        let eyes: Vec<Vec2> = { let o = crate::world::org(); crate::view::eyes(crate::world::to_abs2(Vec2::new(cam_pos.x, cam_pos.z))).map(|a| crate::towns::off(o, a)).collect() };
+        if me == 0 {
+            self.frame = self.frame.wrapping_add(1);
+        }
         imp.lod.start();
         // how much larger than through a lens of 60 degrees things appear
         let m = vp.to_cols_array_2d();
@@ -1133,6 +1146,13 @@ impl NpcManager {
             let (center, radius) = npc.scene.impostor_bounds();
             let to_cam = cam_pos - center;
             let dist = to_cam.length().max(0.5);
+            // two eyes: the nearer one has the pictures of them, for the other they stay a mesh
+            let gap = |k: usize| eyes.get(k).map_or(f32::MAX, |e| e.distance(Vec2::new(center.x, center.z)));
+            if gap(1 - npc.eye) < gap(npc.eye) * 0.9 {
+                npc.eye = 1 - npc.eye;
+                npc.snap = Default::default();
+            }
+            let mine = npc.eye == me;
             npc.age_since_bake += dt;
             if npc.blend_dur > 1e-4 {
                 npc.blend_t = (npc.blend_t + dt / npc.blend_dur).min(1.0);
@@ -1142,16 +1162,17 @@ impl NpcManager {
             // (a little late both ways, so that nobody flickers between two sizes)
             let size = as_if.unwrap_or(dist * inv_zoom);
             let to = |k: usize| if k + 1 == LEVELS { far + CHANGE } else { MESH_TO[k] * reach };
-            let mut level = npc.level;
+            let mut level = npc.levels[me];
             while level < LEVELS && size > to(level) * 1.06 {
                 level += 1;
             }
             while level > 0 && size < to(level - 1) * 0.94 {
                 level -= 1;
             }
+            npc.levels[me] = level;
             npc.level = level;
             let cur = npc.snap[npc.curr_snap];
-            npc.mix = if cur.valid && !hero { let x = ((size - far) * inv_change).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) } else { 0.0 };
+            npc.mix = if cur.valid && !hero && mine { let x = ((size - far) * inv_change).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) } else { 0.0 };
             if dist > FARTHEST {
                 npc.mix = 1.0;
                 continue;
@@ -1160,7 +1181,7 @@ impl NpcManager {
             let w = (c.w + radius).max(0.0);
             let seen = c.w > -radius && c.x.abs() < w + radius * wide && c.y.abs() < w + radius * zoom_y;
             self.crowd.push((i, dist, seen, center, radius));
-            if size < far * 0.90 || (!seen && cur.valid) {
+            if !mine || size < far * 0.90 || (!seen && cur.valid) {
                 continue; // no picture of them will be looked at soon
             }
 
@@ -1213,7 +1234,8 @@ impl NpcManager {
             }
             // (the smallest ones, and those behind the camera, move their limbs every other frame; they glide on all the same)
             let due = has_pic || npc.bones.is_empty() || (npc.level < LEVELS - 1 && qseen) || (frame.wrapping_add(npc.id) & 1) == 0;
-            if due {
+            if due && !(me == 1 && npc.bent == crate::view::moment()) {
+                npc.bent = crate::view::moment();
                 let mut b = std::mem::take(&mut npc.bones);
                 // (one who is also drawn in full stands exactly as that one does)
                 npc.scene.bend_bones(npc.in_phys || npc.hero_slot.is_some(), &mut b);

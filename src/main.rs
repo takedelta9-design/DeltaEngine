@@ -90,6 +90,7 @@ use crate::pipes::Keeps;
 use glam::{Mat4, Vec3, Vec4};
 use gi::*;
 use params::Params;
+use view::Own;
 use relief::*;
 use tex::*;
 use tour::*;
@@ -307,6 +308,7 @@ struct Cam {
     pos: Vec3,
     fwd: Vec3,
 }
+#[derive(Default)]
 struct Stats {
     shadow_ms: f32,
     cull_ms: f32,
@@ -317,6 +319,14 @@ struct Stats {
 enum GiSystem {
     Rt(rt_gi::RtGi),
     Legacy(Gi),
+}
+impl view::Twin for GiSystem {
+    fn twin(&self, s: &view::Swap) -> GiSystem {
+        match self {
+            GiSystem::Rt(r) => GiSystem::Rt(r.twin(s)),
+            GiSystem::Legacy(g) => GiSystem::Legacy(g.twin(s)),
+        }
+    }
 }
 impl GiSystem {
     fn up(&self) -> &wgpu::TextureView {
@@ -353,16 +363,15 @@ impl GiSystem {
 
 struct Renderer {
     view: view::View, // whose picture is drawn: its fields are read as if they were the renderer's own (Deref in view.rs)
+    halves: view::Halves, // for two eyes
     gpu: Gpu,
     fov_y: f32,
     n_inst: std::cell::Cell<u32>,
-    win: std::cell::Cell<[f32; 2]>,
-    inst: wgpu::Buffer,         // the forest's trees, one slot to a cell
-    sown: std::cell::Cell<u32>, // which list of planted trees is in them
+    forests: [view::Forest; 2], // the second: for a second eye that is too far from the first for the same one
     pipe_gen: wgpu::ComputePipeline,
-    bg_gen: wgpu::BindGroup,
+    bg_gen: view::Bound,
     pipe_cgen: wgpu::ComputePipeline,
-    bg_cgen: wgpu::BindGroup,
+    bg_cgen: view::Bound,
     rr_buf: wgpu::Buffer,
     variants: [[f32; 4]; 16],
     vcol: [[f32; 4]; 16],
@@ -372,21 +381,21 @@ struct Renderer {
     pipe_count: wgpu::ComputePipeline,
     pipe_prefix: wgpu::ComputePipeline,
     pipe_scatter: wgpu::ComputePipeline,
-    bg_cull: wgpu::BindGroup,
+    bg_cull: view::Bound,
     bins: wgpu::Buffer,
     near_args: wgpu::Buffer,
     // occlusion culling: last frame's camera and its reduced depth
     occlusion: bool,
     prev_buf: wgpu::Buffer,
     pipe_hiz: [wgpu::ComputePipeline; 2],
-    bg_hiz: [wgpu::BindGroup; 2],
+    bg_hiz: [view::Bound; 2],
     mesh_idx: Vec<u32>,
     mesh_vb: Vec<wgpu::Buffer>,
     mesh_ib: Vec<wgpu::Buffer>,
     pipe_mesh: wgpu::RenderPipeline,
     pipe_mesh_pre: wgpu::RenderPipeline,
-    bg_mesh: Vec<wgpu::BindGroup>,
-    bg_mesh_pre: Vec<wgpu::BindGroup>,
+    bg_mesh: Vec<view::Bound>,
+    bg_mesh_pre: Vec<view::Bound>,
     cpu_inst: Vec<[u32; 4]>,
     cheight_buf: wgpu::Buffer,
     shadows: bool,
@@ -394,12 +403,11 @@ struct Renderer {
     sun: std::cell::Cell<Vec3>,
     pipe_scull: wgpu::ComputePipeline,
     pipe_shadow: wgpu::RenderPipeline,
-    bg_scull: Vec<wgpu::BindGroup>,
-    bg_shadow: Vec<wgpu::BindGroup>,
+    bg_scull: Vec<view::Bound>,
+    bg_shadow: Vec<view::Bound>,
     sargs: Vec<wgpu::Buffer>,
     clouds: rt_clouds::RtClouds,
     ocean: ocean::Ocean,
-    canopy: canopy::Canopy,
     perches: Vec<Vec<perch::Perch>>, // branches to sit on, for each model of a tree
     years: std::cell::Cell<f32>, // since the world was entered: the trees grow with them
     raw_near: std::cell::RefCell<Vec<[u32; 4]>>, // what near_trunks read last
@@ -415,9 +423,9 @@ struct Renderer {
     motes: motes::Motes,
     prof: prof::Prof,
     pipe_land_cs: wgpu::ComputePipeline,
-    bg_land_cs: wgpu::BindGroup,
+    bg_land_cs: view::Bound,
     pipe_land: wgpu::ComputePipeline,
-    bg_land: wgpu::BindGroup,
+    bg_land: view::Bound,
     live: std::cell::Cell<bool>, // frames overlap: the CPU prepares the next one while the GPU draws this one
     last: std::cell::RefCell<Option<wgpu::SubmissionIndex>>,
     seen: std::cell::Cell<u32>,  // trees drawn, read back now and then while live
@@ -425,72 +433,68 @@ struct Renderer {
     seen_done: std::sync::Arc<std::sync::atomic::AtomicBool>,
     casters: near::Casters,
     pipe_sky: wgpu::RenderPipeline,
-    bg_sky: wgpu::BindGroup,
+    bg_sky: view::Bound,
     pipe_plain: wgpu::RenderPipeline,        // ground without water, stone, snow and all that (tilemax.wgsl says where)
-    bg_plain: [wgpu::BindGroup; 2],
+    bg_plain: [view::Bound; 2],
     how_ground: std::cell::Cell<f32>,        // 0 as it should be, 1 all of it by the large program, 2 and with flat tiles: to measure what the others save
     pipe_terrain: [wgpu::RenderPipeline; 2], // without and with the sea at the shore: all of it in one shader makes every pixel of the land slower
     pipe_grass: wgpu::RenderPipeline,
     pipe_petal: wgpu::RenderPipeline,
-    bg_grass: Vec<wgpu::BindGroup>,
+    bg_grass: Vec<view::Bound>,
     pipe_gcull: wgpu::ComputePipeline,
-    bg_gcull: wgpu::BindGroup,
+    bg_gcull: view::Bound,
     grass_args: wgpu::Buffer,
     grass_patch: [wgpu::Buffer; 2],
     pipe_mist: wgpu::RenderPipeline,
-    bg_mist: wgpu::BindGroup,
+    bg_mist: view::Bound,
     pipe_mistblur: wgpu::ComputePipeline,
-    bg_mistblur: wgpu::BindGroup,
+    bg_mistblur: view::Bound,
     pipe_ao: wgpu::RenderPipeline,
     pipe_aoblur: wgpu::RenderPipeline,
-    bg_ao: wgpu::BindGroup,
-    bg_aoblur: wgpu::BindGroup,
+    bg_ao: view::Bound,
+    bg_aoblur: view::Bound,
     pipe_ggen: wgpu::ComputePipeline,
-    bg_ggen: wgpu::BindGroup,
+    bg_ggen: view::Bound,
     pgen: std::cell::Cell<f32>, // counts what changes the light: the light volumes begin afresh
     lgen: std::cell::Cell<f32>, // counts what changes what grows and lies on the land. Not the sun: it moves all day long
     rgen: std::cell::Cell<f32>,
     // far field: canopy map bake + march
-    bg_mips: Vec<wgpu::BindGroup>,
+    bg_mips: Vec<view::Bound>,
     pipe_cmip_up: wgpu::ComputePipeline,
-    canopy_done: std::cell::Cell<bool>,
     pipe_far: wgpu::RenderPipeline,
     pipe_finf: wgpu::RenderPipeline,
-    bg_finf: wgpu::BindGroup,
-    inf_meta: wgpu::Buffer,
+    bg_finf: view::Bound,
     pipe_ginf: wgpu::ComputePipeline,
-    bg_ginf: wgpu::BindGroup,
-    inf_org: std::cell::Cell<[f32; 14]>,
-    bg_far: wgpu::BindGroup,
-    bg_terrain: [[wgpu::BindGroup; 2]; 2],
+    bg_ginf: view::Bound,
+    bg_far: view::Bound,
+    bg_terrain: [[view::Bound; 2]; 2],
     pipe_tilemax: wgpu::ComputePipeline,
-    bg_tilemax: wgpu::BindGroup,
+    bg_tilemax: view::Bound,
     pipe_tree: wgpu::RenderPipeline,
-    bg_tree: wgpu::BindGroup,
+    bg_tree: view::Bound,
     msaa_n: u32,
     params: std::cell::RefCell<Params>,
     world_key: std::cell::RefCell<[f32; params::WORLD_KEY_LEN]>,
     pipe_cloud: wgpu::RenderPipeline,
-    bg_cloud: wgpu::BindGroup,
+    bg_cloud: view::Bound,
     pipe_post: wgpu::RenderPipeline,
-    bg_post: wgpu::BindGroup,
-    bg_post_hdr: wgpu::BindGroup,
-    bg_post_taa: Vec<wgpu::BindGroup>, // one for each of taa.views, then FSR's
+    bg_post: view::Bound,
+    bg_post_hdr: view::Bound,
+    bg_post_taa: Vec<view::Bound>, // one for each of taa.views, then FSR's
     rays: rays::Rays,
-    inst_buf: wgpu::Buffer,
     cloud_way: std::cell::Cell<(f64, f32)>,         // how far the clouds have gone, and the time that was
     moved: std::cell::RefCell<(Vec<props::Taken>, Vec<(props::Grown, Vec3, glam::Quat)>)>, // what was taken out of the forest: where nothing grows again, and where it is now
     vfx: ([[f32; 4]; 16], [[f32; 4]; 16]),
     year: std::cell::Cell<[f32; 4]>,
     pipe_tnear: wgpu::ComputePipeline,
-    bg_tnear: wgpu::BindGroup,
+    bg_tnear: view::Bound,
     tnear_q: wgpu::Buffer,
     tnear_out: wgpu::Buffer,
     pipe_down: wgpu::RenderPipeline,
     pipe_up: wgpu::RenderPipeline,
-    bg_bloom_up: Vec<wgpu::BindGroup>,
-    bg_bloom: Vec<wgpu::BindGroup>, // [0] samples the HDR frame, [i] samples bloom mip i - 1
-    bg_bloom_hdr: wgpu::BindGroup,
+    bg_bloom_up: Vec<view::Bound>,
+    bg_bloom: Vec<view::Bound>, // [0] samples the HDR frame, [i] samples bloom mip i - 1
+    bg_bloom_hdr: view::Bound,
 }
 
 
@@ -613,7 +617,7 @@ impl Renderer {
             cut: self.cut.get(),
             clouds: [self.cloud_way.get().0 as f32, 0.0, 0.0, 0.0],
             jit: [jit[0], jit[1], if self.taa.fsr_on() { 2.0 } else { self.taa.on as u32 as f32 }, fresh],
-            rt: self.rays.built.get(),
+            rt: self.around.built.get(),
             touch: {
                 let o = world::org();
                 self.touch.get().map(|t| if t[3] > 0.0 { [(t[0] as f64 + o.x) as f32, t[1], (t[2] as f64 + o.y) as f32, t[3]] } else { t })
@@ -644,7 +648,7 @@ impl Renderer {
             sm_bias,
             sm_r,
             far: self.far_params(),
-            win: [self.win.get()[0], self.win.get()[1], 0.0, 0.0],
+            win: { let w = self.forest().win.get(); [w[0], w[1], 0.0, 0.0] },
             sun_rad: [lt.sun_rad.x, lt.sun_rad.y, lt.sun_rad.z, ymax],
             amb_sky: [lt.amb_sky.x, lt.amb_sky.y, lt.amb_sky.z, lt.exposure],
             amb_gnd: [lt.amb_gnd.x, lt.amb_gnd.y, lt.amb_gnd.z, 0.0],
@@ -669,11 +673,11 @@ impl Renderer {
 
     // trees that were planted (grove.rs) go into their slots: when the list changes, and after the forest's own were made anew
     fn sow(&self, anew: bool) {
-        let told = grove::told();
-        if anew || told != self.sown.get() {
-            self.sown.set(told);
-            for (slot, tree) in grove::slots(&self.vfx.0, GRID, CELL, self.win.get()) {
-                self.gpu.queue.write_buffer(&self.inst, slot as u64 * 16, bytemuck::cast_slice(&tree));
+        let (told, forest) = (grove::told(), self.forest());
+        if anew || told != forest.sown.get() {
+            forest.sown.set(told);
+            for (slot, tree) in grove::slots(&self.vfx.0, GRID, CELL, forest.win.get()) {
+                self.gpu.queue.write_buffer(&forest.inst, slot as u64 * 16, bytemuck::cast_slice(&tree));
             }
         }
     }
@@ -683,17 +687,20 @@ impl Renderer {
     // camera and vanish behind it a row at a time. A teleport (or the first frame) regenerates everything, in slices so no dispatch is long.
     // Returns whether it had a strip to generate.
     fn follow_window(&self, cam: &Cam) -> bool {
-        let first = !self.canopy_done.get();
-        let cur = self.win.get();
-        let nc = [(cam.pos.x / 72.0).round() * 72.0, (cam.pos.z / 72.0).round() * 72.0];
+        let forest = self.forest();
+        let first = !forest.made.get();
+        let cur = forest.win.get();
+        // (two eyes have it between them, and the picture of the second finds it made)
+        let mid = self.halves.middle(cam.pos);
+        let nc = [(mid.x / 72.0).round() * 72.0, (mid.z / 72.0).round() * 72.0];
         if !first && nc == cur {
             self.sow(false);
             return false;
         }
         let t0 = Instant::now();
         let jump = first || (nc[0] - cur[0]).abs() > 600.0 || (nc[1] - cur[1]).abs() > 600.0;
-        self.win.set(nc);
-        self.canopy_done.set(true);
+        forest.win.set(nc);
+        forest.made.set(true);
         let old = if jump { [1.0e9f32, 1.0e9] } else { cur };
         let mut gl = self.globals(cam, 0.0, true, 1500000.0);
         gl.win = [nc[0], nc[1], old[0], old[1]];
@@ -736,7 +743,7 @@ impl Renderer {
                 p.dispatch_workgroups(gr.min(65535), (gr + 65534) / 65535, 1);
             }
         });
-        self.dirty.set([true; 3]);
+        forest.scrolls.set(forest.scrolls.get() + 1);
         static INF_LOG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *INF_LOG.get_or_init(|| std::env::var("INF_LOG").is_ok()) {
             wait(&self.gpu);
@@ -751,13 +758,15 @@ impl Renderer {
     fn update_inf(&self, cam: &Cam, scrolled: bool) {
         const INF_TS: [f32; 7] = [4.5, 13.5, 40.5, 121.5, 364.5, 1093.5, 3280.5];
         let mut org = [0.0f32; 14];
+        let mid = self.halves.middle(cam.pos);
         for l in 0..7 {
             let ts = INF_TS[l];
             let snap = ts * 64.0;
-            org[l * 2] = (cam.pos.x / snap).round() * snap;
-            org[l * 2 + 1] = (cam.pos.z / snap).round() * snap;
+            org[l * 2] = (mid.x / snap).round() * snap;
+            org[l * 2 + 1] = (mid.z / snap).round() * snap;
         }
-        let old = self.inf_org.get();
+        let forest = self.forest();
+        let old = forest.inf_org.get();
         let far = |l: usize| {
             let ts = INF_TS[l];
             old[l * 2].is_nan() || (org[l * 2] - old[l * 2]).abs() > 400.0 * ts || (org[l * 2 + 1] - old[l * 2 + 1]).abs() > 400.0 * ts
@@ -791,8 +800,8 @@ impl Renderer {
         if !any {
             return;
         }
-        self.inf_org.set(org);
-        self.gpu.queue.write_buffer(&self.inf_meta, 0, bytemuck::cast_slice(&meta));
+        forest.inf_org.set(org);
+        self.gpu.queue.write_buffer(&forest.inf_meta, 0, bytemuck::cast_slice(&meta));
         let mut e = self.gpu.device.create_command_encoder(&Default::default());
         {
             let mut p = e.begin_compute_pass(&Default::default());
@@ -813,7 +822,7 @@ impl Renderer {
     pub fn grow(&self, years: f32) {
         self.years.set(years);
         self.rays.stale();
-        self.win.set([1.0e9; 2]);
+        self.forests.iter().for_each(|f| f.win.set([1.0e9; 2]));
         self.pgen.set(self.pgen.get() + 1.0);
         self.lgen.set(self.lgen.get() + 1.0);
         // the ground's relief heaps soil and roots round the trunks as they were when it was baked
@@ -881,7 +890,7 @@ impl Renderer {
         out
     }
 
-    // Live GPU tree trunks within `radius` m of `at` (reads the streaming torus `inst_buf` so collision works anywhere in the infinite world).
+    // Live GPU tree trunks within `radius` m of `at` (reads the streaming torus of the forest so collision works anywhere in the infinite world).
     fn near_trunks(&self, at: glam::Vec2, radius: f32) -> Vec<(Vec3, f32, f32)> {
         let a = self.ask_trunks(at, radius);
         wait(&self.gpu);
@@ -980,14 +989,14 @@ impl Renderer {
 
     #[allow(clippy::too_many_arguments)]
     fn frame_with_npcs(&self, cam: &Cam, time: f32, frustum: bool, trees: bool, max_dist: f32, readback: bool, player: Option<(&creator::Scene, &studio::Studio)>, mut crowd: Option<&mut npc::NpcManager>, dt: f32) -> Stats {
+        view::next_moment();
         // a change to the shape of the world (sea level, mountains, forest cover ...) regenerates the trees and every map
         let wk = self.params.borrow().world_key();
         if *self.world_key.borrow() != wk {
             *self.world_key.borrow_mut() = wk;
             set_world(&self.params.borrow());
-            self.canopy_done.set(false);
             self.rays.stale();
-            self.inf_org.set([f32::NAN; 14]);
+            self.forests.iter().for_each(|f| f.forget());
         }
         self.cloud_way.set(cloud_step(self.cloud_way.get(), time, &self.params.borrow()));
         // the camera as it is given counts from world::org. Everything that is drawn looks things up by places from the middle of the world,
@@ -1003,7 +1012,11 @@ impl Renderer {
             self.gorg.set(world::org_near(glam::DVec2::new(eye.x, eye.z)));
         }
         let scrolled = self.follow_window(cam);
-        self.rays.update(&self.gpu, &self.inst_buf, cam.pos, self.year.get(), readback);
+        // (the shadow maps are due when the trees in them have changed)
+        if self.scrolls.replace(self.forest().scrolls.get()) != self.forest().scrolls.get() {
+            self.dirty.set([true; 3]);
+        }
+        self.rays.update(&self.around, &self.gpu, &self.forest().inst, cam.pos, self.year.get(), readback || self.halves.still.get());
         self.taa.n.set(self.taa.n.get().wrapping_add(1));
         let gl = self.globals(cam, time, frustum, max_dist);
         let vpt = Mat4::from_cols_array_2d(&gl.vpt_rel);
@@ -1161,7 +1174,7 @@ impl Renderer {
             for c in &mut char_proxies[..n_chars] {
                 (c[0], c[2]) = ((c[0] as f64 + off.x) as f32, (c[2] as f64 + off.y) as f32);
             }
-            self.rays.update_characters_into(&mut e, &char_proxies[..n_chars]);
+            self.rays.update_characters_into(&self.around, &mut e, &char_proxies[..n_chars]);
         }
         let t1 = Instant::now();
         static RT_SYNC_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1452,7 +1465,7 @@ impl Renderer {
         }
         self.prof.mark(&mut e, "close range shadows");
         if let (Some(pr), true) = (props, surf) {
-            pr.shore_under(&mut e, &self.shore.under_c, &self.shore.under_d);
+            pr.shore_under(&mut e, &self.under[0], &self.under[1]);
             self.prof.mark(&mut e, "under water");
         }
         {
@@ -1845,6 +1858,10 @@ impl Renderer {
         };
         pass(&mut e, &self.post_view, &self.pipe_post, post_bg_use, wgpu::LoadOp::Clear(wgpu::Color::BLACK));
         self.prof.mark(&mut e, "bloom + post");
+        if !view::last() {
+            q.submit(Some(e.finish()));
+            return Stats { shadow_ms, cull_ms, draw_ms: t1.elapsed().as_secs_f32() * 1000.0, visible: 0 };
+        }
         self.prof.end(&mut e);
         if self.live.get() {
             return self.go(e);
@@ -1856,18 +1873,21 @@ impl Renderer {
         let draw_ms = t1.elapsed().as_secs_f32() * 1000.0;
         let visible = read_u32s(&self.gpu, &self.args_rb, 4)[1];
         if readback {
-            let mut e = d.create_command_encoder(&Default::default());
-            e.copy_texture_to_buffer(
-                self.resolve.as_image_copy(),
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &self.frame_rb,
-                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.bpr), rows_per_image: Some(self.h) },
-                },
-                wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 },
-            );
-            q.submit(Some(e.finish()));
+            self.read_back();
         }
         Stats { shadow_ms, cull_ms, draw_ms, visible }
+    }
+    fn read_back(&self) {
+        let mut e = self.gpu.device.create_command_encoder(&Default::default());
+        e.copy_texture_to_buffer(
+            self.resolve.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.frame_rb,
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.bpr), rows_per_image: Some(self.h) },
+            },
+            wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 },
+        );
+        self.gpu.queue.submit(Some(e.finish()));
     }
 
     // between the parts of a frame that are timed one by one
@@ -2156,6 +2176,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     set_world(&start);
     let msaa_n = msaa();
     println!("GPU: {}", gpu.name);
+    let halves = view::Halves::new(&gpu.device); // (before anything an eye has for itself is made)
     let Early { terrain: job_terrain, inland: job_inland, plain: job_plain, tree: job_tree, grass: job_grass, far: job_far, finf: job_finf } = early.unwrap_or_else(|| Early::new(&gpu));
     LoadProgress::set(progress, 0.06, "Loading forest canopy atlases...", "16 tree variants + baked AO");
     let d = &gpu.device;
@@ -2284,7 +2305,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     // buffers
     let g_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("globals"), size: std::mem::size_of::<Globals>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let cap = (GRID * GRID) as u64;
-    let inst = d.create_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let inst = d.wide_buffer(&wgpu::BufferDescriptor { label: Some("instances"), size: cap * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 
     // 1) the forest: a torus of GRID x GRID cell slots, generated for window (0,0) here (the camera director picks trees from it) and then
     //    streamed by `follow_window`
@@ -2332,7 +2353,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     // True 3D volumetric cloud noise volumes (64^3 Perlin-Worley + 32^3 Worley erosion)
     let clouds = rt_clouds::RtClouds::new(&gpu);
     // Hardware Vulkan RT world acceleration structure (trees + dynamic character/Hero NPC proxies)
-    let rays = {
+    let (rays, around) = {
         let trees: Vec<(Vec<f32>, Vec<u32>)> = (0..VARIANTS)
             .flat_map(|v| {
                 let raw = std::fs::read(format!("{}/v{}_mesh.bin", atlas_dir, v)).expect("mesh bin (run treegen bake-world)");
@@ -2345,8 +2366,8 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             .collect();
         rays::Rays::new(&gpu, &trees, vaut, year)
     };
-    let ray_world = rays.tlas.borrow();
-    let ray_chars = rays.char_tlas.borrow();
+    let ray_world = around.tlas.borrow();
+    let ray_chars = around.char_tlas.borrow();
     let ray_entry: Vec<wgpu::BindGroupEntry> = ray_world
         .iter()
         .map(|t| wgpu::BindGroupEntry { binding: 120, resource: t.as_binding() })
@@ -2364,11 +2385,13 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
         count: None,
     };
-    let hiz_tex = |tw: u32, th: u32| {
-        d.create_texture(&wgpu::TextureDescriptor { label: Some("occlusion map"), size: wgpu::Extent3d { width: tw, height: th, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R32Float, usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] })
+    let size = view::Size { w: full_w, h: full_h, rw: w, rh: h };
+    let hiz_tex = |of: fn(view::Size) -> [u32; 2]| {
+        let [tw, th] = of(size);
+        d.own_texture(view::Kind::Past(of), &wgpu::TextureDescriptor { label: Some("occlusion map"), size: wgpu::Extent3d { width: tw, height: th, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R32Float, usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] })
             .create_view(&Default::default())
     };
-    let hiz_views = [hiz_tex(w.div_ceil(8), h.div_ceil(8)), hiz_tex(w.div_ceil(32), h.div_ceil(32))];
+    let hiz_views = [hiz_tex(|s| [s.rw.div_ceil(8), s.rh.div_ceil(8)]), hiz_tex(|s| [s.rw.div_ceil(32), s.rh.div_ceil(32)])];
     let prev_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("last camera"), size: 80, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bgl_tex = |binding: u32| wgpu::BindGroupLayoutEntry {
         binding,
@@ -2412,7 +2435,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let near_list = d.create_buffer(&wgpu::BufferDescriptor { label: Some("near list"), size: 48 * 1024 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let near_args = d.create_buffer(&wgpu::BufferDescriptor { label: Some("near args"), size: 48 * 32, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // world heightfield (for hill shadows), generated once on the GPU
-    let hmap = d.create_buffer(&wgpu::BufferDescriptor { label: Some("heightmap"), size: 4096 * 4096 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+    let hmap = d.wide_buffer(&wgpu::BufferDescriptor { label: Some("heightmap"), size: 4096 * 4096 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let mkc = |name: &str| d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some(name), layout: Some(&cull_pl), module: &cull_mod, entry_point: Some(name), compilation_options: Default::default(), cache: None });
     let (pipe_count, pipe_prefix, pipe_scatter) = (mkc("count"), mkc("prefix"), mkc("scatter"));
     let bg_cull = landmap::bind(d, &wgpu::BindGroupDescriptor {
@@ -2446,7 +2469,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let ocean = ocean::Ocean::new(&gpu, &g_buf);
     let shore = shore::Shore::new(&gpu, &g_buf, &site, &ocean, (w, h), fmt, ms(false));
     let pre_view = d
-        .create_texture(&wgpu::TextureDescriptor {
+        .own_texture(view::Kind::Drawn(view::SCENE), &wgpu::TextureDescriptor {
             label: Some("terrain depth"),
             size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
             mip_level_count: 1,
@@ -2486,7 +2509,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         landmap::bind(&d, &wgpu::BindGroupDescriptor { label: None, layout: &p.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: g_buf.as_entire_binding() }] })
     };
     // shadow maps: 3 cascades in one depth array, sampled with a comparison sampler
-    let shadow_tex = d.create_texture(&wgpu::TextureDescriptor {
+    let shadow_tex = d.own_texture(view::Kind::Land, &wgpu::TextureDescriptor {
         label: Some("shadow cascades"),
         size: wgpu::Extent3d { width: SM_RES, height: SM_RES, depth_or_array_layers: 3 },
         mip_level_count: 1,
@@ -2585,7 +2608,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     LoadProgress::set(progress, 0.50, "Building lighting & forest debris...", "45 scanned rock, log & foliage meshes");
     let relief = Relief::new(&gpu, &g_buf, &inst, &mat_alb, &mat_nrm, &mat_sur, &mat_samp, &mat_tab);
     let (land_tex, land) = {
-        let t = d.create_texture(&wgpu::TextureDescriptor {
+        let t = d.own_texture(view::Kind::Land, &wgpu::TextureDescriptor {
             label: Some("land light"),
             size: wgpu::Extent3d { width: 512, height: 512, depth_or_array_layers: 1 },
             mip_level_count: 1,
@@ -2596,7 +2619,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             view_formats: &[],
         });
         let v = t.create_view(&Default::default());
-        (t, v)
+        (t.tex, v)
     };
     let gi = if rays::ON.load(std::sync::atomic::Ordering::Relaxed) {
         GiSystem::Rt(rt_gi::RtGi::new(&gpu, &g_buf, &hmap, ray_world.as_ref().unwrap(), ray_chars.as_ref().unwrap(), &land))
@@ -2606,7 +2629,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let near = near::Near::new(&gpu);
     // the terrain mesh, depth only; the ground itself is shaded from that depth (see terrain.wgsl)
     let tess = tess::Tess::new(&gpu, &g_buf, &site, &shore, &ocean, &relief, &near, depth_state(true, wgpu::CompareFunction::Greater), ms(false));
-    let land_prev = d.create_texture(&wgpu::TextureDescriptor {
+    let land_prev = d.own_texture(view::Kind::Land, &wgpu::TextureDescriptor {
         label: Some("land light prev"),
         size: wgpu::Extent3d { width: 512, height: 512, depth_or_array_layers: 1 },
         mip_level_count: 1,
@@ -2617,13 +2640,13 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         view_formats: &[],
     });
     let land_prev_view = land_prev.create_view(&Default::default());
-    let land_u = d.create_buffer(&wgpu::BufferDescriptor {
+    let land_u = d.own_buffer(&wgpu::BufferDescriptor {
         label: Some("land light u"),
         size: 16,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let land_cs_tex = d.create_texture(&wgpu::TextureDescriptor {
+    let land_cs_tex = d.own_texture(view::Kind::Land, &wgpu::TextureDescriptor {
         label: Some("land cloud shadow"),
         size: wgpu::Extent3d { width: 65, height: 65, depth_or_array_layers: 1 },
         mip_level_count: 1,
@@ -2674,7 +2697,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let props = props::Props::new(&gpu, &shared);
     let flora = flora::Flora::new(&gpu, &shared);
     LoadProgress::set(progress, 0.72, "Building close-up tree geometry...", "16 tree species + LOD meshes");
-    let fmip = d.create_buffer(&wgpu::BufferDescriptor { label: Some("canopy max pyramid"), size: 22369621 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+    let fmip = d.wide_buffer(&wgpu::BufferDescriptor { label: Some("canopy max pyramid"), size: 22369621 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     // Adaptive 0.5x..4x hardware Vulkan RT reflections (writes rw x rh HDR reflection target read by ground.wgsl)
     let rt_refl = ray_world.as_ref().zip(ray_chars.as_ref()).map(|(tlas, ctlas)| {
         rt_refl::RtRefl::new(&gpu, w, h, &g_buf, &hmap, &pre_view, gi.up(), gi.down(), gi.samp(), &land, tlas, ctlas, &ocean, &clouds)
@@ -2700,13 +2723,13 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         .create_view(&Default::default());
     let refl_fb_smp = d.create_sampler(&wgpu::SamplerDescriptor::default());
     // per-cell grass data (ground height and slope, cover, colour), cached: only cells that enter the square are computed
-    let grass_cells = d.create_buffer(&wgpu::BufferDescriptor { label: Some("grass cells"), size: GRASS_SLOTS * 48, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+    let grass_cells = d.own_buffer(&wgpu::BufferDescriptor { label: Some("grass cells"), size: GRASS_SLOTS * 48, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let (grass_src, [pipe_grass, pipe_petal]) = job_grass.get::<2>();
     // what to draw this frame: three lists of cells (clumps, blades, tufts) plus compact flower-blade list, each with its own indirect draw
     let grass_lists: Vec<wgpu::Buffer> = (0..4).map(|_| d.create_buffer(&wgpu::BufferDescriptor { label: Some("grass list"), size: GRASS_SLOTS * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false })).collect();
     let grass_args = d.create_buffer(&wgpu::BufferDescriptor { label: Some("grass args"), size: 64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
     // the three lists, and the compact flower-blade list for the petals
-    let bg_grass: Vec<wgpu::BindGroup> = [(&pipe_grass, 0), (&pipe_grass, 1), (&pipe_grass, 2), (&pipe_petal, 3usize)]
+    let bg_grass: Vec<view::Bound> = [(&pipe_grass, 0), (&pipe_grass, 1), (&pipe_grass, 2), (&pipe_petal, 3usize)]
         .iter()
         .map(|(pipe, i)| {
             let list = &grass_lists[*i];
@@ -2763,8 +2786,8 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         ],
     });
     // ---- far field: canopy map (baked from the instances on the first frame) and the march pipeline
-    let cheight = d.create_buffer(&wgpu::BufferDescriptor { label: Some("canopy height"), size: 4096 * 4096 * 4, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
-    let ccolor = d.create_buffer(&wgpu::BufferDescriptor { label: Some("canopy colour"), size: 4096 * 4096 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+    let cheight = d.wide_buffer(&wgpu::BufferDescriptor { label: Some("canopy height"), size: 4096 * 4096 * 4, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+    let ccolor = d.wide_buffer(&wgpu::BufferDescriptor { label: Some("canopy colour"), size: 4096 * 4096 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let cmap_mod = shader(&gpu, "cmap", include_str!("cmap.wgsl"));
     let pipe_cmip_up = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("cmip_up"), layout: None, module: &cmap_mod, entry_point: Some("cmip_up"), compilation_options: Default::default(), cache: None });
     let mut bg_mips = Vec::new();
@@ -2795,8 +2818,8 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         ],
     });
     let (_, [pipe_far]) = job_far.get::<1>();
-    let inf_meta = d.create_buffer(&wgpu::BufferDescriptor { label: Some("inf meta"), size: 224, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let inf_data = d.create_buffer(&wgpu::BufferDescriptor { label: Some("inf clipmap"), size: 7 * 1024 * 1024 * 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+    let inf_meta = d.wide_buffer(&wgpu::BufferDescriptor { label: Some("inf meta"), size: 224, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let inf_data = d.wide_buffer(&wgpu::BufferDescriptor { label: Some("inf clipmap"), size: 7 * 1024 * 1024 * 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let inf_mod = shader(&gpu, "inf", include_str!("inf.wgsl"));
     let pipe_ginf = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("ginf"), layout: None, module: &inf_mod, entry_point: Some("ginf"), compilation_options: Default::default(), cache: None });
     let bg_ginf = landmap::bind(d, &wgpu::BindGroupDescriptor {
@@ -2999,7 +3022,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     println!("stems that cast shadows up close: {:.1}k triangles on average", bark.iter().map(|b| b.2).sum::<u32>() as f32 / 3e3 / VARIANTS as f32);
     let casters = near::Casters::new(&gpu, &g_buf, &inst, &near, &mesh_mod, bark, &grass_src, &grass_cells, &grass_lists[..3]);
     let mut bg_mesh_pre = Vec::new();
-    let bg_mesh: Vec<wgpu::BindGroup> = (0..3 * VARIANTS as u32)
+    let bg_mesh: Vec<view::Bound> = (0..3 * VARIANTS as u32)
         .map(|i| {
             let v = i % VARIANTS as u32;
             let slot = i / VARIANTS as u32 * 16 + v;
@@ -3063,18 +3086,18 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
 
     // targets
     let tex = |label: &str, fmt: wgpu::TextureFormat, samples: u32, usage: wgpu::TextureUsages| {
-        d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples, dimension: wgpu::TextureDimension::D2, format: fmt, usage, view_formats: &[] })
+        d.own_texture(view::Kind::Drawn(view::SCENE), &wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples, dimension: wgpu::TextureDimension::D2, format: fmt, usage, view_formats: &[] })
     };
     let msaa = tex("msaa", fmt, msaa_n, wgpu::TextureUsages::RENDER_ATTACHMENT).create_view(&Default::default());
     let hdr_tex = tex("hdr", fmt, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC);
     let hdr_view = hdr_tex.create_view(&Default::default());
     let out_fmt = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let resolve = d.create_texture(&wgpu::TextureDescriptor { label: Some("display"), size: wgpu::Extent3d { width: full_w, height: full_h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: out_fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+    let resolve = d.own_texture(view::Kind::Drawn(view::DISPLAY), &wgpu::TextureDescriptor { label: Some("display"), size: wgpu::Extent3d { width: full_w, height: full_h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: out_fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
     let post_view = resolve.create_view(&Default::default());
     // post: bloom chain + tone mapping
     let lin = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
     let nbloom = 6u32;
-    let bloom_tex = d.create_texture(&wgpu::TextureDescriptor {
+    let bloom_tex = d.own_texture(view::Kind::Drawn(|s| [(s.rw / 2).max(64), (s.rh / 2).max(64)]), &wgpu::TextureDescriptor {
         label: Some("bloom"),
         size: wgpu::Extent3d { width: (w / 2).max(64), height: (h / 2).max(64), depth_or_array_layers: 1 },
         mip_level_count: nbloom,
@@ -3127,7 +3150,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         multiview_mask: None,
         cache: None,
     });
-    let bg_cloud = d.create_bind_group(&wgpu::BindGroupDescriptor {
+    let bg_cloud = view::Bound::new(d, &wgpu::BindGroupDescriptor {
         label: Some("volumetric clouds"),
         layout: &pipe_cloud.get_bind_group_layout(0),
         entries: &[
@@ -3145,10 +3168,10 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     for m in 0..nbloom as usize {
         bg_bloom.push(blur_bg(&pipe_down, &bloom_views[m]));
     }
-    let bg_bloom_up: Vec<wgpu::BindGroup> = (0..nbloom as usize).map(|m| blur_bg(&pipe_up, &bloom_views[m])).collect();
+    let bg_bloom_up: Vec<view::Bound> = (0..nbloom as usize).map(|m| blur_bg(&pipe_up, &bloom_views[m])).collect();
     let hiz_mod = shader(&gpu, "occlusion map", include_str!("hiz.wgsl"));
     let pipe_hiz = ["hiz_a", "hiz_b"].map(|f| d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some(f), layout: None, module: &hiz_mod, entry_point: Some(f), compilation_options: Default::default(), cache: None }));
-    let bg_hiz: [wgpu::BindGroup; 2] = std::array::from_fn(|i| {
+    let bg_hiz: [view::Bound; 2] = std::array::from_fn(|i| {
         let src = if i == 0 { wgpu::BindGroupEntry { binding: 40, resource: wgpu::BindingResource::TextureView(&depth) } } else { wgpu::BindGroupEntry { binding: 51, resource: wgpu::BindingResource::TextureView(&hiz_views[0]) } };
         landmap::bind(&d, &wgpu::BindGroupDescriptor { label: Some("occlusion map"), layout: &pipe_hiz[i].get_bind_group_layout(0), entries: &[src, wgpu::BindGroupEntry { binding: 50, resource: wgpu::BindingResource::TextureView(&hiz_views[i]) }] })
     });
@@ -3157,7 +3180,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let ao_half_fmt = wgpu::TextureFormat::Rg16Float; // occlusion and the depth it was found at (ssao.wgsl)
     let ao_views: [wgpu::TextureView; 2] = std::array::from_fn(|i| {
         let k = 2 - i as u32; // half size, then full
-        d.create_texture(&wgpu::TextureDescriptor {
+        d.own_texture(view::Kind::Past([view::HALF, view::SCENE][i]), &wgpu::TextureDescriptor {
             label: Some("ao"),
             size: wgpu::Extent3d { width: w.div_ceil(k), height: h.div_ceil(k), depth_or_array_layers: 1 },
             mip_level_count: 1,
@@ -3169,25 +3192,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         })
         .create_view(&Default::default())
     });
-    {
-        let mut e = d.create_command_encoder(&Default::default());
-        for v in &ao_views {
-            let _ = e.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("ao white init"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: v,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::WHITE), store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-        }
-        gpu.queue.submit(Some(e.finish()));
-    }
+    view::white(&gpu, &ao_views);
     let mk_ao = |label: &str, src: &str, fs: &str, fmt: wgpu::TextureFormat| {
         let m = shader(&gpu, label, src);
         d.render_pipe(&wgpu::RenderPipelineDescriptor {
@@ -3209,7 +3214,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let mist_views: [wgpu::TextureView; 2] = std::array::from_fn(|i| {
         let k = 2 - i as u32;
         let extra = if i == 1 { wgpu::TextureUsages::STORAGE_BINDING } else { wgpu::TextureUsages::empty() };
-        d.create_texture(&wgpu::TextureDescriptor {
+        d.own_texture(view::Kind::Past([view::HALF, view::SCENE][i]), &wgpu::TextureDescriptor {
             label: Some("mist"),
             size: wgpu::Extent3d { width: w.div_ceil(k), height: h.div_ceil(k), depth_or_array_layers: 1 },
             mip_level_count: 1,
@@ -3310,7 +3315,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let yards = yards::Yards::new(&gpu, &walls);
     let bg_post_hdr = post_bg(&hdr_view);
     let mut taa = taa::Taa::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, full_w, full_h);
-    taa.fsr = fsr::Fsr::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, &taa.trail, full_w, full_h);
+    taa.fsr = fsr::Fsr::new(&gpu, &g_buf, &hdr_view, &underwater.out_view, &depth, &taa.trail, None, full_w, full_h);
     let bg_post_taa: Vec<_> = taa.views.iter().chain(taa.fsr.as_ref().map(|f| &f.out)).map(|v| post_bg(v)).collect();
     let bpr = (full_w * 4 + 255) / 256 * 256;
     let frame_rb = d.create_buffer(&wgpu::BufferDescriptor { label: Some("frame_rb"), size: (bpr * full_h) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -3371,7 +3376,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let bg_sky = one(&pipe_sky);
     let sun_entry: Vec<wgpu::BindGroupEntry> = rt_sun.iter().map(|s| wgpu::BindGroupEntry { binding: 139, resource: wgpu::BindingResource::TextureView(&s.view) }).collect();
     // k: inland, with the sea, plain ground
-    let bg_ground: [[wgpu::BindGroup; 3]; 2] = [0, 1].map(|slot| {
+    let bg_ground: [[view::Bound; 3]; 2] = [0, 1].map(|slot| {
         let refl_entries: [wgpu::BindGroupEntry; 2] = match &rt_refl {
             Some(rr) => rr.entries_for(slot),
             None => [
@@ -3418,20 +3423,21 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     drop(ray_entry);
     drop(ray_world);
     drop(ray_chars);
+    let shore_under = (shore.under_c.clone(), shore.under_d.clone());
     let here = view::Here {
         focus: Default::default(), touch: std::cell::Cell::new([[0.0; 4]; 8]), cut: Default::default(), lo: std::cell::Cell::new(Vec3::ZERO),
         gorg: std::cell::Cell::new(glam::DVec2::ZERO), relief, site, shore, tess, props, flora, ggen_state: Default::default(),
         lakes: Default::default(), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]),
-        dirty: std::cell::Cell::new([true; 3]), shadow_all, shadow_views, near, gi, land, land_tex, land_prev, land_u,
-        land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false),
+        dirty: std::cell::Cell::new([true; 3]), shadow_all, shadow_views, near, gi, land, land_tex, land_prev: land_prev.tex, land_u,
+        land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), around, canopy: canopy::Canopy::new(&gpu, &inst, &variants), scrolls: Default::default(),
     };
+    let forests = [0; 2].map(|_| view::Forest::new(inst.clone(), inf_meta.clone(), 0));
     let view = view::View {
-        w: full_w, h: full_h, rw: w, rh: h, msaa, hdr_tex, hdr_view, depth, pre_view, ao_views, mist_views, mist_zero: std::cell::Cell::new(false),
-        bloom_views, underwater, rt_refl, rt_sun, resolve, post_view, frame_rb, bpr, taa, prev_cam: std::cell::Cell::new(None), here,
+        w: full_w, h: full_h, rw: w, rh: h, msaa, hdr_tex: hdr_tex.tex, hdr_view, depth, pre_view, ao_views, mist_views, mist_zero: std::cell::Cell::new(false),
+        bloom_views, under: [shore_under.0, shore_under.1], underwater, rt_refl, rt_sun, resolve: resolve.tex, post_view, frame_rb, bpr, taa, prev_cam: std::cell::Cell::new(None), here: Some(Box::new(here)),
     };
     Renderer {
         view,
-        inst_buf: inst.clone(),
         birds: std::cell::RefCell::new(birds),
         homes,
         country,
@@ -3447,7 +3453,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, how_ground: Default::default(),
-        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, gpu, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), inst: inst.clone(), sown: Default::default(), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, clouds, ocean, prof, pipe_land_cs, bg_land_cs, pipe_land, bg_land, live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
+        grass_patch, years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, gpu, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), forests, halves, pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, clouds, ocean, prof, pipe_land_cs, bg_land_cs, pipe_land, bg_land, live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, pipe_far, pipe_finf, bg_finf, pipe_ginf, bg_ginf, bg_far,
         pipe_tree, bg_tree, msaa_n,
         params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, rays, pipe_down, pipe_up, bg_bloom, bg_bloom_hdr, bg_bloom_up,
     }
@@ -5120,7 +5126,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         if let Some((sc, _)) = &self.player {
                             *r.moved.borrow_mut() = (sc.stage.taken.clone(), sc.stage.grown_now());
                             if let Some(rooms) = &r.rooms {
-                                let mut o = rooms.others.borrow_mut();
+                                let mut o = rooms.others[0].borrow_mut();
                                 o.clear();
                                 sc.stage.models(cam.pos, 34.0, &mut o);
                             }

@@ -827,11 +827,15 @@ pub struct Motes {
     pipe: wgpu::RenderPipeline,
     ub: wgpu::Buffer,
     buf: wgpu::Buffer,
-    bg: std::cell::RefCell<Option<(wgpu::TextureView, wgpu::BindGroup)>>,
-    now: std::cell::RefCell<Now>,
     list: std::cell::RefCell<Vec<Mote>>,
-    stacks: std::cell::RefCell<Option<(Vec3, DVec2, Chimneys)>>, // where they were looked for, and the origin then
+    round: [std::cell::RefCell<Round>; 2], // each eye (view.rs)
     marks: std::cell::RefCell<Marks>,
+}
+#[derive(Default)]
+struct Round {
+    bg: Option<(wgpu::TextureView, crate::view::Bound)>,
+    now: Now,
+    stacks: Option<(Vec3, DVec2, Chimneys)>, // where they were looked for, and the origin then
 }
 impl Motes {
     pub fn new(gpu: &crate::Gpu, fmt: wgpu::TextureFormat) -> Motes {
@@ -858,7 +862,7 @@ impl Motes {
         let buf = |label, size: usize, usage| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let ub = buf("motes view", std::mem::size_of::<U>(), wgpu::BufferUsages::UNIFORM);
         let buf = buf("motes", MOST * std::mem::size_of::<Mote>(), wgpu::BufferUsages::VERTEX);
-        Motes { pipe, ub, buf, bg: Default::default(), now: Default::default(), list: Default::default(), stacks: Default::default(), marks: Default::default() }
+        Motes { pipe, ub, buf, list: Default::default(), round: Default::default(), marks: Default::default() }
     }
     // where everybody is at this time: the ground remembers it when it is wet or under snow
     pub fn walk(&self, time: f32, walkers: &[(u32, Vec3)], wet: f32, warmth: f32) {
@@ -872,19 +876,19 @@ impl Motes {
         l.for_each(|s| stir(&mut marks, s));
     }
     pub fn tell(&self, now: Now) {
-        *self.now.borrow_mut() = now;
+        self.round[crate::view::place()].borrow_mut().now = now;
     }
     // over `to`, hidden where `depth` (four samples, nearer is larger) has something in front
     pub fn draw(&self, gpu: &crate::Gpu, e: &mut wgpu::CommandEncoder, depth: &wgpu::TextureView, to: &wgpu::TextureView, v: &View) {
-        let (mut l, mut stacks) = (self.list.borrow_mut(), self.stacks.borrow_mut());
+        let (mut l, mut round) = (self.list.borrow_mut(), self.round[crate::view::place()].borrow_mut());
+        let Round { bg, now, stacks } = &mut *round;
         // the houses round about are looked up again after a few steps
         let org = world::org();
         if stacks.as_ref().is_none_or(|s| s.0.distance_squared(v.eye) > 100.0 || s.1 != org) {
             *stacks = Some((v.eye, org, chimneys(v.eye)));
         }
-        let now = self.now.borrow();
         self.walk(v.time, &now.walkers, now.wet, now.warmth);
-        gather(v, &now, &stacks.as_ref().unwrap().2, &mut self.marks.borrow_mut(), &mut l);
+        gather(v, now, &stacks.as_ref().unwrap().2, &mut self.marks.borrow_mut(), &mut l);
         if l.is_empty() {
             return;
         }
@@ -892,7 +896,6 @@ impl Motes {
         let u = U { vp: v.vp.to_cols_array_2d(), right: right.extend(0.0).into(), up: right.cross(v.fwd).extend(0.0).into(), fwd: v.fwd.extend(0.1).into() };
         gpu.queue.write_buffer(&self.ub, 0, bytemuck::bytes_of(&u));
         gpu.queue.write_buffer(&self.buf, 0, bytemuck::cast_slice(&l));
-        let mut bg = self.bg.borrow_mut();
         if bg.as_ref().is_none_or(|b| b.0 != *depth) {
             let g = crate::landmap::bind(&gpu.device, &wgpu::BindGroupDescriptor { label: Some("motes"), layout: &self.pipe.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: self.ub.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(depth) }] });
             *bg = Some((depth.clone(), g));

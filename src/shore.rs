@@ -2,6 +2,7 @@
 // runs, breaks, climbs the sand and parts around what lies on it. It moves along with the camera as a torus and rests where no shore is near.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
 const N: u32 = 512;
 const CELL_M: f32 = 0.25;
@@ -10,6 +11,7 @@ const DT: f32 = 1.0 / 120.0;
 const MOST: u32 = 6; // steps in one frame: under 20 frames a second the surf runs slower than the clock
 const CAUST: u32 = 512;
 const DROPS: u32 = 16384;
+#[derive(Clone)]
 pub struct Shore {
     pub ub: wgpu::Buffer, // ShoreU in shoreread.wgsl
     first: wgpu::Buffer,  // the same for the first step of a frame, which has to know where the square was before
@@ -21,12 +23,12 @@ pub struct Shore {
     pub under_c: wgpu::TextureView,
     pub under_d: wgpu::TextureView,
     samp: wgpu::Sampler,
-    p_bed: (wgpu::ComputePipeline, wgpu::BindGroup),
-    p_step: (wgpu::ComputePipeline, Vec<wgpu::BindGroup>), // by which of the two states is read, and whether it is the first step
-    p_pub: (wgpu::ComputePipeline, Vec<wgpu::BindGroup>),
-    p_light: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
-    p_spray: (wgpu::ComputePipeline, wgpu::BindGroup),
-    d_spray: (wgpu::RenderPipeline, wgpu::BindGroup),
+    p_bed: (wgpu::ComputePipeline, view::Bound),
+    p_step: (wgpu::ComputePipeline, Vec<view::Bound>), // by which of the two states is read, and whether it is the first step
+    p_pub: (wgpu::ComputePipeline, Vec<view::Bound>),
+    p_light: Vec<(wgpu::ComputePipeline, view::Bound)>,
+    p_spray: (wgpu::ComputePipeline, view::Bound),
+    d_spray: (wgpu::RenderPipeline, view::Bound),
     frame: std::cell::Cell<u32>,
     cur: std::cell::Cell<usize>,
     at: std::cell::Cell<Option<[f32; 2]>>, // centre of the square while it runs
@@ -38,12 +40,39 @@ pub struct Shore {
     bed_state: std::cell::Cell<Option<([f32; 2], f32, bool)>>,
     offline: bool,
 }
+// the net of light on the sea bed is the same for everybody
+fn net(d: &wgpu::Device, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::TextureView {
+    d.create_texture(&wgpu::TextureDescriptor { label: Some("net of light"), size: wgpu::Extent3d { width: CAUST, height: CAUST, depth_or_array_layers: 4 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
+        .create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() })
+}
+impl Twin for Shore {
+    fn twin(&self, s: &Swap) -> Shore {
+        Shore {
+            ub: self.ub.twin(s),
+            first: self.first.twin(s),
+            wade: self.wade.twin(s),
+            top: self.top.twin(s),
+            bed: self.bed.twin(s),
+            a: self.a.twin(s),
+            b: self.b.twin(s),
+            under_c: self.under_c.twin(s),
+            under_d: self.under_d.twin(s),
+            at: Default::default(),
+            asked: std::cell::Cell::new(([f32::NAN; 3], (false, false))),
+            rest: Default::default(),
+            legs: Default::default(),
+            bed_state: Default::default(),
+            ..self.clone()
+        }
+    }
+}
 impl Shore {
     pub fn new(gpu: &Gpu, g: &wgpu::Buffer, site: &site::Site, ocean: &ocean::Ocean, size: (u32, u32), fmt: wgpu::TextureFormat, ms: wgpu::MultisampleState) -> Shore {
         let d = &gpu.device;
         use wgpu::{BufferUsages as B, TextureUsages as T};
         let tex = |label: &str, (w, h, l): (u32, u32, u32), format, usage| {
-            let t = d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: l }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] });
+            let kind = if w == N { Kind::Land } else { Kind::Drawn(view::SCENE) };
+            let t = d.own_texture(kind, &wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: l }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] });
             t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(if l > 1 { wgpu::TextureViewDimension::D2Array } else { wgpu::TextureViewDimension::D2 }), ..Default::default() })
         };
         let (f32x4, f16x4) = (wgpu::TextureFormat::Rgba32Float, wgpu::TextureFormat::Rgba16Float);
@@ -56,12 +85,12 @@ impl Shore {
         let bed = tex("surf: bed", sq, f32x4, rw);
         let top = tex("surf: stones", sq, wgpu::TextureFormat::R16Float, drawn);
         let (a, b) = (tex("surf: surface", sq, f16x4, rw), tex("surf: flow", sq, f16x4, rw));
-        let caust = tex("net of light", (CAUST, CAUST, 4), f16x4, rw);
+        let caust = net(d, f16x4, rw);
         let under_c = tex("under water", (size.0, size.1, 1), fmt, drawn);
         let under_d = tex("under water depth", (size.0, size.1, 1), wgpu::TextureFormat::Depth32Float, drawn);
-        let buf = |size: u64, usage| d.create_buffer(&wgpu::BufferDescriptor { label: Some("surf"), size, usage, mapped_at_creation: false });
+        let buf = |size: u64, usage| d.own_buffer(&wgpu::BufferDescriptor { label: Some("surf"), size, usage, mapped_at_creation: false });
         let (ub, first) = (buf(64, B::UNIFORM | B::COPY_DST), buf(64, B::UNIFORM | B::COPY_DST));
-        let count = buf((CAUST * CAUST * 16) as u64, B::STORAGE);
+        let count = d.create_buffer(&wgpu::BufferDescriptor { label: Some("net of light"), size: (CAUST * CAUST * 16) as u64, usage: B::STORAGE, mapped_at_creation: false });
         let wade = buf(256, B::UNIFORM | B::COPY_DST);
         let m = shader(gpu, "surf", &format!("{}\n{}", GROUND, include_str!("shore.wgsl")));
         let pipe = |f: &str| d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some(f), layout: None, module: &m, entry_point: Some(f), compilation_options: Default::default(), cache: None });

@@ -11,7 +11,7 @@ pub struct Screen {
     image: wgpu::TextureView,
     image_size: (u32, u32),
     panel: wgpu::Texture,
-    bg: wgpu::BindGroup,
+    bg: crate::view::Bound,
 }
 
 fn panel_texture(d: &wgpu::Device, h: u32) -> wgpu::Texture {
@@ -26,7 +26,7 @@ fn panel_texture(d: &wgpu::Device, h: u32) -> wgpu::Texture {
         view_formats: &[],
     })
 }
-fn bind(d: &wgpu::Device, pipe: &wgpu::RenderPipeline, image: &wgpu::TextureView, smp: &wgpu::Sampler, panel: &wgpu::Texture, crop: &wgpu::Buffer) -> wgpu::BindGroup {
+fn bind(d: &wgpu::Device, pipe: &wgpu::RenderPipeline, image: &wgpu::TextureView, smp: &wgpu::Sampler, panel: &wgpu::Texture, crop: &wgpu::Buffer) -> crate::view::Bound {
     crate::landmap::bind(&d, &wgpu::BindGroupDescriptor {
         label: Some("show"),
         layout: &pipe.get_bind_group_layout(0),
