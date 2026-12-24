@@ -6,6 +6,7 @@
 use super::jobs::{cards, Cards, Do, Effect, Name, Times, To, Who, CAUSES, EVENTS, FACTS, IS, KIND, MANY, MARK, OF, THINGS};
 use super::trades::{K, TRADES};
 use super::work::{End as Ended, Why};
+use super::fallen::Fall;
 use super::*;
 use super::keep::{keep, Keep};
 use crate::beasts::Dice;
@@ -49,14 +50,20 @@ pub struct Mind {
 #[derive(Clone, Copy, Default)]
 pub struct Tally { pub calls: u32, pub done: u32, pub bad: u32, pub undone: u32, pub alone: u32, pub near: u32, pub poor: u32, pub afraid: u32, pub hurt: u32, pub killed: u32, pub days: f32 }
 #[derive(Clone, Copy)]
-struct On { person: u32, home: u32, firm: u32, place: u32, worker: u32, card: u16, who: u32, other: u32, dead: u32, dues: bool, team: u32, day: i32, crew: u8 }
+pub(super) struct On { pub(super) person: u32, home: u32, firm: u32, place: u32, pub(super) worker: u32, card: u16, pub(super) who: u32, pub(super) other: u32, dead: u32, dues: bool, team: u32, day: i32, crew: u8 }
 impl On {
     fn place(place: u32) -> On {
         On { person: NONE, home: NONE, firm: NONE, place, worker: NONE, card: NO, who: NONE, other: NONE, dead: 0, dues: false, team: NONE, day: i32::MIN, crew: 0 }
     }
 }
 #[derive(Clone)]
-struct Call { day: i32, card: u16, nth: u16, danger: bool, on: On, because: u32, deep: u8, by: u32, since: i32 } // `by`: who is to do it, if they still can. `since`: nobody comes for it, and that long somebody has waited
+pub(super) struct Call { pub(super) day: i32, card: u16, nth: u16, danger: bool, pub(super) on: On, because: u32, deep: u8, by: u32, since: i32 } // `by`: who is to do it, if they still can. `since`: nobody comes for it, and that long somebody has waited
+impl Call {
+    // nothing comes of it any more
+    pub(super) fn drop(&mut self) {
+        self.card = NO;
+    }
+}
 // Somebody has a trouble and nobody comes for it. `what`: the work, by its name and that of its job, as `keys` has it
 #[derive(Clone)]
 pub struct Open { pub who: u32, pub since: i32, pub till: i32, pub what: u64, pub card: u32, pub text: u32, pub by: u32, pub and: u32, pub why: u8, pub taught: bool, pub days: f32 }
@@ -95,10 +102,17 @@ pub struct Lives {
     quit: Vec<(u32, u32, i32, Why)>,
     fatal: HashMap<u32, (u32, usize)>, // what somebody died of: what happened, and what it had to do with
     pub how: HashMap<u32, u32>,
-    later: Vec<Call>,
+    pub(super) later: Vec<Call>,
     pub open: Vec<Open>, // in the years while the game is played
     pub deeds: Vec<Deed>, // from outside, not in `keep`
     pub stints: Vec<super::ahead::Stint>, // of this year, and neither is this: who worked at whose house
+    // from outside too, and what goes with it (fallen.rs)
+    pub falls: Vec<Fall>,
+    pub(super) fallen: Vec<Fall>, // those of this year who are still to come, the next one at the end
+    pub(super) falling: HashSet<u32>, // whose turn it is right now: nobody is left in their care
+    pub(super) fresh: super::fallen::Fresh,
+    pub(super) promised: HashMap<u32, u32>, // who would have been married to whom
+    pub(super) unbuilt: Vec<(u32, i32, i32)>, // businesses nobody will open: from which day it was to be, and on which one that was over
     starts: Vec<Vec<(u16, u16)>>, // by what happens: the works it starts
     asked: Vec<u16>,              // the card behind every job whose number is asked for
     many: Vec<u16>,               // place by card: how many there are
@@ -110,7 +124,7 @@ pub struct Lives {
     barred: HashMap<(u32, u32), i32>, // who is not taken on again there, until when
     beside: Vec<Vec<u16>>,            // of every card: those it can stand in for
     around: Vec<u32>,                 // the kinds of business of a place and of those around it
-    seen: usize, // events that were looked at
+    pub(super) seen: usize, // events that were looked at
     born: usize,
     told: HashMap<String, i32>, // what was in the news, and when
     dead: u32,
@@ -191,7 +205,7 @@ impl Lives {
         let asked = super::jobs::asked_jobs().iter().map(|j| c.all.iter().position(|c| c.job == *j).map_or(NO, |i| i as u16)).collect();
         Lives {
             values: vec![vec![]; FACTS.len()], minds: vec![], wear: vec![], past: vec![], texts: vec![], known: HashMap::new(), role: vec![], does, first, tally: vec![[Tally::default(); DECADES]; keys.len()], keys, hands: vec![[0.0; DECADES]; c.all.len()],
-            want: vec![], gone: vec![], quit: vec![], fatal: HashMap::new(), how: HashMap::new(), later: vec![], open: vec![], deeds: vec![], stints: vec![], starts, asked, many: vec![], kinds: vec![], here: vec![], marks: HashMap::new(), broke: vec![], idle: vec![], barred: HashMap::new(), around: vec![], seen: 0,
+            want: vec![], gone: vec![], quit: vec![], fatal: HashMap::new(), how: HashMap::new(), later: vec![], open: vec![], deeds: vec![], stints: vec![], falls: vec![], fallen: vec![], falling: HashSet::new(), fresh: Default::default(), promised: HashMap::new(), unbuilt: vec![], starts, asked, many: vec![], kinds: vec![], here: vec![], marks: HashMap::new(), broke: vec![], idle: vec![], barred: HashMap::new(), around: vec![], seen: 0,
             beside: c.all.iter().map(|k| k.near.iter().filter_map(|n| c.all.iter().position(|c| c.job == *n).map(|i| i as u16)).collect()).collect(), born: 0, told: HashMap::new(), dead: 0, toll: 0.0,
         }
     }
@@ -213,6 +227,19 @@ impl Lives {
     }
     pub fn dies(&mut self, p: u32, day: i32) {
         self.gone.push((p, day));
+    }
+    // what it was, and what it had to do with
+    pub(super) fn died_of(&mut self, p: u32, what: u32, of: usize) {
+        self.fatal.insert(p, (what, of));
+        self.how.insert(p, what);
+        // (whoever is mourned once is not mourned again)
+        let day = self.past[what as usize].day;
+        self.gone.retain(|g| g.0 != p || g.1 == day);
+    }
+    // these businesses have closed on another day than was thought: whoever was still to come there loses nothing
+    pub(super) fn sooner_out(&mut self, firms: &HashSet<u32>, never: &HashSet<u32>, day: i32) {
+        self.quit.retain(|q| !firms.contains(&q.1) || !never.contains(&q.0));
+        self.quit.iter_mut().filter(|q| firms.contains(&q.1)).for_each(|q| q.2 = q.2.min(day));
     }
     pub fn quits(&mut self, p: u32, firm: u32, day: i32, why: Why) {
         if matches!(why, Why::LetGo | Why::Closed | Why::Sacked) {
@@ -416,7 +443,7 @@ impl Sim<'_> {
             64 => yes(on.worker != NONE),
             65 => on.crew as f32,
             66 => yes(on.other != NONE && self.all[on.other as usize].died != ALIVE),
-            67 => if on.other == NONE { 0.0 } else { yes(matches!(self.all[on.other as usize].cause, Cause::Accident | Cause::Drowned | Cause::Fire)) },
+            67 => if on.other == NONE { 0.0 } else { yes(matches!(self.all[on.other as usize].cause, Cause::Accident | Cause::Drowned | Cause::Fire | Cause::Killed | Cause::Bitten)) },
             68 => tie(on.other),
             69 => tie(on.worker),
             70 => yes(on.who != NONE && on.who == on.worker),
@@ -506,9 +533,21 @@ impl Sim<'_> {
         }
         self.turns_up(c, &hands, &mut calls);
         let mut row: BinaryHeap<std::cmp::Reverse<(i32, u32)>> = calls.iter().enumerate().map(|(i, c)| std::cmp::Reverse((c.day, i as u32))).collect();
-        while let Some(std::cmp::Reverse((_, i))) = row.pop() {
+        loop {
             let mut more = vec![];
-            self.see_to(c, &calls[i as usize], dec, &near, &hands, &folk, &mut asked, &mut more);
+            // whoever falls does so before anything of that day happens
+            let next = row.peek().map_or(i32::MAX, |r| r.0 .0);
+            if let Some(f) = self.lives.fallen.last().copied().filter(|f| f.cut() <= next) {
+                let k = self.lives.fallen.iter().rposition(|g| (g.day, g.late) != (f.day, f.late)).map_or(0, |k| k + 1);
+                let l = self.lives.fallen.split_off(k);
+                self.fall(c, &l, &mut calls, &mut more);
+            } else {
+                let Some(std::cmp::Reverse((_, i))) = row.pop() else { break };
+                if calls[i as usize].card == NO {
+                    continue;
+                }
+                self.see_to(c, &calls[i as usize], dec, &near, &hands, &folk, &mut asked, &mut more);
+            }
             for m in more {
                 if m.day > end {
                     self.lives.later.push(m);
@@ -608,7 +647,7 @@ impl Sim<'_> {
         self.heirs();
     }
     // whoever was close to somebody who died; and what took them is feared
-    fn mourn(&mut self) {
+    pub(super) fn mourn(&mut self) {
         let family = thing("family");
         for (p, day) in std::mem::take(&mut self.lives.gone) {
             let q = &self.all[p as usize];
@@ -617,6 +656,10 @@ impl Sim<'_> {
             if last != NONE && self.all[last as usize].last == p {
                 near.push((last, 0.85));
             }
+            if let Some(q) = self.lives.promised.remove(&p) {
+                near.push((q, 0.8));
+            }
+            let killed = matches!(cause, Cause::Killed);
             near.extend(q.kids.iter().map(|k| (*k, if age > 70.0 { 0.35 } else { 0.6 })));
             for m in [q.mother, q.father].into_iter().filter(|m| *m != NONE) {
                 near.push((m, if age < 1.0 { 0.55 } else { 0.9 }));
@@ -637,6 +680,10 @@ impl Sim<'_> {
                 if let (Some(of), true) = (by, id != NONE) {
                     let bold = 1.3 - 0.8 * self.all[n as usize].traits[0] as f32 / 31.0;
                     self.mark(n, FEAR, of, close * 0.6 * bold, day, p, "what happened to {by}", id);
+                    if killed {
+                        let hot = 0.6 + 0.8 * self.all[n as usize].traits[4] as f32 / 31.0;
+                        self.mark(n, ANGER, of, close * 0.8 * hot, day, p, "what a stranger did to {by}", id);
+                    }
                 }
             }
         }
@@ -807,14 +854,14 @@ impl Sim<'_> {
         }
     }
     // somebody has died: it is their closest one who has to see to things
-    fn death(&self, c: &'static Cards, p: u32, day: i32, because: u32, deep: u8, out: &mut Vec<Call>) {
+    pub(super) fn death(&self, c: &'static Cards, p: u32, day: i32, because: u32, deep: u8, out: &mut Vec<Call>) {
         let q = &self.all[p as usize];
         let there = |k: &u32| *k != NONE && *k != p && self.all[*k as usize].died == ALIVE && self.age(*k, day) >= 16.0;
         let Some(by) = [q.last, q.partner].into_iter().chain(q.kids.iter().copied()).chain([q.mother, q.father]).chain(self.homes[q.home as usize].who.iter().copied()).find(there) else { return };
         let on = On { other: p, ..self.on(by) };
         let what = |w: &str| EVENTS.iter().position(|e| *e == w).unwrap();
         self.starts(c, what("death"), on, day, because, deep, out);
-        if matches!(q.cause, Cause::Accident | Cause::Drowned | Cause::Fire) {
+        if matches!(q.cause, Cause::Accident | Cause::Drowned | Cause::Fire | Cause::Killed | Cause::Bitten) {
             self.starts(c, what("violent death"), on, day, because, deep, out);
         }
     }
@@ -1127,7 +1174,8 @@ impl Sim<'_> {
             Who::Client if on.person != NONE => vec![on.person],
             // who does it for their own family is not one more of them
             Who::Family if on.home != NONE => self.homes[on.home as usize].who.iter().copied().filter(|p| *p != on.worker || *p == on.person).collect(),
-            Who::All => folk[on.place as usize].iter().copied().filter(|p| (!homes || self.homes[self.all[*p as usize].home as usize].who.first() == Some(p)) && share(*p, k)).collect(),
+            // (NONE: who was to be born this year and now will not be, fallen.rs)
+            Who::All => folk[on.place as usize].iter().copied().filter(|p| self.all[*p as usize].home != NONE && (!homes || self.homes[self.all[*p as usize].home as usize].who.first() == Some(p)) && share(*p, k)).collect(),
             Who::Street => some(&folk[on.place as usize], on.person, d).into_iter().filter(|p| *p != on.worker).collect(),
             Who::Other if on.other != NONE => vec![on.other],
             Who::Worker if on.worker != NONE => vec![on.worker],

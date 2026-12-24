@@ -158,7 +158,8 @@ impl Npc {
             self.recover_wait = 1.15;
             self.goal = None;
             let head = self.scene.world_head();
-            let look_dir = (player_head - head).normalize_or(Vec3::Z);
+            let ahead = self.scene.world_facing();
+            let look_dir = if self.scene.hunger.dead() { Vec3::new(ahead.sin(), 0.0, ahead.cos()) } else { (player_head - head).normalize_or(Vec3::Z) };
             self.scene.set_world_steer(Vec2::ZERO, None, 0, (head - look_dir * 2.0, look_dir));
             return;
         }
@@ -786,6 +787,17 @@ impl NpcManager {
         n.scene.world_shove(PART_CHEST, (Vec3::new(d.x, 0.0, d.y) + Vec3::Y * 0.05).normalize() * newton * mr, 0.24);
         (n.hit_cd, n.goal) = (0.35, None);
         Some(n.id)
+    }
+
+    // somebody is knocked off their feet by whoever stands there; `dies`: they do not get up again
+    pub fn fell(&mut self, id: u32, from: Vec2, dies: bool) {
+        let Some(n) = self.npcs.iter_mut().find(|n| n.id == id) else { return };
+        let d = (n.scene.place - from).normalize_or(Vec2::Y);
+        n.scene.world_shove(PART_CHEST, (Vec3::new(d.x, 0.0, d.y) + Vec3::Y * 0.06).normalize() * 1700.0, 0.28);
+        (n.hit_cd, n.goal) = (0.6, None);
+        if dies {
+            n.scene.hunger.die();
+        }
     }
 
     pub fn status_summary(&self) -> String {

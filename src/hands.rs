@@ -95,7 +95,10 @@ pub struct Hands {
     kept: [Option<(At, Hand)>; 2], // where each hand last carried something, seen from the chest: from there it goes back to its own movement
     pub(super) todo: VecDeque<(usize, To)>,
     pub(super) push: Option<f32>,  // they shove: since when
+    pub(super) fist: Option<usize>, // it is a blow, with this hand: they have their hands up
+    other: bool,                   // and the next one comes with the other
     pub struck: Option<f32>,       // the shove arrives in this very moment: how hard (N), for whoever stands there
+    pub harm: f32,                 // and what it does to them: 1 is as much as anybody can take. A shove does nothing
     pub chore: Option<Chore>,
     pub mine: bool, // a player's: looks out for things to use
     pub at: Option<usize>,    // and that is the one they stand at
@@ -417,15 +420,21 @@ fn loosen(s: &mut Scene, i: usize, k: bags::Kind, set: bool) {
         it.v = Vec3::ZERO;
     }
 }
+impl Hands {
+    pub fn strikes(&self) -> bool {
+        self.push.is_some() && self.fist.is_some()
+    }
+}
 // how far the arms are out when they shove
 pub(super) fn thrust(t: f32) -> f32 {
     upto(t, 0.06, 0.17) * (1.0 - upto(t, 0.24, 0.50))
 }
-// left mouse button, until there are attacks: both hands, or the free one, push away what stands before them
+// Left mouse button: both hands, or the free one, push away what stands before them. In the fighting stance it is a blow, one hand after the other
 pub fn shove(s: &mut Scene) -> bool {
     if s.bags.digging() {
         return false;
     }
+    let up = s.act.guard && s.mover.as_ref().is_some_and(|m| m.guarding() > 0.6);
     let a = &mut s.act;
     if a.hands.push.is_some() || a.hands.grab.is_some() || a.hands.pass.is_some() || a.busy() || a.air || s.mover.as_ref().is_none_or(|m| m.down()) {
         return false;
@@ -435,6 +444,8 @@ pub fn shove(s: &mut Scene) -> bool {
         return false;
     }
     (a.hands.push, a.low) = (Some(0.0), false);
+    a.hands.fist = up.then(|| { let (o, k) = (a.hands.open(), a.hands.other as usize); if o[k] { k } else { 1 - k } });
+    a.hands.other ^= up;
     a.deeds.push(Deed::Shove);
     a.hands.chore = None;
     true
@@ -1535,7 +1546,13 @@ impl Act {
         let f = Quat::from_rotation_y(heading(l.turn("spine01")));
         let w = upto(t, 0.0, 0.10) * (1.0 - upto(t, 0.28, 0.58));
         let (a, open) = (self.size.arm, self.hands.open());
-        for k in (0..2).filter(|k| open[*k]) {
+        if let Some(k) = self.hands.fist {
+            // from beside the chin straight ahead, the fist turned down; the other one stays up
+            let sgn = [1.0f32, -1.0][k];
+            let p = l.joint("upperarm01", k) + f * Vec3::new(-sgn * 0.13, 0.04, a * (0.30 + 0.66 * thrust(t)));
+            hand[k] = (At::new(p, l.hand(k, f * Vec3::new(-sgn * 0.06, 0.0, 1.0), f * Vec3::new(0.0, -1.0, 0.0))), w, bags::FIST, w);
+        }
+        for k in (0..2).filter(|k| open[*k] && self.hands.fist.is_none()) {
             let sgn = [1.0f32, -1.0][k];
             let p = l.joint("upperarm01", k) + f * Vec3::new(-sgn * 0.05, -0.10, a * (0.34 + 0.58 * thrust(t)));
             hand[k] = (At::new(p, l.hand(k, f * Vec3::new(-sgn * 0.12, 0.9, 0.34), f * Vec3::new(0.0, -0.2, 1.0))), w, OPEN, w);
@@ -1544,7 +1561,10 @@ impl Act {
             let hard = open.iter().enumerate().filter(|o| *o.1).map(|(k, _)| t0.skill(k)).sum::<f32>() * 0.5;
             let f = v2(f * Vec3::Z);
             let newton = (520.0 + 95.0 * t0.strength) * hard;
-            self.hands.struck = Some(newton);
+            (self.hands.struck, self.hands.harm) = match self.hands.fist {
+                Some(k) => (Some((300.0 + 60.0 * t0.strength) * t0.skill(k)), (0.10 + 0.02 * t0.strength) * t0.skill(k)),
+                None => (Some(newton), 0.0),
+            };
             // things in the way go as well
             for i in 0..stage.items.len() {
                 let d = v2(stage.items[i].at) - place;
@@ -1814,6 +1834,44 @@ mod tests {
             assert!(ok && hit.is_some());
             t.end();
         }
+    }
+    // in the fighting stance it is a blow: one fist after the other goes straight ahead, at the height of chest and chin, and comes back. It does harm
+    #[test]
+    fn hands_strike() {
+        needs!(Assets);
+        let mut t = Try::new();
+        clear(&mut t);
+        t.begin("strikes");
+        t.sc.world_guard(true);
+        t.go(Vec2::ZERO, None, 1, 1.5);
+        let mut were = vec![];
+        for _ in 0..3 {
+            assert!(shove(&mut t.sc) && t.sc.act.hands.strikes());
+            let k = t.sc.act.hands.fist.unwrap();
+            let (mut far, mut side, mut high, mut struck) = (0.0f32, 0.0, 0.0, None);
+            for _ in 0..60 {
+                t.go(Vec2::ZERO, None, 1, 1.0 / 60.0);
+                let s = &t.sc;
+                struck = s.act.hands.struck.map(|n| (n, s.act.hands.harm)).or(struck);
+                let at = |b: &str| s.pose.t[s.d.bone(b)];
+                let ahead = Quat::from_rotation_y(s.world_facing());
+                let d = ahead.inverse() * (at(["wrist.L", "wrist.R"][k]) - at("spine01"));
+                if d.z > far {
+                    (far, side) = (d.z, d.x);
+                    high = (at(["wrist.L", "wrist.R"][k]).y - at("root").y) / (at("head").y - at("root").y);
+                }
+            }
+            println!("RESULT blow with hand {k}: {struck:?} (N, harm), {far:.2} m ahead of the chest, {side:+.2} m to the left, at {high:.2} of the way from hips to head");
+            assert!(far > 0.45 && side.abs() < 0.20 && (0.6..1.1).contains(&high));
+            assert!(struck.is_some_and(|(n, harm)| n > 300.0 && (0.1..0.3).contains(&harm)) && !t.sc.act.hands.strikes());
+            were.push(k);
+        }
+        assert!(were[0] != were[1] && were[0] == were[2], "always the same hand: {were:?}");
+        // hands down again: pushing hurts nobody
+        t.sc.world_guard(false);
+        t.go(Vec2::ZERO, None, 1, 1.0);
+        assert!(shove(&mut t.sc) && !t.sc.act.hands.strikes());
+        t.end();
     }
     // a tin is eaten from the ground, from the hand and out of the bag: it is gone, and they are less hungry. Then they starve
     #[test]

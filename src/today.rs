@@ -4,12 +4,14 @@
 //   What is built or pulled down is seen on the ground the next time the world is loaded (towns.rs); in the books it stands at once.
 // What the player does for somebody (`did`) is known from the next morning on: the rest of the year is worked out again with it. A saved game holds
 // these deeds and nothing else of the world: everything that came of them follows.
+// Whoever is killed (`fell`) is dead at once: this day is worked out again without them, and what hung on them does not happen.
 // A world from before 0.13 has no living.bin: there it always stays the first day.
 use crate::towns;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use worldsim::people::book::Book;
+use worldsim::people::fallen::{By, Fall};
 use worldsim::people::lives::Deed;
 use worldsim::people::living::Living;
 
@@ -18,16 +20,39 @@ static SHOWN: AtomicI32 = AtomicI32::new(0); // and which one the books are of
 static BUSY: AtomicBool = AtomicBool::new(false);
 static LIFE: Mutex<Option<Living>> = Mutex::new(None);
 static DEEDS: Mutex<Vec<Deed>> = Mutex::new(vec![]); // of this game, all of them
+static FALLS: Mutex<Vec<Fall>> = Mutex::new(vec![]); // and who was killed in it
+static AGAIN: AtomicBool = AtomicBool::new(false); // the day the books are of is not as it was any more
 
 // before the world is loaded: how far the game has come that goes on, in hours since the midnight before its first day, and what the
-// player has done in it
-pub fn begin(clock: f64, deeds: &[Deed]) {
+// player has done in it, and who has been killed
+pub fn begin(clock: f64, deeds: &[Deed], falls: &[Fall]) {
+    *FALLS.lock().unwrap_or_else(|e| e.into_inner()) = falls.to_vec();
     DAY.store(clock.div_euclid(24.0) as i32, Relaxed);
     *DEEDS.lock().unwrap_or_else(|e| e.into_inner()) = deeds.to_vec();
 }
 pub fn deeds() -> Vec<Deed> {
     DEEDS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
+pub fn falls() -> Vec<Fall> {
+    FALLS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+// Is dead, whatever the book of this morning says
+pub fn fallen(who: u32) -> bool {
+    FALLS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|f| f.who == who)
+}
+// Somebody has been killed, at that hour. What was to be before it on that day has been
+pub fn fell(who: u32, how: By, hour: f32) {
+    let (now, shown) = (DAY.load(Relaxed), SHOWN.load(Relaxed));
+    // (shortly after midnight the books are still those of yesterday. A year that is over does not change any more)
+    let year = |d: i32| worldsim::people::book::year(date(d));
+    let day = if year(now) != year(shown) { now } else { shown };
+    let mut l = FALLS.lock().unwrap_or_else(|e| e.into_inner());
+    if !l.iter().any(|f| f.who == who) {
+        l.push(Fall { day: date(day), who, how, late: hour >= NOON });
+        AGAIN.store(true, Relaxed);
+    }
+}
+const NOON: f32 = 14.0; // weddings and burials are over by then, and whoever moves house has begun
 // The player has seen to this trouble of somebody, on the day the books are of: shortly after midnight that can still be yesterday
 pub fn did(who: u32, what: u64, since: i32) {
     let d = Deed { day: date(SHOWN.load(Relaxed)), who, what, since };
@@ -50,11 +75,12 @@ pub fn week(day: i32) -> i32 {
 fn look_up(l: &mut Living, day: i32, threads: usize) -> Option<Book> {
     let t0 = Instant::now();
     let b = loop {
-        let l0 = deeds();
+        let (l0, f0) = (deeds(), falls());
         l0.iter().for_each(|d| l.did(*d));
+        f0.iter().for_each(|f| l.fell(*f));
         let b = worldsim::threads(threads).install(|| l.book(date(day)));
         // (somebody was helped while this was worked out: again, or they would hear tomorrow that nobody came)
-        if deeds().len() == l0.len() {
+        if (deeds().len(), falls().len()) == (l0.len(), f0.len()) {
             break b;
         }
     };
@@ -69,12 +95,14 @@ pub fn first(dir: &std::path::Path, threads: usize) -> Option<Book> {
     *LIFE.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
     Some(b)
 }
-// now and then: is it another day?
+// now and then: is it another day, or not the same any more?
 pub fn tick(day: i32) {
     DAY.store(day, Relaxed);
-    if day <= SHOWN.load(Relaxed) || BUSY.swap(true, Relaxed) {
+    if day <= SHOWN.load(Relaxed) && !AGAIN.load(Relaxed) || BUSY.swap(true, Relaxed) {
         return;
     }
+    AGAIN.store(false, Relaxed);
+    let day = day.max(SHOWN.load(Relaxed));
     let work = move || {
         let mut life = LIFE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(l) = life.as_mut() {

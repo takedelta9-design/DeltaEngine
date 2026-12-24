@@ -148,6 +148,130 @@ fn a_deed_changes_what_comes() {
     }
     assert!(!bad, "see above");
 }
+// Somebody is killed in June who still had much before them that year: whatever has been stays, whoever is dead does nothing any more, and nothing
+// that hung on them happens.  WORLD=... LIBRARY=... MANY=3 (of each kind), ALL=400 (as many on one day, in the end)
+#[test]
+fn a_death_leaves_a_gap() {
+    use crate::people::fallen::{By, Fall};
+    let Ok(w) = std::env::var("WORLD") else { return };
+    let w = Path::new(&w);
+    let library = std::env::var("LIBRARY").unwrap_or("../library".into());
+    let living = || crate::people::living::Living::read(w, Path::new(&library));
+    let Some(mut l) = living() else { return println!("SKIPPED: no living.bin") };
+    let first = crate::people::YEARS * YEAR;
+    let many = |v: &str, n: usize| std::env::var(v).ok().and_then(|m| m.parse().ok()).unwrap_or(n);
+    let day = first + many("DAY", 165) as i32;
+    let days = [day + 1, day + 40, first + 365, first + 730];
+    let a = l.book(day).unwrap();
+    let usual: Vec<Book> = days.iter().map(|d| l.book(*d).unwrap()).collect();
+    let y = &usual[2]; // all of the year, as it would have been
+    let here = |p: &u32| (*p as usize) < a.people && a.known(*p) && a.alive(*p);
+    let grown = |p: &u32| here(p) && a.age(*p, day) >= 18;
+    let all: Vec<u32> = (0..a.people as u32).filter(here).collect();
+    let after = |d: i32| d > day && d < first + 365;
+    let spell = |k: u32| y.spell(k);
+    let head = |b: &Book, f: u32, d: i32| b.staffed.of(f).iter().map(|k| b.spell(*k)).find(|x| x.boss && x.from <= d && x.to > d).map(|x| x.who);
+    let mut kinds: Vec<(&str, Vec<u32>)> = vec![
+        ("was to marry", (0..y.events as u32).map(|e| y.event(e)).filter(|e| e.1 == Kind::Wed as u32 && after(e.0 as i32)).flat_map(|e| [e.3, e.4]).filter(here).collect()),
+        ("was to have a child", (0..y.people as u32).filter(|k| y.known(*k) && after(y.born(*k))).flat_map(|k| y.parents(k).collect::<Vec<_>>()).filter(here).collect()),
+        ("was to move", all.iter().copied().filter(|p| y.alive(*p) && y.home(*p) != a.home(*p) && usual[0].home(*p) == a.home(*p)).collect()),
+        ("was to begin somewhere", (0..y.jobs as u32).map(spell).filter(|x| x.who != NONE && after(x.from)).map(|x| x.who).filter(here).collect()),
+        ("was to open a business", (0..y.jobs as u32).map(spell).filter(|x| x.who != NONE && x.boss && after(x.from) && y.shop(x.firm).from == x.from).map(|x| x.who).filter(here).collect()),
+        ("was to die anyway", all.iter().copied().filter(|p| !y.alive(*p) && after(y.died(*p))).collect()),
+        ("was to fall ill", (0..y.cases as u32).map(|c| y.case(c)).filter(|c| after(c.day)).map(|c| c.who).filter(here).collect()),
+        ("was to buy or sell a house", (0..y.homes as u32).flat_map(|h| { let l = y.deals_of(h); (1..l.len()).filter(|i| l[*i].how == Got::Bought && after(l[*i].day)).flat_map(|i| [l[i].to, l[i - 1].to]).collect::<Vec<_>>() }).filter(|p| *p != NONE && here(p)).collect()),
+        ("leads a business", (0..a.firms as u32).map(|f| (a.shop(f), head(&a, f, day - 1))).filter(|f| f.0.to == ALIVE).filter_map(|f| f.1).filter(here).collect()),
+        ("has houses to let", (0..a.homes as u32).map(|h| a.held(h)).filter(|h| h.rent > 0.0 && h.owner != NONE).map(|h| h.owner).filter(here).collect()),
+        ("has children and nobody else", all.iter().copied().filter(|p| { let l = a.lives(a.home(*p)); l.len() > 1 && grown(p) && l.iter().filter(|q| grown(q)).count() == 1 }).collect()),
+        ("is a child", all.iter().copied().filter(|p| !grown(p)).collect()),
+        ("is anybody", all.clone()),
+    ];
+    if let Ok(w) = std::env::var("KIND") { kinds.retain(|k| k.0.contains(&w)) }
+    let (mut bad, n) = (false, many("MANY", 2));
+    let say = |k: &str, l: &[u32]| println!("{k}: {}", l.iter().take(3).map(|p| format!("{} ({})", a.name(*p), a.age(*p, day))).collect::<Vec<_>>().join(", "));
+    let mut rows: Vec<(String, Vec<u32>, bool)> = vec![];
+    for (k, l) in &kinds {
+        println!("{} of them {k}", l.len());
+        l.iter().step_by((l.len() / n.max(1)).max(1)).take(n).enumerate().for_each(|(i, p)| rows.push((k.to_string(), vec![*p], i % 2 == 1)));
+    }
+    let crowd = many("ALL", 300);
+    if crowd > 0 {
+        let mut l: Vec<u32> = kinds.iter().flat_map(|k| k.1.iter().copied().step_by((k.1.len() * kinds.len() / crowd).max(1))).collect();
+        l.sort();
+        l.dedup();
+        rows.push((format!("{} at once", l.len()), l, false));
+    }
+    for (k, who, late) in rows {
+        say(&k, &who);
+        let mut l = living().unwrap();
+        // (one by a stranger, the next by one of the risen)
+        let by = |p: u32| if p % 2 == 0 { By::Stranger } else { By::Risen };
+        who.iter().for_each(|p| l.fell(Fall { day, who: *p, how: by(*p), late }));
+        let dead: std::collections::HashSet<u32> = who.iter().copied().collect();
+        let gone = |p: u32| dead.contains(&p);
+        let fell = |t: &str| t == "at the hands of a stranger" || t == "of a bite";
+        let cut = day + late as i32;
+        let mut before = l.book(day).unwrap();
+        let mut wrong: BTreeMap<&str, (usize, String)> = BTreeMap::new();
+        let mut no = |what: &'static str, how: String| { let e = wrong.entry(what).or_insert((0, how)); e.0 += 1; };
+        if before.ahead.weds.iter().any(|w| !late && (gone(w.0) || gone(w.1))) || before.ahead.moves.iter().any(|m| !late && gone(m.0)) { no("still has something to do today", String::new()) }
+        bad |= gone_on(&a, &before);
+        for (u, d) in usual.iter().zip(days) {
+            let clock = std::time::Instant::now();
+            let b = l.book(d).unwrap();
+            let took = clock.elapsed().as_secs_f32();
+            bad |= check(&b) | gone_on(&before, &b);
+            for p in &who {
+                if b.alive(*p) || b.died(*p) != day { no("is not dead, or died on another day", format!("{p} {}", b.died(*p) - day)) }
+                if b.worked.of(*p).iter().map(|k| b.spell(*k)).any(|x| x.to > day || x.from >= cut) { no("works afterwards", format!("{p}")) }
+                if b.kids.of(*p).iter().any(|k| b.known(*k) && b.born(*k) >= cut && (b.woman(*p) || b.born(*k) > day + 280)) { no("has a child afterwards", format!("{p}")) }
+            }
+            for e in (0..b.events as u32).map(|e| b.event(e)).filter(|e| e.0 as i32 >= cut && (gone(e.3) || e.4 != NONE && gone(e.4))) { no("something happens to them afterwards", format!("{e:?}")) }
+            for h in 0..b.homes as u32 {
+                if b.deals_of(h).iter().any(|d| d.day > day && gone(d.to)) { no("buys or rents afterwards", format!("{h}")) }
+                if b.house(h).place != NONE && b.lives(h).iter().any(|p| gone(*p)) { no("still lives there", format!("{h}")) }
+            }
+            for f in 0..b.firms as u32 {
+                if b.shop(f).place != NONE && b.shop(f).to == ALIVE && head(&b, f, d - 1).is_some_and(gone) { no("still leads a business", format!("{f}")) }
+            }
+            for c in (0..b.cases as u32).map(|c| b.case(c)).filter(|c| c.day >= cut && (gone(c.who) || gone(c.by))) { no("falls ill afterwards, or gives it to somebody", format!("{}", c.who)) }
+            let k = b.past.as_ref().unwrap();
+            // (whoever is called to them, buries them or wants a stone for them does so because they are dead: that is told of, and nothing else)
+            let of_it = |t: &crate::people::book::past::Told| {
+                let mut t = t;
+                (0..60).any(|_| {
+                    let it = gone(t.who) && t.day == day && fell(&k.texts[t.text as usize]);
+                    if !it && t.because != NONE { t = &k.told[t.because as usize] }
+                    it
+                })
+            };
+            for t in k.told.iter().filter(|t| t.who != NONE && t.day >= cut) {
+                let text = &k.texts[t.text as usize];
+                if gone(t.who) && !fell(text) || (gone(t.by) || t.and != NONE && gone(t.and)) && !of_it(t) && b.pe(3, t.who) != NONE {
+                    no("is told of afterwards", format!("day {}: {}: {text}", t.day - first, b.name(t.who)));
+                }
+            }
+            if k.open.iter().any(|o| gone(o.who)) { no("still waits for help", String::new()) }
+            // what was being built for them stays as it is, and is not finished
+            for s in b.ahead.sites.iter().filter(|s| s.who.iter().any(|p| gone(*p))) {
+                if s.over != day + 1 || s.begun > day { no("is still being built for them", format!("{s:?}")) }
+            }
+            let left = b.ahead.sites.iter().filter(|s| s.over != ALIVE).count();
+            if left > 0 && who.len() == 1 { println!("    a building site is given up: {left}") }
+            let life = |b: &Book, p: u32| if (p as usize) < b.people && b.known(p) { (b.died(p), b.home(p), b.pe(5, p), b.work(p, b.today - 1)) } else { (0, 0, 0, None) };
+            let other = all.iter().filter(|p| !gone(**p) && life(u, **p) != life(&b, **p)).count();
+            println!("  day {}: {other} others live another life ({took:.1} s)", d - first);
+            if d == day + 1 && who.len() == 1 {
+                for x in k.told.iter().filter(|t| t.who != NONE && t.day == day && gone(t.by)).take(4) { println!("    {}: {}", b.name(x.who), k.texts[x.text as usize].replace("{by}", &b.name(x.by))) }
+                for x in (0..b.deals as u32).map(|k| b.deal(k)).filter(|x| x.day == day && x.how == Got::Left).take(3) { println!("    {} is left house {}", if x.to == NONE { "nobody".into() } else { b.name(x.to) }, x.home) }
+                for x in b.worked.of(who[0]).iter().map(|k| b.spell(*k)).filter(|x| x.to == day) { let f = b.shop(x.firm); println!("    {}{}: {}", if x.boss { "led " } else { "worked at " }, b.firm(x.firm), if f.to != ALIVE { "closed".into() } else { head(&b, x.firm, day).map_or("nobody leads it".into(), |p| format!("{} leads it", b.name(p))) }) }
+            }
+            before = b;
+        }
+        bad |= tell(&wrong);
+    }
+    assert!(!bad, "see above");
+}
 // what was known one morning is still so on a later one, and nothing of what comes is known
 fn gone_on(a: &Book, b: &Book) -> bool {
     let mut bad: BTreeMap<&str, (usize, String)> = BTreeMap::new();

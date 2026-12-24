@@ -160,10 +160,14 @@ fn along(begun: i32, done: i32, day: i32, hour: f32) -> Option<f32> {
     let now = if works_on(day) { ((hour - 7.0) / if today::week(day) == 5 { 5.5 } else { 9.3 }).clamp(0.0, 1.0) } else { 0.0 };
     Some(((days(begun, day) + now) / days(begun, done).max(1.0)).clamp(0.0, 0.999))
 }
+// the same for a building that may have been given up: it stays as it was that morning
+fn built(s: &Site, begun: i32, done: i32, day: i32, hour: f32) -> Option<f32> {
+    if day < s.over { along(begun, done, day, hour) } else { along(begun, done.max(s.over + 1), s.over, 0.0) }
+}
 impl Show {
     fn step(&self, day: i32, hour: f32) -> Option<u32> {
         match &self.what {
-            What::Site { begun, done, .. } => along(*begun, *done, day, hour).map(works::step_of_site),
+            What::Site { begun, done, site, .. } => built(site, *begun, *done, day, hour).map(works::step_of_site),
             What::Graves { dead, .. } => Some(works::step_of_graves(dead, hour)),
             What::Arch { .. } => Some(0),
             What::Mend { roof, .. } => Some(*roof as u32),
@@ -171,7 +175,7 @@ impl Show {
     }
     fn make(&self, t: &Towns, day: i32, hour: f32) -> Option<works::Group> {
         match &self.what {
-            What::Site { plan, begun, done, .. } => Some(works::site(works::ways_at(t, plan.own.at), &plan.own, &plan.openings, along(*begun, *done, day, hour)?, self.key)),
+            What::Site { plan, begun, done, site } => Some(works::site(works::ways_at(t, plan.own.at), &plan.own, &plan.openings, built(site, *begun, *done, day, hour)?, self.key)),
             What::Graves { plot, dead, rock } => Some(works::graves(plot, dead, *rock, hour, self.key)),
             What::Arch { along } => Some(works::arch(self.at, *along, self.key)),
             What::Mend { house, roof } => works::mended(t, &t.solids[*house as usize], *roof, self.key),
@@ -190,7 +194,7 @@ impl Show {
                 let what = if site.firm != NONE { let t = &TRADES[site.trade]; t.word(&t.name, b.today).to_string() } else { site.who.first().map_or("A new house".into(), |p| format!("A house for {}", b.name(*p))) };
                 let left = done - b.today;
                 let own = &plan.own;
-                let text = match left { ..=0 => format!("{what}: just finished"), 1 => format!("{what}: done tomorrow"), _ => format!("{what}: done in {left} days") };
+                let text = if site.over <= b.today { format!("{what}: given up") } else { match left { ..=0 => format!("{what}: just finished"), 1 => format!("{what}: done tomorrow"), _ => format!("{what}: done in {left} days") } };
                 [-0.6f32, 0.6].iter().map(|k| (own.at + own.turn(Vec2::new(k * own.half.x, -own.half.y)).as_dvec2(), 5.0, text.clone())).collect()
             }
             _ => vec![],
@@ -349,11 +353,11 @@ impl<'a> Make<'a> {
         // what has been finished since the world was loaded stands there as it was left: a house one can go into comes with the next loading
         l.extend((0..b.homes as u32).filter(|h| !self.homes.contains_key(h)).filter_map(|h| {
             let spot = b.house(h);
-            (spot.to > b.today && spot.from < b.today).then(|| Site { home: h, firm: NONE, spot, begun: spot.from - 1, trade: 0, size: 0, who: b.lives(h).to_vec(), by: NONE })
+            (spot.to > b.today && spot.from < b.today).then(|| Site { home: h, firm: NONE, spot, begun: spot.from - 1, trade: 0, size: 0, who: b.lives(h).to_vec(), by: NONE, over: i32::MAX })
         }));
         l.extend((0..b.firms as u32).filter(|f| !self.firms.contains_key(f)).filter_map(|f| {
             let spot = b.shop(f);
-            (spot.to > b.today && spot.from < b.today).then(|| Site { home: NONE, firm: f, spot, begun: spot.from - 1, trade: b.trade(f), size: b.size(f), who: vec![], by: NONE })
+            (spot.to > b.today && spot.from < b.today).then(|| Site { home: NONE, firm: f, spot, begun: spot.from - 1, trade: b.trade(f), size: b.size(f), who: vec![], by: NONE, over: i32::MAX })
         }));
         for s in &l {
             let plan = planned(b, s, key_of(s));
@@ -372,7 +376,7 @@ impl<'a> Make<'a> {
         if !works_on(b.today) {
             return;
         }
-        let open: Vec<&Site> = b.ahead.sites.iter().filter(|s| s.begun <= b.today && b.today < s.spot.from).collect();
+        let open: Vec<&Site> = b.ahead.sites.iter().filter(|s| s.begun <= b.today && b.today < s.spot.from && b.today < s.over).collect();
         let mut firms: Vec<u32> = open.iter().map(|s| s.by).filter(|f| *f != NONE).collect();
         firms.sort_unstable();
         firms.dedup();

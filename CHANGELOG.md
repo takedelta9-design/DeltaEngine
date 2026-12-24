@@ -3,6 +3,16 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## Next
+**A death that leaves a gap.** Somebody can be killed while the game is played, and the world goes on without them. Needs a world of 0.12.9 or later.
+- With the hands up (right mouse button), the left one is a blow now, one hand after the other. A shove without it still hurts nobody. Six blows or so within a day are more than anybody can take; before that they
+  go down, call for help and get up again
+- Whoever is dead lies where they fell, and is fetched when nobody looks
+- **The day is worked out again at once.** A wedding they were to have does not happen, nobody moves in with them, a child is not born, the business they were to open is not opened, and its building site stays half
+  finished with a sign: given up. Somebody inherits, somebody takes over, orphans go to their kin, and three days later there is a burial
+- Whoever saw it does not forget it, and nor does the family then. They do not talk to you any more
+- It is kept in the saved game. The same works for whoever is bitten, for the day the outbreak comes; nothing in the game bites yet
+
 ## 0.12.9 (2026-12-23)
 New people, a life that goes on while the game is played, and houses that belong to somebody.
 

@@ -70,6 +70,10 @@ impl Hunger {
     pub fn dead(&self) -> bool {
         self.level() == Level::Dead
     }
+    // dead of something else: it is all the same to the body, which does not get up any more
+    pub fn die(&mut self) {
+        self.starved = LAST;
+    }
     // 0 empty, 1 full
     pub fn share(&self) -> f32 {
         self.kcal / FULL

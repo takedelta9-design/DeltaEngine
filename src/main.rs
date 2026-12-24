@@ -3639,7 +3639,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let mut start = start;
             if let Some(s) = &save {
                 s.params(&mut start);
-                today::begin(s.clock.unwrap_or(0.0), &s.deeds);
+                today::begin(s.clock.unwrap_or(0.0), &s.deeds, &s.falls);
                 grove::choose([s.at[0] as f32, s.at[1] as f32]);
                 world::set_org(world::org_near(glam::DVec2::new(s.at[0], s.at[1])));
             }
@@ -3865,7 +3865,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     }
                     (["Use", "Put down", "Other hand"][match p { Press::Use => 0, Press::Down => 1, _ => 2 }].to_string(), None)
                 }
-                Press::Push => (if hands::shove(sc) { "Shoves" } else { "No shove now" }.to_string(), None),
+                Press::Push => (if hands::shove(sc) { if sc.act.hands.strikes() { "Strikes" } else { "Shoves" } } else { "No shove now" }.to_string(), None),
                 Press::Search => match hands::search(sc) {
                     Ok(()) => ("Looks through the bag".to_string(), None),
                     Err(why) => (why, Some(ui_kit::PLAYER_COLORS[0])),
@@ -4979,6 +4979,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     let moving = in_fwd.hypot(in_right) > 0.05;
 
                     let mut ticked = false;
+                    let mut dead = None; // whom the player has just killed
                     let cam = if self.walking && self.player.is_some() {
                         let fwd_xz = glam::Vec2::new(fwd.x, fwd.z).normalize_or(glam::Vec2::Y);
                         let right_xz = glam::Vec2::new(right.x, right.z).normalize_or(glam::Vec2::X);
@@ -5033,8 +5034,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             let npc_hit = self.npcs.step_all(sc, st, preview_eye, dt);
                             if let Some(f) = sc.act.hands.struck.take() {
                                 let hit = self.npcs.shoved(sc, f);
-                                if let Some(id) = hit {
-                                    self.folk.shoved(&mut self.npcs, id);
+                                let harm = std::mem::take(&mut sc.act.hands.harm);
+                                match hit {
+                                    Some(id) if harm > 0.0 => if let Some(who) = self.folk.beaten(&mut self.npcs, sc, id, harm) {
+                                        dead = Some(who);
+                                    },
+                                    Some(id) => self.folk.shoved(&mut self.npcs, id),
+                                    None => {}
                                 }
                                 let hit = hit.is_some();
                                 self.pads.rumble(0, if hit { 0.55 } else { 0.15 }, if hit { 0.70 } else { 0.25 }, 0.12);
@@ -5099,6 +5105,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         }
                         Cam { pos: self.pos, fwd }
                     };
+                    if let Some(who) = dead {
+                        self.toast(format!("{who} dead."), ui_kit::rgba(190, 96, 78, 1.0));
+                    }
                     if !ticked {
                         self.folk.pass(wdt);
                     }
