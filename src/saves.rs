@@ -626,7 +626,8 @@ mod tests {
         let falls = vec![Fall { day: 109_665, who: 70_610, how: By::Stranger, late: false }, Fall { day: 109_700, who: 3, how: By::Stranger, late: true }];
         let text = Save { world: "42".into(), falls: falls.clone(), ..Default::default() }.text();
         assert_eq!(Save::read(&text).unwrap().falls, falls);
-        assert_eq!(Save::read(&text.replace("bitten", "lost")).unwrap().falls, falls[..1]);
+        // (a game from before can have one who was bitten: nobody is any more)
+        assert_eq!(Save::read(&text.replace("fallen 109700 3 killed", "fallen 109700 3 bitten")).unwrap().falls, falls[..1]);
         assert!(Save::read(&Save { world: "42".into(), ..Default::default() }.text()).unwrap().falls.is_empty());
     }
     // what is known of a broken piece is written down with it; a game from before says nothing
