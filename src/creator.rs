@@ -2086,6 +2086,12 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                     act::cue(&mut s, t, i as f32 / 60.0, (i + 1) as f32 / 60.0, arg("--cam").map(|_| (e, f)));
                 }
                 s.step(1.0 / 60.0);
+                // --clip: how much of the design is under the skin
+                if arg("--clip").is_some() && i % 6 == 0 {
+                    if let Some((n, all, deep)) = crate::atelier::pieces::under(&s) {
+                        println!("{:.1} s: {n} of {all} points under the skin, {:.0} mm at most", i as f32 / 60.0, deep * 1000.0);
+                    }
+                }
                 v.yaw += num("--turn", 0.0).to_radians() / 60.0;
                 if arg("--cinema").is_some() {
                     v = film_view(i as f32 / 60.0 + num("--cinema", 0.0), s.rest.height);

@@ -77,6 +77,8 @@ pub struct Cloth {
     pub rest: Vec<[f32; 4]>, // of each triangle: the inverse of its edges on the pattern
     pub area: Vec<f32>,
     pub hinges: Vec<Hinge>,
+    pub soft: Vec<f32>,   // of each triangle: how much softer than the fabric (1: as it is)
+    pub grip: Vec<bool>,  // of each point: it does not slide on the skin
     pub close: Vec<Vec<u32>>, // the points two edges or fewer away: they are not "the cloth touching itself"
 }
 
@@ -135,11 +137,21 @@ impl Cloth {
                 l
             })
             .collect();
-        Cloth { pos, tris, uv, pins: vec![], leash: vec![], rest, area, hinges, close }
+        let (soft, grip) = (vec![1.0; area.len()], vec![false; n]);
+        Cloth { pos, tris, uv, soft, grip, pins: vec![], leash: vec![], rest, area, hinges, close }
     }
     pub fn pin(&mut self, i: u32, at: Vec3) {
         self.pos[i as usize] = at;
         self.pins.push((i, at));
+    }
+    // Elastic in a triangle: along `way` it wants to be only this share of its length, it gives like elastic does, and it holds on to the skin
+    pub fn snug(&mut self, t: usize, way: Vec2, share: f32) {
+        let u = self.uv[t].map(|p| p + way * (p.dot(way) * (share - 1.0)));
+        let (e1, e2) = (u[1] - u[0], u[2] - u[0]);
+        let det = e1.perp_dot(e2);
+        self.rest[t] = [e2.y / det, -e2.x / det, -e1.y / det, e1.x / det];
+        self.soft[t] = 0.08;
+        self.tris[t].iter().for_each(|i| self.grip[*i as usize] = true);
     }
     // kilograms at every point
     pub fn mass(&self, density: f32) -> Vec<f32> {

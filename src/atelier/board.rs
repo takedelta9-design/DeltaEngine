@@ -23,10 +23,11 @@ pub enum Tool {
     Add,
     Pin,
     Sew,
+    Elastic,
 }
 // of the seams, one after the other
 const THREADS: [[u8; 3]; 6] = [[96, 214, 176], [232, 120, 196], [122, 170, 255], [240, 208, 92], [170, 226, 96], [255, 138, 110]];
-const TOOLS: [(Tool, &str, K, &str); 8] = [
+const TOOLS: [(Tool, &str, K, &str); 9] = [
     (Tool::Move, "V  move", K::KeyV, "Drag a point, an edge or a whole piece. Type a number to give the picked edge that length."),
     (Tool::Draw, "D  draw", K::KeyD, "Click from point to point, hold and drag for a curve. Click the first point or press Enter to finish."),
     (Tool::Box, "B  box", K::KeyB, "Drag from corner to corner."),
@@ -35,6 +36,7 @@ const TOOLS: [(Tool, &str, K, &str); 8] = [
     (Tool::Add, "A  add point", K::KeyA, "Click on an edge to put a point there."),
     (Tool::Pin, "N  pin", K::KeyN, "Click the points the piece hangs from."),
     (Tool::Sew, "S  sew", K::KeyS, "Click one edge, then the edge it is sewn to. Shift+click: the next edge belongs to it too. Del: undo a seam. R: the other way round."),
+    (Tool::Elastic, "W  elastic", K::KeyW, "Click an edge: it pulls in and holds on to the body. Type how long it shall be, in percent. Del: take it out."),
 ];
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Do {
@@ -452,6 +454,18 @@ impl Board {
                     self.pick = Pick { piece: self.piece_under(), ..Pick::default() };
                 }
             }
+            Tool::Elastic => {
+                if let Some((i, e, _)) = self.edge_under() {
+                    self.pick = Pick { piece: Some(i), knot: None, edge: Some(e) };
+                    if self.pattern.pieces[i].elastic(e) > 0.999 {
+                        self.elastic(0.8);
+                    }
+                    self.tell_elastic();
+                } else {
+                    self.pick = Pick::default();
+                    self.drag = Some(Drag::Pan);
+                }
+            }
             Tool::Sew => {
                 let Some((i, e, _)) = self.edge_under() else {
                     (self.thread, self.seam) = (None, None);
@@ -510,7 +524,7 @@ impl Board {
                 } else {
                     let at = self.snap(hand, None);
                     if self.pen.last().is_none_or(|k| k.at.distance(at) > 0.004) {
-                        self.pen.push(Knot { at, bend: None, pin: false, id: 0 });
+                        self.pen.push(Knot { at, bend: None, pin: false, pull: 1.0, id: 0 });
                         let n = self.pen.len();
                         // a curve that was begun at the last point ends here
                         if let Some(b) = n.checked_sub(2).and_then(|i| self.pen[i].bend.as_mut()) {
@@ -536,6 +550,21 @@ impl Board {
         self.drag = None;
         self.lines = (None, None);
         self.after();
+    }
+    // elastic in the picked edge; 1 takes it out
+    fn elastic(&mut self, share: f32) {
+        if let (Some(i), Some(e)) = (self.pick.piece, self.pick.edge) {
+            self.before();
+            self.pattern.pieces[i].set_pull(e, share);
+            self.after();
+        }
+    }
+    fn tell_elastic(&mut self) {
+        if let (Some(i), Some(e)) = (self.pick.piece, self.pick.edge) {
+            let p = &self.pattern.pieces[i];
+            let (cm, k) = (p.edge(e).long() * 100.0, p.elastic(e));
+            self.say = if k < 0.999 { format!("elastic: {cm:.1} cm of cloth pulled in to {:.1} cm ({:.0} %).  Type another percentage and press Enter", cm * k, k * 100.0) } else { "no elastic here".into() };
+        }
     }
     // how long both sides of the picked seam are: if they differ, one is gathered or stretched
     fn tell(&mut self) {
@@ -600,7 +629,12 @@ impl Board {
                 K::Enter | K::NumpadEnter | K::Tab => {
                     let cm = t.replace(',', ".").parse::<f32>();
                     self.typing = None;
-                    if let (Ok(cm), Some(i), Some(e)) = (cm, self.pick.piece, self.pick.edge) {
+                    if self.tool == Tool::Elastic {
+                        if let Ok(k) = cm {
+                            self.elastic(if k >= 100.0 { 1.0 } else { (k / 100.0).max(0.3) });
+                            self.tell_elastic();
+                        }
+                    } else if let (Ok(cm), Some(i), Some(e)) = (cm, self.pick.piece, self.pick.edge) {
                         self.before();
                         if !self.pattern.pieces[i].stretch(e, cm / 100.0) {
                             self.say = "that edge cannot be made that long".into();
@@ -671,6 +705,10 @@ impl Board {
     }
 
     fn act(&mut self, d: Do) {
+        if d == Do::Delete && self.tool == Tool::Elastic && self.pick.edge.is_some() {
+            self.elastic(1.0);
+            return self.tell_elastic();
+        }
         // the picked seam
         if let (Some(k), Do::Delete | Do::Twist) = (self.seam.filter(|k| *k < self.pattern.seams.len()), d) {
             self.before();
@@ -851,6 +889,17 @@ impl Board {
                     }
                 }
             }
+            // elastic: a zigzag along the edge
+            for (e, g) in p.edges().enumerate().filter(|e| p.elastic(e.0) < 0.999) {
+                let l = g.line(48);
+                let n = ((g.long() * self.scale / 5.0) as usize).clamp(4, 400);
+                let at = |i: usize| {
+                    let t = i as f32 / n as f32;
+                    let way = (px(share(&l, (t + 0.02).min(1.0))) - px(share(&l, (t - 0.02).max(0.0)))).normalize_or(Vec2::X);
+                    px(share(&l, t)) + way.perp() * if i % 2 == 0 { 4.0 } else { -4.0 }
+                };
+                (0..n).for_each(|i| line(buf, w, h, at(i), at(i + 1), 1.5, [255, 214, 120], 1.0));
+            }
             for k in 0..p.count() {
                 let q = px(p.at(k));
                 let hot = on && self.pick.knot == Some(k);
@@ -891,7 +940,7 @@ impl Board {
             line(buf, w, h, px(share(&l, 0.5)), Vec2::new(self.mouse.0, self.mouse.1), 1.2, [240, 146, 82], 0.9);
         }
         // the edge a click would take
-        if self.tool == Tool::Sew && self.drag.is_none() && self.mouse.0 > COL {
+        if matches!(self.tool, Tool::Sew | Tool::Elastic) && self.drag.is_none() && self.mouse.0 > COL {
             if let Some((i, e, _)) = self.edge_under() {
                 self.pattern.pieces[i].edge(e).line(32).windows(2).for_each(|q| line(buf, w, h, px(q[0]), px(q[1]), 4.0, [255, 255, 255], 0.55));
             }
@@ -951,7 +1000,7 @@ impl Board {
                 let d = px(g.at(0.52)) - px(g.at(0.48));
                 let mut out = d.perp().normalize_or(Vec2::Y);
                 if out.dot(at - m) < 0.0 { out = -out }
-                let s = match &self.typing { Some(t) if picked => format!("{t}_ cm"), _ => format!("{:.1}", long * 100.0) };
+                let s = match &self.typing { Some(t) if picked => format!("{t}_ {}", if self.tool == Tool::Elastic { "%" } else { "cm" }), _ => format!("{:.1}", long * 100.0) };
                 let half = s.len() as f32 * 3.4;
                 let q = at + out * (r + half * out.x.abs() * 0.8);
                 tag(ui, buf, w, h, q.x - half, q.y + 5.0, &s, if picked { [255, 190, 140] } else { [222, 227, 235] });
@@ -1258,6 +1307,22 @@ mod tests {
         b.ctrl = true;
         b.key(K::KeyZ, "");
         assert_eq!(b.pattern.seams.len(), 2);
+    }
+    #[test]
+    fn elastic_is_put_in_changed_and_taken_out() {
+        let mut b = board();
+        b.key(K::KeyB, "b");
+        drag(&mut b, (-0.25, 0.8), (0.25, 1.3));
+        b.key(K::KeyW, "w");
+        click(&mut b, 0.05, 1.3);
+        let e = b.pick.edge.unwrap();
+        assert_eq!(b.pattern.pieces[0].elastic(e), 0.8);
+        for (k, t) in [(K::Digit6, "6"), (K::Digit5, "5"), (K::Enter, "")] {
+            b.key(k, t);
+        }
+        assert!((b.pattern.pieces[0].elastic(e) - 0.65).abs() < 1e-6 && (b.pattern.pieces[0].edge(e).long() - 0.5).abs() < 1e-3);
+        b.key(K::Delete, "");
+        assert_eq!((b.pattern.pieces.len(), b.pattern.pieces[0].elastic(e)), (1, 1.0));
     }
     #[test]
     fn everything_can_be_painted_from_near_and_far() {

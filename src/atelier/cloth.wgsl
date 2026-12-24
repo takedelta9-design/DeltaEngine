@@ -22,8 +22,8 @@ struct Point {
     q: vec3<f32>, // where it was a small step ago
     held: u32, // the pinned point of the leash
     pin: u32,  // which pin holds it
-    r0: u32,
-    r1: u32,
+    grip: u32, // 1: elastic, it holds on to the skin
+    high: f32, // the height it was drawn at: elastic stays there while it is put on
     r2: u32,
 }
 struct Tri {
@@ -51,6 +51,8 @@ struct Hinge {
 @group(0) @binding(8) var<storage, read_write> hash: array<atomic<u32>>; // cloth triangles by place: 16384 cells of 96 (the first counts)
 @group(0) @binding(9) var<storage, read_write> vout: array<f32>; // drawn: place, way out, colour, shine
 @group(0) @binding(10) var<storage, read_write> vold: array<f32>; // the place a picture ago
+// Where the body carries every point: a picture ago and how far from there it may be (0: it is not carried), now and how firmly it goes along
+@group(0) @binding(11) var<storage, read> carried: array<vec4<f32>>;
 
 const NONE: u32 = 0xffffffffu;
 const SKIN: f32 = 0.006;  // how far cloth lies off the skin
@@ -102,6 +104,12 @@ fn closest(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> 
 fn body_at(v: u32, t: f32) -> vec3<f32> {
     return mix(body[v].xyz, body[u.n.z + v].xyz, t);
 }
+// how far the body carries a point in one picture
+fn taken(i: u32) -> vec3<f32> {
+    let was = carried[i * 2u];
+    let to = carried[i * 2u + 1u];
+    return select(vec3<f32>(0.0), (to.xyz - was.xyz) * to.w, was.w > 0.0);
+}
 fn corner(t: u32) -> vec3<u32> {
     return vec3<u32>(bgrid[t * 3u], bgrid[t * 3u + 1u], bgrid[t * 3u + 2u]);
 }
@@ -122,8 +130,9 @@ fn find_body(@builtin(global_invocation_id) id: vec3<u32>) {
         best[k] = NONE;
         far[k] = 1e9;
     }
-    let ahead = pts[i].v * u.a.y;
-    let reach = 0.03 + min(length(ahead), 0.04);
+    let ahead = pts[i].v * u.a.y + taken(i);
+    // (what is carried and already inside is looked for further away: it has to find the way out)
+    let reach = select(0.03, 0.045, carried[i * 2u].w > 0.0) + min(length(ahead), 0.04);
     let mid = pts[i].x + ahead * 0.5;
     let dim = vec3<i32>(u.grid.xyz);
     let lo = vec3<i32>(floor((mid - reach - u.grid_lo.xyz) / u.grid_lo.w));
@@ -276,7 +285,9 @@ fn predict(@builtin(global_invocation_id) id: vec3<u32>) {
     p.q = p.x;
     if (p.w > 0.0) {
         p.v.y -= 9.81 * h * select(1.0, 0.1, u.c.w > 0.0);
-        p.x += p.v * h;
+        // the body takes it along; its own movement is only what it does besides
+        p.q += taken(i) / f32(u.n.w);
+        p.x = p.q + p.v * h;
     } else {
         let at = u.n.z * 3u + p.pin;
         let pins = (arrayLength(&body) - u.n.z * 3u) / 2u;
@@ -425,6 +436,19 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             if (l > u.c.w * h) {
                 p.x = p.q + went * (u.c.w * h / l);
             }
+            if (p.grip == 1u) {
+                p.x.y = clamp(p.x.y, p.high - 0.004, p.high + 0.004);
+            }
+        }
+        // never further from where the body carries it than it hung loose
+        let was = carried[i * 2u];
+        if (was.w > 0.0) {
+            let home = mix(was.xyz, carried[i * 2u + 1u].xyz, now());
+            let off = p.x - home;
+            let l = length(off);
+            if (l > was.w) {
+                p.x = home + off * (was.w / l);
+            }
         }
         // the skin where it is at this moment: the two nearest of the eight, the second only as another way out (arm and ribs)
         let t = now();
@@ -467,18 +491,18 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             let d = dot(to, out);
             let beside = to - out * d;
             // not beside it, and not so deep that it is another part of the body
-            if (d >= SKIN || d < -0.035 || dot(beside, beside) > 0.012 * 0.012) { continue; }
+            if (d >= SKIN || d < select(-0.035, -0.07, was.w > 0.0) || dot(beside, beside) > 0.012 * 0.012) { continue; }
             let push = SKIN - d;
             p.x += out * push;
             if (k == 0u && u.c.w <= 0.0) {
                 // friction: against how the skin itself moved in this step
                 let step = 1.0 / f32(u.n.w);
                 let skin = ((body[u.n.z + v.x].xyz - body[v.x].xyz) * s.x + (body[u.n.z + v.y].xyz - body[v.y].xyz) * s.y + (body[u.n.z + v.z].xyz - body[v.z].xyz) * s.z) * step;
-                var slid = p.x - p.q - skin;
+                var slid = p.x - p.q + taken(i) * step - skin;
                 slid -= out * dot(slid, out);
                 let l = length(slid);
                 if (l > 1e-9) {
-                    p.x -= slid * min(u.c.z * max(push, 2.0e-6) / l, 1.0);
+                    p.x -= slid * select(min(u.c.z * max(push, 2.0e-6) / l, 1.0), 1.0, p.grip == 1u);
                 }
             }
         }

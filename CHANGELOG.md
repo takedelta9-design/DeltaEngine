@@ -13,6 +13,8 @@ from point to point, boxes and circles, bend edges, both sides the same or a mir
 Each piece hangs on the person as real cloth where it was drawn. Every change is saved in `patterns/`.
 **Sewing** (board, **S**): click two edges and they are sewn. The pieces close round the body, a piece sewn to itself goes round the arm, leg or hips it
 was drawn over, and what is sewn on one side is sewn on the other. The person holds their arms out while they are dressed, then moves in it.
+**Elastic** (board, **W**): click an edge and it pulls in and holds on to the body, for waists and cuffs; type how long it shall be in percent.
+**Clothes go where the body goes.** Once they are on, the body carries them like its skin, and only what hangs loose swings, as far as it is loose.
 The notes below about clothes describe what was there before.
 
 **Clothes and soft bodies, reworked for the new people.**

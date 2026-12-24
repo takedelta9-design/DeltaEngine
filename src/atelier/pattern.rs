@@ -15,6 +15,7 @@ pub struct Knot {
     pub at: Vec2,
     pub bend: Option<[Vec2; 2]>, // the edge from here to the next is a curve: its handles, from this point and from the next
     pub pin: bool,               // held in the air when the piece hangs
+    pub pull: f32,               // elastic along the edge from here to the next: how long it wants to be, a share of how long it is cut. 1: none
     pub id: u32,                 // its name within the piece, for the seams
 }
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -47,7 +48,7 @@ pub struct Seam {
 }
 
 pub fn knot(x: f32, y: f32) -> Knot {
-    Knot { at: Vec2::new(x, y), bend: None, pin: false, id: 0 }
+    Knot { at: Vec2::new(x, y), bend: None, pin: false, pull: 1.0, id: 0 }
 }
 fn over(p: Vec2, line: f32) -> Vec2 {
     Vec2::new(2.0 * line - p.x, p.y)
@@ -140,7 +141,7 @@ impl Piece {
         let (m, r) = ((a + b) * 0.5, (b - a) * 0.5);
         let k = 0.5522848;
         let (x, y) = (Vec2::new(r.x, 0.0), Vec2::new(0.0, r.y));
-        let one = |at: Vec2, p: Vec2, q: Vec2| Knot { at, bend: Some([p * k, q * k]), pin: false, id: 0 };
+        let one = |at: Vec2, p: Vec2, q: Vec2| Knot { at, bend: Some([p * k, q * k]), pin: false, pull: 1.0, id: 0 };
         Piece::new(vec![one(m + x, y, x), one(m + y, -x, y), one(m - x, -y, -x), one(m - y, x, -y)])
     }
 
@@ -194,6 +195,21 @@ impl Piece {
         let b = self.knots[k].bend;
         let bend = if m { b.map(|[p, q]| [flip(q), flip(p)]) } else { b };
         Edge { a: self.at(e), b: self.at((e + 1) % self.count()), bend }
+    }
+    pub fn elastic(&self, e: usize) -> f32 {
+        self.knots[self.own_edge(e).0].pull
+    }
+    pub fn set_pull(&mut self, e: usize, to: f32) {
+        let k = self.own_edge(e).0;
+        self.knots[k].pull = to;
+    }
+    // where the elastic is: every triangle of a cut within this far of an edge that has it, the way that edge runs there and how much it pulls
+    pub fn snug(&self, c: &Cut, wide: f32) -> Vec<Option<(Vec2, f32)>> {
+        let l: Vec<(Edge, f32)> = self.edges().enumerate().map(|(i, e)| (e, self.elastic(i))).filter(|e| e.1 < 0.999).collect();
+        c.tris.iter().map(|t| {
+            let m = t.iter().map(|i| c.flat[*i as usize]).sum::<Vec2>() / 3.0;
+            l.iter().map(|(e, k)| (e, k, e.near(m))).filter(|x| x.2.1 < wide).min_by(|a, b| a.2.1.total_cmp(&b.2.1)).map(|(e, k, (t, _))| ((e.at((t + 0.02).min(1.0)) - e.at((t - 0.02).max(0.0))).normalize_or(Vec2::X), *k))
+        }).collect()
     }
     pub fn edges(&self) -> impl Iterator<Item = Edge> + '_ {
         (0..self.count()).map(|e| self.edge(e))
@@ -253,7 +269,7 @@ impl Piece {
         let next = self.knots[(k + 1) % self.knots.len()].at;
         let here = self.knots[k];
         let g = Edge { a: here.at, b: next, bend: here.bend };
-        let mut new = Knot { at: g.at(t), bend: None, pin: false, id: self.knots.iter().map(|k| k.id).max().unwrap_or(0) + 1 };
+        let mut new = Knot { at: g.at(t), bend: None, pin: false, pull: here.pull, id: self.knots.iter().map(|k| k.id).max().unwrap_or(0) + 1 };
         if let Some([p, q]) = here.bend {
             let (a, b, c, d) = (g.a, g.a + p, g.b + q, g.b);
             let (ab, bc, cd) = (a.lerp(b, t), b.lerp(c, t), c.lerp(d, t));
@@ -347,7 +363,7 @@ impl Piece {
                 let mut l: Vec<Knot> = (0..n).map(|i| self.knots[(e + 1 + i) % n]).collect();
                 let side = (self.middle().x - x).signum();
                 if l[1..n - 1].iter().all(|k| (k.at.x - x) * side > 0.001) {
-                    (l[0].at.x, l[n - 1].at.x, l[n - 1].bend) = (x, x, None);
+                    (l[0].at.x, l[n - 1].at.x, l[n - 1].bend, l[n - 1].pull) = (x, x, None, 1.0);
                     (self.knots, self.fold) = (l, Some(x));
                     return Ok(());
                 }
@@ -390,7 +406,7 @@ impl Piece {
         let l = [half(a, b), half(b, a)].into_iter().find(|l| right(l) || one(l)).ok_or("the middle line has to go through the piece just once")?;
         (self.knots, self.fold) = (l, Some(x));
         let last = self.knots.len() - 1;
-        self.knots[last].bend = None;
+        (self.knots[last].bend, self.knots[last].pull) = (None, 1.0);
         // (level where it goes over the line, or there would be a corner)
         if let Some(b) = &mut self.knots[0].bend { if b[0].y.abs() < 0.35 * b[0].x.abs() { b[0].y = 0.0 } }
         if let Some(b) = &mut self.knots[last - 1].bend { if b[1].y.abs() < 0.35 * b[1].x.abs() { b[1].y = 0.0 } }
@@ -398,7 +414,7 @@ impl Piece {
     }
     pub fn fold_off(&mut self) {
         if self.fold.is_some() {
-            let l = (0..self.count()).map(|i| Knot { at: self.at(i), bend: self.edge(i).bend, ..self.knots[self.own(i).0] }).collect();
+            let l = (0..self.count()).map(|i| Knot { at: self.at(i), bend: self.edge(i).bend, pull: self.elastic(i), ..self.knots[self.own(i).0] }).collect();
             (self.knots, self.fold) = (l, None);
             self.name();
         }
@@ -840,6 +856,9 @@ impl Pattern {
                 if let Some([a, b]) = k.bend {
                     o += &format!(" curve {:.5} {:.5} {:.5} {:.5}", a.x, a.y, b.x, b.y);
                 }
+                if k.pull < 0.999 {
+                    o += &format!(" elastic {:.3}", k.pull);
+                }
                 o += if k.pin { " pin\n" } else { "\n" };
             }
         }
@@ -876,6 +895,9 @@ impl Pattern {
                     let mut k = knot(num(0)?, num(1)?);
                     if w.get(2) == Some(&"curve") {
                         k.bend = Some([Vec2::new(num(3)?, num(4)?), Vec2::new(num(5)?, num(6)?)]);
+                    }
+                    if let Some(i) = w.iter().position(|w| *w == "elastic") {
+                        k.pull = num(i + 1)?.clamp(0.2, 1.0);
                     }
                     k.pin = w.last() == Some(&"pin");
                     o.pieces.last_mut()?.knots.push(k);
@@ -1006,8 +1028,10 @@ mod tests {
     fn a_saved_pattern_comes_back() {
         let mut a = Pattern { pieces: vec![front(), Piece::round(Vec2::new(1.0, 1.0), Vec2::new(1.25, 1.5))], seams: vec![], stuff: 2 };
         a.pieces[0].knots[1].pin = true;
+        a.pieces[0].set_pull(4, 0.7);
         let b = Pattern::read(&a.text()).unwrap();
         assert_eq!(a.text(), b.text());
+        assert_eq!((b.pieces[0].elastic(4), b.pieces[0].elastic(5), b.pieces[0].elastic(3)), (0.7, 0.7, 1.0));
         assert_eq!((b.stuff, b.pieces[0].fold, b.pieces[0].knots[1].pin), (2, Some(0.0), true));
         assert!(Pattern::read("pattern 1\npiece\n 1 x\n").is_none() && Pattern::read("").is_none());
     }
@@ -1034,6 +1058,20 @@ mod tests {
             let on = |i: usize, q: Vec2| if i == 1 { Vec2::new(BACK - q.x, q.y) } else { q };
             assert!(on(a.0, x).distance(on(b.0, y)) < 1e-3, "{x} {y}");
         }
+    }
+    #[test]
+    fn elastic_goes_along_with_its_edge() {
+        let mut p = shirt();
+        p.pieces[0].set_pull(5, 0.75); // the left half of the hem: the right one too
+        p.pieces[0].split(4, 0.5);
+        p.fold(0, None).unwrap();
+        assert_eq!((0..p.pieces[0].count()).filter(|e| p.pieces[0].elastic(*e) == 0.75).count(), 4);
+        p.fold(0, None).unwrap();
+        assert_eq!((0..p.pieces[0].count()).filter(|e| p.pieces[0].elastic(*e) == 0.75).count(), 4);
+        let c = cut(&p.pieces[0], 0.015, &[]).unwrap();
+        let l = p.pieces[0].snug(&c, 0.03);
+        let n = l.iter().flatten().inspect(|(way, k)| assert!(way.x.abs() > 0.999 && *k == 0.75)).count();
+        assert!(n > 60 && n < 400, "{n}");
     }
     #[test]
     fn seams_live_through_changes() {
