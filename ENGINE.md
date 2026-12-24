@@ -437,6 +437,12 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   `--clock 1` what every picture costs. `find_body` is the dear part: its cells go along with the person, and hold only where the skin is now once a design is
   carried; the small steps go down from 900 to 360 a second then.
   Stills: `--pattern patterns/x.txt --hold flat|hang|loose [--board 1]`.
+- **Finished garments** (`src/atelier/worn.rs`): the pattern plus, for every point of the cloth, the skin under it, the bones that carry it and how far off
+  it hangs, so nobody has to be dressed again. "Wear it in the game" writes `characters/outfit.worn`; `Scene::new_world` loads it and `pieces::ready` starts
+  the solver from there. On another body `Worn::at_rest` evens out over the cloth how much that skin is elsewhere, then pushes it clear (about 23 ms, once).
+  In the world the clothes are drawn wherever `inhand::Draw` is (`Draw::wear`). Somebody who jumps takes theirs along (`Sim::jump`).
+  Written but switched off (`worn::TOWN`): townspeople in designs from `characters/closet`, near by bent on the card by their bones (`gpu::Light`), far off
+  3,000 triangles in `npc_lod.rs`. Seen in the creator only: `creator still a.png --pattern x.txt --keep a.worn`, then `--worn a.worn [--by bones|far]`.
 - **No clothes for now** (2026-12-24). Every garment of before is gone (drawn ones, the Humanoit patterns, shoes, hats), to start again with an
   engine of our own for designing clothes. Everybody has a plain layer painted on the skin, briefs and for women a band round the chest: `BASE_LAYER` in
   `src/human.rs`, the same numbers in `src/human.wgsl` (a test compares them), said on the measuring body so that it lies alike on everyone. Far figures and

@@ -12,6 +12,7 @@
 //! Test pieces, and how all of it sits in the creator: pieces.rs
 pub mod board;
 pub mod dress;
+pub mod worn;
 pub mod gpu;
 pub mod pattern;
 pub mod pieces;
@@ -72,6 +73,7 @@ pub struct Around {
     pub block: Option<Block>,
 }
 
+#[derive(Clone)]
 pub struct Hinge {
     pub v: [u32; 4],
     pub k: [f32; 4],
@@ -81,6 +83,7 @@ pub struct Hinge {
 }
 
 // a piece as cut and held: what the card starts from
+#[derive(Clone)]
 pub struct Cloth {
     pub pos: Vec<Vec3>,
     pub tris: Vec<[u32; 3]>,

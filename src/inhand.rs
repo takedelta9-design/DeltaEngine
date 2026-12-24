@@ -51,6 +51,7 @@ pub struct Draw {
     paint: std::cell::RefCell<Option<wgpu::Buffer>>, // of cloth: what does not change of its points
     n: std::cell::Cell<u32>,
     seen: std::cell::Cell<u32>,
+    pub wear: Option<Box<Draw>>, // and what the same person wears (atelier): it is drawn wherever this is
     old: std::cell::RefCell<(Vec<[f32; 3]>, Option<wgpu::Buffer>)>, // where the points were the last time, and the same on the GPU (trail.rs)
 }
 impl Draw {
@@ -78,14 +79,14 @@ impl Draw {
             })
         };
         let (vs, fs, sun) = if cloth { ("vs_cloth", "fs_cloth", "vs_cloth_sun") } else { ("vs_held", "fs_held", "vs_held_sun") };
-        Draw { pipe: pipe(vs, Some(fs), false), sun: pipe(sun, None, true), paint: Default::default(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
+        Draw { wear: None, pipe: pipe(vs, Some(fs), false), sun: pipe(sun, None, true), paint: Default::default(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
     }
     // the same for cloth (atelier/dress.rs): it has prints and threads, and its shadow is thrown differently
     pub fn cloth(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool) -> Draw {
         Draw::made(dv, g0, hdr, reverse_z, true)
     }
     pub fn clone_shared(&self) -> Draw {
-        Draw { pipe: self.pipe.clone(), sun: self.sun.clone(), paint: Default::default(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
+        Draw { pipe: self.pipe.clone(), sun: self.sun.clone(), wear: self.wear.as_ref().map(|w| Box::new(w.clone_shared())), paint: Default::default(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
     }
     // the thing as it is now, onto the GPU
     pub fn ready(&self, dv: &wgpu::Device, q: &wgpu::Queue, h: &Held) {
@@ -131,6 +132,9 @@ impl Draw {
         self.n.set(n);
     }
     pub fn show_trail(&self, p: &mut wgpu::RenderPass) {
+        if let Some(w) = &self.wear {
+            w.show_trail(p);
+        }
         let (b, old) = (self.vb.borrow(), self.old.borrow());
         let (Some(b), Some(o), n @ 1..) = (b.as_ref(), old.1.as_ref(), self.n.get()) else { return };
         p.set_vertex_buffer(0, b.0.slice(..));
@@ -139,6 +143,9 @@ impl Draw {
         p.draw_indexed(0..n, 0, 0..1);
     }
     pub fn show(&self, p: &mut wgpu::RenderPass, shadow: bool) {
+        if let Some(w) = &self.wear {
+            w.show(p, shadow);
+        }
         let b = self.vb.borrow();
         let (Some(b), n @ 1..) = (b.as_ref(), self.n.get()) else { return };
         p.set_pipeline(if shadow { &self.sun } else { &self.pipe });

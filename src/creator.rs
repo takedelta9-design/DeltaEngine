@@ -125,13 +125,16 @@ fn scalp_tint(c: &Person) -> [f32; 3] {
 }
 // a save is written beside the old one and then takes its place: a full disk or a crash half way does not leave a cut-off file
 pub fn save_text(path: &str, text: &str) -> std::io::Result<()> {
+    save_bytes(path, text.as_bytes())
+}
+pub fn save_bytes(path: &str, all: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(dir) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(dir)?;
     }
     let new = format!("{}.new", path);
     let mut f = std::fs::File::create(&new)?;
-    f.write_all(text.as_bytes())?;
+    f.write_all(all)?;
     f.sync_all()?;
     drop(f);
     std::fs::rename(&new, path)
@@ -958,6 +961,10 @@ impl Scene {
         s.looks(&st);
         s.stage.enter_world();
         s.soft_on = true;
+        // what they wear, and what there is for everybody else
+        s.atelier.card = Some(st.card());
+        s.atelier.worn = crate::atelier::worn::Worn::load(crate::atelier::worn::PLAYER, &s);
+        crate::atelier::worn::fill(&s);
         println!("player ready in {:.2} s: {} cage verts -> {} refined", t0.elapsed().as_secs_f32(), s.d.nb, st.refined.0);
         Some((s, st))
     }
@@ -1110,6 +1117,7 @@ impl Scene {
         }
         s.stage.enter_world();
         s.soft_on = true;
+        s.atelier.worn = crate::atelier::worn::pick(seed);
         s
     }
 
@@ -1945,6 +1953,19 @@ pub fn run(w: u32, h: u32, a: &[String]) {
         use crate::atelier::pieces::Hold;
         s.atelier.wear(&p, match arg("--hold").map(|h| h.as_str()) { Some("flat") => Hold::Flat, Some("loose") => Hold::Loose, _ => Hold::Hang });
     }
+    // --worn a.worn [--by bones|far]: finished clothes, as the player has them in the game; as somebody near by, as somebody far off
+    if let Some(f) = arg("--worn") {
+        s.atelier.worn = crate::atelier::worn::Worn::load(f, &s);
+        if let Some(by) = arg("--by") {
+            s.atelier.card = None;
+            st.far.set(by == "far");
+            if let Some(w) = &s.atelier.worn {
+                let t = Instant::now();
+                let _ = s.atelier.fitted.set(w.at_rest(&s));
+                println!("fitted to them in {:.1} ms, {} points; from afar {} triangles", t.elapsed().as_secs_f32() * 1000.0, w.home.len(), w.far.idx.len() / 3);
+            }
+        }
+    }
     // --cloth sheet|skirt|both --fabric silk|cotton|denim: the test cloth is on from the start
     s.atelier.ask(arg("--cloth").map_or("", |x| x.as_str()), arg("--fabric").map(|x| x.as_str()));
     s.kind = num("--move", 0.0) as usize % MOVES.len();
@@ -1986,6 +2007,10 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 let p = std::mem::replace(&mut s.pose, human::Pose { r: vec![], t: vec![], blink: 0.0 });
                 s.pose = s.settled(p);
                 s.step_post_phys(1.0 / 60.0);
+            }
+            // --keep a.worn: what is on by now, as a finished garment
+            if let Some(f) = arg("--keep") {
+                match s.atelier.finished(&s) { Some(b) => println!("{f}: {} bytes, {:?}", b.len(), save_bytes(f, &b)), None => println!("{f}: nothing finished to keep") }
             }
             // --board 1 to 4: with the board beside them, open at that tab
             let mut board = arg("--board").map(|t| {
@@ -3544,6 +3569,17 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.rate = ease(self.rate, if self.grip.is_some() { 0.06 } else { 1.0 }, 7.0);
                     if std::mem::take(&mut self.b.fresh) {
                         self.s.atelier.wear(&self.b.worn().0, self.b.hold);
+                    }
+                    // (once it hangs as it will)
+                    if let (Some(town), Some(b)) = (self.b.game, self.b.game.and_then(|_| self.s.atelier.finished(&self.s))) {
+                        let file = if town { crate::atelier::worn::closet_file(&self.b.name) } else { crate::atelier::worn::PLAYER.to_string() };
+                        self.b.game = None;
+                        self.stale = true;
+                        self.b.say = match save_bytes(&file, &b) {
+                            Ok(()) if town => "the townspeople have it, from the next start of the game".into(),
+                            Ok(()) => "you wear it in the game, from its next start".into(),
+                            Err(e) => format!("not saved: {e}"),
+                        };
                     }
                     self.s.atelier.at_board = self.b.open;
                     let up = self.s.act.up;

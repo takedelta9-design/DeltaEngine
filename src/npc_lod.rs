@@ -47,6 +47,7 @@ struct Body {
     // what they hold, apart from the rest: it changes often, and the body is dear to make
     held: Option<crate::held::Item>,
     hand: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
+    wear: Option<(wgpu::Buffer, wgpu::Buffer, u32)>, // clothes of somebody's own design (atelier/worn.rs)
 }
 struct Show {
     id: u32,
@@ -74,7 +75,7 @@ pub struct Lod {
 
 // Fewer triangles on the same points: one end of an edge after the other is drawn to the other end, where it changes the surface least
 // (quadric error). Edges with one side only (seams of the picture, holes) stay.
-fn thin(p: &[Vec3], tri: &[u32], want: usize) -> Vec<u32> {
+pub fn thin(p: &[Vec3], tri: &[u32], want: usize) -> Vec<u32> {
     let mut t: Vec<[u32; 3]> = tri.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let mut of: Vec<Vec<u32>> = vec![vec![]; p.len()];
     let mut edge: HashMap<(u32, u32), u32> = HashMap::new();
@@ -386,6 +387,7 @@ impl Lod {
             skin: sc.pics[sc.skin].1.bg.clone(),
             held: None,
             hand: None,
+            wear: sc.atelier.worn.as_ref().map(|w| wear(gpu, sc, w)),
         }
     }
     fn put(&self, p: &mut wgpu::RenderPass<'_>, id: u32, who: u32, level: usize, idx_on: &mut bool) {
@@ -402,7 +404,7 @@ impl Lod {
             p.draw_indexed(0..b.n_own, 0, who..who + 1);
             *idx_on = false;
         }
-        if b.hand.is_some() {
+        if b.hand.is_some() || b.wear.is_some() {
             put_hand(p, b, who);
             *idx_on = false;
         }
@@ -499,7 +501,7 @@ impl Lod {
         }
         for (i, job) in jobs.iter().enumerate() {
             let Some(b) = self.bodies.get(&job.id) else { continue };
-            if b.n_own == 0 && b.hand.is_none() {
+            if b.n_own == 0 && b.hand.is_none() && b.wear.is_none() {
                 continue;
             }
             let tx = (job.tile & mask) * tile_px;
@@ -527,10 +529,36 @@ impl Lod {
 }
 
 fn put_hand(p: &mut wgpu::RenderPass<'_>, b: &Body, who: u32) {
-    let Some((points, idx, n)) = &b.hand else { return };
-    p.set_vertex_buffer(0, points.slice(..));
-    p.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
-    p.draw_indexed(0..*n, 0, who..who + 1);
+    for (points, idx, n) in b.hand.iter().chain(&b.wear) {
+        p.set_vertex_buffer(0, points.slice(..));
+        p.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
+        p.draw_indexed(0..*n, 0, who..who + 1);
+    }
+}
+// what they wear, on the body they have. (A little off it: here the skin has other triangles than the cloth, and would come through)
+fn wear(gpu: &Gpu, sc: &Scene, w: &crate::atelier::worn::Worn) -> (wgpu::Buffer, wgpu::Buffer, u32) {
+    use wgpu::util::DeviceExt;
+    let at = sc.atelier.fitted.get_or_init(|| w.at_rest(sc));
+    let n = crate::atelier::worn::faces(w, at);
+    let v: Vec<Point> = w.far.points.iter().enumerate().map(|(k, i)| {
+        let (i, c) = (*i as usize, w.far.colour[k]);
+        let on = w.home[i].on;
+        let mut p = Point {
+            pos: (at[i] + n[i] * crate::atelier::worn::OFF).to_array(),
+            nrm: [n[i].x, n[i].y, n[i].z, stuff_of(w.far.made[k])].map(|x| (x.clamp(-1.0, 1.0) * 127.0).round() as i8),
+            uv: [0.0; 2],
+            col: [c[0], c[1], c[2], 0.0].map(|x| (x.clamp(0.0, 1.0) * 65535.0).round() as u16),
+            bi: on.map(|x| x.0),
+            bw: on.map(|x| (x.1 * 255.0).round() as u8),
+            side: 0.0,
+        };
+        // (they add up to one, or it shrinks towards where they stand)
+        let left = 255 - p.bw.iter().map(|x| *x as i32).sum::<i32>();
+        p.bw[0] = (p.bw[0] as i32 + left).clamp(0, 255) as u8;
+        p
+    }).collect();
+    let mk = |label, contents: &[u8], usage| gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage });
+    (mk("person: worn", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX), mk("person: worn triangles", bytemuck::cast_slice(&w.far.idx), wgpu::BufferUsages::INDEX), w.far.idx.len() as u32)
 }
 // what somebody holds, as points of the body that go with the right wrist alone
 fn hand(gpu: &Gpu, sc: &Scene, item: crate::held::Item) -> (wgpu::Buffer, wgpu::Buffer, u32) {

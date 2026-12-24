@@ -109,6 +109,8 @@ pub struct Tex {
     pub bg: wgpu::BindGroup,
 }
 // Per-NPC lightweight GPU state sharing Studio's compiled pipelines, mesh topology, and full-res MRT/SSS targets.
+// clothes that somebody's bones bend, and whose they are
+type Bent = std::cell::RefCell<Option<((usize, usize, u32), crate::atelier::gpu::Light)>>;
 pub struct CharGpu {
     ub: wgpu::Buffer,
     cage: wgpu::Buffer,
@@ -127,6 +129,7 @@ pub struct CharGpu {
     seed_ub: wgpu::Buffer,
     seed_bg: std::cell::OnceCell<wgpu::BindGroup>,
     pub soak: std::cell::RefCell<crate::soak::Soak>,
+    wear: Bent, // their clothes, and whose they are
     hand: crate::creator::inhand::Draw,
     trail: Option<crate::trail::TrailExtra>,
 }
@@ -139,6 +142,8 @@ struct PrepScratch {
     along: Vec<Vec3>,
 }
 pub struct Studio {
+    pub far: std::cell::Cell<bool>, // clothes in the creator as those far off have them
+    bent: Bent,
     pub gpu: Gpu,
     pub w: u32,
     pub h: u32,
@@ -589,13 +594,15 @@ struct VO {
         let hand = crate::creator::inhand::Draw::new(dv, &g0, HDR, reverse_z);
         let stage = crate::creator::stage::Draw::new(dv, &g0, HDR, reverse_z);
         let cloth = [(); 3].map(|_| crate::creator::inhand::Draw::cloth(dv, &g0, HDR, reverse_z));
+        let mut hand = hand;
+        hand.wear = Some(Box::new(cloth[2].clone_shared()));
         let refined = (l2.n, ib.len() / 3);
         let impostors = std::cell::RefCell::new(if reverse_z {
             Some(crate::npc_imp::NpcImpostors::new(&gpu, d, &g2, &blank, HDR, reverse_z))
         } else {
             None
         });
-        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, hand, cloth, stage, impostors, prep_scratch: Default::default() }
+        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, hand, cloth, stage, impostors, prep_scratch: Default::default(), far: Default::default(), bent: Default::default() }
     }
 
     // the card, for what works something out on it (the cloth of atelier)
@@ -696,10 +703,30 @@ struct VO {
             seed_bg: Default::default(),
             soak: Default::default(),
             hand: self.hand.clone_shared(),
+            wear: Default::default(),
             trail,
         }
     }
 
+    // The clothes of somebody near by: nothing is worked out, their bones bend them on the card
+    fn bend(&self, s: &Scene, on: &Bent, draw: &crate::creator::inhand::Draw, e: &mut wgpu::CommandEncoder) {
+        let mut on = on.borrow_mut();
+        match &s.atelier.worn {
+            None => *on = None,
+            Some(w) => {
+                let (dv, q) = (&self.gpu.device, &self.gpu.queue);
+                let who = (std::sync::Arc::as_ptr(w) as usize, s.rest.p.as_ptr() as usize, s.rest.height.to_bits());
+                if on.as_ref().is_none_or(|x| x.0 != who) {
+                    let bones: Vec<_> = w.home.iter().map(|h| h.on).collect();
+                    *on = Some((who, crate::atelier::gpu::Light::new(dv, q, w.shared(dv), s.atelier.fitted.get_or_init(|| w.at_rest(s)), &bones, s.d.bones.len())));
+                }
+                let mut b = vec![];
+                crate::npc_lod::bones(s, &s.pose, Vec3::ZERO, &mut b);
+                on.as_ref().unwrap().1.step(q, e, &b);
+            }
+        }
+        draw.adopt(on.as_ref().map(|x| x.1.drawn()));
+    }
     // a colour for every point of the cage; a: how much it covers the skin
     pub fn paint(&self, c: &[[f32; 4]]) {
         self.gpu.queue.write_buffer(&self.paint, 0, bytemuck::cast_slice(&self.levels[1].apply(&self.levels[0].apply(c))));
@@ -996,6 +1023,17 @@ struct VO {
         }
         for (draw, what) in self.cloth.iter().zip(s.atelier.drawn()) {
             draw.adopt(what);
+        }
+        // (somebody of the town, looked at in the creator)
+        if s.atelier.card.is_none() && s.atelier.worn.is_some() {
+            if self.far.get() {
+                let (v, ix) = s.atelier.worn.as_ref().unwrap().from_afar(s);
+                self.hand.mesh(&gpu.device, q, &v, &ix, 1);
+            } else {
+                let mut e = gpu.device.create_command_encoder(&Default::default());
+                self.bend(s, &self.bent, &self.cloth[2], &mut e);
+                q.submit([e.finish()]);
+            }
         }
         self.stage.ready(&gpu.device, q, s);
         let mut e = gpu.device.create_command_encoder(&Default::default());
@@ -1294,6 +1332,7 @@ struct VO {
 
         if !doll {
             self.hand.ready(&gpu.device, q, &s.held);
+            self.hand.wear.as_ref().unwrap().adopt(s.atelier.drawn()[2]);
         }
         self.stage.ready(&gpu.device, q, s);
         {
@@ -1716,6 +1755,7 @@ struct VO {
         cg.soak.borrow_mut().step(s, time, self.stood);
         if !doll {
             cg.hand.ready(&gpu.device, q, &s.held);
+            self.bend(s, &cg.wear, cg.hand.wear.as_ref().unwrap(), e);
         }
         {
             if let Some(t) = &cg.trail {

@@ -35,7 +35,7 @@ pub enum Hold {
     Loose, // it falls
 }
 // a point that stays where it is seen from a bone
-struct Hook {
+pub struct Hook {
     bone: usize,
     off: Vec3,
 }
@@ -66,16 +66,17 @@ struct Piece {
     cloth: Cloth,
 }
 // Once it is on, clothing goes where the body goes, like the skin does; only what hangs loose is left to swing, as far as it is loose
-struct Home {
-    v: usize,   // the nearest point of the body
-    off: Vec3,  // from there, on the body as modelled
-    on: [(u8, f32); 4], // the bones that carry it
-    far: f32,   // how far from there it may get
-    firm: f32,  // how much of the body's movement it takes at once
-    near: f32,  // 1: it lies on the skin and goes along with what the flesh does as well
+#[derive(Clone)]
+pub struct Home {
+    pub v: usize,   // the nearest point of the body
+    pub off: Vec3,  // from there, on the body as modelled
+    pub on: [(u8, f32); 4], // the bones that carry it
+    pub far: f32,   // how far from there it may get
+    pub firm: f32,  // how much of the body's movement it takes at once
+    pub near: f32,  // 1: it lies on the skin and goes along with what the flesh does as well
 }
 // how the pieces of a design became one cloth
-struct Tailor {
+pub struct Tailor {
     cuts: Vec<Result<pattern::Cut, &'static str>>,
     first: Vec<u32>,
     names: Vec<u32>, // of all their points: which point of the cloth
@@ -122,6 +123,8 @@ pub struct Rack {
     pub stuff: usize,
     design: Option<(pattern::Pattern, Hold)>,
     pull: Option<Pull>,
+    pub worn: Option<std::sync::Arc<super::worn::Worn>>, // finished clothes: they are on from the start (worn.rs)
+    pub fitted: std::cell::OnceCell<Vec<Vec3>>, // and where they are on somebody of the town, as modelled
     pub at_board: bool, // somebody is drawing: they hold their arms out
     dressing: bool,     // or something is just being put on
     on: [Option<Box<Piece>>; 3],
@@ -136,7 +139,7 @@ impl Rack {
         Rack { stuff: 1, ..Default::default() }
     }
     pub fn any(&self) -> bool {
-        self.sheet || self.skirt || self.design.is_some()
+        self.sheet || self.skirt || self.design.is_some() || self.worn.is_some()
     }
     // other pieces, or held another way: they begin afresh
     pub fn wear(&mut self, p: &pattern::Pattern, hold: Hold) {
@@ -153,6 +156,13 @@ impl Rack {
             return;
         }
         (self.on[2], self.pull) = (None, None);
+    }
+    // what is worn as a finished garment, once it has come to rest
+    pub fn finished(&self, s: &Scene) -> Option<Vec<u8>> {
+        let p = self.on[2].as_ref().filter(|p| !p.home.is_empty() && self.pull.is_none())?;
+        let (d, _) = self.design.as_ref().filter(|d| d.1 == Hold::Hang)?;
+        let skin = &s.rest.p[..s.d.nb];
+        Some(super::worn::write(d, &p.home, &p.under, skin, &normals(skin, &sides(s))))
     }
     // where a look along a line meets what is worn (waits for the card)
     pub fn hit(&self, eye: Vec3, dir: Vec3) -> Option<Hit> {
@@ -230,6 +240,30 @@ impl Rack {
     }
 }
 
+// a finished garment on somebody, just as it hung when it was made
+fn ready(s: &Scene, w: &super::worn::Worn, dv: &wgpu::Device, q: &wgpu::Queue) -> Piece {
+    let mut cloth = w.cloth.clone();
+    // (it is as big as they are)
+    let rest = w.at_rest(s);
+    cloth.fit(&rest);
+    // (what is held is held by the bone that carries it most)
+    let hooks = cloth.pins.iter().map(|p| {
+        let bone = w.home[p.0 as usize].on.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0 as usize;
+        Hook { bone, off: rest[p.0 as usize] - s.rest.j[bone] }
+    }).collect();
+    let home: Vec<Home> = w.home.iter().zip(&rest).map(|(h, p)| Home { off: *p - s.rest.p[h.v], ..h.clone() }).collect();
+    cloth.pos = carried(s, &home);
+    let f = &FABRICS[w.stuff];
+    let mut sim = gpu::Sim::new(dv, q, &cloth, f, &w.mesh, s.body.len());
+    if w.under.contains(&true) {
+        sim.hide(dv, &w.mesh, &w.under);
+    }
+    let mut joins = vec![vec![]; cloth.pos.len()];
+    for t in &cloth.tris {
+        (0..3).for_each(|k| joins[t[k] as usize].extend([t[(k + 1) % 3], t[(k + 2) % 3]]));
+    }
+    Piece { sim, grips: vec![], hooks, held: cloth.pins.iter().map(|p| p.1).collect(), stuff: w.stuff, made: cloth.mean(f), age: 100.0, sewn: true, home, were: cloth.pos.clone(), joins, cut: None, mesh: dress::Mesh::default(), under: w.under.clone(), pins: vec![], from: vec![], cloth }
+}
 // the triangles of the body
 pub fn sides(s: &Scene) -> Vec<[u32; 3]> {
     s.d.face.iter().flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).collect()
@@ -250,8 +284,16 @@ pub fn step(s: &mut Scene, dt: f32) {
         // put somewhere else at once, or another body: everything is put on afresh
         let hips = s.pose.t[s.d.bone("root")];
         if r.was.len() != s.body.len() || (hips - r.hips).length() > 0.4 {
+            let same = r.was.len() == s.body.len();
             r.was = s.body.clone();
+            let kept = r.on[2].take().filter(|p| same && !p.home.is_empty());
             r.on = Default::default();
+            // (what the body carries just goes along)
+            if let Some(mut p) = kept {
+                p.were = carried(s, &p.home);
+                p.sim.jump(&dv, &q, &p.were);
+                r.on[2] = Some(p);
+            }
         }
         r.hips = hips;
         let out = normals(&s.body, &r.tris);
@@ -262,13 +304,16 @@ pub fn step(s: &mut Scene, dt: f32) {
             block: s.touches().block.map(|b| Block { at: b.at + Vec3::Y * (floor - s.floor), way: b.way, span: b.span, half: b.half }),
         };
         for k in 0..3 {
-            let wanted = [r.sheet, r.skirt, r.design.is_some()][k];
-            let stuff = if k == 2 { r.design.as_ref().map_or(0, |d| d.0.stuff) } else { r.stuff };
+            let wanted = [r.sheet, r.skirt, r.design.is_some() || r.worn.is_some()][k];
+            let stuff = if k == 2 { r.design.as_ref().map_or_else(|| r.worn.as_ref().map_or(0, |w| w.stuff), |d| d.0.stuff) } else { r.stuff };
             if !wanted || r.on[k].as_ref().is_some_and(|p| p.stuff != stuff) {
                 r.on[k] = None;
             }
             if !wanted {
                 continue;
+            }
+            if let (2, None, None, Some(w)) = (k, &r.on[k], &r.design, &r.worn) {
+                r.on[k] = Some(Box::new(ready(s, w, &dv, &q)));
             }
             if r.on[k].is_none() {
                 // (clothes are put on somebody who holds still for it, with their arms out)
@@ -793,7 +838,7 @@ fn heights(c: &pattern::Cut, drawn: &[pattern::Drawn], i: usize) -> Vec<u32> {
 }
 // The pieces of a design put up round the person, each a little off the skin of what it was drawn over; points that are sewn together are one
 // from the start, halfway between where the two sides are. None: there is not one that can be cut
-fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>, dress::Mesh, Tailor)> {
+pub(super) fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>, dress::Mesh, Tailor)> {
     let folk = standing(s);
     let (at, turn) = stand(s);
     let at = at + Vec3::Y * s.rest.floor;

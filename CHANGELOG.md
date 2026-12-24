@@ -18,6 +18,12 @@ was drawn over, and what is sewn on one side is sewn on the other. The person ho
 it in pleats instead; type how many, Shift+P lays them the other way.
 **Clothes go where the body goes.** Once they are on, the body carries them like its skin, and only what hangs loose swings, as far as it is loose.
 Running in them costs the card no more than standing (a picture took 68 ms in a run, now 19).
+**Pressed creases, fabrics, prints and trims.** Pleats that stay sharp, ten fabrics, nine prints in your own colours and size, pockets, buttons, zips, stitches
+and piping, cloth with a thickness and a hem. Four tabs on the board: Draw, Cloth, Trims, Wear.
+**Pull at the clothes on the person** with the mouse while the board is open; right click pins them where you hold them.
+**Outfits**: several designs over each other, each in its layer. Waistbands lie smooth, and tight clothes stay on the skin in a run.
+**Wear it in the game** (board, last tab): the outfit is kept as it hangs, in `characters/outfit.worn`, and the player has it on from the next start.
+Townspeople keep their plain layer for now.
 The notes below about clothes describe what was there before.
 
 **Clothes and soft bodies, reworked for the new people.**

@@ -673,6 +673,36 @@ fn faces(i: u32) -> vec3<f32> {
     let at = 16u + u.n.x * 16u + i * 3u;
     return vec3<f32>(bitcast<f32>(work[at]), bitcast<f32>(work[at + 1u]), bitcast<f32>(work[at + 2u]));
 }
+// Somebody near by, whose clothes are not worked out: their bones carry every point
+struct Hung {
+    p: vec3<f32>, // on the body as it is modelled
+    r0: f32,
+    on: vec4<u32>,
+    by: vec4<f32>,
+}
+@group(0) @binding(13) var<storage, read> hung: array<Hung>;
+@group(0) @binding(14) var<storage, read> bones: array<vec4<f32>>; // three rows each
+@compute @workgroup_size(64)
+fn hang(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= u.n.x) { return; }
+    let h = hung[id.x];
+    let p = vec4<f32>(h.p, 1.0);
+    var to = vec3<f32>(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        let b = h.on[k] * 3u;
+        to += h.by[k] * vec3<f32>(dot(bones[b], p), dot(bones[b + 1u], p), dot(bones[b + 2u], p));
+    }
+    pts[id.x].x = to;
+}
+// Somewhere else all at once: everything is where the body carries it, at rest
+@compute @workgroup_size(64)
+fn place(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= u.n.x) { return; }
+    let to = carried[id.x * 2u + 1u].xyz;
+    pts[id.x].x = to;
+    pts[id.x].q = to;
+    pts[id.x].v = vec3<f32>(0.0);
+}
 // every point that is drawn, from the triangle it hangs on (the same in dress.rs, for those that are not worked out here)
 @compute @workgroup_size(64)
 fn dress(@builtin(global_invocation_id) id: vec3<u32>) {

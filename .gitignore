@@ -6,6 +6,8 @@
 /worlds/
 /saves/
 /patterns/
+/characters/outfit.*
+/characters/closet/
 /backup/
 /settings.txt
 /characters/last.for

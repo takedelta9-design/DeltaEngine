@@ -100,6 +100,7 @@ enum Do {
     Twin,        // the design once more
     Also(usize), // a design is worn with this one, or not any more
     Game,
+    Town,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -151,7 +152,7 @@ pub struct Board {
     typing: Option<String>,
     lines: (Option<f32>, Option<f32>), // what the hand is in line with: x, y
     faults: Vec<Option<&'static str>>,
-    name: String,
+    pub name: String,
     files: Vec<String>,
     folk: Vec<Vec3>, // the person, standing in the middle
     tris: Vec<[u32; 3]>,
@@ -167,7 +168,7 @@ pub struct Board {
     tint: ([u8; 3], [f32; 3]), // the last colour and how it was mixed: grey has no hue of its own
     naming: Option<String>,
     pub outfit: Vec<String>, // the designs that are worn, the lowest first
-    pub game: bool, // it was asked for that it is worn in the game
+    pub game: Option<bool>, // it was asked for that it is worn in the game: by the player, true: by the townspeople
 }
 
 impl Board {
@@ -176,7 +177,7 @@ impl Board {
             open: false, pattern: Pattern::new(), hold: Hold::Hang, fresh: false, ctrl: false, shift: false, say: String::new(), width: 900.0, height: 900.0, tool: Tool::Move,
             mid: Vec2::new(BACK * 0.5, 0.92), scale: 300.0, mouse: (0.0, 0.0), pick: Pick::default(), drag: None, smooth: None, pen: vec![], thread: None, seam: None, back: vec![], ahead: vec![], held: None, typing: None,
             lines: (None, None), faults: vec![], name: "design 1".into(), files: vec![], folk: vec![], tris: vec![], paper: vec![], paper_for: (0, 0, Vec2::ZERO, 0.0, 0), folks: 0, keep: false,
-            tab: 0, which: 0, trim: Trim::Stitch, wide: 0.014, shade: [236, 230, 218], tint: ([0; 3], [0.0; 3]), naming: None, outfit: vec![], game: false,
+            tab: 0, which: 0, trim: Trim::Stitch, wide: 0.014, shade: [236, 230, 218], tint: ([0; 3], [0.0; 3]), naming: None, outfit: vec![], game: None,
         }
     }
     // the person as they stand, their middle at x = 0, their soles at y = 0. The last design is on the board when it is opened the first time
@@ -1132,14 +1133,21 @@ impl Board {
                 }
                 return self.wears();
             }
+            Do::Town => {
+                self.save();
+                (self.hold, self.fresh) = (Hold::Hang, true);
+                self.game = Some(true);
+                self.say = "being made ready for the townspeople".into();
+                return;
+            }
             Do::Game => {
                 if !self.outfit.contains(&self.name) && !self.pattern.pieces.is_empty() {
                     self.outfit.push(self.name.clone());
                 }
                 self.save();
                 self.wears();
-                self.fresh = false;
-                self.game = true;
+                (self.hold, self.fresh) = (Hold::Hang, true);
+                self.game = Some(false);
                 self.say = "being made ready for the game".into();
                 return;
             }
@@ -1343,6 +1351,9 @@ impl Board {
                     put("Open it      Wear it too, over the rest", 2, self.files.iter().enumerate().skip(from).flat_map(|(i, f)| [(Do::Open(i), f.chars().take(14).collect()), (Do::Also(i), self.outfit.iter().position(|o| o == f).map_or("wear".into(), |k| format!("worn, {}", k + 1)))]).collect());
                 }
                 put("", 1, vec![(Do::Game, s("Wear it in the game"))]);
+                if super::worn::TOWN {
+                    put("", 1, vec![(Do::Town, s("Give it to the townspeople"))]);
+                }
             }
         }
         put("On the person   Space", 3, [(Hold::Flat, "flat"), (Hold::Hang, "wear"), (Hold::Loose, "let go")].map(|h| (Do::Hold(h.0), s(h.1))).to_vec());
