@@ -139,6 +139,8 @@ pub struct Stage {
     pub debris: Vec<crate::props::Debris>, // nearby solid rocks, stumps, fallen logs, boulders in world mode
     pub debris_dirty: bool,
     pub others: Vec<Vec3>, // the feet of people nobody here holds, for the doors
+    pub second: bool, // the second player's: the doors have been moved for both by the first
+    lent: Vec<(usize, Place, (Vec3, Quat))>, // what this person has with them, while the other one's turn is on
     pub tramples: bool, // they run: branches are nothing to step over, they break (`trample`)
     terrain_at: Vec2,                  // centre of the current Rapier heightfield patch
     terrain_half: f32,                 // and half the side of that patch: the one for a group is larger
@@ -269,7 +271,7 @@ impl Default for Stage {
             walls_seen: 0,
             debris: Vec::new(),
             debris_dirty: false,
-            others: vec![],
+            others: vec![], second: false, lent: vec![],
             tramples: false,
             terrain_at: Vec2::splat(1.0e9),
             terrain_half: 0.0,
@@ -476,7 +478,7 @@ impl Stage {
     pub fn grown_now(&self) -> Vec<(Grown, Vec3, Quat)> {
         let mut o: Vec<(Grown, Vec3, Quat)> = self.grown.iter().map(|g| (Grown { scale: 0.0, ..*g }, Vec3::ZERO, Quat::IDENTITY)).collect();
         for i in &self.items {
-            if let (Look::Forest(k), Place::Loose | Place::Hand) = (i.kind.look, i.place) {
+            if let (Look::Forest(k), Place::Loose | Place::Hand | Place::Theirs) = (i.kind.look, i.place) {
                 o[k as usize] = (self.grown[k as usize], i.shown.0, i.shown.1);
             }
         }
@@ -1103,6 +1105,20 @@ impl Stage {
     }
 }
 impl Stage {
+    // Two players: the things of the world are there once, with the first of them. While the second acts, they are with the second, and so
+    // are the houses' stores and what was taken from the forest. What each has with them the other cannot reach
+    pub fn lend(&mut self, to: &mut Stage) {
+        self.lent = self.items.iter().enumerate().filter(|(_, i)| matches!(i.place, Place::Hand | Place::Back)).map(|(k, i)| (k, i.place, i.shown)).collect();
+        std::mem::swap(&mut self.items, &mut to.items);
+        std::mem::swap(&mut self.stores, &mut to.stores);
+        std::mem::swap(&mut self.grown, &mut to.grown);
+        std::mem::swap(&mut self.taken, &mut to.taken);
+        std::mem::swap(&mut self.unread, &mut to.unread);
+        self.lent.iter().for_each(|l| to.items[l.0].place = Place::Theirs);
+        for (k, place, shown) in to.lent.drain(..) {
+            (to.items[k].place, to.items[k].shown) = (place, shown);
+        }
+    }
     // In the world this is the door of a house they are nearest to; all the others move by themselves (inside.rs). who: everybody's feet, theirs first
     pub fn house_door(&mut self, who: &[Vec3], dt: f32) {
         let d = &mut self.door;
@@ -1116,7 +1132,8 @@ impl Stage {
             }
         }
         d.had = d.held;
-        if self.others.is_empty() {
+        if self.second {
+        } else if self.others.is_empty() {
             crate::inside::swing(dt, who);
         } else {
             crate::inside::swing(dt, &[who, &self.others].concat());
