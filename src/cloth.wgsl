@@ -14,15 +14,20 @@ struct CV {
     @location(8) @interpolate(flat) finish: vec4<f32>,
     @location(9) sq: vec3<f32>,    // how it is squeezed and pulled: xx yy zz, xy xz yz of the strain (tailoring.rs)
     @location(10) sr: vec3<f32>,
+    @location(11) g: vec3<f32>,    // across and along the cloth as it was cut, metres; 1: a sleeve, laid along the arm
 }
 @vertex
 fn vs_cloth(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) b: vec3<f32>, @location(3) bn: vec3<f32>, @location(4) col: vec3<f32>,
-    @location(5) panel: vec4<f32>, @location(6) trim: vec4<f32>, @location(7) motif: vec4<f32>, @location(8) finish: vec4<f32>, @location(9) sq: vec3<f32>, @location(10) sr: vec3<f32>) -> CV {
-    return CV(u.vp * vec4<f32>(p, 1.0), p, n, b, bn, col, panel, trim, motif, finish, sq, sr);
+    @location(5) panel: vec4<f32>, @location(6) trim: vec4<f32>, @location(7) motif: vec4<f32>, @location(8) finish: vec4<f32>, @location(9) sq: vec3<f32>, @location(10) sr: vec3<f32>, @location(11) g: vec3<f32>) -> CV {
+    return CV(u.vp * vec4<f32>(p, 1.0), p, n, b, bn, col, panel, trim, motif, finish, sq, sr, g);
 }
 @vertex
 fn vs_cloth_sun(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>) -> @builtin(position) vec4<f32> {
     return u.sun * vec4<f32>(p - n * 0.0015, 1.0);
+}
+// a top without sleeves: metres to the edge of its armhole, less than nothing in the hole (tailoring.rs `lay`)
+fn armhole(z: f32) -> f32 {
+    return select(1.0, -10.0 - z, z < -5.0);
 }
 // height of a plain weave (0..1), and which way the thread on top runs (0 across, 1 along)
 fn weave(q: vec2<f32>) -> vec2<f32> {
@@ -141,6 +146,9 @@ fn fabric(v:CV,n:vec3<f32>) -> Finish {
     let a = abs(bn);
     var q = v.b.xy;
     if (a.x > a.y && a.x > a.z) { q = v.b.zy; } else if (a.y > a.z) { q = v.b.xz; }
+    let sleeve = v.g.z > 0.5;
+    if (sleeve) { q = v.g.xy; }
+    let gw = fwidth(v.g.xy);
     let bx = dpdx(q);
     let by = dpdy(q);
     let plain = v.finish.w < 0.0;
@@ -181,12 +189,12 @@ fn fabric(v:CV,n:vec3<f32>) -> Finish {
         var mask = 0.0;
         if (v.motif.x >= 0.5 && v.motif.y > 1.0e-5 && (v.motif.z * motif_vis > 0.001 || pocket > 0.001)) {
             let inv_my = 1.0 / v.motif.y;
-            let uv = vec2<f32>(v.b.x + 0.58 * v.b.z * sign(v.b.x) * smoothstep(0.055, 0.22, abs(v.b.x)), v.b.y) * inv_my;
-            mask = print_mask(v.motif.x, uv, min(aa * inv_my, 0.22));
+            // (where a sleeve is set in, the print of the one runs into that of the other within a thumb's breadth: blurred there)
+            mask = print_mask(v.motif.x, v.g.xy * inv_my, clamp(0.7 * max(gw.x, gw.y) * inv_my, min(aa * inv_my, 0.22), 0.45));
         }
         let contrast = v.trim.rgb;
         alb = mix(alb, contrast, v.motif.z * mask * motif_vis);
-        let edge = v.panel.x;
+        let edge = min(v.panel.x, armhole(v.g.z));
         let binding = v.motif.w * 0.042;
         var facing = 0.0;
         if (v.motif.w > 0.001) {
@@ -238,7 +246,8 @@ fn fabric(v:CV,n:vec3<f32>) -> Finish {
             let ratio = length(cross(px, py)) / rest_area;
             let slack = clamp(1.0 + 3.4 * (1.0 - ratio), 0.15, 1.75);
             let side_weight = 1.0 - smoothstep(0.15, 0.97, abs(v.panel.z));
-            let fold_axis = v.b.y + 0.27 * abs(v.b.x) - 0.14 * v.b.z + 0.014 * sin(v.b.z * 29.0 + v.b.x * 14.0 + v.b.y * 12.0);
+            let fb = select(v.b, vec3<f32>(v.g.xy, v.b.z), sleeve);
+            let fold_axis = fb.y + 0.27 * abs(fb.x) - 0.14 * fb.z + 0.014 * sin(fb.z * 29.0 + fb.x * 14.0 + fb.y * 12.0);
             let gather = sin(126.0 * fold_axis + 2.6 * n3(v.b * 13.0));
             fine_fold = 0.0026 * v.panel.y * slack * smoothstep(0.0, 0.03, edge)
                 * (0.17 + 0.83 * side_weight) * smoothstep(0.14, 0.98, gather) * s_ff
@@ -320,8 +329,8 @@ fn fabric(v:CV,n:vec3<f32>) -> Finish {
 // Bake the same fabric into an unlit sRGB atlas for DCC tools.
 @vertex
 fn vs_atlas(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) b: vec3<f32>, @location(3) bn: vec3<f32>, @location(4) col: vec3<f32>,
-    @location(5) panel: vec4<f32>, @location(6) trim: vec4<f32>, @location(7) motif: vec4<f32>, @location(8) finish: vec4<f32>) -> CV {
-    return CV(vec4<f32>(p,1.0), b, bn, b, bn, col, panel, trim, motif, finish, vec3<f32>(0.0), vec3<f32>(0.0));
+    @location(5) panel: vec4<f32>, @location(6) trim: vec4<f32>, @location(7) motif: vec4<f32>, @location(8) finish: vec4<f32>, @location(11) g: vec3<f32>) -> CV {
+    return CV(vec4<f32>(p,1.0), b, bn, b, bn, col, panel, trim, motif, finish, vec3<f32>(0.0), vec3<f32>(0.0), g);
 }
 @fragment
 fn fs_atlas(v:CV) -> @location(0) vec4<f32> {
@@ -353,7 +362,7 @@ fn ggx_thread(n: vec3<f32>, t0: vec3<f32>, w: vec3<f32>, l: vec3<f32>, at: f32, 
 }
 @fragment
 fn fs_cloth(v: CV, @builtin(front_facing) front: bool) -> Out {
-    if (handed_over(v.clip.xy)) { discard; }
+    if (handed_over(v.clip.xy) || armhole(v.g.z) < 0.0) { discard; }
     let to_eye = u.eye.xyz - v.p;
     let d2 = dot(to_eye, to_eye);
     let inv_d = inverseSqrt(max(d2, 1.0e-12));

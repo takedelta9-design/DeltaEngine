@@ -27,7 +27,7 @@ pub const DESIGN: [&str; 16] = [
     "closure",
     "patch pockets",
 ];
-pub type ClothVertex = [f32; 37];
+pub type ClothVertex = [f32; 40];
 pub const VERTEX_BYTES: u64 = std::mem::size_of::<ClothVertex>() as u64;
 
 pub fn dye(k: &[f32]) -> Vec3 {
@@ -409,6 +409,47 @@ impl Piece {
         self.chart = chart;
     }
 
+    // Which way the cloth was laid when it was cut: across and along, metres. The trunk and what hangs from it are cut upright, a sleeve
+    // along the arm (third: 1 there), so that a check does not run askew round it. It is laid on the shoulder's own place, and round the
+    // arm the front and the back mirror each other: no seam shows in the print
+    pub(super) fn lay(&mut self, tailor: &super::Tailor, r: &crate::human::Rest, arms: [(usize, usize); 2]) {
+        let flat = |p: Vec3| {
+            let x = p.x.abs();
+            let k = ((x - 0.055) / 0.165).clamp(0.0, 1.0);
+            [p.x + 0.58 * p.z * p.x.signum() * k * k * (3.0 - 2.0 * k), p.y, 0.0]
+        };
+        let sleeves = arms.map(|(a, b)| {
+            let (from, to) = (r.j[a], r.j[b]);
+            let axis = (to - from).normalize_or(Vec3::NEG_Y);
+            let out = (Vec3::X * from.x.signum()).reject_from(axis).normalize_or(Vec3::Y);
+            (from, axis, out, axis.cross(out), from.distance(to).max(0.1), flat(from + out * 0.05))
+        });
+        // without sleeves the third says how far it is to the edge of the armhole: -10 at the edge, -11 a metre inside
+        let holes = self.g.sleeveless().then(|| tailor.armholes(r));
+        if let Some(holes) = holes {
+            let cut = |p: &Vec3| -10.0 - super::armhole(&holes, *p).clamp(-1.0, 1.0);
+            self.grain = self.rest.iter().map(|p| [flat(*p)[0], p.y, cut(p)]).collect();
+            return;
+        }
+        self.grain = self
+            .rest
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let seed = self.bind[i].w[0].0 as usize;
+                let class = tailor.class[seed];
+                if self.g.kind() != 0 || i >= self.tube || !matches!(class, 2 | 3) {
+                    return flat(*p);
+                }
+                let (from, axis, out, across, len, at) = sleeves[(p.x * sleeves[0].0.x < 0.0) as usize];
+                let q = *p - from;
+                let s = q.dot(axis);
+                let thick = 0.054 - 0.020 * (s / len).clamp(0.0, 1.0);
+                let round = q.dot(across).abs().atan2(q.dot(out)) * thick;
+                [at[0] - from.x.signum() * round, at[1] - s, 1.0]
+            })
+            .collect();
+    }
     pub(super) fn points(&self, out: &mut Vec<ClothVertex>, inspect: bool) {
         let mut sum = Vec::new();
         let mut squeeze = Vec::new();
@@ -490,6 +531,9 @@ impl Piece {
                 squeeze[i][3],
                 squeeze[i][4],
                 squeeze[i][5],
+                self.grain[i][0],
+                self.grain[i][1],
+                self.grain[i][2],
             ]);
         }
     }
@@ -654,9 +698,9 @@ pub fn library() -> Vec<PathBuf> {
     paths
 }
 
-const ATTRIBUTES: [wgpu::VertexAttribute; 11] = wgpu::vertex_attr_array![
+const ATTRIBUTES: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3, 4 => Float32x3,
-    5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x3, 10 => Float32x3];
+    5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x3, 10 => Float32x3, 11 => Float32x3];
 pub fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
     wgpu::VertexBufferLayout {
         array_stride: VERTEX_BYTES,

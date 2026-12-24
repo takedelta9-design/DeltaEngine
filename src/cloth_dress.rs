@@ -108,12 +108,53 @@ const RICH: [Dye; 6] = [NAVY, WINE, BOTTLE, PLUM, CHARCOAL, MADDER];
 fn garment(wear: usize, layer: usize, dye: Dye, cloth: usize) -> Garment {
     let mut g = Garment::template(wear, layer);
     (g.k[4], g.k[5], g.k[6]) = (dye[0], dye[1], dye[2]);
+    // plain, and hems, seams and stitches of the cloth itself, a shade off (`prints` makes some of it checked)
+    g.design[6] = 0.0;
+    (g.design[9], g.design[10], g.design[11]) = (dye[0], if dye[1] > 0.3 { dye[1] * 0.93 } else { dye[1] + 0.05 }, dye[2]);
     g.k[7] = cloth as f32 / 5.0;
     g
 }
 
+// Who works with the hands wears checks, many a dress is checked or dotted. In a second colour on pale cloth, tone on tone on dark
+fn prints(w: &Wearer, l: &mut [Option<Garment>; 3]) {
+    let Some(mut g) = l[0] else { return };
+    // (a number of their own that takes nothing from the dice for all the rest)
+    let own = |k: u32| {
+        let mut h = (w.age.floor() as u32 * 1000 + (w.wealth * 500.0) as u32).wrapping_mul(0x9E37_79B1) ^ k.wrapping_mul(0x85EB_CA77) ^ g.k[4].to_bits();
+        h = (h ^ h >> 15).wrapping_mul(0x2C1B_3C6D);
+        h = (h ^ h >> 12).wrapping_mul(0x297A_2D39);
+        ((h ^ h >> 15) >> 8) as f32 / (1 << 24) as f32
+    };
+    let desk = w.trade.is_some_and(|t| matches!(t, DOCTOR | CHEMIST | OFFICE | HALL | TEACHER | HOSPITAL | BAKER | SHOP | INN));
+    if desk || w.dress != Dress::Own || w.wealth >= 0.8 {
+        return;
+    }
+    let (print, often, repeat) = match g.wear {
+        SHIRT => (if own(1) < 0.6 { 0.6 } else { 0.4 }, 0.45, 0.30),
+        DRESS => if own(1) < 0.6 { (0.8, 0.40, 0.10) } else { (0.4, 0.40, 0.12) },
+        BLOUSE => (0.8, 0.20, 0.06),
+        _ => return,
+    };
+    if own(2) > often {
+        return;
+    }
+    let pale = g.k[5] > 0.55;
+    let ink = if pale { [INDIGO, MADDER, LODEN, WALNUT][(own(3) * 4.0) as usize % 4] } else { [g.k[4], (g.k[5] + 0.22).min(0.8), g.k[6] * 0.7] };
+    g.design[6] = print;
+    g.design[7] = repeat;
+    g.design[8] = if pale { 0.55 } else { 0.40 };
+    (g.design[9], g.design[10], g.design[11]) = (ink[0], ink[1], ink[2]);
+    g.design[13] = 0.25;
+    l[0] = Some(g);
+}
+
 // top, bottom, outer layer
 pub fn outfit(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> [Option<Garment>; 3] {
+    let mut l = plain_outfit(w, rnd);
+    prints(w, &mut l);
+    l
+}
+fn plain_outfit(w: &Wearer, rnd: &mut dyn FnMut() -> f32) -> [Option<Garment>; 3] {
     fn pick<T: Copy>(l: &[T], r: f32) -> T {
         l[((r * l.len() as f32) as usize).min(l.len() - 1)]
     }
@@ -689,6 +730,56 @@ impl Sewing<'_> {
         self.sheet(&rows, colour, cloth, mid, false);
     }
 
+    // Rolled round the neck, knotted in front, its two pointed ends on the chest
+    fn scarf(&mut self, colour: [f32; 3], s: &Stature) {
+        const ROWS: usize = 8;
+        // (twice as fine as `ring` measures, and round between its places)
+        let roll: Vec<Vec<Vec3>> = (0..ROWS).map(|i| {
+            let a = (i as f32 / (ROWS - 1) as f32 * 2.0 - 1.0) * 1.75;
+            let r = self.ring(s.neck + 0.022 - 0.028 * a.sin(), s.mid_neck, 0.015, 0.11, 0.004 + 0.016 * a.cos().max(-0.2));
+            let n = r.len();
+            (0..2 * n).map(|k| {
+                let p = |d: usize| r[(k / 2 + n + d - 1) % n];
+                let q = if k % 2 == 0 { p(1) } else { (p(1) + p(2)) * 0.5625 - (p(0) + p(3)) * 0.0625 };
+                // two or three folds that run slowly round it
+                let (x, z) = (q.x, q.z - s.mid_neck);
+                let go = 1.0 + 0.030 * (a * 4.2 + 1.3 * x.atan2(z).cos()).sin();
+                Vec3::new(x * go, q.y - 0.10 * z.max(0.0), s.mid_neck + z * go)
+            }).collect()
+        }).collect();
+        self.sheet(&roll, colour, FLAX, s.mid_neck, true);
+        let front = roll.iter().map(|r| r[0].z).fold(f32::MIN, f32::max);
+        let low = s.neck + 0.002;
+        for side in [-1.0f32, 1.0] {
+            const LONG: usize = 9;
+            const WIDE: usize = 5;
+            let mut z = front;
+            let rows: Vec<Vec<Vec3>> = (0..LONG).map(|i| {
+                let t = i as f32 / (LONG - 1) as f32;
+                let (x, y) = (side * (0.007 + 0.046 * t - 0.012 * t * t), low - (0.155 + 0.02 * side) * t);
+                let half = if t < 0.72 { 0.009 + 0.034 * t } else { 0.0335 * (1.0 - t) / 0.28 + 0.001 };
+                let band = self.band(y, 0.025);
+                z = self.front(&band, x, half + 0.012, s.mid - 0.02).map_or(z, |f| (f + APRON_GAP + 0.004).max(z - 0.035));
+                (0..WIDE).map(|j| {
+                    let u = j as f32 / (WIDE - 1) as f32 * 2.0 - 1.0;
+                    // (gathered at the knot, flatter towards its end)
+                    Vec3::new(x + u * half, y - 0.012 * t * u * side, z + 0.006 * (1.0 - 0.6 * t) * (u * 4.4 + side + 2.0 * t).cos())
+                }).collect()
+            }).collect();
+            self.sheet(&rows, colour, FLAX, s.mid, false);
+        }
+        // the knot
+        let knot: Vec<Vec<Vec3>> = (0..6).map(|i| {
+            let v = i as f32 / 5.0 * 2.0 - 1.0;
+            (0..7).map(|j| {
+                let u = j as f32 / 6.0 * 2.0 - 1.0;
+                let deep = (1.0 - (u * u + v * v) * 0.5).max(0.0).sqrt();
+                Vec3::new(0.021 * u * (1.0 - 0.25 * v * v), low + 0.006 - 0.019 * v, front - 0.006 + 0.021 * deep + 0.002 * (u * 5.0 + v * 2.0).sin())
+            }).collect()
+        }).collect();
+        self.sheet(&knot, colour, FLAX, s.mid_neck, false);
+    }
+
     fn apron(&mut self, a: &Apron, s: &Stature) {
         const COLS: usize = 21;
         const STEP: f32 = 0.045;
@@ -772,20 +863,16 @@ pub fn sew_extras(e: &Extras, s: &Stature, under: &[Under]) -> SewnMesh {
         m.apron(a, s);
     }
     if let Some(c) = e.scarf {
-        let roll = [(0.050f32, -0.004f32), (0.028, 0.014), (-0.004, 0.012)].map(|(d, out)| m.ring(s.neck + d, s.mid_neck, 0.015, 0.11, 0.008 + out));
-        m.sheet(&roll, c, FLAX, s.mid_neck, true);
-        // its ends on the chest
-        for side in [-1.0f32, 1.0] {
-            let way: Vec<(f32, f32, f32)> = (0..4).map(|i| {
-                let t = i as f32 / 3.0;
-                (side * (0.008 + 0.040 * t), s.neck + 0.005 - 0.17 * t, 0.028 - 0.020 * t)
-            }).collect();
-            m.strip(&way, c, FLAX, s.mid, APRON_GAP + 0.008);
-        }
+        m.scarf(c, s);
     }
     m.out
 }
 
+// how high a shoe or a boot goes up the leg
+pub fn collar(ankle: Vec3, floor: f32, boot: bool) -> f32 {
+    let h = ankle.y - floor;
+    ankle.y + if boot { 0.11 * h / 0.075 } else { 0.0 }
+}
 // Makes the foot of the body as modelled into a shoe or a boot. p, n: every point of the body and which way it faces; leg: those
 // of one leg below the knee; ankle, ball: its joints. In front of the ankle all points go onto one smooth outline round the toes
 // (flat sole on the floor, round toe cap), so that no toe shows; round the heel and the shaft they move out by the leather's
@@ -796,7 +883,7 @@ pub fn last(p: &mut [Vec3], n: &mut [Vec3], leg: &[usize], toe: &[usize], ankle:
     let ankle_h = ankle.y - floor;
     let k = ankle_h / 0.075;
     let thick = if boot { 0.007 } else { 0.004 } * k;
-    let collar = ankle_h + if boot { 0.11 * k } else { 0.0 };
+    let collar = collar(ankle, floor, boot) - floor;
     let fwd = ((ball - ankle) * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::Z);
     let side = Vec3::Y.cross(fwd);
     let on = |q: Vec3| ((q - ankle).dot(fwd), (q - ankle).dot(side), q.y - floor);

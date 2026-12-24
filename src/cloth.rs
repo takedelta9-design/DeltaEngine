@@ -602,6 +602,10 @@ impl Garment {
         (k[1], k[3]) = (flare, 0.8);
         Some(Garment { wear: WEARS.len() - 1, k, ..*self })
     }
+    // a top that ends at the shoulders
+    pub fn sleeveless(&self) -> bool {
+        self.kind() == 0 && self.k[1] < 0.08
+    }
     fn loose(&self) -> f32 {
         1.0 - self.k[2]
     }
@@ -659,6 +663,13 @@ impl Bind {
         }
         Bind { w: o, ease, hold, rigid: l[0].0.rigid, off: Vec3::ZERO }
     }
+}
+// how far a place of the cloth is from the edge of the nearer armhole, metres: less than nothing in the hole
+fn armhole(holes: &[(Vec3, Vec3, f32); 2], q: Vec3) -> f32 {
+    holes.iter().map(|(a, e, r)| {
+        let t = ((q - *a).dot(*e - *a) / a.distance_squared(*e)).max(0.0);
+        q.distance(*a + (*e - *a) * t) - r
+    }).fold(f32::MAX, f32::min)
 }
 // what is known of the body before any cloth is cut
 pub struct Tailor {
@@ -786,7 +797,8 @@ impl Tailor {
             // ... and the caps of the shoulders with them, which join the sleeves to the trunk
             let sh = j("upperarm01.L");
             let ok = |v: u32| { let (c, q) = (self.class[v as usize], b.p[v as usize]); matches!(c, 2 | 3) || (c == 1 && q.x.abs() > sh.x.abs() - 0.10 && q.y > sh.y - 0.12) };
-            faces.into_iter().filter(|f| f.iter().all(|v| ok(*v))).collect()
+            // (one without sleeves is its trunk and nothing else)
+            faces.into_iter().filter(|f| !g.sleeveless() && f.iter().all(|v| ok(*v))).collect()
         } else {
             largest(faces)
         };
@@ -855,6 +867,10 @@ impl Tailor {
         }
         // skin well inside the cut is not seen again: it is not drawn. A ring of skin under the rim stays
         let mut hide: Vec<bool> = (0..d.nb).map(|v| inside[v] > 0.012 && self.ring[v].iter().all(|o| inside[*o as usize] > 0.004)).collect();
+        if g.sleeveless() {
+            let holes = self.armholes(b);
+            (0..d.nb).filter(|v| armhole(&holes, b.p[*v]) < 0.035).for_each(|v| hide[v] = false);
+        }
         if g.kind() == 0 {
             // skin that the neckline leaves open is seen (the same opening as in `Piece::shape`)
             let (top, base_hem) = self.top_span(d, b, g);
@@ -900,6 +916,19 @@ impl Tailor {
             }
         }
         (binds, quads, hide, tube)
+    }
+    // Where the arms come out of a top without sleeves: shoulder, elbow, and how wide the hole is round that line on this body
+    fn armholes(&self, r: &Rest) -> [(Vec3, Vec3, f32); 2] {
+        std::array::from_fn(|s| {
+            let a = r.j[self.shoulders[s]];
+            // (which way the arm goes, from its own skin)
+            let arm = || (0..self.class.len()).filter(move |v| self.class[*v] == 2 + s as u8);
+            let (sum, n) = arm().filter(|v| (0.8..1.1).contains(&self.along[*v])).fold((Vec3::ZERO, 0.0f32), |m, v| (m.0 + r.p[v], m.1 + 1.0));
+            let e = if n > 0.0 { sum / n } else { a + Vec3::new(a.x.signum() * 0.15, -0.2, 0.0) };
+            let way = (e - a).normalize_or(Vec3::NEG_Y);
+            let (sum, n) = arm().filter(|v| (0.15..0.4).contains(&self.along[*v])).fold((0.0f32, 0.0f32), |m, v| (m.0 + (r.p[v] - a).reject_from(way).length(), m.1 + 1.0));
+            (a, e, if n > 0.0 { sum / n } else { 0.05 } + 0.024)
+        })
     }
     // a skirt is wound round the hips: rings of points from the waist down. The rings are shaped later (`Piece::shape`)
     fn wind(&self, d: &Data, g: &Garment, fine: bool) -> (Vec<Bind>, Vec<[u32; 4]>, usize) {
@@ -1045,6 +1074,7 @@ pub struct Piece {
     around: usize, // skirts: points in a ring
     edge: Vec<bool>,
     chart: Vec<[f32; 4]>,
+    grain: Vec<[f32; 3]>, // across and along the cloth as it was cut (tailoring.rs, lay)
     near: Vec<Vec<u32>>,
     pub shell: Shell,
     pub rest: Vec<Vec3>,
@@ -1095,7 +1125,7 @@ impl Piece {
                 edge[e.1 as usize] = true;
             }
         }
-        let mut p = Piece { g, fine, chart: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, placed: false };
+        let mut p = Piece { g, fine, chart: vec![], grain: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, placed: false };
         p.shape(t, d, r);
         // each face is cut into two triangles the short way
         let tri: Vec<[u32; 3]> = p.quads.iter().enumerate().flat_map(|(i, q)| {
@@ -1499,6 +1529,7 @@ impl Piece {
             self.chains.fit(&p, &self.quads);
         }
         self.rest = p;
+        self.lay(t, r, [("upperarm01.L", "wrist.L"), ("upperarm01.R", "wrist.R")].map(|(a, b)| (d.bone(a), d.bone(b))));
         if !self.sim.x.is_empty() {
             self.sew();
             self.rest_n = self.shell.normals(&self.rest);
@@ -1577,7 +1608,7 @@ fn next_change() -> u32 {
 // ---------------------------------------------------------------- what the person wears
 // no seams, no print, no folds (finish.w < 0: plain)
 fn plain_vertex(p: Vec3, q: Vec3, r: Vec3, n: Vec3, c: [f32; 3], cloth: usize) -> ClothVertex {
-    [p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z, n.x, n.y, n.z, c[0], c[1], c[2], 1.0, 0.0, 0.0, 0.0, c[0], c[1], c[2], cloth as f32, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    [p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z, n.x, n.y, n.z, c[0], c[1], c[2], 1.0, 0.0, 0.0, 0.0, c[0], c[1], c[2], cloth as f32, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, r.x, r.y, 0.0]
 }
 #[derive(Default)]
 struct Sewn {
@@ -2379,7 +2410,12 @@ impl Draw {
         for p in &w.pieces {
             let from = v.len() as u32;
             p.points_with(v, w.inspect, sum, squeeze, normals);
-            ix.extend(p.sim.tri.iter().flatten().map(|i| i + from));
+            if p.g.sleeveless() {
+                // (what lies in an armhole altogether is no cloth; cloth.wgsl cuts the rest along the edge)
+                ix.extend(p.sim.tri.iter().filter(|t| t.iter().any(|i| p.grain[*i as usize][2] < -10.0)).flatten().map(|i| i + from));
+            } else {
+                ix.extend(p.sim.tri.iter().flatten().map(|i| i + from));
+            }
         }
         if let Some(h) = w.hat.as_ref().filter(|_| !w.hat_now.is_empty()) {
             let from = v.len() as u32;

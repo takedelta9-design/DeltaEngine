@@ -137,7 +137,7 @@ fn samples(st: &crate::studio::Studio, at: Vec3, right: Vec3, floor: f32, one_co
             let side = (i % A) as f32 / A as f32 * std::f32::consts::TAU;
             v.push([
                 p.x, p.y, p.z, q.x, q.y, q.z, b.x, b.y, b.z, bn.x, bn.y, bn.z, c[0], c[1], c[2], edge, 0.36, side.cos(), drop, c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, m as f32, 0.0, 0.07, 0.0, 0.22, 0.6, 0.0,
-                0.0, 1.0, e[i][0], e[i][1], e[i][2], e[i][3], e[i][4], e[i][5],
+                0.0, 1.0, e[i][0], e[i][1], e[i][2], e[i][3], e[i][4], e[i][5], b.x, b.y, 0.0,
             ]);
         }
         ix.extend(tri.iter().flatten().map(|i| i + from));

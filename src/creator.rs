@@ -1395,7 +1395,28 @@ impl Scene {
             let toe: Vec<usize> = leg.iter().map(|v| self.d.bones[self.hang[*v]].name.strip_prefix("toe").and_then(|n| n[..1].parse().ok()).unwrap_or(0)).collect();
             let (ankle, ball) = (self.rest.j[self.d.bone(&format!("foot{e}"))], self.rest.j[self.d.bone(&format!("toe3-1{e}"))]);
             let (p, n, floor) = (&mut self.rest.p, &mut self.rest.n, self.rest.floor);
-            self.shod.extend(cloth_dress::last(p, n, &leg, &toe, ankle, ball, floor, s.boot));
+            let leather = cloth_dress::last(p, n, &leg, &toe, ankle, ball, floor, s.boot);
+            // Its upper edge is one line round the leg, whatever way the mesh of the body runs there: the last points that are leather go
+            // onto it, the first that are skin right over it
+            let (mut is, mut over) = (vec![0u8; self.d.nb], vec![]);
+            leather.iter().for_each(|v| is[*v] = 1);
+            for f in &self.d.face {
+                let some = f.iter().any(|v| is[*v as usize] == 1 || is[*v as usize] == 2);
+                if some && f.iter().any(|v| is[*v as usize] == 0 || is[*v as usize] == 3) {
+                    for v in f {
+                        is[*v as usize] = match is[*v as usize] { 1 | 2 => 2, _ => { over.push(*v as usize); 3 } };
+                    }
+                }
+            }
+            let line = cloth_dress::collar(ankle, floor, s.boot);
+            let edge = |q: Vec3| line - 0.10 * (q - ankle).dot(((ball - ankle) * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::Z));
+            for v in leather.iter().copied().filter(|v| is[*v] == 2) {
+                p[v].y = edge(p[v]);
+            }
+            for v in over {
+                p[v].y = p[v].y.clamp(edge(p[v]) + 0.0015, edge(p[v]) + 0.004);
+            }
+            self.shod.extend(leather);
         }
     }
     // A hat for their head as it is (dice of its own). Under it the hair lies flat, so that the strands drawn in full stay inside
