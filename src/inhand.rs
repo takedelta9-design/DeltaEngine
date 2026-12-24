@@ -54,6 +54,9 @@ pub struct Draw {
 }
 impl Draw {
     pub fn new(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool) -> Draw {
+        Draw::made(dv, g0, hdr, reverse_z, "vs_held_sun")
+    }
+    fn made(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool, sun: &str) -> Draw {
         let m = dv.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("in hand"), source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", crate::daylight::human(reverse_z), include_str!("inhand.wgsl")).into()) });
         let pl = dv.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("in hand"), bind_group_layouts: &[Some(g0)], immediate_size: 0 });
         let vb = vertex_layout();
@@ -73,7 +76,11 @@ impl Draw {
                 cache: None,
             })
         };
-        Draw { pipe: pipe("vs_held", Some("fs_held"), false), sun: pipe("vs_held_sun", None, true), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
+        Draw { pipe: pipe("vs_held", Some("fs_held"), false), sun: pipe(sun, None, true), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
+    }
+    // the same for cloth (atelier): only its shadow is thrown differently
+    pub fn cloth(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool) -> Draw {
+        Draw::made(dv, g0, hdr, reverse_z, "vs_cloth_sun")
     }
     pub fn clone_shared(&self) -> Draw {
         Draw { pipe: self.pipe.clone(), sun: self.sun.clone(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
@@ -81,8 +88,14 @@ impl Draw {
     // the thing as it is now, onto the GPU
     pub fn ready(&self, dv: &wgpu::Device, q: &wgpu::Queue, h: &Held) {
         let Some(item) = h.item.filter(|_| !h.now.is_empty()) else { return self.n.set(0) };
-        let (v, ix) = (&h.now, crate::held::mesh(item).idx.as_slice());
+        self.mesh(dv, q, &h.now, crate::held::mesh(item).idx.as_slice(), h.changed);
+    }
+    // any mesh of such points; changed: another number when the triangles are others
+    pub fn mesh(&self, dv: &wgpu::Device, q: &wgpu::Queue, v: &[Vertex], ix: &[u32], changed: u32) {
         self.n.set(ix.len() as u32);
+        if ix.is_empty() {
+            return;
+        }
         let mut b = self.vb.borrow_mut();
         let (vs, is) = (v.len() as u64 * BYTES, ix.len() as u64 * 4);
         if b.as_ref().is_none_or(|b| b.2 < vs || b.3 < is) {
@@ -95,7 +108,7 @@ impl Draw {
         // taken up afresh or put somewhere else: no place before this one
         let now: Vec<[f32; 3]> = v.iter().map(|p| [p[0], p[1], p[2]]).collect();
         let mut old = self.old.borrow_mut();
-        let new = self.seen.replace(h.changed) != h.changed;
+        let new = self.seen.replace(changed) != changed;
         let same = !new && old.0.len() == now.len() && Vec3::from(old.0[0]).distance_squared(now[0].into()) < 2.25;
         let size = now.len() as u64 * 12;
         if old.1.as_ref().is_none_or(|b| b.size() < size) {
@@ -106,6 +119,13 @@ impl Draw {
         if new {
             q.write_buffer(&b.1, 0, bytemuck::cast_slice(ix));
         }
+    }
+    // points and triangles that are on the card already (the cloth of atelier)
+    pub fn adopt(&self, what: Option<(&wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, u32)>) {
+        let Some((v, ix, old, n)) = what else { return self.n.set(0) };
+        *self.vb.borrow_mut() = Some((v.clone(), ix.clone(), 0, 0));
+        self.old.borrow_mut().1 = Some(old.clone());
+        self.n.set(n);
     }
     pub fn show_trail(&self, p: &mut wgpu::RenderPass) {
         let (b, old) = (self.vb.borrow(), self.old.borrow());

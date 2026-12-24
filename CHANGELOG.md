@@ -6,6 +6,8 @@ open. Second: something new to play with. Third: repairs.
 ## Next
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
 No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
+**The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every
+point is simulated on the graphics card, lies on the skin and on itself, and swings with the walk.
 The notes below about clothes describe what was there before.
 
 **Clothes and soft bodies, reworked for the new people.**

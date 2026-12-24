@@ -419,6 +419,11 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     running, swings through after a stop and rests after 0.9 s; ponytail 38 mm walking, five swings after a stop. `creator video --pick 20,50,90` draws only these pictures of a film.
 - Hairline: the table in `above()` (angle round the head, height). Strands within 16 mm of it are finer and partly short. Check any change to hair from
   all sides with `out/bark/round.sh <name> "<person>" "<styles>"` (eight sides, above, behind) and `out/bark/styles.sh <name> <yaw>` (all 22); heads only.
+- **Cloth of our own** (`src/atelier`, since 2026-12-24): triangles with flat pattern coordinates (`mod.rs`), solved with XPBD in compute
+  shaders (`gpu.rs`, `cloth.wgsl`), 900 small steps a second, coloured so no two constraints of one pass share a point. The body is its real
+  triangles, sorted into cells on the processor each picture; contact of cloth with itself is points against triangles. Nothing is read back: the
+  card writes the drawn points. About 3 ms a picture for 3,700 points on the RX 7700S (`cargo test --release how_long -- --ignored --nocapture`).
+  Test pieces: `pieces.rs`; `--cloth skirt|sheet --fabric silk|cotton|denim`.
 - **No clothes for now** (2026-12-24). Every garment of before is gone (drawn ones, the Humanoit patterns, shoes, hats), to start again with an
   engine of our own for designing clothes. Everybody has a plain layer painted on the skin, briefs and for women a band round the chest: `BASE_LAYER` in
   `src/human.rs`, the same numbers in `src/human.wgsl` (a test compares them), said on the measuring body so that it lies alike on everyone. Far figures and

@@ -203,6 +203,7 @@ pub struct Studio {
     smp: wgpu::Sampler,
     pub refined: (usize, usize), // points, triangles
     hand: crate::creator::inhand::Draw,
+    cloth: [crate::creator::inhand::Draw; 2], // the test cloth (atelier), drawn like a thing of cloth
     stage: crate::creator::stage::Draw,
     pub impostors: std::cell::RefCell<Option<crate::npc_imp::NpcImpostors>>,
     prep_scratch: std::cell::RefCell<PrepScratch>,
@@ -587,13 +588,19 @@ struct VO {
         let body_n = ib.len() as u32;
         let hand = crate::creator::inhand::Draw::new(dv, &g0, HDR, reverse_z);
         let stage = crate::creator::stage::Draw::new(dv, &g0, HDR, reverse_z);
+        let cloth = [(); 2].map(|_| crate::creator::inhand::Draw::cloth(dv, &g0, HDR, reverse_z));
         let refined = (l2.n, ib.len() / 3);
         let impostors = std::cell::RefCell::new(if reverse_z {
             Some(crate::npc_imp::NpcImpostors::new(&gpu, d, &g2, &blank, HDR, reverse_z))
         } else {
             None
         });
-        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, hand, stage, impostors, prep_scratch: Default::default() }
+        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, hand, cloth, stage, impostors, prep_scratch: Default::default() }
+    }
+
+    // the card, for what works something out on it (the cloth of atelier)
+    pub fn card(&self) -> (wgpu::Device, wgpu::Queue) {
+        (self.gpu.device.clone(), self.gpu.queue.clone())
     }
 
     // Create a lightweight per-NPC GPU state sharing all compiled pipelines, topology, and screen-size MRTs.
@@ -987,6 +994,9 @@ struct VO {
         if !doll {
             self.hand.ready(&gpu.device, q, &s.held);
         }
+        for (draw, what) in self.cloth.iter().zip(s.atelier.drawn()) {
+            draw.adopt(what);
+        }
         self.stage.ready(&gpu.device, q, s);
         let mut e = gpu.device.create_command_encoder(&Default::default());
         if !doll {
@@ -1024,6 +1034,7 @@ struct VO {
                 p.draw_indexed(0..self.body_n, 0, 0..1);
                 self.hand.show(&mut p, true);
             }
+            self.cloth.iter().for_each(|c| c.show(&mut p, true));
             self.stage.show(&mut p, true);
             p.set_pipeline(&self.pipes[6]);
             p.set_vertex_buffer(0, self.fit_vb.slice(..));
@@ -1056,6 +1067,7 @@ struct VO {
                 p.draw_indexed(0..self.body_n, 0, 0..1);
                 self.hand.show(&mut p, false);
             }
+            self.cloth.iter().for_each(|c| c.show(&mut p, false));
             self.stage.show(&mut p, false);
             p.set_vertex_buffer(0, self.fit_vb.slice(..));
             p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);

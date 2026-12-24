@@ -1,0 +1,529 @@
+// The cloth solver on the card (gpu.rs runs it). Once a picture: which triangles of the body and of the cloth every point could meet.
+// Then small steps: move, hold to the pattern (threads, askew, bending), the leash, itself, the skin and the floor. At the end the
+// points are written straight into what is drawn.
+
+struct Params {
+    a: vec4<f32>,         // small step (s), picture (s), stretch, shear
+    b: vec4<f32>,         // bend, friction, air, calm
+    c: vec4<f32>,         // density, floor, friction on the skin, -
+    n: vec4<u32>,         // points, triangles, body points, small steps
+    block_at: vec4<f32>,  // xyz, there is one
+    block_way: vec4<f32>, // xyz, half width
+    span: vec4<f32>,      // from, to, -, -
+    grid_lo: vec4<f32>,   // xyz, cell
+    grid: vec4<u32>,      // cells x y z, body triangles
+    colour: vec4<f32>,    // rgb, what it shines like
+}
+struct Point {
+    x: vec3<f32>,
+    w: f32,    // 1 / kg, 0: held
+    v: vec3<f32>,
+    far: f32,  // the leash
+    q: vec3<f32>, // where it was a small step ago
+    held: u32, // the pinned point of the leash
+    pin: u32,  // which pin holds it
+    r0: u32,
+    r1: u32,
+    r2: u32,
+}
+struct Tri {
+    v: vec3<u32>,
+    area: f32,
+    m: vec4<f32>,
+}
+struct Hinge {
+    v: vec4<u32>,
+    k: vec4<f32>,
+    area: f32,
+    r0: f32,
+    r1: f32,
+    r2: f32,
+}
+
+@group(0) @binding(0) var<uniform> u: Params;
+@group(0) @binding(1) var<storage, read_write> pts: array<Point>;
+@group(0) @binding(2) var<storage, read> tris: array<Tri>;     // one colour of them: no two share a point
+@group(0) @binding(3) var<storage, read> hinges: array<Hinge>; // the same
+@group(0) @binding(4) var<storage, read> topo: array<u32>;     // per point 32 near points and 8 triangles of its own; then every triangle
+@group(0) @binding(5) var<storage, read> body: array<vec4<f32>>; // points a picture ago, now, their ways out; pins a picture ago, now
+@group(0) @binding(6) var<storage, read> bgrid: array<u32>;    // body triangles (3 each), where each cell begins, what is in the cells
+@group(0) @binding(7) var<storage, read_write> work: array<u32>; // [0] which small step; per point 8 body triangles, 8 of the cloth, a push
+@group(0) @binding(8) var<storage, read_write> hash: array<atomic<u32>>; // cloth triangles by place: 16384 cells of 96 (the first counts)
+@group(0) @binding(9) var<storage, read_write> vout: array<f32>; // drawn: place, way out, colour, shine
+@group(0) @binding(10) var<storage, read_write> vold: array<f32>; // the place a picture ago
+
+const NONE: u32 = 0xffffffffu;
+const SKIN: f32 = 0.006;  // how far cloth lies off the skin
+const THICK: f32 = 0.005; // how close two layers come
+const GIVE: f32 = 0.004;  // pushed together it gives: it folds instead
+const RING: u32 = 32u;
+const STRIDE: u32 = 40u;
+const CELL: f32 = 0.025;
+const BUCKETS: u32 = 16384u;
+const SLOTS: u32 = 96u;
+
+// the nearest place of a triangle, as shares of its corners (Ericson, Real-Time Collision Detection 5.1.5)
+fn closest(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
+    let ab = b - a;
+    let ac = c - a;
+    let ap = p - a;
+    let d1 = dot(ab, ap);
+    let d2 = dot(ac, ap);
+    if (d1 <= 0.0 && d2 <= 0.0) { return vec3<f32>(1.0, 0.0, 0.0); }
+    let bp = p - b;
+    let d3 = dot(ab, bp);
+    let d4 = dot(ac, bp);
+    if (d3 >= 0.0 && d4 <= d3) { return vec3<f32>(0.0, 1.0, 0.0); }
+    let vc = d1 * d4 - d3 * d2;
+    if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+        let v = d1 / (d1 - d3);
+        return vec3<f32>(1.0 - v, v, 0.0);
+    }
+    let cp = p - c;
+    let d5 = dot(ab, cp);
+    let d6 = dot(ac, cp);
+    if (d6 >= 0.0 && d5 <= d6) { return vec3<f32>(0.0, 0.0, 1.0); }
+    let vb = d5 * d2 - d1 * d6;
+    if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+        let w = d2 / (d2 - d6);
+        return vec3<f32>(1.0 - w, 0.0, w);
+    }
+    let va = d3 * d6 - d5 * d4;
+    if (va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0) {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return vec3<f32>(0.0, 1.0 - w, w);
+    }
+    let k = 1.0 / max(va + vb + vc, 1e-20);
+    let v = vb * k;
+    let w = vc * k;
+    return vec3<f32>(1.0 - v - w, v, w);
+}
+fn body_at(v: u32, t: f32) -> vec3<f32> {
+    return mix(body[v].xyz, body[u.n.z + v].xyz, t);
+}
+fn corner(t: u32) -> vec3<u32> {
+    return vec3<u32>(bgrid[t * 3u], bgrid[t * 3u + 1u], bgrid[t * 3u + 2u]);
+}
+fn own(t: u32) -> vec3<u32> {
+    let at = u.n.x * STRIDE + t * 3u;
+    return vec3<u32>(topo[at], topo[at + 1u], topo[at + 2u]);
+}
+
+// ---------------------------------------------------------------- once a picture
+// for every point, the eight triangles of the body it could meet before the next picture
+@compute @workgroup_size(64)
+fn find_body(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= u.n.x) { return; }
+    var best: array<u32, 8>;
+    var far: array<f32, 8>;
+    for (var k = 0u; k < 8u; k++) {
+        best[k] = NONE;
+        far[k] = 1e9;
+    }
+    let ahead = pts[i].v * u.a.y;
+    let reach = 0.025 + min(length(ahead), 0.04);
+    let mid = pts[i].x + ahead * 0.5;
+    let dim = vec3<i32>(u.grid.xyz);
+    let lo = vec3<i32>(floor((mid - reach - u.grid_lo.xyz) / u.grid_lo.w));
+    let hi = vec3<i32>(floor((mid + reach - u.grid_lo.xyz) / u.grid_lo.w));
+    let starts = u.grid.w * 3u;
+    let items = starts + u.grid.x * u.grid.y * u.grid.z + 1u;
+    for (var z = max(lo.z, 0); z <= min(hi.z, dim.z - 1); z++) {
+        for (var y = max(lo.y, 0); y <= min(hi.y, dim.y - 1); y++) {
+            for (var x = max(lo.x, 0); x <= min(hi.x, dim.x - 1); x++) {
+                let c = u32((z * dim.y + y) * dim.x + x);
+                for (var e = bgrid[starts + c]; e < bgrid[starts + c + 1u]; e++) {
+                    let t = bgrid[items + e];
+                    var seen = false;
+                    for (var k = 0u; k < 8u; k++) {
+                        if (best[k] == t) { seen = true; }
+                    }
+                    if (seen) { continue; }
+                    let v = corner(t);
+                    let a = body_at(v.x, 0.5);
+                    let b = body_at(v.y, 0.5);
+                    let cc = body_at(v.z, 0.5);
+                    let s = closest(mid, a, b, cc);
+                    let to = a * s.x + b * s.y + cc * s.z - mid;
+                    var d = dot(to, to);
+                    if (d >= reach * reach || d >= far[7]) { continue; }
+                    var tt = t;
+                    for (var k = 0u; k < 8u; k++) {
+                        if (d < far[k]) {
+                            let od = far[k];
+                            let ot = best[k];
+                            far[k] = d;
+                            best[k] = tt;
+                            d = od;
+                            tt = ot;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (var k = 0u; k < 8u; k++) {
+        work[16u + i * 8u + k] = best[k];
+    }
+}
+fn bucket(c: vec3<i32>) -> u32 {
+    let h = (u32(c.x) * 73856093u) ^ (u32(c.y) * 19349663u) ^ (u32(c.z) * 83492791u);
+    return h % BUCKETS;
+}
+@compute @workgroup_size(64)
+fn insert_tris(@builtin(global_invocation_id) id: vec3<u32>) {
+    let t = id.x;
+    if (t >= u.n.y) { return; }
+    let v = own(t);
+    let a = pts[v.x].x;
+    let b = pts[v.y].x;
+    let c = pts[v.z].x;
+    let pad = vec3<f32>(THICK + 0.008);
+    let lo = vec3<i32>(floor((min(a, min(b, c)) - pad) / CELL));
+    let hi = min(vec3<i32>(floor((max(a, max(b, c)) + pad) / CELL)), lo + vec3<i32>(3));
+    for (var z = lo.z; z <= hi.z; z++) {
+        for (var y = lo.y; y <= hi.y; y++) {
+            for (var x = lo.x; x <= hi.x; x++) {
+                let at = bucket(vec3<i32>(x, y, z)) * SLOTS;
+                let n = atomicAdd(&hash[at], 1u);
+                if (n < SLOTS - 1u) {
+                    atomicStore(&hash[at + 1u + n], t);
+                }
+            }
+        }
+    }
+}
+// for every point, the triangles of the cloth it could meet, and on which side of each it is now (the top bit)
+@compute @workgroup_size(64)
+fn find_self(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= u.n.x) { return; }
+    var best: array<u32, 8>;
+    var far: array<f32, 8>;
+    for (var k = 0u; k < 8u; k++) {
+        best[k] = NONE;
+        far[k] = 1e9;
+    }
+    let p = pts[i].x;
+    let at = bucket(vec3<i32>(floor(p / CELL))) * SLOTS;
+    let n = min(atomicLoad(&hash[at]), SLOTS - 1u);
+    for (var e = 0u; e < n; e++) {
+        let t = atomicLoad(&hash[at + 1u + e]);
+        let v = own(t);
+        var near = false;
+        for (var k = 0u; k < RING; k++) {
+            let q = topo[i * STRIDE + k];
+            if (q == NONE) { break; }
+            if (q == v.x || q == v.y || q == v.z) {
+                near = true;
+                break;
+            }
+        }
+        if (near) { continue; }
+        var seen = false;
+        for (var k = 0u; k < 8u; k++) {
+            if (best[k] != NONE && (best[k] & 0x7fffffffu) == t) { seen = true; }
+        }
+        if (seen) { continue; }
+        let a = pts[v.x].x;
+        let b = pts[v.y].x;
+        let c = pts[v.z].x;
+        let s = closest(p, a, b, c);
+        let to = p - (a * s.x + b * s.y + c * s.z);
+        var d = dot(to, to);
+        let reach = THICK + min(length(pts[i].v - pts[v.x].v) * u.a.y, 0.008);
+        if (d >= reach * reach || d >= far[7]) { continue; }
+        var tt = t;
+        if (dot(to, cross(b - a, c - a)) < 0.0) { tt = t | 0x80000000u; }
+        for (var k = 0u; k < 8u; k++) {
+            if (d < far[k]) {
+                let od = far[k];
+                let ot = best[k];
+                far[k] = d;
+                best[k] = tt;
+                d = od;
+                tt = ot;
+            }
+        }
+    }
+    for (var k = 0u; k < 8u; k++) {
+        work[16u + u.n.x * 8u + i * 8u + k] = best[k];
+    }
+}
+
+// ---------------------------------------------------------------- every small step
+@compute @workgroup_size(1)
+fn tick() {
+    work[0] += 1u;
+}
+fn now() -> f32 { // how far between the two pictures
+    return f32(work[0]) / f32(u.n.w);
+}
+@compute @workgroup_size(64)
+fn predict(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= u.n.x) { return; }
+    let h = u.a.x;
+    var p = pts[i];
+    p.q = p.x;
+    if (p.w > 0.0) {
+        p.v.y -= 9.81 * h;
+        p.x += p.v * h;
+    } else {
+        let at = u.n.z * 3u + p.pin;
+        let pins = (arrayLength(&body) - u.n.z * 3u) / 2u;
+        p.x = mix(body[at].xyz, body[at + pins].xyz, now());
+    }
+    pts[i] = p;
+}
+// warp, weft and askew, from the flat pattern. Cloth holds hard when pulled and gives when pushed: there it folds. And the air
+@compute @workgroup_size(64)
+fn weave(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&tris)) { return; }
+    let t = tris[id.x];
+    let h = u.a.x;
+    let v = t.v;
+    var x0 = pts[v.x].x;
+    var x1 = pts[v.y].x;
+    var x2 = pts[v.z].x;
+    let w = vec3<f32>(pts[v.x].w, pts[v.y].w, pts[v.z].w);
+    for (var axis = 0u; axis < 2u; axis++) {
+        let ka = select(t.m.y, t.m.x, axis == 0u);
+        let kc = select(t.m.w, t.m.z, axis == 0u);
+        let dir = (x1 - x0) * ka + (x2 - x0) * kc;
+        let len = length(dir);
+        if (len < 1e-9) { continue; }
+        let stiff = select(u.a.z * GIVE, u.a.z, len > 1.0);
+        let g = dir / len;
+        let g1 = g * ka;
+        let g2 = g * kc;
+        let g0 = -g1 - g2;
+        let sum = w.x * dot(g0, g0) + w.y * dot(g1, g1) + w.z * dot(g2, g2);
+        let l = -(len - 1.0) / (sum + 1.0 / (stiff * t.area * h * h));
+        x0 += g0 * (w.x * l);
+        x1 += g1 * (w.y * l);
+        x2 += g2 * (w.z * l);
+    }
+    let e1 = x1 - x0;
+    let e2 = x2 - x0;
+    let uu = e1 * t.m.x + e2 * t.m.z;
+    let vv = e1 * t.m.y + e2 * t.m.w;
+    let g1 = vv * t.m.x + uu * t.m.y;
+    let g2 = vv * t.m.z + uu * t.m.w;
+    let g0 = -g1 - g2;
+    let sum = w.x * dot(g0, g0) + w.y * dot(g1, g1) + w.z * dot(g2, g2);
+    let l = -dot(uu, vv) / (sum + 1.0 / (u.a.w * t.area * h * h));
+    x0 += g0 * (w.x * l);
+    x1 += g1 * (w.y * l);
+    x2 += g2 * (w.z * l);
+    pts[v.x].x = x0;
+    pts[v.y].x = x1;
+    pts[v.z].x = x2;
+    // (the air that has to get out of the way as well: what makes light cloth float)
+    let n = cross(x1 - x0, x2 - x0);
+    if (dot(n, n) < 1e-16) { return; }
+    let nn = normalize(n);
+    let across = dot((pts[v.x].v + pts[v.y].v + pts[v.z].v) / 3.0, nn);
+    let k = 0.6 * u.b.z * (abs(across) + 0.35) * h / u.c.x;
+    let dv = nn * (-across * k / (1.0 + k));
+    if (w.x > 0.0) { pts[v.x].v += dv; }
+    if (w.y > 0.0) { pts[v.y].v += dv; }
+    if (w.z > 0.0) { pts[v.z].v += dv; }
+}
+@compute @workgroup_size(64)
+fn bend(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&hinges)) { return; }
+    let q = hinges[id.x];
+    let h = u.a.x;
+    let x0 = pts[q.v.x].x;
+    let x1 = pts[q.v.y].x;
+    let x2 = pts[q.v.z].x;
+    let x3 = pts[q.v.w].x;
+    let c = x0 * q.k.x + x1 * q.k.y + x2 * q.k.z + x3 * q.k.w;
+    let w = vec4<f32>(pts[q.v.x].w, pts[q.v.y].w, pts[q.v.z].w, pts[q.v.w].w);
+    let sum = dot(w * q.k, q.k);
+    let l = -c / (sum + q.area / (3.0 * u.b.x * h * h));
+    pts[q.v.x].x = x0 + l * (w.x * q.k.x);
+    pts[q.v.y].x = x1 + l * (w.y * q.k.y);
+    pts[q.v.z].x = x2 + l * (w.z * q.k.z);
+    pts[q.v.w].x = x3 + l * (w.w * q.k.w);
+}
+@compute @workgroup_size(64)
+fn leash(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= u.n.x || pts[i].held == NONE || pts[i].w == 0.0) { return; }
+    let a = pts[pts[i].held].x;
+    let d = pts[i].x - a;
+    let l = length(d);
+    if (l > pts[i].far) {
+        pts[i].x = a + d * (pts[i].far / l);
+    }
+}
+// itself: every point is moved off the triangles it came near, to the side it was on. (Its own share only: the others' points do theirs)
+@compute @workgroup_size(64)
+fn layers(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= u.n.x) { return; }
+    var push = vec3<f32>(0.0);
+    var n_ = 0.0;
+    let p = pts[i];
+    if (p.w > 0.0) {
+        for (var k = 0u; k < 8u; k++) {
+            let e = work[16u + u.n.x * 8u + i * 8u + k];
+            if (e == NONE) { break; }
+            let v = own(e & 0x7fffffffu);
+            let a = pts[v.x].x;
+            let b = pts[v.y].x;
+            let c = pts[v.z].x;
+            let s = closest(p.x, a, b, c);
+            let face = cross(b - a, c - a);
+            let n = face / max(length(face), 1e-12) * select(1.0, -1.0, (e & 0x80000000u) != 0u);
+            let to = p.x - (a * s.x + b * s.y + c * s.z);
+            let d = dot(to, n);
+            let beside = to - n * d;
+            if (d >= THICK || d < -0.012 || dot(beside, beside) > 0.003 * 0.003) { continue; }
+            // the two slide on each other with some grip
+            let went = (p.x - p.q) - ((a - pts[v.x].q) * s.x + (b - pts[v.y].q) * s.y + (c - pts[v.z].q) * s.z);
+            let slid = went - n * dot(went, n);
+            let grip = min(u.b.y * (THICK - d) / max(length(slid), 1e-9), 1.0) * 0.5;
+            // no harder than stops them coming together, and a little: a push all at once becomes speed, and the cloth jumps
+            push += n * min((THICK - d) * 0.6, max(-dot(went, n), 0.0) + 0.0002) - slid * grip * 0.5;
+            n_ += 1.0;
+        }
+    }
+    let at = 16u + u.n.x * 16u + i * 3u;
+    push /= max(n_, 1.0);
+    work[at] = bitcast<u32>(push.x);
+    work[at + 1u] = bitcast<u32>(push.y);
+    work[at + 2u] = bitcast<u32>(push.z);
+}
+// the push from itself, the skin, the floor; and how fast it goes now
+@compute @workgroup_size(64)
+fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= u.n.x) { return; }
+    var p = pts[i];
+    let h = u.a.x;
+    if (p.w > 0.0) {
+        let at = 16u + u.n.x * 16u + i * 3u;
+        p.x += vec3<f32>(bitcast<f32>(work[at]), bitcast<f32>(work[at + 1u]), bitcast<f32>(work[at + 2u]));
+        // the skin where it is at this moment: the two nearest of the eight, the second only as another way out (arm and ribs)
+        let t = now();
+        var first = NONE;
+        var second = NONE;
+        var d1 = 1e9;
+        var d2 = 1e9;
+        for (var k = 0u; k < 8u; k++) {
+            let tri = work[16u + i * 8u + k];
+            if (tri == NONE) { break; }
+            let v = corner(tri);
+            let a = body_at(v.x, t);
+            let b = body_at(v.y, t);
+            let c = body_at(v.z, t);
+            let s = closest(p.x, a, b, c);
+            let to = a * s.x + b * s.y + c * s.z - p.x;
+            let d = dot(to, to);
+            if (d < d1) {
+                second = first;
+                d2 = d1;
+                first = tri;
+                d1 = d;
+            } else if (d < d2) {
+                second = tri;
+                d2 = d;
+            }
+        }
+        for (var k = 0u; k < 2u; k++) {
+            let tri = select(second, first, k == 0u);
+            if (tri == NONE) { break; }
+            let v = corner(tri);
+            let a = body_at(v.x, t);
+            let b = body_at(v.y, t);
+            let c = body_at(v.z, t);
+            let s = closest(p.x, a, b, c);
+            let q = a * s.x + b * s.y + c * s.z;
+            let o = body[u.n.z * 2u + v.x].xyz * s.x + body[u.n.z * 2u + v.y].xyz * s.y + body[u.n.z * 2u + v.z].xyz * s.z;
+            let out = o / max(length(o), 1e-9);
+            let to = p.x - q;
+            let d = dot(to, out);
+            let beside = to - out * d;
+            // not beside it, and not so deep that it is another part of the body
+            if (d >= SKIN || d < -0.035 || dot(beside, beside) > 0.012 * 0.012) { continue; }
+            let push = SKIN - d;
+            p.x += out * push;
+            if (k == 0u) {
+                // friction: against how the skin itself moved in this step
+                let step = 1.0 / f32(u.n.w);
+                let skin = ((body[u.n.z + v.x].xyz - body[v.x].xyz) * s.x + (body[u.n.z + v.y].xyz - body[v.y].xyz) * s.y + (body[u.n.z + v.z].xyz - body[v.z].xyz) * s.z) * step;
+                var slid = p.x - p.q - skin;
+                slid -= out * dot(slid, out);
+                let l = length(slid);
+                if (l > 1e-9) {
+                    p.x -= slid * min(u.c.z * max(push, 2.0e-6) / l, 1.0);
+                }
+            }
+        }
+        // the floor, and what somebody sits or lies on
+        var up = 0.0;
+        if (u.block_at.w > 0.5) {
+            let d = p.x - u.block_at.xyz;
+            let side = cross(u.block_way.xyz, vec3<f32>(0.0, 1.0, 0.0));
+            let ahead = dot(d, u.block_way.xyz);
+            if (d.y < SKIN && d.y > -0.12 && ahead > u.span.x && ahead < u.span.y && abs(dot(d, side)) < u.block_way.w) {
+                up = SKIN - d.y;
+            }
+        }
+        if (p.x.y < u.c.y + THICK) {
+            up = u.c.y + THICK - p.x.y;
+        }
+        if (up > 0.0) {
+            p.x.y += up;
+            let slid = (p.x - p.q) * vec3<f32>(1.0, 0.0, 1.0);
+            let l = length(slid);
+            if (l > 1e-9) {
+                p.x -= slid * min(u.b.y * max(up, 9.81 * h * h) / l, 1.0);
+            }
+        }
+    }
+    var v = (p.x - p.q) / h;
+    let l = length(v);
+    if (l > 8.0) {
+        v *= 8.0 / l;
+    }
+    p.v = v * exp(-u.b.w * h);
+    pts[i] = p;
+}
+
+// ---------------------------------------------------------------- what is drawn
+@compute @workgroup_size(64)
+fn finish(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= u.n.x) { return; }
+    var n = vec3<f32>(0.0);
+    for (var k = RING; k < STRIDE; k++) {
+        let t = topo[i * STRIDE + k];
+        if (t == NONE) { break; }
+        let v = own(t);
+        n += cross(pts[v.y].x - pts[v.x].x, pts[v.z].x - pts[v.x].x);
+    }
+    n /= max(length(n), 1e-12);
+    let p = pts[i].x;
+    let o = i * 10u;
+    // taken up just now (all still nothing there): no place before this one
+    var was = vec3<f32>(vout[o], vout[o + 1u], vout[o + 2u]);
+    if (dot(was, was) == 0.0) { was = p; }
+    vold[i * 3u] = was.x;
+    vold[i * 3u + 1u] = was.y;
+    vold[i * 3u + 2u] = was.z;
+    vout[o] = p.x;
+    vout[o + 1u] = p.y;
+    vout[o + 2u] = p.z;
+    vout[o + 3u] = n.x;
+    vout[o + 4u] = n.y;
+    vout[o + 5u] = n.z;
+    vout[o + 6u] = u.colour.x;
+    vout[o + 7u] = u.colour.y;
+    vout[o + 8u] = u.colour.z;
+    vout[o + 9u] = u.colour.w;
+}

@@ -21,6 +21,7 @@ mod hunger;
 mod inside;
 mod lamps;
 mod limbs_shell;
+mod atelier;
 mod params;
 mod things;
 mod pipes;

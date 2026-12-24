@@ -104,6 +104,7 @@ pub struct Scene {
     pub imp_hair: Vec<Vec<Vec3>>, // lightweight head-local guide strands for crowd impostor baking
     imp_hair_ready: bool,         // lazily populated on first impostor bake
     pub held: inhand::Held, // what is in their right hand, for drawing
+    pub atelier: crate::atelier::pieces::Rack, // cloth of our own design (atelier)
     pub grown: Option<Grown>, // hair that is ready to be given to the card
     pub handed: f32,               // drawn in full: the share of pixels already left to the mesh (npc.rs, human.wgsl)
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
@@ -232,7 +233,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().map(human::around).flat_map(|f| (0..f.len()).map(move |k| [f[k].min(f[(k + 1) % f.len()]), f[k].max(f[(k + 1) % f.len()])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, held: Default::default(), grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, held: Default::default(), atelier: crate::atelier::pieces::Rack::new(), grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -645,6 +646,7 @@ impl Scene {
         }
         inhand::step(self);
         bags::hang(self, dt);
+        crate::atelier::pieces::step(self, dt);
         if self.c.hair > 0 && self.c.style.falls() {
             let mut rind = self.rind.take().unwrap_or_else(|| rind::Rind::new(&self.d, &self.rest));
             rind.make(&self.rest, &self.pose, &self.body);
@@ -1068,6 +1070,7 @@ impl Scene {
             imp_hair: vec![],
             imp_hair_ready: false,
             held: Default::default(),
+            atelier: crate::atelier::pieces::Rack::new(),
             grown: None,
             handed: 0.0,
             hero_ready: false,
@@ -1927,11 +1930,14 @@ pub fn run(w: u32, h: u32, a: &[String]) {
     }
     s.reshape();
     s.looks(&st);
+    s.atelier.card = Some(st.card());
     // --at: metres above the floor, or below the top of the head if negative
     let at = num("--at", 0.54 * s.rest.height);
     let at = if at < 0.0 { s.rest.height + at } else { at };
     let mut v = View { yaw: num("--yaw", 18.0).to_radians(), pitch: num("--pitch", 3.0).to_radians(), dist: num("--dist", 2.85 * s.rest.height), at, fov: num("--fov", 26.0), lamp: num("--lamp", 42.0), lens: num("--lens", 0.0), on: [0.0; 2] };
     s.soft_on = arg("--soft").is_none_or(|x| x != "0");
+    // --cloth sheet|skirt|both --fabric silk|cotton|denim: the test cloth is on from the start
+    s.atelier.ask(arg("--cloth").map_or("", |x| x.as_str()), arg("--fabric").map(|x| x.as_str()));
     s.kind = num("--move", 0.0) as usize % MOVES.len();
     s.from = s.kind;
     s.stage.on = arg("--stage").is_some();     // the room with things to use and climb
@@ -2009,9 +2015,13 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 .stdin(std::process::Stdio::piped())
                 .spawn()
                 .expect("ffmpeg");
+            // the skirt is put on before the film begins, the sheet falls in it
+            let cloth = arg("--cloth").map_or("", |x| x.as_str());
+            s.atelier.sheet = false;
             for _ in 0..120 {
                 s.step(1.0 / 60.0);
             }
+            s.atelier.sheet = matches!(cloth, "sheet" | "both");
             // --to "weight=1.5;sex=1,muscle=1.2": from the first person to each of these in turn
             let mut stops = vec![s.c.base.clone()];
             for t in arg("--to").map_or("", |t| t.as_str()).split(';').filter(|t| !t.is_empty()) {
@@ -2835,6 +2845,17 @@ fn live(st: Studio, s: Scene, v: View) {
                 },
             }
         }
+        // J, K: the test cloth on or off. L: another stuff
+        fn cloth_key(&mut self, k: KeyCode) {
+            let r = &mut self.s.atelier;
+            match k {
+                KeyCode::KeyJ => r.sheet = !r.sheet,
+                KeyCode::KeyK => r.skirt = !r.skirt,
+                _ => r.stuff = (r.stuff + 1) % crate::atelier::FABRICS.len(),
+            }
+            println!("{}", r.said());
+            self.p.note = r.said();
+        }
         fn hair_mode(&mut self) {
             self.p.drag=None;
             self.p.open=true;
@@ -3290,6 +3311,7 @@ fn live(st: Studio, s: Scene, v: View) {
                                 KeyCode::Space => { act::climb_it(&mut self.s); }
                                 KeyCode::KeyC => { act::crouch_it(&mut self.s); }
                                 KeyCode::KeyB => self.s.stage.doll = !self.s.stage.doll,
+                                KeyCode::KeyJ | KeyCode::KeyK | KeyCode::KeyL => self.cloth_key(k),
                                 // T: the person is a real body (body.rs) or only a pose; N: a shove (Shift+N: hard knockdown)
                                 KeyCode::KeyT => self.s.stage.bodies = !self.s.stage.bodies,
                                 KeyCode::KeyN => if let Some(b) = &mut self.s.stage.body { b.poke(if self.shift { 1150.0 } else { 480.0 }) },
@@ -3340,6 +3362,9 @@ fn live(st: Studio, s: Scene, v: View) {
                             }
                             KeyCode::KeyF => self.goal.lens = if self.goal.lens > 0.0 { 0.0 } else { 0.8 },
                             KeyCode::KeyH => self.hair_mode(),
+                            KeyCode::KeyJ => self.cloth_key(KeyCode::KeyJ),
+                            KeyCode::KeyK => self.cloth_key(KeyCode::KeyK),
+                            KeyCode::KeyL => self.cloth_key(KeyCode::KeyL),
                             KeyCode::KeyP => self.s.show[0] = !self.s.show[0],
                             KeyCode::KeyE => self.p.even = !self.p.even,
                             KeyCode::KeyV => {

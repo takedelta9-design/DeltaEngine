@@ -14,6 +14,11 @@ fn vs_held(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) co
 fn vs_held_sun(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>) -> @builtin(position) vec4<f32> {
     return u.sun * vec4<f32>(p - n * 0.0015, 1.0);
 }
+// Cloth is as thin one way round as the other, so it is moved away from the lamp, not along its normal: it would shade itself in blotches
+@vertex
+fn vs_cloth_sun(@location(0) p: vec3<f32>) -> @builtin(position) vec4<f32> {
+    return u.sun * vec4<f32>(p - u.key.xyz * 0.007, 1.0);
+}
 // what a thing shines like: cotton, linen, silk, denim, wool, leather (npc_imp.wgsl has the same numbers for people seen from far)
 const CLOTH_TURN: array<f32, 6> = array<f32, 6>(0.15, 0.12, 0.05, 0.08, 0.32, 0.0);
 const CLOTH_FUZZ: array<f32, 6> = array<f32, 6>(0.26, 0.20, 0.44, 0.14, 0.64, 0.035);
