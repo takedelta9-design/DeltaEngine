@@ -126,3 +126,15 @@ After that: shop shelves and tills, café counter, office desks, lift, gym machi
 - **How large.** 45,000 people in one city first. Whether 100,000 or a second city follows depends on how fast it is.
 - **The name**, and where the city lies (a made-up country, as so far).
 - **How dark it may get:** accidents, crime, drink and death are in; more only if the user says so.
+
+## 9. Paused on 2026-12-24
+The user paused the first round. Nothing is merged, `main` is untouched. To go on: one agent for each lane again, from the branch in the last column, with sections 5 and 6.
+
+| Lane | Pull request, ready to be looked at | Unfinished, saved on a branch of its own |
+|---|---|---|
+| 1 city maker | #381 the outbreak goes | `claude/city-maker-2`: one city of about 45,000 that grows from 1727 to 2026, its plan, city.bin. The outline is still too round and alike on every land; the ring road and motorway should follow river, slope and railway. Life after 2026 was being written |
+| 2 buildings, streets | #382 streets | `claude/city-buildings-2`: the first buildings (`facades.rs`, `facade.wgsl`), not looked at yet. The trees of the streets look too simple |
+| 3 two views | #383 the renderer taken apart | `claude/city-views-2`: two views in one picture. `claude/city-views-4`, on top of an earlier state of it: two players, and `speed.bat` that measures. Not built since the last change |
+| 4 daily life | none yet | `claude/city-life`: needs, choices, cards, `worldsim live`. 172 ms for a day of 1,000 people when last measured, the goal is 100. `claude/city-life-2`: how people get on with one another, loose files in `wip/` |
+
+The unfinished branches of lanes 1, 2 and 4 compile (`cargo check`); their tests were not run on that state.
