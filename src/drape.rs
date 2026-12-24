@@ -116,7 +116,6 @@ impl Chains {
         let [pull, calm, flow] = CLOTHS[g.cloth()].2;
         let [gravity, bend, damping] = g.motion;
         let strength = 2.0 * g.design[5];
-        let skirt = g.kind() == 2;
         let is_top = g.kind() == 0;
         let steps = (dt * 90.0).ceil().max(1.0) as usize;
         let h = dt / steps as f32;
@@ -128,15 +127,15 @@ impl Chains {
             - self.previous.iter().copied().sum::<Vec3>())
             * (inv_dt * inv_n);
         let air = (0.16 / g.stuff().density).sqrt();
-        let stiffness = pull * (0.48 + 1.15 * bend) * (if skirt { 0.85 } else { 1.66 });
+        let stiffness = pull * (0.48 + 1.15 * bend) * 1.66;
         let drag = calm * (0.57 + 1.35 * damping) + 2.4;
-        let lim_cap = if skirt { 0.20 } else { 0.067 };
-        let fall = Vec3::NEG_Y * (9.81 * 2.0 * gravity * if skirt { 1.0 } else { 0.42 });
+        let lim_cap = 0.067;
+        let fall = Vec3::NEG_Y * (9.81 * 2.0 * gravity * 0.42);
         let flow_s = flow * strength;
         let damp_base = 1.0 + drag * h;
         let h2 = h * h;
         let flex_k = (210.0 + 810.0 * bend) * h2;
-        let y_cap = if skirt { 0.032 } else { 0.013 };
+        let y_cap = 0.013;
         let n = x.len();
         for i in 0..n {
             let down = chart[i][1];
@@ -158,7 +157,7 @@ impl Chains {
             let k = stiffness * (1.0 + 1.7 * (1.0 - movable) - 0.36 * down * down);
             self.k_arr[i] = k;
             self.inv_denom[i] = 1.0 / (damp_base + k * h2);
-            self.slack[i] = if skirt { 0.009 + 0.014 * down * down } else { 0.36 * bind[i].ease };
+            self.slack[i] = 0.36 * bind[i].ease;
             self.y_lim[i] = -lim.min(y_cap);
             // In the moving frame, change of guide velocity is the inertial load.
             // Filter just that input, keeping the anchors exactly on the skeleton.
@@ -173,13 +172,8 @@ impl Chains {
             let across = relative.dot(normal[i]);
             let pressure = normal[i] * across * across.abs() * 0.29
                 + relative * (0.40 + 0.10 * relative.length());
-            // A long hem has more leverage. The skirt swings across the
-            // hips as well as down, while the waistband stays attached.
-            let leverage = if skirt {
-                0.56 + down * 1.13
-            } else {
-                0.58 + 0.44 * down
-            };
+            // A long hem has more leverage. (What hangs round both legs is in hang.rs.)
+            let leverage = 0.58 + 0.44 * down;
             self.forces[i] = (fall + (inertia - 2.5 * sweep + pressure * air) * leverage) * weight;
             self.offset[i] = if lim > 0.0 {
                 (x[i] - self.previous[i]).clamp_length_max(lim)

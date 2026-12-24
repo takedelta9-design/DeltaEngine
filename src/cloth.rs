@@ -519,6 +519,8 @@ pub struct PlanesScratch {
 const TUBE: usize = 56; // points round the trunk of a top
 #[path = "drape.rs"]
 mod drape;
+#[path = "hang.rs"]
+mod hang;
 #[path = "tailoring.rs"]
 mod tailoring;
 pub use tailoring::*;
@@ -902,17 +904,22 @@ impl Tailor {
     // a skirt is wound round the hips: rings of points from the waist down. The rings are shaped later (`Piece::shape`)
     fn wind(&self, d: &Data, g: &Garment, fine: bool) -> (Vec<Bind>, Vec<[u32; 4]>, usize) {
         let b = &self.base;
-        let around = if fine { 96 } else { 56 };
+        // worked out with half as many, and drawn with all of them (hang.rs): a row above the band, then two for each of those
+        let around = 2 * if fine { 96 } else { TUBE };
         let (top, end) = self.skirt_span(d, b, g);
-        let rows = (((top - end) / (1.0 / around as f32)).ceil() as usize).max(3);
+        let rows = (((top - end) / if fine { 0.013 } else { 0.021 }).ceil() as usize).max(5) | 1;
         let trunk: Vec<u32> = (0..d.nb as u32).filter(|v| self.class[*v as usize] == 1).collect();
         let mut binds = Vec::new();
+        let mut band = Vec::with_capacity(2 * around);
         for r in 0..=rows {
             for a in 0..around {
                 let th = a as f32 / around as f32 * std::f32::consts::TAU;
                 // which skin a point of the band belongs to is settled on the body nobody has changed
-                let p = Vec3::new(0.13 * th.sin(), top - r as f32 * 0.02, 0.10 * th.cos() + 0.01);
-                let near = trunk.iter().copied().min_by(|x, y| b.p[*x as usize].distance_squared(p).total_cmp(&b.p[*y as usize].distance_squared(p))).unwrap();
+                if r < 2 {
+                    let p = Vec3::new(0.13 * th.sin(), top - r as f32 * 0.02, 0.10 * th.cos() + 0.01);
+                    band.push(trunk.iter().copied().min_by(|x, y| b.p[*x as usize].distance_squared(p).total_cmp(&b.p[*y as usize].distance_squared(p))).unwrap());
+                }
+                let near = band[r.min(1) * around + a];
                 let mut w = [(near, 0.0f32); 8];
                 w[0].1 = 1.0;
                 binds.push(Bind { w, ease: 0.004 + 0.02 * g.loose(), hold: if r < 2 { 1.0 } else { 0.0 }, rigid: r >= 2, off: Vec3::ZERO });
@@ -1045,6 +1052,7 @@ pub struct Piece {
     pub sim: Sim,
     before: Vec<Vec3>,
     chains: drape::Chains,
+    hang: Option<hang::Sheet>, // skirts: what is worked out; `sim.x` is the same twice as fine
     hide: Vec<bool>,  // the skin it covers, point by point of the body
     free: Vec<f32>,   // how far each point may leave its place on the body, metres (times how the cloth flows)
     // Pairs of spine joints and vertical blend weight for each bodice point.
@@ -1087,7 +1095,7 @@ impl Piece {
                 edge[e.1 as usize] = true;
             }
         }
-        let mut p = Piece { g, fine, chart: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hide, free: vec![], skel: vec![], tube, placed: false };
+        let mut p = Piece { g, fine, chart: vec![], bind, quads, around, edge, near, shell: Shell::new(0, vec![]), rest: vec![], rest_n: vec![], sim: Sim::new(vec![], vec![], g.stuff()), before: vec![], chains: Default::default(), hang: None, hide, free: vec![], skel: vec![], tube, placed: false };
         p.shape(t, d, r);
         // each face is cut into two triangles the short way
         let tri: Vec<[u32; 3]> = p.quads.iter().enumerate().flat_map(|(i, q)| {
@@ -1474,7 +1482,6 @@ impl Piece {
             let b = &self.bind[i];
             let down = self.chart[i][1];
             if b.hold > 0.3 { 0.0 }
-            else if self.g.kind() == 2 { 0.009 + (0.12 + 0.25 * self.g.k[1]) * down.powf(1.4) }
             else if self.g.kind() == 0 && i >= self.tube {
                 0.004 + 0.014*loose + (0.012 + 0.065*loose)*down.powi(3)
             } else if self.g.kind() == 0 {
@@ -1482,7 +1489,15 @@ impl Piece {
                 0.002 + (0.003 + 0.032*loose)*cuff*cuff
             } else { 0.38*b.ease + 0.046*loose*down*down }
         }).collect();
-        self.chains.fit(&p, &self.quads);
+        if self.around > 0 {
+            let pattern = self.coarse(&p);
+            match &mut self.hang {
+                Some(h) => h.cut(&pattern),
+                None => self.hang = Some(hang::Sheet::new(&pattern, self.around / 2, true)),
+            }
+        } else {
+            self.chains.fit(&p, &self.quads);
+        }
         self.rest = p;
         if !self.sim.x.is_empty() {
             self.sew();
@@ -1490,112 +1505,15 @@ impl Piece {
         }
         moved
     }
-    // A fast knee can pass through the old skirt in a single frame. Build
-    // a continuous support envelope in pelvis coordinates, before dynamics.
-    fn leg_room(&self, t: &Tailor, pose: &Pose, body: &[Vec3], home: &mut [Vec3], scr: &mut LegScratch) {
-        let m = self.around;
-        let rows = home.len() / m;
-        if rows <= 3 {
-            return;
-        }
-        // Measure the support in the same gravity-aligned frame as the hem.
-        let hip = pose.r[t.root];
-        let level = glam::Quat::from_rotation_arc(hip * Vec3::Y, Vec3::Y);
-        let turn = glam::Quat::IDENTITY.slerp(level, (self.g.motion[0] * self.g.design[5] * 2.4).min(0.86)) * hip;
-        let inv_turn = turn.inverse();
-        let origin = pose.t[t.root];
-        let local = |p: Vec3| inv_turn * (p - origin);
-        scr.legs.clear();
-        for (p, c) in body.iter().zip(&t.class) {
-            if matches!(c, 4 | 5 | 8) {
-                scr.legs.push(local(*p));
-            }
-        }
-        let inv_m = 1.0 / m as f32;
-        let ring_center = |row: usize| home[row * m..(row + 1) * m].iter().map(|v| local(*v)).sum::<Vec3>() * inv_m;
-        let mid = ring_center(2);
-        let step = ((mid.y - ring_center(rows - 1).y) / (rows - 3) as f32).max(0.005);
-        let inv_step = 1.0 / step;
-        let band = 0.035 + step;
-        let r_band = band * inv_step;
-        if scr.dirs.len() != m {
-            scr.dirs.clear();
-            let dt = std::f32::consts::TAU * inv_m;
-            scr.dirs.extend((0..m).map(|i| (i as f32 * dt).sin_cos()));
-        }
-        scr.buckets.resize_with(rows, Vec::new);
-        for b in &mut scr.buckets[..rows] {
-            b.clear();
-        }
-        for &q in &scr.legs {
-            let rf = (mid.y - q.y) * inv_step + 2.0;
-            let r0 = ((rf - r_band).floor() as isize).max(2) as usize;
-            // (nothing at all for a leg above the waist: they are falling)
-            let r1 = ((rf + r_band).ceil() as isize).clamp(0, rows as isize - 1) as usize;
-            for r in r0..=r1 {
-                let y = mid.y - step * (r - 2) as f32;
-                if (q.y - y).abs() < band {
-                    scr.buckets[r].push((q.x, q.z));
-                }
-            }
-        }
-        scr.support.clear();
-        scr.support.resize(home.len(), 0.0);
-        for r in 2..rows {
-            if scr.buckets[r].len() < 3 {
-                continue;
-            }
-            for (x, z) in [(0.095, 0.0), (-0.095, 0.0), (0.0, 0.084), (0.0, -0.084)] {
-                scr.buckets[r].push((mid.x + x, mid.z + z));
-            }
-            outline_into(&scr.buckets[r], (mid.x, mid.z), &scr.dirs, &mut scr.radius, &mut scr.pts, &mut scr.hull);
-            let dst = &mut scr.support[r * m..(r + 1) * m];
-            for k in 0..m {
-                dst[k] = scr.radius[k] + 0.026;
-            }
-        }
-        // Spread pressure to neighbouring segments. Fabric above a knee
-        // slopes toward it, below it the panel hangs almost vertically.
-        for k in 0..m {
-            for r in (2..rows - 1).rev() {
-                let i = r * m + k;
-                scr.support[i] = scr.support[i].max(scr.support[i + m] - step * 0.90);
-            }
-            for r in 3..rows {
-                let i = r * m + k;
-                scr.support[i] = scr.support[i].max(scr.support[i - m] - step * 0.28);
-            }
-        }
-        scr.old_row.resize(m, 0.0);
-        for row in scr.support.chunks_mut(m).skip(2) {
-            for _ in 0..6 {
-                scr.old_row.copy_from_slice(row);
-                for k in 0..m {
-                    let prev_k = if k == 0 { m - 1 } else { k - 1 };
-                    let next_k = if k + 1 == m { 0 } else { k + 1 };
-                    row[k] = row[k].max(0.25 * (scr.old_row[prev_k] + scr.old_row[next_k]) + scr.old_row[k] * 0.5);
-                }
-            }
-        }
-        let inv_tau_m = m as f32 / std::f32::consts::TAU;
-        for i in 2 * m..home.len() {
-            let q = local(home[i]) - mid;
-            let dir = Vec3::new(q.x, 0.0, q.z);
-            let blend = ((i / m - 1) as f32 / 6.0).min(1.0);
-            // Look up by actual posed angle, including the lean of the hips.
-            let a = (dir.x.atan2(dir.z) * inv_tau_m).rem_euclid(m as f32);
-            let ai = a as usize % m;
-            let an = if ai + 1 == m { 0 } else { ai + 1 };
-            let f = a.fract();
-            let row = &scr.support[i / m * m..][..m];
-            let rad = row[ai] * (1.0 - f) + row[an] * f;
-            let d2 = dir.length_squared();
-            if rad > 0.0 && d2 < rad * rad && d2 > 1e-12 {
-                let d = d2.sqrt();
-                let push = (rad - d) * blend;
-                home[i] += turn * (dir * (push / d));
-            }
-        }
+    // every other point of a skirt, every other row, from the lower edge of the band on
+    fn coarse(&self, p: &[Vec3]) -> Vec<Vec3> {
+        p.chunks_exact(self.around).skip(1).step_by(2).flat_map(|row| row.iter().step_by(2).copied()).collect()
+    }
+    fn feel(&self) -> hang::Feel {
+        let [_, bend, calm] = self.g.motion;
+        let (stiff, skew) = [(5.0, 15.0), (8.0, 18.0), (2.2, 9.0), (13.0, 30.0), (8.0, 16.0), (20.0, 45.0)][self.g.cloth()];
+        // (air: what it weighs against how a flat thing is slowed in air, 1.2 kg/m3 * 1.2 / 2, a little of it going through)
+        hang::Feel { bend: stiff * (0.4 + 1.2 * bend), skew, calm: 0.4 + 2.4 * calm, air: 0.58 / self.g.stuff().density, grip: 0.4 * self.g.stuff().friction }
     }
     // what the cloth itself takes for its shape: as it was modelled, or smaller when it is cut tight
     fn sew(&mut self) {
@@ -1611,23 +1529,14 @@ impl Piece {
         out.reserve(n);
         let hip = pose.r[t.root];
         let hip_t = pose.t[t.root];
-        let level = glam::Quat::from_rotation_arc(hip * Vec3::Y, Vec3::Y);
-        let hang_k = self.g.motion[0] * self.g.design[5] * 2.4;
         let [j0, j1] = t.shoulders;
         let [rj0, rj1] = [r.j[j0], r.j[j1]];
         let [inv_rx0, inv_rx1] = [1.0 / rj0.x.abs().max(0.08), 1.0 / rj1.x.abs().max(0.08)];
         let [pt0, pt1] = [pose.t[j0], pose.t[j1]];
-        let mut last_hang = f32::NAN;
-        let mut last_level = glam::Quat::IDENTITY;
         for i in 0..n {
             let b = &self.bind[i];
             if b.rigid {
-                let hang = (self.chart[i][1] * hang_k).min(0.86);
-                if hang != last_hang {
-                    last_hang = hang;
-                    last_level = glam::Quat::IDENTITY.slerp(level, hang);
-                }
-                out.push(hip_t + last_level * (hip * b.off));
+                out.push(hip_t + hip * b.off); // (of a skirt only the band is wanted)
             } else if i >= self.tube {
                 let (a, bb, f) = self.skel[i - self.tube];
                 let ri = self.rest[i];
@@ -1649,18 +1558,6 @@ impl Piece {
 }
 
 #[derive(Default)]
-struct LegScratch {
-    legs: Vec<Vec3>,
-    dirs: Vec<(f32, f32)>,
-    buckets: Vec<Vec<(f32, f32)>>,
-    support: Vec<f32>,
-    radius: Vec<f32>,
-    pts: Vec<(f32, f32)>,
-    hull: Vec<(f32, f32)>,
-    old_row: Vec<f32>,
-}
-
-#[derive(Default)]
 struct AdvanceScratch {
     bn: Vec<Vec3>,
     home: Vec<Vec3>,
@@ -1668,7 +1565,6 @@ struct AdvanceScratch {
     under_nrm: Vec<Vec<Vec3>>,
     under_ready: Vec<bool>,
     planes: PlanesScratch,
-    leg: LegScratch,
 }
 
 // The drawing keeps the triangles until this number differs from the one it saw last. A place for a person in full
@@ -1690,6 +1586,7 @@ struct Sewn {
     at: Vec<(u32, u32)>, // the first of `under`: which point of which piece
     key: (u32, u32),     // the clothes and the body it was sewn for
     now: Vec<ClothVertex>,
+    flap: Option<hang::Sheet>, // what of it hangs free
 }
 pub struct Wardrobe {
     pub worn: Outfit,
@@ -1712,6 +1609,13 @@ pub struct Wardrobe {
     hide_new: std::cell::Cell<bool>, // it has changed since the skin was last painted
     skin: Vec<[f32; 4]>,             // the paint over the skin as the creator last gave it
     scr: AdvanceScratch,
+    hips: glam::Quat, // how they were turned in the last picture
+    floor: f32,       // how high the lowest of them is
+    few: bool,        // only what hangs is worked out (step_fast)
+    seat: Option<hang::Seat>, // what they sit or lie on
+    pub hung: f32,    // what hangs, milliseconds a picture
+    afresh: bool,     // everything has been put on afresh in this picture
+    limbs: Option<hang::Limbs>, // this body, for what hangs on it
     pub hat: Option<std::sync::Arc<super::cloth_dress::HatMesh>>, // townspeople only (cloth_dress.rs)
     hat_now: Vec<ClothVertex>,                                    // where it is on their head
     pub held: Option<crate::held::Item>,                          // in the right hand (held.rs)
@@ -1721,7 +1625,7 @@ pub struct Wardrobe {
 }
 impl Default for Wardrobe {
     fn default() -> Wardrobe {
-        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hat: None, hat_now: vec![], held: None, held_now: vec![], extras: Default::default(), sewn: Default::default() }
+        Wardrobe { worn: [None; 3], inspect: false, pieces: vec![], tailor: None, net: None, neural: false, fine: false, hold: false, made: 0, prev: vec![], ms: 0.0, steps: 0.0, left: 0.0, turns: 0, drape: false, changed: 0, hide: vec![], hide_new: Default::default(), skin: vec![], scr: AdvanceScratch::default(), hips: glam::Quat::IDENTITY, floor: 0.0, few: false, seat: None, hung: 0.0, afresh: false, limbs: None, hat: None, hat_now: vec![], held: None, held_now: vec![], extras: Default::default(), sewn: Default::default() }
     }
 }
 impl Wardrobe {
@@ -1750,9 +1654,9 @@ impl Wardrobe {
         self.sewn = Default::default();
         self.changed = next_change();
     }
-    // Apron, belt and scarf are not simulated: each point goes with the two points of cloth (or skin) under it. They are sewn
-    // over the clothes as these were cut, again when the clothes or the body change
-    fn place_extras(&mut self, s: &Scene) {
+    // Apron, belt and scarf: each point goes with the two points of cloth (or skin) under it, but for the part of an apron below the waist,
+    // which hangs (hang.rs). They are sewn over the clothes as these were cut, again when the clothes or the body change
+    fn place_extras(&mut self, s: &Scene, dt: f32) {
         use super::cloth_dress::{sew_extras, under_apron, Stature, Under};
         self.sewn.now.clear();
         if !self.extras.any() || self.pieces.is_empty() {
@@ -1777,8 +1681,9 @@ impl Wardrobe {
             (self.sewn.under, self.sewn.at) = (under, at);
             self.changed = next_change();
             self.sewn.key = (self.changed, s.made);
+            self.sewn.flap = None;
         }
-        let Sewn { mesh, under, at, now, .. } = &mut self.sewn;
+        let Sewn { mesh, under, at, now, flap, .. } = &mut self.sewn;
         let (d, pieces) = (&s.d, &self.pieces);
         let live = |i: u32| match at.get(i as usize) {
             Some(&(k, j)) => pieces[k as usize].sim.x[j as usize],
@@ -1790,6 +1695,46 @@ impl Wardrobe {
             let turn = s.pose.r[d.bone_of(under[if q.mix < 0.5 { a } else { b } as usize].v as usize)];
             plain_vertex(live(a).lerp(live(b), q.mix) + turn * (q.p - rest), turn * q.n, q.p, q.n, q.colour, q.cloth)
         }));
+        let (Some((first, wide, rows)), Some(limbs)) = (mesh.flap, &self.limbs) else { return };
+        let spots = |f: &dyn Fn(usize) -> Vec3| -> Vec<Vec3> { (1..rows).step_by(2).flat_map(|r| (0..wide).step_by(2).map(move |c| first + r * wide + c)).map(f).collect() };
+        // an apron is of stout linen: 0.24 kg/m2
+        let feel = hang::Feel { bend: 9.0, skew: 20.0, calm: 1.8, air: 2.0, grip: 0.25 };
+        let gap = GAPS[2] + 0.004;
+        let held: Vec<Vec3> = now[first + wide..first + 2 * wide].iter().step_by(2).map(|v| Vec3::new(v[0], v[1], v[2])).collect();
+        let afresh = flap.is_none() || dt <= 0.0 || self.afresh;
+        let h = flap.get_or_insert_with(|| {
+            let cut = spots(&|i| mesh.points[i].p);
+            let mut h = hang::Sheet::new(&cut, wide.div_ceil(2), false);
+            h.settle(&cut, limbs, &as_modelled(&s.rest), feel, gap);
+            h
+        });
+        let air = hang::Air { gap, wind: s.breeze() * 0.48 - s.going.clamp_length_max(6.0), floor: self.floor, seat: self.seat };
+        if afresh || self.hold {
+            h.place(&held, limbs, &s.pose, &air);
+        } else {
+            h.step(&held, limbs, &s.pose, &air, feel, dt.clamp(0.0001, 0.05));
+        }
+        let mut x: Vec<Vec3> = vec![Vec3::ZERO; wide * rows];
+        h.show(&mut x);
+        // over what is worn under it, layer by layer
+        let mut planes = vec![Plane::default(); x.len()];
+        for u in pieces.iter().filter(|u| u.g.kind() != 0) {
+            u.shell.normals_into(&u.sim.x, &mut self.scr.out);
+            u.shell.planes_with(&u.sim.x, &self.scr.out, &u.before, &x, 0.05, 0.006, &mut planes, &mut self.scr.planes);
+            for (p, pl) in x.iter_mut().zip(&planes).filter(|q| q.1.r > 0.0) {
+                *p += pl.n * (pl.r - (*p - pl.p).dot(pl.n)).max(0.0);
+            }
+        }
+        if !afresh {
+            h.moved(&x);
+        }
+        for (p, v) in x[..wide].iter_mut().zip(&now[first..]) {
+            *p = Vec3::new(v[0], v[1], v[2]);
+        }
+        h.faces(&x, &mut self.scr.home);
+        for ((v, p), n) in now[first..].iter_mut().zip(&x).zip(&self.scr.home) {
+            v[..6].copy_from_slice(&[p.x, p.y, p.z, n.x, n.y, n.z]);
+        }
     }
     // The hat is a rigid piece: it goes where the head bone goes
     fn place_hat(&mut self, s: &Scene) {
@@ -2021,6 +1966,11 @@ impl Wardrobe {
     }
 }
 const HIDE_SKIN: bool = false;
+// how far off the skin a skirt stays: with a top, by itself, as part of what goes over everything
+const GAPS: [f32; 3] = [0.010, 0.008, 0.016];
+fn as_modelled(r: &Rest) -> Pose {
+    Pose { r: vec![glam::Quat::IDENTITY; r.j.len()], t: r.j.clone(), blink: 0.0 }
+}
 // Called once a picture, after the body has moved: makes what is worn, fits it to a changed body, and lets time pass for the cloth.
 pub fn step(s: &mut Scene, dt: f32) {
     let mut w = std::mem::take(&mut s.cloth);
@@ -2033,17 +1983,19 @@ pub fn step(s: &mut Scene, dt: f32) {
     w.advance(s, dt);
     w.place_hat(s);
     w.place_held(s);
-    w.place_extras(s);
+    w.place_extras(s, dt);
     s.cloth = w;
 }
-// Fast skin-anchored garment placement with zero chain-physics substeps (used when baking impostor NPC tiles).
-pub fn step_fast(s: &mut Scene) {
+// The same for one of many: what lies close is put where it belongs and does not swing, only what hangs is worked out.
+// dt 0: everything is put on afresh (for the picture of somebody far away)
+pub fn step_fast(s: &mut Scene, dt: f32) {
     let mut w = std::mem::take(&mut s.cloth);
-    w.drape = true;
-    w.advance(s, 0.0);
+    (w.drape, w.few) = (w.drape || dt <= 0.0, true);
+    w.advance(s, dt);
+    w.few = false;
     w.place_hat(s);
     w.place_held(s);
-    w.place_extras(s);
+    w.place_extras(s, dt);
     s.cloth = w;
 }
 impl Wardrobe {
@@ -2148,19 +2100,48 @@ impl Wardrobe {
             }
         }
         let body = &s.body;
+        if self.pieces.iter().any(|p| p.hang.is_some()) || self.extras.apron.is_some() {
+            if reshaped || self.limbs.is_none() {
+                let j = |n: &str| s.rest.j[d.bone(n)].y;
+                self.limbs = Some(hang::Limbs::new(d, &s.rest, &t.class, &t.along, j("spine03") + 0.05, j("root") + t.crotch - t.base.j[t.root].y, 0.012));
+            }
+        } else {
+            self.limbs = None;
+        }
         t.body.normals_into(body, &mut self.scr.bn);
         // Snap to the animated anchors on teleports and after suspended frames.
         // (a runner covers more than 0.3 m in one long picture: what counts as a teleport grows with the time that passed)
         let far = 0.3f32.max(dt * 12.0);
-        let jump = self.prev.len() != body.len() || dt > 0.12 || body[0].distance_squared(self.prev[0]) > far * far;
+        let hips = s.pose.r[t.root];
+        let turned = std::mem::replace(&mut self.hips, hips).angle_between(hips) > 0.35f32.max(dt * 14.0);
+        let jump = self.prev.len() != body.len() || dt > 0.12 || turned || body[0].distance_squared(self.prev[0]) > far * far;
         if jump {
             self.prev.clear();
             self.prev.extend_from_slice(body);
         }
         let again = std::mem::take(&mut self.drape) || jump;
-        for p in self.pieces.iter_mut().filter(|p| !p.placed || again) {
+        self.afresh = again;
+        // a chair is as wide as a chair; a bed goes on from where they sat down to its edge
+        self.seat = s.settle.map(|q| {
+            let at = crate::world::to_local2(q.at);
+            let half = if q.lie { (q.edge.0 - q.at).length() as f32 + 0.17 } else { 0.22 };
+            hang::Seat { at: Vec3::new(at.x, s.floor + q.high, at.y), way: Vec3::new(q.way.sin(), 0.0, q.way.cos()), span: if q.lie { (-0.95, 0.95) } else { (-0.18, 0.25) }, half, tidy: if q.k < 1.0 { ((q.k - 0.4) * 2.0).clamp(0.0, 1.0) } else { 0.1 } }
+        });
+        let still = |gap: f32, floor: f32, seat: Option<hang::Seat>| hang::Air { gap, wind: Vec3::ZERO, floor, seat };
+        let few = self.few;
+        for p in self.pieces.iter_mut().filter(|p| !p.placed || again || few && p.hang.is_none()) {
             let mut x = std::mem::take(&mut p.sim.x);
             p.place_into(t, &s.rest, &s.pose, body, &self.scr.bn, &mut x);
+            let (m, feel) = (p.around, p.feel());
+            let pattern = if m > 0 { p.coarse(&p.rest) } else { vec![] };
+            if let (Some(h), Some(limbs)) = (&mut p.hang, &self.limbs) {
+                h.settle(&pattern, limbs, &as_modelled(&s.rest), feel, GAPS[p.g.slot()]);
+                let held: Vec<Vec3> = x[m..2 * m].iter().step_by(2).copied().collect();
+                h.place(&held, limbs, &s.pose, &still(GAPS[p.g.slot()], self.floor, self.seat));
+                let band = x[..m].to_vec();
+                h.show(&mut x);
+                x[..m].copy_from_slice(&band);
+            }
             p.sim.x = x;
             p.sim.still();
             p.before.clear();
@@ -2176,21 +2157,37 @@ impl Wardrobe {
         }
         let clock = std::time::Instant::now();
         let wind = s.breeze() * 0.48 - s.going.clamp_length_max(6.0);
+        self.floor = if self.limbs.is_some() { body.iter().map(|p| p.y).fold(f32::MAX, f32::min) } else { 0.0 };
+        let mut air = hang::Air { gap: GAPS[0], wind, floor: self.floor, seat: self.seat };
         let dt = dt.clamp(0.0001, 0.05);
         let np = self.pieces.len();
         self.scr.under_nrm.resize_with(np, Vec::new);
         self.scr.under_ready.clear();
         self.scr.under_ready.resize(np, false);
+        let mut hung = 0.0;
         for i in 0..np {
             let (under, rest) = self.pieces.split_at_mut(i);
             let p = &mut rest[0];
+            if few && p.hang.is_none() {
+                continue;
+            }
             let n = p.bind.len();
             p.place_into(t, &s.rest, &s.pose, body, &self.scr.bn, &mut self.scr.home);
-            if p.around > 0 {
-                p.leg_room(t, &s.pose, body, &mut self.scr.home, &mut self.scr.leg);
-            }
             let frozen = self.hold || p.g.design[5] <= 0.0001;
-            if !frozen {
+            let (m, feel) = (p.around, p.feel());
+            let hangs = if let (Some(h), Some(limbs)) = (&mut p.hang, &self.limbs) {
+                let held: Vec<Vec3> = self.scr.home[m..2 * m].iter().step_by(2).copied().collect();
+                air.gap = GAPS[p.g.slot()];
+                let clock = std::time::Instant::now();
+                if frozen { h.place(&held, limbs, &s.pose, &air) } else { h.step(&held, limbs, &s.pose, &air, feel, dt) }
+                h.show(&mut p.sim.x);
+                p.sim.x[..m].copy_from_slice(&self.scr.home[..m]);
+                hung += clock.elapsed().as_secs_f32() * 1000.0;
+                true
+            } else {
+                false
+            };
+            if !frozen && !hangs {
                 p.shell.normals_into(&self.scr.home, &mut self.scr.out);
                 let facing: f32 = (0..n).filter(|i| !p.bind[*i].rigid).take(200).map(|i| self.scr.out[i].dot(self.scr.home[i] - p.bind[i].at(body))).sum();
                 if facing < 0.0 {
@@ -2200,13 +2197,15 @@ impl Wardrobe {
                 }
             }
             let normal_arg: &[Vec3] = if frozen { &[] } else { &self.scr.out };
-            p.chains.swing(&mut p.sim.x, &mut p.sim.v, &self.scr.home, normal_arg, &p.free, &p.bind, &p.chart, &p.g, wind, dt, frozen);
+            if !hangs {
+                p.chains.swing(&mut p.sim.x, &mut p.sim.v, &self.scr.home, normal_arg, &p.free, &p.bind, &p.chart, &p.g, wind, dt, frozen);
+            }
             // a skirt is moved by the legs under it; a top lies over what is worn below it
             let [a, b] = &mut p.sim.planes;
             b.iter_mut().for_each(|pl| pl.r = 0.0);
             // On a skin-bound panel the matching point on the posed body
             // is known. Enforce clearance without snapping to a nearby limb.
-            if p.g.kind() != 2 {
+            if !hangs {
                 for (i, plane) in a.iter_mut().enumerate().take(p.tube) {
                     let bind = &p.bind[i];
                     let v = bind.w[0].0 as usize;
@@ -2219,14 +2218,9 @@ impl Wardrobe {
                     let gap = (p.sim.x[i] - plane.p).dot(plane.n);
                     p.sim.x[i] += plane.n * (plane.r - gap).max(0.0);
                 }
-            } else {
-                t.body.planes_with(body, &self.scr.bn, &self.prev, &p.sim.x, 0.05, 0.012, a, &mut self.scr.planes);
-                for (x, pl) in p.sim.x.iter_mut().zip(a.iter()).filter(|q| q.1.r > 0.0) {
-                    *x += pl.n * (pl.r - (*x - pl.p).dot(pl.n)).max(0.0);
-                }
             }
             for (ui, u) in under.iter().enumerate() {
-                if u.g.slot() == p.g.slot() {
+                if u.g.slot() == p.g.slot() || few && u.hang.is_none() {
                     continue;
                 }
                 if !self.scr.under_ready[ui] {
@@ -2249,11 +2243,15 @@ impl Wardrobe {
                     }
                 }
             }
+            if hangs {
+                p.hang.as_mut().unwrap().moved(&p.sim.x);
+            }
             p.before.copy_from_slice(&p.sim.x);
         }
         self.join_waists();
         let ms = clock.elapsed().as_secs_f32() * 1000.0;
         self.ms += (ms - self.ms) * if self.ms == 0.0 { 1.0 } else { 0.1 };
+        self.hung += (hung - self.hung) * 0.1;
         self.steps = (dt * 90.0).ceil();
         self.prev.clear();
         self.prev.extend_from_slice(body);
@@ -2264,24 +2262,39 @@ impl Wardrobe {
         for i in 1..self.pieces.len() {
             let (lower,upper)=self.pieces.split_at_mut(i);
             let (a,b)=(&mut lower[i-1],&mut upper[0]);
-            if a.g.wear!=WEARS.len()-1 || a.g.layer!=b.g.layer || b.g.kind()!=0 || a.around!=TUBE { continue; }
+            if a.g.wear!=WEARS.len()-1 || a.g.layer!=b.g.layer || b.g.kind()!=0 || a.around!=2*TUBE { continue; }
             let end=b.sim.x.len()-TUBE;
             for k in 0..TUBE {
-                let target=b.sim.x[end+k].lerp(a.sim.x[k],0.45);
-                let velocity=b.sim.v[end+k].lerp(a.sim.v[k],0.45);
-                let (da,db)=(target-a.sim.x[k], target-b.sim.x[end+k]);
-                for j in 1..=4.min(a.sim.x.len()/TUBE-1).min((end-b.tube)/TUBE) {
+                let target=b.sim.x[end+k].lerp(a.sim.x[2*k],0.45);
+                let db=target-b.sim.x[end+k];
+                for j in 1..=4.min((end-b.tube)/TUBE) {
                     let t=1.0-j as f32*0.2;
-                    let weight=t*t;
-                    a.sim.x[k+TUBE*j]+=da*weight;
-                    b.sim.x[end+k-TUBE*j]+=db*weight;
+                    b.sim.x[end+k-TUBE*j]+=db*t*t;
                 }
-                a.sim.x[k]=target;
+                a.sim.x[2*k]=target;
                 b.sim.x[end+k]=target;
-                a.sim.v[k]=velocity;
-                b.sim.v[end+k]=velocity;
+            }
+            // (the skirt has a point between every two of the bodice)
+            for k in 0..TUBE {
+                a.sim.x[2*k+1]=a.sim.x[2*k].lerp(a.sim.x[2*((k+1)%TUBE)],0.5);
             }
         }
+    }
+    // how many points of the legs are outside what hangs round them (by more than 3 mm)
+    fn hung_through(&self, s: &Scene) -> usize {
+        let Some(t) = &self.tailor else { return 0 };
+        self.pieces.iter().filter(|p| p.hang.is_some()).map(|p| {
+            let n = p.shell.normals(&p.sim.x);
+            let (m, x) = (p.around, &p.sim.x);
+            // (which way is out: from the middle of the hem's ring)
+            let mid = x[..m].iter().sum::<Vec3>() / m as f32;
+            let sign = (0..m).map(|i| n[i].dot(x[i] - mid)).sum::<f32>().signum();
+            let n: Vec<Vec3> = n.iter().map(|n| *n * sign).collect();
+            let skin: Vec<Vec3> = (0..s.d.nb).filter(|v| matches!(t.class[*v], 4 | 5)).map(|v| s.body[v]).collect();
+            let mut pl = vec![Plane::default(); skin.len()];
+            p.shell.planes(x, &n, x, &skin, 0.04, 0.001, &mut pl);
+            pl.iter().zip(&skin).filter(|(q, v)| q.r > 0.0 && (**v - q.p).dot(q.n) > 0.003 && (**v - q.p).reject_from(q.n).length() < 0.012).count()
+        }).sum()
     }
     // how many points of cloth are under the skin, and how many points of skin stand out through the cloth
     pub fn through(&self, s: &Scene) -> (usize, usize) {
@@ -2442,14 +2455,62 @@ impl Draw {
 
 // ---------------------------------------------------------------- numbers instead of pictures (`creator cloth`)
 pub fn check(s: &mut Scene) {
-    for (top, bottom) in [("t-shirt", "skirt"), ("shirt", "trousers"), ("dress", "leggings")] {
+    let mut worst = 0;
+    for (top, bottom) in [("t-shirt", "skirt"), ("shirt", "trousers"), ("dress", "leggings"), ("shirt", "long skirt"), ("blouse", "pencil skirt"), ("long coat", "trousers")] {
         s.cloth.read("top", top);
         s.cloth.read("bottom", bottom);
-        s.cloth.ms = 0.0;
-        for _ in 0..120 {
+        for (name, kind, seconds) in [("stands", 0, 2.0f32), ("walks", 1, 3.0), ("runs", 2, 3.0), ("sprints", 6, 2.0), ("twists", 4, 2.0)] {
+            (s.kind, s.from, s.blend) = (kind, kind, 1.0);
+            s.cloth.ms = 0.0;
+            let n = (seconds * 60.0) as usize;
+            let (mut through, mut most, mut stretch, mut jolt) = (0, 0, 0.0f32, 0.0f32);
+            let (mut hard, mut all) = (0usize, 0usize);
+            let mut last: [Vec<Vec3>; 2] = Default::default();
+            for k in 0..n {
+                s.step(1.0 / 60.0);
+                // how much the way of a point of what hangs changes from one picture to the next
+                let hung: Vec<Vec3> = s.cloth.pieces.iter().filter(|p| p.hang.is_some()).flat_map(|p| p.sim.x.iter().map(|x| *x - s.pose.t[0])).collect();
+                if last[1].len() == hung.len() && k > 30 {
+                    let turns = (0..hung.len()).map(|i| (hung[i] - last[0][i] * 2.0 + last[1][i]).length());
+                    (hard, all) = (hard + turns.clone().filter(|t| *t > 0.02).count(), all + hung.len());
+                    jolt = turns.fold(jolt, f32::max);
+                }
+                let [a, _] = std::mem::take(&mut last);
+                last = [hung, a];
+                if k > 30 && k % 7 == 0 {
+                    let t = s.cloth.hung_through(s);
+                    through += t;
+                    most = most.max(t);
+                }
+                if std::env::var("SAY").is_ok() && k % 30 == 29 {
+                    s.cloth.pieces.iter().filter_map(|p| p.hang.as_ref()).for_each(|h| println!("    {k}: {:.0} % {}", h.stretch() * 100.0, h.worst()));
+                }
+                stretch = s.cloth.pieces.iter().filter_map(|p| p.hang.as_ref()).map(|h| h.stretch()).fold(stretch, f32::max);
+            }
+            worst = worst.max(most);
+            println!("{top} and {bottom}, {name}: {} points, {:.2} ms a picture ({:.2} for what hangs), through each other {:.1} points (worst {most}), stretched {:.0} %, worst jolt {:.0} mm, over 20 mm {:.2} %", s.cloth.points(), s.cloth.ms, s.cloth.hung,
+                through as f32 / ((n - 31) / 7) as f32, stretch * 100.0, jolt * 1000.0, hard as f32 / all.max(1) as f32 * 100.0);
+        }
+    }
+    println!("worst: {worst} points through each other");
+    // the skirts of far-away figures: as wide as the same ones near by?
+    (s.kind, s.from) = (0, 0);
+    for bottom in ["skirt", "long skirt", "pencil skirt"] {
+        s.cloth.read("top", "t-shirt");
+        s.cloth.read("bottom", bottom);
+        (0..60).for_each(|_| s.step(1.0 / 60.0));
+        let wide = |p: &[Vec3]| [0, 2].map(|k| p.iter().map(|p| p[k]).fold(f32::MIN, f32::max) - p.iter().map(|p| p[k]).fold(f32::MAX, f32::min));
+        let near: Vec<Vec3> = s.cloth.pieces.iter().filter(|p| p.hang.is_some()).flat_map(|p| p.sim.x[p.sim.x.len() - p.around..].to_vec()).collect();
+        let far: Vec<Vec3> = { let v = s.cloth.impostor_skirts(&s.d, &s.rest).0; v[v.len() - SKIRT_ROUND..].iter().map(|p| p.pos).collect() };
+        println!("{bottom}: the hem is {:.2?} m wide and deep near by, {:.2?} m far away", wide(&near), wide(&far));
+        // a slider of the body is dragged
+        let clock = std::time::Instant::now();
+        for k in 0..10 {
+            s.c.base.m[1] += if k < 5 { 0.01 } else { -0.01 };
+            s.reshape();
             s.step(1.0 / 60.0);
         }
-        println!("{top} and {bottom}: {} points, {:.2} ms a picture, {} points of skin not drawn", s.cloth.points(), s.cloth.ms, s.cloth.hide.iter().filter(|h| **h).count());
+        println!("{bottom}: {:.0} ms for a picture while the body changes", clock.elapsed().as_secs_f32() * 100.0);
     }
 }
 
@@ -2559,5 +2620,92 @@ mod skirt_tests {
         // paint: the trunk down from the waist, legs only down to the hem
         assert!(under_skirt(1, 0.60, (1.02, 0.70)) && under_skirt(4, 0.75, (1.02, 0.70)));
         assert!(!under_skirt(4, 0.69, (1.02, 0.70)) && !under_skirt(5, 1.10, (1.02, 0.70)));
+    }
+}
+
+#[cfg(test)]
+mod hang_tests {
+    use super::*;
+    use crate::creator::settle::Settle;
+    use crate::keys_test::Try;
+
+    // Whatever they do, what hangs round their legs hangs round their legs: both legs stay in it, it does not come apart, it is not
+    // left behind. Standing, walking, running and stopping, sitting down, lying down
+    #[test]
+    fn what_hangs_keeps_its_place() {
+        needs!(Assets);
+        let mut t = Try::new();
+        t.begin("what hangs");
+        for (top, bottom) in [("t-shirt", "skirt"), ("shirt", "long skirt"), ("dress", "leggings"), ("long coat", "trousers")] {
+            t.sc.cloth.read("top", top);
+            t.sc.cloth.read("bottom", bottom);
+            for what in ["stands", "walks", "runs", "stops", "sits", "lies"] {
+                let far = crate::world::to_abs2(t.sc.place) - glam::DVec2::Y * 0.5;
+                let (mut out, mut apart, mut seen) = (0, 0, 0);
+                for k in 0..180 {
+                    let s = &mut t.sc;
+                    let dt = 1.0 / 60.0;
+                    if matches!(what, "sits" | "lies") {
+                        let lie = what == "lies";
+                        let on = Settle { at: if lie { far - glam::DVec2::Y * 0.3 } else { far }, high: 0.46, way: if lie { 1.57 } else { 0.0 }, lie, edge: (far, 0.0), k: 0.0 };
+                        s.settle = Some(Settle { k: (k as f32 * dt / on.takes()).min(1.0), ..on });
+                        s.pose_for_impostor(dt);
+                        // (lying takes three seconds: some more to come to rest)
+                        if k == 179 && lie {
+                            (0..60).for_each(|_| { s.settle = Some(Settle { k: 1.0, ..on }); s.pose_for_impostor(dt) });
+                        }
+                    } else {
+                        s.settle = None;
+                        let go = glam::Vec2::Y * (matches!(what, "walks" | "runs") as u32 as f32);
+                        t.go(go, None, if what == "runs" { 2 } else { 1 }, dt);
+                    }
+                    let s = &t.sc;
+                    s.cloth.pieces.iter().filter_map(|p| p.hang.as_ref()).for_each(|h| assert!(h.x.len() > 100));
+                    let hips = s.pose.t[s.d.bone("root")];
+                    for p in s.cloth.pieces.iter().filter(|p| p.hang.is_some()) {
+                        assert!(p.sim.x.iter().all(|x| x.is_finite() && x.distance(hips) < 1.4), "{top} and {bottom}, {what}: left behind");
+                    }
+                    if k > 30 && k % 6 == 0 {
+                        seen += 1;
+                        out += s.cloth.hung_through(s);
+                        apart += s.cloth.pieces.iter().any(|p| p.hang.as_ref().is_some_and(|h| h.stretch() > 0.8)) as usize;
+                    }
+                }
+                let s = &t.sc;
+                let (hips, foot) = (s.pose.t[s.d.bone("root")], (s.pose.t[s.d.bone("foot.L")] + s.pose.t[s.d.bone("foot.R")]) * 0.5);
+                let p = s.cloth.pieces.iter().find(|p| p.hang.is_some()).unwrap();
+                let hem = &p.sim.x[p.sim.x.len() - p.around..];
+                // (in front: of somebody who sits, the back of it lies on the chair)
+                let front = hem.len() / 8;
+                let mid = hem[..front].iter().chain(&hem[hem.len() - front..]).sum::<Vec3>() / (2 * front) as f32;
+                let along = (mid - hips).dot((foot - hips).normalize());
+                let top_ = p.sim.x.iter().map(|x| x.y - hips.y).fold(f32::MIN, f32::max);
+                println!("{top} and {bottom}, {what}: {:.1} points of the legs outside, apart in {apart} of {seen}, hem {along:.2} m down the legs, highest {top_:.2}", out as f32 / seen as f32);
+                // (of some thousands; of somebody who lies, their underside sinks into the bed)
+                assert!(out < seen * if what == "lies" { 80 } else { 40 }, "{top} and {bottom}, {what}: the legs come through");
+                // (a knee that shoots forward pulls a thread long for a moment)
+                assert!(apart * 2 < seen && (apart == 0 || !matches!(what, "stands" | "stops")), "it comes apart");
+                // (what they lie on is pinched between them and the bed)
+                let most = match what { "sits" => 0.6, "lies" => 1.2, _ => f32::MAX };
+                assert!(s.cloth.pieces.iter().filter_map(|p| p.hang.as_ref()).all(|h| h.stretch() < most), "{top} and {bottom}, {what}: apart at rest");
+                assert!(along > if what == "runs" { 0.12 } else { 0.25 }, "{top} and {bottom}, {what}: it rides up, hem {along}");
+                assert!(what != "sits" || top_ < 0.32, "it stands up from the lap: {top_}");
+            }
+            t.sc.settle = None;
+        }
+    }
+    // A slider of the body moves: the folds stay where they were, and somebody of another size gets the same as if made for them
+    #[test]
+    fn another_size_keeps_its_folds() {
+        let ring = |wide: f32| -> Vec<Vec3> {
+            (0..12).flat_map(|r| (0..24).map(move |a| {
+                let (s, c) = (a as f32 / 24.0 * std::f32::consts::TAU).sin_cos();
+                let w = wide + 0.012 * r as f32;
+                Vec3::new(s * w, 1.0 - r as f32 * 0.05, c * w)
+            })).collect()
+        };
+        let mut h = hang::Sheet::new(&ring(0.18), 24, true);
+        h.cut(&ring(0.19));
+        assert!(h.stretch() < 0.10, "cut anew it is hardly stretched: {}", h.stretch());
     }
 }

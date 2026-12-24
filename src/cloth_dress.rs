@@ -586,6 +586,7 @@ pub struct Sewn {
 pub struct SewnMesh {
     pub points: Vec<Sewn>,
     pub idx: Vec<u32>,
+    pub flap: Option<(usize, usize, usize)>, // what of it hangs free from the waist (hang.rs): its first point, how many in a row, rows
 }
 
 const APRON_GAP: f32 = 0.015; // off what it covers
@@ -689,7 +690,7 @@ impl Sewing<'_> {
     }
 
     fn apron(&mut self, a: &Apron, s: &Stature) {
-        const COLS: usize = 11;
+        const COLS: usize = 21;
         const STEP: f32 = 0.045;
         let waist_band = self.band(s.waist, 0.03);
         // half the width of the trunk at the waist
@@ -697,9 +698,11 @@ impl Sewing<'_> {
         let hem = s.waist - (s.waist - s.knee) * a.length;
         let top = if a.bib { s.waist + (s.neck - s.waist) * 0.62 } else { s.waist };
         // the rows, from the top: the waist is one of them
-        let up = ((top - s.waist) / STEP).ceil() as usize;
-        let down = ((s.waist - hem) / STEP).ceil().max(1.0) as usize;
-        let ys: Vec<f32> = (0..up).map(|i| top - (top - s.waist) * i as f32 / up as f32).chain((0..=down).map(|i| s.waist + (hem - s.waist) * i as f32 / down as f32)).collect();
+        // (what hangs below the waist has twice as many: it falls into folds, `hang::Sheet::show` says which rows it wants)
+        let edge = s.waist + 0.012;
+        let up = ((top - edge) / STEP).ceil().max(0.0) as usize;
+        let down = (((edge - hem) / STEP).ceil().max(4.0) as usize) * 2 - 1;
+        let ys: Vec<f32> = (0..up).map(|i| top - (top - edge) * i as f32 / up as f32).chain((0..=down).map(|i| edge + (hem - edge) * i as f32 / down as f32)).collect();
         let mut rows: Vec<Vec<Vec3>> = vec![];
         for (i, &y) in ys.iter().enumerate() {
             let half = if y > s.waist { wide * (0.9 - 0.3 * ((y - s.waist) / (top - s.waist).max(0.01))) } else { wide * (0.9 + 0.15 * (s.waist - y) / (s.waist - hem)) };
@@ -729,7 +732,11 @@ impl Sewing<'_> {
                 Vec3::new(x(j), y, at)
             }).collect());
         }
-        self.sheet(&rows, a.colour, a.cloth, s.mid, false);
+        if up > 0 {
+            self.sheet(&rows[..=up], a.colour, a.cloth, s.mid, false);
+        }
+        self.out.flap = Some((self.out.points.len(), COLS, down + 1));
+        self.sheet(&rows[up..], a.colour, a.cloth, s.mid, false);
         // the strings round the waist
         let tie = [0.014f32, -0.014].map(|d| self.ring(s.waist + d, s.mid, 0.02, 0.3, APRON_GAP * 0.8));
         self.sheet(&tie, a.colour, a.cloth, s.mid, true);
@@ -971,7 +978,8 @@ mod tests {
         assert!(low.iter().any(|q| q.p.x < -0.13) && low.iter().any(|q| q.p.x > 0.13));
         assert!(low.iter().any(|q| q.p.x.abs() < 0.02 && q.p.z > 0.075 && q.n.z > 0.7));
         assert!(m.points.iter().all(|q| q.n.is_finite() && (q.on[0] as usize) < under.len() && (0.0..=1.0).contains(&q.mix)));
-        assert!(m.idx.len() / 3 < 1200, "{} triangles", m.idx.len() / 3);
+        // (fine enough for its lower part to fall into folds)
+        assert!(m.idx.len() / 3 < 1400, "{} triangles", m.idx.len() / 3);
     }
     #[test]
     fn a_belt_and_a_scarf_go_all_round() {

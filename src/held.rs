@@ -328,7 +328,7 @@ mod tests {
                 }
                 for frame in 0..240 {
                     s.step_pre_phys(1.0 / 30.0);
-                    s.step_post_phys_crowd();
+                    s.step_post_phys_crowd(0.0);
                     let held = s.pose.t[wrist] + s.pose.r[wrist] * at;
                     let d = held.distance(s.pose.t[wrist]);
                     (near, far) = (near.min(d), far.max(d));

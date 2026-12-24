@@ -1019,7 +1019,7 @@ impl NpcManager {
             } else {
                 npc.scene.step_crowd_light(dt);
                 if sits && npc.hero_slot.is_some() {
-                    npc.scene.pose_for_impostor();
+                    npc.scene.pose_for_impostor(dt);
                 }
             }
             // out of the walls
@@ -1059,7 +1059,7 @@ impl NpcManager {
         worldsim::both(|| player.step_post_phys(dt), || worldsim::each(npcs, |npc| {
             if npc.hero_slot.is_some() && npc.scene.settle.is_none() {
                 if large_crowd {
-                    npc.scene.step_post_phys_crowd();
+                    npc.scene.step_post_phys_crowd(dt);
                 } else {
                     npc.scene.step_post_phys(dt);
                 }

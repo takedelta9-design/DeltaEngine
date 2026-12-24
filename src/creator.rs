@@ -287,7 +287,7 @@ impl Scene {
     fn flow(&mut self) {
         self.was = Some((Self::recipes(&self.shown()), 0.0));
     }
-    fn reshape(&mut self) {
+    pub(crate) fn reshape(&mut self) {
         let c = self.shown();
         self.rest = self.d.rest(&c);
         self.put_shoes_on();
@@ -665,11 +665,11 @@ impl Scene {
         cloth::step(self, dt);
         bags::hang(self, dt);
     }
-    // Fast Hero post-physics pass for large crowds: full skinning + skin-anchored tailored cloth (zero 90 Hz chain substeps).
-    pub fn step_post_phys_crowd(&mut self) {
+    // The same for one of many: no soft tissue, and of the clothes only what hangs moves by itself.
+    pub fn step_post_phys_crowd(&mut self, dt: f32) {
         self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
-        cloth::step_fast(self);
+        cloth::step_fast(self, dt);
     }
     fn step(&mut self, dt: f32) {
         self.step_pre_phys(dt);
@@ -1205,7 +1205,7 @@ impl Scene {
             self.skull = self.skull_map();
         }
         if !self.cloth.dressed() {
-            self.pose_for_impostor();
+            self.pose_for_impostor(0.0);
             cloth::step(self, 0.0);
         }
     }
@@ -1220,8 +1220,8 @@ impl Scene {
         self.said.1 = u32::MAX;
         self.looks_target(st, Some(cg));
         let b = ms();
-        self.pose_for_impostor();
-        cloth::step_fast(self);
+        self.pose_for_impostor(0.0);
+        cloth::step_fast(self, 0.0);
         self.hero_ready = true;
         self.grown = None;
         if cfg!(test) {
@@ -1285,7 +1285,8 @@ impl Scene {
     }
 
     // Build exact posed body cage on demand right before baking an impostor tile (~0.35 ms, zero Piece::new cost!).
-    pub fn pose_for_impostor(&mut self) {
+    // dt: they sit or lie near by, and are drawn in full with the time going on; 0 for a picture of them
+    pub fn pose_for_impostor(&mut self, dt: f32) {
         if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
             let pose = self.rig.dress_current(&self.d, &self.rest, b, m, self.clock, self.wide);
             self.pose = self.settled(pose);
@@ -1297,7 +1298,7 @@ impl Scene {
         self.close_hand();
         self.d.skin(&self.rest, &self.pose, &mut self.body);
         if !self.cloth.pieces.is_empty() {
-            cloth::step_fast(self);
+            cloth::step_fast(self, dt);
         }
     }
 
@@ -2093,6 +2094,11 @@ pub fn run(w: u32, h: u32, a: &[String]) {
         s.cloth.read("top","shirt");
         s.cloth.read("bottom","trousers");
     }
+    // --wear "dress,leggings"
+    if let Some((top, bottom)) = arg("--wear").and_then(|w| w.split_once(',')) {
+        s.cloth.read("top", top);
+        s.cloth.read("bottom", bottom);
+    }
     if arg("--mix").is_some() {
         s.mix_parts();
     }
@@ -2128,8 +2134,24 @@ pub fn run(w: u32, h: u32, a: &[String]) {
         Some("act") => act::check(&mut s, arg("--walk").map_or("2 stop 0", |t| t), num("--rate", 60.0), arg("--out").map(|x| x.as_str())),
         // creator still out.png [--person "muscle=1,legs.weight=0.9"] [--yaw ..] [--move 1] [--time 3.2]
         Some("still") => {
-            for _ in 0..(num("--time", 2.0) * 60.0) as usize {
-                s.step(1.0 / 60.0);
+            // --sit 0.455, --lie 0.545: on something as high as that, after the first half of the time
+            let on = arg("--sit").or(arg("--lie")).and_then(|h| h.parse::<f32>().ok());
+            let n = (num("--time", 2.0) * 60.0) as usize;
+            for i in 0..n {
+                // --fall 0 to 3 (with --stage 1): they collapse, after half of the time
+                if let (Some(way), true) = (arg("--fall"), i == n / 2) {
+                    println!("falls: {:?}", act::collapse_it(&mut s, way.parse().unwrap_or(0)));
+                }
+                let Some(high) = on else { s.step(1.0 / 60.0); continue };
+                let (lie, seat) = (arg("--lie").is_some(), crate::world::to_abs2(s.place) - glam::DVec2::Y * 0.5);
+                let at = if lie { seat - glam::DVec2::Y * 0.3 } else { seat };
+                let mut on = settle::Settle { at, high, way: if lie { 1.57 } else { 0.0 }, lie, edge: (seat, 0.0), k: 0.0 };
+                on.k = ((i as f32 / 60.0 - n as f32 / 120.0) / on.takes()).clamp(0.0, 1.0);
+                s.step_pre_phys(1.0 / 60.0);
+                s.settle = Some(on);
+                let p = std::mem::replace(&mut s.pose, human::Pose { r: vec![], t: vec![], blink: 0.0 });
+                s.pose = s.settled(p);
+                s.step_post_phys(1.0 / 60.0);
             }
             if s.cloth.pieces.is_empty() && s.cloth.worn.iter().any(Option::is_some) { s.step(0.0); }
             if let Some(path)=arg("--export") {
