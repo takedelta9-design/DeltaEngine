@@ -13,6 +13,7 @@ const K_BARK: u32 = 9u;
 const K_SIGNAL: u32 = 10u;
 const K_TEXT: u32 = 11u;
 const K_PANEL: u32 = 12u;
+const K_STONE: u32 = 13u;
 struct Thing { at: vec3<f32>, turn: f32, size: f32, col: u32, own: u32, more: u32 }
 @group(0) @binding(330) var<storage, read> things: array<Thing>;
 struct KIn { @location(0) at: vec3<f32>, @location(1) n: vec4<f32>, @location(2) col: vec4<f32>, @location(3) uv: vec2<f32>, @location(4) which: u32 }
@@ -187,6 +188,11 @@ fn fs_kit(in: KV) -> @location(0) vec4<f32> {
                 s.alb = mix(vec3<f32>(0.6), s.alb, clamp((0.97 - max(abs(q.x), abs(q.y))) / e, 0.0, 1.0));
             }
             s.glow = s.alb * night * 1.1;
+        }
+        case 13u: {
+            // rain has run down it
+            let run = vnoise(vec2<f32>((in.at.x + in.at.z) * 5.0 + f32(in.which.x & 63u), in.at.y * 0.7)) * 0.6 + vnoise(in.at.xy * 2.3 + in.at.zz) * 0.4;
+            s = plain(in.own * (0.72 + 0.5 * run), n, 0.75);
         }
         default: { s.rough = 0.55; }
     }

@@ -25,6 +25,7 @@ pub const BARK: u8 = 9;
 pub const SIGNAL: u8 = 10; // red, amber, green, walk, stop: which in col.r
 pub const TEXT: u8 = 11; // a name of the city written on it
 pub const PANEL: u8 = 12; // lit from behind at night
+pub const STONE: u8 = 13; // takes the colour of the thing, dull and weathered
 #[derive(Clone, Copy)]
 pub struct M(pub [f32; 3], pub u8);
 const IRON: M = M([0.035, 0.040, 0.042], DULL);
@@ -45,6 +46,7 @@ kinds!(
     LampTall, LampLow, SignalPost, SignalArm, WalkPost, NamePost, Bench, Bin, Hydrant, Cabinet, Bollard, Bikes, Shelter, Grate, Meter,
     Tree0, Tree1, Tree2, Tree3,
     Hatch, Saloon, Estate, Offroad, Van, Taxi,
+    Column, Tank, Cooler, Vent, Dish, Mast, Stack,
 );
 pub const CARS: [Kind; 6] = [Kind::Hatch, Kind::Saloon, Kind::Estate, Kind::Offroad, Kind::Van, Kind::Taxi];
 pub const TREES: [Kind; 4] = [Kind::Tree0, Kind::Tree1, Kind::Tree2, Kind::Tree3];
@@ -205,12 +207,15 @@ fn car(c: &Car, taxi: bool, lod: usize) -> Soup {
     let half = c.wide * 0.5;
     let arch = c.wheel + 0.055;
     // where the body is cut across: denser round the wheels and where the line bends
-    let mut at: Vec<f32> = c.top.iter().map(|p| p.0).collect();
-    at.extend([c.glass.0, c.glass.1, c.screen.0, c.screen.1, 0.14, 0.55, c.long - 0.12, c.long - 0.3].iter().filter(|x| **x < c.long));
+    let mut at: Vec<f32> = if lod < 2 { c.top.iter().map(|p| p.0).collect() } else { vec![0.0, 0.30, c.long - 0.10, c.long] };
+    at.extend([c.screen.0, c.screen.1].iter().filter(|x| **x < c.long));
+    if lod < 2 {
+        at.extend([c.glass.0, c.glass.1, 0.14, 0.55, c.long - 0.12, c.long - 0.3].iter().filter(|x| **x < c.long));
+    }
     if c.rear.0 < c.long {
         at.extend([c.rear.0, c.rear.1]);
     }
-    for w in [c.axles.0, c.axles.1] {
+    for w in [c.axles.0, c.axles.1].iter().filter(|_| lod < 2) {
         let n = [9, 5, 3][lod];
         at.extend((0..n).map(|k| w - arch * (std::f32::consts::PI * k as f32 / (n - 1) as f32).cos()));
     }
@@ -255,12 +260,14 @@ fn car(c: &Car, taxi: bool, lod: usize) -> Soup {
         let (a, b) = (ring(w[0]), ring(w[1]));
         let mid = (w[0] + w[1]) * 0.5;
         let door = fine && c.doors.iter().any(|d| (d - mid).abs() < 0.004);
-        for k in 0..9 {
+        // (from far away: the side, the window, the roof)
+        let steps: &[(usize, usize)] = if lod < 2 { &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9)] } else { &[(2, 5), (5, 6), (6, 7), (7, 9)] };
+        for &(k, up) in steps {
             let m = match k {
                 0 => BLACK,
                 1 => if under(mid) { BLACK } else { M([0.02, 0.02, 0.022], DULL) },
                 2 if door => gap,
-                2 => if under(mid) { M([0.016, 0.016, 0.017], DULL) } else { BODYM },
+                2 => if under(mid) && lod < 2 { M([0.016, 0.016, 0.017], DULL) } else { BODYM },
                 3..=5 if door => gap,
                 6 if mid > c.glass.0 && mid < c.glass.1 => if c.posts.iter().any(|p| (p - mid).abs() < 0.046) && fine { M([0.01, 0.01, 0.012], PAINT) } else { DARKGLASS },
                 7 | 8 if mid > c.screen.0 && mid < c.screen.1 || mid > c.rear.0 && mid < c.rear.1 => if k == 7 { BODYM } else { DARKGLASS },
@@ -268,7 +275,7 @@ fn car(c: &Car, taxi: bool, lod: usize) -> Soup {
             };
             for s in [1.0f32, -1.0] {
                 let f = |p: Vec3| Vec3::new(p.x * s, p.y, p.z);
-                let q = [f(a[k]), f(b[k]), f(b[k + 1]), f(a[k + 1])];
+                let q = [f(a[k]), f(b[k]), f(b[up]), f(a[up])];
                 o.quad(if s > 0.0 { q } else { [q[3], q[2], q[1], q[0]] }, m);
             }
         }
@@ -481,6 +488,77 @@ fn model(k: Kind, lod: usize) -> Soup {
                 o.bx([-0.05, 1.0, 0.05], [0.05, 1.2, 0.12], M([0.75, 0.55, 0.05], PAINT));
             }
         }
+        // ---- on roofs, and what holds up a gable
+        Kind::Column => {
+            // eight metres with its foot and its head; it swells a little
+            let c = M([1.0; 3], STONE);
+            let n = [20, 10, 6][lod];
+            o.bx([-0.62, 0.0, -0.62], [0.62, 0.22, 0.62], c);
+            o.turned(Vec3::Y * 0.22, Vec3::Y * 7.55, &[(0.0, 0.0), (0.0, 0.56), (0.03, 0.56), (0.045, 0.47), (0.35, 0.475), (0.70, 0.435), (0.96, 0.39), (0.965, 0.44), (1.0, 0.54), (1.0, 0.0)], n, c);
+            o.bx([-0.60, 7.55, -0.60], [0.60, 8.0, 0.60], c);
+        }
+        Kind::Tank => {
+            // of wood on legs of steel, with a pointed lid: how old houses keep up the pressure
+            let (c, n) = (M([1.0; 3], STONE), [16, 10, 6][lod]);
+            for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                o.tube(Vec3::new(x * 1.05, 0.0, z * 1.05), Vec3::new(x * 0.95, 2.6, z * 0.95), 0.07, 0.07, 4, IRON);
+                if fine {
+                    o.tube(Vec3::new(x * 1.03, 0.4, z * 1.03), Vec3::new(-z * 0.97, 2.2, x * 0.97), 0.025, 0.025, 4, IRON);
+                }
+            }
+            o.bx([-1.25, 2.6, -1.25], [1.25, 2.72, 1.25], IRON);
+            o.turned(Vec3::Y * 2.72, Vec3::Y * 6.0, &[(0.0, 0.0), (0.0, 1.55), (1.0, 1.48), (1.0, 0.0)], n, c);
+            if fine {
+                (0..6).for_each(|k| { let y = 2.95 + k as f32 * 0.52; o.turned(Vec3::Y * y, Vec3::Y * (y + 0.05), &[(0.0, 1.5), (0.0, 1.565), (1.0, 1.565), (1.0, 1.5)], n, IRON) });
+            }
+            o.turned(Vec3::Y * 6.0, Vec3::Y * 7.15, &[(0.0, 0.0), (0.0, 1.66), (1.0, 0.02), (1.0, 0.0)], n, M([0.12, 0.125, 0.13], DULL));
+        }
+        Kind::Cooler => {
+            let c = M([1.0; 3], STONE);
+            o.bx([-1.1, 0.0, -0.75], [-0.95, 0.25, 0.75], IRON);
+            o.bx([0.95, 0.0, -0.75], [1.1, 0.25, 0.75], IRON);
+            o.bx([-1.15, 0.25, -0.8], [1.15, 1.45, 0.8], c);
+            for x in [-0.56, 0.56] {
+                o.turned(Vec3::new(x, 1.45, 0.0), Vec3::new(x, 1.62, 0.0), &[(0.0, 0.47), (1.0, 0.47), (1.0, 0.41), (0.3, 0.39), (0.3, 0.0)], if fine { 14 } else { 6 }, M([0.05, 0.05, 0.052], DULL));
+            }
+            if fine {
+                // (the ribs one sees at its sides)
+                for k in 0..7 {
+                    let y = 0.38 + k as f32 * 0.14;
+                    o.bx([-1.0, y, 0.8], [1.0, y + 0.05, 0.815], M([0.08, 0.08, 0.082], DULL));
+                    o.bx([-1.0, y, -0.815], [1.0, y + 0.05, -0.8], M([0.08, 0.08, 0.082], DULL));
+                }
+            }
+        }
+        Kind::Vent => {
+            let c = M([1.0; 3], STONE);
+            o.turned(Vec3::ZERO, Vec3::Y * 0.8, &[(0.0, 0.0), (0.0, 0.14), (1.0, 0.14), (1.0, 0.0)], n, c);
+            o.turned(Vec3::Y * 0.72, Vec3::Y * 0.98, &[(0.0, 0.0), (0.0, 0.26), (0.55, 0.26), (1.0, 0.05), (1.0, 0.0)], n, c);
+        }
+        Kind::Dish => {
+            let c = M([1.0; 3], STONE);
+            o.tube(Vec3::ZERO, Vec3::Y * 0.9, 0.03, 0.03, 4, GREY);
+            // it looks up to the south
+            o.turned(Vec3::new(0.0, 0.92, 0.02), Vec3::new(0.0, 1.02, 0.17), &[(0.0, 0.0), (0.15, 0.20), (0.6, 0.36), (1.0, 0.43), (0.62, 0.36), (0.2, 0.18), (0.08, 0.0)], if fine { 14 } else { 7 }, c);
+            if fine {
+                o.tube(Vec3::new(0.0, 0.62, 0.10), Vec3::new(0.0, 1.20, 0.52), 0.012, 0.012, 4, GREY);
+            }
+        }
+        Kind::Mast => {
+            o.tube(Vec3::ZERO, Vec3::Y * 5.2, 0.05, 0.02, if fine { 6 } else { 3 }, GREY);
+            for (y, w) in [(4.6, 0.5), (4.1, 0.62), (3.2, 0.42)] {
+                o.bx([-w, y, -0.012], [w, y + 0.025, 0.012], GREY);
+                if fine {
+                    (-3..=3).for_each(|k| { let x = k as f32 * w / 3.3; o.bx([x - 0.008, y - 0.14, -0.008], [x + 0.008, y + 0.16, 0.008], GREY) });
+                }
+            }
+        }
+        Kind::Stack => {
+            // of bricks, on a square foot
+            let (c, n) = (M([1.0; 3], STONE), [20, 12, 8][lod]);
+            o.bx([-1.5, 0.0, -1.5], [1.5, 3.2, 1.5], c);
+            o.turned(Vec3::Y * 3.2, Vec3::Y * 23.0, &[(0.0, 0.0), (0.0, 1.36), (0.93, 0.92), (0.935, 1.06), (0.985, 1.10), (1.0, 1.0), (1.0, 0.72), (0.96, 0.70), (0.96, 0.0)], n, c);
+        }
         Kind::WalkPost => {
             o.tube(Vec3::ZERO, Vec3::Y * 2.9, 0.055, 0.05, n, GREY);
             head(&mut o, Vec3::new(0.0, 2.2, 0.15), fine, true);
@@ -634,6 +712,9 @@ pub fn footprint(k: Kind) -> Vec2 {
         Kind::Bikes => Vec2::new(0.95, 0.85),
         Kind::Tree0 | Kind::Tree1 | Kind::Tree2 | Kind::Tree3 => Vec2::splat(0.15),
         Kind::Grate => Vec2::ZERO,
+        Kind::Column => Vec2::splat(0.6),
+        Kind::Tank | Kind::Stack => Vec2::splat(1.4),
+        Kind::Cooler => Vec2::new(1.15, 0.8),
         Kind::Bin => Vec2::splat(0.22),
         _ => Vec2::splat(0.1),
     }
@@ -648,7 +729,7 @@ pub fn make() -> Kit {
         let mut lods = [(0, 0); LODS];
         lods[0] = model(*k, 0).into(&mut kit.v, &mut kit.i);
         lods[1] = model(*k, 1).into(&mut kit.v, &mut kit.i);
-        lods[2] = if CARS.contains(k) || TREES.contains(k) { model(*k, 2).into(&mut kit.v, &mut kit.i) } else { lods[1] };
+        lods[2] = if CARS.contains(k) || TREES.contains(k) || matches!(k, Kind::Column | Kind::Tank | Kind::Stack) { model(*k, 2).into(&mut kit.v, &mut kit.i) } else { lods[1] };
         let (a, n) = lods[1];
         let wide = kit.i[a as usize..(a + n) as usize].iter().map(|i| Vec3::from(kit.v[*i as usize].at).length()).fold(0.0, f32::max);
         let (swap, reach) = match k {
@@ -659,6 +740,12 @@ pub fn make() -> Kit {
             Kind::NamePost => (30.0, 130.0),
             _ if CARS.contains(k) => (38.0, 700.0),
             Kind::Grate => (12.0, 60.0),
+            Kind::Column => (40.0, 900.0),
+            Kind::Tank => (70.0, 1400.0),
+            Kind::Stack => (120.0, 2600.0),
+            Kind::Mast => (45.0, 500.0),
+            Kind::Cooler => (40.0, 420.0),
+            Kind::Vent | Kind::Dish => (30.0, 220.0),
             _ => (25.0, 160.0),
         };
         kit.models.push(Model { lods, swap: [swap, swap * 3.4], reach, wide });
