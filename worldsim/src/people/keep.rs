@@ -149,7 +149,7 @@ macro_rules! keep_one_of {
 }
 pub(super) use keep;
 
-keep_one_of!(Cause: None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood, Killed, Bitten);
+keep_one_of!(Cause: None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood, Killed);
 keep_one_of!(Kind: Wed, Move, Found, Taken, Came, End);
 keep_one_of!(Why: Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid, Grew, Sacked, Quit);
 keep_one_of!(Ended: Open, Broke, NoHeir, Empty);
