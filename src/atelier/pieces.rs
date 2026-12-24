@@ -52,6 +52,7 @@ struct Piece {
     hooks: Vec<Hook>, // or these, of a design
     held: Vec<Vec3>,  // where they are
     stuff: usize,
+    made: Fabric, // what it is made of, all of it together
     age: f32, // seconds it has been on
     sewn: bool,
     home: Vec<Home>, // once it is on: what carries every point
@@ -110,9 +111,9 @@ impl Rack {
         let on = [(self.sheet, "sheet"), (self.skirt, "skirt")].iter().filter(|p| p.0).map(|p| p.1).collect::<Vec<_>>().join(" + ");
         format!("cloth: {} in {}   J sheet  K skirt  L stuff", if on.is_empty() { "nothing" } else { &on }, FABRICS[self.stuff].name)
     }
-    // the pieces as the card drew them: points, triangles, places a picture ago, how many indices
-    pub fn drawn(&self) -> [Option<(&wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, u32)>; 3] {
-        self.on.each_ref().map(|p| p.as_ref().map(|p| (&p.sim.verts, &p.sim.index, &p.sim.old, p.sim.indices)))
+    // the pieces as the card drew them: points, triangles, places a picture ago, what does not change, how many indices
+    pub fn drawn(&self) -> [Option<(&wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, u32)>; 3] {
+        self.on.each_ref().map(|p| p.as_ref().map(|p| (&p.sim.verts, &p.sim.index, &p.sim.old, &p.sim.paint, p.sim.indices)))
     }
 }
 
@@ -162,23 +163,25 @@ pub fn step(s: &mut Scene, dt: f32) {
                     r.dressing = true;
                     continue;
                 }
-                let (cloth, grips, hooks) = match k {
-                    0 => (sheet(s), vec![], vec![]),
-                    1 => { let (c, g) = skirt(s, &r.tris, &out); (c, g, vec![]) }
+                let f = &FABRICS[stuff];
+                let (cloth, grips, hooks, mesh) = match k {
+                    0 => { let c = sheet(s); let m = dress::Mesh::plain(&c, f); (c, vec![], vec![], m) }
+                    1 => { let (c, g) = skirt(s, &r.tris, &out); let m = dress::Mesh::plain(&c, f); (c, g, vec![], m) }
                     _ => {
                         let (p, hold) = r.design.as_ref().unwrap();
-                        let Some((c, h)) = lay(s, p, *hold) else { continue };
-                        (c, vec![], h)
+                        let Some((c, h, m)) = lay(s, p, *hold) else { continue };
+                        (c, vec![], h, m)
                     }
                 };
+                let made = cloth.mean(f);
                 let sewn = k == 2 && r.design.as_ref().is_some_and(|d| !d.0.seams.is_empty() && d.1 != Hold::Flat);
-                let sim = gpu::Sim::new(&dv, &cloth, &FABRICS[stuff], s.body.len());
+                let sim = gpu::Sim::new(&dv, &q, &cloth, f, &mesh, s.body.len());
                 let mut joins = vec![vec![]; cloth.pos.len()];
                 for t in &cloth.tris {
                     (0..3).for_each(|k| joins[t[k] as usize].extend([t[(k + 1) % 3], t[(k + 2) % 3]]));
                 }
                 let held = cloth.pins.iter().map(|p| p.1).collect();
-                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff, age: 0.0, sewn, home: vec![], were: vec![], joins, cloth }));
+                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff, made, age: 0.0, sewn, home: vec![], were: vec![], joins, cloth }));
             }
             let p = r.on[k].as_mut().unwrap();
             for (held, g) in p.held.iter_mut().zip(&p.grips) {
@@ -221,7 +224,7 @@ pub fn step(s: &mut Scene, dt: f32) {
                 p.sim.carry(&q, &all);
                 p.were = now;
             }
-            p.sim.step(&dv, &q, dt, &FABRICS[p.stuff], &body, &around, &p.held);
+            p.sim.step(&dv, &q, dt, &p.made, &body, &around, &p.held);
         }
         r.was.clone_from(&s.body);
     }
@@ -356,7 +359,7 @@ pub fn under(s: &Scene) -> Option<(usize, usize, f32)> {
 // A piece sewn to itself is a tube: it begins bent round what it was drawn over, the seam on the far side. If it is sewn to something else too
 // it is turned so that those seams are nearest (a sleeve: its own seam goes under the arm). beside: points of it, and where they are sewn to.
 // For each of its points the place, seen from the piece's side: x to the right, y up, z towards who looks. None: it is no tube
-fn tube(s: &Scene, p: &pattern::Pattern, i: usize, c: &pattern::Cut, seen: &[Vec3], beside: &[(usize, Vec3)]) -> Option<Vec<Vec3>> {
+fn tube(s: &Scene, p: &pattern::Pattern, i: usize, c: &pattern::Cut, seen: &[Vec3], beside: &[(usize, Vec3)], pressed: Option<&pattern::Drawn>) -> Option<Vec<Vec3>> {
     let piece = &p.pieces[i];
     let line = |r: &pattern::Run| -> Vec<Vec2> { p.edges(r).iter().flat_map(|e| piece.edge(*e).line(12)).collect() };
     let sew = p.all().into_iter().find(|t| {
@@ -426,6 +429,23 @@ fn tube(s: &Scene, p: &pattern::Pattern, i: usize, c: &pattern::Cut, seen: &[Vec
         let m = box_[*full.iter().min_by_key(|f| f.abs_diff(k)).unwrap()];
         [(m[0] + m[1]) * 0.5, (m[1] - m[0]) * 0.5, (m[2] + m[3]) * 0.5, (m[3] - m[2]) * 0.5]
     }).collect();
+    // pleats that are ironed in lie folded from the start: how far round a place is then, and how high it lies on the others
+    let folded = |t: f32| -> (f32, f32) {
+        let Some(d) = pressed else { return (t, 0.0) };
+        let q = |k: usize| { let p = d.line[k].0; let u = p.dot(up); let (l, r) = (edge(&a, u), edge(&b, u)); (p.dot(side) - l) / (r - l).max(0.02) };
+        let mut best = (f32::MAX, t, 0.0);
+        for k in 1..d.line.len() {
+            let (x, y) = (q(k - 1), q(k));
+            let w = ((t - x) / if (y - x).abs() < 1e-6 { 1e-6 } else { y - x }).clamp(0.0, 1.0);
+            let off = (x + (y - x) * w - t).abs();
+            if off < best.0 {
+                let (m, n) = (d.lie[k - 1], d.lie[k]);
+                best = (off, m[1] + (n[1] - m[1]) * w, m[2] + (n[2] - m[2]) * w);
+            }
+        }
+        // (the pleats may count from the other side)
+        if (d.lie[d.lie.len() - 1][0] - d.lie[0][0]) * (q(d.line.len() - 1) - q(0)) < 0.0 { (1.0 - best.1, best.2) } else { (best.1, best.2) }
+    };
     let place = |q: Vec2, by: f32| {
         let (u, x) = (q.dot(up), q.dot(side));
         let k = ((u - lo) / (hi - lo).max(1e-4) * N as f32 - 0.5).clamp(0.0, (N - 1) as f32);
@@ -435,9 +455,10 @@ fn tube(s: &Scene, p: &pattern::Pattern, i: usize, c: &pattern::Cut, seen: &[Vec
         // an oval round the body with some room, wider if there is more cloth than that
         let (mut rx, mut rz) = (m[1] + 0.02, m[3] + 0.02);
         let round = std::f32::consts::PI * (2.0 * (rx * rx + rz * rz)).sqrt();
-        let more = ((r - l) / round).max(1.0);
-        (rx, rz) = (rx * more, rz * more);
-        let angle = std::f32::consts::TAU * ((x - (l + r) * 0.5) / (r - l).max(0.02)).clamp(-0.5, 0.5) + by;
+        let more = ((r - l) * pressed.map_or(1.0, |d| d.share) / round).max(1.0);
+        let (t, high) = folded(((x - l) / (r - l).max(0.02)).clamp(0.0, 1.0));
+        (rx, rz) = (rx * more + high * 0.006, rz * more + high * 0.006);
+        let angle = std::f32::consts::TAU * (t - 0.5) + by;
         let flat = side * (m[0] + angle.sin() * rx) + up * u;
         flat.extend(m[2] + angle.cos() * rz)
     };
@@ -450,7 +471,7 @@ fn bunched(there: Vec<Vec3>, piece: &pattern::Piece, c: &pattern::Cut, drawn: &[
     const WAVE: f32 = 0.05; // of cloth in one
     const LAYER: f32 = 0.006;
     // the elastic gathers by itself, where it is: a line that goes nowhere
-    let elastic: Vec<pattern::Drawn> = piece.edges().enumerate().filter(|(e, _)| piece.elastic(*e) < 0.93).map(|(e, g)| pattern::Drawn { piece: 0, line: g.line(48).into_iter().map(|q| (q, None, 0.0)).collect(), share: piece.elastic(e), pleats: false }).collect();
+    let elastic: Vec<pattern::Drawn> = piece.edges().enumerate().filter(|(e, _)| piece.elastic(*e) < 0.93).map(|(e, g)| pattern::Drawn { piece: 0, line: g.line(48).into_iter().map(|q| (q, None, 0.0)).collect(), share: piece.elastic(e), pleats: false, press: false, lie: vec![] }).collect();
     let all: Vec<&pattern::Drawn> = drawn.iter().copied().chain(&elastic).collect();
     if all.is_empty() {
         return there;
@@ -475,25 +496,43 @@ fn bunched(there: Vec<Vec3>, piece: &pattern::Piece, c: &pattern::Cut, drawn: &[
             let k = 1.0 / (far + 0.005).powi(2);
             sum += k;
             // pleats keep their folds a long way down, gathers open soon
-            let left = (-far / if d.pleats { 0.5 } else { 0.25 }).exp();
+            let left = if d.press { 1.0 } else { (-far / if d.pleats { 0.5 } else { 0.25 }).exp() };
             by += to * left * k;
             // as high as a wave has to be to hold the cloth there is
             let wave = gone / (gone / WAVE).round().max(1.0);
             let high = (wave * d.share / std::f32::consts::PI * (1.0 / d.share - 1.0).sqrt()).min(0.012) * (-far / 0.12).exp();
             up += k * if d.pleats { layer * LAYER * left } else { high * (1.0 - (along / wave * std::f32::consts::TAU).cos()) };
         }
+        if round && all.iter().any(|d| d.press) { return *at }
         *at + if round { Vec3::ZERO } else { (by / sum).extend(0.0) } + *way * (up / sum)
     }).collect()
 }
+// how high every point of a piece lies in the pleats it is sewn into: 0 to 6
+fn heights(c: &pattern::Cut, drawn: &[pattern::Drawn], i: usize) -> Vec<u32> {
+    let l: Vec<&pattern::Drawn> = drawn.iter().filter(|d| d.piece == i && d.pleats).collect();
+    c.flat.iter().map(|q| l.iter().map(|d| {
+        let mut best = (f32::MAX, 0.0);
+        for w in d.line.windows(2) {
+            let side = w[1].0 - w[0].0;
+            let t = ((*q - w[0].0).dot(side) / side.length_squared().max(1e-12)).clamp(0.0, 1.0);
+            let far = q.distance(w[0].0 + side * t);
+            if far < best.0 { best = (far, w[0].2 + (w[1].2 - w[0].2) * t) }
+        }
+        if d.press || best.0 < 0.08 { (best.1 * 3.0).round() as u32 } else { 0 }
+    }).max().unwrap_or(0)).collect()
+}
 // The pieces of a design put up round the person, each a little off the skin of what it was drawn over; points that are sewn together are one
 // from the start, halfway between where the two sides are. None: there is not one that can be cut
-fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)> {
+fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>, dress::Mesh)> {
     let folk = standing(s);
     let (at, turn) = stand(s);
     let at = at + Vec3::Y * s.rest.floor;
     let (cuts, same, drawn) = p.cut_all();
     let (mut pos, mut tris, mut uv, mut pins, mut snug) = (vec![], vec![], vec![], vec![], vec![]);
     let mut keep: Vec<u32> = vec![];
+    let creases = p.creases();
+    let (mut stuff, mut layer): (Vec<u8>, Vec<u32>) = (vec![], vec![]);
+    let mut out: Vec<Vec3> = vec![];
     let mut put: Vec<(bool, Vec2, Vec2)> = vec![];
     let mut first = vec![0u32; cuts.len()];
     let mut n = 0;
@@ -502,6 +541,15 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         n += c.as_ref().map_or(0, |c| c.flat.len() as u32);
     }
     let mut laid: Vec<Option<Vec<Vec3>>> = vec![None; cuts.len()];
+    // what lies on top of other pieces of its layer (a pocket, the upper half of a button placket)
+    let mut rank = vec![0u8; cuts.len()];
+    for (i, c) in cuts.iter().enumerate() {
+        let Ok(c) = c else { continue };
+        let on: std::collections::BTreeSet<usize> = c.flat.iter().step_by(3).filter_map(|q| p.beneath(i, *q)).filter(|j| p.pieces[*j].layer == p.pieces[i].layer).collect();
+        rank[i] = on.iter().map(|j| rank[*j] + 1).max().unwrap_or(0).min(7);
+    }
+    let mut ways: Vec<Option<Vec<Vec3>>> = vec![None; cuts.len()];
+    let q0 = Vec3::ZERO;
     let sleeve = |i: usize| p.seams.iter().any(|s| s.a.piece == i && s.b.piece == i);
     // (tubes last: they turn towards what they are sewn to)
     let order: Vec<usize> = (0..cuts.len()).filter(|i| !sleeve(*i)).chain((0..cuts.len()).filter(|i| sleeve(*i))).collect();
@@ -517,17 +565,19 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         // one over the other in the order they were drawn
         let under = put.iter().filter(|q| q.0 == back && q.1.cmplt(hi).all() && lo.cmplt(q.2).all()).count();
         put.push((back, lo, hi));
-        let z = if deep == f32::MIN { 0.12 } else { deep } + 0.022 + 0.009 * under as f32;
+        let z = if deep == f32::MIN { 0.12 } else { deep } + 0.022 + 0.009 * under as f32 + 0.012 * piece.layer as f32;
+        let own: Vec<&pattern::Drawn> = drawn.iter().filter(|d| d.piece == i).collect();
         let round = if hold == Hold::Flat { None } else {
             let beside: Vec<(usize, Vec3)> = same.iter().flat_map(|[a, b]| [(a, b), (b, a)]).filter(|(a, b)| a.0 == i && b.0 != i).filter_map(|(a, b)| Some((a.1 as usize, see(laid[b.0].as_ref()?[b.1 as usize])))).collect();
-            tube(s, p, i, c, &seen, &beside)
+            tube(s, p, i, c, &seen, &beside, own.iter().find(|d| d.press).copied())
         };
         let there = c.flat.iter().enumerate().map(|(k, q)| {
             // (perfectly flat it would not know which way to fold first)
             let wave = 0.0015 * ((q.x * 61.0).sin() + (q.x * 23.0 + q.y * 17.0).sin());
             round.as_ref().map_or(q.extend(z + wave), |r| r[k])
         }).collect::<Vec<Vec3>>();
-        let there = if hold == Hold::Flat { there } else { bunched(there, piece, c, &drawn.iter().filter(|d| d.piece == i).collect::<Vec<_>>(), round.is_some()) };
+        ways[i] = Some(normals(&there, &c.tris).into_iter().map(|w| see(w + q0) - see(q0)).collect());
+        let there = if hold == Hold::Flat { there } else { bunched(there, piece, c, &own, round.is_some()) };
         let there = there.into_iter().map(see).collect();
         laid[i] = Some(there);
     }
@@ -537,7 +587,10 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         uv.extend(c.tris.iter().map(|t| t.map(|i| c.flat[i as usize])));
         tris.extend(c.tris.iter().map(|t| t.map(|k| k + first[i])));
         snug.extend(piece.snug(c, ELASTIC));
-        if drawn.iter().any(|d| d.piece == i && d.pleats) {
+        stuff.extend(vec![p.look(i).stuff as u8; c.tris.len()]);
+        layer.extend(heights(c, &drawn, i).into_iter().map(|h| piece.layer as u32 * 64 + rank[i] as u32 * 8 + h));
+        out.extend(ways[i].take().unwrap());
+        if drawn.iter().any(|d| d.piece == i && d.pleats) || creases[i].iter().any(|l| l.press != 0.0) {
             keep.extend(first[i]..pos.len() as u32);
         }
         // sewn pieces hold each other: only what was pinned on purpose is held in the air
@@ -550,6 +603,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
     if pos.is_empty() {
         return None;
     }
+    let mut names: Vec<u32> = (0..pos.len() as u32).collect();
     if hold != Hold::Flat && !same.is_empty() {
         // which points are one: each group is known by its first
         let mut one: Vec<u32> = (0..pos.len() as u32).collect();
@@ -596,12 +650,20 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         tris.retain(|_| kept(&mut i));
         uv.retain(|_| kept(&mut j));
         snug.retain(|_| kept(&mut k));
+        let mut m = 0;
+        stuff.retain(|_| kept(&mut m));
+        // (sewn to each other, both belong to the lower)
+        let was = std::mem::replace(&mut layer, vec![u32::MAX; pos.len()]);
+        let ways = std::mem::replace(&mut out, vec![Vec3::ZERO; pos.len()]);
+        ways.iter().zip(&name).for_each(|(w, i)| out[*i as usize] += *w);
+        was.iter().zip(&name).for_each(|(l, i)| layer[*i as usize] = layer[*i as usize].min(*l));
         keep.iter_mut().for_each(|i| *i = name[*i as usize]);
         for q in &mut pins {
             q.0 = name[q.0 as usize];
         }
         pins.sort_unstable();
         pins.dedup_by_key(|q| q.0);
+        names = name;
     }
     pos.iter_mut().for_each(|q| *q = at + turn * *q);
     let root = s.d.bone("root");
@@ -610,6 +672,18 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         snug.iter().enumerate().filter_map(|(t, e)| Some((t, (*e)?))).for_each(|(t, (way, share))| cloth.snug(t, way, share));
     }
     keep.into_iter().for_each(|i| cloth.keep[i as usize] = true);
+    (cloth.stuff, cloth.order) = (stuff, layer);
+    cloth.out = out.iter().map(|w| turn * w.normalize_or_zero()).collect();
+    let name = |i: usize, k: u32| names[(first[i] + k) as usize];
+    if hold != Hold::Flat {
+        for (i, c) in cuts.iter().enumerate() {
+            let Ok(c) = c else { continue };
+            for (l, on) in creases[i].iter().zip(&c.lines).filter(|l| l.0.press != 0.0) {
+                cloth.press(&on.iter().map(|k| name(i, *k)).collect::<Vec<_>>(), l.press);
+            }
+        }
+    }
+    let mesh = dress::Mesh::new(p, &cuts, &name, hold != Hold::Flat);
     let mut hooks = vec![];
     for (i, whole) in pins {
         let q = cloth.pos[i as usize];
@@ -618,7 +692,7 @@ fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth, Vec<Hook>)
         hooks.push(Hook { bone, off: s.pose.r[bone].inverse() * (q - s.pose.t[bone]) });
         cloth.pin(i, q);
     }
-    Some((cloth, hooks))
+    Some((cloth, hooks, mesh))
 }
 
 fn sheet(s: &Scene) -> Cloth {

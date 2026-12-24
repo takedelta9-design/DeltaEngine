@@ -48,18 +48,19 @@ pub struct Draw {
     pipe: wgpu::RenderPipeline,
     sun: wgpu::RenderPipeline,
     vb: std::cell::RefCell<Option<(wgpu::Buffer, wgpu::Buffer, u64, u64)>>,
+    paint: std::cell::RefCell<Option<wgpu::Buffer>>, // of cloth: what does not change of its points
     n: std::cell::Cell<u32>,
     seen: std::cell::Cell<u32>,
     old: std::cell::RefCell<(Vec<[f32; 3]>, Option<wgpu::Buffer>)>, // where the points were the last time, and the same on the GPU (trail.rs)
 }
 impl Draw {
     pub fn new(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool) -> Draw {
-        Draw::made(dv, g0, hdr, reverse_z, "vs_held_sun")
+        Draw::made(dv, g0, hdr, reverse_z, false)
     }
-    fn made(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool, sun: &str) -> Draw {
+    fn made(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool, cloth: bool) -> Draw {
         let m = dv.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("in hand"), source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", crate::daylight::human(reverse_z), include_str!("inhand.wgsl")).into()) });
         let pl = dv.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("in hand"), bind_group_layouts: &[Some(g0)], immediate_size: 0 });
-        let vb = vertex_layout();
+        let vb = [Some(vertex_layout()), Some(crate::atelier::dress::paint_layout())];
         let pipe = |vs: &str, fs: Option<&str>, shadow: bool| {
             let t = Some(wgpu::ColorTargetState { format: hdr, blend: None, write_mask: wgpu::ColorWrites::ALL });
             let targets = [t.clone(), t.clone(), t];
@@ -67,7 +68,7 @@ impl Draw {
             dv.render_pipe(&wgpu::RenderPipelineDescriptor {
                 label: Some(vs),
                 layout: Some(&pl),
-                vertex: wgpu::VertexState { module: &m, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[Some(vb.clone())] },
+                vertex: wgpu::VertexState { module: &m, entry_point: Some(vs), compilation_options: Default::default(), buffers: if cloth && !shadow { &vb } else { &vb[..1] } },
                 primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
                 depth_stencil: Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(true), depth_compare: Some(cmp), stencil: Default::default(), bias: Default::default() }),
                 multisample: wgpu::MultisampleState { count: if shadow { 1 } else { 4 }, ..Default::default() },
@@ -76,14 +77,15 @@ impl Draw {
                 cache: None,
             })
         };
-        Draw { pipe: pipe("vs_held", Some("fs_held"), false), sun: pipe(sun, None, true), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
+        let (vs, fs, sun) = if cloth { ("vs_cloth", "fs_cloth", "vs_cloth_sun") } else { ("vs_held", "fs_held", "vs_held_sun") };
+        Draw { pipe: pipe(vs, Some(fs), false), sun: pipe(sun, None, true), paint: Default::default(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
     }
-    // the same for cloth (atelier): only its shadow is thrown differently
+    // the same for cloth (atelier/dress.rs): it has prints and threads, and its shadow is thrown differently
     pub fn cloth(dv: &wgpu::Device, g0: &wgpu::BindGroupLayout, hdr: wgpu::TextureFormat, reverse_z: bool) -> Draw {
-        Draw::made(dv, g0, hdr, reverse_z, "vs_cloth_sun")
+        Draw::made(dv, g0, hdr, reverse_z, true)
     }
     pub fn clone_shared(&self) -> Draw {
-        Draw { pipe: self.pipe.clone(), sun: self.sun.clone(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
+        Draw { pipe: self.pipe.clone(), sun: self.sun.clone(), paint: Default::default(), vb: Default::default(), n: Default::default(), seen: std::cell::Cell::new(u32::MAX), old: Default::default() }
     }
     // the thing as it is now, onto the GPU
     pub fn ready(&self, dv: &wgpu::Device, q: &wgpu::Queue, h: &Held) {
@@ -121,10 +123,11 @@ impl Draw {
         }
     }
     // points and triangles that are on the card already (the cloth of atelier)
-    pub fn adopt(&self, what: Option<(&wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, u32)>) {
-        let Some((v, ix, old, n)) = what else { return self.n.set(0) };
+    pub fn adopt(&self, what: Option<(&wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, &wgpu::Buffer, u32)>) {
+        let Some((v, ix, old, paint, n)) = what else { return self.n.set(0) };
         *self.vb.borrow_mut() = Some((v.clone(), ix.clone(), 0, 0));
         self.old.borrow_mut().1 = Some(old.clone());
+        *self.paint.borrow_mut() = Some(paint.clone());
         self.n.set(n);
     }
     pub fn show_trail(&self, p: &mut wgpu::RenderPass) {
@@ -140,6 +143,9 @@ impl Draw {
         let (Some(b), n @ 1..) = (b.as_ref(), self.n.get()) else { return };
         p.set_pipeline(if shadow { &self.sun } else { &self.pipe });
         p.set_vertex_buffer(0, b.0.slice(..));
+        if let Some(c) = self.paint.borrow().as_ref().filter(|_| !shadow) {
+            p.set_vertex_buffer(1, c.slice(..));
+        }
         p.set_index_buffer(b.1.slice(..), wgpu::IndexFormat::Uint32);
         p.draw_indexed(0..n, 0, 0..1);
     }

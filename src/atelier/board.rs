@@ -527,7 +527,7 @@ impl Board {
                 } else {
                     let at = self.snap(hand, None);
                     if self.pen.last().is_none_or(|k| k.at.distance(at) > 0.004) {
-                        self.pen.push(Knot { at, bend: None, pin: false, pull: 1.0, id: 0 });
+                        self.pen.push(Knot { at, ..super::pattern::knot(0.0, 0.0) });
                         let n = self.pen.len();
                         // a curve that was begun at the last point ends here
                         if let Some(b) = n.checked_sub(2).and_then(|i| self.pen[i].bend.as_mut()) {

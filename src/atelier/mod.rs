@@ -8,8 +8,10 @@
 //!   touch    the skin itself (every triangle of the body, moving between two pictures), the cloth itself (points against triangles,
 //!            each staying on the side it was on), the floor and what somebody sits on
 //!   design   the flat pieces somebody draws and how they are filled with triangles (pattern.rs), and the board they are drawn on (board.rs)
+//!   dress    what is drawn: the cloth with its thickness and its prints, and the stitches, buttons and zips on it (dress.rs, inhand.wgsl)
 //! Test pieces, and how all of it sits in the creator: pieces.rs
 pub mod board;
+pub mod dress;
 pub mod gpu;
 pub mod pattern;
 pub mod pieces;
@@ -32,11 +34,20 @@ pub struct Fabric {
     pub calm: f32,     // how fast its own movement dies, 1/s
     pub colour: [f32; 3],
     pub made: u32,     // what it shines like (inhand.wgsl)
+    pub thick: f32,    // metres
+    pub weave: u32,    // what its threads look like from close by (inhand.wgsl): 0 smooth, 1 plain, 2 twill, 3 knitted, 4 grain, 5 pile
 }
-pub const FABRICS: [Fabric; 3] = [
-    Fabric { name: "silk", density: 0.08, stretch: 3000.0, shear: 25.0, bend: 4.0e-7, friction: 0.22, air: 1.3, calm: 0.25, colour: [0.32, 0.015, 0.035], made: 2 },
-    Fabric { name: "cotton", density: 0.16, stretch: 6000.0, shear: 140.0, bend: 8.0e-6, friction: 0.5, air: 1.0, calm: 0.5, colour: [0.50, 0.42, 0.28], made: 0 },
-    Fabric { name: "denim", density: 0.42, stretch: 20000.0, shear: 900.0, bend: 1.6e-4, friction: 0.65, air: 0.7, calm: 1.2, colour: [0.028, 0.062, 0.155], made: 3 },
+pub const FABRICS: [Fabric; 10] = [
+    Fabric { name: "silk", density: 0.08, stretch: 3000.0, shear: 25.0, bend: 4.0e-7, friction: 0.22, air: 1.3, calm: 0.25, colour: [0.32, 0.015, 0.035], made: 2, thick: 0.0004, weave: 0 },
+    Fabric { name: "cotton", density: 0.16, stretch: 6000.0, shear: 140.0, bend: 8.0e-6, friction: 0.5, air: 1.0, calm: 0.5, colour: [0.50, 0.42, 0.28], made: 0, thick: 0.0007, weave: 1 },
+    Fabric { name: "denim", density: 0.42, stretch: 20000.0, shear: 900.0, bend: 1.6e-4, friction: 0.65, air: 0.7, calm: 1.2, colour: [0.028, 0.062, 0.155], made: 3, thick: 0.0013, weave: 2 },
+    Fabric { name: "linen", density: 0.19, stretch: 9000.0, shear: 170.0, bend: 2.2e-5, friction: 0.5, air: 1.0, calm: 0.6, colour: [0.60, 0.53, 0.40], made: 1, thick: 0.0008, weave: 1 },
+    Fabric { name: "jersey", density: 0.18, stretch: 700.0, shear: 90.0, bend: 3.0e-6, friction: 0.5, air: 0.9, calm: 0.6, colour: [0.30, 0.31, 0.33], made: 0, thick: 0.0008, weave: 3 },
+    Fabric { name: "knit", density: 0.36, stretch: 450.0, shear: 80.0, bend: 3.0e-5, friction: 0.6, air: 0.8, calm: 1.2, colour: [0.42, 0.20, 0.08], made: 4, thick: 0.0030, weave: 3 },
+    Fabric { name: "wool", density: 0.32, stretch: 7000.0, shear: 220.0, bend: 6.0e-5, friction: 0.6, air: 0.8, calm: 1.0, colour: [0.060, 0.062, 0.070], made: 4, thick: 0.0019, weave: 2 },
+    Fabric { name: "velvet", density: 0.30, stretch: 5000.0, shear: 120.0, bend: 1.5e-5, friction: 0.6, air: 0.8, calm: 0.9, colour: [0.035, 0.012, 0.085], made: 4, thick: 0.0016, weave: 5 },
+    Fabric { name: "leather", density: 0.70, stretch: 26000.0, shear: 3500.0, bend: 4.0e-4, friction: 0.7, air: 0.6, calm: 1.8, colour: [0.045, 0.022, 0.012], made: 5, thick: 0.0016, weave: 4 },
+    Fabric { name: "canvas", density: 0.48, stretch: 24000.0, shear: 1600.0, bend: 3.0e-4, friction: 0.65, air: 0.7, calm: 1.5, colour: [0.22, 0.20, 0.11], made: 1, thick: 0.0014, weave: 1 },
 ];
 pub fn fabric(name: &str) -> Option<usize> {
     FABRICS.iter().position(|f| f.name.eq_ignore_ascii_case(name))
@@ -65,6 +76,8 @@ pub struct Hinge {
     pub v: [u32; 4],
     pub k: [f32; 4],
     pub area: f32,
+    pub tris: [u32; 2],
+    pub fold: f32, // a crease ironed in: how far it is folded, radians, outwards above 0. 0: flat
 }
 
 // a piece as cut and held: what the card starts from
@@ -80,6 +93,9 @@ pub struct Cloth {
     pub soft: Vec<f32>,   // of each triangle: how much softer than the fabric (1: as it is)
     pub keep: Vec<bool>,  // of each point: near a crease that is meant
     pub grip: Vec<bool>,  // of each point: it does not slide on the skin
+    pub stuff: Vec<u8>,   // of each triangle: which fabric. Empty: whatever the solver is told
+    pub order: Vec<u32>,  // of each point: what lies over what. 64 for every layer of clothing, 8 for what is on top within it, and how high it is in a pleat
+    pub out: Vec<Vec3>,   // of each point: away from the body, when it is put on. Empty: nobody said
     pub close: Vec<Vec<u32>>, // the points two edges or fewer away: they are not "the cloth touching itself"
 }
 
@@ -123,7 +139,7 @@ impl Cloth {
             let cot = |p: Vec2, q: Vec2| p.dot(q) / p.perp_dot(q).abs().max(1e-9);
             let (c01, c02) = (cot(x1 - x0, x2 - x0), cot(x1 - x0, x3 - x0));
             let (c03, c04) = (cot(x0 - x1, x2 - x1), cot(x0 - x1, x3 - x1));
-            hinges.push(Hinge { v: [a, b, tris[t0][c0], tris[t1][c1]], k: [c03 + c04, c01 + c02, -c01 - c03, -c02 - c04], area: area[t0] + area[t1] });
+            hinges.push(Hinge { v: [a, b, tris[t0][c0], tris[t1][c1]], k: [c03 + c04, c01 + c02, -c01 - c03, -c02 - c04], area: area[t0] + area[t1], tris: [t0 as u32, t1 as u32], fold: 0.0 });
         }
         let mut ring: Vec<Vec<u32>> = vec![vec![]; n];
         for &(a, b) in sides.keys() {
@@ -139,7 +155,29 @@ impl Cloth {
             })
             .collect();
         let (soft, grip, keep) = (vec![1.0; area.len()], vec![false; n], vec![false; n]);
-        Cloth { pos, tris, uv, soft, keep, grip, pins: vec![], leash: vec![], rest, area, hinges, close }
+        Cloth { pos, tris, uv, stuff: vec![], order: vec![0; n], out: vec![], soft, keep, grip, pins: vec![], leash: vec![], rest, area, hinges, close }
+    }
+    // A crease along these points: folded over by so many degrees, outwards above 0
+    pub fn press(&mut self, line: &[u32], by: f32) {
+        let edges: std::collections::HashSet<(u32, u32)> = line.windows(2).map(|w| (w[0].min(w[1]), w[0].max(w[1]))).collect();
+        for h in self.hinges.iter_mut().filter(|h| edges.contains(&(h.v[0].min(h.v[1]), h.v[0].max(h.v[1])))) {
+            // (does its first triangle go round the way the edge goes?)
+            let t = self.tris[h.tris[0] as usize];
+            let with = (0..3).any(|k| t[k] == h.v[0] && t[(k + 1) % 3] == h.v[1]);
+            h.fold = by.to_radians() * if with { 1.0 } else { -1.0 };
+        }
+    }
+    // which fabric a triangle is, and all of them together as one
+    pub fn of(&self, t: usize, f: &Fabric) -> Fabric {
+        self.stuff.get(t).map_or(*f, |s| FABRICS[*s as usize])
+    }
+    pub fn mean(&self, f: &Fabric) -> Fabric {
+        if self.stuff.is_empty() {
+            return *f;
+        }
+        let all: f32 = self.area.iter().sum();
+        let of = |what: &dyn Fn(&Fabric) -> f32| self.stuff.iter().zip(&self.area).map(|(s, a)| what(&FABRICS[*s as usize]) * a).sum::<f32>() / all;
+        Fabric { density: of(&|f| f.density), friction: of(&|f| f.friction), air: of(&|f| f.air), calm: of(&|f| f.calm), ..*f }
     }
     pub fn pin(&mut self, i: u32, at: Vec3) {
         self.pos[i as usize] = at;
@@ -200,11 +238,11 @@ impl Cloth {
         moved.into_iter().collect()
     }
     // kilograms at every point
-    pub fn mass(&self, density: f32) -> Vec<f32> {
+    pub fn mass(&self, f: &Fabric) -> Vec<f32> {
         let mut mass = vec![0.0f32; self.pos.len()];
-        for (t, a) in self.tris.iter().zip(&self.area) {
+        for (k, (t, a)) in self.tris.iter().zip(&self.area).enumerate() {
             for &i in t {
-                mass[i as usize] += a * density / 3.0;
+                mass[i as usize] += a * self.of(k, f).density / 3.0;
             }
         }
         mass

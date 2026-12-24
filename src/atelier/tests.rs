@@ -13,7 +13,7 @@ fn card() -> (wgpu::Device, wgpu::Queue) {
 // `pictures` of it, then where the points are and how fast they go
 fn run(c: &Cloth, f: &Fabric, body: &Body, pictures: usize) -> (Vec<Vec3>, Vec<Vec3>) {
     let (dv, q) = card();
-    let mut sim = gpu::Sim::new(&dv, c, f, body.now.len());
+    let mut sim = gpu::Sim::new(&dv, &q, c, f, &dress::Mesh::plain(c, f), body.now.len());
     let held: Vec<Vec3> = c.pins.iter().map(|p| p.1).collect();
     for _ in 0..pictures {
         sim.step(&dv, &q, 1.0 / 60.0, f, body, &Around::default(), &held);
@@ -131,7 +131,7 @@ fn how_long_it_takes() {
     let (dv, q) = card();
     for n in [53, 61] {
         let c = square(n, 1.3, Vec3::new(0.0, 0.83, 0.0));
-        let mut sim = gpu::Sim::new(&dv, &c, &FABRICS[1], p.len());
+        let mut sim = gpu::Sim::new(&dv, &q, &c, &FABRICS[1], &dress::Mesh::plain(&c, &FABRICS[1]), p.len());
         let t0 = std::time::Instant::now();
         for _ in 0..300 {
             sim.step(&dv, &q, 1.0 / 60.0, &FABRICS[1], &body, &Around::default(), &[]);
@@ -139,4 +139,45 @@ fn how_long_it_takes() {
         }
         println!("{} points: {:.2} ms a picture, the card and waiting for it", n * n, t0.elapsed().as_secs_f64() * 1000.0 / 300.0);
     }
+}
+// two halves of a strip with a crease between them, held at one end in the air: it folds the way it was ironed, and not through itself
+#[test]
+fn a_crease_folds_the_way_it_was_ironed() {
+    for by in [90.0f32, -90.0, 150.0] {
+        let (nx, ny) = (13, 5);
+        let (pos, tris, uv) = pieces::grid(nx, ny, false, |i, j| Vec2::new(i as f32, j as f32) * 0.01, |i, j| Vec3::new(i as f32 * 0.01, 1.0 + j as f32 * 0.01, 0.0002 * (i * j % 3) as f32));
+        let mut c = Cloth::new(pos, tris, uv);
+        c.press(&(0..ny as u32).map(|j| j * nx as u32 + 6).collect::<Vec<_>>(), by);
+        for j in 0..ny as u32 {
+            for i in 0..2 {
+                c.pin(j * nx as u32 + i, c.pos[(j * nx as u32 + i) as usize]);
+            }
+        }
+        let (pos, _) = run(&c, &FABRICS[1], &NOTHING, 240);
+        let at = |i: usize| pos[2 * nx + i];
+        let (a, b) = ((at(6) - at(5)).normalize(), (at(7) - at(6)).normalize());
+        // (seen from +z, outwards: a crease outwards goes back from there)
+        let is = a.cross(b).y.atan2(a.dot(b)).to_degrees();
+        assert!((is - by).abs() < 35.0, "folded by {is}, ironed for {by}");
+    }
+}
+// a pocket is held all round, its opening is free; what is written is read back
+#[test]
+fn a_pocket_is_sewn_down_and_everything_is_kept_in_the_file() {
+    let text = "pattern 1\nfabric denim\npiece layer 1\n  0.0 0.0 trim zip\n  0.4 0.0\n  0.4 0.5\n  0.0 0.5\n  look wool 102030 405060 tartan 0.0500 45.0\n  line 0.20000 0.00000 0.20000 0.50000 -60.0\n  button 0.05000 0.40000 0.0150 ffffff\n  held 0.10000 0.10000 12 0.0100 0.0200 0.0300\npiece layer 1\n  0.1 0.35\n  0.1 0.2 down trim stitch\n  0.25 0.2 down trim stitch\n  0.25 0.35 trim double\n";
+    let p = pattern::Pattern::read(text).unwrap();
+    assert_eq!(pattern::Pattern::read(&p.text()), Some(p.clone()));
+    let (cuts, same, _) = p.cut_all();
+    assert!(cuts.iter().all(|c| c.is_ok()));
+    let (a, b) = (cuts[0].as_ref().unwrap(), cuts[1].as_ref().unwrap());
+    assert!(same.len() > 12);
+    for [(i, x), (j, y)] in &same {
+        assert_eq!((*i, *j), (1, 0));
+        assert!(b.flat[*x as usize].distance(a.flat[*y as usize]) < 0.008);
+        assert!(b.along[1].contains(x) || b.along[2].contains(x));
+    }
+    let mesh = dress::Mesh::new(&p, &cuts, &|i, k| k + if i == 0 { 0 } else { a.flat.len() as u32 }, true);
+    let n = (a.flat.len() + b.flat.len()) as u32;
+    assert!(mesh.spots.iter().all(|s| s.v.iter().all(|v| *v < n) && s.off.iter().chain(&s.out).all(|x| x.is_finite())));
+    assert!(mesh.ix.iter().all(|i| (*i as usize) < mesh.spots.len()) && mesh.paint.len() == mesh.spots.len());
 }

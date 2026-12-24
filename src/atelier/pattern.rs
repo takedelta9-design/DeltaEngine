@@ -4,6 +4,8 @@
 //! behind, y is the height above the floor: where a piece is drawn is where it hangs. A piece can be the same on both sides of a line
 //! (`fold`): then only one half is kept, from the line round to the line again, and the other follows it.
 //! A seam joins two stretches of outline, of two pieces or of one. Its ends are named by the points they lie at, so it lives through changes.
+//! Inside a piece there are straight lines (pressed creases, rows of stitches) and buttons; an edge can be trimmed, or sewn down on the piece
+//! it lies on (a pocket). Every piece can have a fabric, colours and a print of its own, and lies in a layer: a higher one is worn over a lower.
 //! `cut` fills a piece with even triangles for the solver, and says which of their points lie along which edge (for sewing).
 use glam::Vec2;
 use spade::Triangulation;
@@ -17,11 +19,65 @@ pub struct Knot {
     pub pin: bool,               // held in the air when the piece hangs
     pub pull: f32,               // elastic along the edge from here to the next: how long it wants to be, a share of how long it is cut. 1: none
     pub id: u32,                 // its name within the piece, for the seams
+    pub trim: Trim,              // what is sewn along the edge from here to the next
+    pub tack: bool,              // that edge is sewn down on the piece under it
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Trim {
+    #[default]
+    None,
+    Stitch,
+    Double,
+    Zip,
+    Piping,
+}
+pub const TRIMS: [(Trim, &str); 5] = [(Trim::None, "none"), (Trim::Stitch, "stitch"), (Trim::Double, "double"), (Trim::Zip, "zip"), (Trim::Piping, "piping")];
+// a line inside a piece
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Line {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub press: f32, // a crease, folded this far: degrees, 180 is flat on itself, below 0 it goes inwards. 0: only a row of stitches
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Button {
+    pub at: Vec2,
+    pub wide: f32, // metres across
+    pub colour: [u8; 3],
+}
+// a place of the piece that somebody pinned to the body: the point of the skin, and how far off it on the body as modelled
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Held {
+    pub at: Vec2,
+    pub v: u32,
+    pub off: glam::Vec3,
+}
+pub const PRINTS: [&str; 10] = ["plain", "stripes", "hoops", "check", "tartan", "dots", "diamonds", "flowers", "camouflage", "fade"];
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Look {
+    pub stuff: usize, // of FABRICS
+    pub colour: [u8; 3],
+    pub second: [u8; 3], // of the print
+    pub print: usize,    // of PRINTS
+    pub size: f32,       // metres from one to the next
+    pub turn: f32,       // degrees
+}
+impl Look {
+    pub fn plain(stuff: usize) -> Look {
+        let colour = super::FABRICS[stuff].colour.map(|c| (c.powf(1.0 / 2.2) * 255.0).round() as u8);
+        Look { stuff, colour, second: [236, 230, 218], print: 0, size: 0.04, turn: 0.0 }
+    }
 }
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Piece {
     pub knots: Vec<Knot>,
     pub fold: Option<f32>, // the x of the line it is the same on both sides of; the knots begin and end on it
+    pub look: Option<Look>, // None: the fabric of the pattern, as it is
+    pub layer: i32,         // 0: next to the skin
+    // (of a piece that is the same on both sides: those of the kept half)
+    pub lines: Vec<Line>,
+    pub buttons: Vec<Button>,
+    pub held: Vec<Held>,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct Pattern {
@@ -46,6 +102,7 @@ pub struct Seam {
     pub b: Run,
     pub turn: bool,
     pub pleats: i32, // the longer side lies in this many folds, below 0 the other way over; 0: it is gathered evenly
+    pub press: bool, // and they are ironed in, all the way down
 }
 // Where a stretch is sewn to a shorter one: the points along it, where each of them goes (None: not on this side of the person), and how high
 // it lies on the others (0..2, pleats). share: how much shorter the other side is
@@ -54,6 +111,8 @@ pub struct Drawn {
     pub line: Vec<(Vec2, Option<Vec2>, f32)>,
     pub share: f32,
     pub pleats: bool,
+    pub press: bool,
+    pub lie: Vec<[f32; 3]>, // of pleats, along `line`: how far along the long side, the short side, and how high it lies there (`folds`)
 }
 // how pleats lie: how far along the long side (0..1), how far along the short one that is, and how high it lies there
 fn folds(pleats: i32, share: f32) -> Vec<[f32; 3]> {
@@ -84,7 +143,20 @@ fn on(l: &[[f32; 3]], x: f32) -> [f32; 3] {
 
 pub const MOST: i32 = 80; // pleats in a seam
 pub fn knot(x: f32, y: f32) -> Knot {
-    Knot { at: Vec2::new(x, y), bend: None, pin: false, pull: 1.0, id: 0 }
+    Knot { at: Vec2::new(x, y), bend: None, pin: false, pull: 1.0, id: 0, trim: Trim::None, tack: false }
+}
+// the place that share of the way along a chain of lines
+pub fn share(l: &[Vec2], t: f32) -> Vec2 {
+    let all: f32 = l.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = all * t;
+    for w in l.windows(2) {
+        let d = w[0].distance(w[1]);
+        if d >= left && d > 0.0 {
+            return w[0].lerp(w[1], left / d);
+        }
+        left -= d;
+    }
+    l.last().copied().unwrap_or_default()
 }
 fn over(p: Vec2, line: f32) -> Vec2 {
     Vec2::new(2.0 * line - p.x, p.y)
@@ -162,7 +234,7 @@ impl Edge {
 
 impl Piece {
     pub fn new(knots: Vec<Knot>) -> Piece {
-        let mut p = Piece { knots, fold: None };
+        let mut p = Piece { knots, ..Piece::default() };
         p.name();
         p
     }
@@ -177,7 +249,7 @@ impl Piece {
         let (m, r) = ((a + b) * 0.5, (b - a) * 0.5);
         let k = 0.5522848;
         let (x, y) = (Vec2::new(r.x, 0.0), Vec2::new(0.0, r.y));
-        let one = |at: Vec2, p: Vec2, q: Vec2| Knot { at, bend: Some([p * k, q * k]), pin: false, pull: 1.0, id: 0 };
+        let one = |at: Vec2, p: Vec2, q: Vec2| Knot { at, bend: Some([p * k, q * k]), pin: false, pull: 1.0, id: 0, trim: Trim::None, tack: false };
         Piece::new(vec![one(m + x, y, x), one(m + y, -x, y), one(m - x, -y, -x), one(m - y, x, -y)])
     }
 
@@ -238,6 +310,36 @@ impl Piece {
     pub fn set_pull(&mut self, e: usize, to: f32) {
         let k = self.own_edge(e).0;
         self.knots[k].pull = to;
+    }
+    // the knot that says what the edge is like
+    pub fn edge_knot(&mut self, e: usize) -> &mut Knot {
+        let k = self.own_edge(e).0;
+        &mut self.knots[k]
+    }
+    pub fn trim(&self, e: usize) -> Trim {
+        self.knots[self.own_edge(e).0].trim
+    }
+    pub fn tacked(&self, e: usize) -> bool {
+        self.knots[self.own_edge(e).0].tack
+    }
+    // the lines and buttons on both sides
+    pub fn all_lines(&self) -> Vec<Line> {
+        self.lines.iter().flat_map(|l| [Some(*l), self.fold.filter(|f| (l.a.x - f).abs() + (l.b.x - f).abs() > 0.004).map(|f| Line { a: over(l.a, f), b: over(l.b, f), press: l.press })]).flatten().collect()
+    }
+    pub fn all_buttons(&self) -> Vec<Button> {
+        self.buttons.iter().flat_map(|b| [Some(*b), self.fold.filter(|f| (b.at.x - f).abs() > 0.004).map(|f| Button { at: over(b.at, f), ..*b })]).flatten().collect()
+    }
+    // a place of the piece as it is kept: on the half that is
+    pub fn kept(&self, q: Vec2) -> Vec2 {
+        match self.fold {
+            Some(f) if (q.x - f) * (self.knots.iter().map(|k| k.at.x - f).sum::<f32>()) < 0.0 => over(q, f),
+            _ => q,
+        }
+    }
+    fn inner(&mut self, go: impl Fn(Vec2) -> Vec2) {
+        self.lines.iter_mut().for_each(|l| (l.a, l.b) = (go(l.a), go(l.b)));
+        self.buttons.iter_mut().for_each(|b| b.at = go(b.at));
+        self.held.iter_mut().for_each(|b| b.at = go(b.at));
     }
     // where the elastic is: every triangle of a cut within this far of an edge that has it, the way that edge runs there and how much it pulls
     pub fn snug(&self, c: &Cut, wide: f32) -> Vec<Option<(Vec2, f32)>> {
@@ -305,7 +407,7 @@ impl Piece {
         let next = self.knots[(k + 1) % self.knots.len()].at;
         let here = self.knots[k];
         let g = Edge { a: here.at, b: next, bend: here.bend };
-        let mut new = Knot { at: g.at(t), bend: None, pin: false, pull: here.pull, id: self.knots.iter().map(|k| k.id).max().unwrap_or(0) + 1 };
+        let mut new = Knot { at: g.at(t), bend: None, pin: false, pull: here.pull, id: self.knots.iter().map(|k| k.id).max().unwrap_or(0) + 1, trim: here.trim, tack: here.tack };
         if let Some([p, q]) = here.bend {
             let (a, b, c, d) = (g.a, g.a + p, g.b + q, g.b);
             let (ab, bc, cd) = (a.lerp(b, t), b.lerp(c, t), c.lerp(d, t));
@@ -339,6 +441,7 @@ impl Piece {
     }
     pub fn shift(&mut self, by: Vec2) {
         self.knots.iter_mut().for_each(|k| k.at += by);
+        self.inner(|q| q + by);
         self.fold = self.fold.map(|f| f + by.x);
     }
     // turned round its middle. (On the fold it cannot be: the line is upright)
@@ -351,6 +454,7 @@ impl Piece {
             k.at = m + r.rotate(k.at - m);
             k.bend = k.bend.map(|b| b.map(|h| r.rotate(h)));
         }
+        self.inner(|q| m + r.rotate(q - m));
         true
     }
     // seen in a mirror that stands at x
@@ -361,6 +465,9 @@ impl Piece {
             k.bend = k.bend.map(|b| b.map(flip));
         }
         p.fold = p.fold.map(|f| 2.0 * x - f);
+        p.inner(|q| over(q, x));
+        // (pinned to the left arm on the left: its copy is pinned by hand)
+        p.held.clear();
         p
     }
     // An edge as long as asked. The edge and its curve grow or shrink as they are; the far end moves (the near one if the far one is on the fold)
@@ -441,6 +548,9 @@ impl Piece {
         let one = |l: &Vec<Knot>| l.len() == 2 && l[0].bend.is_some_and(|b| b[0].x + b[1].x > 0.0);
         let l = [half(a, b), half(b, a)].into_iter().find(|l| right(l) || one(l)).ok_or("the middle line has to go through the piece just once")?;
         (self.knots, self.fold) = (l, Some(x));
+        // (what is on the other half goes: it would be there twice)
+        self.lines.retain(|l| l.a.x + l.b.x >= 2.0 * x - 1e-4);
+        self.buttons.retain(|b| b.at.x >= x - 1e-4);
         let last = self.knots.len() - 1;
         (self.knots[last].bend, self.knots[last].pull) = (None, 1.0);
         // (level where it goes over the line, or there would be a corner)
@@ -450,7 +560,8 @@ impl Piece {
     }
     pub fn fold_off(&mut self) {
         if self.fold.is_some() {
-            let l = (0..self.count()).map(|i| Knot { at: self.at(i), bend: self.edge(i).bend, pull: self.elastic(i), ..self.knots[self.own(i).0] }).collect();
+            let l = (0..self.count()).map(|i| Knot { at: self.at(i), bend: self.edge(i).bend, pull: self.elastic(i), trim: self.trim(i), tack: self.tacked(i), ..self.knots[self.own(i).0] }).collect();
+            (self.lines, self.buttons) = (self.all_lines(), self.all_buttons());
             (self.knots, self.fold) = (l, None);
             self.name();
         }
@@ -494,10 +605,32 @@ pub struct Cut {
     pub flat: Vec<Vec2>,
     pub tris: Vec<[u32; 3]>,
     pub along: Vec<Vec<u32>>, // for every edge of the outline: the points on it, both ends too
+    pub lines: Vec<Vec<u32>>, // for every line that was asked for: the points on it
+    pub dots: Vec<Option<u32>>, // for every place that was asked for: the point there. None: it is not on the piece
+}
+impl Cut {
+    // the triangle a place is in and its share of each corner; for one just beside the cloth the nearest
+    pub fn find(&self, q: Vec2) -> (usize, [f32; 3]) {
+        let mut best = (0, [1.0, 0.0, 0.0], f32::MIN);
+        for (i, t) in self.tris.iter().enumerate() {
+            let [a, b, c] = t.map(|v| self.flat[v as usize]);
+            let all = (b - a).perp_dot(c - a);
+            let w = [(b - q).perp_dot(c - q) / all, (c - q).perp_dot(a - q) / all, (a - q).perp_dot(b - q) / all];
+            let least = w[0].min(w[1]).min(w[2]);
+            if least > best.2 {
+                best = (i, w, least);
+                if least >= 0.0 {
+                    break;
+                }
+            }
+        }
+        (best.0, best.1)
+    }
 }
 
 // gap: how far apart its points are. marks: where on an edge they have to be (shares of its length, 0 to 1), for those that are sewn
-pub fn cut(p: &Piece, gap: f32, marks: &[Vec<f32>]) -> Result<Cut, &'static str> {
+// lines: stretches of straight line whose points it has to have, and edges between them; dots: single places
+pub fn cut(p: &Piece, gap: f32, marks: &[Vec<f32>], lines: &[[Vec2; 2]], dots: &[Vec2]) -> Result<Cut, &'static str> {
     let n = p.count();
     if n < 2 || p.area() < 0.0004 {
         return Err("too small");
@@ -531,6 +664,26 @@ pub fn cut(p: &Piece, gap: f32, marks: &[Vec<f32>]) -> Result<Cut, &'static str>
         let t = ((q - a).dot(d) / d.length_squared()).clamp(0.0, 1.0);
         q.distance_squared(a + d * t) > gap * gap * 0.36
     });
+    // a place that is wanted: a point there, unless there is one so near that it can serve
+    let want = |flat: &mut Vec<Vec2>, q: Vec2, near: f32| -> Option<u32> {
+        let i = (0..flat.len()).min_by(|a, b| flat[*a].distance_squared(q).total_cmp(&flat[*b].distance_squared(q)))?;
+        if flat[i].distance(q) < near * gap {
+            return Some(i as u32);
+        }
+        // (none so near the outline that nothing fits between)
+        (inside(&edge, q) && (0..rim).all(|i| { let (a, d) = (edge[i], edge[(i + 1) % rim] - edge[i]); q.distance(a + d * ((q - a).dot(d) / d.length_squared()).clamp(0.0, 1.0)) > 0.12 * gap })).then(|| { flat.push(q); flat.len() as u32 - 1 })
+    };
+    let mut ties: Vec<(u32, u32)> = vec![];
+    let lines: Vec<Vec<u32>> = lines.iter().map(|[a, b]| {
+        let n = (a.distance(*b) / gap).round().max(1.0) as usize;
+        let mut l: Vec<u32> = (0..=n).filter_map(|i| want(&mut flat, a.lerp(*b, i as f32 / n as f32), if i == 0 || i == n { 0.55 } else { 0.35 })).collect();
+        l.dedup();
+        ties.extend(l.windows(2).map(|w| (w[0], w[1])));
+        l
+    }).collect();
+    let dots: Vec<Option<u32>> = dots.iter().map(|q| want(&mut flat, *q, 0.4)).collect();
+    let set = flat.len();
+    let fixed: Vec<Vec2> = flat[rim..].to_vec();
     // inside: rows of points, every other row half a step over, so that the triangles are nearly all alike
     let (lo, hi) = edge.iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), q| (a.min(*q), b.max(*q)));
     let up = gap * 0.8660254;
@@ -539,12 +692,12 @@ pub fn cut(p: &Piece, gap: f32, marks: &[Vec<f32>]) -> Result<Cut, &'static str>
     for j in -rows..=rows {
         for i in -cols..=cols {
             let q = mid + Vec2::new((i as f32 + if j % 2 != 0 { 0.5 } else { 0.0 }) * gap, j as f32 * up);
-            if inside(&edge, q) && free(q) {
+            if inside(&edge, q) && free(q) && fixed.iter().all(|f| f.distance_squared(q) > gap * gap * 0.36) {
                 flat.push(q);
             }
         }
     }
-    let mut tris = fill(&flat, rim)?;
+    let mut tris = fill(&flat, rim, &ties)?;
     // those near the outline move to the middle of their neighbours: no thin triangles there
     for _ in 0..3 {
         let mut sum = vec![(Vec2::ZERO, 0.0f32); flat.len()];
@@ -556,18 +709,19 @@ pub fn cut(p: &Piece, gap: f32, marks: &[Vec<f32>]) -> Result<Cut, &'static str>
                 }
             }
         }
-        for i in rim..flat.len() {
+        for i in set..flat.len() {
             if sum[i].1 > 0.0 {
                 flat[i] = sum[i].0 / sum[i].1;
             }
         }
-        tris = fill(&flat, rim)?;
+        tris = fill(&flat, rim, &ties)?;
     }
-    Ok(Cut { flat, tris, along })
+    Ok(Cut { flat, tris, along, lines, dots })
 }
 
 // Delaunay triangles between the points, the first `rim` of which are the outline, in turn
-fn fill(flat: &[Vec2], rim: usize) -> Result<Vec<[u32; 3]>, &'static str> {
+// ties: other points with an edge between them
+fn fill(flat: &[Vec2], rim: usize, ties: &[(u32, u32)]) -> Result<Vec<[u32; 3]>, &'static str> {
     const BAD: &str = "it cannot be filled with cloth";
     let mut t = spade::ConstrainedDelaunayTriangulation::<spade::Point2<f64>>::new();
     let mut who = vec![];
@@ -584,6 +738,12 @@ fn fill(flat: &[Vec2], rim: usize) -> Result<Vec<[u32; 3]>, &'static str> {
             return Err(BAD);
         }
         t.add_constraint(a, b);
+    }
+    for (a, b) in ties {
+        let (a, b) = (who[*a as usize], who[*b as usize]);
+        if a != b && t.can_add_constraint(a, b) {
+            t.add_constraint(a, b);
+        }
     }
     let edge = &flat[..rim];
     let l: Vec<[u32; 3]> = t
@@ -688,7 +848,7 @@ impl Pattern {
         if self.edges(&a).is_empty() || self.edges(&b).is_empty() || self.touch(&a, &b) {
             return None;
         }
-        self.seams.push(Seam { a, b, turn: false, pleats: 0 });
+        self.seams.push(Seam { a, b, turn: false, pleats: 0, press: false });
         self.clean();
         Some(self.seams.len() - 1)
     }
@@ -800,11 +960,55 @@ impl Pattern {
         let (a, b) = (self.long(&s.a), self.long(&s.b));
         a.min(b) / a.max(b).max(1e-6)
     }
+    // The creases that are ironed in: those drawn on a piece, and those of pressed pleats, from the seam straight on over the piece
+    pub fn creases(&self) -> Vec<Vec<Line>> {
+        let mut o: Vec<Vec<Line>> = self.pieces.iter().map(|p| p.all_lines()).collect();
+        for s in self.all().iter().filter(|s| s.press && s.pleats != 0 && self.share(s) < 0.95) {
+            let l = self.long(&s.a) < self.long(&s.b);
+            let (r, back) = if l { (&s.b, self.reversed(s)) } else { (&s.a, false) };
+            let p = &self.pieces[r.piece];
+            let line: Vec<Vec2> = self.edges(r).iter().flat_map(|e| p.edge(*e).line(32)).collect();
+            let edge = p.outline();
+            let round = if p.left() { 1.0 } else { -1.0 };
+            for f in folds(s.pleats, self.share(s)).windows(3).filter(|w| w[1][2] != w[0][2] || w[1][2] != w[2][2]) {
+                let (x, turns) = (f[1][0], (f[1][1] - f[0][1]) * (f[2][1] - f[1][1]) < 0.0);
+                if !turns {
+                    continue;
+                }
+                let x = if back { 1.0 - x } else { x };
+                let from = share(&line, x);
+                let way = (share(&line, (x + 0.02).min(1.0)) - share(&line, (x - 0.02).max(0.0))).normalize_or(Vec2::X).perp() * round;
+                // to where it leaves the piece
+                let mut far = f32::MAX;
+                for i in 0..edge.len() {
+                    let (a, d) = (edge[i], edge[(i + 1) % edge.len()] - edge[i]);
+                    let k = way.perp_dot(d);
+                    if k.abs() > 1e-9 {
+                        let (t, u) = ((a - from).perp_dot(d) / k, (a - from).perp_dot(way) / k);
+                        if t > 0.01 && (-1e-4..=1.0001).contains(&u) { far = far.min(t) }
+                    }
+                }
+                if far < 9.0 {
+                    o[r.piece].push(Line { a: from, b: from + way * far, press: if f[1][2] > 1.0 { 155.0 } else { -155.0 } });
+                }
+            }
+        }
+        o
+    }
+    // the piece that lies under a place of another one, on the same side
+    pub fn beneath(&self, i: usize, q: Vec2) -> Option<usize> {
+        let key = |j: usize| (self.pieces[j].layer, j);
+        (0..self.pieces.len()).filter(|j| key(*j) < key(i) && self.pieces[*j].holds(q)).max_by_key(|j| key(*j))
+    }
     pub fn cut_all(&self) -> (Vec<Result<Cut, &'static str>>, Vec<[(usize, u32); 2]>, Vec<Drawn>) {
         let gap = self.gap();
         // what is bunched up needs finer cloth: four points to a wave
         let mut gaps: Vec<f32> = self.pieces.iter().map(|p| if (0..p.count()).any(|e| p.elastic(e) < 0.8) { gap * FINE } else { gap }).collect();
         for s in self.all().iter().filter(|s| self.share(s) < 0.85) {
+            gaps[if self.long(&s.a) > self.long(&s.b) { s.a.piece } else { s.b.piece }] = gap * FINE;
+        }
+        let creases = self.creases();
+        for s in self.all().iter().filter(|s| s.press && s.pleats != 0) {
             gaps[if self.long(&s.a) > self.long(&s.b) { s.a.piece } else { s.b.piece }] = gap * FINE;
         }
         let mut marks: Vec<Vec<Vec<f32>>> = self.pieces.iter().map(|p| vec![vec![]; p.count()]).collect();
@@ -902,8 +1106,64 @@ impl Pattern {
             }
             pairs.push((s, all));
         }
-        let cuts: Vec<_> = self.pieces.iter().zip(&marks).zip(&gaps).map(|((p, m), gap)| cut(p, *gap, m)).collect();
+        // a crease that ends on an edge that is free has a point there
+        for (i, p) in self.pieces.iter().enumerate() {
+            for (e, g) in p.edges().enumerate() {
+                let long = g.long();
+                if !marks[i][e].is_empty() || long < 0.002 {
+                    continue;
+                }
+                let n = ((long / gaps[i]).round() as usize).max(if g.bend.is_some() { 2 } else { 1 });
+                let mut stops: Vec<f32> = creases[i].iter().flat_map(|l| [l.a, l.b]).filter_map(|q| {
+                    let (t, far) = g.near(q);
+                    // (`near` counts along the curve's own measure)
+                    let on = if g.bend.is_none() { t } else { let l = g.line(64); let k = (t * 64.0) as usize; l[..=k.min(64)].windows(2).map(|w| w[0].distance(w[1])).sum::<f32>() / long };
+                    (far < 0.004 && on * long > 0.003 && (1.0 - on) * long > 0.003).then_some(on)
+                }).collect();
+                if stops.is_empty() {
+                    if p.tacked(e) { marks[i][e] = (0..=n).map(|k| k as f32 / n as f32).collect() }
+                    continue;
+                }
+                stops.extend([0.0, 1.0]);
+                stops.sort_by(f32::total_cmp);
+                stops.dedup_by(|a, b| (*a - *b) * long < 0.003);
+                *stops.last_mut().unwrap() = 1.0;
+                marks[i][e] = stops.windows(2).flat_map(|w| { let (a, b) = (w[0], w[1]); let n = ((b - a) * long / gaps[i]).round().max(1.0) as usize; (0..n).map(move |k| a + (b - a) * k as f32 / n as f32) }).chain([1.0]).collect();
+            }
+        }
+        // what is sewn down on another piece, and buttons that go through two: a point in both
+        let mut dots: Vec<Vec<Vec2>> = vec![vec![]; self.pieces.len()];
+        enum Of { Edge(usize, usize), Dot(usize) }
+        let mut down: Vec<(usize, Of, usize, usize)> = vec![]; // piece, point of it, piece under it, which of its dots
+        for (i, p) in self.pieces.iter().enumerate() {
+            for (e, g) in p.edges().enumerate().filter(|(e, _)| p.tacked(*e) && self.seam_at(i, *e).is_none()) {
+                let l = g.along(&marks[i][e]);
+                for (k, q) in l.iter().enumerate() {
+                    // (the corner of a pocket's opening lies on the same piece as the rest of the edge)
+                    if let Some(j) = self.beneath(i, *q) {
+                        dots[j].push(*q);
+                        down.push((i, Of::Edge(e, k), j, dots[j].len() - 1));
+                    }
+                }
+            }
+            for b in p.all_buttons() {
+                dots[i].push(b.at);
+                let mine = dots[i].len() - 1;
+                if let Some(j) = self.beneath(i, b.at) {
+                    dots[j].push(b.at);
+                    down.push((i, Of::Dot(mine), j, dots[j].len() - 1));
+                }
+            }
+        }
+        let cuts: Vec<_> = self.pieces.iter().enumerate().map(|(i, p)| cut(p, gaps[i], &marks[i], &creases[i].iter().map(|l| [l.a, l.b]).collect::<Vec<_>>(), &dots[i])).collect();
         let (mut same, mut drawn) = (vec![], vec![]);
+        for (i, of, j, n) in down {
+            let (Ok(a), Ok(b)) = (&cuts[i], &cuts[j]) else { continue };
+            let mine = match of { Of::Edge(e, k) => a.along[e].get(k).copied(), Of::Dot(k) => a.dots[k] };
+            if let (Some(a), Some(b)) = (mine, b.dots[n]) {
+                same.push([(i, a), (j, b)]);
+            }
+        }
         for (s, all) in &pairs {
             let (Ok(ca), Ok(cb)) = (&cuts[s.a.piece], &cuts[s.b.piece]) else { continue };
             // the points along a stretch with their shares, and the one at a share
@@ -924,13 +1184,15 @@ impl Pattern {
                 let (from, to) = if l == 0 { (s.a.piece, s.b.piece) } else { (s.b.piece, s.a.piece) };
                 let beside = from != to && self.pieces[from].back() == self.pieces[to].back();
                 let f = folds(s.pleats, share);
+                let mut lie = vec![];
                 let line = all.iter().map(|p| {
                     let (i, j) = if l == 0 { (at(&a, p[0]), at(&b, p[1])) } else { (at(&b, p[1]), at(&a, p[0])) };
                     // (`folds` counts along the first side)
                     let x = if l == 1 && self.reversed(s) { 1.0 - p[l] } else { p[l] };
+                    if s.pleats != 0 { lie.push(on(&f, x)) }
                     (cuts[from].as_ref().unwrap().flat[i as usize], beside.then(|| cuts[to].as_ref().unwrap().flat[j as usize]), if s.pleats != 0 { on(&f, x)[2] } else { 0.0 })
                 }).collect();
-                drawn.push(Drawn { piece: from, line, share, pleats: s.pleats != 0 });
+                drawn.push(Drawn { piece: from, line, share, pleats: s.pleats != 0, press: s.press && s.pleats != 0, lie });
             }
         }
         (cuts, same, drawn)
@@ -939,7 +1201,17 @@ impl Pattern {
     // how far apart the points of the cloth are (what is gathered: FINE of it): finer where there is little of it
     pub fn gap(&self) -> f32 {
         let all: f32 = self.pieces.iter().map(|p| p.area()).sum();
-        (all / 6000.0 / 0.866).sqrt().max(0.014)
+        (all / 7000.0 / 0.866).sqrt().max(0.014)
+    }
+    // what a piece is made of
+    pub fn look(&self, i: usize) -> Look {
+        self.pieces[i].look.unwrap_or(Look::plain(self.stuff))
+    }
+    // Something worn over (or, before it, under) this: all of it one pattern
+    pub fn over(&mut self, top: &Pattern) {
+        let (n, up) = (self.pieces.len(), self.pieces.iter().map(|p| p.layer + 1).max().unwrap_or(0));
+        self.pieces.extend(top.pieces.iter().map(|p| Piece { look: Some(p.look.unwrap_or(Look::plain(top.stuff))), layer: (p.layer + up).min(9), ..p.clone() }));
+        self.seams.extend(top.seams.iter().map(|s| { let mut s = *s; s.a.piece += n; s.b.piece += n; s }));
     }
     pub fn text(&self) -> String {
         let mut o = format!("pattern 1\nfabric {}\n", super::FABRICS[self.stuff].name);
@@ -948,7 +1220,23 @@ impl Pattern {
             if let Some(f) = p.fold {
                 o += &format!(" fold {f:.5}");
             }
+            if p.layer != 0 {
+                o += &format!(" layer {}", p.layer);
+            }
             o += "\n";
+            let hex = |c: [u8; 3]| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+            if let Some(l) = p.look {
+                o += &format!("  look {} {} {} {} {:.4} {:.1}\n", super::FABRICS[l.stuff].name, hex(l.colour), hex(l.second), PRINTS[l.print], l.size, l.turn);
+            }
+            for l in &p.lines {
+                o += &format!("  line {:.5} {:.5} {:.5} {:.5} {:.1}\n", l.a.x, l.a.y, l.b.x, l.b.y, l.press);
+            }
+            for b in &p.buttons {
+                o += &format!("  button {:.5} {:.5} {:.4} {}\n", b.at.x, b.at.y, b.wide, hex(b.colour));
+            }
+            for h in &p.held {
+                o += &format!("  held {:.5} {:.5} {} {:.4} {:.4} {:.4}\n", h.at.x, h.at.y, h.v, h.off.x, h.off.y, h.off.z);
+            }
             for k in &p.knots {
                 o += &format!("  {:.5} {:.5}", k.at.x, k.at.y);
                 if let Some([a, b]) = k.bend {
@@ -957,6 +1245,10 @@ impl Pattern {
                 if k.pull < 0.999 {
                     o += &format!(" elastic {:.3}", k.pull);
                 }
+                if k.trim != Trim::None {
+                    o += &format!(" trim {}", TRIMS.iter().find(|t| t.0 == k.trim).unwrap().1);
+                }
+                o += if k.tack { " down" } else { "" };
                 o += if k.pin { " pin\n" } else { "\n" };
             }
         }
@@ -968,7 +1260,7 @@ impl Pattern {
                 o += &format!(" {}{}{}", r.piece, end(r, r.from), end(r, r.to));
             }
             o += if s.turn { " turned" } else { "" };
-            o += &if s.pleats != 0 { format!(" pleats {}\n", s.pleats) } else { "\n".into() };
+            o += &if s.pleats != 0 { format!(" pleats {}{}\n", s.pleats, if s.press { " pressed" } else { "" }) } else { "\n".into() };
         }
         o
     }
@@ -979,16 +1271,24 @@ impl Pattern {
             return None;
         }
         let mut o = Pattern::new();
+        let hex = |t: &str| -> Option<[u8; 3]> { let n = u32::from_str_radix(t, 16).ok().filter(|_| t.len() == 6)?; Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]) };
         for l in lines {
             let w: Vec<&str> = l.split_whitespace().collect();
             let num = |i: usize| w.get(i).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.abs() < 100.0);
             match w[0] {
                 "fabric" => o.stuff = super::fabric(w.get(1)?).unwrap_or(1),
-                "piece" => o.pieces.push(Piece { knots: vec![], fold: if w.get(1) == Some(&"fold") { Some(num(2)?) } else { None } }),
+                "piece" => o.pieces.push(Piece { fold: if w.get(1) == Some(&"fold") { Some(num(2)?) } else { None }, layer: w.iter().position(|w| *w == "layer").and_then(|i| w.get(i + 1)?.parse().ok()).unwrap_or(0).clamp(0, 9), ..Piece::default() }),
+                "look" => {
+                    let stuff = super::fabric(w.get(1)?).unwrap_or(1);
+                    o.pieces.last_mut()?.look = Some(Look { stuff, colour: hex(w.get(2)?)?, second: hex(w.get(3)?)?, print: PRINTS.iter().position(|p| p == w.get(4).unwrap_or(&"")).unwrap_or(0), size: num(5)?.clamp(0.004, 0.6), turn: w.get(6).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite()).unwrap_or(0.0) % 360.0 });
+                }
+                "line" => { let press = w.get(5).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite()).unwrap_or(0.0).clamp(-175.0, 175.0); o.pieces.last_mut()?.lines.push(Line { a: Vec2::new(num(1)?, num(2)?), b: Vec2::new(num(3)?, num(4)?), press }) }
+                "button" => o.pieces.last_mut()?.buttons.push(Button { at: Vec2::new(num(1)?, num(2)?), wide: num(3)?.clamp(0.004, 0.06), colour: hex(w.get(4)?)? }),
+                "held" => o.pieces.last_mut()?.held.push(Held { at: Vec2::new(num(1)?, num(2)?), v: w.get(3)?.parse().ok()?, off: glam::Vec3::new(num(4)?, num(5)?, num(6)?) }),
                 "seam" => {
                     let end = |i: usize| -> Option<End> { let t = w.get(i)?; Some((t.trim_end_matches('m').parse::<u32>().ok()? + 1, t.ends_with('m'))) };
                     let run = |i: usize| -> Option<Run> { Some(Run { piece: w.get(i)?.parse().ok()?, from: end(i + 1)?, to: end(i + 2)? }) };
-                    o.seams.push(Seam { a: run(1)?, b: run(4)?, turn: w.get(7) == Some(&"turned"), pleats: w.iter().position(|w| *w == "pleats").and_then(|i| w.get(i + 1)?.parse().ok()).unwrap_or(0).clamp(-MOST, MOST) });
+                    o.seams.push(Seam { a: run(1)?, b: run(4)?, turn: w.get(7) == Some(&"turned"), pleats: w.iter().position(|w| *w == "pleats").and_then(|i| w.get(i + 1)?.parse().ok()).unwrap_or(0).clamp(-MOST, MOST), press: w.last() == Some(&"pressed") });
                 }
                 _ => {
                     let mut k = knot(num(0)?, num(1)?);
@@ -998,6 +1298,10 @@ impl Pattern {
                     if let Some(i) = w.iter().position(|w| *w == "elastic") {
                         k.pull = num(i + 1)?.clamp(0.2, 1.0);
                     }
+                    if let Some(i) = w.iter().position(|w| *w == "trim") {
+                        k.trim = TRIMS.iter().find(|t| Some(&t.1) == w.get(i + 1)).map_or(Trim::None, |t| t.0);
+                    }
+                    k.tack = w.contains(&"down");
                     k.pin = w.last() == Some(&"pin");
                     o.pieces.last_mut()?.knots.push(k);
                 }
@@ -1019,7 +1323,7 @@ mod tests {
 
     // half the front of a shirt: neck, shoulder, armhole, side, hem
     fn front() -> Piece {
-        let mut p = Piece { knots: vec![knot(0.0, 1.38), knot(0.08, 1.46), knot(0.2, 1.42), knot(0.24, 1.2), knot(0.25, 0.8), knot(0.0, 0.8)], fold: Some(0.0) };
+        let mut p = Piece { knots: vec![knot(0.0, 1.38), knot(0.08, 1.46), knot(0.2, 1.42), knot(0.24, 1.2), knot(0.25, 0.8), knot(0.0, 0.8)], fold: Some(0.0), ..Piece::default() };
         p.knots[0].bend = Some([Vec2::new(0.05, 0.0), Vec2::new(0.0, -0.05)]);
         p.knots[2].bend = Some([Vec2::new(-0.04, -0.08), Vec2::new(-0.05, 0.0)]);
         p.name();
@@ -1032,7 +1336,7 @@ mod tests {
     #[test]
     fn cloth_fills_the_outline_with_even_triangles() {
         for p in [front(), Piece::square(Vec2::ZERO, Vec2::new(0.5, 0.3)), Piece::round(Vec2::ZERO, Vec2::new(0.4, 0.4))] {
-            let c = cut(&p, 0.015, &[]).unwrap();
+            let c = cut(&p, 0.015, &[], &[], &[]).unwrap();
             let size = |t: &[u32; 3]| { let [a, b, c] = t.map(|i| c.flat[i as usize]); (b - a).perp_dot(c - a) * 0.5 };
             close(c.tris.iter().map(size).sum::<f32>(), p.area(), p.area() * 0.004);
             // the thinnest corner anywhere, and how many triangles meet at a point (the solver has room for 8)
@@ -1056,7 +1360,7 @@ mod tests {
     #[ignore]
     fn how_long_a_cut_takes() {
         let t = std::time::Instant::now();
-        let c = cut(&front(), 0.014, &[]).unwrap();
+        let c = cut(&front(), 0.014, &[], &[], &[]).unwrap();
         println!("{} points, {} triangles: {:?}", c.flat.len(), c.tris.len(), t.elapsed());
     }
     #[test]
@@ -1118,10 +1422,10 @@ mod tests {
     #[test]
     fn a_crossed_outline_is_refused_not_a_crash() {
         let p = Piece::new(vec![knot(0.0, 0.0), knot(0.4, 0.3), knot(0.4, 0.0), knot(0.0, 0.4)]);
-        assert!(cut(&p, 0.015, &[]).is_err());
-        assert!(cut(&Piece::square(Vec2::ZERO, Vec2::new(0.3, 0.0)), 0.015, &[]).is_err());
+        assert!(cut(&p, 0.015, &[], &[], &[]).is_err());
+        assert!(cut(&Piece::square(Vec2::ZERO, Vec2::new(0.3, 0.0)), 0.015, &[], &[], &[]).is_err());
         let p = Piece::new(vec![knot(0.0, 0.0), knot(0.0, 0.0), knot(0.4, 0.0), knot(0.0, 0.4)]);
-        assert!(cut(&p, 0.015, &[]).is_err());
+        assert!(cut(&p, 0.015, &[], &[], &[]).is_err());
     }
     #[test]
     fn a_saved_pattern_comes_back() {
@@ -1167,7 +1471,7 @@ mod tests {
         assert_eq!((0..p.pieces[0].count()).filter(|e| p.pieces[0].elastic(*e) == 0.75).count(), 4);
         p.fold(0, None).unwrap();
         assert_eq!((0..p.pieces[0].count()).filter(|e| p.pieces[0].elastic(*e) == 0.75).count(), 4);
-        let c = cut(&p.pieces[0], 0.015, &[]).unwrap();
+        let c = cut(&p.pieces[0], 0.015, &[], &[], &[]).unwrap();
         let l = p.pieces[0].snug(&c, 0.03);
         let n = l.iter().flatten().inspect(|(way, k)| assert!(way.x.abs() > 0.999 && *k == 0.75)).count();
         assert!(n > 60 && n < 400, "{n}");

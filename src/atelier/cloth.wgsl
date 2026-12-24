@@ -25,20 +25,36 @@ struct Point {
     pin: u32,  // which pin holds it
     grip: u32, // 1: elastic, it holds on to the skin
     high: f32, // the height it was drawn at: elastic stays there while it is put on
-    r2: u32,
+    order: u32, // what lies over what (Cloth::order)
 }
 struct Tri {
     v: vec3<u32>,
     area: f32,
     m: vec4<f32>,
+    k: vec4<f32>, // stretch, shear, how much the air holds it, -
 }
 struct Hinge {
     v: vec4<u32>,
     k: vec4<f32>,
     area: f32,
+    bend: f32,
+    fold: f32, // a crease: how far it is folded, radians. 0: flat
+    r2: f32,
+}
+// what is drawn (dress.rs)
+struct Spot {
+    v: vec3<u32>,
+    w1: f32,
+    off: vec3<f32>,
+    w2: f32,
+    out: vec3<f32>,
+    m0: f32,
+    colour: vec3<f32>,
+    made: f32,
+    m1: f32,
+    flat_: f32, // 1: it faces as its triangle does
     r0: f32,
     r1: f32,
-    r2: f32,
 }
 
 @group(0) @binding(0) var<uniform> u: Params;
@@ -52,14 +68,18 @@ struct Hinge {
 @group(0) @binding(8) var<storage, read_write> hash: array<atomic<u32>>; // cloth triangles by place: 16384 cells of 96 (the first counts)
 @group(0) @binding(9) var<storage, read_write> vout: array<f32>; // drawn: place, way out, colour, shine
 @group(0) @binding(10) var<storage, read_write> vold: array<f32>; // the place a picture ago
-// Where the body carries every point: a picture ago and how far from there it may be (0: it is not carried), now and how firmly it goes along
+// Where the body carries every point: a picture ago and how far from there it may be (0: it is not carried), now and how firmly it goes along.
+// Of what is not carried yet: nothing, and which way is away from the body
 @group(0) @binding(11) var<storage, read> carried: array<vec4<f32>>;
+@group(0) @binding(12) var<storage, read> spots: array<Spot>;
 
 const NONE: u32 = 0xffffffffu;
 const SKIN: f32 = 0.006;  // how far cloth lies off the skin
 const THICK: f32 = 0.005; // how close two layers come
 const GENTLE: f32 = 0.6;  // m/s of one layer past another
 const GIVE: f32 = 0.004;  // pushed together it gives: it folds instead
+const CREASE: f32 = 0.02; // N m a radian, for every metre of crease
+const OVER: f32 = 0.004;  // what is worn over something else lies this much further off the skin
 const RING: u32 = 48u;
 const STRIDE: u32 = 64u;
 const CELL: f32 = 0.025;
@@ -285,6 +305,13 @@ fn find_self(@builtin(global_invocation_id) id: vec3<u32>) {
             let ht = hp - (ha * hs.x + hb * hs.y + hc * hs.z);
             if (dot(ht, ht) < 0.02 * 0.02) { over = dot(ht, cross(hb - ha, hc - ha)); }
         }
+        // While it is put on: what is worn over something else, or lies on top in a pleat, goes further from the body
+        else {
+            let more = f32(pts[i].order) - f32(pts[v.x].order + pts[v.y].order + pts[v.z].order) / 3.0;
+            let its = cross(b - a, c - a);
+            let away = dot(carried[i * 2u + 1u].xyz, its);
+            if (abs(more) > 0.9 && abs(away) > 0.25 * length(its)) { over = more * away; }
+        }
         if (over < 0.0) { tt = t | 0x80000000u; }
         for (var k = 0u; k < 8u; k++) {
             if (d < far[k]) {
@@ -346,7 +373,7 @@ fn weave(@builtin(global_invocation_id) id: vec3<u32>) {
         let dir = (x1 - x0) * ka + (x2 - x0) * kc;
         let len = length(dir);
         if (len < 1e-9) { continue; }
-        let stiff = select(u.a.z * GIVE, u.a.z * select(1.0, 0.05, u.span.z > 0.5 && len > 1.01), len > 1.0);
+        let stiff = select(t.k.x * GIVE, t.k.x * select(1.0, 0.05, u.span.z > 0.5 && len > 1.01), len > 1.0);
         let g = dir / len;
         let g1 = g * ka;
         let g2 = g * kc;
@@ -365,7 +392,7 @@ fn weave(@builtin(global_invocation_id) id: vec3<u32>) {
     let g2 = vv * t.m.z + uu * t.m.w;
     let g0 = -g1 - g2;
     let sum = w.x * dot(g0, g0) + w.y * dot(g1, g1) + w.z * dot(g2, g2);
-    let l = -dot(uu, vv) / (sum + 1.0 / (u.a.w * t.area * h * h));
+    let l = -dot(uu, vv) / (sum + 1.0 / (t.k.y * t.area * h * h));
     x0 += g0 * (w.x * l);
     x1 += g1 * (w.y * l);
     x2 += g2 * (w.z * l);
@@ -377,7 +404,7 @@ fn weave(@builtin(global_invocation_id) id: vec3<u32>) {
     if (dot(n, n) < 1e-16) { return; }
     let nn = normalize(n);
     let across = dot((pts[v.x].v + pts[v.y].v + pts[v.z].v) / 3.0, nn);
-    let k = 0.6 * u.b.z * (abs(across) + 0.35) * h / u.c.x;
+    let k = 0.6 * t.k.z * (abs(across) + 0.35) * h;
     let dv = nn * (-across * k / (1.0 + k));
     if (w.x > 0.0) { pts[v.x].v += dv; }
     if (w.y > 0.0) { pts[v.y].v += dv; }
@@ -392,10 +419,40 @@ fn bend(@builtin(global_invocation_id) id: vec3<u32>) {
     let x1 = pts[q.v.y].x;
     let x2 = pts[q.v.z].x;
     let x3 = pts[q.v.w].x;
-    let c = x0 * q.k.x + x1 * q.k.y + x2 * q.k.z + x3 * q.k.w;
     let w = vec4<f32>(pts[q.v.x].w, pts[q.v.y].w, pts[q.v.z].w, pts[q.v.w].w);
+    if (q.fold != 0.0) {
+        // ironed in: it wants to be folded that far
+        let e = x1 - x0;
+        let n0 = cross(e, x2 - x0);
+        let n1 = cross(x3 - x0, e);
+        let ee = dot(e, e);
+        let nn0 = dot(n0, n0);
+        let nn1 = dot(n1, n1);
+        if (ee < 1e-10 || nn0 < 1e-14 || nn1 < 1e-14) { return; }
+        let le = sqrt(ee);
+        let is = atan2(dot(cross(n0, n1), e) / le, dot(n0, n1));
+        // (past flat on itself it comes back the way it went)
+        var off = is - q.fold;
+        if (off > 4.2) { off -= 6.2831853; }
+        if (off < -4.2) { off += 6.2831853; }
+        off = clamp(off, -0.35, 0.35);
+        // how the angle changes with every point; the free corners outwards make it less
+        let g2 = -n0 * (le / nn0);
+        let g3 = -n1 * (le / nn1);
+        let g0 = -g2 * (dot(x1 - x2, e) / ee) - g3 * (dot(x1 - x3, e) / ee);
+        let g1 = -g2 * (dot(x2 - x0, e) / ee) - g3 * (dot(x3 - x0, e) / ee);
+        let sum = w.x * dot(g0, g0) + w.y * dot(g1, g1) + w.z * dot(g2, g2) + w.w * dot(g3, g3);
+        // (further than that it does not go at all, or it would pass through itself)
+        let l = -off / (sum + select(1.0 / (CREASE * le * h * h), 0.0, off * q.fold > 0.0 && abs(q.fold) > 2.0));
+        pts[q.v.x].x = x0 + g0 * (l * w.x);
+        pts[q.v.y].x = x1 + g1 * (l * w.y);
+        pts[q.v.z].x = x2 + g2 * (l * w.z);
+        pts[q.v.w].x = x3 + g3 * (l * w.w);
+        return;
+    }
+    let c = x0 * q.k.x + x1 * q.k.y + x2 * q.k.z + x3 * q.k.w;
     let sum = dot(w * q.k, q.k);
-    let l = -c / (sum + q.area / (3.0 * u.b.x * h * h));
+    let l = -c / (sum + q.area / (3.0 * q.bend * h * h));
     pts[q.v.x].x = x0 + l * (w.x * q.k.x);
     pts[q.v.y].x = x1 + l * (w.y * q.k.y);
     pts[q.v.z].x = x2 + l * (w.z * q.k.z);
@@ -533,14 +590,15 @@ fn settle(@builtin(global_invocation_id) id: vec3<u32>) {
             let d = dot(to, out);
             let beside = to - out * d;
             // not beside it, and not so deep that it is another part of the body
-            if (d >= SKIN || d < select(-0.035, -0.07, was.w > 0.0) || dot(beside, beside) > 0.012 * 0.012) { continue; }
-            let push = SKIN - d;
+            let skin = SKIN + OVER * f32(p.order / 64u);
+            if (d >= skin || d < select(-0.035, -0.07, was.w > 0.0) || dot(beside, beside) > 0.012 * 0.012) { continue; }
+            let push = skin - d;
             p.x += out * push;
             if (k == 0u && u.c.w <= 0.0) {
                 // friction: against how the skin itself moved in this step
                 let step = 1.0 / f32(u.n.w);
-                let skin = ((body[u.n.z + v.x].xyz - body[v.x].xyz) * s.x + (body[u.n.z + v.y].xyz - body[v.y].xyz) * s.y + (body[u.n.z + v.z].xyz - body[v.z].xyz) * s.z) * step;
-                var slid = p.x - p.q + taken(i) * step - skin;
+                let slides = ((body[u.n.z + v.x].xyz - body[v.x].xyz) * s.x + (body[u.n.z + v.y].xyz - body[v.y].xyz) * s.y + (body[u.n.z + v.z].xyz - body[v.z].xyz) * s.z) * step;
+                var slid = p.x - p.q + taken(i) * step - slides;
                 slid -= out * dot(slid, out);
                 let l = length(slid);
                 if (l > 1e-9) {
@@ -585,17 +643,48 @@ fn finish(@builtin(global_invocation_id) id: vec3<u32>) {
     let i = id.x;
     if (i >= u.n.x) { return; }
     var n = vec3<f32>(0.0);
+    var all = 0.0;
     for (var k = RING; k < STRIDE; k++) {
         let t = topo[i * STRIDE + k];
         if (t == NONE) { break; }
         let v = own(t);
         let c = cross(pts[v.y].x - pts[v.x].x, pts[v.z].x - pts[v.x].x);
+        all += length(c);
         // (where a pleat is sewn in, one layer lies face down: it does not count)
         if (dot(c, n) < -0.3 * length(c) * length(n)) { continue; }
         n += c;
     }
-    n /= max(length(n), 1e-12);
-    let p = pts[i].x;
+    // (its length: how much all sides of it face the same way. In a sharp fold there is no room for a thickness)
+    n *= smoothstep(0.45, 0.95, length(n) / max(all, 1e-12)) / max(length(n), 1e-12) * 0.999 + 0.001 / max(length(n), 1e-12);
+    let at = 16u + u.n.x * 16u + i * 3u;
+    work[at] = bitcast<u32>(n.x);
+    work[at + 1u] = bitcast<u32>(n.y);
+    work[at + 2u] = bitcast<u32>(n.z);
+}
+fn faces(i: u32) -> vec3<f32> {
+    let at = 16u + u.n.x * 16u + i * 3u;
+    return vec3<f32>(bitcast<f32>(work[at]), bitcast<f32>(work[at + 1u]), bitcast<f32>(work[at + 2u]));
+}
+// every point that is drawn, from the triangle it hangs on (the same in dress.rs, for those that are not worked out here)
+@compute @workgroup_size(64)
+fn dress(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= arrayLength(&spots)) { return; }
+    let s = spots[i];
+    let a = pts[s.v.x].x;
+    let b = pts[s.v.y].x;
+    let c = pts[s.v.z].x;
+    let w0 = 1.0 - s.w1 - s.w2;
+    var out = faces(s.v.x) * w0 + faces(s.v.y) * s.w1 + faces(s.v.z) * s.w2;
+    if (s.flat_ > 0.5) { out = normalize(cross(b - a, c - a) + vec3<f32>(0.0, 1e-20, 0.0)); }
+    let room = min(length(out), 1.0);
+    out /= max(length(out), 1e-9);
+    var t = (b - a) * s.m0 + (c - a) * s.m1;
+    t -= out * dot(t, out);
+    t /= max(length(t), 1e-9);
+    let x = cross(out, t);
+    let p = a * w0 + b * s.w1 + c * s.w2 + t * s.off.x + x * s.off.y + out * (s.off.z * room);
+    let n = t * s.out.x + x * s.out.y + out * s.out.z;
     let o = i * 10u;
     // taken up just now (all still nothing there): no place before this one
     var was = vec3<f32>(vout[o], vout[o + 1u], vout[o + 2u]);
@@ -609,8 +698,8 @@ fn finish(@builtin(global_invocation_id) id: vec3<u32>) {
     vout[o + 3u] = n.x;
     vout[o + 4u] = n.y;
     vout[o + 5u] = n.z;
-    vout[o + 6u] = u.colour.x;
-    vout[o + 7u] = u.colour.y;
-    vout[o + 8u] = u.colour.z;
-    vout[o + 9u] = u.colour.w;
+    vout[o + 6u] = s.colour.x;
+    vout[o + 7u] = s.colour.y;
+    vout[o + 8u] = s.colour.z;
+    vout[o + 9u] = s.made;
 }
