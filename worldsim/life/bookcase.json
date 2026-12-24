@@ -1,0 +1,11 @@
+{
+  "thing": "bookcase", "looks": "bookcase", "room": "living", "about": "Other lives, for whoever has the patience.",
+  "price": 25, "lasts": 30, "shares": 0.8, "love": { "curious": 0.6 },
+  "offers": [
+    {
+      "id": "read a book", "says": "reads {what}", "counts": "reading", "takes": [30, 80], "usual": [[9, 12], [14, 24]],
+      "gives": { "fun": 0.3, "comfort": 0.12, "quiet": 0.15 }, "joy": 0.15, "draw": { "curious": 0.9, "bold": -0.2 }, "skill": "knowledge", "learns": 0.004,
+      "what": [{ "name": "a thriller" }, { "name": "a novel about three sisters" }, { "name": "a book about the stars" }, { "name": "a history of the harbour" }, { "name": "poems" }, { "name": "a travel book" }, { "name": "a love story" }]
+    }
+  ]
+}

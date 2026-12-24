@@ -1,0 +1,7 @@
+{
+  "thing": "armchair", "looks": "armchair", "room": "living", "about": "Whose it is everybody in the family knows.",
+  "price": 30, "lasts": 18, "from": 0.2, "shares": 0.7,
+  "offers": [
+    { "id": "read the paper", "says": "reads the paper in the armchair", "counts": "reading", "takes": [20, 40], "usual": [[6, 11], [16, 21]], "gives": { "comfort": 0.2, "fun": 0.12, "quiet": 0.1 }, "joy": 0.12, "every": 24, "urge": 0.06, "costs": 0.1, "draw": { "curious": 0.4 }, "skill": "knowledge", "learns": 0.002, "more": [{ "if": "person.age", "from": 25, "to": 65, "times": 2.5 }] }
+  ]
+}

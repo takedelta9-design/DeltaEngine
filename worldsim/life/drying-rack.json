@@ -1,0 +1,8 @@
+{
+  "thing": "drying rack", "looks": "drying rack", "room": "living", "about": "Shirts over the backs of chairs, all over the living room.",
+  "price": 5, "lasts": 10,
+  "offers": [
+    { "id": "hang up the washing", "says": "hangs up the washing", "counts": "housework", "takes": [9, 15], "hours": [[6, 23.5]], "joy": -0.06, "home": { "wet": "all" } },
+    { "id": "iron", "says": "irons and puts the clothes away", "counts": "housework", "takes": [20, 40], "usual": [[9, 22]], "hours": [[7, 23]], "joy": -0.08, "every": 150, "urge": 0.35, "once": true, "draw": { "hard": 0.5 }, "skill": "cleaning", "learns": 0.002, "wrong": [{ "p": 0.02, "says": "burnt a hole into a shirt", "feel": -0.1, "hours": 3 }] }
+  ]
+}

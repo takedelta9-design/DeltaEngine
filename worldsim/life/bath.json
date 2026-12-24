@@ -1,0 +1,12 @@
+{
+  "thing": "bath", "looks": "bath", "room": "bath", "about": "For whoever has an hour and wants nobody in it.",
+  "price": 60, "lasts": 30, "from": 0.3, "shares": 0.6,
+  "offers": [
+    {
+      "id": "bath", "says": "lies in a hot bath", "counts": "washing", "takes": [30, 55], "usual": [[17, 24]], "hours": [[8, 24]], "shuts": true,
+      "gives": { "wash": 0.9, "comfort": 0.4, "quiet": 0.25, "fun": 0.08 }, "joy": 0.4, "every": 70, "urge": 0.05, "costs": 0.3, "home": { "laundry": 0.3 }, "draw": { "hard": -0.2, "warm": 0.2 },
+      "feel": { "by": 0.08, "hours": 3, "says": "a hot bath, and nobody knocked" },
+      "more": [{ "if": "home.others", "from": 0, "to": 3, "times": 0.5 }, { "if": "warm", "from": 24, "to": 5, "times": 1.6 }]
+    }
+  ]
+}

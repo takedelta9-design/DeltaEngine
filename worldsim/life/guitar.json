@@ -1,0 +1,7 @@
+{
+  "thing": "guitar", "looks": "guitar", "room": "living", "about": "Three chords, and one day perhaps a fourth.",
+  "price": 25, "lasts": 30, "shares": 0.14, "love": { "bold": 0.3, "warm": 0.4, "curious": 0.6 },
+  "offers": [
+    { "id": "play the guitar", "says": "plays the guitar", "counts": "hobby", "takes": [20, 60], "usual": [[15, 22.5]], "hours": [[8, 24]], "gives": { "fun": 0.35 }, "joy": 0.32, "draw": { "warm": 0.3, "curious": 0.4 }, "skill": "music", "learns": 0.012, "join": 2, "noise": 0.45, "feel": { "by": 0.05, "hours": 2, "p": 0.3, "says": "played well for once" } }
+  ]
+}

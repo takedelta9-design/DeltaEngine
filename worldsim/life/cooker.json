@@ -1,0 +1,39 @@
+{
+  "thing": "cooker", "looks": "cooker with oven", "room": "kitchen",
+  "about": "Where meals come from. Whoever cooks, cooks for everybody who is at home or will be soon.",
+  "price": 60, "lasts": 16, "breaks": 0.04,
+  "offers": [
+    {
+      "id": "cook a meal", "as": "cook", "says": "cooks {what}", "counts": "cooking", "takes": [28, 42], "usual": [[11.5, 13.5], [16.5, 20.5]], "whole": true,
+      "gives": { "comfort": -0.03 }, "joy": 0.12, "draw": { "warm": 0.35, "curious": 0.25 }, "skill": "cooking", "learns": 0.006, "home": { "dishes": 2, "rubbish": 0.05, "dirt": 0.02 },
+      "every": 20, "urge": 0.5, "once": true, "then": "eat a meal",
+      "what": [
+        { "name": "spaghetti with tomato sauce", "takes": 0.8, "hard": 0.1, "good": 0.5 },
+        { "name": "fried eggs and potatoes", "takes": 0.7, "hard": 0.05, "good": 0.35 },
+        { "name": "a pot of vegetable soup", "takes": 1, "hard": 0.15, "good": 0.45, "groceries": 0.8 },
+        { "name": "sausages with mashed potato", "takes": 0.9, "hard": 0.15, "good": 0.5 },
+        { "name": "chicken curry with rice", "takes": 1.2, "hard": 0.4, "good": 0.75, "groceries": 1.1 },
+        { "name": "fish with lemon and rice", "takes": 1, "hard": 0.35, "good": 0.65, "groceries": 1.2 },
+        { "name": "a beef stew", "takes": 1.7, "hard": 0.4, "good": 0.8, "groceries": 1.3 },
+        { "name": "pancakes", "takes": 0.9, "hard": 0.2, "good": 0.6, "groceries": 0.7 },
+        { "name": "a mushroom risotto", "takes": 1.3, "hard": 0.55, "good": 0.8 },
+        { "name": "a lasagne", "takes": 1.9, "hard": 0.5, "good": 0.9, "groceries": 1.2 },
+        { "name": "a big salad with cheese", "takes": 0.6, "hard": 0.05, "good": 0.4 },
+        { "name": "lentils with bacon", "takes": 1.1, "hard": 0.2, "good": 0.5, "groceries": 0.8 }
+      ],
+      "wrong": [
+        { "p": 0.05, "says": "burnt the food. It can still be eaten, more or less", "feel": -0.1, "hours": 3, "home": { "rubbish": 0.05 }, "more": [{ "if": "person.sleep", "from": 0.4, "to": 0.1, "times": 2 }] },
+        { "p": 0.012, "says": "burnt a hand on the hot pan", "feel": -0.12, "hours": 6, "gives": { "comfort": -0.2 } },
+        { "p": 0.004, "says": "smelt gas: the cooker is broken", "feel": -0.15, "hours": 8, "breaks": true }
+      ]
+    },
+    {
+      "id": "bake a cake", "says": "bakes {what}", "counts": "cooking", "takes": [50, 80], "usual": [[13, 18]],
+      "gives": { "fun": 0.25 }, "joy": 0.3, "every": 120, "urge": 0.05, "draw": { "warm": 0.5, "hard": 0.2 }, "skill": "cooking", "learns": 0.01, "home": { "groceries": -1.2, "dishes": 2, "dirt": 0.03 },
+      "feel": { "by": 0.12, "hours": 6, "says": "the whole flat smells of cake" },
+      "more": [{ "if": "weekend", "from": 0, "to": 1, "times": 2 }, { "if": "home.people", "from": 1, "to": 3, "times": 1.4 }, { "if": "skill.cooking", "from": 0.4, "to": 0.1, "times": 0.4 }],
+      "what": [{ "name": "an apple cake" }, { "name": "a chocolate cake" }, { "name": "a loaf of bread" }, { "name": "biscuits" }, { "name": "a plum tart" }],
+      "wrong": [{ "p": 0.06, "says": "took the cake out too late. The birds got it", "feel": -0.12, "hours": 4, "home": { "rubbish": 0.1 } }]
+    }
+  ]
+}

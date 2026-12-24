@@ -1,0 +1,11 @@
+{
+  "thing": "kettle", "looks": "kettle", "room": "kitchen", "about": "Tea, at any time of the day.",
+  "price": 5, "lasts": 7, "breaks": 0.05,
+  "offers": [
+    {
+      "id": "cup of tea", "says": "makes a cup of tea and sits down with it", "counts": "rest", "takes": [10, 20], "hours": [[5, 23]],
+      "gives": { "comfort": 0.18, "toilet": -0.15 }, "joy": 0.3, "home": { "dishes": 0.3 }, "every": 16, "urge": 0.1, "join": 3,
+      "more": [{ "if": "warm", "from": 22, "to": 5, "times": 1.6 }, { "if": "person.mood", "from": 0, "to": -0.3, "times": 1.5 }]
+    }
+  ]
+}

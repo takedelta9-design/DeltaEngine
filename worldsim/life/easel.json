@@ -1,0 +1,7 @@
+{
+  "thing": "easel", "looks": "easel", "room": "living", "about": "Paint on the floor, and now and then a picture.",
+  "price": 14, "lasts": 20, "shares": 0.1, "love": { "bold": 0.2, "warm": 0.2, "hard": -0.2, "curious": 0.8 },
+  "offers": [
+    { "id": "paint", "says": "paints {what}", "counts": "hobby", "takes": [45, 110], "usual": [[9, 20]], "gives": { "fun": 0.45, "quiet": 0.1 }, "joy": 0.32, "costs": 0.4, "home": { "dirt": 0.03 }, "draw": { "curious": 0.6, "hard": -0.1 }, "skill": "art", "learns": 0.012, "feel": { "by": 0.07, "hours": 5, "says": "forgot the time over a picture" }, "what": [{ "name": "the view from the window" }, { "name": "a bowl of fruit" }, { "name": "somebody who does not hold still" }, { "name": "something blue" }] }
+  ]
+}

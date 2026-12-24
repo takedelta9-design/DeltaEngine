@@ -1,0 +1,10 @@
+{
+  "thing": "washing machine", "looks": "washing machine", "room": "bath", "about": "It washes by itself. Somebody has to fill it, and somebody has to remember it.",
+  "price": 55, "lasts": 11, "breaks": 0.08,
+  "offers": [
+    {
+      "id": "put the washing on", "says": "puts a load of washing on", "counts": "housework", "takes": [5, 9], "hours": [[6, 21]], "runs": 95, "noise": 0.3,
+      "joy": -0.06, "home": { "laundry": -12, "wet": 10 }, "more": [{ "if": "home.laundry", "from": 5, "to": 3, "times": 0 }, { "if": "home.wet", "from": 0, "to": 1, "times": 0 }], "draw": { "hard": 0.2 }
+    }
+  ]
+}

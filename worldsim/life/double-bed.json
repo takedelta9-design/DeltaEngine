@@ -1,0 +1,10 @@
+{
+  "thing": "double bed", "looks": "double bed", "room": "bedroom", "each": "pair", "about": "For two who have settled on who sleeps on which side.",
+  "price": 80, "lasts": 18,
+  "offers": [
+    { "id": "sleep", "as": "sleep", "says": "sleeps", "counts": "sleep", "takes": [60, 600] },
+    { "id": "make the bed", "says": "makes the bed", "counts": "housework", "takes": [2, 4], "hours": [[5, 13]], "every": 23, "urge": 0.14, "once": true, "draw": { "hard": 0.7 }, "whole": true },
+    { "id": "change the sheets", "says": "changes the sheets", "counts": "housework", "takes": [8, 12], "hours": [[8, 22]], "every": 300, "urge": 0.4, "once": true, "joy": -0.1, "home": { "laundry": 3 }, "draw": { "hard": 0.3 } },
+    { "id": "read in bed", "says": "reads a few pages in bed", "counts": "reading", "takes": [15, 35], "hours": [[20, 25.5]], "gives": { "fun": 0.12, "comfort": 0.15, "quiet": 0.1 }, "joy": 0.24, "every": 22, "urge": 0.05, "draw": { "curious": 0.6 }, "join": 1, "skill": "knowledge", "learns": 0.002 }
+  ]
+}

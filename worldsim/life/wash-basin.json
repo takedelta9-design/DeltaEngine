@@ -1,0 +1,8 @@
+{
+  "thing": "wash basin", "looks": "wash basin", "room": "bath", "each": "bath", "about": "Teeth, hands, a look into the mirror.",
+  "price": 18, "lasts": 30, "breaks": 0.02,
+  "offers": [
+    { "id": "brush teeth", "says": "brushes their teeth", "counts": "washing", "takes": [3, 5], "usual": [[4, 10.5], [20, 26]], "gives": { "wash": 0.12 }, "every": 13, "urge": 0.38, "join": 1, "whole": true, "draw": { "hard": 0.2 } },
+    { "id": "wash", "says": "washes at the basin", "counts": "washing", "takes": [4, 7], "gives": { "wash": 0.35 }, "more": [{ "if": "person.wash", "from": 0.5, "to": 0.75, "times": 0.2 }], "home": { "laundry": 0.1 } }
+  ]
+}

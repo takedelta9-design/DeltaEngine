@@ -1,0 +1,16 @@
+{
+  "thing": "dining table", "looks": "dining table", "room": "living", "about": "Where a household sits down together, if it does.",
+  "price": 40, "lasts": 25,
+  "offers": [
+    {
+      "id": "eat a meal", "as": "eat", "says": "sits down to eat", "counts": "eating", "takes": [20, 35],
+      "gives": { "comfort": 0.1, "company": 0.04 }, "joy": 0.4, "home": { "dirt": 0.01 }, "join": 8
+    },
+    {
+      "id": "board game", "says": "gets out {what}", "counts": "hobby", "takes": [45, 90], "usual": [[15, 22.5]],
+      "gives": { "fun": 0.35, "company": 0.05 }, "joy": 0.18, "draw": { "curious": 0.3 }, "skill": "games", "learns": 0.01, "join": 4, "noise": 0.2,
+      "more": [{ "if": "home.others", "from": 1, "to": 0, "times": 0.1 }],
+      "what": [{ "name": "a game of cards" }, { "name": "the chess board" }, { "name": "a board game" }, { "name": "a jigsaw puzzle" }]
+    }
+  ]
+}

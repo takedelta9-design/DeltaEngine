@@ -1,0 +1,9 @@
+{
+  "thing": "single bed", "looks": "single bed", "room": "bedroom", "each": "single", "about": "A bed for one.",
+  "price": 40, "lasts": 18,
+  "offers": [
+    { "id": "sleep alone", "as": "sleep", "says": "sleeps", "counts": "sleep", "takes": [60, 600] },
+    { "id": "make the single bed", "says": "makes the bed", "counts": "housework", "takes": [2, 4], "hours": [[5, 13]], "every": 23, "urge": 0.12, "draw": { "hard": 0.7 }, "whole": true },
+    { "id": "lie awake reading", "says": "reads a few pages in bed", "counts": "reading", "takes": [15, 35], "hours": [[20, 25.5]], "gives": { "fun": 0.12, "comfort": 0.15, "quiet": 0.1 }, "joy": 0.24, "every": 22, "urge": 0.05, "draw": { "curious": 0.6 }, "skill": "knowledge", "learns": 0.002 }
+  ]
+}

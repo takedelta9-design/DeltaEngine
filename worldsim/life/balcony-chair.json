@@ -1,0 +1,7 @@
+{
+  "thing": "balcony chair", "looks": "balcony chair", "room": "balcony", "about": "From here one sees who comes home and with whom.",
+  "price": 6, "lasts": 8,
+  "offers": [
+    { "id": "sit on the balcony", "says": "sits on the balcony and watches the street", "counts": "rest", "takes": [15, 45], "hours": [[7, 23.5]], "gives": { "comfort": 0.2, "quiet": 0.12, "fun": 0.08 }, "joy": 0.28, "every": 20, "join": 2, "draw": { "warm": 0.1, "hard": -0.2 }, "more": [{ "if": "warm", "from": 18, "to": 9, "times": 0.05 }, { "if": "wet", "from": 0, "to": 1, "times": 0.1 }] }
+  ]
+}

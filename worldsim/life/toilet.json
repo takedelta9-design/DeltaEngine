@@ -1,0 +1,11 @@
+{
+  "thing": "toilet", "looks": "toilet", "room": "bath", "each": "bath", "about": "One for each bathroom, and always when one needs it somebody is in there.",
+  "price": 20, "lasts": 30, "breaks": 0.03,
+  "offers": [
+    { "id": "toilet", "says": "goes to the toilet", "counts": "washing", "takes": [3, 9], "gives": { "toilet": 1.1 }, "shuts": true, "whole": true, "home": { "dirt": 0.003 } },
+    {
+      "id": "clean the bathroom", "says": "scrubs the bathroom", "counts": "housework", "takes": [18, 30], "hours": [[8, 21]], "shuts": true,
+      "joy": -0.2, "every": 168, "urge": 0.4, "once": true, "home": { "dirt": -0.25 }, "draw": { "hard": 0.4 }, "skill": "cleaning", "learns": 0.004, "strain": 0.3
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "thing": "broom cupboard", "looks": "broom cupboard", "room": "hall", "about": "Mop, bucket, dusters and good intentions.",
+  "price": 8, "lasts": 20,
+  "offers": [
+    { "id": "tidy up", "says": "tidies up", "counts": "housework", "takes": [10, 22], "hours": [[7, 22.5]], "joy": 0, "every": 20, "urge": 0.24, "once": true, "home": { "dirt": -0.08, "rubbish": 0.05 }, "draw": { "hard": 0.4 }, "skill": "cleaning", "learns": 0.002, "join": 2, "more": [{ "if": "home.dirt", "from": 0.2, "to": 0.08, "times": 0 }] },
+    { "id": "mop the floor", "says": "mops the kitchen floor", "counts": "housework", "takes": [12, 20], "hours": [[8, 21.5]], "joy": -0.12, "every": 80, "urge": 0.42, "once": true, "home": { "dirt": -0.25 }, "strain": 0.4, "draw": { "hard": 0.3 }, "skill": "cleaning", "learns": 0.003 }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "thing": "kitchen cupboard", "looks": "kitchen cabinet", "room": "kitchen", "about": "Bread, oats, jam, a knife and a board: breakfast, and something to take to work.",
+  "price": 30, "lasts": 30,
+  "offers": [
+    {
+      "id": "breakfast", "kids": true, "says": "has {what} for breakfast", "counts": "eating", "takes": [12, 22], "usual": [[4, 11.5]], "hours": [[3, 11.5]],
+      "gives": { "food": 0.5, "comfort": 0.05 }, "joy": 0.35, "every": 20, "urge": 0.18, "home": { "groceries": -0.6, "dishes": 0.7 }, "join": 5,
+      "what": [{ "name": "bread and jam" }, { "name": "porridge" }, { "name": "toast and coffee" }, { "name": "muesli" }, { "name": "scrambled eggs" }, { "name": "yesterday's bread and cheese" }]
+    },
+    {
+      "id": "pack lunch", "says": "makes sandwiches to take along", "counts": "cooking", "takes": [5, 8], "hours": [[4, 13]],
+      "home": { "groceries": -0.7, "lunch": 1 }, "every": 20, "urge": 0.22, "draw": { "hard": 0.4 },
+      "more": [{ "if": "person.works", "from": 1, "to": 0, "times": 0 }, { "if": "person.rich", "from": 0.5, "to": 0.2, "times": 1.8 }, { "if": "weekend", "from": 0, "to": 1, "times": 0.3 }]
+    }
+  ]
+}

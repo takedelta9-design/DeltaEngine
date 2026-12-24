@@ -1,0 +1,11 @@
+{
+  "thing": "dishwasher", "looks": "dishwasher", "room": "kitchen", "about": "Does it by itself, once somebody has put the plates in.",
+  "price": 50, "lasts": 11, "breaks": 0.09, "from": 0.42, "shares": 0.85,
+  "offers": [
+    {
+      "id": "fill the dishwasher", "says": "fills the dishwasher and starts it", "counts": "housework", "takes": [6, 10], "hours": [[6, 23.5]],
+      "joy": -0.08, "home": { "dishes": "all" }, "runs": 80, "noise": 0.1,
+      "more": [{ "if": "home.dishes", "from": 5, "to": 3, "times": 0 }]
+    }
+  ]
+}
