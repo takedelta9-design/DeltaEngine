@@ -4,6 +4,14 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**Two players on one PC.** Somebody presses Menu on a second controller, or you choose "Second player" in the pause menu, and the picture has two halves
+- Each goes where they like, in one world: beside you, or at the other end of the land. Each has a person, a camera, hands and a bag, an inventory and talks of their own
+- The first one plays with mouse and keyboard, or with the other controller
+- Things can be put down and picked up by the other one. You walk into one another, and a shove is felt
+- Pausing asks both. Who leaves keeps their place and their things, also in the saved game
+- One beside the other or one above the other: in the settings, or F2
+- You can sit down on chairs, benches and beds (E), and get up again
+
 **Clothes and soft bodies, reworked for the new people.**
 - **Skirts, dresses, long coats and aprons are real cloth now.** They fall into folds, swing with the step, and lie over the lap when somebody sits down
 - Checks and dots run along the sleeves. Not everybody wears them any more: checks on many work shirts, checks or dots on many dresses. No more pale piping on everything

@@ -709,8 +709,8 @@ fn words(b: &Book, who: u32, p: &Part, hour: f32) -> Option<String> {
 // ---------------------------------------------------------------- the thread that makes what is seen of it
 const FAR: f32 = 430.0;
 // now and then: how late it is, and where the player is (from the middle of the world)
-pub fn tick(hour: f32, here: DVec2) {
-    static ASK: Mutex<Option<mpsc::Sender<(f32, DVec2)>>> = Mutex::new(None);
+pub fn tick(hour: f32, here: Vec<DVec2>) {
+    static ASK: Mutex<Option<mpsc::Sender<(f32, Vec<DVec2>)>>> = Mutex::new(None);
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     // (nothing of it changes faster: four times a second is enough)
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
@@ -719,7 +719,7 @@ pub fn tick(hour: f32, here: DVec2) {
     }
     *last = Some(std::time::Instant::now());
     let mut ask = ASK.lock().unwrap_or_else(|e| e.into_inner());
-    if ask.as_ref().is_some_and(|a| a.send((hour, here)).is_ok()) {
+    if ask.as_ref().is_some_and(|a| a.send((hour, here.clone())).is_ok()) {
         return;
     }
     let (tx, rx) = mpsc::channel();
@@ -730,16 +730,16 @@ pub fn tick(hour: f32, here: DVec2) {
             while let Ok(b) = rx.try_recv() {
                 a = b;
             }
-            show(a.0, a.1);
+            show(a.0, &a.1);
         }
     };
     *ask = std::thread::Builder::new().name("doings".into()).spawn(work).ok().map(|_| tx);
 }
-pub fn show(hour: f32, here: DVec2) {
+pub fn show(hour: f32, here: &[DVec2]) {
     let (Some(b), Some(t)) = (towns::people(), towns::get()) else { return };
     let Some(d) = of(&b) else { return };
     let old = works::laid();
-    let mut near: Vec<(f32, &Show)> = d.shows.iter().map(|s| (off(here, s.at).length(), s)).filter(|s| s.0 < FAR + if old.iter().any(|g| g.key == s.1.key) { 40.0 } else { 0.0 }).collect();
+    let mut near: Vec<(f32, &Show)> = d.shows.iter().map(|s| (here.iter().map(|h| off(*h, s.at).length()).fold(f32::MAX, f32::min), s)).filter(|s| s.0 < FAR + if old.iter().any(|g| g.key == s.1.key) { 40.0 } else { 0.0 }).collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut other = false;
     let mut l: Vec<Arc<works::Group>> = vec![];

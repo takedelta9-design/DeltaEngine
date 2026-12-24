@@ -116,6 +116,7 @@ pub struct Scene {
     pub handed: f32,               // drawn in full: the share of pixels already left to the mesh (npc.rs, human.wgsl)
     pub hero_ready: bool,         // true when GPU hairs, skull, and soft tissue are allocated for Hero rendering
     pub settle: Option<settle::Settle>, // sitting or lying on something
+    sits: bool, // the player does, and stays; else they are on their way up
     pub hunger: crate::hunger::Hunger,  // only the player's changes
 }
 // the colour of the skin under the hair: that of a strand, as human.wgsl has it, in the shade of the others
@@ -241,7 +242,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().map(human::around).flat_map(|f| (0..f.len()).map(move |k| [f[k].min(f[(k + 1) % f.len()]), f[k].max(f[(k + 1) % f.len()])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, handed: 0.0, hero_ready: true, settle: None, hunger: Default::default() };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, cloth: Default::default(), bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, imp_cloth: vec![], shoes: None, shod: vec![], grown: None, handed: 0.0, hero_ready: true, settle: None, sits: false, hunger: Default::default() };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -1103,6 +1104,7 @@ impl Scene {
             handed: 0.0,
             hero_ready: false,
             settle: None,
+            sits: false,
         };
         s.cloth.set_tailor(shared_tailor);
         // Mix seed a few times so sequential spawns diverge completely
@@ -1218,6 +1220,23 @@ impl Scene {
             leather(&mut skin);
             Grown { groom, scalp: Some(scalp), fine: crate::studio::finer(&skin), fits }
         }
+    }
+    // The second player: made from what the first one has read already. On any thread; `seated` does what the graphics card has to do with
+    pub fn second(stock: &Stock, seed: u32, person: Option<&str>) -> Scene {
+        let mut s = Scene::from_stock(stock, seed, None);
+        if let Some(t) = person {
+            s.read(t);
+            s.reshape();
+        }
+        crate::studio::read_ahead(s.skin_file());
+        s.ready_for_hero();
+        s.grown = Some(s.growth()());
+        s.act.hands.mine = true;
+        s
+    }
+    pub fn seated(&mut self, st: &Studio, cg: &crate::studio::CharGpu) {
+        self.finish(st);
+        self.promote_hero(st, cg);
     }
     // what they need to be worked out in full, as far as it needs no graphics card: on any thread
     pub fn ready_for_hero(&mut self) {
@@ -1503,6 +1522,11 @@ impl Scene {
         }
         let land = crate::world::terrain_h(at.x, at.y);
         self.place_world_on(at, yaw, crate::towns::top(at, high + 0.3).map_or(land, |t| t.max(land)));
+    }
+    // where they are, once more: everything stored as a place begins anew
+    pub fn put_back(&mut self) {
+        let (at, yaw, high) = (self.place, self.world_facing(), self.act.ground());
+        if self.settle.is_some() { self.place_crowd_on(at, yaw, high) } else { self.place_world_high(at, yaw, high) }
     }
     fn place_world_on(&mut self, at: Vec2, yaw: f32, y: f32) {
         self.place = at;

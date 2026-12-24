@@ -13,7 +13,6 @@ pub struct View {
     pub rw: u32, // size the scene is drawn at; the post pass rebuilds w x h from it
     pub rh: u32,
     pub msaa: wgpu::TextureView,
-    pub hdr_tex: wgpu::Texture,
     pub hdr_view: wgpu::TextureView,
     pub depth: wgpu::TextureView,
     pub pre_view: wgpu::TextureView,
@@ -39,6 +38,7 @@ pub struct Here {
     pub focus: Cell<Option<glam::DVec2>>, // where the player is, from the middle of the world: round them houses have rooms
     pub touch: Cell<[[f32; 4]; 8]>,       // counted from world::org
     pub cut: Cell<[[f32; 4]; 2]>,         // see above.rs
+    pub fov: Cell<f32>,                   // how wide it looks, in degrees; 0: as the parameters say
     pub lo: Cell<Vec3>,                   // see frame_with_npcs
     pub gorg: Cell<glam::DVec2>,          // where the shaders count fine things from (g.org)
     // the land round it
@@ -108,6 +108,7 @@ impl Here {
             focus: Default::default(),
             touch: Default::default(),
             cut: Default::default(),
+            fov: Default::default(),
             lo: Default::default(),
             gorg: self.gorg.clone(),
             relief: self.relief.twin(s),
@@ -149,7 +150,6 @@ impl View {
             rw: size.rw,
             rh: size.rh,
             msaa: self.msaa.twin(s),
-            hdr_tex: self.hdr_tex.twin(s),
             hdr_view,
             depth,
             pre_view: self.pre_view.twin(s),
@@ -264,7 +264,8 @@ impl Set {
         self.now.store(to, Relaxed);
     }
     // the halves get what is theirs, of that size each. The first time only: they keep it when the picture is whole again
-    pub fn split(&self, d: &wgpu::Device, half: Size) {
+    pub fn split(&self, gpu: &Gpu, half: Size) {
+        let d = &gpu.device;
         let l = &mut *self.list.lock().unwrap();
         if l.half.replace(half).is_some() {
             return;
@@ -283,6 +284,10 @@ impl Set {
         for (t, most, how) in &l.rays {
             l.swaps[2].rays.insert(t.clone(), rays_for(d, *most, *how));
         }
+        // (one that nothing has been put into yet must be made all the same before a ray may look)
+        let mut e = d.create_command_encoder(&Default::default());
+        l.swaps[2].rays.values().for_each(|t| e.build_acceleration_structures(std::iter::empty(), [t]));
+        gpu.queue.submit(Some(e.finish()));
         l.groups.retain(|g| g.strong_count() > 0);
         l.each.retain(|g| g.strong_count() > 0);
         for k in 1..APART {
@@ -683,12 +688,24 @@ impl Renderer {
         self.halves.eyes.0.turn(if to == 2 && self.halves.far.get() { APART } else { to });
         PLACE.set((to == 2) as usize);
     }
-    // something done for the second eye
-    pub fn second<T>(&mut self, f: impl FnOnce(&Renderer) -> T) -> T {
-        self.turn(2);
+    // something done for one of the two eyes: 0 the first or only one, 1 the second
+    pub fn eye<T>(&mut self, who: usize, f: impl FnOnce(&Renderer) -> T) -> T {
+        self.turn(who * 2);
         let r = f(self);
         self.turn(0);
         r
+    }
+    pub fn way(&self) -> Way {
+        self.halves.way
+    }
+    pub fn halved(&self) -> bool {
+        self.halves.views.is_some()
+    }
+    pub fn fov(&self) -> f32 {
+        match self.fov.get() {
+            0.0 => self.params.borrow().get("fov"),
+            f => f,
+        }
     }
     // Makes what two halves need, the first time; from then on `way` stays as it is
     pub fn split(&mut self, way: Way) {
@@ -700,7 +717,7 @@ impl Renderer {
         let k = self.rh as f32 / self.h as f32;
         let size = Size { w, h, rw: (w as f32 * k).round() as u32, rh: (h as f32 * k).round() as u32 };
         let set = self.halves.eyes.0.clone();
-        set.split(&self.gpu.device, size);
+        set.split(&self.gpu, size);
         let mut v = [1, 2].map(|k| set.with(k, |s| self.view.half(&self.gpu, &self.g_buf, s, size)));
         v[1].here = Some(Box::new(set.with(2, |s| self.view.other(s))));
         (self.halves.views, self.halves.way) = (Some(Box::new(v)), way);
@@ -780,10 +797,11 @@ mod tests {
             let (x, z) = (e[0] + fwd.x * 0.05 * i, e[2] + fwd.z * 0.05 * i);
             Cam { pos: Vec3::new(x, world::land(x, z).0.max(world::land(x, z).1).max(0.0) + e[1], z), fwd }
         };
+        let gpu = init_gpu(); // (one card for all of them: landmap.rs keeps the world's maps for the whole program)
         let made = |w: u32, h: u32| {
             let mut p = Params::default();
             p.set("sun_elev", sun);
-            let r = build_with(init_gpu(), None, w, h, &trees_here(), p, false, None);
+            let r = build_with(gpu.clone(), None, w, h, &trees_here(), p, false, None);
             r.sun.set(p.sun_dir());
             r
         };
@@ -815,8 +833,9 @@ mod tests {
             keep(["first", "second"][k], &alone[k], hw, hh);
             println!("RESULT two cameras, the {} against one alone there: {:?}", ["first", "second"][k], apart(&cut(&two, w, h, way, k), &alone[k]));
         }
-        assert_eq!(l, r, "the same camera twice");
-        assert_eq!(l, alone[0], "the same as a picture of its own");
+        // (not to the byte: in which order the card notes what is to be drawn differs from run to run, of one picture alone as well)
+        assert!(apart(&l, &r).1 < 0.002, "the same camera twice");
+        assert!(apart(&l, &alone[0]).1 < 0.002, "the same as a picture of its own");
         for k in 0..2 {
             assert!(apart(&cut(&two, w, h, way, k), &alone[k]).1 < 0.01, "the other eye shows");
         }

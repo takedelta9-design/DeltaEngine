@@ -36,6 +36,38 @@ impl Scene {
         }
     }
 }
+// The player sits. In that time they are not held up by physics and their hands have nothing to do
+impl Scene {
+    pub fn sit_down(&mut self, on: Settle) {
+        self.floor = self.act.ground();
+        self.sits = true;
+        self.settle = Some(Settle { k: 0.0, ..on });
+    }
+    // up again: at once when they want to walk, and with the key that sat them down
+    pub fn get_up(&mut self) {
+        self.sits = false;
+    }
+    // instead of what a player's step works out for somebody who stands and walks
+    pub fn step_seated(&mut self, dt: f32) {
+        if self.steer.is_some_and(|w| w.go != Vec2::ZERO) {
+            self.get_up();
+        }
+        let Some(mut s) = self.settle.filter(|s| s.k > 0.0 || self.sits) else {
+            // up on their feet: from here on they step as ever
+            self.settle = None;
+            return self.step_pre_phys(dt);
+        };
+        self.clock += dt;
+        s.k = (s.k + if self.sits { dt } else { -dt } / s.takes()).clamp(0.0, 1.0);
+        self.settle = Some(s);
+        if let (Some(b), Some(m)) = (&self.bank, &mut self.mover) {
+            m.step_crowd(b, &crate::human::motion::Want { go: Vec2::ZERO, face: Some(s.way), gait: 0, exact: false }, dt);
+        }
+        self.going = Vec3::ZERO;
+        self.pose_for_impostor(dt);
+        super::bags::hang(self, dt);
+    }
+}
 struct Bones {
     root: usize,
     back: usize, // the lowest of the spine

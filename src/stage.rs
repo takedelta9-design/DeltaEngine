@@ -141,6 +141,7 @@ pub struct Stage {
     pub others: Vec<Vec3>, // the feet of people nobody here holds, for the doors
     pub second: bool, // the second player's: the doors have been moved for both by the first
     lent: Vec<(usize, Place, (Vec3, Quat))>, // what this person has with them, while the other one's turn is on
+    theirs_at: Option<Vec2>, // round here things are moved in the first player's world, not in this one
     pub tramples: bool, // they run: branches are nothing to step over, they break (`trample`)
     terrain_at: Vec2,                  // centre of the current Rapier heightfield patch
     terrain_half: f32,                 // and half the side of that patch: the one for a group is larger
@@ -271,7 +272,7 @@ impl Default for Stage {
             walls_seen: 0,
             debris: Vec::new(),
             debris_dirty: false,
-            others: vec![], second: false, lent: vec![],
+            others: vec![], second: false, lent: vec![], theirs_at: None,
             tramples: false,
             terrain_at: Vec2::splat(1.0e9),
             terrain_half: 0.0,
@@ -511,7 +512,9 @@ impl Stage {
         self.real = None;
         self.terrain_at = Vec2::splat(1.0e9);
         (self.trunks_dirty, self.debris_dirty) = (true, true);
-        for i in &mut self.items {
+        self.lent.iter_mut().for_each(|l| l.2.0 += by);
+        // (two players: the things of the world move once)
+        for i in self.items.iter_mut().filter(|_| !self.second) {
             i.at += by;
             i.shown.0 += by;
             if let Some(t) = &mut i.tow {
@@ -979,7 +982,9 @@ impl Stage {
                 r.w.remove(t.take().unwrap().id);
             }
             // packed away, untouched or far off it has no body: the ground there is not known to the bodies either
-            let far = self.world_mode && Vec2::new(i.at.x, i.at.z).distance(self.terrain_at) > 11.0;
+            let off = |from: Vec2| Vec2::new(i.at.x, i.at.z).distance(from) > 11.0;
+            // (near both players it is a body with the first of them alone, else it would fall twice as fast)
+            let far = self.world_mode && (off(self.terrain_at) || self.theirs_at.is_some_and(|a| !off(a)));
             let mut real = match i.place { Place::Hand => true, Place::Loose => !far && (!i.still || i.tow.is_some()), _ => false };
             // and in a house whose floor is not solid there it would fall through it: it stays where it is until it is
             if real && self.world_mode && i.loose() && floorless(r.walls_at, i.at, |p, y| crate::inside::at(p, y).is_some()) {
@@ -1108,7 +1113,8 @@ impl Stage {
     // Two players: the things of the world are there once, with the first of them. While the second acts, they are with the second, and so
     // are the houses' stores and what was taken from the forest. What each has with them the other cannot reach
     pub fn lend(&mut self, to: &mut Stage) {
-        self.lent = self.items.iter().enumerate().filter(|(_, i)| matches!(i.place, Place::Hand | Place::Back)).map(|(k, i)| (k, i.place, i.shown)).collect();
+        let mine = |i: &Item| matches!(i.place, Place::Hand | Place::Back) || i.place != Place::Theirs && i.tow.is_some();
+        self.lent = self.items.iter().enumerate().filter(|(_, i)| mine(i)).map(|(k, i)| (k, i.place, i.shown)).collect();
         std::mem::swap(&mut self.items, &mut to.items);
         std::mem::swap(&mut self.stores, &mut to.stores);
         std::mem::swap(&mut self.grown, &mut to.grown);
@@ -1117,6 +1123,16 @@ impl Stage {
         self.lent.iter().for_each(|l| to.items[l.0].place = Place::Theirs);
         for (k, place, shown) in to.lent.drain(..) {
             (to.items[k].place, to.items[k].shown) = (place, shown);
+        }
+        to.theirs_at = to.second.then_some(self.terrain_at);
+    }
+    // They leave the world, and what they have with them goes too
+    pub fn gone_with_them(&mut self) {
+        let with = |l: &[Item], i: &Item| matches!(i.place, Place::Hand | Place::Back) || matches!(i.place, Place::In(b) if matches!(l[b].place, Place::Hand | Place::Back));
+        let l: Vec<usize> = (0..self.items.len()).filter(|k| with(&self.items, &self.items[*k])).collect();
+        for k in l {
+            self.items[k].place = Place::Gone;
+            self.stores.free.push(k);
         }
     }
     // In the world this is the door of a house they are nearest to; all the others move by themselves (inside.rs). who: everybody's feet, theirs first

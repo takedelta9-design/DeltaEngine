@@ -34,7 +34,7 @@ On foot: WASD, Shift run, X walk or jog, Space jump / leap over / climb, H hop, 
 hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing, with the left one a blow. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
 B mannequin, R reset, F3 what is being played. Controller: A jump, B crouch, X use (held: put down), Y other hand, LT stance, RT shove, LB strafe, L3 run, cross left inventory, Back the map,
 cross down look through the bag, Menu the pause. P and O: people.
-One key does one thing: every one goes through `App::press` (main.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).
+One key does one thing: every one goes through `Table::press` (seat.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).
 F4 walks or flies. Flying: WASD + mouse, Shift fast, Space / Ctrl up / down. Arrow keys: height and direction of the sun.
 **Esc** pauses (`pause.rs`): nobody is stepped, `App::clock` stands, the picture alone goes on. Settings are the ones of the start screen (`front::OPTIONS`); the list of controls is `pause::CONTROLS`.
 **Debug** in it, or **F1**, opens the panel with every parameter (`ui_proto.rs`); the world goes on behind that one. Drag a slider, right-click to reset it, wheel to scroll, click a group title to fold it.
@@ -73,6 +73,17 @@ forest cover, tree line, rivers, temperature, moisture).
 - `self.depth`, `self.near` and so on are read through `Deref`: they are those of the view that is being drawn.
 - `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
   two builds of the program can be compared in it byte by byte (`treeworld looks <list>`, `treeworld still`).
+
+## Two players (2026-12-24; `seat.rs`)
+- `Seat` is what somebody who plays has for themselves: camera, which way they go, talk, what stands near them. `Scene` is their person. Tasks for one of them are written for `Table::me`; `Table::turn` swaps the
+  two (`Table::second` does something for the second one and swaps back). `NpcManager::guest` holds the second person: they are drawn as a townsperson in full, but step as a player.
+- One world, one list of things: `Stage::lend` gives the things to whoever's turn it is. What the other one carries is `Place::Theirs`, so nobody takes it out of their hands. Bodies of the things that lie near
+  both are in the first player's physics only; the doors are moved for both by the first.
+- The second player joins with Menu on a second controller, or from the pause menu, and leaves in the same place. What they are and carry is in the same save (`two ...` lines; `Save::second`). A game without
+  them is written as before, and a program from before reads one with them, without them.
+- Pausing asks both: the menu opens in the half of whoever pressed it, and the world stands still when the other one agrees with the same button. Whoever has no controller any more has agreed.
+- One for both: the map (over the whole window), the hour, the view from above or over the shoulder. The first player's only: Debug, F1, flying (F4), wild animals and birds.
+- Two people without a picture: `two_test.rs`.
 
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
 - `raw_land`: continents, hills, knolls, ridged mountains with ledges (slider `cliffs`). `terrain_h` cuts lakes and rivers into it.

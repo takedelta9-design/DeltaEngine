@@ -79,8 +79,6 @@ pub enum SplitLayout {
 }
 
 impl SplitLayout {
-    pub const ALL: [SplitLayout; 3] = [SplitLayout::Single, SplitLayout::SplitV2, SplitLayout::SplitH2];
-
     pub fn name(self) -> &'static str {
         match self {
             SplitLayout::Single => "1P Full",
@@ -89,19 +87,10 @@ impl SplitLayout {
         }
     }
 
-    pub fn next(self) -> Self {
-        match self {
-            SplitLayout::Single => SplitLayout::SplitV2,
-            SplitLayout::SplitV2 => SplitLayout::SplitH2,
-            SplitLayout::SplitH2 => SplitLayout::Single,
-        }
-    }
-
-    pub fn player_count(self) -> usize {
-        match self {
-            SplitLayout::Single => 1,
-            SplitLayout::SplitV2 | SplitLayout::SplitH2 => 2,
-        }
+    // the part of the window that is this player's
+    pub fn part(self, who: usize, w: f32, h: f32) -> Rect {
+        let (l, n) = self.viewports(w, h);
+        l[..n].iter().find(|v| v.0 == who).unwrap_or(&l[0]).1
     }
 
     /// Returns `([(player_index, viewport_rect); 2], count)` for active splitscreen panes without heap allocation.
@@ -143,6 +132,7 @@ pub struct UiInput {
 
 #[derive(Clone)]
 pub struct Toast {
+    pub who: usize, // in whose part of the window
     pub text: String,
     pub accent: [f32; 4],
     pub created: f32,
@@ -241,12 +231,16 @@ impl UiState {
     }
 
     pub fn toast(&mut self, text: impl Into<String>, accent: [f32; 4], now: f32) {
+        self.toast_to(0, text, accent, now);
+    }
+    pub fn toast_to(&mut self, who: usize, text: impl Into<String>, accent: [f32; 4], now: f32) {
         let text = text.into();
         // long ones stay long enough to be read: why something could not be saved, say
         let ttl = (text.chars().count() as f32 * 0.07).clamp(2.6, 8.0);
-        self.toasts.push(Toast { text, accent, created: now, ttl });
-        if self.toasts.len() > 4 {
-            self.toasts.remove(0);
+        self.toasts.push(Toast { who, text, accent, created: now, ttl });
+        if self.toasts.iter().filter(|t| t.who == who).count() > 4 {
+            let first = self.toasts.iter().position(|t| t.who == who).unwrap();
+            self.toasts.remove(first);
         }
     }
 
@@ -893,9 +887,12 @@ impl<'a> UiCtx<'a> {
         }
         let now = self.input.now;
         let toasts = std::mem::take(&mut self.state.toasts);
-        let x0 = if self.state.players[0].drawer_anim > 0.05 { 360.0 * self.state.players[0].drawer_anim + 20.0 } else { 24.0 };
-        let mut y = self.screen.h - 28.0;
+        let drawer = self.state.players[0].drawer_anim;
+        let mut high = [0.0; MAX_PADS];
         for t in toasts.iter().rev() {
+            let vp = self.state.split.part(t.who, self.screen.w, self.screen.h);
+            let x0 = vp.x + if vp.x == 0.0 && drawer > 0.05 { 360.0 * drawer + 20.0 } else { 24.0 };
+            let y = vp.y + vp.h - 28.0 - high[t.who.min(MAX_PADS - 1)];
             let age = now - t.created;
             let enter = (age / 0.16).clamp(0.0, 1.0);
             let exit = ((t.ttl + 0.30 - age) / 0.30).clamp(0.0, 1.0);
@@ -905,7 +902,7 @@ impl<'a> UiCtx<'a> {
             }
             self.rect(Rect::new(x0, y - 16.0, 2.0, 14.0), 0.0, [t.accent[0], t.accent[1], t.accent[2], 0.90 * a]);
             self.text_shadow(x0 + 10.0, y - 16.5, 12.5, false, &t.text, rgba(238, 234, 226, 0.92 * a));
-            y -= 22.0;
+            high[t.who.min(MAX_PADS - 1)] += 22.0;
         }
         self.state.toasts = toasts;
     }
@@ -913,6 +910,16 @@ impl<'a> UiCtx<'a> {
 
 #[cfg(test)]
 mod tests {
+    // each player's messages are in their own part, and one who gets many leaves the other's alone
+    #[test]
+    fn toasts_are_for_somebody() {
+        let mut s = super::UiState::new();
+        s.toast_to(1, "yours", [1.0; 4], 0.0);
+        (0..9).for_each(|k| s.toast(format!("mine {k}"), [1.0; 4], 0.0));
+        assert_eq!(s.toasts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["yours", "mine 5", "mine 6", "mine 7", "mine 8"]);
+        let l = super::SplitLayout::SplitV2;
+        assert!(l.part(1, 1600.0, 900.0).x > 799.0 && l.part(0, 1600.0, 900.0).x == 0.0 && super::SplitLayout::Single.part(1, 1600.0, 900.0).w == 1600.0);
+    }
     #[test]
     fn toasts_stay_by_their_length() {
         let mut s = super::UiState::new();

@@ -28,7 +28,7 @@ struct Stock {
 #[derive(Default)]
 pub struct Stores {
     houses: Vec<Stock>,
-    free: Vec<usize>,   // places in the list of things that are free again
+    pub(super) free: Vec<usize>,   // places in the list of things that are free again
     pub kept: Vec<u32>, // the seeds of the houses the saved game knows: they are never filled again
     wait: f32,
     count: usize,

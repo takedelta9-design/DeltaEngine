@@ -1677,7 +1677,39 @@ pub fn before(npcs: &NpcManager, player: &Scene) -> Option<usize> {
         let d = q - me;
         (d.length(), d.normalize_or_zero().dot(Vec2::new(f.x, f.z)), (n.scene.floor - player.act_ground()).abs())
     };
-    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| f.deed.what != Do::Sleep || f.state != State::Stay) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 && in_sight(player.world_head(), n.scene.world_head()) }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
+    let two = npcs.guest.is_some(); // (who talks with the other player is not to be had)
+    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| (f.deed.what != Do::Sleep || f.state != State::Stay) && !(two && f.talk)) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 && in_sight(player.world_head(), n.scene.world_head()) }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
+}
+// A seat for the player: the nearest one that is free and stands before them in the house they are in, and its number there
+pub type Seat = ((u32, u16), Settle);
+impl Folk {
+    pub fn seat(&self, player: &Scene) -> Option<Seat> {
+        let (k, storey, _) = inside::at(player.place, player.act_ground())?;
+        let h = &towns::get()?.solids[k as usize];
+        let (me, f) = (world::to_abs2(player.place), flat(player.world_facing()));
+        let taken = self.taken.lock().unwrap();
+        let l = spots(k)?;
+        let there = l.iter().enumerate().filter(|(i, s)| s.storey as usize == storey && s.sort == Sort::Seat && !taken.contains_key(&(k, *i as u16)));
+        let (_, i, on) = there.filter_map(|(i, s)| {
+            let (at, high, way, lie, _) = s.seat?;
+            let at = h.at + h.turn(at).as_dvec2();
+            let d = towns::off(me, at);
+            let on = Settle { at, high, way: yaw(h.turn(way)), lie, edge: (at, 0.0), k: 0.0 };
+            (d.length() < 1.15 && (d.length() < 0.35 || d.normalize().dot(Vec2::new(f.x, f.z)) > 0.2)).then_some((d.length(), i, on))
+        }).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        Some(((k, i as u16), on))
+    }
+    // nobody else sits down there until free_spots
+    pub fn sit(&self, who: usize, seat: (u32, u16)) {
+        self.taken.lock().unwrap().insert(seat, u32::MAX - who as u32);
+    }
+    #[cfg(test)]
+    pub fn is_taken(&self, seat: (u32, u16)) -> bool {
+        self.taken.lock().unwrap().contains_key(&seat)
+    }
+    pub fn sits_no_more(&self, who: usize) {
+        self.free_spots(u32::MAX - who as u32);
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -1893,7 +1925,7 @@ mod tests {
             let mut seen = (0, 0);
             for (h, spots) in d.stages() {
                 let t0 = std::time::Instant::now();
-                doings::show(h, spots[0].0);
+                doings::show(h, &[spots[0].0]);
                 longest = longest.max(t0.elapsed().as_secs_f32());
                 let l = works::laid();
                 if seen.0 == 0 {
@@ -2039,21 +2071,8 @@ mod tests {
         }
         println!("RESULT {} homes, {none} without a bed one can reach, places: {sorts:?}", homes.len());
     }
-    // A town is far from the middle of the world, so a test that lives in one has to move where the simulation counts from (world::set_org). That
-    // is one place for the whole program: tests running beside it would find other ground under their people. So it runs in a program of its own.
-    // True: this is that program, go on
     fn alone(test: &str) -> bool {
-        const MARK: &str = "TEST_ALONE";
-        if std::env::var_os(MARK).is_some() {
-            return true;
-        }
-        let name = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
-        let out = std::process::Command::new(std::env::current_exe().unwrap()).args([&name, "--exact", "--nocapture"]).env(MARK, "1").output().unwrap();
-        let said = String::from_utf8_lossy(&out.stdout);
-        print!("{said}");
-        eprint!("{}", String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success() && said.contains("1 passed"), "{name} did not pass in a program of its own");
-        false
+        crate::keys_test::alone(&format!("{}::{test}", module_path!().split_once("::").unwrap().1))
     }
     // nobody sets out shopping once the door is shut, on any day of the week
     #[test]
