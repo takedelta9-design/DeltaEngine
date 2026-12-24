@@ -110,6 +110,17 @@ fn a_fold_does_not_pass_through_itself() {
         }
     }
 }
+#[test]
+fn a_body_that_moves_far_at_once_does_not_overflow() {
+    // as many triangles as a person has, a long way in one picture
+    let (p, t) = ball(0.4);
+    let tris: Vec<[u32; 3]> = (0..12).flat_map(|_| t.iter().copied()).collect();
+    let was: Vec<Vec3> = p.iter().map(|p| *p + Vec3::Y * 0.6).collect();
+    let now: Vec<Vec3> = was.iter().map(|p| *p + Vec3::new(0.35, 0.35, 0.35)).collect();
+    let c = square(11, 0.3, Vec3::new(0.0, 1.5, 0.0));
+    let (pos, _) = run(&c, &FABRICS[1], &Body { was: &was, now: &now, tris: &tris }, 2);
+    assert!(pos.iter().all(|p| p.is_finite()));
+}
 // cargo test --release how_long_it_takes -- --ignored --nocapture
 #[test]
 #[ignore]

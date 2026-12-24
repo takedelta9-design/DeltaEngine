@@ -189,14 +189,22 @@ impl Sim {
             (lo, hi) = (Vec3::ZERO, Vec3::ZERO);
         }
         let (lo, hi) = (lo - 0.1, hi + 0.1);
-        let grid = Grid::new(lo, hi, body.tris.iter().map(|t| {
-            let p = t.map(|v| (body.was[v as usize], body.now[v as usize]));
-            (p.iter().fold(Vec3::MAX, |a, q| a.min(q.0).min(q.1)), p.iter().fold(Vec3::MIN, |a, q| a.max(q.0).max(q.1)))
-        }));
-        let mut cells: Vec<u32> = body.tris.iter().flatten().copied().collect();
-        cells.extend(&grid.start);
-        cells.extend(&grid.items);
-        assert!(cells.len() <= BGRID, "the body has more triangles than the cloth has room for");
+        // A triangle that moved far is in many cells. When the body moves a lot between two pictures (a fall, a slow picture) there is no
+        // room for all of them in cells of that size: they are sorted into bigger ones, which only costs the card a little more
+        let mut cell = CELL;
+        let (grid, cells) = loop {
+            let grid = Grid::new(lo, hi, cell, body.tris.iter().map(|t| {
+                let p = t.map(|v| (body.was[v as usize], body.now[v as usize]));
+                (p.iter().fold(Vec3::MAX, |a, q| a.min(q.0).min(q.1)), p.iter().fold(Vec3::MIN, |a, q| a.max(q.0).max(q.1)))
+            }));
+            if body.tris.len() * 3 + grid.start.len() + grid.items.len() <= BGRID {
+                let mut cells: Vec<u32> = body.tris.iter().flatten().copied().collect();
+                cells.extend(&grid.start);
+                cells.extend(&grid.items);
+                break (grid, cells);
+            }
+            cell *= 1.5;
+        };
         q.write_buffer(&self.bgrid, 0, bytemuck::cast_slice(&cells));
         let v = |a: Vec3, w: f32| [a.x, a.y, a.z, w];
         let u = |a: [u32; 4]| a.map(f32::from_bits);
@@ -209,7 +217,7 @@ impl Sim {
             v(block.at, if around.block.is_some() { 1.0 } else { 0.0 }),
             v(block.way, block.half),
             [block.span.0, block.span.1, 0.0, 0.0],
-            v(lo, CELL),
+            v(lo, cell),
             u([grid.dim[0] as u32, grid.dim[1] as u32, grid.dim[2] as u32, body.tris.len() as u32]),
             [f.colour[0], f.colour[1], f.colour[2], f.made as f32],
         ];

@@ -208,12 +208,12 @@ struct Grid {
     items: Vec<u32>,
 }
 impl Grid {
-    fn new(lo: Vec3, hi: Vec3, boxes: impl Iterator<Item = (Vec3, Vec3)> + Clone) -> Grid {
-        let dim = ((hi - lo) / CELL).ceil().to_array().map(|d| (d as usize).clamp(1, 96));
+    fn new(lo: Vec3, hi: Vec3, cell: f32, boxes: impl Iterator<Item = (Vec3, Vec3)> + Clone) -> Grid {
+        let dim = ((hi - lo) / cell).ceil().to_array().map(|d| (d as usize).clamp(1, 96));
         let cells = dim[0] * dim[1] * dim[2];
         let range = |a: Vec3, b: Vec3| {
-            let at = |p: Vec3, k: usize| (((p[k] - lo[k]) / CELL).floor().max(0.0) as usize).min(dim[k] - 1);
-            let outside = (0..3).any(|k| b[k] < lo[k] || a[k] > lo[k] + dim[k] as f32 * CELL);
+            let at = |p: Vec3, k: usize| (((p[k] - lo[k]) / cell).floor().max(0.0) as usize).min(dim[k] - 1);
+            let outside = (0..3).any(|k| b[k] < lo[k] || a[k] > lo[k] + dim[k] as f32 * cell);
             (!outside).then(|| ([at(a, 0), at(a, 1), at(a, 2)], [at(b, 0), at(b, 1), at(b, 2)]))
         };
         let mut start = vec![0u32; cells + 1];
