@@ -4557,6 +4557,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 up: w.up + k(KeyCode::Space) - k(KeyCode::ControlLeft),
                 wheel: w.wheel + k(KeyCode::KeyD) - k(KeyCode::KeyA),
                 gas: w.gas + k(KeyCode::KeyW) - k(KeyCode::KeyS),
+                hand: w.hand || self.keys.contains(&KeyCode::Space),
                 fast: w.fast || self.shift(),
                 slowly: w.slowly && ![KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD].iter().any(|c| self.keys.contains(c)),
                 pointer: (glam::Vec2::new((self.mouse.0 - vp.x) / vp.w, (self.mouse.1 - vp.y) / vp.h), vp.w / vp.h),

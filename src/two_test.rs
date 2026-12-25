@@ -164,7 +164,8 @@ fn two_share_the_clock() {
     }
     let read = std::rc::Rc::default();
     t.other.as_mut().unwrap().page = Some(Box::new(Book(std::rc::Rc::clone(&read))));
-    let pad = gamepad::Pad { connected: true, buttons: gamepad::BTN_DPAD_DOWN | gamepad::BTN_A, ly: 1.0, ..Default::default() };
+    let mut pad = gamepad::Pad::default();
+    (pad.connected, pad.buttons, pad.ly) = (true, gamepad::BTN_DPAD_DOWN | gamepad::BTN_A, 1.0);
     let (first, second) = (t.me.buttons(&pad, DT).len(), t.other.as_mut().unwrap().buttons(&pad, DT).len());
     println!("RESULT the same buttons: the first player does {first} things, the second {second} and turns {:?}", read.borrow());
     assert!(first == 2 && second == 0 && *read.borrow() == [seat::Turn::Down, seat::Turn::Choose]);

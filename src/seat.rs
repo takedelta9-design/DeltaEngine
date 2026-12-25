@@ -60,6 +60,7 @@ pub struct Wish {
     pub up: f32, // in flight
     pub wheel: f32, // and at a wheel (ride.rs): right of the middle, and the pedals: forwards 1, the brake and backwards -1
     pub gas: f32,
+    pub hand: bool, // the brake one pulls: Space or X, as long as it is held
     pub fast: bool,
     pub slowly: bool, // the stick is only pushed a little
     pub guard: bool,  // the fighting stance: facing ahead, never faster than a jog
@@ -200,7 +201,10 @@ impl Seat {
                 o.push(("X", Press::Use));
                 self.x_held = 0.0;
             } else if self.x_held > 0.35 {
-                o.push(("X, held", Press::Down));
+                // (at a wheel it is the brake that is held)
+                if self.ride.is_none() {
+                    o.push(("X, held", Press::Down));
+                }
                 self.x_held = 0.0;
             }
         }
@@ -218,6 +222,7 @@ impl Seat {
             up: pad.rt - pad.lt,
             wheel: pad.lx,
             gas: pad.rt - pad.lt,
+            hand: pad.down(BTN_X),
             fast: self.runs || (!self.walking && pad.down(BTN_L3)),
             slowly: pad.connected && push > 0.05 && push < 0.52,
             guard: self.rmb_down || pad.connected && pad.lt > 0.35,
