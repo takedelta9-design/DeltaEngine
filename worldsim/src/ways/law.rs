@@ -125,7 +125,13 @@ impl Sim<'_> {
         self.tells(c.way, WRONG, (!right) as u32 as f32);
         // the things, or what is left of the money, go back to whom they belong
         if right && c.left.iter().any(|l| l.piece as usize == GOODS && l.until > day) {
-            self.pays(Purse(held), c.of, c.much);
+            // (or to those who come after them)
+            let to = match c.of {
+                Purse(v) if self.all[v as usize].died != ALIVE => self.next_of(v, NONE).first().map_or(Chest(self.place(v)), |k| Purse(*k)),
+                Till(f) if self.firms[f as usize].to != ALIVE => Chest(self.firms[f as usize].place),
+                of => of,
+            };
+            self.pays(Purse(held), to, c.much);
         }
         let mut ends = Ends::Never;
         // and those who were in it with them, if one of them talks
