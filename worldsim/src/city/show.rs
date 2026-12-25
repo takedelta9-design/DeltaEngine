@@ -28,6 +28,17 @@ pub(super) fn inset(l: &[P], by: &[f32]) -> Vec<P> {
     }).collect()
 }
 
+// a line without its beginning, up to where that is so; a few metres of it stay in any case
+fn before(l: &[P], fine: impl Fn(P) -> bool) -> Vec<P> {
+    for (k, w) in l.windows(2).enumerate() {
+        let n = off(w[0], w[1]).ceil().max(1.0) as usize;
+        if let Some(p) = (0..n).map(|i| plus(w[0], sub(w[1], w[0]), i as f32 / n as f32)).find(|p| fine(*p)) {
+            return [&[p], &l[k + 1..]].concat();
+        }
+    }
+    let (a, b) = (l[l.len() - 2], l[l.len() - 1]);
+    vec![plus(b, unit(sub(a, b)), off(a, b).min(4.0)), b]
+}
 // A lane both ways: whoever meets somebody drives onto the pavement
 const LANE_BOTH: (f32, f32) = (2.5, 1.0);
 fn both_ways(s: &mut Street) {
@@ -161,14 +172,46 @@ impl Town {
             let other = meet(Way::Street).into_iter().filter(|i| far(i) > 400.0).max_by(|a, b| far(a).total_cmp(&far(b)).then(b.cmp(a)));
             ramps.extend(other);
         }
+        // No street crosses it on the level: all of them end before it, on either side. Only where something could not be reached any more one gets onto it,
+        // and so to the other side
+        let part_at = |ramps: &[u32], i: u32, j: u32| if fast.contains(&i) && !ramps.contains(&i) { (i, j) } else { (i, NONE) };
+        for _ in 0..60 {
+            let mut part: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+            let mut fine = vec![];
+            for a in l.iter().map(|e| part_at(&ramps, e.0, e.1)) {
+                if part.contains_key(&a) {
+                    continue;
+                }
+                let (k, mut open) = (fine.len(), vec![a]);
+                fine.push(false);
+                part.insert(a, k);
+                while let Some((i, only)) = open.pop() {
+                    fine[k] |= ramps.contains(&i);
+                    for j in next[&i].iter().filter(|j| only == NONE || **j == only) {
+                        let b = part_at(&ramps, *j, i);
+                        if part.insert(b, k).is_none() {
+                            open.push(b);
+                        }
+                    }
+                }
+            }
+            if fine.len() < 2 || fine.iter().all(|f| *f) {
+                break;
+            }
+            let lost = |i: &u32| next.get(i).is_some_and(|l| l.iter().any(|j| !fine[part[&part_at(&ramps, *i, *j)]]));
+            let wide = |i: &u32| next[i].iter().map(|j| self.net.edge(*i, *j).way as u8).min();
+            let Some(i) = fast.iter().copied().filter(|i| !ramps.contains(i) && lost(i)).min_by_key(|i| (wide(i), next[i].len() == 1, *i)) else { break };
+            ramps.push(i);
+        }
         let ramp = |i: u32| ramps.contains(&i);
+        let ends = |i: u32| fast.contains(&i) && !ramp(i);
         // a road through the fields, or a street of the town
         let begun: Vec<bool> = self.pieces.iter().map(|p| !p.houses.is_empty() || p.is == Use::Square).collect();
         let lined = |a: u32, b: u32| [self.net.over(a, b), self.net.over(b, a)].iter().flatten().any(|f| begun[*f as usize]);
         // (and so is a bridge between two parts of it)
         let meets = |i: u32| self.net.next_to(i).iter().any(|j| lined(i, *j));
         let town = |a: u32, b: u32| lined(a, b) || off(self.net.at[a as usize], self.net.at[b as usize]) < 220.0 && meets(a) && meets(b);
-        let same = |i: u32| { let n = &next[&i]; !ramp(i) && n.len() == 2 && town(i, n[0]) == town(i, n[1]) && { let (a, b) = (self.net.edge(i, n[0]), self.net.edge(i, n[1])); a.way == b.way && a.road == b.road } };
+        let same = |i: u32| { let n = &next[&i]; !fast.contains(&i) && n.len() == 2 && town(i, n[0]) == town(i, n[1]) && { let (a, b) = (self.net.edge(i, n[0]), self.net.edge(i, n[1])); a.way == b.way && a.road == b.road } };
         // how far along the motorway, and where on it
         let along = |p: P| {
             let mut s = 0.0;
@@ -185,7 +228,7 @@ impl Town {
             best.1
         };
         let mut node: BTreeMap<u32, u32> = BTreeMap::new();
-        for i in next.keys().filter(|i| !same(**i)) {
+        for i in next.keys().filter(|i| !same(**i) && !ends(**i)) {
             node.insert(*i, c.nodes.len() as u32);
             let ways: Vec<Way> = next[i].iter().map(|j| self.net.edge(*i, *j).way).collect();
             let large = ways.iter().filter(|w| matches!(w, Way::Avenue)).count();
@@ -234,8 +277,17 @@ impl Town {
         let mut put = |c: &mut City, l: Vec<u32>, node: &BTreeMap<u32, u32>| {
             let e = self.net.edge(l[0], l[1]);
             let (half, pave, lanes, parks) = if e.way == Way::Avenue && !town(l[0], l[1]) { (3.7, 0.0, [1, 1], false) } else { measures(e.way) };
-            let mut line: Vec<P> = l.iter().map(|i| world(self.net.at[*i as usize])).collect();
-            let (a, b) = (node[&l[0]], node[&l[l.len() - 1]]);
+            let mut line: Vec<P> = l.iter().map(|i| self.net.at[*i as usize]).collect();
+            // before the motorway: as far as it takes to turn round there
+            for i in [l[0], l[l.len() - 1]] {
+                if ends(i) {
+                    line = before(&line, |p| off(p, along(p).1) >= measures(Way::Motorway).0 + half + pave + 2.0);
+                }
+                line.reverse();
+            }
+            let mut line: Vec<P> = line.into_iter().map(world).collect();
+            let mut at = |i: u32, p: P| if ends(i) { c.nodes.push(Node { at: p, lights: false }); c.nodes.len() as u32 - 1 } else { node[&i] };
+            let (a, b) = (at(l[0], line[0]), at(l[l.len() - 1], line[line.len() - 1]));
             line[0] = c.nodes[a as usize].at;
             *line.last_mut().unwrap() = c.nodes[b as usize].at;
             let walk = ad >= 1974 && matches!(e.way, Way::Street | Way::Lane) && l.iter().all(|i| long(self.net.at[*i as usize]) < OLD * 0.72);
@@ -255,21 +307,22 @@ impl Town {
         let mut seen: std::collections::HashSet<(u32, u32)> = Default::default();
         let mut starts: Vec<u32> = node.keys().copied().collect();
         // (a ring road without a crossing begins somewhere too)
-        starts.extend(next.keys().filter(|i| !node.contains_key(i)));
+        starts.extend(next.keys().filter(|i| ends(**i)));
+        starts.extend(next.keys().filter(|i| !node.contains_key(i) && !ends(**i)));
         for i in starts {
             for j in &next[&i] {
                 if !seen.insert((i.min(*j), i.max(*j))) {
                     continue;
                 }
                 let mut l = vec![i, *j];
-                while !node.contains_key(l.last().unwrap()) && l[l.len() - 1] != i {
+                while !node.contains_key(l.last().unwrap()) && !ends(l[l.len() - 1]) && l[l.len() - 1] != i {
                     let (a, b) = (l[l.len() - 2], l[l.len() - 1]);
                     let k = *next[&b].iter().find(|x| **x != a).unwrap();
                     seen.insert((b.min(k), b.max(k)));
                     l.push(k);
                 }
                 for q in [l[0], l[l.len() - 1]] {
-                    if !node.contains_key(&q) {
+                    if !node.contains_key(&q) && !ends(q) {
                         node.insert(q, c.nodes.len() as u32);
                         c.nodes.push(Node { at: world(self.net.at[q as usize]), lights: false });
                     }
