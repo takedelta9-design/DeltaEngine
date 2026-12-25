@@ -1,5 +1,5 @@
 // A picture of the world, and what the eye that sees it has for itself. All the rest of the renderer (main.rs) belongs to the world: its trees,
-// houses, people, textures and programs, and everything that is made anew for every picture. The rule for what goes where: what one picture leaves
+// houses, people and textures, and everything that is made anew for every picture. The rule for what goes where: what one picture leaves
 // behind for the next one of the same eye is here. View is what comes and goes with the size of the picture, Here what goes with the place.
 use super::*;
 use std::cell::{Cell, RefCell};
@@ -783,7 +783,7 @@ mod tests {
     // Two eyes that walk on, each against the picture one eye alone would get there. EYES="x up z yaw pitch;x up z yaw pitch" and SUN: other places
     #[test]
     fn two_halves_are_two_pictures() {
-        needs!(Assets, Card);
+        needs!(Assets, Library, Card);
         let asked = std::env::var("EYES").unwrap_or("300 1.7 -900 40 -4;2100 1.7 1500 200 -6".into());
         let eyes: Vec<Vec<f32>> = asked.split(';').map(|e| e.split_whitespace().map(|v| v.parse().unwrap()).collect()).collect();
         let sun: f32 = std::env::var("SUN").ok().and_then(|s| s.parse().ok()).unwrap_or(38.0);
@@ -807,16 +807,25 @@ mod tests {
         };
         let time = |i: usize| 10.0 + i as f32 / 60.0;
         let far = 1500000.0;
+        // (its memory is only given back once the card is asked: two of them at a time are more than many a card has)
+        let gone = |r: Renderer| {
+            drop(r);
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        };
         let one = |k: usize| {
             let r = made(way.half(w, h).0[0], way.half(w, h).0[1]);
             (0..n).for_each(|i| { r.frame(&cam(k, i), time(i), true, true, far, i + 1 == n); });
-            r.frame_pixels()
+            let px = r.frame_pixels();
+            gone(r);
+            px
         };
         let both = |a: usize, b: usize| {
             let mut r = made(w, h);
             r.split(way);
             (0..n).for_each(|i| { r.frame_two([&cam(a, i), &cam(b, i)], time(i), far, i + 1 == n, None, None, 0.0); });
-            r.frame_pixels()
+            let px = r.frame_pixels();
+            gone(r);
+            px
         };
         let _ = std::fs::create_dir_all("out");
         let keep = |name: &str, px: &[u8], w: u32, h: u32| studio::write_png(&format!("out/halves_{name}.png"), px, w, h);
