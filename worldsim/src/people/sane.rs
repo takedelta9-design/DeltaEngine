@@ -89,7 +89,7 @@ fn bits(l: &[Bit]) -> String {
 // Three years in one go are the same as one after the other, each written and read again, and days looked at in between.  WORLD=... LIBRARY=...
 #[test]
 fn years_go_by_alike() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let of = |f: &Path| crate::people::living::Living::of(f, w, Path::new(&library));
