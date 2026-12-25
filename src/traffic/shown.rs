@@ -8,6 +8,8 @@ use worldsim::lanes::Way;
 
 impl Traffic {
     pub fn which(&self, car: u32) -> Option<u32> { self.numbers.get(&car).copied() }
+    // it stands somewhere, and whoever it belongs to is not with it
+    pub fn parked(&self, car: u32) -> bool { self.which(car).is_some_and(|k| matches!(self.cars[k as usize].at, At::Stands(_))) }
     fn dark(&self) -> bool { !(7.0..18.5).contains(&self.hour()) }
     fn show(&self, id: u32, p: Pose, v: f32) -> Shown {
         let (c, o) = (&self.cars[id as usize], &self.folk.owned[id as usize]);
