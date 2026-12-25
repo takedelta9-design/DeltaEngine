@@ -117,6 +117,14 @@ pub struct Data {
 }
 
 pub const SPREAD: f32 = 2.5;
+// The plain layer everybody has painted on the skin: briefs, and for women a band round the chest. Said on the measuring body (`Data::pos`):
+// briefs from, to, half width, how steeply the legs are cut; band from, to, half width. human.wgsl paints the same on who is drawn in full
+pub const BASE_LAYER: [f32; 7] = [-0.07, 0.12, 0.23, 0.6, 0.29, 0.43, 0.165];
+pub const BASE_COLOUR: [f32; 3] = [0.10, 0.10, 0.11];
+pub fn base_layer(p: Vec3, woman: bool) -> bool {
+    let (b, x) = (BASE_LAYER, p.x.abs());
+    p.y >= b[0] + b[3] * (x - 0.02).max(0.0) && p.y <= b[1] && x < b[2] || woman && p.y >= b[4] && p.y <= b[5] && x < b[6]
+}
 // one full set of sliders
 #[derive(Clone, PartialEq)]
 pub struct Recipe {
@@ -1591,5 +1599,20 @@ mod fit_tests {
             r.s[lift] = -1.0;
             assert!(centre(&r).y < full.y-0.003);
         }
+    }
+}
+
+#[cfg(test)]
+mod base_layer_tests {
+    // near and far paint the same layer
+    #[test]
+    fn the_shader_has_the_same_numbers() {
+        let w = include_str!("human.wgsl");
+        let numbers = |name: &str| {
+            let l = w.lines().find(|l| l.starts_with(&format!("const {name}:"))).unwrap();
+            l[l.rfind('(').unwrap() + 1..l.rfind(')').unwrap()].split(',').map(|x| x.trim().parse::<f32>().unwrap()).collect::<Vec<_>>()
+        };
+        assert_eq!(numbers("BASE_LAYER"), super::BASE_LAYER);
+        assert_eq!(numbers("BASE_COLOUR"), super::BASE_COLOUR);
     }
 }

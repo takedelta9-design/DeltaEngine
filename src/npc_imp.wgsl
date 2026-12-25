@@ -220,7 +220,7 @@ fn shade_at(wp: vec3<f32>, far: f32) -> f32 {
     }
     return 1.0;
 }
-// what each cloth does to light, as cloth.wgsl has it for people drawn in full (a test compares the two): cotton, linen, silk, denim,
+// what each cloth does to light, as inhand.wgsl has it for people drawn in full (a test compares the two): cotton, linen, silk, denim,
 // wool, leather
 const CLOTH_TURN: array<f32, 6> = array<f32, 6>(0.15, 0.12, 0.05, 0.08, 0.32, 0.0);
 const CLOTH_FUZZ: array<f32, 6> = array<f32, 6>(0.26, 0.20, 0.44, 0.14, 0.64, 0.035);
@@ -551,7 +551,7 @@ fn made_of(v: BodyV, skin: vec3<f32>) -> vec4<f32> {
         let cloth = u32(clamp(-v.scalp * 8.0 - 0.5, 0.0, 5.0));
         var alb = v.col.rgb / max(1.0 - v.col.w, 1.0e-4);
         if (cloth == 3u) {
-            // denim is paler where it is rubbed (cloth.wgsl), here by the mean of it
+            // denim is paler where it is rubbed, here by the mean of it
             alb = mix(alb, mix(vec3<f32>(dot(alb, vec3<f32>(0.3, 0.6, 0.1))), vec3<f32>(0.50, 0.53, 0.57), 0.35) + alb * 0.5, 0.14);
         }
         return vec4<f32>(alb, f32(cloth) * 0.04);
