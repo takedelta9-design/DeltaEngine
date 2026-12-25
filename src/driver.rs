@@ -1,10 +1,12 @@
 // Those who play, and what they drive: getting on and off, what their hands do with the keys, where they sit, the camera that goes along and what the
 // controller does. The rules of it are in steer.rs; the vehicle itself is in the fleet, where everybody else finds it too.
-use crate::cars::{Make, Pull, Shown, Struck};
+use crate::cars::{Hit, Make, Pull, Shown, Struck};
 use crate::creator::{settle::Settle, Scene};
 use crate::downtown::Town;
 use crate::drive::{Around, Block, Road, Under};
 use crate::fleet::{self, boxes};
+use crate::folk::Folk;
+use crate::npc::NpcManager;
 use crate::ride::Ride;
 use crate::seat::{Came, Press, Seat};
 use crate::steer::{self, AtWheel, Hands, Rider};
@@ -14,12 +16,12 @@ use glam::{DVec2, Vec2, Vec3};
 use std::sync::Mutex;
 
 enum On {
-    Wheel(AtWheel),
+    Wheel(AtWheel, Vec<(u32, f32)>), // and whom it ran into just now: so many seconds more they are not in its way
     Beside(Rider),
 }
 impl On {
     fn by(&self) -> &Rider {
-        match self { On::Wheel(w) => &w.by, On::Beside(r) => r }
+        match self { On::Wheel(w, _) => &w.by, On::Beside(r) => r }
     }
 }
 // what the two of them are on
@@ -121,7 +123,7 @@ pub fn gets_on(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) -> bool {
         return false;
     }
     let Some((s, seat, left)) = found(t, sc, &on) else { return false };
-    let o = if seat == 0 { AtWheel::new(&s, left, t.city.year as i16).map(On::Wheel) } else { Some(On::Beside(Rider::new(s.id, seat, left))) };
+    let o = if seat == 0 { AtWheel::new(&s, left, t.city.year as i16).map(|w| On::Wheel(w, vec![])) } else { Some(On::Beside(Rider::new(s.id, seat, left))) };
     let Some(o) = o else { return false };
     let mut ride = Ride::new(s.id as usize, near(t, s.at), s.turn, s.make.sort().size * 0.5);
     // the eyes of somebody who sits there, a little before their face
@@ -132,7 +134,7 @@ pub fn gets_on(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) -> bool {
 
 // what nobody drives any more stays where it is
 fn stands(o: &On) {
-    if let On::Wheel(w) = o {
+    if let On::Wheel(w, _) = o {
         fleet::with(|f| if let Some(s) = f.get_mut(w.by.car) { s.speed = 0.0 });
     }
 }
@@ -144,8 +146,10 @@ pub fn left(who: usize) {
 }
 
 // ---- a picture. First the vehicles of both go on (step), then both are put on their seats (sit)
-pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, came: &mut Came, dt: f32) {
-    let Some(t) = t else { return };
+// people: who is about (`people`). Gives what it ran into
+pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, people: &[(u32, Vec2, f32)], came: &mut Came, dt: f32) -> Vec<Hit> {
+    let mut hit = vec![];
+    let Some(t) = t else { return hit };
     let here = t.mine(world::to_abs2(sc.place));
     let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
     if asked.distance(here) > 60.0 && on()[me.who].is_none() && fleet::with(|f| f.get(FAMILY).is_none()) {
@@ -155,19 +159,20 @@ pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, came: &mut Came, dt
         }
     }
     drop(asked);
-    let Some(mut o) = on()[me.who].take() else { return };
+    let Some(mut o) = on()[me.who].take() else { return hit };
     let car = o.by().car;
     let Some(r) = &mut me.ride else {
         // they are somewhere else now (put there, or dead)
         stands(&o);
-        return sc.off_the_seat();
+        sc.off_the_seat();
+        return hit;
     };
     let (mut off, a) = (false, r.asks);
     for p in std::mem::take(&mut r.pressed) {
         match (p, &mut o) {
             (Press::Use, _) => off = true,
-            (Press::Search | Press::Emote, On::Wheel(w)) => w.light(),
-            (Press::Swap, On::Wheel(w)) => w.horn = 0.5,
+            (Press::Search | Press::Emote, On::Wheel(w, _)) => w.light(),
+            (Press::Swap, On::Wheel(w, _)) => w.horn = 0.5,
             _ => {}
         }
     }
@@ -183,19 +188,25 @@ pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, came: &mut Came, dt
                 r.off(&s, &|p| free(p, s.at.y));
             }
         }
-        On::Wheel(w) => {
+        On::Wheel(w, lately) => {
+            lately.iter_mut().for_each(|l| l.1 -= dt);
+            lately.retain(|l| l.1 > 0.0);
+            let people: Vec<(u32, Vec2, f32)> = people.iter().filter(|p| lately.iter().all(|l| l.0 != p.0)).map(|p| (p.0, t.mine(world::to_abs2(p.1)), p.2)).collect();
             let was = fleet::with(|f| f.take(car));
             let walls = was.map_or(vec![], |s| walls(t, &s));
             let hands = if a.menu { Hands::default() } else { Hands { wheel: a.wheel, gas: a.gas, hand: a.hand } };
             let ground = |p: DVec2| under(t, p);
+            let pace = w.vel().length().max(0.5);
             let round = Around { ground: &ground, wet: 0.0, frost: false };
             let hits = fleet::with(|f| {
                 let hits = w.step(&hands, &round, &|p, r| {
                     let things = t.stand(p, r).map(|(k, b)| Block { at: b.0.as_dvec2(), way: b.1, half: b.2, low: b.3, high: b.4, what: Struck::Thing(k), holds: f32::MAX, vel: Vec2::ZERO });
                     let others = f.near(p, r + 6.0).flat_map(|s| boxes(s).map(|b| steer::block(&b, s)));
-                    things.chain(others).chain(walls.iter().copied()).collect()
+                    let people = people.iter().filter(|q| q.1.distance(p) < r).map(|q| Block { at: q.1.as_dvec2(), way: Vec2::X, half: Vec2::splat(0.21), low: q.2, high: q.2 + 1.7, what: Struck::Person(q.0), holds: 75.0 * pace, vel: Vec2::ZERO });
+                    things.chain(others).chain(people).chain(walls.iter().copied()).collect()
                 }, dt);
                 f.put(w.shown());
+                if me.who == 0 { f.hits.clear() }
                 f.hits.extend(&hits);
                 hits
             });
@@ -203,12 +214,15 @@ pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, came: &mut Came, dt
                 let y = w.shown().at.y;
                 w.off(&|p| free(p, y));
             }
-            for h in hits.iter().filter(|h| h.speed > 0.8) {
+            hit = hits;
+            for h in hit.iter().filter(|h| h.speed > 0.8) {
+                if let Struck::Person(who) = h.what { lately.push((who, 1.5)) }
                 came.rumble.push((me.who, (h.speed / 9.0).min(1.0), (h.speed / 5.0).min(1.0), (0.10 + h.speed * 0.015).min(0.4)));
             }
         }
     }
     on()[me.who] = Some(o);
+    hit
 }
 pub fn sit(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) {
     let Some(t) = t else { return };
@@ -236,5 +250,29 @@ pub fn sit(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) {
     let at = abroad(t, Vec2::new(seat.x, seat.z));
     sc.carried(Settle { at, high: seat.y - floor, way, lie: false, edge: (at, way), k: r.on }, floor, world::to_local2(abroad(t, Vec2::new(beside.x, beside.z))));
     (ride.at, ride.turn) = (near(t, s.at), s.turn);
-    ride.vel = match &on[me.who] { Some(On::Wheel(w)) => w.vel(), _ => d * s.speed };
+    ride.vel = match &on[me.who] { Some(On::Wheel(w, _)) => w.vel(), _ => d * s.speed };
+}
+
+// ---- those on foot
+pub const OTHER: u32 = u32::MAX; // the other one who plays, among the numbers of the people
+// who is about on their feet: their number, their place, and the ground under them. Nobody who sits, be it in a chair or beside the one who drives
+pub fn people(npcs: &NpcManager) -> Vec<(u32, Vec2, f32)> {
+    if !on().iter().flatten().any(|o| matches!(o, On::Wheel(..))) {
+        return vec![];
+    }
+    let one = |id: u32, s: &Scene| (s.on_their_feet() && s.settle.is_none()).then(|| (id, s.place, s.act.ground()));
+    npcs.npcs.iter().filter(|n| !n.hidden).filter_map(|n| one(n.id, &n.scene)).chain(npcs.guest.iter().filter_map(|g| one(OTHER, &g.scene))).collect()
+}
+// What it does to them. A walking horse pushes somebody aside, at 30 km/h a third of what anybody can take is gone, at 50 all of it; more for the old
+pub fn ran_into(hits: &[Hit], npcs: &mut NpcManager, folk: &mut Folk, sc: &Scene, who: usize, came: &mut Came) {
+    for h in hits.iter().filter(|h| h.speed > 1.2) {
+        let Struck::Person(id) = h.what else { continue };
+        npcs.ran_into(id, Vec3::new(h.way.x, 0.08, h.way.y).normalize() * (620.0 * h.speed));
+        let luck = worldsim::grid::hash(id ^ (h.speed * 1000.0) as u32) % 1000;
+        let old = folk.book().zip(npcs.npcs.iter().find(|n| n.id == id).and_then(|n| n.folk.as_ref())).is_some_and(|(b, f)| b.age(f.who, b.today) > 70);
+        let harm = (h.speed / 14.0).powi(2) * (0.7 + 0.7 * luck as f32 / 1000.0) * if old { 1.5 } else { 1.0 };
+        if let Some(dead) = folk.beaten(npcs, sc, id, harm) {
+            came.dead.push((who, dead));
+        }
+    }
 }

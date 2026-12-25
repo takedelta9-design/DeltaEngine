@@ -452,10 +452,10 @@ impl Table<'_> {
             self.sc.set_world_steer(Vec2::ZERO, None, 1, (self.me.pos, fwd));
         }
         came.ticked = true;
-        // what they drive goes on, and they with it
+        // what they drive goes first, and they with it
         let t = downtown::get();
-        driver::step(t.as_deref(), self.me, self.sc, &mut came, dt);
-        if self.second(|s| driver::step(t.as_deref(), s.me, s.sc, &mut came, dt)).is_none() {
+        self.drives(&t, &mut came, dt);
+        if self.second(|s| s.drives(&t, &mut came, dt)).is_none() {
             driver::left(1);
         }
         driver::sit(t.as_deref(), self.me, self.sc);
@@ -482,6 +482,11 @@ impl Table<'_> {
             came.hours += h;
             self.sc.hunger.step(h, false);
         }
+    }
+    // what they drive goes on, and those it runs into
+    fn drives(&mut self, t: &Option<std::sync::Arc<downtown::Town>>, came: &mut Came, dt: f32) {
+        let hits = driver::step(t.as_deref(), self.me, self.sc, &driver::people(self.npcs), came, dt);
+        driver::ran_into(&hits, self.npcs, self.folk, self.sc, self.me.who, came);
     }
     // what the step did to one of them, and the middle of their picture
     fn felt(&mut self, came: &mut Came, npc_hit: f32, dt: f32) {

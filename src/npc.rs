@@ -6,7 +6,7 @@
 // 3) A governor watches the frame time: a slow game first has fewer people in full (never less than LEAST_HEROES: they are what costs),
 //    then brings the distances of the meshes nearer; a fast one does the opposite. Colliding / stumbling / falling people stay in full.
 // 4) Rapier Physics Bubble (<= 8 active 20-part ragdolls near the player) + 4-tier GTA Euphoria collisions.
-use crate::creator::stage::body::PART_CHEST;
+use crate::creator::stage::body::{PART_CHEST, PART_PELVIS};
 use crate::creator::{stage, Scene};
 use crate::daylight;
 use crate::npc_imp::{BakeJob, BakeU, ImpG, ImpInst, MAX_BAKES};
@@ -978,6 +978,16 @@ impl NpcManager {
         (n.hit_cd, n.goal) = (0.6, None);
         if dies {
             n.scene.hunger.die();
+        }
+    }
+
+    // A vehicle ran into somebody, `id` as `driver::people` has it: push in newtons, as long as it touches them
+    pub fn ran_into(&mut self, id: u32, push: Vec3) {
+        let n = self.npcs.iter_mut().find(|n| n.id == id).map(|n| { (n.hit_cd, n.goal) = (0.6, None); &mut n.scene });
+        if let Some(s) = n.or(self.guest.as_mut().filter(|_| id == crate::driver::OTHER).map(|g| &mut g.scene)) {
+            // (its nose comes at the thighs and the hips, the rest follows)
+            s.world_shove(PART_PELVIS, push * 0.6, 0.12);
+            s.world_shove(PART_CHEST, push * 0.4, 0.12);
         }
     }
 

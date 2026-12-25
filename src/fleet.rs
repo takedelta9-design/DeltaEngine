@@ -14,7 +14,7 @@ pub struct Fleet {
     place: HashMap<u32, usize>,         // of a vehicle in `all`
     cells: HashMap<(i32, i32), Vec<u32>>, // which stand in a square
     pub moving: Vec<Shown>,             // of the traffic
-    pub hits: Vec<Hit>,                 // what was run into since somebody last took them out
+    pub hits: Vec<Hit>,                 // what those who play ran into in this step
 }
 static FLEET: Mutex<Option<Fleet>> = Mutex::new(None);
 pub fn with<R>(f: impl FnOnce(&mut Fleet) -> R) -> R {

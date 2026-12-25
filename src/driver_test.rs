@@ -143,3 +143,41 @@ fn two_in_one_car() {
     t.go([Wish::default(); 2], 1.4);
     assert!(t.other.as_ref().unwrap().ride.is_none() && t.of(1).settle.is_none());
 }
+// Somebody stands in the road: a horse that walks pushes them aside, a car at 30 km/h knocks them down and is hardly slower for it
+#[test]
+fn somebody_in_the_road() {
+    needs!(Assets);
+    if !keys_test::alone("two_test::driver_test::somebody_in_the_road") {
+        return;
+    }
+    let mut t = Two::new(Try::new(), Vec2::new(0.0, 4.0));
+    let town = town(&mut t, 2026);
+    let street = &town.city.streets[town.city.streets.iter().position(|s| s.parks).unwrap()];
+    let (from, way, _) = streets::along(street, 25.0);
+    let mut s = Shown::new(7, Make::Saloon, 3, Vec3::new(from.x, 0.0, from.y), cars::towards(way));
+    fleet::lie(&mut s, &|p| town.floor(p));
+    fleet::with(|f| f.put(s));
+    beside(&mut t, 0, &town, &s, 0, true);
+    let there = from + way * 30.0;
+    t.of_mut(1).place_world_high(place(&town, there), 0.0, town.floor(there).unwrap());
+    t.go([Wish::default(); 2], 0.3);
+    t.press(0, Press::Use);
+    t.go([Wish::default(); 2], 1.2);
+    let (mut hit, mut down, mut most, mut after) = (None, false, 0.0f32, 0.0);
+    for k in 0..600 {
+        let fast = car(7).speed;
+        t.go([Wish { gas: if fast < 8.3 { 0.8 } else { 0.0 }, ..Default::default() }, Wish::default()], DT);
+        if let Some(h) = fleet::with(|f| f.hits.iter().find(|h| h.what == cars::Struck::Person(driver::OTHER)).copied()) {
+            hit.get_or_insert((k, h.speed));
+        }
+        if let Some((at, _)) = hit {
+            if k == at + 5 { after = car(7).speed }
+            down |= !t.of(1).on_their_feet();
+            most = most.max(t.at()[1].distance(Vec3::new(place(&town, there).x, t.at()[1].y, place(&town, there).y)));
+            if k > at + 90 { break }
+        }
+    }
+    let (_, fast) = hit.expect("the car went through them");
+    println!("RESULT run into at {:.1} km/h, {:.1} km/h afterwards; down: {down}, thrown {most:.1} m", fast * 3.6, after * 3.6);
+    assert!(down && most > 0.5 && after > fast * 0.8);
+}
