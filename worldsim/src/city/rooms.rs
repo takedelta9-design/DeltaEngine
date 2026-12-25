@@ -124,13 +124,10 @@ impl Town {
         l.iter().for_each(|r| { let r = &mut self.rooms[*r as usize]; (r.who, r.since) = (firm, day) });
         self.firms.entry(firm).or_default().extend(l);
     }
-    // one of the rooms a business had on the morning of that day, this one if it was one of them
-    pub fn room_on(&self, firm: u32, now: u32, today: i32) -> Option<u32> {
+    // one of the rooms a business had on the morning of that day, the first of these that was one of them
+    pub fn room_on(&self, firm: u32, first: &[u32], today: i32) -> Option<u32> {
         let had = |r: &Room| r.who == firm && r.since < today || r.was == firm && r.free >= today;
-        if self.rooms.get(now as usize).is_some_and(|r| had(r)) {
-            return Some(now);
-        }
-        self.rooms.iter().position(had).map(|r| r as u32)
+        first.iter().copied().find(|r| self.rooms.get(*r as usize).is_some_and(|r| had(r))).or_else(|| self.rooms.iter().position(had).map(|r| r as u32))
     }
     // it closes, or goes elsewhere
     pub fn moves_out(&mut self, firm: u32, day: i32) {

@@ -820,6 +820,7 @@ impl<'a> Sim<'a> {
         let before = self.all.len();
         self.hardship();
         self.spread();
+        self.fires();
         self.deaths();
         self.weddings();
         self.births();
@@ -860,7 +861,7 @@ impl<'a> Sim<'a> {
             }
         }
     }
-    // bad harvests, fire and high water; sickness: ills.rs
+    // bad harvests and high water; sickness: ills.rs, fire: fires.rs
     fn hardship(&mut self) {
         let day = self.now() + 20 + self.dice(0x4a2d, NONE, self.year).below(300) as i32;
         for r in 0..self.regions.len() {
@@ -887,10 +888,7 @@ impl<'a> Sim<'a> {
                 continue;
             }
             let mut d = self.dice(0xf12e, p as u32, self.year);
-            // (one that gets out of the room it began in: the more hearths, the more often)
-            if d.luck((lerp(0.0035, 0.0006, self.era(120, 260)) * self.places[p].pop as f32 / 120.0).min(0.5)) {
-                self.burns(p as u32, day);
-            } else if self.land.river[cell(self.places[p].at, N)] && d.luck(0.0012) {
+            if self.land.river[cell(self.places[p].at, N)] && d.luck(0.0012) {
                 let dead = self.strike(p as u32, day, 0.012, Cause::Flood);
                 if dead > 0 {
                     let t = format!("The river rises over {}. {dead} {}.", self.places[p].name, one(dead, "drowns", "drown"));
