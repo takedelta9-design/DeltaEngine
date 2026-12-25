@@ -3,7 +3,15 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
-## Next
+## 0.13.0 (2026-12-25)
+**A city, in any year from 1800 on.** Needs a new world: the one large town of it is a real city now, and the villages stand round it.
+- It grew house by house over the years before the game: earth becomes setts and asphalt, oil lamps become gas and electric light, timber gives way to brick and concrete, houses burn, are pulled
+  down and built again. A world of 1890 and one of 2026 have the same streets where nothing changed them
+- **People live in it.** They come out of their own front doors, go to work, to the shops and home, meet, talk, marry and are buried. Up to 50,000 of them, each with a home, a family and a job in the books
+- **Shops** one walks into, with goods that existed in that year. Nobody can pay yet
+- Tried in 1890 and 2026, for one player and for two
+- Not there yet: flats, offices and stairs above the shops (their doors are shut); some ground floors under flats are empty. Two players at once run at 24 to 36 pictures a second on an RX 7700S
+
 **Two players on one PC.** Somebody presses Menu on a second controller, or you choose "Second player" in the pause menu, and the picture has two halves
 - Each goes where they like, in one world: beside you, or at the other end of the land. Each has a person, a camera, hands and a bag, an inventory and talks of their own
 - The first one plays with mouse and keyboard, or with the other controller

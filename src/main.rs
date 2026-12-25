@@ -5928,6 +5928,7 @@ fn main() {
         "prof" => prof::run(&r),
         "proftown" => proftown::run(&r, start),
         "speed" => speed::run(&mut r, start),
+        "townfilm" => speed::film(&mut r, start, a.get(2).map_or("out/town.txt", |s| s.as_str())),
         "views" => views::run(&r, a.get(2).map(|s| s.as_str()).unwrap_or("now")),
         "clip" => views::clip(&r, a.get(2).and_then(|s| s.parse().ok()).unwrap_or(0), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(8.0), a.get(4).map(|s| s.as_str()).unwrap_or("out/clip.mp4")),
         "seam" => seam::run(&r),

@@ -63,6 +63,8 @@ struct Go<'a> {
     p: Params,
     n: u32,
     time: f32,
+    eyes: Option<Vec2>, // for a film: seen with their own eyes, turned that much to the side and up
+    keep: bool,         // the picture is wanted
 }
 impl Go<'_> {
     // one picture, as `go` in main.rs makes it
@@ -92,12 +94,16 @@ impl Go<'_> {
         lamps::tell(|| self.folk.homes_now());
         let player = Some((&self.sc, &self.st));
         match &two {
-            Some(two) => self.r.frame_two([&cam, two], self.time, 1500000.0, false, player, Some(&mut self.npcs), DT),
-            None => self.r.frame_with_npcs(&cam, self.time, true, true, 1500000.0, false, player, Some(&mut self.npcs), DT),
+            Some(two) => self.r.frame_two([&cam, two], self.time, 1500000.0, self.keep, player, Some(&mut self.npcs), DT),
+            None => self.r.frame_with_npcs(&cam, self.time, true, true, 1500000.0, self.keep, player, Some(&mut self.npcs), DT),
         };
     }
     fn see(&mut self) -> Cam {
-        let cam = self.me.see(Some(&self.sc), DT);
+        let mut cam = self.me.see(Some(&self.sc), DT);
+        if let Some(turn) = self.eyes {
+            let f = Vec2::from_angle(self.me.yaw + turn.x) * turn.y.cos();
+            cam = Cam { pos: self.sc.world_head() + Vec3::new(f.x, 0.0, f.y) * 0.35, fwd: Vec3::new(f.x, turn.y.sin(), f.y) };
+        }
         let (me, sc) = (&mut self.me, &self.sc);
         me.above.inside(inside::at(sc.place, sc.act.ground()).map(|i| (i.0, i.1)), DT);
         self.r.eye(me.who, |r| {
@@ -152,7 +158,7 @@ pub fn run(r: &mut Renderer, start: Params) {
         if tex::HALF.load(std::sync::atomic::Ordering::Relaxed) { "at half their width" } else { "whole" }
     );
     println!("{head}");
-    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0 };
+    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0, eyes: None, keep: false };
     g.go_to(one);
     let mut rows: Vec<Row> = vec![];
     for (k, look) in LOOKS.iter().enumerate() {
@@ -207,6 +213,50 @@ pub fn run(r: &mut Renderer, start: Params) {
     match std::fs::create_dir_all("out").and_then(|_| std::fs::write("out/speed.txt", &t)) {
         Ok(()) => println!("written to out/speed.txt"),
         Err(e) => println!("out/speed.txt could not be written: {e}"),
+    }
+}
+// `treeworld townfilm <list>`: walks through the city with everybody who is about, as one sees it, in out/town_<name>.mp4. A line of the list:
+// name, spot of plans.rs, hour, seconds, metres a second (0, 1.4 or more), and how far the eyes turn from the left to the right, in degrees
+pub fn film(r: &mut Renderer, start: Params, list: &str) {
+    use std::io::Write;
+    let Some(t) = downtown::get() else { return println!("no city in this world") };
+    world::set_org(world::org_near(t.org));
+    let Some((sc, st)) = creator::Scene::new_world(r.gpu.clone(), r.rw, r.rh, None) else { return println!("no player") };
+    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0, eyes: None, keep: false };
+    for l in std::fs::read_to_string(list).expect("no list").lines().filter(|l| !l.trim().is_empty()) {
+        let w: Vec<&str> = l.split_whitespace().collect();
+        let n = |k: usize, usual: f32| w.get(k).and_then(|x| x.parse::<f32>().ok()).unwrap_or(usual);
+        let (hour, secs, pace, turn) = (n(2, 12.0), n(3, 8.0), n(4, 1.4), n(5, 0.0).to_radians());
+        let (from, _, to, ..) = plans::spot(&t.city, w[1]);
+        let (a, z) = (Vec2::from(from), Vec2::from(to));
+        g.go_to((t.org + a.as_dvec2(), (z - a).normalize()));
+        g.folk.clock = hour as f64;
+        g.eyes = Some(Vec2::new(-turn * 0.5, 0.03));
+        // (the town comes to life first)
+        let t0 = Instant::now();
+        while t0.elapsed().as_secs_f32() < 14.0 {
+            g.picture([Wish::default(); 2]);
+        }
+        let mut ff = std::process::Command::new("ffmpeg")
+            .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", g.r.w, g.r.h), "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", &format!("out/town_{}.mp4", w[0])])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .expect("ffmpeg");
+        let mut pipe = ff.stdin.take().unwrap();
+        let all = (secs * 60.0) as i32;
+        for f in 0..all {
+            let k = f as f32 / all as f32;
+            g.eyes = Some(Vec2::new(turn * (k * k * (3.0 - 2.0 * k) - 0.5), 0.03));
+            g.keep = f % 2 == 0;
+            g.picture([Wish { ahead: (pace > 0.0) as u32 as f32, slowly: pace < 2.0, ..Default::default() }; 2]);
+            if g.keep {
+                pipe.write_all(&g.r.frame_pixels()).unwrap();
+            }
+        }
+        g.keep = false;
+        drop(pipe);
+        ff.wait().unwrap();
+        println!("FILM {}: {} people about, {:.1} m gone", w[0], g.npcs.npcs.len(), towns::off(world::to_abs2(g.sc.place), t.org + a.as_dvec2()).length());
     }
 }
 fn table(rows: &[Row]) -> String {
