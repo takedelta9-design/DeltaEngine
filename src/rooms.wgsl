@@ -334,7 +334,7 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         shade *= 1.0 - 0.55 * make.x;
         alb = mix(alb, vec3<f32>(0.07, 0.09, 0.11), make.y);
     } else if (stuff == 9u) {
-        alb = cloth_tone(in.tag.x >> 24u, q) * (0.85 + 0.3 * grain);
+        alb = cloth_tone(in.tag.x >> 24u, q, nq) * (0.85 + 0.3 * grain);
     } else if (stuff == 8u) {
         alb = vec3<f32>(0.34, 0.31, 0.24);                     // a handle
     } else {

@@ -4,6 +4,7 @@
 // one where something was goes into the saved game with all that is in it.
 use super::goods::{self, Bag, Kind, Look, Place};
 use super::stage::{Item, Shape, Stage};
+use crate::facades::Wares;
 use crate::houses::Use;
 use crate::things::{self, Model};
 use crate::{houses, inside, towns, world};
@@ -111,7 +112,7 @@ const SEWING: Taste = &[("#clothes", 6.0), ("needle_and_thread", 3.0), ("#materi
 const ARMS: Taste = &[("#weapon", 5.0), ("#tool", 1.0), ("rope", 0.6)];
 const FOOD: Taste = &[("#food", 1.0)];
 
-fn taste(what: &str, room: Use, trade: usize, at: u32) -> Taste {
+fn taste(what: &str, room: Use, trade: usize, at: u32, sells: Option<Wares>) -> Taste {
     match (what, room) {
         ("fridge", _) => COLD,
         ("bookcase", _) => READ,
@@ -119,6 +120,7 @@ fn taste(what: &str, room: Use, trade: usize, at: u32) -> Taste {
         ("washstand" | "medicine_cabinet", _) => WASH,
         ("stove", _) => &[("cooking_pot", 2.0), ("frying_pan", 2.0), ("matches", 0.5)],
         ("sink", _) => &[("soap", 0.8), ("knife", 1.0), ("plate", 2.0), ("cup", 2.0), ("cooking_pot", 1.0)],
+        (_, Use::Shop | Use::Bar | Use::Office | Use::Store) if sells.is_some() => wares(sells.unwrap()),
         (_, Use::Kitchen) => KITCHEN,
         (_, Use::Bed) => SLEEP,
         (_, Use::Bath) => WASH,
@@ -130,6 +132,30 @@ fn taste(what: &str, room: Use, trade: usize, at: u32) -> Taste {
         (_, Use::Work | Use::Barn) => WORK,
         (_, Use::Store) => match trade { SHOP | INN => MIXED, HOSPITAL | DOCTOR | CHEMIST => CURE, SMITH | JOINER | ENGINES | GARAGE | BUILDER => WORK, BAKER => FOOD, _ => LARDER },
         _ => LIVE,
+    }
+}
+// whether a shop with this sign sells such a thing
+#[cfg(test)]
+pub fn sells(w: Wares, m: &Model) -> bool {
+    wares(w).iter().any(|t| t.0 == m.id || t.0.strip_prefix('#') == Some(m.kind.as_str()))
+}
+// the shops of a city go by their signs
+fn wares(w: Wares) -> Taste {
+    match w {
+        Wares::Bread => &[("bread", 6.0), ("jar_of_jam", 0.8), ("honey_jar", 0.6), ("butter", 0.6), ("eggs", 0.6)],
+        Wares::Meat => &[("dried_meat", 5.0), ("eggs", 1.0), ("butter", 0.5)],
+        Wares::Dairy => &[("milk_bottle", 3.0), ("cheese", 3.0), ("butter", 2.0), ("eggs", 2.0)],
+        Wares::Food => FOOD,
+        Wares::Cloth => SEWING,
+        Wares::Cure => CURE,
+        Wares::Tools => WORK,
+        Wares::Light => &[("candle_box", 3.0), ("soap", 3.0), ("matches", 1.5), ("lantern", 1.0)],
+        Wares::Drink => &[("wine_bottle", 3.0), ("beer_bottle", 3.0), ("cheese", 0.8)],
+        Wares::Papers => &[("#book", 1.0)],
+        Wares::News => &[("newspaper", 4.0), ("matches", 2.0), ("map_folded", 0.8), ("book", 0.8)],
+        Wares::Mixed => MIXED,
+        Wares::Table => &[("cup", 2.5), ("bread", 2.0), ("milk_bottle", 1.0), ("jar_of_jam", 1.0), ("butter", 0.8), ("cheese", 0.8), ("plate", 1.5)],
+        Wares::Desk => PAPERS,
     }
 }
 // how often one of these is found, against the others of its kind
@@ -181,7 +207,7 @@ pub fn stock(i: &houses::Inside, plan: &houses::Plan) -> Vec<Has> {
         if matches!(m.id.as_str(), "chair" | "sofa" | "armchair" | "stool" | "toilet" | "bath_tub" | "bed_single" | "bed_double" | "cradle" | "bench" | "church_bench" | "hospital_bed" | "anvil" | "hay_bale" | "bucket" | "broom" | "candle" | "clock_wall" | "picture_wall" | "house_door") {
             continue;
         }
-        let t = taste(&m.id, room, i.trade as usize, i.seed);
+        let t = taste(&m.id, room, i.trade as usize, i.seed, plan.wares);
         if m.opens {
             let most = match m.id.as_str() { "desk" | "school_desk" | "stove" | "washstand" | "sink" | "medicine_cabinet" => 2.6, "barrel" | "crate_box" => 3.2, "cupboard" | "counter" | "shelf" | "shop_shelf" | "bookcase" => 6.0, _ => 4.4 };
             let many = (d.next().powf(1.25) * most * rich + 0.35) as usize;
@@ -222,12 +248,14 @@ impl Stage {
     }
     fn fill(&mut self, k: u32) {
         let (Some(m), Some(t)) = (inside::make(k), towns::get()) else { return };
-        let s = &t.solids[k as usize];
+        self.goods_of(k, &t.solids[k as usize], &m.plan);
+    }
+    pub fn goods_of(&mut self, k: u32, s: &towns::Solid, plan: &houses::Plan) {
         let Some(i) = s.inner else { return };
         let round = Quat::from_rotation_y(-s.along.y.atan2(s.along.x));
         let mut list = vec![];
-        for h in stock(&i, &m.plan) {
-            let p = &m.plan.puts[h.put];
+        for h in stock(&i, plan) {
+            let p = &plan.puts[h.put];
             let turn = round * Quat::from_rotation_y(std::f32::consts::PI - p.turn as f32 * std::f32::consts::FRAC_PI_2);
             let at = s.place(Vec2::new(p.at.x, p.at.z));
             let foot = Vec3::new(at.x, s.floor() + p.at.y, at.y);

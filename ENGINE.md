@@ -672,6 +672,13 @@ It does not show what a picture looks like.
 - Checks (none needs a card or a world): the tests in each of these files; `WORLD=<folder>` runs those with real plans as well.
 - Missing: a street over a motorway has no bridge; when the city is exchanged while the game runs (`downtown::change`), the map that keeps grass off the streets is not made again.
 
+### Shops of the city (`shops.rs`)
+- Behind every shop front of `facades.rs` lie a sales room and, where the building is deep enough, a store room. `towns.rs` has each shop as a house of its own (`Solid::shop`), so doors, hands, those who work there, goods and the saved game know it like any other house. Plan and furniture are made when somebody comes near.
+- What it sells follows from its sign (`Front::wares`), and the sign from the firm of the book. `stores.rs` puts the goods on the shelves. One takes them; nothing is paid yet, as everywhere in the game. What was touched is saved with the whole shop.
+- **Where to add**: a sort of shop: `Wares` and a name in `SIGNS` (`facades.rs`), and what it sells in `stores::wares`.
+- Missing: flats, offices and stairs above the shops (their doors are shut; begun on the branch claude/city-buildings-4). Paying.
+- Check: `one_walks_in_and_takes_something`, every shop of six years.
+
 ### Houses inside (2026-12-21, 0.9.0; `houses.rs`, `inside.rs`, `rooms.rs`, `rooms.wgsl`)
 - `houses.rs` turns the size, the trade and the number of a house into a plan: rooms, doors, stairs, windows, furniture. Nothing is stored; it takes under a millisecond. Windows and the front door are where `homes.wgsl` paints them.
 - `inside.rs` keeps the plans of those near somebody, says what is solid in them, and moves the doors. `rooms.rs` draws the nearest 64 out of their parts; the others stay the painted box. Both use the same paint.

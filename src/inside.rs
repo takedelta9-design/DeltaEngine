@@ -12,12 +12,12 @@ use std::sync::{Mutex, OnceLock};
 
 pub struct Made {
     pub plan: Plan,
-    solid: Vec<(Vec3, Vec3)>, // walls, floors, steps, furniture
+    pub solid: Vec<(Vec3, Vec3)>, // walls, floors, steps, furniture
     lo: Vec3,
     hi: Vec3,
 }
 impl Made {
-    fn new(plan: Plan) -> Made {
+    pub fn new(plan: Plan) -> Made {
         let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().filter(|p| p.stuff != houses::CLOTH).map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
         let (lo, hi) = solid.iter().fold((Vec3::MAX, Vec3::MIN), |a, b| (a.0.min(b.0), a.1.max(b.1)));
         Made { plan, solid, lo, hi }
@@ -95,8 +95,14 @@ pub fn make(k: u32) -> Option<&'static Made> {
     let c = &plans()?[k as usize];
     if c.get().is_none() {
         let floor = s.floor();
-        let ground = |x: f32, z: f32| { let p = s.at + s.turn(Vec2::new(x, z)).as_dvec2(); world::land_abs(p.x, p.y).0 - floor };
-        let _ = c.set(Box::new(Made::new(houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms)))));
+        let at = |x: f32, z: f32| s.at + s.turn(Vec2::new(x, z)).as_dvec2();
+        let ground = |x: f32, z: f32| { let p = at(x, z); world::land_abs(p.x, p.y).0 - floor };
+        let plan = match crate::downtown::get().filter(|_| s.shop != towns::NO_SHOP) {
+            // (a shop of the city stands on the city's ground)
+            Some(c) => houses::shops::shop(&i, &c.walls.shops[s.shop as usize], &|x, z| c.floor(c.mine(at(x, z))).map_or_else(|| ground(x, z), |y| y - floor)),
+            None => houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms)),
+        };
+        let _ = c.set(Box::new(Made::new(plan)));
         NEWS.fetch_add(1, Relaxed);
     }
     c.get().map(|b| &**b)
@@ -288,7 +294,7 @@ mod tests {
     }
     fn made(boxes: &[([f32; 2], [f32; 2])]) -> Made {
         let solid = boxes.iter().map(|b| (Vec3::new(b.0[0], 0.0, b.1[0]), Vec3::new(b.0[1], 2.5, b.1[1]))).collect();
-        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid, timed: vec![], who: (0, 0) })
+        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid, ..Default::default() })
     }
     // as stage.out asks: twice
     fn put_out(m: &Made, p: Vec2, r: f32) -> Vec2 {

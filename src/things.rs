@@ -61,7 +61,7 @@ fn line(l: &str) -> Option<Model> {
 pub fn all() -> &'static [Model] {
     static ALL: std::sync::OnceLock<Vec<Model>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        let table = match STAND_IN.get() {
+        let table = match made() {
             Some(s) => s.table.clone(),
             None => std::fs::read_to_string(format!("{DIR}/things.txt")).unwrap_or_default(),
         };
@@ -80,7 +80,7 @@ pub fn of_item(name: &str) -> Option<usize> {
     all().iter().position(|t| !t.furniture() && (t.name.eq_ignore_ascii_case(name) || t.item.eq_ignore_ascii_case(name)))
 }
 pub fn file(name: &str) -> Option<Vec<u8>> {
-    match STAND_IN.get() {
+    match made() {
         Some(s) => s.files.iter().find(|f| f.0 == name).map(|f| f.1.clone()),
         None => std::fs::read(format!("{DIR}/{name}")).ok(),
     }
@@ -89,6 +89,14 @@ pub fn file(name: &str) -> Option<Vec<u8>> {
 pub struct StandIn {
     pub table: String,                      // as things.txt
     pub files: [(&'static str, Vec<u8>); 4], // mesh.bin and the three textures
+}
+fn made() -> Option<&'static StandIn> {
+    // (tests have something to look at without the library as well)
+    #[cfg(test)]
+    if STAND_IN.get().is_none() && !std::path::Path::new(DIR).join("things.txt").exists() {
+        stand_in(crate::look::stand_ins());
+    }
+    STAND_IN.get()
 }
 static STAND_IN: std::sync::OnceLock<StandIn> = std::sync::OnceLock::new();
 pub fn stand_in(s: StandIn) {

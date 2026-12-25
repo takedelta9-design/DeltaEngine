@@ -38,11 +38,11 @@ const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [
 fn views(scene: &str) -> Vec<&'static str> {
     match scene {
         "city" => CITY.iter().map(|c| c.0).collect(),
-        "plan" => plans::SPOTS.to_vec(),
-        s if s.starts_with("city") => plans::SPOTS.to_vec(),
+        s if s == "plan" || s.starts_with("city") => [&plans::SPOTS[..], &GOODS[..]].concat(),
         _ => VIEWS.to_vec(),
     }
 }
+const GOODS: [&str; 2] = ["goods", "counter"]; // in the shop nearest to the one of `shop`: as somebody in it sees it, and as the player sees it from above
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
 
@@ -405,80 +405,142 @@ fn materials(d: &wgpu::Device, q: &wgpu::Queue) -> ([wgpu::TextureView; 3], Vec<
     ([view(&t[0]), view(&t[1]), view(&t[2])], tab)
 }
 // Furniture: what houses.rs asks for by name, as boards and legs of the right size
-const FURNITURE: [(&str, [f32; 3], u8); 39] = [
-    ("anvil", [0.6, 0.55, 0.25], 2), ("armchair", [0.85, 0.95, 0.8], 3), ("barrel", [0.6, 0.85, 0.6], 0), ("bath_tub", [1.6, 0.6, 0.75], 4), ("bed_double", [1.6, 0.65, 2.1], 5),
-    ("bed_single", [0.95, 0.65, 2.05], 5), ("bench", [1.5, 0.48, 0.38], 1), ("bookcase", [1.0, 1.9, 0.32], 0), ("broom", [0.25, 1.4, 0.1], 0), ("bucket", [0.3, 0.32, 0.3], 2),
-    ("chair", [0.45, 0.9, 0.48], 3), ("chest", [0.95, 0.55, 0.5], 0), ("clock_wall", [0.32, 0.32, 0.07], 0), ("counter", [1.6, 1.0, 0.55], 0), ("cradle", [0.9, 0.6, 0.45], 0),
-    ("crate_box", [0.55, 0.4, 0.45], 0), ("cupboard", [1.0, 1.8, 0.5], 0), ("desk", [1.2, 0.76, 0.65], 1), ("drawers", [0.95, 0.85, 0.48], 0), ("fridge", [0.65, 1.6, 0.65], 4),
-    ("hay_bale", [1.0, 0.45, 0.5], 6), ("hospital_bed", [0.95, 0.75, 2.05], 4), ("kitchen_counter", [1.2, 0.9, 0.6], 0), ("lamp_table", [0.22, 0.45, 0.22], 6), ("medicine_cabinet", [0.6, 0.7, 0.2], 4),
-    ("picture_wall", [0.6, 0.45, 0.04], 3), ("rug", [2.0, 0.015, 1.4], 7), ("school_desk", [1.1, 0.75, 0.55], 1), ("shelf", [0.9, 0.3, 0.25], 0), ("shop_shelf", [1.4, 1.8, 0.45], 0),
-    ("sink", [0.6, 0.85, 0.5], 4), ("sofa", [1.9, 0.85, 0.85], 3), ("stove", [0.8, 0.85, 0.65], 2), ("table", [1.3, 0.76, 0.8], 1), ("toilet", [0.4, 0.75, 0.65], 4),
-    ("wardrobe", [1.1, 2.0, 0.6], 0), ("washstand", [0.7, 0.85, 0.45], 0), ("workbench", [1.8, 0.9, 0.7], 1), ("thing", [0.2, 0.2, 0.2], 0),
+// What the things look like that stand in for library/things: how large, of which stuff (TONES), and its shape
+#[derive(Clone, Copy, PartialEq)]
+enum Form { Box, Table, Chair, Sofa, Bed, Rack, Hung, Bottle, Jar, Round, Tool }
+use Form::*;
+const FURNITURE: [(&str, [f32; 3], u8, Form); 41] = [
+    ("anvil", [0.6, 0.55, 0.25], 2, Box), ("armchair", [0.85, 0.95, 0.8], 3, Sofa), ("barrel", [0.6, 0.85, 0.6], 0, Round), ("bath_tub", [1.6, 0.6, 0.75], 4, Box), ("bed_double", [1.6, 0.65, 2.1], 5, Bed),
+    ("bed_single", [0.95, 0.65, 2.05], 5, Bed), ("bench", [1.5, 0.48, 0.38], 1, Table), ("bookcase", [1.0, 1.9, 0.32], 0, Rack), ("broom", [0.25, 1.4, 0.1], 0, Box), ("bucket", [0.3, 0.32, 0.3], 2, Round),
+    ("candle", [0.05, 0.16, 0.05], 5, Jar), ("chair", [0.45, 0.9, 0.48], 3, Chair), ("chest", [0.95, 0.55, 0.5], 0, Box), ("church_bench", [1.8, 0.95, 0.5], 0, Chair), ("clock_wall", [0.32, 0.32, 0.07], 0, Hung),
+    ("counter", [1.6, 1.0, 0.55], 0, Box), ("cradle", [0.9, 0.6, 0.45], 0, Box), ("crate_box", [0.55, 0.4, 0.45], 0, Box), ("cupboard", [1.0, 1.8, 0.5], 0, Box), ("desk", [1.2, 0.76, 0.65], 1, Table),
+    ("drawers", [0.95, 0.85, 0.48], 0, Box), ("fridge", [0.65, 1.6, 0.65], 4, Box), ("hay_bale", [1.0, 0.45, 0.5], 6, Box), ("hospital_bed", [0.95, 0.75, 2.05], 4, Bed), ("kitchen_counter", [1.2, 0.9, 0.6], 0, Box),
+    ("lamp_table", [0.22, 0.45, 0.22], 6, Jar), ("medicine_cabinet", [0.6, 0.7, 0.2], 4, Hung), ("picture_wall", [0.6, 0.45, 0.04], 3, Hung), ("rug", [2.0, 0.015, 1.4], 7, Box), ("school_desk", [1.1, 0.75, 0.55], 1, Table),
+    ("shelf", [0.9, 1.7, 0.3], 0, Rack), ("shop_shelf", [1.4, 1.8, 0.45], 0, Rack), ("sink", [0.6, 0.85, 0.5], 4, Box), ("sofa", [1.9, 0.85, 0.85], 3, Sofa), ("stool", [0.35, 0.46, 0.35], 1, Table),
+    ("stove", [0.8, 0.85, 0.65], 2, Box), ("table", [1.3, 0.76, 0.8], 1, Table), ("toilet", [0.4, 0.75, 0.65], 4, Box), ("wardrobe", [1.1, 2.0, 0.6], 0, Box), ("washstand", [0.7, 0.85, 0.45], 0, Table),
+    ("workbench", [1.8, 0.9, 0.7], 1, Table),
 ];
-// wood, lighter wood, iron, cloth, white, linen, straw and brass, wool
-const TONES: [[u8; 3]; 8] = [[96, 66, 42], [128, 94, 60], [38, 38, 40], [112, 52, 44], [200, 198, 190], [190, 178, 158], [170, 140, 80], [120, 46, 40]];
-fn furniture() -> things::StandIn {
+// what lies in them and on them: its kind, and kilocalories for one
+const GOODS_MADE: [(&str, &str, [f32; 3], u8, Form, u32); 50] = [
+    ("bread", "food", [0.24, 0.12, 0.13], 8, Box, 1600), ("cheese", "food", [0.20, 0.09, 0.20], 9, Round, 1900), ("butter", "food", [0.12, 0.06, 0.08], 9, Box, 1800), ("eggs", "food", [0.20, 0.08, 0.16], 5, Box, 800),
+    ("cabbage", "food", [0.19, 0.17, 0.19], 10, Jar, 250), ("dried_meat", "food", [0.22, 0.07, 0.12], 3, Box, 1300), ("jar_of_jam", "food", [0.08, 0.11, 0.08], 7, Jar, 1200), ("honey_jar", "food", [0.09, 0.12, 0.09], 9, Jar, 1500),
+    ("milk_bottle", "food", [0.09, 0.23, 0.09], 4, Bottle, 640), ("beer_bottle", "food", [0.07, 0.24, 0.07], 11, Bottle, 210), ("wine_bottle", "food", [0.08, 0.26, 0.08], 12, Bottle, 600), ("water_bottle", "food", [0.075, 0.25, 0.075], 13, Bottle, 0),
+    ("tin_of_beans", "food", [0.075, 0.11, 0.075], 13, Round, 400), ("tin_of_fruit", "food", [0.10, 0.11, 0.10], 9, Round, 350), ("tin_of_fish", "food", [0.11, 0.03, 0.08], 14, Box, 360),
+    ("cup", "house", [0.09, 0.09, 0.09], 4, Round, 0), ("plate", "house", [0.23, 0.03, 0.23], 4, Round, 0), ("cooking_pot", "house", [0.26, 0.18, 0.26], 2, Round, 0), ("frying_pan", "house", [0.26, 0.05, 0.26], 2, Round, 0),
+    ("towel", "house", [0.26, 0.08, 0.18], 5, Box, 0), ("soap", "house", [0.09, 0.04, 0.06], 9, Box, 0), ("candle_box", "house", [0.20, 0.07, 0.10], 5, Box, 0), ("matches", "house", [0.055, 0.02, 0.04], 7, Box, 0),
+    ("lantern", "house", [0.15, 0.26, 0.15], 2, Jar, 0), ("radio", "house", [0.26, 0.18, 0.14], 0, Box, 0), ("coins", "house", [0.03, 0.02, 0.03], 6, Round, 0),
+    ("book", "book", [0.15, 0.22, 0.04], 12, Box, 0), ("newspaper", "book", [0.26, 0.02, 0.19], 4, Box, 0), ("map_folded", "book", [0.12, 0.02, 0.20], 9, Box, 0),
+    ("knife", "tool", [0.24, 0.02, 0.03], 14, Tool, 0), ("felling_axe", "tool", [0.80, 0.04, 0.18], 1, Tool, 0), ("hand_axe", "tool", [0.26, 0.03, 0.12], 1, Tool, 0), ("saw", "tool", [0.26, 0.03, 0.12], 14, Tool, 0), ("hammer", "tool", [0.25, 0.04, 0.11], 1, Tool, 0),
+    ("rope", "tool", [0.25, 0.10, 0.25], 6, Round, 0), ("needle_and_thread", "tool", [0.05, 0.06, 0.05], 7, Round, 0), ("torch", "tool", [0.18, 0.04, 0.04], 11, Tool, 0), ("wrench", "tool", [0.24, 0.02, 0.05], 14, Tool, 0), ("toolbox", "tool", [0.42, 0.20, 0.20], 13, Box, 0),
+    ("hunting_rifle", "weapon", [1.10, 0.05, 0.14], 0, Tool, 0), ("musket", "weapon", [1.40, 0.05, 0.12], 0, Tool, 0), ("bandage", "medicine", [0.07, 0.05, 0.07], 4, Round, 0), ("herbal_remedy", "medicine", [0.06, 0.13, 0.06], 11, Bottle, 0),
+    ("painkillers", "medicine", [0.05, 0.08, 0.05], 4, Jar, 0), ("disinfectant", "medicine", [0.07, 0.18, 0.07], 13, Bottle, 0), ("doctors_bag", "medicine", [0.38, 0.26, 0.20], 11, Box, 0),
+    ("shirt", "clothes", [0.26, 0.05, 0.24], 4, Box, 0), ("trousers", "clothes", [0.26, 0.06, 0.24], 11, Box, 0), ("coat", "clothes", [0.26, 0.10, 0.25], 3, Box, 0), ("cloth", "material", [0.26, 0.12, 0.16], 13, Box, 0),
+];
+// wood, lighter wood, iron, cloth, white, linen, straw and brass, wool, crust, yellow, leaves, dark brown, wine red, blue, steel
+const TONES: [[u8; 3]; 15] = [[96, 66, 42], [128, 94, 60], [38, 38, 40], [112, 52, 44], [200, 198, 190], [190, 178, 158], [170, 140, 80], [120, 46, 40], [168, 108, 56], [206, 170, 92], [104, 138, 70], [52, 36, 26], [88, 24, 32], [58, 84, 128], [150, 152, 156]];
+// made-up things in place of library/things, for pictures and tests without any asset file
+pub fn stand_ins() -> things::StandIn {
     let (mut table, mut pts, mut ids, mut nv, mut ni) = (String::new(), vec![], vec![], 0u32, 0u32);
     let mut tex = [vec![], vec![], vec![]];
-    for (name, size, tone) in FURNITURE {
-        let s = Vec3::from(size);
-        // boxes: from, to
-        let mut l: Vec<(Vec3, Vec3)> = vec![];
-        let mut b = |lo: [f32; 3], hi: [f32; 3]| l.push((Vec3::from(lo) * s - Vec3::new(s.x * 0.5, 0.0, s.z * 0.5), Vec3::from(hi) * s - Vec3::new(s.x * 0.5, 0.0, s.z * 0.5)));
-        let legs = |b: &mut dyn FnMut([f32; 3], [f32; 3]), top: f32| {
-            for (x, z) in [(0.04, 0.06), (0.88, 0.06), (0.04, 0.84), (0.88, 0.84)] {
-                b([x, 0.0, z], [x + 0.08, top, z + 0.10]);
-            }
-        };
-        match tone {
-            1 => { b([0.0, 0.9, 0.0], [1.0, 1.0, 1.0]); legs(&mut b, 0.9); }
-            3 if name == "chair" => { b([0.0, 0.46, 0.0], [1.0, 0.54, 1.0]); b([0.0, 0.54, 0.0], [1.0, 1.0, 0.12]); legs(&mut b, 0.46); }
-            3 if name != "picture_wall" => { b([0.0, 0.1, 0.0], [1.0, 0.48, 1.0]); b([0.0, 0.48, 0.0], [1.0, 1.0, 0.25]); b([0.0, 0.48, 0.25], [0.12, 0.65, 1.0]); b([0.88, 0.48, 0.25], [1.0, 0.65, 1.0]); }
-            5 => { b([0.0, 0.2, 0.0], [1.0, 0.55, 1.0]); b([0.0, 0.0, 0.94], [1.0, 1.0, 1.0]); b([0.08, 0.55, 0.72], [0.92, 0.75, 0.92]); legs(&mut b, 0.2); }
-            _ => b([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+    // (one picture for each tone)
+    let looks: Vec<[Vec<u8>; 3]> = TONES.iter().map(|col| {
+        // a flat colour (grain that repeats every hand's breadth looks like cloth), roughness and no metal
+        let mut l = [vec![], vec![], vec![]];
+        let rgba = [col[0] as u8, col[1] as u8, col[2] as u8, 255].repeat(16);
+        let block = tex::bc7(&rgba, 4);
+        let bc5 = |r: u8, g: u8| [r, r, 0, 0, 0, 0, 0, 0, g, g, 0, 0, 0, 0, 0, 0];
+        let mut side = 512usize;
+        while side >= 4 {
+            let blocks = (side / 4) * (side / 4);
+            l[0].extend(block.iter().copied().cycle().take(blocks * 16));
+            l[1].extend(bc5(128, 128).iter().copied().cycle().take(blocks * 16));
+            l[2].extend(bc5(210, 0).iter().copied().cycle().take(blocks * 16));
+            side /= 2;
         }
+        l
+    }).collect();
+    let all = FURNITURE.iter().map(|f| (f.0, "furniture", f.1, f.2, f.3, 0)).chain(GOODS_MADE);
+    for (name, kind, size, tone, form, kcal) in all {
+        let s = Vec3::from(size);
         let (mut v, mut i): (Vec<u8>, Vec<u32>) = (vec![], vec![]);
+        let snorm = |x: Vec3, k: f32| [(x.x * 127.0) as i8 as u8, (x.y * 127.0) as i8 as u8, (x.z * 127.0) as i8 as u8, (k * 127.0) as i8 as u8];
+        let mut quad = |p: [Vec3; 4], n: [Vec3; 4], t: Vec3| {
+            let first = (v.len() / 28) as u32;
+            for (k, uv) in [[0.0f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]].iter().enumerate() {
+                v.extend(bytemuck::cast_slice::<f32, u8>(&p[k].to_array()));
+                v.extend(snorm(n[k].normalize_or(Vec3::Y), 0.0));
+                v.extend(snorm(t, 1.0));
+                v.extend(bytemuck::cast_slice::<f32, u8>(uv));
+            }
+            i.extend([0, 1, 2, 0, 2, 3].map(|k| first + k));
+        };
+        // boxes: from, to, as parts of its size
+        let mut l: Vec<([f32; 3], [f32; 3])> = vec![];
+        let legs = |l: &mut Vec<_>, top: f32| [(0.04, 0.06), (0.88, 0.06), (0.04, 0.84), (0.88, 0.84)].iter().for_each(|&(x, z)| l.push(([x, 0.0, z], [x + 0.08, top, z + 0.10])));
+        let boards = (size[1] / 0.36) as usize;
+        match form {
+            Table => { l.push(([0.0, 0.9, 0.0], [1.0, 1.0, 1.0])); legs(&mut l, 0.9); }
+            Chair => { l.extend([([0.0, 0.46, 0.0], [1.0, 0.54, 1.0]), ([0.0, 0.54, 0.0], [1.0, 1.0, 0.12])]); legs(&mut l, 0.46); }
+            Sofa => l.extend([([0.0, 0.1, 0.0], [1.0, 0.48, 1.0]), ([0.0, 0.48, 0.0], [1.0, 1.0, 0.25]), ([0.0, 0.48, 0.25], [0.12, 0.65, 1.0]), ([0.88, 0.48, 0.25], [1.0, 0.65, 1.0])]),
+            Bed => { l.extend([([0.0, 0.2, 0.0], [1.0, 0.55, 1.0]), ([0.0, 0.0, 0.94], [1.0, 1.0, 1.0]), ([0.08, 0.55, 0.72], [0.92, 0.75, 0.92])]); legs(&mut l, 0.2); }
+            Rack => {
+                l.extend([([0.0, 0.0, 0.0], [0.03, 1.0, 1.0]), ([0.97, 0.0, 0.0], [1.0, 1.0, 1.0]), ([0.0, 0.0, 0.0], [1.0, 1.0, 0.05])]);
+                l.extend((0..=boards).map(|k| { let y = (k as f32 / boards as f32).max(0.05); ([0.03, y - 0.02, 0.05], [0.97, y, 1.0]) }));
+            }
+            Tool => l.extend([([0.0, 0.2, 0.35], [0.75, 0.8, 0.65]), ([0.72, 0.0, 0.0], [1.0, 1.0, 1.0])]),
+            Box | Hung => l.push(([0.0; 3], [1.0; 3])),
+            _ => {}
+        }
         for (lo, hi) in l {
+            let at = |q: [f32; 3]| (Vec3::from(q) - Vec3::new(0.5, 0.0, 0.5)) * s;
+            let (lo, hi) = (at(lo), at(hi));
             for f in 0..6 {
                 let (axis, far) = (f / 2, f % 2 == 1);
                 let (a, c) = ((axis + 1) % 3, (axis + 2) % 3);
-                let mut n = Vec3::ZERO;
-                n[axis] = if far { 1.0 } else { -1.0 };
-                let mut t = Vec3::ZERO;
-                t[a] = 1.0;
-                let first = (v.len() / 28) as u32;
-                for (u, w) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0f32)] {
-                    let mut p = if far { hi } else { lo };
-                    p[a] = if u > 0.5 { hi[a] } else { lo[a] };
-                    p[c] = if w > 0.5 { hi[c] } else { lo[c] };
-                    let snorm = |x: Vec3, k: f32| [(x.x * 127.0) as i8 as u8, (x.y * 127.0) as i8 as u8, (x.z * 127.0) as i8 as u8, (k * 127.0) as i8 as u8];
-                    v.extend(bytemuck::cast_slice::<f32, u8>(&p.to_array()));
-                    v.extend(snorm(n, 0.0));
-                    v.extend(snorm(t, 1.0));
-                    v.extend(bytemuck::cast_slice::<f32, u8>(&[u, w]));
-                }
-                i.extend([0, 1, 2, 0, 2, 3].map(|k| first + k));
+                let (mut n, mut t) = (Vec3::ZERO, Vec3::ZERO);
+                (n[axis], t[a]) = (if far { 1.0 } else { -1.0 }, 1.0);
+                quad([(0, 0), (1, 0), (1, 1), (0, 1)].map(|(u, w)| { let mut p = if far { hi } else { lo }; (p[a], p[c]) = (if u > 0 { hi[a] } else { lo[a] }, if w > 0 { hi[c] } else { lo[c] }); p }), [n; 4], t);
             }
         }
+        // turned ones: how wide at which height
+        let turned: &[(f32, f32)] = match form {
+            Bottle => &[(0.0, 0.0), (1.0, 0.0), (1.0, 0.62), (0.36, 0.78), (0.34, 1.0), (0.0, 1.0)],
+            Jar => &[(0.0, 0.0), (0.8, 0.0), (1.0, 0.12), (1.0, 0.72), (0.74, 0.84), (0.80, 1.0), (0.0, 1.0)],
+            Round => &[(0.0, 0.0), (0.92, 0.0), (1.0, 0.45), (0.95, 1.0), (0.0, 1.0)],
+            _ => &[],
+        };
+        const N: usize = 12;
+        for w in turned.windows(2) {
+            let (a, b) = (Vec2::from(w[0]) * Vec2::new(0.5, s.y), Vec2::from(w[1]) * Vec2::new(0.5, s.y));
+            let out = Vec2::new((b.y - a.y).max(1e-4), (a.x - b.x) * s.x);
+            for k in 0..N {
+                let way = |k: usize| Vec2::from_angle(k as f32 / N as f32 * std::f32::consts::TAU);
+                let p = |r: Vec2, d: Vec2| Vec3::new(d.x * r.x * s.x, r.y, d.y * r.x * s.z);
+                let n = |d: Vec2| if a.y == b.y { Vec3::Y * if a.y > 0.0 { 1.0 } else { -1.0 } } else { Vec3::new(d.x * out.x, out.y, d.y * out.x) };
+                let (c, d) = (way(k), way(k + 1));
+                quad([p(a, c), p(a, d), p(b, d), p(b, c)], [n(c), n(d), n(d), n(c)], Vec3::new(-c.y, 0.0, c.x));
+            }
+        }
+        // where something can stand on it
+        let across = (s.x / 0.24) as usize;
+        let row = |y: f32, z: f32| (0..across).map(move |k| format!("{} {y} {z}", ((k as f32 + 0.5) / across as f32 - 0.5) * s.x * 0.92)).collect::<Vec<_>>();
+        let slots = match name {
+            "bench" | "stool" => vec![],
+            "bookcase" | "shelf" | "shop_shelf" => (1..=boards).flat_map(|k| row(k as f32 / boards as f32 * s.y, 0.02)).collect(),
+            "table" | "desk" | "counter" | "drawers" | "kitchen_counter" | "workbench" | "washstand" => row(s.y, 0.0),
+            _ => vec![],
+        };
+        let opens = matches!(name, "shelf" | "shop_shelf" | "bookcase" | "counter" | "cupboard" | "drawers" | "chest" | "wardrobe" | "fridge" | "stove" | "sink" | "washstand" | "medicine_cabinet" | "barrel" | "crate_box" | "desk" | "school_desk" | "kitchen_counter");
+        let furniture = kind == "furniture";
+        let litres = s.element_product() * if furniture { 500.0 } else { 1000.0 };
         let (np, n) = ((v.len() / 28) as u32, i.len() as u32);
         let lod = format!("{nv} {np} {ni} {n}");
-        table += &format!("{name}|{name}|{}|{} {} {}|10|20|0|1|0||0||||{lod}|{lod}\n", if name == "thing" { "house" } else { "furniture" }, s.x, s.y, s.z);
+        let high = match name { "clock_wall" => 1.9, "picture_wall" => 1.45, "medicine_cabinet" => 1.3, _ => 0.0 };
+        table += &format!("{name}|{}|{kind}|{} {} {}|{}|{litres}|{kcal}|{}|{}||0|||{}|{lod}|{lod}|{high}\n", name.replace('_', " "), s.x, s.y, s.z, if furniture { 20.0 } else { (litres * 0.8).max(0.05) }, (furniture && !matches!(name, "rug" | "candle") && form != Hung) as u8, opens as u8, slots.join(" "));
         pts.extend(v);
         ids.extend(i);
         (nv, ni) = (nv + np, ni + n);
-        // one flat colour with a little grain, roughness and no metal
-        let col = TONES[tone as usize];
-        let mut side = 512usize;
-        while side >= 4 {
-            let rgba: Vec<u8> = (0..16).flat_map(|i: u32| { let g = 0.92 + 0.16 * noise(i as f32 * 0.7, i as f32 * 1.3, 64, tone as u32); [(col[0] as f32 * g) as u8, (col[1] as f32 * g) as u8, (col[2] as f32 * g) as u8, 255] }).collect();
-            let blocks = (side / 4) * (side / 4);
-            let block = tex::bc7(&rgba, 4);
-            tex[0].extend(block.iter().copied().cycle().take(blocks * 16));
-            let bc5 = |r: u8, g: u8| [r, r, 0, 0, 0, 0, 0, 0, g, g, 0, 0, 0, 0, 0, 0];
-            tex[1].extend(bc5(128, 128).iter().copied().cycle().take(blocks * 16));
-            tex[2].extend(bc5(210, 0).iter().copied().cycle().take(blocks * 16));
-            side /= 2;
-        }
+        (0..3).for_each(|k| tex[k].extend(&looks[tone as usize][k]));
     }
     let mut mesh: Vec<u8> = [nv, ni].iter().flat_map(|v| v.to_le_bytes()).collect();
     mesh.extend(pts);
@@ -585,7 +647,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
         "plan" => Some(City::read(std::path::Path::new(folder.unwrap_or("."))).unwrap_or_else(|e| panic!("{e}; which city? --city <folder>"))),
         s => s.strip_prefix("city").map(|y| plans::town_of(y.parse().unwrap())),
     };
-    let city: Option<plans::Spot> = plan.as_ref().map(|c| if scene == "city" { CITY.iter().find(|c| c.0 == view).map(|c| (c.1, c.2, c.3, c.4, c.5)).unwrap() } else { plans::spot(c, view) });
+    let city: Option<plans::Spot> = plan.as_ref().map(|c| if scene == "city" { CITY.iter().find(|c| c.0 == view).map(|c| (c.1, c.2, c.3, c.4, c.5)).unwrap() } else { plans::spot(c, if GOODS.contains(&view) { "shop" } else { view }) });
     // (its middle comes to stand where scenes stand)
     let to = if land.is_some() { Vec2::ZERO } else { MID } - plan.as_ref().filter(|_| land.is_none()).map_or(Vec2::ZERO, |c| { let (lo, hi) = c.nodes.iter().fold((Vec2::MAX, Vec2::MIN), |a, n| (a.0.min(Vec2::from(n.at)), a.1.max(Vec2::from(n.at)))); ((lo + hi) * 0.5).round() });
     if let Some(c) = city {
@@ -620,7 +682,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     pr.set("sun_elev", elev);
     pr.set("sun_azim", azim);
     set_world(&pr);
-    things::stand_in(furniture());
+    things::stand_in(stand_ins());
     match land { Some(l) => real_land(l), None => flat_land() }
     if let Some(c) = plan {
         downtown::set(c, to.as_dvec2());
@@ -797,7 +859,24 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     let focus = at3(s.focus, 0.0);
     let hips = focus + Vec3::Y * house.filter(|_| made.is_some()).map_or(0.9, |h| h.floor() - focus.y + 0.9);
     let mut above = above::Above::new(true);
+    let shop = t.solids.iter().filter(|s| GOODS.contains(&view) && s.shop != towns::NO_SHOP).min_by(|a, b| towns::off(s.focus.as_dvec2(), a.at).length().total_cmp(&towns::off(s.focus.as_dvec2(), b.at).length()));
     let (eye, fwd, fov, cut) = match view {
+        _ if shop.is_some() => {
+            let h = shop.unwrap();
+            let r = inside::make(h.k).expect("a shop").plan.rooms[0];
+            let at = |k: Vec2, up: f32| { let p = h.at + h.turn(r.lo + (r.hi - r.lo) * k).as_dvec2(); Vec3::new(p.x as f32, h.floor() + up, p.y as f32) };
+            if view == "goods" {
+                let from = at(Vec2::new(0.06, 0.94), 1.65);
+                (from, (at(Vec2::new(0.75, 0.15), 0.8) - from).normalize(), 72.0, [[0.0; 4]; 2])
+            } else {
+                let hips = at(Vec2::new(0.5, 0.5), 0.9);
+                above.restore(12.0);
+                above.inside(Some((h.k, 0)), 1.0);
+                above.inside(Some((h.k, 0)), 1.0);
+                let eye = above.eye(hips);
+                (eye, above.fwd(), above::FOV, above.cut(hips, h.floor(), eye))
+            }
+        }
         _ if city.is_some() => {
             let (from, c) = (at3(s.eye.0, s.eye.1), city.unwrap());
             (from, (at3(s.eye.2, c.3) - from).normalize(), c.4, [[0.0; 4]; 2])
@@ -893,8 +972,17 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     lamps.prepare(q, eye);
     yards.pick(eye.as_dvec3(), vp, usize::MAX);
     // (new houses get their rooms a few at a time)
+    let me = shop.map_or(s.focus.as_dvec2(), |h| h.at);
+    let mut goods = creator::stage::Stage::default();
+    for (_, k) in inside::near(me, 24.0) {
+        if let (Some(m), Some(t)) = (inside::make(k), towns::get()) {
+            goods.goods_of(k, &t.solids[k as usize], &m.plan);
+        }
+    }
+    let from = world::to_local2(glam::DVec2::new(eye.x as f64, eye.z as f64));
     for _ in 0..80 {
-        rooms.prepare(q, &homes, eye, vp, tan, s.focus.as_dvec2());
+        goods.models(Vec3::new(from.x, eye.y, from.y), 34.0, &mut rooms.others.borrow_mut());
+        rooms.prepare(q, &homes, eye, vp, tan, me, cut);
     }
 
     // ---- shadows, the scene, the sky
@@ -916,6 +1004,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &msaa, depth_slice: None, resolve_target: Some(&scene_view), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: dark(&depth, 0.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.draw(&mut p);
         rooms.draw(&mut p);
+        homes.glass(&mut p);
         if let Some(x) = &fields {
             x.draw(&mut p);
         }

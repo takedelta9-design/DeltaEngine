@@ -89,7 +89,7 @@ mod roof_tests {
     fn roofs_as_the_shader_reads_them() {
         let along = Vec2::new(0.6, 0.8);
         let inner = crate::houses::Inside { half: Vec2::new(5.0, 3.0), storeys: 1, high: 2.6, deep: 0.3, key: 0, trade: crate::houses::HOME, seed: 1, facts: Default::default() };
-        let house = towns::Solid { at: DVec2::new(1000.0, -2000.0), along, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.0; 3], cover: [0.0; 3], k: 0, inner: Some(inner) };
+        let house = towns::Solid { at: DVec2::new(1000.0, -2000.0), along, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.0; 3], cover: [0.0; 3], k: 0, inner: Some(inner), shop: towns::NO_SHOP };
         let shed = towns::Solid { inner: None, ..house };
         let eye = DVec2::new(1004.0, -1991.0);
         let rows = roof_rows(&[shed, house], eye);
