@@ -6,7 +6,7 @@ use crate::people::fallen::Fall;
 use crate::people::lives::Deed;
 use crate::people::living::{Living, Passed};
 
-pub const RULES: u32 = 1; // which form of the rules a line was played by. The same acts give another life by others
+pub const RULES: u32 = 2; // which form of the rules a line was played by. The same acts give another life by others
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Now {
@@ -38,11 +38,12 @@ impl Line {
         let k = self.acts.iter().rposition(|b| (b.cut(), b.day) <= (a.cut(), a.day)).map_or(0, |k| k + 1);
         self.acts.insert(k, a);
     }
-    // Whoever begins in the year after `was`, on the morning of that day: somebody of 21 who is alone and has next to nothing, as things stand then
-    pub(super) fn first(&mut self, was: &Sim, many: usize, day: i32) {
-        let then = a_year(was, (&[], &[]), self, day);
+    // Whoever begins in the year after `was`, on the morning of that day, until there are so many: somebody of 21 who is alone and has next to nothing, as
+    // things stand then
+    pub(super) fn first(&mut self, was: &Sim, did: Done, many: usize, day: i32) {
+        let then = a_year(was, did, self, day);
         let now = if day > then.now() { then.clone().morning(was, day) } else { was.clone() };
-        for k in 0..many.clamp(1, MOST) {
+        for k in self.now.len()..many.clamp(1, MOST) {
             let taken: Vec<u32> = self.lives.iter().map(|l| l.who).collect();
             // (whoever dies later this year has not long to live)
             if let Some(p) = now.beginner(day, &|p| then.all[p as usize].died == ALIVE && !taken.contains(&p)) {
@@ -149,7 +150,24 @@ impl Line {
         }
     }
 }
-impl Sim<'_> {
+impl<'a> Sim<'a> {
+    // `self` is the year after `was` with everything done until the evening of that day
+    pub(super) fn mine(&self, was: &Sim<'a>, line: &Line, today: i32) -> Vec<Mine> {
+        let now = self.clone().morning(was, today + 1);
+        let plays = line.now.iter().enumerate().filter_map(|(k, n)| match n { Now::Plays(p) => Some((k, *p)), _ => None });
+        plays.map(|(player, p)| {
+            let q = &now.all[p as usize];
+            let after: Vec<(Heir, String)> = now.after(p, today).into_iter().map(|h| (h, self.called(h.who))).collect();
+            let to = if after.is_empty() { now.next_of(p, q.partner) } else { vec![] };
+            Mine {
+                player, who: p, name: self.called(p), age: self.age(p, today) as i32, home: q.home, job: q.job,
+                purse: self.purse_on(p, today), owes: now.owes(p), riches: now.riches(p), rank: now.rank(p),
+                warned: self.line.omens.iter().find(|o| o.who == p && (o.warns..=o.day).contains(&today)).map(|o| o.sign()),
+                lost_to: to.iter().map(|k| self.called(*k)).collect::<Vec<_>>().join(", "),
+                stop: self.stops(p, today).into_iter().next(), after,
+            }
+        }).collect()
+    }
     // who is threatened on that day, and what can be seen of it
     fn signs(&self, day: i32) -> Vec<(u32, &'static str)> {
         self.line.omens.iter().filter(|o| (o.warns..=o.day).contains(&day)).map(|o| (o.who, o.sign())).collect()
@@ -214,6 +232,25 @@ pub(super) fn keeps(l: &Living, dir: &Path, disk: &mut i32) -> Result<(), End> {
 pub struct Morning {
     pub signs: Vec<(u32, &'static str)>,   // who is threatened, and what can be seen of it
     pub refused: Vec<(Act, &'static str)>, // what came of nothing this year, and why
+    pub mine: Vec<Mine>,                   // of whoever is played right now
+}
+// How whoever is played stands on a day, with everything done on it so far. Money is in years' pay
+#[derive(Clone, PartialEq, Debug)]
+pub struct Mine {
+    pub player: usize,
+    pub who: u32,
+    pub name: String,
+    pub age: i32,
+    pub home: u32,
+    pub job: u32, // NONE: none
+    pub purse: f32,
+    pub owes: f32,
+    pub riches: f32,          // all of it, houses and businesses too, less what they owe
+    pub rank: (usize, usize), // which place that gives them among all who are grown
+    pub warned: Option<&'static str>, // what threatens them, as far as it can be seen
+    pub after: Vec<(Heir, String)>,   // who comes after them, the first one first, and their names. None: everything would be lost
+    pub lost_to: String,              // to whom it would go then
+    pub stop: Option<Stop>,           // the next day of this year on which something happens that counts
 }
 // somebody one could go on as: by what, how old, and what they would have from one
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -226,8 +263,18 @@ impl Played {
     // `many` players begin in a world, on the morning of that day: it is in the year that has begun
     pub fn begins(living: Living, many: usize, day: i32) -> Option<Played> {
         let mut line = Line::default();
-        living.at_new_year(|s| line.first(s, many, day))?;
+        living.at_new_year(|s| line.first(s, (&[], &[]), many, day))?;
         (!line.now.is_empty()).then_some(Played { living, line, disk: 0 })
+    }
+    // one more plays, from the morning of that day on
+    pub fn joins(&mut self, day: i32) -> bool {
+        let mut line = self.line.clone();
+        let many = line.now.len() + 1;
+        if many > MOST || self.living.at_new_year(|s| line.first(s, self.did(), many, day)).is_none() || line.now.len() < many {
+            return false;
+        }
+        self.line = line;
+        true
     }
     // A family that goes on, on that day. An empty line: a world in which nobody is played
     pub fn goes_on(dir: Option<&Path>, world: &Path, library: &Path, line: Line, today: i32) -> Option<Played> {
@@ -259,7 +306,9 @@ impl Played {
         let land = Land::read(&self.living.dir, &self.living.library).ok()?;
         let was = Sim::again(&land, &self.living.kept)?;
         let then = until(&was, (&self.living.deeds, &self.living.falls), &mut self.line, today);
-        let m = Morning { signs: then.signs(today), refused: then.line.said.clone() };
+        // (what was done today is not in the book of this morning, but they know what is left in their purse)
+        let all = if self.line.acts.iter().any(|a| a.day == today) { a_year(&was, self.did(), &self.line, today + 1) } else { then.clone() };
+        let m = Morning { signs: then.signs(today), refused: all.line.said.clone(), mine: all.mine(&was, &self.line, today) };
         Some((self.living.book_of(&was, then, today)?, m))
     }
     // who would come after them if they died today, the first of them first. Nobody: everything would be lost

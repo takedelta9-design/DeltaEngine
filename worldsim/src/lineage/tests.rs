@@ -54,7 +54,7 @@ impl Year {
 }
 fn begins(s: &Sim, day: i32) -> (Line, u32) {
     let mut line = Line::default();
-    line.first(s, 1, day);
+    line.first(s, (&[], &[]), 1, day);
     let Some(Now::Plays(p)) = line.now.first().copied() else { panic!("nobody to begin with") };
     (line, p)
 }
@@ -417,7 +417,7 @@ fn a_line_is_the_same_every_time() {
     let mut l = Line { lives: vec![], now: vec![], acts: vec![] };
     let mut s = world();
     let start = s.now() + YEAR;
-    l.first(&s, 2, start);
+    l.first(&s, (&[], &[]), 2, start);
     for k in 0..12 {
         let then = start + (k + 1) * YEAR;
         l.acts = line.acts.iter().filter(|a| a.day < then).copied().collect();

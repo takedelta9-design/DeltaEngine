@@ -16,8 +16,8 @@ pub enum Side { Person(u32), Firm(u32), Place(u32) }
 // what the day itself can do to somebody: the books only hear of it afterwards
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(u8)]
-pub enum How { Killed, Accident, Drowned, Fire, Fever }
-const HOWS: [How; 5] = [How::Killed, How::Accident, How::Drowned, How::Fire, How::Fever];
+pub enum How { Killed, Accident, Drowned, Fire, Fever, Hunger, Road }
+const HOWS: [How; 7] = [How::Killed, How::Accident, How::Drowned, How::Fire, How::Fever, How::Hunger, How::Road];
 // Numbers are those of the book: of people, homes, businesses, places. Money is in years' pay
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum What {
@@ -47,6 +47,7 @@ pub enum What {
     Repays(Side, f32),
     Gets { what: u32, worth: f32, price: f32, of: Side }, // a thing
     Gives { what: u32, price: f32, to: Side },
+    Day(f32),             // a day that was lived hour by hour: what it brought more than a usual one, or less
     Heeds,                // does something about what threatens them
     Kills(u32, bool),     // seen?
     Dies(How),
@@ -86,7 +87,7 @@ impl std::fmt::Display for Act {
         use What::*;
         write!(o, "{}{} {} ", self.day, if self.late { "L" } else { "" }, self.who)?;
         match self.what {
-            Plays => write!(o, "plays"), Leaves => write!(o, "leaves"), Child => write!(o, "child"), Quits => write!(o, "quits"), Heeds => write!(o, "heeds"),
+            Plays => write!(o, "plays"), Leaves => write!(o, "leaves"), Child => write!(o, "child"), Quits => write!(o, "quits"), Heeds => write!(o, "heeds"), Day(m) => write!(o, "day {m}"),
             Meets(p) => write!(o, "meets {p}"), Helps(p) => write!(o, "helps {p}"), Wrongs(p) => write!(o, "wrongs {p}"), Weds(p) => write!(o, "weds {p}"), TakesIn(p) => write!(o, "takes-in {p}"),
             Names(l) => write!(o, "names {} {} {}", l[0], l[1], l[2]),
             Works(f) => write!(o, "works {f}"), Opens(k) => write!(o, "opens {k}"), BuysFirm(f) => write!(o, "buys-firm {f}"), SellsFirm(f) => write!(o, "sells-firm {f}"), Leads(f) => write!(o, "leads {f}"),
@@ -113,7 +114,7 @@ impl std::str::FromStr for Act {
         let (late, who) = (day.ends_with('L'), n(l)?);
         let day = day.trim_end_matches('L').parse().map_err(|_| ())?;
         let what = match l.next().ok_or(())? {
-            "plays" => Plays, "leaves" => Leaves, "child" => Child, "quits" => Quits, "heeds" => Heeds,
+            "plays" => Plays, "leaves" => Leaves, "child" => Child, "quits" => Quits, "heeds" => Heeds, "day" => Day(n(l)?),
             "meets" => Meets(n(l)?), "helps" => Helps(n(l)?), "wrongs" => Wrongs(n(l)?), "weds" => Weds(n(l)?), "takes-in" => TakesIn(n(l)?),
             "names" => Names([n(l)?, n(l)?, n(l)?]),
             "works" => Works(n(l)?), "opens" => Opens(n(l)?), "buys-firm" => BuysFirm(n(l)?), "sells-firm" => SellsFirm(n(l)?), "leads" => Leads(n(l)?),
@@ -377,6 +378,15 @@ impl Sim<'_> {
                 }
                 Ok(())
             }
+            // (what they made or spent on it more than on others was bought from them, or by them, by those who sell)
+            Day(much) => {
+                ok(much.is_finite(), "is no sum")?;
+                let much = much.clamp(-self.purse_on(p, day), 0.1);
+                self.line.paid.push((day, p, much, false));
+                self.puts(Where::Purse(p), much);
+                self.puts(Where::Shops, -much);
+                Ok(())
+            }
             Heeds => self.heeds(p, day),
             Kills(q, seen) => {
                 ok(q != p && self.there(q, day), "is not there")?;
@@ -397,7 +407,7 @@ impl Sim<'_> {
                 Ok(())
             }
             Dies(how) => {
-                let (cause, text) = match how { How::Killed => (Cause::Killed, "at the hands of a stranger"), How::Accident => (Cause::Accident, ""), How::Drowned => (Cause::Drowned, ""), How::Fire => (Cause::Fire, ""), How::Fever => (Cause::Fever, "") };
+                let (cause, text) = match how { How::Killed => (Cause::Killed, "at the hands of a stranger"), How::Accident => (Cause::Accident, ""), How::Drowned => (Cause::Drowned, ""), How::Fire => (Cause::Fire, ""), How::Fever => (Cause::Fever, ""), How::Hunger => (Cause::Hunger, ""), How::Road => (Cause::Accident, "under the wheels") };
                 self.fall(c, &[Dying { who: p, day, late: a.late, cause, what: None, text, by: NONE }], calls, out);
                 Ok(())
             }

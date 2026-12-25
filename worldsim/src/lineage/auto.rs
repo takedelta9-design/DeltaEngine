@@ -128,7 +128,7 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
 pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim, &Line)) -> (Line, usize, Vec<u8>) {
     let (mut s, mut line, mut bad) = (s, Line::default(), 0);
     let first = s.now() + YEAR;
-    line.first(&s, ways.len(), first);
+    line.first(&s, (&[], &[]), ways.len(), first);
     let mut refused: HashMap<&'static str, usize> = HashMap::new();
     for _ in 0..years {
         let start = s.now() + YEAR;

@@ -27,7 +27,7 @@ const TEXT: &str = "line.txt"; // the day, and the text of the line
 impl<'a> Game<'a> {
     pub(super) fn begins(was: Sim<'a>, day: i32) -> Option<Game<'a>> {
         let mut line = Line::default();
-        line.first(&was, 1, day);
+        line.first(&was, (&[], &[]), 1, day);
         (!line.now.is_empty()).then(|| Game::on(was, line, day))
     }
     pub(super) fn on(was: Sim<'a>, mut line: Line, today: i32) -> Game<'a> {

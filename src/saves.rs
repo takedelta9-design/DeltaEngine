@@ -62,6 +62,8 @@ pub struct Save {
     pub known: Vec<(u32, f32)>, // the people of the towns the player has talked to, and what they think of them
     pub deeds: Vec<Deed>, // what the player did for somebody; what came of it follows from that
     pub falls: Vec<Fall>, // who has been killed in this game, and by whom
+    pub family: String, // who is played and was, and all they did (today.rs); the world as of the last New Year lies beside it. Empty: nobody is
+    pub wakes: bool, // they get up at home, wherever that is by now
     pub gone: Vec<u64>, // the animals that have died
     pub hunger: Option<Hunger>, // games from before there was hunger do not say
     pub person: String,
@@ -202,6 +204,7 @@ impl Save {
         s.known.sort_by_key(|k| k.0);
         s.deeds = today::deeds();
         s.falls = today::falls();
+        s.family = today::text();
         s.gone = r.birds.borrow().iter().flat_map(|b| b.fauna.gone.iter().copied()).collect();
         s.gone.sort();
         s.scene(sc);
@@ -281,6 +284,10 @@ impl Save {
         self.falls.iter().for_each(|f| o += &format!("fallen {} {} {} {}\n", f.day, f.who, match f.how { By::Stranger => "killed" }, f.late as u8));
         let hungry = |s: &Save| s.hunger.map_or(String::new(), |h| format!("hunger {} {}\n", h.kcal, h.starved));
         o += &hungry(self);
+        self.family.lines().for_each(|l| o += &format!("family {l}\n"));
+        if self.wakes {
+            o += "wakes 1\n";
+        }
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
         self.creator.iter().for_each(|c| o += &format!("creator {c}\n"));
@@ -340,6 +347,8 @@ impl Save {
             "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
             "deed" => s.deeds.extend(deed(v)),
             "fallen" => s.falls.extend(fall(v)),
+            "family" => s.family += &format!("{v}\n"),
+            "wakes" => s.wakes = true,
             "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
             "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
             "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
@@ -387,7 +396,31 @@ impl Save {
     }
     // on a thread of its own: the disk may take a moment
     pub fn write(self) -> std::thread::JoinHandle<std::io::Result<()>> {
-        std::thread::spawn(move || self.put(&PathBuf::from(DIR).join(&self.id)))
+        std::thread::spawn(move || {
+            let dir = PathBuf::from(DIR).join(&self.id);
+            // (the world first: it can be newer than the text, not older)
+            if !self.family.is_empty() {
+                today::keeps(&dir)?;
+            }
+            self.put(&dir)
+        })
+    }
+    pub fn folder(&self) -> PathBuf {
+        PathBuf::from(DIR).join(&self.id)
+    }
+    // Whoever was played is dead: from now on it is somebody else, on another day, and they get up at home. What the last one had with them lies where
+    // they died
+    pub fn goes_on(&mut self, n: super::family::Next, home: Option<glam::DVec2>, person: Option<String>) {
+        let years = (n.clock() - self.clock.unwrap_or(0.0)) as f32 / 24.0 / 365.0;
+        self.time[1] += years.max(0.0);
+        self.day = (start_day() + n.day as f32).rem_euclid(365.0) + 1.0;
+        (self.clock, self.wakes, self.hunger) = (Some(n.clock()), true, None);
+        self.known.clear();
+        if let Some(h) = home {
+            (self.at, self.high) = ([h.x, h.y, 0.0], None);
+        }
+        self.things.iter_mut().filter(|t| matches!(t.place, Where::Hand(_) | Where::Both | Where::Back)).for_each(|t| (t.place, t.still) = (Where::Loose, false));
+        self.person = person.unwrap_or(std::mem::take(&mut self.person));
     }
     // ---- back into the game
     pub fn params(&self, p: &mut Params) {

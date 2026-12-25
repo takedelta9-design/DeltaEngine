@@ -21,7 +21,7 @@ mod will;
 mod tests;
 pub use acts::{Act, How, Side, What};
 pub use auto::command;
-pub use line::{Heir, Life, Line, Morning, Now, Played, Stop};
+pub use line::{Heir, Life, Line, Mine, Morning, Now, Played, Stop};
 
 pub const AGE: i32 = 21; // nobody is played, or seen on the way there, before that
 pub const MOST: usize = 2; // so many can play in one world

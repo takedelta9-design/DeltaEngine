@@ -1353,7 +1353,7 @@ impl Folk {
                 }
                 let inside = n.part >= 1.0 && !n.deed.outside();
                 let gap = if inside { all.iter().map(|s| inside::gap(&t.solids[n.deed.house as usize], s.at)).fold(f32::MAX, f32::min) } else { far };
-                if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) && !crate::today::fallen(d.who) {
+                if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) && !crate::today::gone(d.who) {
                     want.push((gap + if inside { 0.0 } else { 4.0 }, a, b));
                 }
             }
@@ -1400,7 +1400,7 @@ impl Folk {
             return;
         };
         self.waits.remove(&a.who);
-        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || crate::today::fallen(a.who) {
+        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || crate::today::gone(a.who) {
             return;
         }
         if a.route.is_empty() {
