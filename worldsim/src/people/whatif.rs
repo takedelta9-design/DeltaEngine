@@ -61,9 +61,7 @@ pub fn goes_on(s: &Sim, dir: &Path) {
 }
 pub fn tell(s: &Sim) {
     let start = s.now();
-    let mut s = s.clone();
-    s.old = [s.all.len(), s.homes.len(), s.firms.len()]; // as after the end of history
-    let s = &s;
+    let s = &s.clone();
     let on = |mut x: Sim| -> Vec<(HashMap<u32, Life>, HashMap<(u32, i32, String), u32>)> { (0..2).map(|_| { x.count(); x.year(); x.year += 1; (x.lots(), x.told(start)) }).collect() };
     let usual = on(s.clone());
     // somebody in the middle of life, with a family and work, with something put aside and with nothing, from the largest place, from a middling one and from a small one

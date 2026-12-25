@@ -36,7 +36,9 @@ use trades::{over, K, W};
 use work::{End as Ended, Firm, Market, Spell, Why};
 
 pub const FIRST: i32 = 1727; // the year in which the first of them came: year 1 of all that is counted here
-pub const YEARS: i32 = 299; // until New Year 2026, when the game begins
+pub const YEARS: i32 = 299; // until New Year 2026. What changes with the times is given from year 1 to this one, in whatever year a world begins or goes on
+pub const TODAY: i32 = FIRST + YEARS; // on the first day of this year a game begins if nobody says another one
+pub const SOONEST: i32 = FIRST + 8; // (by then there is a village)
 const AHEAD: i32 = 2; // so many years more are worked out while a world is made, to keep land free for what will be built in them
 const STAY: i32 = 6 * YEAR; // who has moved stays for a while
 const YEAR: i32 = 365; // days; day 0 is the first of year 1
@@ -308,7 +310,6 @@ struct Sim<'a> {
     pops: Vec<Vec<u16>>, // of every year: people in each place
     freed: Vec<(u32, u32)>, // places and plots that somebody left this year: nothing new stands there before the next, while the game is played
     went: Vec<(i32, u32, u32)>, // of this year: on which day who came to live in which home
-    old: [usize; 3], // how many people, homes and businesses there were at the end of history: what is newer has no fixed number yet
     hits: Vec<Vec<u16>>, // and how many fell ill there
     lives: lives::Lives,
     deals: Vec<Deal>, // all that ever happened to houses
@@ -383,10 +384,9 @@ impl Sim<'_> {
         p.empty.pop().map_or_else(|| { p.plots += 1; p.plots - 1 }, |r| r.0)
     }
     fn free(&mut self, place: u32, plot: u32) {
-        if plot != NONE && self.year > YEARS {
+        // (until New Year it is still theirs: a morning of this year has to find them there)
+        if plot != NONE {
             self.freed.push((place, plot));
-        } else if plot != NONE {
-            self.places[place as usize].empty.push(std::cmp::Reverse(plot));
         }
     }
     fn leave(&mut self, p: u32, day: i32) {
@@ -789,9 +789,12 @@ pub fn thousands(n: usize) -> String {
 
 // ---- One year
 impl<'a> Sim<'a> {
-    // the next year, for a world whose history is over
+    // the next year. It is the same whether it is worked out before a game begins or while it is played
     fn goes_on(&mut self) {
         self.year += 1;
+        self.this_year();
+    }
+    fn this_year(&mut self) {
         self.count();
         self.year();
         for (place, plot) in std::mem::take(&mut self.freed) {
@@ -801,14 +804,11 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![], old: [usize::MAX; 3] }
+        Sim { deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![] }
     }
     fn year(&mut self) {
         let start = self.now();
         self.went.clear();
-        if self.year == YEARS + 1 {
-            self.old = [self.all.len(), self.homes.len(), self.firms.len()];
-        }
         self.remembers();
         self.estate();
         self.renews();
@@ -1118,9 +1118,6 @@ impl<'a> Sim<'a> {
     }
     // when a place grows too large some leave together and build one of their own
     fn settle(&mut self) {
-        if self.year > YEARS {
-            return; // the map and the roads of the game are finished by then
-        }
         for m in 0..self.places.len() {
             let p = &self.places[m];
             let (full, at, region) = (p.pop as f32 / p.room, p.at, p.region);
@@ -1215,7 +1212,7 @@ impl<'a> Sim<'a> {
     }
     // roads between the regions, once there is enough to carry
     fn roads(&mut self) {
-        if self.year < 70 || self.year % 11 != 0 || self.year > YEARS {
+        if self.year < 70 || self.year % 11 != 0 {
             return;
         }
         let mains: Vec<u32> = (0..self.regions.len()).filter_map(|r| (0..self.places.len()).filter(|p| self.places[*p].region == r && self.places[*p].to == ALIVE).max_by_key(|p| self.places[*p].pop).map(|p| p as u32)).collect();
@@ -1430,7 +1427,14 @@ fn dot(px: &mut [[u8; 4]], at: (f32, f32), r: f32, edge: f32, col: [f32; 3], k: 
 }
 
 // ---- The whole of it
+// People for a world, until today. If it had some before, today is the same as it was for them
 pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End> {
+    until(dir, library, book::year_of(dir).unwrap_or(TODAY), watch)
+}
+// `today`: the year on whose first day the game begins, 1800 or 2026 or any other. The years before are worked out here, the others while it is
+// played, by the same rules (living.rs)
+pub fn until(dir: &Path, library: &Path, today: i32, watch: &dyn Watch) -> Result<String, End> {
+    let many = today.max(SOONEST) - FIRST;
     let land = Land::read(dir, library)?;
     let ats = regions(&land);
     if ats.is_empty() {
@@ -1448,7 +1452,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
     let mut laid = None;
     let (mut plagues, mut seen) = (0, 0); // how many were shown week by week, and the year of the last one
     let quick = std::env::var_os("JOBS").is_some(); // somebody tries a card (docs/JOBS.md): no pictures for the loading screen
-    while s.year <= YEARS {
+    while s.year <= many {
         // the ships come one after the other, over the first years
         for r in 0..s.regions.len() {
             if s.year == 1 + r as i32 * 3 {
@@ -1467,9 +1471,8 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
                 s.say(day, if r == 0 { 3.0 } else { 2.0 }, id, lead, t);
             }
         }
-        s.count();
-        s.year();
-        let last = s.year == YEARS;
+        s.this_year();
+        let last = s.year == many;
         // a year in which many are ill goes by slowly: how it travels is worth seeing
         let worst = s.waves.iter().map(|w| w.all).max().unwrap_or(0) as usize;
         if watch.looks() && !last && s.year > 20 && plagues < 8 && s.year > seen + 30 && s.waves.len() > 4 && worst > (s.living.len() / 28).min(300) {
@@ -1481,7 +1484,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
                 view.ill(&mut px, &s, w);
                 let month = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][((w.day % YEAR) as f32 / 30.42) as usize % 12];
                 let g = &GERMS[s.strains[w.strain].germ as usize];
-                watch.show(&Moment { px, when: format!("{month} {}", s.year + FIRST - 1), what: format!("The {}: {} {} ill, {} have died.", g.name, thousands(w.all as usize), one(w.all as usize, "person is", "people are"), thousands(w.dead as usize)) });
+                watch.show(&Moment { px, when: format!("{month} {}", said(s.year)), what: format!("The {}: {} {} ill, {} have died.", g.name, thousands(w.all as usize), one(w.all as usize, "person is", "people are"), thousands(w.dead as usize)) });
                 watch.wait();
                 if watch.stop() {
                     return Err(End::Stopped);
@@ -1496,8 +1499,8 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
             }
         }
         if watch.looks() || last || !quick && (s.year % 10 == 0 || s.year == 1) {
-            let many = thousands(s.living.len());
-            let (when, what) = if last { (format!("Today: {many} people"), "The land as you will find it, and everybody who lives on it.".into()) } else { (format!("{}: {many} people", s.year + FIRST - 1), line.0.clone()) };
+            let people = thousands(s.living.len());
+            let (when, what) = if last { (format!("Today: {people} people"), "The land as you will find it, and everybody who lives on it.".into()) } else { (format!("{}: {people} people", said(s.year)), line.0.clone()) };
             let shot = Moment { px: view.draw(&s), when, what };
             watch.show(&shot);
             if s.year % 10 == 0 || s.year == 1 {
@@ -1509,11 +1512,11 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
                 (0..AHEAD).for_each(|_| then.goes_on());
                 let l = town::Laid::of(&mut s, &then);
                 write(&s, &l, &view, &shot, dir)?;
-                living::write(&kept, &l, [view.from.0, view.from.1, view.wide], dir)?;
+                living::write(&kept, &l, [view.from.0, view.from.1, view.wide], &dir.join(living::FILE))?;
                 laid = Some(l);
             }
         }
-        watch.part(s.year as f32 / YEARS as f32);
+        watch.part(s.year as f32 / many as f32);
         watch.wait();
         if watch.stop() {
             return Err(End::Stopped);
@@ -1525,7 +1528,7 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
             break;
         }
         s.year += 1;
-        if s.year == YEARS - 1 && std::env::var_os("WHATIF").is_some() {
+        if s.year == many - 1 && std::env::var_os("WHATIF").is_some() {
             whatif::tell(&s);
         }
     }
@@ -1533,21 +1536,42 @@ pub fn run(dir: &Path, library: &Path, watch: &dyn Watch) -> Result<String, End>
     std::fs::rename(dir.join("making_people.new"), dir.join("making_people.bin"))?;
     Ok(report(&s, laid.as_ref()))
 }
+// A world lives on until New Year of `today`, and is written anew as it is then
+pub fn on(dir: &Path, library: &Path, today: i32, watch: &dyn Watch) -> Result<String, End> {
+    let mut l = living::Living::read(dir, library).ok_or_else(|| End::Broke("there is no living.bin here that can be read".into()))?;
+    let land = Land::read(dir, library)?;
+    let from = l.year();
+    if !l.goes_to(today, &mut |y| {
+        println!("{}", y.told());
+        watch.part((y.ad + 1 - from) as f32 / (today - from) as f32);
+        !watch.stop()
+    }) {
+        return Err(End::Stopped);
+    }
+    let mut s = Sim::again(&land, &l.kept).ok_or_else(|| End::Broke("what was kept cannot be read again".into()))?;
+    s.places.iter_mut().zip(&l.laid.at).for_each(|(p, q)| p.at = *q);
+    let view = View::new(&land, &s.regions);
+    let shot = Moment { px: view.draw(&s), when: String::new(), what: String::new() };
+    write(&s, &l.laid, &view, &shot, dir)?;
+    l.write(&dir.join(living::FILE))?;
+    Ok(report(&s, Some(&l.laid)))
+}
 // people.bin: 16 numbers (below), then words as JSON, then columns of 4 bytes each: people, homes, what happened, paths, businesses, who worked
 // there, who was ill, streets, then for every year and place how many lived there and fell ill, and what things cost. Little endian. `book.rs`
 // and people.html read it.
-const MAGIC: u32 = 0x354F4550;
+const MAGIC: u32 = 0x364F4550;
 fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Result<(), End> {
     map::write(s.land, dir)?;
-    let o = columns(s, laid, [v.from.0, v.from.1, v.wide], YEARS * YEAR);
+    let today = s.now() + YEAR;
+    let o = columns(s, laid, [v.from.0, v.from.1, v.wide], today);
     let bytes = |d: &[u32]| d.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
     for (name, d) in [("people", &o), ("lives", &book::past::columns(s, &o))] {
         std::fs::write(dir.join(name).with_extension("new"), bytes(d))?;
         std::fs::rename(dir.join(name).with_extension("new"), dir.join(name).with_extension("bin"))?;
     }
-    s.plan_of(YEARS * YEAR).write(dir)?;
+    s.plan_of(today).write(dir)?;
     let b = book::Book::read(dir).ok_or_else(|| End::Broke("people.bin cannot be read again".into()))?;
-    let map = book::page::found(&dir.join("making_people.new"));
+    let map = ["making_people.new", "making_people.bin"].iter().map(|f| book::page::found(&dir.join(f))).find(|m| !m.is_empty()).unwrap_or_default();
     book::page::write(&b, &if map.is_empty() { look::pack(&shot.px) } else { map }, dir)?;
     Ok(())
 }
@@ -1577,7 +1601,9 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     words.resize(words.len().div_ceil(4) * 4, b' ');
     let mut o: Vec<u32> = vec![];
     let cells: usize = s.links.iter().map(|l| l.cells.len()).sum();
-    let streets: usize = plans.iter().map(|p| p.streets.len()).sum();
+    // (to what may be built on one day there is no street yet)
+    let there = |s: &&(roads::P, roads::P, i32)| s.2 <= today;
+    let streets: usize = plans.iter().map(|p| p.streets.iter().filter(there).count()).sum();
     o.extend([MAGIC, s.land.seed, s.year as u32, s.all.len() as u32, s.homes.len() as u32, s.places.len() as u32, s.events.len() as u32, s.links.len() as u32, cells as u32, words.len() as u32, s.firms.len() as u32, s.spells.len() as u32, s.cases.len() as u32, streets as u32, W as u32, s.strains.len() as u32]);
     o.extend(words.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())));
     let mut put = |l: &mut dyn Iterator<Item = u32>| o.extend(l);
@@ -1628,7 +1654,7 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     put(&mut s.cases.iter().map(|c| c.by));
     put(&mut s.cases.iter().map(|c| c.day as u32 | (c.strain as u32) << 17 | (c.dies as u32) << 31));
     put(&mut s.cases.iter().map(|c| (c.shows - c.day).min(63) as u32 | ((c.ends - c.day).min(255) as u32) << 6 | (c.how as u32) << 14 | c.place << 18));
-    put(&mut plans.iter().enumerate().flat_map(|(i, p)| p.streets.iter().flat_map(move |s| [i as u32, xy(i as u32, s.0), xy(i as u32, s.1), s.2 as u32])));
+    put(&mut plans.iter().enumerate().flat_map(|(i, p)| p.streets.iter().filter(there).flat_map(move |s| [i as u32, xy(i as u32, s.0), xy(i as u32, s.1), s.2 as u32])));
     for m in [&s.pops, &s.hits] {
         let l: Vec<u16> = m.iter().flat_map(|y| (0..s.places.len() + s.places.len() % 2).map(move |p| y.get(p).copied().unwrap_or(0))).collect();
         put(&mut l.chunks(2).map(|c| c[0] as u32 | (c[1] as u32) << 16));
@@ -1664,7 +1690,7 @@ fn said(year: i32) -> i32 {
 }
 // ---- Does it all fit together? In numbers, for whoever works on it
 fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
-    let today = YEARS * YEAR;
+    let today = s.now() + YEAR;
     let mut o = String::new();
     let mut wrong = vec![];
     let mut wrong_places: Vec<String> = vec![];
@@ -1727,11 +1753,12 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
         let mid = l.get(l.len() / 2).map_or(0, |p| p.pop);
         o += &format!("region {r} at {:.0} {:.0} km: {} people in {} places: {} ... middle {mid}, smallest {}; {:.0} km2 of fields\n", g.at.0 / 1000.0, g.at.1 / 1000.0, g.pop, l.len(), l.iter().take(5).map(|p| format!("{} {}", p.name, p.pop)).collect::<Vec<_>>().join(", "), l.last().map_or(0, |p| p.pop), l.iter().map(|p| p.food).sum::<f32>());
     }
+    let up_to = |l: &[i32]| l.iter().copied().filter(|y| *y < s.year).chain([s.year]).collect::<Vec<i32>>();
     let city = s.city();
-    o += &format!("{} was home to {}; the railway came in {}, the university in {}, the motorway in {} (0: never)\n", s.places[city].name, [26, 51, 76, 101, 126, 151, 176, 201, 226, 251, 276, YEARS].map(|y| format!("{} in {}", s.pops[y as usize - 1][city], y + FIRST - 1)).join(", "), said(s.ways.rail), said(s.ways.study), said(s.ways.fast));
+    o += &format!("{} was home to {}; the railway came in {}, the university in {}, the motorway in {} (0: never)\n", s.places[city].name, up_to(&[26, 51, 76, 101, 126, 151, 176, 201, 226, 251, 276, 299, 324, 349]).into_iter().map(|y| format!("{} in {}", s.pops[y as usize - 1][city], y + FIRST - 1)).collect::<Vec<_>>().join(", "), said(s.ways.rail), said(s.ways.study), said(s.ways.fast));
     o += &format!("the city: {}\n", crate::city::draw::says(&s.plan_of(today)));
     let grown = |d: i32| s.all.iter().filter(|p| p.born <= d && p.died > d && (16.0..67.0).contains(&old(p, d))).count();
-    for y in [5, 50, 100, 150, 200, 250, YEARS] {
+    for y in up_to(&[5, 50, 100, 150, 200, 250, 299, 349]) {
         let d = y * YEAR - 1;
         let mut n = [0usize; K];
         s.spells.iter().filter(|x| x.from <= d && x.to > d).for_each(|x| n[s.firms[x.firm as usize].kind as usize] += 1);

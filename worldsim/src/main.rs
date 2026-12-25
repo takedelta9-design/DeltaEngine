@@ -5,6 +5,8 @@
 // worldsim jobs: the cards there are, and which titles have none. JOBS=<folder> before any command: the cards of that folder instead
 // worldsim people <folder> [<folder for pictures>]: people for a world that is there already. Nothing else in it changes. The pictures are what
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
+// TODAY=1800 before `people` or a seed: the year in which the game begins there, 2026 if nothing is said
+// worldsim on <folder> <year>: a world with people lives on until New Year of that year, as it does while it is played, and is written anew
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
 // worldsim beasts <folder>: what is in its animals.bin
 // worldsim live <folder> <person> [days]: what somebody and their household do all day (docs/MODERN_CITY_PLAN.md, lane 4)
@@ -41,6 +43,7 @@ fn main() {
             }
         }
     }
+    let today = std::env::var("TODAY").ok().map(|s| s.parse().unwrap_or_else(|_| { eprintln!("TODAY={s} is no year"); std::process::exit(2) }));
     if a.get(1).is_some_and(|s| s == "jobs") {
         let c = worldsim::people::jobs::cards();
         c.all.iter().for_each(|k| println!("{:24} {} works, {} dangers: {}", k.job, k.works.len(), k.dangers.len(), k.titles.iter().map(|t| t.0.as_str()).collect::<Vec<_>>().join(", ")));
@@ -64,10 +67,17 @@ fn main() {
     if a.get(1).is_some_and(|s| s == "live") {
         std::process::exit(worldsim::household::command(&a[2..]));
     }
-    if a.get(1).is_some_and(|s| s == "people") {
+    if a.get(1).is_some_and(|s| s == "people" || s == "on") {
         let t = std::time::Instant::now();
-        let dir = a.get(2).expect("the folder of a world");
-        let r = worldsim::threads(4).install(|| worldsim::people::run(dir.as_ref(), "../library".as_ref(), &Say(t, a.get(3).map(|d| d.into()), Default::default())));
+        let (dir, library): (&std::path::Path, &std::path::Path) = (a.get(2).expect("the folder of a world").as_ref(), "../library".as_ref());
+        let r = worldsim::threads(4).install(|| {
+            let say = |d: Option<&String>| Say(t, d.map(|d| d.into()), Default::default());
+            match (a[1].as_str(), today) {
+                ("on", _) => worldsim::people::on(dir, library, a.get(3).and_then(|y| y.parse().ok()).expect("until which year"), &say(None)),
+                (_, Some(y)) => worldsim::people::until(dir, library, y, &say(a.get(3))),
+                _ => worldsim::people::run(dir, library, &say(a.get(3))),
+            }
+        });
         match r {
             Ok(s) => println!("\n{s}\n{:.1} s", t.elapsed().as_secs_f32()),
             Err(e) => {
@@ -169,13 +179,13 @@ fn main() {
     let seed: u32 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(42);
     // a word that is no command must not make world 42, least of all into the folder of another world
     if let Some(word) = a.get(1).filter(|s| s.parse::<u32>().is_err()) {
-        eprintln!("`{word}` is neither a command nor a seed. Commands: people, animals, beasts, live, page, jobs, tell. A seed is a whole number up to {}.", u32::MAX);
+        eprintln!("`{word}` is neither a command nor a seed. Commands: people, on, animals, beasts, live, page, jobs, tell. A seed is a whole number up to {}.", u32::MAX);
         std::process::exit(2);
     }
     let out = a.get(2).cloned().unwrap_or_else(|| format!("../worlds/{seed}"));
     let threads = std::env::var("THREADS").ok().and_then(|s| s.parse().ok()).unwrap_or(8);
     let pool = worldsim::threads(threads);
-    let r = pool.install(|| worldsim::make(seed, "../library".as_ref(), out.as_ref(), &Say(std::time::Instant::now(), None, Default::default())));
+    let r = pool.install(|| worldsim::make_until(seed, today.unwrap_or(worldsim::people::TODAY), "../library".as_ref(), out.as_ref(), &Say(std::time::Instant::now(), None, Default::default())));
     println!("\n{out}: {r:?}");
     if r.is_err() {
         std::process::exit(1);

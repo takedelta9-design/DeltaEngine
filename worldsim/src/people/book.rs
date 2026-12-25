@@ -226,13 +226,22 @@ fn an(t: &str) -> String {
     format!("{} {t}", if "aeiou".contains(t.chars().next().unwrap_or('x')) { "an" } else { "a" })
 }
 
+// the year in which the game begins in the world of this folder, whether the rest of the file can still be read or not
+pub fn year_of(dir: &Path) -> Option<i32> {
+    use std::io::Read;
+    let mut b = [0; 12];
+    std::fs::File::open(dir.join("people.bin")).ok()?.read_exact(&mut b).ok()?;
+    let n = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+    // (before the fifth form the years had no numbers people know)
+    (n(0) & 0xff_ffff == MAGIC & 0xff_ffff && b[3] >= b'5').then(|| FIRST + n(8) as i32)
+}
 impl Book {
     pub fn read(dir: &Path) -> Option<Book> {
         let numbers = |name: &str| std::fs::read(dir.join(name)).ok().map(|b| b.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<u32>>());
         Book::of(numbers("people.bin")?, numbers("lives.bin"))
     }
     pub(super) fn of(d: Vec<u32>, went: Option<Vec<u32>>) -> Option<Book> {
-        if d.len() < 16 || d[0] != MAGIC || d[2] < YEARS as u32 || d[14] != W as u32 {
+        if d.len() < 16 || d[0] != MAGIC || d[2] == 0 || d[14] != W as u32 {
             return None;
         }
         let n = |i: usize| d[i] as usize;
