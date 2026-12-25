@@ -219,6 +219,13 @@ strikes the floor hard in fewer than 1 fall in 10, and no body ends in a knot.
 
 **Done when** somebody runs downhill, trips over a log, tumbles and gets up, at 60 fps.
 
+### Done on 2026-12-24: the stumble
+Films showed two things. Shoved sideways they ended in the splits: a standing leg aimed at wherever its foot had slid to, so nothing held the feet together. Now each foot has the place it came
+down on (`stood`). And a body that is shoved takes the animation along with it, which was read as walking, so the feet were let go: `goes` asks the `Mover` instead.
+At a jog or a run the legs went on as recorded, turned with the leaning body, and the feet trailed in the air. Now they stumble (`reel`, `lead`).
+Shoves of 0.25 s on the chest (`moving_stumbles`): standing 400 N one step, 700 N up to four, 900 to 1100 N forward a fall; at a run 600 N a stumble of a second, 1000 N a fall.
+Not done: tripping over something low (the foot does not catch yet), and no recorded stumble that may be sold was found (LAFAN1 has some, it may not).
+
 ### Later
 - A small learned network for the hard cases (getting up from any knot, walking on rubble), trained in our own body and choosing
   among our behaviours, as Delirium's playroom does for getting up

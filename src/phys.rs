@@ -9,6 +9,7 @@ use std::collections::HashMap;
 pub const STEP: f32 = 1.0 / 60.0;
 pub type Id = RigidBodyHandle;
 pub type Tie = ImpulseJointHandle;
+pub type Fence = ColliderHandle;
 
 #[derive(Clone, Copy)]
 pub enum Form {
@@ -25,8 +26,13 @@ const TORSO: Group = Group::GROUP_5;   // pelvis, spine, chest, neck, head, thig
 const FOREARM: Group = Group::GROUP_6; // forearms & hands: may collide with own TORSO when falling/down
 const PEOPLE: Group = Group::GROUP_4.union(Group::GROUP_5).union(Group::GROUP_6);
 
-// Per-person collision filter: different people always collide fully (limb-to-limb, torso-to-torso),
-// while parts of the same person only collide when forearm self_hit (0x80) is enabled against own torso.
+// Parts of one person touch each other only where a forearm lies on their own trunk (OWN, when they fall). Two people on their feet do not push
+// each other about in here: npc.rs keeps them apart, and says what somebody gets who is run into. Two who have both lost their balance (FREE) are
+// in each other's way with everything they have; of one alone only the trunk meets that of whoever stands or walks there, and nobody hooks a
+// leg into them in passing (PAST)
+const OWN: u128 = 0x80;
+const FREE: u128 = 1 << 40; // (from bit 8 on it says who they are)
+const PAST: u128 = 1 << 41;
 struct PersonHooks;
 impl PhysicsHooks for PersonHooks {
     fn filter_contact_pair(&self, ctx: &PairFilterContext) -> Option<SolverFlags> {
@@ -34,19 +40,35 @@ impl PhysicsHooks for PersonHooks {
         let u2 = ctx.colliders[ctx.collider2].user_data;
         let p1 = (u1 >> 8) as u32;
         let p2 = (u2 >> 8) as u32;
-        if p1 == 0 || p2 == 0 || p1 != p2 {
+        if p1 == 0 || p2 == 0 {
             return Some(SolverFlags::COMPUTE_IMPULSES);
+        }
+        if p1 != p2 {
+            let trunks = u1 & 0x7f == 1 && u2 & 0x7f == 1 && (u1 | u2) & PAST == 0;
+            return (u1 & u2 & FREE != 0 || (u1 | u2) & FREE != 0 && trunks).then_some(SolverFlags::COMPUTE_IMPULSES);
         }
         let k1 = (u1 & 0x7f) as u8;
         let k2 = (u2 & 0x7f) as u8;
-        let s1 = (u1 & 0x80) != 0;
-        let s2 = (u2 & 0x80) != 0;
+        let s1 = (u1 & OWN) != 0;
+        let s2 = (u2 & OWN) != 0;
         if (k1 == 2 && s1 && k2 == 1) || (k2 == 2 && s2 && k1 == 1) {
             Some(SolverFlags::COMPUTE_IMPULSES)
         } else {
             None
         }
     }
+}
+
+const GOES: [JointAxis; 3] = [JointAxis::LinX, JointAxis::LinY, JointAxis::LinZ];
+const TURNS: [JointAxis; 3] = [JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ];
+const MORE: usize = 8; // rounds of the solver that people get on top
+// what a part of somebody met in the last step
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Met {
+    pub still: Vec3, // floor and walls, N
+    pub lies: bool,
+    pub things: Vec3, // N s
+    pub people: Vec3,
 }
 
 // a part of a body, in its own measure: a rod with round ends, a ball, or a block (middle, half its size)
@@ -206,6 +228,14 @@ impl World {
             self.walls.push(self.shapes.insert_with_parent(c, self.still, &mut self.bodies));
         }
     }
+    // something of the world that is not in here, for whoever is about to fall against it (body.rs): middle, half its size, turned
+    pub fn fence(&mut self, at: Vec3, half: Vec3, rot: Quat) -> Fence {
+        let c = ColliderBuilder::cuboid(half.x, half.y, half.z).position(iso(at, rot)).friction(0.7).collision_groups(InteractionGroups::new(STILL, Group::ALL));
+        self.shapes.insert_with_parent(c, self.still, &mut self.bodies)
+    }
+    pub fn unfence(&mut self, f: Fence) {
+        self.shapes.remove(f, &mut self.islands, &mut self.bodies, true);
+    }
     // replace nearby fixed debris colliders (logs, stumps, rocks, boulders)
     pub fn set_debris(&mut self, debris: &[crate::props::Debris]) {
         for old in self.debris.drain(..) {
@@ -305,9 +335,6 @@ impl World {
     }
     // ---- people (body.rs)
     // a part of a person: never asleep, touching the room, its things, and other people; `kind`: 0 limb, 1 torso/head/thigh, 2 forearm/hand
-    pub fn part(&mut self, form: Solid, kg: f32, at: Vec3, rot: Quat, grip: f32, kind: u8) -> Id {
-        self.part_of(form, kg, at, rot, grip, kind, 1)
-    }
     pub fn part_of(&mut self, form: Solid, kg: f32, at: Vec3, rot: Quat, grip: f32, kind: u8, person_id: u32) -> Id {
         let shape = match form {
             Solid::Rod(a, b, r) => ColliderBuilder::capsule_from_endpoints(point![a.x, a.y, a.z], point![b.x, b.y, b.z], r),
@@ -322,7 +349,7 @@ impl World {
         let filter = STILL | LOOSE | HUNG | PEOPLE;
         let tag = ((person_id.max(1) as u128) << 8) | ((kind & 0x7f) as u128);
         // No part lighter than 1.2 kg or easier to spin than a forearm so high mass-ratio chains stay calm under the solver.
-        let b = self.bodies.insert(RigidBodyBuilder::dynamic().position(iso(at, rot)).can_sleep(false).linear_damping(0.04).angular_damping(0.22).additional_solver_iterations(8));
+        let b = self.bodies.insert(RigidBodyBuilder::dynamic().position(iso(at, rot)).can_sleep(false).linear_damping(0.04).angular_damping(0.22).additional_solver_iterations(MORE));
         self.shapes.insert_with_parent(
             shape
                 .mass(kg.max(1.2))
@@ -347,10 +374,6 @@ impl World {
     pub fn swift(&mut self, id: Id, on: bool) {
         self.bodies[id].set_soft_ccd_prediction(if on { 0.45 } else { 0.0 });
     }
-    // how much of its speed this part of a person loses by itself, a second (0.04: the air)
-    pub fn brakes(&mut self, id: Id, by: f32) {
-        self.bodies[id].set_linear_damping(by);
-    }
     // how hard this part of a person drags over what it lies on (shared evenly between the two)
     pub fn drags(&mut self, id: Id, grip: f32) {
         for &c in self.bodies[id].colliders() {
@@ -362,7 +385,15 @@ impl World {
     pub fn self_hit(&mut self, id: Id, on: bool) {
         for &c in self.bodies[id].colliders() {
             let u = self.shapes[c].user_data;
-            self.shapes[c].user_data = if on { u | 0x80 } else { u & !0x80 };
+            self.shapes[c].user_data = if on { u | OWN } else { u & !OWN };
+        }
+    }
+    // whether other people meet this part of somebody as a real body: `free`, they have lost their balance; `past`, they go by, and it goes
+    // through whoever is there
+    pub fn mingles(&mut self, id: Id, free: bool, past: bool) {
+        for &c in self.bodies[id].colliders() {
+            let u = self.shapes[c].user_data & !(FREE | PAST);
+            self.shapes[c].user_data = u | if free { FREE } else { 0 } | if past { PAST } else { 0 };
         }
     }
     // does this part of a person stand on floor and blocks (it always touches loose things and doors). Feet that follow a pose which
@@ -393,9 +424,6 @@ impl World {
         }
         self.joints.insert(a, b, j, true);
     }
-    pub fn ball_joint(&mut self, a: Id, b: Id, at_a: Vec3, at_b: Vec3, lim: [[f32; 2]; 3]) {
-        self.ball_joint_framed(a, b, at_a, at_b, Quat::IDENTITY, Quat::IDENTITY, lim);
-    }
     // a joint that bends about one axis only, between `least` and `most`
     pub fn hinge(&mut self, a: Id, b: Id, at_a: Vec3, at_b: Vec3, axis: Vec3, least: f32, most: f32) {
         let j = RevoluteJointBuilder::new(na::Unit::new_normalize(v(axis)))
@@ -405,67 +433,135 @@ impl World {
             .contacts_enabled(false);
         self.joints.insert(a, b, j, true);
     }
-    // a muscle between two parts: holds nothing by itself, `flex` tells it where to pull
+    // ---- what moves a person (body.rs). All of it are springs inside of the solver, which stay calm however stiff they are, as a force worked
+    // out from outside would not; each has the strength that it is given in newtons and newton metres, and no more
+
+    // a muscle between two parts, all the ways they can turn: holds nothing by itself, `pull` says how
     pub fn muscle(&mut self, a: Id, b: Id) -> Tie {
         let mut j = GenericJoint::new(JointAxesMask::empty());
         j.set_contacts_enabled(false);
-        for x in [JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ] {
-            j.set_motor_model(x, MotorModel::AccelerationBased);
+        for x in TURNS {
+            j.set_motor_model(x, MotorModel::ForceBased);
             j.set_motor(x, 0.0, 0.0, 0.0, 0.0);
         }
         self.joints.insert(a, b, j, true)
     }
-    // pull so that the second part is turned by `aim` against the first, matching relative angular speed `vel` (in body 1's local frame);
-    // `quick`: natural frequency (rad/s), `calm`: damping ratio (1 = critically damped), `most`: max torque (N m), `gain`: inertia scale
-    pub fn flex(&mut self, m: Tie, aim: Quat, vel: Vec3, quick: f32, calm: f32, most: f32, gain: f32) {
+    // All as the first part sees it: the second one is to be turned by `aim` against it in the middle of the coming step, and to turn at `vel`.
+    // `stiff` N m a radian, `calm` N m s, `most` N m. `give`: the torque that is known to be needed; it goes in beforehand
+    pub fn pull(&mut self, m: Tie, aim: Quat, vel: Vec3, stiff: f32, calm: f32, most: f32, give: Vec3) {
         let Some(j) = self.joints.get_mut(m, false) else { return };
+        j.data.set_enabled(most > 0.0);
+        if most <= 0.0 {
+            return;
+        }
         j.data.set_local_frame2(iso(Vec3::ZERO, aim.inverse()));
-        let gq = quick * gain;
-        let stiff = gq * quick;
-        let damp = 2.0 * calm * gq;
-        let w = [vel.x, vel.y, vel.z];
-        for (i, x) in [JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ].into_iter().enumerate() {
-            j.data.set_motor(x, 0.0, w[i], stiff, damp);
+        let calm = calm.max(1e-3);
+        let to = (vel + give / calm).to_array();
+        for (i, x) in TURNS.into_iter().enumerate() {
+            j.data.set_motor(x, 0.0, to[i], stiff, calm);
             j.data.set_motor_max_force(x, most);
         }
     }
-    // a helping hand on a part: something unseen that is moved about and draws the part after it, by springs of limited strength.
-    // Being a spring inside the solver it stays calm however stiff it is, which a force worked out from outside would not
-    pub fn guide(&mut self, b: Id) -> (Id, Tie) {
-        let a = self.bodies.insert(RigidBodyBuilder::kinematic_position_based().position(*self.bodies[b].position()));
+    // Something unseen in the room that has hold of a part (its middle), or only of a place on it
+    pub fn anchor(&mut self, b: Id, at: Vec3) -> Tie {
+        // (it hangs on the same thing as floor and walls: the part goes on touching those)
         let mut j = GenericJoint::new(JointAxesMask::empty());
-        j.set_contacts_enabled(false);
-        for x in [JointAxis::LinX, JointAxis::LinY, JointAxis::LinZ, JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ] {
+        for x in GOES.into_iter().chain(TURNS) {
+            j.set_motor_model(x, MotorModel::ForceBased);
             j.set_motor(x, 0.0, 0.0, 0.0, 0.0);
         }
-        for x in [JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ] {
-            j.set_motor_model(x, MotorModel::AccelerationBased);
-        }
-        (a, self.joints.insert(a, b, j, true))
+        j.set_local_frame2(iso(at, Quat::IDENTITY));
+        j.set_enabled(false);
+        self.joints.insert(self.still, b, j, true)
     }
-    // the hand goes to `at`, turned `rot` (turning at world `angvel`); pull: [stiffness, damping, max_horiz_N, max_vert_N];
-    // turn: [freq, gain, max_Nm]. `jump`: teleport guide immediately with zero velocity
-    pub fn lead(&mut self, g: (Id, Tie), at: Vec3, rot: Quat, angvel: Vec3, pull: [f32; 4], turn: [f32; 3], jump: bool) {
-        let at = if at.is_finite() { at } else { Vec3::ZERO };
-        let tr = Isometry::translation(at.x, at.y, at.z);
-        if jump {
-            self.bodies[g.0].set_position(tr, true);
+    // there it is to be in the middle of the coming step, going at `vel`; turned so, turning at `spin`. For both: stiff, calm. `most`: N over
+    // the ground, N up and down, N m
+    pub fn anchor_to(&mut self, t: Tie, at: Vec3, vel: Vec3, rot: Quat, spin: Vec3, go: [f32; 2], turn: [f32; 2], most: [f32; 3]) {
+        let Some(j) = self.joints.get_mut(t, false) else { return };
+        let on = most[0].max(most[1]).max(most[2]) > 0.0;
+        j.data.set_enabled(on);
+        if !on {
+            return;
         }
-        self.bodies[g.0].set_next_kinematic_position(tr);
-        let Some(j) = self.joints.get_mut(g.1, false) else { return };
-        j.data.set_local_frame2(iso(Vec3::ZERO, rot.inverse()));
-        for (x, most) in [(JointAxis::LinX, pull[2]), (JointAxis::LinY, pull[3]), (JointAxis::LinZ, pull[2])] {
-            j.data.set_motor(x, 0.0, 0.0, pull[0], pull[1]);
+        j.data.set_local_frame1(iso(at, Quat::IDENTITY));
+        let place = back(&j.data.local_frame2).0;
+        j.data.set_local_frame2(iso(place, rot.inverse()));
+        for (i, x) in GOES.into_iter().enumerate() {
+            j.data.set_motor(x, 0.0, vel[i], go[0], go[1]);
+            j.data.set_motor_max_force(x, most[(i == 1) as usize]);
+        }
+        for (i, x) in TURNS.into_iter().enumerate() {
+            j.data.set_motor(x, 0.0, spin[i], turn[0], turn[1]);
+            j.data.set_motor_max_force(x, most[2]);
+        }
+    }
+    // Draws one part to a place that the other one carries with it, and pushes that one off as hard: nothing of it moves both of them together
+    pub fn strut(&mut self, a: Id, b: Id) -> Tie {
+        let mut j = GenericJoint::new(JointAxesMask::empty());
+        j.set_contacts_enabled(false);
+        for x in GOES {
+            j.set_motor_model(x, MotorModel::ForceBased);
+            j.set_motor(x, 0.0, 0.0, 0.0, 0.0);
+        }
+        j.set_enabled(false);
+        self.joints.insert(a, b, j, true)
+    }
+    // (place and speed as the first part sees them)
+    pub fn strut_to(&mut self, t: Tie, at: Vec3, vel: Vec3, stiff: f32, calm: f32, most: f32) {
+        let Some(j) = self.joints.get_mut(t, false) else { return };
+        j.data.set_enabled(most > 0.0);
+        if most <= 0.0 {
+            return;
+        }
+        j.data.set_local_frame1(iso(at, Quat::IDENTITY));
+        for (i, x) in GOES.into_iter().enumerate() {
+            j.data.set_motor(x, 0.0, vel[i], stiff, calm);
             j.data.set_motor_max_force(x, most);
         }
-        let gt = turn[0] * turn[1];
-        let stiff = gt * turn[0];
-        let damp = 2.0 * gt;
-        let w = [angvel.x, angvel.y, angvel.z];
-        for (i, x) in [JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ].into_iter().enumerate() {
-            j.data.set_motor(x, 0.0, w[i], stiff, damp);
-            j.data.set_motor_max_force(x, turn[2]);
+    }
+    // how hard one of these drew at its second part in the last step, N and N m (the solver keeps the push of its last round only, and from
+    // the other end)
+    pub fn gave(&self, t: Tie) -> (Vec3, Vec3) {
+        let Some(j) = self.joints.get(t).filter(|j| j.data.is_enabled()) else { return (Vec3::ZERO, Vec3::ZERO) };
+        let k = -(self.params.num_solver_iterations.get() as f32 + MORE as f32) / STEP;
+        let m = |i: usize| j.data.motors[i].impulse * k;
+        (Vec3::new(m(0), m(1), m(2)), Vec3::new(m(3), m(4), m(5)))
+    }
+    // How hard this part of somebody pressed on what stands still in the last step, N, and how hard other things and other people pushed it, N s.
+    // (The library counts the push of its first round twice)
+    pub fn met(&self, id: Id) -> Met {
+        let mut m = Met::default();
+        let Some(body) = self.bodies.get(id) else { return m };
+        let n = self.params.num_solver_iterations.get() as f32 + MORE as f32;
+        let k = n / (n + 1.0);
+        let my_pid = body.colliders().first().and_then(|c| self.shapes.get(*c)).map_or(0, |s| (s.user_data >> 8) as u32);
+        for c in body.colliders() {
+            for p in self.narrow.contact_pairs_with(*c) {
+                if !p.has_any_active_contact {
+                    continue;
+                }
+                let first = p.collider1 == *c;
+                let Some(sh) = self.shapes.get(if first { p.collider2 } else { p.collider1 }) else { continue };
+                let by = g(&p.total_impulse()) * if first { -k } else { k };
+                let pid = (sh.user_data >> 8) as u32;
+                if sh.collision_groups().memberships == STILL {
+                    m.still += by;
+                    m.lies = true;
+                } else if pid == 0 {
+                    m.things += by;
+                } else if pid != my_pid {
+                    m.people += by;
+                }
+            }
         }
+        m.still /= STEP;
+        m
+    }
+    // how heavy it is, and how hard to turn about its middle, the way it is itself (kg m2)
+    pub fn heft(&self, id: Id) -> (f32, glam::Mat3) {
+        let b = &self.bodies[id];
+        let m = b.mass_properties().local_mprops.reconstruct_inertia_matrix();
+        (b.mass(), glam::Mat3::from_cols_array(&std::array::from_fn(|i| m[(i % 3, i / 3)])))
     }
     // two things become one, as they are now (a hand and what it holds)
     pub fn weld(&mut self, a: Id, b: Id) -> Tie {
@@ -515,144 +611,10 @@ impl World {
             b.set_body_type(RigidBodyType::Dynamic, true);
         }
     }
-    // how hard it is to turn about its own middle, kg m2 (the least of the three ways)
-    pub fn inertia(&self, id: Id) -> f32 {
-        let i = self.bodies[id].mass_properties().local_mprops.principal_inertia();
-        i.x.min(i.y).min(i.z).max(1e-5)
-    }
-    pub fn kg(&self, id: Id) -> f32 {
-        self.bodies[id].mass()
-    }
     // the middle of its weight
     pub fn middle(&self, id: Id) -> Vec3 {
         let c = self.bodies[id].center_of_mass();
         Vec3::new(c.x, c.y, c.z)
-    }
-    // does it lie or stand on something that is not part of the same person
-    pub fn touches(&self, id: Id) -> bool {
-        let Some(body) = self.bodies.get(id) else { return false; };
-        let mine = body.colliders();
-        mine.iter().any(|c| {
-            self.narrow.contact_pairs_with(*c).any(|p| {
-                if !p.has_any_active_contact { return false; }
-                let other = if p.collider1 == *c { p.collider2 } else { p.collider1 };
-                let Some(sh) = self.shapes.get(other) else { return false; };
-                let m = sh.collision_groups().memberships;
-                m == STILL || m == LOOSE || m == HUNG
-            })
-        })
-    }
-    // how hard external things it touches pressed on it in the last step, N s (includes other people)
-    pub fn pressed(&self, id: Id) -> f32 {
-        let Some(body) = self.bodies.get(id) else { return 0.0; };
-        let mine = body.colliders();
-        let my_pid = mine.first().and_then(|c| self.shapes.get(*c)).map_or(0, |s| (s.user_data >> 8) as u32);
-        let mut sum = 0.0f32;
-        for c in mine {
-            for p in self.narrow.contact_pairs_with(*c) {
-                if !p.has_any_active_contact { continue; }
-                let other = if p.collider1 == *c { p.collider2 } else { p.collider1 };
-                let Some(sh) = self.shapes.get(other) else { continue; };
-                let m = sh.collision_groups().memberships;
-                let other_pid = (sh.user_data >> 8) as u32;
-                if m == STILL || m == LOOSE || m == HUNG || (other_pid != 0 && other_pid != my_pid) {
-                    sum += p.total_impulse_magnitude();
-                }
-            }
-        }
-        sum
-    }
-    // the same, of loose things only: a wall does not strike anybody (plus impulse direction onto this part)
-    pub fn struck(&self, id: Id) -> f32 {
-        self.struck_dir(id).0
-    }
-    pub fn struck_dir(&self, id: Id) -> (f32, Vec3) {
-        let Some(body) = self.bodies.get(id) else { return (0.0, Vec3::ZERO); };
-        let mine = body.colliders();
-        let mut mag = 0.0f32;
-        let mut dir = Vec3::ZERO;
-        for c in mine {
-            for p in self.narrow.contact_pairs_with(*c) {
-                if !p.has_any_active_contact { continue; }
-                let flip = p.collider1 == *c;
-                let other = if flip { p.collider2 } else { p.collider1 };
-                let Some(sh) = self.shapes.get(other) else { continue; };
-                if sh.collision_groups().memberships != LOOSE { continue; }
-                let imp = p.total_impulse();
-                let v = Vec3::new(imp.x, imp.y, imp.z) * if flip { -1.0 } else { 1.0 };
-                let l = p.total_impulse_magnitude();
-                mag += l;
-                dir += v;
-            }
-        }
-        (mag, dir.normalize_or(Vec3::ZERO))
-    }
-    // impulse from another person's rigid bodies in the last step: (impulse N s, direction onto this part, other person_id)
-    pub fn struck_person(&self, id: Id) -> (f32, Vec3, u32) {
-        let Some(body) = self.bodies.get(id) else { return (0.0, Vec3::ZERO, 0); };
-        let mine = body.colliders();
-        let my_pid = mine.first().and_then(|c| self.shapes.get(*c)).map_or(0, |s| (s.user_data >> 8) as u32);
-        let mut mag = 0.0f32;
-        let mut dir = Vec3::ZERO;
-        let mut best_pid = 0u32;
-        let mut best_l = 0.0f32;
-        for c in mine {
-            for p in self.narrow.contact_pairs_with(*c) {
-                if !p.has_any_active_contact { continue; }
-                let flip = p.collider1 == *c;
-                let other = if flip { p.collider2 } else { p.collider1 };
-                let Some(sh) = self.shapes.get(other) else { continue; };
-                let other_pid = (sh.user_data >> 8) as u32;
-                if other_pid == 0 || other_pid == my_pid { continue; }
-                let imp = p.total_impulse();
-                let v = Vec3::new(imp.x, imp.y, imp.z) * if flip { -1.0 } else { 1.0 };
-                let l = p.total_impulse_magnitude();
-                mag += l;
-                dir += v;
-                if l > best_l {
-                    best_l = l;
-                    best_pid = other_pid;
-                }
-            }
-        }
-        (mag, dir.normalize_or(Vec3::ZERO), best_pid)
-    }
-    // single-pass query combining struck_dir and struck_person for hot body trigger checks
-    pub fn struck_both(&self, id: Id) -> ((f32, Vec3), (f32, Vec3, u32)) {
-        let Some(body) = self.bodies.get(id) else { return ((0.0, Vec3::ZERO), (0.0, Vec3::ZERO, 0)); };
-        let mine = body.colliders();
-        let my_pid = mine.first().and_then(|c| self.shapes.get(*c)).map_or(0, |s| (s.user_data >> 8) as u32);
-        let (mut l_mag, mut l_dir) = (0.0f32, Vec3::ZERO);
-        let (mut p_mag, mut p_dir) = (0.0f32, Vec3::ZERO);
-        let (mut best_pid, mut best_l) = (0u32, 0.0f32);
-        for c in mine {
-            for p in self.narrow.contact_pairs_with(*c) {
-                if !p.has_any_active_contact { continue; }
-                let flip = p.collider1 == *c;
-                let other = if flip { p.collider2 } else { p.collider1 };
-                let Some(sh) = self.shapes.get(other) else { continue; };
-                let is_loose = sh.collision_groups().memberships == LOOSE;
-                let other_pid = (sh.user_data >> 8) as u32;
-                let is_person = other_pid != 0 && other_pid != my_pid;
-                if !is_loose && !is_person { continue; }
-                let imp = p.total_impulse();
-                let v = Vec3::new(imp.x, imp.y, imp.z) * if flip { -1.0 } else { 1.0 };
-                let l = p.total_impulse_magnitude();
-                if is_loose {
-                    l_mag += l;
-                    l_dir += v;
-                }
-                if is_person {
-                    p_mag += l;
-                    p_dir += v;
-                    if l > best_l {
-                        best_l = l;
-                        best_pid = other_pid;
-                    }
-                }
-            }
-        }
-        ((l_mag, l_dir.normalize_or(Vec3::ZERO)), (p_mag, p_dir.normalize_or(Vec3::ZERO), best_pid))
     }
     // a turning force that lasts for the next step
     pub fn turn(&mut self, id: Id, by: Vec3) {
@@ -694,6 +656,10 @@ impl World {
     }
     pub fn asleep(&self, id: Id) -> bool {
         self.bodies[id].is_sleeping()
+    }
+    // so much time has gone by that no step has been made for yet
+    pub fn over(&self) -> f32 {
+        self.left
     }
     // `dt` seconds have gone by: how many steps are due (a picture that took long is not caught up beyond four)
     pub fn begin(&mut self, dt: f32) -> usize {
