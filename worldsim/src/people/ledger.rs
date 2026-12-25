@@ -34,10 +34,16 @@ pub struct Ledger {
     was: f64,                   // all of it together at the last look
     pub odd: usize,             // years in which it did not add up
     pub did: Vec<f32>,          // only while a year is worked out: what each business gains on what it pays its people
+    // of the last year that was worked out: what 1 of `earns` is in money, and the share of all income that goes to the places
+    usual: f32,
+    rate: f32,
 }
-keep!(Ledger { at, years, was, odd, did });
+keep!(Ledger { at, years, was, odd, did, usual, rate });
+// what one day (one of 365) in a job pays, and what is left of it once the dues, the rent and what they live on are paid. Less than 0: it comes out of the purse
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Day { pub pay: f32, pub left: f32 }
 
-const SAFE: f32 = 5.0; // who has more than that lives better from it
+const SAFE: f32 = 2.5; // who has put more than that aside lives better from it
 const KEEPS: f32 = 3.0; // years' wages a till holds at the most: what is over is for whoever it belongs to, and for tools
 // What a job is paid, in years' pay, where 1 is what people earn on average. In the old days they were nearer to one another
 const PAID: &str = "farmer 1.0|ploughman .8|farm hand .65|herder 1.0|herdsman .75|milker .65|shepherd .65|skipper 1.15|fisher .85|deckhand .75|net maker .7|fish packer .6|forester 1.1|woodcutter .8|sawyer .9|charcoal burner .7|\
@@ -57,6 +63,13 @@ fn paid() -> &'static [f32] {
     })
 }
 
+// What the work of somebody is worth, before all of it is brought to 1 on average. `old`: 0 long ago, 1 today; `knows`: how well they know it; `want`:
+// how much more of it is asked for than there is; `leads`: how many, 0 if they lead nobody
+fn worth_of(base: f32, old: f32, knows: f32, want: f32, leads: usize) -> f32 {
+    let base = 1.0 + (base - 1.0) * lerp(0.6, 1.0, old);
+    let lead = if leads > 0 { 1.0 + 0.28 * (leads as f32).ln() } else { 1.0 };
+    (base * (0.8 + 0.4 * knows) * want.powf(0.12).clamp(0.8, 1.25) * lead).min(3.4)
+}
 impl Ledger {
     fn note(&mut self, what: usize, much: f32) {
         if let Some(y) = self.years.last_mut() {
@@ -139,16 +152,35 @@ impl Sim<'_> {
     fn earns(&self, p: u32, boss: bool, many: usize, place: usize) -> f32 {
         let m = &self.lives.minds.get(p as usize);
         let card = m.map(|m| m.card as usize).filter(|c| *c < cards().all.len());
-        let base = card.map_or(0.9, |c| paid()[c]);
-        let base = 1.0 + (base - 1.0) * lerp(0.6, 1.0, self.era(40, 170));
         let (knows, want) = card.map_or((0.5, 1.0), |c| (m.unwrap().knows(c as u16), self.lives.want.get(place * cards().all.len() + c).copied().unwrap_or(1.0)));
-        let lead = if boss { 1.0 + 0.28 * (many as f32).ln() } else { 1.0 };
-        (base * (0.8 + 0.4 * knows) * want.powf(0.12).clamp(0.8, 1.25) * lead).min(3.4)
+        worth_of(card.map_or(0.9, |c| paid()[c]), self.era(40, 170), knows, want, if boss { many } else { 0 })
     }
     // what the least costs that a home needs in a year: food, fire, clothes
     fn needs(&self, who: &[u32], day: i32) -> f32 {
         let grown = who.iter().filter(|p| self.age(**p, day) >= 16.0).count() as f32;
         (0.40 + 0.25 * (grown - 1.0).max(0.0) + 0.12 * (who.len() as f32 - grown)) * lerp(1.3, 1.0, self.era(60, 200))
+    }
+    // What a home spends in a year besides the rent, if so much comes in: the least first, and of what is left a share. Who works hard puts more aside,
+    // and who has much lives better from it
+    fn lives_on(&self, who: &[u32], needs: f32, left: f32, purse: f32) -> f32 {
+        let aside = 0.12 + 0.26 * who.iter().map(|p| self.all[*p as usize].traits[2] as f32).sum::<f32>() / who.len().max(1) as f32 / 31.0;
+        let lives = if left >= needs { needs + (1.0 - aside) * (left - needs) } else { left.max(needs * 0.8) };
+        lives + purse.max(0.0) * 0.02 + (purse - SAFE).max(0.0) * 0.05
+    }
+    // A day in that job for them (NONE: without work), at the rates of the last year that was worked out: 365 of them are what `pays_out` gives and takes.
+    // Whoever lives with others bears as much of what the home needs as their part of what comes in
+    #[allow(dead_code)] // (the family line asks for it)
+    pub fn day_of(&self, p: u32, job: u32) -> Day {
+        let q = &self.all[p as usize];
+        let (day, x) = (self.now(), &self.homes[q.home as usize]);
+        let of = |p: u32, job: u32| if job == NONE { 0.0 } else { let f = &self.firms[job as usize]; self.earns(p, f.owner == p, f.staff.len() + (q.job != job) as usize, f.place as usize) * self.ledger.usual };
+        let grown: Vec<u32> = x.who.iter().copied().filter(|k| self.age(*k, day) >= 16.0).collect();
+        let (pay, others) = (of(p, job), grown.iter().filter(|k| **k != p).map(|k| of(*k, self.all[*k as usize].job)).sum::<f32>());
+        let (all, rent) = (pay + others, x.rent + x.owed);
+        let lives = self.lives_on(&grown, self.needs(&x.who, day), all * (1.0 - self.ledger.rate) - rent, grown.iter().map(|k| self.all[*k as usize].purse).sum());
+        let share = if all > 0.0 { pay / all } else { 1.0 / grown.len().max(1) as f32 };
+        let left = pay * (1.0 - self.ledger.rate) - share * (rent + lives);
+        Day { pay: pay / YEAR as f32, left: left / YEAR as f32 }
     }
     // what each unit costs to make, all that goes into it counted
     pub(super) fn base(&self) -> [f32; W] {
@@ -169,16 +201,16 @@ impl Sim<'_> {
         // ---- what they are paid
         let mut pay = vec![0.0f32; self.all.len()];
         let firms: Vec<usize> = (0..self.firms.len()).filter(|f| self.firms[*f].to == ALIVE && !self.firms[*f].staff.is_empty()).collect();
-        let (mut all, mut heads) = (0.0f32, 0);
+        let (mut all, mut heads) = (0.0f64, 0);
         for f in &firms {
             let f = &self.firms[*f];
             for p in &f.staff {
                 pay[*p as usize] = self.earns(*p, f.owner == *p, f.staff.len(), f.place as usize);
-                (all, heads) = (all + pay[*p as usize], heads + 1);
+                (all, heads) = (all + pay[*p as usize] as f64, heads + 1);
             }
         }
-        let usual = heads as f32 / all.max(1e-3);
-        pay.iter_mut().for_each(|p| *p *= usual);
+        self.ledger.usual = (heads as f64 / all.max(1e-3)) as f32;
+        pay.iter_mut().for_each(|p| *p *= self.ledger.usual);
         let wages: Vec<f32> = firms.iter().map(|f| self.firms[*f].staff.iter().map(|p| pay[*p as usize]).sum()).collect();
         let (public, works): (Vec<(usize, f32)>, Vec<(usize, f32)>) = firms.iter().copied().zip(wages.iter().copied()).partition(|f| TRADES[self.firms[f.0].kind as usize].public);
         // ---- who came this year has brought something along
@@ -223,19 +255,17 @@ impl Sim<'_> {
         let spare = self.places.iter().map(|p| p.chest).sum::<f32>() - total * 0.25; // (a quarter of a year is kept back)
         let dues = (total - sold[1] - spare * 0.3).max(0.0).min(income * 0.5);
         let rate = dues / income.max(1e-3);
+        self.ledger.rate = rate;
         // ---- wages go out, and are spent
         works.iter().for_each(|(f, w)| self.firms[*f].money -= w);
         firms.iter().for_each(|f| for k in 0..self.firms[*f].staff.len() { let p = self.firms[*f].staff[k]; self.all[p as usize].purse += pay[p as usize]; });
-        let (mut got, mut spent) = (0.0f32, 0.0f32);
+        let (mut got, mut spent) = (0.0f64, 0.0f64); // (so many small ones are not to be added up in f32)
         for h in &houses {
             let who: Vec<u32> = { let g: Vec<u32> = self.homes[h.home].who.iter().copied().filter(|p| self.age(*p, end) >= 16.0).collect(); if g.is_empty() { self.homes[h.home].who.clone() } else { g } };
             let rent = self.homes[h.home].rent + self.homes[h.home].owed;
             let purse: f32 = who.iter().map(|p| self.all[*p as usize].purse).sum::<f32>() - who.iter().map(|p| pay[*p as usize]).sum::<f32>();
             let left = h.own * (1.0 - rate) + h.relief - rent;
-            // who works hard puts more aside
-            let aside = 0.2 + 0.3 * who.iter().map(|p| self.all[*p as usize].traits[2] as f32).sum::<f32>() / who.len() as f32 / 31.0;
-            let lives = if left >= h.needs { h.needs + (1.0 - aside) * (left - h.needs) } else { left.max(h.needs * 0.8) };
-            let lives = lives + purse.max(0.0) * 0.015 + (purse - SAFE).max(0.0) * 0.02;
+            let lives = self.lives_on(&who, h.needs, left, purse);
             if h.relief > 0.0 {
                 self.all[who[0] as usize].purse += h.relief;
             }
@@ -254,14 +284,18 @@ impl Sim<'_> {
             }
             // the dues come first
             let d = (h.own * rate).min(paid);
-            (got, spent) = (got + d, spent + paid - d);
+            (got, spent) = (got + d as f64, spent + (paid - d) as f64);
         }
-        self.puts(Shops, spent);
+        self.ledger.at[1] += spent;
         // ---- what the places have to pay
+        let all = got + sold[1] as f64;
+        let mut left = all; // (and what rounding leaves)
         for (p, o) in owes.iter().enumerate() {
-            let share = if total > 0.0 { o / total } else { (p == city) as u32 as f32 };
-            self.places[p].chest += (got + sold[1]) * share - o;
+            let part = all as f32 * if total > 0.0 { o / total } else { (p == city) as u32 as f32 };
+            self.places[p].chest += part - o;
+            left -= part as f64;
         }
+        self.ledger.at[1] += left;
         let less: f32 = self.places.iter().map(|p| p.chest.min(0.0)).sum();
         if less < 0.0 {
             // (one place helps another, and if none can it is put on the slate)
@@ -271,7 +305,7 @@ impl Sim<'_> {
             self.puts(Shops, less + more * k);
         }
         // ---- what the businesses make of it. First those that did badly: whoever leads them has less, and those they buy from wait
-        let mut gains = 0.0;
+        let mut gains = 0.0f64;
         for (f, w) in &works {
             let gain = self.ledger.did.get(*f).copied().unwrap_or(0.0) * w;
             let (till, owner) = (self.firms[*f].money + w, self.firms[*f].owner);
@@ -289,13 +323,13 @@ impl Sim<'_> {
                 self.ledger.note(LOSSES, -gain);
                 self.firms[*f].money += w;
             } else {
-                gains += gain;
+                gains += gain as f64;
                 self.firms[*f].money += w;
             }
             self.puts(Shops, from);
         }
         // the others gain as much as there is left to be gained: nobody can sell for more than people have
-        let share = if gains > 0.0 { (self.ledger.at[1] as f32 / (gains * 0.75)).clamp(0.0, 1.0) } else { 1.0 };
+        let share = if gains > 0.0 { (self.ledger.at[1] / (gains * 0.75)).clamp(0.0, 1.0) as f32 } else { 1.0 };
         for (f, w) in &works {
             let gain = self.ledger.did.get(*f).copied().unwrap_or(0.0) * w * share;
             let owner = self.firms[*f].owner;
@@ -310,10 +344,10 @@ impl Sim<'_> {
             }
         }
         // ---- what is left has gone for what is not made here
-        let left = self.ledger.at[1] as f32;
-        self.puts(Shops, -left);
-        self.abroad(left, if left >= 0.0 { BOUGHT } else { LOST });
-        for (what, much) in [(WAGES, wages.iter().sum()), (LIVING, spent), (DUES, got), (RELIEF, relief.iter().sum()), (GAINS, gains * share), (SHARE, share)] {
+        let left = std::mem::take(&mut self.ledger.at[1]);
+        self.ledger.at[2] += left;
+        self.ledger.note(if left >= 0.0 { BOUGHT } else { LOST }, left.abs() as f32);
+        for (what, much) in [(WAGES, wages.iter().sum()), (LIVING, spent as f32), (DUES, got as f32), (RELIEF, relief.iter().sum()), (GAINS, gains as f32 * share), (SHARE, share)] {
             self.ledger.note(what, much);
         }
         self.ledger.did.clear();
@@ -355,5 +389,61 @@ impl Sim<'_> {
         t += &format!(" | bosses{} | staff{} | none{}", q(&mut b), q(&mut e), q(&mut n));
         t += &format!(" | purses {:.0} tills {:.0} chests {:.0} | firms {open}, in 10 years {new} new {broke} broke, tills per head{}", purse.iter().sum::<f32>(), self.firms.iter().filter(|f| f.to == ALIVE).map(|f| f.money).sum::<f32>(), self.places.iter().map(|p| p.chest).sum::<f32>(), q(&mut tills));
         println!("\n{t}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn named(job: &str) -> f32 {
+        paid()[cards().all.iter().position(|c| c.job == job).unwrap()]
+    }
+    #[test]
+    fn every_job_has_its_pay() {
+        let l: Vec<&str> = PAID.split('|').map(|w| w.rsplit_once(' ').unwrap().0).collect();
+        for c in &cards().all {
+            assert!(l.contains(&c.job.as_str()), "nobody has said what a {} is paid", c.job);
+        }
+        for w in &l {
+            assert!(cards().all.iter().any(|c| c.job == *w), "there is no {w}");
+        }
+        assert!(paid().iter().all(|p| (0.4..3.0).contains(p)));
+    }
+    #[test]
+    fn who_knows_more_has_more() {
+        // 1800, 1890, 2000
+        for y in [74, 164, 274] {
+            let old = ((y - 40) as f32 / 130.0).clamp(0.0, 1.0);
+            let of = |job: &str| worth_of(named(job), old, 0.5, 1.0, 0);
+            assert!(of("doctor") > of("clerk") * 1.3 && of("clerk") > of("labourer") * 1.15, "year {y}");
+            assert!(worth_of(1.0, old, 0.9, 1.0, 0) > worth_of(1.0, old, 0.1, 1.0, 0) && worth_of(1.0, old, 0.5, 3.0, 0) > worth_of(1.0, old, 0.5, 0.5, 0) && worth_of(1.0, old, 0.5, 1.0, 50) > worth_of(1.0, old, 0.5, 1.0, 3));
+        }
+    }
+    // WORLD=<its folder>: the money of the land in every year until its today and in the next, and what a day of work is in that year
+    #[test]
+    fn nothing_out_of_nothing() {
+        let Ok(w) = std::env::var("WORLD") else { return };
+        let library = std::env::var("LIBRARY").unwrap_or("../library".into());
+        let Some(mut l) = living::Living::read(Path::new(&w), Path::new(&library)) else { return println!("SKIPPED: no living.bin") };
+        let land = Land::read(Path::new(&w), Path::new(&library)).unwrap();
+        for _ in 0..2 {
+            let s = Sim::again(&land, &l.kept).unwrap();
+            let there: f64 = s.living.iter().map(|p| s.all[*p as usize].purse as f64).sum();
+            println!("{}: {:.1} in purses, {:+.3} too much in all", s.year + FIRST - 1, there, s.money());
+            assert!(s.ledger.odd == 0 && s.ledger.years.len() == s.year as usize && s.money().abs() < 0.5 + there * 1e-4, "{} years do not add up, {}", s.ledger.odd, s.money());
+            assert!(s.living.iter().all(|p| s.all[*p as usize].purse >= 0.0) && s.places.iter().all(|p| p.chest >= -0.01));
+            // a year of days is the pay of a year: all of it together is what the ledger has written down
+            let f = |f: u32| !TRADES[s.firms[f as usize].kind as usize].public;
+            let work: Vec<u32> = s.living.iter().copied().filter(|p| s.all[*p as usize].job != NONE).collect();
+            let days: Vec<Day> = work.iter().map(|p| s.day_of(*p, s.all[*p as usize].job)).collect();
+            let (all, year) = (days.iter().map(|d| d.pay * YEAR as f32).sum::<f32>(), s.ledger.years.last().unwrap()[WAGES]);
+            println!("  a year of days pays {all:.0}, the ledger says {year:.0}; {} of {} work where nobody but those who buy pays", work.iter().filter(|p| f(s.all[**p as usize].job)).count(), work.len());
+            assert!((all / year - 1.0).abs() < 0.06);
+            assert!(days.iter().all(|d| d.left < d.pay) && days.iter().filter(|d| d.left > 0.0).count() > days.len() / 2);
+            let none = s.day_of(work[0], NONE);
+            assert!(none.pay == 0.0 && none.left < 0.0);
+            let next = l.year() + 1;
+            assert!(l.goes_to(next, &mut |_| true));
+        }
     }
 }
