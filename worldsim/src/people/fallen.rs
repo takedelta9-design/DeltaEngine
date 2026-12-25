@@ -2,6 +2,8 @@
 // it, and what has been of it must not change any more. So it is worked out once more, just the same, up to the day of their death. That day begins
 // with taking back what they would still have done: their wedding, their children, a business of their own, moving house, a new job, what somebody was
 // to remember of them. Then they die like anybody else, and what follows, follows (lives.rs): who inherits, who takes over, who mourns.
+// Whoever marries somebody who is played, or is played from some day on (lineage/), lives on, but by what the player decides: from them, too, is taken
+// back what they would have decided themselves.
 use super::homes::{Deal, Got};
 use super::jobs::Cards;
 use super::lives::{thing, Call, Happening};
@@ -17,8 +19,13 @@ pub struct Fall {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum By { Stranger }
-impl Fall {
-    // the first day of which nothing has happened to them
+// how somebody dies whose death was not to be when the year was worked out. `what`: what happened to them and what it had to do with, if that is known
+#[derive(Clone)]
+pub(super) struct Dying { pub who: u32, pub day: i32, pub late: bool, pub cause: Cause, pub what: Option<(u32, usize)>, pub text: &'static str, pub by: u32 }
+impl Dying {
+    fn of(f: &Fall) -> Dying {
+        match f.how { By::Stranger => Dying { who: f.who, day: f.day, late: f.late, cause: Cause::Killed, what: None, text: "at the hands of a stranger", by: NONE } }
+    }
     pub(super) fn cut(&self) -> i32 {
         self.day + self.late as i32
     }
@@ -26,40 +33,73 @@ impl Fall {
 pub(super) const NEVER: i32 = i32::MAX / 2; // who was to be born on some day, and now will not be. ALIVE is another day
 // how much there was of everything when the year began, and who lived where
 #[derive(Clone, Default)]
-pub(super) struct Fresh { all: usize, events: usize, past: usize, spells: usize, deals: usize, news: usize, cases: usize, homes: Vec<u32> }
+pub(super) struct Fresh { all: usize, pub(super) events: usize, past: usize, spells: usize, deals: usize, news: usize, cases: usize, homes: Vec<u32> }
 
 impl Sim<'_> {
     // at the beginning of a year: is there anything to be taken back later in it?
     pub(super) fn remembers(&mut self) {
-        let (start, l) = (self.now(), &mut self.lives);
-        l.fallen = l.falls.iter().filter(|f| (start..start + YEAR).contains(&f.day)).copied().collect();
+        let (start, played) = (self.now(), self.year_begins());
+        let l = &mut self.lives;
+        l.fallen = l.falls.iter().filter(|f| (start..start + YEAR).contains(&f.day)).map(Dying::of).collect();
         l.fallen.sort_by_key(|f| std::cmp::Reverse((f.cut(), f.day))); // (the last one is the next one)
-        if !l.fallen.is_empty() {
+        if played || !l.fallen.is_empty() {
             l.fresh = Fresh { all: self.all.len(), events: self.events.len(), past: l.past.len(), spells: self.spells.len(), deals: self.deals.len(), news: self.news.len(), cases: self.cases.len(), homes: self.all.iter().map(|p| p.home).collect() };
         }
     }
     // All who fall on one day, before anything of it happens. `calls`: what is still to come this year; `out`: what comes of this
-    pub(super) fn fall(&mut self, c: &'static Cards, l: &[Fall], calls: &mut [Call], out: &mut Vec<Call>) {
+    pub(super) fn fall(&mut self, c: &'static Cards, l: &[Dying], calls: &mut [Call], out: &mut Vec<Call>) {
         let day = l[0].day;
-        let fresh = std::mem::take(&mut self.lives.fresh);
-        let l: Vec<&Fall> = l.iter().filter(|f| self.all.get(f.who as usize).is_some_and(|q| q.born < day && q.died >= day)).collect();
-        // from which day on nothing happens to them any more
-        let mut cut: HashMap<u32, i32> = l.iter().map(|f| (f.who, f.cut())).collect();
-        let Some(first) = cut.values().min().copied() else { self.lives.fresh = fresh; return };
+        let l: Vec<&Dying> = l.iter().filter(|f| self.all.get(f.who as usize).is_some_and(|q| q.born < day && q.died >= day)).collect();
+        if l.is_empty() {
+            return;
+        }
         // (whoever has died this year until now is mourned first: with so many more to mourn they could be forgotten)
         self.mourn();
-        self.lives.falling = cut.keys().copied().collect();
+        self.lives.falling = l.iter().map(|f| f.who).collect();
+        self.taken_back(c, day, l.iter().map(|f| (f.who, f.cut())).collect(), &HashSet::new(), calls, &mut |s| {
+            for f in &l {
+                let (home, was) = (s.all[f.who as usize].home, s.all[f.who as usize].died);
+                if was == ALIVE {
+                    s.die(f.who, day, f.cause);
+                } else {
+                    s.sooner(f.who, home, was, day, f.cause);
+                }
+                let place = s.homes[home as usize].place;
+                let (id, of) = match f.what {
+                    Some(w) => w,
+                    None if f.text.is_empty() => continue, // of what one dies of
+                    None => {
+                        let text = s.lives.text(f.text);
+                        (s.lives.write(Happening { day, who: f.who, by: f.by, and: NONE, text, place, because: NONE, card: NONE }), thing("stranger"))
+                    }
+                };
+                s.lives.died_of(f.who, id, of);
+            }
+            s.lives.falling.clear();
+        });
+        for f in &l {
+            self.death(c, f.who, day, self.lives.how.get(&f.who).copied().unwrap_or(NONE), 0, out);
+        }
+    }
+    // What was to come of them does not. `cut`: from which day on, for each of them; `lives`: who of them lives on, and only decides anew;
+    // `dying`: what happens to the others then
+    #[allow(clippy::type_complexity)]
+    pub(super) fn taken_back(&mut self, c: &'static Cards, day: i32, mut cut: HashMap<u32, i32>, lives: &HashSet<u32>, calls: &mut [Call], dying: &mut dyn FnMut(&mut Self)) {
+        let Some(first) = cut.values().min().copied() else { return };
+        let fresh = std::mem::take(&mut self.lives.fresh);
         // ---- children who would have been born to them
         let never: Vec<u32> = (fresh.all..self.all.len()).filter(|k| {
             let q = &self.all[*k];
-            q.mother != NONE && (cut.get(&q.mother).is_some_and(|c| q.born >= *c) || cut.contains_key(&q.father) && q.born > day + 280)
+            q.mother != NONE && (cut.get(&q.mother).is_some_and(|c| q.born >= *c && !lives.contains(&q.mother)) || (cut.contains_key(&q.father) || cut.contains_key(&q.mother)) && q.born > day + 280)
         }).map(|k| k as u32).collect();
         never.iter().for_each(|k| { cut.insert(*k, i32::MIN); });
         let gone = |p: u32, d: i32| p != NONE && cut.get(&p).is_some_and(|c| d >= *c);
+        let lost = |p: u32, d: i32| gone(p, d) && !lives.contains(&p);
         self.unborn(&never);
 
         // ---- weddings, and moving house. `off`: on which day nobody goes to live where
         let mut off: HashSet<(i32, u32)> = self.went.iter().filter(|w| gone(w.1, w.0) && !never.contains(&w.1)).map(|w| (w.0, w.2)).collect();
+        let mut unwed: HashSet<(u32, u32)> = HashSet::new();
         for k in fresh.events..self.events.len() {
             let (d, a, b) = (self.events[k].day, self.events[k].a, self.events[k].b);
             if self.events[k].kind != Kind::Wed || !gone(a, d) && !gone(b, d) {
@@ -69,19 +109,20 @@ impl Sim<'_> {
                 if self.all[p as usize].partner == q || self.all[p as usize].last == q {
                     (self.all[p as usize].partner, self.all[p as usize].last) = (NONE, NONE);
                 }
-                if gone(p, d) {
+                if lost(p, d) {
                     self.lives.promised.insert(p, q);
                 }
+                unwed.insert((p, q));
             }
             off.extend(self.went.iter().filter(|w| w.0 == d && (w.1 == a || w.1 == b)).map(|w| (w.0, w.2)));
         }
-        let called_off = self.stay(&off, &gone, &fresh, first);
+        let called_off = self.stay(&off, &lost, &fresh, first);
         // a child they would have taken in: whoever else is at home does, or it goes to somebody else (below)
         let mut later: Vec<(u32, i32)> = vec![];
         for k in fresh.events..self.events.len() {
             let (d, a, b) = (self.events[k].day, self.events[k].a, self.events[k].b);
-            if self.events[k].kind == Kind::Taken && gone(b, d) && !gone(a, d) {
-                match self.grown_at(self.all[a as usize].home, d, &gone) {
+            if self.events[k].kind == Kind::Taken && lost(b, d) && !lost(a, d) {
+                match self.grown_at(self.all[a as usize].home, d, &lost) {
                     Some(p) => self.events[k].b = p,
                     None => later.push((a, d)),
                 }
@@ -91,26 +132,26 @@ impl Sim<'_> {
         let mut k = 0;
         self.events.retain(|e| {
             k += 1;
-            let keep = k <= fresh.events || !(gone(e.a, e.day) || e.kind == Kind::Wed && gone(e.b, e.day) || e.kind == Kind::Move && called_off.contains(&(e.a, e.day)));
+            let keep = k <= fresh.events || !(lost(e.a, e.day) || e.kind == Kind::Wed && (gone(e.a, e.day) || gone(e.b, e.day)) || e.kind == Kind::Move && called_off.contains(&(e.a, e.day)));
             self.lives.seen -= (!keep && k <= seen) as usize;
             keep
         });
 
         // ---- work
-        self.no_work(&gone, &fresh, day);
+        self.no_work(&gone, lives, &fresh, day);
         // ---- sickness: whoever would have caught it from them has it from whom they had it
         let mut from: HashMap<u32, u32> = HashMap::new();
         for k in fresh.cases..self.cases.len() {
             let x = &mut self.cases[k];
             let s = &mut self.strains[x.strain as usize];
-            if gone(x.who, x.day) {
+            if lost(x.who, x.day) {
                 from.insert(x.who, x.by);
                 x.day = NEVER;
                 s.cases = s.cases.saturating_sub(1);
-            } else if gone(x.by, x.day) {
+            } else if lost(x.by, x.day) {
                 x.by = from.get(&x.by).copied().unwrap_or(NONE);
             }
-            if x.dies && cut.contains_key(&x.who) && x.ends >= first {
+            if x.dies && cut.contains_key(&x.who) && !lives.contains(&x.who) && x.ends >= first {
                 x.dies = false;
                 s.dead = s.dead.saturating_sub(1);
             }
@@ -125,7 +166,8 @@ impl Sim<'_> {
         self.active.retain(|k| self.cases[*k as usize].day != NEVER);
         // ---- what somebody was to remember of it, what was to be in the news, and what else was to come of it
         let mut whom: HashSet<u32> = HashSet::new();
-        let void: HashSet<u32> = (fresh.past..self.lives.past.len()).filter(|k| { let h = &self.lives.past[*k]; [h.who, h.by, h.and].into_iter().any(|p| gone(p, h.day)) }).map(|k| k as u32).collect();
+        let married = self.lives.text("married {by}");
+        let void: HashSet<u32> = (fresh.past..self.lives.past.len()).filter(|k| { let h = &self.lives.past[*k]; [h.who, h.by, h.and].into_iter().any(|p| lost(p, h.day)) || h.text == married && h.day >= first && unwed.contains(&(h.who, h.by)) }).map(|k| k as u32).collect();
         for h in &void {
             let h = &mut self.lives.past[*h as usize];
             whom.insert(std::mem::replace(&mut h.who, NONE));
@@ -139,31 +181,18 @@ impl Sim<'_> {
         self.news.retain(|n| { k += 1; k <= fresh.news || !gone(n.who, n.day) });
         for x in calls.iter_mut().filter(|x| x.day >= first) {
             let o = x.on;
-            if [o.person, o.other, o.who, o.worker].into_iter().any(|p| gone(p, x.day)) || called_off.contains(&(o.person, x.day)) {
+            if [o.person, o.other, o.who, o.worker].into_iter().any(|p| lost(p, x.day)) || called_off.contains(&(o.person, x.day)) || !lives.is_empty() && x.is_of(c, "wedding") && unwed.contains(&(o.person, o.other)) || self.firms.get(o.firm as usize).is_some_and(|f| f.from == NEVER) {
                 x.drop();
             }
         }
-        self.lives.later.retain(|x| !cut.contains_key(&x.on.person) && !cut.contains_key(&x.on.other));
+        self.lives.later.retain(|x| !lost(x.on.person, i32::MAX) && !lost(x.on.other, i32::MAX));
 
         // ---- and now they die
-        for f in &l {
-            let cause = match f.how { By::Stranger => Cause::Killed };
-            let (home, was) = (self.all[f.who as usize].home, self.all[f.who as usize].died);
-            if was == ALIVE {
-                self.die(f.who, day, cause);
-            } else {
-                self.sooner(f.who, home, was, day, cause);
-            }
-            let text = self.lives.text(match f.how { By::Stranger => "at the hands of a stranger" });
-            let place = self.homes[home as usize].place;
-            let id = self.lives.write(Happening { day, who: f.who, by: NONE, and: NONE, text, place, because: NONE, card: NONE });
-            self.lives.died_of(f.who, id, thing(match f.how { By::Stranger => "stranger" }));
-        }
-        self.lives.falling.clear();
+        dying(self);
         for (k, d) in later {
             // (whoever lived there has just been looked after, on the day they came)
             let q = &self.all[k as usize];
-            if q.died == ALIVE && self.grown_at(q.home, d, &gone).is_none() {
+            if q.died == ALIVE && self.grown_at(q.home, d, &lost).is_none() {
                 if let Some(by) = self.guardian(k, d) {
                     let to = self.all[by as usize].home;
                     self.enter(k, to, d);
@@ -172,11 +201,10 @@ impl Sim<'_> {
                 }
             }
         }
+        self.not_bought(&cut, lives, &fresh);
+        cut.retain(|p, _| !lives.contains(p));
         self.left_behind(&cut, &fresh, day, &off);
         self.passes_on(day);
-        for f in &l {
-            self.death(c, f.who, day, self.lives.how.get(&f.who).copied().unwrap_or(NONE), 0, out);
-        }
         self.lives.fresh = fresh;
     }
     // they are not to be found anywhere, on any day
@@ -264,7 +292,7 @@ impl Sim<'_> {
         }
     }
     // a time at a business that never begins
-    fn no_spell(&mut self, k: usize) {
+    pub(super) fn no_spell(&mut self, k: usize) {
         let (p, f) = (self.spells[k].who, self.spells[k].firm);
         if self.all[p as usize].job == f && self.all[p as usize].spell == k as u32 {
             self.all[p as usize].job = NONE;
@@ -276,12 +304,14 @@ impl Sim<'_> {
         }
         (self.spells[k].who, self.spells[k].firm) = (NONE, NONE);
     }
-    fn no_work(&mut self, gone: &dyn Fn(u32, i32) -> bool, fresh: &Fresh, day: i32) {
+    fn no_work(&mut self, gone: &dyn Fn(u32, i32) -> bool, lives: &HashSet<u32>, fresh: &Fresh, day: i32) {
         // a business they would have opened is not opened, and nobody works there
         let shut: HashSet<u32> = (0..self.firms.len() as u32).filter(|f| { let f = &self.firms[*f as usize]; f.from >= day && f.from < NEVER && gone(f.founder, f.from) }).collect();
         for k in fresh.spells..self.spells.len() {
             let x = &self.spells[k];
-            if x.who != NONE && (gone(x.who, x.from) || shut.contains(&x.firm)) {
+            // (an apprentice who has learnt long enough goes on where they are)
+            let same = |x: &Spell| lives.contains(&x.who) && self.spells[..k].iter().rev().find(|y| y.who == x.who).is_some_and(|y| y.firm == x.firm && y.why == Why::Grew);
+            if x.who != NONE && (gone(x.who, x.from) && !same(x) || shut.contains(&x.firm)) {
                 let (p, f, from) = (x.who, x.firm, x.from);
                 let led = self.firms[f as usize].owner == p;
                 self.no_spell(k);
@@ -299,8 +329,55 @@ impl Sim<'_> {
             self.lives.unbuilt.push((*f, was, day));
         }
         // and what they did on that day they did until then, whatever they would have done afterwards
-        for x in self.spells.iter_mut().filter(|x| x.who != NONE && x.to != ALIVE && x.to > day && gone(x.who, i32::MAX)) {
+        for x in self.spells.iter_mut().filter(|x| x.who != NONE && x.to != ALIVE && x.to > day && gone(x.who, i32::MAX) && !lives.contains(&x.who)) {
             (x.to, x.why) = (day, Why::Died);
+        }
+        // whoever would have left of their own will has not
+        for p in lives {
+            let Some(k) = self.spells.iter().rposition(|x| x.who == *p) else { continue };
+            let x = &self.spells[k];
+            if self.all[*p as usize].job == NONE && x.to != ALIVE && x.to > day && !x.boss && matches!(x.why, Why::Old | Why::Child | Why::Moved | Why::Hurt | Why::Afraid | Why::Quit | Why::Rose) && self.firms[x.firm as usize].to == ALIVE {
+                let f = x.firm;
+                (self.spells[k].to, self.spells[k].why) = (ALIVE, Why::Still);
+                (self.all[*p as usize].job, self.all[*p as usize].spell) = (f, k as u32);
+                self.firms[f as usize].staff.push(*p);
+            }
+        }
+    }
+    // Whoever lives on has not bought the houses they would have bought: whoever sold them still has them, and not the money
+    fn not_bought(&mut self, cut: &HashMap<u32, i32>, lives: &HashSet<u32>, fresh: &Fresh) {
+        let gone = |p: u32, d: i32| lives.contains(&p) && cut.get(&p).is_some_and(|c| d >= *c);
+        let mut k = fresh.deals;
+        while k < self.deals.len() {
+            let d = self.deals[k].clone();
+            let last = !self.deals[k + 1..].iter().any(|e| e.home == d.home);
+            let away = !self.homes[d.home as usize].who.contains(&d.to);
+            if !gone(d.to, d.day) || !last || !away {
+                k += 1;
+                continue;
+            }
+            match d.how {
+                Got::Let | Got::Rent => { self.deals.remove(k); }
+                Got::Bought => {
+                    self.deals.remove(k);
+                    let before = self.deals[..k].iter().rev().find(|e| e.home == d.home && e.how.owns()).map_or((NONE, d.day), |e| (e.to, e.day));
+                    let old = if before.0 != NONE && self.all[before.0 as usize].died == ALIVE { before.0 } else { NONE };
+                    let place = self.homes[d.home as usize].place as usize;
+                    let purse = if old == NONE { &mut self.places[place].chest } else { &mut self.all[old as usize].purse };
+                    let back = d.price.min(*purse);
+                    *purse -= back;
+                    self.all[d.to as usize].purse += back;
+                    self.all[d.to as usize].owns.retain(|h| *h != d.home);
+                    let h = &mut self.homes[d.home as usize];
+                    (h.owner, h.since) = (old, before.1);
+                    if old != NONE {
+                        self.all[old as usize].owns.push(d.home);
+                    } else if before.0 != NONE {
+                        self.deals.push(Deal { day: self.all[before.0 as usize].died.max(before.1), home: d.home, to: NONE, price: 0.0, how: Got::Left });
+                    }
+                }
+                _ => k += 1,
+            }
         }
     }
     // They would have died this year anyway: it is sooner now

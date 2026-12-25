@@ -249,7 +249,7 @@ impl Sim<'_> {
         for k in 0..self.living.len() {
             let p = self.living[k];
             let f = self.all[p as usize].job;
-            if f == NONE {
+            if f == NONE || self.holds(p) {
                 continue;
             }
             let (a, boss) = (self.age(p, end), self.firms[f as usize].owner == p);
@@ -267,7 +267,7 @@ impl Sim<'_> {
         self.sizes();
         // who looks for work
         let doomed: HashSet<u32> = self.active.iter().map(|c| &self.cases[*c as usize]).filter(|c| c.dies).map(|c| c.who).collect();
-        let mut seek: Vec<u32> = self.living.iter().copied().filter(|p| !doomed.contains(p) && self.all[*p as usize].job == NONE && (16.0..67.0).contains(&self.age(*p, end)) && !self.cares(*p)).collect();
+        let mut seek: Vec<u32> = self.living.iter().copied().filter(|p| !doomed.contains(p) && !self.holds(*p) && self.all[*p as usize].job == NONE && (16.0..67.0).contains(&self.age(*p, end)) && !self.cares(*p)).collect();
         // who asks first is another one every year
         seek.sort_by_cached_key(|p| (hash2(self.key(*p) as i32, self.year, 0x5ee4), *p));
         let reach = self.reach();
