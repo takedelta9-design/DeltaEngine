@@ -1,19 +1,23 @@
 // Those who play, and what they drive: getting on and off, what their hands do with the keys, where they sit, the camera that goes along and what the
 // controller does. The rules of it are in steer.rs; the vehicle itself is in the fleet, where everybody else finds it too.
-use crate::cars::{Hit, Make, Pull, Shown, Struck};
+use crate::cars::{Hit, Pull, Shown, Struck};
+use crate::creator::stage::body::{PART_CHEST, PART_PELVIS};
 use crate::creator::{settle::Settle, Scene};
 use crate::downtown::Town;
 use crate::drive::{Around, Block, Road, Under};
-use crate::fleet::{self, boxes};
+use crate::fleet::{self, boxes, Fleet};
 use crate::folk::Folk;
 use crate::npc::NpcManager;
 use crate::ride::Ride;
 use crate::seat::{Came, Press, Seat};
 use crate::steer::{self, AtWheel, Hands, Rider};
-use crate::streets::{self, along, right, strip};
-use crate::{cars, towns, world};
+use crate::joint::{Moves, Roads};
+use crate::streets as ways;
+use crate::traffic::day::DAY;
+use crate::{towns, world};
 use glam::{DVec2, Vec2, Vec3};
-use std::sync::Mutex;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex, MutexGuard};
 use worldsim::city::{Area, Ground};
 
 enum On {
@@ -40,7 +44,7 @@ fn near(t: &Town, p: Vec3) -> Vec3 {
     Vec3::new(q.x, p.y, q.y)
 }
 fn under(t: &Town, ponds: &[&Area], p: DVec2) -> Under {
-    use crate::streets::Under as U;
+    use ways::Under as U;
     let q = p.as_vec2();
     let what = match t.under(q) {
         Some(U::Asphalt) => Road::Asphalt,
@@ -48,7 +52,7 @@ fn under(t: &Town, ponds: &[&Area], p: DVec2) -> Under {
         Some(U::Earth) => Road::Earth,
         Some(U::Flags | U::Concrete) => Road::Slabs,
         Some(U::Gravel | U::Rails) => Road::Gravel,
-        Some(_) if ponds.iter().any(|a| streets::inside(&a.edge, q)) => Road::Water,
+        Some(_) if ponds.iter().any(|a| ways::inside(&a.edge, q)) => Road::Water,
         Some(_) => Road::Grass,
         None => {
             let (y, water) = world::land_abs(t.org.x + p.x, t.org.y + p.y);
@@ -77,54 +81,114 @@ fn walls(t: &Town, s: &Shown) -> Vec<Block> {
             return None;
         }
         let n = -by.normalize();
-        Some(Block { at: (p + n * (R - by.length() + 0.5)).as_dvec2(), way: Vec2::new(n.y, -n.x), half: Vec2::new(0.6, 0.5), low: y, high: y + 1.4, what: Struck::Wall, holds: f32::MAX, vel: Vec2::ZERO })
+        Some(Block { at: (p + n * (R - by.length() + 0.5)).as_dvec2(), way: Vec2::new(n.y, -n.x), half: Vec2::new(0.6, 0.5), low: y, high: y + 1.4, what: Struck::Wall, holds: f32::MAX, kg: f32::MAX, vel: Vec2::ZERO })
     }).collect()
 }
 
-// ---- the first vehicle of a family. Until its books say what it has (docs/CARS_AND_TRAFFIC.md, J8), one of the time stands at the kerb next to where the
-// player begins
-pub const FAMILY: u32 = u32::MAX; // its number
-static ASKED: Mutex<Vec2> = Mutex::new(Vec2::INFINITY); // where a place for it was last looked for in vain
-fn first(t: &Town, me: Vec2) -> Option<Shown> {
-    let make = match t.city.year { ..1908 => Make::Cart, ..1926 => Make::Tourer, ..1950 => Make::Early, ..1968 => Make::Round, ..1993 => Make::Square, _ => Make::Hatch };
-    let size = make.sort().size;
-    let mut best: Option<(f32, Shown)> = None;
-    for (s, l) in t.city.streets.iter().zip(&t.plan.laid).filter(|(s, _)| strip(s) > 0.0) {
-        for v in l.bays() {
-            let (p, way, _) = along(s, v);
-            for side in [1.0f32, -1.0] {
-                let q = p + right(way) * (side * (s.half - 0.18 - size.x * 0.5));
-                let far = q.distance(me);
-                if far > 3.0 && far < best.as_ref().map_or(400.0, |b| b.0) {
-                    if let Some(y) = t.floor(q) {
-                        best = Some((far, Shown::new(FAMILY, make, cars::paint(make, t.city.year as i16, 3), Vec3::new(q.x, y, q.y), cars::towards(way * side))));
-                    }
-                }
-            }
-        }
+// ---- the streets of the town there is, with everybody else who drives (joint.rs). They are worked out on a thread: it takes up to a second
+struct Streets {
+    of: Arc<Town>,
+    now: Option<Roads>,
+    comes: Option<Receiver<Roads>>,
+}
+static STREETS: Mutex<Option<Streets>> = Mutex::new(None);
+fn streets() -> MutexGuard<'static, Option<Streets>> {
+    STREETS.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn roads<R>(f: impl FnOnce(&mut Roads, &mut Fleet) -> R) -> Option<R> {
+    streets().as_mut()?.now.as_mut().map(|r| fleet::with(|l| f(r, l)))
+}
+fn soon(f: impl FnOnce() -> Roads + Send + 'static) -> Option<Receiver<Roads>> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || tx.send(f()));
+    Some(rx)
+}
+// A picture of all others, once the vehicles of the two have moved. eyes: their cameras, people: who is on their feet (`people`), clock: hours since the midnight
+// before the first day (Folk::clock). Gives the people that were run into by what neither of the two drives
+pub fn go_on(t: Option<&Arc<Town>>, eyes: &[Vec3], people: &[(u32, Vec2, f32)], clock: f64, dt: f32) -> Vec<Hit> {
+    let mut l = streets();
+    let Some(t) = t else {
+        if l.take().is_some() { fleet::with(|f| f.empty()) }
+        return vec![];
+    };
+    let mine = |p: Vec2| t.mine(world::to_abs2(p));
+    let eyes: Vec<Vec2> = eyes.iter().map(|e| mine(Vec2::new(e.x, e.z))).collect();
+    let here = people.iter().find(|p| p.0 == ME).map_or(eyes[0], |p| mine(p.1));
+    if l.as_ref().is_some_and(|s| !Arc::ptr_eq(&s.of, t)) {
+        // another city, or the same some years later
+        fleet::with(|f| f.empty());
+        *l = None;
     }
-    let mut s = best?.1;
-    fleet::lie(&mut s, &|p| high(t, p));
-    Some(s)
+    let s = l.get_or_insert_with(|| Streets { of: t.clone(), now: None, comes: None });
+    let anew = |t: &Arc<Town>| { let t = t.clone(); soon(move || Roads::new(t.city.clone(), 1, clock, here)) };
+    if let Some(r) = s.comes.as_ref().and_then(|c| c.try_recv().ok()) {
+        (s.now, s.comes) = (Some(r), None);
+        s.now.iter_mut().for_each(|r| fleet::with(|f| r.has(f)));
+    }
+    let Some(r) = &mut s.now else {
+        if s.comes.is_none() { s.comes = anew(t) }
+        return vec![];
+    };
+    // the clock was put on or back: somebody slept or worked, or another day was loaded
+    let behind = r.behind(clock);
+    if !(-2.0..20.0).contains(&behind) {
+        let mut r = s.now.take().unwrap();
+        s.comes = if (0.0..DAY).contains(&behind) { soon(move || { r.skip(behind); r }) } else { anew(t) };
+        return vec![];
+    }
+    let held: Vec<(u32, Vec2)> = on().iter().flatten().map(|o| (o.by().car, match o { On::Wheel(w, _) => { let v = w.vel(); Vec2::new(v.x, v.z) } _ => Vec2::ZERO })).collect();
+    let mut held = held;
+    held.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.length().total_cmp(&a.1.length())));
+    held.dedup_by_key(|h| h.0);
+    let people: Vec<(u32, Vec2, f32)> = people.iter().map(|p| (p.0, mine(p.1), p.2)).collect();
+    let ponds: Vec<&Area> = t.city.areas.iter().filter(|a| a.ground == Ground::Water).collect();
+    let ground = |p: DVec2| under(t, &ponds, p);
+    let moves = Moves {
+        eyes: &eyes,
+        held: &held,
+        people: &people,
+        floor: &|p| high(t, p),
+        round: &Around { ground: &ground, wet: 0.0, frost: false },
+        stands: &|s, r| {
+            let p = Vec2::new(s.at.x, s.at.z);
+            t.stand(p, r).map(thing).chain(walls(t, s)).collect()
+        },
+    };
+    // (whoever asks for walls asks the fleet too: it is out of the way for that long)
+    let mut f = fleet::with(std::mem::take);
+    let hits = r.step(&mut f, &moves, clock, dt);
+    fleet::with(|l| *l = f);
+    hits
+}
+fn thing((k, b): (u32, (Vec2, Vec2, Vec2, f32, f32))) -> Block {
+    Block { at: b.0.as_dvec2(), way: b.1, half: b.2, low: b.3, high: b.4, what: Struck::Thing(k), holds: f32::MAX, kg: f32::MAX, vel: Vec2::ZERO }
 }
 
 // ---- getting on
-fn found(t: &Town, sc: &Scene, on: &[Option<On>; 2]) -> Option<(Shown, u8, bool)> {
+// which seat of what, from which side, and whether it is open
+fn found(t: &Town, sc: &Scene, on: &[Option<On>; 2]) -> Option<(Shown, u8, bool, bool)> {
     if !sc.on_their_feet() || !sc.act.hands.idle() || sc.act.hands.open() != [true; 2] {
         return None;
     }
     let p = t.mine(world::to_abs2(sc.place));
     let free = |car: u32, seat: u8| !on.iter().flatten().any(|o| { let r = o.by(); r.car == car && r.seat == seat });
-    // (what the traffic has is not ours to take yet)
+    let l = streets();
+    let roads = l.as_ref().and_then(|s| s.now.as_ref());
     fleet::with(|f| {
-        let (id, seat, left) = steer::reach(p, f.near(p, 9.0).filter(|s| f.get(s.id).is_some() && matches!(s.make.sort().pull, Pull::Engine | Pull::Horses(_)) && (s.at.y - sc.act.ground()).abs() < 1.2), &free)?;
-        Some((*f.get(id)?, seat, left))
+        // what one of the two has, or stands there with nobody in it
+        let open = |id: u32| if f.get(id).is_some() { Some(true) } else { roads.and_then(|r| r.open(id)) };
+        let (id, seat, left) = steer::reach(p, f.near(p, 9.0).filter(|s| matches!(s.make.sort().pull, Pull::Engine | Pull::Horses(_)) && (s.at.y - sc.act.ground()).abs() < 1.2 && open(s.id).is_some()), &free)?;
+        Some((*f.find(id)?, seat, left, open(id)?))
     })
 }
 // what the screen says to somebody who stands beside one
 pub fn hint(t: Option<&Town>, sc: &Scene) -> Option<(&'static str, String, bool)> {
-    let (s, seat, _) = found(t?, sc, &on())?;
-    Some((if seat > 0 { "Ride along on the" } else if s.make.sort().size.y > 1.7 || s.make.drawn_by_horses() { "Get on the" } else { "Get into the" }, s.make.sort().name.to_string(), true))
+    let (s, seat, _, open) = found(t?, sc, &on())?;
+    let name = s.make.sort().name;
+    if !open {
+        return Some(("", format!("The {name} is locked"), false));
+    }
+    Some((if seat > 0 { "Ride along on the" } else if s.make.sort().size.y > 1.7 || s.make.drawn_by_horses() { "Get on the" } else { "Get into the" }, name.to_string(), true))
 }
 pub fn gets_on(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) -> bool {
     let Some(t) = t else { return false };
@@ -132,7 +196,8 @@ pub fn gets_on(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) -> bool {
     if on[me.who].is_some() {
         return false;
     }
-    let Some((s, seat, left)) = found(t, sc, &on) else { return false };
+    let Some((s, seat, left, true)) = found(t, sc, &on) else { return false };
+    let s = if fleet::with(|f| f.get(s.id).is_some()) { s } else { match roads(|r, f| r.takes(f, s.id)).flatten() { Some(s) => s, None => return false } };
     let o = if seat == 0 { AtWheel::new(&s, left, t.city.year as i16).map(|w| On::Wheel(w, vec![])) } else { Some(On::Beside(Rider::new(s.id, seat, left))) };
     let Some(o) = o else { return false };
     let mut ride = Ride::new(s.id as usize, near(t, s.at), s.turn, s.make.sort().size * 0.5);
@@ -142,16 +207,21 @@ pub fn gets_on(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) -> bool {
     true
 }
 
-// what nobody drives any more stays where it is
-fn stands(o: &On) {
-    if let On::Wheel(w, _) = o {
-        fleet::with(|f| if let Some(s) = f.get(w.by.car).copied() { f.put(Shown { speed: 0.0, ..s }) });
+// one of the two is off it: what nobody sits on any more stays where it is
+fn stands(o: &On, on: &[Option<On>; 2]) {
+    let car = o.by().car;
+    if let On::Wheel(..) = o {
+        fleet::with(|f| if let Some(s) = f.get(car).copied() { f.put(Shown { speed: 0.0, ..s }) });
+    }
+    if on.iter().flatten().all(|o| o.by().car != car) {
+        roads(|r, f| r.leaves(f, car));
     }
 }
 // that player has gone home
 pub fn left(who: usize) {
-    if let Some(o) = on()[who].take() {
-        stands(&o);
+    let mut on = on();
+    if let Some(o) = on[who].take() {
+        stands(&o, &on);
     }
 }
 
@@ -160,20 +230,11 @@ pub fn left(who: usize) {
 pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, people: &[(u32, Vec2, f32)], came: &mut Came, dt: f32) -> Vec<Hit> {
     let mut hit = vec![];
     let Some(t) = t else { return hit };
-    let here = t.mine(world::to_abs2(sc.place));
-    let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
-    if asked.distance(here) > 60.0 && on()[me.who].is_none() && fleet::with(|f| f.get(FAMILY).is_none()) {
-        match first(t, here) {
-            Some(s) => { *asked = Vec2::INFINITY; fleet::with(|f| f.put(s)) }
-            None => *asked = here,
-        }
-    }
-    drop(asked);
     let Some(mut o) = on()[me.who].take() else { return hit };
     let car = o.by().car;
     let Some(r) = &mut me.ride else {
         // they are somewhere else now (put there, or dead)
-        stands(&o);
+        stands(&o, &on());
         sc.off_the_seat();
         return hit;
     };
@@ -210,18 +271,42 @@ pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, people: &[(u32, Vec
             let ponds: Vec<&Area> = t.city.areas.iter().filter(|a| a.ground == Ground::Water && a.edge.iter().any(|e| Vec2::from(*e).distance(Vec2::new(at.x, at.z)) < 150.0)).collect();
             let ground = |p: DVec2| under(t, &ponds, p);
             let round = Around { ground: &ground, wet: 0.0, frost: false };
-            let hits = fleet::with(|f| {
-                let hits = w.step(&hands, &round, &|p, r| {
-                    let things = t.stand(p, r).map(|(k, b)| Block { at: b.0.as_dvec2(), way: b.1, half: b.2, low: b.3, high: b.4, what: Struck::Thing(k), holds: f32::MAX, vel: Vec2::ZERO });
-                    let others = f.near(p, r + 6.0).flat_map(|s| boxes(s).map(|b| steer::block(&b, s)));
-                    let people = people.iter().filter(|q| q.1.distance(p) < r).map(|q| Block { at: q.1.as_dvec2(), way: Vec2::X, half: Vec2::splat(0.21), low: q.2, high: q.2 + 1.7, what: Struck::Person(q.0), holds: 75.0 * pace, vel: Vec2::ZERO });
+            // (motor cars that are free to move are not in this list: see below)
+            let loose = roads(|r, _| (r.loose(), r.rolling().map(|l| l.0).collect::<Vec<_>>())).unwrap_or_default();
+            let engine = w.rig().is_some();
+            let mut other = on()[1 - me.who].take();
+            let with = match &mut other { Some(On::Wheel(o, _)) if engine => o.rig().is_some().then_some(o.by.car), _ => None };
+            let mut hits = fleet::with(|f| {
+                w.step(&hands, &round, &|p, r| {
+                    let things = t.stand(p, r).map(thing);
+                    let others = f.near(p, r + 6.0).filter(|s| !engine || Some(s.id) != with && !loose.1.contains(&s.id)).flat_map(|s| {
+                        let go = loose.0.iter().find(|l| l.0 == s.id).map(|l| l.1);
+                        boxes(s).map(move |b| { let b = steer::block(&b, s); Block { vel: go.unwrap_or(b.vel), ..b } })
+                    });
+                    let people = people.iter().filter(|q| q.1.distance(p) < r).map(|q| Block { at: q.1.as_dvec2(), way: Vec2::X, half: Vec2::splat(0.21), low: q.2, high: q.2 + 1.7, what: Struck::Person(q.0), holds: 75.0 * pace, kg: f32::MAX, vel: Vec2::ZERO });
                     things.chain(others).chain(people).chain(walls.iter().copied()).collect()
-                }, dt);
+                }, dt)
+            });
+            // what it ran into feels it as well, and horses see what goes by
+            let kg = w.make().sort().kg;
+            if let Some(On::Wheel(o, _)) = &mut other {
+                let id = o.by.car;
+                hits.iter().filter(|h| h.what == Struck::Vehicle(id)).for_each(|h| o.struck(h, kg));
+                hits.extend(o.rig().and_then(|o| w.crash(id, o, dt)));
+            }
+            let theirs = other.as_ref().map(|o| o.by().car);
+            on()[1 - me.who] = other;
+            roads(|r, f| {
+                hits.iter().filter(|h| h.what != Struck::Vehicle(theirs.unwrap_or(car))).for_each(|h| r.struck(f, h, kg));
+                r.rolling().filter(|l| loose.1.contains(&l.0)).for_each(|(id, o)| hits.extend(w.crash(id, o, dt)));
+                w.hears(f.near(Vec2::new(at.x, at.z), 9.0).filter(|s| s.id != car), &r.horns, dt);
+            });
+            fleet::with(|f| {
                 f.put(w.shown());
                 if me.who == 0 { f.hits.clear() }
                 f.hits.extend(&hits);
-                hits
             });
+            if w.bolts() { came.rumble.push((me.who, 0.12, 0.30, 0.10)) }
             if off {
                 let y = w.shown().at.y;
                 w.off(&|p| free(p, y));
@@ -247,7 +332,7 @@ pub fn sit(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) {
     let d = s.turn * Vec3::Z;
     let way = d.x.atan2(d.z);
     if r.gone() {
-        on[me.who] = None;
+        if let Some(o) = on[me.who].take() { stands(&o, &on) }
         drop(on);
         sc.off_the_seat();
         let p = near(t, beside);
@@ -267,13 +352,27 @@ pub fn sit(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) {
 
 // ---- those on foot
 pub const OTHER: u32 = u32::MAX; // the other one who plays, among the numbers of the people
+pub const ME: u32 = u32::MAX - 1; // and the one whose turn it is
 // who is about on their feet: their number, their place, and the ground under them. Nobody who sits, be it in a chair or beside the one who drives
-pub fn people(npcs: &NpcManager) -> Vec<(u32, Vec2, f32)> {
-    if !on().iter().flatten().any(|o| matches!(o, On::Wheel(..))) {
-        return vec![];
-    }
+pub fn people(npcs: &NpcManager, me: Option<&Scene>) -> Vec<(u32, Vec2, f32)> {
     let one = |id: u32, s: &Scene| (s.on_their_feet() && s.settle.is_none()).then(|| (id, s.place, s.act.ground()));
-    npcs.npcs.iter().filter(|n| !n.hidden).filter_map(|n| one(n.id, &n.scene)).chain(npcs.guest.iter().filter_map(|g| one(OTHER, &g.scene))).collect()
+    npcs.npcs.iter().filter(|n| !n.hidden).filter_map(|n| one(n.id, &n.scene)).chain(npcs.guest.iter().filter_map(|g| one(OTHER, &g.scene))).chain(me.and_then(|s| one(ME, s))).collect()
+}
+// its nose comes at the thighs and the hips, the rest follows
+pub fn thrown(s: &mut Scene, push: Vec3) {
+    s.world_shove(PART_PELVIS, push * 0.6, 0.12);
+    s.world_shove(PART_CHEST, push * 0.4, 0.12);
+}
+// By what neither of the two drives: they are knocked down. (Who is to blame, and what it does to them, waits for a driver who is somebody: docs/CARS_AND_TRAFFIC.md, J4)
+pub fn knocked(hits: &[Hit], npcs: &mut NpcManager, sc: &mut Scene, came: &mut Came) {
+    for h in hits.iter().filter(|h| h.speed > 1.2) {
+        let Struck::Person(id) = h.what else { continue };
+        let push = Vec3::new(h.way.x, 0.08, h.way.y).normalize() * (620.0 * h.speed);
+        if id == ME { thrown(sc, push) } else { npcs.ran_into(id, push) }
+        if id >= ME {
+            came.rumble.push(((id == OTHER) as usize, 0.9, 1.0, 0.35));
+        }
+    }
 }
 // What it does to them. A walking horse pushes somebody aside, at 30 km/h a third of what anybody can take is gone, at 50 all of it; more for the old
 pub fn ran_into(hits: &[Hit], npcs: &mut NpcManager, folk: &mut Folk, sc: &Scene, who: usize, came: &mut Came) {

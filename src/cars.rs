@@ -32,37 +32,36 @@ pub struct Sort {
     pub usual: f32,        // m/s on a good road
     pub most: f32,
     pub pull: Pull,
-    pub seats: u8,         // the driver's is number 0
 }
-const fn sort(name: &'static str, years: (i16, i16), kg: f32, load: f32, size: [f32; 3], usual: f32, most: f32, pull: Pull, seats: u8) -> Sort {
-    Sort { name, years, kg, load, size: Vec3::new(size[0], size[1], size[2]), usual, most, pull, seats }
+const fn sort(name: &'static str, years: (i16, i16), kg: f32, load: f32, size: [f32; 3], usual: f32, most: f32, pull: Pull) -> Sort {
+    Sort { name, years, kg, load, size: Vec3::new(size[0], size[1], size[2]), usual, most, pull }
 }
 const EVER: i16 = 9999;
 static SORTS: [Sort; 24] = [
-    sort("hand cart", (1000, 1950), 30.0, 150.0, [1.0, 1.05, 2.4], 1.2, 1.8, Pull::Hand, 0),
-    sort("cart", (1000, 1935), 250.0, 700.0, [1.6, 1.9, 4.6], 1.7, 3.6, Pull::Horses(1), 1),
-    sort("wagon", (1000, 1940), 600.0, 2000.0, [1.9, 2.2, 7.8], 1.5, 3.0, Pull::Horses(2), 2),
-    sort("carriage", (1760, 1920), 450.0, 350.0, [1.7, 2.3, 5.8], 3.6, 5.5, Pull::Horses(2), 5),
-    sort("cab", (1830, 1925), 380.0, 250.0, [1.6, 2.3, 4.7], 3.4, 5.5, Pull::Horses(1), 3),
-    sort("bicycle", (1890, EVER), 15.0, 90.0, [0.6, 1.05, 1.8], 4.5, 8.0, Pull::Pedals, 1),
-    sort("motor car", (1899, 1912), 750.0, 300.0, [1.48, 1.65, 3.05], 7.0, 12.0, Pull::Engine, 4),
-    sort("tourer", (1908, 1929), 980.0, 400.0, [1.62, 1.75, 3.80], 10.0, 19.0, Pull::Engine, 5),
-    sort("saloon car", (1926, 1949), 1150.0, 400.0, [1.68, 1.72, 4.15], 11.0, 26.0, Pull::Engine, 5),
-    sort("lorry", (1908, 1968), 2600.0, 3000.0, [2.05, 2.30, 5.80], 9.0, 17.0, Pull::Engine, 2),
-    sort("delivery van", (1910, 1975), 1200.0, 700.0, [1.73, 1.95, 4.00], 10.0, 20.0, Pull::Engine, 2),
-    sort("saloon car", (1949, 1973), 1050.0, 400.0, [1.64, 1.48, 4.18], 14.0, 34.0, Pull::Engine, 5),
-    sort("saloon car", (1971, 1999), 1120.0, 450.0, [1.69, 1.40, 4.38], 14.0, 45.0, Pull::Engine, 5),
-    sort("estate car", (1968, 2000), 1200.0, 550.0, [1.70, 1.45, 4.52], 14.0, 44.0, Pull::Engine, 5),
-    sort("small car", (1996, EVER), 1150.0, 450.0, [1.76, 1.47, 4.02], 14.0, 48.0, Pull::Engine, 5),
-    sort("saloon car", (1998, EVER), 1450.0, 500.0, [1.83, 1.45, 4.72], 14.0, 58.0, Pull::Engine, 5),
-    sort("estate car", (1998, EVER), 1480.0, 600.0, [1.81, 1.48, 4.66], 14.0, 56.0, Pull::Engine, 5),
-    sort("offroad car", (1997, EVER), 1650.0, 600.0, [1.88, 1.67, 4.52], 14.0, 52.0, Pull::Engine, 5),
-    sort("van", (1972, EVER), 1950.0, 1300.0, [1.98, 2.08, 5.35], 14.0, 44.0, Pull::Engine, 3),
-    sort("taxi", (1998, EVER), 1480.0, 500.0, [1.83, 1.58, 4.72], 14.0, 54.0, Pull::Engine, 5),
-    sort("police car", (1998, EVER), 1560.0, 450.0, [1.83, 1.60, 4.72], 14.0, 62.0, Pull::Engine, 5),
-    sort("ambulance", (1994, EVER), 2900.0, 900.0, [2.05, 2.62, 5.90], 14.0, 42.0, Pull::Engine, 4),
-    sort("lorry", (1965, EVER), 5200.0, 6500.0, [2.42, 3.30, 7.90], 13.0, 27.0, Pull::Engine, 3),
-    sort("bus", (1955, EVER), 10500.0, 6000.0, [2.52, 3.05, 11.20], 12.0, 24.0, Pull::Engine, 40),
+    sort("hand cart", (1000, 1950), 30.0, 150.0, [1.0, 1.05, 2.4], 1.2, 1.8, Pull::Hand),
+    sort("cart", (1000, 1935), 250.0, 700.0, [1.6, 1.9, 4.6], 1.7, 3.6, Pull::Horses(1)),
+    sort("wagon", (1000, 1940), 600.0, 2000.0, [1.9, 2.2, 7.8], 1.5, 3.0, Pull::Horses(2)),
+    sort("carriage", (1760, 1920), 450.0, 350.0, [1.7, 2.3, 5.8], 3.6, 5.5, Pull::Horses(2)),
+    sort("cab", (1830, 1925), 380.0, 250.0, [1.6, 2.3, 4.7], 3.4, 5.5, Pull::Horses(1)),
+    sort("bicycle", (1890, EVER), 15.0, 90.0, [0.6, 1.05, 1.8], 4.5, 8.0, Pull::Pedals),
+    sort("motor car", (1899, 1912), 750.0, 300.0, [1.48, 1.65, 3.05], 7.0, 12.0, Pull::Engine),
+    sort("tourer", (1908, 1929), 980.0, 400.0, [1.62, 1.75, 3.80], 10.0, 19.0, Pull::Engine),
+    sort("saloon car", (1926, 1949), 1150.0, 400.0, [1.68, 1.72, 4.15], 11.0, 26.0, Pull::Engine),
+    sort("lorry", (1908, 1968), 2600.0, 3000.0, [2.05, 2.30, 5.80], 9.0, 17.0, Pull::Engine),
+    sort("delivery van", (1910, 1975), 1200.0, 700.0, [1.73, 1.95, 4.00], 10.0, 20.0, Pull::Engine),
+    sort("saloon car", (1949, 1973), 1050.0, 400.0, [1.64, 1.48, 4.18], 14.0, 34.0, Pull::Engine),
+    sort("saloon car", (1971, 1999), 1120.0, 450.0, [1.69, 1.40, 4.38], 14.0, 45.0, Pull::Engine),
+    sort("estate car", (1968, 2000), 1200.0, 550.0, [1.70, 1.45, 4.52], 14.0, 44.0, Pull::Engine),
+    sort("small car", (1996, EVER), 1150.0, 450.0, [1.76, 1.47, 4.02], 14.0, 48.0, Pull::Engine),
+    sort("saloon car", (1998, EVER), 1450.0, 500.0, [1.83, 1.45, 4.72], 14.0, 58.0, Pull::Engine),
+    sort("estate car", (1998, EVER), 1480.0, 600.0, [1.81, 1.48, 4.66], 14.0, 56.0, Pull::Engine),
+    sort("offroad car", (1997, EVER), 1650.0, 600.0, [1.88, 1.67, 4.52], 14.0, 52.0, Pull::Engine),
+    sort("van", (1972, EVER), 1950.0, 1300.0, [1.98, 2.08, 5.35], 14.0, 44.0, Pull::Engine),
+    sort("taxi", (1998, EVER), 1480.0, 500.0, [1.83, 1.58, 4.72], 14.0, 54.0, Pull::Engine),
+    sort("police car", (1998, EVER), 1560.0, 450.0, [1.83, 1.60, 4.72], 14.0, 62.0, Pull::Engine),
+    sort("ambulance", (1994, EVER), 2900.0, 900.0, [2.05, 2.62, 5.90], 14.0, 42.0, Pull::Engine),
+    sort("lorry", (1965, EVER), 5200.0, 6500.0, [2.42, 3.30, 7.90], 13.0, 27.0, Pull::Engine),
+    sort("bus", (1955, EVER), 10500.0, 6000.0, [2.52, 3.05, 11.20], 12.0, 24.0, Pull::Engine),
 ];
 impl Make {
     pub fn sort(self) -> &'static Sort {
@@ -82,6 +81,7 @@ pub const BRAKE: u8 = 2;
 pub const LEFT: u8 = 4; // blinks: on or off is worked out by whoever draws it
 pub const RIGHT: u8 = 8;
 pub const BACK: u8 = 16;
+#[allow(dead_code)] // (nobody drives them so far)
 pub const BLUE: u8 = 32; // police and ambulance on their way to somebody
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shown {

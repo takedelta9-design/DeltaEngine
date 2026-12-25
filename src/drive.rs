@@ -207,10 +207,8 @@ pub struct Block {
     pub high: f32,
     pub what: Struck,
     pub holds: f32, // the push (kg m/s) at which it breaks off; a wall: f32::MAX
+    pub kg: f32,    // of what is free to move, as other vehicles are; f32::MAX: it stands fast
     pub vel: Vec2,
-}
-fn wrap(a: f32) -> f32 {
-    (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 impl Rig {
     pub fn new(make: Make, at: DVec3, way: Vec2) -> Option<Rig> {
@@ -639,10 +637,10 @@ impl Rig {
         // (not at one blow where it was already in it)
         let out = n * deep.min(0.05 + far);
         self.at -= DVec3::new(out.x as f64, 0.0, out.y as f64);
-        self.strikes(c, n, Vec2::ZERO, f32::MAX, Struck::Wall)
+        self.strikes(c, n, Vec2::ZERO, f32::MAX, f32::MAX, Struck::Wall)
     }
-    // what a push does that stops it at a place along n. holds: how much the other takes before it gives way
-    fn strikes(&mut self, c: Vec3, n: Vec2, ovel: Vec2, holds: f32, what: Struck) -> Option<Hit> {
+    // what a push does that stops it at a place along n. holds: how much the other takes before it gives way, kg: how heavy it is
+    fn strikes(&mut self, c: Vec3, n: Vec2, ovel: Vec2, holds: f32, kg: f32, what: Struck) -> Option<Hit> {
         let v = self.vel_at(c);
         let rel = Vec2::new(v.x, v.z) - ovel;
         let fast = rel.dot(n);
@@ -651,7 +649,7 @@ impl Rig {
         }
         let n3 = Vec3::new(n.x, 0.0, n.y);
         let spring = if fast > 3.0 { 0.12 } else { 0.0 };
-        let push = fast * (1.0 + spring) / self.easy(c, n3);
+        let push = fast * (1.0 + spring) / (self.easy(c, n3) + 1.0 / kg);
         let broke = push > holds;
         let push = push.min(holds);
         let t = rel - n * fast;
@@ -660,7 +658,7 @@ impl Rig {
         let all = n * push + side * rub;
         let before = self.vel;
         self.kick(c, -Vec3::new(all.x, 0.0, all.y));
-        self.harm(c, n, (self.vel - before).length().max(if holds == f32::MAX { fast * 0.6 } else { 0.0 }));
+        self.harm(c, n, (self.vel - before).length().max(if holds == f32::MAX && kg == f32::MAX { fast * 0.6 } else { 0.0 }));
         let p = self.at.as_vec3() + c;
         Some(Hit { vehicle: 0, what, speed: fast, broke, at: p, way: n })
     }
@@ -679,12 +677,20 @@ impl Rig {
         let (n, deep, touch) = ran((o.at - at).as_vec2(), way, half, o.way, o.half, rel, dt)?;
         // n: from it to the other
         let c = Vec3::new(touch.x, low + (0.52f32).min(o.high - low) - self.at.y as f32, touch.y) + Vec3::new((at.x - self.at.x) as f32, 0.0, (at.y - self.at.z) as f32);
-        let hit = self.strikes(c, n, o.vel, o.holds, o.what);
+        let hit = self.strikes(c, n, o.vel, o.holds, o.kg, o.what);
         if !hit.is_some_and(|h| h.broke) {
             let out = n * (deep + 0.002);
             self.at -= DVec3::new(out.x as f64, 0.0, out.y as f64);
         }
         hit
+    }
+    // Something of so many kilos ran into it, so much faster than it goes itself: at which place of the city, and along which way
+    pub fn struck(&mut self, at: Vec3, way: Vec2, speed: f32, kg: f32) {
+        let (c, n) = (at - self.at.as_vec3(), Vec3::new(way.x, 0.0, way.y));
+        let push = speed * if speed > 3.0 { 1.12 } else { 1.0 } / (self.easy(c, n) + 1.0 / kg);
+        let before = self.vel;
+        self.kick(c, n * push);
+        self.harm(c, -way, (self.vel - before).length());
     }
     // Two that are both free to move
     pub fn crash(&mut self, o: &mut Rig, dt: f32) -> Option<Hit> {
@@ -744,25 +750,9 @@ impl Rig {
             h.dead = true;
         }
     }
-    // somebody of so many kilos was hit: the vehicle hardly notices
-    pub fn bumped(&mut self, kg: f32, way: Vec2, speed: f32) {
-        let by = way * (speed * kg / (kg + self.mass()));
-        self.vel -= Vec3::new(by.x, 0.0, by.y);
-        if speed > 7.0 {
-            self.hurt.sides[0] = (self.hurt.sides[0] + (speed - 7.0) * 0.012).min(1.0);
-        }
-    }
     // lies on its side or its roof, and nothing moves any more
     pub fn over(&self) -> bool {
         (self.turn * Vec3::Y).y < 0.45 && self.vel.length() < 0.5
-    }
-    // back on its wheels, where it lies
-    pub fn right(&mut self) {
-        let foot = self.foot();
-        let d = self.ahead();
-        self.turn = cars::towards(Vec2::new(d.x, d.z));
-        self.at = DVec3::new(foot.x, self.at.y + 0.6, foot.z);
-        (self.vel, self.spin) = (Vec3::ZERO, Vec3::ZERO);
     }
 }
 #[cfg(test)]
@@ -948,7 +938,7 @@ mod tests {
         let w = on(&g, 0.0);
         for (v, what) in [(8.0f32, "nothing dead"), (20.0, "dead")] {
             let mut r = at_speed(Make::Saloon, v, &w);
-            let wall = Block { at: DVec2::new(0.0, r.at.z + 8.0), way: Vec2::X, half: Vec2::new(10.0, 0.5), low: 0.0, high: 5.0, what: Struck::Wall, holds: f32::MAX, vel: Vec2::ZERO };
+            let wall = Block { at: DVec2::new(0.0, r.at.z + 8.0), way: Vec2::X, half: Vec2::new(10.0, 0.5), low: 0.0, high: 5.0, what: Struck::Wall, holds: f32::MAX, kg: f32::MAX, vel: Vec2::ZERO };
             let (mut hit, mut end) = (None, f64::MIN);
             for _ in 0..180 {
                 r.step(&Asks::default(), &w, DT);
@@ -980,7 +970,7 @@ mod tests {
         assert!(hit.is_some() && b.at.z > 9.3 && a.hurt.sides[0] > 0.0 && b.hurt.sides[2] + b.hurt.sides[3] > 0.0);
         // a thin post breaks off and slows it a little
         let mut r = at_speed(Make::Saloon, 12.0, &w);
-        let post = Block { at: DVec2::new(0.3, r.at.z + 6.0), way: Vec2::X, half: Vec2::splat(0.08), low: 0.0, high: 3.0, what: Struck::Thing(7), holds: 2500.0, vel: Vec2::ZERO };
+        let post = Block { at: DVec2::new(0.3, r.at.z + 6.0), way: Vec2::X, half: Vec2::splat(0.08), low: 0.0, high: 3.0, what: Struck::Thing(7), holds: 2500.0, kg: f32::MAX, vel: Vec2::ZERO };
         let mut broke = false;
         for _ in 0..60 {
             r.step(&Asks::default(), &w, DT);
@@ -993,7 +983,7 @@ mod tests {
         Make::ALL.iter().copied().filter(|m| m.engine())
     }
     fn wall(at: DVec2, holds: f32, half: Vec2) -> Block {
-        Block { at, way: Vec2::X, half, low: 0.0, high: 4.0, what: Struck::Thing(7), holds, vel: Vec2::ZERO }
+        Block { at, way: Vec2::X, half, low: 0.0, high: 4.0, what: Struck::Thing(7), holds, kg: f32::MAX, vel: Vec2::ZERO }
     }
     // full gas while it rolls backwards down a hill takes it up the hill, and without a key it stays, empty and full
     #[test]

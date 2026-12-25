@@ -43,22 +43,20 @@ pub const HORN: f32 = 2.2;
 #[derive(Clone, Copy, Debug)]
 pub struct Harness {
     pub horses: u8,
-    pub two: bool,      // two wheels: the shafts carry a part of it
     pub axles: [f32; 2], // z of the front one (of the horses' feet with two wheels) and the back one
     pub track: f32,
-    pub wheels: [f32; 2],
     pub half: Vec2,     // of the box: wide, long
     pub mid: f32,       // z of its middle
     pub ahead: f32,     // z of the middle of the horses
 }
 pub fn harness(m: Make) -> Option<Harness> {
     let Pull::Horses(n) = m.sort().pull else { return None };
-    let base = Harness { horses: n, two: false, axles: [0.0, -1.7], track: 0.70, wheels: [0.42, 0.55], half: Vec2::new(0.8, 1.4), mid: -0.9, ahead: 1.6 };
+    let base = Harness { horses: n, axles: [0.0, -1.7], track: 0.70, half: Vec2::new(0.8, 1.4), mid: -0.9, ahead: 1.6 };
     Some(match m {
-        Make::Cart => Harness { two: true, axles: [1.15, -1.25], track: 0.74, wheels: [0.66, 0.66], half: Vec2::new(0.80, 1.05), mid: -1.25, ahead: 1.10, ..base },
-        Make::Wagon => Harness { axles: [-0.15, -2.45], track: 0.82, wheels: [0.46, 0.60], half: Vec2::new(0.95, 1.95), mid: -1.75, ahead: 2.45, ..base },
-        Make::Carriage => Harness { axles: [0.05, -1.75], track: 0.72, wheels: [0.44, 0.56], half: Vec2::new(0.85, 1.35), mid: -1.05, ahead: 1.65, ..base },
-        _ => Harness { axles: [-0.10, -1.60], track: 0.70, wheels: [0.42, 0.55], half: Vec2::new(0.80, 1.15), mid: -1.10, ahead: 1.15, ..base }, // the cab
+        Make::Cart => Harness { axles: [1.15, -1.25], track: 0.74, half: Vec2::new(0.80, 1.05), mid: -1.25, ahead: 1.10, ..base },
+        Make::Wagon => Harness { axles: [-0.15, -2.45], track: 0.82, half: Vec2::new(0.95, 1.95), mid: -1.75, ahead: 2.45, ..base },
+        Make::Carriage => Harness { axles: [0.05, -1.75], track: 0.72, half: Vec2::new(0.85, 1.35), mid: -1.05, ahead: 1.65, ..base },
+        _ => Harness { axles: [-0.10, -1.60], track: 0.70, half: Vec2::new(0.80, 1.15), mid: -1.10, ahead: 1.15, ..base }, // the cab
     })
 }
 #[derive(Clone, Copy, Debug, Default)]
@@ -398,7 +396,7 @@ mod tests {
         let g = |_: DVec2| Under { y: 0.0, what: Road::Setts };
         let w = Around { ground: &g, wet: 0.0, frost: false };
         let mut t = team(Make::Wagon, 1905);
-        let wall = Block { at: DVec2::new(0.0, 30.0), way: Vec2::X, half: Vec2::new(9.0, 0.5), low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, vel: Vec2::ZERO };
+        let wall = Block { at: DVec2::new(0.0, 30.0), way: Vec2::X, half: Vec2::new(9.0, 0.5), low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, kg: f32::MAX, vel: Vec2::ZERO };
         (0..2).for_each(|_| t.step(&Reins { faster: true, ..Default::default() }, &w, DT));
         let mut hit = false;
         for _ in 0..60 * 30 {
@@ -410,7 +408,7 @@ mod tests {
         assert!(hit && t.speed == 0.0);
     }
     fn dead_end(room: f32) -> [Block; 3] {
-        let wall = |x: f64, z: f64, half: Vec2| Block { at: DVec2::new(x, z), way: Vec2::X, half, low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, vel: Vec2::ZERO };
+        let wall = |x: f64, z: f64, half: Vec2| Block { at: DVec2::new(x, z), way: Vec2::X, half, low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, kg: f32::MAX, vel: Vec2::ZERO };
         [wall(0.0, 10.0, Vec2::new(20.0, 0.5)), wall(-room as f64 * 0.5 - 0.5, -20.0, Vec2::new(0.5, 40.0)), wall(room as f64 * 0.5 + 0.5, -20.0, Vec2::new(0.5, 40.0))]
     }
     // with everything on board over a kerb, and back out of a lane that ends at a wall
