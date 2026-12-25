@@ -40,7 +40,7 @@ use work::{End as Ended, Firm, Market, Spell, Why};
 
 pub const FIRST: i32 = 1727; // the year in which the first of them came: year 1 of all that is counted here
 pub const YEARS: i32 = 299; // until New Year 2026. What changes with the times is given from year 1 to this one, in whatever year a world begins or goes on
-pub const TODAY: i32 = FIRST + YEARS; // on the first day of this year a game begins if nobody says another one
+pub const TODAY: i32 = 1890; // on the first day of this year a game begins if nobody says another one: this is the number to change
 pub const SOONEST: i32 = FIRST + 8; // (by then there is a village)
 const AHEAD: i32 = 2; // so many years more are worked out while a world is made, to keep land free for what will be built in them
 const STAY: i32 = 6 * YEAR; // who has moved stays for a while
@@ -605,6 +605,7 @@ impl Sim<'_> {
         let same = d.luck(0.04);
         let id = self.all.len() as u32;
         self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: day, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![], owns: vec![] });
+        self.went.push((day, id, home));
         self.homes[home as usize].who.push(id);
         self.living.push(id);
         id
@@ -646,6 +647,8 @@ impl Sim<'_> {
             let k = self.child(w, m, next);
             let q = &mut self.all[k as usize];
             (q.from, q.busy, q.moved) = (NONE, day, day);
+            // (born elsewhere: they come along on that day)
+            self.went.last_mut().unwrap().0 = day;
             next += 560 + d.below(900) as i32;
         }
         m
@@ -1587,11 +1590,11 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     book::page::write(&b, &if map.is_empty() { look::pack(&shot.px) } else { map }, dir)?;
     Ok(())
 }
-// what stands in people.bin. `today`: the first day that has not been yet
 // a way round, as the files hold it
 fn round(a: f32) -> u32 {
     (a.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 65536.0) as u32 & 65535
 }
+// what stands in people.bin. `today`: the first day that has not been yet
 fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     let q = |t: &str| serde_json::to_string(t).unwrap();
     let list = |l: Vec<String>| format!("[{}]", l.join(","));
