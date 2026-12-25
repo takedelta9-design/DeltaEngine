@@ -10,6 +10,7 @@ pub struct Wild {
     next: f32,
     seed: u32,
     said: std::collections::HashMap<String, u32>,
+    older: f32, // so many years the trees are behind the date
 }
 // the air at a place: mean warmth of the year at its own height, half the swing of the year, millimetres of rain
 pub fn air(x: f32, z: f32) -> (f32, f32, f32) {
@@ -75,6 +76,17 @@ impl Wild {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f32 / 16777216.0
     }
+    // the date goes on. The trees are a year older with every new one, or later all at once: that is much work (Renderer::grow)
+    pub fn days(&mut self, r: &Renderer, days: f32, grow: bool) {
+        let mut y = r.year.get();
+        let on = y[0] - 1.0 + days;
+        y[0] = on.rem_euclid(365.0) + 1.0;
+        r.year.set(y);
+        self.older += (on / 365.0).floor();
+        if grow && self.older != 0.0 {
+            r.grow(r.years.get() + std::mem::take(&mut self.older));
+        }
+    }
     // eye: where the player is; people: what birds keep away from
     pub fn step(&mut self, r: &Renderer, eye: Vec3, fwd: Vec3, people: &[Vec3], dt: f32) {
         // (asked once: it is set before the start or not at all)
@@ -84,12 +96,8 @@ impl Wild {
         }
         // a day of the year passes in a minute, an hour of weather in twenty seconds
         self.hours += dt / 20.0;
-        let mut y = r.year.get();
-        y[0] = (y[0] + dt / 60.0 - 1.0).rem_euclid(365.0) + 1.0;
-        if y[0] < r.year.get()[0] - 100.0 {
-            r.grow(r.years.get() + 1.0); // a new year
-        }
-        r.year.set(y);
+        self.days(r, dt / 60.0, true);
+        let y = r.year.get();
         let (_, _, mm) = air(eye.x, eye.z);
         let mut w = r.weather.get();
         w.step(dt, self.hours + 9.0, mm, warmth(eye.x, eye.z, y[0]) < 0.0);

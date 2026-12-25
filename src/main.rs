@@ -3,6 +3,7 @@
 #[cfg(test)]
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
+mod pace;
 mod ride;
 mod seat;
 mod build;
@@ -4823,6 +4824,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 return;
                             }
                             let plays = self.me.walking && !self.menu_open();
+                            if let (true, Some(p), Some(t)) = (plays, &mut self.me.page, seat::Turn::of(k)) {
+                                if !event.repeat || !matches!(t, seat::Turn::Choose | seat::Turn::Back) {
+                                    p.key(t);
+                                }
+                                return;
+                            }
                             if plays && self.me.talk.open() && !self.bag_open() && self.me.talk.key(k, event.repeat) {
                                 return;
                             }
@@ -5063,7 +5070,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     self.sun_t -= wdt;
                     if self.folk.sun && self.sun_t <= 0.0 {
                         self.sun_t = 0.5;
-                        let (e, a) = folk::sun(self.folk.hour());
+                        // (while years pass it stays noon: days and nights would only flicker)
+                        let (e, a) = folk::sun(if self.folk.pace.now().walks() { self.folk.hour() } else { 12.4 });
                         self.params.set("sun_elev", e);
                         self.params.set("sun_azim", a);
                     }
@@ -5080,9 +5088,17 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             Default::default()
                         }
                     };
-                    if came.hours > 0.0 {
-                        self.wild.hours += came.hours;
+                    let (turned, now) = (self.folk.pace.turned(), self.folk.pace.now());
+                    if turned {
+                        self.both(|a| a.me.fade = 1.0);
                         self.sun_t = 0.0;
+                    }
+                    if let (true, Some(r)) = (turned || !now.walks(), &self.r) {
+                        // (the date goes on, the weather stays as it is: it would only flicker)
+                        self.wild.days(r, came.hours / 24.0, now != pace::Pace::Years);
+                    } else if came.hours > 0.0 {
+                        self.wild.hours += came.hours;
+                        self.sun_t = self.sun_t.min(0.1);
                     }
                     for (who, lo, hi, secs) in came.rumble {
                         self.pads.rumble(who, lo, hi, secs);

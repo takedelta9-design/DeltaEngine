@@ -100,6 +100,10 @@ forest cover, tree line, rivers, temperature, moisture).
   `asks` (`Wish::wheel`, `Wish::gas`) and take what is in `pressed`, and write `at`, `turn` (it goes along its Z) and `vel`. The camera goes behind it by itself; with `eye` set, C or the right stick changes to the view from
   the seat (those two keys are not passed on then). To get out: `ride = None`, then `Seat::behind`. The person
   in it stands still meanwhile; that they sit is for whoever puts them there. `at` is moved along when `world::org` does.
+- One clock for both, `Folk::clock`, and how fast it goes, `Folk::pace` (`pace.rs`): `ask(who, Pace)` says what a player would like (`Living`, `Quick(n)`, `Passing`: a year in 36 s, `Years`: one in 3.5 s), `now()` is the slower of the two
+  and `Living` while one of them steers something, `waits(who)` what the other one is waiting for, `known(hour)` how far the books are worked out: years go no farther. Any key or step ends it for both. Up to `Quick` everybody
+  goes on at their own pace and only the clock runs; above it no townspeople are about, the sun stays at noon and the weather as it is, the date goes on. Whoever moves something by the clock reads `folk.pace.now()`.
+- A page over one player's half that has their keys to itself (`Seat::page`, trait `Page` in seat.rs): `key` gets what they press, from the keys or the controller, `draw` their half, and false from it ends it.
 - Two people without a picture: `two_test.rs`.
 
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)

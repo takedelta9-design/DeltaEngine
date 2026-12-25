@@ -4,7 +4,7 @@
 use super::*;
 use creator::act::{self, hands};
 use creator::Scene;
-use gamepad::{Pad, BTN_A, BTN_B, BTN_DPAD_DOWN, BTN_DPAD_UP, BTN_L3, BTN_LB, BTN_R3, BTN_X, BTN_Y};
+use gamepad::{Pad, BTN_A, BTN_B, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_DPAD_UP, BTN_L3, BTN_LB, BTN_R3, BTN_X, BTN_Y};
 use glam::{Quat, Vec2};
 use npc::NpcManager;
 
@@ -36,6 +36,7 @@ pub struct Seat {
     pub talk: ui_talk::Talk,
     pub seat: Option<folk::Seat>, // they sit there
     pub ride: Option<ride::Ride>, // what they steer in place of their legs
+    pub page: Option<Box<dyn Page>>,
     // what lies and stands round them
     pub trunks_at: Vec2,
     pub trunks_asked: Option<(Asked, Option<Asked>)>, // what stands and what lies about
@@ -84,6 +85,29 @@ pub enum Press {
     Swap,
     Push, // they shove what stands before them
 }
+// Something to read and to choose from that lies over their half and has their keys and buttons to itself: the book of the family, a will, a life
+// that is over (family.rs). Their person stands still meanwhile, the world goes on. Whoever opens one puts it into `Seat::page`
+pub trait Page {
+    fn key(&mut self, k: Turn);
+    // vp: their half. False: it is done with and goes away
+    fn draw(&mut self, ui: &mut ui_kit::UiCtx, who: usize, vp: ui_kit::Rect) -> bool;
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Turn { Up, Down, Left, Right, Choose, Back, Line(usize) }
+impl Turn {
+    pub fn of(k: winit::keyboard::KeyCode) -> Option<Turn> {
+        use winit::keyboard::KeyCode::*;
+        Some(match k {
+            ArrowUp | KeyW => Turn::Up,
+            ArrowDown | KeyS => Turn::Down,
+            ArrowLeft | KeyA => Turn::Left,
+            ArrowRight | KeyD => Turn::Right,
+            KeyE | Enter | NumpadEnter | Space => Turn::Choose,
+            Escape => Turn::Back,
+            _ => Turn::Line([Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9].iter().position(|d| *d == k)?),
+        })
+    }
+}
 // what a step of the world did, for those who show it, let it be felt and keep the time
 #[derive(Default)]
 pub struct Came {
@@ -96,7 +120,7 @@ impl Seat {
     pub fn new(who: usize, above: above::Above) -> Seat {
         Seat {
             who, pos: Vec3::ZERO, yaw: std::f32::consts::FRAC_PI_2, pitch: -0.18, focus: Vec3::ZERO, orbit_dist: 3.6, arm: 3.6, trail: Default::default(), above,
-            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), seat: None, ride: None,
+            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), seat: None, ride: None, page: None,
             trunks_at: Vec2::ZERO, trunks_asked: None, astray: false, arrived: 99, lifted: 0, trample: Default::default(), prev_ragdoll: "anim",
             last_key: None, said: (String::new(), 0.0), dead: 0.0, world_key: [0.0; params::WORLD_KEY_LEN], fade: 0.0,
         }
@@ -139,6 +163,12 @@ impl Seat {
     // the buttons, while nothing is open that wants them for itself: what they are to do
     pub fn buttons(&mut self, pad: &Pad, dt: f32) -> Vec<(&'static str, Press)> {
         let mut o = vec![];
+        if let Some(p) = &mut self.page {
+            let on = [(BTN_DPAD_UP, Turn::Up), (BTN_DPAD_DOWN, Turn::Down), (BTN_DPAD_LEFT, Turn::Left), (BTN_DPAD_RIGHT, Turn::Right), (BTN_A, Turn::Choose), (BTN_X, Turn::Choose), (BTN_B, Turn::Back)];
+            on.iter().filter(|b| pad.just_pressed(b.0)).for_each(|b| p.key(b.1));
+            self.x_held = 0.0;
+            return o;
+        }
         if self.talk.open() {
             for (b, by) in [(BTN_DPAD_UP, -1), (BTN_DPAD_DOWN, 1)] {
                 if pad.just_pressed(b) {
@@ -178,8 +208,8 @@ impl Seat {
     }
     // what the controller asks for. menu: something is open that takes it away
     pub fn wish(&self, pad: &Pad, menu: bool) -> Wish {
-        if menu {
-            return Wish { menu, ..Default::default() };
+        if menu || self.page.is_some() {
+            return Wish { menu: true, ..Default::default() };
         }
         let push = pad.lx.hypot(pad.ly);
         Wish {
@@ -326,11 +356,20 @@ impl Table<'_> {
             x
         })
     }
+    fn both(&mut self, f: impl Fn(&mut Self)) {
+        f(self);
+        self.second(f);
+    }
     // A key does something. What the screen is to say of it, and how hard the controller shakes
     pub fn press(&mut self, key: &str, p: Press, now: f32) -> (Option<(String, [f32; 4])>, Option<(f32, f32, f32)>) {
         let (me, sc) = (&mut *self.me, &mut *self.sc);
         let mine = ui_kit::PLAYER_COLORS[me.who];
         if sc.hunger.dead() {
+            return (None, None);
+        }
+        // (whatever they press while years pass: they want to be here)
+        if !self.folk.pace.now().walks() {
+            self.folk.pace.stop();
             return (None, None);
         }
         if let Some(r) = &mut me.ride {
@@ -443,7 +482,22 @@ impl Table<'_> {
             self.sc.set_world_steer(Vec2::ZERO, None, 1, (self.me.pos, fwd));
         }
         came.ticked = true;
+        if !self.folk.pace.now().walks() && w.iter().any(|w| w.ahead != 0.0 || w.side != 0.0 || w.up != 0.0) {
+            self.folk.pace.stop();
+        }
+        let (rides, clock) = ([self.me.ride.is_some(), self.other.as_ref().is_some_and(|o| o.ride.is_some())], self.folk.clock);
+        let more = self.folk.pace.more(self.other.is_some(), rides, clock, dt);
+        let walks = self.folk.pace.now().walks();
+        self.folk.clock += more;
+        came.hours = more as f32;
+        if walks && more > 0.0 {
+            self.both(|t| t.sc.hunger.step(more as f32, false));
+        }
+        // (while years pass nobody is about: they come back to where they are on that day)
+        let on = self.folk.on;
+        self.folk.on &= walks;
         self.folk.tick(self.npcs, self.sc, self.st, dt, self.me.over());
+        self.folk.on = on;
         if self.me.walking {
             self.talks(&mut came, dt);
         }
@@ -529,6 +583,14 @@ fn seat(folk: &folk::Folk, sc: &Scene) -> Option<folk::Seat> {
 // ---------------------------------------------------------------- their part of the window
 // What is in reach and in the hands, what the people around call out, whom one could talk to, the talk and the inventory
 pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Scene, npcs: &NpcManager, folk: &folk::Folk, cam: &Cam, fov: f32) -> ui_bag::Asked {
+    if let Some(page) = &mut me.page {
+        let mut goes_on = true;
+        ctx.scope_viewport(me.who, vp, |ctx| goes_on = page.draw(ctx, me.who, vp));
+        if !goes_on {
+            me.page = None;
+        }
+        return Default::default();
+    }
     let v = ui_bag::view(p);
     let (side, tan) = (cam.fwd.cross(Vec3::Y).normalize_or(Vec3::X), (fov.to_radians() * 0.5).tan());
     let on = |at: Vec3, edge: f32| {

@@ -130,6 +130,46 @@ fn two_do_not_walk_through_one_another() {
     println!("RESULT the nearest they came: {least:.2} m");
     assert!(least > 0.25, "{least}");
 }
+// There is one clock: it goes faster only if both like it, and whoever moves ends it for both. A page takes the keys of the one it belongs to alone
+#[test]
+fn two_share_the_clock() {
+    needs!(Assets);
+    use pace::Pace;
+    let mut t = Two::new(Try::new(), Vec2::new(0.0, 3.0));
+    t.folk.pace.known(1.0e9);
+    let hours = |t: &mut Two, w: [Wish; 2]| { let was = t.folk.clock; t.go(w, 1.0); (t.folk.clock - was) * folk::HOUR as f64 };
+    let still = [Wish::default(); 2];
+    let food = |t: &Two| [0, 1].map(|k| t.of(k).hunger.kcal);
+    t.folk.pace.ask(0, Pace::Quick(10));
+    let one = hours(&mut t, still);
+    t.folk.pace.ask(1, Pace::Quick(10));
+    let was = food(&t);
+    let both = hours(&mut t, still);
+    let ate = food(&t);
+    println!("RESULT ten times as fast: {one:.2} s in a second when one asks, {both:.2} s when both do; in the stomach {was:.1?}, then {ate:.1?} kcal");
+    assert!((one - 1.0).abs() < 0.01 && (both - 10.0).abs() < 0.1);
+    assert!((0..2).all(|k| ate[k] < was[k] || was[k] == 0.0), "{was:?} {ate:?}");
+    (0..2).for_each(|k| t.folk.pace.ask(k, Pace::Years));
+    let days = hours(&mut t, still) / folk::HOUR as f64 / 24.0;
+    println!("RESULT years: {days:.0} days in a second; in the stomach {:.1?} kcal", food(&t));
+    assert!((days - 365.0 / 3.5).abs() < 2.0 && (0..2).all(|k| (food(&t)[k] - ate[k]).abs() < 1.0));
+    let after = hours(&mut t, [Wish::default(), ahead()]);
+    println!("RESULT the second one sets out: {after:.2} s in a second, {:?}", t.folk.pace.now());
+    assert!((after - 1.0).abs() < 0.01 && t.folk.pace.now() == Pace::Living);
+    // a page
+    struct Book(std::rc::Rc<std::cell::RefCell<Vec<seat::Turn>>>);
+    impl seat::Page for Book {
+        fn key(&mut self, k: seat::Turn) { self.0.borrow_mut().push(k) }
+        fn draw(&mut self, _: &mut ui_kit::UiCtx, _: usize, _: ui_kit::Rect) -> bool { true }
+    }
+    let read = std::rc::Rc::default();
+    t.other.as_mut().unwrap().page = Some(Box::new(Book(std::rc::Rc::clone(&read))));
+    let pad = gamepad::Pad { connected: true, buttons: gamepad::BTN_DPAD_DOWN | gamepad::BTN_A, ly: 1.0, ..Default::default() };
+    let (first, second) = (t.me.buttons(&pad, DT).len(), t.other.as_mut().unwrap().buttons(&pad, DT).len());
+    println!("RESULT the same buttons: the first player does {first} things, the second {second} and turns {:?}", read.borrow());
+    assert!(first == 2 && second == 0 && *read.borrow() == [seat::Turn::Down, seat::Turn::Choose]);
+    assert!(t.me.wish(&pad, false).ahead == 1.0 && t.other.as_ref().unwrap().wish(&pad, false).ahead == 0.0);
+}
 // The things of the world are there once. What one holds the other sees and cannot take; put down, it is there for both
 #[test]
 fn two_and_one_torch() {

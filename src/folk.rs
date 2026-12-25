@@ -1051,6 +1051,7 @@ pub struct Folk {
     pub on: bool,
     pub sun: bool, // the sun goes with the hour
     pub clock: f64, // hours since the midnight before the first morning
+    pub pace: crate::pace::Clock, // and how fast they go
     pub rain: f32,  // how much it rains, 0..1: they feel it (manner)
     warm: f32,      // degrees where the player is, this day of the year
     pub known: HashMap<u32, f32>, // whom the player has talked to, and what they think of them, -1 to 1
@@ -1073,7 +1074,7 @@ pub struct Folk {
 }
 impl Default for Folk {
     fn default() -> Folk {
-        Folk { on: true, sun: true, rain: 0.0, warm: 10.0, clock: 8.2, known: HashMap::new(), moods: HashMap::new(), hurts: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, carts: HashMap::new(), stood: (0, 0.0), been: vec![], trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
+        Folk { on: true, sun: true, rain: 0.0, warm: 10.0, clock: 8.2, pace: Default::default(), known: HashMap::new(), moods: HashMap::new(), hurts: HashMap::new(), book: None, towns: vec![], ask: None, told: None, taken: Default::default(), waits: HashMap::new(), asked: vec![], since: 1.0, turn: 0, carts: HashMap::new(), stood: (0, 0.0), been: vec![], trouble: 100.0, fresh: (0.0, DVec2::splat(1.0e9)) }
     }
 }
 // how high the sun stands at an hour, and where. It never goes far under the horizon: nights are blue, not black
