@@ -144,8 +144,10 @@ fn cobbled(p: vec2<f32>, px: f32) -> Ground {
     o.alb = mix(o.alb, vec3<f32>(0.105, 0.082, 0.056), mud * (1.0 - 0.6 * s.h));
     return littered(o, p, px);
 }
-fn setts(p: vec2<f32>, uv: vec2<f32>, px: f32) -> Ground {
-    let s = by_way(S_SETTS, uv);
+fn setts(p: vec2<f32>, uv: vec2<f32>, px: f32) -> Ground { return hewn(by_way(S_SETTS, uv), p, uv, px); }
+// (where there is no way to go along)
+fn setts_here(p: vec2<f32>, px: f32) -> Ground { return hewn(by_place(S_SETTS, p), p, p, px); }
+fn hewn(s: Stuff, p: vec2<f32>, uv: vec2<f32>, px: f32) -> Ground {
     let wide = vnoise(p * 0.21 + 2.0) * 0.6 + vnoise(p * 0.9) * 0.4;
     var o = laid(s, vec3<f32>(0.158, 0.152, 0.146) * (0.78 + 0.42 * wide));
     // here and there taken up and laid again with other stones
@@ -438,37 +440,37 @@ fn yard(p: vec2<f32>, q: vec2<f32>, t: Told, px: f32) -> Ground {
         o.rough = 0.75;
         return o;
     }
-    if (cover == 5u) { return setts(p, q, px); }
+    if (cover == 5u) {
+        // paved in front and along its foot; all over only where carts are loaded and people come and go
+        let works = (0x7f380u >> t.c.z & 1u) != 0u;           // (Market, Mall, Hotel, and from Civic on)
+        let foot = max(abs(q.x) - build.x, abs(q.y) - build.y);
+        if (works || front > 0.0 || foot < 1.3 + 0.4 * vnoise(p * 0.7)) { return setts(p, q, px); }
+        return behind(p, 0.28, 9.0, px);
+    }
     if (cover == 6u) { return earth(p, 0.5, q.y, 1.6 + 2.0 * vnoise(p * 0.4), px); }
     var o = laid(by_way(S_CONCRETE, q), vec3<f32>(0.24, 0.235, 0.225));
     o.alb *= (0.78 + 0.4 * vnoise(p * 0.6)) * (1.0 - 0.5 * max(dashes(q.x, 3.0, 0.02, px), dashes(q.y, 3.0, 0.02, px)));
     return o;
 }
-// behind the houses: beds of cabbage and trodden earth as long as people live from them, later grass, and courts for cars
+// inside a block: beds of cabbage and trodden earth as long as people live from them, later grass, and courts for cars
 // (built: how much of the block has houses on it; off: how far it is to the pavement)
 fn behind(p: vec2<f32>, built: f32, off: f32, px: f32) -> Ground {
     let year = town.now.y;
     // before houses that stand close to the street the pavement goes on to their walls
-    if (built > 0.15 && off < 2.6 && built <= 0.30 && year >= 1840.0) {
-        if (year < 1915.0) { return setts(p, p, px); }
+    if (built > 0.15 && off < 2.6 && year >= 1840.0) {
+        if (year < 1915.0) { return setts_here(p, px); }
         var f = laid(by_place(S_SLABS, p), vec3<f32>(0.27, 0.26, 0.245));
         f.alb *= 0.80 + 0.3 * vnoise(p * 0.6);
         return f;
     }
-    if (built + (vnoise(p * 0.21) - 0.5) * 0.06 > 0.27) {
-        // between houses that stand close: trodden earth, then setts, then concrete
-        if (year < 1840.0) { return earth(p, 9.0, 0.0, 99.0, px); }
-        var t = setts(p, p, px);
-        if (year >= 1935.0) { t = laid(by_place(S_CONCRETE, p), vec3<f32>(0.205, 0.20, 0.19)); }
-        t.alb *= 0.62 + 0.5 * vnoise(p * 0.45 + 3.0);
-        return t;
-    }
+    // the closer the houses stand, the more feet and the less grass
+    let close = smoothstep(0.18, 0.32, built);
     let cell = floor(p / 13.0);
     let h = hash2(vec2<i32>(cell) + vec2<i32>(91, 7));
     let tidy = smoothstep(1945.0, 1975.0, year);
     var o = earth(p, 9.0, 0.0, 99.0, px);
     let l = lawn(p, 1.0);
-    let green = mix(smoothstep(0.44, 0.60, vnoise(p * 0.27 + 5.0) * 0.7 + vnoise(p * 1.3) * 0.3), 1.0, tidy);
+    let green = mix(smoothstep(0.44, 0.60, vnoise(p * 0.27 + 5.0) * 0.7 + vnoise(p * 1.3) * 0.3 - 0.07 * close), 1.0, tidy);
     o = Ground(mix(o.alb, l.alb, green), mix(o.slope, l.slope, green), mix(o.rough, l.rough, green), mix(o.ao, l.ao, green), o.coat * (1.0 - green));
     let q = (fract(p / 13.0) - 0.5) * 13.0;
     if (h < 0.42 * (1.0 - tidy)) {
@@ -484,7 +486,7 @@ fn behind(p: vec2<f32>, built: f32, off: f32, px: f32) -> Ground {
         o.alb = mix(o.alb, bed, on);
         o.slope = mix(o.slope, soil.slope * (1.0 - leaf), on);
         o.coat *= 1.0 - on;
-    } else if (tidy > 0.0 && h > 0.72) {
+    } else if (tidy > 0.0 && h > mix(0.72, 0.50, close)) {
         // a court with cars and bins
         let a = asphalt(p, p, h, px);
         let on = boxed(q, vec2<f32>(6.6, 6.6), px) * tidy;
@@ -597,7 +599,7 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
         switch ((ways[id].c.z >> 3u) & 3u) {
             case 0u: { o = earth(xz, 9.0, 0.0, 99.0, e); }
             case 1u: { o = cobbled(xz, e); }
-            case 2u: { o = setts(xz, xz, e); }
+            case 2u: { o = setts_here(xz, e); }
             default: { o = asphalt(xz, xz, 0.37, e); }
         }
         if (town.now.y >= 1862.0) {
@@ -614,6 +616,8 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
     } else if (kind == G_AREA) {
         o = area(xz, ways[way_first.y + id], e);
     } else if (kind == G_BLOCK) {
+        o = behind(xz, in.uv.x, in.uv.y, e);
+    } else if (kind == G_BANK && in.uv.x > 0.0) {
         o = behind(xz, in.uv.x, in.uv.y, e);
     } else if (kind == G_BANK) {
         // rough grass, and bare earth where it is steep

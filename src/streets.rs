@@ -824,6 +824,9 @@ impl Plan {
         let (all, m) = (&mut self.cover, &mut self.mesh);
         all.add(m, |k| k != EDGE);
         let net = Feet::of(m, |t| t & 255 <= PAVEMENT);
+        // (what goes over into the inside of a block is made of the same as that: see `block`)
+        let blocks = Feet::of(m, |t| t & 255 == BLOCK);
+        let inner = |m: &Mesh, p: Vec2| blocks.find(m, p, f32::MAX).map_or(Vec2::ZERO, |(_, t, at)| { let [a, b, c] = t.map(|k| Vec2::from(m.v[k as usize].uv)); a + (b - a) * at.x + (c - a) * at.y });
         let walls = &mut self.walls;
         let top = |p: Vec2| level.at(p) + UP;
         // the foot of the bank that begins at p and goes that way
@@ -843,8 +846,8 @@ impl Plan {
                 return;
             }
             let parts = (turn.abs() / 0.6).ceil() as usize;
-            let hub = m.put(Vec3::new(p.x, top(p), p.y), Vec3::new(a.x + b.x, 2.0, a.y + b.y), p, BANK);
-            let rows: Vec<[u32; 2]> = (0..=parts).map(|k| { let n = Vec2::from_angle(turn * k as f32 / parts as f32).rotate(a); let (x, y) = foot(p, n); [x, y].map(|q| m.put(q, Vec3::new(n.x, 2.0, n.y), Vec2::new(q.x, q.z), BANK)) }).collect();
+            let hub = m.put(Vec3::new(p.x, top(p), p.y), Vec3::new(a.x + b.x, 2.0, a.y + b.y), Vec2::ZERO, BANK);
+            let rows: Vec<[u32; 2]> = (0..=parts).map(|k| { let n = Vec2::from_angle(turn * k as f32 / parts as f32).rotate(a); let (x, y) = foot(p, n); [x, y].map(|q| m.put(q, Vec3::new(n.x, 2.0, n.y), Vec2::ZERO, BANK)) }).collect();
             for w in rows.windows(2) {
                 let (a, b) = if left { (w[1], w[0]) } else { (w[0], w[1]) };
                 m.three(hub, a[0], b[0]);
@@ -871,7 +874,7 @@ impl Plan {
                     // (with water under both sides of it: a bridge, and how far along)
                     let over = if level.wet(p - n * 0.5) && level.wet(q - n * 0.5) { 1.0 + (p.dot(right(n)) + 4096.0).rem_euclid(1024.0) } else { 0.0 };
                     let quad = |m: &mut Mesh, a: [Vec3; 2], b: [Vec3; 2], n: Vec3, what: u32| {
-                        let [a0, a1, b0, b1] = [a[0], a[1], b[0], b[1]].map(|v| m.put(v, n, if what == EDGE { Vec2::new(over, v.y - top(Vec2::new(v.x, v.z)) + UP) } else { Vec2::new(v.x, v.z) }, what));
+                        let [a0, a1, b0, b1] = [a[0], a[1], b[0], b[1]].map(|v| m.put(v, n, if what == EDGE { Vec2::new(over, v.y - top(Vec2::new(v.x, v.z)) + UP) } else { Vec2::ZERO }, what));
                         if left { m.four(b0, a0, a1, b1) } else { m.four(a0, b0, b1, a1) }
                     };
                     let hi = [p, q].map(|p| Vec3::new(p.x, top(p), p.y));
@@ -884,7 +887,9 @@ impl Plan {
                     if all.has(out) {
                         // what goes on there may begin a little farther out, and lower: a strip of grass goes under it
                         let low = [p, q].map(|p| { let o = p + n * 0.7; Vec3::new(o.x, top(o) - 0.14, o.y) });
-                        quad(m, hi, low, Vec3::Y, BANK);
+                        let uv = [p, q].map(|p| inner(m, p + n * 0.7));
+                        let k = [(hi[0], uv[0]), (hi[1], uv[1]), (low[0], uv[0]), (low[1], uv[1])].map(|(v, uv)| m.put(v, Vec3::Y, uv, BANK));
+                        if left { m.four(k[2], k[0], k[1], k[3]) } else { m.four(k[0], k[2], k[3], k[1]) }
                         last = None;
                         ends.extend(before);
                         continue;
@@ -947,6 +952,10 @@ impl Feet {
     }
     // the highest piece there that is not above `most`: how high, and its tag
     pub fn under(&self, m: &Mesh, p: Vec2, most: f32) -> Option<(f32, u32)> {
+        self.find(m, p, most).map(|(y, t, _)| (y, m.v[t[0] as usize].tag))
+    }
+    // the same: how high, which triangle, and where in it
+    fn find(&self, m: &Mesh, p: Vec2, most: f32) -> Option<(f32, [u32; 3], Vec2)> {
         let c = (p / FEET).floor();
         self.0.get(&(c.x as i32, c.y as i32))?.iter().filter_map(|t| {
             let [a, b, c] = t.map(|k| Vec3::from(m.v[k as usize].at));
@@ -957,7 +966,7 @@ impl Feet {
                 return None;
             }
             let (s, t2) = (w.perp_dot(v) / d, u.perp_dot(w) / d);
-            (s >= -1e-4 && t2 >= -1e-4 && s + t2 <= 1.0002).then(|| (a.y + (b.y - a.y) * s + (c.y - a.y) * t2, m.v[t[0] as usize].tag))
+            (s >= -1e-4 && t2 >= -1e-4 && s + t2 <= 1.0002).then(|| (a.y + (b.y - a.y) * s + (c.y - a.y) * t2, *t, Vec2::new(s, t2)))
         }).filter(|h| h.0 <= most).max_by(|a, b| a.0.total_cmp(&b.0))
     }
     pub fn top(&self, m: &Mesh, p: Vec2, most: f32) -> Option<f32> {
