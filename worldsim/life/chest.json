@@ -1,0 +1,8 @@
+{
+  "thing": "chest", "looks": "wooden chest with an iron lock", "room": "bedroom", "each": "bedroom", "about": "All there is, folded, and at the bottom what is for the funeral.",
+  "years": [0, 1945], "unless": ["wardrobe"], "price": 12, "lasts": 80,
+  "offers": [
+    { "id": "dress out of the chest", "says": "gets dressed", "counts": "washing", "takes": [6, 14], "hours": [[3.5, 16]], "every": 20, "urge": 0.55, "whole": true, "join": 1, "home": { "laundry": 0.3 } },
+    { "id": "air the linen", "says": "takes everything out of the chest, airs it and folds it again", "counts": "housework", "takes": [15, 35], "usual": [[9, 17]], "every": 700, "urge": 0.25, "once": true, "draw": { "hard": 0.5 }, "gives": { "quiet": 0.05 } }
+  ]
+}

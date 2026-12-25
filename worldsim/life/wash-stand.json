@@ -1,0 +1,8 @@
+{
+  "thing": "wash stand", "looks": "wash stand with jug and bowl", "room": "bedroom", "each": "bedroom", "about": "A jug, a bowl, a piece of soap, and in winter a thin skin of ice.",
+  "years": [0, 1978], "unless": ["wash basin"], "price": 6, "lasts": 40,
+  "offers": [
+    { "id": "wash the face", "says": "washes face and hands at the wash stand", "counts": "washing", "takes": [4, 7], "usual": [[3.5, 10], [19.5, 26]], "gives": { "wash": 0.18 }, "every": 13, "urge": 0.36, "whole": true, "home": { "water": -0.15 }, "draw": { "hard": 0.2 } },
+    { "id": "wash from top to toe", "says": "washes from top to toe with cold water", "counts": "washing", "takes": [9, 15], "gives": { "wash": 0.5, "comfort": -0.05 }, "home": { "water": -0.4, "laundry": 0.1 }, "more": [{ "if": "person.wash", "from": 0.4, "to": 0.65, "times": 0.1 }] }
+  ]
+}

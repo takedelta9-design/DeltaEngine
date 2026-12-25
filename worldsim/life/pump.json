@@ -1,0 +1,7 @@
+{
+  "thing": "pump", "looks": "iron pump over a stone trough", "room": "yard", "about": "It shrieks, it freezes in January, and one hears everything there.",
+  "years": [0, 1945], "unless": ["sink"], "price": 30, "lasts": 40,
+  "offers": [
+    { "id": "fetch water", "says": "fetches water from the pump", "counts": "housework", "takes": [9, 17], "hours": [[4.5, 21]], "outside": true, "kids": true, "strain": 0.7, "gives": { "company": 0.05 }, "home": { "water": 2 }, "draw": { "warm": 0.2, "hard": 0.2 }, "more": [{ "if": "home.water", "from": 4, "to": 9, "times": 0 }, { "if": "wet", "from": 0, "to": 1, "times": 0.7 }], "wrong": [{ "p": 0.02, "says": "slipped at the pump and spilt it all", "feel": -0.08, "hours": 2, "home": { "water": -2 } }] }
+  ]
+}

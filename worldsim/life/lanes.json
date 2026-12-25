@@ -1,0 +1,6 @@
+{
+  "place": "lanes", "people": 700, "years": [0, 1844], "about": "Hedges, a stream, and the fields behind the last houses.",
+  "offers": [
+    { "id": "walk along the lanes", "says": "walks along the lanes", "counts": "out", "takes": [30, 70], "hours": [[7, 21]], "outside": true, "kids": true, "gives": { "fun": 0.2, "quiet": 0.15, "comfort": 0.05 }, "joy": 0.27, "every": 26, "strain": 0.15, "draw": { "warm": 0.1, "curious": 0.2 }, "join": 5, "more": [{ "if": "warm", "from": 14, "to": 0, "times": 0.35 }, { "if": "wet", "from": 0, "to": 1, "times": 0.15 }, { "if": "dark", "from": 0, "to": 1, "times": 0.05 }] }
+  ]
+}

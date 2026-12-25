@@ -1,0 +1,9 @@
+{
+  "thing": "broom", "looks": "broom", "room": "hall", "about": "The fire makes ashes, the street makes mud, and all of it ends up on the floor.",
+  "years": [0, 1970], "unless": ["vacuum cleaner"], "price": 1, "lasts": 4,
+  "offers": [
+    { "id": "sweep", "says": "sweeps the rooms", "counts": "housework", "takes": [10, 20], "hours": [[5, 20.5]], "joy": -0.05, "every": 22, "urge": 0.3, "once": true, "home": { "dirt": -0.18 }, "draw": { "hard": 0.4 }, "skill": "cleaning", "learns": 0.002 },
+    { "id": "scrub the floor", "says": "scrubs the floor on both knees", "counts": "housework", "takes": [30, 55], "usual": [[8, 17]], "hours": [[6, 19]], "joy": -0.2, "every": 150, "urge": 0.45, "once": true, "strain": 0.7, "home": { "dirt": -0.6, "water": -1 }, "draw": { "hard": 0.5 }, "skill": "cleaning", "learns": 0.003, "more": [{ "if": "home.dirt", "from": 0.35, "to": 0.12, "times": 0 }] },
+    { "id": "beat the carpet", "years": [1840, 1970], "says": "beats the carpet in the yard", "counts": "housework", "takes": [20, 40], "hours": [[9, 17]], "joy": 0.02, "every": 700, "urge": 0.35, "once": true, "strain": 0.8, "home": { "dirt": -0.2 }, "draw": { "hard": 0.3, "hot": 0.3 } }
+  ]
+}

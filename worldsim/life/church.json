@@ -1,0 +1,6 @@
+{
+  "place": "church", "people": 1500, "about": "On Sunday one is seen there, and sees who is not.",
+  "offers": [
+    { "id": "go to church", "says": "goes to church", "counts": "out", "takes": [65, 95], "hours": [[8.5, 11]], "whole": true, "kids": true, "gives": { "company": 0.12, "quiet": 0.2, "fun": 0.04 }, "joy": 0.06, "every": 130, "urge": 1.1, "join": 30, "draw": { "curious": -0.4, "bold": -0.3, "hard": 0.3 }, "more": [{ "if": "day", "from": 6, "to": 5, "times": 0 }, { "if": "year", "from": 1880, "to": 1990, "times": 0.2 }, { "if": "person.age", "from": 60, "to": 25, "times": 0.6 }], "feel": { "by": 0.05, "hours": 6, "p": 0.6, "says": "the singing did them good" } }
+  ]
+}

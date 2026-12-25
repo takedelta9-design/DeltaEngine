@@ -20,27 +20,31 @@ pub const COMPANY: usize = 4;
 pub const FUN: usize = 5;
 pub const COMFORT: usize = 6;
 pub const QUIET: usize = 7;
-// what a home has more or less of. Portions, plates, days of one person's clothes; dirt and rubbish: 1 is as much as anybody can stand
-pub const STOCKS: [&str; M] = ["groceries", "dishes", "laundry", "wet", "dirt", "rubbish", "lunch"];
-pub const M: usize = 7;
+// what a home has more or less of. Portions, plates, days of one person's clothes, buckets; dirt and rubbish: 1 is as much as anybody can stand
+pub const STOCKS: [&str; M] = ["groceries", "dishes", "laundry", "wet", "dirt", "rubbish", "lunch", "water", "fuel"];
+pub const M: usize = 9;
 pub const GROCERIES: usize = 0;
 pub const DISHES: usize = 1;
 pub const LAUNDRY: usize = 2;
 pub const WET: usize = 3;
 pub const DIRT: usize = 4;
 pub const RUBBISH: usize = 5;
+pub const RUNS_OUT: [usize; 5] = [GROCERIES, WET, LUNCH, WATER, FUEL]; // without enough of these it is not done
 pub const LUNCH: usize = 6; // made to be taken along
+pub const WATER: usize = 7; // buckets, where it has to be fetched
+pub const FUEL: usize = 8; // for so many days of a fire, wood or coal
 pub const SKILLS: [&str; 9] = ["cooking", "repairs", "cleaning", "sport", "music", "art", "knowledge", "games", "plants"];
 // what a day is made of, to be counted
 pub const USES: [&str; 16] = ["sleep", "work", "washing", "eating", "cooking", "housework", "shopping", "children", "screen", "reading", "hobby", "sport", "company", "out", "rest", "way"];
 pub const WAY: usize = 15;
-pub const ROOMS: [&str; 7] = ["kitchen", "bath", "living", "bedroom", "nursery", "hall", "balcony"];
+pub const ROOMS: [&str; 8] = ["kitchen", "bath", "living", "bedroom", "nursery", "hall", "balcony", "yard"];
+pub const EVER: (f32, f32) = (0.0, 9999.0); // the years of what there has always been
 pub const TRAITS: [&str; 5] = ["bold", "warm", "hard", "curious", "hot"];
 const DAYS: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 // what can be asked about whoever thinks of doing it, about their home and about the hour
-pub const FACTS: [&str; 29] = [
+pub const FACTS: [&str; 33] = [
     "hour", "weekend", "warm", "wet", "dark", "person.age", "person.woman", "person.bold", "person.warm", "person.hard", "person.curious", "person.hot", "person.mood", "person.rich", "person.works", "person.ill", "person.pair",
-    "home.people", "home.children", "home.others", "home.groceries", "home.dishes", "home.laundry", "home.wet", "home.dirt", "home.rubbish", "home.meals", "person.home", "home.lunch",
+    "home.people", "home.children", "home.others", "home.groceries", "home.dishes", "home.laundry", "home.wet", "home.dirt", "home.rubbish", "home.meals", "person.home", "home.lunch", "home.water", "home.fuel", "year", "day",
 ];
 pub const WHOM: std::ops::RangeInclusive<usize> = 5..=11; // of those: age, sex and character
 pub const NEED: usize = 100; // "person.food": this and which need
@@ -63,13 +67,14 @@ impl Times {
     }
 }
 // one of several things it can be: a dish, a film
-pub struct What { pub name: String, pub takes: f32, pub hard: f32, pub good: f32, pub groceries: f32 }
+pub struct What { pub name: String, pub years: (f32, f32), pub takes: f32, pub hard: f32, pub good: f32, pub groceries: f32 }
 pub struct Feel { pub by: f32, pub hours: f32, pub p: f32, pub says: String }
 pub struct Wrong { pub p: f32, pub more: Vec<Times>, pub says: String, pub feel: f32, pub hours: f32, pub gives: [f32; N], pub home: [f32; M], pub breaks: bool }
 pub struct Offer {
     pub id: String,
     pub card: usize, // the thing it is offered by
     pub does: As,
+    pub years: (f32, f32), // from when to when anybody did it
     pub says: String, // after a name: "takes a shower". {what}: which one
     pub counts: usize, // of USES
     pub takes: (f32, f32), // minutes
@@ -104,14 +109,14 @@ pub struct Offer {
     pub whom: Vec<Times>, // those of them that only ask who somebody is
     // worked out once: which needs and stocks are not 0 above, a bit for each
     pub needs: u8,
-    pub stocks: u8,
+    pub stocks: u16,
 }
 // What the first quick look at an offer needs of it (choose.rs), close together: everybody looks at all of them thirty times a day
 #[derive(Clone, Copy)]
 pub struct Quick {
     pub hours: [u8; 48],
     pub gives: [f32; N], // at the best
-    pub short: u8,  // which of the stocks there have to be enough of for it
+    pub short: u16, // which of the stocks there have to be enough of for it
     pub whole: bool,
     pub takes: (f32, f32),
     pub joy: f32,   // a minute
@@ -121,7 +126,7 @@ pub struct Quick {
     pub most: f32,  // what `more` can come to
     pub age: (f32, f32),
     pub does: As,
-    pub stocks: u8, // those of which less is better, and it makes less of them
+    pub stocks: u16, // those it leaves better than they are
     pub join: u8,
     pub food: bool,
     pub once: bool,
@@ -132,9 +137,9 @@ impl Quick {
         Quick {
             // (the best things are a quarter more comfortable)
             gives: std::array::from_fn(|k| o.gives[k] * if k != COMFORT && k != SLEEP { 1.0 } else if o.gives[k] > 0.0 { 1.25 } else { 0.75 }),
-            short: (0..M).filter(|k| [GROCERIES, WET, LUNCH].contains(k) && (o.all[*k] || o.home[*k] < 0.0)).fold(0, |a, k| a | 1 << k), whole: o.whole,
+            short: (0..M).filter(|k| RUNS_OUT.contains(k) && (o.all[*k] || o.home[*k] < 0.0)).fold(0, |a, k| a | 1 << k), whole: o.whole,
             hours: o.hours, takes: o.takes, joy: o.joy.max(0.0) / 60.0, often: if o.every > 0.0 { 1.0 / (o.every * 60.0) } else { 0.0 }, urge: o.urge, costs: o.costs, age: o.age, does: o.does, join: o.join, once: o.once,
-            most: o.more.iter().map(|m| m.times.max(1.0)).product(), stocks: (0..M).filter(|k| *k != GROCERIES && (o.all[*k] || o.home[*k] < 0.0)).fold(0, |a, k| a | 1 << k), food: o.gives[FOOD] > 0.15 || o.does == As::Eat, tends: o.tends != [0.0; 4],
+            most: o.more.iter().map(|m| m.times.max(1.0)).product(), stocks: (0..M).filter(|k| match *k { GROCERIES => false, WATER | FUEL => o.home[*k] > 0.0, k => o.all[k] || o.home[k] < 0.0 }).fold(0, |a, k| a | 1 << k), food: o.gives[FOOD] > 0.15 || o.does == As::Eat, tends: o.tends != [0.0; 4],
         }
     }
 }
@@ -145,6 +150,9 @@ pub struct Card {
     pub town: bool,    // a place in town, not a thing at home
     pub room: usize,
     pub each: Each,
+    pub years: (f32, f32), // from when to when there is such a thing
+    pub spreads: f32,  // so many years until whoever can have one has one; in the first only the richest do
+    pub unless: Vec<usize>, // and only where there is none of these, which do the same better
     pub from: f32,     // how well off a home is that has one, 0 to 1
     pub love: [f32; 5], // who has one though it is not needed
     pub shares: f32,   // of the homes that could
@@ -237,6 +245,10 @@ impl<'a> Part<'a> {
         }
         i
     }
+    fn words(&mut self, k: &'static str, bad: &mut Bad) -> Vec<String> {
+        let at = self.at.clone();
+        self.list(k, bad).iter().map(|w| w.as_str().map_or_else(|| { bad.push(format!("{at}: `{k}` is a list of words")); String::new() }, |w| w.trim().into())).collect()
+    }
     fn end(self, bad: &mut Bad) {
         for k in self.v.as_object().iter().flat_map(|m| m.keys()).filter(|k| !self.asked.contains(&k.as_str())) {
             bad.push(format!("{}: nobody knows what `{k}` means. Known here: {}", self.at, self.asked.join(", ")));
@@ -253,7 +265,7 @@ fn times(p: &mut Part, bad: &mut Bad) -> Vec<Times> {
         if fact.is_none() {
             bad.push(format!("{}: `{w}` cannot be asked. Known: {}, person.<a need>, skill.<a skill>", q.at, FACTS.join(", ")));
         }
-        let (from, to, times) = (q.num("from", None, -100.0, 1000.0, bad), q.num("to", None, -100.0, 1000.0, bad), q.num("times", None, 0.0, 20.0, bad));
+        let (from, to, times) = (q.num("from", None, -100.0, 3000.0, bad), q.num("to", None, -100.0, 3000.0, bad), q.num("times", None, 0.0, 20.0, bad));
         if from == to {
             bad.push(format!("{}: `from` and `to` are the same", q.at));
         }
@@ -305,7 +317,7 @@ impl Offer {
         let feel = feel(&mut p, bad);
         let what = p.list("what", bad).iter().enumerate().map(|(i, v)| {
             let mut q = Part::new(format!("{at}, what {}", i + 1), v, bad);
-            let w = What { name: q.text("name", true, bad), takes: q.num("takes", Some(1.0), 0.2, 4.0, bad), hard: q.num("hard", Some(0.0), 0.0, 1.0, bad), good: q.num("good", Some(0.5), 0.0, 1.0, bad), groceries: q.num("groceries", Some(1.0), 0.1, 3.0, bad) };
+            let w = What { name: q.text("name", true, bad), years: q.two("years", Some(EVER), 9999.0, bad), takes: q.num("takes", Some(1.0), 0.2, 4.0, bad), hard: q.num("hard", Some(0.0), 0.0, 1.0, bad), good: q.num("good", Some(0.5), 0.0, 1.0, bad), groceries: q.num("groceries", Some(1.0), 0.1, 3.0, bad) };
             q.end(bad);
             w
         }).collect();
@@ -318,7 +330,7 @@ impl Offer {
         let skill = p.v.get("skill").is_some().then(|| p.one("skill", &SKILLS, bad)).flatten();
         let mut o = Offer {
             needs: 0, stocks: 0, card, does, home, all, feel, what, wrong, skill,
-            says: p.text("says", true, bad), counts: p.one("counts", &USES, bad).unwrap_or(0), takes: p.two("takes", None, 1440.0, bad), gives: p.some("gives", &NEEDS, -2.0, 2.0, bad), joy: p.num("joy", Some(0.0), -1.0, 1.0, bad),
+            years: p.two("years", Some(EVER), 9999.0, bad), says: p.text("says", true, bad), counts: p.one("counts", &USES, bad).unwrap_or(0), takes: p.two("takes", None, 1440.0, bad), gives: p.some("gives", &NEEDS, -2.0, 2.0, bad), joy: p.num("joy", Some(0.0), -1.0, 1.0, bad),
             tends: p.some("tends", &["food", "sleep", "wash", "company"], 0.0, 1.0, bad), ages: p.two("ages", Some((0.0, 18.0)), 18.0, bad),
             costs: p.num("costs", Some(0.0), 0.0, 500.0, bad), hours: hours(&mut p, bad), every: p.num("every", Some(0.0), 0.0, 9000.0, bad), urge: p.num("urge", Some(0.0), 0.0, 2.0, bad), once: p.yes("once", bad), kids: p.yes("kids", bad), draw: p.some("draw", &TRAITS, -1.0, 1.0, bad),
             age: p.two("age", Some((18.0, 120.0)), 120.0, bad), learns: p.num("learns", Some(0.0), 0.0, 0.1, bad), join: p.num("join", Some(0.0), 0.0, 30.0, bad) as u8, shuts: p.yes("shuts", bad), noise: p.num("noise", Some(0.0), 0.0, 1.0, bad),
@@ -360,7 +372,7 @@ impl Offer {
 impl Cards {
     pub fn read(files: &[(String, String)]) -> Result<Cards, Bad> {
         let (mut c, mut bad) = (Cards::default(), vec![]);
-        let mut then: Vec<String> = vec![];
+        let (mut then, mut unless): (Vec<String>, Vec<Vec<String>>) = (vec![], vec![]);
         let kinds: Vec<[&str; 2]> = TRADES.iter().map(|t| t.name).collect();
         for (file, text) in files {
             let v: Value = match serde_json::from_str(text) {
@@ -403,11 +415,22 @@ impl Cards {
             let k = Card {
                 looks: p.text("looks", !town, b), about: p.text("about", true, b), town, at, people, own, anywhere, shut,
                 room: if town { 0 } else { p.one("room", &ROOMS, b).unwrap_or(0) }, each: if !town && p.v.get("each").is_some() { p.one("each", &EACHES.map(|e| e.0), b).map_or(Each::Home, |i| EACHES[i].1) } else { Each::Home },
+                years: p.two("years", Some(EVER), 9999.0, b), spreads: p.num("spreads", Some(0.0), 0.0, 150.0, b), unless: vec![],
                 from: p.num("from", Some(0.0), 0.0, 1.0, b), love: p.some("love", &TRAITS, -1.0, 1.0, b), shares: p.num("shares", Some(1.0), 0.0, 1.0, b), price: p.num("price", if town { Some(0.0) } else { None }, 0.0, 5000.0, b),
                 lasts: p.num("lasts", if town { Some(99.0) } else { None }, 0.1, 99.0, b), breaks: p.num("breaks", Some(0.0), 0.0, 6.0, b), missed: p.num("missed", Some(0.5), 0.0, 5.0, b), good: p.num("good", Some(0.0), 0.0, 1.0, b), offers: first..c.offers.len(), name,
             };
+            unless.push(p.words("unless", b));
             p.end(b);
             c.all.push(k);
+        }
+        for (i, l) in unless.iter().enumerate() {
+            for w in l {
+                match c.all.iter().position(|k| k.name == *w && !k.town) {
+                    // (one that needs the other not to be there cannot be needed not to be there by it)
+                    Some(k) if k != i && !unless[k].contains(&c.all[i].name) => c.all[i].unless.push(k),
+                    _ => bad.push(format!("{}.json: `unless` there is a {w}? There is no such thing, or it says the same of this one", c.all[i].name)),
+                }
+            }
         }
         for (i, t) in then.iter().enumerate().filter(|t| !t.1.is_empty()) {
             c.offers[i].then = c.by.get(t).copied();
@@ -435,6 +458,13 @@ impl Cards {
                 bad.push(format!("no card has the offer `{w}` with \"as\": \"{}\"", ASES.iter().find(|x| x.1 == a).unwrap().0));
             }
         }
+        for o in c.offers.iter().filter(|o| !o.what.is_empty()) {
+            let k = &c.all[o.card];
+            let (from, to) = (o.years.0.max(k.years.0).max(1700.0) as i32, o.years.1.min(k.years.1).min(2100.0) as i32);
+            if let Some(y) = (from..=to).find(|y| !o.what.iter().any(|w| (w.years.0..=w.years.1).contains(&(*y as f32)))) {
+                bad.push(format!("{}: in {y} there is nothing in the list `what`", o.id));
+            }
+        }
         c.quick = c.offers.iter().map(Quick::of).collect();
         if bad.is_empty() { Ok(c) } else { Err(bad) }
     }
@@ -445,6 +475,11 @@ impl Cards {
         }
         l.sort();
         Cards::read(&l)
+    }
+    // whether anybody does it in that year
+    pub fn known(&self, offer: usize, year: i32) -> bool {
+        let (o, y) = (&self.offers[offer], year as f32);
+        (o.years.0..=o.years.1).contains(&y) && { let k = self.card(offer).years; (k.0..=k.1).contains(&y) }
     }
     pub fn id(&self, offer: &str) -> usize {
         self.by[offer]

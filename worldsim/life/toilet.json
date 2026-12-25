@@ -1,5 +1,6 @@
 {
   "thing": "toilet", "looks": "toilet", "room": "bath", "each": "bath", "about": "One for each bathroom, and always when one needs it somebody is in there.",
+  "years": [1870, 9999],
   "price": 20, "lasts": 30, "missed": 3.5, "breaks": 0.03,
   "offers": [
     { "id": "toilet", "says": "goes to the toilet", "counts": "washing", "takes": [3, 9], "gives": { "toilet": 1.1 }, "shuts": true, "whole": true, "home": { "dirt": 0.003 } },

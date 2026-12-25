@@ -15,6 +15,7 @@ pub struct Sums {
     pub hunger: Vec<f32>,   // and what they were at
     pub worst: Vec<(f32, u32)>, // who starves most
     pub silly: f32,         // of those, with something to eat in the house
+    pub sillies: Vec<f32>,
     pub dirty: f32,
     pub tired: f32,
     pub stuck: Vec<String>, // who was at something for longer than there is
@@ -24,6 +25,8 @@ pub struct Sums {
     pub idle: f32,          // hours a day with nothing to do
     pub neglected: f32,     // the share of hours in which a small child has had nothing for a long time
     pub mood: f32,
+    pub ways: Vec<f32>,     // minutes to work, the shortest first
+    pub far: f32,           // the share of those for whom it is farther than anybody goes
     pub ms: f32,            // for a day of 1,000 people
 }
 // Seconds this thread has worked so far. Where the system says so without the time it had to wait for others
@@ -34,7 +37,7 @@ pub fn busy() -> f64 {
 }
 pub fn count(l: &mut Life, days: i32) -> Sums {
     let n = l.souls.len();
-    let mut s = Sums { people: n, days, hours: [0.0; 16], works: [0.0; 16], free: [0.0; 16], slept: vec![], times: vec![0.0; cards().offers.len()], mins: vec![0.0; cards().offers.len()], hungry: 0.0, hunger: vec![0.0; cards().offers.len()], worst: l.souls.iter().map(|q| (0.0, q.who)).collect(), silly: 0.0, dirty: 0.0, tired: 0.0, stuck: vec![], late: 0.0, shifts: 0, missed: 0, idle: 0.0, neglected: 0.0, mood: 0.0, ms: 0.0 };
+    let mut s = Sums { ways: vec![], far: 0.0, people: n, days, hours: [0.0; 16], works: [0.0; 16], free: [0.0; 16], slept: vec![], times: vec![0.0; cards().offers.len()], mins: vec![0.0; cards().offers.len()], hungry: 0.0, hunger: vec![0.0; cards().offers.len()], sillies: vec![0.0; cards().offers.len()], worst: l.souls.iter().map(|q| (0.0, q.who)).collect(), silly: 0.0, dirty: 0.0, tired: 0.0, stuck: vec![], late: 0.0, shifts: 0, missed: 0, idle: 0.0, neglected: 0.0, mood: 0.0, ms: 0.0 };
     let (start, mut took) = (l.now, 0.0f64);
     let (mut worked, mut off, mut looks, mut kids) = (0usize, 0usize, 0.0f32, 0.0f32);
     let idle = cards().idle;
@@ -56,7 +59,9 @@ pub fn count(l: &mut Life, days: i32) -> Sums {
                     s.hungry += 1.0;
                     s.hunger[o] += 1.0;
                     s.worst[i].0 += 1.0;
-                    s.silly += (l.at_home(i) && (l.home(i).stock[GROCERIES] > 1.0 || l.home(i).meal(l.now).is_some())) as u32 as f32;
+                    if l.at_home(i) && (l.home(i).stock[GROCERIES] > 1.0 || l.home(i).meal(l.now).is_some()) {
+                        (s.silly, s.sillies[o]) = (s.silly + 1.0, s.sillies[o] + 1.0);
+                    }
                 }
                 s.dirty += (need[WASH] < 0.1) as u32 as f32;
                 s.tired += (need[SLEEP] < 0.04) as u32 as f32;
@@ -77,7 +82,7 @@ pub fn count(l: &mut Life, days: i32) -> Sums {
             (0..16).for_each(|k| s.hours[k] += by[k]);
             s.slept.push(by[0]);
             if let Some((w, _)) = q.job.as_ref().filter(|_| q.skip < l.now - DAY) {
-                let into = if w.shift.on(l.now.div_euclid(DAY) - 1).is_some() { worked += 1; s.missed += (by[1] < 2.0) as usize; &mut s.works } else { off += 1; &mut s.free };
+                let into = if w.shift.on(l.now.div_euclid(DAY) - 1).is_some() { worked += 1; s.missed += (by[1] < 1.0) as usize; &mut s.works } else { off += 1; &mut s.free };
                 (0..16).for_each(|k| into[k] += by[k]);
             }
         }
@@ -91,6 +96,10 @@ pub fn count(l: &mut Life, days: i32) -> Sums {
     (s.hungry, s.silly, s.dirty, s.tired, s.idle, s.mood, s.neglected) = (s.hungry / looks, s.silly / looks, s.dirty / looks, s.tired / looks, s.idle / looks * 24.0, s.mood / looks, s.neglected / kids.max(1.0));
     (s.shifts, s.late) = (worked, l.souls.iter().map(|q| q.late).sum::<f32>() / worked.max(1) as f32);
     s.ms = (took * 1000.0 / days as f64 / n as f64 * 1000.0) as f32;
+    let ways: Vec<f32> = (0..n).filter_map(|i| l.souls[i].job.as_ref().map(|j| { let w = l.goes_by(i, l.home(i).spot, j.1); w.0.min(w.1) })).collect();
+    s.far = ways.iter().filter(|w| **w > super::FAR).count() as f32 / ways.len().max(1) as f32;
+    s.ways = ways.iter().map(|w| w.min(super::FAR)).collect();
+    s.ways.sort_by(f32::total_cmp);
     s.slept.sort_by(f32::total_cmp);
     s.worst.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     s
@@ -104,12 +113,16 @@ impl Sums {
         }
         let at = |p: f32| self.slept[((self.slept.len() - 1) as f32 * p) as usize];
         o += &format!("\nSleep: {:.1} h in the middle, one in ten less than {:.1} and one in ten more than {:.1}\n", at(0.5), at(0.1), at(0.9));
+        let w = |p: f32| self.ways.get((self.ways.len() as f32 * p) as usize).copied().unwrap_or(0.0);
+        o += &format!("Way to work: {:.0} min in the middle, one in ten more than {:.0}. Too far to be seen on it: {:.1} %\n", w(0.5), w(0.9), self.far * 100.0);
         o += &format!("Starving: {:.3} % of all waking looks, {:.4} % with food in the house. Dirty: {:.2} %. Dead tired: {:.2} %. Small children hungry: {:.2} %\n", self.hungry * 100.0, self.silly * 100.0, self.dirty * 100.0, self.tired * 100.0, self.neglected * 100.0);
         o += &format!("Shifts: {}, late for {:.1} %, missed {:.1} %. Idle: {:.2} h a day. Mood: {:.2}\n", self.shifts, self.late * 100.0, self.missed as f32 / self.shifts.max(1) as f32 * 100.0, self.idle, self.mood);
-        let mut l: Vec<usize> = (0..c.offers.len()).filter(|k| self.hunger[*k] > 0.0).collect();
-        l.sort_by(|a, b| self.hunger[*b].total_cmp(&self.hunger[*a]));
-        let all = self.hunger.iter().sum::<f32>();
-        o += &format!("Starving while: {}\n", l.iter().take(6).map(|k| format!("{} {:.0} %", c.offers[*k].id, self.hunger[*k] / all * 100.0)).collect::<Vec<_>>().join(", "));
+        let most = |by: &[f32]| {
+            let mut l: Vec<usize> = (0..c.offers.len()).filter(|k| by[*k] > 0.0).collect();
+            l.sort_by(|a, b| by[*b].total_cmp(&by[*a]));
+            l.iter().take(6).map(|k| format!("{} {:.0} %", c.offers[*k].id, by[*k] / by.iter().sum::<f32>() * 100.0)).collect::<Vec<_>>().join(", ")
+        };
+        o += &format!("Starving while: {}\nWith food in the house: {}\n", most(&self.hunger), most(&self.sillies));
         o += &format!("Who starves most, hours: {}\n", self.worst.iter().take(6).map(|w| format!("{} {:.0}", w.1, w.0)).collect::<Vec<_>>().join(", "));
         self.stuck.iter().for_each(|w| o += &format!("STUCK {w}\n"));
         o += "\nHow often a person does it in a day, and minutes a day:\n";

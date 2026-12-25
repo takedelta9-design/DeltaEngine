@@ -1,0 +1,7 @@
+{
+  "thing": "coffee pot", "looks": "coffee pot", "room": "kitchen", "about": "Half chicory, and still the best moment of the morning.",
+  "years": [1780, 1980], "spreads": 80, "unless": ["coffee machine"], "price": 3, "lasts": 15,
+  "offers": [
+    { "id": "cup of coffee", "says": "drinks a bowl of coffee", "counts": "rest", "takes": [7, 13], "usual": [[4.5, 10.5], [13.5, 16.5]], "gives": { "sleep": 0.03, "comfort": 0.1, "toilet": -0.15 }, "joy": 0.45, "home": { "dishes": 0.25, "water": -0.05 }, "every": 14, "urge": 0.2, "join": 4 }
+  ]
+}

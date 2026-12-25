@@ -1,5 +1,6 @@
 {
   "thing": "sofa", "looks": "sofa", "room": "living", "about": "The middle of the home.",
+  "years": [1865, 9999], "spreads": 70,
   "price": 70, "lasts": 14,
   "offers": [
     { "id": "lie on the sofa", "says": "lies on the sofa and does nothing", "counts": "rest", "takes": [15, 40], "gives": { "comfort": 0.4, "quiet": 0.1 }, "joy": 0.2, "draw": { "hard": -0.4 }, "more": [{ "if": "person.comfort", "from": 0.4, "to": 0.8, "times": 0.5 }] },

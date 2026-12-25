@@ -1,5 +1,6 @@
 {
   "thing": "computer", "looks": "computer with screen", "room": "living", "about": "Bills, the world, and three hours that are suddenly gone.",
+  "years": [1983, 9999], "spreads": 24,
   "price": 80, "lasts": 6, "missed": 1.5, "breaks": 0.1, "from": 0.12, "shares": 0.85,
   "offers": [
     { "id": "computer game", "says": "plays {what} at the computer", "counts": "screen", "takes": [45, 130], "usual": [[14, 25]], "gives": { "fun": 0.5, "comfort": 0.05 }, "joy": 0.3, "draw": { "bold": 0.3, "hard": -0.4 }, "skill": "games", "learns": 0.01, "more": [{ "if": "person.age", "from": 28, "to": 60, "times": 0.25 }], "what": [{ "name": "a war game" }, { "name": "a farming game" }, { "name": "chess against strangers" }, { "name": "a racing game" }] },

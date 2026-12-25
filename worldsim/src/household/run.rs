@@ -113,7 +113,7 @@ impl Life {
         self.changes(h, o, did);
         let mins = (t - d.from) as f32;
         let home = &mut self.homes[h];
-        home.money -= x.costs * did;
+        home.money -= x.costs * self.dear * did;
         if matches!(USES[x.counts], "cooking" | "housework" | "shopping" | "children") {
             let left = (-((t - home.at_chores) as f32) / LATELY).exp();
             home.chores.iter_mut().for_each(|c| *c *= left);
@@ -160,7 +160,7 @@ impl Life {
             As::Shop => {
                 let more = home.bags() * did;
                 home.stock[GROCERIES] += more;
-                home.money -= more * PORTION;
+                home.money -= more * PORTION * self.dear;
             }
             As::Mend => if over && d.step.thing != TOWN {
                 let q = &mut home.things[d.step.thing as usize];
@@ -325,7 +325,7 @@ impl Life {
     // the next thing: what was planned, what they are due at, or whatever is best
     pub(super) fn goes_on(&mut self, i: usize, t: T) {
         let due = self.due(i, t);
-        let leaves = |l: &Life, d: Due, from: u32| d.from - l.way(from, d.spot).ceil() as T;
+        let leaves = |l: &Life, d: Due, from: u32| d.from - l.way(i, from, d.spot).ceil() as T;
         if let Some(d) = due {
             if t >= leaves(self, d, self.souls[i].here) - 2 {
                 // (whatever they had in mind waits; what they were eating they eat up)
@@ -335,7 +335,7 @@ impl Life {
             }
         }
         while let Some(mut p) = self.souls[i].plan.pop() {
-            let left = due.map_or(f32::MAX, |d| (leaves(self, d, p.spot) - t) as f32 - self.way(self.souls[i].here, p.spot));
+            let left = due.map_or(f32::MAX, |d| (leaves(self, d, p.spot) - t) as f32 - self.way(i, self.souls[i].here, p.spot));
             if self.at_it(i, p.offer as usize) { continue }
             // there is no time for it any more, or it was so long ago that nobody thinks of it
             if p.mins > left {
@@ -354,7 +354,7 @@ impl Life {
         // ---- they are not there yet, or somebody else is at it
         if step.spot != here {
             self.souls[i].plan.push(step);
-            step = Step { offer: c.walk as u16, thing: TOWN, spot: step.spot, what: 0, mins: self.way(here, step.spot), done: 0.0, why: step.why };
+            step = Step { offer: c.walk as u16, thing: TOWN, spot: step.spot, what: self.by(i, here, step.spot), mins: self.way(i, here, step.spot), done: 0.0, why: step.why };
             self.spots[here as usize].here.retain(|j| *j != i as u32);
         }
         let mut x = &c.offers[step.offer as usize];
@@ -463,7 +463,7 @@ impl Life {
             }
         }
         if let Some(d) = self.due(i, t).filter(|d| d.first) {
-            let up = d.from - self.way(self.home(i).spot, d.spot) as T - self.ready(i);
+            let up = d.from - self.way(i, self.home(i).spot, d.spot) as T - self.ready(i);
             mins = mins.min((up - t) as f32).max(20.0);
         }
         mins

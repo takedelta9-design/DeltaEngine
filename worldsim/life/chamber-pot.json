@@ -1,0 +1,7 @@
+{
+  "thing": "chamber pot", "looks": "chamber pot", "room": "bedroom", "each": "bedroom", "about": "Under the bed, for the nights.",
+  "years": [0, 1950], "unless": ["toilet"], "price": 1, "lasts": 20,
+  "offers": [
+    { "id": "use the chamber pot", "says": "uses the chamber pot", "counts": "washing", "takes": [2, 4], "hours": [[20.5, 30]], "gives": { "toilet": 1.1 }, "whole": true, "home": { "dirt": 0.006 } }
+  ]
+}

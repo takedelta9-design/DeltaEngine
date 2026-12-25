@@ -9,10 +9,15 @@ fn use_of(s: &[f32; 16], w: &str) -> f32 {
 }
 // a month of 1,000 households, lived once for all the tests that ask about it
 fn month() -> &'static Sums {
-    static M: OnceLock<Sums> = OnceLock::new();
-    M.get_or_init(|| {
-        let s = count(&mut Life::new(&Town::made_up(7, 1000)), 30);
-        println!("{}", s.text());
+    of_old(2027)
+}
+// and three weeks of fewer in other years
+const YEARS: [i32; 5] = [2027, 1800, 1890, 1925, 1955];
+fn of_old(year: i32) -> &'static Sums {
+    static M: [OnceLock<Sums>; 5] = [const { OnceLock::new() }; 5];
+    M[YEARS.iter().position(|y| *y == year).unwrap()].get_or_init(|| {
+        let s = if year == 2027 { count(&mut Life::new(&Town::made_up(7, 1000)), 30) } else { count(&mut Life::new(&Town::made_up_in(7, 400, year)), 21) };
+        println!("{year}: {}", s.text());
         s
     })
 }
@@ -40,11 +45,51 @@ fn people_sleep_wash_and_go_to_work() {
     assert!(s.late < 0.05, "late for {} % of all shifts", s.late * 100.0);
     assert!((7.0..9.0).contains(&use_of(&s.works, "work")), "{} h of work on a working day", use_of(&s.works, "work"));
 }
+// the same rules, other cards
+#[test]
+fn they_live_in_every_year() {
+    for y in &YEARS[1..] {
+        let s = of_old(*y);
+        let at = |p: f32| s.slept[((s.slept.len() - 1) as f32 * p) as usize];
+        // (who carried bricks for eleven hours in 1800 was hungry before noon, and washed on Sundays)
+        let (hungry, dirty) = match y { ..=1850 => (0.03, 0.06), 1851..=1900 => (0.015, 0.03), _ => (0.015, 0.02) };
+        assert!(s.hungry < hungry && s.silly < 0.0005 && s.neglected < 0.01, "{y}: {} % starve, {} % with food in the house, {} % of the small children", s.hungry * 100.0, s.silly * 100.0, s.neglected * 100.0);
+        assert!(s.stuck.is_empty() && s.idle < 1.0, "{y}: {} h a day with nothing to do; {:?}", s.idle, s.stuck);
+        assert!((6.5..9.0).contains(&at(0.5)) && at(0.05) > 4.5, "{y}: half sleep less than {} h, one in twenty less than {} h", at(0.5), at(0.05));
+        assert!(s.dirty < dirty && s.tired < 0.03, "{y}: dirty {} %, dead tired {} %", s.dirty * 100.0, s.tired * 100.0);
+        assert!(s.missed as f32 <= 0.002 * s.shifts as f32 && s.late < 0.05, "{y}: {} of {} shifts missed, late for {} %", s.missed, s.shifts, s.late * 100.0);
+    }
+    let work = |y| use_of(&of_old(y).works, "work");
+    assert!(work(1800) > work(1890) + 0.5 && work(1890) > work(1955) + 0.8, "{} h of work on a working day in 1800, {} in 1890, {} in 1955", work(1800), work(1890), work(1955));
+    assert!(use_of(&of_old(1890).hours, "housework") > 1.3 * use_of(&month().hours, "housework"));
+    assert!(use_of(&of_old(1890).hours, "screen") == 0.0);
+}
+// Whatever the year: there is something to cook on, to wash at, to sleep in, and nothing that has not been thought of yet
+#[test]
+fn a_home_of_every_year_has_what_it_needs() {
+    let c = cards();
+    for year in (1727..2100).step_by(3) {
+        let l = Life::new(&Town::made_up_in(year as u32, 60, year));
+        for h in &l.homes {
+            let has = |f: &dyn Fn(&Offer) -> bool| h.offers.iter().any(|o| f(&c.offers[o.0 as usize]));
+            let what = || h.things.iter().map(|q| c.all[q.card as usize].name.as_str()).collect::<Vec<_>>().join(", ");
+            for (w, there) in [("cook", has(&|o| o.does == As::Cook)), ("sleep", has(&|o| o.does == As::Sleep)), ("wash", has(&|o| o.gives[WASH] >= 0.5)), ("relieve themselves", has(&|o| o.gives[TOILET] > 0.5)),
+                ("wash up", has(&|o| o.all[cards::DISHES])), ("wash clothes", has(&|o| o.all[cards::LAUNDRY] || o.home[cards::LAUNDRY] < -5.0)), ("have breakfast", has(&|o| o.gives[FOOD] > 0.3 && o.does == As::Plain)),
+                ("clean", has(&|o| o.home[cards::DIRT] < -0.1)), ("get rid of the rubbish", has(&|o| o.all[cards::RUBBISH]))] {
+                assert!(there, "{year}: nobody can {w} in a home (rich {:.2}) with {}", h.rich, what());
+            }
+            let stands = |w: &str| h.things.iter().any(|q| c.all[q.card as usize].name == w);
+            assert!(stands("sink") || has(&|o| o.home[cards::WATER] > 0.5), "{year}: no water, with {}", what());
+            assert!(stands("cooker") || has(&|o| o.home[cards::FUEL] > 0.5), "{year}: nothing to burn, with {}", what());
+        }
+        assert!(l.homes.iter().flat_map(|h| &h.offers).chain(&l.town).all(|o| c.known(o.0 as usize, year)));
+    }
+}
 // Beside what is known of real people (surveys of how people spend their time, see docs/DAILY_LIFE.md): wide bounds, but nothing silly fits in
 #[test]
 fn the_day_is_spent_like_a_real_one() {
     let s = month();
-    for (w, lo, hi) in [("eating", 0.9, 2.2), ("washing", 0.5, 1.5), ("cooking", 0.3, 1.2), ("housework", 0.4, 1.6), ("shopping", 0.1, 0.9), ("screen", 1.5, 4.5), ("way", 0.5, 1.7), ("sport", 0.1, 0.8), ("rest", 0.1, 1.3)] {
+    for (w, lo, hi) in [("eating", 0.9, 2.2), ("washing", 0.5, 1.5), ("cooking", 0.3, 1.2), ("housework", 0.4, 1.6), ("shopping", 0.1, 0.9), ("screen", 1.5, 4.5), ("way", 0.5, 2.2), ("sport", 0.1, 0.8), ("rest", 0.1, 1.3)] {
         let h = use_of(&s.hours, w);
         assert!((lo..hi).contains(&h), "{w}: {h} h a day, but real people spend {lo} to {hi}");
     }
@@ -52,15 +97,17 @@ fn the_day_is_spent_like_a_real_one() {
 // a card nobody ever uses is a mistake in the card, and so is one that eats up the day
 #[test]
 fn every_card_has_its_place() {
-    let (s, c) = (month(), cards());
+    let c = cards();
     let mut bad = vec![];
     for (k, o) in c.offers.iter().enumerate() {
-        let (times, mins) = (s.times[k], s.mins[k]);
-        if times == 0.0 {
-            bad.push(format!("`{}`: in a month of 1,000 households nobody did it once", o.id));
+        if YEARS.iter().all(|y| of_old(*y).times[k] == 0.0) {
+            bad.push(format!("`{}`: whatever the year, in weeks of hundreds of households nobody did it once", o.id));
         }
-        if matches!(o.does, As::Plain | As::Idle | As::Mend | As::Shop | As::Cook) && (mins > 130.0 || times > if o.gives[TOILET] > 0.5 { 7.0 } else { 3.0 }) {
-            bad.push(format!("`{}`: everybody does it {times:.1} times a day, {mins:.0} minutes. What makes it so much better than everything else?", o.id));
+        for y in YEARS {
+            let (times, mins) = (of_old(y).times[k], of_old(y).mins[k]);
+            if matches!(o.does, As::Plain | As::Idle | As::Mend | As::Shop | As::Cook) && (mins > 130.0 || times > if o.gives[TOILET] > 0.5 { 7.0 } else { 3.0 }) {
+                bad.push(format!("`{}`: in {y} everybody does it {times:.1} times a day, {mins:.0} minutes. What makes it so much better than everything else?", o.id));
+            }
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

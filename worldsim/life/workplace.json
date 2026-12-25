@@ -1,8 +1,10 @@
 {
   "place": "workplace", "own": true, "about": "What there is at every place where people work, for the break in the middle of the day.",
   "offers": [
-    { "id": "eat packed lunch", "says": "eats the sandwiches from home", "counts": "eating", "takes": [15, 25], "home": { "lunch": -1 }, "gives": { "food": 0.5, "company": 0.06 }, "joy": 0.15, "join": 9, "draw": { "hard": 0.3 }, "every": 8, "urge": 0.05 },
-    { "id": "buy a roll", "says": "buys a roll and eats it standing up", "counts": "eating", "takes": [6, 11], "gives": { "food": 0.32 }, "joy": 0, "costs": 0.7, "every": 5 },
-    { "id": "eat in the canteen", "says": "eats {what} with the others at work", "counts": "eating", "takes": [20, 32], "gives": { "food": 0.65, "company": 0.12 }, "joy": 0.2, "costs": 2, "join": 9, "draw": { "warm": 0.3 }, "every": 8, "urge": 0.05, "what": [{ "name": "schnitzel" }, { "name": "noodles" }, { "name": "stew" }, { "name": "a salad" }, { "name": "fish" }] }
+    { "id": "eat packed lunch", "years": [1925, 9999], "says": "eats the sandwiches from home", "counts": "eating", "takes": [15, 25], "home": { "lunch": -1 }, "gives": { "food": 0.5, "company": 0.06 }, "joy": 0.15, "join": 9, "draw": { "hard": 0.3 }, "every": 8, "urge": 0.05 },
+    { "id": "eat the bread from home", "years": [0, 1924], "says": "eats bread and cheese out of the cloth, with cold tea", "counts": "eating", "takes": [20, 35], "home": { "lunch": -1 }, "gives": { "food": 0.65, "company": 0.08, "comfort": 0.05 }, "joy": 0.15, "join": 9, "every": 6, "urge": 0.05 },
+    { "id": "buy a roll", "years": [1870, 9999], "says": "buys a roll and eats it standing up", "counts": "eating", "takes": [6, 11], "gives": { "food": 0.32 }, "joy": 0, "costs": 0.7, "every": 5 },
+    { "id": "go without", "years": [0, 1914], "says": "gets half a loaf from somebody at work", "counts": "eating", "takes": [10, 15], "gives": { "food": 0.3, "company": 0.05 }, "joy": -0.1, "costs": 0.3, "every": 5 },
+    { "id": "eat in the canteen", "years": [1915, 9999], "says": "eats {what} with the others at work", "counts": "eating", "takes": [20, 32], "gives": { "food": 0.65, "company": 0.12 }, "joy": 0.2, "costs": 2, "join": 9, "draw": { "warm": 0.3 }, "every": 8, "urge": 0.05, "what": [{ "name": "schnitzel" }, { "name": "noodles", "years": [1960, 9999] }, { "name": "stew" }, { "name": "a salad" }, { "name": "fish" }] }
   ]
 }
