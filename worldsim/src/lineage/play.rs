@@ -16,6 +16,10 @@ const MOST_LINES: usize = 8;
 #[derive(Clone, Copy)]
 pub(super) enum Tell { All, Loud, Own }
 
+// how somebody stands to whoever is played
+fn knows(tie: f32) -> &'static str {
+    match tie { t if t > 0.6 => "loves you", t if t >= 0.3 => "likes you", t if t > 0.1 => "knows you", t if t < -0.4 => "hates you", t if t < -0.1 => "does not like you", _ => "does not know you" }
+}
 pub(super) struct Game<'a> {
     was: Sim<'a>,  // on the last New Year
     then: Sim<'a>, // the year that has begun, with everything done so far
@@ -152,6 +156,9 @@ impl<'a> Game<'a> {
         let mut o = vec!["Done.".to_string()];
         if (now - purse).abs() * CROWNS >= 0.5 {
             o[0] = format!("Done. {} {}; you have {}.", if now > purse { "You got" } else { "It cost" }, crowns((now - purse).abs() * CROWNS), crowns(now * CROWNS));
+        }
+        if let What::Meets(q) = a.what {
+            o[0] = format!("An evening with {}, who {}.", self.who(q), knows(self.now().lives.minds.get(q as usize).map_or(0.0, |m| m.tie(p))));
         }
         if a.what == What::Heeds {
             o[0] = if self.then.signs(self.today).any(|x| x.who == p) { "You do what you can. It does not get better.".into() } else { "You see to it, and it passes.".into() };
@@ -351,8 +358,7 @@ impl<'a> Game<'a> {
         l.sort_by(|a, b| order(*a).total_cmp(&order(*b)).then(a.cmp(b)));
         l.iter().take(MOST_LINES).map(|q| {
             let x = &s.all[*q as usize];
-            let t = tie(*q);
-            let knows = match t { t if t > 0.6 => "loves you", t if t >= 0.3 => "likes you", t if t > 0.1 => "knows you", t if t < -0.4 => "hates you", t if t < -0.1 => "does not like you", _ => "does not know you" };
+            let knows = knows(tie(*q));
             let work = if x.job == NONE { "no work".into() } else if s.firms[x.job as usize].owner == *q { format!("leads {}", s.firm(x.job)) } else { format!("at {}", s.firm(x.job)) };
             format!("{}, {} {}, {}, {work}, {knows}{}", self.who(*q), if x.woman { "f" } else { "m" }, s.age(*q, self.today) as i32, if x.partner == NONE { "single" } else { "married" }, if x.purse > 3.0 { ", well off" } else { "" })
         }).collect()
