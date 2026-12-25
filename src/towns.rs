@@ -1429,7 +1429,7 @@ mod tests {
         let (t, c, b) = (get().expect("people live here"), downtown::get().expect("a city"), people().unwrap());
         let ours = |p: (f32, f32)| c.holds(DVec2::new(p.0 as f64, p.1 as f64));
         let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).count();
-        let at = t.solids.iter().filter(|s| !s.deck).collect::<Vec<_>>();
+        let at = t.solids.iter().filter(|s| !s.deck && s.shop == NO_SHOP).collect::<Vec<_>>();
         let in_it = at.iter().filter(|s| c.holds(s.at)).count();
         let mut spots: Vec<_> = at.iter().map(|s| ((s.at.x * 2.0) as i64, (s.at.y * 2.0) as i64)).collect();
         spots.sort_unstable();
@@ -1484,7 +1484,8 @@ mod tests {
         };
         let (mut k, mut wrong, mut lowest, mut steepest) = (1u32, [0; 6], f32::MAX, 0.0f32);
         let mut rnd = || { k = worldsim::grid::hash(k.wrapping_add(0x9e37_79b9)); (k >> 8) as f32 / 16777216.0 };
-        for s in t.solids.iter().filter(|s| !s.deck) {
+        // (the shops of the city stand in its buildings, on its streets: shops.rs has a test for them)
+        for s in t.solids.iter().filter(|s| !s.deck && s.shop == NO_SHOP) {
             lowest = lowest.min(land_abs(s.at.x, s.at.y).0 - land_abs(s.at.x, s.at.y).1);
             steepest = steepest.max(s.eave - s.foot);
             for _ in 0..4 {
