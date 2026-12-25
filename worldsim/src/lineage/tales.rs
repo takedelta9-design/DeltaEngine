@@ -1,0 +1,276 @@
+// What is to be told of the lives that were played. All of it is read from the books, nothing is made up: a life is what is written down about
+// somebody there. And what is left of them in the world: where they lie, which houses are still theirs, who still speaks of them.
+use super::line::{Came, Life, Line, Now};
+use super::*;
+use crate::people::book::{ad, count, crowns, upper, CROWNS};
+use crate::people::trades::TRADES;
+use crate::people::work::Why;
+
+// one thing that was in a life
+#[derive(Clone, Debug)]
+pub struct Told { pub day: i32, pub weight: f32, pub text: String }
+fn cause_of(c: Cause) -> &'static str {
+    match c {
+        Cause::None => "",
+        Cause::Infancy | Cause::Fever => "of a fever",
+        Cause::Accident => "in an accident",
+        Cause::Childbirth => "in childbirth",
+        Cause::Drowned => "by drowning",
+        Cause::Heart => "of a weak heart",
+        Cause::Age => "of old age",
+        Cause::Plague => "of what went round",
+        Cause::Hunger => "of hunger",
+        Cause::Fire => "in a fire",
+        Cause::Flood => "in the flood",
+        Cause::Killed => "at the hands of somebody else",
+    }
+}
+fn small(n: usize) -> String {
+    ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"].get(n).map_or_else(|| n.to_string(), |s| s.to_string())
+}
+
+impl Sim<'_> {
+    fn first_name(&self, p: u32) -> String {
+        self.called(p).split(' ').next().unwrap_or("").into()
+    }
+    // everything the books know of somebody between two days
+    pub(super) fn went_through(&self, line: &Line, p: u32, from: i32, to: i32) -> Vec<Told> {
+        let mut o: Vec<Told> = vec![];
+        let mut say = |day: i32, weight: f32, text: String| if (from..=to).contains(&day) { o.push(Told { day, weight, text }) };
+        let q = &self.all[p as usize];
+        for e in &self.events {
+            match e.kind {
+                Kind::Wed if e.a == p || e.b == p => say(e.day, 0.9, format!("married {}", self.called(if e.a == p { e.b } else { e.a }))),
+                Kind::Taken if e.b == p => say(e.day, 0.7, format!("took in {}, {} years old", self.called(e.a), self.age(e.a, e.day) as i32)),
+                Kind::Taken if e.a == p => say(e.day, 0.9, format!("was taken in by {}", self.called(e.b))),
+                Kind::Move if e.a == p => say(e.day, 0.4, format!("moved to {}", self.places[e.place as usize].name)),
+                _ => {}
+            }
+        }
+        for k in &q.kids {
+            let x = &self.all[*k as usize];
+            say(x.born, 0.8, format!("{} was born", self.first_name(*k)));
+            if x.died != ALIVE {
+                say(x.died, 0.9, format!("lost {}, {} years old", self.first_name(*k), self.age(*k, x.died) as i32));
+            }
+        }
+        for m in [q.mother, q.father, q.last].into_iter().filter(|m| *m != NONE) {
+            let x = &self.all[m as usize];
+            if x.died != ALIVE {
+                let who = if m == q.last { "" } else if x.woman { "the mother, " } else { "the father, " };
+                say(x.died, 0.85, format!("lost {who}{}", self.called(m)));
+            }
+        }
+        for m in [q.mother, q.father].into_iter().filter(|m| *m != NONE).take(1) {
+            for k in self.all[m as usize].kids.iter().filter(|k| **k != p) {
+                let x = &self.all[*k as usize];
+                say(x.born, 0.5, format!("got a {}, {}", if x.woman { "sister" } else { "brother" }, self.first_name(*k)));
+            }
+        }
+        let mut led: Vec<u32> = vec![];
+        for x in self.spells.iter().filter(|x| x.who == p) {
+            let (f, g) = (self.firm(x.firm), &self.firms[x.firm as usize]);
+            if g.founder == p && x.from == g.from {
+                say(x.from, 1.0, format!("opened {f}"));
+            } else if x.boss {
+                say(x.from, 0.9, format!("took over {f}"));
+            } else if !led.contains(&x.firm) {
+                say(x.from, 0.4, format!("began at {f}"));
+            }
+            led.push(x.firm);
+            match x.why {
+                Why::Closed if x.boss => say(x.to, 0.9, format!("{f} went under")),
+                Why::Closed => say(x.to, 0.45, format!("lost the work when {f} closed")),
+                Why::LetGo => say(x.to, 0.4, format!("was let go by {f}")),
+                Why::Sacked => say(x.to, 0.6, format!("was thrown out of {f}")),
+                Why::Quit if x.boss => say(x.to, 0.6, format!("gave up {f}")),
+                _ => {}
+            }
+        }
+        let mut whose: HashMap<u32, u32> = HashMap::new();
+        for d in &self.deals {
+            let place = || self.places[self.homes[d.home as usize].place as usize].name.clone();
+            let much = |v: f32| crowns(v * CROWNS);
+            let old = if d.how.owns() { whose.insert(d.home, d.to).unwrap_or(NONE) } else { NONE };
+            if d.to == p {
+                match d.how {
+                    Got::Bought if self.homes[d.home as usize].who.contains(&p) || self.went_to(p, d.home) => say(d.day, 0.85, format!("bought the house in {} they lived in, for {}", place(), much(d.price))),
+                    Got::Bought => say(d.day, 0.6, format!("bought a house in {} for {}", place(), much(d.price))),
+                    Got::Built => say(d.day, 0.9, format!("had a house built in {} for {}", place(), much(d.price))),
+                    Got::Left => say(d.day, 0.6, format!("was left a house in {}", place())),
+                    Got::Out => say(d.day, 0.9, "was put out of the house".into()),
+                    _ => {}
+                }
+            } else if old == p && d.how == Got::Bought {
+                say(d.day, 0.5, format!("sold a house in {} for {}", place(), much(d.price)));
+            }
+        }
+        for c in self.cases.iter().filter(|c| c.who == p && c.day != fallen::NEVER) {
+            say(c.shows, 0.3, format!("had the {}", GERMS[self.strains[c.strain as usize].germ as usize].name));
+        }
+        for t in self.line.tales.iter().filter(|t| t.about == p && !t.text.starts_with("opened ")) {
+            say(t.day, 1.0, t.text.clone());
+        }
+        let _ = line;
+        // (the same thing once a year is enough)
+        o.sort_by(|a, b| a.day.cmp(&b.day).then(a.text.cmp(&b.text)));
+        o.dedup_by(|a, b| a.text == b.text && a.day - b.day < YEAR);
+        o
+    }
+    fn went_to(&self, p: u32, h: u32) -> bool {
+        self.all[p as usize].home == h
+    }
+    // how somebody stands: what they have, and what that means among all others
+    pub(super) fn stands_there(&self, much: f32, at: usize, of: usize) -> String {
+        let share = at as f32 / of.max(1) as f32;
+        let place = match at { 1 => "the richest of all".into(), 2..=20 => format!("number {at} of {}", thousands(of)), _ if share < 0.5 => format!("richer than {} of 100", ((1.0 - share) * 100.0) as i32), _ => format!("poorer than {} of 100", (share * 100.0) as i32) };
+        format!("{}, {place}", crowns(much.max(0.0) * CROWNS))
+    }
+    // One life, as somebody would tell it
+    pub(super) fn tells_life(&self, line: &Line, life: usize) -> String {
+        let l: &Life = &line.lives[life];
+        let (p, q) = (l.who, &self.all[l.who as usize]);
+        let she = if q.woman { "she" } else { "he" };
+        let end = if q.died == ALIVE { self.now() + YEAR } else { q.died };
+        let name = self.called(p);
+        let mut o = format!("{name}, born {}{}", ad(q.born), if q.died == ALIVE { String::new() } else { format!(", died {}", ad(q.died)) });
+        o += ".\n";
+        // ---- how it began
+        let home = &self.places[self.homes[q.home as usize].place as usize].name;
+        o += &match l.came {
+            Came::First => format!("{} is {} and lives in {home} when it begins in {}, with next to nothing.", self.first_name(p), self.age(p, l.from) as i32, ad(l.from)),
+            Came::Heir => {
+                let before = line.lives[..life].iter().rev().find(|b| b.player == l.player).unwrap().who;
+                let b = &self.all[before as usize];
+                let of = if b.kids.contains(&p) { format!("{} of {}", if q.woman { "the daughter" } else { "the son" }, self.called(before)) } else if b.last == p || q.last == before { format!("{} of {}", if q.woman { "the widow" } else { "the widower" }, self.called(before)) } else if self.line.ends.iter().any(|e| e.who == before && e.goes == Goes::Will) { format!("whom {} named", self.called(before)) } else { format!("who came after {}", self.called(before)) };
+                format!("{}, {of}, is {} when {she} goes on in {}.", upper(&self.first_name(p)), self.age(p, l.from) as i32, ad(l.from))
+            }
+            Came::Again => {
+                let [m, f] = [q.mother, q.father].map(|m| if m == NONE { "somebody nobody knows".into() } else { self.called(m) });
+                format!("Nothing is left of the life before. {} grew up as the child of {m} and {f}, and is {} in {}.", self.first_name(p), self.age(p, l.from) as i32, ad(l.from))
+            }
+        };
+        // ---- what weighs most of what came
+        let mut t = self.went_through(line, p, l.from, end);
+        if t.len() > 14 {
+            let mut w: Vec<f32> = t.iter().map(|t| t.weight).collect();
+            w.sort_by(|a, b| b.total_cmp(a));
+            let least = w[13];
+            let mut left = 14 - w.iter().take(14).filter(|x| **x > least).count();
+            t.retain(|t| t.weight > least || t.weight == least && { left = left.wrapping_sub(1); left < 14 });
+        }
+        let mut last = 0;
+        for t in &t {
+            let y = ad(t.day);
+            // (a name, or something of its own, begins a sentence for itself)
+            let text = if t.text.ends_with(" was born") || t.text.ends_with(" went under") { t.text.clone() } else { format!("{} {}", upper(she), t.text) };
+            o += &if y == last { format!(" {text}.") } else { format!(" In {y}: {text}.") };
+            last = y;
+        }
+        // ---- how it stood
+        if l.best.1 > 0 {
+            o += &format!(" At the best of times {she} had {} ({}).", self.stands_there(l.rich.0, l.best.0, l.best.1), ad(l.rich.1));
+        }
+        if q.died == ALIVE {
+            let (at, of) = self.rank(p);
+            o += &format!(" Now, in {}, {she} is {} and has {}.", ad(end), self.age(p, end) as i32, self.stands_there(self.riches(p), at, of));
+            let (goes, _, next) = self.comes_after(p, q.partner, end);
+            o += &if next == NONE { " Nobody would come after them.".into() } else { format!(" After {}: {}{}.", if q.woman { "her" } else { "him" }, self.called(next), if goes == Goes::Will { ", by will" } else { "" }) };
+        } else {
+            let how = self.lives.how.get(&p).map(|h| self.lives.texts[self.lives.past[*h as usize].text as usize].replace("{by}", "somebody"));
+            o += &format!(" {} died {}, {} years old{}.", upper(she), cause_of(q.cause), self.age(p, q.died) as i32, how.filter(|h| !h.contains('{') && !h.starts_with("at the hands")).map_or(String::new(), |h| format!(": {h}")));
+            if let Some(e) = self.line.ends.iter().rev().find(|e| e.who == p) {
+                let mut has = vec![];
+                if e.houses > 0 { has.push(count(e.houses as usize, "house", "houses")) }
+                if e.firms > 0 { has.push(count(e.firms as usize, "business", "businesses")) }
+                has.push(crowns(e.purse * CROWNS));
+                let has = if has.len() > 1 { format!("{} and {}", has[..has.len() - 1].join(", "), has[has.len() - 1]) } else { has.remove(0) };
+                let to = match e.goes {
+                    Goes::Will => format!("went to {}, as the will said", self.called(e.to[0])),
+                    Goes::Partner => format!("went to {}, who had been married to {}", self.called(e.to[0]), if q.woman { "her" } else { "him" }),
+                    Goes::Children if e.to.len() == 1 => format!("went to {}, the only child", self.called(e.to[0])),
+                    Goes::Children => format!("was divided among {} children", small(e.to.len())),
+                    Goes::Law if e.to.len() == 1 => format!("went to {}, of the family", self.called(e.to[0])),
+                    Goes::Law => format!("was divided among {} of the family", small(e.to.len())),
+                    Goes::Nobody => "went to the parish, for there was nobody".into(),
+                };
+                let much = if e.debts > 0.01 { format!(", and {} were still owed", crowns(e.debts * CROWNS)) } else { String::new() };
+                o += &format!(" What {she} left, {has}, {to}{much}.");
+            }
+        }
+        o + "\n"
+    }
+    // The way to 21 of somebody nobody has seen as a child: a line for each year. Where nothing is written down about them it says what was going on
+    pub(super) fn grew_up(&self, line: &Line, life: usize) -> Vec<(i32, String)> {
+        let l = &line.lives[life];
+        let q = &self.all[l.who as usize];
+        let t = self.went_through(line, l.who, q.born + 1, l.from - 1);
+        let she = if q.woman { "she" } else { "he" };
+        let before = line.lives[..life].iter().rev().find(|b| b.player == l.player);
+        (ad(q.born)..ad(l.from)).map(|y| {
+            let mut o = if y == ad(q.born) {
+                let m = [q.mother, q.father].iter().filter(|m| **m != NONE).map(|m| self.called(*m)).collect::<Vec<_>>().join(" and ");
+                format!("{} is born in {} to {m}.", self.first_name(l.who), self.places[q.from as usize].name)
+            } else {
+                match t.iter().filter(|t| ad(t.day) == y).max_by(|a, b| a.weight.total_cmp(&b.weight)) {
+                    Some(t) => format!("{}, {}: {she} {}.", self.first_name(l.who), y - ad(q.born), t.text),
+                    None => self.news.iter().filter(|n| ad(n.day) == y).max_by(|a, b| a.weight.total_cmp(&b.weight)).map_or("A quiet year.".into(), |n| n.text.clone()),
+                }
+            };
+            // what has become of the life before
+            if let Some(b) = before {
+                if let Some(d) = self.deals.iter().rev().filter(|d| ad(d.day) == y && d.how == Got::Bought).find(|d| self.deals.iter().any(|e| e.home == d.home && e.to == b.who && e.how.owns())) {
+                    o += &format!(" The house that was {}'s is sold to {}.", self.called(b.who), if d.to == NONE { "the parish".into() } else { self.called(d.to) });
+                }
+            }
+            (y, o)
+        }).collect()
+    }
+    // What is still to be seen of somebody who was played
+    pub(super) fn left_of(&self, p: u32) -> Vec<String> {
+        let q = &self.all[p as usize];
+        let mut o = vec![];
+        if q.died != ALIVE {
+            o.push(format!("lies in {}: {}, {} to {}", self.places[self.place(p) as usize].name, self.called(p), ad(q.born), ad(q.died)));
+        }
+        let n = self.deals.iter().filter(|d| d.to == p && matches!(d.how, Got::Built | Got::Raised) && self.homes[d.home as usize].to == ALIVE).count();
+        if n > 0 { o.push(format!("{} built for them still {}", count(n, "house", "houses"), if n == 1 { "stands" } else { "stand" })) }
+        for (i, _) in self.firms.iter().enumerate().filter(|f| f.1.founder == p && f.1.to == ALIVE) {
+            o.push(format!("{} is still open", self.firm(i as u32)));
+        }
+        let (mut good, mut bad) = (0, 0);
+        for k in &self.living {
+            match self.lives.minds.get(*k as usize).map_or(0.0, |m| m.tie(p)) { t if t > 0.25 => good += 1, t if t < -0.25 => bad += 1, _ => {} }
+        }
+        if q.died != ALIVE && good > 0 { o.push(format!("{} who still think well of them", count(good, "person", "people"))) }
+        if q.died != ALIVE && bad > 0 { o.push(format!("{} who have not forgiven them", count(bad, "person", "people"))) }
+        let day = self.now() + YEAR;
+        if let Some(t) = self.line.tales.iter().filter(|t| t.about == p && t.now(day) > 0.1).max_by(|a, b| a.now(day).total_cmp(&b.now(day))) {
+            o.push(format!("people in {} still say that {} {}", self.places[t.place as usize].name, if q.woman { "she" } else { "he" }, t.text));
+        }
+        o
+    }
+    // The family book: every life one after the other, what is left of it, and who comes next
+    pub(super) fn family_book(&self, line: &Line) -> String {
+        let mut o = String::new();
+        for k in 0..line.now.len() {
+            if line.now.len() > 1 { o += &format!("==== Player {}\n\n", k + 1) }
+            for (i, l) in line.lives.iter().enumerate().filter(|l| l.1.player == k) {
+                o += &self.tells_life(line, i);
+                let left = self.left_of(l.who);
+                if !left.is_empty() { o += &format!("  ({})\n", left.join("; ")) }
+                o.push('\n');
+            }
+            o += &match line.now[k] {
+                Now::Plays(_) => String::new(),
+                Now::Waits(p) => format!("{} is {} and will go on when of age.\n", self.called(p), self.age(p, self.now() + YEAR) as i32),
+                Now::Unborn { since, .. } => format!("Nobody was left after {}. Somebody born since then will be the next.\n", ad(since)),
+            };
+        }
+        o
+    }
+}
+// what a business makes, for whoever thinks about opening one
+pub(super) fn kinds(year: i32) -> impl Iterator<Item = usize> {
+    (0..TRADES.len()).filter(move |k| !TRADES[*k].public && TRADES[*k].from <= year)
+}

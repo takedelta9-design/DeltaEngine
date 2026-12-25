@@ -138,7 +138,10 @@ impl Sim<'_> {
         staff.iter().for_each(|p| self.all[*p as usize].purse += cost * 0.10 / staff.len() as f32);
     }
     // they would rather let a house than sell it
-    fn keeps(&self, p: u32) -> bool {
+    pub(super) fn keeps(&self, p: u32) -> bool {
+        if self.ours(p) {
+            return true; // that is for the player to say
+        }
         let q = &self.all[p as usize];
         q.traits[2] as f32 / 31.0 + if q.owns.len() > 2 { 0.35 } else { 0.0 } + if q.purse > 2.0 { 0.15 } else if q.purse < 0.1 { -0.5 } else { 0.0 } > 0.78
     }
@@ -312,7 +315,7 @@ impl Sim<'_> {
         let e = &mut self.estate;
         for p in &self.living {
             let q = &self.all[*p as usize];
-            if q.purse > RICH && q.born + 21 * YEAR < (self.year - 1) * YEAR {
+            if q.purse > RICH && q.born + 21 * YEAR < (self.year - 1) * YEAR && !self.line.held.contains(p) {
                 e.rich[self.homes[q.home as usize].place as usize].push(*p);
             }
         }
@@ -326,7 +329,7 @@ impl Sim<'_> {
         }
     }
     // everything there is in purses, chests and tills
-    fn money(&self) -> f64 {
+    pub(super) fn money(&self) -> f64 {
         self.living.iter().map(|p| self.all[*p as usize].purse as f64).sum::<f64>() + self.places.iter().map(|p| p.chest as f64).sum::<f64>() + self.firms.iter().filter(|f| f.to == ALIVE).map(|f| f.money as f64).sum::<f64>()
     }
     // The year of the houses: what they are worth, the rents, who is behind with them, who buys
@@ -468,10 +471,11 @@ impl Sim<'_> {
             return earned;
         }
         // to buy it
+        let fixed = self.ours(owner) || who.iter().any(|p| self.holds(*p)); // (the player buys, sells and moves, nobody else)
         let price = self.worth(h);
         let purse = self.purse_of(&grown);
         let poor = self.all[owner as usize].purse < 0.1;
-        if purse > price * 1.12 && d.luck(if poor { 0.6 } else if self.keeps(owner) { 0.04 } else { 0.22 }) {
+        if !fixed && purse > price * 1.12 && d.luck(if poor { 0.6 } else if self.keeps(owner) { 0.04 } else { 0.22 }) {
             if let Some(day) = when(self, d, &grown) {
                 self.buys(h, &grown, price, day);
                 grown.iter().for_each(|p| { self.mark(*p, JOY, thing("house"), 0.3, day, NONE, "the house is their own at last", NONE); });
@@ -480,7 +484,7 @@ impl Sim<'_> {
             }
         }
         // who could buy one buys the best there is
-        if purse > USUAL * self.places[self.homes[h as usize].place as usize].dear * 1.6 && d.luck(0.12) {
+        if !fixed && purse > USUAL * self.places[self.homes[h as usize].place as usize].dear * 1.6 && d.luck(0.12) {
             if let Some(day) = when(self, d, &who) {
                 let (place, key) = (self.homes[h as usize].place, self.key(head));
                 let new = self.roof(place, &who, day, key);

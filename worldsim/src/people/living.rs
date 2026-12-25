@@ -38,14 +38,15 @@ impl Passed<'_> {
 }
 // A world that goes on. It is worked out a year at a time, from what was known at the end of the year before, and shown as far as it has come
 pub struct Living {
-    dir: PathBuf,
-    library: PathBuf,
+    pub(super) dir: PathBuf,
+    pub(super) library: PathBuf,
     pub(super) kept: Vec<u8>, // how it stood at the end of a year
-    year: i32,     // which one, counted from 1
+    pub(super) year: i32, // which one, counted from 1
     pub(super) laid: Laid,
     pub(super) view: View,
-    deeds: Vec<Deed>, // what the player did, from the first day of the game on
-    falls: Vec<Fall>, // and who was killed since then, by whomever
+    pub(super) deeds: Vec<Deed>, // what the player did, from the first day of the game on
+    pub(super) falls: Vec<Fall>, // and who was killed since then, by whomever
+    pub(super) acts: Vec<lineage::Act>, // what those did who are played
     city: Option<City>, // as it was on the morning of the last book
 }
 impl Living {
@@ -60,7 +61,7 @@ impl Living {
         let mut o = vec![];
         flate2::read::ZlibDecoder::new(z).read_to_end(&mut o).ok()?;
         let o = &mut o.as_slice();
-        Some(Living { dir: dir.into(), library: library.into(), year: Sim::year_of(kept)?, kept: kept.to_vec(), laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![], falls: vec![], city: None })
+        Some(Living { dir: dir.into(), library: library.into(), year: Sim::year_of(kept)?, kept: kept.to_vec(), laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![], falls: vec![], acts: vec![], city: None })
     }
     // All of it as it was on the last New Year. What the player has done since then (`did`, `fell`) is not in it
     pub fn write(&self, file: &Path) -> Result<(), End> {
@@ -79,19 +80,22 @@ impl Living {
     pub fn goes_to(&mut self, ad: i32, seen: &mut dyn FnMut(&Passed) -> bool) -> bool {
         let Ok(land) = Land::read(&self.dir, &self.library) else { return false };
         let Some(mut s) = Sim::again(&land, &self.kept) else { return false };
-        (s.lives.deeds, s.lives.falls) = (self.deeds.clone(), self.falls.clone());
+        (s.lives.deeds, s.lives.falls, s.line.acts) = (self.deeds.clone(), self.falls.clone(), self.acts.clone());
         let mut on = true;
         while on && s.year < ad - FIRST {
             s.goes_on();
-            self.laid = self.laid.later(&s);
-            let mut news: Vec<&News> = s.news.iter().filter(|n| n.day >= s.now()).collect();
-            news.sort_by(|a, b| b.weight.total_cmp(&a.weight));
-            on = seen(&Passed { ad: said(s.year), people: s.living.len(), city: s.places[s.city()].pop, news: news.iter().map(|n| n.text.as_str()).collect() });
+            on = self.passed(&s, seen);
         }
         if s.year != self.year {
             (self.kept, self.year) = (s.keep(), s.year);
         }
         on
+    }
+    pub(super) fn passed(&mut self, s: &Sim, seen: &mut dyn FnMut(&Passed) -> bool) -> bool {
+        self.laid = self.laid.later(s);
+        let mut news: Vec<&News> = s.news.iter().filter(|n| n.day >= s.now()).collect();
+        news.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+        seen(&Passed { ad: said(s.year), people: s.living.len(), city: s.places[s.city()].pop, news: news.iter().map(|n| n.text.as_str()).collect() })
     }
     // The player has seen to somebody's trouble. The book of the next morning knows of it, and all that follows does
     pub fn did(&mut self, d: Deed) {
@@ -115,11 +119,14 @@ impl Living {
         }
         let land = Land::read(&self.dir, &self.library).ok()?;
         let mut was = Sim::again(&land, &self.kept)?;
-        (was.lives.deeds, was.lives.falls) = (self.deeds.clone(), self.falls.clone());
+        (was.lives.deeds, was.lives.falls, was.line.acts) = (self.deeds.clone(), self.falls.clone(), self.acts.clone());
         let mut then = was.clone();
         then.goes_on();
+        self.book_of(&was, then, today)
+    }
+    pub(super) fn book_of(&mut self, was: &Sim, then: Sim, today: i32) -> Option<Book> {
         let laid = self.laid.later(&then);
-        let mut now = then.clone().morning(&was, today);
+        let mut now = then.clone().morning(was, today);
         now.places.iter_mut().zip(&laid.at).for_each(|(p, q)| p.at = *q);
         let mut b = Self::shown(&now, &laid, self.view, today)?;
         b.ahead = then.ahead(&now, &laid, &b);
@@ -268,7 +275,10 @@ impl Sim<'_> {
         }
         // what grew bit by bit has grown as far as the year has come
         let t = (today - start) as f32 / YEAR as f32;
-        s.all.iter_mut().zip(&was.all).filter(|_| t < 1.0).for_each(|(p, w)| p.purse = w.purse + (p.purse - w.purse) * t);
+        // (what somebody was given or paid was so on that day)
+        let paid: HashMap<u32, (f32, f32)> = s.line.paid.iter().map(|x| (x.1, s.paid(x.1, today))).collect();
+        let paid = |k: usize| paid.get(&(k as u32)).copied().unwrap_or((0.0, 0.0));
+        s.all.iter_mut().enumerate().zip(&was.all).filter(|_| t < 1.0).for_each(|((k, p), w)| { let (all, sofar) = paid(k); p.purse = w.purse + (p.purse - w.purse - all) * t + sofar; });
         s.living = alive;
         self
     }
