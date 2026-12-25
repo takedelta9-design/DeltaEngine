@@ -894,6 +894,7 @@ impl Eye {
     pub fn sun(&self, q: &wgpu::Queue, k: usize, m: Mat4) {
         q.write_buffer(&self.suns[k], 0, bytemuck::cast_slice(&m.to_cols_array()));
     }
+    // what stands in the streets, whose trees move in the wind
     pub fn cast(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
         let o = self.seen.borrow();
         if !o.casc[0].is_empty() {
@@ -901,6 +902,10 @@ impl Eye {
             p.set_bind_group(0, &self.kit_sun[k], &[]);
             self.things(c, p, &o.casc[0]);
         }
+    }
+    // the houses: they stand still, and what they throw is kept (near.rs)
+    pub fn cast_houses(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
+        let o = self.seen.borrow();
         p.set_pipeline(&c.pipe_part_sun);
         p.set_bind_group(0, &self.part_sun[k], &[]);
         (0..2).for_each(|n| self.parts(c, p, n, &o.dark[0][n]));

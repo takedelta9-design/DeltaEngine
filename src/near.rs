@@ -6,7 +6,7 @@ use crate::view::{Kind, Own, Swap, Twin};
 
 const NRES: u32 = 2048; // sun maps
 const HRES: u32 = 1024; // maps of hidden sky
-const R: [f32; 3] = [18.0, 64.0, 14.0]; // half width of the sun maps in metres
+pub const R: [f32; 3] = [18.0, 64.0, 14.0]; // half width of the sun maps in metres
 const TREES: u32 = 256; // trees per variant in a map (as in neartree.wgsl)
 #[derive(Clone)]
 pub struct Near {
@@ -18,8 +18,9 @@ pub struct Near {
     sky_l: Vec<wgpu::TextureView>,
     hgt_l: Vec<wgpu::TextureView>,
     sun_t: wgpu::Texture,
-    still: wgpu::Texture, // the wide map without people, birds and houses: they are drawn anew over a copy of it
-    key: std::cell::Cell<[f32; 7]>,
+    still: wgpu::Texture, // of layer 0 and 1 what does not move by itself: people, birds and (in layer 0) plants are drawn anew over a copy of it
+    key: std::cell::Cell<[[f32; 7]; 2]>, // what it was drawn for
+    age: std::cell::Cell<[u32; 2]>,      // and how many pictures ago
     moves: std::cell::Cell<f32>, // Props::moves when the wide map was drawn
     sky_key: std::cell::Cell<[[f32; 8]; 2]>, // what the maps of hidden sky were drawn for
     empty_cleared: std::cell::Cell<[bool; 2]>,
@@ -32,6 +33,7 @@ pub struct Scene<'a> {
     pub flora: Option<&'a flora::Flora>,
     pub fresh: bool, // draw all of it even if nothing has changed
     pub always: bool, // somebody walks or flies in the wide map: it needs a clean start
+    pub built: &'a dyn Fn(&mut wgpu::CommandEncoder, &wgpu::TextureView, usize, Mat4), // draws houses into a layer
     pub trees: bool,
     pub props: Option<&'a props::Props>,
     pub land: &'a tess::Tess,
@@ -50,6 +52,7 @@ impl Twin for Near {
             sun_t: self.sun_t.twin(s),
             still: self.still.twin(s),
             key: Default::default(),
+            age: Default::default(),
             moves: Default::default(),
             sky_key: Default::default(),
             empty_cleared: Default::default(),
@@ -78,19 +81,19 @@ impl Near {
         };
         let (copy, none) = (wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST, wgpu::TextureUsages::empty());
         let (sun, sun_l, sun_t) = mk("near sun", NRES, 3, wgpu::TextureFormat::Depth32Float, copy);
-        let (_, _, still) = mk("near sun, wide, without people", NRES, 1, wgpu::TextureFormat::Depth32Float, copy);
+        let (_, _, still) = mk("near sun, what stands still", NRES, 2, wgpu::TextureFormat::Depth32Float, copy);
         let (hgt, hgt_l, _) = mk("near heights", HRES, 2, wgpu::TextureFormat::R16Float, none);
         let (sky, sky_l, _) = mk("near sky", HRES, 2, wgpu::TextureFormat::R8Unorm, none);
         let ub = d.own_buffer(&wgpu::BufferDescriptor { label: Some("near maps"), size: 256, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Near { sun, sky, ub, sun_l, sky_l, hgt, hgt_l, sun_t, still, moves: Default::default(), sky_key: Default::default(), key: Default::default(), empty_cleared: std::cell::Cell::new([false; 2]) }
+        Near { sun, sky, ub, sun_l, sky_l, hgt, hgt_l, sun_t, still, moves: Default::default(), sky_key: Default::default(), key: Default::default(), age: Default::default(), empty_cleared: std::cell::Cell::new([false; 2]) }
     }
     pub fn off(&self, q: &wgpu::Queue) {
-        if self.key.replace([0.0; 7]) != [0.0; 7] {
+        if self.key.replace(Default::default())[1] != [0.0; 7] {
             q.write_buffer(&self.ub, 240, bytemuck::cast_slice(&[0.0f32; 4]));
         }
     }
-    // places the maps ahead of the camera; returns whether the wide one has to be drawn, the layer 0/1 sun matrices and the middles of the maps
-    fn aim(&self, q: &wgpu::Queue, s: &Scene) -> (bool, [Mat4; 2], [[f32; 2]; 2]) {
+    // places the maps ahead of the camera; returns which of the first two have to be drawn from the beginning, their sun matrices and middles
+    fn aim(&self, q: &wgpu::Queue, s: &Scene) -> ([bool; 2], [Mat4; 2], [[f32; 2]; 2]) {
         let (cam, sun) = (s.cam, s.sun);
         let flat = Vec3::new(cam.fwd.x, 0.0, cam.fwd.z).normalize_or_zero();
         let (rl, mut u) = (Vec3::Y.cross(sun).normalize(), [0.0f32; 64]);
@@ -121,11 +124,11 @@ impl Near {
             u[l * 16..(l + 1) * 16].copy_from_slice(&m.to_cols_array());
             u[48 + l * 4..48 + (l + 1) * 4].copy_from_slice(&[cx, cz, r * 0.7, r]);
         }
-        let key = [u[52], u[53], sun.x, sun.y, sun.z, s.gen + 1.0, s.debris];
+        let key = [0, 1].map(|l| [u[48 + l * 4], u[49 + l * 4], sun.x, sun.y, sun.z, s.gen + 1.0, s.debris]);
         u[60..64].copy_from_slice(&[1.0, s.grass.is_some() as u32 as f32, 0.0, 0.0]);
         q.write_buffer(&self.ub, 0, bytemuck::cast_slice(&u));
         let old = self.key.replace(key);
-        (s.fresh || old != key, mats, [[u[48], u[49]], [u[52], u[53]]])
+        (std::array::from_fn(|l| s.fresh || old[l] != key[l]), mats, [[u[48], u[49]], [u[52], u[53]]])
     }
     pub fn sun_layer(&self, k: usize) -> &wgpu::TextureView {
         &self.sun_l[k]
@@ -136,19 +139,27 @@ impl Near {
         self.sky_key.set(all);
         old
     }
-    // the wide sun map as it is without people: put away, or taken out again
-    fn copy(&self, e: &mut wgpu::CommandEncoder, back: bool) {
-        let at = |texture, z| wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z }, aspect: wgpu::TextureAspect::All };
-        let (map, still) = (at(&self.sun_t, 1), at(&self.still, 0));
+    // a sun map as it is before what moves is drawn into it: put away, or taken out again
+    fn copy(&self, e: &mut wgpu::CommandEncoder, k: usize, back: bool) {
+        let at = |texture| wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: k as u32 }, aspect: wgpu::TextureAspect::All };
+        let (map, still) = (at(&self.sun_t), at(&self.still));
         let (from, to) = if back { (still, map) } else { (map, still) };
         e.copy_texture_to_texture(from, to, wgpu::Extent3d { width: NRES, height: NRES, depth_or_array_layers: 1 });
     }
-    // returns whether people and houses have to be drawn into the wide map as well, and the sun's matrices of both
+    // returns whether people have to be drawn into the wide map as well, and the sun's matrices of both
     pub fn draw(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, cast: &Casters, s: &Scene) -> (bool, [Mat4; 2]) {
-        let (mut wide, mats, mid) = self.aim(q, s);
+        let ([mut close, mut wide], mats, mid) = self.aim(q, s);
         let moves = s.props.map_or(0.0, |p| p.moves());
         // things that somebody moved show in it no later than people do
         wide |= s.always && self.moves.get() != moves;
+        // (a house that was still being loaded must not be missing for long)
+        let mut age = self.age.get().map(|a| a + 1);
+        close |= age[0] > 240;
+        wide |= age[1] > 240;
+        for (a, new) in age.iter_mut().zip([close, wide]) {
+            if new { *a = 0 }
+        }
+        self.age.set(age);
         if wide {
             self.moves.set(moves);
         }
@@ -165,7 +176,7 @@ impl Near {
         for k in 0..3 {
             if k == 1 && !wide {
                 if s.always && sun_up {
-                    self.copy(e, true);
+                    self.copy(e, 1, true);
                 }
                 continue;
             }
@@ -194,39 +205,53 @@ impl Near {
                 }
             }
             if sun_up {
-                let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("near sun"),
-                    color_attachments: &[],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &self.sun_l[k],
-                        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
+                let onto = |e: &mut wgpu::CommandEncoder, clear: bool, show: &dyn Fn(&mut wgpu::RenderPass)| {
+                    show(&mut e.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("near sun"),
+                        color_attachments: &[],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &self.sun_l[k],
+                            depth_ops: Some(wgpu::Operations { load: if clear { wgpu::LoadOp::Clear(1.0) } else { wgpu::LoadOp::Load }, store: wgpu::StoreOp::Store }),
+                            stencil_ops: None,
+                        }),
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    }))
+                };
                 if k == 2 {
-                    if s.grass.is_some() {
-                        cast.grass(&mut p);
-                    }
+                    onto(e, true, &|p| if s.grass.is_some() { cast.grass(p) });
                     continue;
                 }
-                s.land.shade(&mut p, k);
-                if let Some(pr) = s.props {
-                    pr.near_draw(&mut p, k, false);
+                let plants = |p: &mut wgpu::RenderPass| {
+                    if let Some(pr) = s.props {
+                        pr.near_draw(p, k, false);
+                    }
+                    if let Some(f) = s.flora {
+                        f.draw(p, k);
+                    }
+                    if s.trees {
+                        cast.trees(p, k);
+                    }
+                };
+                // the land and the houses stand still, and so do the plants in the wide map (mesh.wgsl, vs_ntree)
+                if [close, wide][k] {
+                    onto(e, true, &|p| {
+                        s.land.shade(p, k);
+                        if k == 1 {
+                            plants(p);
+                        }
+                    });
+                    (s.built)(e, &self.sun_l[k], k, mats[k]);
+                    self.copy(e, k, false);
+                } else {
+                    self.copy(e, k, true);
                 }
-                if let Some(f) = s.flora {
-                    f.draw(&mut p, k);
-                }
-                if s.trees {
-                    cast.trees(&mut p, k);
+                if k == 0 {
+                    onto(e, false, &plants);
                 }
             } else if k == 2 {
                 continue;
-            }
-            if k == 1 && sun_up {
-                self.copy(e, false);
             }
             if s.props.is_some() && !sky {
                 continue;

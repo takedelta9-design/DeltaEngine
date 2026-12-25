@@ -1,0 +1,249 @@
+// `treeworld speed` (speed.bat): what a picture costs on this computer, for one player and for two. No window, nothing is saved, nobody hears
+// anything; it ends by itself. Somebody stands and walks along the street before a house in the middle of the largest town, seen from behind, by
+// day and by night, once seen from above and once without FSR; then a second one comes, first to the same street and then three kilometres off.
+// The picture is made exactly as the game makes it (seat.rs, frame_two).
+// What came of it: out/speed.txt. --w --h --scale as ever; WARM and SHOTS (seconds, pictures) for a quick look.
+use super::*;
+use glam::{DVec2, Vec2};
+use seat::{Seat, Table, Wish};
+
+const DT: f32 = 1.0 / 60.0;
+const FAR: f64 = 3000.0; // so far off the second one stands in the end
+#[derive(Clone, Copy, PartialEq)]
+enum Second {
+    None,
+    Here,
+    Away,
+}
+impl Second {
+    fn who(self) -> &'static str {
+        if self == Second::None { "1 player" } else { "2 players" }
+    }
+}
+struct Look {
+    name: &'static str,
+    second: Second,
+    hour: f64,
+    walks: bool,
+    over: bool,
+    fsr: bool,
+}
+const fn look(name: &'static str, second: Second, hour: f64, walks: bool) -> Look {
+    Look { name, second, hour, walks, over: false, fsr: true }
+}
+const LOOKS: [Look; 8] = [
+    look("noon", Second::None, 12.4, false),
+    look("walks", Second::None, 12.4, true),
+    Look { over: true, ..look("from above", Second::None, 12.4, false) },
+    Look { fsr: false, ..look("no FSR", Second::None, 12.4, false) },
+    look("night", Second::None, 23.0, false),
+    look("walk", Second::Here, 12.4, true),
+    look("night", Second::Here, 23.0, false),
+    look("3 km apart", Second::Away, 12.4, true),
+];
+// what one of LOOKS came to
+struct Row {
+    look: &'static Look,
+    parts: Vec<(&'static str, f64)>, // ms of the graphics card
+    ms: Vec<f32>, // from one picture to the next, sorted
+    cpu: f32,     // of it the program itself, until the picture is handed over
+    people: usize,
+    mb: Option<f64>, // what the program has on the card
+}
+
+struct Go<'a> {
+    r: &'a mut Renderer,
+    st: studio::Studio,
+    sc: creator::Scene,
+    me: Seat,
+    other: Option<Box<Seat>>,
+    npcs: npc::NpcManager,
+    folk: folk::Folk,
+    wild: wild::Wild,
+    p: Params,
+    n: u32,
+    time: f32,
+}
+impl Go<'_> {
+    // one picture, as `go` in main.rs makes it
+    fn picture(&mut self, wish: [Wish; 2]) {
+        if self.n % 30 == 0 {
+            let (e, a) = folk::sun(self.folk.hour());
+            self.p.set("sun_elev", e);
+            self.p.set("sun_azim", a);
+        }
+        self.n += 1;
+        self.time += DT;
+        self.r.set_params(&self.p);
+        self.r.sun.set(self.p.sun_dir());
+        Table { me: &mut self.me, other: &mut self.other, sc: &mut self.sc, st: &self.st, npcs: &mut self.npcs, folk: &mut self.folk }.step(wish, false, DT);
+        let cam = self.see();
+        let mut two = None;
+        if seat::turn(&mut self.me, &mut self.other, &mut self.sc, &mut self.npcs) {
+            two = Some(self.see());
+            seat::turn(&mut self.me, &mut self.other, &mut self.sc, &mut self.npcs);
+        }
+        *self.r.moved.borrow_mut() = (self.sc.stage.taken.clone(), self.sc.stage.grown_now());
+        let guest = self.npcs.guest.iter().map(|g| g.scene.world_hips());
+        let people: Vec<Vec3> = std::iter::once(self.sc.world_hips()).chain(guest).chain(self.npcs.npcs.iter().map(|n| n.scene.world_hips())).collect();
+        self.wild.step(self.r, cam.pos, cam.fwd, &people, DT);
+        lamps::set_hour(self.folk.hour());
+        doings::tick(self.folk.hour(), std::iter::once(&cam).chain(&two).map(|c| world::to_abs2(Vec2::new(c.pos.x, c.pos.z))).collect());
+        lamps::tell(|| self.folk.homes_now());
+        let player = Some((&self.sc, &self.st));
+        match &two {
+            Some(two) => self.r.frame_two([&cam, two], self.time, 1500000.0, false, player, Some(&mut self.npcs), DT),
+            None => self.r.frame_with_npcs(&cam, self.time, true, true, 1500000.0, false, player, Some(&mut self.npcs), DT),
+        };
+    }
+    fn see(&mut self) -> Cam {
+        let cam = self.me.see(Some(&self.sc), DT);
+        let (me, sc) = (&mut self.me, &self.sc);
+        me.above.inside(inside::at(sc.place, sc.act.ground()).map(|i| (i.0, i.1)), DT);
+        self.r.eye(me.who, |r| {
+            r.fov.set(if me.over() { above::FOV } else { 0.0 });
+            r.focus.set(Some(world::to_abs2(sc.place)));
+            r.cut.set(if me.over() { me.above.cut(sc.world_hips(), sc.act.ground(), cam.pos) } else { Default::default() });
+        });
+        cam
+    }
+    // before that door, and the camera looks down the street
+    fn go_to(&mut self, (at, along): (DVec2, Vec2)) {
+        self.sc.place_world(world::to_local2(at), along.x.atan2(along.y));
+        self.me.behind(&self.sc);
+        self.me.yaw = along.y.atan2(along.x);
+    }
+    // the second one is put down there; the first time they are made
+    fn second(&mut self, at: (DVec2, Vec2)) {
+        if self.other.is_none() {
+            let mut s = creator::Scene::second(&self.sc.stock(), 11, None);
+            let cg = self.st.make_char_gpu(&s.d);
+            s.seated(&self.st, &cg);
+            self.npcs.join(&mut self.sc, s, cg);
+            self.other = Some(Box::new(Seat::new(1, above::Above::new(self.me.above.on))));
+        }
+        for _ in 0..2 {
+            seat::turn(&mut self.me, &mut self.other, &mut self.sc, &mut self.npcs);
+            if self.me.who == 1 {
+                self.go_to(at);
+            }
+        }
+    }
+}
+
+pub fn run(r: &mut Renderer, start: Params) {
+    let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return println!("this world has no towns") };
+    let env = |k: &str, usual: f32| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(usual);
+    let (warm, shots) = (env("WARM", 12.0), env("SHOTS", 300.0) as usize);
+    let place = &b.places[(0..b.places.len()).filter(|p| b.places[*p].to > b.today).max_by_key(|p| b.places[*p].pop).unwrap()];
+    let mid = DVec2::new(place.at.0 as f64, place.at.1 as f64);
+    let mut homes: Vec<_> = w.solids.iter().filter(|s| s.inner.is_some()).map(|s| (towns::off(s.at, mid).length(), s)).filter(|s| s.0 < 400.0).collect();
+    homes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let before = |s: &towns::Solid| (s.at + s.turn(paths::door(inside::make(s.k).unwrap(), s.inner.unwrap().half).unwrap().1 * 1.3).as_dvec2(), s.along);
+    let Some(one) = homes.first().map(|s| before(s.1)) else { return println!("nobody lives in the middle of the largest town") };
+    // a door some way down the street, and dry land three kilometres off
+    let near = homes.iter().map(|s| before(s.1)).min_by_key(|p| ((towns::off(p.0, one.0).length() - 25.0).abs() * 10.0) as i64).unwrap();
+    let away = (0..64).map(|k| one.0 + DVec2::from_angle(k as f64 * 2.4) * FAR).find(|p| { let (bed, water) = world::land_abs(p.x, p.y); bed > water.max(1.0) + 1.0 && towns::clear(world::to_local2(*p), 3.0) }).unwrap_or(one.0 + DVec2::X * FAR);
+    world::set_org(world::org_near(one.0));
+    let Some((sc, st)) = creator::Scene::new_world(r.gpu.clone(), r.rw, r.rh, None) else { return println!("no player") };
+    let head = format!(
+        "{}\n{}, {} people, in {}\n{} x {}, drawn at {} x {}; rays {}, FSR {}, pictures on things {}\n",
+        r.gpu.name, place.name, place.pop, landmap::dir(), r.w, r.h, r.rw, r.rh, if r.rays.on { "on" } else { "off" }, if r.taa.fsr_on() { "on" } else { "off" },
+        if tex::HALF.load(std::sync::atomic::Ordering::Relaxed) { "at half their width" } else { "whole" }
+    );
+    println!("{head}");
+    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0 };
+    g.go_to(one);
+    let mut rows: Vec<Row> = vec![];
+    for (k, look) in LOOKS.iter().enumerate() {
+        let fsr = g.r.taa.fsr.as_ref();
+        if !look.fsr && fsr.is_none() {
+            continue;
+        }
+        fsr.filter(|f| f.on.get() != look.fsr).inspect(|f| f.switch());
+        println!("{} of {}: {}, {}", k + 1, LOOKS.len(), look.second.who(), look.name);
+        g.folk.clock = look.hour;
+        g.me.above.on = look.over;
+        match look.second {
+            Second::None => {}
+            Second::Here => g.second(near),
+            Second::Away => g.second((away, Vec2::X)),
+        }
+        // the town comes to life, what is needed is loaded
+        let t0 = Instant::now();
+        while t0.elapsed().as_secs_f32() < warm * if k == 0 { 2.0 } else { 1.0 } {
+            g.picture([Wish::default(); 2]);
+        }
+        // there and back, so that they end where they began
+        let walk = |i: usize| [Wish { ahead: if !look.walks { 0.0 } else if i < shots / 2 { 1.0 } else { -1.0 }, ..Default::default() }; 2];
+        g.r.set_live(true);
+        for i in 0..shots + 20 {
+            if i == 20 {
+                *g.r.prof.live.borrow_mut() = Default::default();
+            }
+            g.r.prof.arm(&g.r.gpu, true, true, DT);
+            g.picture(walk(i));
+        }
+        g.r.prof.arm(&g.r.gpu, false, true, DT);
+        let parts = g.r.prof.live.borrow().parts.iter().filter(|x| x.name != prof::IDLE_GAP).map(|x| (x.name, x.sum / x.n.max(1) as f64)).collect();
+        // and once more without the marks: they cost something themselves
+        let (mut ms, mut cpu) = (vec![], 0.0);
+        for i in 0..shots + 20 {
+            let t = Instant::now();
+            g.picture(walk(i));
+            if i >= 20 {
+                let all = t.elapsed().as_secs_f32() * 1000.0;
+                ms.push(all);
+                cpu += all - g.r.prof.waited.get();
+            }
+        }
+        g.r.set_live(false);
+        ms.sort_by(f32::total_cmp);
+        let mb = g.r.gpu.device.generate_allocator_report().map(|a| a.total_reserved_bytes as f64 / 1e6);
+        rows.push(Row { look, parts, cpu: cpu / ms.len().max(1) as f32, ms, people: g.npcs.npcs.len(), mb });
+    }
+    let t = format!("{head}{}", table(&rows));
+    println!("\n{t}");
+    match std::fs::create_dir_all("out").and_then(|_| std::fs::write("out/speed.txt", &t)) {
+        Ok(()) => println!("written to out/speed.txt"),
+        Err(e) => println!("out/speed.txt could not be written: {e}"),
+    }
+}
+fn table(rows: &[Row]) -> String {
+    let mut o = String::new();
+    let mut row = |name: &str, v: Vec<String>| o += &format!("{name:<24}{}\n", v.iter().map(|s| format!("{s:>11}")).collect::<String>());
+    row("", rows.iter().map(|r| r.look.second.who().to_string()).collect());
+    row("", rows.iter().map(|r| r.look.name.to_string()).collect());
+    let mean = |r: &Row| r.ms.iter().sum::<f32>() / r.ms.len().max(1) as f32;
+    row("a picture, ms", rows.iter().map(|r| format!("{:.1}", mean(r))).collect());
+    row("pictures a second", rows.iter().map(|r| format!("{:.0}", 1000.0 / mean(r).max(0.001))).collect());
+    row("the slowest of 100, ms", rows.iter().map(|r| r.ms.get(r.ms.len() * 99 / 100).map_or("-".into(), |m| format!("{m:.1}"))).collect());
+    row("the card works, ms", rows.iter().map(|r| format!("{:.1}", r.parts.iter().map(|x| x.1).sum::<f64>())).collect());
+    row("the program works, ms", rows.iter().map(|r| format!("{:.1}", r.cpu)).collect());
+    row("memory of the card, GB", rows.iter().map(|r| r.mb.map_or("-".into(), |m| format!("{:.2}", m / 1000.0))).collect());
+    row("townspeople about", rows.iter().map(|r| r.people.to_string()).collect());
+    row("", vec![]);
+    row("the card's work, ms", vec![]);
+    let of = |r: &Row, k: &str| r.parts.iter().find(|x| x.0 == k).map_or(0.0, |x| x.1);
+    let mut names: Vec<&str> = vec![];
+    rows.iter().flat_map(|r| &r.parts).for_each(|p| if !names.contains(&p.0) { names.push(p.0) });
+    let most = |k: &str| rows.iter().map(|r| of(r, k)).fold(0.0, f64::max);
+    names.sort_by(|a, b| most(b).total_cmp(&most(a)));
+    let (large, small) = names.split_at(names.iter().position(|k| most(k) < 0.15).unwrap_or(names.len()));
+    for k in large {
+        row(k, rows.iter().map(|r| format!("{:.2}", of(r, k))).collect());
+    }
+    if !small.is_empty() {
+        row(&format!("{} smaller ones", small.len()), rows.iter().map(|r| format!("{:.2}", small.iter().map(|k| of(r, k)).sum::<f64>())).collect());
+    }
+    o
+}
+
+#[test]
+fn speed_table() {
+    let row = |k: f64, mb| Row { look: &LOOKS[0], parts: vec![("ground", 2.0 * k), ("people", k), ("wind", 0.01)], ms: vec![4.0, 5.0, 9.0], cpu: 1.5, people: 17, mb };
+    let t = table(&[row(1.0, Some(4430.0)), row(3.0, None)]);
+    println!("{t}");
+    assert!(t.contains("4.43") && t.contains("1 smaller ones") && t.find("ground").unwrap() < t.find("people   ").unwrap());
+    assert!(t.lines().find(|l| l.starts_with("the card works")).unwrap().ends_with("9.0"));
+}

@@ -31,6 +31,9 @@ open. Second: something new to play with. Third: repairs.
   Bumping into people at a walk throws nobody over; at a jog or a run they go down. **Known gap**: at full speed one still gets through a fence or a house wall here and there
 - **Coming down hard at a run** (from about 1.7 m) ends in a stumble; the run goes on after it
 
+**Speed.** `speed.bat` measures what the game costs on your computer, for one player and for two, and writes a table. It ends by itself.
+- Less work for every picture: the shadows of houses and land close by are kept until something moves, and nobody behind the camera gets a shadow map of their own
+
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
 No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
 **The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every
