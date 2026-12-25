@@ -1,0 +1,34 @@
+{
+  "way": "receiving",
+  "about": "Buys what others bring at night, and does not ask where it is from.",
+  "law": "theft",
+  "kin": "dealing",
+  "years": [30, 999],
+  "age": [25, 70],
+  "rate": 0.00018,
+  "more": [
+    { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 2 },
+    { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 0.4 },
+    { "if": "person.is/storekeeper", "from": 0, "to": 1, "times": 4 },
+    { "if": "person.is/pedlar", "from": 0, "to": 1, "times": 4 },
+    { "if": "place.people", "from": 200, "to": 5000, "times": 4 }
+  ],
+  "company": 6,
+  "stays": 0.85,
+  "enough": 15,
+  "learns": 0.2,
+  "stake": [0.2, 1.2],
+  "from": "buyers",
+  "earns": [0.15, 1.5],
+  "room": 0.5,
+  "loses": 0.05,
+  "lost": 0.5,
+  "good": "nobody asked where the things came from, and business was good",
+  "bad": "sat on things nobody dared to buy",
+  "leaves": [
+    { "piece": "goods", "p": 0.13 },
+    { "piece": "paper", "p": 0.05 },
+    { "piece": "talk", "p": 0.07 },
+    { "piece": "money", "p": 0.1 }
+  ]
+}

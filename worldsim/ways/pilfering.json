@@ -1,0 +1,32 @@
+{
+  "way": "pilfering",
+  "about": "Takes home from work what is lying about, a little at a time.",
+  "law": "petty theft",
+  "kin": "theft",
+  "years": [2, 999],
+  "age": [18, 64],
+  "rate": 0.0022,
+  "more": [
+    { "if": "person.purse", "from": 0.8, "to": 0.1, "times": 3 },
+    { "if": "person.warm", "from": 0.2, "to": 0.9, "times": 0.5 },
+    { "if": "person.anger", "from": 0.1, "to": 0.6, "times": 2 },
+    { "if": "firm.people", "from": 3, "to": 40, "times": 2.5 }
+  ],
+  "company": 4,
+  "stays": 0.72,
+  "enough": 3,
+  "learns": 0.15,
+  "from": "work",
+  "often": [3, 12],
+  "takes": [0.002, 0.012],
+  "most": 0.05,
+  "sells": 0.7,
+  "says": "things went missing at the business, again and again",
+  "feels": {"feel": "anger", "by": 0.08, "of": "money"},
+  "leaves": [
+    { "piece": "face", "p": 0.02 },
+    { "piece": "goods", "p": 0.03 },
+    { "piece": "smell", "p": 0.05 },
+    { "piece": "camera", "p": 0.03 }
+  ]
+}

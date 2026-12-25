@@ -1,0 +1,31 @@
+{
+  "way": "false books",
+  "about": "Keeps the books of a business, and a little of it for themselves.",
+  "law": "fraud",
+  "kin": "fraud",
+  "years": [60, 999],
+  "age": [22, 66],
+  "rate": 0.0002,
+  "more": [
+    { "if": "person.is/clerk", "from": 0, "to": 1, "times": 8 },
+    { "if": "person.is/accountant", "from": 0, "to": 1, "times": 12 },
+    { "if": "person.is/banker", "from": 0, "to": 1, "times": 8 },
+    { "if": "person.is/cashier", "from": 0, "to": 1, "times": 4 },
+    { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 0.5 },
+    { "if": "firm.people", "from": 4, "to": 40, "times": 3 }
+  ],
+  "stays": 0.78,
+  "enough": 8,
+  "learns": 0.2,
+  "from": "work",
+  "often": [1, 5],
+  "takes": [0.005, 0.03],
+  "most": 0.6,
+  "sells": 1.0,
+  "says": "the books did not add up, and nobody could say why",
+  "feels": {"feel": "anger", "by": 0.25, "of": "money"},
+  "leaves": [
+    { "piece": "paper", "p": 0.13 },
+    { "piece": "money", "p": 0.05 }
+  ]
+}

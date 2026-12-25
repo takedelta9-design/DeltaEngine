@@ -159,20 +159,20 @@ pub struct Card {
     pub dangers: Vec<Danger>,
 }
 // one { } of a card. What was asked for is remembered, so that a word that means nothing is found
-struct Part<'a> { at: String, v: &'a Value, asked: Vec<&'static str> }
-type Wrong = Vec<String>;
+pub(super) struct Part<'a> { pub(super) at: String, v: &'a Value, asked: Vec<&'static str> }
+pub(super) type Wrong = Vec<String>;
 impl<'a> Part<'a> {
-    fn new(at: String, v: &'a Value, wrong: &mut Wrong) -> Part<'a> {
+    pub(super) fn new(at: String, v: &'a Value, wrong: &mut Wrong) -> Part<'a> {
         if !v.is_object() {
             wrong.push(format!("{at}: this has to be a {{ }}"));
         }
         Part { at, v, asked: vec![] }
     }
-    fn get(&mut self, k: &'static str) -> Option<&'a Value> {
+    pub(super) fn get(&mut self, k: &'static str) -> Option<&'a Value> {
         self.asked.push(k);
         self.v.get(k)
     }
-    fn num(&mut self, k: &'static str, usual: Option<f32>, lo: f32, hi: f32, wrong: &mut Wrong) -> f32 {
+    pub(super) fn num(&mut self, k: &'static str, usual: Option<f32>, lo: f32, hi: f32, wrong: &mut Wrong) -> f32 {
         let at = &self.at.clone();
         match (self.get(k), usual) {
             (None, Some(u)) => u,
@@ -183,7 +183,7 @@ impl<'a> Part<'a> {
             },
         }
     }
-    fn two(&mut self, k: &'static str, usual: (f32, f32), hi: f32, wrong: &mut Wrong) -> (f32, f32) {
+    pub(super) fn two(&mut self, k: &'static str, usual: (f32, f32), hi: f32, wrong: &mut Wrong) -> (f32, f32) {
         let Some(v) = self.get(k) else { return usual };
         let n: Vec<f32> = v.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default();
         if n.len() == 2 && n[0] >= 0.0 && n[0] <= n[1] && n[1] <= hi {
@@ -192,14 +192,14 @@ impl<'a> Part<'a> {
         wrong.push(format!("{}: `{k}` is {v}, but has to be two numbers from 0 to {hi}, the smaller one first", self.at));
         usual
     }
-    fn yes(&mut self, k: &'static str, wrong: &mut Wrong) -> bool {
+    pub(super) fn yes(&mut self, k: &'static str, wrong: &mut Wrong) -> bool {
         let v = self.get(k);
         if v.is_some_and(|v| !v.is_boolean()) {
             wrong.push(format!("{}: `{k}` is either true or false", self.at));
         }
         v.and_then(|v| v.as_bool()).unwrap_or(false)
     }
-    fn text(&mut self, k: &'static str, must: bool, wrong: &mut Wrong) -> String {
+    pub(super) fn text(&mut self, k: &'static str, must: bool, wrong: &mut Wrong) -> String {
         let v = self.get(k);
         let s = v.and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
         if v.is_some_and(|v| !v.is_string()) || must && s.is_empty() {
@@ -207,7 +207,7 @@ impl<'a> Part<'a> {
         }
         s
     }
-    fn list(&mut self, k: &'static str, wrong: &mut Wrong) -> &'a [Value] {
+    pub(super) fn list(&mut self, k: &'static str, wrong: &mut Wrong) -> &'a [Value] {
         match self.get(k) {
             None => &[],
             Some(v) => v.as_array().map(|a| a.as_slice()).unwrap_or_else(|| { wrong.push(format!("{}: `{k}` has to be a list [ ]", self.at)); &[] }),
@@ -221,20 +221,20 @@ impl<'a> Part<'a> {
         let at = self.at.clone();
         self.words(k, wrong).iter().filter_map(|w| find(w, all, &format!("{at}: `{k}`"), wrong)).collect()
     }
-    fn end(self, wrong: &mut Wrong) {
+    pub(super) fn end(self, wrong: &mut Wrong) {
         for k in self.v.as_object().iter().flat_map(|m| m.keys()).filter(|k| !self.asked.contains(&k.as_str())) {
             wrong.push(format!("{}: nobody knows what `{k}` means. Known here: {}", self.at, self.asked.join(", ")));
         }
     }
 }
-fn find(w: &str, all: &[&str], at: &str, wrong: &mut Wrong) -> Option<usize> {
+pub(super) fn find(w: &str, all: &[&str], at: &str, wrong: &mut Wrong) -> Option<usize> {
     let i = all.iter().position(|a| *a == w);
     if i.is_none() {
         wrong.push(format!("{at}: `{w}` is not one of: {}", all.join(", ")));
     }
     i
 }
-fn times(p: &mut Part, key: &'static str, wrong: &mut Wrong) -> Vec<Times> {
+pub(super) fn times(p: &mut Part, key: &'static str, wrong: &mut Wrong) -> Vec<Times> {
     let at = p.at.clone();
     p.list(key, wrong).iter().enumerate().filter_map(|(i, v)| {
         let mut q = Part::new(format!("{at}, {key} {}", i + 1), v, wrong);

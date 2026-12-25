@@ -175,7 +175,7 @@ impl<'a> Sim<'a> {
         let mut o = vec![];
         (LIVING, self.lives.form(), self.land.seed, self.year).put(&mut o);
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(&mut o);)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town ledger trade);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town ledger trade doings);
         self.lives.keep(&mut o);
         let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
         z.write_all(&o).and_then(|_| z.finish()).unwrap_or_default()
@@ -198,7 +198,7 @@ impl<'a> Sim<'a> {
         }
         s.year = year;
         macro_rules! all { ($($f:ident)*) => { $(s.$f = Keep::get(i)?;)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town ledger trade);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town ledger trade doings);
         s.lives.again(i)?;
         i.is_empty().then_some(s)
     }

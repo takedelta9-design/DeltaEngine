@@ -118,7 +118,7 @@ pub struct Lives {
     asked: Vec<u16>,              // the card behind every job whose number is asked for
     many: Vec<u16>,               // place by card: how many there are
     kinds: Vec<u32>,              // of every place: which kinds of business, a bit each
-    here: Vec<Vec<u32>>,          // and which businesses
+    pub(super) here: Vec<Vec<u32>>,          // and which businesses
     marks: HashMap<(u8, u32, usize), i32>, // what is marked, who or which one, with what: until when
     broke: Vec<(u32, u32, i32)>,
     idle: Vec<(u32, u32, i32)>,       // who lost their work this year, and where
@@ -351,15 +351,15 @@ impl Lives {
 enum Of<'a> { All(&'a [(u32, u32)]), Each(&'a [u32]) }
 impl Sim<'_> {
     // Where somebody stands in a row that is mixed anew every year. Who is picked out of it by a number stays the same when others come or go
-    fn stands(&self, p: u32) -> u32 {
+    pub(super) fn stands(&self, p: u32) -> u32 {
         crate::grid::hash2(self.key(p) as i32, self.year, 0x57a4)
     }
-    fn from_row(&self, l: &[u32], d: &mut Dice) -> usize {
+    pub(super) fn from_row(&self, l: &[u32], d: &mut Dice) -> usize {
         let at = d.next() as u32;
         let i = l.partition_point(|p| self.stands(*p) < at);
         if i == l.len() { 0 } else { i }
     }
-    fn on(&self, p: u32) -> On {
+    pub(super) fn on(&self, p: u32) -> On {
         let q = &self.all[p as usize];
         On { person: p, home: q.home, firm: q.job, ..On::place(self.homes[q.home as usize].place) }
     }
@@ -463,7 +463,7 @@ impl Sim<'_> {
     fn whose(&self, k: usize, on: &On) -> u32 {
         [on.person, on.who, on.home, on.place, on.firm, on.worker, on.other, if on.who == NONE { NONE } else { self.all[on.who as usize].home }][k]
     }
-    fn times(&self, l: &[Times], on: &On) -> f32 {
+    pub(super) fn times(&self, l: &[Times], on: &On) -> f32 {
         l.iter().map(|t| lerp(1.0, t.times, step(t.from, t.to, self.fact(t.fact, on)))).product()
     }
 
@@ -566,6 +566,7 @@ impl Sim<'_> {
             *w = lerp(*w, ((a + 8.0) / (there + 8.0)).clamp(0.05, 8.0), 0.4);
         }
         self.learn(c);
+        self.goes_ways(&folk);
         self.heirs();
         self.mourn();
         self.roles(c);

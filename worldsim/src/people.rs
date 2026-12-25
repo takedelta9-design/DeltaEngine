@@ -31,6 +31,8 @@ mod settled;
 pub mod street;
 pub mod town;
 pub mod trades;
+#[path = "ways/mod.rs"]
+pub mod doings;
 mod whatif;
 mod work;
 use homes::{Deal, Estate, Got};
@@ -319,6 +321,7 @@ struct Sim<'a> {
     estate: Estate,
     ledger: ledger::Ledger, // where the money is
     trade: firms::Firms,    // who owes whom, and who owns a part of what
+    doings: doings::Doings, // who lives from something that is no job, what was done to whom, and what the law made of it
     ways: grows::Ways,
     town: crate::city::grown::Town, // the plan of the city: every house and every room of it
 }
@@ -807,7 +810,7 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { deals: vec![], estate: Estate::default(), ledger: Default::default(), trade: Default::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![] }
+        Sim { deals: vec![], estate: Estate::default(), ledger: Default::default(), trade: Default::default(), doings: Default::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![] }
     }
     fn year(&mut self) {
         let start = self.now();
@@ -960,7 +963,7 @@ impl<'a> Sim<'a> {
     }
     fn weddings(&mut self) {
         let start = self.now();
-        let single = |s: &Sim, p: u32| { let q = &s.all[p as usize]; q.partner == NONE && q.died == ALIVE && q.born + 18 * YEAR < start && q.free < start };
+        let single = |s: &Sim, p: u32| { let q = &s.all[p as usize]; q.partner == NONE && q.died == ALIVE && q.born + 18 * YEAR < start && q.free < start && s.locked(p, start).is_none() };
         let mut pool: Vec<[Vec<u32>; 2]> = (0..self.places.len()).map(|_| [vec![], vec![]]).collect();
         let l: Vec<u32> = self.living.iter().copied().filter(|p| single(self, *p) && self.age(*p, start) < 70.0).collect();
         l.iter().for_each(|p| pool[self.place(*p) as usize][!self.all[*p as usize].woman as usize].push(*p));
@@ -1042,7 +1045,7 @@ impl<'a> Sim<'a> {
         for k in 0..self.living.len() {
             let w = self.living[k];
             let p = &self.all[w as usize];
-            if !p.woman || p.partner == NONE || self.all[p.partner as usize].woman || p.died != ALIVE || p.birth > start - 500 {
+            if !p.woman || p.partner == NONE || self.all[p.partner as usize].woman || p.died != ALIVE || p.birth > start - 500 || self.locked(w, start).or(self.locked(p.partner, start)).is_some() {
                 continue;
             }
             let a = self.age(w, start);
@@ -1789,6 +1792,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
     o += &s.homes_report();
     o += &s.ledger_report();
     o += &s.firms_report();
+    o += &s.ways_report();
     o += &s.jobs_report();
     o += &if wrong.is_empty() { "everything fits together".into() } else { format!("WRONG: {}", wrong.join("; ")) };
     o

@@ -1,0 +1,39 @@
+{
+  "way": "burglary",
+  "about": "Goes into houses at night, or while nobody is at home, and carries off what can be sold.",
+  "law": "theft",
+  "kin": "theft",
+  "years": [2, 999],
+  "age": [18, 50],
+  "rate": 0.00045,
+  "more": [
+    { "if": "person.purse", "from": 0.5, "to": 0.05, "times": 4 },
+    { "if": "person.works", "from": 1, "to": 0, "times": 2.5 },
+    { "if": "person.bold", "from": 0.2, "to": 0.8, "times": 3 },
+    { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 0.3 },
+    { "if": "person.woman", "from": 0, "to": 1, "times": 0.25 },
+    { "if": "place.people", "from": 60, "to": 2000, "times": 3 }
+  ],
+  "company": 6,
+  "stays": 0.8,
+  "enough": 6,
+  "learns": 0.25,
+  "hands": [1, 2],
+  "from": "home",
+  "often": [3, 9],
+  "picks": [
+    { "if": "person.alone", "from": 0, "to": 1, "times": 1.5 }
+  ],
+  "takes": [0.04, 0.16],
+  "most": 0.7,
+  "sells": 0.5,
+  "says": "somebody was in the house at night, and things are gone",
+  "feels": {"feel": "fear", "by": 0.3, "of": "house"},
+  "leaves": [
+    { "piece": "face", "p": 0.1 },
+    { "piece": "stranger", "p": 0.25 },
+    { "piece": "goods", "p": 0.1 },
+    { "piece": "hand", "p": 0.22 },
+    { "piece": "camera", "p": 0.15 }
+  ]
+}
