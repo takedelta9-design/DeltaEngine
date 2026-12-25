@@ -683,7 +683,10 @@ It does not show what a picture looks like.
 - One table: from which year a thing is in ordinary use, from when it gets rare, when the last one goes, and what stands in its place before or after. Goods (`stores.rs`), furniture (`houses.rs`), yards (`yards.rs`), streets (`stands.rs`) and roofs (`facades.rs`) all ask it. Nothing comes or goes within one year.
 - The year is that of the city, else of the book of the world (`towns::year`). A house somebody has touched keeps the year it was filled in (`Stores::kept`, in the saved game).
 - **Whoever adds a thing gives it its years there.** `everything_has_its_years` fails for a name without them and prints which. It asks the whole catalogue where `library/things` is, and otherwise the names in the code and in `docs/LIVING_WORLD.md`; then it says SKIPPED for the catalogue.
-- What the library has nothing for: a cooker of today (the iron range stays), a milk can and a milk carton, a wooden tub, loose hay, a carton box, corner stones before the iron bollards. The open hearth is made of parts (`homely.rs`).
+- Models the library has none of yet. Whoever makes one adds a line to `TIMES`, puts its name into `NAMED` (`houses.rs`) and asks for it in `furnish`; the thing it follows gets its last year and names it as `instead`:
+  - kitchen: a cooker of today (gas from about 1900, electric from the 1930s; until then the iron `stove` stands in 2026 as well), a hand pump at the sink (until water came into the house, about 1880), an icebox (about 1860 to 1945, before `fridge`), a sink of today with a tap (from about 1930, after `sink`);
+  - others: a milk can and a milk carton (before and after `milk_bottle`), a wooden tub (before `bath_tub`), loose hay (before `hay_bale`), a carton box (after `crate_box`), corner stones (before the iron bollards, made by code in `kit.rs`).
+  - The open hearth is made of parts (`homely.rs`).
 
 ### Houses inside (2026-12-21, 0.9.0; `houses.rs`, `inside.rs`, `rooms.rs`, `rooms.wgsl`)
 - `houses.rs` turns the size, the trade and the number of a house into a plan: rooms, doors, stairs, windows, furniture. Nothing is stored; it takes under a millisecond. Windows and the front door are where `homes.wgsl` paints them.

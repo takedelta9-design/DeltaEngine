@@ -1428,14 +1428,73 @@ pub fn lights(l: &[Home], hour: f32, year: u16) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // the windows one sees are where those are that one looks and walks through: the card counts the bays of a wall as this file does
+    // The windows and doors one sees are those one looks and walks through: for every wall of every kind of house the card is asked what it counts, and this file as well
     #[test]
-    fn bays_are_counted_alike() {
-        let same = "floor((n - 1.0) * 0.5 + 0.5) * 2.0 + 1.0";
-        assert!(include_str!("facade.wgsl").contains(&format!("select(floor(n + 0.5), {same}, face < 2u)")));
-        assert!(include_str!("facades.rs").contains("if face < 2 { ((n - 1.0) * 0.5 + 0.5).floor() * 2.0 + 1.0 } else { (n + 0.5).floor() }.max(1.0)"));
-        let h = |bay: f32| House { at: [0.0; 4], half: [6.0, 5.0, 3.0, 2.0], win: [bay, 0.4, 0.9, 2.2], more: [0.45, 0.2, 1.0, 1.0], col: [0; 4], id: [0; 4] };
-        assert_eq!([3.6, 2.6, 2.2].map(|b| [h(b).bays(0, 12.0).0, h(b).bays(2, 10.0).0]), [[3, 3], [5, 4], [5, 4]]);
+    fn the_card_counts_the_same_windows() {
+        #[repr(C)]
+        #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+        struct Ask { house: House, wide: f32, face: u32, i: u32, j: u32 }
+        needs!(Card);
+        let (c, level) = (City::sample(), Level::flat());
+        let (mut ask, mut own, mut kinds) = (vec![], vec![], std::collections::BTreeMap::new());
+        for b in Build::ALL {
+            let l = c.lots.iter().find(|l| l.build == *b).unwrap();
+            for (year, now) in [(1740, 1800), (1740, 2026), (1790, 1800), (1840, 1900), (1890, 1900), (1890, 2026), (1911, 1960), (1930, 1960), (1955, 1960), (1974, 2026), (1995, 2026), (2020, 2026)] {
+                for key in 0..6u32 {
+                    // (each a little wider than the last, so that all numbers of bays come up)
+                    let l = Lot { year, key: worldsim::grid::hash(key * 77 + year as u32), half: (l.half.0 * (0.8 + 0.13 * key as f32), l.half.1 * (0.9 + 0.09 * key as f32)), storeys: if year < 1850 { l.storeys.min(4) } else { l.storeys }, ..l.clone() };
+                    let h = build(&l, 5, &level, [0.0; 4], 0, now, &[Some(Wares::Bread), Some(Wares::Meat)][..1 + key as usize % 2], &[]).house;
+                    for (face, j) in (0..4u32).flat_map(|f| [0, 1, l.storeys as u32 - 1].map(|j| (f, j))).filter(|a| a.1 < l.storeys as u32) {
+                        let wide = 2.0 * if face < 2 { l.half.0 } else { l.half.1 };
+                        let (n, bay) = h.bays(face as usize, wide);
+                        for i in 0..n {
+                            let o = h.hole(face as usize, i, n, j, bay);
+                            *kinds.entry(format!("{:?}", o.what)).or_insert(0) += 1;
+                            own.push([n as f32, bay, o.what as u32 as f32, 0.0, o.half, o.lo, o.hi, 0.0]);
+                            ask.push(Ask { house: h, wide, face, i, j });
+                        }
+                    }
+                }
+            }
+        }
+        let gpu = &crate::init_gpu();
+        let d = &gpu.device;
+        let [_, _, (_, text)] = crate::downtown::sources();
+        let m = crate::shader(gpu, "windows counted", &format!("{text}\n{}", "
+            struct Ask { house: House, wide: f32, face: u32, i: u32, j: u32 }
+            @group(0) @binding(380) var<storage, read> asks: array<Ask>;
+            @group(0) @binding(381) var<storage, read_write> said: array<vec4<f32>>;
+            @compute @workgroup_size(64) fn count_windows(@builtin(global_invocation_id) k: vec3<u32>) {
+                if (k.x >= arrayLength(&asks)) { return; }
+                let a = asks[k.x];
+                let n = bays(a.house, a.face, a.wide);
+                let o = hole(a.house, a.face, a.i, u32(n.x), a.j, n.y);
+                said[k.x * 2u] = vec4<f32>(n, f32(o.kind), 0.0);
+                said[k.x * 2u + 1u] = vec4<f32>(o.half, o.lo, o.hi, 0.0);
+            }"));
+        let pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &m, entry_point: Some("count_windows"), compilation_options: Default::default(), cache: None });
+        let size = (own.len() * 32) as u64;
+        let asks = wgpu::util::DeviceExt::create_buffer_init(d, &wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&ask), usage: wgpu::BufferUsages::STORAGE });
+        let [said, back] = [wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST].map(|usage| d.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false }));
+        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipe.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 380, resource: asks.as_entire_binding() }, wgpu::BindGroupEntry { binding: 381, resource: said.as_entire_binding() }] });
+        let mut e = d.create_command_encoder(&Default::default());
+        {
+            let mut p = e.begin_compute_pass(&Default::default());
+            p.set_pipeline(&pipe);
+            p.set_bind_group(0, &bg, &[]);
+            p.dispatch_workgroups((own.len() as u32).div_ceil(64), 1, 1);
+        }
+        e.copy_buffer_to_buffer(&said, 0, &back, 0, size);
+        gpu.queue.submit([e.finish()]);
+        back.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+        d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let got: Vec<[f32; 8]> = bytemuck::pod_collect_to_vec(&back.slice(..).get_mapped_range().unwrap());
+        println!("RESULT {} windows and doors asked for: {kinds:?}", own.len());
+        assert!(own.len() > 20_000 && kinds.len() == 9, "not all kinds are among them");
+        for (k, (a, b)) in own.iter().zip(&got).enumerate() {
+            let q = &ask[k];
+            assert!(a.iter().zip(b).all(|(a, b)| (a - b).abs() < 2e-3), "bay {} of side {}, storey {}, {:.2} m wide, kinds {:x}: here {a:?}, on the card {b:?}", q.i, q.face, q.j, q.wide, q.house.id[2]);
+        }
     }
     // every kind of building in every age has walls on the ground, a door or a gate to go in by, windows where it should, and stays on its ground
     #[test]
