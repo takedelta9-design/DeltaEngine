@@ -193,7 +193,7 @@ fn two_live_in_a_town() {
     let big = |k: usize| { let mut l: Vec<usize> = (0..b.places.len()).filter(|p| b.places[*p].to > b.today).collect(); l.sort_by_key(|p| std::cmp::Reverse(b.places[*p].pop)); l[k] };
     // a house with a free seat near the middle of the largest place, and one about three kilometres from it (or as near to that as there is)
     let mid = { let p = b.places[big(0)].at; glam::DVec2::new(p.0 as f64, p.1 as f64) };
-    let sits = |k: u32| folk::spots(k).and_then(|l| l.iter().find(|s| s.storey == 0 && s.sort == folk::Sort::Seat && s.seat.is_some()).map(|s| (s.stand, s.face)));
+    let sits = |k: u32| folk::spots(k).and_then(|l| l.iter().find(|s| s.storey == 0 && s.sort == folk::Sort::Seat && s.seat.is_some()).map(|s| (s.stand, s.seat.unwrap().0)));
     // (what is in a house has to be worked out first: the likeliest are asked first)
     let first = |far: &dyn Fn(&towns::Solid) -> f32| {
         let mut l: Vec<_> = w.solids.iter().filter(|s| s.inner.is_some()).map(|s| (far(s), s)).collect();
@@ -211,19 +211,19 @@ fn two_live_in_a_town() {
     let f = one.turn(inn - out);
     let way = f.x.atan2(f.y);
     t.t.sc.place_world(world::to_local2(one.at + one.turn(out).as_dvec2()), way);
-    let (stand, face) = sits(two.k).unwrap();
-    let f = two.turn(face);
+    let (stand, on) = sits(two.k).unwrap();
+    let f = two.turn(on - stand);
     let at = world::to_local2(two.at + two.turn(stand).as_dvec2());
     t.of_mut(1).place_world_high(at, f.x.atan2(f.y), two.floor());
     t.me.yaw = way.cos().atan2(way.sin());
     t.go([Wish::default(); 2], 1.0);
     let door = inside::door_at(t.of(0).place, t.of(0).act_ground()).expect("a door is there");
     let shut = inside::leaf(door).angle;
-    t.press(0, Press::Use);
+    // (nobody presses anything for a door: walking up to it is enough)
     t.press(1, Press::Use);
     let mut wide = 0.0f32;
     for _ in 0..240 {
-        t.go([Wish::default(); 2], DT);
+        t.go([ahead(), Wish::default()], DT);
         wide = wide.max((inside::leaf(door).angle - shut).abs());
     }
     let hips = |t: &Two, k: usize| t.at()[k].y - t.of(k).act_ground();
