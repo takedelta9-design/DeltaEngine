@@ -1139,7 +1139,6 @@ pub struct Look3<'a> {
 }
 impl Homes {
     // the city has become another one (downtown::change): onto the card with it
-    #[allow(dead_code)] // (the years do not pass in the game yet)
     pub fn renew(&mut self, gpu: &Gpu, l: &Look3) {
         if self.city.as_ref().map_or(downtown::get().is_some(), |c| c.0.stale()) {
             self.city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });

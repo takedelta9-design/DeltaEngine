@@ -219,7 +219,7 @@ pub const TIMES: &[Time] = &[
     t("works_stack", 0, NOW, KEPT, "", "as old as the works it stands on"),
     t("goods_at_the_door", 0, 1900, 1935, "", "barrels and crates before the shops"),
     // ---- in yards (yards.rs, stands.rs; made by code)
-    t("well", 0, 1890, 1950, "", "until the water main came by"), t("woodpile", 0, 1930, KEPT, "", "until coal, oil and gas"),
+    t("well", 0, 1890, KEPT, "", "until the water main came by; a few stay for their looks"), t("woodpile", 0, 1930, KEPT, "", "until coal, oil and gas"),
     t("washing_line", 0, NOW, KEPT, "", "always; driers have not ended it"), t("rain_barrel", 0, 1930, KEPT, "", "of wood"), t("haystack", 0, 1940, 1985, "", "until the balers"),
     t("cart", 0, 1915, 1960, "", "until lorries and tractors"), t("yard_lamp", 0, 1920, 1960, "", "a lantern on a post"),
 ];

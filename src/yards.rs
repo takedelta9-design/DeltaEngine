@@ -219,7 +219,7 @@ struct Yard<'a> {
     stand_in: Vec<Item>,
 }
 impl Yard<'_> {
-    // whether these people have such a thing
+    // whether these people have such a thing. (Asked for what came or went. A fence, a shed, a bed of cabbages and a bench are as old as houses)
     fn has(&self, id: &str) -> bool {
         (worldsim::grid::hash(self.seed ^ 0x7e_a25 ^ id.len() as u32 * 0x9e3) >> 8) as f32 / 16_777_216.0 < crate::times::share(id, self.year)
     }
@@ -1066,6 +1066,7 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
             y.big.push(Item { at: [p.x as f32, h + 0.02, p.y as f32], way: axis.y.atan2(axis.x), half: [0.8, 0.0, 0.8], shape: BOX, colour: paint([0.23, 0.21, 0.18], PAVE), seed: u32::from_le_bytes(corners) });
         }
     }
+    // (the old well stays on the market when nobody draws water from it any more)
     if let Some(q) = spot(y, 0.95, 4.0, 12.0, &mut d) {
         well(&mut |shape, x, up, z, half, col, sort| y.put(true, shape, q.x + x, up, q.y + z, half, 0.0, col, sort));
         y.block(q.x, q.y, Vec2::splat(0.75), 0.0, 1.0);
@@ -1310,7 +1311,6 @@ fn clear(p: DVec2, r: f32) -> bool {
     free
 }
 // the lamps of the squares and before the larger buildings near a place: where their flames are (x and z from the middle of the world)
-#[allow(dead_code)] // (lamps.rs asks, when it is in)
 pub fn lamp_posts(around: DVec2, far: f32) -> Vec<Vec3> {
     let (lo, hi) = (cell_of(around - DVec2::splat(far as f64)), cell_of(around + DVec2::splat(far as f64)));
     let mut o = vec![];
