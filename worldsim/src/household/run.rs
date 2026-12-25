@@ -43,6 +43,19 @@ impl Life {
         self.homes[h].settle(t, empty);
         self.settle(i, t);
         let over = t >= self.souls[i].doing.till;
+        if self.souls[i].ill.is_some() && t >= self.souls[i].skip {
+            self.souls[i].ill = None;
+        }
+        // (the baby that would have woken them has been fed by somebody else meanwhile)
+        if over && self.asleep(i) && !(300..1200).contains(&t.rem_euclid(DAY)) && self.souls[i].need[SLEEP] < 0.75 && self.home(i).children.iter().any(|k| k.age == 0) {
+            // (and nobody sleeps the clock round for it)
+            let more = self.night(i, t).min((660 + self.souls[i].doing.from - t) as f32);
+            if more > 60.0 {
+                (self.souls[i].doing.till, self.souls[i].next) = (t + more as T, t + more as T);
+                self.queue.push(Reverse((t + more as T, i as u32)));
+                return;
+            }
+        }
         let rest = self.stop(i, t, over);
         if !over {
             let urgent = self.choose(i, t);
@@ -134,10 +147,11 @@ impl Life {
                 home.cooks = NOBODY;
                 if over { self.cooked(i, d.step, t) }
             }
-            As::Eat => if let Some(k) = home.meal(t) {
-                let (fresh, by) = (home.fresh(k, t), home.meals[k].by);
-                home.meals[k].left -= did;
-                home.stock[DISHES] += 1.2 * did;
+            As::Eat => if let Some(m) = self.souls[i].plate.take() {
+                // what is still on the plate goes back into the pot
+                let (fresh, by, back) = (m.fresh(t), m.by, m.left * (1.0 - part));
+                home.stock[DISHES] += 1.2 * m.left * part;
+                match home.meals.iter_mut().find(|x| (x.made, x.by, x.offer) == (m.made, m.by, m.offer)) { Some(x) => x.left += back, None => home.meals.push(home::Meal { left: back, ..m }) }
                 home.meals.retain(|m| m.left > 0.2 && t - m.made < 4 * DAY);
                 if over && (fresh > 0.72 || fresh < 0.3) {
                     self.feels(i, if fresh > 0.7 { 0.08 } else { -0.05 }, 3.0, if by == i as u32 { Cause::Ate(fresh > 0.7) } else { Cause::Shared(by) }, t);
@@ -198,7 +212,7 @@ impl Life {
                 let thing = if c.card(next).town { Some(TOWN) } else { self.homes[h].offers.iter().find(|x| x.0 as usize == next).map(|x| x.1) };
                 if let Some(thing) = thing {
                     let n = &c.offers[next];
-                    let step = self.step(i, next, thing, spot, (n.takes.0 + n.takes.1) * 0.5, Why::Again, t);
+                    let step = self.step(i, next, thing, spot, (n.takes.0 + n.takes.1) * 0.5, Why::Again, t, f32::MAX);
                     self.souls[i].plan.push(step);
                 }
             }
@@ -256,15 +270,18 @@ impl Life {
         if ate > 0.0 {
             home.meals.last_mut().unwrap().left -= ate;
             home.stock[DISHES] += home.children.len() as f32;
-            home.children.iter_mut().filter(|k| !k.away(t) && !k.asleep(t)).for_each(|k| k.need[0] = 1.0);
+            home.children.iter_mut().filter(|k| !k.away(t) && !k.asleep(t)).for_each(|k| k.need[0] = (k.need[0] + ate / kids).min(1.0));
         }
+        // (one of the portions is the cook's)
+        let mut left = much - ate - 1.0;
         let (all, eat) = (home.who.clone(), c.eat);
         for j in all.into_iter().filter(|j| *j != i as u32) {
             let s = &self.souls[j as usize];
             let doing = &c.offers[s.doing.step.offer as usize];
-            if s.here == self.homes[h].spot && !doing.whole && doing.does != As::Sleep && s.need[FOOD] < 0.8 {
+            if left > 0.4 && s.here == self.homes[h].spot && !doing.whole && doing.does != As::Sleep && s.need[FOOD] < 0.8 {
+                left -= 1.0;
                 let Some(thing) = self.homes[h].offers.iter().find(|x| x.0 as usize == eat).map(|x| x.1) else { continue };
-                let step = self.step(j as usize, eat, thing, self.homes[h].spot, 25.0, Why::Called(i as u32), t);
+                let step = self.step(j as usize, eat, thing, self.homes[h].spot, 25.0, Why::Called(i as u32), t, f32::MAX);
                 self.interrupt(j as usize, step, t);
             }
         }
@@ -319,6 +336,7 @@ impl Life {
         }
         while let Some(mut p) = self.souls[i].plan.pop() {
             let left = due.map_or(f32::MAX, |d| (leaves(self, d, p.spot) - t) as f32 - self.way(self.souls[i].here, p.spot));
+            if self.at_it(i, p.offer as usize) { continue }
             // there is no time for it any more, or it was so long ago that nobody thinks of it
             if p.mins > left {
                 if cards().offers[p.offer as usize].whole || left < 5.0 { continue }
@@ -377,6 +395,17 @@ impl Life {
                     x = &c.offers[step.offer as usize];
                 }
             }
+        }
+        if x.does == As::Eat {
+            // their portion is theirs from here on. If there is none, somebody else has had the last
+            let home = &mut self.homes[h];
+            let Some(k) = home.meal(t) else {
+                let other = self.choose(i, t);
+                return self.begin(i, other, t);
+            };
+            let much = home.meals[k].left.min(1.0 - step.done);
+            home.meals[k].left -= much;
+            self.souls[i].plate = Some(home::Meal { left: much, ..home.meals[k] });
         }
         if step.thing != TOWN {
             let home = &mut self.homes[h];
@@ -469,7 +498,7 @@ impl Life {
         let whole = (step.mins / (1.0 - step.done).max(0.05)).max(1.0);
         let good = if step.thing == TOWN { 0.5 } else { self.homes[s.home as usize].things[step.thing as usize].good };
         for k in 0..N {
-            let g = match (x.does, k) { (As::Eat, FOOD) => 0.72, _ => x.gives[k] * if k == COMFORT { 0.75 + 0.5 * good } else { 1.0 } };
+            let g = match (x.does, k) { (As::Eat, FOOD) => 0.72 * s.plate.map_or(1.0, |m| m.left / (1.0 - step.done).max(0.05)), _ => x.gives[k] * if k == COMFORT { 0.75 + 0.5 * good } else { 1.0 } };
             if g != 0.0 {
                 r[k] = g / whole + r[k] * 0.3;
             }

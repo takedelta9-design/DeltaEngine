@@ -1,7 +1,7 @@
 {
   "thing": "cooker", "looks": "cooker with oven", "room": "kitchen",
   "about": "Where meals come from. Whoever cooks, cooks for everybody who is at home or will be soon.",
-  "price": 60, "lasts": 16, "breaks": 0.04,
+  "price": 60, "lasts": 16, "missed": 3.5, "breaks": 0.04,
   "offers": [
     {
       "id": "cook a meal", "as": "cook", "says": "cooks {what}", "counts": "cooking", "takes": [28, 42], "usual": [[11.5, 13.5], [16.5, 20.5]], "whole": true,
@@ -24,7 +24,7 @@
       "wrong": [
         { "p": 0.05, "says": "burnt the food. It can still be eaten, more or less", "feel": -0.1, "hours": 3, "home": { "rubbish": 0.05 }, "more": [{ "if": "person.sleep", "from": 0.4, "to": 0.1, "times": 2 }] },
         { "p": 0.012, "says": "burnt a hand on the hot pan", "feel": -0.12, "hours": 6, "gives": { "comfort": -0.2 } },
-        { "p": 0.004, "says": "smelt gas: the cooker is broken", "feel": -0.15, "hours": 8, "breaks": true }
+        { "p": 0.0004, "says": "smelt gas: the cooker is broken", "feel": -0.15, "hours": 8, "breaks": true }
       ]
     },
     {

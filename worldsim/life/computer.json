@@ -1,6 +1,6 @@
 {
   "thing": "computer", "looks": "computer with screen", "room": "living", "about": "Bills, the world, and three hours that are suddenly gone.",
-  "price": 80, "lasts": 6, "breaks": 0.1, "from": 0.12, "shares": 0.85,
+  "price": 80, "lasts": 6, "missed": 1.5, "breaks": 0.1, "from": 0.12, "shares": 0.85,
   "offers": [
     { "id": "computer game", "says": "plays {what} at the computer", "counts": "screen", "takes": [45, 130], "usual": [[14, 25]], "gives": { "fun": 0.5, "comfort": 0.05 }, "joy": 0.3, "draw": { "bold": 0.3, "hard": -0.4 }, "skill": "games", "learns": 0.01, "more": [{ "if": "person.age", "from": 28, "to": 60, "times": 0.25 }], "what": [{ "name": "a war game" }, { "name": "a farming game" }, { "name": "chess against strangers" }, { "name": "a racing game" }] },
     { "id": "look things up", "says": "reads about {what} on the net", "counts": "screen", "takes": [20, 60], "usual": [[9, 24]], "gives": { "fun": 0.2 }, "joy": 0.27, "draw": { "curious": 0.6 }, "skill": "knowledge", "learns": 0.004, "what": [{ "name": "old ships" }, { "name": "cheap journeys" }, { "name": "an illness somebody has" }, { "name": "how to repair a tap" }, { "name": "houses nobody can afford" }] },

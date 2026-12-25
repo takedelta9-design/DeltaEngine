@@ -8,7 +8,8 @@
 //   run.rs    beginning, breaking off and finishing it, and what comes of it
 //   tell.rs   the same in words
 // Everybody runs by the same rules at all times, near the player or far away: nothing is worked out by the minute, only when somebody has finished
-// with something or something has become urgent. A person's day costs less than 0.1 ms, so nobody has to be done more cheaply than others.
+// with something or something has become urgent. A person's day costs about 0.2 ms: enough for the
+// thousands round a player. Days that are only let go by come from the books and not from here.
 pub mod books;
 pub mod cards;
 mod choose;
@@ -73,7 +74,8 @@ pub struct Soul {
     pub wed: u32, // in Life::souls
     pub bed: u16,
     pub job: Option<(Work, u32)>, // and where
-    pub ill: Option<&'static str>,
+    pub ill: Option<&'static str>, // until `skip`
+    pub plate: Option<home::Meal>, // what they have taken of a meal
     pub need: [f32; N], // how it was at `at`: 1 as good as it gets, 0 as bad
     pub at: T,
     rate: [f32; N], // what changes in a minute of what they are doing
@@ -87,7 +89,7 @@ pub struct Soul {
     pub up: T,     // since when awake, or when they went to bed
     woken: f32,    // how badly they slept
     pub late: f32, // how often they came late, in the last weeks
-    skip: T,       // no work until then
+    pub skip: T,   // no work until then
     pub spent: [f32; 16], // minutes for each of USES
 }
 pub struct Life {
@@ -223,7 +225,7 @@ impl Soul {
         Soul {
             who: p.who, name: p.name.clone(), home, nth, age: p.age, woman: p.woman, mind: p.mind, key, wed: p.wed, bed, job: p.job.clone().and_then(|w| Some((w, work?))), ill: p.ill,
             need: [0.75, 0.45, 0.8, 0.6 + 0.3 * v(1), 0.5 + 0.4 * v(2), 0.4 + 0.4 * v(3), 0.8, 0.8], at: now, rate: [0.0; N], moods: vec![], skill, to,
-            here: spot, doing: Doing { step: sleep, from: now, till: now }, next: now, plan: vec![], up: now - 1200, woken: 0.0, late: 0.0, skip: T::MIN, spent: [0.0; 16],
+            here: spot, doing: Doing { step: sleep, from: now, till: now }, next: now, plan: vec![], up: now - 1200, woken: 0.0, late: 0.0, skip: if p.ill.is_some() { p.well } else { T::MIN }, plate: None, spent: [0.0; 16],
         }
     }
     // a number of their own, the same every time

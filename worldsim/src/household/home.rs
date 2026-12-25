@@ -59,9 +59,9 @@ impl Home {
     pub fn mouths(&self) -> f32 {
         self.who.len() as f32 + self.children.iter().map(|c| c.eats()).sum::<f32>()
     }
-    // portions they would bring home from the shop: as much as one can carry and as will keep
+    // portions they would bring home from the shop: as much as one can carry (for a large family one takes a cart) and as will keep
     pub fn bags(&self) -> f32 {
-        (22.0 + 8.0 * self.rich).min(self.mouths().max(1.6) * 9.0 - self.stock[GROCERIES]).max(0.0)
+        (22.0 + 8.0 * self.rich).max(self.mouths() * 5.0).min(self.mouths().max(1.6) * 9.0 - self.stock[GROCERIES]).max(0.0)
     }
     fn chores_at(&self) -> T {
         self.at_chores
@@ -123,8 +123,12 @@ impl Home {
         (0..self.meals.len()).filter(|k| self.meals[*k].left > 0.4 && t - self.meals[*k].made < 3 * 1440).max_by(|a, b| self.fresh(*a, t).total_cmp(&self.fresh(*b, t)))
     }
     pub fn fresh(&self, k: usize, t: T) -> f32 {
-        let m = &self.meals[k];
-        m.good - ((t - m.made) as f32 / 1440.0).max(0.0) * 0.18
+        self.meals[k].fresh(t)
+    }
+}
+impl Meal {
+    pub fn fresh(&self, t: T) -> f32 {
+        self.good - ((t - self.made) as f32 / 1440.0).max(0.0) * 0.18
     }
 }
 impl Child {
@@ -225,7 +229,7 @@ pub fn furnish(home: &mut Home, h: &House, n: usize) -> Vec<u16> {
         match card.each {
             Each::Home => if let Some(r) = here.first() { put(*r, 0, &[]) } else if card.room == 3 { put(2, 0, &[]) },
             Each::Room | Each::Bath => if here.is_empty() { put(2, 0, &[]) } else { here.iter().for_each(|r| put(*r, 0, &[])) },
-            Each::Person => (0..n).for_each(|i| put(if card.room == 3 { bedroom(i) } else { here[0] }, 0, if sleeps { std::slice::from_ref(&i) } else { &[] })),
+            Each::Person => (0..n).for_each(|i| if let Some(r) = if card.room == 3 { Some(bedroom(i)) } else { here.first().copied() } { put(r, 0, if sleeps { std::slice::from_ref(&i) } else { &[] }) }),
             Each::Pair => (0..n).filter(|i| pair[*i].is_some() && owns(*i)).for_each(|i| put(bedroom(i), 0, &if sleeps { vec![i, pair[i].unwrap()] } else { vec![] })),
             Each::Single => (0..n).filter(|i| pair[*i].is_none()).for_each(|i| put(bedroom(i), 0, if sleeps { std::slice::from_ref(&i) } else { &[] })),
             Each::Child => (0..kids).for_each(|i| put(if here.is_empty() { 2 } else { here[i / 2 % here.len()] }, i as u8, &[])),

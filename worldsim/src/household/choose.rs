@@ -33,9 +33,6 @@ impl Life {
     pub fn due(&self, i: usize, t: T) -> Option<Due> {
         let s = &self.souls[i];
         let (w, spot) = s.job.as_ref()?;
-        if s.ill.is_some() {
-            return None;
-        }
         let day = t.div_euclid(DAY);
         (day - 1..day + 3).filter_map(|d| w.shift.on(d)).filter(|x| x.0 >= s.skip).flat_map(|(a, b)| {
             // the break: in the middle, but at noon if there is one
@@ -117,7 +114,10 @@ impl Life {
         let home = h.spot;
         let there = here == home;
         let work = self.due(i, t);
-        let bed = self.bedtime(i, t);
+        // (whoever has been woken long before the night is over lies down again)
+        let clock = t.rem_euclid(DAY);
+        let early = clock < 540 && s.need[SLEEP] < if clock < 300 { 0.88 } else { 0.75 } && t - s.up < 100 && work.is_none_or(|d| d.from - t > 180);
+        let bed = if early { t - 120 } else { self.bedtime(i, t) };
         // on the way to work already, or in the break of it
         let shift = work.filter(|d| d.from - t < 200);
         let half = |x: f32| ((x / 30.0) as usize) % 48;
@@ -164,7 +164,7 @@ impl Life {
         let far: [f32; N] = std::array::from_fn(|k| (1.0 - s.need[k] + falls[k]).clamp(0.0, 1.3));
         let steep: [f32; N] = std::array::from_fn(|k| (1.8 * far[k] + 5.0 * (far[k] - 0.6).max(0.0)) * self.counts(i, k));
         let less: [f32; N] = std::array::from_fn(|k| 0.9 * self.counts(i, k));
-        let sleepy = s.need[SLEEP] < 0.8 && (to_bed <= 20.0 || s.need[SLEEP] < if s.ill.is_some() { 0.6 } else { 0.12 });
+        let sleepy = early || s.need[SLEEP] < 0.8 && (to_bed <= 20.0 || s.need[SLEEP] < if s.ill.is_some() { 0.6 } else { 0.12 });
         let broken = h.things.iter().any(|q| q.broken && q.used.is_empty());
         // (luck of its own for every offer)
         let seed = hash(s.key ^ t as u32);
@@ -205,7 +205,7 @@ impl Life {
             if x.tends {
                 let (x, q) = (&c.offers[o], &h.things[thing as usize]);
                 let kid = &h.children[q.child as usize];
-                let can = q.used.is_empty() && kid.wants(&x.tends, kid.age > 0 && minute > 1020.0) && (x.ages.0..=x.ages.1).contains(&(kid.age as f32)) && !kid.away(t) && (!kid.asleep(t) || x.tends[1] > 0.0 || kid.age == 0 && kid.need[0] < 0.3);
+                let can = !self.at_it(i, o) && q.used.is_empty() && kid.wants(&x.tends, kid.age > 0 && minute > 1020.0) && (x.ages.0..=x.ages.1).contains(&(kid.age as f32)) && !kid.away(t) && (!kid.asleep(t) || x.tends[1] > 0.0 || x.tends[0] > 0.0 && kid.age == 0 && kid.need[0] < 0.3);
                 return if can { f32::MAX } else { f32::MIN };
             }
             let mut v = match x.does {
@@ -254,8 +254,13 @@ impl Life {
             let mut thing = thing;
             let (mut wait, mut with) = (0.0f32, None);
             let mut good = 0.5;
+            if (spot != home || x.outside) && alone_with && (!x.kids || h.children.iter().any(|k| k.small() && k.asleep(t))) {
+                return None;
+            }
             if x.does == As::Mend {
-                thing = h.things.iter().position(|q| q.broken && q.used.is_empty())? as u16;
+                // what is missed most first
+                let missed = |k: usize| c.all[h.things[k].card as usize].missed;
+                thing = (0..h.things.len()).rev().filter(|k| h.things[*k].broken && h.things[*k].used.is_empty()).max_by(|a, b| missed(*a).total_cmp(&missed(*b)))? as u16;
             } else if thing != TOWN {
                 let card = h.things[thing as usize].card;
                 let whose = x.does == As::Sleep || c.all[card as usize].each == Each::Child;
@@ -291,12 +296,11 @@ impl Life {
                     let other = &self.souls[q.used[0] as usize].doing.step;
                     if other.offer as usize == o { with = Some(q.used[0]) }
                 }
-            } else if (spot != home || x.outside) && alone_with && (!x.kids || h.children.iter().any(|k| k.small() && k.asleep(t))) {
-                return None;
             }
             // ---- how long
             let whole = whole(o);
-            let leave = to.leave - wait;
+            // (what is cooked wants to be eaten too)
+            let leave = to.leave - wait - if x.does == As::Cook { 20.0 } else { 0.0 };
             let mut mins = whole;
             let mut late = 0.0;
             if mins > leave {
@@ -340,7 +344,7 @@ impl Life {
                     }
                     fits *= turn;
                 }
-                As::Mend => add(0.4 + if x.skill.is_some() { 0.6 * (s.skill[1] - 0.3) } else { 0.1 }, Why::Home(M as u8)),
+                As::Mend => add(c.all[h.things[thing as usize].card as usize].missed * if x.skill.is_some() { 0.8 + 1.2 * (s.skill[1] - 0.3) } else { 1.0 }, Why::Home(M as u8)),
                 As::Shop => {
                     let more = h.bags();
                     // (with nothing in the house the first bite is on the way back)
@@ -455,17 +459,25 @@ impl Life {
             }
         }
         let (w, o, spot) = best.unwrap_or((Weighed { score: 0.0, mins: 10.0, why: Why::Nothing, thing: TOWN }, c.idle, here));
-        self.step(i, o, w.thing, spot, w.mins, w.why, t)
+        let leave = to.iter().find(|x| x.spot == spot).map_or(f32::MAX, |x| x.leave);
+        self.step(i, o, w.thing, spot, w.mins, w.why, t, leave - 20.0)
     }
-    // which kind of it, and what follows from that
-    pub(super) fn step(&self, i: usize, o: usize, thing: u16, spot: u32, mins: f32, why: Why, t: T) -> Step {
+    // Whether somebody else at home does for the children what they are about to do: one makes them supper. Playing with them is another thing
+    pub(super) fn at_it(&self, i: usize, o: usize) -> bool {
+        let x = &cards().offers[o];
+        x.kids && x.tends[..3].iter().any(|n| *n > 0.0) && self.home(i).who.iter().any(|j| *j != i as u32 && self.souls[*j as usize].doing.step.offer as usize == o)
+    }
+    // which kind of it, and what follows from that. `left`: so many minutes there are for something that cannot be broken off
+    pub(super) fn step(&self, i: usize, o: usize, thing: u16, spot: u32, mins: f32, why: Why, t: T, left: f32) -> Step {
         let (x, s) = (&cards().offers[o], &self.souls[i]);
         let mut step = Step { offer: o as u16, thing, spot, what: 0, mins, done: 0.0, why };
         if !x.what.is_empty() {
             let mut d = self.dice(0x3a7, i, t);
             let like = |k: usize| unit(hash(s.key ^ hash((o * 64 + k) as u32))) * 0.7;
             let rich = self.home(i).rich;
-            let best = (0..x.what.len()).max_by(|a, b| {
+            let short = x.what.iter().map(|w| w.takes).fold(f32::MAX, f32::min);
+            let fits = |k: &usize| !x.whole || x.what[*k].takes <= short || mins * x.what[*k].takes * 1.1 <= left;
+            let best = (0..x.what.len()).filter(fits).max_by(|a, b| {
                 let v = |k: usize, r: f32| like(k) + r + x.what[k].good * 0.3 - (x.what[k].hard - x.skill.map_or(1.0, |n| s.skill[n])).max(0.0) * 2.0 - (x.what[k].groceries - 1.0) * (0.8 - rich) - if s.to[o].which == k as u8 { 0.8 } else { 0.0 };
                 v(*a, unit(hash(t as u32 ^ hash(*a as u32) ^ s.key)) * 1.1).total_cmp(&v(*b, unit(hash(t as u32 ^ hash(*b as u32) ^ s.key)) * 1.1))
             }).unwrap();

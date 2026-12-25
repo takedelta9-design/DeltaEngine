@@ -1,7 +1,7 @@
 {
   "thing": "fridge", "looks": "fridge", "room": "kitchen",
   "about": "Keeps food for the days to come. Whoever is only a little hungry finds something here.",
-  "price": 45, "lasts": 14, "breaks": 0.04,
+  "price": 45, "lasts": 14, "missed": 2.5, "breaks": 0.04,
   "offers": [
     {
       "id": "snack", "says": "eats {what} standing at the open fridge", "counts": "eating", "takes": [4, 9], "whole": true,
