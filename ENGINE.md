@@ -578,7 +578,7 @@ It does not show what a picture looks like.
   paths; prices move towards what is missing), `sizes` (profit, so more or fewer people, or the end), hiring, and new businesses where a price is good. Change numbers in `trades.rs` only, then read the shares
   of work in the report: about 45 % on the land at first, 5 to 8 % in year 300.
 - **Sickness** (`ills.rs`): `GERMS` has how each is passed on (home, work, school, street, road), how long until it shows, how long it lasts, whom it kills, who is safe afterwards. `spread` goes through the days
-  on which somebody is ill; each case keeps who gave it, where and when. This is what the outbreak will run on.
+  on which somebody is ill; each case keeps who gave it, where and when.
 - **Where everything stands** (laid out when the 300 years are over, so it changes nothing that happens). `ground.rs` is the exact shape of the land, the one the game stands on (`world.rs` only passes it on): whoever
   builds asks it, not the coarse maps. `roads.rs`: each piece of a path finds its way on that ground (`walk`), is cut where it crosses water (`cut`: a bridge up to 150 m, else a ferry; `one_water` counts pieces
   that hang together as one). `town.rs`: streets along those ways, houses in rows at them, `Taken` keeps them off one another, off streets, paths and water; `faults` and `report` count what went wrong: 0 of each.
@@ -587,19 +587,7 @@ It does not show what a picture looks like.
 - `people.bin`: 16 numbers (the first is its form, `MAGIC`: raise it when what is written changes, then worlds of before get their people anew), words as JSON, then columns of 4 bytes (`write` in people.rs, `Book::read`). `people.html` holds the same and reads it in the browser. `report` counts what does not fit together
   (children older than their mothers, partners under two roofs ...): it has to say "everything fits together".
 - In the game `Watch::looks` asks for a picture of every year and `Watch::wait` lets the window keep up. `making_people.bin` has every tenth for the loading screen. With somebody watching, up to eight
-  outbreaks are shown in twelve pictures each.
-
-### The outbreak (2026-12-21; `worldsim/src/people/risen.rs`, not in the game yet)
-- It goes on from people.bin, from the first morning of the game, in steps of half an hour. Nothing of it is written into the world: the history stays as it is, and so does `ills.rs`.
-- `Land::read` takes who lives today, their homes, towns and paths, and works out the ships: towns that fish and have the sea within 1.5 km sail to the largest harbour of their region, those to one another, where water joins them.
-- `Outbreak::begin` picks the first one by the seed: somebody who travels for work, does not live alone, and comes home bitten in the afternoon of day one. Ill after 3 hours, dead after 8, up half an hour later; one in six is fast for 2 hours.
-- `step`: the dead get up (`turn`), who is bitten and feels well travels (`travel`, `under_way`), they come upon people (`hunt`), towns that know go after them (`sweep`), households run (`flee`), some walk out along the
-  roads (`roam`), word gets round (`word`), and `judge` says how each town stands: normal, struck, held (two days of quiet), fallen (a twentieth is left).
-- What decides whether a town falls is how fast it understands (`knows`) against how many are up by then: doors, watching over the ill and going after them all work only while there are people enough for each.
-- `bites` keeps every case: who, by whom, when, where and how, and who put it down. `reached`: who brought it to which town, from where, by road or by ship. `faults` counts what does not fit together: it has to be empty.
-- All numbers are first guesses and stand together in `Rules`. Every throw comes from who throws and when (`Dice`): the same world and seed give the same outbreak.
-- For the game: `bite` and `put_down` for what happens near the player, `stage`, `is_quick`, `state`, `knows` to ask. It is not saved yet.
-- `worldsim outbreak <folder> [days] [seed]` tells what would happen in a world. Tests: `cargo test --release risen` in `worldsim/` needs no world; `WORLD=<folder> cargo test --release outbreak_in_a_world -- --ignored --nocapture` does, and fails without one.
+  sicknesses are shown in twelve pictures each.
 
 ### Towns in the world (2026-12-20, 0.8.0; `towns.rs`, `homes.wgsl`)
 - `towns::load` runs before `landmap::load`: it reads people.bin (or makes the people again, `book`) and works out what stands today, with heights from the land (`Solid`: walls, roof; a bridge: a sloped deck). 0.2 s.
@@ -629,12 +617,6 @@ It does not show what a picture looks like.
   and what those the player met think of them.
 - A day has 24 hours of 150 s (`HOUR`), the sun goes with it. Debug: people off, sun off, the hour.
 - Checks: `town_day`, `town_lives` (PLACE, HOUR, SECS, SAY), `people_sit_and_lie`, `talk_panel`; in worldsim `people_talk`. About 5 ms a frame with 30 people about, on 16 threads.
-
-### What the dead see and hear (2026-12-21; `worldsim/src/people/senses.rs`, not in the game yet)
-- Only rules: how far one of them sees somebody (`Sight`) and hears something (`Noise`). It knows no scene. The game says how far, which way, how light and how many walls; `sees` and `hears` answer.
-- Nobody is seen through a wall. The game asks for the wall (`towns::hit`) only after `sees` has said yes, that is the dear part.
-- It has nothing to do with `sound.rs`: they hear the same with the sound turned off. Doors that fall shut by themselves are no `Noise`.
-- All numbers are first guesses and stand together in `Senses`. Tests: `cargo test --release senses_` in `worldsim/`, without a world.
 
 ### Animals (2026-12-21, 0.9.0; `worldsim/src/beasts.rs`, `beasts/*.rs`, `fauna.rs`, `beastfar.wgsl`; the rules and results: `docs/ANIMALS.md`)
 - The last part of making a world: 300 years in steps of half an hour, about 150,000 animals one by one. `beasts::make` writes `animals.bin`. In `worldsim/`, `cargo run --release animals <folder>` does it for a world of before.
