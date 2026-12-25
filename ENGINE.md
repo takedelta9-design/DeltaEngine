@@ -653,6 +653,8 @@ It does not show what a picture looks like.
   Whoever adds a rule keeps it that way: ask for the year, never for the beginning of the game; throw dice by the key of somebody (`Sim::dice(what, key, year)`), never by how many there are.
 - **On the disk** people.bin, lives.bin and city.bin show the morning of the first day. living.bin is everything the simulation knows on that morning, the town included (2 MB in 1800, some 60 MB in 2026). `worldsim on <folder> <year>` lets a
   world live on and writes all of them anew for that year.
+- **The job cards may change** while somebody plays: the names of all cards, works, things and marks stand in front of what hangs on them (`Named` in lives.rs), and what has another number now is found by its name; what is gone drops
+  out. Kinds of business, wares and sicknesses may not (`form` in keep.rs): with others living.bin cannot be read, and the world is made anew. Whoever adds a field to the state raises `LIVING`.
 - **While it is played** (`Living`): `read` a world; `book(day)` is everything on the morning of a day, `city()` the streets and houses of it; `did` and `fell` are what the player did and whom he killed. It works a year out as a whole and shows as much of it as
   has been. `goes_to(year, &mut |passed| ..)` lets years go by, tells of each and can be stopped after any of them. `write(file)` keeps it as it was on the last New Year and `Living::of(file, ..)` goes on from there: so a game that has come far
   need not live through it all again when it is loaded.

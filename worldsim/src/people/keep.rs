@@ -1,6 +1,6 @@
 // Everything the years go on from, in a file: living.bin. With it a world does not end with its last year of history: the game reads it and lets
-// the same people live on by the same rules. What follows from the job cards is not in it (`Lives::new` works it out), so a file made with other
-// cards cannot be read; `form` says which ones it was.
+// the same people live on by the same rules. What follows from the job cards is not in it (`Lives::new` works it out), and what hangs on one is found by
+// its name (`Lives::renamed`): the cards may change while somebody plays. Kinds of business, wares and sicknesses may not: `form` says which ones it was.
 use super::*;
 use std::io::{Read, Write};
 
@@ -169,11 +169,15 @@ keep!(Strain { germ, from, till, first, place, cases, dead, now, peak, told, see
 keep!(Case { who, by, day, shows, ends, strain, how, dies, place });
 
 const LIVING: u32 = 0x374E_564C;
+fn form() -> u32 {
+    let words = trades::TRADES.iter().flat_map(|t| [t.name[0], t.name[1]]).chain(trades::WARES.iter().map(|w| w.name)).chain(GERMS.iter().map(|g| g.name));
+    words.fold(0x811c_9dc5, |h, w| w.bytes().chain([0]).fold(h, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)))
+}
 impl<'a> Sim<'a> {
     // Who lives here now, for the years to come. At the end of a year, when nothing of it is still open
     pub fn keep(&self) -> Vec<u8> {
         let mut o = vec![];
-        (LIVING, self.lives.form(), self.land.seed, self.year).put(&mut o);
+        (LIVING, form(), self.land.seed, self.year).put(&mut o);
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(&mut o);)* } }
         all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town ledger trade doings line);
         self.lives.keep(&mut o);
@@ -191,9 +195,9 @@ impl<'a> Sim<'a> {
         let mut b = vec![];
         flate2::read::ZlibDecoder::new(z).read_to_end(&mut b).ok()?;
         let i = &mut b.as_slice();
-        let (magic, form, seed, year): (u32, u32, u32, i32) = Keep::get(i)?;
+        let (magic, of, seed, year): (u32, u32, u32, i32) = Keep::get(i)?;
         let mut s = Sim::new(land);
-        if (magic, form, seed) != (LIVING, s.lives.form(), land.seed) {
+        if (magic, of, seed) != (LIVING, form(), land.seed) {
             return None;
         }
         s.year = year;
