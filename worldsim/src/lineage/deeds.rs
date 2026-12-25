@@ -159,7 +159,8 @@ impl Sim<'_> {
         }
     }
     // Whoever is played loses the work, not what is theirs: somebody else leads their business until they are free
-    pub(in crate::people) fn is_put_away(&mut self, p: u32, day: i32) {
+    pub(in crate::people) fn is_put_away(&mut self, p: u32, day: i32, says: String) {
+        self.is_told(p, day, 1.0, says);
         let f = self.all[p as usize].job;
         let own = f != NONE && self.firms[f as usize].owner == p && !TRADES[self.firms[f as usize].kind as usize].public;
         self.turns(p, day, |s| s.frees(p, day, Why::Sacked));

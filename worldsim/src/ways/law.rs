@@ -177,13 +177,16 @@ impl Sim<'_> {
         m.name = (m.name - 0.35).max(-1.0);
         let word = LAWS[law];
         if years <= 0.0 {
-            self.mark(p, SHAME, thing("law"), 0.4, day, NONE, &format!("had to pay a fine for {word}"), NONE);
+            let says = format!("had to pay a fine for {word}");
+            self.mark(p, SHAME, thing("law"), 0.4, day, NONE, &says, NONE);
+            if self.ours(p) { self.is_told(p, day, 0.4, says) }
             return Ends::Fined(paid);
         }
         let until = day + (years * YEAR as f32) as i32;
         self.doings.locks.insert(p, (day, until));
-        self.mark(p, SHAME, thing("law"), 0.7, day, NONE, &format!("was sent to prison for {word}, for {}", long(years)), NONE);
-        if self.ours(p) { self.is_put_away(p, day) } else { self.stop(p, day, work::Why::Sacked) }
+        let says = format!("was sent to prison for {word}, for {}", long(years));
+        self.mark(p, SHAME, thing("law"), 0.7, day, NONE, &says, NONE);
+        if self.ours(p) { self.is_put_away(p, day, says) } else { self.stop(p, day, work::Why::Sacked) }
         // those at home and those they grew up with
         let q = &self.all[p as usize];
         let near: Vec<u32> = [q.partner, q.mother, q.father].into_iter().chain(q.kids.iter().copied()).filter(|k| *k != NONE && self.there(*k) && self.age(*k, day) >= 14.0).collect();

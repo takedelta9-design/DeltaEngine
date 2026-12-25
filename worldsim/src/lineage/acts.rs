@@ -569,6 +569,7 @@ impl Sim<'_> {
         if !self.line.known.iter().any(|k| k.0 == p) {
             self.line.known.push((p, p));
         }
+        self.has_kept(p, day);
         self.takes_over(p, day);
         Ok(())
     }

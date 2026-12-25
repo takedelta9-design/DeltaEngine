@@ -61,6 +61,7 @@ pub struct Books {
     wills: Vec<(u32, [u32; 3])>,   // who shall have everything: the first of them who is there
     wards: Vec<(u32, u32)>,        // a child somebody took in, and who
     trust: Vec<(u32, u32)>,        // a business somebody leads for somebody else, and for whom
+    kept: Vec<(u32, f32)>,         // money that is kept for a child until they are played
     debts: Vec<Debt>,
     things: Vec<Thing>,
     known: Vec<(u32, u32)>,        // everybody who was ever played, and who stands for them now
@@ -98,12 +99,12 @@ impl<T: Keep> Keep for Option<T> {
 impl Keep for Books {
     fn put(&self, o: &mut Vec<u8>) {
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(o);)* } }
-        all!(held wait omens due wills wards trust debts things known ends tales);
+        all!(held wait omens due wills wards trust kept debts things known ends tales);
     }
     fn get(i: &mut &[u8]) -> Option<Self> {
         let mut s = Self::default();
         macro_rules! all { ($($f:ident)*) => { $(s.$f = Keep::get(i)?;)* } }
-        all!(held wait omens due wills wards trust debts things known ends tales);
+        all!(held wait omens due wills wards trust kept debts things known ends tales);
         Some(s)
     }
 }
@@ -259,7 +260,8 @@ impl Sim<'_> {
         let q = &self.all[p as usize];
         let l = &self.line;
         q.purse + q.owns.iter().map(|h| self.worth(*h)).sum::<f32>() + self.holds_of_firms(p) + l.things.iter().filter(|t| t.who == p).map(|t| t.worth).sum::<f32>()
-            + l.trust.iter().filter(|t| t.1 == p).map(|t| self.own_part(t.0)).sum::<f32>() - self.in_debt(p)
+            + l.trust.iter().filter(|t| t.1 == p).map(|t| self.own_part(t.0)).sum::<f32>()
+            + l.kept.iter().filter(|k| k.0 == p).map(|k| k.1).sum::<f32>() - self.in_debt(p)
     }
     pub(super) fn in_debt(&self, p: u32) -> f32 {
         // (what a business owes is taken off its price)
@@ -304,7 +306,7 @@ impl Sim<'_> {
         grown.fold((1, 0), |s, q| (s.0 + (*q != p && self.riches(*q) > mine) as usize, s.1 + 1))
     }
     // people talk about it, some for a long time
-    fn is_told(&mut self, about: u32, day: i32, weight: f32, text: String) {
+    pub(super) fn is_told(&mut self, about: u32, day: i32, weight: f32, text: String) {
         let place = self.place(about);
         let l = &mut self.line.tales;
         l.push(Tale { about, day, place, weight, text });

@@ -500,7 +500,10 @@ fn a_child_grows_up_first_and_has_all_of_it() {
     println!("after {years} years: {:?}, {:.2} in the purse then, {:.2} now; {}", line.now, purse, s.all[l[0] as usize].purse, s.tells_life(&line, 0, s.now() + YEAR));
     // (a child can die, too. Then it is the next one)
     let Now::Plays(k) = line.now[0] else { return assert!(matches!(line.now[0], Now::Unborn { .. } | Now::Waits(_))) };
-    assert!((21.0..22.1).contains(&s.age(k, s.now() + YEAR)));
+    let start = s.now() + YEAR;
+    assert!((21.0..22.1).contains(&s.age(k, start)));
+    let own = a_year(&s, (&[], &[]), &line, start + 1).purse_on(k, start);
+    assert!(k != l[0] || own >= e.purse - 1e-3, "of {} only {own} is left", e.purse);
 }
 #[test]
 fn nobody_is_left_and_somebody_is_born() {

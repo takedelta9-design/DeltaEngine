@@ -87,7 +87,7 @@ impl Sim<'_> {
                 _ => {}
             }
         }
-        let mut whose: HashMap<u32, u32> = HashMap::new();
+        let (mut whose, mut bought): (HashMap<u32, u32>, i32) = Default::default();
         for d in &self.deals {
             let place = || self.places[self.homes[d.home as usize].place as usize].name.clone();
             let much = |v: f32| crowns(v * CROWNS);
@@ -95,7 +95,8 @@ impl Sim<'_> {
             if d.to == p {
                 match d.how {
                     Got::Bought if self.homes[d.home as usize].who.contains(&p) || self.went_to(p, d.home) => say(d.day, 0.85, format!("bought the house in {} they lived in, for {}", place(), much(d.price))),
-                    Got::Bought => say(d.day, 0.6, format!("bought a house in {} for {}", place(), much(d.price))),
+                    // (nobody tells of every one)
+                    Got::Bought => say(d.day, { bought += 1; if bought > 2 { 0.3 } else { 0.6 } }, format!("bought a house in {} for {}", place(), much(d.price))),
                     Got::Built => say(d.day, 0.9, format!("had a house built in {} for {}", place(), much(d.price))),
                     Got::Left => say(d.day, 0.6, format!("was left a house in {}", place())),
                     Got::Out => say(d.day, 0.9, "was put out of the house".into()),
@@ -218,6 +219,8 @@ impl Sim<'_> {
             o += &if y == last { format!(" {text}.") } else { format!(" In {y}: {text}.") };
             last = y;
         }
+        let houses = self.deals.iter().filter(|d| d.to == p && d.how == Got::Bought && (l.from..=end).contains(&d.day)).count();
+        if houses > 2 { o += &format!(" In all {she} bought {houses} houses.") }
         // ---- how it stood
         if l.best.1 > 0 {
             o += &format!(" At the best of times {she} had {} ({}).", self.stands_there(l.rich.0, l.best.0, l.best.1), ad(l.rich.1));
@@ -293,8 +296,8 @@ impl Sim<'_> {
         for k in &self.living {
             match self.lives.minds.get(*k as usize).map_or(0.0, |m| m.tie(p)) { t if t > 0.25 => good += 1, t if t < -0.25 => bad += 1, _ => {} }
         }
-        if q.died != ALIVE && good > 0 { o.push(format!("{} who still think well of them", count(good, "person", "people"))) }
-        if q.died != ALIVE && bad > 0 { o.push(format!("{} who have not forgiven them", count(bad, "person", "people"))) }
+        if q.died != ALIVE && good > 0 { o.push(format!("{} well of them", count(good, "person still thinks", "people still think"))) }
+        if q.died != ALIVE && bad > 0 { o.push(format!("{} not forgiven them", count(bad, "person has", "people have"))) }
         let day = self.now() + YEAR;
         if let Some(t) = self.line.tales.iter().filter(|t| t.about == p && t.now(day) > 0.1).max_by(|a, b| a.now(day).total_cmp(&b.now(day))) {
             o.push(format!("people in {} still say that {} {}", self.places[t.place as usize].name, if q.woman { "she" } else { "he" }, t.text));

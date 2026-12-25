@@ -245,7 +245,8 @@ impl<'a> Game<'a> {
         o.truncate(3);
         let had = format!("{}, {} and {}", crowns(e.purse * CROWNS), one_or(e.houses, "house"), one_or(e.firms, "business"));
         let to = e.to.iter().take(3).map(|k| self.who(*k)).collect::<Vec<_>>().join(", ");
-        o.push(match e.goes { Goes::Nobody => format!("There is nobody. {had} go to the parish."), Goes::Law => format!("Nobody comes after you. {had} go to {to}."), _ => format!("{had} go to {to}.") });
+        let nothing = e.purse * CROWNS < 1.0 && e.houses + e.firms == 0;
+        o.push(if nothing { "There is nothing to leave.".into() } else { match e.goes { Goes::Nobody => format!("There is nobody. {had} go to the parish."), Goes::Law => format!("Nobody comes after you. {had} go to {to}."), _ => format!("{had} go to {to}.") } });
         match self.line.now[0] {
             Now::Plays(k) => {
                 let mut others = self.others(p, day, k);

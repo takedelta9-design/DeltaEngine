@@ -46,6 +46,7 @@ impl Sim<'_> {
         }
     }
     pub(in crate::people) fn bequeaths(&mut self, p: u32, with: u32, day: i32) {
+        self.has_kept(p, day);
         // (what the rest of the year would have brought them does not come any more)
         let has = self.purse_on(p, day);
         let later = std::mem::replace(&mut self.all[p as usize].purse, has) - has;
@@ -149,6 +150,9 @@ impl Sim<'_> {
             }
             if self.age(next, day) < AGE as f32 {
                 self.line.wait.push(next);
+                // (nobody lives on it until then, whoever brings them up)
+                let much = self.pays_on(Where::Purse(next), Where::Bank, purse, day);
+                self.line.kept.push((next, much));
             }
         }
         let l = &mut self.line;
@@ -161,6 +165,13 @@ impl Sim<'_> {
         l.wait.retain(|q| *q != p);
         l.known.iter_mut().filter(|k| k.1 == p).for_each(|k| k.1 = next);
         l.ends.push(Passing { who: p, day, next, goes, to, purse, houses, firms: mine.len() as u32, debts: owed, worth });
+    }
+    // What was kept for them is theirs to spend now
+    pub(super) fn has_kept(&mut self, p: u32, day: i32) {
+        while let Some(i) = self.line.kept.iter().position(|k| k.0 == p) {
+            let (_, much) = self.line.kept.remove(i);
+            if day == self.now() { self.pays(Where::Bank, Where::Purse(p), much) } else { self.pays_on(Where::Bank, Where::Purse(p), much, day) };
+        }
     }
     // Somebody dies who loved or hated one of those who were played: their children do so too, half as much, whoever it is by now
     pub(in crate::people) fn hands_down(&mut self, p: u32) {
