@@ -286,7 +286,7 @@ fn eight(c: [f32; 3], a: f32) -> [u8; 4] {
 }
 
 // The people of a world that has none yet, or from before they were written down the way they are now: they are made again, which takes some
-// seconds. told: how far it is, 0..1
+// minutes. told: how far it is, 0..1
 struct Told<'a>(&'a (dyn Fn(f32) + Sync));
 impl worldsim::look::Watch for Told<'_> {
     fn part(&self, p: f32) {
@@ -324,20 +324,27 @@ pub fn load(told: &(dyn Fn(f32) + Sync)) {
         }
     });
 }
+// Whether what is at a place of the book gets a house of its own: in the city it is a part of a building
+pub fn alone() -> impl Fn((f32, f32)) -> bool {
+    let city = downtown::get();
+    move |p| city.as_ref().is_none_or(|c| !c.holds(DVec2::new(p.0 as f64, p.1 as f64)))
+}
 impl Towns {
+    // Whoever lives or works in the city does so in its buildings, storey over storey (downtown.rs): no house of their own is stood up for them here
     fn of(b: &Book) -> Towns {
         let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
-        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
-        let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today).map(|f| (b.shop(f), firm_look(b.trade(f), b.size(f), f), f ^ FIRM, b.trade(f) as u8));
+        let ours = alone();
+        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
+        let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today && ours(b.shop(*f).at)).map(|f| (b.shop(f), firm_look(b.trade(f), b.size(f), f), f ^ FIRM, b.trade(f) as u8));
         let all: Vec<_> = homes.chain(firms).collect();
         // (in the order of `all`)
-        let who: Vec<(bool, u32)> = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today).map(|h| (false, h)).chain((0..b.firms as u32).filter(|f| b.shop(*f).to > b.today).map(|f| (true, f))).collect();
+        let who: Vec<(bool, u32)> = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).map(|h| (false, h)).chain((0..b.firms as u32).filter(|f| b.shop(*f).to > b.today && ours(b.shop(*f).at)).map(|f| (true, f))).collect();
         let facts = |i: usize, ground: f32| match who[i] { (false, h) => build::of_home(b, h, ground), (true, f) => build::of_firm(b, f, ground) };
         // ---- streets
-        let streets = (0..b.streets).map(|k| { let (p, q, _) = b.street(k); Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
+        let streets = (0..b.streets).map(|k| b.street(k)).filter(|s| ours(((s.0.0 + s.1.0) * 0.5, (s.0.1 + s.1.1) * 0.5))).map(|(p, q, _)| { Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
         let places = b.places.iter().filter(|p| p.to > b.today).map(|p| (xy(p.at), p.wide)).collect();
         let mut t = Towns::raise(all, &facts, streets, &b.roads, places);
-        t.due = b.ahead.sites.iter().enumerate().map(|(k, s)| planned(b, s, DUE + k as u32).0).collect();
+        t.due = b.ahead.sites.iter().enumerate().filter(|s| ours(s.1.spot.at)).map(|(k, s)| planned(b, s, DUE + k as u32).0).collect();
         t.graves = t.graveyards(b);
         // the way there
         let paths: Vec<Item> = t.graves.iter().flatten().filter_map(|g| t.path_to(g)).collect();
@@ -348,6 +355,7 @@ impl Towns {
     // what stands there, so it stays where it is as long as nobody builds beside it
     fn graveyards(&self, b: &Book) -> Vec<Option<Plot>> {
         let ways: Vec<(DVec2, DVec2, f32)> = self.ways().collect();
+        let ours = alone();
         let one = |p: usize| -> Option<Plot> {
             let q = &b.places[p];
             if q.to <= b.today {
@@ -374,7 +382,7 @@ impl Towns {
                     for (u, v) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i as f32 * 0.5, j as f32 * 0.5))) {
                         let p = place(u, v);
                         let (h, water) = land_abs(p.x, p.y);
-                        if water > h - 0.4 {
+                        if water > h - 0.4 || !ours((p.x as f32, p.y as f32)) {
                             return None;
                         }
                         (lo, hi) = (lo.min(h), hi.max(h));
@@ -430,12 +438,15 @@ impl Towns {
         let mut items: Vec<Item> = made.iter().map(|(s, ..)| Item::House(s.at, s.along, s.half)).collect();
         // ---- streets and paths
         items.extend(ways);
-        // ---- bridges: the pieces that belong to one go from bank to bank, all on one slope
+        // ---- bridges: the pieces that belong to one go from bank to bank, all on one slope. (a road goes as far as the city does, whose streets go on)
+        let ours = alone();
         let mut k = 0;
         while k < road.len() {
             let r = &road[k];
             if r.kind & (roads::BRIDGE | roads::FERRY) == 0 {
-                items.push(Item::Way(xy(r.a), xy(r.b), worldsim::people::town::PATH));
+                if ours(r.a) || ours(r.b) {
+                    items.push(Item::Way(xy(r.a), xy(r.b), worldsim::people::town::PATH));
+                }
                 k += 1;
                 continue;
             }
@@ -446,7 +457,8 @@ impl Towns {
                 pts.push(xy(road[k].b));
                 k += 1;
             }
-            if !wide {
+            let out = [pts[0], pts[pts.len() - 1]].iter().any(|p| ours((p.x as f32, p.y as f32)));
+            if !wide && out {
                 made.extend(bridge(&pts).into_iter().map(|(s, i)| (s, i, vec![])));
             }
         }
@@ -836,7 +848,9 @@ pub fn arrive(at: DVec2, wide: f32) -> Option<(DVec2, f32)> {
     let t = get()?;
     let want = (wide * 0.35).clamp(20.0, 160.0);
     let ways = t.items.iter().filter_map(|i| match i { Item::Way(a, b, _) => Some(*a + off(*a, *b).as_dvec2() * 0.5), _ => None });
-    let p = ways.map(|m| (off(at, m), m)).filter(|m| m.0.length() < wide + 300.0).min_by(|a, b| (a.0.length() - want).abs().total_cmp(&(b.0.length() - want).abs()))?.1;
+    // the streets of the city are its own, not among what the towns are made of
+    let city = downtown::get().map_or(vec![], |c| c.middles());
+    let p = ways.chain(city).map(|m| (off(at, m), m)).filter(|m| m.0.length() < wide + 300.0).min_by(|a, b| (a.0.length() - want).abs().total_cmp(&(b.0.length() - want).abs()))?.1;
     let d = off(p, at);
     Some((p, d.x.atan2(d.y)))
 }
@@ -1339,6 +1353,25 @@ mod tests {
         assert!(!on_stone(&s, DVec2::new(120.0, 300.0)));
         assert!(on_stone(&s, DVec2::new(10.0, 500.0)));
     }
+    // A world with a city: who lives or works in it does so in its own houses. What stands elsewhere has a place of its own
+    #[test]
+    fn a_city_has_its_own_houses() {
+        let dir = landmap::dir();
+        if !std::path::Path::new(&dir).join("city.bin").exists() {
+            return println!("SKIPPED: no city.bin in {dir}");
+        }
+        load(&|_| {});
+        let (t, c, b) = (get().expect("people live here"), downtown::get().expect("a city"), people().unwrap());
+        let ours = |p: (f32, f32)| c.holds(DVec2::new(p.0 as f64, p.1 as f64));
+        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).count();
+        let at = t.solids.iter().filter(|s| !s.deck).collect::<Vec<_>>();
+        let in_it = at.iter().filter(|s| c.holds(s.at)).count();
+        let mut spots: Vec<_> = at.iter().map(|s| ((s.at.x * 2.0) as i64, (s.at.y * 2.0) as i64)).collect();
+        spots.sort_unstable();
+        let twice = spots.windows(2).filter(|w| w[0] == w[1]).count();
+        println!("{homes} homes in the {} houses of the city; {} houses elsewhere, {in_it} of them on its ground, {twice} on the spot of another", c.city.lots.len(), at.len());
+        assert!(homes > c.city.lots.len() && in_it == 0 && twice == 0);
+    }
     #[test]
     fn towns_stand() {
         needs!(Assets);
@@ -1434,6 +1467,11 @@ mod tests {
         println!("{wrong:?} of {} looks wrong; the lowest house stands {lowest:.2} m over the water, the highest wall is {steepest:.1} m; {} bridges, {under} of them under water or ground, at most {worst:.2} m; steepest {:.2}", (t.solids.len() - decks.len()) * 4, decks.len(), decks.iter().map(|s| (s.rise / s.half.x * 0.5).abs()).fold(0.0, f32::max));
         assert!(wrong == [0; 6] && lowest > 0.5);
         let (p, w) = t.places.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        // every place on the map can be gone to, the city as well
+        for (p, w) in &t.places {
+            let (a, _) = arrive(*p, *w).unwrap_or_else(|| panic!("no way leads to the place at {:.0} {:.0}, {w:.0} m wide", p.x, p.y));
+            assert!(clear(world::to_local2(a), 0.5), "one is put down in a wall at {:.0} {:.0}", a.x, a.y);
+        }
         let (a, _) = arrive(p, w).unwrap();
         println!("the widest place: {:.0} {:.0}, {w:.0} m; one arrives at {:.0} {:.0}, {:.0} m from the middle; {} things for the rays there", p.x, p.y, a.x, a.y, off(p, a).length(), rayed(p, 230.0, 180.0).len());
         assert!(clear(world::to_local2(a), 0.5));

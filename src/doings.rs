@@ -191,7 +191,7 @@ impl Show {
     fn signs(&self, b: &Book) -> Vec<(DVec2, f32, String)> {
         match &self.what {
             What::Graves { plot, dead, .. } => dead.iter().filter(|g| g.days > 0).map(|g| {
-                (works::stone_spot(plot, g.row), 1.9, format!("{}, {} to {}", b.name(g.who), worldsim::people::book::year(b.born(g.who)), worldsim::people::book::year(b.died(g.who))))
+                (works::stone_spot(plot, g.row), 1.9, format!("{}, {} to {}", b.name(g.who), worldsim::people::book::ad(b.born(g.who)), worldsim::people::book::ad(b.died(g.who))))
             }).collect(),
             What::Site { plan, done, site, .. } => {
                 let what = if site.firm != NONE { let t = &TRADES[site.trade]; t.word(&t.name, b.today).to_string() } else { site.who.first().map_or("A new house".into(), |p| format!("A house for {}", b.name(*p))) };
@@ -352,15 +352,17 @@ impl<'a> Make<'a> {
     // ---- what is being built
     fn build(&mut self) {
         let b = self.b;
-        let mut l: Vec<Site> = b.ahead.sites.clone();
+        // (what is built in the city is a part of the city)
+        let ours = crate::towns::alone();
+        let mut l: Vec<Site> = b.ahead.sites.iter().filter(|s| ours(s.spot.at)).cloned().collect();
         // what has been finished since the world was loaded stands there as it was left: a house one can go into comes with the next loading
         l.extend((0..b.homes as u32).filter(|h| !self.homes.contains_key(h)).filter_map(|h| {
             let spot = b.house(h);
-            (spot.to > b.today && spot.from < b.today).then(|| Site { home: h, firm: NONE, spot, begun: spot.from - 1, trade: 0, size: 0, who: b.lives(h).to_vec(), by: NONE, over: i32::MAX })
+            (spot.to > b.today && spot.from < b.today && ours(spot.at)).then(|| Site { home: h, firm: NONE, spot, begun: spot.from - 1, trade: 0, size: 0, who: b.lives(h).to_vec(), by: NONE, over: i32::MAX })
         }));
         l.extend((0..b.firms as u32).filter(|f| !self.firms.contains_key(f)).filter_map(|f| {
             let spot = b.shop(f);
-            (spot.to > b.today && spot.from < b.today).then(|| Site { home: NONE, firm: f, spot, begun: spot.from - 1, trade: b.trade(f), size: b.size(f), who: vec![], by: NONE, over: i32::MAX })
+            (spot.to > b.today && spot.from < b.today && ours(spot.at)).then(|| Site { home: NONE, firm: f, spot, begun: spot.from - 1, trade: b.trade(f), size: b.size(f), who: vec![], by: NONE, over: i32::MAX })
         }));
         for s in &l {
             let plan = planned(b, s, key_of(s));

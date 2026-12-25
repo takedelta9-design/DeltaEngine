@@ -4,6 +4,7 @@ struct Town {
     org: vec4<f32>,          // where its middle lies in the world, and the height that heights in it count from
     grid: vec4<f32>,         // the squares of the lamps: where they begin, how wide one is, how many side by side
     sky: vec4<f32>,          // the map of the open sky: where it begins, 1 / how wide it is
+    now: vec4<f32>,          // what o'clock it is, and what year
 }
 @group(0) @binding(300) var<uniform> town: Town;
 struct Lamp { at: vec4<f32>, col: vec4<f32>, way: vec4<f32> }      // place, how far it reaches | colour, how strong | the way it shines, how narrow
@@ -12,7 +13,7 @@ struct Lamp { at: vec4<f32>, col: vec4<f32>, way: vec4<f32> }      // place, how
 @group(0) @binding(303) var s_col: texture_2d_array<f32>;
 @group(0) @binding(304) var s_nrm: texture_2d_array<f32>;
 @group(0) @binding(305) var s_smp: sampler;
-struct Means { m: array<vec4<f32>, 20> }                          // mean tone, metres across
+struct Means { m: array<vec4<f32>, 24> }                          // mean tone, metres across
 @group(0) @binding(306) var<uniform> s_tab: Means;
 @group(0) @binding(307) var sky_map: texture_2d<f32>;              // how open the sky is over the ground there, how high it is built round about, how high the ground lies
 @group(0) @binding(308) var names_t: texture_2d<f32>;              // names of streets and shops, eight in a row
@@ -38,6 +39,10 @@ const S_PARQUET: u32 = 16u;
 const S_BATH: u32 = 17u;
 const S_TERRAZZO: u32 = 18u;
 const S_SHEET: u32 = 19u;
+const S_RUBBLE: u32 = 20u;
+const S_THATCH: u32 = 21u;
+const S_COBBLES: u32 = 22u;
+const S_EARTH: u32 = 23u;
 
 // a place of the city, counted from the camera; the world closes on itself
 fn town_rel(p: vec3<f32>) -> vec3<f32> {
@@ -88,14 +93,19 @@ fn open_sky(p: vec3<f32>) -> vec2<f32> {
 }
 // how far the lamps are lit: they come on as the sun goes down
 fn lit_up() -> f32 { return 1.0 - smoothstep(0.01, 0.09, g.sun.y); }
+// light of its time: a flame up to about 1900, then a lamp. 1: only flames; and how bright a room is with it
+fn flames() -> f32 { return 1.0 - smoothstep(1886.0, 1926.0, town.now.y); }
+fn bright() -> f32 { return mix(0.26, 1.0, smoothstep(1825.0, 1930.0, town.now.y)); }
 // what the lamps give at p to a surface that looks n
 fn lamp_light(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     if (g.sun.y >= 0.09) { return vec3<f32>(0.0); }
+    // what all lamps and windows together throw from wall to wall and back from the haze: between two lamps it is never quite dark
+    let glow = (0.75 + 0.25 * n.y) * (1.0 - smoothstep(20.0, 130.0, open_sky(p).y)) * mix(vec3<f32>(0.030, 0.017, 0.007), vec3<f32>(0.105, 0.078, 0.052), smoothstep(1880.0, 1965.0, town.now.y));
     let c = floor((p.xz - town.grid.xy) / town.grid.z);
     let w = u32(town.grid.w);
     if (c.x < 0.0 || c.y < 0.0 || c.x >= town.grid.w || c.y >= town.grid.w) { return vec3<f32>(0.0); }
     let k = u32(c.y) * w + u32(c.x);
-    var sum = vec3<f32>(0.0);
+    var sum = glow;
     let end = lamp_cells[k + 1u];
     for (var i = lamp_cells[k]; i < end; i++) {
         let l = lamps[lamp_cells[i]];
@@ -104,8 +114,8 @@ fn lamp_light(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let r2 = l.at.w * l.at.w;
         if (d2 >= r2) { continue; }
         let d = to * inverseSqrt(max(d2, 0.01));
-        let fall = (1.0 - d2 / r2) * (1.0 - d2 / r2) / (1.0 + d2 * 0.045);
-        let shape = smoothstep(l.way.w, l.way.w + 0.55, dot(-d, l.way.xyz));
+        let fall = (1.0 - d2 / r2) * (1.0 - d2 / r2) / (1.0 + d2 * 0.040);
+        let shape = mix(0.05, 1.0, smoothstep(l.way.w - 0.10, l.way.w + 0.60, dot(-d, l.way.xyz)));
         sum += l.col.rgb * (l.col.w * fall * shape * (0.12 + 0.88 * max(dot(n, d), 0.0)));
     }
     return sum * (lit_up() / g.amb_sky.w);
@@ -151,8 +161,12 @@ fn city_light(s: Skin, rel: vec3<f32>, p: vec3<f32>, face: vec3<f32>, hills: f32
     }
     let round_ = open_sky(p + face * 1.5);
     let open = round_.x;
-    let gi = gi_at(wp, max(round_.y, 0.1) + 0.3, s.n);
+    var gi = gi_at(wp, max(round_.y, 0.1) + 0.3, s.n);
+    // (streets are grey, not green: so is what they throw back)
+    gi.up = luma(gi.up) * vec3<f32>(0.90, 0.86, 0.80);
     // (where the rays have looked round already, the map does not take away a second time)
+    // (between houses half of what comes down has been on their walls first: it is not as blue as the sky)
+    gi.down = mix(gi.down, luma(gi.down) * vec3<f32>(1.03, 0.98, 0.92), 0.25 + 0.40 * (1.0 - open));
     let sky_left = mix(mix(0.42, 1.0, open), 1.0, gi.w);
     let bounced = g.amb_gnd.rgb * ((1.0 - open) * 0.35 * (1.0 - gi.w));
     let around = amb_of(gi, s.n) * (s.ao * sky_left) + bounced * s.ao;

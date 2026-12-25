@@ -69,10 +69,6 @@ impl Book {
     pub fn is_woman(&self, p: u32) -> bool {
         self.woman(p)
     }
-    // which of the peoples that came over the sea they belong to
-    pub fn folk_of(&self, p: u32) -> u32 {
-        self.pe(8, p) >> 8 & 255
-    }
     pub fn family_of(&self, p: u32) -> u32 {
         self.pe(0, p) >> 16
     }
@@ -223,7 +219,7 @@ impl Book {
                 let mother = self.pe(3, p);
                 let from = self.pe(7, p);
                 let born = if mother == NONE {
-                    "I came over the sea.".to_string()
+                    "I was not born here, I came from far away.".to_string()
                 } else if from == home.place {
                     format!("I was born here in {}.", town.name)
                 } else if from == NONE {
@@ -292,7 +288,7 @@ impl Book {
                     match last {
                         Some(d) if d.how == Got::Raised => format!("{we} Built with our own hands, and you can see it here and there."),
                         Some(d) if d.how == Got::Built => format!("{we} It was built for us, and it cost {}.", crowns(d.price)),
-                        Some(d) if d.how == Got::Bought => format!("{we} We bought it {} for {}.", if day_of(d.day) { "not long ago".to_string() } else { format!("in the year {}", year(d.day)) }, crowns(d.price)),
+                        Some(d) if d.how == Got::Bought => format!("{we} We bought it {} for {}.", if day_of(d.day) { "not long ago".to_string() } else { format!("in {}", ad(d.day)) }, crowns(d.price)),
                         Some(d) if d.how == Got::Left => format!("{we} It has been in the family. I would not sell it."),
                         _ => we.to_string(),
                     }
@@ -315,7 +311,7 @@ impl Book {
             Ask::Town => {
                 let old = year(self.today) - year(town.from);
                 let story = self.news.iter().filter(|n| n.place == home.place).max_by(|a, b| a.weight.total_cmp(&b.weight)).map(|n| self.told(n));
-                let story = story.map(|l| { let t: String = l.bits.iter().map(|b| match b { Bit::Say(t) | Bit::Link(t, _) => t.as_str() }).collect(); format!(" The old ones still talk about the year {}: \"{}\"", l.when, t.trim()) }).unwrap_or_default();
+                let story = story.map(|l| { let t: String = l.bits.iter().map(|b| match b { Bit::Say(t) | Bit::Link(t, _) => t.as_str() }).collect(); format!(" The old ones still talk about {}: \"{}\"", l.when, t.trim()) }).unwrap_or_default();
                 format!("{} has been here for {}. {} of us live here now.{story}", town.name, count(old.max(1) as usize, "year", "years"), thousands(town.pop as usize))
             }
             Ask::News => {
@@ -397,7 +393,7 @@ mod tests {
     // WORLD=worlds/108079: how many friends and feuds people have, and what some of them say
     #[test]
     fn people_talk() {
-        let Ok(w) = std::env::var("WORLD") else { return };
+        let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
         let b = Book::read(Path::new(&w)).expect("nobody lives there");
         let big = (0..b.places.len() as u32).max_by_key(|p| b.places[*p as usize].pop).unwrap();
         let all: Vec<u32> = b.houses(big).iter().flat_map(|h| b.lives(*h).to_vec()).filter(|p| b.alive(*p) && b.age(*p, b.today) > 16).collect();
