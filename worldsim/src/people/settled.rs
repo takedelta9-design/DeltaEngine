@@ -236,9 +236,9 @@ impl Sim<'_> {
             // Whoever builds there pays for it, as far as they can; the rest comes from outside the city, like all of it where a bank or a company builds
             let (owner, much) = (self.homes[h as usize].owner, self.worth(h));
             if owner != NONE && owner != by {
-                use ledger::Where::{Outside, Purse};
-                let own = if by == NONE { 0.0 } else { self.pays(Purse(by), Purse(owner), much.min(self.all[by as usize].purse * 0.3)) };
-                self.pays(Outside, Purse(owner), much - own);
+                let to = ledger::Where::Purse(owner);
+                let paid = if by != NONE { self.pays(ledger::Where::Purse(by), to, much.min(self.all[by as usize].purse * 0.3)) } else { 0.0 };
+                self.pays(ledger::Where::Outside, to, much - paid);
             }
             self.homes[h as usize].to = day;
             self.gets(h, NONE, day, much, Got::Razed);
