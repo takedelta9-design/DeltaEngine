@@ -44,7 +44,6 @@ pub struct HudInfo<'a> {
 pub struct AnimInfo {
     pub doing: &'static str,
     pub clip: String,
-    pub computed: bool, // hips, hands and feet follow a worked-out path, the recording only goes on underneath
     pub sec: f32,
     pub of: f32,
     pub rate: f32,
@@ -123,8 +122,7 @@ fn draw_anim_overlay(ui: &mut UiCtx, a: &AnimInfo, key: Option<(&str, &str, f32)
     let (sw, _) = ui.measure(12.0, false, &speed);
     ui.text(right - sw, y + 4.0, 12.0, false, &speed, INK_MUTED);
     y += 27.0;
-    let clip = if a.computed { format!("computed, over {}", a.clip) } else { a.clip.clone() };
-    ui.text(x, y, 12.0, false, &clip, BRASS);
+    ui.text(x, y, 12.0, false, &a.clip, BRASS);
     y += 20.0;
     let bar = w - 28.0;
     ui.rect(Rect::new(x, y, bar, 3.0), 1.5, RULE);

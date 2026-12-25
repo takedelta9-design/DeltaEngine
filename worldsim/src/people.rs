@@ -23,7 +23,6 @@ pub mod lives;
 pub mod living;
 pub mod map;
 pub mod roads;
-pub mod senses;
 pub mod town;
 pub mod trades;
 mod whatif;
@@ -188,7 +187,7 @@ pub struct Person {
 }
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
-enum Cause { None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood, Killed, Bitten }
+enum Cause { None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, Age, Plague, Hunger, Fire, Flood, Killed }
 #[derive(Clone)]
 struct Home {
     key: u32, // as with people

@@ -939,7 +939,7 @@ pub fn next(s: &mut Scene, dt: f32) {
         }
         return;
     }
-    if s.bags.orders.is_empty() || s.bags.on.iter().flatten().any(|b| b.mv.is_some() || b.go < 1.0 || b.dig.is_some() || b.next) || s.act.busy() && !matches!(s.act.name(), "walk" | "run up") {
+    if s.bags.orders.is_empty() || s.bags.on.iter().flatten().any(|b| b.mv.is_some() || b.go < 1.0 || b.dig.is_some() || b.next) || s.act.busy() && s.act.name() != "walk" {
         return;
     }
     let (kind, to) = s.bags.orders[0];

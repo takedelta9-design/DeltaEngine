@@ -30,7 +30,7 @@ is `assets/materials.json`).
 
 ## Controls
 Seen from above (`above.rs`): she faces, reaches and aims where the pointer or the right stick points, the wheel zooms. Debug has the view over the shoulder.
-On foot: WASD, Shift run, X walk or jog, Space jump / leap over / climb, H hop, C crouch. **E** talk, open, take, drag, hold on, let go; **G** put down; **F** into the other
+On foot: WASD, Shift run, X walk or jog, Space jump / leap over / get up onto, H hop, C crouch. **E** talk, open, take, drag, hold on, let go; **G** put down; **F** into the other
 hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing, with the left one a blow. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
 B mannequin, R reset, F3 what is being played. Controller: A jump, B crouch, X use (held: put down), Y other hand, LT stance, RT shove, LB strafe, L3 run, cross left inventory, Back the map,
 cross down look through the bag, Menu the pause. P and O: people.
@@ -353,10 +353,17 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   so the feet do not slide. `take_over` starts without any bend of the steps (`skew`, `swing`): a landing's direction means nothing.
   - Things on the way: `flight` in act.rs is the only place that decides. Under 11 cm she steps over. What she can clear she hops or leaps over by herself,
     whichever way she faces (backwards up to 0.65 m). Onto rocks and stumps up to 0.95 m she jumps by herself if `Stage::landing` finds a level place with
-    no trunk in the way, not backwards. Space does the same on purpose, also onto logs and up to 1.12 m; higher it is `Act::plan` (mantle, climb).
+    no trunk in the way, not backwards. Space does the same on purpose, also onto logs and up to 1.12 m, and in the creator room onto its blocks (`Stage::built`; not
+    yet onto what towns are built of). Above 0.95 m, or where no jump fits, it is the recorded mantle (`ledge`, `moves::MANTLE`, up to about 1.25 m). Higher: a plain jump.
+    From a stand it is `spring`. Space on the move is kept (`Act::leap`) until the takeoff is due, and Space during a landing (`Act::again`) until they stand.
+  - Landing (`JumpPhase::Land`): most landings are recorded on the spot, so who wants to go on keeps the flight's speed (`keep`) and turns to the keys; `Mover::resume`
+    then goes straight into the loop. A side or back jump keeps the facing and its speed (`allowed`). Tests in the creator room: `moving_test.rs` (`moving_*`).
     Run-up, takeoff and speed in the air are computed so that she comes down where planned (`Jump::leaves`); the pose is always the recorded jump.
   - No recorded vault with hands exists on disk (pack, Quaternius, CMU and LAFAN1 takes searched). The computed one was taken out at the user's wish.
-  - Walls: at a walk or jog she brakes before them, at a run she crashes (`head_on_sprint`). What she stands on is never a wall, also at its edge.
+  - Walls: at a walk or jog she brakes before them and stays (`Act::braked`), at a run she crashes (`head_on_sprint`). Whoever is held up by a wall is told so: act.rs stops the
+    `Mover` (`blocked`) or turns it along the wall and leaves a `Stage::knock`; body.rs makes of it a fall (`CRASH`), a stagger with the hands out (`brace`) or a shoulder that strikes. While
+    `Body::halted` the legs go nowhere, and `stuck` stops legs that run while the body gets no further. Test: `moving_into_things`.
+    What she stands on is never a wall, also at its edge.
   - On slopes a swinging foot goes with the hips and only has to clear the ground; a foot that stands follows it. A foot never comes nearer to the hip than
     46 % of the leg, and `leg` in limbs.rs turns the old direction of the knee with the leg: without both the knee turned over on steep ground.
   - Jumps downhill: `Lands` (act.rs) works out where and how the flight ends on the real ground. Falls: `Lands::falls` says when nobody lands on their feet
@@ -383,20 +390,18 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   - No jumps or climbing in `motion.bin`; crouching and single moves come from `moves.bin` (see Recorded moves). Number keys 4 and 5 are still computed moves.
 - Doing things (`act.rs`, `limbs.rs`, `stage.rs`, `stage.wgsl`; key G, then E / Space / C / B). A room with things to take, shelves, stairs, ledges, a wall
   and a door with a lever. No recordings: each movement is planned when it starts and laid over the recorded walking and standing.
-  - Who has the legs: one at a time, decided in `Act::owns`. While somebody reaches, holds the door or climbs, `Mover::pause` stops the recording at its
+  - Who has the legs: one at a time, decided in `Act::owns`. While somebody reaches or holds the door, `Mover::pause` stops the recording at its
     moment (legs and hips wait, back, arms and head go on standing quietly, the hips' speed sways out); given back, it goes on from that very pose.
     `act::wish` is what the legs are told: keys held since before do not end an action, a new key does; from a stand nobody walks off while a jump
-    pushes or lands. In running climbs the recording goes on and is moved so that its hips lie on the climbing ones. New actions belong in `owns`.
+    pushes or lands. New actions belong in `owns`.
     Elbows and knees turn about their line at a speed a body has (`swing`), they never flip.
   - `Limbs` bends a finished pose: `lean` (trunk, 8 numbers), `leg`, `arm` (the shoulder blade follows, the hand swings around the shoulder, `path`),
     `close` (shuts each finger until it touches), `look`. `Limbs::reach` tries crouches, leans and turns and takes the one with the least effort that
     keeps balance: that alone decides between bending, squatting and standing on the toes. 1 to 5 ms, once per reach.
   - `Gaze`: eyes jump first, the head follows, the eyes stay on the target meanwhile; the last bit comes from the upper back. They look where the camera
     looks, back at a camera in front of them, and at what the hands are about to do.
-  - `Act::plan` picks by height and thickness: step up (to 0.75), mantle (to 1.35), climb (to about 2.1), else a jump.
-    `Climb`: pelvis on a smooth curve, hands and feet as holds with times; `Climb::fit` shortens a hold the body leaves or cannot reach yet.
   - Ground: each foot has its own height, taken from where the recording will set it down (`Mover::landing`), moved off a stair's edge (`set`) and out
-    of walls and crates (`out`). Blocks are boxes in `Stage::new`; a world would only have to answer `ground`, `out`, `ahead` and `ray`.
+    of walls and crates (`out`). Blocks are boxes in `Stage::new`; a world would only have to answer `ground`, `out`, `across` and `ray`.
   - Bodies (`phys.rs`, the only file that knows Rapier; `docs/RAGDOLL_PLAN.md` is where this is going): floor and blocks stand still, the things
     are real bodies (cans 0.4 kg, crates by size), the door a 25 kg leaf on a hinge with a closer. 60 steps a second whatever the picture rate,
     drawn in between (`Item::shown`, `Door::shown`). act.rs still writes `at`, `rot`, `held`, `angle`: `Stage::step` passes on what changed
@@ -406,17 +411,17 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     pulling for the pose that `Mover`, `Limbs` and `Act` make, a limited helping hand on hips and chest. `stage::live` steps person and
     room together; the pose that is drawn is what the body did. Pushed it sways, steps, falls with its arms out, lies, gets up. While
     `act.rs` has the body the parts are only set where the pose is. `BODY_PUSH="seconds part newtons degrees;..."` shoves by script;
-    what happens is written into the act log as `body: ...`. What is shallow and what is missing: `docs/RAGDOLL_PLAN.md`. Left alone it is the animation; physics wakes only where something happens (an arm that touches something goes loose alone, a shove or a hard hit wakes the whole body, standing slow it blends back). Awake, the legs carry the weight and it balances by its capture point (ankles, then catch steps of its own after a blow; a sideways hand and an upright torque still steady it, `A_SIDE`/`A_TURN`); running and stairs are still carried; state in `docs/RAGDOLL_PLAN.md`.
+    what happens is written into the act log as `body: ...`. What is shallow and what is missing: `docs/RAGDOLL_PLAN.md`. Left alone it is the animation; physics wakes only where something happens (an arm that touches something goes loose alone, a shove or a hard hit wakes the whole body, standing slow it blends back). Awake, the legs carry the weight and it balances by its capture point (ankles, then catch steps of its own after a blow; a sideways hand and an upright torque still steady it, `A_SIDE`/`A_TURN`); each foot is held where it came down (`stood`), and feet far apart are brought in again (`WIDE`). Struck at a jog or a run they stumble on (`reel`): the recorded stride, set down under the body as it is and ahead of it (`lead`), arms out, until the trunk is upright again; act.rs asks for the same after a hard landing (`Stage::trip`, `HEAVY`). Running and stairs are still carried; state in `docs/RAGDOLL_PLAN.md`.
   - Checks: `bash out/bark/all.sh [names]` runs the scripts in it: how far hands and feet are from their holds, soles inside things, hardest jolt; then
     films them as the doll (`NOFILM=1`: numbers only). One of your own: `creator act --stage 1 --walk "1 stop 0;9 stop 0 use tin"`, words `use [name]`,
-    `climb`, `jump`, `look <left> <up>`. `out/bark/held.sh` is the same with the walking keys held down all the while, as people play: run both, for what
+    `jump` (what Space does), `look <left> <up>`. `out/bark/held.sh` is the same with the walking keys held down all the while, as people play: run both, for what
     works from a stand may not work on the move. `out/bark/jerk.py` finds the frames where a joint jumps.
   - Recorded jump and ledges (since 2026-12-19 evening; the formula-built jump, step-up and hip-high mantle are gone, old code in `backup/src-before-anim/`):
-    `move_jump` (CMU 16_03), `move_leap`/`move_leap_m` (CMU 127_25, left/right push-off), `move_step` and `move_mantle` (LAFAN1 obstacles1_subject1), all in `moves.bin`,
+    `move_mantle` (LAFAN1 obstacles1_subject1: **not for anything sold**) in `moves.bin`; the jumps come from the Mobility Pro pack by now. The clip was
     re-rooted by `reroot` in `tools/moves.py` (z = 0 at the ledge's edge). Height and distance stay physics in `act.rs`; the recording only gives the pose, picked by
-    share of the flight (`moves::Leap`) or played from the frame whose distance to the edge fits (`moves::Ledge`, `Kind::Ledge`). Feet that stand are pinned
+    share of the flight or played from the frame whose distance to the edge fits (`moves::Ledge`). Feet that stand are pinned
     (`Jump::pin`, `Act::stay`). Back to walking: `Mover::take_over` (joint by joint after jumps; `clean` + the act's `Soft` after ledges, whose shoulders are
-    recorded twisted another way). Still computed, no real take on disk: the 1.95 m climb (`Do::Climb`). Films: `out/act/real_*.mp4`.
+    recorded twisted another way). The computed climb of 1.95 m was taken out at the user's wish (2026-12-24).
   - Recorded moves (`moves.rs`, `assets/humans/moves.bin`): up a ledge at a run, crouching (slide and roll are still in the file, not played: the user took both out). `python -I tools/moves.py` writes the file from
     the list `MOVES` in it; `--sheet out.png "ual:Roll"` draws a clip as a stick figure first. `Bank::load` joins it with `motion.bin`: names `crouch_..`
     are searched like walking while `LocoMode::Crouch` is on, names `move_..` are only played by name. `Move::step` bends the way over the floor (speed,
@@ -613,7 +618,7 @@ It does not show what a picture looks like.
   paths; prices move towards what is missing), `sizes` (profit, so more or fewer people, or the end), hiring, and new businesses where a price is good. Change numbers in `trades.rs` only, then read the shares
   of work in the report: about 45 % on the land at first, 5 to 8 % in year 300.
 - **Sickness** (`ills.rs`): `GERMS` has how each is passed on (home, work, school, street, road), how long until it shows, how long it lasts, whom it kills, who is safe afterwards. `spread` goes through the days
-  on which somebody is ill; each case keeps who gave it, where and when. This is what the outbreak will run on.
+  on which somebody is ill; each case keeps who gave it, where and when.
 - **Where everything stands** (laid out when the 300 years are over, so it changes nothing that happens). `ground.rs` is the exact shape of the land, the one the game stands on (`world.rs` only passes it on): whoever
   builds asks it, not the coarse maps. `roads.rs`: each piece of a path finds its way on that ground (`walk`), is cut where it crosses water (`cut`: a bridge up to 150 m, else a ferry; `one_water` counts pieces
   that hang together as one). `town.rs`: streets along those ways, houses in rows at them, `Taken` keeps them off one another, off streets, paths and water; `faults` and `report` count what went wrong: 0 of each.
@@ -622,19 +627,7 @@ It does not show what a picture looks like.
 - `people.bin`: 16 numbers (the first is its form, `MAGIC`: raise it when what is written changes, then worlds of before get their people anew), words as JSON, then columns of 4 bytes (`write` in people.rs, `Book::read`). `people.html` holds the same and reads it in the browser. `report` counts what does not fit together
   (children older than their mothers, partners under two roofs ...): it has to say "everything fits together".
 - In the game `Watch::looks` asks for a picture of every year and `Watch::wait` lets the window keep up. `making_people.bin` has every tenth for the loading screen. With somebody watching, up to eight
-  outbreaks are shown in twelve pictures each.
-
-### The outbreak (2026-12-21; `worldsim/src/people/risen.rs`, not in the game yet)
-- It goes on from people.bin, from the first morning of the game, in steps of half an hour. Nothing of it is written into the world: the history stays as it is, and so does `ills.rs`.
-- `Land::read` takes who lives today, their homes, towns and paths, and works out the ships: towns that fish and have the sea within 1.5 km sail to the largest harbour of their region, those to one another, where water joins them.
-- `Outbreak::begin` picks the first one by the seed: somebody who travels for work, does not live alone, and comes home bitten in the afternoon of day one. Ill after 3 hours, dead after 8, up half an hour later; one in six is fast for 2 hours.
-- `step`: the dead get up (`turn`), who is bitten and feels well travels (`travel`, `under_way`), they come upon people (`hunt`), towns that know go after them (`sweep`), households run (`flee`), some walk out along the
-  roads (`roam`), word gets round (`word`), and `judge` says how each town stands: normal, struck, held (two days of quiet), fallen (a twentieth is left).
-- What decides whether a town falls is how fast it understands (`knows`) against how many are up by then: doors, watching over the ill and going after them all work only while there are people enough for each.
-- `bites` keeps every case: who, by whom, when, where and how, and who put it down. `reached`: who brought it to which town, from where, by road or by ship. `faults` counts what does not fit together: it has to be empty.
-- All numbers are first guesses and stand together in `Rules`. Every throw comes from who throws and when (`Dice`): the same world and seed give the same outbreak.
-- For the game: `bite` and `put_down` for what happens near the player, `stage`, `is_quick`, `state`, `knows` to ask. It is not saved yet.
-- `worldsim outbreak <folder> [days] [seed]` tells what would happen in a world. Tests: `cargo test --release risen` in `worldsim/` needs no world; `WORLD=<folder> cargo test --release outbreak_in_a_world -- --ignored --nocapture` does, and fails without one.
+  sicknesses are shown in twelve pictures each.
 
 ### Towns in the world (2026-12-20, 0.8.0; `towns.rs`, `homes.wgsl`)
 - `towns::load` runs before `landmap::load`: it reads people.bin (or makes the people again, `book`) and works out what stands today, with heights from the land (`Solid`: walls, roof; a bridge: a sloped deck). 0.2 s.
@@ -664,12 +657,6 @@ It does not show what a picture looks like.
   and what those the player met think of them.
 - A day has 24 hours of 150 s (`HOUR`), the sun goes with it. Debug: people off, sun off, the hour.
 - Checks: `town_day`, `town_lives` (PLACE, HOUR, SECS, SAY), `people_sit_and_lie`, `talk_panel`; in worldsim `people_talk`. About 5 ms a frame with 30 people about, on 16 threads.
-
-### What the dead see and hear (2026-12-21; `worldsim/src/people/senses.rs`, not in the game yet)
-- Only rules: how far one of them sees somebody (`Sight`) and hears something (`Noise`). It knows no scene. The game says how far, which way, how light and how many walls; `sees` and `hears` answer.
-- Nobody is seen through a wall. The game asks for the wall (`towns::hit`) only after `sees` has said yes, that is the dear part.
-- It has nothing to do with `sound.rs`: they hear the same with the sound turned off. Doors that fall shut by themselves are no `Noise`.
-- All numbers are first guesses and stand together in `Senses`. Tests: `cargo test --release senses_` in `worldsim/`, without a world.
 
 ### Animals (2026-12-21, 0.9.0; `worldsim/src/beasts.rs`, `beasts/*.rs`, `fauna.rs`, `beastfar.wgsl`; the rules and results: `docs/ANIMALS.md`)
 - The last part of making a world: 300 years in steps of half an hour, about 150,000 animals one by one. `beasts::make` writes `animals.bin`. In `worldsim/`, `cargo run --release animals <folder>` does it for a world of before.
