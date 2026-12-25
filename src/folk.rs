@@ -1428,7 +1428,7 @@ impl Folk {
             self.free_spots(a.who);
             return;
         }
-        let y = y.unwrap_or_else(|| { let g = world::terrain_h(p.x, p.y); towns::top(p, g + 0.5).unwrap_or(f32::MIN).max(g) });
+        let y = y.unwrap_or_else(|| { let g = crate::downtown::ground(p.x, p.y); towns::top(p, g + 0.5).unwrap_or(f32::MIN).max(g) });
         sc.finish(st);
         let there = i >= a.route.len();
         if let (true, Some(s)) = (there, a.goal.seat) {

@@ -8,6 +8,11 @@ mod build;
 mod country;
 mod landmarks;
 mod walls;
+mod downtown;
+mod kit;
+mod stands;
+mod streets;
+mod surfaces;
 mod above;
 mod creator;
 mod daylight;
@@ -262,7 +267,7 @@ pub struct Asked {
 }
 impl Asked {
     // e: what works it out into `from`; the first `long` bytes of that are wanted
-    pub fn new(gpu: &Gpu, mut e: wgpu::CommandEncoder, from: &wgpu::Buffer, long: u64) -> Asked {
+    fn new(gpu: &Gpu, mut e: wgpu::CommandEncoder, from: &wgpu::Buffer, long: u64) -> Asked {
         let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("asked"), size: long, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         e.copy_buffer_to_buffer(from, 0, &buf, 0, long);
         gpu.queue.submit(Some(e.finish()));
@@ -271,11 +276,11 @@ impl Asked {
         buf.slice(..).map_async(wgpu::MapMode::Read, move |r| t.store(r.is_ok(), std::sync::atomic::Ordering::Release));
         Asked { buf, there }
     }
-    pub fn ready(&self, gpu: &Gpu) -> bool {
+    fn ready(&self, gpu: &Gpu) -> bool {
         let _ = gpu.device.poll(wgpu::PollType::Poll);
         self.there.load(std::sync::atomic::Ordering::Acquire)
     }
-    pub fn take(&self) -> Option<Vec<u32>> {
+    fn take(&self) -> Option<Vec<u32>> {
         self.there.load(std::sync::atomic::Ordering::Acquire).then(|| bytemuck::cast_slice(&self.buf.slice(..).get_mapped_range().unwrap()).to_vec())
     }
 }
@@ -401,7 +406,6 @@ struct Renderer {
     bg_mesh: Vec<view::Bound>,
     bg_mesh_pre: Vec<view::Bound>,
     cpu_inst: Vec<[u32; 4]>,
-    cheight_buf: wgpu::Buffer,
     shadows: bool,
     force_shadow: std::cell::Cell<bool>,
     sun: std::cell::Cell<Vec3>,
@@ -410,7 +414,6 @@ struct Renderer {
     bg_scull: Vec<view::Bound>,
     bg_shadow: Vec<view::Bound>,
     sargs: Vec<wgpu::Buffer>,
-    clouds: rt_clouds::RtClouds,
     ocean: ocean::Ocean,
     perches: Vec<Vec<perch::Perch>>, // branches to sit on, for each model of a tree
     years: std::cell::Cell<f32>, // since the world was entered: the trees grow with them
@@ -3464,7 +3467,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
         pipe_plain, bg_plain, how_ground: Default::default(),
-        grass_patch, years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, gpu, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), forests, halves, pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, clouds, ocean, prof, pipe_land_cs, bg_land_cs, pipe_land, bg_land, live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, pipe_far, pipe_finf, bg_finf, pipe_ginf, bg_ginf, bg_far,
+        grass_patch, years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, gpu, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), forests, halves, pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, ocean, prof, pipe_land_cs, bg_land_cs, pipe_land, bg_land, live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, pipe_far, pipe_finf, bg_finf, pipe_ginf, bg_ginf, bg_far,
         pipe_tree, bg_tree, msaa_n,
         params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, rays, pipe_down, pipe_up, bg_bloom, bg_bloom_hdr, bg_bloom_up,
     }
