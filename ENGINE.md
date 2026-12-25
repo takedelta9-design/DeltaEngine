@@ -670,7 +670,7 @@ It does not show what a picture looks like.
 - **What towns.rs leaves to it**: who lives or works on the city's ground gets no house of their own there (`towns::alone`).
 - **Where to add**: a thing beside a street: a `Kind` and its shape in `kit.rs`, a place in `stands.rs`. A sort of building: `Build` in `city.rs`, then `style` and `build` in `facades.rs`. A material: `surfaces.rs`.
 - Checks (none needs a card or a world): the tests in each of these files; `WORLD=<folder>` runs those with real plans as well.
-- Missing: a street over a motorway has no bridge; the city is read once, with the world: a game that runs does not take another one.
+- Missing: bridges over a motorway (no street crosses one, `City::faults` would find it). The city is read once, with the world: a game that runs does not take another one.
 
 ### Shops of the city (`shops.rs`)
 - Behind every shop front of `facades.rs` lie a sales room and, where the building is deep enough, a store room. `towns.rs` has each shop as a house of its own (`Solid::shop`), so doors, hands, those who work there, goods and the saved game know it like any other house. Plan and furniture are made when somebody comes near.
