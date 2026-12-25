@@ -309,6 +309,7 @@ struct Sim<'a> {
     pops: Vec<Vec<u16>>, // of every year: people in each place
     freed: Vec<(u32, u32)>, // places and plots that somebody left this year: nothing new stands there before the next, while the game is played
     went: Vec<(i32, u32, u32)>, // of this year: on which day who came to live in which home
+    there: usize, // how many people there had been until then
     old: [usize; 3], // how many people, homes and businesses there were at the end of history: what is newer has no fixed number yet
     hits: Vec<Vec<u16>>, // and how many fell ill there
     lives: lives::Lives,
@@ -334,8 +335,10 @@ impl Sim<'_> {
     }
     // the day on which somebody from elsewhere came
     fn since(&self, p: u32) -> i32 {
-        let q = &self.all[p as usize];
-        if q.from == NONE { q.moved } else { i32::MIN }
+        if (p as usize) < self.there || self.all[p as usize].from != NONE {
+            return i32::MIN;
+        }
+        self.went.iter().find(|w| w.1 == p).map_or(i32::MIN, |w| w.0)
     }
     fn place(&self, p: u32) -> u32 {
         self.homes[self.all[p as usize].home as usize].place
@@ -805,11 +808,12 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![], old: [usize::MAX; 3] }
+        Sim { deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], there: 0, freed: vec![], old: [usize::MAX; 3] }
     }
     fn year(&mut self) {
         let start = self.now();
         self.went.clear();
+        self.there = self.all.len();
         if self.year == YEARS + 1 {
             self.old = [self.all.len(), self.homes.len(), self.firms.len()];
         }
