@@ -127,7 +127,8 @@ impl Town {
     // the highest thing to stand on that is not above `most`
     pub fn top(&self, p: Vec2, most: f32) -> Option<f32> {
         let on = self.solid.at(p).iter().map(|k| self.body(*k)).filter(|b| { let q = b.1.back(p - b.0); q.x.abs() <= b.2.x && q.y.abs() <= b.2.y }).map(|b| b.4);
-        on.chain(self.floor(p)).filter(|h| *h <= most).max_by(f32::total_cmp)
+        let cars = crate::fleet::with(|f| f.top(p, most));
+        on.chain(self.floor(p)).chain(cars).filter(|h| *h <= most).max_by(f32::total_cmp)
     }
     // how far somebody round has to move to be clear of everything: see towns::out
     pub fn out(&self, p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
@@ -139,7 +140,7 @@ impl Town {
                 by += b.1.rotate(towns::push_out(q, b.2, r));
             }
         }
-        by
+        by + crate::fleet::with(|f| f.out(p + by, y, r, tall, step))
     }
     // how far along a ray the first thing is
     pub fn hit(&self, o: Vec3, d: Vec3, far: f32) -> Option<f32> {
@@ -165,7 +166,7 @@ impl Town {
                 break;
             }
         }
-        best
+        crate::fleet::with(|f| f.hit(o, d, best.unwrap_or(far))).or(best)
     }
     // all it covers, as rows as wide as `half` twice: there grows no grass and no tree of the land (towns::pack)
     pub fn paved(&self) -> Vec<(DVec2, DVec2, f32)> {
@@ -433,6 +434,7 @@ pub struct Drawn {
     pipe_kit: wgpu::RenderPipeline,
     pipe_kit_casc: wgpu::RenderPipeline,
     pipe_kit_sun: wgpu::RenderPipeline,
+    cars: cardraw::Drawn,
     bytes: u64,
 }
 // what is drawn together: the ball round it, its triangles
@@ -519,7 +521,9 @@ impl Drawn {
         let pipe_kit = pipe("city things", &thing, "vs_kit", Some("fs_kit"), &kb, l.depth.clone());
         let pipe_kit_casc = pipe("city things shadow", &thing, "vs_kit_casc", Some("fs_kit_dark"), &kb, dark(wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 }));
         let pipe_kit_sun = pipe("city things near shadow", &thing, "vs_kit_sun", Some("fs_kit_dark"), &kb, dark(Default::default()));
-        Some(Drawn { town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
+        let cars = cardraw::Drawn::new(gpu, l);
+        bytes += cars.bytes;
+        Some(Drawn { cars, town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
     }
     // is it still the one everybody walks in
     pub fn stale(&self) -> bool {
@@ -590,6 +594,7 @@ pub struct Eye {
     which: wgpu::Buffer, // the things it sees, shape by shape
     queue: wgpu::Queue,
     seen: RefCell<Seen>,
+    pub cars: cardraw::Eye,
 }
 // the four sides of what a camera sees; places are counted from it
 pub fn sides(vp: Mat4) -> [Vec4; 4] {
@@ -612,7 +617,8 @@ impl Eye {
         let suns = [0, 1].map(|_| ub("city sun", &[0u8; 64]));
         let kit_sun = suns.iter().map(|s| group(&c.pipe_kit_sun, &[&dark[..], &[entry(310, s.as_entire_binding())]].concat())).collect();
         let which = d.create_buffer(&wgpu::BufferDescriptor { label: Some("city things seen"), size: (c.town.stands.all.len().max(16) * 4 * 4) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Eye { ground, kit, kit_casc, kit_sun, suns, which, queue: gpu.queue.clone(), seen: Default::default() }
+        let cars = cardraw::Eye::new(gpu, &c.cars, l, &light, &c.uniform);
+        Eye { cars, ground, kit, kit_casc, kit_sun, suns, which, queue: gpu.queue.clone(), seen: Default::default() }
     }
     // what this camera sees. eye from the middle of the world, vp for places counted from it
     pub fn pick(&self, c: &Drawn, eye: glam::DVec3, vp: Mat4, far: f32) {
@@ -620,6 +626,7 @@ impl Eye {
         let me = Vec3::new(me.x, eye.y as f32, me.y);
         let sides = sides(vp);
         let sees = |mid: Vec3, wide: f32| sides.iter().all(|s| s.dot((mid - me).extend(1.0)) > -wide);
+        crate::fleet::with(|f| self.cars.pick(&c.cars, f.seen(), me, &sides, far));
         let mut o = self.seen.borrow_mut();
         o.ground.clear();
         for p in c.pieces.iter().filter(|p| p.mid.distance(me) - p.wide < far && sees(p.mid, p.wide)) {
@@ -684,6 +691,7 @@ impl Eye {
         }
     }
     pub fn draw(&self, c: &Drawn, p: &mut wgpu::RenderPass) {
+        self.cars.draw(&c.cars, p);
         let o = self.seen.borrow();
         if !o.things.is_empty() {
             p.set_pipeline(&c.pipe_kit);
@@ -700,6 +708,7 @@ impl Eye {
     }
     // into a cascade of the shadow maps
     pub fn shade(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
+        self.cars.shade(&c.cars, p, k);
         let o = self.seen.borrow();
         if !o.casc[k].is_empty() {
             p.set_pipeline(&c.pipe_kit_casc);
@@ -710,8 +719,10 @@ impl Eye {
     // into a map of the sun at close range (see towns::Homes::cast)
     pub fn sun(&self, q: &wgpu::Queue, k: usize, m: Mat4) {
         q.write_buffer(&self.suns[k], 0, bytemuck::cast_slice(&m.to_cols_array()));
+        self.cars.sun(q, k, m);
     }
     pub fn cast(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
+        self.cars.cast(&c.cars, p, k);
         let o = self.seen.borrow();
         if !o.casc[0].is_empty() {
             p.set_pipeline(&c.pipe_kit_sun);
@@ -719,11 +730,19 @@ impl Eye {
             self.things(c, p, &o.casc[0]);
         }
     }
+    // the glass of the vehicles and the light of their lamps, after everything that can be seen through them; and how far they moved
+    pub fn clear(&self, c: &Drawn, p: &mut wgpu::RenderPass) {
+        self.cars.clear(&c.cars, p);
+    }
+    pub fn trail(&self, d: &wgpu::Device, c: &Drawn, e: &mut wgpu::CommandEncoder, depth: &wgpu::TextureView, to: &wgpu::TextureView) {
+        self.cars.trail(d, &c.cars, e, depth, to);
+    }
     // what the last picture took: how many draws, how many triangles
     pub fn counted(&self, c: &Drawn) -> (u32, u64) {
         let o = self.seen.borrow();
         let things = |l: &[Lot]| l.iter().map(|(k, _, n)| c.kit.models[k / kit::LODS].lods[k % kit::LODS].1 as u64 / 3 * *n as u64).sum::<u64>();
-        ((o.ground.len() + o.things.len()) as u32, o.ground.iter().map(|r| (r.len() / 3) as u64).sum::<u64>() + things(&o.things))
+        let cars = self.cars.counted();
+        ((o.ground.len() + o.things.len()) as u32 + cars[0] as u32, o.ground.iter().map(|r| (r.len() / 3) as u64).sum::<u64>() + things(&o.things) + cars[1])
     }
 }
 

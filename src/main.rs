@@ -4,6 +4,11 @@
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
 mod build;
+mod carbig;
+mod cardraw;
+mod carform;
+mod carmesh;
+mod carold;
 #[allow(dead_code)] // (these four: the traffic and the player's hands on the wheel are not there yet)
 mod cars;
 #[allow(dead_code)]
@@ -14,6 +19,8 @@ mod fleet;
 mod horses;
 #[cfg(test)]
 mod parked;
+#[allow(dead_code)]
+mod steer;
 mod country;
 mod landmarks;
 mod walls;
@@ -1650,6 +1657,7 @@ impl Renderer {
                 p.set_pipeline(&self.pipe_sky);
                 p.set_bind_group(0, &self.bg_sky, &[]);
                 p.draw(0..3, 0..1);
+                if let Some(h) = &self.homes { h.clear(p) }
             });
         } else {
             let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1747,6 +1755,7 @@ impl Renderer {
             p.set_pipeline(&self.pipe_sky);
             p.set_bind_group(0, &self.bg_sky, &[]);
             p.draw(0..3, 0..1);
+            if let Some(h) = &self.homes { h.clear(&mut p) }
             self.prof.mark_in(&mut p, "sky");
         }
         // Volumetric clouds post-resolve: reads MSAA depth to skip all occluded pixels without frag_depth writes
@@ -1800,6 +1809,7 @@ impl Renderer {
             if let Some(b) = self.birds.borrow().as_ref() {
                 b.trail(&mut e, &self.taa.trail);
             }
+            if let Some(h) = &self.homes { h.trail(d, &mut e, &self.depth, &self.taa.trail) }
         }
         self.lamps.draw(d, &mut e, &self.depth, &self.hdr_view);
         // smoke, leaves, insects, breath and dust over the scene
