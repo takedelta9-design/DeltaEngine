@@ -169,7 +169,6 @@ impl Sim<'_> {
     }
     // A day in that job for them (NONE: without work), at the rates of the last year that was worked out: 365 of them are what `pays_out` gives and takes.
     // Whoever lives with others bears as much of what the home needs as their part of what comes in
-    #[allow(dead_code)] // (the family line asks for it)
     pub fn day_of(&self, p: u32, job: u32) -> Day {
         let q = &self.all[p as usize];
         let (day, x) = (self.now(), &self.homes[q.home as usize]);
@@ -389,6 +388,19 @@ impl Sim<'_> {
         t += &format!(" | bosses{} | staff{} | none{}", q(&mut b), q(&mut e), q(&mut n));
         t += &format!(" | purses {:.0} tills {:.0} chests {:.0} | firms {open}, in 10 years {new} new {broke} broke, tills per head{}", purse.iter().sum::<f32>(), self.firms.iter().filter(|f| f.to == ALIVE).map(|f| f.money).sum::<f32>(), self.places.iter().map(|p| p.chest).sum::<f32>(), q(&mut tills));
         println!("\n{t}");
+        // a day's work in some jobs, in crowns, and how many days it takes to put aside what a small business needs
+        if y >= 164 {
+            for job in ["labourer", "weaver", "shop assistant", "clerk", "smith", "nurse", "teacher", "engineer", "doctor"] {
+                let l: Vec<Day> = grown.iter().filter(|p| { let q = &self.all[**p as usize]; q.job != NONE && self.firms[q.job as usize].owner != **p && self.lives.minds.get(**p as usize).is_some_and(|m| cards().all.get(m.card as usize).is_some_and(|c| c.job == job)) }).map(|p| self.day_of(*p, self.all[*p as usize].job)).collect();
+                if !l.is_empty() {
+                    let mean = |f: &dyn Fn(&Day) -> f32| l.iter().map(f).sum::<f32>() / l.len() as f32 * 6000.0;
+                    let mut left: Vec<f32> = l.iter().map(|d| d.left).collect();
+                    left.sort_by(f32::total_cmp);
+                    let middle = left[left.len() / 2];
+                    println!("DAY {} {job}: {} of them, {:.1} crowns, {:.1} left (middle {:.1}): {:.0} days for 0.3", y + FIRST - 1, l.len(), mean(&|d| d.pay), mean(&|d| d.left), middle * 6000.0, 0.3 / middle.max(1e-5));
+                }
+            }
+        }
     }
 }
 
@@ -440,8 +452,9 @@ mod tests {
             println!("  a year of days pays {all:.0}, the ledger says {year:.0}; {} of {} work where nobody but those who buy pays", work.iter().filter(|p| f(s.all[**p as usize].job)).count(), work.len());
             assert!((all / year - 1.0).abs() < 0.06);
             assert!(days.iter().all(|d| d.left < d.pay) && days.iter().filter(|d| d.left > 0.0).count() > days.len() / 2);
-            let none = s.day_of(work[0], NONE);
-            assert!(none.pay == 0.0 && none.left < 0.0);
+            // without work it comes out of the purse, if nobody else at home earns
+            let alone: Vec<u32> = work.iter().copied().filter(|p| s.homes[s.all[*p as usize].home as usize].who.len() == 1).collect();
+            assert!(alone.len() > 50 && alone.iter().all(|p| { let d = s.day_of(*p, NONE); d.pay == 0.0 && d.left < 0.0 }));
             let next = l.year() + 1;
             assert!(l.goes_to(next, &mut |_| true));
         }
