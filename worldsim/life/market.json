@@ -1,0 +1,6 @@
+{
+  "place": "market", "people": 2500, "years": [0, 1965], "shut": ["monday", "tuesday", "thursday", "friday", "sunday"], "about": "Wednesdays and Saturdays: cabbages, crockery, a man with a bear.",
+  "offers": [
+    { "id": "look round the market", "says": "strolls over the market and {what}", "counts": "shopping", "takes": [35, 75], "hours": [[7, 14]], "kids": true, "gives": { "fun": 0.25, "company": 0.1 }, "joy": 0.32, "every": 90, "urge": 0.3, "costs": 0.6, "home": { "groceries": 6 }, "draw": { "warm": 0.3, "bold": 0.1 }, "what": [{ "name": "haggles over a cabbage" }, { "name": "listens to a ballad singer" }, { "name": "buys a ribbon nobody needs" }, { "name": "tries three kinds of cheese and buys none" }] }
+  ]
+}

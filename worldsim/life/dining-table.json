@@ -10,7 +10,7 @@
       "id": "board game", "says": "gets out {what}", "counts": "hobby", "takes": [45, 90], "usual": [[15, 22.5]],
       "gives": { "fun": 0.35, "company": 0.05 }, "joy": 0.18, "draw": { "curious": 0.3 }, "skill": "games", "learns": 0.01, "join": 4, "noise": 0.2,
       "more": [{ "if": "home.others", "from": 1, "to": 0, "times": 0.1 }],
-      "what": [{ "name": "a game of cards" }, { "name": "the chess board" }, { "name": "a board game" }, { "name": "a jigsaw puzzle" }]
+      "what": [{ "name": "a game of cards" }, { "name": "the chess board" }, { "name": "a board game", "years": [1900, 9999] }, { "name": "a jigsaw puzzle", "years": [1909, 9999] }, { "name": "the dominoes", "years": [0, 1970] }]
     }
   ]
 }

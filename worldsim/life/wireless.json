@@ -1,0 +1,7 @@
+{
+  "thing": "wireless", "looks": "wireless set", "room": "living", "about": "The whole family sits in front of a wooden box and looks at it, though there is nothing to see.",
+  "years": [1923, 1975], "spreads": 16, "unless": ["television"], "price": 40, "lasts": 15, "breaks": 0.1,
+  "offers": [
+    { "id": "listen to the wireless", "says": "listens to {what} on the wireless", "counts": "screen", "takes": [40, 100], "usual": [[17, 23]], "hours": [[7, 24]], "gives": { "fun": 0.32, "comfort": 0.2 }, "joy": 0.4, "join": 6, "noise": 0.3, "what": [{ "name": "the news" }, { "name": "a play in three parts" }, { "name": "a dance band" }, { "name": "a boxing match" }, { "name": "an opera from far away" }] }
+  ]
+}

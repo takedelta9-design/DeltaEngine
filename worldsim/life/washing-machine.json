@@ -1,5 +1,6 @@
 {
   "thing": "washing machine", "looks": "washing machine", "room": "bath", "about": "It washes by itself. Somebody has to fill it, and somebody has to remember it.",
+  "years": [1952, 9999], "spreads": 22,
   "price": 55, "lasts": 11, "missed": 2, "breaks": 0.08,
   "offers": [
     {

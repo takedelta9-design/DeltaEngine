@@ -1,5 +1,6 @@
 {
   "thing": "bath", "looks": "bath", "room": "bath", "about": "For whoever has an hour and wants nobody in it.",
+  "years": [1870, 9999],
   "price": 60, "lasts": 30, "from": 0.3, "shares": 0.6,
   "offers": [
     {

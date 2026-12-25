@@ -1,6 +1,7 @@
 {
   "place": "cinema", "people": 1100, "about": "Two hours in the dark with strangers who laugh at the same moment.",
+  "years": [1910, 9999],
   "offers": [
-    { "id": "see a film", "says": "sees {what} at the cinema", "counts": "out", "takes": [115, 150], "hours": [[15, 22]], "whole": true, "gives": { "fun": 0.5, "company": 0.06, "comfort": 0.1 }, "joy": 0.28, "costs": 3.5, "every": 260, "urge": 0.15, "join": 5, "draw": { "curious": 0.3 }, "feel": { "by": 0.07, "hours": 10, "says": "a film that stays with one" }, "more": [{ "if": "weekend", "from": 0, "to": 1, "times": 1.5 }, { "if": "person.age", "from": 35, "to": 75, "times": 0.5 }], "what": [{ "name": "a film about a bank robbery" }, { "name": "a comedy" }, { "name": "a horror film" }, { "name": "a love story that ends badly" }, { "name": "a film with far too many explosions" }] }
+    { "id": "see a film", "says": "sees {what} at the cinema", "counts": "out", "takes": [115, 150], "hours": [[15, 22]], "whole": true, "gives": { "fun": 0.5, "company": 0.06, "comfort": 0.1 }, "joy": 0.28, "costs": 3.5, "every": 260, "urge": 0.15, "join": 5, "draw": { "curious": 0.3 }, "feel": { "by": 0.07, "hours": 10, "says": "a film that stays with one" }, "more": [{ "if": "weekend", "from": 0, "to": 1, "times": 1.5 }, { "if": "person.age", "from": 35, "to": 75, "times": 0.5 }], "what": [{ "name": "a film about a bank robbery" }, { "name": "a comedy" }, { "name": "a horror film", "years": [1931, 9999] }, { "name": "a love story that ends badly" }, { "name": "a film with far too many explosions", "years": [1975, 9999] }] }
   ]
 }

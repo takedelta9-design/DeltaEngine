@@ -1,5 +1,6 @@
 {
   "thing": "dishwasher", "looks": "dishwasher", "room": "kitchen", "about": "Does it by itself, once somebody has put the plates in.",
+  "years": [1962, 9999], "spreads": 45,
   "price": 50, "lasts": 11, "breaks": 0.09, "from": 0.42, "shares": 0.85,
   "offers": [
     {

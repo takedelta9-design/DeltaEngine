@@ -1,8 +1,10 @@
 {
   "thing": "wash basin", "looks": "wash basin", "room": "bath", "each": "bath", "about": "Teeth, hands, a look into the mirror.",
+  "years": [1870, 9999],
   "price": 18, "lasts": 30, "missed": 2.5, "breaks": 0.02,
   "offers": [
     { "id": "brush teeth", "says": "brushes their teeth", "counts": "washing", "takes": [3, 5], "usual": [[4, 10.5], [20, 26]], "gives": { "wash": 0.12 }, "every": 13, "urge": 0.38, "join": 1, "whole": true, "draw": { "hard": 0.2 } },
-    { "id": "wash", "says": "washes at the basin", "counts": "washing", "takes": [4, 7], "gives": { "wash": 0.35 }, "more": [{ "if": "person.wash", "from": 0.5, "to": 0.75, "times": 0.2 }], "home": { "laundry": 0.1 } }
+    { "id": "wash", "says": "washes at the basin", "counts": "washing", "takes": [4, 7], "gives": { "wash": 0.35 }, "more": [{ "if": "person.wash", "from": 0.5, "to": 0.75, "times": 0.2 }], "home": { "laundry": 0.1 } },
+    { "id": "wash all over at the basin", "years": [0, 1975], "says": "washes from top to toe at the basin", "counts": "washing", "takes": [9, 15], "gives": { "wash": 0.5, "comfort": -0.03 }, "home": { "laundry": 0.1 }, "more": [{ "if": "person.wash", "from": 0.4, "to": 0.65, "times": 0.1 }] }
   ]
 }

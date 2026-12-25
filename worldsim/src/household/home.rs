@@ -32,6 +32,7 @@ pub struct Child {
     pub need: [f32; 4], // food, sleep, wash, company
     pub at: T,
     pub kept: bool, // by a neighbour, a grandmother or the nursery, until somebody is at home
+    pub day: (f32, f32), // from when to when they are at school or in a nursery. The same twice: nowhere
 }
 #[derive(Clone, Debug, Default)]
 pub struct Home {
@@ -52,16 +53,25 @@ pub struct Home {
     pub at_chores: T,
     pub at_dust: T,
     pub near: Vec<u32>, // for each card of a place in town: the one they go to
+    pub rides: f32, // metres a minute with what they have to go farther with, 0 without
+    pub keeps: f32, // so many days what one buys stays good: with a fridge or without
+    pub tap: u16,   // which stocks never run out: water where there is a sink, fuel where there is gas
     pub offers: Vec<(u16, u16)>, // what there is to do here, and with which thing: the first of its kind
 }
 impl Home {
     // how many mouths, in portions of a meal
+    // whether there is such a thing yet, and they are well off enough for it, and have the room
+    pub fn can_have(&self, card: &Card, year: i32) -> bool {
+        let old = if card.spreads > 0.0 { ((year as f32 - card.years.0) / card.spreads).clamp(0.0, 1.0) } else { 1.0 };
+        let room = self.rooms.iter().any(|r| r.kind as usize == card.room) || ![1, 6, 7].contains(&card.room);
+        room && (card.years.0..=card.years.1).contains(&(year as f32)) && self.rich >= card.from + (1.0 - old) * (0.9 - card.from)
+    }
     pub fn mouths(&self) -> f32 {
         self.who.len() as f32 + self.children.iter().map(|c| c.eats()).sum::<f32>()
     }
     // portions they would bring home from the shop: as much as one can carry (for a large family one takes a cart) and as will keep
     pub fn bags(&self) -> f32 {
-        (22.0 + 8.0 * self.rich).max(self.mouths() * 5.0).min(self.mouths().max(1.6) * 9.0 - self.stock[GROCERIES]).max(0.0)
+        (22.0 + 8.0 * self.rich).max(self.mouths() * 5.0).min(self.mouths().max(1.6) * 2.6 * self.keeps - self.stock[GROCERIES]).max(0.0)
     }
     fn chores_at(&self) -> T {
         self.at_chores
@@ -109,12 +119,14 @@ impl Home {
         let n = (self.who.len() + self.children.len()) as f32;
         match stock {
             // enough for the next two days and a bit; and less than until tomorrow is far worse
-            GROCERIES => { let (d, e) = ((1.0 - x / (self.mouths() * 5.5)).max(0.0), (1.0 - x / (self.mouths() * 2.5)).max(0.0)); 1.3 * d * d + 2.0 * e * e }
+            GROCERIES => { let (d, e) = ((1.0 - x / (self.mouths() * (2.0 + self.keeps))).max(0.0), (1.0 - x / (self.mouths() * 2.5)).max(0.0)); 1.3 * d * d + 2.0 * e * e }
             DISHES => { let d = x / (4.0 + n * 2.5); 0.75 * d * d }
             LAUNDRY => { let d = x / (n * 4.5); 0.7 * d * d }
             WET => if x > 0.5 { 0.5 } else { 0.0 },
             DIRT => 1.3 * x * x,
             RUBBISH => 0.7 * x * x,
+            WATER if self.tap & 1 << WATER == 0 => { let d = (1.0 - x / (2.0 + n)).max(0.0); 1.2 * d * d }
+            FUEL if self.tap & 1 << FUEL == 0 => { let d = (1.0 - x / 1.5).max(0.0); 0.9 * d * d }
             _ => 0.0,
         }
     }
@@ -141,7 +153,7 @@ impl Child {
     }
     pub fn away(&self, t: T) -> bool {
         let (day, h) = (t.div_euclid(1440).rem_euclid(7), t.rem_euclid(1440) as f32 / 60.0);
-        self.kept || day < 5 && self.age >= 1 && (8.0..if self.age < 7 { 15.5 } else { 14.0 }).contains(&h)
+        self.kept || day < 5 && (self.day.0..self.day.1).contains(&h)
     }
     pub fn asleep(&self, t: T) -> bool {
         let h = t.rem_euclid(1440) as f32 / 60.0;
@@ -175,15 +187,51 @@ impl Child {
         }
     }
 }
+// From when to when a child of that age is away by day. A nursery from the seventies on, before that a few older ones; a school for all since about 1870;
+// and whoever is through with it goes to work or learns something
+pub fn school(age: i32, year: i32) -> (f32, f32) {
+    let (first, last) = match year { ..1840 => (99, 99), 1840..1870 => (7, 11), 1870..1920 => (6, 13), 1920..1950 => (6, 14), 1950..1975 => (4, 16), _ => (1, 18) };
+    let work: f32 = if year < 1950 && age > last && age >= 12 { 17.5 } else { 0.0 };
+    if (first..=last).contains(&age) { (8.0, if age < 7 && year > 1949 { 15.5 } else { 14.0 }) } else { (7.0, work.max(7.0)) }
+}
 // how well off: from what they have put aside and what they earn
+// What a household has to go farther with, in metres a minute of the game: a carriage, later a bicycle, later a car
+pub const CARRIAGE: f32 = 9.0;
+pub const BICYCLE: f32 = 11.25;
+pub const CAR: f32 = 14.75;
+pub fn rides(rich: f32, v: f32, year: i32) -> f32 {
+    let share = |l: &[(i32, f32)]| v < super::by_year(year, l) * (0.3 + 1.4 * rich);
+    if share(&[(1900, 0.0), (1925, 0.06), (1950, 0.2), (1970, 0.6), (2000, 0.75)]) {
+        CAR
+    } else if share(&[(1887, 0.0), (1900, 0.15), (1935, 0.6), (1960, 0.7), (1980, 0.85)]) {
+        BICYCLE
+    } else if year < 1920 && rich > 0.93 {
+        CARRIAGE
+    } else {
+        0.0
+    }
+}
 pub fn rich(h: &House) -> f32 {
     let n = h.who.iter().filter(|p| p.age >= 18).count().max(1) as f32;
     let purse = h.who.iter().map(|p| p.purse).sum::<f32>() / n / crate::people::book::CROWNS;
     let earns = h.who.iter().filter_map(|p| p.job.as_ref()).map(|w| if w.boss { 1.8 } else { 1.0 }).sum::<f32>() / h.who.len() as f32;
     (0.06 + 0.33 * (1.0 + purse).ln() + 0.16 * earns).clamp(0.0, 1.0)
 }
+// Whether that thing stands in the home: there has to be such a thing in that year, they have to be well off enough for it, and nothing better does the
+// same. What is new only the richest have
+fn stands(k: usize, year: i32, home: &Home, key: &dyn Fn(usize) -> u32, grown: &[&super::books::Known], has: &mut [Option<bool>]) -> bool {
+    if let Some(h) = has[k] {
+        return h;
+    }
+    let card = &cards().all[k];
+    let love = grown.iter().map(|p| (0..5).map(|i| card.love[i] * p.mind[i]).sum::<f32>()).fold(0.0, f32::max);
+    let yes = home.can_have(card, year) && unit(key(k)) < card.shares * (1.0 + 1.5 * love)
+        && !card.unless.iter().any(|o| stands(*o, year, home, key, grown, has));
+    has[k] = Some(yes);
+    yes
+}
 // What stands in it. `n`: how many grown-ups. Gives the bed of each of them as well
-pub fn furnish(home: &mut Home, h: &House, n: usize) -> Vec<u16> {
+pub fn furnish(home: &mut Home, h: &House, n: usize, year: i32) -> Vec<u16> {
     let c = cards();
     let kids = home.children.len();
     let grown: Vec<_> = h.who.iter().filter(|p| p.age >= 18).collect();
@@ -191,8 +239,10 @@ pub fn furnish(home: &mut Home, h: &House, n: usize) -> Vec<u16> {
     // who shares a bed with whom: the lower one of two has it
     let pair: Vec<Option<usize>> = grown.iter().map(|p| grown.iter().position(|q| q.who == p.wed)).collect();
     let owns = |i: usize| pair[i].is_none_or(|q| i < q);
-    let mut rooms: Vec<u8> = vec![0, 1, 2];
-    if n + kids >= 5 || home.rich > 0.6 && n + kids > 2 {
+    // a room with a bath: the rich in 1870, nearly everybody a hundred years later. Before that there is what stands in the yard
+    let bath = home.rich >= super::by_year(year, &[(1869, 9.0), (1870, 0.85), (1900, 0.6), (1930, 0.4), (1970, 0.0)]);
+    let mut rooms: Vec<u8> = if bath { vec![0, 1, 2] } else { vec![0, 2] };
+    if bath && (n + kids >= 5 || home.rich > 0.6 && n + kids > 2) {
         rooms.push(1);
     }
     let first = rooms.len();
@@ -204,18 +254,23 @@ pub fn furnish(home: &mut Home, h: &House, n: usize) -> Vec<u16> {
     let nursery = rooms.len();
     rooms.extend((0..kids.div_ceil(2)).map(|_| 4));
     rooms.push(5);
-    if v(1) < 0.4 + home.rich * 0.5 {
+    if year >= 1900 && v(1) < 0.4 + home.rich * 0.5 {
         rooms.push(6);
     }
+    if !bath || year < 1935 {
+        rooms.push(7);
+    }
+    let living = rooms.iter().position(|r| *r == 2).unwrap();
     home.rooms = rooms.iter().map(|k| Room { kind: *k, shut: NOBODY }).collect();
-    let bedroom = |i: usize| -> usize { let i = pair[i].filter(|q| *q < i).unwrap_or(i); if first == nursery { 2 } else { first + (0..i).filter(|i| owns(*i)).count() } };
+    let bedroom = |i: usize| -> usize { let i = pair[i].filter(|q| *q < i).unwrap_or(i); if first == nursery { living } else { first + (0..i).filter(|i| owns(*i)).count() } };
     let mut beds = vec![0u16; n];
+    let key = |k: usize| hash(h.home ^ (k as u32).wrapping_mul(0x9e37_79b1));
+    let mut has: Vec<Option<bool>> = vec![None; c.all.len()];
     for (k, card) in c.all.iter().enumerate().filter(|c| !c.1.town) {
-        let key = hash(h.home ^ (k as u32).wrapping_mul(0x9e37_79b1));
-        let love = grown.iter().map(|p| (0..5).map(|i| card.love[i] * p.mind[i]).sum::<f32>()).fold(0.0, f32::max);
-        if home.rich < card.from || unit(key) >= card.shares * (1.0 + 1.5 * love) {
+        if !stands(k, year, home, &key, &grown, &mut has) {
             continue;
         }
+        let key = key(k);
         let mut put = |room: usize, child: u8, who: &[usize]| {
             let of = hash(key ^ home.things.len() as u32);
             let good = (home.rich * 0.8 + 0.35 * (unit(of) - 0.3)).clamp(0.0, 1.0);
@@ -227,14 +282,17 @@ pub fn furnish(home: &mut Home, h: &House, n: usize) -> Vec<u16> {
         let here: Vec<usize> = rooms.iter().enumerate().filter(|r| *r.1 as usize == card.room).map(|r| r.0).collect();
         let sleeps = card.offers.clone().any(|o| c.offers[o].does == As::Sleep);
         match card.each {
-            Each::Home => if let Some(r) = here.first() { put(*r, 0, &[]) } else if card.room == 3 { put(2, 0, &[]) },
-            Each::Room | Each::Bath => if here.is_empty() { put(2, 0, &[]) } else { here.iter().for_each(|r| put(*r, 0, &[])) },
+            Each::Home => if let Some(r) = here.first() { put(*r, 0, &[]) } else if card.room == 3 { put(living, 0, &[]) },
+            Each::Room | Each::Bath => if here.is_empty() { put(living, 0, &[]) } else { here.iter().for_each(|r| put(*r, 0, &[])) },
             Each::Person => (0..n).for_each(|i| if let Some(r) = if card.room == 3 { Some(bedroom(i)) } else { here.first().copied() } { put(r, 0, if sleeps { std::slice::from_ref(&i) } else { &[] }) }),
             Each::Pair => (0..n).filter(|i| pair[*i].is_some() && owns(*i)).for_each(|i| put(bedroom(i), 0, &if sleeps { vec![i, pair[i].unwrap()] } else { vec![] })),
             Each::Single => (0..n).filter(|i| pair[*i].is_none()).for_each(|i| put(bedroom(i), 0, if sleeps { std::slice::from_ref(&i) } else { &[] })),
-            Each::Child => (0..kids).for_each(|i| put(if here.is_empty() { 2 } else { here[i / 2 % here.len()] }, i as u8, &[])),
+            Each::Child => (0..kids).for_each(|i| put(if here.is_empty() { living } else { here[i / 2 % here.len()] }, i as u8, &[])),
         }
     }
-    home.offers = home.things.iter().enumerate().filter(|(i, t)| c.all[t.card as usize].each == Each::Child || home.things[..*i].iter().all(|o| o.card != t.card)).flat_map(|(i, t)| c.all[t.card as usize].offers.clone().map(move |o| (o as u16, i as u16))).collect();
+    let c0 = |o: usize| c.known(o, year);
+    home.keeps = if home.things.iter().any(|q| c.all[q.card as usize].name == "fridge") { 3.5 } else { 1.8 };
+    home.offers = home.things.iter().enumerate().filter(|(i, t)| c.all[t.card as usize].each == Each::Child || home.things[..*i].iter().all(|o| o.card != t.card)).flat_map(|(i, t)| c.all[t.card as usize].offers.clone().filter(|o| c0(*o)).map(move |o| (o as u16, i as u16))).collect();
+    home.tap = [WATER, FUEL].iter().filter(|k| home.offers.iter().all(|o| c.offers[o.0 as usize].home[**k] <= 0.0)).fold(0, |a, k| a | 1 << k);
     beds
 }

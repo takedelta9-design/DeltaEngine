@@ -1,0 +1,7 @@
+{
+  "thing": "candle", "looks": "candle in a tin holder", "room": "living", "about": "One is enough to sew by. Two are for visitors.",
+  "years": [0, 1920], "unless": ["oil lamp"], "price": 0.5, "lasts": 1,
+  "offers": [
+    { "id": "sit by the candle", "says": "sits by the candle and {what}", "counts": "rest", "takes": [10, 25], "usual": [[16, 23]], "gives": { "comfort": 0.14, "quiet": 0.1, "fun": 0.05 }, "joy": 0.08, "more": [{ "if": "dark", "from": 1, "to": 0, "times": 0.1 }], "what": [{ "name": "goes through the day once more" }, { "name": "thinks of tomorrow" }, { "name": "watches the wax run down" }, { "name": "thinks of somebody who is not there any more" }] }
+  ]
+}

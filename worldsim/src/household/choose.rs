@@ -25,7 +25,7 @@ struct Weighed { score: f32, mins: f32, why: Why, thing: u16 }
 struct Where { spot: u32, way: f32, back: f32, leave: f32, half: usize }
 
 // the numbers of the bits that are set
-fn bits(mut b: u8) -> impl Iterator<Item = usize> {
+fn bits(mut b: u16) -> impl Iterator<Item = usize> {
     std::iter::from_fn(move || (b != 0).then(|| { let k = b.trailing_zeros() as usize; b &= b - 1; k }))
 }
 impl Life {
@@ -37,7 +37,12 @@ impl Life {
         (day - 1..day + 3).filter_map(|d| w.shift.on(d)).filter(|x| x.0 >= s.skip).flat_map(|(a, b)| {
             // the break: in the middle, but at noon if there is one
             let noon = (a.div_euclid(DAY) * DAY + 735).clamp(a + (b - a) * 2 / 5, a + (b - a) * 3 / 5);
-            [Due { from: a, till: noon, spot: *spot, first: true }, Due { from: noon + 40, till: b, spot: *spot, first: false }]
+            // (and on a long day another one, for bread and cheese, in the longer half of it)
+            let long = b - a > 510;
+            let on = noon + if long { 60 } else { 40 };
+            let (x, y) = ((a + noon) / 2, (on + b) / 2);
+            let parts = if !long { [(a, noon), (on, b), (b, b)] } else if noon - a >= b - on { [(a, x), (x + 20, noon), (on, b)] } else { [(a, noon), (on, y), (y + 20, b)] };
+            parts.map(|p| Due { from: p.0, till: p.1, spot: *spot, first: p.0 == a })
         }).find(|d| d.till > t + 5)
     }
     // how long somebody takes from getting up to leaving
@@ -52,7 +57,7 @@ impl Life {
         let mut bed = evening;
         if let Some(d) = self.due(i, t).filter(|d| d.first || d.from <= t).or_else(|| self.due(i, t + 240)) {
             let need = (s.sleeps() * 60.0) as T;
-            let way = self.way(self.home(i).spot, d.spot) as T;
+            let way = self.way(i, self.home(i).spot, d.spot) as T;
             if d.from < evening + 300 && d.till > evening - 60 {
                 bed = if d.till > evening + 180 { d.till + way + 330 } else { d.till + way + 45 };
             } else if d.first && d.from > evening {
@@ -67,7 +72,8 @@ impl Life {
         let yes = |b: bool| b as u32 as f32;
         match fact {
             0 => t.rem_euclid(DAY) as f32 / 60.0,
-            1 => yes(t.div_euclid(DAY).rem_euclid(7) > 4),
+            // (Saturday was a day like others for a long time)
+            1 => yes(t.div_euclid(DAY).rem_euclid(7) > if self.year < 1959 { 5 } else { 4 }),
             2 => self.warm(t),
             3 => yes(self.rains(t)),
             4 => { let h = (t.rem_euclid(DAY) as f32 / 60.0 - 12.5).abs(); yes(h > 6.0 + (self.warm(t) - 10.0) * 0.12) }
@@ -85,7 +91,9 @@ impl Life {
             20..=25 => h.stock[fact - 20],
             26 => h.meals.iter().map(|m| m.left).sum(),
             27 => yes(self.at_home(i)),
-            28 => h.stock[LUNCH],
+            28..=30 => h.stock[fact - 28 + LUNCH],
+            31 => self.year as f32,
+            32 => t.div_euclid(DAY).rem_euclid(7) as f32,
             NEED.. if fact < SKILL => s.need[fact - NEED],
             _ => s.skill[(fact - SKILL).min(8)],
         }
@@ -119,7 +127,8 @@ impl Life {
         let early = clock < 540 && s.need[SLEEP] < if clock < 300 { 0.88 } else { 0.75 } && t - s.up < 100 && work.is_none_or(|d| d.from - t > 180);
         let bed = if early { t - 120 } else { self.bedtime(i, t) };
         // on the way to work already, or in the break of it
-        let shift = work.filter(|d| d.from - t < 200);
+        let away = work.map_or(0.0, |d| self.way(i, here, d.spot));
+        let shift = work.filter(|d| d.from - t < 200 + away as T);
         let half = |x: f32| ((x / 30.0) as usize) % 48;
         let minute = t.rem_euclid(DAY) as f32;
         let week = t.div_euclid(DAY).rem_euclid(7) as usize;
@@ -129,7 +138,7 @@ impl Life {
         for k in 0..N {
             let mut wait = 45.0;
             if let Some(d) = shift {
-                let left = (d.from - t) as f32;
+                let left = (d.from - t) as f32 - away;
                 let till = (d.till - t) as f32;
                 match k {
                     // (at the end of the first part there is a break)
@@ -146,16 +155,16 @@ impl Life {
         }
         let now: [f32; N] = std::array::from_fn(|k| pain(s.need[k] - falls[k]) * self.counts(i, k));
         // what a crown is worth to them: a day's pay is 24
-        let (mood, crown) = (s.mood(t), 0.06 / (0.2 + 1.6 * h.rich * h.rich));
+        let (mood, crown) = (s.mood(t), 0.06 * self.dear / (0.2 + 1.6 * h.rich * h.rich));
         let turn = h.turn(s.nth);
         let care = (0.75 + 0.35 * s.mind[2]) * turn;
         let alone_with = there && h.children.iter().any(|k| k.small() && !k.away(t)) && self.spots[home as usize].here.iter().all(|j| *j as usize == i || self.asleep(*j as usize));
         let meals = h.meal(t);
         let cooking = h.cooks != NOBODY && h.cooks != i as u32;
         let place = |spot: u32| {
-            let way = self.way(here, spot);
-            let back = if spot == home { 0.0 } else if there { way } else { (self.way(spot, home) - self.way(here, home)).max(-way) };
-            Where { spot, way, back, leave: work.map_or(f32::MAX, |d| (d.from - t) as f32 - self.way(spot, d.spot)) - way, half: half(way + minute) }
+            let way = self.way(i, here, spot);
+            let back = if spot == home { 0.0 } else if there { way } else { (self.way(i, spot, home) - self.way(i, here, home)).max(-way) };
+            Where { spot, way, back, leave: work.map_or(f32::MAX, |d| (d.from - t) as f32 - self.way(i, spot, d.spot)) - way, half: half(way + minute) }
         };
 
         // ---- the most it could be worth in an hour. Quick, and never too little: most of what there is to do needs no closer look
@@ -186,7 +195,7 @@ impl Life {
         let others = if meals.is_some() || h.cooks != NOBODY { 0.0 } else {
             h.who.iter().filter(|j| **j != i as u32 && self.souls[**j as usize].here == home).map(|j| (0.8 - self.souls[*j as usize].need[FOOD]).max(0.0)).sum::<f32>() + h.children.iter().filter(|k| !k.away(t)).map(|k| (0.8 - k.need[0]).max(0.0)).sum::<f32>()
         };
-        let lacks = |o: usize, k: usize| { let x = &c.offers[o]; x.home[k] < 0.0 && h.stock[k] + 0.01 < -x.home[k] || x.all[k] && h.stock[k] < 0.5 };
+        let lacks = |o: usize, k: usize| { let x = &c.offers[o]; h.tap & 1 << k == 0 && (x.home[k] < 0.0 && h.stock[k] + 0.01 < -x.home[k] || x.all[k] && h.stock[k] < 0.5) };
         let busy = h.things.iter().any(|q| !q.used.is_empty());
         let most = |o: usize, thing: u16, to: &Where| -> f32 {
             let (x, own) = (&c.quick[o], &s.to[o]);
@@ -361,7 +370,7 @@ impl Life {
             }
             // (the same again is only half the fun)
             let fresh = 1.0 / (1.0 + 2.0 * s.fed(o, t));
-            for k in bits(if x.does == As::Plain { x.needs } else { u8::MAX }) {
+            for k in bits(if x.does == As::Plain { x.needs } else { u8::MAX } as u16) {
                 if gives[k] != 0.0 {
                     let g = gives[k] * part * if k == FUN { fresh } else { 1.0 } * if k == COMFORT || k == SLEEP { 0.75 + 0.5 * good } else { 1.0 };
                     let better = now[k] - pain((s.need[k] + g).min(1.0) - falls[k]) * self.counts(i, k);
@@ -475,9 +484,9 @@ impl Life {
             let mut d = self.dice(0x3a7, i, t);
             let like = |k: usize| unit(hash(s.key ^ hash((o * 64 + k) as u32))) * 0.7;
             let rich = self.home(i).rich;
-            let short = x.what.iter().map(|w| w.takes).fold(f32::MAX, f32::min);
+            let short = x.what.iter().filter(|w| (w.years.0..=w.years.1).contains(&(self.year as f32))).map(|w| w.takes).fold(f32::MAX, f32::min);
             let fits = |k: &usize| !x.whole || x.what[*k].takes <= short || mins * x.what[*k].takes * 1.1 <= left;
-            let best = (0..x.what.len()).filter(fits).max_by(|a, b| {
+            let best = (0..x.what.len()).filter(|k| (x.what[*k].years.0..=x.what[*k].years.1).contains(&(self.year as f32))).filter(fits).max_by(|a, b| {
                 let v = |k: usize, r: f32| like(k) + r + x.what[k].good * 0.3 - (x.what[k].hard - x.skill.map_or(1.0, |n| s.skill[n])).max(0.0) * 2.0 - (x.what[k].groceries - 1.0) * (0.8 - rich) - if s.to[o].which == k as u8 { 0.8 } else { 0.0 };
                 v(*a, unit(hash(t as u32 ^ hash(*a as u32) ^ s.key)) * 1.1).total_cmp(&v(*b, unit(hash(t as u32 ^ hash(*b as u32) ^ s.key)) * 1.1))
             }).unwrap();

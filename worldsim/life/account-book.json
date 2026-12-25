@@ -1,0 +1,7 @@
+{
+  "thing": "account book", "looks": "account book", "room": "living", "about": "What came in, what went out, and where the rest is.",
+  "years": [1780, 2000], "unless": ["computer"], "from": 0.1, "price": 1, "lasts": 2,
+  "offers": [
+    { "id": "do the accounts", "says": "writes down what was spent and counts the coins", "counts": "housework", "takes": [15, 30], "usual": [[17, 22]], "hours": [[8, 22.5]], "joy": -0.2, "every": 160, "urge": 0.35, "once": true, "draw": { "hard": 0.5 } }
+  ]
+}

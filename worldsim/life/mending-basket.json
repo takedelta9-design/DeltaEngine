@@ -1,0 +1,7 @@
+{
+  "thing": "mending basket", "looks": "basket with socks and thread", "room": "living", "about": "Nothing is thrown away as long as it can be darned.",
+  "years": [0, 1968], "price": 1, "lasts": 20,
+  "offers": [
+    { "id": "mend the clothes", "says": "{what}", "counts": "housework", "takes": [25, 60], "usual": [[13, 22]], "gives": { "comfort": 0.1, "quiet": 0.05, "fun": 0.04 }, "joy": 0.08, "every": 44, "urge": 0.25, "once": true, "draw": { "hard": 0.4, "bold": -0.3 }, "skill": "art", "learns": 0.003, "what": [{ "name": "darns socks" }, { "name": "patches a pair of trousers" }, { "name": "turns the collar of a shirt" }, { "name": "lets out a dress for the third time" }] }
+  ]
+}
