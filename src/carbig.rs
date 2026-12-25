@@ -49,6 +49,21 @@ fn wheel(r: f32, wide: f32, twin: bool, lod: usize) -> Soup {
     }
     o
 }
+// What is behind the clear cover of a headlamp: a dark case and two mirrors with a light in each. ahead: where the front is, at (x, y)
+fn bowls(o: &mut Soup, at: Vec2, half: Vec2, ahead: &dyn Fn(f32, f32) -> f32) {
+    let deep = ahead(at.x + half.x, at.y).min(ahead(at.x + half.x, at.y - half.y)).min(ahead(at.x + half.x, at.y + half.y));
+    o.bx([at.x - half.x - 0.02, at.y - half.y - 0.02, deep - 0.16], [at.x + half.x + 0.02, at.y + half.y + 0.02, deep - 0.13], NIGHT);
+    let r = half.y * 0.74;
+    for x in [at.x - half.x * 0.46, at.x + half.x * 0.46] {
+        let p = v3(x, at.y, deep - 0.115);
+        o.turned(p, p + Vec3::Z * 0.07, &[(0.0, r * 0.35), (0.25, r * 0.72), (1.0, r), (1.0, r * 1.14), (0.0, r * 1.14)], 20, M([0.70, 0.70, 0.70], CHROME));
+        o.turned(p + Vec3::Z * 0.012, p + Vec3::Z * 0.034, &[(0.0, r * 0.62), (0.4, r * 0.50), (0.8, r * 0.28), (1.0, 0.0)], 14, M([0.85, 0.88, 0.92], HEAD));
+    }
+}
+// a spot of the front: how far from (x, y) of its middle on both sides
+fn spot(p: Vec3, z: f32, at: Vec2, half: Vec2, round: f32) -> f32 {
+    if p.z < z { 1.0 } else { rmax((p.x.abs() - at.x).abs() - half.x, (p.y - at.y).abs() - half.y, round) }
+}
 fn lamps(o: &mut Soup, at: Vec3, w: f32, h: f32, m: M, lod: usize) {
     o.slab(at - v3(w, h, 0.03), at + v3(w, h, 0.012), if lod == 0 { 0.012 } else { 0.0 }, m);
 }
@@ -70,10 +85,11 @@ pub fn lorry() -> Form {
     for lod in 0..LODS {
         let mut q = Soup::default();
         // ---- the cab, over the engine
+        let ahead = |x: f32, y: f32| front - 0.10 * (x / 1.2).powi(2) - 0.34 * ((y - 1.55) / 1.2).max(0.0).powi(2) - 0.02 * ((0.9 - y) / 0.4).max(0.0);
         let f = |p: Vec3| {
             let u = p.x / 1.2;
             let up = ((p.y - 1.55) / 1.2).max(0.0);
-            let ahead = front - 0.10 * u * u - 0.34 * up * up - 0.02 * ((0.9 - p.y) / 0.4).max(0.0);
+            let ahead = ahead(p.x, p.y);
             let w = 1.20 - 0.055 * up - 0.03 * ((0.75 - p.y) / 0.4).max(0.0);
             rmax(rmax(p.x.abs() - w, p.y - 2.78 + 0.07 * u * u, 0.12), rmax(rmax(p.z - ahead, back - p.z, 0.05), 0.46 - p.y, 0.05), 0.12)
         };
@@ -81,22 +97,29 @@ pub fn lorry() -> Form {
         let screen = |p: Vec3| if p.z < 3.3 { 1.0 } else { rmax(p.x.abs() - 1.05, (p.y - 2.02).abs() - 0.42, 0.09) };
         let side = |p: Vec3| if p.x.abs() < 0.9 || p.z < 2.2 { 1.0 } else { rmax((p.z - 2.97).abs() - 0.53 + 0.18 * (p.y - 1.5).max(0.0), rmax(1.50 + 0.12 * ((p.z - 2.9) / 0.5).max(0.0) * -1.0 - p.y, p.y - 2.36, 0.05), 0.07) };
         let door = |p: Vec3| if p.x.abs() < 0.9 { 1.0 } else { rmax((p.z - 2.92).abs() - 0.62, (p.y - 1.66).abs() - 0.82, 0.07) };
-        let gap = |p: Vec3| door(p).abs() - 0.003;
+        // (two cuts, one on each side of the line: one through its middle would find nothing to cut)
+        const GAP: f32 = 0.0035;
+        let (gap0, gap1) = (|p: Vec3| door(p) - GAP, |p: Vec3| door(p) + GAP);
+        let (eye_at, eye_half) = (v2(0.90, 0.985), v2(0.20, 0.105));
+        let eye = |p: Vec3| spot(p, 3.4, eye_at, eye_half, 0.04);
+        let turn = |p: Vec3| spot(p, 3.4, v2(0.93, 0.775), v2(0.17, 0.036), 0.015);
+        // the panes are glued in, with a black edge
+        let round = |p: Vec3| (screen(p) - 0.06).min(side(p) - 0.028);
         let grille = |p: Vec3| if p.z < 3.6 { 1.0 } else { rmax(p.x.abs() - 0.78, (p.y - 1.16).abs() - 0.16, 0.03) };
         let low = |p: Vec3| p.y - 0.86;
         let mut cuts: Vec<(G, f32)> = vec![(&arch, 0.04), (&screen, 0.05), (&side, 0.03)];
-        if lod < 2 { cuts.extend([(&grille as G, 0.04), (&low as G, 0.05)]) }
-        if lod == 0 { cuts.push((&gap, 0.025)) }
+        if lod < 2 { cuts.extend([(&grille as G, 0.04), (&low as G, 0.05), (&eye as G, 0.03), (&turn as G, 0.03), (&round as G, 0.04)]) }
+        if lod == 0 { cuts.extend([(&gap0 as G, 0.025), (&gap1 as G, 0.025)]) }
         let cab = Part { f: &f, lo: v3(-1.3, 0.38, back - 0.1), hi: v3(1.3, 2.9, front + 0.12), cuts, what: &|p, n| {
             if arch(p) < 0.0 { return None; }
             let k = if lod == 0 && door(p) < 0.0 { 1 + (p.x > 0.0) as u16 } else { 0 } << 8;
-            Some(if screen(p) < 0.0 { 2 } else if side(p) < 0.0 { 2 | k } else if lod < 2 && grille(p) < 0.0 { 3 } else if lod == 0 && gap(p) < 0.0 { 1 } else if n.y < -0.6 && p.y < 0.6 { 1 } else if lod < 2 && low(p) < 0.0 { 4 | k } else { k })
+            Some(if screen(p) < 0.0 { 2 } else if side(p) < 0.0 { 2 | k } else if lod < 2 && eye(p) < 0.0 { 5 } else if lod < 2 && turn(p) < 0.0 { 6 } else if lod < 2 && grille(p) < 0.0 { 3 } else if lod == 0 && door(p).abs() < GAP { 1 } else if lod < 2 && round(p) < 0.0 { 7 | k } else if n.y < -0.6 && p.y < 0.6 { 1 } else if lod < 2 && low(p) < 0.0 { 4 | k } else { k })
         } };
         let s = cab.made(lod, [7000, 1000, 170]);
         let part = |k: u16| if k >> 8 > 0 { DOORS + (k >> 8) as u8 - 1 } else { STILL };
-        s.put(&mut q, |k| Some((match k & 255 { 0 => BODYM, 1 => NIGHT, 2 => if lod == 0 { PANE } else { FARPANE }, 3 => M([0.014, 0.014, 0.015], MESH), _ => M([0.045, 0.046, 0.048], PLASTIC) }, part(k))));
+        s.put(&mut q, |k| Some((match k & 255 { 0 => BODYM, 1 => NIGHT, 2 => if lod == 0 { PANE } else { FARPANE }, 3 => M([0.014, 0.014, 0.015], MESH), 5 => if lod == 0 { M([0.9, 0.92, 0.94], LENS) } else { M([0.55, 0.57, 0.60], HEAD) }, 6 => M([0.60, 0.22, 0.02], TURN), 7 => BLACK, _ => M([0.045, 0.046, 0.048], PLASTIC) }, part(k))));
         if lod == 0 {
-            lined(&mut q, &s, |k| matches!(k & 255, 0 | 1 | 4), 0.05, M([0.075, 0.073, 0.070], HIDE), part);
+            lined(&mut q, &s, |k| matches!(k & 255, 0 | 1 | 4 | 7), 0.05, M([0.075, 0.073, 0.070], HIDE), part);
             folded(&mut q, &s, |k| k >> 8 == 0, 0.05, BODYM, |_| STILL);
             for d in 1..=2u16 { folded(&mut q, &s, |k| k >> 8 == d, 0.05, BODYM, |_| DOORS + d as u8 - 1) }
             q.bx([-1.1, 1.00, back + 0.1], [1.1, 1.04, front - 0.35], M([0.02, 0.02, 0.021], HIDE));
@@ -105,13 +128,14 @@ pub fn lorry() -> Form {
         }
         if lod < 2 {
             let mut one = Soup::default();
-            lamps(&mut one, v3(0.93, 0.98, front - 0.075), 0.15, 0.085, M([0.55, 0.57, 0.60], HEAD), lod);
-            lamps(&mut one, v3(0.93, 0.98 - 0.15, front - 0.075), 0.15, 0.035, M([0.60, 0.22, 0.02], TURN), lod);
-            // steps under the door
-            one.bx([1.06, 0.56, 2.15], [1.19, 0.60, 2.62], BLACK);
+            if lod == 0 { bowls(&mut one, eye_at, eye_half, &ahead) }
+            // the step before the wheel, and what one holds on to
+            one.bx([1.02, 0.60, 3.30], [1.185, 0.63, 3.62], BLACK);
             one.pipe(&[v3(1.225, 1.75, 2.26), v3(1.245, 1.78, 2.26), v3(1.245, 2.25, 2.26), v3(1.225, 2.28, 2.26)], 0.012, 5, BLACK);
             q.both(&one);
-            mirror(&mut q, v3(1.42, 1.95, front - 0.55), v3(1.16, 1.95, front - 0.62), 0.24);
+            mirror(&mut q, v3(1.42, 1.95, 3.62), v3(1.16, 1.95, 3.52), 0.24);
+            // two wipers
+            for x in [-0.55f32, 0.40] { let w = |x: f32, y: f32| v3(x, y, ahead(x, y) + 0.012); q.pipe(&[w(x, 1.575), w(x + 0.22, 1.61), w(x + 0.55, 1.65)], 0.011, 4, BLACK) }
         }
         // ---- the frame, tank, what keeps others from getting under it
         for s in [-1.0f32, 1.0] { q.bx([s * 0.42 - 0.04, 0.72, -3.9], [s * 0.42 + 0.04, 0.96, 2.4], FRAME) }
@@ -173,17 +197,24 @@ pub fn bus() -> Form {
     o.wheels[3].x = 0.97;
     for lod in 0..LODS {
         let mut q = Soup::default();
+        let ahead = |x: f32, y: f32| l - 0.09 * (x / 1.25).powi(2) - 0.16 * ((y - 1.2) / 1.7).max(0.0).powi(2);
         let f = |p: Vec3| {
             let u = p.x / 1.25;
             let up = ((p.y - 1.2) / 1.7).max(0.0);
-            let ahead = l - 0.09 * u * u - 0.16 * up * up;
+            let ahead = ahead(p.x, p.y);
             let behind = -l + 0.05 * u * u + 0.06 * up;
             let w = 1.25 - 0.035 * up - 0.03 * ((0.7 - p.y) / 0.4).max(0.0);
             rmax(rmax(p.x.abs() - w, p.y - 2.98 + 0.05 * u * u, 0.14), rmax(rmax(p.z - ahead, behind - p.z, 0.05), 0.32 - p.y, 0.04), 0.13)
         };
         let arch = |p: Vec3| if p.x.abs() < 0.5 { 1.0 } else { z.iter().map(|z| v2(p.z - z, p.y - r[0]).length() - r[0] - 0.085).fold(1.0, f32::min) };
         let entry = |p: Vec3| if p.x > -0.9 { 1.0 } else { ways.iter().map(|w| rmax((p.z - w.0).abs() - w.1, (p.y - 1.42).abs() - 1.00, 0.04)).fold(1.0, f32::min) };
-        let leaf = |p: Vec3| if entry(p) > 0.0 { 1.0 } else { ways.iter().map(|w| (p.z - w.0).abs() - 0.012).fold(1.0, f32::min).min(entry(p).abs() - 0.03) };
+        // the frames of its two leaves, and the rubber between them
+        let split = [0.018f32, -0.018].map(|e| move |p: Vec3| if p.x > -0.9 { 1.0 } else { ways.iter().map(|w| p.z - w.0 + e).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap() });
+        let frame = |p: Vec3| entry(p) + 0.035;
+        let leaf = |p: Vec3| entry(p) < 0.0 && (entry(p) > -0.035 || split[0](p) * split[1](p) < 0.0);
+        let (eye_at, eye_half) = (v2(0.92, 0.80), v2(0.21, 0.10));
+        let eye = |p: Vec3| spot(p, l - 0.35, eye_at, eye_half, 0.05);
+        let turn = |p: Vec3| spot(p, l - 0.35, v2(0.95, 0.655), v2(0.16, 0.026), 0.015);
         let band = |p: Vec3| {
             if p.z.abs() > l - 0.35 { return if p.z > 0.0 { rmax(p.x.abs() - 1.12, (p.y - 1.87).abs() - 0.62, 0.10) } else { rmax(p.x.abs() - 0.95, (p.y - 2.05).abs() - 0.40, 0.08) }; }
             if p.x.abs() < 0.9 { return 1.0; }
@@ -192,17 +223,20 @@ pub fn bus() -> Form {
         let posts = |p: Vec3| if p.z.abs() > l - 0.42 { 1.0 } else { let t = (p.z / 1.42).rem_euclid(1.0) * 1.42; (t - 0.71).abs() - 0.045 };
         let sign = |p: Vec3| if p.z > l - 0.45 { rmax(p.x.abs() - 0.80, (p.y - 2.70).abs() - 0.12, 0.02) } else { 1.0 };
         let skirt = |p: Vec3| p.y - 0.62;
+        // the panes are glued in, with a black edge, and before the driver's feet it is black as well
+        let round = |p: Vec3| (band(p) - 0.035).min(if p.z > l - 0.35 { rmax(p.x.abs() - 1.155, (p.y - 1.17).abs() - 0.16, 0.06) } else { 1.0 });
         let mut cuts: Vec<(G, f32)> = vec![(&arch, 0.05), (&band, 0.05), (&entry, 0.05)];
-        if lod < 2 { cuts.extend([(&posts as G, 0.05), (&sign as G, 0.05), (&skirt as G, 0.06)]) }
-        if lod == 0 { cuts.push((&leaf, 0.03)) }
+        if lod < 2 { cuts.extend([(&posts as G, 0.05), (&sign as G, 0.05), (&skirt as G, 0.06), (&round as G, 0.05), (&eye as G, 0.03), (&turn as G, 0.03)]) }
+        if lod == 0 { cuts.extend([(&frame as G, 0.03), (&split[0] as G, 0.03), (&split[1] as G, 0.03)]) }
         let b = Part { f: &f, lo: v3(-1.4, 0.24, -l - 0.1), hi: v3(1.4, 3.1, l + 0.1), cuts, what: &|p, n| {
             if arch(p) < 0.0 { return None; }
-            Some(if entry(p) < 0.0 { if lod == 0 && leaf(p) < 0.0 || lod == 0 && p.y < 0.55 { 1 } else { 2 } } else if band(p) < 0.0 { if lod < 2 && posts(p) < 0.0 { 1 } else { 2 } } else if lod < 2 && sign(p) < 0.0 { 3 } else if n.y < -0.6 && p.y < 0.5 { 4 } else if lod < 2 && skirt(p) < 0.0 { 5 } else { 0 })
+            Some(if entry(p) < 0.0 { if lod == 0 && (leaf(p) || p.y < 0.55) { 1 } else { 2 } } else if band(p) < 0.0 { if lod < 2 && posts(p) < 0.0 { 1 } else { 2 } } else if lod < 2 && sign(p) < 0.0 { 3 } else if lod < 2 && eye(p) < 0.0 { 6 } else if lod < 2 && turn(p) < 0.0 { 7 } else if lod < 2 && round(p) < 0.0 { 1 } else if n.y < -0.6 && p.y < 0.5 { 4 } else if lod < 2 && skirt(p) < 0.0 { 5 } else { 0 })
         } };
         let s = b.made(lod, [12000, 2200, 300]);
-        s.put(&mut q, |k| Some((match k { 0 => BODYM, 1 => BLACK, 2 => if lod == 0 { PANE } else { FARPANE }, 3 => M([0.55, 0.32, 0.03], SIGN), 4 => NIGHT, _ => M([0.035, 0.036, 0.038], PAINT) }, STILL)));
+        s.put(&mut q, |k| Some((match k { 0 => BODYM, 1 => BLACK, 2 => if lod == 0 { PANE } else { FARPANE }, 3 => M([0.55, 0.32, 0.03], SIGN), 4 => NIGHT, 6 => if lod == 0 { M([0.9, 0.92, 0.94], LENS) } else { M([0.55, 0.57, 0.60], HEAD) }, 7 => M([0.60, 0.22, 0.02], TURN), _ => M([0.035, 0.036, 0.038], PAINT) }, STILL)));
         if lod == 0 {
-            lined(&mut q, &s, |k| k != 2, 0.045, M([0.30, 0.30, 0.29], PLASTIC), |_| STILL);
+            lined(&mut q, &s, |k| k != 2 && k != 6, 0.045, M([0.30, 0.30, 0.29], PLASTIC), |_| STILL);
+            folded(&mut q, &s, |k| k != 2 && k != 6, 0.045, BLACK, |_| STILL);
             q.bx([-1.18, 0.36, -l + 0.2], [1.18, 0.40, l - 0.3], M([0.045, 0.047, 0.050], HIDE));
             let cloth = M([0.025, 0.045, 0.12], HIDE);
             let mut z = 3.55;
@@ -210,9 +244,11 @@ pub fn bus() -> Form {
                 for s in [-1.0f32, 1.0] {
                     // (nobody sits in the doorway)
                     if s < 0.0 && ways.iter().any(|w| (z - w.0).abs() < 1.05) { continue; }
-                    q.slab(v3(s * 0.74 - 0.42, 0.80, z - 0.22), v3(s * 0.74 + 0.42, 0.90, z + 0.24), 0.03, cloth);
-                    q.slab(v3(s * 0.74 - 0.42, 0.88, z - 0.28), v3(s * 0.74 + 0.42, 1.46, z - 0.20), 0.03, cloth);
-                    q.bx([s * 0.74 - 0.30, 0.40, z - 0.05], [s * 0.74 + 0.30, 0.80, z + 0.02], BLACK);
+                    // (over the wheels they stand on the box of the wheel)
+                    let y = if o.wheels.iter().any(|w| (z - w.z).abs() < 0.86) { 0.29 } else { 0.0 };
+                    q.slab(v3(s * 0.74 - 0.42, y + 0.80, z - 0.22), v3(s * 0.74 + 0.42, y + 0.90, z + 0.24), 0.03, cloth);
+                    q.slab(v3(s * 0.74 - 0.42, y + 0.88, z - 0.28), v3(s * 0.74 + 0.42, y + 1.46, z - 0.20), 0.03, cloth);
+                    q.bx([s * 0.74 - 0.30, y + 0.40, z - 0.05], [s * 0.74 + 0.30, y + 0.80, z + 0.02], BLACK);
                 }
                 z -= 0.80;
             }
@@ -223,16 +259,19 @@ pub fn bus() -> Form {
         }
         if lod < 2 {
             let mut one = Soup::default();
-            lamps(&mut one, v3(0.93, 0.80, l - 0.075), 0.17, 0.09, M([0.55, 0.57, 0.60], HEAD), lod);
+            if lod == 0 { bowls(&mut one, eye_at, eye_half, &ahead) }
             lamps(&mut one, v3(1.02, 1.00, -l + 0.055), 0.10, 0.20, M([0.34, 0.012, 0.010], TAIL), lod);
             lamps(&mut one, v3(1.02, 1.28, -l + 0.062), 0.10, 0.06, M([0.60, 0.22, 0.02], TURN), lod);
             q.both(&one);
             mirror(&mut q, v3(1.40, 1.95, l - 0.05), v3(1.18, 2.35, l - 0.25), 0.18);
             plate(&mut q, v3(0.0, 0.55, l + 0.012), true);
             plate(&mut q, v3(0.0, 0.70, -l - 0.012), false);
+            // on the roof: what cools it, and two hatches
+            q.slab(v3(-0.72, 2.90, -4.30), v3(0.72, 3.05, -2.40), 0.05, M([0.30, 0.31, 0.32], PAINT));
+            for z in [-0.4f32, 2.6] { q.slab(v3(-0.36, 2.92, z - 0.36), v3(0.36, 3.005, z + 0.36), 0.02, M([0.30, 0.31, 0.32], PAINT)) }
             // the engine breathes at the back
             for i in 0..8 { let y = 0.98 + i as f32 * 0.055; q.bx([-0.70, y, -l - 0.004], [0.70, y + 0.030, -l + 0.03], NIGHT) }
-            for x in [-0.45f32, 0.30] { q.pipe(&[v3(x, 1.24, l + 0.02), v3(x + 0.55, 1.30, l + 0.025)], 0.010, 4, BLACK) }
+            for x in [-0.45f32, 0.30] { let w = |x: f32, y: f32| v3(x, y, ahead(x, y) + 0.012); q.pipe(&[w(x, 1.24), w(x + 0.28, 1.27), w(x + 0.55, 1.30)], 0.010, 4, BLACK) }
         }
         for w in &o.wheels {
             // the hollows the wheels stand in
