@@ -443,10 +443,9 @@ pub fn stand_ins() -> things::StandIn {
     let (mut table, mut pts, mut ids, mut nv, mut ni) = (String::new(), vec![], vec![], 0u32, 0u32);
     let mut tex = [vec![], vec![], vec![]];
     // (one picture for each tone)
-    let looks: Vec<[Vec<u8>; 3]> = TONES.iter().enumerate().map(|(n, col)| {
-        // a flat colour with a little grain, roughness and no metal
-        let mut l = [vec![], vec![], vec![]];
-        let rgba: Vec<u8> = (0..16).flat_map(|i: u32| { let g = 0.92 + 0.16 * noise(i as f32 * 0.7, i as f32 * 1.3, 64, n as u32); [(col[0] as f32 * g) as u8, (col[1] as f32 * g) as u8, (col[2] as f32 * g) as u8, 255] }).collect();
+    let looks: Vec<[Vec<u8>; 3]> = TONES.iter().map(|col| {
+        // a flat colour (grain that repeats every hand's breadth looks like cloth), roughness and no metal
+        let rgba = [col[0] as u8, col[1] as u8, col[2] as u8, 255].repeat(16);
         let block = tex::bc7(&rgba, 4);
         let bc5 = |r: u8, g: u8| [r, r, 0, 0, 0, 0, 0, 0, g, g, 0, 0, 0, 0, 0, 0];
         let mut side = 512usize;
