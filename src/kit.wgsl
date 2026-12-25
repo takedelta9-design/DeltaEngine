@@ -107,7 +107,13 @@ fn signal_on(which: u32, own: u32) -> f32 {
     return select(0.0, 1.0, a >= 28.0);
 }
 @fragment
-fn fs_kit(in: KV) -> @location(0) vec4<f32> {
+fn fs_kit(in: KV) -> @location(0) vec4<f32> { return thing(in); }
+@fragment
+fn fs_kit_cut(in: KV) -> @location(0) vec4<f32> {
+    if (city_cut(in.rel, in.pos.xy) || ign(in.pos.xy) >= cut_k(in.rel)) { discard; }
+    return thing(in);
+}
+fn thing(in: KV) -> vec4<f32> {
     let kind = u32(in.col.a + 0.5);
     let dist = length(in.rel);
     let d = in.rel / max(dist, 1.0e-4);
