@@ -86,6 +86,8 @@ mod tex;
 mod tour;
 mod today;
 mod towns;
+#[allow(dead_code)] // (until the town steps it)
+mod traffic;
 mod yards;
 mod gamepad;
 mod ui;
