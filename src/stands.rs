@@ -1,5 +1,6 @@
 // What stands along the streets of a city, in its parks and on its squares: lamps, traffic lights, names, trees, benches. Each place follows from the plan
 // and its number, so it is the same one every time. kit.rs has the shapes, downtown.rs draws them. Where a vehicle stands, the traffic says.
+use crate::facades::Front;
 use crate::kit::Kind;
 use crate::streets::{self, along, frame, inside, place, right, strip, walk, Laid, Level, Plan, STEP, UP};
 use glam::Vec2;
@@ -136,13 +137,19 @@ fn beside(s: &Street, p: Vec2) -> (f32, f32) {
     }
     (best.1, best.2)
 }
-pub fn stands(c: &City, p: &Plan, level: &Level) -> Stands {
+// shops: whose doors are not all in the middle of a house
+pub fn stands(c: &City, p: &Plan, shops: &[Front], level: &Level) -> Stands {
     let mut o = Stands::default();
     // where the doors are, and whether goods go in and out there
     let mut doors: Vec<Vec<(f32, f32, bool)>> = vec![vec![]; c.streets.len()];
     for l in &c.lots {
         let (v, x) = beside(&c.streets[l.street as usize], v2(l.front()));
         doors[l.street as usize].push((v, x, matches!(l.build, Build::Shop | Build::Mixed | Build::Market | Build::Works | Build::Storage | Build::Hotel)));
+    }
+    for f in shops {
+        let l = &c.lots[f.lot as usize];
+        let (v, x) = beside(&c.streets[l.street as usize], v2(l.at) + Vec2::from_angle(l.way).rotate(Vec2::new(f.holes[f.door()].0, l.half.1)));
+        doors[l.street as usize].push((v, x, true));
     }
     for (k, s) in c.streets.iter().enumerate() {
         match s.class {
@@ -568,7 +575,7 @@ mod tests {
     fn nothing_stands_nowhere() {
         use worldsim::city::{Area, Ground, NONE};
         let mut c = City::sample();
-        let count = |c: &City| stands(c, &streets::plan(c, &Level::flat()), &Level::flat()).all.len();
+        let count = |c: &City| stands(c, &streets::plan(c, &Level::flat()), &[], &Level::flat()).all.len();
         let was = count(&c);
         c.areas.extend([Ground::Empty, Ground::Park, Ground::Square].map(|ground| Area { ground, name: NONE, edge: vec![] }));
         assert_eq!(count(&c), was);
@@ -578,7 +585,7 @@ mod tests {
         let c = City::sample();
         let level = Level::flat();
         let p = streets::plan(&c, &level);
-        let o = stands(&c, &p, &level);
+        let o = stands(&c, &p, &[], &level);
         let count = |k: Kind| o.all.iter().filter(|a| a.0 == k).count();
         println!("{} things, {} lamps: {:?}", o.all.len(), o.lamps.len(), Kind::ALL.iter().map(|k| (*k, count(*k))).collect::<Vec<_>>());
         for (k, t) in &o.all {
@@ -616,7 +623,7 @@ mod tests {
             let c = crate::plans::town_of(year);
             let level = Level::flat();
             let p = streets::plan(&c, &level);
-            let o = stands(&c, &p, &level);
+            let o = stands(&c, &p, &[], &level);
             let mut n = std::collections::BTreeMap::new();
             o.all.iter().for_each(|t| *n.entry(t.0).or_insert(0) += 1);
             let mut paved = std::collections::BTreeMap::new();
