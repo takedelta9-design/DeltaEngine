@@ -325,7 +325,10 @@ The creator is a scene of its own; the world is not loaded for it. How the world
     then goes straight into the loop. A side or back jump keeps the facing and its speed (`allowed`). Tests in the creator room: `moving_test.rs` (`moving_*`).
     Run-up, takeoff and speed in the air are computed so that she comes down where planned (`Jump::leaves`); the pose is always the recorded jump.
   - No recorded vault with hands exists on disk (pack, Quaternius, CMU and LAFAN1 takes searched). The computed one was taken out at the user's wish.
-  - Walls: at a walk or jog she brakes before them, at a run she crashes (`head_on_sprint`). What she stands on is never a wall, also at its edge.
+  - Walls: at a walk or jog she brakes before them and stays (`Act::braked`), at a run she crashes (`head_on_sprint`). Whoever is held up by a wall is told so: act.rs stops the
+    `Mover` (`blocked`) or turns it along the wall and leaves a `Stage::knock`; body.rs makes of it a fall (`CRASH`), a stagger with the hands out (`brace`) or a shoulder that strikes. While
+    `Body::halted` the legs go nowhere, and `stuck` stops legs that run while the body gets no further. Test: `moving_into_things`.
+    What she stands on is never a wall, also at its edge.
   - On slopes a swinging foot goes with the hips and only has to clear the ground; a foot that stands follows it. A foot never comes nearer to the hip than
     46 % of the leg, and `leg` in limbs.rs turns the old direction of the knee with the leg: without both the knee turned over on steep ground.
   - Jumps downhill: `Lands` (act.rs) works out where and how the flight ends on the real ground. Falls: `Lands::falls` says when nobody lands on their feet

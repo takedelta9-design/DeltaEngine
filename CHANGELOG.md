@@ -11,6 +11,8 @@ open. Second: something new to play with. Third: repairs.
 - **A short fall at a run no longer stops you.** It did whenever you steered or turned the camera more than a little while in the air
 - **Jumping backwards goes backwards**: nearly a metre from a stand, 1.7 m from a jog, with the face where it was
 - **Shoved while running they stumble on**, bent over, arms out, the feet running after the body, and come up again or go down. Standing they take quick steps and bring the feet together, no more splits
+- **Running into things**: the legs know of it now. They used to run on against a table or shelf, on the spot, with the body half loose. Straight on at a jog they stop in front of it; at a run they
+  are thrown back with the hands out, or fall when it is full speed; at a slant only the shoulder strikes and they run on along it. After a stagger they can go again in about half a second
 - **Coming down hard at a run** (from about 1.7 m) ends in a stumble; the run goes on after it
 
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.

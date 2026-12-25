@@ -25,6 +25,7 @@ pub const PART_CHEST: usize = CHEST;
 // standing with the feet further apart than this, they step in again
 const WIDE: f32 = 0.45;
 // how much more those on the move do to straighten up again
+const CRASH: f32 = 5.0; // m/s straight against a wall: from here on nobody stays on their feet
 const REEL: f32 = 1.15;
 const ARM: [usize; 2] = [6, 10]; // clavicle, upperarm, forearm, wrist
 const LEG: [usize; 2] = [14, 17]; // thigh, shin, foot
@@ -95,6 +96,9 @@ pub struct Body {
     reel: f32,                           // stumbling on at a jog or a run: for how long already, 0 when not
     lead: [Vec2; 2],                     // and how far ahead of its recorded place each foot comes down
     stood: [Option<Vec3>; 2],            // where each foot came down while they catch themselves: the leg holds it there
+    halted: bool,                        // ran into something: until they stand steady again the legs go nowhere
+    brace: f32,                          // for so long the hands are held out against it
+    stuck: f32,                          // how long the legs have gone on without the body getting anywhere
     settle: f32,
     fall_ground: f32,                    // seconds torso/hips have contacted floor during Fall (for smooth impact relaxation)
     tip: Vec2,
@@ -549,6 +553,9 @@ impl Body {
             caught: false,
             easy: 0.0,
             stood: [None; 2],
+            halted: false,
+            brace: 0.0,
+            stuck: 0.0,
             reel: 0.0,
             lead: [Vec2::ZERO; 2],
             settle: 0.0,
@@ -647,6 +654,9 @@ impl Body {
     pub fn falling(&self, w: &World) -> Option<(Vec3, Vec3)> {
         let (at, _, v, _) = w.now(self.parts[PELVIS].id);
         (self.state == State::Fall && v.length() > 2.5).then_some((at - Vec3::Y * 0.2, v))
+    }
+    pub fn halted(&self) -> bool {
+        self.halted && self.state == State::Up
     }
     pub fn state(&self) -> &'static str {
         match self.state {
@@ -811,26 +821,50 @@ impl Body {
                 }
             }
 
-            // Wall or crate run-in from act.rs
-            let ran_in = if self.acted > 0.85 { s.stage.bump.length() } else { 0.0 };
-            if ran_in > 0.50 * self.pace && self.pace > 3.2 {
-                // High-speed head-on sprint crash -> true fall
-                let way = Vec3::new(s.stage.bump.x, 0.0, s.stage.bump.y);
+            // Run into something that stands fast (act.rs has stopped the legs, or turned them along it)
+            if let (Some(k), true) = (s.stage.knock.take(), self.acted > 0.85) {
+                let (into, way) = (k.into.length(), Vec3::new(k.into.x, 0.0, k.into.y).normalize_or(Vec3::Z));
+                let along = Vec3::new(k.along.x, 0.0, k.along.y);
                 let low = w.now(self.parts[LEG[0] + 2].id).0.y;
-                for k in 0..self.parts.len() {
-                    let (p, q, v, spin) = w.now(self.parts[k].id);
-                    w.put(self.parts[k].id, p, q, v + way * (0.35 + 0.65 * ((p.y - low) / 1.5).clamp(0.0, 1.0)), spin);
+                let up = |p: Vec3| ((p.y - low) / 1.5).clamp(0.0, 1.0);
+                if k.stops && (into > CRASH || k.low && into > 2.4) {
+                    // the feet are stopped, the trunk goes on
+                    for p in &self.parts {
+                        let (at, q, _, spin) = w.now(p.id);
+                        w.put(p.id, at, q, along + way * into * (0.35 + 0.65 * up(at)), spin);
+                    }
+                    (self.struck, self.fresh, self.cool, self.awake) = (1.4, 0.0, 0.0, 1.5);
+                    let what = if k.low { "over something low" } else { "into a wall" };
+                    self.set(State::Fall, &format!("ran {what} at {into:.1} m/s"), s);
+                } else if into > 1.6 && (k.stops || self.struck <= 0.0) {
+                    // thrown back, on the feet: the hands take part of it. Or only a shoulder struck, and on they go
+                    let back = -way * if k.stops { (0.32 * into).min(1.5) } else { (0.22 * into).min(0.9) };
+                    for (i, p) in self.parts.iter().enumerate() {
+                        let (at, q, ..) = w.now(p.id);
+                        let (v, spin) = if k.stops { (along * 0.5, Vec3::ZERO) } else { { let v = self.wish_v[i]; (v - way * v.dot(way).max(0.0), self.wish_w[i]) } };
+                        w.put(p.id, at, q, v + back * (0.4 + 0.6 * up(at)), spin);
+                    }
+                    self.hit = Some((-way, 0.0));
+                    (self.fresh, self.cool) = (0.0, 0.0);
+                    if k.stops {
+                        self.pace = 0.0; // (they stagger where they are, and do not stumble on)
+                    }
+                    (self.halted, self.brace) = (k.stops, if k.stops { 0.45 } else { 0.0 });
+                    (self.struck, self.awake) = if k.stops { (0.25 + 0.06 * into, 0.8) } else { (0.6, 0.7) };
+                    s.act.log.push(format!("body: {} at {into:.1} m/s", if k.stops { "thrown back by a wall" } else { "strikes a wall with the shoulder" }));
+                }
+            }
+            // ...and a heavy crate that they push ahead of them too fast
+            let ran_in = if self.acted > 0.85 { s.stage.shoved.length() } else { 0.0 };
+            if self.state == State::Up && ran_in > 0.50 * self.pace && self.pace > 3.2 {
+                let way = Vec3::new(s.stage.shoved.x, 0.0, s.stage.shoved.y);
+                let low = w.now(self.parts[LEG[0] + 2].id).0.y;
+                for p in &self.parts {
+                    let (at, q, v, spin) = w.now(p.id);
+                    w.put(p.id, at, q, v + way * (0.35 + 0.65 * ((at.y - low) / 1.5).clamp(0.0, 1.0)), spin);
                 }
                 (self.struck, self.fresh, self.cool, self.awake) = (1.4, 0.0, 0.0, 1.5);
-                self.set(State::Fall, &format!("crashed into a wall or crate at {:.1} m/s", self.pace), s);
-            } else if ran_in > 0.40 * self.pace && self.pace > 2.0 && self.awake <= 0.0 {
-                // Medium run bump -> wake into active stumble/brace instead of instant fall!
-                let way = Vec3::new(s.stage.bump.x, 0.0, s.stage.bump.y).normalize_or(Vec3::Z);
-                self.hit = Some((-way, 0.0));
-                self.upper = self.upper.max(0.75);
-                self.awake = 1.1;
-                self.struck = 0.85;
-                s.act.log.push(format!("body: stumbles on bump at {:.1} m/s", self.pace));
+                self.set(State::Fall, &format!("ran into a crate at {:.1} m/s", self.pace), s);
             }
 
             if self.state == State::Up && self.pace > 3.0 && max_hit > 850.0 {
@@ -868,6 +902,12 @@ impl Body {
             self.awake = self.awake.max(0.75);
         }
         self.awake = (self.awake - dt).max(0.0);
+        self.brace = (self.brace - dt).max(0.0);
+        // (steady on their feet they may go again at once)
+        if self.halted && self.struck <= 0.0 && !self.caught && self.step.is_none() {
+            (self.halted, self.awake) = (false, 0.0);
+        }
+        s.stage.knock = None;
 
         // Returning from act.rs (ledge, reach, door) starts calm in animation
         if self.state == State::Up && std::mem::replace(&mut self.busy, acting) && !acting && !self.caught && self.step.is_none() {
@@ -1366,6 +1406,12 @@ impl Body {
                     }
                 }
             }
+        }
+
+        // ---- Hands out against what they ran into
+        if self.brace > 0.0 && self.carried.is_empty() && self.state == State::Up {
+            let mix = smooth(self.brace, 0.0, 0.2) * 0.8;
+            self.arms_out(s, &mut aim, &mut aim_w, [Vec3::new(0.20, 0.02, 0.42), Vec3::new(-0.20, 0.02, 0.42)], mix);
         }
 
         // ---- Stumbling on: the stride is the recorded one, but the feet come down under the body as it is, not as it was meant to be
@@ -1900,6 +1946,16 @@ impl Body {
                 } else if let Some(m) = &mut s.mover {
                     // Keep Mover synced with the body's real horizontal position so animation never drifts away and triggers fake falls!
                     let o = flat(off);
+                    // (caught on something while the legs run on: they stop, or they would tread the air on the spot)
+                    let v = m.velocity();
+                    let idle = v.length() > 1.0 && flat(hips.2).dot(v.normalize()) < 0.40 * v.length();
+                    self.stuck = if idle { self.stuck + dt } else { 0.0 };
+                    if let (true, Some(b)) = (self.stuck > 0.07, &s.bank) {
+                        m.blocked(b);
+                        (self.halted, self.stuck) = (true, 0.0);
+                        (self.struck, self.awake) = (self.struck.max(0.35), self.awake.max(0.6));
+                        s.act.log.push("body: gets no further, the legs stop".into());
+                    }
                     // And never farther from it than a short step, whatever holds the body up (caught on something, wedged, mid-catch):
                     // an animation that walks on alone would have the body shot after it the moment it comes free
                     const LEASH: f32 = 0.28;
@@ -1934,6 +1990,7 @@ impl Body {
                     self.set(State::Rise, if self.own { "by its own arms and legs" } else { "helped up" }, s);
                 } else if self.state == State::Fall && self.t > 0.5 && hips.0.y - s.act.ground() > self.stand * 0.85 && (chest.0 - hips.0).normalize_or(Vec3::Y).y > 0.85 && hips.2.length() < 1.3 {
                     self.set(State::Up, "caught on the feet", s);
+                    self.halted = true;
                 }
             }
             State::Rise => {

@@ -952,6 +952,12 @@ impl Mover {
         }
         (best.0, best.1, best.2)
     }
+    // something stands in the way: they stand from now on, blended over from the step they were in
+    pub fn blocked(&mut self, b: &Bank) {
+        (self.v, self.goal) = (Vec2::ZERO, Vec2::ZERO);
+        self.rest(b);
+        self.slide = Ease::default();
+    }
     // so many metres are free before them; to be said each time as long as it matters
     pub fn room(&mut self, metres: f32) {
         self.room = metres.max(0.0);

@@ -12,6 +12,15 @@ pub mod phys;
 #[path = "body.rs"]
 pub mod body;
 
+// Ran into a wall: so fast against it, with what is left of their speed along it (m/s)
+#[derive(Clone, Copy)]
+pub struct Knock {
+    pub into: Vec2,
+    pub along: Vec2,
+    pub low: bool,  // no higher than the knee: it takes the legs away
+    pub stops: bool, // too straight on to go past it: the legs have stopped (act.rs)
+}
+
 #[derive(Clone, Copy)]
 pub struct Block {
     pub lo: Vec3,
@@ -154,6 +163,8 @@ pub struct Stage {
     pub tall: f32, // how high the person is now: what hangs higher is not in their way
     real: Option<Box<Real>>, // the bodies of all this, made at the first step
     pub bump: Vec2,                    // how fast they just walked into a wall, and which way, m/s (act.rs says, body.rs wakes on it)
+    pub shoved: Vec2,                  // the same for a crate that is in their way
+    pub knock: Option<Knock>,          // they ran into something that stands fast
     pub trip: Option<Vec3>,            // they came down hard on the move, and the trunk goes on this much faster than the feet (the same way)
     pub tumble: Option<Vec3>,          // they fall, this fast, and will not land on their feet (act.rs says, body.rs falls)
     pub bodies: bool,                  // the person is a real body (body.rs); off, they are only a pose
@@ -295,6 +306,8 @@ impl Default for Stage {
             tall: 1.5,
             real: None,
             bump: Vec2::ZERO,
+            shoved: Vec2::ZERO,
+            knock: None,
             trip: None,
             tumble: None,
             bodies: std::env::var("BODY").map_or(true, |v| v != "0"), // always, unless switched off

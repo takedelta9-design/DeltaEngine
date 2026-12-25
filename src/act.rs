@@ -2,7 +2,7 @@
 // Jumps and the way up a high ledge are recorded (moves.rs). What the hands do is not: every movement is planned when it starts (which crouch reaches it with the least effort, which way the hand has to
 // lie, where the fingers touch) and then played on top of the recorded walking and standing (limbs.rs does the bending).
 use super::moves::{Move, Soft, MANTLE};
-use super::stage::{Hurdle, Shape, Stage, LEAF, LEVER, SPINDLE};
+use super::stage::{Hurdle, Knock, Shape, Stage, LEAF, LEVER, SPINDLE};
 use super::Scene;
 use crate::human::limbs::{down_of, heading, smooth, yaw_of, Bend, Gaze, Hand, Limbs, Size, FLAT, OPEN};
 use crate::human::mobility::JumpPlan;
@@ -372,6 +372,7 @@ pub struct Act {
     lands: Option<Lands>, // in the air: where that ends
     lost: f32,       // for so long the ground has been going down steeper than they can run
     heavy: f32,      // they came down this much harder than the legs take without a stumble, metres a second
+    braked: Option<Vec2>, // they stopped before something in this direction: going on that way they stay
     dip: (f32, f32), // knees giving way after a landing: metres, metres a second
     foot: [f32; 2],  // the ground under each foot
     swing: [(f32, f32, Option<f32>); 2], // a foot in the air: for how long, the ground it left, the ground it goes to
@@ -1053,8 +1054,8 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
     let asked = w.go.length() > 0.3;
     // keys held down since before do not end what was begun with them; a new one does
     let was = std::mem::replace(&mut s.act.keys, w.go);
-    // who has fallen goes nowhere
-    if !s.on_their_feet() {
+    // who has fallen goes nowhere, nor does who has just run into something and catches themselves
+    if !s.on_their_feet() || s.stage.body.as_ref().is_some_and(|b| b.halted()) {
         return stop(m.facing());
     }
     let anew = asked && (was.length() < 0.3 || was.angle_to(w.go).abs() > 0.5);
@@ -1141,19 +1142,32 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
     }
     // along walls, not into them (stepping up along climbable stairs so running up stairs is never blocked as a wall)
     let near = |k: f32| { let p = me + w.go * k; s.stage.out(p, s.stage.stair_y(me, p, s.act.high).max(if s.stage.world_mode { s.act.high } else { f32::MIN }), R) };
+    let (mut free, mut braked) = (f32::MAX, None);
     let out = if s.stage.world_mode {
         // faster they brake sooner, except at a sprint; what is thin must not be looked past
         let far = if s.act.jumps || w.gait == 2 { 0.045 } else { 0.2 } * speed;
         let n = (far / 0.2).ceil().max(1.0);
         (0..=n as i32).map(|i| near(0.14 + far * i as f32 / n)).find(|o| o.length() > 1e-3).unwrap_or_default()
     } else {
-        near(0.16 + 0.10 * speed)
+        // Straight on they begin to stop as far off as it takes them, and do not set off again because they have got slower.
+        // At a slant they only turn along it, close to it
+        let way = w.go.normalize_or_zero();
+        let kept = s.act.braked.is_some_and(|b| asked && w.gait < 2 && b.dot(way) > 0.94);
+        let far = if kept { 1.5 } else { 0.32 * speed };
+        let n = (far / 0.1).ceil().max(1.0);
+        let first = (0..=n as i32).map(|i| far * i as f32 / n).map(|k| (k, near(0.16 + k))).find(|(_, o)| o.length() > 1e-3);
+        let straight = first.filter(|(_, o)| w.gait < 2 && -way.dot(o.normalize()) > 0.88);
+        braked = straight.map(|_| way);
+        straight.map_or_else(|| near(0.16 + 0.10 * speed), |(k, o)| {
+            free = k + 0.16;
+            o
+        })
     };
     // (nor do they brake for what they are about to jump onto)
     if out.length() > 1e-3 && !s.act.air && s.act.leap <= 0.0 {
         let n = out.normalize();
-        // in world_mode, sprinting straight head-on into a tree or boulder lets momentum make real physical contact (firing stage.bump)
-        let head_on_sprint = s.stage.world_mode && w.gait == 2 && speed > 2.6 && w.go.length() > 0.4 && (-w.go.normalize().dot(n) > 0.78) && dir(m.facing()).dot(-n) > 0.5;
+        // sprinting straight into something nobody brakes: they strike it with all their speed (Stage::knock)
+        let head_on_sprint = w.gait == 2 && speed > 2.6 && w.go.length() > 0.4 && (-w.go.normalize().dot(n) > 0.78) && dir(m.facing()).dot(-n) > 0.5;
         if !head_on_sprint {
             w.go -= n * w.go.dot(n).min(0.0);
             if w.go.length() < 0.25 {
@@ -1161,6 +1175,10 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
             }
         }
     }
+    if let Some(m) = s.mover.as_mut().filter(|_| free < f32::MAX) {
+        m.room(free);
+    }
+    s.act.braked = braked;
     // sheer cliffs in world_mode: deflect uphill movement along the slope contour above ~44 degrees
     let built = s.stage.world_mode && on_built(me, s.act.high);
     if s.stage.world_mode && !s.act.air && !built && w.go.length() > 0.1 && s.stage.steady < 0.5 {
@@ -2489,19 +2507,32 @@ impl Act {
                 _ => step_y,
             };
             let out = s.stage.out(me, step_y, R - 0.02);
-            s.stage.bump = Vec2::ZERO;
+            (s.stage.bump, s.stage.shoved) = (Vec2::ZERO, Vec2::ZERO);
             if out.length() > 1e-4 {
-                let by = out * (1.0 - (-dt * 25.0).exp()).max(1.0 - 0.02 / out.length());
-                if dt > 0.0 {
-                    let n = out.normalize();
-                    let into = (-vel.dot(n)).max(0.0);
-                    if s.stage.world_mode && (into > 1.7 || out.length() > 0.016) {
-                        s.stage.bump = -n * into.max(by.length() / dt);
-                    } else if out.length() > 0.02 {
-                        s.stage.bump = -by / dt;
+                let n = out.normalize();
+                let into = (-vel.dot(n)).max(0.0);
+                // (never faster than they came: who has fallen over a ledge would be put beside it from one picture to the next)
+                let by = (out * (1.0 - (-dt * 25.0).exp()).max(1.0 - 0.02 / out.length())).clamp_length_max((into + 2.0) * dt);
+                let along = vel + n * into;
+                let mut turn = 0.0;
+                // The legs have to know of the wall, or they run on against it. Past it at a slant they turn along it, straight on they stop
+                if dt > 0.0 && into > 0.3 && !self.air && matches!(self.doing, Do::Nothing) {
+                    let wants = s.steer.as_ref().is_some_and(|w| w.go.length() > 0.25);
+                    let stops = along.length() < 0.9 * into && (into > 1.2 || !wants);
+                    s.stage.bump = -n * into;
+                    if into > 1.2 {
+                        let low = s.stage.out(me, step_y + 0.40, R - 0.02) == Vec2::ZERO;
+                        s.stage.knock = Some(Knock { into: -n * into, along, low, stops });
+                    }
+                    if stops {
+                        if let Some(b) = &s.bank {
+                            mover.blocked(b);
+                        }
+                    } else {
+                        turn = wrap(yaw_of(v3(along, 0.0)) - yaw_of(v3(vel, 0.0))).clamp(-10.0 * dt, 10.0 * dt);
                     }
                 }
-                mover.glide(by, 0.0); // (a foot that stands stays where it is)
+                mover.glide(by, turn); // (a foot that stands stays where it is)
             }
             // ---- crates: nobody stands inside one. Walking, it is pushed along ahead of them; at a run they crash into it (body.rs)
             let me = mover.place();
@@ -2533,7 +2564,7 @@ impl Act {
                     let v = by.length() / dt;
                     let n = -by.normalize();
                     if v > 2.0 {
-                        s.stage.bump = n * v;
+                        (s.stage.bump, s.stage.shoved) = (n * v, n * v);
                     }
                     // it goes ahead of them, no faster than a walk
                     let along = Vec2::new(it.v.x, it.v.z).dot(n);
@@ -2545,7 +2576,9 @@ impl Act {
         }
         // the camera follows the body, also up a wall
         let at = if climbs { v2((s.pose.t[s.d.bone("upperleg01.L")] + s.pose.t[s.d.bone("upperleg01.R")]) * 0.5) } else { mover.place() };
-        if std::mem::replace(&mut self.rode, climbs) != climbs {
+        // (nor does it jump when a body that lagged behind the legs falls: from then on it is the body that counts)
+        let far = (at + self.lead - self.was).length();
+        if std::mem::replace(&mut self.rode, climbs) != climbs || (12.0 * dt..1.2).contains(&far) {
             self.lead = self.was + v2(s.going) * dt - at;
         }
         self.lead *= (-dt / 0.12).exp();

@@ -232,3 +232,53 @@ fn moving_leaps_on() {
     }
     assert!(bad.is_empty(), "lost: {bad:?}");
 }
+// Into things: from three metres off, at a jog and a run, straight and at a slant, with the key held down all the while.
+// Legs that go on running while the body stands still are what must not be seen
+#[test]
+fn moving_into_things() {
+    needs!(Assets);
+    let mut t = Try::new();
+    let mut bad = 0;
+    let trace = std::env::var("SAY").ok();
+    for (name, mid, from) in [("table", Vec2::new(-2.6, 2.25), 180.0f32), ("table's end", Vec2::new(-2.6, 2.25), 90.0), ("shelf", Vec2::new(-2.5, 5.02), 180.0), ("shelf's end", Vec2::new(-2.5, 5.02), 90.0), ("low wall", Vec2::new(-6.2, 4.1), 180.0), ("knee ledge", Vec2::new(3.1, 6.6), 0.0), ("hip ledge", Vec2::new(5.3, 6.7), 0.0), ("high ledge", Vec2::new(7.6, 6.8), 0.0), ("door wall", Vec2::new(1.0, 7.06), 0.0)] {
+        for gait in [1, 2] {
+            for slant in [0.0f32, 25.0, 50.0] {
+                t.sc.stage = Default::default();
+                t.sc.stage.on = true;
+                let go = to(slant + if from == 0.0 { 0.0 } else { from });
+                stand(&mut t, "", mid - go * 3.6, 0.0);
+                t.sc.act.log.clear();
+                let what1 = format!("{name} {gait} {slant}");
+                let say = trace.as_ref() == Some(&what1);
+                let (mut spot, mut worst, mut awake, mut did, mut wide, mut fast) = (0.0f32, 0.0f32, 0.0f32, vec![], 0.0f32, 0.0f32);
+                let mut inside = 0.0f32;
+                for i in 0..270 {
+                    let was = t.sc.place;
+                    t.go(go, None, gait, DT);
+                    let q = t.sc.world_trace();
+                    let (own, real) = (q.going.length(), (t.sc.place - was).length() / DT);
+                    // the legs go this fast, and they get on this fast
+                    let idle = !matches!(q.body, "fall" | "down" | "rise") && own > 1.0 && real < own * 0.4;
+                    spot = if idle { spot + DT } else { 0.0 };
+                    worst = worst.max(spot);
+                    awake += if q.body == "balance" { DT } else { 0.0 };
+                    let f = t.sc.world_soles().map(|p| p.0);
+                    if own < 1.0 && q.body != "fall" && q.body != "down" && q.body != "rise" { wide = wide.max(f[0].distance(f[1])); }
+                    // the trunk may touch, not go in
+                    let hips = t.sc.world_hips();
+                    if t.sc.on_their_feet() { inside = inside.max(t.sc.stage.out(Vec2::new(hips.x, hips.z), t.sc.act.ground(), 0.10).length()); }
+                    fast = fast.max((t.sc.place - was).length() / DT);
+                    let s = what(&t);
+                    if did.last() != Some(&s) { did.push(s); }
+                    if say && i % 3 == 0 { println!("  {:.2} at {:.2?} own {own:.1} real {real:.1} {} {} feet {:.2}", i as f32 * DT, t.sc.place, what(&t), q.clip, f[0].distance(f[1])); }
+                }
+                if say { t.sc.act.log.iter().for_each(|l| println!("  {l}")); }
+                let ok = worst < 0.2;
+                bad += !ok as usize;
+                println!("{} {what1}: legs run on the spot {worst:.2} s, body awake {awake:.1} s, feet {wide:.2} apart, {inside:.2} m in, at most {fast:.1} m/s   {}", if ok { "  " } else { "!!" }, did.join(", "));
+                t.sc.act.log.iter().filter(|l| l.contains("body:") && !l.contains("follows")).take(6).for_each(|l| println!("        {l}"));
+            }
+        }
+    }
+    assert!(bad == 0, "{bad} times they run on the spot");
+}
