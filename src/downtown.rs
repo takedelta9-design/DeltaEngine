@@ -929,20 +929,21 @@ mod tests {
         println!("the kerb {kerb:.3} m, let down {let_down:.3} m at {} places, on the crossing {open:.3} m", stripes.len());
         assert!((0.11..0.16).contains(&kerb) && stripes.len() > 20 && let_down < 0.05 && open < 0.02);
         // what stands there is in the way of people, of rays from above and from far beside it, and of falling things
-        let (k, one) = t.stands.all.iter().enumerate().find(|(_, c)| c.0 == Kind::Cabinet).expect("a cabinet");
+        let one = t.stands.all.iter().find(|c| c.0 == Kind::Cabinet).expect("a cabinet");
         let p = Vec2::new(one.1.at[0], one.1.at[2]);
+        let body = t.bodies.iter().find(|b| b.mid == p).expect("its body");
         let y = at(p);
         assert!(t.out(p + Vec2::new(0.1, 0.0), y, 0.25, 1.8, 0.35).length() > 0.3, "somebody stands in a cabinet");
         let high = kit::tall(Kind::Cabinet) * one.1.size;
         assert!(t.hit(Vec3::new(p.x, y + 5.0, p.y), Vec3::NEG_Y, 20.0).is_some_and(|d| (d - 5.0 + high).abs() < 0.1));
         let mut boxes = vec![];
         t.boxes(world::to_local2(t.org + p.as_dvec2()), 3.0, &mut boxes);
-        assert!(boxes.iter().any(|b| (b.0.y + b.1.y - t.bodies[k].top).abs() < 0.01));
+        assert!(boxes.iter().any(|b| (b.0.y + b.1.y - body.top).abs() < 0.01));
         // a ray along the pavement, from three squares away
         let way = Vec2::from_angle(one.1.turn);
         let far = [way, -way].map(|w| { let a = p + w * 25.0; t.hit(Vec3::new(a.x, y + 0.5, a.y), Vec3::new(-w.x, 0.0, -w.y), 40.0) });
         assert!(far.iter().all(|d| d.is_some_and(|d| d < 25.0)), "{far:?}");
-        assert!((t.top(p, y + 3.0).unwrap() - t.bodies[k].top).abs() < 0.01 && (t.top(p, y + 0.3).unwrap() - y).abs() < 0.01);
+        assert!((t.top(p, y + 3.0).unwrap() - body.top).abs() < 0.01 && (t.top(p, y + 0.3).unwrap() - y).abs() < 0.01);
     }
     // Whoever is set down in the city stands on it, not on the land under it, and it is what it looks like
     #[test]
