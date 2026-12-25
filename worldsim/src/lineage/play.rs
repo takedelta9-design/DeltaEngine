@@ -187,7 +187,10 @@ impl<'a> Game<'a> {
     }
     // Until that day, or until something happens that is to be told
     pub(super) fn passes(&mut self, to: i32, tell: Tell) -> Vec<String> {
-        let tells = |s: &Stop| match tell { Tell::All => true, Tell::Loud => s.loud, Tell::Own => s.loud && s.who != NONE };
+        // (what one did oneself today is no news)
+        let done = self.today;
+        let own = self.line.acts.iter().any(|a| a.day == done && !matches!(a.what, What::Plays | What::Dies(_)));
+        let tells = |s: &Stop| (!own || s.day != done || s.who == NONE || s.text.starts_with("Take care")) && match tell { Tell::All => true, Tell::Loud => s.loud, Tell::Own => s.loud && s.who != NONE };
         let mut o = vec![];
         while self.today < to && o.is_empty() {
             let Some(p) = self.me() else { return self.years_pass() };
@@ -301,7 +304,7 @@ impl<'a> Game<'a> {
         let q = &s.all[p as usize];
         let mut o = vec![format!("{}. {}, {}: {} in the purse{}.", date(self.today), self.who(p), s.age(p, self.today) as i32, crowns(self.then.purse_on(p, self.today) * CROWNS), if q.job == NONE { ", no work".into() } else if s.firms[q.job as usize].owner == p { format!(", leads {} ({})", s.firm(q.job), q.job) } else { format!(", works at {} ({})", s.firm(q.job), q.job) })];
         let h = &s.homes[q.home as usize];
-        o.push(format!("You live in {}, {}{}.", s.places[h.place as usize].name, if h.owner == p { "in your own house".into() } else if h.owner == NONE { "in a house of the parish".into() } else { format!("in a house of {}, for {} a year", self.who(h.owner), crowns(h.rent * CROWNS)) }, match h.who.len() { 1 => ", alone".into(), 2 => ", with one other".into(), n => format!(", with {} others", n - 1) }));
+        o.push(format!("You live in {}, {}{}.", s.places[h.place as usize].name, if h.owner == p { "in your own house".into() } else if h.owner == NONE { "in a house of the parish".into() } else if h.owner == q.partner { format!("in the house of {}", self.who(h.owner)) } else { format!("in a house of {}, for {} a year", self.who(h.owner), crowns(h.rent * CROWNS)) }, match h.who.len() { 1 => ", alone".into(), 2 => ", with one other".into(), n => format!(", with {} others", n - 1) }));
         if q.partner != NONE || !q.kids.is_empty() {
             let kids: Vec<String> = q.kids.iter().filter(|k| s.all[**k as usize].died == ALIVE).map(|k| format!("{} {}", self.then.first_name(*k), s.age(*k, self.today) as i32)).collect();
             o.push(format!("Family: {}{}.", if q.partner != NONE { format!("married to {}", self.who(q.partner)) } else { "not married".into() }, if kids.is_empty() { String::new() } else { format!(", children: {}", kids.join(", ")) }));
