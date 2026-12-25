@@ -293,7 +293,7 @@ impl Sim<'_> {
         }
         self.line.held.push(p);
         self.line.wait.retain(|q| *q != p);
-        if !self.line.known.iter().any(|k| k.0 == p) {
+        if !self.line.was_played(p) {
             self.line.known.push((p, p));
         }
         self.has_kept(p, day);

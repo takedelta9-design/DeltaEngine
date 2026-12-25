@@ -351,6 +351,10 @@ fn there_is_a_warning() {
         assert!(d < from || year(&line, d).signs(d).any(|o| o.who == p && !o.tried), "nothing can be seen {} days before", e.day - d);
     }
     assert!(!year(&line, e.day + 1).signs(e.day + 1).any(|o| o.who == p));
+    // (and nobody can tell from their purse that they are going to die)
+    let then = year(&line, e.day);
+    let shown = then.clone().morning(&was, e.day).all[p as usize].purse;
+    assert!((then.purse_on(p, e.day) - e.purse).abs() < 0.02 && (shown - e.purse).abs() < 0.02, "{} and {shown} in the purse, {} left", then.purse_on(p, e.day), e.purse);
     // ---- it helps, or it does not: either way it is known the next day, and they are told so
     line.now[0] = Now::Plays(p);
     line.does(Act::new(e.day, p, What::Heeds));

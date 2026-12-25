@@ -290,7 +290,7 @@ impl Sim<'_> {
             let end = p.purse - all + sofar;
             p.purse = w.purse + (end - sofar - w.purse) * t + sofar;
             // (whoever is played has no more in it than they can spend, `purse_on`)
-            if s.line.held.contains(&(k as u32)) { p.purse = p.purse.min(end).max(0.0) }
+            if s.line.was_played(k as u32) { p.purse = p.purse.min(end).max(0.0) }
         });
         s.living = alive;
         self

@@ -79,6 +79,12 @@ impl<T: Keep> Keep for Option<T> {
         Some(if bool::get(i)? { Some(T::get(i)?) } else { None })
     }
 }
+impl Books {
+    // are they played, or were they once?
+    pub(super) fn was_played(&self, p: u32) -> bool {
+        self.known.iter().any(|k| k.0 == p)
+    }
+}
 impl Keep for Books {
     fn put(&self, o: &mut Vec<u8>) {
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(o);)* } }
@@ -216,7 +222,8 @@ impl Sim<'_> {
         }
         let t = ((day - self.now()) as f32 / YEAR as f32).clamp(0.0, 1.0);
         let (all, sofar) = self.paid(p, day + 1);
-        (was + (end - was - all) * t + sofar).min(end).max(0.0)
+        // (no more than is left at the end of the year, but for what is done with it later: whoever dies in autumn has something in spring)
+        (was + (end - was - all) * t + sofar).min(end - all + sofar).max(0.0)
     }
     // what acts brought into a purse this year: all of them, and those before that day
     pub(super) fn paid(&self, p: u32, day: i32) -> (f32, f32) {
