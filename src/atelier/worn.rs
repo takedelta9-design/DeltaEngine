@@ -16,6 +16,63 @@ const MARK: &[u8] = b"WORN2\n";
 const FAR_TRIS: usize = 3000;
 pub const OFF: f32 = 0.006; // how far off the body it is from afar: the skin has other triangles than the cloth, and would come through
 
+// The underwear everybody has painted on (human.rs BASE_LAYER), as the player wants it
+const UNDER: &str = "characters/under.txt";
+pub const BASES: [[u8; 3]; 8] = [[90, 90, 93], [24, 24, 27], [240, 238, 232], [204, 168, 138], [112, 72, 52], [34, 48, 96], [150, 32, 44], [226, 160, 180]];
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Base {
+    pub how: u8,       // 0: cut small wherever something is worn over it, 1: always whole, 2: always small, 3: none (the body is plain there, as a mannequin's is)
+    pub colour: usize, // of BASES
+}
+impl Base {
+    // (whoever designs begins with none)
+    pub fn load() -> Base {
+        Base::read(&std::fs::read_to_string(UNDER).unwrap_or("3 0".into()))
+    }
+    // in the game nobody goes without
+    pub fn in_game() -> Base {
+        let b = Base::load();
+        Base { how: if b.how == 3 { 0 } else { b.how }, ..b }
+    }
+    pub fn read(t: &str) -> Base {
+        let mut w = t.split_whitespace().map(|x| x.parse::<usize>().unwrap_or(0));
+        Base { how: w.next().unwrap_or(0).min(3) as u8, colour: w.next().unwrap_or(0).min(BASES.len() - 1) }
+    }
+    pub fn save(&self) -> std::io::Result<()> {
+        crate::creator::save_text(UNDER, &format!("{} {}\n", self.how, self.colour))
+    }
+    // For the shader: of the briefs and of the band whether they are cut small, and their colour. over: the colour of what is worn over each.
+    // (what is small and shows in a gap all the same looks like the lining of that, unless a colour was picked)
+    pub fn told(&self, over: [Option<[f32; 3]>; 2]) -> [[f32; 4]; 2] {
+        over.map(|o| {
+            let small = match self.how { 0 => o.is_some(), k => k == 2 };
+            let c = match (self.colour, o) { (0, Some(c)) if small => c.map(|c| c * 0.8), (0, _) => crate::human::BASE_COLOUR, (k, _) => BASES[k].map(|c| (c as f32 / 255.0).powf(2.2)) };
+            [if self.how == 3 { 2.0 } else { small as u32 as f32 }, c[0], c[1], c[2]]
+        })
+    }
+}
+// Does what somebody has on go all round the hips, and over the chest? Then a point of it there. at: the skin under every point of the
+// cloth, on the measuring body
+pub fn covers(at: impl Iterator<Item = Vec3>) -> [Option<usize>; 2] {
+    let mut hips = [false; 6 * 3 * 2];
+    let mut chest = [false; 6 * 3];
+    let mut best = [(f32::MAX, 0); 2];
+    for (i, p) in at.enumerate() {
+        for (b, q) in best.iter_mut().zip([Vec3::new(0.0, 0.02, 0.12), Vec3::new(0.06, 0.36, 0.12)]) {
+            if p.distance_squared(q) < b.0 { *b = (p.distance_squared(q), i) }
+        }
+        let cell = |x: f32, lo: f32, hi: f32, n: usize| { let t = (x - lo) / (hi - lo); (0.0..1.0).contains(&t).then(|| (t * n as f32) as usize) };
+        if let (Some(x), Some(y)) = (cell(p.x, -0.12, 0.12, 6), cell(p.y, 0.0, 0.09, 3)) {
+            hips[((p.z > 0.0) as usize * 3 + y) * 6 + x] = true;
+        }
+        if let (Some(x), Some(y), true) = (cell(p.x, -0.12, 0.12, 6), cell(p.y, 0.31, 0.41, 3), p.z > 0.0) {
+            chest[y * 6 + x] = true;
+        }
+    }
+    let most = |l: &[bool]| l.iter().filter(|x| **x).count() * 100 >= l.len() * 78;
+    [most(&hips).then_some(best[0].1), most(&chest).then_some(best[1].1)]
+}
+
 pub struct Worn {
     pub cloth: Cloth,
     pub mesh: dress::Mesh,
@@ -226,6 +283,17 @@ pub fn pick(seed: u32) -> Option<Arc<Worn>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn underwear_is_small_under_clothes_only() {
+        let grid = |y0: f32, y1: f32| (0..30).flat_map(move |i| (0..60).flat_map(move |j| [-0.1, 0.1].map(move |z| Vec3::new(-0.145 + i as f32 * 0.01, y0 + (y1 - y0) * j as f32 / 59.0, z))));
+        let has = |l: [Option<usize>; 2]| l.map(|x| x.is_some());
+        assert_eq!(has(covers(grid(-0.6, 0.12))), [true, false]);
+        assert_eq!(has(covers(grid(0.2, 0.5))), [false, true]);
+        assert_eq!(has(covers(std::iter::empty())), [false, false]);
+        let red = Some([0.5, 0.0, 0.0]);
+        assert_eq!(Base::default().told([red, None]), [[1.0, 0.4, 0.0, 0.0], [0.0, 0.10, 0.10, 0.11]]);
+        assert_eq!((Base { how: 1, colour: 0 }.told([red, red])[0], Base::read("2 6"), Base::read("x 99")), ([0.0, 0.10, 0.10, 0.11], Base { how: 2, colour: 6 }, Base { how: 0, colour: 7 }));
+    }
     #[test]
     fn a_finished_garment_is_read_back_and_nothing_broken_is() {
         let p = pattern::Pattern::read("pattern 1\nfabric wool\npiece\n  0.0 0.0\n  0.2 0.0\n  0.2 0.2\n  0.0 0.2\n").unwrap();

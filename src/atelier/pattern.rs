@@ -30,8 +30,9 @@ pub enum Trim {
     Double,
     Zip,
     Piping,
+    Hem, // turned over and sewn down
 }
-pub const TRIMS: [(Trim, &str); 5] = [(Trim::None, "none"), (Trim::Stitch, "stitch"), (Trim::Double, "double"), (Trim::Zip, "zip"), (Trim::Piping, "piping")];
+pub const TRIMS: [(Trim, &str); 6] = [(Trim::None, "none"), (Trim::Stitch, "stitch"), (Trim::Double, "double"), (Trim::Zip, "zip"), (Trim::Piping, "piping"), (Trim::Hem, "hem")];
 // a line inside a piece
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Line {
@@ -68,16 +69,22 @@ impl Look {
         Look { stuff, colour, second: [236, 230, 218], print: 0, size: 0.04, turn: 0.0 }
     }
 }
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Piece {
     pub knots: Vec<Knot>,
     pub fold: Option<f32>, // the x of the line it is the same on both sides of; the knots begin and end on it
     pub look: Option<Look>, // None: the fabric of the pattern, as it is
     pub layer: i32,         // 0: next to the skin
+    pub ease: f32,          // how wide it is cut round the body: a share of what is drawn. Above 1 it is loose, below it is tight (tailor.rs)
     // (of a piece that is the same on both sides: those of the kept half)
     pub lines: Vec<Line>,
     pub buttons: Vec<Button>,
     pub held: Vec<Held>,
+}
+impl Default for Piece {
+    fn default() -> Piece {
+        Piece { knots: vec![], fold: None, look: None, layer: 0, ease: 1.0, lines: vec![], buttons: vec![], held: vec![] }
+    }
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct Pattern {
@@ -287,7 +294,7 @@ impl Piece {
         (e.0, !e.1 && !self.on_fold(k))
     }
     // does it go round against the clock?
-    fn left(&self) -> bool {
+    pub fn left(&self) -> bool {
         area(&self.outline()) > 0.0
     }
     // the ends of the kept half stay on the line
@@ -759,6 +766,7 @@ fn fill(flat: &[Vec2], rim: usize, ties: &[(u32, u32)]) -> Result<Vec<[u32; 3]>,
 }
 
 const FINE: f32 = 0.7;
+const CROWD: f32 = 0.16; // points that are sewn lie no nearer to each other than this share of the usual
 
 impl Pattern {
     pub fn new() -> Pattern {
@@ -1003,7 +1011,7 @@ impl Pattern {
     pub fn cut_all(&self) -> (Vec<Result<Cut, &'static str>>, Vec<[(usize, u32); 2]>, Vec<Drawn>) {
         let gap = self.gap();
         // what is bunched up needs finer cloth: four points to a wave
-        let mut gaps: Vec<f32> = self.pieces.iter().map(|p| if (0..p.count()).any(|e| p.elastic(e) < 0.8) { gap * FINE } else { gap }).collect();
+        let mut gaps: Vec<f32> = self.pieces.iter().map(|p| if (0..p.count()).any(|e| p.elastic(e) < 0.8) || p.ease > 1.18 { gap * FINE } else { gap }).collect();
         for s in self.all().iter().filter(|s| self.share(s) < 0.85) {
             gaps[if self.long(&s.a) > self.long(&s.b) { s.a.piece } else { s.b.piece }] = gap * FINE;
         }
@@ -1057,7 +1065,9 @@ impl Pattern {
             }
             let mut all = vec![stops[0]];
             for w in stops.windows(2) {
-                let n = (((w[1][0] - w[0][0]) * la).max((w[1][1] - w[0][1]) * lb) / gap).round().max(1.0) as usize;
+                let (x, y) = ((w[1][0] - w[0][0]) * la, (w[1][1] - w[0][1]) * lb);
+                // (a long edge on a very short one: as many as the short one has room for, or whole fans of thin triangles end in one point)
+                let n = (x.max(y) / gap).min(x.min(y) / (CROWD * gap)).round().max(1.0) as usize;
                 all.extend((1..=n).map(|i| { let t = i as f32 / n as f32; [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t] }));
             }
             // Pleats: the long side goes forward, back and forward again over the short one. Wherever something begins or ends on either
@@ -1238,6 +1248,9 @@ impl Pattern {
             if p.layer != 0 {
                 o += &format!(" layer {}", p.layer);
             }
+            if p.ease != 1.0 {
+                o += &format!(" ease {:.3}", p.ease);
+            }
             o += "\n";
             let hex = |c: [u8; 3]| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
             if let Some(l) = p.look {
@@ -1292,7 +1305,7 @@ impl Pattern {
             let num = |i: usize| w.get(i).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.abs() < 100.0);
             match w[0] {
                 "fabric" => o.stuff = super::fabric(w.get(1)?).unwrap_or(1),
-                "piece" => o.pieces.push(Piece { fold: if w.get(1) == Some(&"fold") { Some(num(2)?) } else { None }, layer: w.iter().position(|w| *w == "layer").and_then(|i| w.get(i + 1)?.parse().ok()).unwrap_or(0).clamp(0, 9), ..Piece::default() }),
+                "piece" => o.pieces.push(Piece { fold: if w.get(1) == Some(&"fold") { Some(num(2)?) } else { None }, layer: w.iter().position(|w| *w == "layer").and_then(|i| w.get(i + 1)?.parse().ok()).unwrap_or(0).clamp(0, 9), ease: w.iter().position(|w| *w == "ease").and_then(|i| w.get(i + 1)?.parse::<f32>().ok()).filter(|x| x.is_finite()).unwrap_or(1.0).clamp(super::tailor::EASE[0], super::tailor::EASE[1]), ..Piece::default() }),
                 "look" => {
                     let stuff = super::fabric(w.get(1)?).unwrap_or(1);
                     o.pieces.last_mut()?.look = Some(Look { stuff, colour: hex(w.get(2)?)?, second: hex(w.get(3)?)?, print: PRINTS.iter().position(|p| p == w.get(4).unwrap_or(&"")).unwrap_or(0), size: num(5)?.clamp(0.004, 0.6), turn: w.get(6).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite()).unwrap_or(0.0) % 360.0 });
