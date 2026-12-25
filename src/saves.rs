@@ -2,6 +2,8 @@
 // beside it and then takes its place; the two before it are kept. Whoever reads one takes the newest that has its last line.
 //   in it: the world, where the player stands and looks, day and weather, what there is (in hands, bags, on the back, lying about), what was
 //   taken out of the forest, and the person. Not in it: other people and birds, they come anew.
+// People, their homes and what stands in those are named by number, so a game says for which people it was written (`people`). Those of a world that
+//   had to be made anew are others: then the game goes on without what it knew of them (`strangers`, `settle`).
 // Each game keeps its own person. characters/last.txt, which the creator writes, is for new games, and for the game it was written for
 //   (characters/last.for says which: the one that was played last, or is being played).
 use super::creator::act::hands;
@@ -22,6 +24,7 @@ const FILES: [&str; 4] = ["now.txt", "new.txt", "before.txt", "before2.txt"];
 const FOREST: &str = "Forest";
 const PERSON: &str = "characters/last.txt";
 const MADE_FOR: &str = "characters/last.for"; // which game the creator wrote it for, and when
+pub const ANEW: &str = "The people of this world were made anew. Whoever you knew there is gone.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Where {
@@ -47,6 +50,7 @@ pub struct Save {
     pub id: String, // its folder; empty: it has none yet
     pub version: String,
     pub world: String,
+    pub people: Option<String>, // which people its numbers mean (`people_of`); games from before the city do not say
     pub played: f64, // seconds
     pub day: f32,
     pub at: [f64; 3],   // x and z from the middle of the world, which way they face
@@ -135,6 +139,15 @@ impl Who {
         s.creator = Some(self.seen);
     }
 }
+// Which people a world has: the form they are written in, from which year to which they were made, how many, and how many homes. None: it has none
+pub fn people_of(world: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut b = [0; 20];
+    std::fs::File::open(world.join("people.bin")).ok()?.read_exact(&mut b).ok()?;
+    let n = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+    let first = worldsim::people::FIRST;
+    Some(format!("{:x} {first} {} {} {}", n(0), first as i64 + n(8) as i64, n(12), n(16)))
+}
 fn nums(t: &str) -> Vec<f64> {
     t.split_whitespace().map_while(|x| x.parse::<f64>().ok().filter(|v| v.is_finite())).collect()
 }
@@ -196,6 +209,7 @@ impl Save {
         let mut s = Save { id: id.into(), version: front::VERSION.into(), world: world.into(), played, day: r.year.get()[0], look, ..Default::default() };
         s.time = [wild.hours, r.years.get(), w.cloud, w.rain, w.wet, w.river];
         s.sets = params::PARAMS.iter().enumerate().filter(|(_, d)| d.regen || d.name.starts_with("sun_")).map(|(i, d)| (d.name.to_string(), p.v[i])).collect();
+        s.people = people_of(landmap::dir().as_ref());
         s.clock = Some(folk.clock);
         s.known = folk.known.iter().map(|(w, l)| (*w, *l)).collect();
         s.known.sort_by_key(|k| k.0);
@@ -242,10 +256,48 @@ impl Save {
         self.things.extend(sc.stage.unread.iter().cloned());
         self.taken = sc.stage.taken.iter().map(|t| (t.slot, t.tag, t.cell)).collect();
     }
+    // Is this another people than the one it was written for? Then whom the player knew, helped or killed is forgotten, and in which houses they have been
+    pub fn strangers(&mut self, now: Option<String>) -> bool {
+        if now.is_none() || self.people == now {
+            return false;
+        }
+        self.people = now;
+        (self.known, self.deeds, self.falls, self.houses) = Default::default();
+        true
+    }
+    // And the houses are others. What stood in the old ones is gone with them, and what would lie in a new one now; the rest lies on the ground, also what
+    // was on a floor. What is carried stays. `built`, `ground`: whether a building stands on a place of the world, and how high the ground is
+    pub fn settle(&mut self, built: impl Fn(glam::DVec2) -> bool, ground: impl Fn(glam::DVec2) -> f64) {
+        let flat = |t: &Thing| glam::DVec2::new(t.at.x, t.at.z);
+        let mut stays: Vec<bool> = self.things.iter().map(|t| match t.place { Where::Stands => false, Where::Loose => !built(flat(t)), _ => true }).collect();
+        // (what is in something goes where that goes)
+        for k in 0..self.things.len() {
+            if let Where::In(b) = self.things[k].place {
+                stays[k] = self.things.get(b).is_some_and(|t| !matches!(t.place, Where::In(_))) && stays[b];
+            }
+        }
+        let nr: Vec<usize> = stays.iter().scan(0, |n, s| { *n += *s as usize; Some(n.saturating_sub(1)) }).collect();
+        let mut keep = stays.iter();
+        self.things.retain(|_| *keep.next().unwrap());
+        for t in &mut self.things {
+            match &mut t.place {
+                Where::In(b) => *b = nr[*b],
+                Where::Loose => {
+                    let over = t.at.y - ground(flat(t));
+                    if !(-0.1..=0.4).contains(&over) {
+                        t.at.y += over.clamp(0.4, 0.8) - over;
+                        t.still = false; // (it falls the rest)
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     pub fn text(&self) -> String {
         let mut o = format!("treeworld save {FORM}\nversion {}\nworld {}\nplayed {:.1}\nday {}\n", self.version, self.world, self.played, self.day);
         let list = |v: &[f32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");
         o += &format!("at {} {} {}\nlook {}\ntime {}\n", self.at[0], self.at[1], self.at[2], list(&self.look), list(&self.time));
+        self.people.iter().for_each(|p| o += &format!("people {p}\n"));
         self.far.iter().for_each(|f| o += &format!("far {f}\n"));
         self.high.iter().for_each(|h| o += &format!("high {h}\n"));
         self.sets.iter().for_each(|(n, v)| o += &format!("set {n} {v}\n"));
@@ -275,6 +327,7 @@ impl Save {
             match k {
                 "version" => s.version = v.into(),
                 "world" => s.world = v.into(),
+                "people" => s.people = Some(v.into()),
                 "played" => s.played = v.parse().ok()?,
                 "day" => s.day = v.parse().ok()?,
                 "at" => (s.at, placed) = (some(v)?, true),
@@ -328,6 +381,11 @@ impl Save {
         // the last time it broke off between the two renames below: new.txt is the newest there is, and must not be written over
         if !at("now.txt").exists() && Save::whole(&at("new.txt")) {
             std::fs::rename(at("new.txt"), at("now.txt"))?;
+        }
+        // (one that was written for other people stays beside it for good: old1.txt, old2.txt)
+        if let Some(f) = FILES.iter().map(|f| at(f)).find_map(|f| Save::read(&std::fs::read_to_string(&f).ok()?).map(|s| (f, s.people))).filter(|f| f.1 != self.people).map(|f| f.0) {
+            let to = (1..).map(|k| at(&format!("old{k}.txt"))).find(|t| !t.exists()).unwrap();
+            std::fs::copy(f, to)?;
         }
         let mut f = std::fs::File::create(at("new.txt"))?;
         f.write_all(self.text().as_bytes())?;
@@ -677,6 +735,95 @@ mod tests {
         assert_eq!(Save::read(&text).unwrap().far, s.far);
         let old: String = text.lines().filter(|l| !l.starts_with("far ")).map(|l| format!("{l}\n")).collect();
         assert_eq!(Save::read(&old).expect("it still opens").far, None);
+    }
+    // a game of before the city (as version 0.13 wrote it) in a world whose people were made anew: whoever it knew is forgotten, all else goes on
+    #[test]
+    fn saves_from_before_the_city() {
+        let dir = std::env::temp_dir().join(format!("treeworld_anew_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let world = |form: &[u8; 4], people: u32| {
+            let b: Vec<u8> = form.iter().copied().chain([7u32, 163, people, 90].iter().flat_map(|n| n.to_le_bytes())).collect();
+            std::fs::write(dir.join("people.bin"), b).unwrap();
+            people_of(&dir)
+        };
+        let lies = |name: &str, place: &str, x: f64, y: f64| format!("thing {name} {place} {x} {y} 5 0 0 0 1 1\n");
+        let things = [lies("Backpack", "back", 0.0, 1.2), lies("Torch", "in0", 0.0, 1.2), lies("Cupboard", "stands", 3.0, 4.0), lies("Bread", "in2", 3.0, 4.0), lies("Axe", "loose", 104.0, 2.0),
+            lies("Crate", "loose", 50.0, 2.1), lies("Rope", "in5", 50.0, 2.1), lies("Knife", "loose", 60.0, 7.5), lies("Sling", "right", 0.0, 1.0)].concat();
+        let text = format!("treeworld save 1\nversion 0.13.0\nworld 42\nplayed 100.0\nday 113.25\nat 104 5 0.5\nlook 1 0 3\ntime 1 2 3 4 5 6\nhigh 4.5\nset hills 1.5\n{things}house 7\nhouse 4294967295\nclock 31.5000\n\
+            known 5 0.250\nknown 4000000000 1.000\ndeed 109500 12 ab 109400\nfallen 109501 13 killed 0\nfallen 109501 4000000000 bitten 1\nhunger 900 0.5\ngone ab cd\ntaken 1 2 3 4\nperson name Ann\nend\n");
+        let old = Save::read(&text).expect("it still opens");
+        assert_eq!((old.people.clone(), old.known.len(), old.deeds.len(), old.falls.len(), old.things.len()), (None, 2, 1, 1, 9));
+        let mut s = old.clone();
+        // (a world without any people: there is nobody to have become another)
+        assert!(!s.strangers(None) && s == old);
+        let now = world(b"PEO6", 2000);
+        assert_eq!(now.as_deref(), Some("364f4550 1727 1890 2000 90"));
+        assert!(s.strangers(now.clone()));
+        // a building from 100 to 108, and the land at 2
+        s.settle(|p| (100.0..108.0).contains(&p.x), |_| 2.0);
+        assert!(s.known.is_empty() && s.deeds.is_empty() && s.falls.is_empty() && s.houses.is_empty());
+        let left: Vec<_> = s.things.iter().map(|t| (t.name.as_str(), t.place, t.at.y, t.still)).collect();
+        assert_eq!(left, [("Backpack", Where::Back, 1.2, true), ("Torch", Where::In(0), 1.2, true), ("Crate", Where::Loose, 2.1, true), ("Rope", Where::In(2), 2.1, true), ("Knife", Where::Loose, 2.8, false), ("Sling", Where::Hand(1), 1.0, true)]);
+        let rest = |s: &Save| Save { people: None, known: vec![], deeds: vec![], falls: vec![], houses: vec![], things: vec![], ..s.clone() };
+        assert_eq!(rest(&s), rest(&old));
+        // written and read again it belongs to these people, and nothing more is lost; but with others it does
+        (s.known, s.houses) = (vec![(4_000_000_000, 1.0)], vec![9]);
+        s.falls = vec![Fall { day: 59_500, who: u32::MAX, how: By::Stranger, late: true }];
+        let mut b = Save::read(&s.text()).unwrap();
+        assert!(!b.strangers(now) && b == s);
+        assert!(b.clone().strangers(world(b"PEO6", 2001)) && b.strangers(world(b"PEO7", 2000)));
+        // the old file stays as it was until the first new one is written, and beside it from then on
+        let game = dir.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("now.txt"), &text).unwrap();
+        assert_eq!(Save::open(&game).unwrap().people, None);
+        for _ in 0..5 {
+            s.put(&game).unwrap();
+        }
+        let has = |f: &str| std::fs::read_to_string(game.join(f)).ok();
+        assert_eq!((has("old1.txt"), has("old2.txt"), has("now.txt")), (Some(text), None, Some(s.text())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    // The same with a whole world, on a device that draws nothing. WORLD: one with a city; if its people are of an older form they are made anew first
+    #[test]
+    fn saves_into_a_city() {
+        needs!(Assets, Library);
+        let Ok(dir) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
+        dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed);
+        let dir = Path::new(&dir);
+        let was = people_of(dir);
+        towns::ready(&|_| {});
+        println!("RESULT people {was:?}, now {:?}", people_of(dir));
+        // numbers past the end, in a game that is of these people
+        let day = worldsim::people::book::Book::read(dir).unwrap().today;
+        let falls = [3, 4_000_000_000, u32::MAX].map(|who| Fall { day, who, how: By::Stranger, late: false });
+        let deeds = [5, u32::MAX].map(|who| Deed { day, who, what: 1, since: day - 3 });
+        today::begin(30.0, &deeds, &falls);
+        let r = build_with(init_gpu(), None, 320, 180, &trees_here(), Params::default(), false, None);
+        let (b, c) = (towns::people().expect("people"), crate::downtown::get().expect("the city is there from the first start on"));
+        assert!(b.died(3) <= b.today && today::fallen(u32::MAX));
+        println!("RESULT {} people, {} lots, {} houses in the villages", b.people, c.city.lots.len(), towns::get().unwrap().solids.len());
+        // wherever they were, in a room, on a roof or in a wall: they come to stand in the open
+        let lots = c.city.lots.iter().step_by((c.city.lots.len() / 60).max(1)).map(|l| c.org + glam::Vec2::from(l.at).as_dvec2());
+        let houses = towns::get().unwrap().solids.iter().filter(|s| !s.deck).step_by(97).take(40).map(|s| s.at);
+        let (mut n, mut most) = (0, 0.0f64);
+        for at in lots.chain(houses) {
+            world::set_org(world::org_near(at));
+            assert!(towns::built(at), "{at} is the middle of a building");
+            let mut s = Save { world: "42".into(), at: [at.x, at.y, 0.0], high: Some(200.0), ..Default::default() };
+            let up = world::land_abs(at.x, at.y).0 as f64 + 9.0;
+            s.things = vec![Thing { name: "Axe".into(), place: Where::Loose, at: glam::DVec3::new(at.x, up, at.y), rot: glam::Quat::IDENTITY, still: true, wood: None, had: Had::Unknown }];
+            assert!(s.strangers(people_of(dir)));
+            settle(&mut s, &r);
+            assert!(s.things.is_empty());
+            let to = glam::DVec2::new(s.at[0], s.at[1]);
+            let q = world::to_local2(to);
+            let y = crate::downtown::ground(q.x, q.y);
+            assert!(!towns::built(to) && towns::out(q, y, 0.4, 1.9, 0.3).length() < 0.01 && towns::top(q, f32::MAX).is_none_or(|t| t < y + 0.3), "{at}: put into something at {to}");
+            (n, most) = (n + 1, most.max(to.distance(at)));
+        }
+        println!("RESULT {n} times out of a building, at most {most:.0} m");
+        assert!(most < 250.0);
     }
     // every place a thing can be in is written and read again; a list that is damaged is refused whole, so that the save before it is taken
     #[test]

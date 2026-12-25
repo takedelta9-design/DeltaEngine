@@ -303,12 +303,20 @@ pub fn book(dir: &std::path::Path, told: &(dyn Fn(f32) + Sync)) -> Result<Book, 
     worldsim::threads(n).install(|| worldsim::people::run(dir, "library".as_ref(), &Told(told))).map_err(|e| format!("{e:?}"))?;
     Book::read(dir).ok_or("people.bin cannot be read".into())
 }
+// The people of this world are there and in the form of today. For a game that goes on: what it knows of them is worth nothing if they had to be made anew
+pub fn ready(told: &(dyn Fn(f32) + Sync)) {
+    *READY.lock().unwrap_or_else(|e| e.into_inner()) = book(landmap::dir().as_ref(), told).ok();
+}
+static READY: std::sync::Mutex<Option<Book>> = std::sync::Mutex::new(None); // until `load` takes it
 // once, when a world is loaded, before the maps go to the card
 pub fn load(told: &(dyn Fn(f32) + Sync)) {
-    downtown::load();
     TOWNS.get_or_init(|| {
         let t0 = Instant::now();
-        match book(landmap::dir().as_ref(), told) {
+        let kept = READY.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let b = kept.map_or_else(|| book(landmap::dir().as_ref(), told), Ok);
+        // (after the people: a world from before the city gets it together with them)
+        downtown::load();
+        match b {
             Ok(b) => {
                 let n = std::thread::available_parallelism().map_or(6, |n| n.get() * 3 / 4).clamp(2, 12);
                 let b = crate::today::first(landmap::dir().as_ref(), n).unwrap_or(b);
@@ -842,6 +850,23 @@ pub fn near(p: DVec2, r: f32) -> Vec<Solid> {
 // whether somebody can begin here: no house in the way
 pub fn clear(p: Vec2, r: f32) -> bool {
     out_whole(p, f32::MIN * 0.5, r, f32::MAX, 0.0) == Vec2::ZERO
+}
+// whether a building stands on this place of the world, be it a house of a village or one of the city
+pub fn built(p: DVec2) -> bool {
+    let city = downtown::get().is_some_and(|c| {
+        let q = c.mine(p);
+        c.city.lots.iter().any(|l| { let d = Vec2::from_angle(-l.way).rotate(q - Vec2::from(l.at)).abs(); d.x < l.half.0 && d.y < l.half.1 })
+    });
+    city || get().is_some_and(|t| t.at(p).any(|s| !s.deck && s.mine(p).abs().cmplt(s.half).all()))
+}
+// The nearest place to p where somebody can stand in the open: dry, not steep, nothing in the way and nothing overhead. `free`: what else there is to ask
+pub fn outdoors(p: Vec2, free: impl Fn(Vec2) -> bool) -> Option<Vec2> {
+    (0..40_000).map(|k| p + Vec2::from_angle(k as f32 * 2.3999632) * (k as f32).sqrt() * 1.5).find(|q| {
+        let (bed, water) = world::land(q.x, q.y);
+        let y = downtown::ground(q.x, q.y);
+        let steep = |d: Vec2| (downtown::ground(q.x + d.x, q.y + d.y) - y).abs() > 0.8;
+        bed > 0.5 && water < bed && clear(*q, 0.8) && out(*q, y, 0.8, 2.2, 0.3) == Vec2::ZERO && top(*q, f32::MAX).is_none_or(|t| t < y + 0.3) && !steep(Vec2::X) && !steep(Vec2::Y) && free(*q)
+    })
 }
 // the edge of a place, to arrive at: on a street or a path, outside every house, looking at its middle. `at` from the middle of the world
 pub fn arrive(at: DVec2, wide: f32) -> Option<(DVec2, f32)> {
