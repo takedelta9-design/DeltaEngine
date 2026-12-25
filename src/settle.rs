@@ -47,6 +47,27 @@ impl Scene {
     pub fn get_up(&mut self) {
         self.sits = false;
     }
+    // On something that drives (roads.rs): the hips there, over a floor that high, turned that way; on: how far they have sat down. Told anew in every
+    // step, before the people are stepped
+    pub fn rides(&mut self, at: Vec3, floor: f32, high: f32, way: f32, on: f32) {
+        let to = Vec2::new(at.x, at.z);
+        let by = to - self.place;
+        if let Some(m) = self.mover.as_mut() {
+            m.glide(by, 0.0);
+        }
+        self.place = to;
+        self.floor = floor;
+        self.act.reset_at(floor, to);
+        self.sits = true;
+        let at = crate::world::to_abs2(to);
+        self.settle = Some(Settle { at, high, way, lie: false, edge: (at, way), k: on.max(0.01) });
+    }
+    // and down from it, there
+    pub fn gets_off(&mut self, at: Vec3) {
+        let way = self.settle.map_or(self.world_facing(), |s| s.way);
+        (self.sits, self.settle) = (false, None);
+        self.place_world_high(Vec2::new(at.x, at.z), way, at.y);
+    }
     // instead of what a player's step works out for somebody who stands and walks
     pub fn step_seated(&mut self, dt: f32) {
         if self.steer.is_some_and(|w| w.go != Vec2::ZERO) {

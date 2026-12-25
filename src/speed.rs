@@ -215,8 +215,22 @@ pub fn run(r: &mut Renderer, start: Params) {
         Err(e) => println!("out/speed.txt could not be written: {e}"),
     }
 }
+// HOLDS=1: what lies in the memory of the card, by its names, the largest first
+fn holds(gpu: &crate::Gpu) {
+    let Some(r) = gpu.device.generate_allocator_report() else { return println!("HOLDS nothing is said about it") };
+    let mut by: std::collections::HashMap<&str, (u64, u32)> = Default::default();
+    for a in &r.allocations {
+        let e = by.entry(a.name.as_str()).or_default();
+        *e = (e.0 + a.size, e.1 + 1);
+    }
+    let mut l: Vec<_> = by.into_iter().collect();
+    l.sort_by_key(|e| std::cmp::Reverse(e.1.0));
+    println!("HOLDS {} MB in use, {} MB taken from the card", r.total_allocated_bytes >> 20, r.total_reserved_bytes >> 20);
+    l.iter().take(45).for_each(|e| println!("HOLDS {:6} MB {:5} x {}", e.1.0 >> 20, e.1.1, e.0));
+}
 // `treeworld townfilm <list>`: walks through the city with everybody who is about, as one sees it, in out/town_<name>.mp4. A line of the list:
-// name, spot of plans.rs, hour, seconds, metres a second (0, 1.4 or more), and how far the eyes turn from the left to the right, in degrees
+// name, spot of plans.rs, hour, seconds, metres a second (0, 1.4 or more), and how far the eyes turn from the left to the right, in degrees. Behind them
+// `drives` or `seat`: they get into what stands parked there and drive it, seen from behind or from the seat
 pub fn film(r: &mut Renderer, start: Params, list: &str) {
     use std::io::Write;
     let Some(t) = downtown::get() else { return println!("no city in this world") };
@@ -237,6 +251,19 @@ pub fn film(r: &mut Renderer, start: Params, list: &str) {
         while t0.elapsed().as_secs_f32() < 14.0 {
             g.picture([Wish::default(); 2]);
         }
+        let drives = matches!(w.get(6), Some(&"drives" | &"seat"));
+        let mut guide = None;
+        if drives {
+            let Some((at, way, make)) = roads::with(|r| r.stand_near(a, 160.0, &|_| true)) else { println!("nothing is parked near {}", w[1]); continue };
+            g.eyes = None;
+            g.go_to((at, way));
+            (0..20).for_each(|_| g.picture([Wish::default(); 2]));
+            let on = roads::gets_on(&mut g.me, &mut g.sc);
+            (0..80).for_each(|_| g.picture([Wish::default(); 2]));
+            if w[6] == "seat" { g.me.ride.iter_mut().for_each(|r| r.inside = true) }
+            guide = roads::with(|r| r.guide(0));
+            println!("DRIVES a {}: got on {on}, sits {:.1}, a way {}", make.sort().name, roads::with(|r| r.on(0)), guide.is_some());
+        }
         let mut ff = std::process::Command::new("ffmpeg")
             .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", g.r.w, g.r.h), "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", &format!("out/town_{}.mp4", w[0])])
             .stdin(std::process::Stdio::piped())
@@ -246,9 +273,10 @@ pub fn film(r: &mut Renderer, start: Params, list: &str) {
         let all = (secs * 60.0) as i32;
         for f in 0..all {
             let k = f as f32 / all as f32;
-            g.eyes = Some(Vec2::new(turn * (k * k * (3.0 - 2.0 * k) - 0.5), 0.03));
+            g.eyes = (!drives).then(|| Vec2::new(turn * (k * k * (3.0 - 2.0 * k) - 0.5), 0.03));
             g.keep = f % 2 == 0;
-            g.picture([Wish { ahead: (pace > 0.0) as u32 as f32, slowly: pace < 2.0, ..Default::default() }; 2]);
+            let (wheel, gas) = guide.as_mut().and_then(|g| roads::with(|r| r.steers(0, g))).unwrap_or_default();
+            g.picture([Wish { ahead: (pace > 0.0) as u32 as f32, slowly: pace < 2.0, wheel, gas, ..Default::default() }; 2]);
             if g.keep {
                 pipe.write_all(&g.r.frame_pixels()).unwrap();
             }
@@ -256,6 +284,10 @@ pub fn film(r: &mut Renderer, start: Params, list: &str) {
         g.keep = false;
         drop(pipe);
         ff.wait().unwrap();
+        println!("traffic {:?}, {} vehicles shown", roads::with(|r| r.count()), fleet::with(|f| f.seen().count()));
+        if std::env::var("HOLDS").is_ok() {
+            holds(&g.r.gpu);
+        }
         println!("FILM {}: {} people about, {:.1} m gone", w[0], g.npcs.npcs.len(), towns::off(world::to_abs2(g.sc.place), t.org + a.as_dvec2()).length());
     }
 }

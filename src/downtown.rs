@@ -182,6 +182,43 @@ impl Town {
         let land = world::terrain_h(p.x, p.y);
         self.floor(self.mine(world::to_abs2(p))).map_or(land, |h| h.max(land))
     }
+    // ---- for what drives. Places from the middle of the city
+    // how high it lies there, in the city or beside it
+    pub fn high(&self, p: Vec2) -> f32 {
+        self.stood(world::to_local2(self.org + p.as_dvec2()))
+    }
+    // whether that is where vehicles go
+    pub fn on_road(&self, p: Vec2) -> bool {
+        self.ground.under(&self.plan.mesh, p, f32::MAX).is_some_and(|u| matches!(u.1 & 255, streets::ROAD | streets::CROSSING))
+    }
+    // the ground for wheels and hooves
+    pub fn rolls(&self, p: Vec2) -> crate::drive::Under {
+        use crate::drive::Road;
+        let land = || { let q = world::to_local2(self.org + p.as_dvec2()); world::land(q.x, q.y) };
+        match self.ground.under(&self.plan.mesh, p, f32::MAX) {
+            Some((y, tag)) => crate::drive::Under { y, what: match streets::made_of(&self.city, tag) {
+                Under::Asphalt | Under::Concrete => Road::Asphalt,
+                Under::Setts | Under::Cobbles => Road::Setts,
+                Under::Flags => Road::Slabs,
+                Under::Gravel | Under::Rails => Road::Gravel,
+                Under::Earth => Road::Earth,
+                Under::Grass => Road::Grass,
+                Under::Water => Road::Water,
+            } },
+            None => { let (y, water) = land(); crate::drive::Under { y, what: if water > y + 0.1 { Road::Water } else { Road::Grass } } }
+        }
+    }
+    // what stands there and does not give way
+    pub fn walls_near(&self, p: Vec2, r: f32) -> Vec<crate::drive::Block> {
+        let n = (r / CELL).ceil() as i32;
+        let mut have: Vec<u32> = (-n..=n).flat_map(|i| (-n..=n).map(move |j| Vec2::new(i as f32, j as f32) * CELL)).flat_map(|d| self.solid.at(p + d).iter().copied()).collect();
+        have.sort_unstable();
+        have.dedup();
+        let near = have.iter().map(|k| (*k, &self.bodies[*k as usize])).filter(|b| b.1.mid.distance(p) < r + b.1.half.length());
+        near.flat_map(|(k, b)| b.parts().map(move |(low, high)| crate::drive::Block {
+            at: b.mid.as_dvec2(), way: b.way, half: b.half, low, high, what: if b.house { crate::cars::Struck::Wall } else { crate::cars::Struck::Thing(k) }, holds: f32::MAX, vel: Vec2::ZERO,
+        })).collect()
+    }
     // what it is made of under feet, wheels and hooves at p; None: they are on something else
     fn under(&self, p: Vec3) -> Option<Under> {
         let (y, tag) = self.ground.under(&self.plan.mesh, self.mine(world::to_abs2(Vec2::new(p.x, p.z))), p.y + 0.3)?;
@@ -192,7 +229,8 @@ impl Town {
         let on = self.solid.at(p).iter().map(|k| &self.bodies[*k as usize]).filter(|b| { let q = b.way.back(p - b.mid); q.x.abs() <= b.half.x && q.y.abs() <= b.half.y }).flat_map(|b| b.parts()).map(|p| p.1);
         // (where a slope begins a little over the land nobody fits in under it: up they go. In a river one may well be under a bridge)
         let low = self.floor(p).filter(|h| *h <= most || *h < most + LOW && !self.level.wet(p));
-        on.filter(|h| *h <= most).chain(low).max_by(f32::total_cmp)
+        let cars = crate::fleet::with(|f| f.top(p, most));
+        on.filter(|h| *h <= most).chain(low).chain(cars).max_by(f32::total_cmp)
     }
     // how far somebody round has to move to be clear of everything: see towns::out
     pub fn out(&self, p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
@@ -203,7 +241,7 @@ impl Town {
                 by += b.way.rotate(towns::push_out(b.way.back(p + by - b.mid), b.half, r));
             }
         }
-        by
+        by + crate::fleet::with(|f| f.out(p + by, y, r, tall, step))
     }
     // how far along a ray the first thing is
     pub fn hit(&self, o: Vec3, d: Vec3, far: f32) -> Option<f32> {
@@ -231,7 +269,7 @@ impl Town {
                 break;
             }
         }
-        best
+        crate::fleet::with(|f| f.hit(o, d, best.unwrap_or(far))).or(best)
     }
     // ---- for those who live there
     // Before the door of a building, on the pavement, and which way its front looks: there people come out of their flats and offices, which have no
@@ -591,6 +629,7 @@ pub struct Drawn {
     pipe_kit: wgpu::RenderPipeline,
     pipe_kit_casc: wgpu::RenderPipeline,
     pipe_kit_sun: wgpu::RenderPipeline,
+    cars: cardraw::Drawn,
     bytes: u64,
 }
 // what is drawn together: the ball round it, its triangles
@@ -700,7 +739,9 @@ impl Drawn {
         let pipe_cut = [pipe("city buildings from above", &building, "vs_facade", Some("fs_facade_cut"), &pb, l.depth.clone(), None), pipe("city things from above", &thing, "vs_kit", Some("fs_kit_cut"), &kb, l.depth.clone(), None)];
         let pipe_part_casc = pipe("city buildings shadow", &building, "vs_facade_casc", None, &pb, dark(wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 }), None);
         let pipe_part_sun = pipe("city buildings near shadow", &building, "vs_facade_sun", None, &pb, dark(Default::default()), None);
-        Some(Drawn { houses, floors, lights, parts, blocks, of, rooms: Default::default(), cut: Default::default(), pipe_cut, pipe_glass, corners, hour: 12.0.into(), pipe_part, pipe_rail, pipe_part_casc, pipe_part_sun, town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
+        let cars = cardraw::Drawn::new(gpu, l);
+        bytes += cars.bytes;
+        Some(Drawn { cars, houses, floors, lights, parts, blocks, of, rooms: Default::default(), cut: Default::default(), pipe_cut, pipe_glass, corners, hour: 12.0.into(), pipe_part, pipe_rail, pipe_part_casc, pipe_part_sun, town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
     }
     // The houses whose shops are drawn from now on, in place of what is painted behind their windows
     // cut: seen from above; seen: the house that is open then, counted from 1
@@ -836,6 +877,7 @@ pub struct Eye {
     which: wgpu::Buffer, // the things it sees, shape by shape
     queue: wgpu::Queue,
     seen: RefCell<Seen>,
+    cars: cardraw::Eye,
 }
 // the four sides of what a camera sees; places are counted from it
 pub fn sides(vp: Mat4) -> [Vec4; 4] {
@@ -866,7 +908,8 @@ impl Eye {
         let part_casc = which.iter().map(|w| group(&c.pipe_part_casc, &[&dim[..], &[entry(309, w.as_entire_binding())]].concat())).collect();
         let part_sun = suns.iter().map(|s| group(&c.pipe_part_sun, &[&dim[1..], &[entry(0, l.g.as_entire_binding()), entry(310, s.as_entire_binding())]].concat())).collect();
         let which = d.create_buffer(&wgpu::BufferDescriptor { label: Some("city things seen"), size: (c.town.stands.all.len().max(16) * 4 * 4) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Eye { ground, kit, cut, kit_casc, kit_sun, part, rail, glass, part_casc, part_sun, suns, which, queue: gpu.queue.clone(), seen: Default::default() }
+        let cars = cardraw::Eye::new(gpu, &c.cars, l, &light, &c.uniform);
+        Eye { cars, ground, kit, cut, kit_casc, kit_sun, part, rail, glass, part_casc, part_sun, suns, which, queue: gpu.queue.clone(), seen: Default::default() }
     }
     // what this camera sees. eye from the middle of the world, vp for places counted from it
     pub fn pick(&self, c: &Drawn, eye: glam::DVec3, vp: Mat4, far: f32) {
@@ -874,12 +917,14 @@ impl Eye {
         let me = Vec3::new(me.x, eye.y as f32, me.y);
         let sides = sides(vp);
         let sees = |mid: Vec3, wide: f32| sides.iter().all(|s| s.dot((mid - me).extend(1.0)) > -wide);
+        crate::fleet::with(|f| self.cars.pick(&c.cars, f.seen(), me, &sides, far));
         let mut o = self.seen.borrow_mut();
         o.ground.clear();
         for p in c.pieces.iter().filter(|p| p.mid.distance(me) - p.wide < far && sees(p.mid, p.wide)) {
             join(&mut o.ground, &p.i);
         }
         c.tell(&self.queue, lamps::hour());
+        self.queue.write_buffer(&c.uniform, 60, bytemuck::bytes_of(&lamps::round()));
         o.parts = Default::default();
         o.dark = Default::default();
         for (mid, wide, r) in &c.blocks {
@@ -980,6 +1025,14 @@ impl Eye {
             p.set_index_buffer(c.ground.1.slice(..), wgpu::IndexFormat::Uint32);
             o.ground.iter().for_each(|r| p.draw_indexed(r.clone(), 0, 0..1));
         }
+        self.cars.draw(&c.cars, p);
+    }
+    // the glass of the vehicles and the light of their lamps, after everything that can be seen through them; and how far they moved
+    pub fn clear(&self, c: &Drawn, p: &mut wgpu::RenderPass) {
+        self.cars.clear(&c.cars, p);
+    }
+    pub fn trail(&self, d: &wgpu::Device, c: &Drawn, e: &mut wgpu::CommandEncoder, depth: &wgpu::TextureView, to: &wgpu::TextureView) {
+        self.cars.trail(d, &c.cars, e, depth, to);
     }
     // the glass before the rooms, when those are drawn
     pub fn glass(&self, c: &Drawn, p: &mut wgpu::RenderPass) {
@@ -992,6 +1045,7 @@ impl Eye {
     }
     // into a cascade of the shadow maps
     pub fn shade(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
+        self.cars.shade(&c.cars, p, k);
         let o = self.seen.borrow();
         if !o.casc[k].is_empty() {
             p.set_pipeline(&c.pipe_kit_casc);
@@ -1005,9 +1059,11 @@ impl Eye {
     // into a map of the sun at close range (see towns::Homes::cast)
     pub fn sun(&self, q: &wgpu::Queue, k: usize, m: Mat4) {
         q.write_buffer(&self.suns[k], 0, bytemuck::cast_slice(&m.to_cols_array()));
+        self.cars.sun(q, k, m);
     }
     // what stands in the streets, whose trees move in the wind
     pub fn cast(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
+        self.cars.cast(&c.cars, p, k);
         let o = self.seen.borrow();
         if !o.casc[0].is_empty() {
             p.set_pipeline(&c.pipe_kit_sun);

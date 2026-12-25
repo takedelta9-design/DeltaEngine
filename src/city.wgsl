@@ -4,7 +4,7 @@ struct Town {
     org: vec4<f32>,          // where its middle lies in the world, and the height that heights in it count from
     grid: vec4<f32>,         // the squares of the lamps: where they begin, how wide one is, how many side by side
     sky: vec4<f32>,          // the map of the open sky: where it begins, 1 / how wide it is
-    now: vec4<f32>,          // what o'clock it is, what year, and the house that is opened to be seen into from above, counted from 1
+    now: vec4<f32>,          // what o'clock it is, what year, the house that is opened to be seen into from above, counted from 1, and the seconds the lights of the crossings go by
 }
 @group(0) @binding(300) var<uniform> town: Town;
 struct Lamp { at: vec4<f32>, col: vec4<f32>, way: vec4<f32> }      // place, how far it reaches | colour, how strong | the way it shines, how narrow

@@ -23,6 +23,14 @@ pub fn set_hour(h: f32) {
 pub fn hour() -> f32 {
     f32::from_bits(HOUR.load(Relaxed))
 }
+// the seconds the lights of the crossings go by, in their round of a minute: those who drive wait for what is seen (roads.rs)
+static ROUND: AtomicU32 = AtomicU32::new(0);
+pub fn set_round(s: f64) {
+    ROUND.store((s.rem_euclid(60.0) as f32).to_bits(), Relaxed);
+}
+pub fn round() -> f32 {
+    f32::from_bits(ROUND.load(Relaxed))
+}
 fn dice(seed: u32, n: u32) -> f32 {
     (worldsim::grid::hash(seed ^ n.wrapping_mul(0x9e37_79b9) ^ 0x1a3b) >> 8) as f32 / 16_777_216.0
 }

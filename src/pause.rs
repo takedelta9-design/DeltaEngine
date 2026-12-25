@@ -46,7 +46,7 @@ pub struct Info {
     pub two: bool, // there are two players
 }
 // what | keyboard and mouse | controller
-pub const CONTROLS: [(&str, &str, &str); 20] = [
+pub const CONTROLS: [(&str, &str, &str); 22] = [
     ("Move", "W A S D", "Left stick"),
     ("Look, reach, aim", "Pointer", "Right stick"),
     ("Run", "Shift", "L3"),
@@ -57,6 +57,8 @@ pub const CONTROLS: [(&str, &str, &str); 20] = [
     ("Put down", "G", "X, held"),
     ("Into the other hand", "F", "Y"),
     ("Look through the bag", "V", "Cross down"),
+    ("Get in and out, drive", "E, W A S D", "X, stick, RT, LT"),
+    ("Handbrake, horn, lamps", "Space, H, F", "X held, A, Y"),
     ("Fighting stance", "Right mouse", "LT"),
     ("Shove", "Left mouse", "RT"),
     ("Nearer, farther", "Wheel", "LB + right stick"),
@@ -144,7 +146,7 @@ impl Pause {
         }
         let mut y = top + 112.0 * size;
         if self.page == Page::Controls {
-            let step = 25.0 * size;
+            let step = 23.0 * size;
             for (i, t) in ["", "Keyboard and mouse", "Controller"].iter().enumerate() {
                 ui.text(x + [0.0, 0.44, 0.77][i] * w, y - 4.0 * size, 12.0 * size, true, t, dim(BRASS, 0.9));
             }

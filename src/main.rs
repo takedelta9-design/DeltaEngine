@@ -66,6 +66,19 @@ mod sound;
 mod clock;
 mod taa;
 mod trail;
+mod carbig;
+mod cardraw;
+mod carform;
+mod carmesh;
+mod carold;
+mod cars;
+mod drive;
+mod fleet;
+mod horses;
+mod steer;
+mod traffic;
+mod ride;
+mod roads;
 mod motes;
 mod tex;
 mod tour;
@@ -256,7 +269,7 @@ fn init_gpu() -> Gpu {
     // before the game is written down (card_lost). Any other error is fatal, as it is by default
     device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| {
         if CARD_LOST.get().is_none() {
-            panic!("wgpu error: {e}");
+            panic!("wgpu error: {e:?}");
         }
     }));
     Gpu { instance, adapter, device, queue, name }
@@ -1722,6 +1735,7 @@ impl Renderer {
             p.set_pipeline(&self.pipe_sky);
             p.set_bind_group(0, &self.bg_sky, &[]);
             p.draw(0..3, 0..1);
+            if let Some(h) = &self.homes { h.clear(&mut p) }
             self.prof.mark_in(&mut p, "sky");
         }
         // Volumetric clouds post-resolve: reads MSAA depth to skip all occluded pixels without frag_depth writes
@@ -1774,6 +1788,7 @@ impl Renderer {
             if let Some(b) = self.birds.borrow().as_ref() {
                 b.trail(&mut e, &self.taa.trail);
             }
+            if let Some(h) = &self.homes { h.trail(d, &mut e, &self.depth, &self.taa.trail) }
         }
         self.lamps.draw(d, &mut e, &self.depth, &self.hdr_view);
         // smoke, leaves, insects, breath and dust over the scene
@@ -2282,8 +2297,9 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             view_formats: &[],
         })
     };
-    // (thin branches suffer from being pressed: only where half is enough)
-    let half = tex::half();
+    // (thin branches suffer from being pressed: only where half is enough, or where a city needs the room on a card of 8 GB: few of them stand near there)
+    let city = std::path::Path::new(&landmap::dir()).join("city.bin").exists();
+    let half = tex::half() || city && view::room(d).is_some_and(|r| r < 10_000_000_000);
     let alb_tex = mk_tex(if half { wgpu::TextureFormat::Bc7RgbaUnormSrgb } else { wgpu::TextureFormat::Rgba8UnormSrgb }, "albedo atlas");
     let ndm_tex = mk_tex(if half { wgpu::TextureFormat::Bc7RgbaUnorm } else { wgpu::TextureFormat::Rgba8Unorm }, "normal/depth atlas");
     let aux_tex = mk_tex_fmt(d, wgpu::TextureFormat::Bc4RUnorm, "impostor AO atlas");
@@ -4347,6 +4363,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             for s in std::iter::once(&mut self.me).chain(self.other.as_deref_mut()) {
                 s.pos += by3;
                 s.focus += by3;
+                s.ride.iter_mut().for_each(|r| r.at += by3);
                 s.trunks_at += by;
                 s.trample.shift(by);
             }
@@ -4621,6 +4638,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 ahead: w.ahead + k(KeyCode::KeyW) - k(KeyCode::KeyS),
                 side: w.side + k(KeyCode::KeyD) - k(KeyCode::KeyA),
                 up: w.up + k(KeyCode::Space) - k(KeyCode::ControlLeft),
+                wheel: w.wheel + k(KeyCode::KeyD) - k(KeyCode::KeyA),
+                gas: w.gas + k(KeyCode::KeyW) - k(KeyCode::KeyS),
+                hand: w.hand || k(KeyCode::Space) > 0.0,
                 fast: w.fast || self.shift(),
                 slowly: w.slowly && ![KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD].iter().any(|c| self.keys.contains(c)),
                 pointer: (glam::Vec2::new((self.mouse.0 - vp.x) / vp.w, (self.mouse.1 - vp.y) / vp.h), vp.w / vp.h),
@@ -4639,12 +4659,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 let near = self.npcs.npcs.iter().filter(|n| n.hero_slot.is_some()).map(|n| (n, n.scene.world_hips().distance_squared(hips))).filter(|n| n.1 < 196.0);
                 touch = self.me.trample.touch(sc.world_touch_spheres(), near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|n| n.0.scene.world_touch_spheres()));
             }
+            let fov = self.params.get("fov");
             let (Some(r), me, player) = (&mut self.r, &mut self.me, self.player.as_ref().map(|p| &p.0)) else { return };
             me.above.inside(player.and_then(|p| inside::at(p.place, p.act.ground())).map(|i| (i.0, i.1)), dt);
             let npcs = &self.npcs;
             r.eye(me.who, |r| {
                 r.touch.set(touch);
-                r.fov.set(if over { above::FOV } else { 0.0 });
+                r.fov.set(if over || me.ride.is_some() { me.fov(fov) } else { 0.0 });
                 r.focus.set(player.map(|p| world::to_abs2(p.place)).filter(|p| towns::off(*p, glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)).length() < 90.0));
                 r.cut.set(match player {
                     Some(sc) if over => me.above.cut(sc.world_hips(), sc.act.ground(), cam.pos),

@@ -97,7 +97,7 @@ fn fs_kit_dark(in: KS) {
 // the lights of a crossing go round, as streets.rs has it (`light`). which: 0 red, 1 amber, 2 green, 3 stop, 4 walk
 fn signal_on(which: u32, own: u32) -> f32 {
     // (people walk while the other cars drive)
-    let t = g.cam_pos.w + f32(own & 63u) + 30.0 * f32(((own >> 8u) & 1u) + select(0u, 1u, which >= 3u));
+    let t = town.now.w + f32(own & 63u) + 30.0 * f32(((own >> 8u) & 1u) + select(0u, 1u, which >= 3u));
     let a = t - floor(t / 60.0) * 60.0;
     // the last seconds they are told to wait
     if (which == 4u) { return select(0.0, 1.0, a < 19.0); }

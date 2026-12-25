@@ -21,7 +21,7 @@ pub struct Seat {
     pub focus: Vec3,
     pub orbit_dist: f32,
     pub arm: f32, // how far back the camera over the shoulder is at this moment
-    pub follow: above::Follow,
+    pub trail: above::Follow,
     pub above: above::Above,
     // how they go
     pub walking: bool, // else they fly
@@ -35,6 +35,7 @@ pub struct Seat {
     pub death_i: usize,
     pub talk: ui_talk::Talk,
     pub seat: Option<folk::Seat>, // they sit there
+    pub ride: Option<ride::Ride>, // what they steer in place of their legs, or sit in
     // what lies and stands round them
     pub trunks_at: Vec2,
     pub trunks_asked: Option<(Asked, Option<Asked>)>, // what stands and what lies about
@@ -56,6 +57,9 @@ pub struct Wish {
     pub ahead: f32,
     pub side: f32,
     pub up: f32, // in flight
+    pub wheel: f32, // and at a wheel (ride.rs): right of the middle, and the pedals: forwards 1, the brake and backwards -1
+    pub gas: f32,
+    pub hand: bool, // the brake one pulls: Space or X, as long as it is held
     pub fast: bool,
     pub slowly: bool, // the stick is only pushed a little
     pub guard: bool,  // the fighting stance: facing ahead, never faster than a jog
@@ -92,8 +96,8 @@ pub struct Came {
 impl Seat {
     pub fn new(who: usize, above: above::Above) -> Seat {
         Seat {
-            who, pos: Vec3::ZERO, yaw: std::f32::consts::FRAC_PI_2, pitch: -0.18, focus: Vec3::ZERO, orbit_dist: 3.6, arm: 3.6, follow: Default::default(), above,
-            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), seat: None,
+            who, pos: Vec3::ZERO, yaw: std::f32::consts::FRAC_PI_2, pitch: -0.18, focus: Vec3::ZERO, orbit_dist: 3.6, arm: 3.6, trail: Default::default(), above,
+            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), seat: None, ride: None,
             trunks_at: Vec2::ZERO, trunks_asked: None, astray: false, arrived: 99, lifted: 0, trample: Default::default(), prev_ragdoll: "anim",
             last_key: None, said: (String::new(), 0.0), dead: 0.0, world_key: [0.0; params::WORLD_KEY_LEN], fade: 0.0,
         }
@@ -102,7 +106,7 @@ impl Seat {
     pub fn behind(&mut self, sc: &Scene) {
         self.focus = sc.world_hips() + Vec3::Y * 0.42;
         self.pos = self.focus + Vec3::new(0.0, 0.85, -3.5);
-        (self.walking, self.trunks_at) = (true, sc.place);
+        (self.walking, self.ride, self.trunks_at) = (true, None, sc.place);
     }
     // seen from above, on foot
     pub fn over(&self) -> bool {
@@ -117,7 +121,7 @@ impl Seat {
         if self.walking { (-1.15, 0.85) } else { (-1.55, 1.55) }
     }
     pub fn fov(&self, set: f32) -> f32 {
-        if self.over() { above::FOV } else { set }
+        if self.over() { above::FOV } else { self.ride.as_ref().map_or(set, |r| r.fov(set)) }
     }
     // the right stick: they look round. From above it says where they look and aim; with LB held that view comes closer and goes away
     pub fn look(&mut self, pad: &Pad, dt: f32) {
@@ -167,7 +171,10 @@ impl Seat {
                 o.push(("X", Press::Use));
                 self.x_held = 0.0;
             } else if self.x_held > 0.35 {
-                o.push(("X, held", Press::Down));
+                // (at a wheel it is the brake that is held)
+                if self.ride.is_none() {
+                    o.push(("X, held", Press::Down));
+                }
                 self.x_held = 0.0;
             }
         }
@@ -183,6 +190,9 @@ impl Seat {
             ahead: pad.ly,
             side: pad.lx,
             up: pad.rt - pad.lt,
+            wheel: pad.lx,
+            gas: pad.rt - pad.lt,
+            hand: pad.down(BTN_X),
             fast: self.runs || (!self.walking && pad.down(BTN_L3)),
             slowly: pad.connected && push > 0.05 && push < 0.52,
             guard: self.rmb_down || pad.connected && pad.lt > 0.35,
@@ -200,6 +210,15 @@ impl Seat {
         if !self.walking {
             self.fly(w, dt);
             return self.pos;
+        }
+        if let Some(r) = &mut self.ride {
+            // (their person sits)
+            r.asks = *w;
+            let near = r.seated().unwrap_or(self.focus - fwd * r.back(self.orbit_dist));
+            if !still {
+                sc.set_world_steer(Vec2::ZERO, None, 1, (near, fwd));
+            }
+            return if self.over() { self.above.as_near(self.focus) } else { near };
         }
         let over = self.over();
         let fwd_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
@@ -238,6 +257,19 @@ impl Seat {
         }
         near
     }
+    // the middle of their picture goes with what they drive
+    pub fn follow(&mut self, dt: f32) {
+        let over = self.over();
+        let Some(r) = &mut self.ride else { return };
+        let yaw = r.step(self.yaw, dt);
+        self.focus = r.middle(over, self.above.far);
+        if over {
+            self.above.fast = r.fast();
+            self.above.step(self.focus, false, dt);
+        } else {
+            self.yaw = yaw;
+        }
+    }
     pub fn fly(&mut self, w: &Wish, dt: f32) {
         let (fwd, right) = self.ways();
         let alt = (self.pos.y - world::land(self.pos.x, self.pos.z).0).max(1.0);
@@ -249,11 +281,18 @@ impl Seat {
     // The camera of this picture, once the step has been made
     pub fn see(&mut self, sc: Option<&Scene>, dt: f32) -> Cam {
         let (fwd, _) = self.ways();
-        let Some(sc) = sc.filter(|_| self.walking) else { return Cam { pos: self.pos, fwd } };
+        if !self.walking || sc.is_none() && self.ride.is_none() {
+            return Cam { pos: self.pos, fwd };
+        }
         let over = self.over();
-        let mut eye = if over { self.above.eye(self.focus) } else { self.focus - fwd * self.orbit_dist };
+        if let Some(eye) = self.ride.as_ref().and_then(|r| r.seated()).filter(|_| !over) {
+            self.pos = eye;
+            return Cam { pos: eye, fwd };
+        }
+        let back = self.ride.as_ref().map_or(self.orbit_dist, |r| r.back(self.orbit_dist));
+        let mut eye = if over { self.above.eye(self.focus) } else { self.focus - fwd * back };
         if !over {
-            let room = sc.stage.ray(self.focus, -fwd, self.orbit_dist + 0.15).map_or(self.orbit_dist, |hit| (hit.distance(self.focus) - 0.15).max(0.55));
+            let room = sc.and_then(|sc| sc.stage.ray(self.focus, -fwd, back + 0.15)).map_or(back, |hit| (hit.distance(self.focus) - 0.15).max(0.55));
             self.arm = above::arm(self.arm, room, dt);
             eye = self.focus - fwd * self.arm;
         }
@@ -299,6 +338,18 @@ impl Table<'_> {
         if sc.hunger.dead() {
             return (None, None);
         }
+        if let Some(r) = &mut me.ride {
+            if let (Press::Crouch | Press::Pace, true) = (p, r.eye.is_some()) {
+                r.inside ^= true;
+                return (None, None);
+            }
+            // (Space is the handbrake; the controller has X for that, and A is free)
+            let p = if matches!(p, Press::Jump) && key == "A" { Press::Hop } else { p };
+            if let Some(did) = roads::pressed(me, p) {
+                me.last_key = Some((key.to_string(), did.into(), now));
+            }
+            return (None, None);
+        }
         if let (Press::Use | Press::Jump | Press::Hop | Press::Crouch, true) = (p, sc.settle.is_some()) {
             sc.get_up();
             me.last_key = Some((key.to_string(), "Gets up".into(), now));
@@ -312,6 +363,10 @@ impl Table<'_> {
             if let Some(k) = folk::before(self.npcs, sc) {
                 me.talk.begin(self.folk, self.npcs, k);
                 me.last_key = Some((key.to_string(), "Talk".into(), now));
+                return (None, None);
+            }
+            if sc.act.near.is_none() && sc.act.hands.open() == [true; 2] && roads::gets_on(me, sc) {
+                me.last_key = Some((key.to_string(), "Gets on".into(), now));
                 return (None, None);
             }
             if let Some(s) = seat(self.folk, sc) {
@@ -402,6 +457,7 @@ impl Table<'_> {
             self.sc.set_world_steer(Vec2::ZERO, None, 1, (self.me.pos, fwd));
         }
         came.ticked = true;
+        roads::step(self, &w, &mut came, dt);
         self.folk.tick(self.npcs, self.sc, self.st, dt, self.me.over());
         if self.me.walking {
             self.talks(&mut came, dt);
@@ -428,7 +484,8 @@ impl Table<'_> {
     // what the step did to one of them, and the middle of their picture
     fn felt(&mut self, came: &mut Came, npc_hit: f32, dt: f32) {
         let (me, sc) = (&mut *self.me, &mut *self.sc);
-        let mut shake = |a: f32, b: f32, secs: f32| came.rumble.push((me.who, a, b, secs));
+        let who = me.who;
+        let mut shake = |a: f32, b: f32, secs: f32| came.rumble.push((who, a, b, secs));
         if let Some(f) = sc.act.hands.struck.take() {
             let hit = self.npcs.shoved(sc, f);
             let harm = std::mem::take(&mut sc.act.hands.harm);
@@ -451,8 +508,14 @@ impl Table<'_> {
             me.seat = None;
             self.folk.sits_no_more(me.who);
         }
-        let target = sc.world_hips() + Vec3::Y * 0.42;
-        me.focus = me.follow.step(me.focus, target, me.over(), dt);
+        if let Some(r) = &mut me.ride {
+            r.two = self.other.is_some();
+            me.follow(dt);
+        } else {
+            let target = sc.world_hips() + Vec3::Y * 0.42;
+            me.above.fast = 0.0;
+            me.focus = me.trail.step(me.focus, target, me.over(), dt);
+        }
         let bump = sc.stage.bump.length().max(npc_hit);
         if bump > 1.5 {
             let kv = ((bump - 1.3) / 3.5).clamp(0.25, 0.92);
@@ -502,11 +565,16 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
     let talks = me.talk.open() || me.talk.show > 0.02;
     let (hint, mark) = match folk::before(npcs, p).filter(|_| p.act.hands.idle()) {
         _ if talks => (None, None),
+        _ if me.ride.is_some() => (None, None),
         _ if p.settle.is_some() => (Some(("Get up", String::new(), true)), None),
         Some(k) => {
             let (n, f) = (&npcs.npcs[k], npcs.npcs[k].folk.as_ref().unwrap());
             let who = if folk.known.contains_key(&f.who) { f.name.clone() } else if f.woman { "the woman".into() } else { "the man".into() };
             (Some(("Talk to", who, true)), on(n.scene.world_head() + Vec3::Y * 0.26))
+        }
+        None if p.act.near.is_none() && p.act.hands.open() == [true; 2] && roads::with(|r| r.hint(p)).is_some() => {
+            let (does, what) = roads::with(|r| r.hint(p)).unwrap();
+            (Some((does, what.to_string(), true)), None)
         }
         None => match seat(folk, p) {
             Some(s) => { let at = world::to_local2(s.1.at); (Some(("Sit down", String::new(), true)), on(Vec3::new(at.x, p.act.ground() + s.1.high, at.y))) }

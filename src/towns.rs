@@ -1305,6 +1305,13 @@ impl Homes {
     pub fn glass(&self, p: &mut wgpu::RenderPass) {
         self.city.iter().for_each(|(c, e)| e.glass(c, p));
     }
+    // glass, after everything that can be seen through it, the sky as well; and how far what drives has moved since the picture before (trail.rs)
+    pub fn clear(&self, p: &mut wgpu::RenderPass) {
+        self.city.iter().for_each(|(c, e)| e.clear(c, p));
+    }
+    pub fn trail(&self, d: &wgpu::Device, e: &mut wgpu::CommandEncoder, depth: &wgpu::TextureView, to: &wgpu::TextureView) {
+        self.city.iter().for_each(|(c, s)| s.trail(d, c, e, depth, to));
+    }
     // into a cascade of the shadow maps (without rays)
     pub fn shade(&self, p: &mut wgpu::RenderPass, c: usize) {
         if let Some((t, e)) = &self.city {

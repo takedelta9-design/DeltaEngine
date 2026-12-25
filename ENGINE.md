@@ -34,6 +34,7 @@ On foot: WASD, Shift run, X walk or jog, Space jump / leap over / get up onto, H
 hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing, with the left one a blow. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
 B mannequin, R reset, F3 what is being played. Controller: A jump, B crouch, X use (held: put down), Y other hand, LT stance, RT shove, LB strafe, L3 run, cross left inventory, Back the map,
 cross down look through the bag, Menu the pause. P and O: people.
+In a vehicle: WASD, Space handbrake, H horn, F lamps, C from the seat or from behind, E off.
 One key does one thing: every one goes through `Table::press` (seat.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).
 F4 walks or flies. Flying: WASD + mouse, Shift fast, Space / Ctrl up / down. Arrow keys: height and direction of the sun.
 **Esc** pauses (`pause.rs`): nobody is stepped, `App::clock` stands, the picture alone goes on. Settings are the ones of the start screen (`front::OPTIONS`); the list of controls is `pause::CONTROLS`.
@@ -749,6 +750,15 @@ It does not show what a picture looks like.
 - **Where to add**: a thing beside a street: a `Kind` and its shape in `kit.rs`, a place in `stands.rs`. A sort of building: `Build` in `city.rs`, then `style` and `build` in `facades.rs`. A material: `surfaces.rs`.
 - Checks (none needs a card or a world): the tests in each of these files; `WORLD=<folder>` runs those with real plans as well.
 - Missing: bridges over a motorway (no street crosses one, `City::faults` would find it). The city is read once, with the world: a game that runs does not take another one.
+
+### Vehicles and traffic (2026-12-25; `roads.rs` puts it together; the plan: `docs/CARS_AND_TRAFFIC.md`)
+- **Who knows what.** `cars.rs`: which sorts there are and in which years (a `Make` is one number). `carform.rs`, `carold.rs`, `carbig.rs` make their shapes, `cardraw.rs` and `cars.wgsl` draw them; the shapes are kept in `cache/vehicles.bin`.
+  `drive.rs`: a car with an engine (`Rig`); `horses.rs`: a team; `steer.rs`: somebody at the wheel of either (`AtWheel`), and doors and seats. `fleet.rs`: where every vehicle is in this picture; feet, cameras and drivers ask there.
+  `worldsim/src/lanes.rs`: lanes, turns, lights and the ways through the city; `traffic.rs`, `traffic/`: who drives where at what hour. `ride.rs`: the camera and the keys of whoever sits in one.
+- `roads::step` runs once in every step of the world, before the people. The traffic goes by the clock of the people, and the lights that are drawn by that of the traffic (`lamps::set_round`).
+- One a player takes is taken out of the traffic (`Traffic::takes`), and given back when it stands (`gives`). One that is hit hard is a `Loose` until it rests.
+- `treeworld townfilm <list>` with `drives` or `seat` at the end of a line films a drive: `Guide` steers by lanes and lights. HOLDS=1 says what lies in the card's memory.
+- The sound of them is in `sound.rs` (`motors`): five voices that go on, and what bangs once (`roads::Bang`).
 
 ### Shops of the city (`shops.rs`)
 - Behind every shop front of `facades.rs` lie a sales room and, where the building is deep enough, a store room. `towns.rs` has each shop as a house of its own (`Solid::shop`), so doors, hands, those who work there, goods and the saved game know it like any other house. Plan and furniture are made when somebody comes near.

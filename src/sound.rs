@@ -325,6 +325,24 @@ pub struct Air {
     pub river: f32,
     pub river_side: f32,
     pub crickets: f32,
+    pub motors: [Motor; MOTORS],
+}
+// a vehicle, or what is left of the sound of one
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Motor {
+    pub loud: f32,  // its engine
+    pub hz: f32,    // how many times a second it fires
+    pub gas: f32,   // 0..1: it growls
+    pub old: f32,   // 0..1: how much it rattles
+    pub rolls: f32, // its wheels on the road
+    pub fast: f32,  // m/s
+    pub side: f32,  // -1 left .. 1 right
+}
+const MOTORS: usize = 5;
+impl Motor {
+    fn list(&self) -> [f32; 7] {
+        [self.loud, self.hz, self.gas, self.old, self.rolls, self.fast, self.side]
+    }
 }
 impl Air {
     fn list(&self) -> [f32; 10] {
@@ -377,12 +395,13 @@ struct Mixer {
     beds: [[Filter; LANES]; 2],
     drops: [(f32, f32); 2],
     clock: f64,
+    motors: [([f32; 7], [f32; 7], [f32; 2], [Filter; 3]); MOTORS], // what is asked for, what is, how far round the crank is, and what its box and the road make of it
     gust: f32,
     pink: [[f32; 3]; 2],
 }
 impl Mixer {
     fn new(rate: f32) -> Mixer {
-        Mixer { rate, to: [0.0; 10], now: [0.0; 10], voices: Vec::with_capacity(VOICES), dice: Dice(0x2545_f491), beds: Default::default(), drops: Default::default(), clock: 0.0, gust: 0.0, pink: Default::default() }
+        Mixer { rate, to: [0.0; 10], now: [0.0; 10], voices: Vec::with_capacity(VOICES), dice: Dice(0x2545_f491), beds: Default::default(), motors: Default::default(), drops: Default::default(), clock: 0.0, gust: 0.0, pink: Default::default() }
     }
     fn say(&mut self, s: Said) {
         if self.voices.len() < VOICES {
@@ -457,6 +476,28 @@ impl Mixer {
             let shut = f[8].run(out, 16000.0 * (1.0 - roof) * (1.0 - roof) + 1100.0, 0.7, r).0;
             o[e] = shut * (1.0 - 0.30 * roof);
         }
+        // engines and wheels. (An engine answers the pedal faster than the wind turns)
+        for (to, now, round, f) in &mut self.motors {
+            for (n, t) in now.iter_mut().zip(&*to) {
+                *n += (t - *n) * dt * 11.0;
+            }
+            let [loud, hz, gas, old, rolls, fast, side] = *now;
+            if loud.max(rolls) < 0.0005 { continue }
+            let w = (self.dice.next() * 2.0 - 1.0) * even;
+            round[0] = (round[0] + hz * dt).fract();
+            round[1] = (round[1] + hz * 0.25 * dt).fract();
+            // every fourth stroke is a little stronger than the others, and none is quite like the last
+            let beat = 1.0 + (0.12 + 0.25 * old) * (round[1] * TAU).sin();
+            let stroke = (-round[0] * (5.0 - 2.0 * gas)).exp() * beat - 0.2;
+            let low = f[0].run(stroke + w * stroke.max(0.0) * (0.15 + 0.35 * old + 0.2 * gas), 160.0 + hz * 2.2 + 900.0 * gas, 0.8, r).0;
+            let growl = f[1].run(stroke, 420.0 + hz * 3.0, 1.6, r).1 * (0.10 + 0.35 * gas + 0.25 * old);
+            let road = f[2].run(w, 260.0 + 34.0 * fast + 300.0 * old, 0.6, r).1 * (1.0 + old * 0.8 * (round[1] * TAU * 2.0).sin());
+            let s = (low + growl) * loud + road * rolls;
+            let two = sides(side);
+            for e in 0..2 {
+                o[e] += s * two[e] * (1.0 - 0.55 * roof);
+            }
+        }
         for v in &mut self.voices {
             v.t += dt;
             if v.t < 0.0 {
@@ -521,6 +562,7 @@ fn feed(m: &mut Mixer, post: &Mutex<Post>) {
     // (it does not wait for the game: then the news come with the next piece)
     if let Ok(mut p) = post.try_lock() {
         m.to = p.air.list();
+        m.motors.iter_mut().zip(&p.air.motors).for_each(|(m, a)| m.0 = a.list());
         p.said.drain(..).for_each(|s| m.say(s));
     }
 }
@@ -716,6 +758,8 @@ pub struct Sound {
     pub stirred: Vec<motes::Stir>, // what hit the ground, for the picture (motes.rs)
     doors: HashMap<inside::Key, f32>,
     drops: Vec<f32>, // how fast each thing fell a frame ago
+    slots: [(u32, f32); MOTORS], // whose engine each of the voices is, and for how long it has been quiet
+    hoofs: HashMap<u32, f32>, // how far each team is to its next hoofbeat
     ways: Option<HashMap<(i32, i32), Vec<Way>>>,
 }
 impl Sound {
@@ -726,7 +770,7 @@ impl Sound {
             let p = post.clone();
             let _ = std::thread::Builder::new().name("sound".into()).spawn(move || play(p));
         }
-        Sound { post, on, dice: Dice(0x9e37_79b9), ears: vec![], roof: false, look: 0.0, air: Air::default(), trying: Trying::default(), warm: 10.0, own: Own::default(), second: Own::default(), others: HashMap::new(), worked: HashMap::new(), quiet: 0.0, stirred: vec![], doors: HashMap::new(), drops: vec![], ways: None }
+        Sound { post, on, slots: Default::default(), hoofs: HashMap::new(), dice: Dice(0x9e37_79b9), ears: vec![], roof: false, look: 0.0, air: Air::default(), trying: Trying::default(), warm: 10.0, own: Own::default(), second: Own::default(), others: HashMap::new(), worked: HashMap::new(), quiet: 0.0, stirred: vec![], doors: HashMap::new(), drops: vec![], ways: None }
     }
     // the one of the two who hears it best
     fn near(&self, at: Vec3) -> Option<Ear> {
@@ -829,7 +873,7 @@ impl Sound {
         for k in 0..self.ears.len() {
             self.around(n, k);
             let a = self.air;
-            air = Air { sea: a.sea.max(air.sea), river: a.river.max(air.river), leaves: a.leaves.max(air.leaves), sea_side: if a.sea >= air.sea { a.sea_side } else { air.sea_side }, river_side: if a.river >= air.river { a.river_side } else { air.river_side }, ..a };
+            air = Air { motors: a.motors, sea: a.sea.max(air.sea), river: a.river.max(air.river), leaves: a.leaves.max(air.leaves), sea_side: if a.sea >= air.sea { a.sea_side } else { air.sea_side }, river_side: if a.river >= air.river { a.river_side } else { air.river_side }, ..a };
         }
         self.air = air;
     }
@@ -881,6 +925,79 @@ impl Sound {
             self.stirred.extend(motes::Stir::of(p, g, hit, r.weather.get().wet));
         }
     }
+    // vehicles: engines and wheels all the time, hooves one by one, and what bangs
+    fn motors(&mut self, n: &Now) {
+        let ears: Vec<Vec3> = self.ears.iter().map(|e| e.at).collect();
+        let (all, bangs) = crate::roads::with(|r| (r.noises(&ears, 70.0), std::mem::take(&mut r.bangs)));
+        if n.still || n.dt <= 0.0 {
+            self.air.motors.iter_mut().for_each(|m| (m.loud, m.rolls) = (0.0, 0.0));
+            return;
+        }
+        // who is heard keeps their voice; a voice falls silent before it is somebody else's
+        let heard = &all[..all.len().min(MOTORS)];
+        for k in 0..MOTORS {
+            let (id, quiet) = self.slots[k];
+            if !heard.iter().any(|h| h.id == id) {
+                (self.air.motors[k].loud, self.air.motors[k].rolls) = (0.0, 0.0);
+                self.slots[k].1 = quiet + n.dt;
+                let new = heard.iter().find(|h| self.slots.iter().all(|s| s.0 != h.id));
+                if let Some(h) = new.filter(|_| id == 0 || quiet > 0.4) { self.slots[k] = (h.id, 0.0) }
+            }
+        }
+        for h in heard {
+            let (Some(k), Some(ear)) = (self.slots.iter().position(|s| s.0 == h.id), self.near(h.at)) else { continue };
+            self.slots[k].1 = 0.0;
+            let (to, sort) = (h.at - ear.at, h.make.sort());
+            let d = to.length();
+            let g = if h.own && d < 9.0 { 0.55 } else { 1.0 / (1.0 + (d / 9.0).powi(2)) };
+            let heavy = sort.kg > 2200.0;
+            // (four cylinders, six in what is heavy; they got quieter with the years)
+            let old = ((1965.0 - sort.years.0 as f32) / 60.0).clamp(0.0, 1.0);
+            let engine = h.rpm > 0.0;
+            self.air.motors[k] = Motor {
+                loud: if engine { g * (0.20 + 0.22 * h.gas + 0.12 * old + 0.12 * heavy as u32 as f32) } else { 0.0 },
+                hz: if engine { h.rpm / 60.0 * if heavy { 3.0 } else { 2.0 } } else { self.air.motors[k].hz },
+                gas: h.gas,
+                old: if engine { old } else { 1.0 },
+                rolls: g * (h.v / if engine { 28.0 } else { 7.0 }).min(1.2) * if h.make.sort().kg < 40.0 { 0.03 } else { 0.30 },
+                fast: h.v,
+                side: to.dot(ear.right) / d.max(2.5) * 0.9,
+            };
+        }
+        // a walk has four beats, a trot two
+        self.hoofs.retain(|id, _| all.iter().any(|h| h.id == *id));
+        for h in all.iter().filter(|h| matches!(h.make.sort().pull, crate::cars::Pull::Horses(_)) && h.v > 0.25).take(4) {
+            let two = matches!(h.make.sort().pull, crate::cars::Pull::Horses(k) if k > 1);
+            let p = self.hoofs.entry(h.id).or_insert(0.0);
+            *p += h.v / if h.v < 2.3 { 0.45 } else { 1.15 } * if two { 1.7 } else { 1.0 } * n.dt;
+            if *p >= 1.0 {
+                *p = self.dice.in_(-0.12, 0.12);
+                let (f, l) = (self.dice.in_(0.86, 1.16), self.dice.in_(0.7, 1.0));
+                let c = Cry::new().with(Whistle, 0.0, 0.045, 820.0 * f, 610.0 * f, 0.34 * l, 0.02).with(Whistle, 0.0, 0.07, 210.0 * f, 130.0, 0.30 * l, 0.02).with(Hiss(1.6), 0.0, 0.03, 2300.0 * f, 1500.0, 0.30 * l, 0.02);
+                self.say(h.at, c, 0.8, 9.0, false);
+            }
+        }
+        use crate::roads::Bang;
+        for (at, b) in bangs {
+            let c = Cry::new();
+            let (c, loud, reach) = match b {
+                Bang::Door => (c.with(Hiss(3.0), 0.0, 0.03, 1900.0, 1500.0, 0.3, 0.05).with(Whistle, 0.03, 0.13, 125.0, 70.0, 0.8, 0.02).with(Hiss(0.8), 0.03, 0.08, 700.0, 350.0, 0.6, 0.02), 0.8, 7.0),
+                Bang::Horn(t) => { let f = 440.0 / (0.8 + 0.2 * t); (c.with(Throat(1100.0, 2300.0, 0.05), 0.0, 0.5, f, f, 0.55, 0.05).with(Throat(1300.0, 2600.0, 0.05), 0.0, 0.5, f * 1.25, f * 1.25, 0.45, 0.05), 1.0, 25.0) }
+                Bang::Call => (c.with(Throat(600.0, 1200.0, 0.3), 0.0, 0.22, 170.0, 230.0, 0.7, 0.2).with(Throat(700.0, 1100.0, 0.3), 0.24, 0.3, 220.0, 140.0, 0.6, 0.2), 0.9, 12.0),
+                Bang::Crash(v) => {
+                    let h = (v / 7.0).clamp(0.12, 1.3);
+                    let mut c = c.with(Whistle, 0.0, 0.22, 95.0, 45.0, 1.0 * h, 0.01).with(Hiss(0.6), 0.0, 0.30, 1500.0, 500.0, 0.9 * h, 0.01);
+                    // tin, and from some speed on glass
+                    for _ in 0..if v > 4.0 { 8 } else { 3 } {
+                        let f = self.dice.in_(900.0, if v > 4.0 { 5200.0 } else { 2200.0 });
+                        c = c.with(Hiss(6.0), self.dice.in_(0.0, 0.35), self.dice.in_(0.04, 0.16), f, f * 0.9, self.dice.in_(0.15, 0.4) * h, 0.02);
+                    }
+                    (c, 1.0, 22.0)
+                }
+            };
+            self.say(at, c, loud, reach, false);
+        }
+    }
     // (it runs with the sound switched off too: the picture answers by the same events)
     pub fn tick(&mut self, n: Now) {
         self.ears.resize(n.who.iter().flatten().count(), Ear::default());
@@ -894,6 +1011,7 @@ impl Sound {
         let w = n.r.weather.get();
         let all = self.trying.heard(n.loud, n.still, Instant::now());
         let night = !(5.5..20.0).contains(&n.hour);
+        self.motors(&n);
         let a = &mut self.air;
         a.all = all;
         // higher up, by the sea and with a front the wind is stronger
@@ -1191,6 +1309,45 @@ mod tests {
             m.say(Said { cry: *cry, wait: *wait, gain: [0.5; 2], dull: 15000.0 });
         }
         (0..(secs * RATE) as usize).map(|_| m.next()).collect()
+    }
+    // An engine is heard, higher with more turns, and neither it nor five at once are too much. SAVE: out/engine.wav, to listen to
+    #[test]
+    fn sound_engines() {
+        let one = |rpm: f32, gas: f32, fast: f32| Motor { loud: 0.11 + 0.12 * gas, hz: rpm / 30.0, gas, old: 0.2, rolls: 0.16 * fast / 28.0, fast, side: 0.0 };
+        let run = |l: &[(Motor, f32)], n: usize| {
+            let mut m = Mixer::new(RATE);
+            (m.to[0], m.now[0]) = (0.7, 0.7);
+            let mut o = vec![];
+            for (a, secs) in l {
+                m.motors.iter_mut().take(n).for_each(|m| m.0 = a.list());
+                o.extend((0..(secs * RATE) as usize).map(|_| m.next()));
+            }
+            o
+        };
+        let turns = |s: &[[f32; 2]]| s.windows(2).filter(|w| w[0][0] <= 0.0 && w[1][0] > 0.0).count();
+        let (idle, high) = (run(&[(one(800.0, 0.0, 0.0), 2.0)], 1), run(&[(one(4500.0, 1.0, 20.0), 2.0)], 1));
+        let (a, b, c) = (level(&idle), level(&high), level(&run(&[(one(5000.0, 1.0, 40.0), 2.0)], MOTORS)));
+        println!("RESULT standing {a:?} with {} turns, at full gas {b:?} with {}, five at once {c:?}", turns(&idle), turns(&high));
+        assert!(a.1 > 0.004 && b.1 > a.1 * 1.5 && c.0 < 0.98 && turns(&high) > turns(&idle));
+        assert!(level(&run(&[(Motor::default(), 1.0)], MOTORS)).0 < 1.0e-3);
+        if std::env::var("SAVE").is_ok() {
+            let mut l = vec![(one(800.0, 0.0, 0.0), 1.5)];
+            for g in 0..3 { for k in 0..20 { let x = k as f32 / 20.0; l.push((one(1500.0 + 3000.0 * x, 0.9, (g as f32 + x) * 8.0), 0.11)) } }
+            l.push((one(2300.0, 0.25, 22.0), 2.0));
+            l.push((one(900.0, 0.0, 3.0), 1.5));
+            let s: Vec<i16> = run(&l, 1).iter().flatten().map(|x| (x * 32000.0) as i16).collect();
+            let mut o = b"RIFF".to_vec();
+            o.extend((36 + s.len() as u32 * 2).to_le_bytes());
+            o.extend(b"WAVEfmt ");
+            o.extend(16u32.to_le_bytes());
+            [1u16, 2].iter().for_each(|x| o.extend(x.to_le_bytes()));
+            [RATE as u32, RATE as u32 * 4].iter().for_each(|x| o.extend(x.to_le_bytes()));
+            [4u16, 16].iter().for_each(|x| o.extend(x.to_le_bytes()));
+            o.extend(b"data");
+            o.extend((s.len() as u32 * 2).to_le_bytes());
+            o.extend(bytemuck::cast_slice::<i16, u8>(&s));
+            std::fs::write("out/engine.wav", o).unwrap();
+        }
     }
     // rain, rivers and steps are as loud on a card that runs fast as on one that does not
     #[test]

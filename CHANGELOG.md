@@ -3,6 +3,17 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.14.0 (2026-12-25)
+**Vehicles one can drive, and traffic.** In the city, in the vehicles of its year: carts, wagons and cabs with horses in 1890; cars, vans, lorries, buses and bicycles in 2026.
+- **E beside one that is parked: get in.** WASD drives (controller: RT, LT and the left stick), Space is the handbrake (X held), H the horn (A), F the lamps (Y), C the view from the seat (R3 or B), E gets out once it stands
+- Cars have gears, weight and tyres that slide in the rain; they dent, and hard knocks break them. Horses have gaits, tire, and stop before a wall by themselves: every push of W is one gait faster
+- **Traffic** goes its ways through the day, keeps to its lanes, waits at red lights, parks and leaves again. The lights one sees are the ones it goes by
+- Whoever stands in the way is knocked over. The other player can sit beside the driver
+- Engines, tyres, hooves, horns, doors and crashes are heard. All of it is worked out, there are no recordings
+- Not there yet: nobody is seen in the vehicles the townspeople drive, bicycles and hand carts cannot be ridden, and a car left somewhere is not kept in the saved game
+
+**The city takes less of the card's memory** (0.7 GB): in 2026 a card of 8 GB could run full after a while, and the game stopped.
+
 ## 0.13.0 (2026-12-25)
 **A city, in any year from 1800 on.** Needs a new world: the one large town of it is a real city now, and the villages stand round it.
 - It grew house by house over the years before the game: earth becomes setts and asphalt, oil lamps become gas and electric light, timber gives way to brick and concrete, houses burn, are pulled

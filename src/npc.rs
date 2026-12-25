@@ -68,13 +68,13 @@ pub struct Npc {
     bent: u32, // the moment (view.rs) they are from
     host: bool, // the physics of the second player holds them: that one is nearer
     pub home: Vec2,
-    goal: Option<Vec2>,
+    pub goal: Option<Vec2>,
     gait: usize,
     wait: f32,
     stuck: f32,
     last_pos: Vec2,
     emote_cd: f32,
-    hit_cd: f32,
+    pub hit_cd: f32,
     recover_wait: f32,
     was_down: bool,
     rng: u32,
