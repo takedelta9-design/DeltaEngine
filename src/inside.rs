@@ -128,6 +128,9 @@ pub fn at(p: Vec2, y: f32) -> Option<(u32, usize, Option<usize>)> {
 pub fn boxes(p: Vec2, r: f32) -> Vec<(Vec3, Vec3, Quat)> {
     let a = world::to_abs2(p);
     let mut o = vec![];
+    if let Some(c) = crate::downtown::get() {
+        c.boxes(p, r, &mut o);
+    }
     for (_, k) in near(a, r) {
         let (Some(m), Some(t)) = (plan_of(k), towns::get()) else { continue };
         let s = &t.solids[k as usize];

@@ -462,7 +462,7 @@ impl Rays {
         // the houses and bridges of the same square
         let c = a.asked.get();
         let mid = glam::DVec2::new(c[0] as f64 + N as f64 * 0.5, c[1] as f64 + N as f64 * 0.5) * CELL as f64;
-        let l = towns::rayed(mid, N as f32 * CELL * 0.6);
+        let l = towns::rayed(mid, N as f32 * CELL * 0.6, self.year.get()[0]);
         for k in 0..2 * towns::RAYED {
             tlas[(N * N) as usize + k] = l.get(k).map(|h| wgpu::TlasInstance::new(&self.homes[h.0], h.1, h.2, 0x01));
         }
