@@ -12,7 +12,7 @@ use super::*;
 
 pub const STAKE: f32 = 0.5; // what a new business needs in its till, in years' pay
 const BACK: f32 = 0.1; // so much of a loan is paid back in a year, besides the rate
-const DEBTS: &str = "bad debts"; // the mark of whoever did not pay back
+pub(super) const DEBTS: &str = "bad debts"; // the mark of whoever did not pay back
 const PATIENCE: u8 = 3; // so many years somebody can miss it before the pledge is gone
 const LEADS: f32 = 0.2; // of what a business brings to others goes to whoever leads it
 const SOLD_IN_PARTS: i32 = 1900 - FIRST + 1; // from this year on
