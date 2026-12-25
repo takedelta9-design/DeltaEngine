@@ -66,6 +66,8 @@ pub fn underfoot(p: Vec3) -> Option<Under> {
     get()?.under(p)
 }
 
+// so little room over the height of a step is none for somebody on their feet
+const LOW: f32 = 1.1;
 // what lies where, by squares
 const CELL: f32 = 8.0;
 struct Net<T>(std::collections::HashMap<(i32, i32), Vec<T>>);
@@ -139,7 +141,9 @@ impl Town {
     // the highest thing to stand on that is not above `most`
     pub fn top(&self, p: Vec2, most: f32) -> Option<f32> {
         let on = self.solid.at(p).iter().map(|k| self.body(*k)).filter(|b| { let q = b.1.back(p - b.0); q.x.abs() <= b.2.x && q.y.abs() <= b.2.y }).map(|b| b.4);
-        on.chain(self.floor(p)).filter(|h| *h <= most).max_by(f32::total_cmp)
+        // (where a slope begins a little over the land nobody fits in under it: up they go. In a river one may well be under a bridge)
+        let low = self.floor(p).filter(|h| *h <= most || *h < most + LOW && !self.level.wet(p));
+        on.filter(|h| *h <= most).chain(low).max_by(f32::total_cmp)
     }
     // how far somebody round has to move to be clear of everything: see towns::out
     pub fn out(&self, p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
@@ -181,18 +185,19 @@ impl Town {
     }
     // all it covers, as rows as wide as `half` twice: there grows no grass and no tree of the land (towns::pack)
     pub fn paved(&self) -> Vec<(DVec2, DVec2, f32)> {
-        const WIDE: f32 = 8.0;
-        let (c, half) = (&self.plan.cover, WIDE * 0.5 + 0.8);
+        // (narrow ones: where they reach over its edge the grass of the land is missing beside it)
+        const WIDE: f32 = 4.0;
+        let (c, half) = (&self.plan.cover, WIDE * 0.5 + 0.3);
         let n = (c.size() / WIDE).ceil();
         let at = |i: i32, j: i32| c.lo + Vec2::new(i as f32 + 0.5, j as f32 + 0.5) * WIDE;
-        let has = |i: i32, j: i32| [(0.0, 0.0), (3.0, 3.0), (-3.0, 3.0), (3.0, -3.0), (-3.0, -3.0)].iter().any(|d| c.has(at(i, j) + Vec2::new(d.0, d.1)));
+        let has = |i: i32, j: i32| c.has(at(i, j));
         let mut o = vec![];
         for j in 0..n.y as i32 {
             let mut from = None;
             for i in 0..=n.x as i32 {
                 let here = i < n.x as i32 && has(i, j);
                 // (none longer than a map of what is built can say)
-                if let Some(f) = from.filter(|f| !here || i - f >= 32) {
+                if let Some(f) = from.filter(|f| !here || i - f >= 64) {
                     o.push((self.org + at(f, j).as_dvec2(), self.org + at(i - 1, j).as_dvec2(), half));
                     from = None;
                 }
