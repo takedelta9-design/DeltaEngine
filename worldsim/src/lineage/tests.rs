@@ -526,6 +526,21 @@ fn by_simple_rules_for_sixty_years() {
     }
     assert!(lives > 5, "nobody ever died");
 }
+// Two in one world: never the same person, and each goes on by themselves whatever becomes of the other
+#[test]
+fn two_by_simple_rules() {
+    let mut both = 0;
+    let (line, bad, _) = auto::plays(world(), &[auto::Ways::of(1), auto::Ways::of(1002)], 60, &mut |_, l| {
+        assert!(l.now.len() == 2 && l.now[0] != l.now[1], "{:?}", l.now);
+        both += l.now.iter().all(|n| matches!(n, Now::Plays(_))) as i32;
+    });
+    assert_eq!(bad, 0, "see above");
+    for k in 0..2 {
+        let l: Vec<&Life> = line.lives.iter().filter(|l| l.player == k).collect();
+        assert!(!l.is_empty() && l.windows(2).all(|w| w[0].to < w[1].from), "player {k}: {l:?}");
+    }
+    assert!(both > 20, "only {both} of 60 years with both of them");
+}
 // ---- In words
 #[test]
 fn the_same_words_tell_the_same_story() {

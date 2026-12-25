@@ -108,7 +108,7 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
     for e in l.ends.iter().filter(|e| e.day >= then.now()) {
         let q = &then.all[e.who as usize];
         no(q.died != e.day, format!("{} died on another day", e.who));
-        no(q.purse != 0.0 || !q.owns.is_empty() || l.debts.iter().any(|d| d.who == e.who), format!("{} still has something", e.who));
+        no(q.purse != 0.0 || !q.owns.is_empty() || l.debts.iter().any(|d| d.who == e.who) || then.trade.loans.iter().any(|l| l.who == e.who) || then.trade.parts.iter().any(|x| x.who == e.who), format!("{} still has something", e.who));
         no(e.next != NONE && then.all[e.next as usize].died <= e.day, format!("{} comes after them and is dead", e.next));
         no(line.lives.iter().filter(|x| x.who == e.who).count() > 1, format!("{} was played twice", e.who));
     }
