@@ -23,6 +23,7 @@ mod horses;
 mod parked;
 #[allow(dead_code)]
 mod steer;
+mod driver;
 mod country;
 mod landmarks;
 mod walls;

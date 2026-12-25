@@ -264,3 +264,5 @@ fn two_live_in_a_town() {
 fn free(n: &npc::Npc) -> bool {
     n.folk.as_ref().is_some_and(|f| f.state != folk::State::Ask && f.house.is_none()) && n.scene.settle.is_none() && !n.hidden && !n.is_ragdoll_busy()
 }
+#[path = "driver_test.rs"]
+mod driver_test;

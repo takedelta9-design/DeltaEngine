@@ -47,6 +47,14 @@ impl Scene {
     pub fn get_up(&mut self) {
         self.sits = false;
     }
+    // Carried along on a seat that moves (driver.rs): where it is in this picture, how high their feet rest, and where they would stand if they got off
+    pub fn carried(&mut self, on: Settle, floor: f32, beside: Vec2) {
+        self.world_press(beside - self.place);
+        (self.floor, self.sits, self.settle) = (floor, true, Some(on));
+    }
+    pub fn off_the_seat(&mut self) {
+        (self.sits, self.settle) = (false, None);
+    }
     // instead of what a player's step works out for somebody who stands and walks
     pub fn step_seated(&mut self, dt: f32) {
         if self.steer.is_some_and(|w| w.go != Vec2::ZERO) {

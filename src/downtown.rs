@@ -124,6 +124,14 @@ impl Town {
         let (kind, t) = &self.stands.all[k as usize];
         (Vec2::new(t.at[0], t.at[2]), Vec2::from_angle(t.turn), kit::footprint(*kind) * t.size, t.at[1], t.at[1] + kit::tall(*kind) * t.size)
     }
+    // what stands within r of a place
+    pub fn stand(&self, p: Vec2, r: f32) -> impl Iterator<Item = (u32, (Vec2, Vec2, Vec2, f32, f32))> + '_ {
+        let (a, b) = (((p - r) / CELL).floor(), ((p + r) / CELL).floor());
+        let mut l: Vec<u32> = (a.x as i32..=b.x as i32).flat_map(|i| (a.y as i32..=b.y as i32).map(move |j| (i, j))).filter_map(|c| self.solid.0.get(&c)).flatten().copied().collect();
+        l.sort_unstable();
+        l.dedup();
+        l.into_iter().map(|k| (k, self.body(k)))
+    }
     // the highest thing to stand on that is not above `most`
     pub fn top(&self, p: Vec2, most: f32) -> Option<f32> {
         let on = self.solid.at(p).iter().map(|k| self.body(*k)).filter(|b| { let q = b.1.back(p - b.0); q.x.abs() <= b.2.x && q.y.abs() <= b.2.y }).map(|b| b.4);

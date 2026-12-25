@@ -360,6 +360,10 @@ impl Table<'_> {
                 me.last_key = Some((key.to_string(), "Talk".into(), now));
                 return (None, None);
             }
+            if driver::gets_on(downtown::get().as_deref(), me, sc) {
+                me.last_key = Some((key.to_string(), "Gets on".into(), now));
+                return (None, None);
+            }
             if let Some(s) = seat(self.folk, sc) {
                 self.folk.sit(me.who, s.0);
                 sc.sit_down(s.1);
@@ -448,6 +452,14 @@ impl Table<'_> {
             self.sc.set_world_steer(Vec2::ZERO, None, 1, (self.me.pos, fwd));
         }
         came.ticked = true;
+        // what they drive goes on, and they with it
+        let t = downtown::get();
+        driver::step(t.as_deref(), self.me, self.sc, &mut came, dt);
+        if self.second(|s| driver::step(t.as_deref(), s.me, s.sc, &mut came, dt)).is_none() {
+            driver::left(1);
+        }
+        driver::sit(t.as_deref(), self.me, self.sc);
+        self.second(|s| driver::sit(t.as_deref(), s.me, s.sc));
         self.folk.tick(self.npcs, self.sc, self.st, dt, self.me.over());
         if self.me.walking {
             self.talks(&mut came, dt);
@@ -555,6 +567,7 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
     let talks = me.talk.open() || me.talk.show > 0.02;
     let (hint, mark) = match folk::before(npcs, p).filter(|_| p.act.hands.idle()) {
         _ if talks => (None, None),
+        _ if me.ride.is_some() => (None, None),
         _ if p.settle.is_some() => (Some(("Get up", String::new(), true)), None),
         Some(k) => {
             let (n, f) = (&npcs.npcs[k], npcs.npcs[k].folk.as_ref().unwrap());
@@ -566,7 +579,7 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
             None => {
                 let f = p.world_facing();
                 let look = Vec2::new(f.sin(), f.cos());
-                (hands::hint(p).or_else(|| yards::works::sign(world::to_abs2(p.place), look).map(|t| ("", t, false))), mark)
+                (hands::hint(p).or_else(|| driver::hint(downtown::get().as_deref(), p)).or_else(|| yards::works::sign(world::to_abs2(p.place), look).map(|t| ("", t, false))), mark)
             }
         },
     };
