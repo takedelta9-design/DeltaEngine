@@ -32,7 +32,8 @@ no thirst, nothing to build.
 
 ## Next
 Proposed on 2026-12-21, not decided: the order is the user's, and every big piece is talked through before it is built.
-0. **Clothes and soft-body physics reworked** (the user, 2026-12-23, with 0.12.9): built on 2026-12-24, to be judged in the game. What hangs is cloth (`hang.rs`), prints, armholes, scarves and
+0. **Clothes start again** (the user, 2026-12-24): all garments are removed; next comes a clothes design tool of our own, in the engine, for every player.
+   Before that: **clothes and soft-body physics reworked** (the user, 2026-12-23, with 0.12.9): built on 2026-12-24, to be judged in the game. What hangs is cloth (`hang.rs`), prints, armholes, scarves and
    shoe tops are sewn properly, flesh gives way to what touches it (`touch.rs`).
    Then, after the user had looked: necklines and collars, about twice the swing in the body and seen through the clothes, hair physics written anew (`comb.wgsl`, `rind.rs`). Not done: clothes that press into flesh, tissue that moves on people farther away
 1. **What came since 0.10.0 tried in the game** (up to 0.12.0 and the changes not numbered yet, `CHANGELOG.md`). To judge: how it sounds, and the frame time now that the sun no longer

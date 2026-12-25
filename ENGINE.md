@@ -74,6 +74,18 @@ forest cover, tree line, rivers, temperature, moisture).
 - `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
   two builds of the program can be compared in it byte by byte (`treeworld looks <list>`, `treeworld still`).
 
+## Two views in one picture (2026-12-24; `view.rs`, `Renderer::split`, `Renderer::frame_two`)
+- Both halves are whole pictures of half the size, drawn one after the other: the first is handed to the card before the second one is written. So whatever is written anew for every picture (`g`, the lists of
+  what is to be drawn, cascades of the lamps, people) is there once and shared. Only what a picture leaves for the next one of the same eye exists twice: the targets, the history of TAA, FSR and the rays,
+  exposure, and all of `Here`.
+- `Set` makes the second one. `Swap` knows for every texture and buffer of the first eye the one of the second, and the bind groups are made again from their descriptions with those (`Bound`). A new cache that
+  is one eye's own needs a line in `Here::other` or `View::half` (`twin`), and nothing else. What was forgotten shows in the test below.
+- Done once for both (`view::place() == 0` begins a moment, `view::last()` ends it): weather, wind, birds, animals, skinning, hair, clothes, the pictures of far people, the sea's waves, what is loaded.
+- Trees and the maps of the far land (`Forest`) are shared while both are within 7.1 km: the window lies in the middle between them. Farther apart the second one gets a window of its own.
+- `world::org` is one place for both, in the middle. A float is exact to 2 mm at 18 km from it and to 8 mm at 65 km: that is the limit for how far apart two may be.
+- Checked by `view::tests::two_halves_are_two_pictures` (a real picture, here with the software driver): the same camera twice gives the same halves, each half is the picture that eye has alone at that size,
+  also when the other one looks at something else. To the byte it is not: the order in which cells are noted down differs from run to run of one and the same program.
+
 ## Two players (2026-12-24; `seat.rs`)
 - `Seat` is what somebody who plays has for themselves: camera, which way they go, talk, what stands near them. `Scene` is their person. Tasks for one of them are written for `Table::me`; `Table::turn` swaps the
   two (`Table::second` does something for the second one and swaps back). `NpcManager::guest` holds the second person: they are drawn as a townsperson in full, but step as a player.
@@ -430,55 +442,42 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   strand within the frame and hold it back like a gale.
   - The style stays because every piece carries exactly what it takes to hang as it was combed on an upright head (`bear`); that turns with the head, the weight does not, so a head that tilts lets it fall.
     On top of it: stiff near the root, a memory of its own line (`give`), the hair beside it (`crowd`), air across it with the square of the speed.
-  - It lies on what is there: `src/rind.rs` maps neck, shoulders, chest and back with collar and clothes every picture (48 directions, 32 heights, 0.1 to 0.3 ms); it rubs on that and goes along
+  - It lies on what is there: `src/rind.rs` maps neck, shoulders, chest and back every picture (48 directions, 32 heights, 0.1 to 0.3 ms); it rubs on that and goes along
     with it. The arms are round pieces, the skull is `skull_map`. `place` also keeps every single strand out of the map.
   - Somebody who has just appeared gets 200 steps in the first picture, so hair never drops into place while one looks.
   - `creator hair [--styles "long straight,bob"]` measures it without drawing: how it hangs, swings, comes to rest and jerks, and how much of it is inside something. Long hair: 13 mm walking, streams back 30 degrees
     running, swings through after a stop and rests after 0.9 s; ponytail 38 mm walking, five swings after a stop. `creator video --pick 20,50,90` draws only these pictures of a film.
 - Hairline: the table in `above()` (angle round the head, height). Strands within 16 mm of it are finer and partly short. Check any change to hair from
   all sides with `out/bark/round.sh <name> "<person>" "<styles>"` (eight sides, above, behind) and `out/bark/styles.sh <name> <yaw>` (all 22); heads only.
-- **Garments cut from real patterns** (`src/cuts.rs`, `src/cuts.wgsl`, `CUTS`; made by `tools/humanoit/garments.mjs` into `assets/clothes`). 15 pieces so far.
-  Each is there for six bodies (woman and man; thin, average, heavy) with the same points on all of them, so it is mixed for any person; what else the
-  person has of their own moves the cloth over it (`Bodies`, `Fitted::new`). Every picture a point goes with the bones and the flesh of the skin round it
-  (`Fitted::place`), plus the swing of the drawn garment below that belongs to it: that one is no longer seen but is still worked out (`Garment::cut`,
-  `Piece::sway`). What is worn on top is let out over what is below; what lies deep under something, cloth or skin, is not drawn (`outward`, `hide`).
-  Open shirts and jackets always get a top under them (`under_open`), `Wardrobe::bare` counts what is not covered (`creator still` prints it: look at it
-  before you open a picture). Without `assets/clothes` whoever wears one gets the drawn garment that belongs to it (`cage`).
-  Try it: `creator still out.png --wear "long tee,cargo jeans" --over "flannel shirt" --shoes "lace-up boots"`.
-  Not yet: townspeople, far figures, wind in long skirts, see-through lace, dyes.
-- **Clothes** (`src/cloth.rs`, `src/cloth.wgsl`; panel group "clothes" in the creator). A top and a bottom, 22 styles (`WEARS`), each
-  with 8 sliders: length, sleeves / leg width / flare, tightness, neckline / rise, colour, shade, colour strength, cloth (cotton, linen,
-  silk, denim, wool, leather: `CLOTHS`). Right click on a slider puts it back.
-  - Cut: tops and trousers are cut out of the body's own faces on the unchanged base body (`Tailor::cut`), so they fit every body the
-    sliders make; skirts are rings wound round the hips (`Tailor::wind`). A tunic, dress or coat is a top plus a skirt from the waist
-    (`Garment::below`). The shape (`Piece::shape`): skin evened out, moved off by the ease the tightness gives, and below the shoulders a
-    tube that bridges the chest and the hollow of the back.
-  - A top is made as a shirt is, not from the skin: its trunk is a tube of rings from collar to hem (`Tailor::cut`, the part after
-    the sleeves; shaped in `Piece::shape`), each ring the outline a band round the body takes at that height plus ease, never
-    narrowing faster than cloth hangs below the armpits, so it falls from the fullest of the chest. Its points hang on the bones
-    (`Piece::skel`; breasts count as ribs), so flesh moving under it does not mould it. Only sleeves and shoulder caps are cut from
-    the body. The text above about tops cut from the body's faces holds for trousers and sleeves only.
-  - Skin is hidden only on the trunk under a top, where flesh would come through the tube (`HIDE_SKIN = false` in `cloth.rs`; true hides all that is covered). Hidden skin throws no shadow (`vs_body_sun`).
-    The trunk of a top hangs from spine, root and pelvis; on top of that it goes with the flesh under it and rests on the shoulders (`Piece::lie_on`), or neither chest nor belly would be seen to move.
-  - The opening is measured on every body (`Tailor::neckline`: how wide the neck is where it leaves the shoulders, in cross-sections of the skin) and lies on the shoulders beside the neck; knob 3 makes
-    it wider and deeper. Shirt, blouse, jacket and long coat have a real collar sewn to it (`src/collar.rs`: a band, a fold, a leaf with points).
-  - A top without sleeves (`Garment::sleeveless`) is the trunk alone. Its armhole is a round opening about the line of the arm (`Tailor::armholes`), cut in `cloth.wgsl` along its edge.
-  - Tops and trousers are **not** simulated (a simulation of everything was dropped on 2026-12-19: too slow, clipped and fell off when running). Every point has its place on the body and follows
-    it; it may lag and swing back as far as that part of the garment is free, never inwards, neighbours kept together (`drape.rs`).
-  - **What hangs is cloth** (`src/hang.rs`, since 2026-12-24): skirts, the lower part of dresses and coats, aprons. Threads that hardly stretch, askew and bending, 480 small steps a second, counted
-    from the hips so that walking does not tear at it; legs, feet and hips are `Limb`s that push it out, a chair or bed is a block that stands still (`Seat`). Worked out half as fine as it is drawn.
-    Sitting and lying it is laid over the lap and smoothed down. If it gets caught it is put on afresh. 1.1 to 1.5 ms a picture for it, 2.5 to 3.9 ms for everything worn. It never shakes loose from
-    the band. Running, 1 to 10 of its points are in a leg on average.
-  - Prints and threads run by `Piece::grain` (`Piece::lay`): across and along the trunk, and across and along every sleeve, joined at the shoulder.
-  - Skin under clothes is not drawn: `Wardrobe::over` / `repaint` set the fourth number of the skin's paint to -1 there and `fs_body`
-    discards it. A ring of skin under each rim stays.
-  - Saved with the person as `cloth.top name;k0;..;k7` and `cloth.bottom ...`; `--person "cloth.top=dress,cloth.bottom=leggings"`.
-    `creator cloth` prints for what hangs: time, points in the legs, stretch, jolts, and how wide the hem is near by and far away.
-  - `src/nedo.rs`, `src/nedo_gpu.rs`, `src/nedo_gpu.wgsl`, `assets/cloth/nedo.bin` (Apache 2.0, `LICENSE-NEDO.txt`): the Neural
-    Deformable Optimizer of Zhou et al. 2026, on the processor and on the graphics card (the two agree to 1e-5). Nothing calls it now;
-    it is kept for the soft tissue of the body. `Sim` in cloth.rs is the paper's cloth energy with body contact, also unused. Measured
-    on cloth of 3260 points: 5 passes of the network 19 ms a step, too slow and too loose at 60 steps a second.
-  - Wrong still: a dress shows a little through an apron over the lap; toe caps have a crease; bonnets are stiff.
+- **Cloth of our own** (`src/atelier`, since 2026-12-24): triangles with flat pattern coordinates (`mod.rs`), solved with XPBD in compute
+  shaders (`gpu.rs`, `cloth.wgsl`), 900 small steps a second, coloured so no two constraints of one pass share a point. The body is its real
+  triangles, sorted into cells on the processor each picture; contact of cloth with itself is points against triangles. Nothing is read back: the
+  card writes the drawn points. About 3 ms a picture for 3,700 points on the RX 7700S (`cargo test --release how_long -- --ignored --nocapture`).
+  Test pieces: `pieces.rs`; `--cloth skirt|sheet --fabric silk|cotton|denim`.
+  Designs: `pattern.rs` (outlines of points and curves in metres, x = 0 the front's middle, x = 1.3 the back's, y the height; `cut` fills them with even
+  triangles and lists the points along each edge, for sewing) and `board.rs` (T in the creator). All pieces of a design are one `Cloth`.
+  Seams (`Seam`, `Run` in `pattern.rs`) join two stretches of outline between named points; `Pattern::cut` puts matching points on both sides, and `lay` in
+  `pieces.rs` makes each pair one point from the start, halfway. While it closes (`CLOSING`, `Sim::ease`) no point moves faster than 0.7 m/s and gravity
+  hardly pulls. `Scene::fit` holds the person in the modelled pose, arms out, for that and while the board is open.
+  Fullness: `cut_all` also returns every stretch sewn to a shorter one (`Drawn`), and `bunched` in `pieces.rs` lays the cloth there in even waves, or drawn over
+  itself for pleats (`Seam::pleats`, `folds`: three layers sewn into one point of the short side). Such pieces are cut finer (`FINE`).
+  Elastic (`Knot::pull`, `Cloth::snug`): the triangles along the edge want to be shorter, give more, and do not slide on the skin; they keep their height
+  while they are put on. Once a design is on (`Home`, `homes`, `carried` in `pieces.rs`), every point is carried by the bones of the skin nearest to it, evened
+  out over the cloth, and may only stray from there as far as it hung loose. `--clip 1` with `creator video` says how many points are under the skin,
+  `--clock 1` what every picture costs. `find_body` is the dear part: its cells go along with the person, and hold only where the skin is now once a design is
+  carried; the small steps go down from 900 to 360 a second then.
+  Stills: `--pattern patterns/x.txt --hold flat|hang|loose [--board 1]`.
+- **Finished garments** (`src/atelier/worn.rs`): the pattern plus, for every point of the cloth, the skin under it, the bones that carry it and how far off
+  it hangs, so nobody has to be dressed again. "Wear it in the game" writes `characters/outfit.worn`; `Scene::new_world` loads it and `pieces::ready` starts
+  the solver from there. On another body `Worn::at_rest` evens out over the cloth how much that skin is elsewhere, then pushes it clear (about 23 ms, once).
+  In the world the clothes are drawn wherever `inhand::Draw` is (`Draw::wear`). Somebody who jumps takes theirs along (`Sim::jump`).
+  Written but switched off (`worn::TOWN`): townspeople in designs from `characters/closet`, near by bent on the card by their bones (`gpu::Light`), far off
+  3,000 triangles in `npc_lod.rs`. Seen in the creator only: `creator still a.png --pattern x.txt --keep a.worn`, then `--worn a.worn [--by bones|far]`.
+- **No clothes for now** (2026-12-24). Every garment of before is gone (drawn ones, the Humanoit patterns, shoes, hats), to start again with an
+  engine of our own for designing clothes. Everybody has a plain layer painted on the skin, briefs and for women a band round the chest: `BASE_LAYER` in
+  `src/human.rs`, the same numbers in `src/human.wgsl` (a test compares them), said on the measuring body so that it lies alike on everyone. Far figures and
+  `creator`'s impostor bake get it too. `cloth.*` lines of saved characters are ignored. Kept for what comes next: the body as round pieces that push things
+  off it (`src/limbs_shell.rs`); what is in a hand is drawn by `src/inhand.rs`.
 - Next: finer skin relief, face expressions and gaze, then people in the world
   (`Mover` on the ground height).
 

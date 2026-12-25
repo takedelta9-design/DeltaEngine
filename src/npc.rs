@@ -1228,7 +1228,7 @@ impl NpcManager {
             } else {
                 npc.scene.step_crowd_light(dt);
                 if sits && npc.hero_slot.is_some() {
-                    npc.scene.pose_for_impostor(dt);
+                    npc.scene.pose_for_impostor();
                 }
             }
             // out of the walls
@@ -1265,14 +1265,14 @@ impl NpcManager {
             self.turn(player);
         }
 
-        // 5. Skinning & cloth ONLY for Player + Hero NPCs (use zero-chain fast cloth on Heroes in large crowds > 8)
+        // 5. Skinning ONLY for Player + Hero NPCs (without soft tissue in large crowds > 8)
         self.took[4] = lap();
         let large_crowd = self.npcs.len() > 8;
         let npcs = &mut self.npcs;
         worldsim::both(|| after(player, dt), || worldsim::each(npcs, |npc| {
             if npc.hero_slot.is_some() && npc.scene.settle.is_none() {
                 if large_crowd {
-                    npc.scene.step_post_phys_crowd(dt);
+                    npc.scene.step_post_phys_crowd();
                 } else {
                     npc.scene.step_post_phys(dt);
                 }
