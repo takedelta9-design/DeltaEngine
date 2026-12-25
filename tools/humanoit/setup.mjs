@@ -1,4 +1,4 @@
-// Makes the people of the game on this computer: started by humanoit.bat (or: node tools/humanoit/setup.mjs [back | clothes] [--size 4096]).
+// Makes the people of the game on this computer: started by humanoit.bat (or: node tools/humanoit/setup.mjs [back] [--size 4096]).
 // Everything is made in a folder of its own first and only then changes places with the people there were; those go to backup/people-before-humanoit.
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -42,25 +42,9 @@ if (spawnSync('git', ['rev-parse', 'HEAD'], {cwd: REPO}).stdout?.toString().trim
 if (!existsSync(join(REPO, 'node_modules/.package-lock.json'))) run('Fetching what the program needs', 'npm', ['ci', '--no-audit', '--no-fund'], REPO, process.platform === 'win32')
 if (!existsSync(join(HOME, 'PrivateAssets/Materials/manifest.json'))) run("Fetching Humanoit's people (about 83 MB). They are MetaHuman data by Epic Games: read the terms, then type I agree", 'node', ['scripts/local-setup.mjs', '--home', HOME], REPO)
 
-// clothes from Humanoit's sewing patterns. The game goes on without them if this does not work
-function clothes() {
-  left = 'The people are finished and the game works without these clothes. "humanoit.bat clothes" tries only this step again.'
-  const to = join(GAME, 'assets/clothes'), made = join(GAME, 'assets/clothes-new')
-  rmSync(made, {recursive: true, force: true})
-  run('Cutting and sewing clothes (a few minutes)', 'node', [join(HERE, 'garments.mjs'), '--humanoit', REPO, '--home', HOME, '--out', made], GAME)
-  if (!existsSync(join(made, 'bodies.bin')) || readdirSync(made).filter(f => f.endsWith('.cut')).length < 10) stop('Something is missing among the new clothes. ' + left)
-  rmSync(to, {recursive: true, force: true}) // (only ever made here)
-  renameSync(made, to)
-}
-if (args[0] === 'clothes') {
-  clothes()
-  console.log('\nDone: the new clothes are in the wardrobe of creator.bat, under "Cut and sewn from real patterns".')
-  process.exit(0)
-}
-
 // bodies that were finished before a later step failed are kept, as long as nothing they are made with has changed
 const mark = join(NEW, 'bodies.done'), made_with = createHash('sha256').update(VERSION)
-for (const f of readdirSync(HERE).sort()) if (/\.(mjs|json)$/.test(f) && !['setup.mjs', 'pictures.mjs', 'pack.mjs', 'garments.mjs'].includes(f)) made_with.update(readFileSync(join(HERE, f)))
+for (const f of readdirSync(HERE).sort()) if (/\.(mjs|json)$/.test(f) && !['setup.mjs', 'pictures.mjs', 'pack.mjs'].includes(f)) made_with.update(readFileSync(join(HERE, f)))
 const key = made_with.digest('hex')
 if (existsSync(mark) && readFileSync(mark, 'utf8') === key) console.log('\n== Bodies and faces are there from last time')
 else {
@@ -78,5 +62,3 @@ else for (const f of readdirSync(PEOPLE)) if (OURS.test(f)) rmSync(join(PEOPLE, 
 move(NEW, PEOPLE)
 rmSync(NEW, {recursive: true, force: true})
 console.log(`\nDone: the people of the game now come from Humanoit. Start creator.bat or start.bat.\nThe earlier ones are in backup/people-before-humanoit ("humanoit.bat back" brings them back, for a version of the game from before this).`)
-clothes()
-console.log('\nDone: clothes cut from real patterns are in the wardrobe of creator.bat.')

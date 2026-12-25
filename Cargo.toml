@@ -15,6 +15,7 @@ required-features = ["studio"]
 test = false
 
 [dependencies]
+spade = "2"
 wgpu = "30.0"
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = { version = "0.34", features = ["bytemuck"] }

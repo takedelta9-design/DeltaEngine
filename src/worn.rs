@@ -1,5 +1,4 @@
-// A bag on the back: where it sits, and how its straps run over shoulder, chest and ribs. Both are found once, on the body as it stands with what it
-// wears: a strap is a string pulled tight round it. From then on the bones carry the strap along as they carry the skin under it (bags.rs).
+// A bag on the back: where it sits, and how its straps run over shoulder, chest and ribs. Both are found once, on the body as it stands: a strap is a string pulled tight round it. From then on the bones carry the strap along as they carry the skin under it (bags.rs).
 use super::{Form, Kind, Scene};
 use crate::human::{Pose, Rest};
 use glam::{Quat, Vec3};
@@ -10,7 +9,6 @@ struct Node {
     p: Vec3,
     n: Vec3,
     bones: ([u8; 4], [f32; 4]),
-    over: Vec<(usize, usize)>, // the cloth that lies there: which piece, which point
 }
 pub struct Fit {
     pub mirrored: bool, // the long strap over the right shoulder instead of the left
@@ -23,30 +21,20 @@ pub struct Fit {
     com: Vec3,
     bones: [usize; 2], // the back it lies on, above and below
     straps: Vec<(usize, Vec<Node>)>,
-    touch: Vec<(Vec3, Result<usize, (usize, usize)>)>, // where it lies against them: a place on the bag, the skin or cloth there
+    touch: Vec<(Vec3, usize)>, // where it lies against them: a place on the bag, the point of the body there
 }
 struct Skin {
     p: Vec3,
     n: Vec3,
-    of: Result<usize, (usize, usize)>, // a point of the body, or of a piece of clothing
+    of: usize, // the point of the body
 }
 pub fn key(s: &Scene) -> (u32, usize) {
-    (s.made, s.cloth.pieces.iter().map(|p| p.rest.len()).sum())
+    (s.made, s.d.nb)
 }
-// the trunk and what is worn on it
-fn trunk(s: &Scene, sho: Vec3, hip: Vec3, mid: f32) -> Vec<Skin> {
+// the trunk
+fn trunk(s: &Scene, hip: Vec3) -> Vec<Skin> {
     let is: Vec<bool> = s.d.bones.iter().map(|b| ["root", "spine", "pelvis", "clavicle", "breast", "neck01", "upperleg01"].iter().any(|n| b.name.starts_with(n))).collect();
-    let mut o: Vec<Skin> = (0..s.d.nb).filter(|v| s.rest.p[*v].y > hip.y - 0.12 && is[s.d.bone_of(*v)]).map(|v| Skin { p: s.rest.p[v], n: s.rest.n[v], of: Ok(v) }).collect();
-    for (i, w) in s.cloth.pieces.iter().enumerate() {
-        for (k, (p, n)) in w.rest.iter().zip(&w.rest_n).enumerate() {
-            // (not the inner side of a sleeve)
-            let out = n.x * p.x + n.z * (p.z - mid) > 0.0 || n.y > 0.5;
-            if out && p.x.abs() < sho.x * 0.97 && (hip.y - 0.12..sho.y + 0.14).contains(&p.y) {
-                o.push(Skin { p: *p, n: *n, of: Err((i, k)) });
-            }
-        }
-    }
-    o
+    (0..s.d.nb).filter(|v| s.rest.p[*v].y > hip.y - 0.12 && is[s.d.bone_of(*v)]).map(|v| Skin { p: s.rest.p[v], n: s.rest.n[v], of: v }).collect()
 }
 // as low on the back as this kind is worn, lying against it with as little air as it can
 fn seat(form: &Form, kind: Kind, over: f32, skin: &[Skin], sho: Vec3, hip: Vec3, mid: f32) -> (Vec3, Quat) {
@@ -125,7 +113,7 @@ impl Fit {
         let kind = form.kind;
         let j = |n: &str| s.rest.j[s.d.bone(n)];
         let (sho, hip, mid) = (j("upperarm01.L"), j("upperleg01.L"), j("spine03").z);
-        let skin = trunk(s, sho, hip, mid);
+        let skin = trunk(s, hip);
         let (p, q) = seat(form, kind, over, &skin, sho, hip, mid);
         // the rope's lower corner comes out on the side away from that shoulder
         let spin = if kind == Kind::Sling && over > 0.0 { Quat::from_rotation_y(-0.713) } else { Quat::IDENTITY };
@@ -168,10 +156,8 @@ impl Fit {
             }
             straps.push((i, line.into_iter().map(|(p, n)| {
                 let far = |k: &&Skin| k.p.distance_squared(p);
-                let v = skin.iter().filter(|k| k.of.is_ok()).min_by(|a, b| far(a).total_cmp(&far(b))).and_then(|k| k.of.ok()).unwrap_or(0);
-                let mut l: Vec<(f32, (usize, usize))> = skin.iter().filter_map(|k| k.of.err().map(|e| (k.p.distance_squared(p), e))).filter(|k| k.0 < 0.045 * 0.045).collect();
-                l.sort_by(|a, b| a.0.total_cmp(&b.0));
-                Node { p, n, bones: s.d.hung(v), over: l.into_iter().take(6).map(|k| k.1).collect() }
+                let v = skin.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map_or(0, |k| k.of);
+                Node { p, n, bones: s.d.hung(v) }
             }).collect()));
         }
         let top = straps.last().map_or(0, |l| (3..l.1.len() - 3).max_by(|a, b| l.1[*a].p.y.total_cmp(&l.1[*b].p.y)).unwrap_or(15));
@@ -216,7 +202,7 @@ impl Fit {
     pub fn clear(&self, s: &Scene, (at, q): (Vec3, Quat)) -> (Vec3, Quat) {
         let out = -self.body(q);
         let far = self.touch.iter().filter_map(|(a, of)| {
-            let x = match of { Ok(v) => s.body.get(*v), Err((g, v)) => s.cloth.pieces.get(*g).and_then(|g| g.sim.x.get(*v)) }?;
+            let x = s.body.get(*of)?;
             Some((*x - (at + q * *a)).dot(out))
         }).fold(0.0, f32::max);
         (at + out * far.min(0.08), q)
@@ -226,8 +212,7 @@ impl Fit {
         let (r, pose) = (&s.rest, &s.pose);
         let (bp, bq) = self.place(r, pose);
         self.straps.iter().map(|(i, nodes)| {
-            let mut push = vec![0.0f32; nodes.len()];
-            let mut o: Vec<(Vec3, Vec3)> = nodes.iter().enumerate().map(|(k, d)| {
+            let mut o: Vec<(Vec3, Vec3)> = nodes.iter().map(|d| {
                 let (mut p, mut n) = (Vec3::ZERO, Vec3::ZERO);
                 for x in 0..4 {
                     let (b, w) = (d.bones.0[x] as usize, d.bones.1[x]);
@@ -237,22 +222,15 @@ impl Fit {
                     }
                 }
                 let n = n.normalize_or(Vec3::Y);
-                // cloth moves on the skin: the strap stays on top of it
-                for (g, v) in &d.over {
-                    if let Some(x) = s.cloth.pieces.get(*g).and_then(|g| g.sim.x.get(*v)) {
-                        push[k] = push[k].max((*x - p).dot(n) + 0.005).min(0.05);
-                    }
-                }
                 (p, n)
             }).collect();
             let last = o.len() - 1;
             let (d0, d1) = (at + rot * ends[*i].0 - (bp + bq * ends[*i].0), at + rot * ends[*i].1 - (bp + bq * ends[*i].1));
             for k in 0..=last {
-                let p = push[k].max(push[k.saturating_sub(1)] * 0.7).max(push[(k + 1).min(last)] * 0.7);
                 let w = |k: usize| (1.0 - k as f32 / 9.0).max(0.0);
                 // a bag that swings takes the ends along, but not into the body
                 let d = d0 * w(k) * w(k) + d1 * w(last - k) * w(last - k);
-                o[k].0 = o[k].0 + o[k].1 * (p - d.dot(o[k].1).min(0.0)) + d;
+                o[k].0 = o[k].0 + o[k].1 * (-d.dot(o[k].1).min(0.0)) + d;
             }
             (o[0].0, o[last].0) = (at + rot * ends[*i].0, at + rot * ends[*i].1);
             (*i, o)

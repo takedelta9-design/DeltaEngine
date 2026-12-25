@@ -64,7 +64,7 @@ impl Scene {
             m.step_crowd(b, &crate::human::motion::Want { go: Vec2::ZERO, face: Some(s.way), gait: 0, exact: false }, dt);
         }
         self.going = Vec3::ZERO;
-        self.pose_for_impostor(dt);
+        self.pose_for_impostor();
         super::bags::hang(self, dt);
     }
 }
