@@ -66,6 +66,7 @@ pub fn called(k: Kind) -> &'static str {
         Kind::Meter => "parking_meter",
         Kind::Tree0 | Kind::Tree1 | Kind::Tree2 | Kind::Tree3 => "tree",
         Kind::Column => "column",
+        Kind::Shed => "shed",
         Kind::Tank => "roof_tank",
         Kind::Cooler => "roof_cooler",
         Kind::Vent => "roof_vent",
