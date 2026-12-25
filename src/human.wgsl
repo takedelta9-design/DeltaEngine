@@ -74,8 +74,6 @@ fn vs_fit(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv:
 fn vs_body_sun(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     let k = bitcast<u32>(corner[i].x);
     let c = u.sun * vec4<f32>(pos[k].xyz, 1.0);
-    // skin that clothes hide (cloth.rs) throws no shadow on them: it goes to the far end of the shadow map
-    if (paint[k].a < -0.5) { return vec4<f32>(c.xy, c.w, c.w); }
     return c;
 }
 struct VS { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32> }
@@ -472,6 +470,15 @@ fn beads(b: vec3<f32>) -> f32 {
     return 0.0011 * sqrt(max(size * size - c.x, 0.0)) * step(0.45, fract(c.y * 7.13));
 }
 
+// the plain layer everybody has on: the numbers are those of human.rs BASE_LAYER, on the body as it was modelled
+const BASE_LAYER: array<f32, 7> = array<f32, 7>(-0.07, 0.12, 0.23, 0.6, 0.29, 0.43, 0.165);
+const BASE_COLOUR: vec3<f32> = vec3<f32>(0.10, 0.10, 0.11);
+fn base_layer(b: vec3<f32>, woman: bool) -> bool {
+    let x = abs(b.x);
+    let briefs = b.y >= BASE_LAYER[0] + BASE_LAYER[3] * max(x - 0.02, 0.0) && b.y <= BASE_LAYER[1] && x < BASE_LAYER[2];
+    let band = woman && b.y >= BASE_LAYER[4] && b.y <= BASE_LAYER[5] && x < BASE_LAYER[6];
+    return briefs || band;
+}
 @fragment
 fn fs_body(v: V) -> Out {
     if (handed_over(v.clip.xy)) { discard; }
@@ -483,8 +490,6 @@ fn fs_body(v: V) -> Out {
     let by = dpdy(v.b);
     let n = v.n * inverseSqrt(max(dot(v.n, v.n), 1.0e-12));
     let nf = length(fwidth(n));
-    // skin that clothes cover (cloth.rs): its paint says -1
-    if (v.over.a < -0.5) { discard; }
     let to_eye = u.eye.xyz - v.p;
     let d2 = dot(to_eye, to_eye);
     let inv_d = inverseSqrt(max(d2, 1.0e-12));
@@ -495,19 +500,10 @@ fn fs_body(v: V) -> Out {
     let lpy = length(py);
     let foot = max(lpx, lpy);                    // metres per pixel
     var o: Out;
-    // shoes and boots (creator.rs paints them 2): no skin, and the flat of the triangle for its normal, as toes lie folded inside
-    if (v.over.a > 1.0) {
-        var f = cross(px, py);
-        f *= inverseSqrt(max(dot(f, f), 1.0e-30));
-        if (dot(f, w) < 0.0) { f = -f; }
-        let l = lit(v.p, f, v.clip.xy);
-        let key = key_c(v.p);
-        let e = key * max(dot(f, u.key.xyz), 0.0) * (l * 0.3183099) + soft(v.p, f);
-        var s = vec3<f32>(0.0);
-        if (l > 0.001) {
-            s = ggx(f, w, u.key.xyz, 0.34, 0.04) * key * l * 0.6;
-        }
-        o.shine = vec4<f32>(s + e * v.over.rgb, 1.0);
+    if (base_layer(v.b, u.skin.y < 0.5)) {
+        let l = lit(v.p, n, v.clip.xy);
+        let e = key_c(v.p) * max(dot(n, u.key.xyz), 0.0) * (l * 0.3183099) + soft(v.p, n);
+        o.shine = vec4<f32>(e * BASE_COLOUR, 1.0);
         o.glow = vec4<f32>(0.0);
         o.alb = vec4<f32>(0.0, 0.0, 0.0, dist);
         return o;

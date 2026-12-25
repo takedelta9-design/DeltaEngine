@@ -87,7 +87,7 @@ fn programs_are_sound() {
     }
     for z in [false, true] {
         all.push((format!("human in the world {z}"), daylight::human(z)));
-        all.push((format!("cloth {z}"), format!("{}\n{}", daylight::human(z), w!("cloth.wgsl"))));
+        all.push((format!("in hand {z}"), format!("{}\n{}", daylight::human(z), w!("inhand.wgsl"))));
     }
     let bad: Vec<String> = std::thread::scope(|s| {
         let h: Vec<_> = all

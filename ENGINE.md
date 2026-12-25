@@ -412,55 +412,42 @@ The creator is a scene of its own; the world is not loaded for it. How the world
   strand within the frame and hold it back like a gale.
   - The style stays because every piece carries exactly what it takes to hang as it was combed on an upright head (`bear`); that turns with the head, the weight does not, so a head that tilts lets it fall.
     On top of it: stiff near the root, a memory of its own line (`give`), the hair beside it (`crowd`), air across it with the square of the speed.
-  - It lies on what is there: `src/rind.rs` maps neck, shoulders, chest and back with collar and clothes every picture (48 directions, 32 heights, 0.1 to 0.3 ms); it rubs on that and goes along
+  - It lies on what is there: `src/rind.rs` maps neck, shoulders, chest and back every picture (48 directions, 32 heights, 0.1 to 0.3 ms); it rubs on that and goes along
     with it. The arms are round pieces, the skull is `skull_map`. `place` also keeps every single strand out of the map.
   - Somebody who has just appeared gets 200 steps in the first picture, so hair never drops into place while one looks.
   - `creator hair [--styles "long straight,bob"]` measures it without drawing: how it hangs, swings, comes to rest and jerks, and how much of it is inside something. Long hair: 13 mm walking, streams back 30 degrees
     running, swings through after a stop and rests after 0.9 s; ponytail 38 mm walking, five swings after a stop. `creator video --pick 20,50,90` draws only these pictures of a film.
 - Hairline: the table in `above()` (angle round the head, height). Strands within 16 mm of it are finer and partly short. Check any change to hair from
   all sides with `out/bark/round.sh <name> "<person>" "<styles>"` (eight sides, above, behind) and `out/bark/styles.sh <name> <yaw>` (all 22); heads only.
-- **Garments cut from real patterns** (`src/cuts.rs`, `src/cuts.wgsl`, `CUTS`; made by `tools/humanoit/garments.mjs` into `assets/clothes`). 15 pieces so far.
-  Each is there for six bodies (woman and man; thin, average, heavy) with the same points on all of them, so it is mixed for any person; what else the
-  person has of their own moves the cloth over it (`Bodies`, `Fitted::new`). Every picture a point goes with the bones and the flesh of the skin round it
-  (`Fitted::place`), plus the swing of the drawn garment below that belongs to it: that one is no longer seen but is still worked out (`Garment::cut`,
-  `Piece::sway`). What is worn on top is let out over what is below; what lies deep under something, cloth or skin, is not drawn (`outward`, `hide`).
-  Open shirts and jackets always get a top under them (`under_open`), `Wardrobe::bare` counts what is not covered (`creator still` prints it: look at it
-  before you open a picture). Without `assets/clothes` whoever wears one gets the drawn garment that belongs to it (`cage`).
-  Try it: `creator still out.png --wear "long tee,cargo jeans" --over "flannel shirt" --shoes "lace-up boots"`.
-  Not yet: townspeople, far figures, wind in long skirts, see-through lace, dyes.
-- **Clothes** (`src/cloth.rs`, `src/cloth.wgsl`; panel group "clothes" in the creator). A top and a bottom, 22 styles (`WEARS`), each
-  with 8 sliders: length, sleeves / leg width / flare, tightness, neckline / rise, colour, shade, colour strength, cloth (cotton, linen,
-  silk, denim, wool, leather: `CLOTHS`). Right click on a slider puts it back.
-  - Cut: tops and trousers are cut out of the body's own faces on the unchanged base body (`Tailor::cut`), so they fit every body the
-    sliders make; skirts are rings wound round the hips (`Tailor::wind`). A tunic, dress or coat is a top plus a skirt from the waist
-    (`Garment::below`). The shape (`Piece::shape`): skin evened out, moved off by the ease the tightness gives, and below the shoulders a
-    tube that bridges the chest and the hollow of the back.
-  - A top is made as a shirt is, not from the skin: its trunk is a tube of rings from collar to hem (`Tailor::cut`, the part after
-    the sleeves; shaped in `Piece::shape`), each ring the outline a band round the body takes at that height plus ease, never
-    narrowing faster than cloth hangs below the armpits, so it falls from the fullest of the chest. Its points hang on the bones
-    (`Piece::skel`; breasts count as ribs), so flesh moving under it does not mould it. Only sleeves and shoulder caps are cut from
-    the body. The text above about tops cut from the body's faces holds for trousers and sleeves only.
-  - Skin is hidden only on the trunk under a top, where flesh would come through the tube (`HIDE_SKIN = false` in `cloth.rs`; true hides all that is covered). Hidden skin throws no shadow (`vs_body_sun`).
-    The trunk of a top hangs from spine, root and pelvis; on top of that it goes with the flesh under it and rests on the shoulders (`Piece::lie_on`), or neither chest nor belly would be seen to move.
-  - The opening is measured on every body (`Tailor::neckline`: how wide the neck is where it leaves the shoulders, in cross-sections of the skin) and lies on the shoulders beside the neck; knob 3 makes
-    it wider and deeper. Shirt, blouse, jacket and long coat have a real collar sewn to it (`src/collar.rs`: a band, a fold, a leaf with points).
-  - A top without sleeves (`Garment::sleeveless`) is the trunk alone. Its armhole is a round opening about the line of the arm (`Tailor::armholes`), cut in `cloth.wgsl` along its edge.
-  - Tops and trousers are **not** simulated (a simulation of everything was dropped on 2026-12-19: too slow, clipped and fell off when running). Every point has its place on the body and follows
-    it; it may lag and swing back as far as that part of the garment is free, never inwards, neighbours kept together (`drape.rs`).
-  - **What hangs is cloth** (`src/hang.rs`, since 2026-12-24): skirts, the lower part of dresses and coats, aprons. Threads that hardly stretch, askew and bending, 480 small steps a second, counted
-    from the hips so that walking does not tear at it; legs, feet and hips are `Limb`s that push it out, a chair or bed is a block that stands still (`Seat`). Worked out half as fine as it is drawn.
-    Sitting and lying it is laid over the lap and smoothed down. If it gets caught it is put on afresh. 1.1 to 1.5 ms a picture for it, 2.5 to 3.9 ms for everything worn. It never shakes loose from
-    the band. Running, 1 to 10 of its points are in a leg on average.
-  - Prints and threads run by `Piece::grain` (`Piece::lay`): across and along the trunk, and across and along every sleeve, joined at the shoulder.
-  - Skin under clothes is not drawn: `Wardrobe::over` / `repaint` set the fourth number of the skin's paint to -1 there and `fs_body`
-    discards it. A ring of skin under each rim stays.
-  - Saved with the person as `cloth.top name;k0;..;k7` and `cloth.bottom ...`; `--person "cloth.top=dress,cloth.bottom=leggings"`.
-    `creator cloth` prints for what hangs: time, points in the legs, stretch, jolts, and how wide the hem is near by and far away.
-  - `src/nedo.rs`, `src/nedo_gpu.rs`, `src/nedo_gpu.wgsl`, `assets/cloth/nedo.bin` (Apache 2.0, `LICENSE-NEDO.txt`): the Neural
-    Deformable Optimizer of Zhou et al. 2026, on the processor and on the graphics card (the two agree to 1e-5). Nothing calls it now;
-    it is kept for the soft tissue of the body. `Sim` in cloth.rs is the paper's cloth energy with body contact, also unused. Measured
-    on cloth of 3260 points: 5 passes of the network 19 ms a step, too slow and too loose at 60 steps a second.
-  - Wrong still: a dress shows a little through an apron over the lap; toe caps have a crease; bonnets are stiff.
+- **Cloth of our own** (`src/atelier`, since 2026-12-24): triangles with flat pattern coordinates (`mod.rs`), solved with XPBD in compute
+  shaders (`gpu.rs`, `cloth.wgsl`), 900 small steps a second, coloured so no two constraints of one pass share a point. The body is its real
+  triangles, sorted into cells on the processor each picture; contact of cloth with itself is points against triangles. Nothing is read back: the
+  card writes the drawn points. About 3 ms a picture for 3,700 points on the RX 7700S (`cargo test --release how_long -- --ignored --nocapture`).
+  Test pieces: `pieces.rs`; `--cloth skirt|sheet --fabric silk|cotton|denim`.
+  Designs: `pattern.rs` (outlines of points and curves in metres, x = 0 the front's middle, x = 1.3 the back's, y the height; `cut` fills them with even
+  triangles and lists the points along each edge, for sewing) and `board.rs` (T in the creator). All pieces of a design are one `Cloth`.
+  Seams (`Seam`, `Run` in `pattern.rs`) join two stretches of outline between named points; `Pattern::cut` puts matching points on both sides, and `lay` in
+  `pieces.rs` makes each pair one point from the start, halfway. While it closes (`CLOSING`, `Sim::ease`) no point moves faster than 0.7 m/s and gravity
+  hardly pulls. `Scene::fit` holds the person in the modelled pose, arms out, for that and while the board is open.
+  Fullness: `cut_all` also returns every stretch sewn to a shorter one (`Drawn`), and `bunched` in `pieces.rs` lays the cloth there in even waves, or drawn over
+  itself for pleats (`Seam::pleats`, `folds`: three layers sewn into one point of the short side). Such pieces are cut finer (`FINE`).
+  Elastic (`Knot::pull`, `Cloth::snug`): the triangles along the edge want to be shorter, give more, and do not slide on the skin; they keep their height
+  while they are put on. Once a design is on (`Home`, `homes`, `carried` in `pieces.rs`), every point is carried by the bones of the skin nearest to it, evened
+  out over the cloth, and may only stray from there as far as it hung loose. `--clip 1` with `creator video` says how many points are under the skin,
+  `--clock 1` what every picture costs. `find_body` is the dear part: its cells go along with the person, and hold only where the skin is now once a design is
+  carried; the small steps go down from 900 to 360 a second then.
+  Stills: `--pattern patterns/x.txt --hold flat|hang|loose [--board 1]`.
+- **Finished garments** (`src/atelier/worn.rs`): the pattern plus, for every point of the cloth, the skin under it, the bones that carry it and how far off
+  it hangs, so nobody has to be dressed again. "Wear it in the game" writes `characters/outfit.worn`; `Scene::new_world` loads it and `pieces::ready` starts
+  the solver from there. On another body `Worn::at_rest` evens out over the cloth how much that skin is elsewhere, then pushes it clear (about 23 ms, once).
+  In the world the clothes are drawn wherever `inhand::Draw` is (`Draw::wear`). Somebody who jumps takes theirs along (`Sim::jump`).
+  Written but switched off (`worn::TOWN`): townspeople in designs from `characters/closet`, near by bent on the card by their bones (`gpu::Light`), far off
+  3,000 triangles in `npc_lod.rs`. Seen in the creator only: `creator still a.png --pattern x.txt --keep a.worn`, then `--worn a.worn [--by bones|far]`.
+- **No clothes for now** (2026-12-24). Every garment of before is gone (drawn ones, the Humanoit patterns, shoes, hats), to start again with an
+  engine of our own for designing clothes. Everybody has a plain layer painted on the skin, briefs and for women a band round the chest: `BASE_LAYER` in
+  `src/human.rs`, the same numbers in `src/human.wgsl` (a test compares them), said on the measuring body so that it lies alike on everyone. Far figures and
+  `creator`'s impostor bake get it too. `cloth.*` lines of saved characters are ignored. Kept for what comes next: the body as round pieces that push things
+  off it (`src/limbs_shell.rs`); what is in a hand is drawn by `src/inhand.rs`.
 - Next: finer skin relief, face expressions and gaze, then people in the world
   (`Mover` on the ground height).
 
@@ -591,7 +578,7 @@ It does not show what a picture looks like.
   paths; prices move towards what is missing), `sizes` (profit, so more or fewer people, or the end), hiring, and new businesses where a price is good. Change numbers in `trades.rs` only, then read the shares
   of work in the report: about 45 % on the land at first, 5 to 8 % in year 300.
 - **Sickness** (`ills.rs`): `GERMS` has how each is passed on (home, work, school, street, road), how long until it shows, how long it lasts, whom it kills, who is safe afterwards. `spread` goes through the days
-  on which somebody is ill; each case keeps who gave it, where and when. This is what the outbreak will run on.
+  on which somebody is ill; each case keeps who gave it, where and when.
 - **Where everything stands** (laid out when the 300 years are over, so it changes nothing that happens). `ground.rs` is the exact shape of the land, the one the game stands on (`world.rs` only passes it on): whoever
   builds asks it, not the coarse maps. `roads.rs`: each piece of a path finds its way on that ground (`walk`), is cut where it crosses water (`cut`: a bridge up to 150 m, else a ferry; `one_water` counts pieces
   that hang together as one). `town.rs`: streets along those ways, houses in rows at them, `Taken` keeps them off one another, off streets, paths and water; `faults` and `report` count what went wrong: 0 of each.
@@ -600,19 +587,7 @@ It does not show what a picture looks like.
 - `people.bin`: 16 numbers (the first is its form, `MAGIC`: raise it when what is written changes, then worlds of before get their people anew), words as JSON, then columns of 4 bytes (`write` in people.rs, `Book::read`). `people.html` holds the same and reads it in the browser. `report` counts what does not fit together
   (children older than their mothers, partners under two roofs ...): it has to say "everything fits together".
 - In the game `Watch::looks` asks for a picture of every year and `Watch::wait` lets the window keep up. `making_people.bin` has every tenth for the loading screen. With somebody watching, up to eight
-  outbreaks are shown in twelve pictures each.
-
-### The outbreak (2026-12-21; `worldsim/src/people/risen.rs`, not in the game yet)
-- It goes on from people.bin, from the first morning of the game, in steps of half an hour. Nothing of it is written into the world: the history stays as it is, and so does `ills.rs`.
-- `Land::read` takes who lives today, their homes, towns and paths, and works out the ships: towns that fish and have the sea within 1.5 km sail to the largest harbour of their region, those to one another, where water joins them.
-- `Outbreak::begin` picks the first one by the seed: somebody who travels for work, does not live alone, and comes home bitten in the afternoon of day one. Ill after 3 hours, dead after 8, up half an hour later; one in six is fast for 2 hours.
-- `step`: the dead get up (`turn`), who is bitten and feels well travels (`travel`, `under_way`), they come upon people (`hunt`), towns that know go after them (`sweep`), households run (`flee`), some walk out along the
-  roads (`roam`), word gets round (`word`), and `judge` says how each town stands: normal, struck, held (two days of quiet), fallen (a twentieth is left).
-- What decides whether a town falls is how fast it understands (`knows`) against how many are up by then: doors, watching over the ill and going after them all work only while there are people enough for each.
-- `bites` keeps every case: who, by whom, when, where and how, and who put it down. `reached`: who brought it to which town, from where, by road or by ship. `faults` counts what does not fit together: it has to be empty.
-- All numbers are first guesses and stand together in `Rules`. Every throw comes from who throws and when (`Dice`): the same world and seed give the same outbreak.
-- For the game: `bite` and `put_down` for what happens near the player, `stage`, `is_quick`, `state`, `knows` to ask. It is not saved yet.
-- `worldsim outbreak <folder> [days] [seed]` tells what would happen in a world. Tests: `cargo test --release risen` in `worldsim/` needs no world; `WORLD=<folder> cargo test --release outbreak_in_a_world -- --ignored --nocapture` does, and fails without one.
+  sicknesses are shown in twelve pictures each.
 
 ### Towns in the world (2026-12-20, 0.8.0; `towns.rs`, `homes.wgsl`)
 - `towns::load` runs before `landmap::load`: it reads people.bin (or makes the people again, `book`) and works out what stands today, with heights from the land (`Solid`: walls, roof; a bridge: a sloped deck). 0.2 s.
@@ -642,12 +617,6 @@ It does not show what a picture looks like.
   and what those the player met think of them.
 - A day has 24 hours of 150 s (`HOUR`), the sun goes with it. Debug: people off, sun off, the hour.
 - Checks: `town_day`, `town_lives` (PLACE, HOUR, SECS, SAY), `people_sit_and_lie`, `talk_panel`; in worldsim `people_talk`. About 5 ms a frame with 30 people about, on 16 threads.
-
-### What the dead see and hear (2026-12-21; `worldsim/src/people/senses.rs`, not in the game yet)
-- Only rules: how far one of them sees somebody (`Sight`) and hears something (`Noise`). It knows no scene. The game says how far, which way, how light and how many walls; `sees` and `hears` answer.
-- Nobody is seen through a wall. The game asks for the wall (`towns::hit`) only after `sees` has said yes, that is the dear part.
-- It has nothing to do with `sound.rs`: they hear the same with the sound turned off. Doors that fall shut by themselves are no `Noise`.
-- All numbers are first guesses and stand together in `Senses`. Tests: `cargo test --release senses_` in `worldsim/`, without a world.
 
 ### Animals (2026-12-21, 0.9.0; `worldsim/src/beasts.rs`, `beasts/*.rs`, `fauna.rs`, `beastfar.wgsl`; the rules and results: `docs/ANIMALS.md`)
 - The last part of making a world: 300 years in steps of half an hour, about 150,000 animals one by one. `beasts::make` writes `animals.bin`. In `worldsim/`, `cargo run --release animals <folder>` does it for a world of before.

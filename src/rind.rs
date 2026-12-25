@@ -1,6 +1,6 @@
 // What long hair falls on: neck, shoulders, chest and back with whatever is worn there, as one map: how far out it goes for 48 directions
-// round an upright line through the chest, on 32 heights. Made anew every picture from the body and the clothes as they are, so hair lies on
-// a collar, on a coat, on a chest that moves. comb.wgsl reads it (`trunk`)
+// round an upright line through the chest, on 32 heights. Made anew every picture from the body as it is, so hair lies on
+// shoulders and on a chest that moves. comb.wgsl reads it (`trunk`)
 use super::*;
 use crate::human::Pose;
 use glam::Quat;
@@ -13,7 +13,6 @@ const TALL: f32 = (HIGH - LOW) / (ROWS - 1) as f32;
 
 pub struct Rind {
     skin: Net,           // neck, chest, back and shoulders of the body
-    bare: Net,           // the same without what every top covers
     bone: usize,
     root: Vec3, // of the neck, on the body as modelled
     pub out: Vec<f32>, // 0: nothing there
@@ -65,17 +64,15 @@ impl Rind {
             q.x.abs() < wide && (LOW - 0.04..HIGH + 0.04).contains(&q.y)
         };
         let some = |low: f32| Net::new(&r.p, d.face.iter().filter(|f| f.iter().all(|v| ok(*v) && r.p[*v as usize].y - root.y > low)).flat_map(|f| [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]));
-        Rind { skin: some(-1.0), bare: some(-0.20), bone, root, out: vec![0.0; ROUND * ROWS], at: (Vec3::ZERO, Quat::IDENTITY), flat: vec![], was: vec![] }
+        Rind { skin: some(-1.0), bone, root, out: vec![0.0; ROUND * ROWS], at: (Vec3::ZERO, Quat::IDENTITY), flat: vec![], was: vec![] }
     }
-    pub fn make(&mut self, rest: &Rest, pose: &Pose, body: &[Vec3], cloth: &cloth::Wardrobe) {
+    pub fn make(&mut self, rest: &Rest, pose: &Pose, body: &[Vec3]) {
         let q = pose.r[self.bone];
         self.at = (pose.t[self.bone] + q * (self.root - rest.j[self.bone]), q);
         self.out.fill(0.0);
-        let mut dressed = false;
-        cloth.on_top(|x, net| { self.lay(x, net); dressed = true });
-        let skin = std::mem::take(if dressed { &mut self.bare } else { &mut self.skin });
+        let skin = std::mem::take(&mut self.skin);
         self.lay(body, &skin);
-        *(if dressed { &mut self.bare } else { &mut self.skin }) = skin;
+        self.skin = skin;
         self.even();
     }
     // the outermost of these triangles in every direction
@@ -163,51 +160,5 @@ impl Rind {
         let (sin, cos) = (v.x / r, v.z / r);
         let n = Vec3::new(sin - cos * round, -steep, cos + sin * round) * k;
         Some(((r - low - (up - low) * fy) * k, self.at.1 * n))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::keys_test::Try;
-
-    // hair falls on what one sees: every point of the shirt and the neck lies on the map or just under it, and the way out leads out
-    #[test]
-    fn the_map_lies_on_the_body_and_the_clothes() {
-        needs!(Assets);
-        let mut t = Try::new();
-        t.begin("rind");
-        for (sex, weight, top) in [(0.0, 0.3, "t-shirt"), (0.0, 1.2, "shirt"), (1.0, 0.5, "jacket"), (1.0, 1.2, "vest")] {
-            t.sc.c.base.m[0] = sex;
-            t.sc.c.base.m[3] = weight;
-            t.sc.reshape();
-            t.sc.cloth.read("top", top);
-            t.sc.cloth.read("bottom", "trousers");
-            (0..40).for_each(|_| t.go(glam::Vec2::Y, None, 1, 1.0 / 60.0));
-            let s = &t.sc;
-            let mut rind = Rind::new(&s.d, &s.rest);
-            let clock = std::time::Instant::now();
-            (0..50).for_each(|_| rind.make(&s.rest, &s.pose, &s.body, &s.cloth));
-            println!("{top}: {:.2} ms", clock.elapsed().as_secs_f32() * 20.0);
-            let (neck, shoulder) = (s.pose.t[s.d.bone("neck01")], s.rest.j[s.d.bone("upperarm01.L")].x.abs());
-            let (mut n, mut under, mut above) = (0, 0, 0);
-            for (p, outer) in s.cloth.layers() {
-                let q = rind.at.1.inverse() * (p - rind.at.0);
-                if q.x.abs() > shoulder * 0.9 || !(-0.36..0.02).contains(&q.y) {
-                    continue;
-                }
-                let Some((off, out)) = rind.off(p) else { panic!("{top}: nothing at {q}") };
-                n += 1;
-                above += (off > 0.006) as usize;
-                under += (off < -0.012 && outer) as usize;
-                assert!(out.is_finite() && (out.length() - 1.0).abs() < 1e-3);
-            }
-            assert!(n > 500 && above * 50 < n && under * 6 < n, "{top}, weight {weight}: of {n} points {above} stand out of the map, {under} lie deep in it");
-            // in front of the chest, behind the back and over the shoulder it is free, inside it is not
-            for (way, free) in [(Vec3::Z * 0.4, true), (Vec3::Z * -0.4, true), (Vec3::new(0.0, -0.15, 0.0), false), (Vec3::new(shoulder * 0.7, 0.09, 0.0), true)] {
-                let o = rind.off(neck + rind.at.1 * way);
-                assert!(o.is_none_or(|o| (o.0 > 0.0) == free), "{top}: {way} is {o:?}");
-            }
-        }
     }
 }

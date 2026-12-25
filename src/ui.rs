@@ -158,6 +158,10 @@ impl Panel {
         }
         cx
     }
+    // how many pixels a line of text takes
+    pub fn wide(&self, px: u32, s: &str) -> f32 {
+        self.font.as_ref().map_or(0.0, |f| s.chars().map(|c| f.metrics(c, px as f32).advance_width).sum())
+    }
     pub fn draw(&mut self, buf: &mut [u32], w: usize, h: usize, p: &Params, info: &str, now: f32) {
         if !self.open {
             let hint = "Tab: parameters";

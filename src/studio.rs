@@ -109,6 +109,8 @@ pub struct Tex {
     pub bg: wgpu::BindGroup,
 }
 // Per-NPC lightweight GPU state sharing Studio's compiled pipelines, mesh topology, and full-res MRT/SSS targets.
+// clothes that somebody's bones bend, and whose they are
+type Bent = std::cell::RefCell<Option<((usize, usize, u32), crate::atelier::gpu::Light)>>;
 pub struct CharGpu {
     ub: wgpu::Buffer,
     cage: wgpu::Buffer,
@@ -127,7 +129,8 @@ pub struct CharGpu {
     seed_ub: wgpu::Buffer,
     seed_bg: std::cell::OnceCell<wgpu::BindGroup>,
     pub soak: std::cell::RefCell<crate::soak::Soak>,
-    cloth: crate::creator::cloth::Draw,
+    wear: Bent, // their clothes, and whose they are
+    hand: crate::creator::inhand::Draw,
     trail: Option<crate::trail::TrailExtra>,
 }
 #[derive(Default)]
@@ -139,6 +142,8 @@ struct PrepScratch {
     along: Vec<Vec3>,
 }
 pub struct Studio {
+    pub far: std::cell::Cell<bool>, // clothes in the creator as those far off have them
+    bent: Bent,
     pub gpu: Gpu,
     pub w: u32,
     pub h: u32,
@@ -164,7 +169,6 @@ pub struct Studio {
     tick: std::cell::Cell<u32>,
     pub soak: std::cell::RefCell<crate::soak::Soak>, // what water and soil have left on the person
     pub stood: [f32; 2], // lowest and highest point of the body as modelled
-    pub samples: std::cell::Cell<bool>, // draw only the cloth it was handed (daylight.rs, pictures to check by)
     cmp: wgpu::Sampler,
     day_ub: wgpu::Buffer,
     day_bg: std::cell::OnceCell<wgpu::BindGroup>, // as bg, with the light of the world in it
@@ -203,7 +207,8 @@ pub struct Studio {
     air: wgpu::Buffer,
     smp: wgpu::Sampler,
     pub refined: (usize, usize), // points, triangles
-    cloth: crate::creator::cloth::Draw,
+    hand: crate::creator::inhand::Draw,
+    cloth: [crate::creator::inhand::Draw; 3], // the test cloth and the design (atelier), drawn like a thing of cloth
     stage: crate::creator::stage::Draw,
     pub impostors: std::cell::RefCell<Option<crate::npc_imp::NpcImpostors>>,
     prep_scratch: std::cell::RefCell<PrepScratch>,
@@ -558,7 +563,7 @@ struct VO {
             full("fs_world", HDR, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
         );
         let body_bg = body();
-        let trail = reverse_z.then(|| crate::trail::Trail::new(dv, &p2, &corner, &flat[2], &crate::creator::cloth::vertex_layout(), w, h));
+        let trail = reverse_z.then(|| crate::trail::Trail::new(dv, &p2, &corner, &flat[2], &crate::creator::inhand::vertex_layout(), w, h));
         let marks = empty("marks", (MARKS * std::mem::size_of::<Mark>()) as u64, st | wgpu::BufferUsages::COPY_DST);
         let sheet = dv.create_texture(&wgpu::TextureDescriptor { label: Some("labels"), size: wgpu::Extent3d { width: marks::SHEET.0 as u32, height: marks::SHEET.1 as u32, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
         let flat_tex = wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false };
@@ -586,15 +591,23 @@ struct VO {
             cache: None,
         });
         let body_n = ib.len() as u32;
-        let cloth = crate::creator::cloth::Draw::new(dv, &gpu.queue, &g0, HDR, reverse_z);
+        let hand = crate::creator::inhand::Draw::new(dv, &g0, HDR, reverse_z);
         let stage = crate::creator::stage::Draw::new(dv, &g0, HDR, reverse_z);
+        let cloth = [(); 3].map(|_| crate::creator::inhand::Draw::cloth(dv, &g0, HDR, reverse_z));
+        let mut hand = hand;
+        hand.wear = Some(Box::new(cloth[2].clone_shared()));
         let refined = (l2.n, ib.len() / 3);
         let impostors = std::cell::RefCell::new(if reverse_z {
             Some(crate::npc_imp::NpcImpostors::new(&gpu, d, &g2, &blank, HDR, reverse_z))
         } else {
             None
         });
-        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, samples: Default::default(), day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, cloth, stage, impostors, prep_scratch: Default::default() }
+        Studio { gpu, w, h, ub, cage, fine, fine_tables, base_buf: base, corner_buf: corner, body_bg, body_ib, body_n, fit_vb, fit_ib, bg, sun_bg, g0, g1, none_shadow: none, blank_day: blank, reverse_z, cmp, trail, tick: Default::default(), soak: Default::default(), stood, day_ub, day_bg: Default::default(), near_ub, near_bg, seed_pipe, seed_ub, seed_bg: Default::default(), seed_layout, pipes, shadow, ms, flat, depth, blur: [blur, blur2], spread, develop, world_pipe, post, out, out_view, tex_layout: g2, tex_cache: Default::default(), ribbon_cache: Default::default(), pressed: Default::default(), strand_layout: gs, levels: { let l = std::sync::Arc::new([l1, l2]); let _ = LEVELS.set(l.clone()); l }, paint, marks, sheet, mark_pipe, mark_bg, move_layout, lie, moves, air, smp, refined, hand, cloth, stage, impostors, prep_scratch: Default::default(), far: Default::default(), bent: Default::default() }
+    }
+
+    // the card, for what works something out on it (the cloth of atelier)
+    pub fn card(&self) -> (wgpu::Device, wgpu::Queue) {
+        (self.gpu.device.clone(), self.gpu.queue.clone())
     }
 
     // Create a lightweight per-NPC GPU state sharing all compiled pipelines, topology, and screen-size MRTs.
@@ -689,11 +702,31 @@ struct VO {
             seed_ub,
             seed_bg: Default::default(),
             soak: Default::default(),
-            cloth: self.cloth.clone_shared(),
+            hand: self.hand.clone_shared(),
+            wear: Default::default(),
             trail,
         }
     }
 
+    // The clothes of somebody near by: nothing is worked out, their bones bend them on the card
+    fn bend(&self, s: &Scene, on: &Bent, draw: &crate::creator::inhand::Draw, e: &mut wgpu::CommandEncoder) {
+        let mut on = on.borrow_mut();
+        match &s.atelier.worn {
+            None => *on = None,
+            Some(w) => {
+                let (dv, q) = (&self.gpu.device, &self.gpu.queue);
+                let who = (std::sync::Arc::as_ptr(w) as usize, s.rest.p.as_ptr() as usize, s.rest.height.to_bits());
+                if on.as_ref().is_none_or(|x| x.0 != who) {
+                    let bones: Vec<_> = w.home.iter().map(|h| h.on).collect();
+                    *on = Some((who, crate::atelier::gpu::Light::new(dv, q, w.shared(dv), s.atelier.fitted.get_or_init(|| w.at_rest(s)), &bones, s.d.bones.len())));
+                }
+                let mut b = vec![];
+                crate::npc_lod::bones(s, &s.pose, Vec3::ZERO, &mut b);
+                on.as_ref().unwrap().1.step(q, e, &b);
+            }
+        }
+        draw.adopt(on.as_ref().map(|x| x.1.drawn()));
+    }
     // a colour for every point of the cage; a: how much it covers the skin
     pub fn paint(&self, c: &[[f32; 4]]) {
         self.gpu.queue.write_buffer(&self.paint, 0, bytemuck::cast_slice(&self.levels[1].apply(&self.levels[0].apply(c))));
@@ -986,14 +1019,23 @@ struct VO {
         }
 
         if !doll {
-            self.cloth.ready(&gpu.device, q, &s.cloth);
+            self.hand.ready(&gpu.device, q, &s.held);
         }
-        self.stage.ready(&gpu.device, q, s);
-        if !doll {
-            if let Some(c) = s.cloth.repaint() {
-                self.paint(&c); // skin under clothes is not drawn
+        for (draw, what) in self.cloth.iter().zip(s.atelier.drawn()) {
+            draw.adopt(what);
+        }
+        // (somebody of the town, looked at in the creator)
+        if s.atelier.card.is_none() && s.atelier.worn.is_some() {
+            if self.far.get() {
+                let (v, ix) = s.atelier.worn.as_ref().unwrap().from_afar(s);
+                self.hand.mesh(&gpu.device, q, &v, &ix, 1);
+            } else {
+                let mut e = gpu.device.create_command_encoder(&Default::default());
+                self.bend(s, &self.bent, &self.cloth[2], &mut e);
+                q.submit([e.finish()]);
             }
         }
+        self.stage.ready(&gpu.device, q, s);
         let mut e = gpu.device.create_command_encoder(&Default::default());
         if !doll {
             let mut p = e.begin_compute_pass(&Default::default());
@@ -1028,8 +1070,9 @@ struct VO {
             p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
             if !doll {
                 p.draw_indexed(0..self.body_n, 0, 0..1);
-                self.cloth.show(&mut p, true);
+                self.hand.show(&mut p, true);
             }
+            self.cloth.iter().for_each(|c| c.show(&mut p, true));
             self.stage.show(&mut p, true);
             p.set_pipeline(&self.pipes[6]);
             p.set_vertex_buffer(0, self.fit_vb.slice(..));
@@ -1060,8 +1103,9 @@ struct VO {
             p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
             if !doll {
                 p.draw_indexed(0..self.body_n, 0, 0..1);
-                self.cloth.show(&mut p, false);
+                self.hand.show(&mut p, false);
             }
+            self.cloth.iter().for_each(|c| c.show(&mut p, false));
             self.stage.show(&mut p, false);
             p.set_vertex_buffer(0, self.fit_vb.slice(..));
             p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -1159,20 +1203,15 @@ struct VO {
         });
     }
 
-    pub fn hang_samples(&self, v: &[crate::creator::cloth::ClothVertex], ix: &[u32], changed: u32) {
-        self.samples.set(true);
-        self.cloth.hand(&self.gpu.device, &self.gpu.queue, v, ix, changed);
-    }
-
     // Last, once the person is in the world's depth: how far each of their pixels has moved since the frame before
     pub fn trail_world(&self, s: &Scene, e: &mut wgpu::CommandEncoder, prep: &WorldPrep, look: &crate::trail::Look, depth: &wgpu::TextureView, to: &wgpu::TextureView) {
         let b = s.d.bone("head");
         if let Some(t) = &self.trail {
-            t.draw(&self.gpu.queue, e, look, (s.pose.t[b], s.pose.r[b]), depth, to, (!prep.doll).then_some((&self.body_ib, self.body_n, &self.cloth)));
+            t.draw(&self.gpu.queue, e, look, (s.pose.t[b], s.pose.r[b]), depth, to, (!prep.doll).then_some((&self.body_ib, self.body_n, &self.hand)));
         }
     }
 
-    // Step 1 (before near.draw): upload character pose/cloth/hair and run subdivision + strand compute.
+    // Step 1 (before near.draw): upload character pose/hair and run subdivision + strand compute.
     #[allow(clippy::too_many_arguments)]
     pub fn prep_world(
         &self,
@@ -1291,15 +1330,11 @@ struct VO {
             q.write_buffer(&self.post[i].1, 0, bytemuck::cast_slice(&[dir[0], dir[1], scale, (self.tick.get() % 64) as f32 * 5.588]));
         }
 
-        if !doll && !self.samples.get() {
-            self.cloth.ready(&gpu.device, q, &s.cloth);
+        if !doll {
+            self.hand.ready(&gpu.device, q, &s.held);
+            self.hand.wear.as_ref().unwrap().adopt(s.atelier.drawn()[2]);
         }
         self.stage.ready(&gpu.device, q, s);
-        if !doll {
-            if let Some(c) = s.cloth.repaint() {
-                self.paint(&c);
-            }
-        }
         {
             if let Some(t) = &self.trail {
                 t.before(e, time, hips);
@@ -1334,7 +1369,7 @@ struct VO {
     }
 
     // Step 2 (after world-only near.draw): project world tree/boulder/hill shadow maps into the character's 2048x2048 shadow map
-    // so canopies, trunks, rocks, and hills cast dappled shadows directly onto her skin, clothes, and hair.
+    // so canopies, trunks, rocks, and hills cast dappled shadows directly onto her skin and hair.
     #[allow(clippy::too_many_arguments)]
     pub fn seed_world_shadow(
         &self,
@@ -1385,7 +1420,7 @@ struct VO {
         true
     }
 
-    // Step 3 (immediately after seed_world_shadow): stamp the character's 214k body + cloth + strand hair into `near.sun_l[layer]`
+    // Step 3 (immediately after seed_world_shadow): stamp the character's 214k body + strand hair into `near.sun_l[layer]`
     // so terrain, grass, wildflowers, rocks, logs, and trunks all receive crisp 1.75 cm real-time character shadows!
     pub fn cast_world_shadow(
         &self,
@@ -1420,7 +1455,7 @@ struct VO {
         p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
         if !prep.doll {
             p.draw_indexed(0..self.body_n, 0, 0..1);
-            self.cloth.show(&mut p, true);
+            self.hand.show(&mut p, true);
         }
         self.stage.show(&mut p, true);
         p.set_pipeline(&self.pipes[6]);
@@ -1444,7 +1479,7 @@ struct VO {
     }
 
     // Step 4 (after main world pass): render character self-shadow (preserving seeded world shadows if enabled),
-    // then shade skin + SSS + eyes + cloth + hair into the world's 4x MSAA reverse-Z depth & linear HDR buffer.
+    // then shade skin + SSS + eyes + hair into the world's 4x MSAA reverse-Z depth & linear HDR buffer.
     pub fn draw_world_color(
         &self,
         s: &Scene,
@@ -1479,13 +1514,9 @@ struct VO {
             p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
             if !prep.doll {
                 p.draw_indexed(0..self.body_n, 0, 0..1);
-                self.cloth.show(&mut p, true);
+                self.hand.show(&mut p, true);
             }
-            if self.samples.get() {
-                self.cloth.show(&mut p, true);
-            } else {
-                self.stage.show(&mut p, true);
-            }
+            self.stage.show(&mut p, true);
             p.set_pipeline(&self.pipes[6]);
             p.set_vertex_buffer(0, self.fit_vb.slice(..));
             p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -1520,13 +1551,9 @@ struct VO {
             p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
             if !prep.doll {
                 p.draw_indexed(0..self.body_n, 0, 0..1);
-                self.cloth.show(&mut p, false);
+                self.hand.show(&mut p, false);
             }
-            if self.samples.get() {
-                self.cloth.show(&mut p, false);
-            } else {
-                self.stage.show(&mut p, false);
-            }
+            self.stage.show(&mut p, false);
             p.set_vertex_buffer(0, self.fit_vb.slice(..));
             p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);
             let mut cur_tex: Option<usize> = None;
@@ -1727,10 +1754,8 @@ struct VO {
         q.write_buffer(&cg.ub, 0, bytemuck::bytes_of(&u));
         cg.soak.borrow_mut().step(s, time, self.stood);
         if !doll {
-            cg.cloth.ready(&gpu.device, q, &s.cloth);
-            if let Some(c) = s.cloth.repaint() {
-                self.paint_extra(cg, &c);
-            }
+            cg.hand.ready(&gpu.device, q, &s.held);
+            self.bend(s, &cg.wear, cg.hand.wear.as_ref().unwrap(), e);
         }
         {
             if let Some(t) = &cg.trail {
@@ -1850,7 +1875,7 @@ struct VO {
         p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
         if !prep.doll {
             p.draw_indexed(0..self.body_n, 0, 0..1);
-            cg.cloth.show(&mut p, true);
+            cg.hand.show(&mut p, true);
         }
         p.set_pipeline(&self.pipes[6]);
         p.set_vertex_buffer(0, cg.fit_vb.slice(..));
@@ -1913,7 +1938,7 @@ struct VO {
                                  sun_bg: &wgpu::BindGroup,
                                  body_bg: &wgpu::BindGroup,
                                  fit_vb: &wgpu::Buffer,
-                                 cloth: &crate::creator::cloth::Draw,
+                                 hand: &crate::creator::inhand::Draw,
                                  show_stage: bool,
                                  sc: &Scene,
                                  pr: &WorldPrep,
@@ -1939,14 +1964,10 @@ struct VO {
             p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
             if !pr.doll {
                 p.draw_indexed(0..self.body_n, 0, 0..1);
-                cloth.show(&mut p, true);
+                hand.show(&mut p, true);
             }
             if show_stage {
-                if self.samples.get() {
-                    cloth.show(&mut p, true);
-                } else {
-                    self.stage.show(&mut p, true);
-                }
+                self.stage.show(&mut p, true);
             }
             p.set_pipeline(&self.pipes[6]);
             p.set_vertex_buffer(0, fit_vb.slice(..));
@@ -1968,9 +1989,9 @@ struct VO {
             }
         };
 
-        render_key_shadow(e, "player key shadow", &self.shadow, &self.sun_bg, &self.body_bg, &self.fit_vb, &self.cloth, true, s, prep, 24000);
+        render_key_shadow(e, "player key shadow", &self.shadow, &self.sun_bg, &self.body_bg, &self.fit_vb, &self.hand, true, s, prep, 24000);
         for (ns, cg, np) in extras {
-            render_key_shadow(e, "npc key shadow", &cg.shadow, &cg.sun_bg, &cg.body_bg, &cg.fit_vb, &cg.cloth, false, ns, np, 14000);
+            render_key_shadow(e, "npc key shadow", &cg.shadow, &cg.sun_bg, &cg.body_bg, &cg.fit_vb, &cg.hand, false, ns, np, 14000);
         }
 
         // Single 4x MSAA MRT color pass for Player + Hero NPCs + all Crowd Impostors sharing world_depth
@@ -1987,7 +2008,7 @@ struct VO {
                             g0_bg: &wgpu::BindGroup,
                             body_bg: &wgpu::BindGroup,
                             fit_vb: &wgpu::Buffer,
-                            cloth: &crate::creator::cloth::Draw,
+                            hand: &crate::creator::inhand::Draw,
                             show_stage: bool,
                             sc: &Scene,
                             pr: &WorldPrep| {
@@ -2002,14 +2023,10 @@ struct VO {
                 p.set_index_buffer(self.body_ib.slice(..), wgpu::IndexFormat::Uint32);
                 if !pr.doll {
                     p.draw_indexed(0..self.body_n, 0, 0..1);
-                    cloth.show(p, false);
+                    hand.show(p, false);
                 }
                 if show_stage {
-                    if self.samples.get() {
-                        cloth.show(p, false);
-                    } else {
-                        self.stage.show(p, false);
-                    }
+                    self.stage.show(p, false);
                 }
                 p.set_vertex_buffer(0, fit_vb.slice(..));
                 p.set_index_buffer(self.fit_ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -2055,9 +2072,9 @@ struct VO {
                     }
                 }
             };
-            draw_one(&mut p, self.day_bg.get().unwrap_or(&self.bg), &self.body_bg, &self.fit_vb, &self.cloth, true, s, prep);
+            draw_one(&mut p, self.day_bg.get().unwrap_or(&self.bg), &self.body_bg, &self.fit_vb, &self.hand, true, s, prep);
             for (ns, cg, np) in extras {
-                draw_one(&mut p, cg.day_bg.get().unwrap_or(&cg.bg), &cg.body_bg, &cg.fit_vb, &cg.cloth, false, ns, np);
+                draw_one(&mut p, cg.day_bg.get().unwrap_or(&cg.bg), &cg.body_bg, &cg.fit_vb, &cg.hand, false, ns, np);
             }
             if let Some(imp) = imp_ref.as_ref() {
                 imp.draw_in_pass(&mut p);
@@ -2109,10 +2126,10 @@ struct VO {
                     if np.doll {
                         return None;
                     }
-                    cg.trail.as_ref().map(|te| (te, &self.body_ib, self.body_n, &cg.cloth))
+                    cg.trail.as_ref().map(|te| (te, &self.body_ib, self.body_n, &cg.hand))
                 })
                 .collect();
-            t.draw_many(&self.gpu.queue, e, look, (s.pose.t[b], s.pose.r[b]), depth, to, (!prep.doll).then_some((&self.body_ib, self.body_n, &self.cloth)), &ex);
+            t.draw_many(&self.gpu.queue, e, look, (s.pose.t[b], s.pose.r[b]), depth, to, (!prep.doll).then_some((&self.body_ib, self.body_n, &self.hand)), &ex);
         }
     }
 
@@ -2138,9 +2155,7 @@ struct VO {
             rind: [[0.0; 4]; rind::ROUND * rind::ROWS / 4],
         };
         for (c, (a, b, r)) in air.cap.chunks_mut(2).zip(s.caps()) {
-            // (a sleeve goes round it)
-            let sleeve = s.cloth.worn[0].map_or(0.0, |g| if g.sleeveless() { 0.0 } else { 0.004 + 0.022 * (1.0 - g.k[2]) }).max(s.cloth.worn[2].map_or(0.0, |g| if g.sleeveless() { 0.0 } else { 0.024 }));
-            c[0] = a.extend(r + sleeve).into();
+            c[0] = a.extend(r).into();
             c[1] = b.extend(0.0).into();
             air.hold[1] += 1.0;
         }
@@ -2153,11 +2168,11 @@ struct VO {
         }
         q.write_buffer(air_buf, 0, bytemuck::bytes_of(&air));
         let head_j = s.rest.j[hd];
-        let finish = [if s.cloth.hat.is_some() { 0.0 } else { s.c.fiber[2] }, s.c.fiber[3]]; // no loose hairs through a hat
+        let finish = [s.c.fiber[2], s.c.fiber[3]];
         for (h, (g, rest, kids, info)) in s.hairs.iter().filter_map(|h| Some((h, h.groom.as_ref()?))) {
             let mut g = g.borrow_mut();
             let mut combed = false;
-            if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs, s.cloth.hat.as_ref()) {
+            if let Some((r, k)) = g.comb(&s.rest, head_j, &s.c.style, &s.c.dabs) {
                 h.n.set(g.count as u32);
                 q.write_buffer(rest, 0, bytemuck::cast_slice(&r));
                 q.write_buffer(kids, 0, bytemuck::cast_slice(&k));

@@ -1,4 +1,4 @@
-// Somebody is killed from outside: by the player, or by one of the risen. When that is known the whole year has been worked out already, with them in
+// Somebody is killed from outside: by the player. When that is known the whole year has been worked out already, with them in
 // it, and what has been of it must not change any more. So it is worked out once more, just the same, up to the day of their death. That day begins
 // with taking back what they would still have done: their wedding, their children, a business of their own, moving house, a new job, what somebody was
 // to remember of them. Then they die like anybody else, and what follows, follows (lives.rs): who inherits, who takes over, who mourns.
@@ -16,7 +16,7 @@ pub struct Fall {
     pub late: bool, // so late in the day that what was to be on it has been
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum By { Stranger, Risen }
+pub enum By { Stranger }
 impl Fall {
     // the first day of which nothing has happened to them
     pub(super) fn cut(&self) -> i32 {
@@ -147,17 +147,17 @@ impl Sim<'_> {
 
         // ---- and now they die
         for f in &l {
-            let cause = match f.how { By::Stranger => Cause::Killed, By::Risen => Cause::Bitten };
+            let cause = match f.how { By::Stranger => Cause::Killed };
             let (home, was) = (self.all[f.who as usize].home, self.all[f.who as usize].died);
             if was == ALIVE {
                 self.die(f.who, day, cause);
             } else {
                 self.sooner(f.who, home, was, day, cause);
             }
-            let text = self.lives.text(match f.how { By::Stranger => "at the hands of a stranger", By::Risen => "of a bite" });
+            let text = self.lives.text(match f.how { By::Stranger => "at the hands of a stranger" });
             let place = self.homes[home as usize].place;
             let id = self.lives.write(Happening { day, who: f.who, by: NONE, and: NONE, text, place, because: NONE, card: NONE });
-            self.lives.died_of(f.who, id, thing(match f.how { By::Stranger => "stranger", By::Risen => "sickness" }));
+            self.lives.died_of(f.who, id, thing(match f.how { By::Stranger => "stranger" }));
         }
         self.lives.falling.clear();
         for (k, d) in later {
