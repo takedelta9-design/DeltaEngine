@@ -8,10 +8,11 @@ use crate::fleet::{self, boxes};
 use crate::ride::Ride;
 use crate::seat::{Came, Press, Seat};
 use crate::steer::{self, AtWheel, Hands, Rider};
-use crate::streets::{along, right, strip};
+use crate::streets::{self, along, right, strip};
 use crate::{cars, towns, world};
 use glam::{DVec2, Vec2, Vec3};
 use std::sync::Mutex;
+use worldsim::city::{Area, Ground};
 
 enum On {
     Wheel(AtWheel),
@@ -36,7 +37,7 @@ fn near(t: &Town, p: Vec3) -> Vec3 {
     let q = world::to_local2(abroad(t, Vec2::new(p.x, p.z)));
     Vec3::new(q.x, p.y, q.y)
 }
-fn under(t: &Town, p: DVec2) -> Under {
+fn under(t: &Town, ponds: &[&Area], p: DVec2) -> Under {
     use crate::streets::Under as U;
     let q = p.as_vec2();
     let what = match t.under(q) {
@@ -45,9 +46,18 @@ fn under(t: &Town, p: DVec2) -> Under {
         Some(U::Earth) => Road::Earth,
         Some(U::Flags | U::Concrete) => Road::Slabs,
         Some(U::Gravel | U::Rails) => Road::Gravel,
-        _ => Road::Grass,
+        Some(_) if ponds.iter().any(|a| streets::inside(&a.edge, q)) => Road::Water,
+        Some(_) => Road::Grass,
+        None => {
+            let (y, water) = world::land_abs(t.org.x + p.x, t.org.y + p.y);
+            return Under { y, what: if water != 0.0 && water > y + 0.1 { Road::Water } else { Road::Grass } };
+        }
     };
-    Under { y: t.floor(q).unwrap_or_else(|| world::land_abs(t.org.x + p.x, t.org.y + p.y).0), what }
+    Under { y: high(t, q), what }
+}
+// how high the ground lies, also where the city has none of its own
+fn high(t: &Town, p: Vec2) -> f32 {
+    t.floor(p).unwrap_or_else(|| { let q = abroad(t, p); world::land_abs(q.x, q.y).0 })
 }
 // Houses, walls and fences outside of the city are felt with eight fingers round the vehicle, as feet feel them. Its own box must be out of the fleet
 fn walls(t: &Town, s: &Shown) -> Vec<Block> {
@@ -92,7 +102,7 @@ fn first(t: &Town, me: Vec2) -> Option<Shown> {
         }
     }
     let mut s = best?.1;
-    fleet::lie(&mut s, &|p| t.floor(p));
+    fleet::lie(&mut s, &|p| high(t, p));
     Some(s)
 }
 
@@ -133,7 +143,7 @@ pub fn gets_on(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) -> bool {
 // what nobody drives any more stays where it is
 fn stands(o: &On) {
     if let On::Wheel(w) = o {
-        fleet::with(|f| if let Some(s) = f.get_mut(w.by.car) { s.speed = 0.0 });
+        fleet::with(|f| if let Some(s) = f.get(w.by.car).copied() { f.put(Shown { speed: 0.0, ..s }) });
     }
 }
 // that player has gone home
@@ -173,8 +183,8 @@ pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, came: &mut Came, dt
     }
     // somebody can stand there, on about the same height
     let free = |p: Vec2, y: f32| {
-        let high = t.floor(p).unwrap_or(y);
-        (high - y).abs() < 0.5 && towns::out(world::to_local2(abroad(t, p)), high, 0.22, 1.7, 0.35).length() < 0.10
+        let floor = high(t, p);
+        (floor - y).abs() < 0.5 && towns::out(world::to_local2(abroad(t, p)), floor, 0.22, 1.7, 0.35).length() < 0.10
     };
     match &mut o {
         On::Beside(r) => {
@@ -187,7 +197,9 @@ pub fn step(t: Option<&Town>, me: &mut Seat, sc: &mut Scene, came: &mut Came, dt
             let was = fleet::with(|f| f.take(car));
             let walls = was.map_or(vec![], |s| walls(t, &s));
             let hands = if a.menu { Hands::default() } else { Hands { wheel: a.wheel, gas: a.gas, hand: a.hand } };
-            let ground = |p: DVec2| under(t, p);
+            let at = w.shown().at;
+            let ponds: Vec<&Area> = t.city.areas.iter().filter(|a| a.ground == Ground::Water && a.edge.iter().any(|e| Vec2::from(*e).distance(Vec2::new(at.x, at.z)) < 150.0)).collect();
+            let ground = |p: DVec2| under(t, &ponds, p);
             let round = Around { ground: &ground, wet: 0.0, frost: false };
             let hits = fleet::with(|f| {
                 let hits = w.step(&hands, &round, &|p, r| {
@@ -217,7 +229,7 @@ pub fn sit(t: Option<&Town>, me: &mut Seat, sc: &mut Scene) {
     let s = fleet::with(|f| f.get(r.car).copied());
     let (Some(s), Some(ride)) = (s, &mut me.ride) else { return };
     let (seat, beside) = r.sits(&s);
-    let ground = t.floor(Vec2::new(beside.x, beside.z)).unwrap_or(s.at.y);
+    let ground = high(t, Vec2::new(beside.x, beside.z));
     let d = s.turn * Vec3::Z;
     let way = d.x.atan2(d.z);
     if r.gone() {
