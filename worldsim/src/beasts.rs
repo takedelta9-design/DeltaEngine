@@ -980,7 +980,7 @@ pub fn make(dir: &Path, watch: &dyn Watch) -> Result<Report, End> {
 // `full`: how much of the room there is for them is taken when it begins
 pub fn run(dir: &Path, years: i32, full: f32, watch: &dyn Watch) -> Result<Report, End> {
     let t0 = Instant::now();
-    let io::WorldData { seed, mut patches, places } = io::load_world(dir)?;
+    let io::WorldData { seed, mut patches, places, ago } = io::load_world(dir)?;
     let mut biome = vec![0u16; N * N];
     (0..N * N).for_each(|i| biome[i] = patches[at(i % N, i / N)].biome as u16);
     let mut tiles: Vec<Tile> = (0..T * T).map(|_| Tile { due: vec![vec![]; (STEPS * BLOCK) as usize], out: vec![vec![]; 8], firsts: vec![0; NB + 1], n: vec![0; NB], counts: vec![[0; 7]; NB], ..Default::default() }).collect();
@@ -1037,7 +1037,7 @@ pub fn run(dir: &Path, years: i32, full: f32, watch: &dyn Watch) -> Result<Repor
     let mut press = vec![0.0f32; T * T];
     let per_day = |share: f32| -(1.0 - share).ln() / YEAR as f32;
     let ills: Vec<(f32, f32)> = KINDS.iter().map(|k| (per_day(k.yloss), per_day(k.aloss))).collect();
-    let mut farms = farms::Farms::new(places, seed);
+    let mut farms = farms::Farms::new(places, seed, ago);
     macro_rules! sim {
         ($day:expr) => {
             Sim { p: Shared(patches.as_mut_ptr()), t: Shared(tiles.as_mut_ptr()), biome: &biome, room: &room, crowd: &crowd, round: &round, ills: &ills, press: &press, seed, day: $day }

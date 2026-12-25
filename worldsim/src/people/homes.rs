@@ -507,10 +507,8 @@ impl Sim<'_> {
     // from far away can still talk to the owner, and all that has happened until then stays as it was)
     fn told_to_go(&mut self, h: u32, head: u32, owner: u32, day: i32) {
         self.homes[h as usize].notice = day;
-        if self.year > YEARS {
-            let text = self.lives.text("cannot pay the rent, and {by} wants them out by New Year");
-            self.lives.open.push(Open { who: head, since: day, till: self.now() + YEAR, what: OUT, card: NONE, text, by: owner, and: NONE, why: OWES, taught: false, days: 0.25 });
-        }
+        let text = self.lives.text("cannot pay the rent, and {by} wants them out by New Year");
+        self.lives.open.push(Open { who: head, since: day, till: self.now() + YEAR, what: OUT, card: NONE, text, by: owner, and: NONE, why: OWES, taught: false, days: 0.25 });
     }
     // at the end of a year: for whom has somebody spoken? They have another year for it
     pub(super) fn spoken_for(&mut self) {
@@ -623,7 +621,7 @@ impl Sim<'_> {
         let many: Vec<usize> = { let mut l: Vec<usize> = self.living.iter().map(|p| self.all[*p as usize].owns.len()).filter(|n| *n > 1).collect(); l.sort_by_key(|n| std::cmp::Reverse(*n)); l };
         o += &format!("  worth, in years' pay: a tenth below {:.2}, middle {:.2}, a tenth above {:.2}; rent {:.3} {:.3} {:.3}; how dear the places are {:.2} {:.2} {:.2}\n", q(worth.clone(), 0.1), q(worth.clone(), 0.5), q(worth, 0.9), q(rent.clone(), 0.1), q(rent.clone(), 0.5), q(rent, 0.9), q(dear.clone(), 0.1), q(dear.clone(), 0.5), q(dear, 0.9));
         o += &format!("  {} people own more than one, {} five or more, the most {:?}\n", many.len(), many.iter().filter(|n| **n >= 5).count(), &many[..many.len().min(8)]);
-        for y in [20, 60, 100, 150, 200, 250, YEARS] {
+        for y in [20, 60, 100, 150, 200, 250, 299].into_iter().filter(|y| *y < self.year).chain([self.year]) {
             let mut k = [0usize; GOT.len()];
             self.deals.iter().filter(|d| (y - 10) * YEAR <= d.day && d.day < y * YEAR).for_each(|d| k[d.how as usize] += 1);
             o += &format!("  a year around {:3}: {}\n", y - 5, GOT.iter().map(|g| format!("{g:?} {:.1}", k[*g as usize] as f32 / 10.0)).collect::<Vec<_>>().join(", "));

@@ -77,9 +77,6 @@ impl Sim<'_> {
     }
     // what has to be there before it can come: people enough for it
     pub(super) fn ways(&mut self) {
-        if self.year > YEARS {
-            return;
-        }
         let at = self.city();
         let (pop, name) = (self.places[at].pop, self.places[at].name.clone());
         let mut d = self.dice(0x3a15, at as u32, self.year);
