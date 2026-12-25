@@ -67,7 +67,7 @@ const TURF: [f32; 3] = [0.055, 0.085, 0.025];
 // a piece of ground without a house
 fn flat(at: DVec2, along: Vec2, half: Vec2) -> Solid {
     let y = land_abs(at.x, at.y).0;
-    Solid { at, along, half, foot: y, eave: y, ridge: y, hip: 0.0, rise: 0.0, deck: false, paint: [0.0; 3], cover: [0.0; 3], k: towns::DUE - 1, inner: None }
+    Solid { at, along, half, foot: y, eave: y, ridge: y, hip: 0.0, rise: 0.0, deck: false, paint: [0.0; 3], cover: [0.0; 3], k: towns::DUE - 1, inner: None, shop: towns::NO_SHOP }
 }
 fn yard<'a>(own: &'a Solid, door: f32, seed: u32, ways: Ways<'a>) -> Yard<'a> {
     let mut houses: Vec<Solid> = towns::near(own.at, 24.0).into_iter().filter(|s| !s.deck).collect();

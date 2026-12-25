@@ -3,7 +3,7 @@
 //   - the walls, floors and steps are boxes (`Part`), counted from the middle of the house: x along its front, y over its floor, z towards its back
 //   - towns.rs asks them for what is solid, rooms.rs draws them, stage.rs takes the doors from here
 // The windows and the front door come from the building kit (build.rs), which also gives them to the houses far away.
-use crate::build::{self, window};
+use crate::build::{self, window, Opening};
 use glam::{Vec2, Vec3};
 
 pub const THICK: f32 = 0.22; // the walls outside
@@ -26,6 +26,8 @@ pub const CLOTH: u8 = 9; // curtains, rugs, pictures and small things (homely.rs
 #[path = "homely.rs"]
 mod homely;
 pub use homely::now;
+#[path = "shops.rs"]
+pub mod shops;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use { Living, Kitchen, Bed, Bath, Store, Landing, Shop, Bar, Office, School, Ward, Work, Barn, Passage, Study }
@@ -89,6 +91,7 @@ pub struct Plan {
     // what is there only at some hours (homely.rs: now), each with when. Only looked at
     pub timed: Vec<(u8, Part)>,
     pub who: (u32, u8), // the seed and the trade, for asking what hour it is for them
+    pub wares: Option<crate::facades::Wares>, // a shop in a city: what it sells
 }
 // What a building tells about itself
 #[derive(Clone, Copy, Debug)]
@@ -130,6 +133,7 @@ struct Maker<'a> {
     d: Dice,
     dirty: Vec<(u8, Vec2, Vec2)>, // where nothing may stand: before doors, on stairs
     ways: usize, // so many of these are doors and stairs, the rest is furniture
+    panes: Option<Vec<Opening>>, // the windows, where they do not follow from `i`
 }
 // a wall runs along x (true) at z = at, or along z at x = at
 #[derive(Clone, Copy)]
@@ -202,7 +206,6 @@ impl Maker<'_> {
     fn shell(&mut self, ground: &dyn Fn(f32, f32) -> f32) {
         let i = *self.i;
         let (hx, hz) = (i.half.x, i.half.y);
-        let firm = i.trade != HOME;
         let open = build::openings(&i);
         let xd = build::front_door(&open).at;
         let t = THICK * 0.5;
@@ -268,22 +271,25 @@ impl Maker<'_> {
                 self.wall(l, THICK, span, &holes, OUTER, st);
             }
         }
-        // steps down to the ground before the door
-        let wide = if firm { 1.2 } else { 0.75 };
-        let mut z = -hz;
-        self.part(Vec3::new(xd - wide, -i.deep, z - 0.55), Vec3::new(xd + wide, -0.03, z), STONE, 0, Use::Living);
+        self.steps_down(xd, -hz, i.deep, ground);
+    }
+    // steps down to the ground before the front door
+    fn steps_down(&mut self, xd: f32, front: f32, deep: f32, ground: &dyn Fn(f32, f32) -> f32) {
+        let wide = if self.i.trade != HOME { 1.2 } else { 0.75 };
+        let mut z = front;
+        self.part(Vec3::new(xd - wide, -deep, z - 0.55), Vec3::new(xd + wide, -0.03, z), STONE, 0, Use::Living);
         z -= 0.55;
         for k in 1..24 {
             let y = -0.03 - RISE * k as f32;
-            if ground(xd, z - 0.14) > y || y < -i.deep {
+            if ground(xd, z - 0.14) > y || y < -deep {
                 break;
             }
-            self.part(Vec3::new(xd - wide, -i.deep, z - 0.30), Vec3::new(xd + wide, y, z), STONE, 0, Use::Living);
+            self.part(Vec3::new(xd - wide, -deep, z - 0.30), Vec3::new(xd + wide, y, z), STONE, 0, Use::Living);
             // a rail at either side of a flight of more than two
             if ground(xd, z - 0.9) < y - RISE {
                 for s in [-1.0f32, 1.0] {
                     let x = xd + s * (wide + 0.04);
-                    self.part(Vec3::new(x - 0.025, -i.deep, z - 0.175), Vec3::new(x + 0.025, y + 0.9, z - 0.125), TRIM, 0, Use::Living);
+                    self.part(Vec3::new(x - 0.025, -deep, z - 0.175), Vec3::new(x + 0.025, y + 0.9, z - 0.125), TRIM, 0, Use::Living);
                     self.part(Vec3::new(x - 0.03, y + 0.86, z - 0.30), Vec3::new(x + 0.03, y + 0.92, z), TRIM, 0, Use::Living);
                 }
             }
@@ -818,6 +824,9 @@ impl Maker<'_> {
         let (n, w) = self.fields(side);
         let half = if side { self.i.half.y } else { self.i.half.x };
         let (a, b) = if side { (lo.y, hi.y) } else { (lo.x, hi.x) };
+        if let Some(l) = &self.panes {
+            return f == 0 && l.iter().any(|o| a < o.at + o.half.x && b > o.at - o.half.x && tall > o.y - o.half.y + 0.05);
+        }
         (0..n).any(|k| { let c = (k as f32 + 0.5) * w - half; a < c + 0.50 && b > c - 0.50 && window(self.i.key, f, k as u32, r.storey as u32) })
     }
     // a table somewhere in the open with chairs round it
@@ -1001,10 +1010,12 @@ impl Maker<'_> {
                 }
                 Use::Shop => {
                     self.table("counter", "", 0, room);
-                    for _ in 0..more(14.0).clamp(0, 4) {
+                    // (a hall of the city is larger than any shop of a village)
+                    let hall = if self.panes.is_some() { more(60.0) } else { 0 };
+                    for _ in 0..more(14.0).clamp(0, 4 + 3 * hall) {
                         self.table("shop_shelf", "", 0, room);
                     }
-                    for _ in 0..more(4.5).clamp(2, 8) {
+                    for _ in 0..more(4.5).clamp(2, 8 + 2 * hall) {
                         self.against("shelf", room, 0.6);
                     }
                     self.hang("clock_wall", room);
@@ -1111,7 +1122,7 @@ pub fn plan_for(i: &Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Pla
 // the rooms and their furniture, before anything makes them the household's own
 fn furnished<'a>(i: &'a Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Maker<'a> {
     use worldsim::people::trades::*;
-    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0 };
+    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0, panes: None };
     m.shell(ground);
     let hall = matches!(i.trade as usize, FARM | HERDS | BOATS | WOODS | QUARRY | MINE | COLLIERY | WEAVER | SMITH | JOINER | BREWER | ENGINES | BUILDER | CARTER | GARAGE | PLANT);
     if i.trade != HOME && hall {

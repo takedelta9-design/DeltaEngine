@@ -1073,7 +1073,7 @@ impl Renderer {
             h.pick(cam.pos.as_dvec3(), vp, 8000.0);
             if let Some(y) = &self.yards { y.pick(cam.pos.as_dvec3(), vp, 2) }
             if let Some(r) = &self.rooms {
-                r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
+                r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)), self.cut.get());
             }
             self.lamps.prepare(q, cam.pos);
         }
@@ -1591,7 +1591,7 @@ impl Renderer {
                 });
             }
             if let Some(h) = &self.homes {
-                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } if let Some(y) = &self.yards { y.draw(p) } });
+                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } h.glass(p); if let Some(y) = &self.yards { y.draw(p) } });
             }
             if let Some(x) = &self.country {
                 sub("country", !trees && self.homes.is_none(), false, &mut |p| x.draw(p));

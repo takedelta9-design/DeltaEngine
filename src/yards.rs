@@ -108,7 +108,7 @@ fn cell_of(p: DVec2) -> (i32, i32) {
 fn index(t: &Towns) -> &'static Index {
     INDEX.get_or_init(|| {
         let mut houses: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
-        for s in t.solids.iter().filter(|s| !s.deck && s.inner.is_some()) {
+        for s in t.solids.iter().filter(|s| s.alone()) {
             houses.entry(cell_of(s.at)).or_default().push(s.k);
         }
         let mut ways: HashMap<(i32, i32), Vec<(DVec2, Vec2, f32)>> = HashMap::new();

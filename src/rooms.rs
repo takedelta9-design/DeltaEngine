@@ -216,8 +216,8 @@ impl Rooms {
         }
     }
     // Before every picture. cam: cam_pos of it; vp: to the screen from places counted from there; tan: half the height of what it sees, a metre away;
-    // focus: who is walked about with, from the middle of the world
-    pub fn prepare(&self, q: &wgpu::Queue, homes: &towns::Homes, cam: Vec3, vp: Mat4, tan: f32, focus: DVec2) {
+    // focus: who is walked about with, from the middle of the world; cut: as in `Globals`
+    pub fn prepare(&self, q: &wgpu::Queue, homes: &towns::Homes, cam: Vec3, vp: Mat4, tan: f32, focus: DVec2, cut: [[f32; 4]; 2]) {
         let Some(t) = towns::get() else { return };
         // ---- who gets rooms: the nearest houses, and not many new ones at once
         let mut want: Vec<u32> = vec![];
@@ -269,6 +269,7 @@ impl Rooms {
             *now = l;
             *were = states;
         }
+        homes.open(q, &now.iter().map(|n| n.0).collect::<Vec<_>>(), cut);
         // ---- where they are, and which of them can be seen
         let r = vp.transpose();
         let sides = [r.w_axis + r.x_axis, r.w_axis - r.x_axis, r.w_axis + r.y_axis, r.w_axis - r.y_axis].map(|p| p / p.truncate().length());
