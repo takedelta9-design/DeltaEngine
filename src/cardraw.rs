@@ -281,7 +281,8 @@ impl Eye {
         let mut full: Vec<wgpu::BindGroupEntry> = [&own[..], &[entry(342, c.paints.as_entire_binding()), entry(343, wgpu::BindingResource::TextureView(&c.letters)), entry(344, wgpu::BindingResource::Sampler(&c.smp))], light, l.scene].concat();
         // (no surface of the streets is on a vehicle)
         full.retain(|e| !(303..=306).contains(&e.binding));
-        let glass: Vec<wgpu::BindGroupEntry> = full.iter().filter(|e| ![342, 343, 344].contains(&e.binding)).cloned().collect();
+        // (nor does glass ask for paint, for letters, or for the light that comes back from the ground)
+        let glass: Vec<wgpu::BindGroupEntry> = full.iter().filter(|e| ![52, 53, 342, 343, 344].contains(&e.binding)).cloned().collect();
         let dark: Vec<wgpu::BindGroupEntry> = own.iter().chain(light.iter().filter(|e| e.binding == 300)).cloned().collect();
         let suns = [0, 1].map(|_| ub("vehicles sun", &[0u8; 64]));
         Eye {
