@@ -1150,7 +1150,6 @@ fn cells(t: [Vec2; 3], way: Vec2, size: f32) -> Vec<[Vec2; 3]> {
 }
 
 // ---- what the ground is made of, for wheels, hooves and steps
-#[allow(dead_code)] // (Cobbles come with the years)
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Under { Asphalt, Setts, Cobbles, Earth, Flags, Concrete, Gravel, Grass, Rails, Water }
 pub fn made_of(c: &City, tag: u32) -> Under {

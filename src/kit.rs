@@ -46,6 +46,43 @@ kinds!(
 );
 pub const TREES: [Kind; 4] = [Kind::Tree0, Kind::Tree1, Kind::Tree2, Kind::Tree3];
 
+// by which name times.rs knows it
+pub fn called(k: Kind) -> &'static str {
+    match k {
+        Kind::LampTall | Kind::LampLow => "street_lamp",
+        Kind::LampSwan => "arc_lamp",
+        Kind::LampGas => "gas_lamp",
+        Kind::LampOil => "oil_lamp",
+        Kind::SignalPost | Kind::SignalArm | Kind::WalkPost => "traffic_light",
+        Kind::NamePost => "street_name",
+        Kind::Bench => "street_bench",
+        Kind::Bin => "litter_bin",
+        Kind::Hydrant => "hydrant",
+        Kind::Cabinet => "cabinet",
+        Kind::Bollard => "bollard",
+        Kind::Bikes => "bicycle_stand",
+        Kind::Shelter => "bus_shelter",
+        Kind::Grate => "tree_grate",
+        Kind::Meter => "parking_meter",
+        Kind::Tree0 | Kind::Tree1 | Kind::Tree2 | Kind::Tree3 => "tree",
+        Kind::Column => "column",
+        Kind::Shed => "shed",
+        Kind::Tank => "roof_tank",
+        Kind::Cooler => "roof_cooler",
+        Kind::Vent => "roof_vent",
+        Kind::Dish => "satellite_dish",
+        Kind::Mast => "roof_mast",
+        Kind::Stack => "works_stack",
+        Kind::Hitch => "hitching_post",
+        Kind::Trough => "horse_trough",
+        Kind::Pump => "street_pump",
+        Kind::Barrels => "rain_barrel",
+        Kind::Crates => "crate_box",
+        Kind::Line => "washing_line",
+        Kind::Rail => "quay_railing",
+    }
+}
+
 pub const LODS: usize = 3;
 pub struct Model {
     pub lods: [(u32, u32); LODS], // first index, how many: near, far, very far

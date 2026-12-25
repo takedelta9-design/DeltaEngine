@@ -748,7 +748,23 @@ It does not show what a picture looks like.
 - **What towns.rs leaves to it**: who lives or works on the city's ground gets no house of their own there (`towns::alone`).
 - **Where to add**: a thing beside a street: a `Kind` and its shape in `kit.rs`, a place in `stands.rs`. A sort of building: `Build` in `city.rs`, then `style` and `build` in `facades.rs`. A material: `surfaces.rs`.
 - Checks (none needs a card or a world): the tests in each of these files; `WORLD=<folder>` runs those with real plans as well.
-- Missing: a street over a motorway has no bridge; when the city is exchanged while the game runs (`downtown::change`), the map that keeps grass off the streets is not made again.
+- Missing: bridges over a motorway (no street crosses one, `City::faults` would find it). The city is read once, with the world: a game that runs does not take another one.
+
+### Shops of the city (`shops.rs`)
+- Behind every shop front of `facades.rs` lie a sales room and, where the building is deep enough, a store room. `towns.rs` has each shop as a house of its own (`Solid::shop`), so doors, hands, those who work there, goods and the saved game know it like any other house. Plan and furniture are made when somebody comes near.
+- What it sells follows from its sign (`Front::wares`), and the sign from the firm of the book. `stores.rs` puts the goods on the shelves. One takes them; nothing is paid yet, as everywhere in the game. What was touched is saved with the whole shop.
+- **Where to add**: a sort of shop: `Wares` and a name in `SIGNS` (`facades.rs`), and what it sells in `stores::wares`.
+- Missing: flats, offices and stairs above the shops (their doors are shut; begun on the branch claude/city-buildings-4). Paying.
+- Check: `one_walks_in_and_takes_something`, every shop of six years.
+
+### When things were in use (`times.rs`)
+- One table: from which year a thing is in ordinary use, from when it gets rare, when the last one goes, and what stands in its place before or after. Goods (`stores.rs`), furniture (`houses.rs`), yards (`yards.rs`), streets (`stands.rs`) and roofs (`facades.rs`) all ask it. Nothing comes or goes within one year.
+- The year is that of the city, else of the book of the world (`towns::year`). A house somebody has touched keeps the year it was filled in (`Stores::kept`, in the saved game).
+- **Whoever adds a thing gives it its years there.** `everything_has_its_years` fails for a name without them and prints which. It asks the whole catalogue where `library/things` is, and otherwise the names in the code and in `docs/LIVING_WORLD.md`; then it says SKIPPED for the catalogue.
+- Models the library has none of yet. Whoever makes one adds a line to `TIMES`, puts its name into `NAMED` (`houses.rs`) and asks for it in `furnish`; the thing it follows gets its last year and names it as `instead`:
+  - kitchen: a cooker of today (gas from about 1900, electric from the 1930s; until then the iron `stove` stands in 2026 as well), a hand pump at the sink (until water came into the house, about 1880), an icebox (about 1860 to 1945, before `fridge`), a sink of today with a tap (from about 1930, after `sink`);
+  - others: a milk can and a milk carton (before and after `milk_bottle`), a wooden tub (before `bath_tub`), loose hay (before `hay_bale`), a carton box (after `crate_box`), corner stones (before the iron bollards, made by code in `kit.rs`).
+  - The open hearth is made of parts (`homely.rs`).
 
 ### Houses inside (2026-12-21, 0.9.0; `houses.rs`, `inside.rs`, `rooms.rs`, `rooms.wgsl`)
 - `houses.rs` turns the size, the trade and the number of a house into a plan: rooms, doors, stairs, windows, furniture. Nothing is stored; it takes under a millisecond. Windows and the front door are where `homes.wgsl` paints them.

@@ -37,8 +37,14 @@ pub struct Solid {
     pub cover: [f32; 3],
     pub k: u32,                              // its place in the list
     pub inner: Option<crate::houses::Inside>, // a house: what it tells its plan
+    pub shop: u32, // a shop on the ground floor of a building of the city: which of Facades::shops, else NO_SHOP. What one sees from outside is the building
 }
+pub const NO_SHOP: u32 = u32::MAX;
 impl Solid {
+    // a house that stands by itself, with a yard and a way to its door
+    pub fn alone(&self) -> bool {
+        !self.deck && self.inner.is_some() && self.shop == NO_SHOP
+    }
     pub fn floor(&self) -> f32 {
         self.foot + self.inner.map_or(0.0, |i| i.deep)
     }
@@ -109,6 +115,7 @@ struct Inst {
     soot: u32,      // 1: a smithy or works, black from its own smoke
     spare: [u32; 2],
 }
+#[cfg(test)]
 pub const BUILDING: usize = std::mem::size_of::<Inst>(); // as large as homes.wgsl's Building
 pub struct Towns {
     pub solids: Vec<Solid>,
@@ -144,6 +151,7 @@ pub struct Made1 {
     pub seed: u32,
 }
 // the town of a scene made by hand instead of the one of a world. Once, before anything asks for it
+#[cfg(test)]
 pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
     set_made_over(buildings, streets, &[]);
 }
@@ -160,7 +168,8 @@ pub fn set_made_over(buildings: &[Made1], streets: &[(Vec2, Vec2)], bridges: &[(
         let facts = |i: usize, ground: f32| { let b = &buildings[i]; build::made_facts(b.seed, b.trade, b.most, b.at.into(), ground) };
         let ways = streets.iter().map(|s| Item::Way(s.0.as_dvec2(), s.1.as_dvec2(), worldsim::people::town::STREET)).collect();
         let road: Vec<_> = bridges.iter().map(|b| roads::Road { a: b.0.into(), b: b.1.into(), from: 0, load: 0.0, kind: roads::BRIDGE }).collect();
-        Some(Towns::raise(all.collect(), &facts, ways, &road, vec![]))
+        let shops = downtown::get().map_or(vec![], |c| shops(&c, &|f, ground| (made_trade(f), build::made_facts(f, Some(made_trade(f)), 4, (0.0, 0.0), ground))));
+        Some(Towns::raise(all.collect(), &facts, ways, &road, vec![], shops))
     });
 }
 // for the programs on the card: a piece of street or path, or a house
@@ -172,6 +181,14 @@ enum Item {
 }
 static TOWNS: std::sync::OnceLock<Option<Towns>> = std::sync::OnceLock::new();
 static PEOPLE: std::sync::RwLock<Option<std::sync::Arc<Book>>> = std::sync::RwLock::new(None);
+// the year it is, as people say it: of the city, else of the book of the world, else what a scene made by hand (look.rs) says of itself
+pub fn year() -> u16 {
+    downtown::get().map(|c| c.city.year).or_else(|| people().map(|b| (worldsim::people::book::year(b.today) + 1726) as u16)).unwrap_or_else(|| TOLD.load(std::sync::atomic::Ordering::Relaxed))
+}
+static TOLD: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(crate::times::ANY);
+pub fn told(year: u16) {
+    TOLD.store(year, std::sync::atomic::Ordering::Relaxed);
+}
 // everybody who lives there, as of this morning (today.rs)
 pub fn people() -> Option<std::sync::Arc<Book>> {
     PEOPLE.read().unwrap_or_else(|e| e.into_inner()).clone()
@@ -249,7 +266,7 @@ fn stand(s: &worldsim::people::book::Spot, l: &Look, seed: u32, trade: u8, facts
     let inner = crate::houses::Inside { half, storeys: l.storeys as u8, high: l.high, deep: floor - foot, key: own.to_bits(), trade: trade, seed: seed, facts };
     let openings = build::openings(&inner);
     let inner = Some(inner);
-    let solid = Solid { at, along, half, foot, eave, ridge: eave + high, hip: 0.0, rise: 0.0, deck: false, paint, cover, k: 0, inner };
+    let solid = Solid { at, along, half, foot, eave, ridge: eave + high, hip: 0.0, rise: 0.0, deck: false, paint, cover, k: 0, inner, shop: NO_SHOP };
     let tone = 0.82 + 0.36 * grain(seed, 9);
     let inst = Inst {
         at: [at.x as f32, foot, at.y as f32],
@@ -280,6 +297,42 @@ pub fn planned_by_hand(m: &Made1, k: u32) -> (Solid, Vec<Opening>) {
     let (solid, _, o) = stand(&spot, &look, seed, trade, &|ground| build::made_facts(m.seed, m.trade, m.most, m.at.into(), ground));
     (Solid { k, ..solid }, o)
 }
+type Stood = (Solid, Vec<Inst>, Vec<Opening>); // what stands there, as the card has it, its windows and doors
+// The shops of the city (houses::shops), as houses of their own in the list: whoever works or buys there finds them there like any other. firm: the trade of a firm and
+// what it is like, for a floor at such a height
+fn shops(c: &downtown::Town, firm: &dyn Fn(u32, f32) -> (usize, build::Facts)) -> Vec<Stood> {
+    use crate::houses::shops::{panes, trade, IN, SLAB};
+    let firms: HashMap<(u32, u8), u32> = c.city.units.iter().filter(|u| u.storey == 0 && u.firm != u32::MAX).map(|u| ((u.lot, u.slot), u.firm)).collect();
+    let mut had = std::collections::HashSet::new();
+    c.walls.shops.iter().enumerate().map(|(n, f)| {
+        let h = &c.walls.houses[f.lot as usize];
+        let way = Vec2::from_angle(h.at[3]);
+        let at = c.org + (Vec2::new(h.at[0], h.at[2]) + way.rotate((f.lo + f.hi) * 0.5)).as_dvec2();
+        let (floor, high, half) = (h.at[1], h.half[2], (f.hi - f.lo) * 0.5 - IN);
+        // (a firm with more rooms than one is found in the first. Numbers from half the range up belong to nobody in the book)
+        let (seed, (trade, facts)) = match firms.get(&(f.lot, f.slot)).filter(|k| had.insert(**k)) {
+            Some(k) => (k ^ FIRM, firm(*k, floor)),
+            None => {
+                let (seed, t) = (0x8000_0000 | crate::facades::mix32(h.id[0], 501 + f.slot as u32) >> 1, trade(f.wares()));
+                (seed, (t, build::made_facts(seed, Some(t), 4, (at.x as f32, at.y as f32), floor)))
+            }
+        };
+        let own = firm_look(trade, 1, seed).class as f32 + 0.999 * grain(seed, 11);
+        let inner = crate::houses::Inside { half, storeys: 1, high, deep: SLAB, key: own.to_bits(), trade: trade as u8, seed, facts };
+        let (foot, eave, o) = (floor - SLAB, floor + high, panes(f));
+        let solid = Solid { at, along: -way, half, foot, eave, ridge: eave, hip: 0.0, rise: 0.0, deck: false, paint: [0.5; 3], cover: [0.2; 3], k: 0, inner: Some(inner), shop: n as u32 };
+        let inst = Inst { at: [at.x as f32, foot, at.y as f32], way: (-way).to_angle(), size: [half.x, half.y, eave - foot, 0.0], paint: eight(solid.paint, 0.0), cover: eight(solid.cover, 1.0), open: 0, faces: build::per_face(&o), more: [SLAB, 0.0, high, own], facts: facts.packed(), soot: 0, spare: [0; 2] };
+        (solid, vec![inst], o)
+    }).collect()
+}
+#[cfg(test)]
+pub fn shops_alone(c: &downtown::Town, firm: &dyn Fn(u32, f32) -> (usize, build::Facts)) -> Vec<Solid> {
+    shops(c, firm).into_iter().map(|s| s.0).collect()
+}
+// (a world told by hand has no book: a firm of its city is one of any trade)
+pub fn made_trade(f: u32) -> usize {
+    [trades::SHOP, trades::BAKER, trades::WEAVER, trades::CHEMIST, trades::SMITH, trades::OFFICE, trades::INN][f as usize % 7]
+}
 fn eight(c: [f32; 3], a: f32) -> [u8; 4] {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     [q(c[0].sqrt()), q(c[1].sqrt()), q(c[2].sqrt()), q(a)]
@@ -305,10 +358,11 @@ pub fn book(dir: &std::path::Path, told: &(dyn Fn(f32) + Sync)) -> Result<Book, 
 }
 // once, when a world is loaded, before the maps go to the card
 pub fn load(told: &(dyn Fn(f32) + Sync)) {
-    downtown::load();
     TOWNS.get_or_init(|| {
         let t0 = Instant::now();
-        match book(landmap::dir().as_ref(), told) {
+        let book = book(landmap::dir().as_ref(), told);
+        downtown::load(&|firm| book.as_ref().ok().map(|b| crate::facades::wares_of(b.trade(firm))));
+        match book {
             Ok(b) => {
                 let n = std::thread::available_parallelism().map_or(6, |n| n.get() * 3 / 4).clamp(2, 12);
                 let b = crate::today::first(landmap::dir().as_ref(), n).unwrap_or(b);
@@ -343,7 +397,8 @@ impl Towns {
         // ---- streets
         let streets = (0..b.streets).map(|k| b.street(k)).filter(|s| ours(((s.0.0 + s.1.0) * 0.5, (s.0.1 + s.1.1) * 0.5))).map(|(p, q, _)| { Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
         let places = b.places.iter().filter(|p| p.to > b.today).map(|p| (xy(p.at), p.wide)).collect();
-        let mut t = Towns::raise(all, &facts, streets, &b.roads, places);
+        let shops = downtown::get().map_or(vec![], |c| shops(&c, &|f, ground| (b.trade(f), build::of_firm(b, f, ground))));
+        let mut t = Towns::raise(all, &facts, streets, &b.roads, places, shops);
         t.due = b.ahead.sites.iter().enumerate().filter(|s| ours(s.1.spot.at)).map(|(k, s)| planned(b, s, DUE + k as u32).0).collect();
         t.graves = t.graveyards(b);
         // the way there
@@ -426,7 +481,7 @@ impl Towns {
         l.into_iter().map(|k| self.solids[k as usize]).collect()
     }
     // Stands up what is told: buildings, streets (`ways`), roads with their bridges, places. Heights are looked up on the ground they stand on
-    fn raise(all: Vec<(worldsim::people::book::Spot, Look, u32, u8)>, facts: &(dyn Fn(usize, f32) -> build::Facts + Sync), ways: Vec<Item>, road: &[roads::Road], places: Vec<(DVec2, f32)>) -> Towns {
+    fn raise(all: Vec<(worldsim::people::book::Spot, Look, u32, u8)>, facts: &(dyn Fn(usize, f32) -> build::Facts + Sync), ways: Vec<Item>, road: &[roads::Road], places: Vec<(DVec2, f32)>, shops: Vec<Stood>) -> Towns {
         let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
         let stand = |n: usize, (s, l, seed, trade): &(worldsim::people::book::Spot, Look, u32, u8)| stand(s, l, *seed, *trade, &|ground| facts(n, ground));
         let threads = std::thread::available_parallelism().map_or(6, |n| n.get());
@@ -462,6 +517,7 @@ impl Towns {
                 made.extend(bridge(&pts).into_iter().map(|(s, i)| (s, i, vec![])));
             }
         }
+        made.extend(shops);
         // ---- what is drawn together lies together
         let part = |p: DVec2| ((p.y.rem_euclid(LONG) / PART) as i32, (p.x.rem_euclid(LONG) / PART) as i32);
         let small = |p: DVec2| ((p.y.rem_euclid(LONG) / SMALL) as i32, (p.x.rem_euclid(LONG) / SMALL) as i32);
@@ -483,6 +539,7 @@ impl Towns {
                     of.push(masses.len() as u32);
                     // (homes.wgsl has the same sign for a plank of a bridge)
                     match m.0.inner {
+                        Some(_) if m.0.shop != NO_SHOP => {}
                         Some(inner) => {
                             let (big, more) = build::house(&inner, i.size, n);
                             blocks.extend(build::blocks(big.iter().chain(&more), inner.deep, inner.half));
@@ -502,7 +559,9 @@ impl Towns {
                 fines.push(bound(c, few..fine.len() as u32));
             }
             }
-            parts.push(bound(c, first..masses.len() as u32));
+            if masses.len() as u32 > first {
+                parts.push(bound(c, first..masses.len() as u32));
+            }
         }
         of.push(masses.len() as u32);
         block_of.push(blocks.len() as u32);
@@ -657,7 +716,7 @@ fn bridge(pts: &[DVec2]) -> Vec<(Solid, Vec<Inst>)> {
         let y = (y0 + y1) * 0.5;
         let half = Vec2::new(l * 0.5 + 0.25, DECK);
         let rise = (y1 - y0) * (2.0 * half.x / l);
-        let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, hip: 0.0, rise, deck: true, paint: col, cover: col, k: 0, inner: None };
+        let solid = Solid { at: mid, along, half, foot: y - 0.28, eave: y, ridge: y, hip: 0.0, rise, deck: true, paint: col, cover: col, k: 0, inner: None, shop: NO_SHOP };
         let bx = |at: DVec2, foot: f32, hx: f32, hz: f32, high: f32, rise: f32, k: u32| Inst { at: [at.x as f32, foot, at.y as f32], way, size: [hx, hz, high, 0.0], paint: eight(col.map(|c| c * (0.8 + 0.4 * grain(k, 3))), 0.0), cover: eight(col, 1.0), open: 0, faces: 0, more: [0.0, rise, 0.0, 9.0 + 0.5 * grain(k, 4)], facts: 0, soot: 0, spare: [0; 2] };
         let mut l2 = vec![bx(mid, y - 0.28, half.x, half.y, 0.28, rise, 1)];
         for s in [-1.0f32, 1.0] {
@@ -879,7 +938,7 @@ fn stone_cell(p: DVec2) -> (i32, i32) {
 }
 fn stone_of(ways: &[(DVec2, DVec2, f32, u32)]) -> Stone {
     let mut all = Stone::new();
-    for (a, b, half, what) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
+    for (a, b, half, _) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
         let d = off(*a, *b);
         let n = (d.length() / 16.0).ceil().max(1.0) as i32;
         let mut cells: Vec<_> = (0..=n).map(|k| stone_cell(*a + (d * (k as f32 / n as f32)).as_dvec2())).collect();
@@ -913,7 +972,7 @@ fn dressing(t: &Towns) -> Dressed {
     let cell = |p: DVec2| ((p.x.rem_euclid(LONG) / WIDE) as i32, (p.y.rem_euclid(LONG) / WIDE) as i32);
     let round_world = |c: (i32, i32)| { let n = (LONG / WIDE) as i32; (c.0.rem_euclid(n), c.1.rem_euclid(n)) };
     let mut houses: HashMap<(i32, i32), Vec<&Solid>> = HashMap::new();
-    for s in t.solids.iter().filter(|s| !s.deck && s.inner.is_some()) {
+    for s in t.solids.iter().filter(|s| s.alone()) {
         houses.entry(cell(s.at)).or_default().push(s);
     }
     let houses = &houses;
@@ -957,7 +1016,7 @@ fn dressing(t: &Towns) -> Dressed {
         }
         ways.push((*a, *a + d.as_dvec2(), *half, what | kept << 8));
     }
-    for s in t.solids.iter().filter(|s| !s.deck) {
+    for s in t.solids.iter().filter(|s| s.alone()) {
         let Some(inner) = &s.inner else { continue };
         let openings = crate::build::openings(inner);
         let door = s.at + (s.along * crate::build::front_door(&openings).at - s.back() * inner.half.y).as_dvec2();
@@ -1094,13 +1153,6 @@ fn onto<'a>(e: &'a mut wgpu::CommandEncoder, view: &wgpu::TextureView) -> wgpu::
     })
 }
 impl Homes {
-    // the city has become another one (downtown::change): onto the card with it
-    #[allow(dead_code)] // (the years do not pass in the game yet)
-    pub fn renew(&mut self, gpu: &Gpu, l: &Look3) {
-        if self.city.as_ref().map_or(downtown::get().is_some(), |c| c.0.stale()) {
-            self.city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
-        }
-    }
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
         let city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
         let t = get().filter(|t| !t.inst.is_empty() || city.is_some())?;
@@ -1212,6 +1264,22 @@ impl Homes {
             p.set_bind_group(0, &self.bg, &[]);
             self.show(p, l.iter().cloned());
         }
+    }
+    // The shops of the city that are drawn as rooms, and the glass before them when they are (downtown.rs)
+    // cut: as in `Globals`, with the house that is opened to be seen into from above
+    pub fn open(&self, q: &wgpu::Queue, rooms: &[u32], cut: [[f32; 4]; 2]) {
+        let (Some((c, _)), Some(t), Some(town)) = (&self.city, get(), downtown::get()) else { return };
+        let shops = &town.walls.shops;
+        let lot = |k: u32| shops.get(t.solids.get(k as usize)?.shop as usize).map(|f| f.lot);
+        let mut l: Vec<u32> = rooms.iter().filter_map(|k| lot(*k)).collect();
+        l.sort_unstable();
+        // (all of a house or none: its front is one)
+        let all: Vec<u32> = l.chunk_by(|a, b| a == b).filter(|c| shops[shops.partition_point(|s| s.lot < c[0])..].iter().take_while(|s| s.lot == c[0]).count() == c.len()).map(|c| c[0]).collect();
+        let seen = (cut[1][3] > 0.0).then(|| lot((cut[1][1] - 0.5).max(0.0) as u32)).flatten().map_or(0.0, |lot| lot as f32 + 1.0);
+        c.open(q, &all, cut[0][3] > 0.0, seen);
+    }
+    pub fn glass(&self, p: &mut wgpu::RenderPass) {
+        self.city.iter().for_each(|(c, e)| e.glass(c, p));
     }
     // into a cascade of the shadow maps (without rays)
     pub fn shade(&self, p: &mut wgpu::RenderPass, c: usize) {
@@ -1338,7 +1406,7 @@ mod tests {
     }
     #[test]
     fn hip_roofs_are_solid_as_drawn() {
-        let gable = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
+        let gable = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(5.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None, shop: NO_SHOP };
         let (hip, half) = (Solid { hip: 1.0, ..gable }, Solid { hip: 0.5, ..gable });
         let end = Vec2::new(4.9, 0.0);
         assert!(gable.roof(end) == 15.0 && hip.roof(end) < 13.1 && (half.roof(Vec2::new(5.0, 0.0)) - 14.0).abs() < 0.01);
@@ -1353,7 +1421,7 @@ mod tests {
     }
     #[test]
     fn rays_get_walls_and_roof() {
-        let s = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(4.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None };
+        let s = Solid { at: DVec2::ZERO, along: Vec2::X, half: Vec2::new(4.0, 3.0), foot: 10.0, eave: 13.0, ridge: 15.0, hip: 0.0, rise: 0.0, deck: false, paint: [0.3; 3], cover: [0.1; 3], k: 0, inner: None, shop: NO_SHOP };
         let mut o = vec![];
         let i = crate::houses::Inside { half: Vec2::new(4.0, 3.0), storeys: 1, high: 2.6, deep: 0.3, key: 0, trade: crate::houses::HOME, seed: 2, facts: Default::default() };
         let masses = [build::Mass { lo: [-4.0, 0.0, -3.0], shape: build::WALLS, hi: [4.0, 3.0, 3.0], of: 0 }, build::Mass { lo: [-4.0, 3.0, -3.0], shape: build::ROOF, hi: [4.0, 5.0, 3.0], of: 0 }];
@@ -1386,12 +1454,19 @@ mod tests {
         let (t, c, b) = (get().expect("people live here"), downtown::get().expect("a city"), people().unwrap());
         let ours = |p: (f32, f32)| c.holds(DVec2::new(p.0 as f64, p.1 as f64));
         let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).count();
-        let at = t.solids.iter().filter(|s| !s.deck).collect::<Vec<_>>();
+        let at = t.solids.iter().filter(|s| !s.deck && s.shop == NO_SHOP).collect::<Vec<_>>();
         let in_it = at.iter().filter(|s| c.holds(s.at)).count();
         let mut spots: Vec<_> = at.iter().map(|s| ((s.at.x * 2.0) as i64, (s.at.y * 2.0) as i64)).collect();
         spots.sort_unstable();
         let twice = spots.windows(2).filter(|w| w[0] == w[1]).count();
         println!("{homes} homes in the {} houses of the city; {} houses elsewhere, {in_it} of them on its ground, {twice} on the spot of another", c.city.lots.len(), at.len());
+        let same = |a: (f32, f32), p: DVec2| (a.0 as f64 - p.x).abs() < 0.6 && (a.1 as f64 - p.y).abs() < 0.6;
+        for w in spots.windows(2).filter(|w| w[0] == w[1]).take(1) {
+            let p = DVec2::new(w[0].0 as f64 * 0.5, w[0].1 as f64 * 0.5);
+            let homes: Vec<_> = (0..b.homes as u32).map(|h| b.house(h)).filter(|h| h.to > b.today && same(h.at, p)).map(|h| (h.from, h.to)).collect();
+            let firms: Vec<_> = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today && same(b.shop(*f).at, p)).map(|f| (b.trade(f), b.shop(f).from)).collect();
+            println!("  twice at {p}: homes (from, to) {homes:?}, firms (trade, from) {firms:?}; today {}", b.today);
+        }
         assert!(homes > c.city.lots.len() && in_it == 0 && twice == 0);
     }
     #[test]
@@ -1441,7 +1516,8 @@ mod tests {
         };
         let (mut k, mut wrong, mut lowest, mut steepest) = (1u32, [0; 6], f32::MAX, 0.0f32);
         let mut rnd = || { k = worldsim::grid::hash(k.wrapping_add(0x9e37_79b9)); (k >> 8) as f32 / 16777216.0 };
-        for s in t.solids.iter().filter(|s| !s.deck) {
+        // (the shops of the city stand in its buildings, on its streets: shops.rs has a test for them)
+        for s in t.solids.iter().filter(|s| !s.deck && s.shop == NO_SHOP) {
             lowest = lowest.min(land_abs(s.at.x, s.at.y).0 - land_abs(s.at.x, s.at.y).1);
             steepest = steepest.max(s.eave - s.foot);
             for _ in 0..4 {
@@ -1456,12 +1532,15 @@ mod tests {
                 let push = out(local, y, 0.3, 1.7, 0.5);
                 // the card, the walls for walking and the list have to say the same
                 wrong[0] += (wall > d + 0.15) as i32;
-                wrong[1] += (d < 0.0 && way < 0.0) as i32;
+                if d < 0.0 && way < 0.0 {
+                    println!("  {:.2} m into a way: the house at {:.1} {:.1}, half {:?}, at {q}; {} m from the city", -way, s.at.x, s.at.y, s.half, downtown::get().map_or(f32::MAX, |c| c.middles().iter().map(|m| off(s.at, *m).length()).fold(f32::MAX, f32::min)));
+                    wrong[1] += 1;
+                }
                 wrong[2] += (d < -0.1 && push == Vec2::ZERO) as i32;
                 wrong[3] += (d < -0.02 && top(local, 1e9).is_none()) as i32;
                 let again = out(local + push, y, 0.28, 1.7, 0.5);
                 if push != Vec2::ZERO && again.length() > 0.05 {
-                    println!("  out of one, {:.2} into another, then {:.2}", again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
+                    println!("  at {:.1} {:.1} out of one, {:.2} into another, then {:.2}", s.at.x, s.at.y, again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
                     wrong[4] += 1;
                 }
                 // looking at it from outside a ray ends at its wall

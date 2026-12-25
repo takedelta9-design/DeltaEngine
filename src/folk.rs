@@ -442,6 +442,14 @@ pub fn spots(k: u32) -> Option<Arc<Vec<Spot>>> {
             }
         }
     }
+    // (one cooks on an open fire as well)
+    for (storey, room, at, turn) in &m.plan.hearths {
+        let f = way_of(*turn);
+        if let Some(q) = paths::floor(k, *storey as usize).and_then(|g| g.nearest(*at + f * 0.45, 0.45)) {
+            let room = m.plan.rooms.get(*room as usize).map_or(Use::Kitchen, |r| r.what);
+            o.push(Spot { sort: Sort::Cook, storey: *storey, stand: q, face: -f, seat: None, soft: false, table: false, desk: false, room });
+        }
+    }
     for r in &m.plan.rooms {
         let Some(grid) = paths::floor(k, r.storey as usize) else { continue };
         for (x, y) in [(0.5, 0.5), (0.25, 0.3), (0.75, 0.7), (0.3, 0.75), (0.7, 0.25)] {

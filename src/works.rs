@@ -25,6 +25,7 @@ impl Group {
     pub fn of_step(self, step: u32) -> Group {
         Group { step, ..self }
     }
+    #[cfg(test)]
     pub fn things(&self) -> usize {
         self.items.len()
     }
@@ -60,19 +61,18 @@ pub fn sign(p: DVec2, look: Vec2) -> Option<String> {
 const HANGS: u32 = 1 << 31; // in the number of a thing: it does not stand on the ground, and gets no darker towards its foot
 const OUT: f32 = 0.32; // so far a roof stands out
 const COURSE: f32 = 0.28;
-const PLASTER: [f32; 3] = [0.42, 0.40, 0.35];
 const NEW_WOOD: [f32; 3] = [0.36, 0.25, 0.12];
 const TURF: [f32; 3] = [0.055, 0.085, 0.025];
 
 // a piece of ground without a house
 fn flat(at: DVec2, along: Vec2, half: Vec2) -> Solid {
     let y = land_abs(at.x, at.y).0;
-    Solid { at, along, half, foot: y, eave: y, ridge: y, hip: 0.0, rise: 0.0, deck: false, paint: [0.0; 3], cover: [0.0; 3], k: towns::DUE - 1, inner: None }
+    Solid { at, along, half, foot: y, eave: y, ridge: y, hip: 0.0, rise: 0.0, deck: false, paint: [0.0; 3], cover: [0.0; 3], k: towns::DUE - 1, inner: None, shop: towns::NO_SHOP }
 }
 fn yard<'a>(own: &'a Solid, door: f32, seed: u32, ways: Ways<'a>) -> Yard<'a> {
     let mut houses: Vec<Solid> = towns::near(own.at, 24.0).into_iter().filter(|s| !s.deck).collect();
     houses.push(*own);
-    Yard { own, houses, ways, centres: vec![], door, facts: own.inner.map_or_else(Default::default, |i| i.facts), dice: Dice(seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] }
+    Yard { own, houses, ways, centres: vec![], door, facts: own.inner.map_or_else(Default::default, |i| i.facts), seed, year: towns::year(), dice: Dice(seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] }
 }
 impl Yard<'_> {
     // like `put`, but it is there only `when`. The dice fall the same either way: what is there already does not change when something is added
@@ -112,7 +112,6 @@ pub fn ways_at(t: &Towns, p: DVec2) -> Ways<'static> {
 
 // ---------------------------------------------------------------- a building site
 // how far along it is counts from 0 (the first spade) to 1 (the last tile, and swept)
-const FLOOR: f32 = 0.10;
 const WALLS: (f32, f32) = (0.13, 0.60);
 const TIMBER: (f32, f32) = (0.62, 0.72);
 const TILES: (f32, f32) = (0.73, 0.88);
@@ -678,7 +677,7 @@ pub fn rolling() -> Vec<Cart> {
 }
 pub fn cart(c: &Cart) -> Vec<Item> {
     let own = flat(c.at, c.way, Vec2::new(1.0, 0.5));
-    let mut y = Yard { own: &own, houses: vec![], ways: &[], centres: vec![], door: f32::MAX, facts: Default::default(), dice: Dice(c.seed ^ 0xca47), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
+    let mut y = Yard { own: &own, houses: vec![], ways: &[], centres: vec![], door: f32::MAX, facts: Default::default(), seed: c.seed, year: towns::year(), dice: Dice(c.seed ^ 0xca47), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
     let col = y.dice.of(&[WOOD, OLD_WOOD, [0.07, 0.11, 0.10], [0.20, 0.07, 0.04]]);
     y.put(true, BOX, 0.0, 0.5, 0.0, [0.9, 0.07, 0.5], 0.0, col, BOARDS);
     for s in [-1.0f32, 1.0] {
@@ -713,7 +712,6 @@ pub fn cart(c: &Cart) -> Vec<Item> {
     }
     l
 }
-pub(super) const CART: usize = 24; // things a cart is made of, at most
 
 // ---------------------------------------------------------------- a scene made by hand (look.rs)
 pub fn made(l: Vec<Group>) {
