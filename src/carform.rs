@@ -529,6 +529,20 @@ fn details(o: &mut Soup, h: &Hull, shell: &Shell, lod: usize) {
             }
         }
     }
+    if fine && c.style == Style::Round && !c.grille.is_empty() {
+        // a bright rim round the opening and bars from top to bottom
+        let on = |x: f32, y: f32, by: f32| Vec3::new(x, y, h.ahead(x, y, true) + by);
+        o.drawn(&c.grille.iter().map(|p| on(p.0, p.1, 0.004)).collect::<Vec<_>>(), &ring(0.011, 0.012, 7), true, SHINY);
+        let (l, e) = flat(&c.grille, 0.0);
+        let mid = c.grille.iter().map(|p| p.1).sum::<f32>() / c.grille.len() as f32;
+        for k in -8..=8 {
+            let x = k as f32 * 0.039;
+            let end = |s: f32| { let mut y = mid; while poly(v2(x, y + s * 0.004), &l, e) < 0.0 { y += s * 0.004 } y };
+            let (lo, hi) = (end(-1.0), end(1.0));
+            let bar: Vec<Vec3> = (0..=5).map(|i| { let t = i as f32 / 5.0; on(x, lo + (hi - lo) * t, -0.016 + 0.014 * (t * (1.0 - t) * 4.0)) }).collect();
+            o.drawn(&bar, &ring(0.0065, 0.010, 5), false, SHINY);
+        }
+    }
     let lamp: Vec<Vec3> = shell.net.t.iter().zip(&shell.kind).filter(|t| t.1 & 255 == K_LAMP).map(|t| shell.net.mid(t.0)).filter(|p| p.x > 0.0).collect();
     if fine && !lamp.is_empty() {
         let (lo, hi) = lamp.iter().fold((Vec3::MAX, Vec3::MIN), |a, p| (a.0.min(*p), a.1.max(*p)));
@@ -558,18 +572,28 @@ fn details(o: &mut Soup, h: &Hull, shell: &Shell, lod: usize) {
     plate(o, by, false);
     // mirrors: a shell on a short foot
     let (ms, my) = (c.day[0].0 + 0.20, c.day[0].1 + 0.055);
-    let at = Vec3::new(h.wide(ms, my - 0.04) + 0.10, my + 0.045, l2 - ms + 0.03);
-    let shape = |p: Vec3| { let q = p - at; let back = -0.045 - q.z; rmax(rmax(ellipse(q, Vec3::new(0.125, 0.088, 0.105)), (q.x.abs() - 0.112).max(q.y.abs() - 0.066 - 0.012 * q.x / 0.112), 0.04), back, 0.012) };
+    let round = c.style == Style::Round;
+    let at = Vec3::new(h.wide(ms, my - 0.04) + if round { 0.085 } else { 0.10 }, my + 0.045, l2 - ms + 0.03);
+    let shape = |p: Vec3| if round {
+        // a small round one, flat behind
+        let q = p - at;
+        rmax(ellipse(q, Vec3::new(0.060, 0.060, 0.050)), -0.012 - q.z, 0.006)
+    } else { let q = p - at; let back = -0.045 - q.z; rmax(rmax(ellipse(q, Vec3::new(0.125, 0.088, 0.105)), (q.x.abs() - 0.112).max(q.y.abs() - 0.066 - 0.012 * q.x / 0.112), 0.04), back, 0.012) };
     let mut mirror = Soup::default();
     let net = skin(&|p| shape(p + Vec3::new(at.x, 0.0, 0.0)), Vec3::new(-0.15, at.y - 0.12, at.z - 0.12), Vec3::new(0.15, at.y + 0.12, at.z + 0.12), if fine { 0.022 } else { 0.05 });
     let mut m = Shell::new(net, |_, n| Some(if n.z < -0.9 { 1 } else { 0 }));
     m.thin(if fine { 260 } else { 60 }, 0.01);
     m.put(&mut mirror, |k| Some((if k == 1 { M([0.6, 0.62, 0.64], CHROME) } else if c.style == Style::Now { BODYM } else { SHINY }, DOORS + 1)));
-    one.add(&mirror, Quat::IDENTITY, Vec3::new(at.x, 0.0, 0.0));
-    let foot = [Vec3::new(at.x - 0.13, my - 0.035, at.z + 0.01), Vec3::new(at.x - 0.03, my + 0.0, at.z)];
     let mut f = Soup::default();
-    f.drawn(&foot, &ring(0.028, 0.016, if fine { 8 } else { 4 }), false, BLACK);
-    one.0.extend(f.part(DOORS + 1).0);
+    f.add(&mirror, Quat::IDENTITY, Vec3::new(at.x, 0.0, 0.0));
+    if round {
+        f.pipe(&[Vec3::new(at.x - 0.105, my - 0.055, at.z + 0.02), Vec3::new(at.x - 0.05, my - 0.02, at.z + 0.03), Vec3::new(at.x, my + 0.03, at.z + 0.025)], 0.0075, if fine { 7 } else { 3 }, SHINY);
+    } else {
+        f.drawn(&[Vec3::new(at.x - 0.13, my - 0.035, at.z + 0.01), Vec3::new(at.x - 0.03, my + 0.0, at.z)], &ring(0.028, 0.016, if fine { 8 } else { 4 }), false, BLACK);
+    }
+    // (in those years on the driver's side alone)
+    let f = f.part(DOORS + 1);
+    if round { o.0.extend(f.0) } else { one.0.extend(f.0) }
     // handles
     for (k, d) in c.doors.iter().enumerate().take(2) {
         let end = d.iter().map(|p| p.0).fold(0.0, f32::max);
@@ -624,14 +648,14 @@ fn bumpers(o: &mut Soup, h: &Hull, lod: usize) {
     let m = if round { SHINY } else { M([0.03, 0.03, 0.031], PLASTIC) };
     for front in [true, false] {
         let k = if front { 1.0 } else { -1.0 };
-        let n = [16, 8, 4][lod];
-        let w = c.plan.at(if front { 0.30 } else { c.long - 0.30 }) + 0.015;
+        let w = c.plan.at(if front { 0.30 } else { c.long - 0.30 }) + 0.035;
         // it follows the body and goes round its corners
-        let l: Vec<Vec3> = (0..=n).map(|i| {
-            let t = i as f32 / n as f32 * 2.0 - 1.0;
-            let turn = (t.abs() - 0.86).max(0.0) / 0.14;
-            Vec3::new(t.signum() * (t.abs().min(0.90) / 0.90 * w + 0.02 * turn), y, k * (c.long * 0.5 + 0.045 - 0.05 * t * t - 0.30 * turn * turn))
-        }).collect();
+        let (r, turns) = (if round { 0.17 } else { 0.09 }, [6, 3, 1][lod]);
+        let mut half: Vec<(f32, f32)> = (0..[5, 3, 1][lod]).map(|i| { let x = (w - r) * i as f32 / [5, 3, 1][lod] as f32; (x, 0.05 * (x / w).powi(2)) }).collect();
+        half.extend((0..=turns).map(|i| { let a = i as f32 / turns as f32 * 1.45; (w - r + r * a.sin(), 0.05 * ((w - r) / w).powi(2) + r * (1.0 - a.cos())) }));
+        half.push((w + 0.005, 0.05 + r + 0.13));
+        let at = |s: f32, p: &(f32, f32)| Vec3::new(s * p.0, y, k * (c.long * 0.5 + 0.045 - p.1));
+        let l: Vec<Vec3> = half.iter().skip(1).rev().map(|p| at(-1.0, p)).chain(half.iter().map(|p| at(1.0, p))).collect();
         let (a, b) = if round { (0.022, 0.062) } else { (0.028, 0.055) };
         let out: Vec<Vec2> = if round { ring(a, b, [10, 6, 4][lod]) } else { vec![v2(a, -b), v2(a, b), v2(-a, b), v2(-a, -b)] };
         o.drawn(&l, &out, false, m);
@@ -1108,7 +1132,7 @@ pub fn round() -> Car {
         doors: vec![vec![(1.56, 0.33), (2.395, 0.33), (2.395, 1.376), (2.08, 1.378), (1.84, 1.300), (1.57, 1.0)], vec![(2.405, 0.33), (2.88, 0.33), (2.98, 0.52), (3.14, 0.74), (3.20, 1.04), (3.08, 1.290), (2.72, 1.366), (2.405, 1.376)]],
         lamp: circle(0.560, 0.735, 0.090),
         back: circle(0.560, 0.655, 0.048),
-        grille: vec![(-0.32, 0.500), (0.32, 0.500), (0.38, 0.585), (0.28, 0.700), (-0.28, 0.700), (-0.38, 0.585)],
+        grille: (0..28).map(|k| { let t = k as f32 / 28.0 * std::f32::consts::TAU; let y = t.sin(); (t.cos().signum() * t.cos().abs().powf(0.62) * (0.355 - 0.045 * y), 0.602 + 0.098 * y.signum() * y.abs().powf(0.80)) }).collect(),
         intake: vec![],
         style: Style::Round,
         ..saloon()

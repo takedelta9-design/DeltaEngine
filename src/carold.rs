@@ -892,12 +892,12 @@ fn hoof(o: &mut Soup, at: Vec3, n: usize) {
 const COATS: [[f32; 3]; 4] = [[0.105, 0.045, 0.020], [0.060, 0.028, 0.014], [0.18, 0.085, 0.036], [0.028, 0.022, 0.018]];
 // one or two before it, their middle at z, how far apart
 fn team(o: &mut Form, lod: usize, pair: bool, z: f32, coat: usize) {
-    let h = horse(lod, M(COATS[coat % 4], HIDE));
+    let h = horse(lod, M(COATS[coat % 4], HAIR));
     let mut q = Soup::default();
     let x = if pair { 0.42 } else { 0.0 };
     if pair {
         q.add(&h, Quat::IDENTITY, v3(-x, 0.0, z));
-        q.add(&horse(lod, M(COATS[(coat + 1) % 4], HIDE)), Quat::IDENTITY, v3(x, 0.0, z));
+        q.add(&horse(lod, M(COATS[(coat + 1) % 4], HAIR)), Quat::IDENTITY, v3(x, 0.0, z));
     } else {
         q.add(&h, Quat::IDENTITY, v3(0.0, 0.0, z));
     }
