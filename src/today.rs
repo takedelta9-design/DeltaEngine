@@ -48,6 +48,7 @@ enum Asks {
     Goes(usize, i32),  // time passes for them from that day on, and they live as they do
     Stays(u32, i32),   // and it has stopped
     So(u32, Habits),   // how they live
+    Joins,             // one more plays
 }
 // The years in which nobody could be played, as they go by
 #[derive(Clone, Default, Debug)]
@@ -81,6 +82,14 @@ pub fn family(text: &str, dir: &Path) {
 // So many players begin in this world as somebody who lives there
 pub fn starts(many: usize) {
     MANY.store(many, Relaxed);
+}
+// A second player is somebody of this world from now on, if the first one is and they are not yet. Who that is is known in a moment
+pub fn joins() {
+    let mut f = is(&FAMILY);
+    if f.line.as_ref().is_some_and(|l| l.now.len() == 1) && !f.todo.iter().any(|a| matches!(a, Asks::Joins)) {
+        f.todo.push(Asks::Joins);
+        AGAIN.store(true, Relaxed);
+    }
 }
 pub fn deeds() -> Vec<Deed> {
     is(&DEEDS).clone()
@@ -140,7 +149,16 @@ pub fn seen_to(who: u32, what: u64, since: i32) -> bool {
 // ---- Whoever is played
 // who this player is right now. None: nobody, or they have died and nobody can go on yet
 pub fn me(player: usize) -> Option<u32> {
-    match is(&FAMILY).line.as_ref()?.now.get(player)? { Now::Plays(p) => Some(*p), _ => None }
+    let (f, shown) = (is(&FAMILY), date(SHOWN.load(Relaxed)));
+    let l = f.line.as_ref()?;
+    let Now::Plays(p) = *l.now.get(player)? else { return None };
+    // (whoever died today is somebody else tomorrow)
+    let dead = |a: &Act| a.who == p && matches!(a.what, What::Dies(_));
+    let gone = f.todo.iter().any(|a| matches!(a, Asks::Act(a) if dead(a))) || l.acts.iter().rev().take_while(|a| a.day >= shown).any(dead);
+    (!gone).then_some(p)
+}
+pub fn day() -> i32 {
+    DAY.load(Relaxed)
 }
 // and as whom, or for whom they wait
 pub fn now(player: usize) -> Option<Now> {
@@ -313,6 +331,9 @@ fn look_up(l: &mut Played, day: i32, threads: usize) -> Option<Book> {
                 Asks::Goes(player, from) => l.goes_by(player, from),
                 Asks::Stays(who, from) => l.line.stays(who, from),
                 Asks::So(who, h) => l.line.lives_so(who, h),
+                Asks::Joins => {
+                    l.joins(date(day));
+                }
             }
         }
         let b = worldsim::threads(threads).install(|| l.morning(date(day)));

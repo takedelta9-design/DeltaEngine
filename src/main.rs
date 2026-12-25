@@ -3704,6 +3704,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         game: String, // the folder of this game in saves/; empty: none yet
         who: saves::Who, // and who is played in it
         family: family::Family, // of the books
+        theirs_too: family::Second, // and whom the second player is in them
         played: f64,  // seconds
         unsaved: f32, // seconds since the last time it was saved
         tell_saved: bool, // the player asked for it and waits to hear of it
@@ -3935,7 +3936,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         fn hunger(&mut self, dt: f32) {
             let Some((sc, _)) = self.player.as_mut().filter(|_| self.me.walking) else { return };
             // (dead in the books since last night: of an illness, or of their age)
-            if self.me.who == 0 && self.family.died() {
+            if if self.me.who == 0 { self.family.died() } else { self.theirs_too.died() } {
                 sc.hunger.die();
             }
             // (and nobody walks about who is locked up)
@@ -3967,6 +3968,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 self.toggle_bag();
             }
             if self.me.who > 0 {
+                self.theirs_too.dies(worldsim::people::lineage::How::Hunger, hour);
                 return; // (whoever has died here leaves the game a moment later: see the picture)
             }
             if self.me.dead > 4.5 && !self.menu_open() && !self.atlas.open {
@@ -4488,9 +4490,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let Some(k) = [1, 0].into_iter().find(|k| self.pads.pads[*k].connected) else {
                 return self.toast("There is no controller for a second player", seat::RED);
             };
+            if let Some(until) = self.theirs_too.locked() {
+                return self.toast(format!("The second player is locked up until {until}"), seat::RED);
+            }
             self.pads.join(k);
             let stock = sc.stock();
-            let person = self.kept.as_ref().map(|k| k.person.clone()).filter(|p| !p.is_empty()).or_else(|| std::fs::read_to_string("characters/second.txt").ok());
+            // (whoever they are in the books looks like that, if nobody has seen them yet)
+            let new = today::me(1).filter(|_| self.kept.is_none()).and_then(|who| family::looks(sc, who));
+            let person = self.kept.as_ref().map(|k| k.person.clone()).filter(|p| !p.is_empty()).or(new).or_else(|| std::fs::read_to_string("characters/second.txt").ok());
             let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos());
             let (tx, rx) = mpsc::channel();
             std::thread::spawn(move || tx.send(creator::Scene::second(&stock, seed, person.as_deref())));
@@ -4535,6 +4542,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             r.split(if self.front.set.below { view::Way::Over } else { view::Way::Side });
             self.ui_state.split = if r.way() == view::Way::Over { ui_kit::SplitLayout::SplitH2 } else { ui_kit::SplitLayout::SplitV2 };
             let kept = self.kept.clone();
+            today::joins();
             self.second(|a| {
                 if let (Some(k), Some((sc, _))) = (kept, &mut a.player) {
                     k.belongings(sc);
@@ -4709,7 +4717,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 pause::Do::Resume => self.set_pause(false),
                 pause::Do::Map => self.toggle_atlas(),
                 pause::Do::Bag => self.toggle_bag(),
-                pause::Do::Family => self.family.turn(self.folk.day()),
+                pause::Do::Family => self.family.turn(self.folk.day(), self.pause_by),
                 pause::Do::Wakes(clock) => self.wakes(clock),
                 pause::Do::Next(n) => if self.goes_on(n) {
                     el.exit();
@@ -5259,7 +5267,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     if !paused && !unseen {
                         self.both(|a| a.hunger(wdt));
                         if self.other.as_ref().is_some_and(|o| o.dead > 4.5) {
-                            self.toast("The second player has starved", seat::RED);
+                            self.toast("The second player is dead", seat::RED);
+                            self.part();
+                            if today::played() {
+                                self.kept = None; // (the next time they are somebody else)
+                            }
+                        } else if let Some(until) = self.other.as_ref().and_then(|_| self.theirs_too.locked()) {
+                            self.toast(format!("The second player is locked up until {until}"), seat::RED);
                             self.part();
                         }
                     }
@@ -5626,6 +5640,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         game: String::new(),
         who: Default::default(),
         family: family::Family::new(),
+        theirs_too: Default::default(),
         played: 0.0,
         unsaved: 0.0,
         tell_saved: false,

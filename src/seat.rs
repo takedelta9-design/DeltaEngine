@@ -351,7 +351,7 @@ impl Table<'_> {
         if let (Press::Use, true) = (p, sc.act.hands.idle() && sc.on_their_feet()) {
             // somebody stands before them: they are spoken to
             if let Some(k) = folk::before(self.npcs, sc) {
-                me.talk.guest = me.who > 0;
+                me.talk.player = me.who;
                 me.talk.begin(self.folk, self.npcs, k);
                 me.last_key = Some((key.to_string(), "Talk".into(), now));
                 return (None, None);

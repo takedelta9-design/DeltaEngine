@@ -82,7 +82,7 @@ pub struct Talk {
     busy: Option<f32>, // the player is at it, so many seconds
     pub passed: f32, // hours that have gone by over it; whoever keeps the time takes them
     asked: Vec<Ask>,
-    pub guest: bool, // the second player, who is nobody of the books
+    pub player: usize, // who speaks with them
     wish: Option<(What, &'static str)>, // they think about it
     choice: Option<usize>,
     mouse: (f32, f32),
@@ -107,7 +107,7 @@ impl Talk {
         }
     }
     fn me(&self) -> Option<u32> {
-        crate::today::me(0).filter(|m| !self.guest && *m != self.who)
+        crate::today::me(self.player).filter(|m| *m != self.who)
     }
     fn wants(&self) -> Vec<(String, What, &'static str)> {
         crate::towns::people().zip(self.me()).map_or(vec![], |(b, me)| wants(&b, me, self.who))
@@ -131,7 +131,7 @@ impl Talk {
         if let Some(t) = folk.dweller(f.who).and_then(|d| d.part.as_ref()).and_then(|p| crate::doings::said(&b, f.who, p, folk.hour())).filter(|_| like > -0.45) {
             said = format!("{said} {t}");
         }
-        *self = Talk { with: Some(n.id), who: f.who, said, show: self.show, mouse: self.mouse, guest: self.guest, ..Default::default() };
+        *self = Talk { with: Some(n.id), who: f.who, said, show: self.show, mouse: self.mouse, player: self.player, ..Default::default() };
         f.tell("", 3.0);
         if known {
             folk.feel(self.who, 0.02);
@@ -216,11 +216,11 @@ impl Talk {
         // (whether they can is worked out in the books: that takes a moment)
         if let Some((what, yes)) = self.wish {
             self.choice = None;
-            let Some(r) = crate::today::would(0, what, folk.hour()) else { return };
+            let Some(r) = crate::today::would(self.player, what, folk.hour()) else { return };
             self.wish = None;
             self.said = match r {
                 Ok(()) => {
-                    crate::today::does(0, what, folk.hour());
+                    crate::today::does(self.player, what, folk.hour());
                     folk.feel(self.who, 0.1);
                     if matches!(what, What::Meets(_)) {
                         self.passed += EVENING;

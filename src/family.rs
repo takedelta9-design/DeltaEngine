@@ -43,6 +43,7 @@ enum Page {
 }
 pub struct Family {
     pub open: bool,
+    whose: usize, // which player looks at the book. All that comes after a death is the first one's
     page: Page,
     at: usize,
     show: f32,
@@ -91,10 +92,10 @@ fn place_of(n: usize) -> String {
 
 impl Family {
     pub fn new() -> Family {
-        Family { open: false, page: Page::Book, at: 0, show: 0.0, mouse: (-1.0, -1.0), now: None, was: None, how: None, chosen: NONE, asked: false, kept: true, day: 0, from: 0, inside: false, begun: 0, so: Habits::default(), halt: None }
+        Family { open: false, whose: 0, page: Page::Book, at: 0, show: 0.0, mouse: (-1.0, -1.0), now: None, was: None, how: None, chosen: NONE, asked: false, kept: true, day: 0, from: 0, inside: false, begun: 0, so: Habits::default(), halt: None }
     }
-    pub fn turn(&mut self, day: i32) {
-        self.open = today::played();
+    pub fn turn(&mut self, day: i32, whose: usize) {
+        (self.open, self.whose) = (today::me(whose).is_some(), whose);
         (self.page, self.at, self.day) = (Page::Book, 0, day);
     }
     // Once a picture: has whoever is played died in the night, of an illness or their age? Then somebody else has their place in the books already
@@ -114,7 +115,7 @@ impl Family {
     // A court has sent them to prison: true if the page for it is open now
     pub fn put_away(&mut self, day: i32) -> bool {
         let Some(until) = self.now.as_ref().filter(|m| self.was.is_none() && Some(m.who) == today::me(0)).and_then(|m| m.locked).map(|d| d - today::date(0)).filter(|d| *d > day) else { return false };
-        (self.open, self.page, self.at, self.day) = (true, Page::Locked(until), 0, day);
+        (self.open, self.whose, self.page, self.at, self.day) = (true, 0, Page::Locked(until), 0, day);
         true
     }
     // Whoever is played is dead. `mourns` opens the page, once the picture has shown it. False: nobody is played
@@ -126,7 +127,7 @@ impl Family {
         self.was.is_some()
     }
     pub fn mourns(&mut self, day: i32) {
-        (self.open, self.page, self.at, self.day, self.chosen, self.asked) = (true, Page::Dead, 0, day + self.how.is_some() as i32, NONE, false);
+        (self.open, self.whose, self.page, self.at, self.day, self.chosen, self.asked) = (true, 0, Page::Dead, 0, day + self.how.is_some() as i32, NONE, false);
     }
     // there is no way back from a death
     fn ends(&self) -> bool {
@@ -135,9 +136,9 @@ impl Family {
     // ---- What is on the page
     fn shows(&self) -> Shown {
         match self.page {
-            Page::Book => today::mine(0).map_or(Shown { head: "NOBODY".into(), text: vec![(false, "The day is still being worked out.".into())], lines: vec!["Back".into()] }, |m| book(&m, &today::refused(0).iter().map(|r| why_not(r.0.what, r.1)).collect::<Vec<_>>())),
+            Page::Book => today::mine(self.whose).map_or(Shown { head: "NOBODY".into(), text: vec![(false, "The day is still being worked out.".into())], lines: vec!["Back".into()] }, |m| book(&m, &today::refused(self.whose).iter().map(|r| why_not(r.0.what, r.1)).collect::<Vec<_>>())),
             Page::Lives => Shown { head: "THOSE BEFORE YOU".into(), text: today::told().map_or(vec![(false, "...".into())], |t| t.lines().map(|l| (false, l.to_string())).collect()), lines: vec!["Back".into()] },
-            Page::Live => self.now.as_ref().map_or(Shown::default(), |m| lives(self.so, m)),
+            Page::Live => today::mine(self.whose).map_or(Shown::default(), |m| lives(self.so, &m)),
             Page::Passes(_) => Shown { head: date(self.day), text: vec![(false, "Time goes by.".into())], lines: vec![] },
             Page::Locked(until) => locked_up(until, self.now.as_ref()),
             Page::Wakes => wakes_up(self.day, self.halt.as_ref().filter(|h| h.0 <= self.day).map(|h| h.1.as_str()), self.now.as_ref()),
@@ -191,17 +192,18 @@ impl Family {
                 let arrived = self.day > self.from && (until.is_some_and(|u| self.day >= u) || !self.inside && (self.halt.as_ref().is_some_and(|h| h.0 <= self.day) || self.day >= self.from + 2 * 365));
                 if arrived {
                     (self.page, self.at) = (Page::Wakes, 0);
-                    today::me(0).into_iter().for_each(|who| today::stays(who, self.day));
+                    (0..2).filter_map(today::me).for_each(|who| today::stays(who, self.day));
                     return None;
                 }
                 // (what they will do by themselves this year comes first: it can change what happens)
                 let year = today::new_year(self.day);
                 if self.begun != year && !self.inside && until != Some(self.day + 1) {
                     self.begun = year;
-                    today::goes_by(0, self.day);
+                    (0..2).filter(|k| today::me(*k).is_some()).for_each(|k| today::goes_by(k, self.day));
                     return None;
                 }
-                self.halt = self.now.as_ref().and_then(|m| m.stop.as_ref()).map(|s| (s.day - today::date(0), s.text.clone()));
+                // (what counts for one of them counts for both)
+                self.halt = (0..2).filter_map(|k| today::mine(k).and_then(|m| Some((m.stop?, m.name)))).min_by_key(|s| s.0.day).map(|(s, name)| (s.day - today::date(0), if Some(s.who) == today::me(1) { format!("{name}: {}", s.text) } else { s.text }));
                 let stops = [self.halt.as_ref().map(|h| h.0), Some(self.from + 2 * 365)].map(|d| d.filter(|_| !self.inside));
                 let next = [until, stops[0], stops[1], Some(today::new_year(self.day))];
                 self.day = next.into_iter().flatten().min().unwrap().max(self.day + 1);
@@ -216,13 +218,13 @@ impl Family {
                 (self.from, self.at, self.inside, self.begun) = (self.day, 0, false, 0);
                 match s.lines.get(k).map_or("", |l| l.as_str()) {
                     SEES => {
-                        today::does(0, What::Heeds, 0.0);
+                        today::does(self.whose, What::Heeds, 0.0);
                     }
                     MORNING => self.page = Page::Passes(Some(self.day + 1)),
                     SATURDAY => self.page = Page::Passes(Some(self.day + 1 + (4 - today::week(today::date(self.day))).rem_euclid(7))),
                     HAPPENS => self.page = Page::Passes(None),
                     LIVES => self.page = Page::Lives,
-                    LIVE => (self.page, self.so) = (Page::Live, self.now.as_ref().map_or(Habits::default(), |m| m.habits)),
+                    LIVE => (self.page, self.so) = (Page::Live, today::mine(self.whose).map_or(Habits::default(), |m| m.habits)),
                     _ => self.open = false,
                 }
                 Do::Stay
@@ -232,10 +234,10 @@ impl Family {
                 Do::Stay
             }
             Page::Live => {
-                match self.now.as_ref().filter(|_| k + 1 < s.lines.len()) {
-                    Some(m) => self.so = other(self.so, k, m),
+                match today::mine(self.whose).filter(|_| k + 1 < s.lines.len()) {
+                    Some(m) => self.so = other(self.so, k, &m),
                     None => {
-                        today::lives_so(0, self.so);
+                        today::lives_so(self.whose, self.so);
                         (self.page, self.at) = (Page::Book, 0);
                     }
                 }
@@ -334,6 +336,33 @@ impl Family {
         if n > 0 && (k.ok || clicked && over == Some(self.at)) { self.takes(self.at, &s) } else { Do::Stay }
     }
 }
+// The second player is somebody of the books as well. They have no page for what comes after a death: they leave the game, and the next time they join it
+// is as whoever came after them, once that one is 21
+#[derive(Default)]
+pub struct Second {
+    who: Option<u32>,
+}
+impl Second {
+    // once a picture: have they died in the night?
+    pub fn died(&mut self) -> bool {
+        let now = today::me(1);
+        if self.who.is_some() && now != self.who {
+            self.who = None;
+            return true;
+        }
+        self.who = now;
+        false
+    }
+    pub fn dies(&mut self, how: How, hour: f32) {
+        if self.who.take().is_some() {
+            today::does(1, What::Dies(how), hour);
+        }
+    }
+    // until which day they are locked up, in words
+    pub fn locked(&self) -> Option<String> {
+        today::mine(1).and_then(|m| m.locked).filter(|d| *d > today::date(today::day())).map(worldsim::people::book::date)
+    }
+}
 const SEES: &str = "See to it";
 const MORNING: &str = "Let time pass until tomorrow";
 const SATURDAY: &str = "Until Saturday";
@@ -395,7 +424,9 @@ fn book(m: &Mine, no: &[String]) -> Shown {
     }
     text.extend(no.iter().map(|t| (false, format!("{t}."))));
     text.push((true, after(m)));
-    let mut lines = [MORNING, SATURDAY, HAPPENS, LIVE, LIVES, "Back"].map(String::from).to_vec();
+    // (there is one clock, and the first player has it)
+    let time: &[&str] = if m.player == 0 { &[MORNING, SATURDAY, HAPPENS] } else { &[] };
+    let mut lines: Vec<String> = time.iter().chain(&[LIVE, LIVES, "Back"]).map(|l| l.to_string()).collect();
     if m.warned.is_some() {
         lines.insert(0, SEES.into());
     }
@@ -516,14 +547,7 @@ mod tests {
     // saved and goes on on the same morning. It takes all there is of today.rs, so it runs alone: FAMILY=1
     #[test]
     fn family_is_played() {
-        let dir = crate::landmap::dir();
-        if !std::path::Path::new(&dir).join("living.bin").is_file() || std::env::var("FAMILY").is_err() {
-            return println!("SKIPPED: needs FAMILY=1 and living.bin in {dir}");
-        }
-        crate::world::set_world(&crate::params::Params::default());
-        today::begin(8.2, &[], &[]);
-        today::starts(1);
-        towns::load(&|_| {});
+        let Some(dir) = begun() else { return };
         let mut f = Family::new();
         assert!(!f.died() && f.now.is_some(), "somebody is played");
         let (at, way, high) = wakes(today::me(0).unwrap()).expect("they have a home to wake up in");
@@ -547,7 +571,7 @@ mod tests {
         let mut day = 0;
         let (mut lives, mut born) = (1, 0);
         for step in 0..14 {
-            f.turn(day);
+            f.turn(day, 0);
             choose(&mut f, if step % 3 == 0 { SATURDAY } else { HAPPENS });
             assert_eq!(run(&mut f, 200), None);
             if f.page == Page::Wakes {
@@ -591,6 +615,56 @@ mod tests {
             f.died();
         }
         println!("RESULT {lives} lives, {born} of them born again, until {}", date(day));
+    }
+    // a new game with one player, in the world that is there
+    fn begun() -> Option<String> {
+        let dir = crate::landmap::dir();
+        if !std::path::Path::new(&dir).join("living.bin").is_file() || std::env::var("FAMILY").is_err() {
+            println!("SKIPPED: needs FAMILY=1 and living.bin in {dir}");
+            return None;
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        today::begin(8.2, &[], &[]);
+        today::starts(1);
+        towns::load(&|_| {});
+        Some(dir)
+    }
+    // A second one joins and is somebody else. When they die, whoever comes after them is there the next morning or later, and the first one is who they
+    // were. (Runs alone as well)
+    #[test]
+    fn family_of_two() {
+        if begun().is_none() {
+            return;
+        }
+        let known = |day: i32| {
+            let t0 = Instant::now();
+            loop {
+                today::tick(day);
+                if today::known(day) { return }
+                assert!(t0.elapsed().as_secs() < 200, "day {day} is not known");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        };
+        let one = today::me(0).unwrap();
+        let mut two = Second::default();
+        assert!(!two.died() && today::me(1).is_none());
+        today::joins();
+        known(0);
+        let first = today::me(1).expect("the second one is nobody");
+        assert!(first != one && !two.died() && today::mine(1).unwrap().age >= AGE && two.locked().is_none());
+        today::does(1, What::Names([one, NONE, NONE]), 9.0);
+        known(1);
+        two.dies(How::Accident, 10.0);
+        assert!(today::me(1).is_none() && today::me(0) == Some(one));
+        known(2);
+        println!("RESULT {first} was the second player, now it is {:?}; the first is {:?}", today::now(1), today::now(0));
+        assert!(today::me(0) == Some(one) && !matches!(today::now(1), Some(Now::Plays(p)) if p == one || p == first));
+        // both go on for a while, and what is saved knows them both
+        for day in [40, 200, 400] {
+            (0..2).filter(|k| today::me(*k).is_some()).for_each(|k| today::goes_by(k, day));
+            known(day);
+        }
+        assert_eq!(today::text().lines().filter(|l| l.starts_with("now ")).count(), 2);
     }
     use std::time::Instant;
 }
