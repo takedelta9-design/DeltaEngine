@@ -16,6 +16,7 @@ pub mod worn;
 pub mod gpu;
 pub mod pattern;
 pub mod pieces;
+pub mod tailor;
 #[cfg(test)]
 mod tests;
 
