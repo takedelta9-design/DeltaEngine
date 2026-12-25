@@ -189,11 +189,28 @@ pub fn turns(l: &[(P, P)]) -> Vec<f32> {
 const MOST: f32 = 40.0;
 const SHORT: f32 = 26.0; // and how long one can be at the most that is only a part of a crossing
 // How far along each of its streets a crossing reaches, so that its corners have room. arms: in the order they lie round it; they need not begin in one place
-fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
+// via: see `Lay::via`
+fn needs(c: &City, arms: &[Arm], via: &[Option<[Arm; 2]>]) -> Vec<f32> {
     let n = arms.len();
     if n < 2 {
         return vec![0.0; n];
     }
+    // the same for one of its corners, `turn` wide. Of both streets: where each is at the length it was looked at last, and that length
+    let pair = |(a, (pa, da), ta): (&Arm, (P, P), f32), (b, (pb, db), tb): (&Arm, (P, P), f32), turn: f32| {
+        let (s, cos) = turn.sin_cos();
+        if s.abs() < 0.35 && cos < 0.0 {
+            // straight on: only a change of width, and a bend
+            let (x, y) = (a.half + a.pave, b.half + b.pave);
+            let t = (x - y).abs() * 1.2 + 0.5 + x.max(y) * (s.abs() * 0.5).asin().tan();
+            return (t, t);
+        }
+        let s = s.abs().max(0.17) * if turn > std::f32::consts::PI { -1.0 } else { 1.0 };
+        let q = round(a, b, turn) / (turn * 0.5).tan().abs().max(0.2);
+        // how much farther out the sides of both meet
+        let more = |x: f32, y: f32| { let g = sub(sub(pb, by(right(db), y)), add(pa, by(right(da), x))); (over(g, db) / s, over(g, da) / s) };
+        let (kerb, wall) = (more(a.half, b.half), more(a.half + a.pave, b.half + b.pave));
+        (ta + (kerb.0 + q).max(wall.0) + 0.05, tb + (kerb.1 + q).max(wall.1) + 0.05)
+    };
     let mut o = vec![0.5f32; n];
     // (streets bend: from where they end then it is looked at again)
     for _ in 0..4 {
@@ -202,23 +219,16 @@ fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
         let turn = turns(&at);
         for i in 0..n {
             let j = (i + 1) % n;
-            let (a, b) = (&arms[i], &arms[j]);
-            let ((pa, da), (pb, db), turn) = (at[i], at[j], turn[i]);
-            let (s, cos) = turn.sin_cos();
-            if s.abs() < 0.35 && cos < 0.0 {
-                // straight on: only a change of width
-                let t = (a.half + a.pave - b.half - b.pave).abs() * 1.2 + 0.5;
-                o[i] = o[i].max(t);
-                o[j] = o[j].max(t);
-                continue;
-            }
-            let s = s.abs().max(0.17) * if turn > std::f32::consts::PI { -1.0 } else { 1.0 };
-            let q = round(a, b, turn) / (turn * 0.5).tan().abs().max(0.2);
-            // how much farther out the sides of both meet
-            let more = |x: f32, y: f32| { let g = sub(sub(pb, by(right(db), y)), add(pa, by(right(da), x))); (over(g, db) / s, over(g, da) / s) };
-            let (kerb, wall) = (more(a.half, b.half), more(a.half + a.pave, b.half + b.pave));
-            o[i] = o[i].max(was[i] + (kerb.0 + q).max(wall.0));
-            o[j] = o[j].max(was[j] + (kerb.1 + q).max(wall.1));
+            let (x, y) = match &via[i] {
+                Some(m) => {
+                    let e = m.each_ref().map(|m| m.at(c, 0.0));
+                    let turn = |a: P, b: P| (angle(b) - angle(a)).rem_euclid(std::f32::consts::TAU);
+                    (pair((&arms[i], at[i], was[i]), (&m[0], e[0], 0.0), turn(at[i].1, e[0].1)).0, pair((&m[1], e[1], 0.0), (&arms[j], at[j], was[j]), turn(e[1].1, at[j].1)).1)
+                }
+                None => pair((&arms[i], at[i], was[i]), (&arms[j], at[j], was[j]), turn[i]),
+            };
+            o[i] = o[i].max(x);
+            o[j] = o[j].max(y);
         }
         // (two streets that hardly part would share their way for ever)
         for (t, a) in o.iter_mut().zip(arms) {
@@ -227,24 +237,34 @@ fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
     }
     o
 }
+// Two streets of a crossing with a short one between them that is a part of it: do their kerbs go round its corners? Else they meet before they come to it
+fn between(a: &Arm, m: &[Arm; 2], b: &Arm) -> bool {
+    let turn = |a: &Arm, b: &Arm| (angle(b.d) - angle(a.d)).rem_euclid(std::f32::consts::TAU);
+    // how far along it the corner with each of them lies
+    let far = |x: f32, turn: f32| (x + m[0].half * turn.cos()) / turn.sin();
+    let (s, t) = (turn(a, &m[0]), turn(&m[1], b));
+    (0.3..2.8).contains(&s) && (0.3..2.8).contains(&t) && far(a.half, s) + far(b.half, t) < m[0].long - 1.0
+}
 // The crossings: the streets of each in the order they lie round it. `ends` says how much of each street they take. Where a short street has no room for what
 // the crossings at its ends need, they are one, and it is a part of it; a longer one keeps a piece of its own in any case
-fn meet(c: &City, all: &[Vec<Arm>]) -> (Vec<Vec<Arm>>, Vec<[f32; 2]>, Vec<bool>) {
+fn meet(c: &City, all: &[Vec<Arm>]) -> (Vec<Vec<Arm>>, Vec<Vec<Option<[Arm; 2]>>>, Vec<[f32; 2]>, Vec<bool>) {
     let mut inner = vec![false; c.streets.len()];
     loop {
         let mut ends = vec![[0.0f32; 2]; c.streets.len()];
         let mut seen = vec![[false; 2]; c.streets.len()];
-        let mut o = vec![];
+        let (mut o, mut round) = (vec![], vec![]);
         for (n, l) in all.iter().enumerate() {
             for i in 0..l.len() {
                 let (mut n, mut i) = (n, i);
                 let mut arms: Vec<Arm> = vec![];
+                let mut via: Vec<Vec<[Arm; 2]>> = vec![];
                 // round it, and round whatever hangs on it
                 while !inner[all[n][i].street] && !seen[all[n][i].street][all[n][i].end] {
                     let a = all[n][i];
                     seen[a.street][a.end] = true;
                     arms.push(a);
                     i = (i + 1) % all[n].len();
+                    via.push(vec![]);
                     for _ in 0..64 {
                         let b = all[n][i];
                         if !inner[b.street] {
@@ -252,14 +272,18 @@ fn meet(c: &City, all: &[Vec<Arm>]) -> (Vec<Vec<Arm>>, Vec<[f32; 2]>, Vec<bool>)
                         }
                         let s = &c.streets[b.street];
                         n = if b.end == 0 { s.to } else { s.from } as usize;
-                        i = (all[n].iter().position(|x| x.street == b.street && x.end != b.end).unwrap() + 1) % all[n].len();
+                        i = all[n].iter().position(|x| x.street == b.street && x.end != b.end).unwrap();
+                        via.last_mut().unwrap().push([b, all[n][i]]);
+                        i = (i + 1) % all[n].len();
                     }
                 }
                 if !arms.is_empty() {
-                    for (a, t) in arms.iter().zip(needs(c, &arms)) {
+                    let via: Vec<_> = (0..arms.len()).map(|k| match via[k][..] { [m] => between(&arms[k], &m, &arms[(k + 1) % arms.len()]).then_some(m), _ => None }).collect();
+                    for (a, t) in arms.iter().zip(needs(c, &arms, &via)) {
                         ends[a.street][a.end] = t;
                     }
                     o.push(arms);
+                    round.push(via);
                 }
             }
         }
@@ -283,7 +307,7 @@ fn meet(c: &City, all: &[Vec<Arm>]) -> (Vec<Vec<Arm>>, Vec<[f32; 2]>, Vec<bool>)
                         e.iter_mut().for_each(|e| *e *= by);
                     }
                 }
-                return (o, ends, inner);
+                return (o, round, ends, inner);
             }
         }
     }
@@ -313,10 +337,11 @@ pub struct Lay {
     pub all: Vec<Vec<Arm>>,    // the streets at every node
     pub paths: Vec<Vec<Arm>>,  // the same for paths
     pub meets: Vec<Vec<Arm>>,  // the streets that lead into each crossing, in the order they lie round it: those of one node, or of several that are one
+    pub via: Vec<Vec<Option<[Arm; 2]>>>, // for each of those: the short street between it and the next one whose corners their kerbs go round, as it leaves the first and the second
 }
 pub fn lay(c: &City) -> Lay {
     let (all, paths) = (arms(c, false), arms(c, true));
-    let (meets, ends, inner) = meet(c, &all);
+    let (meets, via, ends, inner) = meet(c, &all);
     let mut laid: Vec<Laid> = c.streets.iter().zip(&ends).map(|(s, e)| { let l = long(s); Laid { from: e[0], to: l - e[1], long: l, ..Default::default() } }).collect();
     let mut clock: Vec<u32> = (0..c.nodes.len() as u32).collect();
     // (as often as anything changes: at most as many are one as there are)
@@ -357,14 +382,14 @@ pub fn lay(c: &City) -> Lay {
     }
     // a path begins where the pavement ends
     for (n, l) in paths.iter().enumerate() {
-        for (a, t) in l.iter().zip(needs(c, l)) {
+        for (a, t) in l.iter().zip(needs(c, l, &vec![None; l.len()])) {
             let out = all[n].iter().map(|r| { let turn = bend(r.d, a.d); if turn.cos() > 0.8 { 0.0 } else { (r.half + r.pave) / turn.sin().abs().max(0.4) } }).fold(0.0, f32::max);
             let t = if all[n].is_empty() { t } else { out };
             let o = &mut laid[a.street];
             if a.end == 0 { o.from = t.min(o.long * 0.45) } else { o.to = o.long - t.min(o.long * 0.45) }
         }
     }
-    Lay { laid, phase: phases, clock, all, paths, meets }
+    Lay { laid, phase: phases, clock, all, paths, meets, via }
 }
 
 #[cfg(test)]

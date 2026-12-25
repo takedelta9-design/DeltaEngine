@@ -1,5 +1,5 @@
 // The blank room's furniture, for people to use (act.rs): things to pick up from the floor, a table and a high shelf, stairs, ledges and a wall
-// to climb, and a door with a handle. Blocks stand still and are known to the shader; things and the door are real bodies (phys.rs): they
+// to get up onto, and a door with a handle. Blocks stand still and are known to the shader; things and the door are real bodies (phys.rs): they
 // fall, roll, stack and push each other. act.rs moves what a hand holds by writing `at`, `rot`, `held` (the door: `angle`, `held`) as before;
 // `Stage::step` hands that to the world and reads back where everything is.
 use crate::pipes::Keeps;
@@ -11,6 +11,15 @@ use glam::{Quat, Vec2, Vec3};
 pub mod phys;
 #[path = "body.rs"]
 pub mod body;
+
+// Ran into a wall: so fast against it, with what is left of their speed along it (m/s)
+#[derive(Clone, Copy)]
+pub struct Knock {
+    pub into: Vec2,
+    pub along: Vec2,
+    pub low: bool,  // no higher than the knee: it takes the legs away
+    pub stops: bool, // too straight on to go past it: the legs have stopped (act.rs)
+}
 
 #[derive(Clone, Copy)]
 pub struct Block {
@@ -154,6 +163,9 @@ pub struct Stage {
     pub tall: f32, // how high the person is now: what hangs higher is not in their way
     real: Option<Box<Real>>, // the bodies of all this, made at the first step
     pub bump: Vec2,                    // how fast they just walked into a wall, and which way, m/s (act.rs says, body.rs wakes on it)
+    pub shoved: Vec2,                  // the same for a crate that is in their way
+    pub knock: Option<Knock>,          // they ran into something that stands fast
+    pub trip: Option<Vec3>,            // they came down hard on the move, and the trunk goes on this much faster than the feet (the same way)
     pub tumble: Option<Vec3>,          // they fall, this fast, and will not land on their feet (act.rs says, body.rs falls)
     pub bodies: bool,                  // the person is a real body (body.rs); off, they are only a pose
     pub body: Option<Box<body::Body>>,
@@ -225,7 +237,7 @@ impl Default for Stage {
             put((2.4, 3.8), (0.0, 0.17 * (i + 1) as f32), (1.5 + 0.30 * i as f32, 1.5 + 0.30 * (i + 1) as f32 + if i == 3 { 1.4 } else { 0.0 }), GREY);
         }
         put((2.9, 3.3), (0.68, 1.48), (3.45, 3.75), EDGE);
-        // ledges to climb: knee, hip and over the head; a wall to get over
+        // ledges to get up onto: knee, hip and over the head; a wall to get over
         put((2.4, 3.8), (0.0, 0.55), (6.0, 7.2), EDGE);
         put((4.6, 6.0), (0.0, 1.05), (6.0, 7.4), EDGE);
         put((6.8, 8.4), (0.0, 1.95), (6.0, 7.6), EDGE);
@@ -294,6 +306,9 @@ impl Default for Stage {
             tall: 1.5,
             real: None,
             bump: Vec2::ZERO,
+            shoved: Vec2::ZERO,
+            knock: None,
+            trip: None,
             tumble: None,
             bodies: std::env::var("BODY").map_or(true, |v| v != "0"), // always, unless switched off
             body: None,
@@ -309,7 +324,9 @@ pub struct Hurdle {
     pub far: f32,
     pub high: f32,
     pub top: f32,
+    pub built: bool, // a block of the room
 }
+const REACH: f32 = 1.35; // nobody gets up onto what is higher than this over their feet
 impl Stage {
     // switch into endless forest world mode: remove blank-room furniture, use world terrain_h + nearby tree trunks & debris
     pub fn enter_world(&mut self) {
@@ -583,40 +600,57 @@ impl Stage {
         h
     }
     // The first thing that lies across the way from `p` on, not farther than `most`, for somebody as wide as two feet: a stick, a stone, a log
-    // `all`: also what they would only break at this speed
-    pub fn across(&self, p: Vec2, d: Vec2, most: f32, all: bool) -> Option<Hurdle> {
+    // `all`: also what they would only break at this speed; `built`: also the blocks of the room that are more than a step higher than this
+    pub fn across(&self, p: Vec2, d: Vec2, most: f32, all: bool, built: Option<f32>) -> Option<Hurdle> {
         let side = Vec2::new(d.y, -d.x);
         let close: Vec<_> = self.debris.iter().filter(|q| all || !self.tramples || !brittle(q)).filter(|q| { let c = Vec2::new(q.pos.x, q.pos.z) - p; c.dot(d) > -q.radius - 0.2 && c.dot(d) < most + q.radius + 0.1 && c.dot(side).abs() < q.radius + 0.3 }).collect();
         let mut o: Option<Hurdle> = None;
-        for i in 0..if close.is_empty() { 0 } else { ((most + 0.7) / 0.04) as usize } {
+        for i in 0..if close.is_empty() && built.is_none() { 0 } else { ((most + 0.7) / 0.04) as usize } {
             let at = 0.10 + i as f32 * 0.04;
-            let (mut top, mut high) = (f32::MIN, 0.0f32);
+            let (mut top, mut high, mut made) = (f32::MIN, 0.0f32, false);
             for w in [-0.16, 0.0, 0.16] {
                 let q = p + d * at + side * w;
                 let y = close.iter().filter_map(|t| Self::debris_height_at(t, q)).fold(f32::MIN, f32::max);
                 if y > f32::MIN {
-                    (top, high) = (top.max(y), high.max(y - crate::world::terrain_h(q.x, q.y)));
+                    (top, high) = (top.max(y), high.max(y - self.land(q)));
+                }
+                if let Some((from, y)) = built.and_then(|from| Some((from, self.built(q, from + REACH)?))).filter(|(from, y)| *y > from + 0.30) {
+                    (top, high, made) = (top.max(y), high.max(y - from), true);
                 }
             }
             match &mut o {
                 Some(h) if at - h.far > 0.18 => break,
-                Some(h) if high > 0.05 => (h.far, h.top, h.high) = (at, h.top.max(top), h.high.max(high)),
-                None if high > 0.05 && at < most => o = Some(Hurdle { near: at, far: at, high, top }),
+                Some(h) if high > 0.05 => (h.far, h.top, h.high, h.built) = (at, h.top.max(top), h.high.max(high), h.built | made),
+                None if high > 0.05 && at < most => o = Some(Hurdle { near: at, far: at, high, top, built: made }),
                 None if at >= most => break,
                 _ => {}
             }
         }
         o
     }
-    // a place on top of it where somebody who jumps can land and stand: level all around, nothing in the way. How high it is, and whether it is a rock
-    pub fn landing(&self, p: Vec2, d: Vec2, h: &Hurdle) -> Option<(Vec2, f32, bool)> {
-        let n = ((h.far - 0.20 - h.near - 0.34) / 0.05).floor();
-        (0..=n as i32).filter(|_| n >= 0.0).map(|i| p + d * (h.near + 0.34 + i as f32 * 0.05)).find_map(|q| {
-            let y = self.top(q, f32::MAX);
-            let level = (0..8).all(|k| { let a = Vec2::from_angle(k as f32 * 0.7854) * 0.17; (self.top(q + a, f32::MAX) - y).abs() < 0.11 });
+    // the bare land under everything
+    pub fn land(&self, p: Vec2) -> f32 {
+        if self.world_mode { crate::world::terrain_h(p.x, p.y) } else { 0.0 }
+    }
+    // the blocks of the room, no higher than `most`. (In the world there are none: what stands in towns is not jumped onto yet)
+    fn built(&self, p: Vec2, most: f32) -> Option<f32> {
+        self.blocks.iter().filter(|b| self.on && b.hi.y <= most && p.x > b.lo.x && p.x < b.hi.x && p.y > b.lo.z && p.y < b.hi.z).map(|b| b.hi.y).max_by(f32::total_cmp)
+    }
+    // what somebody whose feet are at `y` would stand on here if they got up on it. (Shelves out of reach do not count)
+    pub fn upon(&self, p: Vec2, y: f32) -> f32 {
+        self.debris.iter().filter_map(|t| Self::debris_height_at(t, p)).chain(self.built(p, y + REACH)).fold(self.land(p), f32::max)
+    }
+    // a place on top of it where somebody who jumps there from `p` can land and stand: level all around, nothing in the way. How high it is, and
+    // whether it is a rock
+    pub fn landing(&self, p: Vec2, d: Vec2, from: f32, h: &Hurdle) -> Option<(Vec2, f32, bool)> {
+        let n = ((h.far - 0.18 - h.near - 0.28) / 0.05).floor();
+        (0..=n as i32).filter(|_| n >= 0.0).map(|i| p + d * (h.near + 0.28 + i as f32 * 0.05)).find_map(|q| {
+            let y = self.upon(q, from);
+            let level = (0..8).all(|k| { let a = Vec2::from_angle(k as f32 * 0.7854) * 0.17; (self.upon(q + a, from) - y).abs() < 0.11 });
             let way = |t: &(Vec3, f32, f32)| { let c = Vec2::new(t.0.x, t.0.z) - p; let u = c.dot(d).clamp(0.0, (q - p).length() + 0.3); (c - d * u).length() < t.1 + 0.26 };
             let rock = self.debris.iter().any(|t| t.kind >= 3 && Self::debris_height_at(t, q).is_some_and(|o| (o - y).abs() < 0.01));
-            (level && !self.trunks.iter().any(way) && self.out(q, y, 0.24).length() < 0.02).then_some((q, y, rock))
+            let clear = || (1..5).all(|i| self.out(p.lerp(q, i as f32 * 0.2), y, 0.12).length() < 0.02);
+            (level && !self.trunks.iter().any(way) && self.out(q, y, 0.24).length() < 0.02 && clear()).then_some((q, y, rock))
         })
     }
     // push a circle `(q, r)` at height `y` out of solid debris whose local surface is taller than `y + step_max`
@@ -822,61 +856,6 @@ impl Stage {
         if self.world_mode { return false; }
         const R: f32 = 0.34;
         self.on && self.blocks.iter().any(|b| b.lo.y > y + 0.60 && b.lo.y < y + 1.85 && p.x > b.lo.x - R && p.x < b.hi.x + R && p.y > b.lo.z - R && p.y < b.hi.z + R)
-    }
-    // In the forest: the first log, stump or rock on the way that is more than a step high. The place on its near edge, the way straight over it,
-    // how deep it is that way, where its top is. A log is crossed, whatever way they come to it; of a rock every side is as good
-    pub fn obstacle(&self, p: Vec2, d: Vec2, y: f32, far: f32) -> Option<(Vec2, Vec2, f32, f32)> {
-        let flat = |v: Vec3| Vec2::new(v.x, v.z);
-        let high = |q: Vec2| self.debris.iter().filter(|t| t.top > y + 0.3).filter_map(|t| Self::debris_height_at(t, q)).fold(f32::MIN, f32::max);
-        let side = Vec2::new(d.y, -d.x);
-        let (at, it) = (0..=(far / 0.04) as usize).find_map(|i| {
-            let q = p + d * (i as f32 * 0.04);
-            [0.0, 0.14, -0.14].iter().find_map(|w| self.debris.iter().find(|t| t.top > y + 0.3 && Self::debris_height_at(t, q + side * *w).is_some_and(|h| h > y + 0.36)).map(|t| (q + side * *w, t)))
-        })?;
-        let (x, z) = (flat(it.rot * Vec3::X), flat(it.rot * Vec3::Z));
-        let along = if it.kind > 2 { None } else if it.half.x > it.half.z * 1.5 { Some((x, it.half.x)) } else if it.half.z > it.half.x * 1.5 { Some((z, it.half.z)) } else { None };
-        let (mut into, mut at) = (d, at);
-        if let Some((a, half)) = along {
-            let a = a.normalize_or(side);
-            let n = Vec2::new(a.y, -a.x);
-            let n = if n.dot(d) < 0.0 { -n } else { n };
-            if n.dot(d) > 0.5 {
-                into = n;
-                // both hands need room on it
-                let (u, most) = ((at - flat(it.pos)).dot(a), (half * 0.94 - 0.30).max(0.0));
-                at += a * (u.clamp(-most, most) - u);
-            }
-        }
-        let wide = Vec2::new(into.y, -into.x) * 0.14;
-        let over = |s: f32| { let q = at + into * s; high(q).max(high(q + wide)).max(high(q - wide)) };
-        let near = (-15..=15).map(|i| i as f32 * 0.03).find(|s| over(*s) > y + 0.30)?;
-        let end = (1..=80).map(|i| near + i as f32 * 0.03).take_while(|s| over(*s) > y + 0.25).last().unwrap_or(near + 0.03);
-        let top = (0..=8).map(|i| over(near + (end - near) * i as f32 / 8.0)).fold(f32::MIN, f32::max);
-        Some((at + into * near, into, end - near, top))
-    }
-    // the first wall a person at `p` would walk into, going `dir`: the block, the place on its edge, the way out of it
-    pub fn ahead(&self, p: Vec2, dir: Vec2, y: f32, far: f32) -> Option<(usize, Vec2, Vec2)> {
-        if self.world_mode { return None; }
-        let mut best: Option<(usize, Vec2, Vec2)> = None;
-        let mut near = far;
-        for (i, b) in self.blocks.iter().enumerate().filter(|(_, b)| self.on && b.hi.y > y + 0.28 && b.lo.y < y + 0.5) {
-            for (n, d, lo, hi, across) in [
-                (-Vec2::X, b.lo.x - p.x, b.lo.z, b.hi.z, true), (Vec2::X, p.x - b.hi.x, b.lo.z, b.hi.z, true),
-                (-Vec2::Y, b.lo.z - p.y, b.lo.x, b.hi.x, false), (Vec2::Y, p.y - b.hi.z, b.lo.x, b.hi.x, false),
-            ] {
-                let c = -n.dot(dir);
-                if d < -0.02 || c < 0.5 || d / c > near {
-                    continue;
-                }
-                let q = p + dir * (d / c);
-                let s = if across { q.y } else { q.x };
-                if s > lo - 0.1 && s < hi + 0.1 {
-                    near = d / c;
-                    best = Some((i, p - n * d, n));
-                }
-            }
-        }
-        best
     }
     // where a ray meets a block, trunk, boulder, or the floor
     pub fn ray(&self, o: Vec3, d: Vec3, far: f32) -> Option<Vec3> {

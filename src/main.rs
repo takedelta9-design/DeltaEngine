@@ -6296,6 +6296,8 @@ fn main() {
 #[cfg(test)]
 mod keys_test;
 #[cfg(test)]
+mod moving_test;
+#[cfg(test)]
 mod shader_check;
 #[cfg(test)]
 mod dry_run;
