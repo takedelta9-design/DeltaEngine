@@ -664,7 +664,7 @@ It does not show what a picture looks like.
   - a job with its work, dangers and how one learns it: a card, a file in `worldsim/jobs/` (`docs/JOBS.md`), no code.
   - a sickness: a line in `GERMS` (`ills.rs`). A kind of building: a number and a line in `size` (`city/build.rs`), and whoever asks for it (`rooms.rs` for work, `build.rs` for homes, `renew.rs` for what belongs to all).
   - something that happens to people every year: a step of its own in `Sim::year`, in a file of its own like `fires.rs`; what it leaves goes into `news`, `events`, `deals` or `lives`, and `book.rs` tells of it. What it has to remember is a field of `Sim`, named in `keep.rs` too.
-  - something the player does: into `did` or `fell`, or a list beside them (`living.rs`).
+  - something the player does: whatever somebody decides about their own life is an act of the family line (`What` in `lineage/acts.rs`, see there); what is done to others goes into `did` or `fell`, or a list beside them (`living.rs`).
   - whatever cannot be: a line in `sane.rs`, which holds a finished world against it.
 
 ### The city (2026-12-25; `worldsim/src/city.rs`, `worldsim/src/city/`, `people/grows.rs`, `people/settled.rs`)
@@ -703,6 +703,29 @@ It does not show what a picture looks like.
   need not live through it all again when it is loaded.
 - **For the family line:** `year()` is the year that has begun, `new_year()` its first day in the days of the books. Whoever is to decide more in the books than `did` and `fell` do adds it beside those two: they are lists that `goes_on` looks into on its way through
   the year (`Lives::deeds`, `Lives::falls`), and that is why a year with them comes out the same twice.
+
+### The family line: who one is in the books (2026-12-25; `worldsim/src/lineage/`, `people/fallen.rs`)
+- **Whoever is played is one of the people in the books**, real like everybody else. `Books` (`Sim::line`, kept in living.bin) has a list of them, `held`, with one or two in it; `Line` is the same seen from outside, a list with an entry
+  for each player (`now`), every life so far (`lives`) and all that was done in them (`acts`). For those in `held` the yearly rules do not decide what somebody decides for themselves: marriage, children, work, moving, houses. Everything that
+  comes to people comes to them too, by the same chances. Nobody under 21 is played or shown on the way there.
+- **What the game asks the core** (`Played` in line.rs; every question works the year out, so ask from a thread of its own):
+  - *Who am I?* `Played::begins(living, how many players, day)` finds somebody real of 21 with next to nothing. `line.now[player]` is `Plays(person)`, `Waits(child)` or `Unborn`; the number is the one the `Book` uses.
+  - *What have I done?* `does(Act)`, and `would(act)` says beforehand whether anything would come of it, and if not, why. `morning(day)` takes the place of `Living::book`: the same book, and what threatens whoever is played. `next_stop(day)` is the next day on
+    which something happens that they would want to know of: until then time can be let run.
+  - *Who comes after me?* `after(person, day)`: the will first, then husband or wife, then the children, the eldest who is of age before the others. An empty list: everything would be lost.
+  - *What happens when I die?* Send `Dies`, or let the books do it (nobody who is played dies in the books without a warning, `Omen`; `Heeds` does something about it). The next `morning` has settled it: `line.now` says as whom one goes on,
+    and that person has all of it. `goes_on_as` takes another one of those who were in line. If the heir is a child (`Waits`) or there is nobody (`Unborn`), `waits(player, ..)` lets the years go by until somebody of 21 can be played;
+    `grew_up` tells of those years, `family_book` of every life there ever was.
+  - *Saving:* `Line` as text (`to_string`, `parse`) goes into the save, and `keeps(folder)` writes the world of the last New Year. `goes_on` reads both. Even with only the first world and the text it comes out the same.
+- **How an act gets into a year** (acts.rs, mod.rs): the year is worked out as if nothing had been done; on the morning of an act what it changes is taken back (`taken_back` in fallen.rs, the same that a murder does) and the rest goes on from there.
+  So no morning that has been changes afterwards. Where nobody is played not one byte of the world is different (`a_world_nobody_plays_in`).
+- **Money:** the line only moves money from one to another, through `moves_money` in acts.rs, and nothing is lost or made on the way (`Books::odd` counts, the tests look). That is not true of the world as a whole: the books put savings aside and
+  take the costs of living off without asking where it goes. For that a ledger is needed, and there is none yet.
+- **To add something somebody can do:** a line in `What`, its word in `Display` and `FromStr`, and an arm in `Sim::act` that refuses with a reason or does it. **A ledger joins on** at `moves_money` and `purse_on` (who has how much on a day), and at
+  `bequeaths` in will.rs for what somebody owes; **ways to earn money, honest or not,** are more lines in `What`.
+- **To try it:** in `worldsim/`, `cargo run --release -- line <folder> play` is the whole of it in words, one line in, a few lines out (`help`); it goes on where it was left. `line <folder> <number> <years> <players>` lets somebody play by simple rules
+  and says what cannot be. Tests: `lineage`; `asked_as_the_game_does` needs WORLD=.
+- Missing: the window of the game knows nothing of it yet.
 
 ### Towns in the world (2026-12-20, 0.8.0; `towns.rs`, `homes.wgsl`)
 - `towns::load` runs before `landmap::load`: it reads people.bin (or makes the people again, `book`) and works out what stands today, with heights from the land (`Solid`: walls, roof; a bridge: a sloped deck). 0.2 s.

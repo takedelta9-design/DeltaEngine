@@ -168,7 +168,7 @@ keep!(Spell { who, firm, from, to, boss, why });
 keep!(Strain { germ, from, till, first, place, cases, dead, now, peak, told, seen });
 keep!(Case { who, by, day, shows, ends, strain, how, dies, place });
 
-const LIVING: u32 = 0x354E_564C;
+const LIVING: u32 = 0x364E_564C;
 fn form() -> u32 {
     let words = trades::TRADES.iter().flat_map(|t| [t.name[0], t.name[1]]).chain(trades::WARES.iter().map(|w| w.name)).chain(GERMS.iter().map(|g| g.name));
     words.fold(0x811c_9dc5, |h, w| w.bytes().chain([0]).fold(h, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)))
@@ -179,7 +179,7 @@ impl<'a> Sim<'a> {
         let mut o = vec![];
         (LIVING, form(), self.land.seed, self.year).put(&mut o);
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(&mut o);)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town line);
         self.lives.keep(&mut o);
         let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
         z.write_all(&o).and_then(|_| z.finish()).unwrap_or_default()
@@ -202,7 +202,7 @@ impl<'a> Sim<'a> {
         }
         s.year = year;
         macro_rules! all { ($($f:ident)*) => { $(s.$f = Keep::get(i)?;)* } }
-        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town);
+        all!(all living homes places regions events links trod news used counts firms spells left firsts strains cases active pops hits went deals ways town line);
         s.lives.again(i)?;
         i.is_empty().then_some(s)
     }

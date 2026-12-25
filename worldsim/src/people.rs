@@ -21,6 +21,8 @@ mod grows;
 mod homes;
 mod ills;
 pub(crate) mod keep;
+#[path = "lineage/mod.rs"]
+pub mod lineage;
 pub mod lives;
 pub mod living;
 pub mod map;
@@ -317,6 +319,7 @@ struct Sim<'a> {
     estate: Estate,
     ways: grows::Ways,
     town: crate::city::grown::Town, // the plan of the city: every house and every room of it
+    line: lineage::Books, // who is played, and what is written down about them
 }
 impl Sim<'_> {
     // Chance comes from what it is about, whom, and when. There is no row of numbers everybody shares: what comes to one changes nothing for
@@ -435,7 +438,7 @@ impl Sim<'_> {
     fn with_kids(&self, p: u32) -> Vec<u32> {
         let home = self.all[p as usize].home;
         let mut o = vec![p];
-        o.extend(self.all[p as usize].kids.iter().filter(|k| { let k = &self.all[**k as usize]; k.died == ALIVE && k.home == home && k.partner == NONE }));
+        o.extend(self.all[p as usize].kids.iter().filter(|k| { let k = &self.all[**k as usize]; k.died == ALIVE && k.home == home && k.partner == NONE }).filter(|k| !self.holds(**k)));
         o
     }
     fn shift(&mut self, who: &[u32], home: u32, day: i32) {
@@ -458,6 +461,9 @@ impl Sim<'_> {
 
     // ---- Living and dying
     fn die(&mut self, p: u32, day: i32, cause: Cause) {
+        if self.looms(p, day, cause, None) {
+            return; // (whoever is played is warned first: lineage/)
+        }
         let home = self.all[p as usize].home;
         // whoever comes from elsewhere this year is there from that day on
         let day = day.max(self.homes[home as usize].from).max(self.since(p));
@@ -468,7 +474,9 @@ impl Sim<'_> {
         self.lives.dies(p, day);
         let q = &mut self.all[p as usize];
         let with = std::mem::replace(&mut q.partner, NONE);
-        let purse = q.purse;
+        let ours = self.ours(p);
+        let q = &mut self.all[p as usize];
+        let purse = if ours { 0.0 } else { q.purse };
         if with != NONE {
             q.last = with;
             let w = &mut self.all[with as usize];
@@ -477,7 +485,10 @@ impl Sim<'_> {
             let kids: Vec<u32> = self.all[p as usize].kids.iter().copied().filter(|k| self.all[*k as usize].died == ALIVE).collect();
             kids.iter().for_each(|k| self.all[*k as usize].purse += purse * 0.9 / kids.len() as f32);
         }
-        self.leaves(p, with, day);
+        if ours { self.bequeaths(p, with, day) } else {
+            self.hands_down(p);
+            self.leaves(p, with, day);
+        }
         // children who are left alone go to their kin, else to neighbours
         let left = self.homes[home as usize].who.clone();
         if left.is_empty() || left.iter().any(|k| self.age(*k, day) >= 18.0) {
@@ -529,7 +540,7 @@ impl Sim<'_> {
                 kin.extend(self.all[*g as usize].kids.iter().copied());
             }
         }
-        let fit = |p: u32| self.all[p as usize].died == ALIVE && self.age(p, day) >= 18.0 && !self.lives.falling.contains(&p);
+        let fit = |p: u32| self.all[p as usize].died == ALIVE && self.age(p, day) >= 18.0 && !self.lives.falling.contains(&p) && !self.holds(p);
         if let Some(k) = kin.iter().copied().find(|k| fit(*k)) {
             return Some(k);
         }
@@ -810,7 +821,7 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], there: 0, freed: vec![] }
+        Sim { line: Default::default(), deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], there: 0, freed: vec![] }
     }
     fn year(&mut self) {
         let start = self.now();
@@ -966,7 +977,7 @@ impl<'a> Sim<'a> {
     }
     fn weddings(&mut self) {
         let start = self.now();
-        let single = |s: &Sim, p: u32| { let q = &s.all[p as usize]; q.partner == NONE && q.died == ALIVE && q.born + 18 * YEAR < start && q.free < start };
+        let single = |s: &Sim, p: u32| { let q = &s.all[p as usize]; q.partner == NONE && q.died == ALIVE && q.born + 18 * YEAR < start && q.free < start && !s.holds(p) };
         let mut pool: Vec<[Vec<u32>; 2]> = (0..self.places.len()).map(|_| [vec![], vec![]]).collect();
         let l: Vec<u32> = self.living.iter().copied().filter(|p| single(self, *p) && self.age(*p, start) < 70.0).collect();
         l.iter().for_each(|p| pool[self.place(*p) as usize][!self.all[*p as usize].woman as usize].push(*p));
@@ -1048,7 +1059,7 @@ impl<'a> Sim<'a> {
         for k in 0..self.living.len() {
             let w = self.living[k];
             let p = &self.all[w as usize];
-            if !p.woman || p.partner == NONE || self.all[p.partner as usize].woman || p.died != ALIVE || p.birth > start - 500 {
+            if !p.woman || p.partner == NONE || self.all[p.partner as usize].woman || p.died != ALIVE || p.birth > start - 500 || self.holds(w) || self.holds(p.partner) {
                 continue;
             }
             let a = self.age(w, start);
@@ -1083,7 +1094,7 @@ impl<'a> Sim<'a> {
         for k in 0..self.living.len() {
             let p = self.living[k];
             let q = &self.all[p as usize];
-            if q.died != ALIVE || q.born + 20 * YEAR > start || q.moved > start - STAY {
+            if q.died != ALIVE || q.born + 20 * YEAR > start || q.moved > start - STAY || self.holds(p) {
                 continue;
             }
             let bold = 0.5 + q.traits[0] as f32 / 31.0;
@@ -1097,6 +1108,7 @@ impl<'a> Sim<'a> {
             let head = self.homes[home as usize].who[0] == p;
             // who has no work looks elsewhere, who leads a business stays with it
             let ties = if q.job == NONE { 2.0 } else if self.firms[q.job as usize].owner == p { 0.12 } else { 0.8 };
+            let head = head && !self.homes[home as usize].who.iter().any(|q| self.holds(*q));
             let chance = ties * if alone { lerp(0.006, 0.07, late) * bold } else if head { (lerp(0.0025, 0.011, late) * lonely + 0.035 * tight) * bold } else { 0.0 };
             let mut d = self.dice(0x30fe, self.key(p), self.year);
             if !d.luck(chance) {
@@ -1154,7 +1166,7 @@ impl<'a> Sim<'a> {
                 continue;
             }
             // young and bold families
-            let mut l: Vec<(f32, u32)> = self.homes.iter().enumerate().filter(|h| h.1.place == m as u32 && h.1.to == ALIVE && !h.1.who.is_empty()).map(|h| { let q = h.1.who[0]; (self.age(q, self.now()) / 40.0 - self.all[q as usize].traits[0] as f32 / 31.0, h.0 as u32) }).filter(|h| h.0 < 1.3 && self.all[self.homes[h.1 as usize].who[0] as usize].moved < self.now() - STAY).collect();
+            let mut l: Vec<(f32, u32)> = self.homes.iter().enumerate().filter(|h| h.1.place == m as u32 && h.1.to == ALIVE && !h.1.who.is_empty()).map(|h| { let q = h.1.who[0]; (self.age(q, self.now()) / 40.0 - self.all[q as usize].traits[0] as f32 / 31.0, h.0 as u32) }).filter(|h| h.0 < 1.3 && self.all[self.homes[h.1 as usize].who[0] as usize].moved < self.now() - STAY && !self.homes[h.1 as usize].who.iter().any(|q| self.holds(*q))).collect();
             l.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let want = 18 + d.below(26);
             let (mut who, mut go) = (vec![], vec![]);

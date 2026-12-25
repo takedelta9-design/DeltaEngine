@@ -12,6 +12,11 @@ open. Second: something new to play with. Third: repairs.
 - One beside the other or one above the other: in the settings, or F2
 - You can sit down on chairs, benches and beds (E), and get up again
 
+**A family line, in words for now.** `cargo run --release -- line <folder of a world> play` in `worldsim/`: you are somebody real of 21 with next to nothing in
+1890. Work, marry, have children, open a business, buy houses, write a will. When you die, whoever comes after you has all of it and you go on as them; a child
+grows up first. With nobody left everything is lost, and you are born again in the same world 21 years later. The family book keeps every life. The game's
+window does not know of it yet. Worlds made before this are made again.
+
 **Picking things up without stopping.** Press E on the way past and they stoop, take it and go on: at a walk, a jog or a run, on either side, from the ground or a table. No lining up.
 - One-handed things only, up to 6 kg. Crates, bags, everything for two hands and dragging still take a stop
 - E pressed a moment too early counts. Several things in a row go without a pause. What lies right behind them is found too; at a jog or a run nobody turns back for what they have already passed
