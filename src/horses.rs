@@ -398,7 +398,7 @@ mod tests {
         let g = |_: DVec2| Under { y: 0.0, what: Road::Setts };
         let w = Around { ground: &g, wet: 0.0, frost: false };
         let mut t = team(Make::Wagon, 1905);
-        let wall = Block { at: DVec2::new(0.0, 30.0), way: Vec2::X, half: Vec2::new(9.0, 0.5), low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, vel: Vec2::ZERO };
+        let wall = Block { at: DVec2::new(0.0, 30.0), way: Vec2::X, half: Vec2::new(9.0, 0.5), low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, kg: f32::MAX, vel: Vec2::ZERO };
         (0..2).for_each(|_| t.step(&Reins { faster: true, ..Default::default() }, &w, DT));
         let mut hit = false;
         for _ in 0..60 * 30 {
@@ -410,7 +410,7 @@ mod tests {
         assert!(hit && t.speed == 0.0);
     }
     fn dead_end(room: f32) -> [Block; 3] {
-        let wall = |x: f64, z: f64, half: Vec2| Block { at: DVec2::new(x, z), way: Vec2::X, half, low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, vel: Vec2::ZERO };
+        let wall = |x: f64, z: f64, half: Vec2| Block { at: DVec2::new(x, z), way: Vec2::X, half, low: 0.0, high: 6.0, what: Struck::Wall, holds: f32::MAX, kg: f32::MAX, vel: Vec2::ZERO };
         [wall(0.0, 10.0, Vec2::new(20.0, 0.5)), wall(-room as f64 * 0.5 - 0.5, -20.0, Vec2::new(0.5, 40.0)), wall(room as f64 * 0.5 + 0.5, -20.0, Vec2::new(0.5, 40.0))]
     }
     // with everything on board over a kerb, and back out of a lane that ends at a wall
