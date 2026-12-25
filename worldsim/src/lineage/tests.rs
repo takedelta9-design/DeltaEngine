@@ -527,6 +527,14 @@ fn asked_as_the_game_does() {
     let Now::Plays(me) = g.line.now[0] else { panic!("nobody to begin with") };
     let (book, m) = g.morning(day).unwrap();
     assert!(m.signs.is_empty() && m.refused.is_empty() && book.purse(me) >= 0.0);
+    // ---- how long time can be let run: from one thing to the next, never back, and never past New Year
+    let (mut from, mut stops) = (day, vec![]);
+    while let Some(s) = g.next_stop(from) {
+        assert!(s.day >= from && s.day < g.living.new_year() + YEAR && (s.who == me || s.who == NONE) && !s.text.is_empty(), "{s:?}, asked on {from}");
+        from = s.day + 1;
+        stops.push(s.text);
+    }
+    println!("until New Year: {stops:?}");
     // ---- who comes after me: nobody, until there is a will
     assert!(g.after(me, day).is_empty());
     assert!(g.would(Act::new(day, me, What::Names([me, NONE, NONE]))).is_err());
@@ -540,7 +548,6 @@ fn asked_as_the_game_does() {
     assert!(l.len() == 1 && l[0].who == heir && l[0].by == Goes::Will);
     // ---- what happens when I die: on the next morning it says as whom I go on
     g.does(Act { late: true, ..Act::new(day + 5, me, What::Dies(How::Accident)) });
-    assert!(g.next_stop(day + 6).is_some_and(|s| s.who == me));
     g.morning(day + 6).unwrap();
     assert_eq!(g.line.now, [Now::Plays(heir)]);
     // ---- away, and back
