@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 // DAYS=0,165,364,365,700: also on these days after the end of its history, which it then lives through
 #[test]
 fn a_made_world_has_nothing_that_cannot_be() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let b = Book::read(w).expect("nobody lives there");
@@ -24,7 +24,7 @@ fn a_made_world_has_nothing_that_cannot_be() {
 // What the game shows of a day while it lasts (ahead.rs) is what the book of the next morning tells of it.  WORLD=... LIBRARY=... AHEAD=165,166,350
 #[test]
 fn what_a_day_brings_comes_true() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let Some(mut l) = crate::people::living::Living::read(Path::new(&w), Path::new(&library)) else { return println!("SKIPPED: no living.bin") };
     let first = crate::people::YEARS * YEAR;
@@ -89,7 +89,7 @@ fn bits(l: &[Bit]) -> String {
 // The player sees to somebody's trouble in June: nothing of before changes, and something of what comes does.  WORLD=... LIBRARY=... MANY=6
 #[test]
 fn a_deed_changes_what_comes() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let living = || crate::people::living::Living::read(w, Path::new(&library));
@@ -153,7 +153,7 @@ fn a_deed_changes_what_comes() {
 #[test]
 fn a_death_leaves_a_gap() {
     use crate::people::fallen::{By, Fall};
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let living = || crate::people::living::Living::read(w, Path::new(&library));
@@ -282,7 +282,8 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         }
         if p as usize >= a.people || !a.known(p) {
             born += 1;
-            if b.born(p) < a.today && b.pe(3, p) != NONE { no("born before today, but nobody knew", format!("{p} {}", b.born(p) - a.today)) }
+            let came = b.happened.of(p).iter().map(|e| b.event(*e)).find(|e| e.1 == Kind::Came as u32).map(|e| e.0);
+            if came.is_some_and(|d| d < a.today || d >= b.today) || came.is_none() && b.born(p) < a.today { no("born before today, but nobody knew", format!("{p} {}", b.born(p) - a.today)) }
             continue;
         }
         if !b.alive(p) && b.died(p) >= b.today { no("dies some day to come", format!("{p}")) }
@@ -409,7 +410,7 @@ fn check(b: &Book) -> bool {
 // every river runs down, or all but: a lake may stand a little over the node that flows into it. And none comes back to itself
 #[test]
 fn rivers_of_a_made_world_run_down() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let get = |f: &str| std::fs::read(Path::new(&w).join(f)).expect(f);
     let (h, r) = (get("height.bin"), get("river.bin"));
     let n = 4096usize;
