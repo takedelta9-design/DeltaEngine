@@ -1,6 +1,7 @@
 // Work: the businesses, who works there, what they make, where it is carried to and what it costs. One step a year. Nobody gets a job out of thin
 // air: what people want is worked out place by place, carried along the paths to where it is short, and where something stays short a business
 // takes on more people, or somebody who has no work opens one.
+use super::ledger::Where;
 use super::trades::*;
 use super::*;
 
@@ -54,7 +55,7 @@ impl Market {
     pub fn new() -> Market {
         Market { want: [0.0; W], have: [0.0; W], made: [0.0; W], sent: [0.0; W], got: [0.0; W], price: [1.0; W], idle: 0.0, open: 0.1 }
     }
-    fn short(&self, w: usize) -> f32 {
+    pub(super) fn short(&self, w: usize) -> f32 {
         (self.want[w] + 0.01) / (self.have[w] + 0.01)
     }
 }
@@ -152,7 +153,8 @@ impl Sim<'_> {
             self.left.push((f, p, day));
         }
     }
-    fn close(&mut self, f: u32, day: i32, end: End) {
+    // `head`: who led it last
+    fn close(&mut self, f: u32, day: i32, end: End, head: u32) {
         let day = day.max(self.firms[f as usize].busy);
         let many = self.firms[f as usize].staff.len();
         self.firms[f as usize].owner = NONE;
@@ -162,6 +164,7 @@ impl Sim<'_> {
         let g = &mut self.firms[f as usize];
         (g.to, g.end) = (day, end);
         let (plot, place) = (g.plot, g.place);
+        self.clears(f, head);
         if self.in_town(place) { self.town.moves_out(f, day) } else { self.free(place, plot) }
         if many >= 25 {
             let t = format!("{} in {} closes. {many} people lose their work.", self.firm(f), self.places[place as usize].name);
@@ -228,7 +231,7 @@ impl Sim<'_> {
             g.staff.iter().enumerate().for_each(|(i, k)| look(*k, if public { 1.0 } else { 0.15 } - i as f32 * 0.05));
             let heir = if best.1 == NONE && public { g.staff.iter().copied().find(|k| !self.dies_before(*k, day)).unwrap_or(NONE) } else { best.1 };
             if heir == NONE {
-                self.close(f, day, End::NoHeir);
+                self.close(f, day, End::NoHeir, gone);
                 continue;
             }
             let day = day.max(self.all[heir as usize].busy);
@@ -329,12 +332,10 @@ impl Sim<'_> {
             m.idle = rest[p].len() as f32 / pop;
             m.open = vacant[p].iter().map(|f| self.firms[*f as usize].size - self.firms[*f as usize].staff.len() as f32).sum::<f32>().max(0.0) / pop;
         }
-        // what is put aside
-        for k in 0..self.living.len() {
-            let q = &self.all[self.living[k] as usize];
-            let add = if q.job == NONE { -0.02 } else { 0.06 + q.traits[2] as f32 * 0.002 };
-            let q = &mut self.all[self.living[k] as usize];
-            q.purse = (q.purse * 0.985 + add).max(0.0);
+        self.pays_out();
+        self.adds_up();
+        if std::env::var_os("WEALTH").is_some() {
+            self.tells_wealth();
         }
     }
     // What everybody wants and what there is of it, and the carrying from where there is plenty to where it is short
@@ -418,13 +419,8 @@ impl Sim<'_> {
     // How each business did, and what it makes of it: larger, smaller, or the end
     fn sizes(&mut self) {
         let y = self.year;
-        // what one unit costs to make, all that goes into it counted
-        let mut base = [1.0f32; W];
-        for _ in 0..4 {
-            for t in &TRADES {
-                base[t.ware] = 1.0 + t.needs(y).map(|(w, k)| k * base[w]).sum::<f32>();
-            }
-        }
+        let base = self.base();
+        self.ledger.did = vec![0.0; self.firms.len()];
         for i in 0..self.firms.len() {
             if self.firms[i].to != ALIVE {
                 continue;
@@ -434,7 +430,7 @@ impl Sim<'_> {
             let t = &TRADES[kind];
             if n == 0 || self.places[place].to != ALIVE {
                 let day = self.now() + d.below(YEAR as usize) as i32;
-                self.close(i as u32, day, End::Empty);
+                self.close(i as u32, day, End::Empty, self.firms[i].owner);
                 continue;
             }
             let good = self.good(kind, place, n as f32);
@@ -449,22 +445,21 @@ impl Sim<'_> {
             let gain = (n as f32 * each - (n as f32 - 1.0) - 0.9).clamp(-0.6 * n as f32, 1.5 * n as f32);
             let pop = self.places[place].pop as f32;
             let most = if self.studies(i as u32) { STUDENTS } else { (room(kind, pop, y) * if t.public { 1.0 } else { own_size(self.firms[i].key, kind, pop) }).max(1.0) };
+            self.ledger.did[i] = gain / (n as f32 - 0.1);
             let f = &mut self.firms[i];
-            f.money = (f.money * 0.9 + gain * 0.5).min(3.0 * n as f32);
+            // (how the till will stand once the year is settled: ledger.rs)
+            let money = if t.public { f.money } else { f.money * 0.9 + gain * 0.5 };
             let v = (s * good.max(0.2).sqrt() * (1.0 + 0.1 * wits)).powf(0.9).clamp(0.78, 1.35);
-            let one_more = if v > 1.03 && f.money > -0.3 { 0.75 } else { 0.0 };
+            let one_more = if v > 1.03 && money > -0.3 { 0.75 } else { 0.0 };
             f.size = (f.size * 0.3 + (n as f32 * v + one_more) * 0.7).clamp(0.5, most.max(n as f32 * 0.9));
             // early on nobody is sent away as long as there is bread
-            if y < 150 && f.money > 0.0 {
+            if y < 150 && money > 0.0 {
                 f.size = f.size.max(n as f32);
             }
-            let (owner, money, size) = (f.owner, f.money, f.size);
-            if owner != NONE && gain > 0.0 && !t.public {
-                self.all[owner as usize].purse += gain * 0.25;
-            }
+            let (owner, size) = (f.owner, f.size);
             if !t.public && money < -(0.8 + 0.55 * n as f32) || t.public && pop < 25.0 {
                 let day = self.now() + d.below(YEAR as usize) as i32;
-                self.close(i as u32, day, End::Broke);
+                self.close(i as u32, day, End::Broke, owner);
                 continue;
             }
             // fewer: the last who came go first
@@ -635,8 +630,11 @@ impl Sim<'_> {
             name = fit.iter().copied().find(|n| !TRADES[kind].called[*n as usize].0.contains("{P}")).unwrap_or(name);
         }
         let plot = if matches!(TRADES[kind].site, Site::Town) && !self.in_town(place) { self.plot(place) } else { NONE };
-        self.firms.push(Firm { key, kind: kind as u8, name, family: self.all[boss as usize].family, place, from: day, to: ALIVE, owner: NONE, founder: boss, staff: vec![], size: 1.0, money: 0.5, peak: 0, busy: day, plot, end: End::Open });
+        self.firms.push(Firm { key, kind: kind as u8, name, family: self.all[boss as usize].family, place, from: day, to: ALIVE, owner: NONE, founder: boss, staff: vec![], size: 1.0, money: 0.0, peak: 0, busy: day, plot, end: End::Open });
         let f = self.firms.len() as u32 - 1;
+        // half a year's pay to begin with: what they have put aside, and the rest on credit
+        let own = if TRADES[kind].public { 0.0 } else { self.pays(Where::Purse(boss), Where::Till(f), (self.all[boss as usize].purse * 0.6).min(0.5)) };
+        self.pays(Where::Shops, Where::Till(f), 0.5 - own);
         if self.in_rooms(f) {
             // (room for those it hopes for)
             let pop = self.places[place as usize].pop as f32;

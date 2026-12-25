@@ -75,7 +75,8 @@ impl Sim<'_> {
                 self.takes(&[by], cost);
                 self.builds(firm, cost);
             } else {
-                self.takes(&[boss], cost.min(self.all[boss as usize].purse * 0.3));
+                let paid = self.takes(&[boss], cost.min(self.all[boss as usize].purse * 0.3));
+                self.puts(ledger::Where::Shops, paid);
             }
             self.homes[*h as usize].built = true;
             let owner = if by == NONE { boss } else { by };
@@ -227,10 +228,10 @@ impl Sim<'_> {
                 let to = self.roof(place, &who, day, self.key(head));
                 self.shift(&who, to, day);
             }
-            // whoever builds there has paid for it
+            // whoever builds there, from elsewhere, has paid for it
             let (owner, much) = (self.homes[h as usize].owner, self.worth(h));
             if owner != NONE {
-                self.all[owner as usize].purse += much;
+                self.pays(ledger::Where::Outside, ledger::Where::Purse(owner), much);
             }
             self.homes[h as usize].to = day;
             self.gets(h, NONE, day, much, Got::Razed);
