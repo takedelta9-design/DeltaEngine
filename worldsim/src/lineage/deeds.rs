@@ -72,7 +72,9 @@ impl Sim<'_> {
         let of = &self.places[place as usize];
         let from = match w.from { From::Chest => Where::Chest(place), From::Abroad => Where::Outside, _ => Where::Shops };
         let others = self.doings.going.iter().filter(|g| g.way == way && self.place(g.who) == place).count() as f32 + 1.0;
-        let mut much = lerp(w.earns.0, w.earns.1, go * go.max(0.3)) * (0.55 + 0.45 * knows) * (w.room * of.pop as f32 / 1000.0 / others).min(1.0) * brake;
+        // (most inventions are none: that is settled for the year, and one sees it only by trying)
+        let works = w.works >= 1.0 || self.dice(0x3a75_0004, self.key(p) ^ way, self.year).luck(w.works);
+        let mut much = works as u32 as f32 * lerp(w.earns.0, w.earns.1, go * go.max(0.3)) * (0.55 + 0.45 * knows) * (w.room * of.pop as f32 / 1000.0 / others).min(1.0) * brake;
         if from == Where::Chest(place) {
             much = much.min(of.chest * 0.2);
         }
