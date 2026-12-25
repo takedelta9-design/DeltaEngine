@@ -2520,8 +2520,9 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     let one = |p: &wgpu::RenderPipeline| {
         landmap::bind(&d, &wgpu::BindGroupDescriptor { label: None, layout: &p.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: g_buf.as_entire_binding() }] })
     };
-    // shadow maps: 3 cascades in one depth array, sampled with a comparison sampler
-    let shadow_tex = d.own_texture(view::Kind::Land, &wgpu::TextureDescriptor {
+    let rt_on = rays::ON.load(std::sync::atomic::Ordering::Relaxed);
+    // shadow maps: 3 cascades in one depth array, sampled with a comparison sampler. With rays nothing is drawn into it, but it is bound
+    let shadow_tex = d.own_texture(if rt_on { view::Kind::World } else { view::Kind::Land }, &wgpu::TextureDescriptor {
         label: Some("shadow cascades"),
         size: wgpu::Extent3d { width: SM_RES, height: SM_RES, depth_or_array_layers: 3 },
         mip_level_count: 1,
@@ -2695,7 +2696,6 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
             wgpu::BindGroupEntry { binding: 99, resource: wgpu::BindingResource::TextureView(&land_cs_view) },
         ],
     });
-    let rt_on = rays::ON.load(std::sync::atomic::Ordering::Relaxed);
     let shadow_t_entry: Vec<wgpu::BindGroupEntry> = if rt_on { Vec::new() } else { vec![wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(&shadow_all) }] };
     let shadow_both_entry: Vec<wgpu::BindGroupEntry> = if rt_on {
         Vec::new()
