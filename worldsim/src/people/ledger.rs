@@ -163,13 +163,14 @@ impl Sim<'_> {
     // What a home spends in a year besides the rent, if so much comes in: the least first, and of what is left a share. Who works hard puts more aside,
     // and who has much lives better from it
     fn lives_on(&self, who: &[u32], needs: f32, left: f32, purse: f32) -> f32 {
+        // (whoever lets houses lives like somebody who has them)
+        let lets: f32 = who.iter().flat_map(|p| { let q = &self.all[*p as usize]; q.owns.iter().filter(|h| **h != q.home) }).map(|h| self.worth(*h)).sum();
         let aside = 0.12 + 0.26 * who.iter().map(|p| self.all[*p as usize].traits[2] as f32).sum::<f32>() / who.len().max(1) as f32 / 31.0;
         let lives = if left >= needs { needs + (1.0 - aside) * (left - needs) } else { left.max(needs * 0.8) };
-        lives + purse.max(0.0) * 0.02 + (purse - SAFE).max(0.0) * 0.05
+        lives + purse.max(0.0) * 0.02 + ((purse + lets - SAFE).max(0.0) * 0.05).min(purse.max(0.0) * 0.5)
     }
     // A day in that job for them (NONE: without work), at the rates of the last year that was worked out: 365 of them are what `pays_out` gives and takes.
     // Whoever lives with others bears as much of what the home needs as their part of what comes in
-    #[allow(dead_code)] // (the family line asks for it)
     pub fn day_of(&self, p: u32, job: u32) -> Day {
         let q = &self.all[p as usize];
         let (day, x) = (self.now(), &self.homes[q.home as usize]);
@@ -389,6 +390,19 @@ impl Sim<'_> {
         t += &format!(" | bosses{} | staff{} | none{}", q(&mut b), q(&mut e), q(&mut n));
         t += &format!(" | purses {:.0} tills {:.0} chests {:.0} | firms {open}, in 10 years {new} new {broke} broke, tills per head{}", purse.iter().sum::<f32>(), self.firms.iter().filter(|f| f.to == ALIVE).map(|f| f.money).sum::<f32>(), self.places.iter().map(|p| p.chest).sum::<f32>(), q(&mut tills));
         println!("\n{t}");
+        // a day's work in some jobs, in crowns, and how many days it takes to put aside what a small business needs
+        if y >= 164 {
+            for job in ["labourer", "weaver", "shop assistant", "clerk", "smith", "nurse", "teacher", "engineer", "doctor"] {
+                let l: Vec<Day> = grown.iter().filter(|p| { let q = &self.all[**p as usize]; q.job != NONE && self.firms[q.job as usize].owner != **p && self.lives.minds.get(**p as usize).is_some_and(|m| cards().all.get(m.card as usize).is_some_and(|c| c.job == job)) }).map(|p| self.day_of(*p, self.all[*p as usize].job)).collect();
+                if !l.is_empty() {
+                    let mean = |f: &dyn Fn(&Day) -> f32| l.iter().map(f).sum::<f32>() / l.len() as f32 * 6000.0;
+                    let mut left: Vec<f32> = l.iter().map(|d| d.left).collect();
+                    left.sort_by(f32::total_cmp);
+                    let middle = left[left.len() / 2];
+                    println!("DAY {} {job}: {} of them, {:.1} crowns, {:.1} left (middle {:.1}): {:.0} days for 0.3", y + FIRST - 1, l.len(), mean(&|d| d.pay), mean(&|d| d.left), middle * 6000.0, 0.3 / middle.max(1e-5));
+                }
+            }
+        }
     }
 }
 
