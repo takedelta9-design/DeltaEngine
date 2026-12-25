@@ -288,7 +288,9 @@ impl Talk {
             }
             said
         } else {
-            b.answer(self.who, ask, at, like)
+            // (and what is told there of whoever was played before)
+            let tale = crate::today::tale(b.house(b.home(self.who)).place, self.who).filter(|_| ask == Ask::Town && !b.refuses(ask, like));
+            b.answer(self.who, ask, at, like) + &tale.map_or(String::new(), |t| format!(" They still tell of {t}."))
         };
         // names are known once somebody has said theirs, and whoever is asked about themselves warms to one (and neither, if they would not answer)
         let warm = b.mind(self.who)[1];

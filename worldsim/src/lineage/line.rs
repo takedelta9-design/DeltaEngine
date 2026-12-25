@@ -233,6 +233,7 @@ pub struct Morning {
     pub signs: Vec<(u32, &'static str)>,   // who is threatened, and what can be seen of it
     pub refused: Vec<(Act, &'static str)>, // what came of nothing this year, and why
     pub mine: Vec<Mine>,                   // of whoever is played right now
+    pub tales: Vec<(u32, String)>,         // what is still told of whoever was played once, and in which place
 }
 // How whoever is played stands on a day, with everything done on it so far. Money is in years' pay
 #[derive(Clone, PartialEq, Debug)]
@@ -308,7 +309,7 @@ impl Played {
         let then = until(&was, (&self.living.deeds, &self.living.falls), &mut self.line, today);
         // (what was done today is not in the book of this morning, but they know what is left in their purse)
         let all = if self.line.acts.iter().any(|a| a.day == today) { a_year(&was, self.did(), &self.line, today + 1) } else { then.clone() };
-        let m = Morning { signs: then.signs(today), refused: all.line.said.clone(), mine: all.mine(&was, &self.line, today) };
+        let m = Morning { signs: then.signs(today), refused: all.line.said.clone(), mine: all.mine(&was, &self.line, today), tales: then.still_told(today) };
         Some((self.living.book_of(&was, then, today)?, m))
     }
     // who would come after them if they died today, the first of them first. Nobody: everything would be lost

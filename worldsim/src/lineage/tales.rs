@@ -294,6 +294,12 @@ impl Sim<'_> {
         }
         o
     }
+    // What people still tell each other of the dead who were played, what is best known first
+    pub(super) fn still_told(&self, day: i32) -> Vec<(u32, String)> {
+        let mut l: Vec<&Tale> = self.line.tales.iter().filter(|t| t.day < day && self.all[t.about as usize].died < day && t.now(day) > 0.1).collect();
+        l.sort_by(|a, b| b.now(day).total_cmp(&a.now(day)));
+        l.into_iter().map(|t| (t.place, format!("{} {}, that was in {}", self.called(t.about), t.text, ad(t.day)))).collect()
+    }
     // The family book: every life one after the other, what is left of it, and who comes next
     pub(super) fn family_book(&self, line: &Line) -> String {
         let mut o = String::new();

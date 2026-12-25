@@ -27,7 +27,7 @@ static DEEDS: Mutex<Vec<Deed>> = Mutex::new(vec![]); // of this game, all of the
 static FALLS: Mutex<Vec<Fall>> = Mutex::new(vec![]); // and who was killed in it
 static AGAIN: AtomicBool = AtomicBool::new(false); // the day the books are of is not as it was any more
 static MANY: AtomicUsize = AtomicUsize::new(0); // so many begin a family when the world is loaded
-static FAMILY: Mutex<Family> = Mutex::new(Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None });
+static FAMILY: Mutex<Family> = Mutex::new(Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None, tales: vec![] });
 
 // what is known of whoever is played
 struct Family {
@@ -39,6 +39,7 @@ struct Family {
     asked: Option<(Act, Option<Result<(), &'static str>>)>,
     years: Option<Years>,
     book: Option<(i32, Option<String>)>, // all their lives, as told on that day
+    tales: Vec<(u32, String)>, // what is still told of the dead among them, and where
 }
 #[derive(Clone)]
 enum Asks {
@@ -62,7 +63,7 @@ pub fn begin(clock: f64, deeds: &[Deed], falls: &[Fall]) {
     DAY.store(clock.div_euclid(24.0) as i32, Relaxed);
     *is(&DEEDS) = deeds.to_vec();
     MANY.store(0, Relaxed);
-    *is(&FAMILY) = Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None };
+    *is(&FAMILY) = Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None, tales: vec![] };
 }
 // The family of a saved game, and its folder
 pub fn family(text: &str, dir: &Path) {
@@ -222,6 +223,16 @@ pub fn told() -> Option<String> {
     let _ = std::thread::Builder::new().name("book".into()).spawn(work);
     None
 }
+// Those who were played and are dead, the last one first
+pub fn before() -> Vec<u32> {
+    is(&FAMILY).line.as_ref().map_or(vec![], |l| l.lives.iter().rev().filter(|l| l.to < date(SHOWN.load(Relaxed))).map(|l| l.who).collect())
+}
+// What somebody in that place still tells of one of them, if anything
+pub fn tale(place: u32, who: u32) -> Option<String> {
+    let f = is(&FAMILY);
+    let l: Vec<&String> = f.tales.iter().filter(|t| t.0 == place).map(|t| &t.1).take(6).collect();
+    Some(l.get(worldsim::grid::hash(who) as usize % l.len().max(1))?.to_string())
+}
 // ---- What a saved game holds of them: this text, and in its folder the world as it was on the last New Year. That is written by whoever writes the
 // game down, on their own thread: it can take a second. Whatever is not in the books yet is in the text
 pub fn text() -> String {
@@ -273,7 +284,7 @@ fn look_up(l: &mut Played, day: i32, threads: usize) -> Option<Book> {
         // (somebody was helped while this was worked out: again, or they would hear tomorrow that nobody came)
         if f.todo.is_empty() && (is(&DEEDS).len(), is(&FALLS).len()) == (l0.len(), f0.len()) {
             break b.map(|(b, m)| {
-                (f.mine, f.refused, f.asked) = (m.mine, m.refused, None);
+                (f.mine, f.refused, f.tales, f.asked) = (m.mine, m.refused, m.tales, None);
                 b
             });
         }
