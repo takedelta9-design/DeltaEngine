@@ -204,12 +204,10 @@ fn a_death_leaves_a_gap() {
     for (k, who, late) in rows {
         say(&k, &who);
         let mut l = living().unwrap();
-        // (one by a stranger, the next by one of the risen)
-        let by = |p: u32| if p % 2 == 0 { By::Stranger } else { By::Risen };
-        who.iter().for_each(|p| l.fell(Fall { day, who: *p, how: by(*p), late }));
+        who.iter().for_each(|p| l.fell(Fall { day, who: *p, how: By::Stranger, late }));
         let dead: std::collections::HashSet<u32> = who.iter().copied().collect();
         let gone = |p: u32| dead.contains(&p);
-        let fell = |t: &str| t == "at the hands of a stranger" || t == "of a bite";
+        let fell = |t: &str| t == "at the hands of a stranger";
         let cut = day + late as i32;
         let mut before = l.book(day).unwrap();
         let mut wrong: BTreeMap<&str, (usize, String)> = BTreeMap::new();

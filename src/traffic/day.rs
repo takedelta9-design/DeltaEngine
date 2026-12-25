@@ -8,7 +8,7 @@ use worldsim::city::{Build, NONE};
 use worldsim::grid::{hash, unit};
 
 pub const DAY: f64 = 24.0 * HOUR;
-const FOOT: f32 = 1.3; // m/s, as folk.rs has it
+use worldsim::lanes::FOOT;
 const ROUND: f32 = 1.22; // ways are longer than straight ahead
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,12 +103,13 @@ pub fn stand_in(c: &City, seed: u32) -> Folk {
     }
     // ---- those who work, home by home
     let grown = if year < 1940 { 1.9 } else { 1.25 };
-    for u in c.units.iter().filter(|u| u.home != NONE) {
-        let mut d = Dice(hash(u.home ^ seed ^ 0x50a1));
+    // (a number of their own: the plan alone does not know who lives in a home)
+    for (n, u) in c.units.iter().enumerate().filter(|u| u.1.home != NONE) {
+        let mut d = Dice(hash(n as u32 ^ seed ^ 0x50a1));
         let l = &c.lots[u.lot as usize];
         let wealth = (match l.build { Build::Villa => 0.85, Build::Tower => 0.7, Build::Terrace => 0.45, Build::Mixed => 0.4, _ => 0.33 } + d.of(-0.28, 0.28)).clamp(0.0, 1.0);
         for k in 0..(grown + d.next()) as u32 {
-            f.souls.push(Soul { who: u.home * 4 + k, home: u.lot, work: NONE, hours: (0.0, 0.0), wealth, drives: NONE });
+            f.souls.push(Soul { who: n as u32 * 4 + k, home: u.lot, work: NONE, hours: (0.0, 0.0), wealth, drives: NONE });
         }
     }
     let all: f32 = jobs.iter().sum();
@@ -187,7 +188,7 @@ pub fn day(c: &City, f: &Folk, day: i32, seed: u32) -> Vec<Trip> {
             let far = off(c, s.home, s.work);
             // whoever has a vehicle takes it where the way is worth it, and not every day
             let bike = s.drives != NONE && f.owned[s.drives as usize].make == Make::Bicycle;
-            let by = if s.drives != NONE && far > 420.0 && d.next() < if bike { 0.8 } else { 0.2 } { s.drives } else { NONE };
+            let by = if s.drives != NONE && far > 420.0 && d.next() < if bike { 0.8 } else { 0.1 } { s.drives } else { NONE };
             let need = hours(far, by) + if by == NONE { 0.05 } else { 0.45 };
             o.push(Trip { leaves: at(s.hours.0 - need - d.of(0.0, 0.35)), who, from: s.home, to: s.work, by, why: Why::Work });
             // some go for something to eat at noon
@@ -208,7 +209,7 @@ pub fn day(c: &City, f: &Folk, day: i32, seed: u32) -> Vec<Trip> {
             let to = if visit { let l = &f.souls; (0..6).map(|_| l[d.one(l.len())].home).filter(|x| *x != s.home).min_by(|a, b| off(c, s.home, *a).total_cmp(&off(c, s.home, *b))) } else { near(&mut d, &shops, s.home, 7) };
             let Some(to) = to else { continue };
             let far = off(c, s.home, to);
-            let by = if s.drives != NONE && far > 500.0 && d.next() < 0.16 { s.drives } else { NONE };
+            let by = if s.drives != NONE && far > 500.0 && d.next() < 0.12 { s.drives } else { NONE };
             if by == NONE && far > 900.0 { continue }
             o.push(Trip { leaves: at(free), who, from: s.home, to, by, why: if visit { Why::Visit } else { Why::Shop } });
             free += hours(far, by) + if by == NONE { 0.0 } else { 0.4 } + if visit { d.of(1.0, 2.6) } else { d.of(0.2, 0.9) };

@@ -9,6 +9,7 @@ pub mod beasts;
 pub mod ground;
 pub mod household;
 pub mod ice;
+pub mod laid;
 pub mod lanes;
 pub mod life;
 pub mod look;
