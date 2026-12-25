@@ -15,9 +15,8 @@ pub struct Ledge {
     end: f32,
     hands: (f32, f32), // the frames in which hands lie on it
     reach: (f32, f32), // how much farther from the edge than recorded, or nearer, the whole of it may be done
-    room: f32,         // how far in the feet stand in the end
 }
-pub const MANTLE: Ledge = Ledge { clip: "move_mantle", high: 0.965, lift: (24.0, 33.0), start: 16.0, end: 66.0, hands: (19.0, 47.0), reach: (-0.04, 0.24), room: 0.82 };
+pub const MANTLE: Ledge = Ledge { clip: "move_mantle", high: 0.965, lift: (24.0, 33.0), start: 16.0, end: 66.0, hands: (19.0, 47.0), reach: (-0.04, 0.24) };
 impl Ledge {
     // how far from the edge the recording begins
     pub fn far(&self, b: &Bank, k: f32) -> f32 {
@@ -67,10 +66,6 @@ impl Move {
         let frame = (0..=n).map(|i| i as f32 * 0.5).min_by(|x, y| (far(*x) - gap).abs().total_cmp(&(far(*y) - gap).abs()))?;
         let off = (far(frame) - gap).clamp(l.reach.0, l.reach.1);
         Some(Move { t: 0.0, way, v, fresh: true, low, top: edge.y, edge, ledge: l, frame, gone: -gap, off, slip: far(frame) - off - gap })
-    }
-    // how far in from the edge they need the top to be flat
-    pub fn room(&self, k: f32) -> f32 {
-        self.ledge.room * k + self.off
     }
     // k: how much larger this body is than the recorded one
     pub fn step(&mut self, b: &Bank, k: f32, dt: f32) -> Now {

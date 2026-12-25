@@ -1969,7 +1969,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
     s.atelier.ask(arg("--cloth").map_or("", |x| x.as_str()), arg("--fabric").map(|x| x.as_str()));
     s.kind = num("--move", 0.0) as usize % MOVES.len();
     s.from = s.kind;
-    s.stage.on = arg("--stage").is_some();     // the room with things to use and climb
+    s.stage.on = arg("--stage").is_some();     // the room with things to use and to jump onto
     if let Some(v) = arg("--body") { s.stage.bodies = v != "0"; } // on unless `--body 0`: the person is a real body in the room (body.rs)
     s.stage.doll = arg("--doll").is_some();    // a mannequin instead of the person
     match a.first().map(|x| x.as_str()) {

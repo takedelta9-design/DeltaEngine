@@ -146,3 +146,89 @@ fn moving_leaps_up() {
     }
     assert!(bad == 0, "{bad} times they did not get up, or up what is too high");
 }
+// Shoved, or down hard on the run: a small one is caught, a middling one makes them stumble, a big one has them on the floor, and up they get
+#[test]
+fn moving_stumbles() {
+    needs!(Assets);
+    let mut t = Try::new();
+    let mut bad = vec![];
+    // gait (none: they stand), newtons, which way of them, whether they fall
+    for (gait, n, by, falls) in [
+        (None, 400.0, 0.0, false), (None, 400.0, 90.0, false), (None, 400.0, 180.0, false), (None, 700.0, 90.0, false), (None, 700.0, 180.0, false), (None, 1100.0, 0.0, true),
+        (Some(1), 400.0, 0.0, false), (Some(1), 500.0, 90.0, false), (Some(1), 1000.0, 0.0, true),
+        (Some(2), 400.0, 0.0, false), (Some(2), 600.0, 90.0, false), (Some(2), 1000.0, 0.0, true),
+    ] {
+        room(&mut t, 0.1, 80.0, 81.0);
+        stand(&mut t, "", Vec2::ZERO, 0.0);
+        let go = if gait.is_some() { Vec2::Y } else { Vec2::ZERO };
+        t.go(go, None, gait.unwrap_or(1), 1.7);
+        let push = to(by) * n;
+        t.sc.world_shove(creator::stage::body::PART_CHEST, Vec3::new(push.x, 0.0, push.y), 0.25);
+        let (mut fell, mut wide, mut slow, mut up) = (false, 0.0f32, f32::MAX, None);
+        for i in 0..600 {
+            t.go(go, None, gait.unwrap_or(1), DT);
+            let q = t.sc.world_trace();
+            fell |= matches!(q.body, "fall" | "down");
+            let f = t.sc.world_soles().map(|p| p.0);
+            if !fell && i < 180 {
+                wide = wide.max(f[0].distance(f[1]));
+                slow = slow.min(q.going.length());
+            }
+            if up.is_none() && i > 10 && q.body == "anim" { up = Some(i as f32 * DT); }
+        }
+        let ok = fell == falls && up.is_some() && (gait.is_some() || fell || wide < 1.0);
+        println!("{} gait {gait:?}, {n:.0} N at {by} degrees: {}, themselves again after {:.1} s, feet {wide:.2} m apart at most, {slow:.1} m/s at least", if ok { "  " } else { "!!" }, if fell { "falls" } else { "stays up" }, up.unwrap_or(f32::NAN));
+        if !ok { bad.push(format!("{gait:?} {n} {by}")); }
+    }
+    for (gait, drop) in [(1, 1.2f32), (2, 1.2), (1, 2.0), (2, 2.0), (2, 2.6)] {
+        room(&mut t, drop, -1.0, 4.0);
+        stand(&mut t, "", Vec2::ZERO, drop);
+        t.sc.act.log.clear();
+        let (mut did, mut trips, mut slow) = (vec![], false, f32::MAX);
+        for _ in 0..270 {
+            t.go(Vec2::Y, None, gait, DT);
+            let s = what(&t);
+            if did.last() != Some(&s) { did.push(s); }
+            trips |= t.sc.act.log.iter().any(|l| l.contains("stumbles out of"));
+            if did.iter().any(|d| d.contains("land")) { slow = slow.min(t.sc.world_trace().going.length()); }
+        }
+        let fell = did.iter().any(|d| d.contains("down"));
+        let ok = !fell && trips == (drop > 1.7) && slow > 1.0;
+        println!("{} gait {gait}, {drop} m down: {slow:.1} m/s at least   {}", if ok { "  " } else { "!!" }, did.join(", "));
+        if !ok { bad.push(format!("{gait} {drop} m")); }
+    }
+    assert!(bad.is_empty(), "wrong: {}", bad.join("; "));
+}
+// From ledge to ledge over the gaps, with Space pressed at any time of the landing before: none of the presses is lost
+#[test]
+fn moving_leaps_on() {
+    needs!(Assets);
+    let mut t = Try::new();
+    let mut bad = vec![];
+    for early in [0.02f32, 0.10, 0.18, 0.26] {
+        room(&mut t, 0.55, 3.0, 4.4);
+        let b = t.sc.stage.blocks[0];
+        t.sc.stage.blocks.push(creator::stage::Block { lo: Vec3::new(b.lo.x, 0.0, 5.2), hi: Vec3::new(b.hi.x, 1.05, 6.6), ..b });
+        stand(&mut t, "", Vec2::ZERO, 0.0);
+        let (mut first, mut landed, mut again, mut top) = (false, None::<f32>, false, 0.0f32);
+        for _ in 0..360 {
+            if !first && t.sc.place.y > 1.6 {
+                first = true;
+                t.sc.world_jump();
+            }
+            t.go(Vec2::Y, None, 1, DT);
+            if landed.is_none() && t.sc.world_trace().doing.ends_with("land") { landed = Some(0.0); }
+            if let Some(l) = &mut landed {
+                *l += DT;
+                if *l >= early && !again {
+                    again = true;
+                    t.sc.world_jump();
+                }
+            }
+            if !t.sc.act.airborne() { top = top.max(t.sc.act_ground()); }
+        }
+        println!("{} Space {early:.2} s after the feet are down: they get up to {top:.2} m", if top > 1.0 { "  " } else { "!!" });
+        if top < 1.0 { bad.push(early); }
+    }
+    assert!(bad.is_empty(), "lost: {bad:?}");
+}

@@ -15,7 +15,7 @@ no thirst, nothing to build.
 | Speed | 44 ms on the card in the largest town at noon, seen from above at 1080p with rays (35 ms at night; 2026-12-21, before 0.10.0) | steady 60; ground level not measured since 0.7.0 |
 | Image | FSR 4.1 by AMD or the built-in rebuild, drawn at the real window size; Textures Full or Half | shimmer not judged since FSR came |
 | World | plates, rivers, ice, weather, seasons, surf, 29 trees, 24 small plants, 10 birds and flocks; 262 km wide | caves, overhangs, waterfalls; plants that change through the years |
-| Player | a body with recorded movements: walk, run, jump, hop, crouch, climb, fall as a body and get up, pick up, put down, stow, hand over, fighting stance; camera from above like Project Zomboid, over the shoulder as a switch in Debug | the character creator in the game; a second player |
+| Player | a body with recorded movements: walk, run, jump, hop, crouch, get up onto things, stumble, fall as a body and get up, pick up, put down, stow, hand over, fighting stance; camera from above like Project Zomboid, over the shoulder as a switch in Debug | the character creator in the game; a second player |
 | Physics | Rapier: trunks, rocks, walls, roofs, bridges; branches that break; ragdolls on hard falls | |
 | People | 50,000 with jobs, families, friends, feuds and sicknesses over 300 years; the townspeople near you keep their day and talk | children are only talked about, not shown |
 | Animals | 34 kinds through the same 300 years, herds, farms, hunts; 21 small kinds; 10 birds | few lions; what a player can take from them |

@@ -1,5 +1,5 @@
 // The blank room's furniture, for people to use (act.rs): things to pick up from the floor, a table and a high shelf, stairs, ledges and a wall
-// to climb, and a door with a handle. Blocks stand still and are known to the shader; things and the door are real bodies (phys.rs): they
+// to get up onto, and a door with a handle. Blocks stand still and are known to the shader; things and the door are real bodies (phys.rs): they
 // fall, roll, stack and push each other. act.rs moves what a hand holds by writing `at`, `rot`, `held` (the door: `angle`, `held`) as before;
 // `Stage::step` hands that to the world and reads back where everything is.
 use crate::pipes::Keeps;
@@ -154,6 +154,7 @@ pub struct Stage {
     pub tall: f32, // how high the person is now: what hangs higher is not in their way
     real: Option<Box<Real>>, // the bodies of all this, made at the first step
     pub bump: Vec2,                    // how fast they just walked into a wall, and which way, m/s (act.rs says, body.rs wakes on it)
+    pub trip: Option<Vec3>,            // they came down hard on the move, and the trunk goes on this much faster than the feet (the same way)
     pub tumble: Option<Vec3>,          // they fall, this fast, and will not land on their feet (act.rs says, body.rs falls)
     pub bodies: bool,                  // the person is a real body (body.rs); off, they are only a pose
     pub body: Option<Box<body::Body>>,
@@ -225,7 +226,7 @@ impl Default for Stage {
             put((2.4, 3.8), (0.0, 0.17 * (i + 1) as f32), (1.5 + 0.30 * i as f32, 1.5 + 0.30 * (i + 1) as f32 + if i == 3 { 1.4 } else { 0.0 }), GREY);
         }
         put((2.9, 3.3), (0.68, 1.48), (3.45, 3.75), EDGE);
-        // ledges to climb: knee, hip and over the head; a wall to get over
+        // ledges to get up onto: knee, hip and over the head; a wall to get over
         put((2.4, 3.8), (0.0, 0.55), (6.0, 7.2), EDGE);
         put((4.6, 6.0), (0.0, 1.05), (6.0, 7.4), EDGE);
         put((6.8, 8.4), (0.0, 1.95), (6.0, 7.6), EDGE);
@@ -294,6 +295,7 @@ impl Default for Stage {
             tall: 1.5,
             real: None,
             bump: Vec2::ZERO,
+            trip: None,
             tumble: None,
             bodies: std::env::var("BODY").map_or(true, |v| v != "0"), // always, unless switched off
             body: None,

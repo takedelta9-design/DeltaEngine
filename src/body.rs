@@ -22,6 +22,10 @@ const NECK: usize = 4;
 const HEAD: usize = 5;
 pub const PART_PELVIS: usize = PELVIS;
 pub const PART_CHEST: usize = CHEST;
+// standing with the feet further apart than this, they step in again
+const WIDE: f32 = 0.45;
+// how much more those on the move do to straighten up again
+const REEL: f32 = 1.15;
 const ARM: [usize; 2] = [6, 10]; // clavicle, upperarm, forearm, wrist
 const LEG: [usize; 2] = [14, 17]; // thigh, shin, foot
 const G: f32 = 9.81;
@@ -88,6 +92,9 @@ pub struct Body {
     pace: f32,
     caught: bool,
     easy: f32,
+    reel: f32,                           // stumbling on at a jog or a run: for how long already, 0 when not
+    lead: [Vec2; 2],                     // and how far ahead of its recorded place each foot comes down
+    stood: [Option<Vec3>; 2],            // where each foot came down while they catch themselves: the leg holds it there
     settle: f32,
     fall_ground: f32,                    // seconds torso/hips have contacted floor during Fall (for smooth impact relaxation)
     tip: Vec2,
@@ -196,6 +203,13 @@ fn untwist(up: Quat, full: Quat, axis: Vec3, share: f32) -> Quat {
     let r = up.inverse() * full;
     let t = twist(r, axis);
     (up * r * t.inverse() * Quat::IDENTITY.slerp(t, share)).normalize()
+}
+
+// how far apart the feet are for somebody who stands: one before the other is half as bad as side by side
+fn apart(gap: Vec3, hips: Quat) -> f32 {
+    let ahead = flat(hips * Vec3::Z).normalize_or(Vec2::Y);
+    let gap = flat(gap);
+    gap.perp_dot(ahead).abs().hypot(gap.dot(ahead) * 0.5)
 }
 
 // Plane-aligned 2-bone leg IK in pelvis local space: knee hinge axis (+X) stays strictly perpendicular to the stepping plane
@@ -534,6 +548,9 @@ impl Body {
             pace: 0.0,
             caught: false,
             easy: 0.0,
+            stood: [None; 2],
+            reel: 0.0,
+            lead: [Vec2::ZERO; 2],
             settle: 0.0,
             fall_ground: 0.0,
             tip: Vec2::ZERO,
@@ -852,9 +869,21 @@ impl Body {
         }
         self.awake = (self.awake - dt).max(0.0);
 
-        // Returning from act.rs (climb, reach, door) starts calm in animation
+        // Returning from act.rs (ledge, reach, door) starts calm in animation
         if self.state == State::Up && std::mem::replace(&mut self.busy, acting) && !acting && !self.caught && self.step.is_none() {
             (self.awake, self.struck, self.upper) = (0.0, 0.0, 0.0);
+        }
+
+        // They came down hard while on the move (act.rs): the trunk goes on over the feet, and the legs have to run after it
+        if let (Some(v), State::Up, true) = (s.stage.trip.take(), self.state, plain) {
+            let low = s.act.ground();
+            for k in 0..self.parts.len() {
+                let (p, q, ..) = w.now(self.parts[k].id);
+                let up = ((p.y - low) / (self.stand * 1.6)).clamp(0.0, 1.0);
+                w.put(self.parts[k].id, p, q, self.wish_v[k] + v * up, self.wish_w[k]);
+            }
+            (self.struck, self.fresh, self.cool, self.awake) = (0.9, 0.0, 0.0, 1.0);
+            s.act.log.push(format!("body: stumbles out of a hard landing at {:.1} m/s", self.pace));
         }
 
         let quiet = self.state == State::Up && !acting && self.awake <= 0.0;
@@ -1005,9 +1034,11 @@ impl Body {
             }
             self.tread = tread;
         }
+        // (a body that is shoved takes the animation along with it: that is no walk, and the feet of it stand)
+        let goes = self.pace > 0.45 && s.mover.as_ref().map_or(true, |m| m.speed() > 0.45);
         for i in 0..2 {
             let f = LEG[i] + 2;
-            let speed = flat(self.wish_v[f]).length();
+            let speed = if self.caught && !goes { 0.0 } else { flat(self.wish_v[f]).length() };
             let held = s.mover.as_ref().map_or(false, |m| m.foot_held(i));
             let plant = self.state != State::Up
                 || (self.step.map_or(true, |st| st.leg != i)
@@ -1058,7 +1089,14 @@ impl Body {
         let mut any_foot_down = false;
 
         if self.state != State::Up {
-            (self.caught, self.step, self.squat) = (false, None, 0.0);
+            (self.caught, self.step, self.squat, self.stood) = (false, None, 0.0, [None; 2]);
+        }
+        // Struck at a jog or a run nobody stops to take one step: they stumble on, and the legs try to stay under them
+        let reeling = self.state == State::Up && self.struck > 0.0 && self.pace > if self.reel > 0.0 { 1.4 } else { 1.9 } && !self.caught;
+        if !reeling {
+            (self.reel, self.lead) = (0.0, [Vec2::ZERO; 2]);
+        } else {
+            self.reel += dt;
         }
 
         if self.state == State::Up {
@@ -1094,7 +1132,7 @@ impl Body {
                     soles.extend([-0.065, 0.165].iter().flat_map(|&z| [flat(here[i]) + f * z + side, flat(here[i]) + f * z - side]));
                 }
                 let out = outside(cp, &soles);
-                let walking = self.pace > 0.45;
+                let walking = goes;
                 self.tip = if walking {
                     (flat(com - base) + flat(vel) * fall_t) - (flat(com_w - base_w) + flat(vel_w) * fall_t)
                 } else {
@@ -1116,7 +1154,12 @@ impl Body {
                 } else {
                     0.075
                 };
+                // where the feet of somebody belong who stands, and how far off they are
+                let ahead = flat(now[PELVIS].1 * Vec3::Z).normalize_or(Vec2::Y);
+                let under = [0.13, -0.13].map(|x| flat(now[PELVIS].0) + Vec2::new(ahead.y, -ahead.x) * x);
+                let far = [0, 1].map(|i| under[i].distance(flat(here[i])));
                 let need_step = self.step.is_none()
+                    && !reeling
                     && self.fresh <= 0.0
                     && self.cool <= 0.0
                     && any_foot_down
@@ -1153,12 +1196,17 @@ impl Body {
                     let wide = (pelv_yaw.inverse() * (home[0] - home[1])).x.abs().max(0.20) * 0.65;
                     r.x = if leg == 0 { r.x.max(wide) } else { r.x.min(-wide) };
                     let target_2d = stand_ft + flat(pelv_yaw * r);
-                    let max_stride = if d_loc.z < -0.35 { 0.50 } else { 0.68 };
+                    let max_stride = if d_loc.z < -0.35 { 0.50 } else { 0.68 - 0.16 * smooth(d_loc.x.abs(), 0.5, 0.9) };
+                    // (pushed sideways the leg left behind has the whole way to come after the other one)
+                    let max_stride = if d_loc.x.abs() > d_loc.z.abs() && (d_loc.x > 0.0) == (leg == 1) { 1.05 } else { max_stride };
                     let delta = (target_2d - flat(here[leg])).clamp_length(0.10, max_stride);
                     let to_xz = Vec2::new(here[leg].x + delta.x, here[leg].z + delta.y);
                     let land_g = s.stage.ground(to_xz, ground, 0.55);
                     let to = Vec3::new(to_xz.x, land_g + (s.rest.j[self.parts[LEG[leg] + 2].anchor].y - s.rest.floor), to_xz.y);
                     self.step = Some(Step { leg, t: 0.0, long, from: here[leg], to });
+                    if !self.caught {
+                        self.stood = [None; 2];
+                    }
                     (self.caught, self.easy) = (true, 0.0);
                     s.act.log.push(format!(
                         "body: steps to catch itself, {} foot {:.2} m (cp {:.2} m out, {:.1} m/s)",
@@ -1167,6 +1215,14 @@ impl Body {
                         err_dir.length(),
                         speed
                     ));
+                } else if self.caught && self.step.is_none() && self.cool <= 0.0 && self.settle < 0.2 && apart(here[0] - here[1], now[PELVIS].1) > WIDE && flat(vel).length() < 0.7 && trunk_lean < 0.45 && far[0].max(far[1]) > 0.24 {
+                    // Nobody stays standing with the feet that far apart: first the one that is further out comes in under the hips
+                    let leg = if far[0] > far[1] { 0 } else { 1 };
+                    let at = under[leg];
+                    let to = Vec3::new(at.x, s.stage.ground(at, ground, 0.55) + (s.rest.j[self.parts[LEG[leg] + 2].anchor].y - s.rest.floor), at.y);
+                    self.step = Some(Step { leg, t: 0.0, long: 0.30, from: here[leg], to });
+                    self.easy = 0.0;
+                    s.act.log.push(format!("body: brings the {} foot in again, {:.2} m", ["left", "right"][leg], flat(to - here[leg]).length()));
                 } else if self.caught && self.step.is_none() {
                     // Recover smoothly once slow & balanced, OR seamlessly rejoin walking if user steers!
                     let steady = out.length() < 0.065 && flat(vel - vel_w).length() < 0.32 && trunk_lean < 0.28;
@@ -1196,6 +1252,7 @@ impl Body {
                         aim_w[k] = Vec3::ZERO;
                         (quick[k], strong[k]) = if u < 0.72 { (30.0, 1.0) } else { (19.0, 0.7) };
                     }
+                    self.stood[st.leg] = Some(st.to);
                     if u >= 1.0 {
                         (self.cool, self.settle) = (0.05, 0.32);
                         self.step = None;
@@ -1213,7 +1270,14 @@ impl Body {
                             m.shove(shift * (1.0 - (-dt * 12.0).exp()));
                         }
                     }
-                    let standing: Vec<usize> = (0..2).filter(|&i| self.planted[i] && self.step.map_or(true, |st| st.leg != i)).collect();
+                    let standing: Vec<usize> = (0..2).filter(|&i| (self.planted[i] || !walking) && self.step.map_or(true, |st| st.leg != i)).collect();
+                    // a foot stays where it came down. Aimed at wherever it is by now it would slide away from under them, further and further
+                    let hold: [Vec3; 2] = std::array::from_fn(|i| {
+                        let at = self.stood[i].unwrap_or(here[i]);
+                        let at = here[i] + (at - here[i]).clamp_length_max(0.14);
+                        self.stood[i] = Some(at);
+                        at
+                    });
                     let hip_at = |i: usize, at: (Vec3, Quat)| at.0 + at.1 * (s.rest.j[self.parts[LEG[i]].anchor] - self.parts[PELVIS].mid);
                     let goal = match self.step {
                         Some(st) => (flat(here[1 - st.leg]) + flat(st.to)) * 0.5,
@@ -1226,7 +1290,7 @@ impl Body {
                     for &i in &standing {
                         let (l1, l2) = (self.parts[LEG[i]].len, self.parts[LEG[i] + 1].len);
                         let wished_h = hip_at(i, sub_wish[PELVIS]).y - home[i].y;
-                        let out_d = flat(hip_at(i, up) - here[i]).length();
+                        let out_d = flat(hip_at(i, up) - hold[i]).length();
                         let reach_h = (((l1 + l2) * 0.975).powi(2) - out_d * out_d).max(0.04).sqrt();
                         high = high.min(here[i].y + wished_h.min(reach_h) - (hip_at(i, up).y - up.0.y));
                     }
@@ -1237,7 +1301,7 @@ impl Body {
                         let side = if i == 0 { 1.0 } else { -1.0 };
                         let boost = ((high - up.0.y) * 1.4).clamp(-0.04, 0.12);
                         let from = hip_at(i, (Vec3::new(up.0.x, high + boost, up.0.z), up.1));
-                        (aim[l], aim[l + 1]) = reach_leg(up.1.inverse() * (here[i] - from), self.parts[l].len, self.parts[l + 1].len, self.parts[l].reach, self.parts[l + 1].reach, Vec3::X, side);
+                        (aim[l], aim[l + 1]) = reach_leg(up.1.inverse() * (hold[i] - from), self.parts[l].len, self.parts[l + 1].len, self.parts[l].reach, self.parts[l + 1].reach, Vec3::X, side);
                         want_shin_w[i] = (up.1 * aim[l] * aim[l + 1]).normalize();
                         aim_w[l] = Vec3::ZERO;
                         aim_w[l + 1] = Vec3::ZERO;
@@ -1245,6 +1309,7 @@ impl Body {
                         quick[l + 1] = 28.0;
                     }
                 } else if !walking && self.step.is_none() {
+                    self.stood = [None; 2];
                     // In-air swing leg during walk gets slight capture-point bias
                     let reach_cp = sub_wish[PELVIS].1.inverse() * Vec3::new(self.tip.x, 0.0, self.tip.y) / self.stand.max(0.5);
                     let reach_cp = Vec2::new(reach_cp.x, reach_cp.z).clamp_length_max(0.32);
@@ -1293,36 +1358,49 @@ impl Body {
                         aim[k] = (aim[k] * counter).normalize();
                     }
                     // Arms reach out naturally for counterbalance using pole-aligned 2-bone IK (blended smoothly over animation!)
-                    if self.carried.is_empty() && w_bal > 0.12 {
-                        let chest_local_tip = now[CHEST].1.inverse() * Vec3::new(-self.tip.x, 0.0, -self.tip.y);
-                        let sway = Vec3::new(chest_local_tip.x, 0.0, chest_local_tip.z).clamp_length_max(0.22);
-                        for h in 0..2 {
-                            let side = if h == 0 { 1.0 } else { -1.0 };
-                            let a = ARM[h];
-                            let sho = s.rest.j[self.parts[a + 1].anchor] - self.parts[CHEST].mid;
-                            let hand_t = Vec3::new(side * (0.34 + 0.14 * w_bal), -0.24 + 0.18 * w_bal, 0.22) + sway * 0.7;
-                            let pole = Vec3::new(side * 0.65, -0.55, -0.55);
-                            let (c_q, u_q, l_q) = reach_arm(
-                                sho,
-                                self.parts[a].reach,
-                                self.parts[a + 1].reach,
-                                self.parts[a + 2].reach,
-                                self.parts[a + 1].len,
-                                self.parts[a + 2].len,
-                                self.parts[a + 2].axis.unwrap(),
-                                hand_t,
-                                pole,
-                                0.35,
-                            );
-                            let mix = w_bal * 0.68;
-                            aim[a] = aim[a].slerp(c_q, mix);
-                            aim[a + 1] = aim[a + 1].slerp(u_q, mix);
-                            aim[a + 2] = aim[a + 2].slerp(l_q, mix);
-                            aim_w[a + 1] *= 1.0 - mix;
-                            aim_w[a + 2] *= 1.0 - mix;
-                        }
+                    if self.carried.is_empty() && w_bal > 0.12 && !reeling {
+                        let sway = now[CHEST].1.inverse() * Vec3::new(-self.tip.x, 0.0, -self.tip.y);
+                        let sway = Vec3::new(sway.x, 0.0, sway.z).clamp_length_max(0.22);
+                        let hand = Vec3::new(0.34 + 0.14 * w_bal, -0.24 + 0.18 * w_bal, 0.22);
+                        self.arms_out(s, &mut aim, &mut aim_w, [hand + sway * 0.7, hand * Vec3::new(-1.0, 1.0, 1.0) + sway * 0.7], w_bal * 0.68);
                     }
                 }
+            }
+        }
+
+        // ---- Stumbling on: the stride is the recorded one, but the feet come down under the body as it is, not as it was meant to be
+        if reeling {
+            let head = |k: usize| flat(now[k].0 - now[PELVIS].0) - flat(sub_wish[k].0 - sub_wish[PELVIS].0);
+            let over = (head(CHEST) * 1.1 + flat(now[CHEST].2 - self.wish_v[CHEST]) * 0.10).clamp_length_max(0.42);
+            let shift = flat(now[PELVIS].0 - sub_wish[PELVIS].0);
+            for i in 0..2 {
+                let l = LEG[i];
+                let at = |k: usize, p: (Vec3, Quat)| p.0 + p.1 * (s.rest.j[self.parts[k].anchor] - self.parts[k].mid);
+                // a foot in the air goes further ahead, one on the ground stays where it is
+                if !self.planted[i] {
+                    self.lead[i] += (over - self.lead[i]) * (dt * 14.0).min(1.0);
+                }
+                let goal = at(l + 2, sub_wish[l + 2]) + Vec3::new(shift.x + self.lead[i].x, 0.0, shift.y + self.lead[i].y);
+                let hip = now[PELVIS].0 + now[PELVIS].1 * (s.rest.j[self.parts[l].anchor] - self.parts[PELVIS].mid);
+                let d = now[PELVIS].1.inverse() * (goal - hip);
+                (aim[l], aim[l + 1]) = reach_leg(d, self.parts[l].len, self.parts[l + 1].len, self.parts[l].reach, self.parts[l + 1].reach, Vec3::X, if i == 0 { 1.0 } else { -1.0 });
+                aim[l + 2] = (now[l + 1].1.inverse() * sub_wish[l + 2].1).normalize();
+                for k in l..l + 3 {
+                    (aim_w[k], quick[k]) = (Vec3::ZERO, 30.0);
+                }
+            }
+            // the arms fly out and forward, in turn, as the feet do
+            let much = smooth(over.length(), 0.04, 0.20);
+            if self.carried.is_empty() && much > 0.05 {
+                let beat = (self.reel * 11.0).sin() * 0.14;
+                self.arms_out(s, &mut aim, &mut aim_w, [Vec3::new(0.42, -0.10 + beat, 0.30 + beat), Vec3::new(-0.42, -0.10 - beat, 0.30 - beat)], much * 0.75);
+            }
+            // straight again they run on; still bent over they go on stumbling
+            if over.length() > 0.16 && self.reel < 2.0 {
+                self.struck = self.struck.max(0.25);
+            } else if over.length() < 0.07 && self.reel > 0.45 {
+                (self.struck, self.awake) = (0.0, 0.0);
+                s.act.log.push(format!("body: has its feet under it again after {:.1} s, {:.1} m/s", self.reel, flat(now[PELVIS].2).length()));
             }
         }
 
@@ -1334,13 +1412,18 @@ impl Body {
 
         match self.state {
             State::Up => {
+                if reeling {
+                    // who runs is upright again sooner than who stands: the legs bring the hips under the trunk with every step
+                    let lean = (now[CHEST].0 - now[PELVIS].0).angle_between(sub_wish[CHEST].0 - sub_wish[PELVIS].0);
+                    bal = bal.max(1.0 - smooth(lean, 0.80, 1.05));
+                }
                 // Do NOT square bal (help = bal, right = firm so rotational torque scales cleanly with bal, not bal^2!)
-                right = firm;
+                right = if reeling { firm * REEL } else { firm };
                 help = bal;
                 // When catching/stumbling, stabilizer targets the real support centre horizontally instead of dragging her off her own feet!
                 if self.caught || self.struck > 0.0 {
                     let target_h = s.act.ground() + self.stand - self.squat;
-                    let horiz = if self.pace > 0.45 && !self.caught {
+                    let horiz = if goes && !self.caught {
                         flat(sub_wish[PELVIS].0)
                     } else {
                         support_mid.lerp(flat(now[PELVIS].0), 0.30)
@@ -1624,6 +1707,30 @@ impl Body {
     // ---- Overhauled anatomical fall behaviour:
     // Uses plane-aligned 2-bone arm IK (`reach_arm`) with proper elbow poles for forward, backward, sideways, airborne, and rolling falls,
     // plus smooth post-impact relaxation so limbs settle naturally onto the floor instead of locking stiffly or twisting behind the back!
+    // both hands to where they help to keep the balance (seen from the chest), as much as `mix`
+    fn arms_out(&self, s: &Scene, aim: &mut [Quat], aim_w: &mut [Vec3], hands: [Vec3; 2], mix: f32) {
+        for h in 0..2 {
+            let a = ARM[h];
+            let (c, u, l) = reach_arm(
+                s.rest.j[self.parts[a + 1].anchor] - self.parts[CHEST].mid,
+                self.parts[a].reach,
+                self.parts[a + 1].reach,
+                self.parts[a + 2].reach,
+                self.parts[a + 1].len,
+                self.parts[a + 2].len,
+                self.parts[a + 2].axis.unwrap(),
+                hands[h],
+                Vec3::new([0.65, -0.65][h], -0.55, -0.55),
+                0.35,
+            );
+            for (k, q) in [(a, c), (a + 1, u), (a + 2, l)] {
+                aim[k] = aim[k].slerp(q, mix);
+            }
+            aim_w[a + 1] *= 1.0 - mix;
+            aim_w[a + 2] *= 1.0 - mix;
+        }
+    }
+
     fn fall(&mut self, s: &Scene, now: &[(Vec3, Quat, Vec3, Vec3)], aim: &mut [Quat], quick: &mut [f32], calm_r: &mut [f32], strong: &mut [f32], w: &World, dt: f32) {
         let (hips, chest) = (now[PELVIS], now[CHEST]);
         let ground = s.act.ground();

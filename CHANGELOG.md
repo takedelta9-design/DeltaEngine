@@ -4,6 +4,15 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**Getting about: running, jumping, stumbling.** Worked on and tested in the creator room.
+- The climbing and traversal movements worked out by the program are gone. What is left is recorded: jumps, and pulling up onto an edge. **Things higher than about 1.25 m cannot be climbed for now**
+- **Space gets you up onto things**, from a stand, a walk, a jog or a run, near or with a run-up: blocks, tables and ledges in the creator room too, where it did nothing at all. Up to 0.95 m a jump, above that
+  hands on the edge. Space pressed while you still come down counts: from ledge to ledge without a stop
+- **A short fall at a run no longer stops you.** It did whenever you steered or turned the camera more than a little while in the air
+- **Jumping backwards goes backwards**: nearly a metre from a stand, 1.7 m from a jog, with the face where it was
+- **Shoved while running they stumble on**, bent over, arms out, the feet running after the body, and come up again or go down. Standing they take quick steps and bring the feet together, no more splits
+- **Coming down hard at a run** (from about 1.7 m) ends in a stumble; the run goes on after it
+
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
 No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
 **The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every

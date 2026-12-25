@@ -141,10 +141,11 @@ struct Flight {
     onto: Option<Onto>,
     way: Vec2,
     up: f32,
-    fly: f32,
     t: f32, // seconds until the feet have to leave the ground
     hop: bool,
 }
+// from about 1.7 metres up: harder than this into the ground, on the move, and they stumble out of the landing
+const HEAVY: f32 = 5.7;
 // Where a flight ends
 #[derive(Clone, Copy, Debug)]
 pub struct Lands {
@@ -350,6 +351,7 @@ pub struct Act {
     pub guard: bool, // the player wants the hands up (the fighting stance)
     pub ahead: Option<(Hurdle, &'static str)>, // what lies on their way, and what they do about it
     jumps: bool, // they are about to jump over or onto what is in front of them
+    again: f32, // Space was pressed while they still came down: for so long they jump again as soon as they stand
     leap: f32, // Space was pressed before something big: for so long they jump at it as soon as they are near enough
     shift: [f32; 2], // how much farther a foot comes down, so as not to stand on a stick
     auto: Option<Box<Open>>,       // the door taken by the handle in passing, without being asked
@@ -369,6 +371,7 @@ pub struct Act {
     fly: f32,        // seconds in the air
     lands: Option<Lands>, // in the air: where that ends
     lost: f32,       // for so long the ground has been going down steeper than they can run
+    heavy: f32,      // they came down this much harder than the legs take without a stumble, metres a second
     dip: (f32, f32), // knees giving way after a landing: metres, metres a second
     foot: [f32; 2],  // the ground under each foot
     swing: [(f32, f32, Option<f32>); 2], // a foot in the air: for how long, the ground it left, the ground it goes to
@@ -457,6 +460,7 @@ impl Act {
     pub fn limp(&mut self) {
         (self.doing, self.auto, self.soft) = (Do::Nothing, None, None);
         (self.air, self.vy, self.fly, self.lands, self.leap, self.low) = (false, 0.0, 0.0, None, 0.0, false);
+        self.again = 0.0;
         (self.dip, self.sunk, self.stay) = ((0.0, 0.0), 0.0, [None; 2]);
     }
     pub fn reset_at(&mut self, y: f32, at: Vec2) {
@@ -595,7 +599,7 @@ fn flight(s: &Scene, me: Vec2, d: Vec2, way: f32, speed: f32, high: f32, asked: 
         let up = (2.0 * G * rise).sqrt();
         // the top of it is over the middle of the thing
         let t = (h.near + half - fly * up / G) / (speed + fly) * 2.0;
-        free(mid + d * fly * up / G).then(|| Flight { over: Some(Over { mid, way: d, half, top: h.top, fly }), onto: None, way: d, up, fly, t, hop })
+        free(mid + d * fly * up / G).then(|| Flight { over: Some(Over { mid, way: d, half, top: h.top, fly }), onto: None, way: d, up, t, hop })
     };
     // ---- up onto it
     let onto = || {
@@ -614,7 +618,7 @@ fn flight(s: &Scene, me: Vec2, d: Vec2, way: f32, speed: f32, high: f32, asked: 
         let fly = if still { far / down } else { speed.clamp(1.9, 4.6).min(far / down) };
         // Right in front of it they go up first and then over its edge (Act::step). Unasked only if they need not wait for that
         let ok = if still { fly < 3.0 } else if asked { fly > (0.3 * speed).max(0.7) } else { fly > (0.5 * speed).max(0.7) && h.near - 0.10 > fly * when((go - 0.25).max(0.0), -1.0) };
-        ok.then(|| Flight { over: None, onto: Some(Onto { at, top, fly, edge: far - h.near }), way: d, up, fly, t: (far - fly * down) / (speed + fly) * 2.0, hop: false })
+        ok.then(|| Flight { over: None, onto: Some(Onto { at, top, fly, edge: far - h.near }), way: d, up, t: (far - fly * down) / (speed + fly) * 2.0, hop: false })
     };
     if asked {
         if let Some(f) = onto() {
@@ -663,6 +667,11 @@ fn flight(s: &Scene, me: Vec2, d: Vec2, way: f32, speed: f32, high: f32, asked: 
 // On their way, whichever way they face: what lies there is stepped over, hopped over, jumped up on
 fn hop_over(s: &mut Scene, w: &Want) -> bool {
     s.act.ahead = None;
+    if s.act.again > 0.0 && free_to_act(&s.act, s) {
+        s.act.again = 0.0;
+        leave_ground(s, false);
+        return true;
+    }
     let (Some(m), Some(b)) = (&s.mover, &s.bank) else { return false };
     let (v, me, high) = (m.velocity(), m.place(), s.act.high);
     let speed = v.length();
@@ -808,6 +817,10 @@ fn leave_ground(s: &mut Scene, small: bool) -> String {
     }
     let mut a = std::mem::take(&mut s.act);
     a.ungrab(&mut s.stage, "");
+    let lands = a.lands.map_or(9.0, |l| l.t);
+    if matches!(&a.doing, Do::Jump(j) if !small && (j.phase == JumpPhase::Land || j.phase == JumpPhase::Air && lands < 0.25)) {
+        a.again = 0.40;
+    }
     let did = if !free_to_act(&a, s) {
         not_now(&a, s)
     } else if a.low {
@@ -1437,7 +1450,7 @@ impl Act {
                 let sunk = crate::world::terrain_h(me.x, me.y) - self.high; // (just off a slope it may be a little, far in they have run into a hill)
                 let uphill = s.stage.world_mode && !onto && self.vy > 0.0 && sunk > 0.01 && matches!(&self.doing, Do::Jump(j) if j.air_t > 0.1 || sunk > 0.15);
                 let down = self.vy <= 0.0 && self.high <= under || uphill;
-                if s.stage.world_mode && s.stage.bodies && !onto && l.falls() && (self.vy < -5.0 || down) {
+                if s.stage.bodies && !onto && l.falls() && (self.vy < -5.0 || down) {
                     s.stage.tumble = Some(v3(mover.velocity(), self.vy));
                     self.log.push(format!("falls: {:.1} m/s into the ground, {:.1} along it, {:.2} steep, in {:.2} s", l.into, l.along, l.steep, l.t));
                 }
@@ -1445,6 +1458,7 @@ impl Act {
                     let n = if s.stage.world_mode { crate::world::terrain_normal(me.x, me.y) } else { Vec3::Y };
                     let impact = (-v3(mover.velocity(), self.vy).dot(n)).max(0.5);
                     self.log.push(format!("landed at {:.1} m/s", impact));
+                    self.heavy = if s.stage.bodies && !uphill { (impact - HEAVY).max(0.0) } else { 0.0 };
                     if let Do::Jump(j) = &mut self.doing {
                         let parts = matches!(j.plan, JumpPlan::Parts { .. });
                         (j.phase, j.t, j.frame, j.fresh) = (JumpPhase::Land, 0.0, if parts { 0.0 } else { j.marks[1] }, parts);
@@ -1505,6 +1519,13 @@ impl Act {
                 let j = self.foot_v[k] + x * y;
                 (self.foot[k], self.foot_v[k]) = (t + (x + j * dt) * e, (self.foot_v[k] - j * y * dt) * e);
             }
+        }
+        // as soon as the landing lets go of them the trunk goes on over the feet (body.rs)
+        if self.heavy > 0.0 && !self.air && matches!(self.doing, Do::Nothing) {
+            if mover.speed() > 1.9 {
+                s.stage.trip = Some(v3(mover.velocity().normalize_or_zero() * (0.9 + 0.7 * self.heavy).min(2.4), 0.0));
+            }
+            self.heavy = 0.0;
         }
         // knees give way and come back (skipped while Jump owns landing absorption)
         let y = 2.0 * std::f32::consts::LN_2 / 0.17;
@@ -1632,6 +1653,7 @@ impl Act {
             }
         }
         self.leap = (self.leap - dt).max(0.0);
+        self.again = (self.again - dt).max(0.0);
         let mut doing = std::mem::take(&mut self.doing);
         let mut next = None;
         let mut grabs: Option<Box<Grab>> = None;
@@ -1749,7 +1771,7 @@ impl Act {
                         mover.carry(if own.length() < keep { j.came / fast * keep } else { own.lerp(mover.velocity(), w) });
                         let aside = asked && wrap(yaw_of(v3(self.keys, 0.0)) - way).abs() > 0.35;
                         let on = j.kind == JumpKind::Stride || parts && j.came.length() > 1.8;
-                        let over = j.frame >= end - 0.5 || j.frame >= soon && if on { !asked || aside } else { asked || j.frame >= soon + 12.0 };
+                        let over = j.frame >= end - 0.5 || j.frame >= soon && if on { !asked || aside || j.frame >= soon + 6.0 } else { asked || j.frame >= soon + 12.0 };
                         if over {
                             let f = j.bank_frame(b);
                             mover.set_airborne(false);
