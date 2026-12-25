@@ -91,7 +91,9 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
         no(line.now.iter().filter(|n| **n == Now::Plays(*p)).count() != 1, format!("{p} is played by nobody, or twice"));
         no(!q.purse.is_finite() || q.purse < 0.0, format!("{p} has {} in the purse", q.purse));
     }
-    no(l.held.len() != line.now.iter().filter(|n| matches!(n, Now::Plays(_))).count(), format!("{} are played, but {:?}", l.held.len(), line.now));
+    // (whoever comes of age on New Year is played from then on)
+    let begun = |p: u32| line.lives.iter().rev().find(|l| l.who == p).is_some_and(|l| l.from < day);
+    no(l.held.len() != line.now.iter().filter(|n| matches!(n, Now::Plays(p) if begun(*p))).count(), format!("{} are played, but {:?}", l.held.len(), line.now));
     no(l.odd > then.may_be_odd(), format!("{} came from nowhere or went nowhere", l.odd));
     no(then.ledger.odd > was.ledger.odd, "the money of the year does not add up".into());
     for (what, n) in then.homes_wrong().into_iter().filter(|w| w.1 > 0) {

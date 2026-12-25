@@ -34,7 +34,11 @@ impl<'a> Game<'a> {
         (!line.now.is_empty()).then(|| Game::on(was, line, day))
     }
     pub(super) fn on(was: Sim<'a>, mut line: Line, today: i32) -> Game<'a> {
-        let then = until(&was, (&[], &[]), &mut line, today);
+        let mut then = until(&was, (&[], &[]), &mut line, today);
+        // (what has been done today has been done)
+        if line.acts.iter().any(|a| a.day == today) {
+            then = a_year(&was, (&[], &[]), &line, today + 1);
+        }
         let mut g = Game { was, then, line, today, after: vec![], disk: None };
         g.after = g.heirs().iter().map(|h| h.who).collect();
         g
@@ -361,7 +365,7 @@ impl<'a> Game<'a> {
         let s = self.now();
         let (place, a, me) = (s.place(p), s.age(p, self.today), &s.all[p as usize]);
         let tie = |q: u32| s.lives.minds.get(q as usize).map_or(0.0, |m| m.tie(p));
-        let mut l: Vec<u32> = s.living.iter().copied().filter(|q| *q != p && s.age(*q, self.today) >= 16.0 && match name { Some(n) => s.called(*q).to_lowercase().contains(n), None => s.place(*q) == place }).collect();
+        let mut l: Vec<u32> = s.living.iter().copied().filter(|q| *q != p && s.age(*q, self.today) >= 18.0 && match name { Some(n) => s.called(*q).to_lowercase().contains(n), None => s.place(*q) == place }).collect();
         let fits = |q: u32| { let x = &s.all[q as usize]; x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !s.kin(p, q) };
         let order = |q: u32| -tie(q).abs() * 3.0 + (s.age(q, self.today) - a).abs() * 0.05 - if fits(q) && me.partner == NONE { 0.6 } else { 0.0 };
         l.sort_by(|a, b| order(*a).total_cmp(&order(*b)).then(a.cmp(b)));

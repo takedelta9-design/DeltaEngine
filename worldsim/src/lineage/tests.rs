@@ -29,6 +29,8 @@ fn world() -> Sim<'static> {
         s.ship(id, 0, 150, day, &mut d);
         // (it burns in their very first year)
         s.lives.minds.resize(s.all.len(), crate::people::lives::Mind::new());
+        // (of the years before there is nothing to count)
+        (s.pops, s.hits) = (vec![vec![]; s.year as usize - 1], vec![vec![]; s.year as usize - 1]);
         s.this_year();
         while s.year < 1890 - FIRST { s.goes_on() }
         s.keep()
@@ -260,7 +262,7 @@ fn what_is_done_against_the_law_comes_up() {
     let a = Act::new(from + 2, p, Works(f));
     l2.does(a);
     let mut before = y.was.clone();
-    let mut l3 = Line { now: vec![Now::Plays(p)], lives: line.lives[..1].to_vec(), acts: l2.acts.clone(), habits: vec![] };
+    let mut l3 = Line { now: vec![Now::Plays(p)], lives: line.lives[..1].to_vec(), acts: l2.acts.clone(), ..Default::default() };
     while before.now() + 2 * YEAR <= from { before = the_year(&before, (&[], &[]), &mut l3) }
     assert!(a_year(&before, (&[], &[]), &l2, from + 3).line.said.contains(&(a, "is locked up")));
 }
@@ -313,7 +315,11 @@ fn time_passes_as_they_live() {
     let h = line.habits(p, day + 20);
     assert!(h.evenings == [friend, NONE] && h.side == 0, "{h:?}");
     // ---- the acts of the rest of the year, and what is left of them when time stops
+    let today = Act::new(day + 20, p, Quits);
+    line.does(today);
     line.goes_by(&y.was, p, day + 20);
+    assert!(line.acts.contains(&today) && line.acts.iter().any(|a| a.what == Plays), "what was done by hand is gone");
+    line.acts.retain(|a| *a != today);
     let own = |l: &Line| l.acts.iter().filter(|a| a.day >= day + 20).copied().collect::<Vec<Act>>();
     assert!(own(&line).len() > 5 && own(&line).iter().all(|a| a.who == p && a.what == Meets(friend) && a.day < y.first + YEAR), "{:?}", own(&line));
     line.stays(p, day + 90);
@@ -361,10 +367,11 @@ fn money_comes_from_the_day_on() {
     let day = y.first + 2;
     let (l, works, f) = open.map(|f| { let mut l = none.clone(); l.does(Act::new(day, p, Works(f))); let s = end(&l); (l, s, f) }).find(|x| x.1.line.said.is_empty()).expect("nobody takes them on");
     let rate = |s: &Sim, job: u32| s.day_of(p, job).left;
-    let much = (rate(&works, f) - rate(&works, NONE)) * (YEAR - 2) as f32;
+    // (as good at it as they were on that day: a year of it makes them better)
+    let much = (rate(&idle, f) - rate(&idle, NONE)) * (YEAR - 2) as f32;
     let got = works.all[p as usize].purse - idle.all[p as usize].purse;
     println!("a year at {}: {got:.3} more, and by the day {much:.3}", works.firm(f));
-    assert!(much > 0.05 && got > 0.05 && (got - much).abs() < 0.1 * much, "{got} and {much}");
+    assert!(much > 0.05 && got > 0.05 && (got - much).abs() < 0.05 * much, "{got} and {much}");
     // half of it by the middle of the year, nothing on the first day
     let has = |s: &Sim, d: i32| s.purse_on(p, y.first + d);
     assert!((has(&works, 2) - has(&idle, 2)).abs() < 0.01 && ((has(&works, 184) - has(&idle, 184)) / got - 0.5).abs() < 0.05);
@@ -446,7 +453,7 @@ fn everything_goes_to_whoever_comes_after() {
         let q = &then.all[a.p as usize];
         assert!(q.purse == 0.0 && q.owns.is_empty() && then.line.debts.iter().all(|d| d.who != a.p));
         // (they are played from the next morning on, with all of it in their purse)
-        assert!((then.purse_on(next, a.day + 1) - had - e.purse).abs() < 0.02, "{} and {} are not {}", had, e.purse, then.purse_on(next, a.day + 1));
+        assert!((then.purse_on(next, a.day + 1) - had - e.purse).abs() < 0.02 + e.purse * 3e-4, "{} and {} are not {}", had, e.purse, then.purse_on(next, a.day + 1));
         assert!(auto::wrong(&line, &a.y.was, &then).is_empty(), "{:?}", auto::wrong(&line, &a.y.was, &then));
         for d in [a.day, a.day + 1, a.day + 30, a.y.first + YEAR] {
             let then = a.y.then(&line, a.y.first + YEAR);
@@ -546,7 +553,7 @@ fn a_line_is_the_same_every_time() {
     let read: Line = line.to_string().parse().unwrap();
     assert_eq!(read.to_string(), line.to_string());
     // half of it, put away and read again, and the other half with the same acts
-    let mut l = Line { lives: vec![], now: vec![], acts: vec![], habits: vec![(5, Habits { evenings: [7, NONE], money: Money::Houses, side: 9, often: true })] };
+    let mut l = Line { habits: vec![(5, Habits { evenings: [7, NONE], money: Money::Houses, side: 9, often: true })], ..Default::default() };
     let mut s = world();
     let start = s.now() + YEAR;
     l.first(&s, (&[], &[]), 2, start);

@@ -64,7 +64,7 @@ impl Sim<'_> {
             }
             let much = d.much.min(self.all[p as usize].purse);
             if much > 0.0 {
-                self.moves_money(Side::Person(p), d.to, much, day);
+                self.moves_left(Side::Person(p), self.stands_for(d.to), much, day);
                 d.much -= much;
             }
             owed += d.much;
@@ -79,7 +79,7 @@ impl Sim<'_> {
         for mut l in std::mem::take(&mut self.trade.loans) {
             if l.who == p && l.firm == NONE {
                 let much = l.much.min(self.all[p as usize].purse);
-                match l.from { Where::Purse(k) => self.moves_money(Side::Person(p), Side::Person(k), much, day), from => { self.pays(Where::Purse(p), from, much); } }
+                match l.from { Where::Purse(k) => self.moves_left(Side::Person(p), self.stands_for(Side::Person(k)), much, day), from => { self.pays(Where::Purse(p), from, much); } }
                 l.much -= much;
                 owed += l.much;
             }
@@ -93,9 +93,9 @@ impl Sim<'_> {
         let purse = self.all[p as usize].purse;
         if purse > 0.0 {
             if to.is_empty() {
-                self.moves_money(Side::Person(p), Side::Place(place), purse, day);
+                self.moves_left(Side::Person(p), Side::Place(place), purse, day);
             }
-            to.iter().for_each(|k| self.moves_money(Side::Person(p), Side::Person(*k), purse / to.len() as f32, day));
+            to.iter().for_each(|k| self.moves_left(Side::Person(p), Side::Person(*k), purse / to.len() as f32, day));
             self.all[p as usize].purse = 0.0;
         }
         // ---- houses
@@ -111,7 +111,9 @@ impl Sim<'_> {
         // ---- things, and what was led for them
         self.line.things.iter_mut().filter(|t| t.who == p).for_each(|t| t.who = first);
         self.line.things.retain(|t| t.who != NONE);
-        self.line.trust.iter_mut().filter(|t| t.1 == p).for_each(|t| t.1 = first);
+        // (whoever leads a business for somebody has it, if that somebody is nobody's to play)
+        let keeps = first != NONE && (first == next || self.ours(first));
+        self.line.trust.iter_mut().filter(|t| t.1 == p).for_each(|t| t.1 = if keeps { first } else { NONE });
         self.line.trust.retain(|t| t.1 != NONE);
         self.trade.parts.iter_mut().filter(|x| x.who == p).for_each(|x| x.who = first);
         self.trade.parts.retain(|x| x.who != NONE);
@@ -130,7 +132,7 @@ impl Sim<'_> {
                         s.stop(boss, day, Why::Rose);
                         s.start(boss, *f, day, true);
                     });
-                } else {
+                } else if keeps {
                     self.line.trust.push((*f, boss));
                 }
             }

@@ -51,17 +51,26 @@ impl Line {
     pub(super) fn goes_by(&mut self, was: &Sim, p: u32, from: i32) {
         self.stays(p, from);
         let h = self.habits(p, from);
-        was.by_habit(p, h, from, was.now() + 2 * YEAR).into_iter().for_each(|a| self.does(a));
+        for a in was.by_habit(p, h, from, was.now() + 2 * YEAR) {
+            self.does(a);
+            self.own.push(a);
+        }
     }
     // and something has: from that morning on they do nothing by themselves any more
     pub fn stays(&mut self, p: u32, from: i32) {
-        self.acts.retain(|a| a.who != p || a.day < from);
+        // (what they did today by hand stays done)
+        let own = std::mem::take(&mut self.own);
+        self.acts.retain(|a| a.who != p || a.day < from || a.day == from && !own.contains(a));
+        self.own = own.into_iter().filter(|a| a.who != p).collect();
     }
 }
 impl Sim<'_> {
     // `self` is as of the last New Year: whatever does not fit any more by then is refused, like everything else
     pub(super) fn by_habit(&self, p: u32, h: Habits, from: i32, to: i32) -> Vec<Act> {
         use What::*;
+        if p as usize >= self.all.len() {
+            return vec![]; // (they came this year, or were born in it)
+        }
         let mut d = self.dice(0xab17, self.key(p), from);
         let mut o = vec![];
         let mut on = |day: i32, what: What| if day < to { o.push(Act::new(day, p, what)) };
