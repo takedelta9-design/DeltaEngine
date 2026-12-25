@@ -5,7 +5,7 @@
   "kin": "smuggling",
   "years": [2, 999],
   "age": [18, 58],
-  "rate": 0.00035,
+  "rate": 0.00022,
   "more": [
     { "if": "place.coast", "from": 0, "to": 1, "times": 4 },
     { "if": "place.river", "from": 0, "to": 1, "times": 1.6 },
@@ -20,7 +20,7 @@
   "stays": 0.82,
   "enough": 10,
   "learns": 0.22,
-  "stake": [0.2, 1.5],
+  "stake": [0.15, 0.8],
   "hands": [1, 4],
   "from": "buyers",
   "earns": [0.3, 3.0],

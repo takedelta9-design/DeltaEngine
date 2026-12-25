@@ -5,7 +5,7 @@
   "kin": "theft",
   "years": [2, 999],
   "age": [18, 64],
-  "rate": 0.0022,
+  "rate": 0.0012,
   "more": [
     { "if": "person.purse", "from": 0.8, "to": 0.1, "times": 3 },
     { "if": "person.warm", "from": 0.2, "to": 0.9, "times": 0.5 },
@@ -17,7 +17,7 @@
   "enough": 3,
   "learns": 0.15,
   "from": "work",
-  "often": [3, 12],
+  "often": [2, 7],
   "takes": [0.002, 0.012],
   "most": 0.05,
   "sells": 0.7,

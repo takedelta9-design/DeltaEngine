@@ -8,11 +8,11 @@
   "more": [
     { "if": "person.purse", "from": 0.8, "to": 5, "times": 4 },
     { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 2 },
-    { "if": "place.people", "from": 400, "to": 4000, "times": 3 }
+    { "if": "place.people", "from": 1500, "to": 500, "times": 0.05 }
   ],
   "stays": 0.82,
   "learns": 0.15,
-  "stake": [0.3, 1.5],
+  "stake": [0.15, 0.5],
   "from": "chest",
   "earns": [0.1, 1.6],
   "room": 0.9,

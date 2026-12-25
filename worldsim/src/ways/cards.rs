@@ -62,6 +62,7 @@ pub struct Way {
     pub earns: (f32, f32), // what it brings in a year, where nobody has to have less for it but the buyers
     pub on_stake: (f32, f32), // and what it brings on what was put into it
     pub room: f32,         // so many can live from it among a thousand people
+    pub works: f32,        // the chance that it is one that works at all: that is settled before it begins, and seen only afterwards
     pub dues: f32,         // the share of it that the chest of the place goes without
     pub loses: f32,        // the chance in a year that it goes wrong by itself
     pub lost: f32,         // and the share of the stake that is gone then
@@ -84,7 +85,7 @@ impl Way {
             about: p.text("about", true, wrong), kin: p.text("kin", false, wrong), years: p.two("years", (1.0, 999.0), 999.0, wrong), age: p.two("age", (18.0, 60.0), 90.0, wrong), rate: p.num("rate", None, 0.0, 0.2, wrong), more: times(&mut p, "more", wrong),
             company: p.num("company", Some(1.0), 0.0, 20.0, wrong), stays: p.num("stays", Some(0.7), 0.0, 1.0, wrong), enough: p.num("enough", Some(1e6), 0.0, 1e6, wrong), learns: p.num("learns", Some(0.2), 0.0, 1.0, wrong), stake: p.two("stake", (0.0, 0.0), 1e4, wrong), hands: p.two("hands", (1.0, 1.0), 12.0, wrong),
             often: p.two("often", (0.0, 0.0), 200.0, wrong), picks: times(&mut p, "picks", wrong), takes: p.two("takes", (0.0, 0.0), 1.0, wrong), most: p.num("most", Some(1e6), 0.0, 1e6, wrong), sells: p.num("sells", Some(1.0), 0.0, 1.0, wrong), lasting: p.yes("lasting", wrong),
-            earns: p.two("earns", (0.0, 0.0), 50.0, wrong), on_stake: (p.num("on_stake", Some(0.0), -1.0, 5.0, wrong), p.num("spread", Some(0.0), 0.0, 3.0, wrong)), room: p.num("room", Some(1e6), 0.0, 1e6, wrong), dues: p.num("dues", Some(0.0), 0.0, 1.0, wrong), loses: p.num("loses", Some(0.0), 0.0, 1.0, wrong), lost: p.num("lost", Some(1.0), 0.0, 1.0, wrong),
+            earns: p.two("earns", (0.0, 0.0), 50.0, wrong), on_stake: (p.num("on_stake", Some(0.0), -1.0, 5.0, wrong), p.num("spread", Some(0.0), 0.0, 3.0, wrong)), room: p.num("room", Some(1e6), 0.0, 1e6, wrong), works: p.num("works", Some(1.0), 0.0, 1.0, wrong), dues: p.num("dues", Some(0.0), 0.0, 1.0, wrong), loses: p.num("loses", Some(0.0), 0.0, 1.0, wrong), lost: p.num("lost", Some(1.0), 0.0, 1.0, wrong),
             leaves: vec![],
         };
         for (i, v) in p.list("leaves", wrong).iter().enumerate() {

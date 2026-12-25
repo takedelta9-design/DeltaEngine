@@ -284,7 +284,8 @@ impl Sim<'_> {
         let share = (c.room * pop / 1000.0 / full.max(1.0)).min(1.0);
         let n = (g.with.len() + 1) as f32;
         let good = 0.55 + 0.45 * self.knack(p, c);
-        let mut much = lerp(c.earns.0, c.earns.1, d.f() * d.f().max(0.3)) * good * share;
+        let works = c.works >= 1.0 || self.dice(0x3a75_0004, self.key(p) ^ g.way, g.since).luck(c.works);
+        let mut much = lerp(c.earns.0, c.earns.1, d.f() * d.f().max(0.3)) * good * share * works as u32 as f32;
         if from == Chest(place) {
             much = much.min(self.places[place as usize].chest * 0.2);
         }

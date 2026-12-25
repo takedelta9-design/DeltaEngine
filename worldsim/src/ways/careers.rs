@@ -19,8 +19,8 @@ impl Sim<'_> {
             println!("THROUGH {ad}: {} {name}:{}", l.len(), (0..HAD.len()).map(|i| format!(" {} {:.1} %,", HAD[i], l.iter().filter(|p| from(**p) == i).count() as f32 / l.len().max(1) as f32 * 100.0)).collect::<String>());
         }
         let bent = self.doings.going.iter().filter(|g| ways().by(g.way).is_some_and(|w| w.law > 0)).map(|g| 1 + g.with.len()).sum::<usize>();
-        let stolen = self.doings.cases.iter().filter(|c| c.day >= self.now() && !matches!(c.of, ledger::Where::Chest(_))).count();
-        println!("BENT {ad}: {bent} of {} live from something that is not allowed ({:.2} %), {} are locked up, {:.1} thefts and the like among 1,000 people in this year", there.len(), bent as f32 / there.len().max(1) as f32 * 100.0, self.doings.locks.len(), stolen as f32 / self.living.len().max(1) as f32 * 1000.0);
+        let stolen = self.doings.cases.iter().filter(|c| (self.now() - YEAR..self.now()).contains(&c.day) && !matches!(c.of, ledger::Where::Chest(_))).count();
+        println!("BENT {ad}: {bent} of {} live from something that is not allowed ({:.2} %), {} are locked up, {:.1} thefts and the like among 1,000 people in the year before", there.len(), bent as f32 / there.len().max(1) as f32 * 100.0, self.doings.locks.len(), stolen as f32 / self.living.len().max(1) as f32 * 1000.0);
         rich.sort_by_cached_key(|p| hash2(self.key(*p) as i32, 5, 5));
         rich.iter().take(7).for_each(|p| println!("RICH {}", self.career(*p, worth(*p))));
         let mut bent: Vec<u32> = self.doings.been.iter().filter(|b| b.to > end - 25 * YEAR && ways().by(b.way).is_some_and(|w| w.law > 1)).map(|b| b.who).collect();

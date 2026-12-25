@@ -212,6 +212,7 @@ impl Lives {
             c.works.iter().enumerate().for_each(|(n, w)| starts[w.when].push((k as u16, n as u16)));
         }
         super::doings::cards::ways(); // (they ask for jobs too)
+        super::jobs::name(0, super::firms::DEBTS); // (known from the beginning: `form` counts the marks)
         let asked = super::jobs::asked_jobs().iter().map(|j| c.all.iter().position(|c| c.job == *j).map_or(NO, |i| i as u16)).collect();
         Lives {
             values: vec![vec![]; FACTS.len()], minds: vec![], wear: vec![], past: vec![], texts: vec![], known: HashMap::new(), role: vec![], does, first, tally: vec![[Tally::default(); DECADES]; keys.len()], keys, hands: vec![[0.0; DECADES]; c.all.len()],

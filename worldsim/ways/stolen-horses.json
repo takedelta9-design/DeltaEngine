@@ -5,7 +5,7 @@
   "kin": "theft",
   "years": [2, 195],
   "age": [18, 48],
-  "rate": 0.00018,
+  "rate": 0.0001,
   "more": [
     { "if": "person.purse", "from": 0.5, "to": 0.05, "times": 4 },
     { "if": "person.works", "from": 1, "to": 0, "times": 2.5 },

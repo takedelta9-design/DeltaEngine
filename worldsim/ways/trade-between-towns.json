@@ -14,10 +14,10 @@
   "learns": 0.2,
   "stake": [0.8, 80],
   "from": "abroad",
-  "on_stake": 0.09,
-  "spread": 0.12,
-  "loses": 0.06,
-  "lost": 0.3,
+  "on_stake": 0.24,
+  "spread": 0.3,
+  "loses": 0.07,
+  "lost": 0.4,
   "good": "bought at the right time and sold at the right place",
   "bad": "a whole load was lost, and it had been paid for"
 }

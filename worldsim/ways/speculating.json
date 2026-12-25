@@ -14,9 +14,9 @@
   "learns": 0.12,
   "stake": [0.4, 200],
   "from": "abroad",
-  "on_stake": 0.05,
-  "spread": 0.26,
-  "loses": 0.05,
+  "on_stake": 0.16,
+  "spread": 0.5,
+  "loses": 0.07,
   "lost": 0.6,
   "good": "put money on the right thing, and it went up and up",
   "bad": "had put it all on one thing, and that went down"

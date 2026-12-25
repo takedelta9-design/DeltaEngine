@@ -17,7 +17,7 @@
   "stays": 0.85,
   "enough": 15,
   "learns": 0.2,
-  "stake": [0.2, 1.2],
+  "stake": [0.1, 0.6],
   "from": "buyers",
   "earns": [0.15, 1.5],
   "room": 0.5,
