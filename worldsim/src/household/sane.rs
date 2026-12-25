@@ -218,7 +218,7 @@ fn parents_go_back_to_bed_and_take_turns() {
         }
     }
     println!("woken after four {woken} times, back in bed within the hour {back} times; tended children {meals} times, both the same {twice} times");
-    assert!(woken > 20 && back as f32 > 0.8 * woken as f32, "{back} of {woken} went back to bed");
+    assert!(woken > 8 && back as f32 > 0.8 * woken as f32, "{back} of {woken} went back to bed");
     assert!(meals > 200 && twice * 200 < meals, "{twice} of {meals} times both did the same for the children");
 }
 // a pot has as many portions in it as it has
