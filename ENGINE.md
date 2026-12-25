@@ -68,11 +68,12 @@ forest cover, tree line, rivers, temperature, moisture).
 6. Bloom (6 mips, blur.wgsl), then post.wgsl: exposure, white balance, AgX tone curve, contrast, saturation, vignette, dither.
 
 ## Views (2026-12-24; `view.rs`)
-- `Renderer` is the world: what is loaded, all programs, and what is written anew for every picture. `View` (the picture's size, targets and the picture before) and in it `Here` (what is kept round one eye:
+- `Renderer` is the world: what is loaded, and what is written anew for every picture. `View` (the picture's size, targets and the picture before) and in it `Here` (what is kept round one eye:
   land, relief and grass caches, surf, debris, shadows, light volumes) are what an eye has for itself. The rule: what one picture leaves behind for the next one of the same eye goes there, all else not.
 - `self.depth`, `self.near` and so on are read through `Deref`: they are those of the view that is being drawn.
 - `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
-  two builds of the program can be compared in it byte by byte (`treeworld looks <list>`, `treeworld still`).
+  two builds of the program can be compared in it (`treeworld looks <list>`, `treeworld still`). One and the same build differs from run to run (up to 3 % of the pixels, a little), so take several runs of each and compare the
+  pairs. The driver as Mesa delivers it stops at its limit of 128 MB for a buffer; the head of `standin.py` says what it takes.
 
 ## Two views in one picture (2026-12-24; `view.rs`, `Renderer::split`, `Renderer::frame_two`)
 - Both halves are whole pictures of half the size, drawn one after the other: the first is handed to the card before the second one is written. So whatever is written anew for every picture (`g`, the lists of
