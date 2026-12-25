@@ -73,7 +73,7 @@ pub struct NpcImpostors {
     // Baker resources
     bake_clear_pipe: wgpu::RenderPipeline,
     bake_ub: wgpu::Buffer,
-    bake_g0: wgpu::BindGroup,
+    bake_g0: crate::view::Bound,
 
     // Runtime instanced draw & shadow resources
     draw_pipe: wgpu::RenderPipeline,
@@ -82,10 +82,10 @@ pub struct NpcImpostors {
     imp_smp: wgpu::Sampler,
     inst_buf: wgpu::Buffer,
     imp_ub: wgpu::Buffer,
-    imp_bg: Option<wgpu::BindGroup>,
+    imp_bg: Option<crate::view::Bound>,
     imp_bg_has_world: bool,
     sun_ub: [wgpu::Buffer; 2],
-    sun_bg: [wgpu::BindGroup; 2],
+    sun_bg: [crate::view::Bound; 2],
     last_g: ImpG,
     count: u32,
     shade: (wgpu::TextureView, wgpu::Buffer, wgpu::Sampler), // the close range sun maps; an empty one without a world

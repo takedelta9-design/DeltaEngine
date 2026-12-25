@@ -13,22 +13,24 @@ const FAR: u32 = 6144;
 const SIZE: u32 = 1024;
 const KINDS: [&str; 8] = ["shrub", "flower", "fern", "grass", "reed", "cactus", "water", "moss"];
 
+#[derive(Clone)]
 struct Pass {
     args: wgpu::Buffer,
-    pick: wgpu::BindGroup,
-    clamp: wgpu::BindGroup,
-    draw: wgpu::BindGroup,
+    pick: view::Bound,
+    clamp: view::Bound,
+    draw: view::Bound,
 }
+#[derive(Clone)]
 pub struct Flora {
     vb: wgpu::Buffer,
     ib: wgpu::Buffer,
     args0: Vec<[u32; 5]>,
-    gen: (wgpu::ComputePipeline, wgpu::BindGroup),
+    gen: (wgpu::ComputePipeline, view::Bound),
     cull: [wgpu::ComputePipeline; 3], // the view, a sun map, clamp
     draw: wgpu::RenderPipeline,
-    pre: (wgpu::RenderPipeline, wgpu::BindGroup), // their depth alone, first
+    pre: (wgpu::RenderPipeline, view::Bound), // their depth alone, first
     sun: wgpu::RenderPipeline,
-    imp: [(wgpu::RenderPipeline, wgpu::BindGroup); 2], // what is further off: what it covers, then its light
+    imp: [(wgpu::RenderPipeline, view::Bound); 2], // what is further off: what it covers, then its light
     pass: Vec<Pass>, // the two sun maps, the view
     stage: wgpu::Buffer,
 }
@@ -201,7 +203,7 @@ impl Flora {
         let (tris, vb) = (ib.len() / 12, init("flora vertices", &vb, wgpu::BufferUsages::VERTEX));
         let ib = init("flora indices", &ib, wgpu::BufferUsages::INDEX);
         let info = init("flora kinds", bytemuck::cast_slice(&info), wgpu::BufferUsages::STORAGE);
-        let slots = sto(SLOTS as u64 * 32, wgpu::BufferUsages::empty());
+        let slots = view::Own::own_buffer(d, &wgpu::BufferDescriptor { label: Some("small plants"), size: SLOTS as u64 * 32, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
         let com = include_str!("floracom.wgsl");
         let gen_mod = shader(gpu, "flora place", &format!("{}\n{}\n{}\n{}", far_ground(), include_str!("treesnear.wgsl"), com, include_str!("floragen.wgsl")));
         let cull_mod = shader(gpu, "flora pick", &format!("{}\n{}", com, include_str!("floracull.wgsl")));

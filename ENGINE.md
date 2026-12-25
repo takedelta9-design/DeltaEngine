@@ -34,7 +34,7 @@ On foot: WASD, Shift run, X walk or jog, Space jump / leap over / climb, H hop, 
 hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing, with the left one a blow. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
 B mannequin, R reset, F3 what is being played. Controller: A jump, B crouch, X use (held: put down), Y other hand, LT stance, RT shove, LB strafe, L3 run, cross left inventory, Back the map,
 cross down look through the bag, Menu the pause. P and O: people.
-One key does one thing: every one goes through `App::press` (main.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).
+One key does one thing: every one goes through `Table::press` (seat.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).
 F4 walks or flies. Flying: WASD + mouse, Shift fast, Space / Ctrl up / down. Arrow keys: height and direction of the sun.
 **Esc** pauses (`pause.rs`): nobody is stepped, `App::clock` stands, the picture alone goes on. Settings are the ones of the start screen (`front::OPTIONS`); the list of controls is `pause::CONTROLS`.
 **Debug** in it, or **F1**, opens the panel with every parameter (`ui_proto.rs`); the world goes on behind that one. Drag a slider, right-click to reset it, wheel to scroll, click a group title to fold it.
@@ -66,6 +66,41 @@ forest cover, tree line, rivers, temperature, moisture).
    through depth and the camera before. `TAA=0` gives the old path (80%, sharpening rebuild in post.wgsl). `still` draws 24 frames first
    so its picture is what the window shows after a moment.
 6. Bloom (6 mips, blur.wgsl), then post.wgsl: exposure, white balance, AgX tone curve, contrast, saturation, vignette, dither.
+
+## Views (2026-12-24; `view.rs`)
+- `Renderer` is the world: what is loaded, and what is written anew for every picture. `View` (the picture's size, targets and the picture before) and in it `Here` (what is kept round one eye:
+  land, relief and grass caches, surf, debris, shadows, light volumes) are what an eye has for itself. The rule: what one picture leaves behind for the next one of the same eye goes there, all else not.
+- `self.depth`, `self.near` and so on are read through `Deref`: they are those of the view that is being drawn.
+- `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
+  two builds of the program can be compared in it (`treeworld looks <list>`, `treeworld still`). One and the same build differs from run to run (up to 3 % of the pixels, a little), so take several runs of each and compare the
+  pairs. The driver as Mesa delivers it stops at its limit of 128 MB for a buffer; the head of `standin.py` says what it takes.
+
+## Two views in one picture (2026-12-24; `view.rs`, `Renderer::split`, `Renderer::frame_two`)
+- Both halves are whole pictures of half the size, drawn one after the other: the first is handed to the card before the second one is written. So whatever is written anew for every picture (`g`, the lists of
+  what is to be drawn, cascades of the lamps, people) is there once and shared. Only what a picture leaves for the next one of the same eye exists twice: the targets, the history of TAA, FSR and the rays,
+  exposure, and all of `Here`.
+- `Set` makes the second one. `Swap` knows for every texture and buffer of the first eye the one of the second, and the bind groups are made again from their descriptions with those (`Bound`). A new cache that
+  is one eye's own needs a line in `Here::other` or `View::half` (`twin`), and nothing else. What was forgotten shows in the test below.
+- Done once for both (`view::place() == 0` begins a moment, `view::last()` ends it): weather, wind, birds, animals, skinning, hair, clothes, the pictures of far people, the sea's waves, what is loaded.
+- Trees and the maps of the far land (`Forest`) are shared while both are within 7.1 km: the window lies in the middle between them. Farther apart the second one gets a window of its own.
+- `world::org` is one place for both, in the middle. A float is exact to 2 mm at 18 km from it and to 8 mm at 65 km: that is the limit for how far apart two may be.
+- Checked by `view::tests::two_halves_are_two_pictures` (a real picture, here with the software driver): the same camera twice gives the same halves, each half is the picture that eye has alone at that size,
+  also when the other one looks at something else. To the byte it is not: the order in which cells are noted down differs from run to run of one and the same program.
+
+## Two players (2026-12-24; `seat.rs`)
+- `Seat` is what somebody who plays has for themselves: camera, which way they go, talk, what stands near them. `Scene` is their person. Tasks for one of them are written for `Table::me`; `Table::turn` swaps the
+  two (`Table::second` does something for the second one and swaps back). `NpcManager::guest` holds the second person: they are drawn as a townsperson in full, but step as a player.
+- One world, one list of things: `Stage::lend` gives the things to whoever's turn it is. What the other one carries is `Place::Theirs`, so nobody takes it out of their hands. Bodies of the things that lie near
+  both are in the first player's physics only; the doors are moved for both by the first.
+- The second player joins with Menu on a second controller, or from the pause menu, and leaves in the same place. What they are and carry is in the same save (`two ...` lines; `Save::second`). A game without
+  them is written as before, and a program from before reads one with them, without them.
+- Pausing asks both: the menu opens in the half of whoever pressed it, and the world stands still when the other one agrees with the same button. Whoever has no controller any more has agreed.
+- One for both: the map (over the whole window), the hour, the view from above or over the shoulder. The first player's only: Debug, F1, flying (F4), wild animals and birds.
+- What a player steers is their person, or a thing they sit in: `Seat::ride` (`ride.rs`), one for each of the two. Whoever moves it makes a `Ride::new(which, at, turn, half)` and puts it there; every picture they read
+  `asks` (`Wish::wheel`, `Wish::gas`, `Wish::hand`: the brake that is held, Space or X) and take what is in `pressed`, and write `at`, `turn` (it goes along its Z) and `vel`. The camera goes behind it by itself; with `eye` set, C or the right stick changes to the view from
+  the seat (those two keys are not passed on then). To get out: `ride = None`, then `Seat::behind`. The person
+  in it stands still meanwhile; that they sit is for whoever puts them there. `at` is moved along when `world::org` does.
+- Two people without a picture: `two_test.rs`.
 
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
 - `raw_land`: continents, hills, knolls, ridged mountains with ledges (slider `cliffs`). `terrain_h` cuts lakes and rivers into it.

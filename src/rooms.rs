@@ -56,10 +56,10 @@ pub struct Shown {
 struct Drawn { what: usize, lod: usize, n: std::ops::Range<u32>, shade: bool }
 pub struct Rooms {
     part: wgpu::RenderPipeline,
-    bg_part: wgpu::BindGroup,
+    bg_part: crate::view::Bound,
     parts: wgpu::Buffer,
     leaves: wgpu::Buffer,
-    thing: Option<(wgpu::RenderPipeline, wgpu::BindGroup, wgpu::RenderPipeline, Vec<wgpu::BindGroup>)>,
+    thing: Option<(wgpu::RenderPipeline, crate::view::Bound, wgpu::RenderPipeline, Vec<crate::view::Bound>)>,
     suns: [wgpu::Buffer; 2],
     mesh: wgpu::Buffer,
     index: wgpu::Buffer,
@@ -71,7 +71,7 @@ pub struct Rooms {
     n_leaves: Cell<u32>,
     insides: wgpu::Buffer,
     drawn: RefCell<Vec<Drawn>>,
-    pub others: RefCell<Vec<Shown>>, // what the game wants to have shown besides the furniture: from the camera of the next picture
+    pub others: [RefCell<Vec<Shown>>; 2], // what the game wants to have shown to each eye (view.rs) besides the furniture: from the camera of its next picture
 }
 const FULL: u32 = 512;
 fn picture(gpu: &Gpu, file: &str, format: wgpu::TextureFormat, n: u32) -> Option<wgpu::TextureView> {
@@ -222,7 +222,13 @@ impl Rooms {
         // ---- who gets rooms: the nearest houses, and not many new ones at once
         let mut want: Vec<u32> = vec![];
         let mut new = 0;
-        for (gap, k) in inside::near(focus, FAR).into_iter().take(MOST) {
+        // (two eyes share the list: it stays the same from the picture of one to that of the other)
+        let all = crate::view::eyes(focus);
+        let each = MOST / all.clone().count();
+        for (gap, k) in all.clone().flat_map(|f| inside::near(f, FAR).into_iter().take(each)) {
+            if want.contains(&k) {
+                continue;
+            }
             if inside::plan_of(k).is_none() {
                 new += 1;
                 if new > 2 && gap > 20.0 {
@@ -235,7 +241,7 @@ impl Rooms {
         let mut now = self.now.borrow_mut();
         // (one that is only just out of reach may stay as long as there is room, so that nothing flickers at the edge)
         for (k, _) in now.iter() {
-            if want.len() < MOST && !want.contains(k) && inside::gap(&t.solids[*k as usize], focus) < FAR + 6.0 {
+            if want.len() < MOST && !want.contains(k) && all.clone().any(|f| inside::gap(&t.solids[*k as usize], f) < FAR + 6.0) {
                 want.push(*k);
             }
         }
@@ -275,7 +281,7 @@ impl Rooms {
         let sees = |c: Vec3, wide: f32| sides.iter().all(|s| s.dot(c.extend(1.0)) > -wide);
         let eye = DVec2::new(cam.x as f64, cam.z as f64);
         let mut seen = self.seen.borrow_mut();
-        let (mut hs, mut leaves, mut shown) = (vec![House::default(); now.len()], vec![], std::mem::take(&mut *self.others.borrow_mut()));
+        let (mut hs, mut leaves, mut shown) = (vec![House::default(); now.len()], vec![], std::mem::take(&mut *self.others[crate::view::place()].borrow_mut()));
         seen.clear();
         for (i, (k, l)) in now.iter().enumerate() {
             let s = &t.solids[*k as usize];

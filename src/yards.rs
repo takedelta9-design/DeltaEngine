@@ -1325,17 +1325,17 @@ pub struct Yards {
     seen: std::cell::RefCell<Seen>,
     towers: std::cell::OnceCell<Option<Held>>,
     works: std::cell::RefCell<Vec<(Arc<works::Group>, Option<Held>, f32)>>, // what comes and goes, and how far off it is
-    carts: std::cell::RefCell<(Vec<works::Cart>, Option<Held>)>,
-    told: std::cell::RefCell<Vec<(i32, i32)>>, // the cells whose things the rays have now
+    carts: [std::cell::RefCell<(Vec<works::Cart>, Option<Held>)>; 2], // round each eye (view.rs)
+    told: [std::cell::RefCell<Vec<(i32, i32)>>; 2], // the cells whose things the rays have now, the same
     planted: std::cell::RefCell<Vec<(i32, i32)>>, // the cells whose trees the forest has
     balls: bool, // trees of balls instead of the forest's
     draw: wgpu::RenderPipeline,
-    bg: wgpu::BindGroup,
+    bg: crate::view::Bound,
     casc: wgpu::RenderPipeline,
-    bg_casc: Vec<wgpu::BindGroup>,
+    bg_casc: Vec<crate::view::Bound>,
     sun: wgpu::RenderPipeline,
     suns: [wgpu::Buffer; 2],
-    bg_sun: Vec<wgpu::BindGroup>,
+    bg_sun: Vec<crate::view::Bound>,
 }
 pub fn source() -> String {
     format!("{}\n{}", crate::rooms::source(), include_str!("yards.wgsl"))
@@ -1451,7 +1451,7 @@ impl Yards {
             }
             mine.iter_mut().for_each(|w| w.2 = off(at, w.0.at).length());
             let carts: Vec<works::Cart> = works::rolling().into_iter().filter(|c| off(at, c.at).length() < NEAR + 40.0).take(8).collect();
-            let mut mine = self.carts.borrow_mut();
+            let mut mine = self.carts[crate::view::place()].borrow_mut();
             if mine.0 != carts {
                 let mut l: Vec<Item> = carts.iter().flat_map(works::cart).collect();
                 l.sort_by_key(|i| i.shape);
@@ -1512,7 +1512,7 @@ impl Yards {
         }
         // ---- the forest is told of the trees, when other cells have come close
         if !self.balls {
-            let near = |c: &(i32, i32)| off(at, DVec2::new((c.0 as f64 + 0.5) * CELL, (c.1 as f64 + 0.5) * CELL)).length() < FAR + 60.0;
+            let near = |c: &(i32, i32)| crate::view::eyes(at).any(|at| off(at, DVec2::new((c.0 as f64 + 0.5) * CELL, (c.1 as f64 + 0.5) * CELL)).length() < FAR + 60.0);
             let mut close: Vec<(i32, i32)> = held.iter().filter(|(c, h)| h.is_some() && near(c)).map(|h| *h.0).collect();
             close.sort_unstable();
             let mut planted = self.planted.borrow_mut();
@@ -1525,7 +1525,8 @@ impl Yards {
         if rays::ON.load(std::sync::atomic::Ordering::Relaxed) {
             let mut close: Vec<(i32, i32)> = seen.shade.iter().map(|c| c.0).filter(|c| held[c].is_some()).collect();
             close.sort_unstable();
-            let mut told = self.told.borrow_mut();
+            if other { self.told.iter().for_each(|t| t.borrow_mut().clear()) }
+            let mut told = self.told[crate::view::place()].borrow_mut();
             if *told != close || other {
                 let towers = self.towers.get().into_iter().flatten().flat_map(|h| &h.cast);
                 let works = self.works.borrow();
@@ -1537,7 +1538,7 @@ impl Yards {
         }
         // what was left behind long ago is let go of
         if held.len() > 96 {
-            held.retain(|c, _| off(at, DVec2::new((c.0 as f64 + 0.5) * CELL, (c.1 as f64 + 0.5) * CELL)).length() < FAR * 2.0);
+            held.retain(|c, _| crate::view::eyes(at).any(|at| off(at, DVec2::new((c.0 as f64 + 0.5) * CELL, (c.1 as f64 + 0.5) * CELL)).length() < FAR * 2.0));
         }
     }
     fn show(p: &mut wgpu::RenderPass, h: &Held, small: bool) {
@@ -1565,7 +1566,7 @@ impl Yards {
                 Self::show(p, h, *gap < NEAR);
             }
         }
-        if let Some(h) = &self.carts.borrow().1 {
+        if let Some(h) = &self.carts[crate::view::place()].borrow().1 {
             Self::show(p, h, true);
         }
     }

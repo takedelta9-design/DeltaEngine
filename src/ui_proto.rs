@@ -7,6 +7,7 @@ use crate::params::{Params, PARAMS};
 use crate::ui_kit::{rgba, InputMode, Rect, SplitLayout, UiCtx, PLAYER_COLORS};
 
 pub struct HudInfo<'a> {
+    pub menu: Option<usize>, // in whose part of the window the pause menu is
     pub fps: f32,
     pub walking: bool,
     pub slow: bool,
@@ -431,7 +432,7 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
         ui.draw_split_dividers(split);
         let (viewports, vn) = split.viewports(screen.w, screen.h);
         for &(p_idx, vp) in &viewports[..vn] {
-            if p_idx == 0 && drawer_open {
+            if p_idx == 0 && drawer_open || info.menu == Some(p_idx) {
                 continue;
             }
             ui.scope_viewport(p_idx, vp, |ui| {
@@ -441,7 +442,7 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                 } else if p_idx == 0 {
                     "P1  ·  KBM".to_string()
                 } else {
-                    "P2  ·  UNASSIGNED".to_string()
+                    "P2  ·  NO CONTROLLER".to_string()
                 };
                 ui.text_shadow(vp.x + 16.0, vp.y + 14.0, 11.5, true, &lbl, rgba(235, 230, 222, 0.72));
             });
@@ -459,11 +460,14 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
         }
 
         // Single quiet corner prompt — no glass box, no colored badges
-        let is_pad = ui.state.players[0].input_mode == InputMode::Gamepad;
-        let prompt = if is_pad { "CROSS LEFT  Inventory     BACK  Map     MENU  Pause" } else { "TAB  Inventory     M  Map     ESC  Pause" };
-        let (pw, _) = ui.measure(11.5, false, prompt);
-        let quiet = 1.0 - ui.state.players[0].bag.anim;
-        ui.text_shadow(screen.w - pw - 22.0, screen.h - 28.0, 11.5, false, prompt, rgba(235, 230, 222, 0.56 * quiet));
+        let (viewports, vn) = split.viewports(screen.w, screen.h);
+        for &(p_idx, vp) in viewports[..vn].iter().filter(|v| info.menu != Some(v.0)) {
+            let is_pad = p_idx > 0 || ui.state.players[0].input_mode == InputMode::Gamepad;
+            let prompt = if is_pad { "CROSS LEFT  Inventory     BACK  Map     MENU  Pause" } else { "TAB  Inventory     M  Map     ESC  Pause" };
+            let (pw, _) = ui.measure(11.5, false, prompt);
+            let quiet = 1.0 - ui.state.players[p_idx].bag.anim;
+            ui.text_shadow(vp.x + vp.w - pw - 22.0, vp.y + vp.h - 28.0, 11.5, false, prompt, rgba(235, 230, 222, 0.56 * quiet));
+        }
     }
 
     if let (true, Some(a)) = (ui.state.players[0].show_anim, info.anim) {
@@ -850,16 +854,11 @@ pub fn draw_prototype(ui: &mut UiCtx, params: &mut Params, info: &HudInfo) -> Pr
                     ui.text(body_r.x + 2.0, y, 11.0, true, "SPLITSCREEN  (UP TO 2 PLAYERS)", INK_MUTED);
                     y += 22.0;
 
-                    let bw = (w - 12.0) / 3.0;
-                    for (i, layout) in SplitLayout::ALL.iter().enumerate() {
-                        let sel = ui.state.split == *layout;
-                        let r = Rect::new(body_r.x + i as f32 * (bw + 6.0), y, bw, 28.0);
-                        if ui.button(&format!("sp_{i}"), r, layout.name(), BRASS, sel) {
-                            ui.state.split = *layout;
-                            ui.state.toast(format!("Splitscreen: {}", layout.name()), BRASS, ui.input.now);
-                        }
-                    }
-                    y += 42.0;
+                    let layout = ui.state.split.name();
+                    ui.text(body_r.x + 2.0, y, 12.5, true, layout, INK);
+                    y += 20.0;
+                    ui.text(body_r.x + 2.0, y, 11.0, false, "MENU on the second controller joins and leaves. F2: the other way to split", INK_MUTED);
+                    y += 24.0;
 
                     ui.rect(Rect::new(body_r.x, y, w, 1.0), 0.0, RULE);
                     y += 14.0;

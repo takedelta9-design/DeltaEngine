@@ -733,7 +733,7 @@ impl Act {
         let (place, kg) = (items[i].place, goods::weight(items, i));
         let open = self.hands.open();
         let out_of_reach = |b: usize| items[b].place == Place::Stands && !super::super::stores::open_to(&items[b], super::super::stores::room_of(s.place, self.high), s.place, self.high);
-        if matches!(place, Place::Stands | Place::Gone) {
+        if matches!(place, Place::Stands | Place::Gone | Place::Theirs) {
             return Err("that stays where it is".into());
         }
         if matches!(place, Place::In(b) if out_of_reach(b)) {
@@ -846,7 +846,7 @@ impl Act {
                 Step::Via(k)
             }
             (_, To::Open) => Step::Open,
-            (Place::Stands | Place::Gone, _) => return Err("that stays where it is".into()),
+            (Place::Stands | Place::Gone | Place::Theirs, _) => return Err("that stays where it is".into()),
         })
     }
     fn start_chore(&mut self, s: &mut Scene, i: usize, to: To) -> Result<(), String> {

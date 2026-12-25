@@ -11,14 +11,14 @@ pub struct Ocean {
     pub disp: wgpu::TextureView,
     pub deriv: wgpu::TextureView,
     pub samp: wgpu::Sampler,
-    init: (wgpu::ComputePipeline, wgpu::BindGroup),
-    evolve: (wgpu::ComputePipeline, wgpu::BindGroup),
-    fft: (wgpu::ComputePipeline, Vec<wgpu::BindGroup>),
-    assemble: (wgpu::ComputePipeline, wgpu::BindGroup),
-    mip: (wgpu::ComputePipeline, Vec<wgpu::BindGroup>),
+    init: (wgpu::ComputePipeline, view::Bound),
+    evolve: (wgpu::ComputePipeline, view::Bound),
+    fft: (wgpu::ComputePipeline, Vec<view::Bound>),
+    assemble: (wgpu::ComputePipeline, view::Bound),
+    mip: (wgpu::ComputePipeline, Vec<view::Bound>),
     dt_buf: wgpu::Buffer,
     key: std::cell::Cell<f32>,
-    near: std::cell::Cell<(f32, f32, bool)>,      // where it was last asked whether water is near, and the answer
+    near: [std::cell::Cell<(f32, f32, bool)>; 2], // where it was last asked for each eye whether water is near, and the answer
     last: std::cell::Cell<f32>,
 }
 impl Ocean {
@@ -82,7 +82,7 @@ impl Ocean {
             anisotropy_clamp: 8,
             ..Default::default()
         });
-        Ocean { disp: all(&disp_t), deriv: all(&deriv_t), samp, init: (p_init, bg_init), evolve: (p_evolve, bg_evolve), fft: (p_fft, bg_fft), assemble: (p_asm, bg_asm), mip: (p_mip, bg_mip), dt_buf, key: std::cell::Cell::new(f32::NAN), near: std::cell::Cell::new((f32::NAN, 0.0, true)), last: std::cell::Cell::new(f32::NAN) }
+        Ocean { disp: all(&disp_t), deriv: all(&deriv_t), samp, init: (p_init, bg_init), evolve: (p_evolve, bg_evolve), fft: (p_fft, bg_fft), assemble: (p_asm, bg_asm), mip: (p_mip, bg_mip), dt_buf, key: std::cell::Cell::new(f32::NAN), near: [0; 2].map(|_| std::cell::Cell::new((f32::NAN, 0.0, true))), last: std::cell::Cell::new(f32::NAN) }
     }
     // the bindings of searead.wgsl (165 displacement, 166 slopes and foam, 167 sampler)
     pub fn entries(&self, which: &[u32]) -> Vec<wgpu::BindGroupEntry<'_>> {
@@ -113,7 +113,7 @@ impl Ocean {
         });
         // from high up the sea is in sight far around (asked before the place is looked up: one may get up there without moving sideways)
         if pos.y > 600.0 { return true; }
-        let (x, z, yes) = self.near.get();
+        let (x, z, yes) = self.near[view::place()].get();
         if self.key.get() == key && (pos.x - x).abs() < 120.0 && (pos.z - z).abs() < 120.0 { return yes; }
         let mut yes = false;
         let mut r = 40.0f32;
@@ -124,7 +124,7 @@ impl Ocean {
             }
             r *= 1.67;
         }
-        self.near.set((pos.x, pos.z, yes));
+        self.near[view::place()].set((pos.x, pos.z, yes));
         yes
     }
     pub fn update(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, time: f32, key: f32, pos: glam::Vec3) {

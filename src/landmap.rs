@@ -93,7 +93,7 @@ pub fn layout(binding: u32) -> wgpu::BindGroupLayoutEntry {
 }
 // a bind group for a program that may work out the land: adds those of the maps its layout asks for. What the rays can hit comes as two lists
 // (120 the trees, 121 the people), and not every program asks for both: what it does not ask for is left out
-pub fn bind(d: &wgpu::Device, b: &wgpu::BindGroupDescriptor) -> wgpu::BindGroup {
+pub fn bind(d: &wgpu::Device, b: &wgpu::BindGroupDescriptor) -> crate::view::Bound {
     for out in [&[][..], &[121], &[120], &[120, 121]] {
         if !out.iter().all(|o| b.entries.iter().any(|e| e.binding == *o)) {
             continue;
@@ -102,11 +102,12 @@ pub fn bind(d: &wgpu::Device, b: &wgpu::BindGroupDescriptor) -> wgpu::BindGroup 
         for which in [&[][..], &[210, 211, 212], &[212], &[210, 211], &[210], &[211], &[210, 212], &[211, 212]] {
             let all = [&some[..], &entries(which)[..]].concat();
             let scope = d.push_error_scope(wgpu::ErrorFilter::Validation);
-            let g = d.create_bind_group(&wgpu::BindGroupDescriptor { label: b.label, layout: b.layout, entries: &all });
+            let desc = wgpu::BindGroupDescriptor { label: b.label, layout: b.layout, entries: &all };
+            let g = d.create_bind_group(&desc);
             if pollster::block_on(scope.pop()).is_none() {
-                return g;
+                return crate::view::Bound::from(d, &desc, g);
             }
         }
     }
-    d.create_bind_group(b) // says what is wrong
+    crate::view::Bound::new(d, b) // says what is wrong
 }
