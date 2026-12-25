@@ -10,7 +10,7 @@ const REST: f32 = 1.4; // seconds that a look round lasts before the camera goes
 #[allow(dead_code)] // (until there are cars)
 pub struct Ride {
     pub which: usize,        // one of theirs, for those who move it
-    pub asks: Wish,          // the wheel and the pedals now (Wish::wheel, Wish::gas), and the rest
+    pub asks: Wish,          // the wheel, the pedals and the handbrake now (Wish::wheel, gas, hand), and the rest
     pub pressed: Vec<Press>, // the keys that came since they were last taken out
     pub at: Vec3,            // the middle of it, on the ground, from world::org like everything near
     pub turn: Quat,          // it goes along its Z
@@ -85,6 +85,29 @@ impl Ride {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gamepad::{Pad, BTN_X};
+    // X is a tap to get in and out, and the brake while it is held: never both, and nothing is put down over it
+    #[test]
+    fn x_brakes_and_gets_out() {
+        let mut me = seat::Seat::new(0, above::Above::new(false));
+        me.ride = Some(Ride::new(0, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE));
+        let held = |me: &mut seat::Seat, n: usize| {
+            let (mut brakes, mut does) = (0, vec![]);
+            for i in 0..n + 2 {
+                let at = |i: usize| if (1..=n).contains(&i) { BTN_X } else { 0 };
+                let mut pad = Pad::default();
+                (pad.connected, pad.buttons, pad.prev_buttons) = (true, at(i), if i > 0 { at(i - 1) } else { 0 });
+                does.extend(me.buttons(&pad, 1.0 / 60.0).into_iter().map(|p| p.1));
+                brakes += me.wish(&pad, false).hand as usize;
+            }
+            (brakes, does)
+        };
+        let (tap, long) = (held(&mut me, 6), held(&mut me, 90));
+        assert!(tap.0 == 6 && matches!(tap.1[..], [Press::Use]), "{}", tap.1.len());
+        assert!(long.0 == 90 && long.1.is_empty(), "{}", long.1.len());
+        me.ride = None;
+        assert!(matches!(held(&mut me, 90).1[..], [Press::Down]));
+    }
     // It drives off, round a long bend at 100 km/h, stops and goes back a little: the camera stays behind it, then looks back, never jolts, and lets
     // them look round
     #[test]
