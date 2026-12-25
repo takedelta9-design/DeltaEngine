@@ -187,7 +187,7 @@ fn what_is_done_goes_into_the_year() {
         assert!((had - s.purse_on(near[2], day + 3) - had.min(0.05)).abs() < 1e-3 && s.lives.minds[near[2] as usize].tie(p) < 0.0);
     }
     tries(&mut line, Takes(Side::Firm(open[0]), 0.05, false), false);
-    if let Some(s) = tries(&mut line, Borrows(Side::Person(rich), 0.2), true) { assert!((s.owes(p) - 0.2).abs() < 1e-4) }
+    if let Some(s) = tries(&mut line, Borrows(Side::Person(rich), 0.2), true) { assert!((s.in_debt(p) - 0.2).abs() < 1e-4) }
     tries(&mut line, Repays(Side::Person(rich), 0.1), false);
     tries(&mut line, Gets { what: 7, worth: 0.1, price: 0.05, of: Side::Firm(open[0]) }, true);
     tries(&mut line, Gives { what: 7, price: 0.0, to: Side::Person(near[0]) }, false);

@@ -8,7 +8,6 @@ use super::homes::{Deal, Got};
 use super::jobs::Cards;
 use super::lives::{thing, Call, Happening};
 use super::work::{End as Ended, Why};
-use super::ledger::Where;
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -325,11 +324,8 @@ impl Sim<'_> {
             let g = &mut self.firms[*f as usize];
             let was = g.from;
             (g.from, g.to, g.owner) = (NEVER, NEVER, NONE);
-            let (place, plot, founder) = (g.place, g.plot, g.founder);
-            // (what they had put into it they still have)
-            let (till, own) = (std::mem::take(&mut g.money), self.line.stakes.iter().find(|x| x.0 == *f).map_or(0.0, |x| x.1));
-            self.puts(Where::Purse(founder), own);
-            self.puts(Where::Shops, till - own);
+            let (place, plot, till) = (g.place, g.plot, std::mem::take(&mut g.money));
+            self.stakes_back(*f, till);
             if self.in_town(place) { self.town.moves_out(*f, was) } else { self.free(place, plot) }
             self.lives.unbuilt.push((*f, was, day));
         }

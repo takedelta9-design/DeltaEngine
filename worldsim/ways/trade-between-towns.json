@@ -1,0 +1,23 @@
+{
+  "way": "trade between towns",
+  "about": "Whole loads of cloth, grain or iron, bought far away and sold here or the other way round, on their own account.",
+  "kin": "trade",
+  "years": [40, 999],
+  "age": [22, 70],
+  "rate": 0.0014,
+  "more": [
+    { "if": "person.purse", "from": 1, "to": 6, "times": 3 },
+    { "if": "person.curious", "from": 0.2, "to": 0.8, "times": 1.8 },
+    { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 1.6 }
+  ],
+  "stays": 0.87,
+  "learns": 0.2,
+  "stake": [0.8, 80],
+  "from": "abroad",
+  "on_stake": 0.09,
+  "spread": 0.12,
+  "loses": 0.06,
+  "lost": 0.3,
+  "good": "bought at the right time and sold at the right place",
+  "bad": "a whole load was lost, and it had been paid for"
+}

@@ -1,0 +1,21 @@
+{
+  "way": "letting rooms",
+  "about": "A bed and a table for somebody who works here and has no home yet.",
+  "kin": "houses",
+  "years": [2, 999],
+  "age": [24, 75],
+  "rate": 0.0025,
+  "more": [
+    { "if": "home.people", "from": 3, "to": 7, "times": 0.1 },
+    { "if": "person.alone", "from": 0, "to": 1, "times": 3 },
+    { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 1.5 }
+  ],
+  "stays": 0.88,
+  "learns": 0.1,
+  "from": "buyers",
+  "earns": [0.04, 0.3],
+  "room": 14,
+  "loses": 0.03,
+  "lost": 0.3,
+  "bad": "had a lodger who left at night and owed for months"
+}

@@ -134,7 +134,7 @@ impl Sim<'_> {
     pub(super) fn act(&mut self, c: &'static Cards, a: &Act, calls: &mut [Call], out: &mut Vec<Call>) -> Done {
         use What::*;
         let (p, day, cut) = (a.who, a.day, a.cut());
-        if !self.there(p, day) {
+        if !self.is_there(p, day) {
             return Err("is not there any more");
         }
         // what one person can do to another anybody can; the rest is for those who are played
@@ -152,7 +152,7 @@ impl Sim<'_> {
             }
             Leaves => self.plays(p, false, day),
             Meets(q) => {
-                ok(q != p && self.there(q, day) && self.age(q, day) >= 4.0, "is not there")?;
+                ok(q != p && self.is_there(q, day) && self.age(q, day) >= 4.0, "is not there")?;
                 let (x, y) = (&self.all[p as usize].traits, &self.all[q as usize].traits);
                 let unlike: f32 = x.iter().zip(y).map(|(a, b)| (*a as f32 - *b as f32).abs()).sum::<f32>() / 80.0;
                 let by = 0.17 - 0.22 * unlike + 0.08 * (self.dice(0x3ee7, self.key(p) ^ self.key(q), day).f() - 0.4);
@@ -160,14 +160,14 @@ impl Sim<'_> {
                 Ok(())
             }
             Helps(q) => {
-                ok(q != p && self.there(q, day), "is not there")?;
+                ok(q != p && self.is_there(q, day), "is not there")?;
                 self.lives.tie(p, q, 0.22);
                 self.mark(q, JOY, thing("stranger"), 0.3, day, p, "{by} helped when it was needed", NONE);
                 self.spoken_of(p, 0.04);
                 Ok(())
             }
             Wrongs(q) => {
-                ok(q != p && self.there(q, day), "is not there")?;
+                ok(q != p && self.is_there(q, day), "is not there")?;
                 self.lives.tie(p, q, -0.35);
                 self.mark(q, ANGER, thing("stranger"), 0.35, day, p, "what {by} did", NONE);
                 self.spoken_of(p, -0.05);
@@ -176,9 +176,9 @@ impl Sim<'_> {
             Weds(q) => self.weds(c, p, q, day, cut, calls, out),
             Child => self.wants_child(p, day),
             TakesIn(k) => {
-                ok(k != p && self.there(k, day) && self.all[k as usize].died == ALIVE && self.age(k, day) < 17.0, "is no child")?;
+                ok(k != p && self.is_there(k, day) && self.all[k as usize].died == ALIVE && self.age(k, day) < 17.0, "is no child")?;
                 let x = &self.all[k as usize];
-                ok([x.mother, x.father].iter().all(|m| *m == NONE || !self.there(*m, day)), "has parents")?;
+                ok([x.mother, x.father].iter().all(|m| *m == NONE || !self.is_there(*m, day)), "has parents")?;
                 ok(!self.line.wards.iter().any(|w| w.0 == k) && !self.all[p as usize].kids.contains(&k), "is with them already")?;
                 let home = self.all[p as usize].home;
                 self.enter(k, home, day);
@@ -190,7 +190,7 @@ impl Sim<'_> {
                 Ok(())
             }
             Names(l) => {
-                ok(l.iter().all(|k| *k == NONE || *k != p && self.there(*k, day)), "is not there")?;
+                ok(l.iter().all(|k| *k == NONE || *k != p && self.is_there(*k, day)), "is not there")?;
                 self.line.wills.retain(|w| w.0 != p);
                 if l != [NONE; 3] {
                     self.line.wills.push((p, l));
@@ -233,7 +233,7 @@ impl Sim<'_> {
                     s.line.paid.push((day, p, paid, false));
                     f
                 });
-                self.tells(p, day, 0.3, format!("opened {}", self.firm(f)));
+                self.is_told(p, day, 0.3, format!("opened {}", self.firm(f)));
                 self.mark(p, PRIDE, thing("work"), 0.35, day, NONE, "opened a business of their own", NONE);
                 Ok(())
             }
@@ -248,6 +248,7 @@ impl Sim<'_> {
                 let tired = 0.35 + 0.02 * (self.age(old, day) - 50.0).max(0.0) + if self.firms[f as usize].money < 0.0 { 0.4 } else { 0.0 } - q.traits[2] as f32 / 90.0;
                 ok(self.tie_of(old, p) > -0.3 && self.dice(0xb0f1, self.firms[f as usize].key, self.year).f() < tired, "is not for sale")?;
                 self.moves_money(Side::Person(p), Side::Person(old), price, day);
+                self.parts_paid(f, old, p, price, day);
                 self.turns(p, day, |s| s.turns(old, day, |s| {
                     s.frees(p, day, Why::Quit);
                     s.changes_hands(f, old, p, day);
@@ -262,6 +263,7 @@ impl Sim<'_> {
                 let can = |q: u32| { let x = &self.all[q as usize]; q != p && !self.holds(q) && x.died == ALIVE && x.busy < day && (AGE as f32..63.0).contains(&self.age(q, day)) && x.purse >= price && near(q) && (x.job == NONE || self.firms[x.job as usize].owner != q) };
                 let new = g.staff.iter().copied().find(|q| can(*q)).or_else(|| self.living.iter().copied().filter(|q| can(*q)).max_by(|a, b| self.all[*a as usize].purse.total_cmp(&self.all[*b as usize].purse).then(b.cmp(a)))).ok_or("nobody wants to buy it")?;
                 self.moves_money(Side::Person(new), Side::Person(p), price, day);
+                self.parts_paid(f, p, new, price, day);
                 self.turns(p, day, |s| s.turns(new, day, |s| {
                     s.stop(new, day, Why::Rose);
                     s.changes_hands(f, p, new, day);
@@ -331,7 +333,7 @@ impl Sim<'_> {
                 }
                 if seen {
                     self.spoken_of(p, -0.12);
-                    self.tells(p, day, 0.35, "was seen stealing".into());
+                    self.is_told(p, day, 0.35, "was seen stealing".into());
                 }
                 Ok(())
             }
@@ -339,8 +341,8 @@ impl Sim<'_> {
                 let has = self.has(of, day)?;
                 ok(much > 0.0 && has >= much * 1.25, "has not that much to lend")?;
                 // against what they have, and what they earn
-                let good = 0.8 * (self.riches(p) + self.owes(p)) + if self.all[p as usize].job != NONE { 0.4 } else { 0.0 };
-                ok(self.owes(p) + much <= good, "owes enough already")?;
+                let good = 0.8 * (self.riches(p) + self.in_debt(p)) + if self.all[p as usize].job != NONE { 0.4 } else { 0.0 };
+                ok(self.in_debt(p) + much <= good, "owes enough already")?;
                 if let Side::Person(q) = of {
                     ok(self.tie_of(q, p) > -0.1, "does not trust them")?;
                 }
@@ -389,7 +391,7 @@ impl Sim<'_> {
             }
             Heeds => self.heeds(p, day),
             Kills(q, seen) => {
-                ok(q != p && self.there(q, day), "is not there")?;
+                ok(q != p && self.is_there(q, day), "is not there")?;
                 let near: Vec<u32> = { let x = &self.all[q as usize]; [x.partner, x.mother, x.father].into_iter().chain(x.kids.iter().copied()).filter(|k| *k != NONE && *k != p).collect() };
                 self.fall(c, &[Dying { who: q, day, late: a.late, cause: Cause::Killed, what: None, text: if seen { "at the hands of {by}" } else { "at the hands of a stranger" }, by: if seen { p } else { NONE } }], calls, out);
                 if seen {
@@ -402,7 +404,7 @@ impl Sim<'_> {
                     }
                     self.spoken_of(p, -0.5);
                     let t = format!("killed {}", self.called(q));
-                    self.tells(p, day, 1.0, t);
+                    self.is_told(p, day, 1.0, t);
                 }
                 Ok(())
             }
@@ -415,7 +417,7 @@ impl Sim<'_> {
     }
 
     // ---- What they all need
-    pub(super) fn there(&self, p: u32, day: i32) -> bool {
+    pub(super) fn is_there(&self, p: u32, day: i32) -> bool {
         self.all.get(p as usize).is_some_and(|q| q.born < day && q.died >= day && q.home != NONE)
     }
     fn tie_of(&self, a: u32, b: u32) -> f32 {
@@ -427,7 +429,7 @@ impl Sim<'_> {
     }
     fn has(&self, s: Side, day: i32) -> Result<f32, &'static str> {
         match s {
-            Side::Person(p) if self.there(p, day) => Ok(self.purse_on(p, day)),
+            Side::Person(p) if self.is_there(p, day) => Ok(self.purse_on(p, day)),
             Side::Firm(f) if self.firms.get(f as usize).is_some_and(|f| f.to == ALIVE && f.from <= day) => Ok(self.firms[f as usize].money.max(0.0)),
             Side::Place(p) if (p as usize) < self.places.len() => Ok(self.places[p as usize].chest),
             _ => Err("is not there"),
@@ -493,10 +495,13 @@ impl Sim<'_> {
         // (somebody else takes over later in the year: that is settled already)
         Some(g.owner).filter(|p| *p != NONE && self.spells[self.all[*p as usize].spell as usize].from <= day).ok_or("is not for sale")
     }
-    // What a business is worth to whoever buys it: what is in the till, and what those who work there earn it in some years
-    pub fn price_of(&self, f: u32) -> f32 {
-        let g = &self.firms[f as usize];
-        (g.money + 0.5 * g.staff.len() as f32).max(0.3)
+    // A business is bought or sold as a whole: whoever owned a part of it gets theirs from whoever led it
+    fn parts_paid(&mut self, f: u32, old: u32, new: u32, price: f32, day: i32) {
+        for x in self.trade.parts.iter().filter(|x| x.firm == f && x.who != new).copied().collect::<Vec<_>>() {
+            self.moves_money(Side::Person(old), Side::Person(x.who), price * x.of / 100.0, day);
+        }
+        self.trade.parts.retain(|x| x.firm != f);
+        self.trade.sales.push(firms::Sale { day, firm: f, from: old, to: new, price, of: 100.0 });
     }
     // whoever led it goes, and somebody else leads it from that day on. `new` has no other work
     fn changes_hands(&mut self, f: u32, old: u32, new: u32, day: i32) {
@@ -528,7 +533,7 @@ impl Sim<'_> {
             self.line.held.retain(|q| *q != p);
             return Ok(());
         }
-        if !self.there(p, day + 1) || self.age(p, day) < AGE as f32 {
+        if !self.is_there(p, day + 1) || self.age(p, day) < AGE as f32 {
             return Err("is not of age, or not there");
         }
         if self.holds(p) || self.line.held.len() >= MOST {
@@ -547,7 +552,7 @@ impl Sim<'_> {
     #[allow(clippy::too_many_arguments)]
     fn weds(&mut self, c: &'static Cards, p: u32, q: u32, day: i32, cut: i32, calls: &mut [Call], out: &mut Vec<Call>) -> Done {
         let ok = |yes: bool, no: &'static str| if yes { Ok(()) } else { Err(no) };
-        ok(q != p && self.there(q, day), "is not there")?;
+        ok(q != p && self.is_there(q, day), "is not there")?;
         let (x, y) = (&self.all[p as usize], &self.all[q as usize]);
         ok(x.partner == NONE && x.free < day, "is married")?;
         // (a wedding later in the year has not been yet)
@@ -597,7 +602,7 @@ impl Sim<'_> {
         Ok(())
     }
     pub(super) fn is_born(&mut self, c: &'static Cards, d: Due, out: &mut Vec<Call>) {
-        if !self.there(d.mother, d.day) || self.all[d.mother as usize].died < ALIVE && self.all[d.mother as usize].died <= d.day {
+        if !self.is_there(d.mother, d.day) || self.all[d.mother as usize].died < ALIVE && self.all[d.mother as usize].died <= d.day {
             return;
         }
         let mut luck = self.dice(0xb0b1, self.key(d.mother), d.day);

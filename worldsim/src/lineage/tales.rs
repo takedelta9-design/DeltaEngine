@@ -120,7 +120,7 @@ impl Sim<'_> {
         self.all[p as usize].home == h
     }
     // The days of this year, from that one on, that count for somebody: what happens to them and theirs, what threatens them, and a child of age
-    pub(super) fn stops(&self, p: u32, from: i32) -> Vec<Stop> {
+    pub(super) fn halts(&self, p: u32, from: i32) -> Vec<Stop> {
         let end = self.now() + YEAR - 1;
         let she = |p: u32| if self.all[p as usize].woman { "she" } else { "he" };
         let mut o: Vec<Stop> = self.went_through(p, from, end).into_iter().filter(|t| t.weight >= 0.35).map(|t| {
@@ -162,7 +162,7 @@ impl Sim<'_> {
     // The next morning on which there is something to say to them: a threat can be seen on its day, everything else is known on the next
     pub(super) fn next_morning(&self, p: u32, today: i32) -> Option<Stop> {
         let known = |s: Stop| if s.text.starts_with("Take care") { s } else { Stop { day: s.day + 1, ..s } };
-        self.stops(p, today).into_iter().map(known).filter(|s| s.day > today).min_by_key(|s| (s.day, !s.loud))
+        self.halts(p, today).into_iter().map(known).filter(|s| s.day > today).min_by_key(|s| (s.day, !s.loud))
     }
     // how somebody stands: what they have, and what that means among all others
     pub(super) fn stands_there(&self, much: f32, at: usize, of: usize) -> String {

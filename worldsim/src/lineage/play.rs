@@ -156,12 +156,12 @@ impl<'a> Game<'a> {
         while self.today < to && o.is_empty() {
             let Some(p) = self.me() else { return self.years_pass() };
             let end = self.then.now() + YEAR;
-            let next = self.then.stops(p, self.today).into_iter().find(|s| s.loud || !loud);
+            let next = self.then.halts(p, self.today).into_iter().find(|s| s.loud || !loud);
             // (a warning can be seen in the morning, everything else one knows on the next)
             let day = |s: &Stop| if s.text.starts_with("Take care") { s.day.max(self.today + 1) } else { s.day + 1 };
             let to = to.min(next.as_ref().map_or(i32::MAX, day)).min(end);
             let from = std::mem::replace(&mut self.today, to);
-            o.extend(self.then.stops(p, from).into_iter().filter(|s| (s.loud || !loud) && if s.text.starts_with("Take care") { s.day <= to && s.day >= from } else { s.day < to }).map(|s| format!("{}: {}.", date(s.day), s.text)));
+            o.extend(self.then.halts(p, from).into_iter().filter(|s| (s.loud || !loud) && if s.text.starts_with("Take care") { s.day <= to && s.day >= from } else { s.day < to }).map(|s| format!("{}: {}.", date(s.day), s.text)));
             o.dedup();
             o.truncate(MOST_LINES - 3);
             if self.then.all[p as usize].died < to {
@@ -268,8 +268,8 @@ impl<'a> Game<'a> {
         if !q.owns.is_empty() {
             o.push(format!("Yours: {}.", q.owns.iter().take(6).map(|h| format!("house {h} in {}, worth {}{}", s.places[s.homes[*h as usize].place as usize].name, crowns(s.worth(*h) * CROWNS), if s.homes[*h as usize].rent > 0.0 { format!(", let for {}", crowns(s.homes[*h as usize].rent * CROWNS)) } else { String::new() })).collect::<Vec<_>>().join("; ")));
         }
-        if s.owes(p) > 0.0 {
-            o.push(format!("You owe {}.", crowns(s.owes(p) * CROWNS)));
+        if s.in_debt(p) > 0.0 {
+            o.push(format!("You owe {}.", crowns(s.in_debt(p) * CROWNS)));
         }
         let (at, of) = s.rank(p);
         o.push(format!("In all: {}.", s.stands_there(s.riches(p), at, of)));

@@ -52,7 +52,7 @@ impl Sim<'_> {
         self.puts(Where::Shops, later);
         let much = self.money() + has as f64;
         let (goes, to, next) = self.comes_after(p, with, day);
-        let worth = self.riches(p) + self.left.iter().filter(|l| l.1 == p).map(|l| self.price_of(l.0)).sum::<f32>();
+        let worth = self.riches(p) + self.left.iter().filter(|l| l.1 == p).map(|l| self.own_part(l.0)).sum::<f32>();
         let place = self.place(p);
         // ---- what is owed. The rest of it goes along with the houses, as far as they are worth it
         let mut owed = 0.0;
@@ -71,6 +71,21 @@ impl Sim<'_> {
                 if d.to != Side::Person(*k) {
                     self.line.debts.push(Debt { who: *k, ..d });
                 }
+            }
+        }
+        // (the same with what they owe a bank or a rich neighbour, and what others owe them is owed to whoever comes after them)
+        let first = to.first().copied().unwrap_or(NONE);
+        for mut l in std::mem::take(&mut self.trade.loans) {
+            if l.who == p && l.firm == NONE {
+                let much = l.much.min(self.all[p as usize].purse);
+                match l.from { Where::Purse(k) => self.moves_money(Side::Person(p), Side::Person(k), much, day), from => { self.pays(Where::Purse(p), from, much); } }
+                l.much -= much;
+                owed += l.much;
+            }
+            if l.who == p { l.who = first }
+            if l.from == Where::Purse(p) { l.from = if first != NONE { Where::Purse(first) } else { Where::Chest(place) } }
+            if l.much > 1e-5 && l.who != NONE && l.from != Where::Purse(l.who) {
+                self.trade.loans.push(l);
             }
         }
         // ---- money
@@ -93,11 +108,12 @@ impl Sim<'_> {
         }
         self.line.odd += (self.money() - much).abs();
         // ---- things, and what was led for them
-        let first = to.first().copied().unwrap_or(NONE);
         self.line.things.iter_mut().filter(|t| t.who == p).for_each(|t| t.who = first);
         self.line.things.retain(|t| t.who != NONE);
         self.line.trust.iter_mut().filter(|t| t.1 == p).for_each(|t| t.1 = first);
         self.line.trust.retain(|t| t.1 != NONE);
+        self.trade.parts.iter_mut().filter(|x| x.who == p).for_each(|x| x.who = first);
+        self.trade.parts.retain(|x| x.who != NONE);
         // ---- businesses: whoever gets them leads them, if they can. Until then somebody else does it for them (`heirs` finds out who)
         let boss = first;
         let mine: Vec<u32> = self.left.iter().filter(|l| l.1 == p).map(|l| l.0).filter(|f| !trades::TRADES[self.firms[*f as usize].kind as usize].public && self.firms[*f as usize].to == ALIVE).collect();

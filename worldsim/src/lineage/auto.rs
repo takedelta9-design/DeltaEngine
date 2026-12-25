@@ -71,9 +71,9 @@ impl Sim<'_> {
         } else if w.houses && q.purse > 1.5 && a < 75.0 {
             if let Some((_, h)) = cheap(q.purse * 0.7, false) { on(120, Buys(h)) }
         }
-        if q.purse > 0.3 && self.owes(p) > 0.0 {
+        if q.purse > 0.3 && self.in_debt(p) > 0.0 {
             if let Some(x) = self.line.debts.iter().find(|x| x.who == p) { on(8, Repays(x.to, q.purse * 0.5)) }
-        } else if w.business && !leads && q.purse > 0.2 && self.owes(p) == 0.0 && !w.careful {
+        } else if w.business && !leads && q.purse > 0.2 && self.in_debt(p) == 0.0 && !w.careful {
             if let Some(x) = near.iter().copied().filter(|x| self.all[*x as usize].purse > 1.0).max_by(|a, b| tie(*a).total_cmp(&tie(*b)).then(b.cmp(a))) { on(30, Borrows(Side::Person(x), 0.4)) }
         }
         // ---- what is not theirs

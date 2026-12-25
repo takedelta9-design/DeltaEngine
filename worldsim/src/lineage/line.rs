@@ -161,7 +161,7 @@ impl<'a> Sim<'a> {
             let to = if after.is_empty() { now.next_of(p, q.partner) } else { vec![] };
             Mine {
                 player, who: p, name: self.called(p), age: self.age(p, today) as i32, home: q.home, job: q.job,
-                purse: self.purse_on(p, today), owes: now.owes(p), riches: now.riches(p), rank: now.rank(p),
+                purse: self.purse_on(p, today), owes: now.in_debt(p), riches: now.riches(p), rank: now.rank(p),
                 warned: self.line.omens.iter().find(|o| o.who == p && (o.warns..=o.day).contains(&today)).map(|o| o.sign()),
                 lost_to: to.iter().map(|k| self.called(*k)).collect::<Vec<_>>().join(", "),
                 stop: self.next_morning(p, today), after,
@@ -325,7 +325,7 @@ impl Played {
     pub fn next_stop(&self, from: i32) -> Option<Stop> {
         self.living.at_new_year(|s| {
             let then = a_year(s, self.did(), &self.line, from);
-            self.line.now.iter().filter_map(|n| match n { Now::Plays(p) => then.stops(*p, from).into_iter().next(), _ => None }).min_by_key(|s| s.day)
+            self.line.now.iter().filter_map(|n| match n { Now::Plays(p) => then.halts(*p, from).into_iter().next(), _ => None }).min_by_key(|s| s.day)
         })?
     }
     // The years until New Year of `ad`, one after the other

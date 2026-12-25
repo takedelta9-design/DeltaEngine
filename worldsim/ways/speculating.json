@@ -1,0 +1,23 @@
+{
+  "way": "speculating",
+  "about": "Puts money into parts of businesses, into grain or metal, and hopes that somebody pays more for it later.",
+  "kin": "speculating",
+  "years": [130, 999],
+  "age": [21, 80],
+  "rate": 0.0016,
+  "more": [
+    { "if": "person.purse", "from": 0.8, "to": 6, "times": 4 },
+    { "if": "person.bold", "from": 0.2, "to": 0.9, "times": 3 },
+    { "if": "place.people", "from": 300, "to": 5000, "times": 3 }
+  ],
+  "stays": 0.82,
+  "learns": 0.12,
+  "stake": [0.4, 200],
+  "from": "abroad",
+  "on_stake": 0.05,
+  "spread": 0.26,
+  "loses": 0.05,
+  "lost": 0.6,
+  "good": "put money on the right thing, and it went up and up",
+  "bad": "had put it all on one thing, and that went down"
+}

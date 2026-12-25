@@ -126,7 +126,7 @@ impl Sim<'_> {
     }
     fn to_owner(&mut self, h: u32, much: f32) {
         let h = &self.homes[h as usize];
-        if h.owner == NONE { self.places[h.place as usize].chest += much } else { self.all[h.owner as usize].purse += much }
+        if h.owner == NONE { self.places[h.place as usize].chest += much } else { self.all[h.owner as usize].purse += much; self.ledger.had(h.owner, ledger::HOUSES, much) }
     }
     // what the builders get: some for whoever leads them and for the hands, half goes for stone, timber and tools, and the rest runs the business
     pub(super) fn builds(&mut self, firm: u32, cost: f32) {

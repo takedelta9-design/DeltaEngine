@@ -8,6 +8,7 @@
 use super::fallen::Dying;
 use super::jobs::Cards;
 use super::keep::{keep, keep_one_of, Keep};
+use super::ledger::Where;
 use super::lives::{thing, Call, On, ANGER, FEAR, JOY, PRIDE};
 use super::*;
 
@@ -67,7 +68,7 @@ pub struct Books {
     pub said: Vec<(Act, &'static str)>, // those nothing came of, and why
     pub(super) paid: Vec<(i32, u32, f32, bool)>, // what came into a purse by an act, or went out of it, and when: on that day, or bit by bit from then on
     paid_for: Vec<(u32, u32)>,     // whose year is no longer paid as `pays_out` had it, and for which work it is now
-    pub(super) stakes: Vec<(u32, f32)>, // what whoever opened a business this year put into it
+    stakes: Vec<(u32, u32, f32)>,  // what was put into a business that opened this year, and by whom
     purses: Vec<f32>,              // what everybody had at New Year
     at: i32,                       // the first day of which nothing has happened yet
     odd: f64,                      // money that came from nowhere or went nowhere while something was done
@@ -234,13 +235,45 @@ impl Sim<'_> {
     // everything somebody has, with what they owe taken off
     pub(super) fn riches(&self, p: u32) -> f32 {
         let q = &self.all[p as usize];
-        let firm = if q.job != NONE && self.firms[q.job as usize].owner == p { self.price_of(q.job) } else { 0.0 };
         let l = &self.line;
-        q.purse + q.owns.iter().map(|h| self.worth(*h)).sum::<f32>() + firm + l.things.iter().filter(|t| t.who == p).map(|t| t.worth).sum::<f32>()
-            + l.trust.iter().filter(|t| t.1 == p).map(|t| self.price_of(t.0)).sum::<f32>() - self.owes(p)
+        q.purse + q.owns.iter().map(|h| self.worth(*h)).sum::<f32>() + self.holds_of_firms(p) + l.things.iter().filter(|t| t.who == p).map(|t| t.worth).sum::<f32>()
+            + l.trust.iter().filter(|t| t.1 == p).map(|t| self.own_part(t.0)).sum::<f32>() - self.in_debt(p)
     }
-    pub(super) fn owes(&self, p: u32) -> f32 {
-        self.line.debts.iter().filter(|d| d.who == p).map(|d| d.much).sum()
+    pub(super) fn in_debt(&self, p: u32) -> f32 {
+        // (what a business owes is taken off its price)
+        self.line.debts.iter().filter(|d| d.who == p).map(|d| d.much).sum::<f32>() + self.trade.loans.iter().filter(|l| l.who == p && l.firm == NONE).map(|l| l.much).sum::<f32>()
+    }
+    // what a business is worth to whoever leads it: others can own a part of it
+    fn own_part(&self, f: u32) -> f32 {
+        self.price_of(f) * (1.0 - self.others(f) / 100.0)
+    }
+    // Whoever opens a business puts in what they have, and others the rest (ways/firms.rs). Who put in how much is remembered until New Year: it can be
+    // that it never opens
+    pub(super) fn stakes(&mut self, boss: u32, f: u32, day: i32) {
+        let q = &self.all[boss as usize];
+        let was: Vec<(u32, f32)> = [boss, q.partner, q.father, q.mother].into_iter().filter(|k| *k != NONE).map(|k| (k, self.all[k as usize].purse)).collect();
+        let parts = self.trade.parts.len();
+        self.stake(boss, f, day);
+        let mut l: Vec<(u32, u32, f32)> = was.into_iter().map(|(k, n)| (f, k, n - self.all[k as usize].purse)).filter(|x| x.2 > 0.0).collect();
+        if let Some(x) = self.trade.parts.get(parts) {
+            l.push((f, x.who, (firms::STAKE - l.iter().map(|x| x.2).sum::<f32>()).max(0.0)));
+        }
+        self.line.stakes.extend(l);
+    }
+    // It has never opened: everybody has back what they put into it. What is left of the till
+    pub(super) fn stakes_back(&mut self, f: u32, till: f32) {
+        let mut left = till;
+        for (_, k, n) in self.line.stakes.iter().filter(|x| x.0 == f).copied().collect::<Vec<_>>() {
+            self.puts(Where::Purse(k), n);
+            left -= n;
+        }
+        for l in self.trade.loans.iter().filter(|l| l.firm == f).copied().collect::<Vec<_>>() {
+            self.puts(l.from, l.much);
+            left -= l.much;
+        }
+        self.trade.loans.retain(|l| l.firm != f);
+        self.trade.parts.retain(|x| x.firm != f);
+        self.puts(Where::Shops, left);
     }
     // which place somebody has among all who are grown, by what they have, and how many there are
     pub(super) fn rank(&self, p: u32) -> (usize, usize) {
@@ -249,7 +282,7 @@ impl Sim<'_> {
         grown.fold((1, 0), |s, q| (s.0 + (*q != p && self.riches(*q) > mine) as usize, s.1 + 1))
     }
     // people talk about it, some for a long time
-    fn tells(&mut self, about: u32, day: i32, weight: f32, text: String) {
+    fn is_told(&mut self, about: u32, day: i32, weight: f32, text: String) {
         let place = self.place(about);
         let l = &mut self.line.tales;
         l.push(Tale { about, day, place, weight, text });
