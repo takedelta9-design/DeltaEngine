@@ -64,7 +64,8 @@ pub fn load() {
         Err(e) => eprintln!("no city in this world: {e}"),
     }
 }
-// Another one, or the same some years later. `Town::new` takes a second or two for a large one: best on a thread. Afterwards `towns::Homes::renew` brings it onto the card
+// Another one, or the same some years later. `Town::new` takes a second or two for a large one: best on a thread. Afterwards `towns::Homes::renew` brings it onto the card.
+// (What does not follow yet: the map of where nothing grows, `towns::pack`, is worked out once; the physics and the rays look again when somebody has gone some metres)
 pub fn change(t: Town) {
     *TOWN.write().unwrap() = Some(Arc::new(t));
 }
@@ -74,8 +75,11 @@ pub fn set(c: City, at: DVec2) {
 }
 // how high one stands there, on the land or on what the city has laid on it. A place as the simulation counts them
 pub fn ground(x: f32, z: f32) -> f32 {
-    let land = world::terrain_h(x, z);
-    get().and_then(|t| t.floor(t.mine(world::to_abs2(Vec2::new(x, z))))).map_or(land, |h| h.max(land))
+    get().map_or_else(|| world::terrain_h(x, z), |t| t.stood(Vec2::new(x, z)))
+}
+// what the city is made of under somebody's feet; None: they stand on something else
+pub fn underfoot(p: Vec3) -> Option<Under> {
+    get()?.under(p)
 }
 
 // what lies where, by squares
@@ -109,14 +113,13 @@ impl Town {
         city.areas.iter_mut().flat_map(|a| &mut a.edge).for_each(by);
         city.districts.iter_mut().for_each(|d| by(&mut d.at));
         let org = at + mid;
-        let half = ((hi - lo) * 0.5).as_vec2() + 60.0;
-        let level = Level::new(-half, half, move |p| world::land_abs(org.x + p.x as f64, org.y + p.y as f64));
+        let level = Level::of(&city, move |p| world::land_abs(org.x + p.x as f64, org.y + p.y as f64));
         let plan = streets::plan(&city, &level);
         let mut stands = stands::stands(&city, &plan, &level);
         let mut walls = facades::facades(&city, &level, (city.names.len() + stands::ADS.len()) as u32);
         stands.all.append(&mut walls.things);
         stands.lamps.append(&mut walls.lamps);
-        let ground = Feet::of(&plan.mesh);
+        let ground = Feet::of(&plan.mesh, |t| streets::carries(&city, t));
         let mut bodies: Vec<Body> = stands.all.iter().filter(|t| kit::tall(t.0) > 0.0).map(|(kind, t)| Body { mid: Vec2::new(t.at[0], t.at[2]), way: Vec2::from_angle(t.turn), half: kit::footprint(*kind) * t.size, low: t.at[1], top: t.at[1] + kit::tall(*kind) * t.size, house: 0, rooms: 0 }).collect();
         for (n, (h, r)) in walls.houses.iter().zip(&walls.of).enumerate() {
             let way = Vec2::from_angle(h.at[3]);
@@ -128,6 +131,7 @@ impl Town {
                 Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((lo + hi) * 0.5), way, half: (hi - lo) * 0.5, low: h.at[1] + p.lo[1], top: h.at[1] + if p.inset == [0; 4] { p.hi[1] } else { (p.lo[1] + p.hi[1]) * 0.5 }, house: n as u32, rooms }
             }));
         }
+        bodies.extend(plan.walls.iter().map(|w| Body { mid: (w.a + w.b) * 0.5, way: (w.b - w.a).normalize_or(Vec2::X), half: Vec2::new(w.a.distance(w.b) * 0.5 + 0.02, 0.1), low: w.low, top: w.top, house: 0, rooms: 0 }));
         let solid = Net::of(bodies.iter().enumerate().map(|(k, b)| {
             let r = Vec2::new((b.way.x * b.half.x).abs() + (b.way.y * b.half.y).abs(), (b.way.y * b.half.x).abs() + (b.way.x * b.half.y).abs()) + 0.6;
             (b.mid - r, b.mid + r, k as u32)
@@ -176,11 +180,15 @@ impl Town {
     pub fn floor(&self, p: Vec2) -> Option<f32> {
         self.ground.top(&self.plan.mesh, p, f32::MAX)
     }
-    // what it is made of there, for wheels, hooves and the sound of steps; None: the land itself
-    #[allow(dead_code)] // (nobody drives yet)
-    pub fn under(&self, p: Vec2) -> Option<Under> {
-        let (_, tag) = self.ground.under(&self.plan.mesh, p, f32::MAX)?;
-        Some(streets::made_of(&self.city, tag))
+    // the same for a place as the simulation counts them, or how high the land is
+    fn stood(&self, p: Vec2) -> f32 {
+        let land = world::terrain_h(p.x, p.y);
+        self.floor(self.mine(world::to_abs2(p))).map_or(land, |h| h.max(land))
+    }
+    // what it is made of under feet, wheels and hooves at p; None: they are on something else
+    fn under(&self, p: Vec3) -> Option<Under> {
+        let (y, tag) = self.ground.under(&self.plan.mesh, self.mine(world::to_abs2(Vec2::new(p.x, p.z))), p.y + 0.3)?;
+        (p.y - y < 0.25).then(|| streets::made_of(&self.city, tag))
     }
     // the highest thing to stand on that is not above `most`
     pub fn top(&self, p: Vec2, most: f32) -> Option<f32> {
@@ -266,8 +274,8 @@ impl Town {
             o.extend(self.parts_of(b).map(|(low, top)| (Vec3::new(m.x, (low + top) * 0.5, m.y), Vec3::new(b.half.x, (top - low) * 0.5, b.half.y), Quat::from_rotation_y(-b.way.to_angle()))));
         }
     }
-    // what throws a shadow where rays are traced, the nearest first: houses, then crowns and trunks of trees, shelters, cabinets. See towns::rayed, which has the shapes
-    pub fn rayed(&self, eye: DVec2, half: f32, most: usize, o: &mut Vec<(usize, [f32; 12], u32)>) {
+    // what throws a shadow where rays are traced, the nearest first: houses, then crowns and trunks of trees, shelters, cabinets. See towns::rayed, which has the shapes. day: of the year
+    pub fn rayed(&self, eye: DVec2, half: f32, day: f32, most: usize, o: &mut Vec<(usize, [f32; 12], u32)>) {
         let me = self.mine(eye);
         let mut near: Vec<(f32, usize)> = self.walls.houses.iter().enumerate().map(|(k, h)| (Vec2::new(h.at[0], h.at[2]).distance(me) - Vec2::new(h.half[0], h.half[1]).length(), k)).filter(|h| h.0 < half).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -290,13 +298,18 @@ impl Town {
             let (x, z) = ((eye.x + (t.at[0] - me.x) as f64) as f32, (eye.y + (t.at[2] - me.y) as f64) as f32);
             let mut put = |hx: f32, hz: f32, y0: f32, high: f32, turn: f32, tag: u32| { let (s, c) = turn.sin_cos(); o.push((0, [c * hx, 0.0, -s * hz, x, 0.0, high, 0.0, t.at[1] + y0, s * hx, 0.0, c * hz, z], tag)) };
             match kit::crown(*kind) {
-                // (two boxes across one another are round enough for a shadow)
+                // (two boxes across one another are round enough for a shadow. Most leaves are outside of them, or they would lie in their own shadow; without
+                // leaves there is only the trunk: leaves_left in kit.wgsl)
                 Some((wide, low, high)) => {
-                    let (w, tag) = (wide * t.size, towns::ray_tag([0.05, 0.10, 0.03]));
-                    put(w * 0.80, w * 0.80, low * t.size, (high - low) * t.size, t.turn, tag);
-                    put(w * 0.68, w * 0.68, (low - 0.5) * t.size, (high - low + 1.0) * t.size, t.turn + 0.785, tag);
+                    let (w, h, tag) = (wide * t.size, high - low, towns::ray_tag([0.05, 0.10, 0.03]));
+                    if (107.0..311.0).contains(&day) {
+                        put(w * 0.48, w * 0.48, (low + h * 0.18) * t.size, h * 0.64 * t.size, t.turn, tag);
+                        put(w * 0.42, w * 0.42, (low + h * 0.12) * t.size, h * 0.76 * t.size, t.turn + 0.785, tag);
+                    }
                     put(0.13 * t.size, 0.13 * t.size, 0.0, low * t.size, t.turn, towns::ray_tag([0.10, 0.08, 0.06]));
                 }
+                // (its walls are glass)
+                None if *kind == Kind::Shelter => { let f = kit::footprint(*kind) * t.size; put(f.x, f.y, 2.4 * t.size, 0.1 * t.size, t.turn, towns::ray_tag([0.2, 0.2, 0.2])) }
                 None => { let f = kit::footprint(*kind) * t.size; put(f.x, f.y, 0.0, kit::tall(*kind) * t.size, t.turn, towns::ray_tag([0.2, 0.2, 0.2])) }
             }
             if o.len() + 3 > most {
@@ -1002,5 +1015,27 @@ mod tests {
         let far = [way, -way].map(|w| { let a = p + w * 25.0; t.hit(Vec3::new(a.x, y + 0.5, a.y), Vec3::new(-w.x, 0.0, -w.y), 40.0) });
         assert!(far.iter().all(|d| d.is_some_and(|d| d < 25.0)), "{far:?}");
         assert!((t.top(p, y + 3.0).unwrap() - t.bodies[k].top).abs() < 0.01 && (t.top(p, y + 0.3).unwrap() - y).abs() < 0.01);
+    }
+    // Whoever is set down in the city stands on it, not on the land under it, and it is what it looks like
+    #[test]
+    fn set_down_on_a_pavement() {
+        look::test_land();
+        let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0));
+        let (mut n, mut high) = (0, 0);
+        for (s, l) in t.city.streets.iter().zip(&t.plan.laid).filter(|s| s.0.pave > 1.0 && s.1.to - s.1.from > 12.0) {
+            for (k, x) in (0..4).flat_map(|k| [-1.0f32, 1.0].map(|x| (k, x))) {
+                let v = l.from + (l.to - l.from) * (0.3 + 0.13 * k as f32);
+                let put = |u: f32| { let q = world::to_local2(t.org + streets::place(s, u, v).as_dvec2()); Vec3::new(q.x, t.stood(q), q.y) };
+                let (p, r) = (put(x * (s.half + s.pave * 0.5)), put(x * s.half * 0.3));
+                let land = world::terrain_h(p.x, p.z);
+                let up = t.level.at(t.mine(world::to_abs2(Vec2::new(p.x, p.z))));
+                assert!(p.y >= land && (p.y - up - streets::STEP).abs() < 0.06, "set down at {} where the pavement is at {up} and the land at {land}", p.y);
+                assert_eq!(t.under(p), Some(Under::Flags));
+                assert!(matches!(t.under(r), Some(Under::Asphalt | Under::Setts)) && t.under(r + Vec3::Y).is_none());
+                (n, high) = (n + 1, high + (p.y > land + 0.5) as usize);
+            }
+        }
+        println!("{n} places on pavements, {high} of them more than half a metre over the land");
+        assert!(n >= 100);
     }
 }

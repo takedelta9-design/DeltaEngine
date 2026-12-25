@@ -170,7 +170,21 @@ impl Arm {
 pub fn round(a: &Arm, b: &Arm, turn: f32) -> f32 {
     a.r.min(b.r).min(0.45 * a.pave.min(b.pave).max(1.0) / (1.0 - (turn * 0.5).sin().abs()).max(0.01))
 }
-const MOST: f32 = 25.0; // how much of a street a crossing takes at the most
+// By how much one turns to the right from each street of a crossing to the next, 0 to a whole round. l: where each ends, and which way it goes from there
+pub fn turns(l: &[(P, P)]) -> Vec<f32> {
+    let next = |k: usize| l[(k + 1) % l.len()];
+    let mut o: Vec<f32> = (0..l.len()).map(|k| (angle(next(k).1) - angle(l[k].1)).rem_euclid(std::f32::consts::TAU)).collect();
+    // (all of them go one way: the round is between that farthest to the right and that farthest to the left, behind them)
+    if o.iter().sum::<f32>() < 3.0 {
+        let back = |k: usize| dot(sub(next(k).0, l[k].0), right(l[k].1));
+        if let Some(k) = (0..l.len()).min_by(|a, b| back(*a).total_cmp(&back(*b))) {
+            o[k] += std::f32::consts::TAU;
+        }
+    }
+    o
+}
+// how much of a street a crossing takes at the most (what still does not part by then runs on side by side: the street that is drawn first has the way)
+const MOST: f32 = 40.0;
 const SHORT: f32 = 26.0; // and how long one can be at the most that is only a part of a crossing
 // How far along each of its streets a crossing reaches, so that its corners have room. arms: in the order they lie round it; they need not begin in one place
 fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
@@ -182,11 +196,12 @@ fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
     // (streets bend: from where they end then it is looked at again)
     for _ in 0..4 {
         let was = o.clone();
+        let at: Vec<(P, P)> = arms.iter().zip(&was).map(|(a, t)| a.at(c, *t)).collect();
+        let turn = turns(&at);
         for i in 0..n {
             let j = (i + 1) % n;
             let (a, b) = (&arms[i], &arms[j]);
-            let ((pa, da), (pb, db)) = (a.at(c, was[i]), b.at(c, was[j]));
-            let turn = (angle(db) - angle(da)).rem_euclid(std::f32::consts::TAU);
+            let ((pa, da), (pb, db), turn) = (at[i], at[j], turn[i]);
             let (s, cos) = turn.sin_cos();
             if s.abs() < 0.35 && cos < 0.0 {
                 // straight on: only a change of width
@@ -195,7 +210,7 @@ fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
                 o[j] = o[j].max(t);
                 continue;
             }
-            let s = if s.abs() < 0.17 { 0.17f32.copysign(s) } else { s };
+            let s = s.abs().max(0.17) * if turn > std::f32::consts::PI { -1.0 } else { 1.0 };
             let q = round(a, b, turn) / (turn * 0.5).tan().abs().max(0.2);
             // how much farther out the sides of both meet
             let more = |x: f32, y: f32| { let g = sub(sub(pb, by(right(db), y)), add(pa, by(right(da), x))); (over(g, db) / s, over(g, da) / s) };
