@@ -295,7 +295,7 @@ impl Sim<'_> {
             let was = g.from;
             (g.from, g.to, g.owner) = (NEVER, NEVER, NONE);
             let (place, plot) = (g.place, g.plot);
-            self.free(place, plot);
+            if self.in_town(place) { self.town.moves_out(*f, was) } else { self.free(place, plot) }
             self.lives.unbuilt.push((*f, was, day));
         }
         // and what they did on that day they did until then, whatever they would have done afterwards
@@ -343,12 +343,12 @@ impl Sim<'_> {
                 if d.how == Got::Left {
                     d.day = day;
                 } else {
-                    let to = self.next_of(had, NONE).first().copied().unwrap_or(NONE);
+                    let to = self.next_of(had, NONE, day).first().copied().unwrap_or(NONE);
                     self.deals.push(Deal { day, home: d.home, to, price: 0.0, how: Got::Left });
                 }
             }
             if gone(d.to, d.day) {
-                d.to = self.next_of(d.to, NONE).first().copied().unwrap_or(NONE);
+                d.to = self.next_of(d.to, NONE, d.day).first().copied().unwrap_or(NONE);
             }
             if d.how == Got::Left && d.to == own.get(&d.home).copied().unwrap_or(NONE) {
                 continue;

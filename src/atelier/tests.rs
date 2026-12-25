@@ -181,3 +181,65 @@ fn a_pocket_is_sewn_down_and_everything_is_kept_in_the_file() {
     assert!(mesh.spots.iter().all(|s| s.v.iter().all(|v| *v < n) && s.off.iter().chain(&s.out).all(|x| x.is_finite())));
     assert!(mesh.ix.iter().all(|i| (*i as usize) < mesh.spots.len()) && mesh.paint.len() == mesh.spots.len());
 }
+
+// DESIGNS="a.txt;b.txt" cargo test --release sewn_again -- --ignored --nocapture: designs that somebody sewed by hand, their seams taken out:
+// how many of them does the board find by itself?
+#[test]
+#[ignore]
+fn sewn_again() {
+    for f in std::env::var("DESIGNS").unwrap_or_default().split(';').filter(|f| !f.is_empty()) {
+        let was = pattern::Pattern::read(&std::fs::read_to_string(f).unwrap()).unwrap();
+        let mut p = pattern::Pattern { seams: vec![], ..was.clone() };
+        let there = board::somebody();
+        let n = p.close(&there);
+        let key = |p: &pattern::Pattern, s: &pattern::Seam| {
+            let mid = |r: &pattern::Run| { let l = p.edges(r); let q = p.pieces[r.piece].edge(l[l.len() / 2]).at(if l.len() % 2 == 1 { 0.5 } else { 0.0 }); (r.piece, (q * 50.0).round().as_ivec2().to_array()) };
+            let (a, b) = (mid(&s.a), mid(&s.b));
+            (a.min(b), a.max(b))
+        };
+        let (old, new): (Vec<_>, Vec<_>) = (was.all().iter().map(|s| key(&was, s)).collect(), p.all().iter().map(|s| key(&p, s)).collect());
+        println!("{f}: {} by hand, {n} found, {} of them the same", old.len(), new.iter().filter(|k| old.contains(k)).count());
+        old.iter().filter(|k| !new.contains(k)).for_each(|k| println!("   missed {k:?}"));
+        new.iter().filter(|k| !old.contains(k)).for_each(|k| println!("   other  {k:?}"));
+    }
+}
+// CHANGE="from.txt to.txt hem:x,y rib:x,y collar:x,y ease:piece,share" cargo test --release changed_design -- --ignored: a design with its openings
+// finished at the free edge nearest to a place on the board, or pieces cut wider: to look at them with `creator still --pattern to.txt`
+#[test]
+#[ignore]
+fn changed_design() {
+    let l = std::env::var("CHANGE").unwrap();
+    let w: Vec<&str> = l.split_whitespace().collect();
+    let mut p = pattern::Pattern::read(&std::fs::read_to_string(w[0]).unwrap()).unwrap();
+    for c in &w[2..] {
+        let (what, n) = c.split_once(':').unwrap();
+        let n: Vec<f32> = n.split(',').map(|x| x.parse().unwrap()).collect();
+        if what == "ease" {
+            p.pieces[n[0] as usize].ease = n[1];
+            continue;
+        }
+        let q = Vec2::new(n[0], n[1]);
+        let (i, e, far) = (0..p.pieces.len()).flat_map(|i| (0..p.pieces[i].count()).map(move |e| (i, e))).filter(|(i, e)| p.seam_at(*i, *e).is_none()).map(|(i, e)| (i, e, p.pieces[i].edge(e).near(q).1)).min_by(|a, b| a.2.total_cmp(&b.2)).unwrap();
+        let how = match what { "hem" => tailor::Finish::Hem, "rib" => tailor::Finish::Rib, _ => tailor::Finish::Collar };
+        println!("{what} at piece {i}, edge {e} ({far:.3} away), opening {:?}: {:?}", p.opening(i, e), p.finish(i, e, how, true));
+    }
+    p.cut().0.iter().enumerate().filter_map(|(i, c)| Some((i, c.as_ref().err()?))).for_each(|c| println!("cannot be cut: {c:?}"));
+    std::fs::write(w[1], p.text()).unwrap();
+}
+#[test]
+fn a_long_edge_on_a_very_short_one_does_not_crowd() {
+    let mut p = pattern::Pattern::new();
+    p.pieces.push(pattern::Piece::square(Vec2::new(-0.2, 1.0), Vec2::new(0.2, 1.01)));
+    p.pieces.push(pattern::Piece::square(Vec2::new(-0.2, 0.5), Vec2::new(0.2, 0.9)));
+    let short = (0..4).find(|e| p.pieces[0].edge(*e).long() < 0.02).unwrap();
+    let k = p.sew(p.run(0, short), p.run(1, 0)).unwrap();
+    assert!(p.share(&p.seams[k]) < 0.05);
+    let (cuts, same) = p.cut();
+    for c in &cuts {
+        let c = c.as_ref().unwrap();
+        let mut at = vec![0; c.flat.len()];
+        c.tris.iter().flatten().for_each(|i| at[*i as usize] += 1);
+        assert!(*at.iter().max().unwrap() < 24, "{at:?}");
+    }
+    assert!(same.len() >= 2);
+}

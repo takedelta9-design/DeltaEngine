@@ -29,7 +29,7 @@ impl Spot {
         self.above < 0.05 || self.bank < 0.4
     }
     // nearly wet: whoever asks only every quarter of a metre has to count this as water, or misses the narrowest of it
-    fn damp(&self) -> bool {
+    pub(super) fn damp(&self) -> bool {
         self.above < 0.10 || self.bank < 0.65
     }
     pub fn free(&self, bank: f32) -> bool {
@@ -66,6 +66,20 @@ impl Land {
         let (x, y) = (p.0 / 64.0 - 0.5, p.1 / 64.0 - 0.5);
         let d = |a: f32, b: f32, c: f32, e: f32| (self.high.line(a, b) - self.high.line(c, e)) / 64.0;
         d(x + 0.5, y, x - 0.5, y).hypot(d(x, y + 0.5, x, y - 0.5))
+    }
+    // the river next to it, if there is one within about a hundred metres
+    pub fn river_at(&self, p: P) -> Option<crate::ground::River> {
+        self.shape().river(wrap(p.0) as f64, wrap(p.1) as f64)
+    }
+    // for a picture: how dense the woods are, and how the light falls
+    pub fn looks_at(&self, p: P) -> (f32, f32) {
+        let (x, y) = (p.0 / 64.0 - 0.5, p.1 / 64.0 - 0.5);
+        let slope = |a: f32, b: f32| self.high.line(x + a, y + b);
+        ((self.tint[cell(p, N)][3] * (1.0 - self.crop.v[cell(p, N)])).clamp(0.0, 1.0), ((slope(0.5, 0.0) - slope(-0.5, 0.0) + slope(0.0, 0.5) - slope(0.0, -0.5)) / 64.0 * 1.1).clamp(-0.25, 0.2))
+    }
+    // how good it is to live there
+    pub fn site_at(&self, p: P) -> f32 {
+        self.site.v[cell(p, N)]
     }
     // the nearest place that is dry and not steep, within about so many metres
     pub fn dry_near(&self, p: P, bank: f32, most: f32) -> Option<P> {
@@ -243,21 +257,33 @@ fn one_water(roads: &mut [Road]) {
     }
 }
 // Every path, and for every place the ways that lead out of it, from its middle on, some kilometres far
-pub(super) fn lay(land: &Land, places: &[Place], links: &[Link]) -> (Vec<Road>, Vec<Vec<Vec<P>>>) {
+// `door`: where one that leads that way begins
+pub(super) fn lay(land: &Land, places: &[Place], links: &[Link], known: usize, there: &[Road], door: &dyn Fn(u32, P) -> P) -> (Vec<Road>, Vec<Vec<Vec<P>>>) {
     struct Piece { from: i32, load: f32, between: bool }
     let mut pieces: BTreeMap<(u32, u32), Piece> = BTreeMap::new();
     let mut at: BTreeMap<u32, P> = BTreeMap::new();
     let mut next: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     let mut fixed: HashSet<u32> = HashSet::new();
+    let side = |w: &[u32]| (w[0].min(w[1]), w[0].max(w[1]));
+    let old: HashSet<(u32, u32)> = links[..known].iter().flat_map(|l| l.cells.windows(2).map(side)).collect();
+    // where one of them joins a road that is there it does so on it
+    for c in links[..known].iter().flat_map(|l| &l.cells) {
+        let p = middle(*c as usize, R);
+        if let Some(q) = there.iter().flat_map(|r| [r.a, r.b]).min_by(|a, b| far(*a, p).total_cmp(&far(*b, p))) {
+            at.insert(*c, q);
+            fixed.insert(*c);
+        }
+    }
+    let links = &links[known..];
     for l in links {
         let between = places[l.a as usize].region != places[l.b as usize].region;
-        for w in l.cells.windows(2) {
-            let p = pieces.entry((w[0].min(w[1]), w[0].max(w[1]))).or_insert(Piece { from: l.from, load: 0.0, between: false });
+        for w in l.cells.windows(2).filter(|w| !old.contains(&side(w))) {
+            let p = pieces.entry(side(w)).or_insert(Piece { from: l.from, load: 0.0, between: false });
             (p.from, p.load, p.between) = (p.from.min(l.from), p.load + l.load, p.between || between);
         }
         l.cells.iter().for_each(|c| { at.entry(*c).or_insert(middle(*c as usize, R)); });
-        for (c, p) in [(l.cells[0], l.b), (l.cells[l.cells.len() - 1], l.a)] {
-            at.insert(c, places[p as usize].at);
+        for (c, p, q) in [(l.cells[0], l.b, l.a), (l.cells[l.cells.len() - 1], l.a, l.b)] {
+            at.insert(c, door(p, places[q as usize].at));
             fixed.insert(c);
         }
     }
@@ -294,7 +320,7 @@ pub(super) fn lay(land: &Land, places: &[Place], links: &[Link]) -> (Vec<Road>, 
             }
             let mut way = vec![(0.0, 0.0)];
             for w in cells.windows(2).take(15) {
-                let l = &lines[of[&(w[0].min(w[1]), w[0].max(w[1]))]];
+                let Some(l) = of.get(&side(w)).map(|k| &lines[*k]) else { break };
                 let put = |q: &P| to(places[place as usize].at, *q);
                 if w[0] < w[1] { way.extend(l[1..].iter().map(put)) } else { way.extend(l[..l.len() - 1].iter().rev().map(put)) }
             }
