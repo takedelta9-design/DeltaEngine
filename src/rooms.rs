@@ -216,13 +216,19 @@ impl Rooms {
         }
     }
     // Before every picture. cam: cam_pos of it; vp: to the screen from places counted from there; tan: half the height of what it sees, a metre away;
-    // focus: who is walked about with, from the middle of the world
-    pub fn prepare(&self, q: &wgpu::Queue, homes: &towns::Homes, cam: Vec3, vp: Mat4, tan: f32, focus: DVec2) {
+    // focus: who is walked about with, from the middle of the world; cut: as in `Globals`
+    pub fn prepare(&self, q: &wgpu::Queue, homes: &towns::Homes, cam: Vec3, vp: Mat4, tan: f32, focus: DVec2, cut: [[f32; 4]; 2]) {
         let Some(t) = towns::get() else { return };
         // ---- who gets rooms: the nearest houses, and not many new ones at once
         let mut want: Vec<u32> = vec![];
         let mut new = 0;
-        for (gap, k) in inside::near(focus, FAR).into_iter().take(MOST) {
+        // (in the city by storeys: those round them, one more with each picture)
+        let around = inside::around(focus, if cut[0][3] > 0.0 { cam.y + cut[1][0] + 1.5 } else { cam.y });
+        let mut left = 2;
+        let open: Vec<(u32, u8)> = around.into_iter().filter(|(lot, j)| { let there = inside::open(*lot, *j, left); left = left.saturating_sub(!there as usize); there }).collect();
+        homes.open(q, &open, cut);
+        let shown = |k: u32| t.flat(k).is_none_or(|f| open.iter().any(|(lot, j)| *lot == f.lot && (f.from..f.to).contains(j)));
+        for (gap, k) in inside::near(focus, FAR).into_iter().filter(|n| shown(n.1)).take(MOST) {
             if inside::plan_of(k).is_none() {
                 new += 1;
                 if new > 2 && gap > 20.0 {
@@ -235,7 +241,7 @@ impl Rooms {
         let mut now = self.now.borrow_mut();
         // (one that is only just out of reach may stay as long as there is room, so that nothing flickers at the edge)
         for (k, _) in now.iter() {
-            if want.len() < MOST && !want.contains(k) && inside::gap(&t.solids[*k as usize], focus) < FAR + 6.0 {
+            if want.len() < MOST && !want.contains(k) && shown(*k) && inside::gap(&t.solids[*k as usize], focus) < FAR + 6.0 {
                 want.push(*k);
             }
         }
@@ -288,8 +294,8 @@ impl Rooms {
                 size: [s.half.x, s.half.y, s.eave - floor, n.high],
                 paint,
                 cover,
-                more: [*k as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), f32::from_bits(n.facts.packed())],
-                open: { let o = t.open(*k); [o[0], o[1], crate::build::smoky(n.trade) as u32, 0] },
+                more: [inside::opened(*k, 0).0 as f32 + 1.0, n.storeys as f32, f32::from_bits(n.key), f32::from_bits(n.facts.packed())],
+                open: { let o = t.open(*k); [o[0], o[1], crate::build::smoky(n.trade) as u32, t.flat(*k).and_then(|f| Some(crate::facades::mix32(crate::downtown::get()?.walls.houses[f.lot as usize].id[0], 91) % 7 + 1 | (f.from as u32) << 8)).unwrap_or(0)] },
             };
             let gap = inside::gap(s, focus);
             if !sees(at + Vec3::Y * (s.eave - floor) * 0.5, s.half.length() + 7.0) {
@@ -318,6 +324,22 @@ impl Rooms {
                         let (a, b) = (z(thick, off + 0.008), z(off - 0.008, off + 0.008));
                         put(Vec3::new(x - 0.011, hy - 0.011, a.0), Vec3::new(x + 0.011, hy + 0.011, a.1), HANDLE);
                         put(Vec3::new(x - long, hy - 0.010 - dip, b.0), Vec3::new(x, hy + 0.010 - dip, b.1), HANDLE);
+                    }
+                }
+            }
+            // ---- the car of its lift: boards underfoot, panels to the shoulders, glass and iron over them, a lamp
+            if let (Some((lo, hi)), Some(c)) = (m.plan.lift, inside::car(*k)) {
+                let (lo, hi) = (lo + 0.02, hi - 0.02);
+                let tag = |stuff: u8| stuff as u32 | ((c.y / n.high + 0.5) as u32) << 8;
+                let mut put = |a: Vec3, b: Vec3, stuff: u8| if leaves.len() < LEAVES { leaves.push(Box3 { lo: (a + Vec3::Y * c.y).into(), tag: tag(stuff), hi: (b + Vec3::Y * c.y).into(), house: i as u32, turn: [0.0, 0.0, 1.0, 0.0] }) };
+                put(Vec3::new(lo.x, -0.06, lo.y), Vec3::new(hi.x, 0.0, hi.y), houses::BOARDS);
+                put(Vec3::new(lo.x, 2.25, lo.y), Vec3::new(hi.x, 2.30, hi.y), houses::TRIM);
+                // (open where its door is: towards the passage)
+                let door = m.plan.gates.iter().map(|g| g.mid()).min_by(|a, b| { let off = |p: &Vec2| (*p - p.clamp(lo, hi)).length(); off(a).total_cmp(&off(b)) }).unwrap_or(lo);
+                for (a, b, there) in [(lo, Vec2::new(hi.x, lo.y + 0.03), door.y < lo.y), (Vec2::new(lo.x, hi.y - 0.03), hi, door.y > hi.y), (lo, Vec2::new(lo.x + 0.03, hi.y), door.x < lo.x), (Vec2::new(hi.x - 0.03, lo.y), hi, door.x > hi.x)] {
+                    if !there {
+                        put(Vec3::new(a.x, 0.0, a.y), Vec3::new(b.x, 1.15, b.y), houses::STAIR);
+                        put(Vec3::new(a.x, 1.15, a.y), Vec3::new(b.x, 2.25, b.y), houses::TRIM);
                     }
                 }
             }

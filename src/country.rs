@@ -469,7 +469,7 @@ pub fn fields() -> &'static [Field] {
         let a = Around {
             towns: t.places.clone(),
             farms,
-            houses: t.solids.iter().filter(|s| !s.deck).chain(&t.due).map(|s| (s.at, s.along, s.half)).chain(t.graves.iter().flatten().map(|g| (g.at, g.along, g.half))).chain(city).collect(),
+            houses: t.houses().iter().filter(|s| !s.deck).chain(&t.due).map(|s| (s.at, s.along, s.half)).chain(t.graves.iter().flatten().map(|g| (g.at, g.along, g.half))).chain(city).collect(),
             ways: t.ways().collect(),
         };
         let maps = landmap::maps();

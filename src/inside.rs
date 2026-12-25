@@ -17,8 +17,8 @@ pub struct Made {
     hi: Vec3,
 }
 impl Made {
-    fn new(plan: Plan) -> Made {
-        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().filter(|p| p.stuff != houses::CLOTH).map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
+    pub fn new(plan: Plan) -> Made {
+        let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().filter(|p| p.stuff != houses::CLOTH && p.stuff != houses::RAIL).map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
         let (lo, hi) = solid.iter().fold((Vec3::MAX, Vec3::MIN), |a, b| (a.0.min(b.0), a.1.max(b.1)));
         Made { plan, solid, lo, hi }
     }
@@ -90,16 +90,64 @@ pub fn plan_of(k: u32) -> Option<&'static Made> {
     plans()?.get(k as usize)?.get().map(|b| &**b)
 }
 pub fn make(k: u32) -> Option<&'static Made> {
+    let m = raise(k)?;
+    // (in the city the whole storey: nobody can stand in a room whose neighbours are still of stone)
+    if let Some(f) = towns::get()?.flat(k).filter(|f| f.whole || f.of != crate::within::ALL) {
+        (f.from..f.to).for_each(|j| { open(f.lot, j, usize::MAX); });
+    }
+    Some(m)
+}
+fn raise(k: u32) -> Option<&'static Made> {
     let s = &towns::get()?.solids[k as usize];
     let i = s.inner?;
     let c = &plans()?[k as usize];
     if c.get().is_none() {
         let floor = s.floor();
         let ground = |x: f32, z: f32| { let p = s.at + s.turn(Vec2::new(x, z)).as_dvec2(); world::land_abs(p.x, p.y).0 - floor };
-        let _ = c.set(Box::new(Made::new(houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms)))));
+        let t = towns::get()?;
+        let plan = match (t.flat(k), crate::downtown::get()) {
+            // (outside the city stands on its own ground)
+            (Some(f), Some(c)) => houses::flat_plan(&c, f, &i, t.panes(k), &|x, z| { let p = s.at + s.turn(Vec2::new(x, z)).as_dvec2(); c.floor(c.mine(p)).unwrap_or_else(|| world::land_abs(p.x, p.y).0) - floor }),
+            _ => houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms)),
+        };
+        let _ = c.set(Box::new(Made::new(plan)));
         NEWS.fetch_add(1, Relaxed);
     }
     c.get().map(|b| &**b)
+}
+// The storeys of the city's houses that somebody at `p`, whose eyes are at `y`, may look or walk into: those round them where they are in a house, and
+// the ground floors along the street. The nearest first
+pub fn around(p: DVec2, y: f32) -> Vec<(u32, u8)> {
+    let Some(c) = crate::downtown::get() else { return vec![] };
+    let mut l: Vec<(f32, u32, u8)> = vec![];
+    for (gap, n) in c.houses_near(p, OPEN) {
+        let h = &c.walls.houses[n as usize];
+        let (j, top) = (((y - h.at[1]) / h.half[2]).floor(), h.half[3] - 1.0);
+        for k in 0..h.half[3] as u8 {
+            let off = (k as f32 - j.clamp(0.0, top)).abs();
+            if k == 0 && j < 2.0 || gap < 4.0 && off < 1.5 {
+                l.push((gap + off * 2.0, n, k));
+            }
+        }
+    }
+    l.sort_by(|a, b| a.0.total_cmp(&b.0));
+    l.into_iter().map(|a| (a.1, a.2)).take(12).collect()
+}
+const OPEN: f32 = 20.0;
+// Gives a storey of the city its rooms, `most` homes or businesses at a time, and opens the house there when all are made (downtown.rs): true then
+pub fn open(lot: u32, j: u8, most: usize) -> bool {
+    let (Some(t), Some(c)) = (towns::get(), crate::downtown::get()) else { return false };
+    if c.hollow(lot, j) {
+        return true;
+    }
+    let l = t.storey(lot, j);
+    l.iter().filter(|k| plan_of(**k).is_none()).take(most).for_each(|k| { raise(*k); });
+    let all = !l.is_empty() && l.iter().all(|k| plan_of(*k).is_some());
+    if all {
+        c.open(lot, j);
+        NEWS.fetch_add(1, Relaxed);
+    }
+    all
 }
 // how far a place is from the walls of a house, 0 in it
 pub fn gap(s: &Solid, p: DVec2) -> f32 {
@@ -109,20 +157,29 @@ pub fn gap(s: &Solid, p: DVec2) -> f32 {
 // the houses closer than r, the nearest first. Bridges are none
 pub fn near(p: DVec2, r: f32) -> Vec<(f32, u32)> {
     let mut l: Vec<(f32, u32)> = towns::near(p, r).iter().filter(|s| s.inner.is_some()).map(|s| (gap(s, p), s.k)).filter(|s| s.0 < r).collect();
+    // (in the city those that have rooms)
+    l.extend(towns::get().map_or(vec![], |t| t.flats_near(p, r)).into_iter().filter(|k| plan_of(*k).is_some()).map(|k| (gap(&towns::get().unwrap().solids[k as usize], p), k)).filter(|s| s.0 < r));
     l.sort_by(|a, b| a.0.total_cmp(&b.0));
     l
 }
 // where somebody is whose feet are there (as the simulation counts): which house, which storey, which of its rooms
 pub fn at(p: Vec2, y: f32) -> Option<(u32, usize, Option<usize>)> {
     let a = world::to_abs2(p);
-    towns::get()?.at(a).find_map(|s| {
+    let t = towns::get()?;
+    let found = |s: &Solid| {
         let (m, i, q) = (plan_of(s.k)?, s.inner?, s.mine(a));
         let h = y - s.floor();
         (q.x.abs() < s.half.x - 0.05 && q.y.abs() < s.half.y - 0.05 && h > -0.4 && y < s.eave).then(|| {
             let st = m.plan.storey(h, i.high).min(i.storeys as usize - 1);
             (s.k, st, m.plan.room_at(q, st))
         })
-    })
+    };
+    // (homes of the city lie wall to wall: it is the one with a room there)
+    t.flats_at(a).filter_map(found).find(|f| f.2.is_some()).or_else(|| t.at(a).find_map(found))
+}
+// What the view from above opens for somebody on storey `st` of k: in the city the whole house round their home, told by the first place in it
+pub fn opened(k: u32, st: usize) -> (u32, usize) {
+    towns::get().and_then(|t| t.flat(k).map(|f| (t.first_of(f.lot), st + f.from as usize))).unwrap_or((k, st))
 }
 // for the physics: the walls of the houses with rooms near a place, as boxes: middle, half its size, turned
 pub fn boxes(p: Vec2, r: f32) -> Vec<(Vec3, Vec3, Quat)> {
@@ -145,6 +202,89 @@ pub fn boxes(p: Vec2, r: f32) -> Vec<(Vec3, Vec3, Quat)> {
         }
     }
     o
+}
+
+// ---------------------------------------------------------------- lifts
+// The car of a house of the city that has one (within::has_lift). It comes to whoever stands before its door, and those in it send it on
+#[derive(Clone, Copy, Debug)]
+pub struct Car {
+    pub y: f32, // of its floor over that of the house
+    pub to: u8, // to this storey
+    speed: f32,
+}
+const FAST: f32 = 1.5; // metres in a second, and how much faster in each
+const STARTS: f32 = 0.9;
+const SILL: f32 = 0.30; // so far from a storey one still steps out
+static CARS: OnceLock<Mutex<HashMap<u32, Car>>> = OnceLock::new();
+fn cars() -> std::sync::MutexGuard<'static, HashMap<u32, Car>> {
+    CARS.get_or_init(Default::default).lock().unwrap()
+}
+pub fn car(k: u32) -> Option<Car> {
+    cars().get(&k).copied()
+}
+// the shaft at a place: whose, its middle, half of it, and where the place is from there
+fn shaft(p: Vec2, r: f32) -> Option<(&'static Solid, Vec2, Vec2)> {
+    let (t, a) = (towns::get()?, world::to_abs2(p));
+    let l = cars();
+    if l.is_empty() {
+        return None;
+    }
+    t.flats_at(a).filter(|s| l.contains_key(&s.k)).find_map(|s| {
+        let (lo, hi) = plan_of(s.k)?.plan.lift?;
+        let (half, q) = ((hi - lo) * 0.5, s.mine(a) - (lo + hi) * 0.5);
+        (q.abs() - half).max_element().lt(&r).then_some((s, half, q))
+    })
+}
+// its floor under somebody whose feet are not above `most`
+pub fn car_floor(p: Vec2, most: f32) -> Option<f32> {
+    let s = shaft(p, 0.0)?.0;
+    Some(car(s.k)?.y + s.floor()).filter(|y| *y <= most)
+}
+// Out of a shaft whose car is elsewhere, and not out of a car that is between two storeys
+pub fn shaft_out(p: Vec2, y: f32, r: f32) -> Vec2 {
+    let Some((s, half, q)) = shaft(p, r) else { return Vec2::ZERO };
+    let (Some(c), high) = (car(s.k), s.inner.map_or(3.0, |i| i.high)) else { return Vec2::ZERO };
+    let off = c.y - (y - s.floor());
+    if off.abs() > SILL + 0.1 {
+        return s.turn(towns::push_out(q, half, r));
+    }
+    let between = (c.y - (c.y / high).round() * high).abs() > SILL;
+    if between { s.turn(q.clamp(-(half - r), half - r) - q) } else { Vec2::ZERO }
+}
+// Somebody in it wants to go a storey up or down, or more if they ask again: where it goes now
+pub fn send(p: Vec2, y: f32, by: i32) -> Option<u8> {
+    let s = shaft(p, 0.0)?.0;
+    let mut l = cars();
+    let c = l.get_mut(&s.k).filter(|c| (c.y + s.floor() - y).abs() < 0.5)?;
+    c.to = (c.to as i32 + by).clamp(0, s.inner?.storeys as i32 - 1) as u8;
+    Some(c.to)
+}
+fn ride(dt: f32, who: &[Vec3]) {
+    let Some(t) = towns::get() else { return };
+    for p in who {
+        let a = world::to_abs2(Vec2::new(p.x, p.z));
+        for (s, (lo, hi)) in t.flats_at(a).filter_map(|s| Some((s, plan_of(s.k)?.plan.lift?))) {
+            let (q, high) = (s.mine(a), s.inner.unwrap().high);
+            let d = q - q.clamp(lo, hi);
+            let st = ((p.y - s.floor()) / high + 0.1).floor().max(0.0) as u8;
+            let mut l = cars();
+            let c = l.entry(s.k).or_insert(Car { y: 0.0, to: 0, speed: 0.0 });
+            // (who has just let it go does not call it back: it leaves with somebody in it)
+            let taken = who.iter().any(|p| { let q = s.mine(world::to_abs2(Vec2::new(p.x, p.z))); q.cmpgt(lo).all() && q.cmplt(hi).all() && (p.y - s.floor() - c.y).abs() < 0.5 });
+            if d.length() > 0.01 && d.length() < 1.3 && !taken && c.speed == 0.0 {
+                c.to = st;
+            }
+        }
+    }
+    for (k, c) in cars().iter_mut() {
+        let left = c.to as f32 * t.solids[*k as usize].inner.map_or(3.0, |i| i.high) - c.y;
+        c.speed = (c.speed + STARTS * dt).min(FAST).min((2.0 * STARTS * left.abs()).sqrt().max(0.05));
+        if left.abs() <= c.speed * dt {
+            (c.y, c.speed) = (c.y + left, 0.0);
+        } else {
+            c.y += left.signum() * c.speed * dt;
+        }
+    }
 }
 
 // ---------------------------------------------------------------- doors
@@ -212,6 +352,7 @@ const FAT: f32 = 0.27; // half as wide as somebody who pushes a leaf
 // all doors near the people for one picture. who: their feet
 pub fn swing(dt: f32, who: &[Vec3]) {
     let Some(t) = towns::get() else { return };
+    ride(dt, who);
     // whoever had the handle may be gone by now
     for l in leaves().values_mut().filter(|l| l.held) {
         l.rest += dt;
@@ -288,7 +429,7 @@ mod tests {
     }
     fn made(boxes: &[([f32; 2], [f32; 2])]) -> Made {
         let solid = boxes.iter().map(|b| (Vec3::new(b.0[0], 0.0, b.1[0]), Vec3::new(b.0[1], 2.5, b.1[1]))).collect();
-        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid, timed: vec![], who: (0, 0) })
+        Made::new(Plan { parts: vec![], rooms: vec![], gates: vec![], puts: vec![], flights: vec![], solid, ..Default::default() })
     }
     // as stage.out asks: twice
     fn put_out(m: &Made, p: Vec2, r: f32) -> Vec2 {

@@ -614,20 +614,16 @@ impl Errands {
             };
         }
         // ---- from where
-        let door = |k: u32| -> Option<(Vec2, DVec2)> {
-            let s = &t.solids[k as usize];
-            let (i, o) = paths::door(inside::make(k)?, s.inner?.half)?;
-            Some((i, s.at + s.turn(o).as_dvec2()))
-        };
+        let door = paths::way_out;
         let (from, at) = match e.from {
             From::Here { house, at } => (house, at),
             From::Doing(d) if d.house >= GROUND => (None, doings::ground(d.house)?.stand(e.who, 0).0),
             // they were in the first room, or before the house
             From::Doing(d) if !d.outside() || d.house == e.deed.house => {
-                let (i, _) = door(d.house)?;
+                let (i, ..) = door(d.house)?;
                 (Some((d.house, 0, i)), DVec2::ZERO)
             }
-            From::Doing(d) => (None, door(d.house)?.1),
+            From::Doing(d) => (None, door(d.house)?.2),
         };
         let mut route: Vec<Step> = vec![];
         let mut rooms = |route: &mut Vec<Step>, k: u32, a: (usize, Vec2), b: (usize, Vec2)| -> Option<()> {
@@ -640,14 +636,17 @@ impl Errands {
             _ => {
                 let mut start = at;
                 if let Some((k, st, p)) = from {
-                    let (i, o) = door(k)?;
+                    let (i, down, o) = door(k)?;
                     rooms(&mut route, k, (st, p), (0, i))?;
+                    route.extend(down);
                     start = o;
                 }
-                let stop = match (to, end) { (Some((k, ..)), _) => door(k)?.1, (_, Some(p)) => p, _ => return None };
+                let stop = match (to, end) { (Some((k, ..)), _) => door(k)?.2, (_, Some(p)) => p, _ => return None };
                 route.extend(paths::outside(start, stop, e.seed)?.into_iter().map(|at| Step { at, y: None }));
                 if let Some((k, st, p)) = to {
-                    rooms(&mut route, k, (0, door(k)?.0), (st, p))?;
+                    let (i, down, _) = door(k)?;
+                    route.extend(down.into_iter().rev());
+                    rooms(&mut route, k, (0, i), (st, p))?;
                 }
             }
         }
@@ -1348,7 +1347,9 @@ impl Folk {
                     continue;
                 }
                 let inside = n.part >= 1.0 && !n.deed.outside();
-                let gap = if inside { inside::gap(&t.solids[n.deed.house as usize], here) } else { far };
+                // (in the city homes lie one over the other: whoever is three storeys up is not near)
+                let over = |k: u32| if t.flat(k).is_some() { let s = &t.solids[k as usize]; (s.floor() - player.act_ground()).abs().min((s.eave - player.act_ground()).abs()) * 2.0 } else { 0.0 };
+                let gap = if inside { inside::gap(&t.solids[n.deed.house as usize], here) + over(n.deed.house) } else { far };
                 if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) && !crate::today::fallen(d.who) {
                     want.push((gap + if inside { 0.0 } else { 4.0 }, a, b));
                 }

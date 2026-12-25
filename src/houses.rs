@@ -3,7 +3,7 @@
 //   - the walls, floors and steps are boxes (`Part`), counted from the middle of the house: x along its front, y over its floor, z towards its back
 //   - towns.rs asks them for what is solid, rooms.rs draws them, stage.rs takes the doors from here
 // The windows and the front door come from the building kit (build.rs), which also gives them to the houses far away.
-use crate::build::{self, window};
+use crate::build::{self, window, Opening};
 use glam::{Vec2, Vec3};
 
 pub const THICK: f32 = 0.22; // the walls outside
@@ -23,9 +23,14 @@ pub const LEAF: u8 = 6; // a door that does not move, beside the one that does
 pub const POST: u8 = 7;
 // (8 is the handle of a door: rooms.rs)
 pub const CLOTH: u8 = 9; // curtains, rugs, pictures and small things (homely.rs): looked at, never bumped into
+pub const RAIL: u8 = 10; // a hand rail beside stairs, from one end of its box to the other; tone 1: it climbs to z less. Nobody bumps into it: its bars are enough
+const RAIL_THICK: f32 = 0.05;
 #[path = "homely.rs"]
 mod homely;
 pub use homely::now;
+#[path = "indoors.rs"]
+mod indoors;
+pub use indoors::{corner, flat_plan, flats, Flat, ROOMS};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use { Living, Kitchen, Bed, Bath, Store, Landing, Shop, Bar, Office, School, Ward, Work, Barn, Passage, Study }
@@ -77,6 +82,16 @@ pub struct Flight {
     pub up: Vec2,   // the way it climbs
     pub run: f32,
     pub storey: u8,
+    pub back: f32, // half way up it turns round and comes back beside itself: how far beside. 0: it goes straight on
+}
+impl Flight {
+    // where one stands before its lowest step, and after its last one
+    pub fn begin(&self) -> Vec2 {
+        self.foot - self.up * 0.42
+    }
+    pub fn end(&self) -> Vec2 {
+        if self.back > 0.0 { self.foot - self.up.perp() * self.back - self.up * 0.42 } else { self.foot + self.up * (self.run + 0.45) }
+    }
 }
 #[derive(Default, Debug)]
 pub struct Plan {
@@ -88,6 +103,7 @@ pub struct Plan {
     pub solid: Vec<(Vec3, Vec3)>, // the furniture, as boxes
     // what is there only at some hours (homely.rs: now), each with when. Only looked at
     pub timed: Vec<(u8, Part)>,
+    pub lift: Option<(Vec2, Vec2)>, // the shaft of one (inside::Car), as large as its car
     pub who: (u32, u8), // the seed and the trade, for asking what hour it is for them
 }
 // What a building tells about itself
@@ -130,6 +146,9 @@ struct Maker<'a> {
     d: Dice,
     dirty: Vec<(u8, Vec2, Vec2)>, // where nothing may stand: before doors, on stairs
     ways: usize, // so many of these are doors and stairs, the rest is furniture
+    now: u16,    // in a city the year it is, for what there is to buy; 0: anything
+    panes: Option<Vec<Opening>>, // the windows, where they do not follow from `i`
+    ones: Vec<usize>, // rooms in which one does everything
 }
 // a wall runs along x (true) at z = at, or along z at x = at
 #[derive(Clone, Copy)]
@@ -202,7 +221,6 @@ impl Maker<'_> {
     fn shell(&mut self, ground: &dyn Fn(f32, f32) -> f32) {
         let i = *self.i;
         let (hx, hz) = (i.half.x, i.half.y);
-        let firm = i.trade != HOME;
         let open = build::openings(&i);
         let xd = build::front_door(&open).at;
         let t = THICK * 0.5;
@@ -268,22 +286,25 @@ impl Maker<'_> {
                 self.wall(l, THICK, span, &holes, OUTER, st);
             }
         }
-        // steps down to the ground before the door
-        let wide = if firm { 1.2 } else { 0.75 };
-        let mut z = -hz;
-        self.part(Vec3::new(xd - wide, -i.deep, z - 0.55), Vec3::new(xd + wide, -0.03, z), STONE, 0, Use::Living);
+        self.steps_down(xd, -hz, i.deep, ground);
+    }
+    // steps down to the ground before the front door
+    fn steps_down(&mut self, xd: f32, front: f32, deep: f32, ground: &dyn Fn(f32, f32) -> f32) {
+        let wide = if self.i.trade != HOME { 1.2 } else { 0.75 };
+        let mut z = front;
+        self.part(Vec3::new(xd - wide, -deep, z - 0.55), Vec3::new(xd + wide, -0.03, z), STONE, 0, Use::Living);
         z -= 0.55;
         for k in 1..24 {
             let y = -0.03 - RISE * k as f32;
-            if ground(xd, z - 0.14) > y || y < -i.deep {
+            if ground(xd, z - 0.14) > y || y < -deep {
                 break;
             }
-            self.part(Vec3::new(xd - wide, -i.deep, z - 0.30), Vec3::new(xd + wide, y, z), STONE, 0, Use::Living);
+            self.part(Vec3::new(xd - wide, -deep, z - 0.30), Vec3::new(xd + wide, y, z), STONE, 0, Use::Living);
             // a rail at either side of a flight of more than two
             if ground(xd, z - 0.9) < y - RISE {
                 for s in [-1.0f32, 1.0] {
                     let x = xd + s * (wide + 0.04);
-                    self.part(Vec3::new(x - 0.025, -i.deep, z - 0.175), Vec3::new(x + 0.025, y + 0.9, z - 0.125), TRIM, 0, Use::Living);
+                    self.part(Vec3::new(x - 0.025, -deep, z - 0.175), Vec3::new(x + 0.025, y + 0.9, z - 0.125), TRIM, 0, Use::Living);
                     self.part(Vec3::new(x - 0.03, y + 0.86, z - 0.30), Vec3::new(x + 0.03, y + 0.92, z), TRIM, 0, Use::Living);
                 }
             }
@@ -305,7 +326,7 @@ impl Maker<'_> {
             self.part(Vec3::new(lo.x, y, lo.y), Vec3::new(hi.x, y + rise * (k + 1) as f32, hi.y), STAIR, st, Use::Living);
         }
         let run = tread * (n - 1) as f32;
-        self.p.flights.push(Flight { foot: foot + side * wide * 0.5, up, run, storey: st as u8 });
+        self.p.flights.push(Flight { foot: foot + side * wide * 0.5, up, run, storey: st as u8, back: 0.0 });
         let (a, b) = (foot, foot + up * run + side * wide);
         let (lo, hi) = (a.min(b), a.max(b));
         // nothing on it, before it or where it arrives
@@ -645,7 +666,7 @@ impl Maker<'_> {
         let near = |p: Vec2| p.cmpge(r.lo - 0.3).all() && p.cmple(r.hi + 0.3).all();
         let mut ends: Vec<Vec2> = self.p.gates.iter().filter(|g| g.storey == r.storey && near(g.mid())).map(|g| { let m = g.mid(); m + g.away * 0.45 * (mid - m).dot(g.away).signum() }).collect();
         for f in &self.p.flights {
-            let (a, b) = (f.foot - f.up * 0.4, f.foot + f.up * (f.run + 0.4));
+            let (a, b) = (f.foot - f.up * 0.4, if f.back > 0.0 { f.end() } else { f.foot + f.up * (f.run + 0.4) });
             ends.extend([(f.storey, a), (f.storey + 1, b)].iter().filter(|e| e.0 == r.storey && near(e.1)).map(|e| e.1));
         }
         if ends.len() < 2 {
@@ -818,6 +839,10 @@ impl Maker<'_> {
         let (n, w) = self.fields(side);
         let half = if side { self.i.half.y } else { self.i.half.x };
         let (a, b) = if side { (lo.y, hi.y) } else { (lo.x, hi.x) };
+        if let Some(l) = &self.panes {
+            let floor = r.storey as f32 * self.i.high;
+            return l.iter().any(|o| (o.face as u32, o.storey) == (f, r.storey) && a < o.at + o.half.x + 0.03 && b > o.at - o.half.x - 0.03 && floor + tall > o.y - o.half.y + 0.05);
+        }
         (0..n).any(|k| { let c = (k as f32 + 0.5) * w - half; a < c + 0.50 && b > c - 0.50 && window(self.i.key, f, k as u32, r.storey as u32) })
     }
     // a table somewhere in the open with chairs round it
@@ -886,12 +911,31 @@ impl Maker<'_> {
             let area = size.x * size.y;
             let more = |a: f32| (area / a) as usize;
             match r.what {
+                // one room for everything: the stove, the bed, the table, what one has in a chest
+                Use::Kitchen if self.ones.contains(&room) => {
+                    // (iron stoves came to the poor late)
+                    if self.now >= 1870 || !self.hearth(room) {
+                        self.against("stove", room, 0.6);
+                    }
+                    if self.i.facts.home.heads < 2 || area < 11.0 || self.against("bed_double", room, 0.3).is_none() {
+                        self.against("bed_single", room, 0.3);
+                    }
+                    self.table("table", "chair", 2, room);
+                    self.against("chest", room, 0.3);
+                    self.against(if area > 13.0 { "cupboard" } else { "shelf" }, room, 0.4);
+                    self.against("washstand", room, 0.4);
+                    self.against("bucket", room, 0.0);
+                    self.against("broom", room, 0.0);
+                }
                 Use::Kitchen => {
-                    self.against("stove", room, 0.6);
-                    self.against("sink", room, 0.5);
+                    if self.now == 0 || self.now >= 1870 || !self.hearth(room) {
+                        self.against("stove", room, 0.6);
+                    }
+                    // (water came to the sink with the pipes, cold came in a box later still)
+                    self.against(if self.now == 0 || self.now >= 1880 { "sink" } else { "washstand" }, room, 0.5);
                     self.against("kitchen_counter", room, 0.5);
                     self.against("cupboard", room, 0.5);
-                    if self.d.next() < 0.55 {
+                    if self.d.next() < 0.55 && (self.now == 0 || self.now >= 1935) {
                         self.against("fridge", room, 0.6);
                     }
                     // (a kitchen one lives in, with a table for all: only a plan of a new world has one so large)
@@ -1111,7 +1155,7 @@ pub fn plan_for(i: &Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Pla
 // the rooms and their furniture, before anything makes them the household's own
 fn furnished<'a>(i: &'a Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Maker<'a> {
     use worldsim::people::trades::*;
-    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0 };
+    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0, now: 0, panes: None, ones: vec![] };
     m.shell(ground);
     let hall = matches!(i.trade as usize, FARM | HERDS | BOATS | WOODS | QUARRY | MINE | COLLIERY | WEAVER | SMITH | JOINER | BREWER | ENGINES | BUILDER | CARTER | GARAGE | PLANT);
     if i.trade != HOME && hall {

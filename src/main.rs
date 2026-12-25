@@ -19,6 +19,7 @@ mod creator;
 mod daylight;
 mod gi;
 mod houses;
+mod within;
 mod doings;
 mod folk;
 mod held;
@@ -1073,7 +1074,7 @@ impl Renderer {
             h.pick(cam.pos.as_dvec3(), vp, 8000.0);
             if let Some(y) = &self.yards { y.pick(cam.pos.as_dvec3(), vp, 2) }
             if let Some(r) = &self.rooms {
-                r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)));
+                r.prepare(q, h, cam.pos, vp, gl.cam_up[3], self.focus.get().unwrap_or(glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)), self.cut.get());
             }
             self.lamps.prepare(q, cam.pos);
         }
@@ -1591,7 +1592,7 @@ impl Renderer {
                 });
             }
             if let Some(h) = &self.homes {
-                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } if let Some(y) = &self.yards { y.draw(p) } });
+                sub("homes", !trees, false, &mut |p| { h.draw(p); if let Some(r) = &self.rooms { r.draw(p) } h.glass(p); if let Some(y) = &self.yards { y.draw(p) } });
             }
             if let Some(x) = &self.country {
                 sub("country", !trees && self.homes.is_none(), false, &mut |p| x.draw(p));
@@ -3823,6 +3824,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if sc.hunger.dead() {
                 return;
             }
+            // in a lift: a storey up or down
+            if let (Some(by), true) = (match p { Press::Use => Some(1), Press::Down => Some(-1), _ => None }, sc.on_their_feet()) {
+                if let Some(st) = inside::send(sc.place, sc.act_ground(), by) {
+                    self.last_key = Some((key.to_string(), format!("Floor {st}"), self.t0.elapsed().as_secs_f32()));
+                    return;
+                }
+            }
             // somebody stands before them: they are spoken to
             if let (Press::Use, true) = (p, sc.act.hands.idle() && sc.on_their_feet()) {
                 if let Some(k) = folk::before(&self.npcs, sc) {
@@ -5159,7 +5167,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         let r = self.r.as_ref().unwrap();
                         r.touch.set(touch);
                         r.focus.set(self.player.as_ref().map(|p| world::to_abs2(p.0.place)).filter(|p| towns::off(*p, glam::DVec2::new(cam.pos.x as f64, cam.pos.z as f64)).length() < 90.0));
-                        self.above.inside(self.player.as_ref().and_then(|p| inside::at(p.0.place, p.0.act.ground())).map(|i| (i.0, i.1)), dt);
+                        self.above.inside(self.player.as_ref().and_then(|p| inside::at(p.0.place, p.0.act.ground())).map(|i| inside::opened(i.0, i.1)), dt);
                         r.cut.set(match &self.player {
                             Some((sc, _)) if over => self.above.cut(sc.world_hips(), sc.act.ground(), cam.pos),
                             _ => Default::default(),

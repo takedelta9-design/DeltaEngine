@@ -50,6 +50,15 @@ fn town_rel(p: vec3<f32>) -> vec3<f32> {
     d -= vec3<f32>(1.0, 0.0, 1.0) * round(d * (1.0 / 262144.0)) * 262144.0;
     return d + p;
 }
+// Seen from above: a place between the camera and the player is open in a narrow circle, and nothing hangs before the lens (cut_k in common.wgsl)
+fn city_cut(rel: vec3<f32>, pix: vec2<f32>) -> bool {
+    let l = length(g.cut.xyz);
+    let d = g.cut.xyz / l;
+    let along = dot(rel, d);
+    let off = length(rel - d * along) * l / max(along, 0.1);
+    let keep = 1.0 - 0.94 * (1.0 - smoothstep(l - 1.2, l - 0.5, along)) * (1.0 - smoothstep(1.7, 3.1, off)) * smoothstep(0.2, 0.6, rel.y - g.cut2.x);
+    return ign(pix) >= min(keep, smoothstep(2.0, 5.0, along) + 0.001);
+}
 fn turned(p: vec3<f32>, cs: vec2<f32>) -> vec3<f32> { return vec3<f32>(cs.x * p.x - cs.y * p.z, p.y, cs.y * p.x + cs.x * p.z); }
 fn dice(p: vec2<f32>) -> f32 { return hash2(vec2<i32>(floor(p))); }
 fn die_u(x: u32, n: u32) -> f32 { return f32(hash_u(x ^ (n * 0x9e3779b9u)) >> 8u) * (1.0 / 16777216.0); }

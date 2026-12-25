@@ -2,7 +2,7 @@
 // from how rich the household is (build::Facts), who is in it and what they do. All of it comes after the furniture and moves nothing that can hold
 // things, so that what a saved game keeps in a cupboard is still in that cupboard. What is made of CLOTH here is only looked at: nobody bumps into it.
 use super::*;
-use super::CLOTH;
+use super::{CLOTH, STONE};
 use worldsim::people::trades::*;
 
 // how well off, as far as one sees it in a room. finish.wgsl has the same steps for the walls
@@ -162,7 +162,8 @@ impl Maker<'_> {
     }
     fn curtains(&mut self, t: u8, tone: u8, kitchen_tone: u8) {
         let i = *self.i;
-        for o in build::openings(&i).iter().filter(|o| o.kind == build::WINDOW) {
+        let open = self.panes.clone().unwrap_or_else(|| build::openings(&i));
+        for o in open.iter().filter(|o| o.kind == build::WINDOW) {
             let st = o.storey as usize;
             let (hw, lo, hi) = (o.half.x, o.y - o.half.y, o.y + o.half.y);
             let in_room = |r: &Room| {
@@ -255,6 +256,37 @@ impl Maker<'_> {
                 slab(Vec2::new(e - 0.006, at.y - h.y - 0.02), Vec2::new(e + 0.006, at.y + h.y + 0.02), top - 0.17, top);
             }
         }
+    }
+    // an open fire under a chimney of stone, a beam over it with what one wants at hand
+    pub fn hearth(&mut self, room: usize) -> bool {
+        let r = self.p.rooms[room];
+        let top = self.i.high - 0.22;
+        let Some((turn, c)) = self.bare_wall(room, 1.75, (0.0, top)) else { return false };
+        let (st, base) = (r.storey as usize, r.storey as f32 * self.i.high);
+        let at = |a: (f32, f32), y: (f32, f32), off: (f32, f32)| {
+            let (a, y) = ((c + a.0, c + a.1), (base + y.0, base + y.1));
+            match turn & 3 {
+                2 => (Vec3::new(a.0, y.0, r.lo.y + off.0), Vec3::new(a.1, y.1, r.lo.y + off.1)),
+                0 => (Vec3::new(a.0, y.0, r.hi.y - off.1), Vec3::new(a.1, y.1, r.hi.y - off.0)),
+                3 => (Vec3::new(r.hi.x - off.1, y.0, a.0), Vec3::new(r.hi.x - off.0, y.1, a.1)),
+                _ => (Vec3::new(r.lo.x + off.0, y.0, a.0), Vec3::new(r.lo.x + off.1, y.1, a.1)),
+            }
+        };
+        for (a, y, off) in [((-0.80, -0.54), (0.0, 1.14), (0.0, 0.50)), ((0.54, 0.80), (0.0, 1.14), (0.0, 0.50)), ((-0.64, 0.64), (1.30, top), (0.0, 0.42)), ((-0.84, 0.84), (0.0, 0.035), (0.0, 0.78))] {
+            let (lo, hi) = at(a, y, off);
+            self.part(lo, hi, STONE, st, Use::Living);
+        }
+        let (lo, hi) = at((-0.88, 0.88), (1.14, 1.30), (0.0, 0.57));
+        self.part(lo, hi, STAIR, st, Use::Living);
+        // soot, two irons, what burns, a pot on its hook, two jugs on the beam
+        for (a, y, off, tone) in [((-0.54, 0.54), (0.035, 1.14), (0.0, 0.03), IRON), ((-0.26, -0.23), (0.035, 0.24), (0.10, 0.42), IRON), ((0.23, 0.26), (0.035, 0.24), (0.10, 0.42), IRON), ((-0.36, 0.34), (0.14, 0.23), (0.14, 0.23), BROWN), ((-0.30, 0.38), (0.14, 0.22), (0.27, 0.35), WOOD),
+            ((-0.24, 0.27), (0.23, 0.30), (0.20, 0.27), IRON), ((-0.006, 0.006), (0.66, 1.14), (0.22, 0.232), IRON), ((-0.13, 0.13), (0.44, 0.66), (0.10, 0.36), IRON), ((-0.62, -0.50), (1.30, 1.48), (0.43, 0.54), OCHRE), ((-0.40, -0.31), (1.30, 1.42), (0.44, 0.53), WHITE)] {
+            let (lo, hi) = at(a, y, off);
+            self.cloth(lo, hi, tone, st);
+        }
+        let (lo, hi) = at((-0.88, 0.88), (0.0, 1.0), (0.0, 1.05));
+        self.dirty.push((r.storey, Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z)));
+        true
     }
     // small framed photographs in a row, or one large picture in a gilt frame
     fn frames(&mut self, room: usize, many: usize, large: bool) {

@@ -38,7 +38,7 @@ const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [
 fn views(scene: &str) -> Vec<&'static str> {
     match scene {
         "city" => CITY.iter().map(|c| c.0).collect(),
-        "plan" => plans::SPOTS.to_vec(),
+        "plan" => [&plans::SPOTS[..], &houses::ROOMS[..]].concat(),
         s if s.starts_with("city") => plans::SPOTS.to_vec(),
         _ => VIEWS.to_vec(),
     }
@@ -797,7 +797,10 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     let focus = at3(s.focus, 0.0);
     let hips = focus + Vec3::Y * house.filter(|_| made.is_some()).map_or(0.9, |h| h.floor() - focus.y + 0.9);
     let mut above = above::Above::new(true);
+    // (one of the rooms of the city)
+    let room = city.and_then(|_| houses::corner(view));
     let (eye, fwd, fov, cut) = match view {
+        _ if room.is_some() => { let (a, b) = room.unwrap(); (a, (b - a).normalize(), 78.0, [[0.0; 4]; 2]) }
         _ if city.is_some() => {
             let (from, c) = (at3(s.eye.0, s.eye.1), city.unwrap());
             (from, (at3(s.eye.2, c.3) - from).normalize(), c.4, [[0.0; 4]; 2])
@@ -894,7 +897,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     yards.pick(eye.as_dvec3(), vp, usize::MAX);
     // (new houses get their rooms a few at a time)
     for _ in 0..80 {
-        rooms.prepare(q, &homes, eye, vp, tan, s.focus.as_dvec2());
+        rooms.prepare(q, &homes, eye, vp, tan, room.map_or(s.focus, |r| Vec2::new(r.0.x, r.0.z)).as_dvec2(), [[0.0; 4]; 2]);
     }
 
     // ---- shadows, the scene, the sky
@@ -916,6 +919,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &msaa, depth_slice: None, resolve_target: Some(&scene_view), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: dark(&depth, 0.0), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         homes.draw(&mut p);
         rooms.draw(&mut p);
+        homes.glass(&mut p);
         if let Some(x) = &fields {
             x.draw(&mut p);
         }
