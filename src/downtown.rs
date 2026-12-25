@@ -1,17 +1,20 @@
 // The living modern city on the card and underfoot: the ground of its streets (streets.rs, streets.wgsl), what stands along them (stands.rs, kit.rs,
 // kit.wgsl), all of it out of one `City` of the world maker, or of its small sample.
-//   What there is once: `Town` (the plan and what follows from it, for everybody) and `Drawn` (the same on the card).
+//   What there is once: `Town` (the plan and what follows from it, for everybody) and `Drawn` (the same on the card). A city changes from year to year:
+//   `change` puts another one in its place, whoever still holds the old one keeps it until then.
 //   What each camera has of its own: `Eye`, which knows what that camera sees. pick, then shade and draw.
 // Places in here count from the middle of the city, in metres, so that they are as fine at the edge of the world as in its middle.
 use super::*;
 use crate::kit::{self, Kind};
 use crate::stands::{self, Stands, Thing};
-use crate::streets::{self, Level, Plan, Told, Vert, SQUARE};
+use crate::streets::{self, Feet, Level, Plan, Told, Vert, SQUARE};
 use crate::surfaces::Surfaces;
+pub use crate::streets::Under;
 use crate::towns::Look3;
-use glam::{DVec2, Vec2};
+use glam::{DVec2, Quat, Vec2};
 use std::cell::RefCell;
 use std::ops::Range;
+use std::sync::{Arc, RwLock};
 use worldsim::city::City;
 
 pub struct Town {
@@ -20,38 +23,43 @@ pub struct Town {
     pub level: Level,
     pub plan: Plan,
     pub stands: Stands,
-    ground: Net<[u32; 3]>, // the ground for feet
+    ground: Feet,          // the ground for feet
     solid: Net<u32>,       // which things one can bump into
 }
-static TOWN: std::sync::OnceLock<Option<Town>> = std::sync::OnceLock::new();
-pub fn get() -> Option<&'static Town> {
-    TOWN.get()?.as_ref()
+static TOWN: RwLock<Option<Arc<Town>>> = RwLock::new(None);
+pub fn get() -> Option<Arc<Town>> {
+    TOWN.read().unwrap().clone()
 }
 // the city of this world, if the world maker has made one
 pub fn load() {
-    TOWN.get_or_init(|| {
-        let dir = landmap::dir();
-        let dir: &std::path::Path = dir.as_ref();
-        if !dir.join("city.bin").exists() {
-            return None;
+    let dir = landmap::dir();
+    let dir: &std::path::Path = dir.as_ref();
+    if get().is_some() || !dir.join("city.bin").exists() {
+        return;
+    }
+    let t0 = Instant::now();
+    match City::read(dir) {
+        Ok(c) if c.nodes.is_empty() || c.streets.is_empty() => eprintln!("the city of this world has no streets, so there is none"),
+        Ok(c) => {
+            let t = Town::new(c, DVec2::ZERO);
+            println!("city: {} buildings, {} streets, {} things along them, after {:.1} s", t.city.lots.len(), t.city.streets.len(), t.stands.all.len(), t0.elapsed().as_secs_f32());
+            change(t);
         }
-        let t0 = Instant::now();
-        match City::read(dir) {
-            Ok(c) => {
-                let t = Town::new(c, DVec2::ZERO);
-                println!("city: {} buildings, {} streets, {} things along them, after {:.1} s", t.city.lots.len(), t.city.streets.len(), t.stands.all.len(), t0.elapsed().as_secs_f32());
-                Some(t)
-            }
-            Err(e) => {
-                eprintln!("no city in this world: {e}");
-                None
-            }
-        }
-    });
+        Err(e) => eprintln!("no city in this world: {e}"),
+    }
+}
+// Another one, or the same some years later. `Town::new` takes a second or two for a large one: best on a thread. Afterwards `towns::Homes::renew` brings it onto the card
+pub fn change(t: Town) {
+    *TOWN.write().unwrap() = Some(Arc::new(t));
 }
 // one made by hand, its middle at `at`
 pub fn set(c: City, at: DVec2) {
-    let _ = TOWN.set(Some(Town::new(c, at)));
+    change(Town::new(c, at));
+}
+// how high one stands there, on the land or on what the city has laid on it. A place as the simulation counts them
+pub fn ground(x: f32, z: f32) -> f32 {
+    let land = world::terrain_h(x, z);
+    get().and_then(|t| t.floor(t.mine(world::to_abs2(Vec2::new(x, z))))).map_or(land, |h| h.max(land))
 }
 
 // what lies where, by squares
@@ -73,7 +81,8 @@ impl<T: Copy> Net<T> {
 }
 
 impl Town {
-    fn new(mut city: City, at: DVec2) -> Town {
+    // from what the world maker wrote; its places count from `at`
+    pub fn new(mut city: City, at: DVec2) -> Town {
         // the middle, in whole metres
         let (lo, hi) = city.nodes.iter().fold((DVec2::MAX, DVec2::MIN), |(a, b), n| { let p = DVec2::new(n.at.0 as f64, n.at.1 as f64); (a.min(p), b.max(p)) });
         let mid = ((lo + hi) * 0.5).round();
@@ -85,14 +94,10 @@ impl Town {
         city.districts.iter_mut().for_each(|d| by(&mut d.at));
         let org = at + mid;
         let half = ((hi - lo) * 0.5).as_vec2() + 60.0;
-        let level = Level::new(-half, half, &|p| world::land_abs(org.x + p.x as f64, org.y + p.y as f64).0);
+        let level = Level::new(-half, half, move |p| world::land_abs(org.x + p.x as f64, org.y + p.y as f64));
         let plan = streets::plan(&city, &level);
         let stands = stands::stands(&city, &plan, &level);
-        let m = &plan.mesh;
-        let ground = Net::of(m.i.chunks(3).filter(|t| m.v[t[0] as usize].tag & 255 != streets::EDGE).map(|t| {
-            let q = [0, 1, 2].map(|k| { let a = m.v[t[k] as usize].at; Vec2::new(a[0], a[2]) });
-            (q[0].min(q[1]).min(q[2]), q[0].max(q[1]).max(q[2]), [t[0], t[1], t[2]])
-        }));
+        let ground = Feet::of(&plan.mesh);
         let solid = Net::of(stands.all.iter().enumerate().filter(|(_, t)| kit::tall(t.0) > 0.0).map(|(k, (kind, t))| {
             let (p, r) = (Vec2::new(t.at[0], t.at[2]), kit::footprint(*kind).length() * t.size + 0.6);
             (p - r, p + r, k as u32)
@@ -106,18 +111,13 @@ impl Town {
     // ---- for feet
     // how high the ground of the city lies there, where it has any
     pub fn floor(&self, p: Vec2) -> Option<f32> {
-        let m = &self.plan.mesh;
-        self.ground.at(p).iter().filter_map(|t| {
-            let [a, b, c] = t.map(|k| Vec3::from(m.v[k as usize].at));
-            let flat = |v: Vec3| Vec2::new(v.x, v.z);
-            let (u, v, w) = (flat(b - a), flat(c - a), p - flat(a));
-            let d = u.perp_dot(v);
-            if d.abs() < 1e-7 {
-                return None;
-            }
-            let (s, t) = (w.perp_dot(v) / d, u.perp_dot(w) / d);
-            (s >= -1e-4 && t >= -1e-4 && s + t <= 1.0002).then(|| a.y + (b.y - a.y) * s + (c.y - a.y) * t)
-        }).max_by(f32::total_cmp)
+        self.ground.top(&self.plan.mesh, p, f32::MAX)
+    }
+    // what it is made of there, for wheels, hooves and the sound of steps; None: the land itself
+    #[allow(dead_code)] // (nobody drives yet)
+    pub fn under(&self, p: Vec2) -> Option<Under> {
+        let (_, tag) = self.ground.under(&self.plan.mesh, p, f32::MAX)?;
+        Some(streets::made_of(&self.city, tag))
     }
     // a thing one can bump into: its middle, the way it lies, half of it, from what height to what height
     fn body(&self, k: u32) -> (Vec2, Vec2, Vec2, f32, f32) {
@@ -144,12 +144,91 @@ impl Town {
     // how far along a ray the first thing is
     pub fn hit(&self, o: Vec3, d: Vec3, far: f32) -> Option<f32> {
         let mut best = None;
-        for k in self.solid.at(Vec2::new(o.x, o.z)) {
-            let b = self.body(*k);
-            let (q, w) = (b.1.back(Vec2::new(o.x, o.z) - b.0), b.1.back(Vec2::new(d.x, d.z)));
-            best = towns::into_box(Vec3::new(q.x, o.y, q.y), Vec3::new(w.x, d.y, w.y), Vec3::new(-b.2.x, b.3, -b.2.y), Vec3::new(b.2.x, b.4, b.2.y), best.unwrap_or(far)).or(best);
+        let mut last = None;
+        // (through every square on the way)
+        let flat = Vec2::new(d.x, d.z).length();
+        let n = (far.min(200.0) * flat / (CELL * 0.5)).ceil() as usize;
+        for i in 0..=n {
+            let t = if flat > 0.0 { i as f32 * CELL * 0.5 / flat } else { 0.0 };
+            let p = Vec2::new(o.x + d.x * t, o.z + d.z * t);
+            let c = (p / CELL).floor();
+            if last == Some(c) {
+                continue;
+            }
+            last = Some(c);
+            for k in self.solid.at(p) {
+                let b = self.body(*k);
+                let (q, w) = (b.1.back(Vec2::new(o.x, o.z) - b.0), b.1.back(Vec2::new(d.x, d.z)));
+                best = towns::into_box(Vec3::new(q.x, o.y, q.y), Vec3::new(w.x, d.y, w.y), Vec3::new(-b.2.x, b.3, -b.2.y), Vec3::new(b.2.x, b.4, b.2.y), best.unwrap_or(far)).or(best);
+            }
+            if best.is_some_and(|b| b < t) {
+                break;
+            }
         }
         best
+    }
+    // all it covers, as rows as wide as `half` twice: there grows no grass and no tree of the land (towns::pack)
+    pub fn paved(&self) -> Vec<(DVec2, DVec2, f32)> {
+        const WIDE: f32 = 8.0;
+        let (c, half) = (&self.plan.cover, WIDE * 0.5 + 0.8);
+        let n = (c.size() / WIDE).ceil();
+        let at = |i: i32, j: i32| c.lo + Vec2::new(i as f32 + 0.5, j as f32 + 0.5) * WIDE;
+        let has = |i: i32, j: i32| [(0.0, 0.0), (3.0, 3.0), (-3.0, 3.0), (3.0, -3.0), (-3.0, -3.0)].iter().any(|d| c.has(at(i, j) + Vec2::new(d.0, d.1)));
+        let mut o = vec![];
+        for j in 0..n.y as i32 {
+            let mut from = None;
+            for i in 0..=n.x as i32 {
+                let here = i < n.x as i32 && has(i, j);
+                // (none longer than a map of what is built can say)
+                if let Some(f) = from.filter(|f| !here || i - f >= 32) {
+                    o.push((self.org + at(f, j).as_dvec2(), self.org + at(i - 1, j).as_dvec2(), half));
+                    from = None;
+                }
+                if here && from.is_none() {
+                    from = Some(i);
+                }
+            }
+        }
+        o
+    }
+    // what stands near a place, for the physics: middle, half its size, turned (inside::boxes). at: as the simulation counts places
+    pub fn boxes(&self, at: Vec2, r: f32, o: &mut Vec<(Vec3, Vec3, Quat)>) {
+        let p = self.mine(world::to_abs2(at));
+        let mut have = vec![];
+        for i in -(r / CELL).ceil() as i32..=(r / CELL).ceil() as i32 {
+            for j in -(r / CELL).ceil() as i32..=(r / CELL).ceil() as i32 {
+                have.extend(self.solid.at(p + Vec2::new(i as f32, j as f32) * CELL));
+            }
+        }
+        have.sort();
+        have.dedup();
+        for b in have.iter().map(|k| self.body(*k)).filter(|b| b.0.distance(p) < r + b.2.length()) {
+            let m = at + b.0 - p;
+            o.push((Vec3::new(m.x, (b.3 + b.4) * 0.5, m.y), Vec3::new(b.2.x, (b.4 - b.3) * 0.5, b.2.y), Quat::from_rotation_y(-b.1.y.atan2(b.1.x))));
+        }
+    }
+    // what throws a shadow where rays are traced, the nearest first: crowns and trunks of trees, shelters, cabinets. See towns::rayed, which has the shapes
+    pub fn rayed(&self, eye: DVec2, half: f32, most: usize, o: &mut Vec<(usize, [f32; 12], u32)>) {
+        let me = self.mine(eye);
+        let mut l: Vec<(f32, &(Kind, Thing))> = self.stands.all.iter().filter(|t| kit::crown(t.0).is_some() || kit::tall(t.0) > 1.0 && kit::footprint(t.0).max_element() > 0.3).map(|t| (Vec2::new(t.1.at[0], t.1.at[2]).distance(me), t)).filter(|t| t.0 < half).collect();
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, (kind, t)) in l {
+            let (x, z) = ((eye.x + (t.at[0] - me.x) as f64) as f32, (eye.y + (t.at[2] - me.y) as f64) as f32);
+            let mut put = |hx: f32, hz: f32, y0: f32, high: f32, turn: f32, tag: u32| { let (s, c) = turn.sin_cos(); o.push((0, [c * hx, 0.0, -s * hz, x, 0.0, high, 0.0, t.at[1] + y0, s * hx, 0.0, c * hz, z], tag)) };
+            match kit::crown(*kind) {
+                // (two boxes across one another are round enough for a shadow)
+                Some((wide, low, high)) => {
+                    let (w, tag) = (wide * t.size, towns::ray_tag([0.05, 0.10, 0.03]));
+                    put(w * 0.80, w * 0.80, low * t.size, (high - low) * t.size, t.turn, tag);
+                    put(w * 0.68, w * 0.68, (low - 0.5) * t.size, (high - low + 1.0) * t.size, t.turn + 0.785, tag);
+                    put(0.13 * t.size, 0.13 * t.size, 0.0, low * t.size, t.turn, towns::ray_tag([0.10, 0.08, 0.06]));
+                }
+                None => { let f = kit::footprint(*kind) * t.size; put(f.x, f.y, 0.0, kit::tall(*kind) * t.size, t.turn, towns::ray_tag([0.2, 0.2, 0.2])) }
+            }
+            if o.len() + 3 > most {
+                break;
+            }
+        }
     }
 }
 // what `rotate` does, undone
@@ -250,7 +329,8 @@ pub const NAME: (usize, usize) = (256, 56); // of one, in points
 fn names(gpu: &Gpu, l: &[String]) -> wgpu::TextureView {
     let bold = ["C:/Windows/Fonts/seguisb.ttf", "C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
     let font = bold.iter().chain(&ui_gpu::FONTS).find_map(|f| std::fs::read(f).ok()).and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok());
-    let rows = l.len().div_ceil(8).max(1);
+    // (no higher than any card can have it)
+    let rows = l.len().div_ceil(8).clamp(1, 8192 / NAME.1);
     let (w, h) = (NAME.0 * 8, (rows * NAME.1).next_multiple_of(64));
     let mut px = vec![0u8; w * h];
     for (k, s) in l.iter().enumerate().take(8 * (8192 / NAME.1)) {
@@ -333,7 +413,7 @@ struct Uniform {
     sky: [f32; 4],
 }
 pub struct Drawn {
-    town: &'static Town,
+    town: Arc<Town>,
     kit: kit::Kit,
     surfaces: Surfaces,
     uniform: wgpu::Buffer,
@@ -371,6 +451,7 @@ fn entry(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindGroupEn
 impl Drawn {
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Drawn> {
         let town = get()?;
+        let c = &town.city;
         let d = &gpu.device;
         let mut bytes = Surfaces::bytes();
         let mut init = |label, data: &[u8], usage| { bytes += data.len() as u64; d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: if data.is_empty() { &[0u8; 64] } else { data }, usage }) };
@@ -391,8 +472,7 @@ impl Drawn {
         let mut v: Vec<Vert> = Vec::with_capacity(m.v.len());
         let i: Vec<u32> = l3.iter().flat_map(|t| t.1).map(|k| { let o = &mut order[k as usize]; if *o == u32::MAX { *o = v.len() as u32; v.push(m.v[k as usize]) } *o }).collect();
         let ground = (init("city ground", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX), init("city ground triangles", bytemuck::cast_slice(&i), wgpu::BufferUsages::INDEX));
-        let c = &town.city;
-        let told: Vec<Told> = c.streets.iter().zip(&town.plan.laid).enumerate().map(|(k, (s, l))| streets::told_street(s, l, k as u32)).chain(c.lots.iter().map(streets::told_yard)).chain(c.areas.iter().enumerate().map(|(k, a)| streets::told_area(a, k as u32))).collect();
+        let told: Vec<Told> = c.streets.iter().zip(&town.plan.laid).enumerate().map(|(k, (s, l))| streets::told_street(s, l, k as u32)).chain(c.lots.iter().map(|l| streets::told_yard(l, c.year))).chain(c.areas.iter().enumerate().map(|(k, a)| streets::told_area(a, k as u32))).collect();
         let ways = init("city ways", bytemuck::cast_slice(&told), wgpu::BufferUsages::STORAGE);
         let first = init("city ways begin", bytemuck::cast_slice(&[c.streets.len() as u32, (c.streets.len() + c.lots.len()) as u32, 0, 0]), wgpu::BufferUsages::UNIFORM);
         // ---- the things, by squares as well
@@ -441,12 +521,16 @@ impl Drawn {
         let pipe_kit_sun = pipe("city things near shadow", &thing, "vs_kit_sun", Some("fs_kit_dark"), &kb, dark(Default::default()));
         Some(Drawn { town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
     }
+    // is it still the one everybody walks in
+    pub fn stale(&self) -> bool {
+        get().is_none_or(|t| !Arc::ptr_eq(&t, &self.town))
+    }
     // what all of it takes on the card
     pub fn bytes(&self) -> u64 {
         self.bytes
     }
     // the light of the city: what every surface of it asks for (city.wgsl)
-    pub fn light(&self) -> Vec<wgpu::BindGroupEntry<'_>> {
+    fn light(&self) -> Vec<wgpu::BindGroupEntry<'_>> {
         let tv = wgpu::BindingResource::TextureView;
         let mut l = vec![entry(300, self.uniform.as_entire_binding()), entry(301, self.lamps.as_entire_binding()), entry(302, self.cells.as_entire_binding()), entry(307, tv(&self.sky))];
         l.extend(self.surfaces.entries());
@@ -646,9 +730,9 @@ impl Eye {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // across a street and along it there is ground everywhere, with a step at the kerb that anybody can take; a parked car is in the way
+    // across a street and along it there is ground everywhere, with a step at the kerb that anybody can take
     #[test]
-    fn feet_and_cars() {
+    fn feet_and_things() {
         look::test_land();
         let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0));
         let at = |p: Vec2| t.floor(p).unwrap_or_else(|| panic!("no ground at {p:?}"));
@@ -658,15 +742,24 @@ mod tests {
         };
         // over a street away from its crossings, over all the stripes there are, and through the middle of a crossing
         let (kerb, open) = (steps(Vec2::new(60.0, -60.0), Vec2::new(60.0, -28.0)), steps(Vec2::new(-20.0, -44.0), Vec2::new(20.0, -44.0)));
-        let stripes: Vec<f32> = t.city.streets.iter().zip(&t.plan.laid).flat_map(|(s, l)| (0..2).filter_map(|e| l.walk(e)).map(move |(a, b)| { let u = s.half + s.pave - 0.1; (streets::place(s, -u, (a + b) * 0.5), streets::place(s, u, (a + b) * 0.5)) })).map(|(a, b)| steps(a, b)).collect();
+        let stripes: Vec<f32> = t.city.streets.iter().zip(&t.plan.laid).flat_map(|(s, l)| (0..2).filter_map(|e| l.stripes(e)).map(move |(a, b)| { let u = s.half + s.pave - 0.1; (streets::place(s, -u, (a + b) * 0.5), streets::place(s, u, (a + b) * 0.5)) })).map(|(a, b)| steps(a, b)).collect();
         let let_down = stripes.iter().copied().fold(0.0, f32::max);
         println!("the kerb {kerb:.3} m, let down {let_down:.3} m at {} places, on the crossing {open:.3} m", stripes.len());
         assert!((0.11..0.16).contains(&kerb) && stripes.len() > 20 && let_down < 0.05 && open < 0.02);
-        let (k, car) = t.stands.all.iter().enumerate().find(|(_, c)| c.0 == Kind::Hatch).expect("a car");
-        let p = Vec2::new(car.1.at[0], car.1.at[2]);
+        // what stands there is in the way of people, of rays from above and from far beside it, and of falling things
+        let (k, one) = t.stands.all.iter().enumerate().find(|(_, c)| c.0 == Kind::Cabinet).expect("a cabinet");
+        let p = Vec2::new(one.1.at[0], one.1.at[2]);
         let y = at(p);
-        assert!(t.out(p + Vec2::new(0.1, 0.0), y, 0.25, 1.8, 0.35).length() > 0.9, "somebody stands in a car");
-        assert!(t.hit(Vec3::new(p.x, y + 5.0, p.y), Vec3::NEG_Y, 20.0).is_some_and(|d| (d - 3.55).abs() < 0.1));
+        assert!(t.out(p + Vec2::new(0.1, 0.0), y, 0.25, 1.8, 0.35).length() > 0.3, "somebody stands in a cabinet");
+        let high = kit::tall(Kind::Cabinet) * one.1.size;
+        assert!(t.hit(Vec3::new(p.x, y + 5.0, p.y), Vec3::NEG_Y, 20.0).is_some_and(|d| (d - 5.0 + high).abs() < 0.1));
+        let mut boxes = vec![];
+        t.boxes(world::to_local2(t.org + p.as_dvec2()), 3.0, &mut boxes);
+        assert!(boxes.iter().any(|b| (b.0.y + b.1.y - t.body(k as u32).4).abs() < 0.01));
+        // a ray along the pavement, from three squares away
+        let way = Vec2::from_angle(one.1.turn);
+        let far = [way, -way].map(|w| { let a = p + w * 25.0; t.hit(Vec3::new(a.x, y + 0.5, a.y), Vec3::new(-w.x, 0.0, -w.y), 40.0) });
+        assert!(far.iter().all(|d| d.is_some_and(|d| d < 25.0)), "{far:?}");
         assert!((t.top(p, y + 3.0).unwrap() - t.body(k as u32).4).abs() < 0.01 && (t.top(p, y + 0.3).unwrap() - y).abs() < 0.01);
     }
 }

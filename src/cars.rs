@@ -48,8 +48,8 @@ static SORTS: [Sort; 24] = [
     sort("motor car", (1899, 1912), 750.0, 300.0, [1.55, 1.75, 3.15], 7.0, 12.0, Pull::Engine, 4),
     sort("tourer", (1908, 1929), 980.0, 400.0, [1.66, 1.90, 3.95], 10.0, 19.0, Pull::Engine, 5),
     sort("saloon car", (1926, 1949), 1150.0, 400.0, [1.68, 1.72, 4.15], 11.0, 26.0, Pull::Engine, 5),
-    sort("lorry", (1908, 1955), 2600.0, 3000.0, [2.10, 2.45, 6.10], 9.0, 17.0, Pull::Engine, 2),
-    sort("delivery van", (1910, 1952), 1200.0, 700.0, [1.72, 2.05, 4.10], 10.0, 20.0, Pull::Engine, 2),
+    sort("lorry", (1908, 1968), 2600.0, 3000.0, [2.10, 2.45, 6.10], 9.0, 17.0, Pull::Engine, 2),
+    sort("delivery van", (1910, 1966), 1200.0, 700.0, [1.72, 2.05, 4.10], 10.0, 20.0, Pull::Engine, 2),
     sort("saloon car", (1949, 1973), 1050.0, 400.0, [1.64, 1.48, 4.18], 14.0, 34.0, Pull::Engine, 5),
     sort("saloon car", (1971, 1999), 1120.0, 450.0, [1.69, 1.40, 4.38], 14.0, 45.0, Pull::Engine, 5),
     sort("estate car", (1968, 2000), 1200.0, 550.0, [1.70, 1.45, 4.52], 14.0, 44.0, Pull::Engine, 5),
@@ -142,6 +142,41 @@ pub struct Hit {
     pub speed: f32, // how fast the two ran into one another, m/s
     pub at: Vec3,
     pub way: Vec2,  // the way the vehicle pushed
+}
+
+// Two boxes seen from above, the second one `d` away from the first: along which way they are the least in one another (from the first to the second),
+// by how much, and where they touch, from the middle of the first
+pub fn overlap(d: Vec2, way: Vec2, half: Vec2, oway: Vec2, ohalf: Vec2) -> Option<(Vec2, f32, Vec2)> {
+    let (a, b) = ([way, way.perp()], [oway, oway.perp()]);
+    let mut best = (f32::MAX, Vec2::X);
+    for n in a.iter().chain(&b) {
+        let ra = half.x * a[0].dot(*n).abs() + half.y * a[1].dot(*n).abs();
+        let rb = ohalf.x * b[0].dot(*n).abs() + ohalf.y * b[1].dot(*n).abs();
+        let deep = ra + rb - d.dot(*n).abs();
+        if deep <= 0.0 {
+            return None;
+        }
+        if deep < best.0 {
+            best = (deep, if d.dot(*n) < 0.0 { -*n } else { *n });
+        }
+    }
+    let (deep, n) = best;
+    // the corners of each that lie in the other, and where edges cross: the middle of them all
+    let corners = |m: Vec2, w: [Vec2; 2], h: Vec2| [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(x, y): (f32, f32)| m + w[0] * (h.x * x) + w[1] * (h.y * y));
+    let mut l: Vec<Vec2> = corners(d, b, ohalf).to_vec();
+    for k in 0..4 {
+        let (n, r) = (a[k / 2] * if k % 2 == 0 { 1.0 } else { -1.0 }, if k < 2 { half.x } else { half.y });
+        let mut o = vec![];
+        for i in 0..l.len() {
+            let (p, q) = (l[i], l[(i + 1) % l.len()]);
+            let (dp, dq) = (p.dot(n) - r, q.dot(n) - r);
+            if dp <= 0.0 { o.push(p) }
+            if dp * dq < 0.0 { o.push(p.lerp(q, dp / (dp - dq))) }
+        }
+        l = o;
+    }
+    let m = if l.is_empty() { d * 0.5 } else { l.iter().copied().sum::<Vec2>() / l.len() as f32 };
+    Some((n, deep, m))
 }
 
 // ---- what is sold, bought and driven. Until the books of the world have it (`Owned`), everybody asks here
@@ -254,6 +289,20 @@ pub fn paint(m: Make, made: i16, key: u32) -> u8 {
     let k = BOOK[p].iter().position(|c| { let hit = n < c.1 as u32; n = n.wrapping_sub(c.1 as u32); hit }).unwrap_or(0);
     (first + k) as u8
 }
+// One vehicle as one number, for the books of a family (`what` of what somebody has): the kind 8 bits (0 to 63 are vehicles), the year it was made
+// less 1700 in 10, which of its paints in 5, and a running number in 9, so that no two are the same
+pub fn pack(make: Make, made: i16, paint: u8, nth: u32) -> u32 {
+    let first: usize = BOOK[..page(make, made)].iter().map(|l| l.len()).sum();
+    make as u32 | ((made - 1700).clamp(0, 1023) as u32) << 8 | (paint.saturating_sub(first as u8) as u32 & 31) << 18 | (nth & 511) << 23
+}
+pub fn unpack(what: u32) -> Option<(Kept, u32)> {
+    let make = *Make::ALL.get((what & 255) as usize)?;
+    let made = (what >> 8 & 1023) as i16 + 1700;
+    let p = page(make, made);
+    let first: usize = BOOK[..p].iter().map(|l| l.len()).sum();
+    let paint = first + (what >> 18 & 31) as usize % BOOK[p].len();
+    Some((Kept { make, made, paint: paint as u8, worn: 0.1 }, what >> 23))
+}
 pub fn colour(paint: u8) -> [f32; 3] {
     BOOK.iter().flat_map(|l| l.iter()).nth(paint as usize).map_or([0.3; 3], |c| c.0)
 }
@@ -261,6 +310,20 @@ pub fn colour(paint: u8) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_vehicle_is_one_number_and_back() {
+        for (i, m) in Make::ALL.iter().enumerate() {
+            for made in (m.sort().years.0.max(1700)..=m.sort().years.1.min(2026)).step_by(7) {
+                let p = paint(*m, made, i as u32 * 31 + made as u32);
+                let n = (i as u32 * 97 + made as u32) & 511;
+                let what = pack(*m, made, p, n);
+                let (k, back) = unpack(what).unwrap();
+                assert_eq!((k.make, k.made, k.paint, back), (*m, made, p, n));
+                assert!(what & 255 < 64);
+            }
+        }
+        assert!(unpack(200).is_none(), "a clock is not a vehicle");
+    }
     // in every year from 1800 to 2026 nobody drives what was not sold yet, and trade always has something to carry with
     #[test]
     fn nothing_comes_before_its_time() {

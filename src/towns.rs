@@ -992,7 +992,8 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     let _ = STONE.set(stone_of(&dressed.ways));
     let due = t.due.iter().map(|s| Item::House(s.at, s.along, s.half));
     let houses = t.items.iter().filter(|i| matches!(i, Item::House(..))).copied().chain(due).map(|i| (i, 0));
-    let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3));
+    let city = downtown::get().map_or(vec![], |c| c.paved());
+    let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3)).chain(city.into_iter().map(|w| (Item::Way(w.0, w.1, w.2), 0)));
     // (fields last: what reads the streets stops at the first that is none)
     let fields = crate::country::fields().iter().map(|f| (Item::Field(f.at, f.along, f.half, f.code()), 0));
     for (i, what) in ways.chain(houses).chain(fields) {
@@ -1067,6 +1068,13 @@ pub struct Look3<'a> {
     pub ms: wgpu::MultisampleState,
 }
 impl Homes {
+    // the city has become another one (downtown::change): onto the card with it
+    #[allow(dead_code)] // (the years do not pass in the game yet)
+    pub fn renew(&mut self, gpu: &Gpu, l: &Look3) {
+        if self.city.as_ref().map_or(downtown::get().is_some(), |c| c.0.stale()) {
+            self.city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
+        }
+    }
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
         let city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
         let t = get().filter(|t| !t.inst.is_empty() || city.is_some())?;
@@ -1233,20 +1241,28 @@ pub fn shapes() -> [(Vec<f32>, Vec<u32>); 2] {
 // where each of them stands: which shape, how it is turned and stretched, its colour. eye from the middle of the world
 pub fn rayed(eye: DVec2, half: f32) -> Vec<(usize, [f32; 12], u32)> {
     let mut o = vec![];
-    let Some(t) = get() else { return o };
+    if let Some(t) = get() {
     for s in near(eye, half).iter().take(RAYED) {
         // seen from the side of the world the camera is on
         let d = off(eye, s.at);
         let at = Vec2::new((eye.x + d.x as f64) as f32, (eye.y + d.y as f64) as f32);
         ray_shapes(s, if s.deck { &[] } else { t.masses(s.k) }, at, &mut o);
     }
+    }
+    if let Some(c) = downtown::get() {
+        c.rayed(eye, half, 2 * RAYED, &mut o);
+    }
     o
+}
+// its colour, for the light that comes back from it
+pub fn ray_tag(c: [f32; 3]) -> u32 {
+    TAG | c.iter().enumerate().fold(0, |t, (i, v)| t | ((v.sqrt().min(1.0) * 127.0) as u32) << (7 * i))
 }
 // the shapes of one building, standing at `at`
 fn ray_shapes(s: &Solid, masses: &[Mass], at: Vec2, o: &mut Vec<(usize, [f32; 12], u32)>) {
     let (x, z) = (at.x, at.y);
     let (a, b) = (s.along, s.back());
-    let tag = |c: [f32; 3]| TAG | c.iter().enumerate().fold(0, |t, (i, v)| t | ((v.sqrt().min(1.0) * 127.0) as u32) << (7 * i));
+    let tag = ray_tag;
     let put = |hx: f32, hz: f32, y0: f32, high: f32, up: f32| [a.x * hx, 0.0, b.x * hz, x, up, high, 0.0, y0, a.y * hx, 0.0, b.y * hz, z];
     // (a bridge is one box from end to end, not plank by plank and post by post)
     if s.deck {

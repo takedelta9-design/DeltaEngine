@@ -1,8 +1,8 @@
 // What horses pull, and how that is driven: one tells them how fast and where to, and they do it when they can. They go at a gait and change it in a
 // second or two, they get out of breath, they shy. The vehicle comes behind them on its own wheels, which never slide to the side.
 //   Pure rules like drive.rs, and the same places, ways and questions about the ground.
-use crate::cars::{Hit, Hurt, Make, Pull, Shown};
-use crate::drive::{overlap, Around, Block, Road, G};
+use crate::cars::{overlap, Hit, Hurt, Make, Pull, Shown};
+use crate::drive::{Around, Block, Road, G};
 use glam::{DVec2, DVec3, Quat, Vec2, Vec3};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]

@@ -1,14 +1,11 @@
-// The vehicles of the city that is loaded: which stand beside the kerb and in the yards, which somebody drives. Everybody who asks what is in the way
-// asks here (feet, cameras, other vehicles), and cardraw.rs draws what is in this list.
-//   Those that stand there follow from the city and its year alone. Once one has been driven it is where it was left.
-use crate::cars::{self, Hit, Make, Shown, Use};
-use crate::stands::Dice;
-use crate::streets::{self, along, right, Level, Plan};
+// The vehicles of the city as they are in this picture. Everybody who asks what is in the way asks here (feet, cameras, other vehicles), and cardraw.rs
+// draws what is in this list. Nothing in here decides anything:
+//   `all` are the ones somebody plays with: driven by a player, or left by one where no vehicle of the town would stand;
+//   `moving` is everything else, driving and standing, as traffic.rs tells it anew in every picture (`says`). The number of a vehicle is its number there.
+use crate::cars::{Hit, Make, Shown};
 use glam::{Vec2, Vec3};
 use std::collections::HashMap;
 use std::sync::Mutex;
-use worldsim::city::{City, Lot};
-use worldsim::grid::hash;
 
 const CELL: f32 = 16.0;
 #[derive(Default)]
@@ -16,7 +13,7 @@ pub struct Fleet {
     pub all: Vec<Shown>,
     place: HashMap<u32, usize>,         // of a vehicle in `all`
     cells: HashMap<(i32, i32), Vec<u32>>, // which stand in a square
-    pub moving: Vec<Shown>,             // of the traffic, new in every picture
+    pub moving: Vec<Shown>,             // of the traffic
     pub hits: Vec<Hit>,                 // what was run into since somebody last took them out
 }
 static FLEET: Mutex<Option<Fleet>> = Mutex::new(None);
@@ -32,7 +29,22 @@ impl Fleet {
         all.into_iter().for_each(|s| o.put(s));
         o
     }
-    // it stands there from now on (or a little farther on than before)
+    // another city, another year: nobody is on the streets until the traffic says so
+    pub fn empty(&mut self) {
+        *self = Fleet::default();
+    }
+    // What the traffic says is on the streets now. It knows places as on a map; `floor` says how high the ground lies there. What a player has is not the
+    // traffic's to move, and each number is there once.
+    pub fn says(&mut self, l: impl IntoIterator<Item = Shown>, floor: &dyn Fn(Vec2) -> Option<f32>) {
+        self.moving.clear();
+        for mut s in l {
+            if !self.place.contains_key(&s.id) {
+                lie(&mut s, floor);
+                self.moving.push(s);
+            }
+        }
+    }
+    // it is there from now on (or a little farther on than before)
     pub fn put(&mut self, s: Shown) {
         let to = cell(s.at);
         match self.place.get(&s.id) {
@@ -100,6 +112,21 @@ impl Fleet {
         best
     }
 }
+// onto the ground, and as steep as it
+pub fn lie(s: &mut Shown, floor: &dyn Fn(Vec2) -> Option<f32>) {
+    let at = Vec2::new(s.at.x, s.at.z);
+    let ahead = s.way();
+    let size = s.make.sort().size;
+    let left = Vec2::new(ahead.y, -ahead.x);
+    let (l, w) = (size.z * 0.3, size.x * 0.4);
+    let Some(mid) = floor(at) else { return };
+    let high = |p: Vec2| floor(p).unwrap_or(mid);
+    let [f, b, x, y] = [at + ahead * l, at - ahead * l, at + left * w, at - left * w].map(high);
+    let (nose, side) = (Vec3::new(ahead.x * 2.0 * l, f - b, ahead.y * 2.0 * l).normalize(), Vec3::new(left.x * 2.0 * w, x - y, left.y * 2.0 * w));
+    let up = nose.cross(side).normalize();
+    s.at.y = (f + b + x + y) * 0.25;
+    s.turn = glam::Quat::from_mat3(&glam::Mat3::from_cols(up.cross(nose), up, nose));
+}
 // What of a vehicle is in the way: the body up to the waist, the cabin on it. way: to its left
 #[derive(Clone, Copy, Debug)]
 pub struct Bulk {
@@ -133,103 +160,34 @@ pub fn boxes(s: &Shown) -> impl Iterator<Item = Bulk> {
     two.into_iter().take(n)
 }
 
-// ---- what stands there of itself
-// how many of the places at the kerb are taken in that year
-fn full(year: i16) -> f32 {
-    match year { ..1900 => 0.05, ..1920 => 0.07, ..1935 => 0.14, ..1950 => 0.22, ..1965 => 0.45, ..1985 => 0.70, _ => 0.80 }
-}
-pub fn parked(c: &City, p: &Plan, level: &Level) -> Vec<Shown> {
-    let year = c.year as i16;
-    let mut o: Vec<Shown> = vec![];
-    let put = |o: &mut Vec<Shown>, d: &mut Dice, key: u32, what: Use, q: Vec2, y: f32, way: Vec2, room: Vec2| {
-        let Some(k) = cars::some(year, what, hash(key ^ 0x3c7)) else { return };
-        let size = k.make.sort().size;
-        // (long ones find no place at the kerb)
-        if size.z > room.y || size.x > room.x {
-            return;
-        }
-        let turn = cars::towards(way) * glam::Quat::from_rotation_y(d.of(-0.018, 0.018));
-        let mut s = Shown::new(key | 1, k.make, k.paint, Vec3::new(q.x, y, q.y), turn);
-        s.worn = k.worn;
-        s.steer = if d.next() < 0.2 && !k.make.drawn_by_horses() { d.of(-0.35, 0.35) } else { 0.0 };
-        s.rolled = d.of(0.0, 3.0);
-        o.push(s);
-    };
-    for (n, (s, l)) in c.streets.iter().zip(&p.laid).enumerate() {
-        for x in [1.0f32, -1.0] {
-            let mut d = Dice(hash(n as u32 * 2 + (x > 0.0) as u32) ^ 0x1ca5);
-            if !s.parks {
-                continue;
-            }
-            for i in 1..((l.to - l.from) / 5.9) as usize {
-                let v = l.from + i as f32 * 5.9;
-                let key = hash(hash((n * 2 + (x > 0.0) as usize) as u32 ^ 0x77) ^ i as u32);
-                if v < l.stop(0) + 4.0 + 2.9 || v > l.stop(1) - 4.0 - 2.9 || d.next() > full(year) {
-                    continue;
-                }
-                let (p, way, _) = along(s, v + d.of(-0.32, 0.32));
-                let what = match d.next() { t if t < 0.06 => Use::Hire, t if t < if year < 1960 { 0.65 } else { 0.18 } => Use::Trade, _ => Use::Home };
-                // the wheels stand a hand's breadth from the kerb
-                let half = cars::some(year, what, hash(key ^ 0x3c7)).map_or(0.9, |k| k.make.sort().size.x * 0.5);
-                let u = s.half - 0.16 - half - d.of(0.0, 0.16);
-                let q = p + right(way) * (u * x);
-                let crown = streets::crown(s.half) * (1.0 - (u / s.half) * (u / s.half));
-                put(&mut o, &mut d, key, what, q, crown + level.at(q), way * x, Vec2::new(2.3, 5.8));
-            }
-        }
-    }
-    for l in &c.lots {
-        yard(l, year, level, &mut |d, k, what, q, way| put(&mut o, d, k, what, q, level.at(q) + streets::UP, way, Vec2::new(2.2, 6.2)));
-    }
-    o
-}
-// the places that are painted on a yard (as stands.rs had it)
-fn yard(l: &Lot, year: i16, _: &Level, put: &mut dyn FnMut(&mut Dice, u32, Use, Vec2, Vec2)) {
-    let t = streets::told_yard(l);
-    let (s, c) = l.way.sin_cos();
-    let back = |q: Vec2| Vec2::new(l.at.0, l.at.1) + Vec2::new(c * q.x - s * q.y, s * q.x + c * q.y);
-    let room = l.yard.1 - l.half.1;
-    if t.c[0] != streets::G_TAR || room <= 5.5 {
-        return;
-    }
-    let mut d = Dice(l.key ^ 0x51f1);
-    let n = ((l.yard.0 - 1.4) / 2.6) as i32;
-    for i in -n..=n {
-        if d.next() < full(year) * 0.78 {
-            let q = Vec2::new(i as f32 * 2.6 + d.of(-0.12, 0.12), l.half.1 + room - 2.75 + d.of(-0.25, 0.15));
-            let way = Vec2::new(-s, c) * if d.next() < 0.75 { 1.0 } else { -1.0 };
-            let what = if d.next() < if year < 1960 { 0.7 } else { 0.25 } { Use::Trade } else { Use::Home };
-            put(&mut d, hash(l.key ^ (i + 64) as u32 * 7919), what, back(q), way);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cars;
     #[test]
-    fn those_that_stand_there_have_room() {
-        let p = |c: &City| { let l = Level::flat(); parked(c, &streets::plan(c, &l), &l) };
-        let mut c = City::sample();
-        for year in [1890u16, 1905, 1930, 1960, 1985, 2026] {
-            c.year = year;
-            let l = p(&c);
-            let mut kinds: std::collections::BTreeMap<Make, usize> = Default::default();
-            l.iter().for_each(|s| *kinds.entry(s.make).or_default() += 1);
-            println!("{year}: {} stand there: {kinds:?}", l.len());
-            let f = Fleet::new(l.clone());
-            assert_eq!(f.all.len(), l.len(), "two with one number");
-            for s in &l {
-                for b in boxes(s) {
-                    for o in f.near(b.at, 8.0).filter(|o| o.id != s.id) {
-                        for a in boxes(o) {
-                            let turn = |v: Vec2| Vec2::new(v.dot(b.way), v.dot(b.way.perp()));
-                            assert!(crate::drive::overlap(turn(a.at - b.at), Vec2::X, b.half - 0.03, turn(a.way), a.half - 0.03).is_none(), "{:?} and {:?} stand in one another at {}", s.make, o.make, s.at);
-                        }
-                    }
-                }
-            }
-        }
+    fn it_is_there_as_the_traffic_says() {
+        let s = |id: u32, x: f32| Shown::new(id, Make::Cart, 0, Vec3::new(x, 0.0, 5.0), cars::towards(Vec2::new(0.6, 0.8)));
+        // a hill that rises one in ten to the east
+        let hill = |p: Vec2| Some(p.x * 0.1);
+        let mut f = Fleet::default();
+        f.says([s(1, 10.0), s(2, 30.0)], &hill);
+        assert_eq!(f.seen().count(), 2);
+        let one = f.near(Vec2::new(10.0, 5.0), 3.0).next().unwrap();
+        assert!((one.at.y - 1.0).abs() < 1e-3);
+        let (up, nose) = (one.turn * Vec3::Y, one.turn * Vec3::Z);
+        assert!((up - Vec3::new(-0.0995, 0.995, 0.0)).length() < 2e-3, "{up}");
+        assert!((nose.x / nose.z - 0.75).abs() < 1e-3 && nose.y > 0.05, "{nose}");
+        // the player takes the first: the traffic may go on about it, it is where he drives it
+        f.put(s(1, 100.0));
+        f.says([s(1, 10.0), s(2, 31.0)], &hill);
+        assert_eq!(f.seen().map(|s| s.at.x).collect::<Vec<_>>(), [100.0, 31.0]);
+        assert_eq!(f.near(Vec2::new(10.0, 5.0), 3.0).count(), 0);
+        // given back
+        f.take(1);
+        f.says([s(1, 101.0), s(2, 32.0)], &hill);
+        assert_eq!(f.seen().map(|s| s.at.x).collect::<Vec<_>>(), [101.0, 32.0]);
+        f.empty();
+        assert_eq!(f.seen().count(), 0);
     }
     #[test]
     fn feet_go_round_them() {
