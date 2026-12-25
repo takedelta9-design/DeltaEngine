@@ -77,8 +77,9 @@ impl Living {
         }
         let mut then = was.clone();
         then.goes_on();
-        let laid = self.laid.later(&then);
+        let mut laid = self.laid.later(&then);
         let now = then.clone().morning(&was, today);
+        laid.rooms_of(&now);
         let mut b = Self::shown(&now, &laid, self.view, today)?;
         b.ahead = then.ahead(&now, &laid, &b);
         self.city = Some(now.plan_of(today));

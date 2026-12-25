@@ -326,7 +326,7 @@ impl Lives {
         self.minds[p as usize].feels(day);
     }
     // forgets what nobody remembers and nothing came from
-    fn sweep(&mut self) {
+    pub(super) fn sweep(&mut self) {
         let mut keep = vec![false; self.past.len()];
         let mut l: Vec<u32> = self.minds.iter().flat_map(|m| m.mem.iter().map(|m| m.what)).chain(self.how.values().copied()).chain(self.fatal.values().map(|f| f.0)).chain(self.later.iter().map(|c| c.because)).filter(|w| *w != NONE).collect();
         while let Some(w) = l.pop() {
@@ -537,6 +537,10 @@ impl Sim<'_> {
             let mut more = vec![];
             // whoever falls does so before anything of that day happens
             let next = row.peek().map_or(i32::MAX, |r| r.0 .0);
+            // (and whoever has died before it is mourned before it: what is told of a day does not hang on what comes later in the year)
+            if self.lives.gone.first().is_some_and(|g| g.1 < next) {
+                self.mourn();
+            }
             if let Some(f) = self.lives.fallen.last().copied().filter(|f| f.cut() <= next) {
                 let k = self.lives.fallen.iter().rposition(|g| (g.day, g.late) != (f.day, f.late)).map_or(0, |k| k + 1);
                 let l = self.lives.fallen.split_off(k);
@@ -576,9 +580,6 @@ impl Sim<'_> {
             m.mem.retain(|m| m.now(end) > 0.03);
             m.feels(end);
             m.name *= 0.97;
-        }
-        if self.year % 10 == 0 {
-            self.lives.sweep();
         }
     }
     // a memory of something everybody can go through, card or none

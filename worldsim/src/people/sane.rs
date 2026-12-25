@@ -328,7 +328,10 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         if !new && x.half != a.shop(f).half { no("a business has grown larger", format!("{f}")) }
     }
     let years = b.today / YEAR - a.today / YEAR;
-    if went > if a.today == b.today { 0 } else { 3 + there * years / 5 } { no("half the businesses of the city have moved", format!("{went} of {there}")) }
+    let burnt: i32 = b.news[a.news.len().min(b.news.len())..].iter().filter(|n| n.place == city).filter_map(|n| n.text.split_once(" to look for other rooms")?.0.split(' ').rev().nth(2)?.parse::<i32>().ok()).sum();
+    if went > if a.today == b.today { 0 } else { 3 + burnt + there * years / 5 } { no("half the businesses of the city have moved", format!("{went} of {there}, {burnt} have lost their rooms in a fire")) }
+    // (at the turn of a decade it is forgotten what nobody remembers)
+    let forgets = (a.years + 1..=b.years).any(|y| y % 10 == 1);
     if let (Some(k), Some(l)) = (&a.past, &b.past) {
         // (by what it says: what is written down at the end of a year can stand in another place)
         let mut there: HashMap<(i32, u32, &str), i32> = HashMap::new();
@@ -336,7 +339,7 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         for h in k.told.iter().filter(|h| h.who != NONE) {
             let n = there.entry((h.day, h.who, &k.texts[h.text as usize])).or_default();
             *n -= 1;
-            if *n < 0 { no("something else has happened", format!("{}, day {}: {}", b.name(h.who), h.day, k.texts[h.text as usize])) }
+            if *n < 0 && !forgets { no("something else has happened", format!("{}, day {}: {}", b.name(h.who), h.day, k.texts[h.text as usize])) }
         }
         if l.told.iter().any(|t| t.who != NONE && t.day >= b.today) { no("something is told that is still to come", String::new()) }
     }

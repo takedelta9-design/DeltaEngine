@@ -620,6 +620,10 @@ impl Laid {
                     p.plots.iter().for_each(|q| t.build(*q));
                 }
                 self.firms.iter().zip(&s.firms).filter(|f| f.1.plot == NONE).for_each(|f| t.build(*f.0));
+                // and what went to the edge of its place before
+                let edge = |place: u32, plot: u32| plot != NONE && !s.in_town(place) && plot as usize >= self.plans[place as usize].plots.len();
+                self.homes.iter().zip(&s.homes).filter(|h| edge(h.1.place, h.1.plot)).for_each(|h| t.build(*h.0));
+                self.firms.iter().zip(&s.firms).filter(|f| edge(f.1.place, f.1.plot)).for_each(|f| t.build(*f.0));
                 t
             });
             let (at, wide) = (self.at[place], if s.in_town(place as u32) { RIM } else { self.plans[place].wide });
@@ -637,10 +641,7 @@ impl Laid {
             let p = if h.plot == NONE { Plot { at: self.at[h.place as usize], ..Default::default() } } else if s.in_town(h.place) { s.spot_of(h.plot) } else { stand(h.place, h.plot, home_size(i as u32), None) };
             if i < l.homes.len() { (l.homes[i], l.on[i]) = (p, h.plot) } else { l.homes.push(p); l.on.push(h.plot) }
         }
-        // (a business of the city can have moved)
-        for (f, p) in s.firms.iter().zip(&mut l.firms).filter(|f| s.in_town(f.0.place) && f.0.plot != NONE) {
-            *p = s.spot_of(f.plot);
-        }
+        l.rooms_of(s);
         if s.in_town(s.city() as u32) {
             l.plans[s.city()] = s.town_plan();
         }
@@ -649,6 +650,12 @@ impl Laid {
             l.firms.push(if s.in_town(f.place) && f.plot != NONE { s.spot_of(f.plot) } else { stand(f.place, f.plot, firm_size(f.peak), (f.plot == NONE).then_some((f.kind as usize, f.key))) });
         }
         l
+    }
+    // a business of the city can have moved
+    pub(super) fn rooms_of(&mut self, s: &Sim) {
+        for (f, p) in s.firms.iter().zip(&mut self.firms).filter(|f| f.0.place != NONE && s.in_town(f.0.place) && f.0.plot != NONE) {
+            *p = s.spot_of(f.plot);
+        }
     }
     // what stands today, for the checks
     // (the city sees to its own: `plan_wrong`)
