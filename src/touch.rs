@@ -1,12 +1,12 @@
 //! What soft tissue touches. An arm against the ribs, the belly on the lap, one thigh against the other, a chair, the ground: flesh gives
 //! way there, as far as there is any. What is pushed in on one side comes out beside it, and a dent takes a moment to fill again.
 //!
-//!   shapes   thighs, calves, upper arms, forearms, hands and the trunk, as `Limb`s of this body (hang.rs)
+//!   shapes   thighs, calves, upper arms, forearms, hands and the trunk, as `Limb`s of this body (limbs_shell.rs)
 //!   pairs    which part of the tissue can meet which of them. As far as they are in each other in the body as modelled does not count
 //!   dents    worked out once a picture from the pose alone, so nothing can start to shake. The springs of `Soft` pull towards the dented
 //!            skin, so a knock still runs through the tissue as a wave
 use super::{Data, Pose, Rest};
-use crate::creator::cloth::hang::Limb;
+use crate::limbs_shell::Limb;
 use glam::{Mat3, Quat, Vec3};
 
 const PAIRS: usize = 7;
@@ -22,7 +22,6 @@ pub struct Block {
 pub struct Around {
     pub block: Option<Block>,
     pub ground: Option<(Vec3, Vec3)>, // of somebody who kneels or lies: a place of it, and which way is up there
-    pub gap: f32, // what is worn between one part of the body and another
 }
 pub struct Touch {
     limbs: Vec<Limb>,
@@ -117,7 +116,7 @@ impl Touch {
             if only != usize::MAX - 1 && only != k { continue }
             let (at, q) = stands[*l];
             let (p, limb) = (q.inverse() * (x - at), &self.limbs[*l]);
-            let Some((way, deep)) = limb.near(p, round.gap) else { continue };
+            let Some((way, deep)) = limb.near(p, 0.0) else { continue };
             // (it does not begin all at once: towards the joint it is one with the rest of the body)
             let deep = (deep - self.already[i][k]) * ((p.y - limb.span.0) / 0.05).min(1.0);
             if deep <= 0.0 {
@@ -223,7 +222,7 @@ impl Touch {
                     let none = self.push_of(i, region[i] as usize, p, nrm[i], &stands, round, usize::MAX);
                     none.length()
                 } else {
-                    self.push_of(i, region[i] as usize, p, nrm[i], &stands, &Around { gap: round.gap, ..Default::default() }, k).length()
+                    self.push_of(i, region[i] as usize, p, nrm[i], &stands, &Around::default(), k).length()
                 };
                 if deep > 1e-4 {
                     let q = o.entry((name, if k == all.len() { "seat or ground" } else { self.names[all[k].0] })).or_default();

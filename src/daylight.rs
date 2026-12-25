@@ -93,61 +93,9 @@ impl Blank {
     }
 }
 
-// The six cloths side by side: tubes the size of a leg, twisted at the top and squeezed in the middle as a knee does it
-fn samples(st: &crate::studio::Studio, at: Vec3, right: Vec3, floor: f32, one_colour: bool, changed: u32) {
-    use crate::creator::cloth;
-    const A: usize = 64;
-    const H: usize = 72;
-    let dye = [[0.62, 0.60, 0.56], [0.50, 0.44, 0.33], [0.42, 0.03, 0.06], [0.035, 0.065, 0.15], [0.30, 0.235, 0.16], [0.055, 0.030, 0.018]];
-    let fwd = right.cross(Vec3::Y);
-    let (mut v, mut ix) = (Vec::new(), Vec::new());
-    for m in 0..6 {
-        let from = v.len() as u32;
-        let (mut rest, mut now, mut rn) = (vec![], vec![], vec![]);
-        for h in 0..H {
-            let t = h as f32 / (H - 1) as f32;
-            // what the squeeze takes away, added up from the bottom
-            let less = 0.16 * 0.12 * (1.0 + ((t - 0.40) / 0.12).clamp(-6.0, 6.0).tanh());
-            let twist = 0.55 * (t - 0.70).max(0.0) / 0.30;
-            for a in 0..A {
-                let g = a as f32 / A as f32 * std::f32::consts::TAU;
-                let r = 0.085 + 0.02 * t;
-                rest.push(Vec3::new(g.sin() * r, t * 0.80, g.cos() * r));
-                rn.push(Vec3::new(g.sin(), 0.0, g.cos()));
-                let (s, c) = (g + twist).sin_cos();
-                let bow = (t - 0.4) * (t - 0.4) * 0.25;
-                now.push(at + right * ((m as f32 - 2.5) * 0.25 + s * r) + fwd * (c * r - bow) + Vec3::Y * ((t - less) * 0.80 - 0.4));
-            }
-        }
-        let mut tri = vec![];
-        for h in 0..H - 1 {
-            for a in 0..A {
-                let (p, q) = ((h * A + a) as u32, (h * A + (a + 1) % A) as u32);
-                tri.extend([[p, q, p + A as u32], [q, q + A as u32, p + A as u32]]);
-            }
-        }
-        let shell = cloth::Shell::new(rest.len(), tri.clone());
-        let n = shell.normals(&now);
-        let e = cloth::strain(&rest, &now, &tri, 1.0);
-        let c: [f32; 3] = if one_colour { [0.20, 0.16, 0.13] } else { dye[m] };
-        for i in 0..rest.len() {
-            let (p, q, mut b, bn, edge) = (now[i], n[i], rest[i], rn[i], rest[i].y.min(0.80 - rest[i].y));
-            let drop = 0.8 - b.y;
-            b.y += floor; // they hang as if cut for the legs
-            let side = (i % A) as f32 / A as f32 * std::f32::consts::TAU;
-            v.push([
-                p.x, p.y, p.z, q.x, q.y, q.z, b.x, b.y, b.z, bn.x, bn.y, bn.z, c[0], c[1], c[2], edge, 0.36, side.cos(), drop, c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, m as f32, 0.0, 0.07, 0.0, 0.22, 0.6, 0.0,
-                0.0, 1.0, e[i][0], e[i][1], e[i][2], e[i][3], e[i][4], e[i][5], b.x, b.y, 0.0,
-            ]);
-        }
-        ix.extend(tri.iter().flatten().map(|i| i + from));
-    }
-    st.hang_samples(&v, &ix, changed);
-}
-
 // Pictures to check people by, all in one run: SHOTS="name kind yaw distance sun_height sun_direction fov wet mud;..." (wet and mud: how far up, 0 to 1) with PLAYER=1 still.
 // kind: `doll` the mannequin from afar, `face` the head alone (the picture is cut to it, nothing else is written),
-// `eyes` only the strip with the eyes, `cloth` the six cloths hanging by themselves, `cloth1` the same in one colour. `run` and `runoff`: she
+// `eyes` only the strip with the eyes. `run` and `runoff`: she
 // runs, with and without the step of trail.rs; the head is cut out, of the rest only a number for its sharpness is told.
 // A branch and a stone taken out of the forest: gone where they grew, drawn where they are now, and they stay gone. The camera looks away from the player
 fn lift(r: &crate::Renderer, sc: &mut crate::creator::Scene, name: &str, t: f32, max_d: f32) {
@@ -203,9 +151,8 @@ pub fn shots(r: &crate::Renderer, sc: &mut crate::creator::Scene, st: &crate::st
             lift(r, sc, w[0], t, max_d);
             continue;
         }
-        let cloth = w[1].starts_with("cloth");
         st.soak.borrow_mut().set(n(7, 0.0), n(8, 0.0));
-        let (face, eyes, run) = (w[1] != "doll" && !cloth, w[1] == "eyes", w[1].starts_with("run"));
+        let (face, eyes, run) = (w[1] != "doll", w[1] == "eyes", w[1].starts_with("run"));
         sc.stage.doll = !face;
         {
             let mut p = r.params.borrow_mut();
@@ -218,10 +165,6 @@ pub fn shots(r: &crate::Renderer, sc: &mut crate::creator::Scene, st: &crate::st
         let mut eye = at + Vec3::new(yaw.sin(), if face { 0.0 } else { 0.18 }, yaw.cos()) * dist;
         eye.y = eye.y.max(crate::ground(eye.x, eye.z) + 0.3);
         let mut cam = crate::Cam { pos: eye, fwd: (at - eye).normalize() };
-        st.samples.set(false);
-        if cloth {
-            samples(st, at, cam.fwd.cross(Vec3::Y).normalize(), sc.rest.floor, w[1] == "cloth1", 1_000_000 + r.taa.n.get());
-        }
         if w[1] == "wade" {
             // into the nearest water up to the hips, then out of it and along the bank: what it leaves, in numbers
             let here = sc.place;
@@ -262,7 +205,6 @@ pub fn shots(r: &crate::Renderer, sc: &mut crate::creator::Scene, st: &crate::st
                 r.frame_with(&cam, t, true, true, max_d, i == 39, Some((sc, st)));
             }
         }
-        st.samples.set(false);
         let (px, pw, ph) = (r.frame_pixels(), r.w as usize, r.h as usize);
         if run {
             // how much neighbouring pixels differ down the middle of her: a blurred picture has little of it
@@ -275,7 +217,7 @@ pub fn shots(r: &crate::Renderer, sc: &mut crate::creator::Scene, st: &crate::st
                     n += 1.0;
                 }
             }
-            println!("{}: sharpness of the clothes {:.3}", w[0], sum / n);
+            println!("{}: sharpness {:.3}", w[0], sum / n);
         }
         // half the height and width of what is kept, in pixels
         let per = ph as f32 * 0.5 / (fov.to_radians() * 0.5).tan() / dist;

@@ -7,11 +7,6 @@ mod build;
 mod country;
 mod landmarks;
 mod walls;
-mod downtown;
-mod kit;
-mod stands;
-mod streets;
-mod surfaces;
 mod above;
 mod creator;
 mod daylight;
@@ -25,6 +20,8 @@ mod human;
 mod hunger;
 mod inside;
 mod lamps;
+mod limbs_shell;
+mod atelier;
 mod params;
 mod things;
 mod pipes;
@@ -3657,7 +3654,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
 
             let r = build_with(gpu_bg, Some(early), w, h, &trees_here(), start, false, Some(&prog_bg));
             r.set_live(live_flag);
-            LoadProgress::set(Some(&prog_bg), 0.92, "Finalizing character & world spawn...", "Subdivision skin, cloth & ragdoll physics");
+            LoadProgress::set(Some(&prog_bg), 0.92, "Finalizing character & world spawn...", "Subdivision skin & ragdoll physics");
             let mut player = char_handle.join().unwrap_or(None);
             let (spawn_xz, spawn_yaw) = match &save {
                 Some(s) => (world::to_local2(glam::DVec2::new(s.at[0], s.at[1])), s.at[2] as f32),
@@ -6777,13 +6774,11 @@ mod world_interaction_tests {
         player.place_world(spot, 0.0);
 
         let mut mgr = npc::NpcManager::default();
-        // 1) Spawn 2 distinct randomized full NPCs (body + hair + clothes + pooled Hero GPU state)
+        // 1) Spawn 2 distinct randomized full NPCs (body + hair + pooled Hero GPU state)
         let msg1 = mgr.spawn(&mut player, &st, glam::Vec2::Y, 1.0).expect("spawn npc 1");
         let msg2 = mgr.spawn(&mut player, &st, glam::Vec2::X, 2.5).expect("spawn npc 2");
         println!("NPC SPAWN: {msg1} | {msg2}");
         assert_eq!(mgr.npcs.len(), 2);
-        assert!(mgr.npcs[0].scene.cloth.worn.iter().any(Option::is_some), "NPC 1 should be dressed");
-        assert!(mgr.npcs[1].scene.cloth.worn.iter().any(Option::is_some), "NPC 2 should be dressed");
         assert!(!mgr.npcs[0].scene.hairs.is_empty(), "NPC 1 should be promoted to Hero with strand hair/brows/lashes");
         assert_ne!(mgr.npcs[0].scene.c.base.m, mgr.npcs[1].scene.c.base.m, "two spawned NPCs should have different randomized bodies");
 

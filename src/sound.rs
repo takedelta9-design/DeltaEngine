@@ -739,17 +739,6 @@ impl Sound {
         }
         let q = Vec2::new(p.x, p.z);
         let (h, wet) = birds::floor(p.x, p.z);
-        // the city knows what its ground is made of
-        if let Some(u) = downtown::underfoot(p) {
-            use downtown::Under;
-            return match u {
-                Under::Water => Ground::Water,
-                _ if self.warm < -1.5 => Ground::Snow,
-                Under::Grass => Ground::Grass,
-                Under::Earth => if muddy(false, 0.0, r.weather.get().wet, true) { Ground::Mud } else { Ground::Earth },
-                _ => Ground::Stone,
-            };
-        }
         // a bridge or a roof
         if towns::top(q, p.y + 0.4).is_some_and(|t| t > terrain_h(p.x, p.z) + 0.12 && t > p.y - 0.6) {
             return Ground::Wood;

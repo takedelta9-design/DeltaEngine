@@ -714,7 +714,7 @@ const STAND_LIFE: f32 = 260.0;
 // far the wall of the nearest house (y), both only close by; whether that way is a street (z).
 // A texel of the list: [from, to or the way a house runs, half a way's width * 256 | what a way is << 16 (or half a house), 0 way / 1 house].
 // In each square the ways stand first. What a way is (towns.rs: dressing): bits 0-1 its surface (0 earth, 1 gravel, 2 cobbles, 3 setts and
-// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street, 64 the ground of the city, which has its own; of a street, bits 8..15 how well off those along it are
+// flags), 4 coal lies there, 8 straw, 16 only a patch of ground and no street; of a street, bits 8..15 how well off those along it are
 fn built_at(k: u32) -> vec4<u32> { return textureLoad(lw_m, vec2<i32>(i32(k & 511u), i32((k >> 9u) & 511u)), 3 + i32(k >> 18u), 0); }
 fn built(xz: vec2<f32>) -> vec3<f32> {
     var o = vec3<f32>(1.0e3, 1.0e3, 0.0);
@@ -774,7 +774,6 @@ fn yard_ground(xz: vec2<f32>) -> vec3<f32> {
         let half = f32(t.z & 0xffffu) * (1.0 / 256.0);
         let m = q - a;
         let e = length(m - d * clamp(dot(m, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - half;
-        if ((what & 64u) != 0u) { continue; }
         if ((what & 32u) != 0u) {
             let here = 1.0 - smoothstep(-1.2, 0.6, e);
             if (here > inside) { inside = here; level = f32(what >> 8u) * (1.0 / 255.0); }
@@ -846,7 +845,7 @@ fn way_at(xz: vec2<f32>) -> Way {
         let e = length(m - d * clamp(dot(m, d) / max(dot(d, d), 1.0e-6), 0.0, 1.0)) - half;
         if ((what & 4u) != 0u) { o.coal = max(o.coal, 1.0 - smoothstep(-1.5, 3.0, e)); }
         if ((what & 8u) != 0u) { o.straw = max(o.straw, 1.0 - smoothstep(-1.2, 0.8, e)); }
-        if ((what & (16u | 64u)) != 0u) { continue; }
+        if ((what & 16u) != 0u) { continue; }
         if (half < 1.0) { o.trod = min(o.trod, e); continue; }
         if (e < o.e) {
             o.e2 = o.e;

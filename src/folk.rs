@@ -5,7 +5,7 @@
 //   - a day lasts an hour; the sun goes with it
 //   - nobody under eighteen has a body
 use crate::creator::settle::Settle;
-use crate::creator::cloth_dress::{Dress, Wearer};
+use crate::doings::Dress;
 use crate::doings::{self, Part, GROUND};
 use crate::yards::works;
 use crate::creator::{Looks, Scene, Stock};
@@ -652,11 +652,7 @@ impl Errands {
             }
         }
         let body = e.make.map(|l| {
-            let (woman, age) = (l.woman, l.age);
             let mut s = Box::new(Scene::from_stock(&self.stock, e.seed, Some(l)));
-            // dressed for their work, their means and the season where they live (cloth_dress.rs)
-            let home = world::to_local2(lies(t, e.home));
-            s.dress_for(&Wearer { woman, age, trade: e.trade.map(|t| t as usize).filter(|_| e.dress == Dress::Own), wealth: e.wealth, warm: crate::wild::warmth(home.x, home.y, crate::start_day()), dress: e.dress });
             // what is slow about them is done here, so that it does not hold up the picture
             crate::studio::read_ahead(s.skin_file());
             s.ready_for_hero();
@@ -1428,7 +1424,7 @@ impl Folk {
             self.free_spots(a.who);
             return;
         }
-        let y = y.unwrap_or_else(|| { let g = crate::downtown::ground(p.x, p.y); towns::top(p, g + 0.5).unwrap_or(f32::MIN).max(g) });
+        let y = y.unwrap_or_else(|| { let g = world::terrain_h(p.x, p.y); towns::top(p, g + 0.5).unwrap_or(f32::MIN).max(g) });
         sc.finish(st);
         let there = i >= a.route.len();
         if let (true, Some(s)) = (there, a.goal.seat) {

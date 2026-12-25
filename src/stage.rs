@@ -941,7 +941,7 @@ impl Stage {
             let mut t = 0.25f32;
             while t < best_t {
                 let p = o + d * t;
-                if p.y <= crate::downtown::ground(p.x, p.z) {
+                if p.y <= crate::world::terrain_h(p.x, p.z) {
                     return Some(p);
                 }
                 t += 0.22;
@@ -1163,7 +1163,7 @@ pub fn live(s: &mut Scene, dt: f32) {
     let mut real = s.stage.real.take().unwrap_or_else(|| Box::new(Real::new(&s.stage)));
     if s.stage.world_mode {
         if place.distance_squared(s.stage.terrain_at) > 25.0 {
-            real.w.set_terrain(place.x, place.y, 28.0, 57, crate::downtown::ground);
+            real.w.set_terrain(place.x, place.y, 28.0, 57, |x, z| crate::world::terrain_h(x, z));
             (s.stage.terrain_at, s.stage.terrain_half) = (place, 28.0);
         }
         if std::mem::take(&mut s.stage.trunks_dirty) | (s.stage.walls_seen != crate::inside::news()) {
@@ -1233,7 +1233,7 @@ pub fn live_world_group(player: &mut Scene, npcs: &mut [(u32, &mut Scene)], dt: 
         // Wider 48 m terrain heightfield so NPCs walking/tumbling around the player have accurate Rapier terrain contact
         // (the smaller ground of somebody alone will not do, even here: others may be up to 40 m away)
         if place.distance_squared(player.stage.terrain_at) > 36.0 || player.stage.terrain_half < 48.0 {
-            real.w.set_terrain(place.x, place.y, 48.0, 81, crate::downtown::ground);
+            real.w.set_terrain(place.x, place.y, 48.0, 81, |x, z| crate::world::terrain_h(x, z));
             (player.stage.terrain_at, player.stage.terrain_half) = (place, 48.0);
         }
         if std::mem::take(&mut player.stage.trunks_dirty) | (player.stage.walls_seen != crate::inside::news()) {

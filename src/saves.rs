@@ -144,7 +144,7 @@ fn deed(t: &str) -> Option<Deed> {
 }
 fn fall(t: &str) -> Option<Fall> {
     let mut l = t.split_whitespace();
-    Some(Fall { day: l.next()?.parse().ok()?, who: l.next()?.parse().ok()?, how: match l.next()? { "killed" => By::Stranger, "bitten" => By::Risen, _ => return None }, late: l.next()? != "0" })
+    Some(Fall { day: l.next()?.parse().ok()?, who: l.next()?.parse().ok()?, how: match l.next()? { "killed" => By::Stranger, _ => return None }, late: l.next()? != "0" })
 }
 fn some<const N: usize>(t: &str) -> Option<[f64; N]> {
     nums(t).get(..N)?.try_into().ok()
@@ -254,7 +254,7 @@ impl Save {
         self.clock.iter().for_each(|c| o += &format!("clock {c:.4}\n"));
         self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
         self.deeds.iter().for_each(|d| o += &format!("deed {} {} {:x} {}\n", d.day, d.who, d.what, d.since));
-        self.falls.iter().for_each(|f| o += &format!("fallen {} {} {} {}\n", f.day, f.who, if f.how == By::Risen { "bitten" } else { "killed" }, f.late as u8));
+        self.falls.iter().for_each(|f| o += &format!("fallen {} {} {} {}\n", f.day, f.who, match f.how { By::Stranger => "killed" }, f.late as u8));
         self.hunger.iter().for_each(|h| o += &format!("hunger {} {}\n", h.kcal, h.starved));
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
@@ -623,10 +623,11 @@ mod tests {
     // and who has been killed; a line that cannot be read is left out
     #[test]
     fn the_dead_are_kept() {
-        let falls = vec![Fall { day: 109_665, who: 70_610, how: By::Stranger, late: false }, Fall { day: 109_700, who: 3, how: By::Risen, late: true }];
+        let falls = vec![Fall { day: 109_665, who: 70_610, how: By::Stranger, late: false }, Fall { day: 109_700, who: 3, how: By::Stranger, late: true }];
         let text = Save { world: "42".into(), falls: falls.clone(), ..Default::default() }.text();
         assert_eq!(Save::read(&text).unwrap().falls, falls);
-        assert_eq!(Save::read(&text.replace("bitten", "lost")).unwrap().falls, falls[..1]);
+        // (a game from before can have one who was bitten: nobody is any more)
+        assert_eq!(Save::read(&text.replace("fallen 109700 3 killed", "fallen 109700 3 bitten")).unwrap().falls, falls[..1]);
         assert!(Save::read(&Save { world: "42".into(), ..Default::default() }.text()).unwrap().falls.is_empty());
     }
     // what is known of a broken piece is written down with it; a game from before says nothing
