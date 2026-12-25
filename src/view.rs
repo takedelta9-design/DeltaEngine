@@ -38,6 +38,7 @@ pub struct Here {
     pub focus: Cell<Option<glam::DVec2>>, // where the player is, from the middle of the world: round them houses have rooms
     pub touch: Cell<[[f32; 4]; 8]>,       // counted from world::org
     pub cut: Cell<[[f32; 4]; 2]>,         // see above.rs
+    pub fov: Cell<f32>,                   // how wide it looks, in degrees; 0: as the parameters say
     pub lo: Cell<Vec3>,                   // see frame_with_npcs
     pub gorg: Cell<glam::DVec2>,          // where the shaders count fine things from (g.org)
     // the land round it
@@ -107,6 +108,7 @@ impl Here {
             focus: Default::default(),
             touch: Default::default(),
             cut: Default::default(),
+            fov: Default::default(),
             lo: Default::default(),
             gorg: self.gorg.clone(),
             relief: self.relief.twin(s),
@@ -597,6 +599,23 @@ impl<T> std::ops::Deref for Each<T> {
     }
 }
 
+// ---------------------------------------------------------------- whether two fit
+// How much the card holds, if somebody says so
+pub fn room(d: &wgpu::Device) -> Option<u64> {
+    let m = unsafe {
+        let v = d.as_hal::<wgpu::hal::api::Vulkan>()?;
+        v.shared_instance().raw_instance().get_physical_device_memory_properties(v.raw_physical_device())
+    };
+    m.memory_heaps_as_slice().iter().filter(|h| h.flags.contains(ash::vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max()
+}
+// Whether a second player has room there beside what is in use already: their caches and shadows, their part of the targets, a forest of their own
+// far away from the first (what_a_second_eye_takes says how much each is), and what nobody here can count: FSR for both, Windows, other programs
+pub fn fits(room: u64, used: u64, [w, h]: [u32; 2]) -> bool {
+    const MB: u64 = 1_000_000;
+    let (caches, targets, forest, rest) = (955 * MB, 205 * MB * (w as u64 * h as u64) / (2560 * 1440), 559 * MB, 1200 * MB);
+    used + caches + targets + forest + rest <= room
+}
+
 // ---------------------------------------------------------------- two pictures in one
 // Things that are kept from picture to picture outside of the renderer ask here whose picture is drawn. The one of the first eye comes first,
 // then that of the second, which shows the same moment
@@ -689,12 +708,24 @@ impl Renderer {
         self.halves.eyes.0.turn(if to == 2 && self.halves.far.get() { APART } else { to });
         PLACE.set((to == 2) as usize);
     }
-    // something done for the second eye
-    pub fn second<T>(&mut self, f: impl FnOnce(&Renderer) -> T) -> T {
-        self.turn(2);
+    // something done for one of the two eyes: 0 the first or only one, 1 the second
+    pub fn eye<T>(&mut self, who: usize, f: impl FnOnce(&Renderer) -> T) -> T {
+        self.turn(who * 2);
         let r = f(self);
         self.turn(0);
         r
+    }
+    pub fn way(&self) -> Way {
+        self.halves.way
+    }
+    pub fn halved(&self) -> bool {
+        self.halves.views.is_some()
+    }
+    pub fn fov(&self) -> f32 {
+        match self.fov.get() {
+            0.0 => self.params.borrow().get("fov"),
+            f => f,
+        }
     }
     // Makes what two halves need, the first time; from then on `way` stays as it is
     pub fn split(&mut self, way: Way) {
@@ -771,6 +802,15 @@ mod tests {
         (y..y + th).flat_map(|j| { let i = ((j * w + x) * 4) as usize; px[i..i + tw as usize * 4].to_vec() }).collect()
     }
     // Two eyes that walk on, each against the picture one eye alone would get there. EYES="x up z yaw pitch;x up z yaw pitch" and SUN: other places
+    // One player as seen on a card of 8 GB (ENGINE.md), and the city: with the full pictures on everything two are too many for it, with those of
+    // half the width they are not; on 12 GB there is room for either
+    #[test]
+    fn two_fit_or_not() {
+        const MB: u64 = 1_000_000;
+        let (full, half, city) = (6280 * MB, 4430 * MB, 159 * MB);
+        let fit = |gib: u64, used: u64| fits(gib << 30, used + city, [2560, 1440]);
+        assert_eq!([fit(8, full), fit(8, half), fit(12, full), fit(6, half)], [false, true, true, false]);
+    }
     // (pictures at half their width, as the setting makes them: a third less memory, and the test asks nothing of them)
     fn light() {
         tex::HALF.store(std::env::var("TEXTURES").map_or(true, |t| t == "half"), Relaxed);

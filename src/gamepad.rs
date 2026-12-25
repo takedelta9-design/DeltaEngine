@@ -237,15 +237,24 @@ pub struct Gamepads {
     pub events: Vec<String>,
     /// Another window is in front
     pub away: bool,
+    /// Two people play: the second seat is the second player's. The first may be empty: they play with mouse and keyboard
+    pub two: bool,
 }
 
 impl Gamepads {
     pub fn new() -> Self {
-        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new(), away: false }
+        Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new(), away: false, two: false }
     }
 
-    pub fn connected_count(&self) -> usize {
-        self.pads.iter().filter(|p| p.connected).count()
+    /// The controller in seat k is the second player's from now on, and the other one, if there is any, the first one's
+    pub fn join(&mut self, k: usize) {
+        if k == 0 {
+            self.pads.swap(0, 1);
+        }
+        self.two = true;
+    }
+    pub fn part(&mut self) {
+        self.two = false;
     }
 
     pub fn rumble(&mut self, slot: usize, low: f32, high: f32, secs: f32) {
@@ -263,12 +272,17 @@ impl Gamepads {
         self.events.clear();
         for i in 0..MAX_PADS {
             let taken: [Option<u32>; MAX_PADS] = std::array::from_fn(|k| (k != i && self.pads[k].connected).then_some(self.pads[k].port));
+            // (one that is plugged in again is the second player's, who has nothing else to play with)
+            let waits = self.two && i == 0 && !self.pads[1].connected;
             let p = &mut self.pads[i];
             let was_connected = p.connected;
             p.prev_buttons = p.buttons;
             p.nav = NavEvents::default();
             p.active_this_frame = false;
 
+            if !was_connected && waits {
+                continue;
+            }
             if !was_connected && p.wait > 0.0 {
                 p.wait -= dt;
                 continue;
@@ -362,7 +376,7 @@ impl Gamepads {
             }
         }
         // the game is played with the first seat: whoever is left moves up into it
-        if !self.pads[0].connected && self.pads[1].connected {
+        if !self.two && !self.pads[0].connected && self.pads[1].connected {
             self.pads.swap(0, 1);
         }
     }
@@ -398,4 +412,35 @@ fn any_number_of_controller_plays() {
     g.api.there[2] = false;
     g.poll(0.1);
     assert!(g.pads[0].connected && g.pads[0].port == 0 && !g.pads[1].connected);
+}
+
+#[cfg(all(test, not(windows)))]
+#[test]
+fn the_second_player_keeps_their_controller() {
+    let long = |g: &mut Gamepads| (0..30).for_each(|_| g.poll(0.1));
+    let mut g = Gamepads::new();
+    // there is only one: the first player has mouse and keyboard then
+    g.api.there[3] = true;
+    g.poll(0.1);
+    g.join(0);
+    long(&mut g);
+    assert!(!g.pads[0].connected && g.pads[1].connected && g.pads[1].port == 3);
+    // unplugged and plugged in elsewhere: it is still theirs
+    g.api.there[3] = false;
+    long(&mut g);
+    assert!(!g.pads[0].connected && !g.pads[1].connected);
+    g.api.there[1] = true;
+    long(&mut g);
+    assert!(!g.pads[0].connected && g.pads[1].connected && g.pads[1].port == 1);
+    // another one is for the first player, and when that goes nobody takes the second one's away
+    g.api.there[0] = true;
+    long(&mut g);
+    assert!(g.pads[0].port == 0 && g.pads[0].connected && g.pads[1].port == 1);
+    g.api.there[0] = false;
+    g.poll(0.1);
+    assert!(!g.pads[0].connected && g.pads[1].connected);
+    // they leave: whoever is left plays with it
+    g.part();
+    g.poll(0.1);
+    assert!(g.pads[0].connected && g.pads[0].port == 1);
 }

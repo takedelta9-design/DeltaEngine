@@ -4,6 +4,14 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**Two players on one PC.** Somebody presses Menu on a second controller, or you choose "Second player" in the pause menu, and the picture has two halves
+- Each goes where they like, in one world: beside you, or at the other end of the land. Each has a person, a camera, hands and a bag, an inventory and talks of their own
+- The first one plays with mouse and keyboard, or with the other controller
+- Things can be put down and picked up by the other one. You walk into one another, and a shove is felt
+- Pausing asks both. Who leaves keeps their place and their things, also in the saved game
+- One beside the other or one above the other: in the settings, or F2
+- You can sit down on chairs, benches and beds (E), and get up again
+
 **Picking things up without stopping.** Press E on the way past and they stoop, take it and go on: at a walk, a jog or a run, on either side, from the ground or a table. No lining up.
 - One-handed things only, up to 6 kg. Crates, bags, everything for two hands and dragging still take a stop
 - E pressed a moment too early counts. Several things in a row go without a pause. What lies right behind them is found too; at a jog or a run nobody turns back for what they have already passed

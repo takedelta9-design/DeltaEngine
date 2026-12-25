@@ -665,14 +665,35 @@ impl Trying {
 // what the game knows this frame
 pub struct Now<'a> {
     pub r: &'a Renderer,
-    pub eye: Vec3,   // where it is heard from
-    pub right: Vec3, // of the picture
-    pub player: Option<&'a creator::Scene>,
+    pub who: [Option<Hears<'a>>; 2], // the players; everything is heard from the nearer of the two
     pub npcs: &'a npc::NpcManager,
     pub hour: f32,
     pub loud: f32, // the setting, 0..1
     pub still: bool, // the world stands still
     pub dt: f32,
+}
+#[derive(Clone, Copy)]
+pub struct Hears<'a> {
+    pub eye: Vec3,   // where it is heard from
+    pub right: Vec3, // of the picture
+    pub player: Option<&'a creator::Scene>,
+}
+#[derive(Clone, Copy, Default)]
+struct Ear {
+    at: Vec3,
+    right: Vec3,
+    roof: bool,
+}
+// what is remembered of a player from one picture to the next
+#[derive(Default)]
+struct Own {
+    me: Feet,
+    fell: f32,
+    hips: Option<f32>,
+    bumped: f32,
+    body: Body,
+    deeds: u32, // how many of the player's deeds have been heard
+    busy: f32,  // seconds until the hands at work are heard again
 }
 const LONG: f64 = 262144.0; // once round the world
 const SQ: f64 = 64.0;
@@ -681,26 +702,20 @@ pub struct Sound {
     post: Arc<Mutex<Post>>,
     on: bool,
     dice: Dice,
-    ear: Vec3,
-    right: Vec3,
-    roof: bool,
+    ears: Vec<Ear>,
+    roof: bool, // whoever is being listened to is in a house
     look: f32, // seconds until the surroundings are looked at again
     air: Air,
     trying: Trying,
     warm: f32,
-    me: Feet,
+    own: Own, // of the player who is being listened to
+    second: Own,
     others: HashMap<u32, Feet>,
     worked: HashMap<u32, u32>, // how many deeds of each have been heard
     quiet: f32,                // seconds until another one's hands are heard
     pub stirred: Vec<motes::Stir>, // what hit the ground, for the picture (motes.rs)
     doors: HashMap<inside::Key, f32>,
     drops: Vec<f32>, // how fast each thing fell a frame ago
-    fell: f32,
-    hips: Option<f32>,
-    bumped: f32,
-    body: Body,
-    deeds: u32, // how many of the player's deeds have been heard
-    busy: f32,  // seconds until the hands at work are heard again
     ways: Option<HashMap<(i32, i32), Vec<Way>>>,
 }
 impl Sound {
@@ -711,19 +726,24 @@ impl Sound {
             let p = post.clone();
             let _ = std::thread::Builder::new().name("sound".into()).spawn(move || play(p));
         }
-        Sound { post, on, dice: Dice(0x9e37_79b9), ear: Vec3::ZERO, right: Vec3::X, roof: false, look: 0.0, air: Air::default(), trying: Trying::default(), warm: 10.0, me: Feet::default(), others: HashMap::new(), worked: HashMap::new(), quiet: 0.0, stirred: vec![], doors: HashMap::new(), drops: vec![], fell: 0.0, hips: None, bumped: 0.0, body: Body::default(), deeds: 0, busy: 0.0, ways: None }
+        Sound { post, on, dice: Dice(0x9e37_79b9), ears: vec![], roof: false, look: 0.0, air: Air::default(), trying: Trying::default(), warm: 10.0, own: Own::default(), second: Own::default(), others: HashMap::new(), worked: HashMap::new(), quiet: 0.0, stirred: vec![], doors: HashMap::new(), drops: vec![], ways: None }
+    }
+    // the one of the two who hears it best
+    fn near(&self, at: Vec3) -> Option<Ear> {
+        self.ears.iter().copied().min_by(|a, b| a.at.distance_squared(at).total_cmp(&b.at.distance_squared(at)))
     }
     // reach: at this distance it is half as loud
     fn say(&mut self, at: Vec3, cry: Cry, loud: f32, reach: f32, roofed: bool) {
-        let to = at - self.ear;
+        let Some(ear) = self.near(at) else { return };
+        let to = at - ear.at;
         let d = to.length();
-        let through = roofed != self.roof;
+        let through = roofed != ear.roof;
         let g = loud / (1.0 + (d / reach).powi(2)).max(1.0) * if through { 0.45 } else { 1.0 };
         if g < 0.004 {
             return;
         }
         // near by there is no left and right
-        let pan = to.dot(self.right) / d.max(2.5) * 0.9;
+        let pan = to.dot(ear.right) / d.max(2.5) * 0.9;
         let s = sides(pan).map(|s| s * g);
         // the high tones are lost first, in the air and in walls
         let dull = (15000.0 / (1.0 + d / 60.0)).min(if through { 900.0 } else { 15000.0 });
@@ -804,7 +824,17 @@ impl Sound {
     }
     // water, trees and warmth around, four times a second
     fn surroundings(&mut self, n: &Now) {
-        let e = self.ear;
+        // (what blows and flows is as loud as for the one of them who hears it better)
+        let mut air = Air::default();
+        for k in 0..self.ears.len() {
+            self.around(n, k);
+            let a = self.air;
+            air = Air { sea: a.sea.max(air.sea), river: a.river.max(air.river), leaves: a.leaves.max(air.leaves), sea_side: if a.sea >= air.sea { a.sea_side } else { air.sea_side }, river_side: if a.river >= air.river { a.river_side } else { air.river_side }, ..a };
+        }
+        self.air = air;
+    }
+    fn around(&mut self, n: &Now, k: usize) {
+        let Ear { at: e, right, .. } = self.ears[k];
         let day = n.r.year.get()[0];
         self.warm = wild::warmth(e.x, e.z, day);
         let mut to = Vec3::ZERO;
@@ -825,14 +855,14 @@ impl Sound {
         let out = birds::floor(e.x, e.z);
         let open = if out.1 && out.0 < 0.6 { 0.45 } else { 1.0 };
         self.air.sea = if near == f32::MAX { 0.0 } else { open / (1.0 + ((near + up) / 55.0).powi(2)) };
-        self.air.sea_side = to.normalize_or(Vec3::Y).dot(self.right);
+        self.air.sea_side = to.normalize_or(Vec3::Y).dot(right);
         (self.air.river, self.air.river_side) = (0.0, 0.0);
         if let Some(v) = world::river_at(e.x, e.z) {
             let d = v.bank.max(0.0) + up;
             // a steep one roars, a lazy one is hardly heard; high water is louder
             let fast = (0.22 + (v.fall * 1000.0).max(0.0).sqrt() * 0.10).min(1.0) * (v.half / 6.0).clamp(0.3, 1.2) * (1.0 + 0.6 * n.r.weather.get().river);
             self.air.river = fast / (1.0 + (d / 22.0).powi(2));
-            self.air.river_side = if v.bank < 0.0 { 0.0 } else { Vec3::new(v.mid[0] - e.x, 0.0, v.mid[1] - e.z).normalize_or(Vec3::Y).dot(self.right) };
+            self.air.river_side = if v.bank < 0.0 { 0.0 } else { Vec3::new(v.mid[0] - e.x, 0.0, v.mid[1] - e.z).normalize_or(Vec3::Y).dot(right) };
         }
         if let Some(b) = n.r.birds.borrow().as_ref() {
             let many = (0..16).filter(|k| {
@@ -843,7 +873,7 @@ impl Sound {
             self.air.leaves = many.count() as f32 / 16.0;
         }
         // (by where it is heard from: in free flight that is not where the player stands)
-        self.roof = inside::at(Vec2::new(e.x, e.z), e.y).is_some();
+        self.ears[k].roof = inside::at(Vec2::new(e.x, e.z), e.y).is_some();
     }
     // something hits the ground at p. hit: see motes.rs. Indoors nothing flies up
     fn stir(&mut self, p: Vec3, g: Ground, hit: f32, r: &Renderer) {
@@ -853,7 +883,9 @@ impl Sound {
     }
     // (it runs with the sound switched off too: the picture answers by the same events)
     pub fn tick(&mut self, n: Now) {
-        (self.ear, self.right) = (n.eye, n.right);
+        self.ears.resize(n.who.iter().flatten().count(), Ear::default());
+        n.who.iter().flatten().zip(&mut self.ears).for_each(|(h, e)| (e.at, e.right) = (h.eye, h.right));
+        let first = self.ears.first().copied().unwrap_or_default();
         self.look -= n.dt;
         if self.look <= 0.0 && !n.still {
             self.look = 0.25;
@@ -865,10 +897,10 @@ impl Sound {
         let a = &mut self.air;
         a.all = all;
         // higher up, by the sea and with a front the wind is stronger
-        let force = 0.38 + 0.25 * w.cloud + 0.35 * w.rain + 0.22 * a.sea + ((self.ear.y - 250.0) / 1500.0).clamp(0.0, 0.5);
+        let force = 0.38 + 0.25 * w.cloud + 0.35 * w.rain + 0.22 * a.sea + ((first.at.y - 250.0) / 1500.0).clamp(0.0, 0.5);
         a.wind = force * n.r.params.borrow().get("wind").min(2.0);
         a.rain = w.rain;
-        a.roof = self.roof as i32 as f32;
+        a.roof = self.ears.iter().all(|e| e.roof) as i32 as f32;
         a.crickets = if night { ((self.warm - 11.0) / 8.0).clamp(0.0, 1.0) * (1.0 - w.rain * 3.0).max(0.0) * (1.0 - a.sea) } else { 0.0 };
         if let Ok(mut p) = self.post.lock() {
             p.air = *a;
@@ -876,11 +908,21 @@ impl Sound {
         if n.still || n.dt <= 0.0 {
             return;
         }
-        if let Some(p) = n.player {
+        for (k, h) in n.who.iter().flatten().enumerate() {
+            let Some(p) = h.player else { continue };
+            if k == 1 {
+                std::mem::swap(&mut self.own, &mut self.second);
+            }
+            self.roof = self.ears[k].roof;
             self.person(p, &n);
             self.doing(p, &n);
-            self.things(p, n.r);
+            if k == 0 {
+                self.things(p, n.r);
+            } else {
+                std::mem::swap(&mut self.own, &mut self.second);
+            }
         }
+        self.roof = first.roof;
         self.folk(&n);
         self.doors();
         if let Some(b) = n.r.birds.borrow().as_ref() {
@@ -894,7 +936,7 @@ impl Sound {
             }
             for (name, at) in b.fauna.about() {
                 // the wild ones keep quiet while there is somebody near
-                if self.dice.next() < n.dt * 0.2 && (at.distance(self.ear) < 220.0) && (night || !matches!(name, "wolf" | "fox" | "lion" | "frogs")) && !(night && matches!(name, "chicken" | "goose")) {
+                if self.dice.next() < n.dt * 0.2 && self.near(at).is_some_and(|e| at.distance(e.at) < 220.0) && (night || !matches!(name, "wolf" | "fox" | "lion" | "frogs")) && !(night && matches!(name, "chicken" | "goose")) {
                     let c = beast(name, &mut self.dice);
                     self.calls(c, 5.0, at, 0.85, if matches!(name, "wolf" | "lion" | "elephant") { 90.0 } else { 24.0 });
                 }
@@ -911,9 +953,9 @@ impl Sound {
         let t = p.world_touch_spheres();
         let feet = [0, 1].map(|i| Vec3::new(t[i][0], t[i][1], t[i][2]));
         let state = p.world_ragdoll_state();
-        let mut me = self.me;
+        let mut me = self.own.me;
         let (down, jumped) = me.tick(feet, p.act.ground(), n.dt);
-        self.me = me;
+        self.own.me = me;
         // (whoever falls, lies or gets up moves their feet without stepping)
         let up = p.on_their_feet();
         if up {
@@ -937,19 +979,19 @@ impl Sound {
         }
         // a body that falls and is stopped
         let y = p.world_hips().y;
-        let v = self.hips.replace(y).map_or(0.0, |was| (y - was) / n.dt);
-        if state == "fall" && self.fell < -1.6 && v > self.fell * 0.35 && v > -30.0 {
-            let c = thud(60.0, -self.fell, &mut self.dice);
+        let v = self.own.hips.replace(y).map_or(0.0, |was| (y - was) / n.dt);
+        if state == "fall" && self.own.fell < -1.6 && v > self.own.fell * 0.35 && v > -30.0 {
+            let c = thud(60.0, -self.own.fell, &mut self.dice);
             self.say(p.world_hips(), c, 0.7, 9.0, self.roof);
             let at = p.world_hips().with_y(p.act.ground());
             let g = self.ground(at, n.r, self.roof);
             self.stir(at, g, motes::FALL, n.r);
         }
-        self.fell = if v.abs() < 40.0 { v } else { 0.0 };
-        self.bumped -= n.dt;
+        self.own.fell = if v.abs() < 40.0 { v } else { 0.0 };
+        self.own.bumped -= n.dt;
         let hard = p.stage.bump.length();
-        if hard > 1.5 && self.bumped <= 0.0 {
-            self.bumped = 0.5;
+        if hard > 1.5 && self.own.bumped <= 0.0 {
+            self.own.bumped = 0.5;
             let c = thud(35.0, hard, &mut self.dice);
             self.say(p.world_hips(), c, 0.55, 8.0, self.roof);
         }
@@ -959,7 +1001,7 @@ impl Sound {
         let at = p.world_hips();
         let t = p.world_touch_spheres();
         let feet = Vec3::new(t[0][0], t[0][1], t[0][2]);
-        let mut seen = self.deeds;
+        let mut seen = self.own.deeds;
         for d in p.act.deeds.since(&mut seen) {
             let g = self.ground(feet, n.r, self.roof);
             let c = deed(d, g, &mut self.dice);
@@ -971,16 +1013,16 @@ impl Sound {
                 self.stir(put.with_y(p.act.ground()), g, motes::heavy_hit(kg), n.r);
             }
         }
-        self.deeds = seen;
-        let mut body = self.body;
+        self.own.deeds = seen;
+        let mut body = self.own.body;
         let stir = body.tick(p.place, p.world_facing(), n.dt);
-        self.body = body;
+        self.own.body = body;
         if let Some(hard) = stir.filter(|_| p.on_their_feet()) {
             let c = cloth(hard, &mut self.dice);
             self.say(at, c, 0.35, 4.0, self.roof);
         }
-        self.busy -= n.dt;
-        if self.busy > 0.0 {
+        self.own.busy -= n.dt;
+        if self.own.busy > 0.0 {
             return;
         }
         let hands = &p.act.hands;
@@ -989,17 +1031,17 @@ impl Sound {
             let wood = hands.at.is_some() && hands.rummages();
             let c = rummage(wood, &mut self.dice);
             self.say(at, c, 0.35, 4.0, self.roof);
-            self.busy = self.dice.in_(0.35, 0.6);
+            self.own.busy = self.dice.in_(0.35, 0.6);
         } else if hands.drags().is_some() && body.pace > 0.15 {
             let g = self.ground(feet, n.r, self.roof);
             let c = scrape(g, &mut self.dice);
             self.say(at, c, 0.45, 7.0, self.roof);
-            self.busy = 0.28;
+            self.own.busy = 0.28;
         }
     }
     // the steps of those close by
     fn folk(&mut self, n: &Now) {
-        let mut near: Vec<(f32, &npc::Npc)> = n.npcs.npcs.iter().filter(|p| !p.hidden).map(|p| (p.scene.world_hips().distance(self.ear), p)).filter(|p| p.0 < 16.0).collect();
+        let mut near: Vec<(f32, &npc::Npc)> = n.npcs.npcs.iter().filter(|p| !p.hidden).map(|p| (self.near(p.scene.world_hips()).map_or(f32::MAX, |e| p.scene.world_hips().distance(e.at)), p)).filter(|p| p.0 < 16.0).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         near.truncate(6);
         self.others.retain(|k, _| near.iter().any(|p| p.1.id == *k));
@@ -1033,7 +1075,8 @@ impl Sound {
         for (k, shut) in heard {
             if let Some((hinge, along, _, y)) = inside::gate(k) {
                 let at = hinge + along * 0.8;
-                self.say(Vec3::new(at.x, y + 1.0, at.y), latch(shut), 0.6, 8.0, self.roof);
+                let at = Vec3::new(at.x, y + 1.0, at.y);
+                self.say(at, latch(shut), 0.6, 8.0, self.near(at).is_some_and(|e| e.roof));
             }
         }
     }
@@ -1044,11 +1087,12 @@ impl Sound {
         for (i, it) in p.stage.items.iter().enumerate() {
             let v = if it.loose() && !it.still { it.v.y } else { 0.0 };
             let was = std::mem::replace(&mut self.drops[i], v);
-            if was < -1.1 && v > was * 0.4 && it.loose() && it.at.distance_squared(self.ear) < 900.0 {
+            if was < -1.1 && v > was * 0.4 && it.loose() && self.near(it.at).is_some_and(|e| it.at.distance_squared(e.at) < 900.0) {
                 hit.push((it.at, it.kind.kg, -was));
             }
         }
         for (at, kg, v) in hit.into_iter().take(6) {
+            self.roof = self.near(at).is_some_and(|e| e.roof);
             let c = thud(kg, v, &mut self.dice);
             self.say(at, c, 0.5, 7.0, self.roof);
             // (not what came to lie on a table or a roof)
@@ -1061,12 +1105,13 @@ impl Sound {
     }
     // everything counts from somewhere else now, or somebody was put down elsewhere
     pub fn moved(&mut self) {
-        (self.me, self.body) = (Feet::default(), Body::default());
+        (self.own.me, self.own.body) = (Feet::default(), Body::default());
+        (self.second.me, self.second.body, self.second.hips, self.second.fell) = (Feet::default(), Body::default(), None, 0.0);
         self.others.clear();
         self.worked.clear();
         self.stirred.clear();
         self.drops.clear();
-        (self.hips, self.fell, self.look) = (None, 0.0, 0.0);
+        (self.own.hips, self.own.fell, self.look) = (None, 0.0, 0.0);
     }
 }
 // What one of the others does with their hands that is heard now: only work, only close by, and not one on top of the other.
