@@ -118,6 +118,12 @@ impl Taken {
     fn open(&self, a: P, b: P) -> bool {
         !self.near(mid(a, b, 0.5)).any(|k| k & WAY == 0 && self.plots[k as usize].off(a, b) < STREET + FRONT)
     }
+    // does a path run between the houses there and through none
+    fn clear(&self, a: P, b: P) -> bool {
+        let d = to(a, b);
+        let n = (d.0.hypot(d.1) / 16.0).ceil().max(1.0) as usize;
+        (0..n).all(|i| !self.near(mid(a, b, (i as f32 + 0.5) / n as f32)).any(|k| k & WAY == 0 && self.plots[k as usize].off(a, b) < PATH + 1.0))
+    }
     // how far off the next street or path is
     fn street(&self, p: P) -> f32 {
         let q = Plot { at: p, way: 0.0, half: (0.0, 0.0) };
@@ -696,6 +702,25 @@ impl Laid {
         t.build(p);
         p
     }
+    // A new path to where people live already ends at the first houses, and joins the nearest street that can be reached from there
+    fn come_in(&self, land: &Land, t: &Taken, roads: Vec<Road>) -> Vec<Road> {
+        let mut o = vec![];
+        for r in roads {
+            if r.kind & (roads::BRIDGE | roads::FERRY) != 0 || t.clear(r.a, r.b) {
+                o.push(r);
+                continue;
+            }
+            let k = (0..self.plans.len()).min_by(|a, b| far(self.at[*a], r.a).total_cmp(&far(self.at[*b], r.a))).unwrap();
+            let (out, home) = if far(self.at[k], r.a) > far(self.at[k], r.b) { (r.a, r.b) } else { (r.b, r.a) };
+            let n = (far(out, home) / 4.0).ceil().max(1.0) as usize;
+            let end = (1..n).map(|i| mid(out, home, i as f32 / n as f32)).take_while(|p| t.clear(out, *p)).last().unwrap_or(out);
+            let mut l: Vec<P> = self.plans[k].streets.iter().flat_map(|s| { let n = (far(s.0, s.1) / 4.0).ceil().max(1.0) as usize; (0..=n).map(move |i| mid(s.0, s.1, i as f32 / n as f32)) }).filter(|p| far(*p, end) < 250.0).collect();
+            l.sort_by(|a, b| far(*a, end).total_cmp(&far(*b, end)));
+            let on = l.into_iter().find(|p| t.clear(end, *p) && land.dry(end, *p));
+            o.extend([Some((out, end)), on.map(|p| (end, p))].into_iter().flatten().filter(|w| far(w.0, w.1) > 0.5).map(|(a, b)| Road { a, b, ..r }));
+        }
+        o
+    }
     // the villages that have been founded since, and the ways to them
     fn settled(&mut self, s: &Sim, taken: &mut Option<Taken>) {
         if s.places.len() == self.plans.len() {
@@ -711,6 +736,7 @@ impl Laid {
         let door = |place: u32, to: P| if s.in_town(place) { s.door(place, to) } else { self.at[place as usize] };
         let (roads, ways) = roads::lay(land, &places, &s.links, self.links as usize, &self.roads, &door);
         let t = taken.get_or_insert_with(|| self.taken(s));
+        let roads = self.come_in(land, t, roads);
         roads.iter().for_each(|r| t.pave(r.a, r.b, PATH));
         self.roads.extend(roads);
         self.links = s.links.len() as u32;
