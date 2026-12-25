@@ -404,6 +404,8 @@ impl Town {
     #[allow(clippy::too_many_arguments)]
     pub fn stand(&mut self, s: &Site, form: u8, z: &Size, (w, d): P, side: f32, storeys: u8, day: i32, why: Why) -> u32 {
         let half = (w * 0.5, d * 0.5);
+        // (the numbers count from where the street begins, and the first house on it says where that is)
+        self.build_round(s.piece, day.div_euclid(365) + 1);
         let number = self.number(s.road, s.at, s.u);
         let key = hash(self.houses.len() as u32 ^ self.seed.rotate_left(9));
         let id = self.houses.len() as u32;
@@ -414,14 +416,14 @@ impl Town {
         let after = self.pieces[s.piece].gone.iter().rev().copied().find(|h| self.houses[*h as usize].ground().meets(&g, 0.0)).unwrap_or(NONE);
         self.houses.push(House { build: z.build, piece: s.piece as u32, road: s.road, number, at: s.at, way, half, yard: (half.0 + side, half.1 + z.front), storeys, high: z.high, from: day, to: STANDS, key, form, rooms: vec![], after, why });
         self.pieces[s.piece].houses.push(id);
-        self.build_round(s.piece, day.div_euclid(365) + 1);
         self.divide_up(id, z);
         id
     }
     fn number(&mut self, road: u32, at: P, u: P) -> u16 {
         let r = &mut self.roads[road as usize];
-        let odd = turn(u, sub(r.from, at)) > 0.0;
-        let mut n = 1 + 2 * (off(r.from, at) / 7.0) as u16 + odd as u16;
+        // (`u` runs round the block, so the other way on the other side of the street)
+        let over = dot(u, sub(at, r.from)) > 0.0;
+        let mut n = 1 + 2 * (off(r.from, at) / 7.0) as u16 + over as u16;
         while !r.taken.insert(n) {
             n += 2;
         }

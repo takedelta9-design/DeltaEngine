@@ -12,7 +12,7 @@ use super::*;
 
 pub const STAKE: f32 = 0.5; // what a new business needs in its till, in years' pay
 const BACK: f32 = 0.1; // so much of a loan is paid back in a year, besides the rate
-const DEBTS: &str = "bad debts"; // the mark of whoever did not pay back
+pub(super) const DEBTS: &str = "bad debts"; // the mark of whoever did not pay back
 const PATIENCE: u8 = 3; // so many years somebody can miss it before the pledge is gone
 const LEADS: f32 = 0.2; // of what a business brings to others goes to whoever leads it
 const SOLD_IN_PARTS: i32 = 1900 - FIRST + 1; // from this year on
@@ -125,7 +125,7 @@ impl Sim<'_> {
         }
         // somebody who puts in the rest and has a part of it from now on
         let place = self.firms[f as usize].place;
-        let will = |k: u32| { let x = &self.all[k as usize]; let tie = self.lives.minds.get(k as usize).map_or(0.0, |m| m.tie(boss)); k != boss && x.died == ALIVE && x.purse > left * 4.0 + 1.0 && x.traits[0] as f32 / 31.0 + tie > 0.55 };
+        let will = |k: u32| { let x = &self.all[k as usize]; let tie = self.lives.minds.get(k as usize).map_or(0.0, |m| m.tie(boss)); k != boss && x.died == ALIVE && x.purse > left * 4.0 + 1.0 && x.traits[0] as f32 / 31.0 + tie > 0.8 };
         let with = self.estate.rich.get(place as usize).and_then(|l| l.iter().copied().filter(|k| will(*k)).min_by_key(|k| hash2(self.key(*k) as i32, self.key(boss) as i32, day as u32 ^ 0x9a7)));
         if let Some(k) = with {
             let got = self.pays(Purse(k), Till(f), left);

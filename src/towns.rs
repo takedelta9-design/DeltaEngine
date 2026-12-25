@@ -286,7 +286,7 @@ fn eight(c: [f32; 3], a: f32) -> [u8; 4] {
 }
 
 // The people of a world that has none yet, or from before they were written down the way they are now: they are made again, which takes some
-// seconds. told: how far it is, 0..1
+// minutes. told: how far it is, 0..1
 struct Told<'a>(&'a (dyn Fn(f32) + Sync));
 impl worldsim::look::Watch for Told<'_> {
     fn part(&self, p: f32) {
