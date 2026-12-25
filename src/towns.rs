@@ -1068,6 +1068,17 @@ pub struct Look3<'a> {
     pub depth: Option<wgpu::DepthStencilState>,
     pub ms: wgpu::MultisampleState,
 }
+// more into a map that has something in it
+fn onto<'a>(e: &'a mut wgpu::CommandEncoder, view: &wgpu::TextureView) -> wgpu::RenderPass<'a> {
+    e.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("homes near shadow"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
+}
 impl Homes {
     // the city has become another one (downtown::change): onto the card with it
     #[allow(dead_code)] // (the years do not pass in the game yet)
@@ -1203,27 +1214,23 @@ impl Homes {
     // into a map of the sun at close range, where the people get their shadows from. m: from places counted from the camera
     pub fn cast(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
         let l = self.close.borrow();
-        if l.is_empty() && self.city.is_none() {
+        if l.is_empty() {
             return;
         }
         q.write_buffer(&self.suns[k], 0, bytemuck::cast_slice(&m.to_cols_array()));
-        let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("homes near shadow"),
-            color_attachments: &[],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let mut p = onto(e, view);
         p.set_pipeline(&self.sun);
         p.set_bind_group(0, &self.bg_sun[k], &[]);
         // (only what lies on this map as the sun sees it)
         let wide = m.row(0).truncate().length();
         let on = |c: &Vec4| { let q = m.project_point3(c.truncate()); q.x.abs().max(q.y.abs()) < 1.0 + c.w * wide };
         self.show(&mut p, l.iter().filter(|c| on(&c.0)).map(|c| c.1.clone()));
+    }
+    // the same for what stands in the streets: its trees move in the wind
+    pub fn cast_streets(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
         if let Some((c, s)) = &self.city {
             s.sun(q, k, m);
-            s.cast(c, &mut p, k);
+            s.cast(c, &mut onto(e, view), k);
         }
     }
 }

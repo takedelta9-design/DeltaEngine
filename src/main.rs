@@ -1413,7 +1413,11 @@ impl Renderer {
             let built = |e: &mut wgpu::CommandEncoder, map: &wgpu::TextureView, k: usize, m: Mat4| {
                 let m = m * to_rel.inverse();
                 self.country.iter().for_each(|c| c.cast(q, e, map, k, m));
-                self.homes.iter().for_each(|h| h.cast(q, e, map, k, m));
+                self.homes.iter().for_each(|h| {
+                    h.cast(q, e, map, k, m);
+                    // (the wide map is too coarse to show the wind, near.rs)
+                    if k == 1 { h.cast_streets(q, e, map, k, m) }
+                });
             };
             Some(self.near.draw(q, &mut e, &self.casters, &near::Scene {
                 cam, sun: self.sun.get().normalize(), gen: self.pgen.get(), debris: p_debris, fresh: self.force_shadow.get(), always: self.birds.borrow().as_ref().is_some_and(|b| b.low) || crowd.as_deref().is_some_and(|m| m.shadow_turn()), built: &built, trees, props, flora, land: &self.tess, grass: grass_on.then_some(&self.grass_args),
@@ -1430,7 +1434,8 @@ impl Renderer {
                 }
             }
         }
-        if let (Some((wide, mats)), true) = (near_res.filter(|_| sun_up), self.homes.is_some()) {
+        if let (Some((wide, mats)), Some(h)) = (near_res.filter(|_| sun_up), &self.homes) {
+            h.cast_streets(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             if let Some(y) = &self.yards {
                 y.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             }
