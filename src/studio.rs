@@ -33,6 +33,7 @@ struct U {
     surface: [f32; 4],
     body_detail: [f32; 4],
     fiber: [f32; 4],
+    under: [[f32; 4]; 2],
 }
 #[derive(Clone, Copy)]
 pub struct View {
@@ -1009,6 +1010,7 @@ struct VO {
             surface: s.c.detail[0..4].try_into().unwrap(),
             body_detail: s.c.detail[4..8].try_into().unwrap(),
             fiber: s.c.fiber,
+            under: s.atelier.underwear(),
         };
         q.write_buffer(&self.ub, 0, bytemuck::bytes_of(&u));
         let scale = self.h as f32 * 0.5 / th;
@@ -1318,6 +1320,7 @@ struct VO {
             surface: s.c.detail[0..4].try_into().unwrap(),
             body_detail: s.c.detail[4..8].try_into().unwrap(),
             fiber: s.c.fiber,
+            under: s.atelier.underwear(),
         };
         q.write_buffer(&self.ub, 0, bytemuck::bytes_of(&u));
         let scale = self.h as f32 * 0.5 / th;
@@ -1750,6 +1753,7 @@ struct VO {
             surface: s.c.detail[0..4].try_into().unwrap(),
             body_detail: s.c.detail[4..8].try_into().unwrap(),
             fiber: s.c.fiber,
+            under: s.atelier.underwear(),
         };
         q.write_buffer(&cg.ub, 0, bytemuck::bytes_of(&u));
         cg.soak.borrow_mut().step(s, time, self.stood);

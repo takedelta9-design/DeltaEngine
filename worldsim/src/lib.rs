@@ -53,6 +53,10 @@ const FULL: &str = "the disk is full";
 const LAND: f32 = 0.40;
 const FOLK: f32 = 0.07;
 pub fn make(seed: u32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<(), End> {
+    make_until(seed, people::TODAY, library, out, watch)
+}
+// `today`: the year on whose first day the game begins there
+pub fn make_until(seed: u32, today: i32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<(), End> {
     std::fs::create_dir_all(out)?;
     let (state, land, whole) = (out.join("state.part"), out.join("land.part"), out.join("world.part"));
     if !whole.exists() {
@@ -61,7 +65,7 @@ pub fn make(seed: u32, library: &Path, out: &Path, watch: &dyn Watch) -> Result<
     // the pictures of the land, in one file; here, so that it is made good if the disk was full
     Tape::join(out, 3)?;
     // a world without people is still a world: whatever goes wrong with them does not take it away
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| people::run(out, library, &Part(watch, LAND, FOLK)))) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| people::until(out, library, today, &Part(watch, LAND, FOLK)))) {
         Ok(Err(End::Stopped)) => return Err(End::Stopped),
         Ok(Err(End::Broke(s))) if s.starts_with(FULL) => return Err(End::Broke(s)),
         Ok(Err(End::Broke(s))) => eprintln!("no people: {s}"),

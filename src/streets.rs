@@ -190,6 +190,23 @@ pub fn along(s: &Street, v: f32) -> (Vec2, Vec2, f32) {
 pub fn place(s: &Street, u: f32, v: f32) -> Vec2 {
     v2(laid::place(s, u, v))
 }
+// What a street is paved with. The best of its time lies where most people go, the lanes get it a lifetime later, and every street has its own turn
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(u8)]
+pub enum Paving { Earth, Cobbles, Setts, Asphalt }
+pub fn paving(s: &Street, year: u16) -> Paving {
+    let turn = worldsim::grid::hash(s.name ^ 0x9a7e);
+    let from = match s.class {
+        Class::Motorway => [0, 0, 0],
+        Class::Avenue => [0, 1795, 1893],
+        Class::Street => [1755, 1835, 1912],
+        // (some lanes of the old town keep their setts for good)
+        Class::Lane => [1790, 1868, if turn >> 8 & 7 < 5 { 9999 } else { 1935 }],
+        Class::Footway => [1700, 1850, 9999],
+    };
+    let old = year.saturating_sub((turn % 40) as u16);
+    [Paving::Asphalt, Paving::Setts, Paving::Cobbles].into_iter().find(|p| old >= from[*p as usize - 1]).unwrap_or(Paving::Earth)
+}
 pub fn crown(half: f32) -> f32 {
     (half * 0.02).min(0.12)
 }
@@ -541,7 +558,8 @@ impl Plan {
     }
     // what lies between the ends of streets that meet
     fn crossing(&mut self, c: &City, arms: &[Arm], bends: Vec<Bend>, level: &Level, round_it: &mut Corners) {
-        let Some(first) = arms.first() else { return };
+        // (it looks like the widest of them)
+        let Some(first) = arms.iter().max_by(|a, b| a.half.total_cmp(&b.half)) else { return };
         let path = c.streets[first.street].class == Class::Footway;
         let id = (first.street as u32) << 8;
         let top = if path { UP } else { 0.0 };
@@ -692,13 +710,20 @@ impl Plan {
         let wet: Vec<&Area> = c.areas.iter().filter(|a| a.ground == Ground::Water).collect();
         let m = &mut self.mesh;
         let mut rim: std::collections::HashMap<[[i32; 2]; 2], [Vec2; 2]> = Default::default();
+        // how much of it is built over: in the middle of a town nobody has grass between his house and the street
+        let (lo, hi) = edge.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |a, p| (a.0.min(*p), a.1.max(*p)));
+        let round: Vec<(f32, f32)> = edge.iter().map(|p| (p.x, p.y)).collect();
+        let built: f32 = c.lots.iter().filter(|l| { let p = v2(l.at); p.cmpge(lo).all() && p.cmple(hi).all() && inside(&round, p) }).map(|l| 4.0 * l.half.0 * l.half.1).sum();
+        let built = built / signed(&edge).abs().max(1.0);
+        // (and how far it is to the pavement)
+        let off = |p: Vec2| (0..edge.len()).map(|i| { let (a, b) = (edge[i], edge[(i + 1) % edge.len()]); p.distance(a + (b - a) * ((p - a).dot(b - a) / (b - a).length_squared().max(1e-6)).clamp(0.0, 1.0)) }).fold(12.0, f32::min);
         for t in triangles(&edge).into_iter().flat_map(|t| cells(t, Vec2::X, 8.0)) {
             let mid = (t[0] + t[1] + t[2]) / 3.0;
             // (nor over a street that has no crossing with those round it)
             if wet.iter().any(|a| inside(&a.edge, mid)) || t.iter().any(|p| level.wet(*p)) || streets.has(mid) {
                 continue;
             }
-            let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, p, BLOCK));
+            let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, Vec2::new(built, off(p)), BLOCK));
             m.three(q[0], q[2], q[1]);
             for i in 0..3 {
                 let e = [t[i], t[(i + 1) % 3]];
@@ -799,6 +824,9 @@ impl Plan {
         let (all, m) = (&mut self.cover, &mut self.mesh);
         all.add(m, |k| k != EDGE);
         let net = Feet::of(m, |t| t & 255 <= PAVEMENT);
+        // (what goes over into the inside of a block is made of the same as that: see `block`)
+        let blocks = Feet::of(m, |t| t & 255 == BLOCK);
+        let inner = |m: &Mesh, p: Vec2| blocks.find(m, p, f32::MAX).map_or(Vec2::ZERO, |(_, t, at)| { let [a, b, c] = t.map(|k| Vec2::from(m.v[k as usize].uv)); a + (b - a) * at.x + (c - a) * at.y });
         let walls = &mut self.walls;
         let top = |p: Vec2| level.at(p) + UP;
         // the foot of the bank that begins at p and goes that way
@@ -818,8 +846,8 @@ impl Plan {
                 return;
             }
             let parts = (turn.abs() / 0.6).ceil() as usize;
-            let hub = m.put(Vec3::new(p.x, top(p), p.y), Vec3::new(a.x + b.x, 2.0, a.y + b.y), p, BANK);
-            let rows: Vec<[u32; 2]> = (0..=parts).map(|k| { let n = Vec2::from_angle(turn * k as f32 / parts as f32).rotate(a); let (x, y) = foot(p, n); [x, y].map(|q| m.put(q, Vec3::new(n.x, 2.0, n.y), Vec2::new(q.x, q.z), BANK)) }).collect();
+            let hub = m.put(Vec3::new(p.x, top(p), p.y), Vec3::new(a.x + b.x, 2.0, a.y + b.y), Vec2::ZERO, BANK);
+            let rows: Vec<[u32; 2]> = (0..=parts).map(|k| { let n = Vec2::from_angle(turn * k as f32 / parts as f32).rotate(a); let (x, y) = foot(p, n); [x, y].map(|q| m.put(q, Vec3::new(n.x, 2.0, n.y), Vec2::ZERO, BANK)) }).collect();
             for w in rows.windows(2) {
                 let (a, b) = if left { (w[1], w[0]) } else { (w[0], w[1]) };
                 m.three(hub, a[0], b[0]);
@@ -846,7 +874,7 @@ impl Plan {
                     // (with water under both sides of it: a bridge, and how far along)
                     let over = if level.wet(p - n * 0.5) && level.wet(q - n * 0.5) { 1.0 + (p.dot(right(n)) + 4096.0).rem_euclid(1024.0) } else { 0.0 };
                     let quad = |m: &mut Mesh, a: [Vec3; 2], b: [Vec3; 2], n: Vec3, what: u32| {
-                        let [a0, a1, b0, b1] = [a[0], a[1], b[0], b[1]].map(|v| m.put(v, n, if what == EDGE { Vec2::new(over, v.y - top(Vec2::new(v.x, v.z)) + UP) } else { Vec2::new(v.x, v.z) }, what));
+                        let [a0, a1, b0, b1] = [a[0], a[1], b[0], b[1]].map(|v| m.put(v, n, if what == EDGE { Vec2::new(over, v.y - top(Vec2::new(v.x, v.z)) + UP) } else { Vec2::ZERO }, what));
                         if left { m.four(b0, a0, a1, b1) } else { m.four(a0, b0, b1, a1) }
                     };
                     let hi = [p, q].map(|p| Vec3::new(p.x, top(p), p.y));
@@ -859,7 +887,9 @@ impl Plan {
                     if all.has(out) {
                         // what goes on there may begin a little farther out, and lower: a strip of grass goes under it
                         let low = [p, q].map(|p| { let o = p + n * 0.7; Vec3::new(o.x, top(o) - 0.14, o.y) });
-                        quad(m, hi, low, Vec3::Y, BANK);
+                        let uv = [p, q].map(|p| inner(m, p + n * 0.7));
+                        let k = [(hi[0], uv[0]), (hi[1], uv[1]), (low[0], uv[0]), (low[1], uv[1])].map(|(v, uv)| m.put(v, Vec3::Y, uv, BANK));
+                        if left { m.four(k[2], k[0], k[1], k[3]) } else { m.four(k[0], k[2], k[3], k[1]) }
                         last = None;
                         ends.extend(before);
                         continue;
@@ -922,6 +952,10 @@ impl Feet {
     }
     // the highest piece there that is not above `most`: how high, and its tag
     pub fn under(&self, m: &Mesh, p: Vec2, most: f32) -> Option<(f32, u32)> {
+        self.find(m, p, most).map(|(y, t, _)| (y, m.v[t[0] as usize].tag))
+    }
+    // the same: how high, which triangle, and where in it
+    fn find(&self, m: &Mesh, p: Vec2, most: f32) -> Option<(f32, [u32; 3], Vec2)> {
         let c = (p / FEET).floor();
         self.0.get(&(c.x as i32, c.y as i32))?.iter().filter_map(|t| {
             let [a, b, c] = t.map(|k| Vec3::from(m.v[k as usize].at));
@@ -932,7 +966,7 @@ impl Feet {
                 return None;
             }
             let (s, t2) = (w.perp_dot(v) / d, u.perp_dot(w) / d);
-            (s >= -1e-4 && t2 >= -1e-4 && s + t2 <= 1.0002).then(|| (a.y + (b.y - a.y) * s + (c.y - a.y) * t2, m.v[t[0] as usize].tag))
+            (s >= -1e-4 && t2 >= -1e-4 && s + t2 <= 1.0002).then(|| (a.y + (b.y - a.y) * s + (c.y - a.y) * t2, *t, Vec2::new(s, t2)))
         }).filter(|h| h.0 <= most).max_by(|a, b| a.0.total_cmp(&b.0))
     }
     pub fn top(&self, m: &Mesh, p: Vec2, most: f32) -> Option<f32> {
@@ -1122,11 +1156,9 @@ pub enum Under { Asphalt, Setts, Cobbles, Earth, Flags, Concrete, Gravel, Grass,
 pub fn made_of(c: &City, tag: u32) -> Under {
     let k = (tag >> 8) as usize;
     match tag & 255 {
-        // (streets.wgsl: a lane of the old town keeps its setts)
-        ROAD if c.streets[k].class == Class::Lane && (key(k as u32) & 1023) as f32 / 1023.0 < 0.6 => Under::Setts,
-        ROAD | CROSSING => Under::Asphalt,
-        KERBS | PAVEMENT => Under::Flags,
-        PATH => Under::Gravel,
+        ROAD | CROSSING => match paving(&c.streets[k], c.year) { Paving::Earth => Under::Earth, Paving::Cobbles => Under::Cobbles, Paving::Setts => Under::Setts, Paving::Asphalt => Under::Asphalt },
+        KERBS | PAVEMENT => match paving(&c.streets[k], c.year) { Paving::Earth => Under::Earth, Paving::Cobbles => Under::Cobbles, _ => Under::Flags },
+        PATH => if c.year < 1930 { Under::Earth } else { Under::Gravel },
         YARD => match laid::cover(&c.lots[k], c.year) { G_FLAGS => Under::Flags, G_TAR => Under::Asphalt, G_CONCRETE => Under::Concrete, G_SETTS => Under::Setts, G_EARTH => Under::Earth, _ => Under::Grass },
         AREA => match c.areas[k].ground { Ground::Square => Under::Flags, Ground::Rail => Under::Rails, Ground::Empty => Under::Earth, Ground::Water => Under::Water, _ => Under::Grass },
         _ => Under::Grass,
@@ -1146,14 +1178,14 @@ pub struct Told {
 fn key(k: u32) -> u32 {
     worldsim::grid::hash(k ^ 0x51ee)
 }
-// a street: half, pave, from, to | how wide a lane is, where the directions part, the crossings for walkers | class, lanes, parks and lights, key | stop lines
-pub fn told_street(s: &Street, l: &Laid, k: u32) -> Told {
+// a street: half, pave, from, to | how wide a lane is, where the directions part, the crossings for walkers | class, lanes, parks, lights and paving, key | stop lines
+pub fn told_street(s: &Street, l: &Laid, k: u32, year: u16) -> Told {
     // (from the first place at the kerb to the last)
     let (a, b) = l.bays().filter(|_| strip(s) > 0.0).fold((1e9f32, -1e9f32), |o, v| (o.0.min(v - laid::BAY * 0.5), o.1.max(v + laid::BAY * 0.5)));
     Told {
         a: [s.half, s.pave, l.from, l.to],
         b: [lane(s), parting(s), l.zebra[0], l.zebra[1]],
-        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, (b > a) as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2, key(k)],
+        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, (b > a) as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2 | (paving(s, year) as u32) << 3, key(k)],
         d: [l.stop(0), l.stop(1), a, b],
     }
 }

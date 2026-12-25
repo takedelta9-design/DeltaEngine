@@ -112,6 +112,7 @@ pub fn pack(b: &Book, map: &[u8]) -> Vec<u8> {
         words[k] = v[k].clone();
     }
     words["years"] = b.years.into();
+    words["first"] = FIRST.into();
     words["map"] = map.len().into();
     words["cols"] = serde_json::json!(o.cols);
     let w = words.to_string().into_bytes();

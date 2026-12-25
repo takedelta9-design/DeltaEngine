@@ -17,6 +17,7 @@ use worldsim::people::living::Living;
 
 static DAY: AtomicI32 = AtomicI32::new(0); // which day of the game it is, from 0
 static SHOWN: AtomicI32 = AtomicI32::new(0); // and which one the books are of
+static SINCE: AtomicI32 = AtomicI32::new(worldsim::people::YEARS * 365); // the New Year before the first of them, in the days of the books
 static BUSY: AtomicBool = AtomicBool::new(false);
 static LIFE: Mutex<Option<Living>> = Mutex::new(None);
 static DEEDS: Mutex<Vec<Deed>> = Mutex::new(vec![]); // of this game, all of them
@@ -65,8 +66,8 @@ pub fn seen_to(who: u32, what: u64, since: i32) -> bool {
     DEEDS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|o| (o.who, o.what, o.since) == (who, what, since))
 }
 // in the days of the book
-fn date(day: i32) -> i32 {
-    worldsim::people::YEARS * 365 + crate::start_day() as i32 + day
+pub fn date(day: i32) -> i32 {
+    SINCE.load(Relaxed) + crate::start_day() as i32 + day
 }
 // which day of the week one of the book is: 0 Monday .. 6 Sunday, as folk.rs counts them
 pub fn week(day: i32) -> i32 {
@@ -91,6 +92,7 @@ fn look_up(l: &mut Living, day: i32, threads: usize) -> Option<Book> {
 // when the world is loaded, for the first time
 pub fn first(dir: &std::path::Path, threads: usize) -> Option<Book> {
     let mut l = Living::read(dir, "library".as_ref())?;
+    SINCE.store(l.new_year(), Relaxed);
     let b = look_up(&mut l, DAY.load(Relaxed), threads)?;
     *LIFE.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
     Some(b)
