@@ -609,10 +609,10 @@ pub fn room(d: &wgpu::Device) -> Option<u64> {
     m.memory_heaps_as_slice().iter().filter(|h| h.flags.contains(ash::vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max()
 }
 // Whether a second player has room there beside what is in use already: their caches and shadows, their part of the targets, a forest of their own
-// far away from the first (what_a_second_eye_takes says how much each is), and what nobody here can count: FSR once more, Windows, other programs
+// far away from the first (what_a_second_eye_takes says how much each is), and what nobody here can count: FSR for both, Windows, other programs
 pub fn fits(room: u64, used: u64, [w, h]: [u32; 2]) -> bool {
     const MB: u64 = 1_000_000;
-    let (caches, targets, forest, rest) = (955 * MB, 205 * MB * (w as u64 * h as u64) / (2560 * 1440), 559 * MB, 800 * MB);
+    let (caches, targets, forest, rest) = (955 * MB, 205 * MB * (w as u64 * h as u64) / (2560 * 1440), 559 * MB, 1200 * MB);
     used + caches + targets + forest + rest <= room
 }
 
@@ -802,6 +802,15 @@ mod tests {
         (y..y + th).flat_map(|j| { let i = ((j * w + x) * 4) as usize; px[i..i + tw as usize * 4].to_vec() }).collect()
     }
     // Two eyes that walk on, each against the picture one eye alone would get there. EYES="x up z yaw pitch;x up z yaw pitch" and SUN: other places
+    // One player as seen on a card of 8 GB (ENGINE.md), and the city: with the full pictures on everything two are too many for it, with those of
+    // half the width they are not; on 12 GB there is room for either
+    #[test]
+    fn two_fit_or_not() {
+        const MB: u64 = 1_000_000;
+        let (full, half, city) = (6280 * MB, 4430 * MB, 159 * MB);
+        let fit = |gib: u64, used: u64| fits(gib << 30, used + city, [2560, 1440]);
+        assert_eq!([fit(8, full), fit(8, half), fit(12, full), fit(6, half)], [false, true, true, false]);
+    }
     // (pictures at half their width, as the setting makes them: a third less memory, and the test asks nothing of them)
     fn light() {
         tex::HALF.store(std::env::var("TEXTURES").map_or(true, |t| t == "half"), Relaxed);

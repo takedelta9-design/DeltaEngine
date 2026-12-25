@@ -100,6 +100,8 @@ forest cover, tree line, rivers, temperature, moisture).
   both are in the first player's physics only; the doors are moved for both by the first.
 - The second player joins with Menu on a second controller, or from the pause menu, and leaves in the same place. What they are and carry is in the same save (`two ...` lines; `Save::second`). A game without
   them is written as before, and a program from before reads one with them, without them.
+- Whether two fit on the card is asked before the second one comes (`view::fits`: what is in use, and what a second view, a forest of its own, FSR and Windows need besides). If not, and the textures are
+  at Full, Half is written into the settings, the game is saved and started again (`asks_for_two`, `TWO=1`), and the second one comes there by themselves. It stays at Half until somebody sets it back.
 - Pausing asks both: the menu opens in the half of whoever pressed it, and the world stands still when the other one agrees with the same button. Whoever has no controller any more has agreed.
 - One for both: the map (over the whole window), the hour, the view from above or over the shoulder. The first player's only: Debug, F1, flying (F4), wild animals and birds.
 - To show something on one half: `seat::part_of` is called for each player with their rectangle (`vp`), and `me`, `p` and `cam` are theirs. Draw there, within `ctx.scope_viewport(me.who, vp, ..)`, and count from `vp`, never
