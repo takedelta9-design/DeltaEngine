@@ -793,16 +793,25 @@ mod tests {
         };
         let time = |i: usize| 10.0 + i as f32 / 60.0;
         let far = 1500000.0;
+        // (its memory is only given back once the card is asked: two of them at a time are more than many a card has)
+        let gone = |r: Renderer| {
+            drop(r);
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        };
         let one = |k: usize| {
             let r = made(way.half(w, h).0[0], way.half(w, h).0[1]);
             (0..n).for_each(|i| { r.frame(&cam(k, i), time(i), true, true, far, i + 1 == n); });
-            r.frame_pixels()
+            let px = r.frame_pixels();
+            gone(r);
+            px
         };
         let both = |a: usize, b: usize| {
             let mut r = made(w, h);
             r.split(way);
             (0..n).for_each(|i| { r.frame_two([&cam(a, i), &cam(b, i)], time(i), far, i + 1 == n, None, None, 0.0); });
-            r.frame_pixels()
+            let px = r.frame_pixels();
+            gone(r);
+            px
         };
         let _ = std::fs::create_dir_all("out");
         let keep = |name: &str, px: &[u8], w: u32, h: u32| studio::write_png(&format!("out/halves_{name}.png"), px, w, h);
