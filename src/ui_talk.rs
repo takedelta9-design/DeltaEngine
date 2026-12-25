@@ -5,6 +5,7 @@ use super::npc::NpcManager;
 use super::ui_kit::{rgba, InputMode, Rect, UiCtx, PLAYER_COLORS};
 use crate::creator::Scene;
 use worldsim::people::book::folk::{Ask, WHERE};
+use worldsim::people::lineage::{Side, What};
 
 const INK: [f32; 4] = [0.93, 0.90, 0.85, 1.0];
 const INK_MUTED: [f32; 4] = [0.70, 0.68, 0.63, 1.0];
@@ -32,11 +33,42 @@ const FETCH: &str = "I will get somebody to come."; // to what has to be learnt 
 const SPEAK: &str = "I will talk to them for you."; // where it is not work that helps
 const DARK: f32 = 3.4; // seconds the picture is away while the player is at work, with coming and going
 #[derive(Clone, Copy, PartialEq, Default)]
-enum Page { #[default] First, Places, Offer } // what is asked, places to ask for, a trouble the player can see to
+enum Page { #[default] First, Places, Offer, Us } // what is asked, places to ask for, a trouble the player can see to, what the two could be to each other
 // somebody's trouble, as today.rs wants to hear of it
 #[derive(Clone, Copy)]
 struct Job { who: u32, what: u64, since: i32, hours: f32, fetch: bool, speak: bool }
 const WHERE_AT: usize = 10; // the line of FIRST that leads to the places
+const US: &str = "About the two of us ..."; // before the last one, if somebody of the books is played
+const EVENING: f32 = 2.5; // hours
+// what whoever is played can want of somebody: what they say, the act it is in the books, and what the other one says if it can be
+fn wants(b: &worldsim::people::book::Book, me: u32, who: u32) -> Vec<(String, What, &'static str)> {
+    let mut o = vec![("Shall we spend the evening together?".to_string(), What::Meets(who), "Why not. Come in, sit down.")];
+    if let Some((f, _)) = b.work(who, b.today).filter(|w| b.work(me, b.today).is_none_or(|m| m.0 != w.0)) {
+        o.push((format!("Is there work for me at {}?", b.firm(f)), What::Works(f), "We can use somebody. Be there in the morning."));
+    }
+    o.push(if b.partners(me).contains(&who) { ("I would like us to have a child.".into(), What::Child, "So would I.") } else { ("Will you marry me?".into(), What::Weds(who), "Yes. I will.") });
+    o.push(("If anything happens to me, all I have shall be yours.".into(), What::Names([who, u32::MAX, u32::MAX]), "Don't talk like that. But I will remember it."));
+    o.push(("Could you lend me something?".into(), What::Borrows(Side::Person(who), LENT), "Here. I know that I will get it back."));
+    o
+}
+const LENT: f32 = 0.02; // a week's pay
+// why not, as they say it
+fn no(why: &str) -> String {
+    match why {
+        "does not know them well enough" => "I hardly know you.",
+        "does not see them that way" => "I don't see you that way. I am sorry.",
+        "is married" => "One of us is married, have you forgotten?",
+        "has other plans" | "does not trust them" => "I would rather not.",
+        "is of the family" => "We are family.",
+        "takes nobody on" => "We have nobody to spare the money for.",
+        "will not have them back" => "Not you. Not again.",
+        "is too far away" => "You live much too far away for that.",
+        "has not that much to lend" => "I have nothing to spare myself.",
+        "owes enough already" => "You owe enough already.",
+        "has a small one, or one on the way" => "Not now. There is one already that keeps us awake.",
+        _ => return format!("That cannot be: {why}."),
+    }.into()
+}
 #[derive(Default)]
 pub struct Talk {
     with: Option<u32>, // the number of their body (Npc::id)
@@ -50,6 +82,8 @@ pub struct Talk {
     busy: Option<f32>, // the player is at it, so many seconds
     pub passed: f32, // hours that have gone by over it; whoever keeps the time takes them
     asked: Vec<Ask>,
+    pub guest: bool, // the second player, who is nobody of the books
+    wish: Option<(What, &'static str)>, // they think about it
     choice: Option<usize>,
     mouse: (f32, f32),
     pub show: f32,
@@ -60,10 +94,23 @@ impl Talk {
     }
     fn lines(&self) -> Vec<String> {
         match self.page {
-            Page::First => FIRST.iter().map(|f| f.0.to_string()).collect(),
+            Page::First => {
+                let mut l: Vec<String> = FIRST.iter().map(|f| f.0.to_string()).collect();
+                if self.me().is_some() {
+                    l.insert(l.len() - 1, US.into());
+                }
+                l
+            }
+            Page::Us => self.wants().into_iter().map(|w| w.0).chain(["Something else.".to_string()]).collect(),
             Page::Places => WHERE.iter().map(|w| format!("Where do I find {}?", w.0)).chain(["Something else.".to_string()]).collect(),
             Page::Offer => vec![if self.job.is_some_and(|j| j.speak) { SPEAK } else if self.job.is_some_and(|j| j.fetch) { FETCH } else { OFFER[0] }.to_string(), OFFER[1].to_string()],
         }
+    }
+    fn me(&self) -> Option<u32> {
+        crate::today::me(0).filter(|m| !self.guest && *m != self.who)
+    }
+    fn wants(&self) -> Vec<(String, What, &'static str)> {
+        crate::towns::people().zip(self.me()).map_or(vec![], |(b, me)| wants(&b, me, self.who))
     }
     fn names(&mut self, folk: &Folk) {
         let Some(b) = folk.book() else { return };
@@ -84,7 +131,7 @@ impl Talk {
         if let Some(t) = folk.dweller(f.who).and_then(|d| d.part.as_ref()).and_then(|p| crate::doings::said(&b, f.who, p, folk.hour())).filter(|_| like > -0.45) {
             said = format!("{said} {t}");
         }
-        *self = Talk { with: Some(n.id), who: f.who, said, show: self.show, mouse: self.mouse, ..Default::default() };
+        *self = Talk { with: Some(n.id), who: f.who, said, show: self.show, mouse: self.mouse, guest: self.guest, ..Default::default() };
         f.tell("", 3.0);
         if known {
             folk.feel(self.who, 0.02);
@@ -92,7 +139,7 @@ impl Talk {
         self.names(folk);
     }
     pub fn end(&mut self, npcs: &mut NpcManager) {
-        (self.job, self.busy) = (None, None);
+        (self.job, self.busy, self.wish) = (None, None, None);
         if let Some(f) = self.with.take().and_then(|id| npcs.npcs.iter_mut().find(|n| n.id == id)).and_then(|n| n.folk.as_mut()) {
             f.talk = false;
             // (what they call out, at being shoved, stays: only the movement of the hands that goes with an answer ends)
@@ -166,8 +213,38 @@ impl Talk {
             }
             return;
         }
+        // (whether they can is worked out in the books: that takes a moment)
+        if let Some((what, yes)) = self.wish {
+            self.choice = None;
+            let Some(r) = crate::today::would(0, what, folk.hour()) else { return };
+            self.wish = None;
+            self.said = match r {
+                Ok(()) => {
+                    crate::today::does(0, what, folk.hour());
+                    folk.feel(self.who, 0.1);
+                    if matches!(what, What::Meets(_)) {
+                        self.passed += EVENING;
+                    }
+                    yes.into()
+                }
+                Err(why) => no(why),
+            };
+            return;
+        }
         let Some(c) = self.choice.take() else { return };
         let last = self.lines().len() - 1;
+        if self.page == Page::Us {
+            if let Some((_, what, yes)) = self.wants().get(c) {
+                (self.wish, self.said) = (Some((*what, *yes)), "...".into());
+            } else {
+                (self.page, self.at) = (Page::First, 0);
+            }
+            return;
+        }
+        if self.page == Page::First && self.me().is_some() && c + 1 == last {
+            (self.page, self.at) = (Page::Us, 0);
+            return;
+        }
         let ask = if self.page == Page::Offer {
             (self.page, self.at) = (Page::First, 0);
             if c == 0 && self.job.is_some() {
@@ -181,7 +258,7 @@ impl Talk {
             if c == last { return }
             Ask::Where(c as u8)
         } else {
-            match FIRST[c].1 {
+            match FIRST.get(c).and_then(|f| f.1) {
                 Some(a) => a,
                 None if c == last => {
                     self.end(npcs);
@@ -272,7 +349,7 @@ impl Talk {
                 if on {
                     ui.rect(q, 5.0, soft(acc, 0.20 * a));
                 }
-                let old = self.page == Page::First && FIRST[k].1.is_some_and(|a| self.asked.contains(&a));
+                let old = self.page == Page::First && FIRST.get(k).and_then(|f| f.1).is_some_and(|a| self.asked.contains(&a));
                 let n = if k > 8 { "0".to_string() } else { (k + 1).to_string() };
                 if !by_pad && (k < 9 || k + 1 == rows) {
                     ui.text(q.x + 8.0, q.y + 3.5, 11.5, true, &n, soft(if on { acc } else { INK_DIM }, a));
