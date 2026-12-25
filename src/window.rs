@@ -11,13 +11,14 @@ pub struct Screen {
     image: wgpu::TextureView,
     image_size: (u32, u32),
     panel: wgpu::Texture,
+    wide: u32, // the panel, in pixels
     bg: wgpu::BindGroup,
 }
 
-fn panel_texture(d: &wgpu::Device, h: u32) -> wgpu::Texture {
+fn panel_texture(d: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
     d.create_texture(&wgpu::TextureDescriptor {
         label: Some("panel"),
-        size: wgpu::Extent3d { width: ui::PW as u32, height: h, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -65,9 +66,9 @@ impl Screen {
         let smp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let crop = d.create_buffer(&wgpu::BufferDescriptor { label: Some("crop"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let image = picture.create_view(&Default::default());
-        let panel = panel_texture(d, cfg.height);
+        let panel = panel_texture(d, ui::PW as u32, cfg.height);
         let bg = bind(d, &pipe, &image, &smp, &panel, &crop);
-        let s = Screen { surface, cfg, pipe, smp, crop, image, image_size: (picture.width(), picture.height()), panel, bg };
+        let s = Screen { surface, cfg, pipe, smp, crop, image, image_size: (picture.width(), picture.height()), panel, wide: ui::PW as u32, bg };
         s.set_crop(gpu);
         s
     }
@@ -91,14 +92,41 @@ impl Screen {
         self.cfg.width = w;
         self.cfg.height = h;
         self.surface.configure(&gpu.device, &self.cfg);
-        self.panel = panel_texture(&gpu.device, h);
+        self.panel = panel_texture(&gpu.device, self.wide, h);
         self.bg = bind(&gpu.device, &self.pipe, &self.image, &self.smp, &self.panel, &self.crop);
         self.set_crop(gpu);
         true
     }
+    // the panel is this wide from now on; true if it was not
+    pub fn widen(&mut self, gpu: &Gpu, wide: usize) -> bool {
+        let wide = (wide as u32).max(1);
+        if wide == self.wide {
+            return false;
+        }
+        self.wide = wide;
+        self.panel = panel_texture(&gpu.device, wide, self.cfg.height);
+        self.bg = bind(&gpu.device, &self.pipe, &self.image, &self.smp, &self.panel, &self.crop);
+        true
+    }
+    // the same as set_panel for something nothing shows through: drawn once
+    pub fn set_solid(&self, gpu: &Gpu, draw: impl FnOnce(&mut [u32], usize, usize)) {
+        let (w, h) = (self.wide as usize, self.cfg.height as usize);
+        let mut b = vec![0u32; w * h];
+        draw(&mut b, w, h);
+        b.iter_mut().for_each(|p| *p |= 0xff00_0000);
+        self.put(gpu, &b);
+    }
+    fn put(&self, gpu: &Gpu, b: &[u32]) {
+        gpu.queue.write_texture(
+            self.panel.as_image_copy(),
+            bytemuck::cast_slice(b),
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.wide * 4), rows_per_image: Some(self.cfg.height) },
+            wgpu::Extent3d { width: self.wide, height: self.cfg.height, depth_or_array_layers: 1 },
+        );
+    }
     // draw gets a pixel buffer, its width and its height. It runs over black and over white: the difference gives the panel's transparency
     pub fn set_panel(&self, gpu: &Gpu, mut draw: impl FnMut(&mut [u32], usize, usize)) {
-        let (w, h) = (ui::PW, self.cfg.height as usize);
+        let (w, h) = (self.wide as usize, self.cfg.height as usize);
         let mut dark = vec![0u32; w * h];
         let mut light = vec![0x00ff_ffffu32; w * h];
         draw(&mut dark, w, h);
@@ -107,12 +135,7 @@ impl Screen {
             let seen = ((*b >> 8) & 255).saturating_sub((*a >> 8) & 255);
             *a |= (255 - seen) << 24;
         }
-        gpu.queue.write_texture(
-            self.panel.as_image_copy(),
-            bytemuck::cast_slice(&dark),
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w as u32 * 4), rows_per_image: Some(h as u32) },
-            wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
-        );
+        self.put(gpu, &dark);
     }
     pub fn format(&self) -> wgpu::TextureFormat {
         self.cfg.format

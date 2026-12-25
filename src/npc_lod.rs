@@ -11,12 +11,13 @@ use std::collections::{BinaryHeap, HashMap};
 
 pub const LEVELS: usize = 3;
 pub const TRIS: [usize; LEVELS] = [usize::MAX, 9000, 3200]; // triangles of a body, about
+use crate::human::BASE_COLOUR;
 const MOST: usize = 128; // people in a frame
 
-// how a point of clothing says which cloth it is (of cloth::CLOTHS): where skin has how much hair lies over it, clothes go below
-// zero (made_of in npc_imp.wgsl reads it)
-fn made_of_cloth(cloth: usize) -> f32 {
-    -((cloth.min(5) + 1) as f32) / 8.0
+// how a point says what it shines like when it is not skin (the materials of inhand.wgsl): where skin has how much hair lies over it,
+// these go below zero (made_of in npc_imp.wgsl reads it)
+fn stuff_of(made: usize) -> f32 {
+    -((made.min(5) + 1) as f32) / 8.0
 }
 
 #[repr(C)]
@@ -25,7 +26,7 @@ struct Point {
     pos: [f32; 3],
     nrm: [i8; 4],  // w: how much the roots of the hair hide the skin
     uv: [f32; 2],
-    col: [u16; 4], // cloth or hair, times 1 - w; w: 1 skin, 0 cloth
+    col: [u16; 4], // hair or what is not skin, times 1 - w; w: 1 skin
     bi: [u8; 4],   // the fourth 255: hair
     bw: [u8; 4],
     side: f32, // hair: half the width of the lock, to its left or right
@@ -40,12 +41,13 @@ pub struct Who {
 }
 struct Body {
     points: wgpu::Buffer,
-    own: wgpu::Buffer, // this person's own triangles: hair, eyes, skirts
+    own: wgpu::Buffer, // this person's own triangles: hair, eyes
     n_own: u32,
     skin: wgpu::BindGroup,
     // what they hold, apart from the rest: it changes often, and the body is dear to make
     held: Option<crate::held::Item>,
     hand: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
+    wear: Option<(wgpu::Buffer, wgpu::Buffer, u32)>, // clothes of somebody's own design (atelier/worn.rs)
 }
 struct Show {
     id: u32,
@@ -73,7 +75,7 @@ pub struct Lod {
 
 // Fewer triangles on the same points: one end of an edge after the other is drawn to the other end, where it changes the surface least
 // (quadric error). Edges with one side only (seams of the picture, holes) stay.
-fn thin(p: &[Vec3], tri: &[u32], want: usize) -> Vec<u32> {
+pub fn thin(p: &[Vec3], tri: &[u32], want: usize) -> Vec<u32> {
     let mut t: Vec<[u32; 3]> = tri.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let mut of: Vec<Vec<u32>> = vec![vec![]; p.len()];
     let mut edge: HashMap<(u32, u32), u32> = HashMap::new();
@@ -288,8 +290,8 @@ impl Lod {
             let b = self.body(gpu, sc);
             self.bodies.insert(id, b);
         }
-        if let Some(b) = self.bodies.get_mut(&id).filter(|b| b.held != sc.cloth.held) {
-            (b.held, b.hand) = (sc.cloth.held, sc.cloth.held.map(|i| hand(gpu, sc, i)));
+        if let Some(b) = self.bodies.get_mut(&id).filter(|b| b.held != sc.held.item) {
+            (b.held, b.hand) = (sc.held.item, sc.held.item.map(|i| hand(gpu, sc, i)));
         }
         let n = self.w.len() as u32;
         who.at[3] = (n as usize * self.per * 3) as f32;
@@ -321,19 +323,17 @@ impl Lod {
                 t.iter().for_each(|i| nrm[*i as usize] += n);
             }
         }
-        // (but shoes as they were shaped: the toes folded away inside them would upset it)
-        sc.shod.iter().for_each(|i| nrm[*i] = r.n[*i]);
+        let woman = sc.c.base.m[0] < 0.5;
         let mut v: Vec<Point> = self.corner.iter().map(|(i, uv)| {
             let i = *i as usize;
             let n = nrm[i].normalize_or(Vec3::Y);
             let (bi, bw) = d.hung(i);
-            let (rgb, off, cloth) = sc.imp_cloth.get(i).copied().unwrap_or(([0.0; 3], 0.0, 0));
-            let skin = off <= 0.0;
+            let skin = !crate::human::base_layer(d.pos[i], woman);
             Point {
-                pos: (r.p[i] + n * off).to_array(),
-                nrm: n8(n, if skin { sc.scalp_weights().get(i).copied().unwrap_or(0.0) } else { made_of_cloth(cloth) }),
+                pos: r.p[i].to_array(),
+                nrm: n8(n, if skin { sc.scalp_weights().get(i).copied().unwrap_or(0.0) } else { stuff_of(0) }),
                 uv: *uv,
-                col: if skin { [0, 0, 0, 65535] } else { u16_([rgb[0], rgb[1], rgb[2], 0.0]) },
+                col: if skin { [0, 0, 0, 65535] } else { u16_([BASE_COLOUR[0], BASE_COLOUR[1], BASE_COLOUR[2], 0.0]) },
                 bi,
                 bw: bw.map(|x| (x * 255.0).round() as u8),
                 side: 0.0,
@@ -343,8 +343,6 @@ impl Lod {
         let (hb, joint) = ([head as u8, 0, 0, 255], r.j[head]);
         let mut idx: Vec<u32> = vec![];
         let rgb = sc.hair_rgb();
-        let hat = sc.cloth.hat.as_deref();
-        let tuck = |p: Vec3| hat.map_or(p, |h| h.tuck(p));
         for lock in sc.imp_hair.iter().filter(|l| l.len() > 1) {
             let (first, n) = (v.len() as u32, lock.len());
             for (k, p) in lock.iter().enumerate() {
@@ -352,53 +350,13 @@ impl Lod {
                 let u = k as f32 / (n - 1) as f32;
                 let (half, shade) = (0.0115 * (1.0 - 0.52 * u), 0.82 + 0.24 * u);
                 for s in [-1.0, 1.0] {
-                    v.push(Point { pos: (joint + tuck(*p)).to_array(), nrm: n8(along, 0.0), uv: [0.0; 2], col: u16_([rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 0.0]), bi: hb, bw: [255, 0, 0, 0], side: half * s });
+                    v.push(Point { pos: (joint + *p).to_array(), nrm: n8(along, 0.0), uv: [0.0; 2], col: u16_([rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 0.0]), bi: hb, bw: [255, 0, 0, 0], side: half * s });
                 }
                 if k > 0 {
                     let a = first + (k as u32 - 1) * 2;
                     idx.extend_from_slice(&[a, a + 1, a + 2, a + 1, a + 3, a + 2]);
                 }
             }
-        }
-        // the hat, a rigid piece on the head bone: drawn with the hair, so it is in the shadows and the pictures too
-        if let Some(h) = hat {
-            let first = v.len() as u32;
-            v.extend(h.points.iter().map(|&(p, n, c)| Point { pos: (joint + p).to_array(), nrm: n8(n, made_of_cloth(h.cloth)), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: [head as u8, 0, 0, 0], bw: [255, 0, 0, 0], side: 0.0 }));
-            idx.extend(h.idx.iter().map(|i| i + first));
-        }
-        // apron, belt and neck scarf over the clothed body, each point bent with the two points under it
-        if sc.cloth.extras.any() {
-            use crate::creator::cloth_dress::{sew_extras, under_apron, Stature, Under};
-            let under: Vec<Under> = (0..d.nb)
-                .filter(|i| under_apron(&d.bones[d.bone_of(*i)].name))
-                .map(|i| {
-                    let off = sc.imp_cloth.get(i).map_or(0.0, |c| c.1.max(0.0));
-                    Under { p: r.p[i] + nrm[i].normalize_or(Vec3::Y) * off, v: i as u32, skin: off <= 0.0 }
-                })
-                .collect();
-            let m = sew_extras(&sc.cloth.extras, &Stature::of(d, r), &under);
-            let first = v.len() as u32;
-            v.extend(m.points.iter().map(|q| {
-                // the four strongest bones of both
-                let mut l: Vec<(u8, f32)> = vec![];
-                for (on, part) in [(q.on[0], 1.0 - q.mix), (q.on[1], q.mix)] {
-                    let (bi, bw) = d.hung(under[on as usize].v as usize);
-                    for (b, w) in bi.into_iter().zip(bw) {
-                        match l.iter_mut().find(|x| x.0 == b) {
-                            Some(x) => x.1 += w * part,
-                            None => l.push((b, w * part)),
-                        }
-                    }
-                }
-                l.sort_by(|a, b| b.1.total_cmp(&a.1));
-                l.resize(4, (0, 0.0));
-                let sum: f32 = l.iter().map(|x| x.1).sum::<f32>().max(1e-6);
-                let c = q.colour;
-                let mut bw: [u8; 4] = std::array::from_fn(|i| (l[i].1 / sum * 255.0) as u8);
-                bw[0] += (255 - bw.iter().map(|w| *w as u32).sum::<u32>()) as u8;
-                Point { pos: q.p.to_array(), nrm: n8(q.n, made_of_cloth(q.cloth)), uv: [0.0; 2], col: u16_([c[0], c[1], c[2], 0.0]), bi: std::array::from_fn(|i| l[i].0), bw, side: 0.0 }
-            }));
-            idx.extend(m.idx.iter().map(|i| i + first));
         }
         // the eyes, which the body only has holes for
         for e in ["eye.L", "eye.R"] {
@@ -421,11 +379,6 @@ impl Lod {
                 }
             }
         }
-        // skirts and the lower parts of long tops: cloth tubes round both legs, the same at every level of mesh
-        let (skirt, tri) = sc.cloth.impostor_skirts(d, r);
-        let first = v.len() as u32;
-        v.extend(skirt.iter().map(|s| Point { pos: s.pos.to_array(), nrm: n8(s.nrm, made_of_cloth(s.cloth)), uv: [0.0; 2], col: u16_([s.col.x, s.col.y, s.col.z, 0.0]), bi: s.bi, bw: s.bw, side: 0.0 }));
-        idx.extend(tri.iter().map(|i| first + i));
         let mk = |label, contents: &[u8], usage| gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage });
         Body {
             points: mk("person: points", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX),
@@ -434,6 +387,7 @@ impl Lod {
             skin: sc.pics[sc.skin].1.bg.clone(),
             held: None,
             hand: None,
+            wear: sc.atelier.worn.as_ref().map(|w| wear(gpu, sc, w)),
         }
     }
     fn put(&self, p: &mut wgpu::RenderPass<'_>, id: u32, who: u32, level: usize, idx_on: &mut bool) {
@@ -450,7 +404,7 @@ impl Lod {
             p.draw_indexed(0..b.n_own, 0, who..who + 1);
             *idx_on = false;
         }
-        if b.hand.is_some() {
+        if b.hand.is_some() || b.wear.is_some() {
             put_hand(p, b, who);
             *idx_on = false;
         }
@@ -547,7 +501,7 @@ impl Lod {
         }
         for (i, job) in jobs.iter().enumerate() {
             let Some(b) = self.bodies.get(&job.id) else { continue };
-            if b.n_own == 0 && b.hand.is_none() {
+            if b.n_own == 0 && b.hand.is_none() && b.wear.is_none() {
                 continue;
             }
             let tx = (job.tile & mask) * tile_px;
@@ -575,10 +529,36 @@ impl Lod {
 }
 
 fn put_hand(p: &mut wgpu::RenderPass<'_>, b: &Body, who: u32) {
-    let Some((points, idx, n)) = &b.hand else { return };
-    p.set_vertex_buffer(0, points.slice(..));
-    p.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
-    p.draw_indexed(0..*n, 0, who..who + 1);
+    for (points, idx, n) in b.hand.iter().chain(&b.wear) {
+        p.set_vertex_buffer(0, points.slice(..));
+        p.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
+        p.draw_indexed(0..*n, 0, who..who + 1);
+    }
+}
+// what they wear, on the body they have. (A little off it: here the skin has other triangles than the cloth, and would come through)
+fn wear(gpu: &Gpu, sc: &Scene, w: &crate::atelier::worn::Worn) -> (wgpu::Buffer, wgpu::Buffer, u32) {
+    use wgpu::util::DeviceExt;
+    let at = sc.atelier.fitted.get_or_init(|| w.at_rest(sc));
+    let n = crate::atelier::worn::faces(w, at);
+    let v: Vec<Point> = w.far.points.iter().enumerate().map(|(k, i)| {
+        let (i, c) = (*i as usize, w.far.colour[k]);
+        let on = w.home[i].on;
+        let mut p = Point {
+            pos: (at[i] + n[i] * crate::atelier::worn::OFF).to_array(),
+            nrm: [n[i].x, n[i].y, n[i].z, stuff_of(w.far.made[k])].map(|x| (x.clamp(-1.0, 1.0) * 127.0).round() as i8),
+            uv: [0.0; 2],
+            col: [c[0], c[1], c[2], 0.0].map(|x| (x.clamp(0.0, 1.0) * 65535.0).round() as u16),
+            bi: on.map(|x| x.0),
+            bw: on.map(|x| (x.1 * 255.0).round() as u8),
+            side: 0.0,
+        };
+        // (they add up to one, or it shrinks towards where they stand)
+        let left = 255 - p.bw.iter().map(|x| *x as i32).sum::<i32>();
+        p.bw[0] = (p.bw[0] as i32 + left).clamp(0, 255) as u8;
+        p
+    }).collect();
+    let mk = |label, contents: &[u8], usage| gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage });
+    (mk("person: worn", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX), mk("person: worn triangles", bytemuck::cast_slice(&w.far.idx), wgpu::BufferUsages::INDEX), w.far.idx.len() as u32)
 }
 // what somebody holds, as points of the body that go with the right wrist alone
 fn hand(gpu: &Gpu, sc: &Scene, item: crate::held::Item) -> (wgpu::Buffer, wgpu::Buffer, u32) {
@@ -588,7 +568,7 @@ fn hand(gpu: &Gpu, sc: &Scene, item: crate::held::Item) -> (wgpu::Buffer, wgpu::
     let v: Vec<Point> = crate::held::on_wrist(&sc.d, &sc.rest, item)
         .map(|(p, n, c)| Point {
             pos: (sc.rest.j[w] + p).to_array(),
-            nrm: [n.x, n.y, n.z, made_of_cloth(m.cloth)].map(|x| (x.clamp(-1.0, 1.0) * 127.0).round() as i8),
+            nrm: [n.x, n.y, n.z, stuff_of(m.cloth)].map(|x| (x.clamp(-1.0, 1.0) * 127.0).round() as i8),
             uv: [0.0; 2],
             col: [c[0], c[1], c[2], 0.0].map(|x| (x * 65535.0).round() as u16),
             bi: [w as u8, 0, 0, 0],
@@ -623,11 +603,10 @@ pub fn feet(sc: &mut Scene, solid: bool, slope: glam::Vec2) -> Vec<(Vec3, f32)> 
     sc.bend_bones(solid, &mut b);
     let mut low = vec![(Vec3::Y * 1e9, 1e9f32); 2];
     let side: Vec<Option<usize>> = sc.d.bones.iter().map(|b| if b.name.contains("foot") || b.name.contains("toe") { Some(b.name.ends_with(".R") as usize) } else { None }).collect();
-    let n = &sc.rest.n;
     for v in 0..sc.d.nb {
         let (bi, bw) = sc.d.hung(v);
         let Some(k) = side[bi[0] as usize] else { continue };
-        let p = sc.rest.p[v] + n[v] * sc.imp_cloth.get(v).map_or(0.0, |c| c.1);
+        let p = sc.rest.p[v];
         let mut o = Vec3::ZERO;
         for i in 0..4 {
             let r = &b[bi[i] as usize * 3..][..3];
