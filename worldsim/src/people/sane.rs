@@ -305,7 +305,7 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         if x.place != NONE && x.to == ALIVE {
             let held = b.held(h);
             if l.iter().filter(|d| d.how.owns()).last().map_or(NONE, |d| d.to) != held.owner { no("belongs to somebody nobody sold it to", format!("{h}")) }
-            if held.owner != NONE && !b.alive(held.owner) { no("belongs to somebody who is dead", format!("{h}")) }
+            if held.owner != NONE && !b.alive(held.owner) { { let first = crate::people::YEARS * YEAR; println!("DBG {h}: {:?} of {:?}", l.iter().map(|d| (d.day - first, d.to, d.how as u8, if d.to == NONE || b.alive(d.to) { 0 } else { b.died(d.to) - first })).collect::<Vec<_>>(), x.from - first); } no("belongs to somebody who is dead", format!("{h}")) }
             if held.rent > 0.0 && (b.lives(h).is_empty() || b.lives(h).contains(&held.owner)) { no("rent for an empty house or from the owner", format!("{h}")) }
             if held.empty.is_some() != b.lives(h).is_empty() || held.empty.is_some_and(|d| d >= b.today) { no("said to be empty, or not to be, and it is not so", format!("{h} {:?}", held.empty)) }
         }
@@ -327,7 +327,8 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         if !new && (x.at != a.shop(f).at || x.way != a.shop(f).way) { no("a business has moved", format!("{f}")) }
         if !new && x.half != a.shop(f).half { no("a business has grown larger", format!("{f}")) }
     }
-    let years = b.today / YEAR - a.today / YEAR;
+    // (at New Year houses come down and businesses look for more room: how many of these mornings lie between the two)
+    let years = (b.today - 1) / YEAR - (a.today - 1) / YEAR;
     let burnt: i32 = b.news[a.news.len().min(b.news.len())..].iter().filter(|n| n.place == city).filter_map(|n| n.text.split_once(" to look for other rooms")?.0.split(' ').rev().nth(2)?.parse::<i32>().ok()).sum();
     if went > if a.today == b.today { 0 } else { 3 + burnt + there * years / 5 } { no("half the businesses of the city have moved", format!("{went} of {there}, {burnt} have lost their rooms in a fire")) }
     // (at the turn of a decade it is forgotten what nobody remembers)

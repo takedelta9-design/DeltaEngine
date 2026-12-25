@@ -538,8 +538,11 @@ impl Sim<'_> {
             // whoever falls does so before anything of that day happens
             let next = row.peek().map_or(i32::MAX, |r| r.0 .0);
             // (and whoever has died before it is mourned before it: what is told of a day does not hang on what comes later in the year)
-            if self.lives.gone.first().is_some_and(|g| g.1 < next) {
+            if self.lives.gone.iter().any(|g| g.1 < next) {
+                let (now, later) = std::mem::take(&mut self.lives.gone).into_iter().partition(|g| g.1 < next);
+                self.lives.gone = now;
                 self.mourn();
+                self.lives.gone = later;
             }
             if let Some(f) = self.lives.fallen.last().copied().filter(|f| f.cut() <= next) {
                 let k = self.lives.fallen.iter().rposition(|g| (g.day, g.late) != (f.day, f.late)).map_or(0, |k| k + 1);
