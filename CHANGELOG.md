@@ -13,6 +13,9 @@ open. Second: something new to play with. Third: repairs.
 - **Shoved while running they stumble on**, bent over, arms out, the feet running after the body, and come up again or go down. Standing they take quick steps and bring the feet together, no more splits
 - **Running into things**: the legs know of it now. They used to run on against a table or shelf, on the spot, with the body half loose. Straight on at a jog they stop in front of it; at a run they
   are thrown back with the hands out, or fall when it is full speed; at a slant only the shoulder strikes and they run on along it. After a stagger they can go again in about half a second
+- **The active ragdoll is built anew.** One plan decides for the whole body: where the weight goes, which foot has to catch it, and whether that can still work. Then all of them follows it,
+  with muscles: real steps that are set down instead of slid, arms that work to keep the balance, hands that go up against a wall and push off it. If no step helps they fall for good, lie, and get up the way they lie.
+  Bumping into people at a walk throws nobody over; at a jog or a run they go down. **Known gap**: at full speed one still gets through a fence or a house wall here and there
 - **Coming down hard at a run** (from about 1.7 m) ends in a stumble; the run goes on after it
 
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
