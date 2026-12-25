@@ -14,19 +14,22 @@ pub struct Farms {
     used: Vec<usize>, // patches with people or farms in them
     seed: u32,
     made: u64,
+    ago: i32,
 }
 impl Farms {
-    pub fn new(places: Vec<io::Place>, seed: u32) -> Farms {
+    pub fn new(places: Vec<io::Place>, seed: u32, ago: i32) -> Farms {
         let far = |a: &io::Place, b: &io::Place| away(a.x, b.x as i32).pow(2) + away(a.y, b.y as i32).pow(2);
         let near = places.iter().enumerate().map(|(i, a)| {
             let mut l: Vec<u32> = (0..places.len() as u32).filter(|j| *j as usize != i).collect();
             l.sort_by_key(|j| (far(a, &places[*j as usize]), *j));
             l
         }).collect();
-        Farms { near, began: vec![false; places.len()], used: vec![], seed, made: 0, places }
+        Farms { near, began: vec![false; places.len()], used: vec![], seed, made: 0, places, ago }
     }
     fn folk(&self, p: usize, year: i32) -> f32 {
-        self.places[p].folk.get(year as usize - 1).copied().unwrap_or(0) as f32
+        let l = &self.places[p].folk;
+        // (the animals live on a little longer than the books of the people go)
+        l.get((year as usize).min(l.len()).wrapping_sub(1)).copied().unwrap_or(0) as f32
     }
     // where the people live this year, and how much is hunted around them
     pub fn year(&mut self, year: i32, patches: &mut [Patch], tiles: &[Tile], press: &mut [f32]) {
@@ -104,7 +107,7 @@ impl Farms {
         }
         // after a hard winter without enough hay fewer are kept
         let thin = 1.0 - 0.25 * ((severity(self.seed, 0x5e0e, (day + YEAR / 2) / YEAR, 0) - 0.6) * 2.5).clamp(0.0, 1.0);
-        let want = |s: &Farms, p: usize, j: usize| s.folk(p, year) * over(&KINDS[FARM + j].heads, 1.0, 300.0, year) * thin;
+        let want = |s: &Farms, p: usize, j: usize| s.folk(p, year) * over(&KINDS[FARM + j].heads, 1.0, 300.0, (year - s.ago).max(1)) * thin;
         for p in 0..self.places.len() {
             let mut r = Dice::new(self.seed as u64 ^ 0xfa53 ^ (p as u64) << 32, day as u64);
             let lived = self.folk(p, year) > 0.0;

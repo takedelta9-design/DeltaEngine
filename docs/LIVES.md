@@ -10,7 +10,7 @@ The dog is rabid and kills his wife. He fears dogs from then on, and his grief r
 - **It goes on while the game is played** (2026-12-22). Before, history stopped on the first day.
 - **No story is written anywhere.** There are only causes that hold for everybody. A rule that names a story ("if the wife dies by a dog, then ...") is a fault.
 - **Every kind of work**, not only builders.
-- From before, and still so: animals cannot catch the outbreak; a new world may take up to 30 minutes; nobody under eighteen has a body in the game.
+- From before, and still so: a new world may take up to 30 minutes; nobody under eighteen has a body in the game.
 
 - **Every title of the game gets its own depth** (2026-12-22), one plan, one card and one pull request each: `JOBS.md` says how, `jobs/roster.json` lists the 118 jobs behind the 144 titles
   (a thatcher and a roofer are one job in two times). **All 118 are in since 0.12.5** (2026-12-23). The first 14 were read again by a reviewer who saw all the others; the rest were tried together and
@@ -363,9 +363,6 @@ and print them.
 every eighth day. So whole lives are lived before the game begins, and while it is played one sees days of them: a wall that is higher than last time, a quarrel, a funeral,
 a shop that does not open.
 
-**There is time for it.** By the rules of `risen.rs`, nobody stepping in, 44,276 of 51,487 are alive after 30 days, 34,408 after 45, 15,254 after 60. That is 45 hours of play with
-most of the land still living. And afterwards the same rules go on: grief, fear, skill, ties and word are what a band of survivors is made of.
-
 **The world is worked out ahead, but only as a draft** (2026-12-23). The yearly step already gives everything it does a day. So the game works out the year it is in as a whole and shows
 of it only what has been up to this morning. Nothing in it is settled: when the player does something that matters, the year is worked out again from its beginning, with the deed in it on
 its day. What was before that day stays as it was, what comes after it follows from the deed. No rule is changed for it, so all 118 jobs go on as they are balanced.
@@ -434,11 +431,11 @@ The book hands that to the game (`Book::ahead`, `worldsim/src/people/ahead.rs`);
 that day; the day begins with taking back what they would still have done, and then they die like anybody else.
 - Taken back: weddings, children, moving house, new work, a business of their own, buying and selling, illnesses they would have caught or given on, what others would have remembered of it, what was in the news
 - What follows is what follows any death: who inherits, who takes over, who mourns, who is called to them, who takes in the children. Whoever was to marry them mourns, too
-- `By::Stranger`: the player. `By::Risen`: a bite, for the outbreak; nothing in the game calls it yet
+- `By::Stranger`: the player, the only one who kills so far
 - **In the game**: in the fighting stance the shove is a blow (`Folk::beaten`). Each takes 0.16 to 0.20 of the 1 that anybody can take, more when they are on the ground; it wears off within a day. At 0.55 they go
   down, at 1 they die. Nobody under eighteen has a body in the game, so it can only be grown-ups. No blood, no wounds
 - Who sees it (26 m, no wall between) thinks as badly of the player as can be, and if anybody has seen it so does the family. If nobody has, nobody knows. How word of it gets round is mission 4
-- The books of that day are worked out again at once (`today::fell`, some seconds on a thread of its own). A saved game holds a line for each: `fallen <day> <who> killed|bitten <late>`
+- The books of that day are worked out again at once (`today::fell`, some seconds on a thread of its own). A saved game holds a line for each: `fallen <day> <who> killed <late>`
 - Checked on two worlds (`a_death_leaves_a_gap`, `sane.rs`): people of 13 kinds, from "was to marry" to "has children and nobody else", and hundreds on one day; each looked at a day, forty days, half a year and a
   year and a half later. In a town as it is played: `beaten_to_death` (`folk.rs`)
 - Not yet: running away, hitting back, a constable who comes, weapons

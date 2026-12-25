@@ -464,10 +464,12 @@ pub fn fields() -> &'static [Field] {
                 .collect(),
             None => MADE.get().into_iter().flatten().map(|f| (f.0.as_dvec2(), f.1)).collect(),
         };
+        // (the ground of the city, row by row)
+        let city: Vec<(DVec2, Vec2, Vec2)> = crate::downtown::get().map_or(vec![], |c| c.paved().into_iter().map(|(a, b, half)| { let d = off(a, b); (a + (d * 0.5).as_dvec2(), Vec2::X, Vec2::new(d.x * 0.5 + half, half)) }).collect());
         let a = Around {
             towns: t.places.clone(),
             farms,
-            houses: t.solids.iter().filter(|s| !s.deck).chain(&t.due).map(|s| (s.at, s.along, s.half)).chain(t.graves.iter().flatten().map(|g| (g.at, g.along, g.half))).collect(),
+            houses: t.solids.iter().filter(|s| !s.deck).chain(&t.due).map(|s| (s.at, s.along, s.half)).chain(t.graves.iter().flatten().map(|g| (g.at, g.along, g.half))).chain(city).collect(),
             ways: t.ways().collect(),
         };
         let maps = landmap::maps();

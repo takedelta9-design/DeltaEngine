@@ -40,6 +40,7 @@ var<private> duv: vec4<f32>;
 fn by_place(m: u32, at: vec2<f32>) -> Stuff { return stuff(m, at, dxz.xy, dxz.zw); }
 fn by_way(m: u32, at: vec2<f32>) -> Stuff { return stuff(m, at, duv.xy, duv.zw); }
 fn by_way_turned(m: u32, at: vec2<f32>) -> Stuff { return stuff(m, at.yx, duv.yx, duv.wz); }
+fn bell(x: f32) -> f32 { return exp(-x * x); }
 struct Ground { alb: vec3<f32>, slope: vec2<f32>, rough: f32, ao: f32, coat: f32 }
 fn laid(s: Stuff, c: vec3<f32>) -> Ground { return Ground(c * s.tone, s.slope, s.rough, s.ao, 0.0); }
 
@@ -74,6 +75,88 @@ fn asphalt(p: vec2<f32>, q: vec2<f32>, key: f32, px: f32) -> Ground {
     }
     return o;
 }
+// ---- before asphalt. How much of an old street there is: horses, their straw and what they leave behind
+fn horses() -> f32 { return 1.0 - smoothstep(1904.0, 1932.0, town.now.y); }
+// single stalks, each where it fell. far off they are no more than a tint
+fn straws(p: vec2<f32>, k: i32, much: f32, px: f32) -> f32 {
+    let q = (p + f32(k) * vec2<f32>(0.037, 0.053)) / 0.105;
+    let h = hash2(vec2<i32>(floor(q)) + vec2<i32>(k * 131, 57));
+    let a = fract(h * 23.0) * 6.283;
+    let e = (fract(q) - 0.5 - 0.2 * vec2<f32>(fract(h * 41.0) - 0.5, fract(h * 71.0) - 0.5)) * 0.105;
+    let w = vec2<f32>(cos(a), sin(a));
+    let l = dot(e, w);
+    let d = length(e - w * clamp(l, -0.036, 0.036));
+    return clamp((0.0022 - d) / px + 0.5, 0.0, 1.0) * min(1.0, 0.0044 / px) * step(h, 0.75 * much);
+}
+fn littered(o: Ground, p: vec2<f32>, px: f32) -> Ground {
+    var r = o;
+    let old = horses();
+    if (old <= 0.0) { return r; }
+    // dung trodden flat and crumbled, and straw where something was unloaded
+    let c = floor(p / 1.3);
+    let h = hash2(vec2<i32>(c) + vec2<i32>(17, 5));
+    let e = (fract(p / 1.3) - 0.25 - 0.5 * vec2<f32>(fract(h * 13.0), fract(h * 57.0))) * 1.3;
+    let crumb = 0.6 * vnoise(p * 11.0) + 0.4 * vnoise(p * 37.0);
+    let on = smoothstep(0.0, 0.05 + px, 0.05 + 0.09 * fract(h * 91.0) - length(e) * (0.45 + 1.1 * crumb)) * step(h, 0.22 * old);
+    r.alb = mix(r.alb, vec3<f32>(0.085, 0.066, 0.036) * (0.7 + 0.6 * crumb), on * 0.7);
+    let heap = smoothstep(0.62, 0.86, vnoise(p * 0.31 + 90.0) + 0.12 * (crumb - 0.5)) * old;
+    if (heap > 0.0) {
+        var all = 0.0;
+        for (var k = 0; k < 3; k++) { all = max(all, straws(p, k, heap, px)); }
+        r.alb = mix(r.alb, vec3<f32>(0.30, 0.235, 0.115), max(all * 0.85, heap * 0.12));
+    }
+    return r;
+}
+// earth that carts have gone over since anybody can remember. u: from the middle, half: to its edge
+fn earth(p: vec2<f32>, u: f32, v: f32, half: f32, px: f32) -> Ground {
+    let s = by_place(S_EARTH, p);
+    let wide = vnoise(p * 0.19 + 3.0) * 0.6 + vnoise(p * 0.9) * 0.4;
+    var o = laid(s, mix(vec3<f32>(0.125, 0.095, 0.064), vec3<f32>(0.20, 0.160, 0.112), wide));
+    // two ruts for each direction, a metre and a half apart; between them the horse went
+    let wander = 0.35 * (vnoise(vec2<f32>(v * 0.13, 5.0)) - 0.5);
+    let l = abs(abs(u + wander) - half * select(0.42, 0.0, half < 3.0));
+    let rut = bell((l - 0.72) / 0.13);
+    let lip = bell((abs(l - 0.72) - 0.24) / 0.09);
+    o.alb *= 1.0 - 0.42 * rut + 0.14 * lip;
+    // water stands in them for days
+    let hollow = rut * 0.7 + (vnoise(p * vec2<f32>(0.55, 0.7) + 11.0) - 0.42) * 1.1;
+    let pool = smoothstep(0.47, 0.58, hollow);
+    let damp = smoothstep(0.25, 0.50, hollow);
+    o.alb *= 1.0 - 0.38 * damp;
+    o.alb = mix(o.alb, vec3<f32>(0.058, 0.047, 0.034), pool);
+    o.slope *= 1.0 - pool;
+    o.rough = mix(o.rough, 0.08, pool);
+    o.coat = pool;
+    // weeds along the edges, where nobody drives
+    let green = smoothstep(0.9, 0.2, half - abs(u) + 1.1 * (vnoise(p * 1.7) - 0.4)) * smoothstep(0.35, 0.6, vnoise(p * 0.45 + 21.0));
+    let g_ = lawn(p, 0.9);
+    o.alb = mix(o.alb, g_.alb, green * 0.9);
+    o.slope = mix(o.slope, g_.slope, green * 0.6);
+    return littered(o, p, px);
+}
+// round stones out of the river, rammed into sand
+fn cobbled(p: vec2<f32>, px: f32) -> Ground {
+    let s = by_place(S_COBBLES, p);
+    let wide = vnoise(p * 0.23 + 8.0) * 0.6 + vnoise(p * 1.1) * 0.4;
+    var o = laid(s, mix(vec3<f32>(0.125, 0.115, 0.100), vec3<f32>(0.195, 0.182, 0.160), wide));
+    // where it has sunk, mud lies over them
+    let mud = smoothstep(0.60, 0.78, vnoise(p * 0.37 + 50.0)) * 0.7;
+    o.alb = mix(o.alb, vec3<f32>(0.105, 0.082, 0.056), mud * (1.0 - 0.6 * s.h));
+    return littered(o, p, px);
+}
+fn setts(p: vec2<f32>, uv: vec2<f32>, px: f32) -> Ground { return hewn(by_way(S_SETTS, uv), p, uv, px); }
+// (where there is no way to go along)
+fn setts_here(p: vec2<f32>, px: f32) -> Ground { return hewn(by_place(S_SETTS, p), p, p, px); }
+fn hewn(s: Stuff, p: vec2<f32>, uv: vec2<f32>, px: f32) -> Ground {
+    let wide = vnoise(p * 0.21 + 2.0) * 0.6 + vnoise(p * 0.9) * 0.4;
+    var o = laid(s, vec3<f32>(0.158, 0.152, 0.146) * (0.78 + 0.42 * wide));
+    // here and there taken up and laid again with other stones
+    let c = floor(uv / vec2<f32>(2.6, 7.0));
+    let h = hash2(vec2<i32>(c) + vec2<i32>(3, 71));
+    o.alb *= select(1.0, 0.78 + 0.5 * fract(h * 31.0), h < 0.16);
+    o.rough = mix(o.rough, 0.45, smoothstep(0.4, 0.8, s.h) * 0.6);
+    return littered(o, p, px);
+}
 // road paint: new it is white, the wheels take it off
 fn painted(o: Ground, on: f32, p: vec2<f32>, tone: vec3<f32>, age: f32) -> Ground {
     var r = o;
@@ -105,22 +188,37 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
     let cls = t.c.x;
     let left = part - lanes.y * lane;
     let edge = half - abs(u);
+    let paved = (t.c.z >> 3u) & 3u;                           // as `Paving` has it: earth, cobbles, setts, asphalt
+    let year = town.now.y;
     var o: Ground;
-    if (cls == 3u && key < 0.6) {
-        // a lane of the old town keeps its setts
-        let s = by_way(S_SETTS, uv);
-        o = laid(s, vec3<f32>(0.15, 0.145, 0.14));
-    } else {
-        o = asphalt(p, uv, key, e);
+    switch (paved) {
+        case 0u: { o = earth(p, u, v, half, e); }
+        case 1u: { o = cobbled(p, e); }
+        case 2u: { o = setts(p, uv, e); }
+        default: { o = asphalt(p, uv, key, e); }
+    }
+    if (paved == 1u && cls == 3u) {
+        // an old lane drains in its middle
+        let mid = abs(u + 0.2 * (vnoise(vec2<f32>(v * 0.4, 2.0)) - 0.5));
+        let wet_ = 1.0 - smoothstep(0.10, 0.34, mid);
+        o.alb *= 1.0 - 0.45 * wet_;
+        o.rough = mix(o.rough, 0.3, wet_ * 0.7);
     }
     let in_lanes = u > left && u < left + (lanes.x + lanes.y) * lane;
     // wheels polish two tracks in every lane, oil drips between them
-    if (in_lanes && cls != 3u) {
+    if (in_lanes && cls != 3u && paved == 2u) {
+        // iron tyres have worn two tracks smooth
+        let l = (fract((u - left) / lane) - 0.5) * lane;
+        let track = bell((abs(l) - 0.72) / 0.20);
+        o.alb *= 1.0 + 0.16 * track;
+        o.rough -= 0.14 * track;
+    }
+    if (in_lanes && cls != 3u && paved == 3u) {
         let l = (fract((u - left) / lane) - 0.5) * lane;
         let wheel = (abs(l) - 0.78) / 0.30;
         let track = exp(-wheel * wheel);
         let near = max(1.0 - smoothstep(2.0, 26.0, abs(v - t.d.x)), 1.0 - smoothstep(2.0, 26.0, abs(v - t.d.y)));
-        let drip = exp(-l * l / 0.1156) * (0.10 + 0.24 * near) * (0.6 + 0.8 * vnoise(vec2<f32>(u * 2.0, v * 0.45)));
+        let drip = exp(-l * l / 0.1156) * (0.10 + 0.24 * near) * smoothstep(1908.0, 1945.0, year) * (0.6 + 0.8 * vnoise(vec2<f32>(u * 2.0, v * 0.45)));
         o.alb *= 1.0 + 0.10 * track - drip;
         o.rough -= 0.07 * track;
         // where lanes were laid side by side
@@ -130,7 +228,7 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
     // what collects along the kerb: dust, leaves, damp
     let dirt = (1.0 - smoothstep(0.05, 0.55, edge + 0.25 * vnoise(vec2<f32>(v * 0.8, u)))) * (0.5 + 0.5 * vnoise(vec2<f32>(v * 2.3, 9.0)));
     o.alb = mix(o.alb, vec3<f32>(0.055, 0.048, 0.038), dirt * 0.6);
-    if (cls != 3u && cls != 0u) {
+    if (cls != 3u && cls != 0u && paved > 0u) {
         // a channel of setts, and a drain in it every so often
         let s = by_way(S_SETTS, uv);
         let row = inside_of(edge, 0.0, 0.21, e);
@@ -138,10 +236,10 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
         o.slope = mix(o.slope, s.slope, row);
         let dv = (fract(v / 23.0 + key) - 0.5) * 23.0;
         let drain = boxed(vec2<f32>(edge - 0.23, dv), vec2<f32>(0.19, 0.24), e);
-        o.alb = mix(o.alb, vec3<f32>(0.06, 0.056, 0.05) * (1.0 - 0.85 * dashes(dv, 0.06, 0.032, e) * inside_of(edge, 0.08, 0.38, e)), drain);
+        o.alb = mix(o.alb, vec3<f32>(0.06, 0.056, 0.05) * (1.0 - 0.85 * dashes(dv, 0.06, 0.032, e) * inside_of(edge, 0.08, 0.38, e)), drain * step(1845.0, year));
     }
     if (cls == 4u) { return o; }
-    // ---- paint
+    // ---- paint: since there are enough cars to be told their side
     var m = 0.0;
     var line = 0.12;
     let approach = max(v - (t.d.y - 16.0), (t.d.x + 16.0) - v);  // more than 0: near where one waits
@@ -149,7 +247,7 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
     if (cls == 0u) {
         m = max(m, max(inside_of(abs(u - left - 0.4), -0.08, 0.08, px.x), inside_of(abs(left + (lanes.x + lanes.y) * lane - 0.4 - u), -0.08, 0.08, px.x)));
     }
-    if (cls != 3u) {
+    if (cls != 3u && paved == 3u && year >= 1926.0) {
         if (lanes.x > 0.0 && lanes.y > 0.0) {
             if (cls == 2u) {
                 // one broken line; whole where one waits
@@ -164,7 +262,7 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
                 m = max(m, inside_of(u - left - k * lane, -0.06, 0.06, px.x) * select(dashes(v, 9.0, 3.0, px.y), 1.0, approach > 0.0) * between);
             }
         }
-        if (parks) {
+        if (parks && year >= 1958.0) {
             // a line beside the cars that stand there, and a mark between each two
             let to = half - 2.15;
             let mid = step(t.d.z - 0.05, v) * step(v, t.d.w + 0.05);
@@ -182,7 +280,7 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
                 let n = select(lanes.x, lanes.y, k == 0u);
                 let l = (fract((u - left) / lane) - 0.5) * lane * select(1.0, -1.0, k == 0u);
                 let back = select(stop - v, v - stop, k == 0u) - 5.0;
-                if (n > 1.0 && back > -0.2 && back < 4.4) {
+                if (n > 1.0 && year >= 1955.0 && back > -0.2 && back < 4.4) {
                     // straight on, or to the side in the lane at the edge
                     let first = select(u > part + (lanes.x - 1.0) * lane, u < part - (lanes.y - 1.0) * lane, k == 0u);
                     var a = inside_of(l, -0.08, 0.08, px.x) * inside_of(back, 1.3, 4.2, px.y);
@@ -205,7 +303,7 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
     }
     o = painted(o, m, p, WHITE_PAINT, 0.55 + 0.4 * fract(key * 7.0));
     // lids of the pipes under it, some way from one another, never in one line
-    if (cls != 0u) {
+    if (cls != 0u && paved > 1u && year >= 1862.0) {
         let c = floor(v / 34.0);
         let h = hash2(vec2<i32>(i32(c), i32(t.c.w & 0xffffu)));
         let e2 = vec2<f32>(u - part - lane * (0.5 + 0.3 * (fract(h * 17.0) - 0.5)) * select(1.0, -1.0, h < 0.5), v - (c + 0.2 + 0.6 * fract(h * 71.0)) * 34.0);
@@ -225,6 +323,24 @@ fn pavement(p: vec2<f32>, uv: vec2<f32>, t: Told, px: f32) -> Ground {
     let out = abs(uv.x) - t.a.x;                              // from the kerb
     let sort = (key >> 10u) & 7u;
     var o: Ground;
+    let paved = (t.c.z >> 3u) & 3u;
+    let year = town.now.y;
+    if (paved == 0u) {
+        // nothing but trodden earth, with a few planks and stones to step on
+        o = earth(p, 9.0, uv.y, 99.0, px);
+        return o;
+    }
+    if (paved == 1u) {
+        o = cobbled(p * 1.35, px);
+        // a row of flags for those who have shoes to keep clean
+        let l = abs(out - t.a.y * 0.52);
+        let s = by_way_turned(S_SLABS, uv);
+        let on = inside_of(l, -1.0, 0.44, px) * step(1.6, t.a.y);
+        let own = hash2(vec2<i32>(i32(floor(uv.y / 0.6)), 77));
+        o.alb = mix(o.alb, vec3<f32>(0.27, 0.255, 0.225) * s.tone * (0.75 + 0.4 * own) * (1.0 - 0.6 * dashes(uv.y, 0.6, 0.02, px)), on);
+        o.slope = mix(o.slope, s.slope, on);
+        return o;
+    }
     let s = by_way_turned(S_SLABS, uv);
     var tint = vec3<f32>(0.33, 0.325, 0.31);
     if (sort < 2u) { tint = vec3<f32>(0.37, 0.345, 0.31); } else if (sort == 2u) { tint = vec3<f32>(0.27, 0.275, 0.28); }
@@ -246,7 +362,7 @@ fn pavement(p: vec2<f32>, uv: vec2<f32>, t: Told, px: f32) -> Ground {
     for (var k = 0u; k < 2u; k++) {
         let w = select(t.b.w, t.b.z, k == 0u);
         let from_ = select(uv.y - t.a.z, t.a.w - uv.y, k == 1u) - 0.7;
-        if (w > 0.0 && from_ > -0.1 && from_ < w + 0.1 && out < 0.85) {
+        if (w > 0.0 && year >= 1988.0 && from_ > -0.1 && from_ < w + 0.1 && out < 0.85) {
             let on = inside_of(from_, 0.1, w - 0.1, px) * inside_of(out, 0.15, 0.75, px);
             let c = (fract(uv / 0.0667) - 0.5) * 0.0667;
             let knob = clamp((0.013 - length(c)) / max(px, 0.002) + 0.5, 0.0, 1.0) * clamp(1.5 - px * 40.0, 0.0, 1.0);
@@ -258,7 +374,7 @@ fn pavement(p: vec2<f32>, uv: vec2<f32>, t: Told, px: f32) -> Ground {
     // trodden dirt, spots of old gum, damp near the houses
     let n = vnoise(p * 0.7) * 0.55 + vnoise(p * 2.9 + 40.0) * 0.45;
     o.alb *= 0.82 + 0.30 * n;
-    if (px < 0.03) {
+    if (px < 0.03 && year >= 1950.0) {
         let c = floor(p / 0.42);
         let h = hash2(vec2<i32>(c));
         let q = (fract(p / 0.42) - 0.2 - 0.6 * vec2<f32>(fract(h * 31.0), fract(h * 83.0))) * 0.42;
@@ -269,7 +385,7 @@ fn pavement(p: vec2<f32>, uv: vec2<f32>, t: Told, px: f32) -> Ground {
     // a lid now and then
     let c = floor(uv.y / 17.0);
     let h = hash2(vec2<i32>(i32(c), i32(key >> 5u) + select(0, 7, uv.x > 0.0)));
-    if (h < 0.55) {
+    if (h < 0.55 && year >= 1885.0) {
         let q = vec2<f32>(out - t.a.y * (0.45 + 0.25 * fract(h * 29.0)), uv.y - (c + 0.5) * 17.0);
         let half = select(vec2<f32>(0.30, 0.30), vec2<f32>(0.22, 0.42), fract(h * 13.0) > 0.5);
         let on = boxed(q, half, px);
@@ -324,9 +440,58 @@ fn yard(p: vec2<f32>, q: vec2<f32>, t: Told, px: f32) -> Ground {
         o.rough = 0.75;
         return o;
     }
-    if (cover == 5u) { return laid(by_way(S_SETTS, q), vec3<f32>(0.17, 0.165, 0.155)); }
+    if (cover == 5u) {
+        // paved in front and along its foot; all over only where carts are loaded and people come and go
+        let works = (0x7f380u >> t.c.z & 1u) != 0u;           // (Market, Mall, Hotel, and from Civic on)
+        let foot = max(abs(q.x) - build.x, abs(q.y) - build.y);
+        if (works || front > 0.0 || foot < 1.3 + 0.4 * vnoise(p * 0.7)) { return setts(p, q, px); }
+        return behind(p, 0.28, 9.0, px);
+    }
+    if (cover == 6u) { return earth(p, 0.5, q.y, 1.6 + 2.0 * vnoise(p * 0.4), px); }
     var o = laid(by_way(S_CONCRETE, q), vec3<f32>(0.24, 0.235, 0.225));
     o.alb *= (0.78 + 0.4 * vnoise(p * 0.6)) * (1.0 - 0.5 * max(dashes(q.x, 3.0, 0.02, px), dashes(q.y, 3.0, 0.02, px)));
+    return o;
+}
+// inside a block: beds of cabbage and trodden earth as long as people live from them, later grass, and courts for cars
+// (built: how much of the block has houses on it; off: how far it is to the pavement)
+fn behind(p: vec2<f32>, built: f32, off: f32, px: f32) -> Ground {
+    let year = town.now.y;
+    // before houses that stand close to the street the pavement goes on to their walls
+    if (built > 0.15 && off < 2.6 && year >= 1840.0) {
+        if (year < 1915.0) { return setts_here(p, px); }
+        var f = laid(by_place(S_SLABS, p), vec3<f32>(0.27, 0.26, 0.245));
+        f.alb *= 0.80 + 0.3 * vnoise(p * 0.6);
+        return f;
+    }
+    // the closer the houses stand, the more feet and the less grass
+    let close = smoothstep(0.18, 0.32, built);
+    let cell = floor(p / 13.0);
+    let h = hash2(vec2<i32>(cell) + vec2<i32>(91, 7));
+    let tidy = smoothstep(1945.0, 1975.0, year);
+    var o = earth(p, 9.0, 0.0, 99.0, px);
+    let l = lawn(p, 1.0);
+    let green = mix(smoothstep(0.44, 0.60, vnoise(p * 0.27 + 5.0) * 0.7 + vnoise(p * 1.3) * 0.3 - 0.07 * close), 1.0, tidy);
+    o = Ground(mix(o.alb, l.alb, green), mix(o.slope, l.slope, green), mix(o.rough, l.rough, green), mix(o.ao, l.ao, green), o.coat * (1.0 - green));
+    let q = (fract(p / 13.0) - 0.5) * 13.0;
+    if (h < 0.42 * (1.0 - tidy)) {
+        // a bed: rows of what grows there, earth between
+        let half = vec2<f32>(3.0 + 2.6 * fract(h * 37.0), 2.4 + 2.4 * fract(h * 71.0));
+        let on = boxed(q, half, max(px, 0.12));
+        let u = select(q.x, q.y, fract(h * 113.0) > 0.5);
+        let v = select(q.y, q.x, fract(h * 113.0) > 0.5);
+        let row = 0.5 + 0.5 * cos(u * (6.2832 / 0.62));
+        let leaf = smoothstep(0.42, 0.75, row * (0.55 + 0.9 * vnoise(vec2<f32>(u * 3.0, v * 3.4) + h * 90.0))) * clamp(1.5 - px * 2.5, 0.35, 1.0);
+        let soil = by_place(S_EARTH, p * 1.7);
+        let bed = mix(vec3<f32>(0.066, 0.046, 0.030) * soil.tone, mix(vec3<f32>(0.060, 0.105, 0.028), vec3<f32>(0.085, 0.125, 0.060), fract(h * 53.0)) * (0.7 + 0.6 * vnoise(p * 7.0)), leaf);
+        o.alb = mix(o.alb, bed, on);
+        o.slope = mix(o.slope, soil.slope * (1.0 - leaf), on);
+        o.coat *= 1.0 - on;
+    } else if (tidy > 0.0 && h > mix(0.72, 0.50, close)) {
+        // a court with cars and bins
+        let a = asphalt(p, p, h, px);
+        let on = boxed(q, vec2<f32>(6.6, 6.6), px) * tidy;
+        o = Ground(mix(o.alb, a.alb * 1.1, on), mix(o.slope, a.slope, on), mix(o.rough, a.rough, on), 1.0, o.coat * (1.0 - on));
+    }
     return o;
 }
 fn lawn(p: vec2<f32>, wild: f32) -> Ground {
@@ -364,6 +529,7 @@ fn area(p: vec2<f32>, t: Told, px: f32) -> Ground {
         }
         case 1u: {
             // setts, with bands of pale stone in a net and rings about the middle
+            if (town.now.y < 1862.0) { return cobbled(p, px); }
             let s = by_place(S_SETTS, q);
             var o = laid(s, vec3<f32>(0.20, 0.19, 0.175));
             let l = length(q);
@@ -430,9 +596,16 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
     if (kind == G_ROAD) {
         o = road(xz, in.uv, ways[id], along);
     } else if (kind == G_CROSSING) {
-        o = asphalt(xz, xz, 0.37, e);
-        let l = lid(xz - floor(xz / 41.0) * 41.0 - 17.0, 0.36, e);
-        o.alb = mix(o.alb, vec3<f32>(0.07, 0.062, 0.055) * (1.0 - 0.75 * l.y), l.x);
+        switch ((ways[id].c.z >> 3u) & 3u) {
+            case 0u: { o = earth(xz, 9.0, 0.0, 99.0, e); }
+            case 1u: { o = cobbled(xz, e); }
+            case 2u: { o = setts_here(xz, e); }
+            default: { o = asphalt(xz, xz, 0.37, e); }
+        }
+        if (town.now.y >= 1862.0) {
+            let l = lid(xz - floor(xz / 41.0) * 41.0 - 17.0, 0.36, e);
+            o.alb = mix(o.alb, vec3<f32>(0.07, 0.062, 0.055) * (1.0 - 0.75 * l.y), l.x);
+        }
     } else if (kind == G_KERB) {
         o = kerb(xz, in.uv, along.y);
         o.slope = vec2<f32>(0.0);
@@ -443,7 +616,9 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
     } else if (kind == G_AREA) {
         o = area(xz, ways[way_first.y + id], e);
     } else if (kind == G_BLOCK) {
-        o = lawn(xz, 0.5);
+        o = behind(xz, in.uv.x, in.uv.y, e);
+    } else if (kind == G_BANK && in.uv.x > 0.0) {
+        o = behind(xz, in.uv.x, in.uv.y, e);
     } else if (kind == G_BANK) {
         // rough grass, and bare earth where it is steep
         o = lawn(xz, 1.0);

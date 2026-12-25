@@ -10,6 +10,8 @@ const K_BARK: u32 = 9u;
 const K_SIGNAL: u32 = 10u;
 const K_TEXT: u32 = 11u;
 const K_PANEL: u32 = 12u;
+const K_STONE: u32 = 13u;
+const K_WOOD: u32 = 14u;
 struct Thing { at: vec3<f32>, turn: f32, size: f32, col: u32, own: u32, more: u32 }
 @group(0) @binding(330) var<storage, read> things: array<Thing>;
 struct KIn { @location(0) at: vec3<f32>, @location(1) n: vec4<f32>, @location(2) col: vec4<f32>, @location(3) uv: vec2<f32>, @location(4) which: u32 }
@@ -69,14 +71,18 @@ fn vs_kit_sun(v: KIn) -> KS {
     c.z = max(c.z, 0.0);
     return KS(c, v.uv, vec2<u32>(u32(v.col.a * 255.0 + 0.5), t.own));
 }
-// how much of a spray of leaves is there: x where, y how light. Its outline is nowhere round
-fn leafy(uv: vec2<f32>, own: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
+// how much of a spray of leaves is there: x where, y how light, z which leaf. Whole leaves are missing towards its edge, so that its outline is one of leaves;
+// so far away that there are none to be seen, clumps take their place
+fn leafy(uv: vec2<f32>, own: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
     let turn = f32(own & 255u) * 0.13;
-    let k = 0.55;
+    let k = 0.95;
     let a = textureSampleGrad(s_col, s_smp, uv * k + vec2<f32>(turn, turn * 3.7), i32(S_LEAVES), dx * k, dy * k);
+    let far = smoothstep(0.012, 0.05, max(length(dx), length(dy)) * k);
+    let out = length(uv - 0.5) * 2.0;
     let bunch = vnoise(uv * 3.4 + turn * 31.0) * 0.62 + vnoise(uv * 8.3 + turn * 17.0) * 0.30;
-    let out = smoothstep(0.20, 1.0, length(uv - 0.5) * 2.0);
-    return vec2<f32>(a.a * 0.55 + bunch - 0.44 - 0.85 * out, a.g / s_tab.m[S_LEAVES].g);
+    let who = sqrt(clamp(a.b, 0.0, 1.0));
+    let near = a.a - step(1.0 - 0.95 * smoothstep(0.30, 1.0, out), who + 0.02);
+    return vec3<f32>(mix(near, bunch + 0.10 - 0.70 * smoothstep(0.30, 1.0, out), far) + 0.05, a.g / s_tab.m[S_LEAVES].g, mix(who, 0.5, far));
 }
 fn leaves_left(own: u32) -> f32 {
     let day = g.year.x + (f32((own >> 8u) & 255u) / 255.0 - 0.5) * 22.0;
@@ -111,12 +117,6 @@ fn fs_kit(in: KV) -> @location(0) vec4<f32> {
     var s = plain(in.col.rgb, n, 0.8);
     let night = lit_up();
     switch (kind) {
-        case 1u: {
-            // lacquer: a little metal in it, dust low down
-            let dust = (1.0 - smoothstep(0.15, 0.75, in.at.y)) * 0.35 + 0.06;
-            s = plain(mix(in.own, vec3<f32>(0.16, 0.145, 0.12), dust * (0.5 + 0.8 * vnoise(in.at.zy * 7.0))), n, mix(0.30, 0.7, dust));
-            s.coat = 1.0 - dust;
-        }
         case 2u: {
             s = plain(in.col.rgb, n, 0.05);
             s.coat = 1.0;
@@ -124,22 +124,28 @@ fn fs_kit(in: KV) -> @location(0) vec4<f32> {
         case 3u: { s = plain(in.col.rgb, n, 0.38); s.metal = 0.65; }
         case 4u: { s.rough = 0.72; }
         case 5u: {
-            s = plain(vec3<f32>(0.5), n, 0.3);
-            s.glow = in.own * (9.0 * night);
+            // (a flame is a weak light, and it is never still)
+            let burns = flames();
+            s = plain(mix(vec3<f32>(0.5), vec3<f32>(0.10, 0.105, 0.10), burns), n, mix(0.3, 0.08, burns));
+            s.coat = burns;
+            s.glow = in.own * (night * mix(9.0, 4.2 * (0.90 + 0.10 * vnoise(vec2<f32>(g.cam_pos.w * 5.0, f32(in.which.x) + in.p.x))), burns));
         }
-        case 6u: { s = plain(in.col.rgb, n, 0.15); s.coat = 1.0; }
-        case 7u: { s = plain(in.col.rgb * 0.8, n, 0.08); s.coat = 1.0; }
         case 8u: {
             let l = leafy(in.uv, in.which.x, dx, dy);
             let left = leaves_left(in.which.x);
-            if (l.x < 0.55 * (1.0 - left) || left <= 0.0) { discard; }
+            // (a spray seen from its edge would be a streak)
+            let edge = abs(dot(d, normalize(cross(dpdx(in.rel), dpdy(in.rel)) + vec3<f32>(0.0, 1.0e-9, 0.0))));
+            let thin = (1.0 - smoothstep(0.10, 0.34, edge)) * (1.0 - smoothstep(12.0, 40.0, dist));
+            if (l.x - thin < 0.55 * (1.0 - left) || left <= 0.0) { discard; }
             // an old leaf is yellow or brown
             let old = smoothstep(268.0, 300.0, g.year.x + f32((in.which.x >> 8u) & 255u) * 0.08);
-            var c = in.col.rgb * (0.62 + 0.42 * l.y);
+            var c = in.col.rgb * (0.50 + 0.50 * l.y) * (0.78 + 0.44 * l.z);
             c = mix(c, vec3<f32>(0.30, 0.19, 0.035) * (0.6 + 0.5 * l.y), old * 0.85);
             c *= mix(vec3<f32>(0.90, 0.95, 0.9), vec3<f32>(1.12, 1.05, 1.0), in.own.r);
             // (under a lamp they stand edge on to its light)
-            s = plain(c * mix(1.0, 0.55, night), n, 0.7);
+            // every leaf hangs its own way, together they are one crown
+            let hang = vec3<f32>(fract(l.z * 7.3), fract(l.z * 13.7), fract(l.z * 29.1)) - 0.5;
+            s = plain(c * mix(1.0, 0.55, night), normalize(n + hang * 0.9), 0.55);
             // deep in the crown it is darker; sun shines through at the rim
             let sun = g.sun.xyz;
             let through = pow(max(dot(d, sun), 0.0), 3.0) * 0.5 + 0.22;
@@ -184,6 +190,16 @@ fn fs_kit(in: KV) -> @location(0) vec4<f32> {
                 s.alb = mix(vec3<f32>(0.6), s.alb, clamp((0.97 - max(abs(q.x), abs(q.y))) / e, 0.0, 1.0));
             }
             s.glow = s.alb * night * 1.1;
+        }
+        case 13u: {
+            // rain has run down it
+            let run = vnoise(vec2<f32>((in.at.x + in.at.z) * 5.0 + f32(in.which.x & 63u), in.at.y * 0.7)) * 0.6 + vnoise(in.at.xy * 2.3 + in.at.zz) * 0.4;
+            s = plain(in.own * (0.72 + 0.5 * run), n, 0.75);
+        }
+        case 14u: {
+            let r = vnoise(vec2<f32>((in.at.x + in.at.z) * 38.0, in.at.y * 5.0)) * 0.6 + vnoise(vec2<f32>((in.at.x - in.at.z) * 90.0, in.at.y * 11.0)) * 0.4;
+            let own = 0.82 + 0.36 * hash2(vec2<i32>(i32(floor((in.at.x + in.at.z) * 9.0)), i32(in.which.x & 255u)));
+            s = plain(in.col.rgb * (0.55 + 0.8 * r) * own, n, 0.82);
         }
         default: { s.rough = 0.55; }
     }

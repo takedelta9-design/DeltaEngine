@@ -965,6 +965,7 @@ impl Scene {
         // what they wear, and what there is for everybody else
         s.atelier.card = Some(st.card());
         s.atelier.worn = crate::atelier::worn::Worn::load(crate::atelier::worn::PLAYER, &s);
+        s.atelier.base = crate::atelier::worn::Base::in_game();
         crate::atelier::worn::fill(&s);
         println!("player ready in {:.2} s: {} cage verts -> {} refined", t0.elapsed().as_secs_f32(), s.d.nb, st.refined.0);
         Some((s, st))
@@ -1977,6 +1978,8 @@ pub fn run(w: u32, h: u32, a: &[String]) {
     s.reshape();
     s.looks(&st);
     s.atelier.card = Some(st.card());
+    // --under "2 6": the underwear, how it is cut and its colour (worn.rs)
+    s.atelier.base = arg("--under").map_or_else(crate::atelier::worn::Base::load, |t| crate::atelier::worn::Base::read(t));
     // --at: metres above the floor, or below the top of the head if negative
     let at = num("--at", 0.54 * s.rest.height);
     let at = if at < 0.0 { s.rest.height + at } else { at };
@@ -2052,6 +2055,7 @@ pub fn run(w: u32, h: u32, a: &[String]) {
                 let mut b = crate::atelier::board::Board::new();
                 b.tab = t.parse::<usize>().unwrap_or(1).clamp(1, 4) - 1;
                 b.show(crate::atelier::pieces::standing(&s), crate::atelier::pieces::sides(&s));
+                b.marks = crate::atelier::pieces::marks(&s);
                 if let Some(p) = arg("--pattern").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| crate::atelier::pattern::Pattern::read(&t)) {
                     b.set(p);
                 }
@@ -2813,6 +2817,7 @@ fn live(st: Studio, s: Scene, v: View) {
             self.s.go(0);
             let tris = atelier::pieces::sides(&self.s);
             self.b.enter(atelier::pieces::standing(&self.s), tris);
+            self.b.marks = atelier::pieces::marks(&self.s);
             self.look_from(1);
         }
         fn ndc(&self, m: (f32, f32)) -> (f32, f32) {
@@ -3604,6 +3609,7 @@ fn live(st: Studio, s: Scene, v: View) {
                     self.rate = ease(self.rate, if self.grip.is_some() { 0.06 } else { 1.0 }, 7.0);
                     if std::mem::take(&mut self.b.fresh) {
                         self.s.atelier.wear(&self.b.worn().0, self.b.hold);
+                        self.s.atelier.base = self.b.base;
                     }
                     // (once it hangs as it will)
                     if let (Some(town), Some(b)) = (self.b.game, self.b.game.and_then(|_| self.s.atelier.finished(&self.s))) {
