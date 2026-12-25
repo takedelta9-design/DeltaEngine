@@ -320,7 +320,7 @@ fn rails(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
     for r in runs {
         let long: f32 = r.windows(2).map(|w| w[0].distance(w[1])).sum();
         let at = |mut v: f32| r.windows(2).find_map(|w| { let l = w[0].distance(w[1]); if v <= l { Some(w[0].lerp(w[1], v / l.max(1e-4))) } else { v -= l; None } }).unwrap_or(r[r.len() - 1]);
-        let n = (long * 0.5).round();
+        let n = (long * 0.5).ceil(); // (one over the other rather than a gap)
         for i in 0..n as usize {
             let (a, b) = (at(i as f32 * long / n), at((i + 1) as f32 * long / n));
             let (mid, side) = ((a + b) * 0.5, right((b - a).normalize_or(Vec2::X)));

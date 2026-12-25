@@ -671,7 +671,8 @@ impl Maker<'_> {
             let (a, b) = (f.foot - f.up * 0.4, f.foot + f.up * (f.run + 0.4));
             ends.extend([(f.storey, a), (f.storey + 1, b)].iter().filter(|e| e.0 == r.storey && near(e.1)).map(|e| e.1));
         }
-        if ends.len() < 2 {
+        // (behind the one door of a store room of the city there is to be floor to stand on as well)
+        if ends.is_empty() || ends.len() < 2 && self.panes.is_none() {
             return true;
         }
         let (w, h) = (((r.hi.x - r.lo.x) / S) as usize + 1, ((r.hi.y - r.lo.y) / S) as usize + 1);
@@ -690,8 +691,10 @@ impl Maker<'_> {
         }
         let cell = |p: Vec2| { let q = ((p - r.lo) / S).round(); (q.x.clamp(0.0, w as f32 - 1.0) as usize, q.y.clamp(0.0, h as f32 - 1.0) as usize) };
         let mut todo = vec![cell(ends[0])];
+        let mut got = 0;
         while let Some((i, j)) = todo.pop() {
             if std::mem::take(&mut open[j * w + i]) {
+                got += 1;
                 if i > 0 { todo.push((i - 1, j)) }
                 if i + 1 < w { todo.push((i + 1, j)) }
                 if j > 0 { todo.push((i, j - 1)) }
@@ -699,7 +702,7 @@ impl Maker<'_> {
             }
         }
         // (what was reached is closed now)
-        !ends.iter().any(|e| { let c = cell(*e); open[c.1 * w + c.0] })
+        (ends.len() > 1 || got * 3 > w * h) && !ends.iter().any(|e| { let c = cell(*e); open[c.1 * w + c.0] })
     }
     // takes back everything that was put up since there were `n` pieces, when it closes a way
     fn or_not(&mut self, was: (usize, usize, usize), room: usize) -> bool {
