@@ -992,7 +992,8 @@ impl Mover {
     // nudged to a place: feet that stand stay where they are, the body moves over them
     pub fn glide(&mut self, by: Vec2, turn: f32) {
         self.base += by;
-        for f in &mut self.feet {
+        // (a foot that has no place yet does not get one by this)
+        for f in self.feet.iter_mut().filter(|f| f.last != Vec2::ZERO) {
             (f.at, f.last) = (f.at - by, f.last - by);
         }
         self.way += turn;

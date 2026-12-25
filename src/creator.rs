@@ -1467,6 +1467,12 @@ impl Scene {
             b.flinch(dir);
         }
     }
+    // knocked down that way, whatever they do about it
+    pub fn world_fell(&mut self, way: Vec3) {
+        if let Some(b) = &mut self.stage.body {
+            b.fells(way);
+        }
+    }
     pub fn world_shove_mover(&mut self, by: Vec2) {
         if let Some(m) = &mut self.mover {
             m.shove(by);
@@ -1475,6 +1481,10 @@ impl Scene {
     }
     pub fn world_mass(&self) -> f32 {
         self.stage.body.as_ref().map_or(72.0, |b| b.mass())
+    }
+    // how fast they go over the ground, on their own feet or off them
+    pub fn world_speed(&self) -> Vec2 {
+        self.stage.body.as_ref().and_then(|b| b.carried_off()).unwrap_or(Vec2::new(self.going.x, self.going.z))
     }
     pub fn world_is_puppet(&self) -> bool {
         self.stage.body.as_ref().map_or(true, |b| b.is_puppet())

@@ -385,6 +385,7 @@ pub struct Act {
     glance: (Option<Thing>, f32),
     turn: f32,
     was: Vec2,
+    hips: Option<f32>, // how high the hips of somebody are who has fallen
     keys: Vec2,      // what the player asked for in the last step
     bow: [Vec3; 2],  // where each elbow points from the line between shoulder and wrist
     settle: f32,     // seconds there already, feet not yet
@@ -457,6 +458,10 @@ impl Act {
     pub fn airborne(&self) -> bool {
         self.air
     }
+    // what the player asks for, whether they can go or not
+    pub fn keys(&self) -> Vec2 {
+        self.keys
+    }
     // they fall: the body has let go of whatever they were doing (body.rs)
     pub fn limp(&mut self) {
         (self.doing, self.auto, self.soft) = (Do::Nothing, None, None);
@@ -464,7 +469,12 @@ impl Act {
         self.again = 0.0;
         (self.dip, self.sunk, self.stay) = ((0.0, 0.0), 0.0, [None; 2]);
     }
+    // so high their hips are while the body has them
+    pub fn lies(&mut self, hips: Option<f32>) {
+        self.hips = hips;
+    }
     pub fn reset_at(&mut self, y: f32, at: Vec2) {
+        self.hips = None;
         self.high = y;
         self.up = y;
         self.foot = [y, y];
@@ -497,7 +507,7 @@ impl Act {
 // ---------------------------------------------------------------- what is asked
 // E: use what is near: take it, drag it, hold on to it, open it. In the room with nothing near: put down what is held
 pub fn use_it(s: &mut Scene, what: Option<&str>) {
-    if s.bags.digging() || s.bags.moving() {
+    if s.bags.digging() || s.bags.moving() || !steady(s) {
         return;
     }
     let mut a = std::mem::take(&mut s.act);
@@ -517,9 +527,13 @@ pub fn use_it(s: &mut Scene, what: Option<&str>) {
     }
     s.act = a;
 }
+// They neither fall nor catch themselves: hands and legs are theirs
+fn steady(s: &Scene) -> bool {
+    s.on_their_feet() && !s.stage.body.as_ref().is_some_and(|b| b.halted())
+}
 // On their feet, with nothing else to do: only then a key starts something
 pub(super) fn free_to_act(a: &Act, s: &Scene) -> bool {
-    !a.busy() && !a.air && !s.bags.digging() && !s.bags.handling() && !s.bags.waiting() && s.mover.as_ref().is_some_and(|m| !m.down()) && s.on_their_feet()
+    !a.busy() && !a.air && !s.bags.digging() && !s.bags.handling() && !s.bags.waiting() && s.mover.as_ref().is_some_and(|m| !m.down()) && steady(s)
 }
 // They lie where they collapsed: whatever is pressed first, they get up. Was that so?
 fn called_up(s: &mut Scene) -> bool {
@@ -846,7 +860,7 @@ fn leave_ground(s: &mut Scene, small: bool) -> String {
 }
 // why a key does nothing
 fn not_now(a: &Act, s: &Scene) -> String {
-    let what = if !s.on_their_feet() { s.world_ragdoll_state() } else if a.busy() || a.air { a.name() } else { "busy" };
+    let what = if !steady(s) { s.world_ragdoll_state() } else if a.busy() || a.air { a.name() } else { "busy" };
     format!("nothing, still in: {what}")
 }
 // C: down, and up again; in the air nothing
@@ -1055,7 +1069,7 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
     // keys held down since before do not end what was begun with them; a new one does
     let was = std::mem::replace(&mut s.act.keys, w.go);
     // who has fallen goes nowhere, nor does who has just run into something and catches themselves
-    if !s.on_their_feet() || s.stage.body.as_ref().is_some_and(|b| b.halted()) {
+    if !steady(s) {
         return stop(m.facing());
     }
     let anew = asked && (was.length() < 0.3 || was.angle_to(w.go).abs() > 0.5);
@@ -1436,7 +1450,8 @@ impl Act {
         s.stage.tumble = None;
         let limp = !s.on_their_feet();
         if limp {
-            // the body falls, lies there, gets up by itself: the pose waits for it on the ground below
+            // the body falls, lies there, gets up by itself: the pose waits for it on the ground below, and that may be a ledge by now
+            let under = self.hips.map_or(under, |y| s.stage.ground(me, y, 0.0));
             (self.high, self.vy, self.air, self.foot) = (under, 0.0, false, [under; 2]);
         }
         if !going && !limp {
@@ -2622,6 +2637,11 @@ pub fn cue(s: &mut Scene, text: &str, from: f32, to: f32, cam: Option<(Vec3, Vec
             }
             if q.contains(&"low") {
                 crouch_it(s);
+            }
+            // "at 1.0 2.5 1.9": there they are, all at once, so high up
+            if let Some(i) = q.iter().position(|x| *x == "at") {
+                let n = |k: usize| q.get(i + k).and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0);
+                s.place_world_on(Vec2::new(n(1), n(2)), 0.0, n(3));
             }
             super::bags::cue(s, &q);
         }

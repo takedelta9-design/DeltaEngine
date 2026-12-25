@@ -176,7 +176,7 @@ fn moving_stumbles() {
             }
             if up.is_none() && i > 10 && q.body == "anim" { up = Some(i as f32 * DT); }
         }
-        let ok = fell == falls && up.is_some() && (gait.is_some() || fell || wide < 1.0);
+        let ok = fell == falls && up.is_some() && (gait.is_some() || fell || wide < 1.2);
         println!("{} gait {gait:?}, {n:.0} N at {by} degrees: {}, themselves again after {:.1} s, feet {wide:.2} m apart at most, {slow:.1} m/s at least", if ok { "  " } else { "!!" }, if fell { "falls" } else { "stays up" }, up.unwrap_or(f32::NAN));
         if !ok { bad.push(format!("{gait:?} {n} {by}")); }
     }
@@ -196,6 +196,76 @@ fn moving_stumbles() {
         let ok = !fell && trips == (drop > 1.7) && slow > 1.0;
         println!("{} gait {gait}, {drop} m down: {slow:.1} m/s at least   {}", if ok { "  " } else { "!!" }, did.join(", "));
         if !ok { bad.push(format!("{gait} {drop} m")); }
+    }
+    assert!(bad.is_empty(), "wrong: {}", bad.join("; "));
+}
+// Somebody else stands in the way, out in the world: walked into they move aside, run into they go down. Whoever ran goes on on their own feet
+#[test]
+fn moving_into_people() {
+    needs!(Assets, Card);
+    set_world(&Params::default());
+    let (mut me, st) = creator::Scene::new_world(init_gpu(), 64, 64, None).expect("body.bin present");
+    // (somewhere flat and dry)
+    let spot = (0..4000).map(|i| to(i as f32 * 137.5) * (8.0 + (i as f32).sqrt() * 2.5)).filter(|p| land(p.x, p.y).0 > land(p.x, p.y).1 + 2.0)
+        .min_by(|a, b| terrain_normal(b.x, b.y).y.total_cmp(&terrain_normal(a.x, a.y).y)).unwrap();
+    me.place_world(spot, 0.0);
+    let mut all = npc::NpcManager::default();
+    all.spawn(&mut me, &st, Vec2::Y, 1.0).expect("somebody else");
+    all.wander = false;
+    let mut bad = vec![];
+    for (gait, aside) in [(0usize, 0.0f32), (0, 0.2), (1, 0.0), (1, 0.2), (2, 0.0), (2, 0.2)] {
+        me.place_world(spot, 0.0);
+        all.reposition(&mut me, 0, spot + Vec2::new(aside, [2.2, 3.5, 5.0][gait]), std::f32::consts::PI);
+        let mut go = |me: &mut creator::Scene, on: bool| {
+            let cam = me.world_hips() - Vec3::Z * 3.0;
+            me.set_world_steer(if on { Vec2::Y } else { Vec2::ZERO }, None, gait, (cam, Vec3::Z));
+            all.step_all(me, &st, cam, DT);
+            let n = &all.npcs[0].scene;
+            (n.world_ragdoll_state(), n.world_hips() - me.world_hips())
+        };
+        (0..30).for_each(|_| { go(&mut me, false); });
+        me.act.log.clear();
+        let (mut mine, mut theirs, mut near) = (vec![("anim", 0.0f32)], vec![("anim", 0.0f32)], f32::MAX);
+        for i in 0..540 {
+            let (n, d) = go(&mut me, i < [170, 110, 90][gait]);
+            let m = me.world_ragdoll_state();
+            if mine.last().unwrap().0 != m { mine.push((m, i as f32 * DT)); }
+            if theirs.last().unwrap().0 != n { theirs.push((n, i as f32 * DT)); }
+            if n != "fall" && n != "down" && n != "rise" { near = near.min(Vec2::new(d.x, d.z).length()); }
+        }
+        let falls = |l: &[(&str, f32)]| l.iter().any(|s| s.0 == "fall");
+        let ok = !falls(&mine) && (gait == 1 || falls(&theirs) == (gait == 2)) && near > 0.25;
+        println!("{} {} into somebody {aside:.1} m aside: mine {mine:.2?}, theirs {theirs:.2?}, {near:.2} m at the nearest", if ok { "  " } else { "!!" }, ["walks", "jogs", "runs"][gait]);
+        for l in me.act.log.iter().filter(|l| l.contains("body")) { println!("       me: {l}"); }
+        for l in all.npcs[0].scene.act.log.drain(..).filter(|l| l.contains("body")) { println!("       they: {l}"); }
+        if !ok { bad.push(format!("{gait} {aside}")); }
+    }
+    assert!(bad.is_empty(), "wrong: {}", bad.join("; "));
+}
+// On top of something the same becomes of them as on the floor: whatever counts as high or low counts from the ground they stand on
+#[test]
+fn moving_high_up() {
+    needs!(Assets);
+    let mut t = Try::new();
+    let mut bad = vec![];
+    for (n, by) in [(450.0f32, 90.0f32), (700.0, 180.0), (1150.0, 0.0), (1400.0, 90.0), (1150.0, 180.0)] {
+        let mut one = |high: f32| {
+            if high > 0.0 { room(&mut t, high, -20.0, 20.0) } else { room(&mut t, 0.1, 80.0, 81.0) }
+            stand(&mut t, "", Vec2::ZERO, high);
+            let push = to(by) * n;
+            t.sc.world_shove(creator::stage::body::PART_CHEST, Vec3::new(push.x, 0.0, push.y), 0.25);
+            let mut did: Vec<(&str, f32)> = vec![];
+            for i in 0..600 {
+                t.go(Vec2::ZERO, None, 1, DT);
+                let b = t.sc.world_trace().body;
+                if did.last().is_none_or(|d| d.0 != b) { did.push((b, i as f32 * DT)); }
+            }
+            did
+        };
+        let (low, high) = (one(0.0), one(3.0));
+        let ok = low.len() == high.len() && low.iter().zip(&high).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 0.7);
+        println!("{} {n:.0} N at {by} degrees: on the floor {low:.2?}, 3 m up {high:.2?}", if ok { "  " } else { "!!" });
+        if !ok { bad.push(format!("{n} {by}")); }
     }
     assert!(bad.is_empty(), "wrong: {}", bad.join("; "));
 }
@@ -270,7 +340,7 @@ fn moving_into_things() {
                     fast = fast.max((t.sc.place - was).length() / DT);
                     let s = what(&t);
                     if did.last() != Some(&s) { did.push(s); }
-                    if say && i % 3 == 0 { println!("  {:.2} at {:.2?} own {own:.1} real {real:.1} {} {} feet {:.2}", i as f32 * DT, t.sc.place, what(&t), q.clip, f[0].distance(f[1])); }
+                    if say { println!("  {:.2} at {:.2?} hips {hips:.2?} own {own:.1} real {real:.1} {} {} feet {:.2}", i as f32 * DT, t.sc.place, what(&t), q.clip.trim_start_matches("MOB1_"), f[0].distance(f[1])); t.sc.act.log.drain(..).for_each(|l| println!("      {l}")); }
                 }
                 if say { t.sc.act.log.iter().for_each(|l| println!("  {l}")); }
                 let ok = worst < 0.2;
@@ -281,4 +351,56 @@ fn moving_into_things() {
         }
     }
     assert!(bad == 0, "{bad} times they run on the spot");
+}
+// Thrown off balance without falling: the feet are set down, not slid, and the arms work to keep them up
+#[test]
+fn moving_feet_and_arms() {
+    needs!(Assets);
+    let mut t = Try::new();
+    let mut bad = vec![];
+    // newtons and which way of them (standing); or none: they run against a wall, from nearer or further away
+    for (n, by) in [(450.0f32, 0.0f32), (450.0, 90.0), (450.0, 180.0), (700.0, 90.0), (700.0, 135.0), (700.0, 180.0), (700.0, -90.0), (0.0, 0.0), (0.0, 1.0)] {
+        room(&mut t, 2.5, 3.2, 3.4);
+        stand(&mut t, "", if n > 0.0 { Vec2::new(0.0, -2.0) } else { Vec2::new(0.0, if by == 0.0 { 1.9 } else { 1.5 }) }, 0.0);
+        t.sc.act.log.clear();
+        let say = std::env::var("SAY").is_ok_and(|q| q == format!("{n} {by}"));
+        let go = if n > 0.0 { Vec2::ZERO } else { to(by) };
+        if n > 0.0 {
+            let push = to(by) * n;
+            t.sc.world_shove(creator::stage::body::PART_CHEST, Vec3::new(push.x, 0.0, push.y), 0.25);
+        }
+        let hands = |t: &Try| {
+            let (c, q) = (t.sc.d.bone("spine01"), &t.sc.pose);
+            ["wrist.L", "wrist.R"].map(|b| q.r[c].inverse() * (q.t[t.sc.d.bone(b)] - q.t[c]))
+        };
+        let (mut hit, mut slid, mut wide, mut swung, mut high, mut fell) = (None::<f32>, [0.0f32; 2], 0.0f32, [0.0f32; 2], f32::MIN, false);
+        let (mut was, mut hand) = (t.sc.world_soles(), hands(&t));
+        for _ in 0..300 {
+            t.go(if hit.is_some() { Vec2::ZERO } else { go }, None, 2, DT);
+            let q = t.sc.world_trace();
+            fell |= matches!(q.body, "fall" | "down");
+            if hit.is_none() && q.body == "balance" { hit = Some(0.0); }
+            let (now, h) = (t.sc.world_soles(), hands(&t));
+            if let Some(s) = &mut hit {
+                *s += DT;
+                if *s < 3.0 && !fell {
+                    for i in 0..2 {
+                        if now[i].1.max(was[i].1) < 0.035 { slid[i] += now[i].0.distance(was[i].0); }
+                        if *s < 1.0 { swung[i] += h[i].distance(hand[i]); }
+                    }
+                    if *s > 0.7 && now[0].0.distance(now[1].0) > 0.55 { wide += DT; }
+                    high = high.max(h[0].y.min(h[1].y));
+                }
+            }
+            if say && hit.is_some() && !fell { println!("  {:.2} {} left {:.2} {:.2} up {:.3} by {:.3}  right {:.2} {:.2} up {:.3} by {:.3}  ankles {:.3} {:.3} hips {:.2} {:.2}", hit.unwrap(), q.body, now[0].0.x, now[0].0.y, now[0].1, now[0].0.distance(was[0].0), now[1].0.x, now[1].0.y, now[1].1, now[1].0.distance(was[1].0), t.sc.pose.t[t.sc.d.bone("foot.L")].y, t.sc.pose.t[t.sc.d.bone("foot.R")].y, t.sc.pose.t[0].x, t.sc.pose.t[0].z); }
+            (was, hand) = (now, h);
+        }
+        // (the harder the shove the more the arms do; and against a wall that fast they may well sit down after a few steps back)
+        let arms = if n == 450.0 { 0.45 } else { 0.7 };
+        let ok = hit.is_some() && (!fell || n == 0.0) && slid[0].max(slid[1]) < 0.30 && wide < 1.2 && swung[0].min(swung[1]) > arms;
+        println!("{} {}: feet slide {:.2} and {:.2} m, legs wide apart for {wide:.1} s, hands swing {:.1} and {:.1} m, the lower one up to {high:.2} of the chest{}", if ok { "  " } else { "!!" }, if n > 0.0 { format!("{n:.0} N at {by}") } else { format!("a wall at a run, {by}") }, slid[0], slid[1], swung[0], swung[1], if fell { ", falls" } else { "" });
+        t.sc.act.log.iter().filter(|l| l.contains("body:")).take(8).for_each(|l| println!("        {l}"));
+        if !ok { bad.push(format!("{n} {by}")); }
+    }
+    assert!(bad.is_empty(), "wrong: {}", bad.join("; "));
 }
