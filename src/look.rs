@@ -445,6 +445,7 @@ pub fn stand_ins() -> things::StandIn {
     // (one picture for each tone)
     let looks: Vec<[Vec<u8>; 3]> = TONES.iter().map(|col| {
         // a flat colour (grain that repeats every hand's breadth looks like cloth), roughness and no metal
+        let mut l = [vec![], vec![], vec![]];
         let rgba = [col[0] as u8, col[1] as u8, col[2] as u8, 255].repeat(16);
         let block = tex::bc7(&rgba, 4);
         let bc5 = |r: u8, g: u8| [r, r, 0, 0, 0, 0, 0, 0, g, g, 0, 0, 0, 0, 0, 0];
