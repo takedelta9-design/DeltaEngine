@@ -562,7 +562,7 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
             None => {
                 let f = p.world_facing();
                 let look = Vec2::new(f.sin(), f.cos());
-                (hands::hint(p).or_else(|| yards::works::sign(world::to_abs2(p.place), look).map(|t| ("", t, false))), mark)
+                (hands::hint(p).or_else(|| yards::works::sign(world::to_abs2(p.place), look).or_else(|| family::plate(world::to_abs2(p.place), look)).map(|t| ("", t, false))), mark)
             }
         },
     };

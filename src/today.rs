@@ -27,7 +27,7 @@ static DEEDS: Mutex<Vec<Deed>> = Mutex::new(vec![]); // of this game, all of the
 static FALLS: Mutex<Vec<Fall>> = Mutex::new(vec![]); // and who was killed in it
 static AGAIN: AtomicBool = AtomicBool::new(false); // the day the books are of is not as it was any more
 static MANY: AtomicUsize = AtomicUsize::new(0); // so many begin a family when the world is loaded
-static FAMILY: Mutex<Family> = Mutex::new(Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None, tales: vec![] });
+static FAMILY: Mutex<Family> = Mutex::new(Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None, tales: vec![], plates: vec![] });
 
 // what is known of whoever is played
 struct Family {
@@ -40,6 +40,7 @@ struct Family {
     years: Option<Years>,
     book: Option<(i32, Option<String>)>, // all their lives, as told on that day
     tales: Vec<(u32, String)>, // what is still told of the dead among them, and where
+    plates: Vec<(u32, String)>, // and what is written on the houses they had
 }
 #[derive(Clone)]
 enum Asks {
@@ -67,7 +68,7 @@ pub fn begin(clock: f64, deeds: &[Deed], falls: &[Fall]) {
     DAY.store(clock.div_euclid(24.0) as i32, Relaxed);
     *is(&DEEDS) = deeds.to_vec();
     MANY.store(0, Relaxed);
-    *is(&FAMILY) = Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None, tales: vec![] };
+    *is(&FAMILY) = Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None, tales: vec![], plates: vec![] };
 }
 // The family of a saved game, and its folder
 pub fn family(text: &str, dir: &Path) {
@@ -282,6 +283,10 @@ pub fn told() -> Option<String> {
 pub fn before() -> Vec<u32> {
     is(&FAMILY).line.as_ref().map_or(vec![], |l| l.lives.iter().rev().filter(|l| l.to < date(SHOWN.load(Relaxed))).map(|l| l.who).collect())
 }
+// What is written on the houses of those who were played, by the number the books have for the house
+pub fn plates() -> Vec<(u32, String)> {
+    is(&FAMILY).plates.clone()
+}
 // What somebody in that place still tells of one of them, if anything
 pub fn tale(place: u32, who: u32) -> Option<String> {
     let f = is(&FAMILY);
@@ -345,7 +350,7 @@ fn look_up(l: &mut Played, day: i32, threads: usize) -> Option<Book> {
         // (somebody was helped while this was worked out: again, or they would hear tomorrow that nobody came)
         if f.todo.is_empty() && (is(&DEEDS).len(), is(&FALLS).len()) == (l0.len(), f0.len()) {
             break b.map(|(b, m)| {
-                (f.mine, f.refused, f.tales, f.asked) = (m.mine, m.refused, m.tales, None);
+                (f.mine, f.refused, f.tales, f.plates, f.asked) = (m.mine, m.refused, m.tales, m.plates, None);
                 b
             });
         }

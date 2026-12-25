@@ -529,6 +529,9 @@ fn nobody_is_left_and_somebody_is_born() {
     assert!(grew.len() >= 21 && grew.iter().all(|y| !y.1.is_empty()));
     grew.iter().for_each(|(y, t)| println!("{y}: {t}"));
     assert!(s.family_book(&line, s.now() + YEAR).contains(&s.called(a.p)), "the first life is forgotten");
+    // (whatever they had still says so)
+    let l = s.plates(&line, s.now() + YEAR);
+    assert!(l.iter().all(|x| s.homes[x.0 as usize].to == ALIVE) && l.iter().any(|x| x.1.contains(&s.called(a.p))), "{l:?}");
 }
 // ---- The same every time, whatever is saved and read in between, and with however many hands
 #[test]

@@ -310,6 +310,21 @@ impl Sim<'_> {
         l.sort_by(|a, b| b.now(day).total_cmp(&a.now(day)));
         l.into_iter().map(|t| (t.place, format!("{} {}, that was in {}", self.called(t.about), t.text, ad(t.day)))).collect()
     }
+    // The houses that still stand of those who were played and are dead, and what is written there. What was built for them counts most, then what was theirs
+    pub(super) fn plates(&self, line: &Line, today: i32) -> Vec<(u32, String)> {
+        let mut l: Vec<(u8, i32, u32, String)> = vec![];
+        for p in line.lives.iter().filter(|l| l.to < today).map(|l| l.who) {
+            let (name, q) = (self.called(p), &self.all[p as usize]);
+            for d in self.deals.iter().filter(|d| d.to == p && d.day < today && d.how.owns()) {
+                l.push(if d.how == Got::Built { (0, d.day, d.home, format!("Built in {} for {name}", ad(d.day))) } else { (1, d.day, d.home, format!("{name} had this house from {} on", ad(d.day))) });
+            }
+            if q.home != NONE { l.push((2, q.died, q.home, format!("{name} lived here until {}", ad(q.died)))) }
+        }
+        l.retain(|x| self.homes[x.2 as usize].to == ALIVE);
+        l.sort();
+        let mut has = HashSet::new();
+        l.into_iter().filter(|x| has.insert(x.2)).map(|x| (x.2, x.3)).collect()
+    }
     // The family book: every life one after the other, what is left of it, and who comes next
     pub(super) fn family_book(&self, line: &Line, today: i32) -> String {
         let mut o = String::new();

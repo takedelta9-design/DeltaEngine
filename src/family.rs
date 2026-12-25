@@ -8,7 +8,7 @@ use super::front::{Keys, GREY, PAPER};
 use super::pause::Do;
 use super::ui_kit::{rgba, Rect, UiCtx};
 use super::{folk, today, towns};
-use glam::DVec2;
+use glam::{DVec2, Vec2};
 use worldsim::people::book::{count, crowns, CROWNS};
 use worldsim::people::lineage::{why_not, Habits, How, Mine, Money, Now, What, AGE, MONEYS};
 
@@ -479,6 +479,20 @@ pub fn wakes(who: u32) -> Option<(DVec2, f32, f32)> {
     let spot = spots.iter().find(|s| s.sort == folk::Sort::Bed).or(spots.first())?;
     let (at, way) = (s.at + s.turn(spot.stand).as_dvec2(), s.turn(spot.face));
     Some((at, way.x.atan2(way.y), s.floor() + spot.storey as f32 * s.inner?.high))
+}
+// what is written on a house somebody who was played has had, for whoever stands before it and looks at it
+pub fn plate(at: DVec2, look: Vec2) -> Option<String> {
+    let l = today::plates();
+    if l.is_empty() {
+        return None;
+    }
+    let (numbers, towns) = (folk::numbers(), towns::get()?);
+    let near = l.into_iter().filter_map(|(home, text)| {
+        let s = &towns.solids[*numbers.0.get(&home)? as usize];
+        let to = towns::off(at, s.at);
+        (to.length() < s.half.max_element() + 3.0 && to.dot(look) > to.length() * 0.7).then_some((to.length(), text))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|n| n.1)
 }
 // the person they are, as text: with the face they have had in the street all along (folk.rs makes them by the same numbers)
 pub fn looks(sc: &mut Scene, who: u32) -> Option<String> {
