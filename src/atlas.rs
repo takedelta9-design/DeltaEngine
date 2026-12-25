@@ -967,7 +967,7 @@ impl Atlas {
         ui.rect(Rect::new(x - 1.0, bar.y - 5.0 * k, 2.0, bar.h + 9.0 * k), 0.0, dim(PAPER, 1.0));
         // to the left when, to the right what there is to do
         let y = bar.y - 42.0 * k;
-        let title = if self.watch.is_some() { book::date(day.max(0)) } else { format!("Year {year}") };
+        let title = if self.watch.is_some() { book::date(day.max(0)) } else { format!("{}", year + worldsim::people::FIRST - 1) };
         let wide = ui.text(bar.x, y, 24.0 * k, true, &title, dim(PAPER, 1.0));
         let says = if let Some(x) = &self.watch {
             let now = x.daily.get((day - x.from).max(0) as usize).copied().unwrap_or(0);

@@ -191,7 +191,7 @@ impl Show {
     fn signs(&self, b: &Book) -> Vec<(DVec2, f32, String)> {
         match &self.what {
             What::Graves { plot, dead, .. } => dead.iter().filter(|g| g.days > 0).map(|g| {
-                (works::stone_spot(plot, g.row), 1.9, format!("{}, {} to {}", b.name(g.who), worldsim::people::book::year(b.born(g.who)), worldsim::people::book::year(b.died(g.who))))
+                (works::stone_spot(plot, g.row), 1.9, format!("{}, {} to {}", b.name(g.who), worldsim::people::book::ad(b.born(g.who)), worldsim::people::book::ad(b.died(g.who))))
             }).collect(),
             What::Site { plan, done, site, .. } => {
                 let what = if site.firm != NONE { let t = &TRADES[site.trade]; t.word(&t.name, b.today).to_string() } else { site.who.first().map_or("A new house".into(), |p| format!("A house for {}", b.name(*p))) };
