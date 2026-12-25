@@ -142,6 +142,36 @@ impl std::str::FromStr for Act {
     }
 }
 
+// Why nothing came of it, as it is said to whoever is played
+pub fn why_not(what: What, why: &str) -> String {
+    use What::*;
+    match why {
+        "cannot pay the rent" => "You cannot pay the rent",
+        "does not have it" => "You do not have it",
+        "has a small one, or one on the way" => "There is a small one already, or one on the way",
+        "has done what can be done" => "You have done what can be done",
+        "has no work" => "You have no work",
+        "has nobody to have one with" => "There is nobody to have one with",
+        "has not enough money" => "There is not enough money",
+        "is locked up" => "You are locked up",
+        "is not theirs" => "That is not yours",
+        "is theirs already" => "That is yours already",
+        "is not for them to open" => "That is not for you to open",
+        "is not for somebody of that age" => "You are not of the age for it",
+        "is not to be had from this land" => "There is nothing on this land to make it from",
+        "owes enough already" => "You owe enough already",
+        "owes them nothing" => "You owe them nothing",
+        "works there already" => "You work there already",
+        "will not have them back" => "They will not have you back",
+        "does not know them well enough" => "You do not know each other well enough",
+        "does not see them that way" => "They do not see you that way",
+        "does not trust them" => "They do not trust you",
+        "no child came of it" => "No child came of it yet",
+        "nobody wants to buy it" => "Nobody wants to buy it",
+        "nothing is the matter" => "Nothing is the matter",
+        _ => return format!("{} {why}", match what { Works(_) | BuysFirm(_) | SellsFirm(_) | Leads(_) | Puts(..) | Draws(..) => "That business", Moves(_) | Buys(_) | Sells(_) => "That house", Meets(_) | Helps(_) | Wrongs(_) | Weds(_) | Kills(..) | TakesIn(_) | Names(_) => "That person", _ => "That" }),
+    }.into()
+}
 impl Side {
     pub(super) fn purse(self) -> Where {
         match self { Side::Person(p) => Where::Purse(p), Side::Firm(f) => Where::Till(f), Side::Place(p) => Where::Chest(p) }

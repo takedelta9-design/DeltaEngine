@@ -10,7 +10,7 @@ use super::ui_kit::{rgba, Rect, UiCtx};
 use super::{folk, today, towns};
 use glam::DVec2;
 use worldsim::people::book::{count, crowns, CROWNS};
-use worldsim::people::lineage::{Habits, How, Mine, Money, Now, What, AGE, MONEYS};
+use worldsim::people::lineage::{why_not, Habits, How, Mine, Money, Now, What, AGE, MONEYS};
 
 const BRASS: [f32; 4] = super::ui_proto::BRASS;
 const NONE: u32 = u32::MAX;
@@ -135,7 +135,7 @@ impl Family {
     // ---- What is on the page
     fn shows(&self) -> Shown {
         match self.page {
-            Page::Book => today::mine(0).map_or(Shown { head: "NOBODY".into(), text: vec![(false, "The day is still being worked out.".into())], lines: vec!["Back".into()] }, |m| book(&m, &today::refused(0).iter().map(|r| r.1).collect::<Vec<_>>())),
+            Page::Book => today::mine(0).map_or(Shown { head: "NOBODY".into(), text: vec![(false, "The day is still being worked out.".into())], lines: vec!["Back".into()] }, |m| book(&m, &today::refused(0).iter().map(|r| why_not(r.0.what, r.1)).collect::<Vec<_>>())),
             Page::Lives => Shown { head: "THOSE BEFORE YOU".into(), text: today::told().map_or(vec![(false, "...".into())], |t| t.lines().map(|l| (false, l.to_string())).collect()), lines: vec!["Back".into()] },
             Page::Live => self.now.as_ref().map_or(Shown::default(), |m| lives(self.so, m)),
             Page::Passes(_) => Shown { head: date(self.day), text: vec![(false, "Time goes by.".into())], lines: vec![] },
@@ -386,14 +386,14 @@ fn locked_up(until: i32, m: Option<&Mine>) -> Shown {
     Shown { head: m.map_or(String::new(), |m| m.name.to_uppercase()), text, lines: vec!["Let the time pass".into()] }
 }
 // `no`: why nothing came of what they wanted today
-fn book(m: &Mine, no: &[&str]) -> Shown {
+fn book(m: &Mine, no: &[String]) -> Shown {
     let mut text = vec![(true, format!("{}, with {} in the purse.", upper(&years(m.age as f32)), sum(m.purse)))];
     let owes = if m.owes > 0.0 { format!(", less {} still owed", sum(m.owes)) } else { String::new() };
     text.push((false, format!("In all {}{owes}: the {} richest of {}.", sum(m.riches), place_of(m.rank.0), m.rank.1)));
     if let Some(t) = m.warned {
         text.push((true, format!("Take care: {} {t}.", m.name)));
     }
-    text.extend(no.iter().map(|t| (false, format!("Nothing came of it: {t}."))));
+    text.extend(no.iter().map(|t| (false, format!("{t}."))));
     text.push((true, after(m)));
     let mut lines = [MORNING, SATURDAY, HAPPENS, LIVE, LIVES, "Back"].map(String::from).to_vec();
     if m.warned.is_some() {
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(after(&m), "After you: Tom Holt, 24 years old.");
         assert_eq!(after(&mine(vec![heir(10, 7.9, "Mary Holt")])), "After you: Mary Holt, 7 years old, who has to grow up first.");
         assert_eq!(after(&mine(vec![])), "After you: nobody. 9,000 crowns would go to her cousin.");
-        let b = book(&m, &["takes nobody on"]);
+        let b = book(&m, &[why_not(What::Works(3), "takes nobody on")]);
         assert!(b.text.iter().any(|t| t.1 == "In all 9,000 crowns: the 22nd richest of 6100.") && b.text.iter().any(|t| t.1.contains("takes nobody on")), "{b:?}");
         assert!(!b.lines.contains(&SEES.to_string()) && b.lines.last().unwrap() == "Back");
         let b = book(&Mine { warned: Some("coughs"), ..m }, &[]);

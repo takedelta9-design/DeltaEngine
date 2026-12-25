@@ -22,7 +22,7 @@ mod tales;
 mod will;
 #[cfg(test)]
 mod tests;
-pub use acts::{Act, How, Side, What};
+pub use acts::{why_not, Act, How, Side, What};
 pub use auto::command;
 pub use deeds::FACE;
 pub use habits::{Habits, Money, MONEYS};

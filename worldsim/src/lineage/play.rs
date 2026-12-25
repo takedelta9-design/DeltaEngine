@@ -178,7 +178,7 @@ impl<'a> Game<'a> {
         line.does(a);
         let then = a_year(&self.was, (&[], &[]), &line, self.today + 1);
         if let Some((_, why)) = then.line.said.iter().find(|s| s.0 == a) {
-            return vec![format!("No: {}.", refusal(a, why))];
+            return vec![format!("No. {}.", why_not(a.what, why))];
         }
         (self.line, self.then) = (line, then);
         let now = self.then.purse_on(p, self.today);
@@ -405,11 +405,6 @@ impl<'a> Game<'a> {
 }
 fn one_or(n: u32, what: &str) -> String {
     match n { 0 => format!("no {what}"), 1 => format!("one {what}"), _ if what == "business" => format!("{n} businesses"), _ => format!("{n} {what}s") }
-}
-fn refusal(a: Act, why: &str) -> String {
-    use What::*;
-    let what = match a.what { Works(_) | BuysFirm(_) | SellsFirm(_) | Leads(_) | Puts(..) | Draws(..) => "that business", Moves(_) | Buys(_) | Sells(_) => "that house", Meets(_) | Helps(_) | Wrongs(_) | Weds(_) | Kills(..) | TakesIn(_) => "that person", _ => "it" };
-    format!("{what}: {why}")
 }
 // lines one can read
 fn wrap(t: &str) -> Vec<String> {

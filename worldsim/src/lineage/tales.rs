@@ -134,6 +134,10 @@ impl Sim<'_> {
         if let Some(day) = self.locked(p, from).filter(|d| *d <= end) {
             o.push(Stop { day, who: p, loud: true, text: "You are free again".into() });
         }
+        // (nobody sleeps through that: they need work, or something to sell)
+        if self.purse_on(p, from) >= BROKE {
+            if let Some(day) = (from..=end).find(|d| self.purse_on(p, *d) < BROKE) { o.push(Stop { day, who: p, loud: true, text: "There is next to nothing left in the purse".into() }) }
+        }
         let q = &self.all[p as usize];
         if q.died < ALIVE && (from..=end).contains(&q.died) {
             o.push(Stop { day: q.died, who: p, loud: true, text: format!("{} died {}, {} years old", self.called(p), cause_of(q.cause), self.age(p, q.died) as i32) });
@@ -323,6 +327,7 @@ impl Sim<'_> {
         o
     }
 }
+const BROKE: f32 = 0.02; // a week of a wage
 // what a business makes, for whoever thinks about opening one
 pub(super) fn kinds(year: i32) -> impl Iterator<Item = usize> {
     (0..TRADES.len()).filter(move |k| !TRADES[*k].public && TRADES[*k].from <= year)
