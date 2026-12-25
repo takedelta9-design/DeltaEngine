@@ -206,6 +206,7 @@ pub const HALF: Of = |s| [s.rw.div_ceil(2), s.rh.div_ceil(2)];
 
 struct Thing {
     kind: Kind,
+    name: String,
     tex: wgpu::Texture,
     halves: [Option<wgpu::Texture>; EYES],
 }
@@ -221,7 +222,7 @@ pub struct Swap {
 struct List {
     texs: Vec<Thing>,
     views: Vec<(wgpu::TextureView, usize, wgpu::TextureViewDescriptor<'static>)>, // of which of the texs
-    bufs: Vec<(wgpu::Buffer, bool)>, // always kept for the place; whether only for one far apart
+    bufs: Vec<(wgpu::Buffer, bool, String)>, // always kept for the place; whether only for one far apart; its name
     rays: Vec<(wgpu::Tlas, u32, wgpu::AccelerationStructureFlags)>, // how many fit into it
     groups: Vec<Weak<Group>>,
     each: Vec<Weak<dyn Fill>>,
@@ -274,9 +275,9 @@ impl Set {
         for i in 0..l.views.len() {
             l.look(i);
         }
-        for (b, wide) in &l.bufs {
+        for (b, wide, name) in &l.bufs {
             if !wide {
-                l.swaps[2].bufs.insert(b.clone(), twin_buffer(d, b));
+                l.swaps[2].bufs.insert(b.clone(), twin_buffer(d, b, name));
             }
         }
         for (t, most, how) in &l.rays {
@@ -301,8 +302,8 @@ impl Set {
             return false;
         }
         l.swaps[APART] = l.swaps[2].clone();
-        for (b, _) in l.bufs.iter().filter(|b| b.1) {
-            l.swaps[APART].bufs.insert(b.clone(), twin_buffer(d, b));
+        for (b, _, name) in l.bufs.iter().filter(|b| b.1) {
+            l.swaps[APART].bufs.insert(b.clone(), twin_buffer(d, b, name));
         }
         l.groups.iter().filter_map(|g| g.upgrade()).for_each(|g| g.fill(d, APART, &l.swaps[APART]));
         true
@@ -312,8 +313,8 @@ impl Set {
         f(&s)
     }
 }
-fn twin_buffer(d: &wgpu::Device, b: &wgpu::Buffer) -> wgpu::Buffer {
-    d.create_buffer(&wgpu::BufferDescriptor { label: Some("of a half"), size: b.size(), usage: b.usage(), mapped_at_creation: false })
+fn twin_buffer(d: &wgpu::Device, b: &wgpu::Buffer, name: &str) -> wgpu::Buffer {
+    d.create_buffer(&wgpu::BufferDescriptor { label: Some(name), size: b.size(), usage: b.usage(), mapped_at_creation: false })
 }
 fn rays_for(d: &wgpu::Device, max_instances: u32, flags: wgpu::AccelerationStructureFlags) -> wgpu::Tlas {
     d.create_tlas(&wgpu::CreateTlasDescriptor { label: Some("what rays can hit"), max_instances, flags, update_mode: wgpu::AccelerationStructureUpdateMode::Build })
@@ -337,7 +338,7 @@ impl List {
             let [width, height] = of.map_or([t.tex.width(), t.tex.height()], |f| f(half));
             let size = wgpu::Extent3d { width, height, depth_or_array_layers: t.tex.depth_or_array_layers() };
             let most = 32 - width.max(height).leading_zeros();
-            d.create_texture(&wgpu::TextureDescriptor { label: Some("of a half"), size, mip_level_count: t.tex.mip_level_count().min(most), sample_count: t.tex.sample_count(), dimension: t.tex.dimension(), format: t.tex.format(), usage: t.tex.usage(), view_formats: &[] })
+            d.create_texture(&wgpu::TextureDescriptor { label: Some(&t.name), size, mip_level_count: t.tex.mip_level_count().min(most), sample_count: t.tex.sample_count(), dimension: t.tex.dimension(), format: t.tex.format(), usage: t.tex.usage(), view_formats: &[] })
         };
         t.halves = match t.kind {
             Kind::Land => [None, None, Some(make(None)), None],
@@ -379,7 +380,7 @@ impl Own for wgpu::Device {
         let set = set_of(self).map(|s| {
             let mut l = s.list.lock().unwrap();
             let i = l.texs.len();
-            l.texs.push(Thing { kind, tex: tex.clone(), halves: Default::default() });
+            l.texs.push(Thing { kind, name: desc.label.unwrap_or_default().into(), tex: tex.clone(), halves: Default::default() });
             l.again(self, i);
             drop(l);
             (s, i)
@@ -391,17 +392,17 @@ impl Own for wgpu::Device {
         if let Some(s) = set_of(self) {
             let mut l = s.list.lock().unwrap();
             if l.half.is_some() {
-                let n = twin_buffer(self, &b);
+                let n = twin_buffer(self, &b, desc.label.unwrap_or_default());
                 [2, APART].iter().for_each(|k| drop(l.swaps[*k].bufs.insert(b.clone(), n.clone())));
             }
-            l.bufs.push((b.clone(), false));
+            l.bufs.push((b.clone(), false, desc.label.unwrap_or_default().into()));
         }
         b
     }
     fn wide_buffer(&self, desc: &wgpu::BufferDescriptor) -> wgpu::Buffer {
         let b = self.create_buffer(desc);
         if let Some(s) = set_of(self) {
-            s.list.lock().unwrap().bufs.push((b.clone(), true));
+            s.list.lock().unwrap().bufs.push((b.clone(), true, desc.label.unwrap_or_default().into()));
         }
         b
     }
@@ -768,6 +769,44 @@ mod tests {
         (y..y + th).flat_map(|j| { let i = ((j * w + x) * 4) as usize; px[i..i + tw as usize * 4].to_vec() }).collect()
     }
     // Two eyes that walk on, each against the picture one eye alone would get there. EYES="x up z yaw pitch;x up z yaw pitch" and SUN: other places
+    // What a second player takes of the card's memory, as the card's own list has it: nothing is drawn, everything only made. SIZE=2560x1440
+    // It cannot say what the whole game takes, for here there are stand-ins for the pictures of the trees and the ground
+    #[test]
+    fn what_a_second_eye_takes() {
+        needs!(Assets, Library, Card);
+        let size = std::env::var("SIZE").unwrap_or("2560x1440".into());
+        let [w, h] = [0, 1].map(|k| size.split('x').nth(k).unwrap().parse::<u32>().unwrap());
+        let gpu = init_gpu();
+        let mut r = build_with(gpu.clone(), None, w, h, &trees_here(), Params::default(), false, None);
+        let list = || {
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            let mut l = std::collections::BTreeMap::<String, f64>::new();
+            for a in gpu.device.generate_allocator_report().map_or(vec![], |r| r.allocations) {
+                *l.entry(a.name).or_default() += a.size as f64 / 1e6;
+            }
+            l
+        };
+        let say = |what: &str, was: &std::collections::BTreeMap<String, f64>, now: &std::collections::BTreeMap<String, f64>| -> f64 {
+            let mut more: Vec<(f64, &String)> = now.iter().map(|(n, mb)| (mb - was.get(n).unwrap_or(&0.0), n)).filter(|m| m.0 > 0.05).collect();
+            more.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let all = more.iter().map(|m| m.0).sum();
+            println!("RESULT {what}: {all:.0} MB: {}", more.iter().take(40).map(|m| format!("{} {:.1}", m.1, m.0)).collect::<Vec<_>>().join(", "));
+            all
+        };
+        let one = list();
+        let whole = say(&format!("one player at {w} x {h}"), &Default::default(), &one);
+        r.split(Way::Side);
+        let two = list();
+        let more = say("... a second one", &one, &two);
+        r.halves.eyes.0.part(&gpu.device);
+        let apart = say("... far away", &two, &list());
+        println!("RESULT {whole:.0} MB, with two {:.0}, far apart {:.0}", whole + more, whole + more + apart);
+        if whole == 0.0 {
+            return println!("SKIPPED: this card keeps no list");
+        }
+        assert!(more < MOST, "a second player takes {more:.0} MB");
+    }
+    const MOST: f64 = 900.0; // MB: what the card of 8 GB has left beside the game of one
     #[test]
     fn two_halves_are_two_pictures() {
         needs!(Assets, Library, Card);
