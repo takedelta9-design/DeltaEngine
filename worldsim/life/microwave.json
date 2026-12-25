@@ -1,0 +1,12 @@
+{
+  "thing": "microwave", "looks": "microwave", "room": "kitchen", "about": "Something hot in five minutes.",
+  "price": 12, "lasts": 9, "breaks": 0.05, "shares": 0.8,
+  "offers": [
+    {
+      "id": "ready meal", "says": "heats up {what}", "counts": "eating", "takes": [14, 22], "usual": [[11, 14.5], [17, 22]], "hours": [[10.5, 24]],
+      "gives": { "food": 0.55 }, "joy": 0.02, "costs": 1.5, "home": { "groceries": -0.7, "dishes": 0.4, "rubbish": 0.08 }, "draw": { "hard": -0.4 },
+      "more": [{ "if": "home.meals", "from": 0.5, "to": 1, "times": 0.3 }, { "if": "skill.cooking", "from": 0.1, "to": 0.6, "times": 0.5 }],
+      "what": [{ "name": "a ready-made lasagne" }, { "name": "a frozen pizza" }, { "name": "noodles in a cup" }, { "name": "a frozen curry" }]
+    }
+  ]
+}

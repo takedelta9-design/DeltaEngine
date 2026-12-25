@@ -1,0 +1,12 @@
+{
+  "thing": "sink", "looks": "sink unit", "room": "kitchen", "about": "Where the dirty plates wait for somebody who minds.",
+  "price": 25, "lasts": 30, "missed": 3.5, "breaks": 0.03,
+  "offers": [
+    {
+      "id": "wash up", "says": "washes up", "counts": "housework", "takes": [12, 24], "hours": [[6.5, 23.5]],
+      "gives": { "comfort": -0.02 }, "joy": -0.12, "draw": { "hard": 0.3 }, "skill": "cleaning", "learns": 0.003, "home": { "dishes": "all" }, "join": 1, "noise": 0.1,
+      "more": [{ "if": "home.dishes", "from": 3, "to": 1, "times": 0 }],
+      "wrong": [{ "p": 0.03, "says": "dropped a plate", "feel": -0.04, "hours": 1, "home": { "rubbish": 0.03 } }]
+    }
+  ]
+}

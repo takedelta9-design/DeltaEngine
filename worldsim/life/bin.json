@@ -1,0 +1,10 @@
+{
+  "thing": "bin", "looks": "bin", "room": "kitchen", "about": "Fills by itself. Going down with it does not.",
+  "price": 4, "lasts": 12,
+  "offers": [
+    {
+      "id": "take out the rubbish", "says": "takes the rubbish down", "counts": "housework", "takes": [4, 7], "hours": [[6, 23.5]], "outside": true, "kids": true,
+      "joy": -0.1, "home": { "rubbish": "all" }, "more": [{ "if": "home.rubbish", "from": 0.5, "to": 0.25, "times": 0 }]
+    }
+  ]
+}

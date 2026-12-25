@@ -1,0 +1,7 @@
+{
+  "thing": "piano", "looks": "piano", "room": "living", "about": "A piece of furniture until somebody opens the lid.",
+  "price": 260, "lasts": 60, "from": 0.45, "shares": 0.12, "love": { "warm": 0.3, "hard": 0.3, "curious": 0.5 },
+  "offers": [
+    { "id": "play the piano", "says": "plays {what} on the piano", "counts": "hobby", "takes": [25, 60], "usual": [[10, 12], [15, 21.5]], "hours": [[8, 22.5]], "gives": { "fun": 0.35, "quiet": 0.05 }, "joy": 0.32, "draw": { "curious": 0.3, "hard": 0.2 }, "skill": "music", "learns": 0.012, "noise": 0.5, "what": [{ "name": "the same waltz again" }, { "name": "scales" }, { "name": "a slow piece from memory" }, { "name": "something new, with many wrong notes" }] }
+  ]
+}

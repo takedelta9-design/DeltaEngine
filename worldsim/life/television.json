@@ -1,0 +1,12 @@
+{
+  "thing": "television", "looks": "television", "room": "living", "about": "What most evenings are made of.",
+  "price": 60, "lasts": 9, "missed": 1.5, "breaks": 0.05,
+  "offers": [
+    {
+      "id": "watch television", "says": "watches {what}", "counts": "screen", "takes": [55, 140], "usual": [[17, 25]],
+      "gives": { "fun": 0.35, "comfort": 0.25, "quiet": 0.05 }, "joy": 0.43, "draw": { "curious": -0.2, "hard": -0.2 }, "join": 5, "noise": 0.35,
+      "what": [{ "name": "a crime film" }, { "name": "the news and what comes after it" }, { "name": "football" }, { "name": "a quiz" }, { "name": "a series, three parts in a row" }, { "name": "a film about whales" }, { "name": "an old love film" }, { "name": "a cookery show" }],
+      "wrong": [{ "p": 0.03, "says": "fell asleep in front of it and has a stiff neck", "gives": { "comfort": -0.15 }, "feel": -0.03, "hours": 1 }]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "place": "bar", "at": ["Restaurant"], "about": "Where evenings get longer than one meant them to.",
+  "offers": [
+    { "id": "drink in the evening", "says": "goes for a drink at {place}", "counts": "out", "takes": [60, 140], "hours": [[18, 25]], "gives": { "fun": 0.35, "company": 0.25, "toilet": -0.35, "sleep": -0.03 }, "joy": 0.38, "costs": 4, "join": 8, "draw": { "bold": 0.5, "warm": 0.2, "hard": -0.3 }, "more": [{ "if": "person.age", "from": 30, "to": 70, "times": 0.45 }, { "if": "weekend", "from": 0, "to": 1, "times": 1.5 }, { "if": "home.children", "from": 0, "to": 1, "times": 0.5 }], "wrong": [{ "p": 0.12, "says": "had one too many", "feel": -0.1, "hours": 12, "gives": { "sleep": -0.08, "comfort": -0.2 }, "more": [{ "if": "person.mood", "from": 0, "to": -0.4, "times": 2.5 }] }] }
+  ]
+}

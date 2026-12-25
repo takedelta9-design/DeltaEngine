@@ -1,0 +1,6 @@
+{
+  "place": "bakery", "at": ["Bakery"], "about": "Warm rolls, and whatever one hears while queueing for them.",
+  "offers": [
+    { "id": "fetch rolls", "says": "fetches fresh rolls from {place}", "counts": "shopping", "takes": [5, 10], "hours": [[6, 12]], "kids": true, "costs": 0.8, "home": { "groceries": 1 }, "every": 60, "urge": 0.18, "joy": 0.2, "draw": { "warm": 0.2 }, "more": [{ "if": "person.food", "from": 0.45, "to": 0.7, "times": 0.05 }, { "if": "weekend", "from": 0, "to": 1, "times": 2 }], "then": "breakfast" }
+  ]
+}

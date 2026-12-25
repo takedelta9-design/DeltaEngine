@@ -1,0 +1,8 @@
+{
+  "thing": "record player", "looks": "record player", "room": "living", "about": "Music, and the neighbours hear it too.",
+  "price": 20, "lasts": 14, "shares": 0.6, "love": { "bold": 0.2, "warm": 0.3, "curious": 0.2 },
+  "offers": [
+    { "id": "listen to music", "says": "puts on {what} and listens", "counts": "hobby", "takes": [20, 50], "hours": [[8, 24.5]], "gives": { "fun": 0.2, "comfort": 0.1 }, "joy": 0.24, "draw": { "bold": 0.1, "warm": 0.2 }, "skill": "music", "learns": 0.002, "join": 4, "noise": 0.55, "what": [{ "name": "an old jazz record" }, { "name": "loud guitars" }, { "name": "dance music" }, { "name": "a piano concerto" }, { "name": "songs from when they were young" }] },
+    { "id": "dance about", "says": "dances through the living room", "counts": "sport", "takes": [10, 20], "hours": [[9, 23]], "gives": { "fun": 0.2 }, "joy": 0.35, "strain": 0.5, "draw": { "bold": 0.6, "warm": 0.2 }, "skill": "music", "join": 4, "noise": 0.6, "more": [{ "if": "person.mood", "from": 0.25, "to": -0.1, "times": 0.2 }, { "if": "person.age", "from": 35, "to": 70, "times": 0.3 }] }
+  ]
+}
