@@ -565,16 +565,16 @@ It does not show what a picture looks like.
 - The game can read one world per start (`landmap::choose`, then `maps()` once). `WORLD=<folder>` goes before the choice of the start screen.
 
 ### People (2026-12-20; `worldsim/src/people.rs`, `people/*.rs`, `names.rs`, `people.html`; where it is going: `docs/PEOPLE_PLAN.md`)
-- The fourth part of making a world: 300 years from the first settlers to today. It reads only the files of the finished land, so a world of before can get people as well: in `worldsim/`,
-  `cargo run --release people <folder>` (about 8 s; adds four files, changes none). The land is written with `world.part`, which becomes `world.json` when the people are done: stopped in between, only they
+- The fourth part of making a world: 299 years from the first settlers (1727, `FIRST`) to New Year 2026. It reads only the files of the finished land, so a world of before can get people as well: in `worldsim/`,
+  `cargo run --release people <folder>` (three to five minutes; adds its files, changes none). The land is written with `world.part`, which becomes `world.json` when the people are done: stopped in between, only they
   are made again. If anything goes wrong with them the world is finished without people.
 - `Sim::year` is one year: `hardship` (bad harvests, fire, floods), `spread` (sickness, day by day), `deaths`, `weddings`, `births`, `moves`, `ships`, `settle` (a group founds a new place), `empty`, `roads`, `work`.
-  How many children are born leans on `want`, so that it ends near 50,000 in every world. `count` works out how many a place can feed (`room`): fields within 3.2 km, fish, and for the
-  largest of a region a share of everybody around.
+  `count` works out how many a place can feed (`room`): fields within 3.2 km, fish, and for the city whoever works for people elsewhere (`grows.rs`).
+- Years are counted from 1 inside; `book::ad(day)` and `said(year)` give the one people read (1727 and later), `book::year(day)` the one counted from 1.
 - Every person has a day for everything (`busy`: the next thing comes after the last). One thread, one `Rng`: the same seed gives the same people. Keep it so.
-- Regions: up to five, the first near the start, 38 km and more apart, 15 km wide each way. Between them is wilderness.
+- One region: the place where a town does best (fields, a river or the sea, level land) not too far from the start. In it one city and some ten villages.
 - Paths (`link`): the easiest way on foot over a grid of 256 m, cheaper where somebody has walked before; so they join by themselves.
-- **Work** (`trades.rs`: the 24 wares and 25 kinds of business with all their numbers; `work.rs`). Once a year: who takes over from whom, who stops, then `market` (what every place needs, makes and sends along its
+- **Work** (`trades.rs`: the wares and kinds of business with all their numbers; `work.rs`). Once a year: who takes over from whom, who stops, then `market` (what every place needs, makes and sends along its
   paths; prices move towards what is missing), `sizes` (profit, so more or fewer people, or the end), hiring, and new businesses where a price is good. Change numbers in `trades.rs` only, then read the shares
   of work in the report: about 45 % on the land at first, 5 to 8 % in year 300.
 - **Sickness** (`ills.rs`): `GERMS` has how each is passed on (home, work, school, street, road), how long until it shows, how long it lasts, whom it kills, who is safe afterwards. `spread` goes through the days
@@ -588,6 +588,22 @@ It does not show what a picture looks like.
   (children older than their mothers, partners under two roofs ...): it has to say "everything fits together".
 - In the game `Watch::looks` asks for a picture of every year and `Watch::wait` lets the window keep up. `making_people.bin` has every tenth for the loading screen. With somebody watching, up to eight
   sicknesses are shown in twelve pictures each.
+
+### The city (2026-12-25; `worldsim/src/city.rs`, `worldsim/src/city/`, `people/grows.rs`, `people/settled.rs`)
+- **What hangs on what.** `city.rs` is the finished plan as everybody else reads it (`city.bin`: streets, crossings, buildings, units, areas). `city/` is the town as it grows, a part of the simulation (`Sim::town`, kept in `living.bin`):
+  it knows of ground, houses and rooms and nothing of people. `settled.rs` lies between the two: who needs a roof or a workshop asks it, it asks the town, and a home or a business gets a room.
+- **For the simulation the city is one place** like a village is one. Only where something stands is different there: `Home::plot` and `Firm::plot` are the number of a room (`town.rooms`) and not of a plot (`in_town`, `in_rooms`).
+  A business can have several rooms (`town.firms`). A home is one record from the day its house is built until that house comes down, whoever lives in it.
+- **Why it grows** (`grows.rs`): what the land and the ways out allow it to sell elsewhere (`BUYS` by year, times harbour, railway, motorway, ore, fields), how many that employs, and how many live off those (`mouths`). Is there more work than
+  people, ships and trains bring some; is there less, they go. Railway, university and motorway come when there are people enough for them, so in another year on every land. Nowhere is it written how large it has to be.
+- **Where** (`lay.rs`, once at the founding): the easiest ways out to all sides over the land, a market where they meet, the old town inside its wall round it, villages along the roads and ways between them that become the ring road; then for later the
+  line of the railway and the motorway, found on the land like the roads. `quarter.rs` opens the ground between them when it is needed, what lies nearest along the roads first: old ones with crooked lanes, later ones in blocks, estates with cul-de-sacs, works at
+  the railway. A quarter gets its streets when the first house is built in it. `net.rs` holds streets and crossings; `faults` there says what crosses what.
+- **What is built** (`build.rs`: the forms with sizes, years and storeys): along the front of a block, by what is asked for: a home, so many rooms for a business, a school for so many children. `renew.rs`: when the ground of a house is worth more
+  than the house, it goes, those in it look for something else, and the larger one goes up (`House::after`, `why`; `Got::Razed` in the books).
+- `show.rs` makes the `City` of any day out of it: what stood, how the streets were paved and how wide, who had which unit. `Sim::plan_of(today)` is that with the people in it. `plan_wrong` holds the two against each other: 0 of each.
+- **Look at it:** in `worldsim/`, `cargo run --release plan <folder>` draws `plan.png` and `plan_middle.png` from `city.bin` and says what is in it. `plan <folder> <out> rough 1900` lets a town grow on that land by rough numbers in seconds, without
+  people: for work on streets and houses.
 
 ### Towns in the world (2026-12-20, 0.8.0; `towns.rs`, `homes.wgsl`)
 - `towns::load` runs before `landmap::load`: it reads people.bin (or makes the people again, `book`) and works out what stands today, with heights from the land (`Solid`: walls, roof; a bridge: a sloped deck). 0.2 s.
