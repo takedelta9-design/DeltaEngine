@@ -218,6 +218,12 @@ fn two_live_in_a_town() {
     t.me.yaw = way.cos().atan2(way.sin());
     t.go([Wish::default(); 2], 1.0);
     let door = inside::door_at(t.of(0).place, t.of(0).act_ground()).expect("a door is there");
+    let told = |t: &Two| (0..2).for_each(|k| {
+        let s = t.of(k);
+        println!("RESULT {k}: {}, near {:?}, hands idle {}, said {:?}, {:.2} m over the ground, moved {:.2} m, spots {:?}", s.world_ragdoll_state(), s.act.near, s.act.hands.idle(), s.act.said,
+            s.act_ground() - world::terrain_h(s.place.x, s.place.y), s.place.distance([world::to_local2(one.at + one.turn(out).as_dvec2()), at][k]), t.folk.seat(s).is_some());
+    });
+    told(&t);
     let shut = inside::leaf(door).angle;
     t.press(0, Press::Use);
     t.press(1, Press::Use);
@@ -227,6 +233,7 @@ fn two_live_in_a_town() {
         wide = wide.max((inside::leaf(door).angle - shut).abs());
     }
     let hips = |t: &Two, k: usize| t.at()[k].y - t.of(k).act_ground();
+    told(&t);
     println!("RESULT the door went {wide:.2} rad; the second sits: {}, hips {:.2} m; the first: {}, {:.2} m", t.of(1).settle.is_some(), hips(&t, 1), t.of(0).settle.is_some(), hips(&t, 0));
     assert!(wide > 0.6 && t.of(1).settle.is_some_and(|s| s.k >= 1.0) && t.of(0).settle.is_none());
     assert!(hips(&t, 1) < 0.75 && hips(&t, 0) > 0.75);
