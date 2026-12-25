@@ -1428,6 +1428,15 @@ pub fn lights(l: &[Home], hour: f32, year: u16) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // the windows one sees are where those are that one looks and walks through: the card counts the bays of a wall as this file does
+    #[test]
+    fn bays_are_counted_alike() {
+        let same = "floor((n - 1.0) * 0.5 + 0.5) * 2.0 + 1.0";
+        assert!(include_str!("facade.wgsl").contains(&format!("select(floor(n + 0.5), {same}, face < 2u)")));
+        assert!(include_str!("facades.rs").contains("if face < 2 { ((n - 1.0) * 0.5 + 0.5).floor() * 2.0 + 1.0 } else { (n + 0.5).floor() }.max(1.0)"));
+        let h = |bay: f32| House { at: [0.0; 4], half: [6.0, 5.0, 3.0, 2.0], win: [bay, 0.4, 0.9, 2.2], more: [0.45, 0.2, 1.0, 1.0], col: [0; 4], id: [0; 4] };
+        assert_eq!([3.6, 2.6, 2.2].map(|b| [h(b).bays(0, 12.0).0, h(b).bays(2, 10.0).0]), [[3, 3], [5, 4], [5, 4]]);
+    }
     // every kind of building in every age has walls on the ground, a door or a gate to go in by, windows where it should, and stays on its ground
     #[test]
     fn every_kind_of_every_age_has_an_outside() {
