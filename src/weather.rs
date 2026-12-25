@@ -103,8 +103,8 @@ mod roof_tests {
 }
 pub struct Rain {
     roofs: wgpu::Buffer,
-    drops: (wgpu::RenderPipeline, wgpu::BindGroup),
-    hits: (wgpu::RenderPipeline, wgpu::BindGroup),
+    drops: (wgpu::RenderPipeline, crate::view::Bound),
+    hits: (wgpu::RenderPipeline, crate::view::Bound),
 }
 impl Rain {
     pub fn new(gpu: &Gpu, fmt: wgpu::TextureFormat, depth: &wgpu::TextureView, shared: &[wgpu::BindGroupEntry]) -> Rain {

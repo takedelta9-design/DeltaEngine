@@ -286,7 +286,7 @@ fn eight(c: [f32; 3], a: f32) -> [u8; 4] {
 }
 
 // The people of a world that has none yet, or from before they were written down the way they are now: they are made again, which takes some
-// seconds. told: how far it is, 0..1
+// minutes. told: how far it is, 0..1
 struct Told<'a>(&'a (dyn Fn(f32) + Sync));
 impl worldsim::look::Watch for Told<'_> {
     fn part(&self, p: f32) {
@@ -1035,12 +1035,12 @@ pub struct Homes {
     pub openings: wgpu::Buffer,
     buf: wgpu::Buffer, // the pieces, one instance each
     draw: wgpu::RenderPipeline,
-    bg: wgpu::BindGroup,
+    bg: crate::view::Bound,
     casc: wgpu::RenderPipeline,
-    bg_casc: Vec<wgpu::BindGroup>,
+    bg_casc: Vec<crate::view::Bound>,
     sun: wgpu::RenderPipeline,
     suns: [wgpu::Buffer; 2],
-    bg_sun: Vec<wgpu::BindGroup>,
+    bg_sun: Vec<crate::view::Bound>,
     seen: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
     close: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
 }

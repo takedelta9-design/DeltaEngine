@@ -5,11 +5,12 @@
 // worldsim jobs: the cards there are, and which titles have none. JOBS=<folder> before any command: the cards of that folder instead
 // worldsim people <folder> [<folder for pictures>]: people for a world that is there already. Nothing else in it changes. The pictures are what
 // somebody sees who watches, as bare points (1024 x 1024 x 4 bytes)
-// TODAY=1800 before `people` or a seed: the year in which the game begins there, 2026 if nothing is said
+// TODAY=1800 before `people` or a seed: the year in which the game begins there. If nothing is said it is people::TODAY, or for `people` the one it had
 // worldsim on <folder> <year>: a world with people lives on until New Year of that year, as it does while it is played, and is written anew
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
 // worldsim beasts <folder>: what is in its animals.bin
 // worldsim line <folder> [which way of playing] [years] [players]: somebody is played there by simple rules, life after life, and it is told
+// worldsim line <folder> play [file]: play yourself, in words
 // worldsim live <folder> <person> [days]: what somebody and their household do all day (docs/MODERN_CITY_PLAN.md, lane 4)
 // worldsim plan <folder> [<folder for the pictures>]: the plan of its city from above, plan.png and plan_middle.png, out of city.bin. With
 // `rough <year>` after both: no people are needed, a town by rough numbers grows on the land until then, in seconds

@@ -1224,7 +1224,10 @@ impl Folk {
                 Told::Way(a) => self.arrive(npcs, player, st, *a),
             }
         }
-        self.carts(npcs, world::to_abs2(player.place));
+        // (two players: everybody goes by the nearer one)
+        let mut all = vec![Stands::of(player, over)];
+        all.extend(npcs.guest.iter().map(|g| Stands::of(&g.scene, g.over)));
+        self.carts(npcs, &all);
         self.since += dt;
         if self.since < 0.35 {
             return;
@@ -1233,7 +1236,7 @@ impl Folk {
         let here = world::to_abs2(player.place);
         self.fresh = (if towns::off(self.fresh.1, here).length() > 40.0 { 0.0 } else { self.fresh.0 + long }, here);
         // ---- which towns
-        let near = |p: u32| { let l = &book.places[p as usize]; towns::off(here, DVec2::new(l.at.0 as f64, l.at.1 as f64)).length() - l.wide };
+        let near = |p: u32| { let l = &book.places[p as usize]; closest(&all, DVec2::new(l.at.0 as f64, l.at.1 as f64)).1 - l.wide };
         self.towns.retain(|t| near(t.place) < 520.0);
         for p in 0..book.places.len() as u32 {
             if book.places[p as usize].to > book.today && near(p) < 300.0 && !self.asked.contains(&p) && !self.towns.iter().any(|t| t.place == p) {
@@ -1260,12 +1263,11 @@ impl Folk {
             *w += long;
             if left_alone { *w < 0.0 } else { *w < 25.0 }
         });
-        let mine = inside::at(player.place, player.act_ground()).map(|(k, s, _)| (k, s));
         let mut errands = vec![];
         let mut gone = vec![];
         let mut told_off = None;
         // (each of them needs the physics as long as they lie there)
-        let lie: Vec<(u32, f32)> = npcs.npcs.iter().filter(|n| n.folk.as_ref().is_some_and(|f| f.dead.is_some())).map(|n| (n.id, n.scene.place.distance(player.place))).collect();
+        let lie: Vec<(u32, f32)> = npcs.npcs.iter().filter(|n| n.folk.as_ref().is_some_and(|f| f.dead.is_some())).map(|n| (n.id, closest(&all, world::to_abs2(n.scene.place)).1)).collect();
         let too_many = lie.iter().filter(|_| lie.len() > LIE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|l| l.0);
         for n in npcs.npcs.iter_mut() {
             let place = n.scene.place;
@@ -1273,17 +1275,19 @@ impl Folk {
             let down = n.is_ragdoll_busy();
             let Some(f) = n.folk.as_mut() else { continue };
             f.house = inside::at(place, floor).map(|(k, s, _)| (k, s));
-            n.hidden = over && matches!((f.house, mine), (Some(a), Some(b)) if a.0 == b.0 && a.1 > b.1);
+            let mut with = all.iter().filter_map(|s| Some((s.over, f.house?, s.house?))).filter(|(_, a, b)| a.0 == b.0).peekable();
+            n.hidden = with.peek().is_some() && with.all(|(over, a, b)| over && a.1 > b.1);
             let at = world::to_abs2(place);
-            let far = towns::off(here, at).length();
+            let (whom, far) = closest(&all, at);
+            let (eyes, mine) = (all[whom].head, all[whom].house);
             if let Some(since) = f.dead {
                 // until they are fetched, and nobody stands by
-                if far > 60.0 || Some(n.id) == too_many || self.clock - since > FETCHED && far > 16.0 && !in_sight(player.world_head(), n.scene.world_hips()) {
+                if far > 60.0 || Some(n.id) == too_many || self.clock - since > FETCHED && far > 16.0 && !in_sight(eyes, n.scene.world_hips()) {
                     gone.push((n.id, f.who));
                 }
                 continue;
             }
-            let out = match f.house { Some((k, _)) => inside::gap(&towns::get().unwrap().solids[k as usize], here) > ROOMS + 9.0 && far > 20.0, None => far > GONE };
+            let out = match f.house { Some((k, _)) => all.iter().all(|s| inside::gap(&towns::get().unwrap().solids[k as usize], s.at) > ROOMS + 9.0) && far > 20.0, None => far > GONE };
             let d = found(&self.towns, f.who, hour);
             // (gone down the road, or in other clothes than an hour ago: not before the player's eyes)
             let unseen = far > 30.0 || f.house.is_some_and(|h| mine.is_none_or(|m| m.0 != h.0));
@@ -1337,19 +1341,19 @@ impl Folk {
         self.meet(npcs, player, &book);
         self.stand_by(npcs, player, long);
         // ---- who else would be seen
-        let bodies: Vec<(u32, u32, f32)> = npcs.npcs.iter().filter_map(|n| Some((n.folk.as_ref()?.who, n.id, n.scene.place.distance(player.place)))).collect();
+        let bodies: Vec<(u32, u32, f32)> = npcs.npcs.iter().filter_map(|n| Some((n.folk.as_ref()?.who, n.id, closest(&all, world::to_abs2(n.scene.place)).1))).collect();
         let t = towns::get().unwrap();
         let mut want: Vec<(f32, usize, usize)> = vec![];
         for (a, town) in self.towns.iter().enumerate() {
             for (b, d) in town.all.iter().enumerate() {
                 let Some(n) = d.now(hour).filter(|n| !n.gone()) else { continue };
-                let far = towns::off(here, n.at).length();
+                let far = closest(&all, n.at).1;
                 if far > SEEN + 25.0 {
                     continue;
                 }
                 let inside = n.part >= 1.0 && !n.deed.outside();
-                let gap = if inside { inside::gap(&t.solids[n.deed.house as usize], here) } else { far };
-                if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) && !crate::today::fallen(d.who) {
+                let gap = if inside { all.iter().map(|s| inside::gap(&t.solids[n.deed.house as usize], s.at)).fold(f32::MAX, f32::min) } else { far };
+                if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) && !crate::today::gone(d.who) {
                     want.push((gap + if inside { 0.0 } else { 4.0 }, a, b));
                 }
             }
@@ -1396,7 +1400,7 @@ impl Folk {
             return;
         };
         self.waits.remove(&a.who);
-        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || crate::today::fallen(a.who) {
+        if npcs.npcs.iter().filter_map(|n| n.folk.as_ref()).any(|f| f.who == a.who) || crate::today::gone(a.who) {
             return;
         }
         if a.route.is_empty() {
@@ -1419,7 +1423,7 @@ impl Folk {
         };
         let p = world::to_local2(at);
         // nobody appears right before the player's eyes if it can be helped
-        if y.is_none() && p.distance(player.place) < 14.0 && a.part < 1.0 && self.fresh.0 > 15.0 {
+        if y.is_none() && std::iter::once(player.place).chain(npcs.guest.iter().map(|g| g.scene.place)).any(|q| p.distance(q) < 14.0) && a.part < 1.0 && self.fresh.0 > 15.0 {
             self.waits.insert(a.who, 15.0);
             self.free_spots(a.who);
             return;
@@ -1500,8 +1504,8 @@ impl Folk {
             (f.group.speaks, f.group.speaker) = (who == f.who, at);
         }
         for n in &mut npcs.npcs {
-            let d = n.scene.place.distance(player.place);
-            let seen = d < 3.4 && in_sight(player.world_head(), n.scene.world_head());
+            let sees = |s: &Scene| n.scene.place.distance(s.place) < 3.4 && in_sight(s.world_head(), n.scene.world_head());
+            let seen = sees(player) || npcs.guest.as_ref().is_some_and(|g| sees(&g.scene));
             let Some(f) = n.folk.as_mut() else { continue };
             if seen && f.greeted > 90.0 && !f.talk && f.state != State::Ask && self.known.get(&f.who).is_some_and(|l| *l > 0.05) && !matches!(f.deed.what, Do::Sleep | Do::Mourn) {
                 f.greeted = 0.0;
@@ -1511,7 +1515,7 @@ impl Folk {
         }
     }
     // The carts of those who move house: behind whoever pulls them, else where they were left
-    fn carts(&mut self, npcs: &NpcManager, here: DVec2) {
+    fn carts(&mut self, npcs: &NpcManager, all: &[Stands]) {
         let hour = self.hour();
         let hauls: Vec<&doings::Haul> = self.towns.iter().flat_map(|t| &t.hauls).collect();
         self.carts.retain(|k, _| hauls.iter().any(|h| h.key == *k));
@@ -1532,12 +1536,12 @@ impl Folk {
                 }
                 (None, Some((at, way))) => {
                     let c = self.carts.entry(h.key).or_insert(works::Cart { at, way, seed: h.puller, load });
-                    let far = |p: DVec2| towns::off(here, p).length() > 60.0;
+                    let far = |p: DVec2| closest(all, p).1 > 60.0;
                     if towns::off(c.at, at).length() > 2.5 && far(c.at) && far(at) {
                         (c.at, c.way) = (at, way);
                     }
                 }
-                (None, None) => { self.carts.retain(|k, c| *k != h.key || towns::off(here, c.at).length() < 60.0); }
+                (None, None) => { self.carts.retain(|k, c| *k != h.key || closest(all, c.at).1 < 60.0); }
             }
             if let Some(c) = self.carts.get_mut(&h.key) {
                 c.load = load;
@@ -1549,7 +1553,7 @@ impl Folk {
     fn stand_by(&mut self, npcs: &mut NpcManager, player: &Scene, long: f32) {
         let mut l: Vec<(f32, usize, u32)> = npcs.npcs.iter().enumerate().filter_map(|(i, n)| {
             let f = n.folk.as_ref()?;
-            let d = n.scene.place.distance(player.place);
+            let d = std::iter::once(player.place).chain(npcs.guest.iter().map(|g| g.scene.place)).map(|p| n.scene.place.distance(p)).fold(f32::MAX, f32::min);
             (matches!(f.deed.what, Do::Wed | Do::Mourn) && f.state == State::Stay && d < 12.0).then_some((d, i, f.deed.house))
         }).collect();
         l.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1635,6 +1639,22 @@ impl Folk {
 const WITNESS: f32 = 26.0; // metres
 const FETCHED: f64 = 1.5; // hours until whoever lies dead somewhere is fetched
 const LIE: usize = 3; // at most so many of them
+// where a player is
+struct Stands {
+    at: DVec2, // from the middle of the world
+    head: Vec3,
+    house: Option<(u32, usize)>, // and which floor of it
+    over: bool,                  // seen from above
+}
+impl Stands {
+    fn of(s: &Scene, over: bool) -> Stands {
+        Stands { at: world::to_abs2(s.place), head: s.world_head(), house: inside::at(s.place, s.act_ground()).map(|(k, f, _)| (k, f)), over }
+    }
+}
+// which of the players is nearest, and how far that is
+fn closest(all: &[Stands], p: DVec2) -> (usize, f32) {
+    all.iter().map(|s| towns::off(s.at, p).length()).enumerate().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, f32::MAX))
+}
 // whose turn it is among so many: it goes on every few seconds
 fn word(clock: f64, key: u32, of: usize) -> usize {
     ((clock * HOUR as f64 / 3.5) as u64).wrapping_add(key as u64) as usize % of.max(1)
@@ -1653,7 +1673,39 @@ pub fn before(npcs: &NpcManager, player: &Scene) -> Option<usize> {
         let d = q - me;
         (d.length(), d.normalize_or_zero().dot(Vec2::new(f.x, f.z)), (n.scene.floor - player.act_ground()).abs())
     };
-    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| f.deed.what != Do::Sleep || f.state != State::Stay) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 && in_sight(player.world_head(), n.scene.world_head()) }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
+    let two = npcs.guest.is_some(); // (who talks with the other player is not to be had)
+    npcs.npcs.iter().enumerate().filter(|(_, n)| n.folk.as_ref().is_some_and(|f| (f.deed.what != Do::Sleep || f.state != State::Stay) && !(two && f.talk)) && !n.hidden && !n.is_ragdoll_busy()).filter(|(_, n)| { let (d, c, h) = there(n); d < 2.1 && c > 0.45 && h < 1.0 && in_sight(player.world_head(), n.scene.world_head()) }).min_by(|a, b| there(a.1).0.total_cmp(&there(b.1).0)).map(|x| x.0)
+}
+// A seat for the player: the nearest one that is free and stands before them in the house they are in, and its number there
+pub type Seat = ((u32, u16), Settle);
+impl Folk {
+    pub fn seat(&self, player: &Scene) -> Option<Seat> {
+        let (k, storey, _) = inside::at(player.place, player.act_ground())?;
+        let h = &towns::get()?.solids[k as usize];
+        let (me, f) = (world::to_abs2(player.place), flat(player.world_facing()));
+        let taken = self.taken.lock().unwrap();
+        let l = spots(k)?;
+        let there = l.iter().enumerate().filter(|(i, s)| s.storey as usize == storey && s.sort == Sort::Seat && !taken.contains_key(&(k, *i as u16)));
+        let (_, i, on) = there.filter_map(|(i, s)| {
+            let (at, high, way, lie, _) = s.seat?;
+            let at = h.at + h.turn(at).as_dvec2();
+            let d = towns::off(me, at);
+            let on = Settle { at, high, way: yaw(h.turn(way)), lie, edge: (at, 0.0), k: 0.0 };
+            (d.length() < 1.15 && (d.length() < 0.35 || d.normalize().dot(Vec2::new(f.x, f.z)) > 0.2)).then_some((d.length(), i, on))
+        }).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        Some(((k, i as u16), on))
+    }
+    // nobody else sits down there until free_spots
+    pub fn sit(&self, who: usize, seat: (u32, u16)) {
+        self.taken.lock().unwrap().insert(seat, u32::MAX - who as u32);
+    }
+    #[cfg(test)]
+    pub fn is_taken(&self, seat: (u32, u16)) -> bool {
+        self.taken.lock().unwrap().contains_key(&seat)
+    }
+    pub fn sits_no_more(&self, who: usize) {
+        self.free_spots(u32::MAX - who as u32);
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -1724,7 +1776,7 @@ mod tests {
         towns::load(&|_| {});
         let w = towns::get().unwrap();
         let first = towns::people().unwrap();
-        let begin = worldsim::people::YEARS * 365 + crate::start_day() as i32;
+        let begin = crate::today::date(0);
         let mut before = first.clone();
         let mut helped: Option<(u32, u64, i32)> = None;
         for day in [0, 1, 2, 60, 200, 201] {
@@ -1869,7 +1921,7 @@ mod tests {
             let mut seen = (0, 0);
             for (h, spots) in d.stages() {
                 let t0 = std::time::Instant::now();
-                doings::show(h, spots[0].0);
+                doings::show(h, &[spots[0].0]);
                 longest = longest.max(t0.elapsed().as_secs_f32());
                 let l = works::laid();
                 if seen.0 == 0 {
@@ -2015,21 +2067,8 @@ mod tests {
         }
         println!("RESULT {} homes, {none} without a bed one can reach, places: {sorts:?}", homes.len());
     }
-    // A town is far from the middle of the world, so a test that lives in one has to move where the simulation counts from (world::set_org). That
-    // is one place for the whole program: tests running beside it would find other ground under their people. So it runs in a program of its own.
-    // True: this is that program, go on
     fn alone(test: &str) -> bool {
-        const MARK: &str = "TEST_ALONE";
-        if std::env::var_os(MARK).is_some() {
-            return true;
-        }
-        let name = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
-        let out = std::process::Command::new(std::env::current_exe().unwrap()).args([&name, "--exact", "--nocapture"]).env(MARK, "1").output().unwrap();
-        let said = String::from_utf8_lossy(&out.stdout);
-        print!("{said}");
-        eprint!("{}", String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success() && said.contains("1 passed"), "{name} did not pass in a program of its own");
-        false
+        crate::keys_test::alone(&format!("{}::{test}", module_path!().split_once("::").unwrap().1))
     }
     // nobody sets out shopping once the door is shut, on any day of the week
     #[test]

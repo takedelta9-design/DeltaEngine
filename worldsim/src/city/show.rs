@@ -28,6 +28,41 @@ pub(super) fn inset(l: &[P], by: &[f32]) -> Vec<P> {
     }).collect()
 }
 
+// A lane both ways: whoever meets somebody drives onto the pavement
+const LANE_BOTH: (f32, f32) = (2.5, 1.0);
+fn both_ways(s: &mut Street) {
+    if s.class == Class::Footway {
+        // (what it was before one only walked there: `half` is all of it)
+        let street = measures(Way::Street);
+        s.class = if s.half > 5.0 { Class::Street } else { Class::Lane };
+        (s.half, s.pave) = (street.0, street.1);
+    }
+    if s.class == Class::Lane {
+        (s.half, s.pave) = LANE_BOTH;
+    }
+    s.lanes = [1, 1];
+}
+// So a lane is a one-way street only where that keeps nobody from any door, and where there would be no other way carts and cars may still use a street
+// in which one walks
+fn flows(c: &mut City) {
+    for _ in 0..200 {
+        let lost = c.cut_off();
+        let one: Vec<usize> = lost.iter().copied().filter(|k| c.streets[*k].lanes.contains(&0)).collect();
+        if !one.is_empty() {
+            one.iter().for_each(|k| both_ways(&mut c.streets[*k]));
+            continue;
+        }
+        let (mut cut, mut fine) = (vec![false; c.nodes.len()], vec![false; c.nodes.len()]);
+        for (k, s) in c.streets.iter().enumerate().filter(|s| s.1.class != Class::Footway) {
+            let l = if lost.binary_search(&k).is_ok() { &mut cut } else { &mut fine };
+            (l[s.from as usize], l[s.to as usize]) = (true, true);
+        }
+        let ways = c.streets.iter().enumerate().filter(|s| s.1.class == Class::Footway && (cut[s.1.from as usize] || cut[s.1.to as usize]));
+        let Some(k) = ways.min_by_key(|(k, s)| (!(fine[s.from as usize] || fine[s.to as usize]), *k)).map(|s| s.0) else { return };
+        both_ways(&mut c.streets[k]);
+    }
+}
+
 impl Town {
     // Which pieces of street there are: those that were built, and those without which one could not get from one to another. `ends`: where the
     // roads from outside come in
@@ -74,7 +109,7 @@ impl Town {
         own.into_keys().collect()
     }
     // what a quarter is by now: by what stands in it
-    fn is_now(&self, q: usize, floors: &[HashMap<u8, f32>]) -> Zone {
+    fn is_now(&self, q: usize, floors: &[BTreeMap<u8, f32>]) -> Zone {
         let z = self.quarters[q].zone;
         let f = &floors[q];
         let sum = |l: &[u8]| l.iter().map(|k| f.get(k).copied().unwrap_or(0.0)).sum::<f32>();
@@ -94,13 +129,13 @@ impl Town {
         let year = (today - 1).div_euclid(365) + 1;
         let ad = year + FIRST - 1;
         let up: Vec<&House> = self.houses.iter().filter(|h| h.from < today && h.to >= today).collect();
-        let mut c = City { year: ad as u16, ..Default::default() };
+        let mut c = City { year: (today.div_euclid(365) + FIRST) as u16, ..Default::default() };
         let mut names: HashMap<String, u32> = HashMap::new();
         let mut name = |c: &mut City, s: &str| *names.entry(s.to_string()).or_insert_with(|| { c.names.push(s.to_string()); c.names.len() as u32 - 1 });
         c.name = name(&mut c, &self.name);
         let world = |p: P| { let q = plus(self.at, p, 1.0); let w = |v: f32| (v + crate::grid::LONG * 0.5).rem_euclid(crate::grid::LONG) - crate::grid::LONG * 0.5; (w(q.0), w(q.1)) };
         // districts
-        let mut floors: Vec<HashMap<u8, f32>> = vec![HashMap::new(); self.quarters.len()];
+        let mut floors: Vec<BTreeMap<u8, f32>> = vec![BTreeMap::new(); self.quarters.len()];
         for h in &up {
             *floors[self.pieces[h.piece as usize].quarter as usize].entry(h.form).or_default() += h.half.0 * h.half.1 * 4.0 * h.storeys as f32;
         }
@@ -118,7 +153,15 @@ impl Town {
         l.iter().for_each(|(a, b)| { next.entry(*a).or_default().push(*b); next.entry(*b).or_default().push(*a); });
         // where a main road meets the motorway one can get onto it
         let fast: std::collections::BTreeSet<u32> = self.net.all().iter().filter(|e| e.1.way == Way::Motorway && (1..=year).contains(&e.1.since)).flat_map(|e| [e.0.0, e.0.1]).collect();
-        let ramp = |i: u32| fast.contains(&i) && next.get(&i).is_some_and(|l| l.iter().any(|j| self.net.edge(i, *j).way == Way::Avenue));
+        let meet = |way: Way| -> Vec<u32> { fast.iter().copied().filter(|i| next.get(i).is_some_and(|l| l.iter().any(|j| self.net.edge(*i, *j).way == way))).collect() };
+        let mut ramps = meet(Way::Avenue);
+        // (and where that is one alone, or none, the street farthest from it, or nobody who drives onto it ever gets off again)
+        for _ in ramps.len()..2 {
+            let far = |i: &u32| ramps.iter().map(|r| off(self.net.at[*r as usize], self.net.at[*i as usize])).fold(1e6, f32::min);
+            let other = meet(Way::Street).into_iter().filter(|i| far(i) > 400.0).max_by(|a, b| far(a).total_cmp(&far(b)).then(b.cmp(a)));
+            ramps.extend(other);
+        }
+        let ramp = |i: u32| ramps.contains(&i);
         // a road through the fields, or a street of the town
         let begun: Vec<bool> = self.pieces.iter().map(|p| !p.houses.is_empty() || p.is == Use::Square).collect();
         let lined = |a: u32, b: u32| [self.net.over(a, b), self.net.over(b, a)].iter().flatten().any(|f| begun[*f as usize]);
@@ -202,8 +245,12 @@ impl Town {
             let k = c.streets.len() as u32;
             l.windows(2).for_each(|w| { street_of.insert((w[0].min(w[1]), w[0].max(w[1])), k); });
             // where one only walks there is no kerb
-            let (half, pave, lanes, parks) = if walk { (half + pave, 0.0, [0, 0], false) } else { (half, pave, lanes, parks && ad >= 1925) };
+            let (half, pave, lanes, parks) = if walk { (half + pave, 0.0, [0, 0], false) } else { (half, pave, lanes, parks) };
             c.streets.push(Street { class, name: n, from: a, to: b, lanes, parks, half, pave, line });
+            // (nobody thought of one-way streets before there were cars)
+            if class == Class::Lane && ad < 1925 {
+                both_ways(c.streets.last_mut().unwrap());
+            }
         };
         let mut seen: std::collections::HashSet<(u32, u32)> = Default::default();
         let mut starts: Vec<u32> = node.keys().copied().collect();
@@ -230,6 +277,7 @@ impl Town {
                 put(&mut c, l, &node);
             }
         }
+        flows(&mut c);
         // buildings, and what is in them
         let mut near: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
         for (a, b) in &l {

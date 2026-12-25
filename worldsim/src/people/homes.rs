@@ -17,8 +17,8 @@ const RICH: f32 = 3.5; // from here on money looks for something to buy
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(u8)]
-pub enum Got { Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out, Razed }
-pub const GOT: [Got; 10] = [Got::Raised, Got::Built, Got::Bought, Got::Left, Got::Given, Got::Fell, Got::Let, Got::Rent, Got::Out, Got::Razed];
+pub enum Got { Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out, Razed, Burnt }
+pub const GOT: [Got; 11] = [Got::Raised, Got::Built, Got::Bought, Got::Left, Got::Given, Got::Fell, Got::Let, Got::Rent, Got::Out, Got::Razed, Got::Burnt];
 // `to`: the new owner, or the tenant; `price`: paid for it, or the rent of a year
 #[derive(Clone)]
 pub struct Deal {
@@ -31,7 +31,7 @@ pub struct Deal {
 impl Got {
     // it belongs to somebody else from now on
     pub fn owns(self) -> bool {
-        matches!(self, Got::Raised | Got::Built | Got::Bought | Got::Left | Got::Given | Got::Fell | Got::Razed)
+        matches!(self, Got::Raised | Got::Built | Got::Bought | Got::Left | Got::Given | Got::Fell | Got::Razed | Got::Burnt)
     }
 }
 // What is worked out anew every year and never kept
@@ -41,7 +41,6 @@ pub struct Estate {
     pub rich: Vec<Vec<u32>>,   // and who has money to put into houses
     pub builders: Vec<Vec<u32>>, // and the building firms within reach
     pub up: usize, // how many homes there are in the city
-    pub odd: usize, // years in which the money did not add up
 }
 // is it work on the house itself? Then whoever owns it pays, and not who lives in it
 pub fn mends(w: &Work) -> bool {
@@ -127,15 +126,16 @@ impl Sim<'_> {
     }
     fn to_owner(&mut self, h: u32, much: f32) {
         let h = &self.homes[h as usize];
-        if h.owner == NONE { self.places[h.place as usize].chest += much } else { self.all[h.owner as usize].purse += much }
+        if h.owner == NONE { self.places[h.place as usize].chest += much } else { self.all[h.owner as usize].purse += much; self.ledger.had(h.owner, ledger::HOUSES, much) }
     }
-    // what the builders get: some for whoever leads them and for the hands, and the rest runs the business
+    // what the builders get: some for whoever leads them and for the hands, half goes for stone, timber and tools, and the rest runs the business
     pub(super) fn builds(&mut self, firm: u32, cost: f32) {
         let f = &mut self.firms[firm as usize];
-        f.money = f.money + cost * 0.75;
+        f.money += cost * 0.25;
         let (owner, staff) = (f.owner, f.staff.clone());
-        self.all[owner as usize].purse += cost * 0.15;
-        staff.iter().for_each(|p| self.all[*p as usize].purse += cost * 0.10 / staff.len() as f32);
+        self.all[owner as usize].purse += cost * 0.10;
+        staff.iter().for_each(|p| self.all[*p as usize].purse += cost * 0.15 / staff.len() as f32);
+        self.puts(ledger::Where::Shops, cost * 0.5);
     }
     // they would rather let a house than sell it
     pub(super) fn keeps(&self, p: u32) -> bool {
@@ -328,13 +328,9 @@ impl Sim<'_> {
             l.extend(near.iter().take(own.max(2)).map(|f| f.1));
         }
     }
-    // everything there is in purses, chests and tills
-    pub(super) fn money(&self) -> f64 {
-        self.living.iter().map(|p| self.all[*p as usize].purse as f64).sum::<f64>() + self.places.iter().map(|p| p.chest as f64).sum::<f64>() + self.firms.iter().filter(|f| f.to == ALIVE).map(|f| f.money as f64).sum::<f64>()
-    }
     // The year of the houses: what they are worth, the rents, who is behind with them, who buys
     pub(super) fn houses(&mut self) {
-        let (start, money) = (self.now(), self.money());
+        let start = self.now();
         self.lives.wear.resize(self.homes.len(), 0.0);
         let known = self.lives.minds.len();
         // how dear it is to live here: whether there is room, whether more come than go, and work
@@ -363,7 +359,6 @@ impl Sim<'_> {
                 }
             }
         }
-        let mut tight = 0.0f64; // rent that comes out of what they earn this year
         for h in 0..self.homes.len() as u32 {
             if self.homes[h as usize].to != ALIVE {
                 continue;
@@ -372,7 +367,7 @@ impl Sim<'_> {
             if self.homes[h as usize].who.is_empty() {
                 self.stands_empty(h, start, &mut d);
             } else if self.homes[h as usize].who.iter().all(|p| (*p as usize) < known) {
-                tight += self.lived_in(h, start, &mut d) as f64;
+                self.lived_in(h, start, &mut d);
             }
         }
         // what has come together in the chest goes to those who have nothing
@@ -385,9 +380,6 @@ impl Sim<'_> {
             self.places[p].chest -= each * l.len() as f32;
             l.iter().for_each(|q| self.all[*q as usize].purse += each);
         }
-        // what one pays another gets
-        let odd = self.money() - money - tight;
-        self.estate.odd += (odd.abs() > 0.02 + money * 2e-6) as usize;
         for h in 0..self.homes.len() {
             if self.homes[h].to == ALIVE {
                 self.homes[h].worth = self.worth(h as u32);
@@ -420,14 +412,13 @@ impl Sim<'_> {
             }
         }
     }
-    // how much of the rent came out of this year's pay
-    fn lived_in(&mut self, h: u32, start: i32, d: &mut Dice) -> f32 {
+    fn lived_in(&mut self, h: u32, start: i32, d: &mut Dice) {
         let x = &self.homes[h as usize];
         let (owner, rent) = (x.owner, x.rent);
         let who = x.who.clone();
         let grown = self.grown_of(&who, start);
         if grown.is_empty() {
-            return 0.0;
+            return;
         }
         let from = x.since.max(x.leased).max(x.from) + 1;
         let when = |s: &Sim, d: &mut Dice, of: &[u32]| { let from = of.iter().map(|p| s.all[*p as usize].busy + 1).fold(start.max(from), i32::max); let left = start + YEAR - from; (left > 0).then(|| from + d.below(left as usize) as i32) };
@@ -438,37 +429,35 @@ impl Sim<'_> {
                 (self.homes[h as usize].rent, self.homes[h as usize].owed) = (0.0, 0.0);
                 self.gets(h, head, day, 0.0, Got::Given);
             }
-            return 0.0;
+            return;
         }
         // nobody takes rent from their own
         if who.contains(&owner) || grown.iter().any(|p| self.all[*p as usize].partner == owner || self.kin(*p, owner)) {
             (self.homes[h as usize].rent, self.homes[h as usize].owed) = (0.0, 0.0);
-            return 0.0;
+            return;
         }
         let head = self.head_of(&grown, &who);
         if rent <= 0.0 {
             if let Some(day) = when(self, d, &[head]) {
                 self.lets(h, head, day);
             }
-            return 0.0;
+            return;
         }
         if self.homes[h as usize].leased >= start {
-            return 0.0; // from next year on
+            return; // from next year on
         }
-        // the rent of the year
+        // the rent of the year, which they have put by (ledger.rs)
         let due = rent + self.homes[h as usize].owed;
-        let work = grown.iter().filter(|p| self.all[**p as usize].job != NONE).count() as f32;
-        let earned = due.min(TIGHT * work);
-        let saved = self.takes(&grown, due - earned);
-        self.to_owner(h, earned + saved);
-        let owed = (due - earned - saved).max(0.0);
+        let paid = self.takes(&grown, due);
+        self.to_owner(h, paid);
+        let owed = (due - paid).max(0.0);
         self.homes[h as usize].owed = if owed < 0.001 { 0.0 } else { owed };
         let (warm, hot) = (self.all[owner as usize].traits[1] as f32 / 31.0, |s: &Sim, p: u32| s.all[p as usize].traits[4] > 15);
         // too far behind: some wait longer than others
         if owed > rent * (0.35 + 2.4 * warm * warm) && self.year > 20 {
             let day = start + 20 + d.below(YEAR as usize - 60) as i32;
             self.told_to_go(h, head, owner, day);
-            return earned;
+            return;
         }
         // to buy it
         let fixed = self.ours(owner) || who.iter().any(|p| self.holds(*p)); // (the player buys, sells and moves, nobody else)
@@ -480,7 +469,7 @@ impl Sim<'_> {
                 self.buys(h, &grown, price, day);
                 grown.iter().for_each(|p| { self.mark(*p, JOY, thing("house"), 0.3, day, NONE, "the house is their own at last", NONE); });
                 grown.iter().for_each(|p| self.all[*p as usize].busy = day);
-                return earned;
+                return;
             }
         }
         // who could buy one buys the best there is
@@ -489,7 +478,7 @@ impl Sim<'_> {
                 let (place, key) = (self.homes[h as usize].place, self.key(head));
                 let new = self.roof(place, &who, day, key);
                 self.shift(&who, new, day);
-                return earned;
+                return;
             }
         }
         // what others pay by now
@@ -505,7 +494,6 @@ impl Sim<'_> {
                 self.mark(head, if hot(self, head) { ANGER } else { FEAR }, thing("house"), 0.16, day, owner, "{by} put the rent up", NONE);
             }
         }
-        earned
     }
     // Whoever is too far behind is told some day of the year, and has to be out by New Year. (On the day itself nothing else changes yet: so somebody
     // from far away can still talk to the owner, and all that has happened until then stays as it was)
@@ -608,7 +596,7 @@ impl Sim<'_> {
                 }).count()
             }),
             ("deals before the house was there or after", self.deals.iter().filter(|d| { let h = &self.homes[d.home as usize]; d.day < h.from || d.day > h.to }).count()),
-            ("years in which the money did not add up", self.estate.odd),
+            ("years in which the money did not add up", self.ledger.odd),
         ]
     }
     pub(super) fn homes_report(&self) -> String {

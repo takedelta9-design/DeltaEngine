@@ -2,6 +2,7 @@
 // a cell decides what it holds when it comes into reach, a cull fills one indirect draw per mesh and level of detail.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Own, Swap, Twin};
 
 const SLOTS: u32 = 256 * 256 + 160 * 160;
 pub const LOOSE: u32 = 256; // and so many that somebody has picked up (PALL in propscom.wgsl)
@@ -69,44 +70,45 @@ pub fn tag(slot: u32, cell: glam::IVec2, made: [u32; 2]) -> u32 {
     hash(key ^ made[0].wrapping_mul(2654435761) ^ made[1].wrapping_mul(40503)) | 1
 }
 
+#[derive(Clone)]
 pub struct Props {
     imp: wgpu::RenderPipeline,
-    bg_imp: wgpu::BindGroup,
+    bg_imp: view::Bound,
     vb: wgpu::Buffer,
     ib: wgpu::Buffer,
     args0: Vec<[u32; 5]>,
     sargs0: Vec<[u32; 5]>,
     args: Vec<wgpu::Buffer>,           // the view, then shadow cascades 0 and 1
     pipes: [wgpu::ComputePipeline; 4], // place, pick, pick casters, clamp
-    bg_gen: wgpu::BindGroup,
-    bg_pick: Vec<wgpu::BindGroup>,
-    bg_clamp: Vec<wgpu::BindGroup>,
+    bg_gen: view::Bound,
+    bg_pick: Vec<view::Bound>,
+    bg_clamp: Vec<view::Bound>,
     draw: wgpu::RenderPipeline,
-    bg_draw: wgpu::BindGroup,
-    pre: (wgpu::RenderPipeline, wgpu::BindGroup), // their depth alone, first
+    bg_draw: view::Bound,
+    pre: (wgpu::RenderPipeline, view::Bound), // their depth alone, first
     shadow: wgpu::RenderPipeline,
-    bg_shadow: Vec<wgpu::BindGroup>,
+    bg_shadow: Vec<view::Bound>,
     nargs: Vec<wgpu::Buffer>,
     pipe_npick: wgpu::ComputePipeline,
-    bg_npick: Vec<wgpu::BindGroup>,
-    bg_nclamp: Vec<wgpu::BindGroup>,
+    bg_npick: Vec<view::Bound>,
+    bg_nclamp: Vec<view::Bound>,
     nsun: wgpu::RenderPipeline,
     ntop: wgpu::RenderPipeline,
     nsky: wgpu::RenderPipeline,
-    bg_nsun: Vec<wgpu::BindGroup>,
-    bg_ntop: Vec<wgpu::BindGroup>,
-    bg_nsky: Vec<wgpu::BindGroup>,
+    bg_nsun: Vec<view::Bound>,
+    bg_ntop: Vec<view::Bound>,
+    bg_nsky: Vec<view::Bound>,
     // the shore (shore.rs): what lies there, as a hindrance to the water, as seen through it, and as carried by it
     pipe_spick: wgpu::ComputePipeline,
-    bg_spick: wgpu::BindGroup,
-    bg_sclamp: wgpu::BindGroup,
+    bg_spick: view::Bound,
+    bg_sclamp: view::Bound,
     shargs: wgpu::Buffer,
-    stop: (wgpu::RenderPipeline, wgpu::BindGroup),
-    sunder: (wgpu::RenderPipeline, wgpu::BindGroup),
-    pdrift: (wgpu::ComputePipeline, wgpu::BindGroup),
+    stop: (wgpu::RenderPipeline, view::Bound),
+    sunder: (wgpu::RenderPipeline, view::Bound),
+    pdrift: (wgpu::ComputePipeline, view::Bound),
     // fast local solid-debris gather for player + ragdoll collision
     pipe_near: wgpu::ComputePipeline,
-    bg_near: wgpu::BindGroup,
+    bg_near: view::Bound,
     near_q: wgpu::Buffer,
     near_out: wgpu::Buffer,
     near_long: u64,
@@ -135,6 +137,11 @@ pub struct Shared<'a> {
     pub hiz: (&'a wgpu::TextureView, &'a wgpu::TextureView),
     pub fmt: wgpu::TextureFormat,
     pub ms: wgpu::MultisampleState,
+}
+impl Twin for Props {
+    fn twin(&self, s: &Swap) -> Props {
+        Props { slots: self.slots.twin(s), many: Default::default(), moves: Default::default(), swept: Default::default(), ..self.clone() }
+    }
 }
 impl Props {
     pub fn new(gpu: &Gpu, s: &Shared) -> Option<Props> {
@@ -176,7 +183,7 @@ impl Props {
         let info = init("prop meshes", bytemuck::cast_slice(&info), wgpu::BufferUsages::STORAGE);
         let kinds = init("prop kinds", bytemuck::cast_slice(&kinds), wgpu::BufferUsages::UNIFORM);
         let sto = |size: u64, extra| d.create_buffer(&wgpu::BufferDescriptor { label: Some("props"), size, usage: wgpu::BufferUsages::STORAGE | extra, mapped_at_creation: false });
-        let slots = sto((SLOTS + LOOSE) as u64 * 32, wgpu::BufferUsages::COPY_DST);
+        let slots = d.own_buffer(&wgpu::BufferDescriptor { label: Some("debris"), size: (SLOTS + LOOSE) as u64 * 32, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let lists: Vec<wgpu::Buffer> = (0..3).map(|k| sto(if k == 0 { n * 2 * CAP + ICAP } else { n * SCAP } as u64 * 4, wgpu::BufferUsages::empty())).collect();
         let args: Vec<wgpu::Buffer> = (0..3).map(|k| sto(if k == 0 { n * 2 + 1 } else { n } as u64 * 20, wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST)).collect();
         let sel: Vec<wgpu::Buffer> = (0..3u32)
@@ -317,7 +324,7 @@ impl Props {
         let nub = &s.near.ub;
         let bg_npick = (0..2).map(|k| group(pipe_npick.get_bind_group_layout(0), &[(0, s.g), (80, &slots), (82, &info), (83, &nlists[k]), (84, &nargs[k]), (10, &nsel[k]), (90, nub)], &[])).collect();
         let bg_nclamp = (0..2).map(|k| group(pipes[3].get_bind_group_layout(0), &[(84, &nargs[k]), (10, &nsel[k])], &[])).collect();
-        let near_g = |p: &wgpu::RenderPipeline| -> Vec<wgpu::BindGroup> {
+        let near_g = |p: &wgpu::RenderPipeline| -> Vec<view::Bound> {
             (0..2).map(|k| group(p.get_bind_group_layout(0), &[(0, s.g), (80, &slots), (82, &info), (83, &nlists[k]), (10, &nsel[k]), (90, nub)], &[tv(85, &alb), sm(88, &samp)])).collect()
         };
         let (bg_nsun, bg_ntop) = (near_g(&nsun), near_g(&ntop));
@@ -609,7 +616,7 @@ fn pnear(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocatio
         });
         self.shore_draw(&mut p, &self.sunder);
     }
-    fn shore_draw(&self, p: &mut wgpu::RenderPass, how: &(wgpu::RenderPipeline, wgpu::BindGroup)) {
+    fn shore_draw(&self, p: &mut wgpu::RenderPass, how: &(wgpu::RenderPipeline, view::Bound)) {
         p.set_pipeline(&how.0);
         p.set_bind_group(0, &how.1, &[]);
         p.set_vertex_buffer(0, self.vb.slice(..));

@@ -1,17 +1,19 @@
 // Bounce light: a volume around the camera that holds the light the ground and the crowns throw back (gi.wgsl).
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
 // ---------------------------------------------------------------- bounce light (gi.wgsl)
 pub const GI_N: i32 = 96;
 pub const GI_C: f32 = 4.0;
+#[derive(Clone)]
 pub struct Gi {
     pub up: [wgpu::TextureView; 2],
     pub down: [wgpu::TextureView; 2],
     pub samp: wgpu::Sampler,
     pub ub: wgpu::Buffer,
     pub pipes: [wgpu::ComputePipeline; 3], // fill, sun, step
-    pub bg: [wgpu::BindGroup; 4],          // fill, sun, step 0 -> 1, step 1 -> 0
+    pub bg: [view::Bound; 4],          // fill, sun, step 0 -> 1, step 1 -> 0
     pub org: std::cell::Cell<Option<([i32; 2], f32)>>,
     pub tick: std::cell::Cell<i32>,
 }
@@ -20,7 +22,7 @@ impl Gi {
         let d = &gpu.device;
         let tex = |h: u32, fmt: wgpu::TextureFormat, d3: bool| {
             let n = GI_N as u32;
-            d.create_texture(&wgpu::TextureDescriptor {
+            d.own_texture(Kind::Land, &wgpu::TextureDescriptor {
                 label: Some("light volume"),
                 size: if d3 { wgpu::Extent3d { width: n, height: h, depth_or_array_layers: n } } else { wgpu::Extent3d { width: n, height: n, depth_or_array_layers: 1 } },
                 mip_level_count: 1,
@@ -40,7 +42,7 @@ impl Gi {
         let gnd = tex(0, hdr, false);
         let rep = wgpu::AddressMode::Repeat;
         let samp = d.create_sampler(&wgpu::SamplerDescriptor { address_mode_u: rep, address_mode_w: rep, mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        let ub = d.create_buffer(&wgpu::BufferDescriptor { label: Some("light volume"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let ub = d.own_buffer(&wgpu::BufferDescriptor { label: Some("light volume"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let m = shader(gpu, "bounce light", &format!("{}\n{}", GROUND, include_str!("gi.wgsl")));
         let pipes = ["gden", "gsun", "gstep"].map(|f| d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some(f), layout: None, module: &m, entry_point: Some(f), compilation_options: Default::default(), cache: None }));
         fn t(binding: u32, v: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
@@ -87,5 +89,10 @@ impl Gi {
             c.set_bind_group(0, &self.bg[2 + i % 2], &[]);
             c.dispatch_workgroups(n, 4, n);
         }
+    }
+}
+impl Twin for Gi {
+    fn twin(&self, s: &Swap) -> Gi {
+        Gi { up: self.up.twin(s), down: self.down.twin(s), ub: self.ub.twin(s), org: Default::default(), tick: Default::default(), ..self.clone() }
     }
 }

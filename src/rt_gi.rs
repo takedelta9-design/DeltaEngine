@@ -3,7 +3,9 @@
 // Player, Hero NPCs, and all 100 Crowd Impostors automatically receive live multi-bounce RT GI & 3D cloud sky tint.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
+#[derive(Clone)]
 pub struct RtGi {
     pub up: wgpu::TextureView,
     pub down: wgpu::TextureView,
@@ -13,8 +15,8 @@ pub struct RtGi {
     ub: wgpu::Buffer,
     p_trace: wgpu::ComputePipeline,
     p_relax: wgpu::ComputePipeline,
-    bg_trace: [wgpu::BindGroup; 2],
-    bg_relax: [wgpu::BindGroup; 2],
+    bg_trace: [view::Bound; 2],
+    bg_relax: [view::Bound; 2],
     org: std::cell::Cell<Option<([i32; 2], f32)>>,
     tick: std::cell::Cell<i32>,
     flip: std::cell::Cell<usize>,
@@ -32,7 +34,7 @@ impl RtGi {
         let d = &gpu.device;
         let mk3d = |label: &str| {
             let n = GI_N as u32;
-            d.create_texture(&wgpu::TextureDescriptor {
+            d.own_texture(Kind::Land, &wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d { width: n, height: 16, depth_or_array_layers: n },
                 mip_level_count: 1,
@@ -58,7 +60,7 @@ impl RtGi {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let ub = d.create_buffer(&wgpu::BufferDescriptor {
+        let ub = d.own_buffer(&wgpu::BufferDescriptor {
             label: Some("rt_gi ub"),
             size: 32,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -165,5 +167,11 @@ impl RtGi {
         c.set_pipeline(&self.p_relax);
         c.set_bind_group(0, &self.bg_relax[idx], &[]);
         c.dispatch_workgroups(gx, gy, gx);
+    }
+}
+impl Twin for RtGi {
+    fn twin(&self, s: &Swap) -> RtGi {
+        let (hist_up, hist_dn) = (self.hist_up.twin(s), self.hist_dn.twin(s));
+        RtGi { up: self.up.twin(s), down: self.down.twin(s), hist_up, hist_dn, ub: self.ub.twin(s), org: Default::default(), tick: Default::default(), flip: Default::default(), ..self.clone() }
     }
 }

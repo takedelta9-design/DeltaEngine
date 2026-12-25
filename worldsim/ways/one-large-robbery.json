@@ -1,0 +1,40 @@
+{
+  "way": "one large robbery",
+  "about": "Plans it for months: one night, one bank or one big till, and never again.",
+  "law": "robbery",
+  "kin": "gangs",
+  "years": [120, 999],
+  "age": [24, 55],
+  "rate": 2e-05,
+  "more": [
+    { "if": "person.bold", "from": 0.3, "to": 0.9, "times": 5 },
+    { "if": "person.hard", "from": 0.3, "to": 0.9, "times": 3 },
+    { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 0.4 },
+    { "if": "place.people", "from": 1000, "to": 10000, "times": 4 }
+  ],
+  "company": 15,
+  "stays": 0.15,
+  "enough": 5,
+  "learns": 0.4,
+  "hands": [3, 6],
+  "from": "firm",
+  "often": [0.6, 1],
+  "picks": [
+    { "if": "firm.is/Office", "from": 0, "to": 1, "times": 20 },
+    { "if": "firm.money", "from": 2, "to": 30, "times": 6 }
+  ],
+  "takes": [0.2, 0.6],
+  "most": 60,
+  "sells": 1.0,
+  "says": "the safe was open in the morning, and empty",
+  "feels": {"feel": "fear", "by": 0.35, "of": "night"},
+  "leaves": [
+    { "piece": "stranger", "p": 0.5 },
+    { "piece": "hand", "p": 0.35 },
+    { "piece": "goods", "p": 0.2 },
+    { "piece": "talk", "p": 0.25 },
+    { "piece": "money", "p": 0.3 },
+    { "piece": "camera", "p": 0.5 },
+    { "piece": "wire", "p": 0.4 }
+  ]
+}

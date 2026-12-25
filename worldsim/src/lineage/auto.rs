@@ -1,6 +1,6 @@
 // Somebody who plays by simple rules, to see whether it all holds: `worldsim line`. On every New Year's Day they look at the books and decide what to do
 // that year; when a warning comes, the careful do something about it.
-use super::line::{Line, Now};
+use super::line::{a_year, Line, Now};
 use super::tales::kinds;
 use super::*;
 use crate::people::trades::TRADES;
@@ -71,17 +71,17 @@ impl Sim<'_> {
         } else if w.houses && q.purse > 1.5 && a < 75.0 {
             if let Some((_, h)) = cheap(q.purse * 0.7, false) { on(120, Buys(h)) }
         }
-        if q.purse > 0.3 && self.owes(p) > 0.0 {
+        if q.purse > 0.3 && self.in_debt(p) > 0.0 {
             if let Some(x) = self.line.debts.iter().find(|x| x.who == p) { on(8, Repays(x.to, q.purse * 0.5)) }
-        } else if w.business && !leads && q.purse > 0.2 && self.owes(p) == 0.0 && !w.careful {
+        } else if w.business && !leads && q.purse > 0.2 && self.in_debt(p) == 0.0 && !w.careful {
             if let Some(x) = near.iter().copied().filter(|x| self.all[*x as usize].purse > 1.0).max_by(|a, b| tie(*a).total_cmp(&tie(*b)).then(b.cmp(a))) { on(30, Borrows(Side::Person(x), 0.4)) }
         }
         // ---- what is not theirs
         if w.steals && !near.is_empty() {
+            let way = crate::people::doings::cards::key("burglary");
             for k in 0..2 {
                 let x = near[d.below(near.len())];
-                let seen = d.luck(0.15);
-                if self.all[x as usize].purse > 0.5 { on(200 + k * 40, Takes(Side::Person(x), 0.12 + 0.1 * d.f(), seen)) }
+                if self.all[x as usize].purse > 0.5 { on(200 + k * 40, Takes { way, of: Side::Person(x), much: 0.12 + 0.1 * d.f(), left: self.stays_behind(p, way, start + 200 + k * 40) }) }
             }
         }
         if !near.is_empty() && !w.steals { on(250, Helps(near[d.below(near.len())])) }
@@ -100,15 +100,15 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
         no(!q.purse.is_finite() || q.purse < 0.0, format!("{p} has {} in the purse", q.purse));
     }
     no(l.held.len() != line.now.iter().filter(|n| matches!(n, Now::Plays(_))).count(), format!("{} are played, but {:?}", l.held.len(), line.now));
-    let much = was.money();
-    no(l.odd > 0.01 + much * 1e-6, format!("{} of {much} came from nowhere or went nowhere", l.odd));
+    no(l.odd > then.may_be_odd(), format!("{} came from nowhere or went nowhere", l.odd));
+    no(then.ledger.odd > was.ledger.odd, "the money of the year does not add up".into());
     for (what, n) in then.homes_wrong().into_iter().filter(|w| w.1 > 0) {
         no(was.homes_wrong().iter().all(|w| w.0 != what || w.1 < n), format!("{what}: {n}"));
     }
     for e in l.ends.iter().filter(|e| e.day >= then.now()) {
         let q = &then.all[e.who as usize];
         no(q.died != e.day, format!("{} died on another day", e.who));
-        no(q.purse != 0.0 || !q.owns.is_empty() || l.debts.iter().any(|d| d.who == e.who), format!("{} still has something", e.who));
+        no(q.purse != 0.0 || !q.owns.is_empty() || l.debts.iter().any(|d| d.who == e.who) || then.trade.loans.iter().any(|l| l.who == e.who) || then.trade.parts.iter().any(|x| x.who == e.who), format!("{} still has something", e.who));
         no(e.next != NONE && then.all[e.next as usize].died <= e.day, format!("{} comes after them and is dead", e.next));
         no(line.lives.iter().filter(|x| x.who == e.who).count() > 1, format!("{} was played twice", e.who));
     }
@@ -128,7 +128,7 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
 pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim, &Line)) -> (Line, usize, Vec<u8>) {
     let (mut s, mut line, mut bad) = (s, Line::default(), 0);
     let first = s.now() + YEAR;
-    s.beginners(ways.len()).into_iter().for_each(|p| line.joins(p, first));
+    line.first(&s, (&[], &[]), ways.len(), first);
     let mut refused: HashMap<&'static str, usize> = HashMap::new();
     for _ in 0..years {
         let start = s.now() + YEAR;
@@ -143,9 +143,7 @@ pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim,
             line = base.clone();
             heeds.iter().for_each(|a| line.does(*a));
             loop {
-                let mut then = s.clone();
-                then.line.acts = line.acts.iter().filter(|a| a.day >= start).copied().collect();
-                then.goes_on();
+                let then = a_year(&s, (&[], &[]), &line, start + YEAR);
                 let again = line.settles(&then, start + YEAR);
                 let new: Vec<Act> = then.line.warned.iter().filter(|w| (start..start + YEAR - 1).contains(&w.1) && line.lives.iter().rev().find(|l| l.who == w.0).is_some_and(|l| ways[l.player].careful)).map(|w| Act::new((w.1 + 1).min(w.2), w.0, What::Heeds)).filter(|a| !heeds.contains(a)).collect();
                 if !new.is_empty() {
@@ -176,13 +174,16 @@ pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim,
     let kept = s.keep();
     (line, bad, kept)
 }
-// worldsim line <folder> [which ways] [years] [players]
+// worldsim line <folder> [which ways] [years] [players], or worldsim line <folder> play (play.rs)
 pub fn command(a: &[String]) -> i32 {
     let n = |i: usize, usual: u32| a.get(i).and_then(|s| s.parse().ok()).unwrap_or(usual);
     let (Some(dir), way, years, many) = (a.first(), n(1, 1), n(2, 60) as i32, n(3, 1).clamp(1, MOST as u32)) else {
         eprintln!("Which world? worldsim line <folder of a world with people> [seed of the player] [years] [players]");
         return 2;
     };
+    if a.get(1).is_some_and(|w| w == "play") {
+        return play::command(Path::new(dir), &a[2..]);
+    }
     let (dir, t) = (Path::new(dir), std::time::Instant::now());
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let (Ok(land), Some(l)) = (Land::read(dir, library.as_ref()), living::Living::read(dir, library.as_ref())) else {

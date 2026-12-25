@@ -1,12 +1,14 @@
 // Underwater optical pass & split half-above / half-below meniscus waterline shader (underwater.wgsl).
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
+#[derive(Clone)]
 pub struct Underwater {
     pub out_tex: wgpu::Texture,
     pub out_view: wgpu::TextureView,
     pipe: wgpu::RenderPipeline,
-    bg: wgpu::BindGroup,
+    bg: view::Bound,
     cam_u: wgpu::Buffer,
 }
 
@@ -28,7 +30,7 @@ impl Underwater {
         clouds: &rt_clouds::RtClouds,
     ) -> Self {
         let d = &gpu.device;
-        let out_tex = d.create_texture(&wgpu::TextureDescriptor {
+        let out_tex = d.own_texture(Kind::Drawn(view::SCENE), &wgpu::TextureDescriptor {
             label: Some("hdr post underwater"),
             size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
             mip_level_count: 1,
@@ -86,7 +88,7 @@ impl Underwater {
             ],
         });
 
-        Self { out_tex, out_view, pipe, bg, cam_u }
+        Self { out_tex: out_tex.tex, out_view, pipe, bg, cam_u }
     }
 
     pub fn draw(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, cam_pos: Vec3, waves: f32) -> bool {
@@ -113,5 +115,10 @@ impl Underwater {
         p.set_bind_group(0, &self.bg, &[]);
         p.draw(0..3, 0..1);
         true
+    }
+}
+impl Twin for Underwater {
+    fn twin(&self, s: &Swap) -> Underwater {
+        Underwater { out_tex: self.out_tex.twin(s), out_view: self.out_view.twin(s), ..self.clone() }
     }
 }

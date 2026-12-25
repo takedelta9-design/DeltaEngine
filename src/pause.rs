@@ -11,7 +11,11 @@ pub enum Do {
     Resume,
     Map,
     Bag,
+    Family,
+    Next(super::family::Next), // whoever was played is dead: on as somebody else
+    Wakes(f64), // time has passed: they get up at that hour of the game
     Save,
+    Second, // the second player comes or goes
     Debug,
     Full(bool),
     Restart, // save, start again with the new picture, and on from here
@@ -42,6 +46,8 @@ pub struct Info {
     pub unsaved: Option<f32>, // seconds since the last time; none: never saved
     pub failed: bool,         // the last time it could not be saved
     pub walks: bool,
+    pub family: bool, // somebody of the books is played
+    pub two: bool, // there are two players
 }
 // what | keyboard and mouse | controller
 pub const CONTROLS: [(&str, &str, &str); 20] = [
@@ -94,9 +100,9 @@ impl Pause {
     pub fn seen(&self) -> bool {
         self.open || self.show > 0.01
     }
-    fn lines(&self, front: &Front) -> Vec<&'static str> {
+    fn lines(&self, front: &Front, info: &Info) -> Vec<&'static str> {
         match self.page {
-            Page::Top => vec!["Resume", "Map", "Inventory", "Save", "Settings", "Controls", "Debug", "Start screen", "Quit"],
+            Page::Top => ["Resume", "Family", "Map", "Inventory", "Save", "Second player", "Settings", "Controls", "Debug", "Start screen", "Quit"].into_iter().filter(|l| info.family || *l != "Family").collect(),
             Page::Settings => {
                 let mut l: Vec<&str> = front::OPTIONS[..front::SPLASH].to_vec();
                 l.extend(["Field of view", "Frame times on screen"]);
@@ -111,28 +117,29 @@ impl Pause {
             Page::Dead(false) => vec!["Start screen", "Quit"],
         }
     }
-    pub fn draw(&mut self, ui: &mut UiCtx, k: Keys, front: &mut Front, params: &mut Params, info: &Info) -> Do {
+    // s: the part of the window it has
+    pub fn draw(&mut self, ui: &mut UiCtx, s: Rect, k: Keys, front: &mut Front, params: &mut Params, info: &Info) -> Do {
         self.show += ((self.open as i32 as f32) - self.show) * (1.0 - (-ui.input.dt * 16.0).exp());
         let show = self.show;
         if !self.seen() {
             return Do::Stay;
         }
         let dim = |c: [f32; 4], a: f32| [c[0], c[1], c[2], c[3] * a * show];
-        let s = ui.screen;
         let size = (s.h / 900.0).clamp(0.62, 1.8);
-        let x = (s.w * 0.07).clamp(28.0, 140.0);
-        let (row, px, w) = (44.0 * size, 20.0 * size, (500.0 * size).min(s.w - 2.0 * x));
-        let edge = x + w + 40.0 * size;
+        let left = (s.w * 0.07).clamp(28.0, 140.0);
+        let (row, px, w) = (44.0 * size, 20.0 * size, (500.0 * size).min(s.w - 2.0 * left));
+        let x = s.x + left;
+        let edge = (x + w + 40.0 * size).min(s.x + s.w);
         ui.rect(s, 0.0, dim(rgba(8, 10, 9, 1.0), 0.45));
-        ui.rect_grad(Rect::new(0.0, 0.0, edge, s.h), 0.0, dim(rgba(9, 11, 10, 1.0), 0.86), dim(rgba(15, 18, 16, 1.0), 0.86), 0.0, [0.0; 4], 0.0);
-        ui.rect(Rect::new(edge, 0.0, 1.0, s.h), 0.0, dim(rgba(235, 228, 215, 1.0), 0.13));
+        ui.rect_grad(Rect::new(s.x, s.y, edge - s.x, s.h), 0.0, dim(rgba(9, 11, 10, 1.0), 0.86), dim(rgba(15, 18, 16, 1.0), 0.86), 0.0, [0.0; 4], 0.0);
+        ui.rect(Rect::new(edge, s.y, 1.0, s.h), 0.0, dim(rgba(235, 228, 215, 1.0), 0.13));
         let head = match self.page {
             Page::Top => "PAUSED",
             Page::Settings => "SETTINGS",
             Page::Controls => "CONTROLS",
             Page::Dead(_) => "YOU STARVED",
         };
-        let top = s.h * 0.10;
+        let top = s.y + s.h * 0.10;
         ui.text(x, top, 36.0 * size, true, head, dim(PAPER, 1.0));
         ui.rect(Rect::new(x + 2.0, top + 50.0 * size, 40.0 * size, 2.0), 0.0, dim(BRASS, 0.8));
         if matches!(self.page, Page::Top | Page::Dead(_)) {
@@ -155,7 +162,7 @@ impl Pause {
             y += 14.0 * size;
         }
         // keys, mouse and gamepad move the same mark
-        let lines = self.lines(front);
+        let lines = self.lines(front, info);
         let k = if self.open { k } else { Keys::default() };
         let clicked = self.open && ui.input.mouse_pressed;
         let moved = ui.input.mouse != self.mouse;
@@ -188,6 +195,7 @@ impl Pause {
                     Some(t) => format!("{} since the last", long(t as f64)),
                     None => "not saved yet".into(),
                 },
+                (Page::Top, "Second player") => if info.two { "leave".into() } else { "join".into() },
                 _ => String::new(),
             };
             let (vw, _) = ui.measure(px, on, &side);
@@ -203,6 +211,9 @@ impl Pause {
             (Page::Settings, _) if self.at < front::SPLASH => front::ABOUT[self.at],
             (Page::Dead(_), "Load the last save") => "Back to the last time the game was saved.",
             (Page::Dead(_), "Start screen") => "Another world or another game.",
+            (Page::Top, "Second player") if info.two => "What they have with them is kept for the next time.",
+            (Page::Top, "Second player") => "Half the screen for somebody with a controller. Menu on a second controller does the same.",
+            (Page::Top, "Family") => "What you have, and who comes after you.",
             (Page::Top, "Debug") => "Every slider, the frame times, flying, the crowd and the birds. The world goes on.",
             (Page::Top, "Start screen") => "Saves first. Another world or another game.",
             (Page::Top, "Quit") => "Saves first.",
@@ -211,7 +222,9 @@ impl Pause {
         // (a setting that could not be written down would be gone at the next start without a word)
         let note = if self.page == Page::Settings && !front.note().is_empty() { front.note() } else { note };
         ui.text(x + 4.0, y + 12.0 * size, 13.0 * size, false, note, dim(GREY, 1.0));
-        ui.draw_toasts();
+        if !info.two {
+            ui.draw_toasts(); // (else the other half is drawn as always, and all of them with it)
+        }
         if !self.open {
             return Do::Stay;
         }
@@ -227,7 +240,9 @@ impl Pause {
                 "Resume" => Do::Resume,
                 "Map" => Do::Map,
                 "Inventory" if info.walks => Do::Bag,
+                "Family" => Do::Family,
                 "Save" => Do::Save,
+                "Second player" => Do::Second,
                 "Debug" => Do::Debug,
                 "Start screen" => Do::Leave,
                 "Quit" => Do::Quit,
@@ -265,7 +280,7 @@ impl Pause {
     }
     // a page back, on the line it was opened from
     fn up(&mut self) -> Do {
-        let from = if self.page == Page::Settings { 4 } else { 5 };
+        let from = if self.page == Page::Settings { 5 } else { 6 };
         (self.page, self.at) = (Page::Top, from);
         Do::Stay
     }
@@ -306,12 +321,13 @@ mod tests {
         let mut params = Params::default();
         let mut p = Pause::new();
         p.turn(true);
-        let info = Info { world: "108079".into(), day: 165.0, hour: "Monday, 08:12".into(), played: 4000.0, unsaved: Some(200.0), failed: false, walks: true };
+        let info = Info { world: "108079".into(), day: 165.0, hour: "Monday, 08:12".into(), played: 4000.0, unsaved: Some(200.0), failed: false, walks: true, family: false, two: false };
         let no = Keys::default();
         let mut frame = |p: &mut Pause, k: Keys, name: &str| {
             let ui_in = ui_kit::UiInput { dt: if name.is_empty() { 1.0 / 60.0 } else { 2.0 }, now: 1.0, mouse: (-9.0, -9.0), ..Default::default() };
             let mut ctx = UiCtx::begin(&mut st, &mut ug, &pads, ui_in, w as f32, h as f32);
-            let d = p.draw(&mut ctx, k, &mut front, &mut params, &info);
+            let whole = ctx.screen;
+            let d = p.draw(&mut ctx, whole, k, &mut front, &mut params, &info);
             let (quads, blur) = ctx.finish();
             assert!(quads.len() > 10);
             if let (Some(out), false) = (&out, name.is_empty()) {
@@ -337,7 +353,7 @@ mod tests {
         let (down, ok, right, back) = (Keys { down: true, ..no }, Keys { ok: true, ..no }, Keys { right: true, ..no }, Keys { back: true, ..no });
         frame(&mut p, no, "pause_top");
         // every line does what it says
-        for want in [Do::Resume, Do::Map, Do::Bag, Do::Save, Do::Stay, Do::Stay, Do::Debug, Do::Leave, Do::Quit] {
+        for want in [Do::Resume, Do::Map, Do::Bag, Do::Save, Do::Second, Do::Stay, Do::Stay, Do::Debug, Do::Leave, Do::Quit] {
             assert_eq!(frame(&mut p, ok, "").0, want);
             if want == Do::Stay {
                 assert_ne!(p.page, Page::Top);
@@ -351,7 +367,7 @@ mod tests {
         assert_eq!(p.at, 0, "once around");
         // another sharpness asks for a restart
         p.turn(true);
-        (0..4).for_each(|_| {
+        (0..5).for_each(|_| {
             frame(&mut p, down, "");
         });
         frame(&mut p, ok, "");

@@ -4,12 +4,14 @@
 // Towards its far side every size turns into the next one (vs_terrain), so there is neither a crack nor a jump where two sizes meet.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Own, Swap, Twin};
 
 pub const BASE: f32 = 0.016; // metres, the smallest cell: TESS in tess.wgsl
 pub const SIZES: usize = 13;
 const CELLS: i32 = 16; // per side of a patch
 const REACH: f32 = 152.0; // a size is used out to this many of its cells: TESS_REACH in tess.wgsl
 const CAP: usize = 8192;
+#[derive(Clone)]
 pub struct Tess {
     patches: wgpu::Buffer,
     ub: wgpu::Buffer,
@@ -17,11 +19,11 @@ pub struct Tess {
     args: wgpu::Buffer,
     idx: wgpu::Buffer,
     cull: wgpu::ComputePipeline,
-    bg_cull: wgpu::BindGroup,
+    bg_cull: view::Bound,
     pub draw: wgpu::RenderPipeline,
-    bg_draw: wgpu::BindGroup,
+    bg_draw: view::Bound,
     cast: wgpu::RenderPipeline,
-    bg_cast: wgpu::BindGroup,
+    bg_cast: view::Bound,
     was: std::cell::Cell<[f32; 4]>,
     n: std::cell::Cell<u32>,
     scratch: std::cell::RefCell<(Vec<[i32; 4]>, Vec<(usize, i32, i32)>, Vec<[i32; 4]>)>,
@@ -33,8 +35,9 @@ impl Tess {
         let m = shader(gpu, "ground mesh", &format!("{}\n{}", GROUND, include_str!("tess.wgsl")));
         let buf = |label, size: usize, usage| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage, mapped_at_creation: false });
         use wgpu::BufferUsages as U;
-        let patches = buf("ground patches", CAP * 16, U::STORAGE | U::COPY_DST);
-        let ub = buf("ground patches", 16, U::UNIFORM | U::COPY_DST);
+        let own = |size: usize, usage| d.own_buffer(&wgpu::BufferDescriptor { label: Some("ground patches"), size: size as u64, usage, mapped_at_creation: false });
+        let patches = own(CAP * 16, U::STORAGE | U::COPY_DST);
+        let ub = own(16, U::UNIFORM | U::COPY_DST);
         let vis = buf("ground patches in view", CAP * 4, U::STORAGE);
         let args = buf("ground mesh", 20, U::STORAGE | U::INDIRECT | U::COPY_DST);
         let mut ix: Vec<u32> = Vec::with_capacity((CELLS * CELLS * 6) as usize);
@@ -184,5 +187,10 @@ impl Tess {
         p.set_bind_group(0, &self.bg_cast, &[]);
         p.set_index_buffer(self.idx.slice(..), wgpu::IndexFormat::Uint32);
         p.draw_indexed(0..(CELLS * CELLS * 6) as u32, 0, k as u32 * 4096..k as u32 * 4096 + n * n);
+    }
+}
+impl Twin for Tess {
+    fn twin(&self, s: &Swap) -> Tess {
+        Tess { patches: self.patches.twin(s), ub: self.ub.twin(s), was: std::cell::Cell::new([f32::NAN; 4]), ..self.clone() }
     }
 }

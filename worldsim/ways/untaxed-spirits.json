@@ -1,0 +1,37 @@
+{
+  "way": "untaxed spirits",
+  "about": "A still in the woods or behind the barn, and customers who tell nobody.",
+  "law": "smuggling",
+  "kin": "spirits",
+  "years": [2, 265],
+  "age": [20, 65],
+  "rate": 0.0006,
+  "more": [
+    { "if": "person.is/farmer", "from": 0, "to": 1, "times": 3 },
+    { "if": "person.is/brewer", "from": 0, "to": 1, "times": 4 },
+    { "if": "person.is/innkeeper", "from": 0, "to": 1, "times": 3 },
+    { "if": "place.woods", "from": 0.1, "to": 0.6, "times": 2 },
+    { "if": "person.bold", "from": 0.2, "to": 0.8, "times": 2 },
+    { "if": "person.purse", "from": 2, "to": 0.2, "times": 2 },
+    { "if": "place.people", "from": 2000, "to": 12000, "times": 0.3 }
+  ],
+  "company": 4,
+  "stays": 0.85,
+  "enough": 6,
+  "learns": 0.2,
+  "stake": [0.08, 0.4],
+  "hands": [1, 2],
+  "from": "buyers",
+  "earns": [0.1, 1.0],
+  "room": 1.6,
+  "dues": 0.25,
+  "loses": 0.08,
+  "lost": 0.8,
+  "good": "sold every drop before the winter was over",
+  "bad": "found the still broken up, and everything spilt",
+  "leaves": [
+    { "piece": "smell", "p": 0.3 },
+    { "piece": "goods", "p": 0.05 },
+    { "piece": "talk", "p": 0.04 }
+  ]
+}

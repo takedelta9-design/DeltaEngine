@@ -1,0 +1,22 @@
+{
+  "way": "trade with a cart",
+  "about": "Buys where there is plenty and sells from door to door where it is short, on the road for most of the year.",
+  "kin": "trade",
+  "years": [2, 225],
+  "rate": 0.0012,
+  "more": [
+    { "if": "person.curious", "from": 0.2, "to": 0.8, "times": 2.5 },
+    { "if": "person.works", "from": 1, "to": 0, "times": 2 },
+    { "if": "place.people", "from": 2000, "to": 20000, "times": 0.5 }
+  ],
+  "stays": 0.85,
+  "learns": 0.2,
+  "stake": [0.12, 0.6],
+  "from": "buyers",
+  "earns": [0.05, 0.8],
+  "room": 5,
+  "loses": 0.08,
+  "lost": 0.6,
+  "good": "did well on the road with the cart",
+  "bad": "lost the load, and the money that was in it"
+}

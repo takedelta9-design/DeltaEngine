@@ -34,7 +34,7 @@ On foot: WASD, Shift run, X walk or jog, Space jump / leap over / climb, H hop, 
 hand; **Tab** or I inventory; **M** map of the world and its people; V look through the bag; left mouse shove; right mouse fighting stance and strafing, with the left one a blow. J emote, K fall, N be shoved, U be knocked down, T ragdoll,
 B mannequin, R reset, F3 what is being played. Controller: A jump, B crouch, X use (held: put down), Y other hand, LT stance, RT shove, LB strafe, L3 run, cross left inventory, Back the map,
 cross down look through the bag, Menu the pause. P and O: people.
-One key does one thing: every one goes through `App::press` (main.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).
+One key does one thing: every one goes through `Table::press` (seat.rs), also from the pad and the menu, and returns in words what came of it (shown by F3).
 F4 walks or flies. Flying: WASD + mouse, Shift fast, Space / Ctrl up / down. Arrow keys: height and direction of the sun.
 **Esc** pauses (`pause.rs`): nobody is stepped, `App::clock` stands, the picture alone goes on. Settings are the ones of the start screen (`front::OPTIONS`); the list of controls is `pause::CONTROLS`.
 **Debug** in it, or **F1**, opens the panel with every parameter (`ui_proto.rs`); the world goes on behind that one. Drag a slider, right-click to reset it, wheel to scroll, click a group title to fold it.
@@ -66,6 +66,41 @@ forest cover, tree line, rivers, temperature, moisture).
    through depth and the camera before. `TAA=0` gives the old path (80%, sharpening rebuild in post.wgsl). `still` draws 24 frames first
    so its picture is what the window shows after a moment.
 6. Bloom (6 mips, blur.wgsl), then post.wgsl: exposure, white balance, AgX tone curve, contrast, saturation, vignette, dither.
+
+## Views (2026-12-24; `view.rs`)
+- `Renderer` is the world: what is loaded, and what is written anew for every picture. `View` (the picture's size, targets and the picture before) and in it `Here` (what is kept round one eye:
+  land, relief and grass caches, surf, debris, shadows, light volumes) are what an eye has for itself. The rule: what one picture leaves behind for the next one of the same eye goes there, all else not.
+- `self.depth`, `self.near` and so on are read through `Deref`: they are those of the view that is being drawn.
+- `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
+  two builds of the program can be compared in it (`treeworld looks <list>`, `treeworld still`). One and the same build differs from run to run (up to 3 % of the pixels, a little), so take several runs of each and compare the
+  pairs. The driver as Mesa delivers it stops at its limit of 128 MB for a buffer; the head of `standin.py` says what it takes.
+
+## Two views in one picture (2026-12-24; `view.rs`, `Renderer::split`, `Renderer::frame_two`)
+- Both halves are whole pictures of half the size, drawn one after the other: the first is handed to the card before the second one is written. So whatever is written anew for every picture (`g`, the lists of
+  what is to be drawn, cascades of the lamps, people) is there once and shared. Only what a picture leaves for the next one of the same eye exists twice: the targets, the history of TAA, FSR and the rays,
+  exposure, and all of `Here`.
+- `Set` makes the second one. `Swap` knows for every texture and buffer of the first eye the one of the second, and the bind groups are made again from their descriptions with those (`Bound`). A new cache that
+  is one eye's own needs a line in `Here::other` or `View::half` (`twin`), and nothing else. What was forgotten shows in the test below.
+- Done once for both (`view::place() == 0` begins a moment, `view::last()` ends it): weather, wind, birds, animals, skinning, hair, clothes, the pictures of far people, the sea's waves, what is loaded.
+- Trees and the maps of the far land (`Forest`) are shared while both are within 7.1 km: the window lies in the middle between them. Farther apart the second one gets a window of its own.
+- `world::org` is one place for both, in the middle. A float is exact to 2 mm at 18 km from it and to 8 mm at 65 km: that is the limit for how far apart two may be.
+- Checked by `view::tests::two_halves_are_two_pictures` (a real picture, here with the software driver): the same camera twice gives the same halves, each half is the picture that eye has alone at that size,
+  also when the other one looks at something else. To the byte it is not: the order in which cells are noted down differs from run to run of one and the same program.
+
+## Two players (2026-12-24; `seat.rs`)
+- `Seat` is what somebody who plays has for themselves: camera, which way they go, talk, what stands near them. `Scene` is their person. Tasks for one of them are written for `Table::me`; `Table::turn` swaps the
+  two (`Table::second` does something for the second one and swaps back). `NpcManager::guest` holds the second person: they are drawn as a townsperson in full, but step as a player.
+- One world, one list of things: `Stage::lend` gives the things to whoever's turn it is. What the other one carries is `Place::Theirs`, so nobody takes it out of their hands. Bodies of the things that lie near
+  both are in the first player's physics only; the doors are moved for both by the first.
+- The second player joins with Menu on a second controller, or from the pause menu, and leaves in the same place. What they are and carry is in the same save (`two ...` lines; `Save::second`). A game without
+  them is written as before, and a program from before reads one with them, without them.
+- Pausing asks both: the menu opens in the half of whoever pressed it, and the world stands still when the other one agrees with the same button. Whoever has no controller any more has agreed.
+- One for both: the map (over the whole window), the hour, the view from above or over the shoulder. The first player's only: Debug, F1, flying (F4), wild animals and birds.
+- What a player steers is their person, or a thing they sit in: `Seat::ride` (`ride.rs`), one for each of the two. Whoever moves it makes a `Ride::new(which, at, turn, half)` and puts it there; every picture they read
+  `asks` (`Wish::wheel`, `Wish::gas`) and take what is in `pressed`, and write `at`, `turn` (it goes along its Z) and `vel`. The camera goes behind it by itself; with `eye` set, C or the right stick changes to the view from
+  the seat (those two keys are not passed on then). To get out: `ride = None`, then `Seat::behind`. The person
+  in it stands still meanwhile; that they sit is for whoever puts them there. `at` is moved along when `world::org` does.
+- Two people without a picture: `two_test.rs`.
 
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
 - `raw_land`: continents, hills, knolls, ridged mountains with ledges (slider `cliffs`). `terrain_h` cuts lakes and rivers into it.
@@ -565,8 +600,8 @@ It does not show what a picture looks like.
 - The game can read one world per start (`landmap::choose`, then `maps()` once). `WORLD=<folder>` goes before the choice of the start screen.
 
 ### People (2026-12-20; `worldsim/src/people.rs`, `people/*.rs`, `names.rs`, `people.html`; where it is going: `docs/PEOPLE_PLAN.md`)
-- The fourth part of making a world: 299 years from the first settlers (1727, `FIRST`) to New Year 2026. It reads only the files of the finished land, so a world of before can get people as well: in `worldsim/`,
-  `cargo run --release people <folder>` (three to five minutes; adds its files, changes none). The land is written with `world.part`, which becomes `world.json` when the people are done: stopped in between, only they
+- The fourth part of making a world: from the first settlers (1727, `FIRST`) to New Year of the year in which the game begins (`TODAY`, 1890 for now). It reads only the files of the finished land, so a world of before can get people as well: in `worldsim/`,
+  `cargo run --release people <folder>` (one minute until 1890, five to nine until 2026; adds its files, changes none). The land is written with `world.part`, which becomes `world.json` when the people are done: stopped in between, only they
   are made again. If anything goes wrong with them the world is finished without people.
 - `Sim::year` is one year: `hardship` (bad harvests, fire, floods), `spread` (sickness, day by day), `deaths`, `weddings`, `births`, `moves`, `ships`, `settle` (a group founds a new place), `empty`, `roads`, `work`.
   `count` works out how many a place can feed (`room`): fields within 3.2 km, fish, and for the city whoever works for people elsewhere (`grows.rs`).
@@ -595,15 +630,36 @@ It does not show what a picture looks like.
 - **For the simulation the city is one place** like a village is one. Only where something stands is different there: `Home::plot` and `Firm::plot` are the number of a room (`town.rooms`) and not of a plot (`in_town`, `in_rooms`).
   A business can have several rooms (`town.firms`). A home is one record from the day its house is built until that house comes down, whoever lives in it.
 - **Why it grows** (`grows.rs`): what the land and the ways out allow it to sell elsewhere (`BUYS` by year, times harbour, railway, motorway, ore, fields), how many that employs, and how many live off those (`mouths`). Is there more work than
-  people, ships and trains bring some; is there less, they go. Railway, university and motorway come when there are people enough for them, so in another year on every land. Nowhere is it written how large it has to be.
+  people, ships and trains bring some; is there less, they go. The railway comes from 1839 on, the university from 1866, the motorway from 1960, as soon as there are people enough for them.
+  What the country buys in each period is given (`BUYS`), and with it the rough size of a city of our time; how much of that one gets, and when, is for its land, harbour, railway and motorway to say.
 - **Where** (`lay.rs`, once at the founding): the easiest ways out to all sides over the land, a market where they meet, the old town inside its wall round it, villages along the roads and ways between them that become the ring road; then for later the
   line of the railway and the motorway, found on the land like the roads. `quarter.rs` opens the ground between them when it is needed, what lies nearest along the roads first: old ones with crooked lanes, later ones in blocks, estates with cul-de-sacs, works at
   the railway. A quarter gets its streets when the first house is built in it. `net.rs` holds streets and crossings; `faults` there says what crosses what.
+- **Everybody who drives gets everywhere and away again** (`flows` in show.rs; `City::cut_off` finds what is left, and `faults` names it). There are one-way lanes from 1925 on, and only where that cuts nobody off; before that all go both ways. Where the
+  streets of the old town become footways in 1974, those stay open without which something could not be reached. `parks`: room to stand at both kerbs, for carts first and for cars later.
+- **Fire** (`fires.rs`) goes from house to house: far among timber and thatch, hardly ever later. What the news tells has burnt: the homes are gone from the books and the city, and who lived there looks for others.
 - **What is built** (`build.rs`: the forms with sizes, years and storeys): along the front of a block, by what is asked for: a home, so many rooms for a business, a school for so many children. `renew.rs`: when the ground of a house is worth more
   than the house, it goes, those in it look for something else, and the larger one goes up (`House::after`, `why`; `Got::Razed` in the books).
 - `show.rs` makes the `City` of any day out of it: what stood, how the streets were paved and how wide, who had which unit. `Sim::plan_of(today)` is that with the people in it. `plan_wrong` holds the two against each other: 0 of each.
 - **Look at it:** in `worldsim/`, `cargo run --release plan <folder>` draws `plan.png` and `plan_middle.png` from `city.bin` and says what is in it. `plan <folder> <out> rough 1900` lets a town grow on that land by rough numbers in seconds, without
   people: for work on streets and houses.
+
+### Any year can be today (2026-12-25; `worldsim/src/people/living.rs`, `keep.rs`)
+- `TODAY` in people.rs is the year on whose first day a game begins if nobody says another one. For one world: `worldsim::make_until(seed, 1800, ..)`, `people::until(folder, .., 1800, ..)`, or `TODAY=1800 worldsim people <folder>`.
+  A world whose files have an old form is made again until the year it had (`book::year_of`). 1735 is the soonest, there is no latest.
+- **Nothing in the rules knows when the game began.** They go by the calendar (`YEARS`, 299: until then the curves are given, after it their last value holds; no new villages and roads after that), so the years before the game and those in it are the same thing.
+  A world made until 2026 and one made until 1800 that lived on until 2026 have the same people, events, businesses, rooms and streets. What can differ is where a house in a *village* stands: plots are laid out with as much room as is known
+  to be needed on the day it is done, and what comes later goes to the free ones (`Laid::later`; it lays out villages founded since as well, with their roads).
+  Whoever adds a rule keeps it that way: ask for the year, never for the beginning of the game; throw dice by the key of somebody (`Sim::dice(what, key, year)`), never by how many there are.
+- **On the disk** people.bin, lives.bin and city.bin show the morning of the first day. living.bin is everything the simulation knows on that morning, the town included (2 MB in 1800, some 60 MB in 2026). `worldsim on <folder> <year>` lets a
+  world live on and writes all of them anew for that year.
+- **The job cards may change** while somebody plays: the names of all cards, works, things and marks stand in front of what hangs on them (`Named` in lives.rs), and what has another number now is found by its name; what is gone drops
+  out. Kinds of business, wares and sicknesses may not (`form` in keep.rs): with others living.bin cannot be read, and the world is made anew. Whoever adds a field to the state raises `LIVING`.
+- **While it is played** (`Living`): `read` a world; `book(day)` is everything on the morning of a day, `city()` the streets and houses of it; `did` and `fell` are what the player did and whom he killed. It works a year out as a whole and shows as much of it as
+  has been. `goes_to(year, &mut |passed| ..)` lets years go by, tells of each and can be stopped after any of them. `write(file)` keeps it as it was on the last New Year and `Living::of(file, ..)` goes on from there: so a game that has come far
+  need not live through it all again when it is loaded.
+- **For the family line:** `year()` is the year that has begun, `new_year()` its first day in the days of the books. Whoever is to decide more in the books than `did` and `fell` do adds it beside those two: they are lists that `goes_on` looks into on its way through
+  the year (`Lives::deeds`, `Lives::falls`), and that is why a year with them comes out the same twice.
 
 ### Towns in the world (2026-12-20, 0.8.0; `towns.rs`, `homes.wgsl`)
 - `towns::load` runs before `landmap::load`: it reads people.bin (or makes the people again, `book`) and works out what stands today, with heights from the land (`Solid`: walls, roof; a bridge: a sloped deck). 0.2 s.

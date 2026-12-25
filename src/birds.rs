@@ -45,7 +45,7 @@ pub struct Kind {
     nrm: wgpu::TextureView,
     samp: wgpu::Sampler,
     meshes: Vec<(wgpu::Buffer, wgpu::Buffer, u32, f32)>, // points, indices, how many, up to which distance
-    bind: Vec<wgpu::BindGroup>,                          // drawn, and as a shadow in the two near maps
+    bind: Vec<crate::view::Bound>,                          // drawn, and as a shadow in the two near maps
     span: f32,
     speed: f32,
     bank: f32,
@@ -213,7 +213,7 @@ impl Kind {
             ]].concat(),
         })];
         for s in suns {
-            bind.push(d.create_bind_group(&wgpu::BindGroupDescriptor {
+            bind.push(landmap::bind(d, &wgpu::BindGroupDescriptor {
                 label: Some("bird shadow"),
                 layout: &pipes.shade.get_bind_group_layout(0),
                 entries: &[
@@ -319,8 +319,7 @@ pub struct Bird {
     pub root: Vec3,
     pub body: Vec3,
     pub fwd: Vec3,
-    was: Vec<[f32; 8]>, // its bones in the frame before
-    was_from: Vec3,     // and where they count from
+    was: [(Vec<[f32; 8]>, Vec3); 2], // its bones in the frame before of each eye (view.rs), and where they count from
 }
 impl Bird {
     fn dice(&mut self) -> f32 {
@@ -452,7 +451,7 @@ impl Birds {
         let usual = k.heights[0] + (k.heights[1] - k.heights[0]) * 0.3;
         let mut b = Bird {
             kind, size: 1.0, mind: if high > 0.0 { Mind::Roam } else { Mind::Rest }, at, yaw, clip, t: 0.0, bank: 0.0, rise: 0.0, home: at,
-            high: if high > 0.0 { high } else { usual }, until: 0.0, out: false, gate: None, mix: (0, 0.0, 0.0), off: Vec3::ZERO, swing: 0.0, face: yaw, seat: None, hold: 0.0, asked: false, seed: seed.wrapping_mul(2654435761) | 1, age: 0.0, root: at, body: at, fwd: Vec3::Z, was: vec![], was_from: Vec3::ZERO,
+            high: if high > 0.0 { high } else { usual }, until: 0.0, out: false, gate: None, mix: (0, 0.0, 0.0), off: Vec3::ZERO, swing: 0.0, face: yaw, seat: None, hold: 0.0, asked: false, seed: seed.wrapping_mul(2654435761) | 1, age: 0.0, root: at, body: at, fwd: Vec3::Z, was: Default::default(),
         };
         b.size = 0.95 + 0.10 * b.dice();
         b.t = b.dice() * k.clips[clip].secs() * 0.9;
@@ -518,9 +517,10 @@ impl Birds {
         self.flocks.recentre(by);
         self.fauna.recentre(by);
         for b in &mut self.all {
-            for p in [&mut b.at, &mut b.home, &mut b.root, &mut b.body, &mut b.was_from] {
+            for p in [&mut b.at, &mut b.home, &mut b.root, &mut b.body] {
                 *p += by;
             }
+            b.was.iter_mut().for_each(|w| w.1 += by);
             if let Some(s) = &mut b.seat {
                 s.foot += by;
             }
@@ -810,16 +810,17 @@ impl Birds {
             let mine = n * BONES..n * BONES + nb.min(BONES);
             let now = bones[mine.clone()].to_vec();
             // seen for the first time, or put somewhere else: it has no way behind it
-            let step = b.was_from - from;
-            let same = b.was.len() == now.len() && (0..3).all(|k| (b.was[0][4 + k] + step[k] - now[0][4 + k]).abs() < 2.0);
+            let was = &mut b.was[crate::view::place()];
+            let step = was.1 - from;
+            let same = was.0.len() == now.len() && (0..3).all(|k| (was.0[0][4 + k] + step[k] - now[0][4 + k]).abs() < 2.0);
             if same {
-                for (o, w) in before[mine].iter_mut().zip(&b.was) {
+                for (o, w) in before[mine].iter_mut().zip(&was.0) {
                     *o = [w[0], w[1], w[2], w[3], w[4] + step.x, w[5] + step.y, w[6] + step.z, 0.0];
                 }
             } else {
                 before[mine].copy_from_slice(&now);
             }
-            (b.was, b.was_from) = (now, from);
+            *was = (now, from);
             let (y, wet) = floor(b.body.x, b.body.z);
             let s = |a: f32, b: f32, x: f32| { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
             let ride = if wet && y < 1.0 { s(0.05, 3.0, y - land(b.body.x, b.body.z).0) * (1.0 - s(0.2, 2.5, b.root.y - y)) } else { 0.0 };

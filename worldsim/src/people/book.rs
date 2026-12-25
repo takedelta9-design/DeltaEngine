@@ -415,7 +415,8 @@ impl Book {
     pub fn case(&self, k: u32) -> Ill {
         let c = |j: usize| self.d[self.at.case + j * self.cases + k as usize];
         let (a, b) = (c(2), c(3));
-        let day = (a & 0x1_ffff) as i32;
+        let from = self.strains[(a >> 17 & 16383) as usize].from;
+        let day = from + ((a as i32 - from) & 0x1_ffff);
         Ill { who: c(0), by: c(1), day, shows: day + (b & 63) as i32, ends: day + (b >> 6 & 255) as i32, strain: a >> 17 & 16383, how: b >> 14 & 15, dies: a >> 31 == 1, place: b >> 18 }
     }
     // the cases that are open on a day
@@ -631,6 +632,10 @@ impl Book {
             ""
         }
     }
+    // what somebody has in their purse, in years' pay, just as the books have it
+    pub fn purse(&self, p: u32) -> f32 {
+        f32::from_bits(self.pe(10, p))
+    }
     // what happened: the day, what, where, to whom, with whom
     fn event(&self, e: u32) -> (i32, u32, u32, u32, u32) {
         let c = |k: usize| self.d[self.at.event + k * self.events + e as usize];
@@ -643,7 +648,7 @@ impl Book {
         let from = c.partition_point(|d| (*d as i32) < day);
         (from..self.events).map(|e| self.event(e as u32)).take_while(|e| e.0 == day).filter(|e| e.1 == Kind::Wed as u32).map(|e| (e.3, e.4)).collect()
     }
-    fn partners(&self, p: u32) -> Vec<u32> {
+    pub fn partners(&self, p: u32) -> Vec<u32> {
         self.happened.of(p).iter().map(|e| self.event(*e)).filter(|e| e.1 == Kind::Wed as u32).map(|e| if e.3 == p { e.4 } else { e.3 }).collect()
     }
     fn dies(&self, p: u32) -> String {
@@ -932,7 +937,7 @@ impl Book {
                 lead.push(s(format!(" Owns {}{}{}.", if at.owner == p { if more.len() == 1 { "another house".into() } else { format!("{} more houses", more.len()) } } else { count(more.len(), "house", "houses") }, if at.owner == p { "" } else { " somewhere else" },
                     if let_ == 0 { String::new() } else { format!(", and gets {} a month in rent", crowns(more.iter().map(|h| self.held(*h).rent).sum::<f32>() / 12.0)) })));
             }
-            let purse = f32::from_bits(self.pe(10, p)) + more.iter().map(|h| self.held(*h).worth).sum::<f32>() / CROWNS;
+            let purse = self.purse(p) + more.iter().map(|h| self.held(*h).worth).sum::<f32>() / CROWNS;
             lead.push(s(if purse > 3.0 { " Rich, by the measure of the place." } else if purse > 1.4 { " Has something put aside." } else if purse < 0.15 { " Lives from hand to mouth." } else { "" }));
         }
         let (all, living) = self.after(p);
@@ -1110,6 +1115,7 @@ impl Book {
                 Got::Given => vec![s("The parish gives it to "), who, s(".")],
                 Got::Fell => vec![s("It falls down.")],
                 Got::Razed => vec![s("It comes down: something else is built there.")],
+                Got::Burnt => vec![s("It burns down.")],
                 Got::Let => vec![who, s(format!(" rents it for {} a month.", month(d.price)))],
                 Got::Rent => {
                     let n = (0..i).rev().take_while(|k| rent(*k).is_some()).count();
@@ -1360,4 +1366,4 @@ impl Page {
 
 #[cfg(test)]
 #[path = "sane.rs"]
-mod sane;
+pub(super) mod sane;

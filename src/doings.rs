@@ -186,6 +186,22 @@ impl Show {
     }
 }
 
+// Where each of the dead lies: a new grave takes the place of the oldest one, only those of whoever was played stay (there have to be fewer of them
+// than places)
+fn rows(dead: &[(i32, u32)], room: usize, stay: &[u32]) -> Vec<(usize, (i32, u32))> {
+    let (mut o, mut at) = (vec![None; room], 0);
+    for g in dead {
+        while o[at].is_some_and(|(_, p)| stay.contains(&p)) {
+            at = (at + 1) % room;
+        }
+        o[at] = Some(*g);
+        at = (at + 1) % room;
+    }
+    let mut l: Vec<_> = o.into_iter().enumerate().filter_map(|(k, g)| Some((k, g?))).collect();
+    l.sort_unstable_by_key(|g| g.1);
+    l
+}
+
 impl Show {
     // what one can read there: who lies in a grave, whose house it will be
     fn signs(&self, b: &Book) -> Vec<(DVec2, f32, String)> {
@@ -534,12 +550,13 @@ impl<'a> Make<'a> {
                 }
             }
         }
+        let stay = crate::today::before();
         for (place, plot) in self.t.graves.iter().enumerate().filter_map(|(i, g)| Some((i, (*g)?))) {
             let Some(l) = dead.get_mut(place) else { continue };
             l.sort_unstable();
             let room = works::room_for(&plot).max(1);
-            let l: Vec<works::Grave> = l.iter().enumerate().skip(l.len().saturating_sub(room))
-                .map(|(i, (d, p))| works::Grave { who: *p, row: i % room, days: b.today - d - LONG, loved: mix(*p, 31) % 3 == 0 && b.kin(*p).iter().any(|k| self.lives(*k).is_some_and(|l| l.0 == place as u32)) }).collect();
+            let l: Vec<works::Grave> = rows(l, room, &stay[..stay.len().min(room / 2)]).into_iter()
+                .map(|(row, (d, p))| works::Grave { who: p, row, days: b.today - d - LONG, loved: mix(p, 31) % 3 == 0 && b.kin(p).iter().any(|k| self.lives(*k).is_some_and(|l| l.0 == place as u32)) }).collect();
             for g in l.iter().filter(|g| g.days == 0) {
                 self.burial(place as u32, &plot, g, &l);
             }
@@ -712,8 +729,8 @@ fn words(b: &Book, who: u32, p: &Part, hour: f32) -> Option<String> {
 // ---------------------------------------------------------------- the thread that makes what is seen of it
 const FAR: f32 = 430.0;
 // now and then: how late it is, and where the player is (from the middle of the world)
-pub fn tick(hour: f32, here: DVec2) {
-    static ASK: Mutex<Option<mpsc::Sender<(f32, DVec2)>>> = Mutex::new(None);
+pub fn tick(hour: f32, here: Vec<DVec2>) {
+    static ASK: Mutex<Option<mpsc::Sender<(f32, Vec<DVec2>)>>> = Mutex::new(None);
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     // (nothing of it changes faster: four times a second is enough)
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
@@ -722,7 +739,7 @@ pub fn tick(hour: f32, here: DVec2) {
     }
     *last = Some(std::time::Instant::now());
     let mut ask = ASK.lock().unwrap_or_else(|e| e.into_inner());
-    if ask.as_ref().is_some_and(|a| a.send((hour, here)).is_ok()) {
+    if ask.as_ref().is_some_and(|a| a.send((hour, here.clone())).is_ok()) {
         return;
     }
     let (tx, rx) = mpsc::channel();
@@ -733,16 +750,16 @@ pub fn tick(hour: f32, here: DVec2) {
             while let Ok(b) = rx.try_recv() {
                 a = b;
             }
-            show(a.0, a.1);
+            show(a.0, &a.1);
         }
     };
     *ask = std::thread::Builder::new().name("doings".into()).spawn(work).ok().map(|_| tx);
 }
-pub fn show(hour: f32, here: DVec2) {
+pub fn show(hour: f32, here: &[DVec2]) {
     let (Some(b), Some(t)) = (towns::people(), towns::get()) else { return };
     let Some(d) = of(&b) else { return };
     let old = works::laid();
-    let mut near: Vec<(f32, &Show)> = d.shows.iter().map(|s| (off(here, s.at).length(), s)).filter(|s| s.0 < FAR + if old.iter().any(|g| g.key == s.1.key) { 40.0 } else { 0.0 }).collect();
+    let mut near: Vec<(f32, &Show)> = d.shows.iter().map(|s| (here.iter().map(|h| off(*h, s.at).length()).fold(f32::MAX, f32::min), s)).filter(|s| s.0 < FAR + if old.iter().any(|g| g.key == s.1.key) { 40.0 } else { 0.0 }).collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut other = false;
     let mut l: Vec<Arc<works::Group>> = vec![];
@@ -764,4 +781,23 @@ pub fn show(hour: f32, here: DVec2) {
 // whether one could walk into it: a house of the list, as `inside` knows it (for whoever lives in one that is not finished yet)
 pub fn stands(k: u32) -> bool {
     k < GROUND && inside::make(k).is_some()
+}
+
+#[cfg(test)]
+mod graves {
+    use super::rows;
+    // thirty dead and room for eight: the last ones lie there, and those who were played since they died, each where they always lay
+    #[test]
+    fn graves_that_stay() {
+        let all: Vec<(i32, u32)> = (0..30).map(|k| (k as i32 * 100, k)).collect();
+        let who = |n: usize, stay: &[u32]| rows(&all[..n], 8, stay).into_iter().map(|g| (g.0, g.1.1)).collect::<Vec<_>>();
+        assert_eq!(who(5, &[]), (0..5).map(|k| (k as usize, k)).collect::<Vec<_>>());
+        assert_eq!(who(30, &[]), (22..30).map(|k| (k as usize % 8, k)).collect::<Vec<_>>(), "as it was without anybody played");
+        let l = who(30, &[3, 12]);
+        assert!(l.len() == 8 && l.contains(&(3, 3)) && l.iter().any(|g| g.1 == 12), "{l:?}");
+        for n in 13..30 {
+            let (a, b) = (who(n, &[3, 12]), who(n + 1, &[3, 12]));
+            assert_eq!(a.iter().filter(|g| !b.contains(g)).count(), 1, "one goes for the new one, nobody moves: {a:?} {b:?}");
+        }
+    }
 }
