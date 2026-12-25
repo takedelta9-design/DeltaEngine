@@ -636,7 +636,7 @@ impl Sim<'_> {
         for i in 0..self.living.len() {
             let p = self.living[i];
             let m = &self.lives.minds[p as usize];
-            if self.all[p as usize].died != ALIVE || self.all[p as usize].job == NONE || m.card == NO || m.feel[FEAR] < 0.4 && m.lame < 0.5 {
+            if self.all[p as usize].died != ALIVE || self.all[p as usize].job == NONE || !self.has_time(p) || m.card == NO || m.feel[FEAR] < 0.4 && m.lame < 0.5 {
                 continue;
             }
             let mut d = self.dice(0xafa1d, self.key(p), self.year);
