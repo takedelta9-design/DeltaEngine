@@ -366,6 +366,22 @@ fn fs_car(in: CV, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> 
             s = plain(in.col.rgb, n, 0.3); coat = 0.7;
             s.glow = in.col.rgb * 3.0 * f32(lamps & L_HEAD) * (0.3 + 0.7 * step(0.55, vnoise(in.uv.xy * 14.0)));
         }
+        case 24u: {
+            // short hair: it lies along the body, lighter at the flanks and the belly, worn dull where the harness rubs; no two are alike
+            let which = hash_u(c.id * 31u + select(0u, 7u, in.at.x > 0.2 && m.helm.w > 0.0));
+            let q = in.at + f32(which & 255u);
+            let spots = vnoise(vec2<f32>(q.z * 15.0, q.y * 15.0 + in.at.x * 9.0));
+            let wide = vnoise(vec2<f32>(q.z * 2.3 + in.at.x * 2.0, q.y * 2.9));
+            let hair = vnoise(vec2<f32>(q.z * 38.0 + q.y * 12.0, q.y * 330.0 + q.x * 210.0)) * 0.6 + vnoise(vec2<f32>(q.z * 90.0, q.y * 700.0 + q.x * 500.0)) * 0.4;
+            let fine_near = 1.0 - smoothstep(4.0, 14.0, dist);
+            let under = smoothstep(1.16, 0.84, in.at.y) * smoothstep(0.78, 0.90, in.at.y);
+            var col = in.col.rgb * mix(0.72, 1.28, f32((which >> 8u) & 255u) / 255.0) * (0.74 + 0.40 * wide + 0.16 * spots + 0.45 * under);
+            col *= 1.0 + (hair - 0.5) * 0.75 * fine_near;
+            // light catches the tips where one looks along them
+            col *= 1.0 + 0.9 * pow(1.0 - max(-dot(n, d), 0.0), 3.0);
+            s = plain(mix(col, mud, dirt * 0.6), normalize(n + (vec3<f32>(hair, spots, wide) - 0.5) * vec3<f32>(0.22, 0.16, 0.12)), 0.74);
+            s.ao = in.uv.z;
+        }
         default: { s.rough = 0.55; }
     }
     if (!front && kind != 17u) { s.n = -n; n = -n; s.ao *= 0.6; }
