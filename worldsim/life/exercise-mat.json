@@ -1,5 +1,6 @@
 {
   "thing": "exercise mat", "looks": "exercise mat", "room": "bedroom", "about": "Bought in January.",
+  "years": [1968, 9999],
   "price": 3, "lasts": 8, "shares": 0.45, "love": { "bold": 0.3, "hard": 0.5 },
   "offers": [
     { "id": "exercise", "says": "does exercises on the mat", "counts": "sport", "takes": [15, 30], "usual": [[6, 10], [16, 21]], "gives": { "fun": 0.08 }, "joy": 0.18, "every": 48, "urge": 0.12, "strain": 0.9, "draw": { "hard": 0.7, "bold": 0.2 }, "skill": "sport", "learns": 0.01, "feel": { "by": 0.06, "hours": 4, "says": "did something for the body" }, "more": [{ "if": "person.sleep", "from": 0.5, "to": 0.2, "times": 0.2 }] }

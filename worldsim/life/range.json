@@ -1,0 +1,18 @@
+{
+  "thing": "range", "looks": "coal range", "room": "kitchen", "about": "A black iron monster that wants coal and blacking, and makes the kitchen the only warm room.",
+  "years": [1840, 1978], "spreads": 50, "from": 0.12, "unless": ["cooker"], "price": 80, "lasts": 40,
+  "offers": [
+    { "id": "light the range", "says": "rakes out the ashes and lights the range", "counts": "housework", "takes": [10, 18], "hours": [[3.5, 11]], "every": 18, "urge": 0.6, "once": true, "gives": { "comfort": 0.08 }, "home": { "fuel": -0.35, "dirt": 0.03 }, "draw": { "hard": 0.4 } },
+    {
+      "id": "cook on the range", "as": "cook", "says": "cooks {what}", "counts": "cooking", "takes": [38, 62], "usual": [[10.5, 13], [16.5, 20]], "whole": true,
+      "gives": { "comfort": -0.04 }, "joy": 0.1, "draw": { "warm": 0.35, "hard": 0.2 }, "skill": "cooking", "learns": 0.006, "home": { "dishes": 1.6, "rubbish": 0.05, "dirt": 0.02, "water": -0.5, "fuel": -0.15 },
+      "every": 20, "urge": 0.5, "once": true, "then": "eat a meal",
+      "what": [{ "name": "boiled beef with cabbage", "hard": 0.2, "good": 0.65, "takes": 1.4, "groceries": 1.2 }, { "name": "pea soup with a ham bone", "good": 0.5, "groceries": 0.7 }, { "name": "herring and potatoes", "takes": 0.8, "good": 0.5 }, { "name": "liver and onions", "takes": 0.7, "hard": 0.2, "good": 0.5 }, { "name": "a meat pie", "takes": 1.5, "hard": 0.5, "good": 0.85, "groceries": 1.2 }, { "name": "bread pudding", "good": 0.45, "groceries": 0.6 }, { "name": "potato soup", "takes": 0.8, "good": 0.4, "groceries": 0.7 }, { "name": "sausages and mashed potato", "takes": 0.9, "good": 0.55 }, { "name": "the rest of Sunday's roast with gravy", "takes": 0.7, "good": 0.6 }],
+      "wrong": [{ "p": 0.05, "says": "burnt the bottom of the pot, and it is tasted", "feel": -0.1, "hours": 3, "home": { "rubbish": 0.05 } }, { "p": 0.012, "says": "burnt a hand on the range", "feel": -0.12, "hours": 8, "gives": { "comfort": -0.2 } }]
+    },
+    { "id": "bake bread", "says": "bakes {what}", "counts": "cooking", "takes": [70, 120], "usual": [[6, 15]], "joy": 0.08, "every": 80, "urge": 0.3, "once": true, "draw": { "warm": 0.3, "hard": 0.4 }, "skill": "cooking", "learns": 0.01, "home": { "groceries": 4, "dishes": 1, "fuel": -0.2, "water": -0.3 }, "feel": { "by": 0.06, "hours": 4, "says": "the kitchen smells of bread" }, "what": [{ "name": "bread for the next days" }, { "name": "two loaves and a plum cake" }], "wrong": [{ "p": 0.05, "says": "the dough did not rise", "feel": -0.1, "hours": 4 }] },
+    { "id": "sit by the range", "says": "sits in the kitchen with the feet at the range", "counts": "rest", "takes": [20, 45], "usual": [[17, 24]], "gives": { "comfort": 0.35, "fun": 0.06, "company": 0.02 }, "joy": 0.3, "join": 5, "draw": { "hard": -0.2 }, "more": [{ "if": "warm", "from": 20, "to": 2, "times": 1.8 }] },
+    { "id": "tell the day", "says": "tells {what} in the warm kitchen", "counts": "company", "takes": [20, 45], "usual": [[17.5, 23]], "gives": { "fun": 0.3, "company": 0.15 }, "joy": 0.28, "join": 8, "every": 30, "draw": { "warm": 0.5, "bold": 0.3 }, "more": [{ "if": "home.others", "from": 1, "to": 0, "times": 0 }], "what": [{ "name": "what happened at work" }, { "name": "what the neighbour said about the vicar" }, { "name": "a ghost story" }, { "name": "how it was when they were small" }] },
+    { "id": "black the range", "says": "blacks the range until it shines", "counts": "housework", "takes": [25, 45], "usual": [[7, 12]], "hours": [[6, 16]], "every": 160, "urge": 0.3, "once": true, "joy": -0.12, "strain": 0.4, "draw": { "hard": 0.6 } }
+  ]
+}

@@ -1,8 +1,9 @@
 {
   "thing": "wardrobe", "looks": "wardrobe", "room": "bedroom", "each": "bedroom", "about": "Too full, and nothing to put on.",
-  "price": 45, "lasts": 25,
+  "years": [1780, 9999], "spreads": 150, "price": 45, "lasts": 25,
   "offers": [
-    { "id": "get dressed", "says": "gets dressed", "counts": "washing", "takes": [5, 14], "hours": [[4, 16]], "every": 20, "urge": 0.55, "whole": true, "join": 1, "gives": { "wash": 0.03 }, "home": { "laundry": 0.7 } },
-    { "id": "sort the wardrobe", "says": "sorts out the wardrobe", "counts": "housework", "takes": [30, 60], "usual": [[10, 18]], "every": 2400, "urge": 0.3, "joy": -0.05, "draw": { "hard": 0.5 } }
+    { "id": "get dressed", "years": [1950, 9999], "says": "gets dressed", "counts": "washing", "takes": [5, 14], "hours": [[4, 16]], "every": 20, "urge": 0.55, "whole": true, "join": 1, "gives": { "wash": 0.03 }, "home": { "laundry": 0.7 } },
+    { "id": "put on the clothes", "years": [0, 1949], "says": "gets dressed", "counts": "washing", "takes": [6, 14], "hours": [[3.5, 16]], "every": 20, "urge": 0.55, "whole": true, "join": 1, "home": { "laundry": 0.3 } },
+    { "id": "sort the wardrobe", "years": [1955, 9999], "says": "sorts out the wardrobe", "counts": "housework", "takes": [30, 60], "usual": [[10, 18]], "every": 2400, "urge": 0.3, "joy": -0.05, "draw": { "hard": 0.5 } }
   ]
 }

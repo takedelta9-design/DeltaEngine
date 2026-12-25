@@ -1,0 +1,6 @@
+{
+  "place": "dance floor", "at": ["Restaurant"], "years": [0, 1965], "shut": ["monday", "tuesday", "wednesday", "thursday", "friday", "sunday"], "about": "On Saturdays the tables go to the wall, and whoever has a fiddle or an accordion is somebody.",
+  "offers": [
+    { "id": "dance at the inn", "says": "dances at {place}", "counts": "out", "takes": [90, 160], "hours": [[18, 23.5]], "gives": { "fun": 0.6, "company": 0.3, "wash": -0.1 }, "joy": 0.35, "costs": 0.8, "every": 300, "urge": 0.15, "strain": 0.5, "join": 12, "draw": { "bold": 0.4, "warm": 0.4 }, "more": [{ "if": "person.age", "from": 28, "to": 50, "times": 0.25 }], "feel": { "by": 0.1, "hours": 12, "says": "danced until the shoes gave out" }, "wrong": [{ "p": 0.03, "says": "stepped on somebody's foot, and it was the baker's wife", "feel": -0.06, "hours": 5 }] }
+  ]
+}

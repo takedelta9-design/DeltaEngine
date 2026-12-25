@@ -1,7 +1,9 @@
 // What somebody does and why, in words; and whole days of a household, told so that somebody else would want to read them.
 use super::books::{Town, NONE};
+use super::cards::As;
 use super::*;
-use crate::people::book::{day_of, year, Book, To};
+use super::books::calendar;
+use crate::people::book::{day_of, Book, To};
 use std::path::Path;
 
 // something somebody did: from when to when, and why. `dull`: the reason is nothing anybody would ask about
@@ -34,6 +36,8 @@ impl Life {
         if t.contains("{thing}") {
             t = t.replace("{thing}", h.things.get(step.thing as usize).map_or("something", |q| c.all[q.card as usize].name.as_str()));
         }
+        // (on the way `what` is how: 1 with what they have at home)
+        t = t.replace("{goes}", if x.does != As::Way || step.what == 0 { "goes" } else if h.rides == home::BICYCLE { "cycles" } else { "drives" });
         t = t.replace("to {place}", &if step.spot == h.spot { "home".into() } else { format!("to {}", self.place(i, step.spot)) }).replace("{place}", &self.place(i, step.spot));
         // the cards say "their" of everybody
         let (his, him) = if self.souls[i].woman { ("her", "herself") } else { ("his", "himself") };
@@ -68,7 +72,7 @@ impl Life {
                 [["very hungry", "hungry", "could eat something"], ["can hardly keep the eyes open", "tired", "a little tired"], ["it is urgent", "has to", "to be on the safe side"], ["cannot stand the own smell any more", "does not feel clean", "likes to be clean"], ["lonely", "has not talked to anybody for a while", "likes company"], ["bored stiff", "bored", "for fun"], ["everything aches", "wants to sit comfortably", "to rest a little"], ["needs to be alone for once", "wants some peace", "likes the quiet"]][k as usize][much].into()
             }
             Why::Due => "it is time for it again".into(),
-            Why::Home(k) => match k as usize { GROCERIES => "there is hardly anything left to eat at home".into(), DISHES => "the dirty dishes pile up".into(), LAUNDRY => "clean clothes are running out".into(), WET => "wet washing does not dry in a heap".into(), DIRT => "cannot stand the dirt any longer".into(), RUBBISH => "the bin is full".into(), _ => "it is broken".into() },
+            Why::Home(k) => match k as usize { GROCERIES => "there is hardly anything left to eat at home".into(), DISHES => "the dirty dishes pile up".into(), LAUNDRY => "clean clothes are running out".into(), WET => "wet washing does not dry in a heap".into(), DIRT => "cannot stand the dirt any longer".into(), RUBBISH => "the bin is full".into(), WATER => "the buckets are nearly empty".into(), FUEL => "there is hardly anything left to burn".into(), _ => "it is broken".into() },
             Why::Joy => if s.to[d.step.offer as usize].taste > 0.45 { "loves it".into() } else { "feels like it".into() },
             Why::Habit => "as always at this hour".into(),
             Why::Child(k) => self.home(i).children.get(k as usize).map_or("for the child".into(), |c| match cards().offers[d.step.offer as usize].tends {
@@ -150,7 +154,7 @@ impl Life {
             if (x.at - 210).div_euclid(DAY) != day {
                 day = (x.at - 210).div_euclid(DAY);
                 let noon = day * DAY + 780;
-                o += &format!("\n{}, {}, year {}: {:.0} degrees{}\n", WEEK[day.rem_euclid(7) as usize], day_of(day), year(day), self.warm(noon), if self.rains(noon) { ", rain" } else { "" });
+                o += &format!("\n{}, {} {}: {:.0} degrees{}\n", WEEK[day.rem_euclid(7) as usize], day_of(day), calendar(day), self.warm(noon), if self.rains(noon) { ", rain" } else { "" });
             }
             let name = if only.is_some() { String::new() } else { format!("{} ", self.souls[x.who as usize].name) };
             let small = |x: &Line| x.kind == Kind::Did && x.dull && x.till - x.at < 13 && c.offers[x.offer as usize].does != As::Work;
@@ -175,7 +179,7 @@ impl Life {
             k += 1;
             // the way there is part of what is done there
             let next = l.get(k).filter(|n| n.who == x.who);
-            if x.kind == Kind::Walk && next.is_some_and(|n| n.kind != Kind::Walk && x.text.strip_prefix("goes to ").is_some_and(|p| n.text.contains(p) || p == "home")) && x.till - x.at < 25 {
+            if x.kind == Kind::Walk && next.is_some_and(|n| n.kind != Kind::Walk && x.text.split_once(" to ").map(|p| p.1).is_some_and(|p| n.text.contains(p) || p == "home")) && x.till - x.at < 25 {
                 continue;
             }
             let long = if x.till - x.at < 3 || matches!(x.kind, Kind::Note | Kind::Up | Kind::Bed) { String::new() } else { format!(", {}", long((x.till - x.at) as f32)) };
@@ -192,16 +196,22 @@ fn find(b: &Book, w: &str) -> Option<u32> {
     b.search(w, 40).into_iter().find_map(|(_, _, to)| match to { To::Person(p) if b.alive(p) && b.age(p, b.today) >= 18 => Some(p), _ => None })
 }
 pub fn command(a: &[String]) -> Result<String, String> {
-    let [folder, who, rest @ ..] = a else { return Err("worldsim live <folder of a world> <person: number or name> [days] [all]".into()) };
-    let b = Book::read(Path::new(folder)).ok_or(format!("{folder}: nobody lives there"))?;
+    let [folder, who, rest @ ..] = a else { return Err("worldsim live <folder of a world, or a year: a town made up for it> <person: number or name> [days] [all]".into()) };
+    let made = folder.parse::<i32>().ok().filter(|y| (1700..2200).contains(y) && !Path::new(folder).exists());
+    let book = || Book::read(Path::new(folder)).ok_or(format!("{folder}: nobody lives there"));
+    let days: i32 = rest.first().and_then(|d| d.parse().ok()).unwrap_or(7);
     if who == "count" {
         let n = |k: usize, usual: usize| rest.get(k).and_then(|d| d.parse().ok()).unwrap_or(usual);
-        return Ok(sums::count(&mut Life::new(&sums::many(&b, n(0, 1000))), n(1, 30) as i32).text());
+        let town = if let Some(y) = made { Town::made_up_in(7, n(0, 1000), y) } else { sums::many(&book()?, n(0, 1000)) };
+        return Ok(sums::count(&mut Life::new(&town), n(1, 30) as i32).text());
     }
-    let p = find(&b, who).ok_or(format!("nobody alive is called {who}"))?;
-    let days: i32 = rest.first().and_then(|d| d.parse().ok()).unwrap_or(7);
-    let place = b.house(b.home(p)).place;
-    let town = Town::of(&b, &Town::place(&b, place));
+    let (town, p) = if let Some(y) = made {
+        (Town::made_up_in(7, 300, y), who.parse().map_err(|_| "in a made-up town somebody is a number")?)
+    } else {
+        let b = book()?;
+        let p = find(&b, who).ok_or(format!("nobody alive is called {who}"))?;
+        (Town::of(&b, &Town::place(&b, b.house(b.home(p)).place)), p)
+    };
     let mut l = Life::new(&town);
     let i = l.of(p).ok_or("they have no home, or are not grown up")?;
     for j in l.home(i).who.clone() {

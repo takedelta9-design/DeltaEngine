@@ -1,0 +1,6 @@
+{
+  "place": "music hall", "people": 2000, "years": [1845, 1932], "shut": ["sunday"], "about": "Smoke, songs everybody sings along with, and a lady who can bend an iron bar.",
+  "offers": [
+    { "id": "see the show", "says": "sees {what} at the music hall", "counts": "out", "takes": [110, 150], "hours": [[17.5, 21]], "whole": true, "gives": { "fun": 0.55, "company": 0.12 }, "joy": 0.45, "costs": 1.6, "every": 260, "urge": 0.4, "join": 6, "draw": { "bold": 0.4, "warm": 0.2 }, "more": [{ "if": "day", "from": 5, "to": 3, "times": 0.4 }, { "if": "person.age", "from": 35, "to": 70, "times": 0.5 }], "feel": { "by": 0.08, "hours": 10, "says": "is still humming the last song" }, "what": [{ "name": "a comic singer" }, { "name": "a man who saws a lady in half", "years": [1921, 1932] }, { "name": "an evening of acrobats" }, { "name": "a play with two murders" }] }
+  ]
+}

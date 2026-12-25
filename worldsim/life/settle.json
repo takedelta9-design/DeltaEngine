@@ -1,0 +1,8 @@
+{
+  "thing": "settle", "looks": "wooden bench with a high back", "room": "living", "about": "Hard, but it stands by the wall that is warm.",
+  "years": [0, 1945], "unless": ["sofa"], "price": 8, "lasts": 50,
+  "offers": [
+    { "id": "rest on the settle", "says": "stretches out on the settle", "counts": "rest", "takes": [12, 30], "gives": { "comfort": 0.3, "quiet": 0.08 }, "joy": 0.18, "draw": { "hard": -0.4 }, "more": [{ "if": "person.comfort", "from": 0.4, "to": 0.8, "times": 0.5 }] },
+    { "id": "doze on the settle", "says": "falls asleep on the settle", "counts": "sleep", "takes": [20, 45], "hours": [[11, 19]], "gives": { "sleep": 0.1, "comfort": 0.12 }, "joy": 0.05, "more": [{ "if": "person.age", "from": 50, "to": 75, "times": 2 }, { "if": "person.sleep", "from": 0.35, "to": 0.6, "times": 0.05 }] }
+  ]
+}

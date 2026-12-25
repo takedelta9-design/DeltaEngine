@@ -1,6 +1,6 @@
 // What the books know of somebody, as far as a day needs it: who lives in which home, where they work and from when to when, who is ill, how well off
 // they are. Everything else in this folder works on what stands here, so it can be tried without a world.
-use super::{DAY, T};
+use super::{by_year, DAY, T};
 use crate::grid::{hash, unit};
 use crate::people::book::{Bit, Book, To};
 use crate::people::jobs;
@@ -25,7 +25,8 @@ pub struct Known {
 pub struct Work { pub firm: u32, pub title: String, pub boss: bool, pub trade: usize, pub shift: Shift, pub hard: f32 }
 // `days`: 0 the five days of the week, else five (or so many) out of seven, and not the same for everybody. From and how long, in minutes of the day
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Shift { pub from: T, pub long: T, pub days: u8, pub key: u32 }
+// `short`: how long on a Saturday, if not as long as on other days. `off`: how many weeks of the year are free
+pub struct Shift { pub from: T, pub long: T, pub days: u8, pub key: u32, pub short: T, pub off: u8 }
 #[derive(Clone, Debug)]
 pub struct House { pub home: u32, pub part: usize, pub at: (f32, f32), pub owner: u32, pub rent: f32, pub worth: f32, pub who: Vec<Known> }
 #[derive(Clone, Debug)]
@@ -42,20 +43,41 @@ impl Shift {
             0 => week < 5,
             // six days a week, one of them free
             6 => week < 6 && week != (self.key >> 5) as i32 % 6,
+            7 => week < 6,
+            // six out of seven, and not the same for everybody
+            8 => (day + (self.key >> 7) as i32 % 7).rem_euclid(7) < 6,
             n => (day + (self.key >> 7) as i32 % 7).rem_euclid(7) < n as i32,
         };
-        // five weeks of a year off: two in summer, the others whenever
+        // five weeks of a year off: two in summer, the others whenever. There were years with Christmas and New Year's Day and nothing else
         let (of_year, own) = (day.rem_euclid(365) / 7, (self.key >> 11) as i32);
-        // (the week of Christmas only where the place is closed then: somebody has to be at the hospital)
-        let christmas = if self.days == 0 { 51 } else { 36 + (own >> 13) % 4 };
-        let off = (of_year - (24 + own % 11)).rem_euclid(52) < 2 || of_year == (own >> 4) % 23 || of_year == 40 + (own >> 9) % 11 || of_year == christmas;
-        (works && !off).then(|| (day * 1440 + self.from, day * 1440 + self.from + self.long))
+        // (in the week of Christmas and on holidays a place is closed, but somebody has to be at the hospital: they have another week)
+        let closed = matches!(self.days, 0 | 6 | 7);
+        let christmas = if closed { 51 } else { 36 + (own >> 13) % 4 };
+        let off = closed && [0, 358, 359].contains(&day.rem_euclid(365)) || self.off > 1 && (of_year - (24 + own % 11)).rem_euclid(52) < 2 || self.off > 2 && (of_year == (own >> 4) % 23 || of_year == 40 + (own >> 9) % 11 || of_year == christmas);
+        let long = if week == 5 && self.short > 0 { self.short } else { self.long };
+        (works && !off).then(|| (day * 1440 + self.from, day * 1440 + self.from + long))
     }
-    pub fn new(trade: usize, title: &str, boss: bool, key: u32) -> Shift {
+    pub fn new(trade: usize, title: &str, boss: bool, key: u32, year: i32) -> Shift {
+        let mut s = Shift::today(trade, title, boss, key);
+        if year >= 1959 {
+            return s;
+        }
+        // Six days a week and from early to late; at noon on Saturday it is over since about 1890, and in 1919 the eight hours came
+        let more = (by_year(year, &[(1850, 3.0), (1890, 1.75), (1918, 1.0), (1920, 0.25), (1958, 0.0)]) * 4.0).round() as T * 15;
+        let early = (more / 2).min(s.from - 300).max(0);
+        s.long += if s.from >= 1200 { more.min(120) } else { more };
+        s.from -= if s.from < 840 { early } else { 0 };
+        if s.days == 0 && year >= 1890 {
+            s.short = (780 - s.from).max(240);
+        }
+        (s.days, s.off) = (if s.days == 0 || s.days == 6 { 7 } else { 8 }, if year < 1925 { 0 } else { 2 });
+        s
+    }
+    fn today(trade: usize, title: &str, boss: bool, key: u32) -> Shift {
         let c = jobs::cards().all.iter().find(|c| c.titles.iter().any(|t| t.0 == title && t.1.is_none_or(|k| k == trade)));
         let (a, b) = c.map_or((7.0, 17.0), |c| c.hours);
         let q = |h: f32| (h * 4.0).round() as T * 15;
-        let one = |from: f32, long: f32, days: u8| Shift { from: q(from), long: q(long), days, key };
+        let one = |from: f32, long: f32, days: u8| Shift { from: q(from), long: q(long), days, key, short: 0, off: 5 };
         let turn = key as usize;
         let on_duty = ["nurse", "orderly", "hospital porter", "porter", "police officer", "fire fighter", "station engineer", "stoker", "technician"].contains(&title);
         match trade {
@@ -87,8 +109,8 @@ fn hard(trade: usize, title: &str) -> f32 {
         _ => 0.2,
     }
 }
-pub fn work(firm: u32, trade: usize, title: &str, boss: bool, key: u32) -> Work {
-    Work { firm, title: title.into(), boss, trade, shift: Shift::new(trade, title, boss, key), hard: hard(trade, title) }
+pub fn work(firm: u32, trade: usize, title: &str, boss: bool, key: u32, year: i32) -> Work {
+    Work { firm, title: title.into(), boss, trade, shift: Shift::new(trade, title, boss, key, year), hard: hard(trade, title) }
 }
 // What is put aside. The books have the exact sum, but say only so much of it (asked of lane 1: `Book::purse`)
 fn purse(b: &Book, p: u32, key: u32) -> f32 {
@@ -97,7 +119,15 @@ fn purse(b: &Book, p: u32, key: u32) -> f32 {
     let years = if said("Rich, by") { 4.5 } else if said("something put aside") { 2.0 } else if said("hand to mouth") { 0.05 } else { 0.6 };
     years * (0.7 + 0.6 * unit(hash(key ^ 0x9a))) * crate::people::book::CROWNS
 }
+const NAMES: [[&str; 14]; 2] = [["John", "Karl", "Tom", "Emil", "Peter", "Jakob", "Henry", "Anton", "Will", "Josef", "Hugo", "Ned", "Paul", "Franz"], ["Anna", "Mary", "Rosa", "Ellen", "Klara", "Ida", "Nora", "Berta", "Jane", "Lena", "Martha", "Emma", "Olga", "Grace"]];
+// the year of that day as people say it
+pub fn calendar(day: i32) -> i32 {
+    day.div_euclid(365) + super::FIRST
+}
 impl Town {
+    pub fn year(&self) -> i32 {
+        calendar(self.day)
+    }
     // Everybody who lives in these homes, as the book has them on its day
     pub fn of(b: &Book, homes: &[u32]) -> Town {
         let day = b.today;
@@ -121,7 +151,7 @@ impl Town {
                     if known.insert(f) {
                         firms.push(Firm { firm: f, at: b.shop(f).at, trade: b.trade(f), name: b.firm(f) });
                     }
-                    work(f, b.trade(f), b.title_in(f, boss, p, day - 1), boss, key)
+                    work(f, b.trade(f), b.title_in(f, boss, p, day - 1), boss, key, calendar(day))
                 });
                 Known { who: p, name: b.called(p).into(), age, woman: b.is_woman(p), mind: b.mind(p), wed: b.wed(p).unwrap_or(NONE), purse: if age >= 18 { purse(b, p, key) } else { 0.0 }, ill: ill.get(&p).map(|i| i.0), well: ill.get(&p).map_or(T::MIN, |i| i.1 * DAY), job }
             }).collect();
@@ -145,23 +175,36 @@ impl Town {
     pub fn place(b: &Book, place: u32) -> Vec<u32> {
         b.houses(place).iter().copied().filter(|h| b.house(*h).to > b.today && !b.lives(*h).is_empty()).collect()
     }
-    // A town out of nothing, for the tests: every kind of household, and businesses to work at
+    // A town out of nothing, for the tests and for trying cards: every kind of household, and businesses to work at
     pub fn made_up(seed: u32, homes: usize) -> Town {
+        Town::made_up_in(seed, homes, 2027)
+    }
+    pub fn made_up_in(seed: u32, homes: usize, year: i32) -> Town {
+        // (fewer women went to work, and there were more children)
+        let old = by_year(year, &[(1900, 1.0), (1980, 0.0)]);
         let u = |k: u32, n: u32| unit(hash(hash(seed ^ k.wrapping_mul(0x9e37_79b9)) ^ n));
-        let side = (homes as f32 * 1600.0).sqrt();
+        // (as close together as in the inner city of 1900)
+        let side = (homes as f32 * 500.0).sqrt();
         let spot = |k: u32| ((u(k, 1) - 0.5) * side, (u(k, 2) - 0.5) * side);
-        let kinds = [SHOP, INN, BAKER, TEACHER, HOSPITAL, DOCTOR, OFFICE, BUILDER, ENGINES, GARAGE, HALL, CHEMIST, CARTER, FARM, JOINER];
-        let firms: Vec<Firm> = (0..(homes / 6).max(kinds.len()) as u32).map(|f| { let trade = kinds[f as usize % kinds.len()]; Firm { firm: f, at: spot(f ^ 0xf000), trade, name: format!("{} {f}", TRADES[trade].name[1]) } }).collect();
+        let kinds = if year < 1930 { [SHOP, INN, BAKER, TEACHER, SMITH, DOCTOR, WEAVER, BUILDER, CARTER, JOINER, WEAVER, BUILDER, SMITH, FARM, BREWER] } else { [SHOP, INN, BAKER, TEACHER, HOSPITAL, DOCTOR, OFFICE, BUILDER, ENGINES, GARAGE, HALL, CHEMIST, CARTER, FARM, JOINER] };
+        let firms: Vec<Firm> = (0..(homes / 4).max(kinds.len()) as u32).map(|f| { let trade = kinds[f as usize % kinds.len()]; Firm { firm: f, at: spot(f ^ 0xf000), trade, name: format!("{} {f}", TRADES[trade].name[1]) } }).collect();
         let mut n = 0u32;
-        let now = 300 * 365 + 135;
+        let now = (year - super::FIRST) * 365 + 135;
+        // work is given out near home: whole weight up to 250 m, half at 400
+        let near = |k: u32, dice: f32| {
+            let (at, mut sum) = (spot(k), 0.0);
+            let l: Vec<f32> = firms.iter().map(|f| { sum += 0.5f32.powf((super::away(f.at, at) - 250.0).max(0.0) / 150.0); sum }).collect();
+            &firms[l.partition_point(|s| *s < dice * sum).min(firms.len() - 1)]
+        };
         let mut one = |k: u32, age: i32, wed: u32| {
             n += 1;
             let key = hash(seed ^ n.wrapping_mul(0x85eb_ca77));
             let v = |i: u32| unit(hash(key ^ i));
-            let f = &firms[(v(20) * firms.len() as f32) as usize];
+            let f = near(k, v(20));
             let title = TRADES[f.trade].words(true).nth((v(21) * 2.0) as usize).unwrap_or(TRADES[f.trade].hand[1]);
-            let works = (18..66).contains(&age) && v(22) < 0.8;
-            Known { who: n - 1, name: format!("P{}", n - 1), age, woman: (k + n) % 2 == 0, mind: std::array::from_fn(|i| v(i as u32) * 2.0 - 1.0), wed, purse: v(30).powi(3) * 30_000.0, ill: (v(31) < 0.006).then_some("a fever"), well: (now + 3) * DAY, job: works.then(|| work(f.firm, f.trade, title, v(32) < 0.08, key)) }
+            let woman = (k + n) % 2 == 0;
+            let works = (18..66 + (6.0 * old) as i32).contains(&age) && v(22) < if woman && wed != NONE { 0.8 - 0.55 * old } else { 0.8 + 0.12 * old };
+            Known { who: n - 1, name: format!("{} {}", NAMES[woman as usize][(v(23) * 14.0) as usize % 14], n - 1), age, woman, mind: std::array::from_fn(|i| v(i as u32) * 2.0 - 1.0), wed, purse: v(30).powi(3) * 30_000.0, ill: (v(31) < 0.006).then_some("a fever"), well: (now + 3) * DAY, job: works.then(|| work(f.firm, f.trade, title, v(32) < 0.08, key, year)) }
         };
         let mut next = 0;
         let houses = (0..homes as u32).map(|h| {
@@ -170,7 +213,7 @@ impl Town {
             let age = 20 + (v(3) * 62.0) as i32;
             if v(4) < 0.62 {
                 who.extend([one(h, age, next + 1), one(h, (age + (v(5) * 8.0) as i32 - 4).max(18), next)]);
-                let kids = if (24..52).contains(&age) { (v(6) * 3.4) as i32 } else { 0 };
+                let kids = if (24..52).contains(&age) { (v(6) * (3.4 + 3.0 * old)) as i32 } else { 0 };
                 who.extend((0..kids).map(|k| one(h, ((age - 23) as f32 * v(7 + k as u32)) as i32 % 18, NONE)));
             } else if v(4) > 0.99 {
                 // (seldom, but there are such homes)

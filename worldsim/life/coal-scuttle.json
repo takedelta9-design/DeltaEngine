@@ -1,0 +1,8 @@
+{
+  "thing": "coal scuttle", "looks": "coal scuttle", "room": "kitchen", "about": "Whoever lets it stand empty hears about it in the morning.",
+  "years": [0, 1978], "unless": ["cooker"], "price": 2, "lasts": 15,
+  "offers": [
+    { "id": "fetch coal", "years": [1830, 1978], "says": "carries coal up from the cellar", "counts": "housework", "takes": [5, 10], "hours": [[5, 22]], "strain": 0.8, "costs": 0.5, "joy": -0.05, "home": { "fuel": 1.6, "dirt": 0.02 }, "draw": { "hard": 0.3 }, "more": [{ "if": "home.fuel", "from": 1, "to": 2.5, "times": 0 }] },
+    { "id": "chop wood", "years": [0, 1829], "says": "splits wood behind the house", "counts": "housework", "takes": [20, 40], "hours": [[6, 20]], "strain": 1, "joy": 0.04, "home": { "fuel": 2.5 }, "draw": { "bold": 0.3, "hard": 0.3 }, "more": [{ "if": "home.fuel", "from": 1.2, "to": 3, "times": 0 }], "wrong": [{ "p": 0.004, "says": "hit the shin with the axe, luckily with the flat side", "feel": -0.15, "hours": 12, "gives": { "comfort": -0.4 } }] }
+  ]
+}

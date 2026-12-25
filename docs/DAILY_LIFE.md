@@ -7,6 +7,7 @@ do, and needs no code.
 
     worldsim live <folder of a world> <person: number or name> [days] [all]     a week of somebody, told with reasons; `all`: of the whole household
     worldsim live <folder of a world> count [households] [days]                 how the days of many come out, in numbers
+    worldsim live 1890 <number> [days] [all]                                     the same without a world: a year instead of the folder gives a made-up town
 
 `LIFE=<folder with cards>` in front of it takes the cards from there instead of those built into the program: change a card, run it again, read the days.
 
@@ -60,7 +61,10 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 | `thing` or `place` | what it is called. A thing stands in a home, a place is somewhere in town | one of the two is needed |
 | `about` | a sentence for whoever reads the cards | needed |
 | `looks` | which model it is drawn with | needed for a thing |
-| `room` | `kitchen`, `bath`, `living`, `bedroom`, `nursery`, `hall`, `balcony`. No such room in a home: no such thing (what belongs in a bedroom goes into the one room there is) | needed for a thing |
+| `years` | from when to when there is such a thing, `[1840, 1978]`. 9999 for "and still" | always |
+| `spreads` | so many years until whoever can have one has one. In the first year only the richest do | from the first year on all |
+| `unless` | not in a home that has one of these, which do the same better: `["range", "cooker"]` | |
+| `room` | `kitchen`, `bath`, `living`, `bedroom`, `nursery`, `hall`, `balcony`, `yard`. No such room in a home: no such thing (what belongs in a bedroom goes into the one room there is) | needed for a thing |
 | `each` | how many: one for the `home`, or one for each `bedroom`, `person`, `pair` (couple), `single` (person without one), `bath`, `child` | `home` |
 | `shares` | which part of the homes has one, 0 to 1 | all |
 | `from` | only homes that are at least so well off, 0 to 1. One in ten is below 0.2, half of all are below about 0.45, one in ten is above 0.65 | 0 |
@@ -79,12 +83,13 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 | word | meaning | if it is missing |
 | --- | --- | --- |
 | `id` | what it is called. Every offer of all cards needs its own | needed |
+| `years` | from when to when anybody did it, `[0, 1949]` | as long as there is the thing |
 | `says` | what somebody does, as it goes on after their name: "takes a shower". No full stop. `their` and `themselves` turn into his or her. `{what}`, `{child}`, `{thing}`, `{place}` are filled in | needed |
 | `counts` | what kind of time it is: `sleep`, `work`, `washing`, `eating`, `cooking`, `housework`, `shopping`, `children`, `screen`, `reading`, `hobby`, `sport`, `company`, `out`, `rest`, `way` | needed |
 | `takes` | minutes, `[least, most]`. Everybody has their own pace in between | needed |
 | `gives` | what it does for the needs, all of it together: `{ "fun": 0.35, "toilet": -0.1 }`. 0.1 is a little, 0.5 much, 0.8 puts right nearly everything | nothing |
 | `joy` | how much people like doing it, for each hour: 0.2 is all right, 0.4 is a favourite of many, below 0 a chore | 0 |
-| `home` | what it does to the home, in `groceries` and `lunch` (portions), `dishes` (plates), `laundry` and `wet` (days of clothes), `dirt` and `rubbish` (1 is as much as anybody can bear). `"all"` uses up whatever is there. Without the groceries it takes it is not done | nothing |
+| `home` | what it does to the home, in `groceries` and `lunch` (portions), `dishes` (plates), `laundry` and `wet` (days of clothes), `dirt` and `rubbish` (1 is as much as anybody can bear), `water` (buckets) and `fuel` (days of a fire): those two only count in a home where some offer uses them up. `"all"` uses up whatever is there. Without the groceries, the water or the fuel it takes it is not done | nothing |
 | `every`, `urge` | after how many hours it is due again, and how much that matters: 0.1 a nice habit, 0.4 it really should be. Before a third of the time is over nobody does it again | never |
 | `once` | one of the household is enough | everybody for themselves |
 | `hours` | the only times it can be done: `[[8, 12], [14, 26]]`. 26 is two at night | always |
@@ -103,18 +108,50 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 | `age` | from which age to which, `[18, 120]` | every grown-up |
 | `tends`, `ages` | what a child gets of it (`food`, `sleep`, `wash`, `company`), and how old the child may be. The card's `each` has to be `child` | |
 | `then` | what it leads to: the `id` of another offer, which comes right after it. Not back to itself | |
-| `what` | what it can be this time, a list: `{ "name": "a beef stew", "takes": 1.7, "hard": 0.4, "good": 0.8, "groceries": 1.3 }`. Only the name is needed. Everybody has favourites | |
+| `what` | what it can be this time, a list: `{ "name": "a beef stew", "takes": 1.7, "hard": 0.4, "good": 0.8, "groceries": 1.3 }`. Only the name is needed, and `years` if it was not always there. Everybody has favourites | |
 | `feel` | a mood that comes of it: `{ "by": 0.09, "hours": 5, "says": "ran, and feels ten years younger" }`, and `p` if it does not come every time. 0.05 is a small pleasure, 0.2 the best of the week | |
 | `wrong` | what can go wrong, a list: `p` how likely, `says` what happened ("burnt the food"), `feel` and `hours` the mood, `gives` and `home` as above, `breaks` the thing is broken now, `more` | |
 | `more` | when it is worth more or less, a list. `{ "if": "warm", "from": 14, "to": 0, "times": 0.35 }`: at 14 degrees as it is, from there down less and less, at 0 only 0.35 of it. `times: 0` forbids it | |
 | `as` | what the program itself has to know: `sleep`, `cook`, `eat`, `shop`, `mend`, `way`, `work`, `wait`, `idle`. New cards hardly ever need it | |
 
-`if` can ask for: `hour`, `weekend`, `warm` (degrees), `wet` (it rains), `dark`; `person.age`, `person.woman`, `person.bold`, `.warm`, `.hard`, `.curious`,
+`if` can ask for: `hour`, `year`, `day` (0 is Monday, 6 Sunday), `weekend` (only Sunday before 1959), `warm` (degrees), `wet` (it rains), `dark`; `person.age`, `person.woman`, `person.bold`, `.warm`, `.hard`, `.curious`,
 `.hot`, `person.mood` (-1 to 1), `person.rich` (0 to 1), `person.works`, `person.ill`, `person.pair`, `person.home` (is at home), `person.food` and the
 other needs; `skill.cooking` and the others; `home.people`, `home.children`, `home.others` (who is at home as well), `home.groceries` and the other stocks,
 `home.meals` (portions of something cooked).
 
+Washing day is best on a Monday: `{ "if": "day", "from": 0, "to": 2, "times": 0.5 }`, and from Wednesday on it is worth half. Church only on Sunday:
+`{ "if": "day", "from": 6, "to": 5, "times": 0 }`.
+
 A mistake in a card is told in words as soon as the program or its tests run with it (not when it is built): which file, which word, what is allowed there.
+
+## The years
+
+The rules are the same in 1800, in 1890 and today, only the cards are others. A thing has its `years`, and in between it spreads from the rich to the poor.
+What stands in a home is worked out from the year and from how well off they are: whoever has no range cooks over the hearth, whoever has no sink fetches
+water, whoever has no bathroom has a privy in the yard and a tin tub on Saturday. A test goes through every third year from 1727 to 2100 and asks of every
+home whether one can cook, wash, sleep, clean and relieve oneself in it: whoever ends the `years` of a card before its successor has reached everybody is
+told in which year nobody can do what.
+
+Not on cards, but in the program, because the clock and the money hang on it (between two of these years it is something in between):
+
+| | 1800 | 1890 | 1925 | 1955 | today |
+| --- | --- | --- | --- | --- | --- |
+| hours of work more than today, on a working day | 3 | 1¾ | ¼ | 0 | |
+| working days | six | six, Saturday until one | the same | the same | five |
+| weeks off in a year | Christmas and New Year's Day | the same | two | two | five |
+| to bed earlier, because light costs money | 1¾ h | 1¼ h | ½ h | ¼ h | |
+| what the same things cost in work | 3.4 | 2.3 | 1.9 | 1.4 | 1 |
+| school | no | 6 to 13 years old | 6 to 14 | 4 to 16 | nursery from 1, until 18 |
+| food keeps, days (without and with a fridge) | 1.8 | 1.8 | 1.8 | 1.8 or 3.5 | 3.5 |
+
+The exact figures are estimates from what is generally known of those times, not looked up. They stand in `Shift::new`, `Life::new` and `home::school`.
+
+Between two doors time goes by as well. The clock is that of the game: an hour lasts 150 seconds, and people walk
+1.3 m in one of them, as fast as people do. So 200 m are an hour on foot, a third of that on a bicycle or in a carriage, a quarter by car, for whoever has one
+(`home::rides`, by the year and by what they can pay). Everybody goes to the nearest shop, or to one that is hardly farther, and to a café, a park or a
+church only if it is within an hour. Nobody is on the way for more than an hour and a half: whoever works farther off than that is at home and is at
+work, and is not seen in between. A long way to work is part of the working day: whoever has more than 25 minutes begins that much later and is off that
+much earlier, or the days of 1890 would have no room to eat and sleep. `count` says how many those are.
 
 ## How to write a good one
 
@@ -130,7 +167,6 @@ A mistake in a card is told in words as soon as the program or its tests run wit
 
 ## Not there yet
 
-- A year on a card: everything stands in a home of 1890 as it does today, and the working week is that of today. This comes next.
 - Money by the month: the shopping, the café and the repair are paid, but no wages come in, no rent goes out, and nobody owes.
 - Another day from the books: who lives where, works what and is ill is read once, for the first day. Illness ends when the books say so; nobody else falls
   ill, is born, marries or dies in the days after.
@@ -156,7 +192,7 @@ that a wrong number is seen, not to be quoted.
 | company | 0 | 0.6 |
 | on the way | 0.5 | 1.1 to 1.2 |
 
-What is off, and why: there is no talking to one another yet, so that hour goes into hobbies; the towns are small, so the ways are short; more people here
+What is off, and why: there is no talking to one another yet, so that hour goes into hobbies; ways are long by this clock, and more so before there were cars; more people here
 have work than in the surveys, which ask pensioners and students as well.
 
 `cargo test --release household` holds the wide bounds of this: sleep, work, washing, hunger beside a full larder, being stuck, being late. The speed is
