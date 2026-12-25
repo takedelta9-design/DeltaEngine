@@ -417,6 +417,10 @@ impl Life {
             // children wake up early
             mins = mins.min((seven - t) as f32 + 50.0 * d.f());
         }
+        for k in self.home(i).children.iter().filter(|k| k.small() && !k.away(t) && !k.asleep(t)) {
+            // and whoever sleeps by day sleeps until one of them is hungry
+            mins = mins.min((k.need[0] - 0.12) * 500.0).max(45.0);
+        }
         if let Some(d) = self.due(i, t).filter(|d| d.first) {
             let up = d.from - self.way(self.home(i).spot, d.spot) as T - self.ready(i);
             mins = mins.min((up - t) as f32).max(20.0);

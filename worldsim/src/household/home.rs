@@ -145,17 +145,20 @@ impl Child {
     }
     // how they are by now
     pub fn settle(&mut self, t: T) {
-        let n = (t - self.at).max(0) as f32 / 60.0;
-        self.at = t;
-        let (away, asleep) = (self.away(t), self.asleep(t));
-        // (at school there is lunch, and other children)
-        let by = [if away { 0.12 } else if asleep { -0.02 } else { -0.12 }, if asleep { 0.12 } else { -0.05 }, -0.03, if away { 0.12 } else if asleep { 0.0 } else { -0.10 + self.age as f32 * 0.005 }];
-        (0..4).for_each(|k| self.need[k] = (self.need[k] + by[k] * n).clamp(0.0, 1.0));
-        // whoever is old enough takes something to eat, washes, and has friends
-        if self.age >= 11 {
-            (0..4).for_each(|k| self.need[k] = self.need[k].max(0.45));
-        } else if self.age >= 7 && !asleep {
-            self.need[0] = self.need[0].max(0.25);
+        // (half an hour at a time: they fall asleep, wake up and go to school in between)
+        while self.at < t {
+            let from = self.at;
+            self.at = t.min((from.div_euclid(30) + 1) * 30);
+            let (n, away, asleep) = ((self.at - from) as f32 / 60.0, self.away(from), self.asleep(from));
+            // (at school there is lunch, and other children)
+            let by = [if away { 0.12 } else if asleep { -0.02 } else { -0.12 }, if asleep { 0.12 } else { -0.05 }, -0.03, if away { 0.12 } else if asleep { 0.0 } else { -0.10 + self.age as f32 * 0.005 }];
+            (0..4).for_each(|k| self.need[k] = (self.need[k] + by[k] * n).clamp(0.0, 1.0));
+            // whoever is old enough takes something to eat, washes, and has friends
+            if self.age >= 11 {
+                (0..4).for_each(|k| self.need[k] = self.need[k].max(0.45));
+            } else if self.age >= 7 && !asleep {
+                self.need[0] = self.need[0].max(0.25);
+            }
         }
     }
 }
