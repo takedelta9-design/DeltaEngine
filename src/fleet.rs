@@ -57,7 +57,7 @@ impl Fleet {
     }
     // What the traffic says is on the streets now, dt seconds after the last time. It knows places as on a map; `floor` says how high the ground lies there,
     // for any place, or a vehicle would drop to the height of the sea. What a player has is not the traffic's to move, and each number is there once.
-    pub fn says(&mut self, l: impl IntoIterator<Item = Shown>, eye: Vec2, dt: f32, floor: &dyn Fn(Vec2) -> f32) {
+    pub fn says(&mut self, l: impl IntoIterator<Item = Shown>, eyes: &[Vec2], dt: f32, floor: &dyn Fn(Vec2) -> f32) {
         self.moving.clear();
         self.turn = self.turn.wrapping_add(1);
         let less = (-dt / 0.09).exp();
@@ -68,7 +68,7 @@ impl Fleet {
             let (p, way) = (flat(s.at), s.way());
             let was = self.lies.get(&s.id).copied();
             // the ground is only asked again when it has moved; far away the eye does not see so well
-            let far = 0.03f32.max((p.distance(eye) - 40.0) * 0.02);
+            let far = 0.03f32.max((eyes.iter().map(|e| e.distance(p)).fold(400.0, f32::min) - 40.0) * 0.02);
             let l = match was {
                 Some(l) if p.distance(l.at) < far && way.dot(l.way) > 0.9998 => Lies { off: l.off * less, tip: l.tip * less, turn: self.turn, ..l },
                 _ => {
@@ -118,6 +118,13 @@ impl Fleet {
     // one that a player has
     pub fn get(&self, id: u32) -> Option<&Shown> {
         self.ours.iter().find(|s| s.id == id)
+    }
+    pub fn held(&self) -> impl Iterator<Item = &Shown> {
+        self.ours.iter()
+    }
+    // whoever has it
+    pub fn find(&self, id: u32) -> Option<&Shown> {
+        self.get(id).or_else(|| self.lies.get(&id).and_then(|_| self.moving.iter().find(|s| s.id == id)))
     }
     // all whose middle is within r of a place
     pub fn near(&self, p: Vec2, r: f32) -> impl Iterator<Item = &Shown> {
@@ -220,7 +227,7 @@ mod tests {
         let hill = |p: Vec2| p.x * 0.1;
         let (o, dt) = (Vec2::ZERO, 1.0 / 60.0);
         let mut f = Fleet::default();
-        f.says([s(1, 10.0), s(2, 30.0)], o, dt, &hill);
+        f.says([s(1, 10.0), s(2, 30.0)], &[o], dt, &hill);
         assert_eq!(f.seen().count(), 2);
         let one = f.near(Vec2::new(10.0, 5.0), 3.0).next().unwrap();
         assert!((one.at.y - 1.0).abs() < 1e-3);
@@ -229,12 +236,12 @@ mod tests {
         assert!((nose.x / nose.z - 0.75).abs() < 1e-3 && nose.y > 0.05, "{nose}");
         // the player takes the first: the traffic may go on about it, it is where he drives it
         f.put(s(1, 100.0));
-        f.says([s(1, 10.0), s(2, 31.0)], o, dt, &hill);
+        f.says([s(1, 10.0), s(2, 31.0)], &[o], dt, &hill);
         assert_eq!(f.seen().map(|s| s.at.x).collect::<Vec<_>>(), [100.0, 31.0]);
         assert_eq!(f.near(Vec2::new(10.0, 5.0), 3.0).count(), 0);
         // given back
         f.take(1);
-        f.says([s(1, 101.0), s(2, 32.0)], o, dt, &hill);
+        f.says([s(1, 101.0), s(2, 32.0)], &[o], dt, &hill);
         assert_eq!(f.seen().map(|s| s.at.x).collect::<Vec<_>>(), [101.0, 32.0]);
         f.empty();
         assert_eq!(f.seen().count(), 0);
@@ -244,7 +251,7 @@ mod tests {
     fn nobody_is_there_twice() {
         let s = |id: u32, x: f32| Shown::new(id, Make::Hatch, 0, Vec3::new(x, 0.0, 5.0), cars::towards(Vec2::X));
         let mut f = Fleet::default();
-        f.says([s(1, 10.0), s(2, 30.0), s(1, 10.0)], Vec2::ZERO, 0.02, &|_| 0.0);
+        f.says([s(1, 10.0), s(2, 30.0), s(1, 10.0)], &[Vec2::ZERO], 0.02, &|_| 0.0);
         assert_eq!(f.seen().count(), 2);
         f.put(s(1, 10.5));
         assert_eq!(f.near(Vec2::new(10.0, 5.0), 5.0).map(|s| s.at.x).collect::<Vec<_>>(), [10.5]);
@@ -257,7 +264,7 @@ mod tests {
         let mut f = Fleet::default();
         let (mut was, mut most) = (None::<(f32, Vec3)>, (0.0f32, 0.0f32));
         for i in 0..400 {
-            f.says([Shown::new(1, Make::Saloon, 0, Vec3::new(10.0 + i as f32 * 0.05, 0.0, 5.0), cars::towards(Vec2::X))], Vec2::ZERO, 1.0 / 60.0, &land);
+            f.says([Shown::new(1, Make::Saloon, 0, Vec3::new(10.0 + i as f32 * 0.05, 0.0, 5.0), cars::towards(Vec2::X))], &[Vec2::ZERO], 1.0 / 60.0, &land);
             let s = *f.seen().next().unwrap();
             if let Some((y, up)) = was {
                 most = (most.0.max((s.at.y - y).abs()), most.1.max(up.angle_between(s.turn * Vec3::Y).to_degrees()));
@@ -269,7 +276,7 @@ mod tests {
         assert!(most.0 < 0.012 && most.1 < 0.9 && (was.unwrap().0 - 40.0).abs() < 1e-3);
         // up a street of one in eight at 14 m/s it stays on the street
         for i in 0..200 {
-            f.says([Shown::new(1, Make::Saloon, 0, Vec3::new(i as f32 * 0.233, 0.0, 5.0), cars::towards(Vec2::X))], Vec2::ZERO, 1.0 / 60.0, &|p| p.x / 8.0);
+            f.says([Shown::new(1, Make::Saloon, 0, Vec3::new(i as f32 * 0.233, 0.0, 5.0), cars::towards(Vec2::X))], &[Vec2::ZERO], 1.0 / 60.0, &|p| p.x / 8.0);
             let s = f.seen().next().unwrap();
             assert!(i < 30 || (s.at.y - s.at.x / 8.0).abs() < 0.002, "{}", s.at);
         }
@@ -281,10 +288,10 @@ mod tests {
         let floor = |p: Vec2| { asked.set(asked.get() + 1); p.x * 0.02 };
         let all = |t: f32| (0..400u32).map(move |i| Shown::new(i, Make::Hatch, 0, Vec3::new((i % 40) as f32 * 9.0 + if i % 5 == 0 { t * 10.0 } else { 0.0 }, 0.0, (i / 40) as f32 * 30.0), cars::towards(Vec2::X)));
         let mut f = Fleet::default();
-        f.says(all(0.0), Vec2::ZERO, 0.02, &floor);
+        f.says(all(0.0), &[Vec2::ZERO], 0.02, &floor);
         assert_eq!(asked.replace(0), 1600);
         let t0 = std::time::Instant::now();
-        for i in 1..=100 { f.says(all(i as f32 / 60.0), Vec2::ZERO, 0.02, &floor) }
+        for i in 1..=100 { f.says(all(i as f32 / 60.0), &[Vec2::ZERO], 0.02, &floor) }
         let each = t0.elapsed().as_secs_f32() * 10.0;
         println!("400 vehicles, 80 of them on the way: {} questions a picture, {each:.3} ms without the ground", asked.get() / 100);
         assert!(asked.get() < 100 * 80 * 4 + 1);
