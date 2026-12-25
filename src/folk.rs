@@ -1586,7 +1586,7 @@ impl Folk {
     // A blow from the player, `harm` of the 1 that anybody can take. It wears off again within a day. Whoever has had too much dies of it: from then on
     // the world goes on without them (today.rs). Whoever sees it does not forget it, nor does the family if somebody has seen it. Who has died of it,
     // in the words the player has for them
-    pub fn beaten(&mut self, npcs: &mut NpcManager, player: &Scene, id: u32, harm: f32) -> Option<String> {
+    pub fn beaten(&mut self, npcs: &mut NpcManager, player: &Scene, by: usize, id: u32, harm: f32) -> Option<String> {
         let n = npcs.npcs.iter_mut().find(|n| n.id == id)?;
         let (at, head, down) = (n.scene.place, n.scene.world_head(), !n.scene.on_their_feet());
         let f = n.folk.as_mut().filter(|f| f.dead.is_none())?;
@@ -1630,7 +1630,7 @@ impl Folk {
             let near = b.kin(who).into_iter().chain(b.lives(b.home(who)).to_vec()).filter(|q| *q != who);
             near.for_each(|q| self.feel(q, -1.0));
         }
-        crate::today::fell(who, worldsim::people::fallen::By::Stranger, self.hour());
+        crate::today::killed(by, who, !saw.is_empty(), self.hour());
         self.free_spots(who);
         let f = npcs.npcs.iter().find(|n| n.id == id)?.folk.as_ref()?;
         Some(if self.known.contains_key(&who) { format!("{} is", f.name) } else if f.woman { "She is".into() } else { "He is".into() })
@@ -2207,7 +2207,7 @@ mod tests {
                 match hit {
                     Some(id) if harm > 0.0 => {
                         blows += (victim.unwrap().0 == id) as u32;
-                        if let Some(said) = f.beaten(&mut n, &t.sc, id, harm) {
+                        if let Some(said) = f.beaten(&mut n, &t.sc, 0, id, harm) {
                             dead = Some((now, id, said));
                             if victim.unwrap().0 != id { victim = n.npcs.iter().find(|p| p.id == id).map(|p| (id, p.folk.as_ref().unwrap().who)) }
                         }

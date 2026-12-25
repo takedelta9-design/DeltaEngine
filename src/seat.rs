@@ -476,7 +476,7 @@ impl Table<'_> {
             let hit = self.npcs.shoved(sc, f);
             let harm = std::mem::take(&mut sc.act.hands.harm);
             match hit {
-                Some(id) if harm > 0.0 => if let Some(who) = self.folk.beaten(self.npcs, sc, id, harm) {
+                Some(id) if harm > 0.0 => if let Some(who) = self.folk.beaten(self.npcs, sc, me.who, id, harm) {
                     came.dead.push((me.who, who));
                 },
                 Some(id) => self.folk.shoved(self.npcs, id),

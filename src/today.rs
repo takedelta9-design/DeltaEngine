@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use worldsim::people::book::Book;
 use worldsim::people::fallen::{By, Fall};
-use worldsim::people::lineage::{Act, Line, Mine, Now, Played, What};
+use worldsim::people::lineage::{Act, How, Line, Mine, Now, Played, What, FACE};
 use worldsim::people::lives::Deed;
 
 static DAY: AtomicI32 = AtomicI32::new(0); // which day of the game it is, from 0
@@ -87,7 +87,12 @@ pub fn falls() -> Vec<Fall> {
 }
 // Is dead, whatever the book of this morning says
 pub fn fallen(who: u32) -> bool {
-    is(&FALLS).iter().any(|f| f.who == who)
+    if is(&FALLS).iter().any(|f| f.who == who) {
+        return true;
+    }
+    let (f, shown) = (is(&FAMILY), date(SHOWN.load(Relaxed)));
+    let killed = |a: &Act| matches!(a.what, What::Kills(q, ..) if q == who);
+    f.todo.iter().any(|a| matches!(a, Asks::Act(a) if killed(a))) || f.line.as_ref().is_some_and(|l| l.acts.iter().rev().take_while(|a| a.day >= shown - 1).any(killed))
 }
 // Nobody sees them in the street: they are dead, or the player is them
 pub fn gone(who: u32) -> bool {
@@ -109,6 +114,13 @@ pub fn fell(who: u32, how: By, hour: f32) {
         AGAIN.store(true, Relaxed);
     }
 }
+// That player has done it with their hands. If anybody has seen it, everybody will know who it was. Whoever plays nobody is a stranger
+pub fn killed(player: usize, who: u32, seen: bool, hour: f32) {
+    if !fallen(who) && !does(player, What::Kills(who, How::Killed, BLOOD | if seen { FACE } else { 0 }), hour) {
+        fell(who, By::Stranger, hour);
+    }
+}
+const BLOOD: u16 = 1 << 7; // as cards::PIECES counts them: it tells more to whoever comes to look, the later the year
 const NOON: f32 = 14.0; // weddings and burials are over by then, and whoever moves house has begun
 // The player has seen to this trouble of somebody, on the day the books are of: shortly after midnight that can still be yesterday
 pub fn did(who: u32, what: u64, since: i32) {
