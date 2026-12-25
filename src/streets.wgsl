@@ -7,6 +7,8 @@ const G_PAVEMENT: u32 = 3u;
 const G_PATH: u32 = 4u;
 const G_YARD: u32 = 5u;
 const G_AREA: u32 = 6u;
+const G_BLOCK: u32 = 8u;
+const G_BANK: u32 = 9u;
 struct Told { a: vec4<f32>, b: vec4<f32>, c: vec4<u32>, d: vec4<f32> }
 @group(0) @binding(320) var<storage, read> ways: array<Told>;      // the streets, then the yards, then the areas
 @group(0) @binding(321) var<uniform> way_first: vec4<u32>;         // where the yards and the areas begin
@@ -115,9 +117,10 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
     // wheels polish two tracks in every lane, oil drips between them
     if (in_lanes && cls != 3u) {
         let l = (fract((u - left) / lane) - 0.5) * lane;
-        let track = exp(-pow((abs(l) - 0.78) / 0.30, 2.0));
+        let wheel = (abs(l) - 0.78) / 0.30;
+        let track = exp(-wheel * wheel);
         let near = max(1.0 - smoothstep(2.0, 26.0, abs(v - t.d.x)), 1.0 - smoothstep(2.0, 26.0, abs(v - t.d.y)));
-        let drip = exp(-pow(l / 0.34, 2.0)) * (0.10 + 0.24 * near) * (0.6 + 0.8 * vnoise(vec2<f32>(u * 2.0, v * 0.45)));
+        let drip = exp(-l * l / 0.1156) * (0.10 + 0.24 * near) * (0.6 + 0.8 * vnoise(vec2<f32>(u * 2.0, v * 0.45)));
         o.alb *= 1.0 + 0.10 * track - drip;
         o.rough -= 0.07 * track;
         // where lanes were laid side by side
@@ -164,7 +167,7 @@ fn road(p: vec2<f32>, uv: vec2<f32>, t: Told, px: vec2<f32>) -> Ground {
         if (parks) {
             // a line beside the cars that stand there, and a mark between each two
             let to = half - 2.15;
-            let mid = step(t.d.x + 4.0, v) * step(v, t.d.y - 4.0);
+            let mid = step(t.d.z - 0.05, v) * step(v, t.d.w + 0.05);
             m = max(m, inside_of(abs(u), to - 0.05, to + 0.05, px.x) * mid * 0.85);
             m = max(m, inside_of(abs(u), to, to + 0.75, px.x) * dashes(v - t.a.z, 5.9, 0.10, px.y) * mid * 0.85);
         }
@@ -295,7 +298,7 @@ fn yard(p: vec2<f32>, q: vec2<f32>, t: Told, px: f32) -> Ground {
         o.alb *= 1.15;
         // places for cars wherever there is room
         let room = t.a.y - build.y;
-        if (room > 5.5 && front > 0.0) { o = painted(o, dashes(q.x, 2.6, 0.10, px) * inside_of(front, room - 5.2, room - 0.3, px), p, WHITE_PAINT, 0.8); }
+        if (room > 5.5 && front > 0.0) { o = painted(o, dashes(q.x, 2.6, 0.10, px) * inside_of(front, room - 5.2, room - 0.3, px) * step(abs(q.x), (floor((t.a.x - 1.4) / 2.6) + 0.5) * 2.6 + 0.06), p, WHITE_PAINT, 0.8); }
         return o;
     }
     if (cover == 0u || cover == 4u) {
@@ -439,11 +442,27 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
         o = yard(xz, in.uv, ways[way_first.x + id], max(along.x, along.y));
     } else if (kind == G_AREA) {
         o = area(xz, ways[way_first.y + id], e);
+    } else if (kind == G_BLOCK) {
+        o = lawn(xz, 0.5);
+    } else if (kind == G_BANK) {
+        // rough grass, and bare earth where it is steep
+        o = lawn(xz, 1.0);
+        let bare = smoothstep(0.35, 0.75, vnoise(xz * 0.55) * 0.7 + vnoise(xz * 2.3 + 9.0) * 0.4 + (0.9 - n.y) * 0.8);
+        o.alb = mix(o.alb, vec3<f32>(0.115, 0.088, 0.060) * (0.7 + 0.6 * vnoise(xz * 3.1)), bare * 0.7);
     } else {
-        // the side of the city towards lower land
+        // the side of the city towards lower land; of a bridge with its arches
         let at = vec2<f32>(xz.x + xz.y, in.p.y);
         dxz = vec4<f32>(dpdx(at), dpdy(at));
-        o = laid(by_place(S_CONCRETE, at), vec3<f32>(0.22, 0.21, 0.20));
+        if (in.uv.x > 0.5) {
+            o = laid(by_place(S_ASHLAR, at), vec3<f32>(0.25, 0.235, 0.205));
+            let q = vec2<f32>(xz.x * n.z - xz.y * n.x, in.uv.y + 1.75);
+            let x = q.x - 7.0 * round(q.x / 7.0);
+            let arch = clamp((1.0 - length(vec2<f32>(x / 2.75, max(q.y, 0.0) / 1.35))) * 1.3 / max(along.y, 0.005) + 0.5, 0.0, 1.0);
+            o.alb *= 1.0 - 0.94 * arch;
+            o.rough = mix(o.rough, 1.0, arch);
+        } else {
+            o = laid(by_place(S_CONCRETE, at), vec3<f32>(0.22, 0.21, 0.20));
+        }
     }
     // (stones and joints stand out the same whichever way the street runs: seen from above their relief is all the eye gets)
     let nn = select(sloped(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 0.0, -1.0), n, o.slope), n, n.y < 0.5);
