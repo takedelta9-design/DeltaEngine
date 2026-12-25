@@ -86,7 +86,7 @@ fn own_size(f: u32, kind: usize, pop: f32) -> f32 {
     0.4 + 0.8 * u + (large(kind, pop) - 1.0) * unit(hash(f ^ 0x91e7)).powi(4)
 }
 const PRICE: f32 = 3.5; // years of what it gains: so much a business costs
-const FAR: f32 = 0.45; // how much it counts against work that it is 200 m further away
+const FAR: f32 = 0.8; // how much it counts against work that it is 200 m further away
 const STUDY: u8 = 1; // which of the names of a school is that of the university
 const STUDENTS: f32 = 1000.0; // so many work there at most (who learns there does not work)
 impl Sim<'_> {

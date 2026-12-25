@@ -125,7 +125,7 @@ impl Sim<'_> {
         }
         // somebody who puts in the rest and has a part of it from now on
         let place = self.firms[f as usize].place;
-        let will = |k: u32| { let x = &self.all[k as usize]; let tie = self.lives.minds.get(k as usize).map_or(0.0, |m| m.tie(boss)); k != boss && x.died == ALIVE && x.purse > left * 4.0 + 1.0 && x.traits[0] as f32 / 31.0 + tie > 0.55 };
+        let will = |k: u32| { let x = &self.all[k as usize]; let tie = self.lives.minds.get(k as usize).map_or(0.0, |m| m.tie(boss)); k != boss && x.died == ALIVE && x.purse > left * 4.0 + 1.0 && x.traits[0] as f32 / 31.0 + tie > 0.8 };
         let with = self.estate.rich.get(place as usize).and_then(|l| l.iter().copied().filter(|k| will(*k)).min_by_key(|k| hash2(self.key(*k) as i32, self.key(boss) as i32, day as u32 ^ 0x9a7)));
         if let Some(k) = with {
             let got = self.pays(Purse(k), Till(f), left);
