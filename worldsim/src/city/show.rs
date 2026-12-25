@@ -47,7 +47,13 @@ fn both_ways(s: &mut Street) {
 fn flows(c: &mut City) {
     for _ in 0..200 {
         let lost = c.cut_off();
-        let one: Vec<usize> = lost.iter().copied().filter(|k| c.streets[*k].lanes.contains(&0)).collect();
+        let one_way = |k: &usize| c.streets[*k].lanes.contains(&0);
+        let mut one: Vec<usize> = lost.iter().copied().filter(one_way).collect();
+        if one.is_empty() {
+            // (the lane a street ends in, against which one does not get back)
+            let at: std::collections::HashSet<u32> = lost.iter().flat_map(|k| [c.streets[*k].from, c.streets[*k].to]).collect();
+            one = (0..c.streets.len()).filter(one_way).filter(|k| at.contains(&c.streets[*k].from) || at.contains(&c.streets[*k].to)).collect();
+        }
         if !one.is_empty() {
             one.iter().for_each(|k| both_ways(&mut c.streets[*k]));
             continue;
