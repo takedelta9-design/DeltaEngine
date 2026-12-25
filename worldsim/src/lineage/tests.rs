@@ -265,8 +265,11 @@ fn everything_goes_to_whoever_comes_after() {
         assert!(then.firms[firm as usize].to == ALIVE && then.firms[firm as usize].owner == next, "the business has gone elsewhere: {} until {}, led by {}, for {:?}, next has {} and works at {}", then.firm(firm), then.firms[firm as usize].to, then.firms[firm as usize].owner, then.line.trust, then.age(next, a.day), then.all[next as usize].job);
         let q = &then.all[a.p as usize];
         assert!(q.purse == 0.0 && q.owns.is_empty());
+        // (a purse on a day is its share of the whole year, so there is a little more in it than the morning before said: the doctor who would have come in
+        // autumn is not sent for any more)
+        assert!((-0.001..purse * 0.01).contains(&(e.purse - purse)), "{purse} and {}", e.purse);
         // (they are played from the next morning on, with all of it in their purse, less the bills they can pay this year now)
-        assert!(then.line.paid.iter().filter(|x| x.1 == next && x.0 == a.day).map(|x| x.2).sum::<f32>() == e.purse && (e.purse - purse).abs() < 0.02, "{purse} and {}", e.purse);
+        assert!(then.line.paid.iter().filter(|x| x.1 == next && x.0 == a.day).map(|x| x.2).sum::<f32>() == e.purse, "{:?} and {}", then.line.paid, e.purse);
         let has = then.purse_on(next, a.day + 1);
         assert!(has > had + e.purse * 0.95 && has < had + e.purse + 0.02, "{had} and {} are not {has}", e.purse);
         let year = a.y.then(&line, a.y.first + YEAR);
