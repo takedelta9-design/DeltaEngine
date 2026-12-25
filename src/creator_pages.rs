@@ -1,7 +1,6 @@
 // The pages of the character creator, laid out like Humanoit's editor: one for each part of the body, sliders in cm, mm and per cent beside what the
 // tape says, its starting faces, a search through everything, and numbers that can be typed.
 use super::*;
-use super::workbench::Layout;
 
 pub(super) const ROOMS: [&str; 6] = ["Body", "Face", "Hands", "Feet", "Skin", "Pose"];
 const FOLDS: usize = 300; // the sections of a page fold by themselves: FOLDS + 40 * page + section
@@ -132,11 +131,11 @@ impl Panel {
         (0..ROOMS.len()).flat_map(|r| (1..40).map(move |k| Self::fold_of(r, k)))
     }
     pub(super) fn sees_tapes(&self) -> bool {
-        !self.hair && !self.desk.open && self.room == 0 && self.find.is_empty() && !self.folded.contains(&Self::fold_of(0, 1))
+        !self.hair && self.room == 0 && self.find.is_empty() && !self.folded.contains(&Self::fold_of(0, 1))
     }
     pub(super) fn room_rows(&self, s: &Scene) -> Vec<Row> {
         let mut l = Layout { rows: vec![], y: TOP - self.scroll };
-        l.chips(4, ROOMS.iter().enumerate().map(|(i, r)| (Id::Room(i), r.to_string())).chain([(Id::Hair, "Hair   H".into()), (Id::Closet, "Clothes   T".into())]));
+        l.chips(4, ROOMS.iter().enumerate().map(|(i, r)| (Id::Room(i), r.to_string())).chain([(Id::Hair, "Hair   H".into())]));
         l.chips(6, named(&SEES, 0, Id::See));
         l.chips(4, [(Id::Do(0), "Undo"), (Id::Do(1), "Redo"), (Id::Act(0), "Random  R"), (Id::Act(1), "Mix parts"), (Id::Act(4), "Save   F5"), (Id::Act(5), "Load   F9"), (Id::Act(3), "Start anew"), if s.c.own.iter().any(|o| o.is_some()) { (Id::Act(2), "Parts off") } else { (Id::Even, "Both sides") }].map(|(i, n)| (i, n.to_string())));
         l.bar(Id::Find, "find".into());
@@ -294,5 +293,37 @@ mod tests {
         for (face, l) in FACES {
             l.iter().for_each(|(n, v)| assert!(known.contains(&n.to_string()) && v.abs() <= 100.0, "{face}: {n}"));
         }
+    }
+}
+
+// rows of the panel, one under the other
+pub(super) struct Layout {
+    pub rows: Vec<Row>,
+    pub y: f32,
+}
+impl Layout {
+    pub fn title(&mut self, text: impl Into<String>) {
+        self.rows.push((
+            Id::Caption,
+            [9.0, self.y, ui::PW as f32 - 9.0, self.y + 24.0],
+            text.into(),
+        ));
+        self.y += 29.0;
+    }
+    pub fn bar(&mut self, id: Id, name: String) {
+        self.rows.push((id, [8.0, self.y, ui::PW as f32 - 8.0, self.y + ROW], name));
+        self.y += ROW;
+    }
+    pub fn chips(&mut self, n: usize, labels: impl IntoIterator<Item = (Id, String)>) {
+        let width = (ui::PW as f32 - 16.0) / n as f32;
+        let mut lines = 0;
+        for (i, (id, label)) in labels.into_iter().enumerate() {
+            let x = 8.0 + (i % n) as f32 * width;
+            let y = self.y + (i / n) as f32 * 27.0;
+            self.rows
+                .push((id, [x + 1.5, y, x + width - 1.5, y + 23.0], label));
+            lines = i / n + 1;
+        }
+        self.y += lines as f32 * 27.0 + 5.0;
     }
 }

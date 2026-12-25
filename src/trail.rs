@@ -55,8 +55,7 @@ pub struct Trail {
     old: wgpu::Buffer,
     size: u64,
     body: wgpu::RenderPipeline,
-    cloth: wgpu::RenderPipeline,
-    cuts: wgpu::RenderPipeline, // garments from real patterns (cuts.rs)
+    hand: wgpu::RenderPipeline,
     fill: wgpu::RenderPipeline,
     body_layout: wgpu::BindGroupLayout,
     body_bg: wgpu::BindGroup,
@@ -69,7 +68,7 @@ pub struct Trail {
 }
 impl Trail {
     // pos: the refined points of the body as they are now; corner: which of them each vertex is; alb: distance in its fourth number
-    pub fn new(dv: &wgpu::Device, pos: &wgpu::Buffer, corner: &wgpu::Buffer, alb: &wgpu::TextureView, cloth: &wgpu::VertexBufferLayout, w: u32, h: u32) -> Trail {
+    pub fn new(dv: &wgpu::Device, pos: &wgpu::Buffer, corner: &wgpu::Buffer, alb: &wgpu::TextureView, hand: &wgpu::VertexBufferLayout, w: u32, h: u32) -> Trail {
         use wgpu::ShaderStages as S;
         let m = dv.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("trail"), source: wgpu::ShaderSource::Wgsl(include_str!("trail.wgsl").into()) });
         let buf = |l: &str, size: u64, usage: wgpu::BufferUsages| dv.create_buffer(&wgpu::BufferDescriptor { label: Some(l), size, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -112,7 +111,7 @@ impl Trail {
                 cache: None,
             })
         };
-        let now = wgpu::VertexBufferLayout { array_stride: cloth.array_stride, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] };
+        let now = wgpu::VertexBufferLayout { array_stride: hand.array_stride, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] };
         let then = wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![1 => Float32x3] };
         let bind = |l: &wgpu::BindGroupLayout, v: Vec<(u32, wgpu::BindingResource)>| {
             crate::landmap::bind(&dv, &wgpu::BindGroupDescriptor { label: Some("trail"), layout: l, entries: &v.into_iter().map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource }).collect::<Vec<_>>() })
@@ -122,8 +121,7 @@ impl Trail {
             body_bg: bind(&g1, vec![(0, pos.as_entire_binding()), (1, old.as_entire_binding()), (2, corner.as_entire_binding())]),
             fill_bg: bind(&g2, vec![(3, wgpu::BindingResource::TextureView(&mesh)), (4, wgpu::BindingResource::TextureView(alb))]),
             body: pipe("vs_body", "fs_move", Some(&g1), &[]),
-            cuts: pipe("vs_cloth", "fs_move", None, &[Some(wgpu::VertexBufferLayout { array_stride: 24, ..now.clone() }), Some(then.clone())]),
-            cloth: pipe("vs_cloth", "fs_move", None, &[Some(now), Some(then)]),
+            hand: pipe("vs_held", "fs_move", None, &[Some(now), Some(then)]),
             fill: pipe("vs_fill", "fs_fill", Some(&g2), &[]),
             body_layout: g1,
             size: pos.size(),
@@ -175,8 +173,8 @@ impl Trail {
             e.copy_buffer_to_buffer(&self.pos, 0, &self.old, 0, self.size);
         }
     }
-    // After the person has been drawn: `depth` has them in it. `mesh`: body index buffer, how many, and their clothes; None for the mannequin
-    pub fn draw(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, look: &Look, head: (Vec3, Quat), depth: &wgpu::TextureView, to: &wgpu::TextureView, mesh: Option<(&wgpu::Buffer, u32, &crate::creator::cloth::Draw)>) {
+    // After the person has been drawn: `depth` has them in it. `mesh`: body index buffer, how many, and what is in their hand; None for the mannequin
+    pub fn draw(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, look: &Look, head: (Vec3, Quat), depth: &wgpu::TextureView, to: &wgpu::TextureView, mesh: Option<(&wgpu::Buffer, u32, &crate::creator::inhand::Draw)>) {
         self.draw_many(q, e, look, head, depth, to, mesh, &[]);
     }
     pub fn draw_many(
@@ -187,8 +185,8 @@ impl Trail {
         head: (Vec3, Quat),
         depth: &wgpu::TextureView,
         to: &wgpu::TextureView,
-        mesh: Option<(&wgpu::Buffer, u32, &crate::creator::cloth::Draw)>,
-        extras: &[(&TrailExtra, &wgpu::Buffer, u32, &crate::creator::cloth::Draw)],
+        mesh: Option<(&wgpu::Buffer, u32, &crate::creator::inhand::Draw)>,
+        extras: &[(&TrailExtra, &wgpu::Buffer, u32, &crate::creator::inhand::Draw)],
     ) {
         let before = self.head.replace(Some(head)).filter(|_| !self.jump.get()).unwrap_or(head);
         let place = |h: (Vec3, Quat)| Mat4::from_rotation_translation(h.1, h.0);
@@ -214,25 +212,21 @@ impl Trail {
                 multiview_mask: None,
             });
             p.set_bind_group(0, &self.bg, &[]);
-            if let Some((ib, n, cloth)) = mesh {
+            if let Some((ib, n, hand)) = mesh {
                 p.set_pipeline(&self.body);
                 p.set_bind_group(1, &self.body_bg, &[]);
                 p.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
                 p.draw_indexed(0..n, 0, 0..1);
-                p.set_pipeline(&self.cloth);
-                cloth.show_trail(&mut p);
-                p.set_pipeline(&self.cuts);
-                cloth.cuts.show_trail(&mut p);
+                p.set_pipeline(&self.hand);
+                hand.show_trail(&mut p);
             }
-            for (ex, ib, n, cloth) in extras {
+            for (ex, ib, n, hand) in extras {
                 p.set_pipeline(&self.body);
                 p.set_bind_group(1, &ex.body_bg, &[]);
                 p.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
                 p.draw_indexed(0..*n, 0, 0..1);
-                p.set_pipeline(&self.cloth);
-                cloth.show_trail(&mut p);
-                p.set_pipeline(&self.cuts);
-                cloth.cuts.show_trail(&mut p);
+                p.set_pipeline(&self.hand);
+                hand.show_trail(&mut p);
             }
         }
         let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {

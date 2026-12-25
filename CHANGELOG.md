@@ -4,6 +4,28 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
+No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
+**The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every
+point is simulated on the graphics card, lies on the skin and on itself, and swings with the walk.
+**The board clothes are drawn on** (creator room, **T**). The person flat on paper in their own size, front and back, and the pieces over them: draw
+from point to point, boxes and circles, bend edges, both sides the same or a mirror copy, a copy for the back, exact lengths typed in cm, undo.
+Each piece hangs on the person as real cloth where it was drawn. Every change is saved in `patterns/`.
+**Sewing** (board, **S**): click two edges and they are sewn. The pieces close round the body, a piece sewn to itself goes round the arm, leg or hips it
+was drawn over, and what is sewn on one side is sewn on the other. The person holds their arms out while they are dressed, then moves in it.
+**Elastic** (board, **W**): click an edge and it pulls in and holds on to the body, for waists and cuffs; type how long it shall be in percent.
+**Gathers and pleats**: a long edge sewn to a shorter one bunches up in small even waves (full skirts, puffed sleeves, ruffles). **P** on a picked seam lays
+it in pleats instead; type how many, Shift+P lays them the other way.
+**Clothes go where the body goes.** Once they are on, the body carries them like its skin, and only what hangs loose swings, as far as it is loose.
+Running in them costs the card no more than standing (a picture took 68 ms in a run, now 19).
+**Pressed creases, fabrics, prints and trims.** Pleats that stay sharp, ten fabrics, nine prints in your own colours and size, pockets, buttons, zips, stitches
+and piping, cloth with a thickness and a hem. Four tabs on the board: Draw, Cloth, Trims, Wear.
+**Pull at the clothes on the person** with the mouse while the board is open; right click pins them where you hold them.
+**Outfits**: several designs over each other, each in its layer. Waistbands lie smooth, and tight clothes stay on the skin in a run.
+**Wear it in the game** (board, last tab): the outfit is kept as it hangs, in `characters/outfit.worn`, and the player has it on from the next start.
+Townspeople keep their plain layer for now.
+The notes below about clothes describe what was there before.
+
 **Clothes and soft bodies, reworked for the new people.**
 - **Skirts, dresses, long coats and aprons are real cloth now.** They fall into folds, swing with the step, and lie over the lap when somebody sits down
 - Checks and dots run along the sleeves. Not everybody wears them any more: checks on many work shirts, checks or dots on many dresses. No more pale piping on everything
