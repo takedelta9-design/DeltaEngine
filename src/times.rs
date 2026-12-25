@@ -64,14 +64,11 @@ pub fn share(name: &str, year: u16) -> f32 {
 // What somebody has who would have that thing: it, or what stands there before or after it. one: a number of theirs that stays the same from year to
 // year, 0..1, so that they get it once and give it up once
 pub fn of<'a>(name: &'a str, year: u16, one: f32) -> Option<&'a str> {
-    let mut name = name;
-    for _ in 0..4 {
-        if one < share(name, year) {
-            return Some(name);
-        }
-        name = find(name)?.instead;
+    if one < share(name, year) {
+        return Some(name);
     }
-    None
+    // (who has not got the new one yet keeps the old one as long as there are any, and who gave up the old one has the new one)
+    std::iter::successors(find(name), |t| find(t.instead)).skip(1).take(3).map(|t| t.id).find(|n| share(n, year) > 0.0)
 }
 
 #[rustfmt::skip]

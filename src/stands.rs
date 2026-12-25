@@ -505,7 +505,7 @@ fn behind(o: &mut Stands, c: &City, edge: &[Vec2], k: u32, level: &Level) {
     // (`here`: this yard has that)
     let own_one = (hash(k ^ 0x9d13) >> 8) as f32 / 16777216.0;
     let here = |id: &str| own_one < share(id, c.year);
-    let mut pump = !here("well");
+    let mut pump = !here("street_pump");
     let n = ((hi - lo) / 6.5).ceil();
     for i in 0..(n.x * n.y) as usize {
         let p = lo + (Vec2::new((i % n.x as usize) as f32, (i / n.x as usize) as f32) + Vec2::new(d.of(0.2, 0.8), d.of(0.2, 0.8))) * 6.5;

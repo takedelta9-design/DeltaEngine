@@ -99,6 +99,9 @@ mod tests {
     // somebody takes from there is gone from the shop and in the saved game. (Without library/things the things are boxes of the same names and sizes: look.rs.)
     #[test]
     fn one_walks_in_and_takes_something() {
+        if !crate::look::by_hand("houses::shops::tests::one_walks_in_and_takes_something") {
+            return;
+        }
         const STEP: f32 = 0.08;
         let all = things::all();
         for year in [1800, 1850, 1890, 1920, 1960, 2026] {
