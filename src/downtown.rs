@@ -18,6 +18,12 @@ use std::ops::Range;
 use std::sync::{Arc, RwLock};
 use worldsim::city::{City, Class};
 
+// a Deed's house from here on is a building of the city, by its place in City::lots
+pub const FLAT: u32 = 1 << 28;
+pub fn flat(k: u32) -> Option<u32> {
+    (FLAT..crate::doings::GROUND).contains(&k).then(|| k - FLAT)
+}
+
 pub struct Town {
     pub city: City,
     pub org: DVec2, // the middle of it, from the middle of the world
@@ -28,6 +34,7 @@ pub struct Town {
     ground: Feet,          // the ground for feet
     solid: Net<u32>,       // which of `bodies` lie there
     bodies: Vec<Body>,
+    doors: Vec<(DVec2, Vec2)>, // see `door`, of every lot
 }
 // what one can bump into: its middle, the way it lies, half of it, from what height to what height
 #[derive(Clone, Copy)]
@@ -37,6 +44,7 @@ struct Body {
     half: Vec2,
     low: f32,
     top: f32,
+    house: bool,
     shops: Option<(f32, f32)>, // from what height to what height there are shops in it: those have walls of their own (shops.rs)
 }
 impl Body {
@@ -127,27 +135,34 @@ impl Town {
         stands.all.append(&mut walls.things);
         stands.lamps.append(&mut walls.lamps);
         let ground = Feet::of(&plan.mesh, |t| streets::carries(&city, t));
-        let mut bodies: Vec<Body> = stands.all.iter().filter(|t| kit::tall(t.0) > 0.0).map(|(kind, t)| Body { mid: Vec2::new(t.at[0], t.at[2]), way: Vec2::from_angle(t.turn), half: kit::footprint(*kind) * t.size, low: t.at[1], top: t.at[1] + kit::tall(*kind) * t.size, shops: None }).collect();
+        let mut bodies: Vec<Body> = stands.all.iter().filter(|t| kit::tall(t.0) > 0.0).map(|(kind, t)| Body { mid: Vec2::new(t.at[0], t.at[2]), way: Vec2::from_angle(t.turn), half: kit::footprint(*kind) * t.size, low: t.at[1], top: t.at[1] + kit::tall(*kind) * t.size, house: false, shops: None }).collect();
         for (n, (h, r)) in walls.houses.iter().zip(&walls.of).enumerate() {
             let way = Vec2::from_angle(h.at[3]);
             let l = &walls.main[r[0].start as usize..r[0].end as usize];
             let mine: Vec<&facades::Front> = walls.shops[walls.shops.partition_point(|s| (s.lot as usize) < n)..].iter().take_while(|s| s.lot as usize == n).collect();
             // (between two shops is the way up to the flats, behind a door nobody has a key to)
             if let [a, b] = mine[..] {
-                bodies.push(Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((Vec2::new(a.hi.x, a.lo.y) + Vec2::new(b.lo.x, b.hi.y)) * 0.5), way, half: Vec2::new(b.lo.x - a.hi.x, a.hi.y - a.lo.y) * 0.5, low: h.at[1], top: h.at[1] + h.half[2], shops: None });
+                bodies.push(Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((Vec2::new(a.hi.x, a.lo.y) + Vec2::new(b.lo.x, b.hi.y)) * 0.5), way, half: Vec2::new(b.lo.x - a.hi.x, a.hi.y - a.lo.y) * 0.5, low: h.at[1], top: h.at[1] + h.half[2], house: true, shops: None });
             }
             bodies.extend(l.iter().map(|p| {
                 let holds = !mine.is_empty() && (p.tag >> 20) & 255 == facades::WALLS && p.lo[1] < 0.0 && mine.iter().all(|s| p.lo[0] <= s.lo.x && p.hi[0] >= s.hi.x);
                 let (lo, hi) = (Vec2::new(p.lo[0], p.lo[2]), Vec2::new(p.hi[0], p.hi[2]));
-                Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((lo + hi) * 0.5), way, half: (hi - lo) * 0.5, low: h.at[1] + p.lo[1], top: h.at[1] + if p.inset == [0; 4] { p.hi[1] } else { (p.lo[1] + p.hi[1]) * 0.5 }, shops: holds.then_some((h.at[1], h.at[1] + h.half[2])) }
+                Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((lo + hi) * 0.5), way, half: (hi - lo) * 0.5, low: h.at[1] + p.lo[1], top: h.at[1] + if p.inset == [0; 4] { p.hi[1] } else { (p.lo[1] + p.hi[1]) * 0.5 }, house: true, shops: holds.then_some((h.at[1], h.at[1] + h.half[2])) }
             }));
         }
-        bodies.extend(plan.walls.iter().map(|w| Body { mid: (w.a + w.b) * 0.5, way: (w.b - w.a).normalize_or(Vec2::X), half: Vec2::new(w.a.distance(w.b) * 0.5 + 0.02, 0.1), low: w.low, top: w.top, shops: None }));
+        bodies.extend(plan.walls.iter().map(|w| Body { mid: (w.a + w.b) * 0.5, way: (w.b - w.a).normalize_or(Vec2::X), half: Vec2::new(w.a.distance(w.b) * 0.5 + 0.02, 0.1), low: w.low, top: w.top, house: false, shops: None }));
         let solid = Net::of(bodies.iter().enumerate().map(|(k, b)| {
             let r = Vec2::new((b.way.x * b.half.x).abs() + (b.way.y * b.half.y).abs(), (b.way.y * b.half.x).abs() + (b.way.x * b.half.y).abs()) + 0.6;
             (b.mid - r, b.mid + r, k as u32)
         }));
-        Town { city, org, level, plan, stands, walls, ground, solid, bodies }
+        let mut t = Town { city, org, level, plan, stands, walls, ground, solid, bodies, doors: vec![] };
+        t.doors = t.city.lots.iter().map(|l| {
+            let out = Vec2::from_angle(l.way).perp();
+            let p = Vec2::from(l.front()) + out * 0.9;
+            let p = p + t.floor(p).map_or(Vec2::ZERO, |y| t.out(p, y, 0.3, 1.8, 0.5));
+            (t.org + p.as_dvec2(), out)
+        }).collect();
+        t
     }
     // does this place of the world lie on the ground of the city
     pub fn holds(&self, p: DVec2) -> bool {
@@ -217,6 +232,52 @@ impl Town {
             }
         }
         best
+    }
+    // ---- for those who live there
+    // Before the door of a building, on the pavement, and which way its front looks: there people come out of their flats and offices, which have no
+    // rooms here, and go in again
+    pub fn door(&self, lot: u32) -> Option<(DVec2, Vec2)> {
+        self.doors.get(lot as usize).copied()
+    }
+    // where the homes and businesses of the book are in it: by their numbers the building, as a place in a Deed
+    pub fn flats(&self) -> [std::collections::HashMap<u32, u32>; 2] {
+        let of = |f: fn(&worldsim::city::Unit) -> u32| self.city.units.iter().filter(|u| f(u) != worldsim::city::NONE).map(|u| (f(u), FLAT + u.lot)).collect();
+        [of(|u| u.home), of(|u| u.firm)]
+    }
+    // places on its pavements round one, none nearer than `from` and none further than `to`
+    pub fn pavements(&self, round: DVec2, from: f32, to: f32) -> Vec<DVec2> {
+        let me = self.mine(round);
+        let mut o = vec![];
+        for s in self.city.streets.iter().filter(|s| s.class != Class::Motorway && s.pave > 0.8) {
+            let long: f32 = s.line.windows(2).map(|l| Vec2::from(l[0]).distance(Vec2::from(l[1]))).sum();
+            if Vec2::from(s.line[0]).distance(me) > to + long {
+                continue;
+            }
+            for (k, side) in (0..(long / 12.0) as i32).flat_map(|k| [(k, -1.0), (k, 1.0)]) {
+                let p = streets::place(s, k as f32 * 12.0 + 6.0, side * (s.half + s.pave * 0.5));
+                if (from..to).contains(&p.distance(me)) && self.floor(p).is_some_and(|y| self.out(p, y, 0.35, 1.8, 0.5) == Vec2::ZERO) {
+                    o.push(self.org + p.as_dvec2());
+                }
+            }
+        }
+        o
+    }
+    // whether there is room for something with that reach; None: it is not on the ground of the city
+    pub fn free(&self, p: DVec2, r: f32) -> Option<bool> {
+        let p = self.mine(p);
+        self.floor(p).map(|y| self.out(p, y, r, 1.8, 0.5) == Vec2::ZERO)
+    }
+    // what is in the way of somebody on their feet there: the middle, the way it lies, half of it, and whether it is a part of a house
+    pub fn obstacles(&self, at: DVec2, r: f32) -> Vec<(Vec2, Vec2, Vec2, bool)> {
+        let me = self.mine(at);
+        let near = self.bodies.iter().filter(|b| b.mid.distance(me) < r + b.half.length());
+        near.filter(|b| { let y = self.level.at(b.mid); b.low < y + 1.6 && b.top > y + 0.5 }).map(|b| (b.mid - me, b.way, b.half, b.house)).collect()
+    }
+    // its roadways and pavements there: from where to where, from the place asked for, how wide the half of the roadway is and how wide a pavement
+    pub fn roads(&self, at: DVec2, r: f32) -> Vec<(Vec2, Vec2, f32, f32)> {
+        let me = self.mine(at);
+        let l = self.city.streets.iter().filter(|s| s.class != Class::Motorway).flat_map(|s| s.line.windows(2).map(move |l| (Vec2::from(l[0]) - me, Vec2::from(l[1]) - me, s.half, s.pave)));
+        l.filter(|l| ((l.0 + l.1) * 0.5).length() < r + l.0.distance(l.1) * 0.5 + l.2 + l.3).collect()
     }
     // the middle of every piece of its streets that people walk along, from the middle of the world
     pub fn middles(&self) -> Vec<DVec2> {

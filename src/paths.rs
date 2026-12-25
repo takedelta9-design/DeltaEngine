@@ -233,7 +233,7 @@ pub fn outside(a: DVec2, b: DVec2, seed: u32) -> Option<Vec<DVec2>> {
         // water between them: the bridge may be a good way off
         let wet = |p: DVec2| { let (ground, water) = crate::world::land_abs(p.x, p.y); water > ground - 0.05 };
         let n = (far / 2.5).ceil().max(1.0) as i32;
-        (0..=n).any(|i| wet(a.lerp(b, i as f64 / n as f64))).then(|| street(a, b, seed, cell.max(1.2), wide + 160.0)).flatten()
+        (0..=n).any(|i| wet(a.lerp(b, i as f64 / n as f64))).then(|| street(a, b, seed, cell.max(1.2), wide + 160.0).or_else(|| street(a, b, seed, cell.max(2.0), wide + 500.0))).flatten()
     })
 }
 // whether the line from a to b goes through a rectangle round the middle, half as large as h
@@ -263,7 +263,7 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32, wide: f32) -> Option<Vec<DVe
     // places are counted from a
     let (lo, hi) = (d.min(Vec2::ZERO) - wide, d.max(Vec2::ZERO) + wide);
     let n = (((hi.x - lo.x) / cell) as usize + 1, ((hi.y - lo.y) / cell) as usize + 1);
-    // 0 land nobody has looked at, 1 nothing goes, 2 land, 3 street, 4 a bridge
+    // 0 land nobody has looked at, 1 nothing goes, 2 land or a roadway of the city, 3 street or pavement, 4 a bridge
     let mut kind = vec![0u8; n.0 * n.1];
     let mut paint = |mid: Vec2, along: Vec2, half: Vec2, what: u8| {
         let r = half.length() + cell;
@@ -287,10 +287,24 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32, wide: f32) -> Option<Vec<DVe
         }
         paint((p + q) * 0.5, l.normalize_or(Vec2::X), Vec2::new(l.length() * 0.5 + 0.5, (w * 0.5).max(cell * 0.75)), 3);
     }
+    let city = crate::downtown::get();
+    let roads = city.as_ref().map_or(vec![], |c| c.roads(a + mid.as_dvec2(), reach));
+    // (first all pavements, over them the roadways, so that they are cut where a street comes in)
+    for w in [true, false] {
+        for (p, q, half, pave) in roads.iter().filter(|r| !w || r.3 > 0.5) {
+            let l = *q - *p;
+            paint((*p + *q) * 0.5 + mid, l.normalize_or(Vec2::X), Vec2::new(l.length() * 0.5 + 0.5, half + if w { *pave } else { 0.0 }), if w { 3 } else { 2 });
+        }
+    }
+    let blocks: Vec<(Vec2, Vec2, Vec2, bool)> = city.as_ref().map_or(vec![], |c| c.obstacles(a + mid.as_dvec2(), reach)).into_iter().map(|b| (b.0 + mid, b.1, b.2, b.3)).collect();
     let near: Vec<(&Solid, Vec2)> = t.solids.iter().map(|s| (s, towns::off(a, s.at))).filter(|s| s.1.distance(mid) < reach + s.0.half.length() + 2.0).collect();
     let grown = (0.45 + cell * 0.25).min(0.9);
     for (s, at) in near.iter().filter(|s| !s.0.deck) {
         paint(*at, s.along, s.half + grown, 1);
+    }
+    // (what stands on the pavements is walked round where the squares are fine enough; a railing or the wall of a quay always)
+    for b in blocks.iter().filter(|b| b.3 || cell < 1.0 || b.2.max_element() > 1.5) {
+        paint(b.0, b.1, b.2 + if b.3 { grown } else { 0.3f32.max(cell * 0.4) }, 1);
     }
     // fences and what stands in the yards (the squares of a long way are too coarse for them)
     if cell < 1.0 && far < 200.0 {
@@ -313,7 +327,7 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32, wide: f32) -> Option<Vec<DVe
         paint(*at, s.along, Vec2::new(s.half.x + cell, (s.half.y - 0.3).max(cell * 0.75)), 4);
     }
     // where they start and arrive is close to a house as a rule
-    let own = |p: Vec2| near.iter().all(|(s, at)| s.deck || { let c = p - *at; c.dot(s.along).abs() > s.half.x + 0.3 || c.dot(s.back()).abs() > s.half.y + 0.3 });
+    let own = |p: Vec2| near.iter().all(|(s, at)| s.deck || { let c = p - *at; c.dot(s.along).abs() > s.half.x + 0.3 || c.dot(s.back()).abs() > s.half.y + 0.3 }) && blocks.iter().all(|b| { let c = p - b.0; c.dot(b.1).abs() > b.2.x + 0.25 || c.dot(b.1.perp()).abs() > b.2.y + 0.25 });
     let shut = |p: Vec2| walls.iter().any(|w| w.2.y < 0.8 && (p - w.0).dot(w.1).abs() < w.2.x && (p - w.0).dot(w.1.perp()).abs() < w.2.y);
     let mut close = vec![false; kind.len()];
     for e in [Vec2::ZERO, d] {
@@ -338,7 +352,9 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32, wide: f32) -> Option<Vec<DVe
         let k = kind.borrow()[c];
         if high[c].is_nan() {
             let p = a + place(c).as_dvec2();
-            let (h, water) = world::land_abs(p.x, p.y);
+            // (what the city has laid is dry, over a river too)
+            let laid = city.as_ref().and_then(|c| c.floor(c.mine(p)));
+            let (h, water) = laid.map_or_else(|| world::land_abs(p.x, p.y), |h| (h, f32::MIN));
             high[c] = h;
             if k != 1 && k != 4 && h < water + 0.05 {
                 kind.borrow_mut()[c] = 1;
@@ -358,6 +374,9 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32, wide: f32) -> Option<Vec<DVe
         }) && walls.iter().all(|w| {
             let mine = |c: Vec2| Vec2::new((c - w.0).dot(w.1), (c - w.0).dot(w.1.perp()));
             !crosses(mine(p), mine(q), w.3 + 0.12)
+        }) && blocks.iter().filter(|b| b.0.distance(m) < r + b.2.length() + 0.4).all(|b| {
+            let mine = |c: Vec2| Vec2::new((c - b.0).dot(b.1), (c - b.0).dot(b.1.perp()));
+            !crosses(mine(p), mine(q), b.2 + 0.2)
         })
     };
     let goal = place(cell_of(d));

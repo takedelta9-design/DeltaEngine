@@ -240,7 +240,7 @@ fn two_live_in_a_town() {
     println!("RESULT up again: {}, hips {:.2} m, the seat is free: {}", t.of(1).settle.is_none(), hips(&t, 1), !t.folk.is_taken(seat));
     assert!(t.of(1).settle.is_none() && hips(&t, 1) > 0.75 && !t.folk.is_taken(seat));
     // people come. The second one steps before somebody and talks, the first has nothing to do with it
-    t.folk.clock = 12.4;
+    (t.folk.on, t.folk.clock) = (true, 12.4);
     for k in 0..60 * 30 {
         t.go([Wish::default(); 2], DT);
         if k % 2 == 0 {

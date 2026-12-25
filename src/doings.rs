@@ -4,7 +4,8 @@
 //   - grounds: places under the sky where people stand for it, each with a spot for everybody
 //   - shows: what is to be seen of it (yards/works.rs). A thread makes that near the player; the picture only takes over what is ready
 // Everything comes from the book alone: whoever goes away and comes back finds the same day
-use crate::folk::{numbers, Deed, Do, ADULT};
+use crate::downtown::FLAT;
+use crate::folk::{lies, numbers, Deed, Do, ADULT};
 use crate::towns::{self, off, Plot, Solid, Towns};
 use crate::yards::{self, works};
 use crate::{build, inside, today, world};
@@ -248,8 +249,8 @@ pub fn of(b: &Book) -> Option<Arc<Day>> {
 struct Make<'a> {
     b: &'a Book,
     t: &'a Towns,
-    homes: &'static HashMap<u32, u32>,
-    firms: &'static HashMap<u32, u32>,
+    homes: HashMap<u32, u32>,
+    firms: HashMap<u32, u32>,
     sites: HashMap<u32, Arc<Planned>>, // of homes that do not stand yet
     d: Day,
 }
@@ -273,17 +274,23 @@ fn key_of(s: &Site) -> u64 {
 // dry, and in no house: enough for a street (yards::free knows the fences as well, but has to make the yards for it)
 fn open(p: DVec2, r: f32) -> bool {
     let (ground, water) = world::land_abs(p.x, p.y);
+    if let Some(free) = crate::downtown::get().and_then(|c| c.free(p, r)) {
+        return free;
+    }
     water < ground - 0.05 && towns::near(p, r + 0.5).iter().all(|s| s.deck || (s.mine(p).abs() - s.half).max(Vec2::ZERO).length() > r)
 }
 fn dry_between(a: DVec2, b: DVec2) -> bool {
     let n = (off(a, b).length() / 2.5).ceil().max(1.0) as i32;
-    (0..=n).all(|i| { let p = a.lerp(b, i as f64 / n as f64); let (ground, water) = world::land_abs(p.x, p.y); water < ground - 0.05 })
+    (0..=n).all(|i| { let p = a.lerp(b, i as f64 / n as f64); if crate::downtown::get().is_some_and(|c| c.holds(p)) { return true } let (ground, water) = world::land_abs(p.x, p.y); water < ground - 0.05 })
 }
 const MANY: usize = 18; // come to a wedding or a burial
 const LONG: i32 = 3; // days from a death to the burial
 impl<'a> Make<'a> {
     fn new(b: &'a Book, t: &'a Towns) -> Make<'a> {
-        let (homes, firms) = numbers();
+        // (and in the city the buildings they are in)
+        let [mut homes, mut firms] = crate::downtown::get().map_or(Default::default(), |c| c.flats());
+        homes.extend(numbers().0.iter());
+        firms.extend(numbers().1.iter());
         Make { b, t, homes, firms, sites: HashMap::new(), d: Day { today: b.today, ..Default::default() } }
     }
     fn day(mut self) -> Day {
@@ -314,7 +321,8 @@ impl<'a> Make<'a> {
     fn edge(&self, at: DVec2, place: u32, to: Option<u32>) -> Option<u32> {
         let dir = to.filter(|p| *p != place).map_or(Vec2::from_angle(unit(place, 3) * std::f32::consts::TAU), |p| off(self.mid(place), self.mid(p)).normalize_or(Vec2::X));
         let ends = |far: std::ops::Range<f32>| {
-            let mut l: Vec<(f32, DVec2)> = self.t.ways().flat_map(|w| [w.0, w.1]).filter(|p| far.contains(&off(at, *p).length())).map(|p| (off(at, p).dot(dir), p)).collect();
+            let city = crate::downtown::get().map_or(vec![], |c| c.pavements(at, far.start, far.end));
+            let mut l: Vec<(f32, DVec2)> = self.t.ways().flat_map(|w| [w.0, w.1]).chain(city).filter(|p| far.contains(&off(at, *p).length())).map(|p| (off(at, p).dot(dir), p)).collect();
             l.sort_by(|a, b| b.0.total_cmp(&a.0));
             l.retain(|p| open(p.1, 0.5));
             // (on this side of the brook, if there is one)
@@ -334,9 +342,9 @@ impl<'a> Make<'a> {
             self.d.parts.insert((place, who), Arc::new(p));
             return true;
         }
-        let Some(edge) = p.deeds.first().and_then(|d| self.edge(ground(d.2.house).map_or_else(|| self.t.solids.get(d.2.house as usize).map(|s| s.at), |g| Some(g.at))?, place, Some(own))) else { return false };
+        let Some(edge) = p.deeds.first().and_then(|d| self.edge(lies(self.t, d.2.house), place, Some(own))) else { return false };
         // (at home they are missed as long)
-        if let (true, Some(out)) = (own != place, stands.and_then(|k| self.edge(self.t.solids[k as usize].at, own, Some(place)))) {
+        if let (true, Some(out)) = (own != place, stands.and_then(|k| self.edge(lies(self.t, k), own, Some(place)))) {
             let from = p.deeds.first().map_or(8.0, |d| d.0);
             let till = if p.home.is_some() { 24.0 } else { (p.till + 1.5).min(24.0) };
             self.d.parts.insert((own, who), Arc::new(Part { deeds: vec![((from - 3.4).max(3.0), false, Deed { what: Do::Away, house: out })], till, home: None, away: None, swap: None, spare: None, ..p.clone() }));
@@ -437,7 +445,7 @@ impl<'a> Make<'a> {
         let b = self.b;
         let mut done = HashSet::new();
         for s in &b.ahead.stints {
-            let (Some(place), Some(house)) = (self.place_of(s.home), self.homes.get(&s.home).copied()) else { continue };
+            let (Some(place), Some(house)) = (self.place_of(s.home), self.homes.get(&s.home).copied().filter(|h| *h < FLAT)) else { continue };
             let what = b.job_name(s.card).to_lowercase();
             let roof = ["roof", "thatch", "slate", "tiler", "chimney"].iter().any(|w| what.contains(w));
             if !done.insert(house) {
@@ -471,8 +479,8 @@ impl<'a> Make<'a> {
         let (a, c) = if b.is_woman(a) { (a, c) } else { (c, a) };
         let (place, home) = [a, c].iter().filter_map(|p| self.lives(*p)).find(|l| l.1.is_some())?;
         let of = |kind: usize| b.businesses(place).iter().filter(|f| b.shop(**f).to > b.today && b.trade(**f) == kind).filter_map(|f| self.firms.get(f).copied()).collect::<Vec<u32>>();
-        let near = |l: Vec<u32>, p: DVec2| l.into_iter().min_by(|x, y| off(p, self.t.solids[*x as usize].at).length().total_cmp(&off(p, self.t.solids[*y as usize].at).length()));
-        let from = near(of(HALL), self.mid(place)).map_or(self.mid(place), |k| self.t.solids[k as usize].at);
+        let near = |l: Vec<u32>, p: DVec2| l.into_iter().min_by(|x, y| off(p, lies(self.t, *x)).length().total_cmp(&off(p, lies(self.t, *y)).length()));
+        let from = near(of(HALL), self.mid(place)).map_or(self.mid(place), |k| lies(self.t, k));
         let g = self.green(place, from, Vec2::new(4.0, 3.8), 150.0)?;
         // the families first, then friends
         let mut who: Vec<u32> = vec![];
@@ -502,6 +510,9 @@ impl<'a> Make<'a> {
     fn green(&self, place: u32, from: DVec2, half: Vec2, far: f32) -> Option<Plot> {
         let ways: Vec<(DVec2, DVec2, f32)> = self.t.ways().filter(|w| { let d = off(w.0, w.1); off(from, w.0).length().min(off(from, w.1).length()) < far + d.length() + 20.0 }).collect();
         let kept: Vec<Plot> = self.t.due.iter().map(|s| Plot { at: s.at, along: s.along, half: s.half + 2.0 }).chain(self.t.graves.iter().flatten().map(|g| Plot { half: g.half + 2.0, ..*g })).filter(|g| off(from, g.at).length() < far + 40.0).collect();
+        // (nor in the streets of the city)
+        let city = crate::downtown::get().map_or(vec![], |c| c.roads(from, far + 20.0));
+        let street = |p: DVec2| { let q = off(from, p); city.iter().any(|w| { let l = w.1 - w.0; let k = ((q - w.0).dot(l) / l.length_squared().max(1e-3)).clamp(0.0, 1.0); (w.0 + l * k).distance(q) < w.2 + w.3 + 0.3 }) };
         let turn = unit(place, 21);
         (3..(far / 3.0) as i32).find_map(|ring| {
             let r = ring as f32 * 3.0;
@@ -515,7 +526,7 @@ impl<'a> Make<'a> {
                     let y = world::land_abs(p.x, p.y).0;
                     (lo, hi) = (lo.min(y), hi.max(y));
                     let inside = |k: &Plot| { let d = off(k.at, p); d.dot(k.along).abs() < k.half.x && d.dot(k.along.perp()).abs() < k.half.y };
-                    if hi - lo > 1.1 || kept.iter().any(inside) || ways.iter().any(|w| towns::from_line(p, w.0, w.1) < w.2 * 0.5 + 0.3) || !yards::free(p, 0.7) {
+                    if hi - lo > 1.1 || kept.iter().any(inside) || ways.iter().any(|w| towns::from_line(p, w.0, w.1) < w.2 * 0.5 + 0.3) || !yards::free(p, 0.7) || street(p) {
                         return None;
                     }
                 }
@@ -598,7 +609,7 @@ impl<'a> Make<'a> {
         let puller = *who.iter().max_by_key(|p| (b.age(**p, b.today) < 60, !b.is_woman(**p), mix(**p, 3)))?;
         let site = |k: u32| b.ahead.sites.iter().find(|s| s.home == k).map(|s| s.spot.place);
         let (fp, ip) = (self.place_of(from), self.place_of(into).or_else(|| site(into)));
-        let solid = |m: &Self, k: u32| m.homes.get(&k).map(|h| m.t.solids[*h as usize]).or_else(|| m.sites.get(&k).map(|p| p.own));
+        let solid = |m: &Self, k: u32| m.homes.get(&k).filter(|h| **h < FLAT).map(|h| m.t.solids[*h as usize]).or_else(|| m.sites.get(&k).map(|p| p.own));
         let mut order = who.clone();
         order.sort_by_key(|p| *p != puller);
         let part = |deeds, till, home| Part { role: Role::Mover, deeds, till, home, about: [from, into], ..PART };

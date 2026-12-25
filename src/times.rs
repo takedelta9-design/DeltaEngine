@@ -196,6 +196,14 @@ pub const TIMES: &[Time] = &[
     t("plastic", 1950, NOW, KEPT, "", "in everything after the war"), t("rubber", 1845, NOW, KEPT, "", "since it is cured"), t("powder", 0, 1890, KEPT, "", "until smokeless"), t("fuel", 1905, NOW, KEPT, "", "with the cars"),
     t("ash", 0, NOW, KEPT, "", "always"), t("rags", 0, NOW, KEPT, "", "always"), t("scrap_metal", 0, NOW, KEPT, "", "always"), t("broken_glass", 0, NOW, KEPT, "", "always"), t("old_wood", 0, NOW, KEPT, "", "always"),
     t("rubble", 0, NOW, KEPT, "", "always"), t("rubbish", 0, NOW, KEPT, "", "always"),
+    // ---- the library has these under names of their own
+    t("arrow_bundle", 0, 1750, KEPT, "", "with the bow"), t("axe_handle", 0, NOW, KEPT, "", "always"), t("ball", 0, NOW, KEPT, "", "always"), t("cartridges_box", 1862, NOW, KEPT, "", "with the pistol"),
+    t("doll", 0, NOW, KEPT, "", "always"), t("flour_sack", 0, 1965, KEPT, "", "paper bags after the war"), t("guitar", 1790, NOW, KEPT, "", "with six strings"),
+    t("iodine_bottle", 1845, 1990, KEPT, "", "painted on every wound for a hundred years"), t("kettle", 0, NOW, KEPT, "", "always"), t("key", 0, NOW, KEPT, "", "always"), t("kitchen_knife", 0, NOW, KEPT, "", "always"),
+    t("log_split", 0, NOW, KEPT, "", "always"), t("nails_box", 1800, NOW, KEPT, "", "cut by machine, sold by the box"), t("oil_can", 1850, NOW, KEPT, "", "with the machines"), t("pencil", 1760, NOW, KEPT, "", "from factories"),
+    t("petrol_can", 1903, NOW, KEPT, "", "with the cars"), t("pills_bottle", 1870, NOW, KEPT, "", "pills in small bottles from factories"), t("plank", 0, NOW, KEPT, "", "always"), t("pliers", 0, NOW, KEPT, "", "always"),
+    t("revolver", 1855, NOW, KEPT, "", "from factories"), t("salt_tin", 1900, NOW, KEPT, "", "out of the sack before"), t("scarf", 0, NOW, KEPT, "", "always"), t("scissors", 0, NOW, KEPT, "", "always"),
+    t("sickle", 0, 1930, KEPT, "", "until the mowers"), t("spade", 0, NOW, KEPT, "", "always"), t("sugar_bag", 1860, NOW, KEPT, "", "in paper bags; off the loaf before"), t("tea_tin", 1840, NOW, KEPT, "", "since tea was cheap enough for all"),
     // ---- on the road and on the water
     t("handcart", 0, 1930, KEPT, "", "until the vans"), t("wagon", 0, 1915, 1960, "", "until the lorries"), t("saddle", 0, 1920, KEPT, "", "for sport since"), t("rowing_boat", 0, NOW, KEPT, "", "always"),
     t("sailing_boat", 0, 1910, KEPT, "", "for sport since"), t("motor_boat", 1910, NOW, KEPT, "", "with the engines"), t("bicycle", 1888, NOW, KEPT, "", "with two wheels alike and air in the tyres"),

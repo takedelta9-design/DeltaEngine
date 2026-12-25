@@ -9,9 +9,32 @@ fn cam_over(x: f32, up: f32, z: f32, yaw: f32, pitch: f32) -> Cam {
     Cam { pos: Vec3::new(x, y, z), fwd: Vec3::new(a.sin() * b.cos(), b.sin(), a.cos() * b.cos()).normalize() }
 }
 // a list of places, one per line: name x height-above-ground z yaw pitch sun [parameters]; a picture of each in out/look_<name>.png
+// or `city <spot of plans.rs> <hour>`: the city of this world from there, in out/look_<spot>_<hour>.png
 pub fn looks(r: &Renderer, start: &Params, list: &str) {
     for l in std::fs::read_to_string(list).expect("no list").lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
         let p: Vec<&str> = l.split_whitespace().collect();
+        if p[0] == "city" {
+            let t = downtown::get().expect("no city in this world");
+            let (from, up, to, high, wide) = plans::spot(&t.city, p[1]);
+            let hour: f32 = p[2].parse().unwrap();
+            world::set_org(world::org_near(t.org));
+            let at = |q: (f32, f32), h: f32| { let g = world::to_local2(t.org + glam::Vec2::from(q).as_dvec2()); Vec3::new(g.x, downtown::ground(g.x, g.y) + h, g.y) };
+            let (pos, eye) = (at(from, up), at(to, high));
+            let mut q = *start;
+            let (elev, azim) = folk::sun(hour);
+            q.set("sun_elev", elev);
+            q.set("sun_azim", azim);
+            q.set("fov", wide);
+            *r.params.borrow_mut() = q;
+            r.sun.set(q.sun_dir());
+            // (the houses and rooms are read in while the pictures go by)
+            for k in 0..240 {
+                r.frame(&Cam { pos, fwd: (eye - pos).normalize() }, 10.0 + k as f32 / 60.0, true, true, 1500000.0, k == 239);
+            }
+            studio::write_png(&format!("out/look_{}_{}.png", p[1], p[2]), &r.frame_pixels(), r.w, r.h);
+            println!("LOOK the city, {} at {hour}, from {:.0} {:.1} {:.0}", p[1], pos.x, pos.y, pos.z);
+            continue;
+        }
         let v: Vec<f32> = p[1..7].iter().map(|x| x.parse().unwrap()).collect();
         let mut q = *start;
         q.set("sun_elev", v[5]);

@@ -1304,7 +1304,8 @@ fn beyond(b: &Block, p: DVec2) -> f32 {
 }
 // the same without what is there only for some days (works.rs)
 fn clear(p: DVec2, r: f32) -> bool {
-    let mut free = dry(p) && towns::near(p, r + 1.0).iter().all(|s| s.deck || (s.mine(p).abs() - s.half).max(Vec2::ZERO).length() > r);
+    let city = crate::downtown::get().and_then(|c| c.free(p, r));
+    let mut free = city.unwrap_or_else(|| dry(p)) && towns::near(p, r + 1.0).iter().all(|s| s.deck || (s.mine(p).abs() - s.half).max(Vec2::ZERO).length() > r);
     if free {
         yard_blocks(p, |b| free &= beyond(b, p) > r);
     }
