@@ -531,7 +531,7 @@ impl Sim<'_> {
         let (new, dead) = (self.lives.seen, self.lives.gone.clone());
         self.hearts();
         self.mourn();
-        self.roles(c);
+        self.roles(c, self.now());
         // who can be sent for, and how far it is
         let (np, nc) = (self.places.len(), c.all.len());
         let near: Vec<Vec<(u32, f32)>> = (0..np).map(|a| {
@@ -590,8 +590,11 @@ impl Sim<'_> {
             // whoever falls does so before anything of that day happens
             let next = row.peek().map_or(i32::MAX, |r| r.0 .0);
             // (and whoever has died before it is mourned before it: what is told of a day does not hang on what comes later in the year)
-            if self.lives.gone.first().is_some_and(|g| g.1 < next) {
+            if self.lives.gone.iter().any(|g| g.1 < next) {
+                let (now, later) = std::mem::take(&mut self.lives.gone).into_iter().partition(|g| g.1 < next);
+                self.lives.gone = now;
                 self.mourn();
+                self.lives.gone = later;
             }
             if let Some(f) = self.lives.fallen.last().copied().filter(|f| f.cut() <= next) {
                 let k = self.lives.fallen.iter().rposition(|g| (g.day, g.late) != (f.day, f.late)).map_or(0, |k| k + 1);
@@ -623,7 +626,7 @@ impl Sim<'_> {
         self.learn(c);
         self.heirs();
         self.mourn();
-        self.roles(c);
+        self.roles(c, end);
         self.living.retain(|p| self.all[*p as usize].died == ALIVE);
         self.count();
         self.lives.toll = self.lives.dead as f32 / self.living.len().max(1) as f32;
@@ -742,7 +745,8 @@ impl Sim<'_> {
         }
     }
     // Which of the jobs of a business somebody does there: what they can, what they like, and what is asked for
-    fn roles(&mut self, c: &'static Cards) {
+    // `from`: the day it is settled on, or the first on which they have time for it
+    fn roles(&mut self, c: &'static Cards, from: i32) {
         let nc = c.all.len();
         self.lives.want.resize(self.places.len() * nc, 1.0);
         self.lives.role.resize(self.spells.len(), 255); // heirs have just begun
@@ -776,7 +780,7 @@ impl Sim<'_> {
                 let card = l[nth];
                 let mut spell = spell;
                 if grown.is_some() {
-                    let day = self.now().max(self.all[p as usize].busy);
+                    let day = from.max(self.all[p as usize].busy);
                     self.stop(p, day, Why::Grew);
                     self.start(p, f as u32, day, false);
                     spell = self.all[p as usize].spell;

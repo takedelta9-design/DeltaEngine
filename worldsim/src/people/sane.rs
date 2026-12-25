@@ -354,7 +354,8 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         if !new && (x.at != a.shop(f).at || x.way != a.shop(f).way) { no("a business has moved", format!("{f}")) }
         if !new && x.half != a.shop(f).half { no("a business has grown larger", format!("{f}")) }
     }
-    let years = b.today / YEAR - a.today / YEAR;
+    // (at New Year houses come down and businesses look for more room: how many of these mornings lie between the two)
+    let years = (b.today - 1) / YEAR - (a.today - 1) / YEAR;
     let burnt: i32 = b.news[a.news.len().min(b.news.len())..].iter().filter(|n| n.place == city).filter_map(|n| n.text.split_once(" to look for other rooms")?.0.split(' ').rev().nth(2)?.parse::<i32>().ok()).sum();
     if went > if a.today == b.today { 0 } else { 3 + burnt + there * years / 5 } { no("half the businesses of the city have moved", format!("{went} of {there}, {burnt} have lost their rooms in a fire")) }
     // (at the turn of a decade it is forgotten what nobody remembers)
