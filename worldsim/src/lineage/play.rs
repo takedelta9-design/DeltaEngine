@@ -157,7 +157,7 @@ impl<'a> Game<'a> {
             o[0] = if self.then.warned(p) { "You do what you can. It does not get better.".into() } else { "You see to it, and it passes.".into() };
         }
         let heirs: Vec<u32> = self.heirs().iter().map(|h| h.who).collect();
-        if heirs.first() != self.after.first() || matches!(a.what, What::Names(_)) {
+        if !matches!(a.what, What::Dies(_)) && (heirs.first() != self.after.first() || matches!(a.what, What::Names(_))) {
             o.push(self.after_line());
         }
         self.after = heirs;
