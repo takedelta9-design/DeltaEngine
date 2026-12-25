@@ -515,7 +515,7 @@ fn behind(o: &mut Stands, c: &City, edge: &[Vec2], k: u32, level: &Level) {
             o.put(Kind::Line, p, y, r * 6.28, 1.0, 0, own, 0);
         } else if c.year < 1920 && one < 0.14 {
             o.put(if r < 0.5 { Kind::Barrels } else { Kind::Crates }, p, y, r * 12.0, 1.0, 0, own, 0);
-        } else if one < if c.year < 1950 { 0.24 } else { 0.17 } {
+        } else if one < if c.year < 1950 { 0.24 } else { 0.17 } && free(p, 5.0) && lots.iter().any(|l| v2(l.at).distance(p) < 17.0 && v2(l.yard).min_element() < 12.0) {
             // a shed, square to the nearest house
             let way = lots.iter().min_by(|a, b| v2(a.at).distance(p).total_cmp(&v2(b.at).distance(p))).map_or(0.0, |l| l.way);
             o.put(Kind::Shed, p, y, (r * 3.99).floor() * std::f32::consts::FRAC_PI_2 - way, 1.0, 0, own, 0);
