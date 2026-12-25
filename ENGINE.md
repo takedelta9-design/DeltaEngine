@@ -609,7 +609,7 @@ It does not show what a picture looks like.
   - a job with its work, dangers and how one learns it: a card, a file in `worldsim/jobs/` (`docs/JOBS.md`), no code.
   - a sickness: a line in `GERMS` (`ills.rs`). A kind of building: a number and a line in `size` (`city/build.rs`), and whoever asks for it (`rooms.rs` for work, `build.rs` for homes, `renew.rs` for what belongs to all).
   - something that happens to people every year: a step of its own in `Sim::year`, in a file of its own like `fires.rs`; what it leaves goes into `news`, `events`, `deals` or `lives`, and `book.rs` tells of it. What it has to remember is a field of `Sim`, named in `keep.rs` too.
-  - something the player does: into `did` or `fell`, or a list beside them (`living.rs`).
+  - something the player does: whatever somebody decides about their own life is an act of the family line (`What` in `lineage/acts.rs`, see there); what is done to others goes into `did` or `fell`, or a list beside them (`living.rs`).
   - whatever cannot be: a line in `sane.rs`, which holds a finished world against it.
 
 ### The city (2026-12-25; `worldsim/src/city.rs`, `worldsim/src/city/`, `people/grows.rs`, `people/settled.rs`)
