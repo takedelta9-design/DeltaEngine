@@ -172,6 +172,11 @@ impl Sim<'_> {
         let g = &self.firms[f as usize];
         called(g.kind as usize, g.name as usize, self.family(g.family), &self.places[g.place as usize].name, f)
     }
+    // Is there a day left in this year for it? Whoever is ill beyond New Year's Eve changes nothing about their work before they are well: what
+    // was settled now for a day of next year could come after a death nobody knows of yet
+    pub(super) fn has_time(&self, p: u32) -> bool {
+        self.all[p as usize].busy < self.now() + YEAR
+    }
     // a day of this year for something about work, after all that happened to them
     fn workday(&self, p: u32, d: &mut Dice) -> i32 {
         let r = self.now() + d.below(YEAR as usize) as i32;
@@ -209,7 +214,7 @@ impl Sim<'_> {
             let mut look = |p: u32, s: f32| {
                 let a = self.age(p, day);
                 let x = &self.all[p as usize];
-                if x.died != ALIVE || self.dies_before(p, day) || p == gone || !(18.0..68.0).contains(&a) || far(self.places[self.place(p) as usize].at, self.places[place as usize].at) > self.reach() {
+                if x.died != ALIVE || !self.has_time(p) || self.dies_before(p, day) || p == gone || !(18.0..68.0).contains(&a) || far(self.places[self.place(p) as usize].at, self.places[place as usize].at) > self.reach() {
                     return;
                 }
                 let leads = x.job != NONE && x.job != f && self.firms[x.job as usize].owner == p;
@@ -226,7 +231,7 @@ impl Sim<'_> {
                 }
             }
             g.staff.iter().enumerate().for_each(|(i, k)| look(*k, if public { 1.0 } else { 0.15 } - i as f32 * 0.05));
-            let heir = if best.1 == NONE && public { g.staff.iter().copied().find(|k| !self.dies_before(*k, day)).unwrap_or(NONE) } else { best.1 };
+            let heir = if best.1 == NONE && public { g.staff.iter().copied().find(|k| self.has_time(*k) && !self.dies_before(*k, day)).unwrap_or(NONE) } else { best.1 };
             if heir == NONE {
                 self.close(f, day, End::NoHeir);
                 continue;
@@ -249,7 +254,7 @@ impl Sim<'_> {
         for k in 0..self.living.len() {
             let p = self.living[k];
             let f = self.all[p as usize].job;
-            if f == NONE {
+            if f == NONE || !self.has_time(p) {
                 continue;
             }
             let (a, boss) = (self.age(p, end), self.firms[f as usize].owner == p);
@@ -267,7 +272,7 @@ impl Sim<'_> {
         self.sizes();
         // who looks for work
         let doomed: HashSet<u32> = self.active.iter().map(|c| &self.cases[*c as usize]).filter(|c| c.dies).map(|c| c.who).collect();
-        let mut seek: Vec<u32> = self.living.iter().copied().filter(|p| !doomed.contains(p) && self.all[*p as usize].job == NONE && (16.0..67.0).contains(&self.age(*p, end)) && !self.cares(*p)).collect();
+        let mut seek: Vec<u32> = self.living.iter().copied().filter(|p| !doomed.contains(p) && self.has_time(*p) && self.all[*p as usize].job == NONE && (16.0..67.0).contains(&self.age(*p, end)) && !self.cares(*p)).collect();
         // who asks first is another one every year
         seek.sort_by_cached_key(|p| (hash2(self.key(*p) as i32, self.year, 0x5ee4), *p));
         let reach = self.reach();
@@ -471,7 +476,7 @@ impl Sim<'_> {
             let keep = (size.round() as usize).max(1);
             let off = n.saturating_sub(keep).min(1 + n / 5);
             for _ in 0..off {
-                let Some(p) = self.firms[i].staff.iter().rev().copied().find(|p| *p != owner) else { break };
+                let Some(p) = self.firms[i].staff.iter().rev().copied().find(|p| *p != owner && self.has_time(*p)) else { break };
                 let day = self.workday(p, &mut d).max(self.spells[self.all[p as usize].spell as usize].from);
                 self.stop(p, day, Why::LetGo);
             }
