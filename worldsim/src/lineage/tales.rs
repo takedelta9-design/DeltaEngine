@@ -131,6 +131,9 @@ impl Sim<'_> {
             let sign = self.line.omens.iter().find(|o| (o.who, o.day) == (w.0, w.2)).map(|o| o.sign());
             o.extend(sign.map(|s| Stop { day: w.1, who: p, loud: true, text: format!("Take care: {} {s}", self.first_name(p)) }));
         }
+        if let Some(day) = self.locked(p, from).filter(|d| *d <= end) {
+            o.push(Stop { day, who: p, loud: true, text: "You are free again".into() });
+        }
         let q = &self.all[p as usize];
         if q.died < ALIVE && (from..=end).contains(&q.died) {
             o.push(Stop { day: q.died, who: p, loud: true, text: format!("{} died {}, {} years old", self.called(p), cause_of(q.cause), self.age(p, q.died) as i32) });

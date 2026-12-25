@@ -3938,6 +3938,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if self.me.who == 0 && self.family.died() {
                 sc.hunger.die();
             }
+            // (and nobody walks about who is locked up)
+            if self.me.who == 0 && !sc.hunger.dead() && !self.pause.open && !self.atlas.open && self.family.put_away(self.folk.day()) {
+                if self.bag_open() {
+                    self.toggle_bag();
+                }
+                self.set_pause(true);
+                return;
+            }
             let was = sc.hunger.level();
             let runs = sc.world_runs();
             sc.hunger.step(dt / folk::HOUR, runs);

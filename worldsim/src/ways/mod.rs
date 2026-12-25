@@ -71,6 +71,11 @@ impl Sim<'_> {
     pub fn knack(&self, p: u32, w: &Way) -> f32 {
         self.doings.knows.get(&(p, cards::key(&w.kin))).copied().unwrap_or(0.0)
     }
+    // (once by hand is less than a year of it)
+    pub(in crate::people) fn learns_by_hand(&mut self, p: u32, w: &Way) {
+        let v = self.doings.knows.entry((p, cards::key(&w.kin))).or_default();
+        *v += (1.0 - *v) * w.learns * 0.25;
+    }
     // whether they could begin with it now: the age, the money, the times
     pub fn can_try(&self, p: u32, w: &Way) -> bool {
         let day = self.now();
@@ -225,7 +230,7 @@ impl Sim<'_> {
         got / n
     }
     // what can be found of it afterwards, a bit for each of PIECES. Who knows more leaves less
-    fn leaves_behind(&self, p: u32, c: &Way, d: &mut Dice) -> u16 {
+    pub(in crate::people) fn leaves_behind(&self, p: u32, c: &Way, d: &mut Dice) -> u16 {
         let on = self.on(p);
         let less = 1.25 - 0.6 * self.knack(p, c);
         c.leaves.iter().map(|l| ((d.f() < l.p * less * self.times(&l.more, &on)) as u16) << l.piece).fold(0, |a, b| a | b)

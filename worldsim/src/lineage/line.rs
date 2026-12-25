@@ -161,7 +161,7 @@ impl<'a> Sim<'a> {
             let to = if after.is_empty() { now.next_of(p, q.partner) } else { vec![] };
             Mine {
                 player, who: p, name: self.called(p), age: self.age(p, today) as i32, home: q.home, job: q.job,
-                purse: self.purse_on(p, today), owes: now.in_debt(p), riches: now.riches(p), rank: now.rank(p),
+                purse: self.purse_on(p, today), owes: now.in_debt(p), riches: now.riches(p), rank: now.rank(p), locked: now.locked(p, today),
                 warned: self.line.omens.iter().find(|o| o.who == p && (o.warns..=o.day).contains(&today)).map(|o| o.sign()),
                 lost_to: to.iter().map(|k| self.called(*k)).collect::<Vec<_>>().join(", "),
                 stop: self.next_morning(p, today), after,
@@ -248,6 +248,7 @@ pub struct Mine {
     pub owes: f32,
     pub riches: f32,          // all of it, houses and businesses too, less what they owe
     pub rank: (usize, usize), // which place that gives them among all who are grown
+    pub locked: Option<i32>,  // until when they are locked up, if they are
     pub warned: Option<&'static str>, // what threatens them, as far as it can be seen
     pub after: Vec<(Heir, String)>,   // who comes after them, the first one first, and their names. None: everything would be lost
     pub lost_to: String,              // to whom it would go then

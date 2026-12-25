@@ -42,7 +42,6 @@ impl Left {
 }
 impl Sim<'_> {
     // Something was done. `left`: a bit for each of PIECES that stayed behind; `what`: a thing, if it was one, else NONE. Its number
-    #[allow(dead_code)] // (the family line calls it for what is done by hand)
     pub fn case(&mut self, way: u32, by: u32, of: Where, much: f32, what: u32, left: u16, day: i32) -> u32 {
         let id = self.case_of(way, by, &[], of, much, left, day);
         if let Some(c) = self.doings.cases.last_mut() {
@@ -65,6 +64,10 @@ impl Sim<'_> {
     }
     pub fn has_record(&self, p: u32, day: i32) -> bool {
         self.doings.records.get(&p).is_some_and(|until| *until > day)
+    }
+    pub(in crate::people) fn suspected(&mut self, p: u32, much: f32) {
+        let v = self.doings.doubt.entry(p).or_default();
+        *v = (*v + much).min(1.0);
     }
     // What the people of a place think somebody could have done, 0..1: what is said about them, whether they were before a court, and that nobody knows
     // them or knows what they live from

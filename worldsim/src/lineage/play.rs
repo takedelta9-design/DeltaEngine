@@ -3,13 +3,15 @@
 use super::line::{a_year, found, keeps, the_year, until, Heir, Line, Now, Stop};
 use super::*;
 use crate::people::book::{ad, crowns, date, CROWNS};
+use crate::people::doings::cards;
 use crate::people::living::Living;
 use crate::people::trades::TRADES;
 use std::path::PathBuf;
 
 const HELP: &str = "day | week | month | year | wait (until something happens) | me | book | family | after me | who is near | who <name> | look for work | for sale | trades
 works <nr> | quits | opens <trade> | buys <house> | moves <house> | sells <house> | buys-firm <nr> | sells-firm <nr> | puts/draws <nr> <years' pay>
-meets/helps/wrongs/weds/kills <nr> | child | takes-in <nr> | names <nr> [nr] [nr] | pays/borrows/repays p<nr> <years' pay> | takes p<nr> <years' pay> <seen 0/1>
+meets/helps/wrongs/weds/kills <nr> | child | takes-in <nr> | names <nr> [nr] [nr] | pays/borrows/repays p<nr> <years' pay> | ways (to money, on both sides of the law)
+takes <way> p<nr>|f<nr> <years' pay> | does <way> <stake> | leads <nr> (a business somebody has led for you)
 heeds (do something about what threatens you) | go on as <nr> (the day after a death) | quit";
 const MOST_LINES: usize = 8;
 
@@ -111,6 +113,7 @@ impl<'a> Game<'a> {
             ["look", "for", "work"] | ["work"] => self.work(),
             ["for", "sale"] => self.for_sale(),
             ["trades"] => self.trades(),
+            ["ways"] => self.ways(),
             ["go", "on", "as", n] => self.goes_on_as(n),
             _ => self.does(&said),
         };
@@ -118,11 +121,27 @@ impl<'a> Game<'a> {
         o.truncate(MOST_LINES);
         o
     }
+    // What there is no telling in words: how well it went, and what stayed behind. In the game that is what happened there
+    fn done_by_chance(&self, p: u32, said: &str) -> String {
+        let w: Vec<&str> = said.split_whitespace().collect();
+        let left = |way: &str| self.then.stays_behind(p, cards::key(&way.replace('-', " ")), self.today);
+        let mut d = self.then.dice(0x90e5, self.then.key(p), self.today);
+        match w[..] {
+            ["takes", way, _, _] => format!("{said} {}", left(way)),
+            ["does", way, stake] => format!("does {way} {stake} {} {}", (d.f() * 255.0) as u8, left(way)),
+            ["kills", q] => format!("kills {q} {} {}", How::Killed as u8, d.luck(0.4) as u16 | left("burglary")),
+            _ => said.into(),
+        }
+    }
+    fn ways(&self) -> Vec<String> {
+        let l: Vec<String> = cards::ways().all.iter().filter(|w| w.there_in(self.then.year)).map(|w| format!("{}{}", w.way.replace(' ', "-"), if w.law > 0 { format!(" ({})", cards::LAWS[w.law]) } else { String::new() })).collect();
+        wrap(&l.join(", "))
+    }
     // ---- What can be done
     fn does(&mut self, said: &str) -> Vec<String> {
         let Some(p) = self.me() else { return vec!["You are nobody. (wait)".into()] };
         // (a will has up to three names)
-        let said = if said.starts_with("names") { let mut w: Vec<String> = said.split_whitespace().map(|w| w.into()).collect(); w.resize(4, NONE.to_string()); w.join(" ") } else { said.into() };
+        let said = if said.starts_with("names") { let mut w: Vec<String> = said.split_whitespace().map(|w| w.into()).collect(); w.resize(4, NONE.to_string()); w.join(" ") } else { self.done_by_chance(p, said) };
         let Ok(a) = format!("{} {p} {said}", self.today).parse::<Act>() else { return vec![format!("\"{said}\"? (help)")] };
         if matches!(a.what, What::Plays | What::Leaves) {
             return vec!["That is not for you to say.".into()];

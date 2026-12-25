@@ -35,6 +35,7 @@ enum Page {
     Lives, // all there have been
     Passes(Option<i32>), // time, until that day or until something happens
     Wakes,
+    Locked(i32), // up, until that day of the game
     Dead,
     Night, // the next morning is worked out
     Years,
@@ -53,6 +54,7 @@ pub struct Family {
     kept: bool,
     day: i32, // of the game: the morning that is waited for
     from: i32, // since when time passes
+    inside: bool, // they are locked up while it passes: nothing is worth stopping for
     halt: Option<(i32, String)>, // the morning on which there is something to say to them, and what
 }
 // what is on a page: its head, what it says, and what can be chosen
@@ -86,7 +88,7 @@ fn place_of(n: usize) -> String {
 
 impl Family {
     pub fn new() -> Family {
-        Family { open: false, page: Page::Book, at: 0, show: 0.0, mouse: (-1.0, -1.0), now: None, was: None, how: None, chosen: NONE, asked: false, kept: true, day: 0, from: 0, halt: None }
+        Family { open: false, page: Page::Book, at: 0, show: 0.0, mouse: (-1.0, -1.0), now: None, was: None, how: None, chosen: NONE, asked: false, kept: true, day: 0, from: 0, inside: false, halt: None }
     }
     pub fn turn(&mut self, day: i32) {
         self.open = today::played();
@@ -105,6 +107,12 @@ impl Family {
         self.now = today::mine(0).or(self.now.take());
         false
     }
+    // A court has sent them to prison: true if the page for it is open now
+    pub fn put_away(&mut self, day: i32) -> bool {
+        let Some(until) = self.now.as_ref().filter(|m| self.was.is_none() && Some(m.who) == today::me(0)).and_then(|m| m.locked).map(|d| d - today::date(0)).filter(|d| *d > day) else { return false };
+        (self.open, self.page, self.at, self.day) = (true, Page::Locked(until), 0, day);
+        true
+    }
     // Whoever is played is dead. `mourns` opens the page, once the picture has shown it. False: nobody is played
     pub fn dies(&mut self, how: How, hour: f32) -> bool {
         if self.was.is_none() {
@@ -118,7 +126,7 @@ impl Family {
     }
     // there is no way back from a death
     fn ends(&self) -> bool {
-        matches!(self.page, Page::Dead | Page::Night | Page::Years)
+        matches!(self.page, Page::Dead | Page::Night | Page::Years | Page::Locked(_)) || self.inside
     }
     // ---- What is on the page
     fn shows(&self) -> Shown {
@@ -126,6 +134,7 @@ impl Family {
             Page::Book => today::mine(0).map_or(Shown { head: "NOBODY".into(), text: vec![(false, "The day is still being worked out.".into())], lines: vec!["Back".into()] }, |m| book(&m, &today::refused(0).iter().map(|r| r.1).collect::<Vec<_>>())),
             Page::Lives => Shown { head: "THOSE BEFORE YOU".into(), text: today::told().map_or(vec![(false, "...".into())], |t| t.lines().map(|l| (false, l.to_string())).collect()), lines: vec!["Back".into()] },
             Page::Passes(_) => Shown { head: date(self.day), text: vec![(false, "Time goes by.".into())], lines: vec![] },
+            Page::Locked(until) => locked_up(until, self.now.as_ref()),
             Page::Wakes => wakes_up(self.day, self.halt.as_ref().filter(|h| h.0 <= self.day).map(|h| h.1.as_str()), self.now.as_ref()),
             Page::Dead => self.was.as_ref().map_or(Shown::default(), dead),
             Page::Night => Shown { head: self.was.as_ref().map_or(String::new(), |m| m.name.to_uppercase()), text: vec![(false, "The night goes by.".into())], lines: vec![] },
@@ -174,13 +183,14 @@ impl Family {
                     self.mourns(self.day);
                     return None;
                 }
-                let arrived = self.day > self.from && (until.is_some_and(|u| self.day >= u) || self.halt.as_ref().is_some_and(|h| h.0 <= self.day) || self.day >= self.from + 2 * 365);
+                let arrived = self.day > self.from && (until.is_some_and(|u| self.day >= u) || !self.inside && (self.halt.as_ref().is_some_and(|h| h.0 <= self.day) || self.day >= self.from + 2 * 365));
                 if arrived {
                     (self.page, self.at) = (Page::Wakes, 0);
                     return None;
                 }
                 self.halt = self.now.as_ref().and_then(|m| m.stop.as_ref()).map(|s| (s.day - today::date(0), s.text.clone()));
-                let next = [until, self.halt.as_ref().map(|h| h.0), Some(today::new_year(self.day)), Some(self.from + 2 * 365)];
+                let stops = [self.halt.as_ref().map(|h| h.0), Some(self.from + 2 * 365)].map(|d| d.filter(|_| !self.inside));
+                let next = [until, stops[0], stops[1], Some(today::new_year(self.day))];
                 self.day = next.into_iter().flatten().min().unwrap().max(self.day + 1);
                 None
             }
@@ -190,7 +200,7 @@ impl Family {
     fn takes(&mut self, k: usize, s: &Shown) -> Do {
         match self.page {
             Page::Book => {
-                (self.from, self.at) = (self.day, 0);
+                (self.from, self.at, self.inside) = (self.day, 0, false);
                 match s.lines.get(k).map_or("", |l| l.as_str()) {
                     SEES => {
                         today::does(0, What::Heeds, 0.0);
@@ -207,8 +217,12 @@ impl Family {
                 self.page = Page::Book;
                 Do::Stay
             }
+            Page::Locked(until) => {
+                (self.page, self.from, self.at, self.inside) = (Page::Passes(Some(until)), self.day, 0, true);
+                Do::Stay
+            }
             Page::Wakes => {
-                self.open = false;
+                (self.open, self.inside) = (false, false);
                 Do::Wakes(self.day as f64 * 24.0 + WAKES)
             }
             Page::Passes(_) => Do::Stay,
@@ -311,6 +325,13 @@ fn wakes_up(day: i32, said: Option<&str>, m: Option<&Mine>) -> Shown {
     }
     Shown { head: date(day), text, lines: vec!["Get up".into()] }
 }
+fn locked_up(until: i32, m: Option<&Mine>) -> Shown {
+    let mut text = vec![(true, format!("You are locked up. The doors open again on {}.", worldsim::people::book::date(today::date(until))))];
+    if m.is_some_and(|m| !m.after.is_empty()) {
+        text.push((false, "At home they have to do without you.".into()));
+    }
+    Shown { head: m.map_or(String::new(), |m| m.name.to_uppercase()), text, lines: vec!["Let the time pass".into()] }
+}
 // `no`: why nothing came of what they wanted today
 fn book(m: &Mine, no: &[&str]) -> Shown {
     let mut text = vec![(true, format!("{}, with {} in the purse.", upper(&years(m.age as f32)), sum(m.purse)))];
@@ -387,7 +408,7 @@ mod tests {
     use super::*;
     use worldsim::people::lineage::{Goes, Heir};
     fn mine(after: Vec<(Heir, String)>) -> Mine {
-        Mine { player: 0, who: 7, name: "Ada Holt".into(), age: 52, home: 3, job: NONE, purse: 0.05, owes: 0.0, riches: 1.5, rank: (22, 6100), warned: None, after, lost_to: "her cousin".into(), stop: None }
+        Mine { player: 0, who: 7, name: "Ada Holt".into(), age: 52, home: 3, job: NONE, locked: None, purse: 0.05, owes: 0.0, riches: 1.5, rank: (22, 6100), warned: None, after, lost_to: "her cousin".into(), stop: None }
     }
     fn heir(who: u32, years: f32, name: &str) -> (Heir, String) {
         (Heir { who, by: Goes::Children, years, gets: 1.5 }, name.into())

@@ -78,10 +78,10 @@ impl Sim<'_> {
         }
         // ---- what is not theirs
         if w.steals && !near.is_empty() {
+            let way = crate::people::doings::cards::key("burglary");
             for k in 0..2 {
                 let x = near[d.below(near.len())];
-                let seen = d.luck(0.15);
-                if self.all[x as usize].purse > 0.5 { on(200 + k * 40, Takes(Side::Person(x), 0.12 + 0.1 * d.f(), seen)) }
+                if self.all[x as usize].purse > 0.5 { on(200 + k * 40, Takes { way, of: Side::Person(x), much: 0.12 + 0.1 * d.f(), left: self.stays_behind(p, way, start + 200 + k * 40) }) }
             }
         }
         if !near.is_empty() && !w.steals { on(250, Helps(near[d.below(near.len())])) }

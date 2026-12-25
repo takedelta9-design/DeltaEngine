@@ -30,50 +30,13 @@ impl Sim<'_> {
         }).collect()
     }
     pub(super) fn law(&mut self, folk: &[Vec<u32>]) {
-        let (start, end) = (self.now(), self.now() + YEAR - 1);
+        let start = self.now();
         let police = self.police(folk);
         for i in 0..self.doings.cases.len() {
-            let c = &self.doings.cases[i];
-            if c.ends != Ends::Open {
-                continue;
+            // (what whoever is played has done comes up on its day: lineage/deeds.rs)
+            if !self.ours(self.doings.cases[i].by) {
+                self.asks_about(i, folk, &police);
             }
-            let mut d = self.dice(0x1a77, c.id, self.year);
-            let from = c.day.max(start);
-            let day = from + 3 + d.below(120) as i32;
-            if day >= end {
-                continue; // that is for next year
-            }
-            let (by, shows) = (c.by, c.shows(day));
-            let place = match c.of { Purse(p) if self.all[p as usize].died == ALIVE => self.place(p), Till(f) => self.firms[f as usize].place, Chest(p) => p, _ => self.place(by) };
-            let (much, officers) = &police[place as usize];
-            if c.day < start - STALE || shows <= 0.0 && c.day < start || self.all[by as usize].died != ALIVE && !c.with.iter().any(|k| self.there(*k)) {
-                let c = &mut self.doings.cases[i];
-                (c.ends, c.to) = (Ends::Never, day);
-                continue;
-            }
-            if !d.luck(shows * much) {
-                // somebody had a thought about it all the same
-                if shows > 0.3 {
-                    let v = self.doings.doubt.entry(by).or_default();
-                    *v = (*v + shows * 0.12).min(1.0);
-                }
-                continue;
-            }
-            // whom they ask about it: who did it, or somebody people would sooner believe it of
-            let l = &folk[place as usize];
-            let mut held = (shows + self.thought_of(by, place) * 0.3, by);
-            for _ in 0..6.min(l.len()) {
-                let k = l[self.from_row(l, &mut d)];
-                let v = self.thought_of(k, place) * (1.0 - shows) * (0.3 + d.f());
-                if v > held.0 && self.there(k) && self.age(k, day) >= 18.0 && self.locked(k, day).is_none() {
-                    held = (v, k);
-                }
-            }
-            if !self.there(held.1) || self.age(held.1, day) < 18.0 {
-                continue;
-            }
-            let guard = (!officers.is_empty()).then(|| officers[d.below(officers.len())]).filter(|k| *k != held.1);
-            self.before_court(i, held.1, day, shows, guard, &mut d);
         }
         // who was locked up this year does nothing else any more
         let mut going = std::mem::take(&mut self.doings.going);
@@ -88,6 +51,53 @@ impl Sim<'_> {
         self.doings.going = going;
         self.heirs();
     }
+    // on which day of this year somebody asks about a case, if anybody does
+    pub(in crate::people) fn asked_on(&self, i: usize) -> Option<i32> {
+        let c = &self.doings.cases[i];
+        let day = c.day.max(self.now()) + 3 + self.dice(0x1a77, c.id, self.year).below(120) as i32;
+        (c.ends == Ends::Open && day < self.now() + YEAR - 1).then_some(day) // (else that is for next year)
+    }
+    pub(in crate::people) fn asked_about(&mut self, i: usize, folk: &[Vec<u32>]) {
+        let police = self.police(folk);
+        self.asks_about(i, folk, &police);
+    }
+    fn asks_about(&mut self, i: usize, folk: &[Vec<u32>], police: &[(f32, Vec<u32>)]) {
+        let Some(day) = self.asked_on(i) else { return };
+        let (start, c) = (self.now(), &self.doings.cases[i]);
+        let mut d = self.dice(0x1a77, c.id, self.year);
+        d.below(120);
+        let (by, shows) = (c.by, c.shows(day));
+        let place = match c.of { Purse(p) if self.all[p as usize].died == ALIVE => self.place(p), Till(f) => self.firms[f as usize].place, Chest(p) => p, _ => self.place(by) };
+        let (much, officers) = &police[place as usize];
+        if c.day < start - STALE || shows <= 0.0 && c.day < start || self.all[by as usize].died != ALIVE && !c.with.iter().any(|k| self.there(*k)) {
+            let c = &mut self.doings.cases[i];
+            (c.ends, c.to) = (Ends::Never, day);
+            return;
+        }
+        if !d.luck(shows * much) {
+            // somebody had a thought about it all the same
+            if shows > 0.3 {
+                let v = self.doings.doubt.entry(by).or_default();
+                *v = (*v + shows * 0.12).min(1.0);
+            }
+            return;
+        }
+        // whom they ask about it: who did it, or somebody people would sooner believe it of
+        let l = &folk[place as usize];
+        let mut held = (shows + self.thought_of(by, place) * 0.3, by);
+        for _ in 0..6.min(l.len()) {
+            let k = l[self.from_row(l, &mut d)];
+            let v = self.thought_of(k, place) * (1.0 - shows) * (0.3 + d.f());
+            if v > held.0 && self.there(k) && !self.ours(k) && self.age(k, day) >= 18.0 && self.locked(k, day).is_none() {
+                held = (v, k);
+            }
+        }
+        if !self.there(held.1) || self.age(held.1, day) < 18.0 {
+            return;
+        }
+        let guard = (!officers.is_empty()).then(|| officers[d.below(officers.len())]).filter(|k| *k != held.1);
+        self.before_court(i, held.1, day, shows, guard, &mut d);
+    }
     // `held` has to answer for it
     fn before_court(&mut self, i: usize, held: u32, day: i32, shows: f32, guard: Option<u32>, d: &mut Dice) {
         let c = self.doings.cases[i].clone();
@@ -99,7 +109,7 @@ impl Sim<'_> {
             let price = 0.15 + GIVES[law].1 * 0.15 + GIVES[law].0 * 0.3;
             let soft = (1.0 - x.traits[2] as f32 / 31.0) * lerp(0.30, 0.10, self.era(150, 260));
             if right && law < 8 && q.purse > price * 1.5 && d.luck(soft * (0.4 + q.traits[0] as f32 / 31.0)) {
-                self.pays(Purse(held), Purse(g), price);
+                self.pays_on(Purse(held), Purse(g), price, day);
                 self.tells(c.way, BRIBED, 1.0);
                 let c = &mut self.doings.cases[i];
                 (c.ends, c.to) = (Ends::Never, day);
@@ -125,7 +135,7 @@ impl Sim<'_> {
         self.tells(c.way, WRONG, (!right) as u32 as f32);
         // the things, or what is left of the money, go back to whom they belong
         if right && c.left.iter().any(|l| l.piece as usize == GOODS && l.until > day) {
-            self.pays(Purse(held), c.of, c.much);
+            if self.ours(held) { self.given_back(held, c.of, c.what, c.much, day) } else { self.pays_on(Purse(held), c.of, c.much, day); }
         }
         let mut ends = Ends::Never;
         // and those who were in it with them, if one of them talks
@@ -151,7 +161,7 @@ impl Sim<'_> {
         let day = day.max(self.all[p as usize].busy);
         let (fine, first, again) = GIVES[law];
         let mut years = if before { again } else { first } * (0.7 + 0.6 * d.f());
-        let paid = if fine > 0.0 && (first > 0.0 || !before) { self.pays(Purse(p), Chest(self.place(p)), fine) } else { 0.0 };
+        let paid = if fine > 0.0 && (first > 0.0 || !before) { self.pays_on(Purse(p), Chest(self.place(p)), fine, day) } else { 0.0 };
         if fine > 0.0 && !before && paid < fine * 0.5 {
             years = years.max(0.15); // who cannot pay sits it out
         }
@@ -167,7 +177,7 @@ impl Sim<'_> {
         let until = day + (years * YEAR as f32) as i32;
         self.doings.locks.insert(p, (day, until));
         self.mark(p, SHAME, thing("law"), 0.7, day, NONE, &format!("was sent to prison for {word}, for {}", long(years)), NONE);
-        self.stop(p, day, work::Why::Sacked);
+        if self.ours(p) { self.is_put_away(p, day) } else { self.stop(p, day, work::Why::Sacked) }
         // those at home and those they grew up with
         let q = &self.all[p as usize];
         let near: Vec<u32> = [q.partner, q.mother, q.father].into_iter().chain(q.kids.iter().copied()).filter(|k| *k != NONE && self.there(*k) && self.age(*k, day) >= 14.0).collect();

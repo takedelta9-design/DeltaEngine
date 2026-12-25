@@ -9,11 +9,12 @@ use super::fallen::Dying;
 use super::jobs::Cards;
 use super::keep::{keep, keep_one_of, Keep};
 use super::ledger::Where;
-use super::lives::{thing, Call, On, ANGER, FEAR, JOY, PRIDE};
+use super::lives::{thing, Call, On, ANGER, JOY, PRIDE};
 use super::*;
 
 mod acts;
 mod auto;
+mod deeds;
 mod line;
 mod play;
 mod tales;
@@ -22,6 +23,7 @@ mod will;
 mod tests;
 pub use acts::{Act, How, Side, What};
 pub use auto::command;
+pub use deeds::FACE;
 pub use line::{Heir, Life, Line, Mine, Morning, Now, Played, Stop};
 
 pub const AGE: i32 = 21; // nobody is played, or seen on the way there, before that
@@ -65,6 +67,7 @@ pub struct Books {
     // ---- of this year only, and not kept
     pub acts: Vec<Act>,            // from outside: all of them, of all years
     todo: Vec<Act>,                // those of this year that are still to come, the next one at the end
+    courts: Vec<(i32, u32)>,       // and the cases they will be asked about, on which day
     pub said: Vec<(Act, &'static str)>, // those nothing came of, and why
     pub(super) paid: Vec<(i32, u32, f32, bool)>, // what came into a purse by an act, or went out of it, and when: on that day, or bit by bit from then on
     paid_for: Vec<(u32, u32)>,     // whose year is no longer paid as `pays_out` had it, and for which work it is now
@@ -165,6 +168,7 @@ impl Sim<'_> {
         }
         self.line.purses = self.all.iter().map(|p| p.purse).collect();
         self.dues(start);
+        self.cases_open();
         true
     }
     // what is next in the year, of all that only the played bring into it: from which day on it changes anything, the day itself, and what it is.
@@ -174,7 +178,8 @@ impl Sim<'_> {
         let born = l.due.iter().filter(|d| d.day < end).map(|d| (d.day, d.day, 0));
         let done = l.todo.last().map(|a| (a.cut(), a.day, 1));
         let dies = self.lives.fallen.last().map(|f| (f.cut(), f.day, 2));
-        born.chain(done).chain(dies).chain(l.omens.iter().filter(|o| o.day < end).map(|o| (o.day + 1, o.day, 2))).min()
+        let asked = l.courts.last().map(|c| (c.0, c.0, 3));
+        born.chain(done).chain(asked).chain(dies).chain(l.omens.iter().filter(|o| o.day < end).map(|o| (o.day + 1, o.day, 2))).min()
     }
     pub(super) fn take_turn(&mut self, c: &'static Cards, turn: (i32, i32, u8), calls: &mut [Call], out: &mut Vec<Call>) {
         let (cut, day, what) = turn;
@@ -191,6 +196,12 @@ impl Sim<'_> {
                 if let Err(why) = self.act(c, &a, calls, out) {
                     self.line.said.push((a, why));
                 }
+                self.line.odd += (self.money() - much).abs();
+            }
+            3 => {
+                let much = self.money();
+                let (_, id) = self.line.courts.pop().unwrap();
+                self.is_asked(id);
                 self.line.odd += (self.money() - much).abs();
             }
             _ => {
