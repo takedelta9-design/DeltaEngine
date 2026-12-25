@@ -157,7 +157,7 @@ impl Mind {
     pub fn knows(&self, card: u16) -> f32 {
         self.skill.iter().find(|s| s.card == card).map_or(0.0, |s| s.much)
     }
-    fn tie(&self, p: u32) -> f32 {
+    pub(super) fn tie(&self, p: u32) -> f32 {
         self.ties.iter().find(|t| t.0 == p).map_or(0.0, |t| t.1)
     }
     fn fears(&self, of: &[usize], day: i32) -> f32 {
@@ -456,7 +456,7 @@ impl Sim<'_> {
         }
     }
     // a person is the same one, whether asked for as `person` or as `who`
-    fn marked(&self, on: usize, id: u32, what: usize, day: i32) -> bool {
+    pub(super) fn marked(&self, on: usize, id: u32, what: usize, day: i32) -> bool {
         let on = if matches!(on, 0 | 1 | 5 | 6) { 1 } else if on == 7 { 2 } else { on };
         self.lives.marks.get(&(on as u8, id, what)).is_some_and(|until| *until > day.max(self.now()))
     }
@@ -1537,7 +1537,7 @@ impl Sim<'_> {
         }
         now
     }
-    fn set_mark(&mut self, k: (u8, u32, usize), day: i32, years: f32) {
+    pub(super) fn set_mark(&mut self, k: (u8, u32, usize), day: i32, years: f32) {
         if years <= 0.0 {
             self.lives.marks.remove(&k);
         } else {

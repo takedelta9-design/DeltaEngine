@@ -16,6 +16,8 @@ pub mod ahead;
 pub mod book;
 pub mod jobs;
 pub mod fallen;
+#[path = "ways/firms.rs"]
+pub mod firms;
 mod grows;
 mod homes;
 pub mod ledger;
@@ -316,6 +318,7 @@ struct Sim<'a> {
     deals: Vec<Deal>, // all that ever happened to houses
     estate: Estate,
     ledger: ledger::Ledger, // where the money is
+    trade: firms::Firms,    // who owes whom, and who owns a part of what
     ways: grows::Ways,
     town: crate::city::grown::Town, // the plan of the city: every house and every room of it
 }
@@ -804,7 +807,7 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { deals: vec![], estate: Estate::default(), ledger: Default::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![] }
+        Sim { deals: vec![], estate: Estate::default(), ledger: Default::default(), trade: Default::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![] }
     }
     fn year(&mut self) {
         let start = self.now();
@@ -1785,6 +1788,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
     wrong.extend(wrong_places);
     o += &s.homes_report();
     o += &s.ledger_report();
+    o += &s.firms_report();
     o += &s.jobs_report();
     o += &if wrong.is_empty() { "everything fits together".into() } else { format!("WRONG: {}", wrong.join("; ")) };
     o

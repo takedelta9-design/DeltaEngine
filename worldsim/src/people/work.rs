@@ -25,6 +25,7 @@ pub struct Firm {
     pub staff: Vec<u32>, // with the owner, the longest there first
     pub size: f32,       // how many it wants
     pub money: f32,      // in a year's work of one
+    pub gains: [f32; 3], // of the last years, the newest first
     pub peak: u32,
     pub busy: i32, // the last day somebody came or went
     pub plot: u32,
@@ -84,6 +85,8 @@ fn own_size(f: u32, kind: usize, pop: f32) -> f32 {
     let u = unit(hash(f ^ 0x3c3c));
     0.4 + 0.8 * u + (large(kind, pop) - 1.0) * unit(hash(f ^ 0x91e7)).powi(4)
 }
+const PRICE: f32 = 3.5; // years of what it gains: so much a business costs
+const FAR: f32 = 0.45; // how much it counts against work that it is 200 m further away
 const STUDY: u8 = 1; // which of the names of a school is that of the university
 const STUDENTS: f32 = 1000.0; // so many work there at most (who learns there does not work)
 impl Sim<'_> {
@@ -174,6 +177,41 @@ impl Sim<'_> {
     pub fn firm(&self, f: u32) -> String {
         let g = &self.firms[f as usize];
         called(g.kind as usize, g.name as usize, self.family(g.family), &self.places[g.place as usize].name, f)
+    }
+    // What a business is worth to whoever buys it: what is in the till, and what it gains in some years. For one that is new nobody knows that yet
+    pub fn price_of(&self, f: u32) -> f32 {
+        let g = &self.firms[f as usize];
+        (g.money + PRICE * self.gains_of(f) - self.owed_by(f)).max(0.3)
+    }
+    // what it gained in a year, of the last three
+    pub(super) fn gains_of(&self, f: u32) -> f32 {
+        let g = &self.firms[f as usize];
+        let years = ((self.now() + YEAR - g.from) / YEAR).clamp(1, 3) as usize;
+        g.gains[..years].iter().sum::<f32>() / years as f32
+    }
+    // where in the city somebody lives and where a business is, as far as both have a place there
+    fn from_home(&self, p: u32, f: u32) -> Option<f32> {
+        let (h, g) = (&self.homes[self.all[p as usize].home as usize], &self.firms[f as usize]);
+        if h.place != g.place || !self.in_town(h.place) || h.plot == NONE || g.plot == NONE || !self.in_rooms(f) {
+            return None;
+        }
+        let at = |r: u32| self.town.houses[self.town.rooms[r as usize].house as usize].at;
+        Some(far(at(h.plot), at(g.plot)))
+    }
+    // whether they have the money for a horse, later on for a bicycle or a car: that takes them three times as far
+    fn rides(&self, p: u32) -> bool {
+        self.all[p as usize].purse > lerp(6.0, 1.2, self.era(150, 230))
+    }
+    // How much less somebody wants work that is so far away, in metres as the crow flies: half as much at 400 and a tenth at 900, on foot
+    fn too_far(&self, p: u32, m: f32) -> f32 {
+        let m = m / if self.rides(p) { 3.0 } else { 1.0 };
+        FAR * ((m - 200.0).max(0.0) / 200.0).min(6.0)
+    }
+    // How far it is to work in the city: how many have a way, the middle of it, and the share of those who need more than two hours of the game for it
+    pub fn ways_to_work(&self) -> (usize, f32, f32) {
+        let mut l: Vec<(f32, bool)> = self.living.iter().filter(|p| self.all[**p as usize].job != NONE).filter_map(|p| self.from_home(*p, self.all[*p as usize].job).map(|m| (m, m > if self.rides(*p) { 1230.0 } else { 410.0 }))).collect();
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        (l.len(), l.get(l.len() / 2).map_or(0.0, |m| m.0), l.iter().filter(|m| m.1).count() as f32 / l.len().max(1) as f32)
     }
     // a day of this year for something about work, after all that happened to them
     fn workday(&self, p: u32, d: &mut Dice) -> i32 {
@@ -295,7 +333,9 @@ impl Sim<'_> {
                 let l = &vacant[*b as usize];
                 let mut some: Vec<(u32, u32)> = vec![];
                 if l.len() > 24 {
-                    some.extend(l.iter().map(|f| (hash2(self.key(p) as i32, self.firms[*f as usize].key as i32, self.year as u32), *f)));
+                    // (and in the city sooner where it is not far)
+                    let far = |f: u32| self.from_home(p, f).map_or(0, |m| (self.too_far(p, m) * 2e9) as u32);
+                    some.extend(l.iter().map(|f| ((hash2(self.key(p) as i32, self.firms[*f as usize].key as i32, self.year as u32) / 2).saturating_add(far(*f)), *f)));
                     some.select_nth_unstable(23);
                     some[..24].sort_unstable();
                 }
@@ -306,7 +346,7 @@ impl Sim<'_> {
                     }
                     let t = &TRADES[self.firms[f as usize].kind as usize];
                     let like: f32 = t.like.iter().zip(traits).map(|(a, b)| a * (b as f32 - 15.5) / 15.5).sum();
-                    let s = mother.contains(&f) as u32 as f32 * 1.1 + (trade == self.firms[f as usize].kind) as u32 as f32 * 0.9 + like * 0.5 + self.lives.suited(p, self.firms[f as usize].kind as usize, self.year) * 0.8 - self.lives.shuns(p, self.firms[f as usize].kind as usize, start) * 3.0 - km * 0.00016 + unit(hash2(self.key(p) as i32, self.firms[f as usize].key as i32, 7919)) * 0.6;
+                    let s = mother.contains(&f) as u32 as f32 * 1.1 + (trade == self.firms[f as usize].kind) as u32 as f32 * 0.9 + like * 0.5 + self.lives.suited(p, self.firms[f as usize].kind as usize, self.year) * 0.8 - self.lives.shuns(p, self.firms[f as usize].kind as usize, start) * 3.0 - km * 0.00016 - self.from_home(p, f).map_or(0.0, |m| self.too_far(p, m)) + unit(hash2(self.key(p) as i32, self.firms[f as usize].key as i32, 7919)) * 0.6;
                     if s > best.0 {
                         best = (s, f);
                     }
@@ -325,6 +365,7 @@ impl Sim<'_> {
             }
         }
         self.open_firms(&mut rest, &near, start);
+        self.trades_money();
         // what is left, for those who think about moving
         for p in 0..np {
             let pop = self.places[p].pop.max(1) as f32;
@@ -630,11 +671,9 @@ impl Sim<'_> {
             name = fit.iter().copied().find(|n| !TRADES[kind].called[*n as usize].0.contains("{P}")).unwrap_or(name);
         }
         let plot = if matches!(TRADES[kind].site, Site::Town) && !self.in_town(place) { self.plot(place) } else { NONE };
-        self.firms.push(Firm { key, kind: kind as u8, name, family: self.all[boss as usize].family, place, from: day, to: ALIVE, owner: NONE, founder: boss, staff: vec![], size: 1.0, money: 0.0, peak: 0, busy: day, plot, end: End::Open });
+        self.firms.push(Firm { key, kind: kind as u8, name, family: self.all[boss as usize].family, place, from: day, to: ALIVE, owner: NONE, founder: boss, staff: vec![], size: 1.0, money: 0.0, gains: [0.0; 3], peak: 0, busy: day, plot, end: End::Open });
         let f = self.firms.len() as u32 - 1;
-        // half a year's pay to begin with: what they have put aside, and the rest on credit
-        let own = if TRADES[kind].public { 0.0 } else { self.pays(Where::Purse(boss), Where::Till(f), (self.all[boss as usize].purse * 0.6).min(0.5)) };
-        self.pays(Where::Shops, Where::Till(f), 0.5 - own);
+        if TRADES[kind].public { self.pays(Where::Shops, Where::Till(f), firms::STAKE); } else { self.stake(boss, f, day) }
         if self.in_rooms(f) {
             // (room for those it hopes for)
             let pop = self.places[place as usize].pop as f32;

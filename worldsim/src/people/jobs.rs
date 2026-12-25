@@ -32,7 +32,7 @@ pub const MANY: usize = 1_000_000; // this + the name of the job
 pub const IS: usize = 2_000_000; // "person.is/miner": this + 8 * the name of the job + who, as in MARKED
 pub const KIND: usize = 3_000_000; // "firm.is/Mine", "place.has/Mine": this + 2 * the kind of business + 1 for the place
 static NAMES: std::sync::Mutex<[Vec<String>; 2]> = std::sync::Mutex::new([vec![], vec![]]);
-fn name(list: usize, w: &str) -> usize {
+pub(super) fn name(list: usize, w: &str) -> usize {
     let l = &mut NAMES.lock().unwrap_or_else(|e| e.into_inner())[list];
     l.iter().position(|n| n == w).unwrap_or_else(|| { l.push(w.into()); l.len() - 1 })
 }

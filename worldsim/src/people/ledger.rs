@@ -71,6 +71,10 @@ fn worth_of(base: f32, old: f32, knows: f32, want: f32, leads: usize) -> f32 {
     (base * (0.8 + 0.4 * knows) * want.powf(0.12).clamp(0.8, 1.25) * lead).min(3.4)
 }
 impl Ledger {
+    // what is at the bank: below 0 as long as it has lent out more than it has earned
+    pub(super) fn bank(&self) -> f32 {
+        self.at[0] as f32
+    }
     fn note(&mut self, what: usize, much: f32) {
         if let Some(y) = self.years.last_mut() {
             y[what] += much;
@@ -331,14 +335,17 @@ impl Sim<'_> {
         // the others gain as much as there is left to be gained: nobody can sell for more than people have
         let share = if gains > 0.0 { (self.ledger.at[1] / (gains * 0.75)).clamp(0.0, 1.0) as f32 } else { 1.0 };
         for (f, w) in &works {
-            let gain = self.ledger.did.get(*f).copied().unwrap_or(0.0) * w * share;
+            let gain = self.ledger.did.get(*f).copied().unwrap_or(0.0) * w;
+            let gain = if gain > 0.0 { gain * share } else { gain };
+            let g = &mut self.firms[*f].gains;
+            *g = [gain, g[0], g[1]];
             let owner = self.firms[*f].owner;
             let over = (self.firms[*f].money + gain.max(0.0) * 0.5 - w * KEEPS).max(0.0);
             let hers = if owner == NONE { 0.0 } else { gain.max(0.0) * 0.25 + over * 0.5 };
             if gain > 0.0 || over > 0.0 {
                 self.firms[*f].money += gain.max(0.0) * 0.5 - over;
                 if owner != NONE {
-                    self.all[owner as usize].purse += hers;
+                    self.shares_out(*f as u32, hers);
                 }
                 self.puts(Shops, over - hers - gain.max(0.0) * 0.5);
             }
@@ -388,6 +395,12 @@ impl Sim<'_> {
         t += &format!(" | top tenth has {:.0} %, top hundredth {:.0} %", all[..all.len() / 10].iter().sum::<f32>() / sum * 100.0, all[..all.len() / 100].iter().sum::<f32>() / sum * 100.0);
         t += &format!(" | bosses{} | staff{} | none{}", q(&mut b), q(&mut e), q(&mut n));
         t += &format!(" | purses {:.0} tills {:.0} chests {:.0} | firms {open}, in 10 years {new} new {broke} broke, tills per head{}", purse.iter().sum::<f32>(), self.firms.iter().filter(|f| f.to == ALIVE).map(|f| f.money).sum::<f32>(), self.places.iter().map(|p| p.chest).sum::<f32>(), q(&mut tills));
+        // and with the businesses, or the parts of them, that are theirs
+        let with: Vec<f32> = grown.iter().map(|p| worth(*p) + self.holds_of_firms(*p)).collect();
+        t += &format!(" | with businesses over 3 10 50 300:{}", [3.0, 10.0, 50.0, 300.0].map(|v| format!(" {:.2}", with.iter().filter(|x| **x > v).count() as f32 / with.len().max(1) as f32 * 100.0)).concat());
+        let (n, middle, over) = self.ways_to_work();
+        let m = &self.places[self.city()].market;
+        t += &format!(" | {n} work in the city, middle way {middle:.0} m, {:.0} % too far, idle {:.3} open {:.3}", over * 100.0, m.idle, m.open);
         println!("\n{t}");
     }
 }
