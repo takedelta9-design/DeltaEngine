@@ -128,7 +128,8 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 - **Done when** `worldsim live <folder> <person> <days>` tells a week of a real household that a stranger would believe, two different people live clearly differently, nobody starves beside a full fridge in 1,000 households
   over 30 days, and a day of 1,000 people takes under 100 ms.
 
-### Lane 5: cars and traffic (`src`, from 2026-12-25, as soon as one of the four has a hand free)
+### Lane 5: cars and traffic (`src`, from 2026-12-25)
+*Worked out in `docs/CARS_AND_TRAFFIC.md`.*
 *Owns new files: `drive.rs`, `cars.rs/.wgsl`, `traffic.rs`, `walkers.rs`.*
 - Cars one can get into and drive: weight, grip, suspension, gears worked out by physics, a camera that makes it a pleasure, damage that is seen, with keyboard and with a controller. Rain makes the road slippery.
 - Traffic that keeps to lanes, lights and right of way, brakes for people, parks, and can be hit. Who drives is somebody out of the books on their way somewhere.
@@ -140,13 +141,15 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 - Then building and furnishing.
 
 ### Lane 7: the family line (`worldsim/src/lineage/`, after the city of lane 1 stands)
+*Worked out in `docs/FAMILY_LINE.md` (with the ways to get rich); the proposals behind it are in `docs/design/`.*
 - The player as a person in the books: home, money, work, marriage, children, property, businesses, debts, name. What they do by day goes into the year; what the year brings comes to them.
 - Death, will, heirs, guardians; the 21 years; being born again; what the world remembers of the lives before.
 - Ways to get rich, legal and not: what they need, what they bring, who loses by it, who notices, police, court, prison.
 - **Done when** a player who is played by simple rules goes through 200 years in ten worlds, poor and rich, with and without heirs, and the books fit together all the way: no money out of nothing, no heir who is dead, no life that is forgotten.
 
 ## 6. Rules for everybody
-1. One lane, one branch `claude/city-<lane>`, small pull requests against `claude/wizardly-bell-sn1vab`. Not against `main`: that gets it when the user says so.
+1. One lane, one branch `claude/city-<lane>`, small pull requests against `claude/wizardly-bell-sn1vab`. Not against `main`. The user on 2026-12-25: *"once your done safely merge with main"*: when the lanes stand together, reviewed and tested with the newest `main`,
+   the one who puts them together merges them there. No lane does it by itself.
 2. Do not touch files of another lane. If there is no way round it: the smallest possible lines, named in the pull request.
 3. Every state that is pushed compiles without new warnings and passes its tests. No test is switched off to get there.
 4. `city.rs` is changed only with a new `MAGIC` and a word in the pull request.
@@ -171,10 +174,13 @@ After that: shop shelves and tills, café counter, office desks, lift, gym machi
 - **How large.** 45,000 people in one city first. Whether 100,000 or a second city follows depends on how fast it is.
 - **The name**, and where the city lies (a made-up country, as so far).
 - **How dark it may get:** accidents, crime, drink and death are in; more only if the user says so.
-- **In which year one begins,** and how fast the years go by while one plays. A proposal comes with the design of lane 7.
+- **In which year one begins.** Taken for now: 1890 (carts, stoves, a pump in the yard; cars and electric light come in the first life). One number.
+- **How long a life takes at the screen.** Taken for now: about 7 hours, some 25 days lived through and the years between them in seconds, until something happens.
+- **Going back to an earlier save after a death.** Taken for now: no, unless it was allowed at the start of the game.
+- **How hard the law hits.** Taken for now: prison that costs years of a life (thief 1, robber 5, killer 15 and more), nobody who is played is executed.
 
 ## 9. Where it stands
-Paused on 2026-12-24, taken up again on 2026-12-25 with the branches in the last column. `main` is untouched by this plan until the user says so; its clothes were merged in here on 2026-12-25.
+Paused on 2026-12-24, taken up again on 2026-12-25 with the branches in the last column. `main` gets it when it is done (section 6, rule 1); its clothes were merged in here on 2026-12-25.
 
 | Lane | Pull request, ready to be looked at | Unfinished, saved on a branch of its own |
 |---|---|---|
