@@ -116,6 +116,8 @@ pub fn cover(l: &Lot, year: u16) -> u32 {
         Terrace | Works | Storage | Market | School if year < 1840 => G_EARTH,
         Tower | Office | Hotel | Mall | Civic | Station | Leisure | Works | Storage | CarPark | Market | School | Mixed | Shop if year < 1915 => G_SETTS,
         Terrace => if l.year < 1900 { if year < 1900 && l.key & 3 == 0 { G_EARTH } else { G_SETTS } } else { G_GARDEN },
+        // (a lawn needs room: where the house stands at the street there is none)
+        Flats if l.yard.1 - l.half.1 < 3.0 => if year < 1915 { G_SETTS } else { G_FLAGS },
         Flats | Hospital | Worship => G_LAWN,
         Tower | Office | Hotel | Mall | Civic | Station | Leisure => G_FLAGS,
         Works | Storage | CarPark | Market | School => G_TAR,

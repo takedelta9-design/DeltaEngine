@@ -435,8 +435,17 @@ fn yard(p: vec2<f32>, q: vec2<f32>, t: Told, px: f32) -> Ground {
     return o;
 }
 // behind the houses: beds of cabbage and trodden earth as long as people live from them, later grass, and courts for cars
-fn behind(p: vec2<f32>, px: f32) -> Ground {
+// (built: how much of the block has houses on it)
+fn behind(p: vec2<f32>, built: f32, px: f32) -> Ground {
     let year = town.now.y;
+    if (built + (vnoise(p * 0.21) - 0.5) * 0.06 > 0.27) {
+        // between houses that stand close: trodden earth, then setts, then concrete
+        if (year < 1840.0) { return earth(p, 9.0, 0.0, 99.0, px); }
+        var t = setts(p, p, px);
+        if (year >= 1935.0) { t = laid(by_place(S_CONCRETE, p), vec3<f32>(0.205, 0.20, 0.19)); }
+        t.alb *= 0.62 + 0.5 * vnoise(p * 0.45 + 3.0);
+        return t;
+    }
     let cell = floor(p / 13.0);
     let h = hash2(vec2<i32>(cell) + vec2<i32>(91, 7));
     let tidy = smoothstep(1945.0, 1975.0, year);
@@ -588,7 +597,7 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
     } else if (kind == G_AREA) {
         o = area(xz, ways[way_first.y + id], e);
     } else if (kind == G_BLOCK) {
-        o = behind(xz, e);
+        o = behind(xz, in.uv.x, e);
     } else if (kind == G_BANK) {
         // rough grass, and bare earth where it is steep
         o = lawn(xz, 1.0);

@@ -706,13 +706,18 @@ impl Plan {
         let wet: Vec<&Area> = c.areas.iter().filter(|a| a.ground == Ground::Water).collect();
         let m = &mut self.mesh;
         let mut rim: std::collections::HashMap<[[i32; 2]; 2], [Vec2; 2]> = Default::default();
+        // how much of it is built over: in the middle of a town nobody has grass between his house and the street
+        let (lo, hi) = edge.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |a, p| (a.0.min(*p), a.1.max(*p)));
+        let round: Vec<(f32, f32)> = edge.iter().map(|p| (p.x, p.y)).collect();
+        let built: f32 = c.lots.iter().filter(|l| { let p = v2(l.at); p.cmpge(lo).all() && p.cmple(hi).all() && inside(&round, p) }).map(|l| 4.0 * l.half.0 * l.half.1).sum();
+        let built = built / signed(&edge).abs().max(1.0);
         for t in triangles(&edge).into_iter().flat_map(|t| cells(t, Vec2::X, 8.0)) {
             let mid = (t[0] + t[1] + t[2]) / 3.0;
             // (nor over a street that has no crossing with those round it)
             if wet.iter().any(|a| inside(&a.edge, mid)) || t.iter().any(|p| level.wet(*p)) || streets.has(mid) {
                 continue;
             }
-            let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, p, BLOCK));
+            let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, Vec2::new(built, 0.0), BLOCK));
             m.three(q[0], q[2], q[1]);
             for i in 0..3 {
                 let e = [t[i], t[(i + 1) % 3]];

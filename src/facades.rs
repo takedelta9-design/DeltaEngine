@@ -473,13 +473,19 @@ impl Maker<'_> {
         let (n, bay) = h.bays(0, hi.x - lo.x);
         let high = h.half[2];
         let side = |k: u32| lo.x + h.more[0] + k as f32 * bay;
-        // the door in the middle is of the house; left and right of it is one shop each
+        // the door in the middle is of the house; left and right of it is one shop each, and never the same twice
+        let mut other = u32::MAX;
         for (a, b) in [(0, n / 2), (n / 2 + 1, n)] {
             if a >= b {
                 continue;
             }
             let (x0, x1) = (side(a) + 0.12, side(b) - 0.12);
-            let name = name_of(&mut self.d, SHOP, self.front);
+            let mut name = name_of(&mut self.d, SHOP, self.front);
+            for _ in 0..8 {
+                if name != other { break; }
+                name = name_of(&mut self.d, SHOP, self.front);
+            }
+            other = name;
             let old = self.front < 1850;
             let c = one(&mut self.d, &[[0.02, 0.05, 0.045], [0.12, 0.015, 0.015], [0.018, 0.028, 0.07], [0.025, 0.025, 0.027], [0.50, 0.46, 0.38], [0.20, 0.10, 0.02], [0.03, 0.085, 0.05], [0.42, 0.24, 0.05]]);
             let wide = (x1 - x0).min(5.2);

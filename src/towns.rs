@@ -1351,6 +1351,25 @@ mod tests {
         assert!(!on_stone(&s, DVec2::new(120.0, 300.0)));
         assert!(on_stone(&s, DVec2::new(10.0, 500.0)));
     }
+    // A world with a city: who lives or works in it does so in its own houses. What stands elsewhere has a place of its own
+    #[test]
+    fn a_city_has_its_own_houses() {
+        let dir = landmap::dir();
+        if !std::path::Path::new(&dir).join("city.bin").exists() {
+            return println!("SKIPPED: no city.bin in {dir}");
+        }
+        load(&|_| {});
+        let (t, c, b) = (get().expect("people live here"), downtown::get().expect("a city"), people().unwrap());
+        let ours = |p: (f32, f32)| c.holds(DVec2::new(p.0 as f64, p.1 as f64));
+        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).count();
+        let at = t.solids.iter().filter(|s| !s.deck).collect::<Vec<_>>();
+        let in_it = at.iter().filter(|s| c.holds(s.at)).count();
+        let mut spots: Vec<_> = at.iter().map(|s| ((s.at.x * 2.0) as i64, (s.at.y * 2.0) as i64)).collect();
+        spots.sort_unstable();
+        let twice = spots.windows(2).filter(|w| w[0] == w[1]).count();
+        println!("{homes} homes in the {} houses of the city; {} houses elsewhere, {in_it} of them on its ground, {twice} on the spot of another", c.city.lots.len(), at.len());
+        assert!(homes > c.city.lots.len() && in_it == 0 && twice == 0);
+    }
     #[test]
     fn towns_stand() {
         needs!(Assets);
