@@ -27,6 +27,14 @@ pub const LOSSES: usize = 9;
 pub const SHARE: usize = 10; // how much of what they could have gained people had the money for, 0..1
 pub const NOTES: [&str; 11] = ["sold out", "bought in", "brought along", "lost or found", "wages", "living", "dues", "relief", "gains", "losses", "share of the gains"];
 
+// what somebody has their money from, looked at only while a world is made with WEALTH=1
+pub const PAY: usize = 0;
+pub const BUSINESS: usize = 1;
+pub const HOUSES: usize = 2;
+pub const LEFT_TO: usize = 3;
+pub const ALLOWED: usize = 4; // from one of the ways (ways/)
+pub const NOT_ALLOWED: usize = 5;
+pub const HAD: [&str; 6] = ["pay", "business", "houses", "inheritance", "ways within the law", "ways outside it"];
 #[derive(Clone, Default)]
 pub struct Ledger {
     at: [f64; 3],               // Bank, Shops, Outside
@@ -37,8 +45,9 @@ pub struct Ledger {
     // of the last year that was worked out: what 1 of `earns` is in money, and the share of all income that goes to the places
     usual: f32,
     rate: f32,
+    pub had: Vec<[f32; HAD.len()]>,
 }
-keep!(Ledger { at, years, was, odd, did, usual, rate });
+keep!(Ledger { at, years, was, odd, did, usual, rate, had });
 // what one day (one of 365) in a job pays, and what is left of it once the dues, the rent and what they live on are paid. Less than 0: it comes out of the purse
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Day { pub pay: f32, pub left: f32 }
@@ -74,6 +83,11 @@ impl Ledger {
     // what is at the bank: below 0 as long as it has lent out more than it has earned
     pub(super) fn bank(&self) -> f32 {
         self.at[0] as f32
+    }
+    pub(super) fn had(&mut self, p: u32, what: usize, much: f32) {
+        if let Some(h) = self.had.get_mut(p as usize) {
+            h[what] += much;
+        }
     }
     fn note(&mut self, what: usize, much: f32) {
         if let Some(y) = self.years.last_mut() {
@@ -135,7 +149,7 @@ impl Sim<'_> {
         let place = self.places.get(self.homes[self.all[p as usize].home as usize].place as usize).map_or(0, |_| self.place(p));
         let to = self.next_of(p, with);
         let each = if to.is_empty() { 0.0 } else { much * 0.9 / to.len() as f32 };
-        to.iter().for_each(|k| self.puts(Purse(*k), each));
+        to.iter().for_each(|k| { self.puts(Purse(*k), each); self.ledger.had(*k, LEFT_TO, each); });
         self.puts(Chest(place), much - each * to.len() as f32);
     }
     // a business is no more: what is in the till, or what it owes
@@ -202,6 +216,9 @@ impl Sim<'_> {
         self.ledger.years.resize(self.year as usize - 1, Default::default());
         self.ledger.years.push(Default::default());
         let (start, end) = (self.now(), self.now() + YEAR - 1);
+        if std::env::var_os("WEALTH").is_some() {
+            self.ledger.had.resize(self.all.len(), Default::default());
+        }
         // ---- what they are paid
         let mut pay = vec![0.0f32; self.all.len()];
         let firms: Vec<usize> = (0..self.firms.len()).filter(|f| self.firms[*f].to == ALIVE && !self.firms[*f].staff.is_empty()).collect();
@@ -262,7 +279,7 @@ impl Sim<'_> {
         self.ledger.rate = rate;
         // ---- wages go out, and are spent
         works.iter().for_each(|(f, w)| self.firms[*f].money -= w);
-        firms.iter().for_each(|f| for k in 0..self.firms[*f].staff.len() { let p = self.firms[*f].staff[k]; self.all[p as usize].purse += pay[p as usize]; });
+        firms.iter().for_each(|f| for k in 0..self.firms[*f].staff.len() { let p = self.firms[*f].staff[k]; self.all[p as usize].purse += pay[p as usize]; self.ledger.had(p, PAY, pay[p as usize]); });
         let (mut got, mut spent) = (0.0f64, 0.0f64); // (so many small ones are not to be added up in f32)
         for h in &houses {
             let who: Vec<u32> = { let g: Vec<u32> = self.homes[h.home].who.iter().copied().filter(|p| self.age(*p, end) >= 16.0).collect(); if g.is_empty() { self.homes[h.home].who.clone() } else { g } };
@@ -402,6 +419,9 @@ impl Sim<'_> {
         let m = &self.places[self.city()].market;
         t += &format!(" | {n} work in the city, middle way {middle:.0} m, {:.0} % too far, idle {:.3} open {:.3}", over * 100.0, m.idle, m.open);
         println!("\n{t}");
+        if [164, 224, 299].contains(&y) {
+            self.tells_careers();
+        }
     }
 }
 

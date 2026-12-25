@@ -150,10 +150,12 @@ impl Sim<'_> {
             if x.firm == f && self.all[x.who as usize].died == ALIVE {
                 let n = (much * x.of / 100.0 * (1.0 - LEADS)).min(left);
                 self.puts(Purse(x.who), n);
+                self.ledger.had(x.who, ledger::BUSINESS, n);
                 left -= n;
             }
         }
         self.puts(Purse(owner), left);
+        self.ledger.had(owner, ledger::BUSINESS, left);
     }
     // Every year: what is owed, what is left behind by the dead, what is sold
     pub(super) fn trades_money(&mut self) {

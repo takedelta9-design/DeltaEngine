@@ -4,6 +4,7 @@
 // its own means in every age (law.rs). All of it goes through the ledger: what one gains another has less, or those who buy have spent it, or it came
 // from outside.
 pub mod cards;
+mod careers;
 pub mod cases;
 mod law;
 use super::keep::keep;
@@ -179,6 +180,7 @@ impl Sim<'_> {
         self.tells(g.way, MADE, made);
         self.tells(g.way, POOR, (made <= 0.0) as u32 as f32);
         for k in g.with.iter().chain([&p]) {
+            self.ledger.had(*k, if c.law > 0 { ledger::NOT_ALLOWED } else { ledger::ALLOWED }, made);
             let v = self.doings.knows.entry((*k, cards::key(&c.kin))).or_default();
             *v += (1.0 - *v) * c.learns;
         }
