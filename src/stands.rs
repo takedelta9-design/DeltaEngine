@@ -301,16 +301,27 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
         }
     }
 }
-// where a street runs over the water or beside it
+// where the ground of the city ends over water: bridges, quays, gardens at the river. (Nobody gets out of a river between two quays)
 fn rails(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
-    for (s, l) in c.streets.iter().zip(&p.laid) {
-        for i in 0..((l.to - l.from) * 0.5).max(0.0) as usize {
-            let v = l.from + 1.0 + i as f32 * 2.0;
-            for x in [1.0f32, -1.0] {
-                let (q, out) = (place(s, x * (s.half + s.pave - 0.16), v), right(along(s, v).1) * x);
-                if level.wet(q + out * 0.9) && !p.cover.has(q + out * 0.9) {
-                    o.put(Kind::Rail, q, level.at(q) + UP - 0.02, facing(-out), 1.0, 0, 0, 0);
-                }
+    let mut runs: Vec<Vec<Vec2>> = vec![];
+    for w in &p.walls {
+        match runs.last_mut() {
+            Some(r) if r[r.len() - 1].distance(w.a) < 0.05 => r.push(w.b),
+            _ => runs.push(vec![w.a, w.b]),
+        }
+    }
+    for r in runs {
+        let long: f32 = r.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let at = |mut v: f32| r.windows(2).find_map(|w| { let l = w[0].distance(w[1]); if v <= l { Some(w[0].lerp(w[1], v / l.max(1e-4))) } else { v -= l; None } }).unwrap_or(r[r.len() - 1]);
+        let n = (long * 0.5).round();
+        for i in 0..n as usize {
+            let (a, b) = (at(i as f32 * long / n), at((i + 1) as f32 * long / n));
+            let (mid, side) = ((a + b) * 0.5, right((b - a).normalize_or(Vec2::X)));
+            let out = if p.cover.has(mid + side * 0.6) { -side } else { side };
+            let q = mid - out * 0.16;
+            // (a house at the water is a wall itself)
+            if !c.lots.iter().any(|l| (Vec2::from_angle(-l.way).rotate(q - v2(l.at)).abs() - v2(l.half)).max_element() < 0.1) {
+                o.put(Kind::Rail, q, level.at(q) + UP - 0.02, facing(-out), 1.0, 0, 0, 0);
             }
         }
     }

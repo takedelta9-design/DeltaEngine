@@ -150,6 +150,7 @@ mod tests {
                 }
                 // ---- goods that fit the sign, where a hand gets at them
                 let mut st = Stage::default();
+                st.enter_world();
                 st.goods_of(k as u32, s, &m.plan);
                 let sold = |it: &crate::creator::stage::Item| matches!(it.kind.look, Look::Thing(k) if stores::sells(f.wares(), &all[k as usize]));
                 let goods: Vec<usize> = (0..st.items.len()).filter(|k| st.items[*k].place != Place::Stands).collect();

@@ -76,7 +76,8 @@ pub fn called(k: Kind) -> &'static str {
         Kind::Hitch => "hitching_post",
         Kind::Trough => "horse_trough",
         Kind::Pump => "street_pump",
-        Kind::Barrels | Kind::Crates => "goods_at_the_door",
+        Kind::Barrels => "rain_barrel",
+        Kind::Crates => "crate_box",
         Kind::Line => "washing_line",
         Kind::Rail => "quay_railing",
     }
