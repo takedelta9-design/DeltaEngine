@@ -146,7 +146,8 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 - **Done when** a player who is played by simple rules goes through 200 years in ten worlds, poor and rich, with and without heirs, and the books fit together all the way: no money out of nothing, no heir who is dead, no life that is forgotten.
 
 ## 6. Rules for everybody
-1. One lane, one branch `claude/city-<lane>`, small pull requests against `claude/wizardly-bell-sn1vab`. Not against `main`: that gets it when the user says so.
+1. One lane, one branch `claude/city-<lane>`, small pull requests against `claude/wizardly-bell-sn1vab`. Not against `main`. The user on 2026-12-25: *"once your done safely merge with main"*: when the lanes stand together, reviewed and tested with the newest `main`,
+   the one who puts them together merges them there. No lane does it by itself.
 2. Do not touch files of another lane. If there is no way round it: the smallest possible lines, named in the pull request.
 3. Every state that is pushed compiles without new warnings and passes its tests. No test is switched off to get there.
 4. `city.rs` is changed only with a new `MAGIC` and a word in the pull request.
@@ -174,7 +175,7 @@ After that: shop shelves and tills, café counter, office desks, lift, gym machi
 - **In which year one begins,** and how fast the years go by while one plays. A proposal comes with the design of lane 7.
 
 ## 9. Where it stands
-Paused on 2026-12-24, taken up again on 2026-12-25 with the branches in the last column. `main` is untouched by this plan until the user says so; its clothes were merged in here on 2026-12-25.
+Paused on 2026-12-24, taken up again on 2026-12-25 with the branches in the last column. `main` gets it when it is done (section 6, rule 1); its clothes were merged in here on 2026-12-25.
 
 | Lane | Pull request, ready to be looked at | Unfinished, saved on a branch of its own |
 |---|---|---|
