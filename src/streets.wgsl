@@ -77,23 +77,33 @@ fn asphalt(p: vec2<f32>, q: vec2<f32>, key: f32, px: f32) -> Ground {
 }
 // ---- before asphalt. How much of an old street there is: horses, their straw and what they leave behind
 fn horses() -> f32 { return 1.0 - smoothstep(1904.0, 1932.0, town.now.y); }
+// single stalks, each where it fell. far off they are no more than a tint
+fn straws(p: vec2<f32>, k: i32, much: f32, px: f32) -> f32 {
+    let q = (p + f32(k) * vec2<f32>(0.037, 0.053)) / 0.105;
+    let h = hash2(vec2<i32>(floor(q)) + vec2<i32>(k * 131, 57));
+    let a = fract(h * 23.0) * 6.283;
+    let e = (fract(q) - 0.5 - 0.2 * vec2<f32>(fract(h * 41.0) - 0.5, fract(h * 71.0) - 0.5)) * 0.105;
+    let w = vec2<f32>(cos(a), sin(a));
+    let l = dot(e, w);
+    let d = length(e - w * clamp(l, -0.036, 0.036));
+    return clamp((0.0022 - d) / px + 0.5, 0.0, 1.0) * min(1.0, 0.0044 / px) * step(h, 0.75 * much);
+}
 fn littered(o: Ground, p: vec2<f32>, px: f32) -> Ground {
     var r = o;
     let old = horses();
     if (old <= 0.0) { return r; }
-    // dung trodden flat, and straw where something was unloaded
-    let c = floor(p / 1.7);
+    // dung trodden flat and crumbled, and straw where something was unloaded
+    let c = floor(p / 1.3);
     let h = hash2(vec2<i32>(c) + vec2<i32>(17, 5));
-    let e = (fract(p / 1.7) - 0.25 - 0.5 * vec2<f32>(fract(h * 13.0), fract(h * 57.0))) * 1.7;
-    let lump = 0.10 + 0.16 * fract(h * 91.0) - length(e) * (0.8 + 0.5 * vnoise(p * 7.0));
-    let on = clamp(lump / max(px, 0.05) + 0.3, 0.0, 1.0) * step(h, 0.22 * old);
-    r.alb = mix(r.alb, vec3<f32>(0.075, 0.058, 0.030), on * 0.75);
-    let heap = smoothstep(0.66, 0.80, vnoise(p * 0.31 + 90.0)) * old;
+    let e = (fract(p / 1.3) - 0.25 - 0.5 * vec2<f32>(fract(h * 13.0), fract(h * 57.0))) * 1.3;
+    let crumb = 0.6 * vnoise(p * 11.0) + 0.4 * vnoise(p * 37.0);
+    let on = smoothstep(0.0, 0.05 + px, 0.05 + 0.09 * fract(h * 91.0) - length(e) * (0.45 + 1.1 * crumb)) * step(h, 0.22 * old);
+    r.alb = mix(r.alb, vec3<f32>(0.085, 0.066, 0.036) * (0.7 + 0.6 * crumb), on * 0.7);
+    let heap = smoothstep(0.62, 0.86, vnoise(p * 0.31 + 90.0) + 0.12 * (crumb - 0.5)) * old;
     if (heap > 0.0) {
-        let q = vec2<f32>(p.x + 0.4 * vnoise(p * 2.0), p.y);
-        let s1 = dashes(q.x * 0.8 + q.y * 0.6 + 0.1 * vnoise(q * 5.0), 0.055, 0.012, px) * step(0.35, vnoise(q * 9.0));
-        let s2 = dashes(q.x * -0.5 + q.y * 0.86 + 0.1 * vnoise(q * 4.0 + 7.0), 0.063, 0.012, px) * step(0.45, vnoise(q * 8.0 + 3.0));
-        r.alb = mix(r.alb, vec3<f32>(0.34, 0.26, 0.12), max(s1, s2) * heap * 0.8);
+        var all = 0.0;
+        for (var k = 0; k < 3; k++) { all = max(all, straws(p, k, heap, px)); }
+        r.alb = mix(r.alb, vec3<f32>(0.30, 0.235, 0.115), max(all * 0.85, heap * 0.12));
     }
     return r;
 }
@@ -110,10 +120,10 @@ fn earth(p: vec2<f32>, u: f32, v: f32, half: f32, px: f32) -> Ground {
     o.alb *= 1.0 - 0.42 * rut + 0.14 * lip;
     // water stands in them for days
     let hollow = rut * 0.7 + (vnoise(p * vec2<f32>(0.55, 0.7) + 11.0) - 0.42) * 1.1;
-    let pool = smoothstep(0.47, 0.53, hollow);
+    let pool = smoothstep(0.47, 0.58, hollow);
     let damp = smoothstep(0.25, 0.50, hollow);
     o.alb *= 1.0 - 0.38 * damp;
-    o.alb = mix(o.alb, vec3<f32>(0.040, 0.032, 0.022), pool);
+    o.alb = mix(o.alb, vec3<f32>(0.058, 0.047, 0.034), pool);
     o.slope *= 1.0 - pool;
     o.rough = mix(o.rough, 0.08, pool);
     o.coat = pool;
@@ -435,9 +445,16 @@ fn yard(p: vec2<f32>, q: vec2<f32>, t: Told, px: f32) -> Ground {
     return o;
 }
 // behind the houses: beds of cabbage and trodden earth as long as people live from them, later grass, and courts for cars
-// (built: how much of the block has houses on it)
-fn behind(p: vec2<f32>, built: f32, px: f32) -> Ground {
+// (built: how much of the block has houses on it; off: how far it is to the pavement)
+fn behind(p: vec2<f32>, built: f32, off: f32, px: f32) -> Ground {
     let year = town.now.y;
+    // before houses that stand close to the street the pavement goes on to their walls
+    if (built > 0.15 && off < 2.6 && built <= 0.30 && year >= 1840.0) {
+        if (year < 1915.0) { return setts(p, p, px); }
+        var f = laid(by_place(S_SLABS, p), vec3<f32>(0.27, 0.26, 0.245));
+        f.alb *= 0.80 + 0.3 * vnoise(p * 0.6);
+        return f;
+    }
     if (built + (vnoise(p * 0.21) - 0.5) * 0.06 > 0.27) {
         // between houses that stand close: trodden earth, then setts, then concrete
         if (year < 1840.0) { return earth(p, 9.0, 0.0, 99.0, px); }
@@ -597,7 +614,7 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
     } else if (kind == G_AREA) {
         o = area(xz, ways[way_first.y + id], e);
     } else if (kind == G_BLOCK) {
-        o = behind(xz, in.uv.x, e);
+        o = behind(xz, in.uv.x, in.uv.y, e);
     } else if (kind == G_BANK) {
         // rough grass, and bare earth where it is steep
         o = lawn(xz, 1.0);

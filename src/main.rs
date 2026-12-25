@@ -76,6 +76,7 @@ mod ui_talk;
 mod ui_gpu;
 mod ui_kit;
 mod ui_proto;
+mod view;
 mod views;
 mod window;
 mod birds;
@@ -360,11 +361,8 @@ impl GiSystem {
 }
 
 struct Renderer {
+    view: view::View, // whose picture is drawn: its fields are read as if they were the renderer's own (Deref in view.rs)
     gpu: Gpu,
-    w: u32,
-    h: u32,
-    rw: u32, // size the scene is drawn at; the post pass rebuilds w x h from it
-    rh: u32,
     fov_y: f32,
     n_inst: std::cell::Cell<u32>,
     win: std::cell::Cell<[f32; 2]>,
@@ -388,7 +386,6 @@ struct Renderer {
     near_args: wgpu::Buffer,
     // occlusion culling: last frame's camera and its reduced depth
     occlusion: bool,
-    prev_cam: std::cell::Cell<Option<([[f32; 4]; 4], Vec3)>>,
     prev_buf: wgpu::Buffer,
     pipe_hiz: [wgpu::ComputePipeline; 2],
     bg_hiz: [wgpu::BindGroup; 2],
@@ -403,33 +400,19 @@ struct Renderer {
     cheight_buf: wgpu::Buffer,
     shadows: bool,
     force_shadow: std::cell::Cell<bool>,
-    casc: std::cell::RefCell<[(Vec3, [[f32; 4]; 4], bool, Vec3, f32); 3]>,
     sun: std::cell::Cell<Vec3>,
-    dirty: std::cell::Cell<[bool; 3]>,
-    shadow_all: wgpu::TextureView,
-    shadow_views: Vec<wgpu::TextureView>,
     pipe_scull: wgpu::ComputePipeline,
     pipe_shadow: wgpu::RenderPipeline,
     bg_scull: Vec<wgpu::BindGroup>,
     bg_shadow: Vec<wgpu::BindGroup>,
     sargs: Vec<wgpu::Buffer>,
-    gi: GiSystem,
     clouds: rt_clouds::RtClouds,
-    rt_refl: Option<rt_refl::RtRefl>,
-    rt_sun: Option<rt_sun::RtSun>,
-    underwater: underwater::Underwater,
-    relief: Relief,
-    site: site::Site,
     ocean: ocean::Ocean,
-    shore: shore::Shore,
-    props: Option<props::Props>,
-    flora: Option<flora::Flora>,
     canopy: canopy::Canopy,
     perches: Vec<Vec<perch::Perch>>, // branches to sit on, for each model of a tree
     years: std::cell::Cell<f32>, // since the world was entered: the trees grow with them
     raw_near: std::cell::RefCell<Vec<[u32; 4]>>, // what near_trunks read last
     variants_c: [[f32; 4]; 16],                  // the middle and the radius of each kind of tree
-    near: near::Near,
     birds: std::cell::RefCell<Option<birds::Birds>>,
     homes: Option<towns::Homes>,
     country: Option<country::Country>,
@@ -440,18 +423,10 @@ struct Renderer {
     rain: weather::Rain,
     motes: motes::Motes,
     prof: prof::Prof,
-    lakes: std::cell::RefCell<Option<((i32, i32, [f32; params::WORLD_KEY_LEN]), ([f32; 4], [[f32; 4]; 21]))>>,
     pipe_land_cs: wgpu::ComputePipeline,
     bg_land_cs: wgpu::BindGroup,
     pipe_land: wgpu::ComputePipeline,
     bg_land: wgpu::BindGroup,
-    land: wgpu::TextureView,
-    land_tex: wgpu::Texture,
-    land_prev: wgpu::Texture,
-    land_u: wgpu::Buffer,
-    land_state: std::cell::Cell<Option<([i32; 2], [f32; 3], f32)>>,
-    land_night: std::cell::Cell<bool>,
-    mist_zero: std::cell::Cell<bool>,
     live: std::cell::Cell<bool>, // frames overlap: the CPU prepares the next one while the GPU draws this one
     last: std::cell::RefCell<Option<wgpu::SubmissionIndex>>,
     seen: std::cell::Cell<u32>,  // trees drawn, read back now and then while live
@@ -470,10 +445,7 @@ struct Renderer {
     pipe_gcull: wgpu::ComputePipeline,
     bg_gcull: wgpu::BindGroup,
     grass_args: wgpu::Buffer,
-    ggen_state: std::cell::Cell<[Option<(glam::IVec2, f32)>; GRASS_L as usize]>, // each grid: its first cell, and the land it was made for
     grass_patch: [wgpu::Buffer; 2],
-    ao_views: [wgpu::TextureView; 2],
-    mist_views: [wgpu::TextureView; 2],
     pipe_mist: wgpu::RenderPipeline,
     bg_mist: wgpu::BindGroup,
     pipe_mistblur: wgpu::ComputePipeline,
@@ -500,19 +472,10 @@ struct Renderer {
     inf_org: std::cell::Cell<[f32; 14]>,
     bg_far: wgpu::BindGroup,
     bg_terrain: [[wgpu::BindGroup; 2]; 2],
-    tess: tess::Tess,
-    pre_view: wgpu::TextureView,
     pipe_tilemax: wgpu::ComputePipeline,
     bg_tilemax: wgpu::BindGroup,
     pipe_tree: wgpu::RenderPipeline,
     bg_tree: wgpu::BindGroup,
-    msaa: wgpu::TextureView,
-    resolve: wgpu::Texture,
-    hdr_tex: wgpu::Texture,
-    hdr_view: wgpu::TextureView,
-    depth: wgpu::TextureView,
-    frame_rb: wgpu::Buffer,
-    bpr: u32,
     msaa_n: u32,
     params: std::cell::RefCell<Params>,
     world_key: std::cell::RefCell<[f32; params::WORLD_KEY_LEN]>,
@@ -522,15 +485,9 @@ struct Renderer {
     bg_post: wgpu::BindGroup,
     bg_post_hdr: wgpu::BindGroup,
     bg_post_taa: Vec<wgpu::BindGroup>, // one for each of taa.views, then FSR's
-    taa: taa::Taa,
     rays: rays::Rays,
     inst_buf: wgpu::Buffer,
-    touch: std::cell::Cell<[[f32; 4]; 8]>,          // counted from world::org
-    cut: std::cell::Cell<[[f32; 4]; 2]>,            // see above.rs
     cloud_way: std::cell::Cell<(f64, f32)>,         // how far the clouds have gone, and the time that was
-    focus: std::cell::Cell<Option<glam::DVec2>>,    // where the player is, from the middle of the world: round them houses have rooms
-    lo: std::cell::Cell<Vec3>,                      // see frame_with_npcs
-    gorg: std::cell::Cell<glam::DVec2>,             // where the shaders count fine things from (g.org)
     moved: std::cell::RefCell<(Vec<props::Taken>, Vec<(props::Grown, Vec3, glam::Quat)>)>, // what was taken out of the forest: where nothing grows again, and where it is now
     vfx: ([[f32; 4]; 16], [[f32; 4]; 16]),
     year: std::cell::Cell<[f32; 4]>,
@@ -540,11 +497,9 @@ struct Renderer {
     tnear_out: wgpu::Buffer,
     pipe_down: wgpu::RenderPipeline,
     pipe_up: wgpu::RenderPipeline,
-    bloom_views: Vec<wgpu::TextureView>,
     bg_bloom_up: Vec<wgpu::BindGroup>,
     bg_bloom: Vec<wgpu::BindGroup>, // [0] samples the HDR frame, [i] samples bloom mip i - 1
     bg_bloom_hdr: wgpu::BindGroup,
-    post_view: wgpu::TextureView,
 }
 
 
@@ -3472,7 +3427,19 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     drop(ray_entry);
     drop(ray_world);
     drop(ray_chars);
+    let here = view::Here {
+        focus: Default::default(), touch: std::cell::Cell::new([[0.0; 4]; 8]), cut: Default::default(), lo: std::cell::Cell::new(Vec3::ZERO),
+        gorg: std::cell::Cell::new(glam::DVec2::ZERO), relief, site, shore, tess, props, flora, ggen_state: Default::default(),
+        lakes: Default::default(), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]),
+        dirty: std::cell::Cell::new([true; 3]), shadow_all, shadow_views, near, gi, land, land_tex, land_prev, land_u,
+        land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false),
+    };
+    let view = view::View {
+        w: full_w, h: full_h, rw: w, rh: h, msaa, hdr_view, depth, pre_view, ao_views, mist_views, mist_zero: std::cell::Cell::new(false),
+        bloom_views, underwater, rt_refl, rt_sun, resolve, post_view, frame_rb, bpr, taa, prev_cam: std::cell::Cell::new(None), here,
+    };
     Renderer {
+        view,
         inst_buf: inst.clone(),
         birds: std::cell::RefCell::new(birds),
         homes,
@@ -3483,20 +3450,15 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
         weather: Default::default(),
         rain,
         motes: motes::Motes::new(&gpu, wgpu::TextureFormat::Rgba16Float),
-        touch: std::cell::Cell::new([[0.0; 4]; 8]),
-        cut: Default::default(),
         cloud_way: Default::default(),
-        focus: Default::default(),
-        lo: std::cell::Cell::new(Vec3::ZERO),
-        gorg: std::cell::Cell::new(glam::DVec2::ZERO),
         moved: Default::default(),
         vfx: (vfx, vaut),
         year: std::cell::Cell::new(year),
         pipe_tnear, bg_tnear, tnear_q, tnear_out,
-        pipe_plain, bg_plain, rt_sun, how_ground: Default::default(),
-        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, flora, gpu, w: full_w, h: full_h, rw: w, rh: h, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), inst: inst.clone(), sown: Default::default(), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, ggen_state: Default::default(), ao_views, mist_views, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_cam: std::cell::Cell::new(None), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), casc: std::cell::RefCell::new([(Vec3::ZERO, [[0.0; 4]; 4], false, Vec3::Y, 1.0); 3]), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), dirty: std::cell::Cell::new([true; 3]), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), shadow_all, shadow_views, pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, gi, clouds, rt_refl, underwater, relief, site, ocean, shore, prof, lakes: Default::default(), pipe_land_cs, bg_land_cs, pipe_land, bg_land, land, land_tex, land_prev, land_u, land_state: std::cell::Cell::new(None), land_night: std::cell::Cell::new(false), mist_zero: std::cell::Cell::new(false), live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), props, near, casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, tess, pre_view, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
-        pipe_tree, bg_tree, msaa, resolve, hdr_tex, hdr_view, depth, frame_rb, bpr, msaa_n,
-        params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, taa, rays, pipe_down, pipe_up, bloom_views, bg_bloom, bg_bloom_hdr, bg_bloom_up, post_view,
+        pipe_plain, bg_plain, how_ground: Default::default(),
+        grass_patch, canopy: canopy::Canopy::new(&gpu, &inst, &variants), years: Default::default(), raw_near: Default::default(), perches, variants_c: variants, gpu, fov_y: 60f32.to_radians(), n_inst: std::cell::Cell::new(n_inst), win: std::cell::Cell::new([0.0, 0.0]), inst: inst.clone(), sown: Default::default(), pipe_gen, bg_gen, pipe_cgen, bg_cgen, rr_buf, variants, vcol, pipe_grass, pipe_petal, bg_grass, pipe_gcull, bg_gcull, grass_args, pipe_mist, bg_mist, pipe_mistblur, bg_mistblur, pipe_ao, pipe_aoblur, bg_ao, bg_aoblur, pipe_ggen, bg_ggen, pgen: std::cell::Cell::new(1.0), lgen: std::cell::Cell::new(1.0), rgen: std::cell::Cell::new(1.0), g_buf, args, args_rb, pipe_count, pipe_prefix, pipe_scatter, bins, near_args, occlusion: std::env::var("OCCLUSION").map(|s| s != "0").unwrap_or(true), prev_buf, pipe_hiz, bg_hiz, mesh_idx, mesh_vb, mesh_ib, pipe_mesh, pipe_mesh_pre, bg_mesh, bg_mesh_pre, cpu_inst, force_shadow: std::cell::Cell::new(false), sun: std::cell::Cell::new(Vec3::new(0.62, 0.60, 0.50)), shadows: std::env::var("SHADOWS").map(|s| s != "0").unwrap_or(true), pipe_scull, pipe_shadow, bg_scull, bg_shadow, sargs, bg_cull, clouds, ocean, prof, pipe_land_cs, bg_land_cs, pipe_land, bg_land, live: Default::default(), last: Default::default(), seen: Default::default(), seen_busy: Default::default(), seen_done: Default::default(), casters, pipe_sky, bg_sky, pipe_terrain, bg_terrain, pipe_tilemax, bg_tilemax, bg_mips, pipe_cmip_up, cheight_buf: cheight, canopy_done: std::cell::Cell::new(false), pipe_far, pipe_finf, bg_finf, inf_meta, pipe_ginf, bg_ginf, inf_org: std::cell::Cell::new([f32::NAN; 14]), bg_far,
+        pipe_tree, bg_tree, msaa_n,
+        params: std::cell::RefCell::new(start), world_key: std::cell::RefCell::new(start.world_key()), bg_cloud, pipe_cloud, pipe_post, bg_post, bg_post_hdr, bg_post_taa, rays, pipe_down, pipe_up, bg_bloom, bg_bloom_hdr, bg_bloom_up,
     }
 }
 

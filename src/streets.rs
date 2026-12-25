@@ -715,13 +715,15 @@ impl Plan {
         let round: Vec<(f32, f32)> = edge.iter().map(|p| (p.x, p.y)).collect();
         let built: f32 = c.lots.iter().filter(|l| { let p = v2(l.at); p.cmpge(lo).all() && p.cmple(hi).all() && inside(&round, p) }).map(|l| 4.0 * l.half.0 * l.half.1).sum();
         let built = built / signed(&edge).abs().max(1.0);
+        // (and how far it is to the pavement)
+        let off = |p: Vec2| (0..edge.len()).map(|i| { let (a, b) = (edge[i], edge[(i + 1) % edge.len()]); p.distance(a + (b - a) * ((p - a).dot(b - a) / (b - a).length_squared().max(1e-6)).clamp(0.0, 1.0)) }).fold(12.0, f32::min);
         for t in triangles(&edge).into_iter().flat_map(|t| cells(t, Vec2::X, 8.0)) {
             let mid = (t[0] + t[1] + t[2]) / 3.0;
             // (nor over a street that has no crossing with those round it)
             if wet.iter().any(|a| inside(&a.edge, mid)) || t.iter().any(|p| level.wet(*p)) || streets.has(mid) {
                 continue;
             }
-            let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, Vec2::new(built, 0.0), BLOCK));
+            let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, Vec2::new(built, off(p)), BLOCK));
             m.three(q[0], q[2], q[1]);
             for i in 0..3 {
                 let e = [t[i], t[(i + 1) % 3]];

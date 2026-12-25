@@ -336,11 +336,11 @@ fn texel(k: u32, x: f32, y: f32) -> Texel {
         }
         RUBBLE => {
             // stones as they came out of the field, lime between them
-            let wob = 0.02 * (noise(x, y, 7, 7, 211) - 0.5);
-            let (d, gap, id) = stones(x + wob, y - wob, 7, 11, 212);
-            let on = ((gap - 0.07) / 0.13).clamp(0.0, 1.0);
+            let wob = 0.03 * (noise(x, y, 11, 11, 211) - 0.5) + 0.010 * (noise(x, y, 41, 41, 214) - 0.5);
+            let (d, gap, id) = stones(x + wob, y - wob, 9, 18, 212);
+            let on = ((gap - 0.06) / 0.16).clamp(0.0, 1.0);
             let face = g(0.34 + 0.24 * id) * (0.86 + 0.26 * grain + 0.10 * blotch) * Vec3::new(0.98 + 0.07 * chance((id * 977.0) as i32, 1, 213), 1.0, 0.99 - 0.08 * chance((id * 977.0) as i32, 2, 213));
-            Texel { col: (g(0.60) * (0.9 + 0.16 * grain)).lerp(face, on), h: on * (0.62 + 0.3 * (1.0 - d * d).max(0.0) + 0.08 * grain) + 0.12 * grain, rough: 0.92 }
+            Texel { col: (g(0.60) * (0.9 + 0.16 * grain)).lerp(face, on), h: 0.34 + on * (0.26 + 0.24 * (1.0 - d * d).max(0.0) + 0.08 * grain) + 0.08 * grain, rough: 0.92 }
         }
         THATCH => {
             // straws down the slope, layer over layer
