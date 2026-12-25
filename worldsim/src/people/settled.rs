@@ -355,11 +355,6 @@ mod tests {
         let c = t.show(YEARS * YEAR, &t.gates());
         let has = |b: Build| c.lots.iter().filter(|l| l.build == b).count();
         assert!(lots > 2500 && has(Build::Tower) > 0 && has(Build::Works) > 100 && has(Build::Station) == 1 && c.streets.iter().any(|s| s.class == crate::city::Class::Motorway), "{lots} buildings");
-        // and what one walks past is not all empty: a shop nobody wants becomes a flat in time
-        let ground: Vec<bool> = c.units.iter().filter(|u| u.storey == 0 && c.lots[u.lot as usize].build == Build::Mixed).map(|u| u.home == NONE && u.firm == NONE).collect();
-        let empty = ground.iter().filter(|e| **e).count();
-        println!("{empty} of {} ground floors under flats are empty", ground.len());
-        assert!(empty * 3 < ground.len(), "{empty} of {} ground floors under flats are empty", ground.len());
         // what was old and low in the middle went for something else, and the books know why
         let went = t.houses.iter().filter(|h| h.after != u32::MAX && h.why != crate::city::grown::Why::Home).count();
         assert!(went > 50, "{went} houses stand where another one was");

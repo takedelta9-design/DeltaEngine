@@ -496,23 +496,9 @@ impl Town {
         o.sort_by(|a, b| b.0.total_cmp(&a.0));
         o.into_iter().map(|x| x.1).collect()
     }
-    // A shop under flats that nobody has wanted for years is made into a flat: in the quiet streets first, for on the main roads one may still come
-    fn shop_to_flat(&mut self, day: i32) -> Option<u32> {
-        let old = day - 6 * 365;
-        let quiet = |h: &House| (self.roads[h.road as usize].way != Way::Avenue as u8, long(h.at));
-        let empty = |r: &u32| { let r = &self.rooms[*r as usize]; !r.home && r.who == NONE && r.free < old };
-        let l = self.standing().filter(|h| matches!(h.1.form, TOWN | CORNER | MODERN_SHOPS) && h.1.from < day).filter_map(|(i, h)| h.rooms.iter().copied().find(empty).map(|r| (quiet(h), i as u32, r)));
-        let (_, h, r) = l.max_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)).then(b.1.cmp(&a.1)))?;
-        self.rooms[r as usize].home = true;
-        Some(h)
-    }
-    // Somebody needs a roof, and nothing stands empty: a shop nobody wants, or what their time builds, or whatever there is still room for, or another
-    // storey on what is there
+    // Somebody needs a roof, and nothing stands empty: what their time builds, or whatever there is still room for, or another storey on what is there
     #[allow(clippy::too_many_arguments)]
     pub fn new_homes(&mut self, land: &Land, day: i32, year: i32, pop: usize, rich: f32, many: usize, d: &mut Dice) -> Vec<u32> {
-        if let Some(h) = self.shop_to_flat(day) {
-            return vec![h];
-        }
         let ad = year + FIRST - 1;
         let mut l = self.dwelling(year, pop, rich, many, d);
         l.extend(if ad < 1800 { &[COTTAGE, TOWN][..] } else if ad < 1919 { &[TOWN, ROW, BLOCK] } else { &[MODERN, SLAB, ROW_NEW] });

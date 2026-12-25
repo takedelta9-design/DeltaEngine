@@ -627,8 +627,7 @@ It does not show what a picture looks like.
   streets of the old town become footways in 1974, those stay open without which something could not be reached. No street crosses the motorway on the level: it ends before it on either side, and where that would cut something off one gets onto it. `parks`: room to stand at both kerbs, for carts first and for cars later.
 - **Fire** (`fires.rs`) goes from house to house: far among timber and thatch, hardly ever later. What the news tells has burnt: the homes are gone from the books and the city, and who lived there looks for others.
 - **What is built** (`build.rs`: the forms with sizes, years and storeys): along the front of a block, by what is asked for: a home, so many rooms for a business, a school for so many children. `renew.rs`: when the ground of a house is worth more
-  than the house, it goes, those in it look for something else, and the larger one goes up (`House::after`, `why`; `Got::Razed` in the books). A shop
-  under flats that nobody has wanted for six years becomes a flat when one is needed (`shop_to_flat`); works and shop houses empty for nine come down (`fades`).
+  than the house, it goes, those in it look for something else, and the larger one goes up (`House::after`, `why`; `Got::Razed` in the books).
 - `show.rs` makes the `City` of any day out of it: what stood, how the streets were paved and how wide, who had which unit. `Sim::plan_of(today)` is that with the people in it. `plan_wrong` holds the two against each other: 0 of each.
 - **Look at it:** in `worldsim/`, `cargo run --release plan <folder>` draws `plan.png` and `plan_middle.png` from `city.bin` and says what is in it. `plan <folder> <out> rough 1900` lets a town grow on that land by rough numbers in seconds, without
   people: for work on streets and houses.
