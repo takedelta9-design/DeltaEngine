@@ -4,8 +4,16 @@
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
 mod build;
-#[allow(dead_code)] // (traffic is not there yet)
+#[allow(dead_code)] // (these four: the traffic and the player's hands on the wheel are not there yet)
 mod cars;
+#[allow(dead_code)]
+mod drive;
+#[allow(dead_code)]
+mod fleet;
+#[allow(dead_code)]
+mod horses;
+#[cfg(test)]
+mod parked;
 mod country;
 mod landmarks;
 mod walls;
