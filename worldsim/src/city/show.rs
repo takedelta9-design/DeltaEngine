@@ -213,7 +213,6 @@ impl Town {
             ramps.push(i);
         }
         let ramp = |i: u32| ramps.contains(&i);
-        let ends = |i: u32| fast.contains(&i) && !ramp(i);
         // a road through the fields, or a street of the town
         let begun: Vec<bool> = self.pieces.iter().map(|p| !p.houses.is_empty() || p.is == Use::Square).collect();
         let lined = |a: u32, b: u32| [self.net.over(a, b), self.net.over(b, a)].iter().flatten().any(|f| begun[*f as usize]);
@@ -236,6 +235,10 @@ impl Town {
             }
             best.1
         };
+        // where a street ends because of the motorway: at it, or close by where it goes no further anyway
+        let by_it = |p: P, w: f32| off(p, along(p).1) < measures(Way::Motorway).0 + w + 2.0;
+        let wide = { let m = measures(Way::Street); m.0 + m.1 };
+        let ends = |i: u32| fast.contains(&i) && !ramp(i) || !fast.is_empty() && next[&i].len() == 1 && !fast.contains(&i) && by_it(self.net.at[i as usize], wide);
         let mut node: BTreeMap<u32, u32> = BTreeMap::new();
         for i in next.keys().filter(|i| !same(**i) && !ends(**i)) {
             node.insert(*i, c.nodes.len() as u32);
@@ -290,7 +293,7 @@ impl Town {
             // before the motorway: as far as it takes to turn round there
             for i in [l[0], l[l.len() - 1]] {
                 if ends(i) {
-                    line = before(&line, |p| off(p, along(p).1) >= measures(Way::Motorway).0 + half + pave + 2.0);
+                    line = before(&line, |p| !by_it(p, half + pave));
                 }
                 line.reverse();
             }
