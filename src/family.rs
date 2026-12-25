@@ -495,7 +495,7 @@ mod tests {
     // Every line goes round through all there is and comes back to where it was, and nobody has both evenings
     #[test]
     fn family_says_how_they_live() {
-        let m = one(vec![]);
+        let m = mine(vec![]);
         let l = lives(Habits::default(), &m).lines;
         assert!(l.len() == 6 && l[0] == "Evenings: at home" && l[3] == "On the side: nothing", "{l:?}");
         for (line, many) in [(0, 3), (1, 3), (2, 3), (3, 2), (4, 2)] {
