@@ -1,4 +1,4 @@
-// What stands in a city by the hundred, as models made here out of numbers: lamps, traffic lights, signs, benches, bins, trees, cars, and what stands on
+// What stands in a city by the hundred, as models made here out of numbers: lamps, traffic lights, signs, benches, bins, trees, and what stands on
 // roofs. Each has a near and a far shape. Drawn by kit.wgsl, all of one kind at once. The user's own models may take their place, kind by kind.
 //   metres, y up, standing on y = 0, the front to +z
 use glam::{Vec2, Vec3};
@@ -13,13 +13,10 @@ pub struct Point {
 }
 // what a surface is of. kit.wgsl has the same numbers
 pub const PAINT: u8 = 0;
-pub const BODY: u8 = 1; // takes the colour of the thing, under clear lacquer
 pub const GLASS: u8 = 2;
 pub const STEEL: u8 = 3;
 pub const DULL: u8 = 4; // rubber, plastic, cast iron
 pub const LAMP: u8 = 5; // shines in the colour of the thing when the street lamps do
-pub const TAIL: u8 = 6;
-pub const HEAD: u8 = 7;
 pub const LEAF: u8 = 8;
 pub const BARK: u8 = 9;
 pub const SIGNAL: u8 = 10; // red, amber, green, walk, stop: which in col.r
@@ -30,8 +27,6 @@ pub struct M(pub [f32; 3], pub u8);
 const IRON: M = M([0.035, 0.040, 0.042], DULL);
 const GREY: M = M([0.20, 0.205, 0.21], STEEL);
 const BLACK: M = M([0.012, 0.012, 0.013], DULL);
-const DARKGLASS: M = M([0.015, 0.018, 0.020], GLASS);
-const BODYM: M = M([1.0, 1.0, 1.0], BODY);
 
 macro_rules! kinds {
     ($($k:ident),+ $(,)?) => {
@@ -44,9 +39,7 @@ macro_rules! kinds {
 kinds!(
     LampTall, LampLow, SignalPost, SignalArm, WalkPost, NamePost, Bench, Bin, Hydrant, Cabinet, Bollard, Bikes, Shelter, Grate, Meter,
     Tree0, Tree1, Tree2, Tree3,
-    Hatch, Saloon, Estate, Offroad, Van, Taxi,
 );
-pub const CARS: [Kind; 6] = [Kind::Hatch, Kind::Saloon, Kind::Estate, Kind::Offroad, Kind::Van, Kind::Taxi];
 pub const TREES: [Kind; 4] = [Kind::Tree0, Kind::Tree1, Kind::Tree2, Kind::Tree3];
 
 pub const LODS: usize = 3;
@@ -147,219 +140,6 @@ impl Dice {
     fn of(&mut self, a: f32, b: f32) -> f32 {
         a + (b - a) * self.next()
     }
-}
-
-// ---- cars. The line of the body from the front to the back is what tells one from another; the rest follows from it
-struct Car {
-    long: f32,
-    wide: f32,
-    axles: (f32, f32), // from the front bumper
-    wheel: f32,
-    low: f32,
-    top: &'static [(f32, f32)],  // the outline in the middle: from the front, over the ground
-    belt: &'static [(f32, f32)], // the lower edge of the side windows
-    glass: (f32, f32),           // the side windows, from .. to
-    posts: &'static [f32],
-    screen: (f32, f32),          // the windscreen from .. to
-    rear: (f32, f32),            // and the rear window
-    doors: &'static [f32],
-}
-const HATCH: Car = Car {
-    long: 4.02, wide: 1.76, axles: (0.80, 3.36), wheel: 0.315, low: 0.19,
-    top: &[(0.0, 0.60), (0.06, 0.70), (0.30, 0.80), (0.95, 0.955), (1.75, 1.36), (2.05, 1.445), (2.6, 1.47), (3.3, 1.41), (3.62, 1.33), (3.92, 0.99), (3.98, 0.90), (4.02, 0.72)],
-    belt: &[(0.0, 0.60), (0.3, 0.74), (0.95, 0.90), (2.5, 0.955), (3.6, 1.03), (4.02, 0.86)],
-    glass: (1.12, 3.52), posts: &[2.18, 3.02], screen: (0.99, 1.74), rear: (3.63, 3.90), doors: &[1.16, 2.18, 3.0],
-};
-const SALOON: Car = Car {
-    long: 4.72, wide: 1.83, axles: (0.86, 3.68), wheel: 0.330, low: 0.18,
-    top: &[(0.0, 0.58), (0.06, 0.69), (0.35, 0.79), (1.20, 0.935), (2.02, 1.35), (2.35, 1.43), (2.85, 1.445), (3.35, 1.38), (4.02, 1.09), (4.35, 1.06), (4.64, 1.04), (4.70, 0.94), (4.72, 0.74)],
-    belt: &[(0.0, 0.58), (0.35, 0.74), (1.20, 0.90), (2.8, 0.95), (4.0, 1.02), (4.6, 0.98), (4.72, 0.86)],
-    glass: (1.40, 3.86), posts: &[2.48, 3.40], screen: (1.24, 2.00), rear: (3.37, 4.00), doors: &[1.42, 2.48, 3.50],
-};
-const ESTATE: Car = Car {
-    long: 4.66, wide: 1.81, axles: (0.85, 3.60), wheel: 0.325, low: 0.18,
-    top: &[(0.0, 0.59), (0.06, 0.70), (0.35, 0.80), (1.12, 0.945), (1.95, 1.37), (2.3, 1.45), (3.0, 1.48), (3.9, 1.44), (4.26, 1.38), (4.56, 1.03), (4.62, 0.94), (4.66, 0.74)],
-    belt: &[(0.0, 0.59), (0.35, 0.75), (1.12, 0.91), (2.8, 0.96), (4.2, 1.02), (4.66, 0.88)],
-    glass: (1.32, 4.14), posts: &[2.40, 3.32, 3.44], screen: (1.16, 1.93), rear: (4.28, 4.53), doors: &[1.34, 2.40, 3.36],
-};
-const OFFROAD: Car = Car {
-    long: 4.52, wide: 1.88, axles: (0.86, 3.52), wheel: 0.365, low: 0.24,
-    top: &[(0.0, 0.70), (0.05, 0.84), (0.30, 0.96), (1.10, 1.075), (1.72, 1.52), (2.02, 1.62), (2.8, 1.665), (3.7, 1.62), (4.05, 1.55), (4.38, 1.15), (4.47, 1.06), (4.52, 0.82)],
-    belt: &[(0.0, 0.70), (0.3, 0.90), (1.10, 1.04), (2.8, 1.09), (4.0, 1.16), (4.52, 0.98)],
-    glass: (1.26, 4.00), posts: &[2.28, 3.16], screen: (1.13, 1.71), rear: (4.07, 4.35), doors: &[1.28, 2.28, 3.24],
-};
-const VAN: Car = Car {
-    long: 5.35, wide: 1.98, axles: (0.92, 4.14), wheel: 0.345, low: 0.22,
-    top: &[(0.0, 0.72), (0.05, 0.90), (0.35, 1.05), (0.72, 1.17), (1.55, 1.92), (1.85, 2.03), (2.6, 2.08), (4.8, 2.08), (5.20, 2.04), (5.30, 1.90), (5.35, 0.70)],
-    belt: &[(0.0, 0.72), (0.35, 0.98), (0.72, 1.12), (2.2, 1.16), (5.35, 1.20)],
-    glass: (0.95, 2.02), posts: &[], screen: (0.76, 1.53), rear: (9.0, 9.0), doors: &[1.0, 2.12, 3.38, 5.2],
-};
-fn on(l: &[(f32, f32)], x: f32) -> f32 {
-    let k = l.iter().position(|p| p.0 >= x).unwrap_or(l.len() - 1).max(1);
-    let (a, b) = (l[k - 1], l[k]);
-    a.1 + (b.1 - a.1) * ((x - a.0) / (b.0 - a.0).max(1e-4)).clamp(0.0, 1.0)
-}
-fn car(c: &Car, taxi: bool, lod: usize) -> Soup {
-    let fine = lod == 0;
-    let mut o = Soup::default();
-    let half = c.wide * 0.5;
-    let arch = c.wheel + 0.055;
-    // where the body is cut across: denser round the wheels and where the line bends
-    let mut at: Vec<f32> = c.top.iter().map(|p| p.0).collect();
-    at.extend([c.glass.0, c.glass.1, c.screen.0, c.screen.1, 0.14, 0.55, c.long - 0.12, c.long - 0.3].iter().filter(|x| **x < c.long));
-    if c.rear.0 < c.long {
-        at.extend([c.rear.0, c.rear.1]);
-    }
-    for w in [c.axles.0, c.axles.1] {
-        let n = [9, 5, 3][lod];
-        at.extend((0..n).map(|k| w - arch * (std::f32::consts::PI * k as f32 / (n - 1) as f32).cos()));
-    }
-    if fine {
-        at.extend(c.posts.iter().flat_map(|p| [p - 0.045, p + 0.045]));
-        at.extend(c.doors.iter().flat_map(|p| [p - 0.005, p + 0.005]));
-        at.extend((0..(c.long / 0.3) as usize).map(|k| k as f32 * 0.3));
-    }
-    at.retain(|x| (0.0..=c.long).contains(x));
-    at.sort_by(f32::total_cmp);
-    at.dedup_by(|a, b| *a - *b < 0.004);
-    // the ring at a place: from under the floor up the side, over the shoulder and the window to the middle of the roof
-    let ring = |x: f32| -> [Vec3; 10] {
-        let (nose, tail) = ((x / 0.55).min(1.0), ((c.long - x) / 0.40).min(1.0));
-        let taper = 1.0 - 0.17 * (1.0 - nose).powi(2) - 0.10 * (1.0 - tail).powi(2);
-        let w = half * taper;
-        let top = on(c.top, x);
-        let belt = on(c.belt, x).min(top - 0.015);
-        let lift = [c.axles.0, c.axles.1].iter().map(|a| { let d = (x - a).abs(); if d < arch { c.wheel + (arch * arch - d * d).sqrt() } else { 0.0 } }).fold(0.0, f32::max);
-        let low = c.low + 0.09 * (1.0 - nose).powi(2) + 0.10 * (1.0 - tail).powi(2);
-        let side = low.max(lift.min(belt - 0.08));
-        let up = ((top - belt) / 0.42).clamp(0.0, 1.0); // how much of a cabin is there
-        let roof = w * (0.985 - 0.20 * up);
-        let z = c.long * 0.5 - x;
-        let sill = (side + 0.10).min(belt - 0.04);
-        [
-            Vec3::new(0.0, low, z),
-            Vec3::new(w * 0.88, low, z),
-            Vec3::new(w * 0.965, side, z),
-            Vec3::new(w * 0.99, sill, z),
-            Vec3::new(w, (sill + belt) * 0.5 + 0.02, z),
-            Vec3::new(w * 0.985, belt - 0.03, z),
-            Vec3::new(w * 0.955, belt, z),
-            Vec3::new(roof * 0.955, top - 0.05 - 0.03 * up, z),
-            Vec3::new(roof * 0.80, top - 0.012, z),
-            Vec3::new(0.0, top + 0.012 * up, z),
-        ]
-    };
-    let under = |x: f32| c.axles.0 - arch < x && x < c.axles.0 + arch || c.axles.1 - arch < x && x < c.axles.1 + arch;
-    let gap = M([0.01, 0.01, 0.01], DULL);
-    for w in at.windows(2) {
-        let (a, b) = (ring(w[0]), ring(w[1]));
-        let mid = (w[0] + w[1]) * 0.5;
-        let door = fine && c.doors.iter().any(|d| (d - mid).abs() < 0.004);
-        for k in 0..9 {
-            let m = match k {
-                0 => BLACK,
-                1 => if under(mid) { BLACK } else { M([0.02, 0.02, 0.022], DULL) },
-                2 if door => gap,
-                2 => if under(mid) { M([0.016, 0.016, 0.017], DULL) } else { BODYM },
-                3..=5 if door => gap,
-                6 if mid > c.glass.0 && mid < c.glass.1 => if c.posts.iter().any(|p| (p - mid).abs() < 0.046) && fine { M([0.01, 0.01, 0.012], PAINT) } else { DARKGLASS },
-                7 | 8 if mid > c.screen.0 && mid < c.screen.1 || mid > c.rear.0 && mid < c.rear.1 => if k == 7 { BODYM } else { DARKGLASS },
-                _ => BODYM,
-            };
-            for s in [1.0f32, -1.0] {
-                let f = |p: Vec3| Vec3::new(p.x * s, p.y, p.z);
-                let q = [f(a[k]), f(b[k]), f(b[k + 1]), f(a[k + 1])];
-                o.quad(if s > 0.0 { q } else { [q[3], q[2], q[1], q[0]] }, m);
-            }
-        }
-    }
-    // both ends are closed: the mask in front, dark below; the flap at the back
-    for (x, front) in [(0.0, true), (c.long, false)] {
-        let r = ring(x);
-        for k in 1..9 {
-            for s in [1.0f32, -1.0] {
-                let f = |p: Vec3| Vec3::new(p.x * s, p.y, p.z);
-                let (a, b) = (f(r[k]), f(r[k + 1]));
-                let (c0, c1) = (Vec3::new(0.0, a.y, a.z), Vec3::new(0.0, b.y, b.z));
-                let m = if k < 4 { M([0.014, 0.014, 0.015], DULL) } else { BODYM };
-                o.quad(if (s > 0.0) == front { [c0, a, b, c1] } else { [c1, b, a, c0] }, m);
-            }
-        }
-    }
-    // lamps in the corners, plates, mirrors, handles
-    let (l2, h) = (c.long * 0.5, on(c.belt, 0.15));
-    for s in [-1.0f32, 1.0] {
-        let bx = |o: &mut Soup, x: (f32, f32), y: (f32, f32), z: (f32, f32), m: M| { let (a, b) = (x.0 * s, x.1 * s); o.bx([a.min(b), y.0, z.0], [a.max(b), y.1, z.1], m) };
-        let lamp = M([0.75, 0.78, 0.80], HEAD);
-        let red = M([0.30, 0.012, 0.010], TAIL);
-        // (they lie in the skin of the body, which leans back)
-        let lens = |o: &mut Soup, x: (f32, f32), y: (f32, f32), m: M, front: bool| {
-            let end = |y: f32| if front { l2 + 0.006 - c.top.iter().zip(&c.top[1..]).find(|(_, b)| b.1 > y).map_or(0.0, |(a, b)| (a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1)).max(0.0)).min(0.2)) } else { -l2 - 0.006 + c.top.iter().zip(&c.top[1..]).rev().find(|(a, _)| a.1 > y).map_or(0.0, |(a, b)| (c.long - b.0 + (b.0 - a.0) * ((y - b.1) / (a.1 - b.1)).max(0.0)).min(0.2)) };
-            let (lo, hi) = (end(y.0), end(y.1));
-            let back = if front { -0.12 } else { 0.12 };
-            let p = |x: f32, y: f32, z: f32| Vec3::new(x * s, y, z);
-            let face = [p(x.0, y.0, lo), p(x.1, y.0, lo), p(x.1, y.1, hi), p(x.0, y.1, hi)];
-            let side = [p(x.1, y.0, lo), p(x.1 + 0.05, y.0, lo + back), p(x.1 + 0.05, y.1, hi + back), p(x.1, y.1, hi)];
-            let over = [p(x.0, y.1, hi), p(x.1, y.1, hi), p(x.1 + 0.05, y.1, hi + back), p(x.0, y.1, hi + back)];
-            for q in [face, side, over] {
-                o.quad(if (s > 0.0) == front { q } else { [q[3], q[2], q[1], q[0]] }, m);
-            }
-        };
-        lens(&mut o, (half * 0.47, half * 0.83), (h - 0.105, h + 0.005), lamp, true);
-        let t = on(c.belt, c.long - 0.1);
-        lens(&mut o, (half * 0.58, half * 0.90), (t - 0.17, t - 0.04), red, false);
-        if fine {
-            // (each mirror a small foot and the shell)
-            let (x, y) = (c.glass.0 + 0.16, on(c.belt, c.glass.0) + 0.02);
-            bx(&mut o, (half * 0.95, half * 1.03), (y, y + 0.03), (l2 - x - 0.03, l2 - x + 0.03), BLACK);
-            let at = |u: f32| Vec3::new(half * u * s, y + 0.075, l2 - x);
-            o.turned(at(1.015), at(1.20), &[(0.0, 0.0), (0.0, 0.040), (0.18, 0.062), (0.75, 0.060), (1.0, 0.030), (1.0, 0.0)], 8, BODYM);
-            for d in c.doors.iter().skip(1).take(2) {
-                bx(&mut o, (half * 0.985, half * 1.012), (on(c.belt, *d) - 0.115, on(c.belt, *d) - 0.090), (l2 - d + 0.05, l2 - d + 0.20), BODYM);
-            }
-        }
-    }
-    if fine {
-        let plate = M([0.62, 0.62, 0.58], PAINT);
-        o.bx([-0.26, 0.40, l2 - 0.02], [0.26, 0.51, l2 + 0.012], plate);
-        o.bx([-0.26, 0.56, -l2 - 0.012], [0.26, 0.67, -l2 + 0.02], plate);
-        o.bx([-half * 0.44, h - 0.085, l2 - 0.05], [half * 0.44, h - 0.02, l2 + 0.006], M([0.02, 0.02, 0.022], DULL));
-    }
-    if taxi {
-        let y = on(c.top, 2.6);
-        o.bx([-0.32, y, l2 - 2.68], [0.32, y + 0.14, l2 - 2.48], M([0.9, 0.62, 0.10], PANEL));
-    }
-    // wheels: the tyre with round shoulders, the rim set in, five spokes
-    for a in [c.axles.0, c.axles.1] {
-        for s in [-1.0f32, 1.0] {
-            let z = l2 - a;
-            let (r, x1, x0) = (c.wheel, half * 0.965, half * 0.965 - 0.20);
-            let p = |x: f32| Vec3::new(x * s, r, z);
-            if lod == 2 {
-                o.bx([(x0 * s).min(x1 * s), 0.0, z - r * 0.8], [(x0 * s).max(x1 * s), r * 1.7, z + r * 0.8], BLACK);
-                continue;
-            }
-            let n = if fine { 20 } else { 10 };
-            let len = x1 - x0;
-            let e = |x: f32| (x - x0) / len;
-            let rubber = M([0.018, 0.018, 0.019], DULL);
-            o.turned(p(x0), p(x1), &[(0.0, 0.0), (0.0, r * 0.92), (e(x0 + 0.02), r), (e(x1 - 0.025), r), (1.0, r * 0.93), (1.0, r * 0.70)], n, rubber);
-            let rim = M([0.36, 0.37, 0.38], STEEL);
-            o.turned(p(x0), p(x1), &[(1.0, r * 0.70), (e(x1 - 0.012), r * 0.66), (e(x1 - 0.045), r * 0.62), (e(x1 - 0.045), 0.0)], n, if fine { M([0.05, 0.05, 0.052], STEEL) } else { rim });
-            if fine {
-                for k in 0..5 {
-                    let t = k as f32 / 5.0 * std::f32::consts::TAU;
-                    let d = Vec3::new(0.0, t.cos(), t.sin());
-                    let side = Vec3::new(0.0, -t.sin(), t.cos());
-                    let f = |u: f32, v: f32, x: f32| Vec3::new(x * s, r, z) + d * (u * r) + side * v;
-                    let q = [f(0.06, -0.035, x1 - 0.012), f(0.67, -0.028, x1 - 0.008), f(0.67, 0.028, x1 - 0.008), f(0.06, 0.035, x1 - 0.012)];
-                    o.quad(if s > 0.0 { q } else { [q[3], q[2], q[1], q[0]] }, rim);
-                }
-                o.turned(p(x0), p(x1), &[(e(x1 - 0.04), 0.075), (e(x1 - 0.006), 0.065), (e(x1 - 0.006), 0.0)], 10, rim);
-            }
-        }
-    }
-    o
 }
 
 // ---- trees of a street: a trunk, limbs, and a crown of leafy sheets that look outwards like the ball they make up
@@ -610,24 +390,12 @@ fn model(k: Kind, lod: usize) -> Soup {
         Kind::Tree1 => return tree(29, 9.6, 6.2, 2.8, lod),
         Kind::Tree2 => return tree(47, 7.0, 4.2, 2.3, lod),
         Kind::Tree3 => return tree(83, 11.0, 7.4, 2.7, lod),
-        Kind::Hatch => return car(&HATCH, false, lod),
-        Kind::Saloon => return car(&SALOON, false, lod),
-        Kind::Estate => return car(&ESTATE, false, lod),
-        Kind::Offroad => return car(&OFFROAD, false, lod),
-        Kind::Van => return car(&VAN, false, lod),
-        Kind::Taxi => return car(&SALOON, true, lod),
     }
     o
 }
 // half as wide and as long as what stands there takes up on the ground
 pub fn footprint(k: Kind) -> Vec2 {
-    let car = |c: &Car| Vec2::new(c.wide, c.long) * 0.5;
     match k {
-        Kind::Hatch => car(&HATCH),
-        Kind::Saloon | Kind::Taxi => car(&SALOON),
-        Kind::Estate => car(&ESTATE),
-        Kind::Offroad => car(&OFFROAD),
-        Kind::Van => car(&VAN),
         Kind::Bench => Vec2::new(0.9, 0.3),
         Kind::Shelter => Vec2::new(2.1, 0.85),
         Kind::Cabinet => Vec2::new(0.58, 0.2),
@@ -638,9 +406,13 @@ pub fn footprint(k: Kind) -> Vec2 {
         _ => Vec2::splat(0.1),
     }
 }
+// the crown of a tree: how far it reaches from the trunk, from what height to what height
+pub fn crown(k: Kind) -> Option<(f32, f32, f32)> {
+    match k { Kind::Tree0 => Some((2.4, 2.6, 7.9)), Kind::Tree1 => Some((2.8, 2.9, 9.3)), Kind::Tree2 => Some((1.9, 2.4, 6.7)), Kind::Tree3 => Some((3.3, 2.8, 10.7)), _ => None }
+}
 // how high it is where one bumps into it
 pub fn tall(k: Kind) -> f32 {
-    match k { Kind::Hatch | Kind::Saloon | Kind::Estate | Kind::Taxi => 1.45, Kind::Offroad => 1.66, Kind::Van => 2.08, Kind::Bench => 0.47, Kind::Bollard | Kind::Hydrant => 0.9, Kind::Bin => 1.0, Kind::Grate => 0.0, Kind::Cabinet => 1.27, Kind::Bikes => 1.0, _ => 3.0 }
+    match k { Kind::Bench => 0.47, Kind::Bollard | Kind::Hydrant => 0.9, Kind::Bin => 1.0, Kind::Grate => 0.0, Kind::Cabinet => 1.27, Kind::Bikes => 1.0, _ => 3.0 }
 }
 pub fn make() -> Kit {
     let mut kit = Kit { v: vec![], i: vec![], models: vec![] };
@@ -648,7 +420,7 @@ pub fn make() -> Kit {
         let mut lods = [(0, 0); LODS];
         lods[0] = model(*k, 0).into(&mut kit.v, &mut kit.i);
         lods[1] = model(*k, 1).into(&mut kit.v, &mut kit.i);
-        lods[2] = if CARS.contains(k) || TREES.contains(k) { model(*k, 2).into(&mut kit.v, &mut kit.i) } else { lods[1] };
+        lods[2] = if TREES.contains(k) { model(*k, 2).into(&mut kit.v, &mut kit.i) } else { lods[1] };
         let (a, n) = lods[1];
         let wide = kit.i[a as usize..(a + n) as usize].iter().map(|i| Vec3::from(kit.v[*i as usize].at).length()).fold(0.0, f32::max);
         let (swap, reach) = match k {
@@ -657,7 +429,6 @@ pub fn make() -> Kit {
             _ if TREES.contains(k) => (45.0, 2200.0),
             Kind::Shelter => (45.0, 300.0),
             Kind::NamePost => (30.0, 130.0),
-            _ if CARS.contains(k) => (38.0, 700.0),
             Kind::Grate => (12.0, 60.0),
             _ => (25.0, 160.0),
         };

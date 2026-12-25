@@ -1,4 +1,4 @@
-// Vehicles that stand at the kerbs of a city nobody lives in: for tests and for single pictures. In the game the traffic says what stands where, for it
+// Vehicles that stand at the kerbs of a city nobody lives in: for tests. In the game the traffic says what stands where, for it
 // knows whose it is.
 use crate::cars::{self, Shown, Use};
 use crate::stands::Dice;
@@ -34,10 +34,9 @@ pub fn parked(c: &City, p: &Plan, level: &Level) -> Vec<Shown> {
             if !s.parks {
                 continue;
             }
-            for i in 1..((l.to - l.from) / 5.9) as usize {
-                let v = l.from + i as f32 * 5.9;
+            for (i, v) in l.bays().enumerate() {
                 let key = hash(hash((n * 2 + (x > 0.0) as usize) as u32 ^ 0x77) ^ i as u32);
-                if v < l.stop(0) + 4.0 + 2.9 || v > l.stop(1) - 4.0 - 2.9 || d.next() > full(year) {
+                if d.next() > full(year) {
                     continue;
                 }
                 let (p, way, _) = along(s, v + d.of(-0.32, 0.32));
@@ -70,7 +69,7 @@ mod tests {
             l.iter().for_each(|s| *kinds.entry(s.make).or_default() += 1);
             println!("{year}: {} stand there: {kinds:?}", l.len());
             let f = Fleet::new(l.clone());
-            assert_eq!(f.all.len(), l.len(), "two with one number");
+            assert_eq!(l.iter().map(|s| s.id).collect::<std::collections::HashSet<_>>().len(), l.len(), "two with one number");
             for s in &l {
                 for b in boxes(s) {
                     for o in f.near(b.at, 8.0).filter(|o| o.id != s.id) {

@@ -1,13 +1,10 @@
-// What stands in a city by the hundred (kit.rs): lamps, lights, signs, trees, cars. After city.wgsl.
+// What stands in a city by the hundred (kit.rs): lamps, lights, signs, trees. After city.wgsl.
 // what a surface is of: kit.rs has the same numbers
 const K_PAINT: u32 = 0u;
-const K_BODY: u32 = 1u;
 const K_GLASS: u32 = 2u;
 const K_STEEL: u32 = 3u;
 const K_DULL: u32 = 4u;
 const K_LAMP: u32 = 5u;
-const K_TAIL: u32 = 6u;
-const K_HEAD: u32 = 7u;
 const K_LEAF: u32 = 8u;
 const K_BARK: u32 = 9u;
 const K_SIGNAL: u32 = 10u;
