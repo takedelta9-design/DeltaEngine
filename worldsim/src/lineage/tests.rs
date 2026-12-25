@@ -136,10 +136,12 @@ fn what_is_done_goes_into_the_year() {
     };
     // ---- people
     let single = near.iter().copied().find(|q| { let x = &now.all[*q as usize]; let me = &now.all[p as usize]; x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !now.kin(p, *q) && then.all[*q as usize].partner == NONE });
+    let tie = |s: &Sim, k: usize| s.lives.minds[near[k] as usize].tie(p);
+    let before = y.then(&line, day + 4);
     let s = tries(&mut line, Helps(near[0]), true).unwrap();
-    assert!(s.lives.minds[near[0] as usize].tie(p) > 0.1);
+    assert!(tie(&s, 0) > tie(&before, 0) + 0.1);
     let s = tries(&mut line, Wrongs(near[1]), true).unwrap();
-    assert!(s.lives.minds[near[1] as usize].tie(p) < -0.1);
+    assert!(tie(&s, 1) < tie(&before, 1) - 0.1);
     if let Some(q) = single {
         assert!(tries(&mut line, Weds(q), false).is_none() || then.lives.minds[q as usize].tie(p) >= 0.3, "married somebody who hardly knew them");
         let mut l = line.clone();
@@ -449,7 +451,7 @@ fn everything_goes_to_whoever_comes_after() {
         let e = then.line.ends.last().unwrap();
         assert!(e.who == a.p && e.day == a.day && e.to == [next] && e.next == next && e.houses as usize == owns.len() && e.firms == 1, "{} {:?} {}", e.next, e.goes, e.houses);
         assert!(owns.iter().all(|h| then.homes[*h as usize].owner == next), "a house has gone elsewhere");
-        assert!(then.firms[firm as usize].to == ALIVE && then.firms[firm as usize].owner == next, "the business has gone elsewhere");
+        assert!(then.firms[firm as usize].to == ALIVE && then.firms[firm as usize].owner == next, "the business has gone elsewhere: {} until {}, led by {}, for {:?}, next has {} and works at {}", then.firm(firm), then.firms[firm as usize].to, then.firms[firm as usize].owner, then.line.trust, then.age(next, a.day), then.all[next as usize].job);
         let q = &then.all[a.p as usize];
         assert!(q.purse == 0.0 && q.owns.is_empty() && then.line.debts.iter().all(|d| d.who != a.p));
         // (they are played from the next morning on, with all of it in their purse)
@@ -491,7 +493,7 @@ fn a_child_grows_up_first_and_has_all_of_it() {
     line.does(Act::new(day + 20, a.p, What::Dies(How::Fever)));
     let owns = { let t = a_year(&s, (&[], &[]), &line, day + 20); assert!(t.all[a.with as usize].died == day); t.all[a.p as usize].owns.clone() };
     s = the_year(&s, (&[], &[]), &mut line);
-    assert_eq!(line.now, [Now::Waits(l[0])], "the eldest comes first");
+    assert_eq!(line.now, [Now::Waits(l[0])], "the eldest comes first: {:?}, they like them {:.2}", l.iter().map(|k| (s.called(*k), s.all[*k as usize].born, s.all[*k as usize].died)).collect::<Vec<_>>(), s.lives.minds[l[0] as usize].tie(a.p));
     assert!(owns.iter().all(|h| s.homes[*h as usize].owner == l[0]), "without a will all of it goes to one");
     let e = s.line.ends.last().unwrap().clone();
     assert!(e.to == [l[0]] && e.goes == Goes::Children);
@@ -629,7 +631,8 @@ fn a_family_is_put_away_and_goes_on() {
     for w in ["look for work", "year", "child", "month", "year", "dies 1", "day", "wait", "month"] {
         g.says(w);
         g.is_kept().unwrap();
-        assert!(again(&family).says("me") == g.says("me"), "after {w}: another life");
+        let (one, two) = (again(&family).says("me"), g.says("me"));
+        assert!(one == two, "after {w}: another life: {one:#?} and {two:#?}");
     }
     std::fs::write(family.join(living::FILE), "nothing").unwrap();
     assert!(again(&family).says("me") == g.says("me"), "from the year before: another life");

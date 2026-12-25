@@ -125,7 +125,8 @@ impl Sim<'_> {
                 let q = &self.all[boss as usize];
                 let leads = q.job != NONE && self.firms[q.job as usize].owner == boss;
                 let near = far(self.places[self.place(boss) as usize].at, self.places[self.firms[*f as usize].place as usize].at) <= self.reach();
-                if self.age(boss, day) >= 18.0 && !leads && near {
+                // (whoever has something else to do until some day later in the year takes it over when they are played: that day would be taken back)
+                if self.age(boss, day) >= 18.0 && !leads && near && (q.busy <= day || !keeps) {
                     self.left.retain(|l| l.0 != *f);
                     let day = day.max(q.busy);
                     self.turns(boss, day, |s| {

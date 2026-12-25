@@ -34,14 +34,17 @@ impl<'a> Game<'a> {
         (!line.now.is_empty()).then(|| Game::on(was, line, day))
     }
     pub(super) fn on(was: Sim<'a>, mut line: Line, today: i32) -> Game<'a> {
-        let mut then = until(&was, (&[], &[]), &mut line, today);
-        // (what has been done today has been done)
-        if line.acts.iter().any(|a| a.day == today) {
-            then = a_year(&was, (&[], &[]), &line, today + 1);
-        }
+        let then = until(&was, (&[], &[]), &mut line, today);
         let mut g = Game { was, then, line, today, after: vec![], disk: None };
+        g.today_too();
         g.after = g.heirs().iter().map(|h| h.who).collect();
         g
+    }
+    // `then` is as of this morning: what has been done today has been done as well, and whoever is played since this morning is
+    fn today_too(&mut self) {
+        if self.line.acts.iter().any(|a| a.day == self.today) {
+            self.then = a_year(&self.was, (&[], &[]), &self.line, self.today + 1);
+        }
     }
     pub(super) fn me(&self) -> Option<u32> {
         match self.line.now[0] { Now::Plays(p) => Some(p), _ => None }
@@ -231,6 +234,7 @@ impl<'a> Game<'a> {
             self.line.stays(p, self.today);
             self.then = a_year(&self.was, (&[], &[]), &self.line, self.today);
         }
+        self.today_too();
         let head = self.stands();
         o.insert(0, head[0].clone());
         let heirs: Vec<u32> = self.heirs().iter().map(|h| h.who).collect();
@@ -245,6 +249,7 @@ impl<'a> Game<'a> {
         self.line.stays(p, day + 1);
         self.then = until(&self.was, (&[], &[]), &mut self.line, day + 1);
         self.today = day + 1;
+        self.today_too();
         let e = self.then.line.ends.iter().rev().find(|e| e.who == p).unwrap().clone();
         o.truncate(3);
         let had = format!("{}, {} and {}", crowns(e.purse * CROWNS), one_or(e.houses, "house"), one_or(e.firms, "business"));
@@ -284,6 +289,7 @@ impl<'a> Game<'a> {
             return vec!["They could not come after you.".into()];
         }
         self.then = then;
+        self.today_too();
         self.after = self.heirs().iter().map(|h| h.who).collect();
         vec![format!("You go on as {}, {} years old, and everything is theirs.", self.who(k), self.then.age(k, self.today) as i32)]
     }
@@ -295,6 +301,7 @@ impl<'a> Game<'a> {
         }
         self.today = self.was.now() + YEAR;
         self.then = until(&self.was, (&[], &[]), &mut self.line, self.today);
+        self.today_too();
         let l = self.line.lives.len() - 1;
         let years = self.was.grew_up(&self.line, l);
         // half of a childhood, half of what was before
