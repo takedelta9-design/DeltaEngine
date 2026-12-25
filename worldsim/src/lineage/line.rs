@@ -84,8 +84,8 @@ impl Line {
     pub(super) fn new_year(&mut self, s: &Sim) {
         let day = s.now() + YEAR;
         for k in 0..self.now.len() {
-            // (whoever was waited for can have died, and somebody else have come after them)
-            // (or are not even born, when years are gone through again that were already played)
+            // (whoever was waited for can have died, and somebody else have come after them. When years are gone through again that were played already,
+            // they may not even be born)
             while let Now::Waits(p) = self.now[k] {
                 if s.all.get(p as usize).is_none_or(|q| q.died == ALIVE) {
                     break;

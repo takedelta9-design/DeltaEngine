@@ -655,7 +655,8 @@ It does not show what a picture looks like.
   comes to people comes to them too, by the same chances. Nobody under 21 is played or shown on the way there.
 - **What the game asks the core** (`Played` in line.rs; every question works the year out, so ask from a thread of its own):
   - *Who am I?* `Played::begins(living, how many players, day)` finds somebody real of 21 with next to nothing. `line.now[player]` is `Plays(person)`, `Waits(child)` or `Unborn`; the number is the one the `Book` uses.
-  - *What have I done?* `does(Act)`, and `would(act)` says beforehand whether anything would come of it, and if not, why. `morning(day)` takes the place of `Living::book`: the same book, and what threatens whoever is played.
+  - *What have I done?* `does(Act)`, and `would(act)` says beforehand whether anything would come of it, and if not, why. `morning(day)` takes the place of `Living::book`: the same book, and what threatens whoever is played. `next_stop(day)` is the next day on
+    which something happens that they would want to know of: until then time can be let run.
   - *Who comes after me?* `after(person, day)`: the will first, then husband or wife, then the children, the eldest who is of age before the others. An empty list: everything would be lost.
   - *What happens when I die?* Send `Dies`, or let the books do it (nobody who is played dies in the books without a warning, `Omen`; `Heeds` does something about it). The next `morning` has settled it: `line.now` says as whom one goes on,
     and that person has all of it. `goes_on_as` takes another one of those who were in line. If the heir is a child (`Waits`) or there is nobody (`Unborn`), `waits(player, ..)` lets the years go by until somebody of 21 can be played;
