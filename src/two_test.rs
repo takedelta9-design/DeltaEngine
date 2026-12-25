@@ -222,16 +222,27 @@ fn two_live_in_a_town() {
     if !keys_test::alone("two_test::two_live_in_a_town") {
         return;
     }
+    // (without library/things the houses are empty: then of boards what one sits on and at)
+    if !std::path::Path::new("library/things/things.txt").exists() {
+        let of = |name: &str, size: &str, slots: &str| format!("{name}|{name}|furniture|{size}|5|0|0|1|0||0|||{slots}|0 0 0 0|0 0 0 0\n");
+        let table = [("chair", "0.45 0.9 0.48", "0 0.46 0"), ("armchair", "0.85 0.95 0.8", "0 0.44 0"), ("table", "1.3 0.76 0.8", "")].map(|t| of(t.0, t.1, t.2)).concat();
+        things::stand_in(things::StandIn { table, files: ["mesh.bin", "alb.bc7", "nrm.bc5", "sur.bc5"].map(|f| (f, vec![])) });
+    }
     let t = Try::new();
     towns::load(&|_| ());
     let (Some(b), Some(w)) = (towns::people(), towns::get()) else { return println!("SKIPPED: no people") };
     let big = |k: usize| { let mut l: Vec<usize> = (0..b.places.len()).filter(|p| b.places[*p].to > b.today).collect(); l.sort_by_key(|p| std::cmp::Reverse(b.places[*p].pop)); l[k] };
     // a house with a free seat near the middle of the largest place, and one about three kilometres from it (or as near to that as there is)
     let mid = { let p = b.places[big(0)].at; glam::DVec2::new(p.0 as f64, p.1 as f64) };
-    let homes = || w.solids.iter().filter(|s| s.inner.is_some());
     let sits = |k: u32| folk::spots(k).and_then(|l| l.iter().find(|s| s.storey == 0 && s.sort == folk::Sort::Seat && s.seat.is_some()).map(|s| (s.stand, s.face)));
-    let one = homes().filter(|s| sits(s.k).is_some()).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
-    let two = homes().filter(|s| towns::off(s.at, one.at).length() > 300.0 && sits(s.k).is_some()).min_by(|a, b| { let d = |s: &&towns::Solid| (towns::off(s.at, one.at).length() - 3000.0).abs(); d(a).total_cmp(&d(b)) }).unwrap();
+    // (what is in a house has to be worked out first: the likeliest are asked first)
+    let first = |far: &dyn Fn(&towns::Solid) -> f32| {
+        let mut l: Vec<_> = w.solids.iter().filter(|s| s.inner.is_some()).map(|s| (far(s), s)).collect();
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        l.into_iter().map(|s| s.1).find(|s| sits(s.k).is_some()).expect("a house with a seat")
+    };
+    let one = first(&|s| towns::off(s.at, mid).length());
+    let two = first(&|s| (towns::off(s.at, one.at).length() - 3000.0).abs());
     println!("RESULT the two houses are {:.0} m apart", towns::off(one.at, two.at).length());
     world::set_org(world::org_near(one.at + (towns::off(one.at, two.at) * 0.5).as_dvec2()));
     let mut t = Two::new(t, Vec2::new(2.0, 0.0));
