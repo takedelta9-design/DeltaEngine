@@ -192,7 +192,7 @@ impl Traffic {
             clock: day as f64 * DAY, city, net, folk,
         };
         for (k, b) in t.net.bays.iter().enumerate().filter(|b| !t.net.cut[t.net.road(b.1.lane) as usize]) { t.bays.entry(cell(v2(b.at))).or_default().push(k as u32) }
-        for k in (0..t.city.lots.len() as u32).filter(|k| day::yard(&t.city, *k)) { t.rooms.entry(cell(v2(t.city.lots[k as usize].at))).or_default().push(k) }
+        for k in (0..t.city.lots.len() as u32).filter(|k| t.folk.drives[*k as usize].is_some()) { t.rooms.entry(cell(v2(t.city.lots[k as usize].at))).or_default().push(k) }
         t.keep_free();
         t.share();
         t.count.kept = t.taken.iter().filter(|k| **k != NONE).count() as u32;
@@ -238,11 +238,11 @@ impl Traffic {
     fn room_in(&self, lot: u32, car: u32) -> bool {
         let l = &self.city.lots[lot as usize];
         use worldsim::city::Build::*;
-        let below = day::garage(&self.city, lot) as u16;
+        let below = day::garage(&self.city, &self.folk.drives, lot) as u16;
         let many = match l.build { Station | Hospital | Mall => 7 + below * 6, Works | Storage => 7 + below, CarPark => 60 * l.storeys as u16, Villa => 2, Terrace => 3, _ => 3 + below };
         // (bicycles stand in the hall)
         let many = if self.cars[car as usize].long < 2.0 { many + 20 } else { many };
-        day::yard(&self.city, lot) && self.yards[lot as usize] < many && l.yard.0 - l.half.0 > self.cars[car as usize].wide * 0.5 + 0.35 && self.cars[car as usize].long < 9.0 && self.fits(car, lot)
+        self.folk.drives[lot as usize].is_some_and(|d| d.takes(self.cars[car as usize].wide)) && self.yards[lot as usize] < many && self.cars[car as usize].long < 9.0 && self.fits(car, lot)
     }
     // a place for it near a building. home: for the night
     fn find(&self, car: u32, lot: u32, home: bool) -> Option<Stand> {
