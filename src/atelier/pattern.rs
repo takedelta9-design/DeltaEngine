@@ -766,6 +766,7 @@ fn fill(flat: &[Vec2], rim: usize, ties: &[(u32, u32)]) -> Result<Vec<[u32; 3]>,
 }
 
 const FINE: f32 = 0.7;
+const CROWD: f32 = 0.16; // points that are sewn lie no nearer to each other than this share of the usual
 
 impl Pattern {
     pub fn new() -> Pattern {
@@ -1064,7 +1065,9 @@ impl Pattern {
             }
             let mut all = vec![stops[0]];
             for w in stops.windows(2) {
-                let n = (((w[1][0] - w[0][0]) * la).max((w[1][1] - w[0][1]) * lb) / gap).round().max(1.0) as usize;
+                let (x, y) = ((w[1][0] - w[0][0]) * la, (w[1][1] - w[0][1]) * lb);
+                // (a long edge on a very short one: as many as the short one has room for, or whole fans of thin triangles end in one point)
+                let n = (x.max(y) / gap).min(x.min(y) / (CROWD * gap)).round().max(1.0) as usize;
                 all.extend((1..=n).map(|i| { let t = i as f32 / n as f32; [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t] }));
             }
             // Pleats: the long side goes forward, back and forward again over the short one. Wherever something begins or ends on either

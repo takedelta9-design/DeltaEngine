@@ -226,3 +226,20 @@ fn changed_design() {
     p.cut().0.iter().enumerate().filter_map(|(i, c)| Some((i, c.as_ref().err()?))).for_each(|c| println!("cannot be cut: {c:?}"));
     std::fs::write(w[1], p.text()).unwrap();
 }
+#[test]
+fn a_long_edge_on_a_very_short_one_does_not_crowd() {
+    let mut p = pattern::Pattern::new();
+    p.pieces.push(pattern::Piece::square(Vec2::new(-0.2, 1.0), Vec2::new(0.2, 1.01)));
+    p.pieces.push(pattern::Piece::square(Vec2::new(-0.2, 0.5), Vec2::new(0.2, 0.9)));
+    let short = (0..4).find(|e| p.pieces[0].edge(*e).long() < 0.02).unwrap();
+    let k = p.sew(p.run(0, short), p.run(1, 0)).unwrap();
+    assert!(p.share(&p.seams[k]) < 0.05);
+    let (cuts, same) = p.cut();
+    for c in &cuts {
+        let c = c.as_ref().unwrap();
+        let mut at = vec![0; c.flat.len()];
+        c.tris.iter().flatten().for_each(|i| at[*i as usize] += 1);
+        assert!(*at.iter().max().unwrap() < 24, "{at:?}");
+    }
+    assert!(same.len() >= 2);
+}
