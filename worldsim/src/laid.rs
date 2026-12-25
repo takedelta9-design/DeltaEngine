@@ -204,8 +204,9 @@ fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
             let ((pa, da), (pb, db), turn) = (at[i], at[j], turn[i]);
             let (s, cos) = turn.sin_cos();
             if s.abs() < 0.35 && cos < 0.0 {
-                // straight on: only a change of width
-                let t = (a.half + a.pave - b.half - b.pave).abs() * 1.2 + 0.5;
+                // straight on: only a change of width, and a bend
+                let (x, y) = (a.half + a.pave, b.half + b.pave);
+                let t = (x - y).abs() * 1.2 + 0.5 + x.max(y) * (s.abs() * 0.5).asin().tan();
                 o[i] = o[i].max(t);
                 o[j] = o[j].max(t);
                 continue;

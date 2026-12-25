@@ -613,7 +613,8 @@ impl Plan {
             let (kerb, far, r, pave) = (o.kerb, o.far, o.r, (a.pave.max(KERB), b.pave.max(KERB)));
             let m = &mut self.mesh;
             let n = kerb.len();
-            let way = |k: usize| if k <= 1 { na } else if k + 2 >= n { nb } else { right(kerb[k - 1] - kerb[k + 1]).normalize_or(na) };
+            let on = |k: usize| (kerb[k] - kerb[k + 1]).normalize_or_zero();
+            let way = |k: usize| if k == 0 { na } else if k + 1 == n { nb } else { right(on(k - 1) + on(k)).normalize_or(na) };
             let put = |m: &mut Mesh, p: Vec2, up: f32, n: Vec3, what: u32| m.put(Vec3::new(p.x, level.at(p) + up, p.y), n, p, what | id);
             let side = |k: usize| { let w = -way(k); Vec3::new(w.x, 0.1, w.y) };
             let foot: Vec<u32> = (0..n).map(|k| put(m, kerb[k], 0.0, side(k), KERBS)).collect();
@@ -1183,7 +1184,7 @@ pub mod tests {
         c
     }
     // Every piece of ground of a street lies face up and beside the next one: an edge that belongs to one triangle only is the rim of the whole
-    fn closed(c: &City) {
+    pub fn closed(c: &City) {
         let level = Level::flat();
         let p = plan(c, &level);
         // points less than 5 mm apart are one
@@ -1256,7 +1257,7 @@ pub mod tests {
         }).collect()
     }
     // two crossings, `gap` apart, that both have streets to the sides
-    fn pair(gap: f32, left: &[f32], right: &[f32], half: f32, pave: f32) -> City {
+    pub fn pair(gap: f32, left: &[f32], right: &[f32], half: f32, pave: f32) -> City {
         let mut c = City { year: 2026, names: vec!["Pair".into()], ..Default::default() };
         c.nodes = vec![Node { at: (0.0, 0.0), lights: false }, Node { at: (gap, 0.0), lights: false }];
         let street = |c: &mut City, from: u32, to: u32| { let line = vec![c.nodes[from as usize].at, c.nodes[to as usize].at]; c.streets.push(Street { class: Class::Street, name: 0, from, to, lanes: [1, 1], parks: false, half, pave, line }) };
