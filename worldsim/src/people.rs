@@ -18,6 +18,7 @@ pub mod jobs;
 pub mod fallen;
 #[path = "ways/firms.rs"]
 pub mod firms;
+mod fires;
 mod grows;
 mod homes;
 pub mod ledger;
@@ -42,7 +43,7 @@ use work::{End as Ended, Firm, Market, Spell, Why};
 
 pub const FIRST: i32 = 1727; // the year in which the first of them came: year 1 of all that is counted here
 pub const YEARS: i32 = 299; // until New Year 2026. What changes with the times is given from year 1 to this one, in whatever year a world begins or goes on
-pub const TODAY: i32 = FIRST + YEARS; // on the first day of this year a game begins if nobody says another one
+pub const TODAY: i32 = 1890; // on the first day of this year a game begins if nobody says another one: this is the number to change
 pub const SOONEST: i32 = FIRST + 8; // (by then there is a village)
 const AHEAD: i32 = 2; // so many years more are worked out while a world is made, to keep land free for what will be built in them
 const STAY: i32 = 6 * YEAR; // who has moved stays for a while
@@ -600,6 +601,7 @@ impl Sim<'_> {
         let same = d.luck(0.04);
         let id = self.all.len() as u32;
         self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: day, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![], owns: vec![] });
+        self.went.push((day, id, home));
         self.homes[home as usize].who.push(id);
         self.living.push(id);
         id
@@ -641,6 +643,8 @@ impl Sim<'_> {
             let k = self.child(w, m, next);
             let q = &mut self.all[k as usize];
             (q.from, q.busy, q.moved) = (NONE, day, day);
+            // (born elsewhere: they come along on that day)
+            self.went.last_mut().unwrap().0 = day;
             next += 560 + d.below(900) as i32;
         }
         m
@@ -839,7 +843,7 @@ impl<'a> Sim<'a> {
         self.lives();
         self.spoken_for();
         self.alone();
-        self.pops.push(self.places.iter().map(|p| p.pop as u16).collect());
+        self.pops.push(self.places.iter().map(|p| p.pop.min(65535) as u16).collect());
         self.hits.push(self.places.iter().map(|p| p.hit as u16).collect());
         self.places.iter_mut().for_each(|p| p.fever = (p.fever * 0.4).max((p.hit as f32 / p.pop.max(1) as f32 * 2.5).min(1.0)));
         let born = self.all.len() - before;
@@ -889,11 +893,9 @@ impl<'a> Sim<'a> {
                 continue;
             }
             let mut d = self.dice(0xf12e, p as u32, self.year);
-            if d.luck(lerp(0.0035, 0.0006, self.era(120, 260))) {
-                let many = (self.places[p].pop as f32 * d.range(0.03, 0.20) / 4.5) as usize + 1;
-                let dead = self.strike(p as u32, day, self.places[p].pop.min(200) as f32 * 0.00006, Cause::Fire);
-                let t = if dead == 0 { format!("Fire destroys {many} {} in {}. Nobody dies.", one(many, "home", "homes"), self.places[p].name) } else { format!("Fire destroys {many} {} in {}. {dead} {}.", one(many, "home", "homes"), self.places[p].name, one(dead, "dies", "die")) };
-                self.say(day, 0.7 + (many as f32 / 30.0).min(1.0), p as u32, NONE, t);
+            // (one that gets out of the room it began in: the more hearths, the more often)
+            if d.luck((lerp(0.0035, 0.0006, self.era(120, 260)) * self.places[p].pop as f32 / 120.0).min(0.5)) {
+                self.burns(p as u32, day);
             } else if self.land.river[cell(self.places[p].at, N)] && d.luck(0.0012) {
                 let dead = self.strike(p as u32, day, 0.012, Cause::Flood);
                 if dead > 0 {
@@ -904,14 +906,16 @@ impl<'a> Sim<'a> {
         }
     }
     // the very young and the old are hit the hardest
+    fn weak(&self, p: u32, day: i32) -> f32 {
+        let a = self.age(p, day);
+        if a < 5.0 { 2.2 } else if a < 50.0 { 0.75 } else { 1.0 + (a - 50.0) * 0.05 }
+    }
     fn strike(&mut self, place: u32, day: i32, share: f32, cause: Cause) -> usize {
         let day = day.clamp(self.now(), self.now() + YEAR - 1);
         let here: Vec<u32> = self.living.iter().copied().filter(|p| self.all[*p as usize].died == ALIVE && self.place(*p) == place && self.all[*p as usize].busy < day && self.all[*p as usize].ill < self.now()).collect();
         let mut n = 0;
         for p in here {
-            let a = self.age(p, day);
-            let weak = if a < 5.0 { 2.2 } else if a < 50.0 { 0.75 } else { 1.0 + (a - 50.0) * 0.05 };
-            if self.dice(0x57e1 + cause as u64, self.key(p), self.year).luck(share * weak) {
+            if self.dice(0x57e1 + cause as u64, self.key(p), self.year).luck(share * self.weak(p, day)) {
                 self.die(p, day, cause);
                 n += 1;
             }
@@ -1581,11 +1585,11 @@ fn write(s: &Sim, laid: &town::Laid, v: &View, shot: &Moment, dir: &Path) -> Res
     book::page::write(&b, &if map.is_empty() { look::pack(&shot.px) } else { map }, dir)?;
     Ok(())
 }
-// what stands in people.bin. `today`: the first day that has not been yet
 // a way round, as the files hold it
 fn round(a: f32) -> u32 {
     (a.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 65536.0) as u32 & 65535
 }
+// what stands in people.bin. `today`: the first day that has not been yet
 fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     let q = |t: &str| serde_json::to_string(t).unwrap();
     let list = |l: Vec<String>| format!("[{}]", l.join(","));
@@ -1658,7 +1662,8 @@ fn columns(s: &Sim, laid: &town::Laid, view: [f32; 3], today: i32) -> Vec<u32> {
     put(&mut s.spells.iter().map(|x| x.to as u32));
     put(&mut s.cases.iter().map(|c| c.who));
     put(&mut s.cases.iter().map(|c| c.by));
-    put(&mut s.cases.iter().map(|c| c.day as u32 | (c.strain as u32) << 17 | (c.dies as u32) << 31));
+    // (17 bits of the day: which one it was follows from the day that sickness began, or they were full after 359 years)
+    put(&mut s.cases.iter().map(|c| c.day as u32 & 0x1_ffff | (c.strain as u32) << 17 | (c.dies as u32) << 31));
     put(&mut s.cases.iter().map(|c| (c.shows - c.day).min(63) as u32 | ((c.ends - c.day).min(255) as u32) << 6 | (c.how as u32) << 14 | c.place << 18));
     put(&mut plans.iter().enumerate().flat_map(|(i, p)| p.streets.iter().filter(there).flat_map(move |s| [i as u32, xy(i as u32, s.0), xy(i as u32, s.1), s.2 as u32])));
     for m in [&s.pops, &s.hits] {

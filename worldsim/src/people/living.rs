@@ -164,8 +164,12 @@ impl Sim<'_> {
         for e in s.events[was.events.len()..].iter().filter(|e| e.kind == Kind::Wed && there(e.day)) {
             (with[e.a as usize], with[e.b as usize]) = (e.b, e.a);
         }
+        // who has not come yet, be it into the world or from elsewhere: until that day nobody knows of them
+        let mut comes = HashMap::new();
+        s.went.iter().filter(|w| home[w.1 as usize] == NONE).for_each(|w| { comes.entry(w.1).or_insert(w.0); });
         for (k, p) in s.all.iter_mut().enumerate() {
-            if p.born == NEVER || k >= people && !there(p.born) {
+            if p.born == NEVER || k >= people && home[k] == NONE {
+                p.born = comes.get(&(k as u32)).map_or(p.born, |d| p.born.max(*d));
                 (p.mother, p.father, p.partner, p.home, p.died) = (NONE, NONE, NONE, NONE, p.born);
                 continue;
             }
@@ -233,7 +237,7 @@ impl Sim<'_> {
             }
         }
         // what there is to tell
-        s.events.retain(|e| there(e.day));
+        s.events.retain(|e| there(e.day) && !comes.contains_key(&e.a));
         s.links.retain(|l| there(l.from));
         s.news.retain(|n| there(n.day));
         s.cases.retain(|c| there(c.day));
@@ -245,8 +249,8 @@ impl Sim<'_> {
             x.seen.retain(|p| there(p.1));
         }
         let l = &mut s.lives;
-        let hidden: Vec<bool> = l.past.iter().map(|h| !there(h.day)).collect();
-        l.past.iter_mut().filter(|h| !there(h.day)).for_each(|h| (h.who, h.because) = (NONE, NONE));
+        let hidden: Vec<bool> = l.past.iter().map(|h| !there(h.day) || comes.contains_key(&h.who)).collect();
+        l.past.iter_mut().zip(&hidden).filter(|h| *h.1).for_each(|(h, _)| (h.who, h.because) = (NONE, NONE));
         l.minds.iter_mut().for_each(|m| m.mem.retain(|m| !hidden[m.what as usize]));
         l.how.retain(|p, h| s.all[*p as usize].died != ALIVE && !hidden[*h as usize]);
         // (whoever waits for help still does, or has just died)
