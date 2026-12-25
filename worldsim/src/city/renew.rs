@@ -74,15 +74,15 @@ impl Town {
         need(LEISURE, if ad < 1911 { 0 } else { pop / 5_200 });
         o.into_iter().flat_map(|f| self.put_up(land, f, day, year, 0.0, Why::Lasting)).collect()
     }
-    // Works that nobody has wanted for years come down, and where that goes on for long the quarter becomes another one. A block nobody ever built on
-    // is a green one day; and when the city is large enough it keeps fields near the middle as a park for everybody
+    // Works and shops that nobody has wanted for years come down, and where that goes on for long the quarter becomes another one. A block nobody
+    // ever built on is a green one day; and when the city is large enough it keeps fields near the middle as a park for everybody
     pub fn fades(&mut self, day: i32, year: i32, pop: usize) {
         let ad = year + FIRST - 1;
         let old = day - 9 * 365;
         let empty = |t: &Town, h: &House| h.rooms.iter().all(|r| { let r = &t.rooms[*r as usize]; r.who == NONE && r.free < old });
         let mut left = vec![(0.0f32, 0.0f32); self.quarters.len()];
         let mut down = vec![];
-        for (i, h) in self.standing().filter(|h| matches!(h.1.form, WORKSHOP | MILL | WORKS | UNITS | STORAGE)) {
+        for (i, h) in self.standing().filter(|h| matches!(h.1.form, WORKSHOP | MILL | WORKS | UNITS | STORAGE | SHOP)) {
             let l = &mut left[self.pieces[h.piece as usize].quarter as usize];
             let floor = h.half.0 * h.half.1;
             l.0 += floor;
@@ -226,7 +226,7 @@ impl Town {
                 let (rich, many) = (1.0 + d.f() * 4.0, 1 + d.below(5));
                 let l = t.new_homes(land, day, year, pop as usize, rich, many, &mut d);
                 if l.is_empty() { println!("{ad}: no room for anybody"); break; }
-                for h in l { free.extend(t.houses[h as usize].rooms.iter().filter(|r| { let r = &t.rooms[**r as usize]; r.home && r.who == NONE })); }
+                for h in l { let new: Vec<u32> = t.houses[h as usize].rooms.iter().copied().filter(|k| { let r = &t.rooms[*k as usize]; r.home && r.who == NONE && !free.contains(k) }).collect(); free.extend(new); }
             }
             // work
             let k = (ad as f32 - 1827.0) / 100.0;
