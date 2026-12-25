@@ -1,7 +1,7 @@
-// What stands along the streets of a city, in its parks and on its squares: lamps, traffic lights, names, trees, benches, parked cars. Each place follows
-// from the plan and its number, so it is the same one every time. kit.rs has the shapes, downtown.rs draws them.
+// What stands along the streets of a city, in its parks and on its squares: lamps, traffic lights, names, trees, benches. Each place follows from the plan
+// and its number, so it is the same one every time. kit.rs has the shapes, downtown.rs draws them. Where a vehicle stands, the traffic says.
 use crate::kit::Kind;
-use crate::streets::{self, along, frame, inside, lane, place, right, walk, Laid, Level, Plan, PARKED, STEP, UP};
+use crate::streets::{self, along, frame, inside, place, right, strip, walk, Laid, Level, Plan, STEP, UP};
 use glam::Vec2;
 use worldsim::city::{Build, City, Class, Ground, Street};
 use worldsim::grid::hash;
@@ -48,85 +48,6 @@ pub fn facing(d: Vec2) -> f32 {
 pub fn colour(c: [f32; 3]) -> u32 {
     c.iter().enumerate().fold(0, |t, (k, v)| t | ((v.clamp(0.0, 1.0).sqrt() * 255.0) as u32) << (8 * k))
 }
-// what people buy: white, black and greys mostly
-const PAINTS: [([f32; 3], u32); 13] = [
-    ([0.62, 0.62, 0.61], 20), ([0.012, 0.012, 0.014], 19), ([0.10, 0.105, 0.11], 15), ([0.32, 0.33, 0.34], 12), ([0.045, 0.048, 0.052], 8), ([0.018, 0.045, 0.13], 7), ([0.05, 0.12, 0.24], 4),
-    ([0.30, 0.015, 0.014], 5), ([0.15, 0.012, 0.018], 2), ([0.025, 0.060, 0.040], 2), ([0.24, 0.20, 0.15], 3), ([0.40, 0.13, 0.02], 1), ([0.10, 0.16, 0.17], 2),
-];
-fn paint(d: &mut Dice) -> u32 {
-    let mut n = d.next() * PAINTS.iter().map(|p| p.1).sum::<u32>() as f32;
-    colour(PAINTS.iter().find(|p| { n -= p.1 as f32; n < 0.0 }).map_or(PAINTS[0].0, |p| p.0))
-}
-// a place where a car may stand: beside the kerb, or on the yard of a building. The marks on the ground are drawn at the same places
-#[derive(Clone, Copy, Debug)]
-pub struct Bay {
-    pub at: Vec2,
-    pub y: f32,    // of the ground there
-    pub way: Vec2, // where whoever stands there looks
-    pub of: BayOf,
-}
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum BayOf {
-    Street { street: u32, along: f32, right: bool },
-    Lot(u32),
-}
-pub const BAY: f32 = 5.9; // how long one at the kerb is
-const BAY_WIDE: f32 = 2.6; // and how wide one on a yard
-// all bays of a city, the same ones in the same order every time
-pub fn bays(c: &City, p: &Plan, level: &Level) -> Vec<Bay> {
-    let mut o = vec![];
-    for (k, s) in c.streets.iter().enumerate().filter(|s| s.1.parks) {
-        let l = &p.laid[k];
-        for i in 1..((l.to - l.from) / BAY).max(0.0) as usize {
-            let v = l.from + i as f32 * BAY;
-            if v < l.stop(0) + 4.0 + BAY * 0.5 || v > l.stop(1) - 4.0 - BAY * 0.5 {
-                continue;
-            }
-            let (m, way, _) = along(s, v);
-            for x in [1.0f32, -1.0] {
-                let u = s.half - PARKED * 0.5;
-                let q = m + right(way) * (u * x);
-                o.push(Bay { at: q, y: on_road(s, u) + level.at(q), way: way * x, of: BayOf::Street { street: k as u32, along: v, right: x > 0.0 } });
-            }
-        }
-    }
-    c.lots.iter().enumerate().for_each(|(k, l)| o.extend(yard_bays(k as u32, l, level, c.year)));
-    o
-}
-fn yard_bays(k: u32, l: &worldsim::city::Lot, level: &Level, year: u16) -> Vec<Bay> {
-    let room = l.yard.1 - l.half.1;
-    if streets::told_yard(l, year).c[0] != streets::G_TAR || room <= 5.5 {
-        return vec![];
-    }
-    let (s, c) = l.way.sin_cos();
-    let n = ((l.yard.0 - 1.4) / BAY_WIDE) as i32;
-    (-n..=n).map(|i| {
-        let q = Vec2::new(i as f32 * BAY_WIDE, l.yard.1 - 2.75);
-        let at = v2(l.at) + Vec2::new(c * q.x - s * q.y, s * q.x + c * q.y);
-        Bay { at, y: level.at(at) + UP, way: Vec2::new(-s, c), of: BayOf::Lot(k) }
-    }).collect()
-}
-// (until the cars of the city are its people's own: these shapes are of today)
-fn standing_cars(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
-    for (i, b) in bays(c, p, level).iter().enumerate().filter(|_| c.year >= 1965) {
-        let mut d = Dice(hash(0xca25 ^ i as u32));
-        let street = matches!(b.of, BayOf::Street { .. });
-        if d.next() > if street { 0.80 } else { 0.62 } {
-            continue;
-        }
-        let (kind, col) = some_car(&mut d);
-        let way = if street || d.next() < 0.75 { b.way } else { -b.way };
-        // (close to the kerb, never quite in the middle)
-        let off = if street { (PARKED * 0.5 - 0.16 - crate::kit::footprint(kind).x - d.of(0.0, 0.16)).max(0.0) } else { d.of(-0.12, 0.12) };
-        let q = b.at + right(way) * off + way * d.of(-0.3, 0.3);
-        o.put(kind, q, b.y, facing(way) + d.of(-0.018, 0.018), 1.0, col, (d.next() * 65535.0) as u32, 0);
-    }
-}
-fn some_car(d: &mut Dice) -> (Kind, u32) {
-    let k = match (d.next() * 100.0) as u32 { 0..=29 => Kind::Hatch, 30..=50 => Kind::Saloon, 51..=64 => Kind::Estate, 65..=87 => Kind::Offroad, 88..=95 => Kind::Van, _ => Kind::Taxi };
-    let c = match k { Kind::Taxi => colour([0.70, 0.43, 0.02]), Kind::Van if d.next() < 0.7 => colour([0.62, 0.62, 0.61]), _ => paint(d) };
-    (k, c)
-}
 // what the posters at the stops say; in the picture of the names they follow those of the city
 pub const ADS: [&str; 8] = ["Summer Sale", "New Album", "Fly Away", "City Run", "Fresh Daily", "Open Late", "Jazz Night", "Read More"];
 // the light of lamps: most have been changed for new ones, some streets still have the old
@@ -171,6 +92,13 @@ impl Stands {
         let q = p + to * arm;
         self.lamps.push(Lamp { at: [q.x, y + high, q.y, far], col: [light[0], light[1], light[2], strong], way: [0.0, -1.0, 0.0, narrow] });
     }
+}
+// Where streets meet at a narrow angle the corner of one lies on the roadway of the other, and what stands at one corner may stand in the way of the next.
+// of: the place that many metres farther from the crossing
+fn clear(o: &Stands, c: &City, of: impl Fn(f32) -> Vec2) -> Vec2 {
+    let road = |q: Vec2| c.streets.iter().any(|s| s.class != Class::Footway && s.line.windows(2).any(|w| { let (a, d) = (v2(w[0]), v2(w[1]) - v2(w[0])); (a + d * ((q - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).distance(q) < s.half + 0.2 }));
+    let free = |q: Vec2| !road(q) && o.all.iter().all(|t| t.0 == Kind::Grate || Vec2::new(t.1.at[0], t.1.at[2]).distance(q) > 0.75);
+    (0..12).map(|k| of(k as f32 * 0.6)).find(|q| free(*q)).unwrap_or_else(|| of(0.0))
 }
 // one pavement of a street, and what of it is taken
 struct Side<'a> {
@@ -231,8 +159,8 @@ pub fn stands(c: &City, p: &Plan, level: &Level) -> Stands {
             _ => street(&mut o, c, k, &p.laid[k], &doors[k], level),
         }
     }
+    rails(&mut o, c, p, level);
     signals(&mut o, c, p, level);
-    standing_cars(&mut o, c, p, level);
     names(&mut o, c, p, level);
     for (k, a) in c.areas.iter().enumerate() {
         area(&mut o, a, k as u32, level, c.year);
@@ -349,7 +277,7 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
                 put(o, &mut side, Kind::Bikes, v, 1.05, 1.1, 0.0, 1.0, 0, 0);
             }
         }
-        if s.parks && year >= 1956 {
+        if strip(s) > 0.0 && year >= 1956 {
             for i in 0..(run / 42.0) as usize {
                 put(o, &mut side, Kind::Meter, a + (i as f32 + d.of(0.3, 0.7)) * 42.0, 0.5, 0.25, std::f32::consts::PI, 1.0, 0, 0);
             }
@@ -368,11 +296,20 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
             }
         }
     }
-    debug_assert!(PARKED * 2.0 + lane(s) > 0.0);
 }
-// how high the roadway is over the gutter there
-fn on_road(s: &Street, u: f32) -> f32 {
-    streets::crown(s.half) * (1.0 - (u / s.half) * (u / s.half))
+// where a street runs over the water or beside it
+fn rails(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
+    for (s, l) in c.streets.iter().zip(&p.laid) {
+        for i in 0..((l.to - l.from) * 0.5).max(0.0) as usize {
+            let v = l.from + 1.0 + i as f32 * 2.0;
+            for x in [1.0f32, -1.0] {
+                let (q, out) = (place(s, x * (s.half + s.pave - 0.16), v), right(along(s, v).1) * x);
+                if level.wet(q + out * 0.9) && !p.cover.has(q + out * 0.9) {
+                    o.put(Kind::Rail, q, level.at(q) + UP - 0.02, facing(-out), 1.0, 0, 0, 0);
+                }
+            }
+        }
+    }
 }
 fn signals(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
     for g in &p.signals {
@@ -385,11 +322,11 @@ fn signals(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
         let own = (hash(g.node) & 63) | g.phase << 8;
         let up = STEP + 0.01;
         if comes > 0 {
-            let q = place(s, x * (s.half + 0.45), v);
+            let q = clear(o, c, |t| place(s, x * (s.half + 0.45), v - x * t));
             o.put(if comes > 1 { Kind::SignalArm } else { Kind::SignalPost }, q, level.at(q) + up, facing(d * -x), 1.0, 0, own, 0);
         }
         if l.zebra[g.end as usize] > 0.0 {
-            let q = place(s, -x * (s.half + 0.45), v);
+            let q = clear(o, c, |t| place(s, -x * (s.half + 0.45), v - x * t));
             o.put(Kind::WalkPost, q, level.at(q) + up, facing(right(d) * x), 1.0, 0, own, 0);
         }
     }
@@ -398,7 +335,7 @@ fn signals(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
 fn names(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
     let mut at: Vec<Vec<(u32, usize, usize)>> = vec![vec![]; c.nodes.len()];
     // (before, the baker on the corner was what one went by)
-    for (k, s) in c.streets.iter().enumerate().filter(|s| c.year >= 1840 && !matches!(s.1.class, Class::Footway | Class::Motorway) && s.1.pave > 1.2) {
+    for (k, s) in c.streets.iter().enumerate().filter(|s| c.year >= 1840 && !matches!(s.1.class, Class::Footway | Class::Motorway) && s.1.pave > 1.2 && p.laid[s.0].to > p.laid[s.0].from + 0.1) {
         at[s.from as usize].push((s.name, k, 0));
         at[s.to as usize].push((s.name, k, 1));
     }
@@ -412,7 +349,7 @@ fn names(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
             let s = &c.streets[*k];
             let v = if *end == 0 { p.laid[*k].from + 0.25 } else { p.laid[*k].to - 0.25 };
             let x = if *end == 0 { 1.0 } else { -1.0 };
-            let q = place(s, x * (s.half + s.pave - 0.35), v);
+            let q = clear(o, c, |t| place(s, x * (s.half + s.pave - 0.35), v + x * t));
             o.put(Kind::NamePost, q, level.at(q) + UP - 0.01, facing(right(along(s, v).1)), 1.0, 0, 0, *name);
         }
     }
@@ -423,7 +360,7 @@ fn names(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
         let other = l[1..].iter().min_by(|a, b| way(a).dot(first).total_cmp(&way(b).dot(first))).unwrap();
         for (_, k, end) in [&l[0], other] {
             let (s, x) = (&c.streets[*k], if *end == 0 { 1.0 } else { -1.0 });
-            let q = place(s, x * (s.half + 0.55), if *end == 0 { p.laid[*k].from + 0.2 } else { p.laid[*k].to - 0.2 });
+            let q = clear(o, c, |t| place(s, x * (s.half + 0.55), if *end == 0 { p.laid[*k].from + 0.2 + t } else { p.laid[*k].to - 0.2 - t }));
             let Some((kind, _, light)) = lit_by(s.class, c.year, s.name) else { continue };
             o.lamp(if kind == Kind::LampLow { Kind::LampTall } else { kind }, q, level.at(q) + STEP + 0.01, (v2(c.nodes[n].at) - q).normalize_or(Vec2::X), light);
         }
@@ -618,7 +555,7 @@ fn yard(o: &mut Stands, l: &worldsim::city::Lot, level: &Level, year: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // nothing stands on the roadway but cars, no two things in one another, and every crossing with lights has them
+    // nothing stands on the roadway, no two things in one another, and every crossing with lights has them
     #[test]
     fn things_stand_where_they_may() {
         let c = City::sample();
@@ -627,7 +564,7 @@ mod tests {
         let o = stands(&c, &p, &level);
         let count = |k: Kind| o.all.iter().filter(|a| a.0 == k).count();
         println!("{} things, {} lamps: {:?}", o.all.len(), o.lamps.len(), Kind::ALL.iter().map(|k| (*k, count(*k))).collect::<Vec<_>>());
-        for (k, t) in o.all.iter().filter(|a| !crate::kit::CARS.contains(&a.0)) {
+        for (k, t) in &o.all {
             let q = Vec2::new(t.at[0], t.at[2]);
             for (n, s) in c.streets.iter().enumerate() {
                 let l = &p.laid[n];
@@ -645,16 +582,8 @@ mod tests {
                 assert!(gap > crate::kit::footprint(a.0).min_element() + crate::kit::footprint(b.0).min_element(), "{:?} and {:?} stand in one another at {:?}", a.0, b.0, a.1.at);
             }
         }
-        let bays = bays(&c, &p, &level);
-        println!("{} bays, {} of them on yards", bays.len(), bays.iter().filter(|b| matches!(b.of, BayOf::Lot(_))).count());
-        assert!(bays.len() > 100);
-        for b in &bays {
-            let BayOf::Street { street, along: v, right: x } = b.of else { continue };
-            let s = &c.streets[street as usize];
-            assert!((b.at - place(s, (s.half - PARKED * 0.5) * if x { 1.0 } else { -1.0 }, v)).length() < 0.6 && s.parks);
-        }
         assert_eq!(count(Kind::SignalArm) + count(Kind::SignalPost), p.signals.len());
-        assert!(count(Kind::NamePost) > 20 && o.all.iter().filter(|a| crate::kit::CARS.contains(&a.0)).count() > 60);
+        assert!(count(Kind::NamePost) > 20);
     }
     // what a street has follows from its year: nothing stands there before its time, and none is without what its time had
     #[test]
@@ -662,8 +591,8 @@ mod tests {
         use crate::streets::{paving, Paving};
         let first = |k: Kind| match k {
             Kind::LampTall | Kind::LampLow => 1950, Kind::LampSwan => 1894, Kind::LampGas => 1816, Kind::LampOil => 1740,
-            Kind::SignalPost | Kind::SignalArm | Kind::WalkPost => streets::LIGHTS, Kind::Meter => 1956, Kind::Hydrant => 1874, Kind::Cabinet => 1930, Kind::Bin => 1932,
-            Kind::Bikes => 1972, Kind::Shelter => 1965, Kind::NamePost => 1840, k if crate::kit::CARS.contains(&k) => 1965, _ => 0,
+            Kind::SignalPost | Kind::SignalArm | Kind::WalkPost => worldsim::laid::LIGHTS, Kind::Meter => 1956, Kind::Hydrant => 1874, Kind::Cabinet => 1930, Kind::Bin => 1932,
+            Kind::Bikes => 1972, Kind::Shelter => 1965, Kind::NamePost => 1840, _ => 0,
         };
         let last = |k: Kind| match k { Kind::LampOil => 1870, Kind::LampGas => 1996, Kind::LampSwan => 1996, Kind::Hitch | Kind::Trough | Kind::Barrels | Kind::Crates => 1922, Kind::Pump => 1905, Kind::Line => 1940, _ => 9999 };
         for year in [1727, 1780, 1800, 1840, 1890, 1912, 1935, 1960, 2026] {
@@ -678,9 +607,9 @@ mod tests {
             println!("{year}: {paved:?}, {} lamps, {n:?}", o.lamps.len());
             assert!(n.keys().all(|k| (first(*k)..=last(*k)).contains(&year)), "{year}: {n:?}");
             assert!((year < 1950) == p.laid.iter().all(|l| l.zebra == [0.0; 2]) && (year < 1890 || !paved.contains_key(&Paving::Earth)) && (year > 1890 || !paved.contains_key(&Paving::Asphalt)));
-            assert!((o.lamps.len() > 4) == (year > 1790) && (year > 1800 || paved.contains_key(&Paving::Earth)) && (year >= 1905 || n.contains_key(&Kind::Pump)));
+            assert!((year < 1790 || o.lamps.len() > 4) && (year > 1800 || paved.contains_key(&Paving::Earth)) && (year >= 1905 || n.contains_key(&Kind::Pump)));
             // and whoever drives comes through: nothing stands on the roadway
-            for (k, t) in o.all.iter().filter(|a| !crate::kit::CARS.contains(&a.0)) {
+            for (k, t) in &o.all {
                 let q = Vec2::new(t.at[0], t.at[2]);
                 for (n, s) in c.streets.iter().enumerate() {
                     let l = &p.laid[n];

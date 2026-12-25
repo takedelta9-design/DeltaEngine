@@ -41,7 +41,7 @@ const SHOPS: u32 = 1;
 const LOBBY: u32 = 2;
 const DOOR: u32 = 3;
 const GATES: u32 = 4;
-const WALLS: u32 = 0;
+pub const WALLS: u32 = 0;
 const PLAIN: u32 = 1;
 const ROOF: u32 = 2;
 const SIGN: u32 = 3;
@@ -125,9 +125,9 @@ pub fn share(h: u32) -> f32 {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum What { None, Window, Shop, Door, Gate, Deck, Small, Balcony, Lobby }
+#[allow(dead_code)] // (the rooms behind it ask)
 #[derive(Clone, Copy, Debug)]
 pub struct Hole {
-    #[allow(dead_code)] // (the rooms behind it ask)
     pub half: f32, // half as wide as it is
     pub lo: f32,   // over the floor
     pub hi: f32,
@@ -324,14 +324,17 @@ impl Maker<'_> {
         }
         let wall = self.o.house.col[0];
         let roof = of([0.17, 0.17, 0.165], FELT);
-        let lift = self.l.storeys > 4;
-        // the head of the stairs, off the edge
-        let s = Vec2::new(3.0, 5.2).min(size * 0.4);
+        let lift = self.l.storeys > 4 && self.l.year >= 1898;
+        // the head of the stairs, off the edge; in an old house only a hatch with a skylight
+        let hatch = e < 2 && !lift;
+        let s = if hatch { Vec2::new(1.5, 2.3) } else { Vec2::new(3.0, 5.2) }.min(size * 0.4);
         let at = lo + (size - s) * Vec2::new(self.d.of(0.25, 0.75), self.d.of(0.15, 0.55));
-        let high = if lift { 3.3 } else { 2.5 };
+        let high = if lift { 3.3 } else if hatch { 0.9 } else { 2.5 };
         self.block(0, v3(at.x, y, at.y), v3(at.x + s.x, y + high, at.y + s.y), wall);
         self.block(1, v3(at.x - 0.12, y + high, at.y - 0.12), v3(at.x + s.x + 0.12, y + high + 0.14, at.y + s.y + 0.12), roof);
-        self.block(1, v3(at.x + 0.4, y + 0.05, at.y + s.y), v3(at.x + 1.35, y + 2.1, at.y + s.y + 0.04), of([0.16, 0.17, 0.17], METAL));
+        if !hatch {
+            self.block(1, v3(at.x + 0.4, y + 0.05, at.y + s.y), v3(at.x + 1.35, y + 2.1, at.y + s.y + 0.04), of([0.16, 0.17, 0.17], METAL));
+        }
         // the others stand in rows, clear of it
         let clear = |p: Vec2, r: f32| p.cmpge(lo + 1.0 + r).all() && p.cmple(hi - 1.0 - r).all() && (p.x + r < at.x - 0.6 || p.x - r > at.x + s.x + 0.6 || p.y + r < at.y - 0.6 || p.y - r > at.y + s.y + 1.4);
         let work = matches!(self.l.build, Build::Tower | Build::Office | Build::Hotel | Build::Hospital | Build::Mall | Build::Market | Build::Leisure);
@@ -802,7 +805,8 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16)
             let look = if e < 3 { 0 } else if e < 5 { 1 } else { 2 };
             if e < 3 {
                 m.cornice(lo, hi, end - 0.12, 0.45, if e < 2 { 0.5 } else { 0.25 }, 0);
-                if m.d.next() < 0.62 {
+                // (flat roofs that stay dry came late)
+                if m.d.next() < if l.year < 1885 { 0.97 } else if l.year < 1905 { 0.80 } else { 0.60 } {
                     // a steep roof with a flat one on it, and windows in the steep part
                     let (y, up) = (end + 0.33, 2.5);
                     let e4 = [0, 1, 2, 3].map(|f| m.free(f, end));
@@ -1035,24 +1039,12 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16)
         CarPark => {
             m.walls(lo, hi, foot, top);
             m.parapet(lo, hi, top, 1.05, s.wall);
-            // the stairs in a tower at a corner, and cars on the top deck
+            // the stairs in a tower at a corner
             let t = Vec2::new(hw - 3.6, hd - 5.4);
             m.block(0, v3(t.x, top, t.y), v3(hw - 0.26, top + 3.4, hd - 0.26), s.trim);
             let c = sign_c(&mut m);
             let name = pick(&mut m, CARS);
             m.sign(v3(hw - 3.4, top - 0.6, hd), v3(hw - 0.4, top + 2.9, hd + 0.2), c, name, 0);
-            for row in [-0.62f32, 0.62] {
-                for i in 0..((hw * 2.0 - 2.0) / 2.6) as u32 {
-                    let p = Vec2::new(-hw + 2.2 + i as f32 * 2.6, row * hd);
-                    if m.d.next() < 0.55 && (p.x < t.x - 1.5 || p.y < t.y - 3.0) {
-                        let k = (m.d.next() * 4.99) as usize;
-                        let own = (m.d.next() * 65535.0) as u32;
-                        let c = colour(one(&mut m.d, &[[0.62, 0.62, 0.61], [0.012, 0.012, 0.014], [0.10, 0.105, 0.11], [0.32, 0.33, 0.34], [0.018, 0.045, 0.13], [0.28, 0.015, 0.014]]));
-                        let turn = if m.d.next() < 0.7 { 0.0 } else { std::f32::consts::PI };
-                        m.thing(crate::kit::CARS[k], p, top, turn, 1.0, c, own);
-                    }
-                }
-            }
         }
         Worship => {
             // a nave with a steep roof whose gable looks to the street, and a tower before it
@@ -1267,6 +1259,31 @@ pub fn facades(c: &City, level: &Level, names: u32) -> Facades {
         o.lamps.append(&mut m.lamps);
     }
     o
+}
+// A piece of a building as the rays know it: a box (shape 0) or the prism of a roof (1), whose ridge runs along x, or across
+pub struct Form {
+    pub shape: usize,
+    pub lo: Vec3,
+    pub hi: Vec3,
+    pub across: bool,
+    pub tone: [f32; 3],
+}
+impl Facades {
+    pub fn forms(&self, k: usize) -> Vec<Form> {
+        let tone = |c: u32| [0, 8, 16].map(|s| { let v = (c >> s & 255) as f32 / 255.0; v * v });
+        self.main[self.of[k][0].start as usize..self.of[k][0].end as usize].iter().filter(|p| (0..3).all(|k| p.hi[k] - p.lo[k] > 0.5)).map(|p| {
+            // (a hand inside of what is drawn, or a wall would lie in its own shadow)
+            let (lo, hi) = (Vec3::from(p.lo) + Vec3::new(0.06, 0.0, 0.06), Vec3::from(p.hi) - Vec3::new(0.06, 0.05, 0.06));
+            let i = p.inset.map(|v| v as f32 / 65535.0);
+            let (x, z) = (i[0] + i[1], i[2] + i[3]);
+            let wall = p.tag >> 20 & 255 == WALLS;
+            let tone = tone(if wall { self.houses[k].col[0] } else { p.what[0] });
+            // what leans in on all sides is taken half as high
+            let shape = (z.max(x) > 0.9) as usize;
+            let hi = if shape == 0 && z.max(x) > 0.02 { Vec3::new(hi.x, (lo.y + hi.y) * 0.5, hi.z) } else { hi };
+            Form { shape, lo, hi, across: shape == 1 && x > z, tone }
+        }).collect()
+    }
 }
 // how much of each home and business is lit at that hour, 0 .. 127, + 128 where a screen runs. Four to a word
 pub fn lights(l: &[Home], hour: f32, year: u16) -> Vec<u32> {

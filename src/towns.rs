@@ -324,20 +324,27 @@ pub fn load(told: &(dyn Fn(f32) + Sync)) {
         }
     });
 }
+// Whether what is at a place of the book gets a house of its own: in the city it is a part of a building
+pub fn alone() -> impl Fn((f32, f32)) -> bool {
+    let city = downtown::get();
+    move |p| city.as_ref().is_none_or(|c| !c.holds(DVec2::new(p.0 as f64, p.1 as f64)))
+}
 impl Towns {
+    // Whoever lives or works in the city does so in its buildings, storey over storey (downtown.rs): no house of their own is stood up for them here
     fn of(b: &Book) -> Towns {
         let xy = |p: (f32, f32)| DVec2::new(p.0 as f64, p.1 as f64);
-        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
-        let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today).map(|f| (b.shop(f), firm_look(b.trade(f), b.size(f), f), f ^ FIRM, b.trade(f) as u8));
+        let ours = alone();
+        let homes = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).map(|h| (b.house(h), home_look(h), h, crate::houses::HOME));
+        let firms = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today && ours(b.shop(*f).at)).map(|f| (b.shop(f), firm_look(b.trade(f), b.size(f), f), f ^ FIRM, b.trade(f) as u8));
         let all: Vec<_> = homes.chain(firms).collect();
         // (in the order of `all`)
-        let who: Vec<(bool, u32)> = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today).map(|h| (false, h)).chain((0..b.firms as u32).filter(|f| b.shop(*f).to > b.today).map(|f| (true, f))).collect();
+        let who: Vec<(bool, u32)> = (0..b.homes as u32).filter(|h| b.house(*h).to > b.today && ours(b.house(*h).at)).map(|h| (false, h)).chain((0..b.firms as u32).filter(|f| b.shop(*f).to > b.today && ours(b.shop(*f).at)).map(|f| (true, f))).collect();
         let facts = |i: usize, ground: f32| match who[i] { (false, h) => build::of_home(b, h, ground), (true, f) => build::of_firm(b, f, ground) };
         // ---- streets
-        let streets = (0..b.streets).map(|k| { let (p, q, _) = b.street(k); Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
+        let streets = (0..b.streets).map(|k| b.street(k)).filter(|s| ours(((s.0.0 + s.1.0) * 0.5, (s.0.1 + s.1.1) * 0.5))).map(|(p, q, _)| { Item::Way(xy(p), xy(q), worldsim::people::town::STREET) }).collect();
         let places = b.places.iter().filter(|p| p.to > b.today).map(|p| (xy(p.at), p.wide)).collect();
         let mut t = Towns::raise(all, &facts, streets, &b.roads, places);
-        t.due = b.ahead.sites.iter().enumerate().map(|(k, s)| planned(b, s, DUE + k as u32).0).collect();
+        t.due = b.ahead.sites.iter().enumerate().filter(|s| ours(s.1.spot.at)).map(|(k, s)| planned(b, s, DUE + k as u32).0).collect();
         t.graves = t.graveyards(b);
         // the way there
         let paths: Vec<Item> = t.graves.iter().flatten().filter_map(|g| t.path_to(g)).collect();
@@ -348,6 +355,7 @@ impl Towns {
     // what stands there, so it stays where it is as long as nobody builds beside it
     fn graveyards(&self, b: &Book) -> Vec<Option<Plot>> {
         let ways: Vec<(DVec2, DVec2, f32)> = self.ways().collect();
+        let ours = alone();
         let one = |p: usize| -> Option<Plot> {
             let q = &b.places[p];
             if q.to <= b.today {
@@ -374,7 +382,7 @@ impl Towns {
                     for (u, v) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i as f32 * 0.5, j as f32 * 0.5))) {
                         let p = place(u, v);
                         let (h, water) = land_abs(p.x, p.y);
-                        if water > h - 0.4 {
+                        if water > h - 0.4 || !ours((p.x as f32, p.y as f32)) {
                             return None;
                         }
                         (lo, hi) = (lo.min(h), hi.max(h));
@@ -430,12 +438,15 @@ impl Towns {
         let mut items: Vec<Item> = made.iter().map(|(s, ..)| Item::House(s.at, s.along, s.half)).collect();
         // ---- streets and paths
         items.extend(ways);
-        // ---- bridges: the pieces that belong to one go from bank to bank, all on one slope
+        // ---- bridges: the pieces that belong to one go from bank to bank, all on one slope. (a road goes as far as the city does, whose streets go on)
+        let ours = alone();
         let mut k = 0;
         while k < road.len() {
             let r = &road[k];
             if r.kind & (roads::BRIDGE | roads::FERRY) == 0 {
-                items.push(Item::Way(xy(r.a), xy(r.b), worldsim::people::town::PATH));
+                if ours(r.a) || ours(r.b) {
+                    items.push(Item::Way(xy(r.a), xy(r.b), worldsim::people::town::PATH));
+                }
                 k += 1;
                 continue;
             }
@@ -446,7 +457,8 @@ impl Towns {
                 pts.push(xy(road[k].b));
                 k += 1;
             }
-            if !wide {
+            let out = [pts[0], pts[pts.len() - 1]].iter().any(|p| ours((p.x as f32, p.y as f32)));
+            if !wide && out {
                 made.extend(bridge(&pts).into_iter().map(|(s, i)| (s, i, vec![])));
             }
         }
@@ -992,7 +1004,8 @@ pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     let _ = STONE.set(stone_of(&dressed.ways));
     let due = t.due.iter().map(|s| Item::House(s.at, s.along, s.half));
     let houses = t.items.iter().filter(|i| matches!(i, Item::House(..))).copied().chain(due).map(|i| (i, 0));
-    let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3));
+    let city = downtown::get().map_or(vec![], |c| c.paved());
+    let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3)).chain(city.into_iter().map(|w| (Item::Way(w.0, w.1, w.2), 0)));
     // (fields last: what reads the streets stops at the first that is none)
     let fields = crate::country::fields().iter().map(|f| (Item::Field(f.at, f.along, f.half, f.code()), 0));
     for (i, what) in ways.chain(houses).chain(fields) {
@@ -1067,6 +1080,13 @@ pub struct Look3<'a> {
     pub ms: wgpu::MultisampleState,
 }
 impl Homes {
+    // the city has become another one (downtown::change): onto the card with it
+    #[allow(dead_code)] // (the years do not pass in the game yet)
+    pub fn renew(&mut self, gpu: &Gpu, l: &Look3) {
+        if self.city.as_ref().map_or(downtown::get().is_some(), |c| c.0.stale()) {
+            self.city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
+        }
+    }
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
         let city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
         let t = get().filter(|t| !t.inst.is_empty() || city.is_some())?;
@@ -1233,20 +1253,28 @@ pub fn shapes() -> [(Vec<f32>, Vec<u32>); 2] {
 // where each of them stands: which shape, how it is turned and stretched, its colour. eye from the middle of the world
 pub fn rayed(eye: DVec2, half: f32) -> Vec<(usize, [f32; 12], u32)> {
     let mut o = vec![];
-    let Some(t) = get() else { return o };
+    if let Some(t) = get() {
     for s in near(eye, half).iter().take(RAYED) {
         // seen from the side of the world the camera is on
         let d = off(eye, s.at);
         let at = Vec2::new((eye.x + d.x as f64) as f32, (eye.y + d.y as f64) as f32);
         ray_shapes(s, if s.deck { &[] } else { t.masses(s.k) }, at, &mut o);
     }
+    }
+    if let Some(c) = downtown::get() {
+        c.rayed(eye, half, 2 * RAYED, &mut o);
+    }
     o
+}
+// its colour, for the light that comes back from it
+pub fn ray_tag(c: [f32; 3]) -> u32 {
+    TAG | c.iter().enumerate().fold(0, |t, (i, v)| t | ((v.sqrt().min(1.0) * 127.0) as u32) << (7 * i))
 }
 // the shapes of one building, standing at `at`
 fn ray_shapes(s: &Solid, masses: &[Mass], at: Vec2, o: &mut Vec<(usize, [f32; 12], u32)>) {
     let (x, z) = (at.x, at.y);
     let (a, b) = (s.along, s.back());
-    let tag = |c: [f32; 3]| TAG | c.iter().enumerate().fold(0, |t, (i, v)| t | ((v.sqrt().min(1.0) * 127.0) as u32) << (7 * i));
+    let tag = ray_tag;
     let put = |hx: f32, hz: f32, y0: f32, high: f32, up: f32| [a.x * hx, 0.0, b.x * hz, x, up, high, 0.0, y0, a.y * hx, 0.0, b.y * hz, z];
     // (a bridge is one box from end to end, not plank by plank and post by post)
     if s.deck {

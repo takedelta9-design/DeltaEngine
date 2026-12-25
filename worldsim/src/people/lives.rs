@@ -443,7 +443,7 @@ impl Sim<'_> {
             64 => yes(on.worker != NONE),
             65 => on.crew as f32,
             66 => yes(on.other != NONE && self.all[on.other as usize].died != ALIVE),
-            67 => if on.other == NONE { 0.0 } else { yes(matches!(self.all[on.other as usize].cause, Cause::Accident | Cause::Drowned | Cause::Fire | Cause::Killed | Cause::Bitten)) },
+            67 => if on.other == NONE { 0.0 } else { yes(matches!(self.all[on.other as usize].cause, Cause::Accident | Cause::Drowned | Cause::Fire | Cause::Killed)) },
             68 => tie(on.other),
             69 => tie(on.worker),
             70 => yes(on.who != NONE && on.who == on.worker),
@@ -861,7 +861,7 @@ impl Sim<'_> {
         let on = On { other: p, ..self.on(by) };
         let what = |w: &str| EVENTS.iter().position(|e| *e == w).unwrap();
         self.starts(c, what("death"), on, day, because, deep, out);
-        if matches!(q.cause, Cause::Accident | Cause::Drowned | Cause::Fire | Cause::Killed | Cause::Bitten) {
+        if matches!(q.cause, Cause::Accident | Cause::Drowned | Cause::Fire | Cause::Killed) {
             self.starts(c, what("violent death"), on, day, because, deep, out);
         }
     }

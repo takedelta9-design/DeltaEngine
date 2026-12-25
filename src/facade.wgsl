@@ -216,6 +216,11 @@ fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u
     // colours: walls pale, sometimes a strong one; floors of wood or carpet
     var wall = mix(vec3<f32>(0.55, 0.52, 0.46), vec3<f32>(0.50 + 0.2 * a.x, 0.46 + 0.16 * a.y, 0.36 + 0.24 * a.z), 0.6);
     if (a.z > 0.86) { wall = vec3<f32>(0.12 + 0.3 * a.x, 0.14 + 0.2 * a.y, 0.24); }
+    // in the old days lime wash with a colour in it, or paper in deep green, red and ochre; furniture of wood and dark cloth
+    let old = 1.0 - smoothstep(1915.0, 1960.0, town.now.y);
+    let papered = step(0.35, a.x) * step(1835.0, town.now.y);
+    let paper = mix(mix(vec3<f32>(0.13, 0.19, 0.12), vec3<f32>(0.30, 0.10, 0.075), step(0.36, a.y)), vec3<f32>(0.36, 0.25, 0.11), step(0.68, a.y));
+    wall = mix(wall, mix(vec3<f32>(0.50, 0.46, 0.37) * mix(vec3<f32>(1.0), vec3<f32>(0.75, 0.88, 0.95), step(0.6, a.y)), paper, papered), old);
     var floor_ = mix(vec3<f32>(0.24, 0.14, 0.075), vec3<f32>(0.30, 0.28, 0.25), step(0.55, a.y));
     if (shop) { wall = mix(wall, vec3<f32>(0.62, 0.61, 0.58), 0.5); floor_ = vec3<f32>(0.42, 0.40, 0.37); }
     if (deck) { wall = vec3<f32>(0.26, 0.255, 0.245); floor_ = vec3<f32>(0.17, 0.168, 0.165); }
@@ -225,17 +230,21 @@ fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u
         c = select(floor_, vec3<f32>(0.66, 0.65, 0.62), r.y > 0.0);
         if (deck && r.y > 0.0) { c = wall * 0.9; }
         up = select(1.0, -1.0, r.y > 0.0);
+    } else if (shop) {
+        // goods in rows on boards of wood, on every wall, over drawers
+        let u = select(p.z + 0.4 + 9.0 * step(0.0, r.x), p.x, t == t3.z);
+        let row = floor(p.y / 0.42);
+        let far = clamp(1.6 - px * 6.0, 0.30, 1.0);
+        let w = ware(vec2<f32>(u + row * 1.37, p.y - row * 0.42), 0.17, 0.36, row + f32(id & 255u) + select(40.0, 0.0, t == t3.z));
+        let board = max(step(fract(p.y / 0.42), 0.07), step(fract(u / 1.3), 0.04));
+        let wood = mix(vec3<f32>(0.16, 0.10, 0.06), wall * 0.62, smoothstep(1935.0, 1975.0, town.now.y));
+        c = mix(mix(wood * 0.45, wood, board), w.rgb, w.a * far * (1.0 - board));
+        if (p.y > 2.5) { c = mix(wall, wood, 0.35); }
+        if (p.y < 0.84) { c = wood * (0.8 - 0.45 * max(step(fract(p.y / 0.28), 0.06), step(fract(u / 0.65), 0.03))); }
     } else if (t == t3.z) {
-        // the wall at the back: a door, a picture, shelves
+        // the wall at the back: a door, a picture
         let x = p.x - size.x * (0.2 + 0.6 * a.x);
-        if (shop) {
-            // goods in rows, on boards of wood
-            let row = floor(p.y / 0.42);
-            let far = clamp(1.6 - px * 6.0, 0.30, 1.0);
-            let w = ware(vec2<f32>(p.x + row * 1.37, p.y - row * 0.42), 0.17, 0.36, row + f32(id & 255u));
-            let board = step(fract(p.y / 0.42), 0.07);
-            c = mix(mix(wall * 0.42, vec3<f32>(0.16, 0.10, 0.06), 0.4 + 0.3 * board), w.rgb, w.a * far * step(p.y, 2.2) * (1.0 - board));
-        } else if (!deck) {
+        if (!deck) {
             if (abs(x) < 0.43 && p.y < 2.05) { c = mix(vec3<f32>(0.50, 0.48, 0.44), vec3<f32>(0.22, 0.12, 0.06), step(0.6, a.z)); }
             let y = p.x - size.x * fract(a.x * 5.0 + 0.45);
             if (abs(y) < 0.35 + 0.3 * a.y && abs(p.y - 1.55) < 0.32) { c = vec3<f32>(a.y, a.z, a.x) * 0.5 + 0.05; }
@@ -244,16 +253,22 @@ fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u
         // a cupboard against the side
         c = vec3<f32>(0.26, 0.17, 0.10) * (0.7 + 0.5 * a.y);
     }
+    if (t != t3.y && !shop && !deck) {
+        // stripes in the paper, boards round the foot of the wall
+        let u = select(p.z, p.x, t == t3.z);
+        c *= 1.0 - old * papered * 0.22 * dashes(u, 0.22, 0.09, px * 2.0);
+        if (p.y < 0.14) { c = mix(vec3<f32>(0.55, 0.53, 0.49), vec3<f32>(0.14, 0.08, 0.045), old); }
+    }
     var z = p.z;
     // what stands in it, as if cut out of card, in two rows
     for (var k = 0u; k < 2u; k++) {
-        let far = size.z * select(0.62, 0.26, k == 1u);
+        let far = select(size.z * select(0.62, 0.26, k == 1u), 0.42, shop && k == 1u);
         let s = far / max(r.z, 1.0e-3);
         if (s > t) { continue; }
         let q = at + r.xy * s;
         let e = vec3<f32>(share(mix32(id, 11u + k)), share(mix32(id, 21u + k)), share(mix32(id, 31u + k)));
         var high = 0.0;
-        var tone = vec3<f32>(0.10 + 0.4 * e.x, 0.10 + 0.32 * e.y, 0.10 + 0.3 * e.z);
+        var tone = mix(vec3<f32>(0.10 + 0.4 * e.x, 0.10 + 0.32 * e.y, 0.10 + 0.3 * e.z), mix(vec3<f32>(0.17, 0.095, 0.05) * (0.6 + 0.7 * e.y), vec3<f32>(0.20, 0.06 + 0.08 * e.y, 0.05), step(0.72, e.x)), old);
         if (deck) {
             // the cars nearest to the wall
             let lane = q.x - 2.6 * round(q.x / 2.6);
@@ -264,8 +279,8 @@ fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u
             // a counter with goods on it; nearer, a low board behind the glass with what is shown in the window
             let w = select(2.6, 1.7, k == 1u);
             let x = q.x - w * (floor(q.x / w) + 0.5);
-            let base = select(0.92, 0.50, k == 1u);
-            if (abs(x) < w * select(0.40, 0.46, k == 1u)) {
+            let base = select(0.92, 0.62, k == 1u);
+            if (abs(x) < w * select(0.40, 0.49, k == 1u)) {
                 high = base;
                 tone = mix(vec3<f32>(0.135, 0.080, 0.045), wall * 0.8, smoothstep(1935.0, 1975.0, town.now.y)) * (0.85 + 0.15 * step(0.06, abs(q.y - base + 0.05)));
                 let g1 = ware(vec2<f32>(q.x, q.y - base), select(0.31, 0.24, k == 1u), select(0.42, 0.34, k == 1u), f32(id & 511u) + f32(k) * 7.0);
@@ -277,7 +292,7 @@ fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u
             high = select(0.0, 0.62 + 0.25 * step(0.35, abs(q.x - mid) / w), abs(q.x - mid) < w);
             // a lamp on a stand, or a plant
             let x = q.x - size.x * fract(e.x * 3.7 + 0.31);
-            if (abs(x) < 0.03 || (abs(x) < 0.17 && q.y > 1.25)) { high = max(high, 1.62); if (q.y > 1.25) { tone = select(vec3<f32>(0.06, 0.11, 0.035), vec3<f32>(0.75, 0.62, 0.42), e.z > 0.5); } }
+            if (abs(x) < 0.03 || (abs(x) < 0.17 && q.y > 1.25)) { high = max(high, 1.62); if (q.y > 1.25) { tone = select(vec3<f32>(0.06, 0.11, 0.035), vec3<f32>(0.75, 0.62, 0.42), e.z > 0.5 && old < 0.7); } }
         }
         if (q.y < high && q.y > 0.0) { c = tone; z = far; p = vec3<f32>(q, far); up = 0.0; }
     }
@@ -773,6 +788,7 @@ fn piece(in: FV) -> vec3<f32> {
         // moss, dust and what the rain leaves
         let n = vnoise(at * 0.35 + share(h.id.x) * 30.0) * 0.6 + vnoise(at * 1.9) * 0.4;
         s.alb *= 0.72 + 0.5 * n;
+        if (kind == P_WALLS && year_of(h) < 1925u) { s.alb *= vec3<f32>(0.42, 0.43, 0.46); }
         if (kind == P_WALLS) {
             let pool = smoothstep(0.62, 0.72, vnoise(at * 0.16 + 5.0 + share(h.id.x) * 9.0));
             s.alb *= 1.0 - 0.35 * pool;
@@ -784,7 +800,17 @@ fn piece(in: FV) -> vec3<f32> {
         let stripe = step(0.5, fract(at.x / 0.5));
         s.alb = mix(tint(in.tag.z), vec3<f32>(0.58, 0.56, 0.50), stripe * f32((in.tag.w >> 1u) & 1u));
         s.ao = 0.9;
-        if (in.n.y < 0.0) { s.alb *= 0.6; s.glow = s.alb * (0.5 * lit_up()); }
+        if (in.n.y < 0.0) {
+            // from below: the bars that hold it, and the sun through the cloth
+            s.alb *= 0.6 * (1.0 - 0.7 * dashes(at.x, 1.3, 0.045, px));
+            s.glow = s.alb * (0.5 * lit_up() + 0.5 * g.amb_sky.w * luma(sun_col()) * max(g.sun.y, 0.0) * in.q.w * 0.25);
+        }
+    }
+    if (kind == P_BAY && face == 5u) {
+        // a panel in a frame, darker towards the wall
+        let rim = min(min(q.x - in.lo.x, in.hi.x - q.x), min(q.z - in.lo.z, in.hi.z - q.z));
+        s.alb *= 1.0 - 0.45 * inside_of(rim, 0.20, 0.23, px) - 0.25 * inside_of(rim, 0.23, 0.27, px);
+        s.ao *= 0.55;
     }
     if (kind == P_BAY && face < 4u) {
         // every storey of it one wide window
