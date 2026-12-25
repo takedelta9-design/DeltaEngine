@@ -204,8 +204,9 @@ fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
             let ((pa, da), (pb, db), turn) = (at[i], at[j], turn[i]);
             let (s, cos) = turn.sin_cos();
             if s.abs() < 0.35 && cos < 0.0 {
-                // straight on: only a change of width
-                let t = (a.half + a.pave - b.half - b.pave).abs() * 1.2 + 0.5;
+                // straight on: only a change of width, and a bend
+                let (x, y) = (a.half + a.pave, b.half + b.pave);
+                let t = (x - y).abs() * 1.2 + 0.5 + x.max(y) * (s.abs() * 0.5).asin().tan();
                 o[i] = o[i].max(t);
                 o[j] = o[j].max(t);
                 continue;
@@ -215,8 +216,8 @@ fn needs(c: &City, arms: &[Arm]) -> Vec<f32> {
             // how much farther out the sides of both meet
             let more = |x: f32, y: f32| { let g = sub(sub(pb, by(right(db), y)), add(pa, by(right(da), x))); (over(g, db) / s, over(g, da) / s) };
             let (kerb, wall) = (more(a.half, b.half), more(a.half + a.pave, b.half + b.pave));
-            o[i] = o[i].max(was[i] + (kerb.0 + q).max(wall.0));
-            o[j] = o[j].max(was[j] + (kerb.1 + q).max(wall.1));
+            o[i] = o[i].max(was[i] + (kerb.0 + q).max(wall.0) + 0.05);
+            o[j] = o[j].max(was[j] + (kerb.1 + q).max(wall.1) + 0.05);
         }
         // (two streets that hardly part would share their way for ever)
         for (t, a) in o.iter_mut().zip(arms) {

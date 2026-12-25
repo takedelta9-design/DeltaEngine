@@ -479,7 +479,11 @@ impl Plan {
         let turns = laid::turns(&arms.iter().map(|a| { let (p, d) = self.end(c, a); (p.into(), d.into()) }).collect::<Vec<_>>());
         (0..arms.len()).map(|i| {
             let (a, b) = (&arms[i], &arms[(i + 1) % arms.len()]);
-            let o = self.bend(c, a, b, turns[i]);
+            let mut o = self.bend(c, a, b, turns[i]);
+            // (no piece longer than the land allows)
+            for l in [&mut o.kerb, &mut o.far] {
+                *l = l.windows(2).flat_map(|w| { let n = (w[0].distance(w[1]) / LONG).ceil().max(1.0) as usize; let (a, b) = (w[0], w[1]); (0..n).map(move |i| a.lerp(b, i as f32 / n as f32)) }).chain(l.last().copied()).collect();
+            }
             for (a, k) in [(a, 0), (b, 1)] {
                 self.sides.insert((a.street, a.end, k == 0), [o.early[k], o.open[k]]);
             }
@@ -610,10 +614,11 @@ impl Plan {
         for (i, o) in bends.into_iter().enumerate().filter(|b| !b.1.kerb.is_empty()) {
             let (a, b) = (&arms[i], &arms[(i + 1) % arms.len()]);
             let (na, nb) = (right(self.end(c, a).1), -right(self.end(c, b).1));
-            let (kerb, far, r, pave) = (o.kerb, o.far, o.r, (a.pave.max(KERB), b.pave.max(KERB)));
+            let (kerb, far, pave) = (o.kerb, o.far, (a.pave.max(KERB), b.pave.max(KERB)));
             let m = &mut self.mesh;
             let n = kerb.len();
-            let way = |k: usize| if k <= 1 { na } else if k + 2 >= n { nb } else { right(kerb[k - 1] - kerb[k + 1]).normalize_or(na) };
+            let on = |k: usize| (kerb[k] - kerb[k + 1]).normalize_or_zero();
+            let way = |k: usize| if k == 0 { na } else if k + 1 == n { nb } else { right(on(k - 1) + on(k)).normalize_or(na) };
             let put = |m: &mut Mesh, p: Vec2, up: f32, n: Vec3, what: u32| m.put(Vec3::new(p.x, level.at(p) + up, p.y), n, p, what | id);
             let side = |k: usize| { let w = -way(k); Vec3::new(w.x, 0.1, w.y) };
             let foot: Vec<u32> = (0..n).map(|k| put(m, kerb[k], 0.0, side(k), KERBS)).collect();
@@ -623,19 +628,26 @@ impl Plan {
                 self.rims.push((far, true));
                 continue;
             }
-            let rows: Vec<Vec<u32>> = [(0.02, KERBS), (KERB, KERBS), (KERB, PAVEMENT)].map(|(o, w)| (0..n).map(|k| put(m, kerb[k] + way(k) * o, STEP, Vec3::Y, w)).collect()).into();
-            // (a street has a row of points in its pavement, too; round a tight corner it keeps closer to the kerb)
-            let near = |p: f32| p.min(KERB + 1.2);
-            let half: Vec<u32> = (0..n).map(|k| {
-                // (never beyond the far edge, wherever that runs)
-                let gap = far.windows(2).filter_map(|e| { let (d, f) = (way(k), e[1] - e[0]); let c = d.perp_dot(f); let g = e[0] - kerb[k]; let (t, u) = (g.perp_dot(f) / c, g.perp_dot(d) / c); (c.abs() > 1e-5 && t > 0.0 && (-0.001..=1.001).contains(&u)).then_some(t) }).fold(if far.len() == 1 { far[0].distance(kerb[k]) } else { f32::MAX }, f32::min);
-                let w = if far.len() > 1 && k == 0 { near(pave.0) } else if far.len() > 1 && k == n - 1 { near(pave.1) } else { near(pave.0.min(pave.1)).min((r * 0.8).max(KERB)).min((gap * 0.7).max(KERB)) };
-                put(m, kerb[k] + way(k) * w, STEP + 0.01, Vec3::Y, PAVEMENT)
-            }).collect();
-            let out: Vec<u32> = far.iter().map(|p| put(m, *p, UP, Vec3::Y, PAVEMENT)).collect();
+            let rows: Vec<Vec<u32>> = [0.02, KERB].map(|o| (0..n).map(|k| put(m, kerb[k] + way(k) * o, STEP, Vec3::Y, KERBS)).collect()).into();
             m.band(&rows[1], &rows[0]);
-            m.band(&half, &rows[2]);
-            m.zip(&out, &half);
+            // the pavement from there to its far edge. The pavement of a street has a row of points in its middle: they count too, though they lie in one line
+            let mid = |k: usize, p: f32| (kerb[k] + way(k) * p.min(KERB + 1.2), STEP + 0.01, way(k).perp());
+            let ends = if far.len() > 1 { vec![mid(n - 1, pave.1), mid(0, pave.0)] } else { vec![] };
+            let mut pts: Vec<(Vec2, f32, Vec2)> = (0..n).map(|k| (kerb[k] + way(k) * KERB, STEP, Vec2::ZERO)).collect();
+            pts.extend(ends.first());
+            pts.extend(far.iter().rev().map(|p| (*p, UP, Vec2::ZERO)));
+            pts.extend(ends.last());
+            let l: Vec<Vec2> = pts.iter().map(|p| p.0).collect();
+            let turned = signed(&l) < 0.0;
+            if turned {
+                pts.reverse();
+            }
+            let hub = pts.iter().map(|p| p.0).sum::<Vec2>() / pts.len() as f32;
+            let bent: Vec<Vec2> = pts.iter().map(|p| p.0 - hub + if p.2.dot(p.0 - hub) > 0.0 { p.2 } else { -p.2 } * 0.004).collect();
+            let ids: Vec<u32> = pts.iter().map(|p| put(m, p.0, p.1, Vec3::Y, PAVEMENT)).collect();
+            for t in ears(&bent) {
+                m.three(ids[t[0]], ids[t[2]], ids[t[1]]);
+            }
             self.rims.push((far, true));
         }
     }
@@ -1183,7 +1195,7 @@ pub mod tests {
         c
     }
     // Every piece of ground of a street lies face up and beside the next one: an edge that belongs to one triangle only is the rim of the whole
-    fn closed(c: &City) {
+    pub fn closed(c: &City) {
         let level = Level::flat();
         let p = plan(c, &level);
         // points less than 5 mm apart are one
@@ -1246,17 +1258,20 @@ pub mod tests {
     }
     // places on the streets of a plan that have no ground: of so many that are looked at
     pub fn holes(c: &City, p: &Plan, many: u32) -> Vec<Vec2> {
-        let net = Feet::of(&p.mesh, |t| t & 255 != EDGE && t & 255 != BANK);
+        let net = Feet::of(&p.mesh, |t| t & 255 != EDGE);
+        let way = Feet::of(&p.mesh, |t| t & 255 <= PAVEMENT);
         (0..many).filter_map(|n| {
             let die = |k: u32| (worldsim::grid::hash(n * 11 + k) >> 8) as f32 / 16777216.0;
             let s = &c.streets[(die(0) * c.streets.len() as f32) as usize % c.streets.len()];
             let long = laid::long(s);
-            let q = place(s, (die(1) * 2.0 - 1.0) * (s.half + s.pave - 0.05), 1.0 + (long - 2.0).max(0.0) * die(2));
-            net.top(&p.mesh, q, f32::MAX).is_none().then_some(q)
+            let u = (die(1) * 2.0 - 1.0) * (s.half + s.pave - 0.05);
+            let q = place(s, u, 1.0 + (long - 2.0).max(0.0) * die(2));
+            // (where a wide pavement goes over into a narrow one there may be the grass beside it)
+            if u.abs() < s.half { &way } else { &net }.top(&p.mesh, q, f32::MAX).is_none().then_some(q)
         }).collect()
     }
     // two crossings, `gap` apart, that both have streets to the sides
-    fn pair(gap: f32, left: &[f32], right: &[f32], half: f32, pave: f32) -> City {
+    pub fn pair(gap: f32, left: &[f32], right: &[f32], half: f32, pave: f32) -> City {
         let mut c = City { year: 2026, names: vec!["Pair".into()], ..Default::default() };
         c.nodes = vec![Node { at: (0.0, 0.0), lights: false }, Node { at: (gap, 0.0), lights: false }];
         let street = |c: &mut City, from: u32, to: u32| { let line = vec![c.nodes[from as usize].at, c.nodes[to as usize].at]; c.streets.push(Street { class: Class::Street, name: 0, from, to, lanes: [1, 1], parks: false, half, pave, line }) };
