@@ -254,15 +254,17 @@ impl Sim<'_> {
         for k in 0..self.living.len() {
             let p = self.living[k];
             let f = self.all[p as usize].job;
-            if f == NONE || self.holds(p) || !self.has_time(p) {
+            if f == NONE || !self.has_time(p) {
                 continue;
             }
             let (a, boss) = (self.age(p, end), self.firms[f as usize].owner == p);
             let mut d = self.dice(0x01d0, self.key(p), self.year);
-            if if boss { a > 67.0 && d.luck(0.22) || a > 80.0 } else { a > 67.0 || a > 60.0 && d.luck(0.12) } {
+            // (whoever is played stops when they say so, but nobody employs them for ever)
+            let ours = self.holds(p);
+            if if ours { !boss && a > 67.0 } else if boss { a > 67.0 && d.luck(0.22) || a > 80.0 } else { a > 67.0 || a > 60.0 && d.luck(0.12) } {
                 let day = self.workday(p, &mut d);
                 self.stop(p, day, Why::Old);
-            } else if !boss && self.cares(p) {
+            } else if !boss && !ours && self.cares(p) {
                 let day = self.workday(p, &mut d);
                 self.stop(p, day, Why::Child);
             }

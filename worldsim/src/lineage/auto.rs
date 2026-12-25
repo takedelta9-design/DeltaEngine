@@ -83,6 +83,7 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
         no(q.died != ALIVE, format!("{p} is played and dead"));
         no(then.age(*p, day) < AGE as f32, format!("{p} is played, and {} years old", then.age(*p, day)));
         no(line.now.iter().filter(|n| **n == Now::Plays(*p)).count() != 1, format!("{p} is played by nobody, or twice"));
+        no(q.job != NONE && then.firms[q.job as usize].owner != *p && then.age(*p, day) > 69.0, format!("{p} is employed at {}", then.age(*p, day)));
         no(!q.purse.is_finite() || q.purse < 0.0, format!("{p} has {} in the purse", q.purse));
     }
     // (whoever comes of age on New Year is played from then on)

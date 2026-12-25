@@ -153,6 +153,7 @@ impl Sim<'_> {
                 ok(g.to == ALIVE && g.from <= day, "is not open")?;
                 ok(self.all[p as usize].job != f, "works there already")?;
                 ok((g.staff.len() as f32) < g.size.round() + 0.5, "takes nobody on")?;
+                ok(self.age(p, self.now() + YEAR - 1) <= 67.0, "takes nobody of that age")?;
                 ok(!self.lives.barred(p, f, day), "will not have them back")?;
                 ok(far(self.places[self.place(p) as usize].at, self.places[g.place as usize].at) <= self.reach(), "is too far away")?;
                 self.frees(p, day, Why::Quit);

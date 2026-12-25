@@ -82,6 +82,7 @@ impl Sim<'_> {
                 Why::Closed if x.boss => say(x.to, 0.9, format!("{f} went under")),
                 Why::Closed => say(x.to, 0.45, format!("lost the work when {f} closed")),
                 Why::LetGo => say(x.to, 0.4, format!("was let go by {f}")),
+                Why::Old if !x.boss => say(x.to, 0.6, format!("was too old for the work at {f}")),
                 Why::Sacked => say(x.to, 0.6, format!("was thrown out of {f}")),
                 Why::Quit if x.boss => say(x.to, 0.6, format!("gave up {f}")),
                 _ => {}
