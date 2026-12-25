@@ -294,6 +294,7 @@ impl Front {
 struct Maker<'a> {
     l: &'a Lot,
     wares: &'a [Option<Wares>], // what the firms on its ground floor sell, slot by slot
+    around: &'a [u32], // the names over the shops close by
     n: u32,
     d: Dice,
     o: Made,
@@ -544,9 +545,10 @@ impl Maker<'_> {
             let (x0, x1) = (side(a) + 0.12, side(b) - 0.12);
             let want = self.wares.get(slot).copied().flatten();
             let mut name = u32::MAX;
-            for k in 0..9 {
-                name = want.filter(|_| k < 5).and_then(|w| named(&mut self.d, SHOP, self.now, Some(w))).unwrap_or_else(|| name_of(&mut self.d, SHOP, self.now));
-                if name != other { break; }
+            // (not the same over two doors in a row, if another name will do. A firm keeps to what it sells)
+            for _ in 0..9 {
+                name = want.and_then(|w| named(&mut self.d, SHOP, self.now, Some(w))).unwrap_or_else(|| name_of(&mut self.d, SHOP, self.now));
+                if name != other && !self.around.contains(&name) { break; }
             }
             other = name;
             self.front(lo, hi, slot as u8, (a, b), name);
@@ -739,7 +741,7 @@ fn done_up(l: &Lot, now: u16) -> u16 {
 }
 // `now`: the year of the city
 // wares: what the firms on its ground floor sell
-pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16, wares: &[Option<Wares>]) -> Made {
+pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16, wares: &[Option<Wares>], around: &[u32]) -> Made {
     use Build::*;
     let mut d = Dice(l.key ^ 0x5eed);
     let s = style(l, &mut d, now);
@@ -760,7 +762,7 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16,
         col: [s.wall, s.trim, s.frame, s.roof],
         id: [l.key, 0, s.win | s.low << 4 | s.round << 8 | s.glass << 12 | s.bal << 16 | s.pat << 20, what << 28 | (front as u32) << 14 | l.year as u32],
     };
-    let mut m = Maker { l, wares, n, d, o: Made { house, main: vec![], near: vec![], holes: vec![], things: vec![], lamps: vec![], shops: vec![] }, by, names, now, front };
+    let mut m = Maker { l, wares, around, n, d, o: Made { house, main: vec![], near: vec![], holes: vec![], things: vec![], lamps: vec![], shops: vec![] }, by, names, now, front };
     let (hw, hd, high, num) = (l.half.0, l.half.1, l.high, l.storeys as f32);
     let (lo, hi, top) = (Vec2::new(-hw, -hd), Vec2::new(hw, hd), high * num);
     let sign_c = |m: &mut Maker| one(&mut m.d, &[[0.02, 0.05, 0.12], [0.12, 0.015, 0.015], [0.03, 0.03, 0.033], [0.02, 0.085, 0.05]]);
@@ -1314,7 +1316,9 @@ pub fn facades(c: &City, level: &Level, names: u32, sells: &dyn Fn(u32) -> Optio
         let ground = units[k].iter().filter(|u| u.storey == 0);
         let mut wares = vec![None; ground.clone().map(|u| u.slot as usize + 1).max().unwrap_or(0)];
         ground.filter(|u| u.firm != NONE).for_each(|u| wares[u.slot as usize] = sells(u.firm));
-        let mut m = build(l, k as u32, level, by[k], names, c.year, &wares);
+        let at = Vec2::new(l.at.0, l.at.1);
+        let around: Vec<u32> = o.shops.iter().rev().take(60).filter(|f| { let p = c.lots[f.lot as usize].at; Vec2::new(p.0, p.1).distance(at) < 45.0 }).map(|f| f.name).collect();
+        let mut m = build(l, k as u32, level, by[k], names, c.year, &wares, &around);
         m.house.id[1] = o.floors.len() as u32;
         let mut last = (o.units.len() as u32) << 8 | 1;
         if units[k].is_empty() {
@@ -1417,7 +1421,7 @@ mod tests {
             for (year, now) in [(1740, 1800), (1740, 2026), (1790, 1800), (1840, 1900), (1890, 1900), (1890, 2026), (1911, 1960), (1930, 1960), (1955, 1960), (1974, 2026), (1995, 2026), (2020, 2026)] {
                 for key in 0..12u32 {
                     let l = Lot { year, key: worldsim::grid::hash(key * 77 + year as u32), storeys: if year < 1850 { l.storeys.min(4) } else { l.storeys }, ..l.clone() };
-                    let m = build(&l, 5, &level, [0.0; 4], 0, now, &[]);
+                    let m = build(&l, 5, &level, [0.0; 4], 0, now, &[], &[]);
                     let h = m.house;
                     // nothing before its time
                     for (k, _) in &m.things {
