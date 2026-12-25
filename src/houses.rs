@@ -677,6 +677,13 @@ impl Maker<'_> {
         }
         let (w, h) = (((r.hi.x - r.lo.x) / S) as usize + 1, ((r.hi.y - r.lo.y) / S) as usize + 1);
         let mut open = vec![true; w * h];
+        // (nobody walks with a shoulder in the wall. In the houses of the villages this was never asked, and those stay as people know them)
+        if self.panes.is_some() {
+            for (k, o) in open.iter_mut().enumerate() {
+                let q = r.lo + Vec2::new((k % w) as f32, (k / w) as f32) * S;
+                *o = (q - r.lo).min(r.hi - q).min_element() > FAT - S * 0.5;
+            }
+        }
         let steps = self.p.parts.iter().filter(|p| p.stuff == STAIR || p.stuff == POST || p.stuff == TRIM && p.storey == r.storey).map(|p| (p.lo, p.hi));
         for (lo, hi) in steps.chain(self.p.solid.iter().copied()).filter(|b| b.1.y > y + 0.35 && b.0.y < y + 1.7) {
             let c = |v: f32, o: f32, n: usize| (((v - o) / S).max(0.0) as usize).min(n);
