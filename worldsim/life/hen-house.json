@@ -1,0 +1,7 @@
+{
+  "thing": "hen house", "looks": "hen house", "room": "yard", "about": "Six hens, and one of them pecks.",
+  "years": [0, 1960], "shares": 0.4, "price": 6, "lasts": 12,
+  "offers": [
+    { "id": "feed the hens", "says": "feeds the hens and looks for eggs", "counts": "housework", "takes": [6, 12], "hours": [[5, 12]], "every": 20, "urge": 0.4, "once": true, "joy": 0.12, "home": { "groceries": 0.5 }, "draw": { "warm": 0.3 }, "wrong": [{ "p": 0.01, "says": "the fox was there: feathers everywhere", "feel": -0.14, "hours": 10 }] }
+  ]
+}

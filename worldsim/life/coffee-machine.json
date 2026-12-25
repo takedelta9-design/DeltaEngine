@@ -1,5 +1,6 @@
 {
   "thing": "coffee machine", "looks": "coffee machine", "room": "kitchen", "about": "Many cannot think before the first cup.",
+  "years": [1964, 9999], "spreads": 18,
   "price": 14, "lasts": 7, "breaks": 0.06, "shares": 0.75,
   "offers": [
     {

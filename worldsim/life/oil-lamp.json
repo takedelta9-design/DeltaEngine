@@ -1,0 +1,8 @@
+{
+  "thing": "oil lamp", "looks": "paraffin lamp with a glass shade", "room": "living", "about": "The whole evening takes place inside its circle.",
+  "years": [1860, 1940], "spreads": 25, "price": 9, "lasts": 25,
+  "offers": [
+    { "id": "see to the lamp", "says": "fills the lamp, trims the wick and wipes the soot off the glass", "counts": "housework", "takes": [4, 8], "hours": [[6, 20]], "every": 24, "urge": 0.3, "once": true, "joy": -0.02, "draw": { "hard": 0.4 }, "wrong": [{ "p": 0.004, "says": "cracked the lamp glass", "feel": -0.06, "hours": 6 }] },
+    { "id": "sit round the lamp", "says": "sits by the lamp and {what}", "counts": "rest", "takes": [12, 35], "usual": [[16, 23]], "gives": { "comfort": 0.14, "company": 0.08, "fun": 0.08 }, "joy": 0.1, "join": 6, "more": [{ "if": "dark", "from": 1, "to": 0, "times": 0.1 }], "what": [{ "name": "listens to the others" }, { "name": "makes shadows on the wall" }, { "name": "goes through the day once more" }, { "name": "looks at the paper, and then at nothing" }] }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "thing": "privy", "looks": "privy", "room": "yard", "about": "Across the yard, with a heart cut into the door. In January everybody is quick.",
+  "years": [0, 1978], "unless": ["toilet"], "price": 10, "lasts": 30,
+  "offers": [
+    { "id": "go to the privy", "says": "goes across the yard to the privy", "counts": "washing", "takes": [5, 11], "gives": { "toilet": 1.1, "comfort": -0.02 }, "shuts": true, "whole": true, "more": [{ "if": "dark", "from": 0, "to": 1, "times": 0.8 }] },
+    { "id": "scrub the privy", "says": "scrubs the privy", "counts": "housework", "takes": [15, 25], "hours": [[7, 18]], "joy": -0.25, "every": 168, "urge": 0.4, "once": true, "home": { "dirt": -0.1, "water": -1 }, "strain": 0.3, "draw": { "hard": 0.4 } }
+  ]
+}

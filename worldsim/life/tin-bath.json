@@ -1,0 +1,7 @@
+{
+  "thing": "tin bath", "looks": "tin bath", "room": "kitchen", "about": "Hangs on a nail all week. On Saturday it stands in front of the fire, and the last one gets the cold water.",
+  "years": [1800, 1978], "unless": ["bath", "shower"], "price": 7, "lasts": 25,
+  "offers": [
+    { "id": "bath by the fire", "says": "has a bath in the tin tub by the fire", "counts": "washing", "takes": [20, 35], "hours": [[15.5, 23]], "gives": { "wash": 1, "comfort": 0.35 }, "joy": 0.25, "every": 130, "urge": 0.5, "home": { "water": -1.2, "fuel": -0.12, "laundry": 0.8, "dirt": 0.02 }, "more": [{ "if": "day", "from": 5, "to": 4, "times": 0.25 }, { "if": "day", "from": 5, "to": 6, "times": 0.25 }], "feel": { "by": 0.07, "hours": 5, "says": "clean from top to toe, for once" } }
+  ]
+}

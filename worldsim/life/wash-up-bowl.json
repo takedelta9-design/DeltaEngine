@@ -1,0 +1,7 @@
+{
+  "thing": "wash-up bowl", "looks": "enamel bowl beside two buckets", "room": "kitchen", "about": "Everybody drinks, cooks and washes out of the same two buckets.",
+  "years": [0, 1945], "unless": ["sink"], "price": 3, "lasts": 12,
+  "offers": [
+    { "id": "wash up in a bowl", "says": "washes up in a bowl", "counts": "housework", "takes": [10, 22], "hours": [[5, 22.5]], "gives": { "comfort": -0.02 }, "joy": -0.12, "draw": { "hard": 0.3 }, "skill": "cleaning", "learns": 0.003, "home": { "dishes": "all", "water": -0.6 }, "join": 1, "more": [{ "if": "home.dishes", "from": 3, "to": 1, "times": 0 }], "wrong": [{ "p": 0.02, "says": "broke a plate", "feel": -0.06, "hours": 2 }] }
+  ]
+}

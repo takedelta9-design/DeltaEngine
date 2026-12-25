@@ -1,6 +1,7 @@
 {
   "thing": "fridge", "looks": "fridge", "room": "kitchen",
   "about": "Keeps food for the days to come. Whoever is only a little hungry finds something here.",
+  "years": [1948, 9999], "spreads": 24,
   "price": 45, "lasts": 14, "missed": 2.5, "breaks": 0.04,
   "offers": [
     {

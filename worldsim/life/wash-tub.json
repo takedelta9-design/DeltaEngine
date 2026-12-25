@@ -1,0 +1,7 @@
+{
+  "thing": "wash tub", "looks": "wash tub and washboard", "room": "kitchen", "about": "Monday. Nobody who lives in this house wants to be at home on a Monday.",
+  "years": [0, 1978], "unless": ["washing machine"], "price": 5, "lasts": 25,
+  "offers": [
+    { "id": "washing day", "says": "does the washing: soaks, rubs, boils, rinses, wrings", "counts": "housework", "takes": [170, 300], "hours": [[4.5, 15]], "every": 150, "urge": 1.6, "once": true, "join": 1, "strain": 0.8, "joy": -0.2, "gives": { "comfort": -0.1 }, "home": { "laundry": "all", "wet": 12, "water": -3, "fuel": -0.5 }, "draw": { "hard": 0.3 }, "skill": "cleaning", "learns": 0.001, "then": "hang up the washing", "more": [{ "if": "day", "from": 0, "to": 2, "times": 0.5 }, { "if": "day", "from": 5, "to": 6, "times": 0 }, { "if": "home.laundry", "from": 4, "to": 2, "times": 0 }], "wrong": [{ "p": 0.04, "says": "has raw hands from the lye", "feel": -0.08, "hours": 14, "gives": { "comfort": -0.15 } }, { "p": 0.02, "says": "something red was in it. Now everything is pink", "feel": -0.1, "hours": 6 }] }
+  ]
+}

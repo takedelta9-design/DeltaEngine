@@ -1,0 +1,8 @@
+{
+  "thing": "larder", "looks": "larder", "room": "kitchen", "about": "Cool, dark, and in summer the milk is sour by evening all the same.",
+  "years": [0, 1975], "unless": ["fridge"], "price": 8, "lasts": 40,
+  "offers": [
+    { "id": "bite from the larder", "says": "cuts off {what} in the larder", "counts": "eating", "takes": [4, 9], "whole": true, "gives": { "food": 0.2, "comfort": -0.02 }, "every": 5, "usual": [[8.5, 11], [14.5, 17], [20, 22.5]], "home": { "groceries": -0.3 }, "draw": { "hard": -0.3 }, "what": [{ "name": "a piece of cheese" }, { "name": "a slice of cold bacon" }, { "name": "the end of the loaf" }, { "name": "an apple" }] },
+    { "id": "bread and cheese", "kids": true, "says": "has bread and {what}", "counts": "eating", "takes": [15, 25], "usual": [[11.5, 13.5], [17, 20.5]], "hours": [[9.5, 24]], "gives": { "food": 0.55, "comfort": 0.05 }, "joy": 0.2, "home": { "groceries": -0.8, "dishes": 0.6 }, "join": 6, "more": [{ "if": "home.meals", "from": 0.5, "to": 1, "times": 0.2 }], "what": [{ "name": "cheese" }, { "name": "lard" }, { "name": "a bowl of soup" }, { "name": "cold potatoes" }, { "name": "an egg" }] }
+  ]
+}

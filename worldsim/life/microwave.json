@@ -1,5 +1,6 @@
 {
   "thing": "microwave", "looks": "microwave", "room": "kitchen", "about": "Something hot in five minutes.",
+  "years": [1980, 9999], "spreads": 20,
   "price": 12, "lasts": 9, "breaks": 0.05, "shares": 0.8,
   "offers": [
     {

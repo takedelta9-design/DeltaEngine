@@ -1,0 +1,7 @@
+{
+  "thing": "doorstep", "looks": "bench by the door", "room": "hall", "about": "Whoever sits here knows by evening what the whole street has done.",
+  "years": [0, 1962], "price": 1, "lasts": 50,
+  "offers": [
+    { "id": "sit on the doorstep", "says": "sits on the doorstep and watches the street", "counts": "rest", "takes": [15, 45], "hours": [[8, 22]], "gives": { "comfort": 0.18, "company": 0.08, "fun": 0.1 }, "joy": 0.28, "every": 20, "join": 4, "draw": { "warm": 0.3, "hard": -0.2 }, "more": [{ "if": "warm", "from": 17, "to": 8, "times": 0.05 }, { "if": "wet", "from": 0, "to": 1, "times": 0.05 }] }
+  ]
+}

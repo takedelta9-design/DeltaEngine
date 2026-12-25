@@ -1,0 +1,7 @@
+{
+  "thing": "kitchen garden", "looks": "vegetable bed", "room": "yard", "about": "Beans, cabbages and potatoes behind the house, and slugs.",
+  "years": [0, 1970], "shares": 0.45, "love": { "hard": 0.4, "warm": 0.2 }, "price": 4, "lasts": 50,
+  "offers": [
+    { "id": "work in the garden", "says": "{what} in the garden", "counts": "housework", "takes": [30, 75], "hours": [[5.5, 21]], "strain": 0.5, "gives": { "fun": 0.12, "quiet": 0.1 }, "joy": 0.14, "every": 34, "urge": 0.18, "home": { "groceries": 1.6 }, "draw": { "hard": 0.4, "curious": 0.1 }, "skill": "plants", "learns": 0.01, "more": [{ "if": "warm", "from": 13, "to": 6, "times": 0 }, { "if": "wet", "from": 0, "to": 1, "times": 0.3 }, { "if": "dark", "from": 0, "to": 1, "times": 0 }], "what": [{ "name": "hoes the cabbages" }, { "name": "digs up potatoes" }, { "name": "picks beans" }, { "name": "collects slugs" }] }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "place": "common", "people": 1500, "years": [0, 1950], "about": "A piece of grass that belongs to nobody, and to every boy with a ball.",
+  "offers": [
+    { "id": "kick a ball about", "years": [1870, 1950], "says": "plays football on the common", "counts": "sport", "takes": [50, 90], "hours": [[13, 20.5]], "gives": { "fun": 0.4, "company": 0.2, "wash": -0.2 }, "joy": 0.25, "every": 150, "urge": 0.15, "strain": 1, "join": 20, "draw": { "bold": 0.6, "warm": 0.3 }, "skill": "sport", "learns": 0.01, "more": [{ "if": "person.age", "from": 28, "to": 48, "times": 0.05 }, { "if": "dark", "from": 0, "to": 1, "times": 0 }, { "if": "person.woman", "from": 0, "to": 1, "times": 0.02 }] },
+    { "id": "play skittles", "says": "plays skittles on the common", "counts": "sport", "takes": [40, 80], "hours": [[12, 21]], "gives": { "fun": 0.35, "company": 0.2 }, "joy": 0.26, "every": 120, "strain": 0.3, "join": 12, "draw": { "bold": 0.3, "warm": 0.4 }, "skill": "games", "learns": 0.008, "more": [{ "if": "dark", "from": 0, "to": 1, "times": 0 }, { "if": "warm", "from": 16, "to": 8, "times": 0.1 }] }
+  ]
+}

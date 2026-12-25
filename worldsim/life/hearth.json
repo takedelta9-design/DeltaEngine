@@ -1,0 +1,16 @@
+{
+  "thing": "hearth", "looks": "open hearth", "room": "kitchen", "about": "Warmth, light and dinner, all from one fire that must not go out.",
+  "years": [0, 1978], "unless": ["range", "cooker"], "price": 20, "lasts": 60,
+  "offers": [
+    { "id": "light the hearth", "says": "rakes out the ashes and blows on the embers until the fire burns", "counts": "housework", "takes": [10, 18], "hours": [[3.5, 11]], "every": 18, "urge": 0.6, "once": true, "gives": { "comfort": 0.08 }, "home": { "fuel": -0.35, "dirt": 0.03 }, "draw": { "hard": 0.4 } },
+    {
+      "id": "cook over the fire", "as": "cook", "says": "cooks {what} over the fire", "counts": "cooking", "takes": [45, 75], "usual": [[10.5, 13], [16.5, 19.5]], "whole": true,
+      "gives": { "comfort": -0.05 }, "joy": 0.08, "draw": { "warm": 0.35, "hard": 0.2 }, "skill": "cooking", "learns": 0.005, "home": { "dishes": 1.2, "rubbish": 0.04, "dirt": 0.03, "water": -0.5, "fuel": -0.2 },
+      "every": 20, "urge": 0.5, "once": true, "then": "eat a meal",
+      "what": [{ "name": "a pot of pea soup", "good": 0.45, "groceries": 0.7 }, { "name": "cabbage with a little bacon", "good": 0.45, "groceries": 0.8 }, { "name": "potatoes and herring", "takes": 0.8, "good": 0.5 }, { "name": "barley broth", "good": 0.35, "groceries": 0.6 }, { "name": "dumplings with plums", "hard": 0.3, "good": 0.65 }, { "name": "a hare somebody brought", "hard": 0.4, "good": 0.8, "takes": 1.4 }, { "name": "turnips and salt pork", "good": 0.4 }, { "name": "oat porridge with buttermilk", "takes": 0.7, "good": 0.3, "groceries": 0.6 }],
+      "wrong": [{ "p": 0.06, "says": "let the pot boil dry", "feel": -0.1, "hours": 3, "home": { "rubbish": 0.05 } }, { "p": 0.012, "says": "burnt a hand on the iron pot", "feel": -0.12, "hours": 8, "gives": { "comfort": -0.2 } }]
+    },
+    { "id": "sit by the fire", "says": "sits by the fire and looks into it", "counts": "rest", "takes": [20, 50], "usual": [[17, 24]], "gives": { "comfort": 0.35, "quiet": 0.05, "fun": 0.08 }, "joy": 0.32, "join": 6, "draw": { "hard": -0.2 }, "more": [{ "if": "warm", "from": 20, "to": 2, "times": 1.8 }] },
+    { "id": "tell stories", "says": "tells {what} by the fire", "counts": "company", "takes": [25, 60], "usual": [[17.5, 23]], "gives": { "fun": 0.35, "company": 0.15 }, "joy": 0.3, "join": 8, "every": 30, "draw": { "warm": 0.5, "bold": 0.3 }, "more": [{ "if": "home.others", "from": 1, "to": 0, "times": 0 }], "what": [{ "name": "the one about the drowned bell" }, { "name": "how the grandparents came here" }, { "name": "a ghost story" }, { "name": "what was said at the market" }] }
+  ]
+}

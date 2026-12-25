@@ -1,0 +1,7 @@
+{
+  "thing": "fiddle", "looks": "fiddle", "room": "living", "about": "Two tunes everybody knows, and one nobody wants to hear again.",
+  "years": [0, 1954], "shares": 0.14, "love": { "bold": 0.3, "warm": 0.4, "curious": 0.5 }, "price": 18, "lasts": 60,
+  "offers": [
+    { "id": "play the fiddle", "says": "plays {what} on the fiddle", "counts": "hobby", "takes": [20, 50], "usual": [[15, 22]], "hours": [[8, 23]], "gives": { "fun": 0.35 }, "joy": 0.32, "draw": { "warm": 0.3, "curious": 0.4 }, "skill": "music", "learns": 0.012, "join": 3, "noise": 0.4, "what": [{ "name": "a polka" }, { "name": "a slow air" }, { "name": "the wedding march" }] }
+  ]
+}

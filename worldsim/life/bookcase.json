@@ -5,7 +5,7 @@
     {
       "id": "read a book", "says": "reads {what}", "counts": "reading", "takes": [30, 80], "usual": [[9, 12], [14, 24]],
       "gives": { "fun": 0.3, "comfort": 0.12, "quiet": 0.15 }, "joy": 0.15, "draw": { "curious": 0.9, "bold": -0.2 }, "skill": "knowledge", "learns": 0.004,
-      "what": [{ "name": "a thriller" }, { "name": "a novel about three sisters" }, { "name": "a book about the stars" }, { "name": "a history of the harbour" }, { "name": "poems" }, { "name": "a travel book" }, { "name": "a love story" }]
+      "what": [{ "name": "a thriller", "years": [1920, 9999] }, { "name": "the next part of the serial", "years": [1840, 1940] }, { "name": "the almanac", "years": [0, 1920] }, { "name": "sermons", "years": [0, 1900] }, { "name": "a novel about three sisters" }, { "name": "a book about the stars" }, { "name": "a history of the harbour" }, { "name": "poems" }, { "name": "a travel book" }, { "name": "a love story" }]
     }
   ]
 }
