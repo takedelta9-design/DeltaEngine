@@ -1,6 +1,6 @@
 // Buildings from outside (facades.rs). After city.wgsl. A building is a few boxes, some of them drawn together towards the top; what is on their walls is
 // worked out here by the pixel: bays and storeys, windows that lie as deep as the wall is thick, a painted room behind each of them, and a light in it
-// if somebody is at home. facades.rs has the same rules (`bays`, `opening`, `slot`): the rooms one walks into have their windows where these are.
+// if somebody is at home. facades.rs has the same rules (`bays`, `hole`, `slot`; a test of its own asks the card): the rooms one walks into have their windows where these are.
 struct House {
     at: vec4<f32>,           // its middle, on the ground; the way of its front
     half: vec4<f32>,         // half as long, half as deep, how high a storey is, how many there are
@@ -125,8 +125,13 @@ const H_DECK: u32 = 5u;
 const H_SMALL: u32 = 6u;
 const H_BALCONY: u32 = 7u;
 const H_LOBBY: u32 = 8u;
-// (an odd number to the street and the yard: the door is in the middle)
-fn bays(face: u32, n: f32) -> f32 { return max(select(floor(n + 0.5), floor((n - 1.0) * 0.5 + 0.5) * 2.0 + 1.0, face < 2u), 1.0); }
+// how many bays a wall has and how wide they are. The front and the back have one in the middle: there is the door
+fn bays(h: House, face: u32, wide: f32) -> vec2<f32> {
+    let room = wide - 2.0 * h.more.x;
+    let k = room / h.win.x;
+    let n = max(select(floor(k + 0.5), floor((k - 1.0) * 0.5 + 0.5) * 2.0 + 1.0, face < 2u), 1.0);
+    return vec2<f32>(n, room / n);
+}
 fn hole(h: House, face: u32, i: u32, n: u32, j: u32, wide: f32) -> Hole {
     let w = kind_of(h, 0u);
     let low = kind_of(h, 1u);
@@ -501,8 +506,9 @@ fn walls(in: FV, h: House, face: u32, d: vec3<f32>, dist: f32) -> vec3<f32> {
     var wall_c = select(h.col.x, in.tag.z, other);
     // which bay, which storey
     let m = h.more.x;
-    let n = bays(face, (wide - 2.0 * m) / h.win.x);
-    let bay = (wide - 2.0 * m) / n;
+    let count = bays(h, face, wide);
+    let n = count.x;
+    let bay = count.y;
     let t = (u - m) / bay;
     let fi = clamp(floor(t), 0.0, n - 1.0);
     let lx = (t - fi - 0.5) * bay;
