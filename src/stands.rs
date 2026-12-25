@@ -367,6 +367,9 @@ fn names(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
     }
 }
 fn area(o: &mut Stands, a: &worldsim::city::Area, k: u32, level: &Level, year: u16) {
+    if a.edge.len() < 3 {
+        return;
+    }
     let light = lit_by(Class::Street, year, k);
     let (mid, way, half) = frame(a);
     let key = hash(k ^ 0xa3ea);
@@ -556,6 +559,16 @@ fn yard(o: &mut Stands, l: &worldsim::city::Lot, level: &Level, year: u16) {
 mod tests {
     use super::*;
     // nothing stands on the roadway, no two things in one another, and every crossing with lights has them
+    // an area without a shape has nothing on it, and does not end the game
+    #[test]
+    fn nothing_stands_nowhere() {
+        use worldsim::city::{Area, Ground, NONE};
+        let mut c = City::sample();
+        let count = |c: &City| stands(c, &streets::plan(c, &Level::flat()), &Level::flat()).all.len();
+        let was = count(&c);
+        c.areas.extend([Ground::Empty, Ground::Park, Ground::Square].map(|ground| Area { ground, name: NONE, edge: vec![] }));
+        assert_eq!(count(&c), was);
+    }
     #[test]
     fn things_stand_where_they_may() {
         let c = City::sample();
