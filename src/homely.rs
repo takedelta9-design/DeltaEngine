@@ -288,6 +288,96 @@ impl Maker<'_> {
         self.dirty.push((r.storey, Vec2::new(lo.x, lo.z), Vec2::new(hi.x, hi.z)));
         true
     }
+    // what a shop of the city sells: shelves with goods along the walls, a counter with the till and jars on it, sacks and boxes before it
+    fn wares(&mut self, room: usize) {
+        let (r, now) = (self.p.rooms[room], self.now);
+        // (each shop has its few colours: tins, bolts of cloth, books, bottles)
+        let goods = [[OCHRE, MADDER, LINEN], [GREEN, BROWN, SEPIA], [WINE, NAVY, LINEN], [WHITE, BLUE, STRAW], [SAGE, BROWN, OCHRE]][(self.d.next() * 5.0) as usize % 5];
+        let wood = if now < 1950 { if self.d.next() < 0.5 { WOOD } else { BROWN } } else { self.d.one(&[WHITE, WOOD, GREY]) };
+        let has = |s: &Self, id: &str| s.p.puts.iter().find(|p| p.room as usize == room && crate::things::all()[p.what as usize].id == id).copied();
+        let size = r.hi - r.lo;
+        let long = size.x > size.y;
+        let len = (size.max_element() * 0.42).clamp(1.2, 3.2) * 0.5;
+        let top = match has(self, "counter") {
+            Some(p) => Some((Vec2::new(p.at.x, p.at.z), half_of(crate::things::all()[p.what as usize].size, p.turn), crate::things::all()[p.what as usize].size.y)),
+            None => {
+                let half = if long { Vec2::new(len, 0.29) } else { Vec2::new(0.29, len) };
+                // (with room to stand behind it)
+                (0..60).find_map(|_| {
+                    let (a, b) = (r.lo + half + 0.95, r.hi - half - 0.95);
+                    let at = Vec2::new(self.d.of(a.x.min(b.x), a.x.max(b.x)), self.d.of(a.y.min(b.y), a.y.max(b.y)));
+                    (a.cmple(b).all() && self.free(r.storey, at - half - 0.55, at + half + 0.55)).then_some(at)
+                }).map(|at| {
+                    self.dirty.push((r.storey, at - half - 0.55, at + half + 0.55));
+                    self.lies(room, at, half - 0.03, (0.0, 0.90), wood);
+                    self.lies(room, at, half, (0.90, 0.95), if wood == WOOD { BROWN } else { WOOD });
+                    // (one bumps into it)
+                    let base = r.storey as f32 * self.i.high;
+                    self.p.solid.push((Vec3::new(at.x - half.x, base, at.y - half.y), Vec3::new(at.x + half.x, base + 0.95, at.y + half.y)));
+                    (at, half, 0.95)
+                })
+            }
+        };
+        if let Some((at, half, y)) = top {
+            let along = if half.x > half.y { Vec2::X } else { Vec2::Y };
+            let l = half.max_element();
+            // the till: a drawer with keys over it, of brass while they were made so, and scales while things were weighed at the counter
+            let t = at + along * l * 0.55;
+            let case = if now < 1880 { WOOD } else if now < 1950 { GILT } else { GREY };
+            self.lies(room, t, Vec2::splat(0.17), (y, y + 0.13), case);
+            if now >= 1880 {
+                self.lies(room, t + Vec2::new(along.y, along.x) * 0.05, Vec2::splat(0.10), (y + 0.13, y + 0.34), case);
+            }
+            if now < 1975 {
+                let s = at - along * l * 0.1;
+                self.lies(room, s, Vec2::splat(0.05), (y, y + 0.24), GILT);
+                for k in [-0.15, 0.15] {
+                    self.lies(room, s + along * k, Vec2::splat(0.07), (y + 0.10, y + 0.115), GILT);
+                }
+                self.lies(room, s, along * 0.15 + Vec2::splat(0.01), (y + 0.24, y + 0.26), GILT);
+            }
+            for k in 0..3 {
+                let h = self.d.of(0.14, 0.24);
+                self.lies(room, at - along * (l * 0.9 - k as f32 * 0.16), Vec2::splat(0.055), (y, y + h), goods[k]);
+            }
+        }
+        // shelves: boards between two sides, and on each what there is of one kind side by side
+        let high = (self.i.high - 0.45).min(2.15);
+        for _ in 0..((size.x + size.y) * 0.45) as usize {
+            let wide = 1.5;
+            let Some((turn, c)) = self.bare_wall(room, wide, (0.05, high)) else { break };
+            let (a, b) = (c - wide * 0.5 + 0.02, c + wide * 0.5 - 0.02);
+            for x in [a, b - 0.03] {
+                self.on_side(&r, turn, (x, x + 0.03), (0.0, high), (0.0, 0.30), wood);
+            }
+            let n = 5;
+            for k in 0..=n {
+                let y = 0.08 + (high - 0.11) * k as f32 / n as f32;
+                self.on_side(&r, turn, (a + 0.03, b - 0.03), (y, y + 0.025), (0.0, 0.29), wood);
+                if k == n {
+                    break;
+                }
+                let mut x = a + 0.07;
+                while x < b - 0.2 {
+                    let (tone, w, h, of) = (self.d.one(&goods), self.d.of(0.07, 0.17), self.d.of(0.12, 0.28), 1 + (self.d.next() * 3.0) as usize);
+                    for _ in 0..of {
+                        if x + w > b - 0.06 {
+                            break;
+                        }
+                        self.on_side(&r, turn, (x, x + w), (y + 0.025, y + 0.025 + h), (0.05, 0.24), tone);
+                        x += w + 0.012;
+                    }
+                    x += self.d.of(0.0, 0.10);
+                }
+            }
+        }
+        for _ in 0..2 {
+            if let Some(at) = self.floor_spot(room, Vec2::splat(0.22), true) {
+                self.lies(room, at, Vec2::splat(0.21), (0.0, 0.42), if now < 1950 { SACKING } else { goods[0] });
+                self.lies(room, at, Vec2::splat(0.18), (0.42, 0.47), goods[1]);
+            }
+        }
+    }
     // small framed photographs in a row, or one large picture in a gilt frame
     fn frames(&mut self, room: usize, many: usize, large: bool) {
         let (w, h) = if large { (0.62, 0.46) } else { (0.18, 0.23) };
@@ -604,6 +694,12 @@ impl Maker<'_> {
         let i = *self.i;
         let who = i.facts.home;
         let home = i.trade == HOME;
+        if self.panes.is_some() && !home {
+            self.d = Dice(i.seed ^ 0x5_4095);
+            for k in (0..self.p.rooms.len()).filter(|k| self.p.rooms[*k].what == Use::Shop).collect::<Vec<_>>() {
+                self.wares(k);
+            }
+        }
         if !home && i.trade as usize != INN {
             return;
         }

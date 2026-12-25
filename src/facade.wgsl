@@ -72,7 +72,9 @@ fn vs_facade(v: FIn, @builtin(vertex_index) vi: u32) -> FV {
     let h = houses[v.tag & 0xfffffu];
     let f = vi / 4u;
     var o: FV;
-    let q = piece_point(v, corner_of(f, vi % 4u));
+    var q = piece_point(v, corner_of(f, vi % 4u));
+    // (a roof is closed from below where the walls end, not where its eaves do: that would hang under the ceiling of the last storey)
+    if (f == 5u && ((v.tag >> 20u) & 255u) == P_ROOF) { q.y += f32(v.what.y >> 16u) * 0.01; }
     let a = piece_point(v, corner_of(f, 0u));
     let b = piece_point(v, corner_of(f, 1u));
     let c = piece_point(v, corner_of(f, 2u));
@@ -455,7 +457,7 @@ fn walls(in: FV, h: House, face: u32, d: vec3<f32>, dist: f32) -> vec3<f32> {
         let rise = in.hi.y - in.lo.y;
         let k = rise / length(vec2<f32>(rise, base));
         under = ((1.0 - e.y / rise) * base - abs(e.x)) * k;
-        let back = f32(in.tag.w >> 8u) * 0.01;
+        let back = f32((in.tag.w >> 8u) & 255u) * 0.01;
         if (back > 0.01) {
             // it lies back a little: first the board at the edge of the roof, then its shadow
             let n0 = turned(in.n, cs);

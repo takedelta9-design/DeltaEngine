@@ -390,7 +390,7 @@ impl Maker<'_> {
         };
         let foot = y - k * over;
         // (a gable has windows, and lies back a little under the edge of the roof)
-        self.add(0, ROOF, v3(lo.x, foot, lo.y), v3(hi.x, y + high, hi.y), inset, [c, (hip < 0.1 && high > 2.6) as u32 * 2 | ((over * 60.0) as u32) << 8]);
+        self.add(0, ROOF, v3(lo.x, foot, lo.y), v3(hi.x, y + high, hi.y), inset, [c, (hip < 0.1 && high > 2.6) as u32 * 2 | ((over * 60.0) as u32) << 8 | (((y - foot) * 100.0) as u32) << 16]);
         let straw = c >> 24 == THATCH;
         let edge = if straw { c } else { of(if self.now < 1870 { [0.10, 0.075, 0.05] } else { [0.30, 0.31, 0.31] }, if self.now < 1870 { WOOD } else { METAL }) };
         let (y0, y1, z) = if straw { (foot - 0.24, foot + 0.12, 0.16) } else { (foot - 0.06, foot + 0.07, 0.11) };
@@ -399,6 +399,13 @@ impl Maker<'_> {
             let at = if along { if *side < 0.0 { lo.y } else { hi.y } } else if *side < 0.0 { lo.x } else { hi.x };
             let (p, q) = if *side < 0.0 { (at - if straw { 0.02 } else { z }, at + if straw { z } else { 0.02 }) } else { (at - if straw { z } else { 0.02 }, at + if straw { 0.02 } else { z }) };
             if along { self.block(1, v3(lo.x, y0, p), v3(hi.x, y1, q), edge) } else { self.block(1, v3(p, y0, lo.y), v3(q, y1, hi.y), edge) }
+        }
+        // the boards under the eaves
+        let (p, q) = (if along { eaves } else { ends }, if along { ends } else { eaves });
+        for (l, h) in [(v3(lo.x, foot, lo.y), v3(hi.x, foot + 0.02, lo.y + p[0])), (v3(lo.x, foot, hi.y - p[1]), v3(hi.x, foot + 0.02, hi.y)), (v3(lo.x, foot, lo.y), v3(lo.x + q[0], foot + 0.02, hi.y)), (v3(hi.x - q[1], foot, lo.y), v3(hi.x, foot + 0.02, hi.y))] {
+            if (h[0] - l[0]).min(h[2] - l[2]) > 0.01 {
+                self.block(1, l, h, edge);
+            }
         }
         // the ridge itself
         let (w, up) = if straw { (0.26, 0.12) } else { (0.10, 0.05) };
