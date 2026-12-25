@@ -1502,12 +1502,15 @@ mod tests {
                 let push = out(local, y, 0.3, 1.7, 0.5);
                 // the card, the walls for walking and the list have to say the same
                 wrong[0] += (wall > d + 0.15) as i32;
-                wrong[1] += (d < 0.0 && way < 0.0) as i32;
+                if d < 0.0 && way < 0.0 {
+                    println!("  {:.2} m into a way: the house at {:.1} {:.1}, half {:?}, at {q}; {} m from the city", -way, s.at.x, s.at.y, s.half, downtown::get().map_or(f32::MAX, |c| c.middles().iter().map(|m| off(s.at, *m).length()).fold(f32::MAX, f32::min)));
+                    wrong[1] += 1;
+                }
                 wrong[2] += (d < -0.1 && push == Vec2::ZERO) as i32;
                 wrong[3] += (d < -0.02 && top(local, 1e9).is_none()) as i32;
                 let again = out(local + push, y, 0.28, 1.7, 0.5);
                 if push != Vec2::ZERO && again.length() > 0.05 {
-                    println!("  out of one, {:.2} into another, then {:.2}", again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
+                    println!("  at {:.1} {:.1} out of one, {:.2} into another, then {:.2}", s.at.x, s.at.y, again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
                     wrong[4] += 1;
                 }
                 // looking at it from outside a ray ends at its wall

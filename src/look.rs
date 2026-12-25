@@ -312,11 +312,21 @@ impl Dice {
         (self.0 >> 8) as f32 / 16777216.0
     }
 }
-// the maps of a flat, temperate, empty land
+// A test that lays its own land or town by hand runs in a process of its own: what it sets stays set, and the tests beside it want the real world.
+// false: that process has run it already
 #[cfg(test)]
-pub fn test_land() {
-    flat_land()
+pub fn by_hand(test: &str) -> bool {
+    if std::env::var_os("BY_HAND").is_some() {
+        flat_land();
+        return true;
+    }
+    let o = std::process::Command::new(std::env::current_exe().unwrap()).args([test, "--exact", "--nocapture"]).env("BY_HAND", "1").env_remove("WORLD").output().unwrap();
+    let said = String::from_utf8_lossy(&o.stdout);
+    println!("{said}");
+    assert!(o.status.success() && said.contains("1 passed"), "{test}: {}", String::from_utf8_lossy(&o.stderr));
+    false
 }
+// the maps of a flat, temperate, empty land
 fn flat_land() {
     let n = (landmap::N * landmap::N) as usize;
     let m = (landmap::M * landmap::M) as usize;

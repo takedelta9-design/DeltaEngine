@@ -1708,7 +1708,9 @@ mod tests {
     #[test]
     fn yards_keep_to_their_ground() {
         crate::world::set_world(&crate::params::Params::default());
-        crate::look::test_land();
+        if !crate::look::by_hand("yards::tests::yards_keep_to_their_ground") {
+            return;
+        }
         let street = (Vec2::new(940.0, 1000.0), Vec2::new(1060.0, 1000.0));
         let mut made = vec![];
         for i in 0..12u32 {

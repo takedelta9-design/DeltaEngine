@@ -971,7 +971,7 @@ mod tests {
     // across a street and along it there is ground everywhere, with a step at the kerb that anybody can take
     #[test]
     fn feet_and_things() {
-        look::test_land();
+        if !look::by_hand("downtown::tests::feet_and_things") { return; }
         let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0), &|_| None);
         let at = |p: Vec2| t.floor(p).unwrap_or_else(|| panic!("no ground at {p:?}"));
         let steps = |from: Vec2, to: Vec2| {
@@ -1004,7 +1004,7 @@ mod tests {
     // Whoever is set down in the city stands on it, not on the land under it, and it is what it looks like
     #[test]
     fn set_down_on_a_pavement() {
-        look::test_land();
+        if !look::by_hand("downtown::tests::set_down_on_a_pavement") { return; }
         let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0), &|_| None);
         let (mut n, mut high) = (0, 0);
         for (s, l) in t.city.streets.iter().zip(&t.plan.laid).filter(|s| s.0.pave > 1.0 && s.1.to - s.1.from > 12.0) {
