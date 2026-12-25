@@ -14,9 +14,28 @@ company that builds the tower at the corner, and it is seen going up.
 - *Ours alone:* the people at the wheel and on the pavement are the same ones who live in the flats. Whoever is run into has a name, is late for work, and remembers it.
 - It is a game of its own: no names, places, characters or looks taken from another one.
 
+### The game itself: a family line
+The user on 2026-12-25: *"you start a lineage with a basic home [...] in olds-time and your goal is to get rich by any means leagal or illegally and have a child or someone you can change to if youu die to inheriet everything and if you
+dont have anyone you lose everything and spawn as a child time simulates until theyre an adult (21 years) and the world picks up and continues, remembering your previous lives."*
+1. **One begins in the old days** with a basic home and little else, as somebody who is in the books like everybody.
+2. **The goal is to get rich, by any means.** Work, trade, a business, houses, marriage; or theft, smuggling, fraud, robbery. Both come from the same rules everybody lives by: whoever is robbed has less, may have seen something,
+   goes to the police. There are no missions.
+3. **Whoever dies is dead.** An heir takes over: a child, or somebody one has chosen (husband or wife, brother, friend). The heir gets everything: house, money, businesses, debts, enemies and the good or bad name. One goes on as them.
+   An heir who is still a child: the years run until they are 21.
+4. **Without an heir everything is lost.** It goes to whom the law says, or to the town. One is born again as a child of some family in the same world, 21 years pass in a minute or so, and one goes on as a grown-up there.
+5. **The world remembers.** The earlier lives are in the books: the grave, the house one built and who lives in it now, the business that still carries the name, the grudge of a grandson, what people tell.
+6. **Time goes on, from the old days to today and past it.** Streets of earth become cobbles and asphalt, carts become cars, the village a city with towers. So the game can be played in every year, not in one only.
+
+What follows for the building of it:
+- The history before the first day is made in advance, as now. From then on the world is worked out while one plays, a year at a time, with the player in it as a person like others (`living.rs` does that already for the days of today).
+- 21 years at one go have to take a minute or two, shown as years that pass, with what happens to those one knows.
+- Everything that is seen or used knows its years: buildings, streets, lamps, vehicles, things in the house, jobs, clothes.
+- Nobody plays a child: the years up to 21 pass by. (Whether children are seen in other families is still open, see 8.)
+
 **Decided**
 | | |
 |---|---|
+| Core of the game | The family line above. Getting rich by any means, crime included, with consequences that come from the world |
 | Who one plays | One person, walked around directly. One can switch to anybody of the household. Everybody else lives on by themselves |
 | Splitscreen | Two players on one PC, each with a person of their own, anywhere in the city, also at opposite ends of it |
 | Zombies | Out. The last version with them is 0.12.9 |
@@ -60,8 +79,8 @@ There is no graphics card where the agents work. **Times come from the user's PC
 
 ## 4. The order
 **A. Foundations** (now, four lanes at once, see 5).
-**B. The first playable city.** `start.bat`, a new game, and one stands in one's own flat somewhere in the real city. Down the lift, out of the door, along a street with people and traffic, into a car, across the city and back,
-   into a café and a supermarket, to work, home to bed. Needs, money and the clock run. One and two players, at the speed above. Downtown has to be right first: towers, flats up to the top floor, lights, rain at night.
+**B. The first playable city.** `start.bat`, a new game, and one stands in one's own basic home in the old days. Out of the door, along a street with people and traffic, to work, to the shops, home to bed. Needs, money and the clock run.
+   One can die and go on as the heir, or be born again; the years pass, and the same city stands there in 2026 with lifts, towers and cars to drive. One and two players, at the speed above.
    *The user plays it. What they do not like is mended before anything is made larger.*
 **C. The whole city.** Every district as good as downtown, buses and trains, the motorway, streets that fill and empty with the hours, the land round it.
 **D. A life to play.** Create a person or a family, move in, needs, work, friends, love, money, phone, buying and furnishing, building a home.
@@ -76,6 +95,8 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 *Owns `worldsim/src/people.rs`, `worldsim/src/people/`, `worldsim/src/main.rs`, `worldsim/src/city/`.*
 - A new kind of world: **one region, one city of about 45,000 people with some villages round it**, today is the year 2026, and year 1 of the 300 is 1727. The history stays: the old town has the oldest houses, and rings of
   later years lie round it. Growth has to have causes (work, railway, university, harbour), not a number that is set.
+- **Any year can be today** (2026-12-25). A world is made up to a year that is given (say 1800, 1900 or 2026) and is whole there: people.bin, city.bin, books. From there it goes on year by year, with the player in it, and `city.bin` follows:
+  what is built, torn down, paved, lit. 21 years in a minute or two.
 - The city has a plan: main roads, blocks, districts (`Zone`), motorway, station, parks, a river or the sea where the land has them. Homes stand in buildings of many storeys; a household has a flat, a business has a floor or a house.
 - Writes `city.bin` beside `people.bin`. Every home and business in the city has its `Unit`.
 - The outbreak goes out of the program (`risen.rs`, its command, its words in the book).
@@ -85,6 +106,7 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 ### Lane 2: buildings and streets (`src`)
 *Owns `build.rs/.wgsl`, `houses.rs`, `homely.rs`, `inside.rs`, `rooms.rs/.wgsl`, `homes.wgsl`, `towns.rs`, `works.rs`, `yards.rs/.wgsl`, `country.rs/.wgsl`, `look.rs/.wgsl`, new `streets.rs/.wgsl`.*
 - Draws a `City`: towers, offices, flats, shops under flats, terraces, villas and the rest of `Build`, by their year of building. Modern walls: glass, concrete, brick, render, balconies, shop windows with signs, flat roofs with what stands on them.
+- **By the year of the city** (`City::year`, `Lot::year`): earth, cobbles, setts, asphalt; oil, gas and electric lamps; carts and carriages, then cars; timber, stone and brick before concrete and glass. An old street has to look as good as a new one.
 - Streets: asphalt, kerbs, pavements, markings, crossings, traffic lights, lamps, signs, parked cars (made by code until there are models).
 - Inside: a flat on any storey, with a corridor, stairs and a lift, made only when somebody is near. A tower costs nothing for the floors nobody sees.
 - Old towns keep working until the city takes their place.
@@ -100,7 +122,7 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 ### Lane 4: daily life (`worldsim/src/household/`)
 *Owns that folder only. Everything in it is new; it reads the world and does not change `people/`.*
 - What people do all day, the same rules for the player's household and everybody near them: needs (hunger, sleep, washing, toilet, company, fun, comfort, quiet), moods with causes, skills, and what they decide to do next.
-- What can be done with things and with one another comes from **cards**, as with the jobs: `worldsim/life/*.json`. A stove says what it offers, whom it needs, how long it takes, what it changes and what can go wrong. New ones need no code.
+- What can be done with things and with one another comes from **cards**, as with the jobs: `worldsim/life/*.json`. A stove says what it offers, whom it needs, how long it takes, what it changes and what can go wrong. New ones need no code. A card says from which year to which there is such a thing: hearth, range, cooker; well, pump, tap.
 - Getting on with others: getting to know, friendship, attraction, quarrel, trust; from what was done, with their characters and memories. Adults only where it is about love.
 - Money by the month: wages, rent, bills, debts. Time: pause and three speeds, one clock for both players.
 - **Done when** `worldsim live <folder> <person> <days>` tells a week of a real household that a stranger would believe, two different people live clearly differently, nobody starves beside a full fridge in 1,000 households
@@ -116,6 +138,12 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 ### Lane 6: the game itself (`src`, after lanes 3 and 4)
 - A new game begins in a flat of one's own; `household` runs for the player and those near; what one can do with a thing is shown on the thing; the phone as the menu (people, work, money, map, news); shops where one buys.
 - Then building and furnishing.
+
+### Lane 7: the family line (`worldsim/src/lineage/`, after the city of lane 1 stands)
+- The player as a person in the books: home, money, work, marriage, children, property, businesses, debts, name. What they do by day goes into the year; what the year brings comes to them.
+- Death, will, heirs, guardians; the 21 years; being born again; what the world remembers of the lives before.
+- Ways to get rich, legal and not: what they need, what they bring, who loses by it, who notices, police, court, prison.
+- **Done when** a player who is played by simple rules goes through 200 years in ten worlds, poor and rich, with and without heirs, and the books fit together all the way: no money out of nothing, no heir who is dead, no life that is forgotten.
 
 ## 6. Rules for everybody
 1. One lane, one branch `claude/city-<lane>`, small pull requests against `claude/wizardly-bell-sn1vab`. Not against `main`: that gets it when the user says so.
@@ -143,8 +171,7 @@ After that: shop shelves and tills, café counter, office desks, lift, gym machi
 - **How large.** 45,000 people in one city first. Whether 100,000 or a second city follows depends on how fast it is.
 - **The name**, and where the city lies (a made-up country, as so far).
 - **How dark it may get:** accidents, crime, drink and death are in; more only if the user says so.
-- **What the player may do wrong.** In open world games one steals cars, fights and runs from the police. Here every car has an owner and every victim a family. Until the user has decided: what is there already (blows, theft
-  that is noticed) stays, cars that belong to somebody else are not built in as something to steal.
+- **In which year one begins,** and how fast the years go by while one plays. A proposal comes with the design of lane 7.
 
 ## 9. Where it stands
 Paused on 2026-12-24, taken up again on 2026-12-25 with the branches in the last column. `main` is untouched by this plan until the user says so; its clothes were merged in here on 2026-12-25.
