@@ -3,7 +3,8 @@
 //   treeworld look <scene>_<view>_<hour> <out.png>     e.g. street_eye_13
 //   treeworld look all <folder>                        every picture there is (--only <text>: those whose name has it)
 //   treeworld look compare <a> <b> [out]               two pictures (or two folders of them) side by side, a on the left
-// scenes: street, trades, square, interior, people, works (a street that is being built), graves, wedding. views: above (the camera the game is played with), wide (the same angle, far enough back for the
+// scenes: street, trades, square, interior, people, works (a street that is being built), graves, wedding, city (the sample of worldsim/src/city.rs, with views of its own:
+// CITY). views: above (the camera the game is played with), wide (the same angle, far enough back for the
 // whole scene), eye. hours: 8, 13, 19, 23.
 //
 // Real: build.wgsl, homes.wgsl, rooms.wgsl, the ground of ground.wgsl (with `built`, so the streets), the sky, the sun's shadow maps, ssao, bloom, post.wgsl,
@@ -23,8 +24,19 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 11] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding"];
+const SCENES: [&str; 12] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding", "city"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
+// the views of the city: from where, how high, what it looks at and how high that is, from its middle; how wide the picture is, in degrees
+const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [
+    ("corner", (9.2, -24.0), 1.65, (-9.0, -62.0), 2.4, 62.0),
+    ("avenue", (9.4, 31.0), 1.7, (-2.0, -40.0), 2.8, 60.0),
+    ("above", (64.0, 40.0), 62.0, (-26.0, -46.0), 0.0, 50.0),
+    ("kerb", (-38.0, -44.4), 1.5, (-58.0, -40.4), 0.5, 60.0),
+    ("park", (-14.0, 30.0), 1.65, (-60.0, -4.0), 1.0, 60.0),
+];
+fn views(scene: &str) -> Vec<&'static str> {
+    if scene == "city" { CITY.iter().map(|c| c.0).collect() } else { VIEWS.to_vec() }
+}
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
 
@@ -40,19 +52,19 @@ pub fn run(a: &[String]) {
     }
 }
 fn usage() {
-    eprintln!("treeworld look <scene>_<view>_<hour> <out.png> | look all <folder> [--only <text>] | look compare <a> <b> [out]\n  scenes: {}\n  views: {}\n  hours: {HOURS:?}", SCENES.join(", "), VIEWS.join(", "));
+    eprintln!("treeworld look <scene>_<view>_<hour> <out.png> | look all <folder> [--only <text>] | look compare <a> <b> [out]\n  scenes: {}\n  views: {}; of the city: {}\n  hours: {HOURS:?}", SCENES.join(", "), VIEWS.join(", "), views("city").join(", "));
     std::process::exit(2);
 }
 fn parse(name: &str) -> Option<(&'static str, &'static str, u32)> {
     let mut p = name.split('_');
     let (s, v, h): (&str, &str, u32) = (p.next()?, p.next()?, p.next()?.parse().ok()?);
-    Some((*SCENES.iter().find(|x| **x == s)?, *VIEWS.iter().find(|x| **x == v)?, *HOURS.iter().find(|x| **x == h)?))
+    Some((*SCENES.iter().find(|x| **x == s)?, views(s).into_iter().find(|x| *x == v)?, *HOURS.iter().find(|x| **x == h)?))
 }
 // each picture in a process of its own: a town is read once
 fn all(out: &str, only: Option<&str>) {
     std::fs::create_dir_all(out).unwrap();
     let exe = std::env::current_exe().unwrap();
-    let names = SCENES.iter().flat_map(|s| VIEWS.iter().flat_map(move |v| HOURS.iter().map(move |h| format!("{s}_{v}_{h:02}"))));
+    let names = SCENES.iter().flat_map(|s| views(s).into_iter().flat_map(move |v| HOURS.iter().map(move |h| format!("{s}_{v}_{h:02}"))));
     let mut failed = vec![];
     for n in names.filter(|n| only.is_none_or(|o| n.contains(o))) {
         let t = Instant::now();
@@ -135,8 +147,10 @@ fn beside(x: f32, z: f32, half_deep: f32, north: bool) -> (Vec2, f32) {
 const FIGURE_SEEDS: u32 = 40;
 fn stage(scene: &str) -> Stage {
     let m = MID;
-    let mut s = Stage { buildings: vec![], streets: vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))], bridges: vec![], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
+    let mut s = Stage { buildings: vec![], streets: if scene == "city" { vec![] } else { vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))] }, bridges: vec![], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
     match scene {
+        // (what is lived in stands far behind the camera: this is about the city)
+        "city" => s.buildings.push(home(m + Vec2::new(0.0, 1800.0), 0.0, HOMES[0], 101)),
         "street" => {
             for i in 0..12u32 {
                 let half = HOMES[(i * 5 % 6) as usize];
@@ -544,7 +558,12 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
 const LOOK_WGSL: &str = include_str!("look.wgsl");
 fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let t0 = Instant::now();
-    let s = stage(scene);
+    let mut s = stage(scene);
+    let city = CITY.iter().find(|c| scene == "city" && c.0 == view);
+    if let Some(c) = city {
+        let at = |p: (f32, f32)| MID + Vec2::new(p.0, p.1);
+        (s.eye, s.focus) = ((at(c.1), c.2, at(c.3)), at(c.1) + (at(c.3) - at(c.1)).clamp_length_max(if c.2 > 10.0 { 90.0 } else { 32.0 }));
+    }
     // ---- the processor as the graphics card
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = if cfg!(windows) { wgpu::Backends::DX12 } else { wgpu::Backends::VULKAN };
@@ -575,6 +594,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     set_world(&pr);
     things::stand_in(furniture());
     flat_land();
+    if city.is_some() {
+        downtown::set(worldsim::city::City::sample(), MID.as_dvec2());
+    }
     towns::set_made_over(&s.buildings, &s.streets, &s.bridges);
     landmap::load(&gpu);
     if scene == "square" {
@@ -729,6 +751,10 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let hips = focus + Vec3::Y * house.filter(|_| made.is_some()).map_or(0.9, |h| h.floor() - focus.y + 0.9);
     let mut above = above::Above::new(true);
     let (eye, fwd, fov, cut) = match view {
+        _ if city.is_some() => {
+            let (from, c) = (at3(s.eye.0, s.eye.1), city.unwrap());
+            (from, (at3(s.eye.2, c.4) - from).normalize(), c.5, [[0.0; 4]; 2])
+        }
         "eye" => match (made, house) {
             (Some(m), Some(h)) => {
                 // in a corner of the largest room on the ground floor, looking across it
@@ -790,9 +816,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let (rl, ul) = (Vec3::Y.cross(sun).normalize(), sun.cross(Vec3::Y.cross(sun).normalize()));
     let flat = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or_zero();
     for c in 0..3 {
-        let (rr, zr) = (CASC_R[c], zr_of(CASC_R[c]));
+        let (rr, zr) = (if city.is_some() { [45.0, 170.0, 650.0][c] } else { CASC_R[c] }, zr_of(CASC_R[c]));
         // (the first one is held close round what is looked at: these scenes are small)
-        let (rr, cen) = if c == 0 { (45.0, focus) } else { (rr, eye + flat * rr * 0.25) };
+        let (rr, cen) = if c == 0 { (if s.eye.1 > 10.0 { 90.0 } else { 45.0 }, focus) } else { (rr, eye + flat * rr * 0.25) };
         let row = |v: Vec3, k: f32, o: f32| (v * k).extend(o);
         let (r0, r1, r2) = (row(rl, 1.0 / rr, -rl.dot(cen) / rr), row(ul, 1.0 / rr, -ul.dot(cen) / rr), row(-sun, 0.5 / zr, (cen.dot(sun) + zr) * 0.5 / zr));
         gl.sm[c] = Mat4::from_cols(r0, r1, r2, Vec4::W).transpose().to_cols_array_2d();
@@ -892,6 +918,10 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let px: Vec<u8> = (0..H).flat_map(|y| m[(y * bpr) as usize..(y * bpr + W * 4) as usize].iter().copied()).collect();
     studio::write_png(out, &px, W, H);
     let (things, triangles) = yards.counted();
+    if let Some((c, e)) = &homes.city {
+        let (draws, triangles) = e.counted(c);
+        println!("the city: {draws} draws, {triangles} triangles, {:.1} MB", c.bytes() as f32 / 1048576.0);
+    }
     println!("{scene}_{view}_{hour:02}: {out}, {:.0} s; yards {things} things, {triangles} triangles", t0.elapsed().as_secs_f32());
 }
 fn d2_view() -> wgpu::TextureViewDimension {

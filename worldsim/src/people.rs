@@ -31,7 +31,6 @@ mod settled;
 pub mod street;
 pub mod town;
 pub mod trades;
-mod whatif;
 mod work;
 use homes::{Deal, Estate, Got};
 use ills::{Case, Strain, Wave, GERMS};
@@ -1544,15 +1543,9 @@ pub fn until(dir: &Path, library: &Path, today: i32, watch: &dyn Watch) -> Resul
             return Err(End::Stopped);
         }
         if last {
-            if std::env::var_os("WHATIF").is_some() {
-                whatif::goes_on(&s, dir);
-            }
             break;
         }
         s.year += 1;
-        if s.year == many - 1 && std::env::var_os("WHATIF").is_some() {
-            whatif::tell(&s);
-        }
     }
     drop(tape);
     std::fs::rename(dir.join("making_people.new"), dir.join("making_people.bin"))?;

@@ -55,6 +55,12 @@ impl Try {
         self.slid = (0.0, 0.0, 0.0);
         self.seen.clear();
     }
+    // somebody has put them somewhere else: nothing of what was counts
+    pub(crate) fn fresh(&mut self) {
+        (self.t, self.prev, self.was, self.look, self.soles) = (-0.5, None, None, None, None);
+        (self.last, self.log) = (String::new(), false);
+        self.seen.clear();
+    }
     pub(crate) fn go(&mut self, go: Vec2, face: Option<f32>, gait: usize, secs: f32) {
         for _ in 0..(secs / DT).round() as usize {
             let look = self.look.unwrap_or(Vec3::Z);
