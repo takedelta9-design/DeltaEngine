@@ -596,6 +596,23 @@ impl<T> std::ops::Deref for Each<T> {
     }
 }
 
+// ---------------------------------------------------------------- whether two fit
+// How much the card holds, if somebody says so
+pub fn room(d: &wgpu::Device) -> Option<u64> {
+    let m = unsafe {
+        let v = d.as_hal::<wgpu::hal::api::Vulkan>()?;
+        v.shared_instance().raw_instance().get_physical_device_memory_properties(v.raw_physical_device())
+    };
+    m.memory_heaps_as_slice().iter().filter(|h| h.flags.contains(ash::vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max()
+}
+// Whether a second player has room there beside what is in use already: their caches and shadows, their part of the targets, a forest of their own
+// far away from the first (what_a_second_eye_takes says how much each is), and what nobody here can count: FSR once more, Windows, other programs
+pub fn fits(room: u64, used: u64, [w, h]: [u32; 2]) -> bool {
+    const MB: u64 = 1_000_000;
+    let (caches, targets, forest, rest) = (955 * MB, 205 * MB * (w as u64 * h as u64) / (2560 * 1440), 559 * MB, 800 * MB);
+    used + caches + targets + forest + rest <= room
+}
+
 // ---------------------------------------------------------------- two pictures in one
 // Things that are kept from picture to picture outside of the renderer ask here whose picture is drawn. The one of the first eye comes first,
 // then that of the second, which shows the same moment

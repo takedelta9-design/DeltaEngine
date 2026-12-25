@@ -4400,6 +4400,26 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 }
             }
         }
+        // Somebody asks for the second player, or for them to go. If two do not fit on this card with the full pictures on everything, it goes on
+        // with those of half the width: they are loaded with a start, so the game is written down and comes back (TWO: and the second one with it)
+        fn asks_for_two(&mut self, el: &ActiveEventLoop) {
+            let tight = |r: &Renderer| {
+                let d = &r.gpu.device;
+                let used = d.generate_allocator_report().map_or(0, |l| l.total_reserved_bytes);
+                view::room(d).is_some_and(|room| !view::fits(room, used, [r.w, r.h]))
+            };
+            let asked = self.other.is_none() && self.joining.is_none() && self.pads.pads.iter().any(|p| p.connected);
+            if !asked || tex::half() || !self.r.as_deref().is_some_and(tight) {
+                return self.second_player();
+            }
+            self.front.set.half = true;
+            if let Err(e) = self.front.set.write() {
+                eprintln!("settings.txt could not be written: {e}");
+            }
+            std::env::set_var("TWO", "1");
+            self.wanted(el, pause::Do::Restart);
+            std::env::remove_var("TWO");
+        }
         // The second player comes, or goes if they are there. They have the second controller, or the only one there is
         fn second_player(&mut self) {
             if self.other.is_some() {
@@ -5010,6 +5030,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     // a few seconds in the world: this start has gone well
                     if self.entered >= 0.0 {
                         self.entered += dt;
+                        if self.entered > 1.0 && std::env::var_os("TWO").is_some() {
+                            std::env::remove_var("TWO");
+                            self.second_player();
+                            self.toast("Textures are at half their width now: with the full ones two do not fit on this card", ui_kit::PLAYER_COLORS[1]);
+                        }
                         if self.entered > 5.0 {
                             self.entered = -1.0;
                             front::arrived();
@@ -5029,7 +5054,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     let pause_was = self.pause.open;
                     // Menu on a second controller, while there is only one player
                     if self.other.is_none() && self.pads.pads[1].nav.menu && !self.menu_open() && !atlas_was {
-                        self.second_player();
+                        self.asks_for_two(el);
                     }
                     let wish = self.controls(atlas_was, dt);
                     let wish = [self.keyed(wish), self.second(|a| a.controls(atlas_was, dt)).unwrap_or_default()];
@@ -5367,7 +5392,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                         pause::Do::Second => {
                             self.pause.turn(false);
                             self.grab(!self.menu_open() && !self.bag_open());
-                            self.second_player();
+                            self.asks_for_two(el);
                         }
                         pause::Do::Debug => self.set_debug(true),
                         w if self.pause_by == 1 => { self.second(|a| a.wanted(el, w)); }
