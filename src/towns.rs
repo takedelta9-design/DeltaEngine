@@ -179,6 +179,14 @@ enum Item {
 }
 static TOWNS: std::sync::OnceLock<Option<Towns>> = std::sync::OnceLock::new();
 static PEOPLE: std::sync::RwLock<Option<std::sync::Arc<Book>>> = std::sync::RwLock::new(None);
+// the year it is, as people say it: of the city, else of the book of the world, else what a scene made by hand (look.rs) says of itself
+pub fn year() -> u16 {
+    downtown::get().map(|c| c.city.year).or_else(|| people().map(|b| (worldsim::people::book::year(b.today) + 1726) as u16)).unwrap_or_else(|| TOLD.load(std::sync::atomic::Ordering::Relaxed))
+}
+static TOLD: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(crate::times::ANY);
+pub fn told(year: u16) {
+    TOLD.store(year, std::sync::atomic::Ordering::Relaxed);
+}
 // everybody who lives there, as of this morning (today.rs)
 pub fn people() -> Option<std::sync::Arc<Book>> {
     PEOPLE.read().unwrap_or_else(|e| e.into_inner()).clone()

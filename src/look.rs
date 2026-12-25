@@ -4,7 +4,7 @@
 //   treeworld look all <folder>                        every picture there is (--only <text>: those whose name has it)
 //   treeworld look compare <a> <b> [out]               two pictures (or two folders of them) side by side, a on the left
 // scenes: street, trades, square, interior, people, works (a street that is being built), graves, wedding, city (the sample of worldsim/src/city.rs, with views of its own:
-// CITY). views: above (the camera the game is played with), wide (the same angle, far enough back for the
+// CITY; interior: a home, with everything there is or as in that year; its kitchen has a view of its own). views: above (the camera the game is played with), wide (the same angle, far enough back for the
 // whole scene), eye. hours: 8, 13, 19, 23.
 //
 // Real: build.wgsl, homes.wgsl, rooms.wgsl, the ground of ground.wgsl (with `built`, so the streets), the sky, the sun's shadow maps, ssao, bloom, post.wgsl,
@@ -25,7 +25,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
 // (cityNNNN: a town of that year; plan: the city.bin in the folder after --city)
-const SCENES: [&str; 17] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding", "city", "city1800", "city1890", "city1900", "city1960", "plan"];
+const SCENES: [&str; 20] = ["street", "trades", "square", "interior", "interior1800", "interior1890", "interior2026", "people", "country", "marks", "bridge", "works", "graves", "wedding", "city", "city1800", "city1890", "city1900", "city1960", "plan"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 // the views of the city: from where, how high, what it looks at and how high that is, from its middle; how wide the picture is, in degrees
 const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [
@@ -39,6 +39,7 @@ fn views(scene: &str) -> Vec<&'static str> {
     match scene {
         "city" => CITY.iter().map(|c| c.0).collect(),
         s if s == "plan" || s.starts_with("city") => [&plans::SPOTS[..], &GOODS[..]].concat(),
+        s if s.starts_with("interior") => [&VIEWS[..], &["kitchen"]].concat(),
         _ => VIEWS.to_vec(),
     }
 }
@@ -214,7 +215,7 @@ fn stage(scene: &str) -> Stage {
             s.wide = 90.0;
             s.eye = (m + Vec2::new(-25.0, -1.2), 1.7, m + Vec2::new(0.0, 1.5));
         }
-        "interior" => {
+        name if name.starts_with("interior") => {
             let half = (5.2, 3.6);
             let (at, way) = beside(0.0, 0.0, half.1, true);
             // (a number whose home has two storeys)
@@ -641,6 +642,7 @@ const LOOK_WGSL: &str = include_str!("look.wgsl");
 fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, land: Option<&str>) {
     let t0 = Instant::now();
     let mut s = stage(scene);
+    towns::told(scene.strip_prefix("interior").and_then(|y| y.parse().ok()).unwrap_or(crate::times::ANY));
     use worldsim::city::City;
     let plan = match scene {
         "city" => Some(City::sample()),
@@ -855,7 +857,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     // ---- where to look from
     let at3 = |p: Vec2, up: f32| Vec3::new(p.x, height(p.as_dvec2()) + up, p.y);
     let house = t.solids.iter().find(|h| (h.at - s.focus.as_dvec2()).length() < 0.5);
-    let made = house.and_then(|h| inside::make(h.k)).filter(|_| scene == "interior");
+    let made = house.and_then(|h| inside::make(h.k)).filter(|_| scene.starts_with("interior"));
     let focus = at3(s.focus, 0.0);
     let hips = focus + Vec3::Y * house.filter(|_| made.is_some()).map_or(0.9, |h| h.floor() - focus.y + 0.9);
     let mut above = above::Above::new(true);
@@ -881,11 +883,11 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
             let (from, c) = (at3(s.eye.0, s.eye.1), city.unwrap());
             (from, (at3(s.eye.2, c.3) - from).normalize(), c.4, [[0.0; 4]; 2])
         }
-        "eye" => match (made, house) {
+        "eye" | "kitchen" => match (made, house) {
             (Some(m), Some(h)) => {
-                // in a corner of the largest room on the ground floor, looking across it
+                // in a corner of the largest room on the ground floor or of the kitchen, looking across it
                 let size = |r: &houses::Room| (r.hi - r.lo).x * (r.hi - r.lo).y;
-                let r = m.plan.rooms.iter().filter(|r| r.storey == 0).max_by(|a, b| size(a).total_cmp(&size(b))).expect("a room");
+                let r = m.plan.rooms.iter().filter(|r| r.storey == 0 && (view == "eye" || r.what == houses::Use::Kitchen)).max_by(|a, b| size(a).total_cmp(&size(b))).expect("a room");
                 let at = |k: Vec2, up: f32| { let p = h.place(r.lo + (r.hi - r.lo) * k) ; Vec3::new(p.x, h.floor() + up, p.y) };
                 let from = at(Vec2::new(0.08, 0.90), 1.65);
                 (from, (at(Vec2::new(0.70, 0.20), 0.75) - from).normalize(), 75.0, [[0.0; 4]; 2])

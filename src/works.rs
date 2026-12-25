@@ -72,7 +72,7 @@ fn flat(at: DVec2, along: Vec2, half: Vec2) -> Solid {
 fn yard<'a>(own: &'a Solid, door: f32, seed: u32, ways: Ways<'a>) -> Yard<'a> {
     let mut houses: Vec<Solid> = towns::near(own.at, 24.0).into_iter().filter(|s| !s.deck).collect();
     houses.push(*own);
-    Yard { own, houses, ways, centres: vec![], door, facts: own.inner.map_or_else(Default::default, |i| i.facts), dice: Dice(seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] }
+    Yard { own, houses, ways, centres: vec![], door, facts: own.inner.map_or_else(Default::default, |i| i.facts), seed, year: towns::year(), dice: Dice(seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] }
 }
 impl Yard<'_> {
     // like `put`, but it is there only `when`. The dice fall the same either way: what is there already does not change when something is added
@@ -678,7 +678,7 @@ pub fn rolling() -> Vec<Cart> {
 }
 pub fn cart(c: &Cart) -> Vec<Item> {
     let own = flat(c.at, c.way, Vec2::new(1.0, 0.5));
-    let mut y = Yard { own: &own, houses: vec![], ways: &[], centres: vec![], door: f32::MAX, facts: Default::default(), dice: Dice(c.seed ^ 0xca47), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
+    let mut y = Yard { own: &own, houses: vec![], ways: &[], centres: vec![], door: f32::MAX, facts: Default::default(), seed: c.seed, year: towns::year(), dice: Dice(c.seed ^ 0xca47), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
     let col = y.dice.of(&[WOOD, OLD_WOOD, [0.07, 0.11, 0.10], [0.20, 0.07, 0.04]]);
     y.put(true, BOX, 0.0, 0.5, 0.0, [0.9, 0.07, 0.5], 0.0, col, BOARDS);
     for s in [-1.0f32, 1.0] {

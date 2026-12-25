@@ -23,8 +23,13 @@ pub struct Model {
     pub slots: Vec<Vec3>, // where something can stand on it
     pub lods: [Lod; 2],
     pub high: f32, // hangs on a wall, its lower edge so far over the floor
+    pub time: Option<&'static crate::times::Time>, // when it was in use
 }
 impl Model {
+    // how many have it in that year of those who would, 0..1
+    pub fn share(&self, year: u16) -> f32 {
+        self.time.map_or_else(|| crate::times::share(&self.id, year), |t| t.share(year))
+    }
     pub fn furniture(&self) -> bool {
         self.kind == "furniture"
     }
@@ -55,6 +60,7 @@ fn line(l: &str) -> Option<Model> {
         slots: slots.chunks_exact(3).map(v).collect(),
         lods: [lod(14)?, lod(15)?],
         high: f.get(16).and_then(|v| v.parse().ok()).unwrap_or(0.0),
+        time: crate::times::find(f[0]),
     })
 }
 // all of them, in the order of their textures. Without the files the houses are empty

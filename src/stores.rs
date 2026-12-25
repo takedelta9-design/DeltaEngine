@@ -30,7 +30,7 @@ struct Stock {
 pub struct Stores {
     houses: Vec<Stock>,
     free: Vec<usize>,   // places in the list of things that are free again
-    pub kept: Vec<u32>, // the seeds of the houses the saved game knows: they are never filled again
+    pub kept: Vec<(u32, u16)>, // the houses the saved game knows, by their seeds: they are never filled again. And of which year their things are
     wait: f32,
     count: usize,
 }
@@ -111,15 +111,24 @@ const PAPERS: Taste = &[("#book", 6.0), ("matches", 0.5), ("candle_box", 0.4), (
 const SEWING: Taste = &[("#clothes", 6.0), ("needle_and_thread", 3.0), ("#material", 1.5)];
 const ARMS: Taste = &[("#weapon", 5.0), ("#tool", 1.0), ("rope", 0.6)];
 const FOOD: Taste = &[("#food", 1.0)];
+const COOK: Taste = &[("cooking_pot", 2.0), ("frying_pan", 2.0), ("matches", 0.5)];
+const DISHES: Taste = &[("soap", 0.8), ("knife", 1.0), ("plate", 2.0), ("cup", 2.0), ("cooking_pot", 1.0)];
 
+// every name asked for in here
+#[cfg(test)]
+pub fn named() -> impl Iterator<Item = &'static str> {
+    use Wares::*;
+    let shops = [Bread, Meat, Dairy, Food, Cloth, Cure, Tools, Light, Drink, Papers, News, Mixed, Table, Desk].map(wares);
+    [KITCHEN, COLD, LARDER, SLEEP, LIVE, READ, WASH, CURE, MIXED, BAR, WORK, PAPERS, SEWING, ARMS, FOOD, COOK, DISHES].into_iter().chain(shops).flatten().map(|t| t.0).filter(|n| !n.starts_with('#'))
+}
 fn taste(what: &str, room: Use, trade: usize, at: u32, sells: Option<Wares>) -> Taste {
     match (what, room) {
         ("fridge", _) => COLD,
         ("bookcase", _) => READ,
         ("washstand" | "medicine_cabinet", Use::Ward) => CURE,
         ("washstand" | "medicine_cabinet", _) => WASH,
-        ("stove", _) => &[("cooking_pot", 2.0), ("frying_pan", 2.0), ("matches", 0.5)],
-        ("sink", _) => &[("soap", 0.8), ("knife", 1.0), ("plate", 2.0), ("cup", 2.0), ("cooking_pot", 1.0)],
+        ("stove", _) => COOK,
+        ("sink", _) => DISHES,
         (_, Use::Shop | Use::Bar | Use::Office | Use::Store) if sells.is_some() => wares(sells.unwrap()),
         (_, Use::Kitchen) => KITCHEN,
         (_, Use::Bed) => SLEEP,
@@ -170,16 +179,19 @@ fn rare(m: &Model) -> f32 {
         _ => 0.8,
     }
 }
-fn pick(d: &mut Dice, t: Taste, fits: &dyn Fn(&Model) -> bool) -> Option<usize> {
+// something of that taste that fits, out of what there was in that year (times.rs)
+fn pick(d: &mut Dice, t: Taste, year: u16, fits: &dyn Fn(&Model) -> bool) -> Option<usize> {
     let all = things::all();
-    let sum: f32 = t.iter().map(|x| x.1).sum();
+    let often = |x: &(&str, f32)| x.1 * if x.0.starts_with('#') { 1.0 } else { crate::times::share(x.0, year) };
+    let rare = |m: &Model| rare(m) * m.share(year);
+    let sum: f32 = t.iter().map(often).sum();
     for _ in 0..6 {
         let mut r = d.next() * sum;
-        let Some((name, _)) = t.iter().find(|x| { r -= x.1; r <= 0.0 }) else { continue };
+        let Some((name, _)) = t.iter().find(|x| { let w = often(x); r -= w; w > 0.0 && r <= 0.0 }) else { continue };
         if let Some(kind) = name.strip_prefix('#') {
             let good = |m: &Model| m.kind == kind && fits(m);
             let mut r = d.next() * all.iter().filter(|m| good(m)).map(rare).sum::<f32>();
-            if let Some(k) = all.iter().position(|m| good(m) && { r -= rare(m); r <= 0.0 }) {
+            if let Some(k) = all.iter().position(|m| good(m) && { let w = rare(m); r -= w; w > 0.0 && r <= 0.0 }) {
                 return Some(k);
             }
         } else if let Some(k) = things::find(name).filter(|k| fits(&all[*k])) {
@@ -214,7 +226,7 @@ pub fn stock(i: &houses::Inside, plan: &houses::Plan) -> Vec<Has> {
             let mut left = m.litres * 0.8;
             for _ in 0..many {
                 let long = m.size.max_element().max(0.6);
-                if let Some(k) = pick(&mut d, t, &|x| x.litres < left && x.size.max_element() < long && x.kg < 30.0) {
+                if let Some(k) = pick(&mut d, t, plan.year, &|x| x.litres < left && x.size.max_element() < long && x.kg < 30.0) {
                     left -= all[k].litres;
                     h.within.push(k);
                 }
@@ -225,7 +237,7 @@ pub fn stock(i: &houses::Inside, plan: &houses::Plan) -> Vec<Has> {
         for s in &m.slots {
             if d.next() < share {
                 let top = s.y > m.size.y * 0.9;
-                if let Some(k) = pick(&mut d, t, &|x| x.size.x.max(x.size.z) < if top { 0.38 } else { 0.27 } && x.size.y < if top { 0.45 } else { 0.27 }) {
+                if let Some(k) = pick(&mut d, t, plan.year, &|x| x.size.x.max(x.size.z) < if top { 0.38 } else { 0.27 } && x.size.y < if top { 0.45 } else { 0.27 }) {
                     h.upon.push((k, *s, d.next() * 1.2 - 0.6));
                 }
             }
@@ -300,7 +312,7 @@ impl Stage {
         let a = world::to_abs2(me);
         let seed = |k: u32| t.solids[k as usize].inner.map_or(0, |i| i.seed);
         // one at a time
-        if let Some((_, k)) = inside::near(a, NEAR).into_iter().find(|n| !self.stores.houses.iter().any(|h| h.house == n.1) && !self.stores.kept.contains(&seed(n.1))) {
+        if let Some((_, k)) = inside::near(a, NEAR).into_iter().find(|n| !self.stores.houses.iter().any(|h| h.house == n.1) && !self.stores.kept.iter().any(|h| h.0 == seed(n.1))) {
             self.fill(k);
         }
         if let Some(n) = self.stores.houses.iter().position(|h| inside::gap(&t.solids[h.house as usize], a) > FAR && self.untouched(h)) {
@@ -325,14 +337,14 @@ impl Stage {
         self.stores.count = n;
     }
     // for the saved game: the things nobody has touched stay out of it. Which are in it, and the houses that must not be filled again
-    pub fn worth_keeping(&self) -> (Vec<usize>, Vec<u32>) {
+    pub fn worth_keeping(&self) -> (Vec<usize>, Vec<(u32, u16)>) {
         let mut out: std::collections::HashSet<usize> = self.items.iter().enumerate().filter(|(_, i)| i.place == Place::Gone).map(|(k, _)| k).collect();
         let mut kept = self.stores.kept.clone();
         for h in &self.stores.houses {
             if self.untouched(h) {
                 out.extend(h.list.iter().map(|l| l.0));
             } else if let Some(i) = towns::get().and_then(|t| t.solids[h.house as usize].inner) {
-                kept.push(i.seed);
+                kept.push((i.seed, inside::plan_of(h.house).map_or(crate::times::ANY, |m| m.plan.year)));
             }
         }
         ((0..self.items.len()).filter(|k| !out.contains(k)).collect(), kept)

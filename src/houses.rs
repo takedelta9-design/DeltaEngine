@@ -85,6 +85,7 @@ pub struct Plan {
     pub parts: Vec<Part>,
     pub rooms: Vec<Room>,
     pub gates: Vec<Gate>,
+    pub hearths: Vec<(u8, u8, Vec2, u8)>, // where one cooks on an open fire: storey, room, its middle, turned as a Put
     pub puts: Vec<Put>,
     pub flights: Vec<Flight>,
     pub solid: Vec<(Vec3, Vec3)>, // the furniture, as boxes
@@ -92,6 +93,7 @@ pub struct Plan {
     pub timed: Vec<(u8, Part)>,
     pub who: (u32, u8), // the seed and the trade, for asking what hour it is for them
     pub wares: Option<crate::facades::Wares>, // a shop in a city: what it sells
+    pub year: u16, // what stands and lies in it is of this year (times.rs)
 }
 // What a building tells about itself
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +108,13 @@ pub struct Inside {
     pub facts: crate::build::Facts,
 }
 pub const HOME: u8 = 255;
+// the furniture a room may ask for (`furnish`, homely.rs), so that a test can see whether each has its years
+#[cfg(test)]
+pub const NAMED: [&str; 40] = [
+    "anvil", "armchair", "barrel", "bath_tub", "bed_double", "bed_single", "bench", "bookcase", "broom", "bucket", "chair", "chest", "clock_wall", "counter", "cradle",
+    "crate_box", "cupboard", "desk", "drawers", "fridge", "hay_bale", "hearth", "hospital_bed", "kitchen_counter", "lamp_table", "medicine_cabinet", "photograph",
+    "picture_wall", "rug", "school_desk", "shelf", "shop_shelf", "sink", "sofa", "stove", "table", "toilet", "wardrobe", "washstand", "workbench",
+];
 
 struct Dice(u32);
 impl Dice {
@@ -134,6 +143,7 @@ struct Maker<'a> {
     dirty: Vec<(u8, Vec2, Vec2)>, // where nothing may stand: before doors, on stairs
     ways: usize, // so many of these are doors and stairs, the rest is furniture
     panes: Option<Vec<Opening>>, // the windows, where they do not follow from `i`
+    year: u16, // what there is to be had (times.rs)
 }
 // a wall runs along x (true) at z = at, or along z at x = at
 #[derive(Clone, Copy)]
@@ -638,6 +648,11 @@ impl Maker<'_> {
     }
 
     // ---------------------------------------------------------------- furniture
+    // What this house has where another would have that: the same, or what one had before it or has now. The rich get what is new sooner
+    fn has<'n>(&self, name: &'n str) -> Option<&'n str> {
+        let one = worldsim::grid::hash(self.i.seed ^ name.bytes().fold(0x7143, |h, b| worldsim::grid::hash(h ^ b as u32)));
+        crate::times::of(name, self.year, ((one >> 8) as f32 / 16777216.0 * (1.3 - 0.6 * self.i.facts.wealth)).min(0.999))
+    }
     fn free(&self, st: u8, lo: Vec2, hi: Vec2) -> bool {
         !self.dirty.iter().any(|d| d.0 == st && lo.x < d.2.x - 0.005 && hi.x > d.1.x + 0.005 && lo.y < d.2.y - 0.005 && hi.y > d.1.y + 0.005)
     }
@@ -710,6 +725,12 @@ impl Maker<'_> {
     }
     // with its back to a wall, where there is room for it. before: how much floor it needs in front
     fn against(&mut self, name: &str, room: usize, before: f32) -> Option<(Vec2, u8)> {
+        let name = self.has(name)?;
+        if name == "hearth" {
+            let at = self.hearth(room)?;
+            self.p.hearths.push((self.p.rooms[room].storey, room as u8, at.0, at.1));
+            return Some(at);
+        }
         let what = crate::things::find(name)?;
         let size = crate::things::all()[what].size;
         let r = self.p.rooms[room];
@@ -758,7 +779,7 @@ impl Maker<'_> {
     }
     // on a wall, over what stands there and not over a door or a window
     fn hang(&mut self, name: &str, room: usize) {
-        let Some(what) = crate::things::find(name) else { return };
+        let Some(what) = self.has(name).and_then(crate::things::find) else { return };
         let t = &crate::things::all()[what];
         let r = self.p.rooms[room];
         let floor = r.storey as f32 * self.i.high;
@@ -785,7 +806,7 @@ impl Maker<'_> {
     }
     // the desks of a class, one behind the other, all to the same side
     fn class(&mut self, name: &str, room: usize) -> usize {
-        let Some(what) = crate::things::find(name) else { return 0 };
+        let Some(what) = self.has(name).filter(|n| *n == name).and_then(crate::things::find) else { return 0 };
         let r = self.p.rooms[room];
         let turn = if r.hi.x - r.lo.x > r.hi.y - r.lo.y { 1 } else { 0 };
         let h = half_of(crate::things::all()[what].size, turn);
@@ -831,7 +852,7 @@ impl Maker<'_> {
     }
     // a table somewhere in the open with chairs round it
     fn table(&mut self, name: &str, seat: &str, seats: usize, room: usize) -> bool {
-        let (Some(what), chair) = (crate::things::find(name), crate::things::find(seat)) else { return false };
+        let (Some(what), chair) = (self.has(name).and_then(crate::things::find), crate::things::find(seat)) else { return false };
         let size = crate::things::all()[what].size;
         let r = self.p.rooms[room];
         let deep = chair.map_or(0.0, |c| crate::things::all()[c].size.z);
@@ -874,7 +895,7 @@ impl Maker<'_> {
     }
     // on the bare floor, under whatever stands there
     fn rug(&mut self, room: usize) {
-        let Some(what) = crate::things::find("rug") else { return };
+        let Some(what) = self.has("rug").and_then(crate::things::find) else { return };
         let r = self.p.rooms[room];
         let size = r.hi - r.lo;
         let turn = (size.y > size.x) as u8;
@@ -1110,19 +1131,19 @@ pub fn half_of(size: Vec3, turn: u8) -> Vec2 {
 
 // ground: the height of the land over the floor of the house, at a place of it
 pub fn plan(i: &Inside, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
-    plan_for(i, ground, 1)
+    plan_for(i, ground, 1, crate::times::ANY)
 }
-// rooms: what the world says of its rooms (Book::rooms). 2 and up: homes have more plans than one
-pub fn plan_for(i: &Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Plan {
-    let mut m = furnished(i, ground, rooms);
+// rooms: what the world says of its rooms (Book::rooms). 2 and up: homes have more plans than one. year: whose things stand in it, or times::ANY
+pub fn plan_for(i: &Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32, year: u16) -> Plan {
+    let mut m = furnished(i, ground, rooms, year);
     m.homely();
     m.by_the_hour();
     m.p
 }
 // the rooms and their furniture, before anything makes them the household's own
-fn furnished<'a>(i: &'a Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Maker<'a> {
+fn furnished<'a>(i: &'a Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32, year: u16) -> Maker<'a> {
     use worldsim::people::trades::*;
-    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0, panes: None };
+    let mut m = Maker { i, p: Plan { year, ..Default::default() }, d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0, panes: None, year };
     m.shell(ground);
     let hall = matches!(i.trade as usize, FARM | HERDS | BOATS | WOODS | QUARRY | MINE | COLLIERY | WEAVER | SMITH | JOINER | BREWER | ENGINES | BUILDER | CARTER | GARAGE | PLANT);
     if i.trade != HOME && hall {
@@ -1164,7 +1185,7 @@ impl Plan {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::collections::VecDeque;
     // from beside a doorway it is in reach, from behind a wall it is not
@@ -1172,7 +1193,7 @@ mod tests {
     fn no_door_through_a_wall() {
         for (k, rooms) in (0..300).flat_map(|k| [(k, 1), (k, 2)]) {
             let i = some(k);
-            let p = plan_for(&i, &|_, _| -0.6, rooms);
+            let p = plan_for(&i, &|_, _| -0.6, rooms, crate::times::ANY);
             for g in &p.gates {
                 let n = Vec2::new(-g.along.y, g.along.x);
                 for side in [-1.0f32, 1.0] {
@@ -1191,7 +1212,7 @@ mod tests {
             }
         }
     }
-    fn some(k: u32) -> Inside {
+    pub fn some(k: u32) -> Inside {
         use worldsim::people::trades::*;
         let g = |n: u32| (worldsim::grid::hash(k.wrapping_mul(31) ^ n.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / 16777216.0;
         let key = (1.0 + 0.999 * g(11)).to_bits();
@@ -1216,7 +1237,7 @@ mod tests {
     fn posts_go_through_nothing() {
         let mut bad = 0;
         for (k, rooms) in (0..1500).flat_map(|k| [(k, 1), (k, 2)]) {
-            let p = plan_for(&some(k), &|_, _| -0.6, rooms);
+            let p = plan_for(&some(k), &|_, _| -0.6, rooms, crate::times::ANY);
             for post in p.parts.iter().filter(|q| q.stuff == POST) {
                 for f in &p.puts {
                     let t = &crate::things::all()[f.what as usize];
@@ -1241,7 +1262,7 @@ mod tests {
         let (mut parts, mut puts, mut most) = (0, 0, 0);
         for (k, rooms) in (0..n).flat_map(|k| [(k, 1), (k, 2)]) {
             let i = some(k);
-            let p = plan_for(&i, &|_, _| -0.6, rooms);
+            let p = plan_for(&i, &|_, _| -0.6, rooms, crate::times::ANY);
             parts += p.parts.len();
             puts += p.puts.len();
             most = most.max(p.parts.len());
@@ -1329,8 +1350,8 @@ mod tests {
                 l.sort();
                 l
             };
-            let before = holds(&furnished(&i, &|_, _| -0.6, rooms).p);
-            let after = holds(&plan_for(&i, &|_, _| -0.6, rooms));
+            let before = holds(&furnished(&i, &|_, _| -0.6, rooms, crate::times::ANY).p);
+            let after = holds(&plan_for(&i, &|_, _| -0.6, rooms, crate::times::ANY));
             assert!(before.iter().all(|b| after.contains(b)), "house {k}: something that holds things was moved");
         }
     }
@@ -1340,7 +1361,7 @@ mod tests {
         let shapes = |rooms: u32| {
             let mut n = [0; 3];
             for k in (0..1500).filter(|k| k % 3 != 0) {
-                let p = plan_for(&some(k), &|_, _| -0.6, rooms);
+                let p = plan_for(&some(k), &|_, _| -0.6, rooms, crate::times::ANY);
                 let passage = p.rooms.iter().any(|r| r.what == Use::Passage);
                 let across = !passage && !p.rooms.iter().any(|r| r.what == Use::Living);
                 n[if passage { 2 } else if across { 1 } else { 0 }] += 1;
@@ -1392,7 +1413,7 @@ mod tests {
         let mut h = 0xcbf2_9ce4_8422_2325u64;
         let mut put = |v: f32| h = (h ^ v.to_bits() as u64).wrapping_mul(0x100_0000_01b3);
         for k in 0..1500 {
-            let p = plan_for(&some(k), &|_, _| -0.6, rooms);
+            let p = plan_for(&some(k), &|_, _| -0.6, rooms, crate::times::ANY);
             for r in &p.rooms {
                 [r.lo.x, r.lo.y, r.hi.x, r.hi.y, r.storey as f32, r.what as u8 as f32].map(&mut put);
             }
@@ -1419,7 +1440,7 @@ mod tests {
         let mut bad = 0;
         for (k, rooms) in (0..1500).flat_map(|k| [(k, 1), (k, 2)]) {
             let i = some(k);
-            let p = plan_for(&i, &|_, _| -0.6, rooms);
+            let p = plan_for(&i, &|_, _| -0.6, rooms, crate::times::ANY);
             let (x, z) = (i.half.x - THICK, i.half.y - THICK);
             for q in p.parts.iter().filter(|q| q.stuff == INNER) {
                 for f in 0..4u32 {

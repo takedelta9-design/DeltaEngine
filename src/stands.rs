@@ -1,6 +1,7 @@
 // What stands along the streets of a city, in its parks and on its squares: lamps, traffic lights, names, trees, benches. Each place follows from the plan
-// and its number, so it is the same one every time. kit.rs has the shapes, downtown.rs draws them. Where a vehicle stands, the traffic says.
+// and its number, so it is the same one every time. kit.rs has the shapes, times.rs the years, downtown.rs draws them. Where a vehicle stands, the traffic says.
 use crate::kit::Kind;
+use crate::times::share;
 use crate::streets::{self, along, frame, inside, place, right, strip, walk, Laid, Level, Plan, STEP, UP};
 use glam::Vec2;
 use worldsim::city::{Build, City, Class, Ground, Street};
@@ -56,23 +57,23 @@ const OLD: [f32; 3] = [1.0, 0.56, 0.20];
 const BULB: [f32; 3] = [1.0, 0.70, 0.40];
 const GAS: [f32; 3] = [1.0, 0.68, 0.34];
 const OIL: [f32; 3] = [1.0, 0.58, 0.24];
-// what lights a street of that sort in that year, and how many metres lie between two. Oil at a few corners, gas from 1822, electric light from 1896: first
-// where most people go. The lanes burn gas until after the second war
+// what lights a street of that sort in that year, and how many metres lie between two: first where most people go (so many years later in the streets, and in
+// the lanes). Those burn gas until after the second war
 pub fn lit_by(class: Class, year: u16, name: u32) -> Option<(Kind, f32, [f32; 3])> {
     let turn = (hash(name ^ 0x11a7) % 24) as u16;
     let rank = match class { Class::Motorway | Class::Avenue => 0, Class::Street => 1, _ => 2 };
-    let from = |y: [u16; 3]| year >= y[rank] + turn;
-    if from([1950, 1962, 1972]) {
+    let from = |id: &str, later: [u16; 3]| year >= crate::times::find(id).unwrap().from + later[rank] + turn;
+    if from("street_lamp", [0, 12, 22]) {
         let light = if year < 1995 && turn > 8 || hash(name ^ 0x1a3b) % 4 == 0 { OLD } else { NEW };
         return Some(if rank == 0 { (Kind::LampTall, 30.0, light) } else { (Kind::LampLow, 23.0, light) });
     }
-    if from([1894, 1912, 1934]) {
+    if from("arc_lamp", [0, 18, 40]) {
         return Some((Kind::LampSwan, 26.0, BULB));
     }
-    if from([1816, 1826, 1842]) {
+    if from("gas_lamp", [0, 10, 26]) {
         return Some((Kind::LampGas, if rank == 0 { 24.0 } else { 27.0 }, GAS));
     }
-    (rank < 2 && from([1740, 1772, 0])).then_some((Kind::LampOil, 44.0, OIL))
+    (rank < 2 && from("oil_lamp", [0, 32, 0])).then_some((Kind::LampOil, 44.0, OIL))
 }
 
 impl Stands {
@@ -187,14 +188,16 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
     let mut d = Dice(key);
     let (wide, avenue) = (s.pave, s.class == Class::Avenue);
     let light = lit_by(s.class, year, s.name);
-    let old = year < 1922; // carts go here, not cars
     let end = |e: usize| if l.zebra[e] > 0.0 { l.stop(e) } else if e == 0 { l.from + 1.0 } else { l.to - 1.0 };
     let (a, b) = (end(0), end(1));
     let run = b - a;
     // (one sort of tree in the whole street; not every street has any)
     let name = hash(s.name ^ 0x7e33);
     let tree = [Kind::Tree0, Kind::Tree1, Kind::Tree0, Kind::Tree2][name as usize % 4];
-    let trees = wide > 2.7 && (avenue && year > 1845 || year > 1875 && name % 5 < 3);
+    // (what a street has all along it, it gets at once: this number of its own says in which year)
+    let one = (name >> 8 & 1023) as f32 / 1024.0;
+    let here = |id: &str| one < share(id, year);
+    let trees = wide > 2.7 && if avenue { here("street_tree") } else { one < share("street_tree", year - 30) && name % 5 < 3 };
     for x in [1.0f32, -1.0] {
         let mut side = Side { s, x, free: (a + 1.0, b - 1.0), taken: doors.iter().filter(|q| q.1 == x).map(|q| (q.0 - 1.3, q.0 + 1.3)).collect() };
         let up = |off: f32| if off < 0.4 { STEP } else { STEP + 0.012 + (UP - STEP - 0.012) * ((off - 1.35) / (wide - 1.35).max(0.1)).clamp(0.0, 1.0) };
@@ -221,11 +224,12 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
             lit.push(v);
         }
         // ---- what a street needs that lives with horses and carries its water home
-        if old {
+        if here("hitching_post") {
+            let goods = share("goods_at_the_door", year);
             for q in doors.iter().filter(|q| q.1 == x && q.2) {
                 let (one, e) = (d.next(), if d.next() < 0.5 { -1.0 } else { 1.0 });
-                if one < 0.62 && wide > 1.9 {
-                    put(o, &mut side, if one < 0.30 { Kind::Barrels } else { Kind::Crates }, q.0 + e * 2.7, wide - 0.42, 1.3, 0.0, d.of(0.9, 1.06), 0, (d.next() * 65535.0) as u32);
+                if one < 0.62 * goods && wide > 1.9 {
+                    put(o, &mut side, if one < 0.30 * goods { Kind::Barrels } else { Kind::Crates }, q.0 + e * 2.7, wide - 0.42, 1.3, 0.0, d.of(0.9, 1.06), 0, (d.next() * 65535.0) as u32);
                 }
                 if d.next() < 0.45 {
                     put(o, &mut side, Kind::Hitch, q.0 - e * 2.0, 0.42, 0.2, 0.0, 1.0, 0, 0);
@@ -233,15 +237,15 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
             }
             if run > 40.0 && wide > 1.9 && x > 0.0 && name % 3 == k as u32 % 3 {
                 let v = a + run * d.of(0.3, 0.7);
-                if d.next() < 0.6 || year > 1885 {
+                if d.next() < share("horse_trough", year) {
                     put(o, &mut side, Kind::Trough, v, 0.60, 1.2, 0.0, 1.0, 0, 0);
                 }
-                if year < 1905 {
+                if d.next() < share("street_pump", year) {
                     put(o, &mut side, Kind::Pump, v + 4.0, 0.95, 0.7, 0.0, 1.0, 0, 0);
                 }
             }
         }
-        if year >= 1965 && avenue && run > 60.0 && wide > 3.0 && d.next() < 0.55 {
+        if avenue && run > 60.0 && wide > 3.0 && d.next() < 0.55 * share("bus_shelter", year) {
             let v = if x > 0.0 { a + run * d.of(0.22, 0.34) } else { b - run * d.of(0.22, 0.34) };
             let own = (d.next() * 64.0) as u32;
             if put(o, &mut side, Kind::Shelter, v, 1.55, 2.4, 0.0, 1.0, 0, own) {
@@ -256,41 +260,41 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
                 let v = a + (i as f32 + 0.5) * step + d.of(-0.4, 0.4);
                 let size = d.of(0.80, 1.06) * if wide < 3.5 { 0.86 } else { 1.0 };
                 let (r, own) = (d.next(), (d.next() * 65535.0) as u32);
-                if d.next() < 0.92 && put(o, &mut side, tree, v, 0.95, 0.8, r * 6.28, size, colour([r, 0.0, 0.0]), own) && year > 1885 {
+                if d.next() < 0.92 && put(o, &mut side, tree, v, 0.95, 0.8, r * 6.28, size, colour([r, 0.0, 0.0]), own) && here("tree_grate") {
                     let (q, to) = side.at(v, 0.95);
                     o.put(Kind::Grate, q, level.at(q) + up(0.95) - 0.002, facing(to), 1.0, 0, 0, 0);
                 }
             }
         }
         // ---- the small things
-        for v in lit.iter().step_by(2).filter(|_| year >= 1932) {
+        for v in lit.iter().step_by(2).filter(|_| here("litter_bin")) {
             put(o, &mut side, Kind::Bin, v + 1.1, 0.6, 0.3, 0.0, 1.0, 0, 0);
         }
-        if wide > 3.4 && year >= 1858 {
+        if wide > 3.4 && here("street_bench") {
             for _ in 0..(run / 38.0) as usize {
                 let v = d.of(a, b);
                 let round = if d.next() < 0.5 { 0.0 } else { std::f32::consts::PI };
                 put(o, &mut side, Kind::Bench, v, 1.0, 1.0, round, 1.0, 0, 0);
             }
-            if year >= 1972 && d.next() < 0.55 {
+            if d.next() < 0.55 * share("bicycle_stand", year) {
                 let v = d.of(a, b);
                 put(o, &mut side, Kind::Bikes, v, 1.05, 1.1, 0.0, 1.0, 0, 0);
             }
         }
-        if strip(s) > 0.0 && year >= 1956 {
+        if strip(s) > 0.0 && here("parking_meter") {
             for i in 0..(run / 42.0) as usize {
                 put(o, &mut side, Kind::Meter, a + (i as f32 + d.of(0.3, 0.7)) * 42.0, 0.5, 0.25, std::f32::consts::PI, 1.0, 0, 0);
             }
         }
-        if year >= 1908 && d.next() < 0.45 {
+        if d.next() < 0.45 * share("hydrant", year) {
             let v = d.of(a, b);
             put(o, &mut side, Kind::Hydrant, v, 0.5, 0.3, 0.0, 1.0, 0, 0);
         }
-        if year >= 1930 && d.next() < 0.4 && wide > 2.4 {
+        if d.next() < 0.4 * share("cabinet", year) && wide > 2.4 {
             let v = d.of(a, b);
             put(o, &mut side, Kind::Cabinet, v, wide - 0.28, 0.8, 0.0, 1.0, 0, 0);
         }
-        if s.class == Class::Lane && x > 0.0 && year >= 1935 {
+        if s.class == Class::Lane && x > 0.0 && here("bollard") {
             for i in 0..(run / 3.2) as usize {
                 put(o, &mut side, Kind::Bollard, a + (i as f32 + 0.5) * 3.2, 0.3, 0.15, 0.0, 1.0, 0, 0);
             }
@@ -335,7 +339,7 @@ fn signals(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
 fn names(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
     let mut at: Vec<Vec<(u32, usize, usize)>> = vec![vec![]; c.nodes.len()];
     // (before, the baker on the corner was what one went by)
-    for (k, s) in c.streets.iter().enumerate().filter(|s| c.year >= 1840 && !matches!(s.1.class, Class::Footway | Class::Motorway) && s.1.pave > 1.2 && p.laid[s.0].to > p.laid[s.0].from + 0.1) {
+    for (k, s) in c.streets.iter().enumerate().filter(|s| c.year >= crate::times::find("street_name").unwrap().from && !matches!(s.1.class, Class::Footway | Class::Motorway) && s.1.pave > 1.2 && p.laid[s.0].to > p.laid[s.0].from + 0.1) {
         at[s.from as usize].push((s.name, k, 0));
         at[s.to as usize].push((s.name, k, 1));
     }
@@ -414,7 +418,7 @@ fn area(o: &mut Stands, a: &worldsim::city::Area, k: u32, level: &Level, year: u
                 if ok(q + out * 2.0, 0.6) && walk(q + out * 2.0, half, share) > 0.2 {
                     let p = back(q + out * 2.0);
                     o.put(Kind::Bench, p, up(p), turn(-out), 1.0, 0, 0, 0);
-                    if i % 2 == 0 && year >= 1932 {
+                    if i % 2 == 0 && share < crate::times::share("litter_bin", year) {
                         let p = back(q + out * 2.0 + Vec2::new(-out.y, out.x) * 1.7);
                         o.put(Kind::Bin, p, up(p), 0.0, 1.0, 0, 0, 0);
                     }
@@ -423,7 +427,7 @@ fn area(o: &mut Stands, a: &worldsim::city::Area, k: u32, level: &Level, year: u
         }
         Ground::Square => {
             // the market stands here: a pump in its middle as long as people need one
-            if year < 1905 && ok(Vec2::ZERO, 2.0) {
+            if share < crate::times::share("street_pump", year) && ok(Vec2::ZERO, 2.0) {
                 let p = back(Vec2::new(0.0, 1.5));
                 o.put(Kind::Pump, p, up(p), turn(Vec2::Y), 1.15, 0, 0, 0);
                 let p = back(Vec2::new(0.0, -2.0));
@@ -445,7 +449,7 @@ fn area(o: &mut Stands, a: &worldsim::city::Area, k: u32, level: &Level, year: u
                         }
                         let (p, r) = (back(q), d.next());
                         o.put(Kind::Tree0, p, up(p), r * 6.28, d.of(0.75, 0.95), colour([r, 0.0, 0.0]), (d.next() * 65535.0) as u32, 0);
-                        if year > 1885 {
+                        if share < crate::times::share("tree_grate", year) {
                             o.put(Kind::Grate, p, up(p), facing(way), 1.0, 0, 0, 0);
                         }
                     }
@@ -465,7 +469,7 @@ fn area(o: &mut Stands, a: &worldsim::city::Area, k: u32, level: &Level, year: u
             }
         }
         Ground::Sport => {
-            for s in [Vec2::new(-1.0, -1.0), Vec2::new(1.0, -1.0), Vec2::new(1.0, 1.0), Vec2::new(-1.0, 1.0)].into_iter().filter(|_| year >= 1955) {
+            for s in [Vec2::new(-1.0, -1.0), Vec2::new(1.0, -1.0), Vec2::new(1.0, 1.0), Vec2::new(-1.0, 1.0)].into_iter().filter(|_| share < crate::times::share("floodlight", year)) {
                 let q = s * (half * 0.9);
                 if ok(q, 0.5) {
                     let p = back(q);
@@ -498,7 +502,10 @@ fn behind(o: &mut Stands, c: &City, edge: &[Vec2], k: u32, level: &Level) {
         [Vec2::ZERO, Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y].iter().all(|n| inside(&round, p + *n * by)) && !areas.iter().any(|a| inside(&a.edge, p))
             && lots.iter().all(|l| { let q = Vec2::from_angle(-l.way).rotate(p - v2(l.at)).abs() - v2(l.yard); q.max_element() > by })
     };
-    let mut pump = c.year >= 1890;
+    // (`here`: this yard has that)
+    let own_one = (hash(k ^ 0x9d13) >> 8) as f32 / 16777216.0;
+    let here = |id: &str| own_one < share(id, c.year);
+    let mut pump = !here("well");
     let n = ((hi - lo) / 6.5).ceil();
     for i in 0..(n.x * n.y) as usize {
         let p = lo + (Vec2::new((i % n.x as usize) as f32, (i / n.x as usize) as f32) + Vec2::new(d.of(0.2, 0.8), d.of(0.2, 0.8))) * 6.5;
@@ -511,9 +518,9 @@ fn behind(o: &mut Stands, c: &City, edge: &[Vec2], k: u32, level: &Level) {
         if !pump && one < 0.2 {
             pump = true;
             o.put(Kind::Pump, p, y, r * 6.28, 1.0, 0, own, 0);
-        } else if c.year < 1955 && one < 0.09 {
+        } else if one < 0.09 * share("washing_line", c.year) {
             o.put(Kind::Line, p, y, r * 6.28, 1.0, 0, own, 0);
-        } else if c.year < 1920 && one < 0.14 {
+        } else if here("rain_barrel") && one < 0.14 {
             o.put(if r < 0.5 { Kind::Barrels } else { Kind::Crates }, p, y, r * 12.0, 1.0, 0, own, 0);
         } else {
             let old = c.year < 1940;
@@ -549,7 +556,7 @@ fn yard(o: &mut Stands, l: &worldsim::city::Lot, level: &Level, year: u16) {
     }
     // behind a house of old days hangs the washing
     let deep = yard.y - build.y;
-    if matches!(t.c[0], streets::G_EARTH | streets::G_SETTS) && matches!(l.build, Build::Terrace | Build::Mixed) && deep > 2.2 && yard.x > 2.6 && year < 1940 && d.next() < 0.4 {
+    if matches!(t.c[0], streets::G_EARTH | streets::G_SETTS) && matches!(l.build, Build::Terrace | Build::Mixed) && deep > 2.2 && yard.x > 2.6 && d.next() < 0.4 * crate::times::share("washing_line", year) {
         let p = back(Vec2::new(0.0, -build.y - deep * 0.55));
         o.put(Kind::Line, p, level.at(p) + UP, facing(Vec2::new(-s, c)), (yard.x / 2.3).min(1.0), 0, (d.next() * 65535.0) as u32, 0);
     }
@@ -602,12 +609,6 @@ mod tests {
     #[test]
     fn streets_have_what_their_year_has() {
         use crate::streets::{paving, Paving};
-        let first = |k: Kind| match k {
-            Kind::LampTall | Kind::LampLow => 1950, Kind::LampSwan => 1894, Kind::LampGas => 1816, Kind::LampOil => 1740,
-            Kind::SignalPost | Kind::SignalArm | Kind::WalkPost => worldsim::laid::LIGHTS, Kind::Meter => 1956, Kind::Hydrant => 1908, Kind::Cabinet => 1930, Kind::Bin => 1932,
-            Kind::Bikes => 1972, Kind::Shelter => 1965, Kind::NamePost => 1840, _ => 0,
-        };
-        let last = |k: Kind| match k { Kind::LampOil => 1870, Kind::LampGas => 1996, Kind::LampSwan => 1996, Kind::Hitch | Kind::Trough | Kind::Barrels | Kind::Crates => 1922, Kind::Pump => 1905, Kind::Line => 1940, _ => 9999 };
         for year in [1727, 1780, 1800, 1840, 1890, 1912, 1935, 1960, 2026] {
             let c = crate::plans::town_of(year);
             let level = Level::flat();
@@ -618,7 +619,10 @@ mod tests {
             let mut paved = std::collections::BTreeMap::new();
             c.streets.iter().for_each(|s| *paved.entry(paving(s, year)).or_insert(0) += 1);
             println!("{year}: {paved:?}, {} lamps, {n:?}", o.lamps.len());
-            assert!(n.keys().all(|k| (first(*k)..=last(*k)).contains(&year)), "{year}: {n:?}");
+            for k in n.keys() {
+                let t = crate::times::find(crate::kit::called(*k)).unwrap_or_else(|| panic!("{k:?} has no years in times.rs"));
+                assert!(t.share(year) > 0.0, "{k:?} stands in the streets of {year}");
+            }
             assert!((year < 1950) == p.laid.iter().all(|l| l.zebra == [0.0; 2]) && (year < 1890 || !paved.contains_key(&Paving::Earth)) && (year > 1890 || !paved.contains_key(&Paving::Asphalt)));
             assert!((year < 1790 || o.lamps.len() > 4) && (year > 1800 || paved.contains_key(&Paving::Earth)) && (year >= 1905 || n.contains_key(&Kind::Pump)));
             // and whoever drives comes through: nothing stands on the roadway
