@@ -229,7 +229,7 @@ const RENDERS: [Rgb; 11] = [[0.56, 0.51, 0.42], [0.54, 0.475, 0.345], [0.49, 0.4
 const CONCRETES: [Rgb; 4] = [[0.36, 0.35, 0.33], [0.30, 0.29, 0.27], [0.43, 0.41, 0.37], [0.39, 0.355, 0.30]];
 const METALS: [Rgb; 5] = [[0.56, 0.565, 0.56], [0.055, 0.060, 0.065], [0.36, 0.37, 0.38], [0.065, 0.115, 0.20], [0.17, 0.125, 0.085]];
 const FRAMES: [Rgb; 5] = [[0.60, 0.60, 0.58], [0.030, 0.032, 0.034], [0.15, 0.085, 0.045], [0.30, 0.31, 0.31], [0.045, 0.085, 0.065]];
-const LIMES: [Rgb; 8] = [[0.62, 0.60, 0.54], [0.57, 0.54, 0.46], [0.55, 0.485, 0.36], [0.53, 0.45, 0.385], [0.47, 0.49, 0.44], [0.60, 0.575, 0.50], [0.44, 0.415, 0.36], [0.51, 0.42, 0.30]];
+const LIMES: [Rgb; 12] = [[0.56, 0.43, 0.355], [0.42, 0.465, 0.49], [0.585, 0.485, 0.29], [0.37, 0.28, 0.205], [0.62, 0.60, 0.54], [0.57, 0.54, 0.46], [0.55, 0.485, 0.36], [0.53, 0.45, 0.385], [0.47, 0.49, 0.44], [0.60, 0.575, 0.50], [0.44, 0.415, 0.36], [0.51, 0.42, 0.30]];
 const OAKS: [Rgb; 4] = [[0.045, 0.031, 0.021], [0.080, 0.056, 0.037], [0.028, 0.024, 0.021], [0.135, 0.108, 0.082]];
 const RUBBLES: [Rgb; 4] = [[0.36, 0.33, 0.275], [0.30, 0.285, 0.26], [0.385, 0.345, 0.27], [0.275, 0.245, 0.215]];
 const GAY: [Rgb; 8] = [[0.13, 0.18, 0.24], [0.34, 0.17, 0.10], [0.40, 0.31, 0.16], [0.13, 0.22, 0.17], [0.27, 0.10, 0.085], [0.38, 0.39, 0.38], [0.17, 0.25, 0.27], [0.55, 0.53, 0.48]];
@@ -237,6 +237,13 @@ const WHITE: Rgb = [0.62, 0.61, 0.575];
 const IRON: Rgb = [0.022, 0.023, 0.025];
 const PALE: Rgb = [0.52, 0.49, 0.425];
 const COPPER: Rgb = [0.165, 0.30, 0.235];
+// the same colour a little lighter or darker, warmer or colder
+fn weathered(key: u32, c: u32, by: f32) -> u32 {
+    let mut d = Dice(key);
+    let (light, warm) = (1.0 + d.of(-by, by), 1.0 + d.of(-0.4, 0.4) * by);
+    let v = [0, 8, 16].map(|s| { let v = (c >> s & 255) as f32 / 255.0; v * v * light });
+    of([(v[0] * warm).min(0.9), v[1].min(0.9), (v[2] / warm).min(0.9)], c >> 24)
+}
 fn one<T: Copy>(d: &mut Dice, l: &[T]) -> T {
     l[((d.next() * l.len() as f32) as usize).min(l.len() - 1)]
 }
@@ -315,8 +322,14 @@ impl Maker<'_> {
         }
         let mut tag = self.n | kind << 20;
         if kind == WALLS {
-            // no window looks at a wall that stands against it
+            // no window looks at a wall that stands against it. Over the roof of the neighbour there are some again
             let out = [hi.z - self.l.half.1, -lo.z - self.l.half.1, hi.x - self.l.half.0, -lo.x - self.l.half.0];
+            let over = (0..4).filter(|f| out[*f] > -1.2 && self.by[*f] > 0.0).map(|f| (self.by[f] / self.l.high - 0.02).ceil() * self.l.high).filter(|y| *y > lo.y.max(0.0) + 0.1 && *y < hi.y - self.l.high * 0.9).fold(f32::MAX, f32::min);
+            if over < f32::MAX {
+                self.add(list, kind, lo, Vec3::new(hi.x, over, hi.z), inset, what);
+                self.add(list, kind, Vec3::new(lo.x, over, lo.z), hi, inset, what);
+                return;
+            }
             for f in 0..4 {
                 if out[f] > -1.2 && self.by[f] > lo.y.max(0.0) + (hi.y - lo.y.max(0.0)) * 0.25 {
                     tag |= 1 << (28 + f);
@@ -650,12 +663,12 @@ fn aged(l: &Lot, d: &mut Dice, now: u16) -> Style {
     let oak = of(one(d, &OAKS), WOOD);
     let boards = low == GATES && !timber && t < 0.3;
     let wall = if timber { if t < 0.18 { brick } else { lime } } else if boards { of(one(d, &[[0.13, 0.105, 0.08], [0.17, 0.145, 0.115], [0.085, 0.066, 0.05]]), WOOD) } else if grand && t < 0.4 { of(one(d, &STONES), ASHLAR) } else if t < if early { 0.38 } else { 0.18 } { rubble } else if t < if early { 0.86 } else { 0.62 } { lime } else { brick };
-    let clay = of(one(d, &[[0.235, 0.112, 0.074], [0.195, 0.098, 0.070], [0.27, 0.145, 0.095]]), SLATE);
-    let wood = of(one(d, &[[0.175, 0.145, 0.115], [0.125, 0.105, 0.088]]), SLATE);
-    let slate = of([0.105, 0.112, 0.125], SLATE);
+    let clay = of(one(d, &[[0.235, 0.112, 0.074], [0.195, 0.098, 0.070], [0.27, 0.145, 0.095], [0.145, 0.083, 0.064], [0.235, 0.158, 0.110]]), SLATE);
+    let wood = of(one(d, &[[0.175, 0.145, 0.115], [0.125, 0.105, 0.088], [0.205, 0.185, 0.160]]), SLATE);
+    let slate = of(one(d, &[[0.105, 0.112, 0.125], [0.080, 0.080, 0.088], [0.128, 0.112, 0.118], [0.108, 0.122, 0.112]]), SLATE);
     let c = d.next();
     let straw = now < 1885 && early && l.storeys < 3 && matches!(l.build, Terrace | Works | Villa | Storage) && c < 0.34;
-    let roof = if straw { of(one(d, &[[0.235, 0.20, 0.145], [0.185, 0.163, 0.13], [0.29, 0.245, 0.165]]), THATCH) } else if grand && c < 0.55 { slate } else if c < 0.56 && !grand && now < 1900 { wood } else { clay };
+    let roof = if straw { of(one(d, &[[0.235, 0.20, 0.145], [0.185, 0.163, 0.13], [0.29, 0.245, 0.165]]), THATCH) } else if c < 0.55 && grand || c > 0.80 && now > 1860 { slate } else if c < 0.56 && !grand && now < 1900 { wood } else { clay };
     let paint = of(one(d, &[[0.050, 0.080, 0.060], [0.115, 0.045, 0.035], [0.065, 0.085, 0.105], [0.16, 0.115, 0.07], [0.36, 0.34, 0.29]]), WOOD);
     let trim = if timber || boards { oak } else if low == SHOPS && t < 0.6 { paint } else if grand { of(PALE, ASHLAR) } else { of(WHITE, RENDER) };
     let shutters = !timber && !boards && d.next() < 0.55;
@@ -747,7 +760,9 @@ fn done_up(l: &Lot, now: u16) -> u16 {
 pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16, wares: &[Option<Wares>], around: &[u32]) -> Made {
     use Build::*;
     let mut d = Dice(l.key ^ 0x5eed);
-    let s = style(l, &mut d, now);
+    let mut s = style(l, &mut d, now);
+    // no two came out of one kiln, one pot or one quarry, and none has seen the same weather
+    (s.wall, s.roof) = (weathered(l.key ^ 0xc01a, s.wall, 0.15), weathered(l.key ^ 0xc01b, s.roof, 0.24));
     let front = done_up(l, now);
     let e = era(l.year);
     // it stands on the highest place of its ground: the land nowhere comes up through a floor
@@ -1294,7 +1309,8 @@ fn against(c: &City) -> Vec<[f32; 4]> {
         let (s, co) = l.way.sin_cos();
         let q = p - Vec2::new(l.at.0, l.at.1);
         (co * q.x + s * q.y).abs() <= l.half.0 && (-s * q.x + co * q.y).abs() <= l.half.1
-    }).map(|l| l.storeys as f32 * l.high).fold(0.0, f32::max);
+    // (an old house has a high roof on it)
+    }).map(|l| l.storeys as f32 * l.high + if l.storeys < 6 && l.year < 1930 { l.half.0.min(l.half.1).min(5.0) * 0.6 } else { 0.0 }).fold(0.0, f32::max);
     c.lots.iter().enumerate().map(|(k, l)| {
         let (s, co) = l.way.sin_cos();
         [0, 1, 2, 3].map(|f| {
@@ -1483,6 +1499,13 @@ mod tests {
                     }
                 }
                 assert!(p.tag >> 28 & 1 == 0, "building {k} has no windows to the street");
+            }
+            // (and over the neighbour's roof there are some)
+            let up = &f.main[f.of[k][0].start as usize..f.of[k][0].end as usize];
+            for s in (0..4).filter(|s| by[k][*s] < (l.storeys as f32 - 1.0) * l.high) {
+                let edge = |p: &&Piece| [p.hi[2] > l.half.1 - 0.1, p.lo[2] < -l.half.1 + 0.1, p.hi[0] > l.half.0 - 0.1, p.lo[0] < -l.half.0 + 0.1][s];
+                let top = up.iter().filter(|p| p.tag >> 20 & 255 == WALLS).filter(edge).max_by(|a, b| a.hi[1].total_cmp(&b.hi[1]));
+                assert!(top.is_none_or(|p| p.hi[1] < by[k][s] + l.high || p.tag >> (28 + s) & 1 == 0), "building {k}, side {s}: no window over the roof beside it");
             }
         }
         assert!(blind > 6, "{blind}");
