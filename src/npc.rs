@@ -524,6 +524,11 @@ fn host<'a>(player: &'a mut Scene, guest: &'a mut Option<Box<Guest>>, second: bo
         _ => &mut player.stage,
     }
 }
+// by a vehicle: its nose comes at the thighs and the hips, the rest follows
+pub fn thrown(s: &mut Scene, push: Vec3) {
+    s.world_shove(PART_PELVIS, push * 0.6, 0.12);
+    s.world_shove(PART_CHEST, push * 0.4, 0.12);
+}
 impl NpcManager {
     // The two players change places: what is done with `player` from here on is done with the second one, and once more to get back.
     // The things of the world go with them
@@ -985,9 +990,7 @@ impl NpcManager {
     pub fn ran_into(&mut self, id: u32, push: Vec3) {
         let n = self.npcs.iter_mut().find(|n| n.id == id).map(|n| { (n.hit_cd, n.goal) = (0.6, None); &mut n.scene });
         if let Some(s) = n.or(self.guest.as_mut().filter(|_| id == crate::driver::OTHER).map(|g| &mut g.scene)) {
-            // (its nose comes at the thighs and the hips, the rest follows)
-            s.world_shove(PART_PELVIS, push * 0.6, 0.12);
-            s.world_shove(PART_CHEST, push * 0.4, 0.12);
+            thrown(s, push);
         }
     }
 

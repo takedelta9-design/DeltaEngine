@@ -1,9 +1,9 @@
 // A player at the wheel or at the reins: from beside the door to the seat, what hands and feet ask for, and down again. How it goes is in drive.rs and
 // horses.rs, who says what else is on the streets is the traffic (traffic.rs), the camera is in ride.rs. Places count from the middle of the city.
-use crate::cars::{self, Hit, Make, Pull, Shown};
+use crate::cars::{self, Hit, Make, Pull, Shown, Struck};
 use crate::drive::{Around, Asks, Block, Rig};
 use crate::fleet::Bulk;
-use crate::horses::{Gait, Reins, Team};
+use crate::horses::{Gait, Reins, Team, HORN, PASSES};
 use glam::{Vec2, Vec3};
 
 // what hands and feet do in this picture
@@ -38,6 +38,7 @@ pub struct AtWheel {
     gas: f32,        // a picture ago
     held: f32,       // so long the brake has been held
     back: bool,      // it was pressed while the horses stood: they step backwards as long as it is held
+    passed: Vec<(u32, f32)>, // motor cars its horses have just seen go by, and for how long they do not count again
 }
 const GETS_ON: f32 = 0.9; // seconds
 // ---- where one sits, and where one gets on. (carform.rs has the same seats: a test there holds them together)
@@ -128,7 +129,7 @@ impl AtWheel {
             }
             _ => return None,
         };
-        Some(AtWheel { by: Rider::new(s.id, 0, left), drive, lamps: s.lamps & cars::HEAD, paint: s.paint, worn: s.worn, horn: 0.0, gas: 0.0, held: 0.0, back: false })
+        Some(AtWheel { by: Rider::new(s.id, 0, left), drive, lamps: s.lamps & cars::HEAD, paint: s.paint, worn: s.worn, horn: 0.0, gas: 0.0, held: 0.0, back: false, passed: vec![] })
     }
     pub fn make(&self) -> Make {
         match &self.drive { Drive::Engine(r) => r.make, Drive::Horses(t) => t.make }
@@ -173,6 +174,44 @@ impl AtWheel {
         hits.iter_mut().for_each(|x| x.vehicle = self.by.car);
         hits
     }
+    // It is free to move: a motor car, or something that a motor car can push
+    pub fn rig(&mut self) -> Option<&mut Rig> {
+        match &mut self.drive { Drive::Engine(r) => Some(r), _ => None }
+    }
+    // into another motor car that is free to move as well, number `id`
+    pub fn crash(&mut self, id: u32, o: &mut Rig, dt: f32) -> Option<Hit> {
+        let h = self.rig()?.crash(o, dt)?;
+        Some(Hit { vehicle: self.by.car, what: Struck::Vehicle(id), ..h })
+    }
+    // something of so many kilos ran into it
+    pub fn struck(&mut self, h: &Hit, kg: f32) {
+        match &mut self.drive {
+            Drive::Engine(r) => r.struck(h.at, h.way, h.speed, kg),
+            Drive::Horses(t) => {
+                let (ahead, right) = (h.way.dot(t.way()), h.way.dot(t.way().perp()));
+                let side = if ahead.abs() > right.abs() { (ahead > 0.0) as usize } else { 2 + (right > 0.0) as usize };
+                t.struck(h.speed * kg.min(t.weight()), side);
+            }
+        }
+    }
+    pub fn bolts(&self) -> bool {
+        matches!(&self.drive, Drive::Horses(t) if t.bolting())
+    }
+    // Horses see and hear what goes by: each motor car once, and every horn
+    pub fn hears<'a>(&mut self, near: impl Iterator<Item = &'a Shown>, horns: &[Vec2], dt: f32) {
+        let Drive::Horses(t) = &mut self.drive else { return };
+        let at = Vec2::new(t.at.x as f32, t.at.z as f32);
+        self.passed.iter_mut().for_each(|p| p.1 -= dt);
+        self.passed.retain(|p| p.1 > 0.0);
+        for s in near.filter(|s| s.make.engine() && s.speed.abs() > 3.0) {
+            let far = flat(s.at).distance(at);
+            if far < 9.0 && self.passed.iter().all(|p| p.0 != s.id) {
+                t.frighten(PASSES, far);
+                self.passed.push((s.id, 8.0));
+            }
+        }
+        horns.iter().for_each(|h| t.frighten(HORN, h.distance(at)));
+    }
     pub fn off(&mut self, free: &dyn Fn(Vec2) -> bool) -> bool {
         let gets = self.by.off(&self.shown(), free);
         if let (true, Drive::Horses(t)) = (gets, &mut self.drive) {
@@ -187,7 +226,7 @@ impl AtWheel {
 // another vehicle as something to run into
 pub fn block(b: &Bulk, s: &Shown) -> Block {
     let v = s.way() * s.speed;
-    Block { at: b.at.as_dvec2(), way: b.way, half: b.half, low: b.low, high: b.high, what: cars::Struck::Vehicle(s.id), holds: f32::MAX, vel: v }
+    Block { at: b.at.as_dvec2(), way: b.way, half: b.half, low: b.low, high: b.high, what: Struck::Vehicle(s.id), holds: f32::MAX, kg: s.make.sort().kg, vel: v }
 }
 
 #[cfg(test)]
@@ -234,7 +273,7 @@ mod tests {
         let mut at = AtWheel::new(&f.take(7).unwrap(), left, year).unwrap();
         let (mut t, mut on, mut off, mut fastest, mut stops) = (0.0f32, 4usize, 0.0f32, 0.0f32, false);
         while !at.by.gone() {
-            f.says(others(t), Vec2::ZERO, dt, &|_| 0.0);
+            f.says(others(t), &[Vec2::ZERO], dt, &|_| 0.0);
             let s = at.shown();
             let p = flat(s.at);
             while on + 1 < l.len() && (l[on].0 - p).dot(l[on].1) < 0.0 { on += 1 }

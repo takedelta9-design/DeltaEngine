@@ -11,19 +11,15 @@ mod cardraw;
 mod carform;
 mod carmesh;
 mod carold;
-#[allow(dead_code)] // (these four: the traffic and the player's hands on the wheel are not there yet)
 mod cars;
-#[allow(dead_code)]
 mod drive;
-#[allow(dead_code)]
 mod fleet;
-#[allow(dead_code)]
 mod horses;
 #[cfg(test)]
 mod parked;
-#[allow(dead_code)]
 mod steer;
 mod driver;
+mod joint;
 mod country;
 mod landmarks;
 mod walls;
@@ -86,7 +82,7 @@ mod tex;
 mod tour;
 mod today;
 mod towns;
-#[allow(dead_code)] // (until the town steps it)
+#[allow(dead_code)] // (its lists and pictures for tests)
 mod traffic;
 mod yards;
 mod gamepad;

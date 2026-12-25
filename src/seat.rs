@@ -439,8 +439,10 @@ impl Table<'_> {
             let g = self.npcs.guest.as_mut().unwrap();
             (g.eye, g.over) = (eye, over);
         }
+        let t = downtown::get();
         // (from a flight far away the people are left alone, unless somebody walks among them)
         if paused || !(self.me.walking || self.other.is_some() || self.me.pos.distance_squared(self.sc.world_hips()) < 160.0 * 160.0) {
+            if !paused { self.others_drive(&t, &mut came, dt) }
             return came;
         }
         if !self.me.walking {
@@ -453,11 +455,11 @@ impl Table<'_> {
         }
         came.ticked = true;
         // what they drive goes first, and they with it
-        let t = downtown::get();
         self.drives(&t, &mut came, dt);
         if self.second(|s| s.drives(&t, &mut came, dt)).is_none() {
             driver::left(1);
         }
+        self.others_drive(&t, &mut came, dt);
         driver::sit(t.as_deref(), self.me, self.sc);
         self.second(|s| driver::sit(t.as_deref(), s.me, s.sc));
         self.folk.tick(self.npcs, self.sc, self.st, dt, self.me.over());
@@ -485,8 +487,13 @@ impl Table<'_> {
     }
     // what they drive goes on, and those it runs into
     fn drives(&mut self, t: &Option<std::sync::Arc<downtown::Town>>, came: &mut Came, dt: f32) {
-        let hits = driver::step(t.as_deref(), self.me, self.sc, &driver::people(self.npcs), came, dt);
+        let hits = driver::step(t.as_deref(), self.me, self.sc, &driver::people(self.npcs, None), came, dt);
         driver::ran_into(&hits, self.npcs, self.folk, self.sc, self.me.who, came);
+    }
+    fn others_drive(&mut self, t: &Option<std::sync::Arc<downtown::Town>>, came: &mut Came, dt: f32) {
+        let eyes: Vec<Vec3> = std::iter::once(self.me.pos).chain(self.other.iter().map(|o| o.pos)).collect();
+        let hits = driver::go_on(t.as_ref(), &eyes, &driver::people(self.npcs, Some(&*self.sc)), self.folk.clock, dt);
+        driver::knocked(&hits, self.npcs, self.sc, came);
     }
     // what the step did to one of them, and the middle of their picture
     fn felt(&mut self, came: &mut Came, npc_hit: f32, dt: f32) {
