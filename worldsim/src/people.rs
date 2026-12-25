@@ -594,6 +594,7 @@ impl Sim<'_> {
         let same = d.luck(0.04);
         let id = self.all.len() as u32;
         self.all.push(Person { key, name, family, folk: folk as u8, woman, same, traits, born, died: ALIVE, cause: Cause::None, mother: NONE, father: NONE, partner: NONE, kids: vec![], home, from: NONE, busy: day, free: i32::MIN, birth: i32::MIN, moved: day, last: NONE, job: NONE, spell: 0, trade: 255, purse: 0.0, ill: i32::MIN, had: vec![], owns: vec![] });
+        self.went.push((day, id, home));
         self.homes[home as usize].who.push(id);
         self.living.push(id);
         id
@@ -635,6 +636,8 @@ impl Sim<'_> {
             let k = self.child(w, m, next);
             let q = &mut self.all[k as usize];
             (q.from, q.busy, q.moved) = (NONE, day, day);
+            // (born elsewhere: they come along on that day)
+            self.went.last_mut().unwrap().0 = day;
             next += 560 + d.below(900) as i32;
         }
         m
