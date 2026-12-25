@@ -6,12 +6,12 @@ use super::*;
 use crate::people::trades::TRADES;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Ways { family: bool, careful: bool, business: bool, houses: bool, steals: bool }
+pub(super) struct Ways { family: bool, careful: bool, business: bool, houses: bool, steals: bool, side: u32 }
 impl Ways {
     // one of all there are
     pub(super) fn of(k: u32) -> Ways {
         let b = |i: u32| hash(k.wrapping_mul(0x9E37_79B9) ^ i.wrapping_mul(7919)) % 100;
-        Ways { family: b(1) < 72, careful: b(2) < 60, business: b(3) < 55, houses: b(4) < 60, steals: b(5) < 30 }
+        Ways { family: b(1) < 72, careful: b(2) < 60, business: b(3) < 55, houses: b(4) < 60, steals: b(5) < 30, side: crate::people::doings::cards::key(["burglary", "robbery", "trade with a cart", "untaxed spirits"][b(6) as usize % 4]) }
     }
 }
 impl Sim<'_> {
@@ -68,23 +68,15 @@ impl Sim<'_> {
                 on(90, Buys(h));
                 on(100, Moves(h));
             }
-        } else if w.houses && q.purse > 1.5 && a < 75.0 {
-            if let Some((_, h)) = cheap(q.purse * 0.7, false) { on(120, Buys(h)) }
         }
-        if q.purse > 0.3 && self.in_debt(p) > 0.0 {
-            if let Some(x) = self.line.debts.iter().find(|x| x.who == p) { on(8, Repays(x.to, q.purse * 0.5)) }
-        } else if w.business && !leads && q.purse > 0.2 && self.in_debt(p) == 0.0 && !w.careful {
+        if w.business && !leads && q.purse > 0.2 && self.in_debt(p) == 0.0 && !w.careful {
             if let Some(x) = near.iter().copied().filter(|x| self.all[*x as usize].purse > 1.0).max_by(|a, b| tie(*a).total_cmp(&tie(*b)).then(b.cmp(a))) { on(30, Borrows(Side::Person(x), 0.4)) }
         }
-        // ---- what is not theirs
-        if w.steals && !near.is_empty() {
-            let way = crate::people::doings::cards::key("burglary");
-            for k in 0..2 {
-                let x = near[d.below(near.len())];
-                if self.all[x as usize].purse > 0.5 { on(200 + k * 40, Takes { way, of: Side::Person(x), much: 0.12 + 0.1 * d.f(), left: self.stays_behind(p, way, start + 200 + k * 40) }) }
-            }
-        }
         if !near.is_empty() && !w.steals { on(250, Helps(near[d.below(near.len())])) }
+        // ---- and what they do every year, like everybody whose time passes
+        let own = mine == p || mine == q.partner && mine != NONE;
+        let h = Habits { money: if w.houses && own && a < 75.0 { Money::Houses } else if leads && w.business { Money::Business } else { Money::Purse }, side: if w.steals { w.side } else { 0 }, ..Habits::default() };
+        o.extend(self.by_habit(p, h, start, start + YEAR));
         o
     }
 }

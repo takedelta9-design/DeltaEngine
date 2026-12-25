@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use worldsim::people::book::Book;
 use worldsim::people::fallen::{By, Fall};
-use worldsim::people::lineage::{Act, How, Line, Mine, Now, Played, What, FACE};
+use worldsim::people::lineage::{Act, Habits, How, Line, Mine, Now, Played, What, FACE};
 use worldsim::people::lives::Deed;
 
 static DAY: AtomicI32 = AtomicI32::new(0); // which day of the game it is, from 0
@@ -45,6 +45,9 @@ struct Family {
 enum Asks {
     Act(Act),
     After(usize, u32), // that player goes on as this one
+    Goes(usize, i32),  // time passes for them from that day on, and they live as they do
+    Stays(u32, i32),   // and it has stopped
+    So(u32, Habits),   // how they live
 }
 // The years in which nobody could be played, as they go by
 #[derive(Clone, Default, Debug)]
@@ -188,6 +191,28 @@ pub fn goes_on_as(player: usize, heir: u32) {
     is(&FAMILY).todo.push(Asks::After(player, heir));
     AGAIN.store(true, Relaxed);
 }
+// Time passes for this player from that morning of the game on, and they go on as they live. What comes of that is in the books once the day is `known`
+pub fn goes_by(player: usize, day: i32) {
+    is(&FAMILY).todo.push(Asks::Goes(player, date(day)));
+    AGAIN.store(true, Relaxed);
+}
+// and it stops on that one: what they would have done from then on by themselves they do not do
+pub fn stays(who: u32, day: i32) {
+    let mut f = is(&FAMILY);
+    f.todo.push(Asks::Stays(who, date(day)));
+    if let Some(l) = &mut f.line {
+        l.stays(who, date(day));
+    }
+}
+pub fn lives_so(player: usize, h: Habits) {
+    let Some(who) = me(player) else { return };
+    let mut f = is(&FAMILY);
+    f.todo.push(Asks::So(who, h));
+    if let Some(l) = &mut f.line {
+        l.lives_so(who, h);
+    }
+    f.mine.iter_mut().filter(|m| m.who == who).for_each(|m| m.habits = h);
+}
 // Nobody can be played: the years go by, on a thread. `years` says how far they are
 pub fn passes(player: usize) {
     if me(player).is_some() || years().is_some_and(|y| y.over.is_none()) {
@@ -285,6 +310,9 @@ fn look_up(l: &mut Played, day: i32, threads: usize) -> Option<Book> {
                 Asks::After(player, heir) => {
                     l.goes_on_as(player, heir);
                 }
+                Asks::Goes(player, from) => l.goes_by(player, from),
+                Asks::Stays(who, from) => l.line.stays(who, from),
+                Asks::So(who, h) => l.line.lives_so(who, h),
             }
         }
         let b = worldsim::threads(threads).install(|| l.morning(date(day)));

@@ -31,6 +31,7 @@ pub struct Line {
     pub now: Vec<Now>, // of each player
     pub lives: Vec<Life>,
     pub acts: Vec<Act>, // all that was done in all these lives, in the order of the days
+    pub habits: Vec<(u32, Habits)>, // of whoever has set them by hand (habits.rs)
 }
 
 impl Line {
@@ -164,7 +165,7 @@ impl<'a> Sim<'a> {
                 purse: self.purse_on(p, today), owes: now.in_debt(p), riches: now.riches(p), rank: now.rank(p), locked: now.locked(p, today),
                 warned: self.line.omens.iter().find(|o| o.who == p && (o.warns..=o.day).contains(&today)).map(|o| o.sign()),
                 lost_to: to.iter().map(|k| self.called(*k)).collect::<Vec<_>>().join(", "),
-                stop: self.next_morning(p, today), after,
+                habits: line.habits(p, today), company: now.company(p), sides: now.sides(p), stop: self.next_morning(p, today), after,
             }
         }).collect()
     }
@@ -250,6 +251,9 @@ pub struct Mine {
     pub rank: (usize, usize), // which place that gives them among all who are grown
     pub locked: Option<i32>,  // until when they are locked up, if they are
     pub warned: Option<&'static str>, // what threatens them, as far as it can be seen
+    pub habits: Habits,
+    pub company: Vec<(u32, String)>, // who likes to see them
+    pub sides: Vec<(u32, String)>,   // and what they could do for money beside their work
     pub after: Vec<(Heir, String)>,   // who comes after them, the first one first, and their names. None: everything would be lost
     pub lost_to: String,              // to whom it would go then
     pub stop: Option<Stop>,           // the next morning on which there is something to say to them, if it is of this year
@@ -291,6 +295,14 @@ impl Played {
     pub fn does(&mut self, a: Act) {
         self.line.does(a);
     }
+    // Time passes for this player from that morning on, and they go on as they live (habits.rs), until Line::stays
+    pub fn goes_by(&mut self, player: usize, from: i32) {
+        if let Some(Now::Plays(p)) = self.line.now.get(player).copied() {
+            let mut line = std::mem::take(&mut self.line);
+            self.living.at_new_year(|s| line.goes_by(s, p, from));
+            self.line = line;
+        }
+    }
     // Would anything come of it, and if not, why? (The year is worked out for it, as for everything here that asks for a day: that is work for a
     // thread of its own)
     pub fn would(&self, a: Act) -> Result<(), &'static str> {
@@ -310,7 +322,13 @@ impl Played {
         let then = until(&was, (&self.living.deeds, &self.living.falls), &mut self.line, today);
         // (what was done today is not in the book of this morning, but they know what is left in their purse)
         let all = if self.line.acts.iter().any(|a| a.day == today) { a_year(&was, self.did(), &self.line, today + 1) } else { then.clone() };
-        let m = Morning { signs: then.signs(today), refused: all.line.said.clone(), mine: all.mine(&was, &self.line, today), tales: then.still_told(today) };
+        let mut mine = all.mine(&was, &self.line, today);
+        // (time passes: what they will do by themselves counts for what is going to happen)
+        if self.line.acts.iter().any(|a| a.day > today) {
+            let ahead = a_year(&was, self.did(), &self.line, i32::MAX);
+            mine.iter_mut().for_each(|m| m.stop = ahead.next_morning(m.who, today));
+        }
+        let m = Morning { signs: then.signs(today), refused: all.line.said.clone(), mine, tales: then.still_told(today) };
         Some((self.living.book_of(&was, then, today)?, m))
     }
     // who would come after them if they died today, the first of them first. Nobody: everything would be lost
@@ -419,6 +437,9 @@ impl std::fmt::Display for Line {
         for l in &self.lives {
             writeln!(o, "life {} {} {} {} {} {} {} {} {} {}", l.player, l.who, l.came as u8, l.from, l.to, l.rich.0, l.rich.1, l.best.0, l.best.1, l.best.2)?;
         }
+        for (p, h) in &self.habits {
+            writeln!(o, "habit {p} {} {} {} {} {}", h.evenings[0], h.evenings[1], h.money as u8, h.side, h.often as u8)?;
+        }
         self.acts.iter().try_for_each(|a| writeln!(o, "act {a}"))
     }
 }
@@ -437,6 +458,7 @@ impl std::str::FromStr for Line {
                     "line" => (n::<u32>(&w, 1)? == RULES).then_some(())?,
                     "now" => o.now.push(match *w.get(1)? { "plays" => Now::Plays(n(&w, 2)?), "waits" => Now::Waits(n(&w, 2)?), "unborn" => Now::Unborn { since: n(&w, 2)?, key: n(&w, 3)? }, _ => return None }),
                     "life" => o.lives.push(Life { player: n(&w, 1)?, who: n(&w, 2)?, came: *[Came::First, Came::Heir, Came::Again].get(n::<usize>(&w, 3)?)?, from: n(&w, 4)?, to: n(&w, 5)?, rich: (n(&w, 6)?, n(&w, 7)?), best: (n(&w, 8)?, n(&w, 9)?, n(&w, 10)?) }),
+                    "habit" => o.habits.push((n(&w, 1)?, Habits { evenings: [n(&w, 2)?, n(&w, 3)?], money: *MONEYS.get(n::<usize>(&w, 4)?)?, side: n(&w, 5)?, often: n::<u8>(&w, 6)? != 0 })),
                     "act" => o.acts.push(l[3..].parse().ok()?),
                     _ => return None,
                 }

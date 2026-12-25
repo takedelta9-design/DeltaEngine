@@ -10,7 +10,7 @@ use super::ui_kit::{rgba, Rect, UiCtx};
 use super::{folk, today, towns};
 use glam::DVec2;
 use worldsim::people::book::{count, crowns, CROWNS};
-use worldsim::people::lineage::{How, Mine, Now, What, AGE};
+use worldsim::people::lineage::{Habits, How, Mine, Money, Now, What, AGE, MONEYS};
 
 const BRASS: [f32; 4] = super::ui_proto::BRASS;
 const NONE: u32 = u32::MAX;
@@ -33,6 +33,7 @@ impl Next {
 enum Page {
     Book,
     Lives, // all there have been
+    Live,  // how they live while time passes
     Passes(Option<i32>), // time, until that day or until something happens
     Wakes,
     Locked(i32), // up, until that day of the game
@@ -55,6 +56,8 @@ pub struct Family {
     day: i32, // of the game: the morning that is waited for
     from: i32, // since when time passes
     inside: bool, // they are locked up while it passes: nothing is worth stopping for
+    begun: i32, // the New Year until which it is known what they will do by themselves
+    so: Habits, // how they live, while it is being changed
     halt: Option<(i32, String)>, // the morning on which there is something to say to them, and what
 }
 // what is on a page: its head, what it says, and what can be chosen
@@ -88,7 +91,7 @@ fn place_of(n: usize) -> String {
 
 impl Family {
     pub fn new() -> Family {
-        Family { open: false, page: Page::Book, at: 0, show: 0.0, mouse: (-1.0, -1.0), now: None, was: None, how: None, chosen: NONE, asked: false, kept: true, day: 0, from: 0, inside: false, halt: None }
+        Family { open: false, page: Page::Book, at: 0, show: 0.0, mouse: (-1.0, -1.0), now: None, was: None, how: None, chosen: NONE, asked: false, kept: true, day: 0, from: 0, inside: false, begun: 0, so: Habits::default(), halt: None }
     }
     pub fn turn(&mut self, day: i32) {
         self.open = today::played();
@@ -101,6 +104,7 @@ impl Family {
         }
         let now = today::now(0);
         if let Some(m) = self.now.take_if(|m| now != Some(Now::Plays(m.who))) {
+            today::stays(m.who, self.day);
             self.was = Some(m);
             return true;
         }
@@ -133,6 +137,7 @@ impl Family {
         match self.page {
             Page::Book => today::mine(0).map_or(Shown { head: "NOBODY".into(), text: vec![(false, "The day is still being worked out.".into())], lines: vec!["Back".into()] }, |m| book(&m, &today::refused(0).iter().map(|r| r.1).collect::<Vec<_>>())),
             Page::Lives => Shown { head: "THOSE BEFORE YOU".into(), text: today::told().map_or(vec![(false, "...".into())], |t| t.lines().map(|l| (false, l.to_string())).collect()), lines: vec!["Back".into()] },
+            Page::Live => self.now.as_ref().map_or(Shown::default(), |m| lives(self.so, m)),
             Page::Passes(_) => Shown { head: date(self.day), text: vec![(false, "Time goes by.".into())], lines: vec![] },
             Page::Locked(until) => locked_up(until, self.now.as_ref()),
             Page::Wakes => wakes_up(self.day, self.halt.as_ref().filter(|h| h.0 <= self.day).map(|h| h.1.as_str()), self.now.as_ref()),
@@ -186,6 +191,14 @@ impl Family {
                 let arrived = self.day > self.from && (until.is_some_and(|u| self.day >= u) || !self.inside && (self.halt.as_ref().is_some_and(|h| h.0 <= self.day) || self.day >= self.from + 2 * 365));
                 if arrived {
                     (self.page, self.at) = (Page::Wakes, 0);
+                    today::me(0).into_iter().for_each(|who| today::stays(who, self.day));
+                    return None;
+                }
+                // (what they will do by themselves this year comes first: it can change what happens)
+                let year = today::new_year(self.day);
+                if self.begun != year && !self.inside && until != Some(self.day + 1) {
+                    self.begun = year;
+                    today::goes_by(0, self.day);
                     return None;
                 }
                 self.halt = self.now.as_ref().and_then(|m| m.stop.as_ref()).map(|s| (s.day - today::date(0), s.text.clone()));
@@ -200,7 +213,7 @@ impl Family {
     fn takes(&mut self, k: usize, s: &Shown) -> Do {
         match self.page {
             Page::Book => {
-                (self.from, self.at, self.inside) = (self.day, 0, false);
+                (self.from, self.at, self.inside, self.begun) = (self.day, 0, false, 0);
                 match s.lines.get(k).map_or("", |l| l.as_str()) {
                     SEES => {
                         today::does(0, What::Heeds, 0.0);
@@ -209,12 +222,23 @@ impl Family {
                     SATURDAY => self.page = Page::Passes(Some(self.day + 1 + (4 - today::week(today::date(self.day))).rem_euclid(7))),
                     HAPPENS => self.page = Page::Passes(None),
                     LIVES => self.page = Page::Lives,
+                    LIVE => (self.page, self.so) = (Page::Live, self.now.as_ref().map_or(Habits::default(), |m| m.habits)),
                     _ => self.open = false,
                 }
                 Do::Stay
             }
             Page::Lives => {
                 self.page = Page::Book;
+                Do::Stay
+            }
+            Page::Live => {
+                match self.now.as_ref().filter(|_| k + 1 < s.lines.len()) {
+                    Some(m) => self.so = other(self.so, k, m),
+                    None => {
+                        today::lives_so(0, self.so);
+                        (self.page, self.at) = (Page::Book, 0);
+                    }
+                }
                 Do::Stay
             }
             Page::Locked(until) => {
@@ -300,6 +324,7 @@ impl Family {
         if k.back && !self.ends() {
             match self.page {
                 Page::Lives => self.page = Page::Book,
+                Page::Live => return self.takes(n - 1, &s),
                 Page::Wakes => return self.takes(0, &s),
                 Page::Passes(_) => {} // (it stops by itself)
                 _ => self.open = false,
@@ -313,6 +338,7 @@ const SEES: &str = "See to it";
 const MORNING: &str = "Let time pass until tomorrow";
 const SATURDAY: &str = "Until Saturday";
 const HAPPENS: &str = "Until something happens";
+const LIVE: &str = "How you live";
 const LIVES: &str = "All the lives there have been";
 fn date(day: i32) -> String {
     worldsim::people::book::date(today::date(day)).to_uppercase()
@@ -324,6 +350,33 @@ fn wakes_up(day: i32, said: Option<&str>, m: Option<&Mine>) -> Shown {
         text.push((false, after(m)));
     }
     Shown { head: date(day), text, lines: vec!["Get up".into()] }
+}
+// What goes on by itself while time passes, a line for each
+fn lives(h: Habits, m: &Mine) -> Shown {
+    let named = |l: &[(u32, String)], k: u32| l.iter().find(|x| x.0 == k).map(|x| x.1.clone());
+    let with = |k: u32| if k == NONE { "at home".into() } else { named(&m.company, k).map_or("with somebody".into(), |n| format!("with {n}")) };
+    let mut lines = vec![format!("Evenings: {}", with(h.evenings[0])), format!("Other evenings: {}", with(h.evenings[1]))];
+    lines.push(format!("What is left over: {}", match h.money { Money::Purse => "stays in the purse", Money::Houses => "goes into houses", Money::Business => "goes into the business" }));
+    lines.push(format!("On the side: {}", named(&m.sides, h.side).unwrap_or("nothing".into())));
+    lines.push(format!("How often: {}", if h.often { "whenever there is something" } else { "now and then" }));
+    lines.push("Back".into());
+    Shown { head: "HOW YOU LIVE".into(), text: vec![(false, "This goes on by itself while time passes. Nobody marries, moves or sells anything without you.".into())], lines }
+}
+// the next one there is to choose, for that line
+fn other(mut h: Habits, line: usize, m: &Mine) -> Habits {
+    let next = |l: &[(u32, String)], k: u32, none: u32| l.get(l.iter().position(|x| x.0 == k).map_or(0, |i| i + 1)).map_or(none, |x| x.0);
+    match line {
+        0 | 1 => {
+            h.evenings[line] = next(&m.company, h.evenings[line], NONE);
+            if h.evenings[line] == h.evenings[1 - line] && h.evenings[line] != NONE {
+                h.evenings[line] = next(&m.company, h.evenings[line], NONE);
+            }
+        }
+        2 => h.money = MONEYS[(h.money as usize + 1) % MONEYS.len()],
+        3 => h.side = next(&m.sides, h.side, 0),
+        _ => h.often = !h.often,
+    }
+    h
 }
 fn locked_up(until: i32, m: Option<&Mine>) -> Shown {
     let mut text = vec![(true, format!("You are locked up. The doors open again on {}.", worldsim::people::book::date(today::date(until))))];
@@ -342,7 +395,7 @@ fn book(m: &Mine, no: &[&str]) -> Shown {
     }
     text.extend(no.iter().map(|t| (false, format!("Nothing came of it: {t}."))));
     text.push((true, after(m)));
-    let mut lines = [MORNING, SATURDAY, HAPPENS, LIVES, "Back"].map(String::from).to_vec();
+    let mut lines = [MORNING, SATURDAY, HAPPENS, LIVE, LIVES, "Back"].map(String::from).to_vec();
     if m.warned.is_some() {
         lines.insert(0, SEES.into());
     }
@@ -408,7 +461,7 @@ mod tests {
     use super::*;
     use worldsim::people::lineage::{Goes, Heir};
     fn mine(after: Vec<(Heir, String)>) -> Mine {
-        Mine { player: 0, who: 7, name: "Ada Holt".into(), age: 52, home: 3, job: NONE, locked: None, purse: 0.05, owes: 0.0, riches: 1.5, rank: (22, 6100), warned: None, after, lost_to: "her cousin".into(), stop: None }
+        Mine { player: 0, who: 7, name: "Ada Holt".into(), age: 52, home: 3, job: NONE, habits: Habits::default(), company: vec![(3, "Tom Reed".into()), (9, "Ann Lisle".into())], sides: vec![(5, "burglary".into())], locked: None, purse: 0.05, owes: 0.0, riches: 1.5, rank: (22, 6100), warned: None, after, lost_to: "her cousin".into(), stop: None }
     }
     fn heir(who: u32, years: f32, name: &str) -> (Heir, String) {
         (Heir { who, by: Goes::Children, years, gets: 1.5 }, name.into())
@@ -438,6 +491,22 @@ mod tests {
         let m = mine(vec![]);
         let over = childhood(&told, true, Some(Now::Plays(7)), Some(&m));
         assert!(over.head == "ADA HOLT" && over.lines == ["Go on as Ada Holt, 52 years old"] && over.text.len() == 12 && over.text[0].1.starts_with("1900"), "{over:?}");
+    }
+    // Every line goes round through all there is and comes back to where it was, and nobody has both evenings
+    #[test]
+    fn family_says_how_they_live() {
+        let m = one(vec![]);
+        let l = lives(Habits::default(), &m).lines;
+        assert!(l.len() == 6 && l[0] == "Evenings: at home" && l[3] == "On the side: nothing", "{l:?}");
+        for (line, many) in [(0, 3), (1, 3), (2, 3), (3, 2), (4, 2)] {
+            let mut h = Habits::default();
+            for k in 1..=many {
+                h = other(h, line, &m);
+                assert_eq!(h == Habits::default(), k == many, "line {line} after {k}: {h:?}");
+            }
+        }
+        let h = other(other(Habits::default(), 0, &m), 1, &m);
+        assert!(h.evenings == [3, 9] && lives(h, &m).lines[1] == "Other evenings: with Ann Lisle", "{h:?}");
     }
     #[test]
     fn family_counts() {

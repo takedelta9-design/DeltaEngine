@@ -27,6 +27,8 @@ fn world() -> Sim<'static> {
         let id = s.found((900.0, 1200.0), 0, NONE, 0, day);
         let mut d = s.dice(0x1a2d, 0, 0);
         s.ship(id, 0, 150, day, &mut d);
+        // (it burns in their very first year)
+        s.lives.minds.resize(s.all.len(), crate::people::lives::Mind::new());
         s.this_year();
         while s.year < 1890 - FIRST { s.goes_on() }
         s.keep()
@@ -258,7 +260,7 @@ fn what_is_done_against_the_law_comes_up() {
     let a = Act::new(from + 2, p, Works(f));
     l2.does(a);
     let mut before = y.was.clone();
-    let mut l3 = Line { now: vec![Now::Plays(p)], lives: line.lives[..1].to_vec(), acts: l2.acts.clone() };
+    let mut l3 = Line { now: vec![Now::Plays(p)], lives: line.lives[..1].to_vec(), acts: l2.acts.clone(), habits: vec![] };
     while before.now() + 2 * YEAR <= from { before = the_year(&before, (&[], &[]), &mut l3) }
     assert!(a_year(&before, (&[], &[]), &l2, from + 3).line.said.contains(&(a, "is locked up")));
 }
@@ -294,6 +296,40 @@ fn other_ways_by_hand() {
         }
     }
     assert!(n >= 2, "only {n} of them can be done here");
+}
+
+// While time passes they go on as they did. It is what they did on their own days, or what was said by hand, and it never decides what only the player
+// decides
+#[test]
+fn time_passes_as_they_live() {
+    use What::*;
+    let y = Year::new(world());
+    let day = y.first + 95;
+    let (mut line, p) = begins(&y.was, day);
+    assert_eq!(line.habits(p, day), Habits::default());
+    let s = &y.was;
+    let friend = s.living.iter().copied().find(|k| *k != p && s.place(*k) == s.place(p) && s.age(*k, day) >= 20.0 && s.all[*k as usize].died == ALIVE).unwrap();
+    (0..3).for_each(|k| line.does(Act::new(day + k * 7, p, Meets(friend))));
+    let h = line.habits(p, day + 20);
+    assert!(h.evenings == [friend, NONE] && h.side == 0, "{h:?}");
+    // ---- the acts of the rest of the year, and what is left of them when time stops
+    line.goes_by(&y.was, p, day + 20);
+    let own = |l: &Line| l.acts.iter().filter(|a| a.day >= day + 20).copied().collect::<Vec<Act>>();
+    assert!(own(&line).len() > 5 && own(&line).iter().all(|a| a.who == p && a.what == Meets(friend) && a.day < y.first + YEAR), "{:?}", own(&line));
+    line.stays(p, day + 90);
+    assert!(own(&line).iter().all(|a| a.day < day + 90) && !own(&line).is_empty());
+    // ---- by hand: everything there is, for somebody who can pay for it
+    let rich = s.living.iter().copied().filter(|k| s.all[*k as usize].died == ALIVE && (25.0..50.0).contains(&s.age(*k, day))).max_by(|a, b| s.all[*a as usize].purse.total_cmp(&s.all[*b as usize].purse)).unwrap();
+    for w in crate::people::doings::cards::ways().all.iter().filter(|w| w.there_in(s.year + 1)) {
+        for money in MONEYS {
+            let l = s.by_habit(rich, Habits { evenings: [friend, NONE], money, side: w.key, often: true }, day, y.first + YEAR);
+            assert!(l.iter().all(|a| a.day >= day && a.day < y.first + YEAR && matches!(a.what, Meets(_) | Repays(..) | Buys(_) | Puts(..) | Takes { .. } | Does { .. })), "{}: {l:?}", w.way);
+            assert!(l.iter().any(|a| matches!(a.what, Takes { way, .. } | Does { way, .. } if way == w.key)), "{}: nothing of it", w.way);
+        }
+    }
+    // ---- and a saved game keeps how they live
+    line.lives_so(p, h);
+    assert_eq!(line.to_string().parse::<Line>().unwrap().habits(p, day), h);
 }
 
 // The first life begins on the first morning of the game, not at New Year, and nobody who was up before that notices
@@ -504,7 +540,7 @@ fn a_line_is_the_same_every_time() {
     let read: Line = line.to_string().parse().unwrap();
     assert_eq!(read.to_string(), line.to_string());
     // half of it, put away and read again, and the other half with the same acts
-    let mut l = Line { lives: vec![], now: vec![], acts: vec![] };
+    let mut l = Line { lives: vec![], now: vec![], acts: vec![], habits: vec![(5, Habits { evenings: [7, NONE], money: Money::Houses, side: 9, often: true })] };
     let mut s = world();
     let start = s.now() + YEAR;
     l.first(&s, (&[], &[]), 2, start);

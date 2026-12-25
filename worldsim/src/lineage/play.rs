@@ -12,6 +12,7 @@ const HELP: &str = "day | week | month | year | wait (until something happens) |
 works <nr> | quits | opens <trade> | buys <house> | moves <house> | sells <house> | buys-firm <nr> | sells-firm <nr> | puts/draws <nr> <years' pay>
 meets/helps/wrongs/weds/kills <nr> | child | takes-in <nr> | names <nr> [nr] [nr] | pays/borrows/repays p<nr> <years' pay> | ways (to money, on both sides of the law)
 takes <way> p<nr>|f<nr> <years' pay> | does <way> <stake> | leads <nr> (a business somebody has led for you)
+how I live (what goes on while time passes) | evenings [nr] [nr] | money purse|houses|business | side <way>|nothing | often yes|no
 heeds (do something about what threatens you) | go on as <nr> (the day after a death) | quit";
 const MOST_LINES: usize = 8;
 
@@ -114,6 +115,8 @@ impl<'a> Game<'a> {
             ["for", "sale"] => self.for_sale(),
             ["trades"] => self.trades(),
             ["ways"] => self.ways(),
+            ["how", "i", "live"] => self.habits(),
+            ["evenings" | "money" | "side" | "often", ..] => self.lives_so(&w),
             ["go", "on", "as", n] => self.goes_on_as(n),
             _ => self.does(&said),
         };
@@ -136,6 +139,30 @@ impl<'a> Game<'a> {
     fn ways(&self) -> Vec<String> {
         let l: Vec<String> = cards::ways().all.iter().filter(|w| w.there_in(self.then.year)).map(|w| format!("{}{}", w.way.replace(' ', "-"), if w.law > 0 { format!(" ({})", cards::LAWS[w.law]) } else { String::new() })).collect();
         wrap(&l.join(", "))
+    }
+    fn habits(&self) -> Vec<String> {
+        let Some(p) = self.me() else { return vec![] };
+        let h = self.line.habits(p, self.today);
+        let with: Vec<String> = h.evenings.iter().filter(|q| **q != NONE).map(|q| self.who(*q)).collect();
+        vec![
+            format!("evenings: {}", if with.is_empty() { "at home".into() } else { with.join(", ") }),
+            format!("money: {}", match h.money { Money::Purse => "purse (it is kept)", Money::Houses => "houses (one whenever there is enough)", Money::Business => "business (half of what is over goes into it)" }),
+            format!("side: {}", cards::ways().by(h.side).map_or("nothing".into(), |w| format!("{}, {}", w.way, if h.often { "often" } else { "now and then" }))),
+        ]
+    }
+    // "evenings 12 99", "money houses", "side burglary", "often yes"
+    fn lives_so(&mut self, w: &[&str]) -> Vec<String> {
+        let Some(p) = self.me() else { return vec![] };
+        let mut h = self.line.habits(p, self.today);
+        match w {
+            ["evenings", l @ ..] => h.evenings = [0, 1].map(|k| l.get(k).and_then(|n| n.parse().ok()).filter(|q| (*q as usize) < self.then.all.len() && *q != p).unwrap_or(NONE)),
+            ["money", m] => h.money = match *m { "houses" => Money::Houses, "business" => Money::Business, _ => Money::Purse },
+            ["side", s] => h.side = Some(cards::key(&s.replace('-', " "))).filter(|k| cards::ways().by(*k).is_some()).unwrap_or(0),
+            ["often", y] => h.often = *y == "yes",
+            _ => return vec![format!("\"{}\"? (help)", w.join(" "))],
+        }
+        self.line.lives_so(p, h);
+        self.habits()
     }
     // ---- What can be done
     fn does(&mut self, said: &str) -> Vec<String> {
@@ -172,9 +199,14 @@ impl<'a> Game<'a> {
     // ---- Time: until that day, or until something happens. `loud`: only for what nobody would let pass
     pub(super) fn passes(&mut self, to: i32, loud: bool) -> Vec<String> {
         let mut o = vec![];
+        let long = to > self.today + 6;
         while self.today < to && o.is_empty() {
             let Some(p) = self.me() else { return self.years_pass() };
             let end = self.then.now() + YEAR;
+            if long {
+                self.line.goes_by(&self.was, p, self.today);
+                self.then = a_year(&self.was, (&[], &[]), &self.line, end);
+            }
             let next = self.then.halts(p, self.today).into_iter().find(|s| s.loud || !loud);
             // (a warning can be seen in the morning, everything else one knows on the next)
             let day = |s: &Stop| if s.text.starts_with("Take care") { s.day.max(self.today + 1) } else { s.day + 1 };
@@ -191,6 +223,10 @@ impl<'a> Game<'a> {
                 self.then = until(&self.was, (&[], &[]), &mut self.line, self.today);
             }
         }
+        if let Some(p) = self.me().filter(|_| long) {
+            self.line.stays(p, self.today);
+            self.then = a_year(&self.was, (&[], &[]), &self.line, self.today);
+        }
         let head = self.stands();
         o.insert(0, head[0].clone());
         let heirs: Vec<u32> = self.heirs().iter().map(|h| h.who).collect();
@@ -202,6 +238,7 @@ impl<'a> Game<'a> {
     }
     fn dies(&mut self, p: u32, mut o: Vec<String>) -> Vec<String> {
         let day = self.then.all[p as usize].died;
+        self.line.stays(p, day + 1);
         self.then = until(&self.was, (&[], &[]), &mut self.line, day + 1);
         self.today = day + 1;
         let e = self.then.line.ends.iter().rev().find(|e| e.who == p).unwrap().clone();
