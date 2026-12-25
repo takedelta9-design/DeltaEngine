@@ -336,6 +336,7 @@ impl Sim<'_> {
             let q = &mut self.all[self.living[k] as usize];
             q.purse = (q.purse * 0.985 + add).max(0.0);
         }
+        self.tells_wealth();
     }
     // What everybody wants and what there is of it, and the carrying from where there is plenty to where it is short
     fn market(&mut self) {
