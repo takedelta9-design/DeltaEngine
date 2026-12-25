@@ -745,7 +745,7 @@ impl Sim<'_> {
         }
     }
     // Which of the jobs of a business somebody does there: what they can, what they like, and what is asked for
-    // `from`: the day it is settled on, or the first on which they have time for it
+    // `from`: the day it is settled on
     fn roles(&mut self, c: &'static Cards, from: i32) {
         let nc = c.all.len();
         self.lives.want.resize(self.places.len() * nc, 1.0);
@@ -771,8 +771,8 @@ impl Sim<'_> {
                 let same = m.spell == spell && m.late == late && self.lives.role[spell as usize] >> shift & 15 != 15;
                 // hardly anything to do, and somebody else has too much
                 let idle = same && !boss && m.card != NO && self.lives.want[place * nc + m.card as usize] < 0.5 && d.f() < 0.12;
-                // who has learnt long enough is a hand like the others
-                let grown = if same && !boss && m.card != NO { c.all[m.card as usize].grows.as_ref().filter(|g| m.skill.iter().any(|s| s.card == m.card && s.years >= g.1)).and_then(|g| l.iter().position(|k| *k != NO && c.all[*k as usize].job == g.0)) } else { None };
+                // who has learnt long enough is a hand like the others (whoever is busy with something else on that day is so next time)
+                let grown = if same && !boss && m.card != NO && self.all[p as usize].busy <= from { c.all[m.card as usize].grows.as_ref().filter(|g| m.skill.iter().any(|s| s.card == m.card && s.years >= g.1)).and_then(|g| l.iter().position(|k| *k != NO && c.all[*k as usize].job == g.0)) } else { None };
                 if same && !idle && grown.is_none() {
                     continue;
                 }
@@ -780,9 +780,8 @@ impl Sim<'_> {
                 let card = l[nth];
                 let mut spell = spell;
                 if grown.is_some() {
-                    let day = from.max(self.all[p as usize].busy);
-                    self.stop(p, day, Why::Grew);
-                    self.start(p, f as u32, day, false);
+                    self.stop(p, from, Why::Grew);
+                    self.start(p, f as u32, from, false);
                     spell = self.all[p as usize].spell;
                     self.lives.role.resize(self.spells.len(), 255);
                     let m = &mut self.lives.minds[p as usize];
@@ -791,7 +790,7 @@ impl Sim<'_> {
                         let by = 1.0 - (1.0 - by) / (1.0 - m.knows(card));
                         m.learns(card, by, 0.0);
                     }
-                    self.mark(p, PRIDE, thing("work"), 0.3, day, NONE, &format!("had learnt long enough, and worked as {} from then on", c.all[card as usize].job), NONE);
+                    self.mark(p, PRIDE, thing("work"), 0.3, from, NONE, &format!("had learnt long enough, and worked as {} from then on", c.all[card as usize].job), NONE);
                 }
                 let r = &mut self.lives.role[spell as usize];
                 *r = *r & !(15 << shift) | (nth as u8) << shift;
