@@ -1,10 +1,9 @@
 // What is out of the ordinary today: who marries, who is buried, who moves house, what is being built and whose roof is mended. The book of the
 // day knows it (worldsim: people/ahead.rs); from that follow, for a whole day at once,
-//   - parts: who has something to do with it, from which hour on, where and in which clothes. folk.rs lays them over their ordinary day
+//   - parts: who has something to do with it, from which hour on, where and for what occasion. folk.rs lays them over their ordinary day
 //   - grounds: places under the sky where people stand for it, each with a spot for everybody
 //   - shows: what is to be seen of it (yards/works.rs). A thread makes that near the player; the picture only takes over what is ready
 // Everything comes from the book alone: whoever goes away and comes back finds the same day
-use crate::creator::cloth_dress::Dress;
 use crate::folk::{numbers, Deed, Do, ADULT};
 use crate::towns::{self, off, Plot, Solid, Towns};
 use crate::yards::{self, works};
@@ -18,6 +17,10 @@ use worldsim::people::trades::*;
 
 const NONE: u32 = u32::MAX;
 pub const GROUND: u32 = 1 << 29; // a Deed's house from here on is one of these places, not a building
+// what the day asks of somebody: nothing out of the ordinary, mourning, a wedding, their own or somebody else's
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Dress { #[default] Own, Black, Bride, Groom, Best }
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Kind { Site, Mend, Wedding, Burial, Dig, Load, Unload, Edge }
 #[derive(Clone, Debug)]

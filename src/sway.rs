@@ -44,7 +44,7 @@ pub fn check(st: &Studio, s: &mut Scene, styles: &str) {
             let part = PARTS.iter().position(|p| (p.1..p.2).contains(&t));
             if let (Some(part), 0) = (part, i % 10) {
                 let head = s.pose.t[s.d.bone("head")];
-                let mut near: [Vec<(Vec3, Vec3)>; 2] = [s.cloth.outside(), s.body.iter().copied().zip(s.d.normals(&s.body)).collect()];
+                let mut near: [Vec<(Vec3, Vec3)>; 1] = [s.body.iter().copied().zip(s.d.normals(&s.body)).collect()];
                 near.iter_mut().for_each(|l| l.retain(|q| (q.0 - head).length_squared() < 0.36 && q.0.y < head.y - 0.04));
                 for k in &pick {
                     for p in l[*k][6..].iter().map(|p| *p + head).filter(|p| p.y < head.y - 0.06) {
