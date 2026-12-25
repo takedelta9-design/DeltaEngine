@@ -651,27 +651,27 @@ impl Traffic {
         ((v2(q.at) + v2(o.at)) * 0.5, (v2(o.at) - v2(q.at)).normalize_or(v2(q.way)))
     }
     // the way into a yard: from the lane, round the corner, along the house and behind it
-    fn drive_in(&self, lot: u32, long: f32, wide: f32, r: f32) -> (Vec2, Vec2, Vec2, Vec2, f32) {
+    fn drive_in(&self, lot: u32, long: f32, r: f32) -> (Vec2, Vec2, Vec2, Vec2, f32) {
         let l = &self.city.lots[lot as usize];
         let g = self.net.gate(lot).unwrap();
         let (sn, cs) = l.way.sin_cos();
         let (a, n) = (Vec2::new(cs, sn), Vec2::new(-sn, cs));
-        let room = l.yard.0 - l.half.0;
-        let x = if room > wide * 0.5 + 0.35 { (l.half.0 + room * 0.5) * if hash(lot) & 1 == 0 { 1.0 } else { -1.0 } } else { 0.0 };
-        let mid = v2(l.at) + a * x;
+        let way = self.folk.drives[lot as usize].unwrap();
+        let mid = v2(l.at) + a * way.x;
         let (p, d) = self.net.lane_at(g.it, self.net.lane_by(g.it, (mid + n * (l.half.1 + 4.0)).into()));
         let (p, d) = (v2(p), v2(d));
         // where the two lines meet
         let c = d.perp_dot(n);
         let at = p + d * ((mid - p).perp_dot(n) / if c.abs() < 0.3 { 0.3 } else { c });
         let r = r.min((at.distance(mid + n * l.half.1) - 0.4).max(2.6));
-        (at, d, mid - n * (l.half.1 + long * (0.5 - REAR)), n, r)
+        // (behind the house, or beside it when there is not room enough)
+        (at, d, mid - n * (l.half.1 + long.min(way.deep) - long * (0.5 + REAR)), n, r)
     }
-    fn into_yard(&self, id: u32, lot: u32) -> (Vec2, Vec2, Vec2, Vec2, f32) { let c = &self.cars[id as usize]; self.drive_in(lot, c.long, c.wide, round(c.long)) }
+    fn into_yard(&self, id: u32, lot: u32) -> (Vec2, Vec2, Vec2, Vec2, f32) { let c = &self.cars[id as usize]; self.drive_in(lot, c.long, round(c.long)) }
     // And out of it again: round the corner nearer to the kerb, as far as there is room, so that its front stays on its own side. -> how far from the middle
     // of the lane it is then, and the way its hind wheels go
     fn drive_out(&self, lot: u32, long: f32, wide: f32, r: f32) -> (f32, Vec<Vec2>) {
-        let (x, d, end, _, r) = self.drive_in(lot, long, wide, r);
+        let (x, d, end, _, r) = self.drive_in(lot, long, r);
         let l = &self.net.lanes[self.net.gate(lot).unwrap().it as usize];
         let over = (r * r + (long * (0.5 + REAR)).powi(2)).sqrt() - r + wide * 0.5;
         let off = (over - l.wide * 0.5 - 0.15).min(self.net.half(l.road) - l.u.abs() - wide * 0.5 - 0.15).max(0.0);
@@ -689,9 +689,8 @@ impl Traffic {
     }
     // long and wide: some of those that can get in there
     fn sizes(&self, lot: u32) -> impl Iterator<Item = (f32, f32)> {
-        let l = &self.city.lots[lot as usize];
-        let room = l.yard.0 - l.half.0;
-        [(7.9, 2.42), (5.4, 2.0), (4.8, 1.85), (4.1, 1.72), (1.8, 0.9)].into_iter().filter(move |s| room > s.1 * 0.5 + 0.35)
+        let way = self.folk.drives[lot as usize];
+        [(7.9, 2.42), (5.4, 2.0), (4.8, 1.85), (4.1, 1.72), (1.8, 0.9)].into_iter().filter(move |s| way.is_some_and(|w| w.takes(s.1)))
     }
     // Two yards side by side can share the way in between the houses, and at a corner the ways into two of them can cross: then one at a time
     fn passage(&self, lot: u32) -> u32 { self.shares.get(&lot).copied().unwrap_or(lot) }
@@ -702,7 +701,7 @@ impl Traffic {
         for lot in lots {
             let g = self.net.lanes[self.net.gate(lot).unwrap().it as usize].clone();
             let Some((long, wide)) = self.sizes(lot).next() else { continue };
-            let (x, d, end, _, r) = self.drive_in(lot, long, wide, round(long));
+            let (x, d, end, _, r) = self.drive_in(lot, long, round(long));
             let into = bent(x - d * (r + 0.6), x, end, r);
             // (what lies in the lane is seen to there: `needs`)
             for p in into.iter().chain(&self.drive_out(lot, long, wide, round(long)).1).step_by(3).filter(|p| (**p - x).dot(right(d)) > g.wide * 0.5 + 0.3) {
@@ -729,11 +728,11 @@ impl Traffic {
         let yards: Vec<u32> = self.rooms.values().flatten().copied().collect();
         for lot in yards {
             let along = |l: Vec<Vec2>| Slide { legs: vec![(l, false)], leg: 0, at: 0.0, lane: 0, a: 0.0, b: 0.0, ask: None, free: f32::MAX, then: None };
-            let x = self.drive_in(lot, 1.8, 0.6, 2.4).0;
+            let x = self.drive_in(lot, 1.8, 2.4).0;
             let mut all: Vec<Vec2> = vec![];
             for (long, wide) in self.sizes(lot) {
                 let r = round(long);
-                let (x, d, end, _, r) = self.drive_in(lot, long, wide, r);
+                let (x, d, end, _, r) = self.drive_in(lot, long, r);
                 let (off, mut out) = self.drive_out(lot, long, wide, r);
                 // (once it is out it is over in the middle of its lane only a little later)
                 let last = out[out.len() - 1];
