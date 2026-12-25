@@ -153,7 +153,7 @@ keep_one_of!(Cause: None, Infancy, Fever, Accident, Childbirth, Drowned, Heart, 
 keep_one_of!(Kind: Wed, Move, Found, Taken, Came, End);
 keep_one_of!(Why: Still, Died, Old, Child, Moved, Closed, LetGo, Rose, Hurt, Afraid, Grew, Sacked, Quit);
 keep_one_of!(Ended: Open, Broke, NoHeir, Empty);
-keep_one_of!(Got: Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out, Razed);
+keep_one_of!(Got: Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out, Razed, Burnt);
 keep!(Person { key, name, family, folk, woman, same, traits, born, died, cause, mother, father, partner, kids, home, from, busy, free, birth, moved, last, job, spell, trade, purse, ill, had, owns });
 keep!(Home { key, place, from, to, who, plot, space, owner, since, free, rent, owed, leased, worth, built, notice });
 keep!(Deal { day, home, to, price, how });

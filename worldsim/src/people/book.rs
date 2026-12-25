@@ -415,7 +415,8 @@ impl Book {
     pub fn case(&self, k: u32) -> Ill {
         let c = |j: usize| self.d[self.at.case + j * self.cases + k as usize];
         let (a, b) = (c(2), c(3));
-        let day = (a & 0x1_ffff) as i32;
+        let from = self.strains[(a >> 17 & 16383) as usize].from;
+        let day = from + ((a as i32 - from) & 0x1_ffff);
         Ill { who: c(0), by: c(1), day, shows: day + (b & 63) as i32, ends: day + (b >> 6 & 255) as i32, strain: a >> 17 & 16383, how: b >> 14 & 15, dies: a >> 31 == 1, place: b >> 18 }
     }
     // the cases that are open on a day
@@ -1114,6 +1115,7 @@ impl Book {
                 Got::Given => vec![s("The parish gives it to "), who, s(".")],
                 Got::Fell => vec![s("It falls down.")],
                 Got::Razed => vec![s("It comes down: something else is built there.")],
+                Got::Burnt => vec![s("It burns down.")],
                 Got::Let => vec![who, s(format!(" rents it for {} a month.", month(d.price)))],
                 Got::Rent => {
                     let n = (0..i).rev().take_while(|k| rent(*k).is_some()).count();

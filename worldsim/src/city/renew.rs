@@ -46,6 +46,12 @@ impl Town {
         }
         o
     }
+    // has anything gone up since on the ground this is to stand on
+    pub fn built_on(&self, p: &Plan, day: i32) -> bool {
+        let z = size(p.form, day / 365 + FIRST);
+        let g = Rect { at: p.site.at, u: p.site.u, half: (p.wide.0 * 0.5 + z.side * 0.5, p.wide.1 * 0.5 + z.front) };
+        self.pieces[p.site.piece].houses.iter().map(|h| &self.houses[*h as usize]).any(|h| h.from == day && h.ground().meets(&g, 0.0))
+    }
     pub fn replace(&mut self, p: &Plan, day: i32) -> u32 {
         let ad = day / 365 + FIRST;
         p.gone.iter().for_each(|h| self.pulled_down(*h, day));
