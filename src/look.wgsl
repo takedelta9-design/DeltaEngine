@@ -15,6 +15,15 @@ fn fs_look(in: LV) -> @location(0) vec4<f32> {
     geo_n = normalize(in.n);
     cached_cl = 1.0;
     spom_amp = 0.0;
+    if (in.c.x > 0.5) {
+        // a river: the sky in it, a little uneven, dark where one looks down into it
+        let p = loc_of(in.rel).xz;
+        let far = 1.0 / (1.0 + dist * 0.03);
+        let n = normalize(vec3<f32>((vnoise(p * 0.7) - 0.5) * 0.10 * far, 1.0, (vnoise(p * 0.7 + 9.0) - 0.5) * 0.10 * far));
+        let r = reflect(d, n);
+        let fr = 0.02 + 0.98 * pow(1.0 - max(-dot(d, n), 0.0), 5.0);
+        return vec4<f32>(fogged(mix(vec3<f32>(0.020, 0.030, 0.026) * (sun_col() * max(g.sun.y, 0.0) + amb(n)), sky_air(normalize(vec3<f32>(r.x, max(r.y, 0.02), r.z)), 3), fr), dist, d), 1.0);
+    }
     return vec4<f32>(fogged(shade_ground(loc_of(in.rel), d, dist, -1.0, 1.0), dist, d), 1.0);
 }
 // A pale edge where somebody turns away from the eye, so that they stand off the ground seen from above; strongest at night, when

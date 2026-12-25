@@ -1,13 +1,10 @@
-// What stands in a city by the hundred (kit.rs): lamps, lights, signs, trees, cars. After city.wgsl.
+// What stands in a city by the hundred (kit.rs): lamps, lights, signs, trees. After city.wgsl.
 // what a surface is of: kit.rs has the same numbers
 const K_PAINT: u32 = 0u;
-const K_BODY: u32 = 1u;
 const K_GLASS: u32 = 2u;
 const K_STEEL: u32 = 3u;
 const K_DULL: u32 = 4u;
 const K_LAMP: u32 = 5u;
-const K_TAIL: u32 = 6u;
-const K_HEAD: u32 = 7u;
 const K_LEAF: u32 = 8u;
 const K_BARK: u32 = 9u;
 const K_SIGNAL: u32 = 10u;
@@ -120,12 +117,6 @@ fn fs_kit(in: KV) -> @location(0) vec4<f32> {
     var s = plain(in.col.rgb, n, 0.8);
     let night = lit_up();
     switch (kind) {
-        case 1u: {
-            // lacquer: a little metal in it, dust low down
-            let dust = (1.0 - smoothstep(0.15, 0.75, in.at.y)) * 0.35 + 0.06;
-            s = plain(mix(in.own, vec3<f32>(0.16, 0.145, 0.12), dust * (0.5 + 0.8 * vnoise(in.at.zy * 7.0))), n, mix(0.30, 0.7, dust));
-            s.coat = 1.0 - dust;
-        }
         case 2u: {
             s = plain(in.col.rgb, n, 0.05);
             s.coat = 1.0;
@@ -139,12 +130,13 @@ fn fs_kit(in: KV) -> @location(0) vec4<f32> {
             s.coat = burns;
             s.glow = in.own * (night * mix(9.0, 4.2 * (0.90 + 0.10 * vnoise(vec2<f32>(g.cam_pos.w * 5.0, f32(in.which.x) + in.p.x))), burns));
         }
-        case 6u: { s = plain(in.col.rgb, n, 0.15); s.coat = 1.0; }
-        case 7u: { s = plain(in.col.rgb * 0.8, n, 0.08); s.coat = 1.0; }
         case 8u: {
             let l = leafy(in.uv, in.which.x, dx, dy);
             let left = leaves_left(in.which.x);
-            if (l.x < 0.55 * (1.0 - left) || left <= 0.0) { discard; }
+            // (a spray seen from its edge would be a streak)
+            let edge = abs(dot(d, normalize(cross(dpdx(in.rel), dpdy(in.rel)) + vec3<f32>(0.0, 1.0e-9, 0.0))));
+            let thin = (1.0 - smoothstep(0.10, 0.34, edge)) * (1.0 - smoothstep(12.0, 40.0, dist));
+            if (l.x - thin < 0.55 * (1.0 - left) || left <= 0.0) { discard; }
             // an old leaf is yellow or brown
             let old = smoothstep(268.0, 300.0, g.year.x + f32((in.which.x >> 8u) & 255u) * 0.08);
             var c = in.col.rgb * (0.50 + 0.50 * l.y) * (0.78 + 0.44 * l.z);

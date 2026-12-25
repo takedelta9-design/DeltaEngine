@@ -165,6 +165,8 @@ fn city_light(s: Skin, rel: vec3<f32>, p: vec3<f32>, face: vec3<f32>, hills: f32
     // (streets are grey, not green: so is what they throw back)
     gi.up = luma(gi.up) * vec3<f32>(0.90, 0.86, 0.80);
     // (where the rays have looked round already, the map does not take away a second time)
+    // (between houses half of what comes down has been on their walls first: it is not as blue as the sky)
+    gi.down = mix(gi.down, luma(gi.down) * vec3<f32>(1.03, 0.98, 0.92), 0.25 + 0.40 * (1.0 - open));
     let sky_left = mix(mix(0.42, 1.0, open), 1.0, gi.w);
     let bounced = g.amb_gnd.rgb * ((1.0 - open) * 0.35 * (1.0 - gi.w));
     let around = amb_of(gi, s.n) * (s.ao * sky_left) + bounced * s.ao;

@@ -41,7 +41,7 @@ const SHOPS: u32 = 1;
 const LOBBY: u32 = 2;
 const DOOR: u32 = 3;
 const GATES: u32 = 4;
-const WALLS: u32 = 0;
+pub const WALLS: u32 = 0;
 const PLAIN: u32 = 1;
 const ROOF: u32 = 2;
 const SIGN: u32 = 3;
@@ -125,9 +125,9 @@ pub fn share(h: u32) -> f32 {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum What { None, Window, Shop, Door, Gate, Deck, Small, Balcony, Lobby }
+#[allow(dead_code)] // (the rooms behind it ask)
 #[derive(Clone, Copy, Debug)]
 pub struct Hole {
-    #[allow(dead_code)] // (the rooms behind it ask)
     pub half: f32, // half as wide as it is
     pub lo: f32,   // over the floor
     pub hi: f32,
@@ -1039,24 +1039,12 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16)
         CarPark => {
             m.walls(lo, hi, foot, top);
             m.parapet(lo, hi, top, 1.05, s.wall);
-            // the stairs in a tower at a corner, and cars on the top deck
+            // the stairs in a tower at a corner
             let t = Vec2::new(hw - 3.6, hd - 5.4);
             m.block(0, v3(t.x, top, t.y), v3(hw - 0.26, top + 3.4, hd - 0.26), s.trim);
             let c = sign_c(&mut m);
             let name = pick(&mut m, CARS);
             m.sign(v3(hw - 3.4, top - 0.6, hd), v3(hw - 0.4, top + 2.9, hd + 0.2), c, name, 0);
-            for row in [-0.62f32, 0.62] {
-                for i in 0..((hw * 2.0 - 2.0) / 2.6) as u32 {
-                    let p = Vec2::new(-hw + 2.2 + i as f32 * 2.6, row * hd);
-                    if m.d.next() < 0.55 && (p.x < t.x - 1.5 || p.y < t.y - 3.0) {
-                        let k = (m.d.next() * 4.99) as usize;
-                        let own = (m.d.next() * 65535.0) as u32;
-                        let c = colour(one(&mut m.d, &[[0.62, 0.62, 0.61], [0.012, 0.012, 0.014], [0.10, 0.105, 0.11], [0.32, 0.33, 0.34], [0.018, 0.045, 0.13], [0.28, 0.015, 0.014]]));
-                        let turn = if m.d.next() < 0.7 { 0.0 } else { std::f32::consts::PI };
-                        m.thing(crate::kit::CARS[k], p, top, turn, 1.0, c, own);
-                    }
-                }
-            }
         }
         Worship => {
             // a nave with a steep roof whose gable looks to the street, and a tower before it
@@ -1272,14 +1260,30 @@ pub fn facades(c: &City, level: &Level, names: u32) -> Facades {
     }
     o
 }
-// the walls round each storey, from the middle of the building, and which of its sides have no windows (within.rs divides what is between them)
-pub fn storeys(h: &House, main: &[Piece]) -> Vec<([Vec2; 2], [bool; 4])> {
-    (0..h.half[3] as u32).map(|j| {
-        let y = (j as f32 + 0.5) * h.half[2];
-        let size = |p: &Piece| (p.hi[0] - p.lo[0]) * (p.hi[2] - p.lo[2]);
-        let w = main.iter().filter(|p| (p.tag >> 20) & 255 == WALLS && p.lo[1] < y && p.hi[1] > y).max_by(|a, b| size(a).total_cmp(&size(b)));
-        w.map_or(([Vec2::new(-h.half[0], -h.half[1]), Vec2::new(h.half[0], h.half[1])], [false; 4]), |p| ([Vec2::new(p.lo[0], p.lo[2]), Vec2::new(p.hi[0], p.hi[2])], [28, 29, 30, 31].map(|f| p.tag >> f & 1 == 1)))
-    }).collect()
+// A piece of a building as the rays know it: a box (shape 0) or the prism of a roof (1), whose ridge runs along x, or across
+pub struct Form {
+    pub shape: usize,
+    pub lo: Vec3,
+    pub hi: Vec3,
+    pub across: bool,
+    pub tone: [f32; 3],
+}
+impl Facades {
+    pub fn forms(&self, k: usize) -> Vec<Form> {
+        let tone = |c: u32| [0, 8, 16].map(|s| { let v = (c >> s & 255) as f32 / 255.0; v * v });
+        self.main[self.of[k][0].start as usize..self.of[k][0].end as usize].iter().filter(|p| (0..3).all(|k| p.hi[k] - p.lo[k] > 0.5)).map(|p| {
+            // (a hand inside of what is drawn, or a wall would lie in its own shadow)
+            let (lo, hi) = (Vec3::from(p.lo) + Vec3::new(0.06, 0.0, 0.06), Vec3::from(p.hi) - Vec3::new(0.06, 0.05, 0.06));
+            let i = p.inset.map(|v| v as f32 / 65535.0);
+            let (x, z) = (i[0] + i[1], i[2] + i[3]);
+            let wall = p.tag >> 20 & 255 == WALLS;
+            let tone = tone(if wall { self.houses[k].col[0] } else { p.what[0] });
+            // what leans in on all sides is taken half as high
+            let shape = (z.max(x) > 0.9) as usize;
+            let hi = if shape == 0 && z.max(x) > 0.02 { Vec3::new(hi.x, (lo.y + hi.y) * 0.5, hi.z) } else { hi };
+            Form { shape, lo, hi, across: shape == 1 && x > z, tone }
+        }).collect()
+    }
 }
 // how much of each home and business is lit at that hour, 0 .. 127, + 128 where a screen runs. Four to a word
 pub fn lights(l: &[Home], hour: f32, year: u16) -> Vec<u32> {

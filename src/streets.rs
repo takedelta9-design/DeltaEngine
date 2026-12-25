@@ -1,11 +1,14 @@
 // The streets of a city, laid out of worldsim's `City`: roadways with their crown, kerbs with a step, pavements, crossings of any number of streets, the
-// ground of blocks, parks and squares, and where lamps, lights, trees, signs and parked cars stand. All of it is worked out once from the plan.
+// ground of blocks, parks and squares. What stands on it is in stands.rs. All of it is worked out once from the plan.
 //   A street has coordinates of its own: v metres along its line, u metres to the right of its middle. The surface carries them, so that streets.wgsl can
 //   paint lanes, zebra stripes, joints and wear by the pixel, as sharp from close by as from a roof.
 //   A crossing is what lies between the places where its streets still have their full width (`Laid`): kerbs run round its corners in an arc, the
-//   roadway closes over its middle. The points where a street ends and a crossing begins are the same ones, so there is no gap.
+//   roadway closes over its middle. The points where a street ends and a crossing begins are the same ones, so there is no gap. Crossings with too little
+//   street between them are one.
+//   Where nothing of the city goes on, a bank leads down to the land, or a wall to the water: so one walks in and out everywhere.
 use glam::{Vec2, Vec3};
-use worldsim::city::{Area, Build, City, Class, Ground, Lot, Street};
+use worldsim::city::{Area, City, Class, Ground, Lot, Street};
+use worldsim::laid;
 
 pub const STEP: f32 = 0.13; // a kerb over the gutter
 pub const UP: f32 = 0.17; // the ground of the blocks over the gutter: a pavement falls towards the kerb
@@ -21,8 +24,9 @@ pub const PAVEMENT: u32 = 3;
 pub const PATH: u32 = 4;
 pub const YARD: u32 = 5; // tag: which building's
 pub const AREA: u32 = 6; // tag: which area
-pub const EDGE: u32 = 7; // the side of a piece where the land lies lower
-pub const BLOCK: u32 = 8; // behind the houses
+pub const EDGE: u32 = 7; // the side of a piece where the land lies lower: nobody stands on it
+pub const BLOCK: u32 = 8; // what lies inside the blocks, round the grounds of the buildings
+pub const BANK: u32 = 9; // from the edge of the city down to the land
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -100,72 +104,82 @@ pub struct Level {
     lo: Vec2,
     n: (usize, usize),
     h: Vec<f32>,
+    land: Box<dyn Fn(Vec2) -> (f32, f32) + Send + Sync>,
 }
 const CELL: f32 = 24.0;
+const DECK: f32 = 0.9; // how high a street lies over the water at least, and so its quays
 impl Level {
     #[cfg(test)]
     pub fn flat() -> Level {
-        Level { lo: Vec2::ZERO, n: (1, 1), h: vec![0.0] }
+        Level { lo: Vec2::ZERO, n: (1, 1), h: vec![0.0], land: Box::new(|_| (0.0, 0.0)) }
     }
-    // land: the height at a place of the city; it lies between lo and hi
-    pub fn new(lo: Vec2, hi: Vec2, land: &(dyn Fn(Vec2) -> f32 + Sync)) -> Level {
+    // land: the height at a place of the city, and how high water stands there (0: none); the city lies between lo and hi
+    pub fn new(lo: Vec2, hi: Vec2, land: impl Fn(Vec2) -> (f32, f32) + Send + Sync + 'static) -> Level {
         let lo = (lo / CELL).floor() * CELL - Vec2::splat(CELL * 2.0);
         let n = ((hi - lo) / CELL).ceil() + 3.0;
         let n = (n.x as usize, n.y as usize);
-        let mut h = vec![0.0f32; n.0 * n.1];
-        let mut rows: Vec<(usize, &mut [f32])> = h.chunks_mut(n.0).enumerate().collect();
-        worldsim::each(&mut rows, |(j, row)| {
-            for (i, v) in row.iter_mut().enumerate() {
-                let mid = lo + Vec2::new(i as f32, *j as f32) * CELL;
-                *v = (0..25).map(|k| land(mid + Vec2::new((k % 5) as f32 - 2.0, (k / 5) as f32 - 2.0) * (CELL / 5.0))).sum::<f32>() / 25.0;
+        // the bare land, every few metres
+        const FINE: usize = 6;
+        let m = (n.0 * FINE, n.1 * FINE);
+        let place = |i: usize, j: usize| lo + (Vec2::new(i as f32, j as f32) + 0.5 - FINE as f32 * 0.5) * (CELL / FINE as f32);
+        let mut bare = vec![0.0f32; m.0 * m.1];
+        let mut rows: Vec<(usize, &mut [f32])> = bare.chunks_mut(m.0).enumerate().collect();
+        // (a street goes over the water, not through it)
+        worldsim::each(&mut rows, |(j, row)| row.iter_mut().enumerate().for_each(|(i, v)| { let (h, water) = land(place(i, *j)); *v = if water > h && water != 0.0 { water + DECK } else { h } }));
+        let mean = |i: usize, j: usize| (0..FINE * FINE).map(|k| bare[(j * FINE + k / FINE) * m.0 + i * FINE + k % FINE]).sum::<f32>() / (FINE * FINE) as f32;
+        let h = (0..n.0 * n.1).map(|k| mean(k % n.0, k / n.0)).collect();
+        let mut o = Level { lo, n, h, land: Box::new(land) };
+        // Where a hummock would come through it is lifted, there and as little as will do: whoever comes from the land has to get up to it
+        for k in 0..8 {
+            let mut up = vec![0.0f32; o.h.len()];
+            for j in 0..m.1 {
+                for i in 0..m.0 {
+                    let p = place(i, j);
+                    let gap = bare[j * m.0 + i] + 0.10 - o.at(p);
+                    if gap > 0.0 {
+                        let w = o.about(p);
+                        let gap = gap * if k < 7 { 0.5 } else { 1.0 } / w.iter().map(|w| w.1 * w.1).sum::<f32>();
+                        w.iter().for_each(|(c, w)| up[*c] = up[*c].max(gap * w));
+                    }
+                }
             }
-        });
-        let mut o = Level { lo, n, h };
-        // over whatever hummock comes nearest to showing through
-        let up = (0..n.0 * n.1 * 4).map(|k| { let p = lo + Vec2::new((k % (n.0 * 2)) as f32, (k / (n.0 * 2)) as f32) * (CELL * 0.5); land(p) - o.at(p) }).fold(0.0, f32::max).min(1.2);
-        o.h.iter_mut().for_each(|h| *h += up + 0.08);
+            o.h.iter_mut().zip(up).for_each(|(h, u)| *h += u);
+        }
         o
     }
-    // a surface without creases (a spline over the squares)
-    pub fn at(&self, p: Vec2) -> f32 {
+    // the bare land there
+    pub fn land(&self, p: Vec2) -> f32 {
+        (self.land)(p).0
+    }
+    // does water stand on it
+    pub fn wet(&self, p: Vec2) -> bool {
+        let (h, water) = (self.land)(p);
+        water > h && water != 0.0 || h < -0.3
+    }
+    // which of its points count there, and how much
+    fn about(&self, p: Vec2) -> [(usize, f32); 16] {
         let q = (p - self.lo) / CELL;
         let c = q.floor();
         let f = q - c;
         let w = |t: f32| { let u = 1.0 - t; [u * u * u / 6.0, (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0, (-3.0 * t * t * t + 3.0 * t * t + 3.0 * t + 1.0) / 6.0, t * t * t / 6.0] };
         let (a, b) = (w(f.x), w(f.y));
-        let h = |i: i32, j: i32| self.h[(c.y as i32 + j).clamp(0, self.n.1 as i32 - 1) as usize * self.n.0 + (c.x as i32 + i).clamp(0, self.n.0 as i32 - 1) as usize];
-        (0..4).map(|j| b[j] * (0..4).map(|i| a[i] * h(i as i32 - 1, j as i32 - 1)).sum::<f32>()).sum()
+        std::array::from_fn(|k| {
+            let (i, j) = (k % 4, k / 4);
+            ((c.y as i32 + j as i32 - 1).clamp(0, self.n.1 as i32 - 1) as usize * self.n.0 + (c.x as i32 + i as i32 - 1).clamp(0, self.n.0 as i32 - 1) as usize, a[i] * b[j])
+        })
+    }
+    // a surface without creases (a spline over the squares)
+    pub fn at(&self, p: Vec2) -> f32 {
+        self.about(p).iter().map(|(k, w)| self.h[*k] * w).sum()
     }
 }
 
-// ---- a street between its crossings
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Laid {
-    pub from: f32, // how far along its line the first crossing ends
-    pub to: f32,   // and where the second one begins
-    pub long: f32, // of the whole line
-    pub zebra: [f32; 2], // how wide the crossing for walkers is at each end; 0: there is none
-    pub lights: [bool; 2],
-}
-pub const STRIPES: u16 = 1950; // the year from which they are painted; before, people cross where they like
-pub const LIGHTS: u16 = 1928;
-pub const ZEBRA_OFF: f32 = 0.7; // from the end of a crossing of streets to the first stripe
-impl Laid {
-    // where people cross at that end, from .. to
-    pub fn walk(&self, end: usize) -> Option<(f32, f32)> {
-        let w = self.zebra[end];
-        (w > 0.0).then(|| if end == 0 { (self.from + ZEBRA_OFF, self.from + ZEBRA_OFF + w) } else { (self.to - ZEBRA_OFF - w, self.to - ZEBRA_OFF) })
-    }
-    // the line where cars wait, its middle
-    pub fn stop(&self, end: usize) -> f32 {
-        let by = if self.zebra[end] > 0.0 { ZEBRA_OFF + self.zebra[end] + 1.2 } else { 1.0 };
-        if end == 0 { self.from + by } else { self.to - by }
-    }
-    // how high the kerb is there: where people cross it is let down
-    fn kerb(&self, v: f32) -> f32 {
-        let drop = (0..2).filter_map(|e| self.walk(e)).map(|(a, b)| 1.0 - ((a - v).max(v - b) / 0.6).clamp(0.0, 1.0)).fold(0.0, f32::max);
-        STEP * (1.0 - 0.82 * drop)
-    }
+// ---- how streets, lanes and crossings lie is worked out once for everybody, in worldsim/src/laid.rs: who drives and walks asks the same
+pub use worldsim::laid::{lane, parting, strip, Arm, Laid};
+// how high the kerb is there: where people cross it is let down
+fn kerb(l: &Laid, v: f32) -> f32 {
+    let drop = (0..2).filter_map(|e| l.stripes(e)).map(|(a, b)| 1.0 - ((a - v).max(v - b) / 0.6).clamp(0.0, 1.0)).fold(0.0, f32::max);
+    STEP * (1.0 - 0.82 * drop)
 }
 fn v2(p: (f32, f32)) -> Vec2 {
     Vec2::new(p.0, p.1)
@@ -174,31 +188,13 @@ fn v2(p: (f32, f32)) -> Vec2 {
 pub fn right(d: Vec2) -> Vec2 {
     Vec2::new(-d.y, d.x)
 }
-pub fn long(s: &Street) -> f32 {
-    s.line.windows(2).map(|w| v2(w[0]).distance(v2(w[1]))).sum()
-}
 // where one is v metres along, which way it goes there, and by how much a corner of the line pulls its edges apart
 pub fn along(s: &Street, v: f32) -> (Vec2, Vec2, f32) {
-    let mut at = 0.0;
-    let n = s.line.len();
-    for k in 1..n {
-        let (a, b) = (v2(s.line[k - 1]), v2(s.line[k]));
-        let l = a.distance(b).max(1e-4);
-        if v <= at + l || k == n - 1 {
-            let d = (b - a) / l;
-            let p = a + d * (v - at);
-            // on a corner of the line: between the two ways
-            let other = if (v - at - l).abs() < 0.01 && k + 1 < n { v2(s.line[k + 1]) - b } else if (v - at).abs() < 0.01 && k > 1 { a - v2(s.line[k - 2]) } else { d };
-            let mid = (d + other.normalize_or(d)).normalize_or(d);
-            return (p, mid, 1.0 / mid.dot(d).max(0.5));
-        }
-        at += l;
-    }
-    (v2(s.line[0]), Vec2::X, 1.0)
+    let (p, d, k) = laid::along(s, v);
+    (v2(p), v2(d), k)
 }
 pub fn place(s: &Street, u: f32, v: f32) -> Vec2 {
-    let (p, d, k) = along(s, v);
-    p + right(d) * (u * k)
+    v2(laid::place(s, u, v))
 }
 // What a street is paved with. The best of its time lies where most people go, the lanes get it a lifetime later, and every street has its own turn
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -217,84 +213,8 @@ pub fn paving(s: &Street, year: u16) -> Paving {
     let old = year.saturating_sub((turn % 40) as u16);
     [Paving::Asphalt, Paving::Setts, Paving::Cobbles].into_iter().find(|p| old >= from[*p as usize - 1]).unwrap_or(Paving::Earth)
 }
-// how wide the strip beside each kerb is where cars stand
-pub const PARKED: f32 = 2.15;
-pub fn lane(s: &Street) -> f32 {
-    let n = (s.lanes[0] + s.lanes[1]).max(1) as f32;
-    (s.half * 2.0 - if s.parks { PARKED * 2.0 } else { 0.0 }) / n
-}
-// where the two directions part, from the middle of the street
-pub fn parting(s: &Street) -> f32 {
-    -s.half + if s.parks { PARKED } else { 0.0 } + lane(s) * s.lanes[1] as f32
-}
 pub fn crown(half: f32) -> f32 {
     (half * 0.02).min(0.12)
-}
-
-// ---- the lights of a crossing. Everybody asks here, streets.wgsl has the same: a minute goes round, first the streets along one line, then the others
-#[allow(dead_code)] // (nobody drives yet)
-pub const ROUND: f32 = 60.0;
-#[allow(dead_code)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Light { Red, Amber, Green }
-// k: the crossing; phase: 0 or 1 (`phase`); t: seconds
-#[allow(dead_code)]
-pub fn light(k: u32, phase: u32, t: f32) -> Light {
-    let own = (worldsim::grid::hash(k) & 63) as f32;
-    let t = (t + own + ROUND * 0.5 * phase as f32).rem_euclid(ROUND);
-    if t < 25.0 { Light::Green } else if t < 28.0 { Light::Amber } else { Light::Red }
-}
-// which half of the round is that of a street that leaves a crossing this way
-pub fn phase(first: Vec2, d: Vec2) -> u32 {
-    (first.dot(d).abs() < std::f32::consts::FRAC_1_SQRT_2) as u32
-}
-
-// ---- crossings
-#[derive(Clone, Copy)]
-struct Arm {
-    street: usize,
-    end: usize, // 0: the street begins here
-    d: Vec2,    // away from the crossing
-    half: f32,
-    pave: f32,
-    r: f32,     // of the kerb round its corners
-    long: f32,
-}
-// how round the kerb goes from one street to the next, `turn` apart: a tight corner would leave nothing of the pavement
-fn round(a: &Arm, b: &Arm, turn: f32) -> f32 {
-    a.r.min(b.r).min(0.45 * a.pave.min(b.pave).max(1.0) / (1.0 - (turn * 0.5).sin().abs()).max(0.01))
-}
-// Where a crossing ends on each street, so that its corners have room. arms: in the order they lie round it
-fn ends(arms: &[Arm]) -> Vec<f32> {
-    let n = arms.len();
-    let mut o = vec![0.5f32; n];
-    if n < 2 {
-        return vec![0.0; n];
-    }
-    for i in 0..n {
-        let j = (i + 1) % n;
-        let (a, b) = (&arms[i], &arms[j]);
-        let turn = (b.d.to_angle() - a.d.to_angle()).rem_euclid(std::f32::consts::TAU);
-        let (s, c) = turn.sin_cos();
-        if s.abs() < 0.35 && c < 0.0 {
-            // straight on: only a change of width
-            let t = (a.half + a.pave - b.half - b.pave).abs() * 1.2 + 0.5;
-            o[i] = o[i].max(t);
-            o[j] = o[j].max(t);
-            continue;
-        }
-        let s = if s.abs() < 0.17 { 0.17f32.copysign(s) } else { s };
-        let r = round(a, b, turn);
-        let q = r / (turn * 0.5).tan().abs().max(0.2);
-        let to = |x: f32, y: f32| (y + x * c) / s;
-        o[i] = o[i].max(to(a.half, b.half) + q).max(to(a.half + a.pave, b.half + b.pave));
-        o[j] = o[j].max(to(b.half, a.half) + q).max(to(b.half + b.pave, a.half + a.pave));
-    }
-    // no more than its part of a street
-    for (t, a) in o.iter_mut().zip(arms) {
-        *t = t.clamp(0.3, (a.long * 0.42).max(0.3));
-    }
-    o
 }
 // From a, going ta, round a corner to b, from where one would come going tb. r: of the arc round it; 0: a sharp one. And how round it came out
 const ROUNDS: usize = 9;
@@ -340,6 +260,8 @@ pub struct Plan {
     pub mesh: Mesh,
     pub signals: Vec<Signal>,
     pub blocks: Vec<Vec<Vec2>>, // what the pavements go round
+    pub cover: Cover,
+    rims: Vec<(Vec<Vec2>, bool)>, // the edges of its pieces; true: the piece lies to the right of whoever goes along
 }
 // one light: where it hangs and whom it is for
 #[derive(Clone, Copy, Debug)]
@@ -349,81 +271,50 @@ pub struct Signal {
     pub end: u8,
     pub phase: u32,
 }
-// the arms of every crossing, in the order they lie round it. on foot: only the paths, else only the streets
-fn arms(c: &City, on_foot: bool) -> Vec<Vec<Arm>> {
-    let mut o = vec![vec![]; c.nodes.len()];
-    for (k, s) in c.streets.iter().enumerate().filter(|s| (s.1.class == Class::Footway) == on_foot) {
-        let long = long(s);
-        for end in 0..2 {
-            let l = &s.line;
-            let d = if end == 0 { v2(l[1]) - v2(l[0]) } else { v2(l[l.len() - 2]) - v2(l[l.len() - 1]) };
-            let r = match s.class { Class::Motorway => 12.0, Class::Avenue => 5.5, Class::Street => 4.5, Class::Lane => 3.0, Class::Footway => 0.8 };
-            o[if end == 0 { s.from } else { s.to } as usize].push(Arm { street: k, end, d: d.normalize_or(Vec2::X), half: s.half, pave: if on_foot { 0.0 } else { s.pave }, r, long });
-        }
-    }
-    for l in &mut o {
-        l.sort_by(|a, b| a.d.to_angle().total_cmp(&b.d.to_angle()));
-    }
-    o
-}
 pub fn plan(c: &City, level: &Level) -> Plan {
-    let mut laid: Vec<Laid> = c.streets.iter().map(|s| { let l = long(s); Laid { from: 0.0, to: l, long: l, ..Default::default() } }).collect();
-    let mut signals = vec![];
-    let all = arms(c, false);
-    for (n, l) in all.iter().enumerate() {
-        for (a, t) in l.iter().zip(ends(l)) {
-            let s = &c.streets[a.street];
-            let o = &mut laid[a.street];
-            if a.end == 0 { o.from = t } else { o.to = o.long - t }
-            // people cross where streets meet, and where it is worth a light
-            let lights = c.nodes[n].lights;
-            if c.year >= STRIPES && l.len() > 2 && s.class != Class::Motorway && s.pave > 0.5 && a.long > 30.0 && (lights || s.class != Class::Avenue) {
-                o.zebra[a.end] = if s.class == Class::Avenue { 4.0 } else { 3.0 };
-            }
-            if lights && c.year >= LIGHTS && l.len() > 2 {
-                o.lights[a.end] = true;
-                signals.push(Signal { node: n as u32, street: a.street as u32, end: a.end as u8, phase: phase(l[0].d, a.d) });
-            }
-        }
-    }
-    // a path begins where the pavement ends
-    for (n, l) in arms(c, true).iter().enumerate() {
-        let t = ends(l);
-        for (a, t) in l.iter().zip(t) {
-            let out = all[n].iter().map(|r| { let turn = r.d.angle_to(a.d); if turn.cos() > 0.8 { 0.0 } else { (r.half + r.pave) / turn.sin().abs().max(0.4) } }).fold(0.0, f32::max);
-            let t = if all[n].is_empty() { t } else { out };
-            let o = &mut laid[a.street];
-            if a.end == 0 { o.from = t.min(o.long * 0.45) } else { o.to = o.long - t.min(o.long * 0.45) }
-        }
-    }
-    let blocks = blocks(c, &laid, &all);
-    let mut p = Plan { laid, mesh: Mesh::default(), signals, blocks };
+    let laid::Lay { laid, phase, clock, all, paths, meets } = laid::lay(c);
+    let ends = |k: usize| (0..2).map(move |e| (k, e));
+    let signals = (0..laid.len()).flat_map(ends).filter(|(k, e)| laid[*k].lights[*e]).map(|(k, e)| {
+        let s = &c.streets[k];
+        Signal { node: clock[if e == 0 { s.from } else { s.to } as usize], street: k as u32, end: e as u8, phase: phase[k][e] as u32 }
+    }).collect();
+    let mut p = Plan { laid, mesh: Mesh::default(), signals, blocks: vec![], cover: Cover::new(c), rims: vec![] };
     for k in 0..c.streets.len() {
         p.street(c, k, level);
     }
-    for k in 0..p.blocks.len() {
-        p.block(c, k, level);
+    // round which corner one gets from one street to the next
+    let mut corners = Corners::new();
+    for l in &meets {
+        p.crossing(c, l, level, &mut corners);
     }
-    for l in &all {
-        p.crossing(c, l, level);
+    for l in paths.iter().zip(&all).filter(|l| l.1.is_empty() && l.0.len() > 1).map(|l| l.0) {
+        p.crossing(c, l, level, &mut Corners::new());
     }
-    for l in arms(c, true).iter().zip(&all).filter(|l| l.1.is_empty() && l.0.len() > 1).map(|l| l.0) {
-        p.crossing(c, l, level);
-    }
+    let mut cover = Cover::new(c);
+    cover.add(&p.mesh, |k| k != EDGE);
+    p.blocks = blocks(c, &p.laid, &corners);
     for (k, l) in c.lots.iter().enumerate() {
         p.yard(l, k, level);
     }
     for (k, a) in c.areas.iter().enumerate() {
-        p.area(a, k, level);
+        p.area(a, k, level, &cover);
     }
+    for k in 0..p.blocks.len() {
+        p.block(c, k, level, &cover);
+    }
+    p.banks(level);
     p
 }
+type Corners = std::collections::HashMap<(usize, usize), ((usize, usize), Vec<Vec2>)>;
 // the points across a roadway, as parts of its half width
 const ACROSS: [f32; 5] = [-1.0, -0.5, 0.0, 0.5, 1.0];
 impl Plan {
     // a street from crossing to crossing
     fn street(&mut self, c: &City, k: usize, level: &Level) {
         let (s, l) = (&c.streets[k], self.laid[k]);
+        if l.to - l.from < 0.1 {
+            return;
+        }
         let path = s.class == Class::Footway;
         let mut rows: Vec<f32> = vec![l.from, l.to];
         let mut at = 0.0;
@@ -431,7 +322,7 @@ impl Plan {
             at += v2(w[0]).distance(v2(w[1]));
             rows.push(at);
         }
-        rows.extend((0..2).filter_map(|e| l.walk(e)).flat_map(|(a, b)| [a - 0.6, a, b, b + 0.6]));
+        rows.extend((0..2).filter_map(|e| l.stripes(e)).flat_map(|(a, b)| [a - 0.6, a, b, b + 0.6]));
         rows.retain(|v| *v >= l.from && *v <= l.to);
         rows.sort_by(f32::total_cmp);
         rows.dedup_by(|a, b| *a - *b < 0.05);
@@ -449,14 +340,13 @@ impl Plan {
         cols.windows(2).for_each(|w| m.band(&w[0], &w[1]));
         if path {
             for x in [-1.0f32, 1.0] {
-                let edge: Vec<Vec2> = rows.iter().map(|v| place(s, x * s.half, *v)).collect();
-                m.skirt(&edge, x < 0.0, level, id);
+                self.rims.push((rows.iter().map(|v| place(s, x * s.half, *v)).collect(), x < 0.0));
             }
             return;
         }
         for x in [-1.0f32, 1.0] {
             // the face of the kerb, its top, the pavement
-            let y = |v: f32| l.kerb(v);
+            let y = |v: f32| kerb(&l, v);
             let row = |m: &mut Mesh, u: f32, up: &dyn Fn(f32) -> f32, n: &dyn Fn(Vec2) -> Vec3, what: u32| -> Vec<u32> {
                 rows.iter().map(|v| {
                     let p = place(s, x * u, *v);
@@ -479,13 +369,12 @@ impl Plan {
                 let c2 = row(m, h + s.pave, &|_| UP, &flat, PAVEMENT);
                 join(m, a, b.clone());
                 join(m, b, c2);
-                let edge: Vec<Vec2> = rows.iter().map(|v| place(s, x * (h + s.pave), *v)).collect();
-                m.skirt(&edge, x < 0.0, level, id);
             }
+            self.rims.push((rows.iter().map(|v| place(s, x * (h + s.pave), *v)).collect(), x < 0.0));
         }
     }
     // what lies between the ends of streets that meet
-    fn crossing(&mut self, c: &City, arms: &[Arm], level: &Level) {
+    fn crossing(&mut self, c: &City, arms: &[Arm], level: &Level, round_it: &mut Corners) {
         // (it looks like the widest of them)
         let Some(first) = arms.iter().max_by(|a, b| a.half.total_cmp(&b.half)) else { return };
         let path = c.streets[first.street].class == Class::Footway;
@@ -507,22 +396,35 @@ impl Plan {
                 rim.push((pa + right(da) * (x * a.half), top + if path { 0.03 } else { crown(a.half) } * (1.0 - x * x)));
             }
             let (na, nb) = (right(da), -right(db));
-            let r = round(a, b, db.to_angle() - da.to_angle());
+            let r = laid::round(a, b, db.to_angle() - da.to_angle());
             let (kerb, r) = corner(pa + na * a.half, -da, pb + nb * b.half, -db, r);
             rim.extend(kerb[1..kerb.len() - 1].iter().map(|p| (*p, top)));
             let (far, _) = corner(pa + na * (a.half + a.pave), -da, pb + nb * (b.half + b.pave), -db, 0.0);
+            round_it.insert((b.street, b.end), ((a.street, a.end), far.iter().rev().copied().collect()));
             corners.push((kerb, far, na, nb, r, (a.pave, b.pave)));
         }
         // the roadway: a fan about its middle
         let m = &mut self.mesh;
         // (from where all of it can be seen: that is not always the middle of a crooked one)
         let mean = rim.iter().map(|r| r.0).sum::<Vec2>() / rim.len() as f32;
-        let line = &c.streets[first.street].line;
-        let node = v2(line[if first.end == 0 { 0 } else { line.len() - 1 }]);
+        let node = |a: &Arm| { let l = &c.streets[a.street].line; v2(l[if a.end == 0 { 0 } else { l.len() - 1 }]) };
         let seen = |p: Vec2| (0..rim.len()).map(|k| { let (a, b) = (rim[k].0, rim[(k + 1) % rim.len()].0); (a - p).perp_dot(b - p) / a.distance(b).max(0.05) }).fold(f32::MAX, f32::min);
-        let mid = (0..=6).map(|k| mean.lerp(node, k as f32 / 6.0)).max_by(|a, b| seen(*a).total_cmp(&seen(*b))).unwrap();
+        let mid = arms.iter().map(node).flat_map(|n| (0..=6).map(move |k| mean.lerp(n, k as f32 / 6.0))).max_by(|a, b| seen(*a).total_cmp(&seen(*b))).unwrap();
         let high = top + if path { 0.03 } else { arms.iter().map(|a| crown(a.half)).fold(0.0, f32::max) };
         let what = if path { PATH } else { CROSSING };
+        let flat: Vec<Vec2> = rim.iter().map(|r| r.0).collect();
+        if seen(mid) < 0.0 {
+            // several crossings in one, round a corner: from no place can one see all of it
+            for t in triangles(&flat).into_iter().flat_map(|t| cells(t, v2(first.d), LONG)) {
+                let q = t.map(|p| {
+                    // (its height comes from the nearest points of the rim, so that it meets them)
+                    let (mut sum, mut all) = (0.0, 0.0);
+                    for (r, y) in &rim { let w = 1.0 / (r.distance_squared(p) + 1e-4).powi(2); sum += w * y; all += w; }
+                    m.put(Vec3::new(p.x, level.at(p) + sum / all, p.y), Vec3::Y, p, what | id)
+                });
+                m.three(q[0], q[2], q[1]);
+            }
+        } else {
         // one ring half way, or the land would show between far points
         let hub = m.put(Vec3::new(mid.x, level.at(mid) + high, mid.y), Vec3::Y, mid, what | id);
         let ring: Vec<u32> = rim.iter().map(|(p, y)| { let q = mid.lerp(*p, 0.5); m.put(Vec3::new(q.x, level.at(q) + (high + y) * 0.5 + 0.01, q.y), Vec3::Y, q, what | id) }).collect();
@@ -532,7 +434,11 @@ impl Plan {
             m.three(hub, ring[j], ring[k]);
             m.four(ring[k], ring[j], edge[j], edge[k]);
         }
+        }
         if path {
+            for (kerb, ..) in corners {
+                self.rims.push((kerb, true));
+            }
             return;
         }
         for (kerb, far, na, nb, r, pave) in corners {
@@ -544,6 +450,7 @@ impl Plan {
             let face: Vec<u32> = (0..n).map(|k| put(m, kerb[k] + way(k) * 0.02, STEP, side(k), KERBS)).collect();
             m.band(&face, &foot);
             if pave.0.min(pave.1) <= KERB {
+                self.rims.push((far, true));
                 continue;
             }
             let rows: Vec<Vec<u32>> = [(0.02, KERBS), (KERB, KERBS), (KERB, PAVEMENT)].map(|(o, w)| (0..n).map(|k| put(m, kerb[k] + way(k) * o, STEP, Vec3::Y, w)).collect()).into();
@@ -559,7 +466,7 @@ impl Plan {
             m.band(&rows[1], &rows[0]);
             m.band(&half, &rows[2]);
             m.zip(&out, &half);
-            m.skirt(&far, true, level, id);
+            self.rims.push((far, true));
         }
     }
     // the ground that belongs to a building
@@ -575,30 +482,225 @@ impl Plan {
         let rows: Vec<Vec<u32>> = (0..=n.1).map(|j| (0..=n.0).map(|i| put(m, i, j)).collect()).collect();
         rows.windows(2).for_each(|w| m.band(&w[0], &w[1]));
         let edge: Vec<Vec2> = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0f32)].iter().map(|q| { let q = Vec2::new(q.0 * l.yard.0, q.1 * l.yard.1); v2(l.at) + Vec2::new(c * q.x - s * q.y, s * q.x + c * q.y) }).collect();
-        m.skirt(&edge, true, level, 0);
+        self.rims.push((edge, true));
     }
-    // a park, a square, water: cut into pieces no larger than the land asks for
-    fn area(&mut self, a: &Area, k: usize, level: &Level) {
+    // a park, a square, a railway: cut into pieces no larger than the land asks for
+    fn area(&mut self, a: &Area, k: usize, level: &Level, streets: &Cover) {
         let edge: Vec<Vec2> = a.edge.iter().map(|p| v2(*p)).collect();
-        let down = if a.ground == Ground::Water { -0.6 } else { UP };
+        if edge.len() < 3 {
+            return;
+        }
+        let (_, way, _) = frame(a);
+        let rail = a.ground == Ground::Rail;
         let m = &mut self.mesh;
-        for t in triangles(&edge) {
-            for t in split(t, 16.0) {
-                let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + down, p.y), Vec3::Y, p, AREA | (k as u32) << 8));
-                m.three(q[0], q[2], q[1]);
+        for t in triangles(&edge).into_iter().flat_map(|t| cells(t, way, if rail { 6.0 } else { 16.0 })) {
+            // (a river has its own water: world.rs. What the city lays is for ponds, where the land knows of none)
+            if a.ground == Ground::Water && level.wet((t[0] + t[1] + t[2]) / 3.0) {
+                continue;
             }
+            let q = t.map(|p| {
+                // rails lie in the street where one goes across them
+                let up = if a.ground == Ground::Water { -0.6 } else if rail && streets.near(p, 0.8) { -0.04 } else { UP };
+                m.put(Vec3::new(p.x, level.at(p) + up, p.y), Vec3::Y, p, AREA | (k as u32) << 8)
+            });
+            m.three(q[0], q[2], q[1]);
         }
         let mut round = edge.clone();
         round.push(edge[0]);
-        m.skirt(&round, signed(&edge) > 0.0, level, 0);
+        if a.ground != Ground::Water {
+            self.rims.push((round, signed(&edge) > 0.0));
+        }
+    }
+    // it lies a little under the grounds of the buildings
+    fn block(&mut self, c: &City, k: usize, level: &Level, streets: &Cover) {
+        let edge = std::mem::take(&mut self.blocks[k]);
+        let wet: Vec<&Area> = c.areas.iter().filter(|a| a.ground == Ground::Water).collect();
+        let m = &mut self.mesh;
+        let mut rim: std::collections::HashMap<[[i32; 2]; 2], [Vec2; 2]> = Default::default();
+        for t in triangles(&edge).into_iter().flat_map(|t| cells(t, Vec2::X, 8.0)) {
+            let mid = (t[0] + t[1] + t[2]) / 3.0;
+            // (nor over a street that has no crossing with those round it)
+            if wet.iter().any(|a| inside(&a.edge, mid)) || t.iter().any(|p| level.wet(*p)) || streets.has(mid) {
+                continue;
+            }
+            let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, p, BLOCK));
+            m.three(q[0], q[2], q[1]);
+            for i in 0..3 {
+                let e = [t[i], t[(i + 1) % 3]];
+                let e2 = e.map(|p| { let p = (p * 50.0).round(); [p.x as i32, p.y as i32] });
+                if rim.remove(&[e2[1], e2[0]]).is_none() {
+                    rim.insert(e2, e);
+                }
+            }
+        }
+        // (where it breaks off at the water)
+        let mut open: Vec<_> = rim.into_iter().collect();
+        open.sort_by_key(|e| e.0);
+        self.rims.extend(open.into_iter().map(|e| (e.1.to_vec(), true)));
+        self.blocks[k] = edge;
+    }
+    // where nothing goes on beyond an edge: down to the land, so gently that one can walk there; to the water a wall
+    fn banks(&mut self, level: &Level) {
+        let (all, m) = (&mut self.cover, &mut self.mesh);
+        all.add(m, |k| k != EDGE);
+        for (edge, left) in std::mem::take(&mut self.rims) {
+            let ring = edge.len() > 3 && edge[0].distance(edge[edge.len() - 1]) < 0.01;
+            let top = |p: Vec2| level.at(p) + UP;
+            // the foot of the bank that begins at p and goes that way
+            let foot = |p: Vec2, n: Vec2| {
+                let mut d = 1.0;
+                for _ in 0..4 {
+                    d = ((top(p) - level.land(p + n * d)) * 2.1).clamp(0.45, 12.0);
+                }
+                let (q, mid) = (p + n * d, p + n * d * 0.5);
+                let low = level.land(q) - 0.05;
+                (Vec3::new(mid.x, ((top(p) + low) * 0.5).max(level.land(mid) + 0.03), mid.y), Vec3::new(q.x, low, q.y))
+            };
+            let mut last: Option<Vec2> = None;
+            let mut first: Option<Vec2> = None;
+            let fan = |m: &mut Mesh, p: Vec2, a: Vec2, b: Vec2| {
+                // (round an outer corner)
+                let turn = a.angle_to(b);
+                if (if left { turn } else { -turn }) < 0.02 {
+                    return;
+                }
+                let parts = (turn.abs() / 0.6).ceil() as usize;
+                let hub = m.put(Vec3::new(p.x, top(p), p.y), Vec3::new(a.x + b.x, 2.0, a.y + b.y), p, BANK);
+                let rows: Vec<[u32; 2]> = (0..=parts).map(|k| { let n = Vec2::from_angle(turn * k as f32 / parts as f32).rotate(a); let (x, y) = foot(p, n); [x, y].map(|q| m.put(q, Vec3::new(n.x, 2.0, n.y), Vec2::new(q.x, q.z), BANK)) }).collect();
+                for w in rows.windows(2) {
+                    let (a, b) = if left { (w[1], w[0]) } else { (w[0], w[1]) };
+                    m.three(hub, a[0], b[0]);
+                    m.four(a[0], a[1], b[1], b[0]);
+                }
+            };
+            for w in edge.windows(2).filter(|w| w[0].distance(w[1]) > 0.02) {
+                let n = right((w[1] - w[0]).normalize_or(Vec2::X)) * if left { -1.0 } else { 1.0 };
+                let parts = (w[0].distance(w[1]) / 6.0).ceil().max(1.0) as usize;
+                for k in 0..parts {
+                    let (p, q) = (w[0].lerp(w[1], k as f32 / parts as f32), w[0].lerp(w[1], (k + 1) as f32 / parts as f32));
+                    let out = (p + q) * 0.5 + n * 0.6;
+                    // (with water under both sides of it: a bridge, and how far along)
+                    let over = if level.wet(p - n * 0.5) && level.wet(q - n * 0.5) { 1.0 + (p.dot(right(n)) + 4096.0).rem_euclid(1024.0) } else { 0.0 };
+                    let quad = |m: &mut Mesh, a: [Vec3; 2], b: [Vec3; 2], n: Vec3, what: u32| {
+                        let [a0, a1, b0, b1] = [a[0], a[1], b[0], b[1]].map(|v| m.put(v, n, if what == EDGE { Vec2::new(over, v.y - top(Vec2::new(v.x, v.z)) + UP) } else { Vec2::new(v.x, v.z) }, what));
+                        if left { m.four(b0, a0, a1, b1) } else { m.four(a0, b0, b1, a1) }
+                    };
+                    let hi = [p, q].map(|p| Vec3::new(p.x, top(p), p.y));
+                    if all.has(out) {
+                        // (the next piece may lie a hand lower)
+                        let low = hi.map(|v| v - Vec3::Y * 0.14);
+                        quad(m, hi, low, Vec3::new(n.x, 0.0, n.y), EDGE);
+                        last = None;
+                        continue;
+                    }
+                    if level.wet(p + n * 1.5) || level.wet(q + n * 1.5) {
+                        let low = [p, q].map(|p| Vec3::new(p.x, level.land(p).min(level.land(p + n * 0.5)) - 0.4, p.y));
+                        quad(m, hi, low, Vec3::new(n.x, 0.0, n.y), EDGE);
+                        last = None;
+                        continue;
+                    }
+                    let (a, b) = (foot(p, n), foot(q, n));
+                    let slope = |a: Vec3, b: Vec3| { let d = b - a; Vec3::new(n.x * -d.y, Vec2::new(d.x, d.z).dot(n).max(0.01), n.y * -d.y) };
+                    quad(m, hi, [a.0, b.0], slope(hi[0], a.0), BANK);
+                    quad(m, [a.0, b.0], [a.1, b.1], slope(a.0, a.1), BANK);
+                    if k == 0 {
+                        match last { Some(l) => fan(m, p, l, n), None if first.is_none() && p == edge[0] => first = Some(n), _ => {} }
+                    }
+                    last = (k + 1 == parts).then_some(n);
+                }
+            }
+            if let (true, Some(a), Some(b)) = (ring, last, first) {
+                fan(m, edge[0], a, b);
+            }
+        }
     }
 }
-// Every street has two sides: whoever walks along one with the houses at the right hand and turns right at each crossing comes back round the block
-fn blocks(c: &City, laid: &[Laid], arms: &[Vec<Arm>]) -> Vec<Vec<Vec2>> {
+// what lies where, by squares
+pub const FEET: f32 = 8.0;
+pub struct Feet(std::collections::HashMap<(i32, i32), Vec<[u32; 3]>>);
+impl Feet {
+    pub fn of(m: &Mesh) -> Feet {
+        let mut o = Feet(Default::default());
+        for t in m.i.chunks(3).filter(|t| m.v[t[0] as usize].tag & 255 != EDGE) {
+            let q = [0, 1, 2].map(|k| { let a = m.v[t[k] as usize].at; Vec2::new(a[0], a[2]) });
+            let (a, b) = ((q[0].min(q[1]).min(q[2]) / FEET).floor(), (q[0].max(q[1]).max(q[2]) / FEET).floor());
+            (a.x as i32..=b.x as i32).for_each(|i| (a.y as i32..=b.y as i32).for_each(|j| o.0.entry((i, j)).or_default().push([t[0], t[1], t[2]])));
+        }
+        o
+    }
+    // the highest piece there that is not above `most`: how high, and its tag
+    pub fn under(&self, m: &Mesh, p: Vec2, most: f32) -> Option<(f32, u32)> {
+        let c = (p / FEET).floor();
+        self.0.get(&(c.x as i32, c.y as i32))?.iter().filter_map(|t| {
+            let [a, b, c] = t.map(|k| Vec3::from(m.v[k as usize].at));
+            let flat = |v: Vec3| Vec2::new(v.x, v.z);
+            let (u, v, w) = (flat(b - a), flat(c - a), p - flat(a));
+            let d = u.perp_dot(v);
+            if d.abs() < 1e-7 {
+                return None;
+            }
+            let (s, t2) = (w.perp_dot(v) / d, u.perp_dot(w) / d);
+            (s >= -1e-4 && t2 >= -1e-4 && s + t2 <= 1.0002).then(|| (a.y + (b.y - a.y) * s + (c.y - a.y) * t2, m.v[t[0] as usize].tag))
+        }).filter(|h| h.0 <= most).max_by(|a, b| a.0.total_cmp(&b.0))
+    }
+    pub fn top(&self, m: &Mesh, p: Vec2, most: f32) -> Option<f32> {
+        self.under(m, p, most).map(|t| t.0)
+    }
+}
+// which places have ground of the city, to half a metre
+pub struct Cover {
+    pub lo: Vec2,
+    n: (usize, usize),
+    bits: Vec<u64>,
+}
+impl Cover {
+    fn new(c: &City) -> Cover {
+        let all = c.streets.iter().flat_map(|s| &s.line).chain(c.areas.iter().flat_map(|a| &a.edge)).copied().chain(c.lots.iter().map(|l| l.at)).map(v2);
+        let (lo, hi) = all.fold((Vec2::ZERO, Vec2::ZERO), |(a, b), p| (a.min(p), b.max(p)));
+        let n = ((hi - lo + 200.0) * 2.0).ceil();
+        let n = ((n.x as usize).div_ceil(64), n.y as usize);
+        Cover { lo: lo - 100.0, n, bits: vec![0; n.0 * n.1] }
+    }
+    // all pieces of those kinds
+    fn add(&mut self, m: &Mesh, which: impl Fn(u32) -> bool) {
+        for t in m.i.chunks(3).filter(|t| which(m.v[t[0] as usize].tag & 255)) {
+            let q = [0, 1, 2].map(|k| { let a = m.v[t[k] as usize].at; (Vec2::new(a[0], a[2]) - self.lo) * 2.0 });
+            let (y0, y1) = (q[0].y.min(q[1].y).min(q[2].y), q[0].y.max(q[1].y).max(q[2].y));
+            for j in ((y0 - 0.5).ceil() as i32).max(0)..=((y1 - 0.5).floor() as i32).min(self.n.1 as i32 - 1) {
+                let y = j as f32 + 0.5;
+                let (mut a, mut b) = (f32::MAX, f32::MIN);
+                for k in 0..3 {
+                    let (p, r) = (q[k], q[(k + 1) % 3]);
+                    if (p.y <= y) != (r.y <= y) {
+                        let x = p.x + (r.x - p.x) * (y - p.y) / (r.y - p.y);
+                        (a, b) = (a.min(x), b.max(x));
+                    }
+                }
+                for i in ((a - 0.5).ceil() as i32).max(0)..=((b - 0.5).floor() as i32).min(self.n.0 as i32 * 64 - 1) {
+                    self.bits[j as usize * self.n.0 + i as usize / 64] |= 1 << (i % 64);
+                }
+            }
+        }
+    }
+    // how large the box is that it knows
+    pub fn size(&self) -> Vec2 {
+        Vec2::new(self.n.0 as f32 * 32.0, self.n.1 as f32 * 0.5)
+    }
+    pub fn has(&self, p: Vec2) -> bool {
+        let q = ((p - self.lo) * 2.0).floor();
+        q.x >= 0.0 && q.y >= 0.0 && (q.x as usize) < self.n.0 * 64 && (q.y as usize) < self.n.1 && self.bits[q.y as usize * self.n.0 + q.x as usize / 64] >> (q.x as usize % 64) & 1 == 1
+    }
+    fn near(&self, p: Vec2, r: f32) -> bool {
+        self.has(p) || (0..8).any(|k| self.has(p + Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_4) * r))
+    }
+}
+// Round every block of the city runs the outer edge of the pavements: to the next street on the left each time, until one is back
+fn blocks(c: &City, laid: &[Laid], corners: &Corners) -> Vec<Vec<Vec2>> {
     let mut seen = vec![[false; 2]; c.streets.len()];
     let mut o = vec![];
-    for (k, end) in arms.iter().flatten().map(|a| (a.street, a.end)) {
-        let (mut k, mut end) = (k, end);
+    let mut from: Vec<(usize, usize)> = corners.keys().copied().collect();
+    from.sort();
+    for (mut k, mut end) in from {
         let mut edge: Vec<Vec2> = vec![];
         while !seen[k][end] {
             seen[k][end] = true;
@@ -615,10 +717,10 @@ fn blocks(c: &City, laid: &[Laid], arms: &[Vec<Arm>]) -> Vec<Vec<Vec2>> {
                 at.reverse();
             }
             edge.extend(at.iter().map(|v| place(s, side, *v)));
-            let there = &arms[if end == 0 { s.to } else { s.from } as usize];
-            let Some(i) = there.iter().position(|a| a.street == k && a.end == 1 - end) else { break };
-            let next = &there[(i + there.len() - 1) % there.len()];
-            (k, end) = (next.street, next.end);
+            // round the corner to the next
+            let Some((next, far)) = corners.get(&(k, 1 - end)) else { break };
+            edge.extend(far);
+            (k, end) = *next;
         }
         // (the other way round it is what lies outside the city; and what is as large as a farm is land, not a block)
         if edge.len() > 2 && (30.0..90_000.0).contains(&signed(&edge)) {
@@ -627,40 +729,11 @@ fn blocks(c: &City, laid: &[Laid], arms: &[Vec<Arm>]) -> Vec<Vec<Vec2>> {
     }
     o
 }
-impl Plan {
-    // it lies a little under the grounds of the buildings
-    fn block(&mut self, c: &City, k: usize, level: &Level) {
-        let edge = std::mem::take(&mut self.blocks[k]);
-        let wet: Vec<&Area> = c.areas.iter().filter(|a| a.ground == Ground::Water).collect();
-        let m = &mut self.mesh;
-        for t in triangles(&edge).into_iter().flat_map(|t| split(t, 8.0)) {
-            let mid = (t[0] + t[1] + t[2]) / 3.0;
-            if !wet.iter().any(|a| inside(&a.edge, mid)) {
-                let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, p, BLOCK));
-                m.three(q[0], q[2], q[1]);
-            }
-        }
-        self.blocks[k] = edge;
-    }
-}
-impl Mesh {
-    // From an edge down into the land. left: the piece lies to the right of whoever goes along, and the side looks to the left
-    fn skirt(&mut self, edge: &[Vec2], left: bool, level: &Level, id: u32) {
-        for w in edge.windows(2) {
-            let d = (w[1] - w[0]).normalize_or(Vec2::X);
-            let n = right(d) * if left { -1.0 } else { 1.0 };
-            let parts = (w[0].distance(w[1]) / LONG).ceil().max(1.0) as usize;
-            let row = |m: &mut Mesh, y: f32| -> Vec<u32> { (0..=parts).map(|k| { let p = w[0].lerp(w[1], k as f32 / parts as f32); m.put(Vec3::new(p.x, level.at(p) + y, p.y), Vec3::new(n.x, 0.0, n.y), Vec2::new(0.0, y), EDGE | id) }).collect() };
-            let (hi, lo) = (row(self, UP), row(self, UP - 1.2));
-            if left { self.band(&lo, &hi) } else { self.band(&hi, &lo) }
-        }
-    }
-}
 // more than 0: its points go round to the right, seen from above
 fn signed(l: &[Vec2]) -> f32 {
     (0..l.len()).map(|k| l[k].perp_dot(l[(k + 1) % l.len()])).sum::<f32>() * 0.5
 }
-// a shape with any corners as triangles: one ear after the other
+// a shape with any corners as triangles: one ear after the other, those first that are cut off with the shortest cut
 pub fn triangles(edge: &[Vec2]) -> Vec<[Vec2; 3]> {
     let mut l: Vec<Vec2> = edge.to_vec();
     l.dedup_by(|a, b| a.distance(*b) < 0.01);
@@ -673,12 +746,16 @@ pub fn triangles(edge: &[Vec2]) -> Vec<[Vec2; 3]> {
     let mut o = vec![];
     while l.len() > 3 {
         let n = l.len();
-        let ear = (0..n).find(|k| {
-            let (a, b, c) = (l[(k + n - 1) % n], l[*k], l[(k + 1) % n]);
+        let of = |k: usize| (l[(k + n - 1) % n], l[k], l[(k + 1) % n]);
+        let mut order: Vec<(f32, usize)> = (0..n).map(|k| { let (a, _, c) = of(k); (a.distance_squared(c), k) }).collect();
+        order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let ear = order.iter().map(|o| o.1).find(|k| {
+            let (a, b, c) = of(*k);
             let inside = |p: Vec2| (b - a).perp_dot(p - a) > 1e-6 && (c - b).perp_dot(p - b) > 1e-6 && (a - c).perp_dot(p - c) > 1e-6;
             (b - a).perp_dot(c - b) > 0.0 && !l.iter().any(|p| inside(*p))
         }).unwrap_or(0);
-        o.push([l[(ear + n - 1) % n], l[ear], l[(ear + 1) % n]]);
+        let (a, b, c) = of(ear);
+        o.push([a, b, c]);
         l.remove(ear);
     }
     if l.len() == 3 {
@@ -686,13 +763,55 @@ pub fn triangles(edge: &[Vec2]) -> Vec<[Vec2; 3]> {
     }
     o
 }
-fn split(t: [Vec2; 3], most: f32) -> Vec<[Vec2; 3]> {
-    let k = (0..3).max_by(|a, b| t[*a].distance(t[(a + 1) % 3]).total_cmp(&t[*b].distance(t[(b + 1) % 3]))).unwrap();
-    if t[k].distance(t[(k + 1) % 3]) <= most {
-        return vec![t];
+// a triangle cut along the lines of a grid that lies that way: a strip of kilometres becomes a row of squares, not of needles
+fn cells(t: [Vec2; 3], way: Vec2, size: f32) -> Vec<[Vec2; 3]> {
+    let mut parts = vec![t.to_vec()];
+    for n in [way, right(way)] {
+        parts = parts.into_iter().flat_map(|p| {
+            let on = |p: Vec2| p.dot(n) / size;
+            let (lo, hi) = p.iter().fold((f32::MAX, f32::MIN), |a, q| (a.0.min(on(*q)), a.1.max(on(*q))));
+            let mut o = vec![];
+            let mut rest = p;
+            for k in (lo + 1e-3).floor() as i32 + 1..(hi - 1e-3).ceil() as i32 {
+                // what lies on both sides of one of its lines
+                let (mut a, mut b) = (vec![], vec![]);
+                for i in 0..rest.len() {
+                    let (p, q) = (rest[i], rest[(i + 1) % rest.len()]);
+                    let (x, y) = (on(p) - k as f32, on(q) - k as f32);
+                    if x <= 0.0 { a.push(p) }
+                    if x >= 0.0 { b.push(p) }
+                    if x * y < 0.0 {
+                        // (from the same end each time, so that both neighbours of an edge get the same point)
+                        let c = if (p.x, p.y) < (q.x, q.y) { p.lerp(q, x / (x - y)) } else { q.lerp(p, y / (y - x)) };
+                        a.push(c);
+                        b.push(c);
+                    }
+                }
+                o.push(a);
+                rest = b;
+            }
+            o.push(rest);
+            o
+        }).collect();
     }
-    let mid = (t[k] + t[(k + 1) % 3]) * 0.5;
-    [[t[k], mid, t[(k + 2) % 3]], [mid, t[(k + 1) % 3], t[(k + 2) % 3]]].into_iter().flat_map(|t| split(t, most)).collect()
+    parts.into_iter().filter(|p| p.len() > 2).flat_map(|p| (2..p.len()).map(move |k| [p[0], p[k - 1], p[k]]).collect::<Vec<_>>()).filter(|t| (t[1] - t[0]).perp_dot(t[2] - t[0]).abs() > 1e-4).collect()
+}
+
+// ---- what the ground is made of, for wheels, hooves and steps
+#[allow(dead_code)] // (nobody drives yet)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Under { Asphalt, Setts, Cobbles, Earth, Flags, Concrete, Gravel, Grass, Rails }
+#[allow(dead_code)]
+pub fn made_of(c: &City, tag: u32) -> Under {
+    let k = (tag >> 8) as usize;
+    match tag & 255 {
+        ROAD | CROSSING => match paving(&c.streets[k], c.year) { Paving::Earth => Under::Earth, Paving::Cobbles => Under::Cobbles, Paving::Setts => Under::Setts, Paving::Asphalt => Under::Asphalt },
+        KERBS | PAVEMENT => match paving(&c.streets[k], c.year) { Paving::Earth => Under::Earth, Paving::Cobbles => Under::Cobbles, _ => Under::Flags },
+        PATH => if c.year < 1930 { Under::Earth } else { Under::Gravel },
+        YARD => match laid::cover(&c.lots[k], c.year) { G_FLAGS => Under::Flags, G_TAR => Under::Asphalt, G_CONCRETE => Under::Concrete, G_SETTS => Under::Setts, G_EARTH => Under::Earth, _ => Under::Grass },
+        AREA => match c.areas[k].ground { Ground::Square => Under::Flags, Ground::Rail => Under::Rails, Ground::Empty => Under::Earth, _ => Under::Grass },
+        _ => Under::Grass,
+    }
 }
 
 // ---- what streets.wgsl is told of each street, building's ground and area
@@ -706,36 +825,20 @@ pub struct Told {
 }
 // a street: half, pave, from, to | how wide a lane is, where the directions part, the crossings for walkers | class, lanes, parks, lights and paving, key | stop lines
 pub fn told_street(s: &Street, l: &Laid, k: u32, year: u16) -> Told {
+    // (from the first place at the kerb to the last)
+    let (a, b) = l.bays().filter(|_| strip(s) > 0.0).fold((1e9f32, -1e9f32), |o, v| (o.0.min(v - laid::BAY * 0.5), o.1.max(v + laid::BAY * 0.5)));
     Told {
         a: [s.half, s.pave, l.from, l.to],
         b: [lane(s), parting(s), l.zebra[0], l.zebra[1]],
-        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, s.parks as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2 | (paving(s, year) as u32) << 3, worldsim::grid::hash(k ^ 0x51ee)],
-        d: [l.stop(0), l.stop(1), 0.0, 0.0],
+        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, (b > a) as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2 | (paving(s, year) as u32) << 3, worldsim::grid::hash(k ^ 0x51ee)],
+        d: [l.stop(0), l.stop(1), a, b],
     }
 }
 // the ground of a building: half of it, half of the building | way, middle | what covers it, key
-pub const G_LAWN: u32 = 0;
-pub const G_FLAGS: u32 = 1;
-pub const G_TAR: u32 = 2;
-pub const G_CONCRETE: u32 = 3;
-pub const G_GARDEN: u32 = 4;
-pub const G_SETTS: u32 = 5;
-pub const G_EARTH: u32 = 6;
+#[allow(unused_imports)]
+pub use laid::{G_CONCRETE, G_EARTH, G_FLAGS, G_GARDEN, G_LAWN, G_SETTS, G_TAR};
 pub fn told_yard(l: &Lot, year: u16) -> Told {
-    use Build::*;
-    let cover = match l.build {
-        Villa => G_GARDEN,
-        // (poor people keep hens and hang their washing on trodden earth)
-        Terrace | Works | Storage | Market | School if year < 1840 => G_EARTH,
-        Tower | Office | Hotel | Mall | Civic | Station | Leisure | Works | Storage | CarPark | Market | School | Mixed | Shop if year < 1915 => G_SETTS,
-        Terrace => if l.year < 1900 { if year < 1900 && l.key & 3 == 0 { G_EARTH } else { G_SETTS } } else { G_GARDEN },
-        Flats | Hospital => G_LAWN,
-        Tower | Office | Hotel | Mall | Civic | Station | Leisure => G_FLAGS,
-        Works | Storage | CarPark | Market | School => G_TAR,
-        Worship => G_LAWN,
-        Mixed | Shop => G_CONCRETE,
-    };
-    Told { a: [l.yard.0, l.yard.1, l.half.0, l.half.1], b: [l.way, l.at.0, l.at.1, 0.0], c: [cover, l.key, l.build as u32, l.year as u32], d: [0.0; 4] }
+    Told { a: [l.yard.0, l.yard.1, l.half.0, l.half.1], b: [l.way, l.at.0, l.at.1, 0.0], c: [laid::cover(l, year), l.key, l.build as u32, l.year as u32], d: [0.0; 4] }
 }
 // an area: middle, half of it along its first edge and across | which way that runs | what it is, key
 pub fn told_area(a: &Area, k: u32) -> Told {
@@ -806,7 +909,7 @@ pub mod tests {
                 // (less than a square centimetre: two points that are not quite one)
                 assert!(n.y > -2e-4, "a piece of kind {what} lies on its face at {q:?}");
             }
-            if what == EDGE {
+            if what == EDGE || what == BANK {
                 continue;
             }
             for k in 0..3 {
@@ -816,7 +919,7 @@ pub mod tests {
                 }
             }
         }
-        // what has no partner is on the outer rim: at the height of the blocks, or where a street of this small city ends
+        // what has no partner is on the outer rim: at the height of the blocks, where a street of this small city ends, or at the foot of a bank
         let open: Vec<_> = edges.iter().filter(|((a, b), n)| edges.get(&(*b, *a)).copied().unwrap_or(0) != **n).map(|e| e.0).collect();
         let mid = v2(c.nodes[0].at);
         for (a, b) in open {
@@ -824,9 +927,135 @@ pub mod tests {
             let far = Vec2::new(a.x, a.z).distance(mid);
             assert!((a.y - UP).abs() < 0.02 && (b.y - UP).abs() < 0.02 || far > 60.0, "a gap in the ground {far:.1} m from the crossing: {a:?} {b:?}");
         }
-        // and nothing lies twice: the ground of all pieces together is as large as their outline
-        let area: f32 = p.mesh.i.chunks(3).filter(|t| p.mesh.v[t[0] as usize].tag & 255 != EDGE).map(|t| { let q = [0, 1, 2].map(|k| Vec3::from(p.mesh.v[t[k] as usize].at)); (q[1] - q[0]).cross(q[2] - q[0]).y * 0.5 }).sum();
-        assert!(area > 0.0);
+        // and nothing lies twice: the ground of all pieces together is as large as what they cover
+        let area: f32 = p.mesh.i.chunks(3).filter(|t| p.mesh.v[t[0] as usize].tag & 255 < EDGE).map(|t| { let q = [0, 1, 2].map(|k| Vec3::from(p.mesh.v[t[k] as usize].at)); (q[1] - q[0]).cross(q[2] - q[0]).y * 0.5 }).sum();
+        let mut all = Cover::new(c);
+        all.add(&p.mesh, |k| k < EDGE);
+        let covers = all.bits.iter().map(|b| b.count_ones()).sum::<u32>() as f32 * 0.25;
+        assert!((area - covers).abs() < covers * 0.012 + 3.0, "{area:.0} m2 of ground cover {covers:.0} m2: {:?}", c.streets.iter().map(|s| (s.line.clone(), s.half, s.pave)).collect::<Vec<_>>());
+    }
+    // how many square metres of pavement and kerb lie over a roadway, and where the most of it is
+    pub fn over(c: &City, p: &Plan) -> (f32, Vec2) {
+        let (mut a, mut b) = (Cover::new(c), Cover::new(c));
+        a.add(&p.mesh, |k| k == ROAD || k == CROSSING);
+        b.add(&p.mesh, |k| k == PAVEMENT || k == KERBS);
+        let mut at: HashMap<(i32, i32), (u32, Vec2)> = HashMap::new();
+        let mut sum = 0;
+        for (n, (x, y)) in a.bits.iter().zip(&b.bits).enumerate().filter(|b| b.1 .0 & b.1 .1 != 0) {
+            let k = (x & y).count_ones();
+            let q = a.lo + Vec2::new(((n % a.n.0) * 32 + 16) as f32, (n / a.n.0) as f32 * 0.5);
+            let e = at.entry(((q.x / 32.0) as i32, (q.y / 32.0) as i32)).or_insert((0, q));
+            e.0 += k;
+            sum += k;
+        }
+        (sum as f32 * 0.25, at.values().max_by_key(|e| e.0).map_or(Vec2::ZERO, |e| e.1))
+    }
+    // two crossings, `gap` apart, that both have streets to the sides
+    fn pair(gap: f32, left: &[f32], right: &[f32], half: f32, pave: f32) -> City {
+        let mut c = City { year: 2026, names: vec!["Pair".into()], ..Default::default() };
+        c.nodes = vec![Node { at: (0.0, 0.0), lights: false }, Node { at: (gap, 0.0), lights: false }];
+        let street = |c: &mut City, from: u32, to: u32| { let line = vec![c.nodes[from as usize].at, c.nodes[to as usize].at]; c.streets.push(Street { class: Class::Street, name: 0, from, to, lanes: [1, 1], parks: false, half, pave, line }) };
+        street(&mut c, 0, 1);
+        for (n, way) in left.iter().map(|w| (0, w)).chain(right.iter().map(|w| (1, w))) {
+            let at = c.nodes[n as usize].at;
+            c.nodes.push(Node { at: (at.0 + way.to_radians().cos() * 110.0, at.1 + way.to_radians().sin() * 110.0), lights: false });
+            let to = c.nodes.len() as u32 - 1;
+            street(&mut c, n, to);
+        }
+        c
+    }
+    #[test]
+    fn close_crossings_are_one() {
+        let mut most = 0.0f32;
+        for gap in [9.0, 13.0, 18.0, 24.0, 31.0, 40.0] {
+            for (half, pave) in [(3.0, 2.0), (5.6, 3.0), (6.6, 4.0)] {
+                for (l, r) in [(vec![90.0, 180.0, 270.0], vec![270.0, 0.0, 90.0]), (vec![180.0, 90.0], vec![0.0, 270.0]), (vec![152.0, 180.0], vec![0.0, 28.0]), (vec![90.0, 208.0], vec![332.0, 60.0]), (vec![62.0, 180.0, 240.0], vec![0.0, 118.0]), (vec![118.0, 180.0], vec![62.0, 0.0])] {
+                    let c = pair(gap, &l, &r, half, pave);
+                    let p = plan(&c, &Level::flat());
+                    let (a, at) = over(&c, &p);
+                    most = most.max(a);
+                    assert!(a < 1.0, "{gap} m apart, streets {l:?} and {r:?}, {half} m: {a:.1} m2 of pavement on the roadway near {at}");
+                }
+            }
+        }
+        println!("at most {most:.2} m2 of pavement on a roadway");
+    }
+    // land with hummocks and holes
+    pub fn rough(p: Vec2) -> f32 {
+        20.0 + (p.x * 0.011).sin() * 3.0 + (p.y * 0.013 + 1.0).cos() * 2.5 + (p.x * 0.31).sin() * (p.y * 0.27).cos() * 0.55 + (p.x * 0.093 + p.y * 0.071).sin() * 0.5
+    }
+    // Whoever comes from the land gets onto the pavement, and whoever leaves it gets back: with steps no higher than a stair. How many of the ways failed
+    pub fn walks(c: &City, p: &Plan, level: &Level, many: usize) -> (usize, usize) {
+        let net = Feet::of(&p.mesh);
+        let ground = |q: Vec2, y: f32| net.top(&p.mesh, q, y + 0.5).unwrap_or(f32::MIN).max(level.land(q));
+        let (mut ways, mut bad) = (0, 0);
+        for n in 0..many as u32 {
+            let die = |k: u32| (worldsim::grid::hash(n * 13 + k) >> 8) as f32 / 16777216.0;
+            let k = ((die(0) * c.streets.len() as f32) as usize).min(c.streets.len() - 1);
+            let (s, l) = (&c.streets[k], &p.laid[k]);
+            if l.to - l.from < 1.0 || s.class == Class::Footway {
+                continue;
+            }
+            let side = if die(1) < 0.5 { -1.0 } else { 1.0 };
+            let v = l.from + (l.to - l.from) * die(2);
+            let (a, b) = (place(s, side * (s.half + s.pave + 14.0), v), place(s, side * (s.half + s.pave - 0.5).max(s.half - 0.5), v));
+            // (not out of the water)
+            if (0..30).any(|k| level.wet(b.lerp(a, k as f32 / 29.0))) {
+                continue;
+            }
+            ways += 1;
+            // out, from the pavement, and in again
+            let steps = (a.distance(b) / 0.25) as usize;
+            let mut y = level.at(b) + STEP;
+            let mut ok = true;
+            for q in (0..=steps).map(|k| b.lerp(a, k as f32 / steps as f32)).chain((0..=steps).map(|k| a.lerp(b, k as f32 / steps as f32))) {
+                let g = ground(q, y);
+                ok &= (g - y).abs() < 0.51;
+                y = g;
+            }
+            if !ok || (y - level.at(b) - STEP).abs() > 0.2 {
+                bad += 1;
+            }
+        }
+        (ways, bad)
+    }
+    #[test]
+    fn one_walks_in_from_the_land() {
+        for c in [City::sample(), star((0.0, 0.0), &[(0.0, 6.6, 4.0), (90.0, 5.6, 3.0), (180.0, 6.6, 4.0), (270.0, 5.6, 3.0)], 80.0)] {
+            let level = Level::new(Vec2::splat(-400.0), Vec2::splat(400.0), |p| (rough(p), 0.0));
+            let p = plan(&c, &level);
+            let (ways, bad) = walks(&c, &p, &level, 900);
+            println!("{ways} ways out and in, {bad} of them failed");
+            assert!(ways > 500 && bad == 0);
+            // and the land comes through nowhere
+            let mut through = 0;
+            for t in p.mesh.i.chunks(3).filter(|t| p.mesh.v[t[0] as usize].tag & 255 < EDGE) {
+                let q = [0, 1, 2].map(|k| Vec3::from(p.mesh.v[t[k] as usize].at));
+                let m = (q[0] + q[1] + q[2]) / 3.0;
+                through += (rough(Vec2::new(m.x, m.z)) > m.y + 0.03) as usize;
+            }
+            assert!(through * 500 < p.mesh.i.len() / 3, "{through} pieces under the land");
+        }
+    }
+    #[test]
+    fn a_railway_is_a_row_of_squares() {
+        let mut c = star((0.0, 0.0), &[(0.0, 6.6, 4.0), (90.0, 5.6, 3.0)], 80.0);
+        c.areas.push(Area { ground: Ground::Rail, name: worldsim::city::NONE, edge: vec![(30.0, -2500.0), (42.0, -2500.0), (42.0, 2500.0), (30.0, 2500.0)] });
+        let p = plan(&c, &Level::flat());
+        let rail: Vec<_> = p.mesh.i.chunks(3).filter(|t| p.mesh.v[t[0] as usize].tag & 255 == AREA).collect();
+        println!("{} triangles for 5 km", rail.len());
+        assert!(rail.len() < 8000);
+        // and in a street the rails lie in it, not on it
+        let y = rail.iter().flat_map(|t| t.iter()).map(|k| p.mesh.v[*k as usize].at).filter(|a| a[2].abs() < 6.0).map(|a| a[1]).fold(f32::MIN, f32::max);
+        assert!(y < 0.0, "rails {y} m over the roadway");
+    }
+    // plans that no maker should write, but that must not end the game
+    #[test]
+    fn odd_plans_are_borne() {
+        let mut c = pair(0.5, &[90.0, 180.0], &[0.0, 270.0], 4.0, 2.0);
+        c.areas.push(Area { ground: Ground::Park, name: worldsim::city::NONE, edge: vec![] });
+        plan(&c, &Level::flat());
+        plan(&City::default(), &Level::flat());
     }
     #[test]
     fn crossings_close_cleanly() {
@@ -838,7 +1067,7 @@ pub mod tests {
         closed(&star((0.0, 0.0), &[(0.0, 5.6, 3.0), (90.0, 5.6, 3.0)], 80.0));
         closed(&star((0.0, 0.0), &[(0.0, 5.6, 3.0), (180.0, 8.0, 4.0)], 80.0));
         closed(&star((0.0, 0.0), &[(0.0, 5.6, 3.0)], 80.0));
-        // any three or four, 20 degrees apart at the least
+        // any three to five, 35 degrees apart at the least
         for n in 0..300u32 {
             let die = |k: u32| (worldsim::grid::hash(n * 31 + k) >> 8) as f32 / 16777216.0;
             let m = 3 + (n % 3) as usize;
@@ -854,7 +1083,7 @@ pub mod tests {
         let c = City::sample();
         let p = plan(&c, &Level::flat());
         println!("{} points, {} triangles", p.mesh.v.len(), p.mesh.i.len() / 3);
-        // straight down from anywhere between the outer streets one meets ground once
+        // straight down from anywhere between the outer streets one meets ground
         let mut tri: HashMap<(i32, i32), Vec<[Vec2; 3]>> = HashMap::new();
         for t in p.mesh.i.chunks(3).filter(|t| p.mesh.v[t[0] as usize].tag & 255 != EDGE) {
             let q = [0, 1, 2].map(|k| { let a = p.mesh.v[t[k] as usize].at; Vec2::new(a[0], a[2]) });
@@ -875,16 +1104,5 @@ pub mod tests {
             let hit = tri.get(&((p.x / 8.0).floor() as i32, (p.y / 8.0).floor() as i32)).map_or(0, |l| l.iter().filter(|t| on(t)).count());
             assert!(hit > 0, "no ground at {p}");
         }
-    }
-    #[test]
-    fn lights_give_way_to_one_another() {
-        for k in 0..20 {
-            for t in 0..600 {
-                let (a, b) = (light(k, 0, t as f32 * 0.5), light(k, 1, t as f32 * 0.5));
-                assert!(a == Light::Red || b == Light::Red, "crossing {k} is green both ways");
-            }
-        }
-        assert_eq!(phase(Vec2::X, -Vec2::X), 0);
-        assert_eq!(phase(Vec2::X, Vec2::Y), 1);
     }
 }

@@ -800,7 +800,17 @@ fn piece(in: FV) -> vec3<f32> {
         let stripe = step(0.5, fract(at.x / 0.5));
         s.alb = mix(tint(in.tag.z), vec3<f32>(0.58, 0.56, 0.50), stripe * f32((in.tag.w >> 1u) & 1u));
         s.ao = 0.9;
-        if (in.n.y < 0.0) { s.alb *= 0.6; s.glow = s.alb * (0.5 * lit_up()); }
+        if (in.n.y < 0.0) {
+            // from below: the bars that hold it, and the sun through the cloth
+            s.alb *= 0.6 * (1.0 - 0.7 * dashes(at.x, 1.3, 0.045, px));
+            s.glow = s.alb * (0.5 * lit_up() + 0.5 * g.amb_sky.w * luma(sun_col()) * max(g.sun.y, 0.0) * in.q.w * 0.25);
+        }
+    }
+    if (kind == P_BAY && face == 5u) {
+        // a panel in a frame, darker towards the wall
+        let rim = min(min(q.x - in.lo.x, in.hi.x - q.x), min(q.z - in.lo.z, in.hi.z - q.z));
+        s.alb *= 1.0 - 0.45 * inside_of(rim, 0.20, 0.23, px) - 0.25 * inside_of(rim, 0.23, 0.27, px);
+        s.ao *= 0.55;
     }
     if (kind == P_BAY && face < 4u) {
         // every storey of it one wide window
