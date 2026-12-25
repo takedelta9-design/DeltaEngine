@@ -56,7 +56,7 @@ pub fn town_of(year: u16) -> City {
     let mut join = |c: &mut City, a: usize, b: usize, class: Class, name: u32| {
         let (p, q) = (v2(c.nodes[a].at), v2(c.nodes[b].at));
         let bend = (p + q) * 0.5 + (q - p).perp().normalize() * d.of(-1.0, 1.0) * crooked * 0.4;
-        let (half, pave, lanes) = match class { Class::Avenue => (if age == 0 { 6.6 } else { 8.6 }, 3.8, [2, 2]), Class::Street => (5.3, 2.6, [1, 1]), _ => (2.3, 1.2, [1, 0]) };
+        let (half, pave, lanes) = match class { Class::Avenue => (if age == 0 { 6.6 } else { 8.6 }, 3.8, [2, 2]), Class::Street => (5.3, 2.6, [1, 1]), _ => (2.3, 1.2, [1, 1]) }; // lanes both ways: one-way they would lead out of the town and not back
         c.streets.push(Street { class, name, from: a as u32, to: b as u32, lanes, parks: age == 2 && class == Class::Street, half, pave, line: vec![p.into(), bend.into(), q.into()] });
     };
     for j in 0..ROWS {

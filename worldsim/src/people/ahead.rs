@@ -57,16 +57,50 @@ impl Sim<'_> {
             let (at, way) = (b.near(self.packed(place, plot.at), place), round(plot.way) as f32 / 65536.0 * std::f32::consts::TAU);
             (Spot { place, at, way, half, from, to: ALIVE }, (from - long).max(start))
         };
-        let mut sites = vec![];
+        let mut sites: Vec<Site> = vec![];
+        // in the city a site is a whole house, with all the homes and businesses there will be in it. (Where an old one has to go first it stands until
+        // the new one does: there is nothing to see of that yet)
+        let mut whole: HashMap<u32, usize> = HashMap::new();
+        let house = |place: u32, room: u32| -> Option<(u32, town::Plot, bool)> {
+            let r = self.town.rooms.get(room as usize).filter(|_| self.in_town(place))?;
+            let h = &self.town.houses[r.house as usize];
+            let old = h.after != NONE && self.town.houses[h.after as usize].to > h.from - BUILDS;
+            Some((r.house, self.town.whole(h), h.from >= today && !old))
+        };
         for (k, h) in self.homes.iter().enumerate().filter(|h| h.1.from >= today && h.1.to == ALIVE) {
-            let (spot, begun) = site(&laid.homes[k], h.place, h.from, town::home_size(k as u32), h.key);
+            let of = house(h.place, h.plot);
+            let mut at = (&laid.homes[k], town::home_size(k as u32), h.from);
+            if let Some((id, plot, new)) = &of {
+                if !new {
+                    continue;
+                }
+                if let Some(i) = whole.get(id) {
+                    let more = self.went.iter().filter(|w| w.2 == k as u32 && w.0 <= h.from + 1 && self.all[w.1 as usize].born < today && alive(w.1)).map(|w| w.1);
+                    let who: &mut Vec<u32> = &mut sites[*i].who;
+                    who.extend(more);
+                    who.dedup();
+                    continue;
+                }
+                whole.insert(*id, sites.len());
+                at = (plot, plot.half, self.town.houses[*id as usize].from);
+            }
+            let (spot, begun) = site(at.0, h.place, at.2, at.1, h.key);
             let mut who: Vec<u32> = self.went.iter().filter(|w| w.2 == k as u32 && w.0 <= h.from + 1 && self.all[w.1 as usize].born < today && alive(w.1)).map(|w| w.1).collect();
             who.dedup();
             sites.push(Site { home: k as u32, firm: NONE, spot, begun, trade: 0, size: 0, who, by: if h.built { builder(h.place, h.key) } else { NONE }, over: ALIVE });
         }
         for (k, f) in self.firms.iter().enumerate().filter(|f| f.1.from >= today && f.1.to == ALIVE) {
             let size = laid.built.get(k).copied().unwrap_or(f.peak);
-            let (spot, begun) = site(&laid.firms[k], f.place, f.from, town::firm_size(size), f.key);
+            let of = if self.in_rooms(k as u32) { house(f.place, f.plot) } else { None };
+            let mut at = (&laid.firms[k], town::firm_size(size), f.from);
+            if let Some((id, plot, new)) = &of {
+                if !new || whole.contains_key(id) {
+                    continue;
+                }
+                whole.insert(*id, sites.len());
+                at = (plot, plot.half, self.town.houses[*id as usize].from);
+            }
+            let (spot, begun) = site(at.0, f.place, at.2, at.1, f.key);
             let who = if f.founder != NONE && alive(f.founder) { vec![f.founder] } else { vec![] };
             sites.push(Site { home: NONE, firm: k as u32, spot, begun, trade: f.kind as usize, size, who, by: builder(f.place, f.key), over: ALIVE });
         }

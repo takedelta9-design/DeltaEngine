@@ -1732,7 +1732,7 @@ mod tests {
         towns::load(&|_| {});
         let w = towns::get().unwrap();
         let first = towns::people().unwrap();
-        let begin = worldsim::people::YEARS * 365 + crate::start_day() as i32;
+        let begin = crate::today::date(0);
         let mut before = first.clone();
         let mut helped: Option<(u32, u64, i32)> = None;
         for day in [0, 1, 2, 60, 200, 201] {
