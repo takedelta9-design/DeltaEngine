@@ -37,6 +37,7 @@ pub struct AtWheel {
     pub horn: f32,   // so many seconds it still sounds
     gas: f32,        // a picture ago
     held: f32,       // so long the brake has been held
+    back: bool,      // it was pressed while the horses stood: they step backwards as long as it is held
 }
 const GETS_ON: f32 = 0.9; // seconds
 // ---- where one sits, and where one gets on. (carform.rs has the same seats: a test there holds them together)
@@ -127,7 +128,7 @@ impl AtWheel {
             }
             _ => return None,
         };
-        Some(AtWheel { by: Rider::new(s.id, 0, left), drive, lamps: s.lamps & cars::HEAD, paint: s.paint, worn: s.worn, horn: 0.0, gas: 0.0, held: 0.0 })
+        Some(AtWheel { by: Rider::new(s.id, 0, left), drive, lamps: s.lamps & cars::HEAD, paint: s.paint, worn: s.worn, horn: 0.0, gas: 0.0, held: 0.0, back: false })
     }
     pub fn make(&self) -> Make {
         match &self.drive { Drive::Engine(r) => r.make, Drive::Horses(t) => t.make }
@@ -157,13 +158,15 @@ impl AtWheel {
                 r.step(&Asks { gas: h.gas, steer: h.wheel, hand: h.hand }, w, dt);
                 let f = r.foot();
                 let near = r.make.sort().size.z * 0.5 + 1.5 + r.vel.length() * dt;
-                hits.extend(blocks(Vec2::new(f.x as f32, f.z as f32), near).iter().filter_map(|b| r.meet(b)));
+                hits.extend(blocks(Vec2::new(f.x as f32, f.z as f32), near).iter().filter_map(|b| r.meet(b, dt)));
+                hits.extend(r.ground);
             }
             Drive::Horses(t) => {
                 // a press is one gait; the brake held is whoa
                 let (up, down) = (h.gas > 0.5 && self.gas <= 0.5, h.gas < -0.5 && self.gas >= -0.5);
-                t.step(&Reins { faster: up, slower: down, stop: h.hand || self.held > 0.5, steer: h.wheel }, w, dt);
-                hits.extend(blocks(Vec2::new(t.at.x as f32, t.at.z as f32), t.make.sort().size.z * 0.5 + 2.0).iter().filter_map(|b| t.meet(b)));
+                self.back = h.gas < -0.5 && (self.back || down && t.speed.abs() < 0.05);
+                t.step(&Reins { faster: up, slower: down, stop: h.hand || self.held > 0.5, back: self.back, steer: h.wheel }, w, dt);
+                hits.extend(blocks(Vec2::new(t.at.x as f32, t.at.z as f32), t.make.sort().size.z * 0.5 + 2.0).iter().filter_map(|b| t.meet(b, dt)));
             }
         }
         self.gas = h.gas;
@@ -210,7 +213,8 @@ mod tests {
         let l = course();
         let setts = |_: DVec2| Under { y: 0.0, what: if year < 1930 { Road::Setts } else { Road::Asphalt } };
         let w = Around { ground: &setts, wet: 0.0, frost: false };
-        let mut f = Fleet::new(vec![Shown::new(7, m, 0, Vec3::new(l[4].0.x, 0.0, l[4].0.y), cars::towards(l[4].1))]);
+        let mut f = Fleet::default();
+        f.put(Shown::new(7, m, 0, Vec3::new(l[4].0.x, 0.0, l[4].0.y), cars::towards(l[4].1)));
         // others come towards them on the other side, and stand at the kerb
         let right = |w: Vec2| Vec2::new(-w.y, w.x);
         let others = |t: f32| -> Vec<Shown> {
@@ -230,7 +234,7 @@ mod tests {
         let mut at = AtWheel::new(&f.take(7).unwrap(), left, year).unwrap();
         let (mut t, mut on, mut off, mut fastest, mut stops) = (0.0f32, 4usize, 0.0f32, 0.0f32, false);
         while !at.by.gone() {
-            f.says(others(t), &|_| Some(0.0));
+            f.says(others(t), Vec2::ZERO, dt, &|_| 0.0);
             let s = at.shown();
             let p = flat(s.at);
             while on + 1 < l.len() && (l[on].0 - p).dot(l[on].1) < 0.0 { on += 1 }

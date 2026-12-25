@@ -49,7 +49,7 @@ static SORTS: [Sort; 24] = [
     sort("tourer", (1908, 1929), 980.0, 400.0, [1.62, 1.75, 3.80], 10.0, 19.0, Pull::Engine, 5),
     sort("saloon car", (1926, 1949), 1150.0, 400.0, [1.68, 1.72, 4.15], 11.0, 26.0, Pull::Engine, 5),
     sort("lorry", (1908, 1968), 2600.0, 3000.0, [2.05, 2.30, 5.80], 9.0, 17.0, Pull::Engine, 2),
-    sort("delivery van", (1910, 1966), 1200.0, 700.0, [1.73, 1.95, 4.00], 10.0, 20.0, Pull::Engine, 2),
+    sort("delivery van", (1910, 1975), 1200.0, 700.0, [1.73, 1.95, 4.00], 10.0, 20.0, Pull::Engine, 2),
     sort("saloon car", (1949, 1973), 1050.0, 400.0, [1.64, 1.48, 4.18], 14.0, 34.0, Pull::Engine, 5),
     sort("saloon car", (1971, 1999), 1120.0, 450.0, [1.69, 1.40, 4.38], 14.0, 45.0, Pull::Engine, 5),
     sort("estate car", (1968, 2000), 1200.0, 550.0, [1.70, 1.45, 4.52], 14.0, 44.0, Pull::Engine, 5),
@@ -57,7 +57,7 @@ static SORTS: [Sort; 24] = [
     sort("saloon car", (1998, EVER), 1450.0, 500.0, [1.83, 1.45, 4.72], 14.0, 58.0, Pull::Engine, 5),
     sort("estate car", (1998, EVER), 1480.0, 600.0, [1.81, 1.48, 4.66], 14.0, 56.0, Pull::Engine, 5),
     sort("offroad car", (1997, EVER), 1650.0, 600.0, [1.88, 1.67, 4.52], 14.0, 52.0, Pull::Engine, 5),
-    sort("van", (1994, EVER), 1950.0, 1300.0, [1.98, 2.08, 5.35], 14.0, 44.0, Pull::Engine, 3),
+    sort("van", (1972, EVER), 1950.0, 1300.0, [1.98, 2.08, 5.35], 14.0, 44.0, Pull::Engine, 3),
     sort("taxi", (1998, EVER), 1480.0, 500.0, [1.83, 1.58, 4.72], 14.0, 54.0, Pull::Engine, 5),
     sort("police car", (1998, EVER), 1560.0, 450.0, [1.83, 1.60, 4.72], 14.0, 62.0, Pull::Engine, 5),
     sort("ambulance", (1994, EVER), 2900.0, 900.0, [2.05, 2.62, 5.90], 14.0, 42.0, Pull::Engine, 4),
@@ -85,7 +85,7 @@ pub const BACK: u8 = 16;
 pub const BLUE: u8 = 32; // police and ambulance on their way to somebody
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shown {
-    pub id: u32, // the vehicle: the same from picture to picture
+    pub id: u32, // The vehicle: the same from picture to picture and from year to year. It follows from who owns it (`number`), never from a place in a list
     pub make: Make,
     pub paint: u8, // one of its make's PAINTS
     pub at: Vec3,  // the middle of it on the ground
@@ -140,6 +140,7 @@ pub struct Hit {
     pub vehicle: u32,
     pub what: Struck,
     pub speed: f32, // how fast the two ran into one another, m/s
+    pub broke: bool, // it gave way: whoever put it there takes it away
     pub at: Vec3,
     pub way: Vec2,  // the way the vehicle pushed
 }
@@ -147,8 +148,14 @@ pub struct Hit {
 // Two boxes seen from above, the second one `d` away from the first: along which way they are the least in one another (from the first to the second),
 // by how much, and where they touch, from the middle of the first
 pub fn overlap(d: Vec2, way: Vec2, half: Vec2, oway: Vec2, ohalf: Vec2) -> Option<(Vec2, f32, Vec2)> {
+    ran(d, way, half, oway, ohalf, Vec2::ZERO, 0.0)
+}
+// The same of two that move, `rel` the first against the second, looked at every dt seconds: along the way on which they can have come into one another since
+// they were last looked at, or else as above. (Something narrow that is met fast is deeper in it lengthwise than it lies in it from the side)
+pub fn ran(d: Vec2, way: Vec2, half: Vec2, oway: Vec2, ohalf: Vec2, rel: Vec2, dt: f32) -> Option<(Vec2, f32, Vec2)> {
     let (a, b) = ([way, way.perp()], [oway, oway.perp()]);
     let mut best = (f32::MAX, Vec2::X);
+    let mut soon = (dt * 1.5, None);
     for n in a.iter().chain(&b) {
         let ra = half.x * a[0].dot(*n).abs() + half.y * a[1].dot(*n).abs();
         let rb = ohalf.x * b[0].dot(*n).abs() + ohalf.y * b[1].dot(*n).abs();
@@ -156,11 +163,18 @@ pub fn overlap(d: Vec2, way: Vec2, half: Vec2, oway: Vec2, ohalf: Vec2) -> Optio
         if deep <= 0.0 {
             return None;
         }
+        let n = if d.dot(*n) < 0.0 { -*n } else { *n };
         if deep < best.0 {
-            best = (deep, if d.dot(*n) < 0.0 { -*n } else { *n });
+            best = (deep, n);
+        }
+        // (at a great pace it can be past the middle of the other already)
+        let n = if rel.dot(n) < 0.0 { -n } else { n };
+        let (deep, near) = (ra + rb - d.dot(n), rel.dot(n));
+        if near > 0.5 && deep / near < soon.0 {
+            soon = (deep / near, Some((deep, n)));
         }
     }
-    let (deep, n) = best;
+    let (deep, n) = soon.1.unwrap_or(best);
     // the corners of each that lie in the other, and where edges cross: the middle of them all
     let corners = |m: Vec2, w: [Vec2; 2], h: Vec2| [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(x, y): (f32, f32)| m + w[0] * (h.x * x) + w[1] * (h.y * y));
     let mut l: Vec<Vec2> = corners(d, b, ohalf).to_vec();
@@ -188,6 +202,12 @@ pub struct Kept {
     pub made: i16, // the year
     pub paint: u8,
     pub worn: f32,
+    pub nth: u32,  // how many the same owner had before it, counted from 1700
+}
+// The number of a vehicle (`Shown::id`), its own as long as there is that owner, and nobody else's: owner below 2^29, people and businesses apart
+#[allow(dead_code)] // (for the traffic)
+pub fn number(owner: u32, nth: u32) -> u32 {
+    owner << 3 | nth & 7
 }
 // how many of each are bought in a year, against one another
 fn share(m: Make, what: Use, year: i16) -> f32 {
@@ -208,12 +228,13 @@ fn share(m: Make, what: Use, year: i16) -> f32 {
         (Use::Home, Make::Saloon) => 6.0,
         (Use::Home, Make::Estate) => 4.0,
         (Use::Home, Make::Offroad) => if year > 2010 { 9.0 } else { 3.0 },
+        (Use::Trade, Make::Handcart) => if year < 1930 { 2.0 } else { 0.3 },
         (Use::Trade, Make::Cart) => 6.0,
         (Use::Trade, Make::Wagon) => 3.0,
         (Use::Trade, Make::OldVan) => 6.0,
-        (Use::Trade, Make::OldLorry) => 5.0,
+        (Use::Trade, Make::OldLorry) => 3.0,
         (Use::Trade, Make::Van) => 8.0,
-        (Use::Trade, Make::Lorry) => 2.0,
+        (Use::Trade, Make::Lorry) => 0.7,
         (Use::Trade, Make::Estate80) => 2.0,
         (Use::Hire, Make::Cab) => 5.0,
         (Use::Hire, Make::Early | Make::Round | Make::Square) => 5.0,
@@ -222,23 +243,27 @@ fn share(m: Make, what: Use, year: i16) -> f32 {
         _ => 0.0,
     }
 }
-// one that somebody may have in that year: bought some years before, and driven since. None: nobody has any yet
+// What somebody has in that year. key: who they are. They buy one every so many years, new or used, and drive it until the next: it is the same vehicle all
+// that time. None: they have none yet
 pub fn some(year: i16, what: Use, key: u32) -> Option<Kept> {
-    let die = |k: u32| (hash(key ^ k.wrapping_mul(0x9e37_79b9)) >> 8) as f32 / 16777216.0;
-    // most are not old
-    let life = if year < 1935 { 22.0 } else { 14.0 };
-    for t in 0..6 {
-        let age = (die(1 + t * 3).powf(1.5) * life) as i16;
-        let made = year - age;
+    let die = |n: i32, k: u32| (hash(hash(key ^ k.wrapping_mul(0x9e37_79b9)) ^ n as u32) >> 8) as f32 / 16777216.0;
+    // (nobody buys in the same years as all the others)
+    let every = 7 + (die(0, 1) * 7.0) as i32;
+    let off = (die(0, 2) * every as f32) as i32;
+    let nth = (year as i32 - 1700 + off).max(0) / every;
+    let bought = nth * every + 1700 - off;
+    // most are new or almost, and what is sold used can be as old as what they had before
+    (0..6u32).find_map(|t| {
+        let made = (bought - (die(nth, 3 + t).powf(1.8) * every as f32) as i32) as i16;
         let all: f32 = Make::ALL.iter().map(|m| share(*m, what, made)).sum();
-        if all <= 0.0 {
-            continue;
-        }
-        let mut n = die(2 + t * 3) * all;
-        let make = Make::ALL.iter().copied().find(|m| { n -= share(*m, what, made); n < 0.0 })?;
-        return Some(Kept { make, made, paint: paint(make, made, key), worn: (age as f32 / life * (0.5 + die(77))).clamp(0.03, 1.0) });
-    }
-    None
+        let mut n = die(nth, 20) * all;
+        let make = Make::ALL.iter().copied().filter(|_| all > 0.0).find(|m| { n -= share(*m, what, made); n < 0.0 })?;
+        Some(Kept { make, made, paint: paint(make, made, key ^ nth as u32), worn: worn(year - made) * (0.6 + 0.8 * die(nth, 21)), nth: nth as u32 })
+    })
+}
+// how worn a vehicle of that age is, with some care
+pub fn worn(age: i16) -> f32 {
+    (age as f32 / 24.0).clamp(0.03, 0.7)
 }
 
 // ---- paint, as the eye sees it in daylight (linear), and how often it is bought
@@ -272,7 +297,8 @@ fn page(m: Make, made: i16) -> usize {
     match m {
         Make::Handcart | Make::Cart | Make::Wagon => 5,
         Make::Carriage | Make::Cab => 4,
-        Make::First | Make::Tourer | Make::Early | Make::OldLorry | Make::OldVan | Make::Bicycle if made < 1949 => 3,
+        Make::First | Make::Tourer | Make::Early => 3,
+        Make::OldLorry | Make::OldVan | Make::Bicycle if made < 1949 => 3,
         Make::Round | Make::OldLorry | Make::OldVan => if made < 1966 { 2 } else { 1 },
         Make::Square | Make::Estate80 => if made < 1988 { 1 } else { 0 },
         Make::Van | Make::Lorry => 6,
@@ -295,13 +321,14 @@ pub fn pack(make: Make, made: i16, paint: u8, nth: u32) -> u32 {
     let first: usize = BOOK[..page(make, made)].iter().map(|l| l.len()).sum();
     make as u32 | ((made - 1700).clamp(0, 1023) as u32) << 8 | (paint.saturating_sub(first as u8) as u32 & 31) << 18 | (nth & 511) << 23
 }
-pub fn unpack(what: u32) -> Option<(Kept, u32)> {
+// year: this one, for how worn it is
+pub fn unpack(what: u32, year: i16) -> Option<(Kept, u32)> {
     let make = *Make::ALL.get((what & 255) as usize)?;
     let made = (what >> 8 & 1023) as i16 + 1700;
     let p = page(make, made);
     let first: usize = BOOK[..p].iter().map(|l| l.len()).sum();
     let paint = first + (what >> 18 & 31) as usize % BOOK[p].len();
-    Some((Kept { make, made, paint: paint as u8, worn: 0.1 }, what >> 23))
+    Some((Kept { make, made, paint: paint as u8, worn: worn(year - made), nth: 0 }, what >> 23))
 }
 pub fn colour(paint: u8) -> [f32; 3] {
     BOOK.iter().flat_map(|l| l.iter()).nth(paint as usize).map_or([0.3; 3], |c| c.0)
@@ -317,17 +344,17 @@ mod tests {
                 let p = paint(*m, made, i as u32 * 31 + made as u32);
                 let n = (i as u32 * 97 + made as u32) & 511;
                 let what = pack(*m, made, p, n);
-                let (k, back) = unpack(what).unwrap();
+                let (k, back) = unpack(what, made + 12).unwrap();
                 assert_eq!((k.make, k.made, k.paint, back), (*m, made, p, n));
-                assert!(what & 255 < 64);
+                assert!(what & 255 < 64 && k.worn > 0.4 && unpack(what, made).unwrap().0.worn < 0.05);
             }
         }
-        assert!(unpack(200).is_none(), "a clock is not a vehicle");
+        assert!(unpack(200, 1900).is_none(), "a clock is not a vehicle");
     }
     // in every year from 1800 to 2026 nobody drives what was not sold yet, and trade always has something to carry with
     #[test]
     fn nothing_comes_before_its_time() {
-        for year in (1800..=2026).step_by(3) {
+        for year in 1800..=2026 {
             let mut have = std::collections::BTreeMap::new();
             for key in 0..600u32 {
                 for what in [Use::Home, Use::Trade, Use::Hire] {
@@ -341,10 +368,46 @@ mod tests {
                     }
                 }
             }
-            if [1899, 1905, 1932, 1959, 1986, 2025].contains(&year) || year == 1800 {
+            if [1800, 1890, 1900, 1905, 1932, 1959, 1975, 1986, 2026].contains(&year) {
                 println!("{year}: {have:?}");
             }
         }
         assert_eq!(SORTS.len(), Make::ALL.len());
+    }
+    // a baker comes with a cart or a van in any year, not with a lorry
+    #[test]
+    fn trade_has_something_small() {
+        for year in 1890..=2026 {
+            let all: Vec<Make> = (0..600u32).filter_map(|k| some(year, Use::Trade, hash(k))).map(|k| k.make).collect();
+            let part = |l: &[Make]| all.iter().filter(|m| l.contains(m)).count() as f32 / all.len() as f32;
+            let (small, lorry) = (part(&[Make::Handcart, Make::Cart, Make::OldVan, Make::Van]), part(&[Make::OldLorry, Make::Lorry]));
+            if year % 10 == 5 { println!("{year}: {:.0} % carts and vans, {:.0} % lorries", small * 100.0, lorry * 100.0) }
+            assert!(small > 0.33 && lorry < 0.5, "{year}: {small} {lorry}");
+        }
+    }
+    // It stays the same vehicle for years and gets older, and the next one is a younger one with another number
+    #[test]
+    fn it_is_kept_for_years() {
+        let (mut changes, mut years) = (0, 0);
+        for key in 0..400u32 {
+            for what in [Use::Home, Use::Trade, Use::Hire] {
+                let mut was: Option<Kept> = None;
+                for year in 1890..=2026 {
+                    let now = some(year, what, hash(key));
+                    if let (Some(a), Some(b)) = (was, now) {
+                        years += 1;
+                        if a.nth == b.nth {
+                            assert!(a.make == b.make && a.made == b.made && a.paint == b.paint && b.worn >= a.worn, "{a:?} {b:?} in {year}");
+                        } else {
+                            changes += 1;
+                            assert!(b.made >= a.made, "{a:?} {b:?} in {year}");
+                            assert_ne!(number(key, a.nth), number(key, b.nth));
+                        }
+                    }
+                    was = now;
+                }
+            }
+        }
+        println!("somebody buys another one every {:.1} years", years as f32 / changes as f32);
     }
 }

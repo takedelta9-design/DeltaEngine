@@ -109,7 +109,7 @@ fn two_in_one_car() {
     let (at, way, _) = streets::along(street, 40.0);
     let at = at + streets::right(way) * 2.5;
     let mut s = Shown::new(7, Make::Saloon, 3, Vec3::new(at.x, 0.0, at.y), cars::towards(way));
-    fleet::lie(&mut s, &|p| town.floor(p));
+    fleet::lie(&mut s, &|p| town.floor(p).unwrap());
     fleet::with(|f| f.put(s));
     beside(&mut t, 0, &town, &s, 0, true);
     beside(&mut t, 1, &town, &s, 1, false);
@@ -155,7 +155,7 @@ fn somebody_in_the_road() {
     let street = &town.city.streets[town.city.streets.iter().position(|s| s.parks).unwrap()];
     let (from, way, _) = streets::along(street, 25.0);
     let mut s = Shown::new(7, Make::Saloon, 3, Vec3::new(from.x, 0.0, from.y), cars::towards(way));
-    fleet::lie(&mut s, &|p| town.floor(p));
+    fleet::lie(&mut s, &|p| town.floor(p).unwrap());
     fleet::with(|f| f.put(s));
     beside(&mut t, 0, &town, &s, 0, true);
     let there = from + way * 30.0;
