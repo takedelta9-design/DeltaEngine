@@ -194,6 +194,21 @@ pub fn against(rig: &Rig, p: &mut Pose, w: &Wall, much: [f32; 2]) {
     rig.hang(p, CHEST);
 }
 
+// something that is off, and comes back softly from however fast it goes
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Fade {
+    pub x: Vec3,
+    pub v: Vec3,
+}
+impl Fade {
+    pub fn go(&mut self, half: f32, dt: f32) -> Vec3 {
+        let y = 2.0 * std::f32::consts::LN_2 / half;
+        let j = self.v + self.x * y;
+        let e = (-y * dt).exp();
+        (self.x, self.v) = ((self.x + j * dt) * e, (self.v - j * (y * dt)) * e);
+        self.x
+    }
+}
 // something that is drawn to a place like by a spring, and swings a little
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Swung<T> {
@@ -248,6 +263,7 @@ pub struct Stagger {
     kicked: f32,           // how much of the blow has gone into the trunk
     blow: Vec2,
     came: Vec2,            // all of what has struck them, over the ground: it came from the other side
+    late: [[Fade; 2]; 2], // how far each foot still is from its place in the plan, and how it is turned against that
     heel: [f32; 2], // how the foot is tipped: on its ball above 0
     down: [f32; 2], // for so long the foot has stood
     free: f32, // how long it takes until the foot that goes next is free
@@ -259,11 +275,26 @@ pub struct Stagger {
 }
 const DEG: f32 = std::f32::consts::PI / 180.0;
 const CALM: Vec3 = Vec3::new(0.07, -0.49, 0.10);
+const LATE: f32 = 0.055; // seconds until half of it is gone by which a foot was off its place at the beginning
 
 impl Stagger {
     pub fn new(b: Balance, rig: &Rig, base: &Pose) -> Stagger {
         let hands = [0, 1].map(|i| Swung { at: wrist(rig, base, i, yaw_of(base[CHEST].1)), v: Vec3::ZERO });
-        Stagger { b, lean: Default::default(), hips: Default::default(), chest: Default::default(), list: Default::default(), low: Default::default(), hands, head: Default::default(), alarm: 0.0, held: Vec2::ZERO, kicked: 0.0, blow: Vec2::ZERO, came: Vec2::ZERO, heel: [0.0; 2], down: [9.0; 2], free: 0.08, gives: Vec2::ZERO, dt: 0.0, odd: 0.5, front: None, touch: 0.0 }
+        Stagger { b, lean: Default::default(), hips: Default::default(), chest: Default::default(), list: Default::default(), low: Default::default(), hands, head: Default::default(), alarm: 0.0, held: Vec2::ZERO, kicked: 0.0, blow: Vec2::ZERO, came: Vec2::ZERO, late: Default::default(), heel: [0.0; 2], down: [9.0; 2], free: 0.08, gives: Vec2::ZERO, dt: 0.0, odd: 0.5, front: None, touch: 0.0 }
+    }
+    // The feet are where they are in this pose, and go so fast: from there they get to where the plan has them
+    pub fn starts(&mut self, rig: &Rig, now: &Pose, fast: [Vec3; 2]) {
+        const DT: f32 = 1.0 / 60.0;
+        for i in 0..2 {
+            let hip = rig.on(now, PELVIS, rig.bones[LEG[i]].at);
+            let mut then = self.clone();
+            if let Some(s) = &mut then.b.swing {
+                s.t += DT;
+            }
+            let ((a, q), (b, _)) = (self.foot(rig, i, hip, false), then.foot(rig, i, hip, false));
+            let k = LEG[i] + 2;
+            self.late[i] = [Fade { x: rig.joint(now, k) - a, v: fast[i] - (b - a) / DT }, Fade { x: super::effort::turned(now[k].1 * q.inverse()), v: Vec3::ZERO }];
+        }
     }
     // for so long this foot has stood
     pub fn stood(&self, i: usize) -> f32 {
@@ -430,11 +461,13 @@ impl Stagger {
         }
         self.low.at = self.low.at.min(0.45);
         self.b.press = Some((1.0 - (self.low.v - was.v) / dt / 9.81).clamp(0.05, 2.5));
+        let late = self.late.each_mut().map(|l| (l[0].go(LATE, dt), Quat::from_scaled_axis(l[1].go(LATE, dt))));
         for _ in 0..3 {
             p[PELVIS].0.y = stand - self.low.at;
             for i in 0..2 {
                 let hip = rig.on(&p, PELVIS, rig.bones[LEG[i]].at);
                 feet[i] = self.foot(rig, i, hip, false);
+                feet[i] = (feet[i].0 + late[i].0, (late[i].1 * feet[i].1).normalize());
                 self.set_leg(rig, &mut p, base, to_yaw, i, feet[i]);
             }
             rig.hang(&mut p, 1);

@@ -6,12 +6,12 @@
 //   Stagger  thrown off balance: steps of their own (balance.rs plans them, stagger.rs makes the pose)
 //   Fall     no step helps any more (fall.rs)
 // Nothing in here knows the game: `Around` tells what is there, `Told` what becomes of the one who walks (cargo test moving_)
-use super::balance::{ahead_of, seen, smooth, wrap, Balance, Foot, Skill, Swing, Wall};
+use super::balance::{ahead_of, seen, smooth, wrap, Balance, Foot, Skill, Wall};
 use super::fall::{Fall, Phase};
 use super::effort::turned;
 use super::flesh::{speeds, treading, Flesh, How};
 use super::phys::World;
-use super::stagger::{flat, up, yaw_of, Pose, Rig, Stagger, ARM, CHEST, LEG, PELVIS};
+use super::stagger::{flat, up, yaw_of, Fade, Pose, Rig, Stagger, ARM, CHEST, LEG, PELVIS};
 use super::stride::Stride;
 use glam::{Quat, Vec2, Vec3};
 
@@ -57,21 +57,6 @@ pub enum Mode {
     With { calm: f32 }, // for so long nothing has happened any more
     Stagger(Box<Stagger>),
     Fall(Box<Fall>),
-}
-// something that is off, and comes back softly from however fast it goes
-#[derive(Clone, Copy, Default)]
-struct Fade {
-    x: Vec3,
-    v: Vec3,
-}
-impl Fade {
-    fn go(&mut self, half: f32, dt: f32) -> Vec3 {
-        let y = 2.0 * std::f32::consts::LN_2 / half;
-        let j = self.v + self.x * y;
-        let e = (-y * dt).exp();
-        (self.x, self.v) = ((self.x + j * dt) * e, (self.v - j * (y * dt)) * e);
-        self.x
-    }
 }
 // from the pose they were in over into the recorded one, which goes on by itself meanwhile
 struct Ease {
@@ -269,19 +254,21 @@ impl Nerves {
                     let fast = into.length();
                     let off = if fast > CRASH { 0.42 * fast } else { (0.30 * fast).clamp(0.30, 1.35) };
                     self.bounce = Some((-into.normalize_or_zero() * off, 0.0));
-                    self.staggers(along * 0.5 + if around.walls[0].is_some() { into } else { into * 0.2 });
+                    self.staggers(along * 0.5 + if around.walls[0].is_some() { into } else { into * 0.2 }, false, around);
                     self.told.say.push(format!("runs into something at {fast:.1} m/s"));
                 }
                 Hit::Wall { .. } => {}
             }
         }
+        // ---- off the wall again: as hard as it takes until they go that fast
         if let Some((off, t)) = &mut self.bounce {
             *t += dt;
-            let (off, t) = (*off, *t);
-            if flat(self.flesh.weight().1).dot(off.normalize_or_zero()) > -0.6 || t > 0.16 {
-                const SECS: f32 = 0.14;
-                self.pushes.push(Push { part: CHEST, force: up(off, 0.0) * (self.flesh.rig.kg / SECS), left: SECS });
+            let (way, gone) = (off.normalize_or_zero(), flat(self.flesh.weight().1));
+            let left = off.length() - gone.dot(way);
+            if left < 0.05 || *t > 0.35 || !matches!(self.mode, Mode::Stagger(_)) {
                 self.bounce = None;
+            } else if gone.dot(way) > -0.6 || *t > 0.16 {
+                self.pushes.push(Push { part: CHEST, force: up(way, 0.0) * (left / 0.05).min(11.0) * self.flesh.rig.kg, left: dt });
             }
         }
         // ---- what pushes them, and what they do about it
@@ -350,7 +337,7 @@ impl Nerves {
         let kg = self.flesh.rig.kg;
         // (struck on the run, and by now they have stopped or been stopped: then their own feet have to catch the rest of it)
         if let Some(u) = self.stride.as_ref().map(|s| s.u).filter(|u| u.length() > 0.50 && around.speed.length() < FAST - 0.3) {
-            self.staggers(around.speed + u);
+            self.staggers(around.speed + u, true, around);
             return;
         }
         let felt = self.touched() / kg;
@@ -364,7 +351,7 @@ impl Nerves {
         let v = around.speed;
         if v.length() < FAST {
             // they stand, or walk: their own feet, from where they are
-            self.staggers(v);
+            self.staggers(v, true, around);
             self.told.say.push(format!("staggers: {:.2} m/s", by.length()));
             return;
         }
@@ -378,34 +365,32 @@ impl Nerves {
             self.told.say.push(format!("stumbles on the run: {:.2} m/s", by.length()));
         }
     }
-    // From now on they go by their own feet, from where those are. `v`: how fast they go
-    fn staggers(&mut self, v: Vec2) {
+    // From now on they go by their own feet, from where those are. `v`: how fast they go. `on`: a foot in the air goes on to where it helps them.
+    // Otherwise it only comes down
+    fn staggers(&mut self, v: Vec2, on: bool, around: &Around) {
         let rig = &self.flesh.rig;
         let now = if self.flesh.loose { self.flesh.seen() } else { self.was.clone() };
-        let c = rig.weight(&now);
         let yaw = yaw_of(now[PELVIS].1);
-        let feet = [0, 1].map(|i| {
-            let k = LEG[i] + 2;
-            let j = rig.joint(&now, k);
-            Foot { at: flat(j), yaw: yaw_of(now[k].1), high: j.y - rig.ankle(i) }
-        });
-        let mut b = Balance::new(flat(c), v, yaw, feet, self.skill);
+        let ankle = [0, 1].map(|i| rig.joint(&now, LEG[i] + 2));
+        let feet = [0, 1].map(|i| Foot { at: flat(ankle[i]), yaw: yaw_of(now[LEG[i] + 2].1), high: (around.floor)(flat(ankle[i]), ankle[i].y) });
+        let mut b = Balance::new(flat(rig.weight(&now)), v, yaw, feet, self.skill);
         if let Some(rest) = self.stance {
             b.rest = rest;
         }
-        // (one foot is on its way: it goes on to where the walk would have set it down, for a start)
-        let carries = [0, 1].map(|i| rig.on(&now, LEG[i] + 2, rig.ball[i]).y - feet[i].high.min(feet[1 - i].high));
-        for i in 0..2 {
-            if v.length() > 0.5 && carries[i] > 0.05 && carries[1 - i] < 0.05 {
-                let to = Foot { at: feet[1 - i].at + ahead_of(yaw) * (v.length() * 0.35).min(0.5) + super::balance::left_of(yaw) * [0.2, -0.2][i], yaw, high: feet[1 - i].high };
-                let mut from = feet[i];
-                from.high = feet[1 - i].high;
-                b.swing = Some(Swing { leg: i, t: 0.10, long: 0.30, from, to, calm: false });
-                b.feet[i] = from;
-            }
+        // (so fast goes this place on a foot)
+        let fast = |i: usize, x: Vec3| self.flesh.now[LEG[i] + 2].2 + self.flesh.now[LEG[i] + 2].3.cross(x - self.flesh.now[LEG[i] + 2].0);
+        if on {
+            b.goes_on([0, 1].map(|i| {
+                let (k, ball) = (LEG[i] + 2, rig.ball[i]);
+                let heel = Vec3::new(rig.bones[k].at.x, ball.y, rig.bones[k].at.z - 0.05);
+                let (ball, heel) = (rig.on(&now, k, ball), rig.on(&now, k, heel));
+                ball.y.min(heel.y) - feet[i].high > 0.05 || flat(fast(i, ball)).length() > 0.6
+            }), around.ground);
         }
         let mut s = Stagger::new(b, rig, &now);
         (s.odd, s.touch) = (self.odd, self.stride.as_ref().map_or(0.0, |s| s.up));
+        // (and both of them start from where they are, however far that is from the plan)
+        s.starts(rig, &now, [0, 1].map(|i| fast(i, ankle[i])));
         self.told.stop = true;
         self.lost = 0.0;
         self.stride = None;
@@ -434,7 +419,7 @@ impl Nerves {
         if self.stuck > 0.08 || far > 0.45 || bent > 0.65 {
             let v = flat(self.flesh.weight().1);
             self.stuck = 0.0;
-            self.staggers(v);
+            self.staggers(v, true, around);
             self.told.say.push(format!("caught on something: {:.1} instead of {:.1} m/s, {far:.2} m off, bent by {:.0} degrees", v.length(), around.speed.length(), bent.to_degrees()));
             return std::mem::replace(&mut self.mode, Mode::Quiet);
         }
@@ -494,12 +479,13 @@ impl Nerves {
         let (dc, dv) = (flat(c) - s.b.c, flat(v) - s.b.v);
         s.b.c += dc * (7.0 * dt);
         s.b.v += dv * (5.0 + 35.0 * smooth(dv.length(), 0.25, 0.7)) * dt;
+        let now = self.flesh.seen();
         for i in 0..2 {
-            // a foot that has come down stands where it really came down
+            // a foot that has come down stands where it really came down, and one that has slid, where it is by now
             let up = s.b.swing.is_some_and(|q| q.leg == i && q.t >= 0.0);
-            if !up && s.stood(i) < 0.15 && self.flesh.load(i) > 25.0 {
-                let j = self.flesh.rig.joint(&self.flesh.seen(), LEG[i] + 2);
-                s.b.feet[i].at += (flat(j) - s.b.feet[i].at) * (dt * 10.0);
+            let off = flat(self.flesh.rig.joint(&now, LEG[i] + 2) - self.flesh.rig.joint(&self.flesh.goal, LEG[i] + 2));
+            if !up && self.flesh.load(i) > 25.0 && (s.stood(i) < 0.15 || off.length() > 0.03) {
+                s.b.feet[i].at += off * (dt * 10.0);
             }
         }
         let steps = s.b.steps;
@@ -507,7 +493,7 @@ impl Nerves {
         let landed = s.b.steps > steps;
 
         // ---- is it lost? They look when the push is over, and again whenever a foot has come down
-        let pushing = !self.pushes.is_empty();
+        let pushing = !self.pushes.is_empty() || self.bounce.is_some();
         let out = s.b.out().length();
         if s.b.since > 0.10 && !pushing && (landed || self.lost > 0.0 || s.b.since < 0.45) {
             let o = s.b.outlook(around.ground);

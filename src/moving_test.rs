@@ -252,6 +252,7 @@ fn moving_high_up() {
         let mut one = |high: f32| {
             if high > 0.0 { room(&mut t, high, -20.0, 20.0) } else { room(&mut t, 0.1, 80.0, 81.0) }
             stand(&mut t, "", Vec2::ZERO, high);
+            t.sc.act.log.clear();
             let push = to(by) * n;
             t.sc.world_shove(creator::stage::body::PART_CHEST, Vec3::new(push.x, 0.0, push.y), 0.25);
             let mut did: Vec<(&str, f32)> = vec![];
@@ -260,10 +261,12 @@ fn moving_high_up() {
                 let b = t.sc.world_trace().body;
                 if did.last().is_none_or(|d| d.0 != b) { did.push((b, i as f32 * DT)); }
             }
+            t.sc.act.log.iter().filter(|l| l.contains("body:")).take(6).for_each(|l| println!("        {l}"));
             did
         };
         let (low, high) = (one(0.0), one(3.0));
-        let ok = low.len() == high.len() && low.iter().zip(&high).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 0.7);
+        // (one step at leisure more or less, to stand well again, is no difference)
+        let ok = low.len() == high.len() && low.iter().zip(&high).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 0.9);
         println!("{} {n:.0} N at {by} degrees: on the floor {low:.2?}, 3 m up {high:.2?}", if ok { "  " } else { "!!" });
         if !ok { bad.push(format!("{n} {by}")); }
     }

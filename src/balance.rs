@@ -378,11 +378,7 @@ impl Balance {
         });
         let leg = if think {
             // each of them in the mind first, to the end
-            let cost = two.map(|b| {
-                let o = b.outlook(ground);
-                // (where neither helps, the one that at least goes the right way)
-                o.cost() + if o.lost.is_some() { 6.0 * b.place(b.swing.unwrap().leg, 0.27, 0.27, ground).1 } else { 0.0 }
-            });
+            let cost = two.map(|b| b.cost(ground));
             let same = if self.last < 2 { 0.12 } else { 0.0 }; // (one after the other, where it is all the same)
             let cost = [0, 1].map(|i| cost[i] + if self.last == i { same } else { 0.0 });
             (cost[1] < cost[0]) as usize
@@ -391,6 +387,24 @@ impl Balance {
             (miss[1] < miss[0]) as usize
         };
         self.swing = two[leg].swing;
+    }
+    // what a step that has begun costs them, gone through to its end
+    fn cost(&self, ground: Ground) -> f32 {
+        let o = self.outlook(ground);
+        // (where neither helps, the one that at least goes the right way)
+        o.cost() + if let (Some(_), Some(s)) = (o.lost, &self.swing) { 6.0 * self.place(s.leg, 0.27, 0.27, ground).1 } else { 0.0 }
+    }
+    // It has them in the middle of a stride, with a foot in the air or both: one of them goes on to where it helps the most, another one comes
+    // down where it is
+    pub fn goes_on(&mut self, air: [bool; 2], ground: Ground) {
+        let step = |leg: usize| {
+            let mut b = *self;
+            b.lift(leg, ground);
+            b.swing.as_mut().unwrap().t = 0.0;
+            (b.cost(ground), b.swing)
+        };
+        let best = (0..2).filter(|i| air[*i]).map(step).min_by(|a, b| a.0.total_cmp(&b.0));
+        self.swing = best.and_then(|b| b.1);
     }
     fn lift(&mut self, leg: usize, ground: Ground) {
         let from = self.feet[leg];
