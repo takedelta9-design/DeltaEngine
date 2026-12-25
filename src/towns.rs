@@ -1227,6 +1227,10 @@ impl Homes {
     }
     // into a map of the sun at close range, where the people get their shadows from. m: from places counted from the camera
     pub fn cast(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
+        if let Some((c, s)) = &self.city {
+            s.sun(q, k, m);
+            s.cast_houses(c, &mut onto(e, view), k);
+        }
         let l = self.close.borrow();
         if l.is_empty() {
             return;
