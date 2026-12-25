@@ -159,6 +159,11 @@ impl Sim<'_> {
         o.dedup_by(|a, b| a.text == b.text);
         o
     }
+    // The next morning on which there is something to say to them: a threat can be seen on its day, everything else is known on the next
+    pub(super) fn next_morning(&self, p: u32, today: i32) -> Option<Stop> {
+        let known = |s: Stop| if s.text.starts_with("Take care") { s } else { Stop { day: s.day + 1, ..s } };
+        self.stops(p, today).into_iter().map(known).filter(|s| s.day > today).min_by_key(|s| (s.day, !s.loud))
+    }
     // how somebody stands: what they have, and what that means among all others
     pub(super) fn stands_there(&self, much: f32, at: usize, of: usize) -> String {
         let share = at as f32 / of.max(1) as f32;

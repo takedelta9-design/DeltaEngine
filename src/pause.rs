@@ -13,6 +13,7 @@ pub enum Do {
     Bag,
     Family,
     Next(super::family::Next), // whoever was played is dead: on as somebody else
+    Wakes(f64), // time has passed: they get up at that hour of the game
     Save,
     Second, // the second player comes or goes
     Debug,

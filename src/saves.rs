@@ -745,6 +745,22 @@ mod tests {
         assert_eq!(Save::read(&text.replace("fallen 109700 3 killed", "fallen 109700 3 bitten")).unwrap().falls, falls[..1]);
         assert!(Save::read(&Save { world: "42".into(), ..Default::default() }.text()).unwrap().falls.is_empty());
     }
+    // Who is played, and somebody who goes on after them: at home, on their own day, with nothing in their hands. A game without is written as ever
+    #[test]
+    fn saves_a_family() {
+        let line = "line 2\nnow plays 7\nact 109500 7 plays\n";
+        let mut s = Save { world: "42".into(), family: line.into(), clock: Some(200.0), time: [5.5, 2.0, 0.25, 0.5, 0.75, 0.125], known: vec![(3, 0.5)], hunger: Some(Hunger::default()), person: "old".into(), at: [10.0, 20.0, 1.0], ..Default::default() };
+        let b = Save::read(&s.text()).unwrap();
+        assert!(b.family == line && !b.wakes, "{}", b.family);
+        let plain = Save { world: "42".into(), ..Default::default() }.text();
+        assert!(!plain.contains("family") && !plain.contains("wakes") && Save::read(&plain).unwrap().family.is_empty());
+        let day = 3650 + 8;
+        s.goes_on(crate::family::Next { who: 9, day, kept: true }, Some(glam::DVec2::new(1000.0, 2000.0)), Some("new".into()));
+        let b = Save::read(&s.text()).unwrap();
+        assert!(b.wakes && b.at[..2] == [1000.0, 2000.0] && b.person == "new" && b.known.is_empty() && b.hunger.is_none(), "{b:?}");
+        assert!(b.clock.unwrap().div_euclid(24.0) as i32 == day && (b.time[1] - 12.0).abs() < 0.01, "{:?} {:?}", b.clock, b.time);
+        assert_eq!(b.day, (start_day() + day as f32).rem_euclid(365.0) + 1.0);
+    }
     // what is known of a broken piece is written down with it; a game from before says nothing
     #[test]
     fn saves_litter() {

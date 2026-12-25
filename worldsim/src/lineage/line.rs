@@ -164,7 +164,7 @@ impl<'a> Sim<'a> {
                 purse: self.purse_on(p, today), owes: now.owes(p), riches: now.riches(p), rank: now.rank(p),
                 warned: self.line.omens.iter().find(|o| o.who == p && (o.warns..=o.day).contains(&today)).map(|o| o.sign()),
                 lost_to: to.iter().map(|k| self.called(*k)).collect::<Vec<_>>().join(", "),
-                stop: self.stops(p, today).into_iter().next(), after,
+                stop: self.next_morning(p, today), after,
             }
         }).collect()
     }
@@ -250,7 +250,7 @@ pub struct Mine {
     pub warned: Option<&'static str>, // what threatens them, as far as it can be seen
     pub after: Vec<(Heir, String)>,   // who comes after them, the first one first, and their names. None: everything would be lost
     pub lost_to: String,              // to whom it would go then
-    pub stop: Option<Stop>,           // the next day of this year on which something happens that counts
+    pub stop: Option<Stop>,           // the next morning on which there is something to say to them, if it is of this year
 }
 // somebody one could go on as: by what, how old, and what they would have from one
 #[derive(Clone, Copy, PartialEq, Debug)]

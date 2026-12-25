@@ -27,7 +27,7 @@ static DEEDS: Mutex<Vec<Deed>> = Mutex::new(vec![]); // of this game, all of the
 static FALLS: Mutex<Vec<Fall>> = Mutex::new(vec![]); // and who was killed in it
 static AGAIN: AtomicBool = AtomicBool::new(false); // the day the books are of is not as it was any more
 static MANY: AtomicUsize = AtomicUsize::new(0); // so many begin a family when the world is loaded
-static FAMILY: Mutex<Family> = Mutex::new(Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None });
+static FAMILY: Mutex<Family> = Mutex::new(Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None });
 
 // what is known of whoever is played
 struct Family {
@@ -38,12 +38,12 @@ struct Family {
     dir: Option<PathBuf>, // the saved game it comes from: the world as of its last New Year is there
     asked: Option<(Act, Option<Result<(), &'static str>>)>,
     years: Option<Years>,
+    book: Option<(i32, Option<String>)>, // all their lives, as told on that day
 }
 #[derive(Clone)]
 enum Asks {
     Act(Act),
     After(usize, u32), // that player goes on as this one
-    Joins,
 }
 // The years in which nobody could be played, as they go by
 #[derive(Clone, Default, Debug)]
@@ -62,7 +62,7 @@ pub fn begin(clock: f64, deeds: &[Deed], falls: &[Fall]) {
     DAY.store(clock.div_euclid(24.0) as i32, Relaxed);
     *is(&DEEDS) = deeds.to_vec();
     MANY.store(0, Relaxed);
-    *is(&FAMILY) = Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None };
+    *is(&FAMILY) = Family { line: None, todo: vec![], mine: vec![], refused: vec![], dir: None, asked: None, years: None, book: None };
 }
 // The family of a saved game, and its folder
 pub fn family(text: &str, dir: &Path) {
@@ -175,11 +175,6 @@ pub fn goes_on_as(player: usize, heir: u32) {
     is(&FAMILY).todo.push(Asks::After(player, heir));
     AGAIN.store(true, Relaxed);
 }
-// A second one plays from today on
-pub fn joins() {
-    is(&FAMILY).todo.push(Asks::Joins);
-    AGAIN.store(true, Relaxed);
-}
 // Nobody can be played: the years go by, on a thread. `years` says how far they are
 pub fn passes(player: usize) {
     if me(player).is_some() || years().is_some_and(|y| y.over.is_none()) {
@@ -211,6 +206,22 @@ pub fn passes(player: usize) {
 pub fn years() -> Option<Years> {
     is(&FAMILY).years.clone()
 }
+// All the lives there have been, as they are told today
+pub fn told() -> Option<String> {
+    let day = SHOWN.load(Relaxed);
+    let mut f = is(&FAMILY);
+    if let Some((_, t)) = f.book.as_ref().filter(|b| b.0 == day) {
+        return t.clone();
+    }
+    f.book = Some((day, None));
+    drop(f);
+    let work = move || {
+        let t = is(&LIFE).as_ref().and_then(|l| l.family_book()).unwrap_or_default();
+        is(&FAMILY).book = Some((day, Some(t)));
+    };
+    let _ = std::thread::Builder::new().name("book".into()).spawn(work);
+    None
+}
 // ---- What a saved game holds of them: this text, and in its folder the world as it was on the last New Year. That is written by whoever writes the
 // game down, on their own thread: it can take a second. Whatever is not in the books yet is in the text
 pub fn text() -> String {
@@ -226,6 +237,10 @@ pub fn keeps(dir: &Path) -> std::io::Result<()> {
 // in the days of the book
 pub fn date(day: i32) -> i32 {
     SINCE.load(Relaxed) + crate::start_day() as i32 + day
+}
+// the first day of the game in the year after that one
+pub fn new_year(day: i32) -> i32 {
+    ((date(day) - SINCE.load(Relaxed)).div_euclid(365) + 1) * 365 - crate::start_day() as i32
 }
 // which day of the week one of the book is: 0 Monday .. 6 Sunday, as folk.rs counts them
 pub fn week(day: i32) -> i32 {
@@ -246,9 +261,6 @@ fn look_up(l: &mut Played, day: i32, threads: usize) -> Option<Book> {
                 Asks::Act(a) => l.does(a),
                 Asks::After(player, heir) => {
                     l.goes_on_as(player, heir);
-                }
-                Asks::Joins => {
-                    l.joins(date(day));
                 }
             }
         }

@@ -3934,6 +3934,10 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         // time goes by for the player's stomach. Who dies of it falls down and lies there for a moment, then it says so
         fn hunger(&mut self, dt: f32) {
             let Some((sc, _)) = self.player.as_mut().filter(|_| self.me.walking) else { return };
+            // (dead in the books since last night: of an illness, or of their age)
+            if self.me.who == 0 && self.family.died() {
+                sc.hunger.die();
+            }
             let was = sc.hunger.level();
             let runs = sc.world_runs();
             sc.hunger.step(dt / folk::HOUR, runs);
@@ -3991,6 +3995,31 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 self.toast(e.clone(), seat::RED);
             }
             on.is_ok()
+        }
+        // Time has passed until then, and they get up at home
+        fn wakes(&mut self, clock: f64) {
+            let hours = (clock - self.folk.clock).max(0.0);
+            (self.folk.clock, self.sun_t) = (self.folk.clock + hours, 0.0);
+            if let Some(r) = &self.r {
+                let mut y = r.year.get();
+                y[0] = (start_day() + self.folk.day() as f32).rem_euclid(365.0) + 1.0;
+                r.year.set(y);
+                r.grow(r.years.get() + (hours / 24.0 / 365.0) as f32);
+            }
+            self.clear_npcs();
+            if let (Some(h), Some((sc, _))) = (today::me(0).and_then(family::wakes), &mut self.player) {
+                // (they have eaten there, whatever they had in their hands)
+                sc.hunger = Default::default();
+                sc.place_world_high(world::to_local2(h.0), h.1, h.2);
+                self.me.focus = sc.world_hips() + Vec3::Y * 0.42;
+                (self.me.walking, self.me.astray) = (true, false);
+                self.sound.moved();
+                (self.me.yaw, self.me.pitch) = (h.1.cos().atan2(h.1.sin()), 0.0);
+                self.recentre();
+                (self.me.arrived, self.me.fade) = (0, 1.0);
+            }
+            self.set_pause(false);
+            self.save_game(false);
         }
         // Before the program ends the game is written down. False: that did not work, and they hear of it for the first time
         fn may_go(&mut self, asked: bool) -> bool {
@@ -4672,7 +4701,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 pause::Do::Resume => self.set_pause(false),
                 pause::Do::Map => self.toggle_atlas(),
                 pause::Do::Bag => self.toggle_bag(),
-                pause::Do::Family => self.family.turn(true),
+                pause::Do::Family => self.family.turn(self.folk.day()),
+                pause::Do::Wakes(clock) => self.wakes(clock),
                 pause::Do::Next(n) => if self.goes_on(n) {
                     el.exit();
                 },
