@@ -4,6 +4,8 @@
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
 mod build;
+#[allow(dead_code)] // (traffic is not there yet)
+mod cars;
 mod country;
 mod landmarks;
 mod walls;
