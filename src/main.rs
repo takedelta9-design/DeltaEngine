@@ -1391,14 +1391,30 @@ impl Renderer {
             b.prepare(q, &Cam { pos: own, fwd: cam.fwd }, seen);
             b.flock(q, &mut e, seen);
         }
+        // Of those near by, whose picture is drawn at all, and who is on a map of the sun (as far as an arm reaches from the hips, and more):
+        // each of them has a shadow map of their own to fill, and is drawn once more into every map
+        const REACH: f32 = 2.0;
+        let (tan, wide) = ((fov_y * 0.5).tan(), self.w as f32 / self.h as f32);
+        let in_view = |at: Vec3| {
+            let (d, r) = (at - own, REACH);
+            let (z, x, y) = (d.dot(cam_fwd), d.dot(cam_right.normalize()).abs(), d.dot(cam_up.normalize()).abs());
+            z > -r && x < z.max(0.0) * tan * wide + r * (1.0 + tan * wide) && y < z.max(0.0) * tan + r * (1.0 + tan)
+        };
+        let heroes: Vec<_> = hero_npcs.iter().zip(&npc_preps).map(|((ns, cg), np)| (*ns, *cg, np)).collect();
+        let shown: Vec<_> = heroes.iter().copied().filter(|h| in_view(h.0.world_hips())).collect();
         self.prof.mark(&mut e, "people, getting ready");
         // sun shadows and hidden sky at close range (world-only first so world shadow seeding never self-shadows characters)
         static SHOW_NEAR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         static SHOW_FAR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         static SHOW_INF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let near_res = if self.shadows && cam_agl < 120.0 && *SHOW_NEAR.get_or_init(|| std::env::var("NO_NEAR").is_err()) {
+            let built = |e: &mut wgpu::CommandEncoder, map: &wgpu::TextureView, k: usize, m: Mat4| {
+                let m = m * to_rel.inverse();
+                self.country.iter().for_each(|c| c.cast(q, e, map, k, m));
+                self.homes.iter().for_each(|h| h.cast(q, e, map, k, m));
+            };
             Some(self.near.draw(q, &mut e, &self.casters, &near::Scene {
-                cam, sun: self.sun.get().normalize(), gen: self.pgen.get(), debris: p_debris, fresh: self.force_shadow.get(), always: self.birds.borrow().as_ref().is_some_and(|b| b.low) || crowd.as_deref().is_some_and(|m| m.shadow_turn()), trees, props, flora, land: &self.tess, grass: grass_on.then_some(&self.grass_args),
+                cam, sun: self.sun.get().normalize(), gen: self.pgen.get(), debris: p_debris, fresh: self.force_shadow.get(), always: self.birds.borrow().as_ref().is_some_and(|b| b.low) || crowd.as_deref().is_some_and(|m| m.shadow_turn()), built: &built, trees, props, flora, land: &self.tess, grass: grass_on.then_some(&self.grass_args),
             }))
         } else {
             self.near.off(q);
@@ -1412,17 +1428,7 @@ impl Renderer {
                 }
             }
         }
-        if let (Some((wide, mats)), Some(c)) = (near_res.filter(|_| sun_up), &self.country) {
-            c.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
-            if wide {
-                c.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
-            }
-        }
-        if let (Some((wide, mats)), Some(h)) = (near_res.filter(|_| sun_up), &self.homes) {
-            h.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
-            if wide {
-                h.cast(q, &mut e, self.near.sun_layer(1), 1, mats[1] * to_rel.inverse());
-            }
+        if let (Some((wide, mats)), true) = (near_res.filter(|_| sun_up), self.homes.is_some()) {
             if let Some(y) = &self.yards {
                 y.cast(q, &mut e, self.near.sun_layer(0), 0, mats[0] * to_rel.inverse());
             }
@@ -1433,6 +1439,7 @@ impl Renderer {
                 }
             }
         }
+        self.prof.mark(&mut e, "close range shadows");
         let mut seeded_world_shadow = false;
         if let (Some((sc, st)), Some(prep)) = (player, player_prep.as_ref()) {
             let (near_on, near_m0) = match near_res {
@@ -1446,7 +1453,7 @@ impl Renderer {
                 let casc_on = !self.rays.on && sun_up;
                 if near_on || casc_on {
                     seeded_world_shadow = st.seed_world_shadow(&mut e, prep, &self.near.sun, near_m0, near_r0, &self.shadow_all, casc_m0, casc_r0, near_on, casc_on);
-                    for ((_, cg), np) in hero_npcs.iter().zip(&npc_preps) {
+                    for (_, cg, np) in &shown {
                         st.seed_extra_shadow(cg, &mut e, np, &self.near.sun, near_m0, near_r0, &self.shadow_all, casc_m0, casc_r0, near_on, casc_on);
                     }
                 }
@@ -1456,10 +1463,10 @@ impl Renderer {
                 if wide {
                     st.cast_world_shadow(sc, &mut e, prep, self.near.sun_layer(1), 1, mats[1]);
                 }
-                for ((ns, cg), np) in hero_npcs.iter().zip(&npc_preps) {
-                    st.cast_extra_shadow(cg, ns, &mut e, np, self.near.sun_layer(0), 0, mats[0]);
-                    if wide {
-                        st.cast_extra_shadow(cg, ns, &mut e, np, self.near.sun_layer(1), 1, mats[1]);
+                let on_map = |at: Vec3, k: usize| mats[k].project_point3(at).truncate().abs().max_element() < 1.0 + REACH / near::R[k];
+                for (ns, cg, np) in &heroes {
+                    for k in (0..=wide as usize).filter(|k| on_map(ns.world_hips(), *k)) {
+                        st.cast_extra_shadow(cg, ns, &mut e, np, self.near.sun_layer(k), k, mats[k]);
                     }
                 }
                 // ONE instanced draw call casts alpha-tested shadows for ALL 90-100 crowd impostors!
@@ -1469,7 +1476,7 @@ impl Renderer {
                 }
             }
         }
-        self.prof.mark(&mut e, "close range shadows");
+        self.prof.mark(&mut e, "people's shadows");
         if let (Some(pr), true) = (props, surf) {
             pr.shore_under(&mut e, &self.under[0], &self.under[1]);
             self.prof.mark(&mut e, "under water");
@@ -1731,13 +1738,12 @@ impl Renderer {
             let rt_gi = p_rt_gi;
             let day = daylight::Day::new(rgb(gl.sun_rad), rgb(gl.amb_sky), rgb(gl.amb_gnd), bounce, seen, sc.act.ground(), time, self.taa.n.get(), self.rays.on, rt_gi);
             st.daylight(day, &day_views);
-            let extras: Vec<(&creator::Scene, &studio::CharGpu, &studio::WorldPrep)> = hero_npcs
+            let extras: Vec<(&creator::Scene, &studio::CharGpu, &studio::WorldPrep)> = shown
                 .iter()
-                .zip(&npc_preps)
-                .map(|((ns, cg), np)| {
+                .map(|(ns, cg, np)| {
                     let nday = daylight::Day::new(rgb(gl.sun_rad), rgb(gl.amb_sky), rgb(gl.amb_gnd), bounce, seen, ns.act.ground(), time, self.taa.n.get(), self.rays.on, rt_gi);
                     st.daylight_extra(cg, nday, &day_views);
-                    (*ns, *cg, np)
+                    (*ns, *cg, *np)
                 })
                 .collect();
             st.draw_world_color_all(sc, prep, &extras, &mut e, &self.depth, &self.hdr_view, seeded_world_shadow);
@@ -4299,8 +4305,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             world::set_org(new);
             for s in std::iter::once(&mut self.me).chain(self.other.as_deref_mut()) {
                 s.pos += by3;
-                s.focus += by3;
                 s.ride.iter_mut().for_each(|r| r.at += by3);
+                s.focus += by3;
                 s.trunks_at += by;
                 s.trample.shift(by);
             }
@@ -4554,9 +4560,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             seat::Wish {
                 ahead: w.ahead + k(KeyCode::KeyW) - k(KeyCode::KeyS),
                 side: w.side + k(KeyCode::KeyD) - k(KeyCode::KeyA),
-                up: w.up + k(KeyCode::Space) - k(KeyCode::ControlLeft),
                 wheel: w.wheel + k(KeyCode::KeyD) - k(KeyCode::KeyA),
                 gas: w.gas + k(KeyCode::KeyW) - k(KeyCode::KeyS),
+                up: w.up + k(KeyCode::Space) - k(KeyCode::ControlLeft),
                 fast: w.fast || self.shift(),
                 slowly: w.slowly && ![KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD].iter().any(|c| self.keys.contains(c)),
                 pointer: (glam::Vec2::new((self.mouse.0 - vp.x) / vp.w, (self.mouse.1 - vp.y) / vp.h), vp.w / vp.h),
@@ -5852,7 +5858,7 @@ fn main() {
         }
         "prof" => prof::run(&r),
         "proftown" => proftown::run(&r, start),
-        "speed" => speed::run(&mut r, start, settings.above),
+        "speed" => speed::run(&mut r, start),
         "views" => views::run(&r, a.get(2).map(|s| s.as_str()).unwrap_or("now")),
         "clip" => views::clip(&r, a.get(2).and_then(|s| s.parse().ok()).unwrap_or(0), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(8.0), a.get(4).map(|s| s.as_str()).unwrap_or("out/clip.mp4")),
         "seam" => seam::run(&r),

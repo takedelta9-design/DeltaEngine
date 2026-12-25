@@ -213,8 +213,13 @@ ones under them. Parameter `stands`.
 - In the game: F1, page **Timing** (`timing.rs`, `draw_timing_tab` in ui_proto.rs), or kept in a corner while playing. `Prof::arm` switches the marks on for a frame only while one of the two
   shows and one of three readback buffers is free, so nothing is ever waited for. "waiting for the GPU" is the wait for the frame before last.
 - "Write to a file" on that page adds its numbers to `out/timing.txt`, with place, hour and sizes: the way to compare before and after.
+- `speed.bat` (`treeworld speed`, speed.rs) measures without a window what the game costs on a computer: one player in a street of the largest town (noon, walking, from above, without FSR, night), then two, in the same
+  street and 3 km apart. It ends by itself and leaves a table in `out/speed.txt`. New places and hours: `LOOKS`.
 - "Ground cost" on that page (`measure.rs`) leaves out one thing after the other for a second each and writes every part's time to `out/ground_parts.txt`. To try
   something new, add a line to `TRIES`.
+- Close range shadows (`near.rs`): what stands still in the first two sun maps (land, houses, fields; in the wide one the plants too) is drawn when the map moves on, the sun does or something on the ground changes, and
+  copied into every other picture. Then come plants, people, birds and things in yards and rooms. A house only goes into a map it lies on as the sun sees it (`Homes::cast`).
+- People drawn in full have a shadow map each. It is filled, and they are drawn, only while they are in the picture (`shown` in `Renderer::frame_with_npcs`).
 - `land_light` (landlight.wgsl): hill and cloud shadow near the ground, one map of 512 x 512 m per frame. Grass, debris and ground read it.
   Trees get theirs once per tree in cull.wgsl, packed into the top 8 bits of the mesh list.
 - The far marches are drawn as a triangle standing where each begins, with a conservative depth, so pixels behind nearer things are skipped.

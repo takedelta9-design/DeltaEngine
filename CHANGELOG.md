@@ -12,6 +12,9 @@ open. Second: something new to play with. Third: repairs.
 - One beside the other or one above the other: in the settings, or F2
 - You can sit down on chairs, benches and beds (E), and get up again
 
+**Speed.** `speed.bat` measures what the game costs on your computer, for one player and for two, and writes a table. It ends by itself.
+- Less work for every picture: the shadows of houses and land close by are kept until something moves, and nobody behind the camera gets a shadow map of their own
+
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
 No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
 **The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every
