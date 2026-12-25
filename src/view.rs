@@ -820,8 +820,12 @@ mod tests {
         keep("same", &same, w, h);
         let (l, r) = (cut(&same, w, h, way, 0), cut(&same, w, h, way, 1));
         println!("RESULT one camera twice, the halves: {:?}", apart(&l, &r));
-        let alone = [0, 1].map(one);
+        let alone = if std::env::var("WHY").is_ok() { [one(0), vec![]] } else { [0, 1].map(one) };
         println!("RESULT ... and one picture of that size: {:?}", apart(&l, &alone[0]));
+        println!("RESULT one picture of that size and once more the same: {:?}", apart(&alone[0], &one(0)));
+        if std::env::var("WHY").is_ok() {
+            return;
+        }
         let two = both(0, 1);
         keep("two", &two, w, h);
         for k in 0..2 {
