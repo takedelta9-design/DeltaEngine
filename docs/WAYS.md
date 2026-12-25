@@ -57,6 +57,7 @@ Money is counted in years' pay: 1 is what somebody earns in a year on average. A
 | `on_stake`, `spread` | what the money that is put in brings in a year, and how far it swings: `0.05` and `0.26` is a good year of 40 of 100 and a bad one of less than nothing |
 | `room` | so many among a thousand people can live from it. More than that share what there is |
 | `loses`, `lost` | the chance in a year that it goes wrong by itself, and the share of the stake that is gone then |
+| `works` | the chance that it is one that works at all, settled before it begins and seen only afterwards: most of what is invented nobody wants. 1 if it is not there |
 | `dues` | the share that the place should have had of it, and has not |
 | `good`, `bad` | what whoever did it remembers of a very good year, and of one that cost them |
 

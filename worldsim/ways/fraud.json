@@ -24,8 +24,8 @@
     { "if": "person.age", "from": 55, "to": 75, "times": 2 },
     { "if": "person.alone", "from": 0, "to": 1, "times": 1.5 }
   ],
-  "takes": [0.05, 0.25],
-  "most": 2.5,
+  "takes": [0.04, 0.2],
+  "most": 2.0,
   "sells": 1.0,
   "says": "had trusted somebody with money, and it was all gone",
   "feels": {"feel": "shame", "by": 0.4, "of": "money"},

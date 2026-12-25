@@ -10,13 +10,13 @@
     { "if": "person.purse", "from": 1.5, "to": 8, "times": 5 },
     { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 0.5 },
     { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 2 },
-    { "if": "place.people", "from": 600, "to": 8000, "times": 4 }
+    { "if": "place.people", "from": 1800, "to": 600, "times": 0.04 }
   ],
   "company": 4,
   "stays": 0.8,
   "enough": 60,
   "learns": 0.15,
-  "stake": [0.4, 2.0],
+  "stake": [0.2, 0.7],
   "from": "chest",
   "earns": [0.4, 4.0],
   "room": 0.25,
