@@ -4,18 +4,20 @@
 // by. Later this is also where a changed world is written: a dug hole or a cleared patch is a tile baked again.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
 pub const SITE_LEVELS: usize = 4;
 pub const SITE_TEXEL: [f32; SITE_LEVELS] = [0.128, 0.512, 2.048, 8.192]; // squares of 262 m, 1 km, 4.2 km and 16.8 km: the last one holds the whole generated window
 const TILES: i32 = 32; // per side, 64 texels each
 const BUDGET: usize = 128; // tiles filled per frame once the first fill is done
+#[derive(Clone)]
 pub struct Site {
     pub views: [wgpu::TextureView; 6], // the last one: the height alone
     pub ub: wgpu::Buffer,
     pub samp: wgpu::Sampler,
     tiles: wgpu::Buffer,
     pipe: wgpu::ComputePipeline,
-    bg: wgpu::BindGroup,
+    bg: view::Bound,
     have: std::cell::RefCell<Vec<(i32, i32, f32)>>, // what each slot of the toruses holds, and the state of the world it was made from
     scratch_rank: std::cell::RefCell<Vec<(f32, [i32; 4])>>,
     scratch_tiles: std::cell::RefCell<Vec<[i32; 4]>>,
@@ -27,7 +29,7 @@ impl Site {
         let d = &gpu.device;
         let arr = Some(wgpu::TextureViewDimension::D2Array);
         let views = [wgpu::TextureFormat::Rgba32Float, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::R32Uint, wgpu::TextureFormat::R32Float].map(|format| {
-            d.create_texture(&wgpu::TextureDescriptor {
+            d.own_texture(Kind::Land, &wgpu::TextureDescriptor {
                 label: Some("land cache"),
                 size: wgpu::Extent3d { width: 2048, height: 2048, depth_or_array_layers: SITE_LEVELS as u32 },
                 mip_level_count: 1,
@@ -47,7 +49,7 @@ impl Site {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let ub = d.create_buffer(&wgpu::BufferDescriptor { label: Some("land cache levels"), size: (SITE_LEVELS * 16) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let ub = d.own_buffer(&wgpu::BufferDescriptor { label: Some("land cache levels"), size: (SITE_LEVELS * 16) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let tiles = d.create_buffer(&wgpu::BufferDescriptor { label: Some("land cache tiles"), size: (SITE_LEVELS as i32 * TILES * TILES * 16) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let m = shader(gpu, "land cache", &format!("{}\n{}\n{}", far_ground(), include_str!("treesnear.wgsl"), include_str!("site.wgsl")));
         let pipe = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("sbake"), layout: None, module: &m, entry_point: Some("sbake"), compilation_options: Default::default(), cache: None });
@@ -171,5 +173,11 @@ impl Site {
         c.set_pipeline(&self.pipe);
         c.set_bind_group(0, &self.bg, &[]);
         c.dispatch_workgroups(8, 8, t.len() as u32);
+    }
+}
+impl Twin for Site {
+    fn twin(&self, s: &Swap) -> Site {
+        let have = std::cell::RefCell::new(vec![(i32::MIN, 0, 0.0); self.have.borrow().len()]);
+        Site { views: self.views.twin(s), ub: self.ub.twin(s), have, started: Default::default(), last_clean: Default::default(), ..self.clone() }
     }
 }

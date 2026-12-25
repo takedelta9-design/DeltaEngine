@@ -1064,12 +1064,12 @@ pub struct Homes {
     pub openings: wgpu::Buffer,
     buf: wgpu::Buffer, // the pieces, one instance each
     draw: wgpu::RenderPipeline,
-    bg: wgpu::BindGroup,
+    bg: crate::view::Bound,
     casc: wgpu::RenderPipeline,
-    bg_casc: Vec<wgpu::BindGroup>,
+    bg_casc: Vec<crate::view::Bound>,
     sun: wgpu::RenderPipeline,
     suns: [wgpu::Buffer; 2],
-    bg_sun: Vec<wgpu::BindGroup>,
+    bg_sun: Vec<crate::view::Bound>,
     seen: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
     close: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
     pub city: Option<(downtown::Drawn, downtown::Eye)>, // where the world has one

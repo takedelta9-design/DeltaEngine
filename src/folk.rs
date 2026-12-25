@@ -2015,21 +2015,8 @@ mod tests {
         }
         println!("RESULT {} homes, {none} without a bed one can reach, places: {sorts:?}", homes.len());
     }
-    // A town is far from the middle of the world, so a test that lives in one has to move where the simulation counts from (world::set_org). That
-    // is one place for the whole program: tests running beside it would find other ground under their people. So it runs in a program of its own.
-    // True: this is that program, go on
     fn alone(test: &str) -> bool {
-        const MARK: &str = "TEST_ALONE";
-        if std::env::var_os(MARK).is_some() {
-            return true;
-        }
-        let name = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
-        let out = std::process::Command::new(std::env::current_exe().unwrap()).args([&name, "--exact", "--nocapture"]).env(MARK, "1").output().unwrap();
-        let said = String::from_utf8_lossy(&out.stdout);
-        print!("{said}");
-        eprint!("{}", String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success() && said.contains("1 passed"), "{name} did not pass in a program of its own");
-        false
+        crate::keys_test::alone(&format!("{}::{test}", module_path!().split_once("::").unwrap().1))
     }
     // nobody sets out shopping once the door is shut, on any day of the week
     #[test]

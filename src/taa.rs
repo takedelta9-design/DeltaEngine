@@ -2,13 +2,14 @@
 // written, and the shift of a part of a pixel each frame is drawn with. `TAA=0` switches it off: the frame is then enlarged as before.
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
 pub struct Taa {
     pub on: bool,
     pipe: wgpu::RenderPipeline,
     pub no_move: std::cell::Cell<bool>, // leave the movement of people out, to compare
     pub trail: wgpu::TextureView, // how far people moved since the frame before (trail.rs), at the drawn size; a: 1 = there is one
-    bg: [[wgpu::BindGroup; 2]; 2],
+    bg: [[view::Bound; 2]; 2],
     pub views: [wgpu::TextureView; 2],
     pub fsr: Option<fsr::Fsr>, // does the work in its place while it is on
     pub n: std::cell::Cell<u32>,
@@ -29,11 +30,11 @@ impl Taa {
         let d = &gpu.device;
         let fmt = wgpu::TextureFormat::Rgba16Float;
         let views: [wgpu::TextureView; 2] = std::array::from_fn(|_| {
-            d.create_texture(&wgpu::TextureDescriptor { label: Some("gathered"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] })
+            d.own_texture(Kind::Past(view::DISPLAY), &wgpu::TextureDescriptor { label: Some("gathered"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] })
                 .create_view(&Default::default())
         });
         let trail = d
-            .create_texture(&wgpu::TextureDescriptor { label: Some("trail"), size: hdr.texture().size(), mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] })
+            .own_texture(Kind::Past(view::SCENE), &wgpu::TextureDescriptor { label: Some("trail"), size: hdr.texture().size(), mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] })
             .create_view(&Default::default());
         let module = shader(gpu, "taa", include_str!("taa.wgsl"));
         let pipe = d.render_pipe(&wgpu::RenderPipelineDescriptor {
@@ -119,5 +120,21 @@ impl Taa {
         p.set_pipeline(&self.pipe);
         p.set_bind_group(0, &self.bg[use_uw as usize][((n + 1) & 1) as usize], &[]);
         p.draw(0..3, 0..1);
+    }
+}
+impl Twin for Taa {
+    fn twin(&self, s: &Swap) -> Taa {
+        Taa {
+            on: self.on,
+            pipe: self.pipe.clone(),
+            no_move: self.no_move.clone(),
+            trail: self.trail.twin(s),
+            bg: self.bg.clone(),
+            views: self.views.twin(s),
+            fsr: None, // (view.rs makes one: it is no thing of wgpu's)
+            n: Default::default(),
+            prev: Default::default(),
+            trail_dirty: std::cell::Cell::new(true),
+        }
     }
 }

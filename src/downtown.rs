@@ -723,14 +723,14 @@ fn join(l: &mut Vec<Range<u32>>, r: &Range<u32>) {
     }
 }
 pub struct Eye {
-    ground: wgpu::BindGroup,
-    kit: wgpu::BindGroup,
-    kit_casc: Vec<wgpu::BindGroup>,
-    kit_sun: Vec<wgpu::BindGroup>,
-    part: wgpu::BindGroup,
-    rail: wgpu::BindGroup,
-    part_casc: Vec<wgpu::BindGroup>,
-    part_sun: Vec<wgpu::BindGroup>,
+    ground: crate::view::Bound,
+    kit: crate::view::Bound,
+    kit_casc: Vec<crate::view::Bound>,
+    kit_sun: Vec<crate::view::Bound>,
+    part: crate::view::Bound,
+    rail: crate::view::Bound,
+    part_casc: Vec<crate::view::Bound>,
+    part_sun: Vec<crate::view::Bound>,
     suns: [wgpu::Buffer; 2],
     which: wgpu::Buffer, // the things it sees, shape by shape
     queue: wgpu::Queue,

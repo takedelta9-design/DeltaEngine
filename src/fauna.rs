@@ -308,8 +308,7 @@ pub struct Beast {
     hunts: u32, // how many it has begun
     young: bool,
     late: f32, // time it has not lived yet: far ones are looked after every few frames only
-    was: Vec<[f32; 8]>,
-    was_from: Vec3,
+    was: [(Vec<[f32; 8]>, Vec3); 2], // its bones in the frame before of each eye (view.rs), and where they count from
 }
 impl Beast {
     fn dice(&mut self) -> f32 {
@@ -367,7 +366,7 @@ fn lend(l: &[(u32, Own)]) -> Vec<wgpu::BindGroupEntry<'_>> {
 struct Model {
     kind: Kind,
     rig: Rig,
-    far: wgpu::BindGroup,
+    far: crate::view::Bound,
     used: f32, // when somebody of this kind was last about
 }
 // read on a thread of its own, so that nothing waits for the disk
@@ -658,7 +657,7 @@ impl Fauna {
         let yard = if m.farm { hash(herd ^ k as u64, hash(wrap(a.x.floor() as i32) as u64, wrap(a.y.floor() as i32) as u64)) } else { herd };
         self.all.push(Beast {
             id, kind: k, herd, yard, size: size * small * (0.42 + 0.58 * grown.powf(0.8)), at: Vec3::new(at.x, y, at.y), yaw: unit(h) * 6.283, speed: 0.0, want: 0.0, goal: at, does: Does::Stand, until: unit(hash(h, 1)) * 5.0, look: unit(hash(h, 2)),
-            food: 0.3 + 0.7 * unit(hash(h, 3)), phase: unit(hash(h, 4)), clock: unit(hash(h, 5)) * 20.0, gait: STAND, old: (STAND, 0.0), bow: 0.0, fall: 0.0, tilt: 0.0, rage: 0.0, seed: h, hunts: 0, young: grown < 0.7, late: 0.0, was: vec![], was_from: Vec3::ZERO,
+            food: 0.3 + 0.7 * unit(hash(h, 3)), phase: unit(hash(h, 4)), clock: unit(hash(h, 5)) * 20.0, gait: STAND, old: (STAND, 0.0), bow: 0.0, fall: 0.0, tilt: 0.0, rage: 0.0, seed: h, hunts: 0, young: grown < 0.7, late: 0.0, was: Default::default(),
         });
     }
     // a place in a patch for a herd, the same every time: dry, or at the water for those who live there
@@ -1155,7 +1154,7 @@ impl Fauna {
         for b in &mut self.all {
             b.at += by;
             b.goal += b2;
-            b.was_from += by;
+            b.was.iter_mut().for_each(|w| w.1 += by);
         }
         self.trunks.iter_mut().for_each(|t| t.0 += b2);
         self.trunks_at += b2;
@@ -1244,16 +1243,17 @@ impl Fauna {
             }
             let mine = n * HOLD..n * HOLD + nb;
             let now = bones[mine.clone()].to_vec();
-            let step = b.was_from - from;
-            let same = b.was.len() == now.len() && (0..3).all(|k| (b.was[0][4 + k] + step[k] - now[0][4 + k]).abs() < 2.0);
+            let was = &mut b.was[crate::view::place()];
+            let step = was.1 - from;
+            let same = was.0.len() == now.len() && (0..3).all(|k| (was.0[0][4 + k] + step[k] - now[0][4 + k]).abs() < 2.0);
             if same {
-                for (o, w) in before[mine].iter_mut().zip(&b.was) {
+                for (o, w) in before[mine].iter_mut().zip(&was.0) {
                     *o = [w[0], w[1], w[2], w[3], w[4] + step.x, w[5] + step.y, w[6] + step.z, 0.0];
                 }
             } else {
                 before[mine].copy_from_slice(&now);
             }
-            (b.was, b.was_from) = (now, from);
+            *was = (now, from);
             let o = world::org().as_vec2();
             insts[n] = std::array::from_fn(|i| if i < 8 { [(n * HOLD) as f32, b.size, 0.0, b.at.y, b.at.x + o.x, b.at.y, b.at.z + o.y, 0.0][i] } else { 0.0 });
         }

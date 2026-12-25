@@ -5,6 +5,7 @@
 // On wherever the card can trace rays (main.rs, init_gpu); `RAYS=0` or the Rays setting turns it off. The frame time it costs in this version has
 // not been measured.
 use super::*;
+use crate::view::{Own, Swap, Twin};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -40,18 +41,20 @@ pub struct Caster {
     pub gable: bool,
     pub colour: [f32; 3], // linear, for the light it throws back
 }
-static CAST: std::sync::Mutex<[Vec<Caster>; 4]> = std::sync::Mutex::new([vec![], vec![], vec![], vec![]]);
+// two eyes are told of the yards and fields round each of them one by one
+static CAST: std::sync::Mutex<[[Vec<Caster>; 4]; 2]> = std::sync::Mutex::new([[vec![], vec![], vec![], vec![]], [vec![], vec![], vec![], vec![]]]);
 static CAST_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Call when the set changes (a world is loaded, the drawn squares are gathered anew), not every frame: each call has the structure built again.
 /// An empty list takes them away.
 #[allow(dead_code)] // (the lanes that call it are not in yet)
 pub fn cast(from: From, list: Vec<Caster>) {
-    CAST.lock().unwrap()[from as usize] = list;
+    let place = if matches!(from, From::Yards | From::Fields) { view::place() } else { 0 };
+    CAST.lock().unwrap()[place][from as usize] = list;
     CAST_GEN.fetch_add(1, Ordering::Release);
 }
 // the instances for them, as towns::rayed gives the houses: shape, how it is turned, stretched and placed, colour
-fn casters(lists: &[Vec<Caster>], mid: glam::DVec2) -> Vec<(usize, [f32; 12], u32)> {
-    let mut near: Vec<(f32, glam::Vec2, &Caster)> = lists.iter().flatten().map(|c| (towns::off(mid, c.at), c)).map(|(d, c)| (d.length() - c.half.length(), d, c)).filter(|n| n.0 < CAST_REACH).collect();
+fn casters<'a>(lists: impl IntoIterator<Item = &'a Vec<Caster>>, mid: glam::DVec2) -> Vec<(usize, [f32; 12], u32)> {
+    let mut near: Vec<(f32, glam::Vec2, &Caster)> = lists.into_iter().flatten().map(|c| (towns::off(mid, c.at), c)).map(|(d, c)| (d.length() - c.half.length(), d, c)).filter(|n| n.0 < CAST_REACH).collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     near.truncate(CASTERS);
     near.iter()
@@ -70,20 +73,49 @@ pub struct Rays {
     blas: Vec<wgpu::Blas>, // three of each tree (LEAF)
     cal: [[f32; 4]; 16],   // when each kind's leaves come and fall (Globals::vaut)
     year: std::cell::Cell<[f32; 4]>,
-    day: std::cell::Cell<f32>, // the day the structure was built for
+    anew: std::cell::Cell<u32>, // how often the trees have changed where they stand
     char_blas: Option<wgpu::Blas>,
     homes: Vec<wgpu::Blas>, // a box and a roof (towns.rs)
+}
+// what rays can hit round an eye
+pub struct Around {
     pub tlas: std::cell::RefCell<Option<wgpu::Tlas>>,
     pub char_tlas: std::cell::RefCell<Option<wgpu::Tlas>>,
     stg: wgpu::Buffer,
     busy: std::cell::Cell<bool>,
     ready: Arc<AtomicBool>,
     asked: std::cell::Cell<[i32; 2]>,
+    day: std::cell::Cell<f32>, // the day the structure was built for
+    anew: std::cell::Cell<u32>,
     pub built: std::cell::Cell<[f32; 4]>, // centre x z of what stands in the structure, half its width, 1 once there is something
     last_chars: std::cell::RefCell<[[f32; 4]; MAX_CHAR_RT]>,
     last_chars_n: std::cell::Cell<usize>,
     tlas_dirty: std::cell::Cell<bool>,
     cast_seen: std::cell::Cell<u32>, // CAST_GEN of what stands in the structure
+}
+impl Around {
+    fn new(tlas: Option<wgpu::Tlas>, char_tlas: Option<wgpu::Tlas>, stg: wgpu::Buffer) -> Around {
+        Around {
+            tlas: tlas.into(),
+            char_tlas: char_tlas.into(),
+            stg,
+            busy: Default::default(),
+            ready: Default::default(),
+            asked: std::cell::Cell::new([i32::MAX / 2; 2]),
+            day: std::cell::Cell::new(-1.0e4),
+            anew: Default::default(),
+            built: Default::default(),
+            last_chars: std::cell::RefCell::new([[0.0; 4]; MAX_CHAR_RT]),
+            last_chars_n: std::cell::Cell::new(0),
+            tlas_dirty: std::cell::Cell::new(false),
+            cast_seen: std::cell::Cell::new(0),
+        }
+    }
+}
+impl Twin for Around {
+    fn twin(&self, s: &Swap) -> Around {
+        Around::new(self.tlas.borrow().twin(s), self.char_tlas.borrow().twin(s), self.stg.twin(s))
+    }
 }
 
 /// Low-poly humanoid silhouette proxy (legs + torso + shoulders + head) for real-time RT shadows, reflections & GI.
@@ -170,7 +202,7 @@ pub fn soup(vb: &[u8], ib: &[u8], side: f32) -> (Vec<f32>, Vec<u32>) {
     (pos, idx)
 }
 impl Rays {
-    pub fn new(gpu: &Gpu, trees: &[(Vec<f32>, Vec<u32>)], cal: [[f32; 4]; 16], year: [f32; 4]) -> Rays {
+    pub fn new(gpu: &Gpu, trees: &[(Vec<f32>, Vec<u32>)], cal: [[f32; 4]; 16], year: [f32; 4]) -> (Rays, Around) {
         let d = &gpu.device;
         let on = ON.load(Ordering::Relaxed);
         let mut e = d.create_command_encoder(&Default::default());
@@ -180,18 +212,8 @@ impl Rays {
         let mut tlas = None;
         let mut char_tlas = None;
         if on {
-            let world = d.create_tlas(&wgpu::CreateTlasDescriptor {
-                label: Some("world for rays"),
-                max_instances: (N * N) as u32 + 2 * towns::RAYED as u32 + CASTERS as u32,
-                flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
-                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-            });
-            let char_world = d.create_tlas(&wgpu::CreateTlasDescriptor {
-                label: Some("chars for rays"),
-                max_instances: MAX_CHAR_RT as u32,
-                flags: wgpu::AccelerationStructureFlags::PREFER_FAST_BUILD,
-                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-            });
+            let world = d.own_rays((N * N) as u32 + 2 * towns::RAYED as u32 + CASTERS as u32, wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE);
+            let char_world = d.own_rays(MAX_CHAR_RT as u32, wgpu::AccelerationStructureFlags::PREFER_FAST_BUILD);
             let mut keep = Vec::with_capacity(trees.len());
             blas.reserve(trees.len());
             for (pos, idx) in trees {
@@ -257,89 +279,73 @@ impl Rays {
             tlas = Some(world);
             char_tlas = Some(char_world);
         }
-        let stg = d.create_buffer(&wgpu::BufferDescriptor { label: Some("trees for rays"), size: (N * N) as u64 * 16, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Rays {
-            on,
-            blas,
-            cal,
-            year: std::cell::Cell::new(year),
-            day: std::cell::Cell::new(year[0]),
-            char_blas,
-            homes,
-            tlas: std::cell::RefCell::new(tlas),
-            char_tlas: std::cell::RefCell::new(char_tlas),
-            stg,
-            busy: Default::default(),
-            ready: Default::default(),
-            asked: std::cell::Cell::new([i32::MAX / 2; 2]),
-            built: Default::default(),
-            last_chars: std::cell::RefCell::new([[0.0; 4]; MAX_CHAR_RT]),
-            last_chars_n: std::cell::Cell::new(0),
-            tlas_dirty: std::cell::Cell::new(false),
-            cast_seen: std::cell::Cell::new(0),
-        }
+        let stg = d.own_buffer(&wgpu::BufferDescriptor { label: Some("trees for rays"), size: (N * N) as u64 * 16, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let around = Around::new(tlas, char_tlas, stg);
+        around.day.set(year[0]);
+        (Rays { on, blas, cal, year: std::cell::Cell::new(year), anew: Default::default(), char_blas, homes }, around)
     }
     // the trees have changed where they stand: built anew at the next chance
     pub fn stale(&self) {
-        self.day.set(-1.0e4);
+        self.anew.set(self.anew.get() + 1);
     }
     // Keeps the structure around the camera: when it has walked 24 m the trees of the block around it are read back from the card, and
     // when they have arrived (a frame or two later) the structure is rebuilt. `now`: wait for it, for a still or after a jump.
-    pub fn update(&self, gpu: &Gpu, inst: &wgpu::Buffer, pos: Vec3, year: [f32; 4], now: bool) {
+    pub fn update(&self, a: &Around, gpu: &Gpu, inst: &wgpu::Buffer, pos: Vec3, year: [f32; 4], now: bool) {
         if !self.on {
             return;
         }
         self.year.set(year);
         let _ = gpu.device.poll(wgpu::PollType::Poll);
-        if self.busy.get() {
-            if !self.ready.load(Ordering::Acquire) {
+        if a.busy.get() {
+            if !a.ready.load(Ordering::Acquire) {
                 if !now {
                     return;
                 }
                 wait(gpu);
             }
-            self.finish(gpu, !now);
+            self.finish(a, gpu, !now);
         }
         let c = [(pos.x / CELL).floor() as i32 - N / 2, (pos.z / CELL).floor() as i32 - N / 2];
-        let b = self.asked.get();
+        let b = a.asked.get();
         let far = (c[0] - b[0]).abs().max((c[1] - b[1]).abs());
         // in spring and autumn the crowns change from week to week
-        if far < 4 && (self.day.get() - year[0]).abs() < 3.0 && self.cast_seen.get() == CAST_GEN.load(Ordering::Acquire) {
+        if far < 4 && a.anew.get() == self.anew.get() && (a.day.get() - year[0]).abs() < 3.0 && a.cast_seen.get() == CAST_GEN.load(Ordering::Acquire) {
             return;
         }
-        self.cast_seen.set(CAST_GEN.load(Ordering::Acquire));
-        self.day.set(year[0]);
+        a.cast_seen.set(CAST_GEN.load(Ordering::Acquire));
+        a.day.set(year[0]);
+        a.anew.set(self.anew.get());
         let mut e = gpu.device.create_command_encoder(&Default::default());
         let g = GRID as i32;
         for j in 0..N {
             let row = (c[1] + j).rem_euclid(g) as u64 * GRID as u64;
             let x0 = c[0].rem_euclid(g);
             let n0 = N.min(g - x0);
-            e.copy_buffer_to_buffer(inst, (row + x0 as u64) * 16, &self.stg, (j * N) as u64 * 16, n0 as u64 * 16);
+            e.copy_buffer_to_buffer(inst, (row + x0 as u64) * 16, &a.stg, (j * N) as u64 * 16, n0 as u64 * 16);
             if n0 < N {
-                e.copy_buffer_to_buffer(inst, row * 16, &self.stg, (j * N + n0) as u64 * 16, (N - n0) as u64 * 16);
+                e.copy_buffer_to_buffer(inst, row * 16, &a.stg, (j * N + n0) as u64 * 16, (N - n0) as u64 * 16);
             }
         }
         gpu.queue.submit(Some(e.finish()));
-        self.asked.set(c);
-        self.busy.set(true);
-        self.ready.store(false, Ordering::Release);
-        let flag = self.ready.clone();
-        self.stg.slice(..).map_async(wgpu::MapMode::Read, move |_| flag.store(true, Ordering::Release));
+        a.asked.set(c);
+        a.busy.set(true);
+        a.ready.store(false, Ordering::Release);
+        let flag = a.ready.clone();
+        a.stg.slice(..).map_async(wgpu::MapMode::Read, move |_| flag.store(true, Ordering::Release));
         if now || far > 16 {
             wait(gpu);
-            self.finish(gpu, false);
+            self.finish(a, gpu, false);
         }
     }
 
     /// Updates dynamic Player & Hero NPC silhouette proxies in the TLAS for real-time RT reflections, GI & shadows.
     /// `chars`: slice of `[x, y_feet, z, yaw_rad]` (up to `MAX_CHAR_RT`).
-    pub fn update_characters(&self, gpu: &Gpu, chars: &[[f32; 4]]) {
+    pub fn update_characters(&self, a: &Around, gpu: &Gpu, chars: &[[f32; 4]]) {
         if !self.on {
             return;
         }
         let mut e = gpu.device.create_command_encoder(&Default::default());
-        if self.update_characters_into(&mut e, chars) {
+        if self.update_characters_into(a, &mut e, chars) {
             gpu.queue.submit(Some(e.finish()));
         }
     }
@@ -357,17 +363,17 @@ impl Rays {
     }
     /// Records a dynamic character proxy TLAS rebuild (and/or deferred static tree TLAS rebuild) into `e`.
     /// Returns `true` if a rebuild command was recorded.
-    pub fn update_characters_into(&self, e: &mut wgpu::CommandEncoder, chars: &[[f32; 4]]) -> bool {
+    pub fn update_characters_into(&self, a: &Around, e: &mut wgpu::CommandEncoder, chars: &[[f32; 4]]) -> bool {
         if !self.on {
             return false;
         }
         let Some(cblas) = self.char_blas.as_ref() else { return false };
         let take = chars.len().min(MAX_CHAR_RT);
-        let dirty_trees = self.tlas_dirty.take();
+        let dirty_trees = a.tlas_dirty.take();
         // Skip TLAS rebuild if trees are clean and characters haven't moved meaningfully
         let chars_changed = {
-            let prev = self.last_chars.borrow();
-            let prev_n = self.last_chars_n.get();
+            let prev = a.last_chars.borrow();
+            let prev_n = a.last_chars_n.get();
             !(prev_n == take
                 && prev[..prev_n].iter().zip(&chars[..take]).all(|(a, b)| {
                     let dyaw = (a[3] - b[3]).rem_euclid(std::f32::consts::TAU);
@@ -382,10 +388,10 @@ impl Rays {
         }
         let mut built = false;
         if chars_changed {
-            let mut cguard = self.char_tlas.borrow_mut();
+            let mut cguard = a.char_tlas.borrow_mut();
             if let Some(ctlas) = cguard.as_mut() {
-                self.last_chars.borrow_mut()[..take].copy_from_slice(&chars[..take]);
-                self.last_chars_n.set(take);
+                a.last_chars.borrow_mut()[..take].copy_from_slice(&chars[..take]);
+                a.last_chars_n.set(take);
                 for i in 0..MAX_CHAR_RT {
                     ctlas[i] = if i < take {
                         let c = chars[i];
@@ -401,11 +407,11 @@ impl Rays {
                     };
                 }
                 if dirty_trees {
-                    let tguard = self.tlas.borrow();
+                    let tguard = a.tlas.borrow();
                     if let Some(tlas) = tguard.as_ref() {
                         e.build_acceleration_structures(std::iter::empty(), [tlas, &*ctlas]);
                     } else {
-                        self.tlas_dirty.set(true);
+                        a.tlas_dirty.set(true);
                         e.build_acceleration_structures(std::iter::empty(), [&*ctlas]);
                     }
                 } else {
@@ -413,25 +419,25 @@ impl Rays {
                 }
                 built = true;
             } else if dirty_trees {
-                self.tlas_dirty.set(true);
+                a.tlas_dirty.set(true);
             }
         } else if dirty_trees {
-            let tguard = self.tlas.borrow();
+            let tguard = a.tlas.borrow();
             if let Some(tlas) = tguard.as_ref() {
                 e.build_acceleration_structures(std::iter::empty(), [tlas]);
                 built = true;
             } else {
-                self.tlas_dirty.set(true);
+                a.tlas_dirty.set(true);
             }
         }
         built
     }
 
-    fn finish(&self, gpu: &Gpu, defer: bool) {
-        let mut guard = self.tlas.borrow_mut();
+    fn finish(&self, a: &Around, gpu: &Gpu, defer: bool) {
+        let mut guard = a.tlas.borrow_mut();
         let Some(tlas) = guard.as_mut() else { return };
         {
-            let data = self.stg.slice(..).get_mapped_range().unwrap();
+            let data = a.stg.slice(..).get_mapped_range().unwrap();
             let trees: &[[u32; 4]] = bytemuck::cast_slice(&data);
             const SCALE_STEP: f32 = 1.15 / 127.0;
             const YAW_STEP: f32 = std::f32::consts::TAU / 4096.0;
@@ -452,33 +458,35 @@ impl Rays {
                 };
             }
         }
-        self.stg.unmap();
+        a.stg.unmap();
         // the houses and bridges of the same square
-        let c = self.asked.get();
+        let c = a.asked.get();
         let mid = glam::DVec2::new(c[0] as f64 + N as f64 * 0.5, c[1] as f64 + N as f64 * 0.5) * CELL as f64;
         let l = towns::rayed(mid, N as f32 * CELL * 0.6, self.year.get()[0]);
         for k in 0..2 * towns::RAYED {
             tlas[(N * N) as usize + k] = l.get(k).map(|h| wgpu::TlasInstance::new(&self.homes[h.0], h.1, h.2, 0x01));
         }
         // ... and what else was said to stand there
-        let l = casters(&CAST.lock().unwrap()[..], mid);
+        let l = CAST.lock().unwrap();
+        let mine = |k: usize| &l[if k == From::Yards as usize || k == From::Fields as usize { view::place() } else { 0 }][k];
+        let l = casters((0..4).map(mine), mid);
         for k in 0..CASTERS {
             tlas[(N * N) as usize + 2 * towns::RAYED + k] = l.get(k).map(|h| wgpu::TlasInstance::new(&self.homes[h.0], h.1, h.2, 0x01));
         }
         if defer {
             drop(guard);
-            self.tlas_dirty.set(true);
+            a.tlas_dirty.set(true);
         } else {
             let mut e = gpu.device.create_command_encoder(&Default::default());
             e.build_acceleration_structures(std::iter::empty(), [&*tlas]);
             drop(guard);
             gpu.queue.submit(Some(e.finish()));
-            self.tlas_dirty.set(false);
+            a.tlas_dirty.set(false);
         }
-        self.busy.set(false);
-        let c = self.asked.get();
+        a.busy.set(false);
+        let c = a.asked.get();
         let half = N as f32 * CELL * 0.5;
-        self.built.set([c[0] as f32 * CELL + half, c[1] as f32 * CELL + half, half, 1.0]);
+        a.built.set([c[0] as f32 * CELL + half, c[1] as f32 * CELL + half, half, 1.0]);
     }
 }
 

@@ -1,18 +1,20 @@
 // The relief cache: the height of the ground's surface around the camera, baked in tiles as the camera moves (relief.wgsl).
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
 // ---------------------------------------------------------------- the relief cache (relief.wgsl)
 pub const REL_TEXEL: [f32; 4] = [0.008, 0.032, 0.128, 0.512];
 const REL_TEXEL_8: [f64; 4] = [0.008, 0.032, 0.128, 0.512];
 pub const REL_TILES: i32 = 32; // per side, 64 texels each
 pub const REL_BUDGET: usize = 128; // tiles filled per frame once the first fill is done
+#[derive(Clone)]
 pub struct Relief {
     pub view: wgpu::TextureView,
     pub ub: wgpu::Buffer,
     pub tiles: wgpu::Buffer,
     pub pipes: [wgpu::ComputePipeline; 3],
-    pub bg: Vec<wgpu::BindGroup>, // the fill, mips 1..2, then fused mips 3..6
+    pub bg: Vec<view::Bound>, // the fill, mips 1..2, then fused mips 3..6
     pub have: std::cell::RefCell<Vec<(i32, i32, f32)>>, // what each slot of the three toruses holds, and the state of the world it was made from
     pub started: std::cell::Cell<bool>,
     last_clean: std::cell::Cell<Option<([[i32; 2]; 4], f32, [f32; 4])>>,
@@ -23,7 +25,7 @@ impl Relief {
     #[allow(clippy::too_many_arguments)]
     pub fn new(gpu: &Gpu, g_buf: &wgpu::Buffer, inst: &wgpu::Buffer, alb: &wgpu::TextureView, nrm: &wgpu::TextureView, sur: &wgpu::TextureView, samp: &wgpu::Sampler, tab: &wgpu::Buffer) -> Relief {
         let d = &gpu.device;
-        let tex = d.create_texture(&wgpu::TextureDescriptor {
+        let tex = d.own_texture(Kind::Land, &wgpu::TextureDescriptor {
             label: Some("relief cache"),
             size: wgpu::Extent3d { width: 2048, height: 2048, depth_or_array_layers: 4 },
             mip_level_count: 7,
@@ -36,7 +38,7 @@ impl Relief {
         let arr = Some(wgpu::TextureViewDimension::D2Array);
         let view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: arr, ..Default::default() });
         let mips: Vec<wgpu::TextureView> = (0..7).map(|m| tex.create_view(&wgpu::TextureViewDescriptor { dimension: arr, base_mip_level: m, mip_level_count: Some(1), ..Default::default() })).collect();
-        let ub = d.create_buffer(&wgpu::BufferDescriptor { label: Some("relief levels"), size: 128, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let ub = d.own_buffer(&wgpu::BufferDescriptor { label: Some("relief levels"), size: 128, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let tiles = d.create_buffer(&wgpu::BufferDescriptor { label: Some("relief tiles"), size: (4 * REL_TILES * REL_TILES * 16) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let m = shader(gpu, "relief cache", &format!("{}\n{}\n{}", far_ground(), include_str!("treesnear.wgsl"), include_str!("relief.wgsl")));
         let pipes = ["rbake", "rmip", "rmip_tail"].map(|f| d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some(f), layout: None, module: &m, entry_point: Some(f), compilation_options: Default::default(), cache: None }));
@@ -199,5 +201,11 @@ impl Relief {
         c.set_pipeline(&self.pipes[2]);
         c.set_bind_group(0, &self.bg[3], &[]);
         c.dispatch_workgroups(1, 1, n_tiles);
+    }
+}
+impl Twin for Relief {
+    fn twin(&self, s: &Swap) -> Relief {
+        let have = std::cell::RefCell::new(vec![(i32::MIN, 0, 0.0); self.have.borrow().len()]);
+        Relief { view: self.view.twin(s), ub: self.ub.twin(s), have, started: Default::default(), last_clean: Default::default(), ..self.clone() }
     }
 }

@@ -70,11 +70,45 @@ forest cover, tree line, rivers, temperature, moisture).
 ## Views (2026-12-24; `view.rs`)
 - `Renderer` is the world: what is loaded, and what is written anew for every picture. `View` (the picture's size, targets and the picture before) and in it `Here` (what is kept round one eye:
   land, relief and grass caches, surf, debris, shadows, light volumes) are what an eye has for itself. The rule: what one picture leaves behind for the next one of the same eye goes there, all else not.
-  Not there yet, and in `Renderer` although they follow the one eye there is: the window of the forest, the far maps of the land, the map of what hides trees (occlusion), the rays, the treetops, the picks of `country.rs` and `yards.rs`.
 - `self.depth`, `self.near` and so on are read through `Deref`: they are those of the view that is being drawn.
 - `python3 tools/dev/standin.py <folder> <world>` makes a folder in which the whole game can be drawn by the software driver without the files that are not in the repository. The pictures are plain, but
   two builds of the program can be compared in it (`treeworld looks <list>`, `treeworld still`). One and the same build differs from run to run (up to 3 % of the pixels, a little), so take several runs of each and compare the
   pairs. The driver as Mesa delivers it stops at its limit of 128 MB for a buffer; the head of `standin.py` says what it takes.
+
+## Two views in one picture (2026-12-24; `view.rs`, `Renderer::split`, `Renderer::frame_two`)
+- Both halves are whole pictures of half the size, drawn one after the other: the first is handed to the card before the second one is written. So whatever is written anew for every picture (`g`, the lists of
+  what is to be drawn, cascades of the lamps, people) is there once and shared. Only what a picture leaves for the next one of the same eye exists twice: the targets, the history of TAA, FSR and the rays,
+  exposure, and all of `Here`.
+- `Set` makes the second one. `Swap` knows for every texture and buffer of the first eye the one of the second, and the bind groups are made again from their descriptions with those (`Bound`). A new cache that
+  is one eye's own needs a line in `Here::other` or `View::half` (`twin`), and nothing else. What was forgotten shows in the test below.
+- To draw something new, ask what it keeps from one picture to the next:
+  - Nothing (its lists are written anew each time): draw it as if there were one eye. It shows in both halves by itself.
+  - Something seen from the eye (a cache round the camera, a history): make its texture or buffer with `Own` (`own_texture` with `Kind::Land` or `Kind::Past`, `own_buffer`), its bind groups with `Bound::new` in
+    place of `create_bind_group`, and give it a line in `Here` or `View` and in its `twin`. Plain Rust fields that remember the eye stand there too, or in an array read with `[view::place()]`.
+  - Something of the world that moves on (a simulation, a clock): only when `view::place() == 0`, or it goes twice as fast with two.
+  - What is loaded round the player asks `view::eyes(at)` for all places that somebody looks from, not only for the camera's.
+- Done once for both (`view::place() == 0` begins a moment, `view::last()` ends it): weather, wind, birds, animals, skinning, hair, clothes, the pictures of far people, the sea's waves, what is loaded.
+- Trees and the maps of the far land (`Forest`) are shared while both are within 7.1 km: the window lies in the middle between them. Farther apart the second one gets a window of its own.
+- `world::org` is one place for both, in the middle. A float is exact to 2 mm at 18 km from it and to 8 mm at 65 km: that is the limit for how far apart two may be.
+- Checked by `view::tests::two_halves_are_two_pictures` (a real picture, here with the software driver): the same camera twice gives the same halves, each half is the picture that eye has alone at that size,
+  also when the other one looks at something else. To the byte it is not: the order in which cells are noted down differs from run to run of one and the same program.
+- Memory of the card, in MB. Only the first line was seen on a card (RX 7700S with 8.6 GB, at 1080p and before there were streets). The rest is counted from the list of what is laid out
+  (`view::tests::what_a_second_eye_takes` prints it by name) and **the sums are calculated, not measured on a real card**.
+
+  | | Textures Full | Textures Half |
+  |---|---|---|
+  | One player, as seen | 6280 | 4430 |
+  | 2560 x 1440 in place of 1080p (33 bytes for each pixel) | 53 | 53 |
+  | The city of 2026 (that of 1890: 100) | 159 | 159 |
+  | **One player** | **6490** | **4640** |
+  | The second view at 2560 x 1440 | 1159 | 1159 |
+  | Both within 7.1 km | 7650 | 5800 |
+  | Farther apart: a forest and far land of their own | 559 | 559 |
+  | **Two players at the worst** | **8210** | **6360** |
+
+  What FSR keeps for the second view (the library lays that out itself), Windows and other programs come on top. So on 8 GB two players need the textures at Half.
+- Of the second view's 1159 MB the land cache is 604, the relief cache 179, what is gathered of the plants 59, the near sun's shadows 50, grass cells 34; all its targets together some 200. The next thing to
+  save, if it has to be less: smaller land and relief caches for both halves, each half shows half as much. About 590 MB less, for a ground that gets coarser from 65 m on. Not built.
 
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
 - `raw_land`: continents, hills, knolls, ridged mountains with ledges (slider `cliffs`). `terrain_h` cuts lakes and rivers into it.
