@@ -22,7 +22,7 @@ pub fn trade(w: Wares) -> usize {
 }
 // i: what towns.rs has of it; ground: as for `plan`
 pub fn shop(i: &Inside, f: &Front, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
-    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0, panes: Some(panes(f)) };
+    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], spots: vec![], ways: 0, panes: Some(panes(f)) };
     let wares = f.wares();
     (m.p.who, m.p.wares) = ((i.seed, i.trade), Some(wares));
     let (hx, hz, t) = (i.half.x, i.half.y, THICK * 0.5);
@@ -107,6 +107,7 @@ mod tests {
             assert!(!l.is_empty(), "{year}: no shop at all");
             assert!(c.city.lots.iter().enumerate().filter(|l| l.1.build == worldsim::city::Build::Shop).all(|(n, _)| c.walls.shops.iter().any(|f| f.lot as usize == n)), "{year}: a shop building without a shop");
             let (mut things_there, mut least) = (0, usize::MAX);
+            let mut counters = (0, 0);
             for (k, s) in l.iter().enumerate() {
                 let (i, f) = (s.inner.unwrap(), &c.walls.shops[s.shop as usize]);
                 let city = |q: Vec2| c.mine(s.at + s.turn(q).as_dvec2());
@@ -145,6 +146,15 @@ mod tests {
                     let got = spots.iter().filter(|q| q.cmpgt(r.lo).all() && q.cmplt(r.hi).all()).count() as f32 * STEP * STEP;
                     assert!(got > 0.12 * size.x * size.y, "{what}: {got:.1} m2 of {:.1} m2 of its {:?} can be walked", size.x * size.y, r.what);
                 }
+                // ---- a counter with room for customers before it and for whoever sells behind
+                if m.plan.rooms.iter().any(|r| matches!(r.what, crate::houses::Use::Shop | crate::houses::Use::Bar)) {
+                    let l: Vec<_> = m.plan.puts.iter().filter(|p| all[p.what as usize].id == "counter").collect();
+                    let both = !l.is_empty() && l.iter().all(|p| {
+                        let look = way_of(p.turn);
+                        [1.0, -1.0].iter().all(|s| { let q = Vec2::new(p.at.x, p.at.z) + look * s * (half_of(all[p.what as usize].size, p.turn).dot(look.abs()) + 0.4); spots.iter().any(|a| a.distance(q) < 0.3) })
+                    });
+                    counters = (counters.0 + 1, counters.1 + both as usize);
+                }
                 // ---- goods that fit the sign, where a hand gets at them
                 let mut st = Stage::default();
                 st.enter_world();
@@ -162,7 +172,8 @@ mod tests {
                 let kept = st.worth_keeping().0;
                 assert!(kept.len() == st.items.len() && kept.contains(&one), "{what}: something was taken, and the saved game does not know the shop");
             }
-            println!("RESULT {year}: {} shops, {things_there} things they sell, the emptiest has {least}", l.len());
+            println!("RESULT {year}: {} shops, {things_there} things they sell, the emptiest has {least}; {} of {} counters have room on both sides", l.len(), counters.1, counters.0);
+            assert!(counters.1 * 10 >= counters.0 * 9, "{year}: only {} of {} shops have a counter one can sell from", counters.1, counters.0);
         }
     }
 }

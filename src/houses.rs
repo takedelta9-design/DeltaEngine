@@ -132,6 +132,7 @@ struct Maker<'a> {
     p: Plan,
     d: Dice,
     dirty: Vec<(u8, Vec2, Vec2)>, // where nothing may stand: before doors, on stairs
+    spots: Vec<(usize, Vec2)>, // places in a room, besides its doors, one has to get to: both sides of a counter
     ways: usize, // so many of these are doors and stairs, the rest is furniture
     panes: Option<Vec<Opening>>, // the windows, where they do not follow from `i`
 }
@@ -650,6 +651,7 @@ impl Maker<'_> {
         let mid = (r.lo + r.hi) * 0.5;
         let near = |p: Vec2| p.cmpge(r.lo - 0.3).all() && p.cmple(r.hi + 0.3).all();
         let mut ends: Vec<Vec2> = self.p.gates.iter().filter(|g| g.storey == r.storey && near(g.mid())).map(|g| { let m = g.mid(); m + g.away * 0.45 * (mid - m).dot(g.away).signum() }).collect();
+        ends.extend(self.spots.iter().filter(|s| s.0 == room).map(|s| s.1));
         for f in &self.p.flights {
             let (a, b) = (f.foot - f.up * 0.4, f.foot + f.up * (f.run + 0.4));
             ends.extend([(f.storey, a), (f.storey + 1, b)].iter().filter(|e| e.0 == r.storey && near(e.1)).map(|e| e.1));
@@ -883,7 +885,7 @@ impl Maker<'_> {
         let r = self.p.rooms[room];
         let mid = (r.lo + r.hi) * 0.5;
         let door = self.p.gates.iter().find(|g| g.outer && g.storey == r.storey).map_or(Vec2::ZERO, |g| (g.mid() - mid).normalize_or_zero());
-        let mut best: Option<(f32, usize, u8, f32, bool)> = None;
+        let mut places: Vec<(f32, usize, u8, f32, bool)> = vec![];
         // (a place `u` from that wall and `v` along it)
         let at = |turn: u8, u: f32, v: f32| {
             let look = way_of(turn);
@@ -902,29 +904,35 @@ impl Maker<'_> {
                         continue;
                     }
                     let score = n as f32 * 0.5 + way_of(turn).dot(door) * 1.2 + self.d.next() * 0.3;
-                    if best.is_none_or(|b| score > b.0) {
-                        best = Some((score, n, turn, v, k < 4));
-                    }
+                    places.push((score, n, turn, v, k < 4));
                 }
             }
         }
+        places.sort_by(|a, b| b.0.total_cmp(&a.0));
         // (the way in is on the side where the room goes on)
-        let Some((_, n, turn, v, high)) = best else { return false };
-        let was = self.marks();
-        let (long, deep) = (n as f32 * c.x + WAY, s.z + STAND + c.z * 0.5);
-        for k in 0..n {
-            self.stand(counter, at(turn, deep, v + if high { 0.0 } else { WAY } + (k as f32 + 0.5) * c.x), turn + 2 & 3, room);
+        for (_, n, turn, v, high) in places.into_iter().take(12) {
+            let was = self.marks();
+            let (long, deep) = (n as f32 * c.x + WAY, s.z + STAND + c.z * 0.5);
+            let first = v + if high { 0.0 } else { WAY };
+            for k in 0..n {
+                self.stand(counter, at(turn, deep, first + (k as f32 + 0.5) * c.x), turn + 2 & 3, room);
+            }
+            let many = (long / s.x) as usize;
+            for k in 0..many {
+                self.stand(shelf, at(turn, s.z * 0.5 + 0.02, v + long * 0.5 + (k as f32 + 0.5 - many as f32 * 0.5) * s.x), turn, room);
+            }
+            // from now on one gets to both sides of it, whatever else comes into the room
+            let spots = self.spots.len();
+            let mid = first + n as f32 * c.x * 0.5;
+            self.spots.extend([deep + c.z * 0.5 + 0.35, s.z + STAND * 0.5 + 0.02].map(|u| (room, at(turn, u, mid))));
+            if self.or_not(was, room) {
+                let (p, q) = (at(turn, 0.0, v), at(turn, deep + c.z * 0.5 + BEFORE, v + long));
+                self.dirty.push((r.storey, p.min(q), p.max(q)));
+                return true;
+            }
+            self.spots.truncate(spots);
         }
-        let many = (long / s.x) as usize;
-        for k in 0..many {
-            self.stand(shelf, at(turn, s.z * 0.5 + 0.02, v + long * 0.5 + (k as f32 + 0.5 - many as f32 * 0.5) * s.x), turn, room);
-        }
-        if !self.or_not(was, room) {
-            return false;
-        }
-        let (p, q) = (at(turn, 0.0, v), at(turn, deep + c.z * 0.5 + BEFORE, v + long));
-        self.dirty.push((r.storey, p.min(q), p.max(q)));
-        true
+        false
     }
     // racks in rows, two and two back to back, that customers go round
     fn racks(&mut self, room: usize, many: usize) {
@@ -1210,7 +1218,7 @@ pub fn plan_for(i: &Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Pla
 // the rooms and their furniture, before anything makes them the household's own
 fn furnished<'a>(i: &'a Inside, ground: &dyn Fn(f32, f32) -> f32, rooms: u32) -> Maker<'a> {
     use worldsim::people::trades::*;
-    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], ways: 0, panes: None };
+    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], spots: vec![], ways: 0, panes: None };
     m.shell(ground);
     let hall = matches!(i.trade as usize, FARM | HERDS | BOATS | WOODS | QUARRY | MINE | COLLIERY | WEAVER | SMITH | JOINER | BREWER | ENGINES | BUILDER | CARTER | GARAGE | PLANT);
     if i.trade != HOME && hall {
