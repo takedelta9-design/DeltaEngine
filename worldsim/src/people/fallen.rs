@@ -343,12 +343,12 @@ impl Sim<'_> {
                 if d.how == Got::Left {
                     d.day = day;
                 } else {
-                    let to = self.next_of(had, NONE).first().copied().unwrap_or(NONE);
+                    let to = self.next_of(had, NONE, day).first().copied().unwrap_or(NONE);
                     self.deals.push(Deal { day, home: d.home, to, price: 0.0, how: Got::Left });
                 }
             }
             if gone(d.to, d.day) {
-                d.to = self.next_of(d.to, NONE).first().copied().unwrap_or(NONE);
+                d.to = self.next_of(d.to, NONE, d.day).first().copied().unwrap_or(NONE);
             }
             if d.how == Got::Left && d.to == own.get(&d.home).copied().unwrap_or(NONE) {
                 continue;
