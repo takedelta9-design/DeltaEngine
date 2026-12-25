@@ -113,10 +113,13 @@ impl Book {
                 continue;
             }
             let near = (s.at.0 - at.at.0).hypot(s.at.1 - at.at.1) < 45.0;
-            for q in self.lives(*h).iter().filter(|q| grown(**q)) {
+            // (the dice first: in a city this goes through tens of thousands)
+            for q in self.lives(*h) {
                 if near && mixed(p, *q, 3) < 0.5 {
-                    l.push((*q, How::Near));
-                } else if (self.age(*q, self.today) - age).abs() < 4 && mixed(p, *q, 4) < 90.0 / many {
+                    if grown(*q) {
+                        l.push((*q, How::Near));
+                    }
+                } else if mixed(p, *q, 4) < 90.0 / many && grown(*q) && (self.age(*q, self.today) - age).abs() < 4 {
                     l.push((*q, How::School));
                 }
             }

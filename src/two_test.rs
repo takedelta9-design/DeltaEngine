@@ -223,7 +223,8 @@ fn two_live_in_a_town() {
     t.press(1, Press::Use);
     let mut wide = 0.0f32;
     for _ in 0..240 {
-        t.go([ahead(), Wish::default()], DT);
+        // (through the door, not on into what stands behind it)
+        t.go([if wide < 1.0 { ahead() } else { Wish::default() }, Wish::default()], DT);
         wide = wide.max((inside::leaf(door).angle - shut).abs());
     }
     let hips = |t: &Two, k: usize| t.at()[k].y - t.of(k).act_ground();

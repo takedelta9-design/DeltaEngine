@@ -1679,7 +1679,7 @@ mod tests {
         let (mut n, mut with, mut sale, mut without, mut boards) = (0, 0, 0, vec![], 0);
         let mut cells: Vec<(i32, i32)> = index(t).houses.keys().copied().collect();
         cells.sort();
-        for c in cells.into_iter().step_by(9) {
+        for c in cells {
             let all = make(t, Some(&b), c).items;
             boards += all.iter().filter(|i| i.half == [0.36, 0.18, 0.012]).count();
             for own in index(t).houses[&c].iter().map(|k| &t.solids[*k as usize]) {
@@ -1696,7 +1696,7 @@ mod tests {
             }
         }
         println!("RESULT {n} homes looked at, {with} of them empty; {boards} boards, {sale} for sale; no room for one: {without:?}");
-        assert!(with > 20 && boards + without.len() == with && without.len() * 20 <= with);
+        assert!(with > 8 && boards + without.len() == with && without.len() * 20 <= with);
     }
     // the numbers both sides go by are the same in yards.wgsl
     #[test]

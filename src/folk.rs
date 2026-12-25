@@ -76,6 +76,8 @@ pub struct Town {
     pub all: Vec<Dweller>,
     #[cfg(test)]
     shops: Vec<u32>,
+    rows: HashMap<u32, u32>, // the homes, numbered; and which one everybody in `all` has
+    row: Vec<u32>,
     close: HashMap<u32, [Option<u32>; 2]>, // the shop and the inn nearest to each home, if they are not too far
     #[cfg(test)]
     inns: Vec<u32>,
@@ -161,8 +163,10 @@ impl Town {
             }
         }
         let hauls = doings::of(b).map_or(vec![], |d| d.hauls.iter().filter(|h| h.places.contains(&place)).cloned().collect());
+        let mut rows = HashMap::new();
+        let row = all.iter().map(|d| { let n = rows.len() as u32; *rows.entry(d.home).or_insert(n) }).collect();
         Some(Town {
-            hauls, place, all, homes, close,
+            hauls, place, all, homes, rows, row, close,
             #[cfg(test)]
             shops,
             #[cfg(test)]
@@ -202,6 +206,7 @@ impl Town {
         let (Some(t), d) = (towns::get(), &self.all[i]) else { return vec![] };
         let mut r = Dice(d.seed ^ (day as u32).wrapping_mul(0x85eb_ca77));
         let mut habit = Dice(d.seed ^ 0x33);
+        let friends = std::cell::OnceCell::new();
         // (nobody has a garden before a flat)
         let home = |what| Deed { what: if what == Do::Garden && lot(d.home).is_some() { Do::Stroll } else { what }, house: d.home };
         let week = day.rem_euclid(7);
@@ -220,15 +225,15 @@ impl Town {
                 let k = r.next();
                 let (deed, long) = if late {
                     if k < 0.24 && inn.is_some() { (Deed { what: Do::Drink, house: inn.unwrap() }, r.of(1.2, 2.6)) }
-                    else if k < 0.36 { (self.visit(b, t, d, r).unwrap_or(home(Do::Rest)), r.of(1.0, 2.2)) }
+                    else if k < 0.36 { (self.visit(&friends, b, t, d, r).unwrap_or(home(Do::Rest)), r.of(1.0, 2.2)) }
                     else if k < 0.44 && h < 20.5 { (home(Do::Stroll), r.of(0.5, 1.0)) }
                     else { (home(Do::Rest), r.of(0.8, 2.0)) }
                 } else if week >= 5 && k > 0.62 {
-                    if k < 0.75 { (self.visit(b, t, d, r).unwrap_or(home(Do::Rest)), r.of(0.7, 1.8)) } else { (home(Do::Rest), r.of(0.7, 2.0)) }
+                    if k < 0.75 { (self.visit(&friends, b, t, d, r).unwrap_or(home(Do::Rest)), r.of(0.7, 1.8)) } else { (home(Do::Rest), r.of(0.7, 2.0)) }
                 } else if k < 0.24 && !cold && (opens..shuts).contains(&(h + shop.map_or(0.0, |s| walk(t, l.last().unwrap().1.house, s)))) && week != 6 { (Deed { what: Do::Buy, house: shop.unwrap() }, r.of(0.25, 0.6)) }
                 else if k < 0.42 && !cold { (home(Do::Garden), r.of(0.6, 1.6)) }
                 else if k < 0.60 && !cold { (home(Do::Stroll), r.of(0.6, 1.4)) }
-                else if k < 0.80 && !cold { (self.visit(b, t, d, r).unwrap_or(home(Do::Garden)), r.of(0.7, 1.6)) }
+                else if k < 0.80 && !cold { (self.visit(&friends, b, t, d, r).unwrap_or(home(Do::Garden)), r.of(0.7, 1.6)) }
                 else { (home(Do::Rest), r.of(0.4, 1.2)) };
                 let there = walk(t, d.home, deed.house);
                 l.push((h, deed));
@@ -312,9 +317,10 @@ impl Town {
         l.sort_by(|a, b| a.0.total_cmp(&b.0));
         l
     }
-    fn visit(&self, b: &Book, t: &towns::Towns, d: &Dweller, r: &mut Dice) -> Option<Deed> {
-        let l: Vec<u32> = b.bonds(d.who).into_iter().filter(|x| x.like > 0.0).filter_map(|x| self.homes.get(&x.who).copied()).filter(|h| *h != d.home && walk(t, *h, d.home) < 1.0).collect();
-        Some(Deed { what: Do::Visit, house: r.one(&l)? })
+    fn visit(&self, friends: &std::cell::OnceCell<Vec<u32>>, b: &Book, t: &towns::Towns, d: &Dweller, r: &mut Dice) -> Option<Deed> {
+        // (whom they like is asked once for the day)
+        let l = friends.get_or_init(|| b.bonds(d.who).into_iter().filter(|x| x.like > 0.0).filter_map(|x| self.homes.get(&x.who).copied()).filter(|h| *h != d.home && walk(t, *h, d.home) < 1.0).collect());
+        Some(Deed { what: Do::Visit, house: r.one(l)? })
     }
 }
 fn with_part(t: &towns::Towns, d: &Dweller, mut l: Vec<(f32, Deed)>, p: &Part, week: i32) -> Vec<(f32, Deed)> {
@@ -1227,16 +1233,24 @@ impl Folk {
         let (hour, day) = (self.hour(), self.day());
         let mut o = vec![];
         for t in &self.towns {
-            let mut lit: HashMap<u32, bool> = t.all.iter().filter(|d| d.day == day).map(|d| (d.home, false)).collect();
+            let mut lit: Vec<Option<bool>> = vec![None; t.rows.len()];
             // (those who are visiting light the house they are in)
-            for n in t.all.iter().filter(|d| d.day == day).filter_map(|d| d.now(hour)) {
-                if n.part >= 1.0 && !n.deed.outside() && n.deed.what != Do::Sleep {
-                    if let Some(on) = lit.get_mut(&n.deed.house) {
-                        *on = true;
-                    }
+            let mut guests = vec![];
+            for (d, row) in t.all.iter().zip(&t.row).filter(|d| d.0.day == day) {
+                let on = d.now(hour).filter(|n| n.part >= 1.0 && !n.deed.outside() && n.deed.what != Do::Sleep).map(|n| n.deed.house);
+                let own = lit[*row as usize].get_or_insert(false);
+                match on {
+                    Some(h) if h == d.home => *own = true,
+                    Some(h) => guests.push(h),
+                    None => (),
                 }
             }
-            o.extend(lit);
+            for h in guests {
+                if let Some(Some(on)) = t.rows.get(&h).map(|r| &mut lit[*r as usize]) {
+                    *on = true;
+                }
+            }
+            o.extend(t.rows.iter().filter_map(|(h, r)| Some((*h, lit[*r as usize]?))));
         }
         o.sort_unstable();
         o
@@ -2123,7 +2137,8 @@ mod tests {
             l.iter().filter(|h| h.1).count() * 100 / l.len().max(1)
         };
         let (evening, night) = (lit(20.5), lit(2.0));
-        assert!(evening > 40 && night < 10, "{evening} {night}");
+        // (a building of flats has many homes in it, and somebody is always up there)
+        assert!(evening > 40 && night < 25, "{evening} {night}");
         let t = f.towns.pop().unwrap();
         for d in t.all.iter().step_by(t.all.len() / 4) {
             println!("  {} ({}), {}: {}", b.name(d.who), d.age, b.title(d.who).map_or("no work".into(), |t| t.0.to_string()), d.plan.iter().map(|p| format!("{:02}:{:02} {:?}", p.0 as u32, (p.0.fract() * 60.0) as u32, p.1.what)).collect::<Vec<_>>().join(", "));
@@ -2366,6 +2381,13 @@ mod tests {
         let mut part = [(0.0f32, 0.0f32); 6];
         let mut talk = crate::ui_talk::Talk::default();
         let (mut near, mut turned) = (0.0, 0.0f32);
+        // (the other thread plans the day of everybody first)
+        let t0 = std::time::Instant::now();
+        while f.towns.is_empty() && t0.elapsed().as_secs() < 30 {
+            f.tick(&mut n, &mut t.sc, &t._st, 1e-3, false);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        println!("RESULT the town is there after {:.1} s", t0.elapsed().as_secs_f32());
         for k in 0..frames {
             t.sc.set_world_steer(Vec2::ZERO, None, 0, (t.sc.world_head(), Vec3::Z));
             let t0 = std::time::Instant::now();

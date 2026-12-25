@@ -9,7 +9,8 @@ fn cam_over(x: f32, up: f32, z: f32, yaw: f32, pitch: f32) -> Cam {
     Cam { pos: Vec3::new(x, y, z), fwd: Vec3::new(a.sin() * b.cos(), b.sin(), a.cos() * b.cos()).normalize() }
 }
 // a list of places, one per line: name x height-above-ground z yaw pitch sun [parameters]; a picture of each in out/look_<name>.png
-// or `city <spot of plans.rs> <hour>`: the city of this world from there, in out/look_<spot>_<hour>.png
+// or `city <spot of plans.rs> <hour> [seconds]`: the city of this world from there, in out/look_<spot>_<hour>.png. With seconds it is a film (.mp4): down the
+// street, round the city from above, or slowly past what one looks at
 pub fn looks(r: &Renderer, start: &Params, list: &str) {
     for l in std::fs::read_to_string(list).expect("no list").lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
         let p: Vec<&str> = l.split_whitespace().collect();
@@ -33,6 +34,31 @@ pub fn looks(r: &Renderer, start: &Params, list: &str) {
             }
             studio::write_png(&format!("out/look_{}_{}.png", p[1], p[2]), &r.frame_pixels(), r.w, r.h);
             println!("LOOK the city, {} at {hour}, from {:.0} {:.1} {:.0}", p[1], pos.x, pos.y, pos.z);
+            let Some(secs) = p.get(3).and_then(|s| s.parse::<f32>().ok()) else { continue };
+            let (a, z) = (glam::Vec2::from(from), glam::Vec2::from(to));
+            let mut ff = std::process::Command::new("ffmpeg")
+                .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", r.w, r.h), "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", &format!("out/look_{}_{}.mp4", p[1], p[2])])
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .expect("ffmpeg");
+            let mut pipe = ff.stdin.take().unwrap();
+            let n = (secs * 60.0) as i32;
+            for f in 0..n {
+                let k = f as f32 / n as f32;
+                let (q, to) = match p[1] {
+                    "above" => (z + glam::Vec2::from_angle(k * 1.6).rotate(a - z), z),
+                    "street" | "lane" => (a.lerp(z, (k * secs * 1.6 / a.distance(z)).min(0.8)), z),
+                    _ => { let side = (z - a).normalize().perp() * ((k - 0.5) * 3.0); (a + side, z + side * 0.3) }
+                };
+                let to = at(to.into(), 0.0);
+                let (pos, eye) = (at(q.into(), up), Vec3::new(to.x, eye.y, to.z));
+                r.frame(&Cam { pos, fwd: (eye - pos).normalize() }, 14.0 + f as f32 / 60.0, true, true, 1500000.0, f % 2 == 0);
+                if f % 2 == 0 {
+                    pipe.write_all(&r.frame_pixels()).unwrap();
+                }
+            }
+            drop(pipe);
+            ff.wait().unwrap();
             continue;
         }
         let v: Vec<f32> = p[1..7].iter().map(|x| x.parse().unwrap()).collect();

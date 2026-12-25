@@ -29,6 +29,7 @@ pub struct Lamp {
 pub struct Stands {
     pub all: Vec<(Kind, Thing)>,
     pub lamps: Vec<Lamp>,
+    doors: Vec<Vec2>, // of the shops: nothing gets into the way before them
 }
 pub struct Dice(pub u32);
 impl Dice {
@@ -96,10 +97,10 @@ impl Stands {
     }
 }
 // Where streets meet at a narrow angle the corner of one lies on the roadway of the other, and what stands at one corner may stand in the way of the next.
-// of: the place that many metres farther from the crossing
+// Nor does it before the door of a shop. of: the place that many metres farther from the crossing
 fn clear(o: &Stands, c: &City, of: impl Fn(f32) -> Vec2) -> Vec2 {
     let road = |q: Vec2| c.streets.iter().any(|s| s.class != Class::Footway && s.line.windows(2).any(|w| { let (a, d) = (v2(w[0]), v2(w[1]) - v2(w[0])); (a + d * ((q - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0)).distance(q) < s.half + 0.2 }));
-    let free = |q: Vec2| !road(q) && o.all.iter().all(|t| t.0 == Kind::Grate || Vec2::new(t.1.at[0], t.1.at[2]).distance(q) > 0.75);
+    let free = |q: Vec2| !road(q) && o.doors.iter().all(|d| d.distance(q) > 1.7) && o.all.iter().all(|t| t.0 == Kind::Grate || Vec2::new(t.1.at[0], t.1.at[2]).distance(q) > 0.75);
     (0..12).map(|k| of(k as f32 * 0.6)).find(|q| free(*q)).unwrap_or_else(|| of(0.0))
 }
 // one pavement of a street, and what of it is taken
@@ -149,7 +150,9 @@ pub fn stands(c: &City, p: &Plan, shops: &[Front], level: &Level) -> Stands {
     }
     for f in shops {
         let l = &c.lots[f.lot as usize];
-        let (v, x) = beside(&c.streets[l.street as usize], v2(l.at) + Vec2::from_angle(l.way).rotate(Vec2::new(f.holes[f.door()].0, l.half.1)));
+        let door = v2(l.at) + Vec2::from_angle(l.way).rotate(Vec2::new(f.holes[f.door()].0, l.half.1));
+        let (v, x) = beside(&c.streets[l.street as usize], door);
+        o.doors.push(door);
         doors[l.street as usize].push((v, x, true));
     }
     for (k, s) in c.streets.iter().enumerate() {

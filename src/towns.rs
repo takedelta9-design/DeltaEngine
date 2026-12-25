@@ -1563,8 +1563,10 @@ mod tests {
                 wrong[2] += (d < -0.1 && push == Vec2::ZERO) as i32;
                 wrong[3] += (d < -0.02 && top(local, 1e9).is_none()) as i32;
                 let again = out(local + push, y, 0.28, 1.7, 0.5);
-                if push != Vec2::ZERO && again.length() > 0.05 {
-                    println!("  at {:.1} {:.1} out of one, {:.2} into another, then {:.2}", s.at.x, s.at.y, again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
+                // (between two houses one step may lead to the next: it has to end there)
+                let last = out(local + push + again, y, 0.28, 1.7, 0.5);
+                if push != Vec2::ZERO && again.length() > 0.05 && last.length() > 0.05 {
+                    println!("  at {:.1} {:.1} out of one, {:.2} into another, then {:.2}", s.at.x, s.at.y, again.length(), last.length());
                     wrong[4] += 1;
                 }
                 // looking at it from outside a ray ends at its wall
