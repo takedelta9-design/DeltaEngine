@@ -7,7 +7,6 @@ pub mod flow;
 pub mod grid;
 pub mod beasts;
 pub mod ground;
-pub mod household;
 pub mod ice;
 pub mod laid;
 pub mod life;

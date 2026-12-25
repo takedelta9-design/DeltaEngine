@@ -137,7 +137,6 @@ pub struct Book {
     pub people: usize,
     pub homes: usize,
     events: usize,
-    pub links: usize,
     pub firms: usize,
     jobs: usize,
     pub cases: usize,
@@ -319,7 +318,7 @@ impl Book {
         let sizes = v["built"].as_array().map_or(HashMap::new(), |l| l.iter().map(|b| (id(&b[0]), id(&b[1]))).collect());
         static READ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let nr = READ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Some(Book { houses, named, today, nr, years, sizes, past, seed: d[1], rooms, roads, people, homes, events, links, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades, deals, owned, dealt, dealer, ahead: Default::default() })
+        Some(Book { houses, named, today, nr, years, sizes, past, seed: d[1], rooms, roads, people, homes, events, firms, jobs, cases, streets, at, d, places, news, counts, strains, folks, kids, happened, worked, staffed, sick, outbreak, lives, built, trades, deals, owned, dealt, dealer, ahead: Default::default() })
     }
 
     // ---- What is in the columns

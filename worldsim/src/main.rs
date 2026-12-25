@@ -9,7 +9,6 @@
 // worldsim on <folder> <year>: a world with people lives on until New Year of that year, as it does while it is played, and is written anew
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
 // worldsim beasts <folder>: what is in its animals.bin
-// worldsim live <folder> <person> [days]: what somebody and their household do all day (docs/MODERN_CITY_PLAN.md, lane 4)
 // worldsim plan <folder> [<folder for the pictures>]: the plan of its city from above, plan.png and plan_middle.png, out of city.bin. With
 // `rough <year>` after both: no people are needed, a town by rough numbers grows on the land until then, in seconds
 struct Say(std::time::Instant, Option<std::path::PathBuf>, std::sync::atomic::AtomicUsize);
@@ -63,9 +62,6 @@ fn main() {
             }
         }
         return;
-    }
-    if a.get(1).is_some_and(|s| s == "live") {
-        std::process::exit(worldsim::household::command(&a[2..]));
     }
     if a.get(1).is_some_and(|s| s == "people" || s == "on") {
         let t = std::time::Instant::now();
