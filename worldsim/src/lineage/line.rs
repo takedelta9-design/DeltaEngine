@@ -85,15 +85,16 @@ impl Line {
         let day = s.now() + YEAR;
         for k in 0..self.now.len() {
             // (whoever was waited for can have died, and somebody else have come after them)
+            // (or are not even born, when years are gone through again that were already played)
             while let Now::Waits(p) = self.now[k] {
-                if s.all[p as usize].died == ALIVE {
+                if s.all.get(p as usize).is_none_or(|q| q.died == ALIVE) {
                     break;
                 }
                 let e = s.line.ends.iter().rev().find(|e| e.who == p);
                 self.now[k] = match e { Some(e) if e.next != NONE => Now::Waits(e.next), _ => Now::Unborn { since: s.all[p as usize].died, key: s.key(p) } };
             }
             match self.now[k] {
-                Now::Waits(p) if s.age(p, day) >= AGE as f32 => self.begins(k, p, Came::Heir, day),
+                Now::Waits(p) if (p as usize) < s.all.len() && s.age(p, day) >= AGE as f32 => self.begins(k, p, Came::Heir, day),
                 Now::Unborn { since, key } if day >= since + (AGE + 1) * YEAR => {
                     let taken: Vec<u32> = self.now.iter().filter_map(|n| match n { Now::Plays(p) | Now::Waits(p) => Some(*p), _ => None }).collect();
                     if let Some(p) = s.born_again(since, key, day, &taken) {
@@ -134,7 +135,7 @@ impl Line {
         let day = s.now() + YEAR;
         for k in 0..self.now.len() {
             let Now::Plays(p) = self.now[k] else { continue };
-            if s.all[p as usize].died != ALIVE {
+            if s.all.get(p as usize).is_none_or(|q| q.died != ALIVE) {
                 continue;
             }
             let (much, (at, of)) = (s.riches(p), s.rank(p));

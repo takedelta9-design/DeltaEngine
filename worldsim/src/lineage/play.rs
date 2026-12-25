@@ -81,13 +81,13 @@ impl<'a> Game<'a> {
         let (day, line) = t.split_once('\n')?;
         let (today, line): (i32, Line) = (day.strip_prefix("day ")?.trim().parse().ok()?, line.parse().map_err(|e| eprintln!("{}: {e}", dir.display())).ok()?);
         let (mut living, year) = found(dir, world, library, today)?;
-        let mut g = Game::on(Sim::again(land, &living.kept)?, line, 0);
-        while g.was.year + 1 < book::year(today) {
-            g.new_year();
-            living.passed(&g.was, &mut |_| true);
+        let (mut was, mut line) = (Sim::again(land, &living.kept)?, line);
+        while was.year + 1 < book::year(today) {
+            was = the_year(&was, (&[], &[]), &mut line);
+            living.passed(&was, &mut |_| true);
         }
-        (living.kept, living.year) = (g.was.keep(), g.was.year);
-        let mut g = Game::on(g.was, g.line, today);
+        (living.kept, living.year) = (was.keep(), was.year);
+        let mut g = Game::on(was, line, today);
         g.disk = Some(Disk { living, dir: dir.into(), year });
         Some(g)
     }

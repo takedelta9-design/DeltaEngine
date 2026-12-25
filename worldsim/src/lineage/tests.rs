@@ -164,7 +164,7 @@ fn what_is_done_goes_into_the_year() {
     for (price, h) in homes.iter().take(4) {
         if let Some(s) = tries(&y, &mut line, Buys(*h), false) {
             assert!(s.homes[*h as usize].owner == p && s.all[p as usize].owns.contains(h));
-            assert!((then.purse_on(p, day + 3) - s.purse_on(p, day + 3) - price).abs() < 0.01, "it cost something else than {price}");
+            assert!(s.line.paid.iter().filter(|x| x.1 == p).any(|x| x.0 == day + 3 && (x.2 + price).abs() < 1e-4), "it cost something else than {price}");
             let mut l = line.clone();
             l.does(Act::new(day + 3, p, Buys(*h)));
             let (s, no) = goes_in(&y, &l, Act::new(day + 9, p, Moves(*h)));
@@ -263,8 +263,10 @@ fn everything_goes_to_whoever_comes_after() {
         assert!(then.firms[firm as usize].to == ALIVE && then.firms[firm as usize].owner == next, "the business has gone elsewhere: {} until {}, led by {}, for {:?}, next has {} and works at {}", then.firm(firm), then.firms[firm as usize].to, then.firms[firm as usize].owner, then.line.trust, then.age(next, a.day), then.all[next as usize].job);
         let q = &then.all[a.p as usize];
         assert!(q.purse == 0.0 && q.owns.is_empty());
-        // (they are played from the next morning on, with all of it in their purse)
-        assert!((then.purse_on(next, a.day + 1) - had - e.purse).abs() < 0.02 + e.purse * 3e-4, "{} and {} are not {}", had, e.purse, then.purse_on(next, a.day + 1));
+        // (they are played from the next morning on, with all of it in their purse, less the bills they can pay this year now)
+        assert!(then.line.paid.iter().filter(|x| x.1 == next && x.0 == a.day).map(|x| x.2).sum::<f32>() == e.purse && (e.purse - purse).abs() < 0.02, "{purse} and {}", e.purse);
+        let has = then.purse_on(next, a.day + 1);
+        assert!(has > had + e.purse * 0.95 && has < had + e.purse + 0.02, "{had} and {} are not {has}", e.purse);
         assert!(auto::wrong(&line, &a.y.was, &then).is_empty(), "{:?}", auto::wrong(&line, &a.y.was, &then));
         for d in [a.day, a.day + 1, a.day + 30, a.y.first + YEAR] {
             let then = a.y.then(&line, a.y.first + YEAR);

@@ -175,6 +175,7 @@ impl Sim<'_> {
                 let much = self.money();
                 if let Err(why) = self.act(c, &a, calls, out) {
                     self.line.said.push((a, why));
+                    return; // and nothing is another one than before
                 }
                 if !matches!(a.what, What::Dies(_) | What::Plays | What::Weds(_) | What::Opens(_)) {
                     self.line.odd += (self.money() - much).abs();

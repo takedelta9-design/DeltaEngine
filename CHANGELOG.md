@@ -4,6 +4,11 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**A family line, in words for now.** `cargo run --release -- line <folder of a world> play` in `worldsim/`: you are somebody real of 21 with next to nothing in
+1890. Work, marry, have children, open a business, buy houses, write a will. When you die, whoever comes after you has all of it and you go on as them; a child
+grows up first. With nobody left everything is lost, and you are born again in the same world 21 years later. The family book keeps every life. The game's
+window does not know of it yet. Worlds made before this are made again.
+
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
 No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
 **The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every
