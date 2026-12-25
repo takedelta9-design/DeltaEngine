@@ -4,6 +4,11 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**Picking things up without stopping.** Press E on the way past and they stoop, take it and go on: at a walk, a jog or a run, on either side, from the ground or a table. No lining up.
+- One-handed things only, up to 6 kg. Crates, bags, everything for two hands and dragging still take a stop
+- E pressed a moment too early counts. Several things in a row go without a pause. What lies right behind them is found too; at a jog or a run nobody turns back for what they have already passed
+- The hand on the side of the thing takes it, and it is taken the way that is easiest on the arm
+- **Neck and wrists bend only as far as a person's.** Bent over, the neck could twist right round and a wrist fold to 120 degrees
 **Getting about: running, jumping, stumbling.** Worked on and tested in the creator room.
 - The climbing and traversal movements worked out by the program are gone. What is left is recorded: jumps, and pulling up onto an edge. **Things higher than about 1.25 m cannot be climbed for now**
 - **Space gets you up onto things**, from a stand, a walk, a jog or a run, near or with a run-up: blocks, tables and ledges in the creator room too, where it did nothing at all. Up to 0.95 m a jump, above that
