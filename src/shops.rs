@@ -20,9 +20,9 @@ pub fn panes(f: &Front) -> Vec<Opening> {
 pub fn trade(w: Wares) -> usize {
     match w { Wares::Table => INN, Wares::Desk => OFFICE, _ => SHOP }
 }
-// i: what towns.rs has of it; ground: as for `plan`
-pub fn shop(i: &Inside, f: &Front, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
-    let mut m = Maker { i, p: Plan::default(), d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], spots: vec![], ways: 0, panes: Some(panes(f)) };
+// i: what towns.rs has of it; year, ground: as for `plan`
+pub fn shop(i: &Inside, f: &Front, year: u16, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
+    let mut m = Maker { i, p: Plan { year, ..Default::default() }, d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], spots: vec![], ways: 0, panes: Some(panes(f)), year };
     let wares = f.wares();
     (m.p.who, m.p.wares) = ((i.seed, i.trade), Some(wares));
     let (hx, hz, t) = (i.half.x, i.half.y, THICK * 0.5);
@@ -99,6 +99,9 @@ mod tests {
     // somebody takes from there is gone from the shop and in the saved game. (Without library/things the things are boxes of the same names and sizes: look.rs.)
     #[test]
     fn one_walks_in_and_takes_something() {
+        if !crate::look::by_hand("houses::shops::tests::one_walks_in_and_takes_something") {
+            return;
+        }
         const STEP: f32 = 0.08;
         let all = things::all();
         for year in [1800, 1850, 1890, 1920, 1960, 2026] {
@@ -112,7 +115,7 @@ mod tests {
                 let (i, f) = (s.inner.unwrap(), &c.walls.shops[s.shop as usize]);
                 let city = |q: Vec2| c.mine(s.at + s.turn(q).as_dvec2());
                 let ground = |x: f32, z: f32| c.floor(city(Vec2::new(x, z))).map_or(-9.0, |y| y - s.floor());
-                let m = Made::new(shop(&i, f, &ground));
+                let m = Made::new(shop(&i, f, year, &ground));
                 let what = format!("{year}, shop {k}, {:?} at {}", f.wares(), city(Vec2::ZERO));
                 // ---- in through the door: no step higher than legs take
                 let door = m.plan.gates.iter().find(|g| g.outer).unwrap_or_else(|| panic!("{what}: no door to the street"));

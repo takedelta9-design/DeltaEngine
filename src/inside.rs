@@ -80,6 +80,11 @@ fn plans() -> Option<&'static Plans> {
     let t = towns::get()?;
     Some(ALL.get_or_init(|| t.solids.iter().map(|_| OnceLock::new()).collect()))
 }
+// the houses of the saved game in which something was moved, by their seeds: their furniture stays that of the year in which it was, with what lies in it
+static STAY: Mutex<Vec<(u32, u16)>> = Mutex::new(vec![]);
+pub fn stay(l: &[(u32, u16)]) {
+    *STAY.lock().unwrap() = l.to_vec();
+}
 static NEWS: AtomicU32 = AtomicU32::new(0);
 // grows whenever a house gets its rooms: then the walls of the physics are out of date
 pub fn news() -> u32 {
@@ -97,10 +102,11 @@ pub fn make(k: u32) -> Option<&'static Made> {
         let floor = s.floor();
         let at = |x: f32, z: f32| s.at + s.turn(Vec2::new(x, z)).as_dvec2();
         let ground = |x: f32, z: f32| { let p = at(x, z); world::land_abs(p.x, p.y).0 - floor };
+        let year = STAY.lock().unwrap().iter().find(|h| h.0 == i.seed).map_or_else(towns::year, |h| h.1);
         let plan = match crate::downtown::get().filter(|_| s.shop != towns::NO_SHOP) {
             // (a shop of the city stands on the city's ground)
-            Some(c) => houses::shops::shop(&i, &c.walls.shops[s.shop as usize], &|x, z| c.floor(c.mine(at(x, z))).map_or_else(|| ground(x, z), |y| y - floor)),
-            None => houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms)),
+            Some(c) => houses::shops::shop(&i, &c.walls.shops[s.shop as usize], year, &|x, z| c.floor(c.mine(at(x, z))).map_or_else(|| ground(x, z), |y| y - floor)),
+            None => houses::plan_for(&i, &ground, towns::people().map_or(1, |b| b.rooms), year),
         };
         let _ = c.set(Box::new(Made::new(plan)));
         NEWS.fetch_add(1, Relaxed);

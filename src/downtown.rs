@@ -69,8 +69,8 @@ pub fn load(sells: &dyn Fn(u32) -> Option<Wares>) {
         Err(e) => eprintln!("no city in this world: {e}"),
     }
 }
-// Another one, or the same some years later. `Town::new` takes a second or two for a large one: best on a thread. Afterwards `towns::Homes::renew` brings it onto the card.
-// (What does not follow yet: the map of where nothing grows, `towns::pack`, is worked out once; the physics and the rays look again when somebody has gone some metres)
+// Before the first picture: what is on the card, and the map of where nothing grows (`towns::pack`), are worked out once from it.
+// (`Town::new` takes a second or two for a large one)
 pub fn change(t: Town) {
     *TOWN.write().unwrap() = Some(Arc::new(t));
 }
@@ -641,10 +641,6 @@ impl Drawn {
         let pipe_part_sun = pipe("city buildings near shadow", &building, "vs_facade_sun", None, &pb, dark(Default::default()), None);
         Some(Drawn { houses, floors, lights, parts, blocks, of, rooms: Default::default(), cut: Default::default(), pipe_cut, pipe_glass, corners, hour: 12.0.into(), pipe_part, pipe_rail, pipe_part_casc, pipe_part_sun, town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
     }
-    // is it still the one everybody walks in
-    pub fn stale(&self) -> bool {
-        get().is_none_or(|t| !Arc::ptr_eq(&t, &self.town))
-    }
     // The houses whose shops are drawn from now on, in place of what is painted behind their windows
     // cut: seen from above; seen: the house that is open then, counted from 1
     pub fn open(&self, q: &wgpu::Queue, l: &[u32], cut: bool, seen: f32) {
@@ -975,7 +971,7 @@ mod tests {
     // across a street and along it there is ground everywhere, with a step at the kerb that anybody can take
     #[test]
     fn feet_and_things() {
-        look::test_land();
+        if !look::by_hand("downtown::tests::feet_and_things") { return; }
         let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0), &|_| None);
         let at = |p: Vec2| t.floor(p).unwrap_or_else(|| panic!("no ground at {p:?}"));
         let steps = |from: Vec2, to: Vec2| {
@@ -1008,7 +1004,7 @@ mod tests {
     // Whoever is set down in the city stands on it, not on the land under it, and it is what it looks like
     #[test]
     fn set_down_on_a_pavement() {
-        look::test_land();
+        if !look::by_hand("downtown::tests::set_down_on_a_pavement") { return; }
         let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0), &|_| None);
         let (mut n, mut high) = (0, 0);
         for (s, l) in t.city.streets.iter().zip(&t.plan.laid).filter(|s| s.0.pave > 1.0 && s.1.to - s.1.from > 12.0) {

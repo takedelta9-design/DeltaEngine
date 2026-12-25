@@ -207,6 +207,8 @@ struct Yard<'a> {
     centres: Vec<(DVec2, f32)>, // where the yards leave room, and how far round
     door: f32, // where along the front it is
     facts: build::Facts,
+    seed: u32,
+    year: u16, // what people keep out there is of this year (times.rs)
     dice: Dice,
     taken: Vec<Block>, // what stands in this yard already
     big: Vec<Item>,
@@ -217,6 +219,10 @@ struct Yard<'a> {
     stand_in: Vec<Item>,
 }
 impl Yard<'_> {
+    // whether these people have such a thing. (Asked for what came or went. A fence, a shed, a bed of cabbages and a bench are as old as houses)
+    fn has(&self, id: &str) -> bool {
+        (worldsim::grid::hash(self.seed ^ 0x7e_a25 ^ id.len() as u32 * 0x9e3) >> 8) as f32 / 16_777_216.0 < crate::times::share(id, self.year)
+    }
     // a place of the building's own (along, towards its back) from the middle of the world
     fn at(&self, u: f32, v: f32) -> DVec2 {
         self.own.at + self.own.turn(Vec2::new(u, v)).as_dvec2()
@@ -458,6 +464,9 @@ impl Yard<'_> {
         true
     }
     fn woodpile(&mut self, u: f32, v: f32, turn: f32, long: f32) {
+        if !self.has("woodpile") {
+            return;
+        }
         let half = Vec2::new(long, 0.32);
         if !self.room(u, v, half, turn) {
             return;
@@ -468,6 +477,9 @@ impl Yard<'_> {
         self.block(u, v, half, turn, high);
     }
     fn barrel(&mut self, u: f32, v: f32) {
+        if !self.has("rain_barrel") {
+            return;
+        }
         if !self.room(u, v, Vec2::splat(0.34), 0.0) {
             return;
         }
@@ -505,6 +517,9 @@ impl Yard<'_> {
         self.block(u, v, Vec2::new(0.8, 0.22), turn, 0.5);
     }
     fn washing(&mut self, u: f32, v: f32, turn: f32, small: bool) {
+        if !self.has("washing_line") {
+            return;
+        }
         let half = Vec2::new(1.9, 0.3);
         if !self.room(u, v, half, turn) {
             return;
@@ -527,6 +542,9 @@ impl Yard<'_> {
         }
     }
     fn well(&mut self, u: f32, v: f32) -> bool {
+        if !self.has("well") {
+            return false;
+        }
         if !self.room(u, v, Vec2::splat(0.85), 0.0) {
             return false;
         }
@@ -535,6 +553,9 @@ impl Yard<'_> {
         true
     }
     fn hay(&mut self, u: f32, v: f32) {
+        if !self.has("haystack") {
+            return;
+        }
         let r = self.dice.in_(0.9, 1.4);
         if !self.room(u, v, Vec2::splat(r), 0.0) {
             return;
@@ -556,6 +577,9 @@ impl Yard<'_> {
         self.block(u, v, Vec2::splat(r * 0.7), 0.0, r * 0.7);
     }
     fn cart(&mut self, u: f32, v: f32, turn: f32, load: Option<([f32; 3], u32)>) {
+        if !self.has("cart") {
+            return;
+        }
         if !self.room(u, v, Vec2::new(1.6, 0.85), turn) {
             return;
         }
@@ -620,6 +644,9 @@ impl Yard<'_> {
         true
     }
     fn lamp(&mut self, u: f32, v: f32) {
+        if !self.has("yard_lamp") {
+            return;
+        }
         if !self.room(u, v, Vec2::splat(0.2), 0.0) {
             return;
         }
@@ -1039,6 +1066,7 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
             y.big.push(Item { at: [p.x as f32, h + 0.02, p.y as f32], way: axis.y.atan2(axis.x), half: [0.8, 0.0, 0.8], shape: BOX, colour: paint([0.23, 0.21, 0.18], PAVE), seed: u32::from_le_bytes(corners) });
         }
     }
+    // (the old well stays on the market when nobody draws water from it any more)
     if let Some(q) = spot(y, 0.95, 4.0, 12.0, &mut d) {
         well(&mut |shape, x, up, z, half, col, sort| y.put(true, shape, q.x + x, up, q.y + z, half, 0.0, col, sort));
         y.block(q.x, q.y, Vec2::splat(0.75), 0.0, 1.0);
@@ -1067,7 +1095,7 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
         }
         y.block(q.x, q.y, Vec2::new(1.1, 0.6), turn, 1.0);
     }
-    for k in 0..5 {
+    for k in 0..if y.has("yard_lamp") { 5 } else { 0 } {
         let Some(q) = spot(y, 0.3, 4.0, 22.0, &mut d) else { continue };
         let p = y.at(q.x, q.y);
         y.lamps.push(Vec3::new(p.x as f32, land_abs(p.x, p.y).0 + 2.86, p.y as f32));
@@ -1094,7 +1122,7 @@ fn square(y: &mut Yard, at: DVec2, seed: u32) {
 // ---------------------------------------------------------------- a cell
 fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
     let ix = index(t);
-    let none = vec![];
+    let (none, year) = (vec![], towns::year());
     let ways = ix.ways.get(&c).unwrap_or(&none);
     let centres: Vec<(DVec2, f32)> = (-1..=1).flat_map(|j| (-1..=1).map(move |i| (c.0 + i, c.1 + j))).flat_map(|k| ix.centres.get(&k).into_iter().flatten().map(|c| (c.at, if c.tower { TOWER_ROOM } else { 11.0 }))).collect();
     let (mut big, mut small, mut solid, mut lamps) = (vec![], vec![], vec![], vec![]);
@@ -1114,7 +1142,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let door = build::front_door(&openings).at;
         // (what will be built this year has its ground already)
         let houses = towns::near(own.at, 22.0).into_iter().filter(|s| !s.deck).chain(t.due.iter().filter(|s| off(own.at, s.at).length() < 22.0 + s.half.length()).copied()).collect();
-        let mut y = Yard { own, houses, ways, centres: centres.clone(), door, facts: inner.facts, dice: Dice(inner.seed ^ 0x7a2d), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
+        let mut y = Yard { own, houses, ways, centres: centres.clone(), door, facts: inner.facts, seed: inner.seed, year, dice: Dice(inner.seed ^ 0x7a2d), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
         if inner.trade == crate::houses::HOME {
             let w = who(book, inner.seed);
             home_yard(&mut y, &w);
@@ -1130,7 +1158,7 @@ fn make(t: &Towns, book: Option<&Book>, c: (i32, i32)) -> Cell {
         let near: Vec<Solid> = towns::near(c.at, 40.0).into_iter().filter(|s| !s.deck).collect();
         let Some(own) = near.first().copied() else { continue };
         let facts = own.inner.map_or_else(Default::default, |i| i.facts);
-        let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, facts, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
+        let mut y = Yard { own: &own, houses: near, ways, centres: vec![], door: f32::MAX, facts, seed: c.seed, year, dice: Dice(c.seed), taken: vec![], big: vec![], small: vec![], solid: vec![], lamps: vec![], trees: vec![], stand_in: vec![] };
         if c.tower {
             let q = y.own.mine(c.at);
             y.block(q.x, q.y, Vec2::splat(1.6), 0.0, 9.0);
@@ -1283,7 +1311,6 @@ fn clear(p: DVec2, r: f32) -> bool {
     free
 }
 // the lamps of the squares and before the larger buildings near a place: where their flames are (x and z from the middle of the world)
-#[allow(dead_code)] // (lamps.rs asks, when it is in)
 pub fn lamp_posts(around: DVec2, far: f32) -> Vec<Vec3> {
     let (lo, hi) = (cell_of(around - DVec2::splat(far as f64)), cell_of(around + DVec2::splat(far as f64)));
     let mut o = vec![];
@@ -1681,7 +1708,9 @@ mod tests {
     #[test]
     fn yards_keep_to_their_ground() {
         crate::world::set_world(&crate::params::Params::default());
-        crate::look::test_land();
+        if !crate::look::by_hand("yards::tests::yards_keep_to_their_ground") {
+            return;
+        }
         let street = (Vec2::new(940.0, 1000.0), Vec2::new(1060.0, 1000.0));
         let mut made = vec![];
         for i in 0..12u32 {

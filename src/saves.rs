@@ -57,7 +57,7 @@ pub struct Save {
     pub sets: Vec<(String, f32)>, // the parameters that shape the land, and the sun
     pub things: Vec<Thing>,
     pub taken: Vec<(u32, u32, glam::IVec2)>,
-    pub houses: Vec<u32>, // the houses in which something was moved: all their things are in the list
+    pub houses: Vec<(u32, u16)>, // the houses in which something was moved: all their things are in the list. And of which year they are
     pub clock: Option<f64>, // hours since the midnight before the first day
     pub known: Vec<(u32, f32)>, // the people of the towns the player has talked to, and what they think of them
     pub deeds: Vec<Deed>, // what the player did for somebody; what came of it follows from that
@@ -250,7 +250,7 @@ impl Save {
         self.high.iter().for_each(|h| o += &format!("high {h}\n"));
         self.sets.iter().for_each(|(n, v)| o += &format!("set {n} {v}\n"));
         self.things.iter().for_each(|t| o += &t.text());
-        self.houses.iter().for_each(|h| o += &format!("house {h}\n"));
+        self.houses.iter().for_each(|h| o += &format!("house {} {}\n", h.0, h.1));
         self.clock.iter().for_each(|c| o += &format!("clock {c:.4}\n"));
         self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
         self.deeds.iter().for_each(|d| o += &format!("deed {} {} {:x} {}\n", d.day, d.who, d.what, d.since));
@@ -293,7 +293,8 @@ impl Save {
                 }
                 "litter" => s.things.last_mut()?.had = if v == "scrap" { Had::Scrap } else { Had::Kept },
                 "taken" => s.taken.extend(some::<4>(v).map(|n| (n[0] as u32, n[1] as u32, glam::IVec2::new(n[2] as i32, n[3] as i32)))),
-                "house" => s.houses.push(v.trim().parse().ok()?),
+                // (without a year: from before things had one)
+                "house" => { let (h, y) = v.trim().split_once(' ').unwrap_or((v.trim(), "0")); s.houses.push((h.parse().ok()?, y.parse().ok()?)) }
                 "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
                 "deed" => s.deeds.extend(deed(v)),
                 "fallen" => s.falls.extend(fall(v)),
@@ -368,6 +369,7 @@ impl Save {
     pub fn touched(&self, sc: &mut Scene) {
         sc.stage.taken = self.taken.iter().map(|t| props::Taken { slot: t.0, tag: t.1, cell: t.2 }).collect();
         sc.stage.stores.kept = self.houses.clone();
+        inside::stay(&self.houses);
         sc.hunger = self.hunger.map_or(Hunger::default(), |h| Hunger::kept(h.kcal, h.starved));
     }
     // everything there was, to where it was. They have to stand there already
@@ -683,7 +685,7 @@ mod tests {
     fn saves_every_place() {
         let places = [Where::Loose, Where::Hand(0), Where::Hand(1), Where::Both, Where::Back, Where::Stands, Where::In(5)];
         let things: Vec<Thing> = places.iter().enumerate().map(|(k, p)| Thing { name: "Tin of beans".into(), place: *p, at: glam::DVec3::new(1234.5 + k as f64, 2.25, -77.125), rot: glam::Quat::IDENTITY, still: k % 2 == 0, wood: None, had: Had::Unknown }).collect();
-        let s = Save { world: "42".into(), things, houses: vec![7, u32::MAX], ..Default::default() };
+        let s = Save { world: "42".into(), things, houses: vec![(7, 1890), (u32::MAX, 0)], ..Default::default() };
         let text = s.text();
         let b = Save::read(&text).expect("it can be read");
         assert_eq!((&b.things, &b.houses), (&s.things, &s.houses));

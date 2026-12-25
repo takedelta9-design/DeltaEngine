@@ -350,7 +350,7 @@ impl Stage {
     // what lies at the beginning, around somebody who stands at `at` and faces `way`
     pub fn lay_out(&mut self, at: Vec2, way: f32) {
         let (f, r) = (Vec2::new(way.sin(), way.cos()), Vec2::new(-way.cos(), way.sin()));
-        for (name, x, z) in goods::START {
+        for (name, x, z) in goods::START.into_iter().filter(|s| crate::times::share(s.0, crate::towns::year()) > 0.5) {
             let Some((kind, shape, tint)) = goods::ware(name) else { continue };
             let wide = shape.size().x.max(shape.size().z);
             // the nearest place to the one meant that is free

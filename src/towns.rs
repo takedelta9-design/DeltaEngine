@@ -115,6 +115,7 @@ struct Inst {
     soot: u32,      // 1: a smithy or works, black from its own smoke
     spare: [u32; 2],
 }
+#[cfg(test)]
 pub const BUILDING: usize = std::mem::size_of::<Inst>(); // as large as homes.wgsl's Building
 pub struct Towns {
     pub solids: Vec<Solid>,
@@ -150,6 +151,7 @@ pub struct Made1 {
     pub seed: u32,
 }
 // the town of a scene made by hand instead of the one of a world. Once, before anything asks for it
+#[cfg(test)]
 pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
     set_made_over(buildings, streets, &[]);
 }
@@ -179,6 +181,14 @@ enum Item {
 }
 static TOWNS: std::sync::OnceLock<Option<Towns>> = std::sync::OnceLock::new();
 static PEOPLE: std::sync::RwLock<Option<std::sync::Arc<Book>>> = std::sync::RwLock::new(None);
+// the year it is, as people say it: of the city, else of the book of the world, else what a scene made by hand (look.rs) says of itself
+pub fn year() -> u16 {
+    downtown::get().map(|c| c.city.year).or_else(|| people().map(|b| (worldsim::people::book::year(b.today) + 1726) as u16)).unwrap_or_else(|| TOLD.load(std::sync::atomic::Ordering::Relaxed))
+}
+static TOLD: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(crate::times::ANY);
+pub fn told(year: u16) {
+    TOLD.store(year, std::sync::atomic::Ordering::Relaxed);
+}
 // everybody who lives there, as of this morning (today.rs)
 pub fn people() -> Option<std::sync::Arc<Book>> {
     PEOPLE.read().unwrap_or_else(|e| e.into_inner()).clone()
@@ -928,7 +938,7 @@ fn stone_cell(p: DVec2) -> (i32, i32) {
 }
 fn stone_of(ways: &[(DVec2, DVec2, f32, u32)]) -> Stone {
     let mut all = Stone::new();
-    for (a, b, half, what) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
+    for (a, b, half, _) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
         let d = off(*a, *b);
         let n = (d.length() / 16.0).ceil().max(1.0) as i32;
         let mut cells: Vec<_> = (0..=n).map(|k| stone_cell(*a + (d * (k as f32 / n as f32)).as_dvec2())).collect();
@@ -1132,13 +1142,6 @@ pub struct Look3<'a> {
     pub ms: wgpu::MultisampleState,
 }
 impl Homes {
-    // the city has become another one (downtown::change): onto the card with it
-    #[allow(dead_code)] // (the years do not pass in the game yet)
-    pub fn renew(&mut self, gpu: &Gpu, l: &Look3) {
-        if self.city.as_ref().map_or(downtown::get().is_some(), |c| c.0.stale()) {
-            self.city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
-        }
-    }
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
         let city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
         let t = get().filter(|t| !t.inst.is_empty() || city.is_some())?;
@@ -1435,6 +1438,13 @@ mod tests {
         spots.sort_unstable();
         let twice = spots.windows(2).filter(|w| w[0] == w[1]).count();
         println!("{homes} homes in the {} houses of the city; {} houses elsewhere, {in_it} of them on its ground, {twice} on the spot of another", c.city.lots.len(), at.len());
+        let same = |a: (f32, f32), p: DVec2| (a.0 as f64 - p.x).abs() < 0.6 && (a.1 as f64 - p.y).abs() < 0.6;
+        for w in spots.windows(2).filter(|w| w[0] == w[1]).take(1) {
+            let p = DVec2::new(w[0].0 as f64 * 0.5, w[0].1 as f64 * 0.5);
+            let homes: Vec<_> = (0..b.homes as u32).map(|h| b.house(h)).filter(|h| h.to > b.today && same(h.at, p)).map(|h| (h.from, h.to)).collect();
+            let firms: Vec<_> = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today && same(b.shop(*f).at, p)).map(|f| (b.trade(f), b.shop(f).from)).collect();
+            println!("  twice at {p}: homes (from, to) {homes:?}, firms (trade, from) {firms:?}; today {}", b.today);
+        }
         assert!(homes > c.city.lots.len() && in_it == 0 && twice == 0);
     }
     #[test]
@@ -1500,12 +1510,15 @@ mod tests {
                 let push = out(local, y, 0.3, 1.7, 0.5);
                 // the card, the walls for walking and the list have to say the same
                 wrong[0] += (wall > d + 0.15) as i32;
-                wrong[1] += (d < 0.0 && way < 0.0) as i32;
+                if d < 0.0 && way < 0.0 {
+                    println!("  {:.2} m into a way: the house at {:.1} {:.1}, half {:?}, at {q}; {} m from the city", -way, s.at.x, s.at.y, s.half, downtown::get().map_or(f32::MAX, |c| c.middles().iter().map(|m| off(s.at, *m).length()).fold(f32::MAX, f32::min)));
+                    wrong[1] += 1;
+                }
                 wrong[2] += (d < -0.1 && push == Vec2::ZERO) as i32;
                 wrong[3] += (d < -0.02 && top(local, 1e9).is_none()) as i32;
                 let again = out(local + push, y, 0.28, 1.7, 0.5);
                 if push != Vec2::ZERO && again.length() > 0.05 {
-                    println!("  out of one, {:.2} into another, then {:.2}", again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
+                    println!("  at {:.1} {:.1} out of one, {:.2} into another, then {:.2}", s.at.x, s.at.y, again.length(), out(local + push + again, y, 0.28, 1.7, 0.5).length());
                     wrong[4] += 1;
                 }
                 // looking at it from outside a ray ends at its wall

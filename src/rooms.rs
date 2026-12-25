@@ -4,7 +4,7 @@ use super::*;
 use crate::houses;
 use crate::lamps;
 use crate::things;
-use glam::{DVec2, Quat, Vec2};
+use glam::{DVec2, Quat};
 use std::cell::{Cell, RefCell};
 
 pub const MOST: usize = 64; // houses with rooms at a time

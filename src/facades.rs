@@ -104,14 +104,14 @@ const MAKERS: u8 = 11;
 pub const SIGNS: &[(u8, &str, u16, u16, Option<Wares>)] = &[
     (SHOP, "Baker", 0, 1935, Some(Wares::Bread)), (SHOP, "Butcher", 0, 9999, Some(Wares::Meat)), (SHOP, "Chandler", 0, 1880, Some(Wares::Light)), (SHOP, "Cobbler", 0, 1935, Some(Wares::Cloth)),
     (SHOP, "Draper", 0, 1955, Some(Wares::Cloth)), (SHOP, "Ironmonger", 0, 1965, Some(Wares::Tools)), (SHOP, "Apothecary", 0, 1890, Some(Wares::Cure)), (SHOP, "Hatter", 0, 1945, Some(Wares::Cloth)),
-    (SHOP, "Tallow & Soap", 0, 1870, Some(Wares::Light)), (SHOP, "Bookseller", 0, 1940, Some(Wares::Papers)), (SHOP, "Tailor", 0, 9999, Some(Wares::Cloth)), (SHOP, "Wine & Spirits", 0, 1950, Some(Wares::Drink)),
-    (SHOP, "Coffee House", 0, 1890, Some(Wares::Table)), (SHOP, "Grocer", 0, 1975, Some(Wares::Food)), (SHOP, "General Store", 0, 1960, Some(Wares::Mixed)), (SHOP, "Haberdasher", 1780, 1960, Some(Wares::Cloth)),
-    (SHOP, "Tobacconist", 1840, 1990, Some(Wares::News)), (SHOP, "Dairy", 1870, 1965, Some(Wares::Dairy)), (SHOP, "Bank", 1830, 9999, Some(Wares::Desk)), (SHOP, "Corner Bakery", 1935, 9999, Some(Wares::Bread)),
+    (SHOP, "Tallow & Soap", 0, 1870, Some(Wares::Light)), (SHOP, "Bookseller", 0, 1940, Some(Wares::Papers)), (SHOP, "Tailor", 0, 9999, Some(Wares::Cloth)), (SHOP, "Wine & Spirits", 0, 1972, Some(Wares::Drink)),
+    (SHOP, "Coffee House", 0, 1890, Some(Wares::Table)), (SHOP, "Grocer", 0, 1975, Some(Wares::Food)), (SHOP, "General Store", 0, 1986, Some(Wares::Mixed)), (SHOP, "Haberdasher", 1780, 1960, Some(Wares::Cloth)),
+    (SHOP, "Tobacconist", 1780, 1990, Some(Wares::News)), (SHOP, "Dairy", 0, 1965, Some(Wares::Dairy)), (SHOP, "Bank", 1830, 9999, Some(Wares::Desk)), (SHOP, "Corner Bakery", 1935, 9999, Some(Wares::Bread)),
     (SHOP, "Blue Door Café", 1925, 9999, Some(Wares::Table)), (SHOP, "Paper & Ink", 1900, 9999, Some(Wares::Papers)), (SHOP, "Pharmacy", 1890, 9999, Some(Wares::Cure)), (SHOP, "Hardware", 1950, 9999, Some(Wares::Tools)),
     (SHOP, "Milk Bar", 1936, 1975, Some(Wares::Table)), (SHOP, "Green Grocer", 1930, 9999, Some(Wares::Food)), (SHOP, "Wine & Cheese", 1965, 9999, Some(Wares::Drink)), (SHOP, "Books", 1935, 9999, Some(Wares::Papers)),
     (SHOP, "Tea Room", 1890, 9999, Some(Wares::Table)), (SHOP, "Fabrics", 1920, 9999, Some(Wares::Cloth)), (SHOP, "Travel", 1935, 2012, Some(Wares::Desk)), (SHOP, "Estate Agent", 1925, 9999, Some(Wares::Desk)),
     (SHOP, "News & Tobacco", 1910, 9999, Some(Wares::News)), (SHOP, "Pizza", 1962, 9999, Some(Wares::Table)), (SHOP, "Noodle House", 1975, 9999, Some(Wares::Table)), (SHOP, "Kebab", 1978, 9999, Some(Wares::Table)),
-    (SHOP, "Late Shop", 1980, 9999, Some(Wares::Mixed)), (HOTEL, "The Old Swan", 0, 1930, None), (HOTEL, "The Golden Lion", 0, 1930, None), (HOTEL, "The Plough Inn", 0, 1915, None), (HOTEL, "Grand Hotel", 1850, 9999, None),
+    (SHOP, "Cheese & Butter", 1960, 9999, Some(Wares::Dairy)), (SHOP, "Late Shop", 1980, 9999, Some(Wares::Mixed)), (HOTEL, "The Old Swan", 0, 1930, None), (HOTEL, "The Golden Lion", 0, 1930, None), (HOTEL, "The Plough Inn", 0, 1915, None), (HOTEL, "Grand Hotel", 1850, 9999, None),
     (HOTEL, "Hotel Meridian", 1925, 9999, None), (HOTEL, "Park Hotel", 1880, 9999, None), (SICK, "Infirmary", 0, 1925, None), (SICK, "City Hospital", 1880, 9999, None), (PUPILS, "Grammar School", 0, 1930, None),
     (PUPILS, "Primary School", 1900, 9999, None), (PUPILS, "High School", 1905, 9999, None), (TOWN, "Guildhall", 0, 1850, None), (TOWN, "Town Hall", 1800, 9999, None), (TOWN, "Library", 1850, 9999, None),
     (TOWN, "Police", 1845, 9999, None), (TRAINS, "Central Station", 0, 9999, None), (MARKET, "Market Hall", 0, 1970, Some(Wares::Mixed)), (MARKET, "Fresh Market", 1950, 9999, Some(Wares::Mixed)),
@@ -154,7 +154,6 @@ pub fn share(h: u32) -> f32 {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum What { None, Window, Shop, Door, Gate, Deck, Small, Balcony, Lobby }
-#[allow(dead_code)] // (the rooms behind it ask)
 #[derive(Clone, Copy, Debug)]
 pub struct Hole {
     pub half: f32, // half as wide as it is
@@ -372,6 +371,10 @@ impl Maker<'_> {
         let trim = self.o.house.col[1];
         self.block(list, a, b, trim);
     }
+    // whether this building has such a thing on its roof by now (times.rs)
+    fn has(&self, k: Kind) -> bool {
+        (worldsim::grid::hash(self.l.key ^ k as u32 * 0x9e37) >> 8) as f32 / 16_777_216.0 < crate::times::share(crate::kit::called(k), self.now)
+    }
     fn thing(&mut self, k: Kind, p: Vec2, y: f32, turn: f32, size: f32, col: u32, own: u32) {
         let (s, c) = self.l.way.sin_cos();
         let h = self.o.house.at;
@@ -384,7 +387,7 @@ impl Maker<'_> {
     }
     // what stands on a flat roof: the head of the stairs, the machine of the lift, coolers, vents, a tank, aerials
     fn on_roof(&mut self, lo: Vec2, hi: Vec2, y: f32) {
-        let (e, now, size) = (era(self.l.year), self.now, hi - lo);
+        let (e, size) = (era(self.l.year), hi - lo);
         if size.min_element() < 6.0 {
             return;
         }
@@ -405,7 +408,7 @@ impl Maker<'_> {
         let clear = |p: Vec2, r: f32| p.cmpge(lo + 1.0 + r).all() && p.cmple(hi - 1.0 - r).all() && (p.x + r < at.x - 0.6 || p.x - r > at.x + s.x + 0.6 || p.y + r < at.y - 0.6 || p.y - r > at.y + s.y + 1.4);
         let work = matches!(self.l.build, Build::Tower | Build::Office | Build::Hotel | Build::Hospital | Build::Mall | Build::Market | Build::Leisure);
         let grey = colour([0.42, 0.43, 0.43]);
-        if now > 1955 && (work || e > 3 && self.d.next() < 0.5) {
+        if self.has(Kind::Cooler) && (work || e > 3 && self.d.next() < 0.5) {
             let (nx, nz) = if work { (((size.x / 7.0) as u32).clamp(1, 5), 2) } else { (2, 1) };
             let from = lo + size * Vec2::new(0.16, self.d.of(0.2, 0.7));
             for i in 0..nx * nz {
@@ -420,18 +423,18 @@ impl Maker<'_> {
             if clear(p, 0.4) {
                 let k = if self.d.next() < 0.7 { Kind::Vent } else { Kind::Dish };
                 let t = self.d.of(-0.7, 0.7);
-                if now > if k == Kind::Dish { 1987 } else { 1890 } {
+                if self.has(k) {
                     self.thing(k, p, y, t, 1.0, grey, i);
                 }
             }
         }
-        if e < 3 && self.l.storeys > 4 && now > 1880 && self.d.next() < 0.7 {
+        if e < 3 && self.l.storeys > 4 && self.has(Kind::Tank) && self.d.next() < 0.7 {
             let p = lo + size * Vec2::new(self.d.of(0.2, 0.8), self.d.of(0.2, 0.8));
             if clear(p, 1.9) {
                 self.thing(Kind::Tank, p, y, 0.3, 1.0, colour([0.18, 0.115, 0.07]), 0);
             }
         }
-        if self.d.next() < 0.6 && now > 1948 {
+        if self.d.next() < 0.6 && self.has(Kind::Mast) {
             let p = at + s * 0.5;
             self.thing(Kind::Mast, p, y + high, 0.0, if lift { 1.3 } else { 0.8 }, grey, 0);
         }
@@ -949,7 +952,7 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16,
             let up = hd * m.d.of(0.62, 0.85);
             m.ridge(lo, hi, top, up, 0.32, 0.0, true);
             m.chimney(Vec2::new(hw - 0.42, 0.0), top + up * 0.55, top + up + 1.1, Vec2::new(0.42, 0.62));
-            if (1953..2010).contains(&now) && m.d.next() < 0.6 {
+            if now < 2010 && m.has(Kind::Mast) && m.d.next() < 0.6 {
                 m.thing(Kind::Mast, Vec2::new(hw - 0.42, 0.0), top + up + 1.1, 0.0, 0.42, colour([0.4; 3]), 0);
             }
             let (n, bay) = house.bays(0, hw * 2.0);
@@ -1509,8 +1512,7 @@ mod tests {
                     let h = m.house;
                     // nothing before its time
                     for (k, _) in &m.things {
-                        let from = match k { Kind::Cooler => 1955, Kind::Dish => 1987, Kind::Mast => 1948, _ => 0 };
-                        assert!(now > from || *b == Build::Tower, "{b:?} of {year} has a {k:?} in {now}");
+                        assert!(*k == Kind::Mast && *b == Build::Tower || crate::times::find(crate::kit::called(*k)).unwrap().share(now) > 0.0, "{b:?} of {year} has a {k:?} in {now}");
                     }
                     for p in m.main.iter().chain(&m.near).filter(|p| p.tag >> 20 & 255 == SIGN) {
                         let s = SIGNS[(p.what[1] & 0xffff) as usize];
