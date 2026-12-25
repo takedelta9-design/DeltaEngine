@@ -1,11 +1,18 @@
 # The new game: a living modern city
 
-Decided by the user on 2026-12-24. It takes the place of the zombie survival game and of everything in `PLAN.md`, `ROADMAP.md` and `docs/LIVING_WORLD_HANDOFF.md` that speaks of one.
+Decided by the user on 2026-12-24, and on 2026-12-25 made clearer: **"a sims style game, but more like gta 6 but sims"**. It takes the place of the zombie survival game and of everything in `PLAN.md`, `ROADMAP.md` and `docs/LIVING_WORLD_HANDOFF.md` that speaks of one.
 
 ## 1. What it is
 A life simulation in the present day, in a big city, for one or two people at one PC. In other games of this kind the household one plays is alive and the city is scenery. **Here everybody is real.** Some 50,000 people
 have a family, a home, a job at a business that belongs to somebody, money, friends, feuds, an illness now and then, and a memory. Nothing is a script: somebody who learnt bricklaying can end up owning the construction
 company that builds the tower at the corner, and it is seen going up.
+
+**The city is the one of an open world game, the life in it is the one of a life simulation.**
+- *Like an open world game:* one goes on foot in third person or drives, through a whole city without a loading screen, day and night, in any weather. Streets full of traffic and people. Any car can be driven, most doors open.
+  It feels good in the hand: walking, driving, bumping into things.
+- *Like a life simulation:* a home to furnish, needs, moods, work, money, friends, love, family. One lives there; there is no list of missions. What there is to do comes out of what people need and want.
+- *Ours alone:* the people at the wheel and on the pavement are the same ones who live in the flats. Whoever is run into has a name, is late for work, and remembers it.
+- It is a game of its own: no names, places, characters or looks taken from another one.
 
 **Decided**
 | | |
@@ -14,7 +21,7 @@ company that builds the tower at the corner, and it is seen going up.
 | Splitscreen | Two players on one PC, each with a person of their own, anywhere in the city, also at opposite ends of it |
 | Zombies | Out. The last version with them is 0.12.9 |
 | Models | Made by code and by the user's modelling agents, and free ones with a clear licence. Nothing is downloaded before the user has seen name, source, licence and size |
-| Clothes | The user's other agent builds a new system (after the manner of Marvelous Designer) and takes the old clothes out. Nobody else touches them, see 6 |
+| People | The user's other agents do everything about characters: bodies, movement, falling, hair, and clothes (`src/atelier/`, in `main` since 2026-12-24). Nobody else touches that, see 6 |
 | Stays as it was | Nothing is a script, only causes. The player changes what happens. No sexual content, no cruelty to children |
 
 **Better than the others means** something one can check:
@@ -53,9 +60,10 @@ There is no graphics card where the agents work. **Times come from the user's PC
 
 ## 4. The order
 **A. Foundations** (now, four lanes at once, see 5).
-**B. One street corner that is right.** Four blocks downtown out of the real city: towers, a café, a supermarket, flats up to the top floor with a lift, people, cars, lights, rain at night. One and two players, at the speed above.
-   *The user walks through it. Nothing is made larger before they like it.*
-**C. The whole city.** Every district, buses and trains, traffic that brings people to work, streets that fill and empty with the hours.
+**B. The first playable city.** `start.bat`, a new game, and one stands in one's own flat somewhere in the real city. Down the lift, out of the door, along a street with people and traffic, into a car, across the city and back,
+   into a café and a supermarket, to work, home to bed. Needs, money and the clock run. One and two players, at the speed above. Downtown has to be right first: towers, flats up to the top floor, lights, rain at night.
+   *The user plays it. What they do not like is mended before anything is made larger.*
+**C. The whole city.** Every district as good as downtown, buses and trains, the motorway, streets that fill and empty with the hours, the land round it.
 **D. A life to play.** Create a person or a family, move in, needs, work, friends, love, money, phone, buying and furnishing, building a home.
 **E. What no other has.** Found a business and build it up, politics, news, crime and courts, a career that changes the city; telling a life afterwards.
 
@@ -98,16 +106,25 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 - **Done when** `worldsim live <folder> <person> <days>` tells a week of a real household that a stranger would believe, two different people live clearly differently, nobody starves beside a full fridge in 1,000 households
   over 30 days, and a day of 1,000 people takes under 100 ms.
 
-### After that, in this order
-Crowd and traffic (hundreds of people, cars that follow the lanes) needs lanes 1 and 3. Panels, phone and building mode need lane 4. Jobs, shops and things of today come as cards.
+### Lane 5: cars and traffic (`src`, from 2026-12-25, as soon as one of the four has a hand free)
+*Owns new files: `drive.rs`, `cars.rs/.wgsl`, `traffic.rs`, `walkers.rs`.*
+- Cars one can get into and drive: weight, grip, suspension, gears worked out by physics, a camera that makes it a pleasure, damage that is seen, with keyboard and with a controller. Rain makes the road slippery.
+- Traffic that keeps to lanes, lights and right of way, brakes for people, parks, and can be hit. Who drives is somebody out of the books on their way somewhere.
+- Hundreds on the pavements, who walk round one another and wait at the lights.
+- **Done when** in the tests 150 cars drive an hour through a real `city.bin` without a jam that does not dissolve and without a crash of their own, 300 people walk about, and a car driven by a script takes a corner, a kerb and a wall as a car does.
+
+### Lane 6: the game itself (`src`, after lanes 3 and 4)
+- A new game begins in a flat of one's own; `household` runs for the player and those near; what one can do with a thing is shown on the thing; the phone as the menu (people, work, money, map, news); shops where one buys.
+- Then building and furnishing.
 
 ## 6. Rules for everybody
 1. One lane, one branch `claude/city-<lane>`, small pull requests against `claude/wizardly-bell-sn1vab`. Not against `main`: that gets it when the user says so.
 2. Do not touch files of another lane. If there is no way round it: the smallest possible lines, named in the pull request.
 3. Every state that is pushed compiles without new warnings and passes its tests. No test is switched off to get there.
 4. `city.rs` is changed only with a new `MAGIC` and a word in the pull request.
-5. **Clothes belong to the other agent:** `cloth*.rs/.wgsl`, `cloth_dress.rs`, `cuts.rs/.wgsl`, `tailoring.rs`, `hang.rs`, `drape.rs`, `collar.rs`, `worn.rs`, `workbench.rs`, `tools/humanoit/garments.mjs`.
-   While the old ones are out and the new ones are not in, everybody still wears something plain and opaque. Nobody is ever shown undressed, in the game or in a picture.
+5. **People belong to the user's other agents:** `src/atelier/`, `worn.rs`, `human*`, `creator*`, `groom.rs`, `sway.rs`, `rind.rs`, `touch.rs`, `body.rs`, `act.rs`, `moves.rs`, `motion.rs`, `bagmoves.rs`, `stage.rs`, `studio.rs`, `inhand.*`,
+   `held.rs`, `limbs_shell.rs`, `tools/humanoit/`. They work on `main` and on `claude/movement` at the same time. Lane 3 has to reach into some of them for the second player: the fewest lines, and merge often.
+   Nobody is ever shown undressed, in the game or in a picture.
 6. No picture of people is opened that could show somebody undressed. Buildings, streets and plans are fine.
 7. No downloads. Nothing about the user goes anywhere outside.
 8. No model names, no private data in code, commits or pull requests beyond the usual lines at the end of a commit.
@@ -126,9 +143,11 @@ After that: shop shelves and tills, café counter, office desks, lift, gym machi
 - **How large.** 45,000 people in one city first. Whether 100,000 or a second city follows depends on how fast it is.
 - **The name**, and where the city lies (a made-up country, as so far).
 - **How dark it may get:** accidents, crime, drink and death are in; more only if the user says so.
+- **What the player may do wrong.** In open world games one steals cars, fights and runs from the police. Here every car has an owner and every victim a family. Until the user has decided: what is there already (blows, theft
+  that is noticed) stays, cars that belong to somebody else are not built in as something to steal.
 
-## 9. Paused on 2026-12-24
-The user paused the first round. Nothing is merged, `main` is untouched. To go on: one agent for each lane again, from the branch in the last column, with sections 5 and 6.
+## 9. Where it stands
+Paused on 2026-12-24, taken up again on 2026-12-25 with the branches in the last column. `main` is untouched by this plan until the user says so; its clothes were merged in here on 2026-12-25.
 
 | Lane | Pull request, ready to be looked at | Unfinished, saved on a branch of its own |
 |---|---|---|
