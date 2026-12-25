@@ -17,13 +17,14 @@ pub struct Above {
     lean: Vec2,          // when they aim, the picture moves on towards the pointer
     pub pad: bool,       // the controller was used last, not the mouse
     pub stick: Vec2,     // where its right stick points on the land
+    pub fast: f32,       // m/s of what they drive: the picture draws back
     pub turn: f32,       // after a click they face the pointer for so many seconds
     pub aim: Option<Vec3>, // what the pointer or the stick points at
     room: (u32, f32, f32), // the house they are in, + 1; the storey; how far its roof and walls are opened
 }
 impl Above {
     pub fn new(on: bool) -> Above {
-        Above { on, far: 25.0, want: 25.0, pitch: PITCH, lean: Vec2::ZERO, pad: false, stick: Vec2::ZERO, turn: 0.0, aim: None, room: (0, 0.0, 0.0) }
+        Above { on, far: 25.0, want: 25.0, pitch: PITCH, lean: Vec2::ZERO, pad: false, stick: Vec2::ZERO, fast: 0.0, turn: 0.0, aim: None, room: (0, 0.0, 0.0) }
     }
     pub fn zoom(&mut self, steps: f32) {
         self.want = (self.want * 0.88f32.powf(steps)).clamp(ZOOM.0, ZOOM.1);
@@ -53,7 +54,7 @@ impl Above {
     }
     // focus: the player's shoulders; aims: they are in the fighting stance
     pub fn step(&mut self, focus: Vec3, aims: bool, dt: f32) {
-        self.far += (self.want - self.far) * (1.0 - (-dt * 9.0).exp());
+        self.far += (self.want * (1.0 + (self.fast * 0.02).min(0.7)) - self.far) * (1.0 - (-dt * if self.fast > 0.0 { 2.0 } else { 9.0 }).exp());
         self.turn = (self.turn - dt).max(0.0);
         let to = self.aim.filter(|_| aims).map_or(Vec2::ZERO, |p| (Vec2::new(p.x - focus.x, p.z - focus.z) * 0.30).clamp_length_max(self.far * 0.17));
         self.lean += (to - self.lean) * (1.0 - (-dt * 5.0).exp());

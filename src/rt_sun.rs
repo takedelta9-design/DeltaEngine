@@ -1,11 +1,13 @@
 // The sun's rays for the ground, followed in a pass of their own before it is shaded (rt_sun.wgsl).
 use crate::pipes::Keeps;
 use super::*;
+use crate::view::{Kind, Own, Swap, Twin};
 
+#[derive(Clone)]
 pub struct RtSun {
     pub view: wgpu::TextureView,
     pipe: wgpu::ComputePipeline,
-    bg: wgpu::BindGroup,
+    bg: view::Bound,
     w: u32,
     h: u32,
 }
@@ -15,7 +17,7 @@ impl RtSun {
         let d = &gpu.device;
         let (w, h) = (w.div_ceil(2), h.div_ceil(2));
         let view = d
-            .create_texture(&wgpu::TextureDescriptor {
+            .own_texture(Kind::Drawn(view::HALF), &wgpu::TextureDescriptor {
                 label: Some("sun on the ground"),
                 size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
                 mip_level_count: 1,
@@ -40,5 +42,12 @@ impl RtSun {
         c.set_pipeline(&self.pipe);
         c.set_bind_group(0, &self.bg, &[]);
         c.dispatch_workgroups(self.w.div_ceil(8), self.h.div_ceil(8), 1);
+    }
+}
+impl Twin for RtSun {
+    fn twin(&self, s: &Swap) -> RtSun {
+        let view = self.view.twin(s);
+        let size = view.texture().size();
+        RtSun { view, w: size.width, h: size.height, ..self.clone() }
     }
 }

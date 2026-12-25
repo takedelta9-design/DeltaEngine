@@ -568,15 +568,15 @@ fn corners(kind: u32, far: bool) -> u32 {
     }
 }
 pub struct Country {
-    buf: wgpu::Buffer,
+    buf: crate::view::Each<wgpu::Buffer>,
     draw: wgpu::RenderPipeline,
-    bg: wgpu::BindGroup,
+    bg: crate::view::Bound,
     casc: wgpu::RenderPipeline,
-    bg_casc: Vec<wgpu::BindGroup>,
+    bg_casc: Vec<crate::view::Bound>,
     sun: wgpu::RenderPipeline,
     suns: [wgpu::Buffer; 2],
-    bg_sun: Vec<wgpu::BindGroup>,
-    held: std::cell::RefCell<Held>,
+    bg_sun: Vec<crate::view::Bound>,
+    held: [std::cell::RefCell<Held>; 2], // for each eye (view.rs)
 }
 #[derive(Default)]
 struct Held {
@@ -592,7 +592,7 @@ impl Country {
             return None;
         }
         let d = &gpu.device;
-        let buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("country"), size: (MOST * std::mem::size_of::<Piece>()) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let buf = crate::view::Own::own_buffer(d, &wgpu::BufferDescriptor { label: Some("country"), size: (MOST * std::mem::size_of::<Piece>()) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let m = shader(gpu, "country", include_str!("country.wgsl"));
         let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Float32x3, 3 => Uint32];
         let buffers = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Piece>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &attrs })];
@@ -621,12 +621,12 @@ impl Country {
         let bg_casc = which.iter().map(|w| group(&casc, &[g0(), wgpu::BindGroupEntry { binding: 252, resource: w.as_entire_binding() }])).collect();
         let suns = [0, 1].map(|_| ub("country sun", &[0u8; 64]));
         let bg_sun = suns.iter().map(|s| group(&sun, &[g0(), wgpu::BindGroupEntry { binding: 251, resource: s.as_entire_binding() }])).collect();
-        Some(Country { buf, draw, bg, casc, bg_casc, sun, suns, bg_sun, held: Default::default() })
+        Some(Country { buf: crate::view::Each::new(d, buf), draw, bg, casc, bg_casc, sun, suns, bg_sun, held: Default::default() })
     }
     // gathers what stands round the eye anew whenever it has moved far enough
     pub fn pick(&self, q: &wgpu::Queue, eye: glam::DVec3) {
         let eye = DVec2::new(eye.x, eye.z);
-        let mut h = self.held.borrow_mut();
+        let mut h = self.held[crate::view::place()].borrow_mut();
         if h.eye.is_some_and(|e| off(e, eye).length() < 24.0) {
             return;
         }
@@ -704,7 +704,7 @@ impl Country {
         l.iter().for_each(|(n, r)| p.draw(0..*n, r.clone()));
     }
     pub fn draw(&self, p: &mut wgpu::RenderPass) {
-        let h = self.held.borrow();
+        let h = self.held[crate::view::place()].borrow();
         if !h.groups.is_empty() {
             p.set_pipeline(&self.draw);
             p.set_bind_group(0, &self.bg, &[]);
@@ -713,7 +713,7 @@ impl Country {
     }
     // into a cascade of the shadow maps (without rays)
     pub fn shade(&self, p: &mut wgpu::RenderPass, c: usize) {
-        let h = self.held.borrow();
+        let h = self.held[crate::view::place()].borrow();
         if !h.close.is_empty() {
             p.set_pipeline(&self.casc);
             p.set_bind_group(0, &self.bg_casc[c], &[]);
@@ -722,7 +722,7 @@ impl Country {
     }
     // into a map of the sun at close range, where the people get their shadows from
     pub fn cast(&self, q: &wgpu::Queue, e: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, k: usize, m: Mat4) {
-        let h = self.held.borrow();
+        let h = self.held[crate::view::place()].borrow();
         if h.close.is_empty() {
             return;
         }

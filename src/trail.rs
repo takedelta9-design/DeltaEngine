@@ -30,7 +30,7 @@ pub struct TrailExtra {
     pos: wgpu::Buffer,
     old: wgpu::Buffer,
     size: u64,
-    body_bg: wgpu::BindGroup,
+    body_bg: crate::view::Bound,
     seen: std::cell::Cell<Option<(f32, Vec3)>>,
     jump: std::cell::Cell<bool>,
 }
@@ -50,7 +50,7 @@ impl TrailExtra {
 }
 pub struct Trail {
     ub: wgpu::Buffer,
-    bg: wgpu::BindGroup,
+    bg: crate::view::Bound,
     pos: wgpu::Buffer,
     old: wgpu::Buffer,
     size: u64,
@@ -58,11 +58,10 @@ pub struct Trail {
     hand: wgpu::RenderPipeline,
     fill: wgpu::RenderPipeline,
     body_layout: wgpu::BindGroupLayout,
-    body_bg: wgpu::BindGroup,
-    fill_bg: wgpu::BindGroup,
-    ms: wgpu::TextureView,
-    mesh: wgpu::TextureView,
-    head: std::cell::Cell<Option<(Vec3, Quat)>>,
+    body_bg: crate::view::Bound,
+    fill_bg: crate::view::Bound,
+    on: crate::view::Each<[wgpu::TextureView; 2]>, // with four samples, and with one
+    head: std::cell::Cell<Option<(u32, [(Vec3, Quat); 2])>>, // at which moment (view.rs), before it and then
     seen: std::cell::Cell<Option<(f32, Vec3)>>, // when and where the person was drawn last
     jump: std::cell::Cell<bool>,                // just appeared or was put somewhere else: there is no place before this one
 }
@@ -82,7 +81,7 @@ impl Trail {
         let g1 = layout("trail body", &[e(0, S::VERTEX, store), e(1, S::VERTEX, store), e(2, S::VERTEX, store)]);
         let g2 = layout("trail fill", &[e(3, S::FRAGMENT, flat), e(4, S::FRAGMENT, flat)]);
         let tex = |n: u32| {
-            dv.create_texture(&wgpu::TextureDescriptor {
+            crate::view::Own::own_texture(dv, crate::view::Kind::Drawn(crate::view::SCENE), &wgpu::TextureDescriptor {
                 label: Some("trail of meshes"),
                 size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
                 mip_level_count: 1,
@@ -128,8 +127,7 @@ impl Trail {
             pos: pos.clone(),
             ub,
             old,
-            ms,
-            mesh,
+            on: crate::view::Each::new(dv, [ms, mesh]),
             head: Default::default(),
             seen: Default::default(),
             jump: std::cell::Cell::new(true),
@@ -188,7 +186,11 @@ impl Trail {
         mesh: Option<(&wgpu::Buffer, u32, &crate::creator::inhand::Draw)>,
         extras: &[(&TrailExtra, &wgpu::Buffer, u32, &crate::creator::inhand::Draw)],
     ) {
-        let before = self.head.replace(Some(head)).filter(|_| !self.jump.get()).unwrap_or(head);
+        let before = match self.head.get() {
+            Some((m, [was, _])) if crate::view::place() > 0 && m == crate::view::moment() => was,
+            h => h.filter(|_| !self.jump.get()).map_or(head, |h| h.1[1]),
+        };
+        self.head.set(Some((crate::view::moment(), [before, head])));
         let place = |h: (Vec3, Quat)| Mat4::from_rotation_translation(h.1, h.0);
         let u = T {
             draw: look.draw,
@@ -205,7 +207,7 @@ impl Trail {
         {
             let mut p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("trail of meshes"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &self.ms, depth_slice: None, resolve_target: Some(&self.mesh), ops: clear(wgpu::StoreOp::Discard) })],
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &self.on[0], depth_slice: None, resolve_target: Some(&self.on[1]), ops: clear(wgpu::StoreOp::Discard) })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: None, stencil_ops: None }),
                 timestamp_writes: None,
                 occlusion_query_set: None,

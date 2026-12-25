@@ -7,7 +7,7 @@ use super::stage::{Item, Shape, Stage};
 use crate::houses::Use;
 use crate::things::{self, Model};
 use crate::{houses, inside, towns, world};
-use glam::{Quat, Vec2, Vec3};
+use glam::{DVec2, Quat, Vec2, Vec3};
 use worldsim::people::trades::{BAKER, BOATS, BREWER, BUILDER, CHEMIST, DOCTOR, ENGINES, GARAGE, HOSPITAL, INN, JOINER, SHOP, SMITH, WEAVER};
 
 const NEAR: f32 = 13.0; // from its walls: closer than this it is filled
@@ -28,10 +28,11 @@ struct Stock {
 #[derive(Default)]
 pub struct Stores {
     houses: Vec<Stock>,
-    free: Vec<usize>,   // places in the list of things that are free again
+    pub(super) free: Vec<usize>,   // places in the list of things that are free again
     pub kept: Vec<u32>, // the seeds of the houses the saved game knows: they are never filled again
     wait: f32,
     count: usize,
+    pub also: Option<DVec2>, // where the other player is: the things near them stay
 }
 
 // ---------------------------------------------------------------- the things of the models
@@ -275,7 +276,7 @@ impl Stage {
         if let Some((_, k)) = inside::near(a, NEAR).into_iter().find(|n| !self.stores.houses.iter().any(|h| h.house == n.1) && !self.stores.kept.contains(&seed(n.1))) {
             self.fill(k);
         }
-        if let Some(n) = self.stores.houses.iter().position(|h| inside::gap(&t.solids[h.house as usize], a) > FAR && self.untouched(h)) {
+        if let Some(n) = self.stores.houses.iter().position(|h| std::iter::once(a).chain(self.stores.also).all(|a| inside::gap(&t.solids[h.house as usize], a) > FAR) && self.untouched(h)) {
             let h = self.stores.houses.swap_remove(n);
             for (k, _) in h.list {
                 self.items[k].place = Place::Gone;
@@ -313,7 +314,7 @@ impl Stage {
     pub fn models(&self, eye: Vec3, far: f32, out: &mut Vec<crate::rooms::Shown>) {
         for i in &self.items {
             let Look::Thing(k) = i.kind.look else { continue };
-            let small = matches!(i.place, Place::Loose | Place::Hand) && i.shown.0.distance_squared(eye) < far * far;
+            let small = matches!(i.place, Place::Loose | Place::Hand | Place::Theirs) && i.shown.0.distance_squared(eye) < far * far;
             if !small {
                 continue;
             }
