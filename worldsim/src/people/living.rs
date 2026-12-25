@@ -225,8 +225,10 @@ impl Sim<'_> {
                 (f.to, f.end) = (ALIVE, Ended::Open);
             }
         }
-        for x in s.spells.iter().filter(|x| x.to == ALIVE && x.who != NONE) {
-            let f = &mut s.firms[x.firm as usize];
+        s.all.iter_mut().for_each(|p| p.job = NONE);
+        for (k, x) in s.spells.iter().enumerate().filter(|x| x.1.to == ALIVE && x.1.who != NONE) {
+            let (p, f) = (&mut s.all[x.who as usize], &mut s.firms[x.firm as usize]);
+            (p.job, p.spell) = (x.firm, k as u32);
             f.staff.push(x.who);
             if x.boss {
                 f.owner = x.who;

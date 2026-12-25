@@ -243,7 +243,9 @@ impl Sim<'_> {
                 ok(self.places[place as usize].suits[k as usize] > 0.3, "is not to be had from this land")?;
                 ok(self.purse_on(p, day) >= STAKE, "has not enough money")?;
                 // (only what they have on that day can go into it, not what the rest of the year will bring)
-                let later = self.all[p as usize].purse - self.purse_on(p, day);
+                let has = self.purse_on(p, day);
+                self.scrapes(p, has, day);
+                let later = self.all[p as usize].purse - has;
                 let f = self.turns(p, day, |s| {
                     s.frees(p, day, Why::Quit);
                     let had = s.all[p as usize].purse;
@@ -390,6 +392,7 @@ impl Sim<'_> {
             Day(much) => {
                 ok(much.is_finite(), "is no sum")?;
                 let much = much.clamp(-self.purse_on(p, day), 0.1);
+                self.scrapes(p, -much, day);
                 self.line.paid.push((day, p, much, false));
                 self.puts(Where::Purse(p), much);
                 self.puts(Where::Shops, -much);
@@ -425,6 +428,9 @@ impl Sim<'_> {
         }
     }
     pub(super) fn moves_money(&mut self, from: Side, to: Side, much: f32, day: i32) {
+        if let Side::Person(p) = from {
+            self.scrapes(p, much, day);
+        }
         for (s, much) in [(from, -much), (to, much)] {
             if let Side::Person(p) = s {
                 self.line.paid.push((day, p, much, false));

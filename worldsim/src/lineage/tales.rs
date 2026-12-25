@@ -57,7 +57,7 @@ impl Sim<'_> {
         for m in [q.mother, q.father, q.last].into_iter().filter(|m| *m != NONE) {
             let x = &self.all[m as usize];
             if x.died != ALIVE {
-                let who = if m == q.last { "" } else if x.woman { "the mother, " } else { "the father, " };
+                let who = if m == q.last { String::new() } else { format!("{} {}, ", if q.woman { "her" } else { "his" }, if x.woman { "mother" } else { "father" }) };
                 say(x.died, 0.85, format!("lost {who}{}", self.called(m)));
             }
         }
@@ -125,7 +125,7 @@ impl Sim<'_> {
         let she = |p: u32| if self.all[p as usize].woman { "she" } else { "he" };
         let mut o: Vec<Stop> = self.went_through(p, from, end).into_iter().filter(|t| t.weight >= 0.35).map(|t| {
             let own = t.text.contains(" was born") || t.text.contains(" went under");
-            Stop { day: t.day, who: p, loud: t.weight >= 0.55, text: if own { t.text } else { format!("You {}", t.text) }.replace("their own", "your own") }
+            Stop { day: t.day, who: p, loud: t.weight >= 0.55, text: if own { t.text } else { t.text.strip_prefix("was ").map_or(format!("You {}", t.text), |t| format!("You were {t}")) }.replace("their own", "your own").replace("lost her ", "lost your ").replace("lost his ", "lost your ") }
         }).collect();
         for w in self.line.warned.iter().filter(|w| w.0 == p && (from..=end).contains(&w.1)) {
             let sign = self.line.omens.iter().find(|o| (o.who, o.day) == (w.0, w.2)).map(|o| o.sign());
@@ -173,12 +173,12 @@ impl Sim<'_> {
         let place = match at { 1 => "the richest of all".into(), 2..=20 => format!("number {at} of {}", thousands(of)), _ if share < 0.5 => format!("richer than {} of 100", ((1.0 - share) * 100.0) as i32), _ => format!("poorer than {} of 100", (share * 100.0) as i32) };
         format!("{}, {place}", crowns(much.max(0.0) * CROWNS))
     }
-    // One life, as somebody would tell it
-    pub(super) fn tells_life(&self, line: &Line, life: usize) -> String {
+    // One life, as somebody would tell it on that day
+    pub(super) fn tells_life(&self, line: &Line, life: usize, today: i32) -> String {
         let l: &Life = &line.lives[life];
         let (p, q) = (l.who, &self.all[l.who as usize]);
         let she = if q.woman { "she" } else { "he" };
-        let end = if q.died == ALIVE { self.now() + YEAR } else { q.died };
+        let end = if q.died == ALIVE { today } else { q.died };
         let name = self.called(p);
         let mut o = format!("{name}, born {}{}", ad(q.born), if q.died == ALIVE { String::new() } else { format!(", died {}", ad(q.died)) });
         o += ".\n";
@@ -304,19 +304,19 @@ impl Sim<'_> {
         l.into_iter().map(|t| (t.place, format!("{} {}, that was in {}", self.called(t.about), t.text, ad(t.day)))).collect()
     }
     // The family book: every life one after the other, what is left of it, and who comes next
-    pub(super) fn family_book(&self, line: &Line) -> String {
+    pub(super) fn family_book(&self, line: &Line, today: i32) -> String {
         let mut o = String::new();
         for k in 0..line.now.len() {
             if line.now.len() > 1 { o += &format!("==== Player {}\n\n", k + 1) }
             for (i, l) in line.lives.iter().enumerate().filter(|l| l.1.player == k) {
-                o += &self.tells_life(line, i);
+                o += &self.tells_life(line, i, today);
                 let left = self.left_of(l.who);
                 if !left.is_empty() { o += &format!("  ({})\n", left.join("; ")) }
                 o.push('\n');
             }
             o += &match line.now[k] {
                 Now::Plays(_) => String::new(),
-                Now::Waits(p) => format!("{} is {} and will go on when of age.\n", self.called(p), self.age(p, self.now() + YEAR) as i32),
+                Now::Waits(p) => format!("{} is {} and will go on when of age.\n", self.called(p), self.age(p, today) as i32),
                 Now::Unborn { since, .. } => format!("Nobody was left after {}. Somebody born since then will be the next.\n", ad(since)),
             };
         }

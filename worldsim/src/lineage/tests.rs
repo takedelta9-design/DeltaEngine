@@ -497,7 +497,7 @@ fn a_child_grows_up_first_and_has_all_of_it() {
         years += 1;
         assert!(years < 25);
     }
-    println!("after {years} years: {:?}, {:.2} in the purse then, {:.2} now; {}", line.now, purse, s.all[l[0] as usize].purse, s.tells_life(&line, 0));
+    println!("after {years} years: {:?}, {:.2} in the purse then, {:.2} now; {}", line.now, purse, s.all[l[0] as usize].purse, s.tells_life(&line, 0, s.now() + YEAR));
     // (a child can die, too. Then it is the next one)
     let Now::Plays(k) = line.now[0] else { return assert!(matches!(line.now[0], Now::Unborn { .. } | Now::Waits(_))) };
     assert!((21.0..22.1).contains(&s.age(k, s.now() + YEAR)));
@@ -525,7 +525,7 @@ fn nobody_is_left_and_somebody_is_born() {
     let grew = s.grew_up(&line, 1);
     assert!(grew.len() >= 21 && grew.iter().all(|y| !y.1.is_empty()));
     grew.iter().for_each(|(y, t)| println!("{y}: {t}"));
-    assert!(s.family_book(&line).contains(&s.called(a.p)), "the first life is forgotten");
+    assert!(s.family_book(&line, s.now() + YEAR).contains(&s.called(a.p)), "the first life is forgotten");
 }
 // ---- The same every time, whatever is saved and read in between, and with however many hands
 #[test]

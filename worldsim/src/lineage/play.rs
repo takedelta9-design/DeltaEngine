@@ -103,11 +103,11 @@ impl<'a> Game<'a> {
             ["book"] => {
                 let life = self.line.lives.len() - 1;
                 let now = self.now();
-                let mut o = wrap(now.tells_life(&self.line, life).trim_end());
+                let mut o = wrap(now.tells_life(&self.line, life, self.today).trim_end());
                 o.truncate(MOST_LINES);
                 o
             }
-            ["family"] => return self.now().family_book(&self.line).lines().map(|l| l.into()).collect(),
+            ["family"] => return self.now().family_book(&self.line, self.today).lines().map(|l| l.into()).collect(),
             ["after", "me"] | ["after"] => self.after_me(),
             ["who", "is", "near"] | ["near"] => self.near(None),
             ["who", rest @ ..] => self.near(Some(&rest.join(" "))),
@@ -316,7 +316,7 @@ impl<'a> Game<'a> {
         let q = &s.all[p as usize];
         let mut o = vec![format!("{}. {}, {}: {} in the purse{}.", date(self.today), self.who(p), s.age(p, self.today) as i32, crowns(self.then.purse_on(p, self.today) * CROWNS), if q.job == NONE { ", no work".into() } else if s.firms[q.job as usize].owner == p { format!(", leads {} ({})", s.firm(q.job), q.job) } else { format!(", works at {} ({})", s.firm(q.job), q.job) })];
         let h = &s.homes[q.home as usize];
-        o.push(format!("You live in {}, {}{}.", s.places[h.place as usize].name, if h.owner == p { "in your own house".into() } else if h.owner == NONE { "in a house of the parish".into() } else { format!("in a house of {}, for {} a year", self.who(h.owner), crowns(h.rent * CROWNS)) }, match h.who.len() { 1 => ", alone".into(), n => format!(", with {} others", n - 1) }));
+        o.push(format!("You live in {}, {}{}.", s.places[h.place as usize].name, if h.owner == p { "in your own house".into() } else if h.owner == NONE { "in a house of the parish".into() } else { format!("in a house of {}, for {} a year", self.who(h.owner), crowns(h.rent * CROWNS)) }, match h.who.len() { 1 => ", alone".into(), 2 => ", with one other".into(), n => format!(", with {} others", n - 1) }));
         if q.partner != NONE || !q.kids.is_empty() {
             let kids: Vec<String> = q.kids.iter().filter(|k| s.all[**k as usize].died == ALIVE).map(|k| format!("{} {}", self.then.first_name(*k), s.age(*k, self.today) as i32)).collect();
             o.push(format!("Family: {}{}.", if q.partner != NONE { format!("married to {}", self.who(q.partner)) } else { "not married".into() }, if kids.is_empty() { String::new() } else { format!(", children: {}", kids.join(", ")) }));
@@ -389,7 +389,7 @@ impl<'a> Game<'a> {
         let mut l: Vec<(f32, u32)> = (0..s.homes.len() as u32).filter(|h| { let x = &s.homes[*h as usize]; x.place == place && x.to == ALIVE && x.from <= self.today }).filter_map(|h| s.price_asked(h, p, self.today).ok().map(|v| (v, h))).collect();
         // those one can pay, the best first, and the cheapest of the others
         l.sort_by(|a, b| (a.0 > purse).cmp(&(b.0 > purse)).then(if a.0 > purse { a.0.total_cmp(&b.0) } else { b.0.total_cmp(&a.0) }).then(a.1.cmp(&b.1)));
-        let mut o: Vec<String> = l.iter().take(5).map(|(v, h)| format!("buys {h}: a house for {}, {}{}", crowns(v * CROWNS), match s.homes[*h as usize].who.len() { 0 => "empty".into(), n => format!("{n} people in it") }, if *v > purse { " (too dear)" } else { "" })).collect();
+        let mut o: Vec<String> = l.iter().take(5).map(|(v, h)| format!("buys {h}: a house for {}, {}{}", crowns(v * CROWNS), match s.homes[*h as usize].who.len() { 0 => "empty".into(), 1 => "one in it".into(), n => format!("{n} people in it") }, if *v > purse { " (too dear)" } else { "" })).collect();
         let mut f: Vec<(f32, u32)> = (0..s.firms.len() as u32).filter(|f| { let g = &s.firms[*f as usize]; g.place == place && s.leader(*f, self.today).is_ok_and(|q| q != p && !s.ours(q)) }).map(|f| (s.price_of(f) * 1.1, f)).collect();
         f.sort_by(|a, b| (a.0 > purse).cmp(&(b.0 > purse)).then(if a.0 > purse { a.0.total_cmp(&b.0) } else { b.0.total_cmp(&a.0) }).then(a.1.cmp(&b.1)));
         o.extend(f.iter().take(3).map(|(v, f)| format!("buys-firm {f}: {}, about {}, if they want to sell{}", s.firm(*f), crowns(v * CROWNS), if *v > purse { " (too dear)" } else { "" })));
@@ -400,7 +400,7 @@ impl<'a> Game<'a> {
         let (s, place) = (&self.was, self.then.place(p) as usize);
         let mut l: Vec<(f32, usize)> = tales::kinds(self.then.year).filter(|k| s.places[place].suits[*k] > 0.3).map(|k| (s.places[place].market.price[TRADES[k].ware] * s.places[place].suits[k], k)).collect();
         l.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        l.iter().take(MOST_LINES).map(|(v, k)| format!("opens {k}: {}{}", TRADES[*k].called[0].0.replace("{F}", "yours").replace("{P}", &s.places[place].name), if *v > 1.15 { ", which is short here" } else if *v < 0.9 { ", of which there is enough" } else { "" })).collect()
+        l.iter().take(MOST_LINES).map(|(v, k)| format!("opens {k}: {}{}", TRADES[*k].name[0], if *v > 1.15 { ", which is short here" } else if *v < 0.9 { ", of which there is enough" } else { "" })).collect()
     }
 }
 fn one_or(n: u32, what: &str) -> String {
@@ -477,6 +477,6 @@ pub(super) fn command(dir: &Path, a: &[String]) -> i32 {
             }
         }
     }
-    println!("\n{}", g.now().family_book(&g.line));
+    println!("\n{}", g.now().family_book(&g.line, g.today));
     0
 }

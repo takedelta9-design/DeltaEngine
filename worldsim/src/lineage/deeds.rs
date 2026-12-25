@@ -169,6 +169,9 @@ impl Sim<'_> {
     }
     // Money that moves on a day in the middle of the year: whoever is played has it from then on, or not any more
     pub(in crate::people) fn pays_on(&mut self, from: Where, to: Where, much: f32, day: i32) -> f32 {
+        if let Where::Purse(p) = from {
+            self.scrapes(p, much.min(self.purse_on(p, day)), day);
+        }
         let much = self.pays(from, to, much);
         if !self.line.purses.is_empty() && much > 0.0 {
             for (w, n) in [(from, -much), (to, much)] {

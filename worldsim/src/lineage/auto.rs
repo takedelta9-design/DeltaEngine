@@ -162,7 +162,7 @@ pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim,
         l.sort_by_key(|x| (std::cmp::Reverse(x.1), x.0));
         l.iter().for_each(|(w, n)| println!("refused {n} x {w}"));
     }
-    println!("{}", s.family_book(&line));
+    println!("{}", s.family_book(&line, s.now() + YEAR));
     let kept = s.keep();
     (line, bad, kept)
 }

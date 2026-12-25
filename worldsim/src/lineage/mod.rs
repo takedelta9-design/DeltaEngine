@@ -229,7 +229,7 @@ impl Sim<'_> {
             self.went.sort_by_key(|w| w.0);
         }
     }
-    // What they have in their purse on that day, as far as it is theirs to spend: what comes in over the year has not come yet
+    // What they have in their purse on that day: what comes in over the year has not come yet, and what they will live on is still there
     pub(super) fn purse_on(&self, p: u32, day: i32) -> f32 {
         let (end, was) = (self.all[p as usize].purse, self.line.purses.get(p as usize).copied().unwrap_or(0.0));
         if self.line.purses.is_empty() {
@@ -237,7 +237,16 @@ impl Sim<'_> {
         }
         let t = ((day - self.now()) as f32 / YEAR as f32).clamp(0.0, 1.0);
         let (all, sofar) = self.paid(p, day + 1);
-        (was + (end - was - all) * t + sofar).min(end).max(0.0)
+        (was + (end - was - all) * t + sofar).max(0.0)
+    }
+    // They need so much on that day, and some of it was put by for the rest of the year: from now on they live on less, and those who sell sell less
+    pub(super) fn scrapes(&mut self, p: u32, much: f32, day: i32) {
+        let less = much - self.all[p as usize].purse;
+        if less > 0.0 && !self.line.purses.is_empty() {
+            self.puts(Where::Purse(p), less);
+            self.puts(Where::Shops, -less);
+            self.line.paid.push((day, p, less, true));
+        }
     }
     // what acts brought into a purse this year: all of them, and those before that day
     pub(super) fn paid(&self, p: u32, day: i32) -> (f32, f32) {

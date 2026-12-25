@@ -379,13 +379,13 @@ impl Played {
     // ---- What there is to read, as it was on New Year (tales.rs): one life; the years until somebody could be played, each with something to tell
     // of it; and the whole family book
     pub fn tells(&self, life: usize) -> Option<String> {
-        self.living.at_new_year(|s| s.tells_life(&self.line, life))
+        self.living.at_new_year(|s| s.tells_life(&self.line, life, s.now() + YEAR))
     }
     pub fn grew_up(&self, life: usize) -> Option<Vec<(i32, String)>> {
         self.living.at_new_year(|s| s.grew_up(&self.line, life))
     }
     pub fn family_book(&self) -> Option<String> {
-        self.living.at_new_year(|s| s.family_book(&self.line))
+        self.living.at_new_year(|s| s.family_book(&self.line, s.now() + YEAR))
     }
 }
 // what the game did before there were acts, and still does: help for somebody, and who was killed
