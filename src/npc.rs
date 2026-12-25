@@ -793,7 +793,10 @@ impl NpcManager {
     pub fn fell(&mut self, id: u32, from: Vec2, dies: bool) {
         let Some(n) = self.npcs.iter_mut().find(|n| n.id == id) else { return };
         let d = (n.scene.place - from).normalize_or(Vec2::Y);
-        n.scene.world_shove(PART_CHEST, (Vec3::new(d.x, 0.0, d.y) + Vec3::Y * 0.06).normalize() * 1700.0, 0.28);
+        // (as hard as it takes to throw somebody of that weight, 3.6 m/s, and no harder: nobody flies)
+        let newton = n.scene.world_mass() * 13.0;
+        n.scene.world_shove(PART_CHEST, (Vec3::new(d.x, 0.0, d.y) + Vec3::Y * 0.06).normalize() * newton, 0.28);
+        n.scene.world_fell(Vec3::new(d.x, 0.0, d.y));
         (n.hit_cd, n.goal) = (0.6, None);
         if dies {
             n.scene.hunger.die();
@@ -1333,11 +1336,20 @@ impl NpcManager {
             let p_mass = player.world_mass();
             let p_place = player.place;
             for npc in &mut self.npcs {
-                if p_place.distance_squared(npc.scene.place) > 2.25 || !npc.scene.on_their_feet() || npc.scene.settle.is_some() {
+                let rises = npc.scene.world_ragdoll_state() == "rise";
+                if p_place.distance_squared(npc.scene.place) > 2.25 || !npc.scene.on_their_feet() && !rises || npc.scene.settle.is_some() {
                     continue;
                 }
                 let p_hips = player.world_hips();
                 let n_hips = npc.scene.world_hips();
+                if rises {
+                    // whoever gets up is given room to do it
+                    let d = Vec2::new(n_hips.x - p_hips.x, n_hips.z - p_hips.z);
+                    if d.length() < R_SUM && (p_hips.y - n_hips.y).abs() < 1.15 {
+                        player.world_shove_mover(-d.normalize_or(Vec2::X) * (0.40 * dt).min(R_SUM - d.length()));
+                    }
+                    continue;
+                }
                 if (p_hips.y - n_hips.y).abs() > 1.15 {
                     continue;
                 }
@@ -1351,13 +1363,13 @@ impl NpcManager {
                 let pen = R_SUM - dist;
 
                 let vp = Vec2::new(player.going.x, player.going.z);
-                let vn = Vec2::new(npc.scene.going.x, npc.scene.going.z);
+                let vn = npc.scene.world_speed();
                 let closing = (vp - vn).dot(n);
                 let p_into = vp.dot(n).max(0.0);
                 let n_into = (-vn.dot(n)).max(0.0);
-                let hit_speed = closing.max(p_into);
-
                 let npc_puppet = npc.scene.world_is_puppet();
+                // (who is off their feet already is only struck again by somebody who is faster than they are)
+                let hit_speed = if npc_puppet { closing.max(p_into) } else { closing };
                 if npc_puppet {
                     let (w_p, w_n) = if hit_speed > 2.2 { (0.24, 0.76) } else { (0.55, 0.45) };
                     let corr = pen * (1.0 - (-dt * 28.0).exp()).max(0.55);
@@ -1368,15 +1380,21 @@ impl NpcManager {
                     player.world_shove_mover(-n * corr);
                 }
 
-                // Graduated 4-tier GTA-style Euphoria reactions on the NPC when walked/jogged/sprinted into!
+                // Whoever is walked, jogged or run into takes it in four degrees; what they do about it is up to their body
                 if npc.hit_cd <= 0.0 && hit_speed > 0.50 {
                     let mr = (p_mass / npc.scene.world_mass().max(45.0)).clamp(0.80, 1.45);
+                    // (nobody hands on more than they bring along)
+                    let most = |f: f32, secs: f32| f.min(p_mass * hit_speed * if hit_speed > 3.55 { 0.85 } else { 0.65 } / secs);
                     let dir3 = Vec3::new(n.x, 0.0, n.y);
                     let already_stumbling = !npc_puppet;
+                    // (whoever runs into somebody comes out of step for it, and goes on)
+                    if hit_speed > 1.9 {
+                        player.world_shove(PART_CHEST, -dir3 * (p_mass * (0.10 * hit_speed).min(0.55) / 0.13), 0.16);
+                    }
 
                     if hit_speed > 3.55 || (already_stumbling && hit_speed > 2.0) {
                         let f = ((1480.0 + (hit_speed - 3.55).max(0.0) * 240.0).min(1850.0) + if already_stumbling { 280.0 } else { 0.0 }) * mr;
-                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.10).normalize() * f, 0.28);
+                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.10).normalize() * most(f, 0.28), 0.28);
                         npc.scene.world_shove(5, dir3 * (190.0 * mr), 0.16);
                         npc.hit_cd = 0.45;
                         npc.goal = None;
@@ -1384,23 +1402,21 @@ impl NpcManager {
                         peak_player_hit = peak_player_hit.max(hit_speed);
                     } else if hit_speed > 2.45 || (already_stumbling && hit_speed > 1.35) {
                         let f = (1020.0 + (hit_speed - 2.45).max(0.0) * 380.0 + if already_stumbling { 260.0 } else { 0.0 }) * mr;
-                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.08).normalize() * f, 0.26);
+                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.08).normalize() * most(f, 0.26), 0.26);
                         npc.hit_cd = 0.40;
                         npc.goal = None;
                         player.world_flinch(-dir3);
                         peak_player_hit = peak_player_hit.max(hit_speed);
                     } else if hit_speed > 1.35 {
                         let f = (540.0 + (hit_speed - 1.35) * 340.0) * mr;
-                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.05).normalize() * f, 0.24);
+                        npc.scene.world_shove(PART_CHEST, (dir3 + Vec3::Y * 0.05).normalize() * most(f, 0.24), 0.24);
                         npc.hit_cd = 0.36;
                         npc.goal = None;
                         player.world_flinch(-dir3);
                         peak_player_hit = peak_player_hit.max(hit_speed);
                     } else {
+                        // at a walk: brushed, and moved aside
                         npc.scene.world_flinch(dir3);
-                        if hit_speed > 0.95 {
-                            npc.scene.world_shove(PART_CHEST, dir3 * (300.0 * mr), 0.16);
-                        }
                         npc.hit_cd = 0.28;
                         player.world_flinch(-dir3);
                         peak_player_hit = peak_player_hit.max(hit_speed * 0.5);
@@ -1464,7 +1480,7 @@ impl NpcManager {
                         let closing = (va - vb).dot(n);
                         if closing > 1.4 {
                             let dir3 = Vec3::new(n.x, 0.0, n.y);
-                            let f = (420.0 + (closing - 1.4) * 260.0).min(1100.0);
+                            let f = (420.0 + (closing - 1.4) * 260.0).min(1100.0).min(a.scene.world_mass() * 0.65 * closing / 0.22);
                             if b.hit_cd <= 0.0 {
                                 b.scene.world_shove(PART_CHEST, dir3 * f, 0.22);
                                 b.hit_cd = 0.35;

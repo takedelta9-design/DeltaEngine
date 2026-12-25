@@ -952,6 +952,12 @@ impl Mover {
         }
         (best.0, best.1, best.2)
     }
+    // something stands in the way: they stand from now on, blended over from the step they were in
+    pub fn blocked(&mut self, b: &Bank) {
+        (self.v, self.goal) = (Vec2::ZERO, Vec2::ZERO);
+        self.rest(b);
+        self.slide = Ease::default();
+    }
     // so many metres are free before them; to be said each time as long as it matters
     pub fn room(&mut self, metres: f32) {
         self.room = metres.max(0.0);
@@ -986,7 +992,8 @@ impl Mover {
     // nudged to a place: feet that stand stay where they are, the body moves over them
     pub fn glide(&mut self, by: Vec2, turn: f32) {
         self.base += by;
-        for f in &mut self.feet {
+        // (a foot that has no place yet does not get one by this)
+        for f in self.feet.iter_mut().filter(|f| f.last != Vec2::ZERO) {
             (f.at, f.last) = (f.at - by, f.last - by);
         }
         self.way += turn;
@@ -1369,10 +1376,17 @@ impl Mover {
     // a jump, a slide or somebody else had the body: what now?
     fn resume(&mut self, b: &Bank, a: &Ask, rel: f32) {
         self.low = a.crouch;
-        if a.going {
-            self.set_off(b, a, rel);
-        } else {
+        let ahead = turn(self.v, -self.way).y;
+        if !a.going {
             self.halt(b, a);
+        } else if a.strafe || a.crouch || a.exact || ahead < 0.9 {
+            self.set_off(b, a, rel);
+        } else if rel.abs() > SHARP {
+            // on the move they turn as anybody on the move does: the first steps from a stand would stop them
+            self.pivot(b, a, rel);
+        } else {
+            let l = self.round(b, a);
+            if ahead > b.about[l].pace * 0.5 { self.go_round(b, l, true) } else { self.set_off(b, a, rel) }
         }
     }
     // From the floor back onto the feet: over hands and knees from the belly, over sitting from the back. The recordings lie another way round
