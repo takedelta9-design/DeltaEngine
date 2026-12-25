@@ -47,7 +47,7 @@ pub struct Living {
     pub(super) deeds: Vec<Deed>, // what the player did, from the first day of the game on
     pub(super) falls: Vec<Fall>, // and who was killed since then, by whomever
     pub(super) acts: Vec<lineage::Act>, // what those did who are played
-    city: Option<City>, // as it was on the morning of the last book
+    pub(super) city: Option<City>, // as it was on the morning of the last book
 }
 impl Living {
     pub fn read(dir: &Path, library: &Path) -> Option<Living> {

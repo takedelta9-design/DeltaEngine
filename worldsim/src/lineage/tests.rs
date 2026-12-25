@@ -3,6 +3,7 @@ use super::line::{a_year, the_year, until};
 use super::*;
 use crate::people::book::sane::{check, gone_on};
 use crate::people::book::Book;
+use std::path::Path;
 use std::sync::OnceLock;
 
 fn land() -> &'static Land {
@@ -205,6 +206,64 @@ fn what_is_done_goes_into_the_year() {
     }
 }
 
+// The first life begins on the first morning of the game, not at New Year, and nobody who was up before that notices
+#[test]
+fn a_life_begins_on_its_first_day() {
+    let y = Year::new(world());
+    let day = y.first + 95;
+    let (line, p) = begins(&y.was, day);
+    assert!(line.lives[0].from == day && line.acts == [Act::new(day, p, What::Plays)]);
+    let (before, after) = (y.then(&line, day), y.then(&line, day + 1));
+    assert!(!before.holds(p) && after.holds(p) && after.line.said.is_empty());
+    let m = y.book(&before, day);
+    assert!(!gone_on(&m, &y.book(&after, day)));
+    // (what they are is what the book of that morning says)
+    let q = &before.clone().morning(&y.was, day).all[p as usize];
+    assert!((q.home, q.job) == { let q = &after.clone().morning(&y.was, day + 1).all[p as usize]; (q.home, q.job) });
+}
+// Whoever takes work in January has a year's pay for it at the end, and whoever gives it up has none from then on; a business is paid for once
+#[test]
+fn money_comes_from_the_day_on() {
+    use What::*;
+    let y = Year::new(world());
+    let (line, p) = begins(&y.was, y.first);
+    let end = |line: &Line| y.then(line, y.first + YEAR);
+    let none = { let mut l = line.clone(); if y.then(&l, y.first + 1).all[p as usize].job != NONE { l.does(Act::new(y.first, p, Quits)) } l };
+    let (idle, place) = (end(&none), y.was.place(p));
+    assert!(idle.all[p as usize].job == NONE && idle.line.said.is_empty(), "{:?}", idle.line.said);
+    let open = (0..idle.firms.len() as u32).filter(|f| { let g = &idle.firms[*f as usize]; g.to == ALIVE && g.from < y.first && g.place == place });
+    let day = y.first + 2;
+    let (l, works, f) = open.map(|f| { let mut l = none.clone(); l.does(Act::new(day, p, Works(f))); let s = end(&l); (l, s, f) }).find(|x| x.1.line.said.is_empty()).expect("nobody takes them on");
+    let rate = |s: &Sim, job: u32| s.day_of(p, job).left;
+    let much = (rate(&works, f) - rate(&works, NONE)) * (YEAR - 2) as f32;
+    let got = works.all[p as usize].purse - idle.all[p as usize].purse;
+    println!("a year at {}: {got:.3} more, and by the day {much:.3}", works.firm(f));
+    assert!(much > 0.05 && got > 0.05 && (got - much).abs() < 0.1 * much, "{got} and {much}");
+    // half of it by the middle of the year, nothing on the first day
+    let has = |s: &Sim, d: i32| s.purse_on(p, y.first + d);
+    assert!((has(&works, 2) - has(&idle, 2)).abs() < 0.01 && ((has(&works, 184) - has(&idle, 184)) / got - 0.5).abs() < 0.05);
+    // and no more of it from the day on which they stop
+    let mut l2 = l.clone();
+    l2.does(Act::new(y.first + 184, p, Quits));
+    let s = end(&l2);
+    assert!(s.line.said.is_empty() && ((s.all[p as usize].purse - idle.all[p as usize].purse) / got - 0.5).abs() < 0.05);
+    // ---- a business
+    let rich = idle.living.iter().copied().filter(|q| *q != p && idle.all[*q as usize].died == ALIVE).max_by(|a, b| idle.purse_on(*a, day).total_cmp(&idle.purse_on(*b, day))).unwrap();
+    let opens = |much: f32| (0..trades::TRADES.len()).map(|k| {
+        let mut l = none.clone();
+        l.does(Act::new(day, rich, Pays(Side::Person(p), much)));
+        let had = y.then(&l, day + 1).purse_on(p, day);
+        l.does(Act::new(day, p, Opens(k as u8)));
+        (had, y.then(&l, day + 1))
+    }).find(|x| x.1.line.said.is_empty());
+    let (had, s) = opens(0.6).expect("nothing can be opened");
+    let f = s.all[p as usize].job;
+    let stake = had - s.purse_on(p, day);
+    println!("a business costs {stake:.3} of {had:.3}, and {:.3} are in the till", s.firms[f as usize].money);
+    assert!((stake - (had * 0.6).min(0.5)).abs() < 0.01 && (s.firms[f as usize].money - 0.5).abs() < 0.01 && s.line.odd <= s.may_be_odd());
+    assert!(has(&idle, 2) > 0.25 || opens(0.01).is_none(), "a business without any money");
+}
+
 // ---- A death, and who comes after it
 struct After { y: Year, line: Line, p: u32, with: u32, day: i32 }
 // somebody who is played, with money, a house, a business and somebody they are married to, in April
@@ -398,4 +457,34 @@ fn the_same_words_tell_the_same_story() {
     assert!(one == play(words).0, "another story");
     assert!(line.lives.len() == 2, "{:?}", line.lives);
     assert!(one.contains("After you: nobody"));
+}
+// Whoever stops and comes back another day finds everything as it was, also when the last New Year cannot be read any more
+#[test]
+fn a_family_is_put_away_and_goes_on() {
+    let dir = std::env::temp_dir().join(format!("worldsim_line_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let family = dir.join("families/one");
+    std::fs::create_dir_all(&dir).unwrap();
+    let living = || { let s = world(); let mut then = s.clone(); then.goes_on(); living::Living { dir: dir.clone(), library: "".into(), year: s.year, kept: s.keep(), laid: town::Laid::of(&mut s.clone(), &then), view: [0.0, 0.0, 4000.0], deeds: vec![], falls: vec![], acts: vec![], city: None } };
+    living().write(&dir.join(living::FILE)).unwrap();
+    let s = world();
+    let day = s.now() + YEAR + 95;
+    let mut g = play::Game::begins(s, day).unwrap();
+    g.disk = Some(play::Disk { living: living(), dir: family.clone(), year: 0 });
+    let again = |f: &Path| play::Game::again(land(), &dir, "".as_ref(), f).expect("it cannot be read");
+    for w in ["look for work", "year", "child", "month", "year", "dies 1", "day", "wait", "month"] {
+        g.says(w);
+        g.is_kept().unwrap();
+        assert!(again(&family).says("me") == g.says("me"), "after {w}: another life");
+    }
+    std::fs::write(family.join(living::FILE), "nothing").unwrap();
+    assert!(again(&family).says("me") == g.says("me"), "from the year before: another life");
+    std::fs::remove_file(family.join("before.bin")).unwrap();
+    let mut h = again(&family);
+    assert!(h.says("me") == g.says("me") && h.says("family") == g.says("family"), "from the beginning: another life");
+    // and both go on alike
+    h.says("wait");
+    g.says("wait");
+    assert!(h.says("me") == g.says("me") && h.line.to_string() == g.line.to_string());
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1,9 +1,11 @@
 // The whole of it in words: `worldsim line <folder> play`. One line in, at most eight lines out. It calls what the game calls (line.rs) and knows
 // nothing that somebody there could not know. Whatever is done is an act as it stands in a saved game: "works 312", "weds 99", "pays p99 0.5".
-use super::line::{a_year, the_year, until, Heir, Line, Now, Stop};
+use super::line::{a_year, found, keeps, the_year, until, Heir, Line, Now, Stop};
 use super::*;
 use crate::people::book::{ad, crowns, date, CROWNS};
+use crate::people::living::Living;
 use crate::people::trades::TRADES;
+use std::path::PathBuf;
 
 const HELP: &str = "day | week | month | year | wait (until something happens) | me | book | family | after me | who is near | who <name> | look for work | for sale | trades
 works <nr> | quits | opens <trade> | buys <house> | moves <house> | sells <house> | buys-firm <nr> | sells-firm <nr> | puts/draws <nr> <years' pay>
@@ -17,7 +19,11 @@ pub(super) struct Game<'a> {
     pub(super) line: Line,
     pub(super) today: i32,
     after: Vec<u32>, // who came after them yesterday
+    pub(super) disk: Option<Disk>,
 }
+// where it is kept: the folder of the family, and which year of the world is in it (line.rs)
+pub(super) struct Disk { pub living: Living, pub dir: PathBuf, pub year: i32 }
+const TEXT: &str = "line.txt"; // the day, and the text of the line
 impl<'a> Game<'a> {
     pub(super) fn begins(was: Sim<'a>, day: i32) -> Option<Game<'a>> {
         let mut line = Line::default();
@@ -26,7 +32,7 @@ impl<'a> Game<'a> {
     }
     pub(super) fn on(was: Sim<'a>, mut line: Line, today: i32) -> Game<'a> {
         let then = until(&was, (&[], &[]), &mut line, today);
-        let mut g = Game { was, then, line, today, after: vec![] };
+        let mut g = Game { was, then, line, today, after: vec![], disk: None };
         g.after = g.heirs().iter().map(|h| h.who).collect();
         g
     }
@@ -39,6 +45,39 @@ impl<'a> Game<'a> {
     }
     fn heirs(&self) -> Vec<Heir> {
         self.me().map_or(vec![], |p| self.now().after(p, self.today))
+    }
+    // a year is over
+    fn new_year(&mut self) {
+        self.was = the_year(&self.was, (&[], &[]), &mut self.line);
+        if let Some(d) = &mut self.disk {
+            d.living.passed(&self.was, &mut |_| true);
+        }
+    }
+    // so that it can go on from here
+    pub(super) fn is_kept(&mut self) -> Result<(), End> {
+        let Some(d) = &mut self.disk else { return Ok(()) };
+        if d.living.year != self.was.year {
+            (d.living.kept, d.living.year) = (self.was.keep(), self.was.year);
+        }
+        keeps(&d.living, &d.dir, &mut d.year)?;
+        std::fs::write(d.dir.join("line.new"), format!("day {}\n{}", self.today, self.line))?;
+        Ok(std::fs::rename(d.dir.join("line.new"), d.dir.join(TEXT))?)
+    }
+    // the family in that folder, if there is one
+    pub(super) fn again(land: &'a Land, world: &Path, library: &Path, dir: &Path) -> Option<Game<'a>> {
+        let t = std::fs::read_to_string(dir.join(TEXT)).ok()?;
+        let (day, line) = t.split_once('\n')?;
+        let (today, line): (i32, Line) = (day.strip_prefix("day ")?.trim().parse().ok()?, line.parse().map_err(|e| eprintln!("{}: {e}", dir.display())).ok()?);
+        let (mut living, year) = found(dir, world, library, today)?;
+        let mut g = Game::on(Sim::again(land, &living.kept)?, line, 0);
+        while g.was.year + 1 < book::year(today) {
+            g.new_year();
+            living.passed(&g.was, &mut |_| true);
+        }
+        (living.kept, living.year) = (g.was.keep(), g.was.year);
+        let mut g = Game::on(g.was, g.line, today);
+        g.disk = Some(Disk { living, dir: dir.into(), year });
+        Some(g)
     }
     fn who(&self, p: u32) -> String {
         format!("{} ({p})", self.then.called(p))
@@ -129,7 +168,7 @@ impl<'a> Game<'a> {
                 return self.dies(p, o);
             }
             if to == end {
-                self.was = the_year(&self.was, (&[], &[]), &mut self.line);
+                self.new_year();
                 self.then = until(&self.was, (&[], &[]), &mut self.line, self.today);
             }
         }
@@ -191,7 +230,7 @@ impl<'a> Game<'a> {
     fn years_pass(&mut self) -> Vec<String> {
         let from = ad(self.today);
         while self.me().is_none() {
-            self.was = the_year(&self.was, (&[], &[]), &mut self.line);
+            self.new_year();
         }
         self.today = self.was.now() + YEAR;
         self.then = until(&self.was, (&[], &[]), &mut self.line, self.today);
@@ -329,34 +368,58 @@ fn wrap(t: &str) -> Vec<String> {
     }
     o
 }
-// Lines from the keyboard, or from a file
+// `play [file with lines] [name]`: lines from the keyboard, or from a file. What is played from the keyboard, or has a name, is kept in the folder of
+// the world, and goes on the next time
 pub(super) fn command(dir: &Path, a: &[String]) -> i32 {
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
+    let (file, rest) = match a.split_first() { Some((f, rest)) if Path::new(f).is_file() => (Some(f), rest), _ => (None, a) };
+    let name = rest.first().map(|n| n.as_str()).or(if file.is_none() { Some("family") } else { None });
+    let family = name.map(|n| dir.join("families").join(n.replace(['/', '\\', '.'], "")));
     println!("The world is being read ...");
-    let (Ok(land), Some(l)) = (Land::read(dir, library.as_ref()), living::Living::read(dir, library.as_ref())) else {
-        eprintln!("{}: no world with people there that goes on", dir.display());
+    let Ok(land) = Land::read(dir, library.as_ref()) else {
+        eprintln!("{}: no world there", dir.display());
         return 1;
     };
-    // (a spring day: DAY says another one, counted from New Year)
-    let day = std::env::var("DAY").ok().and_then(|d| d.parse().ok()).unwrap_or(95).clamp(0, YEAR - 1);
-    let Some(mut g) = Sim::again(&land, &l.kept).and_then(|s| { let start = s.now() + YEAR; Game::begins(s, start + day) }) else { return 1 };
-    println!("Nobody here is made up for you: you are one of {}. (help)", thousands(g.then.living.len()));
-    g.stands().iter().for_each(|l| println!("{l}"));
-    let file = a.first().map(std::fs::read_to_string);
-    if let Some(Err(e)) = &file {
-        eprintln!("{}: {e}", a[0]);
-        return 1;
-    }
-    let mut each = |l: &str| {
-        if matches!(l.trim(), "quit" | "exit") {
-            return false;
+    let mut g = match family.as_ref().and_then(|f| Game::again(&land, dir, library.as_ref(), f)) {
+        Some(g) => g,
+        None => {
+            // (a spring day: DAY says another one, counted from New Year)
+            let day = std::env::var("DAY").ok().and_then(|d| d.parse().ok()).unwrap_or(95).clamp(0, YEAR - 1);
+            let Some(living) = Living::read(dir, library.as_ref()) else {
+                eprintln!("{}: no people there who live on", dir.display());
+                return 1;
+            };
+            let Some(mut g) = Sim::again(&land, &living.kept).and_then(|s| { let start = s.now() + YEAR; Game::begins(s, start + day) }) else { return 1 };
+            println!("Nobody here is made up for you: you are one of {}. (help)", thousands(g.then.living.len()));
+            g.disk = family.map(|dir| Disk { living, dir, year: 0 });
+            g
         }
-        g.says(l).iter().for_each(|l| println!("{l}"));
-        true
     };
-    match file {
-        Some(Ok(t)) => { for l in t.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) { println!("\n> {l}"); if !each(l) { break } } }
-        _ => { for l in std::io::stdin().lines().map_while(|l| l.ok()) { if !each(&l) { break } } }
+    g.stands().iter().for_each(|l| println!("{l}"));
+    let lines: Box<dyn Iterator<Item = String>> = match file {
+        Some(f) => match std::fs::read_to_string(f) {
+            Ok(t) => Box::new(t.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).map(|l| l.to_string()).collect::<Vec<_>>().into_iter()),
+            Err(e) => {
+                eprintln!("{f}: {e}");
+                return 1;
+            }
+        },
+        None => Box::new(std::io::stdin().lines().map_while(|l| l.ok())),
+    };
+    for l in lines {
+        if file.is_some() {
+            println!("\n> {l}");
+        }
+        if matches!(l.trim(), "quit" | "exit") {
+            break;
+        }
+        let (day, many) = (g.today, g.line.acts.len());
+        g.says(&l).iter().for_each(|l| println!("{l}"));
+        if (day, many) != (g.today, g.line.acts.len()) {
+            if let Err(e) = g.is_kept() {
+                eprintln!("it could not be written down: {e:?}");
+            }
+        }
     }
     println!("\n{}", g.now().family_book(&g.line));
     0

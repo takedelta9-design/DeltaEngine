@@ -185,6 +185,29 @@ impl Sim<'_> {
 pub struct Played {
     pub living: Living,
     pub line: Line,
+    disk: i32, // which year of it is in the folder of the family; 0: none
+}
+// The folder of a family: the world as it was on the last New Year; the one before it, for whoever goes back to an evening before that, or if the last
+// one cannot be read; and the text of the line, which is written down by whoever knows the day. All that was done is in that text: whichever of the two
+// is taken, and even if there is only the world the family began in, it comes out the same
+const BEFORE: &str = "before.bin";
+pub(super) fn found(dir: &Path, world: &Path, library: &Path, today: i32) -> Option<(Living, i32)> {
+    let at = |d: &Path, f: &str| Living::of(&d.join(f), world, library).filter(|l| l.year < book::year(today));
+    let mine = at(dir, living::FILE).map(|l| { let y = l.year; (l, y) });
+    mine.or_else(|| at(dir, BEFORE).or_else(|| at(world, living::FILE)).map(|l| (l, 0)))
+}
+// `disk`: which year is there already, 0 if what is there has nothing to do with this one
+pub(super) fn keeps(l: &Living, dir: &Path, disk: &mut i32) -> Result<(), End> {
+    if *disk != l.year {
+        std::fs::create_dir_all(dir)?;
+        if *disk != 0 {
+            std::fs::rename(dir.join(living::FILE), dir.join(BEFORE))?;
+        }
+        *disk = 0;
+        l.write(&dir.join(living::FILE))?;
+        *disk = l.year;
+    }
+    Ok(())
 }
 // what the game has to know each morning besides the book
 #[derive(Clone, Debug, Default)]
@@ -204,7 +227,16 @@ impl Played {
     pub fn begins(living: Living, many: usize, day: i32) -> Option<Played> {
         let mut line = Line::default();
         living.at_new_year(|s| line.first(s, many, day))?;
-        (!line.now.is_empty()).then_some(Played { living, line })
+        (!line.now.is_empty()).then_some(Played { living, line, disk: 0 })
+    }
+    // A family that goes on, on that day. An empty line: a world in which nobody is played
+    pub fn goes_on(dir: Option<&Path>, world: &Path, library: &Path, line: Line, today: i32) -> Option<Played> {
+        let (living, disk) = match dir { Some(d) => found(d, world, library, today)?, None => (Living::read(world, library)?, 0) };
+        Some(Played { living, line, disk })
+    }
+    // Into the folder of the family, as far as it is not there yet. (It is as much as a world that goes on is: only a new year is written)
+    pub fn keeps(&mut self, dir: &Path) -> Result<(), End> {
+        keeps(&self.living, dir, &mut self.disk)
     }
     // Something was done, today or late last night
     pub fn does(&mut self, a: Act) {
