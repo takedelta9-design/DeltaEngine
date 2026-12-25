@@ -95,6 +95,9 @@ forest cover, tree line, rivers, temperature, moisture).
   them is written as before, and a program from before reads one with them, without them.
 - Pausing asks both: the menu opens in the half of whoever pressed it, and the world stands still when the other one agrees with the same button. Whoever has no controller any more has agreed.
 - One for both: the map (over the whole window), the hour, the view from above or over the shoulder. The first player's only: Debug, F1, flying (F4), wild animals and birds.
+- What a player steers is their person, or a thing they sit in: `Seat::ride` (`ride.rs`), one for each of the two. Whoever moves it makes a `Ride::new(which, at, turn, half)` and puts it there; every picture they read
+  `asks` (`Wish::wheel`, `Wish::gas`) and take what is in `pressed`, and write `at`, `turn` (it goes along its Z) and `vel`. The camera goes behind it by itself. To get out: `ride = None`, then `Seat::behind`. The person
+  in it stands still meanwhile; that they sit is for whoever puts them there. `at` is moved along when `world::org` does.
 - Two people without a picture: `two_test.rs`.
 
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
