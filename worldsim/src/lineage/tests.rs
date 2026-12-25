@@ -331,36 +331,91 @@ fn a_child_grows_up_first_and_has_all_of_it() {
     let own = a_year(&s, (&[], &[]), &line, start + 1).purse_on(k, start);
     assert!(k != l[0] || own >= e.purse - 1e-3, "of {} only {own} is left", e.purse);
 }
+// A life of its own accord until its end: the New Year before the year they died in, the line, who, and what was left
+fn dies_of_itself() -> (Sim<'static>, Line, u32, Passing) {
+    let mut s = world();
+    let (mut line, p) = begins(&s, s.now() + YEAR);
+    loop {
+        let was = s.clone();
+        s = the_year(&s, (&[], &[]), &mut line);
+        if let Some(e) = s.line.ends.last().cloned() {
+            line.now[0] = Now::Plays(p);
+            return (was, line, p, e);
+        }
+        assert!(s.age(p, s.now()) < 110.0, "they never die");
+    }
+}
 // Nobody who is played dies out of the blue: it can be seen days before, on every one of those mornings, and something can be done about it
 #[test]
 fn there_is_a_warning() {
-    let mut s = world();
-    let (mut line, p) = begins(&s, s.now() + YEAR);
-    let (was, e) = loop {
-        let was = s.clone();
-        s = the_year(&s, (&[], &[]), &mut line);
-        if let Some(e) = s.line.ends.last() { break (was, e.clone()) }
-        assert!(s.age(p, s.now()) < 110.0, "they never die");
-    };
+    let (was, mut line, p, e) = dies_of_itself();
+    let start = was.now() + YEAR;
     let year = |line: &Line, day: i32| a_year(&was, (&[], &[]), line, day);
-    let sign = year(&line, e.day).halts(p, was.now() + YEAR).into_iter().find(|h| h.text.starts_with("Take care"));
-    println!("{} dies on day {} of the year, {sign:?}", s.called(p), e.day - s.now());
-    let from = sign.map_or(s.now(), |h| h.day);
-    assert!(e.day >= from + 2 || from == s.now());
+    let sign = year(&line, e.day).halts(p, start).into_iter().find(|h| h.text.starts_with("Take care"));
+    println!("{} dies on day {} of the year, {sign:?}", was.called(p), e.day - start);
+    // (none this year: it was there on New Year's Day)
+    let from = sign.map_or(start, |h| h.day);
+    assert!(e.day >= from + 2 || from == start);
     for d in [from, e.day - 1, e.day] {
         assert!(d < from || year(&line, d).signs(d).any(|o| o.who == p && !o.tried), "nothing can be seen {} days before", e.day - d);
     }
     assert!(!year(&line, e.day + 1).signs(e.day + 1).any(|o| o.who == p));
-    // (and nobody can tell from their purse that they are going to die)
-    let then = year(&line, e.day);
-    let shown = then.clone().morning(&was, e.day).all[p as usize].purse;
-    assert!((then.purse_on(p, e.day) - e.purse).abs() < 0.02 && (shown - e.purse).abs() < 0.02, "{} and {shown} in the purse, {} left", then.purse_on(p, e.day), e.purse);
     // ---- it helps, or it does not: either way it is known the next day, and they are told so
-    line.now[0] = Now::Plays(p);
     line.does(Act::new(e.day, p, What::Heeds));
     let then = year(&line, e.day + 1);
     assert!(then.line.said.is_empty(), "{:?}", then.line.said);
     assert_eq!(then.all[p as usize].died == e.day, then.signs(e.day).any(|o| o.who == p && o.tried));
+}
+// And nobody can tell from their purse that they are going to die this year: it holds what will be left
+#[test]
+fn a_purse_gives_nothing_away() {
+    let (was, line, p, e) = dies_of_itself();
+    let then = a_year(&was, (&[], &[]), &line, e.day);
+    let shown = then.clone().morning(&was, e.day).all[p as usize].purse;
+    println!("{:.3} and {shown:.3} in the purse, {:.3} left", then.purse_on(p, e.day), e.purse);
+    assert!(e.purse > 0.02, "there is nothing to see it by");
+    assert!((then.purse_on(p, e.day) - e.purse).abs() < 0.02 && (shown - e.purse).abs() < 0.02);
+}
+// Whoever is played stops working when they say so, but nobody employs them past the age at which everybody else stops
+#[test]
+fn nobody_is_employed_for_ever() {
+    let s = world();
+    let start = s.now() + YEAR;
+    let old: Vec<u32> = s.living.iter().copied().filter(|p| { let q = &s.all[*p as usize]; q.job != NONE && s.firms[q.job as usize].owner != *p && (64.5..66.0).contains(&s.age(*p, start)) }).collect();
+    let mut seen = 0;
+    for p in old.into_iter().take(4) {
+        let mut line = Line { now: vec![Now::Plays(p)], ..Line::default() };
+        line.begins(0, p, super::line::Came::First, start);
+        let mut s = s.clone();
+        while line.now[0] == Now::Plays(p) && s.age(p, s.now() + YEAR - 1) <= 67.0 {
+            s = the_year(&s, (&[], &[]), &mut line);
+        }
+        if line.now[0] != Now::Plays(p) { continue }
+        assert!(s.all[p as usize].job == NONE, "{} is {} and employed", s.called(p), s.age(p, s.now() + YEAR));
+        let day = s.now() + YEAR + 30;
+        let open: Vec<u32> = (0..s.firms.len() as u32).filter(|f| s.firms[*f as usize].to == ALIVE && s.place(p) == s.firms[*f as usize].place).collect();
+        open.iter().take(10).for_each(|f| line.does(Act::new(day, p, What::Works(*f))));
+        let then = a_year(&s, (&[], &[]), &line, day + 1);
+        assert!(then.line.said.len() == open.len().min(10) && then.all[p as usize].job == NONE, "{:?}", then.line.said);
+        seen += 1;
+    }
+    println!("{seen} of them have come to that age");
+    assert!(seen > 0, "nobody has come to that age");
+}
+// What it says something has cost is what was asked for it, and what costs nothing costs nothing
+#[test]
+fn what_it_cost_was_paid() {
+    let a = somebody();
+    let mut g = play::Game::on(a.y.was.clone(), a.line.clone(), a.day);
+    for w in ["child", &format!("names {}", a.with), "quits"] {
+        let l = g.says(w);
+        assert!(l[0] == "Done.", "{w}: {l:?}");
+    }
+    let l = g.says("for sale");
+    let (nr, rest) = l.iter().find(|t| !t.contains("too dear")).expect("nothing they can pay").strip_prefix("buys ").unwrap().split_once(": a house for ").unwrap();
+    let price = rest.split(" crowns").next().unwrap();
+    let said = g.says(&format!("buys {nr}"));
+    assert!(said[0].starts_with(&format!("Done. It cost {price} crowns; you have ")), "{price}: {said:?}");
 }
 #[test]
 fn nobody_is_left_and_somebody_is_born() {
