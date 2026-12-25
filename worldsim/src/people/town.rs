@@ -620,6 +620,10 @@ impl Laid {
                     p.plots.iter().for_each(|q| t.build(*q));
                 }
                 self.firms.iter().zip(&s.firms).filter(|f| f.1.plot == NONE).for_each(|f| t.build(*f.0));
+                // and what went to the edge of its place before
+                let edge = |place: u32, plot: u32| plot != NONE && !s.in_town(place) && plot as usize >= self.plans[place as usize].plots.len();
+                self.homes.iter().zip(&s.homes).filter(|h| edge(h.1.place, h.1.plot)).for_each(|h| t.build(*h.0));
+                self.firms.iter().zip(&s.firms).filter(|f| edge(f.1.place, f.1.plot)).for_each(|f| t.build(*f.0));
                 t
             });
             let (at, wide) = (self.at[place], if s.in_town(place as u32) { RIM } else { self.plans[place].wide });

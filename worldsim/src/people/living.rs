@@ -188,6 +188,8 @@ impl Sim<'_> {
         // (whoever has other rooms by the end of the year is still where they were)
         for k in 0..s.firms.len() as u32 {
             if s.firms[k as usize].to == ALIVE && s.firms[k as usize].place != NONE && s.in_rooms(k) {
+                let w = was.firms.get(k as usize).map_or(NONE, |f| f.plot); // DEBUG
+                if w != NONE && s.town.room_on(k, &[w], today) != Some(w) { let r = &s.town.rooms[w as usize]; let h = &s.town.houses[r.house as usize]; let o = &was.town.rooms[w as usize]; println!("DBG firm {k} kind {} was {w} now {} today {today}: who {} since {} was {} free {} house {}..{} | before who {} since {} was {} free {} has {:?} then {:?}", s.firms[k as usize].kind, s.firms[k as usize].plot, r.who, r.since, r.was, r.free, h.from, h.to, o.who, o.since, o.was, o.free, was.town.firms.get(&k), s.town.firms.get(&k)); }
                 if let Some(r) = s.town.room_on(k, &[was.firms.get(k as usize).map_or(NONE, |f| f.plot), s.firms[k as usize].plot], today) {
                     s.firms[k as usize].plot = r;
                 }
