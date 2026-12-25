@@ -188,7 +188,7 @@ impl Near {
     }
 }
 impl Traffic {
-    fn near(&self, id: u32) -> &Near { self.cars[id as usize].near.as_ref().unwrap() }
+    pub(super) fn near(&self, id: u32) -> &Near { self.cars[id as usize].near.as_ref().unwrap() }
     fn me(&mut self, id: u32) -> &mut Near { self.cars[id as usize].near.as_mut().unwrap() }
     pub(super) fn long_of(&self, p: Piece) -> f32 { match p { Piece::Lane(l) => self.net.lanes[l as usize].long, Piece::Turn(t) => self.net.turns[t as usize].long } }
     fn at_of(&self, p: Piece, s: f32) -> (Vec2, Vec2) { let (a, d) = match p { Piece::Lane(l) => self.net.lane_at(l, s), Piece::Turn(t) => self.net.turn_at(t, s) }; (v2(a), v2(d)) }
@@ -230,13 +230,35 @@ impl Traffic {
         for l in 0..self.hot.len() as u32 {
             let (m, r) = self.lies[l as usize];
             let d = eyes.iter().map(|e| e.distance(m) - r).fold(f32::MAX, f32::min);
-            if !self.hot[l as usize] && d < HOT { self.heat(l) } else if self.hot[l as usize] && d > COLD { self.cool(l) }
+            let c = self.core[l as usize];
+            if c != (d < if c { COLD } else { HOT }) { self.core[l as usize] = !c; self.count_node(l) }
+        }
+        // Whoever comes to a crossing that is near drives by eye before it already: so it takes as many as it can, and nobody has to be fitted in there
+        for l in 0..self.hot.len() as u32 {
+            let want = self.core[l as usize] || self.meets[self.net.lanes[l as usize].to as usize].iter().any(|k| self.core[*k as usize]);
+            if want && !self.hot[l as usize] { self.heat(l) } else if !want && self.hot[l as usize] { self.cool(l) }
         }
     }
     fn count_node(&mut self, l: u32) {
         for n in [self.net.lanes[l as usize].from, self.net.lanes[l as usize].to] {
-            self.near_nodes[n as usize] = self.net.lanes.iter().enumerate().any(|(k, q)| (q.from == n || q.to == n) && self.hot[k]);
+            self.near_nodes[n as usize] = self.meets[n as usize].iter().any(|k| self.core[*k as usize] || self.hot[*k as usize] && self.net.lanes[*k as usize].to == n);
         }
+    }
+    // over a crossing far away into a lane where they drive by eye: does it get in there?
+    pub(super) fn from_far(&mut self, id: u32, l: u32, to: u32) -> bool {
+        let rear = self.on[to as usize].iter().map(|o| self.rear_on(*o, to)).fold(f32::MAX, f32::min);
+        if rear < 1.5 || !self.room(id, to, NONE) { return false }
+        let c = &self.cars[id as usize];
+        let v = self.speed(id, to).min(8.0).min((c.brake * (rear - 1.0)).sqrt());
+        self.gone(l, id);
+        let go = self.cars[id as usize].go.as_mut().unwrap();
+        go.leg += 1;
+        go.waited = 0.0;
+        self.appear(id, to, 0.0, v);
+        let rest = self.rest(id, to);
+        let n = self.me(id);
+        (n.aim, n.side) = (rest, rest);
+        true
     }
     // Those in its queue get their places: who has waited stands behind the others, who is on the way is as far as they can have got
     fn heat(&mut self, l: u32) {
@@ -312,6 +334,7 @@ impl Traffic {
         let Some(to) = self.may(id, turn, 0.0, v, 0.0, NONE) else { return false };
         // (not one that would have to wait in the middle: it comes from where nobody sees it)
         if to < f32::MAX { return false }
+        if self.begs[t.node as usize].is_some_and(|b| b.0 == id) { self.begs[t.node as usize] = None }
         self.holds[t.node as usize].push(Hold { car: id, turn, to, until: f64::MAX });
         let n = Near { next: turn, go: true, to, ..Near::new((Piece::Turn(turn), 0.0), v) };
         self.cars[id as usize].near = Some(Box::new(n));
@@ -391,11 +414,15 @@ impl Traffic {
             let way = long - n.s() + at;
             return way / n.v.max(2.0) < clear;
         }
-        // from a lane nobody sees: whoever is due there soon
-        !begs && !self.hot[t.from as usize] && self.lanes[t.from as usize].asked && self.lanes[t.from as usize].next < self.clock + clear as f64 && self.head(t.from).is_some_and(|h| matches!(self.cars[h as usize].at, At::Queue(_, since) if since + (long / self.speed(h, t.from)) as f64 <= self.clock + clear as f64)) && !ruled
+        // from a lane nobody sees: whoever is due there soon, and does not stand there for want of room
+        let q = &self.lanes[t.from as usize];
+        !begs && !ruled && !self.hot[t.from as usize] && q.asked && q.next < self.clock + clear as f64 && self.head(t.from).is_some_and(|h| {
+            let c = &self.cars[h as usize];
+            c.go.as_ref().unwrap().waited < 3.0 && matches!(c.at, At::Queue(_, since) if since + (long / self.speed(h, t.from)) as f64 <= self.clock + clear as f64)
+        })
     }
     // is there room for it behind the crossing, however slowly it goes on there?
-    fn room(&self, id: u32, l: u32, skip: u32) -> bool {
+    pub(super) fn room(&self, id: u32, l: u32, skip: u32) -> bool {
         let c = &self.cars[id as usize];
         let long = self.net.lanes[l as usize].long;
         let coming: f32 = self.holds[self.net.lanes[l as usize].from as usize].iter().filter(|h| h.car != id && self.net.turns[h.turn as usize].to == l && !self.on[l as usize].contains(&h.car) && h.until == f64::MAX).map(|h| self.cars[h.car as usize].long + GAP).sum();
@@ -507,7 +534,7 @@ impl Traffic {
         }
     }
     // How hard to go on the gas or the brake, and how far it may get at the most
-    fn think(&self, id: u32) -> (f32, f32, u32) {
+    pub(super) fn think(&self, id: u32) -> (f32, f32, u32) {
         let (c, n) = (&self.cars[id as usize], self.near(id));
         let v = n.v;
         if let Some(s) = &n.slide {
@@ -651,27 +678,27 @@ impl Traffic {
         ((v2(q.at) + v2(o.at)) * 0.5, (v2(o.at) - v2(q.at)).normalize_or(v2(q.way)))
     }
     // the way into a yard: from the lane, round the corner, along the house and behind it
-    fn drive_in(&self, lot: u32, long: f32, wide: f32, r: f32) -> (Vec2, Vec2, Vec2, Vec2, f32) {
+    fn drive_in(&self, lot: u32, long: f32, r: f32) -> (Vec2, Vec2, Vec2, Vec2, f32) {
         let l = &self.city.lots[lot as usize];
         let g = self.net.gate(lot).unwrap();
         let (sn, cs) = l.way.sin_cos();
         let (a, n) = (Vec2::new(cs, sn), Vec2::new(-sn, cs));
-        let room = l.yard.0 - l.half.0;
-        let x = if room > wide * 0.5 + 0.35 { (l.half.0 + room * 0.5) * if hash(lot) & 1 == 0 { 1.0 } else { -1.0 } } else { 0.0 };
-        let mid = v2(l.at) + a * x;
+        let way = self.folk.drives[lot as usize].unwrap();
+        let mid = v2(l.at) + a * way.x;
         let (p, d) = self.net.lane_at(g.it, self.net.lane_by(g.it, (mid + n * (l.half.1 + 4.0)).into()));
         let (p, d) = (v2(p), v2(d));
         // where the two lines meet
         let c = d.perp_dot(n);
         let at = p + d * ((mid - p).perp_dot(n) / if c.abs() < 0.3 { 0.3 } else { c });
         let r = r.min((at.distance(mid + n * l.half.1) - 0.4).max(2.6));
-        (at, d, mid - n * (l.half.1 + long * (0.5 - REAR)), n, r)
+        // (behind the house, or beside it when there is not room enough)
+        (at, d, mid - n * (l.half.1 + long.min(way.deep) - long * (0.5 + REAR)), n, r)
     }
-    fn into_yard(&self, id: u32, lot: u32) -> (Vec2, Vec2, Vec2, Vec2, f32) { let c = &self.cars[id as usize]; self.drive_in(lot, c.long, c.wide, round(c.long)) }
+    fn into_yard(&self, id: u32, lot: u32) -> (Vec2, Vec2, Vec2, Vec2, f32) { let c = &self.cars[id as usize]; self.drive_in(lot, c.long, round(c.long)) }
     // And out of it again: round the corner nearer to the kerb, as far as there is room, so that its front stays on its own side. -> how far from the middle
     // of the lane it is then, and the way its hind wheels go
     fn drive_out(&self, lot: u32, long: f32, wide: f32, r: f32) -> (f32, Vec<Vec2>) {
-        let (x, d, end, _, r) = self.drive_in(lot, long, wide, r);
+        let (x, d, end, _, r) = self.drive_in(lot, long, r);
         let l = &self.net.lanes[self.net.gate(lot).unwrap().it as usize];
         let over = (r * r + (long * (0.5 + REAR)).powi(2)).sqrt() - r + wide * 0.5;
         let off = (over - l.wide * 0.5 - 0.15).min(self.net.half(l.road) - l.u.abs() - wide * 0.5 - 0.15).max(0.0);
@@ -689,9 +716,8 @@ impl Traffic {
     }
     // long and wide: some of those that can get in there
     fn sizes(&self, lot: u32) -> impl Iterator<Item = (f32, f32)> {
-        let l = &self.city.lots[lot as usize];
-        let room = l.yard.0 - l.half.0;
-        [(7.9, 2.42), (5.4, 2.0), (4.8, 1.85), (4.1, 1.72), (1.8, 0.9)].into_iter().filter(move |s| room > s.1 * 0.5 + 0.35)
+        let way = self.folk.drives[lot as usize];
+        [(7.9, 2.42), (5.4, 2.0), (4.8, 1.85), (4.1, 1.72), (1.8, 0.9)].into_iter().filter(move |s| way.is_some_and(|w| w.takes(s.1)))
     }
     // Two yards side by side can share the way in between the houses, and at a corner the ways into two of them can cross: then one at a time
     fn passage(&self, lot: u32) -> u32 { self.shares.get(&lot).copied().unwrap_or(lot) }
@@ -702,7 +728,7 @@ impl Traffic {
         for lot in lots {
             let g = self.net.lanes[self.net.gate(lot).unwrap().it as usize].clone();
             let Some((long, wide)) = self.sizes(lot).next() else { continue };
-            let (x, d, end, _, r) = self.drive_in(lot, long, wide, round(long));
+            let (x, d, end, _, r) = self.drive_in(lot, long, round(long));
             let into = bent(x - d * (r + 0.6), x, end, r);
             // (what lies in the lane is seen to there: `needs`)
             for p in into.iter().chain(&self.drive_out(lot, long, wide, round(long)).1).step_by(3).filter(|p| (**p - x).dot(right(d)) > g.wide * 0.5 + 0.3) {
@@ -724,16 +750,23 @@ impl Traffic {
             let q = &self.net.bays[b];
             let (at, d, l) = (v2(q.at), v2(q.way), q.lane);
             let inner = [-1.0f32, 0.0, 1.0].iter().any(|x| { let c = at + d * (x * 2.5) - right(d) * 1.0; let (p, w) = self.net.lane_at(l, self.net.lane_by(l, c.into())); (c - v2(p)).dot(right(v2(w))) < 1.4 });
-            if inner { self.taken[b] = KEPT }
+            // and where two streets meet nobody runs into those who stand round the corner when they pull out
+            let out = (at - right(d) * 0.6 + d * 0.8, d, Vec2::new(6.2, 1.7));
+            let m = cell(at);
+            let near = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (m.0 + i, m.1 + j))).filter_map(|c| self.bays.get(&c)).flatten();
+            let corner = || near.filter(|o| { let o = &self.net.bays[**o as usize]; o.lane != l }).any(|o| { let k = &self.net.bays[*o as usize]; self.taken[*o as usize] != KEPT && v2(k.at).distance_squared(at) < 144.0 && deep(out, (v2(k.at), v2(k.way), Vec2::new(2.95, 1.05))) > 0.0 });
+            // (or, at a bend, into the one behind when they go back first)
+            let bend = b > 0 && self.net.bays[b - 1].lane == l && self.taken[b - 1] != KEPT && v2(self.net.bays[b - 1].way).dot(d) < 0.99;
+            if inner || bend || corner() { self.taken[b] = KEPT }
         }
         let yards: Vec<u32> = self.rooms.values().flatten().copied().collect();
         for lot in yards {
             let along = |l: Vec<Vec2>| Slide { legs: vec![(l, false)], leg: 0, at: 0.0, lane: 0, a: 0.0, b: 0.0, ask: None, free: f32::MAX, then: None };
-            let x = self.drive_in(lot, 1.8, 0.6, 2.4).0;
+            let x = self.drive_in(lot, 1.8, 2.4).0;
             let mut all: Vec<Vec2> = vec![];
             for (long, wide) in self.sizes(lot) {
                 let r = round(long);
-                let (x, d, end, _, r) = self.drive_in(lot, long, wide, r);
+                let (x, d, end, _, r) = self.drive_in(lot, long, r);
                 let (off, mut out) = self.drive_out(lot, long, wide, r);
                 // (once it is out it is over in the middle of its lane only a little later)
                 let last = out[out.len() - 1];
@@ -764,7 +797,7 @@ impl Traffic {
         }
     }
     // is somebody else on the way into that yard? Behind those who go in there too it can follow
-    fn taken_way(&self, id: u32) -> bool {
+    pub(super) fn taken_way(&self, id: u32) -> bool {
         let c = &self.cars[id as usize];
         let Stand::Yard(l) = c.go.as_ref().unwrap().goal else { return false };
         self.drives.get(&self.passage(l)).filter(|o| **o != id).map(|o| &self.cars[*o as usize]).is_some_and(|o| {
@@ -1115,7 +1148,8 @@ impl Traffic {
                 }
             } else {
                 self.change(id, go.end.it);
-                if self.near(id).still > 5.0 { self.elsewhere(id, l) }
+                // (the gate can be too near to the crossing to get over there)
+                if self.near(id).still > 15.0 { self.round_the_block(id, l) } else if self.near(id).still > 5.0 { self.elsewhere(id, l) }
             }
             return;
         }
@@ -1160,7 +1194,7 @@ impl Traffic {
                     let go = self.cars[id as usize].go.as_mut().unwrap();
                     go.waited += TICK as f32 * if red { 0.35 } else { 1.0 };
                     let w = go.waited;
-                    if (w / 40.0 + 0.4) as u32 != (waited / 40.0 + 0.4) as u32 && !red && self.begs[lane.to as usize].is_none_or(|b| b.2 < self.clock) { self.begs[lane.to as usize] = Some((id, t, self.clock + 18.0)) }
+                    if w > 24.0 && !red && self.begs[lane.to as usize].is_none_or(|b| b.2 + 5.0 < self.clock) && self.room(id, self.net.turns[t as usize].to, NONE) { self.begs[lane.to as usize] = Some((id, t, self.clock + 14.0)) }
                     if w > 45.0 && waited <= 45.0 || w > 90.0 && (w / 12.0) as u32 != (waited / 12.0) as u32 { self.another_way(id, l) }
                 }
             }
@@ -1503,6 +1537,38 @@ impl Traffic {
 }
 fn lane_side(need: f32, wide: f32, mine: f32) -> f32 { -(need.abs() - wide) - mine * 0.5 }
 impl Traffic {
+    // what somebody waits for who wants to get out of a place or into one
+    pub fn waits(&self, id: u32) -> String {
+        let Some(g) = &self.cars[id as usize].go else { return String::new() };
+        format!("{} waits {:?} {:?} {:?}: ", id, g.waited, g.goal, if let Stand::Yard(l) = g.goal { self.drives.get(&self.passage(l)).map(|o| self.tells(*o) + " // " + &self.cars[*o as usize].go.as_ref().map_or(String::new(), |g| format!("{:?} {:?}", g.needs, g.needs.iter().flatten().map(|k| (self.clear(*o, k.0, k.1, k.2), self.may_claim(*o, k.0, k.1, k.2))).collect::<Vec<_>>()))) } else { None }) + &g.needs.iter().flatten().map(|k| format!("lane {} {:.0}..{:.0} clear {} may {} holds {:?} there {:?} claims {:?}; ", k.0, k.1, k.2, self.clear(id, k.0, k.1, k.2), self.may_claim(id, k.0, k.1, k.2), self.holds[self.net.lanes[k.0 as usize].from as usize],
+            self.on[k.0 as usize].iter().map(|o| (*o, self.near(*o).on_lane(k.0), self.rear_on(*o, k.0))).collect::<Vec<_>>(), self.claims[k.0 as usize])).collect::<String>()
+    }
+    pub fn claimers(&self, id: u32) -> String {
+        let Some(n) = &self.cars[id as usize].near else { return String::new() };
+        let Piece::Lane(l) = n.piece().0 else { return String::new() };
+        self.claims[l as usize].iter().map(|c| self.waits(c.0)).collect()
+    }
+    pub fn first(&self, id: u32) -> bool { let Some(n) = &self.cars[id as usize].near else { return true }; match n.piece().0 { Piece::Lane(l) => self.on[l as usize].iter().filter(|o| **o != id).all(|o| self.near(*o).on_lane(l).unwrap_or(0.0) < n.s()), _ => true } }
+    pub fn has_ahead(&self, id: u32) -> bool { let Some(n) = &self.cars[id as usize].near else { return false }; let Piece::Lane(l) = n.piece().0 else { return false }; self.next_on(id, l, n.s(), (n.side - 0.8, n.side + 0.8)).is_some_and(|a| a.0 - n.s() < 4.0) }
+    pub fn why_not(&self, id: u32) -> String {
+        let Some(n) = &self.cars[id as usize].near else { return String::new() };
+        let (t, in_) = match n.piece().0 { Piece::Turn(t) => (t, n.s()), _ => (n.next, 0.0) };
+        let mut o = String::new();
+        if let Piece::Lane(l) = n.piece().0 {
+            let me = (n.side.min(n.aim) - self.cars[id as usize].wide * 0.5, n.side.max(n.aim) + self.cars[id as usize].wide * 0.5);
+            if let Some(a) = self.next_on(id, l, n.s(), me) { o += &format!("<ahead {:.1} m: {} {}>", a.0 - n.s(), a.2, self.tells(a.2).chars().take(140).collect::<String>()) }
+            if let Some((g, os)) = n.ghost { o += &format!("<ghost in {g} at {:.1}>", n.run - os); if let Some(a) = self.next_on(id, g, n.run - os, self.still_in(id, l, g)) { o += &format!("<ahead there {:.1} m: {} {}>", a.0 - (n.run - os), a.2, self.tells(a.2).chars().take(140).collect::<String>()) } }
+        }
+        if t == NONE { return o }
+        let q = &self.net.turns[t as usize];
+        o += &format!("turn {t} {:?} to lane {} of {:.0} m, {:?} {:?}, room {}: ", q.way, q.to, self.net.lanes[q.to as usize].long, self.net.rules[q.node as usize], self.net.shows(q.from, self.clock), self.room(id, q.to, NONE));
+        for o_ in self.on[q.to as usize].iter().rev().take(2) { o += &format!("[last there: {} {}]", o_, self.tells(*o_).chars().take(110).collect::<String>()) }
+        for x in self.net.crosses_of(t) {
+            for h in self.holds[q.node as usize].iter().filter(|h| h.turn == x.turn && h.car != id && h.to > x.its.0 - 0.1 && self.rear(h) < x.its.1) { o += &format!("held by {} {} its {:?} rear {:.1}; ", h.car, self.tells(h.car).chars().take(150).collect::<String>(), x.its, self.rear(h)) }
+            if x.gives && self.comes(x.turn, x.its.0, 5.0, self.net.rules[q.node as usize] != Rule::Nobody, false) { o += &format!("gives way to turn {} from {}; ", x.turn, self.net.turns[x.turn as usize].from) }
+        }
+        o + &format!(" in {in_:.1}")
+    }
     // for whoever looks for a mistake: what it is doing, in words
     pub fn tells(&self, id: u32) -> String {
         let c = &self.cars[id as usize];

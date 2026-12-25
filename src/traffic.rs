@@ -136,7 +136,9 @@ pub struct Traffic {
     events: BinaryHeap<Reverse<(u64, u32, Ev)>>,
     told: u32,
     // ---- near
-    hot: Vec<bool>,
+    hot: Vec<bool>,           // whoever is on that lane drives by eye: every lane near a player, and every one that leads to a crossing of such a one
+    core: Vec<bool>,          // the first of these
+    meets: Vec<Vec<u32>>,     // of every crossing: its lanes
     near_nodes: Vec<bool>,
     on: Vec<Vec<u32>>,         // who is on each of the near lanes, from the front to the back
     holds: Vec<Vec<Hold>>,     // of every crossing
@@ -185,14 +187,14 @@ impl Traffic {
         }).collect();
         let n = net.lanes.len();
         let mut t = Traffic {
-            cars, news: vec![], bodies: vec![], seed, today: day, trips: vec![], lanes: (0..n).map(|_| Queue::default()).collect(), events: BinaryHeap::new(), told: 0, hot: vec![false; n], near_nodes: vec![false; city.nodes.len()], on: vec![vec![]; n],
+            cars, news: vec![], bodies: vec![], seed, today: day, trips: vec![], lanes: (0..n).map(|_| Queue::default()).collect(), events: BinaryHeap::new(), told: 0, hot: vec![false; n], core: vec![false; n], meets: { let mut m = vec![vec![]; city.nodes.len()]; for (k, l) in net.lanes.iter().enumerate() { m[l.from as usize].push(k as u32); if l.to != l.from { m[l.to as usize].push(k as u32) } } m }, near_nodes: vec![false; city.nodes.len()], on: vec![vec![]; n],
             holds: vec![vec![]; city.nodes.len()], begs: vec![None; city.nodes.len()], claims: vec![vec![]; n], walls: vec![], things: vec![], drives: HashMap::new(), shares: HashMap::new(), live: vec![], wants: vec![], ticks: 0, rest: 0.0,
             lies: (0..n as u32).map(|l| { let q = net.lane_line(l); let m = v2(q[q.len() / 2]); (m, q.iter().map(|p| v2(*p).distance(m)).fold(0.0, f32::max)) }).collect(),
             busy: vec![0.0; net.roads.len()], taken: vec![NONE; net.bays.len()], yards: vec![0; city.lots.len()], bays: HashMap::new(), rooms: HashMap::new(), numbers: folk.owned.iter().enumerate().map(|(k, o)| (o.id, k as u32)).collect(), count: Count::default(),
             clock: day as f64 * DAY, city, net, folk,
         };
         for (k, b) in t.net.bays.iter().enumerate().filter(|b| !t.net.cut[t.net.road(b.1.lane) as usize]) { t.bays.entry(cell(v2(b.at))).or_default().push(k as u32) }
-        for k in (0..t.city.lots.len() as u32).filter(|k| day::yard(&t.city, *k)) { t.rooms.entry(cell(v2(t.city.lots[k as usize].at))).or_default().push(k) }
+        for k in (0..t.city.lots.len() as u32).filter(|k| t.folk.drives[*k as usize].is_some()) { t.rooms.entry(cell(v2(t.city.lots[k as usize].at))).or_default().push(k) }
         t.keep_free();
         t.share();
         t.count.kept = t.taken.iter().filter(|k| **k != NONE).count() as u32;
@@ -238,11 +240,11 @@ impl Traffic {
     fn room_in(&self, lot: u32, car: u32) -> bool {
         let l = &self.city.lots[lot as usize];
         use worldsim::city::Build::*;
-        let below = day::garage(&self.city, lot) as u16;
+        let below = day::garage(&self.city, &self.folk.drives, lot) as u16;
         let many = match l.build { Station | Hospital | Mall => 7 + below * 6, Works | Storage => 7 + below, CarPark => 60 * l.storeys as u16, Villa => 2, Terrace => 3, _ => 3 + below };
         // (bicycles stand in the hall)
         let many = if self.cars[car as usize].long < 2.0 { many + 20 } else { many };
-        day::yard(&self.city, lot) && self.yards[lot as usize] < many && l.yard.0 - l.half.0 > self.cars[car as usize].wide * 0.5 + 0.35 && self.cars[car as usize].long < 9.0 && self.fits(car, lot)
+        self.folk.drives[lot as usize].is_some_and(|d| d.takes(self.cars[car as usize].wide)) && self.yards[lot as usize] < many && self.cars[car as usize].long < 9.0 && self.fits(car, lot)
     }
     // a place for it near a building. home: for the night
     fn find(&self, car: u32, lot: u32, home: bool) -> Option<Stand> {
@@ -422,6 +424,8 @@ impl Traffic {
         if self.near_node(node) {
             let from = self.net.turns[turn as usize].from;
             if from == l && self.join(id, turn) { return self.gone(l, id) }
+        } else if self.hot[next as usize] {
+            if self.from_far(id, l, next) { return }
         } else if self.free_for(next, long) {
             let t = &self.net.turns[turn as usize];
             let takes = (t.long / t.most.min(self.speed(id, next))) as f64;
@@ -432,11 +436,15 @@ impl Traffic {
             return self.enter(next, id, self.clock + takes);
         }
         // no room: a look again in a moment, after a while another way, then any
+        let seen = self.near_node(node);
+        let step = if seen { 0.5 } else { 2.0 };
         let go = self.cars[id as usize].go.as_mut().unwrap();
-        go.waited += 2.0;
+        go.waited += step;
         let w = go.waited;
-        if w == 46.0 || w > 90.0 && w as u32 % 30 == 0 { self.another_way(id, l) }
-        again(self, self.clock + 2.0);
+        // (and where others drive by eye they let it in)
+        if seen && w % 20.0 == 14.0 && self.begs[node as usize].is_none_or(|b| b.2 < self.clock) { self.begs[node as usize] = Some((id, turn, self.clock + 12.0)) }
+        if w == 46.0 || w > 90.0 && w % 30.0 == 0.0 { self.another_way(id, l) }
+        again(self, self.clock + step as f64);
     }
     fn gone(&mut self, l: u32, id: u32) {
         self.out_of(l, id);
