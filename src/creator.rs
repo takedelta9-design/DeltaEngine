@@ -1135,7 +1135,7 @@ impl Scene {
 
     // Fast world placement for crowd NPCs: initializes Mover + Rig pose + scale without running the full soft simulation.
     pub fn place_world_crowd(&mut self, at: Vec2, yaw: f32) {
-        self.place_crowd_on(at, yaw, crate::world::terrain_h(at.x, at.y));
+        self.place_crowd_on(at, yaw, crate::downtown::ground(at.x, at.y));
     }
     // the same on the floor of a house
     pub fn place_crowd_on(&mut self, at: Vec2, yaw: f32, y: f32) {
@@ -1322,7 +1322,7 @@ impl Scene {
     }
 
     pub fn place_world(&mut self, at: Vec2, yaw: f32) {
-        self.place_world_on(at, yaw, crate::world::terrain_h(at.x, at.y));
+        self.place_world_on(at, yaw, crate::downtown::ground(at.x, at.y));
     }
     // the same for somebody whose feet were that high: on the floor, the stairs or the bridge that is there, else on the land
     pub fn place_world_high(&mut self, at: Vec2, yaw: f32, high: f32) {
@@ -1330,7 +1330,7 @@ impl Scene {
         for (_, k) in crate::inside::near(crate::world::to_abs2(at), 2.0) {
             crate::inside::make(k);
         }
-        let land = crate::world::terrain_h(at.x, at.y);
+        let land = crate::downtown::ground(at.x, at.y);
         self.place_world_on(at, yaw, crate::towns::top(at, high + 0.3).map_or(land, |t| t.max(land)));
     }
     pub(crate) fn place_world_on(&mut self, at: Vec2, yaw: f32, y: f32) {

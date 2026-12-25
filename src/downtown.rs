@@ -1,0 +1,809 @@
+// The living modern city on the card and underfoot: the ground of its streets (streets.rs, streets.wgsl), what stands along them (stands.rs, kit.rs,
+// kit.wgsl), all of it out of one `City` of the world maker, or of its small sample.
+//   What there is once: `Town` (the plan and what follows from it, for everybody) and `Drawn` (the same on the card). A city changes from year to year:
+//   `change` puts another one in its place, whoever still holds the old one keeps it until then.
+//   What each camera has of its own: `Eye`, which knows what that camera sees. pick, then shade and draw.
+// Places in here count from the middle of the city, in metres, so that they are as fine at the edge of the world as in its middle.
+use super::*;
+use crate::kit::{self, Kind};
+use crate::stands::{self, Stands, Thing};
+use crate::streets::{self, Feet, Level, Plan, Told, Vert, SQUARE};
+use crate::surfaces::Surfaces;
+pub use crate::streets::Under;
+use crate::towns::Look3;
+use glam::{DVec2, Quat, Vec2};
+use std::cell::RefCell;
+use std::ops::Range;
+use std::sync::{Arc, RwLock};
+use worldsim::city::City;
+
+pub struct Town {
+    pub city: City,
+    pub org: DVec2, // the middle of it, from the middle of the world
+    pub level: Level,
+    pub plan: Plan,
+    pub stands: Stands,
+    ground: Feet,          // the ground for feet
+    solid: Net<u32>,       // which things one can bump into, and behind them the walls of the quays
+}
+static TOWN: RwLock<Option<Arc<Town>>> = RwLock::new(None);
+pub fn get() -> Option<Arc<Town>> {
+    TOWN.read().unwrap().clone()
+}
+// the city of this world, if the world maker has made one
+pub fn load() {
+    let dir = landmap::dir();
+    let dir: &std::path::Path = dir.as_ref();
+    if get().is_some() || !dir.join("city.bin").exists() {
+        return;
+    }
+    let t0 = Instant::now();
+    match City::read(dir) {
+        Ok(c) if c.nodes.is_empty() || c.streets.is_empty() => eprintln!("the city of this world has no streets, so there is none"),
+        Ok(c) => {
+            let t = Town::new(c, DVec2::ZERO);
+            println!("city: {} buildings, {} streets, {} things along them, after {:.1} s", t.city.lots.len(), t.city.streets.len(), t.stands.all.len(), t0.elapsed().as_secs_f32());
+            change(t);
+        }
+        Err(e) => eprintln!("no city in this world: {e}"),
+    }
+}
+// Another one, or the same some years later. `Town::new` takes a second or two for a large one: best on a thread. Afterwards `towns::Homes::renew` brings it onto the card.
+// (What does not follow yet: the map of where nothing grows, `towns::pack`, is worked out once; the physics and the rays look again when somebody has gone some metres)
+pub fn change(t: Town) {
+    *TOWN.write().unwrap() = Some(Arc::new(t));
+}
+// one made by hand, its middle at `at`
+pub fn set(c: City, at: DVec2) {
+    change(Town::new(c, at));
+}
+// how high one stands there, on the land or on what the city has laid on it. A place as the simulation counts them
+pub fn ground(x: f32, z: f32) -> f32 {
+    get().map_or_else(|| world::terrain_h(x, z), |t| t.stood(Vec2::new(x, z)))
+}
+// what the city is made of under somebody's feet; None: they stand on something else
+pub fn underfoot(p: Vec3) -> Option<Under> {
+    get()?.under(p)
+}
+
+// so little room over the height of a step is none for somebody on their feet
+const LOW: f32 = 1.1;
+// what lies where, by squares
+const CELL: f32 = 8.0;
+struct Net<T>(std::collections::HashMap<(i32, i32), Vec<T>>);
+impl<T: Copy> Net<T> {
+    fn of(l: impl Iterator<Item = (Vec2, Vec2, T)>) -> Net<T> {
+        let mut o = Net(Default::default());
+        for (lo, hi, t) in l {
+            let (a, b) = ((lo / CELL).floor(), (hi / CELL).floor());
+            (a.x as i32..=b.x as i32).for_each(|i| (a.y as i32..=b.y as i32).for_each(|j| o.0.entry((i, j)).or_default().push(t)));
+        }
+        o
+    }
+    fn at(&self, p: Vec2) -> &[T] {
+        let c = (p / CELL).floor();
+        self.0.get(&(c.x as i32, c.y as i32)).map_or(&[], |l| l)
+    }
+}
+
+impl Town {
+    // from what the world maker wrote; its places count from `at`
+    pub fn new(mut city: City, at: DVec2) -> Town {
+        // the middle, in whole metres
+        let (lo, hi) = city.nodes.iter().fold((DVec2::MAX, DVec2::MIN), |(a, b), n| { let p = DVec2::new(n.at.0 as f64, n.at.1 as f64); (a.min(p), b.max(p)) });
+        let mid = ((lo + hi) * 0.5).round();
+        let by = |p: &mut (f32, f32)| *p = ((p.0 as f64 - mid.x) as f32, (p.1 as f64 - mid.y) as f32);
+        city.nodes.iter_mut().for_each(|n| by(&mut n.at));
+        city.streets.iter_mut().flat_map(|s| &mut s.line).for_each(by);
+        city.lots.iter_mut().for_each(|l| by(&mut l.at));
+        city.areas.iter_mut().flat_map(|a| &mut a.edge).for_each(by);
+        city.districts.iter_mut().for_each(|d| by(&mut d.at));
+        let org = at + mid;
+        let level = Level::of(&city, move |p| world::land_abs(org.x + p.x as f64, org.y + p.y as f64));
+        let plan = streets::plan(&city, &level);
+        let stands = stands::stands(&city, &plan, &level);
+        let ground = Feet::of(&plan.mesh, |t| streets::carries(&city, t));
+        let walls = plan.walls.iter().enumerate().map(|(k, w)| (w.a.min(w.b) - 0.7, w.a.max(w.b) + 0.7, (stands.all.len() + k) as u32));
+        let solid = Net::of(stands.all.iter().enumerate().filter(|(_, t)| kit::tall(t.0) > 0.0).map(|(k, (kind, t))| {
+            let (p, r) = (Vec2::new(t.at[0], t.at[2]), kit::footprint(*kind).length() * t.size + 0.6);
+            (p - r, p + r, k as u32)
+        }).chain(walls));
+        Town { city, org, level, plan, stands, ground, solid }
+    }
+    // a place of the city, from one of the world (the world closes on itself)
+    pub fn mine(&self, p: DVec2) -> Vec2 {
+        towns::off(self.org, p)
+    }
+    // ---- for feet
+    // how high the ground of the city lies there, where it has any
+    pub fn floor(&self, p: Vec2) -> Option<f32> {
+        self.ground.top(&self.plan.mesh, p, f32::MAX)
+    }
+    // the same for a place as the simulation counts them, or how high the land is
+    fn stood(&self, p: Vec2) -> f32 {
+        let land = world::terrain_h(p.x, p.y);
+        self.floor(self.mine(world::to_abs2(p))).map_or(land, |h| h.max(land))
+    }
+    // what it is made of under feet, wheels and hooves at p; None: they are on something else
+    fn under(&self, p: Vec3) -> Option<Under> {
+        let (y, tag) = self.ground.under(&self.plan.mesh, self.mine(world::to_abs2(Vec2::new(p.x, p.z))), p.y + 0.3)?;
+        (p.y - y < 0.25).then(|| streets::made_of(&self.city, tag))
+    }
+    // a thing one can bump into: its middle, the way it lies, half of it, from what height to what height
+    fn body(&self, k: u32) -> (Vec2, Vec2, Vec2, f32, f32) {
+        if let Some(w) = (k as usize).checked_sub(self.stands.all.len()).map(|k| &self.plan.walls[k]) {
+            let d = w.b - w.a;
+            return ((w.a + w.b) * 0.5, d.normalize_or(Vec2::X), Vec2::new(d.length() * 0.5 + 0.02, 0.1), w.low, w.top);
+        }
+        let (kind, t) = &self.stands.all[k as usize];
+        (Vec2::new(t.at[0], t.at[2]), Vec2::from_angle(t.turn), kit::footprint(*kind) * t.size, t.at[1], t.at[1] + kit::tall(*kind) * t.size)
+    }
+    // the highest thing to stand on that is not above `most`
+    pub fn top(&self, p: Vec2, most: f32) -> Option<f32> {
+        let on = self.solid.at(p).iter().map(|k| self.body(*k)).filter(|b| { let q = b.1.back(p - b.0); q.x.abs() <= b.2.x && q.y.abs() <= b.2.y }).map(|b| b.4);
+        // (where a slope begins a little over the land nobody fits in under it: up they go. In a river one may well be under a bridge)
+        let low = self.floor(p).filter(|h| *h <= most || *h < most + LOW && !self.level.wet(p));
+        on.filter(|h| *h <= most).chain(low).max_by(f32::total_cmp)
+    }
+    // how far somebody round has to move to be clear of everything: see towns::out
+    pub fn out(&self, p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {
+        let mut by = Vec2::ZERO;
+        for k in self.solid.at(p) {
+            let b = self.body(*k);
+            if b.4 > y + step && b.3 < y + tall {
+                let q = b.1.back(p + by - b.0);
+                by += b.1.rotate(towns::push_out(q, b.2, r));
+            }
+        }
+        by
+    }
+    // how far along a ray the first thing is
+    pub fn hit(&self, o: Vec3, d: Vec3, far: f32) -> Option<f32> {
+        let mut best = None;
+        let mut last = None;
+        // (through every square on the way)
+        let flat = Vec2::new(d.x, d.z).length();
+        let n = (far.min(200.0) * flat / (CELL * 0.5)).ceil() as usize;
+        for i in 0..=n {
+            let t = if flat > 0.0 { i as f32 * CELL * 0.5 / flat } else { 0.0 };
+            let p = Vec2::new(o.x + d.x * t, o.z + d.z * t);
+            let c = (p / CELL).floor();
+            if last == Some(c) {
+                continue;
+            }
+            last = Some(c);
+            for k in self.solid.at(p) {
+                let b = self.body(*k);
+                let (q, w) = (b.1.back(Vec2::new(o.x, o.z) - b.0), b.1.back(Vec2::new(d.x, d.z)));
+                best = towns::into_box(Vec3::new(q.x, o.y, q.y), Vec3::new(w.x, d.y, w.y), Vec3::new(-b.2.x, b.3, -b.2.y), Vec3::new(b.2.x, b.4, b.2.y), best.unwrap_or(far)).or(best);
+            }
+            if best.is_some_and(|b| b < t) {
+                break;
+            }
+        }
+        best
+    }
+    // all it covers, as rows as wide as `half` twice: there grows no grass and no tree of the land (towns::pack)
+    pub fn paved(&self) -> Vec<(DVec2, DVec2, f32)> {
+        // (narrow ones: where they reach over its edge the grass of the land is missing beside it)
+        const WIDE: f32 = 4.0;
+        let (c, half) = (&self.plan.cover, WIDE * 0.5 + 0.3);
+        let n = (c.size() / WIDE).ceil();
+        let at = |i: i32, j: i32| c.lo + Vec2::new(i as f32 + 0.5, j as f32 + 0.5) * WIDE;
+        let has = |i: i32, j: i32| c.has(at(i, j));
+        let mut o = vec![];
+        for j in 0..n.y as i32 {
+            let mut from = None;
+            for i in 0..=n.x as i32 {
+                let here = i < n.x as i32 && has(i, j);
+                // (none longer than a map of what is built can say)
+                if let Some(f) = from.filter(|f| !here || i - f >= 64) {
+                    o.push((self.org + at(f, j).as_dvec2(), self.org + at(i - 1, j).as_dvec2(), half));
+                    from = None;
+                }
+                if here && from.is_none() {
+                    from = Some(i);
+                }
+            }
+        }
+        o
+    }
+    // what stands near a place, for the physics: middle, half its size, turned (inside::boxes). at: as the simulation counts places
+    pub fn boxes(&self, at: Vec2, r: f32, o: &mut Vec<(Vec3, Vec3, Quat)>) {
+        let p = self.mine(world::to_abs2(at));
+        let mut have = vec![];
+        for i in -(r / CELL).ceil() as i32..=(r / CELL).ceil() as i32 {
+            for j in -(r / CELL).ceil() as i32..=(r / CELL).ceil() as i32 {
+                have.extend(self.solid.at(p + Vec2::new(i as f32, j as f32) * CELL));
+            }
+        }
+        have.sort();
+        have.dedup();
+        for b in have.iter().map(|k| self.body(*k)).filter(|b| b.0.distance(p) < r + b.2.length()) {
+            let m = at + b.0 - p;
+            o.push((Vec3::new(m.x, (b.3 + b.4) * 0.5, m.y), Vec3::new(b.2.x, (b.4 - b.3) * 0.5, b.2.y), Quat::from_rotation_y(-b.1.y.atan2(b.1.x))));
+        }
+    }
+    // what throws a shadow where rays are traced, the nearest first: crowns and trunks of trees, shelters, cabinets. See towns::rayed, which has the shapes. day: of the year
+    pub fn rayed(&self, eye: DVec2, half: f32, day: f32, most: usize, o: &mut Vec<(usize, [f32; 12], u32)>) {
+        let me = self.mine(eye);
+        let mut l: Vec<(f32, &(Kind, Thing))> = self.stands.all.iter().filter(|t| kit::crown(t.0).is_some() || kit::tall(t.0) > 1.0 && kit::footprint(t.0).max_element() > 0.3).map(|t| (Vec2::new(t.1.at[0], t.1.at[2]).distance(me), t)).filter(|t| t.0 < half).collect();
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, (kind, t)) in l {
+            let (x, z) = ((eye.x + (t.at[0] - me.x) as f64) as f32, (eye.y + (t.at[2] - me.y) as f64) as f32);
+            let mut put = |hx: f32, hz: f32, y0: f32, high: f32, turn: f32, tag: u32| { let (s, c) = turn.sin_cos(); o.push((0, [c * hx, 0.0, -s * hz, x, 0.0, high, 0.0, t.at[1] + y0, s * hx, 0.0, c * hz, z], tag)) };
+            match kit::crown(*kind) {
+                // (two boxes across one another are round enough for a shadow. Most leaves are outside of them, or they would lie in their own shadow; without
+                // leaves there is only the trunk: leaves_left in kit.wgsl)
+                Some((wide, low, high)) => {
+                    let (w, h, tag) = (wide * t.size, high - low, towns::ray_tag([0.05, 0.10, 0.03]));
+                    if (107.0..311.0).contains(&day) {
+                        put(w * 0.48, w * 0.48, (low + h * 0.18) * t.size, h * 0.64 * t.size, t.turn, tag);
+                        put(w * 0.42, w * 0.42, (low + h * 0.12) * t.size, h * 0.76 * t.size, t.turn + 0.785, tag);
+                    }
+                    put(0.13 * t.size, 0.13 * t.size, 0.0, low * t.size, t.turn, towns::ray_tag([0.10, 0.08, 0.06]));
+                }
+                // (its walls are glass)
+                None if *kind == Kind::Shelter => { let f = kit::footprint(*kind) * t.size; put(f.x, f.y, 2.4 * t.size, 0.1 * t.size, t.turn, towns::ray_tag([0.2, 0.2, 0.2])) }
+                None => { let f = kit::footprint(*kind) * t.size; put(f.x, f.y, 0.0, kit::tall(*kind) * t.size, t.turn, towns::ray_tag([0.2, 0.2, 0.2])) }
+            }
+            if o.len() + 3 > most {
+                break;
+            }
+        }
+    }
+}
+// what `rotate` does, undone
+trait Back {
+    fn back(self, p: Vec2) -> Vec2;
+}
+impl Back for Vec2 {
+    fn back(self, p: Vec2) -> Vec2 {
+        Vec2::new(self.x, -self.y).rotate(p)
+    }
+}
+
+// ---- how much of the sky the houses leave open over the ground: what makes a narrow street darker than a square
+const OPEN: f32 = 4.0;
+struct Open {
+    lo: Vec2,
+    n: (usize, usize),
+    px: Vec<[u16; 4]>,
+}
+fn open_sky(c: &City, level: &Level) -> Open {
+    let (lo, hi) = c.nodes.iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), n| (a.min(Vec2::new(n.at.0, n.at.1)), b.max(Vec2::new(n.at.0, n.at.1))));
+    let (lo, hi) = (((lo - 60.0) / OPEN).floor() * OPEN, hi + 60.0);
+    let n = ((hi - lo) / OPEN).ceil();
+    let n = (n.x as usize + 1, n.y as usize + 1);
+    // how high it is built on every square
+    let mut high = vec![0.0f32; n.0 * n.1];
+    for l in &c.lots {
+        let (s, co) = l.way.sin_cos();
+        let r = Vec2::new(l.half.0, l.half.1).length();
+        let (a, b) = ((Vec2::new(l.at.0 - r, l.at.1 - r) - lo) / OPEN, (Vec2::new(l.at.0 + r, l.at.1 + r) - lo) / OPEN);
+        for j in a.y.max(0.0) as usize..=(b.y.max(0.0) as usize).min(n.1 - 1) {
+            for i in a.x.max(0.0) as usize..=(b.x.max(0.0) as usize).min(n.0 - 1) {
+                let p = lo + Vec2::new(i as f32 + 0.5, j as f32 + 0.5) * OPEN - Vec2::new(l.at.0, l.at.1);
+                if (co * p.x + s * p.y).abs() <= l.half.0 && (-s * p.x + co * p.y).abs() <= l.half.1 {
+                    high[j * n.0 + i] = high[j * n.0 + i].max(l.storeys as f32 * l.high);
+                }
+            }
+        }
+    }
+    let at = |i: i32, j: i32| if i < 0 || j < 0 || i >= n.0 as i32 || j >= n.1 as i32 { 0.0 } else { high[j as usize * n.0 + i as usize] };
+    let mut o = vec![[0.0f32; 2]; n.0 * n.1];
+    let mut rows: Vec<(usize, &mut [[f32; 2]])> = o.chunks_mut(n.0).enumerate().collect();
+    worldsim::each(&mut rows, |(j, row)| {
+        for (i, v) in row.iter_mut().enumerate() {
+            if at(i as i32, *j as i32) > 0.0 {
+                *v = [-1.0, 0.0];
+                continue;
+            }
+            // sixteen ways, up to 110 m
+            let (mut sum, mut most) = (0.0, 0.0f32);
+            for k in 0..16 {
+                let d = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0);
+                let mut up = 0.0f32;
+                for r in [1.0f32, 2.0, 3.0, 4.5, 6.5, 9.0, 13.0, 19.0, 27.0] {
+                    let h = at((i as f32 + d.x * r).round() as i32, (*j as f32 + d.y * r).round() as i32);
+                    up = up.max(h / (r * OPEN - 1.0));
+                    if r < 8.0 {
+                        most = most.max(h);
+                    }
+                }
+                sum += 1.0 / (1.0 + up * up);
+            }
+            *v = [sum / 16.0, most];
+        }
+    });
+    // under the houses: what their walls have in front of them
+    for _ in 0..3 {
+        let was = o.clone();
+        for j in 0..n.1 as i32 {
+            for i in 0..n.0 as i32 {
+                let k = j as usize * n.0 + i as usize;
+                if was[k][0] < 0.0 {
+                    let l: Vec<[f32; 2]> = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)].iter().map(|d| (i + d.0, j + d.1)).filter(|p| p.0 >= 0 && p.1 >= 0 && p.0 < n.0 as i32 && p.1 < n.1 as i32).map(|p| was[p.1 as usize * n.0 + p.0 as usize]).filter(|v| v[0] >= 0.0).collect();
+                    if !l.is_empty() {
+                        o[k] = [l.iter().map(|v| v[0]).sum::<f32>() / l.len() as f32, l.iter().map(|v| v[1]).sum::<f32>() / l.len() as f32];
+                    }
+                }
+            }
+        }
+    }
+    let px = o.iter().enumerate().map(|(k, v)| {
+        let p = lo + Vec2::new((k % n.0) as f32 + 0.5, (k / n.0) as f32 + 0.5) * OPEN;
+        [half(v[0].max(0.0)), half(v[1]), half(level.at(p)), 0]
+    }).collect();
+    Open { lo, n, px }
+}
+// a number of 16 bits
+fn half(v: f32) -> u16 {
+    if v.abs() < 6.2e-5 {
+        return 0;
+    }
+    let b = v.to_bits();
+    ((b >> 16) & 0x8000) as u16 | ((((b >> 23) & 255) as i32 - 112).clamp(0, 31) as u16) << 10 | ((b >> 13) & 0x3ff) as u16
+}
+
+// ---- names, as the signs have them
+pub const NAME: (usize, usize) = (256, 56); // of one, in points
+fn names(gpu: &Gpu, l: &[String]) -> wgpu::TextureView {
+    let bold = ["C:/Windows/Fonts/seguisb.ttf", "C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
+    let font = bold.iter().chain(&ui_gpu::FONTS).find_map(|f| std::fs::read(f).ok()).and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok());
+    // (no higher than any card can have it)
+    let rows = l.len().div_ceil(8).clamp(1, 8192 / NAME.1);
+    let (w, h) = (NAME.0 * 8, (rows * NAME.1).next_multiple_of(64));
+    let mut px = vec![0u8; w * h];
+    for (k, s) in l.iter().enumerate().take(8 * (8192 / NAME.1)) {
+        let Some(f) = &font else { break };
+        let wide = |size: f32| s.chars().map(|c| f.metrics(c, size).advance_width).sum::<f32>();
+        let size = (34.0 * (NAME.0 as f32 - 22.0) / wide(34.0).max(1.0)).min(34.0);
+        let mut x = (NAME.0 as f32 - wide(size)) * 0.5;
+        let (ox, oy) = (k % 8 * NAME.0, k / 8 * NAME.1);
+        let base = NAME.1 as f32 * 0.5 + size * 0.36;
+        for c in s.chars() {
+            let (m, b) = f.rasterize(c, size);
+            let (gx, gy) = ((x + m.xmin as f32).round() as i32, (base - m.ymin as f32 - m.height as f32).round() as i32);
+            for j in 0..m.height as i32 {
+                for i in 0..m.width as i32 {
+                    let (a, e) = (gx + i, gy + j);
+                    if (0..NAME.0 as i32).contains(&a) && (0..NAME.1 as i32).contains(&e) {
+                        let p = &mut px[(oy + e as usize) * w + ox + a as usize];
+                        *p = (*p).max(b[(j * m.width as i32 + i) as usize]);
+                    }
+                }
+            }
+            x += m.advance_width;
+        }
+    }
+    // smaller ones for farther away, as long as the names stay apart
+    let mut levels = vec![(w, h, px)];
+    while levels.len() < 5 {
+        let (w, h, p) = levels.last().unwrap();
+        let (a, b) = (w / 2, h / 2);
+        let q = (0..a * b).map(|k| { let (x, y) = (k % a * 2, k / a * 2); ((p[y * w + x] as u32 + p[y * w + x + 1] as u32 + p[(y + 1) * w + x] as u32 + p[(y + 1) * w + x + 1] as u32) / 4) as u8 }).collect();
+        levels.push((a, b, q));
+    }
+    texture(gpu, "names of the city", wgpu::TextureFormat::R8Unorm, 1, &levels.iter().map(|l| (l.0, l.1, &l.2[..])).collect::<Vec<_>>())
+}
+// a picture with its smaller ones; each point takes so many bytes
+fn texture(gpu: &Gpu, label: &str, format: wgpu::TextureFormat, bytes: usize, levels: &[(usize, usize, &[u8])]) -> wgpu::TextureView {
+    let size = |l: &(usize, usize, &[u8])| wgpu::Extent3d { width: l.0 as u32, height: l.1 as u32, depth_or_array_layers: 1 };
+    let t = gpu.device.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: size(&levels[0]), mip_level_count: levels.len() as u32, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+    for (k, l) in levels.iter().enumerate() {
+        gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &t, mip_level: k as u32, origin: Default::default(), aspect: wgpu::TextureAspect::All }, l.2, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some((l.0 * bytes) as u32), rows_per_image: Some(l.1 as u32) }, size(l));
+    }
+    t.create_view(&Default::default())
+}
+
+// ---- the lamps, by squares
+const LAMPS: f32 = 16.0;
+fn lamp_squares(l: &[stands::Lamp]) -> ([f32; 4], Vec<u32>) {
+    let (lo, hi) = l.iter().fold((Vec2::ZERO, Vec2::ONE), |(a, b), l| { let p = Vec2::new(l.at[0], l.at[2]); (a.min(p - l.at[3]), b.max(p + l.at[3])) });
+    let lo = (lo / LAMPS).floor() * LAMPS;
+    let n = ((hi - lo).max_element() / LAMPS).ceil().max(1.0) as usize;
+    let mut cells: Vec<Vec<u32>> = vec![vec![]; n * n];
+    for (k, l) in l.iter().enumerate() {
+        let p = (Vec2::new(l.at[0], l.at[2]) - lo) / LAMPS;
+        let r = l.at[3] / LAMPS;
+        for j in (p.y - r).max(0.0) as usize..=((p.y + r) as usize).min(n - 1) {
+            for i in (p.x - r).max(0.0) as usize..=((p.x + r) as usize).min(n - 1) {
+                let near = p.clamp(Vec2::new(i as f32, j as f32), Vec2::new(i as f32 + 1.0, j as f32 + 1.0));
+                if near.distance(p) < r {
+                    cells[j * n + i].push(k as u32);
+                }
+            }
+        }
+    }
+    let mut o = vec![0u32; n * n + 1];
+    for (k, c) in cells.iter().enumerate() {
+        o[k] = o.len() as u32;
+        o.extend(c);
+    }
+    o[n * n] = o.len() as u32;
+    // (the end of one square is where the next begins)
+    ([lo.x, lo.y, LAMPS, n as f32], o)
+}
+
+// ---- on the card
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Uniform {
+    org: [f32; 4],
+    grid: [f32; 4],
+    sky: [f32; 4],
+}
+pub struct Drawn {
+    town: Arc<Town>,
+    kit: kit::Kit,
+    surfaces: Surfaces,
+    uniform: wgpu::Buffer,
+    lamps: wgpu::Buffer,
+    cells: wgpu::Buffer,
+    sky: wgpu::TextureView,
+    names: wgpu::TextureView,
+    ground: (wgpu::Buffer, wgpu::Buffer),
+    pieces: Vec<Piece>,
+    ways: wgpu::Buffer,
+    first: wgpu::Buffer,
+    shapes: (wgpu::Buffer, wgpu::Buffer),
+    things: wgpu::Buffer,
+    squares: Vec<(Vec3, f32, Range<u32>)>, // the things, by squares
+    list: Vec<(Kind, Vec3, f32)>,          // each with its place and size, in the order of `things`
+    pipe_ground: wgpu::RenderPipeline,
+    pipe_kit: wgpu::RenderPipeline,
+    pipe_kit_casc: wgpu::RenderPipeline,
+    pipe_kit_sun: wgpu::RenderPipeline,
+    bytes: u64,
+}
+// what is drawn together: the ball round it, its triangles
+struct Piece {
+    mid: Vec3,
+    wide: f32,
+    i: Range<u32>,
+}
+pub fn sources() -> [(&'static str, String); 2] {
+    let common = include_str!("city.wgsl");
+    [("city streets", format!("{common}\n{}", include_str!("streets.wgsl"))), ("city things", format!("{common}\n{}", include_str!("kit.wgsl")))]
+}
+fn entry(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry { binding, resource }
+}
+impl Drawn {
+    pub fn new(gpu: &Gpu, l: &Look3) -> Option<Drawn> {
+        let town = get()?;
+        let c = &town.city;
+        let d = &gpu.device;
+        let mut bytes = Surfaces::bytes();
+        let mut init = |label, data: &[u8], usage| { bytes += data.len() as u64; d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: if data.is_empty() { &[0u8; 64] } else { data }, usage }) };
+        // ---- the ground, by squares that lie beside one another
+        let m = &town.plan.mesh;
+        let square = |t: &[u32]| { let p = t.iter().map(|k| Vec3::from(m.v[*k as usize].at)).sum::<Vec3>() / 3.0; ((p.x / SQUARE).floor() as i32, (p.z / SQUARE).floor() as i32) };
+        let mut l3: Vec<(u32, [u32; 3])> = m.i.chunks(3).map(|t| (curve(square(t)), [t[0], t[1], t[2]])).collect();
+        l3.sort_by_key(|t| t.0);
+        let mut pieces: Vec<Piece> = vec![];
+        let mut at = 0u32;
+        for g in l3.chunk_by(|a, b| a.0 == b.0) {
+            let (lo, hi) = g.iter().flat_map(|t| t.1).map(|k| Vec3::from(m.v[k as usize].at)).fold((Vec3::MAX, Vec3::MIN), |a, p| (a.0.min(p), a.1.max(p)));
+            pieces.push(Piece { mid: (lo + hi) * 0.5, wide: (hi - lo).length() * 0.5, i: at..at + g.len() as u32 * 3 });
+            at += g.len() as u32 * 3;
+        }
+        // (points in the order they are asked for: the card has them at hand)
+        let mut order = vec![u32::MAX; m.v.len()];
+        let mut v: Vec<Vert> = Vec::with_capacity(m.v.len());
+        let i: Vec<u32> = l3.iter().flat_map(|t| t.1).map(|k| { let o = &mut order[k as usize]; if *o == u32::MAX { *o = v.len() as u32; v.push(m.v[k as usize]) } *o }).collect();
+        let ground = (init("city ground", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX), init("city ground triangles", bytemuck::cast_slice(&i), wgpu::BufferUsages::INDEX));
+        let told: Vec<Told> = c.streets.iter().zip(&town.plan.laid).enumerate().map(|(k, (s, l))| streets::told_street(s, l, k as u32)).chain(c.lots.iter().map(|l| streets::told_yard(l, c.year))).chain(c.areas.iter().enumerate().map(|(k, a)| streets::told_area(a, k as u32))).collect();
+        let ways = init("city ways", bytemuck::cast_slice(&told), wgpu::BufferUsages::STORAGE);
+        let first = init("city ways begin", bytemuck::cast_slice(&[c.streets.len() as u32, (c.streets.len() + c.lots.len()) as u32, 0, 0]), wgpu::BufferUsages::UNIFORM);
+        // ---- the things, by squares as well
+        let kit = kit::make();
+        let shapes = (init("city shapes", bytemuck::cast_slice(&kit.v), wgpu::BufferUsages::VERTEX), init("city shapes triangles", bytemuck::cast_slice(&kit.i), wgpu::BufferUsages::INDEX));
+        let (squares, list, all) = town.by_squares();
+        let things = init("city things", bytemuck::cast_slice(&all), wgpu::BufferUsages::STORAGE);
+        // ---- light
+        let (grid, cells) = lamp_squares(&town.stands.lamps);
+        let lamps = init("city lamps", bytemuck::cast_slice(&town.stands.lamps), wgpu::BufferUsages::STORAGE);
+        let cells = init("city lamp squares", bytemuck::cast_slice(&cells), wgpu::BufferUsages::STORAGE);
+        let open = open_sky(c, &town.level);
+        let sky = texture(gpu, "city sky", wgpu::TextureFormat::Rgba16Float, 8, &[(open.n.0, open.n.1, bytemuck::cast_slice(&open.px))]);
+        let names = names(gpu, &[&c.names[..], &stands::ADS.map(String::from)].concat());
+        let u = Uniform { org: [town.org.x as f32, 0.0, town.org.y as f32, 0.0], grid, sky: [open.lo.x, open.lo.y, 1.0 / (open.n.0 as f32 * OPEN), 1.0 / (open.n.1 as f32 * OPEN)] };
+        let uniform = init("city", bytemuck::bytes_of(&u), wgpu::BufferUsages::UNIFORM);
+        bytes += open.px.len() as u64 * 8 + (NAME.0 * NAME.1 * c.names.len()) as u64 * 4 / 3;
+        // ---- programs
+        let [street, thing] = sources().map(|(label, s)| shader(gpu, label, &s));
+        let pipe = |label: &str, m: &wgpu::ShaderModule, vs: &str, fs: Option<&str>, buffers: &[Option<wgpu::VertexBufferLayout>], depth: Option<wgpu::DepthStencilState>| {
+            let targets = [Some(l.fmt.into())];
+            let lit = fs.is_some_and(|f| !f.ends_with("_dark"));
+            d.render_pipe(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: None,
+                vertex: wgpu::VertexState { module: m, entry_point: Some(vs), compilation_options: Default::default(), buffers },
+                primitive: Default::default(),
+                depth_stencil: depth,
+                multisample: if lit { l.ms } else { Default::default() },
+                fragment: fs.map(|fs| wgpu::FragmentState { module: m, entry_point: Some(fs), compilation_options: Default::default(), targets: if lit { &targets } else { &[] } }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let dark = |bias| Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::Less), stencil: Default::default(), bias });
+        let ga = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Float32x2, 3 => Uint32];
+        let gb = [Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Vert>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ga })];
+        let ka = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm8x4, 3 => Unorm16x2];
+        let kb = [
+            Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<kit::Point>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ka }),
+            Some(wgpu::VertexBufferLayout { array_stride: 4, step_mode: wgpu::VertexStepMode::Instance, attributes: &wgpu::vertex_attr_array![4 => Uint32] }),
+        ];
+        let pipe_ground = pipe("city ground", &street, "vs_ground", Some("fs_ground"), &gb, l.depth.clone());
+        let pipe_kit = pipe("city things", &thing, "vs_kit", Some("fs_kit"), &kb, l.depth.clone());
+        let pipe_kit_casc = pipe("city things shadow", &thing, "vs_kit_casc", Some("fs_kit_dark"), &kb, dark(wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 }));
+        let pipe_kit_sun = pipe("city things near shadow", &thing, "vs_kit_sun", Some("fs_kit_dark"), &kb, dark(Default::default()));
+        Some(Drawn { town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
+    }
+    // is it still the one everybody walks in
+    pub fn stale(&self) -> bool {
+        get().is_none_or(|t| !Arc::ptr_eq(&t, &self.town))
+    }
+    // what all of it takes on the card
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+    // the light of the city: what every surface of it asks for (city.wgsl)
+    fn light(&self) -> Vec<wgpu::BindGroupEntry<'_>> {
+        let tv = wgpu::BindingResource::TextureView;
+        let mut l = vec![entry(300, self.uniform.as_entire_binding()), entry(301, self.lamps.as_entire_binding()), entry(302, self.cells.as_entire_binding()), entry(307, tv(&self.sky))];
+        l.extend(self.surfaces.entries());
+        l
+    }
+}
+impl Town {
+    // the things in the order they lie on the card, and which of them are in one square
+    fn by_squares(&self) -> (Vec<(Vec3, f32, Range<u32>)>, Vec<(Kind, Vec3, f32)>, Vec<Thing>) {
+        let mut l: Vec<(u32, u32)> = self.stands.all.iter().enumerate().map(|(k, t)| (curve(((t.1.at[0] / SQUARE).floor() as i32, (t.1.at[2] / SQUARE).floor() as i32)), k as u32)).collect();
+        l.sort_by_key(|t| t.0);
+        let mut o = vec![];
+        let mut at = 0;
+        for g in l.chunk_by(|a, b| a.0 == b.0) {
+            let (lo, hi) = g.iter().map(|t| Vec3::from(self.stands.all[t.1 as usize].1.at)).fold((Vec3::MAX, Vec3::MIN), |a, p| (a.0.min(p), a.1.max(p)));
+            o.push(((lo + hi) * 0.5, (hi - lo).length() * 0.5 + 11.0, at..at + g.len() as u32));
+            at += g.len() as u32;
+        }
+        let all = l.iter().map(|t| self.stands.all[t.1 as usize]);
+        (o, all.clone().map(|(k, t)| (k, t.at.into(), t.size)).collect(), all.map(|t| t.1).collect())
+    }
+}
+// squares that lie side by side get numbers side by side (Hilbert's curve), so that what is seen is few long stretches
+fn curve(c: (i32, i32)) -> u32 {
+    let (mut x, mut y) = ((c.0 + 512).clamp(0, 1023) as u32, (c.1 + 512).clamp(0, 1023) as u32);
+    let mut d = 0;
+    let mut s = 512;
+    while s > 0 {
+        let (rx, ry) = ((x & s > 0) as u32, (y & s > 0) as u32);
+        d += s * s * ((3 * rx) ^ ry);
+        if ry == 0 {
+            if rx == 1 {
+                (x, y) = (1023 - x, 1023 - y);
+            }
+            (x, y) = (y, x);
+        }
+        s /= 2;
+    }
+    d
+}
+
+// ---- a camera
+// which shape, from which place of the list, how many
+type Lot = (usize, u32, u32);
+#[derive(Default)]
+struct Seen {
+    ground: Vec<Range<u32>>,
+    things: Vec<Lot>,
+    casc: [Vec<Lot>; 3],
+}
+pub struct Eye {
+    ground: wgpu::BindGroup,
+    kit: wgpu::BindGroup,
+    kit_casc: Vec<wgpu::BindGroup>,
+    kit_sun: Vec<wgpu::BindGroup>,
+    suns: [wgpu::Buffer; 2],
+    which: wgpu::Buffer, // the things it sees, shape by shape
+    queue: wgpu::Queue,
+    seen: RefCell<Seen>,
+}
+// the four sides of what a camera sees; places are counted from it
+pub fn sides(vp: Mat4) -> [Vec4; 4] {
+    let r = vp.transpose();
+    [r.w_axis + r.x_axis, r.w_axis - r.x_axis, r.w_axis + r.y_axis, r.w_axis - r.y_axis].map(|p| p / p.truncate().length())
+}
+impl Eye {
+    pub fn new(gpu: &Gpu, c: &Drawn, l: &Look3) -> Eye {
+        let d = &gpu.device;
+        let ub = |label, data: &[u8]| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST });
+        let group = |p: &wgpu::RenderPipeline, e: &[wgpu::BindGroupEntry]| landmap::bind(d, &wgpu::BindGroupDescriptor { label: Some("city"), layout: &p.get_bind_group_layout(0), entries: e });
+        let g0 = entry(0, l.g.as_entire_binding());
+        let light = c.light();
+        let ground = group(&c.pipe_ground, &[&[g0.clone(), entry(320, c.ways.as_entire_binding()), entry(321, c.first.as_entire_binding())][..], &light, l.scene].concat());
+        let kit = group(&c.pipe_kit, &[&[g0.clone(), entry(308, wgpu::BindingResource::TextureView(&c.names)), entry(330, c.things.as_entire_binding())][..], &light.iter().filter(|e| e.binding != 304).cloned().collect::<Vec<_>>(), l.scene].concat());
+        // (leaves have holes in their shadow as well)
+        let dark: Vec<_> = light.iter().filter(|e| [300, 303, 305, 306].contains(&e.binding)).cloned().chain([g0, entry(330, c.things.as_entire_binding())]).collect();
+        let which: Vec<wgpu::Buffer> = (0..3u32).map(|k| ub("city cascade", bytemuck::cast_slice(&[k, 0, 0, 0]))).collect();
+        let kit_casc = which.iter().map(|w| group(&c.pipe_kit_casc, &[&dark[..], &[entry(309, w.as_entire_binding())]].concat())).collect();
+        let suns = [0, 1].map(|_| ub("city sun", &[0u8; 64]));
+        let kit_sun = suns.iter().map(|s| group(&c.pipe_kit_sun, &[&dark[..], &[entry(310, s.as_entire_binding())]].concat())).collect();
+        let which = d.create_buffer(&wgpu::BufferDescriptor { label: Some("city things seen"), size: (c.town.stands.all.len().max(16) * 4 * 4) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        Eye { ground, kit, kit_casc, kit_sun, suns, which, queue: gpu.queue.clone(), seen: Default::default() }
+    }
+    // what this camera sees. eye from the middle of the world, vp for places counted from it
+    pub fn pick(&self, c: &Drawn, eye: glam::DVec3, vp: Mat4, far: f32) {
+        let me = towns::off(c.town.org, DVec2::new(eye.x, eye.z));
+        let me = Vec3::new(me.x, eye.y as f32, me.y);
+        let sides = sides(vp);
+        let sees = |mid: Vec3, wide: f32| sides.iter().all(|s| s.dot((mid - me).extend(1.0)) > -wide);
+        let mut o = self.seen.borrow_mut();
+        o.ground.clear();
+        for p in c.pieces.iter().filter(|p| p.mid.distance(me) - p.wide < far && sees(p.mid, p.wide)) {
+            match o.ground.last_mut() {
+                Some(l) if l.end == p.i.start => l.end = p.i.end,
+                _ => o.ground.push(p.i.clone()),
+            }
+        }
+        // the things: near and far shapes, for the picture and for each map of the sun
+        let kinds = Kind::ALL.len();
+        let mut lists: Vec<Vec<u32>> = vec![vec![]; kinds * kit::LODS * 4];
+        for (mid, wide, r) in &c.squares {
+            let gap = mid.distance(me) - wide;
+            if gap > 2300.0f32.min(far) {
+                continue;
+            }
+            let seen = sees(*mid, *wide);
+            if !seen && gap > 450.0 {
+                continue;
+            }
+            for k in r.clone() {
+                let (kind, p, size) = c.list[k as usize];
+                let m = &c.kit.models[kind as usize];
+                let away = p.distance(me);
+                let lod = m.swap.iter().filter(|s| away > **s * size.max(0.5)).count();
+                if seen && away < m.reach * size.max(0.4) && sees(p, m.wide * size) {
+                    lists[kind as usize * kit::LODS + lod].push(k);
+                }
+                // small things have no shadow worth the work farther off
+                let long = [130.0f32, 260.0, 700.0];
+                let high = m.wide * size;
+                for (n, reach) in long.iter().enumerate() {
+                    if away < *reach && high > [0.0, 1.3, 5.0][n] {
+                        lists[(kinds * (n + 1) + kind as usize) * kit::LODS + lod.max(n)].push(k);
+                    }
+                }
+            }
+        }
+        let mut at = 0u32;
+        let mut put = |l: &[Vec<u32>], o: &mut Vec<Lot>| {
+            o.clear();
+            for (k, l) in l.iter().enumerate().filter(|l| !l.1.is_empty()) {
+                o.push((k, at, l.len() as u32));
+                at += l.len() as u32;
+            }
+        };
+        let n = kinds * kit::LODS;
+        put(&lists[..n], &mut o.things);
+        (0..3).for_each(|c| put(&lists[n * (c + 1)..n * (c + 2)], &mut o.casc[c]));
+        let flat: Vec<u32> = lists.concat();
+        if !flat.is_empty() {
+            self.queue.write_buffer(&self.which, 0, bytemuck::cast_slice(&flat));
+        }
+    }
+    fn things(&self, c: &Drawn, p: &mut wgpu::RenderPass, l: &[Lot]) {
+        p.set_vertex_buffer(0, c.shapes.0.slice(..));
+        p.set_vertex_buffer(1, self.which.slice(..));
+        p.set_index_buffer(c.shapes.1.slice(..), wgpu::IndexFormat::Uint32);
+        for (k, at, n) in l {
+            let (a, b) = c.kit.models[k / kit::LODS].lods[k % kit::LODS];
+            p.draw_indexed(a..a + b, 0, *at..at + n);
+        }
+    }
+    pub fn draw(&self, c: &Drawn, p: &mut wgpu::RenderPass) {
+        let o = self.seen.borrow();
+        if !o.things.is_empty() {
+            p.set_pipeline(&c.pipe_kit);
+            p.set_bind_group(0, &self.kit, &[]);
+            self.things(c, p, &o.things);
+        }
+        if !o.ground.is_empty() {
+            p.set_pipeline(&c.pipe_ground);
+            p.set_bind_group(0, &self.ground, &[]);
+            p.set_vertex_buffer(0, c.ground.0.slice(..));
+            p.set_index_buffer(c.ground.1.slice(..), wgpu::IndexFormat::Uint32);
+            o.ground.iter().for_each(|r| p.draw_indexed(r.clone(), 0, 0..1));
+        }
+    }
+    // into a cascade of the shadow maps
+    pub fn shade(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
+        let o = self.seen.borrow();
+        if !o.casc[k].is_empty() {
+            p.set_pipeline(&c.pipe_kit_casc);
+            p.set_bind_group(0, &self.kit_casc[k], &[]);
+            self.things(c, p, &o.casc[k]);
+        }
+    }
+    // into a map of the sun at close range (see towns::Homes::cast)
+    pub fn sun(&self, q: &wgpu::Queue, k: usize, m: Mat4) {
+        q.write_buffer(&self.suns[k], 0, bytemuck::cast_slice(&m.to_cols_array()));
+    }
+    pub fn cast(&self, c: &Drawn, p: &mut wgpu::RenderPass, k: usize) {
+        let o = self.seen.borrow();
+        if !o.casc[0].is_empty() {
+            p.set_pipeline(&c.pipe_kit_sun);
+            p.set_bind_group(0, &self.kit_sun[k], &[]);
+            self.things(c, p, &o.casc[0]);
+        }
+    }
+    // what the last picture took: how many draws, how many triangles
+    pub fn counted(&self, c: &Drawn) -> (u32, u64) {
+        let o = self.seen.borrow();
+        let things = |l: &[Lot]| l.iter().map(|(k, _, n)| c.kit.models[k / kit::LODS].lods[k % kit::LODS].1 as u64 / 3 * *n as u64).sum::<u64>();
+        ((o.ground.len() + o.things.len()) as u32, o.ground.iter().map(|r| (r.len() / 3) as u64).sum::<u64>() + things(&o.things))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // across a street and along it there is ground everywhere, with a step at the kerb that anybody can take
+    #[test]
+    fn feet_and_things() {
+        look::test_land();
+        let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0));
+        let at = |p: Vec2| t.floor(p).unwrap_or_else(|| panic!("no ground at {p:?}"));
+        let steps = |from: Vec2, to: Vec2| {
+            let n = (from.distance(to) / 0.05) as usize;
+            (0..n).map(|k| at(from.lerp(to, k as f32 / n as f32))).collect::<Vec<_>>().windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max)
+        };
+        // over a street away from its crossings, over all the stripes there are, and through the middle of a crossing
+        let (kerb, open) = (steps(Vec2::new(60.0, -60.0), Vec2::new(60.0, -28.0)), steps(Vec2::new(-20.0, -44.0), Vec2::new(20.0, -44.0)));
+        let stripes: Vec<f32> = t.city.streets.iter().zip(&t.plan.laid).flat_map(|(s, l)| (0..2).filter_map(|e| l.stripes(e)).map(move |(a, b)| { let u = s.half + s.pave - 0.1; (streets::place(s, -u, (a + b) * 0.5), streets::place(s, u, (a + b) * 0.5)) })).map(|(a, b)| steps(a, b)).collect();
+        let let_down = stripes.iter().copied().fold(0.0, f32::max);
+        println!("the kerb {kerb:.3} m, let down {let_down:.3} m at {} places, on the crossing {open:.3} m", stripes.len());
+        assert!((0.11..0.16).contains(&kerb) && stripes.len() > 20 && let_down < 0.05 && open < 0.02);
+        // what stands there is in the way of people, of rays from above and from far beside it, and of falling things
+        let (k, one) = t.stands.all.iter().enumerate().find(|(_, c)| c.0 == Kind::Cabinet).expect("a cabinet");
+        let p = Vec2::new(one.1.at[0], one.1.at[2]);
+        let y = at(p);
+        assert!(t.out(p + Vec2::new(0.1, 0.0), y, 0.25, 1.8, 0.35).length() > 0.3, "somebody stands in a cabinet");
+        let high = kit::tall(Kind::Cabinet) * one.1.size;
+        assert!(t.hit(Vec3::new(p.x, y + 5.0, p.y), Vec3::NEG_Y, 20.0).is_some_and(|d| (d - 5.0 + high).abs() < 0.1));
+        let mut boxes = vec![];
+        t.boxes(world::to_local2(t.org + p.as_dvec2()), 3.0, &mut boxes);
+        assert!(boxes.iter().any(|b| (b.0.y + b.1.y - t.body(k as u32).4).abs() < 0.01));
+        // a ray along the pavement, from three squares away
+        let way = Vec2::from_angle(one.1.turn);
+        let far = [way, -way].map(|w| { let a = p + w * 25.0; t.hit(Vec3::new(a.x, y + 0.5, a.y), Vec3::new(-w.x, 0.0, -w.y), 40.0) });
+        assert!(far.iter().all(|d| d.is_some_and(|d| d < 25.0)), "{far:?}");
+        assert!((t.top(p, y + 3.0).unwrap() - t.body(k as u32).4).abs() < 0.01 && (t.top(p, y + 0.3).unwrap() - y).abs() < 0.01);
+    }
+    // Whoever is set down in the city stands on it, not on the land under it, and it is what it looks like
+    #[test]
+    fn set_down_on_a_pavement() {
+        look::test_land();
+        let t = Town::new(City::sample(), DVec2::new(1000.0, 1000.0));
+        let (mut n, mut high) = (0, 0);
+        for (s, l) in t.city.streets.iter().zip(&t.plan.laid).filter(|s| s.0.pave > 1.0 && s.1.to - s.1.from > 12.0) {
+            for (k, x) in (0..4).flat_map(|k| [-1.0f32, 1.0].map(|x| (k, x))) {
+                let v = l.from + (l.to - l.from) * (0.3 + 0.13 * k as f32);
+                let put = |u: f32| { let q = world::to_local2(t.org + streets::place(s, u, v).as_dvec2()); Vec3::new(q.x, t.stood(q), q.y) };
+                let (p, r) = (put(x * (s.half + s.pave * 0.5)), put(x * s.half * 0.3));
+                let land = world::terrain_h(p.x, p.z);
+                let up = t.level.at(t.mine(world::to_abs2(Vec2::new(p.x, p.z))));
+                assert!(p.y >= land && (p.y - up - streets::STEP).abs() < 0.06, "set down at {} where the pavement is at {up} and the land at {land}", p.y);
+                assert_eq!(t.under(p), Some(Under::Flags));
+                assert!(matches!(t.under(r), Some(Under::Asphalt | Under::Setts)) && t.under(r + Vec3::Y).is_none());
+                (n, high) = (n + 1, high + (p.y > land + 0.5) as usize);
+            }
+        }
+        println!("{n} places on pavements, {high} of them more than half a metre over the land");
+        assert!(n >= 100);
+    }
+}
