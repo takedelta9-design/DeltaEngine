@@ -5089,14 +5089,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             Default::default()
                         }
                     };
-                    let (turned, now) = (self.folk.pace.turned(), self.folk.pace.now());
+                    let (turned, pace) = (self.folk.pace.turned(), self.folk.pace.now());
                     if turned {
                         self.both(|a| a.me.fade = 1.0);
                         self.sun_t = 0.0;
                     }
-                    if let (true, Some(r)) = (turned || !now.walks(), &self.r) {
+                    if let (true, Some(r)) = (turned || !pace.walks(), &self.r) {
                         // (the date goes on, the weather stays as it is: it would only flicker)
-                        self.wild.days(r, came.hours / 24.0, now != pace::Pace::Years);
+                        self.wild.days(r, came.hours / 24.0, pace != pace::Pace::Years);
                     } else if came.hours > 0.0 {
                         self.wild.hours += came.hours;
                         self.sun_t = self.sun_t.min(0.1);
