@@ -642,6 +642,7 @@ impl Book {
         (c(0) as i32, c(1), c(2), c(3), c(4))
     }
     // who married on a day that has been
+    #[cfg(test)]
     pub fn wed_on(&self, day: i32) -> Vec<(u32, u32)> {
         // (they lie in order)
         let c = &self.d[self.at.event..self.at.event + self.events];

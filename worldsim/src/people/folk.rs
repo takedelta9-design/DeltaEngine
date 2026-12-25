@@ -69,10 +69,6 @@ impl Book {
     pub fn is_woman(&self, p: u32) -> bool {
         self.woman(p)
     }
-    // which of the peoples that came from far away they belong to
-    pub fn folk_of(&self, p: u32) -> u32 {
-        self.pe(8, p) >> 8 & 255
-    }
     pub fn family_of(&self, p: u32) -> u32 {
         self.pe(0, p) >> 16
     }

@@ -571,15 +571,15 @@ It does not show what a picture looks like.
 - `Sim::year` is one year: `hardship` (bad harvests, fire, floods), `spread` (sickness, day by day), `deaths`, `weddings`, `births`, `moves`, `ships`, `settle` (a group founds a new place), `empty`, `roads`, `work`.
   `count` works out how many a place can feed (`room`): fields within 3.2 km, fish, and for the city whoever works for people elsewhere (`grows.rs`).
 - Years are counted from 1 inside; `book::ad(day)` and `said(year)` give the one people read (1727 and later), `book::year(day)` the one counted from 1.
-- Every person has a day for everything (`busy`: the next thing comes after the last). One thread, one `Rng`: the same seed gives the same people. Keep it so.
+- Every person has a day for everything (`busy`: the next thing comes after the last). The same seed gives the same people, on any number of threads: whoever leaves something to chance throws the dice of somebody (`Sim::dice(what, key, year)`). Keep it so.
 - One region: the place where a town does best (fields, a river or the sea, level land) not too far from the start. In it one city and some ten villages.
 - Paths (`link`): the easiest way on foot over a grid of 256 m, cheaper where somebody has walked before; so they join by themselves.
 - **Work** (`trades.rs`: the wares and kinds of business with all their numbers; `work.rs`). Once a year: who takes over from whom, who stops, then `market` (what every place needs, makes and sends along its
   paths; prices move towards what is missing), `sizes` (profit, so more or fewer people, or the end), hiring, and new businesses where a price is good. Change numbers in `trades.rs` only, then read the shares
-  of work in the report: about 45 % on the land at first, 5 to 8 % in year 300.
+  of work in the report: about 45 % on the land at first, 5 to 8 % in 2026.
 - **Sickness** (`ills.rs`): `GERMS` has how each is passed on (home, work, school, street, road), how long until it shows, how long it lasts, whom it kills, who is safe afterwards. `spread` goes through the days
   on which somebody is ill; each case keeps who gave it, where and when.
-- **Where everything stands** (laid out when the 300 years are over, so it changes nothing that happens). `ground.rs` is the exact shape of the land, the one the game stands on (`world.rs` only passes it on): whoever
+- **Where everything stands in the villages** (laid out when the last year before the game is over, so it changes nothing that happens; the city has its own, below). `ground.rs` is the exact shape of the land, the one the game stands on (`world.rs` only passes it on): whoever
   builds asks it, not the coarse maps. `roads.rs`: each piece of a path finds its way on that ground (`walk`), is cut where it crosses water (`cut`: a bridge up to 150 m, else a ferry; `one_water` counts pieces
   that hang together as one). `town.rs`: streets along those ways, houses in rows at them, `Taken` keeps them off one another, off streets, paths and water; `faults` and `report` count what went wrong: 0 of each.
   Whether a way is dry is asked every quarter of a metre (`Land::dry`): a brook is 4 to 6 m wide and a step of a street 26 m, so a few places on it miss the water.
@@ -588,6 +588,15 @@ It does not show what a picture looks like.
   (children older than their mothers, partners under two roofs ...): it has to say "everything fits together".
 - In the game `Watch::looks` asks for a picture of every year and `Watch::wait` lets the window keep up. `making_people.bin` has every tenth for the loading screen. With somebody watching, up to eight
   sicknesses are shown in twelve pictures each.
+
+- **Where the next thing goes.** Each of these has one place, and nothing else has to know of it:
+  - something to make or to sell, or a kind of shop: a line in `WARES` or `TRADES` (`trades.rs`; worlds of before are made anew then); how much room its people need in the city and in what kind of house it may be: `per` and `suits` in `city/rooms.rs`.
+    It finds its rooms or its lot by itself then, in every year.
+  - a job with its work, dangers and how one learns it: a card, a file in `worldsim/jobs/` (`docs/JOBS.md`), no code.
+  - a sickness: a line in `GERMS` (`ills.rs`). A kind of building: a number and a line in `size` (`city/build.rs`), and whoever asks for it (`rooms.rs` for work, `build.rs` for homes, `renew.rs` for what belongs to all).
+  - something that happens to people every year: a step of its own in `Sim::year`, in a file of its own like `fires.rs`; what it leaves goes into `news`, `events`, `deals` or `lives`, and `book.rs` tells of it. What it has to remember is a field of `Sim`, named in `keep.rs` too.
+  - something the player does: into `did` or `fell`, or a list beside them (`living.rs`).
+  - whatever cannot be: a line in `sane.rs`, which holds a finished world against it.
 
 ### The city (2026-12-25; `worldsim/src/city.rs`, `worldsim/src/city/`, `people/grows.rs`, `people/settled.rs`)
 - **What hangs on what.** `city.rs` is the finished plan as everybody else reads it (`city.bin`: streets, crossings, buildings, units, areas). `city/` is the town as it grows, a part of the simulation (`Sim::town`, kept in `living.bin`):
