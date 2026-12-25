@@ -23,7 +23,7 @@ const NO: u16 = u16::MAX;
 const WORKDAYS: f32 = 250.0; // a year's earnings are so many days' pay
 const KEPT: usize = 8; // memories of one person
 const DEEP: u8 = 5; // so many things may follow from each other within one year
-const DECADES: usize = YEARS as usize / 10 + 1; // the last one is for all the years after those of history
+const DECADES: usize = YEARS as usize / 10 + 1; // the last one is for all the years after 2016
 
 #[derive(Clone, Copy)]
 pub struct Memory { pub feel: u8, pub of: u8, pub by: f32, pub day: i32, pub what: u32 }
@@ -347,7 +347,7 @@ impl Lives {
     }
 }
 // among whom something turns up: all there ever were, as far as they are still there, and which of the three counts in `old` is theirs; or these
-enum Of<'a> { All(&'a [bool], usize), Each(&'a [u32]) }
+enum Of<'a> { All(&'a [(u32, u32)]), Each(&'a [u32]) }
 impl Sim<'_> {
     // Where somebody stands in a row that is mixed anew every year. Who is picked out of it by a number stays the same when others come or go
     fn stands(&self, p: u32) -> u32 {
@@ -877,13 +877,13 @@ impl Sim<'_> {
             }
         }
     }
-    // Things that turn up by themselves. The gaps between them are thrown, not each home and each day: the more seldom, the cheaper
+    // Things that turn up by themselves. For most of them it is thrown when it comes, and in most years that is not at all
     fn turns_up(&self, c: &'static Cards, hands: &[Vec<u32>], out: &mut Vec<Call>) {
-        // by their number among all there ever were, so that whoever is gone leaves a gap and nobody moves up
-        let alive: Vec<bool> = self.all.iter().map(|p| p.died == ALIVE).collect();
-        let homes: Vec<bool> = self.homes.iter().map(|h| h.to == ALIVE && !h.who.is_empty()).collect();
-        let firms: Vec<bool> = self.firms.iter().map(|f| f.to == ALIVE && f.owner != NONE).collect();
-        let places: Vec<bool> = self.places.iter().map(|p| p.to == ALIVE && p.pop > 0).collect();
+        // each throws for itself, by its key: so nothing changes for anybody because somebody else has come or gone
+        let alive: Vec<(u32, u32)> = self.living.iter().map(|p| (*p, &self.all[*p as usize])).filter(|p| p.1.died == ALIVE).map(|p| (p.0, p.1.key)).collect();
+        let homes: Vec<(u32, u32)> = self.homes.iter().enumerate().filter(|h| h.1.to == ALIVE && !h.1.who.is_empty()).map(|h| (h.0 as u32, h.1.key)).collect();
+        let firms: Vec<(u32, u32)> = self.firms.iter().enumerate().filter(|f| f.1.to == ALIVE && f.1.owner != NONE).map(|f| (f.0 as u32, f.1.key)).collect();
+        let places: Vec<(u32, u32)> = (0..self.places.len() as u32).filter(|p| { let p = &self.places[*p as usize]; p.to == ALIVE && p.pop > 0 }).map(|p| (p, p)).collect();
         let nc = c.all.len();
         let start = self.now();
         let speaks = |h: u32| { let w = &self.homes[h as usize].who; w.iter().copied().find(|p| self.age(*p, start) >= 18.0).unwrap_or(w[0]) };
@@ -922,24 +922,17 @@ impl Sim<'_> {
                 out.push(Call { day, card: ci as u16, nth: nth as u16, danger, on, because: NONE, deep: 0, by: NONE, since: NONE as i32 });
             };
             match l {
-                Of::All(there, which) => {
-                    let old = self.old.get(which).map_or(there.len(), |n| there.len().min(*n));
-                    let mut d = self.dice(self.lives.keys[all], NONE, self.year);
-                    let mut x = gap(&mut d);
-                    while x < old as f64 {
-                        if there[x as usize] {
-                            see(x as u32, x.fract() as f32, &mut self.dice(self.lives.keys[all] ^ 0xa11, d.next() as u32, self.year));
-                        } else {
-                            d.next();
+                Of::All(there) => {
+                    // nearly all of them see nothing of it this year: that is the first throw
+                    let none = (-most).exp();
+                    for (k, key) in there {
+                        let mut d = self.dice(self.lives.keys[all] ^ 0x2e3, *key, self.year);
+                        if 1.0 - d.clone().f() <= none {
+                            continue;
                         }
-                        x += gap(&mut d);
-                    }
-                    for k in (old..there.len()).filter(|k| there[*k]) {
-                        let key = [self.all.get(k).map(|x| x.key), self.homes.get(k).map(|x| x.key), self.firms.get(k).map(|x| x.key)][which].unwrap_or(0);
-                        let mut d = self.dice(self.lives.keys[all] ^ 0x2e3, key, self.year);
                         let mut x = gap(&mut d);
                         while x < 1.0 {
-                            see(k as u32, x as f32, &mut d);
+                            see(*k, x as f32, &mut d);
                             x += gap(&mut d);
                         }
                     }
@@ -962,10 +955,10 @@ impl Sim<'_> {
             for (n, w) in card.works.iter().enumerate().filter(|w| w.1.when == 0 && open(w.1.years)) {
                 let here = |o: &On| self.fits(w.at, w.around, w.to, o);
                 match w.to {
-                    To::Person => throw(out, Of::All(&alive, 0), ci, n, false, w.rate, w.season, &w.more, &here, &|p| self.on(p)),
-                    To::Home => throw(out, Of::All(&homes, 1), ci, n, false, w.rate, w.season, &w.more, &here, &|h| self.on(speaks(h))),
-                    To::Firm => throw(out, Of::All(&firms, 2), ci, n, false, w.rate, w.season, &w.more, &here, &|f| { let f_ = &self.firms[f as usize]; On { firm: f, place: f_.place, ..self.on(f_.owner) } }),
-                    To::Place => throw(out, Of::All(&places, 3), ci, n, false, w.rate, w.season, &w.more, &here, &|p| On::place(p)),
+                    To::Person => throw(out, Of::All(&alive), ci, n, false, w.rate, w.season, &w.more, &here, &|p| self.on(p)),
+                    To::Home => throw(out, Of::All(&homes), ci, n, false, w.rate, w.season, &w.more, &here, &|h| self.on(speaks(h))),
+                    To::Firm => throw(out, Of::All(&firms), ci, n, false, w.rate, w.season, &w.more, &here, &|f| { let f_ = &self.firms[f as usize]; On { firm: f, place: f_.place, ..self.on(f_.owner) } }),
+                    To::Place => throw(out, Of::All(&places), ci, n, false, w.rate, w.season, &w.more, &here, &|p| On::place(p)),
                 }
             }
             if card.dangers.is_empty() {
@@ -1110,8 +1103,8 @@ impl Sim<'_> {
             // nobody comes: by themselves, or not at all
             let t = &mut self.lives.tally[all][dec];
             (t.poor, t.afraid) = (t.poor + poor as u32, t.afraid + afraid as u32);
-            // while the game is played what comes of it waits as long as they do: until then somebody may still see to it
-            if self.year > YEARS && w.wait >= 1.0 && on.person != NONE {
+            // what comes of it waits as long as they do: until then somebody may still see to it
+            if w.wait >= 1.0 && on.person != NONE {
                 let mut wait = Call { day: call.day + w.wait.min(WAITS) as i32, since: call.day, on, ..call.clone() };
                 let (by, and) = self.named(&w.names, on.person, &on);
                 let text = self.lives.text(&w.says);
@@ -1142,7 +1135,7 @@ impl Sim<'_> {
             let m = &mut self.lives.minds[p as usize];
             let from = m.till.max(start);
             (m.load, m.till) = (m.load + days, from + days * YEAR as f32 / WORKDAYS);
-            if self.year > YEARS && on.home != NONE && super::homes::mends(w) {
+            if on.home != NONE && super::homes::mends(w) {
                 let to = m.till.ceil() as i32;
                 self.lives.stints.push(super::ahead::Stint { who: p, home: on.home, card: ci as u32, from: from as i32, to });
             }
@@ -1623,7 +1616,7 @@ impl Sim<'_> {
             l.sort_by(f32::total_cmp);
             o += &format!("  # {:16}{}\n", FACTS[k], [0.01, 0.1, 0.5, 0.9, 0.99].map(|q| format!(" {:9.3}", l[((l.len() - 1) as f32 * q) as usize])).concat());
         }
-        let grown: Vec<&Mind> = self.living.iter().filter(|p| self.age(**p, YEARS * YEAR) >= 18.0).map(|p| &self.lives.minds[*p as usize]).collect();
+        let grown: Vec<&Mind> = self.living.iter().filter(|p| self.age(**p, self.now() + YEAR) >= 18.0).map(|p| &self.lives.minds[*p as usize]).collect();
         let share = |f: &dyn Fn(&&&Mind) -> bool| grown.iter().filter(f).count() as f32 / grown.len().max(1) as f32 * 100.0;
         o += &format!("of all grown-ups: {}; {:.1} % lame, {:.1} memories each; {} things written down\n", super::jobs::FEELINGS.iter().enumerate().map(|(i, f)| format!("{:.1} % deep in {f}", share(&|m| m.feel[i] > 0.4))).collect::<Vec<_>>().join(", "), share(&|m| m.lame > 0.4), grown.iter().map(|m| m.mem.len()).sum::<usize>() as f32 / grown.len().max(1) as f32, self.lives.past.len());
         o

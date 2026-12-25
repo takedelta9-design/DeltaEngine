@@ -258,16 +258,27 @@ fn one_water(roads: &mut [Road]) {
 }
 // Every path, and for every place the ways that lead out of it, from its middle on, some kilometres far
 // `door`: where one that leads that way begins
-pub(super) fn lay(land: &Land, places: &[Place], links: &[Link], door: &dyn Fn(u32, P) -> P) -> (Vec<Road>, Vec<Vec<Vec<P>>>) {
+pub(super) fn lay(land: &Land, places: &[Place], links: &[Link], known: usize, there: &[Road], door: &dyn Fn(u32, P) -> P) -> (Vec<Road>, Vec<Vec<Vec<P>>>) {
     struct Piece { from: i32, load: f32, between: bool }
     let mut pieces: BTreeMap<(u32, u32), Piece> = BTreeMap::new();
     let mut at: BTreeMap<u32, P> = BTreeMap::new();
     let mut next: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     let mut fixed: HashSet<u32> = HashSet::new();
+    let side = |w: &[u32]| (w[0].min(w[1]), w[0].max(w[1]));
+    let old: HashSet<(u32, u32)> = links[..known].iter().flat_map(|l| l.cells.windows(2).map(side)).collect();
+    // where one of them joins a road that is there it does so on it
+    for c in links[..known].iter().flat_map(|l| &l.cells) {
+        let p = middle(*c as usize, R);
+        if let Some(q) = there.iter().flat_map(|r| [r.a, r.b]).min_by(|a, b| far(*a, p).total_cmp(&far(*b, p))) {
+            at.insert(*c, q);
+            fixed.insert(*c);
+        }
+    }
+    let links = &links[known..];
     for l in links {
         let between = places[l.a as usize].region != places[l.b as usize].region;
-        for w in l.cells.windows(2) {
-            let p = pieces.entry((w[0].min(w[1]), w[0].max(w[1]))).or_insert(Piece { from: l.from, load: 0.0, between: false });
+        for w in l.cells.windows(2).filter(|w| !old.contains(&side(w))) {
+            let p = pieces.entry(side(w)).or_insert(Piece { from: l.from, load: 0.0, between: false });
             (p.from, p.load, p.between) = (p.from.min(l.from), p.load + l.load, p.between || between);
         }
         l.cells.iter().for_each(|c| { at.entry(*c).or_insert(middle(*c as usize, R)); });
@@ -309,7 +320,7 @@ pub(super) fn lay(land: &Land, places: &[Place], links: &[Link], door: &dyn Fn(u
             }
             let mut way = vec![(0.0, 0.0)];
             for w in cells.windows(2).take(15) {
-                let l = &lines[of[&(w[0].min(w[1]), w[0].max(w[1]))]];
+                let Some(l) = of.get(&side(w)).map(|k| &lines[*k]) else { break };
                 let put = |q: &P| to(places[place as usize].at, *q);
                 if w[0] < w[1] { way.extend(l[1..].iter().map(put)) } else { way.extend(l[..l.len() - 1].iter().rev().map(put)) }
             }

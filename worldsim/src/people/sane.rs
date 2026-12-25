@@ -27,7 +27,7 @@ fn what_a_day_brings_comes_true() {
     let Ok(w) = std::env::var("WORLD") else { return };
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let Some(mut l) = crate::people::living::Living::read(Path::new(&w), Path::new(&library)) else { return println!("SKIPPED: no living.bin") };
-    let first = crate::people::YEARS * YEAR;
+    let first = l.new_year();
     let mut open: HashMap<(u32, u32), crate::people::ahead::Site> = HashMap::new();
     let mut seen = [0; 6];
     let days: Vec<i32> = std::env::var("AHEAD").unwrap_or("165,166,190,330,366,400".into()).split(',').filter_map(|d| d.parse().ok()).collect();
@@ -94,7 +94,7 @@ fn a_deed_changes_what_comes() {
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let living = || crate::people::living::Living::read(w, Path::new(&library));
     let Some(mut l) = living() else { return println!("SKIPPED: no living.bin") };
-    let first = crate::people::YEARS * YEAR;
+    let first = l.new_year();
     let day = first + 165;
     let a = l.book(day).unwrap();
     let open = &a.past.as_ref().unwrap().open;
@@ -158,7 +158,7 @@ fn a_death_leaves_a_gap() {
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let living = || crate::people::living::Living::read(w, Path::new(&library));
     let Some(mut l) = living() else { return println!("SKIPPED: no living.bin") };
-    let first = crate::people::YEARS * YEAR;
+    let first = l.new_year();
     let many = |v: &str, n: usize| std::env::var(v).ok().and_then(|m| m.parse().ok()).unwrap_or(n);
     let day = first + many("DAY", 165) as i32;
     let days = [day + 1, day + 40, first + 365, first + 730];

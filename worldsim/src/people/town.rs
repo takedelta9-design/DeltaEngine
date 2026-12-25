@@ -146,7 +146,32 @@ impl Land {
 pub struct Plan {
     pub plots: Vec<Plot>,
     pub streets: Vec<(P, P, i32)>, // from, to; since which day
-    pub wide: f32,
+    pub wide: f32, // as far as it has come
+    far: f32,      // and as far as there is ground kept for it
+    at: Vec<u32>,  // for every plot the step of a street it is at
+    steps: Vec<(u32, i32)>, // every step: the one before it, and since when it is there
+    of: Vec<u32>,  // for every piece of a street its step
+}
+// nobody has built there yet, so there is no street either
+pub(super) const LATER: i32 = ALIVE - 1;
+impl Plan {
+    // a plot is taken: the street to it is there from then on, if it was not before
+    fn opens(&mut self, plot: usize, day: i32) {
+        let mut k = self.at.get(plot).copied().unwrap_or(NONE);
+        while k != NONE && self.steps[k as usize].1 > day {
+            self.steps[k as usize].1 = day;
+            k = self.steps[k as usize].0;
+        }
+    }
+    fn dated(&mut self) {
+        for (s, k) in self.streets.iter_mut().zip(&self.of) {
+            s.2 = self.steps[*k as usize].1;
+        }
+    }
+    // how far it reaches, with everything up to that plot
+    fn reach(&self, mid: P, plots: usize) -> f32 {
+        self.plots.iter().take(plots).map(|p| { let d = to(mid, p.at); d.0.hypot(d.1) + 20.0 }).fold(60.0, f32::max).min(self.far)
+    }
 }
 // one step of a street for every 26 m of a path, and the corners between the steps
 struct Out {
@@ -372,7 +397,10 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
         }
     }
     let mut plots = Vec::with_capacity(need.len());
-    let mut day: Vec<Vec<i32>> = streets.iter().map(|s| vec![ALIVE; s.pts.len()]).collect();
+    // all steps of all streets in one row
+    let from: Vec<usize> = streets.iter().scan(0, |n, s| { *n += s.pts.len(); Some(*n - s.pts.len()) }).collect();
+    let steps: Vec<(u32, i32)> = streets.iter().enumerate().flat_map(|(k, s)| { let from = &from; (0..s.pts.len()).map(move |i| (if i > 1 { (from[k] + i - 1) as u32 } else if s.of.0 < k { (from[s.of.0] + s.of.1) as u32 } else { NONE }, ALIVE)) }).collect();
+    let mut plan = Plan { plots: vec![], streets: vec![], wide, far: wide, at: vec![], steps, of: vec![] };
     let mut first = 0;
     for (half, since) in need {
         while first < sites.len() && sites[first].gone {
@@ -397,8 +425,8 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
             Some((k, p)) => {
                 let s = &mut sites[k];
                 s.gone = true;
-                let d = &mut day[s.street][s.step];
-                *d = (*d).min(*since);
+                plan.at.push((from[s.street] + s.step) as u32);
+                plan.opens(plan.at.len() - 1, *since);
                 own.build(p);
                 plots.push(p);
             }
@@ -410,33 +438,22 @@ fn lay(land: &Land, mid_: P, h: u32, need: &[((f32, f32), i32)], ways: &[Out], t
                 let p = (0..60_000u32).map(spot).find(|p| own.room(p) && taken.room(p) && land.bears(p)).or_else(|| cramped.then(|| spot(plots.len() as u32)))?;
                 own.build(p);
                 plots.push(p);
+                plan.at.push(NONE);
             }
         }
     }
-    // a piece of a street is there from the day on which the first plot at it or behind it was taken
-    for s in (0..streets.len()).rev() {
-        for i in (0..day[s].len() - 1).rev() {
-            day[s][i] = day[s][i].min(day[s][i + 1]);
-        }
-        let (of, at) = streets[s].of;
-        if of < s {
-            day[of][at] = day[of][at].min(day[s][0]);
-        }
-    }
-    // (what came in from a side street counts for the steps before it as well)
-    for d in &mut day {
-        for i in (0..d.len() - 1).rev() {
-            d[i] = d[i].min(d[i + 1]);
+    // a piece of a street is there from the day on which the first plot at it or behind it was taken. Over water it is the bridge of the path
+    for (k, s) in streets.iter().enumerate() {
+        for i in (1..s.pts.len()).filter(|i| plan.steps[from[k] + i].1 != ALIVE) {
+            s.step(i, |a, b| if land.dry(a, b) {
+                plan.streets.push((a, b, 0));
+                plan.of.push((from[k] + i) as u32);
+            });
         }
     }
-    let mut done = vec![];
-    for (s, d) in streets.iter().zip(&day) {
-        (1..s.pts.len()).filter(|i| d[*i] != ALIVE).for_each(|i| s.step(i, |a, b| done.push((a, b, d[i]))));
-    }
-    // over water it is the bridge of the path
-    done.retain(|s: &(P, P, i32)| land.dry(s.0, s.1));
-    let streets = done;
-    Some(Plan { plots, streets, wide })
+    plan.plots = plots;
+    plan.dated();
+    Some(plan)
 }
 // Places outside for farms, mines, landings: as good as there are for what they do, and free
 pub fn outside(land: &Land, at: P, kind: usize, id: u32, half: (f32, f32), wide: f32, taken: &Taken) -> Plot {
@@ -509,11 +526,12 @@ pub struct Laid {
     pub firms: Vec<Plot>,
     on: Vec<u32>, // the plot each home stands on
     pub built: Vec<u32>, // for how many people each business was built. More may work there one day, but its house does not grow
+    links: u32, // how many of the ways between the places are among the roads
 }
 keep!(Plot { at, way, half });
-keep!(Plan { plots, streets, wide });
+keep!(Plan { plots, streets, wide, far, at, steps, of });
 keep!(Road { a, b, from, load, kind });
-keep!(Laid { roads, plans, at, homes, firms, on, built });
+keep!(Laid { roads, plans, at, homes, firms, on, built, links });
 // what stands outside the city keeps so far from its middle: it is to grow
 const RIM: f32 = crate::city::lay::WIDE * 1.12;
 impl crate::city::City {
@@ -537,12 +555,20 @@ impl Sim<'_> {
         let at = |i: u32| add(t.at, t.net.at[i as usize]);
         let streets: Vec<(P, P, i32)> = t.net.all().into_iter().filter(|e| e.1.since > 0 && !matches!(e.1.way, crate::city::net::Way::Motorway | crate::city::net::Way::Rail | crate::city::net::Way::River | crate::city::net::Way::Shore | crate::city::net::Way::Field)).map(|((a, b), e)| (at(a), at(b), (e.since - 1) * YEAR)).filter(|s| self.land.dry(s.0, s.1)).collect();
         let wide = t.standing().map(|h| h.1.at.0.hypot(h.1.at.1)).fold(100.0, f32::max) + 50.0;
-        Plan { plots: vec![], streets, wide }
+        Plan { plots: vec![], streets, wide, far: RIM, at: vec![], steps: vec![], of: vec![] }
     }
 }
 // how many plots a place keeps free for the years to come
 fn spare(plots: u32) -> usize {
     3 + plots as usize / 12
+}
+// and how large it can become some day: as many as its fields feed in our time, and those who go to work in the city from there. What is kept for that
+// has no street yet. Now and then there is room for a workshop
+fn some_day(p: &Place) -> usize {
+    if p.to == ALIVE { ((22.0 + p.food * 62.0) * 0.72) as usize + 40 } else { 0 }
+}
+fn free_plot(k: usize) -> ((f32, f32), i32) {
+    (if k % 7 == 3 { (9.0, 6.5) } else { (6.2, 4.4) }, LATER)
 }
 impl Laid {
     // `then`: the same land some years later. What is built until then has its place kept free already, and some more besides
@@ -552,15 +578,15 @@ impl Laid {
         let city = s.city() as u32;
         let dry: Vec<P> = s.places.par_iter().enumerate().map(|(k, p)| { if s.in_town(k as u32) { return p.at } let q = land.dry_near(p.at, 14.0, 215.0).or_else(|| land.dry_near(p.at, 5.0, 215.0)).unwrap_or(p.at); (q.0.round(), q.1.round()) }).collect();
         s.places.iter_mut().zip(&dry).for_each(|(p, q)| p.at = *q);
-        let (roads, ways) = roads::lay(land, &s.places, &s.links, &|place, to| s.door(place, to));
+        let (roads, ways) = roads::lay(land, &s.places, &s.links, 0, &[], &|place, to| s.door(place, to));
         let mut taken = Taken::default();
         roads.iter().for_each(|r| taken.pave(r.a, r.b, PATH));
         // the city has a plan of its own (city/): the villages and whatever stands outside keep off it
-        s.plan_of(YEARS * YEAR).covers(&mut taken);
+        s.plan_of(s.now() + YEAR).covers(&mut taken);
         // every plot is as large as the largest that ever stood on it
         // (those for later lie at streets that are there: land to build on)
-        let last = YEARS * YEAR;
-        let mut need: Vec<Vec<((f32, f32), i32)>> = s.places.iter().zip(&then.places).enumerate().map(|(k, (p, q))| { if s.in_town(k as u32) { return vec![] } let n = p.plots.max(q.plots); vec![((4.6, 3.5), last); n as usize + if p.to == ALIVE { spare(n) } else { 0 }] }).collect();
+        let last = s.now() + YEAR;
+        let mut need: Vec<Vec<((f32, f32), i32)>> = s.places.iter().zip(&then.places).enumerate().map(|(k, (p, q))| { if s.in_town(k as u32) { return vec![] } let n = p.plots.max(q.plots); let n = n as usize + if p.to == ALIVE { spare(n) } else { 0 }; let mut l = vec![((4.6, 3.5), last); n]; l.extend((n..some_day(p)).map(free_plot)); l }).collect();
         let mut took = |place: u32, plot: u32, half: (f32, f32), day: i32| if plot != NONE && (place as usize) < need.len() && !s.in_town(place) {
             let n = &mut need[place as usize][plot as usize];
             *n = ((n.0.0.max(half.0), n.0.1.max(half.1)), n.1.min(day));
@@ -586,69 +612,116 @@ impl Laid {
                 plans[p] = Some(d);
             }
         }
-        let plans: Vec<Plan> = plans.into_iter().flatten().collect();
+        let mut plans: Vec<Plan> = plans.into_iter().flatten().collect();
+        for (k, p) in plans.iter_mut().enumerate().filter(|p| p.0 != city as usize) {
+            p.wide = p.reach(dry[k], need[k].iter().take_while(|n| n.1 != LATER).count());
+        }
         let on = |place: u32, plot: u32, half: (f32, f32)| Plot { half, ..plans[place as usize].plots[plot as usize] };
         let homes = s.homes.iter().enumerate().map(|(i, h)| if h.plot == NONE { Plot { at: s.places[h.place as usize].at, ..Default::default() } } else if s.in_town(h.place) { s.spot_of(h.plot) } else { on(h.place, h.plot, home_size(i as u32)) }).collect();
         let mut firms = vec![];
         for (i, f) in s.firms.iter().enumerate() {
             let half = firm_size(f.peak);
             firms.push(if s.in_town(f.place) && f.plot != NONE { s.spot_of(f.plot) } else if f.plot != NONE { on(f.place, f.plot, half) } else {
-                let p = outside(land, s.places[f.place as usize].at, f.kind as usize, i as u32, half, if s.in_town(f.place) { RIM } else { plans[f.place as usize].wide }, &taken);
+                let p = outside(land, s.places[f.place as usize].at, f.kind as usize, i as u32, half, if s.in_town(f.place) { RIM } else { plans[f.place as usize].far }, &taken);
                 taken.build(p);
                 p
             });
         }
-        Laid { roads, plans, at: dry, homes, firms, on: s.homes.iter().map(|h| h.plot).collect(), built: s.firms.iter().map(|f| f.peak).collect() }
+        Laid { roads, plans, at: dry, homes, firms, on: s.homes.iter().map(|h| h.plot).collect(), built: s.firms.iter().map(|f| f.peak).collect(), links: s.links.len() as u32 }
     }
     // Where everything stands some time later. What was there stays where it is; what is new takes the plot the simulation gave it, no larger than
     // that is, and where there are none left it goes to the edge of the place
     pub(super) fn later(&self, s: &Sim) -> Laid {
         let mut l = self.clone();
         let mut taken: Option<Taken> = None;
-        // `kind`: of a business outside, and its key
-        let mut stand = |place: u32, plot: u32, half: (f32, f32), kind: Option<(usize, u32)>| {
-            let place = place as usize;
-            if let Some(p) = self.plans[place].plots.get(plot as usize).filter(|_| kind.is_none()) {
-                return Plot { half: (half.0.min(p.half.0), half.1.min(p.half.1)), ..*p };
-            }
-            let t = taken.get_or_insert_with(|| {
-                let mut t = Taken::default();
-                s.plan_of(s.now() + YEAR).covers(&mut t);
-                self.roads.iter().for_each(|r| t.pave(r.a, r.b, PATH));
-                for p in &self.plans {
-                    p.streets.iter().for_each(|s| t.pave(s.0, s.1, STREET));
-                    p.plots.iter().for_each(|q| t.build(*q));
-                }
-                self.firms.iter().zip(&s.firms).filter(|f| f.1.plot == NONE).for_each(|f| t.build(*f.0));
-                t
-            });
-            let (at, wide) = (self.at[place], if s.in_town(place as u32) { RIM } else { self.plans[place].wide });
-            let p = match kind {
-                Some((kind, id)) => outside(s.land, at, kind, id, half, wide, t),
-                None => (0..60_000u32).map(|k| { let (r, a) = (wide + (k as f32).sqrt() * 14.0, k as f32 * 2.399_963); Plot { at: add(at, (a.cos() * r, a.sin() * r)), way: a + 1.6, half } }).find(|p| t.room(p) && s.land.bears(p)).unwrap_or(Plot { at, half, way: 0.0 }),
-            };
-            t.build(p);
-            p
-        };
+        l.settled(s, &mut taken);
         for (i, h) in s.homes.iter().enumerate() {
             if i < self.on.len() && self.on[i] == h.plot || h.plot == NONE && i < self.on.len() {
                 continue;
             }
-            let p = if h.plot == NONE { Plot { at: self.at[h.place as usize], ..Default::default() } } else if s.in_town(h.place) { s.spot_of(h.plot) } else { stand(h.place, h.plot, home_size(i as u32), None) };
+            let p = if h.plot == NONE { Plot { at: l.at[h.place as usize], ..Default::default() } } else if s.in_town(h.place) { s.spot_of(h.plot) } else { l.stand(s, &mut taken, h.place, h.plot, home_size(i as u32), None, h.from) };
             if i < l.homes.len() { (l.homes[i], l.on[i]) = (p, h.plot) } else { l.homes.push(p); l.on.push(h.plot) }
         }
         // (a business of the city can have moved)
         for (f, p) in s.firms.iter().zip(&mut l.firms).filter(|f| s.in_town(f.0.place) && f.0.plot != NONE) {
             *p = s.spot_of(f.plot);
         }
+        for f in &s.firms[self.firms.len()..] {
+            l.built.push(f.peak);
+            let p = if s.in_town(f.place) && f.plot != NONE { s.spot_of(f.plot) } else { l.stand(s, &mut taken, f.place, f.plot, firm_size(f.peak), (f.plot == NONE).then_some((f.kind as usize, f.key)), f.from) };
+            l.firms.push(p);
+        }
+        l.plans.iter_mut().for_each(|p| p.dated());
         if s.in_town(s.city() as u32) {
             l.plans[s.city()] = s.town_plan();
         }
-        for f in &s.firms[self.firms.len()..] {
-            l.built.push(f.peak);
-            l.firms.push(if s.in_town(f.place) && f.plot != NONE { s.spot_of(f.plot) } else { stand(f.place, f.plot, firm_size(f.peak), (f.plot == NONE).then_some((f.kind as usize, f.key))) });
-        }
         l
+    }
+    // all that must not be built on
+    fn taken(&self, s: &Sim) -> Taken {
+        let mut t = Taken::default();
+        s.plan_of(s.now() + YEAR).covers(&mut t);
+        self.roads.iter().for_each(|r| t.pave(r.a, r.b, PATH));
+        for p in &self.plans {
+            p.streets.iter().for_each(|s| t.pave(s.0, s.1, STREET));
+            p.plots.iter().for_each(|q| t.build(*q));
+        }
+        self.firms.iter().zip(&s.firms).filter(|f| f.1.plot == NONE).for_each(|f| t.build(*f.0));
+        t
+    }
+    // a place for something new. `kind`: of a business outside, and its key
+    #[allow(clippy::too_many_arguments)]
+    fn stand(&mut self, s: &Sim, taken: &mut Option<Taken>, place: u32, plot: u32, half: (f32, f32), kind: Option<(usize, u32)>, day: i32) -> Plot {
+        let place = place as usize;
+        if let Some(p) = self.plans[place].plots.get(plot as usize).copied().filter(|_| kind.is_none()) {
+            let (at, plan) = (self.at[place], &mut self.plans[place]);
+            plan.opens(plot as usize, day);
+            let d = to(at, p.at);
+            plan.wide = plan.wide.max(d.0.hypot(d.1) + 20.0).min(plan.far);
+            return Plot { half: (half.0.min(p.half.0), half.1.min(p.half.1)), ..p };
+        }
+        let t = taken.get_or_insert_with(|| self.taken(s));
+        let (at, wide) = (self.at[place], if s.in_town(place as u32) { RIM } else { self.plans[place].far });
+        let p = match kind {
+            Some((kind, id)) => outside(s.land, at, kind, id, half, wide, t),
+            None => (0..60_000u32).map(|k| { let (r, a) = (wide + (k as f32).sqrt() * 14.0, k as f32 * 2.399_963); Plot { at: add(at, (a.cos() * r, a.sin() * r)), way: a + 1.6, half } }).find(|p| t.room(p) && s.land.bears(p)).unwrap_or(Plot { at, way: 0.0, half }),
+        };
+        t.build(p);
+        p
+    }
+    // the villages that have been founded since, and the ways to them
+    fn settled(&mut self, s: &Sim, taken: &mut Option<Taken>) {
+        if s.places.len() == self.plans.len() {
+            return;
+        }
+        let (land, last, old) = (s.land, s.now() + YEAR, self.plans.len());
+        for p in &s.places[old..] {
+            let q = land.dry_near(p.at, 14.0, 215.0).or_else(|| land.dry_near(p.at, 5.0, 215.0)).unwrap_or(p.at);
+            self.at.push((q.0.round(), q.1.round()));
+        }
+        let mut places = s.places.clone();
+        places.iter_mut().zip(&self.at).for_each(|(p, q)| p.at = *q);
+        let door = |place: u32, to: P| if s.in_town(place) { s.door(place, to) } else { self.at[place as usize] };
+        let (roads, ways) = roads::lay(land, &places, &s.links, self.links as usize, &self.roads, &door);
+        let t = taken.get_or_insert_with(|| self.taken(s));
+        roads.iter().for_each(|r| t.pave(r.a, r.b, PATH));
+        self.roads.extend(roads);
+        self.links = s.links.len() as u32;
+        for (k, p) in places.iter().enumerate().skip(old) {
+            let n = p.plots as usize + spare(p.plots);
+            let mut need: Vec<((f32, f32), i32)> = vec![((6.2, 4.4), last); n];
+            let homes = s.homes.iter().enumerate().filter(|h| h.1.place == k as u32).map(|(i, h)| (h.plot, home_size(i as u32), h.from));
+            for (plot, half, day) in homes.chain(s.firms.iter().filter(|f| f.place == k as u32).map(|f| (f.plot, firm_size(f.peak), f.from))).filter(|x| x.0 != NONE) {
+                let x = &mut need[plot as usize];
+                *x = ((x.0.0.max(half.0), x.0.1.max(half.1)), x.1.min(day));
+            }
+            need.extend((n..some_day(p)).map(free_plot));
+            let mut d = plan(land, p.at, hash(land.seed ^ (k as u32).wrapping_mul(0x51ed)), &need, &ways[k], t);
+            d.wide = d.reach(p.at, n);
+            d.streets.iter().for_each(|s| t.pave(s.0, s.1, STREET));
+            d.plots.iter().for_each(|q| t.build(*q));
+            self.plans.push(d);
+        }
     }
     // what stands today, for the checks
     // (the city sees to its own: `plan_wrong`)
