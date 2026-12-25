@@ -1,5 +1,5 @@
 // What somebody at work has in their right hand. Small low-poly things made here (no files), each rigid on the wrist bone:
-// cloth.rs draws it for who is drawn in full, npc_lod.rs for the crowd; the fingers of that hand close round it (curl).
+// inhand.rs draws it for who is drawn in full, npc_lod.rs for the crowd; the fingers of that hand close round it (curl).
 use crate::creator::Scene;
 use crate::folk::{Do, Sort};
 use crate::human::{Data, Pose, Rest};
@@ -46,7 +46,7 @@ pub fn choose(trade: Option<u8>, what: Do, sort: Option<Sort>) -> Option<Item> {
 pub struct Mesh {
     pub points: Vec<(Vec3, Vec3, [f32; 3])>, // place, way out, colour (linear)
     pub idx: Vec<u32>,
-    pub cloth: usize, // of cloth::CLOTHS: what it shines like
+    pub cloth: usize, // what it shines like (the materials of inhand.wgsl)
 }
 const WOOD: [f32; 3] = [0.23, 0.12, 0.05];
 const IRON: [f32; 3] = [0.09, 0.095, 0.10];
@@ -234,7 +234,7 @@ pub fn curl(d: &Data, r: &Rest, pose: &mut Pose) {
 impl Scene {
     // what they hold in their right hand from now on; asking for the same again costs nothing
     pub fn world_hold(&mut self, item: Option<Item>) {
-        self.cloth.hold_item(item);
+        self.held.take(item);
     }
 }
 
@@ -328,7 +328,7 @@ mod tests {
                 }
                 for frame in 0..240 {
                     s.step_pre_phys(1.0 / 30.0);
-                    s.step_post_phys_crowd(0.0);
+                    s.step_post_phys_crowd();
                     let held = s.pose.t[wrist] + s.pose.r[wrist] * at;
                     let d = held.distance(s.pose.t[wrist]);
                     (near, far) = (near.min(d), far.max(d));
