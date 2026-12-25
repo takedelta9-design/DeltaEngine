@@ -149,8 +149,7 @@ impl Sim<'_> {
         self.heirs();
     }
     // What was stolen goes back to whom it belongs: the thing itself, if they still have it, else what it was worth
-    pub(in crate::people) fn given_back(&mut self, held: u32, of: Where, what: u32, much: f32, day: i32) {
-        let to = match of { Where::Purse(p) if self.all[p as usize].died != ALIVE => Where::Chest(self.place(p)), Where::Till(f) if self.firms[f as usize].to != ALIVE => Where::Chest(self.firms[f as usize].place), _ => of };
+    pub(in crate::people) fn given_back(&mut self, held: u32, to: Where, what: u32, much: f32, day: i32) {
         match self.line.things.iter().position(|t| (t.who, t.what) == (held, what)).filter(|_| what != NONE) {
             Some(i) => {
                 self.line.things.remove(i);

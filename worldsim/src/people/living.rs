@@ -238,7 +238,7 @@ impl Sim<'_> {
         // (whoever has other rooms by the end of the year is still where they were)
         for k in 0..s.firms.len() as u32 {
             if s.firms[k as usize].to == ALIVE && s.firms[k as usize].place != NONE && s.in_rooms(k) {
-                if let Some(r) = s.town.room_on(k, s.firms[k as usize].plot, today) {
+                if let Some(r) = s.town.room_on(k, &[was.firms.get(k as usize).map_or(NONE, |f| f.plot), s.firms[k as usize].plot], today) {
                     s.firms[k as usize].plot = r;
                 }
             }
