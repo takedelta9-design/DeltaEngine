@@ -39,6 +39,7 @@ pub const SIGN: u8 = 20;  // taxi
 pub const BRASS: u8 = 21;
 pub const IRON: u8 = 22;
 pub const DIAL: u8 = 23;
+pub const HAIR: u8 = 24; // of a horse
 pub fn clear(m: u8) -> bool {
     matches!(m, GLASS | LENS)
 }
