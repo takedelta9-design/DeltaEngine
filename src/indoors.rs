@@ -129,7 +129,12 @@ pub fn flat_plan(t: &Town, f: &Flat, i: &Inside, panes: Vec<Opening>, ground: &d
     for (st, p) in plans.iter().enumerate() {
         let base = st as f32 * i.high;
         let turned = |lo: Vec3, hi: Vec3| (Vec3::new(f.mid.x - hi.x, lo.y + base, f.mid.y - hi.z), Vec3::new(f.mid.x - lo.x, hi.y + base, f.mid.y - lo.z));
-        let flat = |a: (Vec2, Vec2), y: (f32, f32)| turned(Vec3::new(a.0.x, y.0, a.0.y), Vec3::new(a.1.x, y.1, a.1.y));
+        // (what lies flat ends at the front as well: outside is what facades.rs draws)
+        let flat = |a: (Vec2, Vec2), y: (f32, f32)| {
+            let edge = Vec3::new(i.half.x, f32::MAX, i.half.y);
+            let (lo, hi) = turned(Vec3::new(a.0.x, y.0, a.0.y), Vec3::new(a.1.x, y.1, a.1.y));
+            (lo.max(-edge), hi.min(edge))
+        };
         // (which place of m.p.rooms each has)
         let mut place = vec![None; p.rooms.len()];
         for (k, r) in p.rooms.iter().enumerate().filter(|r| f.has(r.1)) {
@@ -393,9 +398,16 @@ mod tests {
     #[test]
     fn from_the_street_to_the_ninth_floor() {
         crate::look::test_land();
-        let c = Town::new(worldsim::city::City::sample(), glam::DVec2::new(1000.0, 1000.0));
+        // (the flats of the sample end with the eighth floor: two more, let as those are)
+        let mut city = worldsim::city::City::sample();
+        let lot = city.lots.iter().position(|l| l.build == Build::Flats).expect("a house of flats") as u32;
+        let (top, high) = (city.lots[lot as usize].storeys, city.lots[lot as usize].storeys.max(10));
+        let more: Vec<Unit> = city.units.iter().filter(|u| u.lot == lot && u.storey + 1 == top).flat_map(|u| (top..high).map(|j| Unit { storey: j, home: u.home + (j + 1 - top) as u32 * 8, ..*u })).collect();
+        city.lots[lot as usize].storeys = high;
+        let end = city.units.iter().rposition(|u| u.lot == lot).unwrap() + 1;
+        city.units.splice(end..end, more);
+        let c = Town::new(city, glam::DVec2::new(1000.0, 1000.0));
         let t = Towns::only_city(&c);
-        let lot = (0..c.city.lots.len() as u32).filter(|n| { let l = &c.city.lots[*n as usize]; l.build == Build::Flats && l.storeys >= 10 }).min_by_key(|n| c.city.lots[*n as usize].storeys).expect("a high house");
         let mut feet = Feet::of(&c, &t, lot);
         let (h, l) = (&c.walls.houses[lot as usize], &c.city.lots[lot as usize]);
         let street = c.org + Vec2::from(l.front()).as_dvec2() + Vec2::from_angle(l.way).rotate(Vec2::Y * 1.2).as_dvec2();

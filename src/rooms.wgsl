@@ -328,9 +328,9 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         alb = vec3<f32>(0.30, 0.185, 0.105) * (0.75 + 0.5 * vnoise(vec2<f32>(q.x * 3.0 + q.z * 40.0, q.y * 9.0 + q.z * 3.0)));
         if (nq.y < 0.5) { alb *= 0.72; }
     } else if (stuff == 4u || stuff == 10u) {
-        // (tone 1: the bars of a window, painted as its frame outside)
+        // (tone 1: the bars of a window, painted as its frame outside; in a house of the city as the doors inside)
         var c = vec3<f32>(0.56, 0.53, 0.47);
-        if ((in.tag.x >> 24u) == 1u) { c = joinery_tone(h.more.z, bitcast<u32>(h.more.w)); }
+        if ((in.tag.x >> 24u) == 1u && h.open.w == 0u) { c = joinery_tone(h.more.z, bitcast<u32>(h.more.w)); }
         alb = c * (0.92 + 0.14 * grain);
     } else if (stuff == 5u) {
         alb = vec3<f32>(0.30, 0.285, 0.26) * (0.72 + 0.5 * grain);
