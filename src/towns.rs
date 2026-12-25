@@ -850,6 +850,7 @@ const SETTS: u32 = 3;
 const COAL: u32 = 4;
 const STRAW: u32 = 8;
 const PATCH: u32 = 16;
+const PLAIN: u32 = 64; // the city has covered it: nothing grows there, and it is not drawn as a way
 const YARD: u32 = 32; // a patch: the ground round one building; how well off they are in bits 8..15 (common.wgsl: yard_ground)
 // the average wealth of the buildings along a street, below and above which it is paved worse or better
 // (in a generated world a tenth of the streets average under 0.56, a tenth over 0.77)
@@ -984,16 +985,16 @@ fn dressing(t: &Towns) -> Dressed {
 // squares (where each one's own list begins, and how long it is), then the lists. Into `cells` goes where that of a cell begins
 pub fn pack(cells: &mut [[u32; 4]]) -> Vec<[u32; 4]> {
     let mut o = vec![[0u32; 4]]; // 0 means nothing
-    let Some(t) = get() else { return o };
+    let t = get();
     const WAYS: f32 = 6.0; // so far from its edge a street is known
     const HOUSES: f32 = 17.0;
     let mut all: Vec<(u32, [u32; 4])> = vec![];
-    let dressed = dressing(t);
+    let dressed = t.map_or(Dressed { ways: vec![] }, dressing);
     let _ = STONE.set(stone_of(&dressed.ways));
-    let due = t.due.iter().map(|s| Item::House(s.at, s.along, s.half));
-    let houses = t.items.iter().filter(|i| matches!(i, Item::House(..))).copied().chain(due).map(|i| (i, 0));
+    let due = t.iter().flat_map(|t| &t.due).map(|s| Item::House(s.at, s.along, s.half));
+    let houses = t.iter().flat_map(|t| &t.items).filter(|i| matches!(i, Item::House(..))).copied().chain(due).map(|i| (i, 0));
     let city = downtown::get().map_or(vec![], |c| c.paved());
-    let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3)).chain(city.into_iter().map(|w| (Item::Way(w.0, w.1, w.2), 0)));
+    let ways = dressed.ways.iter().map(|w| (Item::Way(w.0, w.1, w.2), w.3)).chain(city.into_iter().map(|w| (Item::Way(w.0, w.1, w.2), PLAIN)));
     // (fields last: what reads the streets stops at the first that is none)
     let fields = crate::country::fields().iter().map(|f| (Item::Field(f.at, f.along, f.half, f.code()), 0));
     for (i, what) in ways.chain(houses).chain(fields) {
@@ -1239,7 +1240,7 @@ pub fn shapes() -> [(Vec<f32>, Vec<u32>); 2] {
     [(b, bi), (r, ri)]
 }
 // where each of them stands: which shape, how it is turned and stretched, its colour. eye from the middle of the world
-pub fn rayed(eye: DVec2, half: f32) -> Vec<(usize, [f32; 12], u32)> {
+pub fn rayed(eye: DVec2, half: f32, day: f32) -> Vec<(usize, [f32; 12], u32)> {
     let mut o = vec![];
     if let Some(t) = get() {
     for s in near(eye, half).iter().take(RAYED) {
@@ -1250,7 +1251,7 @@ pub fn rayed(eye: DVec2, half: f32) -> Vec<(usize, [f32; 12], u32)> {
     }
     }
     if let Some(c) = downtown::get() {
-        c.rayed(eye, half, 2 * RAYED, &mut o);
+        c.rayed(eye, half, day, 2 * RAYED, &mut o);
     }
     o
 }
@@ -1434,7 +1435,7 @@ mod tests {
         assert!(wrong == [0; 6] && lowest > 0.5);
         let (p, w) = t.places.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
         let (a, _) = arrive(p, w).unwrap();
-        println!("the widest place: {:.0} {:.0}, {w:.0} m; one arrives at {:.0} {:.0}, {:.0} m from the middle; {} things for the rays there", p.x, p.y, a.x, a.y, off(p, a).length(), rayed(p, 230.0).len());
+        println!("the widest place: {:.0} {:.0}, {w:.0} m; one arrives at {:.0} {:.0}, {:.0} m from the middle; {} things for the rays there", p.x, p.y, a.x, a.y, off(p, a).length(), rayed(p, 230.0, 180.0).len());
         assert!(clear(world::to_local2(a), 0.5));
     }
     // Houses, bridges and their shadows on a device that is the processor itself, never the card; the ground under them has the colours of what the
