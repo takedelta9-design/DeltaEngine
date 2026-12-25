@@ -844,7 +844,7 @@ impl Bag {
         }
         self.go = (self.go + dt / TRIP).min(1.0);
         let up = s.on_their_feet();
-        let free = up && (!s.act.busy() || matches!(s.act.name(), "walk" | "run up"));
+        let free = up && (!s.act.busy() || s.act.name() == "walk");
         self.arm += (free as u32 as f32 - self.arm) * (1.0 - (-dt / 0.10).exp());
         if (self.arm - 1.0).abs() < 0.002 {
             self.arm = 1.0;
