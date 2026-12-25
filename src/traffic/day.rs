@@ -46,6 +46,7 @@ pub struct Folk {
     pub souls: Vec<Soul>,
     pub firms: Vec<Firm>,
     pub owned: Vec<Owned>,
+    pub drives: Vec<Option<Drive>>, // for each building
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Why { Work, Home, Shop, Visit, Load, Fare }
@@ -83,17 +84,61 @@ fn from_when(b: Build, d: &mut Dice) -> (f32, f32) {
         _ => { let a = d.of(6.2, 7.4); (a, a + 9.4) }
     }
 }
-// where vehicles can be driven in beside a house, out of the street: on which side of it there is room, and how far in
-pub fn yard(c: &City, lot: u32) -> bool {
-    let l = &c.lots[lot as usize];
-    l.yard.0 - l.half.0 >= 1.25 && !matches!(l.build, Build::School | Build::Worship)
+// The way beside a house and behind it, out of the street. x: how far beside the middle of the house; free: the room to both sides of that line; deep: how far
+// behind the house one can go
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Drive { pub x: f32, pub free: f32, pub deep: f32 }
+impl Drive {
+    pub fn takes(&self, wide: f32) -> bool { self.free >= wide * 0.5 + 0.2 }
+}
+// For every building: on the side where no other house stands in the way. Two houses side by side can share the way between them
+pub fn drives(c: &City) -> Vec<Option<Drive>> {
+    const CELL: f32 = 40.0;
+    let cell = |p: Vec2| ((p.x / CELL).floor() as i32, (p.y / CELL).floor() as i32);
+    let mut near: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+    for (k, l) in c.lots.iter().enumerate() {
+        let r = Vec2::splat(l.half.0.hypot(l.half.1));
+        let (a, b) = (cell(v2(l.at) - r), cell(v2(l.at) + r));
+        for i in a.0..=b.0 { for j in a.1..=b.1 { near.entry((i, j)).or_default().push(k as u32) } }
+    }
+    c.lots.iter().enumerate().map(|(k, l)| {
+        if matches!(l.build, Build::School | Build::Worship) || l.yard.0 - l.half.0 < 1.0 { return None }
+        let (sn, cs) = l.way.sin_cos();
+        let (a, n, at) = (Vec2::new(cs, sn), Vec2::new(-sn, cs), v2(l.at));
+        // the others round it, as they lie to this one
+        let r = Vec2::splat(l.yard.0.hypot(l.yard.1) + 12.0);
+        let (p, q) = (cell(at - r), cell(at + r));
+        let mut others: Vec<u32> = (p.0..=q.0).flat_map(|i| (p.1..=q.1).map(move |j| (i, j))).filter_map(|m| near.get(&m)).flatten().copied().filter(|o| *o != k as u32).collect();
+        others.sort();
+        others.dedup();
+        let others: Vec<[Vec2; 4]> = others.iter().map(|o| c.lots[*o as usize].corners().map(|p| { let p = v2(p) - at; Vec2::new(p.dot(a), p.dot(n)) })).collect();
+        // how far one gets to that side before one of them, for all that lies between these two depths
+        let wall = |side: f32, lo: f32, hi: f32| others.iter().filter_map(|q| {
+            let q = q.map(|p| Vec2::new(p.x * side, p.y));
+            let mut at = (0..4).flat_map(|i| {
+                let (p, r) = (q[i], q[(i + 1) % 4]);
+                let cut = |y: f32| { let t = (y - p.y) / (r.y - p.y); (t > 0.0 && t < 1.0).then(|| p.x + (r.x - p.x) * t) };
+                [(p.y >= lo && p.y <= hi).then_some(p.x), cut(lo), cut(hi)]
+            }).flatten();
+            let x = at.next()?;
+            let (x0, x1) = at.fold((x, x), |m, x| (m.0.min(x), m.1.max(x)));
+            (x1 > l.half.0).then_some(x0)
+        }).fold(l.yard.0 + 1.6, f32::min);
+        let first = if hash(k as u32) & 1 == 0 { 1.0 } else { -1.0 };
+        [first, -first].into_iter().find_map(|side| {
+            // (from the street on; a yard that is less deep than a car is long is no yard)
+            let deep = [9.0, 7.0, 5.4, 4.2, 2.0].into_iter().find(|d| wall(side, -l.half.1 - d, l.yard.1 + 3.0) - l.half.0 > 2.4)?.min(l.yard.1 - l.half.1 + 0.5);
+            let free = ((wall(side, -l.half.1 - deep, l.yard.1 + 3.0) - l.half.0) * 0.5).min(1.7);
+            Some(Drive { x: side * (l.half.0 + free), free, deep: deep.max(0.0) })
+        })
+    }).collect()
 }
 
 // since the fifties whoever builds large builds a garage below it, if one can get in: for how many
-pub fn garage(c: &City, lot: u32) -> u32 { let l = &c.lots[lot as usize]; if l.year >= 1955 && yard(c, lot) { l.storeys as u32 * 3 } else { 0 } }
+pub fn garage(c: &City, ways: &[Option<Drive>], lot: u32) -> u32 { let l = &c.lots[lot as usize]; if l.year >= 1955 && ways[lot as usize].is_some_and(|d| d.takes(2.0)) { l.storeys as u32 * 3 } else { 0 } }
 
 pub fn stand_in(c: &City, seed: u32) -> Folk {
-    let mut f = Folk::default();
+    let mut f = Folk { drives: drives(c), ..Default::default() };
     let year = c.year as i16;
     // ---- work: by how much room there is
     let mut many = vec![0u32; c.lots.len()];
@@ -139,7 +184,7 @@ pub fn stand_in(c: &City, seed: u32) -> Folk {
             home = s.who / 4;
             // (nobody buys what they have no room for: the garage below the house, and the kerb before it, but for what others need)
             let l = &c.lots[s.home as usize];
-            let room = garage(c, s.home) + (l.yard.0 * 2.0 / 5.9 * 0.55).ceil() as u32;
+            let room = garage(c, &f.drives, s.home) + (l.yard.0 * 2.0 / 5.9 * 0.55).ceil() as u32;
             if d.next() < have(s.wealth) && here[s.home as usize] < room { here[s.home as usize] += 1; s.drives = own(&mut owned, s.home, Has::Person(s.who), Use::Home) }
             else if year >= 1893 && d.next() < 0.07 {
                 // (a new one every nine years)
