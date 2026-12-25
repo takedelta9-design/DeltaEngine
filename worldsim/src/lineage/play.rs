@@ -18,7 +18,7 @@ pub(super) enum Tell { All, Loud, Own }
 
 // how somebody stands to whoever is played
 fn knows(tie: f32) -> &'static str {
-    match tie { t if t > 0.6 => "loves you", t if t >= 0.3 => "likes you", t if t > 0.1 => "knows you", t if t < -0.4 => "hates you", t if t < -0.1 => "does not like you", _ => "does not know you" }
+    match tie { t if t > 0.6 => "loves you", t if t >= 0.3 => "likes you", t if t > 0.1 => "knows you", t if t < -0.4 => "hates you", t if t < -0.1 => "does not like you", 0.0 => "does not know you", _ => "hardly knows you" }
 }
 pub(super) struct Game<'a> {
     was: Sim<'a>,  // on the last New Year
