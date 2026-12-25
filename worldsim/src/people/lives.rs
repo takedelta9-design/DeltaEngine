@@ -186,6 +186,10 @@ keep!(Mind { mem, skill, ties, feel, lame, name, load, till, well, spell, late, 
 keep!(On { person, home, firm, place, worker, card, who, other, dead, dues, team, day, crew });
 keep!(Call { day, card, nth, danger, on, because, deep, by, since });
 keep!(Open { who, since, till, what, card, text, by, and, why, taught, days });
+// The names behind the numbers of cards, works, things and marks: every one of them can be another one tomorrow
+#[derive(PartialEq)]
+struct Named { cards: Vec<(String, usize, usize)>, works: Vec<u64>, things: Vec<String>, marks: Vec<String> } // of a card: how many works, and those and dangers together
+keep!(Named { cards, works, things, marks });
 impl Lives {
     pub fn new() -> Lives {
         let c = cards();
@@ -209,21 +213,69 @@ impl Lives {
             beside: c.all.iter().map(|k| k.near.iter().filter_map(|n| c.all.iter().position(|c| c.job == *n).map(|i| i as u16)).collect()).collect(), born: 0, told: HashMap::new(), dead: 0, toll: 0.0,
         }
     }
-    // which cards it goes by: numbers of works, things and marks mean something else with others
-    pub fn form(&self) -> u32 {
-        let marks = super::jobs::marks();
-        let words = THINGS.iter().map(|t| key(t)).chain(marks.iter().map(|m| key(m)));
-        (self.keys.iter().copied().chain(words).fold(super::jobs::EVENTS.len() as u64, |h, k| (h ^ k).wrapping_mul(0x100000001b3)) >> 32) as u32
-    }
     pub fn keep(&self, o: &mut Vec<u8>) {
+        self.named().put(o);
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(o);)* } }
         all!(minds wear past texts role want gone quit fatal how later open marks broke idle barred seen born told dead toll);
     }
     pub fn again(&mut self, i: &mut &[u8]) -> Option<()> {
+        let was = Named::get(i)?;
         macro_rules! all { ($($f:ident)*) => { $(self.$f = Keep::get(i)?;)* } }
         all!(minds wear past texts role want gone quit fatal how later open marks broke idle barred seen born told dead toll);
         self.known = self.texts.iter().enumerate().map(|(i, t)| (t.clone(), i as u32)).collect();
+        if was != self.named() {
+            self.renamed(&was);
+        }
         Some(())
+    }
+    fn named(&self) -> Named {
+        let c = cards();
+        Named { cards: c.all.iter().map(|c| (c.job.clone(), c.works.len(), c.works.len() + c.dangers.len())).collect(), works: self.keys.clone(), things: THINGS.map(String::from).to_vec(), marks: super::jobs::marks() }
+    }
+    // The job cards are not those it was written with: everything that hangs on one finds it by its name, and what has none any more drops out
+    fn renamed(&mut self, was: &Named) {
+        let c = cards();
+        let card: Vec<u16> = was.cards.iter().map(|o| c.all.iter().position(|c| c.job == o.0).map_or(NO, |i| i as u16)).collect();
+        let card = |k: u16| card.get(k as usize).copied().unwrap_or(NO);
+        let far = |k: u32| if k == NONE || card(k as u16) == NO { NONE } else { card(k as u16) as u32 };
+        let thing: Vec<Option<usize>> = was.things.iter().map(|o| THINGS.iter().position(|t| t == o)).collect();
+        for m in &mut self.minds {
+            (m.card, m.also) = (card(m.card), card(m.also));
+            m.skill.iter_mut().for_each(|s| s.card = card(s.card));
+            m.skill.retain(|s| s.card != NO);
+            m.mem.retain_mut(|x| thing[x.of as usize].map(|t| x.of = t as u8).is_some());
+        }
+        self.past.iter_mut().for_each(|h| h.card = far(h.card));
+        self.fatal.values_mut().for_each(|f| f.1 = thing[f.1].unwrap_or(self::thing("work")));
+        let (n, nc) = (was.cards.len().max(1), c.all.len());
+        let new = vec![1.0; self.want.len() / n * nc];
+        let old = std::mem::replace(&mut self.want, new);
+        for (i, w) in old.into_iter().enumerate().filter(|x| card((x.0 % n) as u16) != NO) {
+            self.want[i / n * nc + card((i % n) as u16) as usize] = w;
+        }
+        // a work or a danger: by its own name and that of its card
+        let mut first = vec![0];
+        was.cards.iter().for_each(|k| first.push(first[first.len() - 1] + k.2));
+        let now: HashMap<u64, usize> = self.keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+        for mut x in std::mem::take(&mut self.later) {
+            let k = card(x.card);
+            if k == NO {
+                continue;
+            }
+            let i = first[x.card as usize] + x.nth as usize + if x.danger { was.cards[x.card as usize].1 } else { 0 };
+            let nth = now.get(&was.works[i]).map_or(usize::MAX, |i| i - self.first[k as usize]);
+            let works = c.all[k as usize].works.len();
+            if nth != usize::MAX && (nth >= works) == x.danger {
+                (x.card, x.nth, x.on.card) = (k, (nth - if x.danger { works } else { 0 }) as u16, card(x.on.card));
+                self.later.push(x);
+            }
+        }
+        // (what has no card at all has nothing to do with them)
+        self.open.retain(|o| o.card == NONE || far(o.card) != NONE && now.contains_key(&o.what));
+        self.open.iter_mut().for_each(|o| o.card = far(o.card));
+        let marks = super::jobs::marks();
+        let old = std::mem::take(&mut self.marks);
+        self.marks = old.into_iter().filter_map(|((on, id, m), till)| Some(((on, id, marks.iter().position(|n| *n == was.marks[m])?), till))).collect();
     }
     pub fn dies(&mut self, p: u32, day: i32) {
         self.gone.push((p, day));
@@ -1657,6 +1709,40 @@ mod tests {
     fn feel(l: &mut Lives, feel: usize, of: &str, by: f32, day: i32, text: &str) {
         let t = l.text(text);
         l.remember(0, feel, thing(of), by, day, &mut |l| l.write(Happening { day, who: 0, by: NONE, and: NONE, text: t, place: 0, because: NONE, card: NONE }), t);
+    }
+    // A family goes on although the cards have changed: here all stood the other way round when it was written, and one has gone since
+    #[test]
+    fn what_hangs_on_a_card_is_found_by_its_name() {
+        let (mut l, c) = (Lives::new(), cards());
+        let (n, now) = (c.all.len(), l.named());
+        let old = |k: usize| (n - k) as u16;
+        let mut was = Named { cards: vec![("gone".into(), 2, 3)], works: vec![1, 2, 3], things: now.things.iter().rev().cloned().collect(), marks: ["gone".to_string()].into_iter().chain(now.marks.iter().rev().cloned()).collect() };
+        for k in (0..n).rev() {
+            was.cards.push(now.cards[k].clone());
+            was.works.extend(&now.works[l.first[k]..l.first[k] + now.cards[k].2]);
+        }
+        let a = (0..n).find(|k| !c.all[*k].dangers.is_empty()).unwrap();
+        let b = (0..n).rev().find(|k| c.all[*k].works.len() > 1).unwrap();
+        let fire = THINGS.len() - 1 - thing("fire");
+        let mem = Memory { feel: FEAR as u8, of: fire as u8, by: 1.0, day: 5, what: 0 };
+        l.minds.push(Mind { card: old(a), also: 0, skill: vec![Skill { card: old(b), much: 0.5, years: 2.0 }, Skill { card: 0, much: 0.9, years: 9.0 }], mem: vec![mem], ..Mind::new() });
+        let past = |card: u32| Happening { day: 1, who: 0, by: NONE, and: NONE, text: 0, place: 0, because: NONE, card };
+        l.past.extend([past(old(a) as u32), past(0), past(NONE)]);
+        l.fatal.insert(0, (0, fire));
+        l.want = (0..2 * (n + 1)).map(|i| i as f32).collect();
+        let call = |card: u16, nth: u16, danger: bool| Call { day: 9, card, nth, danger, on: On { card, ..On::place(0) }, because: NONE, deep: 0, by: NONE, since: NONE as i32 };
+        l.later.extend([call(old(a), 0, true), call(0, 1, false), call(old(b), 1, false)]);
+        let open = |card: u32, what: u64| Open { who: 0, since: 1, till: 90, what, card, text: 0, by: NONE, and: NONE, why: 0, taught: false, days: 1.0 };
+        l.open.extend([open(old(b) as u32, now.works[l.first[b]]), open(0, 1), open(NONE, 77)]);
+        l.marks.extend([((0, 7, now.marks.len()), 50), ((0, 7, 0), 60)]);
+        l.renamed(&was);
+        let m = &l.minds[0];
+        assert!(m.card == a as u16 && m.also == NO && m.skill.len() == 1 && m.skill[0].card == b as u16 && m.mem[0].of as usize == thing("fire"));
+        assert_eq!(l.past.iter().map(|h| h.card).collect::<Vec<_>>(), [a as u32, NONE, NONE]);
+        assert!(l.fatal[&0].1 == thing("fire") && l.want.len() == 2 * n && (0..2 * n).all(|i| l.want[i] == (i / n * (n + 1) + old(i % n) as usize) as f32));
+        assert_eq!(l.later.iter().map(|x| (x.card, x.nth, x.danger, x.on.card)).collect::<Vec<_>>(), [(a as u16, 0, true, a as u16), (b as u16, 1, false, b as u16)]);
+        assert_eq!(l.open.iter().map(|o| (o.card, o.what)).collect::<Vec<_>>(), [(b as u32, now.works[l.first[b]]), (NONE, 77)]);
+        assert_eq!(l.marks, HashMap::from([((0, 7, 0), 50)]));
     }
     #[test]
     fn who_did_it_comes_after_who_had_it() {

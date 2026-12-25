@@ -631,6 +631,10 @@ impl Book {
             ""
         }
     }
+    // what somebody has in their purse, in years' pay, just as the books have it
+    pub fn purse(&self, p: u32) -> f32 {
+        f32::from_bits(self.pe(10, p))
+    }
     // what happened: the day, what, where, to whom, with whom
     fn event(&self, e: u32) -> (i32, u32, u32, u32, u32) {
         let c = |k: usize| self.d[self.at.event + k * self.events + e as usize];
@@ -932,7 +936,7 @@ impl Book {
                 lead.push(s(format!(" Owns {}{}{}.", if at.owner == p { if more.len() == 1 { "another house".into() } else { format!("{} more houses", more.len()) } } else { count(more.len(), "house", "houses") }, if at.owner == p { "" } else { " somewhere else" },
                     if let_ == 0 { String::new() } else { format!(", and gets {} a month in rent", crowns(more.iter().map(|h| self.held(*h).rent).sum::<f32>() / 12.0)) })));
             }
-            let purse = f32::from_bits(self.pe(10, p)) + more.iter().map(|h| self.held(*h).worth).sum::<f32>() / CROWNS;
+            let purse = self.purse(p) + more.iter().map(|h| self.held(*h).worth).sum::<f32>() / CROWNS;
             lead.push(s(if purse > 3.0 { " Rich, by the measure of the place." } else if purse > 1.4 { " Has something put aside." } else if purse < 0.15 { " Lives from hand to mouth." } else { "" }));
         }
         let (all, living) = self.after(p);
