@@ -89,7 +89,7 @@ fn bits(l: &[Bit]) -> String {
 // Three years in one go are the same as one after the other, each written and read again, and days looked at in between.  WORLD=... LIBRARY=...
 #[test]
 fn years_go_by_alike() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let of = |f: &Path| crate::people::living::Living::of(f, w, Path::new(&library));
@@ -338,14 +338,23 @@ pub(in crate::people) fn gone_on(a: &Book, b: &Book) -> bool {
         }
         if !new && a.house(h).to == ALIVE && (far(x.at, a.house(h).at) > 0.4 || x.way != a.house(h).way) { no("a house has moved", format!("{h}")) } // (they are written down to a quarter of a metre)
     }
+    // (in the city a business has rooms: it goes elsewhere when it has outgrown them, or when the house comes down or burns, but not many of them do)
+    let city = (0..b.places.len()).max_by_key(|p| b.places[*p].pop).unwrap() as u32;
+    let (mut went, mut there) = (0, 0);
     for f in 0..b.firms as u32 {
         let (x, new) = (b.shop(f), f as usize >= a.firms || a.shop(f).place == NONE);
+        if !new && x.place == city && x.to == ALIVE {
+            went += (x.at != a.shop(f).at || x.way != a.shop(f).way || x.half != a.shop(f).half) as i32;
+            there += 1;
+            continue;
+        }
         opened += (new && x.place != NONE) as usize;
         shut += (!new && a.shop(f).to == ALIVE && x.to != ALIVE) as usize;
         if x.place != NONE && (x.from >= b.today || x.to != ALIVE && x.to >= b.today) { no("a business of days to come", format!("{f}")) }
         if !new && (x.at != a.shop(f).at || x.way != a.shop(f).way) { no("a business has moved", format!("{f}")) }
         if !new && x.half != a.shop(f).half { no("a business has grown larger", format!("{f}")) }
     }
+    if went > 3 + there * (b.today - a.today) / YEAR / 5 + if b.today / YEAR > a.today / YEAR { there / 5 } else { 0 } { no("half the businesses of the city have moved", format!("{went} of {there}")) }
     if let (Some(k), Some(l)) = (&a.past, &b.past) {
         // (by what it says: what is written down at the end of a year can stand in another place)
         let mut there: HashMap<(i32, u32, &str), i32> = HashMap::new();
@@ -423,6 +432,17 @@ pub(in crate::people) fn check(b: &Book) -> bool {
             }
         }
     }
+    // what the news says has burnt has burnt
+    let mut fires: BTreeMap<(i32, u32), i32> = BTreeMap::new();
+    b.news.iter().filter_map(|n| Some(((n.year, n.place), n.text.strip_prefix("Fire destroys ")?.split(' ').next()?.parse::<i32>().ok()?))).for_each(|(at, n)| *fires.entry(at).or_default() += n);
+    let told: i32 = fires.values().sum();
+    for h in 0..b.homes as u32 {
+        for d in b.deals_of(h).iter().filter(|d| d.how == crate::people::homes::Got::Burnt) {
+            *fires.entry((year(d.day), b.house(h).place)).or_default() -= 1;
+        }
+    }
+    println!("{told} homes have burnt down");
+    if let Some((at, n)) = fires.iter().find(|f| *f.1 > 0) { no("a fire that burnt less than is told", format!("{at:?}: {n}")) }
     for r in &b.roads {
         if ![r.a.0, r.a.1, r.b.0, r.b.1, r.load].iter().all(|v| v.is_finite()) { no("a road nowhere", String::new()) }
     }
