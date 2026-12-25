@@ -1042,7 +1042,7 @@ pub struct Homes {
     suns: [wgpu::Buffer; 2],
     bg_sun: Vec<crate::view::Bound>,
     seen: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
-    close: std::cell::RefCell<Vec<std::ops::Range<u32>>>,
+    close: std::cell::RefCell<Vec<(Vec4, std::ops::Range<u32>)>>, // with the middle from the eye, and how far it reaches
 }
 const CORNERS: u32 = 42; // MASS_CORNERS in build.wgsl
 pub struct Look3<'a> {
@@ -1134,20 +1134,28 @@ impl Homes {
                 put(&mut seen);
             }
             if gap < 700.0 {
-                put(&mut close);
+                close.push((c.truncate().extend(*wide), l.clone()));
             }
         }
     }
-    fn show(&self, p: &mut wgpu::RenderPass, l: &[std::ops::Range<u32>]) {
+    // (those that follow on each other in one go)
+    fn show(&self, p: &mut wgpu::RenderPass, l: impl Iterator<Item = std::ops::Range<u32>>) {
         p.set_vertex_buffer(0, self.buf.slice(..));
-        l.iter().for_each(|r| p.draw(0..CORNERS, r.clone()));
+        let mut run = 0..0;
+        for r in l {
+            if r.start != run.end {
+                p.draw(0..CORNERS, std::mem::replace(&mut run, r.start..r.start));
+            }
+            run.end = r.end;
+        }
+        p.draw(0..CORNERS, run);
     }
     pub fn draw(&self, p: &mut wgpu::RenderPass) {
         let l = self.seen.borrow();
         if !l.is_empty() {
             p.set_pipeline(&self.draw);
             p.set_bind_group(0, &self.bg, &[]);
-            self.show(p, &l);
+            self.show(p, l.iter().cloned());
         }
     }
     // into a cascade of the shadow maps (without rays)
@@ -1156,7 +1164,7 @@ impl Homes {
         if !l.is_empty() {
             p.set_pipeline(&self.casc);
             p.set_bind_group(0, &self.bg_casc[c], &[]);
-            self.show(p, &l);
+            self.show(p, l.iter().map(|c| c.1.clone()));
         }
     }
     // into a map of the sun at close range, where the people get their shadows from. m: from places counted from the camera
@@ -1176,7 +1184,10 @@ impl Homes {
         });
         p.set_pipeline(&self.sun);
         p.set_bind_group(0, &self.bg_sun[k], &[]);
-        self.show(&mut p, &l);
+        // (only what lies on this map as the sun sees it)
+        let wide = m.row(0).truncate().length();
+        let on = |c: &Vec4| { let q = m.project_point3(c.truncate()); q.x.abs().max(q.y.abs()) < 1.0 + c.w * wide };
+        self.show(&mut p, l.iter().filter(|c| on(&c.0)).map(|c| c.1.clone()));
     }
 }
 

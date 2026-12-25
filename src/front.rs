@@ -82,6 +82,11 @@ pub fn world_dir(name: &str) -> String {
     let own = format!("worlds/{name}");
     if whole(&own) { own } else { format!("assets/world/{name}") }
 }
+// the one that was played last
+pub fn last_world(set: &Settings) -> String {
+    let game = saves::all().into_iter().find(|s| s.id == set.save).map(|s| s.world);
+    game.into_iter().chain([set.world.clone()]).find(|w| there(w)).unwrap_or(SHIPPED.into())
+}
 fn there(name: &str) -> bool {
     whole(&world_dir(name))
 }
