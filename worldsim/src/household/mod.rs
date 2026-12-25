@@ -11,7 +11,7 @@
 // with something or something has become urgent. A person's day costs less than 0.1 ms, so nobody has to be done more cheaply than others.
 pub mod books;
 pub mod cards;
-pub mod choose;
+mod choose;
 pub mod home;
 mod run;
 #[cfg(test)]

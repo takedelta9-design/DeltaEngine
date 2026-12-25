@@ -13,7 +13,6 @@ pub fn pain(n: f32) -> f32 {
 const COUNTS: [f32; N] = [1.2, 1.3, 0.95, 0.8, 0.6, 0.7, 0.55, 0.4];
 // of one awake, in a minute, sitting at home
 pub const FALLS: [f32; N] = [0.115 / 60.0, 0.0535 / 60.0, 0.125 / 60.0, 0.032 / 60.0, 0.035 / 60.0, 0.05 / 60.0, 0.045 / 60.0, 0.0];
-#[cfg(test)] thread_local! { pub static LOOSE: std::cell::RefCell<std::collections::HashMap<u16, [f32; 3]>> = Default::default(); } //TMP
 const START: f32 = 0.10; // getting up for something has to be worth this much
 
 // what somebody has to go to: work, in two parts with a break between them
@@ -184,6 +183,10 @@ impl Life {
         let whole = |o: usize| { let x = &c.quick[o]; x.takes.0 + (x.takes.1 - x.takes.0) * (s.to[o].pace + 0.4 * dice(o, 0)) };
         // (nobody likes the third helping)
         let hungry = (1.8 * far[FOOD]).min(1.0);
+        let others = if meals.is_some() || h.cooks != NOBODY { 0.0 } else {
+            h.who.iter().filter(|j| **j != i as u32 && self.souls[**j as usize].here == home).map(|j| (0.8 - self.souls[*j as usize].need[FOOD]).max(0.0)).sum::<f32>() + h.children.iter().filter(|k| !k.away(t)).map(|k| (0.8 - k.need[0]).max(0.0)).sum::<f32>()
+        };
+        let lacks = |o: usize, k: usize| { let x = &c.offers[o]; x.home[k] < 0.0 && h.stock[k] + 0.01 < -x.home[k] || x.all[k] && h.stock[k] < 0.5 };
         let busy = h.things.iter().any(|q| !q.used.is_empty());
         let most = |o: usize, thing: u16, to: &Where| -> f32 {
             let (x, own) = (&c.quick[o], &s.to[o]);
@@ -192,7 +195,11 @@ impl Life {
                 return f32::MIN;
             }
             let due = since(o);
-            if due < 0.35 {
+            if due < 0.35 || bits(x.short).any(|k| lacks(o, k)) {
+                return f32::MIN;
+            }
+            let (mins, way) = (whole(o), to.way + to.back + 5.0);
+            if mins > to.leave && x.does != As::Sleep && (x.whole || to.leave < 6.0 || to.leave < x.takes.0 * 0.4) && (to.way > 0.0 || mins - to.leave.max(0.0) > 0.3 * mins + 2.0) {
                 return f32::MIN;
             }
             if x.tends {
@@ -206,16 +213,20 @@ impl Life {
                 As::Sleep => return if sleepy { f32::MAX } else { f32::MIN },
                 As::Mend => return if broken { f32::MAX } else { f32::MIN },
                 As::Eat if meals.is_some() => 0.72 * steep[FOOD] + 0.14 * steep[FUN],
-                As::Cook if h.cooks == NOBODY && h.stock[GROCERIES] >= 1.0 => if meals.is_some() { 0.05 * steep[FOOD] } else { 0.66 * steep[FOOD] + 0.8 },
+                As::Cook if h.cooks == NOBODY && h.stock[GROCERIES] >= 1.0 => if meals.is_some() { 0.05 * steep[FOOD] } else { 0.66 * steep[FOOD] + others.min(1.5) * 0.35 * turn },
                 // (one of them is enough)
-                As::Shop if !h.who.iter().any(|j| *j != i as u32 && { let q = &self.souls[*j as usize]; q.doing.step.offer as usize == o || q.plan.last().is_some_and(|p| p.offer as usize == o) }) => 1.6 * (0.6 + 0.4 * turn) * h.pain(GROCERIES, h.stock[GROCERIES]) + 0.4 * steep[FOOD],
+                As::Shop if !h.who.iter().any(|j| *j != i as u32 && { let q = &self.souls[*j as usize]; q.doing.step.offer as usize == o || q.plan.last().is_some_and(|p| p.offer as usize == o) }) => 1.6 * (0.6 + 0.4 * turn) * (h.pain(GROCERIES, h.stock[GROCERIES]) - h.pain(GROCERIES, h.stock[GROCERIES] + h.bags())) + if h.stock[GROCERIES] < 1.0 { 0.4 * steep[FOOD] } else { 0.0 },
                 _ => return f32::MIN,
             };
             let fresh = 1.0 / (1.0 + 2.0 * s.fed(o, t));
             let mut gives = x.gives;
             gives[FUN] *= fresh;
+            // (what it takes from them counts in full only if it is not cut short)
+            let least = if to.leave > mins + 30.0 { -9.0 } else { 0.0 };
             for k in 0..N {
                 let g = if gives[k] < far[k] { gives[k] } else { far[k] };
+                let g = if g < least { least } else { g };
+                let g = if far[k] - g > 1.3 { 0.0 } else { g };
                 gives[k] = g * (steep[k] - less[k] * g);
             }
             let half: [f32; 4] = std::array::from_fn(|k| gives[k] + gives[k + 4]);
@@ -223,7 +234,6 @@ impl Life {
             if x.join > 0 && busy && thing != TOWN {
                 v += 0.15 * (1.0 + s.mind[1]);
             }
-            let (mins, way) = (whole(o), to.way + to.back + 5.0);
             // (without the time for all of it the first part could be the best)
             let least = if mins <= to.leave { mins } else { x.takes.0.min(to.leave.max(6.0)) };
             if thing == TOWN && mins <= to.leave {
@@ -281,13 +291,8 @@ impl Life {
                     let other = &self.souls[q.used[0] as usize].doing.step;
                     if other.offer as usize == o { with = Some(q.used[0]) }
                 }
-            } else if self.spots[spot as usize].firm != NONE && alone_with && !x.kids || x.outside && alone_with && !x.kids {
+            } else if (spot != home || x.outside) && alone_with && (!x.kids || h.children.iter().any(|k| k.small() && k.asleep(t))) {
                 return None;
-            }
-            for k in bits(x.stocks) {
-                if (k == GROCERIES || k == WET || k == LUNCH) && (x.home[k] < 0.0 && h.stock[k] + 0.01 < -x.home[k] || x.all[k] && h.stock[k] < 0.5) {
-                    return None;
-                }
             }
             // ---- how long
             let whole = whole(o);
@@ -330,7 +335,6 @@ impl Life {
                     // for the sake of the meal: theirs, and that of whoever is hungry too
                     gives[FOOD] = if meals.is_some() { 0.05 } else { 0.66 };
                     time += 15.0;
-                    let others = h.who.iter().filter(|j| **j != i as u32 && self.souls[**j as usize].here == home).map(|j| (0.8 - self.souls[*j as usize].need[FOOD]).max(0.0)).sum::<f32>() + h.children.iter().filter(|k| !k.away(t)).map(|k| (0.8 - k.need[0]).max(0.0)).sum::<f32>();
                     if meals.is_none() {
                         add(others.min(1.5) * 0.35 * turn, Why::Called(NONE));
                     }
@@ -440,14 +444,11 @@ impl Life {
             }
             let (o, thing, at) = all[k];
             let more = self.times(&c.offers[o as usize].more, i, h, t);
-            #[cfg(test)] LOOSE.with(|l| l.borrow_mut().entry(9999).or_insert([0.0f32; 3])[0] += 1.0); //TMP
             let m = if m < f32::MAX { m * more / c.quick[o as usize].most } else { m };
             if m <= best.map_or(f32::MIN, |b| b.0.score) {
                 continue;
             }
-            #[cfg(test)] LOOSE.with(|l| { let mut l = l.borrow_mut(); let e = l.entry(o).or_insert([0.0f32; 3]); e[0] += 1.0; e[1] += m.min(1000.0); }); //TMP
             if let Some(w) = weigh(o as usize, thing, &to[at as usize], more) {
-                #[cfg(test)] LOOSE.with(|l| l.borrow_mut().get_mut(&o).unwrap()[2] += w.score); //TMP
                 // (whoever weighs more than they could is a mistake in `most`)
                 assert!(!cfg!(test) || w.score <= m + 0.001, "{}: {} but at most {m}", c.offers[o as usize].id, w.score);
                 if best.is_none_or(|b| w.score > b.0.score) { best = Some((w, o as usize, to[at as usize].spot)) }

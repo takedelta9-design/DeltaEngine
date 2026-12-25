@@ -111,6 +111,8 @@ pub struct Offer {
 pub struct Quick {
     pub hours: [u8; 48],
     pub gives: [f32; N], // at the best
+    pub short: u8,  // which of the stocks there have to be enough of for it
+    pub whole: bool,
     pub takes: (f32, f32),
     pub joy: f32,   // a minute
     pub often: f32, // 1 / `every`, in minutes
@@ -119,7 +121,7 @@ pub struct Quick {
     pub most: f32,  // what `more` can come to
     pub age: (f32, f32),
     pub does: As,
-    pub stocks: u8, // those it makes less of
+    pub stocks: u8, // those of which less is better, and it makes less of them
     pub join: u8,
     pub food: bool,
     pub once: bool,
@@ -129,9 +131,10 @@ impl Quick {
     fn of(o: &Offer) -> Quick {
         Quick {
             // (the best things are a quarter more comfortable)
-            gives: std::array::from_fn(|k| o.gives[k].max(0.0) * if k == COMFORT || k == SLEEP { 1.25 } else { 1.0 }),
+            gives: std::array::from_fn(|k| o.gives[k] * if k != COMFORT && k != SLEEP { 1.0 } else if o.gives[k] > 0.0 { 1.25 } else { 0.75 }),
+            short: (0..M).filter(|k| [GROCERIES, WET, LUNCH].contains(k) && (o.all[*k] || o.home[*k] < 0.0)).fold(0, |a, k| a | 1 << k), whole: o.whole,
             hours: o.hours, takes: o.takes, joy: o.joy.max(0.0) / 60.0, often: if o.every > 0.0 { 1.0 / (o.every * 60.0) } else { 0.0 }, urge: o.urge, costs: o.costs, age: o.age, does: o.does, join: o.join, once: o.once,
-            most: o.more.iter().map(|m| m.times.max(1.0)).product(), stocks: (0..M).filter(|k| o.all[*k] || o.home[*k] < 0.0).fold(0, |a, k| a | 1 << k), food: o.gives[FOOD] > 0.15 || o.does == As::Eat, tends: o.tends != [0.0; 4],
+            most: o.more.iter().map(|m| m.times.max(1.0)).product(), stocks: (0..M).filter(|k| *k != GROCERIES && (o.all[*k] || o.home[*k] < 0.0)).fold(0, |a, k| a | 1 << k), food: o.gives[FOOD] > 0.15 || o.does == As::Eat, tends: o.tends != [0.0; 4],
         }
     }
 }
