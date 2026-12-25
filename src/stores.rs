@@ -2,7 +2,7 @@
 // player comes near it, always with the same things. Its containers are things of the stage as well, only that nobody takes them away
 // (Place::Stands); the inventory shows what is in those within reach. A house in which nothing was touched is forgotten again when they are far off,
 // one where something was goes into the saved game with all that is in it.
-use super::goods::{self, Bag, Kind, Look, Place};
+use super::goods::{Bag, Kind, Look, Place};
 use super::stage::{Item, Shape, Stage};
 use crate::facades::Wares;
 use crate::houses::Use;
@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn houses_touched() {
         let thing = |n: &str, place: Place| {
-            let (kind, shape, tint) = goods::ware(n).unwrap();
+            let (kind, shape, tint) = crate::goods::ware(n).unwrap();
             let mut i = Item::new(kind, shape, Vec3::ZERO, tint);
             (i.place, i.still) = (place, true);
             i

@@ -115,6 +115,7 @@ struct Inst {
     soot: u32,      // 1: a smithy or works, black from its own smoke
     spare: [u32; 2],
 }
+#[cfg(test)]
 pub const BUILDING: usize = std::mem::size_of::<Inst>(); // as large as homes.wgsl's Building
 pub struct Towns {
     pub solids: Vec<Solid>,
@@ -150,6 +151,7 @@ pub struct Made1 {
     pub seed: u32,
 }
 // the town of a scene made by hand instead of the one of a world. Once, before anything asks for it
+#[cfg(test)]
 pub fn set_made(buildings: &[Made1], streets: &[(Vec2, Vec2)]) {
     set_made_over(buildings, streets, &[]);
 }
@@ -934,7 +936,7 @@ fn stone_cell(p: DVec2) -> (i32, i32) {
 }
 fn stone_of(ways: &[(DVec2, DVec2, f32, u32)]) -> Stone {
     let mut all = Stone::new();
-    for (a, b, half, what) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
+    for (a, b, half, _) in ways.iter().filter(|w| w.3 & PATCH == 0 && w.3 & 3 >= COBBLES && w.2 >= 1.0) {
         let d = off(*a, *b);
         let n = (d.length() / 16.0).ceil().max(1.0) as i32;
         let mut cells: Vec<_> = (0..=n).map(|k| stone_cell(*a + (d * (k as f32 / n as f32)).as_dvec2())).collect();
@@ -1138,12 +1140,6 @@ pub struct Look3<'a> {
     pub ms: wgpu::MultisampleState,
 }
 impl Homes {
-    // the city has become another one (downtown::change): onto the card with it
-    pub fn renew(&mut self, gpu: &Gpu, l: &Look3) {
-        if self.city.as_ref().map_or(downtown::get().is_some(), |c| c.0.stale()) {
-            self.city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
-        }
-    }
     pub fn new(gpu: &Gpu, l: &Look3) -> Option<Homes> {
         let city = downtown::Drawn::new(gpu, l).map(|c| { let e = downtown::Eye::new(gpu, &c, l); (c, e) });
         let t = get().filter(|t| !t.inst.is_empty() || city.is_some())?;

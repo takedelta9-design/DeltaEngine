@@ -25,6 +25,7 @@ impl Group {
     pub fn of_step(self, step: u32) -> Group {
         Group { step, ..self }
     }
+    #[cfg(test)]
     pub fn things(&self) -> usize {
         self.items.len()
     }
@@ -60,7 +61,6 @@ pub fn sign(p: DVec2, look: Vec2) -> Option<String> {
 const HANGS: u32 = 1 << 31; // in the number of a thing: it does not stand on the ground, and gets no darker towards its foot
 const OUT: f32 = 0.32; // so far a roof stands out
 const COURSE: f32 = 0.28;
-const PLASTER: [f32; 3] = [0.42, 0.40, 0.35];
 const NEW_WOOD: [f32; 3] = [0.36, 0.25, 0.12];
 const TURF: [f32; 3] = [0.055, 0.085, 0.025];
 
@@ -112,7 +112,6 @@ pub fn ways_at(t: &Towns, p: DVec2) -> Ways<'static> {
 
 // ---------------------------------------------------------------- a building site
 // how far along it is counts from 0 (the first spade) to 1 (the last tile, and swept)
-const FLOOR: f32 = 0.10;
 const WALLS: (f32, f32) = (0.13, 0.60);
 const TIMBER: (f32, f32) = (0.62, 0.72);
 const TILES: (f32, f32) = (0.73, 0.88);
@@ -713,7 +712,6 @@ pub fn cart(c: &Cart) -> Vec<Item> {
     }
     l
 }
-pub(super) const CART: usize = 24; // things a cart is made of, at most
 
 // ---------------------------------------------------------------- a scene made by hand (look.rs)
 pub fn made(l: Vec<Group>) {

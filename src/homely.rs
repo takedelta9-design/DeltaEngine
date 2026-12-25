@@ -39,6 +39,7 @@ pub const BROWN: u8 = 16;
 pub const GREY: u8 = 17;
 pub const STRAW: u8 = 18;
 pub const CARPET: u8 = 19; // a woven pattern
+#[cfg(test)]
 pub const TONES: u8 = 20;
 
 const INNER_OFF: f32 = 0.045; // clear of the sills

@@ -13,8 +13,11 @@ const LONG: f64 = 262144.0; // the world closes on itself
 // crops and kinds of edge: the same numbers are in common.wgsl, site.wgsl and grassgen.wgsl
 pub const PASTURE: u8 = 0;
 pub const WHEAT: u8 = 1;
-pub const PLOUGHED: u8 = 2;
+#[cfg(test)]
+pub const PLOUGHED: u8 = 2; // (these three are only chosen by numbers so far)
+#[cfg(test)]
 pub const GREENS: u8 = 3;
+#[cfg(test)]
 pub const HAY: u8 = 4;
 pub const ORCHARD: u8 = 5;
 pub const GLADE: u8 = 6; // round a landmark: no wood grows there, and the ground is left as it was
@@ -447,11 +450,6 @@ static HAND: std::sync::OnceLock<Vec<crate::landmarks::Mark>> = std::sync::OnceL
 pub fn set_marks(marks: &[crate::landmarks::Mark]) {
     let _ = HAND.set(marks.to_vec());
 }
-static DEAD: std::sync::OnceLock<Vec<(Vec2, f32)>> = std::sync::OnceLock::new();
-// houses of a dead place told by hand (look.rs)
-pub fn set_dead(houses: &[(Vec2, f32)]) {
-    let _ = DEAD.set(houses.to_vec());
-}
 // laid out the first time somebody asks, after `towns::load`
 pub fn fields() -> &'static [Field] {
     FIELDS.get_or_init(|| {
@@ -484,7 +482,7 @@ pub fn fields() -> &'static [Field] {
                 .filter(|s| b.places.get(s.place as usize).is_some_and(|p| p.to <= b.today)) // (what is not built yet is nowhere)
                 .map(|s| (DVec2::new(s.at.0 as f64, s.at.1 as f64), s.way))
                 .collect(),
-            None => DEAD.get().into_iter().flatten().map(|d| (d.0.as_dvec2(), d.1)).collect(),
+            None => vec![],
         };
         // (a ruin may lie on a field that was made there since: the field goes)
         let m = HAND.get().cloned().unwrap_or_else(|| crate::landmarks::lay(&a, &dead, &l, &world::land_abs));

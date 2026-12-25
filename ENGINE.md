@@ -624,7 +624,7 @@ It does not show what a picture looks like.
 - **What towns.rs leaves to it**: who lives or works on the city's ground gets no house of their own there (`towns::alone`).
 - **Where to add**: a thing beside a street: a `Kind` and its shape in `kit.rs`, a place in `stands.rs`. A sort of building: `Build` in `city.rs`, then `style` and `build` in `facades.rs`. A material: `surfaces.rs`.
 - Checks (none needs a card or a world): the tests in each of these files; `WORLD=<folder>` runs those with real plans as well.
-- Missing: a street over a motorway has no bridge; when the city is exchanged while the game runs (`downtown::change`), the map that keeps grass off the streets is not made again.
+- Missing: a street over a motorway has no bridge; the city is read once, with the world: a game that runs does not take another one.
 
 ### Houses inside (2026-12-21, 0.9.0; `houses.rs`, `inside.rs`, `rooms.rs`, `rooms.wgsl`)
 - `houses.rs` turns the size, the trade and the number of a house into a plan: rooms, doors, stairs, windows, furniture. Nothing is stored; it takes under a millisecond. Windows and the front door are where `homes.wgsl` paints them.

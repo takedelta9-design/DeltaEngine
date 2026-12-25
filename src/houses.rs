@@ -1130,6 +1130,7 @@ pub fn half_of(size: Vec3, turn: u8) -> Vec2 {
 }
 
 // ground: the height of the land over the floor of the house, at a place of it
+#[cfg(test)]
 pub fn plan(i: &Inside, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
     plan_for(i, ground, 1, crate::times::ANY)
 }

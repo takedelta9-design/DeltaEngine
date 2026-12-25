@@ -313,6 +313,7 @@ impl Dice {
     }
 }
 // the maps of a flat, temperate, empty land
+#[cfg(test)]
 pub fn test_land() {
     flat_land()
 }
