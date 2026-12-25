@@ -25,7 +25,7 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
 // (cityNNNN: a town of that year; plan: the city.bin in the folder after --city)
-const SCENES: [&str; 16] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding", "city", "city1800", "city1900", "city1960", "plan"];
+const SCENES: [&str; 17] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding", "city", "city1800", "city1890", "city1900", "city1960", "plan"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 // the views of the city: from where, how high, what it looks at and how high that is, from its middle; how wide the picture is, in degrees
 const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [

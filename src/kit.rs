@@ -867,7 +867,7 @@ pub fn footprint(k: Kind) -> Vec2 {
 }
 // how high it is where one bumps into it
 pub fn tall(k: Kind) -> f32 {
-    match k { Kind::Hatch | Kind::Saloon | Kind::Estate | Kind::Taxi => 1.45, Kind::Offroad => 1.66, Kind::Van => 2.08, Kind::Bench => 0.47, Kind::Bollard | Kind::Hydrant => 0.9, Kind::Bin => 1.0, Kind::Grate => 0.0, Kind::Cabinet => 1.27, Kind::Bikes => 1.0, _ => 3.0 }
+    match k { Kind::Hatch | Kind::Saloon | Kind::Estate | Kind::Taxi => 1.45, Kind::Offroad => 1.66, Kind::Van => 2.08, Kind::Bench => 0.47, Kind::Bollard | Kind::Hydrant => 0.9, Kind::Bin => 1.0, Kind::Grate => 0.0, Kind::Cabinet => 1.27, Kind::Bikes => 1.0, Kind::Hitch => 1.15, Kind::Trough => 0.62, Kind::Pump => 1.7, Kind::Barrels => 0.88, Kind::Crates => 0.8, Kind::Line => 0.0, _ => 3.0 }
 }
 pub fn make() -> Kit {
     let mut kit = Kit { v: vec![], i: vec![], models: vec![] };

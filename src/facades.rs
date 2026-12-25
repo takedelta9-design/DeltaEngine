@@ -203,7 +203,7 @@ const FRAMES: [Rgb; 5] = [[0.60, 0.60, 0.58], [0.030, 0.032, 0.034], [0.15, 0.08
 const LIMES: [Rgb; 8] = [[0.62, 0.60, 0.54], [0.57, 0.54, 0.46], [0.55, 0.485, 0.36], [0.53, 0.45, 0.385], [0.47, 0.49, 0.44], [0.60, 0.575, 0.50], [0.44, 0.415, 0.36], [0.51, 0.42, 0.30]];
 const OAKS: [Rgb; 4] = [[0.045, 0.031, 0.021], [0.080, 0.056, 0.037], [0.028, 0.024, 0.021], [0.135, 0.108, 0.082]];
 const RUBBLES: [Rgb; 4] = [[0.36, 0.33, 0.275], [0.30, 0.285, 0.26], [0.385, 0.345, 0.27], [0.275, 0.245, 0.215]];
-const GAY: [Rgb; 8] = [[0.11, 0.18, 0.28], [0.38, 0.17, 0.085], [0.44, 0.33, 0.13], [0.10, 0.24, 0.17], [0.31, 0.085, 0.075], [0.38, 0.39, 0.38], [0.17, 0.25, 0.27], [0.55, 0.53, 0.48]];
+const GAY: [Rgb; 8] = [[0.13, 0.18, 0.24], [0.34, 0.17, 0.10], [0.40, 0.31, 0.16], [0.13, 0.22, 0.17], [0.27, 0.10, 0.085], [0.38, 0.39, 0.38], [0.17, 0.25, 0.27], [0.55, 0.53, 0.48]];
 const WHITE: Rgb = [0.62, 0.61, 0.575];
 const IRON: Rgb = [0.022, 0.023, 0.025];
 const PALE: Rgb = [0.52, 0.49, 0.425];
@@ -567,7 +567,7 @@ fn aged(l: &Lot, d: &mut Dice, now: u16) -> Style {
     let grand = matches!(l.build, School | Hospital | Civic | Hotel | Office | Villa | Station | Worship);
     let low = match l.build { Shop | Mixed => SHOPS, Works | Storage if l.storeys < 3 => GATES, _ => DOOR };
     let (r, t) = (d.next(), d.next());
-    let timber = !grand && r < if early { 0.52 } else { 0.10 };
+    let timber = !grand && l.half.0 < 8.5 && r < if early { 0.52 } else { 0.10 };
     let (lime, rubble, brick) = (of(one(d, &LIMES), RENDER), of(one(d, &RUBBLES), RUBBLE), of(one(d, &BRICKS[..4]), BRICK));
     let oak = of(one(d, &OAKS), WOOD);
     let boards = low == GATES && !timber && t < 0.3;
@@ -578,7 +578,7 @@ fn aged(l: &Lot, d: &mut Dice, now: u16) -> Style {
     let c = d.next();
     let straw = now < 1885 && early && l.storeys < 3 && matches!(l.build, Terrace | Works | Villa | Storage) && c < 0.34;
     let roof = if straw { of(one(d, &[[0.235, 0.20, 0.145], [0.185, 0.163, 0.13], [0.29, 0.245, 0.165]]), THATCH) } else if grand && c < 0.55 { slate } else if c < 0.56 && !grand && now < 1900 { wood } else { clay };
-    let paint = of(one(d, &[[0.045, 0.085, 0.060], [0.13, 0.035, 0.025], [0.055, 0.085, 0.12], [0.16, 0.115, 0.07], [0.36, 0.34, 0.29]]), WOOD);
+    let paint = of(one(d, &[[0.050, 0.080, 0.060], [0.115, 0.045, 0.035], [0.065, 0.085, 0.105], [0.16, 0.115, 0.07], [0.36, 0.34, 0.29]]), WOOD);
     let trim = if timber || boards { oak } else if low == SHOPS && t < 0.6 { paint } else if grand { of(PALE, ASHLAR) } else { of(WHITE, RENDER) };
     let shutters = !timber && !boards && d.next() < 0.55;
     let high = h.min(3.6);

@@ -22,6 +22,7 @@ pub const PATH: u32 = 4;
 pub const YARD: u32 = 5; // tag: which building's
 pub const AREA: u32 = 6; // tag: which area
 pub const EDGE: u32 = 7; // the side of a piece where the land lies lower
+pub const BLOCK: u32 = 8; // behind the houses
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -338,6 +339,7 @@ pub struct Plan {
     pub laid: Vec<Laid>,
     pub mesh: Mesh,
     pub signals: Vec<Signal>,
+    pub blocks: Vec<Vec<Vec2>>, // what the pavements go round
 }
 // one light: where it hangs and whom it is for
 #[derive(Clone, Copy, Debug)]
@@ -394,9 +396,13 @@ pub fn plan(c: &City, level: &Level) -> Plan {
             if a.end == 0 { o.from = t.min(o.long * 0.45) } else { o.to = o.long - t.min(o.long * 0.45) }
         }
     }
-    let mut p = Plan { laid, mesh: Mesh::default(), signals };
+    let blocks = blocks(c, &laid, &all);
+    let mut p = Plan { laid, mesh: Mesh::default(), signals, blocks };
     for k in 0..c.streets.len() {
         p.street(c, k, level);
+    }
+    for k in 0..p.blocks.len() {
+        p.block(c, k, level);
     }
     for l in &all {
         p.crossing(c, l, level);
@@ -585,6 +591,56 @@ impl Plan {
         let mut round = edge.clone();
         round.push(edge[0]);
         m.skirt(&round, signed(&edge) > 0.0, level, 0);
+    }
+}
+// Every street has two sides: whoever walks along one with the houses at the right hand and turns right at each crossing comes back round the block
+fn blocks(c: &City, laid: &[Laid], arms: &[Vec<Arm>]) -> Vec<Vec<Vec2>> {
+    let mut seen = vec![[false; 2]; c.streets.len()];
+    let mut o = vec![];
+    for (k, end) in arms.iter().flatten().map(|a| (a.street, a.end)) {
+        let (mut k, mut end) = (k, end);
+        let mut edge: Vec<Vec2> = vec![];
+        while !seen[k][end] {
+            seen[k][end] = true;
+            let (s, l) = (&c.streets[k], &laid[k]);
+            let mut at: Vec<f32> = vec![l.from, l.to];
+            let mut v = 0.0;
+            for w in s.line.windows(2) {
+                v += v2(w[0]).distance(v2(w[1]));
+                at.extend((v > l.from + 0.5 && v < l.to - 0.5).then_some(v));
+            }
+            at.sort_by(f32::total_cmp);
+            let side = (s.half + s.pave) * if end == 0 { 1.0 } else { -1.0 };
+            if end == 1 {
+                at.reverse();
+            }
+            edge.extend(at.iter().map(|v| place(s, side, *v)));
+            let there = &arms[if end == 0 { s.to } else { s.from } as usize];
+            let Some(i) = there.iter().position(|a| a.street == k && a.end == 1 - end) else { break };
+            let next = &there[(i + there.len() - 1) % there.len()];
+            (k, end) = (next.street, next.end);
+        }
+        // (the other way round it is what lies outside the city; and what is as large as a farm is land, not a block)
+        if edge.len() > 2 && (30.0..90_000.0).contains(&signed(&edge)) {
+            o.push(edge);
+        }
+    }
+    o
+}
+impl Plan {
+    // it lies a little under the grounds of the buildings
+    fn block(&mut self, c: &City, k: usize, level: &Level) {
+        let edge = std::mem::take(&mut self.blocks[k]);
+        let wet: Vec<&Area> = c.areas.iter().filter(|a| a.ground == Ground::Water).collect();
+        let m = &mut self.mesh;
+        for t in triangles(&edge).into_iter().flat_map(|t| split(t, 8.0)) {
+            let mid = (t[0] + t[1] + t[2]) / 3.0;
+            if !wet.iter().any(|a| inside(&a.edge, mid)) {
+                let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, p, BLOCK));
+                m.three(q[0], q[2], q[1]);
+            }
+        }
+        self.blocks[k] = edge;
     }
 }
 impl Mesh {

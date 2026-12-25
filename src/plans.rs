@@ -31,7 +31,7 @@ pub fn inside(l: &Lot, p: Vec2, by: f32) -> bool {
 }
 const COLS: usize = 6;
 const ROWS: usize = 5;
-// year: 1800, 1900 or 1960; others go to the nearest of them
+// (three sorts of town: crooked and old, of the 19th century, of the 20th)
 pub fn town_of(year: u16) -> City {
     let age = if year < 1850 { 0 } else if year < 1930 { 1 } else { 2 };
     let mut d = Dice(year as u32 ^ 0x70_3141);

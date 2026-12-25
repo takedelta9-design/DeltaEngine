@@ -182,6 +182,27 @@ fn lit(h: House, j: u32, q: vec3<f32>) -> vec3<f32> {
     let v = (lights[k / 4u] >> (8u * (k % 4u))) & 255u;
     return vec3<f32>(f32(v & 127u) * (1.0 / 127.0), f32(v >> 7u), f32(k));
 }
+// one of many goods that stand beside one another: jars, boxes, loaves. at: along the shelf and over it. How much of the place it covers in w
+fn ware(at: vec2<f32>, wide: f32, high: f32, row: f32) -> vec4<f32> {
+    let cell = floor(at.x / wide);
+    let one = dice(vec2<f32>(cell, row));
+    let two = dice(vec2<f32>(cell + 31.0, row));
+    let x = (at.x / wide - cell - 0.5) * 2.0 / (0.55 + 0.40 * two);
+    let y = at.y / (high * (0.45 + 0.5 * one));
+    if (one > 0.90 || abs(x) > 1.0 || y < 0.0 || y > 1.0) { return vec4<f32>(0.0); }
+    // round ones have shoulders, square ones have none, some have a lid
+    var on = 1.0;
+    let sort = fract(one * 17.0);
+    if (sort < 0.40) { on = step(length(vec2<f32>(x, max(y - 0.62, 0.0) / 0.38)), 1.0); } else if (sort < 0.60) { on = step(abs(x), select(1.0, 0.45, y > 0.72)); }
+    // one row has goods of a few sorts. Paper, tin, linen and wood in old days, print in every colour later
+    let kind = dice(vec2<f32>(floor(cell / 3.0), row + 7.0));
+    let gay = vec3<f32>(0.10 + 0.50 * kind, 0.10 + 0.42 * fract(kind * 7.0), 0.10 + 0.42 * fract(kind * 31.0));
+    let plain_ = mix(vec3<f32>(0.34, 0.27, 0.18), vec3<f32>(0.17, 0.11, 0.065), fract(kind * 5.0)) * mix(vec3<f32>(1.0), vec3<f32>(0.75, 0.95, 0.95), step(0.7, fract(kind * 11.0)));
+    var c = mix(plain_, gay, 0.12 + 0.68 * smoothstep(1925.0, 1972.0, town.now.y)) * (0.75 + 0.35 * two);
+    c *= 0.72 + 0.28 * sqrt(max(1.0 - x * x, 0.0));
+    if (abs(y - 0.40) < 0.13 && sort < 0.85) { c = mix(c, vec3<f32>(0.46, 0.43, 0.36), 0.7); }
+    return vec4<f32>(c, on);
+}
 // ---- a room as it is seen through a window: walls, floor, ceiling, some furniture, all of it made up from the number of the room
 // at: from the left wall of the room and its floor; r: the way of the look, z into the room; size: how wide, high and deep. x: what light there is
 fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u32, light: f32, tv: f32, px: f32) -> vec3<f32> {
@@ -208,13 +229,12 @@ fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u
         // the wall at the back: a door, a picture, shelves
         let x = p.x - size.x * (0.2 + 0.6 * a.x);
         if (shop) {
-            // goods in rows
+            // goods in rows, on boards of wood
             let row = floor(p.y / 0.42);
-            let cell = floor(p.x / 0.16 + row * 7.3);
-            let one = dice(vec2<f32>(cell, row + f32(id & 255u)));
-            let good = vec3<f32>(one, fract(one * 7.0), fract(one * 31.0)) * 0.55 + 0.08;
-            let on = step(p.y, 2.2) * step(fract(p.y / 0.42), 0.45 + 0.4 * fract(one * 13.0));
-            c = mix(wall * 0.45, good, on * clamp(1.6 - px * 6.0, 0.35, 1.0));
+            let far = clamp(1.6 - px * 6.0, 0.30, 1.0);
+            let w = ware(vec2<f32>(p.x + row * 1.37, p.y - row * 0.42), 0.17, 0.36, row + f32(id & 255u));
+            let board = step(fract(p.y / 0.42), 0.07);
+            c = mix(mix(wall * 0.42, vec3<f32>(0.16, 0.10, 0.06), 0.4 + 0.3 * board), w.rgb, w.a * far * step(p.y, 2.2) * (1.0 - board));
         } else if (!deck) {
             if (abs(x) < 0.43 && p.y < 2.05) { c = mix(vec3<f32>(0.50, 0.48, 0.44), vec3<f32>(0.22, 0.12, 0.06), step(0.6, a.z)); }
             let y = p.x - size.x * fract(a.x * 5.0 + 0.45);
@@ -241,12 +261,16 @@ fn room(h: House, id: u32, at: vec2<f32>, r: vec3<f32>, size: vec3<f32>, kind: u
             high = select(0.0, 1.05 + 0.42 * smoothstep(0.86, 0.62, abs(lane)), abs(lane) < 0.88 && car < 0.75);
             tone = vec3<f32>(0.04 + 0.5 * fract(car * 17.0)) * mix(vec3<f32>(1.0), vec3<f32>(1.0, 0.3, 0.25), step(0.7, fract(car * 5.0)));
         } else if (shop) {
-            // stands with goods on them; in the first row what is shown in the window
-            let w = select(1.9, 1.3, k == 1u);
+            // a counter with goods on it; nearer, a low board behind the glass with what is shown in the window
+            let w = select(2.6, 1.7, k == 1u);
             let x = q.x - w * (floor(q.x / w) + 0.5);
-            let one = dice(vec2<f32>(floor(q.x / w), f32(id & 511u) + f32(k) * 7.0));
-            high = select(0.0, 0.55 + 0.75 * one + 0.18 * step(0.5, fract(q.x * 3.1 + one)), abs(x) < w * 0.36);
-            tone = vec3<f32>(0.15 + 0.6 * one, 0.15 + 0.5 * fract(one * 9.0), 0.15 + 0.5 * fract(one * 23.0));
+            let base = select(0.92, 0.50, k == 1u);
+            if (abs(x) < w * select(0.40, 0.46, k == 1u)) {
+                high = base;
+                tone = mix(vec3<f32>(0.135, 0.080, 0.045), wall * 0.8, smoothstep(1935.0, 1975.0, town.now.y)) * (0.85 + 0.15 * step(0.06, abs(q.y - base + 0.05)));
+                let g1 = ware(vec2<f32>(q.x, q.y - base), select(0.31, 0.24, k == 1u), select(0.42, 0.34, k == 1u), f32(id & 511u) + f32(k) * 7.0);
+                if (g1.a > 0.5) { high = 3.0; tone = g1.rgb; }
+            }
         } else {
             let mid = size.x * (0.2 + 0.6 * e.x);
             let w = 0.5 + 0.6 * e.y;
@@ -372,6 +396,11 @@ fn masonry(c: u32, at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, key: u32) -> Wal
     let m = made_of(c);
     let s = stuff(m, at + vec2<f32>(share(mix32(key, 61u)), share(mix32(key, 62u))) * 7.0, dx, dy);
     let wide = vnoise(at * vec2<f32>(0.23, 0.16) + share(mix32(key, 63u)) * 50.0) * 0.6 + vnoise(at * vec2<f32>(0.9, 0.5) + 9.0) * 0.4;
+    if (m == S_RENDER) {
+        // plaster is smooth: what one sees of it is the hand that spread it, and the weather
+        let hand_ = vnoise(at * vec2<f32>(1.7, 2.3) + 4.0) - vnoise(at * vec2<f32>(1.7, 2.3) + vec2<f32>(4.12, 4.0));
+        return Wall(tint(c) * mix(vec3<f32>(1.0), s.tone, 0.35) * (0.80 + 0.36 * wide), s.slope * 0.22 + vec2<f32>(hand_, 0.0) * 0.25, s.rough, 1.0);
+    }
     return Wall(tint(c) * s.tone * (0.84 + 0.30 * wide), s.slope, s.rough, s.ao);
 }
 fn walls(in: FV, h: House, face: u32, d: vec3<f32>, dist: f32) -> vec3<f32> {
@@ -666,7 +695,7 @@ fn walls(in: FV, h: House, face: u32, d: vec3<f32>, dist: f32) -> vec3<f32> {
 }
 fn door_tone(key: u32) -> vec3<f32> {
     let k = mix32(key, 91u) % 7u;
-    var t = array<vec3<f32>, 7>(vec3<f32>(0.14, 0.02, 0.018), vec3<f32>(0.015, 0.045, 0.030), vec3<f32>(0.018, 0.030, 0.085), vec3<f32>(0.02, 0.02, 0.022), vec3<f32>(0.17, 0.085, 0.035), vec3<f32>(0.42, 0.41, 0.38), vec3<f32>(0.10, 0.12, 0.13));
+    var t = array<vec3<f32>, 7>(vec3<f32>(0.115, 0.030, 0.024), vec3<f32>(0.026, 0.050, 0.036), vec3<f32>(0.036, 0.048, 0.072), vec3<f32>(0.026, 0.026, 0.027), vec3<f32>(0.15, 0.085, 0.045), vec3<f32>(0.42, 0.41, 0.38), vec3<f32>(0.10, 0.12, 0.13));
     return t[k];
 }
 

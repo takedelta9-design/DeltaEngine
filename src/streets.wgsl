@@ -7,6 +7,7 @@ const G_PAVEMENT: u32 = 3u;
 const G_PATH: u32 = 4u;
 const G_YARD: u32 = 5u;
 const G_AREA: u32 = 6u;
+const G_BLOCK: u32 = 8u;
 struct Told { a: vec4<f32>, b: vec4<f32>, c: vec4<u32>, d: vec4<f32> }
 @group(0) @binding(320) var<storage, read> ways: array<Told>;      // the streets, then the yards, then the areas
 @group(0) @binding(321) var<uniform> way_first: vec4<u32>;         // where the yards and the areas begin
@@ -430,6 +431,38 @@ fn yard(p: vec2<f32>, q: vec2<f32>, t: Told, px: f32) -> Ground {
     o.alb *= (0.78 + 0.4 * vnoise(p * 0.6)) * (1.0 - 0.5 * max(dashes(q.x, 3.0, 0.02, px), dashes(q.y, 3.0, 0.02, px)));
     return o;
 }
+// behind the houses: beds of cabbage and trodden earth as long as people live from them, later grass, and courts for cars
+fn behind(p: vec2<f32>, px: f32) -> Ground {
+    let year = town.now.y;
+    let cell = floor(p / 13.0);
+    let h = hash2(vec2<i32>(cell) + vec2<i32>(91, 7));
+    let tidy = smoothstep(1945.0, 1975.0, year);
+    var o = earth(p, 9.0, 0.0, 99.0, px);
+    let l = lawn(p, 1.0);
+    let green = mix(smoothstep(0.44, 0.60, vnoise(p * 0.27 + 5.0) * 0.7 + vnoise(p * 1.3) * 0.3), 1.0, tidy);
+    o = Ground(mix(o.alb, l.alb, green), mix(o.slope, l.slope, green), mix(o.rough, l.rough, green), mix(o.ao, l.ao, green), o.coat * (1.0 - green));
+    let q = (fract(p / 13.0) - 0.5) * 13.0;
+    if (h < 0.42 * (1.0 - tidy)) {
+        // a bed: rows of what grows there, earth between
+        let half = vec2<f32>(3.0 + 2.6 * fract(h * 37.0), 2.4 + 2.4 * fract(h * 71.0));
+        let on = boxed(q, half, max(px, 0.12));
+        let u = select(q.x, q.y, fract(h * 113.0) > 0.5);
+        let v = select(q.y, q.x, fract(h * 113.0) > 0.5);
+        let row = 0.5 + 0.5 * cos(u * (6.2832 / 0.62));
+        let leaf = smoothstep(0.42, 0.75, row * (0.55 + 0.9 * vnoise(vec2<f32>(u * 3.0, v * 3.4) + h * 90.0))) * clamp(1.5 - px * 2.5, 0.35, 1.0);
+        let soil = by_place(S_EARTH, p * 1.7);
+        let bed = mix(vec3<f32>(0.066, 0.046, 0.030) * soil.tone, mix(vec3<f32>(0.060, 0.105, 0.028), vec3<f32>(0.085, 0.125, 0.060), fract(h * 53.0)) * (0.7 + 0.6 * vnoise(p * 7.0)), leaf);
+        o.alb = mix(o.alb, bed, on);
+        o.slope = mix(o.slope, soil.slope * (1.0 - leaf), on);
+        o.coat *= 1.0 - on;
+    } else if (tidy > 0.0 && h > 0.72) {
+        // a court with cars and bins
+        let a = asphalt(p, p, h, px);
+        let on = boxed(q, vec2<f32>(6.6, 6.6), px) * tidy;
+        o = Ground(mix(o.alb, a.alb * 1.1, on), mix(o.slope, a.slope, on), mix(o.rough, a.rough, on), 1.0, o.coat * (1.0 - on));
+    }
+    return o;
+}
 fn lawn(p: vec2<f32>, wild: f32) -> Ground {
     let s = by_place(S_LAWN, p);
     let n = vnoise(p * 0.13) * 0.6 + vnoise(p * 0.9 + 5.0) * 0.4;
@@ -551,6 +584,8 @@ fn fs_ground(in: GV) -> @location(0) vec4<f32> {
         o = yard(xz, in.uv, ways[way_first.x + id], max(along.x, along.y));
     } else if (kind == G_AREA) {
         o = area(xz, ways[way_first.y + id], e);
+    } else if (kind == G_BLOCK) {
+        o = behind(xz, e);
     } else {
         // the side of the city towards lower land
         let at = vec2<f32>(xz.x + xz.y, in.p.y);
