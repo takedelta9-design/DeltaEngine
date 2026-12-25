@@ -4,6 +4,25 @@ The number stands in `Cargo.toml` and is shown on the splash, the start screen a
 open. Second: something new to play with. Third: repairs.
 
 ## Next
+**Picking things up without stopping.** Press E on the way past and they stoop, take it and go on: at a walk, a jog or a run, on either side, from the ground or a table. No lining up.
+- One-handed things only, up to 6 kg. Crates, bags, everything for two hands and dragging still take a stop
+- E pressed a moment too early counts. Several things in a row go without a pause. What lies right behind them is found too; at a jog or a run nobody turns back for what they have already passed
+- The hand on the side of the thing takes it, and it is taken the way that is easiest on the arm
+- **Neck and wrists bend only as far as a person's.** Bent over, the neck could twist right round and a wrist fold to 120 degrees
+**Getting about: running, jumping, stumbling.** Worked on and tested in the creator room.
+- The climbing and traversal movements worked out by the program are gone. What is left is recorded: jumps, and pulling up onto an edge. **Things higher than about 1.25 m cannot be climbed for now**
+- **Space gets you up onto things**, from a stand, a walk, a jog or a run, near or with a run-up: blocks, tables and ledges in the creator room too, where it did nothing at all. Up to 0.95 m a jump, above that
+  hands on the edge. Space pressed while you still come down counts: from ledge to ledge without a stop
+- **A short fall at a run no longer stops you.** It did whenever you steered or turned the camera more than a little while in the air
+- **Jumping backwards goes backwards**: nearly a metre from a stand, 1.7 m from a jog, with the face where it was
+- **Shoved while running they stumble on**, bent over, arms out, the feet running after the body, and come up again or go down. Standing they take quick steps and bring the feet together, no more splits
+- **Running into things**: the legs know of it now. They used to run on against a table or shelf, on the spot, with the body half loose. Straight on at a jog they stop in front of it; at a run they
+  are thrown back with the hands out, or fall when it is full speed; at a slant only the shoulder strikes and they run on along it. After a stagger they can go again in about half a second
+- **The active ragdoll is built anew.** One plan decides for the whole body: where the weight goes, which foot has to catch it, and whether that can still work. Then all of them follows it,
+  with muscles: real steps that are set down instead of slid, arms that work to keep the balance, hands that go up against a wall and push off it. If no step helps they fall for good, lie, and get up the way they lie.
+  Bumping into people at a walk throws nobody over; at a jog or a run they go down. **Known gap**: at full speed one still gets through a fence or a house wall here and there
+- **Coming down hard at a run** (from about 1.7 m) ends in a stumble; the run goes on after it
+
 **All clothes are gone, to start again with a clothes design tool of our own.** Everybody wears plain briefs, women also a band round the chest.
 No garments, shoes, hats or aprons, near or far. Saved characters still open; what they wore is left out.
 **The first cloth of the new kind** (creator room only, a test): a skirt (**K**) and a sheet to drop (**J**) in silk, cotton or denim (**L**). Every
