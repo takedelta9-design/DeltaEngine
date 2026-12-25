@@ -136,7 +136,7 @@ impl Land {
             (lo, hi) = (lo.min(s.h), hi.max(s.h));
         }
         // a brook can run between those: the same places `faults` looks at
-        hi - lo < 0.26 * 2.0 * p.half.0.hypot(p.half.1) && (-2..3).all(|j| (-2..3).all(|i| i % 2 == 0 && j % 2 == 0 || !self.spot_at(p.point(i as f32 * 0.5, j as f32 * 0.5)).wet()))
+        hi - lo < 0.26 * 2.0 * p.half.0.hypot(p.half.1) && (-2..3).all(|j| (-2..3).all(|i| i % 2 == 0 && j % 2 == 0 || !self.spot_at(p.point(i as f32 * 0.5, j as f32 * 0.5)).damp()))
     }
     fn walkable(&self, a: P, b: P) -> bool {
         [0.33, 0.67, 1.0].iter().all(|t| { let q = mid(a, b, *t); self.steep_at(q) < 0.32 && self.spot_at(q).free(4.0) }) && self.dry(a, b)

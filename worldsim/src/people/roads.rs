@@ -29,7 +29,7 @@ impl Spot {
         self.above < 0.05 || self.bank < 0.4
     }
     // nearly wet: whoever asks only every quarter of a metre has to count this as water, or misses the narrowest of it
-    fn damp(&self) -> bool {
+    pub(super) fn damp(&self) -> bool {
         self.above < 0.10 || self.bank < 0.65
     }
     pub fn free(&self, bank: f32) -> bool {
