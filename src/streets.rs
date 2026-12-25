@@ -22,6 +22,7 @@ pub const PATH: u32 = 4;
 pub const YARD: u32 = 5; // tag: which building's
 pub const AREA: u32 = 6; // tag: which area
 pub const EDGE: u32 = 7; // the side of a piece where the land lies lower
+pub const BLOCK: u32 = 8; // behind the houses
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -146,6 +147,8 @@ pub struct Laid {
     pub zebra: [f32; 2], // how wide the crossing for walkers is at each end; 0: there is none
     pub lights: [bool; 2],
 }
+pub const STRIPES: u16 = 1950; // the year from which they are painted; before, people cross where they like
+pub const LIGHTS: u16 = 1928;
 pub const ZEBRA_OFF: f32 = 0.7; // from the end of a crossing of streets to the first stripe
 impl Laid {
     // where people cross at that end, from .. to
@@ -196,6 +199,23 @@ pub fn along(s: &Street, v: f32) -> (Vec2, Vec2, f32) {
 pub fn place(s: &Street, u: f32, v: f32) -> Vec2 {
     let (p, d, k) = along(s, v);
     p + right(d) * (u * k)
+}
+// What a street is paved with. The best of its time lies where most people go, the lanes get it a lifetime later, and every street has its own turn
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(u8)]
+pub enum Paving { Earth, Cobbles, Setts, Asphalt }
+pub fn paving(s: &Street, year: u16) -> Paving {
+    let turn = worldsim::grid::hash(s.name ^ 0x9a7e);
+    let from = match s.class {
+        Class::Motorway => [0, 0, 0],
+        Class::Avenue => [0, 1795, 1893],
+        Class::Street => [1755, 1835, 1912],
+        // (some lanes of the old town keep their setts for good)
+        Class::Lane => [1790, 1868, if turn >> 8 & 7 < 5 { 9999 } else { 1935 }],
+        Class::Footway => [1700, 1850, 9999],
+    };
+    let old = year.saturating_sub((turn % 40) as u16);
+    [Paving::Asphalt, Paving::Setts, Paving::Cobbles].into_iter().find(|p| old >= from[*p as usize - 1]).unwrap_or(Paving::Earth)
 }
 // how wide the strip beside each kerb is where cars stand
 pub const PARKED: f32 = 2.15;
@@ -319,6 +339,7 @@ pub struct Plan {
     pub laid: Vec<Laid>,
     pub mesh: Mesh,
     pub signals: Vec<Signal>,
+    pub blocks: Vec<Vec<Vec2>>, // what the pavements go round
 }
 // one light: where it hangs and whom it is for
 #[derive(Clone, Copy, Debug)]
@@ -356,10 +377,10 @@ pub fn plan(c: &City, level: &Level) -> Plan {
             if a.end == 0 { o.from = t } else { o.to = o.long - t }
             // people cross where streets meet, and where it is worth a light
             let lights = c.nodes[n].lights;
-            if l.len() > 2 && s.class != Class::Motorway && s.pave > 0.5 && a.long > 30.0 && (lights || s.class != Class::Avenue) {
+            if c.year >= STRIPES && l.len() > 2 && s.class != Class::Motorway && s.pave > 0.5 && a.long > 30.0 && (lights || s.class != Class::Avenue) {
                 o.zebra[a.end] = if s.class == Class::Avenue { 4.0 } else { 3.0 };
             }
-            if lights && l.len() > 2 {
+            if lights && c.year >= LIGHTS && l.len() > 2 {
                 o.lights[a.end] = true;
                 signals.push(Signal { node: n as u32, street: a.street as u32, end: a.end as u8, phase: phase(l[0].d, a.d) });
             }
@@ -375,9 +396,13 @@ pub fn plan(c: &City, level: &Level) -> Plan {
             if a.end == 0 { o.from = t.min(o.long * 0.45) } else { o.to = o.long - t.min(o.long * 0.45) }
         }
     }
-    let mut p = Plan { laid, mesh: Mesh::default(), signals };
+    let blocks = blocks(c, &laid, &all);
+    let mut p = Plan { laid, mesh: Mesh::default(), signals, blocks };
     for k in 0..c.streets.len() {
         p.street(c, k, level);
+    }
+    for k in 0..p.blocks.len() {
+        p.block(c, k, level);
     }
     for l in &all {
         p.crossing(c, l, level);
@@ -461,7 +486,8 @@ impl Plan {
     }
     // what lies between the ends of streets that meet
     fn crossing(&mut self, c: &City, arms: &[Arm], level: &Level) {
-        let Some(first) = arms.first() else { return };
+        // (it looks like the widest of them)
+        let Some(first) = arms.iter().max_by(|a, b| a.half.total_cmp(&b.half)) else { return };
         let path = c.streets[first.street].class == Class::Footway;
         let id = (first.street as u32) << 8;
         let top = if path { UP } else { 0.0 };
@@ -567,6 +593,56 @@ impl Plan {
         m.skirt(&round, signed(&edge) > 0.0, level, 0);
     }
 }
+// Every street has two sides: whoever walks along one with the houses at the right hand and turns right at each crossing comes back round the block
+fn blocks(c: &City, laid: &[Laid], arms: &[Vec<Arm>]) -> Vec<Vec<Vec2>> {
+    let mut seen = vec![[false; 2]; c.streets.len()];
+    let mut o = vec![];
+    for (k, end) in arms.iter().flatten().map(|a| (a.street, a.end)) {
+        let (mut k, mut end) = (k, end);
+        let mut edge: Vec<Vec2> = vec![];
+        while !seen[k][end] {
+            seen[k][end] = true;
+            let (s, l) = (&c.streets[k], &laid[k]);
+            let mut at: Vec<f32> = vec![l.from, l.to];
+            let mut v = 0.0;
+            for w in s.line.windows(2) {
+                v += v2(w[0]).distance(v2(w[1]));
+                at.extend((v > l.from + 0.5 && v < l.to - 0.5).then_some(v));
+            }
+            at.sort_by(f32::total_cmp);
+            let side = (s.half + s.pave) * if end == 0 { 1.0 } else { -1.0 };
+            if end == 1 {
+                at.reverse();
+            }
+            edge.extend(at.iter().map(|v| place(s, side, *v)));
+            let there = &arms[if end == 0 { s.to } else { s.from } as usize];
+            let Some(i) = there.iter().position(|a| a.street == k && a.end == 1 - end) else { break };
+            let next = &there[(i + there.len() - 1) % there.len()];
+            (k, end) = (next.street, next.end);
+        }
+        // (the other way round it is what lies outside the city; and what is as large as a farm is land, not a block)
+        if edge.len() > 2 && (30.0..90_000.0).contains(&signed(&edge)) {
+            o.push(edge);
+        }
+    }
+    o
+}
+impl Plan {
+    // it lies a little under the grounds of the buildings
+    fn block(&mut self, c: &City, k: usize, level: &Level) {
+        let edge = std::mem::take(&mut self.blocks[k]);
+        let wet: Vec<&Area> = c.areas.iter().filter(|a| a.ground == Ground::Water).collect();
+        let m = &mut self.mesh;
+        for t in triangles(&edge).into_iter().flat_map(|t| split(t, 8.0)) {
+            let mid = (t[0] + t[1] + t[2]) / 3.0;
+            if !wet.iter().any(|a| inside(&a.edge, mid)) {
+                let q = t.map(|p| m.put(Vec3::new(p.x, level.at(p) + UP - 0.06, p.y), Vec3::Y, p, BLOCK));
+                m.three(q[0], q[2], q[1]);
+            }
+        }
+        self.blocks[k] = edge;
+    }
+}
 impl Mesh {
     // From an edge down into the land. left: the piece lies to the right of whoever goes along, and the side looks to the left
     fn skirt(&mut self, edge: &[Vec2], left: bool, level: &Level, id: u32) {
@@ -628,12 +704,12 @@ pub struct Told {
     pub c: [u32; 4],
     pub d: [f32; 4],
 }
-// a street: half, pave, from, to | how wide a lane is, where the directions part, the crossings for walkers | class, lanes, parks and lights, key | stop lines
-pub fn told_street(s: &Street, l: &Laid, k: u32) -> Told {
+// a street: half, pave, from, to | how wide a lane is, where the directions part, the crossings for walkers | class, lanes, parks, lights and paving, key | stop lines
+pub fn told_street(s: &Street, l: &Laid, k: u32, year: u16) -> Told {
     Told {
         a: [s.half, s.pave, l.from, l.to],
         b: [lane(s), parting(s), l.zebra[0], l.zebra[1]],
-        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, s.parks as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2, worldsim::grid::hash(k ^ 0x51ee)],
+        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, s.parks as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2 | (paving(s, year) as u32) << 3, worldsim::grid::hash(k ^ 0x51ee)],
         d: [l.stop(0), l.stop(1), 0.0, 0.0],
     }
 }
@@ -644,11 +720,15 @@ pub const G_TAR: u32 = 2;
 pub const G_CONCRETE: u32 = 3;
 pub const G_GARDEN: u32 = 4;
 pub const G_SETTS: u32 = 5;
-pub fn told_yard(l: &Lot) -> Told {
+pub const G_EARTH: u32 = 6;
+pub fn told_yard(l: &Lot, year: u16) -> Told {
     use Build::*;
     let cover = match l.build {
         Villa => G_GARDEN,
-        Terrace => if l.year < 1900 { G_SETTS } else { G_GARDEN },
+        // (poor people keep hens and hang their washing on trodden earth)
+        Terrace | Works | Storage | Market | School if year < 1840 => G_EARTH,
+        Tower | Office | Hotel | Mall | Civic | Station | Leisure | Works | Storage | CarPark | Market | School | Mixed | Shop if year < 1915 => G_SETTS,
+        Terrace => if l.year < 1900 { if year < 1900 && l.key & 3 == 0 { G_EARTH } else { G_SETTS } } else { G_GARDEN },
         Flats | Hospital => G_LAWN,
         Tower | Office | Hotel | Mall | Civic | Station | Leisure => G_FLAGS,
         Works | Storage | CarPark | Market | School => G_TAR,

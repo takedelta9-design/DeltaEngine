@@ -264,14 +264,17 @@ fn half(v: f32) -> u16 {
 
 // ---- names, as the signs have them
 pub const NAME: (usize, usize) = (256, 56); // of one, in points
-fn names(gpu: &Gpu, l: &[String]) -> wgpu::TextureView {
+// (each with whether it is written as they did in the old days)
+fn names(gpu: &Gpu, l: &[(String, bool)]) -> wgpu::TextureView {
     let bold = ["C:/Windows/Fonts/seguisb.ttf", "C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
-    let font = bold.iter().chain(&ui_gpu::FONTS).find_map(|f| std::fs::read(f).ok()).and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok());
+    let serif = ["C:/Windows/Fonts/georgiab.ttf", "C:/Windows/Fonts/timesbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"];
+    let font = |l: &[&str]| l.iter().chain(&ui_gpu::FONTS).find_map(|f| std::fs::read(f).ok()).and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok());
+    let fonts = [font(&bold), font(&serif)];
     let rows = l.len().div_ceil(8).max(1);
     let (w, h) = (NAME.0 * 8, (rows * NAME.1).next_multiple_of(64));
     let mut px = vec![0u8; w * h];
-    for (k, s) in l.iter().enumerate().take(8 * (8192 / NAME.1)) {
-        let Some(f) = &font else { break };
+    for (k, (s, old)) in l.iter().enumerate().take(8 * (8192 / NAME.1)) {
+        let Some(f) = &fonts[*old as usize] else { break };
         let wide = |size: f32| s.chars().map(|c| f.metrics(c, size).advance_width).sum::<f32>();
         let size = (34.0 * (NAME.0 as f32 - 22.0) / wide(34.0).max(1.0)).min(34.0);
         let mut x = (NAME.0 as f32 - wide(size)) * 0.5;
@@ -421,7 +424,7 @@ impl Drawn {
         let i: Vec<u32> = l3.iter().flat_map(|t| t.1).map(|k| { let o = &mut order[k as usize]; if *o == u32::MAX { *o = v.len() as u32; v.push(m.v[k as usize]) } *o }).collect();
         let ground = (init("city ground", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX), init("city ground triangles", bytemuck::cast_slice(&i), wgpu::BufferUsages::INDEX));
         let c = &town.city;
-        let told: Vec<Told> = c.streets.iter().zip(&town.plan.laid).enumerate().map(|(k, (s, l))| streets::told_street(s, l, k as u32)).chain(c.lots.iter().map(streets::told_yard)).chain(c.areas.iter().enumerate().map(|(k, a)| streets::told_area(a, k as u32))).collect();
+        let told: Vec<Told> = c.streets.iter().zip(&town.plan.laid).enumerate().map(|(k, (s, l))| streets::told_street(s, l, k as u32, c.year)).chain(c.lots.iter().map(|l| streets::told_yard(l, c.year))).chain(c.areas.iter().enumerate().map(|(k, a)| streets::told_area(a, k as u32))).collect();
         let ways = init("city ways", bytemuck::cast_slice(&told), wgpu::BufferUsages::STORAGE);
         let first = init("city ways begin", bytemuck::cast_slice(&[c.streets.len() as u32, (c.streets.len() + c.lots.len()) as u32, 0, 0]), wgpu::BufferUsages::UNIFORM);
         // ---- the things, by squares as well
@@ -434,7 +437,7 @@ impl Drawn {
         let store = wgpu::BufferUsages::STORAGE;
         let houses = init("city houses", bytemuck::cast_slice(&houses), store);
         let floors = init("city floors", bytemuck::cast_slice(&town.walls.floors), store);
-        let lights = init("city windows", bytemuck::cast_slice(&facades::lights(&town.walls.units, 12.0)), store | wgpu::BufferUsages::COPY_DST);
+        let lights = init("city windows", bytemuck::cast_slice(&facades::lights(&town.walls.units, 12.0, c.year)), store | wgpu::BufferUsages::COPY_DST);
         let parts = [0, 1, 2].map(|k| init("city buildings", bytemuck::cast_slice(&parts[k]), wgpu::BufferUsages::VERTEX));
         let corners: Vec<u16> = (0..6u16).flat_map(|f| [0, 1, 2, 0, 2, 3].map(|c| f * 4 + c)).collect();
         let corners = init("city corners", bytemuck::cast_slice(&corners), wgpu::BufferUsages::INDEX);
@@ -444,8 +447,10 @@ impl Drawn {
         let cells = init("city lamp squares", bytemuck::cast_slice(&cells), wgpu::BufferUsages::STORAGE);
         let open = open_sky(c, &town.level);
         let sky = texture(gpu, "city sky", wgpu::TextureFormat::Rgba16Float, 8, &[(open.n.0, open.n.1, bytemuck::cast_slice(&open.px))]);
-        let names = names(gpu, &[&c.names[..], &stands::ADS.map(String::from), &facades::SIGNS.map(String::from)].concat());
-        let u = Uniform { org: [town.org.x as f32, 0.0, town.org.y as f32, 0.0], grid, sky: [open.lo.x, open.lo.y, 1.0 / (open.n.0 as f32 * OPEN), 1.0 / (open.n.1 as f32 * OPEN)], now: [12.0, 0.0, 0.0, 0.0] };
+        // (the names of streets stand on enamel plates, and before those on painted ones)
+        let all: Vec<(String, bool)> = c.names.iter().map(|n| (n.clone(), c.year < 1900)).chain(stands::ADS.iter().map(|n| (n.to_string(), false))).chain(facades::SIGNS.iter().map(|s| (s.1.to_string(), s.2 == 0))).collect();
+        let names = names(gpu, &all);
+        let u = Uniform { org: [town.org.x as f32, 0.0, town.org.y as f32, 0.0], grid, sky: [open.lo.x, open.lo.y, 1.0 / (open.n.0 as f32 * OPEN), 1.0 / (open.n.1 as f32 * OPEN)], now: [12.0, c.year as f32, 0.0, 0.0] };
         let uniform = init("city", bytemuck::bytes_of(&u), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         bytes += open.px.len() as u64 * 8 + (NAME.0 * NAME.1 * (c.names.len() + stands::ADS.len() + facades::SIGNS.len())) as u64 * 4 / 3;
         // ---- programs
@@ -495,7 +500,7 @@ impl Drawn {
         if (hour - self.hour.get()).abs() > 0.05 {
             self.hour.set(hour);
             q.write_buffer(&self.uniform, 48, bytemuck::bytes_of(&hour));
-            q.write_buffer(&self.lights, 0, bytemuck::cast_slice(&facades::lights(&self.town.walls.units, hour)));
+            q.write_buffer(&self.lights, 0, bytemuck::cast_slice(&facades::lights(&self.town.walls.units, hour, self.town.city.year)));
         }
     }
     // the light of the city: what every surface of it asks for (city.wgsl)
