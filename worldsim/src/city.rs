@@ -60,7 +60,7 @@ pub struct Street {
     pub from: u32,
     pub to: u32,
     pub lanes: [u8; 2], // along the line and against it: [2, 0] is a one-way street. Traffic keeps to the right
-    pub parks: bool,    // cars stand along both kerbs, outside the lanes
+    pub parks: bool,    // along both kerbs there is room to stand, outside the lanes: for carts first, for cars later
     pub half: f32,      // from the middle to the kerb
     pub pave: f32,      // how wide the pavement beside each kerb is
     pub line: Vec<P>,
@@ -258,6 +258,8 @@ impl City {
                 o.push(format!("street {k} has no lane"));
             }
         }
+        o.extend(self.crossings());
+        o.extend(self.cut_off().iter().map(|k| format!("street {k} cannot be driven to and left again")));
         // buildings: on their own ground, apart from one another and off the streets. By squares of 64 m, or a large city takes minutes
         let square = |p: P| ((p.0 / 64.0).floor() as i32, (p.1 / 64.0).floor() as i32);
         let mut near = std::collections::HashMap::<(i32, i32), Vec<usize>>::new();
@@ -291,6 +293,76 @@ impl City {
         o.sort();
         o.dedup();
         o
+    }
+    // Streets that run through one another where there is no crossing, or over the motorway
+    fn crossings(&self) -> Vec<String> {
+        let square = |p: P| ((p.0 / 64.0).floor() as i32, (p.1 / 64.0).floor() as i32);
+        let mut near = std::collections::HashMap::<(i32, i32), Vec<(usize, usize)>>::new();
+        for (k, s) in self.streets.iter().enumerate() {
+            for (i, w) in s.line.windows(2).enumerate() {
+                let (a, b) = span(w);
+                let (a, b) = (square((a.0 - 24.0, a.1 - 24.0)), square((b.0 + 24.0, b.1 + 24.0)));
+                (a.0..=b.0).for_each(|x| (a.1..=b.1).for_each(|y| near.entry((x, y)).or_default().push((k, i))));
+            }
+        }
+        let mut pairs: Vec<((usize, usize), (usize, usize))> = near.values().flat_map(|l| l.iter().flat_map(|a| l.iter().filter(|b| a.0 < b.0).map(|b| (*a, *b)))).collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+        pairs.into_iter().filter_map(|((a, i), (b, j))| {
+            let (s, t) = (&self.streets[a], &self.streets[b]);
+            if [s.from, s.to].iter().any(|n| [t.from, t.to].contains(n)) {
+                return None;
+            }
+            let (p, q) = ((s.line[i], s.line[i + 1]), (t.line[j], t.line[j + 1]));
+            let side = |p: P, l: (P, P)| (l.1.0 - l.0.0) * (p.1 - l.0.1) - (l.1.1 - l.0.1) * (p.0 - l.0.0);
+            if side(p.0, q) * side(p.1, q) < 0.0 && side(q.0, p) * side(q.1, p) < 0.0 {
+                return Some(format!("streets {a} and {b} run through one another"));
+            }
+            let off = |p: P, l: (P, P)| { let d = (l.1.0 - l.0.0, l.1.1 - l.0.1); let t = (((p.0 - l.0.0) * d.0 + (p.1 - l.0.1) * d.1) / (d.0 * d.0 + d.1 * d.1).max(1e-6)).clamp(0.0, 1.0); away(p, (l.0.0 + d.0 * t, l.0.1 + d.1 * t)) };
+            let gap = off(p.0, q).min(off(p.1, q)).min(off(q.0, p)).min(off(q.1, p));
+            ((s.class == Class::Motorway) != (t.class == Class::Motorway) && gap < s.half + s.pave + t.half + t.pave).then(|| format!("street {} lies on the motorway", if s.class == Class::Motorway { b } else { a }))
+        }).collect()
+    }
+    // Which streets nobody can drive to and away again, from everywhere else. A street that ends is where one turns round
+    pub fn cut_off(&self) -> Vec<usize> {
+        // each street twice, along its line and against it
+        let n = self.streets.len() * 2;
+        let goes = |a: usize| self.streets[a / 2].lanes[a & 1] > 0;
+        let mut at: Vec<Vec<usize>> = vec![vec![]; self.nodes.len()];
+        for (k, s) in self.streets.iter().enumerate() {
+            at[s.from as usize].push(k * 2);
+            at[s.to as usize].push(k * 2 + 1);
+        }
+        let (mut next, mut last) = (vec![vec![]; n], vec![vec![]; n]);
+        for a in (0..n).filter(|a| goes(*a)) {
+            let s = &self.streets[a / 2];
+            let l: Vec<usize> = at[if a & 1 == 0 { s.to } else { s.from } as usize].iter().copied().filter(|b| *b != a ^ 1 && goes(*b)).collect();
+            next[a] = if l.is_empty() && goes(a ^ 1) { vec![a ^ 1] } else { l };
+            next[a].iter().for_each(|b| last[*b].push(a));
+        }
+        let flood = |to: &Vec<Vec<usize>>, a: usize| {
+            let (mut seen, mut open) = (vec![false; n], vec![a]);
+            seen[a] = true;
+            while let Some(a) = open.pop() {
+                to[a].iter().for_each(|b| if !std::mem::replace(&mut seen[*b], true) { open.push(*b) });
+            }
+            seen
+        };
+        // the largest part in which one gets from everywhere to everywhere
+        let (mut best, mut most, mut tried) = (vec![false; n], 0, vec![false; n]);
+        for a in (0..n).filter(|a| goes(*a)) {
+            if tried[a] || most > n / 2 {
+                continue;
+            }
+            let (to, from) = (flood(&next, a), flood(&last, a));
+            let both: Vec<bool> = to.iter().zip(&from).map(|(a, b)| *a && *b).collect();
+            both.iter().enumerate().filter(|b| *b.1).for_each(|b| tried[b.0] = true);
+            let many = both.iter().filter(|b| **b).count();
+            if many > most {
+                (best, most) = (both, many);
+            }
+        }
+        (0..n / 2).filter(|k| (0..2).any(|d| goes(k * 2 + d) && !best[k * 2 + d])).collect()
     }
     // Twelve blocks, three by four, with one of everything: towers in the middle, flats, terraces and villas outwards, a park, a square
     pub fn sample() -> City {
@@ -439,6 +511,25 @@ mod tests {
             assert!(City::read(&dir).is_err(), "cut off after {n} bytes");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn streets_nobody_can_leave_are_found() {
+        let mut c = City::sample();
+        // all of them lead to the first crossing
+        c.streets.iter_mut().for_each(|s| if s.from == 0 { s.lanes = [0, 1] } else if s.to == 0 { s.lanes = [1, 0] });
+        assert_eq!(c.cut_off().len(), c.streets.iter().filter(|s| s.from == 0 || s.to == 0).count(), "{:?}", c.faults());
+        assert!(c.faults().iter().any(|f| f.contains("cannot be driven to")));
+    }
+    #[test]
+    fn streets_that_run_through_one_another_are_found() {
+        let mut c = City::sample();
+        let (a, b) = (c.streets[0].line[0], c.streets[c.streets.len() - 1].line[0]);
+        // from one corner to a place in the middle of the other side, with crossings of its own
+        let n = c.nodes.len() as u32;
+        let (from, to) = ((a.0 - 30.0, a.1 + 20.0), (b.0 + 30.0, a.1 + 24.0));
+        c.nodes.extend([from, to].map(|at| Node { at, lights: false }));
+        c.streets.push(Street { from: n, to: n + 1, line: vec![from, to], ..c.streets[0].clone() });
+        assert!(c.faults().iter().any(|f| f.contains("run through one another")), "{:?}", c.faults());
     }
     #[test]
     fn faults_are_found() {

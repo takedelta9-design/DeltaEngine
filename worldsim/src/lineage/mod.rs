@@ -8,7 +8,7 @@
 use super::fallen::Dying;
 use super::jobs::Cards;
 use super::keep::{keep, keep_one_of, Keep};
-use super::lives::{thing, Call, On, ANGER, FEAR, JOY, PRIDE};
+use super::lives::{thing, Call, On, JOY, PRIDE};
 use super::*;
 
 mod acts;
@@ -19,7 +19,7 @@ mod tales;
 mod will;
 #[cfg(test)]
 mod tests;
-pub use acts::{Act, How, Side, What};
+pub use acts::{why_not, Act, How, What};
 pub use auto::command;
 pub use line::{Heir, Life, Line, Morning, Now, Played, Stop};
 
@@ -31,11 +31,6 @@ pub const MOST: usize = 2; // so many can play in one world
 pub struct Omen { pub who: u32, pub warns: i32, pub day: i32, cause: Cause, what: Option<(u32, usize)>, pub tried: bool }
 #[derive(Clone)]
 struct Due { day: i32, mother: u32, father: u32 } // a child on the way
-#[derive(Clone, Copy)]
-pub struct Debt { pub who: u32, pub to: Side, pub much: f32, pub since: i32 }
-// what somebody has besides houses, businesses and money: a car, a picture. What `what` stands for only the game knows
-#[derive(Clone, Copy)]
-pub struct Thing { pub who: u32, pub what: u32, pub worth: f32 }
 // What is told of somebody who was played, by people who never knew them
 #[derive(Clone)]
 pub struct Tale { pub about: u32, pub day: i32, pub place: u32, pub weight: f32, pub text: String }
@@ -44,7 +39,7 @@ pub struct Tale { pub about: u32, pub day: i32, pub place: u32, pub weight: f32,
 pub enum Goes { Will, Partner, Children, Law, Nobody }
 // somebody who was played is dead: to whom it went, by what, and as whom one goes on (NONE: as nobody)
 #[derive(Clone)]
-pub struct Passing { pub who: u32, pub day: i32, pub next: u32, pub goes: Goes, pub to: Vec<u32>, pub purse: f32, pub houses: u32, pub firms: u32, pub debts: f32, pub worth: f32 }
+pub struct Passing { pub who: u32, pub day: i32, pub next: u32, pub goes: Goes, pub to: Vec<u32>, pub purse: f32, pub houses: u32, pub firms: u32, pub worth: f32 }
 
 // All of it that the books keep
 #[derive(Clone, Default)]
@@ -54,10 +49,8 @@ pub struct Books {
     omens: Vec<Omen>,
     due: Vec<Due>,
     wills: Vec<(u32, [u32; 3])>,   // who shall have everything: the first of them who is there
-    wards: Vec<(u32, u32)>,        // a child somebody took in, and who
     trust: Vec<(u32, u32)>,        // a business somebody leads for somebody else, and for whom
-    debts: Vec<Debt>,
-    things: Vec<Thing>,
+    kept: Vec<(u32, f32)>,         // money that is kept for a child until they are played
     known: Vec<(u32, u32)>,        // everybody who was ever played, and who stands for them now
     pub ends: Vec<Passing>,
     pub tales: Vec<Tale>,
@@ -74,10 +67,8 @@ pub struct Books {
 keep_one_of!(Goes: Will, Partner, Children, Law, Nobody);
 keep!(Omen { who, warns, day, cause, what, tried });
 keep!(Due { day, mother, father });
-keep!(Debt { who, to, much, since });
-keep!(Thing { who, what, worth });
 keep!(Tale { about, day, place, weight, text });
-keep!(Passing { who, day, next, goes, to, purse, houses, firms, debts, worth });
+keep!(Passing { who, day, next, goes, to, purse, houses, firms, worth });
 impl<T: Keep> Keep for Option<T> {
     fn put(&self, o: &mut Vec<u8>) {
         self.is_some().put(o);
@@ -90,12 +81,12 @@ impl<T: Keep> Keep for Option<T> {
 impl Keep for Books {
     fn put(&self, o: &mut Vec<u8>) {
         macro_rules! all { ($($f:ident)*) => { $(self.$f.put(o);)* } }
-        all!(held wait omens due wills wards trust debts things known ends tales);
+        all!(held wait omens due wills trust kept known ends tales);
     }
     fn get(i: &mut &[u8]) -> Option<Self> {
         let mut s = Self::default();
         macro_rules! all { ($($f:ident)*) => { $(s.$f = Keep::get(i)?;)* } }
-        all!(held wait omens due wills wards trust debts things known ends tales);
+        all!(held wait omens due wills trust kept known ends tales);
         Some(s)
     }
 }
@@ -142,24 +133,23 @@ impl Sim<'_> {
         l.at = start;
         l.said.clear();
         l.paid.clear();
+        l.purses.clear(); // (until it is written down below what everybody has, whatever moves was there from the first day on)
         l.odd = 0.0;
         l.warned = l.omens.iter().filter(|o| !o.tried).map(|o| (o.who, o.warns, o.day)).collect();
         l.todo = l.acts.iter().filter(|a| (start..start + YEAR).contains(&a.day)).copied().collect();
         l.todo.reverse();
         l.todo.sort_by_key(|a| std::cmp::Reverse((a.cut(), a.day))); // (what is said first of a day comes first)
-        while let Some(a) = self.line.todo.last().copied().filter(|a| a.cut() == start && matches!(a.what, What::Plays | What::Leaves)) {
+        while let Some(a) = self.line.todo.last().copied().filter(|a| a.cut() == start && a.what == What::Plays) {
             self.line.todo.pop();
-            if let Err(why) = self.plays(a.who, a.what == What::Plays, start) {
+            if let Err(why) = self.plays(a.who, start) {
                 self.line.said.push((a, why));
             }
         }
         let l = &self.line;
-        if l.held.is_empty() && l.wait.is_empty() && l.todo.is_empty() && l.omens.is_empty() && l.due.is_empty() && l.debts.is_empty() {
-            self.line.purses.clear();
+        if l.held.is_empty() && l.wait.is_empty() && l.todo.is_empty() && l.omens.is_empty() && l.due.is_empty() {
             return false;
         }
         self.line.purses = self.all.iter().map(|p| p.purse).collect();
-        self.dues(start);
         true
     }
     // what is next in the year, of all that only the played bring into it: from which day on it changes anything, the day itself, and what it is.
@@ -186,7 +176,7 @@ impl Sim<'_> {
                 if let Err(why) = self.act(c, &a, calls, out) {
                     self.line.said.push((a, why));
                 }
-                if !matches!(a.what, What::Kills(..) | What::Dies(_) | What::Plays | What::Weds(_) | What::Opens(_)) {
+                if !matches!(a.what, What::Dies(_) | What::Plays | What::Weds(_) | What::Opens(_)) {
                     self.line.odd += (self.money() - much).abs();
                 }
             }
@@ -227,16 +217,17 @@ impl Sim<'_> {
     pub(super) fn paid(&self, p: u32, day: i32) -> (f32, f32) {
         self.line.paid.iter().filter(|x| x.1 == p).fold((0.0, 0.0), |s, x| (s.0 + x.2, if x.0 < day { s.1 + x.2 } else { s.1 }))
     }
-    // everything somebody has, with what they owe taken off
+    // everything somebody has: money, houses, businesses
     pub(super) fn riches(&self, p: u32) -> f32 {
         let q = &self.all[p as usize];
         let firm = if q.job != NONE && self.firms[q.job as usize].owner == p { self.price_of(q.job) } else { 0.0 };
         let l = &self.line;
-        q.purse + q.owns.iter().map(|h| self.worth(*h)).sum::<f32>() + firm + l.things.iter().filter(|t| t.who == p).map(|t| t.worth).sum::<f32>()
-            + l.trust.iter().filter(|t| t.1 == p).map(|t| self.price_of(t.0)).sum::<f32>() - self.owes(p)
+        q.purse + q.owns.iter().map(|h| self.worth(*h)).sum::<f32>() + firm
+            + l.trust.iter().filter(|t| t.1 == p).map(|t| self.price_of(t.0)).sum::<f32>() + l.kept.iter().filter(|k| k.0 == p).map(|k| k.1).sum::<f32>()
     }
-    pub(super) fn owes(&self, p: u32) -> f32 {
-        self.line.debts.iter().filter(|d| d.who == p).map(|d| d.much).sum()
+    // how much of it can go lost by rounding
+    fn may_be_odd(&self) -> f64 {
+        0.01 + self.money() * 1e-6
     }
     // which place somebody has among all who are grown, by what they have, and how many there are
     pub(super) fn rank(&self, p: u32) -> (usize, usize) {

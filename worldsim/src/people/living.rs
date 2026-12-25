@@ -47,7 +47,7 @@ pub struct Living {
     pub(super) deeds: Vec<Deed>, // what the player did, from the first day of the game on
     pub(super) falls: Vec<Fall>, // and who was killed since then, by whomever
     pub(super) acts: Vec<lineage::Act>, // what those did who are played
-    city: Option<City>, // as it was on the morning of the last book
+    pub(super) city: Option<City>, // as it was on the morning of the last book
 }
 impl Living {
     pub fn read(dir: &Path, library: &Path) -> Option<Living> {
@@ -125,9 +125,10 @@ impl Living {
         self.book_of(&was, then, today)
     }
     pub(super) fn book_of(&mut self, was: &Sim, then: Sim, today: i32) -> Option<Book> {
-        let laid = self.laid.later(&then);
+        let mut laid = self.laid.later(&then);
         let mut now = then.clone().morning(was, today);
         now.places.iter_mut().zip(&laid.at).for_each(|(p, q)| p.at = *q);
+        laid.rooms_of(&now);
         let mut b = Self::shown(&now, &laid, self.view, today)?;
         b.ahead = then.ahead(&now, &laid, &b);
         self.city = Some(now.plan_of(today));
@@ -171,8 +172,12 @@ impl Sim<'_> {
         for e in s.events[was.events.len()..].iter().filter(|e| e.kind == Kind::Wed && there(e.day)) {
             (with[e.a as usize], with[e.b as usize]) = (e.b, e.a);
         }
+        // who has not come yet, be it into the world or from elsewhere: until that day nobody knows of them
+        let mut comes = HashMap::new();
+        s.went.iter().filter(|w| home[w.1 as usize] == NONE).for_each(|w| { comes.entry(w.1).or_insert(w.0); });
         for (k, p) in s.all.iter_mut().enumerate() {
-            if p.born == NEVER || k >= people && !there(p.born) {
+            if p.born == NEVER || k >= people && home[k] == NONE {
+                p.born = comes.get(&(k as u32)).map_or(p.born, |d| p.born.max(*d));
                 (p.mother, p.father, p.partner, p.home, p.died) = (NONE, NONE, NONE, NONE, p.born);
                 continue;
             }
@@ -220,8 +225,10 @@ impl Sim<'_> {
                 (f.to, f.end) = (ALIVE, Ended::Open);
             }
         }
-        for x in s.spells.iter().filter(|x| x.to == ALIVE && x.who != NONE) {
-            let f = &mut s.firms[x.firm as usize];
+        s.all.iter_mut().for_each(|p| p.job = NONE);
+        for (k, x) in s.spells.iter().enumerate().filter(|x| x.1.to == ALIVE && x.1.who != NONE) {
+            let (p, f) = (&mut s.all[x.who as usize], &mut s.firms[x.firm as usize]);
+            (p.job, p.spell) = (x.firm, k as u32);
             f.staff.push(x.who);
             if x.boss {
                 f.owner = x.who;
@@ -233,13 +240,13 @@ impl Sim<'_> {
         // (whoever has other rooms by the end of the year is still where they were)
         for k in 0..s.firms.len() as u32 {
             if s.firms[k as usize].to == ALIVE && s.firms[k as usize].place != NONE && s.in_rooms(k) {
-                if let Some(r) = s.town.room_on(k, s.firms[k as usize].plot, today) {
+                if let Some(r) = s.town.room_on(k, &[was.firms.get(k as usize).map_or(NONE, |f| f.plot), s.firms[k as usize].plot], today) {
                     s.firms[k as usize].plot = r;
                 }
             }
         }
         // what there is to tell
-        s.events.retain(|e| there(e.day));
+        s.events.retain(|e| there(e.day) && !comes.contains_key(&e.a));
         s.links.retain(|l| there(l.from));
         s.news.retain(|n| there(n.day));
         s.cases.retain(|c| there(c.day));
@@ -251,8 +258,8 @@ impl Sim<'_> {
             x.seen.retain(|p| there(p.1));
         }
         let l = &mut s.lives;
-        let hidden: Vec<bool> = l.past.iter().map(|h| !there(h.day)).collect();
-        l.past.iter_mut().filter(|h| !there(h.day)).for_each(|h| (h.who, h.because) = (NONE, NONE));
+        let hidden: Vec<bool> = l.past.iter().map(|h| !there(h.day) || comes.contains_key(&h.who)).collect();
+        l.past.iter_mut().zip(&hidden).filter(|h| *h.1).for_each(|(h, _)| (h.who, h.because) = (NONE, NONE));
         l.minds.iter_mut().for_each(|m| m.mem.retain(|m| !hidden[m.what as usize]));
         l.how.retain(|p, h| s.all[*p as usize].died != ALIVE && !hidden[*h as usize]);
         // (whoever waits for help still does, or has just died)

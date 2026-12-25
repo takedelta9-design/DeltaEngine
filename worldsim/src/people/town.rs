@@ -136,7 +136,7 @@ impl Land {
             (lo, hi) = (lo.min(s.h), hi.max(s.h));
         }
         // a brook can run between those: the same places `faults` looks at
-        hi - lo < 0.26 * 2.0 * p.half.0.hypot(p.half.1) && (-2..3).all(|j| (-2..3).all(|i| i % 2 == 0 && j % 2 == 0 || !self.spot_at(p.point(i as f32 * 0.5, j as f32 * 0.5)).wet()))
+        hi - lo < 0.26 * 2.0 * p.half.0.hypot(p.half.1) && (-2..3).all(|j| (-2..3).all(|i| i % 2 == 0 && j % 2 == 0 || !self.spot_at(p.point(i as f32 * 0.5, j as f32 * 0.5)).damp()))
     }
     fn walkable(&self, a: P, b: P) -> bool {
         [0.33, 0.67, 1.0].iter().all(|t| { let q = mid(a, b, *t); self.steep_at(q) < 0.32 && self.spot_at(q).free(4.0) }) && self.dry(a, b)
@@ -642,10 +642,7 @@ impl Laid {
             let p = if h.plot == NONE { Plot { at: l.at[h.place as usize], ..Default::default() } } else if s.in_town(h.place) { s.spot_of(h.plot) } else { l.stand(s, &mut taken, h.place, h.plot, home_size(i as u32), None, h.from) };
             if i < l.homes.len() { (l.homes[i], l.on[i]) = (p, h.plot) } else { l.homes.push(p); l.on.push(h.plot) }
         }
-        // (a business of the city can have moved)
-        for (f, p) in s.firms.iter().zip(&mut l.firms).filter(|f| s.in_town(f.0.place) && f.0.plot != NONE) {
-            *p = s.spot_of(f.plot);
-        }
+        l.rooms_of(s);
         for f in &s.firms[self.firms.len()..] {
             l.built.push(f.peak);
             let p = if s.in_town(f.place) && f.plot != NONE { s.spot_of(f.plot) } else { l.stand(s, &mut taken, f.place, f.plot, firm_size(f.peak), (f.plot == NONE).then_some((f.kind as usize, f.key)), f.from) };
@@ -657,6 +654,12 @@ impl Laid {
         }
         l
     }
+    // a business of the city can have moved
+    pub(super) fn rooms_of(&mut self, s: &Sim) {
+        for (f, p) in s.firms.iter().zip(&mut self.firms).filter(|f| f.0.place != NONE && s.in_town(f.0.place) && f.0.plot != NONE) {
+            *p = s.spot_of(f.plot);
+        }
+    }
     // all that must not be built on
     fn taken(&self, s: &Sim) -> Taken {
         let mut t = Taken::default();
@@ -667,6 +670,10 @@ impl Laid {
             p.plots.iter().for_each(|q| t.build(*q));
         }
         self.firms.iter().zip(&s.firms).filter(|f| f.1.plot == NONE).for_each(|f| t.build(*f.0));
+        // and what went to the edge of its place before
+        let edge = |place: u32, plot: u32| plot != NONE && !s.in_town(place) && self.plans.get(place as usize).is_some_and(|p| plot as usize >= p.plots.len());
+        self.homes.iter().zip(&s.homes).filter(|h| edge(h.1.place, h.1.plot)).for_each(|h| t.build(*h.0));
+        self.firms.iter().zip(&s.firms).filter(|f| edge(f.1.place, f.1.plot)).for_each(|f| t.build(*f.0));
         t
     }
     // a place for something new. `kind`: of a business outside, and its key

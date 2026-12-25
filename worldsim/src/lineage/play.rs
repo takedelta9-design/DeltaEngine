@@ -1,15 +1,20 @@
 // The whole of it in words: `worldsim line <folder> play`. One line in, at most eight lines out. It calls what the game calls (line.rs) and knows
-// nothing that somebody there could not know. Whatever is done is an act as it stands in a saved game: "works 312", "weds 99", "pays p99 0.5".
-use super::line::{a_year, the_year, until, Heir, Line, Now, Stop};
+// nothing that somebody there could not know. Whatever is done is an act as it stands in a saved game: "works 312", "weds 99", "names 99".
+use super::line::{a_year, found, keeps, the_year, until, Heir, Line, Now, Stop};
 use super::*;
 use crate::people::book::{ad, crowns, date, CROWNS};
+use crate::people::living::Living;
 use crate::people::trades::TRADES;
+use std::path::PathBuf;
 
-const HELP: &str = "day | week | month | year | wait (until something happens) | me | book | family | after me | who is near | who <name> | look for work | for sale | trades
-works <nr> | quits | opens <trade> | buys <house> | moves <house> | sells <house> | buys-firm <nr> | sells-firm <nr> | puts/draws <nr> <years' pay>
-meets/helps/wrongs/weds/kills <nr> | child | takes-in <nr> | names <nr> [nr] [nr] | pays/borrows/repays p<nr> <years' pay> | takes p<nr> <years' pay> <seen 0/1>
-heeds (do something about what threatens you) | go on as <nr> (the day after a death) | quit";
+const HELP: &str = "day | week | month | year | years <how many> | wait (until something happens) | me | book | family | after me | who is near | who <name> | look for work | for sale | trades
+works <nr> | quits | opens <trade> | buys <house> | moves <house> | sells <house> | leads <nr> (a business somebody has led for you)
+meets <nr> (spend an evening with them) | weds <nr> | child | names <nr> [nr] [nr] (your will: the first of them who is there has everything)
+heeds (do something about what threatens you) | dies <0 to 4> | go on as <nr> (the day after a death) | quit";
 const MOST_LINES: usize = 8;
+// for what time stops: everything, what nobody would let pass, or of that only what is about them and theirs
+#[derive(Clone, Copy)]
+pub(super) enum Tell { All, Loud, Own }
 
 pub(super) struct Game<'a> {
     was: Sim<'a>,  // on the last New Year
@@ -17,28 +22,74 @@ pub(super) struct Game<'a> {
     pub(super) line: Line,
     pub(super) today: i32,
     after: Vec<u32>, // who came after them yesterday
+    pub(super) disk: Option<Disk>,
 }
+// where it is kept: the folder of the family, and which year of the world is in it (line.rs)
+pub(super) struct Disk { pub living: Living, pub dir: PathBuf, pub year: i32 }
+const TEXT: &str = "line.txt"; // the day, and the text of the line
 impl<'a> Game<'a> {
     pub(super) fn begins(was: Sim<'a>, day: i32) -> Option<Game<'a>> {
         let mut line = Line::default();
-        line.first(&was, 1, day);
+        line.first(&was, (&[], &[]), 1, day);
         (!line.now.is_empty()).then(|| Game::on(was, line, day))
     }
     pub(super) fn on(was: Sim<'a>, mut line: Line, today: i32) -> Game<'a> {
         let then = until(&was, (&[], &[]), &mut line, today);
-        let mut g = Game { was, then, line, today, after: vec![] };
+        let mut g = Game { was, then, line, today, after: vec![], disk: None };
+        g.today_too();
         g.after = g.heirs().iter().map(|h| h.who).collect();
         g
+    }
+    // `then` is as of this morning: what has been done today has been done as well, and whoever is played since this morning is
+    fn today_too(&mut self) {
+        if self.line.acts.iter().any(|a| a.day == self.today) {
+            self.then = a_year(&self.was, (&[], &[]), &self.line, self.today + 1);
+        }
     }
     pub(super) fn me(&self) -> Option<u32> {
         match self.line.now[0] { Now::Plays(p) => Some(p), _ => None }
     }
     // everything as it is this morning
     fn now(&self) -> Sim<'a> {
-        if self.today > self.then.now() { self.then.clone().morning(&self.was, self.today) } else { self.was.clone() }
+        // (and what one has done oneself today)
+        let day = self.today + self.line.acts.iter().any(|a| a.day == self.today) as i32;
+        if day > self.then.now() { self.then.clone().morning(&self.was, day) } else { self.was.clone() }
     }
     fn heirs(&self) -> Vec<Heir> {
         self.me().map_or(vec![], |p| self.now().after(p, self.today))
+    }
+    // a year is over
+    fn new_year(&mut self) {
+        self.was = the_year(&self.was, (&[], &[]), &mut self.line);
+        if let Some(d) = &mut self.disk {
+            d.living.passed(&self.was, &mut |_| true);
+        }
+    }
+    // so that it can go on from here
+    pub(super) fn is_kept(&mut self) -> Result<(), End> {
+        let Some(d) = &mut self.disk else { return Ok(()) };
+        if d.living.year != self.was.year {
+            (d.living.kept, d.living.year) = (self.was.keep(), self.was.year);
+        }
+        keeps(&d.living, &d.dir, &mut d.year)?;
+        std::fs::write(d.dir.join("line.new"), format!("day {}\n{}", self.today, self.line))?;
+        Ok(std::fs::rename(d.dir.join("line.new"), d.dir.join(TEXT))?)
+    }
+    // the family in that folder, if there is one
+    pub(super) fn again(land: &'a Land, world: &Path, library: &Path, dir: &Path) -> Option<Game<'a>> {
+        let t = std::fs::read_to_string(dir.join(TEXT)).ok()?;
+        let (day, line) = t.split_once('\n')?;
+        let (today, line): (i32, Line) = (day.strip_prefix("day ")?.trim().parse().ok()?, line.parse().map_err(|e| eprintln!("{}: {e}", dir.display())).ok()?);
+        let (mut living, year) = found(dir, world, library, today)?;
+        let mut g = Game::on(Sim::again(land, &living.kept)?, line, 0);
+        while g.was.year + 1 < book::year(today) {
+            g.new_year();
+            living.passed(&g.was, &mut |_| true);
+        }
+        (living.kept, living.year) = (g.was.keep(), g.was.year);
+        let mut g = Game::on(g.was, g.line, today);
+        g.disk = Some(Disk { living, dir: dir.into(), year });
+        Some(g)
     }
     fn who(&self, p: u32) -> String {
         format!("{} ({p})", self.then.called(p))
@@ -51,21 +102,22 @@ impl<'a> Game<'a> {
         let mut o = match w.as_slice() {
             [] => vec![],
             ["help" | "?"] => HELP.lines().map(|l| l.into()).collect(),
-            ["day"] => self.passes(self.today + 1, false),
-            ["week"] => self.passes(self.today + 7, true),
-            ["month"] => self.passes(self.today + 30, true),
-            ["year"] => self.passes(self.today + YEAR, true),
+            ["day"] => self.passes(self.today + 1, Tell::All),
+            ["week"] => self.passes(self.today + 7, Tell::Loud),
+            ["month"] => self.passes(self.today + 30, Tell::Loud),
+            ["year"] => self.passes(self.today + YEAR, Tell::Loud),
+            ["years", n] | [n, "years"] => self.years(n.parse().unwrap_or(1)),
             // (nobody waits longer than two years: then it is a birthday)
-            ["wait"] | ["until", "something"] => self.passes(self.today + 2 * YEAR, false),
+            ["wait"] | ["until", "something"] => self.passes(self.today + 2 * YEAR, Tell::All),
             ["me"] => self.stands(),
             ["book"] => {
                 let life = self.line.lives.len() - 1;
                 let now = self.now();
-                let mut o = wrap(now.tells_life(&self.line, life).trim_end());
+                let mut o = wrap(now.tells_life(&self.line, life, self.today).trim_end());
                 o.truncate(MOST_LINES);
                 o
             }
-            ["family"] => return self.now().family_book(&self.line).lines().map(|l| l.into()).collect(),
+            ["family"] => return self.now().family_book(&self.line, self.today).lines().map(|l| l.into()).collect(),
             ["after", "me"] | ["after"] => self.after_me(),
             ["who", "is", "near"] | ["near"] => self.near(None),
             ["who", rest @ ..] => self.near(Some(&rest.join(" "))),
@@ -85,7 +137,7 @@ impl<'a> Game<'a> {
         // (a will has up to three names)
         let said = if said.starts_with("names") { let mut w: Vec<String> = said.split_whitespace().map(|w| w.into()).collect(); w.resize(4, NONE.to_string()); w.join(" ") } else { said.into() };
         let Ok(a) = format!("{} {p} {said}", self.today).parse::<Act>() else { return vec![format!("\"{said}\"? (help)")] };
-        if matches!(a.what, What::Plays | What::Leaves) {
+        if a.what == What::Plays {
             return vec!["That is not for you to say.".into()];
         }
         let purse = self.then.purse_on(p, self.today);
@@ -93,7 +145,7 @@ impl<'a> Game<'a> {
         line.does(a);
         let then = a_year(&self.was, (&[], &[]), &line, self.today + 1);
         if let Some((_, why)) = then.line.said.iter().find(|s| s.0 == a) {
-            return vec![format!("No: {}.", refusal(a, why))];
+            return vec![format!("No. {}.", why_not(a.what, why))];
         }
         (self.line, self.then) = (line, then);
         let now = self.then.purse_on(p, self.today);
@@ -111,28 +163,52 @@ impl<'a> Game<'a> {
         self.after = heirs;
         o
     }
-    // ---- Time: until that day, or until something happens. `loud`: only for what nobody would let pass
-    pub(super) fn passes(&mut self, to: i32, loud: bool) -> Vec<String> {
+    // ---- Time: some years, until something needs them: a threat, an empty purse, a child of age, a death
+    fn years(&mut self, n: i32) -> Vec<String> {
+        let (to, life) = (self.today + n.clamp(1, 50) * YEAR, self.line.lives.len());
+        let mut o: Vec<String> = vec![];
+        while self.today < to {
+            let nobody = self.me().is_none();
+            let mut l = self.passes(to, Tell::Own);
+            if nobody || self.me().is_none() || self.line.lives.len() > life {
+                o.truncate(MOST_LINES - 1 - l.len().min(MOST_LINES - 1));
+                o.append(&mut l);
+                return o;
+            }
+            let stop = l.iter().any(|t| ["Take care", "next to nothing", " is 18", " is 21"].iter().any(|w| t.contains(w)));
+            o.extend(l.drain(1..).filter(|t| !t.starts_with("After you")));
+            if stop { break }
+        }
+        let more = o.len().saturating_sub(MOST_LINES - 2);
+        o.drain(..more);
+        if more > 0 { o.insert(0, format!("{more} other things. (book)")) }
+        o.insert(0, self.stands()[0].clone());
+        o
+    }
+    // Until that day, or until something happens that is to be told
+    pub(super) fn passes(&mut self, to: i32, tell: Tell) -> Vec<String> {
+        let tells = |s: &Stop| match tell { Tell::All => true, Tell::Loud => s.loud, Tell::Own => s.loud && s.who != NONE };
         let mut o = vec![];
         while self.today < to && o.is_empty() {
             let Some(p) = self.me() else { return self.years_pass() };
             let end = self.then.now() + YEAR;
-            let next = self.then.stops(p, self.today).into_iter().find(|s| s.loud || !loud);
+            let next = self.then.halts(p, self.today).into_iter().find(|s| tells(s));
             // (a warning can be seen in the morning, everything else one knows on the next)
             let day = |s: &Stop| if s.text.starts_with("Take care") { s.day.max(self.today + 1) } else { s.day + 1 };
             let to = to.min(next.as_ref().map_or(i32::MAX, day)).min(end);
             let from = std::mem::replace(&mut self.today, to);
-            o.extend(self.then.stops(p, from).into_iter().filter(|s| (s.loud || !loud) && if s.text.starts_with("Take care") { s.day <= to && s.day >= from } else { s.day < to }).map(|s| format!("{}: {}.", date(s.day), s.text)));
+            o.extend(self.then.halts(p, from).into_iter().filter(|s| tells(s) && if s.text.starts_with("Take care") { s.day <= to && s.day >= from } else { s.day < to }).map(|s| format!("{}: {}.", date(s.day), s.text)));
             o.dedup();
             o.truncate(MOST_LINES - 3);
             if self.then.all[p as usize].died < to {
                 return self.dies(p, o);
             }
             if to == end {
-                self.was = the_year(&self.was, (&[], &[]), &mut self.line);
+                self.new_year();
                 self.then = until(&self.was, (&[], &[]), &mut self.line, self.today);
             }
         }
+        self.today_too();
         let head = self.stands();
         o.insert(0, head[0].clone());
         let heirs: Vec<u32> = self.heirs().iter().map(|h| h.who).collect();
@@ -146,11 +222,13 @@ impl<'a> Game<'a> {
         let day = self.then.all[p as usize].died;
         self.then = until(&self.was, (&[], &[]), &mut self.line, day + 1);
         self.today = day + 1;
+        self.today_too();
         let e = self.then.line.ends.iter().rev().find(|e| e.who == p).unwrap().clone();
         o.truncate(3);
         let had = format!("{}, {} and {}", crowns(e.purse * CROWNS), one_or(e.houses, "house"), one_or(e.firms, "business"));
         let to = e.to.iter().take(3).map(|k| self.who(*k)).collect::<Vec<_>>().join(", ");
-        o.push(match e.goes { Goes::Nobody => format!("There is nobody. {had} go to the parish."), Goes::Law => format!("Nobody comes after you. {had} go to {to}."), _ => format!("{had} go to {to}.") });
+        let nothing = e.purse * CROWNS < 1.0 && e.houses + e.firms == 0;
+        o.push(if nothing { "There is nothing to leave.".into() } else { match e.goes { Goes::Nobody => format!("There is nobody. {had} go to the parish."), Goes::Law => format!("Nobody comes after you. {had} go to {to}."), _ => format!("{had} go to {to}.") } });
         match self.line.now[0] {
             Now::Plays(k) => {
                 let mut others = self.others(p, day, k);
@@ -184,6 +262,7 @@ impl<'a> Game<'a> {
             return vec!["They could not come after you.".into()];
         }
         self.then = then;
+        self.today_too();
         self.after = self.heirs().iter().map(|h| h.who).collect();
         vec![format!("You go on as {}, {} years old, and everything is theirs.", self.who(k), self.then.age(k, self.today) as i32)]
     }
@@ -191,10 +270,11 @@ impl<'a> Game<'a> {
     fn years_pass(&mut self) -> Vec<String> {
         let from = ad(self.today);
         while self.me().is_none() {
-            self.was = the_year(&self.was, (&[], &[]), &mut self.line);
+            self.new_year();
         }
         self.today = self.was.now() + YEAR;
         self.then = until(&self.was, (&[], &[]), &mut self.line, self.today);
+        self.today_too();
         let l = self.line.lives.len() - 1;
         let years = self.was.grew_up(&self.line, l);
         // half of a childhood, half of what was before
@@ -221,16 +301,13 @@ impl<'a> Game<'a> {
         let q = &s.all[p as usize];
         let mut o = vec![format!("{}. {}, {}: {} in the purse{}.", date(self.today), self.who(p), s.age(p, self.today) as i32, crowns(self.then.purse_on(p, self.today) * CROWNS), if q.job == NONE { ", no work".into() } else if s.firms[q.job as usize].owner == p { format!(", leads {} ({})", s.firm(q.job), q.job) } else { format!(", works at {} ({})", s.firm(q.job), q.job) })];
         let h = &s.homes[q.home as usize];
-        o.push(format!("You live in {}, {}{}.", s.places[h.place as usize].name, if h.owner == p { "in your own house".into() } else if h.owner == NONE { "in a house of the parish".into() } else { format!("in a house of {}, for {} a year", self.who(h.owner), crowns(h.rent * CROWNS)) }, match h.who.len() { 1 => ", alone".into(), n => format!(", with {} others", n - 1) }));
+        o.push(format!("You live in {}, {}{}.", s.places[h.place as usize].name, if h.owner == p { "in your own house".into() } else if h.owner == NONE { "in a house of the parish".into() } else { format!("in a house of {}, for {} a year", self.who(h.owner), crowns(h.rent * CROWNS)) }, match h.who.len() { 1 => ", alone".into(), 2 => ", with one other".into(), n => format!(", with {} others", n - 1) }));
         if q.partner != NONE || !q.kids.is_empty() {
             let kids: Vec<String> = q.kids.iter().filter(|k| s.all[**k as usize].died == ALIVE).map(|k| format!("{} {}", self.then.first_name(*k), s.age(*k, self.today) as i32)).collect();
             o.push(format!("Family: {}{}.", if q.partner != NONE { format!("married to {}", self.who(q.partner)) } else { "not married".into() }, if kids.is_empty() { String::new() } else { format!(", children: {}", kids.join(", ")) }));
         }
         if !q.owns.is_empty() {
             o.push(format!("Yours: {}.", q.owns.iter().take(6).map(|h| format!("house {h} in {}, worth {}{}", s.places[s.homes[*h as usize].place as usize].name, crowns(s.worth(*h) * CROWNS), if s.homes[*h as usize].rent > 0.0 { format!(", let for {}", crowns(s.homes[*h as usize].rent * CROWNS)) } else { String::new() })).collect::<Vec<_>>().join("; ")));
-        }
-        if s.owes(p) > 0.0 {
-            o.push(format!("You owe {}.", crowns(s.owes(p) * CROWNS)));
         }
         let (at, of) = s.rank(p);
         o.push(format!("In all: {}.", s.stands_there(s.riches(p), at, of)));
@@ -247,7 +324,7 @@ impl<'a> Game<'a> {
             Some(h) => format!("After you: {}, {}{}.", self.who(h.who), if h.years < 1.0 { "a baby".into() } else { (h.years as i32).to_string() }, if h.years < AGE as f32 { ", who has to grow up first" } else { "" }),
             None => {
                 let s = self.now();
-                let to = s.next_of(p, s.all[p as usize].partner);
+                let to = s.next_of(p, s.all[p as usize].partner, self.today);
                 format!("After you: nobody. {} would go to {}.", crowns(s.riches(p).max(0.0) * CROWNS), if to.is_empty() { "the parish".into() } else { to.iter().take(2).map(|k| self.who(*k)).collect::<Vec<_>>().join(" and ") })
             }
         }
@@ -265,7 +342,7 @@ impl<'a> Game<'a> {
         let s = self.now();
         let (place, a, me) = (s.place(p), s.age(p, self.today), &s.all[p as usize]);
         let tie = |q: u32| s.lives.minds.get(q as usize).map_or(0.0, |m| m.tie(p));
-        let mut l: Vec<u32> = s.living.iter().copied().filter(|q| *q != p && s.age(*q, self.today) >= 16.0 && match name { Some(n) => s.called(*q).to_lowercase().contains(n), None => s.place(*q) == place }).collect();
+        let mut l: Vec<u32> = s.living.iter().copied().filter(|q| *q != p && s.age(*q, self.today) >= 18.0 && match name { Some(n) => s.called(*q).to_lowercase().contains(n), None => s.place(*q) == place }).collect();
         let fits = |q: u32| { let x = &s.all[q as usize]; x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !s.kin(p, q) };
         let order = |q: u32| -tie(q).abs() * 3.0 + (s.age(q, self.today) - a).abs() * 0.05 - if fits(q) && me.partner == NONE { 0.6 } else { 0.0 };
         l.sort_by(|a, b| order(*a).total_cmp(&order(*b)).then(a.cmp(b)));
@@ -294,10 +371,7 @@ impl<'a> Game<'a> {
         let mut l: Vec<(f32, u32)> = (0..s.homes.len() as u32).filter(|h| { let x = &s.homes[*h as usize]; x.place == place && x.to == ALIVE && x.from <= self.today }).filter_map(|h| s.price_asked(h, p, self.today).ok().map(|v| (v, h))).collect();
         // those one can pay, the best first, and the cheapest of the others
         l.sort_by(|a, b| (a.0 > purse).cmp(&(b.0 > purse)).then(if a.0 > purse { a.0.total_cmp(&b.0) } else { b.0.total_cmp(&a.0) }).then(a.1.cmp(&b.1)));
-        let mut o: Vec<String> = l.iter().take(5).map(|(v, h)| format!("buys {h}: a house for {}, {}{}", crowns(v * CROWNS), match s.homes[*h as usize].who.len() { 0 => "empty".into(), n => format!("{n} people in it") }, if *v > purse { " (too dear)" } else { "" })).collect();
-        let mut f: Vec<(f32, u32)> = (0..s.firms.len() as u32).filter(|f| { let g = &s.firms[*f as usize]; g.place == place && s.leader(*f, self.today).is_ok_and(|q| q != p && !s.ours(q)) }).map(|f| (s.price_of(f) * 1.1, f)).collect();
-        f.sort_by(|a, b| (a.0 > purse).cmp(&(b.0 > purse)).then(if a.0 > purse { a.0.total_cmp(&b.0) } else { b.0.total_cmp(&a.0) }).then(a.1.cmp(&b.1)));
-        o.extend(f.iter().take(3).map(|(v, f)| format!("buys-firm {f}: {}, about {}, if they want to sell{}", s.firm(*f), crowns(v * CROWNS), if *v > purse { " (too dear)" } else { "" })));
+        let o: Vec<String> = l.iter().take(MOST_LINES).map(|(v, h)| format!("buys {h}: a house for {}, {}{}", crowns(v * CROWNS), match s.homes[*h as usize].who.len() { 0 => "empty".into(), 1 => "one in it".into(), n => format!("{n} people in it") }, if *v > purse { " (too dear)" } else { "" })).collect();
         o
     }
     fn trades(&self) -> Vec<String> {
@@ -305,16 +379,11 @@ impl<'a> Game<'a> {
         let (s, place) = (&self.was, self.then.place(p) as usize);
         let mut l: Vec<(f32, usize)> = tales::kinds(self.then.year).filter(|k| s.places[place].suits[*k] > 0.3).map(|k| (s.places[place].market.price[TRADES[k].ware] * s.places[place].suits[k], k)).collect();
         l.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        l.iter().take(MOST_LINES).map(|(v, k)| format!("opens {k}: {}{}", TRADES[*k].called[0].0.replace("{F}", "yours").replace("{P}", &s.places[place].name), if *v > 1.15 { ", which is short here" } else if *v < 0.9 { ", of which there is enough" } else { "" })).collect()
+        l.iter().take(MOST_LINES).map(|(v, k)| format!("opens {k}: {}{}", TRADES[*k].name[0], if *v > 1.15 { ", which is short here" } else if *v < 0.9 { ", of which there is enough" } else { "" })).collect()
     }
 }
 fn one_or(n: u32, what: &str) -> String {
     match n { 0 => format!("no {what}"), 1 => format!("one {what}"), _ if what == "business" => format!("{n} businesses"), _ => format!("{n} {what}s") }
-}
-fn refusal(a: Act, why: &str) -> String {
-    use What::*;
-    let what = match a.what { Works(_) | BuysFirm(_) | SellsFirm(_) | Leads(_) | Puts(..) | Draws(..) => "that business", Moves(_) | Buys(_) | Sells(_) => "that house", Meets(_) | Helps(_) | Wrongs(_) | Weds(_) | Kills(..) | TakesIn(_) => "that person", _ => "it" };
-    format!("{what}: {why}")
 }
 // lines one can read
 fn wrap(t: &str) -> Vec<String> {
@@ -329,35 +398,59 @@ fn wrap(t: &str) -> Vec<String> {
     }
     o
 }
-// Lines from the keyboard, or from a file
+// `play [file with lines] [name]`: lines from the keyboard, or from a file. What is played from the keyboard, or has a name, is kept in the folder of
+// the world, and goes on the next time
 pub(super) fn command(dir: &Path, a: &[String]) -> i32 {
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
+    let (file, rest) = match a.split_first() { Some((f, rest)) if Path::new(f).is_file() => (Some(f), rest), _ => (None, a) };
+    let name = rest.first().map(|n| n.as_str()).or(if file.is_none() { Some("family") } else { None });
+    let family = name.map(|n| dir.join("families").join(n.replace(['/', '\\', '.'], "")));
     println!("The world is being read ...");
-    let (Ok(land), Some(l)) = (Land::read(dir, library.as_ref()), living::Living::read(dir, library.as_ref())) else {
-        eprintln!("{}: no world with people there that goes on", dir.display());
+    let Ok(land) = Land::read(dir, library.as_ref()) else {
+        eprintln!("{}: no world there", dir.display());
         return 1;
     };
-    // (a spring day: DAY says another one, counted from New Year)
-    let day = std::env::var("DAY").ok().and_then(|d| d.parse().ok()).unwrap_or(95).clamp(0, YEAR - 1);
-    let Some(mut g) = Sim::again(&land, &l.kept).and_then(|s| { let start = s.now() + YEAR; Game::begins(s, start + day) }) else { return 1 };
-    println!("Nobody here is made up for you: you are one of {}. (help)", thousands(g.then.living.len()));
-    g.stands().iter().for_each(|l| println!("{l}"));
-    let file = a.first().map(std::fs::read_to_string);
-    if let Some(Err(e)) = &file {
-        eprintln!("{}: {e}", a[0]);
-        return 1;
-    }
-    let mut each = |l: &str| {
-        if matches!(l.trim(), "quit" | "exit") {
-            return false;
+    let mut g = match family.as_ref().and_then(|f| Game::again(&land, dir, library.as_ref(), f)) {
+        Some(g) => g,
+        None => {
+            // (a spring day: DAY says another one, counted from New Year)
+            let day = std::env::var("DAY").ok().and_then(|d| d.parse().ok()).unwrap_or(95).clamp(0, YEAR - 1);
+            let Some(living) = Living::read(dir, library.as_ref()) else {
+                eprintln!("{}: no people there who live on", dir.display());
+                return 1;
+            };
+            let Some(mut g) = Sim::again(&land, &living.kept).and_then(|s| { let start = s.now() + YEAR; Game::begins(s, start + day) }) else { return 1 };
+            println!("Nobody here is made up for you: you are one of {}. (help)", thousands(g.then.living.len()));
+            g.disk = family.map(|dir| Disk { living, dir, year: 0 });
+            g
         }
-        g.says(l).iter().for_each(|l| println!("{l}"));
-        true
     };
-    match file {
-        Some(Ok(t)) => { for l in t.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) { println!("\n> {l}"); if !each(l) { break } } }
-        _ => { for l in std::io::stdin().lines().map_while(|l| l.ok()) { if !each(&l) { break } } }
+    g.stands().iter().for_each(|l| println!("{l}"));
+    let lines: Box<dyn Iterator<Item = String>> = match file {
+        Some(f) => match std::fs::read_to_string(f) {
+            Ok(t) => Box::new(t.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).map(|l| l.to_string()).collect::<Vec<_>>().into_iter()),
+            Err(e) => {
+                eprintln!("{f}: {e}");
+                return 1;
+            }
+        },
+        None => Box::new(std::io::stdin().lines().map_while(|l| l.ok())),
+    };
+    for l in lines {
+        if file.is_some() {
+            println!("\n> {l}");
+        }
+        if matches!(l.trim(), "quit" | "exit") {
+            break;
+        }
+        let (day, many) = (g.today, g.line.acts.len());
+        g.says(&l).iter().for_each(|l| println!("{l}"));
+        if (day, many) != (g.today, g.line.acts.len()) {
+            if let Err(e) = g.is_kept() {
+                eprintln!("it could not be written down: {e:?}");
+            }
+        }
     }
-    println!("\n{}", g.now().family_book(&g.line));
+    println!("\n{}", g.now().family_book(&g.line, g.today));
     0
 }

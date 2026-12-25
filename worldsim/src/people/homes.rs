@@ -17,8 +17,8 @@ const RICH: f32 = 3.5; // from here on money looks for something to buy
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(u8)]
-pub enum Got { Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out, Razed }
-pub const GOT: [Got; 10] = [Got::Raised, Got::Built, Got::Bought, Got::Left, Got::Given, Got::Fell, Got::Let, Got::Rent, Got::Out, Got::Razed];
+pub enum Got { Raised, Built, Bought, Left, Given, Fell, Let, Rent, Out, Razed, Burnt }
+pub const GOT: [Got; 11] = [Got::Raised, Got::Built, Got::Bought, Got::Left, Got::Given, Got::Fell, Got::Let, Got::Rent, Got::Out, Got::Razed, Got::Burnt];
 // `to`: the new owner, or the tenant; `price`: paid for it, or the rent of a year
 #[derive(Clone)]
 pub struct Deal {
@@ -31,7 +31,7 @@ pub struct Deal {
 impl Got {
     // it belongs to somebody else from now on
     pub fn owns(self) -> bool {
-        matches!(self, Got::Raised | Got::Built | Got::Bought | Got::Left | Got::Given | Got::Fell | Got::Razed)
+        matches!(self, Got::Raised | Got::Built | Got::Bought | Got::Left | Got::Given | Got::Fell | Got::Razed | Got::Burnt)
     }
 }
 // What is worked out anew every year and never kept
@@ -260,8 +260,9 @@ impl Sim<'_> {
     }
     // Who gets what somebody leaves behind: the partner, else the children, else parents or brothers and sisters. `with`: the partner, if they have been
     // told apart already
-    pub(super) fn next_of(&self, p: u32, with: u32) -> Vec<u32> {
-        let there = |s: &Sim, k: u32| k != NONE && k != p && s.all[k as usize].died == ALIVE;
+    // (on that day: a child who is born later in the year is known already, and has nothing yet)
+    pub(super) fn next_of(&self, p: u32, with: u32, day: i32) -> Vec<u32> {
+        let there = |s: &Sim, k: u32| k != NONE && k != p && s.all[k as usize].died == ALIVE && s.all[k as usize].born < day;
         let q = &self.all[p as usize];
         let with = if with == NONE { q.last } else { with };
         let mut to: Vec<u32> = if there(self, with) { vec![with] } else { q.kids.iter().copied().filter(|k| there(self, *k)).collect() };
@@ -279,7 +280,7 @@ impl Sim<'_> {
         if mine.is_empty() {
             return;
         }
-        let to = self.next_of(p, with);
+        let to = self.next_of(p, with, day);
         // the dearest first, in turn
         mine.sort_by(|a, b| self.worth(*b).total_cmp(&self.worth(*a)).then(a.cmp(b)));
         let mut turn = 0;

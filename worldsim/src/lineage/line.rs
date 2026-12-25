@@ -38,14 +38,15 @@ impl Line {
         let k = self.acts.iter().rposition(|b| (b.cut(), b.day) <= (a.cut(), a.day)).map_or(0, |k| k + 1);
         self.acts.insert(k, a);
     }
-    // Whoever begins in the year after `was`, on the morning of that day: somebody of 21 who is alone and has next to nothing, as things stand then
-    pub(super) fn first(&mut self, was: &Sim, many: usize, day: i32) {
-        let then = a_year(was, (&[], &[]), self, day);
+    // Whoever begins in the year after `was`, on the morning of that day, until there are so many: somebody of 21 who is alone and has next to nothing, as
+    // things stand then
+    pub(super) fn first(&mut self, was: &Sim, did: Done, many: usize, day: i32) {
+        let then = a_year(was, did, self, day);
         let now = if day > then.now() { then.clone().morning(was, day) } else { was.clone() };
-        for k in 0..many.clamp(1, MOST) {
+        for k in self.now.len()..many.clamp(1, MOST) {
             let taken: Vec<u32> = self.lives.iter().map(|l| l.who).collect();
-            // (whoever dies later this year has not long to live)
-            if let Some(p) = now.beginner(day, &|p| then.all[p as usize].died == ALIVE && !taken.contains(&p)) {
+            // (not whoever dies later this year, and nobody who has only just come from elsewhere)
+            if let Some(p) = now.beginner(day, &|p| (p as usize) < was.all.len() && then.all[p as usize].died == ALIVE && !taken.contains(&p)) {
                 self.now.push(Now::Plays(p));
                 self.begins(k, p, Came::First, day);
             }
@@ -161,13 +162,13 @@ impl Sim<'_> {
     // Somebody real of 21, in the city, alone, with next to nothing, in a small home that is theirs to live in
     fn beginner(&self, day: i32, free: &dyn Fn(u32) -> bool) -> Option<u32> {
         let city = self.city() as u32;
-        let fits = |p: u32, years: f32, strict: bool| {
+        let fits = |p: u32, years: f32, strict: u8| {
             let q = &self.all[p as usize];
             (AGE as f32..AGE as f32 + years).contains(&self.age(p, day)) && q.partner == NONE && q.owns.is_empty() && q.kids.is_empty() && free(p) && q.ill < day
-                && (!strict || self.place(p) == city && q.purse < 0.3 && !self.at_parents(p))
+                && (strict < 1 || self.place(p) == city) && (strict < 2 || q.purse < 0.3 && !self.at_parents(p))
         };
         // (whoever has a home of their own first, else anybody of that age)
-        [(1.0, true), (3.0, true), (6.0, false)].into_iter().find_map(|(years, strict)| self.living.iter().copied().filter(|p| fits(*p, years, strict)).min_by_key(|p| (self.homes[self.all[*p as usize].home as usize].who.len(), hash(self.key(*p) ^ self.land.seed), *p)))
+        [(1.0, 2), (3.0, 2), (3.0, 1), (6.0, 1), (6.0, 0)].into_iter().find_map(|(years, strict)| self.living.iter().copied().filter(|p| fits(*p, years, strict)).min_by_key(|p| (self.homes[self.all[*p as usize].home as usize].who.len(), hash(self.key(*p) ^ self.land.seed), *p)))
     }
     // whoever is born in the year after a death, in the city, and has come of age
     fn born_again(&self, since: i32, key: u32, day: i32, taken: &[u32]) -> Option<u32> {
@@ -185,6 +186,29 @@ impl Sim<'_> {
 pub struct Played {
     pub living: Living,
     pub line: Line,
+    disk: i32, // which year of it is in the folder of the family; 0: none
+}
+// The folder of a family: the world as it was on the last New Year; the one before it, for whoever goes back to an evening before that, or if the last
+// one cannot be read; and the text of the line, which is written down by whoever knows the day. All that was done is in that text: whichever of the two
+// is taken, and even if there is only the world the family began in, it comes out the same
+const BEFORE: &str = "before.bin";
+pub(super) fn found(dir: &Path, world: &Path, library: &Path, today: i32) -> Option<(Living, i32)> {
+    let at = |d: &Path, f: &str| Living::of(&d.join(f), world, library).filter(|l| l.year < book::year(today));
+    let mine = at(dir, living::FILE).map(|l| { let y = l.year; (l, y) });
+    mine.or_else(|| at(dir, BEFORE).or_else(|| at(world, living::FILE)).map(|l| (l, 0)))
+}
+// `disk`: which year is there already, 0 if what is there has nothing to do with this one
+pub(super) fn keeps(l: &Living, dir: &Path, disk: &mut i32) -> Result<(), End> {
+    if *disk != l.year {
+        std::fs::create_dir_all(dir)?;
+        if *disk != 0 {
+            std::fs::rename(dir.join(living::FILE), dir.join(BEFORE))?;
+        }
+        *disk = 0;
+        l.write(&dir.join(living::FILE))?;
+        *disk = l.year;
+    }
+    Ok(())
 }
 // what the game has to know each morning besides the book
 #[derive(Clone, Debug, Default)]
@@ -203,8 +227,17 @@ impl Played {
     // `many` players begin in a world, on the morning of that day: it is in the year that has begun
     pub fn begins(living: Living, many: usize, day: i32) -> Option<Played> {
         let mut line = Line::default();
-        living.at_new_year(|s| line.first(s, many, day))?;
-        (!line.now.is_empty()).then_some(Played { living, line })
+        living.at_new_year(|s| line.first(s, (&[], &[]), many, day))?;
+        (!line.now.is_empty()).then_some(Played { living, line, disk: 0 })
+    }
+    // A family that goes on, on that day. An empty line: a world in which nobody is played
+    pub fn goes_on(dir: Option<&Path>, world: &Path, library: &Path, line: Line, today: i32) -> Option<Played> {
+        let (living, disk) = match dir { Some(d) => found(d, world, library, today)?, None => (Living::read(world, library)?, 0) };
+        Some(Played { living, line, disk })
+    }
+    // Into the folder of the family, as far as it is not there yet. (It is as much as a world that goes on is: only a new year is written)
+    pub fn keeps(&mut self, dir: &Path) -> Result<(), End> {
+        keeps(&self.living, dir, &mut self.disk)
     }
     // Something was done, today or late last night
     pub fn does(&mut self, a: Act) {
@@ -243,7 +276,7 @@ impl Played {
     pub fn next_stop(&self, from: i32) -> Option<Stop> {
         self.living.at_new_year(|s| {
             let then = a_year(s, self.did(), &self.line, from);
-            self.line.now.iter().filter_map(|n| match n { Now::Plays(p) => then.stops(*p, from).into_iter().next(), _ => None }).min_by_key(|s| s.day)
+            self.line.now.iter().filter_map(|n| match n { Now::Plays(p) => then.halts(*p, from).into_iter().next(), _ => None }).min_by_key(|s| s.day)
         })?
     }
     // The years until New Year of `ad`, one after the other
@@ -278,13 +311,13 @@ impl Played {
     // ---- What there is to read, as it was on New Year (tales.rs): one life; the years until somebody could be played, each with something to tell
     // of it; and the whole family book
     pub fn tells(&self, life: usize) -> Option<String> {
-        self.living.at_new_year(|s| s.tells_life(&self.line, life))
+        self.living.at_new_year(|s| s.tells_life(&self.line, life, s.now() + YEAR))
     }
     pub fn grew_up(&self, life: usize) -> Option<Vec<(i32, String)>> {
         self.living.at_new_year(|s| s.grew_up(&self.line, life))
     }
     pub fn family_book(&self) -> Option<String> {
-        self.living.at_new_year(|s| s.family_book(&self.line))
+        self.living.at_new_year(|s| s.family_book(&self.line, s.now() + YEAR))
     }
 }
 // what the game did before there were acts, and still does: help for somebody, and who was killed
@@ -316,7 +349,7 @@ pub(super) fn the_year<'a>(was: &Sim<'a>, did: Done, line: &mut Line) -> Sim<'a>
 }
 impl Living {
     // how it stood at the end of the last year
-    fn at_new_year<R>(&self, f: impl FnOnce(&Sim) -> R) -> Option<R> {
+    pub(super) fn at_new_year<R>(&self, f: impl FnOnce(&Sim) -> R) -> Option<R> {
         let land = Land::read(&self.dir, &self.library).ok()?;
         Some(f(&Sim::again(&land, &self.kept)?))
     }

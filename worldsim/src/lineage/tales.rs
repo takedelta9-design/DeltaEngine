@@ -57,7 +57,7 @@ impl Sim<'_> {
         for m in [q.mother, q.father, q.last].into_iter().filter(|m| *m != NONE) {
             let x = &self.all[m as usize];
             if x.died != ALIVE {
-                let who = if m == q.last { "" } else if x.woman { "the mother, " } else { "the father, " };
+                let who = if m == q.last { String::new() } else { format!("{} {}, ", if q.woman { "her" } else { "his" }, if x.woman { "mother" } else { "father" }) };
                 say(x.died, 0.85, format!("lost {who}{}", self.called(m)));
             }
         }
@@ -87,7 +87,7 @@ impl Sim<'_> {
                 _ => {}
             }
         }
-        let mut whose: HashMap<u32, u32> = HashMap::new();
+        let (mut whose, mut bought): (HashMap<u32, u32>, i32) = Default::default();
         for d in &self.deals {
             let place = || self.places[self.homes[d.home as usize].place as usize].name.clone();
             let much = |v: f32| crowns(v * CROWNS);
@@ -95,7 +95,8 @@ impl Sim<'_> {
             if d.to == p {
                 match d.how {
                     Got::Bought if self.homes[d.home as usize].who.contains(&p) || self.went_to(p, d.home) => say(d.day, 0.85, format!("bought the house in {} they lived in, for {}", place(), much(d.price))),
-                    Got::Bought => say(d.day, 0.6, format!("bought a house in {} for {}", place(), much(d.price))),
+                    // (nobody tells of every one)
+                    Got::Bought => say(d.day, { bought += 1; if bought > 2 { 0.3 } else { 0.6 } }, format!("bought a house in {} for {}", place(), much(d.price))),
                     Got::Built => say(d.day, 0.9, format!("had a house built in {} for {}", place(), much(d.price))),
                     Got::Left => say(d.day, 0.6, format!("was left a house in {}", place())),
                     Got::Out => say(d.day, 0.9, "was put out of the house".into()),
@@ -114,22 +115,29 @@ impl Sim<'_> {
         // (the same thing once a year is enough)
         o.sort_by(|a, b| a.day.cmp(&b.day).then(a.text.cmp(&b.text)));
         o.dedup_by(|a, b| a.text == b.text && a.day - b.day < YEAR);
+        // (nor does anybody tell of work they had for a week)
+        let work: Vec<i32> = o.iter().filter(|t| t.text.starts_with("began at ")).map(|t| t.day).collect();
+        o.retain(|t| !t.text.starts_with("began at ") || !work.iter().any(|d| *d > t.day && *d < t.day + 30));
         o
     }
     fn went_to(&self, p: u32, h: u32) -> bool {
         self.all[p as usize].home == h
     }
     // The days of this year, from that one on, that count for somebody: what happens to them and theirs, what threatens them, and a child of age
-    pub(super) fn stops(&self, p: u32, from: i32) -> Vec<Stop> {
+    pub(super) fn halts(&self, p: u32, from: i32) -> Vec<Stop> {
         let end = self.now() + YEAR - 1;
         let she = |p: u32| if self.all[p as usize].woman { "she" } else { "he" };
         let mut o: Vec<Stop> = self.went_through(p, from, end).into_iter().filter(|t| t.weight >= 0.35).map(|t| {
             let own = t.text.contains(" was born") || t.text.contains(" went under");
-            Stop { day: t.day, who: p, loud: t.weight >= 0.55, text: if own { t.text } else { format!("You {}", t.text) }.replace("their own", "your own") }
+            Stop { day: t.day, who: p, loud: t.weight >= 0.55, text: if own { t.text } else { t.text.strip_prefix("was ").map_or(format!("You {}", t.text), |t| format!("You were {t}")) }.replace("their own", "your own").replace("lost her ", "lost your ").replace("lost his ", "lost your ") }
         }).collect();
         for w in self.line.warned.iter().filter(|w| w.0 == p && (from..=end).contains(&w.1)) {
             let sign = self.line.omens.iter().find(|o| (o.who, o.day) == (w.0, w.2)).map(|o| o.sign());
             o.extend(sign.map(|s| Stop { day: w.1, who: p, loud: true, text: format!("Take care: {} {s}", self.first_name(p)) }));
+        }
+        // (nobody sleeps through that: they need work, or something to sell)
+        if self.purse_on(p, from) >= BROKE {
+            if let Some(day) = (from..=end).find(|d| self.purse_on(p, *d) < BROKE) { o.push(Stop { day, who: p, loud: true, text: "There is next to nothing left in the purse".into() }) }
         }
         let q = &self.all[p as usize];
         if q.died < ALIVE && (from..=end).contains(&q.died) {
@@ -165,12 +173,12 @@ impl Sim<'_> {
         let place = match at { 1 => "the richest of all".into(), 2..=20 => format!("number {at} of {}", thousands(of)), _ if share < 0.5 => format!("richer than {} of 100", ((1.0 - share) * 100.0) as i32), _ => format!("poorer than {} of 100", (share * 100.0) as i32) };
         format!("{}, {place}", crowns(much.max(0.0) * CROWNS))
     }
-    // One life, as somebody would tell it
-    pub(super) fn tells_life(&self, line: &Line, life: usize) -> String {
+    // One life, as somebody would tell it on that day
+    pub(super) fn tells_life(&self, line: &Line, life: usize, today: i32) -> String {
         let l: &Life = &line.lives[life];
         let (p, q) = (l.who, &self.all[l.who as usize]);
         let she = if q.woman { "she" } else { "he" };
-        let end = if q.died == ALIVE { self.now() + YEAR } else { q.died };
+        let end = if q.died == ALIVE { today } else { q.died };
         let name = self.called(p);
         let mut o = format!("{name}, born {}{}", ad(q.born), if q.died == ALIVE { String::new() } else { format!(", died {}", ad(q.died)) });
         o += ".\n";
@@ -206,6 +214,8 @@ impl Sim<'_> {
             o += &if y == last { format!(" {text}.") } else { format!(" In {y}: {text}.") };
             last = y;
         }
+        let houses = self.deals.iter().filter(|d| d.to == p && d.how == Got::Bought && (l.from..=end).contains(&d.day)).count();
+        if houses > 2 { o += &format!(" In all {she} bought {houses} houses.") }
         // ---- how it stood
         if l.best.1 > 0 {
             o += &format!(" At the best of times {she} had {} ({}).", self.stands_there(l.rich.0, l.best.0, l.best.1), ad(l.rich.1));
@@ -233,8 +243,7 @@ impl Sim<'_> {
                     Goes::Law => format!("was divided among {} of the family", small(e.to.len())),
                     Goes::Nobody => "went to the parish, for there was nobody".into(),
                 };
-                let much = if e.debts > 0.01 { format!(", and {} were still owed", crowns(e.debts * CROWNS)) } else { String::new() };
-                o += &format!(" What {she} left, {has}, {to}{much}.");
+                o += &format!(" What {she} left, {has}, {to}.");
             }
         }
         o + "\n"
@@ -258,7 +267,7 @@ impl Sim<'_> {
             };
             // what has become of the life before
             if let Some(b) = before {
-                if let Some(d) = self.deals.iter().rev().filter(|d| ad(d.day) == y && d.how == Got::Bought).find(|d| self.deals.iter().any(|e| e.home == d.home && e.to == b.who && e.how.owns())) {
+                if let Some(d) = self.deals.iter().rev().filter(|d| ad(d.day) == y && d.how == Got::Bought && d.day > b.to && d.to != b.who).find(|d| self.deals.iter().any(|e| e.home == d.home && e.to == b.who && e.how.owns())) {
                     o += &format!(" The house that was {}'s is sold to {}.", self.called(b.who), if d.to == NONE { "the parish".into() } else { self.called(d.to) });
                 }
             }
@@ -281,8 +290,8 @@ impl Sim<'_> {
         for k in &self.living {
             match self.lives.minds.get(*k as usize).map_or(0.0, |m| m.tie(p)) { t if t > 0.25 => good += 1, t if t < -0.25 => bad += 1, _ => {} }
         }
-        if q.died != ALIVE && good > 0 { o.push(format!("{} who still think well of them", count(good, "person", "people"))) }
-        if q.died != ALIVE && bad > 0 { o.push(format!("{} who have not forgiven them", count(bad, "person", "people"))) }
+        if q.died != ALIVE && good > 0 { o.push(format!("{} well of them", count(good, "person still thinks", "people still think"))) }
+        if q.died != ALIVE && bad > 0 { o.push(format!("{} not forgiven them", count(bad, "person has", "people have"))) }
         let day = self.now() + YEAR;
         if let Some(t) = self.line.tales.iter().filter(|t| t.about == p && t.now(day) > 0.1).max_by(|a, b| a.now(day).total_cmp(&b.now(day))) {
             o.push(format!("people in {} still say that {} {}", self.places[t.place as usize].name, if q.woman { "she" } else { "he" }, t.text));
@@ -290,25 +299,26 @@ impl Sim<'_> {
         o
     }
     // The family book: every life one after the other, what is left of it, and who comes next
-    pub(super) fn family_book(&self, line: &Line) -> String {
+    pub(super) fn family_book(&self, line: &Line, today: i32) -> String {
         let mut o = String::new();
         for k in 0..line.now.len() {
             if line.now.len() > 1 { o += &format!("==== Player {}\n\n", k + 1) }
             for (i, l) in line.lives.iter().enumerate().filter(|l| l.1.player == k) {
-                o += &self.tells_life(line, i);
+                o += &self.tells_life(line, i, today);
                 let left = self.left_of(l.who);
                 if !left.is_empty() { o += &format!("  ({})\n", left.join("; ")) }
                 o.push('\n');
             }
             o += &match line.now[k] {
                 Now::Plays(_) => String::new(),
-                Now::Waits(p) => format!("{} is {} and will go on when of age.\n", self.called(p), self.age(p, self.now() + YEAR) as i32),
+                Now::Waits(p) => format!("{} is {} and will go on when of age.\n", self.called(p), self.age(p, today) as i32),
                 Now::Unborn { since, .. } => format!("Nobody was left after {}. Somebody born since then will be the next.\n", ad(since)),
             };
         }
         o
     }
 }
+const BROKE: f32 = 0.02; // a week of a wage
 // what a business makes, for whoever thinks about opening one
 pub(super) fn kinds(year: i32) -> impl Iterator<Item = usize> {
     (0..TRADES.len()).filter(move |k| !TRADES[*k].public && TRADES[*k].from <= year)
