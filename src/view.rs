@@ -844,6 +844,8 @@ mod tests {
             keep(["first", "second"][k], &alone[k], hw, hh);
             println!("RESULT two cameras, the {} against one alone there: {:?}", ["first", "second"][k], apart(&cut(&two, w, h, way, k), &alone[k]));
         }
+        // (yards and the like come a few with each call, so the second half is a step ahead of the first until all is there: with houses about
+        // it takes FRAMES=40)
         // (not to the byte: in which order the card notes what is to be drawn differs from run to run, of one picture alone as well)
         assert!(apart(&l, &r).1 < 0.002, "the same camera twice");
         assert!(apart(&l, &alone[0]).1 < 0.002, "the same as a picture of its own");

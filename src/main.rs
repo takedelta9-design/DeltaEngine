@@ -682,6 +682,7 @@ impl Renderer {
         let (told, forest) = (grove::told(), self.forest());
         if anew || told != forest.sown.get() {
             forest.sown.set(told);
+            self.rays.stale(); // (they have the trees as they were when they last asked)
             for (slot, tree) in grove::slots(&self.vfx.0, GRID, CELL, forest.win.get()) {
                 self.gpu.queue.write_buffer(&forest.inst, slot as u64 * 16, bytemuck::cast_slice(&tree));
             }
