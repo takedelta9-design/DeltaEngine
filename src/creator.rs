@@ -1205,6 +1205,8 @@ impl Scene {
         s.ready_for_hero();
         s.grown = Some(s.growth()());
         s.act.hands.mine = true;
+        // (they wear what the first one wears)
+        s.atelier.worn = crate::atelier::worn::Worn::load(crate::atelier::worn::PLAYER, &s);
         s
     }
     pub fn seated(&mut self, st: &Studio, cg: &crate::studio::CharGpu) {
@@ -1352,11 +1354,6 @@ impl Scene {
         let land = crate::world::terrain_h(at.x, at.y);
         self.place_world_on(at, yaw, crate::towns::top(at, high + 0.3).map_or(land, |t| t.max(land)));
     }
-    // where they are, once more: everything stored as a place begins anew
-    pub fn put_back(&mut self) {
-        let (at, yaw, high) = (self.place, self.world_facing(), self.act.ground());
-        if self.settle.is_some() { self.place_crowd_on(at, yaw, high) } else { self.place_world_high(at, yaw, high) }
-    }
     fn place_world_on(&mut self, at: Vec2, yaw: f32, y: f32) {
         self.place = at;
         self.floor = y;
@@ -1404,6 +1401,11 @@ impl Scene {
     }
     pub fn step_world(&mut self, dt: f32) {
         self.step(dt);
+    }
+    // where they are, once more: everything stored as a place begins anew
+    pub fn put_back(&mut self) {
+        let (at, yaw, high) = (self.place, self.world_facing(), self.act.ground());
+        if self.settle.is_some() { self.place_crowd_on(at, yaw, high) } else { self.place_world_high(at, yaw, high) }
     }
     // each tells what came of it
     pub fn world_jump(&mut self) -> String {
