@@ -69,6 +69,7 @@ mod ui_talk;
 mod ui_gpu;
 mod ui_kit;
 mod ui_proto;
+#[cfg_attr(not(test), allow(dead_code))] // (the second picture: so far only the tests ask for it, the second player will)
 mod view;
 mod views;
 mod window;
