@@ -112,6 +112,7 @@ pub enum Place {
     Back,      // worn on the back
     Stands,    // a piece of furniture that holds things: nobody takes it away
     Gone,      // it is no more: its place in the list is free
+    Theirs,    // the other player has it in their hands or on their back (Stage::lend)
 }
 
 pub const WATER: f32 = 1000.0;

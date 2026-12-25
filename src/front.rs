@@ -20,6 +20,7 @@ pub struct Settings {
     pub splash: bool,
     pub sound: u32,  // how loud, 0 to 10
     pub above: bool, // seen from above, else over the shoulder
+    pub below: bool, // the second player's half is below, else beside
     pub world: String, // the one that is played, see world_dir
     pub save: String,  // and the game in it (saves.rs); empty: a new one
     pub fov: Option<f32>, // field of view, if it was chosen in the pause menu; else params.txt says
@@ -28,7 +29,7 @@ pub const SIZES: [(u32, u32); 5] = [(0, 0), (1280, 720), (1600, 900), (1920, 108
 const SHARES: [(f32, &str); 5] = [(0.5, "Performance, 50 %"), (0.59, "Balanced, 59 %"), (0.67, "Quality, 67 %"), (0.77, "High, 77 %"), (1.0, "Full, 100 %")];
 impl Default for Settings {
     fn default() -> Self {
-        Settings { size: 0, share: 0.59, fsr: true, rays: true, half: false, full: false, splash: true, sound: 7, above: true, world: SHIPPED.into(), save: String::new(), fov: None }
+        Settings { size: 0, share: 0.59, fsr: true, rays: true, half: false, full: false, splash: true, sound: 7, above: true, below: false, world: SHIPPED.into(), save: String::new(), fov: None }
     }
 }
 impl Settings {
@@ -48,6 +49,7 @@ impl Settings {
                 "splash" => s.splash = v == "on",
                 "sound" => s.sound = v.parse().unwrap_or(s.sound).min(10),
                 "above" => s.above = v == "on",
+                "below" => s.below = v == "on",
                 "world" if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => s.world = v.into(),
                 "save" if v.bytes().all(|b| b.is_ascii_digit()) => s.save = v.into(),
                 "fov" => s.fov = v.parse().ok().filter(|f: &f32| f.is_finite()),
@@ -60,7 +62,7 @@ impl Settings {
         let on = |b: bool| if b { "on" } else { "off" };
         let z = SIZES[self.size];
         let fov = self.fov.map_or(String::new(), |f| format!("fov = {f:.0}\n"));
-        format!("# written by DELTAENGINE {VERSION}\nsize = {}x{}\nshare = {:.2}\nfsr = {}\nrays = {}\ntextures = {}\nfull = {}\nsplash = {}\nsound = {}\nabove = {}\nworld = {}\nsave = {}\n{fov}", z.0, z.1, self.share, on(self.fsr), on(self.rays), if self.half { "half" } else { "full" }, on(self.full), on(self.splash), self.sound, on(self.above), self.world, self.save)
+        format!("# written by DELTAENGINE {VERSION}\nsize = {}x{}\nshare = {:.2}\nfsr = {}\nrays = {}\ntextures = {}\nfull = {}\nsplash = {}\nsound = {}\nabove = {}\nbelow = {}\nworld = {}\nsave = {}\n{fov}", z.0, z.1, self.share, on(self.fsr), on(self.rays), if self.half { "half" } else { "full" }, on(self.full), on(self.splash), self.sound, on(self.above), on(self.below), self.world, self.save)
     }
     // written beside the old file first, so that a crash in between costs neither
     pub fn write(&self) -> std::io::Result<()> {
@@ -625,7 +627,7 @@ mod tests {
     #[test]
     fn front_settings() {
         for size in 0..SIZES.len() {
-            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, half: size % 3 == 1, full: size > 1, splash: size == 3, sound: size as u32 * 2, above: size == 2, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() }, fov: (size > 1).then_some(50.0 + size as f32 * 5.0) };
+            let s = Settings { size, share: 0.85, fsr: size > 2, rays: size % 2 == 0, half: size % 3 == 1, full: size > 1, splash: size == 3, sound: size as u32 * 2, above: size == 2, below: size == 1, world: (size * 7).to_string(), save: if size > 2 { size.to_string() } else { String::new() }, fov: (size > 1).then_some(50.0 + size as f32 * 5.0) };
             assert_eq!(Settings::of(&s.text()), s);
         }
         assert_eq!(Settings::of("size = nonsense\nshare = 9\nwhat"), Settings { share: 1.0, ..Default::default() });

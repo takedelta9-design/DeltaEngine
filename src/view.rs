@@ -38,6 +38,7 @@ pub struct Here {
     pub focus: Cell<Option<glam::DVec2>>, // where the player is, from the middle of the world: round them houses have rooms
     pub touch: Cell<[[f32; 4]; 8]>,       // counted from world::org
     pub cut: Cell<[[f32; 4]; 2]>,         // see above.rs
+    pub fov: Cell<f32>,                   // how wide it looks, in degrees; 0: as the parameters say
     pub lo: Cell<Vec3>,                   // see frame_with_npcs
     pub gorg: Cell<glam::DVec2>,          // where the shaders count fine things from (g.org)
     // the land round it
@@ -107,6 +108,7 @@ impl Here {
             focus: Default::default(),
             touch: Default::default(),
             cut: Default::default(),
+            fov: Default::default(),
             lo: Default::default(),
             gorg: self.gorg.clone(),
             relief: self.relief.twin(s),
@@ -686,12 +688,24 @@ impl Renderer {
         self.halves.eyes.0.turn(if to == 2 && self.halves.far.get() { APART } else { to });
         PLACE.set((to == 2) as usize);
     }
-    // something done for the second eye
-    pub fn second<T>(&mut self, f: impl FnOnce(&Renderer) -> T) -> T {
-        self.turn(2);
+    // something done for one of the two eyes: 0 the first or only one, 1 the second
+    pub fn eye<T>(&mut self, who: usize, f: impl FnOnce(&Renderer) -> T) -> T {
+        self.turn(who * 2);
         let r = f(self);
         self.turn(0);
         r
+    }
+    pub fn way(&self) -> Way {
+        self.halves.way
+    }
+    pub fn halved(&self) -> bool {
+        self.halves.views.is_some()
+    }
+    pub fn fov(&self) -> f32 {
+        match self.fov.get() {
+            0.0 => self.params.borrow().get("fov"),
+            f => f,
+        }
     }
     // Makes what two halves need, the first time; from then on `way` stays as it is
     pub fn split(&mut self, way: Way) {

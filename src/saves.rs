@@ -66,6 +66,7 @@ pub struct Save {
     pub hunger: Option<Hunger>, // games from before there was hunger do not say
     pub person: String,
     pub creator: Option<u128>, // the last change from the creator that this game knows of; games from before do not say
+    pub second: Option<Box<Save>>, // the second player, whenever there was one: only what is their own is in it (theirs)
     pub when: Option<SystemTime>,
 }
 // What the creator saved last (`at`: 0, nothing) and for which game. None: nobody said, it is from an older creator or written by hand
@@ -206,16 +207,36 @@ impl Save {
         s.scene(sc);
         s
     }
-    // the part of it that the person and their things are
+    // The second player, while it is their turn (stage.rs, lend): where they stand, who they are and what they have with them
+    pub fn theirs(look: [f32; 3], far: f32, sc: &Scene) -> Save {
+        let mut s = Save { look, far: Some(far), ..Default::default() };
+        let l = &sc.stage.items;
+        let with = |i: &Item| matches!(i.place, Place::Hand | Place::Back);
+        s.person_of(sc);
+        s.list(sc, (0..l.len()).filter(|k| with(&l[*k]) || matches!(l[*k].place, Place::In(b) if with(&l[b]))).collect());
+        s
+    }
+    // the part of it that the person and their things are, and all that lies about in the world
     fn scene(&mut self, sc: &Scene) {
+        self.person_of(sc);
+        let (mut keep, houses) = sc.stage.worth_keeping();
+        // (what the second player has is written down with them)
+        let l = &sc.stage.items;
+        keep.retain(|k| l[*k].place != Place::Theirs && !matches!(l[*k].place, Place::In(b) if l[b].place == Place::Theirs));
+        self.houses = houses;
+        self.list(sc, keep);
+        self.things.extend(sc.stage.unread.iter().cloned());
+        self.taken = sc.stage.taken.iter().map(|t| (t.slot, t.tag, t.cell)).collect();
+    }
+    fn person_of(&mut self, sc: &Scene) {
         let at = world::to_abs2(sc.place);
         self.at = [at.x, at.y, sc.world_facing() as f64];
         self.high = Some(sc.act.ground());
         self.person = sc.text();
         self.hunger = Some(sc.hunger);
+    }
+    fn list(&mut self, sc: &Scene, keep: Vec<usize>) {
         let h = &sc.act.hands;
-        let (keep, houses) = sc.stage.worth_keeping();
-        self.houses = houses;
         let nr: std::collections::HashMap<usize, usize> = keep.iter().enumerate().map(|(n, i)| (*i, n)).collect();
         self.things = keep.iter().map(|i| (*i, &sc.stage.items[*i])).map(|(i, it)| {
             let has = [0, 1].map(|k| h.item(k) == Some(i));
@@ -239,15 +260,18 @@ impl Save {
             };
             Thing { name: name.into(), place, at: world::to_abs(it.at), rot: it.rot, still: it.still, wood, had }
         }).collect();
-        self.things.extend(sc.stage.unread.iter().cloned());
-        self.taken = sc.stage.taken.iter().map(|t| (t.slot, t.tag, t.cell)).collect();
     }
     pub fn text(&self) -> String {
         let mut o = format!("treeworld save {FORM}\nversion {}\nworld {}\nplayed {:.1}\nday {}\n", self.version, self.world, self.played, self.day);
         let list = |v: &[f32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");
-        o += &format!("at {} {} {}\nlook {}\ntime {}\n", self.at[0], self.at[1], self.at[2], list(&self.look), list(&self.time));
-        self.far.iter().for_each(|f| o += &format!("far {f}\n"));
-        self.high.iter().for_each(|h| o += &format!("high {h}\n"));
+        let stands = |s: &Save| {
+            let mut o = format!("at {} {} {}\nlook {}\n", s.at[0], s.at[1], s.at[2], list(&s.look));
+            s.far.iter().for_each(|f| o += &format!("far {f}\n"));
+            s.high.iter().for_each(|h| o += &format!("high {h}\n"));
+            o
+        };
+        o += &stands(self);
+        o += &format!("time {}\n", list(&self.time));
         self.sets.iter().for_each(|(n, v)| o += &format!("set {n} {v}\n"));
         self.things.iter().for_each(|t| o += &t.text());
         self.houses.iter().for_each(|h| o += &format!("house {h}\n"));
@@ -255,11 +279,18 @@ impl Save {
         self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
         self.deeds.iter().for_each(|d| o += &format!("deed {} {} {:x} {}\n", d.day, d.who, d.what, d.since));
         self.falls.iter().for_each(|f| o += &format!("fallen {} {} {} {}\n", f.day, f.who, match f.how { By::Stranger => "killed" }, f.late as u8));
-        self.hunger.iter().for_each(|h| o += &format!("hunger {} {}\n", h.kcal, h.starved));
+        let hungry = |s: &Save| s.hunger.map_or(String::new(), |h| format!("hunger {} {}\n", h.kcal, h.starved));
+        o += &hungry(self);
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
         self.creator.iter().for_each(|c| o += &format!("creator {c}\n"));
-        self.person.lines().for_each(|l| o += &format!("person {l}\n"));
+        let person = |s: &Save| s.person.lines().map(|l| format!("person {l}\n")).collect::<String>();
+        o += &person(self);
+        // (a program from before there were two passes over these lines)
+        if let Some(s) = &self.second {
+            let t = stands(s) + &s.things.iter().map(|t| t.text()).collect::<String>() + &hungry(s) + &person(s);
+            t.lines().for_each(|l| o += &format!("two {l}\n"));
+        }
         o + "end\n"
     }
     // None: it is not whole, or a later program wrote it in another form
@@ -272,40 +303,51 @@ impl Save {
         let mut s = Save::default();
         let mut placed = false;
         for (k, v) in l.filter_map(|l| l.split_once(' ')) {
-            match k {
-                "version" => s.version = v.into(),
-                "world" => s.world = v.into(),
-                "played" => s.played = v.parse().ok()?,
-                "day" => s.day = v.parse().ok()?,
-                "at" => (s.at, placed) = (some(v)?, true),
-                "high" => s.high = v.trim().parse().ok().filter(|h: &f32| h.is_finite()),
-                "look" => s.look = some::<3>(v)?.map(|x| x as f32),
-                "far" => s.far = v.trim().parse().ok().filter(|f: &f32| f.is_finite()),
-                "time" => s.time = some::<6>(v)?.map(|x| x as f32),
-                "set" => s.sets.extend(v.split_once(' ').and_then(|(n, x)| Some((n.to_string(), x.parse().ok()?)))),
-                // (the number of a thing is its place in the list: one that cannot be read would shift all the others)
-                "thing" => s.things.push(Thing::of(v)?),
-                "wood" => {
-                    let n: [f64; 16] = some(v)?;
-                    let f = |i: usize| n[i] as f32;
-                    let g = props::Grown { mesh: props::snap::named(n[4] as u32), scale: f(5), look: [n[6] as u32, n[7] as u32], mid: Vec3::new(f(8), f(9), f(10)), solid: f(11), grip: (Vec3::new(f(12), f(13), f(14)), f(15)) };
-                    s.things.last_mut()?.wood = Some((n[0] as u32, Vec3::new(f(1), f(2), f(3)), g));
-                }
-                "litter" => s.things.last_mut()?.had = if v == "scrap" { Had::Scrap } else { Had::Kept },
-                "taken" => s.taken.extend(some::<4>(v).map(|n| (n[0] as u32, n[1] as u32, glam::IVec2::new(n[2] as i32, n[3] as i32)))),
-                "house" => s.houses.push(v.trim().parse().ok()?),
-                "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
-                "deed" => s.deeds.extend(deed(v)),
-                "fallen" => s.falls.extend(fall(v)),
-                "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
-                "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
-                "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
-                "creator" => s.creator = v.trim().parse().ok(),
-                "person" => s.person += &format!("{v}\n"),
-                _ => {}
+            if k == "two" {
+                let (k, v) = v.split_once(' ')?;
+                s.second.get_or_insert_default().line(k, v)?;
+                continue;
             }
+            placed |= k == "at";
+            s.line(k, v)?;
         }
         (placed && !s.world.is_empty()).then_some(s)
+    }
+    fn line(&mut self, k: &str, v: &str) -> Option<()> {
+        let s = self;
+        match k {
+            "version" => s.version = v.into(),
+            "world" => s.world = v.into(),
+            "played" => s.played = v.parse().ok()?,
+            "day" => s.day = v.parse().ok()?,
+            "at" => s.at = some(v)?,
+            "high" => s.high = v.trim().parse().ok().filter(|h: &f32| h.is_finite()),
+            "look" => s.look = some::<3>(v)?.map(|x| x as f32),
+            "far" => s.far = v.trim().parse().ok().filter(|f: &f32| f.is_finite()),
+            "time" => s.time = some::<6>(v)?.map(|x| x as f32),
+            "set" => s.sets.extend(v.split_once(' ').and_then(|(n, x)| Some((n.to_string(), x.parse().ok()?)))),
+            // (the number of a thing is its place in the list: one that cannot be read would shift all the others)
+            "thing" => s.things.push(Thing::of(v)?),
+            "wood" => {
+                let n: [f64; 16] = some(v)?;
+                let f = |i: usize| n[i] as f32;
+                let g = props::Grown { mesh: props::snap::named(n[4] as u32), scale: f(5), look: [n[6] as u32, n[7] as u32], mid: Vec3::new(f(8), f(9), f(10)), solid: f(11), grip: (Vec3::new(f(12), f(13), f(14)), f(15)) };
+                s.things.last_mut()?.wood = Some((n[0] as u32, Vec3::new(f(1), f(2), f(3)), g));
+            }
+            "litter" => s.things.last_mut()?.had = if v == "scrap" { Had::Scrap } else { Had::Kept },
+            "taken" => s.taken.extend(some::<4>(v).map(|n| (n[0] as u32, n[1] as u32, glam::IVec2::new(n[2] as i32, n[3] as i32)))),
+            "house" => s.houses.push(v.trim().parse().ok()?),
+            "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
+            "deed" => s.deeds.extend(deed(v)),
+            "fallen" => s.falls.extend(fall(v)),
+            "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
+            "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
+            "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
+            "creator" => s.creator = v.trim().parse().ok(),
+            "person" => s.person += &format!("{v}\n"),
+            _ => {}
+        }
+        Some(())
     }
     // ---- the disk
     fn open(dir: &Path) -> Option<Save> {
@@ -368,11 +410,15 @@ impl Save {
     pub fn touched(&self, sc: &mut Scene) {
         sc.stage.taken = self.taken.iter().map(|t| props::Taken { slot: t.0, tag: t.1, cell: t.2 }).collect();
         sc.stage.stores.kept = self.houses.clone();
-        sc.hunger = self.hunger.map_or(Hunger::default(), |h| Hunger::kept(h.kcal, h.starved));
     }
     // everything there was, to where it was. They have to stand there already
     pub fn things(&self, sc: &mut Scene) {
         self.touched(sc);
+        self.belongings(sc);
+    }
+    // the same without what became of the world: for the second player
+    pub fn belongings(&self, sc: &mut Scene) {
+        sc.hunger = self.hunger.map_or(Hunger::default(), |h| Hunger::kept(h.kcal, h.starved));
         let mut to: Vec<Option<usize>> = vec![None; self.things.len()];
         for (k, t) in self.things.iter().enumerate() {
             let at = world::to_local(t.at);
@@ -504,6 +550,42 @@ mod tests {
         let mut again = Save { id: s.id.clone(), ..b.clone() };
         again.scene(&u.sc);
         assert_eq!(again.taken, s.taken);
+    }
+    // the second player: written with the first one's game, with what they carry and nothing that only lies there, and given back whole. A game
+    // without one is written as ever
+    #[test]
+    fn saves_the_second_player() {
+        needs!(Assets);
+        dry_run::ON.store(true, std::sync::atomic::Ordering::Relaxed);
+        let mut t = Try::new();
+        t.sc.stage.afresh();
+        let all = ["Backpack", "Tin of beans", "Torch", "Crate"].iter().enumerate().map(|(k, n)| lies(&mut t, n, k as f32 * 0.5 - 1.0)).collect::<Vec<_>>();
+        t.sc.stage.items[all[1]].place = Place::In(all[0]);
+        hands::put_back(&mut t.sc, all[0], &[]);
+        hands::put_back(&mut t.sc, all[2], &[1]);
+        t.sc.hunger = Hunger::kept(612.0, 0.0);
+        let alone = Save { id: "test".into(), version: "0".into(), world: "42".into(), look: [1.0, -0.2, 3.6], ..Default::default() };
+        assert!(!alone.text().contains("two") && Save::read(&alone.text()).unwrap().second.is_none());
+        let theirs = Save::theirs([0.5, -0.1, 2.5], 14.0, &t.sc);
+        assert_eq!(theirs.things.iter().map(|t| (t.name.as_str(), t.place)).collect::<Vec<_>>(), [("Backpack", Where::Back), ("Tin of beans", Where::In(0)), ("Torch", Where::Hand(1))]);
+        let both = Save { second: Some(Box::new(theirs)), ..alone.clone() };
+        let b = Save::read(&both.text()).expect("it can be read");
+        assert_eq!(Save { id: both.id.clone(), ..b.clone() }, both);
+        // a program from before reads its first player and overlooks the other one
+        let before: String = both.text().lines().filter(|l| !l.starts_with("two ")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(before, alone.text());
+        let s = b.second.unwrap();
+        let mut u = Try::new();
+        u.sc.stage.afresh();
+        u.sc.place_world(world::to_local2(glam::DVec2::new(s.at[0], s.at[1])), s.at[2] as f32);
+        s.belongings(&mut u.sc);
+        for _ in 0..60 {
+            u.sc.step_world(1.0 / 60.0);
+        }
+        let l = &u.sc.stage.items;
+        println!("RESULT {:?}, {:.0} kcal", l.iter().map(|i| (i.kind.name, i.place)).collect::<Vec<_>>(), u.sc.hunger.kcal);
+        assert!(l.len() == 3 && l[0].place == Place::Back && l[1].place == Place::In(0) && u.sc.act.hands.item(1) == Some(2));
+        assert!((u.sc.hunger.kcal - 612.0).abs() < 2.0 && u.sc.text() == t.sc.text());
     }
     // what a save that broke off, or a damaged disk, leaves behind costs no good copy at the next one
     #[test]

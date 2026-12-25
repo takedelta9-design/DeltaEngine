@@ -1255,7 +1255,8 @@ struct VO {
     ) -> WorldPrep {
         let (gpu, q) = (&self.gpu, &self.gpu.queue);
         let d = &s.d;
-        let doll = s.stage.doll;
+        // (nor is the first player drawn where the second one is too far off to see them)
+        let doll = s.stage.doll || crate::view::place() > 0 && eye.distance(s.world_hips()) > crate::npc::SEEN;
         let (w, h) = (self.on.depth.texture().width(), self.on.depth.texture().height());
         // (the eye before this one has had it all done)
         let had = self.done.get().filter(|d| crate::view::place() > 0 && d.0 == crate::view::moment()).map(|d| d.1);
