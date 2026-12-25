@@ -246,10 +246,6 @@ impl Gamepads {
         Gamepads { api: win::Api::load(), pads: [Pad::default(); MAX_PADS], events: Vec::new(), away: false, two: false }
     }
 
-    pub fn connected_count(&self) -> usize {
-        self.pads.iter().filter(|p| p.connected).count()
-    }
-
     /// The controller in seat k is the second player's from now on, and the other one, if there is any, the first one's
     pub fn join(&mut self, k: usize) {
         if k == 0 {
