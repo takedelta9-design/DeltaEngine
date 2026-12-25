@@ -446,7 +446,7 @@ impl Drawn {
         self.bytes
     }
     // the light of the city: what every surface of it asks for (city.wgsl)
-    fn light(&self) -> Vec<wgpu::BindGroupEntry<'_>> {
+    pub fn light(&self) -> Vec<wgpu::BindGroupEntry<'_>> {
         let tv = wgpu::BindingResource::TextureView;
         let mut l = vec![entry(300, self.uniform.as_entire_binding()), entry(301, self.lamps.as_entire_binding()), entry(302, self.cells.as_entire_binding()), entry(307, tv(&self.sky))];
         l.extend(self.surfaces.entries());
