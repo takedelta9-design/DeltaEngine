@@ -59,6 +59,7 @@ pub struct Wish {
     pub up: f32, // in flight
     pub wheel: f32, // and at a wheel (ride.rs): right of the middle, and the pedals: forwards 1, the brake and backwards -1
     pub gas: f32,
+    pub hand: bool, // the brake one pulls: Space or X, as long as it is held
     pub fast: bool,
     pub slowly: bool, // the stick is only pushed a little
     pub guard: bool,  // the fighting stance: facing ahead, never faster than a jog
@@ -120,7 +121,7 @@ impl Seat {
         if self.walking { (-1.15, 0.85) } else { (-1.55, 1.55) }
     }
     pub fn fov(&self, set: f32) -> f32 {
-        if self.over() { above::FOV } else { set }
+        if self.over() { above::FOV } else { self.ride.as_ref().map_or(set, |r| r.fov(set)) }
     }
     // the right stick: they look round. From above it says where they look and aim; with LB held that view comes closer and goes away
     pub fn look(&mut self, pad: &Pad, dt: f32) {
@@ -170,7 +171,10 @@ impl Seat {
                 o.push(("X", Press::Use));
                 self.x_held = 0.0;
             } else if self.x_held > 0.35 {
-                o.push(("X, held", Press::Down));
+                // (at a wheel it is the brake that is held)
+                if self.ride.is_none() {
+                    o.push(("X, held", Press::Down));
+                }
                 self.x_held = 0.0;
             }
         }
@@ -188,6 +192,7 @@ impl Seat {
             up: pad.rt - pad.lt,
             wheel: pad.lx,
             gas: pad.rt - pad.lt,
+            hand: pad.down(BTN_X),
             fast: self.runs || (!self.walking && pad.down(BTN_L3)),
             slowly: pad.connected && push > 0.05 && push < 0.52,
             guard: self.rmb_down || pad.connected && pad.lt > 0.35,
@@ -209,7 +214,7 @@ impl Seat {
         if let Some(r) = &mut self.ride {
             // (their person sits)
             r.asks = *w;
-            let near = self.focus - fwd * r.back(self.orbit_dist);
+            let near = r.seated().unwrap_or(self.focus - fwd * r.back(self.orbit_dist));
             if !still {
                 sc.set_world_steer(Vec2::ZERO, None, 1, (near, fwd));
             }
@@ -280,6 +285,10 @@ impl Seat {
             return Cam { pos: self.pos, fwd };
         }
         let over = self.over();
+        if let Some(eye) = self.ride.as_ref().and_then(|r| r.seated()).filter(|_| !over) {
+            self.pos = eye;
+            return Cam { pos: eye, fwd };
+        }
         let back = self.ride.as_ref().map_or(self.orbit_dist, |r| r.back(self.orbit_dist));
         let mut eye = self.above.eye(self.focus);
         if !over {
@@ -330,7 +339,10 @@ impl Table<'_> {
             return (None, None);
         }
         if let Some(r) = &mut me.ride {
-            r.pressed.push(p);
+            match p {
+                Press::Crouch | Press::Pace if r.eye.is_some() => r.inside ^= true,
+                _ => r.pressed.push(p),
+            }
             return (None, None);
         }
         if let (Press::Use | Press::Jump | Press::Hop | Press::Crouch, true) = (p, sc.settle.is_some()) {
@@ -486,7 +498,8 @@ impl Table<'_> {
             me.seat = None;
             self.folk.sits_no_more(me.who);
         }
-        if me.ride.is_some() {
+        if let Some(r) = &mut me.ride {
+            r.two = self.other.is_some();
             me.follow(dt);
         } else {
             let target = sc.world_hips() + Vec3::Y * 0.42;
