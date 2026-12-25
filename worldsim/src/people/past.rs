@@ -125,7 +125,7 @@ impl Book {
                 who = t.who;
             }
             o.extend(self.words(l, at));
-            o.push(s(format!(" ({})", year(t.day))));
+            o.push(s(format!(" ({})", ad(t.day))));
             at = t.because;
         }
         if !o.is_empty() {
@@ -179,7 +179,7 @@ impl Book {
         let name = |q: u32| if q == NONE { "somebody".to_string() } else { let r = self.related(p, q); if r.is_empty() { self.name(q) } else { format!("my {r} {}", self.first(q)) } };
         let what = super::folk::of_me(&l.texts[t.text as usize]).replace("{by}", &name(t.by)).replace("{and}", &name(t.and));
         Some(match k.feel {
-            0 if what.starts_with("lost ") => format!("I {what} in year {}. Some days are longer than others.", year(t.day)),
+            0 if what.starts_with("lost ") => format!("I {what} in {}. Some days are longer than others.", ad(t.day)),
             0 => format!("{}. It does not leave me.", upper(&what)),
             1 => format!("I am happy these days. You know: {what}."),
             2 => format!("I still see it before me: {what}."),
@@ -207,7 +207,7 @@ impl Book {
         let plain = |b: Vec<Bit>| b.into_iter().map(|b| match b { Bit::Say(t) | Bit::Link(t, _) => t }).collect::<String>();
         let t = &l.told[h as usize];
         let who = if t.who == NONE { "nobody in particular".into() } else { format!("{} (person {}), {}", self.name(t.who), t.who, self.age(t.who, t.day)) };
-        format!("{:>4}  {}, {who}: {}.{}\n", year(t.day), self.places[t.place as usize].name, plain(self.words(l, h)), plain(self.behind(l, h)))
+        format!("{:>4}  {}, {who}: {}.{}\n", ad(t.day), self.places[t.place as usize].name, plain(self.words(l, h)), plain(self.behind(l, h)))
     }
     // the longest chains of one thing that came from another, no two of the same pattern
     pub fn stories(&self, most: usize) -> String {

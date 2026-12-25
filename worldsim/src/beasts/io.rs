@@ -17,6 +17,7 @@ pub struct WorldData {
     pub seed: u32,
     pub patches: Vec<Patch>, // see `at` for the order
     pub places: Vec<Place>,
+    pub ago: i32, // so many years were over before the first people came
 }
 // a spot of a place: the patch, and from and until which day somebody was there
 pub type Spot = (u16, u16, i32, i32);
@@ -93,8 +94,11 @@ pub fn load_world(dir: &Path) -> Result<WorldData, End> {
         }
     }
     // the people, if there are any
-    let mut places = vec![];
+    const YEAR: i32 = crate::beasts::YEAR;
+    let (mut places, mut ago) = (vec![], 0);
     if let Some(b) = Book::read(dir) {
+        // the animals always live through as many years. People who have not been there for so long come into the later ones
+        ago = crate::people::YEARS - b.years;
         let patch = |p: (f32, f32)| ((p.0.rem_euclid(long) / long * N as f32) as usize % N, (p.1.rem_euclid(long) / long * N as f32) as usize % N);
         // a house on the shore can stand in a patch that is mostly sea: then the nearest one with land
         let dry = |p: (f32, f32)| {
@@ -102,7 +106,7 @@ pub fn load_world(dir: &Path) -> Result<WorldData, End> {
             (0i32..12).flat_map(|r| (-r..=r).flat_map(move |j| (-r..=r).filter(move |i| i.abs().max(j.abs()) == r).map(move |i| (i, j)))).map(|(i, j)| (wrap(x as i32 + i), wrap(y as i32 + j))).find(|p| land[p.1 * N + p.0]).map(|p| (p.0 as u16, p.1 as u16))
         };
         let spots = |l: &mut Vec<Spot>, at: (f32, f32), from: i32, to: i32| {
-            let Some((x, y)) = dry(at) else { return };
+            let (Some((x, y)), from, to) = (dry(at), from + ago * YEAR, to.saturating_add(ago * YEAR)) else { return };
             match l.iter_mut().find(|s| s.0 == x && s.1 == y) {
                 Some(s) => (s.2, s.3) = (s.2.min(from), s.3.max(to)),
                 None => l.push((x, y, from, to)),
@@ -115,14 +119,15 @@ pub fn load_world(dir: &Path) -> Result<WorldData, End> {
                 let s = b.house(*h);
                 spots(&mut homes, s.at, s.from, s.to);
             }
-            places.push(Place { x, y, from: p.from, mother: (p.mother != NONE).then_some(p.mother as usize), folk: (1..=crate::people::YEARS).map(|y| b.pop(y, i as u32) as u16).collect(), farms: vec![], homes });
+            let folk = (1..=crate::people::YEARS).map(|y| if y > ago { b.pop(y - ago, i as u32) as u16 } else { 0 }).collect();
+            places.push(Place { x, y, from: p.from + ago * YEAR, mother: (p.mother != NONE).then_some(p.mother as usize), folk, farms: vec![], homes });
         }
         for f in (0..b.firms as u32).filter(|f| [trades::FARM, trades::HERDS].contains(&b.trade(*f))) {
             let s = b.shop(f);
             spots(&mut places[s.place as usize].farms, s.at, s.from, s.to);
         }
     }
-    Ok(WorldData { seed, patches, places })
+    Ok(WorldData { seed, patches, places, ago })
 }
 
 // ---- animals.bin: what is alive after the last year, and what of the counted kinds lives in every patch

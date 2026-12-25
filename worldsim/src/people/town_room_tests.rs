@@ -1,3 +1,4 @@
+// The layout of a village where there is no ground at all to build on
 use super::*;
 
 // sea everywhere: not one house has ground to stand on. The layout has to end all the same

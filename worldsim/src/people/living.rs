@@ -1,46 +1,97 @@
-// What a world goes on from when its history is over, in living.bin: everything the simulation knows at the end of it (keep.rs), and where every
-// plot lies, so that no house ever moves. Worlds from before have no such file: there life stands still at the end of the last year.
+// What a world goes on from, in living.bin: everything the simulation knows at the end of a year (keep.rs), and where every plot lies, so that no
+// house ever moves. The years before the game and those in it come about by the same rules: whoever makes a world until 1800 and lets it live on
+// until 2026 has the same people in the same rooms as whoever makes it until 2026. (Only where a house of a village stands can be another place:
+// how large each plot has to be is known better afterwards.) Worlds from before have no such file: there life stands still.
 use super::book::{self, Book};
 use super::fallen::{Fall, NEVER};
 use super::keep::Keep;
 use super::lives::Deed;
 use super::town::Laid;
 use super::*;
+use crate::city::City;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
-const FILE: &str = "living.bin";
+pub(super) const FILE: &str = "living.bin";
 type View = [f32; 3]; // from where the whole land is seen on the map
-pub(super) fn write(kept: &[u8], laid: &Laid, view: View, dir: &Path) -> Result<(), End> {
+pub(super) fn write(kept: &[u8], laid: &Laid, view: View, to: &Path) -> Result<(), End> {
     let mut o = vec![];
     laid.put(&mut o);
     view.put(&mut o);
     let mut z = flate2::write::ZlibEncoder::new((kept.len() as u64).to_le_bytes().to_vec(), flate2::Compression::fast());
     z.get_mut().extend(kept);
     z.write_all(&o)?;
-    std::fs::write(dir.join("living.new"), z.finish()?)?;
-    Ok(std::fs::rename(dir.join("living.new"), dir.join(FILE))?)
+    std::fs::write(to.with_extension("new"), z.finish()?)?;
+    Ok(std::fs::rename(to.with_extension("new"), to)?)
+}
+// A year that has just passed, for whoever watches them go by
+pub struct Passed<'a> {
+    pub ad: i32,
+    pub people: usize,
+    pub city: usize, // how many of them live there
+    pub news: Vec<&'a str>, // the weightiest first
+}
+impl Passed<'_> {
+    pub fn told(&self) -> String {
+        format!("{}: {} people, {} of them in the city. {}", self.ad, thousands(self.people), thousands(self.city), self.news.first().unwrap_or(&""))
+    }
 }
 // A world that goes on. It is worked out a year at a time, from what was known at the end of the year before, and shown as far as it has come
 pub struct Living {
     dir: PathBuf,
     library: PathBuf,
     pub(super) kept: Vec<u8>, // how it stood at the end of a year
-    year: i32,     // which one
+    year: i32,     // which one, counted from 1
     pub(super) laid: Laid,
     pub(super) view: View,
     deeds: Vec<Deed>, // what the player did, from the first day of the game on
     falls: Vec<Fall>, // and who was killed since then, by whomever
+    city: Option<City>, // as it was on the morning of the last book
 }
 impl Living {
     pub fn read(dir: &Path, library: &Path) -> Option<Living> {
-        let b = std::fs::read(dir.join(FILE)).ok()?;
+        Living::of(&dir.join(FILE), dir, library)
+    }
+    // from a file that `write` has written: a game that has come far goes on from the last New Year and not from the beginning
+    pub fn of(file: &Path, dir: &Path, library: &Path) -> Option<Living> {
+        let b = std::fs::read(file).ok()?;
         let (n, b) = b.split_first_chunk()?;
         let (kept, z) = b.split_at_checked(u64::from_le_bytes(*n) as usize)?;
         let mut o = vec![];
         flate2::read::ZlibDecoder::new(z).read_to_end(&mut o).ok()?;
         let o = &mut o.as_slice();
-        Some(Living { dir: dir.into(), library: library.into(), kept: kept.to_vec(), year: YEARS, laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![], falls: vec![] })
+        Some(Living { dir: dir.into(), library: library.into(), year: Sim::year_of(kept)?, kept: kept.to_vec(), laid: Laid::get(o)?, view: View::get(o)?, deeds: vec![], falls: vec![], city: None })
+    }
+    // All of it as it was on the last New Year. What the player has done since then (`did`, `fell`) is not in it
+    pub fn write(&self, file: &Path) -> Result<(), End> {
+        write(&self.kept, &self.laid, self.view, file)
+    }
+    // the year that has begun, as people say it: the books of its days can be asked for
+    pub fn year(&self) -> i32 {
+        self.year + FIRST
+    }
+    // the day on which it began, as the books count them: nothing is known of it yet
+    pub fn new_year(&self) -> i32 {
+        self.year * YEAR
+    }
+    // The years until New Year of `ad`, one after the other. `seen` hears of each when it is over, and can stop it there: false. It is the same as if
+    // every day of them had been asked for
+    pub fn goes_to(&mut self, ad: i32, seen: &mut dyn FnMut(&Passed) -> bool) -> bool {
+        let Ok(land) = Land::read(&self.dir, &self.library) else { return false };
+        let Some(mut s) = Sim::again(&land, &self.kept) else { return false };
+        (s.lives.deeds, s.lives.falls) = (self.deeds.clone(), self.falls.clone());
+        let mut on = true;
+        while on && s.year < ad - FIRST {
+            s.goes_on();
+            self.laid = self.laid.later(&s);
+            let mut news: Vec<&News> = s.news.iter().filter(|n| n.day >= s.now()).collect();
+            news.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+            on = seen(&Passed { ad: said(s.year), people: s.living.len(), city: s.places[s.city()].pop, news: news.iter().map(|n| n.text.as_str()).collect() });
+        }
+        if s.year != self.year {
+            (self.kept, self.year) = (s.keep(), s.year);
+        }
+        on
     }
     // The player has seen to somebody's trouble. The book of the next morning knows of it, and all that follows does
     pub fn did(&mut self, d: Deed) {
@@ -57,29 +108,28 @@ impl Living {
     pub fn deeds(&self) -> &[Deed] {
         &self.deeds
     }
-    // everything there is to know on the morning of a day after the end of history. Days only go forward
+    // everything there is to know on the morning of a day from this year on. Days only go forward
     pub fn book(&mut self, today: i32) -> Option<Book> {
+        if book::year(today) <= self.year || !self.goes_to(book::ad(today), &mut |_| true) {
+            return None;
+        }
         let land = Land::read(&self.dir, &self.library).ok()?;
         let mut was = Sim::again(&land, &self.kept)?;
         (was.lives.deeds, was.lives.falls) = (self.deeds.clone(), self.falls.clone());
-        let year = book::year(today);
-        if year <= was.year {
-            return None;
-        }
-        while was.year < year - 1 {
-            was.goes_on();
-            self.laid = self.laid.later(&was);
-        }
-        if was.year != self.year {
-            (self.kept, self.year) = (was.keep(), was.year);
-        }
         let mut then = was.clone();
         then.goes_on();
-        let laid = self.laid.later(&then);
-        let now = then.clone().morning(&was, today);
+        let mut laid = self.laid.later(&then);
+        let mut now = then.clone().morning(&was, today);
+        now.places.iter_mut().zip(&laid.at).for_each(|(p, q)| p.at = *q);
+        laid.rooms_of(&now);
         let mut b = Self::shown(&now, &laid, self.view, today)?;
         b.ahead = then.ahead(&now, &laid, &b);
+        self.city = Some(now.plan_of(today));
         Some(b)
+    }
+    // its streets and houses on the same morning. What is in city.bin is the city on the first day of the game
+    pub fn city(&self) -> Option<&City> {
+        self.city.as_ref()
     }
     pub(super) fn shown(s: &Sim, laid: &Laid, view: View, today: i32) -> Option<Book> {
         let o = columns(s, laid, view, today);
@@ -115,8 +165,12 @@ impl Sim<'_> {
         for e in s.events[was.events.len()..].iter().filter(|e| e.kind == Kind::Wed && there(e.day)) {
             (with[e.a as usize], with[e.b as usize]) = (e.b, e.a);
         }
+        // who has not come yet, be it into the world or from elsewhere: until that day nobody knows of them
+        let mut comes = HashMap::new();
+        s.went.iter().filter(|w| home[w.1 as usize] == NONE).for_each(|w| { comes.entry(w.1).or_insert(w.0); });
         for (k, p) in s.all.iter_mut().enumerate() {
-            if p.born == NEVER || k >= people && !there(p.born) {
+            if p.born == NEVER || k >= people && home[k] == NONE {
+                p.born = comes.get(&(k as u32)).map_or(p.born, |d| p.born.max(*d));
                 (p.mother, p.father, p.partner, p.home, p.died) = (NONE, NONE, NONE, NONE, p.born);
                 continue;
             }
@@ -174,8 +228,16 @@ impl Sim<'_> {
         for (f, w) in s.firms.iter_mut().zip(&was.firms) {
             f.peak = f.peak.min(w.peak.max(f.staff.len() as u32));
         }
+        // (whoever has other rooms by the end of the year is still where they were)
+        for k in 0..s.firms.len() as u32 {
+            if s.firms[k as usize].to == ALIVE && s.firms[k as usize].place != NONE && s.in_rooms(k) {
+                if let Some(r) = s.town.room_on(k, &[was.firms.get(k as usize).map_or(NONE, |f| f.plot), s.firms[k as usize].plot], today) {
+                    s.firms[k as usize].plot = r;
+                }
+            }
+        }
         // what there is to tell
-        s.events.retain(|e| there(e.day));
+        s.events.retain(|e| there(e.day) && !comes.contains_key(&e.a));
         s.links.retain(|l| there(l.from));
         s.news.retain(|n| there(n.day));
         s.cases.retain(|c| there(c.day));
@@ -187,8 +249,8 @@ impl Sim<'_> {
             x.seen.retain(|p| there(p.1));
         }
         let l = &mut s.lives;
-        let hidden: Vec<bool> = l.past.iter().map(|h| !there(h.day)).collect();
-        l.past.iter_mut().filter(|h| !there(h.day)).for_each(|h| (h.who, h.because) = (NONE, NONE));
+        let hidden: Vec<bool> = l.past.iter().map(|h| !there(h.day) || comes.contains_key(&h.who)).collect();
+        l.past.iter_mut().zip(&hidden).filter(|h| *h.1).for_each(|(h, _)| (h.who, h.because) = (NONE, NONE));
         l.minds.iter_mut().for_each(|m| m.mem.retain(|m| !hidden[m.what as usize]));
         l.how.retain(|p, h| s.all[*p as usize].died != ALIVE && !hidden[*h as usize]);
         // (whoever waits for help still does, or has just died)

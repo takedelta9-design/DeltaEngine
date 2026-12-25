@@ -51,6 +51,14 @@ and piping, cloth with a thickness and a hem. Four tabs on the board: Draw, Clot
 **Outfits**: several designs over each other, each in its layer. Waistbands lie smooth, and tight clothes stay on the skin in a run.
 **Wear it in the game** (board, last tab): the outfit is kept as it hangs, in `characters/outfit.worn`, and the player has it on from the next start.
 Townspeople keep their plain layer for now.
+**Less work on the board**
+- **Both sides at once** (Draw tab, on from the start): what is drawn, moved, sewn or taken out on one side happens on the other too. **M** on a piece makes an uneven other side its mirror image again
+- **G sews everything that meets**, side seams, shoulders, sleeves, and leaves neck, wrists, waist and ankles open
+- **Tight to loose**: a slider for the picked piece, from 30 % narrower to 60 % wider than drawn
+- **Hem, rib cuff and collar in one click** (Trims tab), all round the opening and on both sides
+- **Fit marks on the person**: bust, under the bust, waist and hips in cm, where the legs begin. New points catch on them
+- **Underwear** (Wear tab): none, which is what the designer starts with, automatic, full or small, in eight colours. Automatic goes small under clothes and takes their colour. In the game nobody goes without
+- Prints look the same on the board as on the person
 The notes below about clothes describe what was there before.
 
 **Clothes and soft bodies, reworked for the new people.**
