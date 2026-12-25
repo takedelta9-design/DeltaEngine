@@ -220,6 +220,10 @@ impl Sim<'_> {
         if self.line.purses.is_empty() {
             return end;
         }
+        // (they die in the evening, and until then have what they leave)
+        if let Some(e) = self.line.ends.iter().rev().find(|e| (e.who, e.day) == (p, day)) {
+            return e.purse;
+        }
         let t = ((day - self.now()) as f32 / YEAR as f32).clamp(0.0, 1.0);
         let (all, sofar) = self.paid(p, day + 1);
         // (no more than is left at the end of the year, but for what is done with it later: whoever dies in autumn has something in spring)
