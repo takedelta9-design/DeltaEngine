@@ -54,6 +54,7 @@ pub struct Spot { pub at: (f32, f32), pub home: u32, pub firm: u32, pub trade: u
 pub struct Own {
     pub taste: f32,    // how much they like it, -1 to 1
     pub whom: f32,     // so many times as much is it worth to somebody like them
+    pub pace: f32,     // how long they take, 0 to 0.6
     pub last: T,       // when they did it last
     pub fed: f32,      // and how much they have had of it lately
     pub habit: [u8; 2], // at which hour they usually do it, in tenths, and how fixed that is
@@ -145,7 +146,7 @@ impl Life {
             }).collect();
             let beds = home::furnish(&mut home, h, grown.len());
             // (it was all done some time before today)
-home.last = c.offers.iter().enumerate().map(|(o, x)| now - (x.every * 60.0 * v(100 + o as u32)) as T).collect();
+            home.last = c.offers.iter().enumerate().map(|(o, x)| now - (x.every * 60.0 * v(100 + o as u32)) as T).collect();
             let n = home.mouths();
             home.stock = [n * (5.0 + 5.0 * v(2)), n * 2.0 * v(3), n * 3.0 * v(4), 0.0, 0.5 * v(5), 0.5 * v(6), 0.0];
             for (nth, p) in grown.iter().enumerate() {
@@ -196,7 +197,8 @@ home.last = c.offers.iter().enumerate().map(|(o, x)| now - (x.every * 60.0 * v(1
     }
 }
 pub fn away(a: (f32, f32), b: (f32, f32)) -> f32 {
-    (a.0 - b.0).hypot(a.1 - b.1)
+    let (x, y) = (a.0 - b.0, a.1 - b.1);
+    (x * x + y * y).sqrt()
 }
 impl Soul {
     fn new(p: &Known, home: u32, nth: usize, bed: u16, spot: u32, work: Option<u32>, now: T) -> Soul {
@@ -215,7 +217,7 @@ impl Soul {
             let of = (0..5).map(|k| x.draw[k] * p.mind[k]).sum::<f32>() + x.skill.map_or(0.0, |k| (skill[k] - 0.25) * 0.6);
             let v = |k: u32| unit(hash(key ^ hash(o as u32 ^ k)));
             let whom = x.whom.iter().map(|m| m.at(match m.fact { 5 => p.age as f32, 6 => p.woman as u32 as f32, k => p.mind[k - 7] })).product();
-            Own { whom, taste: (of + (v(0x7a57e) - 0.5) * 1.3).clamp(-1.0, 1.0), last: now - (x.every.max(24.0) * 60.0 * v(0x1a57)) as T, fed: 0.0, habit: [0; 2], which: u8::MAX }
+            Own { whom, pace: 0.6 * unit(hash(key ^ o as u32 * 77)), taste: (of + (v(0x7a57e) - 0.5) * 1.3).clamp(-1.0, 1.0), last: now - (x.every.max(24.0) * 60.0 * v(0x1a57)) as T, fed: 0.0, habit: [0; 2], which: u8::MAX }
         }).collect();
         let sleep = Step { offer: c.sleep as u16, thing: bed, spot, what: 0, mins: 0.0, done: 0.0, why: Why::Bed };
         Soul {

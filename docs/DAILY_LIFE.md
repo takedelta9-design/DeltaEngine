@@ -63,7 +63,7 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 | `room` | `kitchen`, `bath`, `living`, `bedroom`, `nursery`, `hall`, `balcony`. No such room in a home: no such thing (what belongs in a bedroom goes into the one room there is) | needed for a thing |
 | `each` | how many: one for the `home`, or one for each `bedroom`, `person`, `pair` (couple), `single` (person without one), `bath`, `child` | `home` |
 | `shares` | which part of the homes has one, 0 to 1 | all |
-| `from` | only homes that are at least so well off, 0 to 1. Half of all are below 0.35 | 0 |
+| `from` | only homes that are at least so well off, 0 to 1. One in ten is below 0.2, half of all are below about 0.45, one in ten is above 0.65 | 0 |
 | `love` | who has one more often: a character, see `draw` | nobody |
 | `price`, `lasts`, `breaks` | crowns (a month's pay is about 500, a loaf 2); years; how often in a year it breaks | the first two are needed |
 | `good` | how much more the best one gives than the cheapest | 0 |
@@ -98,7 +98,7 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 | `whole` | it cannot be broken off | |
 | `runs` | the thing goes on by itself for so many minutes, and what it adds to the home comes only then | |
 | `outside` | not at home: small children cannot be left alone for it | |
-| `kids` | small children can come along; at home: the children eat along | |
+| `kids` | small children can come along; at home: the children eat along; with `tends`: brothers and sisters get some of it too | |
 | `age` | from which age to which, `[18, 120]` | every grown-up |
 | `tends`, `ages` | what a child gets of it (`food`, `sleep`, `wash`, `company`), and how old the child may be. The card's `each` has to be `child` | |
 | `then` | what it leads to: the `id` of another offer, which comes right after it | |
@@ -126,3 +126,29 @@ A mistake in a card is told in words when anything is built or run with it: whic
 4. Tell something with `what`, `feel` and `wrong`. "Reads" is a number, "reads a history of the harbour" is a person.
 5. `cargo test --release household` in `worldsim`: a month of 1,000 households. It says when people starve, stop sleeping, or when nobody or everybody uses
    the new card.
+
+## Beside real days
+
+Hours a day of all grown-ups, all days of the week together: 1,000 households of a grown world over 30 days in January, and what surveys say in which people
+wrote down their day (the American one and the European ones). The survey figures are rounded and written down from memory, not looked up; they are here so
+that a wrong number is seen, not to be quoted.
+
+| | here | surveys |
+| --- | --- | --- |
+| sleep | 7.9 (one in ten below 7.1, one in ten above 8.7) | 8.2 to 9, with lying awake and naps |
+| work | 4.1, on a working day 7.8 | 3.2 to 3.6, on a working day 7.8 |
+| washing and dressing | 1.2 | 0.75 |
+| eating | 1.6 | 1.1 to 2 |
+| cooking and housework | 1.3 | 1.8 to 2 |
+| shopping | 0.2 | 0.4 to 0.7 |
+| children | 0.3 | 0.5 |
+| screens | 2.9 | 2.8 |
+| reading, hobbies, sport, out and about | 3.4 | 1.5 |
+| company | 0 | 0.6 |
+| on the way | 0.5 | 1.1 to 1.2 |
+
+What is off, and why: there is no talking to one another yet, so that hour goes into hobbies; the towns are small, so the ways are short; more people here
+have work than in the surveys, which ask pensioners and students as well.
+
+`cargo test --release household` holds the wide bounds of this: sleep, work, washing, hunger beside a full larder, being stuck, being late. The speed is
+held there too: 200 ms of one thread for a day of 1,000 people at the most. The aim is 100.

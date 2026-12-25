@@ -1,6 +1,6 @@
 // Whether people live like people. Whoever adds a card or changes a rule and makes everybody starve, wash forty times a day or sleep at work finds it here.
 use super::books::Town;
-use super::sums::{count, Sums};
+use super::sums::{self, count, Sums};
 use super::*;
 use std::sync::OnceLock;
 
@@ -138,11 +138,11 @@ fn a_day_of_a_thousand_people_is_cheap() {
     let mut l = Life::new(&Town::made_up(2, 500));
     let (n, start) = (l.souls.len(), l.now);
     l.run(start + DAY);
-    let t = std::time::Instant::now();
+    let t = sums::busy();
     l.run(start + 6 * DAY);
-    let ms = t.elapsed().as_secs_f64() * 1000.0 / 5.0 / n as f64 * 1000.0;
+    let ms = (sums::busy() - t) * 1000.0 / 5.0 / n as f64 * 1000.0;
     println!("a day of 1,000 people: {ms:.1} ms");
-    // (measured on a busy machine as well)
+    // (the aim is 100 on a computer that does nothing else; those that run the tests are slow and busy)
     assert!(cfg!(debug_assertions) || ms < 200.0, "{ms} ms");
 }
 #[test]

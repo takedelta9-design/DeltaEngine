@@ -109,8 +109,15 @@ impl Life {
         }
         if x.tends != [0.0; 4] && d.step.thing != TOWN {
             let kid = home.things[d.step.thing as usize].child as usize;
-            home.children[kid].settle(t);
-            (0..4).for_each(|k| home.children[kid].need[k] = (home.children[kid].need[k] + x.tends[k] * did).min(1.0));
+            for k in 0..home.children.len() {
+                // (what is made for one of them is there for the others too)
+                if k == kid || x.kids && home.gets_along(kid, k, x, t) {
+                    let c = &mut home.children[k];
+                    c.settle(t);
+                    (0..4).for_each(|n| c.need[n] = (c.need[n] + x.tends[n] * did).min(1.0));
+                    home.stock[GROCERIES] = (home.stock[GROCERIES] + if k == kid { 0.0 } else { x.home[GROCERIES] * did }).max(0.0);
+                }
+            }
         }
         // the children eat along
         if over && x.kids && !away && x.gives[FOOD] > 0.3 {
@@ -416,6 +423,15 @@ impl Life {
         if self.home(i).children.iter().any(|k| k.small()) && (150..660).contains(&(seven - t)) {
             // children wake up early
             mins = mins.min((seven - t) as f32 + 50.0 * d.f());
+        }
+        let next = self.home(i).turn(s.nth) >= 1.0;
+        for k in self.home(i).children.iter().filter(|k| k.small() && !k.away(t)) {
+            // whoever sleeps by day sleeps until one of them is hungry, and at night the baby wakes the one whose turn it is
+            match (k.asleep(t), k.age) {
+                (false, _) => mins = mins.min((k.need[0] - 0.12) * 500.0).max(45.0),
+                (true, 0) if next => mins = mins.min((k.need[0] - 0.12) * 850.0).max(45.0),
+                _ => {}
+            }
         }
         if let Some(d) = self.due(i, t).filter(|d| d.first) {
             let up = d.from - self.way(self.home(i).spot, d.spot) as T - self.ready(i);

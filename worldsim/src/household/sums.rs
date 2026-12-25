@@ -26,6 +26,12 @@ pub struct Sums {
     pub mood: f32,
     pub ms: f32,            // for a day of 1,000 people
 }
+// Seconds this thread has worked so far. Where the system says so without the time it had to wait for others
+pub fn busy() -> f64 {
+    let said = std::fs::read_to_string("/proc/thread-self/schedstat").ok().and_then(|s| s.split(' ').next()?.parse::<f64>().ok());
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    said.map_or_else(|| START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64(), |n| n / 1e9)
+}
 pub fn count(l: &mut Life, days: i32) -> Sums {
     let n = l.souls.len();
     let mut s = Sums { people: n, days, hours: [0.0; 16], works: [0.0; 16], free: [0.0; 16], slept: vec![], times: vec![0.0; cards().offers.len()], mins: vec![0.0; cards().offers.len()], hungry: 0.0, hunger: vec![0.0; cards().offers.len()], worst: l.souls.iter().map(|q| (0.0, q.who)).collect(), silly: 0.0, dirty: 0.0, tired: 0.0, stuck: vec![], late: 0.0, shifts: 0, missed: 0, idle: 0.0, neglected: 0.0, mood: 0.0, ms: 0.0 };
@@ -35,9 +41,9 @@ pub fn count(l: &mut Life, days: i32) -> Sums {
     for d in 0..days {
         let was: Vec<[f32; 16]> = l.souls.iter().map(|s| s.spent).collect();
         for h in 0..24 {
-            let t0 = std::time::Instant::now();
+            let t0 = busy();
             l.run(start + d * DAY + (h + 1) * 60);
-            took += t0.elapsed().as_secs_f64();
+            took += busy() - t0;
             for i in 0..n {
                 let q = &l.souls[i];
                 let (o, by) = (q.doing.step.offer as usize, (l.now - q.at) as f32);

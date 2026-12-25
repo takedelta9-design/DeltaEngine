@@ -102,11 +102,41 @@ pub struct Offer {
     pub wrong: Vec<Wrong>,
     pub more: Vec<Times>,
     pub whom: Vec<Times>, // those of them that only ask who somebody is
-    // worked out once, for speed: which needs and stocks are not 0 above, a bit for each, and how much `more` can come to at the most
+    // worked out once: which needs and stocks are not 0 above, a bit for each
     pub needs: u8,
     pub stocks: u8,
-    pub most: f32,
-    pub plus: [f32; N],
+}
+// What the first quick look at an offer needs of it (choose.rs), close together: everybody looks at all of them thirty times a day
+#[derive(Clone, Copy)]
+pub struct Quick {
+    pub hours: [u8; 48],
+    pub gives: [f32; N], // at the best
+    pub short: u8,  // which of the stocks there have to be enough of for it
+    pub whole: bool,
+    pub takes: (f32, f32),
+    pub joy: f32,   // a minute
+    pub often: f32, // 1 / `every`, in minutes
+    pub urge: f32,
+    pub costs: f32,
+    pub most: f32,  // what `more` can come to
+    pub age: (f32, f32),
+    pub does: As,
+    pub stocks: u8, // those of which less is better, and it makes less of them
+    pub join: u8,
+    pub food: bool,
+    pub once: bool,
+    pub tends: bool,
+}
+impl Quick {
+    fn of(o: &Offer) -> Quick {
+        Quick {
+            // (the best things are a quarter more comfortable)
+            gives: std::array::from_fn(|k| o.gives[k] * if k != COMFORT && k != SLEEP { 1.0 } else if o.gives[k] > 0.0 { 1.25 } else { 0.75 }),
+            short: (0..M).filter(|k| [GROCERIES, WET, LUNCH].contains(k) && (o.all[*k] || o.home[*k] < 0.0)).fold(0, |a, k| a | 1 << k), whole: o.whole,
+            hours: o.hours, takes: o.takes, joy: o.joy.max(0.0) / 60.0, often: if o.every > 0.0 { 1.0 / (o.every * 60.0) } else { 0.0 }, urge: o.urge, costs: o.costs, age: o.age, does: o.does, join: o.join, once: o.once,
+            most: o.more.iter().map(|m| m.times.max(1.0)).product(), stocks: (0..M).filter(|k| *k != GROCERIES && (o.all[*k] || o.home[*k] < 0.0)).fold(0, |a, k| a | 1 << k), food: o.gives[FOOD] > 0.15 || o.does == As::Eat, tends: o.tends != [0.0; 4],
+        }
+    }
 }
 pub struct Card {
     pub name: String,
@@ -133,6 +163,7 @@ pub struct Card {
 pub struct Cards {
     pub all: Vec<Card>,
     pub offers: Vec<Offer>,
+    pub quick: Vec<Quick>, // the same in short
     pub by: HashMap<String, usize>, // offers by what they are called
     pub sleep: usize, // and those the program itself needs
     pub walk: usize,
@@ -285,7 +316,7 @@ impl Offer {
         }).collect();
         let skill = p.v.get("skill").is_some().then(|| p.one("skill", &SKILLS, bad)).flatten();
         let mut o = Offer {
-            needs: 0, stocks: 0, most: 1.0, plus: [0.0; N], card, does, home, all, feel, what, wrong, skill,
+            needs: 0, stocks: 0, card, does, home, all, feel, what, wrong, skill,
             says: p.text("says", true, bad), counts: p.one("counts", &USES, bad).unwrap_or(0), takes: p.two("takes", None, 1440.0, bad), gives: p.some("gives", &NEEDS, -2.0, 2.0, bad), joy: p.num("joy", Some(0.0), -1.0, 1.0, bad),
             tends: p.some("tends", &["food", "sleep", "wash", "company"], 0.0, 1.0, bad), ages: p.two("ages", Some((0.0, 18.0)), 18.0, bad),
             costs: p.num("costs", Some(0.0), 0.0, 500.0, bad), hours: hours(&mut p, bad), every: p.num("every", Some(0.0), 0.0, 9000.0, bad), urge: p.num("urge", Some(0.0), 0.0, 2.0, bad), once: p.yes("once", bad), kids: p.yes("kids", bad), draw: p.some("draw", &TRAITS, -1.0, 1.0, bad),
@@ -294,10 +325,7 @@ impl Offer {
         };
         o.needs = (0..N).filter(|k| o.gives[*k] != 0.0).fold(0, |a, k| a | 1 << k);
         o.stocks = (0..M).filter(|k| o.home[*k] != 0.0 || o.all[*k]).fold(0, |a, k| a | 1 << k);
-        // (the best things are a quarter more comfortable)
-        o.plus = std::array::from_fn(|k| o.gives[k].max(0.0) * if k == COMFORT || k == SLEEP { 1.25 } else { 1.0 });
         (o.whom, o.more) = std::mem::take(&mut o.more).into_iter().partition(|m| WHOM.contains(&m.fact));
-        o.most = o.more.iter().map(|m| m.times.max(1.0)).product();
         let then = p.text("then", false, bad);
         if o.urge > 0.0 && o.every == 0.0 {
             bad.push(format!("{at}: `urge` without `every`: after how many hours is it due?"));
@@ -393,6 +421,7 @@ impl Cards {
                 bad.push(format!("no card has the offer `{w}` with \"as\": \"{}\"", ASES.iter().find(|x| x.1 == a).unwrap().0));
             }
         }
+        c.quick = c.offers.iter().map(Quick::of).collect();
         if bad.is_empty() { Ok(c) } else { Err(bad) }
     }
     pub fn folder(dir: &Path) -> Result<Cards, Bad> {
