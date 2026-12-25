@@ -120,7 +120,7 @@ impl Seat {
         if self.walking { (-1.15, 0.85) } else { (-1.55, 1.55) }
     }
     pub fn fov(&self, set: f32) -> f32 {
-        if self.over() { above::FOV } else { set }
+        if self.over() { above::FOV } else { self.ride.as_ref().map_or(set, |r| r.fov(set)) }
     }
     // the right stick: they look round. From above it says where they look and aim; with LB held that view comes closer and goes away
     pub fn look(&mut self, pad: &Pad, dt: f32) {
@@ -209,7 +209,7 @@ impl Seat {
         if let Some(r) = &mut self.ride {
             // (their person sits)
             r.asks = *w;
-            let near = self.focus - fwd * r.back(self.orbit_dist);
+            let near = r.seated().unwrap_or(self.focus - fwd * r.back(self.orbit_dist));
             if !still {
                 sc.set_world_steer(Vec2::ZERO, None, 1, (near, fwd));
             }
@@ -280,6 +280,10 @@ impl Seat {
             return Cam { pos: self.pos, fwd };
         }
         let over = self.over();
+        if let Some(eye) = self.ride.as_ref().and_then(|r| r.seated()).filter(|_| !over) {
+            self.pos = eye;
+            return Cam { pos: eye, fwd };
+        }
         let back = self.ride.as_ref().map_or(self.orbit_dist, |r| r.back(self.orbit_dist));
         let mut eye = self.above.eye(self.focus);
         if !over {
@@ -330,7 +334,10 @@ impl Table<'_> {
             return (None, None);
         }
         if let Some(r) = &mut me.ride {
-            r.pressed.push(p);
+            match p {
+                Press::Crouch | Press::Pace if r.eye.is_some() => r.inside ^= true,
+                _ => r.pressed.push(p),
+            }
             return (None, None);
         }
         if let (Press::Use | Press::Jump | Press::Hop | Press::Crouch, true) = (p, sc.settle.is_some()) {
@@ -486,7 +493,8 @@ impl Table<'_> {
             me.seat = None;
             self.folk.sits_no_more(me.who);
         }
-        if me.ride.is_some() {
+        if let Some(r) = &mut me.ride {
+            r.two = self.other.is_some();
             me.follow(dt);
         } else {
             let target = sc.world_hips() + Vec3::Y * 0.42;
