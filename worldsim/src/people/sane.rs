@@ -271,7 +271,7 @@ fn a_death_leaves_a_gap() {
     assert!(!bad, "see above");
 }
 // what was known one morning is still so on a later one, and nothing of what comes is known
-fn gone_on(a: &Book, b: &Book) -> bool {
+pub(in crate::people) fn gone_on(a: &Book, b: &Book) -> bool {
     let mut bad: BTreeMap<&str, (usize, String)> = BTreeMap::new();
     let mut no = |what: &'static str, how: String| { let e = bad.entry(what).or_insert((0, how)); e.0 += 1; };
     let (mut born, mut died, mut moved, mut wed) = (0, 0, 0, 0);
@@ -338,7 +338,7 @@ fn tell(bad: &BTreeMap<&str, (usize, String)>) -> bool {
     bad.iter().for_each(|(what, (n, how))| println!("  {n} x {what} (first: {how})"));
     !bad.is_empty()
 }
-fn check(b: &Book) -> bool {
+pub(in crate::people) fn check(b: &Book) -> bool {
     let mut bad: BTreeMap<&str, (usize, String)> = BTreeMap::new();
     let mut no = |what: &'static str, how: String| { let e = bad.entry(what).or_insert((0, how)); e.0 += 1; };
     let y = |d: i32| d as f32 / YEAR as f32;

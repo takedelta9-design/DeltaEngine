@@ -1360,4 +1360,4 @@ impl Page {
 
 #[cfg(test)]
 #[path = "sane.rs"]
-mod sane;
+pub(super) mod sane;

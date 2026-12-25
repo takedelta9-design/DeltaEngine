@@ -10,6 +10,7 @@
 // worldsim animals <folder> [years]: the animals for a world that has its people. RAYON_NUM_THREADS says on how many threads (12)
 // worldsim beasts <folder>: what is in its animals.bin
 // worldsim line <folder> [which way of playing] [years] [players]: somebody is played there by simple rules, life after life, and it is told
+// worldsim line <folder> play [file]: play yourself, in words
 // worldsim live <folder> <person> [days]: what somebody and their household do all day (docs/MODERN_CITY_PLAN.md, lane 4)
 // worldsim plan <folder> [<folder for the pictures>]: the plan of its city from above, plan.png and plan_middle.png, out of city.bin. With
 // `rough <year>` after both: no people are needed, a town by rough numbers grows on the land until then, in seconds

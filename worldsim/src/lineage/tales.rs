@@ -1,6 +1,6 @@
 // What is to be told of the lives that were played. All of it is read from the books, nothing is made up: a life is what is written down about
 // somebody there. And what is left of them in the world: where they lie, which houses are still theirs, who still speaks of them.
-use super::line::{Came, Life, Line, Now};
+use super::line::{Came, Life, Line, Now, Stop};
 use super::*;
 use crate::people::book::{ad, count, crowns, upper, CROWNS};
 use crate::people::trades::TRADES;
@@ -30,11 +30,11 @@ fn small(n: usize) -> String {
 }
 
 impl Sim<'_> {
-    fn first_name(&self, p: u32) -> String {
+    pub(super) fn first_name(&self, p: u32) -> String {
         self.called(p).split(' ').next().unwrap_or("").into()
     }
     // everything the books know of somebody between two days
-    pub(super) fn went_through(&self, line: &Line, p: u32, from: i32, to: i32) -> Vec<Told> {
+    pub(super) fn went_through(&self, p: u32, from: i32, to: i32) -> Vec<Told> {
         let mut o: Vec<Told> = vec![];
         let mut say = |day: i32, weight: f32, text: String| if (from..=to).contains(&day) { o.push(Told { day, weight, text }) };
         let q = &self.all[p as usize];
@@ -111,7 +111,6 @@ impl Sim<'_> {
         for t in self.line.tales.iter().filter(|t| t.about == p && !t.text.starts_with("opened ")) {
             say(t.day, 1.0, t.text.clone());
         }
-        let _ = line;
         // (the same thing once a year is enough)
         o.sort_by(|a, b| a.day.cmp(&b.day).then(a.text.cmp(&b.text)));
         o.dedup_by(|a, b| a.text == b.text && a.day - b.day < YEAR);
@@ -119,6 +118,46 @@ impl Sim<'_> {
     }
     fn went_to(&self, p: u32, h: u32) -> bool {
         self.all[p as usize].home == h
+    }
+    // The days of this year, from that one on, that count for somebody: what happens to them and theirs, what threatens them, and a child of age
+    pub(super) fn stops(&self, p: u32, from: i32) -> Vec<Stop> {
+        let end = self.now() + YEAR - 1;
+        let she = |p: u32| if self.all[p as usize].woman { "she" } else { "he" };
+        let mut o: Vec<Stop> = self.went_through(p, from, end).into_iter().filter(|t| t.weight >= 0.35).map(|t| {
+            let own = t.text.contains(" was born") || t.text.contains(" went under");
+            Stop { day: t.day, who: p, loud: t.weight >= 0.55, text: if own { t.text } else { format!("You {}", t.text) }.replace("their own", "your own") }
+        }).collect();
+        for w in self.line.warned.iter().filter(|w| w.0 == p && (from..=end).contains(&w.1)) {
+            let sign = self.line.omens.iter().find(|o| (o.who, o.day) == (w.0, w.2)).map(|o| o.sign());
+            o.extend(sign.map(|s| Stop { day: w.1, who: p, loud: true, text: format!("Take care: {} {s}", self.first_name(p)) }));
+        }
+        let q = &self.all[p as usize];
+        if q.died < ALIVE && (from..=end).contains(&q.died) {
+            o.push(Stop { day: q.died, who: p, loud: true, text: format!("{} died {}, {} years old", self.called(p), cause_of(q.cause), self.age(p, q.died) as i32) });
+        }
+        for k in &q.kids {
+            let x = &self.all[*k as usize];
+            for years in [18, 21] {
+                let day = x.born + years * YEAR;
+                if x.died > day && (from..=end).contains(&day) {
+                    o.push(Stop { day, who: p, loud: true, text: format!("{} is {years}{}", self.first_name(*k), if years == 18 { format!(": {} stands in the door", she(*k)) } else { String::new() }) });
+                }
+            }
+            for x in self.spells.iter().filter(|x| x.who == *k && (from..=end).contains(&x.from) && self.age(*k, x.from) >= 18.0) {
+                o.push(Stop { day: x.from, who: p, loud: false, text: format!("{} begins at {}", self.first_name(*k), self.firm(x.firm)) });
+            }
+        }
+        // (whom they are married to is ill, and it is not a cold)
+        for c in self.cases.iter().filter(|c| c.dies && c.day != fallen::NEVER && (c.who == q.partner || q.kids.contains(&c.who)) && (from..=end).contains(&c.shows)) {
+            o.push(Stop { day: c.shows, who: p, loud: true, text: format!("{} has the {}, and it is bad", self.first_name(c.who), GERMS[self.strains[c.strain as usize].germ as usize].name) });
+        }
+        // what the whole city talks of
+        for n in self.news.iter().rev().take_while(|n| n.day >= from - YEAR).filter(|n| n.weight >= 2.0 && (from..=end).contains(&n.day)) {
+            o.push(Stop { day: n.day, who: NONE, loud: n.weight >= 2.2, text: n.text.trim_end_matches('.').into() });
+        }
+        o.sort_by(|a, b| (a.day, !a.loud, &a.text).cmp(&(b.day, !b.loud, &b.text)));
+        o.dedup_by(|a, b| a.text == b.text);
+        o
     }
     // how somebody stands: what they have, and what that means among all others
     pub(super) fn stands_there(&self, much: f32, at: usize, of: usize) -> String {
@@ -151,7 +190,7 @@ impl Sim<'_> {
             }
         };
         // ---- what weighs most of what came
-        let mut t = self.went_through(line, p, l.from, end);
+        let mut t = self.went_through(p, l.from, end);
         if t.len() > 14 {
             let mut w: Vec<f32> = t.iter().map(|t| t.weight).collect();
             w.sort_by(|a, b| b.total_cmp(a));
@@ -204,7 +243,7 @@ impl Sim<'_> {
     pub(super) fn grew_up(&self, line: &Line, life: usize) -> Vec<(i32, String)> {
         let l = &line.lives[life];
         let q = &self.all[l.who as usize];
-        let t = self.went_through(line, l.who, q.born + 1, l.from - 1);
+        let t = self.went_through(l.who, q.born + 1, l.from - 1);
         let she = if q.woman { "she" } else { "he" };
         let before = line.lives[..life].iter().rev().find(|b| b.player == l.player);
         (ad(q.born)..ad(l.from)).map(|y| {

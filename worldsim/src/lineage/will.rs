@@ -1,47 +1,48 @@
-// What becomes of all that somebody had who was played, and as whom one goes on. First what is owed is paid. Then, if there is a will, the first in it
-// who is there gets everything. Without one it goes by the law as with everybody else, only that nothing of it is lost: to the partner, else to the
-// children in equal parts, else to parents, brothers and sisters, and if there is nobody to the parish. One goes on as whoever it went to, if that is
-// the partner or a child or stands in the will; who is not of age yet is looked after by somebody until then, and what is theirs is left alone.
-// Where there is nobody like that one goes on as nobody: born again in some other family (line.rs), and has nothing.
+// What becomes of all that somebody had who was played, and as whom one goes on. First what is owed is paid. Then whoever one goes on as gets all of it:
+// the first in the will who is there, else husband or wife, else the eldest child who is of age, else the eldest. Who is not of age yet is looked after
+// by somebody until then, and what is theirs is left alone. Whoever cannot stand them wants nothing of it. Where there is nobody it goes by the law as
+// with everybody else, to parents, brothers and sisters, or to the parish: then one goes on as nobody, is born again in some other family (line.rs), and
+// has nothing.
 use super::*;
 use crate::people::work::Why;
 
 impl Sim<'_> {
-    // own children and those taken in, the eldest first, as far as they are there
+    // own children and those taken in, whoever is of age first, then the eldest, as far as they are there
     pub(super) fn heirs_of_body(&self, p: u32, day: i32) -> Vec<u32> {
         let mut l = self.all[p as usize].kids.clone();
         l.extend(self.line.wards.iter().filter(|w| w.1 == p).map(|w| w.0));
         l.retain(|k| self.can_have(*k, day));
-        l.sort_by_key(|k| (self.all[*k as usize].born, *k));
+        l.sort_by_key(|k| (self.age(*k, day) < AGE as f32, self.all[*k as usize].born, *k));
         l.dedup();
         l
     }
     fn can_have(&self, k: u32, day: i32) -> bool {
         self.all.get(k as usize).is_some_and(|q| q.died == ALIVE && q.born <= day) && !self.lives.falling.contains(&k)
     }
+    // who would want what they have
+    fn wants(&self, k: u32, of: u32, day: i32) -> bool {
+        k != of && self.can_have(k, day) && self.lives.minds.get(k as usize).is_none_or(|m| m.tie(of) >= -0.2)
+    }
+    // Everybody one could go on as, in the order in which they come
+    pub(super) fn line_up(&self, p: u32, with: u32, day: i32) -> Vec<(u32, Goes)> {
+        let will = self.line.wills.iter().find(|w| w.0 == p).map(|w| w.1);
+        let mut l: Vec<(u32, Goes)> = will.iter().flatten().map(|k| (*k, Goes::Will)).chain([(with, Goes::Partner)]).chain(self.heirs_of_body(p, day).into_iter().map(|k| (k, Goes::Children))).collect();
+        // (who is played by somebody else already stays with them)
+        l.retain(|k| self.wants(k.0, p, day) && !self.ours(k.0));
+        let mut seen = HashSet::new();
+        l.retain(|k| seen.insert(k.0));
+        l
+    }
     // to whom it would go today, and as whom one would go on
     pub(super) fn comes_after(&self, p: u32, with: u32, day: i32) -> (Goes, Vec<u32>, u32) {
-        let will = self.line.wills.iter().find(|w| w.0 == p).map(|w| w.1);
-        // (nobody gets anything from somebody they cannot stand)
-        let hates = |k: u32| self.lives.minds.get(k as usize).is_some_and(|m| m.tie(p) < -0.2);
-        let kids = self.heirs_of_body(p, day);
-        let (goes, to) = if let Some(k) = will.iter().flatten().copied().find(|k| *k != p && self.can_have(*k, day) && !hates(*k)) {
-            (Goes::Will, vec![k])
-        } else if with != NONE && self.can_have(with, day) {
-            (Goes::Partner, vec![with])
-        } else if !kids.is_empty() {
-            (Goes::Children, kids.clone())
-        } else {
-            match self.next_of(p, with) { l if l.is_empty() => (Goes::Nobody, l), l => (Goes::Law, l) }
-        };
-        // who is played by somebody else already stays with them
-        let free = |k: &u32| !self.holds(*k) && !self.line.wait.contains(k);
-        let of_age = |k: &u32| self.age(*k, day) >= AGE as f32;
-        let mut can: Vec<u32> = if matches!(goes, Goes::Will | Goes::Partner | Goes::Children) { to.clone() } else { vec![] };
-        can.extend(kids);
-        can.retain(free);
-        let next = match goes { Goes::Children => can.iter().copied().find(of_age), _ => None }.or(can.first().copied()).unwrap_or(NONE);
-        (goes, to, next)
+        let next = self.line_up(p, with, day).first().copied();
+        let named = self.line.wills.iter().find(|w| w.0 == p).and_then(|w| w.1.into_iter().find(|k| self.wants(*k, p, day)));
+        match (named, next) {
+            // (the will counts even if somebody else plays whoever it names)
+            (Some(k), n) => (Goes::Will, vec![k], n.map_or(NONE, |n| n.0)),
+            (None, Some((k, goes))) => (goes, vec![k], k),
+            (None, None) => match self.next_of(p, with) { l if l.is_empty() => (Goes::Nobody, l, NONE), l => (Goes::Law, l, NONE) },
+        }
     }
     pub(in crate::people) fn bequeaths(&mut self, p: u32, with: u32, day: i32) {
         let much = self.money();
@@ -76,9 +77,9 @@ impl Sim<'_> {
             to.iter().for_each(|k| self.moves_money(Side::Person(p), Side::Person(*k), purse / to.len() as f32, day));
             self.all[p as usize].purse = 0.0;
         }
-        // ---- houses: with a will to the one it names, else as with everybody
+        // ---- houses
         let houses = self.all[p as usize].owns.len() as u32;
-        if goes == Goes::Will || to.is_empty() {
+        if goes != Goes::Law {
             for h in std::mem::take(&mut self.all[p as usize].owns) {
                 self.gets(h, to.first().copied().unwrap_or(NONE), day, 0.0, Got::Left);
             }
@@ -93,7 +94,7 @@ impl Sim<'_> {
         self.line.trust.iter_mut().filter(|t| t.1 == p).for_each(|t| t.1 = first);
         self.line.trust.retain(|t| t.1 != NONE);
         // ---- businesses: whoever gets them leads them, if they can. Until then somebody else does it for them (`heirs` finds out who)
-        let boss = if next != NONE && to.contains(&next) { next } else { first };
+        let boss = first;
         let mine: Vec<u32> = self.left.iter().filter(|l| l.1 == p).map(|l| l.0).filter(|f| !trades::TRADES[self.firms[*f as usize].kind as usize].public && self.firms[*f as usize].to == ALIVE).collect();
         if boss != NONE {
             for f in &mine {

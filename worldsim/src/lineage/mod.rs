@@ -14,11 +14,14 @@ use super::*;
 mod acts;
 mod auto;
 mod line;
+mod play;
 mod tales;
 mod will;
+#[cfg(test)]
+mod tests;
 pub use acts::{Act, How, Side, What};
 pub use auto::command;
-pub use line::{Life, Line, Now, Played};
+pub use line::{Heir, Life, Line, Morning, Now, Played, Stop};
 
 pub const AGE: i32 = 21; // nobody is played, or seen on the way there, before that
 pub const MOST: usize = 2; // so many can play in one world

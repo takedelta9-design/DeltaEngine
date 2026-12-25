@@ -1,6 +1,6 @@
 // Somebody who plays by simple rules, to see whether it all holds: `worldsim line`. On every New Year's Day they look at the books and decide what to do
 // that year; when a warning comes, the careful do something about it.
-use super::line::{Line, Now};
+use super::line::{a_year, Line, Now};
 use super::tales::kinds;
 use super::*;
 use crate::people::trades::TRADES;
@@ -128,7 +128,7 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
 pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim, &Line)) -> (Line, usize, Vec<u8>) {
     let (mut s, mut line, mut bad) = (s, Line::default(), 0);
     let first = s.now() + YEAR;
-    s.beginners(ways.len()).into_iter().for_each(|p| line.joins(p, first));
+    line.first(&s, ways.len(), first);
     let mut refused: HashMap<&'static str, usize> = HashMap::new();
     for _ in 0..years {
         let start = s.now() + YEAR;
@@ -143,9 +143,7 @@ pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim,
             line = base.clone();
             heeds.iter().for_each(|a| line.does(*a));
             loop {
-                let mut then = s.clone();
-                then.line.acts = line.acts.iter().filter(|a| a.day >= start).copied().collect();
-                then.goes_on();
+                let then = a_year(&s, (&[], &[]), &line, start + YEAR);
                 let again = line.settles(&then, start + YEAR);
                 let new: Vec<Act> = then.line.warned.iter().filter(|w| (start..start + YEAR - 1).contains(&w.1) && line.lives.iter().rev().find(|l| l.who == w.0).is_some_and(|l| ways[l.player].careful)).map(|w| Act::new((w.1 + 1).min(w.2), w.0, What::Heeds)).filter(|a| !heeds.contains(a)).collect();
                 if !new.is_empty() {
@@ -176,13 +174,16 @@ pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim,
     let kept = s.keep();
     (line, bad, kept)
 }
-// worldsim line <folder> [which ways] [years] [players]
+// worldsim line <folder> [which ways] [years] [players], or worldsim line <folder> play (play.rs)
 pub fn command(a: &[String]) -> i32 {
     let n = |i: usize, usual: u32| a.get(i).and_then(|s| s.parse().ok()).unwrap_or(usual);
     let (Some(dir), way, years, many) = (a.first(), n(1, 1), n(2, 60) as i32, n(3, 1).clamp(1, MOST as u32)) else {
         eprintln!("Which world? worldsim line <folder of a world with people> [seed of the player] [years] [players]");
         return 2;
     };
+    if a.get(1).is_some_and(|w| w == "play") {
+        return play::command(Path::new(dir), &a[2..]);
+    }
     let (dir, t) = (Path::new(dir), std::time::Instant::now());
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let (Ok(land), Some(l)) = (Land::read(dir, library.as_ref()), living::Living::read(dir, library.as_ref())) else {
