@@ -285,7 +285,13 @@ impl Sim<'_> {
         // (what somebody was given or paid was so on that day)
         let paid: HashMap<u32, (f32, f32)> = s.line.paid.iter().map(|x| (x.1, s.paid(x.1, today))).collect();
         let paid = |k: usize| paid.get(&(k as u32)).copied().unwrap_or((0.0, 0.0));
-        s.all.iter_mut().enumerate().zip(&was.all).filter(|_| t < 1.0).for_each(|((k, p), w)| { let (all, sofar) = paid(k); p.purse = w.purse + (p.purse - w.purse - all) * t + sofar; });
+        s.all.iter_mut().enumerate().zip(&was.all).filter(|_| t < 1.0).for_each(|((k, p), w)| {
+            let (all, sofar) = paid(k);
+            let end = p.purse - all + sofar;
+            p.purse = w.purse + (end - sofar - w.purse) * t + sofar;
+            // (whoever is played has no more in it than they can spend, `purse_on`)
+            if s.line.held.contains(&(k as u32)) { p.purse = p.purse.min(end).max(0.0) }
+        });
         s.living = alive;
         self
     }
