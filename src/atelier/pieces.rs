@@ -62,6 +62,7 @@ struct Piece {
     mesh: dress::Mesh,
     under: Vec<bool>, // these points lie deep under something else
     pins: Vec<(usize, usize, Vec3)>, // pinned to the body by hand: the point, the point of the skin, how far off it
+    covers: [Option<usize>; 2], // the hips, the chest: a point of it there
     from: Vec<Vec3>, // where those were before they went there
     cloth: Cloth,
 }
@@ -125,6 +126,7 @@ pub struct Rack {
     pull: Option<Pull>,
     pub worn: Option<std::sync::Arc<super::worn::Worn>>, // finished clothes: they are on from the start (worn.rs)
     pub fitted: std::cell::OnceCell<Vec<Vec3>>, // and where they are on somebody of the town, as modelled
+    pub base: super::worn::Base, // the underwear
     pub at_board: bool, // somebody is drawing: they hold their arms out
     dressing: bool,     // or something is just being put on
     on: [Option<Box<Piece>>; 3],
@@ -222,6 +224,11 @@ impl Rack {
     pub fn pulling(&self) -> bool {
         self.pull.as_ref().is_some_and(|p| p.done.is_none())
     }
+    // how the underwear is painted on the skin (human.wgsl)
+    pub fn underwear(&self) -> [[f32; 4]; 2] {
+        let mesh = match (&self.on[2], &self.worn) { (Some(p), Some(w)) if p.mesh.spots.is_empty() => &w.mesh, (Some(p), _) => &p.mesh, _ => return self.base.told([None; 2]) };
+        self.base.told(self.on[2].as_ref().unwrap().covers.map(|k| k.and_then(|k| mesh.spots.iter().find(|s| s.v[0] as usize == k)).map(|s| s.colour)))
+    }
     // for stills and videos
     pub fn ask(&mut self, what: &str, stuff: Option<&str>) {
         self.sheet = matches!(what, "sheet" | "both");
@@ -262,7 +269,11 @@ fn ready(s: &Scene, w: &super::worn::Worn, dv: &wgpu::Device, q: &wgpu::Queue) -
     for t in &cloth.tris {
         (0..3).for_each(|k| joins[t[k] as usize].extend([t[(k + 1) % 3], t[(k + 2) % 3]]));
     }
-    Piece { sim, grips: vec![], hooks, held: cloth.pins.iter().map(|p| p.1).collect(), stuff: w.stuff, made: cloth.mean(f), age: 100.0, sewn: true, home, were: cloth.pos.clone(), joins, cut: None, mesh: dress::Mesh::default(), under: w.under.clone(), pins: vec![], from: vec![], cloth }
+    let covers = covers(s, &home);
+    Piece { covers, sim, grips: vec![], hooks, held: cloth.pins.iter().map(|p| p.1).collect(), stuff: w.stuff, made: cloth.mean(f), age: 100.0, sewn: true, home, were: cloth.pos.clone(), joins, cut: None, mesh: dress::Mesh::default(), under: w.under.clone(), pins: vec![], from: vec![], cloth }
+}
+fn covers(s: &Scene, home: &[Home]) -> [Option<usize>; 2] {
+    super::worn::covers(home.iter().map(|h| s.d.pos[h.v]))
 }
 // the triangles of the body
 pub fn sides(s: &Scene) -> Vec<[u32; 3]> {
@@ -340,7 +351,7 @@ pub fn step(s: &mut Scene, dt: f32) {
                     (0..3).for_each(|k| joins[t[k] as usize].extend([t[(k + 1) % 3], t[(k + 2) % 3]]));
                 }
                 let held = cloth.pins.iter().map(|p| p.1).collect();
-                r.on[k] = Some(Box::new(Piece { sim, grips, hooks, held, stuff, made, age: 0.0, sewn, home: vec![], were: vec![], joins, cloth, cut, mesh, under: vec![], pins, from: vec![] }));
+                r.on[k] = Some(Box::new(Piece { covers: [None; 2], sim, grips, hooks, held, stuff, made, age: 0.0, sewn, home: vec![], were: vec![], joins, cloth, cut, mesh, under: vec![], pins, from: vec![] }));
             }
             let p = r.on[k].as_mut().unwrap();
             for (held, g) in p.held.iter_mut().zip(&p.grips) {
@@ -397,6 +408,7 @@ pub fn step(s: &mut Scene, dt: f32) {
                         p.sim.put(&q, &moved.iter().map(|i| (*i, at[*i])).collect::<Vec<_>>());
                     }
                     p.home = homes(s, &at, &p.joins, &p.cloth.grip, &p.pins);
+                    p.covers = covers(s, &p.home);
                     p.were = carried(s, &p.home);
                 }
             }
@@ -409,6 +421,7 @@ pub fn step(s: &mut Scene, dt: f32) {
                     p.cloth.even(&mut at);
                     tuck(s, &p.cloth, &p.joins, &mut at);
                     p.home = homes(s, &at, &p.joins, &p.cloth.grip, &p.pins);
+                    p.covers = covers(s, &p.home);
                     p.were = carried(s, &p.home);
                 }
                 let mut now = carried(s, &p.home);
@@ -454,6 +467,54 @@ pub fn stand_still(s: &mut Scene, dt: f32) {
 // The person as the board shows them: in the middle, facing x = 0, their soles at the height 0, arms out
 pub fn standing(s: &Scene) -> Vec<Vec3> {
     s.rest.p[..s.d.nb].iter().map(|p| *p - Vec3::Y * s.rest.floor).collect()
+}
+// What clothes are fitted to, on the person as the board shows them: lines round the trunk with how long they are, the fullest places of the
+// chest, where the legs begin and the line round each of them
+pub fn marks(s: &Scene) -> Vec<(String, Vec<Vec3>)> {
+    let (at, tris) = (standing(s), sides(s));
+    let base = &s.d.pos;
+    let woman = s.c.base.m[0] < 0.5;
+    // the skin nearest to a place of the measuring body, in front
+    let near = |q: Vec3| at[(0..at.len()).filter(|i| base[*i].z > 0.0).min_by(|a, b| base[*a].truncate().distance_squared(q.truncate()).total_cmp(&base[*b].truncate().distance_squared(q.truncate()))).unwrap_or(0)];
+    // The trunk cut through level at a height: how long a tape round it is, and how far it goes to either side. (The arms do not count, and
+    // the tape goes straight over what is hollow)
+    let cut = |y: f32| -> (f32, f32, f32) {
+        let mut l: Vec<Vec2> = vec![];
+        for t in tris.iter().filter(|t| t.iter().all(|i| { let b = base[*i as usize]; b.x.abs() < if b.y > 0.25 { 0.165 } else { 0.215 } })) {
+            let p = t.map(|i| at[i as usize]);
+            l.extend((0..3).filter_map(|k| { let (a, b) = (p[k], p[(k + 1) % 3]); ((a.y < y) != (b.y < y)).then(|| { let q = a.lerp(b, (y - a.y) / (b.y - a.y)); Vec2::new(q.x, q.z) }) }));
+        }
+        l.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+        let half = |l: &mut dyn Iterator<Item = Vec2>| -> f32 {
+            let mut o: Vec<Vec2> = vec![];
+            for q in l {
+                while o.len() > 1 && (o[o.len() - 1] - o[o.len() - 2]).perp_dot(q - o[o.len() - 2]) <= 0.0 { o.pop(); }
+                o.push(q);
+            }
+            o.windows(2).map(|w| w[0].distance(w[1])).sum()
+        };
+        let long = half(&mut l.iter().copied()) + half(&mut l.iter().rev().copied());
+        (long, l.first().map_or(f32::MAX, |q| q.x), l.last().map_or(f32::MIN, |q| q.x))
+    };
+    let heights = |a: f32, b: f32| (0..=16).map(move |k| near(Vec3::new(0.0, a + (b - a) * k as f32 / 16.0, 0.0)).y).collect::<Vec<f32>>();
+    let mut o = vec![];
+    let mut round = |name: &str, y: f32| {
+        let (long, lo, hi) = cut(y);
+        if lo < hi { o.push((format!("{name} {:.0} cm", long * 100.0), vec![Vec3::new(lo, y, 0.0), Vec3::new(hi, y, 0.0)])) }
+    };
+    let full = |side: f32| at.iter().zip(base).filter(|(_, b)| b.x * side > 0.03 && b.x * side < 0.14 && (0.29..0.43).contains(&b.y)).map(|x| *x.0).max_by(|a, b| a.z.total_cmp(&b.z)).unwrap_or(Vec3::ZERO);
+    let chest = [full(-1.0), full(1.0)];
+    round(if woman { "bust" } else { "chest" }, (chest[0].y + chest[1].y) * 0.5);
+    if woman { round("under the bust", near(Vec3::new(0.08, 0.295, 0.0)).y) }
+    let least = |l: Vec<f32>, by: f32| l.into_iter().min_by(|a, b| (cut(*a).0 * by).total_cmp(&(cut(*b).0 * by))).unwrap_or(0.0);
+    round("waist", least(heights(0.12, 0.28), 1.0));
+    round("hips", least(heights(0.0, 0.10), -1.0));
+    if woman { chest.iter().for_each(|q| o.push((String::new(), vec![*q]))) }
+    for side in [-1.0f32, 1.0] {
+        o.push((String::new(), (0..=10).map(|k| { let t = k as f32 / 10.0; near(Vec3::new(side * (0.035 + 0.125 * t), -0.065 + 0.125 * t.powf(0.8), 0.0)) }).collect()));
+    }
+    o.push(("crotch".into(), vec![near(Vec3::new(0.0, -0.07, 0.0))]));
+    o
 }
 // where the modelled body goes in the room: its middle, and which way it faces
 fn stand(s: &Scene) -> (Vec3, glam::Quat) {
@@ -900,7 +961,9 @@ pub(super) fn lay(s: &Scene, p: &pattern::Pattern, hold: Hold) -> Option<(Cloth,
     for (i, (piece, c)) in p.pieces.iter().zip(&cuts).enumerate() {
         let (Ok(c), Some(l)) = (c, laid[i].take()) else { continue };
         pos.extend(l);
-        uv.extend(c.tris.iter().map(|t| t.map(|i| c.flat[i as usize])));
+        // (in the air it lies as it is drawn; worn, it is as wide as it is cut)
+        let eased = piece.eased();
+        uv.extend(c.tris.iter().map(|t| t.map(|i| { let q = c.flat[i as usize]; if hold == Hold::Flat { q } else { eased(q) } })));
         tris.extend(c.tris.iter().map(|t| t.map(|k| k + first[i])));
         snug.extend(piece.snug(c, ELASTIC));
         whose.extend(vec![i as u16; c.tris.len()]);

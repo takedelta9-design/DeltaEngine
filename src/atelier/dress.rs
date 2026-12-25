@@ -131,6 +131,7 @@ impl Mesh {
             let colour = line_colour(look.colour);
             let (up, half) = (lift[i], f.thick * 0.5);
             let (lo, hi) = piece.span();
+            let eased = piece.eased();
             let high = |q: Vec2| (q.y - lo.y) / (hi.y - lo.y).max(1e-4);
             // the two ways of a triangle on the pattern, made of its edges
             let ways = |t: usize| {
@@ -159,7 +160,7 @@ impl Mesh {
                 let first = o.spots.len() as u32;
                 let mut put = |o: &mut Mesh, k: u32, seam: f32| {
                     o.spots.push(Spot { v: [name(i, k); 3], w1: 0.0, off: [0.0, 0.0, up + off * room[k as usize]], w2: 0.0, out: [0.0, 0.0, side], m0: 0.0, colour, made: f.made as f32, m1: 0.0, flat: 0.0, free: [0.0; 2] });
-                    o.paint(c.flat[k as usize], &look, f.weave, seam, high(c.flat[k as usize]));
+                    o.paint(eased(c.flat[k as usize]), &look, f.weave, seam, high(c.flat[k as usize]));
                 };
                 (0..c.flat.len() as u32).for_each(|k| put(&mut o, k, beside[k as usize]));
                 for t in &c.tris {
@@ -203,7 +204,7 @@ impl Mesh {
                     for (k, z) in [(a, half), (b, half), (b, -half), (a, -half)] {
                         let at = c.tris[t].iter().position(|v| *v == k).unwrap();
                         o.spots.push(Spot { v: c.tris[t].map(|v| name(i, v)), w1: (at == 1) as u32 as f32, off: [0.0, 0.0, up + z * room[k as usize]], w2: (at == 2) as u32 as f32, out: [out.x, out.y, 0.0], m0, colour, made: f.made as f32, m1, flat: 0.0, free: [0.0; 2] });
-                        o.paint(c.flat[k as usize], &look, f.weave, 1.0, high(c.flat[k as usize]));
+                        o.paint(eased(c.flat[k as usize]), &look, f.weave, 1.0, high(c.flat[k as usize]));
                     }
                     o.ix.extend([0u32, 2, 1, 0, 3, 2].map(|k| k + first));
                 }
@@ -332,6 +333,42 @@ impl Mesh {
                             let down = if d.y > 0.0 { -d } else { d };
                             bit(&mut o, q, (down * 0.004).extend(top + 0.0018), d, Vec3::new(0.0055, 0.0042, 0.0014), metal, 5.0);
                             bit(&mut o, q, (down * 0.018).extend(top + 0.0030), d, Vec3::new(0.0095, 0.0022, 0.0006), metal, 5.0);
+                        }
+                    }
+                    Trim::Hem => {
+                        // The cloth turned over, twice as thick there: up over the edge, a flat strip as wide as a thumb, and down again, sewn
+                        // near its upper side. From the inside round to the outside: how far in, how high, and which way it faces
+                        const WIDE: f32 = 0.018;
+                        let (z, thick) = (up + half, (f.thick * 0.8).clamp(0.0005, 0.0016));
+                        let rows: [(f32, f32, f32, f32); 7] = [(0.0003, up - half - 0.0002, -0.7, -0.7), (-0.0006, up, -1.0, 0.0), (-0.0003, z + thick * 0.7, -0.7, 0.7), (0.0012, z + thick, 0.0, 1.0), (WIDE - 0.0012, z + thick, 0.0, 1.0), (WIDE, z + thick * 0.5, 0.7, 0.7), (WIDE + 0.0004, z - 0.0001, 0.7, 0.7)];
+                        let n = (long / 0.008).ceil().max(1.0) as usize;
+                        let first = o.spots.len() as u32;
+                        let mut whole = true;
+                        for k in 0..=n {
+                            let t = k as f32 / n as f32;
+                            let (q, d) = (super::pattern::share(&l, t), way(t).perp() * inward);
+                            for (x, z, nx, nz) in rows {
+                                let at = q + d * x.max(0.0);
+                                let Some((t, w)) = find.at(at) else { whole = false; continue };
+                                let (m0, m1) = ways(t);
+                                o.spots.push(Spot { v: c.tris[t].map(|v| name(i, v)), w1: w[1], off: (d * x.min(0.0)).extend(z).into(), w2: w[2], out: (d * nx).extend(nz).into(), m0, colour, made: f.made as f32, m1, flat: 0.0, free: [0.0; 2] });
+                                o.paint(eased(at), &look, f.weave, 1.0, high(at));
+                            }
+                        }
+                        if whole {
+                            let r = rows.len() as u32;
+                            for k in 0..n as u32 {
+                                for s in 0..r - 1 {
+                                    let at = |k: u32, s: u32| first + k * r + s;
+                                    let l = [at(k, s), at(k + 1, s), at(k, s + 1), at(k, s + 1), at(k + 1, s), at(k + 1, s + 1)];
+                                    // (faces outwards whichever way round the outline goes)
+                                    if inward > 0.0 { o.ix.extend(l) } else { o.ix.extend([l[0], l[2], l[1], l[3], l[5], l[4]]) }
+                                }
+                            }
+                            stitch(&mut o, &row(WIDE - 0.003), sewing, 0.0);
+                        } else {
+                            o.spots.truncate(first as usize);
+                            o.paint.truncate(first as usize);
                         }
                     }
                     Trim::None => {}

@@ -24,12 +24,17 @@ pub const PARQUET: u32 = 16;
 pub const BATH: u32 = 17;
 pub const TERRAZZO: u32 = 18;
 pub const SHEET: u32 = 19;
-pub const LAYERS: u32 = 20;
+pub const RUBBLE: u32 = 20;
+pub const THATCH: u32 = 21;
+pub const COBBLES: u32 = 22;
+pub const EARTH: u32 = 23;
+pub const LAYERS: u32 = 24;
 const SIDE: u32 = 512;
 // metres across, and from the lowest to the highest point of it
 const SHAPE: [(f32, f32); LAYERS as usize] = [
     (2.0, 0.006), (2.4, 0.006), (1.6, 0.014), (3.0, 0.004), (2.0, 0.010), (2.0, 0.004), (2.4, 0.016), (1.0, 0.0008), (2.0, 0.03), (2.0, 0.05),
     (2.0, 0.014), (3.0, 0.05), (1.2, 0.10), (2.0, 0.012), (4.0, 0.008), (1.0, 0.004), (1.2, 0.0012), (1.2, 0.002), (1.2, 0.001), (1.2, 0.03),
+    (2.6, 0.035), (2.0, 0.05), (2.0, 0.035), (4.0, 0.045),
 ];
 
 pub struct Surfaces {
@@ -131,6 +136,24 @@ fn pebble(x: f32, y: f32, n: i32, seed: u32) -> (f32, f32) {
         }
     }
     best
+}
+// stones of any shape, `nx` by `ny` of them. -> how far the nearest is, how much farther the next one, and its own number
+fn stones(x: f32, y: f32, nx: i32, ny: i32, seed: u32) -> (f32, f32, f32) {
+    let q = Vec2::new(x * nx as f32, y * ny as f32);
+    let c = q.floor();
+    let (mut a, mut b, mut id) = (9.0f32, 9.0f32, 0.0);
+    for j in -1..=1 {
+        for i in -1..=1 {
+            let (u, v) = ((c.x as i32 + i).rem_euclid(nx), (c.y as i32 + j).rem_euclid(ny));
+            let d = (c + Vec2::new(i as f32, j as f32) + 0.18 + 0.64 * Vec2::new(chance(u, v, seed), chance(u, v, seed + 1))).distance(q);
+            if d < a {
+                (a, b, id) = (d, a, chance(u, v, seed + 2));
+            } else {
+                b = b.min(d);
+            }
+        }
+    }
+    (a, b - a, id)
 }
 use glam::Vec2;
 // rows of pieces, every other one half a piece along. -> which piece, and where in it (0..1)
@@ -244,12 +267,30 @@ fn texel(k: u32, x: f32, y: f32) -> Texel {
             Texel { col: green, h: blade * 0.8 + 0.2 * grain, rough: 0.95 }
         }
         LEAVES => {
-            let (d, n) = pebble(x, y, 26, 141);
-            let (e, m) = pebble(x, y, 17, 145);
-            let top = (1.0 - d * 1.35).clamp(0.0, 1.0);
-            let low = (1.0 - e * 1.2).clamp(0.0, 1.0) * 0.6;
-            let (s, n) = if top > low { (top, n) } else { (low, m) };
-            Texel { col: Vec3::new(0.24 + 0.14 * n, 0.42 + 0.16 * n, 0.13) * (0.25 + 1.0 * s), h: s, rough: 0.8 }
+            // leaves over one another, each of them whole: blue tells them apart, what no leaf covers is air
+            let mut o = Texel { col: Vec3::new(0.16, 0.26, 0.25), h: 0.0, rough: 0.8 };
+            for (n, seed, deep) in [(10, 141, 0.62f32), (9, 142, 0.82), (8, 143, 1.0)] {
+                let (px, py) = (x * n as f32, y * n as f32);
+                for k in 0..9 {
+                    let (i, j) = (px.floor() as i32 + k % 3 - 1, py.floor() as i32 + k / 3 - 1);
+                    let c = |k: u32| chance(i.rem_euclid(n), j.rem_euclid(n), seed * 16 + k);
+                    if c(0) > 0.74 {
+                        continue;
+                    }
+                    let way = glam::Vec2::from_angle(c(1) * std::f32::consts::TAU);
+                    let p = glam::Vec2::new(px - i as f32 - 0.1 - 0.8 * c(2), py - j as f32 - 0.1 - 0.8 * c(3));
+                    let t = p.dot(way) / (0.52 + 0.16 * c(4));
+                    let wide = 0.27 * (1.0 - t * t).max(0.0).powf(0.75) * (1.0 - 0.30 * t);
+                    let w = p.perp_dot(way);
+                    if w.abs() < wide {
+                        let vein = 1.0 - 0.35 * (1.0 - (w.abs() / 0.03).min(1.0)) - 0.10 * ((t * 9.0 + w.abs() * 14.0).sin() * 0.5 + 0.5);
+                        let own = c(5);
+                        let tone = deep * vein * (if w > 0.0 { 1.0 } else { 0.86 }) * (0.85 + 0.3 * own);
+                        o = Texel { col: Vec3::new((0.24 + 0.14 * own) * tone, (0.42 + 0.14 * own) * tone, own * own), h: 1.0, rough: 0.8 };
+                    }
+                }
+            }
+            o
         }
         WOOD => {
             let n = 14;
@@ -292,6 +333,37 @@ fn texel(k: u32, x: f32, y: f32) -> Texel {
             let (_, _, u, v) = squares(x, y, 2);
             let on = within(u, 0.006).min(within(v, 0.006));
             Texel { col: g((0.50 + chip * (n - 0.45) * 0.42) * (0.7 + 0.3 * on)), h: on, rough: 0.35 }
+        }
+        RUBBLE => {
+            // stones as they came out of the field, lime between them
+            let wob = 0.03 * (noise(x, y, 11, 11, 211) - 0.5) + 0.010 * (noise(x, y, 41, 41, 214) - 0.5);
+            let (d, gap, id) = stones(x + wob, y - wob, 9, 18, 212);
+            let on = ((gap - 0.06) / 0.16).clamp(0.0, 1.0);
+            let face = g(0.34 + 0.24 * id) * (0.86 + 0.26 * grain + 0.10 * blotch) * Vec3::new(0.98 + 0.07 * chance((id * 977.0) as i32, 1, 213), 1.0, 0.99 - 0.08 * chance((id * 977.0) as i32, 2, 213));
+            Texel { col: (g(0.60) * (0.9 + 0.16 * grain)).lerp(face, on), h: 0.34 + on * (0.26 + 0.24 * (1.0 - d * d).max(0.0) + 0.08 * grain) + 0.08 * grain, rough: 0.92 }
+        }
+        THATCH => {
+            // straws down the slope, layer over layer
+            let a = noise(x, y, 230, 9, 221) * 0.6 + noise(x, y + 0.3, 120, 6, 222) * 0.4;
+            let lay = (y * 6.0 + 0.10 * noise(x, y, 26, 6, 223)).fract();
+            let tone = (0.30 + 0.42 * a) * (0.74 + 0.34 * lay) * (0.84 + 0.32 * blotch);
+            Texel { col: Vec3::new(tone * 1.05, tone, tone * 0.86), h: 0.55 * a + 0.4 * lay, rough: 0.97 }
+        }
+        COBBLES => {
+            // round ones out of the river, set in earth
+            let (d, gap, id) = stones(x, y, 15, 15, 231);
+            let on = ((gap - 0.03) / 0.22).clamp(0.0, 1.0);
+            let dome = (1.0 - (d * 1.25).powi(2)).max(0.0).sqrt();
+            let stone = g((0.36 + 0.28 * id) * (0.72 + 0.34 * dome) * (0.92 + 0.16 * grain)) * Vec3::new(0.97 + 0.09 * chance((id * 977.0) as i32, 1, 232), 1.0, 1.02 - 0.08 * chance((id * 977.0) as i32, 2, 232));
+            Texel { col: (Vec3::new(0.27, 0.23, 0.18) * (0.8 + 0.4 * grain)).lerp(stone, on), h: on * dome * (0.75 + 0.25 * id), rough: 0.80 - 0.12 * on * dome }
+        }
+        EARTH => {
+            // trodden hard, with small stones in it
+            let (d, id) = pebble(x, y, 46, 241);
+            let bit = ((0.30 + 0.16 * id - d) * 7.0).clamp(0.0, 1.0) * (id > 0.45) as i32 as f32;
+            let wave = noise(x, y, 6, 6, 242) * 0.5 + noise(x, y, 17, 17, 243) * 0.35 + noise(x, y, 60, 60, 244) * 0.15;
+            let tone = 0.34 + 0.24 * wave + 0.12 * (grain - 0.5);
+            Texel { col: (Vec3::new(1.10, 1.0, 0.84) * tone).lerp(Vec3::new(0.52, 0.50, 0.47) * (0.7 + 0.5 * id), bit * 0.8), h: 0.75 * wave + 0.2 * bit + 0.05 * grain, rough: 0.95 }
         }
         SHEET | _ => {
             // corrugated sheet, upright

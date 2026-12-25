@@ -151,14 +151,17 @@ impl Light {
         (&self.verts, &self.index, &self.old, &self.paint, self.indices)
     }
 }
-// nobody in one colour shares a point with another of it
+// Nobody in one colour shares a point with another of it. (Where so many meet in one point that the colours run out, the rest are left out:
+// the cloth is a little softer there)
 fn colours(items: &[Vec<u32>], points: usize) -> Vec<Vec<usize>> {
-    let mut used = vec![0u64; points];
+    let mut used = vec![0u128; points];
     let mut out: Vec<Vec<usize>> = vec![];
     for (i, v) in items.iter().enumerate() {
         let taken = v.iter().fold(0, |a, &p| a | used[p as usize]);
         let c = (!taken).trailing_zeros() as usize;
-        assert!(c < 64);
+        if c >= 128 {
+            continue;
+        }
         v.iter().for_each(|&p| used[p as usize] |= 1 << c);
         if c >= out.len() {
             out.resize(c + 1, vec![]);
