@@ -700,8 +700,9 @@ impl Renderer {
         }
         let t0 = Instant::now();
         let [w, h] = way.half(self.w, self.h).0;
-        let k = self.rh as f32 / self.h as f32;
-        let size = Size { w, h, rw: (w as f32 * k).round() as u32, rh: (h as f32 * k).round() as u32 };
+        // (from the share itself, as build_with does it: from the rounded size of the whole picture a half came out one pixel wider)
+        let drawn = |v: u32| (v as f32 * drawn_share()).round() as u32;
+        let size = Size { w, h, rw: drawn(w), rh: drawn(h) };
         let set = self.halves.eyes.0.clone();
         set.split(&self.gpu, size);
         let mut v = [1, 2].map(|k| set.with(k, |s| self.view.half(&self.gpu, &self.g_buf, s, size)));
@@ -822,6 +823,7 @@ mod tests {
         println!("RESULT one camera twice, the halves: {:?}", apart(&l, &r));
         let alone = [0, 1].map(one);
         println!("RESULT ... and one picture of that size: {:?}", apart(&l, &alone[0]));
+        println!("RESULT one picture of that size and once more the same: {:?}", apart(&alone[0], &one(0)));
         let two = both(0, 1);
         keep("two", &two, w, h);
         for k in 0..2 {
