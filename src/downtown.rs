@@ -181,18 +181,19 @@ impl Town {
     }
     // all it covers, as rows as wide as `half` twice: there grows no grass and no tree of the land (towns::pack)
     pub fn paved(&self) -> Vec<(DVec2, DVec2, f32)> {
-        const WIDE: f32 = 8.0;
-        let (c, half) = (&self.plan.cover, WIDE * 0.5 + 0.8);
+        // (narrow ones: where they reach over its edge the grass of the land is missing beside it)
+        const WIDE: f32 = 4.0;
+        let (c, half) = (&self.plan.cover, WIDE * 0.5 + 0.3);
         let n = (c.size() / WIDE).ceil();
         let at = |i: i32, j: i32| c.lo + Vec2::new(i as f32 + 0.5, j as f32 + 0.5) * WIDE;
-        let has = |i: i32, j: i32| [(0.0, 0.0), (3.0, 3.0), (-3.0, 3.0), (3.0, -3.0), (-3.0, -3.0)].iter().any(|d| c.has(at(i, j) + Vec2::new(d.0, d.1)));
+        let has = |i: i32, j: i32| c.has(at(i, j));
         let mut o = vec![];
         for j in 0..n.y as i32 {
             let mut from = None;
             for i in 0..=n.x as i32 {
                 let here = i < n.x as i32 && has(i, j);
                 // (none longer than a map of what is built can say)
-                if let Some(f) = from.filter(|f| !here || i - f >= 32) {
+                if let Some(f) = from.filter(|f| !here || i - f >= 64) {
                     o.push((self.org + at(f, j).as_dvec2(), self.org + at(i - 1, j).as_dvec2(), half));
                     from = None;
                 }
