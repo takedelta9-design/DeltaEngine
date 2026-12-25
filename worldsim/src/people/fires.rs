@@ -14,7 +14,18 @@ struct Wood {
 }
 
 impl Sim<'_> {
-    pub(super) fn burns(&mut self, place: u32, day: i32) {
+    // One that gets out of the room it began in: the more hearths, the more often. (After those who died of a sickness this year: nobody loses a home
+    // when they are dead)
+    pub(super) fn fires(&mut self) {
+        for p in 0..self.places.len() {
+            let mut d = self.dice(0xf12d, p as u32, self.year);
+            let pop = self.places[p].pop;
+            if self.places[p].to == ALIVE && pop >= 40 && d.luck((lerp(0.0035, 0.0006, self.era(120, 260)) * pop as f32 / 120.0).min(0.5)) {
+                self.burns(p as u32, self.now() + 20 + d.below(320) as i32);
+            }
+        }
+    }
+    fn burns(&mut self, place: u32, day: i32) {
         let town = self.in_town(place);
         let there = |h: &u32| { let h = &self.homes[*h as usize]; h.place == place && h.to == ALIVE };
         let mut all: Vec<Wood> = if town {

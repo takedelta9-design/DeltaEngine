@@ -354,7 +354,8 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         if !new && (x.at != a.shop(f).at || x.way != a.shop(f).way) { no("a business has moved", format!("{f}")) }
         if !new && x.half != a.shop(f).half { no("a business has grown larger", format!("{f}")) }
     }
-    if went > 3 + there * (b.today - a.today) / YEAR / 5 + if b.today / YEAR > a.today / YEAR { there / 5 } else { 0 } { no("half the businesses of the city have moved", format!("{went} of {there}")) }
+    let years = b.today / YEAR - a.today / YEAR;
+    if went > if a.today == b.today { 0 } else { 3 + there * years / 5 } { no("half the businesses of the city have moved", format!("{went} of {there}")) }
     if let (Some(k), Some(l)) = (&a.past, &b.past) {
         // (by what it says: what is written down at the end of a year can stand in another place)
         let mut there: HashMap<(i32, u32, &str), i32> = HashMap::new();
