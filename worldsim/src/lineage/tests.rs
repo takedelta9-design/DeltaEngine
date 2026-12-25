@@ -268,10 +268,11 @@ fn everything_goes_to_whoever_comes_after() {
         // (a purse on a day is its share of the whole year, so there is a little more in it than the morning before said: the doctor who would have come in
         // autumn is not sent for any more)
         assert!((-0.001..purse * 0.01).contains(&(e.purse - purse)), "{purse} and {}", e.purse);
-        // (they are played from the next morning on, with all of it in their purse, less the bills they can pay this year now)
+        // (they are played from the next morning on, with all of it in their purse; and the rest of the year is another one for them as well: there are bills
+        // they can pay now, and a business that brings something in)
         assert!(then.line.paid.iter().filter(|x| x.1 == next && x.0 == a.day).map(|x| x.2).sum::<f32>() == e.purse, "{:?} and {}", then.line.paid, e.purse);
         let has = then.purse_on(next, a.day + 1);
-        assert!(has > had + e.purse * 0.95 && has < had + e.purse + 0.02, "{had} and {} are not {has}", e.purse);
+        assert!((has - had - e.purse).abs() < e.purse * 0.05, "{had} and {} are not {has}", e.purse);
         let year = a.y.then(&line, a.y.first + YEAR);
         assert!(auto::wrong(&line, &a.y.was, &year).is_empty(), "{:?}", auto::wrong(&line, &a.y.was, &year));
         for d in [a.day, a.day + 1, a.day + 30, a.y.first + YEAR] {
