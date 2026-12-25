@@ -327,3 +327,20 @@ fn numbers_stay() {
         assert!(same * 10 >= l.len() * 7);
     }
 }
+
+// Into the yards it goes beside the houses, and not through one
+#[test]
+fn yards_are_beside_the_houses() {
+    for (name, c) in cities() {
+        let all = super::day::drives(&c);
+        let houses: Vec<_> = c.lots.iter().map(|l| (v2(l.at), Vec2::new(l.way.cos(), l.way.sin()), v2(l.half))).collect();
+        for (k, l) in c.lots.iter().enumerate() {
+            let Some(d) = all[k] else { continue };
+            let (a, n) = (houses[k].1, right(houses[k].1));
+            let (lo, hi) = (-l.half.1 - d.deep, l.yard.1);
+            let way = (v2(l.at) + a * d.x + n * ((lo + hi) * 0.5), a, Vec2::new(d.free - 0.05, (hi - lo) * 0.5 - 0.05));
+            for (o, h) in houses.iter().enumerate().filter(|h| h.1.0.distance(way.0) < h.1.2.length() + way.2.length()) { assert!(deep(way, *h) <= 0.0, "{name}: the way beside building {k} goes {:.1} m deep into {o}", deep(way, *h)) }
+        }
+        eprintln!("{name}: {} of {} have a way in", all.iter().flatten().count(), all.len());
+    }
+}
