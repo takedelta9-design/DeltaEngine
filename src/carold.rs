@@ -130,7 +130,7 @@ fn leaves(o: &mut Soup, a: Vec3, b: Vec3, sag: f32, lod: usize) {
     }
 }
 // a mudguard: a strip bent over the wheel, crowned across, along (z, y)
-fn wing(l: &[(f32, f32)], x: f32, wide: f32, crown: f32, skirt: f32, lod: usize, m: M) -> Soup {
+fn wing(l: &[(f32, f32)], x: f32, wide: f32, crown: f32, skirt: f32, flat: Option<f32>, lod: usize, m: M) -> Soup {
     let fine: Vec<Vec3> = {
         // through the points, softly
         let k = [5, 3, 1][lod];
@@ -155,6 +155,15 @@ fn wing(l: &[(f32, f32)], x: f32, wide: f32, crown: f32, skirt: f32, lod: usize,
     let out: Vec<Vec2> = over.iter().copied().chain(under).collect();
     let mut o = Soup::default();
     o.drawn(&fine, &out.iter().rev().copied().collect::<Vec<_>>(), false, m);
+    // where it meets the running board it is as flat as that
+    if let Some(end) = flat {
+        for p in o.0.iter_mut().flat_map(|t| &mut t.p) {
+            let k = (1.0 - (p.z - end).abs() / 0.42).clamp(0.0, 1.0);
+            let i = fine.windows(2).position(|w| p.z <= w[0].z && p.z >= w[1].z).map(|i| fine[i].lerp(fine[i + 1], (fine[i].z - p.z) / (fine[i].z - fine[i + 1].z).max(1e-4)).y);
+            let mid = i.unwrap_or(l.iter().min_by(|a, b| (a.0 - p.z).abs().total_cmp(&(b.0 - p.z).abs())).unwrap().1);
+            p.y += (mid - p.y).max(0.0) * k * k * (3.0 - 2.0 * k) * 0.92;
+        }
+    }
     o
 }
 // a round lamp on its foot; way +z
@@ -183,7 +192,11 @@ pub struct Part<'a> {
 }
 impl Part<'_> {
     pub fn made(&self, lod: usize, most: [usize; 3]) -> Shell {
-        let mut n = skin(self.f, self.lo, self.hi, [0.045, 0.075, 0.13][lod]);
+        self.woven(lod, most, 0.045)
+    }
+    // cell: how fine its net is close by
+    fn woven(&self, lod: usize, most: [usize; 3], cell: f32) -> Shell {
+        let mut n = skin(self.f, self.lo, self.hi, [cell, 0.075, 0.13][lod]);
         for (g, fine) in &self.cuts {
             n.cut(*g, *fine * [1.0, 2.2, 5.0][lod]);
         }
@@ -280,7 +293,7 @@ fn old(c: &Old, paint_wheels: M) -> Form {
     let mut o = Form { round, wheels: four(track, round, z), ..Default::default() };
     let half = c.plan.at(c.seats[0]);
     let roof = c.screen.1 + 0.06;
-    let end = if c.body == Body::Flat { c.seats[0] - 0.42 } else if c.body == Body::Boxed { c.seats[0] - 0.40 } else { c.back };
+    let end = if c.body == Body::Flat { c.seats[0] - 0.60 } else if c.body == Body::Boxed { c.seats[0] - 0.58 } else { c.back };
     for lod in 0..LODS {
         let mut q = Soup::default();
         let metal = if c.radiator.1 { BRASSY } else { NICKEL };
@@ -304,7 +317,7 @@ fn old(c: &Old, paint_wheels: M) -> Form {
                 }
             }
             for (k, w) in c.wings.iter().enumerate() {
-                one.0.extend(wing(w, track + 0.01, tyre + if c.crown > 0.05 { 0.16 } else { 0.10 }, c.crown, if k == 0 { c.crown * 0.8 } else { c.crown * 0.5 }, lod, WINGS).0);
+                one.0.extend(wing(w, track + 0.01, tyre + if c.crown > 0.05 { 0.16 } else { 0.10 }, c.crown, if k == 0 { c.crown * 0.8 } else { c.crown * 0.5 }, Some(if k == 0 { w.last().unwrap().0 } else { w[0].0 }), lod, WINGS).0);
                 // the sheet between wing and frame
                 if k == 0 && lod < 2 {
                     let e = w.last().unwrap();
@@ -324,7 +337,7 @@ fn old(c: &Old, paint_wheels: M) -> Form {
             one.pipe(&[s - v3(0.0, 0.02, 0.05), s - v3(0.08, 0.07, 0.05)], 0.007, 4, FRAME);
         }
         // a tail lamp each side (law books came to it late: one would do)
-        let tl = v3(half * 0.62, c.frame + 0.13, if c.body == Body::Open || c.body == Body::Closed { c.back - 0.02 } else { -c.long * 0.5 + 0.02 });
+        let tl = v3(half * 0.62, c.frame + if c.body == Body::Flat { 0.05 } else { 0.13 }, if c.body == Body::Boxed { c.back } else { c.back - 0.02 });
         one.turned(tl, tl - Vec3::Z * 0.05, &[(0.0, 0.035), (0.8, 0.035), (0.8, 0.028), (1.0, 0.0)], if lod == 0 { 12 } else { 6 }, M([0.30, 0.010, 0.008], TAIL));
         q.both(&one);
         for k in 0..2 {
@@ -341,7 +354,7 @@ fn old(c: &Old, paint_wheels: M) -> Form {
             let (w, h) = (w0 + (w1 - w0) * t, h0 + (h1 - h0) * t);
             let r = 0.05 + c.radiator.0;
             let u = (p.x.abs() / w).min(1.0);
-            rmax(p.x.abs() - w, rmax(p.y - h + 0.05 * u * u, c.frame + 0.02 - p.y, 0.01), r).max((p.z - z0 + 0.03).max(z1 - 0.005 - p.z))
+            rmax(p.x.abs() - w, rmax(p.y - h + 0.05 * u * u, c.frame + 0.02 - p.y, 0.01), r).max((p.z - z0 + 0.03).max(z1 - 0.08 - p.z))
         };
         let seam = |p: Vec3| if p.x.abs() > 0.03 { 1.0 } else { p.x.abs() - 0.0025 };
         let side = |p: Vec3| if p.y < h0 - 0.10 { ((p.y - c.frame - 0.06).abs() - 0.0025).max(-1.0) } else { 1.0 };
@@ -356,7 +369,7 @@ fn old(c: &Old, paint_wheels: M) -> Form {
         if lod == 0 {
             cuts.extend([(&seam as G, 0.02), (&side as G, 0.02), (&slits as G, 0.012)]);
         }
-        let b = Part { f: &bon, lo: v3(-w1 - 0.1, c.frame - 0.05, z1 - 0.06), hi: v3(w1 + 0.1, h1.max(h0) + 0.1, z0 + 0.1), cuts, what: &|p, _| Some(if lod == 0 && (seam(p) < 0.0 || side(p) < 0.0 || slits(p) < 0.0) { 1 } else { 0 }) };
+        let b = Part { f: &bon, lo: v3(-w1 - 0.1, c.frame - 0.05, z1 - 0.14), hi: v3(w1 + 0.1, h1.max(h0) + 0.1, z0 + 0.1), cuts, what: &|p, _| Some(if lod == 0 && (seam(p) < 0.0 || side(p) < 0.0 || slits(p) < 0.0) { 1 } else { 0 }) };
         b.made(lod, [2600, 260, 60]).put(&mut q, |k| Some((if k == 1 { NIGHT } else { BODYM }, STILL)));
         let shell = |p: Vec3| {
             let r = 0.05 + c.radiator.0;
@@ -369,7 +382,7 @@ fn old(c: &Old, paint_wheels: M) -> Form {
             rmax(p.x.abs() - w0 + 0.030, rmax(p.y - h0 + 0.065 + 0.05 * (p.x / w0).powi(2), c.frame + 0.03 - p.y, 0.02), r)
         };
         let r = Part { f: &shell, lo: v3(-w0 - 0.1, c.frame - 0.1, z0 - 0.09), hi: v3(w0 + 0.1, h0 + 0.12, z0 + 0.16), cuts: vec![(&core, 0.02)], what: &|p, _| Some((core(p) < 0.0) as u16) };
-        let mut rs = r.made(lod, [900, 160, 40]);
+        let mut rs = r.woven(lod, [1800, 160, 40], 0.022);
         // (the core lies deeper than its shell)
         if lod == 0 {
             let deep: Vec<bool> = { let mut d = vec![true; rs.net.v.len()]; rs.net.t.iter().zip(&rs.kind).filter(|t| *t.1 == 0).for_each(|t| t.0.iter().for_each(|c| d[*c as usize] = false)); d };
@@ -401,15 +414,16 @@ fn old(c: &Old, paint_wheels: M) -> Form {
             // before the windscreen it narrows down to the bonnet
             let t = ((z1 - p.z) / (z1 - c.cowl)).clamp(0.0, 1.0);
             let s = t * t * (3.0 - 2.0 * t);
-            let w = (w1 + (bent(p) - w1) * s).max(0.1);
+            let w = (w1 + 0.003 + (bent(p) - w1) * s).max(0.1);
             let u = p.x / w;
-            let y = if p.z > c.cowl { cowl(p) - 0.05 * u * u } else { top(p) };
+            let y = if p.z > c.cowl { cowl(p) + 0.003 - 0.05 * u * u } else { top(p) };
             let lean = if p.y > c.waist && closed { c.screen.2 * (p.y - c.waist) } else { 0.0 };
-            let front = if p.y > c.waist + 0.005 { p.z - (c.cowl - lean) } else { p.z - z1 };
+            let front = if p.y > c.waist + 0.005 { p.z - (c.cowl - lean) } else { p.z - z1 - 0.10 };
             let e = if closed { 0.10 } else { 0.03 };
+            let e = e + (0.05 + c.radiator.0 - e) * (1.0 - s);
             let sweep = 0.10 * (p.x / half).abs().powf(2.5) + if c.body == Body::Closed { 0.10 * ((p.y - c.waist) / (roof - c.waist)).max(0.0).powi(2) } else { 0.04 * ((p.y - c.low) / (c.waist - c.low)) };
             let d = rmax(rmax(p.x.abs() - w, p.y - y, e), rmax(end + sweep - p.z, c.low - p.y, 0.05), if closed { 0.12 } else { 0.09 });
-            rmax(d, front, 0.02)
+            rmax(d, front, if closed && p.y > c.waist + 0.03 { 0.05 } else { 0.02 })
         };
         let door = |k: usize, p: Vec3| {
             let Some(d) = c.doors.get(k) else { return 1.0 };
@@ -424,17 +438,21 @@ fn old(c: &Old, paint_wheels: M) -> Form {
         };
         let screen = |p: Vec3| if !closed || p.z < c.cowl - 0.25 { 1.0 } else { rmax(p.x.abs() - half + 0.13, (p.y - (c.waist + 0.075 + roof - 0.13) * 0.5).abs() - (roof - 0.13 - c.waist - 0.075) * 0.5, 0.04) };
         let rear = |p: Vec3| if !closed || p.z > end + 0.35 { 1.0 } else { rmax(p.x.abs() - 0.27, (p.y - (c.waist + roof) * 0.5 - 0.03).abs() - 0.10, 0.05) };
-        let hole = |p: Vec3, n: Vec3| !closed && p.z < c.cowl - 0.03 && n.y > 0.75 && p.y > c.waist - 0.12;
+        // an open one: all of its top but a rim
+        let hole = |p: Vec3| if closed || p.y < c.waist - 0.10 { 1.0 } else { rmax(p.x.abs() - c.plan.at(p.z) + 0.035, (p.z - c.cowl + 0.04).max(end + 0.04 + 0.10 * (p.x / half).abs().powf(2.5) - p.z), 0.05) };
         const GAP: f32 = 0.0025;
         let gaps: Vec<Box<dyn Fn(Vec3) -> f32>> = (0..c.doors.len()).flat_map(|k| [GAP, -GAP].map(|e| { let door = &door; Box::new(move |p: Vec3| door(k, p) + e) as Box<dyn Fn(Vec3) -> f32> })).collect();
         let edge = |p: Vec3| pane(p) - 0.012;
-        let mut cuts: Vec<(G, f32)> = vec![(&pane, 0.022), (&screen, 0.03), (&rear, 0.03)];
+        // (it is cut off where the bonnet begins, which goes on under it)
+        let nose = |p: Vec3| z1 - p.z;
+        let cloth = |p: Vec3| if closed { top(v3(0.0, p.y, p.z)) - 0.095 - p.y } else { 1.0 };
+        let mut cuts: Vec<(G, f32)> = vec![(&pane, 0.022), (&screen, 0.03), (&rear, 0.03), (&cloth, 0.03), (&hole, 0.03), (&nose, 0.03)];
         if lod == 0 {
             gaps.iter().for_each(|g| cuts.push((&**g, 0.022)));
             cuts.push((&edge, 0.022));
         }
         let what = |p: Vec3, n: Vec3| -> Option<u16> {
-            if hole(p, n) || p.z > z1 - 0.03 && n.z > 0.9 && p.y < h1 - 0.03 && p.x.abs() < w1 { return None; }
+            if hole(p) < 0.0 || nose(p) < 0.0 { return None; }
             if n.y < -0.6 && p.y < c.low + 0.05 { return Some(6); }
             let k = (0..c.doors.len().min(2)).find(|k| lod == 0 && door(*k, p) < 0.0).map_or(0, |k| (k * 2 + 1 + (p.x > 0.0) as usize) as u16) << 8;
             if pane(p) < 0.0 { return Some(2 | k); }
@@ -443,10 +461,10 @@ fn old(c: &Old, paint_wheels: M) -> Form {
             if lod == 0 && (0..c.doors.len()).any(|k| door(k, p).abs() < GAP) { return Some(1); }
             if lod == 0 && edge(p) < 0.0 { return Some(5 | k); }
             // the top of a closed one was cloth for a long while
-            if closed && p.y > roof - 0.115 && n.y > 0.25 { return Some(7); }
+            if closed && cloth(p) < 0.0 { return Some(7); }
             Some(k)
         };
-        let t = Part { f: &tub, lo: v3(-half - 0.15, c.low - 0.08, end - 0.10), hi: v3(half + 0.15, roof + 0.12, z1 + 0.08), cuts, what: &what };
+        let t = Part { f: &tub, lo: v3(-half - 0.15, c.low - 0.08, end - 0.10), hi: v3(half + 0.15, roof + 0.12, z1 + 0.18), cuts, what: &what };
         let s = t.made(lod, [8000, 1100, 200]);
         let part = |k: u16| if k >> 8 > 0 { DOORS + (k >> 8) as u8 - 1 } else { STILL };
         s.put(&mut q, |k| Some((match k & 255 { 0 => BODYM, 1 | 6 => NIGHT, 2..=4 => if lod == 0 { PANE } else { M([0.014, 0.016, 0.017], GLASS) }, 5 => BLACK, _ => if c.body == Body::Closed { M([0.016, 0.016, 0.016], CANVAS) } else { WINGS } }, part(k))));
@@ -479,17 +497,18 @@ fn old(c: &Old, paint_wheels: M) -> Form {
             // the hood, folded down behind
             let h = v3(0.0, c.waist + 0.10, end - 0.03);
             let f = |p: Vec3| { let q = p - h; let x = q.x.abs(); let z = q.z - 0.36 * ((x - half + 0.16).max(0.0) / 0.16).powi(2); rbox(v3(x, q.y + 0.018 * ((q.y * 60.0).sin()), z), v3(half + 0.02, 0.085, 0.13), 0.06) };
-            let mut s = Shell::new(skin(&f, h - v3(half + 0.1, 0.15, 0.25), h + v3(half + 0.1, 0.16, 0.62), [0.05, 0.08, 0.13][lod]), |_, _| Some(0));
-            s.thin([700, 160, 40][lod], 0.005);
+            let mut s = Shell::new(skin(&f, h - v3(half + 0.1, 0.15, 0.25), h + v3(half + 0.1, 0.16, 0.62), [0.035, 0.08, 0.13][lod]), |_, _| Some(0));
+            s.thin([1800, 160, 40][lod], [0.002, 0.005, 0.005][lod]);
             s.put(&mut q, |_| Some((CLOTH, STILL)));
         }
         // what is behind the cab
         if c.body == Body::Boxed {
             let f = |p: Vec3| { let r = roof + 0.10; rmax(rmax(p.x.abs() - half - 0.02, p.y - r + 0.06 * (p.x / half).powi(2), 0.09), rmax((p.z - (end + c.back) * 0.5).abs() - (end - c.back) * 0.5, c.low - p.y, 0.02), 0.03) };
             let halves = |p: Vec3| if p.z > c.back + 0.1 { 1.0 } else { p.x.abs() - 0.003 };
+            let arch = |p: Vec3| if p.x.abs() < 0.45 { 1.0 } else { v2(p.z - z[1], p.y - round[1]).length() - round[1] - 0.10 };
             let panel = |p: Vec3| if p.x.abs() < half * 0.8 { 1.0 } else { rmax((p.z - (end + c.back) * 0.5).abs() - (end - c.back) * 0.5 + 0.13, (p.y - (c.low + roof) * 0.5 - 0.04).abs() - (roof - c.low) * 0.5 + 0.12, 0.02).abs() - 0.006 };
-            let cuts: Vec<(G, f32)> = if lod == 0 { vec![(&halves, 0.03), (&panel, 0.02)] } else { vec![] };
-            let b = Part { f: &f, lo: v3(-half - 0.12, c.low - 0.08, c.back - 0.08), hi: v3(half + 0.12, roof + 0.2, end + 0.08), cuts, what: &|p, n| Some(if lod == 0 && (halves(p) < 0.0 || panel(p) < 0.0) { 1 } else if n.y < -0.6 { 2 } else { 0 }) };
+            let cuts: Vec<(G, f32)> = if lod == 0 { vec![(&halves, 0.03), (&panel, 0.02), (&arch, 0.03)] } else { vec![(&arch, 0.05)] };
+            let b = Part { f: &f, lo: v3(-half - 0.12, c.low - 0.08, c.back - 0.08), hi: v3(half + 0.12, roof + 0.2, end + 0.08), cuts, what: &|p, n| if arch(p) < 0.0 { None } else { Some(if lod == 0 && (halves(p) < 0.0 || panel(p) < 0.0) { 1 } else if n.y < -0.6 { 2 } else { 0 }) } };
             b.made(lod, [2200, 260, 60]).put(&mut q, |k| Some((if k == 1 { WINGS } else if k == 2 { NIGHT } else { BODYM }, STILL)));
         }
         if c.body == Body::Flat {
@@ -497,11 +516,17 @@ fn old(c: &Old, paint_wheels: M) -> Form {
         }
         // ---- inside
         if lod < 2 {
-            q.bx([-half + 0.03, c.low + 0.02, end + 0.08], [half - 0.03, c.low + 0.05, c.cowl + 0.1], M([0.03, 0.022, 0.016], WOOD));
+            // (as wide as the body is there)
+            for i in 0..8 {
+                let z = |i: i32| end + 0.08 + (c.cowl - 0.02 - end) * i as f32 / 8.0;
+                let w = c.plan.at(z(i)).min(c.plan.at(z(i + 1))).min(half) - 0.07;
+                q.bx([-w, c.low + 0.02, z(i)], [w, c.low + 0.05, z(i + 1)], M([0.03, 0.022, 0.016], WOOD));
+            }
             for z in &c.seats {
                 q.add(&bench(half - 0.09, 0.52, if closed { M([0.11, 0.085, 0.06], HIDE) } else { LEATHER }, lod), Quat::IDENTITY, v3(0.0, c.seat, *z));
             }
-            q.bx([-half + 0.05, c.waist - 0.20, c.cowl + 0.02], [half - 0.05, c.waist - 0.02, c.cowl + 0.06], M([0.12, 0.055, 0.025], WOOD));
+            let w = c.plan.at(c.cowl + 0.06).min(half) - 0.075;
+            q.bx([-w, c.waist - 0.20, c.cowl + 0.01], [w, c.waist - 0.055, c.cowl + 0.045], M([0.12, 0.055, 0.025], WOOD));
             if lod == 0 {
                 for x in [0.0f32, 0.16, -0.16] {
                     let p = v3(x + 0.12, c.waist - 0.11, c.cowl + 0.022);
@@ -614,7 +639,7 @@ pub fn early() -> Form {
 }
 pub fn oldvan() -> Form {
     old(&Old {
-        long: 4.10, wheels: (0.69, [0.365, 0.365], [1.38, -1.32], 0.11, Spokes::Disc), frame: 0.54,
+        long: 4.10, wheels: (0.75, [0.365, 0.365], [1.38, -1.32], 0.11, Spokes::Disc), frame: 0.54,
         bonnet: [1.48, 0.62, 0.25, 0.42, 1.08, 1.13], radiator: (0.04, false), cowl: 0.46, body: Body::Boxed,
         plan: Line::new(&[(-2.0, 0.78), (-0.4, 0.78), (0.2, 0.76), (0.5, 0.62), (0.7, 0.44)]),
         waist: 1.18, low: 0.50, back: -1.95, screen: (1.20, 1.76, 0.10), seats: vec![-0.18], seat: 0.92, doors: vec![(0.30, -0.42)],
@@ -1053,7 +1078,7 @@ pub fn carriage(cab: bool) -> Form {
             let mut one = Soup::default();
             for k in 0..2 {
                 let l: Vec<(f32, f32)> = (0..=6).map(|i| { let t = 0.45 + 2.2 * i as f32 / 6.0; (z[k] + (r[k] + 0.06) * t.cos(), r[k] + (r[k] + 0.06) * t.sin()) }).collect();
-                one.0.extend(wing(&l, 0.71, 0.15, 0.008, 0.0, lod, WINGS).0);
+                one.0.extend(wing(&l, 0.71, 0.15, 0.008, 0.0, None, lod, WINGS).0);
             }
             q.both(&one);
         }
