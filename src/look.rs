@@ -24,7 +24,8 @@ const HOURS: [u32; 4] = [8, 13, 19, 23];
 // the day and the warmth the small life is drawn for (the land of these pictures has the season of day 165)
 const LOOK_DAY: f32 = 280.0;
 const LOOK_WARMTH: f32 = 10.0;
-const SCENES: [&str; 12] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding", "city"];
+// (cityNNNN: a town of that year; plan: the city.bin in the folder after --city)
+const SCENES: [&str; 17] = ["street", "trades", "square", "interior", "people", "country", "marks", "bridge", "works", "graves", "wedding", "city", "city1800", "city1890", "city1900", "city1960", "plan"];
 const VIEWS: [&str; 3] = ["above", "wide", "eye"];
 // the views of the city: from where, how high, what it looks at and how high that is, from its middle; how wide the picture is, in degrees
 const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [
@@ -35,7 +36,12 @@ const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [
     ("park", (-14.0, 30.0), 1.65, (-60.0, -4.0), 1.0, 60.0),
 ];
 fn views(scene: &str) -> Vec<&'static str> {
-    if scene == "city" { CITY.iter().map(|c| c.0).collect() } else { VIEWS.to_vec() }
+    match scene {
+        "city" => CITY.iter().map(|c| c.0).collect(),
+        "plan" => plans::SPOTS.to_vec(),
+        s if s.starts_with("city") => plans::SPOTS.to_vec(),
+        _ => VIEWS.to_vec(),
+    }
 }
 const LAND: f32 = 40.0; // metres over the sea, everywhere
 const MID: Vec2 = Vec2::new(1000.0, 1000.0); // where the scenes stand
@@ -45,14 +51,14 @@ pub fn run(a: &[String]) {
         Some("compare") if a.len() >= 3 => compare(&a[1], &a[2], a.get(3).map(String::as_str)),
         Some("all") if a.len() >= 2 => all(&a[1], a.iter().position(|x| x == "--only").and_then(|i| a.get(i + 1)).map(String::as_str)),
         Some(name) if a.len() >= 2 => match parse(name) {
-            Some((s, v, h)) => draw(s, v, h, &a[1]),
+            Some((s, v, h)) => { let after = |n: &str| a.iter().position(|x| x == n).and_then(|i| a.get(i + 1)).map(String::as_str); draw(s, v, h, &a[1], after("--city"), after("--land")) }
             None => usage(),
         },
         _ => usage(),
     }
 }
 fn usage() {
-    eprintln!("treeworld look <scene>_<view>_<hour> <out.png> | look all <folder> [--only <text>] | look compare <a> <b> [out]\n  scenes: {}\n  views: {}; of the city: {}\n  hours: {HOURS:?}", SCENES.join(", "), VIEWS.join(", "), views("city").join(", "));
+    eprintln!("treeworld look <scene>_<view>_<hour> <out.png> | look all <folder> [--only <text>] | look compare <a> <b> [out] | look plan_<view>_<hour> <out.png> --city <folder> [--land <folder of its world>]\n  scenes: {}\n  views: {}; of the city: {}; of towns of other years: {}\n  hours: {HOURS:?}", SCENES.join(", "), VIEWS.join(", "), views("city").join(", "), plans::SPOTS.join(", "));
     std::process::exit(2);
 }
 fn parse(name: &str) -> Option<(&'static str, &'static str, u32)> {
@@ -64,7 +70,7 @@ fn parse(name: &str) -> Option<(&'static str, &'static str, u32)> {
 fn all(out: &str, only: Option<&str>) {
     std::fs::create_dir_all(out).unwrap();
     let exe = std::env::current_exe().unwrap();
-    let names = SCENES.iter().flat_map(|s| views(s).into_iter().flat_map(move |v| HOURS.iter().map(move |h| format!("{s}_{v}_{h:02}"))));
+    let names = SCENES.iter().filter(|s| **s != "plan").flat_map(|s| views(s).into_iter().flat_map(move |v| HOURS.iter().map(move |h| format!("{s}_{v}_{h:02}"))));
     let mut failed = vec![];
     for n in names.filter(|n| only.is_none_or(|o| n.contains(o))) {
         let t = Instant::now();
@@ -145,12 +151,15 @@ fn beside(x: f32, z: f32, half_deep: f32, north: bool) -> (Vec2, f32) {
     (Vec2::new(x, z + if north { off } else { -off }), if north { 0.0 } else { std::f32::consts::PI })
 }
 const FIGURE_SEEDS: u32 = 40;
+fn in_city(scene: &str) -> bool {
+    scene.starts_with("city") || scene == "plan"
+}
 fn stage(scene: &str) -> Stage {
     let m = MID;
-    let mut s = Stage { buildings: vec![], streets: if scene == "city" { vec![] } else { vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))] }, bridges: vec![], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
+    let mut s = Stage { buildings: vec![], streets: if in_city(scene) { vec![] } else { vec![(m + Vec2::new(-60.0, 0.0), m + Vec2::new(60.0, 0.0))] }, bridges: vec![], figures: vec![], focus: m, wide: 100.0, eye: (m + Vec2::new(-34.0, -1.0), 1.7, m + Vec2::new(0.0, 0.8)) };
     match scene {
         // (what is lived in stands far behind the camera: this is about the city)
-        "city" => s.buildings.push(home(m + Vec2::new(0.0, 1800.0), 0.0, HOMES[0], 101)),
+        c if in_city(c) => s.buildings.push(home(m + Vec2::new(0.0, 1800.0), 0.0, HOMES[0], 101)),
         "street" => {
             for i in 0..12u32 {
                 let half = HOMES[(i * 5 % 6) as usize];
@@ -315,6 +324,16 @@ fn flat_land() {
     let air = u32::from_le_bytes([156, 108, 102, 128]);
     life[2 * m..].fill([air, 0, 0, 0]);
     landmap::made(landmap::Maps { h: vec![[h, 0]; n], r: vec![0; n], m: life, top: LAND + 200.0, trees: vec![], plants: vec![], north: 0.0 });
+}
+// the heights and rivers of a world; what grows there is not shown
+fn real_land(dir: &str) {
+    let words = |f: &str| -> Vec<u32> { std::fs::read(format!("{dir}/{f}")).unwrap_or_else(|e| panic!("{dir}/{f}: {e}")).chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect() };
+    let m = (landmap::M * landmap::M) as usize;
+    let mut life = vec![[0u32; 4]; m * 3];
+    life[2 * m..].fill([u32::from_le_bytes([156, 108, 102, 128]), 0, 0, 0]);
+    let h: Vec<[u16; 2]> = words("height.bin").iter().map(|w| [*w as u16, (w >> 16) as u16]).collect();
+    let top = h.iter().map(|h| h[0]).max().unwrap() as f32 * world::LW_STEP + world::LW_LOW + 200.0;
+    landmap::made(landmap::Maps { h, r: words("river.bin"), m: life, top, trees: vec![], plants: vec![], north: 0.0 });
 }
 // smooth noise that repeats after `n` of its cells
 fn noise(x: f32, y: f32, n: i32, seed: u32) -> f32 {
@@ -556,13 +575,22 @@ fn figure(o: &mut Vec<Vert>, f: &Figure) {
 
 // ---------------------------------------------------------------- the picture
 const LOOK_WGSL: &str = include_str!("look.wgsl");
-fn draw(scene: &str, view: &str, hour: u32, out: &str) {
+// land: the plan stands where it stands in the world whose heights and rivers are in that folder, not on flat ground
+fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, land: Option<&str>) {
     let t0 = Instant::now();
     let mut s = stage(scene);
-    let city = CITY.iter().find(|c| scene == "city" && c.0 == view);
+    use worldsim::city::City;
+    let plan = match scene {
+        "city" => Some(City::sample()),
+        "plan" => Some(City::read(std::path::Path::new(folder.unwrap_or("."))).unwrap_or_else(|e| panic!("{e}; which city? --city <folder>"))),
+        s => s.strip_prefix("city").map(|y| plans::town_of(y.parse().unwrap())),
+    };
+    let city: Option<plans::Spot> = plan.as_ref().map(|c| if scene == "city" { CITY.iter().find(|c| c.0 == view).map(|c| (c.1, c.2, c.3, c.4, c.5)).unwrap() } else { plans::spot(c, view) });
+    // (its middle comes to stand where scenes stand)
+    let to = if land.is_some() { Vec2::ZERO } else { MID } - plan.as_ref().filter(|_| land.is_none()).map_or(Vec2::ZERO, |c| { let (lo, hi) = c.nodes.iter().fold((Vec2::MAX, Vec2::MIN), |a, n| (a.0.min(Vec2::from(n.at)), a.1.max(Vec2::from(n.at)))); ((lo + hi) * 0.5).round() });
     if let Some(c) = city {
-        let at = |p: (f32, f32)| MID + Vec2::new(p.0, p.1);
-        (s.eye, s.focus) = ((at(c.1), c.2, at(c.3)), at(c.1) + (at(c.3) - at(c.1)).clamp_length_max(if c.2 > 10.0 { 90.0 } else { 32.0 }));
+        let at = |p: (f32, f32)| to + Vec2::from(p);
+        (s.eye, s.focus) = ((at(c.0), c.1, at(c.2)), at(c.0) + (at(c.2) - at(c.0)).clamp_length_max(if c.1 > 10.0 { 90.0 } else { 32.0 }));
     }
     // ---- the processor as the graphics card
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -585,7 +613,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     rays::ON.store(false, std::sync::atomic::Ordering::Relaxed);
     // ---- the parameters of the game, with what these pictures have none of switched off
     let mut pr = Params::default();
-    for (n, v) in [("bounce", 0.0), ("cloud_cover", 0.0), ("mist", 0.0), ("grass_detail", 0.0), ("spom", 0.0), ("hills", 0.15), ("mountains", 0.0), ("bumps", 0.0), ("rivers", 0.0), ("lakes", 0.0)] {
+    for (n, v) in [("bounce", 0.0), ("cloud_cover", 0.0), ("mist", 0.0), ("grass_detail", 0.0), ("spom", 0.0), ("hills", 0.15), ("mountains", 0.0), ("bumps", 0.0), ("rivers", 0.0), ("lakes", 0.0)].into_iter().take(if land.is_some() { 5 } else { 10 }) {
         pr.set(n, v);
     }
     let (elev, azim) = folk::sun(hour as f32);
@@ -593,9 +621,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     pr.set("sun_azim", azim);
     set_world(&pr);
     things::stand_in(furniture());
-    flat_land();
-    if city.is_some() {
-        downtown::set(worldsim::city::City::sample(), MID.as_dvec2());
+    match land { Some(l) => real_land(l), None => flat_land() }
+    if let Some(c) = plan {
+        downtown::set(c, to.as_dvec2());
     }
     towns::set_made_over(&s.buildings, &s.streets, &s.bridges);
     landmap::load(&gpu);
@@ -724,6 +752,12 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
 
     // ---- the meshes
     let height = |p: DVec2| world::land_abs(p.x, p.y).0;
+    let sheet = |at: Vec<Vert>, n: i32| {
+        let w = 2 * n as u32 + 1;
+        let ix: Vec<u32> = (0..w - 1).flat_map(|j| (0..w - 1).flat_map(move |i| { let k = j * w + i; [k, k + w, k + 1, k + 1, k + w, k + w + 1] })).collect();
+        let b = |c: &[u8], u| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: c, usage: u });
+        (b(bytemuck::cast_slice(&at), wgpu::BufferUsages::VERTEX), b(bytemuck::cast_slice(&ix), wgpu::BufferUsages::INDEX), ix.len() as u32)
+    };
     let mesh = |mid: DVec2, step: f64, n: i32, down: f32| {
         let at: Vec<Vert> = (-n..=n).flat_map(|j| (-n..=n).map(move |i| (i, j))).map(|(i, j)| {
             let p = mid + DVec2::new(i as f64, j as f64) * step;
@@ -731,12 +765,25 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
             let dz = (height(p + DVec2::new(0.0, 0.5)) - height(p - DVec2::new(0.0, 0.5))) as f32;
             Vert { p: [p.x as f32, height(p) - down, p.y as f32], n: Vec3::new(-dx, 1.0, -dz).normalize().into(), c: [0.0; 3] }
         }).collect();
-        let w = 2 * n as u32 + 1;
-        let ix: Vec<u32> = (0..w - 1).flat_map(|j| (0..w - 1).flat_map(move |i| { let k = j * w + i; [k, k + w, k + 1, k + 1, k + w, k + w + 1] })).collect();
-        let b = |c: &[u8], u| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: c, usage: u });
-        (b(bytemuck::cast_slice(&at), wgpu::BufferUsages::VERTEX), b(bytemuck::cast_slice(&ix), wgpu::BufferUsages::INDEX), ix.len() as u32)
+        sheet(at, n)
     };
-    let grounds = [mesh(MID.as_dvec2(), 0.5, 240, 0.0), mesh(MID.as_dvec2(), 16.0, 128, 0.7)];
+    // (where there is none it lies under the ground)
+    let water = |mid: DVec2, step: f64, n: i32| {
+        let at: Vec<Vert> = (-n..=n).flat_map(|j| (-n..=n).map(move |i| (i, j))).map(|(i, j)| {
+            let p = mid + DVec2::new(i as f64, j as f64) * step;
+            let (h, w) = world::land_abs(p.x, p.y);
+            Vert { p: [p.x as f32, if w > h - 1.0 { w } else { h - 4.0 }, p.y as f32], n: [0.0, 1.0, 0.0], c: [1.0, 0.0, 0.0] }
+        }).collect();
+        sheet(at, n)
+    };
+    let mut grounds = vec![];
+    if land.is_none() {
+        grounds.extend([mesh(MID.as_dvec2(), 0.5, 240, 0.0), mesh(MID.as_dvec2(), 16.0, 128, 0.7)]);
+    } else {
+        // (what is coarse keeps under what is fine, and all of it under the city)
+        let at = s.eye.0.round().as_dvec2();
+        grounds.extend([mesh(at, 1.0, 200, 0.05), mesh(at, 8.0, 160, 1.6), mesh(at, 48.0, 140, 6.0), water(at, 3.0, 300)]);
+    }
     let mut people = vec![];
     s.figures.iter().for_each(|f| figure(&mut people, f));
     let people_n = people.len() as u32;
@@ -753,7 +800,7 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str) {
     let (eye, fwd, fov, cut) = match view {
         _ if city.is_some() => {
             let (from, c) = (at3(s.eye.0, s.eye.1), city.unwrap());
-            (from, (at3(s.eye.2, c.4) - from).normalize(), c.5, [[0.0; 4]; 2])
+            (from, (at3(s.eye.2, c.3) - from).normalize(), c.4, [[0.0; 4]; 2])
         }
         "eye" => match (made, house) {
             (Some(m), Some(h)) => {

@@ -660,6 +660,18 @@ It does not show what a picture looks like.
 - Checks: `towns_stand` (WORLD=, no card) holds walls, card and list against each other and looks for bridges under water; `OUT=<folder> homes_by_hand` draws four pictures on the processor.
 - Missing: fields, graves, light in the windows. A house far away is a painted box, nothing cheaper exists yet.
 
+### The city (`downtown.rs`; drawn from `city.bin`, which the world maker writes: `worldsim/src/city.rs`)
+- Everything follows from one `City`: nodes, streets, lots with their use, year and storeys, areas, the year it is. A world without a `city.bin` has only the towns above, and nothing changes for it.
+- **Who asks whom**: `worldsim/src/laid.rs` says how the streets lie (crossings, lanes, stop lines, lights); the picture and the traffic both ask it. `streets.rs` makes the ground out of that, `stands.rs` what stands on it,
+  `facades.rs` the buildings from outside, all on the processor and once. `downtown::Town` holds the result for everybody, `Drawn` is the same on the card, `Eye` is what one camera sees of it.
+- **By its year**: `streets::paving` (earth, setts, asphalt), `stands::lit_by` (oil, gas, arc lamp, today's), and in `facades.rs` a building looks like the year of its lot, with what was changed since. Pictures in other years: `treeworld look city1890_street_13`,
+  and with a finished world `treeworld look plan_street_13 out.png --city <folder with city.bin> --land <world folder>`.
+- **Underfoot**: `Town::top`, `out`, `boxes`, `floor` answer feet, bodies and the physics; `downtown::ground` is how high one stands anywhere, with or without a city. Whoever puts somebody down asks that, not the land.
+- **What towns.rs leaves to it**: who lives or works on the city's ground gets no house of their own there (`towns::alone`).
+- **Where to add**: a thing beside a street: a `Kind` and its shape in `kit.rs`, a place in `stands.rs`. A sort of building: `Build` in `city.rs`, then `style` and `build` in `facades.rs`. A material: `surfaces.rs`.
+- Checks (none needs a card or a world): the tests in each of these files; `WORLD=<folder>` runs those with real plans as well.
+- Missing: a street over a motorway has no bridge; when the city is exchanged while the game runs (`downtown::change`), the map that keeps grass off the streets is not made again.
+
 ### Houses inside (2026-12-21, 0.9.0; `houses.rs`, `inside.rs`, `rooms.rs`, `rooms.wgsl`)
 - `houses.rs` turns the size, the trade and the number of a house into a plan: rooms, doors, stairs, windows, furniture. Nothing is stored; it takes under a millisecond. Windows and the front door are where `homes.wgsl` paints them.
 - `inside.rs` keeps the plans of those near somebody, says what is solid in them, and moves the doors. `rooms.rs` draws the nearest 64 out of their parts; the others stay the painted box. Both use the same paint.
