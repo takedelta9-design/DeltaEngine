@@ -626,6 +626,19 @@ It does not show what a picture looks like.
 - Checks (none needs a card or a world): the tests in each of these files; `WORLD=<folder>` runs those with real plans as well.
 - Missing: a street over a motorway has no bridge; the city is read once, with the world: a game that runs does not take another one.
 
+### Shops of the city (`shops.rs`)
+- Behind every shop front of `facades.rs` lie a sales room and, where the building is deep enough, a store room. `towns.rs` has each shop as a house of its own (`Solid::shop`), so doors, hands, those who work there, goods and the saved game know it like any other house. Plan and furniture are made when somebody comes near.
+- What it sells follows from its sign (`Front::wares`), and the sign from the firm of the book. `stores.rs` puts the goods on the shelves. One takes them; nothing is paid yet, as everywhere in the game. What was touched is saved with the whole shop.
+- **Where to add**: a sort of shop: `Wares` and a name in `SIGNS` (`facades.rs`), and what it sells in `stores::wares`.
+- Missing: flats, offices and stairs above the shops (their doors are shut; begun on the branch claude/city-buildings-4). Paying.
+- Check: `one_walks_in_and_takes_something`, every shop of six years.
+
+### When things were in use (`times.rs`)
+- One table: from which year a thing is in ordinary use, from when it gets rare, when the last one goes, and what stands in its place before or after. Goods (`stores.rs`), furniture (`houses.rs`), yards (`yards.rs`), streets (`stands.rs`) and roofs (`facades.rs`) all ask it. Nothing comes or goes within one year.
+- The year is that of the city, else of the book of the world (`towns::year`). A house somebody has touched keeps the year it was filled in (`Stores::kept`, in the saved game).
+- **Whoever adds a thing gives it its years there.** `everything_has_its_years` fails for a name without them and prints which. It asks the whole catalogue where `library/things` is, and otherwise the names in the code and in `docs/LIVING_WORLD.md`; then it says SKIPPED for the catalogue.
+- What the library has nothing for: a cooker of today (the iron range stays), a milk can and a milk carton, a wooden tub, loose hay, a carton box, corner stones before the iron bollards. The open hearth is made of parts (`homely.rs`).
+
 ### Houses inside (2026-12-21, 0.9.0; `houses.rs`, `inside.rs`, `rooms.rs`, `rooms.wgsl`)
 - `houses.rs` turns the size, the trade and the number of a house into a plan: rooms, doors, stairs, windows, furniture. Nothing is stored; it takes under a millisecond. Windows and the front door are where `homes.wgsl` paints them.
 - `inside.rs` keeps the plans of those near somebody, says what is solid in them, and moves the doors. `rooms.rs` draws the nearest 64 out of their parts; the others stay the painted box. Both use the same paint.

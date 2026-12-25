@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn houses_touched() {
         let thing = |n: &str, place: Place| {
-            let (kind, shape, tint) = crate::goods::ware(n).unwrap();
+            let (kind, shape, tint) = super::super::goods::ware(n).unwrap();
             let mut i = Item::new(kind, shape, Vec3::ZERO, tint);
             (i.place, i.still) = (place, true);
             i
