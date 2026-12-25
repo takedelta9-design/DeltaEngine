@@ -1439,7 +1439,7 @@ mod tests {
         let twice = spots.windows(2).filter(|w| w[0] == w[1]).count();
         println!("{homes} homes in the {} houses of the city; {} houses elsewhere, {in_it} of them on its ground, {twice} on the spot of another", c.city.lots.len(), at.len());
         let same = |a: (f32, f32), p: DVec2| (a.0 as f64 - p.x).abs() < 0.6 && (a.1 as f64 - p.y).abs() < 0.6;
-        for w in spots.windows(2).filter(|w| w[0] == w[1]).take(6) {
+        for w in spots.windows(2).filter(|w| w[0] == w[1]).take(1) {
             let p = DVec2::new(w[0].0 as f64 * 0.5, w[0].1 as f64 * 0.5);
             let homes: Vec<_> = (0..b.homes as u32).map(|h| b.house(h)).filter(|h| h.to > b.today && same(h.at, p)).map(|h| (h.from, h.to)).collect();
             let firms: Vec<_> = (0..b.firms as u32).filter(|f| b.shop(*f).to > b.today && same(b.shop(*f).at, p)).map(|f| (b.trade(f), b.shop(f).from)).collect();
