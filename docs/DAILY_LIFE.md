@@ -160,4 +160,4 @@ What is off, and why: there is no talking to one another yet, so that hour goes 
 have work than in the surveys, which ask pensioners and students as well.
 
 `cargo test --release household` holds the wide bounds of this: sleep, work, washing, hunger beside a full larder, being stuck, being late. The speed is
-held there too: 200 ms of one thread for a day of 1,000 people at the most. The aim is 100.
+held there too: a day of 1,000 people takes 165 to 190 ms of one thread, more on a computer that is busy with other things; the test stops at 300. The aim is 100.
