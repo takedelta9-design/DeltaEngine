@@ -769,7 +769,7 @@ mod tests {
     // Two eyes that walk on, each against the picture one eye alone would get there. EYES="x up z yaw pitch;x up z yaw pitch" and SUN: other places
     #[test]
     fn two_halves_are_two_pictures() {
-        needs!(Assets, Card);
+        needs!(Assets, Library, Card);
         let asked = std::env::var("EYES").unwrap_or("300 1.7 -900 40 -4;2100 1.7 1500 200 -6".into());
         let eyes: Vec<Vec<f32>> = asked.split(';').map(|e| e.split_whitespace().map(|v| v.parse().unwrap()).collect()).collect();
         let sun: f32 = std::env::var("SUN").ok().and_then(|s| s.parse().ok()).unwrap_or(38.0);
