@@ -6,7 +6,7 @@ rem Ctrl+Z / Ctrl+Y undo and redo, C films by itself, F opens the lens, R random
 rem H hair creator: pick a brush and draw on the hair (Shift: the opposite, Ctrl+wheel: brush size). P grab points, V views, E both sides.
 rem T the board: draw pieces of clothing flat beside the person, on their own outline, and see them as cloth. S sews two edges together. Every change is saved in patterns\.
 rem G walk the person around: WASD, mouse looks, Shift sprint, X walk or run, Q face the camera, V path on the floor, G or Esc back.
-rem   While walking: E takes the thing with the ring, puts it down again where the camera points, opens the door. Space climbs, vaults or jumps.
+rem   While walking: E takes the thing with the ring, puts it down again where the camera points, opens the door. Space jumps, also up onto things.
 rem   C crouches and stands up again.
 rem   B shows a plain doll instead of the person. The room has a table, shelves, stairs, ledges of 0.55 / 1.05 / 1.95 m, a wall, a beam to creep under and a door.
 cd /d "%~dp0"
