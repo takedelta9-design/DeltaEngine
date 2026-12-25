@@ -282,7 +282,8 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         }
         if p as usize >= a.people || !a.known(p) {
             born += 1;
-            if b.born(p) < a.today && b.pe(3, p) != NONE { no("born before today, but nobody knew", format!("{p} {}", b.born(p) - a.today)) }
+            let came = b.happened.of(p).iter().map(|e| b.event(*e)).find(|e| e.1 == Kind::Came as u32).map(|e| e.0);
+            if came.is_some_and(|d| d < a.today || d >= b.today) || came.is_none() && b.born(p) < a.today { no("born before today, but nobody knew", format!("{p} {}", b.born(p) - a.today)) }
             continue;
         }
         if !b.alive(p) && b.died(p) >= b.today { no("dies some day to come", format!("{p}")) }
