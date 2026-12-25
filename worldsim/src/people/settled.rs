@@ -136,10 +136,10 @@ impl Sim<'_> {
             if full > 1.2 && beside {
                 self.rooms_for(f, staff * 1.1, day);
             } else if full > 1.5 {
-                self.town.moves_out(f, day - 1);
+                self.town.moves_out(f, day);
                 self.rooms_for(f, staff * 1.25, day);
             } else if full < 0.45 {
-                self.town.gives_back(f, kind, staff.max(2.0), day - 1);
+                self.town.gives_back(f, kind, staff.max(2.0), day);
             }
         }
     }
@@ -205,11 +205,16 @@ impl Sim<'_> {
         if homes.iter().map(|h| &self.homes[*h as usize].who).any(|w| w.iter().any(|q| self.all[*q as usize].busy >= day) || !w.is_empty() && w.iter().all(|q| self.age(*q, day) < 18.0)) {
             return;
         }
+        // (whoever had to move this morning may have built on that ground just now)
+        if self.town.built_on(p, day) {
+            return;
+        }
         let old: Vec<i32> = p.gone.iter().map(|h| self.town.houses[*h as usize].from).collect();
-        firms.iter().for_each(|f| self.town.moves_out(*f, day - 1));
+        firms.iter().for_each(|f| self.town.moves_out(*f, day));
         let new = self.town.replace(p, day);
         let ready = self.homes_in(&[new], day);
         self.sold(&ready, day, &[]);
+        let by = ready.first().map_or(NONE, |h| self.homes[*h as usize].owner);
         let vacant = &mut self.estate.vacant[place as usize];
         vacant.retain(|h| !homes.contains(h));
         vacant.extend(ready);
@@ -227,9 +232,12 @@ impl Sim<'_> {
                 let to = self.roof(place, &who, day, self.key(head));
                 self.shift(&who, to, day);
             }
-            // whoever builds there has paid for it
+            // Whoever builds there pays for it, as far as they can; the rest comes from outside the city, like all of it where a bank or a company builds
             let (owner, much) = (self.homes[h as usize].owner, self.worth(h));
-            if owner != NONE {
+            if owner != NONE && owner != by {
+                if by != NONE {
+                    self.takes(&[by], much.min(self.all[by as usize].purse * 0.3));
+                }
                 self.all[owner as usize].purse += much;
             }
             self.homes[h as usize].to = day;

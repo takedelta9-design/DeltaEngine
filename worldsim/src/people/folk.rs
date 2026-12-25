@@ -397,7 +397,7 @@ mod tests {
     // WORLD=worlds/108079: how many friends and feuds people have, and what some of them say
     #[test]
     fn people_talk() {
-        let Ok(w) = std::env::var("WORLD") else { return };
+        let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
         let b = Book::read(Path::new(&w)).expect("nobody lives there");
         let big = (0..b.places.len() as u32).max_by_key(|p| b.places[*p as usize].pop).unwrap();
         let all: Vec<u32> = b.houses(big).iter().flat_map(|h| b.lives(*h).to_vec()).filter(|p| b.alive(*p) && b.age(*p, b.today) > 16).collect();

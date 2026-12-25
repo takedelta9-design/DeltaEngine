@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 // DAYS=0,165,364,365,700: also on these days after the end of its history, which it then lives through
 #[test]
 fn a_made_world_has_nothing_that_cannot_be() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let b = Book::read(w).expect("nobody lives there");
@@ -24,7 +24,7 @@ fn a_made_world_has_nothing_that_cannot_be() {
 // What the game shows of a day while it lasts (ahead.rs) is what the book of the next morning tells of it.  WORLD=... LIBRARY=... AHEAD=165,166,350
 #[test]
 fn what_a_day_brings_comes_true() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let Some(mut l) = crate::people::living::Living::read(Path::new(&w), Path::new(&library)) else { return println!("SKIPPED: no living.bin") };
     let first = crate::people::YEARS * YEAR;
@@ -89,7 +89,7 @@ fn bits(l: &[Bit]) -> String {
 // The player sees to somebody's trouble in June: nothing of before changes, and something of what comes does.  WORLD=... LIBRARY=... MANY=6
 #[test]
 fn a_deed_changes_what_comes() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let living = || crate::people::living::Living::read(w, Path::new(&library));
@@ -153,7 +153,7 @@ fn a_deed_changes_what_comes() {
 #[test]
 fn a_death_leaves_a_gap() {
     use crate::people::fallen::{By, Fall};
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let w = Path::new(&w);
     let library = std::env::var("LIBRARY").unwrap_or("../library".into());
     let living = || crate::people::living::Living::read(w, Path::new(&library));
@@ -311,14 +311,24 @@ fn gone_on(a: &Book, b: &Book) -> bool {
         }
         if !new && a.house(h).to == ALIVE && (far(x.at, a.house(h).at) > 0.4 || x.way != a.house(h).way) { no("a house has moved", format!("{h}")) } // (they are written down to a quarter of a metre)
     }
+    // (in the city a business has rooms: it goes elsewhere when it has outgrown them, or when the house comes down or burns, but not many of them do)
+    let city = (0..b.places.len()).max_by_key(|p| b.places[*p].pop).unwrap() as u32;
+    let (mut went, mut there) = (0, 0);
     for f in 0..b.firms as u32 {
         let (x, new) = (b.shop(f), f as usize >= a.firms || a.shop(f).place == NONE);
+        if !new && x.place == city && x.to == ALIVE {
+            went += (x.at != a.shop(f).at || x.way != a.shop(f).way || x.half != a.shop(f).half) as i32;
+            there += 1;
+            continue;
+        }
         opened += (new && x.place != NONE) as usize;
         shut += (!new && a.shop(f).to == ALIVE && x.to != ALIVE) as usize;
         if x.place != NONE && (x.from >= b.today || x.to != ALIVE && x.to >= b.today) { no("a business of days to come", format!("{f}")) }
         if !new && (x.at != a.shop(f).at || x.way != a.shop(f).way) { no("a business has moved", format!("{f}")) }
         if !new && x.half != a.shop(f).half { no("a business has grown larger", format!("{f}")) }
     }
+    let years = b.today / YEAR - a.today / YEAR;
+    if went > if a.today == b.today { 0 } else { 3 + there * years / 5 } { no("half the businesses of the city have moved", format!("{went} of {there}")) }
     if let (Some(k), Some(l)) = (&a.past, &b.past) {
         // (by what it says: what is written down at the end of a year can stand in another place)
         let mut there: HashMap<(i32, u32, &str), i32> = HashMap::new();
@@ -396,6 +406,17 @@ fn check(b: &Book) -> bool {
             }
         }
     }
+    // what the news says has burnt has burnt
+    let mut fires: BTreeMap<(i32, u32), i32> = BTreeMap::new();
+    b.news.iter().filter_map(|n| Some(((n.year, n.place), n.text.strip_prefix("Fire destroys ")?.split(' ').next()?.parse::<i32>().ok()?))).for_each(|(at, n)| *fires.entry(at).or_default() += n);
+    let told: i32 = fires.values().sum();
+    for h in 0..b.homes as u32 {
+        for d in b.deals_of(h).iter().filter(|d| d.how == crate::people::homes::Got::Burnt) {
+            *fires.entry((year(d.day), b.house(h).place)).or_default() -= 1;
+        }
+    }
+    println!("{told} homes have burnt down");
+    if let Some((at, n)) = fires.iter().find(|f| *f.1 > 0) { no("a fire that burnt less than is told", format!("{at:?}: {n}")) }
     for r in &b.roads {
         if ![r.a.0, r.a.1, r.b.0, r.b.1, r.load].iter().all(|v| v.is_finite()) { no("a road nowhere", String::new()) }
     }
@@ -410,7 +431,7 @@ fn check(b: &Book) -> bool {
 // every river runs down, or all but: a lake may stand a little over the node that flows into it. And none comes back to itself
 #[test]
 fn rivers_of_a_made_world_run_down() {
-    let Ok(w) = std::env::var("WORLD") else { return };
+    let Ok(w) = std::env::var("WORLD") else { return println!("SKIPPED: no WORLD") };
     let get = |f: &str| std::fs::read(Path::new(&w).join(f)).expect(f);
     let (h, r) = (get("height.bin"), get("river.bin"));
     let n = 4096usize;

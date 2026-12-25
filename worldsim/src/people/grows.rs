@@ -1,7 +1,8 @@
 // Why the city is as large as it is. The villages live on their fields. The city lives on what the rest of the country wants of it, and on the ways
 // there are to bring it there: at first cloth, timber and whatever a boat can carry, then iron and engines by the railway, later learning, medicine
 // and offices. Whoever works for that has a family, and they all want bread, shoes, a school and a doctor: so for every one who works for others
-// some more can live here. As long as there is work for more than there are, people come from elsewhere. Nobody says how many it shall be in the end.
+// some more can live here. As long as there is work for more than there are, people come from elsewhere. What the country buys is given, period by period (BUYS): how much of it
+// a city gets, and so how large it becomes, is for its land, its harbour, its railway and its motorway to say.
 use super::keep::keep;
 use super::trades::*;
 use super::*;
@@ -84,9 +85,9 @@ impl Sim<'_> {
         let (pop, name) = (self.places[at].pop, self.places[at].name.clone());
         let mut d = self.dice(0x3a15, at as u32, self.year);
         let day = self.now() + 60 + d.below(240) as i32;
-        if self.ways.rail == 0 && self.year >= 113 && pop >= 2500 && d.luck(0.16) {
+        // (without room for a station there is none: they try again next year)
+        if self.ways.rail == 0 && self.year >= 113 && pop >= 2500 && d.luck(0.16) && self.town.rail_comes(self.land, day, self.year).is_some() {
             self.ways.rail = self.year;
-            self.town.rail_comes(self.land, day, self.year);
             self.say(day, 3.0, at as u32, NONE, format!("The first train comes into {name}. What took a week by cart is a morning's journey now."));
         }
         if self.ways.study == 0 && self.year >= 140 && pop >= 11_000 && d.luck(0.12) {
