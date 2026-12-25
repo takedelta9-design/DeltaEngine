@@ -37,14 +37,18 @@ struct Told {
     look: [f32; 4],
     size: [f32; 4],
 }
+// what is drawn of one: first index, how many
+type Piece = [u32; 2];
+#[repr(C)]
+#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Model {
-    solid: [(u32, u32); LODS],
-    clear: (u32, u32), // glass, from close by only
+    solid: [Piece; LODS],
+    clear: Piece, // glass, from close by only
     wide: f32,
+    round: [f32; 2], // the wheels
 }
 pub struct Drawn {
     pub models: Vec<Model>,
-    pub round: Vec<[f32; 2]>,
     shapes: (wgpu::Buffer, wgpu::Buffer),
     told: wgpu::Buffer,
     paints: wgpu::Buffer,
@@ -56,17 +60,92 @@ pub struct Drawn {
     sun: wgpu::RenderPipeline,
     beam: wgpu::RenderPipeline,
     trail: wgpu::RenderPipeline,
-    sheet: (u32, u32), // what the light of the lamps lies on
+    sheet: Piece, // what the light of the lamps lies on
     pub bytes: u64,
 }
 pub fn source() -> String {
     format!("{}\n{}", include_str!("city.wgsl"), include_str!("cars.wgsl"))
 }
-// the shapes of all makes, worked out side by side
-pub fn forms() -> Vec<Form> {
+// ---- the shapes as the card takes them: all makes, and behind them the sheet the light of the lamps lies on
+struct Packed {
+    points: Vec<Point>,
+    corners: Vec<u32>,
+    told: Vec<Told>,
+    models: Vec<Model>,
+}
+fn pack_all() -> Packed {
     let mut l: Vec<(Make, Form)> = Make::ALL.iter().map(|m| (*m, Form::default())).collect();
     worldsim::each(&mut l, |(m, f)| *f = carform::make(*m));
-    l.into_iter().map(|f| f.1).collect()
+    let (mut points, mut corners, mut models): (Vec<Point>, Vec<u32>, Vec<Model>) = Default::default();
+    for (_, f) in &l {
+        let mut m = Model { round: f.round, ..Default::default() };
+        for lod in 0..LODS {
+            let (mut solid, mut clear) = (carmesh::Soup::default(), carmesh::Soup::default());
+            f.lods[lod].0.iter().for_each(|t| if lod == 0 && carmesh::clear(t.m.1) { clear.0.push(*t) } else { solid.0.push(*t) });
+            let dark = |p: Vec3, n: Vec3, t: &carmesh::Tri| carform::shade(f, p, n, t);
+            m.solid[lod] = carmesh::pack(&solid, &dark, &mut points, &mut corners).into();
+            if lod == 0 {
+                m.clear = carmesh::pack(&clear, &dark, &mut points, &mut corners).into();
+            }
+            m.wide = f.lods[lod].0.iter().flat_map(|t| t.p).map(|p| p.length()).fold(m.wide, f32::max);
+        }
+        models.push(m);
+    }
+    // (across, and away from the lamps)
+    let mut s = carmesh::Soup::default();
+    let at = |i: i32, k: i32| Vec3::new(i as f32 / 4.0 - 1.0, 0.0, k as f32 / 10.0);
+    (0..8).for_each(|i| (0..10).for_each(|k| s.quad([at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)], carmesh::M([1.0; 3], carmesh::PAINT))));
+    models.push(Model { solid: [carmesh::pack(&s, &|_, _, _| 1.0, &mut points, &mut corners).into(); LODS], ..Default::default() });
+    let told = l.iter().map(|(_, f)| Told {
+        wheels: [0, 1, 2, 3].map(|k| f.wheels[k].extend(f.round[k / 2]).to_array()),
+        doors: [0, 1, 2, 3].map(|k| f.doors[k].hinge.extend(f.doors[k].open).to_array()),
+        helm: f.helm.0.extend(f.horses.map_or(0.0, |h| h.x)).to_array(),
+        look: f.helm.1.extend(f.horses.map_or(0.0, |h| h.z)).to_array(),
+        // (between shafts they turn little before the cart turns with them)
+        size: f.size.extend(f.horses.map_or(0.0, |_| if f.round[0] > 0.0 { 1.0 } else { 0.25 })).to_array(),
+    }).collect();
+    Packed { points, corners, told, models }
+}
+// Working them out takes half a minute on one core, and another city or year asks for them again: they are kept in cache/ until a line of what makes
+// them is another
+const MADE_BY: [&str; 6] = [include_str!("cars.rs"), include_str!("carmesh.rs"), include_str!("carform.rs"), include_str!("carold.rs"), include_str!("carbig.rs"), include_str!("cardraw.rs")];
+const KEPT: &str = "cache/vehicles.bin";
+fn packed() -> Packed {
+    let key = MADE_BY.iter().flat_map(|t| t.bytes()).fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    if let Some(p) = std::fs::read(KEPT).ok().and_then(|b| unkept(&b, key)) {
+        return p;
+    }
+    let p = pack_all();
+    // (written beside it and put in its place: half a file never counts)
+    let new = format!("{KEPT}.{}.new", std::process::id());
+    let _ = std::fs::create_dir_all("cache");
+    if std::fs::write(&new, kept(&p, key)).is_ok() {
+        let _ = std::fs::rename(&new, KEPT);
+    }
+    p
+}
+fn kept(p: &Packed, key: u64) -> Vec<u8> {
+    let parts: [&[u8]; 4] = [bytemuck::cast_slice(&p.points), bytemuck::cast_slice(&p.corners), bytemuck::cast_slice(&p.told), bytemuck::cast_slice(&p.models)];
+    let mut o = key.to_le_bytes().to_vec();
+    parts.iter().for_each(|b| o.extend((b.len() as u64).to_le_bytes()));
+    parts.iter().for_each(|b| o.extend(*b));
+    o
+}
+fn unkept(b: &[u8], key: u64) -> Option<Packed> {
+    let n = |k: usize| Some(u64::from_le_bytes(b.get(k * 8..k * 8 + 8)?.try_into().ok()?));
+    let long = [n(1)? as usize, n(2)? as usize, n(3)? as usize, n(4)? as usize];
+    if n(0)? != key || b.len() != 40 + long.iter().sum::<usize>() {
+        return None;
+    }
+    let (p, b) = b[40..].split_at(long[0]);
+    let (c, b) = b.split_at(long[1]);
+    let (t, m) = b.split_at(long[2]);
+    fn list<T: bytemuck::Pod>(b: &[u8]) -> Vec<T> {
+        let mut o = vec![T::zeroed(); b.len() / std::mem::size_of::<T>()];
+        bytemuck::cast_slice_mut(&mut o).copy_from_slice(b);
+        o
+    }
+    Some(Packed { points: list(p), corners: list(c), told: list(t), models: list(m) })
 }
 const ONE: u64 = std::mem::size_of::<One>() as u64;
 pub const MOST: usize = 2400; // in one picture, with those that only throw a shadow
@@ -76,38 +155,7 @@ fn entry(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindGroupEn
 impl Drawn {
     pub fn new(gpu: &Gpu, l: &Look3) -> Drawn {
         let d = &gpu.device;
-        let forms = forms();
-        let (mut v, mut i): (Vec<Point>, Vec<u32>) = Default::default();
-        let mut models = vec![];
-        for f in &forms {
-            let mut m = Model { solid: [(0, 0); LODS], clear: (0, 0), wide: 0.0 };
-            for lod in 0..LODS {
-                let (mut solid, mut clear) = (carmesh::Soup::default(), carmesh::Soup::default());
-                f.lods[lod].0.iter().for_each(|t| if lod == 0 && carmesh::clear(t.m.1) { clear.0.push(*t) } else { solid.0.push(*t) });
-                let dark = |p: Vec3, n: Vec3, t: &carmesh::Tri| carform::shade(f, p, n, t);
-                m.solid[lod] = carmesh::pack(&solid, &dark, &mut v, &mut i);
-                if lod == 0 {
-                    m.clear = carmesh::pack(&clear, &dark, &mut v, &mut i);
-                }
-                m.wide = f.lods[lod].0.iter().flat_map(|t| t.p).map(|p| p.length()).fold(m.wide, f32::max);
-            }
-            models.push(m);
-        }
-        // (across, and away from the lamps)
-        let sheet = {
-            let mut s = carmesh::Soup::default();
-            let at = |i: i32, k: i32| Vec3::new(i as f32 / 4.0 - 1.0, 0.0, k as f32 / 10.0);
-            (0..8).for_each(|i| (0..10).for_each(|k| s.quad([at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)], carmesh::M([1.0; 3], carmesh::PAINT))));
-            carmesh::pack(&s, &|_, _, _| 1.0, &mut v, &mut i)
-        };
-        let told: Vec<Told> = forms.iter().map(|f| Told {
-            wheels: [0, 1, 2, 3].map(|k| f.wheels[k].extend(f.round[k / 2]).to_array()),
-            doors: [0, 1, 2, 3].map(|k| f.doors[k].hinge.extend(f.doors[k].open).to_array()),
-            helm: f.helm.0.extend(f.horses.map_or(0.0, |h| h.x)).to_array(),
-            look: f.helm.1.extend(f.horses.map_or(0.0, |h| h.z)).to_array(),
-            // (between shafts they turn little before the cart turns with them)
-            size: f.size.extend(f.horses.map_or(0.0, |_| if f.round[0] > 0.0 { 1.0 } else { 0.25 })).to_array(),
-        }).collect();
+        let Packed { points: v, corners: i, told, models } = packed();
         let paints: Vec<[f32; 4]> = (0..=255u8).map(|k| { let c = cars::colour(k); [c[0], c[1], c[2], 1.0] }).collect();
         let init = |label, data: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage });
         let shapes = (init("vehicles", bytemuck::cast_slice(&v), wgpu::BufferUsages::VERTEX), init("vehicles triangles", bytemuck::cast_slice(&i), wgpu::BufferUsages::INDEX));
@@ -139,8 +187,6 @@ impl Drawn {
         let dark = |bias| Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::Less), stencil: Default::default(), bias });
         let behind = l.depth.clone().map(|d| wgpu::DepthStencilState { depth_write_enabled: Some(false), ..d });
         Drawn {
-            models,
-            round: forms.iter().map(|f| f.round).collect(),
             shapes,
             told: init("makes", bytemuck::cast_slice(&told), wgpu::BufferUsages::STORAGE),
             paints: init("paints", bytemuck::cast_slice(&paints), wgpu::BufferUsages::UNIFORM),
@@ -152,7 +198,8 @@ impl Drawn {
             sun: pipe("vehicle near shadows", "vs_car_sun", None, dark(Default::default()), &[]),
             beam: pipe("light of vehicles", "vs_beam", Some("fs_beam"), behind, &GLASS),
             trail: pipe("vehicles trail", "vs_car_trail", Some("fs_car_trail"), None, &PLAIN),
-            sheet,
+            sheet: models[Make::ALL.len()].solid[0],
+            models,
             bytes,
         }
     }
@@ -254,7 +301,7 @@ impl Eye {
     }
     // What this camera sees of them. me: its place in the city; sides: of what it sees (downtown::sides)
     pub fn pick<'a>(&self, c: &Drawn, l: impl Iterator<Item = &'a Shown>, me: Vec3, sides: &[Vec4; 4], far: f32) {
-        let makes = c.models.len();
+        let makes = Make::ALL.len();
         let mut lists: Vec<Vec<u32>> = vec![vec![]; makes * LODS * 5 + makes + 1];
         let mut all: Vec<One> = vec![];
         let mut o = self.seen.borrow_mut();
@@ -296,8 +343,8 @@ impl Eye {
         }
         o.was = now;
         let mut flat: Vec<u32> = vec![];
-        let mut put = |l: &[Vec<u32>], shape: &dyn Fn(usize) -> (u32, u32)| -> Vec<Lot> {
-            l.iter().enumerate().filter(|l| !l.1.is_empty()).map(|(k, l)| { let (a, n) = shape(k); let at = flat.len() as u32; flat.extend(l); (a, n, at, l.len() as u32) }).filter(|l| l.1 > 0).collect()
+        let mut put = |l: &[Vec<u32>], shape: &dyn Fn(usize) -> Piece| -> Vec<Lot> {
+            l.iter().enumerate().filter(|l| !l.1.is_empty()).map(|(k, l)| { let [a, n] = shape(k); let at = flat.len() as u32; flat.extend(l); (a, n, at, l.len() as u32) }).filter(|l| l.1 > 0).collect()
         };
         let n = makes * LODS;
         let solid = |k: usize| c.models[k / LODS].solid[k % LODS];
@@ -372,7 +419,7 @@ impl Eye {
     }
 }
 fn one(s: &Shown, c: &Drawn, was: Option<(Vec3, Quat)>) -> One {
-    let round = c.round[s.make as usize];
+    let round = c.models[s.make as usize].round;
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     // (somebody who was put somewhere else has no place before this one)
     let (at, turn) = was.filter(|w| w.0.distance(s.at) < 4.0).unwrap_or((s.at, s.turn));
@@ -391,5 +438,19 @@ fn one(s: &Shown, c: &Drawn, was: Option<(Vec3, Quat)>) -> One {
         hurt: s.hurt.sides.map(byte),
         // where the horses are in their step (2.3 m), and how fast they go
         more: s.hurt.dead as u32 | ((s.rolled / 2.3).rem_euclid(1.0) * 255.9) as u32 * 256 | ((s.speed.abs() * 25.0).min(255.0) as u32) << 16,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // what is kept in cache/ comes back as it was, and only for the program that made it
+    #[test]
+    fn shapes_are_kept() {
+        let p = Packed { points: vec![Point { at: [1.0, 2.0, 3.0], n: [4; 4], col: [5; 4], uv: [6; 2], more: [7; 4] }; 3], corners: vec![0, 1, 2], told: vec![Told { wheels: [[1.5; 4]; 4], doors: [[2.5; 4]; 4], helm: [3.5; 4], look: [4.5; 4], size: [5.5; 4] }], models: vec![Model { solid: [[0, 3]; LODS], clear: [0, 0], wide: 2.0, round: [0.3; 2] }] };
+        let b = kept(&p, 77);
+        let q = unkept(&b, 77).expect("it is the same");
+        assert!(kept(&q, 77) == b && q.models[0].wide == 2.0);
+        assert!(unkept(&b, 78).is_none() && unkept(&b[..b.len() - 1], 77).is_none() && unkept(&[], 77).is_none());
     }
 }
