@@ -81,6 +81,12 @@ forest cover, tree line, rivers, temperature, moisture).
   exposure, and all of `Here`.
 - `Set` makes the second one. `Swap` knows for every texture and buffer of the first eye the one of the second, and the bind groups are made again from their descriptions with those (`Bound`). A new cache that
   is one eye's own needs a line in `Here::other` or `View::half` (`twin`), and nothing else. What was forgotten shows in the test below.
+- To draw something new, ask what it keeps from one picture to the next:
+  - Nothing (its lists are written anew each time): draw it as if there were one eye. It shows in both halves by itself.
+  - Something seen from the eye (a cache round the camera, a history): make its texture or buffer with `Own` (`own_texture` with `Kind::Land` or `Kind::Past`, `own_buffer`), its bind groups with `Bound::new` in
+    place of `create_bind_group`, and give it a line in `Here` or `View` and in its `twin`. Plain Rust fields that remember the eye stand there too, or in an array read with `[view::place()]`.
+  - Something of the world that moves on (a simulation, a clock): only when `view::place() == 0`, or it goes twice as fast with two.
+  - What is loaded round the player asks `view::eyes(at)` for all places that somebody looks from, not only for the camera's.
 - Done once for both (`view::place() == 0` begins a moment, `view::last()` ends it): weather, wind, birds, animals, skinning, hair, clothes, the pictures of far people, the sea's waves, what is loaded.
 - Trees and the maps of the far land (`Forest`) are shared while both are within 7.1 km: the window lies in the middle between them. Farther apart the second one gets a window of its own.
 - `world::org` is one place for both, in the middle. A float is exact to 2 mm at 18 km from it and to 8 mm at 65 km: that is the limit for how far apart two may be.
