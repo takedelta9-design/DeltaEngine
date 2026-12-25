@@ -55,7 +55,9 @@ impl Sim<'_> {
         if space > 0.0 { (space / 88.0).powf(1.2).min(2.6) } else { (s.0 * s.1 / 22.0).powf(1.4) }
     }
     pub(super) fn worth(&self, h: u32) -> f32 {
-        let wear = self.lives.wear.get(h as usize).copied().unwrap_or(0.0);
+        self.worth_with(h, self.lives.wear.get(h as usize).copied().unwrap_or(0.0))
+    }
+    pub(super) fn worth_with(&self, h: u32, wear: f32) -> f32 {
         USUAL * self.large(h) * (1.0 - 0.7 * wear) * self.places[self.homes[h as usize].place as usize].dear
     }
     fn worth_a_year(&self, h: u32) -> f32 {

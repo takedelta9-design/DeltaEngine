@@ -307,7 +307,7 @@ impl<'a> Game<'a> {
             o.push(format!("Family: {}{}.", if q.partner != NONE { format!("married to {}", self.who(q.partner)) } else { "not married".into() }, if kids.is_empty() { String::new() } else { format!(", children: {}", kids.join(", ")) }));
         }
         if !q.owns.is_empty() {
-            o.push(format!("Yours: {}.", q.owns.iter().take(6).map(|h| format!("house {h} in {}, worth {}{}", s.places[s.homes[*h as usize].place as usize].name, crowns(s.worth(*h) * CROWNS), if s.homes[*h as usize].rent > 0.0 { format!(", let for {}", crowns(s.homes[*h as usize].rent * CROWNS)) } else { String::new() })).collect::<Vec<_>>().join("; ")));
+            o.push(format!("Yours: {}.", q.owns.iter().take(6).map(|h| format!("house {h} in {}, worth {}{}", s.places[s.homes[*h as usize].place as usize].name, crowns(s.asked_for(*h) * CROWNS), if s.homes[*h as usize].rent > 0.0 { format!(", let for {}", crowns(s.homes[*h as usize].rent * CROWNS)) } else { String::new() })).collect::<Vec<_>>().join("; ")));
         }
         let (at, of) = s.rank(p);
         o.push(format!("In all: {}.", s.stands_there(s.riches(p), at, of)));

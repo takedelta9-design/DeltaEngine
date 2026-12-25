@@ -200,7 +200,7 @@ impl Sim<'_> {
             }
             Sells(h) => {
                 ok(self.homes.get(h as usize).is_some_and(|x| x.owner == p && x.since <= day), "is not theirs")?;
-                let (price, place) = (self.worth(h), self.homes[h as usize].place);
+                let (price, place) = (self.asked_for(h), self.homes[h as usize].place);
                 let to = self.investor(place, h, price, day).filter(|q| *q != p && !self.holds(*q)).ok_or("nobody wants to buy it")?;
                 self.moves_money(Side::Person(to), Side::Person(p), price, day);
                 self.gets(h, to, day, price, Got::Bought);
@@ -387,7 +387,7 @@ impl Sim<'_> {
         if x.owner != NONE && (self.ours(x.owner) || self.all[x.owner as usize].home == h || self.tie_of(x.owner, p) < -0.4) || x.since > day || settled {
             return Err("is not for sale");
         }
-        Ok(self.worth(h) * if x.owner == NONE { 0.5 } else if self.keeps(x.owner) { 1.3 } else { 1.0 })
+        Ok(self.asked_for(h) * if x.owner == NONE { 0.5 } else if self.keeps(x.owner) { 1.3 } else { 1.0 })
     }
     fn moves_to(&mut self, p: u32, h: u32, day: i32) -> Done {
         let x = self.homes.get(h as usize).filter(|x| x.to == ALIVE && x.from <= day).ok_or("does not stand")?;
@@ -400,7 +400,7 @@ impl Sim<'_> {
         if x.owner == NONE {
             return Err("belongs to the parish, and nobody lets it");
         }
-        let rent = self.worth(h) * homes::RENT;
+        let rent = self.asked_for(h) * homes::RENT;
         if !own && rent > 0.1 * self.purse_on(p, day) + if self.all[p as usize].job != NONE { 0.12 } else { 0.0 } {
             return Err("cannot pay the rent");
         }

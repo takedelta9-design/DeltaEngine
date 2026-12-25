@@ -164,7 +164,7 @@ fn what_is_done_goes_into_the_year() {
     for (price, h) in homes.iter().take(4) {
         if let Some(s) = tries(&y, &mut line, Buys(*h), false) {
             assert!(s.homes[*h as usize].owner == p && s.all[p as usize].owns.contains(h));
-            assert!(s.line.paid.iter().filter(|x| x.1 == p).any(|x| x.0 == day + 3 && (x.2 + price).abs() < 1e-4), "it cost something else than {price}");
+            assert!(s.line.paid.iter().filter(|x| x.1 == p).any(|x| x.0 == day + 3 && (x.2 + price).abs() < 1e-4), "it cost something else than {price}: {:?}", s.line.paid);
             let mut l = line.clone();
             l.does(Act::new(day + 3, p, Buys(*h)));
             let (s, no) = goes_in(&y, &l, Act::new(day + 9, p, Moves(*h)));
@@ -267,10 +267,10 @@ fn everything_goes_to_whoever_comes_after() {
         assert!(then.line.paid.iter().filter(|x| x.1 == next && x.0 == a.day).map(|x| x.2).sum::<f32>() == e.purse && (e.purse - purse).abs() < 0.02, "{purse} and {}", e.purse);
         let has = then.purse_on(next, a.day + 1);
         assert!(has > had + e.purse * 0.95 && has < had + e.purse + 0.02, "{had} and {} are not {has}", e.purse);
-        assert!(auto::wrong(&line, &a.y.was, &then).is_empty(), "{:?}", auto::wrong(&line, &a.y.was, &then));
+        let year = a.y.then(&line, a.y.first + YEAR);
+        assert!(auto::wrong(&line, &a.y.was, &year).is_empty(), "{:?}", auto::wrong(&line, &a.y.was, &year));
         for d in [a.day, a.day + 1, a.day + 30, a.y.first + YEAR] {
-            let then = a.y.then(&line, a.y.first + YEAR);
-            assert!(!check(&a.y.book(&then, d)));
+            assert!(!check(&a.y.book(&year, d)));
         }
         // ---- somebody else is chosen, and it is as if the will had said so
         let mut l = line.clone();
@@ -514,7 +514,10 @@ fn a_family_is_put_away_and_goes_on() {
     assert!(again(&family).says("me") == g.says("me"), "from the year before: another life");
     std::fs::remove_file(family.join("before.bin")).unwrap();
     let mut h = again(&family);
-    assert!(h.says("me") == g.says("me") && h.says("family") == g.says("family"), "from the beginning: another life");
+    for w in ["me", "family"] {
+        let (one, two) = (h.says(w), g.says(w));
+        assert!(one == two, "from the beginning: another life: {one:#?} and {two:#?}");
+    }
     // and both go on alike
     h.says("wait");
     g.says("wait");

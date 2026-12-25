@@ -60,6 +60,7 @@ pub struct Books {
     pub said: Vec<(Act, &'static str)>, // those nothing came of, and why
     pub(super) paid: Vec<(i32, u32, f32)>,    // what came into a purse by an act, or went out of it, and when
     purses: Vec<f32>,              // what everybody had at New Year
+    wear: Vec<f32>,                // and how worn each house was
     at: i32,                       // the first day of which nothing has happened yet
     odd: f64,                      // money that came from nowhere or went nowhere while something was done
     warned: Vec<(u32, i32, i32)>,  // who has had a warning, since when, and until when there is time
@@ -133,6 +134,7 @@ impl Sim<'_> {
         l.at = start;
         l.said.clear();
         l.paid.clear();
+        l.wear.clear();
         l.purses.clear(); // (until it is written down below what everybody has, whatever moves was there from the first day on)
         l.odd = 0.0;
         l.warned = l.omens.iter().filter(|o| !o.tried).map(|o| (o.who, o.warns, o.day)).collect();
@@ -150,6 +152,7 @@ impl Sim<'_> {
             return false;
         }
         self.line.purses = self.all.iter().map(|p| p.purse).collect();
+        self.line.wear = self.lives.wear.clone();
         true
     }
     // what is next in the year, of all that only the played bring into it: from which day on it changes anything, the day itself, and what it is.
@@ -218,12 +221,16 @@ impl Sim<'_> {
     pub(super) fn paid(&self, p: u32, day: i32) -> (f32, f32) {
         self.line.paid.iter().filter(|x| x.1 == p).fold((0.0, 0.0), |s, x| (s.0 + x.2, if x.0 < day { s.1 + x.2 } else { s.1 }))
     }
+    // What a house costs all through this year: what wears off it or is mended in it counts from New Year on, so it is the same on every day one asks
+    pub(super) fn asked_for(&self, h: u32) -> f32 {
+        self.line.wear.get(h as usize).map_or_else(|| self.worth(h), |w| self.worth_with(h, *w))
+    }
     // everything somebody has: money, houses, businesses
     pub(super) fn riches(&self, p: u32) -> f32 {
         let q = &self.all[p as usize];
         let firm = if q.job != NONE && self.firms[q.job as usize].owner == p { self.price_of(q.job) } else { 0.0 };
         let l = &self.line;
-        q.purse + q.owns.iter().map(|h| self.worth(*h)).sum::<f32>() + firm
+        q.purse + q.owns.iter().map(|h| self.asked_for(*h)).sum::<f32>() + firm
             + l.trust.iter().filter(|t| t.1 == p).map(|t| self.price_of(t.0)).sum::<f32>() + l.kept.iter().filter(|k| k.0 == p).map(|k| k.1).sum::<f32>()
     }
     // how much of it can go lost by rounding

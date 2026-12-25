@@ -139,7 +139,8 @@ impl Line {
                 continue;
             }
             let (much, (at, of)) = (s.riches(p), s.rank(p));
-            if let Some(l) = self.lives.iter_mut().rev().find(|l| l.player == k) {
+            // (not of the years before: they can be gone through again)
+            if let Some(l) = self.lives.iter_mut().rev().find(|l| l.player == k).filter(|l| l.from < day) {
                 if much > l.rich.0 {
                     l.rich = (much, day);
                 }
