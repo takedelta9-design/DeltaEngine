@@ -457,7 +457,19 @@ impl Sim<'_> {
             _ => Err("is not there"),
         }
     }
+    // Whoever dies later in the year has left everything to somebody already: what they still give and get is taken from there and goes there
+    pub(super) fn stands_for(&self, s: Side) -> Side {
+        match s {
+            Side::Person(p) if self.all[p as usize].died != ALIVE => self.next_of(p, NONE).first().map_or(Side::Place(self.place(p)), |k| Side::Person(*k)),
+            _ => s,
+        }
+    }
     pub(super) fn moves_money(&mut self, from: Side, to: Side, much: f32, day: i32) {
+        let (from, to) = (self.stands_for(from), self.stands_for(to));
+        self.moves_left(from, to, much, day);
+    }
+    // the same with what somebody dead leaves
+    pub(super) fn moves_left(&mut self, from: Side, to: Side, much: f32, day: i32) {
         if let Side::Person(p) = from {
             self.scrapes(p, much, day);
         }

@@ -30,7 +30,7 @@ impl Sim<'_> {
             None => self.moves_money(of, Side::Person(p), much, day),
             // whom it is missing to buys it again
             Some(t) => {
-                match of { Side::Person(q) if self.line.things.iter().any(|x| (x.who, x.what) == (q, t)) => self.line.things.retain(|x| (x.who, x.what) != (q, t)), _ => { self.pays_on(of.purse(), Where::Shops, much, day); } }
+                match of { Side::Person(q) if self.line.things.iter().any(|x| (x.who, x.what) == (q, t)) => self.line.things.retain(|x| (x.who, x.what) != (q, t)), _ => { self.pays_on(self.stands_for(of).purse(), Where::Shops, much, day); } }
                 self.line.things.push(Thing { who: p, what: t, worth: much });
             }
         }

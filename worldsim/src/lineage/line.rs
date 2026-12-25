@@ -46,8 +46,8 @@ impl Line {
         let now = if day > then.now() { then.clone().morning(was, day) } else { was.clone() };
         for k in self.now.len()..many.clamp(1, MOST) {
             let taken: Vec<u32> = self.lives.iter().map(|l| l.who).collect();
-            // (whoever dies later this year has not long to live)
-            if let Some(p) = now.beginner(day, &|p| then.all[p as usize].died == ALIVE && !taken.contains(&p)) {
+            // (not whoever dies later this year, and nobody who has only just come from elsewhere)
+            if let Some(p) = now.beginner(day, &|p| (p as usize) < was.all.len() && then.all[p as usize].died == ALIVE && !taken.contains(&p)) {
                 self.now.push(Now::Plays(p));
                 self.begins(k, p, Came::First, day);
             }
@@ -180,13 +180,13 @@ impl<'a> Sim<'a> {
     // Somebody real of 21, in the city, alone, with next to nothing, in a small home that is theirs to live in
     fn beginner(&self, day: i32, free: &dyn Fn(u32) -> bool) -> Option<u32> {
         let city = self.city() as u32;
-        let fits = |p: u32, years: f32, strict: bool| {
+        let fits = |p: u32, years: f32, strict: u8| {
             let q = &self.all[p as usize];
             (AGE as f32..AGE as f32 + years).contains(&self.age(p, day)) && q.partner == NONE && q.owns.is_empty() && q.kids.is_empty() && free(p) && q.ill < day
-                && (!strict || self.place(p) == city && q.purse < 0.3 && !self.at_parents(p))
+                && (strict < 1 || self.place(p) == city) && (strict < 2 || q.purse < 0.3 && !self.at_parents(p))
         };
         // (whoever has a home of their own first, else anybody of that age)
-        [(1.0, true), (3.0, true), (6.0, false)].into_iter().find_map(|(years, strict)| self.living.iter().copied().filter(|p| fits(*p, years, strict)).min_by_key(|p| (self.homes[self.all[*p as usize].home as usize].who.len(), hash(self.key(*p) ^ self.land.seed), *p)))
+        [(1.0, 2), (3.0, 2), (3.0, 1), (6.0, 1), (6.0, 0)].into_iter().find_map(|(years, strict)| self.living.iter().copied().filter(|p| fits(*p, years, strict)).min_by_key(|p| (self.homes[self.all[*p as usize].home as usize].who.len(), hash(self.key(*p) ^ self.land.seed), *p)))
     }
     // whoever is born in the year after a death, in the city, and has come of age
     fn born_again(&self, since: i32, key: u32, day: i32, taken: &[u32]) -> Option<u32> {

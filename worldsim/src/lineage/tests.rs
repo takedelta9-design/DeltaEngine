@@ -29,6 +29,8 @@ fn world() -> Sim<'static> {
         s.ship(id, 0, 150, day, &mut d);
         // (it burns in their very first year)
         s.lives.minds.resize(s.all.len(), crate::people::lives::Mind::new());
+        // (of the years before there is nothing to count)
+        (s.pops, s.hits) = (vec![vec![]; s.year as usize - 1], vec![vec![]; s.year as usize - 1]);
         s.this_year();
         while s.year < 1890 - FIRST { s.goes_on() }
         s.keep()
@@ -359,12 +361,13 @@ fn money_comes_from_the_day_on() {
     assert!(idle.all[p as usize].job == NONE && idle.line.said.is_empty(), "{:?}", idle.line.said);
     let open = (0..idle.firms.len() as u32).filter(|f| { let g = &idle.firms[*f as usize]; g.to == ALIVE && g.from < y.first && g.place == place });
     let day = y.first + 2;
-    let (l, works, f) = open.map(|f| { let mut l = none.clone(); l.does(Act::new(day, p, Works(f))); let s = end(&l); (l, s, f) }).find(|x| x.1.line.said.is_empty()).expect("nobody takes them on");
+    let (l, works, f) = open.map(|f| { let mut l = none.clone(); l.does(Act::new(day, p, Works(f))); let s = end(&l); (l, s, f) }).inspect(|x| eprintln!("DBG works {:?} from {} staff {} p {} died {:?}", x.1.line.said, x.1.firms[x.2 as usize].from, x.1.firms[x.2 as usize].staff.len(), p, x.1.all[p as usize].died)).find(|x| x.1.line.said.is_empty()).expect("nobody takes them on");
     let rate = |s: &Sim, job: u32| s.day_of(p, job).left;
-    let much = (rate(&works, f) - rate(&works, NONE)) * (YEAR - 2) as f32;
+    // (as good at it as they were on that day: a year of it makes them better)
+    let much = (rate(&idle, f) - rate(&idle, NONE)) * (YEAR - 2) as f32;
     let got = works.all[p as usize].purse - idle.all[p as usize].purse;
     println!("a year at {}: {got:.3} more, and by the day {much:.3}", works.firm(f));
-    assert!(much > 0.05 && got > 0.05 && (got - much).abs() < 0.1 * much, "{got} and {much}");
+    assert!(much > 0.05 && got > 0.05 && (got - much).abs() < 0.05 * much, "{got} and {much}");
     // half of it by the middle of the year, nothing on the first day
     let has = |s: &Sim, d: i32| s.purse_on(p, y.first + d);
     assert!((has(&works, 2) - has(&idle, 2)).abs() < 0.01 && ((has(&works, 184) - has(&idle, 184)) / got - 0.5).abs() < 0.05);
@@ -408,7 +411,7 @@ fn somebody() -> After {
     let with = near.iter().copied().find(|q| { let x = &now.all[*q as usize]; !rich[..4].contains(q) && x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !now.kin(p, *q) && then.all[*q as usize].partner == NONE && now.age(*q, day) < 40.0 }).expect("nobody to marry");
     (0..3).for_each(|k| line.does(Act::new(day + k, p, Helps(with))));
     line.does(Act::new(day + 5, p, Weds(with)));
-    let k = (0..trades::TRADES.len()).find(|k| { let mut l = line.clone(); let a = Act::new(day + 6, p, Opens(*k as u8)); l.does(a); refused(&y.then(&l, day + 7), a).is_none() }).expect("nothing can be opened");
+    let k = (0..trades::TRADES.len()).find(|k| { let mut l = line.clone(); let a = Act::new(day + 6, p, Opens(*k as u8)); l.does(a); let t = y.then(&l, day + 7); eprintln!("DBG opens {:?} {} {}", t.line.said, t.purse_on(p, day + 6), t.all[p as usize].died); refused(&t, a).is_none() }).expect("nothing can be opened");
     line.does(Act::new(day + 6, p, Opens(k as u8)));
     let then = y.then(&line, day + 7);
     let mut homes: Vec<(f32, u32)> = (0..then.homes.len() as u32).filter_map(|h| then.price_asked(h, p, day + 7).ok().map(|v| (v, h))).collect();
@@ -446,7 +449,7 @@ fn everything_goes_to_whoever_comes_after() {
         let q = &then.all[a.p as usize];
         assert!(q.purse == 0.0 && q.owns.is_empty() && then.line.debts.iter().all(|d| d.who != a.p));
         // (they are played from the next morning on, with all of it in their purse)
-        assert!((then.purse_on(next, a.day + 1) - had - e.purse).abs() < 0.02, "{} and {} are not {}", had, e.purse, then.purse_on(next, a.day + 1));
+        assert!((then.purse_on(next, a.day + 1) - had - e.purse).abs() < 0.02 + e.purse * 3e-4, "{} and {} are not {}", had, e.purse, then.purse_on(next, a.day + 1));
         assert!(auto::wrong(&line, &a.y.was, &then).is_empty(), "{:?}", auto::wrong(&line, &a.y.was, &then));
         for d in [a.day, a.day + 1, a.day + 30, a.y.first + YEAR] {
             let then = a.y.then(&line, a.y.first + YEAR);

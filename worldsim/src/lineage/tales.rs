@@ -115,6 +115,9 @@ impl Sim<'_> {
         // (the same thing once a year is enough)
         o.sort_by(|a, b| a.day.cmp(&b.day).then(a.text.cmp(&b.text)));
         o.dedup_by(|a, b| a.text == b.text && a.day - b.day < YEAR);
+        // (nor does anybody tell of work they had for a week)
+        let work: Vec<i32> = o.iter().filter(|t| t.text.starts_with("began at ")).map(|t| t.day).collect();
+        o.retain(|t| !t.text.starts_with("began at ") || !work.iter().any(|d| *d > t.day && *d < t.day + 30));
         o
     }
     fn went_to(&self, p: u32, h: u32) -> bool {
@@ -273,7 +276,7 @@ impl Sim<'_> {
             };
             // what has become of the life before
             if let Some(b) = before {
-                if let Some(d) = self.deals.iter().rev().filter(|d| ad(d.day) == y && d.how == Got::Bought).find(|d| self.deals.iter().any(|e| e.home == d.home && e.to == b.who && e.how.owns())) {
+                if let Some(d) = self.deals.iter().rev().filter(|d| ad(d.day) == y && d.how == Got::Bought && d.day > b.to && d.to != b.who).find(|d| self.deals.iter().any(|e| e.home == d.home && e.to == b.who && e.how.owns())) {
                     o += &format!(" The house that was {}'s is sold to {}.", self.called(b.who), if d.to == NONE { "the parish".into() } else { self.called(d.to) });
                 }
             }

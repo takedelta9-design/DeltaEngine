@@ -62,6 +62,9 @@ impl Sim<'_> {
     // `self` is as of the last New Year: whatever does not fit any more by then is refused, like everything else
     pub(super) fn by_habit(&self, p: u32, h: Habits, from: i32, to: i32) -> Vec<Act> {
         use What::*;
+        if p as usize >= self.all.len() {
+            return vec![]; // (they came this year, or were born in it)
+        }
         let mut d = self.dice(0xab17, self.key(p), from);
         let mut o = vec![];
         let mut on = |day: i32, what: What| if day < to { o.push(Act::new(day, p, what)) };
