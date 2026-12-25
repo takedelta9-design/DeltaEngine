@@ -116,7 +116,7 @@ fn walked_from(at: &mut Option<usize>, open: impl Fn(usize) -> bool, near: impl 
 }
 
 // what there is round a hand when it closes on a thing
-fn far(it: &Item, i: &At, p: Vec3) -> f32 {
+pub(super) fn far(it: &Item, i: &At, p: Vec3) -> f32 {
     let q = i.q.inverse() * (p - i.p);
     if let Some((at, axis, r)) = it.kind.grip {
         return (q - at).reject_from(axis).length() - r;
@@ -595,7 +595,15 @@ impl Act {
             return self.lead(s, i, kind, with.clone(), with[0]);
         }
         match way {
-            Ok(Way::One(k)) => self.go_to(s, Thing::Item(i), None, vec![k], false),
+            Ok(Way::One(k)) => {
+                // whoever walks past it takes it with the hand on that side, if that one is free and can bear it
+                let d = v2(grip_of(&s.stage.items[i])) - s.place;
+                let aside = left(self.keys.normalize_or_zero()).dot(d);
+                let near = (aside < 0.0) as usize;
+                let kg = goods::weight(&s.stage.items, i);
+                let k = if hand.is_none() && aside.abs() > 0.12 && self.hands.open()[near] && kg <= goods::bears(&s.c.traits, &s.stage.items[i], near) { near } else { k };
+                self.go_to(s, Thing::Item(i), None, vec![k], false)
+            }
             Ok(Way::Both) => self.go_to(s, Thing::Item(i), None, vec![0, 1], false),
             Ok(Way::Drag(with)) => self.go_to(s, Thing::Item(i), None, with, true),
             Err(why) => self.said = why,
@@ -1020,6 +1028,32 @@ impl Act {
         }
         h
     }
+    // The same with one hand, for a body `t` that is bent down to it already: of all the ways to take it the one that is easiest on the wrist.
+    // A tin is taken from any side of it, an axe with the thumb at this end or at that one
+    pub(super) fn handy(t: &mut Limbs, it: &Item, item: usize, i: &At, k: usize) -> Held {
+        let pose = twin(&t.pose);
+        let sho = [0, 1].map(|k| t.joint("upperarm01", k));
+        let d = i.p - sho[k];
+        let mut best: Option<(f32, Held)> = None;
+        for turn in [0.0f32, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, PI] {
+            for low in [0.0f32, 0.6] {
+                let mut from = sho;
+                // (as if the arm came from there)
+                from[k] = i.p - Quat::from_rotation_y(turn) * Vec3::new(d.x, d.y * (1.0 - low), d.z);
+                let h = Act::grip(t, it, item, i, &[k], from);
+                let w = i.of(&h.hands[0].1);
+                t.pose = twin(&pose);
+                let pole = t.elbow(k, w.p);
+                let short = t.arm_as(k, w.p, w.q, pole, 1.0);
+                let hard = t.strain(k) + short * 6.0 + turn.abs() * 0.08 + low * 0.1;
+                if best.as_ref().is_none_or(|b| hard < b.0) {
+                    best = Some((hard, h));
+                }
+            }
+        }
+        t.pose = pose;
+        best.unwrap().1
+    }
     // the wrist for a hand `s` that takes a thing at `i`, coming from `sho`. And whether it comes from above
     fn grasp(l: &Limbs, s: usize, it: &Item, i: &At, sho: Vec3, two: bool) -> (At, bool) {
         let to = i.p - sho;
@@ -1117,7 +1151,7 @@ impl Act {
                     spot.q = Quat::from_rotation_y(wrap(yaw_of(v3(d, 0.0)) + [-0.3, 0.3][k] - yaw_of(f)));
                 }
             } else {
-                h = Act::grip(l, it, item, &spot, with, sho);
+                h = if go > 0 && !two { Act::handy(&mut t, it, item, &spot, with[0]) } else { Act::grip(l, it, item, &spot, with, sho) };
             }
             t = Limbs::new(&s.rig, &s.d, &s.rest, twin(&base), l.way);
             bend = t.reach(&wrists(&h, &spot), feet, z, if go > 0 { Some(&bend) } else { None });
@@ -1141,7 +1175,7 @@ impl Act {
         let slow = if s.stage.world_mode { slow * 0.74 } else { slow };
         let (down, up) = ((0.42 + 0.62 * way) * slow, (0.45 + 0.60 * way) * slow);
         let (down, up) = body.as_ref().map_or((down, up), |b| { let (d, u) = b.long(); (d.max(0.22 + 0.42 * way) * skill, u * skill) });
-        Reach { put: put.is_some(), t: 0.0, down: if put.is_some() { down * hard } else { down }, up: if put.is_some() { up } else { up * hard }, bend, snatch: false, step: if bend[0] > 0.22 && !two { Some(k) } else { None }, spot, from, me: (Vec2::ZERO, l.way), live: s.stage.world_mode, body, h }
+        Reach { put: put.is_some(), t: 0.0, down: if put.is_some() { down * hard } else { down }, up: if put.is_some() { up } else { up * hard }, bend, pass: None, step: if bend[0] > 0.22 && !two { Some(k) } else { None }, spot, from, me: (Vec2::ZERO, l.way), live: s.stage.world_mode || put.is_none() && !two, body, h }
     }
 
     // ---- where something is carried: the thing, and the wrists for it
@@ -1627,10 +1661,18 @@ impl Act {
         let me = v2(l.hips());
         let see = self.cam.map_or(dir(l.way), |c| v2(c.1).normalize_or(dir(l.way)));
         let most = self.high + self.size.hip + self.size.trunk + self.size.arm + 0.12;
+        let fast = s.mover.as_ref().map_or(0.0, |m| m.speed());
+        let soon = 0.35 * fast;
+        let on = if fast > 1.8 { self.keys } else { Vec2::ZERO };
         let score = |p: Vec3| {
             let d = v2(p) - me;
             let r = d.length();
-            if r > 1.9 || p.y < self.high - 0.7 || p.y > most { f32::MAX } else { r + 0.9 * (1.0 - d.normalize_or_zero().dot(see)) }
+            // (at a jog or a run nobody turns back for what lies behind them)
+            if d.dot(on) < 0.0 && r > 0.35 {
+                return f32::MAX;
+            }
+            // (the faster they go the sooner they see to it. What lies right by their feet they know of, also behind them)
+            if r > 1.9 + soon * d.normalize_or_zero().dot(dir(l.way)).max(0.0) || p.y < self.high - 0.7 || p.y > most { f32::MAX } else { r + 0.9 * (r / 0.8).min(1.0) * (1.0 - d.normalize_or_zero().dot(see)) }
         };
         // in a house: what is in the same room, not what lies behind the wall
         let here = super::super::stores::room_of(s.place, self.high);
@@ -1646,7 +1688,7 @@ impl Act {
         }
         if s.stage.world_mode {
             // what grew there: only when nothing better is at hand. What nobody could move is left out
-            for d in s.stage.debris.iter().filter(|d| v2(d.pos).distance(me) < 1.9 + d.radius) {
+            for d in s.stage.debris.iter().filter(|d| v2(d.pos).distance(me) < 1.9 + d.radius + soon) {
                 let Some(i) = s.stage.as_item(d) else { continue };
                 let heavy = goods::heft(i.kind.kg, i.shape.size(), false) > goods::Heft::Medium;
                 if heavy && i.kind.kg > s.c.traits.both() && !goods::drags(&s.c.traits, i.kind.kg, 2) {
@@ -1657,7 +1699,7 @@ impl Act {
         } else if s.stage.door.angle.abs() < 0.35 {
             all.push((score(where_is(&s.stage, Thing::Door, me)), Thing::Door));
         }
-        self.near = all.into_iter().filter(|a| a.0 < 2.3).min_by(|a, b| a.0.total_cmp(&b.0)).map(|a| a.1);
+        self.near = all.into_iter().filter(|a| a.0 < 2.3 + soon).min_by(|a, b| a.0.total_cmp(&b.0)).map(|a| a.1);
         if self.near.is_none() && s.stage.world_mode && self.hands.open().contains(&true) {
             self.near = self.firm(s, me, see).map(|f| Thing::Fixed(f.0));
         }
@@ -1720,6 +1762,25 @@ mod tests {
         }
         (off, low)
     }
+    // the farthest neck and wrists were bent, each way, and when: whatever people cannot do themselves looks broken
+    #[derive(Default)]
+    struct Bent([(f32, f32); 9]);
+    impl Bent {
+        fn see(&mut self, t: &Try, at: f32) {
+            let s = &t.sc;
+            let l = Limbs::new(&s.rig, &s.d, &s.rest, super::twin(&s.pose), 0.0);
+            for (k, v) in l.bends().iter().flat_map(|v| v.to_array()).enumerate() {
+                if v.abs() > self.0[k].0.abs() { self.0[k] = (v, at); }
+            }
+        }
+        fn fine(&self) -> bool {
+            self.0.iter().zip([60.0f32, 70.0, 36.0, 74.0, 36.0, 88.0, 74.0, 36.0, 88.0]).all(|(b, most)| b.0.abs() < most)
+        }
+        fn say(&self) -> String {
+            let n = |k: usize| format!("{:.0}@{:.2}", self.0[k].0, self.0[k].1);
+            format!("neck {} {} {}, left wrist {} {} {}, right {} {} {}", n(0), n(1), n(2), n(3), n(4), n(5), n(6), n(7), n(8))
+        }
+    }
     fn go(t: &mut Try, to: Vec2, gait: usize, secs: f32) -> (f32, f32) {
         let mut worst = (0.0f32, f32::MAX);
         for _ in 0..(secs * 10.0) as usize {
@@ -1769,6 +1830,153 @@ mod tests {
                 if !t.sc.act.said.is_empty() { println!("   said {}", std::mem::take(&mut t.sc.act.said)); }
             }
         }
+    }
+    // E pressed while they walk, jog or run, with the thing ahead, off to a side, on the ground or on a table: they take it without
+    // stopping and without having to aim, the hand is there when it closes, and they go on the way they were going
+    #[test]
+    fn hands_on_the_move() {
+        needs!(Assets);
+        let mut t = Try::new();
+        let mut bad = vec![];
+        let say = std::env::var("SAY").ok();
+        for place in ["ground", "table"] {
+            for what in ["Tin of beans", "Water bottle", "Hand axe", "Torch"] {
+                for gait in 0..3 {
+                    for aside in [0.0f32, 0.35, -0.35, 0.8, -0.8] {
+                        if place == "table" && aside.abs() < 0.7 { continue; }
+                        let me = format!("{what} {place} {gait} {aside}");
+                        if say.as_ref().is_some_and(|q| *q != me) { continue; }
+                        clear(&mut t);
+                        t.sc.stage = Default::default();
+                        t.sc.stage.on = true;
+                        t.sc.stage.items.clear();
+                        t.sc.stage.blocks.clear();
+                        t.sc.act.hands = Hands { mine: true, ..Default::default() };
+                        t.sc.stage.world_mode = place == "ground";
+                        let at = if place == "ground" { t.spot } else { Vec2::new(0.0, -8.0) };
+                        if place == "ground" { t.sc.place_world(at, 0.0) } else { t.sc.place_world_on(at, 0.0, 0.0) }
+                        t.fresh();
+                        t.go(Vec2::ZERO, None, 1, 0.3);
+                        t.go(Vec2::Y, None, gait, 1.6);
+                        let from = t.sc.place;
+                        let ahead = [1.2f32, 1.7, 2.6][gait];
+                        let p = from + Vec2::Y * ahead + Vec2::X * aside;
+                        let i = lay(&mut t, what, 1.0, 0.7);
+                        let half = t.sc.stage.items[i].shape.half();
+                        let mut y = crate::world::terrain_h(p.x, p.y) + half + 0.01;
+                        if place == "table" {
+                            y = 0.76 + half + 0.01;
+                            let (a, b) = if aside > 0.0 { (0.55, 1.35) } else { (-1.35, -0.55) };
+                            t.sc.stage.blocks.push(super::super::super::stage::Block { lo: Vec3::new(from.x + a, 0.0, p.y - 0.6), hi: Vec3::new(from.x + b, 0.76, p.y + 0.6), tint: [0.3; 3] });
+                        }
+                        t.sc.stage.items[i].at = v3(p, y);
+                        t.sc.act.log.clear();
+                        t.pops.clear();
+                        let before = t.sc.mover.as_ref().unwrap().speed();
+                        let (mut pressed, mut got, mut slow, mut least, mut off, mut free, mut jump) = (false, None::<f32>, 0.0f32, f32::MAX, 0.0f32, None::<f32>, 0.0f32);
+                        let mut was: Option<Vec3> = None;
+                        let mut bent = Bent::default();
+                        for k in 0..270 {
+                            let near = v2(t.sc.stage.items[i].at).distance(t.sc.place) < 1.75;
+                            if !pressed && near {
+                                pressed = true;
+                                use_it(&mut t.sc, None);
+                            }
+                            t.go(Vec2::Y, None, gait, 1.0 / 60.0);
+                            let clock = k as f32 / 60.0;
+                            if pressed && free.is_none() { bent.see(&t, clock - got.unwrap_or(0.0)); }
+                            let v = t.sc.mover.as_ref().unwrap().speed();
+                            let done = free.is_some_and(|f| clock > f + 0.5);
+                            if pressed && !done {
+                                least = least.min(v);
+                                if v < before.min(1.5) * 0.6 { slow += 1.0 / 60.0; }
+                            }
+                            let shown = t.sc.stage.items[i].at - t.sc.world_hips();
+                            if let Some(w) = was { if pressed && got.is_some() { jump = jump.max((shown - w).length() * 60.0); } }
+                            was = Some(shown);
+                            if t.sc.act.hands.slot(i).is_some() {
+                                if got.is_none() { got = Some(clock); }
+                                off = off.max(fits(&t).0);
+                                if free.is_none() && !t.sc.act.busy() { free = Some(clock); }
+                                if free.is_some_and(|f| clock > f + 0.6) { break; }
+                            }
+                            if say.is_some() { println!("  {clock:.2} v {v:.1} way {:.0} item {:.2?} {} {}", t.sc.mover.as_ref().unwrap().facing().to_degrees(), shown, t.sc.act.name(), t.sc.world_trace().clip); }
+                        }
+                        let pop = t.pops.iter().map(|p| p.1).fold(0.0f32, f32::max);
+                        let way = t.sc.mover.as_ref().unwrap().velocity();
+                        let ok = got.is_some() && slow < 0.05 && off < 0.03 && jump < 9.0 && pop < 12.0 && way.normalize_or_zero().y > 0.95 && bent.fine();
+                        println!("{} {me}: {before:.1} m/s, in hand after {:.2} s, free after {:.2} s, slowest {least:.1}, too slow for {slow:.2} s, hand off by {:.0} mm, thing at most {jump:.1} m/s, pops {pop:.0}, way {way:.1?} | {} {}", if ok { "  " } else { "!!" }, got.unwrap_or(f32::NAN), free.unwrap_or(f32::NAN), off * 1000.0, t.sc.act.log.join(" | "), std::mem::take(&mut t.sc.act.said));
+                        if !ok || say.is_some() { t.pops.iter().take(5).for_each(|p| println!("        {:.2} s {:.0} m/s {}", p.0, p.1, p.2)); }
+                        println!("      bent: {}", bent.say());
+                        if !ok { bad.push(me); }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} are not right: {}", bad.len(), bad.join("; "));
+    }
+    // Nobody has to stand just so: whatever is within reach is taken from there, from any side. Two things in a row are taken without a pause,
+    // and looking round meanwhile does not call it off
+    #[test]
+    fn hands_from_anywhere() {
+        needs!(Assets);
+        let mut t = Try::new();
+        let mut bad = vec![];
+        for what in ["Tin of beans", "Hand axe"] {
+            for (far, deg) in [(0.45f32, 0.0f32), (0.45, 60.0), (0.45, -60.0), (0.60, 110.0), (0.60, 180.0), (0.15, 0.0), (1.1, 30.0)] {
+                clear(&mut t);
+                t.begin("");
+                let i = lay(&mut t, what, 1.0, 0.4);
+                let p = t.sc.place + dir(t.sc.mover.as_ref().unwrap().facing() + deg.to_radians()) * far;
+                t.sc.stage.items[i].at = v3(p, crate::world::terrain_h(p.x, p.y) + t.sc.stage.items[i].shape.half() + 0.01);
+                t.go(Vec2::ZERO, None, 1, 0.3);
+                t.pops.clear();
+                let (from, t0) = (t.sc.place, t.t);
+                use_it(&mut t.sc, None);
+                let mut got = None;
+                let mut bent = Bent::default();
+                while t.t < t0 + 6.0 && (got.is_none() || t.sc.act.busy()) {
+                    t.go(Vec2::ZERO, None, 1, 1.0 / 60.0);
+                    bent.see(&t, t.t - t0);
+                    if got.is_none() && t.sc.act.hands.slot(i).is_some() { got = Some(t.t - t0); }
+                }
+                let (off, pop) = (fits(&t).0, t.pops.iter().map(|p| p.1).fold(0.0f32, f32::max));
+                let ok = got.is_some_and(|g| g < 1.9 + far) && off < 0.03 && pop < 12.0 && bent.fine();
+                println!("{} {what} {far:.2} m off at {deg:4}: in hand after {:.2} s, done after {:.2} s, went {:.2} m, hand off by {:.0} mm, pops {pop:.0} | {}", if ok { "  " } else { "!!" }, got.unwrap_or(f32::NAN), t.t - t0, t.sc.place.distance(from), off * 1000.0, t.sc.act.log.join(" | "));
+                println!("      bent: {}", bent.say());
+                t.sc.act.log.clear();
+                if !ok { bad.push(format!("{what} {far} {deg}")); }
+            }
+        }
+        for gait in 0..3 {
+            for apart in [0.7f32, 1.5, 3.0] {
+                clear(&mut t);
+                t.begin("");
+                t.go(Vec2::Y, None, gait, 1.6);
+                let from = t.sc.place;
+                let two = [(0.3f32, 1.5 + gait as f32 * 0.6), (-0.3, 1.5 + gait as f32 * 0.6 + apart)].map(|(x, y)| {
+                    let i = lay(&mut t, "Tin of beans", 1.0, 0.4);
+                    let p = from + Vec2::new(x, y);
+                    t.sc.stage.items[i].at = v3(p, crate::world::terrain_h(p.x, p.y) + t.sc.stage.items[i].shape.half() + 0.01);
+                    i
+                });
+                t.sc.act.log.clear();
+                let mut least = f32::MAX;
+                for k in 0..260 {
+                    // (E again and again, as people do, and they look round while it is under way)
+                    if k % 9 == 0 { use_it(&mut t.sc, None); }
+                    let a = if (20..50).contains(&k) { 0.5f32 } else { 0.0 };
+                    t.go(Vec2::new(a.sin(), a.cos()), None, gait, 1.0 / 60.0);
+                    if two.iter().all(|i| t.sc.act.hands.slot(*i).is_some()) { break; }
+                    least = least.min(t.sc.mover.as_ref().unwrap().speed());
+                }
+                let n = two.iter().filter(|i| t.sc.act.hands.slot(**i).is_some()).count();
+                let ok = least > 0.7 && (n == 2 || gait > 0 && apart < 2.0 && n == 1);
+                println!("{} two in a row, {apart} m apart, {}: {n} taken, slowest {least:.1} m/s | {}", if ok { "  " } else { "!!" }, ["walk", "jog", "run"][gait], t.sc.act.log.join(" | "));
+                if !ok { bad.push(format!("two {apart} {gait}")); }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("; "));
     }
     #[test]
     fn hands_shut_what_they_leave() {

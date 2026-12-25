@@ -276,7 +276,7 @@ impl Seat {
         let speed = (12.0 + alt * 0.9) * if w.fast { 6.0 } else { 1.0 };
         self.pos += (fwd * w.ahead.clamp(-1.0, 1.0) + right * w.side.clamp(-1.0, 1.0) + Vec3::Y * w.up) * speed * dt;
         // down through the surface of the sea, a lake or a river, but not into the bed
-        self.pos.y = self.pos.y.max(world::land(self.pos.x, self.pos.z).0 + 0.35);
+        self.pos.y = self.pos.y.max(downtown::ground(self.pos.x, self.pos.z) + 0.35);
     }
     // The camera of this picture, once the step has been made
     pub fn see(&mut self, sc: Option<&Scene>, dt: f32) -> Cam {
@@ -297,7 +297,7 @@ impl Seat {
             eye = self.focus - fwd * self.arm;
         }
         // over the land, and over the water too while they are above it: a look upwards does not take the camera under
-        let (bed, water) = world::land(eye.x, eye.z);
+        let (bed, water) = (downtown::ground(eye.x, eye.z), world::land(eye.x, eye.z).1);
         eye.y = eye.y.max(if self.focus.y > water { (bed + 0.25).max(water + 0.2) } else { bed + 0.25 });
         self.pos = eye;
         Cam { pos: eye, fwd: if over { self.above.fwd() } else { (self.focus - eye).normalize_or(fwd) } }
