@@ -131,7 +131,7 @@ pub(super) fn plays(s: Sim, ways: &[Ways], years: i32, say: &mut dyn FnMut(&Sim,
             loop {
                 let then = a_year(&s, (&[], &[]), &line, start + YEAR);
                 let again = line.settles(&then, start + YEAR);
-                let new: Vec<Act> = then.line.warned.iter().filter(|w| (start..start + YEAR - 1).contains(&w.1) && line.lives.iter().rev().find(|l| l.who == w.0).is_some_and(|l| ways[l.player].careful)).map(|w| Act::new((w.1 + 1).min(w.2), w.0, What::Heeds)).filter(|a| !heeds.contains(a)).collect();
+                let new: Vec<Act> = then.line.warned.iter().filter(|w| !w.tried && (start..start + YEAR - 1).contains(&w.warns) && line.lives.iter().rev().find(|l| l.who == w.who).is_some_and(|l| ways[l.player].careful)).map(|w| Act::new((w.warns + 1).min(w.day), w.who, What::Heeds)).filter(|a| !heeds.contains(a)).collect();
                 if !new.is_empty() {
                     heeds.extend(new);
                     continue 'year;

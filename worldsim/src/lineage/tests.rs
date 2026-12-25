@@ -331,6 +331,33 @@ fn a_child_grows_up_first_and_has_all_of_it() {
     let own = a_year(&s, (&[], &[]), &line, start + 1).purse_on(k, start);
     assert!(k != l[0] || own >= e.purse - 1e-3, "of {} only {own} is left", e.purse);
 }
+// Nobody who is played dies out of the blue: it can be seen days before, on every one of those mornings, and something can be done about it
+#[test]
+fn there_is_a_warning() {
+    let mut s = world();
+    let (mut line, p) = begins(&s, s.now() + YEAR);
+    let (was, e) = loop {
+        let was = s.clone();
+        s = the_year(&s, (&[], &[]), &mut line);
+        if let Some(e) = s.line.ends.last() { break (was, e.clone()) }
+        assert!(s.age(p, s.now()) < 110.0, "they never die");
+    };
+    let year = |line: &Line, day: i32| a_year(&was, (&[], &[]), line, day);
+    let sign = year(&line, e.day).halts(p, was.now() + YEAR).into_iter().find(|h| h.text.starts_with("Take care"));
+    println!("{} dies on day {} of the year, {sign:?}", s.called(p), e.day - s.now());
+    let from = sign.map_or(s.now(), |h| h.day);
+    assert!(e.day >= from + 2 || from == s.now());
+    for d in [from, e.day - 1, e.day] {
+        assert!(d < from || year(&line, d).signs(d).any(|o| o.who == p && !o.tried), "nothing can be seen {} days before", e.day - d);
+    }
+    assert!(!year(&line, e.day + 1).signs(e.day + 1).any(|o| o.who == p));
+    // ---- it helps, or it does not: either way it is known the next day, and they are told so
+    line.now[0] = Now::Plays(p);
+    line.does(Act::new(e.day, p, What::Heeds));
+    let then = year(&line, e.day + 1);
+    assert!(then.line.said.is_empty(), "{:?}", then.line.said);
+    assert_eq!(then.all[p as usize].died == e.day, then.signs(e.day).any(|o| o.who == p && o.tried));
+}
 #[test]
 fn nobody_is_left_and_somebody_is_born() {
     let a = somebody();

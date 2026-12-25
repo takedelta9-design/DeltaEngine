@@ -154,7 +154,7 @@ impl<'a> Game<'a> {
             o[0] = format!("Done. {} {}; you have {}.", if now > purse { "You got" } else { "It cost" }, crowns((now - purse).abs() * CROWNS), crowns(now * CROWNS));
         }
         if a.what == What::Heeds {
-            o[0] = if self.then.warned(p) { "You do what you can. It does not get better.".into() } else { "You see to it, and it passes.".into() };
+            o[0] = if self.then.signs(self.today).any(|x| x.who == p) { "You do what you can. It does not get better.".into() } else { "You see to it, and it passes.".into() };
         }
         let heirs: Vec<u32> = self.heirs().iter().map(|h| h.who).collect();
         if !matches!(a.what, What::Dies(_)) && (heirs.first() != self.after.first() || matches!(a.what, What::Names(_))) {
@@ -314,7 +314,7 @@ impl<'a> Game<'a> {
         }
         let (at, of) = s.rank(p);
         o.push(format!("In all: {}.", s.stands_there(s.riches(p), at, of)));
-        for x in self.then.line.omens.iter().filter(|x| x.who == p && x.warns <= self.today) {
+        for x in self.then.signs(self.today).filter(|x| x.who == p) {
             o.push(format!("Take care: {} {}.{}", self.then.first_name(p), x.sign(), if x.tried { "" } else { " (heeds)" }));
         }
         o.push(self.after_line());

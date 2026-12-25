@@ -63,7 +63,7 @@ pub struct Books {
     wear: Vec<f32>,                // and how worn each house was
     at: i32,                       // the first day of which nothing has happened yet
     odd: f64,                      // money that came from nowhere or went nowhere while something was done
-    warned: Vec<(u32, i32, i32)>,  // who has had a warning, since when, and until when there is time
+    warned: Vec<Omen>,             // all there were this year, also those that have come true: whoever looks at a day in spring knows nothing of autumn
 }
 keep_one_of!(Goes: Will, Partner, Children, Law, Nobody);
 keep!(Omen { who, warns, day, cause, what, tried });
@@ -121,8 +121,9 @@ impl Sim<'_> {
         if !self.warned(p) {
             let lead = lead(cause);
             let day = day.max(self.line.at + lead);
-            self.line.omens.push(Omen { who: p, warns: day - lead, day, cause, what, tried: false });
-            self.line.warned.push((p, day - lead, day));
+            let o = Omen { who: p, warns: day - lead, day, cause, what, tried: false };
+            self.line.warned.push(o.clone());
+            self.line.omens.push(o);
         }
         true
     }
@@ -137,7 +138,7 @@ impl Sim<'_> {
         l.wear.clear();
         l.purses.clear(); // (until it is written down below what everybody has, whatever moves was there from the first day on)
         l.odd = 0.0;
-        l.warned = l.omens.iter().filter(|o| !o.tried).map(|o| (o.who, o.warns, o.day)).collect();
+        l.warned = l.omens.clone();
         l.todo = l.acts.iter().filter(|a| (start..start + YEAR).contains(&a.day)).copied().collect();
         l.todo.reverse();
         l.todo.sort_by_key(|a| std::cmp::Reverse((a.cut(), a.day))); // (what is said first of a day comes first)

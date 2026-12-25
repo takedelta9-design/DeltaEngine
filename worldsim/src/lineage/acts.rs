@@ -439,9 +439,11 @@ impl Sim<'_> {
             Cause::Age => (lerp(0.30, 0.55, late) - (self.age(p, day) - 70.0).max(0.0) * 0.015).max(0.05),
         };
         let luck = self.dice(0x4eed, self.key(p), o.day).f() < help;
-        self.line.omens[i].tried = true;
-        if luck {
-            self.line.omens.remove(i);
+        let o = Omen { tried: true, ..self.line.omens.remove(i) };
+        self.line.warned.retain(|w| (w.who, w.day) != (p, o.day));
+        if !luck {
+            self.line.warned.push(o.clone());
+            self.line.omens.push(o);
         }
         Ok(())
     }

@@ -154,8 +154,8 @@ impl Line {
 }
 impl Sim<'_> {
     // who is threatened on that day, and what can be seen of it
-    fn signs(&self, day: i32) -> Vec<(u32, &'static str)> {
-        self.line.omens.iter().filter(|o| (o.warns..=o.day).contains(&day)).map(|o| (o.who, o.sign())).collect()
+    pub(super) fn signs(&self, day: i32) -> impl Iterator<Item = &Omen> {
+        self.line.warned.iter().filter(move |o| (o.warns..=o.day).contains(&day))
     }
     // who comes after somebody, as things stand
     pub(super) fn after(&self, p: u32, day: i32) -> Vec<Heir> {
@@ -262,7 +262,7 @@ impl Played {
         let land = Land::read(&self.living.dir, &self.living.library).ok()?;
         let was = Sim::again(&land, &self.living.kept)?;
         let then = until(&was, (&self.living.deeds, &self.living.falls), &mut self.line, today);
-        let m = Morning { signs: then.signs(today), refused: then.line.said.clone() };
+        let m = Morning { signs: then.signs(today).map(|o| (o.who, o.sign())).collect(), refused: then.line.said.clone() };
         Some((self.living.book_of(&was, then, today)?, m))
     }
     // who would come after them if they died today, the first of them first. Nobody: everything would be lost

@@ -131,9 +131,8 @@ impl Sim<'_> {
             let own = t.text.contains(" was born") || t.text.contains(" went under");
             Stop { day: t.day, who: p, loud: t.weight >= 0.55, text: if own { t.text } else { t.text.strip_prefix("was ").map_or(format!("You {}", t.text), |t| format!("You were {t}")) }.replace("their own", "your own").replace("lost her ", "lost your ").replace("lost his ", "lost your ") }
         }).collect();
-        for w in self.line.warned.iter().filter(|w| w.0 == p && (from..=end).contains(&w.1)) {
-            let sign = self.line.omens.iter().find(|o| (o.who, o.day) == (w.0, w.2)).map(|o| o.sign());
-            o.extend(sign.map(|s| Stop { day: w.1, who: p, loud: true, text: format!("Take care: {} {s}", self.first_name(p)) }));
+        for w in self.line.warned.iter().filter(|w| w.who == p && !w.tried && (from..=end).contains(&w.warns)) {
+            o.push(Stop { day: w.warns, who: p, loud: true, text: format!("Take care: {} {}", self.first_name(p), w.sign()) });
         }
         // (nobody sleeps through that: they need work, or something to sell)
         if self.purse_on(p, from) >= BROKE {
