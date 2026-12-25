@@ -16,6 +16,7 @@ struct U {
     surface: vec4<f32>,     // pores, freckling, flush, sheen
     body_detail: vec4<f32>, // veins, sun, lines, down
     fiber: vec4<f32>,       // roots, gloss, flyaways, variation
+    under: array<vec4<f32>, 2>, // the underwear, the briefs and the band: 1 cut small, 2 none; its colour
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var shadow: texture_depth_2d;
@@ -473,11 +474,26 @@ fn beads(b: vec3<f32>) -> f32 {
 // the plain layer everybody has on: the numbers are those of human.rs BASE_LAYER, on the body as it was modelled
 const BASE_LAYER: array<f32, 7> = array<f32, 7>(-0.07, 0.12, 0.23, 0.6, 0.29, 0.43, 0.165);
 const BASE_COLOUR: vec3<f32> = vec3<f32>(0.10, 0.10, 0.11);
-fn base_layer(b: vec3<f32>, woman: bool) -> bool {
+// Cut small it is what is left under clothes that leave more of the skin free: high at the legs, low at the waist, only in front on the chest.
+// 0: skin, 1: the briefs, 2: the band
+fn base_layer(b: vec3<f32>, woman: bool) -> u32 {
+    if (u.under[0].x > 1.5) { return 0u; }
     let x = abs(b.x);
     let briefs = b.y >= BASE_LAYER[0] + BASE_LAYER[3] * max(x - 0.02, 0.0) && b.y <= BASE_LAYER[1] && x < BASE_LAYER[2];
     let band = woman && b.y >= BASE_LAYER[4] && b.y <= BASE_LAYER[5] && x < BASE_LAYER[6];
-    return briefs || band;
+    let low = b.y >= BASE_LAYER[0] + 2.2 * max(x - 0.03, 0.0) && b.y <= 0.055 && x < BASE_LAYER[2];
+    let front = woman && b.y >= 0.31 && b.y <= 0.415 && x < 0.145 && b.z > 0.0;
+    if (select(briefs, low, u.under[0].x > 0.5)) { return 1u; }
+    if (select(band, front, u.under[1].x > 0.5)) { return 2u; }
+    return 0u;
+}
+// Without any the body is as plain there as a mannequin's: how much (0..1) of the skin's own picture and relief is left out
+fn plain(b: vec3<f32>) -> f32 {
+    if (u.under[0].x < 1.5) { return 0.0; }
+    let x = abs(b.x);
+    let low = (1.0 - smoothstep(0.02, 0.07, b.y)) * (1.0 - smoothstep(0.0, 0.03, x - 0.045 - max(b.y + 0.05, 0.0) * 0.5)) * smoothstep(-0.16, -0.12, b.y);
+    let high = smoothstep(0.28, 0.31, b.y) * (1.0 - smoothstep(0.40, 0.44, b.y)) * (1.0 - smoothstep(0.13, 0.16, x)) * step(0.0, b.z);
+    return max(low, high);
 }
 @fragment
 fn fs_body(v: V) -> Out {
@@ -500,13 +516,19 @@ fn fs_body(v: V) -> Out {
     let lpy = length(py);
     let foot = max(lpx, lpy);                    // metres per pixel
     var o: Out;
-    if (base_layer(v.b, u.skin.y < 0.5)) {
+    let cover = base_layer(v.b, u.skin.y < 0.5);
+    if (cover > 0u) {
         let l = lit(v.p, n, v.clip.xy);
         let e = key_c(v.p) * max(dot(n, u.key.xyz), 0.0) * (l * 0.3183099) + soft(v.p, n);
-        o.shine = vec4<f32>(e * BASE_COLOUR, 1.0);
+        o.shine = vec4<f32>(e * u.under[cover - 1u].yzw, 1.0);
         o.glow = vec4<f32>(0.0);
         o.alb = vec4<f32>(0.0, 0.0, 0.0, dist);
         return o;
+    }
+    let bare = plain(v.b);
+    if (bare > 0.0) {
+        // (the skin round about, evened out)
+        alb = mix(alb, textureSampleLevel(tex, smp, v.uv, 8.0).rgb, bare);
     }
     // relief: creases and veins from the photograph, pores from noise
     let h0 = lum(alb);
@@ -529,6 +551,7 @@ fn fs_body(v: V) -> Out {
     if (u.surface.x > 0.0) {
         dh += (1.9 * u.surface.x) * vec2<f32>(relief(v.b + bx, at, foot).x - r0.x, relief(v.b + by, at, foot).x - r0.x);
     }
+    dh *= 1.0 - bare;
     alb = colour(alb, v.b, at, r0.y * (1.8 * u.surface.x), foot);
     let lpxy = vec2<f32>(lpx, lpy);
     let lim = 0.55 * lpxy;

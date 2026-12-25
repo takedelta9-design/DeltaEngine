@@ -8,6 +8,8 @@ mod country;
 mod landmarks;
 mod walls;
 mod downtown;
+mod facades;
+mod plans;
 mod kit;
 mod stands;
 mod streets;
