@@ -1,6 +1,8 @@
 // A picture of the world, and what the eye that sees it has for itself. All the rest of the renderer (main.rs) belongs to the world: its trees,
-// houses, people, textures and programs, and everything that is made anew for every picture. The rule for what goes where: what one picture leaves
+// houses, people and textures, and everything that is made anew for every picture. The rule for what goes where: what one picture leaves
 // behind for the next one of the same eye is here. View is what comes and goes with the size of the picture, Here what goes with the place.
+// Not there yet, and in Renderer although they follow the one eye there is: the window of the forest, the far maps of the land, the map of what
+// hides trees, the rays, the treetops, and which fields and yards are drawn. A second eye needs its own of each.
 use super::*;
 use std::cell::{Cell, RefCell};
 

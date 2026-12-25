@@ -1,17 +1,29 @@
 # A folder in which the whole game can be drawn without the files that are not in the repository (README.md): plain trees, one plant, stones and branches,
 # grounds of one colour each. For the software driver (Linux: mesa-vulkan-drivers): it shows whether a change to the renderer changes the picture.
-#   python3 tools/dev/standin.py <folder> <world>     <world>: a finished one (worlds/<seed>); its trees and plants get their stand-ins
+#   python3 tools/dev/standin.py <folder> <world>     <folder>: an empty one; <world>: a finished one (worlds/<seed>); its trees and plants get their stand-ins
 #   cd <folder>; WORLD=<world> treeworld still 10     (NO_PROPS, NO_FLORA and all other switches as ever)
+# The driver as Mesa delivers it is not enough: it allows storage buffers of 128 MB (maxStorageBufferRange), the list of all trees has 144 MB, and the
+# game ends while it loads. It takes a driver that reports at least 150994944 there; llvmpipe itself can do it.
 import json, os, struct, sys
 import numpy as np
 OUT, WORLD = sys.argv[1], sys.argv[2]
+# never over the real files: they are not in git and nobody could bring them back
+MARK = os.path.join(OUT, '.standin')
+if any(os.path.lexists(os.path.join(OUT, d)) for d in ('assets', 'library')) and not os.path.exists(MARK):
+    sys.exit(f'{OUT} has an assets or a library that did not come from here: give an empty folder')
+os.makedirs(OUT, exist_ok=True); open(MARK, 'w').close()
 rng = np.random.default_rng(7)
+def place(name):  # (nor through a link that leads out of the folder)
+    p = os.path.join(OUT, name); d = os.path.realpath(os.path.dirname(p))
+    if os.path.commonpath([d, os.path.realpath(OUT)]) != os.path.realpath(OUT): sys.exit(f'{p} leads out of {OUT}, to {d}: nothing is written there')
+    os.makedirs(d, exist_ok=True); return p
 def put(name, data):
-    p = os.path.join(OUT, name); os.makedirs(os.path.dirname(p), exist_ok=True)
+    p = place(name)
+    if os.path.islink(p): os.remove(p)
     with open(p, 'wb') as f: f.write(data if isinstance(data, bytes) else data.tobytes())
 def same(a, b):  # a second name for the same bytes
-    a, b = os.path.join(OUT, a), os.path.join(OUT, b); os.makedirs(os.path.dirname(b), exist_ok=True)
-    if os.path.exists(b): os.remove(b)
+    a, b = place(a), place(b)
+    if os.path.lexists(b): os.remove(b)
     os.link(a, b)
 def grain(n, k):  # noise that repeats, 0..1
     a = rng.random((k, k)); i = np.arange(n) * k / n; j = i.astype(int); f = i - j; f = f * f * (3 - 2 * f); g = (j + 1) % k
