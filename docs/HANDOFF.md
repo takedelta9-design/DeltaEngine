@@ -50,8 +50,8 @@ execution; the core of the family line counts as groundwork; two players on a ca
 |---|---|
 | `claude/wizardly-bell-sn1vab` f9f96dd | the tested base: `main` c6ec58b, zombies out, renderer for two views, streets, growing city, houses. Game 298 passed, 0 failed (72 SKIPPED for want of files or a card); sim 36/36; world 1890 36/36 |
 | `claude/city-joined` | the base and all parts below joined. **It compiles (game and worldsim, with tests); no suite has run on it as a whole. Start here** |
-| `claude/city-maker-5` | clean-up. sim 36/36, world 1890 36/36 on 324b6f8; world 2026 not finished |
-| `claude/city-old-games` | old saved games (below), see `docs/handoff/maker.md` for how far it is |
+| `claude/city-maker-5` | clean-up. sim 36/36, world 1890 36/36 on 324b6f8; world 2026 was made, its tests stopped after 12 of 36 (those passed): not a pass |
+| `claude/city-old-games` | f6ee50d: old saved games (below). Compiles, **no test of it has run. Not in `city-joined`**: it conflicts there in `src/main.rs` and `src/saves.rs` with two players (keep `me.world_key`, put `people` into `Save::line` and `text`), and `strangers` and `settle` do not know the second player yet |
 | `claude/city-shops` | walk-in shops in the new city, one table of years, painted doors beside the real ones mended. In work: **its shops test fails at shop 200 of 1960**, suites not run |
 | `claude/city-views-2` | two views. Game 300 passed, 0 failed (74 SKIPPED) on afb928b; the comparison of the one-player picture with the base was not done |
 | `claude/city-views-players`, then `claude/city-views-speed` | two players, then speed.bat. **Players: 15 of 95 tests failed on an older state (24ca73c), never compared with the base; `two_live_in_a_town` still fails.** Speed: only compiled |
@@ -68,7 +68,7 @@ rooms that was taken back.
    remove the links first, then the folder, or the real files go.
 2. Finish the four parts, see `docs/handoff/`. First run the whole game suite on the base f9f96dd and on `claude/city-joined` on the PC and compare: with the real files more
    tests run than in the cloud, and what already fails on the base is not the fault of a part. Then the line test, shops, two players.
-3. Old saved games. `people.bin` goes from form PEO4 to PEO6, so old worlds get new people, and saves name people and houses only by number. Wanted: the game still
+3. Old saved games (`claude/city-old-games`). It also mends a fault in f9f96dd and `city-joined`, found by reading: the first start of a world from before the city shows no city, the second one should. `people.bin` goes from form PEO4 to PEO6, so old worlds get new people, and saves name people and houses only by number. Wanted: the game still
    loads; person, belongings, time and land stay; the people one knew and what one did there are forgotten, one line says so; a copy of the old file stays; no
    crash with numbers past the end. The user was told this and has not objected.
 4. What only the PC can show: the 72 tests that say SKIPPED in the cloud; speed on the real card (AMD RX 7700S, 8 GB) for one and two players in the city of
