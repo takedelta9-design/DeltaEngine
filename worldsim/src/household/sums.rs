@@ -76,7 +76,7 @@ pub fn count(l: &mut Life, days: i32) -> Sums {
             let by: [f32; 16] = std::array::from_fn(|k| (q.spent[k] - was[k]) / 60.0);
             (0..16).for_each(|k| s.hours[k] += by[k]);
             s.slept.push(by[0]);
-            if let Some((w, _)) = q.job.as_ref().filter(|_| q.ill.is_none()) {
+            if let Some((w, _)) = q.job.as_ref().filter(|_| q.skip < l.now - DAY) {
                 let into = if w.shift.on(l.now.div_euclid(DAY) - 1).is_some() { worked += 1; s.missed += (by[1] < 2.0) as usize; &mut s.works } else { off += 1; &mut s.free };
                 (0..16).for_each(|k| into[k] += by[k]);
             }

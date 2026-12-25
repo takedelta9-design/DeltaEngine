@@ -48,8 +48,8 @@ pub const SKILL: usize = 200; // "skill.cooking"
 
 // what the program itself has to know about it; everything else is plain
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum As { Plain, Sleep, Cook, Eat, Shop, Mend, Way, Work, Wait, Idle, Bed }
-const ASES: [(&str, As); 10] = [("sleep", As::Sleep), ("cook", As::Cook), ("eat", As::Eat), ("shop", As::Shop), ("mend", As::Mend), ("way", As::Way), ("work", As::Work), ("wait", As::Wait), ("idle", As::Idle), ("bed", As::Bed)];
+pub enum As { Plain, Sleep, Cook, Eat, Shop, Mend, Way, Work, Wait, Idle }
+const ASES: [(&str, As); 9] = [("sleep", As::Sleep), ("cook", As::Cook), ("eat", As::Eat), ("shop", As::Shop), ("mend", As::Mend), ("way", As::Way), ("work", As::Work), ("wait", As::Wait), ("idle", As::Idle)];
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Each { Home, Room, Person, Pair, Single, Bath, Child }
 const EACHES: [(&str, Each); 7] = [("home", Each::Home), ("bedroom", Each::Room), ("person", Each::Person), ("pair", Each::Pair), ("single", Each::Single), ("bath", Each::Bath), ("child", Each::Child)];
@@ -151,6 +151,7 @@ pub struct Card {
     pub price: f32,
     pub lasts: f32,    // years
     pub breaks: f32,   // how often in a year
+    pub missed: f32,   // how much is given to have it mended when it is
     pub good: f32,     // what the best one gives more than the cheapest
     pub at: Vec<usize>, // the kinds of business that are one
     pub people: f32,   // or: every town of that size has one
@@ -403,7 +404,7 @@ impl Cards {
                 looks: p.text("looks", !town, b), about: p.text("about", true, b), town, at, people, own, anywhere, shut,
                 room: if town { 0 } else { p.one("room", &ROOMS, b).unwrap_or(0) }, each: if !town && p.v.get("each").is_some() { p.one("each", &EACHES.map(|e| e.0), b).map_or(Each::Home, |i| EACHES[i].1) } else { Each::Home },
                 from: p.num("from", Some(0.0), 0.0, 1.0, b), love: p.some("love", &TRAITS, -1.0, 1.0, b), shares: p.num("shares", Some(1.0), 0.0, 1.0, b), price: p.num("price", if town { Some(0.0) } else { None }, 0.0, 5000.0, b),
-                lasts: p.num("lasts", if town { Some(99.0) } else { None }, 0.1, 99.0, b), breaks: p.num("breaks", Some(0.0), 0.0, 6.0, b), good: p.num("good", Some(0.0), 0.0, 1.0, b), offers: first..c.offers.len(), name,
+                lasts: p.num("lasts", if town { Some(99.0) } else { None }, 0.1, 99.0, b), breaks: p.num("breaks", Some(0.0), 0.0, 6.0, b), missed: p.num("missed", Some(0.5), 0.0, 5.0, b), good: p.num("good", Some(0.0), 0.0, 1.0, b), offers: first..c.offers.len(), name,
             };
             p.end(b);
             c.all.push(k);
@@ -412,6 +413,19 @@ impl Cards {
             c.offers[i].then = c.by.get(t).copied();
             if c.offers[i].then.is_none() {
                 bad.push(format!("{}: `then` is `{t}`, but nothing is called so", c.offers[i].id));
+            }
+        }
+        // what would stop the program in the first home that is a little different, or keep somebody at it for good
+        for (k, o) in c.offers.iter().enumerate() {
+            if o.tends != [0.0; 4] && (c.all[o.card].town || c.all[o.card].each != Each::Child) {
+                bad.push(format!("{}: only a thing with \"each\": \"child\" can tend one", o.id));
+            }
+            let (mut next, mut n) = (o.then, 0);
+            while let Some(x) = next.filter(|x| *x != k && n < 9) {
+                (next, n) = (c.offers[x].then, n + 1);
+            }
+            if next.is_some() {
+                bad.push(format!("{}: `then` leads back to where it began, and nobody would ever get away from it", o.id));
             }
         }
         // what the program cannot do without

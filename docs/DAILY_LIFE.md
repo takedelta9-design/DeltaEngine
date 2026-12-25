@@ -66,6 +66,7 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 | `from` | only homes that are at least so well off, 0 to 1. One in ten is below 0.2, half of all are below about 0.45, one in ten is above 0.65 | 0 |
 | `love` | who has one more often: a character, see `draw` | nobody |
 | `price`, `lasts`, `breaks` | crowns (a month's pay is about 500, a loaf 2); years; how often in a year it breaks | the first two are needed |
+| `missed` | how much it is missed while it is broken. 0.5: whoever can does it themselves some time; 2.5 (a fridge): most have somebody come for 9 crowns; 3.5 (a toilet): everybody | 0.5 |
 | `good` | how much more the best one gives than the cheapest | 0 |
 | `at` | place: the kinds of business that are one, by their name in the books: `["Shop"]` | |
 | `people` | place: every town has one for so many people | |
@@ -93,15 +94,15 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 | `join` | so many others can do it along | nobody |
 | `costs` | crowns, each time | 0 |
 | `strain` | how hard on the body, 0 to 1. Makes hungry, sweaty and tired | 0 |
-| `noise` | how loud, 0 to 1 | 0 |
+| `noise` | how loud, 0 to 1. Nobody hears it yet | 0 |
 | `shuts` | nobody else can use the room meanwhile | |
 | `whole` | it cannot be broken off | |
 | `runs` | the thing goes on by itself for so many minutes, and what it adds to the home comes only then | |
-| `outside` | not at home: small children cannot be left alone for it | |
+| `outside` | out of doors, also with a thing at home (the bin): small children cannot be left alone for it, and nobody takes one along who is asleep | |
 | `kids` | small children can come along; at home: the children eat along; with `tends`: brothers and sisters get some of it too | |
 | `age` | from which age to which, `[18, 120]` | every grown-up |
 | `tends`, `ages` | what a child gets of it (`food`, `sleep`, `wash`, `company`), and how old the child may be. The card's `each` has to be `child` | |
-| `then` | what it leads to: the `id` of another offer, which comes right after it | |
+| `then` | what it leads to: the `id` of another offer, which comes right after it. Not back to itself | |
 | `what` | what it can be this time, a list: `{ "name": "a beef stew", "takes": 1.7, "hard": 0.4, "good": 0.8, "groceries": 1.3 }`. Only the name is needed. Everybody has favourites | |
 | `feel` | a mood that comes of it: `{ "by": 0.09, "hours": 5, "says": "ran, and feels ten years younger" }`, and `p` if it does not come every time. 0.05 is a small pleasure, 0.2 the best of the week | |
 | `wrong` | what can go wrong, a list: `p` how likely, `says` what happened ("burnt the food"), `feel` and `hours` the mood, `gives` and `home` as above, `breaks` the thing is broken now, `more` | |
@@ -113,7 +114,7 @@ One file for each thing or place in `worldsim/life/`, called like the thing, wit
 other needs; `skill.cooking` and the others; `home.people`, `home.children`, `home.others` (who is at home as well), `home.groceries` and the other stocks,
 `home.meals` (portions of something cooked).
 
-A mistake in a card is told in words when anything is built or run with it: which file, which word, what is allowed there.
+A mistake in a card is told in words as soon as the program or its tests run with it (not when it is built): which file, which word, what is allowed there.
 
 ## How to write a good one
 
@@ -126,6 +127,14 @@ A mistake in a card is told in words when anything is built or run with it: whic
 4. Tell something with `what`, `feel` and `wrong`. "Reads" is a number, "reads a history of the harbour" is a person.
 5. `cargo test --release household` in `worldsim`: a month of 1,000 households. It says when people starve, stop sleeping, or when nobody or everybody uses
    the new card.
+
+## Not there yet
+
+- A year on a card: everything stands in a home of 1890 as it does today, and the working week is that of today. This comes next.
+- Money by the month: the shopping, the café and the repair are paid, but no wages come in, no rent goes out, and nobody owes.
+- Another day from the books: who lives where, works what and is ill is read once, for the first day. Illness ends when the books say so; nobody else falls
+  ill, is born, marries or dies in the days after.
+- Talking to one another, and noise.
 
 ## Beside real days
 

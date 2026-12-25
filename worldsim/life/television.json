@@ -1,6 +1,6 @@
 {
   "thing": "television", "looks": "television", "room": "living", "about": "What most evenings are made of.",
-  "price": 60, "lasts": 9, "breaks": 0.05,
+  "price": 60, "lasts": 9, "missed": 1.5, "breaks": 0.05,
   "offers": [
     {
       "id": "watch television", "says": "watches {what}", "counts": "screen", "takes": [55, 140], "usual": [[17, 25]],
