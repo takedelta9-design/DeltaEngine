@@ -157,6 +157,9 @@ impl<'a> Game<'a> {
         if (now - purse).abs() * CROWNS >= 0.5 {
             o[0] = format!("Done. {} {}; you have {}.", if now > purse { "You got" } else { "It cost" }, crowns((now - purse).abs() * CROWNS), crowns(now * CROWNS));
         }
+        if matches!(a.what, What::Works(_)) {
+            o[0] = "Done. Food, rent and bills come off your pay; what is left over gathers in the purse, little by little.".into();
+        }
         if let What::Meets(q) = a.what {
             o[0] = format!("An evening with {}, who {}.", self.who(q), knows(self.now().lives.minds.get(q as usize).map_or(0.0, |m| m.tie(p))));
         }
@@ -312,6 +315,10 @@ impl<'a> Game<'a> {
         let mut o = vec![format!("{}. {}, {}: {} in the purse{}.", date(self.today), self.who(p), s.age(p, self.today) as i32, crowns(self.then.purse_on(p, self.today) * CROWNS), if q.job == NONE { ", no work".into() } else if s.firms[q.job as usize].owner == p { format!(", leads {} ({})", s.firm(q.job), q.job) } else { format!(", works at {} ({})", s.firm(q.job), q.job) })];
         let h = &s.homes[q.home as usize];
         o.push(format!("You live in {}, {}{}.", s.places[h.place as usize].name, if h.owner == p { "in your own house".into() } else if h.owner == NONE { "in a house of the parish".into() } else if h.owner == q.partner { format!("in the house of {}", self.who(h.owner)) } else { format!("in a house of {}, for {} a year", self.who(h.owner), crowns(h.rent * CROWNS)) }, match h.who.len() { 1 => ", alone".into(), 2 => ", with one other".into(), n => format!(", with {} others", n - 1) }));
+        // (or it looks as if nobody paid them)
+        if q.job != NONE && q.purse * CROWNS < 100.0 {
+            o.push("Food, rent and bills come off your pay, and there is hardly anything left over. Whatever is gathers in the purse, little by little.".into());
+        }
         if q.partner != NONE || !q.kids.is_empty() {
             let kids: Vec<String> = q.kids.iter().filter(|k| s.all[**k as usize].died == ALIVE).map(|k| format!("{} {}", self.then.first_name(*k), s.age(*k, self.today) as i32)).collect();
             o.push(format!("Family: {}{}.", if q.partner != NONE { format!("married to {}", self.who(q.partner)) } else { "not married".into() }, if kids.is_empty() { String::new() } else { format!(", children: {}", kids.join(", ")) }));
