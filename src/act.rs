@@ -87,7 +87,7 @@ struct Reach {
     from: Vec3,          // the way the hand comes
     me: (Vec2, f32),     // where they stand for it, and face
     live: bool,          // the recorded stop goes on underneath: they reach for it while they come to a stand
-    snatch: bool,        // on the move: the legs walk on past it
+    pass: Option<Pass>,  // on the move: the legs go on past it
     body: Option<Take>,  // how somebody recorded goes down for it
     h: Held,
 }
@@ -287,6 +287,15 @@ enum Do {
 }
 const OFF: f32 = 0.45; // so much of the way up again they stay where they are; from then on they may walk off
 const PUSH: f32 = 0.80; // seconds until they walk into the door they push
+const GRIP: f32 = 0.13; // seconds a hand takes to close
+const CATCH: f32 = 0.06; // and in passing
+// How they walk past something to take it on the way
+#[derive(Clone, Copy)]
+struct Pass {
+    by: Vec2,  // the place beside it
+    way: Vec2, // and the way they go there
+    pace: f32, // no faster than that when the hand closes, m/s
+}
 // What they have just done that can be heard. It is noted where it happens; sound.rs reads it once a picture
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Deed {
@@ -349,7 +358,9 @@ impl Deeds {
 pub struct Act {
     pub deeds: Deeds,
     pub guard: bool, // the player wants the hands up (the fighting stance)
+    eager: f32, // E was pressed a moment too early: for so long it still counts
     pub ahead: Option<(Hurdle, &'static str)>, // what lies on their way, and what they do about it
+    pass: Option<Pass>, // this is how they get past what they go for
     jumps: bool, // they are about to jump over or onto what is in front of them
     again: f32, // Space was pressed while they still came down: for so long they jump again as soon as they stand
     leap: f32, // Space was pressed before something big: for so long they jump at it as soon as they are near enough
@@ -523,7 +534,10 @@ pub fn use_it(s: &mut Scene, what: Option<&str>) {
             a.take(s, t, None);
         } else {
             a.said = "nothing within reach".into();
+            a.eager = 0.45;
         }
+    } else if matches!(&a.doing, Do::Reach(r) if !r.put) {
+        a.eager = 0.8; // (the next thing, as soon as they have this one)
     }
     s.act = a;
 }
@@ -943,6 +957,45 @@ impl Act {
         }
         best.1
     }
+    // Whoever keeps walking takes it on the way, as long as one hand is enough and there is room to walk past it
+    fn pass_by(&self, s: &Scene) -> Option<Pass> {
+        let Do::Walk { then: Thing::Item(i), put: None, with, drag: false, .. } = &self.doing else { return None };
+        let (m, it) = (s.mover.as_ref()?, s.stage.items.get(*i)?);
+        let [k] = with[..] else { return None };
+        if self.air || self.low || self.keys.length() < 0.3 || self.hands.pass.is_some() || !self.hands.open()[k] || it.kind.sack().is_some() {
+            return None;
+        }
+        let kg = super::goods::weight(&s.stage.items, *i);
+        let (me, p) = (m.place(), hands::grip_of(it));
+        let (d, high) = (v2(p) - me, p.y - self.high);
+        if kg > 6.0 || !(-0.25..1.55).contains(&high) || d.dot(self.keys) < 0.0 && d.length() > 0.35 {
+            return None;
+        }
+        // Along the way the player goes, with it at their side. Only if it lies far off that way they turn towards it first
+        let u = self.keys.normalize_or(dir(m.facing()));
+        let way = if d.length() < 0.8 || d.normalize_or_zero().dot(u) > 0.35 { u } else { d.normalize_or(u) };
+        let side = left(way) * [1.0, -1.0][k];
+        // (as little aside as will do: from the ground it takes more of the arm)
+        let (now, most) = (d.dot(side), if high < 0.55 { 0.46 } else { 0.86 });
+        let mut off = [0.26f32, 0.32, 0.38, 0.44, 0.50, 0.56, 0.62, 0.68, 0.74, 0.80, 0.86];
+        // (farther in on a table it takes a long arm: only where nothing nearer is free)
+        let far = |r: f32| (r - now.clamp(0.26, 0.62)).abs();
+        off.sort_by(|a, b| far(*a).total_cmp(&far(*b)));
+        let by = off.into_iter().filter(|r| *r <= most).map(|r| v2(p) - side * r).find(|q| Act::free(&s.stage, me, *q, self.high) && s.stage.out(*q + way * 0.30, self.high, R - 0.02).length() < 0.02)?;
+        Some(Pass { by, way, pace: if kg > 2.5 { 1.3 } else if high < 0.55 { 2.1 } else { 3.1 } })
+    }
+    // the legs for that: there, not faster than they can take it, and not faster than the player wants to go
+    fn past(p: &Pass, me: Vec2, facing: f32, w: &Want) -> Want {
+        // (nobody turns back for it)
+        let to = p.by - me;
+        let to = to - p.way * to.dot(p.way).min(0.0);
+        let left = to.dot(p.way).max(0.0);
+        let go = (to + p.way * 0.35).normalize_or(p.way);
+        let bend = wrap(yaw_of(v3(go, 0.0)) - facing).abs();
+        let most = (p.pace + 2.0 * (left - 0.7).max(0.0)).min(if bend > 0.9 { 1.3 } else { 9.0 });
+        let (gait, much) = if w.gait == 0 || most < 1.6 { (0, 1.0) } else if w.gait == 2 && most > 4.5 { (2, 1.0) } else { (1, (most / 3.1).clamp(0.55, 1.0)) };
+        Want { go: go * much, face: None, gait, exact: false }
+    }
     fn go_to(&mut self, s: &Scene, t: Thing, put: Option<At>, with: Vec<usize>, drag: bool) {
         let Some(m) = &s.mover else { return };
         let me = m.place();
@@ -981,6 +1034,11 @@ impl Act {
                         let e = hands::Edge::near(&s.stage.items[i], me, d)?;
                         let q = e - d * 0.40;
                         return (me.distance(q) < 0.1 || Act::free(&s.stage, me, q, self.high)).then_some(q);
+                    }
+                    // whoever can reach it from where they are stays there
+                    let r = me.distance(v2(p));
+                    if put.is_none() && (0.30..0.70).contains(&r) && p.y - self.high < 1.45 && Act::free(&s.stage, me, me, self.high) {
+                        return Some(me);
                     }
                     // a low board in front leaves no room for the knees: farther off
                     let under = if s.stage.world_mode { 0.0 } else { s.stage.top(v2(p), p.y) - self.high };
@@ -1044,6 +1102,12 @@ pub fn wish(s: &mut Scene, mut w: Want) -> Want {
     if let Some((go, face)) = super::bags::moves::legs(s) {
         w = Want { go, face, gait: 0, exact: true };
     }
+    // E came a moment too early: now it is near enough
+    if s.act.eager > 0.0 && matches!(s.act.near, Some(Thing::Item(_) | Thing::Grown(_))) && s.act.hands.open().contains(&true) && free_to_act(&s.act, s) {
+        s.act.eager = 0.0;
+        s.act.said.clear();
+        use_it(s, None);
+    }
     let w = allowed(s, w);
     s.act.jumps = hop_over(s, &w);
     let h = &s.act.hands;
@@ -1087,16 +1151,26 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
             }
         }
     }
-    match &s.act.doing {
-        Do::Reach(r) if r.snatch => {
-            if r.t < r.down {
-                // past it, on the side of the hand that takes it
-                let side = left(dir(m.facing())) * if r.h.hands[0].0 == 0 { 1.0 } else { -1.0 };
-                let to = v2(r.spot.p) - side * 0.25 + dir(m.facing()) * 0.25;
-                return Want { go: (to - me).normalize_or(dir(m.facing())), face: None, gait: 0, exact: false };
-            }
-            w.gait = if r.t < r.down + 0.10 + r.up * 0.75 { 0 } else { w.gait.min(1) };
+    let pass = s.act.pass_by(s).filter(|_| asked);
+    // they have run past it before a hand could get there: on they go
+    let was = std::mem::replace(&mut s.act.pass, pass);
+    let fast = s.mover.as_ref().is_some_and(|m| m.speed() > 1.8);
+    if let (true, true, None, Do::Walk { then: Thing::Item(i), put: None, drag: false, .. }) = (asked, was.is_some() || fast, pass, &s.act.doing) {
+        if (v2(hands::grip_of(&s.stage.items[*i])) - me).dot(was.map_or(s.act.keys, |p| p.way)) < 0.0 {
+            s.act.doing = Do::Nothing;
+            s.act.log.push("ran past it".into());
         }
+    }
+    match &s.act.doing {
+        Do::Reach(r) if r.pass.is_some() => {
+            let p = r.pass.unwrap();
+            if r.t < r.down + CATCH {
+                w = Act::past(&p, me, m.facing(), &Want { go: p.way, face: None, gait: w.gait, exact: false });
+            } else if r.t < r.down + CATCH + r.up * 0.4 {
+                w.gait = w.gait.min(1);
+            }
+        }
+        Do::Walk { .. } if asked && pass.is_some() => w = Act::past(&pass.unwrap(), me, m.facing(), &w),
         Do::Walk { to, face, .. } => {
             if !anew {
                 let d = *to - me;
@@ -1111,7 +1185,7 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
             drop = true; // the player wants something else
         }
         // (with the thing in the hand they walk on while they come up)
-        Do::Reach(r) if r.t < r.down + 0.13 + r.up * OFF => return stop(m.facing()),
+        Do::Reach(r) if r.t < r.down + GRIP + r.up * OFF => return stop(m.facing()),
         Do::Reach(_) => w.gait = w.gait.min(1),
         Do::Door(o) => {
             let d = &s.stage.door;
@@ -1824,31 +1898,34 @@ impl Act {
                 see = Some(put.map_or(where_is(&s.stage, *then, me), |p| p.p));
                 let near = me.distance(*to);
                 let turned = wrap(way - *face).abs();
-                if near < 0.45 {
+                let pass = self.pass;
+                if near < 0.45 && pass.is_none() {
                     // the last steps bring them exactly there
                     let k = 1.0 - (-dt * 3.0).exp();
                     mover.glide(((*to - me) * k).clamp_length_max(if s.stage.world_mode { 0.34 } else { 0.22 } * dt), (wrap(*face - way) * k).clamp(-0.9 * dt, 0.9 * dt));
                 }
-                if s.stage.world_mode && near < 0.40 {
+                if s.stage.world_mode && near < 0.40 && pass.is_none() {
                     // the recorded stop goes as far as it was recorded: what is too much of it is taken back, the feet stay where they tread
                     let (v, n) = (mover.velocity(), (*to - me).normalize_or_zero());
                     let past = -v.dot(n).min(0.0) + (v.dot(n) - near * 5.0).max(0.0) * -1.0;
                     mover.glide((if past > 0.0 { n * past } else { -n * (v.dot(n) - near * 5.0).max(0.0) }) * dt, 0.0);
                 }
                 let (by, off) = if s.stage.world_mode { (0.15, 0.30) } else { (0.06, 0.14) };
-                // something small, and they do not want to stop: in passing
-                if let (Thing::Item(i), None, false, 1, true) = (*then, *put, *drag, with.len(), s.stage.world_mode) {
-                    let it = &s.stage.items[i];
-                    let (d, high) = (v2(it.at) - me, it.at.y - self.high);
-                    let light = it.kind.kg < 1.6 && !it.kind.handle && it.kind.sack().is_none();
-                    if light && self.hands.pass.is_none() && self.hands.open()[with[0]] && (-0.1..0.55).contains(&high) && self.keys.length() > 0.3 && self.keys.dot(d.normalize_or_zero()) > 0.6 * self.keys.length() && mover.speed() > 0.9 && (0.45..1.25).contains(&d.length()) && d.normalize_or_zero().dot(dir(way)) > 0.85 {
+                // they do not want to stop: in passing
+                if let (Thing::Item(i), Some(p)) = (*then, pass) {
+                    let d = v2(hands::grip_of(&s.stage.items[i])) - me;
+                    let (ahead, aside) = (d.dot(dir(way)), dir(way).perp_dot(d) * [-1.0, 1.0][with[0]]);
+                    let v = mover.speed();
+                    if v > 0.6 && ahead > -0.05 && ahead < (0.34 + 0.46 * v).min(1.5) && aside < 0.94 && (aside > 0.05 || ahead < 0.55) {
                         let mut r = self.reach(s, &l, i, None, with);
-                        (r.snatch, r.body, r.step, r.bend, r.me) = (true, None, None, [0.0; 8], (me, way));
-                        (r.down, r.up) = ((d.length() / mover.speed().clamp(1.2, 2.2)).clamp(0.40, 0.80), 0.55);
-                        self.log.push(format!("takes the {} in passing", hands::name(s, i)));
+                        (r.pass, r.body, r.step, r.bend, r.me) = (Some(p), None, None, [0.0; 8], (me, way));
+                        (r.down, r.up) = (((ahead - 0.26) / v).clamp(0.30, 0.80), 0.50);
+                        self.log.push(format!("takes the {} in passing, at {v:.1} m/s", hands::name(s, i)));
                         next = Some(Do::Reach(Box::new(r)));
                     }
                 }
+                // (one hand finds it without all of them standing just so)
+                let easy = s.stage.world_mode || matches!(then, Thing::Item(_)) && put.is_none() && !*drag && with.len() == 1;
                 let there = near < by && turned < off && (mover.speed() < 0.30 || s.stage.world_mode);
                 // what is seen decides: hips at rest, both feet flat on the floor and not on their way somewhere
                 let quiet = [0, 1].iter().all(|k| {
@@ -1859,9 +1936,9 @@ impl Act {
                 });
                 let drift = self.shown.as_ref().map_or(0.0, |o| v2(l.hips() - (o.t[s.d.bone("upperleg01.L")] + o.t[s.d.bone("upperleg01.R")]) * 0.5).length() / dt.max(1e-4));
                 self.settle = if there { self.settle + dt } else { 0.0 };
-                let there = if s.stage.world_mode { near < 0.17 && turned < 0.35 && mover.speed() < 0.80 } else { there };
+                let there = if easy { near < 0.17 && turned < 0.45 && mover.speed() < 0.80 } else { there };
                 // (the hands may have changed since they set out: F, or a bag that arrived meanwhile)
-                let arrived = (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8);
+                let arrived = pass.is_none() && (there && (easy || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8);
                 let mut full = false;
                 if let (Thing::Item(i), true) = (*then, arrived) {
                     match (put.is_some(), self.hands.slot(i).and_then(|k| self.hands.held[k].as_ref())) {
@@ -1925,23 +2002,38 @@ impl Act {
             }
             Do::Reach(r) => {
                 r.t += dt;
-                const GRIP: f32 = 0.13;
+                let grip = if r.pass.is_some() { CATCH } else { GRIP };
                 let it = s.stage.items[r.h.item];
-                let (t1, t2) = (r.down, r.down + GRIP);
-                if r.snatch && r.t < t1 {
+                let (t1, t2) = (r.down, r.down + grip);
+                if r.pass.is_some() && r.t < t1 {
                     // the hand is there when they come past it, however fast that is
-                    let left = ((v2(r.spot.p) - me).dot(dir(way)) - 0.36).max(0.0) / mover.speed().max(0.6);
+                    let left = ((v2(r.spot.p) - me).dot(dir(way)) - 0.26).max(0.0) / mover.speed().max(0.6);
                     r.t = (r.t - dt + dt * ((t1 - r.t) / left.max(dt)).clamp(0.55, 1.9)).max(0.0);
                 }
-                if r.snatch && r.t < t2 {
+                if r.pass.is_some() && r.t < t1 * 0.8 {
+                    // How the hand closes on it counts for when they are beside it, not for where they are now
+                    let mut q = Limbs::new(&s.rig, &s.d, &s.rest, twin(&l.pose), way);
+                    q.lift(v3(dir(way), 0.0) * ((v2(r.spot.p) - me).dot(dir(way)) - 0.20).max(0.0));
+                    q.lean(&r.bend);
+                    let k = r.h.hands[0].0;
+                    let h = Act::handy(&mut q, &it, r.h.item, &r.spot, k);
+                    let w = r.spot.of(&h.hands[0].1);
+                    let floor = r.spot.p.y - it.shape.half();
+                    r.h.shape[k] = l.close(k, w.p, w.q, &|p| hands::far(&it, &r.spot, p).min(p.y - floor));
+                    (r.h.hands, r.h.over) = (h.hands, h.over);
+                }
+                if r.pass.is_some() && r.t < t2 {
                     let to: Vec<(usize, Vec3)> = r.h.hands.iter().map(|(k, h)| (*k, r.spot.of(h).p)).collect();
-                    let b = l.reach(&to, [0, 1].map(|k| l.joint("foot", k)), &z, Some(&r.bend));
+                    // (out of the back, not out of the knees: those are running. And as if they stood, whatever the legs do at this moment)
+                    let under = [0, 1].map(|k| l.hips() * Vec3::new(1.0, 0.0, 1.0) + Vec3::Y * (self.high + z.ankle) + v3(left(dir(way)) * [0.09, -0.09][k], 0.0));
+                    let mut b = l.reach(&to, under, &z, Some(&r.bend));
+                    b[0] = b[0].min(0.13);
                     let k = 1.0 - (-dt * 18.0).exp();
                     for i in 0..7 {
                         r.bend[i] += (b[i] - r.bend[i]) * k;
                     }
                 }
-                if r.t < t2 + r.up * OFF && !r.snatch {
+                if r.t < t2 + r.up * OFF && r.pass.is_none() {
                     let k = 1.0 - (-dt * 10.0).exp();
                     mover.glide((r.me.0 - me) * k, wrap(r.me.1 - way) * k);
                 }
@@ -1977,7 +2069,7 @@ impl Act {
                     p.p += (Vec3::Y * 0.07 + r.from * 0.3) * (std::f32::consts::PI * k.sqrt()).sin();
                     p
                 };
-                let holding = if r.put { r.t < t1 + GRIP * 0.4 } else { r.t >= t2 };
+                let holding = if r.put { r.t < t1 + grip * 0.4 } else { r.t >= t2 };
                 for (k, mut w) in Act::on_the_way(&it, &r.h, &r.spot, &thing, &wrists, up) {
                     let (how, shut);
                     if r.put {
@@ -2415,6 +2507,7 @@ impl Act {
 
         // ---- where they look
         self.notice(s, &l);
+        self.eager = (self.eager - dt).max(0.0);
         let eye = l.eye();
         // (bent right over it the way to it turns round within a picture: the head does not)
         let mut to = see.map(|p| p - eye).map(|t| { let f = v3(dir(way), 0.0); t + f * (0.24 - t.dot(f)).max(0.0) });
