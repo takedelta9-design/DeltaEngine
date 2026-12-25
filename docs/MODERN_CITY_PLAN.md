@@ -2,6 +2,8 @@
 
 Decided by the user on 2026-12-24, and on 2026-12-25 made clearer: **"a sims style game, but more like gta 6 but sims"**. It takes the place of the zombie survival game and of everything in `PLAN.md`, `ROADMAP.md` and `docs/LIVING_WORLD_HANDOFF.md` that speaks of one.
 
+> **Order from 2026-12-25 (the user): the groundwork first, ready and clean, so that the game is easy to build on it.** Groundwork: zombies out, the city that grows, its streets, its houses, splitscreen, the core of the family line. That goes into `main`. Vehicles, traffic, daily life, money and crime, and the game as a whole (section 5, lanes 4, 5, 6 and the ways to get rich) are not begun until the user says so; what is written of them waits on its branches (pull requests #385, #386, #387, `claude/city-wealth`).
+
 ## 1. What it is
 A life simulation in the present day, in a big city, for one or two people at one PC. In other games of this kind the household one plays is alive and the city is scenery. **Here everybody is real.** Some 50,000 people
 have a family, a home, a job at a business that belongs to somebody, money, friends, feuds, an illness now and then, and a memory. Nothing is a script: somebody who learnt bricklaying can end up owning the construction
