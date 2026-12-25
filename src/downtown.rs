@@ -604,10 +604,10 @@ struct Seen {
     casc: [Vec<Lot>; 3],
 }
 pub struct Eye {
-    ground: wgpu::BindGroup,
-    kit: wgpu::BindGroup,
-    kit_casc: Vec<wgpu::BindGroup>,
-    kit_sun: Vec<wgpu::BindGroup>,
+    ground: crate::view::Bound,
+    kit: crate::view::Bound,
+    kit_casc: Vec<crate::view::Bound>,
+    kit_sun: Vec<crate::view::Bound>,
     suns: [wgpu::Buffer; 2],
     which: wgpu::Buffer, // the things it sees, shape by shape
     queue: wgpu::Queue,
