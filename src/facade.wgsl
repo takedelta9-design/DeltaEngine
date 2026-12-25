@@ -125,6 +125,8 @@ const H_DECK: u32 = 5u;
 const H_SMALL: u32 = 6u;
 const H_BALCONY: u32 = 7u;
 const H_LOBBY: u32 = 8u;
+// (an odd number to the street and the yard: the door is in the middle)
+fn bays(face: u32, n: f32) -> f32 { return max(select(floor(n + 0.5), floor((n - 1.0) * 0.5 + 0.5) * 2.0 + 1.0, face < 2u), 1.0); }
 fn hole(h: House, face: u32, i: u32, n: u32, j: u32, wide: f32) -> Hole {
     let w = kind_of(h, 0u);
     let low = kind_of(h, 1u);
@@ -499,7 +501,7 @@ fn walls(in: FV, h: House, face: u32, d: vec3<f32>, dist: f32) -> vec3<f32> {
     var wall_c = select(h.col.x, in.tag.z, other);
     // which bay, which storey
     let m = h.more.x;
-    let n = max(floor((wide - 2.0 * m) / h.win.x + 0.5), 1.0);
+    let n = bays(face, (wide - 2.0 * m) / h.win.x);
     let bay = (wide - 2.0 * m) / n;
     let t = (u - m) / bay;
     let fi = clamp(floor(t), 0.0, n - 1.0);

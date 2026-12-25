@@ -38,7 +38,7 @@ pub fn shop(i: &Inside, f: &Front, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
     // ---- floor, ceiling and the walls without windows
     let top = i.high - 0.10;
     m.part(Vec3::new(-hx, -0.09, -hz - IN), Vec3::new(hx, 0.0, hz), BOARDS, 0, what);
-    m.part(Vec3::new(-hx, top - 0.08, -hz), Vec3::new(hx, top, hz), BOARDS, 0, what);
+    m.part(Vec3::new(-hx, top - 0.08, -hz), Vec3::new(hx, top, hz), BOARDS, 1, what); // (counted to the storey above: seen from above it is taken off)
     m.wall(Line { x: true, at: hz - t, from: -hx, to: hx }, THICK, (0.0, top), &[], INNER, 0);
     for x in [-hx + t, hx - t] {
         m.wall(Line { x: false, at: x, from: -hz + THICK, to: hz - THICK }, THICK, (0.0, top), &[], INNER, 0);

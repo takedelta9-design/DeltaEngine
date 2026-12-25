@@ -972,8 +972,17 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     lamps.prepare(q, eye);
     yards.pick(eye.as_dvec3(), vp, usize::MAX);
     // (new houses get their rooms a few at a time)
+    let me = shop.map_or(s.focus.as_dvec2(), |h| h.at);
+    let mut goods = creator::stage::Stage::default();
+    for (_, k) in inside::near(me, 24.0) {
+        if let (Some(m), Some(t)) = (inside::make(k), towns::get()) {
+            goods.goods_of(k, &t.solids[k as usize], &m.plan);
+        }
+    }
+    let from = world::to_local2(glam::DVec2::new(eye.x as f64, eye.z as f64));
     for _ in 0..80 {
-        rooms.prepare(q, &homes, eye, vp, tan, shop.map_or(s.focus.as_dvec2(), |h| h.at), cut);
+        goods.models(Vec3::new(from.x, eye.y, from.y), 34.0, &mut rooms.others.borrow_mut());
+        rooms.prepare(q, &homes, eye, vp, tan, me, cut);
     }
 
     // ---- shadows, the scene, the sky
