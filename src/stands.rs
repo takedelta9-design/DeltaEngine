@@ -282,7 +282,7 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
                 put(o, &mut side, Kind::Meter, a + (i as f32 + d.of(0.3, 0.7)) * 42.0, 0.5, 0.25, std::f32::consts::PI, 1.0, 0, 0);
             }
         }
-        if year >= 1874 && d.next() < 0.45 {
+        if year >= 1908 && d.next() < 0.45 {
             let v = d.of(a, b);
             put(o, &mut side, Kind::Hydrant, v, 0.5, 0.3, 0.0, 1.0, 0, 0);
         }
@@ -290,7 +290,7 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32, bool
             let v = d.of(a, b);
             put(o, &mut side, Kind::Cabinet, v, wide - 0.28, 0.8, 0.0, 1.0, 0, 0);
         }
-        if s.class == Class::Lane && x > 0.0 && year >= 1820 {
+        if s.class == Class::Lane && x > 0.0 && year >= 1935 {
             for i in 0..(run / 3.2) as usize {
                 put(o, &mut side, Kind::Bollard, a + (i as f32 + 0.5) * 3.2, 0.3, 0.15, 0.0, 1.0, 0, 0);
             }
@@ -604,7 +604,7 @@ mod tests {
         use crate::streets::{paving, Paving};
         let first = |k: Kind| match k {
             Kind::LampTall | Kind::LampLow => 1950, Kind::LampSwan => 1894, Kind::LampGas => 1816, Kind::LampOil => 1740,
-            Kind::SignalPost | Kind::SignalArm | Kind::WalkPost => worldsim::laid::LIGHTS, Kind::Meter => 1956, Kind::Hydrant => 1874, Kind::Cabinet => 1930, Kind::Bin => 1932,
+            Kind::SignalPost | Kind::SignalArm | Kind::WalkPost => worldsim::laid::LIGHTS, Kind::Meter => 1956, Kind::Hydrant => 1908, Kind::Cabinet => 1930, Kind::Bin => 1932,
             Kind::Bikes => 1972, Kind::Shelter => 1965, Kind::NamePost => 1840, _ => 0,
         };
         let last = |k: Kind| match k { Kind::LampOil => 1870, Kind::LampGas => 1996, Kind::LampSwan => 1996, Kind::Hitch | Kind::Trough | Kind::Barrels | Kind::Crates => 1922, Kind::Pump => 1905, Kind::Line => 1940, _ => 9999 };
