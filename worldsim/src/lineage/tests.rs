@@ -126,7 +126,7 @@ fn what_is_done_goes_into_the_year() {
         no.is_none().then_some(s)
     };
     // ---- people
-    let q = near.iter().copied().find(|q| fits(&now, &then, p, *q)).expect("nobody to marry");
+    let q = near.iter().copied().filter(|q| fits(&now, &then, p, *q)).min_by_key(|q| (unlike(&now, p, *q), *q)).expect("nobody to marry");
     assert!(tries(&y, &mut line, Weds(q), false).is_none() || then.lives.minds[q as usize].tie(p) >= 0.3, "married somebody who hardly knew them");
     let mut l = line.clone();
     (0..20).for_each(|k| l.does(Act::new(day - 20 + k, p, Meets(q))));
@@ -186,6 +186,10 @@ fn fits(now: &Sim, then: &Sim, p: u32, q: u32) -> bool {
     let (x, me) = (&now.all[q as usize], &now.all[p as usize]);
     x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !now.kin(p, q) && then.all[q as usize].partner == NONE && now.age(q, now.now() + YEAR) < 40.0
 }
+// how little two have in common: the less, the better they get on
+fn unlike(now: &Sim, p: u32, q: u32) -> i32 {
+    now.all[p as usize].traits.iter().zip(now.all[q as usize].traits).map(|(a, b)| (*a as i32 - b as i32).abs()).sum()
+}
 // the same year, and they have put something aside in the years before
 fn with_money(y: Year, p: u32) -> Year {
     let mut was = y.was.clone();
@@ -221,9 +225,7 @@ fn somebody() -> After {
     let now = then.clone().morning(&y.was, day);
     let place = now.place(p);
     let mut near: Vec<u32> = now.living.iter().copied().filter(|q| *q != p && then.all[*q as usize].died == ALIVE && now.place(*q) == place && now.age(*q, day) > 19.0 && fits(&now, &then, p, *q)).collect();
-    // (whoever gets on with them)
-    let unlike = |q: u32| now.all[p as usize].traits.iter().zip(now.all[q as usize].traits).map(|(a, b)| (*a as i32 - b as i32).abs()).sum::<i32>();
-    near.sort_by_key(|q| (unlike(*q), *q));
+    near.sort_by_key(|q| (unlike(&now, p, *q), *q));
     let with = *near.first().expect("nobody to marry");
     (0..20).for_each(|k| line.does(Act::new(day + k, p, Meets(with))));
     line.does(Act::new(day + 21, p, Weds(with)));
