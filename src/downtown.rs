@@ -16,7 +16,7 @@ use glam::{DVec2, Quat, Vec2};
 use std::cell::RefCell;
 use std::ops::Range;
 use std::sync::{Arc, RwLock};
-use worldsim::city::City;
+use worldsim::city::{City, Class};
 
 pub struct Town {
     pub city: City,
@@ -199,6 +199,11 @@ impl Town {
             }
         }
         best
+    }
+    // the middle of every piece of its streets that people walk along, from the middle of the world
+    pub fn middles(&self) -> Vec<DVec2> {
+        let on = self.city.streets.iter().filter(|s| !matches!(s.class, Class::Motorway));
+        on.flat_map(|s| s.line.windows(2)).map(|l| self.org + ((Vec2::from(l[0]) + Vec2::from(l[1])) * 0.5).as_dvec2()).collect()
     }
     // all it covers, as rows as wide as `half` twice: there grows no grass and no tree of the land (towns::pack)
     pub fn paved(&self) -> Vec<(DVec2, DVec2, f32)> {

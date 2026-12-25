@@ -848,7 +848,9 @@ pub fn arrive(at: DVec2, wide: f32) -> Option<(DVec2, f32)> {
     let t = get()?;
     let want = (wide * 0.35).clamp(20.0, 160.0);
     let ways = t.items.iter().filter_map(|i| match i { Item::Way(a, b, _) => Some(*a + off(*a, *b).as_dvec2() * 0.5), _ => None });
-    let p = ways.map(|m| (off(at, m), m)).filter(|m| m.0.length() < wide + 300.0).min_by(|a, b| (a.0.length() - want).abs().total_cmp(&(b.0.length() - want).abs()))?.1;
+    // the streets of the city are its own, not among what the towns are made of
+    let city = downtown::get().map_or(vec![], |c| c.middles());
+    let p = ways.chain(city).map(|m| (off(at, m), m)).filter(|m| m.0.length() < wide + 300.0).min_by(|a, b| (a.0.length() - want).abs().total_cmp(&(b.0.length() - want).abs()))?.1;
     let d = off(p, at);
     Some((p, d.x.atan2(d.y)))
 }
@@ -1465,6 +1467,11 @@ mod tests {
         println!("{wrong:?} of {} looks wrong; the lowest house stands {lowest:.2} m over the water, the highest wall is {steepest:.1} m; {} bridges, {under} of them under water or ground, at most {worst:.2} m; steepest {:.2}", (t.solids.len() - decks.len()) * 4, decks.len(), decks.iter().map(|s| (s.rise / s.half.x * 0.5).abs()).fold(0.0, f32::max));
         assert!(wrong == [0; 6] && lowest > 0.5);
         let (p, w) = t.places.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        // every place on the map can be gone to, the city as well
+        for (p, w) in &t.places {
+            let (a, _) = arrive(*p, *w).unwrap_or_else(|| panic!("no way leads to the place at {:.0} {:.0}, {w:.0} m wide", p.x, p.y));
+            assert!(clear(world::to_local2(a), 0.5), "one is put down in a wall at {:.0} {:.0}", a.x, a.y);
+        }
         let (a, _) = arrive(p, w).unwrap();
         println!("the widest place: {:.0} {:.0}, {w:.0} m; one arrives at {:.0} {:.0}, {:.0} m from the middle; {} things for the rays there", p.x, p.y, a.x, a.y, off(p, a).length(), rayed(p, 230.0, 180.0).len());
         assert!(clear(world::to_local2(a), 0.5));
