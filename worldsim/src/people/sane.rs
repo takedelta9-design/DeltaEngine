@@ -86,6 +86,33 @@ fn what_a_day_brings_comes_true() {
 fn bits(l: &[Bit]) -> String {
     l.iter().map(|b| match b { Bit::Say(t) | Bit::Link(t, _) => t.as_str() }).collect()
 }
+// Three years in one go are the same as one after the other, each written and read again, and days looked at in between.  WORLD=... LIBRARY=...
+#[test]
+fn years_go_by_alike() {
+    let Ok(w) = std::env::var("WORLD") else { return };
+    let w = Path::new(&w);
+    let library = std::env::var("LIBRARY").unwrap_or("../library".into());
+    let of = |f: &Path| crate::people::living::Living::of(f, w, Path::new(&library));
+    let Some(mut a) = of(&w.join("living.bin")) else { return println!("SKIPPED: no living.bin") };
+    let (one, two) = (w.join("years_one.bin"), w.join("years_two.bin"));
+    a.write(&two).unwrap();
+    let (first, mut told) = (a.year(), vec![]);
+    assert!(a.goes_to(first + 3, &mut |y| { told.push(y.told()); true }));
+    a.write(&one).unwrap();
+    for y in 0..3 {
+        let mut b = of(&two).unwrap();
+        assert!(b.year() == first + y && b.book(b.new_year() + 200).is_some_and(|k| book::ad(k.today) == first + y) && b.city().is_some());
+        // (whoever stops them is where he stopped)
+        let (mut there, mut line) = (false, String::new());
+        assert!(!b.goes_to(first + 9, &mut |y| { (there, line) = (true, y.told()); false }) && there && b.year() == first + y + 1);
+        assert_eq!(line, told[y as usize]);
+        b.write(&two).unwrap();
+    }
+    let same = std::fs::read(&one).unwrap() == std::fs::read(&two).unwrap();
+    std::fs::remove_file(one).unwrap();
+    std::fs::remove_file(two).unwrap();
+    assert!(same && told.len() == 3, "not the same: {told:?}");
+}
 // The player sees to somebody's trouble in June: nothing of before changes, and something of what comes does.  WORLD=... LIBRARY=... MANY=6
 #[test]
 fn a_deed_changes_what_comes() {
