@@ -34,10 +34,9 @@ pub fn parked(c: &City, p: &Plan, level: &Level) -> Vec<Shown> {
             if !s.parks {
                 continue;
             }
-            for i in 1..((l.to - l.from) / 5.9) as usize {
-                let v = l.from + i as f32 * 5.9;
+            for (i, v) in l.bays().enumerate() {
                 let key = hash(hash((n * 2 + (x > 0.0) as usize) as u32 ^ 0x77) ^ i as u32);
-                if v < l.stop(0) + 4.0 + 2.9 || v > l.stop(1) - 4.0 - 2.9 || d.next() > full(year) {
+                if d.next() > full(year) {
                     continue;
                 }
                 let (p, way, _) = along(s, v + d.of(-0.32, 0.32));
