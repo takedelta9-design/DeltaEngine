@@ -28,7 +28,8 @@ impl Life {
             t = t.replace("{what}", &w.name);
         }
         if t.contains("{child}") {
-            t = t.replace("{child}", h.things.get(step.thing as usize).and_then(|q| h.children.get(q.child as usize)).map_or("the child", |k| k.name.as_str()));
+            let all: Vec<&str> = h.things.get(step.thing as usize).map_or(vec![], |q| (0..h.children.len()).filter(|k| *k == q.child as usize || x.kids && h.gets_along(q.child as usize, *k, x, self.now)).map(|k| h.children[k].name.as_str()).collect());
+            t = t.replace("{child}", &match all.len() { 0 => "the child".into(), 1 => all[0].to_string(), n => format!("{} and {}", all[..n - 1].join(", "), all[n - 1]) });
         }
         if t.contains("{thing}") {
             t = t.replace("{thing}", h.things.get(step.thing as usize).map_or("something", |q| c.all[q.card as usize].name.as_str()));
@@ -70,7 +71,12 @@ impl Life {
             Why::Home(k) => match k as usize { GROCERIES => "there is hardly anything left to eat at home".into(), DISHES => "the dirty dishes pile up".into(), LAUNDRY => "clean clothes are running out".into(), WET => "wet washing does not dry in a heap".into(), DIRT => "cannot stand the dirt any longer".into(), RUBBISH => "the bin is full".into(), _ => "it is broken".into() },
             Why::Joy => if s.to[d.step.offer as usize].taste > 0.45 { "loves it".into() } else { "feels like it".into() },
             Why::Habit => "as always at this hour".into(),
-            Why::Child(k) => self.home(i).children.get(k as usize).map_or("for the child".into(), |c| if c.need[0] < 0.4 { format!("{} is hungry", c.name) } else { format!("for {}", c.name) }),
+            Why::Child(k) => self.home(i).children.get(k as usize).map_or("for the child".into(), |c| match cards().offers[d.step.offer as usize].tends {
+                [f, ..] if f > 0.0 && c.need[0] < 0.4 => format!("{} is hungry", c.name),
+                // (the sentence says already whom it is for)
+                q if q != [0.0; 4] => String::new(),
+                _ => format!("for {}", c.name),
+            }),
             Why::Duty => String::new(),
             Why::Called(j) => if j == NONE { "the others are hungry too".into() } else { format!("{} called that dinner is ready", name(j)) },
             Why::Order => "was told to".into(),

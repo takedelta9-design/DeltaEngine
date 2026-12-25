@@ -68,9 +68,9 @@ impl Home {
     }
     // What happens by itself up to now: dust settles, the bin fills, machines finish
     pub fn settle(&mut self, t: T, empty: bool) {
-        for k in self.children.iter_mut().filter(|k| k.small() && k.kept != empty) {
+        for k in &mut self.children {
             k.settle(t);
-            k.kept = empty;
+            k.kept = empty && k.small();
         }
         let days = (t - self.at_dust).max(0) as f32 / 1440.0;
         self.at_dust = t;
@@ -81,6 +81,11 @@ impl Home {
             let o = &cards().offers[std::mem::replace(&mut q.runs, u16::MAX) as usize];
             (0..M).filter(|k| o.home[*k] > 0.0).for_each(|k| self.stock[k] += o.home[k]);
         }
+    }
+    // whether that child gets some of what somebody does for `kid`
+    pub fn gets_along(&self, kid: usize, other: usize, x: &Offer, t: T) -> bool {
+        let k = &self.children[other];
+        other != kid && (x.ages.0..=x.ages.1).contains(&(k.age as f32)) && !k.away(t) && !k.asleep(t) && k.need[0].min(if x.tends[0] > 0.0 { 1.0 } else { 0.0 }) < 0.8
     }
     pub fn room_of(&self, thing: usize) -> usize {
         self.things[thing].room as usize
@@ -143,6 +148,10 @@ impl Child {
     pub fn small(&self) -> bool {
         self.age < 9
     }
+    // whether they need what is to be had
+    pub fn wants(&self, tends: &[f32; 4], evening: bool) -> bool {
+        !(tends[0] > 0.0 && self.need[0] > if evening { 0.8 } else { 0.6 } || tends[2] > 0.5 && self.need[2] > 0.5)
+    }
     // how they are by now
     pub fn settle(&mut self, t: T) {
         // (half an hour at a time: they fall asleep, wake up and go to school in between)
@@ -151,7 +160,7 @@ impl Child {
             self.at = t.min((from.div_euclid(30) + 1) * 30);
             let (n, away, asleep) = ((self.at - from) as f32 / 60.0, self.away(from), self.asleep(from));
             // (at school there is lunch, and other children)
-            let by = [if away { 0.12 } else if asleep { -0.02 } else { -0.12 }, if asleep { 0.12 } else { -0.05 }, -0.03, if away { 0.12 } else if asleep { 0.0 } else { -0.10 + self.age as f32 * 0.005 }];
+            let by = [if away { 0.12 } else if !asleep { -0.12 } else if self.age == 0 { -0.07 } else { -0.02 }, if asleep { 0.12 } else { -0.05 }, if self.age == 0 { -0.03 } else { -0.018 }, if away { 0.12 } else if asleep { 0.0 } else { -0.10 + self.age as f32 * 0.005 }];
             (0..4).for_each(|k| self.need[k] = (self.need[k] + by[k] * n).clamp(0.0, 1.0));
             // whoever is old enough takes something to eat, washes, and has friends
             if self.age >= 11 {
