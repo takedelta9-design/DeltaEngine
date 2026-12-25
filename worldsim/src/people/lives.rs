@@ -9,6 +9,7 @@ use super::work::{End as Ended, Why};
 use super::fallen::Fall;
 use super::*;
 use super::keep::{keep, Keep};
+use super::ledger::Where;
 use crate::beasts::Dice;
 
 pub const GRIEF: usize = 0;
@@ -101,7 +102,7 @@ pub struct Lives {
     pub tally: Vec<[Tally; DECADES]>,
     values: Vec<Vec<f32>>, // of every fact what it was for some, to tell which values there are
     pub hands: Vec<[f32; DECADES]>, // how many did each job, on average
-    want: Vec<f32>, // place by card: days asked for against days there were
+    pub(super) want: Vec<f32>, // place by card: days asked for against days there were
     gone: Vec<(u32, i32)>,
     quit: Vec<(u32, u32, i32, Why)>,
     fatal: HashMap<u32, (u32, usize)>, // what somebody died of: what happened, and what it had to do with
@@ -1145,9 +1146,11 @@ impl Sim<'_> {
         if !dues && on.person != NONE {
             let owner = self.firms[firm as usize].owner;
             let hers = long * w.hands as f32 / WORKDAYS * 0.6;
-            self.all[pays as usize].purse = (self.all[pays as usize].purse - price).max(0.0);
-            self.all[who as usize].purse += hers;
-            self.all[if owner == NONE { who } else { owner } as usize].purse += price - hers;
+            // (what it took besides the work goes to whoever sells it; and who is a little short pays a little less)
+            let paid = self.takes(&[pays], price) / price.max(1e-6);
+            self.puts(Where::Purse(who), hers * paid);
+            self.puts(Where::Purse(if owner == NONE { who } else { owner }), (long * w.hands as f32 / WORKDAYS - hers) * paid);
+            self.puts(Where::Shops, (price - long * w.hands as f32 / WORKDAYS) * paid);
         }
         on.crew = 1 + crew.len() as u8;
         let f = self.lives.minds[who as usize].feel;
@@ -1474,20 +1477,20 @@ impl Sim<'_> {
                 Do::Till(days) => {
                     let f = self.firm_of(p, on);
                     if f != NONE {
-                        let f = &mut self.firms[f as usize];
-                        f.money = (f.money + days / WORKDAYS).min(3.0 * f.staff.len().max(1) as f32);
+                        self.puts(Where::Till(f), days / WORKDAYS);
+                        self.puts(Where::Shops, -days / WORKDAYS);
                     }
                 }
                 Do::Shut(days) => {
                     let f = self.firm_of(p, on);
                     if f != NONE {
-                        let f = &mut self.firms[f as usize];
-                        f.money -= days / WORKDAYS * f.staff.len() as f32 * 0.3;
-                        for q in &f.staff {
-                            let m = &mut self.lives.minds[*q as usize];
+                        let staff = self.firms[f as usize].staff.clone();
+                        self.puts(Where::Till(f), -days / WORKDAYS * staff.len() as f32 * 0.7);
+                        self.puts(Where::Shops, days / WORKDAYS * staff.len() as f32 * 0.7);
+                        for q in staff {
+                            let m = &mut self.lives.minds[q as usize];
                             m.till = m.till.max(day as f32 + days);
-                            let q = &mut self.all[*q as usize];
-                            q.purse = (q.purse - days / WORKDAYS * 0.4).max(0.0);
+                            self.pays(Where::Purse(q), Where::Till(f), days / WORKDAYS * 0.4);
                         }
                     }
                 }
@@ -1549,16 +1552,9 @@ impl Sim<'_> {
     }
     // days' pay out of one purse into another, as far as it goes; NONE: found or lost. For a child the grown-ups pay
     fn gives(&mut self, from: u32, to: u32, days: f32) {
-        let mut n = days / WORKDAYS;
-        if from != NONE {
-            let from = if self.age(from, self.now()) >= 18.0 { from } else { self.speaks(self.all[from as usize].home) };
-            let q = &mut self.all[from as usize];
-            n = n.min(q.purse);
-            q.purse -= n;
-        }
-        if to != NONE && self.all[to as usize].died == ALIVE {
-            self.all[to as usize].purse += n;
-        }
+        let there = |p: u32| if p != NONE && self.all[p as usize].died == ALIVE { Where::Purse(p) } else { Where::Outside };
+        let from = if from != NONE && self.age(from, self.now()) < 18.0 { self.speaks(self.all[from as usize].home) } else { from };
+        self.pays(there(from), there(to), days / WORKDAYS);
     }
     // by doing it, and faster beside somebody who is better
     fn learn(&mut self, c: &'static Cards) {

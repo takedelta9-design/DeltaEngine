@@ -2,10 +2,11 @@
 // and changes nothing. Money only goes from one to another.
 use super::*;
 use crate::people::jobs::EVENTS;
+use crate::people::ledger::Where;
 use crate::people::trades::TRADES;
 use crate::people::work::Why;
 
-const STAKE: f32 = 0.5; // what a new business has in the till, from whoever opens it
+const STAKE: f32 = 0.3; // what one needs at least to open a business: half a year's pay goes into it, or as much of that as there is (work.rs)
 const LENT: f32 = 0.06; // a year, for what somebody owes
 const LIKES: f32 = 0.3; // from here on somebody can think of marrying
 
@@ -202,13 +203,15 @@ impl Sim<'_> {
                 ok((g.staff.len() as f32) < g.size.round() + 0.5, "takes nobody on")?;
                 ok(!self.lives.barred(p, f, day), "will not have them back")?;
                 ok(far(self.places[self.place(p) as usize].at, self.places[g.place as usize].at) <= self.reach(), "is too far away")?;
-                self.frees(p, day, Why::Quit);
-                self.start(p, f, day, false);
+                self.turns(p, day, |s| {
+                    s.frees(p, day, Why::Quit);
+                    s.start(p, f, day, false);
+                });
                 Ok(())
             }
             Quits => {
                 ok(self.spells.iter().any(|x| x.who == p && x.from <= day && x.to > day), "has no work")?;
-                self.frees(p, day, Why::Quit);
+                self.turns(p, day, |s| s.frees(p, day, Why::Quit));
                 Ok(())
             }
             Opens(k) => {
@@ -217,10 +220,18 @@ impl Sim<'_> {
                 ok(!t.public && self.year >= t.from, "is not for them to open")?;
                 ok(self.places[place as usize].suits[k as usize] > 0.3, "is not to be had from this land")?;
                 ok(self.purse_on(p, day) >= STAKE, "has not enough money")?;
-                self.frees(p, day, Why::Quit);
-                // (the books put the same into the till of every new business)
-                self.purse_moves(p, -STAKE, day);
-                let f = self.open_firm(k as usize, place, p, day);
+                // (only what they have on that day can go into it, not what the rest of the year will bring)
+                let later = self.all[p as usize].purse - self.purse_on(p, day);
+                let f = self.turns(p, day, |s| {
+                    s.frees(p, day, Why::Quit);
+                    let had = s.all[p as usize].purse;
+                    s.all[p as usize].purse -= later;
+                    let f = s.open_firm(k as usize, place, p, day);
+                    s.all[p as usize].purse += later;
+                    let paid = s.all[p as usize].purse - had;
+                    s.line.paid.push((day, p, paid, false));
+                    f
+                });
                 self.tells(p, day, 0.3, format!("opened {}", self.firm(f)));
                 self.mark(p, PRIDE, thing("work"), 0.35, day, NONE, "opened a business of their own", NONE);
                 Ok(())
@@ -236,8 +247,10 @@ impl Sim<'_> {
                 let tired = 0.35 + 0.02 * (self.age(old, day) - 50.0).max(0.0) + if self.firms[f as usize].money < 0.0 { 0.4 } else { 0.0 } - q.traits[2] as f32 / 90.0;
                 ok(self.tie_of(old, p) > -0.3 && self.dice(0xb0f1, self.firms[f as usize].key, self.year).f() < tired, "is not for sale")?;
                 self.moves_money(Side::Person(p), Side::Person(old), price, day);
-                self.frees(p, day, Why::Quit);
-                self.changes_hands(f, old, p, day);
+                self.turns(p, day, |s| s.turns(old, day, |s| {
+                    s.frees(p, day, Why::Quit);
+                    s.changes_hands(f, old, p, day);
+                }));
                 Ok(())
             }
             SellsFirm(f) => {
@@ -248,13 +261,14 @@ impl Sim<'_> {
                 let can = |q: u32| { let x = &self.all[q as usize]; q != p && !self.holds(q) && x.died == ALIVE && x.busy < day && (AGE as f32..63.0).contains(&self.age(q, day)) && x.purse >= price && near(q) && (x.job == NONE || self.firms[x.job as usize].owner != q) };
                 let new = g.staff.iter().copied().find(|q| can(*q)).or_else(|| self.living.iter().copied().filter(|q| can(*q)).max_by(|a, b| self.all[*a as usize].purse.total_cmp(&self.all[*b as usize].purse).then(b.cmp(a)))).ok_or("nobody wants to buy it")?;
                 self.moves_money(Side::Person(new), Side::Person(p), price, day);
-                self.stop(new, day, Why::Rose);
-                self.changes_hands(f, p, new, day);
+                self.turns(p, day, |s| s.turns(new, day, |s| {
+                    s.stop(new, day, Why::Rose);
+                    s.changes_hands(f, p, new, day);
+                }));
                 Ok(())
             }
             Leads(f) => {
                 ok(self.line.trust.contains(&(f, p)), "is not theirs")?;
-                self.frees(p, day, Why::Quit);
                 self.takes_over(p, day);
                 Ok(())
             }
@@ -288,14 +302,14 @@ impl Sim<'_> {
                 ok(self.leader(f, day)? == p, "is not theirs")?;
                 let g = &self.firms[f as usize];
                 ok(g.money + much <= 3.0 * g.staff.len() as f32, "would only lie about there")?;
-                self.pays(Side::Person(p), Side::Firm(f), much, day)
+                self.hands_over(Side::Person(p), Side::Firm(f), much, day)
             }
             Draws(f, much) => {
                 ok(self.leader(f, day)? == p, "is not theirs")?;
-                self.pays(Side::Firm(f), Side::Person(p), much, day)
+                self.hands_over(Side::Firm(f), Side::Person(p), much, day)
             }
             Pays(to, much) => {
-                self.pays(Side::Person(p), to, much, day)?;
+                self.hands_over(Side::Person(p), to, much, day)?;
                 if let Side::Person(q) = to {
                     let by = (much * 0.4 / (0.1 + self.all[q as usize].purse)).min(0.3);
                     self.lives.tie(p, q, by);
@@ -305,7 +319,7 @@ impl Sim<'_> {
             Takes(of, much, seen) => {
                 let much = self.has(of, day)?.min(much);
                 ok(much > 0.0, "has nothing")?;
-                self.pays(of, Side::Person(p), much, day)?;
+                self.hands_over(of, Side::Person(p), much, day)?;
                 let whom = match of { Side::Person(q) => q, Side::Firm(f) => self.firms[f as usize].owner, Side::Place(_) => NONE };
                 if whom != NONE && whom != p {
                     let by = (much * 3.0 / (much + self.all[whom as usize].purse + 0.05)).clamp(0.15, 0.7);
@@ -329,7 +343,7 @@ impl Sim<'_> {
                 if let Side::Person(q) = of {
                     ok(self.tie_of(q, p) > -0.1, "does not trust them")?;
                 }
-                self.pays(of, Side::Person(p), much, day)?;
+                self.hands_over(of, Side::Person(p), much, day)?;
                 match self.line.debts.iter_mut().find(|d| d.who == p && d.to == of) {
                     Some(d) => d.much += much,
                     None => self.line.debts.push(Debt { who: p, to: of, much, since: day }),
@@ -339,14 +353,14 @@ impl Sim<'_> {
             Repays(to, much) => {
                 let i = self.line.debts.iter().position(|d| d.who == p && d.to == to).ok_or("owes them nothing")?;
                 let much = much.min(self.line.debts[i].much);
-                self.pays(Side::Person(p), to, much, day)?;
+                self.hands_over(Side::Person(p), to, much, day)?;
                 self.line.debts[i].much -= much;
                 self.line.debts.retain(|d| d.much > 1e-5);
                 Ok(())
             }
             Gets { what, worth, price, of } => {
                 if price > 0.0 {
-                    self.pays(Side::Person(p), of, price, day)?;
+                    self.hands_over(Side::Person(p), of, price, day)?;
                 }
                 self.line.things.push(Thing { who: p, what, worth });
                 Ok(())
@@ -354,7 +368,7 @@ impl Sim<'_> {
             Gives { what, price, to } => {
                 let i = self.line.things.iter().position(|t| t.who == p && t.what == what).ok_or("does not have it")?;
                 if price > 0.0 {
-                    self.pays(to, Side::Person(p), price, day)?;
+                    self.hands_over(to, Side::Person(p), price, day)?;
                 }
                 let t = self.line.things.remove(i);
                 match to {
@@ -401,10 +415,6 @@ impl Sim<'_> {
         let m = &mut self.lives.minds[p as usize];
         m.name = (m.name + by).clamp(-1.0, 1.0);
     }
-    pub(super) fn purse_moves(&mut self, p: u32, much: f32, day: i32) {
-        self.all[p as usize].purse += much;
-        self.line.paid.push((day, p, much));
-    }
     fn has(&self, s: Side, day: i32) -> Result<f32, &'static str> {
         match s {
             Side::Person(p) if self.there(p, day) => Ok(self.purse_on(p, day)),
@@ -415,14 +425,29 @@ impl Sim<'_> {
     }
     pub(super) fn moves_money(&mut self, from: Side, to: Side, much: f32, day: i32) {
         for (s, much) in [(from, -much), (to, much)] {
-            match s {
-                Side::Person(p) => self.purse_moves(p, much, day),
-                Side::Firm(f) => self.firms[f as usize].money += much,
-                Side::Place(p) => self.places[p as usize].chest += much,
+            if let Side::Person(p) = s {
+                self.line.paid.push((day, p, much, false));
             }
+            self.puts(match s { Side::Person(p) => Where::Purse(p), Side::Firm(f) => Where::Till(f), Side::Place(p) => Where::Chest(p) }, much);
         }
     }
-    fn pays(&mut self, from: Side, to: Side, much: f32, day: i32) -> Done {
+    // Other work from that day on, or none: the rest of the year pays what that work pays. (What somebody makes is sold, and what they live on is
+    // bought: so the other side of both is those who sell)
+    pub(super) fn turns<R>(&mut self, p: u32, day: i32, f: impl FnOnce(&mut Self) -> R) -> R {
+        let job = self.line.paid_for.iter().find(|x| x.0 == p).map_or(self.all[p as usize].job, |x| x.1);
+        let was = self.day_of(p, job).left;
+        let r = f(self);
+        let now = self.all[p as usize].job;
+        let left = (self.now() + YEAR - day).max(0) as f32;
+        let much = ((self.day_of(p, now).left - was) * left).max(-self.all[p as usize].purse);
+        self.line.paid_for.retain(|x| x.0 != p);
+        self.line.paid_for.push((p, now));
+        self.puts(Where::Purse(p), much);
+        self.puts(Where::Shops, -much);
+        self.line.paid.push((day, p, much, true));
+        r
+    }
+    fn hands_over(&mut self, from: Side, to: Side, much: f32, day: i32) -> Done {
         if !(much > 0.0 && much.is_finite()) {
             return Err("is no sum");
         }
@@ -476,14 +501,17 @@ impl Sim<'_> {
         self.line.trust.retain(|t| self.firms[t.0 as usize].to == ALIVE);
         let Some(i) = self.line.trust.iter().position(|t| t.1 == p).filter(|_| !leads) else { return };
         let (f, _) = self.line.trust.remove(i);
-        self.frees(p, day, Why::Rose);
         let old = self.firms[f as usize].owner;
-        if old == NONE {
-            self.start(p, f, day, true);
-        } else {
-            self.changes_hands(f, old, p, day.max(self.all[old as usize].busy));
-            self.start(old, f, day.max(self.all[old as usize].busy), false); // who has done it so far stays on
-        }
+        self.turns(p, day, |s| {
+            s.frees(p, day, Why::Rose);
+            if old == NONE {
+                s.start(p, f, day, true);
+            } else {
+                let day = day.max(s.all[old as usize].busy);
+                s.changes_hands(f, old, p, day);
+                s.start(old, f, day, false); // who has done it so far stays on
+            }
+        });
     }
     pub(super) fn plays(&mut self, p: u32, on: bool, day: i32) -> Done {
         if !on {

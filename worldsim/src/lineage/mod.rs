@@ -65,7 +65,9 @@ pub struct Books {
     pub acts: Vec<Act>,            // from outside: all of them, of all years
     todo: Vec<Act>,                // those of this year that are still to come, the next one at the end
     pub said: Vec<(Act, &'static str)>, // those nothing came of, and why
-    pub(super) paid: Vec<(i32, u32, f32)>,    // what came into a purse by an act, or went out of it, and when
+    pub(super) paid: Vec<(i32, u32, f32, bool)>, // what came into a purse by an act, or went out of it, and when: on that day, or bit by bit from then on
+    paid_for: Vec<(u32, u32)>,     // whose year is no longer paid as `pays_out` had it, and for which work it is now
+    pub(super) stakes: Vec<(u32, f32)>, // what whoever opened a business this year put into it
     purses: Vec<f32>,              // what everybody had at New Year
     at: i32,                       // the first day of which nothing has happened yet
     odd: f64,                      // money that came from nowhere or went nowhere while something was done
@@ -142,6 +144,8 @@ impl Sim<'_> {
         l.at = start;
         l.said.clear();
         l.paid.clear();
+        l.paid_for.clear();
+        l.stakes.clear();
         l.odd = 0.0;
         l.warned = l.omens.iter().filter(|o| !o.tried).map(|o| (o.who, o.warns, o.day)).collect();
         l.todo = l.acts.iter().filter(|a| (start..start + YEAR).contains(&a.day)).copied().collect();
@@ -186,9 +190,7 @@ impl Sim<'_> {
                 if let Err(why) = self.act(c, &a, calls, out) {
                     self.line.said.push((a, why));
                 }
-                if !matches!(a.what, What::Kills(..) | What::Dies(_) | What::Plays | What::Weds(_) | What::Opens(_)) {
-                    self.line.odd += (self.money() - much).abs();
-                }
+                self.line.odd += (self.money() - much).abs();
             }
             _ => {
                 let mut l = vec![];
@@ -225,7 +227,9 @@ impl Sim<'_> {
     }
     // what acts brought into a purse this year: all of them, and those before that day
     pub(super) fn paid(&self, p: u32, day: i32) -> (f32, f32) {
-        self.line.paid.iter().filter(|x| x.1 == p).fold((0.0, 0.0), |s, x| (s.0 + x.2, if x.0 < day { s.1 + x.2 } else { s.1 }))
+        let end = self.now() + YEAR;
+        let part = |from: i32, slow: bool| if day <= from { 0.0 } else if slow { (day - from) as f32 / (end - from) as f32 } else { 1.0 };
+        self.line.paid.iter().filter(|x| x.1 == p).fold((0.0, 0.0), |s, x| (s.0 + x.2, s.1 + x.2 * part(x.0, x.3)))
     }
     // everything somebody has, with what they owe taken off
     pub(super) fn riches(&self, p: u32) -> f32 {

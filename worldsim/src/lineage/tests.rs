@@ -73,7 +73,7 @@ fn goes_in(y: &Year, line: &Line, a: Act) -> (Sim<'static>, Option<&'static str>
         let b = y.book(&after, d.min(y.first + YEAR));
         assert!(!check(&b) && !gone_on(&n, &b), "{a}: what cannot be, {} days later", d - a.day);
     }
-    assert!(after.line.odd < 0.01 + y.was.money().abs() * 1e-6, "{a}: {} came from nowhere", after.line.odd);
+    assert!(after.line.odd <= after.may_be_odd(), "{a}: {} came from nowhere", after.line.odd);
     if no.is_some() {
         assert!(after.line.paid.iter().all(|p| p.0 != a.day), "{a} was refused, and money moved");
     }

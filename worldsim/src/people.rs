@@ -18,6 +18,7 @@ pub mod jobs;
 pub mod fallen;
 mod grows;
 mod homes;
+pub mod ledger;
 mod ills;
 pub(crate) mod keep;
 #[path = "lineage/mod.rs"]
@@ -316,6 +317,7 @@ struct Sim<'a> {
     lives: lives::Lives,
     deals: Vec<Deal>, // all that ever happened to houses
     estate: Estate,
+    ledger: ledger::Ledger, // where the money is
     ways: grows::Ways,
     town: crate::city::grown::Town, // the plan of the city: every house and every room of it
     line: lineage::Books, // who is played, and what is written down about them
@@ -477,13 +479,11 @@ impl Sim<'_> {
         if with != NONE {
             q.last = with;
             let w = &mut self.all[with as usize];
-            (w.partner, w.last, w.free, w.busy, w.purse) = (NONE, p, day, w.busy.max(day), w.purse + purse * 0.9);
-        } else {
-            let kids: Vec<u32> = self.all[p as usize].kids.iter().copied().filter(|k| self.all[*k as usize].died == ALIVE).collect();
-            kids.iter().for_each(|k| self.all[*k as usize].purse += purse * 0.9 / kids.len() as f32);
+            (w.partner, w.last, w.free, w.busy) = (NONE, p, day, w.busy.max(day));
         }
         if ours { self.bequeaths(p, with, day) } else {
             self.hands_down(p);
+            self.leaves_money(p, with, purse);
             self.leaves(p, with, day);
         }
         // children who are left alone go to their kin, else to neighbours
@@ -815,7 +815,7 @@ impl<'a> Sim<'a> {
     // the land before anybody has come
     fn new(land: &'a Land) -> Sim<'a> {
         let lists = FOLKS.iter().map(|f| Lists { women: f.women.split(' ').collect(), men: f.men.split(' ').collect(), families: f.families.split(' ').collect() }).collect();
-        Sim { line: Default::default(), deals: vec![], estate: Estate::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![] }
+        Sim { line: Default::default(), deals: vec![], estate: Estate::default(), ledger: Default::default(), ways: Default::default(), town: Default::default(), lives: lives::Lives::new(), land, lists, all: vec![], living: vec![], homes: vec![], places: vec![], regions: vec![], events: vec![], links: vec![], trod: vec![false; R * R], news: vec![], used: HashSet::new(), year: 1, counts: vec![], firms: vec![], spells: vec![], left: vec![], firsts: HashSet::new(), strains: vec![], cases: vec![], active: vec![], waves: vec![], pops: vec![], hits: vec![], went: vec![], freed: vec![] }
     }
     fn year(&mut self) {
         let start = self.now();
@@ -1796,6 +1796,7 @@ fn report(s: &Sim, laid: Option<&town::Laid>) -> String {
     o += &format!("homes of 1..8 and more: {:?}; {} news\n", &sizes[1..], s.news.len());
     wrong.extend(wrong_places);
     o += &s.homes_report();
+    o += &s.ledger_report();
     o += &s.jobs_report();
     o += &if wrong.is_empty() { "everything fits together".into() } else { format!("WRONG: {}", wrong.join("; ")) };
     o

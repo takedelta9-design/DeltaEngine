@@ -4,6 +4,7 @@
 // with everybody else, to parents, brothers and sisters, or to the parish: then one goes on as nobody, is born again in some other family (line.rs), and
 // has nothing.
 use super::*;
+use crate::people::ledger::Where;
 use crate::people::work::Why;
 
 impl Sim<'_> {
@@ -45,7 +46,11 @@ impl Sim<'_> {
         }
     }
     pub(in crate::people) fn bequeaths(&mut self, p: u32, with: u32, day: i32) {
-        let much = self.money();
+        // (what the rest of the year would have brought them does not come any more)
+        let has = self.purse_on(p, day);
+        let later = std::mem::replace(&mut self.all[p as usize].purse, has) - has;
+        self.puts(Where::Shops, later);
+        let much = self.money() + has as f64;
         let (goes, to, next) = self.comes_after(p, with, day);
         let worth = self.riches(p) + self.left.iter().filter(|l| l.1 == p).map(|l| self.price_of(l.0)).sum::<f32>();
         let place = self.place(p);
@@ -104,8 +109,10 @@ impl Sim<'_> {
                 if self.age(boss, day) >= 18.0 && !leads && near {
                     self.left.retain(|l| l.0 != *f);
                     let day = day.max(q.busy);
-                    self.stop(boss, day, Why::Rose);
-                    self.start(boss, *f, day, true);
+                    self.turns(boss, day, |s| {
+                        s.stop(boss, day, Why::Rose);
+                        s.start(boss, *f, day, true);
+                    });
                 } else {
                     self.line.trust.push((*f, boss));
                 }

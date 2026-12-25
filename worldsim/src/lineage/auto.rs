@@ -100,8 +100,8 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
         no(!q.purse.is_finite() || q.purse < 0.0, format!("{p} has {} in the purse", q.purse));
     }
     no(l.held.len() != line.now.iter().filter(|n| matches!(n, Now::Plays(_))).count(), format!("{} are played, but {:?}", l.held.len(), line.now));
-    let much = was.money();
-    no(l.odd > 0.01 + much * 1e-6, format!("{} of {much} came from nowhere or went nowhere", l.odd));
+    no(l.odd > then.may_be_odd(), format!("{} came from nowhere or went nowhere", l.odd));
+    no(then.ledger.odd > was.ledger.odd, "the money of the year does not add up".into());
     for (what, n) in then.homes_wrong().into_iter().filter(|w| w.1 > 0) {
         no(was.homes_wrong().iter().all(|w| w.0 != what || w.1 < n), format!("{what}: {n}"));
     }
