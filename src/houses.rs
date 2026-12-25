@@ -872,6 +872,92 @@ impl Maker<'_> {
         }
         self.or_not(was, room)
     }
+    // Where somebody sells: a counter as long as there is room for, shelves on the wall behind it, as much floor between as one needs to stand there, and a way in at one end.
+    // Best with its back to the wall across from the door, so that customers come in on its other side
+    fn selling(&mut self, room: usize) -> bool {
+        const STAND: f32 = 0.85; // for whoever sells
+        const BEFORE: f32 = 1.2; // for customers
+        const WAY: f32 = 0.75; // in, beside it
+        let (Some(counter), Some(shelf)) = (crate::things::find("counter"), crate::things::find("shelf")) else { return false };
+        let (c, s) = (crate::things::all()[counter].size, crate::things::all()[shelf].size);
+        let r = self.p.rooms[room];
+        let mid = (r.lo + r.hi) * 0.5;
+        let door = self.p.gates.iter().find(|g| g.outer && g.storey == r.storey).map_or(Vec2::ZERO, |g| (g.mid() - mid).normalize_or_zero());
+        let mut best: Option<(f32, usize, u8, f32, bool)> = None;
+        // (a place `u` from that wall and `v` along it)
+        let at = |turn: u8, u: f32, v: f32| {
+            let look = way_of(turn);
+            let (from, sign) = if look.x + look.y > 0.0 { (r.lo, 1.0) } else { (r.hi, -1.0) };
+            look.abs() * (from.dot(look.abs()) + sign * u) + Vec2::new(look.y.abs(), look.x.abs()) * v
+        };
+        for turn in 0..4u8 {
+            let side = Vec2::new(way_of(turn).y.abs(), way_of(turn).x.abs());
+            let (a, b) = (r.lo.dot(side) + 0.03, r.hi.dot(side) - 0.03);
+            for n in 1..=4usize {
+                let long = n as f32 * c.x + WAY;
+                for k in 0..=8 {
+                    let v = a + (b - a - long) * k as f32 / 8.0;
+                    let (p, q, w) = (at(turn, 0.02, v), at(turn, s.z + STAND + c.z + BEFORE, v + long), at(turn, s.z, v + long));
+                    if long > b - a || !self.free(r.storey, p.min(q), p.max(q)) || self.shades(&r, p.min(w), p.max(w), s.y, turn) {
+                        continue;
+                    }
+                    let score = n as f32 * 0.5 + way_of(turn).dot(door) * 1.2 + self.d.next() * 0.3;
+                    if best.is_none_or(|b| score > b.0) {
+                        best = Some((score, n, turn, v, k < 4));
+                    }
+                }
+            }
+        }
+        // (the way in is on the side where the room goes on)
+        let Some((_, n, turn, v, high)) = best else { return false };
+        let was = self.marks();
+        let (long, deep) = (n as f32 * c.x + WAY, s.z + STAND + c.z * 0.5);
+        for k in 0..n {
+            self.stand(counter, at(turn, deep, v + if high { 0.0 } else { WAY } + (k as f32 + 0.5) * c.x), turn + 2 & 3, room);
+        }
+        let many = (long / s.x) as usize;
+        for k in 0..many {
+            self.stand(shelf, at(turn, s.z * 0.5 + 0.02, v + long * 0.5 + (k as f32 + 0.5 - many as f32 * 0.5) * s.x), turn, room);
+        }
+        if !self.or_not(was, room) {
+            return false;
+        }
+        let (p, q) = (at(turn, 0.0, v), at(turn, deep + c.z * 0.5 + BEFORE, v + long));
+        self.dirty.push((r.storey, p.min(q), p.max(q)));
+        true
+    }
+    // racks in rows, two and two back to back, that customers go round
+    fn racks(&mut self, room: usize, many: usize) {
+        const AISLE: f32 = 1.1;
+        let Some(what) = crate::things::find("shop_shelf") else { return };
+        let size = crate::things::all()[what].size;
+        let r = self.p.rooms[room];
+        // (across the longer side)
+        let turn = if r.hi.x - r.lo.x > r.hi.y - r.lo.y { 1u8 } else { 0 };
+        let (look, h) = (way_of(turn), half_of(size, turn));
+        let (over, side) = (look.abs(), Vec2::new(look.y.abs(), look.x.abs()));
+        let pair = h * side + h * over * 2.0;
+        let step = pair * 2.0 + over * AISLE;
+        let mid = (r.lo + r.hi) * 0.5;
+        let n = ((r.hi - r.lo) / step).ceil() * 0.5 + 1.0;
+        let mut places: Vec<Vec2> = (-n.x as i32..=n.x as i32).flat_map(|i| (-n.y as i32..=n.y as i32).map(move |j| Vec2::new(i as f32, j as f32))).map(|k| mid + k * step).collect();
+        places.sort_by(|a, b| (*a - mid).length().total_cmp(&(*b - mid).length()));
+        let mut left = many;
+        for at in places {
+            let room_for = pair + over * AISLE * 0.5 + side * 0.02;
+            let inside = (at - pair - AISLE).cmpge(r.lo).all() && (at + pair + AISLE).cmple(r.hi).all();
+            if left == 0 || !inside || !self.free(r.storey, at - room_for, at + room_for) {
+                continue;
+            }
+            let was = self.marks();
+            for (t, s) in [(turn, 1.0), (turn + 2 & 3, -1.0)] {
+                self.stand(what, at + look * (s * h.dot(over)), t, room);
+            }
+            if self.or_not(was, room) {
+                left -= 1;
+            }
+        }
+    }
     // on the bare floor, under whatever stands there
     fn rug(&mut self, room: usize) {
         let Some(what) = crate::things::find("rug") else { return };
@@ -1009,12 +1095,12 @@ impl Maker<'_> {
                     }
                 }
                 Use::Shop => {
-                    self.table("counter", "", 0, room);
                     // (a hall of the city is larger than any shop of a village)
                     let hall = if self.panes.is_some() { more(60.0) } else { 0 };
-                    for _ in 0..more(14.0).clamp(0, 4 + 3 * hall) {
-                        self.table("shop_shelf", "", 0, room);
+                    if !self.selling(room) {
+                        self.against("counter", room, 0.9);
                     }
+                    self.racks(room, more(24.0).clamp(0, 3 + 2 * hall));
                     for _ in 0..more(4.5).clamp(2, 8 + 2 * hall) {
                         self.against("shelf", room, 0.6);
                     }
@@ -1022,7 +1108,9 @@ impl Maker<'_> {
                     self.against("crate_box", room, 0.2);
                 }
                 Use::Bar => {
-                    self.against("counter", room, 0.9);
+                    if !self.selling(room) {
+                        self.against("counter", room, 0.9);
+                    }
                     for _ in 0..more(8.0).clamp(1, 6) {
                         self.table("table", "chair", 4, room);
                     }

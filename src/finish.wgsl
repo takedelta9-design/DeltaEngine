@@ -74,15 +74,17 @@ fn wall_finish(code: u32, along: f32, y: f32, px: f32, grain: f32) -> vec4<f32> 
     }
     return vec4<f32>(alb, lit);
 }
-fn cloth_tone(t: u32, q: vec3<f32>) -> vec3<f32> {
+// q: the place in the house; n: which way the cloth looks there
+fn cloth_tone(t: u32, q: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     var pal = array<vec3<f32>, 20>(
         vec3<f32>(0.27, 0.20, 0.115), vec3<f32>(0.52, 0.46, 0.34), vec3<f32>(0.70, 0.68, 0.62), vec3<f32>(0.13, 0.22, 0.36), vec3<f32>(0.38, 0.065, 0.045),
         vec3<f32>(0.46, 0.27, 0.050), vec3<f32>(0.22, 0.30, 0.17), vec3<f32>(0.035, 0.12, 0.070), vec3<f32>(0.21, 0.018, 0.030), vec3<f32>(0.028, 0.040, 0.13),
         vec3<f32>(0.62, 0.58, 0.52), vec3<f32>(0.30, 0.12, 0.09), vec3<f32>(0.045, 0.046, 0.050), vec3<f32>(0.14, 0.075, 0.035), vec3<f32>(0.50, 0.33, 0.070),
         vec3<f32>(0.30, 0.22, 0.14), vec3<f32>(0.125, 0.070, 0.038), vec3<f32>(0.14, 0.14, 0.135), vec3<f32>(0.46, 0.36, 0.13), vec3<f32>(0.19, 0.030, 0.035));
     var c = pal[min(t, 19u)];
-    let u = q.x + q.y;
-    let v = q.z + q.y;
+    let flat = abs(n.y) > 0.5;
+    let u = select(q.x + q.z, q.x, flat);
+    let v = select(q.y, q.z, flat);
     if (t == 10u) {
         // checked
         let a = step(0.5, fract(u / 0.14));
