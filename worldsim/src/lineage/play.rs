@@ -144,7 +144,9 @@ impl<'a> Game<'a> {
         if a.what == What::Plays {
             return vec!["That is not for you to say.".into()];
         }
-        let purse = self.then.purse_on(p, self.today);
+        // (what goes from hand to hand for it, not what the rest of the year will cost more or less now)
+        let hand = |s: &Sim, day: i32| s.paid(p, day + 1).1 - s.paid(p, day).1;
+        let before = hand(&self.then, self.today);
         let mut line = self.line.clone();
         line.does(a);
         let then = a_year(&self.was, (&[], &[]), &line, self.today + 1);
@@ -152,10 +154,10 @@ impl<'a> Game<'a> {
             return vec![format!("No. {}.", why_not(a.what, why))];
         }
         (self.line, self.then) = (line, then);
-        let now = self.then.purse_on(p, self.today);
+        let paid = hand(&self.then, self.today) - before;
         let mut o = vec!["Done.".to_string()];
-        if (now - purse).abs() * CROWNS >= 0.5 {
-            o[0] = format!("Done. {} {}; you have {}.", if now > purse { "You got" } else { "It cost" }, crowns((now - purse).abs() * CROWNS), crowns(now * CROWNS));
+        if paid.abs() * CROWNS >= 0.5 && !matches!(a.what, What::Dies(_)) {
+            o[0] = format!("Done. {} {}; you have {}.", if paid > 0.0 { "You got" } else { "It cost" }, crowns(paid.abs() * CROWNS), crowns(self.then.purse_on(p, self.today) * CROWNS));
         }
         if matches!(a.what, What::Works(_)) {
             o[0] = "Done. Food, rent and bills come off your pay; what is left over gathers in the purse, little by little.".into();
