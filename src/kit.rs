@@ -419,22 +419,22 @@ fn model(k: Kind, lod: usize) -> Soup {
             o.turned(Vec3::new(0.74, 0.0, -0.04), Vec3::new(0.70, 0.74, -0.09), &[(0.0, 0.0), (0.0, 0.17), (0.12, 0.235), (0.5, 0.225), (0.78, 0.16), (0.86, 0.075), (0.90, 0.07), (1.0, 0.12), (1.0, 0.0)], n, sack);
         }
         Kind::Shed => {
-            // for coal, wood, hens or the privy: boards, a door that hangs a little, a roof of boards
+            // for coal, wood, hens or the privy: boards, a door that hangs a little, a roof of boards. Its foot goes 0.4 m into the ground: land is seldom level (stands.rs)
             let (wall, dark) = (M([0.125, 0.100, 0.076], WOOD), M([0.085, 0.072, 0.060], WOOD));
-            o.bx([-1.2, -0.45, -0.9], [1.2, 1.9, 0.9], wall);
-            o.bx([-0.85, 0.05, 0.9], [-0.05, 1.75, 0.94], M([0.165, 0.130, 0.090], WOOD));
+            o.bx([-1.2, 0.0, -0.9], [1.2, 2.3, 0.9], wall);
+            o.bx([-0.85, 0.45, 0.9], [-0.05, 2.15, 0.94], M([0.165, 0.130, 0.090], WOOD));
             if fine {
                 for x in [-1.18f32, -0.95, 0.10, 0.45, 0.80, 1.14] {
-                    o.bx([x, -0.45, 0.9], [x + 0.05, 1.9, 0.925], dark);
+                    o.bx([x, 0.0, 0.9], [x + 0.05, 2.3, 0.925], dark);
                 }
-                for y in [0.35f32, 1.35] {
+                for y in [0.75f32, 1.75] {
                     o.bx([-0.82, y, 0.94], [-0.08, y + 0.10, 0.96], dark);
                 }
             }
             for s in [-1.0f32, 1.0] {
-                let p = [Vec3::new(1.2 * s, 1.9, 0.9 * s), Vec3::new(1.2 * s, 1.9, -0.9 * s), Vec3::new(1.2 * s, 2.44, 0.0)];
+                let p = [Vec3::new(1.2 * s, 2.3, 0.9 * s), Vec3::new(1.2 * s, 2.3, -0.9 * s), Vec3::new(1.2 * s, 2.84, 0.0)];
                 o.tri(p, wall);
-                let r = [Vec3::new(-1.35 * s, 1.80, 1.1 * s), Vec3::new(1.35 * s, 1.80, 1.1 * s), Vec3::new(1.35 * s, 2.50, 0.0), Vec3::new(-1.35 * s, 2.50, 0.0)];
+                let r = [Vec3::new(-1.35 * s, 2.20, 1.1 * s), Vec3::new(1.35 * s, 2.20, 1.1 * s), Vec3::new(1.35 * s, 2.90, 0.0), Vec3::new(-1.35 * s, 2.90, 0.0)];
                 o.quad(r, dark);
                 o.quad([r[3], r[2], r[1], r[0]].map(|p| p - Vec3::Y * 0.04), dark);
             }
@@ -708,7 +708,7 @@ pub fn crown(k: Kind) -> Option<(f32, f32, f32)> {
 }
 // how high it is where one bumps into it
 pub fn tall(k: Kind) -> f32 {
-    match k { Kind::Shed => 2.3, Kind::Rail => 1.02, Kind::Bench => 0.47, Kind::Bollard | Kind::Hydrant => 0.9, Kind::Bin => 1.0, Kind::Grate => 0.0, Kind::Cabinet => 1.27, Kind::Bikes => 1.0, Kind::Hitch => 1.15, Kind::Trough => 0.62, Kind::Pump => 1.7, Kind::Barrels => 0.88, Kind::Crates => 0.8, Kind::Line => 0.0, _ => 3.0 }
+    match k { Kind::Shed => 2.7, Kind::Rail => 1.02, Kind::Bench => 0.47, Kind::Bollard | Kind::Hydrant => 0.9, Kind::Bin => 1.0, Kind::Grate => 0.0, Kind::Cabinet => 1.27, Kind::Bikes => 1.0, Kind::Hitch => 1.15, Kind::Trough => 0.62, Kind::Pump => 1.7, Kind::Barrels => 0.88, Kind::Crates => 0.8, Kind::Line => 0.0, _ => 3.0 }
 }
 pub fn make() -> Kit {
     let mut kit = Kit { v: vec![], i: vec![], models: vec![] };
