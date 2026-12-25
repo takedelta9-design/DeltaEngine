@@ -26,7 +26,9 @@ impl Farms {
         Farms { near, began: vec![false; places.len()], used: vec![], seed, made: 0, places }
     }
     fn folk(&self, p: usize, year: i32) -> f32 {
-        self.places[p].folk.get(year as usize - 1).copied().unwrap_or(0) as f32
+        let l = &self.places[p].folk;
+        // (the animals live on a little longer than the books of the people go)
+        l.get((year as usize).min(l.len()).wrapping_sub(1)).copied().unwrap_or(0) as f32
     }
     // where the people live this year, and how much is hunted around them
     pub fn year(&mut self, year: i32, patches: &mut [Patch], tiles: &[Tile], press: &mut [f32]) {

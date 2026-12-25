@@ -121,7 +121,10 @@ impl Town {
         let ramp = |i: u32| fast.contains(&i) && next.get(&i).is_some_and(|l| l.iter().any(|j| self.net.edge(i, *j).way == Way::Avenue));
         // a road through the fields, or a street of the town
         let begun: Vec<bool> = self.pieces.iter().map(|p| !p.houses.is_empty() || p.is == Use::Square).collect();
-        let town = |a: u32, b: u32| [self.net.over(a, b), self.net.over(b, a)].iter().flatten().any(|f| begun[*f as usize]);
+        let lined = |a: u32, b: u32| [self.net.over(a, b), self.net.over(b, a)].iter().flatten().any(|f| begun[*f as usize]);
+        // (and so is a bridge between two parts of it)
+        let meets = |i: u32| self.net.next_to(i).iter().any(|j| lined(i, *j));
+        let town = |a: u32, b: u32| lined(a, b) || off(self.net.at[a as usize], self.net.at[b as usize]) < 220.0 && meets(a) && meets(b);
         let same = |i: u32| { let n = &next[&i]; !ramp(i) && n.len() == 2 && town(i, n[0]) == town(i, n[1]) && { let (a, b) = (self.net.edge(i, n[0]), self.net.edge(i, n[1])); a.way == b.way && a.road == b.road } };
         // how far along the motorway, and where on it
         let along = |p: P| {
