@@ -3,6 +3,7 @@
 #[cfg(test)]
 #[macro_use] // (before the others: they use its needs!)
 mod needs;
+mod ride;
 mod seat;
 mod build;
 mod country;
@@ -4299,6 +4300,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             for s in std::iter::once(&mut self.me).chain(self.other.as_deref_mut()) {
                 s.pos += by3;
                 s.focus += by3;
+                s.ride.iter_mut().for_each(|r| r.at += by3);
                 s.trunks_at += by;
                 s.trample.shift(by);
             }
@@ -4553,6 +4555,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 ahead: w.ahead + k(KeyCode::KeyW) - k(KeyCode::KeyS),
                 side: w.side + k(KeyCode::KeyD) - k(KeyCode::KeyA),
                 up: w.up + k(KeyCode::Space) - k(KeyCode::ControlLeft),
+                wheel: w.wheel + k(KeyCode::KeyD) - k(KeyCode::KeyA),
+                gas: w.gas + k(KeyCode::KeyW) - k(KeyCode::KeyS),
                 fast: w.fast || self.shift(),
                 slowly: w.slowly && ![KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD].iter().any(|c| self.keys.contains(c)),
                 pointer: (glam::Vec2::new((self.mouse.0 - vp.x) / vp.w, (self.mouse.1 - vp.y) / vp.h), vp.w / vp.h),
@@ -6185,11 +6189,11 @@ fn main() {
 #[cfg(test)]
 mod keys_test;
 #[cfg(test)]
-mod two_test;
-#[cfg(test)]
 mod shader_check;
 #[cfg(test)]
 mod dry_run;
+#[cfg(test)]
+mod two_test;
 #[cfg(test)]
 mod world_interaction_tests {
     use super::*;
