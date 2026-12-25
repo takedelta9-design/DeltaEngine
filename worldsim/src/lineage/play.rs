@@ -181,16 +181,16 @@ impl<'a> Game<'a> {
         }
         let more = o.len().saturating_sub(MOST_LINES - 2);
         o.drain(..more);
-        if more > 0 { o.insert(0, format!("{more} other things. (book)")) }
+        if more > 0 { o.insert(0, format!("... and {more} before that. (book)")) }
         o.insert(0, self.stands()[0].clone());
         o
     }
     // Until that day, or until something happens that is to be told
     pub(super) fn passes(&mut self, to: i32, tell: Tell) -> Vec<String> {
-        // (what one did oneself today is no news)
+        // (what one did oneself today is no news, nor is a warning one has had)
         let done = self.today;
         let own = self.line.acts.iter().any(|a| a.day == done && !matches!(a.what, What::Plays | What::Dies(_)));
-        let tells = |s: &Stop| (!own || s.day != done || s.who == NONE || s.text.starts_with("Take care")) && match tell { Tell::All => true, Tell::Loud => s.loud, Tell::Own => s.loud && s.who != NONE };
+        let tells = |s: &Stop| (if s.text.starts_with("Take care") { s.day > done } else { !own || s.day != done || s.who == NONE }) && match tell { Tell::All => true, Tell::Loud => s.loud, Tell::Own => s.loud && s.who != NONE };
         let mut o = vec![];
         while self.today < to && o.is_empty() {
             let Some(p) = self.me() else { return self.years_pass() };
