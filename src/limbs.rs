@@ -41,6 +41,26 @@ pub fn smooth(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * x * (x * (x * 6.0 - 15.0) + 10.0) // the way a hand speeds up and slows down
 }
+// a turn as a bend (about which axis and how far) after a turn about `a` itself (how far)
+fn apart(q: Quat, a: Vec3) -> (Vec3, f32) {
+    let t = twist(q, a);
+    let b = q * t.inverse();
+    let b = if b.w < 0.0 { -b } else { b };
+    (b.to_scaled_axis(), wrap(2.0 * Vec3::new(t.x, t.y, t.z).dot(a).atan2(t.w)))
+}
+// the same turn, no farther than a joint goes. u, v: the axes it bends about, most: how far (back and on about u, about v, turned)
+fn within(q: Quat, a: Vec3, u: Vec3, v: Vec3, most: [f32; 4]) -> Quat {
+    let (b, t) = apart(q, a);
+    let (x, y) = (b.dot(u), b.dot(v));
+    let k = (x / if x < 0.0 { most[0] } else { most[1] }).hypot(y / most[2]);
+    // (what is asked beyond the end still shows a little: it does not come to a dead stop there)
+    let soft = |k: f32| if k > 0.8 { 0.8 + 0.2 * (1.0 - (-(k - 0.8) / 0.2).exp()) } else { k };
+    let b = b * if k > 0.8 { soft(k) / k } else { 1.0 };
+    let r = t.abs() / most[3];
+    (Quat::from_scaled_axis(b) * Quat::from_axis_angle(a, if r > 0.8 { t * soft(r) / r } else { t })).normalize()
+}
+const NECK: [f32; 4] = [0.95, 0.80, 0.55, 1.15];
+const WRIST: [f32; 4] = [1.15, 1.20, 0.50, 1.45];
 pub fn yaw_of(v: Vec3) -> f32 {
     v.x.atan2(v.z)
 }
@@ -245,6 +265,34 @@ impl<'a> Limbs<'a> {
         let p = f.cross(k);
         (f, if p.y > 0.0 { -p } else { p })
     }
+    // How far neck and wrists are bent, against chest and forearm, in degrees. Neck: down, to the left, sideways. Wrist: towards the palm, sideways,
+    // turned in the forearm
+    pub fn bends(&self) -> [Vec3; 3] {
+        let neck = apart(self.turn("spine01").inverse() * self.turn("head"), Vec3::Y);
+        let wrist = |s: usize| {
+            let (f, p) = self.palm(s);
+            let a = (self.r.j[self.side("wrist", s)] - self.r.j[self.side("lowerarm01", s)]).normalize();
+            let (b, t) = apart(self.held("lowerarm01", s).inverse() * self.held("wrist", s), a);
+            Vec3::new(b.dot(f.cross(p)), b.dot(p), t)
+        };
+        [Vec3::new(neck.0.x, neck.1, neck.0.z), wrist(0), wrist(1)].map(|v| v * 57.2958)
+    }
+    // a head and a hand as they can be, against chest and forearm
+    fn head_can(&self, h: Quat) -> Quat {
+        let c = self.turn("spine01");
+        c * within(c.inverse() * h, Vec3::Y, Vec3::X, Vec3::Z, NECK)
+    }
+    fn hand_can(&self, s: usize, fore: Quat, q: Quat) -> Quat {
+        let (f, p) = self.palm(s);
+        let a = (self.r.j[self.side("wrist", s)] - self.r.j[self.side("lowerarm01", s)]).normalize();
+        let u = f.cross(p).reject_from(a).normalize();
+        fore * within(fore.inverse() * q, a, u, a.cross(u), WRIST)
+    }
+    // how hard it is on the wrist to hold a hand like that there: 1 at the end of what it can
+    pub fn strain(&self, s: usize) -> f32 {
+        let b = self.bends()[1 + s] / 57.2958;
+        (b.x / if b.x < 0.0 { WRIST[0] } else { WRIST[1] }).hypot(b.y / WRIST[2]).hypot(0.8 * b.z / WRIST[3])
+    }
     // the turn of a hand whose fingers point along `f` and whose palm looks along `p`
     pub fn hand(&self, s: usize, f: Vec3, p: Vec3) -> Quat {
         let (a, b) = self.palm(s);
@@ -270,6 +318,25 @@ impl<'a> Limbs<'a> {
         if w <= 0.0 {
             return 0.0;
         }
+        let was: Vec<(usize, Quat)> = ["clavicle", "upperarm01", "upperarm02", "lowerarm01", "wrist"].iter().map(|n| self.side(n, s)).chain([self.rig.hand[s][0]]).map(|i| (i, self.pose.r[i])).collect();
+        let mut short = self.arm_as(s, to, palm, pole, w);
+        // a wrist bends only so far: the hand turns with the forearm then, and its palm stays where it was to be
+        let mid = self.in_hand(s, 0.9, 0.02);
+        let (mut at, mut q) = (to, palm);
+        for _ in 0..3 {
+            let can = self.hand_can(s, self.held("lowerarm01", s), palm);
+            if can.angle_between(q) < 0.01 {
+                break;
+            }
+            (at, q) = (to + palm * mid - can * mid, can);
+            self.set(&was);
+            short = self.arm_as(s, at, q, pole, w);
+        }
+        let _ = at;
+        short
+    }
+    // without a look at the wrist
+    pub fn arm_as(&mut self, s: usize, to: Vec3, palm: Quat, pole: Vec3, w: f32) -> f32 {
         let n = |n: &str| self.side(n, s);
         let (cl, a, a2, b, c, b2) = (n("clavicle"), n("upperarm01"), n("upperarm02"), n("lowerarm01"), n("wrist"), self.rig.hand[s][0]);
         let j = &self.r.j;
@@ -584,7 +651,11 @@ impl<'a> Limbs<'a> {
         let (y0, p0) = { let z = was * Vec3::Z; (yaw_of(z), down_of(z)) };
         let keep = (Quat::from_rotation_y(y0) * Quat::from_rotation_x(p0)).inverse() * was;
         let full = Quat::from_rotation_y(head.0) * Quat::from_rotation_x(head.1) * Quat::from_rotation_z(roll) * keep;
-        let h = was.slerp(full, w);
+        // Bent over, left and right are no longer about the upright: the head turns on the neck it sits on
+        let v = chest.inverse() * (Quat::from_rotation_y(head.0) * Quat::from_rotation_x(head.1) * Vec3::Z);
+        let bent = chest * Quat::from_rotation_y(v.x.atan2(v.z.max(0.12)).clamp(-1.0, 1.0)) * Quat::from_rotation_x(down_of(v).clamp(-0.75, 0.65)) * keep;
+        let low = smooth(((chest * Vec3::Y).y.clamp(-1.0, 1.0).acos() - 0.35) / 0.55);
+        let h = was.slerp(self.head_can(full.slerp(bent, low)), w);
         let l: [(usize, Quat); 4] = [("neck01", 0.14), ("neck02", 0.30), ("neck03", 0.52), ("head", 1.0)].map(|(n, k)| {
             let i = self.id(n);
             (i, self.pose.r[i].slerp(chest.slerp(h, k), w))
@@ -695,7 +766,12 @@ impl Gaze {
         if self.was.is_some() && now.angle_between(f.inverse() * q) > 1e-3 {
             l.nod(f * now);
         }
-        self.was = Some(now);
+        let q = l.turn("head");
+        let can = q.slerp(l.head_can(q), w);
+        if can.angle_between(q) > 1e-3 {
+            l.nod(can);
+        }
+        self.was = Some(f.inverse() * can);
     }
     pub fn rest(&mut self) {
         self.on = false;

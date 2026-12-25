@@ -2,6 +2,8 @@
 
 Decided by the user on 2026-12-24, and on 2026-12-25 made clearer: **"a sims style game, but more like gta 6 but sims"**. It takes the place of the zombie survival game and of everything in `PLAN.md`, `ROADMAP.md` and `docs/LIVING_WORLD_HANDOFF.md` that speaks of one.
 
+> **Order from 2026-12-25 (the user): the groundwork first, ready and clean, so that the game is easy to build on it.** Groundwork: zombies out, the city that grows, its streets, its houses, its shops and stores, splitscreen, the core of the family line. That goes into `main`. The shops and stores the game has are good and are not removed; in the city one walks into them, sees the goods and takes them, as before (the player cannot pay for anything yet: that comes with money). Things fit their time: nothing is placed, in shops, homes, workplaces or streets, that did not exist yet in the year of the world, and what went out of use grows rare and disappears. Vehicles, traffic, daily life, money and crime, and the game as a whole (section 5, lanes 4, 5, 6 and the ways to get rich) are not begun until the user says so; what is written of them waits on its branches (pull requests #385, #386, #387, `claude/city-wealth`).
+
 ## 1. What it is
 A life simulation in the present day, in a big city, for one or two people at one PC. In other games of this kind the household one plays is alive and the city is scenery. **Here everybody is real.** Some 50,000 people
 have a family, a home, a job at a business that belongs to somebody, money, friends, feuds, an illness now and then, and a memory. Nothing is a script: somebody who learnt bricklaying can end up owning the construction
@@ -128,7 +130,8 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 - **Done when** `worldsim live <folder> <person> <days>` tells a week of a real household that a stranger would believe, two different people live clearly differently, nobody starves beside a full fridge in 1,000 households
   over 30 days, and a day of 1,000 people takes under 100 ms.
 
-### Lane 5: cars and traffic (`src`, from 2026-12-25, as soon as one of the four has a hand free)
+### Lane 5: cars and traffic (`src`, from 2026-12-25)
+*Worked out in `docs/CARS_AND_TRAFFIC.md`.*
 *Owns new files: `drive.rs`, `cars.rs/.wgsl`, `traffic.rs`, `walkers.rs`.*
 - Cars one can get into and drive: weight, grip, suspension, gears worked out by physics, a camera that makes it a pleasure, damage that is seen, with keyboard and with a controller. Rain makes the road slippery.
 - Traffic that keeps to lanes, lights and right of way, brakes for people, parks, and can be hit. Who drives is somebody out of the books on their way somewhere.
@@ -140,6 +143,7 @@ Each belongs to one agent and has files of its own. All of them agree on `worlds
 - Then building and furnishing.
 
 ### Lane 7: the family line (`worldsim/src/lineage/`, after the city of lane 1 stands)
+*Worked out in `docs/FAMILY_LINE.md` (with the ways to get rich); the proposals behind it are in `docs/design/`.*
 - The player as a person in the books: home, money, work, marriage, children, property, businesses, debts, name. What they do by day goes into the year; what the year brings comes to them.
 - Death, will, heirs, guardians; the 21 years; being born again; what the world remembers of the lives before.
 - Ways to get rich, legal and not: what they need, what they bring, who loses by it, who notices, police, court, prison.
@@ -172,7 +176,10 @@ After that: shop shelves and tills, café counter, office desks, lift, gym machi
 - **How large.** 45,000 people in one city first. Whether 100,000 or a second city follows depends on how fast it is.
 - **The name**, and where the city lies (a made-up country, as so far).
 - **How dark it may get:** accidents, crime, drink and death are in; more only if the user says so.
-- **In which year one begins,** and how fast the years go by while one plays. A proposal comes with the design of lane 7.
+- **In which year one begins.** Taken for now: 1890 (carts, stoves, a pump in the yard; cars and electric light come in the first life). One number.
+- **How long a life takes at the screen.** Taken for now: about 7 hours, some 25 days lived through and the years between them in seconds, until something happens.
+- **Going back to an earlier save after a death.** Taken for now: no, unless it was allowed at the start of the game.
+- **How hard the law hits.** Taken for now: prison that costs years of a life (thief 1, robber 5, killer 15 and more), nobody who is played is executed.
 
 ## 9. Where it stands
 Paused on 2026-12-24, taken up again on 2026-12-25 with the branches in the last column. `main` gets it when it is done (section 6, rule 1); its clothes were merged in here on 2026-12-25.
