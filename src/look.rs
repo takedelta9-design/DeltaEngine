@@ -17,7 +17,6 @@ use crate::yards;
 use crate::things;
 use glam::{DVec2, Vec2};
 use worldsim::people::trades;
-use creator::cloth_dress::Dress;
 
 const W: u32 = 1280;
 const H: u32 = 720;
@@ -122,7 +121,6 @@ struct Figure {
     way: f32,
     male: bool,
     seed: u32,
-    dress: Dress,
 }
 struct Stage {
     buildings: Vec<towns::Made1>,
@@ -222,7 +220,7 @@ fn stage(scene: &str) -> Stage {
             }
             for i in 0..10u32 {
                 let at = m + Vec2::new(-4.0 + (i % 5) as f32 * 1.9 + (i / 5) as f32 * 0.9, -1.0 + (i / 5) as f32 * 2.0);
-                s.figures.push(Figure { at, way: (i * 7 % FIGURE_SEEDS) as f32 * 0.9, male: i % 2 == 0, seed: 1 + i, dress: Dress::Own });
+                s.figures.push(Figure { at, way: (i * 7 % FIGURE_SEEDS) as f32 * 0.9, male: i % 2 == 0, seed: 1 + i });
             }
             s.wide = 34.0;
             s.eye = (m + Vec2::new(-6.6, -2.6), 1.6, m + Vec2::new(0.0, 0.6));
@@ -242,7 +240,7 @@ fn stage(scene: &str) -> Stage {
             }
             let g = green();
             for (i, (at, way)) in yards::works::before_arch(&g, 15).1.into_iter().enumerate() {
-                s.figures.push(Figure { at: at.as_vec2(), way, male: i % 2 == 1, seed: 3 + i as u32, dress: match i { 0 => Dress::Bride, 1 => Dress::Groom, _ => Dress::Best } });
+                s.figures.push(Figure { at: at.as_vec2(), way, male: i % 2 == 1, seed: 3 + i as u32 });
             }
             (s.wide, s.focus) = (30.0, m + Vec2::new(0.0, -9.0));
             s.eye = (m + Vec2::new(-6.5, -4.6), 2.2, m + Vec2::new(0.6, -11.0));
@@ -250,7 +248,7 @@ fn stage(scene: &str) -> Stage {
         "graves" => {
             let (g, dead) = (yard_of_dead(), dead());
             for (i, (at, way)) in yards::works::round_grave(&g, &dead[TODAY], &dead, 14).0.into_iter().enumerate() {
-                s.figures.push(Figure { at: at.as_vec2(), way, male: i % 2 == 1, seed: 3 + i as u32, dress: Dress::Black });
+                s.figures.push(Figure { at: at.as_vec2(), way, male: i % 2 == 1, seed: 3 + i as u32 });
             }
             for (i, x) in [-9.0f32, 4.0].iter().enumerate() {
                 let (at, way) = beside(*x, 0.0, HOMES[i + 1].1, false);
@@ -525,93 +523,35 @@ fn limb(o: &mut Vec<Vert>, a: Vec3, b: Vec3, ra: f32, rb: f32, c: Vec3) {
 }
 fn figure(o: &mut Vec<Vert>, f: &Figure) {
     let mut d = Dice(f.seed * 7919);
-    // one of each in turn: a household in the middle or not, young or old, at work or at home
-    let trade = if f.dress != Dress::Own { None } else { [None, Some(trades::COLLIERY), Some(trades::DOCTOR), Some(trades::FARM), Some(trades::BAKER), Some(trades::BOATS), Some(trades::SMITH), Some(trades::SHOP), None, Some(trades::OFFICE)][f.seed as usize % 10] };
-    let who = creator::cloth_dress::Wearer { woman: !f.male, age: [34.0, 45.0, 52.0, 28.0, 68.0][f.seed as usize % 5], trade, wealth: [0.45, 0.25, 0.85, 0.35][f.seed as usize % 4], warm: 14.0, dress: f.dress };
-    let worn = creator::cloth_dress::outfit(&who, &mut || d.next());
-    let shod = creator::cloth_dress::shoes(&who, &mut || d.next());
-    let leather = Vec3::from_array(shod.colour);
-    let colour = |i: usize| worn[i].map(|g| g.colour());
     let skin = Vec3::new(0.42, 0.24, 0.16);
-    let top = colour(0).unwrap_or(skin);
-    let outer = colour(2);
-    let coat = outer.unwrap_or(top);
-    let (bot_wear, legs) = (worn[1].map(|g| g.wear), colour(1));
-    let dress = worn[0].is_some_and(|g| g.wear == 9);
+    let layer = Vec3::from_array(crate::human::BASE_COLOUR);
     let tall = if f.male { 1.0 } else { 0.94 } * (0.95 + 0.1 * d.next());
     let ground = world::land_abs(f.at.x as f64, f.at.y as f64).0;
     let base = Vec3::new(f.at.x, ground, f.at.y);
     let fwd = Vec3::new(f.way.sin(), 0.0, f.way.cos());
     let side = fwd.cross(Vec3::Y);
     let p = |s: f32, y: f32| base + (side * s + Vec3::Y * y) * tall;
-    let from = o.len();
     for s in [-1.0f32, 1.0] {
         let knee = p(s * 0.10, 0.50);
-        limb(o, p(s * 0.10, 0.92), knee, 0.085, 0.060, legs.unwrap_or(if dress { skin } else { top }));
-        limb(o, knee, p(s * 0.11, 0.05), 0.058, 0.040, legs.unwrap_or(skin));
-        // the sole on the ground; a boot is sturdier, and its shaft shows where no trouser leg hangs over it
-        let (heel, toe) = if shod.boot { (0.056, 0.048) } else { (0.046, 0.037) };
-        limb(o, p(s * 0.11, heel / tall), p(s * 0.11, toe / tall) + fwd * 0.14, heel, toe, leather);
-        if shod.boot && !matches!(bot_wear, Some(15 | 16)) {
-            limb(o, p(s * 0.11, 0.06), p(s * 0.11, 0.21), 0.052, 0.054, leather);
-        }
+        limb(o, p(s * 0.10, 0.92), knee, 0.085, 0.060, skin);
+        limb(o, knee, p(s * 0.11, 0.05), 0.058, 0.040, skin);
+        limb(o, p(s * 0.11, 0.046), p(s * 0.11, 0.037) + fwd * 0.14, 0.046, 0.037, skin);
         let elbow = p(s * 0.27, 1.13);
-        // a waistcoat has no sleeves: the shirt's are seen
-        let sleeve = if worn[2].is_some_and(|g| g.wear == 1) { top } else { coat };
-        limb(o, p(s * 0.20, 1.42), elbow, 0.058, 0.043, sleeve);
-        limb(o, elbow, p(s * 0.29, 0.85), 0.040, 0.030, sleeve);
+        limb(o, p(s * 0.20, 1.42), elbow, 0.058, 0.043, skin);
+        limb(o, elbow, p(s * 0.29, 0.85), 0.040, 0.030, skin);
         limb(o, p(s * 0.29, 0.82), p(s * 0.295, 0.77), 0.032, 0.025, skin);
     }
-    limb(o, p(0.0, 0.98), p(0.0, 1.40), if f.male { 0.155 } else { 0.135 }, if f.male { 0.19 } else { 0.165 }, coat);
-    // skirts and the skirt of a dress
-    let skirt = match bot_wear { Some(18) => Some((0.70, 0.18)), Some(19) => Some((0.55, 0.16)), Some(20) => Some((0.50, 0.27)), Some(21) => Some((0.18, 0.28)), _ => dress.then_some((0.55, 0.25)) };
-    if let Some((hem, wide)) = skirt {
-        limb(o, p(0.0, 1.02), p(0.0, hem), 0.14, wide, if dress { top } else { legs.unwrap_or(top) });
-    }
-    // the tails of a long coat
-    if worn[2].is_some_and(|g| g.wear == 10) {
-        limb(o, p(0.0, 1.02), p(0.0, 0.55), 0.17, 0.23, coat);
-    }
-    // the same aprons, belts and neck scarves, sewn over the figure so far (its arms left out)
-    let e = creator::cloth_dress::extras(&who, &worn, &mut || d.next());
-    if e.any() {
-        let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));
-        let mut under = vec![];
-        for t in o[from..].chunks_exact(3) {
-            let [a, b, c] = [0, 1, 2].map(|i| back(Vec3::from(t[i].p) - base));
-            // points no further apart than the rows of an apron see
-            let n = (a.distance(b).max(a.distance(c)).max(b.distance(c)) / 0.025).ceil().max(1.0) as usize;
-            for i in 0..=n {
-                for j in 0..=n - i {
-                    let q = a + (b - a) * (i as f32 / n as f32) + (c - a) * (j as f32 / n as f32);
-                    if q.x.abs() < 0.2 * tall {
-                        under.push(creator::cloth_dress::Under { p: q, v: 0, skin: false });
-                    }
-                }
-            }
-        }
-        let s = creator::cloth_dress::Stature { waist: 1.04 * tall, neck: 1.47 * tall, knee: 0.50 * tall, mid: 0.0, mid_neck: 0.0 };
-        let m = creator::cloth_dress::sew_extras(&e, &s, &under);
-        let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
-        o.extend(m.idx.iter().map(|i| m.points[*i as usize]).map(|q| Vert { p: (base + turn(q.p)).into(), n: turn(q.n).into(), c: q.colour.into() }));
+    let (hips, chest) = if f.male { (0.155, 0.19) } else { (0.135, 0.165) };
+    limb(o, p(0.0, 0.98), p(0.0, 1.40), hips, chest, skin);
+    // the plain layer everybody has on
+    limb(o, p(0.0, 0.90), p(0.0, 1.06), hips + 0.004, hips + 0.008, layer);
+    if !f.male {
+        limb(o, p(0.0, 1.24), p(0.0, 1.34), 0.155, 0.163, layer);
     }
     limb(o, p(0.0, 1.46), p(0.0, 1.53), 0.05, 0.05, skin);
     limb(o, p(0.0, 1.60), p(0.0, 1.68), 0.095, 0.095, skin);
     let hair = [Vec3::new(0.04, 0.025, 0.015), Vec3::new(0.12, 0.07, 0.03), Vec3::new(0.30, 0.20, 0.09), Vec3::new(0.22, 0.20, 0.18)][(d.next() * 3.99) as usize];
-    let first = o.len();
     limb(o, p(0.0, 1.69) - fwd * 0.025, p(0.0, 1.72) - fwd * 0.02, 0.10, 0.085, hair);
-    // the same hats as on the townspeople, for a head of this size
-    let mut dh = Dice(f.seed.wrapping_mul(104729) ^ 0x5a17);
-    dh.next();
-    let Some(h) = creator::cloth_dress::hat(&who, &mut || dh.next()) else { return };
-    let h = creator::cloth_dress::hat_mesh(&h, creator::cloth_dress::HeadSize { mid: Vec3::ZERO, wide: 0.092, long: 0.100, up: 0.078 }, 12);
-    let mid = p(0.0, 1.70) - fwd * 0.012;
-    let turn = |v: Vec3| side * v.x + Vec3::Y * v.y + fwd * v.z;
-    let back = |v: Vec3| Vec3::new(v.dot(side), v.y, v.dot(fwd));
-    for v in &mut o[first..] {
-        v.p = (mid + turn(h.tuck(back(Vec3::from(v.p) - mid)))).into();
-    }
-    o.extend(h.idx.iter().map(|i| h.points[*i as usize]).map(|(at, n, c)| Vert { p: (mid + turn(at)).into(), n: turn(n).into(), c }));
 }
 
 // ---------------------------------------------------------------- the picture

@@ -30,7 +30,7 @@ fn vs_body(@builtin(vertex_index) i: u32) -> TV {
     return moved(pos[k].xyz, old[k].xyz);
 }
 @vertex
-fn vs_cloth(@location(0) p: vec3<f32>, @location(1) q: vec3<f32>) -> TV { return moved(p, q); }
+fn vs_held(@location(0) p: vec3<f32>, @location(1) q: vec3<f32>) -> TV { return moved(p, q); }
 fn step_of(a: vec3<f32>, b: vec3<f32>) -> vec2<f32> {
     if (a.z < 0.02 || b.z < 0.02) { return vec2<f32>(0.0); }
     return (b.xy / b.z - a.xy / a.z) * vec2<f32>(0.5, -0.5);
