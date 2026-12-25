@@ -1,8 +1,8 @@
-// What people do with things (stage.rs): look where the camera looks, take something and put it down, open a door, climb, jump, stand on stairs.
-// Nothing of this is recorded. Every movement is planned when it starts (which crouch reaches it with the least effort, which way the hand has to
+// What people do with things (stage.rs): look where the camera looks, take something and put it down, open a door, jump, stand on stairs.
+// Jumps and the way up a high ledge are recorded (moves.rs). What the hands do is not: every movement is planned when it starts (which crouch reaches it with the least effort, which way the hand has to
 // lie, where the fingers touch) and then played on top of the recorded walking and standing (limbs.rs does the bending).
-use super::moves::{self, Move, Soft};
-use super::stage::{Hurdle, Shape, Stage, LEAF, LEVER, SPINDLE};
+use super::moves::{Move, Soft, MANTLE};
+use super::stage::{Hurdle, Knock, Shape, Stage, LEAF, LEVER, SPINDLE};
 use super::Scene;
 use crate::human::limbs::{down_of, heading, smooth, yaw_of, Bend, Gaze, Hand, Limbs, Size, FLAT, OPEN};
 use crate::human::mobility::JumpPlan;
@@ -87,7 +87,7 @@ struct Reach {
     from: Vec3,          // the way the hand comes
     me: (Vec2, f32),     // where they stand for it, and face
     live: bool,          // the recorded stop goes on underneath: they reach for it while they come to a stand
-    snatch: bool,        // on the move: the legs walk on past it
+    pass: Option<Pass>,  // on the move: the legs go on past it
     body: Option<Take>,  // how somebody recorded goes down for it
     h: Held,
 }
@@ -103,32 +103,6 @@ struct Open {
     off: f32, // seconds since the hand let go
     last: At,
     me: (Vec2, f32),
-}
-// one stretch of a hand or foot: it is there from `on` to `off`, then goes to the next place
-#[derive(Clone, Copy)]
-struct Touch {
-    on: f32,
-    off: f32,
-    at: At,
-    home: bool, // wherever they stand in the end
-    kind: u8,   // hands: 0 loose, 1 flat, 2 hooked over an edge
-}
-#[derive(Clone)]
-struct Climb {
-    name: &'static str,
-    t: f32,
-    long: f32,
-    fade: f32,
-    way: f32,
-    edge: Vec3,
-    end: Vec2,
-    top: f32,
-    low: f32, // the ground they came from
-    run: f32, // speed they go on with
-    hips: Vec<(f32, Vec3, [f32; 3])>, // when, where, (pelvis forward, back bent, leaning left)
-    v0: Vec3,
-    v1: Vec3,
-    limbs: [Vec<Touch>; 4], // hands, feet
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum JumpKind {
@@ -153,16 +127,25 @@ struct Over {
     top: f32,
     fly: f32, // how fast
 }
+// up onto something: the place they come down on, how high that is, how fast they go there, how far before that place the thing begins
+#[derive(Clone, Copy)]
+struct Onto {
+    at: Vec2,
+    top: f32,
+    fly: f32,
+    edge: f32,
+}
 // A jump at something: over it, or up onto it
 struct Flight {
     over: Option<Over>,
-    onto: Option<(Vec2, f32)>, // the place they come down on, how high it is
+    onto: Option<Onto>,
     way: Vec2,
     up: f32,
-    fly: f32,
     t: f32, // seconds until the feet have to leave the ground
     hop: bool,
 }
+// from about 1.7 metres up: harder than this into the ground, on the move, and they stumble out of the landing
+const HEAVY: f32 = 5.7;
 // Where a flight ends
 #[derive(Clone, Copy, Debug)]
 pub struct Lands {
@@ -177,7 +160,7 @@ impl Lands {
         const G: f32 = 9.81;
         const LONG: f32 = 3.0;
         let y = |t: f32| high + vy * t - 0.5 * G * t * t;
-        let land = |p: Vec2| if stage.world_mode { crate::world::terrain_h(p.x, p.y) } else { 0.0 };
+        let land = |p: Vec2| stage.land(p);
         let in_it = |t: f32| { let p = at + v * t; y(t) <= if bare { land(p) } else { stage.ground(p, y(t), 0.05) } };
         let (mut a, mut b) = (0.0, 0.0);
         while b < LONG && (b == 0.0 || !in_it(b)) {
@@ -216,7 +199,7 @@ struct Jump {
     fresh: bool,        // the picture before this one shows something else
     pin: [Option<Vec2>; 2], // a foot that stands: where the ball of it is, and stays
     over: Option<Over>, // what it goes over
-    onto: Option<(Vec2, f32, f32)>, // or up onto: the place, how high that is, how fast they go there
+    onto: Option<Onto>, // or up onto
     side: bool,         // not the way they face
     way: Vec2,          // the way there
     slip: [Vec2; 2],    // how far that is from where the recording has it; fades once the foot is up
@@ -268,7 +251,7 @@ impl Jump {
         Jump { kind, small, phase: if drop { JumpPhase::Air } else { JumpPhase::Load }, t: 0.0, ground0, peak: 0.0, up, came, air_t: 0.0, plan, flown: drop, marks, frame, fresh: true, pin: [None; 2], over: None, onto: None, side: false, way: Vec2::ZERO, slip: [Vec2::ZERO; 2] }
     }
     fn at(mut self, f: Flight, to: Vec2) -> Jump {
-        (self.over, self.onto, self.side, self.way) = (f.over, f.onto.map(|(p, y)| (p, y, f.fly)), to.y < 0.7 * to.length(), f.way);
+        (self.over, self.onto, self.side, self.way) = (f.over, f.onto, to.y < 0.7 * to.length(), f.way);
         self
     }
     // where they have to leave the ground for it, and how fast
@@ -276,14 +259,13 @@ impl Jump {
         if let Some(o) = &self.over {
             return Some((o.mid - o.way * o.fly * self.up / 9.81, o.way * o.fly));
         }
-        let (at, top, fly) = self.onto?;
-        let down = (self.up + (self.up * self.up - 2.0 * 9.81 * (top - high)).max(0.0).sqrt()) / 9.81;
-        let d = self.way;
-        Some((at - d * fly * down, d * fly))
+        let o = self.onto?;
+        let down = (self.up + (self.up * self.up - 2.0 * 9.81 * (o.top - high)).max(0.0).sqrt()) / 9.81;
+        Some((o.at - self.way * o.fly * down, self.way * o.fly))
     }
     // how fast they have to go in the end, if it is at something
     fn aims(&self) -> Option<f32> {
-        self.over.as_ref().map(|o| o.fly).or(self.onto.map(|o| o.2))
+        self.over.map(|o| o.fly).or(self.onto.map(|o| o.fly))
     }
     // how far the recording goes over the floor with this step, as fast: metres a second
     fn pace(&self, b: &Bank, way: f32, scale: f32) -> Vec2 {
@@ -300,13 +282,20 @@ enum Do {
     Walk { to: Vec2, face: f32, left: f32, then: Thing, put: Option<At>, with: Vec<usize>, drag: bool },
     Reach(Box<Reach>),
     Door(Box<Open>),
-    Climb(Box<Climb>),
-    Near(Vec2, f32), // running up to something: which way, for how long at most
     Jump(Box<Jump>),
     Move(Box<Move>), // recorded as a whole (moves.rs)
 }
 const OFF: f32 = 0.45; // so much of the way up again they stay where they are; from then on they may walk off
 const PUSH: f32 = 0.80; // seconds until they walk into the door they push
+const GRIP: f32 = 0.13; // seconds a hand takes to close
+const CATCH: f32 = 0.06; // and in passing
+// How they walk past something to take it on the way
+#[derive(Clone, Copy)]
+struct Pass {
+    by: Vec2,  // the place beside it
+    way: Vec2, // and the way they go there
+    pace: f32, // no faster than that when the hand closes, m/s
+}
 // What they have just done that can be heard. It is noted where it happens; sound.rs reads it once a picture
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Deed {
@@ -369,8 +358,11 @@ impl Deeds {
 pub struct Act {
     pub deeds: Deeds,
     pub guard: bool, // the player wants the hands up (the fighting stance)
+    eager: f32, // E was pressed a moment too early: for so long it still counts
     pub ahead: Option<(Hurdle, &'static str)>, // what lies on their way, and what they do about it
+    pass: Option<Pass>, // this is how they get past what they go for
     jumps: bool, // they are about to jump over or onto what is in front of them
+    again: f32, // Space was pressed while they still came down: for so long they jump again as soon as they stand
     leap: f32, // Space was pressed before something big: for so long they jump at it as soon as they are near enough
     shift: [f32; 2], // how much farther a foot comes down, so as not to stand on a stick
     auto: Option<Box<Open>>,       // the door taken by the handle in passing, without being asked
@@ -390,6 +382,8 @@ pub struct Act {
     fly: f32,        // seconds in the air
     lands: Option<Lands>, // in the air: where that ends
     lost: f32,       // for so long the ground has been going down steeper than they can run
+    heavy: f32,      // they came down this much harder than the legs take without a stumble, metres a second
+    braked: Option<Vec2>, // they stopped before something in this direction: going on that way they stay
     dip: (f32, f32), // knees giving way after a landing: metres, metres a second
     foot: [f32; 2],  // the ground under each foot
     swing: [(f32, f32, Option<f32>); 2], // a foot in the air: for how long, the ground it left, the ground it goes to
@@ -402,9 +396,9 @@ pub struct Act {
     glance: (Option<Thing>, f32),
     turn: f32,
     was: Vec2,
+    hips: Option<f32>, // how high the hips of somebody are who has fallen
     keys: Vec2,      // what the player asked for in the last step
     bow: [Vec3; 2],  // where each elbow points from the line between shoulder and wrist
-    kneel: [Vec3; 2], // the same of the knees, climbing
     settle: f32,     // seconds there already, feet not yet
     lead: Vec2,      // the camera catches up when something else takes the body
     rode: bool,
@@ -457,19 +451,13 @@ impl Act {
             Do::Walk { .. } => "walk",
             Do::Reach(r) => if r.put { "put" } else { "take" },
             Do::Door(_) => "door",
-            Do::Climb(c) => c.name,
-            Do::Near(..) => "run up",
             Do::Jump(j) => j.label(),
-            Do::Move(m) => m.name(),
+            Do::Move(_) => "mantle",
         }
     }
     // which way they are asked to go
     pub fn asked(&self) -> Vec2 {
         self.keys
-    }
-    // the body follows worked-out paths of hips, hands and feet, not a recording
-    pub fn computed(&self) -> bool {
-        matches!(self.doing, Do::Climb(_))
     }
     pub fn ground(&self) -> f32 {
         self.high
@@ -481,13 +469,23 @@ impl Act {
     pub fn airborne(&self) -> bool {
         self.air
     }
+    // what the player asks for, whether they can go or not
+    pub fn keys(&self) -> Vec2 {
+        self.keys
+    }
     // they fall: the body has let go of whatever they were doing (body.rs)
     pub fn limp(&mut self) {
         (self.doing, self.auto, self.soft) = (Do::Nothing, None, None);
         (self.air, self.vy, self.fly, self.lands, self.leap, self.low) = (false, 0.0, 0.0, None, 0.0, false);
+        self.again = 0.0;
         (self.dip, self.sunk, self.stay) = ((0.0, 0.0), 0.0, [None; 2]);
     }
+    // so high their hips are while the body has them
+    pub fn lies(&mut self, hips: Option<f32>) {
+        self.hips = hips;
+    }
     pub fn reset_at(&mut self, y: f32, at: Vec2) {
+        self.hips = None;
         self.high = y;
         self.up = y;
         self.foot = [y, y];
@@ -512,7 +510,6 @@ impl Act {
         match &self.doing {
             Do::Reach(r) => !r.live,
             Do::Door(o) => o.off <= 0.0 && o.t < if o.side > 0.0 { PUSH } else { 0.92 },
-            Do::Climb(c) => c.run == 0.0 && c.t < c.long,
             _ => false,
         }
     }
@@ -521,7 +518,7 @@ impl Act {
 // ---------------------------------------------------------------- what is asked
 // E: use what is near: take it, drag it, hold on to it, open it. In the room with nothing near: put down what is held
 pub fn use_it(s: &mut Scene, what: Option<&str>) {
-    if s.bags.digging() || s.bags.moving() {
+    if s.bags.digging() || s.bags.moving() || !steady(s) {
         return;
     }
     let mut a = std::mem::take(&mut s.act);
@@ -537,13 +534,20 @@ pub fn use_it(s: &mut Scene, what: Option<&str>) {
             a.take(s, t, None);
         } else {
             a.said = "nothing within reach".into();
+            a.eager = 0.45;
         }
+    } else if matches!(&a.doing, Do::Reach(r) if !r.put) {
+        a.eager = 0.8; // (the next thing, as soon as they have this one)
     }
     s.act = a;
 }
+// They neither fall nor catch themselves: hands and legs are theirs
+fn steady(s: &Scene) -> bool {
+    s.on_their_feet() && !s.stage.body.as_ref().is_some_and(|b| b.halted())
+}
 // On their feet, with nothing else to do: only then a key starts something
 pub(super) fn free_to_act(a: &Act, s: &Scene) -> bool {
-    !a.busy() && !a.air && !s.bags.digging() && !s.bags.handling() && !s.bags.waiting() && s.mover.as_ref().is_some_and(|m| !m.down()) && s.on_their_feet()
+    !a.busy() && !a.air && !s.bags.digging() && !s.bags.handling() && !s.bags.waiting() && s.mover.as_ref().is_some_and(|m| !m.down()) && steady(s)
 }
 // They lie where they collapsed: whatever is pressed first, they get up. Was that so?
 fn called_up(s: &mut Scene) -> bool {
@@ -567,6 +571,10 @@ fn hop_up(b: &Bank, cid: usize) -> f32 {
     let (off, land, _) = b.jump_frames(cid);
     (9.81 * 0.5 * 1.1 * (land - off) / 30.0).clamp(1.3, 2.1)
 }
+// not the way they face: back, or to a side
+fn aside(to: Vec2) -> bool {
+    to.length() > 0.25 && to.y < 0.7 * to.length()
+}
 // Which jump, and from which moment of it: on the move the one that suits the feet as they are
 fn make_jump(a: &mut Act, s: &Scene, m: &Mover, b: &Bank, small: bool) -> Jump {
     let (v, way, me) = (m.speed(), m.facing(), m.place());
@@ -579,7 +587,9 @@ fn make_jump(a: &mut Act, s: &Scene, m: &Mover, b: &Bank, small: bool) -> Jump {
         if long(cid, 3.05, m.velocity() + a.keys.clamp_length_max(1.0)) {
             return Jump::new(JumpKind::Stand, false, b.mob().parts(0.0, 0, Vec2::ZERO), 0.0, m.velocity(), 3.05, a.high, b);
         }
-        return Jump::new(JumpKind::Stand, small, JumpPlan::Whole { cid }, b.ready(cid, off), m.velocity(), if small { 2.0 } else { 3.05 }, a.high, b);
+        let mut j = Jump::new(JumpKind::Stand, small, JumpPlan::Whole { cid }, b.ready(cid, off), m.velocity(), if small { 2.0 } else { 3.05 }, a.high, b);
+        j.side = aside(to);
+        return j;
     }
     // who runs downhill goes down already: that much they push off less, and do not sail over half the slope
     let d = m.velocity() / v;
@@ -590,7 +600,7 @@ fn make_jump(a: &mut Act, s: &Scene, m: &Mover, b: &Bank, small: bool) -> Jump {
         return Jump::new(JumpKind::Stride, false, b.mob().parts(v, m.plant_foot(b), local(m.velocity(), way)), 0.0, m.velocity(), up, a.high, b);
     }
     let mut j = Jump::new(JumpKind::Stride, small, JumpPlan::Whole { cid }, frame, m.velocity(), if small { hop_up(b, cid) } else { up }, a.high, b);
-    j.side = local(m.velocity(), way).y < 0.7 * v;
+    j.side = aside(local(m.velocity(), way));
     j
 }
 // on the move: the recording and its moment that go on best from this one, with the feet off the floor in `most` seconds at the latest
@@ -603,23 +613,50 @@ fn leap(m: &Mover, b: &Bank, most: f32) -> (usize, f32) {
 // Sticks and stones on their way. Low ones they step over (the feet see to that), what they can clear they hop over, big logs they leave alone.
 // The hop begins when the top of it will be over the middle of the thing, in a moment of their steps that the recording goes on from
 const STEPS_OVER: f32 = 0.11;
-fn flight(s: &Scene, me: Vec2, d: Vec2, way: f32, speed: f32, high: f32, asked: bool) -> Option<(Hurdle, &'static str, Option<Flight>)> {
+fn flight(s: &Scene, me: Vec2, d: Vec2, way: f32, speed: f32, high: f32, asked: bool) -> Found {
     const G: f32 = 9.81;
-    let h = s.stage.across(me, d, (0.8 + speed).max(1.2), false)?;
+    let h = s.stage.across(me, d, (0.8 + speed).max(1.5), false, asked.then_some(high))?;
     let half = (h.far - h.near) * 0.5;
     let mid = me + d * (h.near + half);
-    let floor = |p: Vec2| crate::world::terrain_h(p.x, p.y);
+    let floor = |p: Vec2| s.stage.land(p);
     let slope = (floor(mid) - high).max(0.0);
     if h.high < STEPS_OVER + if speed < 2.1 { 0.05 } else { 0.0 } {
         return Some((h, "step over", None));
     }
-    let free = |on: Vec2| s.stage.out(on, s.stage.ground(on, high, 0.3), R).length() <= 0.02 && s.stage.top(on, f32::MAX) - floor(on) <= 0.2;
+    let free = |on: Vec2| s.stage.out(on, s.stage.ground(on, high, 0.3), R).length() <= 0.02 && s.stage.upon(on, high) - floor(on) <= 0.2;
     let over = |rise: f32, fly: f32, hop: bool| {
         let up = (2.0 * G * rise).sqrt();
         // the top of it is over the middle of the thing
         let t = (h.near + half - fly * up / G) / (speed + fly) * 2.0;
-        free(mid + d * fly * up / G).then(|| Flight { over: Some(Over { mid, way: d, half, top: h.top, fly }), onto: None, way: d, up, fly, t, hop })
+        free(mid + d * fly * up / G).then(|| Flight { over: Some(Over { mid, way: d, half, top: h.top, fly }), onto: None, way: d, up, t, hop })
     };
+    // ---- up onto it
+    let onto = || {
+        let (at, top, rock) = s.stage.landing(me, d, high, &h)?;
+        let go = top - high;
+        if !(0.30..if asked { 1.12 } else { 0.95 }).contains(&go) || !asked && (!rock || d.dot(dir(way)) < -0.3) {
+            return None;
+        }
+        let still = speed < 0.5;
+        let far = at.distance(me);
+        // (from a stand a wide one is a higher one)
+        let over = |up: f32| (up + (up * up - 2.0 * G * go).max(0.0).sqrt()) / G;
+        let up = [0.10, 0.18, 0.28, 0.40].map(|more| (2.0 * G * (go + more)).sqrt()).into_iter().find(|up| !still || far / over(*up) < 2.9)?;
+        let when = |y: f32, s: f32| (up + s * (up * up - 2.0 * G * y).max(0.0).sqrt()) / G;
+        let down = over(up);
+        let fly = if still { far / down } else { speed.clamp(1.9, 4.6).min(far / down) };
+        // Right in front of it they go up first and then over its edge (Act::step). Unasked only if they need not wait for that
+        let ok = if still { fly < 3.0 } else if asked { fly > (0.3 * speed).max(0.7) } else { fly > (0.5 * speed).max(0.7) && h.near - 0.10 > fly * when((go - 0.25).max(0.0), -1.0) };
+        ok.then(|| Flight { over: None, onto: Some(Onto { at, top, fly, edge: far - h.near }), way: d, up, t: (far - fly * down) / (speed + fly) * 2.0, hop: false })
+    };
+    if asked {
+        if let Some(f) = onto() {
+            return Some((h, "jumps up on it", Some(f)));
+        }
+        if h.built {
+            return Some((h, "too big to jump", None));
+        }
+    }
     // ---- a hop. Slowly they fold their legs over it, fast the whole body goes over; out of a walk they push off a little faster
     let (fast, fly) = (upto(speed, 1.4, 3.0), speed.max(1.9));
     let rise = (0.09 + h.high * (0.60 + 0.25 * fast) + (h.high - 0.38).max(0.0) * 1.2 * (1.0 - fast) + 3.0 * ((half + 0.14) / fly).powi(2)).max(0.16) + slope;
@@ -640,25 +677,10 @@ fn flight(s: &Scene, me: Vec2, d: Vec2, way: f32, speed: f32, high: f32, asked: 
         let ok = if still { (to - fly * (2.0 * rise / G).sqrt()).abs() < 0.12 } else { fly > (0.5 * speed).max(1.5) };
         if rise < 0.80 && ok { over(rise, fly, false) } else { None }
     };
-    // ---- up onto it
-    let onto = |by_itself: bool| {
-        let (at, top, rock) = s.stage.landing(me, d, &h)?;
-        let go = top - high;
-        if !(0.30..if by_itself { 0.95 } else { 1.12 }).contains(&go) || by_itself && (!rock || d.dot(dir(way)) < -0.3) {
-            return None;
-        }
-        let up = (2.0 * G * (go + 0.10)).sqrt();
-        let when = |y: f32, s: f32| (up + s * (up * up - 2.0 * G * y).max(0.0).sqrt()) / G;
-        let (far, down) = (at.distance(me), when(go, 1.0));
-        let fly = speed.clamp(1.9, 4.6).min(far / down);
-        // and the feet are up there when they come to its edge
-        let ok = fly > (0.5 * speed).max(0.7) && h.near - 0.10 > fly * when((go - 0.25).max(0.0), -1.0);
-        ok.then(|| Flight { over: None, onto: Some((at, top)), way: d, up, fly, t: (far - fly * down) / (speed + fly) * 2.0, hop: false })
-    };
     if asked {
         return Some(match leap() {
             Some(f) => (h, "leaps over it", Some(f)),
-            None => match onto(false) { Some(f) => (h, "jumps up on it", Some(f)), None => (h, "too big to jump", None) },
+            None => (h, "too big to jump", None),
         });
     }
     // what they can clear they clear without being asked, backwards only what is low
@@ -666,25 +688,40 @@ fn flight(s: &Scene, me: Vec2, d: Vec2, way: f32, speed: f32, high: f32, asked: 
     if let Some(f) = if back && h.high > 0.65 { None } else { leap() } {
         return Some((h, "leaps over it", Some(f)));
     }
-    if let Some(f) = onto(true) {
+    if let Some(f) = onto() {
         return Some((h, "jumps up on it", Some(f)));
     }
-    Some((h, if h.high < 0.48 { "step up on it" } else if onto(false).is_some() { "Space jumps up on it" } else { "too big" }, None))
+    Some((h, if h.high < 0.48 { "step up on it" } else if s.stage.landing(me, d, high, &h).is_some_and(|l| l.1 - high < 1.12) { "Space jumps up on it" } else { "too big" }, None))
 }
 // On their way, whichever way they face: what lies there is stepped over, hopped over, jumped up on
 fn hop_over(s: &mut Scene, w: &Want) -> bool {
     s.act.ahead = None;
+    if s.act.again > 0.0 && free_to_act(&s.act, s) {
+        s.act.again = 0.0;
+        leave_ground(s, false);
+        return true;
+    }
     let (Some(m), Some(b)) = (&s.mover, &s.bank) else { return false };
     let (v, me, high) = (m.velocity(), m.place(), s.act.high);
     let speed = v.length();
-    if !s.stage.world_mode || speed < 0.7 || w.go.length() < 0.3 || s.act.low || !free_to_act(&s.act, s) {
+    let asked = s.act.leap > 0.0;
+    // Space was pressed, but there was no run-up left for it: they stand before it by now
+    if asked && w.go.length() > 0.3 && !s.act.low && free_to_act(&s.act, s) && (speed < 0.7 || s.act.leap < 0.2) {
+        s.act.leap = 0.0;
+        return spring(s, false).is_some();
+    }
+    if !(s.stage.world_mode || asked) || speed < 0.7 || w.go.length() < 0.3 || s.act.low || !free_to_act(&s.act, s) {
         return false;
     }
     let d = v / speed;
     if d.dot(w.go.normalize()) < 0.85 || wrap(m.wants_to_face() - m.facing()).abs() > 0.45 {
         return false; // turning
     }
-    let Some((h, what, f)) = flight(s, me, d, m.facing(), speed, high, s.act.leap > 0.0) else { return false };
+    let found = flight(s, me, d, m.facing(), speed, high, asked);
+    if let Some(l) = ledge(s, m, d, &found).filter(|l| asked && l.gap <= MANTLE.far(b, m.scale())) {
+        return l.begin(s);
+    }
+    let Some((h, what, f)) = found else { return false };
     s.act.ahead = Some((h, what));
     let Some(f) = f.filter(|f| f.t >= -0.10 && h.near >= 0.2) else { return false };
     let left = (f.t * 30.0).max(1.0);
@@ -706,31 +743,78 @@ fn hop_over(s: &mut Scene, w: &Want) -> bool {
     s.act = a;
     true
 }
+// Something too high to jump onto, with room on it: up over its edge with both hands, as recorded (moves.rs)
+struct Edge {
+    way: f32, // straight at it
+    gap: f32, // so far away
+    at: Vec3,
+}
+type Found = Option<(Hurdle, &'static str, Option<Flight>)>;
+fn ledge(s: &Scene, m: &Mover, d: Vec2, found: &Found) -> Option<Edge> {
+    const EASY: f32 = 0.95; // up to here they rather jump
+    let (me, high) = (m.place(), s.act.high);
+    if found.as_ref().is_some_and(|f| f.2.as_ref().is_some_and(|f| f.onto.is_none_or(|o| o.top - high <= EASY))) || !s.act.hands.empty() {
+        return None;
+    }
+    // where it begins, left of them, ahead and to the right: that is how it lies to them
+    let begins = |w: f32| (0..150).map(|i| me + left(d) * w + d * (i as f32 * 0.02)).find(|p| s.stage.upon(*p, high) > high + 0.5);
+    let (l, mid, r) = (begins(0.16)?, begins(0.0)?, begins(-0.16)?);
+    let n = Vec2::new(r.y - l.y, l.x - r.x).normalize_or(d);
+    let into = if n.dot(d) < 0.0 { -n } else { n };
+    if into.dot(d) < 0.75 {
+        return None;
+    }
+    let top = s.stage.upon(mid + into * 0.3, high);
+    let flat = (1..=6).all(|i| { let p = mid + into * (0.15 * i as f32); (s.stage.upon(p, high) - top).abs() < 0.04 && s.stage.out(p, top, 0.15).length() < 0.02 });
+    (flat && top - high > 0.6 && MANTLE.fits(top - high, m.scale())).then(|| Edge { way: yaw_of(v3(into, 0.0)), gap: (mid - me).dot(into), at: v3(mid, top) })
+}
+impl Edge {
+    fn begin(&self, s: &mut Scene) -> bool {
+        let (Some(m), Some(b)) = (&s.mover, &s.bank) else { return false };
+        let high = s.act.high;
+        let Some(mv) = Move::ledge(&MANTLE, b, m.scale(), m.place(), self.way, m.speed(), high, self.at) else { return false };
+        s.act.log.push(format!("gets up onto {:.2} m, from {:.2} m at {:.1} m/s", self.at.y - high, self.gap, m.speed()));
+        s.act.deeds.push(Deed::Climb);
+        (s.act.leap, s.act.doing) = (0.0, Do::Move(Box::new(mv)));
+        true
+    }
+}
 // Space before something big. Standing they jump at once, moving as soon as they are near enough. What they will do, if anything
-fn spring(a: &mut Act, s: &mut Scene) -> Option<String> {
+// `runs`: a run-up counts, if they have one
+fn spring(s: &mut Scene, runs: bool) -> Option<String> {
     let (m, b) = (s.mover.as_ref()?, s.bank.as_ref()?);
-    if !s.stage.world_mode || a.hands.both() {
+    if !s.stage.on {
         return None;
     }
     let (v, way) = (m.velocity(), m.facing());
-    let speed = v.length();
-    let d = if speed > 0.7 { v / speed } else if a.keys.length() > 0.3 { a.keys.normalize() } else { dir(way) };
-    let (h, what, f) = flight(s, m.place(), d, way, if speed > 0.7 { speed } else { 0.0 }, a.high, true)?;
+    let moves = runs && v.length() > 0.7;
+    let speed = if moves { v.length() } else { 0.0 };
+    let keys = s.act.keys;
+    let d = if moves { v / speed } else if keys.length() > 0.3 { keys.normalize() } else { dir(way) };
+    let found = flight(s, m.place(), d, way, speed, s.act.high, true);
+    // so long until they are there; farther away it is a jump like any other
+    let soon = |t: f32| (t <= 0.9).then_some(t.max(0.0) + 0.4);
+    if let Some(l) = ledge(s, m, d, &found) {
+        let more = l.gap - MANTLE.far(b, m.scale());
+        let said = format!("gets up on it, {:.2} m", l.at.y - s.act.high);
+        if more <= 0.0 {
+            return l.begin(s).then_some(said);
+        }
+        s.act.leap = soon(more / speed.max(0.01))?;
+        return Some(said);
+    }
+    let (h, what, f) = found?;
     let f = f?;
-    if speed > 0.7 {
-        if f.t > 0.9 {
-            return None; // that is far yet
-        }
-        a.leap = f.t.max(0.0) + 0.4;
+    if moves {
+        s.act.leap = soon(f.t)?;
     } else {
-        if h.near > 1.1 {
-            return None;
-        }
         let to = local(d, way);
         // the one straight up: the one forward makes a long step first, into the thing
         let cid = b.mob().stand_jump(false, Vec2::ZERO);
-        let j = Jump::new(JumpKind::Stand, false, JumpPlan::Whole { cid }, b.ready(cid, b.jump_frames(cid).0), v, f.up, a.high, b).at(f, to);
+        let j = Jump::new(JumpKind::Stand, false, JumpPlan::Whole { cid }, b.ready(cid, b.jump_frames(cid).0), v, f.up, s.act.high, b).at(f, to);
+        let mut a = std::mem::take(&mut s.act);
         a.begin(j, s);
+        s.act = a;
     }
     Some(format!("{what}, {:.2} m", h.high))
 }
@@ -741,21 +825,31 @@ fn jump(a: &mut Act, s: &mut Scene, small: bool) {
     if s.stage.world_mode && j.kind == JumpKind::Stride {
         let (d, t_up) = (j.came / v, j.up / 9.81);
         let off = v * ((j.marks[0] - j.frame).max(0.0) / 30.0 + t_up); // where the top of it is
-        j.over = s.stage.across(m.place(), d, off + 0.4, true).filter(|h| h.high < 0.5 && ((h.near + h.far) * 0.5 - off).abs() < v * t_up * 0.5).map(|h| {
+        j.over = s.stage.across(m.place(), d, off + 0.4, true, None).filter(|h| h.high < 0.5 && ((h.near + h.far) * 0.5 - off).abs() < v * t_up * 0.5).map(|h| {
             let half = (h.far - h.near) * 0.5;
             Over { mid: m.place() + d * (h.near + half), way: d, half, top: h.top, fly: v }
         });
     }
     a.begin(j, s);
 }
-// Space: up the thing in front or over it, or a jump; crouching they stand up
+// Space: a jump, onto what is in front of them or over it if there is something; crouching they stand up
 // These tell what came of the key
-pub fn climb_it(s: &mut Scene) -> String {
+pub fn jump_it(s: &mut Scene) -> String {
+    leave_ground(s, false)
+}
+pub fn hop_it(s: &mut Scene) -> String {
+    leave_ground(s, true)
+}
+fn leave_ground(s: &mut Scene, small: bool) -> String {
     if called_up(s) {
         return "gets up".into();
     }
     let mut a = std::mem::take(&mut s.act);
     a.ungrab(&mut s.stage, "");
+    let lands = a.lands.map_or(9.0, |l| l.t);
+    if matches!(&a.doing, Do::Jump(j) if !small && (j.phase == JumpPhase::Land || j.phase == JumpPhase::Air && lands < 0.25)) {
+        a.again = 0.40;
+    }
     let did = if !free_to_act(&a, s) {
         not_now(&a, s)
     } else if a.low {
@@ -767,42 +861,12 @@ pub fn climb_it(s: &mut Scene) -> String {
         a.said.clone()
     } else {
         a.said.clear();
-        if let Some(did) = spring(&mut a, s) {
-            s.act = a;
+        s.act = a;
+        if let Some(did) = (!small).then(|| spring(s, true)).flatten() {
             return did;
         }
-        match a.plan(s) {
-            Some(c) => {
-                let did = format!("{}, {:.2} m", c.name, c.top - c.low);
-                a.start(s, c);
-                did
-            }
-            None => {
-                jump(&mut a, s, false);
-                if a.said.is_empty() { a.name().into() } else { format!("{}, {}", a.name(), a.said) }
-            }
-        }
-    };
-    s.act = a;
-    did
-}
-pub fn hop_it(s: &mut Scene) -> String {
-    if called_up(s) {
-        return "gets up".into();
-    }
-    let mut a = std::mem::take(&mut s.act);
-    a.ungrab(&mut s.stage, "");
-    let did = if !free_to_act(&a, s) {
-        not_now(&a, s)
-    } else if a.low {
-        a.low = false;
-        "stands up".into()
-    } else if hands::load(s).gait == 0 {
-        // (the load keeps them from jumping, not from getting up)
-        a.said = "too much to carry for a jump".into();
-        a.said.clone()
-    } else {
-        jump(&mut a, s, true);
+        a = std::mem::take(&mut s.act);
+        jump(&mut a, s, small);
         a.name().into()
     };
     s.act = a;
@@ -810,15 +874,8 @@ pub fn hop_it(s: &mut Scene) -> String {
 }
 // why a key does nothing
 fn not_now(a: &Act, s: &Scene) -> String {
-    let what = if !s.on_their_feet() { s.world_ragdoll_state() } else if a.busy() || a.air { a.name() } else { "busy" };
+    let what = if !steady(s) { s.world_ragdoll_state() } else if a.busy() || a.air { a.name() } else { "busy" };
     format!("nothing, still in: {what}")
-}
-pub fn jump_it(s: &mut Scene) {
-    let mut a = std::mem::take(&mut s.act);
-    if free_to_act(&a, s) {
-        jump(&mut a, s, false);
-    }
-    s.act = a;
 }
 // C: down, and up again; in the air nothing
 pub fn crouch_it(s: &mut Scene) -> String {
@@ -875,49 +932,6 @@ pub fn where_is(stage: &Stage, t: Thing, from: Vec2) -> Vec3 {
     }
 }
 impl Act {
-    // a runner starts when they are near enough for it
-    fn start(&mut self, s: &Scene, c: Climb) {
-        let Some(m) = &s.mover else { return };
-        let (v, gap) = (m.speed(), (v2(c.edge) - m.place()).dot(dir(c.way)));
-        // as high as the hips, at a run, and room to run on: one hand on it and up, as recorded
-        let on = v2(c.edge) + dir(c.way) * 1.15;
-        if c.name == "mantle" && v > 2.4 && (0.78..1.36).contains(&(c.top - self.high)) && moves::able(&s.bank) && gap > 0.42 && (s.stage.top(on, c.top + 0.05) - c.top).abs() < 0.01 {
-            self.doing = if gap > moves::near_enough(m.scale(), v) {
-                Do::Near(dir(c.way), 1.2)
-            } else {
-                self.log.push(format!("runs up {:.2} m, from {:.2} m at {:.1} m/s", c.top - self.high, gap, v));
-                self.deeds.push(Deed::Climb);
-                Do::Move(Box::new(Move::up(m.place(), c.way, v, self.high, c.edge)))
-            };
-            return;
-        }
-        // a step or a ledge about as high as the recorded one, and room on it: as recorded
-        let ledge = match c.name { "step up" => Some(&moves::STEP), "mantle" => Some(&moves::MANTLE), _ => None };
-        if let (Some(l), Some(b)) = (ledge, &s.bank) {
-            let k = m.scale();
-            let both = self.hands.empty() || l.hands.1 == 0.0;
-            if (c.top - self.high - l.high * k).abs() < 0.28 && both {
-                if gap > Move::ledge_far(l, b, k) {
-                    self.doing = Do::Near(dir(c.way), 1.6);
-                    return;
-                }
-                let flat = |mv: &Move| [0.3, 0.6, 1.0].iter().all(|u| (s.stage.top(v2(c.edge) + dir(c.way) * mv.room(k) * *u, c.top + 0.05) - c.top).abs() < 0.01);
-                if let Some(mv) = Move::ledge(l, b, k, m.place(), c.way, v, self.high, c.edge).filter(flat) {
-                    self.log.push(format!("{} onto {:.2} m as recorded, from {:.2} m at {:.1} m/s", l.name, c.top - self.high, gap, v));
-                    self.deeds.push(Deed::Climb);
-                    self.doing = Do::Move(Box::new(mv));
-                    return;
-                }
-            }
-        }
-        if v > 1.0 && gap > 0.48 + 0.21 * v {
-            self.doing = Do::Near(dir(c.way), 1.2);
-        } else {
-            self.log.push(format!("{} over {:.2} m, {:.2} s, from {:.2} m at {:.1} m/s", c.name, c.top - self.high, c.long, gap, v));
-            self.deeds.push(Deed::Climb);
-            self.doing = Do::Climb(Box::new(c));
-        }
-    }
     // is the straight way from a to b free?
     fn free(stage: &Stage, a: Vec2, b: Vec2, mut y: f32) -> bool {
         let n = (a.distance(b) / 0.10).ceil() as usize + 1;
@@ -942,6 +956,45 @@ impl Act {
             }
         }
         best.1
+    }
+    // Whoever keeps walking takes it on the way, as long as one hand is enough and there is room to walk past it
+    fn pass_by(&self, s: &Scene) -> Option<Pass> {
+        let Do::Walk { then: Thing::Item(i), put: None, with, drag: false, .. } = &self.doing else { return None };
+        let (m, it) = (s.mover.as_ref()?, s.stage.items.get(*i)?);
+        let [k] = with[..] else { return None };
+        if self.air || self.low || self.keys.length() < 0.3 || self.hands.pass.is_some() || !self.hands.open()[k] || it.kind.sack().is_some() {
+            return None;
+        }
+        let kg = super::goods::weight(&s.stage.items, *i);
+        let (me, p) = (m.place(), hands::grip_of(it));
+        let (d, high) = (v2(p) - me, p.y - self.high);
+        if kg > 6.0 || !(-0.25..1.55).contains(&high) || d.dot(self.keys) < 0.0 && d.length() > 0.35 {
+            return None;
+        }
+        // Along the way the player goes, with it at their side. Only if it lies far off that way they turn towards it first
+        let u = self.keys.normalize_or(dir(m.facing()));
+        let way = if d.length() < 0.8 || d.normalize_or_zero().dot(u) > 0.35 { u } else { d.normalize_or(u) };
+        let side = left(way) * [1.0, -1.0][k];
+        // (as little aside as will do: from the ground it takes more of the arm)
+        let (now, most) = (d.dot(side), if high < 0.55 { 0.46 } else { 0.86 });
+        let mut off = [0.26f32, 0.32, 0.38, 0.44, 0.50, 0.56, 0.62, 0.68, 0.74, 0.80, 0.86];
+        // (farther in on a table it takes a long arm: only where nothing nearer is free)
+        let far = |r: f32| (r - now.clamp(0.26, 0.62)).abs();
+        off.sort_by(|a, b| far(*a).total_cmp(&far(*b)));
+        let by = off.into_iter().filter(|r| *r <= most).map(|r| v2(p) - side * r).find(|q| Act::free(&s.stage, me, *q, self.high) && s.stage.out(*q + way * 0.30, self.high, R - 0.02).length() < 0.02)?;
+        Some(Pass { by, way, pace: if kg > 2.5 { 1.3 } else if high < 0.55 { 2.1 } else { 3.1 } })
+    }
+    // the legs for that: there, not faster than they can take it, and not faster than the player wants to go
+    fn past(p: &Pass, me: Vec2, facing: f32, w: &Want) -> Want {
+        // (nobody turns back for it)
+        let to = p.by - me;
+        let to = to - p.way * to.dot(p.way).min(0.0);
+        let left = to.dot(p.way).max(0.0);
+        let go = (to + p.way * 0.35).normalize_or(p.way);
+        let bend = wrap(yaw_of(v3(go, 0.0)) - facing).abs();
+        let most = (p.pace + 2.0 * (left - 0.7).max(0.0)).min(if bend > 0.9 { 1.3 } else { 9.0 });
+        let (gait, much) = if w.gait == 0 || most < 1.6 { (0, 1.0) } else if w.gait == 2 && most > 4.5 { (2, 1.0) } else { (1, (most / 3.1).clamp(0.55, 1.0)) };
+        Want { go: go * much, face: None, gait, exact: false }
     }
     fn go_to(&mut self, s: &Scene, t: Thing, put: Option<At>, with: Vec<usize>, drag: bool) {
         let Some(m) = &s.mover else { return };
@@ -981,6 +1034,11 @@ impl Act {
                         let e = hands::Edge::near(&s.stage.items[i], me, d)?;
                         let q = e - d * 0.40;
                         return (me.distance(q) < 0.1 || Act::free(&s.stage, me, q, self.high)).then_some(q);
+                    }
+                    // whoever can reach it from where they are stays there
+                    let r = me.distance(v2(p));
+                    if put.is_none() && (0.30..0.70).contains(&r) && p.y - self.high < 1.45 && Act::free(&s.stage, me, me, self.high) {
+                        return Some(me);
                     }
                     // a low board in front leaves no room for the knees: farther off
                     let under = if s.stage.world_mode { 0.0 } else { s.stage.top(v2(p), p.y) - self.high };
@@ -1028,275 +1086,6 @@ impl Act {
     }
 }
 
-// ---------------------------------------------------------------- climbing
-impl Act {
-    fn plan(&mut self, s: &Scene) -> Option<Climb> {
-        let m = s.mover.as_ref()?;
-        let me = m.place();
-        let speed = m.speed();
-        let go = s.steer.map_or(Vec2::ZERO, |w| w.go);
-        let d = if go.length() > 0.2 { go.normalize() } else { dir(m.facing()) };
-        let far = 1.0 + speed * 0.42;
-        // in the room a block, in the forest a log or a rock: a place on its edge, the way in, how deep it is, its top
-        let (e, into, thick, top) = if s.stage.world_mode {
-            s.stage.obstacle(me, d, self.high, far + 0.3)?
-        } else {
-            let (i, e, n) = s.stage.ahead(me, d, self.high, far)?;
-            let b = s.stage.blocks[i];
-            if (b.hi - b.lo).min_element() < 0.10 {
-                return None;
-            }
-            // hands need an edge on both sides
-            let mid = Vec2::new((b.lo.x + b.hi.x) * 0.5, (b.lo.z + b.hi.z) * 0.5);
-            let half = Vec2::new(b.hi.x - b.lo.x, b.hi.z - b.lo.z) * 0.5;
-            let lf = left(-n);
-            let x = (e - mid).dot(lf);
-            let most = (half.dot(lf.abs()) - 0.32).max(0.0);
-            (e + lf * (x.clamp(-most, most) - x), -n, half.dot(n.abs()) * 2.0, b.hi.y)
-        };
-        if self.hands.both() || self.hands.drags().is_some() {
-            self.said = "not with both hands full".into();
-            return None;
-        }
-        let z = self.size;
-        let mut h = top - self.high;
-        let room_in = if s.stage.world_mode { 0.45 } else { 0.30 }; // how far from the edge they stand in the end; a rock is round
-        if h < 0.40 {
-            return None; // a stair, not a ledge
-        }
-        let lf = left(into);
-        let wild = s.stage.world_mode;
-        if wild {
-            h = s.stage.top(e + into * room_in, f32::MAX) - self.high;
-        }
-        let room = |p: Vec2, y: f32| if wild { s.stage.out(p, y, R - 0.04).length() < 0.05 } else { !s.stage.blocks.iter().any(|b| p.x > b.lo.x - 0.1 && p.x < b.hi.x + 0.1 && p.y > b.lo.z - 0.1 && p.y < b.hi.z + 0.1 && b.lo.y < y + 1.3 && b.hi.y > y + 0.05) };
-        let d0 = (e - me).dot(into);
-        let way = yaw_of(v3(into, 0.0));
-        let w = |side: f32, up: f32, inn: f32| v3(e + lf * side + into * inn, self.high + up);
-        let l = self.shown.as_ref()?;
-        let id = |n: &str| s.d.bone(n);
-        let now = |n: &str| At::new(l.t[id(n)], l.r[id(n)]);
-        let hips = (l.t[id("upperleg01.L")] + l.t[id("upperleg01.R")]) * 0.5;
-        let h0 = hips.y - self.high;
-        // 8: in the air, running: it goes on as recorded until it has somewhere to go
-        let start = |n: &str, off: f32| { let at = now(n); Touch { on: 0.0, off, at, home: false, kind: if speed > 1.0 && n.starts_with("foot") && at.p.y > self.high + z.ankle + 0.035 { 8 } else { 0 } } };
-        let home = |on: f32| Touch { on, off: 99.0, at: At::default(), home: true, kind: 0 };
-        let t = Limbs::new(&s.rig, &s.d, &s.rest, twin(l), way);
-        let face = Quat::from_rotation_y(way);
-        let flat = |k: usize, side: f32, inn: f32, on: f32, off: f32| {
-            let out = [1.0f32, -1.0][k];
-            let q = t.hand(k, v3((into * 0.94 + lf * out * 0.28).normalize(), -0.06), -Vec3::Y);
-            Touch { on, off, at: At::new(w(side * out, h + 0.016, inn) - q * t.in_hand(k, 0.55, 0.0), q), home: false, kind: 1 }
-        };
-        let hook = |k: usize, side: f32, on: f32, off: f32| {
-            let out = [1.0f32, -1.0][k];
-            let q = t.hand(k, v3(into * 0.12, 0.99), v3(into, -0.12));
-            Touch { on, off, at: At::new(w(side * out, h + 0.012, -0.020) - q * t.in_hand(k, 1.04, 0.0), q), home: false, kind: 2 }
-        };
-        // a foot on top, a foot against the wall, a foot in the air
-        let sole = |side: f32, inn: f32, on: f32, off: f32| Touch { on, off, at: At::new(w(side, h + z.ankle, inn), face), home: false, kind: 0 };
-        let wall = |side: f32, up: f32, on: f32, off: f32| {
-            let q = face * Quat::from_rotation_x(-0.95);
-            Touch { on, off, at: At::new(w(side, up, -0.02) - q * Vec3::new(0.0, -z.ankle, z.ball), q), home: false, kind: 0 }
-        };
-        let air = |side: f32, up: f32, inn: f32, on: f32, off: f32, pitch: f32| Touch { on, off, at: At::new(w(side, up, inn), face * Quat::from_rotation_x(pitch)), home: false, kind: 0 };
-        // the leg that goes up first: the one that is farther back; of a runner the one that is in the air already
-        let apart = l.t[id("foot.L")] - l.t[id("foot.R")];
-        let lead = if speed > 1.0 { (apart.y < 0.0) as usize } else { (apart.dot(v3(into, 0.0)) > 0.0) as usize };
-        let sg = [1.0f32, -1.0][lead];
-        let top = self.high + h;
-        let mut c = Climb { name: "", t: 0.0, long: 0.0, fade: 0.30, way, edge: w(0.0, h, 0.0), end: e + into * room_in, top, low: self.high, run: 0.0, hips: vec![(0.0, hips, [0.0, 0.0, 0.0])], v0: v3(m.velocity(), 0.0), v1: Vec3::ZERO, limbs: Default::default() };
-        let (a, tk) = (z.arm, z.trunk);
-        let feet = ["foot.L", "foot.R"];
-        let hands = ["wrist.L", "wrist.R"];
-        // how long it takes to come near enough, and the two steps until then
-        let come = |d: f32| ((d0 - d).max(0.0) / speed.max(1.5)).min(0.6);
-        let steps = |k: usize, t0: f32, off: f32| {
-            let floor = |inn: f32, on: f32| Touch { on, off, at: At::new(w([0.10, -0.10][k], z.ankle, inn), face), home: false, kind: 0 };
-            if t0 < 0.06 { vec![start(feet[k], off)] } else if k == lead { vec![start(feet[k], 0.0), floor(-0.40, t0 * 0.55 + 0.10)] } else { vec![start(feet[k], t0 * 0.55 + 0.06), floor(-0.34, t0 + 0.20)] }
-        };
-        let then = |mut a: Vec<Touch>, b: Vec<Touch>| { a.extend(b); a };
-        if thick < 0.45 || !room(e + into * 0.3, top) {
-            self.said = "no room up there".into();
-            return None;
-        }
-        if h <= 0.75 {
-            let on = speed > 0.9;
-            let t0 = come(0.40);
-            let k = if on { 0.85 } else { 1.0 };
-            let inn = if on { 0.62 } else { room_in };
-            let a = (d0 - 0.31).max(0.02) / speed.max(1.5);
-            let t = if on { [a, a + 0.15, a + 0.29, a + 0.47] } else { [0.34, 0.60, 0.86, 1.05].map(|t| t0 + t * k) };
-            let t0 = if on { (t[0] - 0.28).max(0.0) } else { t0 };
-            c.hips.push((t[0], w(0.0, if on { h0 + 0.05 } else { h0 * 0.96 }, -0.31), [if on { 0.12 } else { 0.22 }, 0.16, 0.0]));
-            c.hips.push((t[1], w(0.0, h * 0.55 + h0 * 0.93, -0.02), [0.42, 0.22, 0.0]));
-            c.hips.push((t[2], w(0.0, h + h0 * 0.96, 0.22), [0.14, 0.10, 0.0]));
-            c.hips.push((t[3], w(0.0, h + h0, inn), [0.0, 0.0, 0.0]));
-            (c.name, c.long, c.end) = ("step up", t[3], e + into * inn);
-            c.limbs[2 + lead] = vec![start(feet[lead], 0.0), if on { sole(sg * 0.09, 0.17, (t[0] + 0.06).max(0.24), 99.0) } else { home(t0 + 0.38 * k) }];
-            c.limbs[3 - lead] = then(if on { vec![start(feet[1 - lead], t[1])] } else { steps(1 - lead, t0, t0 + 0.46 * k) }, vec![if on { sole(-sg * 0.08, 0.66, c.long, 99.0) } else { home(t0 + 0.92 * k) }]);
-            if on {
-                (c.run, c.v1, c.fade) = (speed.min(2.4), v3(into * speed.min(2.4), 0.0), 0.2);
-            }
-            return Some(c.fit(&z));
-        }
-        if h > z.hip + tk + a + 0.50 {
-            self.said = "too high".into();
-            return None;
-        }
-        // up on straight arms: the shoulders stand over the hands; then a leg over, and up
-        let prop = |t: f32| (t, w(0.0, (h + a * 0.90 - tk * 0.86).max(h + 0.10), -0.19), [0.38, 0.28, sg * -0.10]);
-        // t: when the first foot is up there
-        let over = |t: f32| [(t, w(sg * -0.05, h + 0.24, -0.07), [0.72, 0.48, sg * -0.12]), (t + 0.22, w(sg * -0.03, h + 0.46, 0.07), [0.70, 0.40, sg * -0.06]), (t + 0.50, w(0.0, h + h0 * 0.84, 0.21), [0.38, 0.24, 0.0]), (t + 0.82, w(0.0, h + h0, room_in), [0.0, 0.0, 0.0])];
-        if h <= 1.35 {
-            let t0 = come(0.42);
-            c.hips.push((t0 + 0.24, w(0.0, h0 - 0.15, -0.36), [0.42, 0.20, 0.0]));
-            c.hips.push(prop(t0 + 0.54));
-            c.hips.extend(over(t0 + 0.84));
-            (c.name, c.long) = ("mantle", t0 + 1.66);
-            for k in 0..2 {
-                c.limbs[k] = vec![start(hands[k], (t0 - 0.12).max(0.0)), flat(k, 0.21, 0.10, t0 + 0.22, t0 + if k == lead { 0.86 } else { 0.98 })];
-            }
-            c.limbs[2 + lead] = then(steps(lead, t0, t0 + 0.28), vec![home(t0 + 0.80)]);
-            c.limbs[3 - lead] = then(steps(1 - lead, t0, t0 + 0.34), vec![air(-sg * 0.12, h - z.leg * 0.80, -0.24, t0 + 0.64, t0 + 0.84, 0.7), home(t0 + 1.28)]);
-        } else {
-            let t0 = come(0.46);
-            let hang = (h - a * 0.93 - tk).max(h0 * 0.80);
-            for (t, up, inn, b) in [(0.26, h0 - 0.20, -0.42, [0.40, 0.15, 0.0]), (0.52, hang + 0.04, -0.33, [-0.05, -0.12, 0.0]), (0.74, hang, -0.30, [0.0, 0.0, 0.0]), (1.08, h - 0.62, -0.31, [0.10, 0.05, 0.0]), (1.36, h - 0.24, -0.30, [0.40, 0.30, 0.0])] {
-                c.hips.push((t0 + t, w(0.0, up, inn), b));
-            }
-            c.hips.push(prop(t0 + 1.64));
-            c.hips.extend(over(t0 + 1.94));
-            (c.name, c.long) = ("climb", t0 + 2.76);
-            for k in 0..2 {
-                let o = k as f32 * 0.03;
-                c.limbs[k] = vec![start(hands[k], t0 + 0.05), hook(k, 0.21, t0 + 0.48 + o, t0 + 1.14 + o * 3.0), flat(k, 0.21, 0.10, t0 + 1.36 + o, t0 + if k == lead { 1.96 } else { 2.08 })];
-            }
-            c.limbs[2 + lead] = then(steps(lead, t0, t0 + 0.42), vec![wall(sg * 0.11, (hang - 0.44).max(0.14), t0 + 0.76, t0 + 1.40), home(t0 + 1.90)]);
-            c.limbs[3 - lead] = then(steps(1 - lead, t0, t0 + 0.44), vec![wall(-sg * 0.10, (h - 1.14).max(0.12), t0 + 1.04, t0 + 1.66), air(-sg * 0.12, h - z.leg * 0.74, -0.24, t0 + 1.86, t0 + 1.94, 0.6), home(t0 + 2.38)]);
-        }
-        Some(c.fit(&z))
-    }
-}
-impl Climb {
-    // hands and feet stay only as long as the body leaves them in reach, and come only once it is near enough
-    fn fit(mut self, z: &Size) -> Climb {
-        let f = Quat::from_rotation_y(self.way);
-        for i in 0..4 {
-            let sg = [1.0f32, -1.0][i % 2];
-            let from = |t: f32| {
-                let (p, l) = self.at(t);
-                p + f * if i < 2 { Quat::from_rotation_x(l[0] + l[1] * 0.6) * Vec3::new(sg * z.wide, z.trunk, 0.0) } else { Vec3::new(sg * 0.09, 0.0, 0.0) }
-            };
-            let most = if i < 2 { z.arm * if self.run > 0.0 { 1.0 } else { 1.10 } } else { z.leg * 0.985 };
-            let mut l = self.limbs[i].clone();
-            for (k, q) in l.iter_mut().enumerate().skip((i < 2) as usize) {
-                let p = if q.home { v3(self.end, self.top + z.ankle) + f * Vec3::X * sg * 0.09 } else { q.at.p };
-                let end = q.off.min(self.long);
-                let n = ((end - q.on) / 0.02).max(0.0) as usize;
-                let near: Vec<bool> = (0..=n).map(|j| from(q.on + j as f32 * 0.02).distance(p) < most).collect();
-                let Some(a) = near.iter().position(|x| *x) else { continue };
-                let b = near[a..].iter().position(|x| !*x).map_or(n, |x| a + x);
-                let on = q.on;
-                if k > 0 {
-                    q.on = on + a as f32 * 0.02;
-                }
-                if b < n {
-                    q.off = (on + b as f32 * 0.02).max(q.on + 0.02);
-                }
-            }
-            // no faster than a limb moves
-            for k in 1..l.len() {
-                let least = if i < 2 { 0.16 } else { 0.24 };
-                if l[k].on - l[k - 1].off < least {
-                    l[k - 1].off = (l[k].on - least).max(l[k - 1].on);
-                }
-            }
-            self.limbs[i] = l;
-        }
-        self
-    }
-    // the pelvis at t: a smooth curve through its places
-    fn at(&self, t: f32) -> (Vec3, [f32; 3]) {
-        let k = &self.hips;
-        let t = t.clamp(0.0, self.long);
-        let i = (1..k.len() - 1).take_while(|i| k[*i].0 <= t).count();
-        let (a, b) = (k[i], k[i + 1]);
-        let h = b.0 - a.0;
-        let slope = |i: usize| -> (Vec3, Vec3) {
-            if i == 0 {
-                return (self.v0, Vec3::ZERO);
-            }
-            if i == k.len() - 1 {
-                return (self.v1, Vec3::ZERO);
-            }
-            let (p, q, r) = (k[i - 1], k[i], k[i + 1]);
-            let (h0, h1) = (q.0 - p.0, r.0 - q.0);
-            let s = |a: Vec3, b: Vec3, c: Vec3| ((b - a) / h0 * h1 + (c - b) / h1 * h0) / (h0 + h1);
-            (s(p.1, q.1, r.1), s(p.2.into(), q.2.into(), r.2.into()))
-        };
-        let (sa, sb) = (slope(i), slope(i + 1));
-        let u = ((t - a.0) / h).clamp(0.0, 1.0);
-        let (u2, u3) = (u * u, u * u * u);
-        let mix = |p: Vec3, m: Vec3, q: Vec3, n: Vec3| p * (2.0 * u3 - 3.0 * u2 + 1.0) + m * h * (u3 - 2.0 * u2 + u) + q * (3.0 * u2 - 2.0 * u3) + n * h * (u3 - u2);
-        (mix(a.1, sa.0, b.1, sb.0), mix(a.2.into(), sa.1, b.2.into(), sb.1).into())
-    }
-    // a hand or foot at t: where it is, how much this says (the rest is as recorded), how it touches. home: where it stands in the end
-    // how firmly a hand holds: comes and goes over a moment
-    fn firm(&self, i: usize, t: f32) -> f32 {
-        self.limbs[i].iter().filter(|q| q.kind > 0).map(|q| upto(t, q.on - 0.02, q.on + 0.12) * (1.0 - upto(t, q.off - 0.14, q.off))).fold(0.0, f32::max)
-    }
-    fn limb(&self, i: usize, t: f32, home: &At) -> (At, f32, u8) {
-        let l = &self.limbs[i];
-        let hand = i < 2;
-        if l.is_empty() {
-            return (*home, 0.0, 0);
-        }
-        let at = |q: &Touch| if q.home { *home } else { q.at };
-        let k = l.iter().take_while(|q| q.on <= t).count().max(1) - 1;
-        let a = &l[k];
-        if t <= a.off {
-            return (at(a), if (hand && k == 0) || a.kind == 8 { 0.0 } else { 1.0 }, a.kind);
-        }
-        let Some(b) = l.get(k + 1) else {
-            // let go: back to what the body does
-            return (at(a), 1.0 - upto(t, a.off, a.off + if hand { 0.30 } else { 0.15 }), 0);
-        };
-        let w = smooth((t - a.off) / (b.on - a.off).max(0.01));
-        let (p, q) = (at(a), at(b));
-        if (hand && k == 0) || a.kind == 8 {
-            return (q, w, if w > 0.7 { b.kind } else { 0 });
-        }
-        let mut m = p.mix(&q, w);
-        if !hand && q.p.y - p.p.y > 0.25 {
-            let u = (t - a.off) / (b.on - a.off).max(0.01);
-            let into = v3(dir(self.way), 0.0);
-            let (xi, xo) = ((p.p - self.edge).dot(into), (q.p - self.edge).dot(into));
-            let xm = xi.max(-0.23).min(-0.17).min(xo);
-            let x = xi + (xm - xi) * smooth(u / 0.45) + (xo - xm) * smooth((u - 0.52) / 0.48);
-            let tight = upto(self.top + 0.45 - self.at(t).0.y, 0.0, 0.30);
-            let out = v3(left(dir(self.way)), 0.0) * [1.0, -1.0][i % 2] * 0.30 * tight * (std::f32::consts::PI * smooth(u)).sin();
-            m.p = m.p + into * (x - (m.p - self.edge).dot(into)) + out;
-            m.p.y = p.p.y + (q.p.y - p.p.y) * smooth((u - 0.05) / 0.66);
-        }
-        // around the edge, not through it
-        let out = v3(-dir(self.way), 0.0);
-        let hop = (std::f32::consts::PI * w).sin();
-        let rise = (q.p.y - p.p.y).abs();
-        m.p += if hand {
-            Vec3::Y * 0.05 * hop + out * 0.04 * hop
-        } else if rise > 0.25 {
-            Vec3::Y * 0.10 * hop
-        } else {
-            Vec3::Y * 0.05 * hop
-        };
-        if !hand {
-            m.q *= Quat::from_rotation_x(0.45 * hop * (1.0 - w));
-        }
-        (m, 1.0, if w > 0.5 { b.kind } else { a.kind })
-    }
-}
-
 // ---------------------------------------------------------------- one step
 // what the legs are told, instead of or besides what the player asks
 pub fn wish(s: &mut Scene, mut w: Want) -> Want {
@@ -1312,6 +1101,12 @@ pub fn wish(s: &mut Scene, mut w: Want) -> Want {
     }
     if let Some((go, face)) = super::bags::moves::legs(s) {
         w = Want { go, face, gait: 0, exact: true };
+    }
+    // E came a moment too early: now it is near enough
+    if s.act.eager > 0.0 && matches!(s.act.near, Some(Thing::Item(_) | Thing::Grown(_))) && s.act.hands.open().contains(&true) && free_to_act(&s.act, s) {
+        s.act.eager = 0.0;
+        s.act.said.clear();
+        use_it(s, None);
     }
     let w = allowed(s, w);
     s.act.jumps = hop_over(s, &w);
@@ -1337,8 +1132,8 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
     let asked = w.go.length() > 0.3;
     // keys held down since before do not end what was begun with them; a new one does
     let was = std::mem::replace(&mut s.act.keys, w.go);
-    // who has fallen goes nowhere
-    if !s.on_their_feet() {
+    // who has fallen goes nowhere, nor does who has just run into something and catches themselves
+    if !steady(s) {
         return stop(m.facing());
     }
     let anew = asked && (was.length() < 0.3 || was.angle_to(w.go).abs() > 0.5);
@@ -1356,16 +1151,26 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
             }
         }
     }
-    match &s.act.doing {
-        Do::Reach(r) if r.snatch => {
-            if r.t < r.down {
-                // past it, on the side of the hand that takes it
-                let side = left(dir(m.facing())) * if r.h.hands[0].0 == 0 { 1.0 } else { -1.0 };
-                let to = v2(r.spot.p) - side * 0.25 + dir(m.facing()) * 0.25;
-                return Want { go: (to - me).normalize_or(dir(m.facing())), face: None, gait: 0, exact: false };
-            }
-            w.gait = if r.t < r.down + 0.10 + r.up * 0.75 { 0 } else { w.gait.min(1) };
+    let pass = s.act.pass_by(s).filter(|_| asked);
+    // they have run past it before a hand could get there: on they go
+    let was = std::mem::replace(&mut s.act.pass, pass);
+    let fast = s.mover.as_ref().is_some_and(|m| m.speed() > 1.8);
+    if let (true, true, None, Do::Walk { then: Thing::Item(i), put: None, drag: false, .. }) = (asked, was.is_some() || fast, pass, &s.act.doing) {
+        if (v2(hands::grip_of(&s.stage.items[*i])) - me).dot(was.map_or(s.act.keys, |p| p.way)) < 0.0 {
+            s.act.doing = Do::Nothing;
+            s.act.log.push("ran past it".into());
         }
+    }
+    match &s.act.doing {
+        Do::Reach(r) if r.pass.is_some() => {
+            let p = r.pass.unwrap();
+            if r.t < r.down + CATCH {
+                w = Act::past(&p, me, m.facing(), &Want { go: p.way, face: None, gait: w.gait, exact: false });
+            } else if r.t < r.down + CATCH + r.up * 0.4 {
+                w.gait = w.gait.min(1);
+            }
+        }
+        Do::Walk { .. } if asked && pass.is_some() => w = Act::past(&pass.unwrap(), me, m.facing(), &w),
         Do::Walk { to, face, .. } => {
             if !anew {
                 let d = *to - me;
@@ -1380,7 +1185,7 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
             drop = true; // the player wants something else
         }
         // (with the thing in the hand they walk on while they come up)
-        Do::Reach(r) if r.t < r.down + 0.13 + r.up * OFF => return stop(m.facing()),
+        Do::Reach(r) if r.t < r.down + GRIP + r.up * OFF => return stop(m.facing()),
         Do::Reach(_) => w.gait = w.gait.min(1),
         Do::Door(o) => {
             let d = &s.stage.door;
@@ -1397,16 +1202,15 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
                 return stop(if o.side < 0.0 { o.me.1 } else { m.facing() });
             }
         }
-        Do::Near(d, _) => return Want { go: *d, face: None, ..w },
         Do::Move(m) => return if m.v > 0.6 { Want { go: dir(m.way), face: None, gait: (m.v > 2.2) as usize, exact: false } } else { stop(m.way) },
-        Do::Climb(c) => {
-            // once the body is there, the player has the legs again
-            if c.t < c.long {
-                return if c.run > 0.0 { Want { go: dir(c.way), face: None, gait: (c.run > 2.2) as usize, exact: false } } else { stop(c.way) };
-            }
-        }
         // the jump carries them itself (Act::step), it only wants to know where to
-        Do::Jump(_) => return w,
+        Do::Jump(j) => {
+            // backwards or sideways they keep their face where it was, and nobody turns round in the air
+            if w.face.is_none() && (j.side || asked && wrap(yaw_of(v3(w.go, 0.0)) - m.facing()).abs() > 1.75) {
+                w.face = Some(m.facing());
+            }
+            return w;
+        }
         _ => {}
     }
     let speed = m.speed();
@@ -1426,18 +1230,32 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
     }
     // along walls, not into them (stepping up along climbable stairs so running up stairs is never blocked as a wall)
     let near = |k: f32| { let p = me + w.go * k; s.stage.out(p, s.stage.stair_y(me, p, s.act.high).max(if s.stage.world_mode { s.act.high } else { f32::MIN }), R) };
+    let (mut free, mut braked) = (f32::MAX, None);
     let out = if s.stage.world_mode {
         // faster they brake sooner, except at a sprint; what is thin must not be looked past
         let far = if s.act.jumps || w.gait == 2 { 0.045 } else { 0.2 } * speed;
         let n = (far / 0.2).ceil().max(1.0);
         (0..=n as i32).map(|i| near(0.14 + far * i as f32 / n)).find(|o| o.length() > 1e-3).unwrap_or_default()
     } else {
-        near(0.16 + 0.10 * speed)
+        // Straight on they begin to stop as far off as it takes them, and do not set off again because they have got slower.
+        // At a slant they only turn along it, close to it
+        let way = w.go.normalize_or_zero();
+        let kept = s.act.braked.is_some_and(|b| asked && w.gait < 2 && b.dot(way) > 0.94);
+        let far = if kept { 1.5 } else { 0.32 * speed };
+        let n = (far / 0.1).ceil().max(1.0);
+        let first = (0..=n as i32).map(|i| far * i as f32 / n).map(|k| (k, near(0.16 + k))).find(|(_, o)| o.length() > 1e-3);
+        let straight = first.filter(|(_, o)| w.gait < 2 && -way.dot(o.normalize()) > 0.88);
+        braked = straight.map(|_| way);
+        straight.map_or_else(|| near(0.16 + 0.10 * speed), |(k, o)| {
+            free = k + 0.16;
+            o
+        })
     };
-    if out.length() > 1e-3 && !s.act.air {
+    // (nor do they brake for what they are about to jump onto)
+    if out.length() > 1e-3 && !s.act.air && s.act.leap <= 0.0 {
         let n = out.normalize();
-        // in world_mode, sprinting straight head-on into a tree or boulder lets momentum make real physical contact (firing stage.bump)
-        let head_on_sprint = s.stage.world_mode && w.gait == 2 && speed > 2.6 && w.go.length() > 0.4 && (-w.go.normalize().dot(n) > 0.78) && dir(m.facing()).dot(-n) > 0.5;
+        // sprinting straight into something nobody brakes: they strike it with all their speed (Stage::knock)
+        let head_on_sprint = w.gait == 2 && speed > 2.6 && w.go.length() > 0.4 && (-w.go.normalize().dot(n) > 0.78) && dir(m.facing()).dot(-n) > 0.5;
         if !head_on_sprint {
             w.go -= n * w.go.dot(n).min(0.0);
             if w.go.length() < 0.25 {
@@ -1445,6 +1263,10 @@ fn allowed(s: &mut Scene, mut w: Want) -> Want {
             }
         }
     }
+    if let Some(m) = s.mover.as_mut().filter(|_| free < f32::MAX) {
+        m.room(free);
+    }
+    s.act.braked = braked;
     // sheer cliffs in world_mode: deflect uphill movement along the slope contour above ~44 degrees
     let built = s.stage.world_mode && on_built(me, s.act.high);
     if s.stage.world_mode && !s.act.air && !built && w.go.length() > 0.1 && s.stage.steady < 0.5 {
@@ -1595,15 +1417,15 @@ impl Act {
             // what they hop over is not what they come down on
             match &self.doing {
                 Do::Jump(j) if self.air => match (&j.over, j.onto) {
-                    (Some(o), _) if (me - o.mid).dot(o.way).abs() < o.half + 0.35 => crate::world::terrain_h(me.x, me.y),
-                    (_, Some((at, top, _))) if self.vy > 0.0 || (me - at).dot(j.way) < 0.30 => top,
+                    (Some(o), _) if (me - o.mid).dot(o.way).abs() < o.half + 0.35 => s.stage.land(me),
+                    (_, Some(o)) if self.vy > 0.0 || (me - o.at).dot(j.way) < 0.30 => o.top,
                     _ => under,
                 },
                 _ => under,
             }
         };
         let balls = [0, 1].map(|k| l.joint("toe3-1", k));
-        let going = matches!(self.doing, Do::Climb(_) | Do::Move(_));
+        let going = matches!(self.doing, Do::Move(_));
         let mut want = [0.0f32; 2]; // where each foot stands or will stand
         let mut now = [0.0f32; 2]; // the ground it is shown over at this moment
         if s.stage.world_mode {
@@ -1702,7 +1524,8 @@ impl Act {
         s.stage.tumble = None;
         let limp = !s.on_their_feet();
         if limp {
-            // the body falls, lies there, gets up by itself: the pose waits for it on the ground below
+            // the body falls, lies there, gets up by itself: the pose waits for it on the ground below, and that may be a ledge by now
+            let under = self.hips.map_or(under, |y| s.stage.ground(me, y, 0.0));
             (self.high, self.vy, self.air, self.foot) = (under, 0.0, false, [under; 2]);
         }
         if !going && !limp {
@@ -1713,7 +1536,7 @@ impl Act {
                 if let Some(b) = &s.bank {
                     let plan = b.mob().parts(mover.speed(), mover.plant_foot(b), local(mover.velocity(), way));
                     let mut j = Jump::new(JumpKind::Drop, false, plan, 0.0, mover.velocity(), 0.0, self.high, b);
-                    j.side = local(mover.velocity(), way).y < 0.7 * mover.speed();
+                    j.side = aside(local(mover.velocity(), way));
                     mover.set_airborne(true);
                     self.doing = Do::Jump(Box::new(j));
                     jumping_now = true;
@@ -1734,7 +1557,7 @@ impl Act {
                 let sunk = crate::world::terrain_h(me.x, me.y) - self.high; // (just off a slope it may be a little, far in they have run into a hill)
                 let uphill = s.stage.world_mode && !onto && self.vy > 0.0 && sunk > 0.01 && matches!(&self.doing, Do::Jump(j) if j.air_t > 0.1 || sunk > 0.15);
                 let down = self.vy <= 0.0 && self.high <= under || uphill;
-                if s.stage.world_mode && s.stage.bodies && !onto && l.falls() && (self.vy < -5.0 || down) {
+                if s.stage.bodies && !onto && l.falls() && (self.vy < -5.0 || down) {
                     s.stage.tumble = Some(v3(mover.velocity(), self.vy));
                     self.log.push(format!("falls: {:.1} m/s into the ground, {:.1} along it, {:.2} steep, in {:.2} s", l.into, l.along, l.steep, l.t));
                 }
@@ -1742,6 +1565,7 @@ impl Act {
                     let n = if s.stage.world_mode { crate::world::terrain_normal(me.x, me.y) } else { Vec3::Y };
                     let impact = (-v3(mover.velocity(), self.vy).dot(n)).max(0.5);
                     self.log.push(format!("landed at {:.1} m/s", impact));
+                    self.heavy = if s.stage.bodies && !uphill { (impact - HEAVY).max(0.0) } else { 0.0 };
                     if let Do::Jump(j) = &mut self.doing {
                         let parts = matches!(j.plan, JumpPlan::Parts { .. });
                         (j.phase, j.t, j.frame, j.fresh) = (JumpPhase::Land, 0.0, if parts { 0.0 } else { j.marks[1] }, parts);
@@ -1802,6 +1626,13 @@ impl Act {
                 let j = self.foot_v[k] + x * y;
                 (self.foot[k], self.foot_v[k]) = (t + (x + j * dt) * e, (self.foot_v[k] - j * y * dt) * e);
             }
+        }
+        // as soon as the landing lets go of them the trunk goes on over the feet (body.rs)
+        if self.heavy > 0.0 && !self.air && matches!(self.doing, Do::Nothing) {
+            if mover.speed() > 1.9 {
+                s.stage.trip = Some(v3(mover.velocity().normalize_or_zero() * (0.9 + 0.7 * self.heavy).min(2.4), 0.0));
+            }
+            self.heavy = 0.0;
         }
         // knees give way and come back (skipped while Jump owns landing absorption)
         let y = 2.0 * std::f32::consts::LN_2 / 0.17;
@@ -1929,6 +1760,7 @@ impl Act {
             }
         }
         self.leap = (self.leap - dt).max(0.0);
+        self.again = (self.again - dt).max(0.0);
         let mut doing = std::mem::take(&mut self.doing);
         let mut next = None;
         let mut grabs: Option<Box<Grab>> = None;
@@ -1945,20 +1777,6 @@ impl Act {
         }
         match &mut doing {
             Do::Nothing | Do::Move(_) => {}
-            Do::Near(_, left) => {
-                *left -= dt;
-                // planned afresh from where they are by now
-                s.mover = Some(mover);
-                next = Some(Do::Nothing);
-                if *left > 0.0 {
-                    if let Some(c) = self.plan(s) {
-                        see = Some(c.edge);
-                        self.start(s, c);
-                        next = Some(match std::mem::take(&mut self.doing) { Do::Near(d, _) => Do::Near(d, *left), o => o });
-                    }
-                }
-                mover = s.mover.take().unwrap();
-            }
             Do::Jump(j) => {
                 j.t += dt;
                 haste = 0.55;
@@ -1966,11 +1784,22 @@ impl Act {
                 // (the jumps in parts are recorded on the spot: they go as fast as they came)
                 let parts = matches!(j.plan, JumpPlan::Parts { .. });
                 let own = if parts && j.phase == JumpPhase::Load { j.came } else { j.pace(b, way, mover.scale()) };
+                // (a key pressed together with Space still says which way)
+                if let (JumpPhase::Load, JumpKind::Stand, None, JumpPlan::Whole { cid }, true) = (j.phase, j.kind, j.aims(), j.plan, j.t < 0.12 && self.keys.length() > 0.3) {
+                    let to = local(self.keys, way);
+                    let new = b.mob().stand_jump(j.small, to);
+                    if new != cid {
+                        let (t, pin, slip) = (j.t, j.pin, j.slip);
+                        **j = Jump { t, pin, slip, side: aside(to), ..Jump::new(j.kind, j.small, JumpPlan::Whole { cid: new }, b.ready(new, b.jump_frames(new).0), j.came, j.up, j.ground0, b) };
+                    }
+                }
                 match j.phase {
                     JumpPhase::Load => {
                         // from a stand it takes a while to get down for it: a little quicker than recorded
                         j.frame += dt * 30.0 * if j.kind == JumpKind::Stand { 1.25 } else { 1.0 };
                         let w = 1.0 - smooth(j.t / 0.22);
+                        // (backwards and sideways only slow ones are recorded: they do not brake for the jump)
+                        let own = if j.kind == JumpKind::Stride && own.length() < j.came.length() { own.normalize_or(j.came.normalize_or_zero()) * j.came.length() } else { own };
                         let mut v = own.lerp(j.came, w);
                         if let (JumpKind::Stride, Some((from, fly))) = (j.kind, j.leaves(self.high)) {
                             // the run-up ends at the right place, at the right speed
@@ -1990,11 +1819,6 @@ impl Act {
                                 let beyond = ((o.mid - me).dot(o.way) + o.half + 0.12) / (2.0 * j.up / 9.81);
                                 j.came = o.way * want.clamp(o.fly * 0.88, o.fly * 1.2).max(beyond.min(o.fly * 1.5));
                             }
-                            if let Some((at, top, v)) = j.onto {
-                                // and so fast that they come down on the very place
-                                let down = (j.up + (j.up * j.up - 2.0 * 9.81 * (top - self.high)).max(0.0).sqrt()) / 9.81;
-                                j.came = ((at - me) / down).clamp_length_max(v * 1.25 + 0.2);
-                            }
                         }
                     }
                     JumpPhase::Air => {
@@ -2013,10 +1837,22 @@ impl Act {
                             }
                         }
                         // Flying they keep their speed. From a stand they come as far as a slow walk, if the player wants that
-                        let v = if j.side || j.aims().is_some() {
+                        let fast = j.came.length();
+                        let v = if let Some(o) = j.onto {
+                            // onto the very place, there when they come down to it. As long as the feet are lower than its edge they stay before it
+                            let after = |y: f32, s: f32| (self.vy + s * (self.vy * self.vy - 2.0 * 9.81 * (y - self.high)).max(0.0).sqrt()) / 9.81;
+                            let (to, clear) = (o.at - me, if self.high < o.top - 0.20 { after(o.top - 0.20, -1.0) } else { 0.0 });
+                            let mut go = to / after(o.top, 1.0).max(0.05);
+                            if clear > 0.0 {
+                                go = go.clamp_length_max((to.dot(j.way) - o.edge - R).max(0.0) / clear);
+                            }
+                            mover.velocity().lerp(go.clamp_length_max(6.0), 1.0 - (-dt / 0.03).exp())
+                        } else if j.side || j.over.is_some() {
                             j.came
-                        } else if j.kind == JumpKind::Stride || j.came.length() > 0.9 {
-                            dir(way) * j.came.dot(dir(way)).max(0.0) + (j.came - dir(way) * j.came.dot(dir(way))) * (-j.air_t * 2.0).exp()
+                        } else if (j.kind != JumpKind::Stand || fast > 0.9) && j.came.dot(dir(way)) > 0.0 {
+                            // (the way they fly comes round to the way they face, as fast as before)
+                            j.came = j.came.lerp(dir(way) * fast, 1.0 - (-dt * 6.0).exp()).normalize_or(dir(way)) * fast;
+                            j.came
                         } else {
                             j.came.lerp(self.keys.clamp_length_max(1.0) * 1.3, smooth(j.air_t / 0.3) * (self.keys.length() > 0.3) as u32 as f32)
                         };
@@ -2028,14 +1864,21 @@ impl Act {
                         let asked = self.keys.length() > 0.3;
                         // what is left of the flight's speed is gone with the knees' giving way
                         let w = 1.0 - smooth(j.t / 0.16);
-                        // unless the player holds on to it: the landings in parts are recorded on the spot
-                        let fast = j.came.length();
+                        // Unless they want to go on: most landings are recorded on the spot or slowly. Then they keep their speed, less for what
+                        // the knees take, and come round to where the player wants to go now; only who wants to go back is braked, and turns after it.
                         // (nor does anybody stop dead who comes down at a run: the walking ends that)
-                        let on_they_go = fast > 1.0 && own.length() < 0.5 * fast && if self.keys.length() > 0.3 { self.keys.normalize().dot(j.came / fast) > 0.7 } else { parts && fast > 1.8 };
-                        mover.carry(if on_they_go { j.came * (1.0 - 0.2 * smooth(j.t / 0.16)) } else { own.lerp(mover.velocity(), w) });
+                        let fast = j.came.length();
+                        let turn = if asked { j.came.angle_to(self.keys) } else { 0.0 };
+                        let keep = if fast < 0.8 || !asked && !(parts && fast > 1.8) { 0.0 } else { 1.0 - 0.6 * upto(turn.abs(), 1.3, 2.4) };
+                        let keep = fast * keep * (1.0 - 0.2 * smooth(j.t / 0.16));
+                        if asked && fast > 0.8 && turn.abs() < 1.75 {
+                            let most = (12.0 / fast).clamp(1.9, 3.4) * 1.5 * dt;
+                            j.came = Vec2::from_angle(turn.clamp(-most, most)).rotate(j.came);
+                        }
+                        mover.carry(if own.length() < keep { j.came / fast * keep } else { own.lerp(mover.velocity(), w) });
                         let aside = asked && wrap(yaw_of(v3(self.keys, 0.0)) - way).abs() > 0.35;
-                        let on = j.kind == JumpKind::Stride || j.came.length() > 1.8;
-                        let over = j.frame >= end - 0.5 || j.frame >= soon && if on { !asked || aside } else { asked || j.frame >= soon + 12.0 };
+                        let on = j.kind == JumpKind::Stride || parts && j.came.length() > 1.8;
+                        let over = j.frame >= end - 0.5 || j.frame >= soon && if on { !asked || aside || j.frame >= soon + 6.0 } else { asked || j.frame >= soon + 12.0 };
                         if over {
                             let f = j.bank_frame(b);
                             mover.set_airborne(false);
@@ -2055,31 +1898,34 @@ impl Act {
                 see = Some(put.map_or(where_is(&s.stage, *then, me), |p| p.p));
                 let near = me.distance(*to);
                 let turned = wrap(way - *face).abs();
-                if near < 0.45 {
+                let pass = self.pass;
+                if near < 0.45 && pass.is_none() {
                     // the last steps bring them exactly there
                     let k = 1.0 - (-dt * 3.0).exp();
                     mover.glide(((*to - me) * k).clamp_length_max(if s.stage.world_mode { 0.34 } else { 0.22 } * dt), (wrap(*face - way) * k).clamp(-0.9 * dt, 0.9 * dt));
                 }
-                if s.stage.world_mode && near < 0.40 {
+                if s.stage.world_mode && near < 0.40 && pass.is_none() {
                     // the recorded stop goes as far as it was recorded: what is too much of it is taken back, the feet stay where they tread
                     let (v, n) = (mover.velocity(), (*to - me).normalize_or_zero());
                     let past = -v.dot(n).min(0.0) + (v.dot(n) - near * 5.0).max(0.0) * -1.0;
                     mover.glide((if past > 0.0 { n * past } else { -n * (v.dot(n) - near * 5.0).max(0.0) }) * dt, 0.0);
                 }
                 let (by, off) = if s.stage.world_mode { (0.15, 0.30) } else { (0.06, 0.14) };
-                // something small, and they do not want to stop: in passing
-                if let (Thing::Item(i), None, false, 1, true) = (*then, *put, *drag, with.len(), s.stage.world_mode) {
-                    let it = &s.stage.items[i];
-                    let (d, high) = (v2(it.at) - me, it.at.y - self.high);
-                    let light = it.kind.kg < 1.6 && !it.kind.handle && it.kind.sack().is_none();
-                    if light && self.hands.pass.is_none() && self.hands.open()[with[0]] && (-0.1..0.55).contains(&high) && self.keys.length() > 0.3 && self.keys.dot(d.normalize_or_zero()) > 0.6 * self.keys.length() && mover.speed() > 0.9 && (0.45..1.25).contains(&d.length()) && d.normalize_or_zero().dot(dir(way)) > 0.85 {
+                // they do not want to stop: in passing
+                if let (Thing::Item(i), Some(p)) = (*then, pass) {
+                    let d = v2(hands::grip_of(&s.stage.items[i])) - me;
+                    let (ahead, aside) = (d.dot(dir(way)), dir(way).perp_dot(d) * [-1.0, 1.0][with[0]]);
+                    let v = mover.speed();
+                    if v > 0.6 && ahead > -0.05 && ahead < (0.34 + 0.46 * v).min(1.5) && aside < 0.94 && (aside > 0.05 || ahead < 0.55) {
                         let mut r = self.reach(s, &l, i, None, with);
-                        (r.snatch, r.body, r.step, r.bend, r.me) = (true, None, None, [0.0; 8], (me, way));
-                        (r.down, r.up) = ((d.length() / mover.speed().clamp(1.2, 2.2)).clamp(0.40, 0.80), 0.55);
-                        self.log.push(format!("takes the {} in passing", hands::name(s, i)));
+                        (r.pass, r.body, r.step, r.bend, r.me) = (Some(p), None, None, [0.0; 8], (me, way));
+                        (r.down, r.up) = (((ahead - 0.26) / v).clamp(0.30, 0.80), 0.50);
+                        self.log.push(format!("takes the {} in passing, at {v:.1} m/s", hands::name(s, i)));
                         next = Some(Do::Reach(Box::new(r)));
                     }
                 }
+                // (one hand finds it without all of them standing just so)
+                let easy = s.stage.world_mode || matches!(then, Thing::Item(_)) && put.is_none() && !*drag && with.len() == 1;
                 let there = near < by && turned < off && (mover.speed() < 0.30 || s.stage.world_mode);
                 // what is seen decides: hips at rest, both feet flat on the floor and not on their way somewhere
                 let quiet = [0, 1].iter().all(|k| {
@@ -2090,9 +1936,9 @@ impl Act {
                 });
                 let drift = self.shown.as_ref().map_or(0.0, |o| v2(l.hips() - (o.t[s.d.bone("upperleg01.L")] + o.t[s.d.bone("upperleg01.R")]) * 0.5).length() / dt.max(1e-4));
                 self.settle = if there { self.settle + dt } else { 0.0 };
-                let there = if s.stage.world_mode { near < 0.17 && turned < 0.35 && mover.speed() < 0.80 } else { there };
+                let there = if easy { near < 0.17 && turned < 0.45 && mover.speed() < 0.80 } else { there };
                 // (the hands may have changed since they set out: F, or a bag that arrived meanwhile)
-                let arrived = (there && (s.stage.world_mode || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8);
+                let arrived = pass.is_none() && (there && (easy || self.settle > 1.0 || (drift < 0.65 && quiet))) || (*left < 0.0 && near < 0.35 && turned < 0.8);
                 let mut full = false;
                 if let (Thing::Item(i), true) = (*then, arrived) {
                     match (put.is_some(), self.hands.slot(i).and_then(|k| self.hands.held[k].as_ref())) {
@@ -2156,23 +2002,38 @@ impl Act {
             }
             Do::Reach(r) => {
                 r.t += dt;
-                const GRIP: f32 = 0.13;
+                let grip = if r.pass.is_some() { CATCH } else { GRIP };
                 let it = s.stage.items[r.h.item];
-                let (t1, t2) = (r.down, r.down + GRIP);
-                if r.snatch && r.t < t1 {
+                let (t1, t2) = (r.down, r.down + grip);
+                if r.pass.is_some() && r.t < t1 {
                     // the hand is there when they come past it, however fast that is
-                    let left = ((v2(r.spot.p) - me).dot(dir(way)) - 0.36).max(0.0) / mover.speed().max(0.6);
+                    let left = ((v2(r.spot.p) - me).dot(dir(way)) - 0.26).max(0.0) / mover.speed().max(0.6);
                     r.t = (r.t - dt + dt * ((t1 - r.t) / left.max(dt)).clamp(0.55, 1.9)).max(0.0);
                 }
-                if r.snatch && r.t < t2 {
+                if r.pass.is_some() && r.t < t1 * 0.8 {
+                    // How the hand closes on it counts for when they are beside it, not for where they are now
+                    let mut q = Limbs::new(&s.rig, &s.d, &s.rest, twin(&l.pose), way);
+                    q.lift(v3(dir(way), 0.0) * ((v2(r.spot.p) - me).dot(dir(way)) - 0.20).max(0.0));
+                    q.lean(&r.bend);
+                    let k = r.h.hands[0].0;
+                    let h = Act::handy(&mut q, &it, r.h.item, &r.spot, k);
+                    let w = r.spot.of(&h.hands[0].1);
+                    let floor = r.spot.p.y - it.shape.half();
+                    r.h.shape[k] = l.close(k, w.p, w.q, &|p| hands::far(&it, &r.spot, p).min(p.y - floor));
+                    (r.h.hands, r.h.over) = (h.hands, h.over);
+                }
+                if r.pass.is_some() && r.t < t2 {
                     let to: Vec<(usize, Vec3)> = r.h.hands.iter().map(|(k, h)| (*k, r.spot.of(h).p)).collect();
-                    let b = l.reach(&to, [0, 1].map(|k| l.joint("foot", k)), &z, Some(&r.bend));
+                    // (out of the back, not out of the knees: those are running. And as if they stood, whatever the legs do at this moment)
+                    let under = [0, 1].map(|k| l.hips() * Vec3::new(1.0, 0.0, 1.0) + Vec3::Y * (self.high + z.ankle) + v3(left(dir(way)) * [0.09, -0.09][k], 0.0));
+                    let mut b = l.reach(&to, under, &z, Some(&r.bend));
+                    b[0] = b[0].min(0.13);
                     let k = 1.0 - (-dt * 18.0).exp();
                     for i in 0..7 {
                         r.bend[i] += (b[i] - r.bend[i]) * k;
                     }
                 }
-                if r.t < t2 + r.up * OFF && !r.snatch {
+                if r.t < t2 + r.up * OFF && r.pass.is_none() {
                     let k = 1.0 - (-dt * 10.0).exp();
                     mover.glide((r.me.0 - me) * k, wrap(r.me.1 - way) * k);
                 }
@@ -2208,7 +2069,7 @@ impl Act {
                     p.p += (Vec3::Y * 0.07 + r.from * 0.3) * (std::f32::consts::PI * k.sqrt()).sin();
                     p
                 };
-                let holding = if r.put { r.t < t1 + GRIP * 0.4 } else { r.t >= t2 };
+                let holding = if r.put { r.t < t1 + grip * 0.4 } else { r.t >= t2 };
                 for (k, mut w) in Act::on_the_way(&it, &r.h, &r.spot, &thing, &wrists, up) {
                     let (how, shut);
                     if r.put {
@@ -2302,115 +2163,12 @@ impl Act {
                     }
                 }
             }
-            Do::Climb(c) => {
-                if c.t == 0.0 {
-                    // from where everything is at this very moment
-                    if let Some(o) = &self.shown {
-                        let id = |n: &str| s.d.bone(n);
-                        c.hips[0].1 = (o.t[id("upperleg01.L")] + o.t[id("upperleg01.R")]) * 0.5;
-                        for (l, n) in c.limbs.iter_mut().zip(["wrist.L", "wrist.R", "foot.L", "foot.R"]) {
-                            if let Some(q) = l.first_mut() {
-                                q.at = At::new(o.t[id(n)], o.r[id(n)]);
-                            }
-                        }
-                    }
-                }
-                if c.t == 0.0 && c.run == 0.0 {
-                    // the recorded person already waits where this ends
-                    mover.put(c.end, c.way, Vec2::ZERO);
-                    // it has no running legs to lend any more
-                    c.limbs.iter_mut().flatten().filter(|q| q.kind == 8).for_each(|q| q.kind = 0);
-                    if let Some(b) = &s.bank {
-                        mover.stand(b);
-                    }
-                }
-                c.t += dt;
-                haste = 0.6;
-                if c.t < c.long * 0.55 && c.run == 0.0 {
-                    see = Some(c.edge);
-                }
-            }
         }
 
         // ---- the body
         self.touch = [None; 4];
-        let climb = if let Do::Climb(c) = &doing { Some(c.clone()) } else { None };
-        let climbed = climb.is_some() || matches!(&doing, Do::Move(_));
-        if let Some(c) = climb {
-            let end = c.t >= c.long;
-            let w = 1.0 - upto(c.t, c.long, c.long + c.fade);
-            let (hips, lean) = c.at(c.t);
-            let hips = if end { hips + c.v1 * (c.t - c.long) } else { hips };
-            // where they stand in the end: the recorded person, on top
-            let on = if c.run > 0.0 { c.low + (c.top - c.low) * ((hips.y - c.hips[0].1.y) / (c.top - c.low)).clamp(0.0, 1.0) } else { c.top };
-            l.wall = if c.run > 0.0 { None } else { Some((c.edge, v3(-dir(c.way), 0.0), c.top)) };
-            l.lift(Vec3::Y * (on - self.high));
-            (self.high, self.vy, self.foot) = (on, 0.0, [on; 2]);
-            if c.run > 0.0 {
-                // the recorded run goes on underneath, where the body is
-                mover.shove(v2(hips - l.hips()));
-                mover.loose();
-                let d = hips - l.hips();
-                l.lift(Vec3::new(d.x, 0.0, d.z));
-            }
-            let stand = twin(&l.pose);
-            let homes: [(At, Quat); 2] = [0, 1].map(|k| (At::new(l.joint("foot", k), l.held("foot", k)), l.held("toe3-1", k)));
-            let begin = upto(c.t, 0.0, 0.14); // pelvis and back come from how they were
-            l.trunk(hips, c.way, lean[0], lean[1], lean[2]);
-            if let (true, Some(o)) = (begin < 1.0, if c.run > 0.0 { Some(&stand) } else { self.shown.as_ref() }) {
-                l.blend(o, begin);
-                l.seat(hips, l.turn("root"));
-            }
-            // arms too short for their hold pull the body along
-            let grips: [(At, f32, u8); 2] = [0, 1].map(|k| c.limb(k, c.t, &At::default()));
-            let mut pull = Vec3::ZERO;
-            for (k, g) in grips.iter().enumerate() {
-                if g.2 > 0 && g.1 > 0.98 {
-                    let v = g.0.p - l.joint("upperarm01", k);
-                    pull += v.normalize_or_zero() * (v.length() - z.arm * 1.03).clamp(0.0, 0.25) * 0.5 * c.firm(k, c.t);
-                    self.touch[k] = Some(g.0.p);
-                }
-            }
-            l.lift(pull);
-            if w < 1.0 {
-                l.blend(&stand, w);
-            }
-            for k in 0..2 {
-                let (f, u, _) = c.limb(2 + k, c.t, &homes[k].0);
-                let home = homes[k].0;
-                let mut f = home.mix(&f, if c.run > 0.0 { u.min(w) } else { u });
-                if c.run > 0.0 {
-                    // toes over the edge, not through it
-                    let inn = (f.p - c.edge).dot(v3(dir(c.way), 0.0));
-                    // the one that is in the air already starts sooner
-                    let (from, over) = if c.limbs[2 + k].first().is_some_and(|q| q.at.p.y > c.low + 0.25) { (1.30, 1.05) } else { (0.95, 0.77) };
-                    f.p.y = f.p.y.max(c.low + (c.top + z.ankle - c.low) * smooth((inn + from) / over));
-                }
-                // the knee stays before the leg, however high that goes; close to the wall it has to go out to the side
-                let d = Quat::from_rotation_y(-c.way) * (f.p - l.joint("upperleg01", k)).normalize_or(-Vec3::Y);
-                let tight = if c.run > 0.0 { 0.0 } else { upto(c.top + 0.50 - l.hips().y, 0.0, 0.30) * upto(f.p.y, c.top - 0.50, c.top - 0.10) };
-                let front = Quat::from_rotation_y(c.way) * Vec3::new([1.0, -1.0][k] * (0.30 + 0.80 * tight), d.z + 0.10, -d.y + 0.10);
-                let hip = l.joint("upperleg01", k);
-                if c.t <= dt * 1.5 {
-                    let o = self.shown.as_ref().unwrap_or(&l.pose);
-                    let at = |n: [&str; 2]| o.t[s.d.bone(n[k])];
-                    self.kneel[k] = (at(["lowerleg01.L", "lowerleg01.R"]) - at(["upperleg01.L", "upperleg01.R"])).reject_from((at(["foot.L", "foot.R"]) - at(["upperleg01.L", "upperleg01.R"])).normalize_or(-Vec3::Y)).normalize_or(front);
-                }
-                let front = if c.run > 0.0 { front } else { swing(&mut self.kneel[k], f.p - hip, front, dt) };
-                let toes = homes[k].1.slerp(f.q, ((f.q.angle_between(homes[k].0.q) - 0.02) / 0.15).clamp(0.0, 1.0));
-                l.leg(k, f.p, f.q, toes, front, if c.run > 0.0 { w.min(begin) } else { w });
-                self.touch[2 + k] = if c.limbs[2 + k].iter().any(|q| q.kind < 8 && q.on <= c.t && c.t <= q.off) { Some(f.p) } else { None };
-            }
-            let over = Hand { c: [[0.2, 0.2, 0.1], [1.30, 0.22, 0.08], [1.32, 0.22, 0.08], [1.32, 0.22, 0.08], [1.30, 0.24, 0.10]], thumb: 0.1 };
-            for (k, g) in grips.iter().enumerate() {
-                hand[k] = (g.0, g.1 * w, [OPEN, FLAT, over][g.2 as usize], g.1 * w * 0.9);
-            }
-            let up = l.hips().y - z.hip;
-            self.up = up + (1.0 - w) * (self.high - up);
-            if end && w <= 0.0 {
-                next = Some(Do::Nothing);
-            }
-        } else if let (Do::Move(m), Some(b)) = (&mut doing, &s.bank) {
+        let climbs = matches!(&doing, Do::Move(_));
+        if let (Do::Move(m), Some(b)) = (&mut doing, &s.bank) {
             let n = m.step(b, mover.scale(), dt);
             let at = n.at;
             self.high = if n.up > 0.46 { m.top } else { m.low };
@@ -2422,10 +2180,6 @@ impl Act {
                 p
             };
             let mut p = still(n.frame, base);
-            if let (true, Some(o)) = (m.fresh, &self.shown) {
-                let i = s.d.bone("foot.R");
-                m.foot = (o.t[i], self.before.as_ref().map_or(Vec3::ZERO, |b| (o.t[i] - b.t[i]) / dt.max(1e-3)).clamp_length_max(8.0));
-            }
             if let (true, Some(o)) = (std::mem::take(&mut m.fresh), &self.shown) {
                 let old = still(n.frame - dt * 30.0, base - v3(dir(m.way), 0.0) * m.v * dt);
                 self.soft = Some(Soft::new(root, [self.before.as_ref().unwrap_or(o), o], [&old, &p], dt, 0.065));
@@ -2437,72 +2191,32 @@ impl Act {
             let ahead = v3(dir(m.way), 0.0);
             // a ledge higher or lower than the recorded one: the body goes up by the difference while it is in between; a foot or hand that is
             // up there before that, or down here after it, is moved by what is missing
-            let fix = m.ledge.map(|e| {
-                let (rest, (feet, hands)) = (m.top - m.low - e.high * mover.scale(), b.heights(n.frame));
-                let up = |y: f32| rest * (smooth((y / e.high - 0.3) / 0.4) - n.part);
-                (feet.map(|y| up(y - 0.0895)), hands.map(|y| up(y)), e.hands.1 > 0.0, feet.map(|y| smooth((y - 0.0895 - 0.04) / 0.08)))
-            });
+            let e = m.ledge;
+            let (rest, (feet, hands)) = (m.top - m.low - e.high * mover.scale(), b.heights(n.frame));
+            let up = |y: f32| rest * (smooth((y / e.high - 0.3) / 0.4) - n.part);
             for k in 0..2 {
-                if let Some((feet, hands, on, loose)) = fix {
-                    // a foot in the air goes over the edge, not through it
-                    let (f, q, t) = (l.joint("foot", k), l.held("foot", k), l.held("toe3-1", k));
-                    let (ball, tip) = (l.joint("toe3-1", k), l.joint("toe3-1", k) + q * Vec3::Z * 0.07);
-                    // how deep the front of the foot is in the thing, from its face and from its top; out the shorter way
-                    let (deep, under) = ((tip - m.edge).dot(ahead), m.top + 0.016 - ball.y.min(tip.y));
-                    let mut by = Vec3::Y * feet[k];
-                    if deep > 0.0 && under > 0.0 && m.top > m.low + 0.1 {
-                        let w = smooth((deep - under) / 0.05 + 0.5);
-                        by += (-ahead * deep * (1.0 - w) + Vec3::Y * (under - feet[k]).max(0.0) * w) * loose[k].max(w);
-                    } else if deep <= 0.0 {
-                        // and not into the floor below either, whatever the picture before fades from
-                        by.y = by.y.max(m.low + 0.016 - ball.y).max(m.low + z.ankle * 0.55 - f.y);
-                    }
-                    if by.length() > 1e-4 {
-                        l.leg(k, f + by, q, t, ahead, 0.0);
-                    }
-                    if on && n.hold > 0.0 && hands[k].abs() > 1e-4 && self.hands.open()[k] {
-                        let (sho, elb, wri) = (l.joint("upperarm01", k), l.joint("lowerarm01", k), l.joint("wrist", k));
-                        hand[k] = (At::new(wri + Vec3::Y * hands[k], l.held("wrist", k)), n.hold, OPEN, 0.0);
-                        hand_poles[k] = Some((elb - sho).reject_from((wri - sho).normalize_or(Vec3::Y)).normalize_or(-ahead));
-                    }
-                    continue;
+                // a foot in the air goes over the edge, not through it
+                let (f, q, t) = (l.joint("foot", k), l.held("foot", k), l.held("toe3-1", k));
+                let (ball, tip) = (l.joint("toe3-1", k), l.joint("toe3-1", k) + q * Vec3::Z * 0.07);
+                // how deep the front of the foot is in the thing, from its face and from its top; out the shorter way
+                let (deep, under) = ((tip - m.edge).dot(ahead), m.top + 0.016 - ball.y.min(tip.y));
+                let more = up(feet[k] - 0.0895);
+                let mut by = Vec3::Y * more;
+                if deep > 0.0 && under > 0.0 && m.top > m.low + 0.1 {
+                    let w = smooth((deep - under) / 0.05 + 0.5);
+                    by += (-ahead * deep * (1.0 - w) + Vec3::Y * (under - more).max(0.0) * w) * smooth((feet[k] - 0.0895 - 0.04) / 0.08).max(w);
+                } else if deep <= 0.0 {
+                    // and not into the floor below either, whatever the picture before fades from
+                    by.y = by.y.max(m.low + 0.016 - ball.y).max(m.low + z.ankle * 0.55 - f.y);
                 }
-                // hands and feet that were on the floor stay on it
-                let f = l.joint("foot", k);
-                let (q, t) = (l.held("foot", k), l.held("toe3-1", k));
-                {
-                    // over the edge, not through it; the right one then stands there
-                    let inn = (f - m.edge).dot(ahead);
-                    let high = m.low + (m.top + z.ankle - m.low) * smooth((inn + 0.66) / 0.44);
-                    let w = if k == 0 { n.late } else { 1.0 };
-                    let mut to = Vec3::new(f.x, f.y + (high - f.y).max(0.0) * w, f.z);
-                    let (mut foot, mut flat) = (q, 0.0);
-                    if k == 1 && n.stand > 0.0 {
-                        let side = v3(left(dir(m.way)), 0.0);
-                        let on = m.edge + ahead * Move::step_on(mover.scale()) - side * 0.11 + Vec3::Y * z.ankle;
-                        let (p, u) = m.swing(on);
-                        flat = n.stand * smooth(u);
-                        to = to.lerp(p, n.stand);
-                        // a leg folds only so far: on its way past the hips the foot swings out to the side
-                        let (d, out) = (to - l.joint("upperleg01", k), (-side * 0.85 - Vec3::Y * 0.5).normalize());
-                        let (r, along) = (z.leg * 0.44, d.dot(out));
-                        if d.length() < r {
-                            to += out * ((along * along + r * r - d.length_squared()).sqrt() - along);
-                        }
-                        foot = q.slerp(Quat::from_rotation_y(m.way - 0.05), flat * 0.9);
-                    }
-                    let line = (to - l.joint("upperleg01", k)).normalize_or(-Vec3::Y);
-                    let knee = ahead * (0.15 - line.y) + Vec3::Y * (line.dot(ahead) + 0.15) - v3(left(dir(m.way)), 0.0) * 0.45;
-                    l.leg(k, to, foot, t.slerp(foot, flat), knee, if k == 1 { n.stand * upto(m.t, 0.0, 0.10) } else { 0.0 });
+                if by.length() > 1e-4 {
+                    l.leg(k, f + by, q, t, ahead, 0.0);
                 }
-                let (sho, elb, wri) = (l.joint("upperarm01", k), l.joint("lowerarm01", k), l.joint("wrist", k));
-                let pole = (elb - sho).reject_from((wri - sho).normalize_or(Vec3::Y)).normalize_or(-ahead);
-                if k == 0 && n.hold > 0.0 {
-                    let side = v3(left(dir(m.way)), 0.0);
-                    let q = l.hand(0, (ahead * 0.96 + side * 0.20 - Vec3::Y * 0.06).normalize(), -Vec3::Y);
-                    let on = m.edge + side * 0.24 + ahead * 0.09 + Vec3::Y * 0.016;
-                    hand[0] = (At::new(on - q * l.in_hand(0, 0.55, 0.0), q), n.hold, FLAT, n.hold);
-                    hand_poles[0] = Some(pole);
+                let lift = up(hands[k]);
+                if n.hold > 0.0 && lift.abs() > 1e-4 {
+                    let (sho, elb, wri) = (l.joint("upperarm01", k), l.joint("lowerarm01", k), l.joint("wrist", k));
+                    hand[k] = (At::new(wri + Vec3::Y * lift, l.held("wrist", k)), n.hold, OPEN, 0.0);
+                    hand_poles[k] = Some((elb - sho).reject_from((wri - sho).normalize_or(Vec3::Y)).normalize_or(-ahead));
                 }
             }
             (self.foot, self.vy, self.sunk, self.dip) = ([self.high; 2], 0.0, 0.0, (0.0, 0.0));
@@ -2513,22 +2227,13 @@ impl Act {
             mover.put(at, m.way, dir(m.way) * m.v);
             if n.over {
                 self.log.push(format!("on again at {:.1} m/s after {:.2} s", m.v, m.t));
-                match m.ledge {
-                    // standing and walking go on from this very pose, up there
-                    Some(e) => {
-                        // shoulders are recorded twisted another way than in walking: the pictures are blended as drawn, not joint by joint
-                        // the walker stands where the hips have come to be, not where the recording set out for
-                        mover.put(v2((l.joint("upperleg01", 0) + l.joint("upperleg01", 1)) * 0.5), m.way, dir(m.way) * m.v);
-                        mover.take_over(n.frame, e.high, true);
-                        (self.given, self.raw) = (true, None); // what the walker showed until now was somewhere else in its recordings
-                        // and the feet stay where they stand up there
-                        self.stay = [0, 1].map(|k| Some((l.joint("foot", k), l.held("foot", k), l.held("toe3-1", k))));
-                    }
-                    None => {
-                        mover.take_over(n.frame, 0.0, true);
-                        (self.given, self.raw) = (true, None);
-                    }
-                }
+                // standing and walking go on from this very pose, up there. Shoulders are recorded twisted another way than in walking: the
+                // pictures are blended as drawn, not joint by joint. The walker stands where the hips have come to be, not where the recording set out for
+                mover.put(v2((l.joint("upperleg01", 0) + l.joint("upperleg01", 1)) * 0.5), m.way, dir(m.way) * m.v);
+                mover.take_over(n.frame, e.high, true);
+                (self.given, self.raw) = (true, None); // what the walker showed until now was somewhere else in its recordings
+                // and the feet stay where they stand up there
+                self.stay = [0, 1].map(|k| Some((l.joint("foot", k), l.held("foot", k), l.held("toe3-1", k))));
                 next = Some(Do::Nothing);
             }
         } else if let (Do::Jump(j), Some(b)) = (&mut doing, &s.bank) {
@@ -2629,6 +2334,12 @@ impl Act {
                     if !self.air {
                         up = up.min(self.clear[k] + 4.0 * dt);
                     }
+                }
+                if let (Some(o), true) = (&j.onto, self.air) {
+                    // over the edge of what they come down on, not through it
+                    let tip = v2(ball + l.held("foot", k) * Vec3::Z * 0.07);
+                    let inn = (tip - o.at).dot(j.way) + o.edge;
+                    up = up.max((o.top + 0.03 - ball.y).max(o.top + z.ankle - f.y).clamp(0.0, 0.40) * smooth((inn + 0.18) / 0.18));
                 }
                 self.clear[k] = up.max(self.clear[k] * (-dt / 0.06).exp());
                 self.aside[k] += (aside - self.aside[k]) * (1.0 - (-dt / 0.03).exp());
@@ -2796,6 +2507,7 @@ impl Act {
 
         // ---- where they look
         self.notice(s, &l);
+        self.eager = (self.eager - dt).max(0.0);
         let eye = l.eye();
         // (bent right over it the way to it turns round within a picture: the head does not)
         let mut to = see.map(|p| p - eye).map(|t| { let f = v3(dir(way), 0.0); t + f * (0.24 - t.dot(f)).max(0.0) });
@@ -2844,7 +2556,7 @@ impl Act {
                 hand[*i].0 = hand[*i].0.mix(&go.of(&hand[*i].0), k);
             }
         }
-        self.carrying(s, &l, mover.speed(), climbed, busy, &mut hand, dt);
+        self.carrying(s, &l, mover.speed(), climbs, busy, &mut hand, dt);
         self.shoving(&mut s.stage, s.c.traits, s.place, &l, &mut hand, dt);
         // ---- arms, then what hangs on them
         for (k, h) in hand.iter().enumerate() {
@@ -2889,7 +2601,7 @@ impl Act {
         s.pose = l.pose;
         self.doing = next.unwrap_or(doing);
         // ---- walls, tree trunks & tall boulders
-        if !climbed {
+        if !climbs {
             let me = mover.place();
             let vel = mover.velocity();
             let fwd = vel.normalize_or_zero();
@@ -2899,23 +2611,36 @@ impl Act {
             let step_y = s.stage.stair_y(back_pt, front_pt, self.high).max(if s.stage.world_mode { self.high } else { f32::MIN });
             // what they hop over is no wall for them
             let step_y = match &self.doing {
-                Do::Jump(j) if self.air => step_y.max(j.over.as_ref().map(|o| o.top).or(j.onto.map(|o| o.1)).unwrap_or(step_y)),
+                Do::Jump(j) if self.air => step_y.max(j.over.as_ref().map(|o| o.top).or(j.onto.map(|o| o.top)).unwrap_or(step_y)),
                 _ => step_y,
             };
             let out = s.stage.out(me, step_y, R - 0.02);
-            s.stage.bump = Vec2::ZERO;
+            (s.stage.bump, s.stage.shoved) = (Vec2::ZERO, Vec2::ZERO);
             if out.length() > 1e-4 {
-                let by = out * (1.0 - (-dt * 25.0).exp()).max(1.0 - 0.02 / out.length());
-                if dt > 0.0 {
-                    let n = out.normalize();
-                    let into = (-vel.dot(n)).max(0.0);
-                    if s.stage.world_mode && (into > 1.7 || out.length() > 0.016) {
-                        s.stage.bump = -n * into.max(by.length() / dt);
-                    } else if out.length() > 0.02 {
-                        s.stage.bump = -by / dt;
+                let n = out.normalize();
+                let into = (-vel.dot(n)).max(0.0);
+                // (never faster than they came: who has fallen over a ledge would be put beside it from one picture to the next)
+                let by = (out * (1.0 - (-dt * 25.0).exp()).max(1.0 - 0.02 / out.length())).clamp_length_max((into + 2.0) * dt);
+                let along = vel + n * into;
+                let mut turn = 0.0;
+                // The legs have to know of the wall, or they run on against it. Past it at a slant they turn along it, straight on they stop
+                if dt > 0.0 && into > 0.3 && !self.air && matches!(self.doing, Do::Nothing) {
+                    let wants = s.steer.as_ref().is_some_and(|w| w.go.length() > 0.25);
+                    let stops = along.length() < 0.9 * into && (into > 1.2 || !wants);
+                    s.stage.bump = -n * into;
+                    if into > 1.2 {
+                        let low = s.stage.out(me, step_y + 0.40, R - 0.02) == Vec2::ZERO;
+                        s.stage.knock = Some(Knock { into: -n * into, along, low, stops });
+                    }
+                    if stops {
+                        if let Some(b) = &s.bank {
+                            mover.blocked(b);
+                        }
+                    } else {
+                        turn = wrap(yaw_of(v3(along, 0.0)) - yaw_of(v3(vel, 0.0))).clamp(-10.0 * dt, 10.0 * dt);
                     }
                 }
-                mover.glide(by, 0.0); // (a foot that stands stays where it is)
+                mover.glide(by, turn); // (a foot that stands stays where it is)
             }
             // ---- crates: nobody stands inside one. Walking, it is pushed along ahead of them; at a run they crash into it (body.rs)
             let me = mover.place();
@@ -2947,7 +2672,7 @@ impl Act {
                     let v = by.length() / dt;
                     let n = -by.normalize();
                     if v > 2.0 {
-                        s.stage.bump = n * v;
+                        (s.stage.bump, s.stage.shoved) = (n * v, n * v);
                     }
                     // it goes ahead of them, no faster than a walk
                     let along = Vec2::new(it.v.x, it.v.z).dot(n);
@@ -2958,8 +2683,10 @@ impl Act {
             }
         }
         // the camera follows the body, also up a wall
-        let at = if climbed { v2((s.pose.t[s.d.bone("upperleg01.L")] + s.pose.t[s.d.bone("upperleg01.R")]) * 0.5) } else { mover.place() };
-        if std::mem::replace(&mut self.rode, climbed) != climbed {
+        let at = if climbs { v2((s.pose.t[s.d.bone("upperleg01.L")] + s.pose.t[s.d.bone("upperleg01.R")]) * 0.5) } else { mover.place() };
+        // (nor does it jump when a body that lagged behind the legs falls: from then on it is the body that counts)
+        let far = (at + self.lead - self.was).length();
+        if std::mem::replace(&mut self.rode, climbs) != climbs || (12.0 * dt..1.2).contains(&far) {
             self.lead = self.was + v2(s.going) * dt - at;
         }
         self.lead *= (-dt / 0.12).exp();
@@ -2979,7 +2706,7 @@ impl Act {
 }
 
 // ---------------------------------------------------------------- for measuring and filming: words in a script line do what keys do
-// "3 stop 0 use can", "2 run 0 climb", "2 stop 0 look 60 -10" (degrees to the left, up)
+// "3 stop 0 use can", "2 run 0 jump", "2 stop 0 look 60 -10" (degrees to the left, up)
 pub fn cue(s: &mut Scene, text: &str, from: f32, to: f32, cam: Option<(Vec3, Vec3)>) {
     let mut at = 0.0;
     s.act.cam = cam;
@@ -2998,14 +2725,16 @@ pub fn cue(s: &mut Scene, text: &str, from: f32, to: f32, cam: Option<(Vec3, Vec
             if let Some(i) = q.iter().position(|x| *x == "use") {
                 use_it(s, q.get(i + 1).copied());
             }
-            if q.contains(&"climb") {
-                climb_it(s);
-            }
             if q.contains(&"jump") {
                 jump_it(s);
             }
             if q.contains(&"low") {
                 crouch_it(s);
+            }
+            // "at 1.0 2.5 1.9": there they are, all at once, so high up
+            if let Some(i) = q.iter().position(|x| *x == "at") {
+                let n = |k: usize| q.get(i + k).and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0);
+                s.place_world_on(Vec2::new(n(1), n(2)), 0.0, n(3));
             }
             super::bags::cue(s, &q);
         }

@@ -49,7 +49,7 @@ pub const CONTROLS: [(&str, &str, &str); 20] = [
     ("Look, reach, aim", "Pointer", "Right stick"),
     ("Run", "Shift", "L3"),
     ("Walk or jog", "X", "R3"),
-    ("Jump, climb", "Space", "A"),
+    ("Jump, get up", "Space", "A"),
     ("Crouch", "C", "B"),
     ("Talk, open, take, drag", "E", "X"),
     ("Put down", "G", "X, held"),
