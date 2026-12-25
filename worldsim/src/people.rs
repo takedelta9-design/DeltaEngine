@@ -817,6 +817,10 @@ impl<'a> Sim<'a> {
         let start = self.now();
         self.went.clear();
         self.there = self.all.len();
+        // (at the turn of a decade, not in the middle of what is told of a year)
+        if self.year % 10 == 1 {
+            self.lives.sweep();
+        }
         self.remembers();
         self.estate();
         self.renews();
