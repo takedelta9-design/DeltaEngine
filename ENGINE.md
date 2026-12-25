@@ -92,6 +92,23 @@ forest cover, tree line, rivers, temperature, moisture).
 - `world::org` is one place for both, in the middle. A float is exact to 2 mm at 18 km from it and to 8 mm at 65 km: that is the limit for how far apart two may be.
 - Checked by `view::tests::two_halves_are_two_pictures` (a real picture, here with the software driver): the same camera twice gives the same halves, each half is the picture that eye has alone at that size,
   also when the other one looks at something else. To the byte it is not: the order in which cells are noted down differs from run to run of one and the same program.
+- Memory of the card, in MB. Only the first line was seen on a card (RX 7700S with 8.6 GB, at 1080p and before there were streets). The rest is counted from the list of what is laid out
+  (`view::tests::what_a_second_eye_takes` prints it by name) and **the sums are calculated, not measured on a real card**.
+
+  | | Textures Full | Textures Half |
+  |---|---|---|
+  | One player, as seen | 6280 | 4430 |
+  | 2560 x 1440 in place of 1080p (33 bytes for each pixel) | 53 | 53 |
+  | The city of 2026 (that of 1890: 100) | 159 | 159 |
+  | **One player** | **6490** | **4640** |
+  | The second view at 2560 x 1440 | 1159 | 1159 |
+  | Both within 7.1 km | 7650 | 5800 |
+  | Farther apart: a forest and far land of their own | 559 | 559 |
+  | **Two players at the worst** | **8210** | **6360** |
+
+  What FSR keeps for the second view (the library lays that out itself), Windows and other programs come on top. So on 8 GB two players need the textures at Half.
+- Of the second view's 1159 MB the land cache is 604, the relief cache 179, what is gathered of the plants 59, the near sun's shadows 50, grass cells 34; all its targets together some 200. The next thing to
+  save, if it has to be less: smaller land and relief caches for both halves, each half shows half as much. About 590 MB less, for a ground that gets coarser from 65 m on. Not built.
 
 ## Two players (2026-12-24; `seat.rs`)
 - `Seat` is what somebody who plays has for themselves: camera, which way they go, talk, what stands near them. `Scene` is their person. Tasks for one of them are written for `Table::me`; `Table::turn` swaps the
@@ -100,6 +117,8 @@ forest cover, tree line, rivers, temperature, moisture).
   both are in the first player's physics only; the doors are moved for both by the first.
 - The second player joins with Menu on a second controller, or from the pause menu, and leaves in the same place. What they are and carry is in the same save (`two ...` lines; `Save::second`). A game without
   them is written as before, and a program from before reads one with them, without them.
+- Whether two fit on the card is asked before the second one comes (`view::fits`: what is in use, and what a second view, a forest of its own, FSR and Windows need besides). If not, and the textures are
+  at Full, Half is written into the settings, the game is saved and started again (`asks_for_two`, `TWO=1`), and the second one comes there by themselves. It stays at Half until somebody sets it back.
 - Pausing asks both: the menu opens in the half of whoever pressed it, and the world stands still when the other one agrees with the same button. Whoever has no controller any more has agreed.
 - One for both: the map (over the whole window), the hour, the view from above or over the shoulder. The first player's only: Debug, F1, flying (F4), wild animals and birds.
 - To show something on one half: `seat::part_of` is called for each player with their rectangle (`vp`), and `me`, `p` and `cam` are theirs. Draw there, within `ctx.scope_viewport(me.who, vp, ..)`, and count from `vp`, never
