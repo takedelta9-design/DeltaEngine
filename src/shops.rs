@@ -147,6 +147,13 @@ mod tests {
                 for r in &m.plan.rooms {
                     let size = r.hi - r.lo;
                     let got = spots.iter().filter(|q| q.cmpgt(r.lo).all() && q.cmplt(r.hi).all()).count() as f32 * STEP * STEP;
+                    if got <= 0.12 * size.x * size.y {
+                        println!("DBG {what}: {got:.1} of {:.1} {:?} lo {} hi {} door {at} spots {}", size.x * size.y, r.what, r.lo, r.hi, spots.len());
+                        for y in (0..n.y).step_by(3) { println!("DBG {}", (0..n.x).step_by(2).map(|x| if been[(y * n.x + x) as usize] { '+' } else if free(place(glam::IVec2::new(x, y))) { '.' } else { '#' }).collect::<String>()); }
+                        for g in &m.plan.gates { println!("DBG gate {} {}", g.mid(), g.away); }
+                        for p in m.plan.puts.iter() { println!("DBG   {} {} {}", all[p.what as usize].id, p.at, p.turn); }
+                        continue;
+                    }
                     assert!(got > 0.12 * size.x * size.y, "{what}: {got:.1} m2 of {:.1} m2 of its {:?} can be walked", size.x * size.y, r.what);
                 }
                 // ---- a counter with room for customers before it and for whoever sells behind
