@@ -3,7 +3,7 @@
 //   Whoever steers says what they ask for (`Asks`), `Rig::step` moves it on. Old ones are the same rules with other numbers (`Build`): narrow tyres,
 //   brakes behind only, springs that swing.
 // Places in metres from the middle of the city, x to the east, y up, z to the south; a vehicle goes along its +z and its right is -x.
-use crate::cars::{self, overlap, Hit, Hurt, Make, Pull, Shown, Struck};
+use crate::cars::{self, ran, Hit, Hurt, Make, Pull, Shown, Struck};
 use glam::{DVec2, DVec3, Quat, Vec2, Vec3};
 
 pub const G: f32 = 9.81;
@@ -14,7 +14,7 @@ pub struct Asks {
     pub hand: bool, // the handbrake
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Road { Asphalt, Slabs, Setts, Earth, Gravel, Grass, Mud, Snow }
+pub enum Road { Asphalt, Slabs, Setts, Earth, Gravel, Grass, Mud, Snow, Water }
 impl Road {
     // how well rubber holds on it, dry and wet
     pub fn grip(self, wet: f32, frost: bool) -> f32 {
@@ -27,6 +27,7 @@ impl Road {
             Road::Grass => (0.55, 0.33),
             Road::Mud => (0.38, 0.32),
             Road::Snow => (0.28, 0.24),
+            Road::Water => (0.30, 0.30),
         };
         let g = dry + (soaked - dry) * wet.clamp(0.0, 1.0);
         if frost && wet > 0.1 { g.min(0.35) } else { g }
@@ -41,11 +42,12 @@ impl Road {
             Road::Grass => 0.06 + 0.03 * wet.clamp(0.0, 1.0),
             Road::Mud => 0.12,
             Road::Snow => 0.035,
+            Road::Water => 0.35,
         }
     }
     // how uneven it is, metres
     pub fn rough(self) -> f32 {
-        match self { Road::Asphalt => 0.0, Road::Slabs => 0.001, Road::Setts => 0.006, Road::Earth => 0.012, Road::Gravel => 0.007, Road::Grass => 0.02, Road::Mud => 0.02, Road::Snow => 0.004 }
+        match self { Road::Asphalt => 0.0, Road::Slabs => 0.001, Road::Setts => 0.006, Road::Earth => 0.012, Road::Gravel => 0.007, Road::Grass => 0.02, Road::Mud => 0.02, Road::Snow => 0.004, Road::Water => 0.0 }
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -190,7 +192,11 @@ pub struct Rig {
     pub leak: f32,  // seconds since the radiator was broken
     pub carries: f32, // kg on board
     pub jolt: f32,  // of the last step: how hard it was shaken, m/s2
+    pub ground: Option<Hit>, // the ground itself stopped it in the last step: a wall that holds up the land, the bank of a pond
+    held: bool,     // no foot on any pedal, and it stands
+    wet: f32,       // seconds it has stood in water
 }
+const EDGE: f32 = 0.35; // a step in the ground as high as that is a wall
 // something that stands in the way: a box, upright
 #[derive(Clone, Copy, Debug)]
 pub struct Block {
@@ -212,7 +218,7 @@ impl Rig {
         let turn = cars::towards(way);
         Some(Rig {
             make, build, at: at + (turn * build.heart).as_dvec3(), turn, vel: Vec3::ZERO, spin: Vec3::ZERO, wheels: Default::default(), gear: 1, rpm: build.turns[0], gas: 0.0, brake: 0.0, steer: 0.0,
-            shifting: 0.0, running: true, hurt: Hurt::default(), leak: 0.0, carries: 0.0, jolt: 0.0,
+            shifting: 0.0, running: true, hurt: Hurt::default(), leak: 0.0, carries: 0.0, jolt: 0.0, ground: None, held: false, wet: 0.0,
         })
     }
     // out of the traffic or from beside the kerb: it goes on as it went
@@ -277,10 +283,26 @@ impl Rig {
         let n = (dt * 240.0).ceil().max(1.0) as usize;
         self.steers(a, w, dt);
         self.pedals(a, dt);
-        for _ in 0..n {
-            self.part(a, w, dt / n as f32);
+        self.ground = None;
+        let h = dt / n as f32;
+        let mut far = 0.0;
+        for i in 1..=n {
+            self.part(a, w, h);
+            // (fast ones would be deep in a bank before the picture ends)
+            far += self.vel.length() * h;
+            if far > 0.25 || i == n {
+                let hit = self.bank(w, far);
+                self.ground = self.ground.or(hit);
+                far = 0.0;
+            }
         }
         self.jolt = (self.vel - was).length() / dt.max(1e-4);
+        // an engine that stands in water drowns
+        let deep = self.wheels[..2].iter().all(|w| w.road == Some(Road::Water));
+        self.wet = if deep { self.wet + dt } else { 0.0 };
+        if self.wet > 2.0 {
+            self.hurt.dead = true;
+        }
         if self.hurt.sides[0] > 0.6 && self.running {
             self.leak += dt * (0.4 + self.gas);
             if self.leak > 120.0 {
@@ -334,12 +356,22 @@ impl Rig {
         let v = self.speed();
         let want = a.gas.clamp(-1.0, 1.0);
         let (mut gas, mut brake) = (0.0, 0.0);
+        // (Slowly rolling the wrong way it gets brake and gas together: with the brake alone it would never get away on a hill)
+        let both = |v: f32| (((v - 0.6) / 2.0).clamp(0.0, 1.0), 1.0 - ((v - 2.0) / 1.0).clamp(0.0, 1.0));
         if want < 0.0 {
-            if v > 0.6 || self.gear > 0 && v > 0.25 { brake = -want } else { (self.gear, gas) = (-1, -want) }
+            if v > 2.5 { brake = -want } else {
+                let (b, g) = both(v);
+                (self.gear, gas, brake) = (-1, -want * g, -want * b);
+            }
         } else if want > 0.0 {
-            if v < -0.6 { brake = want } else { gas = want; if self.gear < 0 { self.gear = 1 } }
-        } else if v.abs() < 0.4 {
-            brake = 0.3; // (nobody rolls away without having asked for it)
+            let (b, g) = both(-v);
+            (gas, brake) = (want * g, want * b);
+            if self.gear < 0 { self.gear = 1 }
+        }
+        // nobody rolls away without having asked for it: what the brakes of the old ones cannot hold the handbrake does
+        self.held = want == 0.0 && v.abs() < if self.held { 0.8 } else { 0.4 };
+        if self.held {
+            brake = 0.3;
         }
         // a foot is not a switch
         let to = |x: &mut f32, y: f32, up: f32, down: f32| *x += (y - *x).clamp(-dt / down, dt / up);
@@ -404,11 +436,14 @@ impl Rig {
             let (mut most, mut lean) = (f32::MIN, 0.0);
             let mut road = None;
             let mut each = [0.0f32; 9];
+            let under = w.at(DVec2::new(c.x, c.z)).y;
             for (i, e) in each.iter_mut().enumerate() {
                 let (s, co) = ((i as f32 - 4.0) * 0.262f32).sin_cos();
                 let p = DVec2::new(c.x, c.z) + (flat * (b.wheel * s)).as_dvec2();
                 let g = w.at(p);
-                *e = g.y - (c.y as f32 - b.wheel * co);
+                // (what rises beside it like a wall does not lift it: see `bank`)
+                let y = if g.y - under > EDGE { under } else { g.y };
+                *e = y - (c.y as f32 - b.wheel * co);
                 if *e > most {
                     (most, lean) = (*e, (i as f32 - 4.0) * 0.262);
                     road = Some(g.what);
@@ -437,12 +472,14 @@ impl Rig {
             let ks = stiff(k);
             let crit = 2.0 * (ks * b.share(k)).sqrt();
             // spring, damper (softer when it is hit hard), the bar between both sides, and the end of the way
+            let felt = sunk.min(b.travel + 0.07); // (past that it is the body that hits the ground)
             let hit = fast.signum() * fast.abs().min(0.6 + (fast.abs() - 0.6).max(0.0) * 0.35);
-            let mut f = b.share(k) * G + ks * sunk + crit * hit * b.damp[(fast < 0.0) as usize] + ks * b.bar * (sunk - other) * 0.5;
-            if sunk > b.travel {
-                f += ks * 9.0 * (sunk - b.travel) + crit * fast.max(0.0) * 0.6;
+            let mut f = b.share(k) * G + ks * felt + crit * hit * b.damp[(fast < 0.0) as usize] + ks * b.bar * (felt - other.min(b.travel + 0.07)) * 0.5;
+            if felt > b.travel {
+                f += ks * 9.0 * (felt - b.travel) + crit * fast.max(0.0) * 0.6;
             }
-            let load = if o.on { f.max(0.0).min(b.share(k) * G * 9.0) } else { 0.0 };
+            // (lying on its side it does not stand on its wheels)
+            let load = if o.on { f.max(0.0).min(b.share(k) * G * 9.0) * ((up.y - 0.4) / 0.2).clamp(0.0, 1.0) } else { 0.0 };
             o.load = load;
             let steer = if k < 2 { self.steer } else { 0.0 };
             let ahead = self.turn * (Quat::from_rotation_y(-steer) * Vec3::Z);
@@ -455,7 +492,7 @@ impl Rig {
             let (va, vl) = (v.dot(along), v.dot(across));
             // ---- the tyre
             let what = o.road.unwrap_or(Road::Asphalt);
-            let flat_tyre = if self.hurt.sides[k & 1 ^ 0] > 2.0 { 0.6 } else { 1.0 };
+            let flat_tyre = if self.hurt.sides[2 + (k & 1)] > 0.7 { 0.6 } else { 1.0 };
             let mut mu = what.grip(w.wet, w.frost) * b.tyre * flat_tyre;
             // (a tyre that carries more holds a little less for each kilo)
             mu *= (1.06 - 0.06 * load / (b.share(k) * G).max(1.0)).clamp(0.75, 1.06);
@@ -466,11 +503,11 @@ impl Rig {
             o.bent.y += (-vl - roll / SOFT * o.bent.y) * dt;
             let mut s = Vec2::new(o.bent.x / SOFT / b.peak[0], o.bent.y / SOFT / b.peak[1]);
             let long = s.length();
-            // no tyre bends without end: past that it slides over the road
-            const FULL: f32 = 5.5;
-            if long > FULL {
-                o.bent *= FULL / long;
-                s *= FULL / long;
+            // no tyre bends without end: past that it slides over the road, and the slower it slides the better it holds again
+            let full = 1.2 + 4.3 * (Vec2::new(slip, vl).length() * 0.5).min(1.0);
+            if long > full {
+                o.bent *= full / long;
+                s *= full / long;
             }
             let r = s.length();
             o.slides = r;
@@ -495,7 +532,7 @@ impl Rig {
             if b.helps && self.brake > 0.0 && va.abs() > 2.0 && -o.bent.x * va.signum() / SOFT / b.peak[0] > 1.1 {
                 stop *= 0.35;
             }
-            if a.hand && k > 1 {
+            if (a.hand || self.held) && k > 1 {
                 stop += b.share(k) * G * b.wheel * 1.5;
             }
             if !self.running && a.gas == 0.0 {
@@ -540,59 +577,124 @@ impl Rig {
     }
 
     // ---- running into things
-    fn frame(&self) -> (DVec2, Vec2, Vec2) {
+    // as seen from above: its middle, along its own x, half of it; and from what height to what height it reaches
+    fn frame(&self) -> (DVec2, Vec2, Vec2, [f32; 2]) {
         let f = self.foot();
-        let r = self.turn * Vec3::X;
-        (DVec2::new(f.x, f.z), Vec2::new(r.x, r.z).normalize_or(Vec2::X), Vec2::new(self.build.size.x, self.build.size.z) * 0.5)
+        let size = self.build.size;
+        let up = (self.turn * Vec3::Y).y;
+        if up > 0.7 {
+            let r = self.turn * Vec3::X;
+            return (DVec2::new(f.x, f.z), Vec2::new(r.x, r.z).normalize_or(Vec2::X), Vec2::new(size.x, size.z) * 0.5, [f.y as f32, f.y as f32 + size.y]);
+        }
+        // on its side or its roof: whatever its corners reach
+        let d = self.ahead();
+        let ahead = Vec2::new(d.x, d.z).normalize_or(Vec2::Y);
+        let way = Vec2::new(ahead.y, -ahead.x);
+        let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
+        for i in 0..8 {
+            let c = self.turn * (Vec3::new(if i & 1 > 0 { 0.5 } else { -0.5 }, if i & 2 > 0 { 1.0 } else { 0.0 }, if i & 4 > 0 { 0.5 } else { -0.5 }) * size);
+            let p = Vec3::new(Vec2::new(c.x, c.z).dot(way), c.y, Vec2::new(c.x, c.z).dot(ahead));
+            (lo, hi) = (lo.min(p), hi.max(p));
+        }
+        let m = way * (lo.x + hi.x) * 0.5 + ahead * (lo.z + hi.z) * 0.5;
+        (DVec2::new(f.x, f.z) + m.as_dvec2(), way, Vec2::new(hi.x - lo.x, hi.z - lo.z) * 0.5, [f.y as f32 + lo.y, f.y as f32 + hi.y])
     }
-    // pushed out of it, and what the push did to both. Nothing: they do not touch
-    pub fn meet(&mut self, o: &Block) -> Option<Hit> {
-        let f = self.foot().y as f32;
-        if o.high < f + 0.22 || o.low > f + self.build.size.y {
+    // Where the ground rises under one of its edges like a wall, it is one: wheels do not climb that. Looked at where it goes to
+    fn bank(&mut self, w: &Around, far: f32) -> Option<Hit> {
+        const IN: f32 = 0.6; // so far towards its middle the ground is looked at as well
+        let up = self.turn * Vec3::Y;
+        if up.y < 0.7 || self.vel.length() < 0.02 {
             return None;
         }
-        let (at, way, half) = self.frame();
-        let (n, deep, touch) = overlap((o.at - at).as_vec2(), way, half, o.way, o.half)?;
-        // n: from it to the other
-        let c = Vec3::new(touch.x, f + (0.52f32).min(o.high - f) - self.at.y as f32, touch.y) + Vec3::new((at.x - self.at.x) as f32, 0.0, (at.y - self.at.z) as f32);
-        let v = self.vel_at(c);
-        let rel = Vec2::new(v.x, v.z) - o.vel;
-        let fast = rel.dot(n);
-        let fixed = o.holds == f32::MAX;
-        if fixed {
-            let out = n * (deep + 0.002);
-            self.at -= DVec3::new(out.x as f64, 0.0, out.y as f64);
+        let h = Vec3::new(self.build.size.x, 0.0, self.build.size.z) * 0.5;
+        let mut worst: Option<(f32, f32, Vec2, Vec3)> = None;
+        for (x, z, side) in [(0.0f32, 1.0f32, Vec3::Z), (-0.9, 1.0, Vec3::Z), (0.9, 1.0, Vec3::Z), (1.0, 0.8, Vec3::X), (1.0, 0.0, Vec3::X), (1.0, -0.8, Vec3::X)] {
+            for s in [1.0f32, -1.0] {
+                let out = self.turn * (side * s);
+                let n = Vec2::new(out.x, out.z).normalize_or(Vec2::Y);
+                let c = self.point(Vec3::new(x * h.x, 0.25, z * h.z) * if side == Vec3::Z { Vec3::new(1.0, 1.0, s) } else { Vec3::new(s, 1.0, 1.0) });
+                let v = self.vel_at(c);
+                if Vec2::new(v.x, v.z).dot(n) <= 0.0 {
+                    continue;
+                }
+                let p = self.at + c.as_dvec3();
+                let high = |back: f32| (w.ground)(DVec2::new(p.x, p.z) - (n * back).as_dvec2()).y;
+                let (top, foot) = (high(0.0), high(IN));
+                if top - foot < EDGE || top < p.y as f32 {
+                    continue;
+                }
+                // where the step is between the two
+                let (mut a, mut b) = (0.0, IN);
+                for _ in 0..5 {
+                    let m = (a + b) * 0.5;
+                    if high(m) - foot > (top - foot) * 0.5 { a = m } else { b = m }
+                }
+                if worst.is_none_or(|w| b > w.0) {
+                    worst = Some((b, (top - foot).min(0.52), n, c));
+                }
+            }
         }
+        let (deep, high, n, mut c) = worst?;
+        c.y += high - 0.25;
+        // (not at one blow where it was already in it)
+        let out = n * deep.min(0.05 + far);
+        self.at -= DVec3::new(out.x as f64, 0.0, out.y as f64);
+        self.strikes(c, n, Vec2::ZERO, f32::MAX, Struck::Wall)
+    }
+    // what a push does that stops it at a place along n. holds: how much the other takes before it gives way
+    fn strikes(&mut self, c: Vec3, n: Vec2, ovel: Vec2, holds: f32, what: Struck) -> Option<Hit> {
+        let v = self.vel_at(c);
+        let rel = Vec2::new(v.x, v.z) - ovel;
+        let fast = rel.dot(n);
         if fast <= 0.0 {
             return None;
         }
-        // how heavy it is there, seen along the push
         let n3 = Vec3::new(n.x, 0.0, n.y);
-        let easy = |s: &Rig, d: Vec3| { let t = s.turn.inverse() * c.cross(d); 1.0 / s.mass() + (s.turn * (t * s.inertia())).cross(c).dot(d) };
         let spring = if fast > 3.0 { 0.12 } else { 0.0 };
-        let mut push = fast * (1.0 + spring) / easy(self, n3);
-        if push > o.holds {
-            push = o.holds;
-        }
+        let push = fast * (1.0 + spring) / self.easy(c, n3);
+        let broke = push > holds;
+        let push = push.min(holds);
         let t = rel - n * fast;
         let side = t.normalize_or_zero();
-        let rub = (t.length() / easy(self, Vec3::new(side.x, 0.0, side.y))).min(push * 0.35);
+        let rub = (t.length() / self.easy(c, Vec3::new(side.x, 0.0, side.y))).min(push * 0.35);
         let all = n * push + side * rub;
         let before = self.vel;
         self.kick(c, -Vec3::new(all.x, 0.0, all.y));
-        self.harm(c, (self.vel - before).length().max(if fixed { fast * 0.6 } else { 0.0 }));
+        self.harm(c, n, (self.vel - before).length().max(if holds == f32::MAX { fast * 0.6 } else { 0.0 }));
         let p = self.at.as_vec3() + c;
-        Some(Hit { vehicle: 0, what: o.what, speed: fast, at: p, way: n })
+        Some(Hit { vehicle: 0, what, speed: fast, broke, at: p, way: n })
     }
-    // Two that are both free to move
-    pub fn crash(&mut self, o: &mut Rig) -> Option<Hit> {
-        let (fa, fb) = (self.foot().y as f32, o.foot().y as f32);
-        if fb > fa + self.build.size.y || fa > fb + o.build.size.y {
+    // how easily a push along d moves it at c: 1 / kg
+    fn easy(&self, c: Vec3, d: Vec3) -> f32 {
+        let t = self.turn.inverse() * c.cross(d);
+        1.0 / self.mass() + (self.turn * (t * self.inertia())).cross(c).dot(d)
+    }
+    // Pushed out of it unless it breaks, and what the push did. dt: since the two were last looked at. Nothing: they do not touch, or go apart
+    pub fn meet(&mut self, o: &Block, dt: f32) -> Option<Hit> {
+        let (at, way, half, [low, high]) = self.frame();
+        if o.high < low + 0.22 || o.low > high {
             return None;
         }
-        let ((at, way, half), (bt, bway, bhalf)) = (self.frame(), o.frame());
-        let (n, deep, touch) = overlap((bt - at).as_vec2(), way, half, bway, bhalf)?;
-        let y = (fa.max(fb) + 0.50) as f64;
+        let rel = Vec2::new(self.vel.x, self.vel.z) - o.vel;
+        let (n, deep, touch) = ran((o.at - at).as_vec2(), way, half, o.way, o.half, rel, dt)?;
+        // n: from it to the other
+        let c = Vec3::new(touch.x, low + (0.52f32).min(o.high - low) - self.at.y as f32, touch.y) + Vec3::new((at.x - self.at.x) as f32, 0.0, (at.y - self.at.z) as f32);
+        let hit = self.strikes(c, n, o.vel, o.holds, o.what);
+        if !hit.is_some_and(|h| h.broke) {
+            let out = n * (deep + 0.002);
+            self.at -= DVec3::new(out.x as f64, 0.0, out.y as f64);
+        }
+        hit
+    }
+    // Two that are both free to move
+    pub fn crash(&mut self, o: &mut Rig, dt: f32) -> Option<Hit> {
+        let ((at, way, half, a), (bt, bway, bhalf, b)) = (self.frame(), o.frame());
+        if b[0] > a[1] || a[0] > b[1] {
+            return None;
+        }
+        let rel = self.vel - o.vel;
+        let (n, deep, touch) = ran((bt - at).as_vec2(), way, half, bway, bhalf, Vec2::new(rel.x, rel.z), dt)?;
+        let y = (a[0].max(b[0]) + 0.50) as f64;
         let p = DVec3::new(at.x + touch.x as f64, y, at.y + touch.y as f64);
         let (ca, cb) = ((p - self.at).as_vec3(), (p - o.at).as_vec3());
         let (ma, mb) = (self.mass(), o.mass());
@@ -607,29 +709,29 @@ impl Rig {
         if fast <= 0.0 {
             return None;
         }
-        let easy = |s: &Rig, c: Vec3, d: Vec3| { let t = s.turn.inverse() * c.cross(d); 1.0 / s.mass() + (s.turn * (t * s.inertia())).cross(c).dot(d) };
         let n3 = Vec3::new(n.x, 0.0, n.y);
-        let push = fast * if fast > 3.0 { 1.12 } else { 1.0 } / (easy(self, ca, n3) + easy(o, cb, n3));
+        let push = fast * if fast > 3.0 { 1.12 } else { 1.0 } / (self.easy(ca, n3) + o.easy(cb, n3));
         let t = rel - n * fast;
         let side = t.normalize_or_zero();
         let s3 = Vec3::new(side.x, 0.0, side.y);
-        let rub = (t.length() / (easy(self, ca, s3) + easy(o, cb, s3))).min(push * 0.35);
+        let rub = (t.length() / (self.easy(ca, s3) + o.easy(cb, s3))).min(push * 0.35);
         let all = n3 * push + s3 * rub;
         let (va, vb) = (self.vel, o.vel);
         self.kick(ca, -all);
         o.kick(cb, all);
-        self.harm(ca, (self.vel - va).length());
-        o.harm(cb, (o.vel - vb).length());
-        Some(Hit { vehicle: 0, what: Struck::Vehicle(0), speed: fast, at: p.as_vec3(), way: n })
+        self.harm(ca, n, (self.vel - va).length());
+        o.harm(cb, -n, (o.vel - vb).length());
+        Some(Hit { vehicle: 0, what: Struck::Vehicle(0), speed: fast, broke: false, at: p.as_vec3(), way: n })
     }
-    // what a jolt does to it. at: where, from the middle of weight; by: how much faster or slower it went at one blow
-    fn harm(&mut self, at: Vec3, by: f32) {
+    // what a jolt does to it. at: where, from the middle of weight; n: towards what it ran into; by: how much faster or slower it went at one blow
+    fn harm(&mut self, at: Vec3, n: Vec2, by: f32) {
         let by = by - 2.4;
         if by <= 0.0 {
             return;
         }
         let p = self.turn.inverse() * at / (self.build.size * 0.5);
-        let k = if p.z.abs() > p.x.abs() * 0.92 { (p.z < 0.0) as usize } else { 2 + (p.x > 0.0) as usize };
+        let d = self.turn.inverse() * Vec3::new(n.x, 0.0, n.y);
+        let k = if d.z.abs() > d.x.abs() { (d.z < 0.0) as usize } else { 2 + (d.x > 0.0) as usize };
         let h = &mut self.hurt;
         h.sides[k] = (h.sides[k] + by / 17.0).min(1.0);
         // the lamps on that corner go first
@@ -850,7 +952,7 @@ mod tests {
             let (mut hit, mut end) = (None, f64::MIN);
             for _ in 0..180 {
                 r.step(&Asks::default(), &w, DT);
-                hit = hit.or(r.meet(&wall));
+                hit = hit.or(r.meet(&wall, DT));
                 end = end.max(r.foot().z + r.build.size.z as f64 * 0.5);
             }
             println!("into a wall at {v} m/s: {:?} {:?}", hit.map(|h| h.speed), r.hurt);
@@ -866,7 +968,7 @@ mod tests {
         for _ in 0..90 {
             a.step(&Asks::default(), &w, DT);
             b.step(&Asks::default(), &w, DT);
-            if let Some(h) = a.crash(&mut b) {
+            if let Some(h) = a.crash(&mut b, DT) {
                 if hit.is_none() {
                     let after = a.vel * a.build.kg + b.vel * b.build.kg;
                     assert!((after - before).length() < before.length() * 0.12, "{before} {after}");
@@ -882,11 +984,194 @@ mod tests {
         let mut broke = false;
         for _ in 0..60 {
             r.step(&Asks::default(), &w, DT);
-            if !broke && r.meet(&post).is_some() {
-                broke = true;
-            }
+            broke = broke || r.meet(&post, DT).is_some_and(|h| h.broke);
         }
         println!("through a post: {:.1} m/s left", r.speed());
         assert!(broke && r.speed() > 7.0 && r.speed() < 11.5);
+    }
+    fn engines() -> impl Iterator<Item = Make> {
+        Make::ALL.iter().copied().filter(|m| m.engine())
+    }
+    fn wall(at: DVec2, holds: f32, half: Vec2) -> Block {
+        Block { at, way: Vec2::X, half, low: 0.0, high: 4.0, what: Struck::Thing(7), holds, vel: Vec2::ZERO }
+    }
+    // full gas while it rolls backwards down a hill takes it up the hill, and without a key it stays, empty and full
+    #[test]
+    fn on_a_hill() {
+        let g = |p: DVec2| Under { y: p.y as f32 * 0.10, what: Road::Asphalt };
+        let w = on(&g, 0.0);
+        for m in engines() {
+            let mut r = new(m);
+            go(&mut r, Asks { hand: true, ..Default::default() }, &w, 1.0);
+            r.vel = r.ahead() * -1.5;
+            r.wheels.iter_mut().for_each(|w| w.spin = -1.5 / r.build.wheel);
+            let from = r.at.z;
+            go(&mut r, Asks { gas: 1.0, ..Default::default() }, &w, 10.0);
+            let up = r.at.z - from;
+            let mut ways = [0.0; 2];
+            for (i, full) in [0.0, m.sort().load].into_iter().enumerate() {
+                let mut r = new(m);
+                r.carries = 75.0 + full;
+                go(&mut r, Asks { hand: true, ..Default::default() }, &w, 2.0);
+                let from = r.at;
+                go(&mut r, Asks::default(), &w, 20.0);
+                ways[i] = r.at.distance(from);
+            }
+            println!("{m:?}: {up:.1} m up in 10 s after rolling back; left alone it goes {:.3} m, full {:.3} m", ways[0], ways[1]);
+            assert!(up > 4.0, "{m:?} does not get away");
+            assert!(ways[0] < 0.1 && ways[1] < 0.1, "{m:?} rolls away");
+        }
+    }
+    // a step in the ground higher than a kerb is a wall and throws nobody into the air; a steep ramp stays a ramp
+    #[test]
+    fn a_step_is_a_wall_and_a_ramp_is_none() {
+        for m in [Make::Saloon, Make::First, Make::Bus] {
+            for step in [0.4f32, 0.77, 1.5, 4.0] {
+                for (v, rate) in [(3.0f32, 60.0f32), (14.0, 60.0), (14.0, 30.0), (14.0, 10.0)] {
+                    let g = move |p: DVec2| Under { y: if p.y > 20.0 { step } else { 0.0 }, what: Road::Grass };
+                    let w = on(&g, 0.0);
+                    let mut r = at_speed(m, v, &w);
+                    let (mut most, mut hit) = (0.0f64, None);
+                    let from = r.foot().y;
+                    for _ in 0..(rate * 10.0) as usize {
+                        r.step(&Asks { gas: 0.4, ..Default::default() }, &w, 1.0 / rate);
+                        most = most.max(r.foot().y - from);
+                        hit = hit.or(r.ground);
+                    }
+                    let front = r.foot().z + r.build.size.z as f64 * 0.5;
+                    if step == 0.77 { println!("{m:?} at {v} m/s and {rate} pictures against {step} m: lifted {most:.2} m, front at {front:.1}, hit at {:?}, hurt {:.2}", hit.map(|h| h.speed), r.hurt.sides[0]) }
+                    assert!(most < 1.1 && front < 20.8 && hit.is_some(), "{m:?} at {v} m/s and {rate} against {step} m: lifted {most:.2} m, front at {front:.1}");
+                }
+            }
+            for ramp in [0.24f32, 0.40] {
+                let g = move |p: DVec2| Under { y: (p.y as f32 - 15.0).clamp(0.0, 6.0) * ramp, what: Road::Asphalt };
+                let w = on(&g, 0.0);
+                let mut r = at_speed(m, 10.0, &w);
+                let (mut hit, mut most) = (false, 0.0f64);
+                for _ in 0..60 * 4 {
+                    r.step(&Asks { gas: 1.0, ..Default::default() }, &w, DT);
+                    hit |= r.ground.is_some();
+                    most = most.max(r.at.z);
+                }
+                println!("{m:?} gets to {most:.1} m on a ramp of {ramp} from 15 to 21 m");
+                // (the engine of 1899 is too weak for the steep one: it rolls back)
+                assert!(!hit && most > if m == Make::First && ramp > 0.3 { 17.0 } else { 21.0 }, "{m:?}: a ramp of {ramp} is a wall, it gets to {most:.1}");
+            }
+        }
+    }
+    #[test]
+    fn water_stops_it_and_drowns_the_engine() {
+        let g = |p: DVec2| Under { y: if p.y > 15.0 { -0.3 } else { 0.0 }, what: if p.y > 15.0 { Road::Water } else { Road::Grass } };
+        let w = on(&g, 0.0);
+        let mut r = at_speed(Make::Saloon, 12.0, &w);
+        go(&mut r, Asks { gas: 1.0, ..Default::default() }, &w, 12.0);
+        println!("into a pond at 12 m/s: stands at {:.1} m", r.at.z);
+        assert!(r.hurt.dead && r.speed().abs() < 0.3 && r.at.z < 70.0);
+    }
+    // whoever has fallen over lies there and is told so, whatever he does with the pedals
+    #[test]
+    fn on_its_side_it_stays() {
+        let g = flat(Road::Asphalt);
+        let w = on(&g, 0.0);
+        for m in engines() {
+            for (angle, gas) in [(1.57f32, 0.0f32), (1.57, 1.0), (-1.75, 0.0), (3.1, 1.0)] {
+                let mut r = new(m);
+                r.turn = Quat::from_rotation_z(angle);
+                r.at.y -= r.frame().3[0] as f64;
+                let from = r.at;
+                go(&mut r, Asks { gas, ..Default::default() }, &w, 10.0);
+                let gone = (r.at - from).length();
+                assert!(r.over() && gone < 2.5 && r.spin.length() < 0.3, "{m:?} laid at {angle} with gas {gas}: over {}, {gone:.1} m away, spins {:.2}", r.over(), r.spin.length());
+            }
+        }
+    }
+    // what stands in the way is met at any speed, any pace of pictures and with any part of the front
+    #[test]
+    fn nothing_is_driven_through() {
+        let g = flat(Road::Asphalt);
+        let w = on(&g, 0.0);
+        for rate in [10.0f32, 30.0, 60.0] {
+            for v in [8.0f32, 20.0, 30.0] {
+                for (x, away) in [0.0f32, 0.5, 0.7, 0.85].into_iter().flat_map(|x| (0..10).map(move |i| (x, 12.0 + i as f64 * 0.31))) {
+                    let mut r = at_speed(Make::Saloon, v, &w);
+                    let post = wall(DVec2::new(x as f64, r.at.z + away), f32::MAX, Vec2::splat(0.12));
+                    let mut hit: Option<Hit> = None;
+                    for _ in 0..(rate * 2.0) as usize {
+                        r.step(&Asks::default(), &w, 1.0 / rate);
+                        let h = r.meet(&post, 1.0 / rate);
+                        hit = hit.or(h);
+                    }
+                    let speed = hit.map_or(0.0, |h| h.speed);
+                    assert!(speed > v * 0.8 && hit.unwrap().way.y > 0.9, "{rate} pictures, {v} m/s, a post {away} m away and {x} m from the middle: {hit:?}");
+                    assert!(r.hurt.sides[0] > 0.1, "{rate} {v} {x}: {:?}", r.hurt);
+                }
+                // two that come towards one another, a little beside each other
+                for (x, away) in [0.0f64, 0.8, 1.4].into_iter().flat_map(|x| (0..10).map(move |i| (x, 30.0 + i as f64 * 0.31))) {
+                    let mut a = at_speed(Make::Saloon, v, &w);
+                    let mut b = Rig::new(Make::Hatch, a.foot() + DVec3::new(x, 0.0, away), Vec2::NEG_Y).unwrap();
+                    b.vel = -Vec3::Z * v;
+                    b.wheels.iter_mut().for_each(|w| w.spin = v / b.build.wheel);
+                    let mut hit = None;
+                    for _ in 0..(rate * 3.0) as usize {
+                        a.step(&Asks::default(), &w, 1.0 / rate);
+                        b.step(&Asks::default(), &w, 1.0 / rate);
+                        hit = hit.or(a.crash(&mut b, 1.0 / rate));
+                    }
+                    let speed = hit.map_or(0.0, |h| h.speed);
+                    assert!(speed > v * 1.6 && a.hurt.sides[0] > 0.1 && b.hurt.sides[0] > 0.1, "{rate} pictures, {v} m/s, {away} m away and {x} m beside: {hit:?} {:?} {:?}", a.hurt.sides, b.hurt.sides);
+                }
+            }
+            // along a wall it rubs, it does not stop dead
+            let mut r = at_speed(Make::Saloon, 20.0, &w);
+            r.vel.x = 1.0;
+            let long = wall(DVec2::new(1.5, 60.0), f32::MAX, Vec2::new(0.5, 80.0));
+            for _ in 0..rate as usize {
+                r.step(&Asks::default(), &w, 1.0 / rate);
+                r.meet(&long, 1.0 / rate);
+            }
+            println!("{rate} pictures: along a wall {:.1} m/s left of 20", r.vel.length());
+            assert!(r.vel.length() > 14.0);
+        }
+    }
+    // What holds does not let it creep through, and it is told whether the thing broke
+    #[test]
+    fn a_post_holds_or_breaks() {
+        let g = flat(Road::Asphalt);
+        let w = on(&g, 0.0);
+        for rate in [10.0f32, 30.0, 60.0] {
+            let mut r = at_speed(Make::Saloon, 0.5, &w);
+            let post = wall(DVec2::new(0.2, 4.0), 6000.0, Vec2::splat(0.1));
+            let mut broke = false;
+            for _ in 0..(rate * 12.0) as usize {
+                r.step(&Asks { gas: 0.15, ..Default::default() }, &w, 1.0 / rate);
+                broke |= r.meet(&post, 1.0 / rate).is_some_and(|h| h.broke);
+            }
+            let front = r.foot().z as f32 + r.build.size.z * 0.5;
+            println!("{rate} pictures: pushes against a post at 3.9 m, its front is at {front:.2} m");
+            assert!(!broke && front < 3.96, "broke {broke}, {front}");
+            let mut r = at_speed(Make::Saloon, 14.0, &w);
+            let post = wall(DVec2::new(0.2, r.at.z + 9.0), 6000.0, Vec2::splat(0.1));
+            let hit = (0..rate as usize).find_map(|_| { r.step(&Asks::default(), &w, 1.0 / rate); r.meet(&post, 1.0 / rate) });
+            assert!(hit.is_some_and(|h| h.broke) && r.speed() > 5.0, "{hit:?} {}", r.speed());
+        }
+    }
+    // one that lies on its roof is in the way as high as it lies
+    #[test]
+    fn on_its_roof_it_is_still_there() {
+        let g = flat(Road::Asphalt);
+        let w = on(&g, 0.0);
+        let mut a = at_speed(Make::Saloon, 10.0, &w);
+        let mut b = Rig::new(Make::Hatch, a.foot() + DVec3::new(0.0, 0.0, 10.0), Vec2::X).unwrap();
+        b.turn = Quat::from_rotation_z(std::f32::consts::PI);
+        b.at.y = b.build.size.y as f64;
+        go(&mut b, Asks::default(), &w, 2.0);
+        let hit = (0..90).find_map(|_| { a.step(&Asks::default(), &w, DT); b.step(&Asks::default(), &w, DT); a.crash(&mut b, DT) });
+        assert!(hit.is_some_and(|h| h.speed > 7.0), "{hit:?}");
+        let mut a = at_speed(Make::Saloon, 0.0, &w);
+        a.turn = Quat::from_rotation_z(std::f32::consts::PI);
+        a.at.y = a.build.size.y as f64;
+        a.vel = Vec3::Z * 5.0;
+        let post = wall(DVec2::new(a.at.x, a.at.z + a.build.size.z as f64 * 0.5 + 0.4), f32::MAX, Vec2::splat(0.2));
+        assert!((0..40).any(|_| { a.step(&Asks::default(), &w, DT); a.meet(&post, DT).is_some() }));
     }
 }
