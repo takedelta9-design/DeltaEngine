@@ -26,6 +26,7 @@ pub const SIGNAL: u8 = 10; // red, amber, green, walk, stop: which in col.r
 pub const TEXT: u8 = 11; // a name of the city written on it
 pub const PANEL: u8 = 12; // lit from behind at night
 pub const STONE: u8 = 13; // takes the colour of the thing, dull and weathered
+pub const WOOD: u8 = 14; // boards, their grain upwards
 #[derive(Clone, Copy)]
 pub struct M(pub [f32; 3], pub u8);
 const IRON: M = M([0.035, 0.040, 0.042], DULL);
@@ -47,6 +48,7 @@ kinds!(
     Tree0, Tree1, Tree2, Tree3,
     Hatch, Saloon, Estate, Offroad, Van, Taxi,
     Column, Tank, Cooler, Vent, Dish, Mast, Stack,
+    LampOil, LampGas, LampSwan, Hitch, Trough, Pump, Barrels, Crates, Line,
 );
 pub const CARS: [Kind; 6] = [Kind::Hatch, Kind::Saloon, Kind::Estate, Kind::Offroad, Kind::Van, Kind::Taxi];
 pub const TREES: [Kind; 4] = [Kind::Tree0, Kind::Tree1, Kind::Tree2, Kind::Tree3];
@@ -397,20 +399,22 @@ fn tree(seed: u32, high: f32, wide: f32, clear: f32, lod: usize) -> Soup {
     }
     o.turned(fork, balls[0].0, &[(0.0, 0.10), (1.0, 0.03)], n, bark);
     let heart = mid + Vec3::Y * tall * 0.05;
-    let (count, size) = [(340, 0.62), (110, 1.05), (30, 1.75)][lod];
+    let (count, size) = [(560, 0.52), (190, 0.86), (46, 1.60)][lod];
     for k in 0..count {
         let (at, rw, rh) = balls[k % balls.len()];
         let y = d.of(-0.75, 1.0);
         let t = d.next() * std::f32::consts::TAU;
         let r = (1.0 - y * y).max(0.0).sqrt();
         let way = Vec3::new(r * t.cos(), y, r * t.sin());
-        let p = at + way * Vec3::new(rw, rh, rw) * d.of(0.62, 1.0);
+        let deep = d.next(); // (0: at its limb, 1: outside)
+        let p = at + way * Vec3::new(rw, rh, rw) * (0.55 + 0.45 * deep.sqrt());
         let look = (way + Vec3::new(d.of(-0.7, 0.7), d.of(-0.2, 0.9), d.of(-0.7, 0.7))).normalize();
         let x = look.cross(Vec3::new(d.of(-1.0, 1.0), d.of(-1.0, 1.0), d.of(-1.0, 1.0))).normalize_or(Vec3::X);
         let y = look.cross(x);
         let s = size * d.of(0.75, 1.25) * wide / 6.0;
         let q = [p - x * s - y * s, p + x * s - y * s, p + x * s + y * s, p - x * s + y * s];
-        let shade = 0.88 + 0.22 * d.next();
+        // the lower and the farther in, the darker: that is what makes a crown round
+        let shade = (0.80 + 0.30 * d.next()) * (0.62 + 0.38 * deep) * (0.80 + 0.20 * (way.y * 0.5 + 0.5));
         let warm = d.of(0.0, 0.12);
         // (lit as one crown, not as so many sheets of paper)
         let n = q.map(|c| ((c - heart) / Vec3::new(wide * 0.5, tall, wide * 0.5) + way * 0.35).normalize_or(Vec3::Y));
@@ -419,6 +423,22 @@ fn tree(seed: u32, high: f32, wide: f32, clear: f32, lod: usize) -> Soup {
     o
 }
 
+// a lantern standing on `at`: four panes that lean outwards, a roof with a chimney
+fn lantern(o: &mut Soup, at: Vec3, low: f32, wide: f32, high: f32, fine: bool) {
+    let ring = |y: f32, r: f32| [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0)].map(|(x, z)| at + Vec3::new(x * r, y, z * r));
+    let mut sides = |a: [Vec3; 4], b: [Vec3; 4], m: M| (0..4).for_each(|k| { let j = (k + 1) % 4; o.quad([a[k], a[j], b[j], b[k]], m) });
+    sides(ring(0.0, low), ring(high, wide), M([1.0; 3], LAMP));
+    sides(ring(high, wide * 1.16), ring(high * 1.30, wide * 0.42), IRON);
+    sides(ring(high * 1.30, wide * 0.42), ring(high * 1.44, wide * 0.38), IRON);
+    sides(ring(high * 1.44, wide * 0.5), ring(high * 1.52, 0.001), IRON);
+    let (a, b) = (ring(high, wide * 1.16), ring(high, wide));
+    (0..4).for_each(|k| { let j = (k + 1) % 4; o.quad([b[k], b[j], a[j], a[k]], IRON) });
+    let (a, b) = (ring(0.0, low), ring(high, wide));
+    o.quad([a[3], a[2], a[1], a[0]], IRON);
+    if fine {
+        (0..4).for_each(|k| o.tube(a[k], b[k], 0.010, 0.010, 4, IRON));
+    }
+}
 fn lamp(high: f32, arm: f32, fine: bool) -> Soup {
     let mut o = Soup::default();
     let n = if fine { 10 } else { 5 };
@@ -471,6 +491,127 @@ fn model(k: Kind, lod: usize) -> Soup {
     match k {
         Kind::LampTall => return lamp(8.6, 1.9, fine),
         Kind::LampLow => return lamp(6.2, 1.1, fine),
+        Kind::LampOil => {
+            // a post of oak with an arm, a small lantern hangs from it
+            let oak = M([0.115, 0.080, 0.052], WOOD);
+            o.bx([-0.07, 0.0, -0.07], [0.07, 2.9, 0.07], oak);
+            o.bx([-0.035, 2.66, 0.07], [0.035, 2.74, 0.62], oak);
+            if fine {
+                o.quad([Vec3::new(0.03, 2.28, 0.07), Vec3::new(0.03, 2.62, 0.42), Vec3::new(0.03, 2.67, 0.42), Vec3::new(0.03, 2.36, 0.07)], oak);
+                o.quad([Vec3::new(-0.03, 2.36, 0.07), Vec3::new(-0.03, 2.67, 0.42), Vec3::new(-0.03, 2.62, 0.42), Vec3::new(-0.03, 2.28, 0.07)], oak);
+            }
+            lantern(&mut o, Vec3::new(0.0, 2.28, 0.52), 0.075, 0.095, 0.24, fine);
+            o.bx([-0.008, 2.58, 0.512], [0.008, 2.68, 0.528], IRON);
+        }
+        Kind::LampGas => {
+            // cast iron, a bar under the lantern for the ladder of the man who lights it
+            o.turned(Vec3::ZERO, Vec3::Y * 2.72, &[(0.0, 0.0), (0.0, 0.17), (0.05, 0.17), (0.07, 0.125), (0.20, 0.105), (0.215, 0.13), (0.235, 0.13), (0.25, 0.075), (0.60, 0.060), (0.615, 0.080), (0.635, 0.080), (0.65, 0.052), (0.96, 0.042), (0.97, 0.075), (1.0, 0.085), (1.0, 0.0)], if fine { 12 } else { 6 }, IRON);
+            if fine {
+                o.tube(Vec3::new(-0.30, 2.48, 0.0), Vec3::new(0.30, 2.48, 0.0), 0.014, 0.014, 6, IRON);
+                for s in [-1.0f32, 1.0] {
+                    o.tube(Vec3::new(0.05 * s, 2.58, 0.0), Vec3::new(0.13 * s, 2.80, 0.0), 0.011, 0.011, 5, IRON);
+                }
+            }
+            lantern(&mut o, Vec3::Y * 2.76, 0.115, 0.185, 0.44, fine);
+        }
+        Kind::LampSwan => {
+            // the first electric ones: a post whose neck bends over the road, a bell of enamel at its end
+            let top = 5.1;
+            o.turned(Vec3::ZERO, Vec3::Y * top, &[(0.0, 0.0), (0.0, 0.19), (0.03, 0.19), (0.04, 0.13), (0.17, 0.115), (0.18, 0.14), (0.195, 0.14), (0.21, 0.075), (0.55, 0.062), (0.56, 0.082), (0.575, 0.082), (0.585, 0.055), (1.0, 0.040)], if fine { 12 } else { 6 }, IRON);
+            let (r, n) = (0.52, if fine { 10 } else { 4 });
+            let p = |k: usize| { let t = std::f32::consts::PI * (1.0 - k as f32 / n as f32); Vec3::new(0.0, top + r * t.sin(), r + r * t.cos()) };
+            (0..n).for_each(|k| o.tube(p(k), p(k + 1), 0.036, 0.034, if fine { 7 } else { 4 }, IRON));
+            if fine {
+                // a scroll in the bend
+                let q = |k: usize| { let t = k as f32 / 9.0 * 4.6; let r = 0.30 * (1.0 - k as f32 / 12.0); Vec3::new(0.0, top - 0.02 + r * t.sin(), 0.36 - r * t.cos()) };
+                (0..9).for_each(|k| o.tube(q(k), q(k + 1), 0.013, 0.012, 4, IRON));
+            }
+            let e = p(n);
+            o.turned(e, e - Vec3::Y * 0.34, &[(0.0, 0.0), (0.0, 0.055), (0.35, 0.065), (0.55, 0.15), (1.0, 0.25), (1.0, 0.235), (0.62, 0.13)], if fine { 14 } else { 6 }, M([0.06, 0.085, 0.07], PAINT));
+            o.turned(e - Vec3::Y * 0.22, e - Vec3::Y * 0.40, &[(0.0, 0.0), (0.0, 0.05), (0.45, 0.10), (0.8, 0.07), (1.0, 0.0)], if fine { 10 } else { 5 }, M([1.0; 3], LAMP));
+        }
+        Kind::Hitch => {
+            o.turned(Vec3::ZERO, Vec3::Y * 1.18, &[(0.0, 0.0), (0.0, 0.085), (0.06, 0.085), (0.08, 0.055), (0.80, 0.045), (0.82, 0.070), (0.86, 0.045), (0.90, 0.062), (0.95, 0.058), (1.0, 0.0)], if fine { 10 } else { 5 }, IRON);
+            if fine {
+                let p = |k: usize| { let t = k as f32 / 10.0 * std::f32::consts::TAU; Vec3::new(0.065 * t.cos(), 0.86 + 0.065 * t.sin(), 0.066) };
+                (0..10).for_each(|k| o.tube(p(k), p(k + 1), 0.009, 0.009, 4, IRON));
+            }
+        }
+        Kind::Trough => {
+            // cut out of one stone, water in it
+            let c = M([0.24, 0.23, 0.205], DULL);
+            o.bx([-0.95, 0.0, -0.32], [0.95, 0.16, 0.32], c);
+            for (lo, hi) in [([-1.0, 0.16, -0.36], [1.0, 0.62, -0.27]), ([-1.0, 0.16, 0.27], [1.0, 0.62, 0.36]), ([-1.0, 0.16, -0.27], [-0.90, 0.62, 0.27]), ([0.90, 0.16, -0.27], [1.0, 0.62, 0.27])] {
+                o.bx(lo, hi, c);
+            }
+            o.quad([Vec3::new(-0.90, 0.54, 0.27), Vec3::new(0.90, 0.54, 0.27), Vec3::new(0.90, 0.54, -0.27), Vec3::new(-0.90, 0.54, -0.27)], M([0.020, 0.024, 0.020], GLASS));
+        }
+        Kind::Pump => {
+            // where the street gets its water: a post of iron on a stone, a spout, a long handle
+            let c = M([0.24, 0.23, 0.205], DULL);
+            o.bx([-0.55, 0.0, -0.40], [0.55, 0.10, 0.75], c);
+            o.turned(Vec3::Y * 0.10, Vec3::Y * 1.72, &[(0.0, 0.0), (0.0, 0.17), (0.05, 0.17), (0.07, 0.125), (0.62, 0.115), (0.64, 0.15), (0.68, 0.15), (0.70, 0.12), (0.86, 0.12), (0.88, 0.155), (0.91, 0.15), (0.97, 0.05), (1.0, 0.0)], if fine { 14 } else { 6 }, IRON);
+            o.tube(Vec3::new(0.0, 1.02, 0.08), Vec3::new(0.0, 0.98, 0.40), 0.035, 0.032, if fine { 8 } else { 4 }, IRON);
+            o.tube(Vec3::new(0.0, 0.99, 0.385), Vec3::new(0.0, 0.88, 0.41), 0.032, 0.030, if fine { 8 } else { 4 }, IRON);
+            o.tube(Vec3::new(-0.10, 1.32, 0.0), Vec3::new(-0.24, 1.36, 0.0), 0.022, 0.020, 5, IRON);
+            o.tube(Vec3::new(-0.23, 1.37, 0.0), Vec3::new(-0.36, 0.62, -0.02), 0.018, 0.014, 5, IRON);
+            // the bucket somebody left
+            o.turned(Vec3::new(0.0, 0.10, 0.44), Vec3::new(0.0, 0.40, 0.44), &[(0.0, 0.0), (0.0, 0.11), (1.0, 0.15), (1.0, 0.135), (0.3, 0.115), (0.3, 0.0)], if fine { 12 } else { 6 }, M([0.16, 0.11, 0.07], WOOD));
+        }
+        Kind::Barrels => {
+            let oak = M([0.155, 0.105, 0.062], WOOD);
+            let mut cask = |a: Vec3, b: Vec3| {
+                let n = if fine { 14 } else { 7 };
+                o.turned(a, b, &[(0.0, 0.0), (0.03, 0.0), (0.03, 0.225), (0.0, 0.235), (0.0, 0.255), (0.25, 0.305), (0.5, 0.322), (0.75, 0.305), (1.0, 0.255), (1.0, 0.235), (0.97, 0.225), (0.97, 0.0)], n, oak);
+                if fine {
+                    for (t, r) in [(0.03, 0.262), (0.24, 0.306), (0.70, 0.312), (0.92, 0.274)] {
+                        o.turned(a.lerp(b, t), a.lerp(b, t + 0.045), &[(0.0, r - 0.01), (0.0, r + 0.004), (1.0, r + 0.005), (1.0, r - 0.01)], n, IRON);
+                    }
+                }
+            };
+            cask(Vec3::new(-0.62, 0.0, -0.02), Vec3::new(-0.62, 0.88, -0.02));
+            cask(Vec3::new(0.04, 0.0, 0.03), Vec3::new(0.04, 0.88, 0.03));
+            cask(Vec3::new(0.42, 0.322, -0.03), Vec3::new(1.28, 0.322, -0.09));
+        }
+        Kind::Crates => {
+            // a chest, a basket on it, sacks of flour beside them
+            let deal = M([0.22, 0.155, 0.090], WOOD);
+            let mut chest = |x: f32, y: f32, w: f32, h: f32, d: f32| {
+                o.bx([x - w, y, -d], [x + w, y + h, d], deal);
+                if fine {
+                    for s in [-1.0f32, 1.0] {
+                        o.bx([x + s * (w - 0.05) - 0.05, y - 0.001, -d - 0.018], [x + s * (w - 0.05) + 0.05, y + h + 0.018, d + 0.018], M([0.17, 0.115, 0.065], WOOD));
+                    }
+                }
+            };
+            chest(-0.42, 0.0, 0.40, 0.46, 0.27);
+            chest(-0.50, 0.48, 0.28, 0.34, 0.22);
+            let n = if fine { 14 } else { 6 };
+            let willow = M([0.21, 0.150, 0.080], WOOD);
+            o.turned(Vec3::new(0.24, 0.0, 0.0), Vec3::new(0.24, 0.36, 0.0), &[(0.0, 0.0), (0.0, 0.17), (0.5, 0.23), (1.0, 0.25), (1.0, 0.23), (0.7, 0.20), (0.7, 0.0)], n, willow);
+            let sack = M([0.36, 0.31, 0.22], DULL);
+            o.turned(Vec3::new(0.74, 0.0, -0.04), Vec3::new(0.70, 0.74, -0.09), &[(0.0, 0.0), (0.0, 0.17), (0.12, 0.235), (0.5, 0.225), (0.78, 0.16), (0.86, 0.075), (0.90, 0.07), (1.0, 0.12), (1.0, 0.0)], n, sack);
+        }
+        Kind::Line => {
+            // washing between two poles: sheets and cloths, nobody's in particular
+            let oak = M([0.15, 0.11, 0.075], WOOD);
+            for x in [-2.0f32, 2.0] {
+                o.tube(Vec3::new(x, 0.0, 0.0), Vec3::new(x * 1.03, 2.1, 0.0), 0.04, 0.03, 5, oak);
+            }
+            o.tube(Vec3::new(-2.05, 2.02, 0.0), Vec3::new(0.0, 1.90, 0.0), 0.006, 0.006, 3, M([0.3, 0.27, 0.2], DULL));
+            o.tube(Vec3::new(0.0, 1.90, 0.0), Vec3::new(2.05, 2.02, 0.0), 0.006, 0.006, 3, M([0.3, 0.27, 0.2], DULL));
+            for (x0, x1, long, c) in [(-1.75f32, -0.55f32, 1.25f32, [0.60, 0.58, 0.53]), (-0.45, 0.25, 0.80, [0.42, 0.46, 0.50]), (0.35, 0.75, 0.55, [0.62, 0.60, 0.55]), (0.85, 1.75, 1.15, [0.55, 0.50, 0.42])] {
+                let n = if fine { 6 } else { 2 };
+                let p = |k: usize, y: f32| { let x = x0 + (x1 - x0) * k as f32 / n as f32; let up = 1.90 + 0.12 * (x / 2.0) * (x / 2.0); Vec3::new(x, up - y * long, 0.05 * y * (k as f32 * 2.1 + x0).sin()) };
+                for k in 0..n {
+                    for (a, b) in [(0.0, 0.5), (0.5, 1.0)] {
+                        let q = [p(k, b), p(k + 1, b), p(k + 1, a), p(k, a)];
+                        o.quad(q, M(c, DULL));
+                        o.quad([q[3], q[2], q[1], q[0]], M(c, DULL));
+                    }
+                }
+            }
+        }
         Kind::SignalPost | Kind::SignalArm => {
             let high = if k == Kind::SignalArm { 5.9 } else { 3.4 };
             o.turned(Vec3::ZERO, Vec3::Y * high, &[(0.0, 0.0), (0.0, 0.085), (0.9 / high, 0.085), (1.0 / high, 0.06), (1.0, 0.05), (1.0, 0.0)], n, GREY);
@@ -716,6 +857,11 @@ pub fn footprint(k: Kind) -> Vec2 {
         Kind::Tank | Kind::Stack => Vec2::splat(1.4),
         Kind::Cooler => Vec2::new(1.15, 0.8),
         Kind::Bin => Vec2::splat(0.22),
+        Kind::Trough => Vec2::new(1.0, 0.36),
+        Kind::Pump => Vec2::new(0.3, 0.4),
+        Kind::Barrels => Vec2::new(1.1, 0.33),
+        Kind::Crates => Vec2::new(0.9, 0.28),
+        Kind::Line => Vec2::ZERO,
         _ => Vec2::splat(0.1),
     }
 }
@@ -734,6 +880,9 @@ pub fn make() -> Kit {
         let wide = kit.i[a as usize..(a + n) as usize].iter().map(|i| Vec3::from(kit.v[*i as usize].at).length()).fold(0.0, f32::max);
         let (swap, reach) = match k {
             Kind::LampTall | Kind::LampLow => (45.0, 520.0),
+            Kind::LampSwan => (32.0, 460.0),
+            Kind::LampGas | Kind::LampOil => (20.0, 380.0),
+            Kind::Barrels | Kind::Crates | Kind::Pump | Kind::Trough | Kind::Line => (22.0, 200.0),
             Kind::SignalPost | Kind::SignalArm | Kind::WalkPost => (40.0, 320.0),
             _ if TREES.contains(k) => (45.0, 2200.0),
             Kind::Shelter => (45.0, 300.0),

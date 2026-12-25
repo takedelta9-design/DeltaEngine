@@ -16,7 +16,7 @@ pub struct House {
     pub win: [f32; 4],  // how wide a bay is, how much of it is window, sill, head
     pub more: [f32; 4], // wall beside the first bay, how deep a window lies, how many bays a room has, how brightly a shop is lit
     pub col: [u32; 4],  // wall, trim, frames, roof
-    pub id: [u32; 4],   // key; where its storeys begin; kinds; what it is for << 16 | year
+    pub id: [u32; 4],   // key; where its storeys begin; kinds; what it is for << 28 | when the ground floor was last done up << 14 | year
 }
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
@@ -35,6 +35,7 @@ const GRID: u32 = 3;
 const ARCHED: u32 = 4;
 const DECK: u32 = 5;
 const BLANK: u32 = 6;
+const TIMBER: u32 = 6; // (a pattern of the wall)
 const SAME: u32 = 0;
 const SHOPS: u32 = 1;
 const LOBBY: u32 = 2;
@@ -57,21 +58,58 @@ const RENDER: u32 = 5;
 const ASHLAR: u32 = 6;
 const METAL: u32 = 7;
 const GRAVEL: u32 = 8;
+const RUBBLE: u32 = 20;
+const THATCH: u32 = 21;
 const TILES: u32 = 9;
 const SLATE: u32 = 10;
 const WOOD: u32 = 13;
 const FELT: u32 = 14;
 const SHEET: u32 = 19;
 
-// names on signs. They follow the names of the city and the posters in the picture of the names; the first are of shops
-pub const SIGNS: [&str; 62] = [
-    "Corner Bakery", "Blue Door Café", "Paper & Ink", "Golden Comb", "Pharmacy", "Flowers", "Noodle House", "Bike Works", "Optician", "Laundry", "Second Spin Records", "Tailor", "Hardware", "Toy Chest", "Fishmonger",
-    "Green Grocer", "Butcher", "Wine & Cheese", "Books", "Shoe Repair", "Barber", "Nail Bar", "Pizza", "Tea Room", "Kebab", "Sushi", "Phone Repair", "Fabrics", "Antiques", "Pet Shop", "Travel", "Bank", "Estate Agent", "Jeweller",
-    "Kitchens", "Lamps & Co", "Frames", "Yoga", "Late Shop", "News & Tobacco",
-    "Hotel Meridian", "Grand Hotel", "Park Hotel", "City Hospital", "Primary School", "High School", "Town Hall", "Library", "Police", "Central Station", "Fresh Market", "Day & Night Foods", "Arcade", "The Galleries",
-    "Parking", "Rialto Cinema", "Sports Hall", "Theatre", "Self Storage", "Freight", "Tool Works", "Fabrication",
+// names on signs, of whom, and the years in which one saw them. They follow the names of the city and the posters in the picture of the names
+pub const SHOP: u8 = 0;
+const HOTEL: u8 = 1;
+const SICK: u8 = 2;
+const PUPILS: u8 = 3;
+const TOWN: u8 = 4;
+const TRAINS: u8 = 5;
+const MARKET: u8 = 6;
+const MALL: u8 = 7;
+const CARS: u8 = 8;
+const FUN: u8 = 9;
+const STORE: u8 = 10;
+const MAKERS: u8 = 11;
+pub const SIGNS: &[(u8, &str, u16, u16)] = &[
+    (SHOP, "Baker", 0, 1935), (SHOP, "Butcher", 0, 9999), (SHOP, "Chandler", 0, 1880), (SHOP, "Cobbler", 0, 1935), (SHOP, "Draper", 0, 1955), (SHOP, "Ironmonger", 0, 1965), (SHOP, "Apothecary", 0, 1890), (SHOP, "Saddler", 0, 1925),
+    (SHOP, "Hatter", 0, 1945), (SHOP, "Tallow & Soap", 0, 1870), (SHOP, "Bookseller", 0, 1940), (SHOP, "Clockmaker", 0, 1930), (SHOP, "Tailor", 0, 9999), (SHOP, "Wine & Spirits", 0, 1950), (SHOP, "Coffee House", 0, 1890), (SHOP, "Grocer", 0, 1975),
+    (SHOP, "Barber", 0, 9999), (SHOP, "Fishmonger", 0, 9999), (SHOP, "Haberdasher", 1780, 1960), (SHOP, "Tobacconist", 1840, 1990), (SHOP, "Photographer", 1862, 2005), (SHOP, "Dairy", 1870, 1965), (SHOP, "Bank", 1830, 9999), (SHOP, "Jeweller", 1850, 9999),
+    (SHOP, "Corner Bakery", 1935, 9999), (SHOP, "Blue Door Café", 1925, 9999), (SHOP, "Paper & Ink", 1900, 9999), (SHOP, "Golden Comb", 1920, 9999), (SHOP, "Pharmacy", 1890, 9999), (SHOP, "Flowers", 1880, 9999), (SHOP, "Optician", 1890, 9999),
+    (SHOP, "Laundry", 1900, 9999), (SHOP, "Hardware", 1950, 9999), (SHOP, "Radio & Television", 1938, 1985), (SHOP, "Milk Bar", 1936, 1975), (SHOP, "Toy Chest", 1925, 2015), (SHOP, "Second Spin Records", 1955, 9999), (SHOP, "Green Grocer", 1930, 9999),
+    (SHOP, "Wine & Cheese", 1965, 9999), (SHOP, "Books", 1935, 9999), (SHOP, "Shoe Repair", 1935, 9999), (SHOP, "Tea Room", 1890, 9999), (SHOP, "Fabrics", 1920, 9999), (SHOP, "Antiques", 1930, 9999), (SHOP, "Travel", 1935, 2012), (SHOP, "Estate Agent", 1925, 9999),
+    (SHOP, "Kitchens", 1960, 9999), (SHOP, "Lamps & Co", 1930, 9999), (SHOP, "News & Tobacco", 1910, 9999), (SHOP, "Pet Shop", 1930, 9999), (SHOP, "Video Rental", 1981, 2009), (SHOP, "Bike Works", 1890, 9999), (SHOP, "Pizza", 1962, 9999), (SHOP, "Noodle House", 1975, 9999),
+    (SHOP, "Kebab", 1978, 9999), (SHOP, "Sushi", 1992, 9999), (SHOP, "Phone Repair", 2003, 9999), (SHOP, "Nail Bar", 1996, 9999), (SHOP, "Yoga", 1998, 9999), (SHOP, "Late Shop", 1980, 9999), (SHOP, "Frames", 1960, 9999),
+    (HOTEL, "The Old Swan", 0, 1930), (HOTEL, "The Golden Lion", 0, 1930), (HOTEL, "The Plough Inn", 0, 1915), (HOTEL, "Grand Hotel", 1850, 9999), (HOTEL, "Hotel Meridian", 1925, 9999), (HOTEL, "Park Hotel", 1880, 9999),
+    (SICK, "Infirmary", 0, 1925), (SICK, "City Hospital", 1880, 9999), (PUPILS, "Grammar School", 0, 1930), (PUPILS, "Primary School", 1900, 9999), (PUPILS, "High School", 1905, 9999),
+    (TOWN, "Guildhall", 0, 1850), (TOWN, "Town Hall", 1800, 9999), (TOWN, "Library", 1850, 9999), (TOWN, "Police", 1845, 9999), (TRAINS, "Central Station", 0, 9999), (MARKET, "Market Hall", 0, 1970), (MARKET, "Fresh Market", 1950, 9999), (MARKET, "Day & Night Foods", 1972, 9999),
+    (MALL, "Arcade", 0, 9999), (MALL, "The Galleries", 1960, 9999), (CARS, "Parking", 0, 9999), (FUN, "Theatre", 0, 9999), (FUN, "Music Hall", 1850, 1930), (FUN, "Rialto Cinema", 1915, 9999), (FUN, "Sports Hall", 1935, 9999),
+    (STORE, "Warehouse", 0, 1990), (STORE, "Freight", 1900, 9999), (STORE, "Self Storage", 1986, 9999), (MAKERS, "Smithy", 0, 1912), (MAKERS, "Cooperage", 0, 1900), (MAKERS, "Brewery", 0, 9999), (MAKERS, "Weaving Mill", 0, 1935), (MAKERS, "Joinery", 0, 9999),
+    (MAKERS, "Foundry", 1800, 1970), (MAKERS, "Tool Works", 1875, 9999), (MAKERS, "Fabrication", 1955, 9999),
 ];
-const OF_SHOPS: u32 = 40;
+// one that fits
+fn name_of(d: &mut Dice, whose: u8, year: u16) -> u32 {
+    let fits = |s: &(u8, &str, u16, u16)| s.0 == whose && (s.2..s.3).contains(&year);
+    let n = SIGNS.iter().filter(|s| fits(s)).count();
+    let k = ((d.next() * n as f32) as usize).min(n.max(1) - 1);
+    SIGNS.iter().enumerate().filter(|s| fits(s.1)).nth(k).map_or(0, |s| s.0 as u32)
+}
+// how signs were made then: painted, enamelled, neon, a box with light in it, letters with light in them. facade.wgsl
+fn sign_of(year: u16) -> u32 {
+    [1888, 1932, 1968, 2004].iter().filter(|y| year >= **y).count() as u32
+}
+// what burned over doors and in shop windows: how strong, which colour
+fn glow(now: u16) -> (f32, Rgb) {
+    match now { 0..=1829 => (0.30, [1.0, 0.52, 0.20]), 1830..=1904 => (0.62, [1.0, 0.70, 0.36]), 1905..=1949 => (0.85, [1.0, 0.74, 0.45]), _ => (1.0, [1.0, 0.82, 0.60]) }
+}
 
 // ---- the rules both sides have
 fn hash_u(x: u32) -> u32 {
@@ -89,6 +127,7 @@ pub fn share(h: u32) -> f32 {
 pub enum What { None, Window, Shop, Door, Gate, Deck, Small, Balcony, Lobby }
 #[derive(Clone, Copy, Debug)]
 pub struct Hole {
+    #[allow(dead_code)] // (the rooms behind it ask)
     pub half: f32, // half as wide as it is
     pub lo: f32,   // over the floor
     pub hi: f32,
@@ -97,6 +136,12 @@ pub struct Hole {
 impl House {
     fn kind(&self, k: u32) -> u32 {
         (self.id[2] >> (4 * k)) & 15
+    }
+    pub fn built(&self) -> u32 {
+        self.id[3] & 0x3fff
+    }
+    pub fn done_up(&self) -> u32 {
+        (self.id[3] >> 14) & 0x3fff
     }
     // how many bays a wall has and how wide they are. The front and the back have one in the middle: there is the door
     pub fn bays(&self, face: usize, wide: f32) -> (u32, f32) {
@@ -111,11 +156,15 @@ impl House {
         let o = |half: f32, lo: f32, hi: f32, what| Hole { half, lo, hi, what };
         if j == 0 && low != SAME {
             let door = face == 0 && i == n / 2;
+            let (old, aged) = (self.done_up() < 1850, self.built() < 1850);
             match low {
+                // (glass came in small panes, and doors were as high as people)
+                SHOPS if face == 0 && old => return if door { o((wide * 0.5 - 0.3).min(0.55), 0.0, 2.05, What::Door) } else { o((wide * 0.5 - 0.32).min(1.05), 0.72, (high - 0.62).min(2.3), What::Shop) },
                 SHOPS if face == 0 => return if door { o((wide * 0.5 - 0.35).min(0.75), 0.0, 2.35, What::Door) } else { o(wide * 0.5 - 0.16, 0.38, high - 0.62, What::Shop) },
                 LOBBY if face == 0 => return o(wide * 0.5 - 0.05, if door { 0.0 } else { 0.12 }, high - 0.5, What::Lobby),
+                GATES if face == 0 && aged => return if door { o(0.52, 0.0, 2.05, What::Door) } else { o((wide * 0.5 - 0.4).min(1.35), 0.0, (high - 0.9).min(2.8), What::Gate) },
                 GATES if face == 0 => return if door { o(0.55, 0.0, 2.15, What::Door) } else { o((wide * 0.5 - 0.5).min(2.1), 0.0, (high - 0.8).min(4.4), What::Gate) },
-                _ if door => return o((wide * 0.5 - 0.2).min(0.62), 0.0, 2.25, What::Door),
+                _ if door => return o((wide * 0.5 - 0.2).min(if aged { 0.52 } else { 0.62 }), 0.0, if aged { 2.05 } else { 2.25 }, What::Door),
                 SHOPS | GATES => return o(0.45, 1.7, 2.35, if share(mix32(key, 77 + i + face as u32 * 31)) < 0.4 { What::Small } else { What::None }),
                 _ => {}
             }
@@ -145,13 +194,16 @@ type Rgb = [f32; 3];
 fn of(c: Rgb, m: u32) -> u32 {
     colour(c) | m << 24
 }
-const BRICKS: [Rgb; 6] = [[0.26, 0.105, 0.068], [0.175, 0.068, 0.050], [0.40, 0.30, 0.175], [0.215, 0.130, 0.088], [0.31, 0.155, 0.095], [0.47, 0.44, 0.395]];
+const BRICKS: [Rgb; 6] = [[0.26, 0.105, 0.068], [0.175, 0.068, 0.050], [0.36, 0.30, 0.215], [0.215, 0.130, 0.088], [0.29, 0.155, 0.105], [0.47, 0.44, 0.395]];
 const STONES: [Rgb; 5] = [[0.47, 0.42, 0.335], [0.36, 0.225, 0.155], [0.30, 0.295, 0.28], [0.53, 0.50, 0.43], [0.40, 0.37, 0.31]];
-const RENDERS: [Rgb; 11] = [[0.58, 0.51, 0.39], [0.59, 0.48, 0.27], [0.52, 0.355, 0.285], [0.40, 0.45, 0.365], [0.385, 0.445, 0.50], [0.65, 0.64, 0.60], [0.41, 0.405, 0.39], [0.48, 0.32, 0.155], [0.385, 0.165, 0.105], [0.60, 0.56, 0.48], [0.50, 0.46, 0.39]];
+const RENDERS: [Rgb; 11] = [[0.56, 0.51, 0.42], [0.54, 0.475, 0.345], [0.49, 0.40, 0.345], [0.41, 0.435, 0.375], [0.41, 0.445, 0.475], [0.62, 0.61, 0.575], [0.41, 0.405, 0.39], [0.44, 0.355, 0.24], [0.33, 0.205, 0.155], [0.58, 0.55, 0.485], [0.49, 0.46, 0.40]];
 const CONCRETES: [Rgb; 4] = [[0.36, 0.35, 0.33], [0.30, 0.29, 0.27], [0.43, 0.41, 0.37], [0.39, 0.355, 0.30]];
 const METALS: [Rgb; 5] = [[0.56, 0.565, 0.56], [0.055, 0.060, 0.065], [0.36, 0.37, 0.38], [0.065, 0.115, 0.20], [0.17, 0.125, 0.085]];
 const FRAMES: [Rgb; 5] = [[0.60, 0.60, 0.58], [0.030, 0.032, 0.034], [0.15, 0.085, 0.045], [0.30, 0.31, 0.31], [0.045, 0.085, 0.065]];
-const GAY: [Rgb; 8] = [[0.10, 0.19, 0.32], [0.46, 0.16, 0.055], [0.50, 0.34, 0.07], [0.10, 0.24, 0.17], [0.31, 0.085, 0.075], [0.38, 0.39, 0.38], [0.17, 0.25, 0.27], [0.55, 0.53, 0.48]];
+const LIMES: [Rgb; 8] = [[0.62, 0.60, 0.54], [0.57, 0.54, 0.46], [0.55, 0.485, 0.36], [0.53, 0.45, 0.385], [0.47, 0.49, 0.44], [0.60, 0.575, 0.50], [0.44, 0.415, 0.36], [0.51, 0.42, 0.30]];
+const OAKS: [Rgb; 4] = [[0.045, 0.031, 0.021], [0.080, 0.056, 0.037], [0.028, 0.024, 0.021], [0.135, 0.108, 0.082]];
+const RUBBLES: [Rgb; 4] = [[0.36, 0.33, 0.275], [0.30, 0.285, 0.26], [0.385, 0.345, 0.27], [0.275, 0.245, 0.215]];
+const GAY: [Rgb; 8] = [[0.11, 0.18, 0.28], [0.38, 0.17, 0.085], [0.44, 0.33, 0.13], [0.10, 0.24, 0.17], [0.31, 0.085, 0.075], [0.38, 0.39, 0.38], [0.17, 0.25, 0.27], [0.55, 0.53, 0.48]];
 const WHITE: Rgb = [0.62, 0.61, 0.575];
 const IRON: Rgb = [0.022, 0.023, 0.025];
 const PALE: Rgb = [0.52, 0.49, 0.425];
@@ -195,6 +247,8 @@ struct Maker<'a> {
     o: Made,
     by: [f32; 4], // how high a neighbour stands against each side
     names: u32,   // where the names on signs begin
+    now: u16,     // the year of the city: what is on a house, however old it is itself
+    front: u16,   // when its ground floor was last done up
 }
 fn v3(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
@@ -264,7 +318,7 @@ impl Maker<'_> {
     }
     // what stands on a flat roof: the head of the stairs, the machine of the lift, coolers, vents, a tank, aerials
     fn on_roof(&mut self, lo: Vec2, hi: Vec2, y: f32) {
-        let (e, size) = (era(self.l.year), hi - lo);
+        let (e, now, size) = (era(self.l.year), self.now, hi - lo);
         if size.min_element() < 6.0 {
             return;
         }
@@ -282,7 +336,7 @@ impl Maker<'_> {
         let clear = |p: Vec2, r: f32| p.cmpge(lo + 1.0 + r).all() && p.cmple(hi - 1.0 - r).all() && (p.x + r < at.x - 0.6 || p.x - r > at.x + s.x + 0.6 || p.y + r < at.y - 0.6 || p.y - r > at.y + s.y + 1.4);
         let work = matches!(self.l.build, Build::Tower | Build::Office | Build::Hotel | Build::Hospital | Build::Mall | Build::Market | Build::Leisure);
         let grey = colour([0.42, 0.43, 0.43]);
-        if work || e > 3 && self.d.next() < 0.5 {
+        if now > 1955 && (work || e > 3 && self.d.next() < 0.5) {
             let (nx, nz) = if work { (((size.x / 7.0) as u32).clamp(1, 5), 2) } else { (2, 1) };
             let from = lo + size * Vec2::new(0.16, self.d.of(0.2, 0.7));
             for i in 0..nx * nz {
@@ -297,53 +351,65 @@ impl Maker<'_> {
             if clear(p, 0.4) {
                 let k = if self.d.next() < 0.7 { Kind::Vent } else { Kind::Dish };
                 let t = self.d.of(-0.7, 0.7);
-                self.thing(k, p, y, t, 1.0, grey, i);
+                if now > if k == Kind::Dish { 1987 } else { 1890 } {
+                    self.thing(k, p, y, t, 1.0, grey, i);
+                }
             }
         }
-        if e < 3 && self.l.storeys > 4 && self.d.next() < 0.7 {
+        if e < 3 && self.l.storeys > 4 && now > 1880 && self.d.next() < 0.7 {
             let p = lo + size * Vec2::new(self.d.of(0.2, 0.8), self.d.of(0.2, 0.8));
             if clear(p, 1.9) {
                 self.thing(Kind::Tank, p, y, 0.3, 1.0, colour([0.18, 0.115, 0.07]), 0);
             }
         }
-        if self.d.next() < 0.6 {
+        if self.d.next() < 0.6 && now > 1948 {
             let p = at + s * 0.5;
             self.thing(Kind::Mast, p, y + high, 0.0, if lift { 1.3 } else { 0.8 }, grey, 0);
         }
     }
-    // a roof with two slopes (hip 0) or four, its ridge along x or along z
+    // a roof with two slopes (hip 0) or four, its ridge along x or along z. It comes out over the eaves where nobody stands against it, and there it lies lower
     fn ridge(&mut self, lo: Vec2, hi: Vec2, y: f32, high: f32, over: f32, hip: f32, along: bool) {
         let c = self.o.house.col[3];
-        // it comes out over the eaves, and there it lies lower
         let size = hi - lo;
         let half = if along { size.y } else { size.x } * 0.5;
         let k = high / half;
-        let ends = |f: usize, s: &Self| if s.free(f, y + 0.5) { over } else { 0.0 };
-        let (l, r, b, f) = (ends(3, self), ends(2, self), ends(1, self), ends(0, self));
-        let (lo, hi) = if along { (lo - Vec2::new(l * 0.6, over), hi + Vec2::new(r * 0.6, over)) } else { (lo - Vec2::new(over, b * 0.6), hi + Vec2::new(over, f * 0.6)) };
-        let size = hi - lo;
-        let e = if along { (half + over) / size.x * hip } else { (half + over) / size.y * hip };
-        let e = e.min(0.49);
-        let inset = if along { [if l > 0.0 { e } else { 0.0 }, if r > 0.0 { e } else { 0.0 }, 0.5, 0.5] } else { [0.5, 0.5, if b > 0.0 { e } else { 0.0 }, if f > 0.0 { e } else { 0.0 }] };
-        self.add(0, ROOF, v3(lo.x, y - k * over, lo.y), v3(hi.x, y + high, hi.y), inset, [c, 0]);
-        if over > 0.0 {
-            // gutters
-            let g = of([0.30, 0.31, 0.31], METAL);
-            let (y0, y1) = (y - k * over - 0.06, y - k * over + 0.07);
-            if along {
-                self.block(1, v3(lo.x, y0, hi.y - 0.02), v3(hi.x, y1, hi.y + 0.11), g);
-                self.block(1, v3(lo.x, y0, lo.y - 0.11), v3(hi.x, y1, lo.y + 0.02), g);
-            } else {
-                self.block(1, v3(hi.x - 0.02, y0, lo.y), v3(hi.x + 0.11, y1, hi.y), g);
-                self.block(1, v3(lo.x - 0.11, y0, lo.y), v3(lo.x + 0.02, y1, hi.y), g);
-            }
+        let clear = |f: usize| self.free(f, y + 0.5);
+        // over the walls the slopes come down to, and over the gables
+        let eaves = if along { [1, 0] } else { [3, 2] }.map(|f| if clear(f) { over } else { 0.0 });
+        let ends = if along { [3, 2] } else { [1, 0] }.map(|f| if clear(f) { over * 0.6 } else { 0.0 });
+        let (long, wide) = (ends[0] + ends[1] + if along { size.x } else { size.y }, eaves[0] + eaves[1] + 2.0 * half);
+        let into = |e: f32| if e > 0.0 || over == 0.0 { ((half + over) / long * hip).min(0.49) } else { 0.0 };
+        let (a, b) = ([into(ends[0]), into(ends[1])], (half + eaves[0]) / wide);
+        let (lo, hi, inset) = if along {
+            (lo - Vec2::new(ends[0], eaves[0]), hi + Vec2::new(ends[1], eaves[1]), [a[0], a[1], b, 1.0 - b])
+        } else {
+            (lo - Vec2::new(eaves[0], ends[0]), hi + Vec2::new(eaves[1], ends[1]), [b, 1.0 - b, a[0], a[1]])
+        };
+        let foot = y - k * over;
+        // (a gable has windows, and lies back a little under the edge of the roof)
+        self.add(0, ROOF, v3(lo.x, foot, lo.y), v3(hi.x, y + high, hi.y), inset, [c, (hip < 0.1 && high > 2.6) as u32 * 2 | ((over * 60.0) as u32) << 8]);
+        let straw = c >> 24 == THATCH;
+        let edge = if straw { c } else { of(if self.now < 1870 { [0.10, 0.075, 0.05] } else { [0.30, 0.31, 0.31] }, if self.now < 1870 { WOOD } else { METAL }) };
+        let (y0, y1, z) = if straw { (foot - 0.24, foot + 0.12, 0.16) } else { (foot - 0.06, foot + 0.07, 0.11) };
+        // gutters, or how thick the straw is
+        for (_, side) in [-1.0f32, 1.0].iter().enumerate().filter(|n| eaves[n.0] > 0.0) {
+            let at = if along { if *side < 0.0 { lo.y } else { hi.y } } else if *side < 0.0 { lo.x } else { hi.x };
+            let (p, q) = if *side < 0.0 { (at - if straw { 0.02 } else { z }, at + if straw { z } else { 0.02 }) } else { (at - if straw { z } else { 0.02 }, at + if straw { 0.02 } else { z }) };
+            if along { self.block(1, v3(lo.x, y0, p), v3(hi.x, y1, q), edge) } else { self.block(1, v3(p, y0, lo.y), v3(q, y1, hi.y), edge) }
+        }
+        // the ridge itself
+        let (w, up) = if straw { (0.26, 0.12) } else { (0.10, 0.05) };
+        let (p, q) = (a[0] * long, a[1] * long);
+        let (top, m) = (y + high, if along { lo.y + b * wide } else { lo.x + b * wide });
+        if long - p - q > 0.4 {
+            if along { self.block(1, v3(lo.x + p, top - up * 2.0, m - w), v3(hi.x - q, top + up, m + w), c) } else { self.block(1, v3(m - w, top - up * 2.0, lo.y + p), v3(m + w, top + up, hi.y - q), c) }
         }
     }
     fn chimney(&mut self, p: Vec2, y0: f32, y1: f32, wide: Vec2) {
-        let c = of(one(&mut self.d, &BRICKS[..4]), BRICK);
+        let c = if self.l.year < 1800 && self.d.next() < 0.4 { of(one(&mut self.d, &RUBBLES), RUBBLE) } else { of(one(&mut self.d, &BRICKS[..4]), BRICK) };
         self.block(0, v3(p.x - wide.x, y0, p.y - wide.y), v3(p.x + wide.x, y1, p.y + wide.y), c);
         self.block(1, v3(p.x - wide.x - 0.06, y1 - 0.22, p.y - wide.y - 0.06), v3(p.x + wide.x + 0.06, y1 - 0.06, p.y + wide.y + 0.06), c);
-        let pots = ((wide.max_element() * 2.0 / 0.36) as i32).max(1);
+        let pots = if self.now < 1790 { 0 } else { ((wide.max_element() * 2.0 / 0.36) as i32).max(1) };
         for i in 0..pots {
             let t = (i as f32 + 0.5) / pots as f32 * 2.0 - 1.0;
             let q = p + if wide.x > wide.y { Vec2::new(t * wide.x, 0.0) } else { Vec2::new(0.0, t * wide.y) };
@@ -352,7 +418,7 @@ impl Maker<'_> {
     }
     // a sign with writing on a wall that looks to the street
     fn sign(&mut self, lo: Vec3, hi: Vec3, c: Rgb, name: u32, list: u32) {
-        self.add(list, SIGN, lo, hi, [0.0; 4], [of(c, METAL), self.names + name]);
+        self.add(list, SIGN, lo, hi, [0.0; 4], [of(c, METAL), self.names + name | sign_of(self.front) << 16]);
     }
     // balconies in front of every bay that has one, for the storeys from..to of the walls lo..hi
     fn balconies(&mut self, lo: Vec2, hi: Vec2, from: u32, to: u32, look: u32) {
@@ -399,7 +465,7 @@ impl Maker<'_> {
         }
     }
     // awnings, boards with names and hanging signs over the shops of a ground floor. Their light lies on the pavement
-    fn shops(&mut self, lo: Vec2, hi: Vec2, of_names: Option<u32>) {
+    fn shops(&mut self, lo: Vec2, hi: Vec2) {
         let h = self.o.house;
         let (n, bay) = h.bays(0, hi.x - lo.x);
         let high = h.half[2];
@@ -410,40 +476,67 @@ impl Maker<'_> {
                 continue;
             }
             let (x0, x1) = (side(a) + 0.12, side(b) - 0.12);
-            let name = of_names.unwrap_or_else(|| (self.d.next() * OF_SHOPS as f32) as u32);
+            let name = name_of(&mut self.d, SHOP, self.front);
+            let old = self.front < 1850;
             let c = one(&mut self.d, &[[0.02, 0.05, 0.045], [0.12, 0.015, 0.015], [0.018, 0.028, 0.07], [0.025, 0.025, 0.027], [0.50, 0.46, 0.38], [0.20, 0.10, 0.02], [0.03, 0.085, 0.05], [0.42, 0.24, 0.05]]);
             let wide = (x1 - x0).min(5.2);
             let mid = (x0 + x1) * 0.5;
-            self.block(1, v3(x0, high - 0.56, hi.y), v3(x1, high - 0.04, hi.y + 0.09), of(c, WOOD));
-            self.sign(v3(mid - wide * 0.5, high - 0.54, hi.y + 0.09), v3(mid + wide * 0.5, high - 0.06, hi.y + 0.12), c, name, 1);
-            if self.d.next() < 0.55 {
+            if old {
+                // a painted board, and a bracket with another over the heads of those who pass
+                let w = wide.min(2.3) * 0.5;
+                self.sign(v3(mid - w, high - 0.50, hi.y), v3(mid + w, high - 0.10, hi.y + 0.05), c, name, 1);
+            } else {
+                self.block(1, v3(x0, high - 0.56, hi.y), v3(x1, high - 0.04, hi.y + 0.09), of(c, WOOD));
+                self.sign(v3(mid - wide * 0.5, high - 0.54, hi.y + 0.09), v3(mid + wide * 0.5, high - 0.06, hi.y + 0.12), c, name, 1);
+            }
+            if self.d.next() < 0.55 && self.now > 1855 && !old {
                 let cloth = one(&mut self.d, &GAY);
                 let stripe = (self.d.next() < 0.45) as u32 * 2;
                 self.add(1, CLOTH, v3(x0, high - 1.05, hi.y + 0.02), v3(x1, high - 0.60, hi.y + 1.35), [0.0, 0.0, 0.0, 0.97], [of(cloth, RENDER), stripe]);
             }
-            if self.d.next() < 0.4 {
+            if self.d.next() < if old { 0.75 } else { 0.4 } {
                 let x = if self.d.next() < 0.5 { x0 + 0.1 } else { x1 - 0.18 };
                 self.sign(v3(x, high - 0.02, hi.y + 0.12), v3(x + 0.08, high + 0.62, hi.y + 0.95), c, name, 1);
                 self.block(1, v3(x + 0.02, high + 0.62, hi.y), v3(x + 0.06, high + 0.66, hi.y + 0.95), of(IRON, 0));
             }
-            self.lamp(v3(mid, high * 0.62, hi.y + 0.4), 8.5, 1.5, [1.0, 0.86, 0.66]);
+            let (strong, col) = glow(self.now);
+            self.lamp(v3(mid, high * 0.62, hi.y + 0.4), 8.5, 1.5 * strong, col);
         }
     }
-    // a light over the front door, and steps up to it
+    // a light over the front door: once only the rich had one
     fn door(&mut self, z: f32, light: bool) {
-        let up = self.o.house.at[3];
-        let _ = up;
-        if light {
-            self.block(1, v3(-0.10, 2.62, z), v3(0.10, 2.86, z + 0.16), of([0.5, 0.48, 0.42], METAL));
-            self.lamp(v3(0.0, 2.6, z + 0.35), 6.0, 1.1, [1.0, 0.78, 0.52]);
+        let rich = matches!(self.l.build, Build::Hotel | Build::Civic | Build::Villa | Build::Hospital);
+        if light && (self.now > 1900 || rich || self.d.next() < if self.now > 1840 { 0.45 } else { 0.10 }) {
+            let (strong, col) = glow(self.now);
+            let y = if self.l.year < 1850 { 2.3 } else { 2.62 };
+            self.block(1, v3(-0.10, y, z), v3(0.10, y + 0.24, z + 0.16), if self.now > 1920 { of([0.5, 0.48, 0.42], METAL) } else { of(IRON, 0) });
+            self.lamp(v3(0.0, y, z + 0.35), 6.0, 1.1 * strong, col);
         }
+    }
+    // two pillars and a slab before the door
+    fn porch(&mut self, z: f32) {
+        let trim = self.o.house.col[1];
+        self.block(1, v3(-1.55, 2.62, z), v3(1.55, 3.0, z + 1.25), trim);
+        for x in [-1.38f32, 1.38] {
+            self.block(1, v3(x - 0.16, 0.0, z + 0.9), v3(x + 0.16, 2.62, z + 1.2), trim);
+        }
+    }
+    // a window in the slope of a roof that rises by k from the front at (y, z)
+    fn dormer(&mut self, x: f32, w: f32, y: f32, z: f32, k: f32, back: f32) {
+        let (c, z1) = (self.o.house.col[3], z * 0.62);
+        let y = y + (z - z1) * k;
+        self.add(0, BAY, v3(x - w, y - 0.15, back), v3(x + w, y + 1.25, z1), [0.0; 4], [c, 1]);
+        self.add(0, ROOF, v3(x - w - 0.15, y + 1.25, back - 0.3), v3(x + w + 0.15, y + 1.25 + w * 0.8, z1 + 0.15), [0.5, 0.5, 0.0, 0.0], [c, 0]);
     }
     fn canopy(&mut self, wide: f32, deep: f32, y: f32, z: f32, c: u32) {
         self.block(0, v3(-wide, y, z), v3(wide, y + 0.26, z + deep), c);
         for x in [-wide + 0.25, wide - 0.25] {
             self.block(1, v3(x - 0.06, 0.0, z + deep - 0.4), v3(x + 0.06, y, z + deep - 0.28), of([0.28, 0.28, 0.28], METAL));
         }
-        self.lamp(v3(0.0, y - 0.1, z + deep * 0.5), 9.0, 2.2, [1.0, 0.86, 0.68]);
+        if self.now > 1880 {
+            let (strong, col) = glow(self.now);
+            self.lamp(v3(0.0, y - 0.1, z + deep * 0.5), 9.0, 2.2 * strong, col);
+        }
     }
     // machines against the wall, one here and there
     fn coolers(&mut self, lo: Vec2, hi: Vec2, share_: f32) {
@@ -467,10 +560,43 @@ impl Maker<'_> {
     }
 }
 
+// Before there were railways: what the land round about gave, put up by hand. Timber with loam and lime between, stones from the field, brick for who could pay
+fn aged(l: &Lot, d: &mut Dice, now: u16) -> Style {
+    use Build::*;
+    let (h, early) = (l.high, l.year < 1785);
+    let grand = matches!(l.build, School | Hospital | Civic | Hotel | Office | Villa | Station | Worship);
+    let low = match l.build { Shop | Mixed => SHOPS, Works | Storage if l.storeys < 3 => GATES, _ => DOOR };
+    let (r, t) = (d.next(), d.next());
+    let timber = !grand && r < if early { 0.52 } else { 0.10 };
+    let (lime, rubble, brick) = (of(one(d, &LIMES), RENDER), of(one(d, &RUBBLES), RUBBLE), of(one(d, &BRICKS[..4]), BRICK));
+    let oak = of(one(d, &OAKS), WOOD);
+    let boards = low == GATES && !timber && t < 0.3;
+    let wall = if timber { if t < 0.18 { brick } else { lime } } else if boards { of(one(d, &[[0.13, 0.105, 0.08], [0.17, 0.145, 0.115], [0.085, 0.066, 0.05]]), WOOD) } else if grand && t < 0.4 { of(one(d, &STONES), ASHLAR) } else if t < if early { 0.38 } else { 0.18 } { rubble } else if t < if early { 0.86 } else { 0.62 } { lime } else { brick };
+    let clay = of(one(d, &[[0.235, 0.112, 0.074], [0.195, 0.098, 0.070], [0.27, 0.145, 0.095]]), SLATE);
+    let wood = of(one(d, &[[0.175, 0.145, 0.115], [0.125, 0.105, 0.088]]), SLATE);
+    let slate = of([0.105, 0.112, 0.125], SLATE);
+    let c = d.next();
+    let straw = now < 1885 && early && l.storeys < 3 && matches!(l.build, Terrace | Works | Villa | Storage) && c < 0.34;
+    let roof = if straw { of(one(d, &[[0.235, 0.20, 0.145], [0.185, 0.163, 0.13], [0.29, 0.245, 0.165]]), THATCH) } else if grand && c < 0.55 { slate } else if c < 0.56 && !grand && now < 1900 { wood } else { clay };
+    let paint = of(one(d, &[[0.045, 0.085, 0.060], [0.13, 0.035, 0.025], [0.055, 0.085, 0.12], [0.16, 0.115, 0.07], [0.36, 0.34, 0.29]]), WOOD);
+    let trim = if timber || boards { oak } else if low == SHOPS && t < 0.6 { paint } else if grand { of(PALE, ASHLAR) } else { of(WHITE, RENDER) };
+    let shutters = !timber && !boards && d.next() < 0.55;
+    let high = h.min(3.6);
+    Style {
+        wall, trim, roof, low, win: PUNCHED, frame: of(if early { one(d, &[FRAMES[2], FRAMES[0], [0.11, 0.09, 0.07]]) } else { FRAMES[0] }, 0), glass: 0, bal: 0,
+        round: if timber || boards { 0 } else if shutters { 3 } else if wall >> 24 == BRICK { 2 } else { 1 },
+        pat: if timber { TIMBER } else if grand && !early { 3 } else { 0 },
+        bay: if low == GATES { 3.6 } else if timber { d.of(1.95, 2.3) } else { 2.55 },
+        part: if low == GATES { 0.26 } else { 0.36 }, sill: 0.88, head: high - 0.42, deep: if timber { 0.10 } else { 0.24 }, room: 1.0,
+    }
+}
 // how a building of that kind and year is made. What is left to chance hangs on its key
-fn style(l: &Lot, d: &mut Dice) -> Style {
+fn style(l: &Lot, d: &mut Dice, now: u16) -> Style {
     use Build::*;
     let (e, h) = (era(l.year), l.high);
+    if e == 0 && !matches!(l.build, Tower | Station | Market | Mall | CarPark | Leisure | Worship) {
+        return aged(l, d, now);
+    }
     let brick = of(one(d, &BRICKS), BRICK);
     let stone = of(one(d, &STONES), ASHLAR);
     let render = of(one(d, &RENDERS), RENDER);
@@ -490,10 +616,12 @@ fn style(l: &Lot, d: &mut Dice) -> Style {
     let glass = Style { wall: of(one(d, &METALS[1..]), METAL), trim: of([0.30, 0.31, 0.32], METAL), frame: of(one(d, &[FRAMES[1], FRAMES[3], [0.10, 0.11, 0.115]]), 0), roof: felt, win: CURTAIN, low: LOBBY, round: 0, glass: 1 + (d.next() * 3.99) as u32, bal: 0, pat: 2, bay: 1.5, part: 1.0, sill: 0.0, head: h, deep: 0.05, room: 4.0 };
     let bands = Style { wall: if r < 0.5 { concrete } else if r < 0.8 { stone } else { brick }, win: RIBBON, low: LOBBY, glass: if d.next() < 0.4 { 3 } else { 0 }, pat: 2, bay: 1.6, part: 1.0, sill: 0.85, head: h - 0.55, deep: 0.20, room: 3.0, ..slab };
     match l.build {
+        Office if e < 2 => Style { pat: 3, round: if r < 0.5 { 1 } else { 2 }, bay: 2.6, room: 2.0, ..old },
         Tower | Office if e < 3 => Style { wall: if r < 0.6 { stone } else { brick }, roof: felt, low: LOBBY, pat: 3, round: 2, bay: 2.4, part: 0.50, sill: 0.80, room: 2.0, ..old },
         Tower | Office if e < 5 => if r < 0.45 { bands } else if r < 0.75 { Style { win: PUNCHED, bay: 2.4, part: 0.68, sill: 0.75, head: h - 0.5, deep: 0.42, pat: 1, low: LOBBY, room: 2.0, ..slab } } else { Style { glass: 3, wall: of(METALS[4], METAL), ..glass } },
         Tower => glass,
         Office => if r < 0.45 { glass } else if r < 0.75 { bands } else { Style { wall: if r < 0.87 { brick } else { stone }, win: PUNCHED, low: LOBBY, bay: 2.7, part: 0.62, sill: 0.25, head: h - 0.45, deep: 0.38, pat: 0, room: 2.0, ..new } },
+        Hotel if e < 2 => Style { bay: 2.9, ..old },
         Hotel if e < 3 => Style { low: LOBBY, roof: tiles, bay: 2.9, ..old },
         Hotel => Style { win: PUNCHED, low: LOBBY, bay: 3.5, part: 0.60, sill: 0.45, head: h - 0.4, deep: 0.22, pat: if r < 0.5 { 1 } else { 0 }, wall: if r < 0.5 { concrete } else { render }, trim: metal, glass: 4, ..new },
         Flats if e < 2 => Style { bal: 2, ..old },
@@ -510,12 +638,13 @@ fn style(l: &Lot, d: &mut Dice) -> Style {
         }
         Villa if e < 5 => Style { wall: if r < 0.55 { render } else if r < 0.8 { brick } else { of([0.33, 0.21, 0.125], WOOD) }, trim: white, roof: tiles, low: DOOR, round: if e < 3 { 1 } else { 0 }, pat: 0, bay: 2.9, part: 0.48, sill: 0.85, ..mid },
         Villa => Style { wall: if r < 0.6 { white } else { of(one(d, &[[0.17, 0.10, 0.06], [0.30, 0.19, 0.11], [0.07, 0.07, 0.07]]), WOOD) }, bay: 3.0, part: 0.66, sill: 0.20, low: DOOR, frame: of(FRAMES[1], 0), pat: 0, ..new },
+        Shop if l.storeys > 1 => Style { low: SHOPS, ..if e < 2 { old } else if e < 5 { mid } else { new } },
         Shop => Style { wall: if e < 3 { brick } else { render }, trim: if e < 3 { pale } else { white }, low: SHOPS, win: BLANK, pat: 0, bay: 3.0, ..slab },
         Market => Style { wall: if r < 0.5 { metal } else if r < 0.75 { brick } else { render }, trim: of(one(d, &GAY), METAL), low: LOBBY, win: BLANK, pat: 2, bay: 2.6, ..slab },
-        Mall => Style { wall: if r < 0.5 { of([0.50, 0.485, 0.45], ASHLAR) } else { of(METALS[2], METAL) }, trim: of(one(d, &GAY), METAL), low: LOBBY, win: BLANK, pat: 2, bay: 3.2, glass: 0, ..slab },
+        Mall => Style { wall: if r < 0.35 { stone } else if r < 0.6 { metal } else if r < 0.8 { white } else { brick }, trim: of(one(d, &GAY), METAL), low: LOBBY, win: BLANK, pat: 2, bay: 3.2, glass: 0, ..slab },
         School if e < 3 => Style { win: GRID, low: DOOR, bay: 3.2, part: 0.66, sill: 0.95, head: h - 0.5, wall: brick, round: 2, room: 2.0, ..old },
         School => Style { win: RIBBON, low: DOOR, wall: if r < 0.6 { brick } else { white }, bay: 1.7, room: 4.0, sill: 0.85, head: h - 0.5, deep: 0.2, pat: 0, ..slab },
-        Hospital if e < 3 => Style { low: LOBBY, wall: brick, ..old },
+        Hospital if e < 3 => Style { wall: brick, ..old },
         Hospital => Style { win: RIBBON, low: LOBBY, wall: white, bay: 1.7, room: 2.0, sill: 0.95, head: h - 0.75, deep: 0.16, pat: 1, trim: of([0.10, 0.24, 0.36], METAL), ..slab },
         Civic if e < 4 => Style { wall: stone, trim: of([0.50, 0.465, 0.39], ASHLAR), win: if r < 0.5 { ARCHED } else { PUNCHED }, bay: 3.0, part: 0.46, sill: 0.85, head: h - 0.6, deep: 0.34, roof: if r < 0.7 { of(COPPER, SHEET) } else { tiles }, room: 2.0, ..old },
         Civic => Style { low: LOBBY, wall: concrete, bay: 2.4, part: 0.6, deep: 0.5, sill: 0.3, ..slab },
@@ -523,15 +652,24 @@ fn style(l: &Lot, d: &mut Dice) -> Style {
         Station => Style { low: LOBBY, ..glass },
         Works => Style { wall: if e < 5 { brick } else { metal }, win: GRID, low: GATES, bay: 5.4, part: 0.72, sill: 1.5, head: (h - 1.0).min(5.2), deep: 0.2, pat: 0, round: if e < 4 { 2 } else { 0 }, frame: of(FRAMES[4], 0), roof: of([0.21, 0.21, 0.205], SHEET), room: 8.0, ..slab },
         Storage => Style { wall: metal, trim: of(one(d, &GAY), METAL), win: BLANK, low: GATES, bay: 6.2, pat: 2, roof: of([0.33, 0.335, 0.335], SHEET), ..slab },
-        CarPark => Style { win: DECK, low: SAME, bay: 5.2, deep: 0.3, pat: 0, ..slab },
+        CarPark => Style { wall: if r < 0.6 { concrete } else if r < 0.8 { white } else { brick }, win: DECK, low: SAME, bay: 5.2, deep: 0.3, pat: 0, ..slab },
         Worship => Style { wall: if r < 0.6 { stone } else { brick }, win: ARCHED, low: DOOR, bay: 4.2, part: 0.34, sill: 2.0, head: h - 0.7, deep: 0.45, pat: 0, round: 1, trim: pale, glass: 3, roof: if r < 0.5 { of([0.095, 0.10, 0.112], SLATE) } else { of(COPPER, SHEET) }, room: 9.0, ..old },
         Leisure => Style { wall: if r < 0.5 { of(METALS[1], METAL) } else { brick }, trim: of(one(d, &GAY), METAL), win: BLANK, low: LOBBY, bay: 2.4, pat: 2, ..slab },
     }
 }
-pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
+// when the ground floor was last done up: shops go with the time, homes seldom
+fn done_up(l: &Lot, now: u16) -> u16 {
+    use Build::*;
+    let (a, b) = (share(mix32(l.key, 7)), share(mix32(l.key, 8)));
+    let back = if matches!(l.build, Mixed | Shop | Hotel | Leisure | Mall | Market) { if b < 0.15 { 30.0 + 90.0 * a } else { 2.0 + 26.0 * a } } else { 20.0 + 60.0 * a };
+    l.year.max(now.saturating_sub(back as u16))
+}
+// `now`: the year of the city
+pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32, now: u16) -> Made {
     use Build::*;
     let mut d = Dice(l.key ^ 0x5eed);
-    let s = style(l, &mut d);
+    let s = style(l, &mut d, now);
+    let front = done_up(l, now);
     let e = era(l.year);
     // it stands on the highest place of its ground: the land nowhere comes up through a floor
     let corners = l.corners().map(|p| level.at(Vec2::new(p.0, p.1)));
@@ -546,15 +684,19 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
         win: [s.bay, s.part, s.sill, s.head],
         more: [if s.win == CURTAIN { 0.08 } else if curtain { 0.35 } else if matches!(l.build, Terrace | CarPark) { 0.12 } else { 0.45 }, s.deep, s.room, match l.build { Works | Storage | CarPark => 0.4, _ => 1.0 }],
         col: [s.wall, s.trim, s.frame, s.roof],
-        id: [l.key, 0, s.win | s.low << 4 | s.round << 8 | s.glass << 12 | s.bal << 16 | s.pat << 20, what << 16 | l.year as u32],
+        id: [l.key, 0, s.win | s.low << 4 | s.round << 8 | s.glass << 12 | s.bal << 16 | s.pat << 20, what << 28 | (front as u32) << 14 | l.year as u32],
     };
-    let mut m = Maker { l, n, d, o: Made { house, main: vec![], near: vec![], holes: vec![], things: vec![], lamps: vec![] }, by, names };
+    let mut m = Maker { l, n, d, o: Made { house, main: vec![], near: vec![], holes: vec![], things: vec![], lamps: vec![] }, by, names, now, front };
     let (hw, hd, high, num) = (l.half.0, l.half.1, l.high, l.storeys as f32);
     let (lo, hi, top) = (Vec2::new(-hw, -hd), Vec2::new(hw, hd), high * num);
     let sign_c = |m: &mut Maker| one(&mut m.d, &[[0.02, 0.05, 0.12], [0.12, 0.015, 0.015], [0.03, 0.03, 0.033], [0.02, 0.085, 0.05]]);
     // (a board in the middle of the front, as wide as it may be)
     let board = |m: &mut Maker, wide: f32, high: f32, y: f32, z: f32, name: u32| { let c = sign_c(m); let w = wide.min(high * 4.4) * 0.5; m.sign(v3(-w, y, z), v3(w, y + high, z + 0.16), c, name, 0) };
-    let pick = |m: &mut Maker, a: u32, n: u32| a + ((m.d.next() * n as f32) as u32).min(n - 1);
+    let pick = |m: &mut Maker, whose: u8| { let y = m.front; name_of(&mut m.d, whose, y) };
+    if e == 0 && !matches!(l.build, Tower | Station | Market | Mall | CarPark | Leisure | Worship | Civic) {
+        of_old(&mut m, &s, foot);
+        return m.o;
+    }
     match l.build {
         Tower => {
             // a foot as wide as the ground, a shaft, perhaps a narrower head
@@ -620,21 +762,36 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
                 m.on_roof(a + c, b - c, top);
             } else if e < 3 {
                 m.cornice(a, b, end - 0.15, 0.6, 0.55, 0);
-                m.on_roof(a, b, end);
+                if e < 2 {
+                    let up = (deep * 0.55).min(4.6);
+                    m.ridge(a, b, end + 0.45, up, 0.0, 1.0, true);
+                    for x in [-hw * 0.5, hw * 0.5] {
+                        m.chimney(Vec2::new(x, 0.0), end + up * 0.5, end + up + 1.6, Vec2::new(0.62, 0.36));
+                    }
+                } else {
+                    m.on_roof(a, b, end);
+                }
             } else {
                 m.on_roof(a, b, end);
             }
             match l.build {
                 Hotel => {
-                    let name = pick(&mut m, 40, 3);
+                    let name = pick(&mut m, HOTEL);
                     let c = sign_c(&mut m);
-                    m.canopy(hw.min(4.5), 3.4, high - 0.42, hd, s.trim);
+                    if e < 2 { m.porch(hd) } else { m.canopy(hw.min(4.5), 3.4, high - 0.42, hd, s.trim) }
                     m.sign(v3(hw * 0.72, (top * 0.45).max(high * 1.5), deep.max(0.0) + 0.1), v3(hw * 0.72 + 0.35, (top * 0.45).max(high * 1.5) + (top * 0.4).min(12.0), deep + 1.55), c, name, 0);
                 }
                 Hospital => {
-                    m.canopy(hw.min(6.0), 5.0, high - 0.42, hd, s.trim);
-                    m.sign(v3(-5.0, top + 1.0, deep - 0.4), v3(5.0, top + 3.1, deep - 0.2), [0.02, 0.09, 0.20], 43, 0);
+                    let name = pick(&mut m, SICK);
+                    if e < 3 {
+                        m.porch(hd);
+                        board(&mut m, 5.0, 0.7, high + 0.02, hd, name);
+                    } else {
+                        m.canopy(hw.min(6.0), 5.0, high - 0.42, hd, s.trim);
+                        m.sign(v3(-5.0, top + 1.0, deep - 0.4), v3(5.0, top + 3.1, deep - 0.2), [0.02, 0.09, 0.20], name, 0);
+                    }
                 }
+                _ if e < 2 => m.porch(hd),
                 _ => m.canopy(2.6, 2.0, high - 0.42, hd, s.trim),
             }
         }
@@ -683,11 +840,11 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
             if s.bal != 0 {
                 m.balconies(lo, hi, 1, (end / high + 0.01) as u32, look);
             }
-            if (3..5).contains(&e) {
+            if (3..5).contains(&e) && now > 1975 {
                 m.coolers(lo, hi, 0.10);
             }
             if l.build == Mixed {
-                m.shops(lo, hi, None);
+                m.shops(lo, hi);
             } else {
                 m.door(hd, true);
                 if e > 2 {
@@ -700,6 +857,9 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
             let up = hd * m.d.of(0.62, 0.85);
             m.ridge(lo, hi, top, up, 0.32, 0.0, true);
             m.chimney(Vec2::new(hw - 0.42, 0.0), top + up * 0.55, top + up + 1.1, Vec2::new(0.42, 0.62));
+            if (1953..2010).contains(&now) && m.d.next() < 0.6 {
+                m.thing(Kind::Mast, Vec2::new(hw - 0.42, 0.0), top + up + 1.1, 0.0, 0.42, colour([0.4; 3]), 0);
+            }
             let (n, bay) = house.bays(0, hw * 2.0);
             if n > 2 && num > 1.0 && m.d.next() < 0.6 {
                 // a bay window over one or two storeys
@@ -709,12 +869,7 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
                 m.add(0, ROOF, v3(x - bay * 0.44 - 0.1, h2, hd - 0.05), v3(x + bay * 0.44 + 0.1, h2 + 0.45, hd + 0.84), [0.2, 0.2, 0.0, 0.9], [s.roof, 0]);
             }
             if m.d.next() < 0.5 {
-                let k = up / hd;
-                let w = 0.75;
-                let z1 = hd * 0.62;
-                let y = top + (hd - z1) * k;
-                m.add(0, BAY, v3(-w, y - 0.15, 0.3), v3(w, y + 1.35, z1), [0.0; 4], [s.roof, 1]);
-                m.add(0, ROOF, v3(-w - 0.15, y + 1.35, 0.0), v3(w + 0.15, y + 1.35 + 0.6, z1 + 0.15), [0.5, 0.5, 0.0, 0.0], [s.roof, 0]);
+                m.dormer(0.0, 0.75, top, hd, up / hd, 0.3);
             }
             m.door(hd, true);
             m.block(1, v3(-0.95, 2.36, hd), v3(0.95, 2.48, hd + 0.62), s.trim);
@@ -753,13 +908,13 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
             m.walls(lo, hi, foot, top);
             m.parapet(lo, hi, top, 0.5, s.wall);
             m.on_roof(lo, hi, top);
-            m.shops(lo, hi, None);
+            m.shops(lo, hi);
         }
         Market | Mall | Leisure => {
             m.walls(lo, hi, foot, top);
             m.parapet(lo, hi, top, 1.1, s.wall);
             m.on_roof(lo, hi, top);
-            let name = match l.build { Market => pick(&mut m, 50, 2), Mall => pick(&mut m, 52, 2), _ => pick(&mut m, 55, 3) };
+            let name = pick(&mut m, match l.build { Market => MARKET, Mall => MALL, _ => FUN });
             let door = high.min(4.6);
             // over the doors a band in the colour of the firm; then a high field with its name
             let w = (hw * 0.45).clamp(4.0, 11.0);
@@ -802,7 +957,8 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
                 }
                 m.block(0, v3(-w, up, hd), v3(w, up + 0.95, z), s.trim);
                 m.add(0, ROOF, v3(-w - 0.25, up + 0.95, hd - 1.5), v3(w + 0.25, up + 0.95 + w * 0.42, z + 0.25), [0.5, 0.5, 0.0, 0.0], [s.roof, 0]);
-                m.sign(v3(-2.6, up + 0.2, z), v3(2.6, up + 0.75, z + 0.05), [0.36, 0.33, 0.27], if m.l.key & 1 == 0 { 46 } else { 47 }, 1);
+                let name = pick(&mut m, TOWN);
+                m.sign(v3(-2.6, up + 0.2, z), v3(2.6, up + 0.75, z + 0.05), [0.36, 0.33, 0.27], name, 1);
                 if num > 2.0 {
                     let t = 2.3;
                     let y = top + 0.4;
@@ -814,8 +970,8 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
                     m.add(0, ROOF, v3(-t, y + 8.4, -t), v3(t, y + 13.4, t), [0.5; 4], [s.roof, 0]);
                 }
             } else {
-                let name = if l.build == School { pick(&mut m, 44, 2) } else { pick(&mut m, 46, 3) };
-                m.canopy(2.4, 2.2, 2.75, hd, s.trim);
+                let name = pick(&mut m, if l.build == School { PUPILS } else { TOWN });
+                if e < 3 { m.porch(hd) } else { m.canopy(2.4, 2.2, 2.75, hd, s.trim) }
                 board(&mut m, 7.0, 0.95, high + 0.05, hd, name);
                 if l.build == School {
                     m.add(0, CLOCK, v3(-0.75, high * 1.0 + 1.35, hd), v3(0.75, high + 2.85, hd + 0.1), [0.0; 4], [s.trim, 0]);
@@ -841,7 +997,8 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
             m.cornice(Vec2::new(-w, lo.y), Vec2::new(w, hi.y), t - 0.1, 0.5, 0.35, 0);
             m.add(0, PANE, v3(-w + 0.3, t + 0.4, lo.y + 0.3), v3(w - 0.3, t + 0.4 + w * 0.55, hi.y - 0.3), [0.5, 0.5, 0.0, 0.0], [s.trim, 0]);
             m.add(0, CLOCK, v3(-1.7, top - 0.2, hd), v3(1.7, top + 3.2, hd + 0.2), [0.0; 4], [s.trim, 0]);
-            board(&mut m, w * 1.8, 1.2, high - 0.1, hd + 0.02, 49);
+            let name = pick(&mut m, TRAINS);
+            board(&mut m, w * 1.8, 1.2, high - 0.1, hd + 0.02, name);
             m.canopy(w, 3.6, high - 0.75, hd, s.trim);
         }
         Works => {
@@ -857,14 +1014,14 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
                 let c = colour(one(&mut m.d, &BRICKS[..4]));
                 m.thing(Kind::Stack, Vec2::new(hw * 0.6, -hd * 0.72), top - 1.0, 0.0, 1.0, c, 0);
             }
-            let name = pick(&mut m, 60, 2);
+            let name = pick(&mut m, MAKERS);
             board(&mut m, 9.0, 1.1, (top - 1.35).min(5.4), hd, name);
             m.door(hd, true);
         }
         Storage => {
             m.walls(lo, hi, foot, top);
             m.ridge(lo, hi, top, hd * 0.16, 0.0, 0.0, true);
-            let name = pick(&mut m, 58, 2);
+            let name = pick(&mut m, STORE);
             let c = sign_c(&mut m);
             let w = (hw * 0.3).min(4.6);
             m.sign(v3(-hw + 1.0, top - 1.9, hd), v3(-hw + 1.0 + 2.0 * w, top - 0.6, hd + 0.12), c, name, 0);
@@ -882,7 +1039,8 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
             let t = Vec2::new(hw - 3.6, hd - 5.4);
             m.block(0, v3(t.x, top, t.y), v3(hw - 0.26, top + 3.4, hd - 0.26), s.trim);
             let c = sign_c(&mut m);
-            m.sign(v3(hw - 3.4, top - 0.6, hd), v3(hw - 0.4, top + 2.9, hd + 0.2), c, 54, 0);
+            let name = pick(&mut m, CARS);
+            m.sign(v3(hw - 3.4, top - 0.6, hd), v3(hw - 0.4, top + 2.9, hd + 0.2), c, name, 0);
             for row in [-0.62f32, 0.62] {
                 for i in 0..((hw * 2.0 - 2.0) / 2.6) as u32 {
                     let p = Vec2::new(-hw + 2.2 + i as f32 * 2.6, row * hd);
@@ -921,6 +1079,110 @@ pub fn build(l: &Lot, n: u32, level: &Level, by: [f32; 4], names: u32) -> Made {
         }
     }
     m.o
+}
+
+// a house of the days before machines: storeys that stand out over the street, a steep roof, often with its gable to it, a chimney as wide as a bed
+fn of_old(m: &mut Maker, s: &Style, foot: f32) {
+    use Build::*;
+    let (l, high, num) = (m.l, m.l.high, m.l.storeys as f32);
+    let (hw, hd, top) = (l.half.0, l.half.1, high * num);
+    let (lo, hi) = (Vec2::new(-hw, -hd), Vec2::new(hw, hd));
+    let (timber, early) = (s.pat == TIMBER, l.year < 1785);
+    let grand = matches!(l.build, School | Hospital | Hotel | Office | Villa);
+    let work = matches!(l.build, Works | Storage);
+    // ---- walls. A timbered house often stands on a floor of stone
+    let out = if timber && num > 1.0 && !work && m.free(0, high) { [0.0, 0.22, 0.32][(m.d.next() * 2.99) as usize] } else { 0.0 };
+    let stone = if timber && num > 1.0 && m.d.next() < 0.45 { if m.d.next() < 0.6 { of(one(&mut m.d, &RUBBLES), RUBBLE) } else { s.wall } } else { 0 };
+    let mut z = hd;
+    if out > 0.0 || stone != 0 {
+        m.add(0, WALLS, v3(lo.x, foot, lo.y), v3(hi.x, high, hd), [0.0; 4], [stone, 0]);
+        for j in 1..l.storeys {
+            let y = j as f32 * high;
+            z += out;
+            m.walls(lo, Vec2::new(hi.x, z), y, y + high);
+            if out > 0.0 {
+                m.block(0, v3(lo.x, y - 0.04, z - 0.14), v3(hi.x, y + 0.17, z + 0.05), s.trim);
+                let n = (hw * 2.0 / 1.9).round().max(1.0);
+                for i in 0..=n as u32 {
+                    let x = (lo.x + 2.0 * hw * i as f32 / n).clamp(lo.x + 0.09, hi.x - 0.09);
+                    m.block(1, v3(x - 0.07, y - 0.34, z - out), v3(x + 0.07, y - 0.04, z - 0.03), s.trim);
+                }
+            }
+        }
+    } else {
+        m.walls(lo, hi, foot, top);
+        if grand {
+            m.cornice(lo, hi, top - 0.22, 0.22, 0.16, 1);
+        }
+    }
+    let hi = Vec2::new(hw, z);
+    // ---- the roof
+    let straw = s.roof >> 24 == THATCH;
+    let gable = !grand && hw < hd * 1.3 && hw < 6.2 && m.d.next() < if early { 0.55 } else { 0.18 };
+    let half = if gable { hw } else { (hd + z) * 0.5 };
+    let k = if straw { m.d.of(0.95, 1.12) } else if early { m.d.of(0.82, 1.10) } else { m.d.of(0.60, 0.85) };
+    let up = (half * k).min(if grand { 5.4 } else { 7.5 });
+    let alone = m.free(2, top) && m.free(3, top);
+    let hip = if grand { 1.0 } else if alone && !gable && m.d.next() < 0.35 { 0.5 } else { 0.0 };
+    m.ridge(lo, hi, top, up, if straw { 0.42 } else { 0.28 }, hip, !gable);
+    let mid = (z - hd) * 0.5;
+    if !gable {
+        // it stands where two rooms meet, or against the neighbour
+        let wide = if early { Vec2::new(0.52, 0.66) } else { Vec2::new(0.40, 0.55) };
+        let at = if alone && !grand { m.d.of(-0.3, 0.3) * hw } else { hw - wide.x - 0.04 - hip * up / k };
+        let over = m.d.of(0.7, 1.2);
+        m.chimney(Vec2::new(at, mid), top + up * 0.5, top + up + over, wide);
+        if hw > 6.0 && grand {
+            m.chimney(Vec2::new(-at, mid), top + up * 0.5, top + up + 0.9, wide);
+        }
+        let n = (hw / if grand { 2.6 } else { 2.2 }) as u32;
+        for i in 0..n {
+            let x = (i as f32 + 0.5) / n as f32 * 2.0 * hw - hw;
+            if !work && m.d.next() < if grand { 0.8 } else { 0.42 } && x.abs() < hw - hip * up / k - 0.8 && (x - at).abs() > 1.4 {
+                m.dormer(x, 0.52, top, z, up / (half + 0.01), mid + 0.2);
+            }
+        }
+    } else {
+        let x = if m.d.next() < 0.5 { -1.0 } else { 1.0 } * hw * 0.42;
+        let z = -hd * m.d.of(-0.1, 0.5);
+        m.chimney(Vec2::new(x, z), top + up * 0.35, top + up + 0.45, Vec2::new(0.50, 0.42));
+    }
+    // ---- what the house is
+    match l.build {
+        Shop | Mixed => m.shops(lo, Vec2::new(hw, hd)),
+        Hotel => {
+            // a bracket with the sign of the inn
+            let y = m.front;
+            let name = name_of(&mut m.d, HOTEL, y);
+            let x = 1.7;
+            m.sign(v3(x, high + 0.1, hd + 0.35), v3(x + 0.07, high + 0.85, hd + 1.65), [0.03, 0.045, 0.035], name, 0);
+            m.block(1, v3(x + 0.01, high + 0.92, hd), v3(x + 0.06, high + 0.98, hd + 1.75), of(IRON, 0));
+            m.sign(v3(-3.4, high - 0.02, hd), v3(3.4, high + 0.62, hd + 0.05), [0.03, 0.045, 0.035], name, 0);
+            m.porch(hd);
+        }
+        School | Hospital => {
+            let y = m.front;
+            let name = name_of(&mut m.d, if l.build == School { PUPILS } else { SICK }, y);
+            m.sign(v3(-1.9, 2.5, hd), v3(1.9, 2.98, hd + 0.05), [0.05, 0.045, 0.04], name, 1);
+            // a bell on the ridge
+            let y = top + up - 0.3;
+            m.block(0, v3(-0.75, y, mid - 0.75), v3(0.75, y + 1.5, mid + 0.75), s.trim);
+            m.add(0, ROOF, v3(-0.95, y + 1.5, mid - 0.95), v3(0.95, y + 2.9, mid + 0.95), [0.5; 4], [s.roof, 1]);
+        }
+        Works | Storage => {
+            let y = m.front;
+            let name = name_of(&mut m.d, if l.build == Works { MAKERS } else { STORE }, y);
+            let y = if num < 2.0 { 2.95 } else { high + 0.05 };
+            let c = one(&mut m.d, &[[0.10, 0.075, 0.05], [0.035, 0.04, 0.035], [0.36, 0.33, 0.27]]);
+            m.sign(v3(-1.5, y, z), v3(1.5, y + 0.45, z + 0.05), c, name, 1);
+            if num > 2.0 {
+                // a beam for the hoist
+                m.block(1, v3(-0.10, top - 0.5, z), v3(0.10, top - 0.28, z + 1.2), of(OAKS[1], WOOD));
+            }
+        }
+        _ => {}
+    }
+    m.door(hd, true);
 }
 
 // ---- all of them
@@ -980,7 +1242,7 @@ pub fn facades(c: &City, level: &Level, names: u32) -> Facades {
     let mut units: Vec<Vec<&worldsim::city::Unit>> = vec![vec![]; c.lots.len()];
     c.units.iter().for_each(|u| units[u.lot as usize].push(u));
     for (k, l) in c.lots.iter().enumerate() {
-        let mut m = build(l, k as u32, level, by[k], names);
+        let mut m = build(l, k as u32, level, by[k], names, c.year);
         m.house.id[1] = o.floors.len() as u32;
         let mut last = (o.units.len() as u32) << 8 | 1;
         if units[k].is_empty() {
@@ -1007,7 +1269,9 @@ pub fn facades(c: &City, level: &Level, names: u32) -> Facades {
     o
 }
 // how much of each home and business is lit at that hour, 0 .. 127, + 128 where a screen runs. Four to a word
-pub fn lights(l: &[Home], hour: f32) -> Vec<u32> {
+pub fn lights(l: &[Home], hour: f32, year: u16) -> Vec<u32> {
+    // (light was dear once: people went to bed with the sun and got up with it, and shops were shut and dark at night)
+    let dear = ((1930.0 - year as f32) / 100.0).clamp(0.0, 1.0);
     let one = |h: &Home| -> u32 {
         use Build::*;
         let d = |n: u32| share(mix32(h.key, n));
@@ -1016,8 +1280,10 @@ pub fn lights(l: &[Home], hour: f32) -> Vec<u32> {
         }
         let t = if hour < 5.0 { hour + 24.0 } else { hour };
         let v = if !h.shop {
-            let (up, bed, home) = (5.6 + 2.6 * d(1), 21.7 + 3.0 * d(2), 15.5 + 5.5 * d(4));
+            let (up, bed, home) = (5.6 - dear + (2.6 - dear) * d(1), 21.7 - 1.3 * dear + (3.0 - 1.4 * dear) * d(2), 15.5 + (5.5 - 2.5 * dear) * d(4));
             if t >= home && t < bed || (up..up + 1.6).contains(&hour) { 0.28 + 0.5 * d(5) } else if d(6) < 0.05 { 0.15 } else { 0.0 }
+        } else if dear > 0.5 && !(6.0..20.0 + 1.5 * d(1)).contains(&hour) && !matches!(h.build, Hotel | Hospital | Leisure | Works) {
+            0.0
         } else {
             match h.build {
                 Tower | Office => { let end = 17.0 + 3.5 * d(1) * d(2) + 3.0 * (d(3) < 0.12) as u32 as f32; if (7.0 + d(4)..end).contains(&hour) { 0.95 } else if d(5) < 0.07 { 0.5 } else { 0.03 } }
@@ -1032,7 +1298,7 @@ pub fn lights(l: &[Home], hour: f32) -> Vec<u32> {
                 _ => if (8.0..18.5 + 5.0 * d(1) * d(2)).contains(&hour) { 1.0 } else if d(3) < 0.5 { 0.45 } else { 0.08 },
             }
         };
-        let tv = !h.shop && t > 18.5 && v > 0.2 && d(7) < 0.5;
+        let tv = !h.shop && t > 18.5 && v > 0.2 && d(7) < ((year as f32 - 1953.0) / 30.0).clamp(0.0, 0.5);
         (v * 127.0) as u32 | (tv as u32) << 7
     };
     l.chunks(4).map(|c| c.iter().enumerate().fold(0, |w, (k, h)| w | one(h) << (8 * k))).collect()
@@ -1050,11 +1316,21 @@ mod tests {
         for b in Build::ALL {
             let l = c.lots.iter().find(|l| l.build == *b).unwrap();
             let mut looks = std::collections::HashSet::new();
-            for year in [1840, 1890, 1911, 1930, 1955, 1974, 1995, 2020] {
+            for (year, now) in [(1740, 1800), (1740, 2026), (1790, 1800), (1840, 1900), (1890, 1900), (1890, 2026), (1911, 1960), (1930, 1960), (1955, 1960), (1974, 2026), (1995, 2026), (2020, 2026)] {
                 for key in 0..12u32 {
-                    let l = Lot { year, key: worldsim::grid::hash(key * 77 + year as u32), ..l.clone() };
-                    let m = build(&l, 5, &level, [0.0; 4], 0);
+                    let l = Lot { year, key: worldsim::grid::hash(key * 77 + year as u32), storeys: if year < 1850 { l.storeys.min(4) } else { l.storeys }, ..l.clone() };
+                    let m = build(&l, 5, &level, [0.0; 4], 0, now);
                     let h = m.house;
+                    // nothing before its time
+                    for (k, _) in &m.things {
+                        let from = match k { Kind::Cooler => 1955, Kind::Dish => 1987, Kind::Mast => 1948, _ => 0 };
+                        assert!(now > from || *b == Build::Tower, "{b:?} of {year} has a {k:?} in {now}");
+                    }
+                    for p in m.main.iter().chain(&m.near).filter(|p| p.tag >> 20 & 255 == SIGN) {
+                        let s = SIGNS[(p.what[1] & 0xffff) as usize];
+                        assert!(s.3 == 9999 || s.2 <= now && now < s.3 + 130, "{} in {now}", s.1);
+                        assert!(p.what[1] >> 16 == sign_of(h.done_up() as u16) && (now > 1931 || p.what[1] >> 16 < 2), "neon in {now}");
+                    }
                     looks.insert((h.id[2], h.col[0], m.main.len()));
                     most = (most.0.max(m.main.len()), most.1.max(m.near.len()));
                     let high = l.storeys as f32 * l.high;
@@ -1114,11 +1390,15 @@ mod tests {
         let c = City::sample();
         let f = facades(&c, &Level::flat(), 0);
         let on = |hour: f32| {
-            let l = lights(&f.units, hour);
+            let l = lights(&f.units, hour, 2026);
             let v: Vec<bool> = f.units.iter().enumerate().filter(|(_, u)| !u.shop).map(|(k, _)| l[k / 4] >> (8 * (k % 4)) & 127 > 20).collect();
             v.iter().filter(|v| **v).count() as f32 / v.len() as f32
         };
         println!("lit at 20: {:.2}, at 23: {:.2}, at 3: {:.2}, at 7: {:.2}, at 12: {:.2}", on(20.0), on(23.0), on(3.0), on(7.0), on(12.0));
         assert!(on(20.0) > 0.6 && on(3.0) < 0.12 && on(23.0) < on(20.0) && on(12.0) < 0.12);
+        // (in the old days they went earlier, and no screen flickered)
+        let old = lights(&f.units, 22.6, 1800);
+        assert!(f.units.iter().enumerate().filter(|u| !u.1.shop).filter(|(k, _)| old[k / 4] >> (8 * (k % 4)) & 127 > 20).count() * 3 < f.units.iter().filter(|u| !u.shop).count());
+        assert!(old.iter().all(|w| w & 0x8080_8080 == 0));
     }
 }

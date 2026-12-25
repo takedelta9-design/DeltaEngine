@@ -146,6 +146,8 @@ pub struct Laid {
     pub zebra: [f32; 2], // how wide the crossing for walkers is at each end; 0: there is none
     pub lights: [bool; 2],
 }
+pub const STRIPES: u16 = 1950; // the year from which they are painted; before, people cross where they like
+pub const LIGHTS: u16 = 1928;
 pub const ZEBRA_OFF: f32 = 0.7; // from the end of a crossing of streets to the first stripe
 impl Laid {
     // where people cross at that end, from .. to
@@ -196,6 +198,23 @@ pub fn along(s: &Street, v: f32) -> (Vec2, Vec2, f32) {
 pub fn place(s: &Street, u: f32, v: f32) -> Vec2 {
     let (p, d, k) = along(s, v);
     p + right(d) * (u * k)
+}
+// What a street is paved with. The best of its time lies where most people go, the lanes get it a lifetime later, and every street has its own turn
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(u8)]
+pub enum Paving { Earth, Cobbles, Setts, Asphalt }
+pub fn paving(s: &Street, year: u16) -> Paving {
+    let turn = worldsim::grid::hash(s.name ^ 0x9a7e);
+    let from = match s.class {
+        Class::Motorway => [0, 0, 0],
+        Class::Avenue => [0, 1795, 1893],
+        Class::Street => [1755, 1835, 1912],
+        // (some lanes of the old town keep their setts for good)
+        Class::Lane => [1790, 1868, if turn >> 8 & 7 < 5 { 9999 } else { 1935 }],
+        Class::Footway => [1700, 1850, 9999],
+    };
+    let old = year.saturating_sub((turn % 40) as u16);
+    [Paving::Asphalt, Paving::Setts, Paving::Cobbles].into_iter().find(|p| old >= from[*p as usize - 1]).unwrap_or(Paving::Earth)
 }
 // how wide the strip beside each kerb is where cars stand
 pub const PARKED: f32 = 2.15;
@@ -356,10 +375,10 @@ pub fn plan(c: &City, level: &Level) -> Plan {
             if a.end == 0 { o.from = t } else { o.to = o.long - t }
             // people cross where streets meet, and where it is worth a light
             let lights = c.nodes[n].lights;
-            if l.len() > 2 && s.class != Class::Motorway && s.pave > 0.5 && a.long > 30.0 && (lights || s.class != Class::Avenue) {
+            if c.year >= STRIPES && l.len() > 2 && s.class != Class::Motorway && s.pave > 0.5 && a.long > 30.0 && (lights || s.class != Class::Avenue) {
                 o.zebra[a.end] = if s.class == Class::Avenue { 4.0 } else { 3.0 };
             }
-            if lights && l.len() > 2 {
+            if lights && c.year >= LIGHTS && l.len() > 2 {
                 o.lights[a.end] = true;
                 signals.push(Signal { node: n as u32, street: a.street as u32, end: a.end as u8, phase: phase(l[0].d, a.d) });
             }
@@ -461,7 +480,8 @@ impl Plan {
     }
     // what lies between the ends of streets that meet
     fn crossing(&mut self, c: &City, arms: &[Arm], level: &Level) {
-        let Some(first) = arms.first() else { return };
+        // (it looks like the widest of them)
+        let Some(first) = arms.iter().max_by(|a, b| a.half.total_cmp(&b.half)) else { return };
         let path = c.streets[first.street].class == Class::Footway;
         let id = (first.street as u32) << 8;
         let top = if path { UP } else { 0.0 };
@@ -628,12 +648,12 @@ pub struct Told {
     pub c: [u32; 4],
     pub d: [f32; 4],
 }
-// a street: half, pave, from, to | how wide a lane is, where the directions part, the crossings for walkers | class, lanes, parks and lights, key | stop lines
-pub fn told_street(s: &Street, l: &Laid, k: u32) -> Told {
+// a street: half, pave, from, to | how wide a lane is, where the directions part, the crossings for walkers | class, lanes, parks, lights and paving, key | stop lines
+pub fn told_street(s: &Street, l: &Laid, k: u32, year: u16) -> Told {
     Told {
         a: [s.half, s.pave, l.from, l.to],
         b: [lane(s), parting(s), l.zebra[0], l.zebra[1]],
-        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, s.parks as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2, worldsim::grid::hash(k ^ 0x51ee)],
+        c: [s.class as u32, s.lanes[0] as u32 | (s.lanes[1] as u32) << 8, s.parks as u32 | (l.lights[0] as u32) << 1 | (l.lights[1] as u32) << 2 | (paving(s, year) as u32) << 3, worldsim::grid::hash(k ^ 0x51ee)],
         d: [l.stop(0), l.stop(1), 0.0, 0.0],
     }
 }
@@ -644,11 +664,15 @@ pub const G_TAR: u32 = 2;
 pub const G_CONCRETE: u32 = 3;
 pub const G_GARDEN: u32 = 4;
 pub const G_SETTS: u32 = 5;
-pub fn told_yard(l: &Lot) -> Told {
+pub const G_EARTH: u32 = 6;
+pub fn told_yard(l: &Lot, year: u16) -> Told {
     use Build::*;
     let cover = match l.build {
         Villa => G_GARDEN,
-        Terrace => if l.year < 1900 { G_SETTS } else { G_GARDEN },
+        // (poor people keep hens and hang their washing on trodden earth)
+        Terrace | Works | Storage | Market | School if year < 1840 => G_EARTH,
+        Tower | Office | Hotel | Mall | Civic | Station | Leisure | Works | Storage | CarPark | Market | School | Mixed | Shop if year < 1915 => G_SETTS,
+        Terrace => if l.year < 1900 { if year < 1900 && l.key & 3 == 0 { G_EARTH } else { G_SETTS } } else { G_GARDEN },
         Flats | Hospital => G_LAWN,
         Tower | Office | Hotel | Mall | Civic | Station | Leisure => G_FLAGS,
         Works | Storage | CarPark | Market | School => G_TAR,

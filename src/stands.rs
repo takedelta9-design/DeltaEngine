@@ -57,6 +57,71 @@ fn paint(d: &mut Dice) -> u32 {
     let mut n = d.next() * PAINTS.iter().map(|p| p.1).sum::<u32>() as f32;
     colour(PAINTS.iter().find(|p| { n -= p.1 as f32; n < 0.0 }).map_or(PAINTS[0].0, |p| p.0))
 }
+// a place where a car may stand: beside the kerb, or on the yard of a building. The marks on the ground are drawn at the same places
+#[derive(Clone, Copy, Debug)]
+pub struct Bay {
+    pub at: Vec2,
+    pub y: f32,    // of the ground there
+    pub way: Vec2, // where whoever stands there looks
+    pub of: BayOf,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum BayOf {
+    Street { street: u32, along: f32, right: bool },
+    Lot(u32),
+}
+pub const BAY: f32 = 5.9; // how long one at the kerb is
+const BAY_WIDE: f32 = 2.6; // and how wide one on a yard
+// all bays of a city, the same ones in the same order every time
+pub fn bays(c: &City, p: &Plan, level: &Level) -> Vec<Bay> {
+    let mut o = vec![];
+    for (k, s) in c.streets.iter().enumerate().filter(|s| s.1.parks) {
+        let l = &p.laid[k];
+        for i in 1..((l.to - l.from) / BAY).max(0.0) as usize {
+            let v = l.from + i as f32 * BAY;
+            if v < l.stop(0) + 4.0 + BAY * 0.5 || v > l.stop(1) - 4.0 - BAY * 0.5 {
+                continue;
+            }
+            let (m, way, _) = along(s, v);
+            for x in [1.0f32, -1.0] {
+                let u = s.half - PARKED * 0.5;
+                let q = m + right(way) * (u * x);
+                o.push(Bay { at: q, y: on_road(s, u) + level.at(q), way: way * x, of: BayOf::Street { street: k as u32, along: v, right: x > 0.0 } });
+            }
+        }
+    }
+    c.lots.iter().enumerate().for_each(|(k, l)| o.extend(yard_bays(k as u32, l, level)));
+    o
+}
+fn yard_bays(k: u32, l: &worldsim::city::Lot, level: &Level) -> Vec<Bay> {
+    let room = l.yard.1 - l.half.1;
+    if streets::told_yard(l).c[0] != streets::G_TAR || room <= 5.5 {
+        return vec![];
+    }
+    let (s, c) = l.way.sin_cos();
+    let n = ((l.yard.0 - 1.4) / BAY_WIDE) as i32;
+    (-n..=n).map(|i| {
+        let q = Vec2::new(i as f32 * BAY_WIDE, l.yard.1 - 2.75);
+        let at = v2(l.at) + Vec2::new(c * q.x - s * q.y, s * q.x + c * q.y);
+        Bay { at, y: level.at(at) + UP, way: Vec2::new(-s, c), of: BayOf::Lot(k) }
+    }).collect()
+}
+// (until the cars of the city are its people's own: these shapes are of today)
+fn standing_cars(o: &mut Stands, c: &City, p: &Plan, level: &Level) {
+    for (i, b) in bays(c, p, level).iter().enumerate().filter(|_| c.year >= 1965) {
+        let mut d = Dice(hash(0xca25 ^ i as u32));
+        let street = matches!(b.of, BayOf::Street { .. });
+        if d.next() > if street { 0.80 } else { 0.62 } {
+            continue;
+        }
+        let (kind, col) = some_car(&mut d);
+        let way = if street || d.next() < 0.75 { b.way } else { -b.way };
+        // (close to the kerb, never quite in the middle)
+        let off = if street { (PARKED * 0.5 - 0.16 - crate::kit::footprint(kind).x - d.of(0.0, 0.16)).max(0.0) } else { d.of(-0.12, 0.12) };
+        let q = b.at + right(way) * off + way * d.of(-0.3, 0.3);
+        o.put(kind, q, b.y, facing(way) + d.of(-0.018, 0.018), 1.0, col, (d.next() * 65535.0) as u32, 0);
+    }
+}
 fn some_car(d: &mut Dice) -> (Kind, u32) {
     let k = match (d.next() * 100.0) as u32 { 0..=29 => Kind::Hatch, 30..=50 => Kind::Saloon, 51..=64 => Kind::Estate, 65..=87 => Kind::Offroad, 88..=95 => Kind::Van, _ => Kind::Taxi };
     let c = match k { Kind::Taxi => colour([0.70, 0.43, 0.02]), Kind::Van if d.next() < 0.7 => colour([0.62, 0.62, 0.61]), _ => paint(d) };
@@ -248,21 +313,6 @@ fn street(o: &mut Stands, c: &City, k: usize, l: &Laid, doors: &[(f32, f32)], le
                 put(o, &mut side, Kind::Bollard, a + (i as f32 + 0.5) * 3.2, 0.3, 0.15, 0.0, 1.0, 0, 0);
             }
         }
-        // ---- cars in the bays that are painted beside the kerb
-        if s.parks {
-            for i in 1..((l.to - l.from) / 5.9) as usize {
-                let v = l.from + i as f32 * 5.9;
-                if v < l.stop(0) + 4.0 + 2.9 || v > l.stop(1) - 4.0 - 2.9 || d.next() > 0.80 {
-                    continue;
-                }
-                let (kind, col) = some_car(&mut d);
-                let (p, way, _) = along(s, v + d.of(-0.32, 0.32));
-                let half = crate::kit::footprint(kind);
-                let u = s.half - 0.16 - half.x - d.of(0.0, 0.16);
-                let q = p + right(way) * (u * x);
-                o.put(kind, q, on_road(s, u) + level.at(q), facing(way * x) + d.of(-0.018, 0.018), 1.0, col, (d.next() * 65535.0) as u32, 0);
-            }
-        }
     }
     debug_assert!(PARKED * 2.0 + lane(s) > 0.0);
 }
@@ -427,7 +477,7 @@ fn area(o: &mut Stands, a: &worldsim::city::Area, k: u32, level: &Level) {
         Ground::Water | Ground::Rail => {}
     }
 }
-// the ground of a building: trees on a lawn, cars in the places that are painted on a yard
+// the ground of a building: trees on a lawn
 fn yard(o: &mut Stands, l: &worldsim::city::Lot, level: &Level) {
     let t = streets::told_yard(l);
     let (s, c) = l.way.sin_cos();
@@ -451,19 +501,6 @@ fn yard(o: &mut Stands, l: &worldsim::city::Lot, level: &Level) {
             let (p, r) = (back(q), d.next());
             let kind = if small { Kind::Tree2 } else { crate::kit::TREES[(d.next() * 3.0) as usize] };
             o.put(kind, p, level.at(p) + UP - 0.03, r * 6.28, if small { d.of(0.42, 0.66) } else { d.of(0.65, 1.0) }, colour([r, 0.0, 0.0]), (d.next() * 65535.0) as u32, 0);
-        }
-    }
-    let room = yard.y - build.y;
-    if t.c[0] == streets::G_TAR && room > 5.5 {
-        let n = ((yard.x - 1.4) / 2.6) as i32;
-        for i in -n..=n {
-            if d.next() < 0.62 {
-                let (kind, col) = some_car(&mut d);
-                let q = Vec2::new(i as f32 * 2.6 + d.of(-0.12, 0.12), build.y + room - 2.75 + d.of(-0.25, 0.15));
-                let p = back(q);
-                let way = Vec2::new(-s, c) * if d.next() < 0.75 { 1.0 } else { -1.0 };
-                o.put(kind, p, level.at(p) + UP, facing(way) + d.of(-0.02, 0.02), 1.0, col, (d.next() * 65535.0) as u32, 0);
-            }
         }
     }
 }
