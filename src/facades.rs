@@ -106,7 +106,7 @@ pub const SIGNS: &[(u8, &str, u16, u16, Option<Wares>)] = &[
     (SHOP, "Draper", 0, 1955, Some(Wares::Cloth)), (SHOP, "Ironmonger", 0, 1965, Some(Wares::Tools)), (SHOP, "Apothecary", 0, 1890, Some(Wares::Cure)), (SHOP, "Hatter", 0, 1945, Some(Wares::Cloth)),
     (SHOP, "Tallow & Soap", 0, 1870, Some(Wares::Light)), (SHOP, "Bookseller", 0, 1940, Some(Wares::Papers)), (SHOP, "Tailor", 0, 9999, Some(Wares::Cloth)), (SHOP, "Wine & Spirits", 0, 1972, Some(Wares::Drink)),
     (SHOP, "Coffee House", 0, 1890, Some(Wares::Table)), (SHOP, "Grocer", 0, 1975, Some(Wares::Food)), (SHOP, "General Store", 0, 1986, Some(Wares::Mixed)), (SHOP, "Haberdasher", 1780, 1960, Some(Wares::Cloth)),
-    (SHOP, "Tobacconist", 0, 1990, Some(Wares::News)), (SHOP, "Dairy", 0, 1965, Some(Wares::Dairy)), (SHOP, "Bank", 1830, 9999, Some(Wares::Desk)), (SHOP, "Corner Bakery", 1935, 9999, Some(Wares::Bread)),
+    (SHOP, "Tobacconist", 1780, 1990, Some(Wares::News)), (SHOP, "Dairy", 0, 1965, Some(Wares::Dairy)), (SHOP, "Bank", 1830, 9999, Some(Wares::Desk)), (SHOP, "Corner Bakery", 1935, 9999, Some(Wares::Bread)),
     (SHOP, "Blue Door Café", 1925, 9999, Some(Wares::Table)), (SHOP, "Paper & Ink", 1900, 9999, Some(Wares::Papers)), (SHOP, "Pharmacy", 1890, 9999, Some(Wares::Cure)), (SHOP, "Hardware", 1950, 9999, Some(Wares::Tools)),
     (SHOP, "Milk Bar", 1936, 1975, Some(Wares::Table)), (SHOP, "Green Grocer", 1930, 9999, Some(Wares::Food)), (SHOP, "Wine & Cheese", 1965, 9999, Some(Wares::Drink)), (SHOP, "Books", 1935, 9999, Some(Wares::Papers)),
     (SHOP, "Tea Room", 1890, 9999, Some(Wares::Table)), (SHOP, "Fabrics", 1920, 9999, Some(Wares::Cloth)), (SHOP, "Travel", 1935, 2012, Some(Wares::Desk)), (SHOP, "Estate Agent", 1925, 9999, Some(Wares::Desk)),

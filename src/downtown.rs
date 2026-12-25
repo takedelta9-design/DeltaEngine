@@ -122,8 +122,8 @@ impl Town {
         let org = at + mid;
         let level = Level::of(&city, move |p| world::land_abs(org.x + p.x as f64, org.y + p.y as f64));
         let plan = streets::plan(&city, &level);
-        let mut stands = stands::stands(&city, &plan, &level);
         let mut walls = facades::facades(&city, &level, (city.names.len() + stands::ADS.len()) as u32, sells);
+        let mut stands = stands::stands(&city, &plan, &walls.shops, &level);
         stands.all.append(&mut walls.things);
         stands.lamps.append(&mut walls.lamps);
         let ground = Feet::of(&plan.mesh, |t| streets::carries(&city, t));

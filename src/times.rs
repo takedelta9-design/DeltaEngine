@@ -308,7 +308,11 @@ mod tests {
             for w in [Bread, Meat, Dairy, Food, Cloth, Cure, Tools, Light, Drink, Papers, News, Mixed, Table, Desk] {
                 let l: Vec<f32> = all.iter().filter(|m| !m.furniture() && stores::sells(w, m)).map(|m| m.share(year)).filter(|s| *s > 0.0).collect();
                 let sign = year == ANY || w == Light || crate::facades::SIGNS.iter().any(|s| s.0 == crate::facades::SHOP && (s.2..s.3).contains(&year) && s.4 == Some(w));
-                assert!(sign, "{year}: no shop has a sign for {w:?}");
+                // (no news, tobacco or banks in the oldest towns: nobody has such a shop there)
+                assert!(sign || matches!(w, News | Desk) && year < 1830, "{year}: no shop has a sign for {w:?}");
+                if !sign {
+                    continue;
+                }
                 // (a bookseller has books, of which the library has one)
                 assert!(l.len() >= if w == Papers { 1 } else { 2 } && l.iter().any(|s| *s >= 0.5), "{year}: {w:?} has {} things to sell", l.len());
             }
