@@ -1372,6 +1372,11 @@ impl Folk {
             let (Some(d), false) = (d, out) else {
                 if !f.talk {
                     gone.push((n.id, f.who));
+                    // (they are elsewhere than the plan of their day says, on some stairs or at the far end of a walk. Made again at once, over and over,
+                    // they took the turn of everybody else)
+                    if !f.deed.shut() {
+                        self.waits.insert(f.who, 16.0);
+                    }
                 }
                 continue;
             };
@@ -2367,7 +2372,7 @@ mod tests {
         let place = ask("PLACE", biggest(&b) as f32) as usize;
         let mid = DVec2::new(b.places[place].at.0 as f64, b.places[place].at.1 as f64);
         // before a house near the middle
-        let s = w.solids.iter().filter(|s| s.inner.is_some()).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
+        let s = w.solids.iter().filter(|s| s.inner.is_some() && w.flat(s.k).is_none()).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
         let door = paths::door(inside::make(s.k).unwrap()).unwrap().1;
         crate::world::set_org(crate::world::org_near(s.at));
         let at = world::to_local2(s.at + s.turn(door * 1.1).as_dvec2());

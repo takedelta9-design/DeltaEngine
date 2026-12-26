@@ -16,6 +16,8 @@ pub struct Made {
     lo: Vec3,
     hi: Vec3,
 }
+// (the floors of two rooms meet under the door between them, but for the last digit)
+pub const SEAM: f32 = 0.002;
 impl Made {
     pub fn new(plan: Plan) -> Made {
         let solid: Vec<(Vec3, Vec3)> = plan.parts.iter().filter(|p| p.stuff != houses::CLOTH && p.stuff != houses::RAIL).map(|p| (p.lo, p.hi)).chain(plan.solid.iter().copied()).collect();
@@ -27,8 +29,6 @@ impl Made {
         if p.x < self.lo.x || p.x > self.hi.x || p.y < self.lo.z || p.y > self.hi.z {
             return None;
         }
-        // (the floors of two rooms meet under the door between them, but for the last digit)
-        const SEAM: f32 = 0.002;
         self.solid.iter().filter(|b| b.1.y <= most && p.x >= b.0.x - SEAM && p.x <= b.1.x + SEAM && p.y >= b.0.z - SEAM && p.y <= b.1.z + SEAM).map(|b| b.1.y).max_by(f32::total_cmp)
     }
     pub fn out(&self, p: Vec2, y: f32, r: f32, tall: f32, step: f32) -> Vec2 {

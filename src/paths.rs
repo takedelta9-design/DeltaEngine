@@ -4,7 +4,7 @@ use crate::houses::Gate;
 use crate::inside::{self, Made};
 use crate::towns::{self, Solid};
 use crate::world;
-use glam::{DVec2, Vec2};
+use glam::{DVec2, Vec2, Vec3};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,17 +29,30 @@ impl Floor {
         let lo = -half;
         let n = ((half.x * 2.0 / CELL) as usize + 1, (half.y * 2.0 / CELL) as usize + 1);
         let y = storey as f32 * high;
-        let free = |p: Vec2, r: f32| m.out(p, y, r, 1.7, 0.10) == Vec2::ZERO;
+        // Each thing marks the cells it reaches: a hall of 70 m asked cell by cell took seconds, and the whole town waited for it.
+        // The same as `Made::top` and `Made::out` say of every cell
         let mut cost = vec![0; n.0 * n.1];
-        for j in 0..n.1 {
-            for i in 0..n.0 {
-                let p = lo + Vec2::new(i as f32, j as f32) * CELL;
-                let stands = m.top(p, y + 0.12).is_some_and(|t| t > y - 0.06);
-                if stands && p.abs().cmplt(half - 0.3).all() && free(p, ROUND) {
-                    cost[j * n.0 + i] = if free(p, 0.42) { 2 } else { 3 };
+        let mut cells = |a: Vec2, b: Vec2, r: f32, f: &dyn Fn(Vec2, &mut u8)| {
+            let (c, e) = ((a - r - lo) / CELL, (b + r - lo) / CELL);
+            for j in c.y.floor().max(0.0) as usize..((e.y.ceil() + 1.0).max(0.0) as usize).min(n.1) {
+                for i in c.x.floor().max(0.0) as usize..((e.x.ceil() + 1.0).max(0.0) as usize).min(n.0) {
+                    f(lo + Vec2::new(i as f32, j as f32) * CELL, &mut cost[j * n.0 + i]);
                 }
             }
+        };
+        let flat = |b: &(Vec3, Vec3)| (Vec2::new(b.0.x, b.0.z), Vec2::new(b.1.x, b.1.z));
+        for b in m.solid.iter().filter(|b| b.1.y <= y + 0.12 && b.1.y > y - 0.06) {
+            let (a, e) = flat(b);
+            cells(a, e, inside::SEAM, &|p, c| if p.cmpge(a - inside::SEAM).all() && p.cmple(e + inside::SEAM).all() && p.abs().cmplt(half - 0.3).all() { *c = 2 });
         }
+        for b in m.solid.iter().filter(|b| b.1.y > y + 0.10 && b.0.y < y + 1.7) {
+            let (a, e) = flat(b);
+            cells(a, e, 0.42, &|p, c| {
+                let l = p.distance(p.clamp(a, e));
+                *c = if l < ROUND { 9 } else if l < 0.42 && *c == 2 { 3 } else { *c }; // (9: nobody fits there)
+            });
+        }
+        cost.iter_mut().filter(|c| **c == 9).for_each(|c| *c = 0);
         let mut f = Floor { lo, n, cost };
         // (whoever squeezes between two pieces of furniture gets through as well, if there is no other way)
         let from: Vec<Vec2> = if storey == 0 { door(m).map(|d| d.0).into_iter().collect() } else { vec![] }
