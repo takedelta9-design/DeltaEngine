@@ -365,6 +365,8 @@ pub(in crate::people) fn gone_on(a: &Book, b: &Book) -> bool {
         let mut there: HashMap<(i32, u32, &str), i32> = HashMap::new();
         l.told.iter().filter(|h| h.who != NONE).for_each(|h| *there.entry((h.day, h.who, &l.texts[h.text as usize])).or_default() += 1);
         for h in k.told.iter().filter(|h| h.who != NONE) {
+            // (how it went for those who live from gambling and the like is worked out when the year is over, by how everything stands then)
+            if crate::people::doings::cards::ways().all.iter().any(|w| w.says == k.texts[h.text as usize]) { continue }
             let n = there.entry((h.day, h.who, &k.texts[h.text as usize])).or_default();
             *n -= 1;
             if *n < 0 && !forgets { no("something else has happened", format!("{}, day {}: {}", b.name(h.who), h.day, k.texts[h.text as usize])) }

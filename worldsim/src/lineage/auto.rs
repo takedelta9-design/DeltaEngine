@@ -6,12 +6,12 @@ use super::*;
 use crate::people::trades::TRADES;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Ways { family: bool, careful: bool, business: bool, houses: bool }
+pub(super) struct Ways { family: bool, careful: bool, business: bool, houses: bool, steals: bool, side: u32 }
 impl Ways {
     // one of all there are
     pub(super) fn of(k: u32) -> Ways {
         let b = |i: u32| hash(k.wrapping_mul(0x9E37_79B9) ^ i.wrapping_mul(7919)) % 100;
-        Ways { family: b(1) < 72, careful: b(2) < 60, business: b(3) < 55, houses: b(4) < 60 }
+        Ways { family: b(1) < 72, careful: b(2) < 60, business: b(3) < 55, houses: b(4) < 60, steals: b(5) < 30, side: crate::people::doings::cards::key(["burglary", "robbery", "trade with a cart", "untaxed spirits"][b(6) as usize % 4]) }
     }
 }
 impl Sim<'_> {
@@ -68,9 +68,15 @@ impl Sim<'_> {
                 on(90, Buys(h));
                 on(100, Moves(h));
             }
-        } else if w.houses && q.purse > 1.5 && a < 75.0 {
-            if let Some((_, h)) = cheap(q.purse * 0.7, false) { on(120, Buys(h)) }
         }
+        if w.business && !leads && q.purse > 0.2 && self.in_debt(p) == 0.0 && !w.careful {
+            if let Some(x) = near.iter().copied().filter(|x| self.all[*x as usize].purse > 1.0).max_by(|a, b| tie(*a).total_cmp(&tie(*b)).then(b.cmp(a))) { on(30, Borrows(Side::Person(x), 0.4)) }
+        }
+        if !near.is_empty() && !w.steals { on(250, Helps(near[d.below(near.len())])) }
+        // ---- and what they do every year, like everybody whose time passes
+        let own = mine == p || mine == q.partner && mine != NONE;
+        let h = Habits { money: if w.houses && own && a < 75.0 { Money::Houses } else if leads && w.business { Money::Business } else { Money::Purse }, side: if w.steals { w.side } else { 0 }, ..Habits::default() };
+        o.extend(self.by_habit(p, h, start, start + YEAR));
         o
     }
 }
@@ -90,13 +96,14 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
     let begun = |p: u32| line.lives.iter().rev().find(|l| l.who == p).is_some_and(|l| l.from < day);
     no(l.held.len() != line.now.iter().filter(|n| matches!(n, Now::Plays(p) if begun(*p))).count(), format!("{} are played, but {:?}", l.held.len(), line.now));
     no(l.odd > then.may_be_odd(), format!("{} came from nowhere or went nowhere", l.odd));
+    no(then.ledger.odd > was.ledger.odd, "the money of the year does not add up".into());
     for (what, n) in then.homes_wrong().into_iter().filter(|w| w.1 > 0) {
         no(was.homes_wrong().iter().all(|w| w.0 != what || w.1 < n), format!("{what}: {n}"));
     }
     for e in l.ends.iter().filter(|e| e.day >= then.now()) {
         let q = &then.all[e.who as usize];
         no(q.died != e.day, format!("{} died on another day", e.who));
-        no(q.purse != 0.0 || !q.owns.is_empty(), format!("{} still has something", e.who));
+        no(q.purse != 0.0 || !q.owns.is_empty() || l.debts.iter().any(|d| d.who == e.who) || then.trade.loans.iter().any(|l| l.who == e.who) || then.trade.parts.iter().any(|x| x.who == e.who), format!("{} still has something", e.who));
         no(e.next != NONE && then.all[e.next as usize].died <= e.day, format!("{} comes after them and is dead", e.next));
         no(line.lives.iter().filter(|x| x.who == e.who).count() > 1, format!("{} was played twice", e.who));
     }
@@ -105,6 +112,7 @@ pub(super) fn wrong(line: &Line, was: &Sim, then: &Sim) -> Vec<String> {
         no(then.age(x.who, x.from) < AGE as f32, format!("life {k} began too early"));
     }
     for t in &l.trust { no(then.all[t.1 as usize].died != ALIVE, format!("business {} is kept for somebody dead", t.0)) }
+    for d in &l.debts { no(!d.much.is_finite() || d.much < 0.0, format!("{} owes {}", d.who, d.much)) }
     no(then.living.iter().any(|p| then.homes[then.all[*p as usize].home as usize].to != ALIVE), "somebody lives in a house that is gone".into());
     no(then.living.iter().any(|p| { let q = &then.all[*p as usize]; q.partner != NONE && then.all[q.partner as usize].partner != *p }), "somebody is married to somebody who is not".into());
     no(then.living.iter().any(|p| { let q = &then.all[*p as usize]; q.job != NONE && !then.firms[q.job as usize].staff.contains(p) }), "somebody works where nobody knows them".into());

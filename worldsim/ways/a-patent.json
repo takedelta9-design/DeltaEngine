@@ -1,0 +1,28 @@
+{
+  "way": "a patent",
+  "about": "Has thought of something nobody has made before, and lets others pay for making it. Most of what is thought of nobody wants.",
+  "kin": "patents",
+  "years": [110, 999],
+  "age": [20, 75],
+  "rate": 0.0004,
+  "more": [
+    { "if": "person.curious", "from": 0.4, "to": 0.95, "times": 8 },
+    { "if": "person.is/engineer", "from": 0, "to": 1, "times": 8 },
+    { "if": "person.is/smith", "from": 0, "to": 1, "times": 3 },
+    { "if": "person.is/founder", "from": 0, "to": 1, "times": 4 },
+    { "if": "person.is/mechanic", "from": 0, "to": 1, "times": 3 },
+    { "if": "person.is/programmer", "from": 0, "to": 1, "times": 6 },
+    { "if": "person.is/fitter", "from": 0, "to": 1, "times": 2 }
+  ],
+  "stays": 0.88,
+  "learns": 0.15,
+  "stake": [0.1, 0.5],
+  "from": "abroad",
+  "earns": [0.0, 9.0],
+  "room": 0.5,
+  "works": 0.25,
+  "loses": 0.1,
+  "lost": 0.4,
+  "good": "thought of something, and now others pay to make it",
+  "bad": "had an idea, and somebody else was quicker with it"
+}

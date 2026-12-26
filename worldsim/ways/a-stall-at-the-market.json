@@ -1,0 +1,21 @@
+{
+  "way": "a stall at the market",
+  "about": "Two days a week behind a table of their own, beside the work or instead of it.",
+  "kin": "trade",
+  "years": [2, 999],
+  "rate": 0.0012,
+  "more": [
+    { "if": "person.warm", "from": 0.2, "to": 0.8, "times": 1.8 },
+    { "if": "person.purse", "from": 3, "to": 0.2, "times": 2 }
+  ],
+  "stays": 0.8,
+  "learns": 0.15,
+  "stake": [0.03, 0.1],
+  "from": "buyers",
+  "earns": [0.03, 0.4],
+  "room": 6,
+  "loses": 0.05,
+  "lost": 0.8,
+  "good": "sold more at the market than ever before",
+  "bad": "stood at the market for nothing, and threw away what was left"
+}

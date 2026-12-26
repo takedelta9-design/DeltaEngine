@@ -1,0 +1,23 @@
+{
+  "way": "work for the town",
+  "about": "Streets, uniforms, coal for the school: the town buys, and somebody has to be the one it buys from.",
+  "kin": "contracts",
+  "years": [80, 999],
+  "age": [25, 70],
+  "rate": 0.0012,
+  "more": [
+    { "if": "person.purse", "from": 0.8, "to": 5, "times": 4 },
+    { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 2 },
+    { "if": "place.people", "from": 1500, "to": 500, "times": 0.05 }
+  ],
+  "stays": 0.82,
+  "learns": 0.15,
+  "stake": [0.15, 0.5],
+  "from": "chest",
+  "earns": [0.1, 1.6],
+  "room": 0.9,
+  "loses": 0.08,
+  "lost": 0.7,
+  "good": "got the work for the town that everybody wanted",
+  "bad": "had promised the town more than could be done for the money"
+}

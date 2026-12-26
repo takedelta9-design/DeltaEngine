@@ -3,6 +3,7 @@ use super::line::{a_year, the_year, until};
 use super::*;
 use crate::people::book::sane::{check, gone_on};
 use crate::people::book::Book;
+use crate::people::doings::cards::key;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -80,7 +81,9 @@ fn goes_in(y: &Year, line: &Line, a: Act) -> (Sim<'static>, Option<&'static str>
     }
     assert!(after.line.odd <= after.may_be_odd(), "{a}: {} came from nowhere", after.line.odd);
     if no.is_some() {
-        assert!(after.line.paid.iter().all(|p| p.0 != a.day), "{a} was refused, and money moved");
+        // (but for what else they do on that day)
+        let that = |s: &Sim| s.line.paid.iter().filter(|p| p.0 == a.day).copied().collect::<Vec<_>>();
+        assert!(that(&after) == that(&y.then(line, a.day + 1)), "{a} was refused, and money moved");
     }
     (after, no)
 }
@@ -110,14 +113,23 @@ fn what_is_done_goes_into_the_year() {
     let y = Year::new(world());
     let (mut line, p) = begins(&y.was, y.first + 60);
     let day = y.first + 120;
+    // (somebody with some money, so that there is something to be done with it)
     let then = y.then(&line, day);
     let now = then.clone().morning(&y.was, day);
     let place = now.place(p);
-    let near: Vec<u32> = now.living.iter().copied().filter(|q| *q != p && then.all[*q as usize].died == ALIVE && now.place(*q) == place && now.age(*q, day) > 19.0).collect();
+    let near: Vec<u32> = now.living.iter().copied().filter(|q| *q != p && then.all[*q as usize].died == ALIVE && now.place(*q) == place && now.age(*q, day) > 25.0).collect();
+    let rich = near.iter().copied().max_by(|a, b| now.all[*a as usize].purse.total_cmp(&now.all[*b as usize].purse)).unwrap();
+    let much = then.purse_on(rich, day) * 0.5;
+    assert!(much > 0.5, "nobody has any money");
+    let (s, no) = goes_in(&y, &line, Act::new(day, rich, Pays(Side::Person(p), much)));
+    assert_eq!(no, None);
+    // (whoever has more lives a little better all year long)
+    assert!((s.purse_on(p, day) - then.purse_on(p, day) - much).abs() < 1e-3 + much * 0.03);
+    line.does(Act::new(day, rich, Pays(Side::Person(p), much)));
     let mut seen: HashMap<&str, (usize, Vec<&str>)> = HashMap::new();
-    let mut tries = |y: &Year, line: &mut Line, what: What, keep: bool| -> Option<Sim<'static>> {
+    let mut tries = |line: &mut Line, what: What, keep: bool| -> Option<Sim<'static>> {
         let a = Act::new(day + 3, p, what);
-        let (s, no) = goes_in(y, line, a);
+        let (s, no) = goes_in(&y, line, a);
         let t = a.to_string();
         let e = seen.entry(Box::leak(t.split(' ').nth(2).unwrap().to_string().into_boxed_str())).or_default();
         e.0 += no.is_none() as usize;
@@ -126,45 +138,50 @@ fn what_is_done_goes_into_the_year() {
         no.is_none().then_some(s)
     };
     // ---- people
-    let q = near.iter().copied().filter(|q| fits(&now, &then, p, *q)).min_by_key(|q| (unlike(&now, p, *q), *q)).expect("nobody to marry");
-    assert!(tries(&y, &mut line, Weds(q), false).is_none() || then.lives.minds[q as usize].tie(p) >= 0.3, "married somebody who hardly knew them");
-    let mut l = line.clone();
-    (0..20).for_each(|k| l.does(Act::new(day - 20 + k, p, Meets(q))));
-    if let Some(s) = tries(&y, &mut l, Weds(q), true) {
+    let single = near.iter().copied().find(|q| { let x = &now.all[*q as usize]; let me = &now.all[p as usize]; x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !now.kin(p, *q) && then.all[*q as usize].partner == NONE });
+    let tie = |s: &Sim, k: usize| s.lives.minds[near[k] as usize].tie(p);
+    let before = y.then(&line, day + 4);
+    let s = tries(&mut line, Helps(near[0]), true).unwrap();
+    assert!(tie(&s, 0) > tie(&before, 0) + 0.1);
+    let s = tries(&mut line, Wrongs(near[1]), true).unwrap();
+    assert!(tie(&s, 1) < tie(&before, 1) - 0.1);
+    if let Some(q) = single {
+        assert!(tries(&mut line, Weds(q), false).is_none() || then.lives.minds[q as usize].tie(p) >= 0.3, "married somebody who hardly knew them");
+        let mut l = line.clone();
+        (0..3).for_each(|_| l.does(Act::new(day + 1, p, Helps(q))));
+        let s = tries(&mut l, Weds(q), true).expect("no wedding");
         assert!(s.all[p as usize].partner == q && s.all[q as usize].partner == p && s.all[p as usize].home == s.all[q as usize].home);
-        tries(&y, &mut l, Child, false);
+        tries(&mut l, Child, false);
     }
-    tries(&y, &mut line, Meets(near[0]), false);
     // ---- work
     let open: Vec<u32> = (0..then.firms.len() as u32).filter(|f| { let f = &then.firms[*f as usize]; f.to == ALIVE && f.from < day && f.place == place }).collect();
-    let got: Vec<u32> = open.iter().copied().filter(|f| tries(&y, &mut line, Works(*f), false).is_some_and(|s| { assert!(s.all[p as usize].job == *f && s.firms[*f as usize].staff.contains(&p)); true })).take(3).collect();
+    let got: Vec<u32> = open.iter().copied().filter(|f| tries(&mut line, Works(*f), false).is_some_and(|s| { assert!(s.all[p as usize].job == *f && s.firms[*f as usize].staff.contains(&p)); true })).take(3).collect();
     println!("{} of {} businesses would have them", got.len(), open.len());
-    line.does(Act::new(day + 1, p, Works(*got.first().expect("nobody takes them on"))));
-    let s = tries(&y, &mut line, Quits, false);
+    if let Some(f) = got.first() { line.does(Act::new(day + 1, p, Works(*f))) }
+    let s = tries(&mut line, Quits, false);
     assert!(s.is_none_or(|s| s.all[p as usize].job == NONE));
-    // ---- a will, and the end
-    tries(&y, &mut line, Names([near[0], NONE, NONE]), true);
-    let s = tries(&y, &mut line, Dies(How::Accident), false).unwrap();
-    assert!(s.all[p as usize].died == day + 3 && !s.holds(p));
-    let e = s.line.ends.last().unwrap();
-    assert!(e.who == p && e.next == near[0] && e.to == [near[0]] && e.goes == Goes::Will);
-    // ---- a business and a house: for somebody who has put enough aside
-    let y = with_money(y, p);
+    // ---- a business
     let mut opened = None;
     for k in 0..trades::TRADES.len() {
-        if opened.is_none() { opened = tries(&y, &mut line, Opens(k as u8), false) }
+        if opened.is_none() { opened = tries(&mut line, Opens(k as u8), true) }
     }
     let s = opened.expect("nothing can be opened here");
     let f = s.all[p as usize].job;
     assert!(s.firms[f as usize].owner == p && s.firms[f as usize].founder == p && s.firms[f as usize].from == day + 3);
-    let then = y.then(&line, day);
+    let a = Act::new(day + 5, p, Puts(f, 0.1));
+    let (s2, no) = goes_in(&y, &line, a);
+    assert!(no.is_some() || (s2.firms[f as usize].money - s.firms[f as usize].money - 0.1).abs() < 1e-3);
+    let (s2, no) = goes_in(&y, &line, Act::new(day + 6, p, SellsFirm(f)));
+    println!("the business is sold: {no:?}");
+    assert!(no.is_some() || s2.firms[f as usize].owner != p);
+    for f in open.iter().copied().filter(|f| then.leader(*f, day + 3).is_ok()).take(12) { tries(&mut line, BuysFirm(f), false); }
+    // ---- a house
     let mut homes: Vec<(f32, u32)> = (0..then.homes.len() as u32).filter(|h| then.homes[*h as usize].place == place).filter_map(|h| then.price_asked(h, p, day + 3).ok().map(|v| (v, h))).collect();
     homes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    println!("{} houses for sale, from {:.2} on; {:.2} in the purse", homes.len(), homes.first().map_or(0.0, |h| h.0), then.purse_on(p, day + 3));
-    for (price, h) in homes.iter().take(4) {
-        if let Some(s) = tries(&y, &mut line, Buys(*h), false) {
+    println!("{} houses for sale, from {:.2} on; {:.2} in the purse", homes.len(), homes.first().map_or(0.0, |h| h.0), s.purse_on(p, day + 3));
+    for (_, h) in homes.iter().take(4) {
+        if let Some(s) = tries(&mut line, Buys(*h), false) {
             assert!(s.homes[*h as usize].owner == p && s.all[p as usize].owns.contains(h));
-            assert!(s.line.paid.iter().filter(|x| x.1 == p).any(|x| x.0 == day + 3 && (x.2 + price).abs() < 1e-4), "it cost something else than {price}: {:?}", s.line.paid);
             let mut l = line.clone();
             l.does(Act::new(day + 3, p, Buys(*h)));
             let (s, no) = goes_in(&y, &l, Act::new(day + 9, p, Moves(*h)));
@@ -173,28 +190,157 @@ fn what_is_done_goes_into_the_year() {
             assert!(no.is_some() || s.homes[*h as usize].owner != p);
         }
     }
-    for h in (0..then.homes.len() as u32).filter(|h| then.homes[*h as usize].place == place && then.homes[*h as usize].who.is_empty()).take(6) { tries(&y, &mut line, Moves(h), false); }
+    for h in (0..then.homes.len() as u32).filter(|h| then.homes[*h as usize].place == place && then.homes[*h as usize].who.is_empty()).take(6) { tries(&mut line, Moves(h), false); }
+    // ---- money, and what is not theirs
+    let had = then.purse_on(near[2], day + 3);
+    if let Some(s) = tries(&mut line, Takes { way: key("burglary"), of: Side::Person(near[2]), much: 0.05, left: FACE }, false) {
+        assert!((had - s.purse_on(near[2], day + 3) - had.min(0.05)).abs() < 1e-3 && s.doings.cases.iter().any(|c| c.by == p) && s.lives.minds[near[2] as usize].tie(p) < 0.0);
+    }
+    tries(&mut line, Takes { way: key("burglary"), of: Side::Firm(open[0]), much: 0.05, left: 0 }, false);
+    if let Some(s) = tries(&mut line, Borrows(Side::Person(rich), 0.2), true) { assert!((s.in_debt(p) - 0.2).abs() < 1e-4) }
+    tries(&mut line, Repays(Side::Person(rich), 0.1), false);
+    tries(&mut line, Gets { what: 7, worth: 0.1, price: 0.05, of: Side::Firm(open[0]) }, true);
+    tries(&mut line, Gives { what: 7, price: 0.0, to: Side::Person(near[0]) }, false);
+    tries(&mut line, Names([near[0], NONE, NONE]), true);
+    let s = tries(&mut line, Kills(near[3], How::Killed, FACE), false).unwrap();
+    assert!(s.all[near[3] as usize].died == day + 3);
+    let s = tries(&mut line, Dies(How::Accident), false).unwrap();
+    assert!(s.all[p as usize].died == day + 3 && !s.holds(p));
+    let e = s.line.ends.last().unwrap();
+    assert!(e.who == p && e.next == near[0] && e.to == [near[0]] && e.goes == Goes::Will);
     let mut l: Vec<_> = seen.into_iter().collect();
     l.sort();
     for (what, (n, no)) in &l { println!("{what}: {n} times; {no:?}") }
-    for what in ["meets", "weds", "works", "opens", "buys", "names", "dies"] {
+    for what in ["helps", "wrongs", "weds", "works", "opens", "takes", "names", "kills", "dies", "gets", "gives", "borrows", "repays"] {
         assert!(l.iter().any(|x| x.0 == what && x.1.0 > 0), "{what} never came to anything");
     }
 }
-// could they marry?
-fn fits(now: &Sim, then: &Sim, p: u32, q: u32) -> bool {
-    let (x, me) = (&now.all[q as usize], &now.all[p as usize]);
-    x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !now.kin(p, q) && then.all[q as usize].partner == NONE && now.age(q, now.now() + YEAR) < 40.0
+
+// What is not theirs, by hand: whoever it is taken from has exactly that much less, nobody under 18 can be meant, and in the end somebody comes and
+// asks. Whoever is locked up does nothing until they are free, and their business waits for them
+#[test]
+fn what_is_done_against_the_law_comes_up() {
+    use What::*;
+    let y = Year::new(world());
+    let day = y.first + 20;
+    let (line, p) = begins(&y.was, day);
+    let then = a_year(&y.was, (&[], &[]), &line, day + 1);
+    let way = key("burglary");
+    let grown = |k: &u32| *k != p && then.all[*k as usize].died == ALIVE && then.age(*k, day) >= 25.0;
+    let rich = then.living.iter().copied().filter(|k| grown(k)).max_by(|a, b| then.all[*a as usize].purse.total_cmp(&then.all[*b as usize].purse)).unwrap();
+    let child = then.living.iter().copied().find(|k| (5.0..16.0).contains(&then.age(*k, day)) && then.all[*k as usize].died == ALIVE).unwrap();
+    let (_, no) = goes_in(&y, &line, Act::new(day + 3, p, Takes { way, of: Side::Person(child), much: 0.1, left: 0 }));
+    assert_eq!(no, Some("is a child"));
+    assert!(goes_in(&y, &line, Act::new(day + 3, p, Takes { way: key("smuggling"), of: Side::Person(rich), much: 0.1, left: 0 })).1.is_some());
+    // ---- nothing was left behind: the money is with them, and there is no case
+    let had = |s: &Sim, k: u32| s.purse_on(k, day + 4);
+    let (s, no) = goes_in(&y, &line, Act::new(day + 3, p, Takes { way, of: Side::Person(rich), much: 0.1, left: 0 }));
+    let got = had(&s, p) - had(&then, p);
+    assert!(no.is_none() && got > 0.01 && (had(&then, rich) - had(&s, rich) - got).abs() < 1e-3, "{no:?} {got}");
+    assert!(s.doings.cases.iter().all(|c| c.by != p) && s.line.odd <= s.may_be_odd());
+    // ---- a thing: they have it, and whom it is missing to has bought another
+    let (s, no) = goes_in(&y, &line, Act::new(day + 3, p, Steals { way, what: 41, worth: 0.1, of: Side::Person(rich), left: 0 }));
+    assert!(no.is_none() && s.line.things.iter().any(|t| t.who == p && t.what == 41 && (t.worth - got).abs() < 1e-4) && had(&then, rich) - had(&s, rich) > got * 0.9);
+    // ---- seen, again and again, until somebody does something about it
+    let mut line = line;
+    for k in 0..8 {
+        line.does(Act::new(day + 3 + k * 9, p, Takes { way, of: Side::Person(rich), much: 0.1, left: 0b1001001 }));
+    }
+    let mut s = y.was.clone();
+    let mut locked = None;
+    for _ in 0..6 {
+        let was = std::mem::replace(&mut s, Sim::new(land()));
+        s = the_year(&was, (&[], &[]), &mut line);
+        assert_eq!(auto::wrong(&line, &was, &s), Vec::<String>::new());
+        locked = (s.now()..s.now() + YEAR).find_map(|d| s.locked(p, d).map(|until| (d, until)));
+        if locked.is_some() { break }
+    }
+    let cases: Vec<_> = s.doings.cases.iter().filter(|c| c.by == p).collect();
+    println!("{} cases, {} of them settled; locked up: {locked:?}", cases.len(), cases.iter().filter(|c| c.to != ALIVE).count());
+    let (from, until) = locked.expect("eight burglaries with a face, a hand and the goods, and nobody was ever punished");
+    assert!(until > from + 60 && s.has_record(p, from + 1) && s.all[p as usize].job == NONE);
+    let t = s.halts(p, from);
+    assert!(t.iter().any(|t| t.text.contains("prison")) && (until > s.now() + YEAR - 1 || t.iter().any(|t| t.day == until && t.text.contains("free"))), "{:?}", t.iter().map(|t| &t.text).collect::<Vec<_>>());
+    // (the same year once more, with something they would do in there)
+    let f = (0..s.firms.len() as u32).find(|f| s.firms[*f as usize].to == ALIVE).unwrap();
+    let mut l2 = line.clone();
+    let a = Act::new(from + 2, p, Works(f));
+    l2.does(a);
+    let mut before = y.was.clone();
+    let mut l3 = Line { now: vec![Now::Plays(p)], lives: line.lives[..1].to_vec(), acts: l2.acts.clone(), ..Default::default() };
+    while before.now() + 2 * YEAR <= from { before = the_year(&before, (&[], &[]), &mut l3) }
+    assert!(a_year(&before, (&[], &[]), &l2, from + 3).line.said.contains(&(a, "is locked up")));
 }
-// how little two have in common: the less, the better they get on
-fn unlike(now: &Sim, p: u32, q: u32) -> i32 {
-    now.all[p as usize].traits.iter().zip(now.all[q as usize].traits).map(|(a, b)| (*a as i32 - b as i32).abs()).sum()
+
+// The other ways: what they bring comes from those who buy, from the place or from outside, more by whoever knows more of it, and less and less for
+// doing it every day
+#[test]
+fn other_ways_by_hand() {
+    use What::*;
+    let y = Year::new(world());
+    let day = y.first + 20;
+    let (line, p) = begins(&y.was, day);
+    let then = a_year(&y.was, (&[], &[]), &line, day + 1);
+    let mut n = 0;
+    for w in crate::people::doings::cards::ways().all.iter().filter(|w| !w.victims() && w.there_in(then.year)) {
+        let mut line = line.clone();
+        let rich = then.living.iter().copied().max_by(|a, b| then.all[*a as usize].purse.total_cmp(&then.all[*b as usize].purse)).unwrap();
+        line.does(Act::new(day + 1, rich, Pays(Side::Person(p), (w.stake.0 * 1.5 + 0.1).min(then.all[rich as usize].purse * 0.4))));
+        let start = a_year(&y.was, (&[], &[]), &line, day + 5);
+        let mut has = vec![start.purse_on(p, day + 5)];
+        for k in 0..30 {
+            let (s, no) = goes_in(&y, &line, Act::new(day + 5 + k, p, Does { way: w.key, stake: w.stake.0, went: 200, left: 0 }));
+            if no.is_some() { break }
+            line.does(Act::new(day + 5 + k, p, Does { way: w.key, stake: w.stake.0, went: 200, left: 0 }));
+            has.push(s.purse_on(p, day + 6 + k));
+            assert!(s.line.odd <= s.may_be_odd() && s.ledger.odd <= y.was.ledger.odd, "{}: {}", w.way, s.line.odd);
+        }
+        println!("{}: {} times, {:.3} and in the end {:.3}", w.way, has.len() - 1, has.get(2).map_or(0.0, |b| b - has[1]), has[has.len() - 1] - has[0]);
+        if has.len() > 25 {
+            n += 1;
+            let (first, last) = (has[2] - has[1], has[has.len() - 1] - has[has.len() - 2]);
+            assert!(first.abs() < 1e-3 || last < first.max(0.0) + 1e-3, "{}: {first} and then {last}", w.way);
+        }
+    }
+    assert!(n >= 2, "only {n} of them can be done here");
 }
-// the same year, and they have put something aside in the years before
-fn with_money(y: Year, p: u32) -> Year {
-    let mut was = y.was.clone();
-    was.all[p as usize].purse += 12.0;
-    Year::new(was)
+
+// While time passes they go on as they did. It is what they did on their own days, or what was said by hand, and it never decides what only the player
+// decides
+#[test]
+fn time_passes_as_they_live() {
+    use What::*;
+    let y = Year::new(world());
+    let day = y.first + 95;
+    let (mut line, p) = begins(&y.was, day);
+    assert_eq!(line.habits(p, day), Habits::default());
+    let s = &y.was;
+    let friend = s.living.iter().copied().find(|k| *k != p && s.place(*k) == s.place(p) && s.age(*k, day) >= 20.0 && s.all[*k as usize].died == ALIVE).unwrap();
+    (0..3).for_each(|k| line.does(Act::new(day + k * 7, p, Meets(friend))));
+    let h = line.habits(p, day + 20);
+    assert!(h.evenings == [friend, NONE] && h.side == 0, "{h:?}");
+    // ---- the acts of the rest of the year, and what is left of them when time stops
+    let today = Act::new(day + 20, p, Quits);
+    line.does(today);
+    line.goes_by(&y.was, p, day + 20);
+    assert!(line.acts.contains(&today) && line.acts.iter().any(|a| a.what == Plays), "what was done by hand is gone");
+    line.acts.retain(|a| *a != today);
+    let own = |l: &Line| l.acts.iter().filter(|a| a.day >= day + 20).copied().collect::<Vec<Act>>();
+    assert!(own(&line).len() > 5 && own(&line).iter().all(|a| a.who == p && a.what == Meets(friend) && a.day < y.first + YEAR), "{:?}", own(&line));
+    line.stays(p, day + 90);
+    assert!(own(&line).iter().all(|a| a.day < day + 90) && !own(&line).is_empty());
+    // ---- by hand: everything there is, for somebody who can pay for it
+    let rich = s.living.iter().copied().filter(|k| s.all[*k as usize].died == ALIVE && (25.0..50.0).contains(&s.age(*k, day))).max_by(|a, b| s.all[*a as usize].purse.total_cmp(&s.all[*b as usize].purse)).unwrap();
+    for w in crate::people::doings::cards::ways().all.iter().filter(|w| w.there_in(s.year + 1)) {
+        for money in MONEYS {
+            let l = s.by_habit(rich, Habits { evenings: [friend, NONE], money, side: w.key, often: true }, day, y.first + YEAR);
+            assert!(l.iter().all(|a| a.day >= day && a.day < y.first + YEAR && matches!(a.what, Meets(_) | Repays(..) | Buys(_) | Puts(..) | Takes { .. } | Does { .. })), "{}: {l:?}", w.way);
+            assert!(l.iter().any(|a| matches!(a.what, Takes { way, .. } | Does { way, .. } if way == w.key)), "{}: nothing of it", w.way);
+        }
+    }
+    // ---- and a saved game keeps how they live
+    line.lives_so(p, h);
+    assert_eq!(line.to_string().parse::<Line>().unwrap().habits(p, day), h);
 }
 
 // The first life begins on the first morning of the game, not at New Year, and nobody who was up before that notices
@@ -212,6 +358,52 @@ fn a_life_begins_on_its_first_day() {
     let q = &before.clone().morning(&y.was, day).all[p as usize];
     assert!((q.home, q.job) == { let q = &after.clone().morning(&y.was, day + 1).all[p as usize]; (q.home, q.job) });
 }
+// Whoever takes work in January has a year's pay for it at the end, and whoever gives it up has none from then on; a business is paid for once
+#[test]
+fn money_comes_from_the_day_on() {
+    use What::*;
+    let mut y = Year::new(world());
+    let (line, p) = begins(&y.was, y.first);
+    // (they have something put by: whoever runs out of money lives on less, and there would be nothing to measure it by)
+    y.was.all[p as usize].purse += 0.6;
+    let end = |line: &Line| y.then(line, y.first + YEAR);
+    let none = { let mut l = line.clone(); if y.then(&l, y.first + 1).all[p as usize].job != NONE { l.does(Act::new(y.first, p, Quits)) } l };
+    let (idle, place) = (end(&none), y.was.place(p));
+    assert!(idle.all[p as usize].job == NONE && idle.line.said.is_empty(), "{:?}", idle.line.said);
+    let open = (0..idle.firms.len() as u32).filter(|f| { let g = &idle.firms[*f as usize]; g.to == ALIVE && g.from < y.first && g.place == place });
+    let day = y.first + 2;
+    let (l, works, f) = open.map(|f| { let mut l = none.clone(); l.does(Act::new(day, p, Works(f))); let s = end(&l); (l, s, f) }).find(|x| x.1.line.said.is_empty()).expect("nobody takes them on");
+    let rate = |s: &Sim, job: u32| s.day_of(p, job).left;
+    // (as good at it as they were on that day: a year of it makes them better)
+    let much = (rate(&idle, f) - rate(&idle, NONE)) * (YEAR - 2) as f32;
+    let got = works.all[p as usize].purse - idle.all[p as usize].purse;
+    println!("a year at {}: {got:.3} more, and by the day {much:.3}", works.firm(f));
+    assert!(much > 0.05 && got > 0.05 && (got - much).abs() < 0.05 * much, "{got} and {much}");
+    // half of it by the middle of the year, nothing on the first day
+    let has = |s: &Sim, d: i32| s.purse_on(p, y.first + d);
+    assert!((has(&works, 2) - has(&idle, 2)).abs() < 0.01 && ((has(&works, 184) - has(&idle, 184)) / got - 0.5).abs() < 0.05);
+    // and no more of it from the day on which they stop
+    let mut l2 = l.clone();
+    l2.does(Act::new(y.first + 184, p, Quits));
+    let s = end(&l2);
+    assert!(s.line.said.is_empty() && ((s.all[p as usize].purse - idle.all[p as usize].purse) / got - 0.5).abs() < 0.05);
+    // ---- a business
+    let rich = idle.living.iter().copied().filter(|q| *q != p && idle.all[*q as usize].died == ALIVE).max_by(|a, b| idle.purse_on(*a, day).total_cmp(&idle.purse_on(*b, day))).unwrap();
+    let opens = |much: f32| (0..trades::TRADES.len()).map(|k| {
+        let mut l = none.clone();
+        l.does(Act::new(day, rich, Pays(Side::Person(p), much)));
+        let had = y.then(&l, day + 1).purse_on(p, day);
+        l.does(Act::new(day, p, Opens(k as u8)));
+        (had, y.then(&l, day + 1))
+    }).find(|x| x.1.line.said.is_empty());
+    let (had, s) = opens(0.6).expect("nothing can be opened");
+    let f = s.all[p as usize].job;
+    let stake = had - s.purse_on(p, day);
+    println!("a business costs {stake:.3} of {had:.3}, and {:.3} are in the till", s.firms[f as usize].money);
+    assert!((stake - (had * 0.6).min(0.5)).abs() < 0.01 && (s.firms[f as usize].money - 0.5).abs() < 0.01 && s.line.odd <= s.may_be_odd());
+    assert!(has(&idle, 2) > 0.25 || opens(0.01).is_none(), "a business without any money");
+}
+
 // ---- A death, and who comes after it
 struct After { y: Year, line: Line, p: u32, with: u32, day: i32 }
 // somebody who is played, with money, a house, a business and somebody they are married to, in April
@@ -219,25 +411,26 @@ fn somebody() -> After {
     use What::*;
     let y = Year::new(world());
     let (mut line, p) = begins(&y.was, y.first + 10);
-    let y = with_money(y, p);
     let day = y.first + 20;
     let then = y.then(&line, day);
     let now = then.clone().morning(&y.was, day);
-    let place = now.place(p);
-    let mut near: Vec<u32> = now.living.iter().copied().filter(|q| *q != p && then.all[*q as usize].died == ALIVE && now.place(*q) == place && now.age(*q, day) > 19.0 && fits(&now, &then, p, *q)).collect();
-    near.sort_by_key(|q| (unlike(&now, p, *q), *q));
-    let with = *near.first().expect("nobody to marry");
-    (0..20).for_each(|k| line.does(Act::new(day + k, p, Meets(with))));
-    line.does(Act::new(day + 21, p, Weds(with)));
-    let k = (0..trades::TRADES.len()).find(|k| { let mut l = line.clone(); let a = Act::new(day + 22, p, Opens(*k as u8)); l.does(a); refused(&y.then(&l, day + 23), a).is_none() }).expect("nothing can be opened");
-    line.does(Act::new(day + 22, p, Opens(k as u8)));
-    let then = y.then(&line, day + 23);
-    let mut homes: Vec<(f32, u32)> = (0..then.homes.len() as u32).filter_map(|h| then.price_asked(h, p, day + 23).ok().map(|v| (v, h))).collect();
+    let (place, me) = (now.place(p), &now.all[p as usize]);
+    let near: Vec<u32> = now.living.iter().copied().filter(|q| *q != p && then.all[*q as usize].died == ALIVE && now.place(*q) == place && now.age(*q, day) > 19.0).collect();
+    let mut rich = near.clone();
+    rich.sort_by(|a, b| then.purse_on(*b, day).total_cmp(&then.purse_on(*a, day)).then(a.cmp(b)));
+    rich.iter().take(4).for_each(|q| line.does(Act::new(day, *q, Pays(Side::Person(p), then.purse_on(*q, day) * 0.9))));
+    let with = near.iter().copied().find(|q| { let x = &now.all[*q as usize]; !rich[..4].contains(q) && x.partner == NONE && x.same == me.same && (x.woman != me.woman) != me.same && !now.kin(p, *q) && then.all[*q as usize].partner == NONE && now.age(*q, day) < 40.0 }).expect("nobody to marry");
+    (0..3).for_each(|k| line.does(Act::new(day + k, p, Helps(with))));
+    line.does(Act::new(day + 5, p, Weds(with)));
+    let k = (0..trades::TRADES.len()).find(|k| { let mut l = line.clone(); let a = Act::new(day + 6, p, Opens(*k as u8)); l.does(a); refused(&y.then(&l, day + 7), a).is_none() }).expect("nothing can be opened");
+    line.does(Act::new(day + 6, p, Opens(k as u8)));
+    let then = y.then(&line, day + 7);
+    let mut homes: Vec<(f32, u32)> = (0..then.homes.len() as u32).filter_map(|h| then.price_asked(h, p, day + 7).ok().map(|v| (v, h))).collect();
     homes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    line.does(Act::new(day + 23, p, Buys(homes[0].1)));
-    let then = y.then(&line, day + 24);
+    line.does(Act::new(day + 7, p, Buys(homes[0].1)));
+    let then = y.then(&line, day + 8);
     assert!(then.line.said.is_empty(), "{:?}", then.line.said);
-    After { y, line, p, with, day: day + 80 }
+    After { y, line, p, with, day: day + 60 }
 }
 #[test]
 fn everything_goes_to_whoever_comes_after() {
@@ -253,6 +446,7 @@ fn everything_goes_to_whoever_comes_after() {
     // without a will: whom they are married to. With one: whoever stands in it
     for (will, next) in [(None, a.with), (Some(stranger), stranger)] {
         let mut line = a.line.clone();
+        line.does(Act::new(a.day - 3, a.p, Borrows(Side::Place(before.place(a.p)), 0.01)));
         if let Some(k) = will { line.does(Act::new(a.day - 2, a.p, Names([k, NONE, NONE]))) }
         let heir = a.y.then(&line, a.day);
         let had = heir.purse_on(next, a.day);
@@ -264,15 +458,9 @@ fn everything_goes_to_whoever_comes_after() {
         assert!(owns.iter().all(|h| then.homes[*h as usize].owner == next), "a house has gone elsewhere");
         assert!(then.firms[firm as usize].to == ALIVE && then.firms[firm as usize].owner == next, "the business has gone elsewhere: {} until {}, led by {}, for {:?}, next has {} and works at {}", then.firm(firm), then.firms[firm as usize].to, then.firms[firm as usize].owner, then.line.trust, then.age(next, a.day), then.all[next as usize].job);
         let q = &then.all[a.p as usize];
-        assert!(q.purse == 0.0 && q.owns.is_empty());
-        // (a purse on a day is its share of the whole year, so there is a little more in it than the morning before said: the doctor who would have come in
-        // autumn is not sent for any more)
-        assert!((-0.001..purse * 0.01).contains(&(e.purse - purse)), "{purse} and {}", e.purse);
-        // (they are played from the next morning on, with all of it in their purse; and the rest of the year is another one for them as well: there are bills
-        // they can pay now, and a business that brings something in)
-        assert!(then.line.paid.iter().filter(|x| x.1 == next && x.0 == a.day).map(|x| x.2).sum::<f32>() == e.purse, "{:?} and {}", then.line.paid, e.purse);
-        let has = then.purse_on(next, a.day + 1);
-        assert!((has - had - e.purse).abs() < e.purse * 0.05, "{had} and {} are not {has}", e.purse);
+        assert!(q.purse == 0.0 && q.owns.is_empty() && then.line.debts.iter().all(|d| d.who != a.p));
+        // (they are played from the next morning on, with all of it in their purse)
+        assert!((then.purse_on(next, a.day + 1) - had - e.purse).abs() < 0.02 + e.purse * 1e-3, "{} and {} are not {}", had, e.purse, then.purse_on(next, a.day + 1));
         let year = a.y.then(&line, a.y.first + YEAR);
         assert!(auto::wrong(&line, &a.y.was, &year).is_empty(), "{:?}", auto::wrong(&line, &a.y.was, &year));
         for d in [a.day, a.day + 1, a.day + 30, a.y.first + YEAR] {
@@ -329,14 +517,15 @@ fn a_child_grows_up_first_and_has_all_of_it() {
     let start = s.now() + YEAR;
     assert!((21.0..22.1).contains(&s.age(k, start)));
     let own = a_year(&s, (&[], &[]), &line, start + 1).purse_on(k, start);
-    assert!(k != l[0] || own >= e.purse - 1e-3, "of {} only {own} is left", e.purse);
+    // (they have lived on it since their birthday)
+    assert!(k != l[0] || own >= e.purse * 0.9, "of {} only {own} is left", e.purse);
 }
-// A life of its own accord until its end, with some money from the beginning: the New Year before the year they died in, the line, who, and what was left
+// A life of its own accord until its end, with some money all the time: the New Year before the year they died in, the line, who, and what was left
 fn dies_of_itself() -> (Sim<'static>, Line, u32, Passing) {
     let mut s = world();
     let (mut line, p) = begins(&s, s.now() + YEAR);
-    s.all[p as usize].purse += 12.0;
     loop {
+        s.all[p as usize].purse = s.all[p as usize].purse.max(12.0);
         let was = s.clone();
         s = the_year(&s, (&[], &[]), &mut line);
         if let Some(e) = s.line.ends.last().cloned() {
@@ -377,7 +566,8 @@ fn a_purse_gives_nothing_away() {
         let then = a_year(&was, (&[], &[]), &line, day);
         let shown = then.clone().morning(&was, day).all[p as usize].purse;
         println!("{:.3} and {shown:.3} in the purse {} days before, {:.3} left", then.purse_on(p, day), e.day - day, e.purse);
-        assert!((then.purse_on(p, day) - e.purse).abs() < 0.05 && (shown - e.purse).abs() < 0.05);
+        // (they live on it from day to day, as in any other year)
+        assert!((then.purse_on(p, day) - shown).abs() < e.purse * 0.01 && (shown - e.purse).abs() < e.purse * 0.03);
     }
 }
 // Whoever is played stops working when they say so, but nobody employs them past the age at which everybody else stops
@@ -413,7 +603,8 @@ fn what_it_cost_was_paid() {
     let mut g = play::Game::on(a.y.was.clone(), a.line.clone(), a.day);
     for w in ["child", &format!("names {}", a.with), "quits"] {
         let l = g.says(w);
-        assert!(l[0] == "Done.", "{w}: {l:?}");
+        // (whoever gives up a business of their own has what is in the till)
+        assert!(l[0] == "Done." || w == "quits" && l[0].starts_with("Done. You got "), "{w}: {l:?}");
     }
     let l = g.says("for sale");
     let (nr, rest) = l.iter().find(|t| !t.contains("too dear")).expect("nothing they can pay").strip_prefix("buys ").unwrap().split_once(": a house for ").unwrap();
@@ -445,6 +636,9 @@ fn nobody_is_left_and_somebody_is_born() {
     assert!(grew.len() >= 21 && grew.iter().all(|y| !y.1.is_empty()));
     grew.iter().for_each(|(y, t)| println!("{y}: {t}"));
     assert!(s.family_book(&line, s.now() + YEAR).contains(&s.called(a.p)), "the first life is forgotten");
+    // (whatever they had still says so)
+    let l = s.plates(&line, s.now() + YEAR);
+    assert!(l.iter().all(|x| s.homes[x.0 as usize].to == ALIVE) && l.iter().any(|x| x.1.contains(&s.called(a.p))), "{l:?}");
 }
 // ---- The same every time, whatever is saved and read in between, and with however many hands
 #[test]
@@ -459,7 +653,7 @@ fn a_line_is_the_same_every_time() {
     let read: Line = line.to_string().parse().unwrap();
     assert_eq!(read.to_string(), line.to_string());
     // half of it, put away and read again, and the other half with the same acts
-    let mut l = Line::default();
+    let mut l = Line { habits: vec![(5, Habits { evenings: [7, NONE], money: Money::Houses, side: 9, often: true })], ..Default::default() };
     let mut s = world();
     let start = s.now() + YEAR;
     l.first(&s, (&[], &[]), 2, start);

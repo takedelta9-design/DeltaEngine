@@ -75,7 +75,8 @@ impl Sim<'_> {
                 self.takes(&[by], cost);
                 self.builds(firm, cost);
             } else {
-                self.takes(&[boss], cost.min(self.all[boss as usize].purse * 0.3));
+                let paid = self.takes(&[boss], cost.min(self.all[boss as usize].purse * 0.3));
+                self.puts(ledger::Where::Shops, paid);
             }
             self.homes[*h as usize].built = true;
             let owner = if by == NONE { boss } else { by };
@@ -235,10 +236,9 @@ impl Sim<'_> {
             // Whoever builds there pays for it, as far as they can; the rest comes from outside the city, like all of it where a bank or a company builds
             let (owner, much) = (self.homes[h as usize].owner, self.worth(h));
             if owner != NONE && owner != by {
-                if by != NONE {
-                    self.takes(&[by], much.min(self.all[by as usize].purse * 0.3));
-                }
-                self.all[owner as usize].purse += much;
+                let to = ledger::Where::Purse(owner);
+                let paid = if by != NONE { self.pays(ledger::Where::Purse(by), to, much.min(self.all[by as usize].purse * 0.3)) } else { 0.0 };
+                self.pays(ledger::Where::Outside, to, much - paid);
             }
             self.homes[h as usize].to = day;
             self.gets(h, NONE, day, much, Got::Razed);

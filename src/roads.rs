@@ -353,7 +353,7 @@ impl Roads {
                 came.rumble.push((who, 0.4, 0.5, 0.15));
                 let harm = (v / 14.0).powi(2);
                 if harm > 0.03 {
-                    let dead = if t.me.who == who { t.folk.beaten(t.npcs, t.sc, id, harm) } else { t.second(|t| t.folk.beaten(t.npcs, t.sc, id, harm)).flatten() };
+                    let dead = if t.me.who == who { t.folk.beaten(t.npcs, t.sc, who, id, harm) } else { t.second(|t| t.folk.beaten(t.npcs, t.sc, who, id, harm)).flatten() };
                     came.dead.extend(dead.map(|d| (who, d)));
                 }
             }

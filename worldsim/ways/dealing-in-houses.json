@@ -1,0 +1,23 @@
+{
+  "way": "dealing in houses",
+  "about": "Buys what is run down or has to go quickly, mends it and sells it for more. When prices fall it stands there and costs.",
+  "kin": "houses",
+  "years": [110, 999],
+  "age": [25, 70],
+  "rate": 0.0012,
+  "more": [
+    { "if": "person.purse", "from": 1.5, "to": 8, "times": 3 },
+    { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 2 },
+    { "if": "place.people", "from": 500, "to": 8000, "times": 3 }
+  ],
+  "stays": 0.86,
+  "learns": 0.18,
+  "stake": [1.5, 60],
+  "from": "buyers",
+  "on_stake": 0.17,
+  "spread": 0.18,
+  "loses": 0.05,
+  "lost": 0.25,
+  "good": "bought a house for little and sold it for much",
+  "bad": "sat on a house nobody wanted to buy"
+}

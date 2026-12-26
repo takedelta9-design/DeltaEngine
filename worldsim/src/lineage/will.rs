@@ -1,16 +1,17 @@
-// What becomes of all that somebody had who was played, and as whom one goes on. Whoever one goes on as gets all of it:
+// What becomes of all that somebody had who was played, and as whom one goes on. First what is owed is paid. Then whoever one goes on as gets all of it:
 // the first in the will who is there, else husband or wife, else the eldest child who is of age, else the eldest. Who is not of age yet is looked after
 // by somebody until then, and what is theirs is left alone. Whoever cannot stand them wants nothing of it. Where there is nobody it goes by the law as
 // with everybody else, to parents, brothers and sisters, or to the parish: then one goes on as nobody, is born again in some other family (line.rs), and
 // has nothing.
 use super::*;
-use super::acts::Side;
+use crate::people::ledger::Where;
 use crate::people::work::Why;
 
 impl Sim<'_> {
-    // their children, whoever is of age first, then the eldest, as far as they are there
+    // own children and those taken in, whoever is of age first, then the eldest, as far as they are there
     pub(super) fn heirs_of_body(&self, p: u32, day: i32) -> Vec<u32> {
         let mut l = self.all[p as usize].kids.clone();
+        l.extend(self.line.wards.iter().filter(|w| w.1 == p).map(|w| w.0));
         l.retain(|k| self.can_have(*k, day));
         l.sort_by_key(|k| (self.age(*k, day) < AGE as f32, self.all[*k as usize].born, *k));
         l.dedup();
@@ -47,18 +48,54 @@ impl Sim<'_> {
     pub(in crate::people) fn bequeaths(&mut self, p: u32, with: u32, day: i32) {
         self.has_kept(p, day);
         // (what the rest of the year would have brought them does not come any more)
-        self.all[p as usize].purse = self.purse_on(p, day);
-        let much = self.money() + self.line.kept.iter().map(|k| k.1 as f64).sum::<f64>();
+        let has = self.purse_on(p, day);
+        let later = std::mem::replace(&mut self.all[p as usize].purse, has) - has;
+        self.puts(Where::Shops, later);
+        let much = self.money() + has as f64;
         let (goes, to, next) = self.comes_after(p, with, day);
-        let worth = self.riches(p) + self.left.iter().filter(|l| l.1 == p).map(|l| self.price_of(l.0)).sum::<f32>();
+        let worth = self.riches(p) + self.left.iter().filter(|l| l.1 == p).map(|l| self.own_part(l.0)).sum::<f32>();
         let place = self.place(p);
+        // ---- what is owed. The rest of it goes along with the houses, as far as they are worth it
+        let mut owed = 0.0;
+        for mut d in std::mem::take(&mut self.line.debts) {
+            if d.who != p {
+                self.line.debts.push(d);
+                continue;
+            }
+            let much = d.much.min(self.all[p as usize].purse);
+            if much > 0.0 {
+                self.moves_left(Side::Person(p), self.stands_for(d.to), much, day);
+                d.much -= much;
+            }
+            owed += d.much;
+            if let (Some(k), true) = (to.first(), d.much > 1e-5) {
+                if d.to != Side::Person(*k) {
+                    self.line.debts.push(Debt { who: *k, ..d });
+                }
+            }
+        }
+        // (the same with what they owe a bank or a rich neighbour, and what others owe them is owed to whoever comes after them)
+        let first = to.first().copied().unwrap_or(NONE);
+        for mut l in std::mem::take(&mut self.trade.loans) {
+            if l.who == p && l.firm == NONE {
+                let much = l.much.min(self.all[p as usize].purse);
+                match l.from { Where::Purse(k) => self.moves_left(Side::Person(p), self.stands_for(Side::Person(k)), much, day), from => { self.pays(Where::Purse(p), from, much); } }
+                l.much -= much;
+                owed += l.much;
+            }
+            if l.who == p { l.who = first }
+            if l.from == Where::Purse(p) { l.from = if first != NONE { Where::Purse(first) } else { Where::Chest(place) } }
+            if l.much > 1e-5 && l.who != NONE && l.from != Where::Purse(l.who) {
+                self.trade.loans.push(l);
+            }
+        }
         // ---- money
         let purse = self.all[p as usize].purse;
         if purse > 0.0 {
             if to.is_empty() {
-                self.moves_money(Side::Person(p), Side::Place(place), purse, day);
+                self.moves_left(Side::Person(p), Side::Place(place), purse, day);
             }
-            to.iter().for_each(|k| self.moves_money(Side::Person(p), Side::Person(*k), purse / to.len() as f32, day));
+            to.iter().for_each(|k| self.moves_left(Side::Person(p), Side::Person(*k), purse / to.len() as f32, day));
             self.all[p as usize].purse = 0.0;
         }
         // ---- houses
@@ -70,16 +107,16 @@ impl Sim<'_> {
         } else {
             self.leaves(p, with, day);
         }
-        // (nobody lives on it until they are of age, whoever brings them up)
-        let first = to.first().copied().unwrap_or(NONE);
-        if first != NONE && first == next && self.age(next, day) < AGE as f32 {
-            self.moves_money(Side::Person(next), Side::Kept(next), purse, day);
-        }
-        self.line.odd += (self.money() + self.line.kept.iter().map(|k| k.1 as f64).sum::<f64>() - much).abs();
-        // ---- what was led for them. (Whoever leads a business for somebody has it, if that somebody is nobody's to play)
+        self.line.odd += (self.money() - much).abs();
+        // ---- things, and what was led for them
+        self.line.things.iter_mut().filter(|t| t.who == p).for_each(|t| t.who = first);
+        self.line.things.retain(|t| t.who != NONE);
+        // (whoever leads a business for somebody has it, if that somebody is nobody's to play)
         let keeps = first != NONE && (first == next || self.ours(first));
         self.line.trust.iter_mut().filter(|t| t.1 == p).for_each(|t| t.1 = if keeps { first } else { NONE });
         self.line.trust.retain(|t| t.1 != NONE);
+        self.trade.parts.iter_mut().filter(|x| x.who == p).for_each(|x| x.who = first);
+        self.trade.parts.retain(|x| x.who != NONE);
         // ---- businesses: whoever gets them leads them, if they can. Until then somebody else does it for them (`heirs` finds out who)
         let boss = first;
         let mine: Vec<u32> = self.left.iter().filter(|l| l.1 == p).map(|l| l.0).filter(|f| !trades::TRADES[self.firms[*f as usize].kind as usize].public && self.firms[*f as usize].to == ALIVE).collect();
@@ -92,14 +129,16 @@ impl Sim<'_> {
                 if self.age(boss, day) >= 18.0 && !leads && near && (q.busy <= day || !keeps) {
                     self.left.retain(|l| l.0 != *f);
                     let day = day.max(q.busy);
-                    self.stop(boss, day, Why::Rose);
-                    self.start(boss, *f, day, true);
+                    self.turns(boss, day, |s| {
+                        s.stop(boss, day, Why::Rose);
+                        s.start(boss, *f, day, true);
+                    });
                 } else if keeps {
                     self.line.trust.push((*f, boss));
                 }
             }
         }
-        // ---- the name, friends and enemies
+        // ---- the name, friends and enemies, and those they looked after
         let m = &self.lives.minds[p as usize];
         let (name, ties) = (m.name, m.ties.iter().copied().filter(|t| t.1.abs() >= 0.3).collect::<Vec<_>>());
         if next != NONE {
@@ -114,21 +153,27 @@ impl Sim<'_> {
             }
             if self.age(next, day) < AGE as f32 {
                 self.line.wait.push(next);
+                // (nobody lives on it until then, whoever brings them up)
+                let much = self.pays_on(Where::Purse(next), Where::Bank, purse, day);
+                self.line.kept.push((next, much));
             }
         }
         let l = &mut self.line;
+        l.wards.retain(|w| w.0 != p);
+        l.wards.iter_mut().filter(|w| w.1 == p).for_each(|w| w.1 = with);
+        l.wards.retain(|w| w.1 != NONE);
         l.wills.retain(|w| w.0 != p);
         l.omens.retain(|o| o.who != p);
         l.held.retain(|q| *q != p);
         l.wait.retain(|q| *q != p);
         l.known.iter_mut().filter(|k| k.1 == p).for_each(|k| k.1 = next);
-        l.ends.push(Passing { who: p, day, next, goes, to, purse, houses, firms: mine.len() as u32, worth });
+        l.ends.push(Passing { who: p, day, next, goes, to, purse, houses, firms: mine.len() as u32, debts: owed, worth });
     }
     // What was kept for them is theirs to spend now
     pub(super) fn has_kept(&mut self, p: u32, day: i32) {
-        if let Some(much) = self.line.kept.iter().find(|k| k.0 == p).map(|k| k.1) {
-            self.moves_money(Side::Kept(p), Side::Person(p), much, day);
-            self.line.kept.retain(|k| k.0 != p);
+        while let Some(i) = self.line.kept.iter().position(|k| k.0 == p) {
+            let (_, much) = self.line.kept.remove(i);
+            if day == self.now() { self.pays(Where::Bank, Where::Purse(p), much) } else { self.pays_on(Where::Bank, Where::Purse(p), much, day) };
         }
     }
     // Somebody dies who loved or hated one of those who were played: their children do so too, half as much, whoever it is by now

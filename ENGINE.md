@@ -127,6 +127,21 @@ forest cover, tree line, rivers, temperature, moisture).
   does, `Seat::buttons` for the controller; both then go for both players. `talk` is the example to follow.
 - Two people without a picture: `two_test.rs`.
 
+## Two players (2026-12-24; `seat.rs`)
+- `Seat` is what somebody who plays has for themselves: camera, which way they go, talk, what stands near them. `Scene` is their person. Tasks for one of them are written for `Table::me`; `Table::turn` swaps the
+  two (`Table::second` does something for the second one and swaps back). `NpcManager::guest` holds the second person: they are drawn as a townsperson in full, but step as a player.
+- One world, one list of things: `Stage::lend` gives the things to whoever's turn it is. What the other one carries is `Place::Theirs`, so nobody takes it out of their hands. Bodies of the things that lie near
+  both are in the first player's physics only; the doors are moved for both by the first.
+- The second player joins with Menu on a second controller, or from the pause menu, and leaves in the same place. What they are and carry is in the same save (`two ...` lines; `Save::second`). A game without
+  them is written as before, and a program from before reads one with them, without them.
+- Pausing asks both: the menu opens in the half of whoever pressed it, and the world stands still when the other one agrees with the same button. Whoever has no controller any more has agreed.
+- One for both: the map (over the whole window), the hour, the view from above or over the shoulder. The first player's only: Debug, F1, flying (F4), wild animals and birds.
+- What a player steers is their person, or a thing they sit in: `Seat::ride` (`ride.rs`), one for each of the two. Whoever moves it makes a `Ride::new(which, at, turn, half)` and puts it there; every picture they read
+  `asks` (`Wish::wheel`, `Wish::gas`) and take what is in `pressed`, and write `at`, `turn` (it goes along its Z) and `vel`. The camera goes behind it by itself; with `eye` set, C or the right stick changes to the view from
+  the seat (those two keys are not passed on then). To get out: `ride = None`, then `Seat::behind`. The person
+  in it stands still meanwhile; that they sit is for whoever puts them there. `at` is moved along when `world::org` does.
+- Two people without a picture: `two_test.rs`.
+
 ## World (common.wgsl; the CPU copy of `terrain_h` in main.rs must stay identical)
 - `raw_land`: continents, hills, knolls, ridged mountains with ledges (slider `cliffs`). `terrain_h` cuts lakes and rivers into it.
   It also reports `water_y` (height of the nearest water: there is water where the ground is lower), `above_w` (height above it, for shores),

@@ -1,16 +1,19 @@
 // The whole of it in words: `worldsim line <folder> play`. One line in, at most eight lines out. It calls what the game calls (line.rs) and knows
-// nothing that somebody there could not know. Whatever is done is an act as it stands in a saved game: "works 312", "weds 99", "names 99".
+// nothing that somebody there could not know. Whatever is done is an act as it stands in a saved game: "works 312", "weds 99", "pays p99 0.5".
 use super::line::{a_year, found, keeps, the_year, until, Heir, Line, Now, Stop};
 use super::*;
 use crate::people::book::{ad, crowns, date, CROWNS};
+use crate::people::doings::cards;
 use crate::people::living::Living;
 use crate::people::trades::TRADES;
 use std::path::PathBuf;
 
 const HELP: &str = "day | week | month | year | years <how many> | wait (until something happens) | me | book | family | after me | who is near | who <name> | look for work | for sale | trades
-works <nr> | quits | opens <trade> | buys <house> | moves <house> | sells <house> | leads <nr> (a business somebody has led for you)
-meets <nr> (spend an evening with them) | weds <nr> | child | names <nr> [nr] [nr] (your will: the first of them who is there has everything)
-heeds (do something about what threatens you) | dies <0 to 4> | go on as <nr> (the day after a death) | quit";
+works <nr> | quits | opens <trade> | buys <house> | moves <house> | sells <house> | buys-firm <nr> | sells-firm <nr> | puts/draws <nr> <crowns>
+meets/helps/wrongs/weds/kills <nr> | child | takes-in <nr> | names <nr> [nr] [nr] | pays/borrows/repays p<nr> <crowns> | ways (to money, on both sides of the law)
+takes <way> p<nr>|f<nr> <crowns> | does <way> [crowns you put into it] | leads <nr> (a business somebody has led for you)
+how I live (what goes on while time passes) | evenings [nr] [nr] | money purse|houses|business | side <way>|nothing | often yes|no
+heeds (do something about what threatens you) | go on as <nr> (the day after a death) | quit";
 const MOST_LINES: usize = 8;
 // for what time stops: everything, what nobody would let pass, or of that only what is about them and theirs
 #[derive(Clone, Copy)]
@@ -128,6 +131,9 @@ impl<'a> Game<'a> {
             ["look", "for", "work"] | ["work"] => self.work(),
             ["for", "sale"] => self.for_sale(),
             ["trades"] => self.trades(),
+            ["ways"] => self.ways(),
+            ["how", "i", "live"] => self.habits(),
+            ["evenings" | "money" | "side" | "often", ..] => self.lives_so(&w),
             ["go", "on", "as", n] => self.goes_on_as(n),
             _ => self.does(&said),
         };
@@ -135,13 +141,61 @@ impl<'a> Game<'a> {
         o.truncate(MOST_LINES);
         o
     }
+    // What there is no telling in words: how well it went, and what stayed behind. In the game that is what happened there
+    fn done_by_chance(&self, p: u32, said: &str) -> String {
+        let w: Vec<&str> = said.split_whitespace().collect();
+        let left = |way: &str| self.then.stays_behind(p, cards::key(&way.replace('-', " ")), self.today);
+        let mut d = self.then.dice(0x90e5, self.then.key(p), self.today);
+        match w[..] {
+            ["takes", way, _, _] => format!("{said} {}", left(way)),
+            ["does", way, stake] => format!("does {way} {stake} {} {}", (d.f() * 255.0) as u8, left(way)),
+            ["kills", q] => format!("kills {q} {} {}", How::Killed as u8, d.luck(0.4) as u16 | left("burglary")),
+            _ => said.into(),
+        }
+    }
+    fn ways(&self) -> Vec<String> {
+        let l: Vec<String> = cards::ways().all.iter().filter(|w| w.there_in(self.then.year)).map(|w| format!("{}{}", w.way.replace(' ', "-"), if w.law > 0 { format!(" ({})", cards::LAWS[w.law]) } else { String::new() })).collect();
+        wrap(&l.join(", "))
+    }
+    fn habits(&self) -> Vec<String> {
+        let Some(p) = self.me() else { return vec![] };
+        let h = self.line.habits(p, self.today);
+        let with: Vec<String> = h.evenings.iter().filter(|q| **q != NONE).map(|q| self.who(*q)).collect();
+        vec![
+            format!("evenings: {}", if with.is_empty() { "at home".into() } else { with.join(", ") }),
+            format!("money: {}", match h.money { Money::Purse => "purse (it is kept)", Money::Houses => "houses (one whenever there is enough)", Money::Business => "business (half of what is over goes into it)" }),
+            format!("side: {}", cards::ways().by(h.side).map_or("nothing".into(), |w| format!("{}, {}", w.way, if h.often { "often" } else { "now and then" }))),
+        ]
+    }
+    // "evenings 12 99", "money houses", "side burglary", "often yes"
+    fn lives_so(&mut self, w: &[&str]) -> Vec<String> {
+        let Some(p) = self.me() else { return vec![] };
+        let mut h = self.line.habits(p, self.today);
+        match w {
+            ["evenings", l @ ..] => h.evenings = [0, 1].map(|k| l.get(k).and_then(|n| n.parse().ok()).filter(|q| (*q as usize) < self.then.all.len() && *q != p).unwrap_or(NONE)),
+            ["money", m] => h.money = match *m { "houses" => Money::Houses, "business" => Money::Business, _ => Money::Purse },
+            ["side", s] => h.side = Some(cards::key(&s.replace('-', " "))).filter(|k| cards::ways().by(*k).is_some()).unwrap_or(0),
+            ["often", y] => h.often = *y == "yes",
+            _ => return vec![format!("\"{}\"? (help)", w.join(" "))],
+        }
+        self.line.lives_so(p, h);
+        self.habits()
+    }
     // ---- What can be done
     fn does(&mut self, said: &str) -> Vec<String> {
         let Some(p) = self.me() else { return vec!["You are nobody. (wait)".into()] };
         // (a will has up to three names)
-        let said = if said.starts_with("names") { let mut w: Vec<String> = said.split_whitespace().map(|w| w.into()).collect(); w.resize(4, NONE.to_string()); w.join(" ") } else { said.into() };
+        // (people count in crowns, the books in years' pay)
+        let mut w: Vec<String> = said.split_whitespace().map(|w| w.into()).collect();
+        if let [verb, rest @ ..] = &mut w[..] {
+            let at = match verb.as_str() { "puts" | "draws" | "pays" | "borrows" | "repays" | "does" => 1, "takes" => 2, _ => 9 };
+            if let Some((t, v)) = rest.get_mut(at).and_then(|t| { let v = t.replace(',', "").parse::<f32>().ok()?; Some((t, v)) }) { *t = (v / CROWNS).to_string() }
+            if verb == "does" && w.len() == 2 { w.push("0".into()) }
+        }
+        let said = &w.join(" ")[..];
+        let said = if said.starts_with("names") { let mut w: Vec<String> = said.split_whitespace().map(|w| w.into()).collect(); w.resize(4, NONE.to_string()); w.join(" ") } else { self.done_by_chance(p, said) };
         let Ok(a) = format!("{} {p} {said}", self.today).parse::<Act>() else { return vec![format!("\"{said}\"? (help)")] };
-        if a.what == What::Plays {
+        if matches!(a.what, What::Plays | What::Leaves) {
             return vec!["That is not for you to say.".into()];
         }
         // (what goes from hand to hand for it, not what the rest of the year will cost more or less now)
@@ -187,7 +241,7 @@ impl<'a> Game<'a> {
                 o.append(&mut l);
                 return o;
             }
-            let stop = l.iter().any(|t| ["Take care", "next to nothing", " is 18", " is 21"].iter().any(|w| t.contains(w)));
+            let stop = l.iter().any(|t| ["Take care", "next to nothing", " is 18", " is 21", "prison", "free again"].iter().any(|w| t.contains(w)));
             o.extend(l.drain(1..).filter(|t| !t.starts_with("After you")));
             if stop { break }
         }
@@ -204,9 +258,14 @@ impl<'a> Game<'a> {
         let own = self.line.acts.iter().any(|a| a.day == done && !matches!(a.what, What::Plays | What::Dies(_)));
         let tells = |s: &Stop| (if s.text.starts_with("Take care") { s.day > done } else { !own || s.day != done || s.who == NONE }) && match tell { Tell::All => true, Tell::Loud => s.loud, Tell::Own => s.loud && s.who != NONE };
         let mut o = vec![];
+        let long = to > self.today + 6;
         while self.today < to && o.is_empty() {
             let Some(p) = self.me() else { return self.years_pass() };
             let end = self.then.now() + YEAR;
+            if long {
+                self.line.goes_by(&self.was, p, self.today);
+                self.then = a_year(&self.was, (&[], &[]), &self.line, end);
+            }
             let next = self.then.halts(p, self.today).into_iter().find(|s| tells(s));
             // (a warning can be seen in the morning, everything else one knows on the next)
             let day = |s: &Stop| if s.text.starts_with("Take care") { s.day.max(self.today + 1) } else { s.day + 1 };
@@ -223,6 +282,10 @@ impl<'a> Game<'a> {
                 self.then = until(&self.was, (&[], &[]), &mut self.line, self.today);
             }
         }
+        if let Some(p) = self.me().filter(|_| long) {
+            self.line.stays(p, self.today);
+            self.then = a_year(&self.was, (&[], &[]), &self.line, self.today);
+        }
         self.today_too();
         let head = self.stands();
         o.insert(0, head[0].clone());
@@ -235,6 +298,7 @@ impl<'a> Game<'a> {
     }
     fn dies(&mut self, p: u32, mut o: Vec<String>) -> Vec<String> {
         let day = self.then.all[p as usize].died;
+        self.line.stays(p, day + 1);
         self.then = until(&self.was, (&[], &[]), &mut self.line, day + 1);
         self.today = day + 1;
         self.today_too();
@@ -328,6 +392,9 @@ impl<'a> Game<'a> {
         if !q.owns.is_empty() {
             o.push(format!("Yours: {}.", q.owns.iter().take(6).map(|h| format!("house {h} in {}, worth {}{}", s.places[s.homes[*h as usize].place as usize].name, crowns(s.asked_for(*h) * CROWNS), if s.homes[*h as usize].rent > 0.0 { format!(", let for {}", crowns(s.homes[*h as usize].rent * CROWNS)) } else { String::new() })).collect::<Vec<_>>().join("; ")));
         }
+        if s.in_debt(p) > 0.0 {
+            o.push(format!("You owe {}.", crowns(s.in_debt(p) * CROWNS)));
+        }
         let (at, of) = s.rank(p);
         o.push(format!("In all: {}.", s.stands_there(s.riches(p), at, of)));
         for x in self.then.signs(self.today).filter(|x| x.who == p) {
@@ -389,7 +456,10 @@ impl<'a> Game<'a> {
         let mut l: Vec<(f32, u32)> = (0..s.homes.len() as u32).filter(|h| { let x = &s.homes[*h as usize]; x.place == place && x.to == ALIVE && x.from <= self.today }).filter_map(|h| s.price_asked(h, p, self.today).ok().map(|v| (v, h))).collect();
         // those one can pay, the best first, and the cheapest of the others
         l.sort_by(|a, b| (a.0 > purse).cmp(&(b.0 > purse)).then(if a.0 > purse { a.0.total_cmp(&b.0) } else { b.0.total_cmp(&a.0) }).then(a.1.cmp(&b.1)));
-        let o: Vec<String> = l.iter().take(MOST_LINES).map(|(v, h)| format!("buys {h}: a house for {}, {}{}", crowns(v * CROWNS), match s.homes[*h as usize].who.len() { 0 => "empty".into(), 1 => "one in it".into(), n => format!("{n} people in it") }, if *v > purse { " (too dear)" } else { "" })).collect();
+        let mut o: Vec<String> = l.iter().take(5).map(|(v, h)| format!("buys {h}: a house for {}, {}{}", crowns(v * CROWNS), match s.homes[*h as usize].who.len() { 0 => "empty".into(), 1 => "one in it".into(), n => format!("{n} people in it") }, if *v > purse { " (too dear)" } else { "" })).collect();
+        let mut f: Vec<(f32, u32)> = (0..s.firms.len() as u32).filter(|f| { let g = &s.firms[*f as usize]; g.place == place && s.leader(*f, self.today).is_ok_and(|q| q != p && !s.ours(q)) }).map(|f| (s.price_of(f) * 1.1, f)).collect();
+        f.sort_by(|a, b| (a.0 > purse).cmp(&(b.0 > purse)).then(if a.0 > purse { a.0.total_cmp(&b.0) } else { b.0.total_cmp(&a.0) }).then(a.1.cmp(&b.1)));
+        o.extend(f.iter().take(3).map(|(v, f)| format!("buys-firm {f}: {}, about {}, if they want to sell{}", s.firm(*f), crowns(v * CROWNS), if *v > purse { " (too dear)" } else { "" })));
         o
     }
     fn trades(&self) -> Vec<String> {

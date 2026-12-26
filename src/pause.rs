@@ -11,6 +11,9 @@ pub enum Do {
     Resume,
     Map,
     Bag,
+    Family,
+    Next(super::family::Next), // whoever was played is dead: on as somebody else
+    Wakes(f64), // time has passed: they get up at that hour of the game
     Save,
     Second, // the second player comes or goes
     Debug,
@@ -43,6 +46,7 @@ pub struct Info {
     pub unsaved: Option<f32>, // seconds since the last time; none: never saved
     pub failed: bool,         // the last time it could not be saved
     pub walks: bool,
+    pub family: bool, // somebody of the books is played
     pub two: bool, // there are two players
 }
 // what | keyboard and mouse | controller
@@ -98,9 +102,9 @@ impl Pause {
     pub fn seen(&self) -> bool {
         self.open || self.show > 0.01
     }
-    fn lines(&self, front: &Front) -> Vec<&'static str> {
+    fn lines(&self, front: &Front, info: &Info) -> Vec<&'static str> {
         match self.page {
-            Page::Top => vec!["Resume", "Map", "Inventory", "Save", "Second player", "Settings", "Controls", "Debug", "Start screen", "Quit"],
+            Page::Top => ["Resume", "Family", "Map", "Inventory", "Save", "Second player", "Settings", "Controls", "Debug", "Start screen", "Quit"].into_iter().filter(|l| info.family || *l != "Family").collect(),
             Page::Settings => {
                 let mut l: Vec<&str> = front::OPTIONS[..front::SPLASH].to_vec();
                 l.extend(["Field of view", "Frame times on screen"]);
@@ -160,7 +164,7 @@ impl Pause {
             y += 14.0 * size;
         }
         // keys, mouse and gamepad move the same mark
-        let lines = self.lines(front);
+        let lines = self.lines(front, info);
         let k = if self.open { k } else { Keys::default() };
         let clicked = self.open && ui.input.mouse_pressed;
         let moved = ui.input.mouse != self.mouse;
@@ -211,6 +215,7 @@ impl Pause {
             (Page::Dead(_), "Start screen") => "Another world or another game.",
             (Page::Top, "Second player") if info.two => "What they have with them is kept for the next time.",
             (Page::Top, "Second player") => "Half the screen for somebody with a controller. Menu on a second controller does the same.",
+            (Page::Top, "Family") => "What you have, and who comes after you.",
             (Page::Top, "Debug") => "Every slider, the frame times, flying, the crowd and the birds. The world goes on.",
             (Page::Top, "Start screen") => "Saves first. Another world or another game.",
             (Page::Top, "Quit") => "Saves first.",
@@ -237,6 +242,7 @@ impl Pause {
                 "Resume" => Do::Resume,
                 "Map" => Do::Map,
                 "Inventory" if info.walks => Do::Bag,
+                "Family" => Do::Family,
                 "Save" => Do::Save,
                 "Second player" => Do::Second,
                 "Debug" => Do::Debug,
@@ -317,7 +323,7 @@ mod tests {
         let mut params = Params::default();
         let mut p = Pause::new();
         p.turn(true);
-        let info = Info { world: "108079".into(), day: 165.0, hour: "Monday, 08:12".into(), played: 4000.0, unsaved: Some(200.0), failed: false, walks: true, two: false };
+        let info = Info { world: "108079".into(), day: 165.0, hour: "Monday, 08:12".into(), played: 4000.0, unsaved: Some(200.0), failed: false, walks: true, family: false, two: false };
         let no = Keys::default();
         let mut frame = |p: &mut Pause, k: Keys, name: &str| {
             let ui_in = ui_kit::UiInput { dt: if name.is_empty() { 1.0 / 60.0 } else { 2.0 }, now: 1.0, mouse: (-9.0, -9.0), ..Default::default() };

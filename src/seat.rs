@@ -497,7 +497,7 @@ impl Table<'_> {
             let hit = self.npcs.shoved(sc, f);
             let harm = std::mem::take(&mut sc.act.hands.harm);
             match hit {
-                Some(id) if harm > 0.0 => if let Some(who) = self.folk.beaten(self.npcs, sc, id, harm) {
+                Some(id) if harm > 0.0 => if let Some(who) = self.folk.beaten(self.npcs, sc, who, id, harm) {
                     came.dead.push((me.who, who));
                 },
                 Some(id) => self.folk.shoved(self.npcs, id),
@@ -588,7 +588,7 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
             None => {
                 let f = p.world_facing();
                 let look = Vec2::new(f.sin(), f.cos());
-                (hands::hint(p).or_else(|| yards::works::sign(world::to_abs2(p.place), look).map(|t| ("", t, false))), mark)
+                (hands::hint(p).or_else(|| yards::works::sign(world::to_abs2(p.place), look).or_else(|| family::plate(world::to_abs2(p.place), look)).map(|t| ("", t, false))), mark)
             }
         },
     };

@@ -1,0 +1,34 @@
+{
+  "way": "protection",
+  "about": "Comes by every month, and as long as somebody pays nothing happens to the shop.",
+  "law": "extortion",
+  "kin": "gangs",
+  "years": [125, 999],
+  "age": [20, 55],
+  "rate": 6e-05,
+  "more": [
+    { "if": "person.bold", "from": 0.2, "to": 0.8, "times": 3 },
+    { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 0.3 },
+    { "if": "person.woman", "from": 0, "to": 1, "times": 0.25 },
+    { "if": "person.hot", "from": 0.2, "to": 0.8, "times": 2 },
+    { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 1.6 },
+    { "if": "place.people", "from": 1000, "to": 12000, "times": 6 }
+  ],
+  "company": 10,
+  "stays": 0.82,
+  "enough": 20,
+  "learns": 0.25,
+  "hands": [2, 5],
+  "from": "firm",
+  "often": [6, 18],
+  "takes": [0.015, 0.055],
+  "most": 0.5,
+  "sells": 1.0,
+  "says": "pays every month so that nothing happens to the business",
+  "feels": {"feel": "fear", "by": 0.2, "of": "stranger"},
+  "leaves": [
+    { "piece": "face", "p": 0.05 },
+    { "piece": "talk", "p": 0.02 },
+    { "piece": "money", "p": 0.02 }
+  ]
+}

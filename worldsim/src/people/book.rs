@@ -648,7 +648,7 @@ impl Book {
         let from = c.partition_point(|d| (*d as i32) < day);
         (from..self.events).map(|e| self.event(e as u32)).take_while(|e| e.0 == day).filter(|e| e.1 == Kind::Wed as u32).map(|e| (e.3, e.4)).collect()
     }
-    fn partners(&self, p: u32) -> Vec<u32> {
+    pub fn partners(&self, p: u32) -> Vec<u32> {
         self.happened.of(p).iter().map(|e| self.event(*e)).filter(|e| e.1 == Kind::Wed as u32).map(|e| if e.3 == p { e.4 } else { e.3 }).collect()
     }
     fn dies(&self, p: u32) -> String {

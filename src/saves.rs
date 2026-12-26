@@ -66,6 +66,8 @@ pub struct Save {
     pub known: Vec<(u32, f32)>, // the people of the towns the player has talked to, and what they think of them
     pub deeds: Vec<Deed>, // what the player did for somebody; what came of it follows from that
     pub falls: Vec<Fall>, // who has been killed in this game, and by whom
+    pub family: String, // who is played and was, and all they did (today.rs); the world as of the last New Year lies beside it. Empty: nobody is
+    pub wakes: bool, // they get up at home, wherever that is by now
     pub gone: Vec<u64>, // the animals that have died
     pub hunger: Option<Hunger>, // games from before there was hunger do not say
     pub person: String,
@@ -216,6 +218,7 @@ impl Save {
         s.known.sort_by_key(|k| k.0);
         s.deeds = today::deeds();
         s.falls = today::falls();
+        s.family = today::text();
         s.gone = r.birds.borrow().iter().flat_map(|b| b.fauna.gone.iter().copied()).collect();
         s.gone.sort();
         s.scene(sc);
@@ -282,6 +285,7 @@ impl Save {
         }
         self.people = now;
         (self.known, self.deeds, self.falls, self.houses) = Default::default();
+        (self.family, self.wakes) = Default::default();
         true
     }
     // And the houses are others. What stood in the old ones is gone with them, and what would lie in a new one now; the rest lies on the ground, also what
@@ -333,6 +337,10 @@ impl Save {
         self.falls.iter().for_each(|f| o += &format!("fallen {} {} {} {}\n", f.day, f.who, match f.how { By::Stranger => "killed" }, f.late as u8));
         let hungry = |s: &Save| s.hunger.map_or(String::new(), |h| format!("hunger {} {}\n", h.kcal, h.starved));
         o += &hungry(self);
+        self.family.lines().for_each(|l| o += &format!("family {l}\n"));
+        if self.wakes {
+            o += "wakes 1\n";
+        }
         self.gone.chunks(12).for_each(|l| o += &format!("gone {}\n", l.iter().map(|i| format!("{i:x}")).collect::<Vec<_>>().join(" ")));
         self.taken.iter().for_each(|(s, t, c)| o += &format!("taken {s} {t} {} {}\n", c.x, c.y));
         self.creator.iter().for_each(|c| o += &format!("creator {c}\n"));
@@ -393,6 +401,8 @@ impl Save {
             "clock" => s.clock = v.trim().parse().ok().filter(|c: &f64| c.is_finite() && *c >= 0.0),
             "deed" => s.deeds.extend(deed(v)),
             "fallen" => s.falls.extend(fall(v)),
+            "family" => s.family += &format!("{v}\n"),
+            "wakes" => s.wakes = true,
             "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
             "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
             "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
@@ -445,7 +455,31 @@ impl Save {
     }
     // on a thread of its own: the disk may take a moment
     pub fn write(self) -> std::thread::JoinHandle<std::io::Result<()>> {
-        std::thread::spawn(move || self.put(&PathBuf::from(DIR).join(&self.id)))
+        std::thread::spawn(move || {
+            let dir = PathBuf::from(DIR).join(&self.id);
+            // (the world first: it can be newer than the text, not older)
+            if !self.family.is_empty() {
+                today::keeps(&dir)?;
+            }
+            self.put(&dir)
+        })
+    }
+    pub fn folder(&self) -> PathBuf {
+        PathBuf::from(DIR).join(&self.id)
+    }
+    // Whoever was played is dead: from now on it is somebody else, on another day, and they get up at home. What the last one had with them lies where
+    // they died
+    pub fn goes_on(&mut self, n: super::family::Next, home: Option<glam::DVec2>, person: Option<String>) {
+        let years = (n.clock() - self.clock.unwrap_or(0.0)) as f32 / 24.0 / 365.0;
+        self.time[1] += years.max(0.0);
+        self.day = (start_day() + n.day as f32).rem_euclid(365.0) + 1.0;
+        (self.clock, self.wakes, self.hunger) = (Some(n.clock()), true, None);
+        self.known.clear();
+        if let Some(h) = home {
+            (self.at, self.high) = ([h.x, h.y, 0.0], None);
+        }
+        self.things.iter_mut().filter(|t| matches!(t.place, Where::Hand(_) | Where::Both | Where::Back)).for_each(|t| (t.place, t.still) = (Where::Loose, false));
+        self.person = person.unwrap_or(std::mem::take(&mut self.person));
     }
     // ---- back into the game
     pub fn params(&self, p: &mut Params) {
@@ -770,6 +804,22 @@ mod tests {
         // (a game from before can have one who was bitten: nobody is any more)
         assert_eq!(Save::read(&text.replace("fallen 109700 3 killed", "fallen 109700 3 bitten")).unwrap().falls, falls[..1]);
         assert!(Save::read(&Save { world: "42".into(), ..Default::default() }.text()).unwrap().falls.is_empty());
+    }
+    // Who is played, and somebody who goes on after them: at home, on their own day, with nothing in their hands. A game without is written as ever
+    #[test]
+    fn saves_a_family() {
+        let line = "line 2\nnow plays 7\nact 109500 7 plays\n";
+        let mut s = Save { world: "42".into(), family: line.into(), clock: Some(200.0), time: [5.5, 2.0, 0.25, 0.5, 0.75, 0.125], known: vec![(3, 0.5)], hunger: Some(Hunger::default()), person: "old".into(), at: [10.0, 20.0, 1.0], ..Default::default() };
+        let b = Save::read(&s.text()).unwrap();
+        assert!(b.family == line && !b.wakes, "{}", b.family);
+        let plain = Save { world: "42".into(), ..Default::default() }.text();
+        assert!(!plain.contains("family") && !plain.contains("wakes") && Save::read(&plain).unwrap().family.is_empty());
+        let day = 3650 + 8;
+        s.goes_on(crate::family::Next { who: 9, day, kept: true }, Some(glam::DVec2::new(1000.0, 2000.0)), Some("new".into()));
+        let b = Save::read(&s.text()).unwrap();
+        assert!(b.wakes && b.at[..2] == [1000.0, 2000.0] && b.person.trim() == "new" && b.known.is_empty() && b.hunger.is_none(), "{b:?}");
+        assert!(b.clock.unwrap().div_euclid(24.0) as i32 == day && (b.time[1] - 12.0).abs() < 0.01, "{:?} {:?}", b.clock, b.time);
+        assert_eq!(b.day, (start_day() + day as f32).rem_euclid(365.0) + 1.0);
     }
     // what is known of a broken piece is written down with it; a game from before says nothing
     #[test]

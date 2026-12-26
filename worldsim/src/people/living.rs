@@ -208,6 +208,7 @@ impl Sim<'_> {
         // whom they belong to
         s.deals.retain(|d| there(d.day));
         s.deeds_say();
+        s.not_yet(today);
         // work
         for x in &mut s.spells[..] {
             if !there(x.from) {

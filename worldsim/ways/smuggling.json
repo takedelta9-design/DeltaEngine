@@ -1,0 +1,39 @@
+{
+  "way": "smuggling",
+  "about": "Brings in at night what would cost duty by day.",
+  "law": "smuggling",
+  "kin": "smuggling",
+  "years": [2, 999],
+  "age": [18, 58],
+  "rate": 0.00022,
+  "more": [
+    { "if": "place.coast", "from": 0, "to": 1, "times": 4 },
+    { "if": "place.river", "from": 0, "to": 1, "times": 1.6 },
+    { "if": "person.bold", "from": 0.2, "to": 0.8, "times": 4 },
+    { "if": "person.is/skipper", "from": 0, "to": 1, "times": 5 },
+    { "if": "person.is/deckhand", "from": 0, "to": 1, "times": 3 },
+    { "if": "person.is/carter", "from": 0, "to": 1, "times": 2 },
+    { "if": "person.woman", "from": 0, "to": 1, "times": 0.3 },
+    { "if": "year", "from": 175, "to": 215, "times": 0.35 }
+  ],
+  "company": 7,
+  "stays": 0.82,
+  "enough": 10,
+  "learns": 0.22,
+  "stake": [0.15, 0.8],
+  "hands": [1, 4],
+  "from": "buyers",
+  "earns": [0.3, 3.0],
+  "room": 1.0,
+  "dues": 0.3,
+  "loses": 0.12,
+  "lost": 0.7,
+  "good": "the boat came in every time that year",
+  "bad": "threw the whole load overboard when the lights came",
+  "leaves": [
+    { "piece": "goods", "p": 0.1 },
+    { "piece": "stranger", "p": 0.12 },
+    { "piece": "talk", "p": 0.05 },
+    { "piece": "money", "p": 0.1 }
+  ]
+}

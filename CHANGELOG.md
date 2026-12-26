@@ -3,6 +3,17 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.16.0 (2026-12-26)
+**You are somebody.** A new game begins as a real person of the city, 21 years old, at home beside their bed, with next to nothing. Needs a new world.
+- **Family** in the pause menu: what you have and owe, who comes after you, what threatens you, how you live. From there **time can pass**: until Saturday, until something happens, as you say you live
+- **Talk to people** and ask them for work, an evening, a loan or their hand. Marry, have children, buy and sell houses, open a business and lead it, write a will
+- **All money comes from somewhere.** Every wage, rent and debt goes from one purse to another, for all 50,000 of them. Work is paid by the day
+- **The other ways to money**: 23 of them, from gambling to burglary and smuggling, on cards anybody can write (`docs/WAYS.md`). What is left behind can be found; a court can lock you up, and prison takes its years.
+  Nothing of it can be done to anybody under 18
+- **When you die** somebody goes on as your heir, with all of it; a child grows up first. With nobody left you are born again in the same world, 21 years later. What you had still has your name on it
+- The second player is somebody of the books too
+- Not there yet: most of the other ways are only in words so far (`worldsim line <world> play`) and for the people of the city, not by hand in the world
+
 ## 0.15.0 (2026-12-26)
 **Flats and offices.** Every house of the city can be walked through, from the street door to the top.
 - Stairs, passages, flats with living rooms, bedrooms, kitchens and baths, one-room homes of the poor, offices with desks. Each is furnished for its year and for whoever lives there
@@ -31,6 +42,7 @@ open. Second: something new to play with. Third: repairs.
 - Tried in 1890 and 2026, for one player and for two
 - Not there yet: flats, offices and stairs above the shops (their doors are shut); some ground floors under flats are empty. Two players at once run at 24 to 36 pictures a second on an RX 7700S
 
+## Next
 **Two players on one PC.** Somebody presses Menu on a second controller, or you choose "Second player" in the pause menu, and the picture has two halves
 - Each goes where they like, in one world: beside you, or at the other end of the land. Each has a person, a camera, hands and a bag, an inventory and talks of their own
 - The first one plays with mouse and keyboard, or with the other controller
@@ -38,11 +50,6 @@ open. Second: something new to play with. Third: repairs.
 - Pausing asks both. Who leaves keeps their place and their things, also in the saved game
 - One beside the other or one above the other: in the settings, or F2
 - You can sit down on chairs, benches and beds (E), and get up again
-
-**A family line, in words for now.** `cargo run --release -- line <folder of a world> play` in `worldsim/`: you are somebody real of 21 with next to nothing in
-1890. Work, marry, have children, open a business, buy houses, write a will. When you die, whoever comes after you has all of it and you go on as them; a child
-grows up first. With nobody left everything is lost, and you are born again in the same world 21 years later. The family book keeps every life. The game's
-window does not know of it yet. Worlds made before this are made again.
 
 **Picking things up without stopping.** Press E on the way past and they stoop, take it and go on: at a walk, a jog or a run, on either side, from the ground or a table. No lining up.
 - One-handed things only, up to 6 kg. Crates, bags, everything for two hands and dragging still take a stop

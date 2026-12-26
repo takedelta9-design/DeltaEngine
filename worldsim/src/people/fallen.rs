@@ -324,7 +324,8 @@ impl Sim<'_> {
             let g = &mut self.firms[*f as usize];
             let was = g.from;
             (g.from, g.to, g.owner) = (NEVER, NEVER, NONE);
-            let (place, plot) = (g.place, g.plot);
+            let (place, plot, till) = (g.place, g.plot, std::mem::take(&mut g.money));
+            self.stakes_back(*f, till);
             if self.in_town(place) { self.town.moves_out(*f, was) } else { self.free(place, plot) }
             self.lives.unbuilt.push((*f, was, day));
         }

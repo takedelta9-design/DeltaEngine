@@ -84,6 +84,7 @@ mod motes;
 mod tex;
 mod tour;
 mod today;
+mod family;
 mod towns;
 mod yards;
 mod gamepad;
@@ -3670,12 +3671,18 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         Box::new(move |w: u32, h: u32, mut save: Option<saves::Save>| { std::thread::spawn(move || {
             // a game that goes on: its land, and everything counts from near its place, before anything is worked out
             let mut start = start;
+            // (whoever begins anew is one of the people who live there, and so is whoever goes on in a game from before anybody was)
+            today::begin(folk::Folk::default().clock, &[], &[]);
+            if save.is_none() {
+                today::starts(1);
+            }
             let mut anew = false;
             if let Some(s) = &mut save {
                 s.params(&mut start);
                 towns::ready(&|p| LoadProgress::people(Some(&prog_bg), p));
                 anew = s.strangers(saves::people_of(landmap::dir().as_ref()));
                 today::begin(s.clock.unwrap_or(0.0), &s.deeds, &s.falls);
+                if s.family.is_empty() { today::starts(1) } else { today::family(&s.family, &s.folder()) }
                 grove::choose([s.at[0] as f32, s.at[1] as f32]);
                 world::set_org(world::org_near(glam::DVec2::new(s.at[0], s.at[1])));
             }
@@ -3697,15 +3704,21 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 Some(s) => (world::to_local2(glam::DVec2::new(s.at[0], s.at[1])), s.at[2] as f32),
                 None => r.find_spawn(),
             };
+            // at home, if that is where they get up: a new game, or a new life in one that goes on
+            let home = if save.as_ref().is_none_or(|s| s.wakes) { today::me(0).and_then(family::wakes) } else { None };
+            let (spawn_xz, spawn_yaw) = home.map_or((spawn_xz, spawn_yaw), |h| (world::to_local2(h.0), h.1));
             if let Some((sc, _)) = &mut player {
                 sc.stage.trunks = r.near_trunks(spawn_xz, 22.0);
                 sc.stage.trunks_dirty = true;
                 match &save {
                     Some(s) => {
                         s.touched(sc);
-                        sc.place_world_high(spawn_xz, spawn_yaw, s.high.unwrap_or(f32::MIN));
+                        sc.place_world_high(spawn_xz, spawn_yaw, home.map(|h| h.2).or(s.high).unwrap_or(f32::MIN));
                     }
-                    None => sc.place_world(spawn_xz, spawn_yaw),
+                    None => match home {
+                        Some(h) => sc.place_world_high(spawn_xz, spawn_yaw, h.2),
+                        None => sc.place_world(spawn_xz, spawn_yaw),
+                    },
                 }
             }
             LoadProgress::set(Some(&prog_bg), 1.0, "Entering forest...", "");
@@ -3754,6 +3767,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         game: String, // the folder of this game in saves/; empty: none yet
         who: saves::Who, // and who is played in it
         anew: bool, // its people are not those it was written for: they are told so when they see the world
+        family: family::Family, // of the books
+        theirs_too: family::Second, // and whom the second player is in them
         played: f64,  // seconds
         unsaved: f32, // seconds since the last time it was saved
         tell_saved: bool, // the player asked for it and waits to hear of it
@@ -3984,6 +3999,18 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         // time goes by for the player's stomach. Who dies of it falls down and lies there for a moment, then it says so
         fn hunger(&mut self, dt: f32) {
             let Some((sc, _)) = self.player.as_mut().filter(|_| self.me.walking) else { return };
+            // (dead in the books since last night: of an illness, or of their age)
+            if if self.me.who == 0 { self.family.died() } else { self.theirs_too.died() } {
+                sc.hunger.die();
+            }
+            // (and nobody walks about who is locked up)
+            if self.me.who == 0 && !sc.hunger.dead() && !self.pause.open && !self.atlas.open && self.family.put_away(self.folk.day()) {
+                if self.bag_open() {
+                    self.toggle_bag();
+                }
+                self.set_pause(true);
+                return;
+            }
             let was = sc.hunger.level();
             let runs = sc.world_runs();
             sc.hunger.step(dt / folk::HOUR, runs);
@@ -3997,20 +4024,76 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 return;
             }
             self.me.dead += dt;
+            let hour = self.folk.hour();
+            let heirs = self.me.who == 0 && self.family.dies(worldsim::people::lineage::How::Hunger, hour);
             // (from a ladder or a jump they come down first: it is tried again)
             let _ = sc.world_death(1);
             if self.bag_open() {
                 self.toggle_bag();
             }
             if self.me.who > 0 {
+                self.theirs_too.dies(worldsim::people::lineage::How::Hunger, hour);
                 return; // (whoever has died here leaves the game a moment later: see the picture)
             }
             if self.me.dead > 4.5 && !self.menu_open() && !self.atlas.open {
                 self.front_keys = Default::default();
                 self.pause.die(!self.game.is_empty());
+                if heirs {
+                    self.family.mourns(self.folk.day());
+                }
                 (self.pause_by, self.agreed) = (0, false);
                 self.grab(false);
             }
+        }
+        // Whoever was played is dead, and it goes on as somebody else, on another morning. The program starts again for it: what has been built in between
+        // stands only once the world is loaded anew. False: that did not work
+        fn goes_on(&mut self, n: family::Next) -> bool {
+            self.saved(true);
+            let (Some(r), Some((sc, _))) = (&self.r, &mut self.player) else { return false };
+            let person = family::looks(sc, n.who);
+            if self.game.is_empty() {
+                self.game = saves::fresh();
+            }
+            let mut s = saves::Save::of(&self.game, self.front.world(), self.played, [self.me.yaw, self.me.pitch, self.me.orbit_dist], r, &self.wild, &self.folk, &self.params, sc);
+            s.far = Some(self.me.above.kept());
+            s.second = self.kept.clone();
+            self.who.put(std::path::Path::new(""), &mut s);
+            s.goes_on(n, family::lives_at(n.who), person);
+            self.saver = Some(s.write());
+            self.saved(true);
+            self.front.set.save = self.game.clone();
+            let _ = self.front.set.write();
+            front::arrived();
+            let on = if self.lost.0 { Err("the game could not be saved".to_string()) } else { front::again(false, self.front.set.rays, true).map_err(|e| format!("no second start: {e}")) };
+            if let Err(e) = &on {
+                self.toast(e.clone(), seat::RED);
+            }
+            on.is_ok()
+        }
+        // Time has passed until then, and they get up at home
+        fn wakes(&mut self, clock: f64) {
+            let hours = (clock - self.folk.clock).max(0.0);
+            (self.folk.clock, self.sun_t) = (self.folk.clock + hours, 0.0);
+            if let Some(r) = &self.r {
+                let mut y = r.year.get();
+                y[0] = (start_day() + self.folk.day() as f32).rem_euclid(365.0) + 1.0;
+                r.year.set(y);
+                r.grow(r.years.get() + (hours / 24.0 / 365.0) as f32);
+            }
+            self.clear_npcs();
+            if let (Some(h), Some((sc, _))) = (today::me(0).and_then(family::wakes), &mut self.player) {
+                // (they have eaten there, whatever they had in their hands)
+                sc.hunger = Default::default();
+                sc.place_world_high(world::to_local2(h.0), h.1, h.2);
+                self.me.focus = sc.world_hips() + Vec3::Y * 0.42;
+                (self.me.walking, self.me.astray) = (true, false);
+                self.sound.moved();
+                (self.me.yaw, self.me.pitch) = (h.1.cos().atan2(h.1.sin()), 0.0);
+                self.recentre();
+                (self.me.arrived, self.me.fade) = (0, 1.0);
+            }
+            self.set_pause(false);
+            self.save_game(false);
         }
         // Before the program ends the game is written down. False: that did not work, and they hear of it for the first time
         fn may_go(&mut self, asked: bool) -> bool {
@@ -4491,9 +4574,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             let Some(k) = [1, 0].into_iter().find(|k| self.pads.pads[*k].connected) else {
                 return self.toast("There is no controller for a second player", seat::RED);
             };
+            if let Some(until) = self.theirs_too.locked() {
+                return self.toast(format!("The second player is locked up until {until}"), seat::RED);
+            }
             self.pads.join(k);
             let stock = sc.stock();
-            let person = self.kept.as_ref().map(|k| k.person.clone()).filter(|p| !p.is_empty()).or_else(|| std::fs::read_to_string("characters/second.txt").ok());
+            // (whoever they are in the books looks like that, if nobody has seen them yet)
+            let new = today::me(1).filter(|_| self.kept.is_none()).and_then(|who| family::looks(sc, who));
+            let person = self.kept.as_ref().map(|k| k.person.clone()).filter(|p| !p.is_empty()).or(new).or_else(|| std::fs::read_to_string("characters/second.txt").ok());
             let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos());
             let (tx, rx) = mpsc::channel();
             std::thread::spawn(move || tx.send(creator::Scene::second(&stock, seed, person.as_deref())));
@@ -4538,6 +4626,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             r.split(if self.front.set.below { view::Way::Over } else { view::Way::Side });
             self.ui_state.split = if r.way() == view::Way::Over { ui_kit::SplitLayout::SplitH2 } else { ui_kit::SplitLayout::SplitV2 };
             let kept = self.kept.clone();
+            today::joins();
             self.second(|a| {
                 if let (Some(k), Some((sc, _))) = (kept, &mut a.player) {
                     k.belongings(sc);
@@ -4714,6 +4803,11 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                 pause::Do::Resume => self.set_pause(false),
                 pause::Do::Map => self.toggle_atlas(),
                 pause::Do::Bag => self.toggle_bag(),
+                pause::Do::Family => self.family.turn(self.folk.day(), self.pause_by),
+                pause::Do::Wakes(clock) => self.wakes(clock),
+                pause::Do::Next(n) => if self.goes_on(n) {
+                    el.exit();
+                },
                 pause::Do::Save => self.save_game(true),
                 pause::Do::Full(on) => self.full_screen(on),
                 pause::Do::Quit => self.leave(el),
@@ -5269,7 +5363,13 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     if !paused && !unseen {
                         self.both(|a| a.hunger(wdt));
                         if self.other.as_ref().is_some_and(|o| o.dead > 4.5) {
-                            self.toast("The second player has starved", seat::RED);
+                            self.toast("The second player is dead", seat::RED);
+                            self.part();
+                            if today::played() {
+                                self.kept = None; // (the next time they are somebody else)
+                            }
+                        } else if let Some(until) = self.other.as_ref().and_then(|_| self.theirs_too.locked()) {
+                            self.toast(format!("The second player is locked up until {until}"), seat::RED);
                             self.part();
                         }
                     }
@@ -5394,8 +5494,12 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                                 (k.up, k.down, k.left, k.right) = (k.up | n.up, k.down | n.down, k.left | n.left, k.right | n.right);
                                 (k.ok, k.back) = (k.ok | n.confirm, k.back | n.cancel);
                             }
-                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), failed: self.lost.0, walks: self.me.walking && self.player.is_some(), two };
-                            wants = self.pause.draw(&mut ctx, part(self.pause_by), k, &mut self.front, &mut self.params, &info);
+                            let info = pause::Info { world: self.front.world().to_string(), day: r.year.get()[0], hour: self.folk.time(), played: self.played, unsaved: (!self.game.is_empty()).then_some(self.unsaved), failed: self.lost.0, walks: self.me.walking && self.player.is_some(), family: today::played(), two };
+                            if self.family.open {
+                                wants = self.family.draw(&mut ctx, part(self.pause_by), k);
+                            } else {
+                                wants = self.pause.draw(&mut ctx, part(self.pause_by), k, &mut self.front, &mut self.params, &info);
+                            }
                         }
                         if let Some(m) = &self.measure {
                             let says = m.says();
@@ -5632,6 +5736,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         game: String::new(),
         who: Default::default(),
         anew: false,
+        family: family::Family::new(),
+        theirs_too: Default::default(),
         played: 0.0,
         unsaved: 0.0,
         tell_saved: false,

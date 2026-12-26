@@ -1,0 +1,32 @@
+{
+  "way": "buying a contract",
+  "about": "Knows whom to ask to dinner, and gets the work for the town at a price nobody else heard of.",
+  "law": "bribery",
+  "kin": "contracts",
+  "years": [80, 999],
+  "age": [28, 70],
+  "rate": 0.0003,
+  "more": [
+    { "if": "person.purse", "from": 1.5, "to": 8, "times": 5 },
+    { "if": "person.warm", "from": 0.3, "to": 0.9, "times": 0.5 },
+    { "if": "person.hard", "from": 0.2, "to": 0.8, "times": 2 },
+    { "if": "place.people", "from": 1800, "to": 600, "times": 0.04 }
+  ],
+  "company": 4,
+  "stays": 0.8,
+  "enough": 60,
+  "learns": 0.15,
+  "stake": [0.2, 0.7],
+  "from": "chest",
+  "earns": [0.4, 4.0],
+  "room": 0.25,
+  "loses": 0.08,
+  "lost": 0.8,
+  "good": "the right people had been asked to dinner",
+  "bad": "paid somebody for a promise that was not kept",
+  "leaves": [
+    { "piece": "paper", "p": 0.1 },
+    { "piece": "talk", "p": 0.05 },
+    { "piece": "money", "p": 0.06 }
+  ]
+}

@@ -135,6 +135,9 @@ impl Sim<'_> {
         for w in self.line.warned.iter().filter(|w| w.who == p && !w.tried && (from..=end).contains(&w.warns)) {
             o.push(Stop { day: w.warns, who: p, loud: true, text: format!("Take care: {} {}", self.first_name(p), w.sign()) });
         }
+        if let Some(day) = self.locked(p, from).filter(|d| *d <= end) {
+            o.push(Stop { day, who: p, loud: true, text: "You are free again".into() });
+        }
         // (nobody sleeps through that: they need work, or something to sell)
         if self.purse_on(p, from) >= BROKE {
             if let Some(day) = (from..=end).find(|d| self.purse_on(p, *d) < BROKE) { o.push(Stop { day, who: p, loud: true, text: "There is next to nothing left in the purse".into() }) }
@@ -166,6 +169,11 @@ impl Sim<'_> {
         o.sort_by(|a, b| (a.day, !a.loud, &a.text).cmp(&(b.day, !b.loud, &b.text)));
         o.dedup_by(|a, b| a.text == b.text);
         o
+    }
+    // The next morning on which there is something to say to them: a threat can be seen on its day, everything else is known on the next
+    pub(super) fn next_morning(&self, p: u32, today: i32) -> Option<Stop> {
+        let known = |s: Stop| if s.text.starts_with("Take care") { s } else { Stop { day: s.day + 1, ..s } };
+        self.halts(p, today).into_iter().map(known).filter(|s| s.day > today).min_by_key(|s| (s.day, !s.loud))
     }
     // how somebody stands: what they have, and what that means among all others
     pub(super) fn stands_there(&self, much: f32, at: usize, of: usize) -> String {
@@ -243,7 +251,8 @@ impl Sim<'_> {
                     Goes::Law => format!("was divided among {} of the family", small(e.to.len())),
                     Goes::Nobody => "went to the parish, for there was nobody".into(),
                 };
-                o += &format!(" What {she} left, {has}, {to}.");
+                let much = if e.debts > 0.01 { format!(", and {} were still owed", crowns(e.debts * CROWNS)) } else { String::new() };
+                o += &format!(" What {she} left, {has}, {to}{much}.");
             }
         }
         o + "\n"
@@ -297,6 +306,27 @@ impl Sim<'_> {
             o.push(format!("people in {} still say that {} {}", self.places[t.place as usize].name, if q.woman { "she" } else { "he" }, t.text));
         }
         o
+    }
+    // What people still tell each other of the dead who were played, what is best known first
+    pub(super) fn still_told(&self, day: i32) -> Vec<(u32, String)> {
+        let mut l: Vec<&Tale> = self.line.tales.iter().filter(|t| t.day < day && self.all[t.about as usize].died < day && t.now(day) > 0.1).collect();
+        l.sort_by(|a, b| b.now(day).total_cmp(&a.now(day)));
+        l.into_iter().map(|t| (t.place, format!("{} {}, that was in {}", self.called(t.about), t.text, ad(t.day)))).collect()
+    }
+    // The houses that still stand of those who were played and are dead, and what is written there. What was built for them counts most, then what was theirs
+    pub(super) fn plates(&self, line: &Line, today: i32) -> Vec<(u32, String)> {
+        let mut l: Vec<(u8, i32, u32, String)> = vec![];
+        for p in line.lives.iter().filter(|l| l.to < today).map(|l| l.who) {
+            let (name, q) = (self.called(p), &self.all[p as usize]);
+            for d in self.deals.iter().filter(|d| d.to == p && d.day < today && d.how.owns()) {
+                l.push(if d.how == Got::Built { (0, d.day, d.home, format!("Built in {} for {name}", ad(d.day))) } else { (1, d.day, d.home, format!("{name} had this house from {} on", ad(d.day))) });
+            }
+            if q.home != NONE { l.push((2, q.died, q.home, format!("{name} lived here until {}", ad(q.died)))) }
+        }
+        l.retain(|x| self.homes[x.2 as usize].to == ALIVE);
+        l.sort();
+        let mut has = HashSet::new();
+        l.into_iter().filter(|x| has.insert(x.2)).map(|x| (x.2, x.3)).collect()
     }
     // The family book: every life one after the other, what is left of it, and who comes next
     pub(super) fn family_book(&self, line: &Line, today: i32) -> String {
