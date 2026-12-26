@@ -3,6 +3,8 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+**0.17.0 is the final update before 0.2. 0.2 is going to fundamentally shift the engine into a REAL game engine.**
+
 ## 0.17.0 (2026-12-26)
 **You live your days.** Who you are in the books is now somebody with needs, a home that is good for something, and a job one goes to.
 - **Seven needs** at the left of the screen: food, sleep, toilet, wash, company, fun, comfort, with the time and your money. Let them go and you will feel it: whoever does not sleep falls asleep where they stand

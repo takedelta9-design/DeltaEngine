@@ -1,5 +1,7 @@
 # DELTAENGINE
 
+**0.17.0 is the final update before 0.2. 0.2 is going to fundamentally shift the engine into a REAL game engine.**
+
 A life simulation in a living modern city (since 2026-12-24, `docs/MODERN_CITY_PLAN.md`; before that a zombie survival game) with its own engine, written in Rust on wgpu (Vulkan). By DeltaWorx.
 The folder and the program are still called `treeworld`.
 
