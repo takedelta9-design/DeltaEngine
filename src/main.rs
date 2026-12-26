@@ -2122,6 +2122,10 @@ impl LoadProgress {
             }
         }
     }
+    // an old world gets its people, p of them are there
+    fn people(shared: Option<&std::sync::Arc<std::sync::Mutex<LoadProgress>>>, p: f32) {
+        LoadProgress::set(shared, 0.07 + 0.10 * p, "The people of this world live, build and move...", "three hundred years, only the first time");
+    }
 }
 
 fn build(full_w: u32, full_h: u32, atlas_dir: &str, start: Params) -> Renderer {
@@ -2333,7 +2337,7 @@ fn build_with(gpu: Gpu, early: Option<Early>, full_w: u32, full_h: u32, atlas_di
     // 1) the forest: a torus of GRID x GRID cell slots, generated for window (0,0) here (the camera director picks trees from it) and then
     //    streamed by `follow_window`
     let t0 = Instant::now();
-    towns::load(&|p| LoadProgress::set(progress, 0.07 + 0.10 * p, "The people of this world live, build and move...", "three hundred years, only the first time"));
+    towns::load(&|p| LoadProgress::people(progress, p));
     landmap::load(&gpu);
     let gen_mod = shader(&gpu, "gen", include_str!("gen.wgsl"));
     let pipe_gen = d.compute_pipe(&wgpu::ComputePipelineDescriptor { label: Some("gen"), layout: None, module: &gen_mod, entry_point: Some("gen"), compilation_options: Default::default(), cache: None });
@@ -3588,6 +3592,8 @@ struct LoadedWorld {
     r: Box<Renderer>,
     player: Option<(creator::Scene, studio::Studio)>,
     who: saves::Who,
+    save: Option<saves::Save>, // the game that goes on, as it goes on
+    anew: bool,                // its people are not those it was written for
     spawn_xz: glam::Vec2,
     spawn_yaw: f32,
     params: Params,
@@ -3599,6 +3605,23 @@ fn drawn_share() -> f32 {
     let a: Vec<String> = std::env::args().collect();
     let usual = SHARE.get().copied().unwrap_or(if std::env::var("TAA").is_ok_and(|s| s == "0") { 0.8 } else { 0.67 });
     a.iter().position(|x| x == "--scale").and_then(|i| a.get(i + 1)).and_then(|s| s.parse::<f32>().ok()).unwrap_or(usual).clamp(0.4, 1.0)
+}
+// A game that goes on among other people: what would lie in their houses goes, and the player stands in the open, as near as can be to where they were
+fn settle(s: &mut saves::Save, r: &Renderer) {
+    s.settle(towns::built, |p| { let q = world::to_local2(p); downtown::ground(q.x, q.y) as f64 });
+    let trunk = |q: glam::Vec2| r.near_trunks(q, 4.0).iter().any(|(p, wide, _)| glam::Vec2::new(p.x, p.z).distance(q) < wide + 0.8);
+    let from = world::to_local2(glam::DVec2::new(s.at[0], s.at[1]));
+    // (the second one beside the first: the land is there only around those)
+    let stand = |s: &mut saves::Save, not: Option<glam::Vec2>| {
+        let to = towns::outdoors(from, |q| !trunk(q) && not.is_none_or(|n| n.distance(q) > 1.2)).unwrap_or_else(|| r.find_spawn().0);
+        let at = world::to_abs2(to);
+        (s.at[0], s.at[1], s.high) = (at.x, at.y, None);
+        to
+    };
+    let first = stand(s, None);
+    if let Some(two) = &mut s.second {
+        stand(two, Some(first));
+    }
 }
 // Interactive world with instant native GPU loading screen + parallel world & character initialization.
 // the folder of the trees that grow at the start. Reads the maps of the world: not before it is known which one is played
@@ -3626,11 +3649,14 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         let gpu_bg = gpu.clone();
         let prog_bg = progress.clone();
         let live_flag = std::env::var("LIVE").map(|s| s != "0").unwrap_or(true);
-        Box::new(move |w: u32, h: u32, save: Option<saves::Save>| { std::thread::spawn(move || {
+        Box::new(move |w: u32, h: u32, mut save: Option<saves::Save>| { std::thread::spawn(move || {
             // a game that goes on: its land, and everything counts from near its place, before anything is worked out
             let mut start = start;
-            if let Some(s) = &save {
+            let mut anew = false;
+            if let Some(s) = &mut save {
                 s.params(&mut start);
+                towns::ready(&|p| LoadProgress::people(Some(&prog_bg), p));
+                anew = s.strangers(saves::people_of(landmap::dir().as_ref()));
                 today::begin(s.clock.unwrap_or(0.0), &s.deeds, &s.falls);
                 grove::choose([s.at[0] as f32, s.at[1] as f32]);
                 world::set_org(world::org_near(glam::DVec2::new(s.at[0], s.at[1])));
@@ -3646,6 +3672,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             r.set_live(live_flag);
             LoadProgress::set(Some(&prog_bg), 0.92, "Finalizing character & world spawn...", "Subdivision skin & ragdoll physics");
             let mut player = char_handle.join().unwrap_or(None);
+            if let Some(s) = save.as_mut().filter(|_| anew) {
+                settle(s, &r);
+            }
             let (spawn_xz, spawn_yaw) = match &save {
                 Some(s) => (world::to_local2(glam::DVec2::new(s.at[0], s.at[1])), s.at[2] as f32),
                 None => r.find_spawn(),
@@ -3663,7 +3692,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
             LoadProgress::set(Some(&prog_bg), 1.0, "Entering forest...", "");
             pipes::save(&r.gpu.device);
-            let _ = tx.send(LoadedWorld { r: Box::new(r), player, who, spawn_xz, spawn_yaw, params: start });
+            let _ = tx.send(LoadedWorld { r: Box::new(r), player, who, save, anew, spawn_xz, spawn_yaw, params: start });
         }); })
     };
 
@@ -3706,6 +3735,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         ready: f32, // seconds since it was loaded
         game: String, // the folder of this game in saves/; empty: none yet
         who: saves::Who, // and who is played in it
+        anew: bool, // its people are not those it was written for: they are told so when they see the world
         played: f64,  // seconds
         unsaved: f32, // seconds since the last time it was saved
         tell_saved: bool, // the player asked for it and waits to hear of it
@@ -4998,6 +5028,8 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                             self.who = loaded.who;
                             self.params = loaded.params;
                             self.me.world_key = self.params.world_key();
+                            self.front.load = loaded.save;
+                            self.anew = loaded.anew;
                             if let Some(s) = &self.front.load {
                                 if let Some(far) = s.far {
                                     self.me.above.restore(far);
@@ -5196,6 +5228,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     if !self.debris_ready {
                         self.debris_ready = true;
                         self.refresh_trunks(true);
+                        if std::mem::take(&mut self.anew) {
+                            self.toast(saves::ANEW, ui_kit::rgba(190, 96, 78, 1.0));
+                        }
                         // now it is known what lies around: the things they begin with get free places
                         if let Some((sc, _)) = &mut self.player {
                             sc.act.hands.mine = true;
@@ -5573,6 +5608,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
         ready: 0.0,
         game: String::new(),
         who: Default::default(),
+        anew: false,
         played: 0.0,
         unsaved: 0.0,
         tell_saved: false,
