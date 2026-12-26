@@ -90,6 +90,10 @@ pub fn last_world(set: &Settings) -> String {
 fn there(name: &str) -> bool {
     whole(&world_dir(name))
 }
+// somebody can be played there
+fn lived_in(name: &str) -> bool {
+    worldsim::people::living::Living::goes(world_dir(name).as_ref())
+}
 pub fn worlds() -> Vec<String> {
     let mut l: Vec<u64> = ["worlds", "assets/world"].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().filter_map(|e| e.ok()?.file_name().to_string_lossy().parse().ok()).collect();
     l.sort();
@@ -255,6 +259,10 @@ impl Front {
         if !worlds.contains(&set.world) {
             // (that one is gone: another that is there)
             set.world = worlds.last().cloned().unwrap_or(SHIPPED.into());
+        }
+        // (one of an older version has nobody to play: rather one that has)
+        if !lived_in(&set.world) {
+            set.world = worlds.iter().rev().find(|w| lived_in(w)).cloned().unwrap_or(set.world);
         }
         let saves = saves::all();
         let load = saves.iter().find(|s| s.id == set.save && there(&s.world)).cloned();
@@ -471,7 +479,7 @@ impl Front {
             let side = match (self.page, name.as_str()) {
                 (Page::Start, "Continue") => self.saves.first().map_or(String::new(), |s| format!("World {}, {}", s.world, s.long())),
                 (Page::Load, _) if i < self.saves.len().min(SHOWN) => format!("{}, {}", self.saves[self.top + i].long(), self.saves[self.top + i].ago()),
-                (Page::Start, "New game") if self.worlds.len() > 1 => format!("<  World {}  >", self.set.world),
+                (Page::Start, "New game") if self.worlds.len() > 1 => format!("<  World {}{}  >", self.set.world, if !lived_in(&self.set.world) { ", of an older version" } else { "" }),
                 (Page::Start, "New game") => format!("World {}", self.set.world),
                 (Page::New, "Seed") => format!("{}{}", self.seed, if on && self.age.fract() < 0.5 { "_" } else { " " }),
                 _ => String::new(),
@@ -637,6 +645,14 @@ mod tests {
             assert_eq!(Settings::of(&s.text()), s);
         }
         assert_eq!(Settings::of("size = nonsense\nshare = 9\nwhat"), Settings { share: 1.0, ..Default::default() });
+    }
+    // a new game goes to a world with people one can be, if there is one (WORLD=<one>)
+    #[test]
+    fn front_finds_a_world() {
+        let l = worlds();
+        let f = Front::new(Settings { splash: false, ..Default::default() });
+        println!("RESULT {:?}, chosen {}", l.iter().map(|w| (w, lived_in(w))).collect::<Vec<_>>(), f.set.world);
+        assert!(lived_in(&f.set.world) || !l.iter().any(|w| lived_in(w)));
     }
     #[test]
     fn front_volume_ends() {

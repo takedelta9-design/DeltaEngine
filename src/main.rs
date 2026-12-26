@@ -3601,7 +3601,10 @@ fn say_it_stopped(why: String) {
     // on a thread of its own: the box runs a message loop, and that must not call back into the window that just broke
     let _ = std::thread::spawn(move || {
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-        let text = wide(&format!("The game stopped:\n\n{why}\n\nThe whole report is in crash.log in the game's folder."));
+        // (what one can do about it, where that is known)
+        let full = why.to_lowercase().contains("memory");
+        let help = if full { "The memory of the graphics card is full. Close other programs that use it, an AI server or another game, and start again.\n\n" } else { "" };
+        let text = wide(&format!("The game stopped:\n\n{help}{why}\n\nThe whole report is in crash.log in the game's folder."));
         // an error sign, in front of everything
         unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), wide("DELTAENGINE").as_ptr(), 0x10 | 0x10000 | 0x40000) };
     })

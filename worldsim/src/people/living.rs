@@ -53,6 +53,12 @@ impl Living {
     pub fn read(dir: &Path, library: &Path) -> Option<Living> {
         Living::of(&dir.join(FILE), dir, library)
     }
+    // Whether that world can go on: one that an older version made cannot, and nobody can be played in it. Only the beginning of the file is looked at
+    pub fn goes(dir: &Path) -> bool {
+        let mut b = vec![];
+        let Ok(f) = std::fs::File::open(dir.join(FILE)) else { return false };
+        f.take(4096).read_to_end(&mut b).is_ok() && b.len() > 8 && Sim::is_ours(&b[8..])
+    }
     // from a file that `write` has written: a game that has come far goes on from the last New Year and not from the beginning
     pub fn of(file: &Path, dir: &Path, library: &Path) -> Option<Living> {
         let b = std::fs::read(file).ok()?;

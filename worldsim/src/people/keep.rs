@@ -191,6 +191,11 @@ impl<'a> Sim<'a> {
         let (magic, _, _, year): (u32, u32, u32, i32) = Keep::get(&mut b.as_slice())?;
         (magic == LIVING).then_some(year)
     }
+    // written by the same rules as those of this program
+    pub fn is_ours(z: &[u8]) -> bool {
+        let mut b = [0; 16];
+        flate2::read::ZlibDecoder::new(z).read_exact(&mut b).is_ok() && matches!(<(u32, u32, u32, i32)>::get(&mut b.as_slice()), Some((magic, of, ..)) if (magic, of) == (LIVING, form()))
+    }
     pub fn again(land: &'a Land, z: &[u8]) -> Option<Sim<'a>> {
         let mut b = vec![];
         flate2::read::ZlibDecoder::new(z).read_to_end(&mut b).ok()?;

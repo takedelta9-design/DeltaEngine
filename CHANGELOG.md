@@ -11,6 +11,7 @@ open. Second: something new to play with. Third: repairs.
 - **Work**: ask in a business whether they need somebody, go there on weekdays and work for your pay. Stay away for five working days and somebody else has the job
 - **Steal**: slip something into your pocket in a shop, or break open the till at night. If somebody sees it, or something is left behind, the court may hear of it
 - Whoever you begin as is of the same sex as the person you made in the creator, and has a few months' money
+- A new game goes to a world that has people one can be; worlds of older versions are marked. If the card's memory is full, the game says what to do
 - The needs, the food at home and the day's earnings are in the saved game
 - Not there yet: robbing people and houses by hand, television, computers, and clothes for the townspeople
 
